@@ -34,6 +34,14 @@
 // A boot under a 61 flag fails at close() on any page error unless it passes pageErrors: 'allow'. A spec
 // marked `// fp-spec: self-shelled` in its first five lines must name the shell on every native boot.
 //
+// Build 63 (typing replies, lane P5): three more variants, coach63 and tabs63 (61's coach61 and tabs with features:
+// ['stream'] and shell '63') and off63 (63's binary with the stream off: coach61's screens, shell '63', no features),
+// SHELL_METHODS['63'] (61's 14 and coachFetch, coachCancel, coachLive) for any flag that lists features or names a
+// shell of 63 or later, and the mock's coachFetch, a callback method exactly as Capacitor's (see shellMock). Every
+// call is recorded with the key redacted and its options checked against intents.json's messages[].args; under a 63
+// flag close() fails on an option that does not fit them or on a callback that threw. FP_SHELL_INERT=1 stays inert61
+// (61 and 62 phones run a 63 page by OTA before they install 63) and =60 stays build 60's.
+//
 // Usage in a spec:
 //   const { boot, assert, run } = require('../lib/harness');
 //   run('my suite', async () => {
@@ -125,11 +133,14 @@ function startServer(html) {
 // opts.store       — 'shadow': the build 60 shell's storage (flag, mock native store, shipped facade);
 //                    'classic' or false: none, whatever STORE says. Default: process.env.STORE.
 // opts.storeCheck  — false skips the drift check at close (a spec that leaves a difference on purpose)
-// opts.shell       — the shell contract: 'none', 'inert', 'coach', 'inert61', 'coach61', 'tabs', 'tabsWeb' or a flag
-//                    object (SHELLS, shellFlag below). Default for a native boot: FP_SHELL_INERT=1 'inert61',
-//                    FP_SHELL_INERT=60 'inert', else 'none'. Combines with opts.store.
-// opts.shellMethods — the TrovoShell methods the mock registers (default SHELL_METHODS['61'] for a flag whose binary
-//                    names tabs, else SHELL_METHODS['60']): a 60 TrovoShell under a 61 flag, say.
+// opts.shell       — the shell contract: 'none', 'inert', 'coach', 'inert61', 'coach61', 'tabs', 'tabsWeb', 'coach63',
+//                    'tabs63', 'off63' or a flag object (SHELLS, shellFlag below). Default for a native boot:
+//                    FP_SHELL_INERT=1 'inert61', FP_SHELL_INERT=60 'inert', else 'none'. Combines with opts.store.
+// opts.shellMethods — the TrovoShell methods the mock registers (default SHELL_METHODS['63'] for a flag that lists
+//                    features or names a shell of 63 or later, SHELL_METHODS['61'] for one whose binary names tabs,
+//                    else SHELL_METHODS['60']): a 60 TrovoShell under a 61 flag, say, or 61's under a 63 flag.
+// opts.shellArgs   — 'allow': a boot under a 63 flag closes even when a call's options broke intents.json's args or a
+//                    callback threw (by default close() throws).
 // opts.html        — another page text served as /index.html for this boot: a string, or a function of the page's
 //                    own text (an OTA switch such as FP_TABS=false, a page whose main script throws, BASE_PAGE()).
 // opts.clock       — {time}: Playwright's clock installed before the page loads (page.clock.runFor / fastForward).
@@ -197,8 +208,8 @@ async function boot(opts = {}) {
   }, { seed, native: !!opts.native, watchPending: opts.watchPending || [] });
   if (opts.init) await page.addInitScript(opts.init);
   if (shell) {
-    const methods = opts.shellMethods || SHELL_METHODS[is61(shell) ? '61' : '60'];
-    await page.addInitScript(shellMock, { flag: shell, methods, rules: MOCK_RULES.toString() });
+    const methods = opts.shellMethods || SHELL_METHODS[is63(shell) ? '63' : is61(shell) ? '61' : '60'];
+    await page.addInitScript(shellMock, { flag: shell, methods, rules: MOCK_RULES.toString(), args: messageArgs() });
   }
   if (opts.clock) await page.clock.install(opts.clock.time !== undefined ? { time: opts.clock.time } : {});
 
@@ -213,9 +224,19 @@ async function boot(opts = {}) {
       await page.waitForFunction(() => typeof window.render === 'function', { timeout: 10000 });
     },
     close: async () => {
+      let argFaults = null;
       try {
         if (store && opts.storeCheck !== false) await storeCheck(page);
+        if (is63(shell) && opts.shellArgs !== 'allow') {
+          // every document's (the mock keeps them in the scene's sessionStorage, so a reload's are counted too)
+          try { argFaults = await page.evaluate(() => { try { return JSON.parse(sessionStorage.getItem('__fpShellFaults') || 'null'); } catch (e) { return null; } }); } catch (e) { argFaults = null; }
+        }
       } finally { await browser.close(); srv.close(); }
+      // Under a 63 flag a call whose options do not fit intents.json's args (what the shell would refuse) or a callback
+      // that threw (Capacitor swallows it, so nothing else would say) fails the boot.
+      if (argFaults && ((argFaults.bad || []).length || (argFaults.cb || []).length)) {
+        throw new Error('under a build 63 flag: ' + JSON.stringify(argFaults) + ' (pass shellArgs: \'allow\' if expected)');
+      }
       // Under a 61 flag a page error fails the boot: an error thrown only there could stop a 61 phone's boot before
       // the OTA confirm, and the one-strike breaker would reject the staged page for good (kt_ota_rejected).
       if (is61(shell) && opts.pageErrors !== 'allow' && errors.length) {
@@ -249,7 +270,11 @@ function run(name, fn) {
 //   'coach61'  build 61, classic root with build 60's overlay chat;
 //   'tabs'     build 61, tab root, everything on (the native bar and the native Coach tab);
 //   'tabsWeb'  build 61, tab root with the native Coach tab off (the bar only);
-//   or a flag object {v, min, shell, screens, binary?, tabs?}.
+//   'coach63'  build 63, classic root with the overlay chat and typing replies (coach61 + features ['stream']);
+//   'tabs63'   build 63, tab root, everything on and typing replies (tabs + features ['stream']);
+//   'off63'    build 63's binary with typing replies off (the policy file, a stream verdict, no transport): coach61's
+//              screens under shell '63' and no features, TrovoShell with 63's methods;
+//   or a flag object {v, min, shell, screens, binary?, tabs?, features?}.
 // The four 61 flags are JSON.parse of contract 2.1's canonical strings, kept verbatim (FPCore's ContractTests hold
 // the same strings). FP_SHELL_INERT=1 (tests/run.sh passes it) runs every native boot that names no shell as
 // 'inert61', FP_SHELL_INERT=60 as build 60's 'inert'.
@@ -265,6 +290,13 @@ const CANONICAL_61 = {
   coach61: '{"binary":["coach","coachHome","tabs"],"min":1,"screens":["coach"],"shell":"61","v":1}',
   inert61: '{"binary":["coach","coachHome","tabs"],"min":1,"screens":[],"shell":"61","v":1}',
 };
+// Build 63's flags (DESIGN section 2: features ['stream'] from the binary when its transport is installed, the policy
+// keeps screens.stream on and no stream verdict stands; shell '63'), as FPCore serializes a flag: keys sorted.
+const CANONICAL_63 = {
+  coach63: '{"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"screens":["coach"],"shell":"63","v":1}',
+  tabs63: '{"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"63","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+  off63: '{"binary":["coach","coachHome","tabs"],"min":1,"screens":["coach"],"shell":"63","v":1}',
+};
 const SHELLS = {
   none: null,
   inert: { v: 1, min: 1, shell: '60', screens: [], binary: ['coach'] },
@@ -273,16 +305,33 @@ const SHELLS = {
   coach61: JSON.parse(CANONICAL_61.coach61),
   tabs: JSON.parse(CANONICAL_61.tabs),
   tabsWeb: JSON.parse(CANONICAL_61.tabsWeb),
+  coach63: JSON.parse(CANONICAL_63.coach63),
+  tabs63: JSON.parse(CANONICAL_63.tabs63),
+  off63: JSON.parse(CANONICAL_63.off63),
 };
 // The TrovoShell methods each binary registers (CapApp/TrovoShellPlugin.swift pluginMethods; contract 3.1). v1 grows
-// by additions: the first 11 of 61's are 60's.
+// by additions: the first 11 of 61's are 60's, the first 14 of 63's are 61's (62 added none).
 const SHELL_METHODS = {
   '60': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility'],
   '61': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility',
     'selectTab', 'sheets', 'setSwitch'],
+  '63': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility',
+    'selectTab', 'sheets', 'setSwitch', 'coachFetch', 'coachCancel', 'coachLive'],
 };
 // A build 61 flag: its binary names tabs.
 function is61(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('tabs') >= 0); }
+// A build 63 binary's flag: it lists features (['stream'], or none on), or its shell is 63 or later (the stream off).
+function is63(flag) { return !!(flag && (Array.isArray(flag.features) || Number(flag.shell) >= 63)); }
+// intents.json's page-to-shell messages and their args, which the mock checks every call's options against.
+const INTENTS_JSON = path.join(ROOT, 'ios', 'App', 'FPKit', 'Tests', 'FPCoreTests', 'intents.json');
+let _messageArgs = null;
+function messageArgs() {
+  if (!_messageArgs) {
+    _messageArgs = {};
+    JSON.parse(fs.readFileSync(INTENTS_JSON, 'utf8')).messages.forEach((m) => { _messageArgs[m.name] = m.args || {}; });
+  }
+  return _messageArgs;
+}
 function shellFlag(opts) {
   let s = opts.shell;
   if (s === undefined || s === null) {
@@ -420,7 +469,7 @@ function MOCK_RULES() {
 }
 
 // Runs in the page before its scripts: the flag the shell injects at document start, and TrovoShell with the
-// binary's methods. arg {flag, methods, rules: MOCK_RULES's source}.
+// binary's methods. arg {flag, methods, rules: MOCK_RULES's source, args: intents.json's messages[].args by name}.
 //
 // Build 60 flags (binary without tabs) keep the C3 mock exactly: hello negotiates, present/dismiss/model answer {},
 // up only from window.__fpShellUp, no scene. Build 61 flags model the shell (contract 2-4, 8, 10.3, 15.3):
@@ -445,12 +494,42 @@ function MOCK_RULES() {
 // names none). scene.docs stays the count of the scene's document starts.
 // Helpers: __fpShell.tap(tab), select(tab, 'deepLink' | 'stray'), bar(h, safe), fallBack(why, draft), state();
 // __fpShell.composer stands for the native composer's unsent words (cleared by an answer with took: true).
+//
+// Every call's options are checked against intents.json's args for its method (each arg there, of its type, an
+// optional one left out or present, and no other key; Capacitor sends {} for no options): a misfit is recorded in
+// __fpShell.badArgs and in the scene's sessionStorage (__fpShellFaults, which close() reads under a 63 flag), and the
+// three 63 methods refuse it as Swift would (coachFetch answers refused bad, coachCancel and coachLive reject
+// 'bad-args: ...'); the others answer as before.
+// Build 63 (typing replies): coachFetch is a callback method exactly as Capacitor's JSExport builds one:
+// coachFetch(options, cb) returns a callback id at once and answers only through cb(data) or cb(null, err), each
+// answer in a task of its own (fromNative), a throw from cb swallowed as Capacitor does (recorded in
+// __fpShell.cbErrors); its entry goes at the final answer, so nothing reaches the page after it. It records the call
+// with x-api-key redacted ('[redacted]'; the key itself only rides to fetch), then calls the page's CURRENT
+// window.fetch with the url, headers and body it was given (a spec's stub answers, as the stand-in Messages API
+// does) and answers as Swift does: a 200 JSON reply's text blocks as live answers ({t:'live', id, seq, texts}: the
+// non-empty text blocks so far), then {t:'done', id, status, headers: content-type, retry-after and request-id as the
+// reply carried them, body: the reply as it came}; any other status a done with its body as is; a fetch that throws
+// {t:'fail', reason:'network'}. coachCancel({id}) answers {ok:true, known} and ends that attempt with {t:'fail',
+// reason:'cancelled'}. coachLive({boot, rev, json}) answers {ok:true}. The knob __fpShellStream shapes each attempt:
+// an object for every attempt, an array (the attempt's place in this document, the last repeating) or a function
+// (n, options) returning one; its keys (n counts live answers): chunk (characters a live step; 0 or none: one live
+// answer per text block, at its end), delay (ms between answers; first: before the first, default delay), cut n
+// (then {t:'fail', reason:'incomplete'}), error {after, status (529), type, message, retryAfter} (an error event:
+// a done of that status and the event's JSON), hang n (nothing more until a cancel; true: nothing at all), refuse
+// '<code>' (refused at once, nothing fetched), reject {after, message} (cb(null, err): Capacitor's reject), fail
+// {after, reason, code}, late n (live answers still on their way when a cancel comes, before its final), retract n
+// (D3: then {texts: []} and the done, no more live), bad {after, answer} (a malformed answer, then nothing), noId
+// (answers without id), body (the done's body in place of the reply's). __fpShell.streams holds each attempt
+// {n, id, cbid, options (redacted), keyed, fetched, answers: [[t, answer, at]], cancelled, final}; lives() the
+// coachLive payloads parsed. status() under a 63 binary lists features [{name:'stream', on, why?, canReset}] (on iff
+// the flag has 'stream', else off 'policy'), or __fpShellFeatures; reset {screen:'stream'} turns it on.
 function shellMock(arg) {
   const flag = arg.flag;
   window.__FP_SHELL = JSON.parse(JSON.stringify(flag));
   if (!window.Capacitor) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: {} };
   const R = (new Function('return (' + arg.rules + ')();'))();
   const v61 = Array.isArray(flag.binary) && flag.binary.indexOf('tabs') >= 0;
+  const v63 = Array.isArray(flag.features) || Number(flag.shell) >= 63;
   const calls = [];
   const sent = [];
   const sheetsLog = [];
@@ -665,8 +744,22 @@ function shellMock(arg) {
     st.counters.leftAny = count();   // delta 17.1, as FPCore writes it: the mock's web view never leaves its window
     return st;
   }
+  // 63's stream feature as FPCore's status lists it (D8): on iff this document's flag offers the stream, else off by
+  // the policy file; __fpShellFeatures (a spec's) in its place; reset {screen:'stream'} turns it on.
+  let streamReset = false;
+  function features() {
+    const k = knob('__fpShellFeatures');
+    if (Array.isArray(k)) return copy(k);
+    const on = streamReset || (Array.isArray(flag.features) && flag.features.indexOf('stream') >= 0);
+    return [on ? { name: 'stream', on: true, canReset: false } : { name: 'stream', on: false, why: 'policy', canReset: false }];
+  }
   function status(a) {
-    const answer = () => (window.__fpShellStatus ? copy(window.__fpShellStatus) : v61 ? status61() : status60());
+    const answer = () => {
+      if (window.__fpShellStatus) return copy(window.__fpShellStatus);
+      const st = v61 ? status61() : status60();
+      if (v63) st.features = features();
+      return st;
+    };
     if (v61 && a && a.refresh === true) {   // 3.10: a forced policy fetch, then the status
       scene.policy = { at: Date.now(), result: 'ok' }; save();
       const d = knob('__fpShellRefreshDelay');
@@ -679,6 +772,12 @@ function shellMock(arg) {
     if (s) Object.assign(s, { on: true, off: null, trip: null, why: null, at: null, canReset: false });
     if (st && Array.isArray(st.verdicts)) st.verdicts = st.verdicts.filter((v) => v.piece !== (a && a.screen));
     if (v61 && a && typeof a.screen === 'string') { delete scene.declined[a.screen]; save(); }
+    if (a && a.screen === 'stream') {
+      streamReset = true;
+      const on = (l) => { if (Array.isArray(l)) l.forEach((f) => { if (f && f.name === 'stream') { f.on = true; delete f.why; f.canReset = false; } }); };
+      on(knob('__fpShellFeatures'));
+      if (st) on(st.features);
+    }
     return status();
   }
   function present(a) {
@@ -746,14 +845,209 @@ function shellMock(arg) {
     if (!a.on && live()) fallBackNow('switch');
     return status();
   }
-  const handlers = { hello, status, reset, present, dismiss, model, selectTab, sheets, setSwitch,
+  // ---- every call's options against intents.json's args ----
+  const ARGS = arg.args || {};
+  const FAULTS = '__fpShellFaults';
+  const badArgs = [], cbErrors = [];
+  const fault = (kind, text) => {
+    (kind === 'bad' ? badArgs : cbErrors).push(text);
+    if (!v63) return;   // only a 63 flag's boot reads them back at close (and no older spec meets the key)
+    try {
+      const f = JSON.parse(sessionStorage.getItem(FAULTS) || 'null') || { bad: [], cb: [] };
+      f[kind].push(text); sessionStorage.setItem(FAULTS, JSON.stringify(f));
+    } catch (e) {}
+  };
+  const typeOk = (t, v) => {
+    if (t === 'string') return typeof v === 'string';
+    if (t === 'int') return typeof v === 'number' && Number.isInteger(v);
+    if (t === 'bool') return typeof v === 'boolean';
+    if (t === '[string]') return Array.isArray(v) && v.every((x) => typeof x === 'string');
+    if (t === '{string}') return !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every((k) => typeof v[k] === 'string');
+    if (t === 'image') return !!v && typeof v === 'object' && typeof v.mediaType === 'string' && typeof v.data === 'string';
+    return true;   // a type intents.json does not name is not checked here
+  };
+  // A call's misfits against its method's args (each arg there, of its type, an optional one left out or present, no
+  // other key), recorded; null when it fits or intents.json lists no such method.
+  function checkArgs(name, a) {
+    const spec = ARGS[name];
+    if (!spec) return null;
+    const o = a == null ? {} : a;   // Capacitor sends {} for no options
+    const out = [];
+    if (typeof o !== 'object' || Array.isArray(o)) out.push('options are not an object');
+    else {
+      Object.keys(spec).forEach((k) => {
+        let t = String(spec[k]); const opt = t.slice(-1) === '?'; if (opt) t = t.slice(0, -1);
+        if (o[k] === undefined) { if (!opt) out.push(k + ' missing'); return; }
+        if (!typeOk(t, o[k])) out.push(k + ' is not ' + t);
+      });
+      Object.keys(o).forEach((k) => { if (!Object.prototype.hasOwnProperty.call(spec, k) && o[k] !== undefined) out.push(k + ' is not an argument'); });
+    }
+    if (!out.length) return null;
+    fault('bad', name + ': ' + out.join('; '));
+    return out;
+  }
+  const STRICT = { coachFetch: true, coachCancel: true, coachLive: true };   // 63's: refused as Swift's handler refuses
+
+  // ---- typing replies (63): coachFetch (a callback method), coachCancel, coachLive ----
+  const streams = [];
+  const lives = [];
+  const openAtt = {};   // an attempt's id -> its state, until its final answer (Capacitor's stored callback)
+  let cbSeq = 1000;
+  const redact = (a) => {
+    const c = copy(a);
+    if (c && c.headers && typeof c.headers === 'object' && Object.prototype.hasOwnProperty.call(c.headers, 'x-api-key')) c.headers['x-api-key'] = '[redacted]';
+    return c;
+  };
+  const streamCfg = (n, a) => {
+    const k = knob('__fpShellStream');
+    const c = typeof k === 'function' ? k(n, copy(a)) : Array.isArray(k) ? (k.length ? k[Math.min(n, k.length - 1)] : null) : k;
+    return c && typeof c === 'object' ? c : {};
+  };
+  // One answer through the attempt's callback, as Capacitor's fromNative calls it; none after its final one.
+  function deliver(st, data, err, final) {
+    if (st.rec.final) return;
+    if (final) {
+      st.rec.final = true;
+      st.timers.forEach(clearTimeout); st.timers = [];
+      if (st.rec.id && openAtt[st.rec.id] === st) delete openAtt[st.rec.id];
+    }
+    if (data && typeof data === 'object' && data.t === 'live') st.lastLive = (data.texts || []).slice();
+    st.rec.answers.push([err ? 'error' : (data && typeof data === 'object' ? String(data.t) : typeof data), err ? String(err.message || err) : copy(data), performance.now()]);
+    try { if (err) st.cb(null, err); else st.cb(data); }
+    catch (e) { fault('cb', 'coachFetch callback threw: ' + String((e && e.message) || e)); console.error(e); }
+  }
+  // A 200 reply's live answers: its non-empty text blocks so far, chunk characters a step (0: each block at its end).
+  function liveSteps(text, chunk) {
+    let d = null;
+    try { d = JSON.parse(text); } catch (e) { d = null; }
+    const blocks = d && Array.isArray(d.content) ? d.content.filter((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text).map((b) => b.text) : [];
+    const out = [];
+    blocks.forEach((b, i) => {
+      const before = blocks.slice(0, i);
+      if (chunk > 0) for (let k = chunk; k < b.length; k += chunk) out.push(before.concat([b.slice(0, k)]));
+      out.push(before.concat([b]));
+    });
+    return out;
+  }
+  // What an attempt answers once its request has come back (status, the three headers, the body as text).
+  function planOf(st, status, hd, text) {
+    const cfg = st.cfg;
+    const done = () => ({ data: st.withId({ t: 'done', status, headers: hd, body: cfg.body !== undefined ? String(cfg.body) : text }), final: true });
+    if (status !== 200) return [done()];
+    const lv = liveSteps(text, cfg.chunk | 0).map((texts) => ({ live: texts }));
+    const upTo = (k) => lv.slice(0, Math.max(0, Math.min(lv.length, k | 0)));
+    if (cfg.cut !== undefined) return upTo(cfg.cut).concat([{ data: st.withId({ t: 'fail', reason: 'incomplete' }), final: true }]);
+    if (cfg.error) {
+      const e = cfg.error, h = { 'content-type': 'application/json' };
+      if (e.retryAfter !== undefined) h['retry-after'] = String(e.retryAfter);
+      return upTo(e.after).concat([{ data: st.withId({ t: 'done', status: e.status || 529, headers: h,
+        body: JSON.stringify({ type: 'error', error: { type: e.type || 'overloaded_error', message: e.message || 'Overloaded' } }) }), final: true }]);
+    }
+    if (cfg.fail) {
+      const o = { t: 'fail', reason: cfg.fail.reason || 'network' };
+      if (cfg.fail.code) o.code = cfg.fail.code;
+      return upTo(cfg.fail.after).concat([{ data: st.withId(o), final: true }]);
+    }
+    if (cfg.reject) return upTo(cfg.reject.after).concat([{ err: cfg.reject.message || 'rejected by the mock', final: true }]);
+    if (cfg.bad) return upTo(cfg.bad.after).concat([{ data: cfg.bad.answer === undefined ? 'not an answer' : cfg.bad.answer, stop: true }]);
+    if (cfg.hang !== undefined && cfg.hang !== false) return upTo(cfg.hang === true ? 0 : cfg.hang).concat([{ hang: true }]);
+    if (cfg.retract !== undefined) return upTo(cfg.retract).concat([{ live: [] }, done()]);
+    return lv.concat([done()]);
+  }
+  function runPlan(st) {
+    const step = () => {
+      if (st.rec.final || st.stopped) return;
+      const it = st.plan[st.i++];
+      if (!it || it.hang) return;
+      if (it.live) deliver(st, st.withId({ t: 'live', seq: ++st.seq, texts: it.live.slice() }), null, false);
+      else if (it.err) deliver(st, null, Object.assign(new Error(it.err), { code: 'UNAVAILABLE' }), true);
+      else deliver(st, it.data, null, !!it.final);
+      if (!it.stop && !st.rec.final) st.later(step, st.cfg.delay | 0);
+    };
+    st.later(step, st.cfg.first !== undefined ? st.cfg.first : (st.cfg.delay | 0));
+  }
+  function coachFetch(a, cb, bad) {
+    const cbid = typeof cb === 'function' ? String(++cbSeq) : '-1';
+    const rec = { n: streams.length, id: a && typeof a.id === 'string' ? a.id : null, cbid, options: redact(a),
+      keyed: !!(a && a.headers && typeof a.headers['x-api-key'] === 'string' && a.headers['x-api-key']),
+      fetched: false, answers: [], cancelled: false, final: false };
+    streams.push(rec);
+    if (typeof cb !== 'function') return cbid;   // Capacitor stores no callback: every answer would be dropped
+    const cfg = streamCfg(rec.n, a);
+    const st = { rec, cb, cfg, timers: [], seq: 0, i: 0, plan: null, stopped: false, lastLive: [],
+      withId: (o) => { if (!cfg.noId && rec.id) o.id = rec.id; return o; } };
+    st.later = (fn, ms) => { const t = setTimeout(() => { const k = st.timers.indexOf(t); if (k >= 0) st.timers.splice(k, 1); fn(); }, Math.max(0, ms | 0)); st.timers.push(t); };
+    if (rec.id) openAtt[rec.id] = st;
+    const first = cfg.first !== undefined ? cfg.first : (cfg.delay | 0);
+    if (bad) { st.later(() => deliver(st, st.withId({ t: 'fail', reason: 'refused', code: 'bad' }), null, true), 0); return cbid; }
+    const refuse = window.__fpShell.refuse && window.__fpShell.refuse.coachFetch;
+    if (refuse) { st.later(() => deliver(st, null, Object.assign(new Error(refuse), { code: 'UNAVAILABLE' }), true), 0); return cbid; }
+    if (cfg.refuse) { st.later(() => deliver(st, st.withId({ t: 'fail', reason: 'refused', code: String(cfg.refuse) }), null, true), first); return cbid; }
+    if (cfg.reject && !(cfg.reject.after > 0)) { st.later(() => deliver(st, null, Object.assign(new Error(cfg.reject.message || 'rejected by the mock'), { code: 'UNAVAILABLE' }), true), first); return cbid; }
+    if (cfg.hang === true) return cbid;
+    rec.fetched = true;
+    let p;
+    try { p = Promise.resolve(window.fetch(a.url, { method: 'POST', headers: Object.assign({}, a.headers), body: a.body })); } catch (e) { p = Promise.reject(e); }
+    p.then(async (res) => {
+      const hd = {};
+      ['content-type', 'retry-after', 'request-id'].forEach((h) => { const v = res && res.headers ? res.headers.get(h) : null; if (v != null) hd[h] = v; });
+      let text = '';
+      try { text = await res.text(); } catch (e) { text = ''; }
+      if (rec.final || st.stopped) return;
+      st.plan = planOf(st, res.status, hd, text);
+      runPlan(st);
+    }, () => {
+      if (rec.final || st.stopped) return;
+      st.plan = [{ data: st.withId({ t: 'fail', reason: 'network' }), final: true }];
+      runPlan(st);
+    });
+    return cbid;
+  }
+  function coachCancel(a) {
+    const id = a && a.id, st = typeof id === 'string' ? openAtt[id] : null;
+    if (st && !st.rec.final) {
+      st.rec.cancelled = true; st.stopped = true;
+      st.timers.forEach(clearTimeout); st.timers = [];
+      let late = st.cfg.late | 0;
+      const next = () => {
+        if (st.rec.final) return;
+        if (late > 0) {   // live answers already on their way when the cancel came
+          late--;
+          let texts = null;
+          while (st.plan && st.i < st.plan.length) { const it = st.plan[st.i++]; if (it.live) { texts = it.live; break; } }
+          deliver(st, st.withId({ t: 'live', seq: ++st.seq, texts: (texts || st.lastLive).slice() }), null, false);
+          setTimeout(next, 0);
+        } else deliver(st, st.withId({ t: 'fail', reason: 'cancelled' }), null, true);
+      };
+      setTimeout(next, 0);
+    }
+    return Promise.resolve({ ok: true, known: !!st });
+  }
+  function coachLive(a) {
+    let parsed = null;
+    try { parsed = JSON.parse(a.json); } catch (e) { parsed = null; }
+    lives.push({ boot: a.boot, rev: a.rev, live: parsed && parsed.live, at: performance.now() });
+    return Promise.resolve({ ok: true });
+  }
+
+  const handlers = { hello, status, reset, present, dismiss, model, selectTab, sheets, setSwitch, coachCancel, coachLive,
     visibility: () => Promise.resolve({ counted: false }) };
   const method = (name) => (a) => {
     calls.push(name === 'selectTab' ? [name, copy(a), { currentTab: window.currentTab }] : [name, copy(a)]);
+    const bad = checkArgs(name, a);
     const th = knob('__fpShellThrow');
     if (Array.isArray(th) && th.indexOf(name) >= 0) throw new Error(name + ': thrown by the mock (__fpShellThrow)');
     if (window.__fpShell.refuse && window.__fpShell.refuse[name]) return Promise.reject(new Error(window.__fpShell.refuse[name]));
+    if (bad && STRICT[name]) return Promise.reject(new Error('bad-args: ' + bad.join('; ')));
     try { return handlers[name] ? handlers[name](a) : Promise.resolve({}); } catch (e) { return Promise.reject(e); }
+  };
+  // a callback method (CAPPluginReturnCallback): (options, callback), the callback id returned at once
+  const methodCb = (name) => (a, cb) => {
+    calls.push([name, redact(a)]);
+    const bad = checkArgs(name, a);
+    const th = knob('__fpShellThrow');
+    if (Array.isArray(th) && th.indexOf(name) >= 0) throw new Error(name + ': thrown by the mock (__fpShellThrow)');
+    return coachFetch(a, cb, bad);
   };
 
   window.__fpShell = {
@@ -781,9 +1075,13 @@ function shellMock(arg) {
       return fallBackNow(why || 'failures');
     },
     state: () => ({ scene: copy(scene), doc: copy(doc), live: live(), composer: window.__fpShell.composer }),
+    // 63: every coachFetch attempt, the coachLive payloads (parsed), the attempts still open, the misfits and throws
+    streams, badArgs, cbErrors,
+    lives: () => lives.map((l) => copy(l)),
+    open: () => Object.keys(openAtt),
   };
   window.Capacitor.Plugins.TrovoShell = {};
-  (arg.methods || []).forEach((n) => { window.Capacitor.Plugins.TrovoShell[n] = method(n); });
+  (arg.methods || []).forEach((n) => { window.Capacitor.Plugins.TrovoShell[n] = n === 'coachFetch' ? methodCb(n) : method(n); });
 }
 
-module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, MOCK_RULES, BASE_PAGE, shellFlag };
+module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs };
