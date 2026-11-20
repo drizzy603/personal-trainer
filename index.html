@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261120-3"/>
+<meta name="build" content="20261120-4"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26395,8 +26395,50 @@ function _fpCoachSheetHTML(){
       '<div class="settings-row-body"><div class="settings-row-title">Try the native Coach again</div><div class="settings-row-sub">Back from the next launch</div></div>'+
       '<span class="settings-row-chev">\u203a</span>'+
     '</div>' : '')+
+    _fpStreamRowsHTML()+
     (_fpTabsAboutOffered() ? _fpPolicyRowHTML() : '');
   return out+_fpSafetyHTML();
+}
+// Typing replies (build 63's binary, D8): the shell's stream as its status lists it (features [{name:'stream', on,
+// why?, canReset}]), read with this page's own side: On only when the shell says on, FP_STREAM is true, this document has
+// not fallen back (the latch), the native chat is on and this document's flag offered it; else Off with the first reason,
+// and "Try typing replies again" (TrovoShell reset {screen:'stream'}: from the next launch) where the shell can clear
+// it. Nothing under 60-62's binaries, whose status lists no features.
+function _fpStreamFeature(){
+  var st=_fpChat.st, f=(st && Array.isArray(st.features)) ? st.features : null;
+  if(!f) return null;
+  for(var i=0;i<f.length;i++){ var x=f[i]; if(x && typeof x==='object' && x.name==='stream') return x; }
+  return null;
+}
+function _fpStreamState(){
+  var x=_fpStreamFeature(); if(!x) return null;
+  var off=function(line){ return {line:line, on:false, reset:x.canReset===true && x.on!==true}; };
+  if(!FP_STREAM) return off('Off: this version of the page doesn\u2019t use it');
+  if(_fpStream.latch) return off('Off this launch: replies come in one piece \u00b7 back from the next launch');
+  if(!_fpLive('coach')) return off('Off: the native Coach is off');
+  if(x.on!==true) return off(x.why==='policy' ? 'Off by the policy file' : x.why==='crashes' ? 'Off: the app closed while a reply was typing out' : 'Off');
+  if(!_fpStreamOn()) return off('Back from the next launch');
+  return {line:'On \u00b7 replies type out as the coach writes them', on:true, reset:false};
+}
+function _fpStreamRowsHTML(){
+  var s=_fpStreamState(); if(!s) return '';
+  return '<div class="settings-row" id="fp-stream-row">'+
+      '<div class="settings-row-body"><div class="settings-row-title">Typing replies</div><div class="settings-row-sub" id="fp-stream-sub">'+_esc(s.line)+'</div></div>'+
+      _fpSwitchPill(s.on)+
+    '</div>'+
+    (s.reset ?
+    '<div class="settings-row" id="fp-stream-retry" onclick="_fpStreamRetry()">'+
+      '<div class="settings-row-body"><div class="settings-row-title">Try typing replies again</div><div class="settings-row-sub">Back from the next launch</div></div>'+
+      '<span class="settings-row-chev">\u203a</span>'+
+    '</div>' : '');
+}
+function _fpStreamRetry(){
+  var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
+  try{ Promise.resolve(P.reset({screen:'stream'})).then(function(st){
+    if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
+    showToast('Typing replies are back from the next launch');
+    _fpChatPaint();
+  }, function(e){ showToast('Couldn\u2019t turn it back on \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
 }
 // The shell's counters (contract 10.5), shell-wide, in both 61 sheets: each "stays 0" but the trips and the markers.
 // leftAny (delta 17.1) counts the web view's moves out of its window in any app state, so it sees what leftWindow
