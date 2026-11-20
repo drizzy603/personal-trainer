@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261119-5"/>
+<meta name="build" content="20261120-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -100,9 +100,11 @@ window.addEventListener('unhandledrejection', function(e){
 // ── Native tab bar (build 61, shell contract v1 2.3) ─────────────────────────
 // The page's off switches and its one tabs-mode test live here, ahead of #tabs and the first paint; the main script
 // calls the same _fpTabsTest(), so the two can never disagree. FP_NATIVE: every native screen (false gives every
-// shell the web screens again, by OTA); FP_TABS: the native tab bar alone. Without the shell's flag (the browser, the
-// PWA, shells up to 59) or with build 60's TrovoShell (no selectTab or sheets) nothing below does anything.
-var FP_NATIVE=true, FP_TABS=true, FP_TAB_IDS=['log','progress','coach','settings'];
+// shell the web screens again, by OTA); FP_TABS: the native tab bar alone; FP_STREAM: typing replies alone (build 63:
+// the native chat's turns streamed by the shell, _fpStreamOn; false gives every shell the one-piece reply again, by
+// OTA). Without the shell's flag (the browser, the PWA, shells up to 59) or with build 60's TrovoShell (no selectTab or
+// sheets) nothing below does anything.
+var FP_NATIVE=true, FP_TABS=true, FP_STREAM=true, FP_TAB_IDS=['log','progress','coach','settings'];
 // The flag's tabs object when this document runs in tabs mode, else null (any throw is null).
 function _fpTabsTest(){
   try{
@@ -2390,6 +2392,13 @@ var _fp={hello:null, v:0, off:{}, shown:{}, covered:false, rev:0, pushT:null, co
 // now" in flight, sw a setSwitch in flight, on the tab bar turned on in this document, sig the page's own state when
 // the status was last read (a change reads it again at once).
 var _fpChat={st:null, at:0, busy:false, cbs:[], html:null, thtml:null, chk:false, sw:false, on:false, sig:''};
+// Typing replies (build 63; _coachFetch): turn is the turn streaming now ({gen, rid: the reply's reserved id, at: when
+// its first live text came, total: the earlier rounds' text, cont: the round carries on a cut reply, texts: this
+// attempt's text blocks so far}), att its open attempt; latch the code that turned the stream off for this document
+// (the first refusal of any code, 'incomplete' after two incomplete answers); raf, timer and sent the live push's
+// (_fpLiveSoon). FP_STREAM_TOTAL is an attempt's ceiling (the shell's total timer; CapacitorHttp's 600 s).
+var _fpStream={seq:0, latch:'', incomplete:0, turn:null, att:null, raf:null, timer:null, sent:''};
+var FP_STREAM_TOTAL=600000;
 // fp-tabs boot block: tabs mode is decided once per document, by the head script's test (contract 2.3). On a pass the
 // page boots on the tab this web view showed last (fp_tab, written by every local switch in tabs mode), else the
 // flag's; the flag's selection counts as seq 0 and its bar as rev 0. Booted on an fp_tab that is not the flag's tab,
@@ -20343,6 +20352,154 @@ function _coachUsageLine(){
   return 'Your key so far: '+_plural(t.turns,'turn')+' \u00b7 '+_fmtTok(inAll)+' tokens in ('+pct+'% from cache) \u00b7 '+_fmtTok(t.output)+' out \u00b7 since '+t.since+'. Anthropic\u2019s console shows the bill.';
 }
 function resetCoachUsage(){ lsDel('kt_coach_usage'); render(); }
+// ── Typing replies (build 63): the coach loop's one seam ──
+// A turn streams when, at its start, the shell offers the stream (_fpStreamOn) and the native chat is the chat
+// (_fpWant('coach'): the overlay or the tab root's Coach stack, setup included). Every attempt of that turn then goes
+// through TrovoShell.coachFetch, a callback method: Swift sends the page's exact request with stream:true, answers with
+// the text blocks so far as they come (live) and ends with the JSON a non-streamed request returns (done) or a failure
+// (fail), which _coachFetch hands to the loop as fetch would (a Response, or a rejection on today's copy). Every other
+// request (the web chat, the Today card, the debrief, the AI fills, the key check) and every attempt after this document
+// fell back (the latch) is today's fetch under today's races. Nothing here acts without build 63's flag (features:
+// ['stream']) and its three methods: the browser, the PWA and every shell before 63 run the loop exactly as before.
+// The one test; every read guarded, so it never throws.
+function _fpStreamOn(){
+  try{
+    if(!FP_NATIVE || !FP_STREAM || !_fpStream || _fpStream.latch) return false;
+    var f=_fpShellFlag(), ft=f ? f.features : null;
+    if(!Array.isArray(ft) || ft.indexOf('stream')<0) return false;
+    var P=_fpPlugin();
+    return !!(P && typeof P.coachFetch==='function' && typeof P.coachCancel==='function' && typeof P.coachLive==='function');
+  }catch(e){ return false; }
+}
+// The latch: a refusal of any code, or a second incomplete answer in this document, and every later attempt of this
+// document takes today's path (Settings > About > Native Coach says so).
+function _fpStreamLatch(code){
+  if(_fpStream.latch) return;
+  _fpStream.latch=String(code||'bad');
+  _fpLog('stream: off for this document ('+_fpStream.latch+'): replies come back whole', 'error');
+}
+function _fpStreamIncomplete(){
+  _fpStream.incomplete++;
+  _fpLog('stream: an incomplete answer ('+_fpStream.incomplete+' this document)', 'error');
+  if(_fpStream.incomplete>=2) _fpStreamLatch('incomplete');
+}
+// The live text: the earlier rounds' text, then this attempt's text blocks so far, joined as the loop joins a round's
+// text blocks into the reply (each its own paragraph, the first glued when the round carries on a reply cut off at
+// max_tokens), so the live reply and the reply that lands read alike.
+function _fpLiveJoin(total, texts, cont){
+  var t=String(total||'');
+  for(var i=0; texts && i<texts.length; i++){ var x=texts[i]; if(typeof x!=='string' || !x) continue; t+=(t && !cont ? '\n\n' : '')+x; cont=false; }
+  return t;
+}
+function _fpLiveText(T){ return T ? _fpLiveJoin(T.total, T.texts, T.cont) : ''; }
+// The live text changed (a live answer, a retraction, the done's own text blocks): the native chat's live row follows
+// (_fpLiveSoon, below the coach model).
+function _fpLiveSet(T, now){
+  if(!T || _fpStream.turn!==T) return;
+  if(!T.at && _fpLiveText(T).trim()) T.at=Date.now();   // the first live text's time: the reply that lands keeps it
+  if(typeof _fpLiveSoon==='function') _fpLiveSoon(now);
+}
+// A done's Response, as fetch would give it (a status with no body takes none); null when it cannot be built.
+function _fpResponse(body, status, headers){
+  var nb=status===204 || status===205 || status===304;
+  try{ return new Response(nb ? null : body, {status:status, headers:headers}); }
+  catch(e){ try{ return new Response(nb ? null : body, {status:status}); }catch(e2){ return null; } }
+}
+// One attempt of a turn: fetch(url, init) under ctx.race (today's), or, for a streaming turn (ctx.stream, decided at
+// its start), TrovoShell.coachFetch {id, boot, url, headers, body, idleMs, totalMs}. Its answers (a, err):
+//   live {id, seq, texts}  the attempt's text blocks so far (texts [] retracts): the live reply, never through render();
+//   done {status, headers, body}  a Response, as fetch would resolve (a 429/529 retries, an error answers its copy);
+//   fail {reason, code?}  network: "Could not connect"; incomplete: "Couldn't read response."; timeout and idle: the
+//     TIMEOUT copy; cancelled: the loop's generation check (a Stop or Clear chat); refused (nothing was sent): today's
+//     fetch for this attempt under today's races, and the latch.
+// An error, a non-object, an unknown t or another attempt's id is refused (bad) before any live answer, and
+// incomplete (no resend) after one. The page's backstop: no final answer within totalMs + 30 s cancels the attempt and
+// takes the TIMEOUT path (the 180/300 s races are the buffered path's: a reply still typing is never cut at them).
+function _coachFetch(url, init, ctx){
+  ctx=ctx||{};
+  var plain=function(){ var p=fetch(url, init); return typeof ctx.race==='function' ? ctx.race(p, ctx.ms, 'fetch') : p; };
+  var T=_fpStream.turn;
+  if(!ctx.stream || !T || T.gen!==ctx.gen || ctx.gen!==_coachGen || !_fpStreamOn()) return plain();
+  var P=_fpPlugin(), id='a'+(++_fpStream.seq)+'.'+_fpBoot;
+  var att={id:id, gen:ctx.gen, seq:-1, live:false, end:false, stop:false};
+  T.total=String(ctx.total||''); T.cont=!!ctx.carry; T.texts=[];
+  _fpStream.att=att;
+  return new Promise(function(resolve, reject){
+    var timer=null;
+    var end=function(){ att.end=true; if(timer!==null){ clearTimeout(timer); timer=null; } if(_fpStream.att===att) _fpStream.att=null; };
+    var mine=function(){ return _fpStream.turn===T && T.gen===_coachGen; };
+    var retract=function(){ if(mine() && T.texts.length){ T.texts=[]; _fpLiveSet(T, true); } };
+    var cancel=function(){ try{ Promise.resolve(P.coachCancel({id:id})).catch(function(){}); }catch(e){} };
+    // nothing was sent: today's fetch for this attempt, and today's path for the rest of the document
+    var fallBack=function(code){ end(); _fpStreamLatch(code); try{ plain().then(resolve, reject); }catch(e){ reject(e); } };
+    var cb=function(a, err){
+      try{
+        if(att.end) return;
+        var bad=!!err || !a || typeof a!=='object' || (a.t!=='live' && a.t!=='done' && a.t!=='fail') ||
+          (a.id!=null && a.id!==id) || (a.t==='live' && !Array.isArray(a.texts));
+        if(bad){
+          _fpLog('stream: a malformed answer'+(err ? ' (an error)' : '')+(att.live ? ' after live text' : ''), 'error');
+          cancel();
+          if(!att.live){ fallBack('bad'); return; }
+          end(); retract(); _fpStreamIncomplete(); reject(new Error('INCOMPLETE')); return;
+        }
+        if(a.t==='live'){
+          if(typeof a.seq==='number' && isFinite(a.seq)){ if(a.seq<=att.seq) return; att.seq=a.seq; }
+          att.live=true;
+          if(!mine()) return;   // a Stop or Clear chat: the turn is gone
+          T.texts=a.texts.filter(function(x){ return typeof x==='string'; });
+          _fpLiveSet(T);
+          return;
+        }
+        if(a.t==='done'){
+          end();
+          var st=+a.status||0, hd={}, h=a.headers, body=typeof a.body==='string' ? a.body : '';
+          if(h && typeof h==='object') Object.keys(h).forEach(function(k){ if(typeof h[k]==='string') hd[k]=h[k]; });
+          var res=_fpResponse(body, st, hd);
+          if(!res){ retract(); _fpStreamIncomplete(); reject(new Error('INCOMPLETE')); return; }
+          res._fpStream=true;   // a stream-path 200 whose body cannot be read counts as incomplete (the loop's body read)
+          if(st===200){
+            // the reply's own text blocks: the live text the round lands with, whatever live answer came last
+            if(mine()){ try{ var d=JSON.parse(body); if(d && Array.isArray(d.content)){ T.texts=d.content.filter(function(b){ return b && b.type==='text' && typeof b.text==='string'; }).map(function(b){ return b.text; }); _fpLiveSet(T, true); } }catch(e){} }
+          } else retract();
+          resolve(res);
+          return;
+        }
+        var why=String(a.reason||'');
+        if(why==='refused' && !att.live){ fallBack(String(a.code||'bad')); return; }
+        end(); retract();
+        if(why==='incomplete' || why==='refused'){ _fpStreamIncomplete(); reject(new Error('INCOMPLETE')); return; }
+        reject(new Error(why==='timeout' || why==='idle' ? 'TIMEOUT:fetch' : why==='cancelled' ? 'cancelled' : 'network'));
+      }catch(e){
+        _fpLog('stream: '+((e && e.message) || e), 'error');
+        if(!att.end){ end(); reject(e); }
+      }
+    };
+    timer=setTimeout(function(){
+      timer=null;
+      if(att.end) return;
+      end();
+      if(!att.stop) cancel();
+      retract();
+      reject(new Error('TIMEOUT:fetch'));
+    }, FP_STREAM_TOTAL+30000);
+    var cid=null;
+    try{
+      cid=P.coachFetch({id:id, boot:_fpBoot, url:String(url), headers:Object.assign({}, init && init.headers), body:String(init && init.body),
+        idleMs:ctx.ms|0, totalMs:FP_STREAM_TOTAL}, cb);
+    }catch(e){ cid=null; }
+    if(cid==null && !att.end){ cancel(); fallBack('bad'); }   // the call never reached the shell
+  });
+}
+// Stop and Clear chat: the open attempt goes at once (the request ends, and is billed no further). Called after the
+// generation moved, so whatever the attempt still answers belongs to no turn.
+function _fpStreamCancel(){
+  if(typeof _fpLiveCancel==='function') _fpLiveCancel();
+  var a=_fpStream.att, P=_fpPlugin();
+  if(!a || a.end || a.stop) return;
+  a.stop=true;
+  try{ if(P && typeof P.coachCancel==='function') Promise.resolve(P.coachCancel({id:a.id})).catch(function(){}); }catch(e){}
+}
 async function runCoachTurn(systemPrompt,model,maxTok){
   // Keep enough history for a full 10-question intake plus follow-ups; the
   // system prompt holds the steady-state context, so we just need recent dialogue.
@@ -20394,6 +20551,13 @@ async function runCoachTurn(systemPrompt,model,maxTok){
   // Stop button support: bumping _coachGen abandons this turn at the next
   // await checkpoint without committing anything further.
   var myGen=_coachGen;
+  // Typing replies (build 63): decided once, here. A turn of the native chat whose shell offers the stream goes through
+  // the shell's stream transport, every attempt of it (_coachFetch); its reply's id is reserved now, for the live reply
+  // and the one that lands. Every other turn is today's.
+  var _stream=_fpStreamOn() && _fpWant('coach');
+  var _ft=null;
+  if(_stream){ _midSeq=(_midSeq|0)+1; _ft={gen:myGen, rid:'m'+_midSeq+'.'+(_midTag||'m0'), at:0, total:'', cont:false, texts:[]}; }
+  _fpStream.turn=_ft; _fpStream.sent='';
 
   // Promise.race-based timeout. iOS PWA WKWebView is known to drop
   // AbortSignal on long fetches, so the race is the only way to
@@ -20426,10 +20590,11 @@ async function runCoachTurn(systemPrompt,model,maxTok){
       };
       if(_fb) _hdrs['anthropic-beta']=_fb.beta;
       try{
-        // Non-streaming: iOS PWA WKWebView has reliable issues consuming
-        // chunked SSE responses (silent stalls past the 60s timeout). The
-        // single-JSON path is slower to *feel* but actually completes.
-        res=await _withTimeout(fetch(_coachApiURL(),{
+        // The page never streams the reply itself: iOS PWA WKWebView has reliable issues consuming chunked SSE
+        // responses (silent stalls past the 60s timeout), so the page reads one JSON reply. In build 63's shell the
+        // native chat's turns are streamed by Swift, which hands back that same JSON (_coachFetch); every other
+        // request is this fetch under its race, as before. The request's bytes are the same either way.
+        res=await _coachFetch(_coachApiURL(),{
           method:'POST',
           headers:_hdrs,
           body:JSON.stringify({
@@ -20445,13 +20610,14 @@ async function runCoachTurn(systemPrompt,model,maxTok){
             output_config:_coachOutputConfig(model, intakeMode),
             fallbacks:_fb?_fb.mode:undefined
           })
-        }),intakeMode?300000:180000,'fetch');
+        },{stream:_stream, gen:myGen, ms:intakeMode?300000:180000, race:_withTimeout, total:totalText, carry:_carryOn});
       }catch(e){
         if(myGen!==_coachGen) return;
         hadError=true;
         var msg=String(e&&e.message||'');
         errText=msg.indexOf('TIMEOUT:')===0
           ?'Response is taking too long — Anthropic may be busy. If generating a programme, try asking for a shorter one first (e.g. 4 weeks).'
+          :msg==='INCOMPLETE' ? 'Couldn\'t read response.'   // a streamed reply that broke off (_coachFetch)
           :'Could not connect. Check your internet connection.';
         break turnLoop;
       }
@@ -20487,6 +20653,8 @@ async function runCoachTurn(systemPrompt,model,maxTok){
     try{ data=await _withTimeout(res.json(),30000,'json'); }
     catch(e){
       if(myGen!==_coachGen) return;
+      // a streamed 200 whose body is no reply: an incomplete answer (two in a document latch), its live text gone
+      if(res && res._fpStream){ _fpStreamIncomplete(); if(_ft && _fpStream.turn===_ft && _ft.texts.length){ _ft.texts=[]; _fpLiveSet(_ft, true); } }
       hadError=true;
       var jMsg=String(e&&e.message||'');
       errText=jMsg.indexOf('TIMEOUT:')===0?'Response stalled.':'Couldn\'t read response.';
@@ -20574,14 +20742,20 @@ async function runCoachTurn(systemPrompt,model,maxTok){
   // metadata). Executed tool calls are real even when the turn later died —
   // committing them with any partial text keeps programme edits visible
   // instead of hiding them behind a bare error bubble.
+  var _reply=null;
   if(totalText.trim() || allToolCalls.length){
-    _pushCoach({
+    _reply={
       role:'assistant',
       content:totalText.trim() || (hadError?'I made these changes before the connection dropped:':'Done — changes applied:'),
       _tools:allToolCalls.length?allToolCalls:null,
       _undo:_turnUndo
-    });
-  } else if(!hadError){
+    };
+    // a streamed reply lands as the live one was drawn: its reserved id, the moment its first live text came
+    if(_ft && _fpStream.turn===_ft){ if(_ft.at) _reply.at=_ft.at; _reply._mid=_ft.rid; }
+    _pushCoach(_reply);
+  }
+  if(_ft && _fpStream.turn===_ft){ _fpStream.turn=null; if(typeof _fpLiveCancel==='function') _fpLiveCancel(); }   // the reply has landed: no live push after it
+  if(!_reply && !hadError){
     // A reply with no text and no tools (refusal, thinking-only, cap hit on a
     // tool result) used to commit content:'' — invisible in the chat, and the
     // API then rejected every later request ('non-empty content'). Say so
