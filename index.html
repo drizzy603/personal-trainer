@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261120-2"/>
+<meta name="build" content="20261120-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -18769,6 +18769,7 @@ function clearCoachHistory(){
   // turn still awaiting fetch would later append its reply (and run its
   // tool calls) into the freshly cleared or intake conversation.
   _coachGen++;
+  _fpStreamCancel(); _fpStream.turn=null;   // a streamed attempt ends at once (after the generation moved)
   coachLoading=false; _runningTools=[]; _streamingTool=null;
   coachMessages=[];streamingContent='';
   lsDel('kt_coach_msgs');
@@ -19241,22 +19242,30 @@ async function _runRoutineIntake(){
   render();
   scrollChatBottom();
   _coachSay('Coach is thinking');
+  // A Stopped setup turn's return must not end a NEWER turn (Stop, then a send: its finally cleared coachLoading under
+  // the turn in flight, so Send showed for Stop and a second send ran two turns at once), as _coachTurnRun and
+  // coachRetryLast keep to their own generation.
+  var myGen=_coachGen;
   try{
     // 24K cap: Sonnet's adaptive thinking spends output tokens before the
     // programme JSON, and its tokenizer counts ~30% more — 16K risked
     // truncating long intakes.
     await runCoachTurn(buildIntakeSystemPrompt(),COACH_SONNET,24576);
   }catch(err){
-    _pushCoach({role:'assistant', content:'Intake hit a snag ('+(err&&err.message||'network error')+'). Reply again or cancel from the top left.', _error:true, _local:true});
-    saveCoachHistory();
+    if(myGen===_coachGen){
+      _pushCoach({role:'assistant', content:'Intake hit a snag ('+(err&&err.message||'network error')+'). Reply again or cancel from the top left.', _error:true, _local:true});
+      saveCoachHistory();
+    }
   }finally{
-    coachLoading=false;
-    streamingContent='';
-    var _wasEnd=_chatAtEnd();
-    render();
-    if(_wasEnd) scrollChatToReply();
-    _coachSayLast();
-    if(!_coarsePointer()) setTimeout(function(){var i=document.getElementById('coach-input');if(i)i.focus();},80);   // no keys for a scripted focus on a touch screen
+    if(myGen===_coachGen){
+      coachLoading=false;
+      streamingContent='';
+      var _wasEnd=_chatAtEnd();
+      render();
+      if(_wasEnd) scrollChatToReply();
+      _coachSayLast();
+      if(!_coarsePointer()) setTimeout(function(){var i=document.getElementById('coach-input');if(i)i.focus();},80);   // no keys for a scripted focus on a touch screen
+    }
   }
 }
 
@@ -21282,6 +21291,7 @@ function saveCoachHistory(){
       if(m._local) out._local=true;
       if(m._error) out._error=true;
       if(m._stopped) out._stopped=true;
+      if(m._partial) out._partial=1;   // a reply Stop cut short (build 63): no chips, and Try again replaces it
       if(m.at) out.at=m.at;
       if(m._errKind) out._errKind=m._errKind;
       if(m._ledgerSeen) out._ledgerSeen=true;
@@ -21777,13 +21787,21 @@ function coachPrefill(text){
 // double tap on Send (or a double-click) landed on Stop and stopped the reply it had just sent
 // (the abandoned request still ran, and was billed). The button ignores a press in a turn's first
 // half second; coachStop() itself always stops.
+// A streamed turn (build 63) ends at once: the generation moves first, then the attempt is cancelled (never the other
+// way round, so nothing it still answers is taken), and what the coach had written stays as the reply, cut short
+// (_partial: the reserved id, no chips, no pills: the tools are the note's, as before), ahead of the note. Try again
+// replaces it.
 var _coachTurnAt=0;
 function _coachJustSent(){ return Date.now()-_coachTurnAt<500; }
 function coachStop(){
   if(!coachLoading) return;
   _coachGen++;
+  var T=_fpStream.turn;
+  _fpStreamCancel(); _fpStream.turn=null;
   coachLoading=false;
   streamingContent='';
+  var part=T ? _fpLiveText(T).trim() : '';
+  if(part){ var pm={role:'assistant', content:part, _partial:1}; if(T.at) pm.at=T.at; pm._mid=T.rid; _pushCoach(pm); }
   var hadTools=_runningTools.length>0;
   if(hadTools){
     _pushCoach({role:'assistant',content:'Stopped. Changes made before the stop are kept:',_tools:_runningTools.slice(),_local:true,_undo:_backupScopeIs(_coachTurnScope)?_coachTurnScope:null});
@@ -21798,12 +21816,14 @@ function coachStop(){
 }
 
 // Re-run the last turn after a failure: drop trailing local bubbles so the
-// API sees the real history, then kick the turn again.
+// API sees the real history, then kick the turn again. A reply Stop cut short (_partial) goes with them: the turn runs
+// again from the owner's message.
 async function coachRetryLast(){
   if(coachLoading) return;
   while(coachMessages.length && coachMessages[coachMessages.length-1]._local){
     coachMessages.pop();
   }
+  if(coachMessages.length && coachMessages[coachMessages.length-1]._partial) coachMessages.pop();
   if(!coachMessages.length) return;
   saveCoachHistory();
   coachLoading=true; streamingContent=''; _coachTurnAt=Date.now();
@@ -22261,7 +22281,7 @@ function renderCoach(){
         if(displayText) bubbles+='<div class="kt-cmb-note'+(m._error?' err':'')+'">'+_esc(displayText)+'</div>';
       } else if(m.role==='assistant'){
         if(displayText||imgHTML) bubbles+='<div class="kt-cmb">'+imgHTML+(_hasCoachBlocks(displayText)
-          ? _coachBlocksHTML(displayText, m!==_lastAns||coachLoading)
+          ? _coachBlocksHTML(displayText, m!==_lastAns||coachLoading||!!m._partial)
           : '<div class="kt-cmb-eyebrow">COACH</div><div class="kt-cmb-para">'+md(displayText)+'</div>')+'</div>';
       } else if(_seedHere){
         bubbles+='<div class="kt-chat-seed kt-turn"><span>'+(_dayLbl?'<span class="kt-chat-seed-day">'+_esc(_dayLbl)+' · </span>':'')+_esc(m._seed)+'</span></div>';
@@ -25830,7 +25850,7 @@ function _coachMessagesModel(){
   var out=[], led=_lastPlanMsg(), lastAns=_coachLastAnswer(), last=coachMessages[coachMessages.length-1], day='';
   coachMessages.forEach(function(m, idx){
     if(!m || m._toolResults) return;
-    var o=_coachMsgModel(m, day, m!==lastAns || coachLoading);
+    var o=_coachMsgModel(m, day, m!==lastAns || coachLoading || !!m._partial);   // a reply cut short offers no chips
     if(m.at) day=_ymdLocal(new Date(m.at));
     if(m===last) o.chip=_coachTailChip();
     if(o.pills.length && !m._ledgerSeen && m===led) o.ledger=_planChangeModel(m._tools, idx);
