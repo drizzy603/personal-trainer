@@ -30,6 +30,11 @@ import WebKit
 //                                           rejects "off: ..." with no live tab root, "bad-tab: ..." for another id
 //   sheets({open})                          (61) tabs mode: an overlay covering the page's bar is open -> {bar}; "off: ..."
 //   setSwitch({screen, on})                 (61) the shell's device switch for tabs -> the status; "no-switch: ..." else
+//   coachFetch({id, boot, url, headers, body, idleMs, totalMs}, cb)
+//                                           (63) a callback method: one attempt of a native-chat turn streamed natively;
+//                                           live answers, then one final done or fail; never rejected (FPCore Stream)
+//   coachCancel({id})                       (63) cancel that attempt -> {ok, known}
+//   coachLive({boot, rev, json})            (63) the live reply's message entry for the native chat
 // status() also takes {refresh: true} (61: a forced policy fetch first). A refusal new in 61 reads "<code>: <words>".
 
 /// What the TrovoShell plugin needs from FPKit. Called on the main thread.
@@ -58,6 +63,10 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "selectTab", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sheets", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setSwitch", returnType: CAPPluginReturnPromise),
+        // Build 63 (typing replies): coachFetch is a callback method (keepAlive, answered several times, never rejected).
+        CAPPluginMethod(name: "coachFetch", returnType: CAPPluginReturnCallback),
+        CAPPluginMethod(name: "coachCancel", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "coachLive", returnType: CAPPluginReturnPromise),
     ]
 
     /// Set by the App target before registration.
@@ -77,6 +86,9 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func selectTab(_ call: CAPPluginCall) { forward("selectTab", call) }
     @objc func sheets(_ call: CAPPluginCall) { forward("sheets", call) }
     @objc func setSwitch(_ call: CAPPluginCall) { forward("setSwitch", call) }
+    @objc func coachFetch(_ call: CAPPluginCall) { call.keepAlive = true; forward("coachFetch", call) }
+    @objc func coachCancel(_ call: CAPPluginCall) { forward("coachCancel", call) }
+    @objc func coachLive(_ call: CAPPluginCall) { forward("coachLive", call) }
 
     /// Calls arrive off the main thread, in the order the page made them; one hop to main keeps that order.
     private func forward(_ method: String, _ call: CAPPluginCall) {
