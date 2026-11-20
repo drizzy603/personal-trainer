@@ -315,6 +315,25 @@ final class ShellProbe {
         case .setSwitch(let screen, let on):
             o["screen"] = screen
             o["on"] = on
+        case .coachFetch(let r):
+            // never the headers (the key) or the body (the conversation): the attempt, its sizes and its final answer
+            o["id"] = r.id ?? NSNull()
+            o["boot"] = r.boot ?? NSNull()
+            o["bodyBytes"] = r.body?.utf8.count ?? 0
+            o["idleMs"] = r.idleMs ?? NSNull()
+            o["totalMs"] = r.totalMs ?? NSNull()
+            o["answer"] = reply?["t"] ?? NSNull()
+            o["reason"] = reply?["reason"] ?? NSNull()
+            o["code"] = reply?["code"] ?? NSNull()
+            o["status"] = reply?["status"] ?? NSNull()
+        case .coachCancel(let id):
+            o["id"] = id ?? NSNull()
+            o["known"] = reply?["known"] ?? NSNull()
+        case .coachLive(let push):
+            o["boot"] = push.boot ?? NSNull()
+            o["rev"] = push.rev ?? NSNull()
+            let m = push.message()
+            o["liveId"] = m?.id ?? NSNull()
         }
         if let refused {
             o["refused"] = String(describing: refused)

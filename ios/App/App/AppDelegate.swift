@@ -370,7 +370,7 @@ class SuperoViewController: CAPBridgeViewController {
             // -devNav/-devTheme launch arguments.
             webView.configuration.userContentController.addUserScript(WKUserScript(
                 source: ShellFlagScript.script(shell: StoreAttach.shared.shellBuild, screens: decided.screens,
-                                               tabs: decided.tabsRoot ? shellLaunch?.flag : nil),
+                                               tabs: decided.tabsRoot ? shellLaunch?.flag : nil, features: decided.features),
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
             // FPKit's native copy of the owner's data (shadow, build 60): KTUIProxy in
             // front of Capacitor's UI delegate, then the facade at document start.

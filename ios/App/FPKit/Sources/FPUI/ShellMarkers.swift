@@ -10,6 +10,10 @@ import FPCore
 ///   and the fallback. A verdict gives the classic root for that (shell, page) pair.
 /// - `model.<screen>.marker` holds `model <screen>@<page> shell <n>`: each model's decode and apply, for every screen of
 ///   the binary (ShellBridge writes it around every decoder, N's included). A verdict turns that piece off for the pair.
+/// - `section.stream.marker` (build 63, DESIGN D8) holds `stream@<page> shell <n>`: the native stream transport's
+///   synchronous work (each chunk's decode and assembly, D3's decision, each answer's build, coachLive's decode and
+///   apply), never a network wait. A verdict turns typing replies off for the pair. Builds 61 and 62 list the file with
+///   the other `section.*` files and read its line as nothing.
 ///
 /// The store marker's pattern (FPHost StoreMarker; FPUI cannot import FPHost): the marker line, a newline and one state
 /// byte, `1` inside a section and `0` outside, flipped by one `pwrite` each way on a descriptor kept open for the launch,
@@ -48,6 +52,7 @@ final class SectionMarker: @unchecked Sendable {
     static func fileName(_ piece: CrashMarker.Piece) -> String? {
         switch piece {
         case .tabs: return "section.tabs.marker"
+        case .stream: return "section.stream.marker"
         case .model(let screen) where nameable(screen): return "model.\(screen).marker"
         case .model, .screen, .store: return nil
         }

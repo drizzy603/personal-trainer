@@ -1,5 +1,5 @@
 {
- "about": "One call of every TrovoShell method (page to Swift), contract v1 as build 61 speaks it (14 methods)",
+ "about": "One call of every TrovoShell method (page to Swift), contract v1 as build 63 speaks it (17 methods)",
  "calls": [
   {
    "method": "hello",
@@ -163,6 +163,41 @@
     "on": false
    },
    "note": "Settings > About: the tab bar's device switch"
+  },
+  {
+   "method": "coachFetch",
+   "options": {
+    "id": "a1",
+    "boot": "b1760000000000-4f2a",
+    "url": "https://api.anthropic.com/v1/messages",
+    "headers": {
+     "content-type": "application/json",
+     "x-api-key": "sk-test-canary-63",
+     "anthropic-version": "2023-06-01",
+     "anthropic-dangerous-direct-browser-access": "true",
+     "anthropic-beta": "server-side-fallback-2026-07-01"
+    },
+    "body": "{\"model\":\"claude-sonnet-5-5\",\"max_tokens\":16384,\"system\":[{\"type\":\"text\",\"text\":\"You are the coach.\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":\"How did my squat go?\"}],\"tools\":[],\"output_config\":{\"effort\":\"medium\"},\"fallbacks\":\"default\"}",
+    "idleMs": 180000,
+    "totalMs": 600000
+   },
+   "note": "build 63: one attempt of a native-chat turn (a callback method, never rejected); the key is a test canary"
+  },
+  {
+   "method": "coachCancel",
+   "options": {
+    "id": "a1"
+   },
+   "note": "build 63: Stop, Clear chat or the page's backstop"
+  },
+  {
+   "method": "coachLive",
+   "options": {
+    "boot": "b1760000000000-4f2a",
+    "rev": 3,
+    "json": "{\"live\":{\"id\":\"m9.g\",\"role\":\"assistant\",\"at\":1760000000000,\"eyebrow\":\"COACH\",\"body\":{\"k\":\"md\",\"blocks\":[{\"k\":\"p\",\"r\":[\"Your squat went \",{\"t\":\"up\",\"s\":\"b\"}]}]}}}"
+   },
+   "note": "build 63: the live reply's message entry, built by the finished message's own builder"
   }
  ]
 }

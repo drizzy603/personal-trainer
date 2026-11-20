@@ -49,7 +49,9 @@ import Foundation
 ///   cumulative usage overwritten, D3's re-issue cases, the live text), `StreamReader.swift` (one response: as-is,
 ///   stream or incomplete), `StreamRules.swift` (`CoachStream`: the response's kind by media type, a mid-stream error's
 ///   status, the request body with `stream`, a cut-off tool input repaired), `StreamJSON.swift` (`RawJSON`: JSON kept as
-///   its source spelled it). Fixtures in Tests/FPCoreTests/Fixtures/stream (Tools/stream-fixtures.py).
+///   its source spelled it), `CoachFetch.swift` (the page's coachFetch, coachCancel and coachLive as Swift reads them,
+///   coachFetch's answers, the URL rule, and `StreamFeature`: the flag's `features`, the status's entry; the key held in
+///   `CoachHeaders`, every printed form •••). Fixtures in Tests/FPCoreTests/Fixtures/stream (Tools/stream-fixtures.py).
 public enum FPCoreModule {
     /// The module's name: its folder under Sources/, and the category its log lines can use.
     public static let name = "FPCore"

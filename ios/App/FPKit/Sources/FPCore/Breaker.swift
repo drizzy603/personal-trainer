@@ -26,6 +26,9 @@ import Foundation
 //   reads neither (it lists `presenting.*.marker` only, and its line reader returns nil for them). And
 //   declines: a page build that left `tabs` out of its hello (a version refusal, a `dismiss {screen:'tabs'}`),
 //   or `coachHome` while naming `tabs`, is not offered that piece again until a new page build or Try again.
+// - Build 63 (DESIGN D8): one more short-section kind, `stream@<page> shell <n>`, around the native stream transport's
+//   synchronous work only (never across a network wait); a verdict turns typing replies off for the pair. Builds 60-62
+//   read the line as nothing.
 
 /// Why a native screen went off for a page build.
 public enum TripReason: String, Codable, Equatable, Sendable {
@@ -92,7 +95,7 @@ public struct ScreenBreaker: Codable, Equatable, Sendable {
 
 /// A piece turned off by a crash marker, for one (shell build, page build) pair.
 public struct DisabledPair: Codable, Equatable, Sendable {
-    /// "coach", "store", "tabs", "coachHome" (`CrashMarker.Piece.name`).
+    /// "coach", "store", "tabs", "coachHome", "stream" (`CrashMarker.Piece.name`).
     public var piece: String
     public var shell: String
     public var page: String
@@ -119,14 +122,20 @@ public struct CrashMarker: Equatable, Hashable, Sendable {
         case tabs
         /// A model's decode and apply for a screen (contract 10.2). A verdict turns that piece off for the pair.
         case model(String)
+        /// Build 63's short section (DESIGN D8): the native stream transport's synchronous work (a chunk's decode and
+        /// assembly, D3's decision, an answer's build, coachLive's decode and apply). A verdict turns typing replies off
+        /// for the pair: the page takes its own fetch. Builds 60-62 read the line as nothing (their reader knows no
+        /// `stream@`), so they ignore the file.
+        case stream
 
-        /// "coach", "store", "tabs", or the model's screen.
+        /// "coach", "store", "tabs", "stream", or the model's screen.
         public var name: String {
             switch self {
             case .screen(let s): return s
             case .store: return "store"
             case .tabs: return "tabs"
             case .model(let s): return s
+            case .stream: return "stream"
             }
         }
     }
@@ -142,13 +151,14 @@ public struct CrashMarker: Equatable, Hashable, Sendable {
     }
 
     /// "presenting coach@20261012-1 shell 60", "store@20261012-1 shell 60", "tabs@20261020-1 shell 61",
-    /// "model coachHome@20261020-1 shell 61".
+    /// "model coachHome@20261020-1 shell 61", "stream@20261120-1 shell 63".
     public var line: String {
         switch piece {
         case .screen(let s): return "presenting \(s)@\(pageBuild) shell \(shellBuild)"
         case .store: return "store@\(pageBuild) shell \(shellBuild)"
         case .tabs: return "tabs@\(pageBuild) shell \(shellBuild)"
         case .model(let s): return "model \(s)@\(pageBuild) shell \(shellBuild)"
+        case .stream: return "stream@\(pageBuild) shell \(shellBuild)"
         }
     }
 
@@ -185,6 +195,7 @@ public struct CrashMarker: Equatable, Hashable, Sendable {
             switch name {
             case "store": piece = .store
             case "tabs": piece = .tabs
+            case "stream": piece = .stream
             default: return nil
             }
         }
@@ -427,6 +438,7 @@ public struct BreakerBook: Codable, Equatable, Sendable {
             case .store: what = "the app closed during a native copy save"
             case .tabs: what = "the app closed during a tab change"
             case .model(let s): what = "the app closed while reading a native \(s) model"
+            case .stream: what = "the app closed while reading a reply as it was typed"
             }
             let pair = DisabledPair(piece: m.piece.name, shell: m.shellBuild, page: m.pageBuild, why: "crash marker: \(what)", at: now)
             disabled.removeAll { $0.piece == pair.piece && $0.shell == pair.shell && $0.page == pair.page }

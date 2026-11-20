@@ -68,6 +68,10 @@ public struct CoachModel: Equatable, Sendable {
     public var running: [Pill]
     public var composer: Composer
     public var speech: Speech?
+    /// Build 63 (typing replies, DESIGN section 2): the id the page reserved for the reply of a streaming turn, only while
+    /// that turn loads. The live entry (`coachLive`) is drawn while it names this id and no message carries it. Builds
+    /// 60-62 read known keys only, so they never see it.
+    public var liveId: String?
     /// Messages that were not objects and were left out.
     public var skipped: Int
 
@@ -115,6 +119,7 @@ public struct CoachModel: Equatable, Sendable {
         running = (json["running"]?.array ?? []).compactMap(Pill.init(json:))
         composer = Composer(json: json["composer"], intake: intake)
         speech = Speech(json: json["speech"])
+        liveId = json["liveId"]?.string.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The message with this id.
@@ -360,7 +365,9 @@ public struct Message: Equatable, Sendable, Identifiable {
         a11y = nil
     }
 
-    init(json: JSONValue) {
+    /// A message entry of the model (and build 63's live entry, `coachLive`'s `live`, which the page builds with the
+    /// finished message's own builder).
+    public init(json: JSONValue) {
         id = json["id"]?.string ?? ""
         role = Role(json["role"]?.string)
         at = json["at"]?.double.map { Date(timeIntervalSince1970: $0 / 1000) }

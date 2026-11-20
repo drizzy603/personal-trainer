@@ -171,10 +171,17 @@ final class ContractTests: XCTestCase {
         }
         XCTAssertEqual(seen, Set(PageMessage.methods), "a fixture call of every method")
         XCTAssertEqual(PageMessage.methods, ["hello", "bootDone", "present", "dismiss", "model", "toast", "confirm", "log", "status", "reset",
-                                             "visibility", "selectTab", "sheets", "setSwitch"], "contract 3.1's list, in its order")
-        XCTAssertThrowsError(try PageMessage(method: "coachFetch", options: [:])) {
-            XCTAssertEqual($0 as? PageMessage.DecodeError, .unknownMethod("coachFetch"))
+                                             "visibility", "selectTab", "sheets", "setSwitch", "coachFetch", "coachCancel", "coachLive"],
+                       "contract 3.1's list, in its order, then build 63's three (DESIGN section 2)")
+        XCTAssertEqual(PageMessage.methods.count, 17)
+        XCTAssertThrowsError(try PageMessage(method: "coachStream", options: [:])) {
+            XCTAssertEqual($0 as? PageMessage.DecodeError, .unknownMethod("coachStream"))
         }
+        // build 63's are known and lenient (as HelloRequest is): nothing there is no throw, the handler answers
+        XCTAssertEqual(try PageMessage(method: "coachFetch", options: [:]),
+                       .coachFetch(CoachFetchRequest(id: nil, boot: nil, url: nil, headers: nil, body: nil, idleMs: nil, totalMs: nil)))
+        XCTAssertEqual(try PageMessage(method: "coachCancel", options: ["id": 3]), .coachCancel(id: nil))
+        XCTAssertEqual(try PageMessage(method: "coachLive", options: [:]), .coachLive(CoachLivePush(boot: nil, rev: nil, json: nil)))
         XCTAssertThrowsError(try PageMessage(method: "selectTab", options: ["intent": "chat"])) { XCTAssertEqual($0 as? PageMessage.DecodeError, .missing("tab")) }
         XCTAssertThrowsError(try PageMessage(method: "sheets", options: [:])) { XCTAssertEqual($0 as? PageMessage.DecodeError, .missing("open")) }
         XCTAssertThrowsError(try PageMessage(method: "sheets", options: ["open": "yes"])) { XCTAssertEqual($0 as? PageMessage.DecodeError, .missing("open")) }
@@ -220,6 +227,20 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(messages[18], .selectTab(tab: "coach", intent: "chat"))
         XCTAssertEqual(messages[19], .sheets(open: true))
         XCTAssertEqual(messages[20], .setSwitch(screen: "tabs", on: false))
+        // build 63's (DESIGN section 2)
+        guard case .coachFetch(let fetch) = messages[21] else { return XCTFail("coachFetch") }
+        let call = try fetch.validated().get()
+        XCTAssertEqual([call.id, call.boot, call.url], ["a1", "b1760000000000-4f2a", CoachFetchCall.apiURL])
+        XCTAssertEqual([call.idleMs, call.totalMs], [180_000, 600_000])
+        XCTAssertTrue(call.streamBody.hasPrefix(#"{"stream":true,"model":"claude-sonnet-5-5","#))
+        XCTAssertNil(call.headers.forNativeRequest[CoachHeaders.browserOnly], "the browser's opt-in never goes natively")
+        XCTAssertEqual(call.headers.forNativeRequest.count, 4)
+        XCTAssertEqual(messages[22], .coachCancel(id: "a1"))
+        guard case .coachLive(let live) = messages[23] else { return XCTFail("coachLive") }
+        XCTAssertEqual(live.boot, "b1760000000000-4f2a")
+        XCTAssertEqual(live.rev, 3)
+        XCTAssertEqual(live.message()?.id, "m9.g")
+        XCTAssertEqual(live.message()?.eyebrow, "COACH")
         XCTAssertEqual(try PageMessage(method: "selectTab", options: ["tab": "log"]), .selectTab(tab: "log", intent: nil))
         XCTAssertEqual(try PageMessage(method: "selectTab", options: ["tab": "log", "intent": ""]), .selectTab(tab: "log", intent: nil))
         XCTAssertEqual(try PageMessage(method: "status", options: ["refresh": "yes", "other": 1]), .status(refresh: false), "an unreadable option is ignored")

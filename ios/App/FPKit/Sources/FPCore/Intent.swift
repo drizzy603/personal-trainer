@@ -295,6 +295,8 @@ public struct IntentSignature: Equatable, Sendable {
     public enum ArgType: String, Equatable, Sendable {
         case string, bool, int, image
         case strings = "[string]"
+        /// An object whose values are strings (build 63: coachFetch's headers).
+        case stringMap = "{string}"
     }
 
     public struct Arg: Equatable, Sendable {
@@ -321,6 +323,7 @@ public struct IntentSignature: Equatable, Sendable {
             case .int: return v.int != nil
             case .image: return CoachImage(json: v) != nil
             case .strings: return v.array?.allSatisfy { $0.string != nil } ?? false
+            case .stringMap: return v.object?.values.allSatisfy { $0.string != nil } ?? false
             }
         }
     }

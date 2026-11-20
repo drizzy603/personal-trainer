@@ -11,6 +11,8 @@ import FPCore
 ///   native breaker; plan task C5). The page never reads it: its hello's answer is what counts, document by document.
 /// - `binary`: every native screen compiled into this binary, on or off. Settings > About keeps a row for each and
 ///   says why one is off (TrovoShell `status`), where a row shown only for a negotiated screen vanished when it was off.
+/// - `features` (build 63): `["stream"]` when typing replies may run for the page being served (ShellBridge's install
+///   decides); the page streams a native-chat turn only with it.
 /// - `dev`: Debug builds only, the test tools' launch arguments `-devNav <route>` and `-devTheme <room>` (plan task S6).
 ///   The page's dev-nav hook routes to `dev.nav` once per launch and its first paint wears the room `dev.theme`
 ///   without saving it, so test-native.sh and screenshots/shoot.py no longer write `kt_dev_nav` into WebKit's file
@@ -58,22 +60,25 @@ public enum ShellFlagScript {
     /// `binary`: the native screens compiled into this binary (FPCore `ShellContract.binaryScreens`), on or off, so the
     /// page keeps their Settings > About rows and says why one is off.
     /// `tabs`: the selection and bar prediction, only under a live tab root (contract 2.2).
+    /// `features`: the shell's features for the page being served (build 63: `["stream"]`, typing replies, as FPUI's
+    /// ShellBridge decides it at install: the transport installed, the policy's `screens.stream` not off, no stream
+    /// verdict for the pair); none leaves the key out.
     public static func flag(shell: String, screens: [String] = [], binary: [String] = ShellContract.binaryScreens, dev: Dev? = nil,
-                            tabs: TabsFlag? = nil) -> ShellFlag {
+                            tabs: TabsFlag? = nil, features: [String] = []) -> ShellFlag {
         ShellFlag(contract: ShellContract(shell: shell, screens: binary), screens: screens, devNav: dev?.nav, devTheme: dev?.theme,
-                  devAPI: dev?.api, tabs: tabs)
+                  devAPI: dev?.api, tabs: tabs, features: features)
     }
 
     /// The document-start script for this process: the flag with `screens`, and `dev` from the launch arguments in a
     /// Debug build.
-    public static func script(shell: String, screens: [String] = [], tabs: TabsFlag? = nil,
+    public static func script(shell: String, screens: [String] = [], tabs: TabsFlag? = nil, features: [String] = [],
                               arguments: [String] = ProcessInfo.processInfo.arguments) -> String {
         #if DEBUG
         let dev: Dev? = Dev(arguments: arguments)
         #else
         let dev: Dev? = nil
         #endif
-        return flag(shell: shell, screens: screens, dev: dev, tabs: tabs).script
+        return flag(shell: shell, screens: screens, dev: dev, tabs: tabs, features: features).script
     }
 }
 #endif

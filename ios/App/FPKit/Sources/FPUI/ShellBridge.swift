@@ -97,6 +97,9 @@ public final class ShellBridge: NSObject {
         public var fetchPolicy: (_ done: @escaping () -> Void) -> Void = { done in done() }
         /// The page's bootDone, for the store breaker (FPHost StoreAttach).
         public var bootDone: (_ page: String, _ webView: WKWebView?) -> Void = { _, _ in }
+        /// The native stream transport (build 63, typing replies): the default sends nothing, so the flag offers no
+        /// `features` and every coachFetch is refused `off` (fail closed); the App installs `URLStreamTransport`.
+        public var coachTransport: CoachTransport = NoTransport()
         public init() {}
     }
 
@@ -185,6 +188,10 @@ public final class ShellBridge: NSObject {
         /// A WAITING Coach tab's net (contract 1.4, D17): it turns WEB 3 s after a hello's answer that negotiated
         /// `coachHome` unless the page declared it (a `present` or `dismiss` of `coachHome`) first.
         var coachNet: DispatchWorkItem?
+        /// Build 63: whether the scene's next documents find `features: ['stream']` in the flag (install's decision, then
+        /// each document-start script `flagFeaturesScript` added since: a policy file turning `screens.stream` off drops
+        /// it, a reset or the policy turning it back on puts it back).
+        var flagStreams = false
 
         init(webView: WKWebView, pageBuild: String?, link: LinkState, pageLink: PageLink, screens: ScreenHost, handler: DocumentHandler,
              launch: ShellLaunch?, tabsRoot: Bool) {
@@ -349,7 +356,8 @@ public final class ShellBridge: NSObject {
     public func install(webView: WKWebView, presenter: UIViewController, pageBuild: String?, launch scene: ShellLaunch?) -> ShellInstall {
         launch()
         if let b = binding, b.webView === webView {
-            return ShellInstall(screens: gate(page: pageBuild, book: b.link.book, tabsRoot: b.tabsRootDecided).on, tabsRoot: b.tabsRootDecided)
+            return ShellInstall(screens: gate(page: pageBuild, book: b.link.book, tabsRoot: b.tabsRootDecided).on, tabsRoot: b.tabsRootDecided,
+                                features: b.flagStreams ? [StreamFeature.name] : [])
         }
         if let old = binding { detach(old, why: "a newer web view") }
         var link = LinkState(shell: shell, config: linkConfig, book: storedBook, foreground: UIApplication.shared.applicationState != .background)
@@ -394,13 +402,17 @@ public final class ShellBridge: NSObject {
         apply(fx, b)
         if fx.contains(.bookChanged) == false { saveBook(b.link.book) }
         let on = gate(page: pageBuild, book: b.link.book, tabsRoot: tabsRoot)
+        // typing replies (build 63, DESIGN section 2): the flag offers `features: ['stream']` when the transport is
+        // installed, the policy's `screens.stream` is not off and no stream verdict stands for the pair
+        let streamOff = self.streamOff(page: pageBuild, book: b.link.book)
+        b.flagStreams = streamOff == nil
         let root = tabsRoot ? "tab root (first \(scene?.first ?? "log"))"
             : "classic root" + (scene?.tabRootAllowed == true ? " (tabs: \(own.off["tabs"].map(Self.describe) ?? "off"))" : "")
-        Self.log.info("shell: bound to the web view (page \(pageBuild ?? "?", privacy: .public), shell \(self.shell.shell, privacy: .public)), \(root, privacy: .public); screens on: \(on.on.joined(separator: ","), privacy: .public)\(on.off.isEmpty ? "" : "; off: " + on.off.keys.sorted().map { "\($0) (\(Self.describe(on.off[$0]!)))" }.joined(separator: ", "), privacy: .public)")
+        Self.log.info("shell: bound to the web view (page \(pageBuild ?? "?", privacy: .public), shell \(self.shell.shell, privacy: .public)), \(root, privacy: .public); screens on: \(on.on.joined(separator: ","), privacy: .public)\(on.off.isEmpty ? "" : "; off: " + on.off.keys.sorted().map { "\($0) (\(Self.describe(on.off[$0]!)))" }.joined(separator: ", "), privacy: .public); typing replies \(streamOff.map { "off (" + $0.rawValue + ")" } ?? "on", privacy: .public)")
         #if DEBUG
         ShellProbe.shared?.installed(webView: webView)
         #endif
-        return ShellInstall(screens: on.on, tabsRoot: tabsRoot)
+        return ShellInstall(screens: on.on, tabsRoot: tabsRoot, features: b.flagStreams ? [StreamFeature.name] : [])
     }
 
     /// Binds the tab root SceneDelegate built for this scene's web view (H9, inside the `tabs` section, before the page's
@@ -785,13 +797,19 @@ public final class ShellBridge: NSObject {
                 done(.success(self.status(b)))
             }
         case .reset(let s):
-            guard shell.screens.contains(s) else {
+            guard shell.screens.contains(s) || s == StreamFeature.name else {
                 done(.failure(Refusal.badMessage("reset: this binary has no \(s) screen")))
                 return
             }
             // through the link, so the book is saved and nothing of this document changes: a screen that went off stays
-            // off for it, and the next document's hello finds the screen on
-            apply(b.link.editBook { $0.turnBackOn(screen: s) }, b)
+            // off for it, and the next document's hello finds the screen on. Typing replies (build 63) are reset by their
+            // own name and by About's Try again for the Coach (its reset of `coach`); their flag follows for the scene's
+            // next documents
+            apply(b.link.editBook { book in
+                book.turnBackOn(screen: s)
+                if s == "coach" { book.turnBackOn(screen: StreamFeature.name) }
+            }, b)
+            refreshFlagFeatures(b, why: "reset \(s)")
             Self.log.notice("shell: the owner turned \(s, privacy: .public) back on (Settings > About): from the next document")
             done(.success(status(b)))
         case .visibility(let v):
@@ -818,6 +836,14 @@ public final class ShellBridge: NSObject {
             }
             let bar = root.setSheets(open: open)
             done(.success(["bar": ["h": bar.h, "safe": bar.safe, "rev": bar.rev]]))
+        case .coachFetch:
+            // a callback method: the plugin sends it to `pageCallback`; one that came here anyway is answered as that
+            // path answers what does not read (a final refusal, never a rejection)
+            done(.success(CoachFetchAnswer.refused(.bad).foundation))
+        case .coachCancel:
+            done(.success(["ok": true, "known": false]))
+        case .coachLive:
+            done(.success(["ok": true]))
         case .setSwitch(let s, let on):
             // the shell's own device switch (contract 3.5, D5): `tabs` alone in 61, under every root of a binary that has
             // the bar (a classic root is where the owner turns it back on). Off falls back now under a live tab root and
@@ -1448,7 +1474,10 @@ public final class ShellBridge: NSObject {
     public func policyChanged(screens: [String]) {
         guard let b = binding else { return }
         let policy = environment.policy()
-        let off = screens.filter { !policy.screenOn($0) }
+        // typing replies (build 63, DESIGN D8): every coachFetch reads the policy anyway, and an attempt open at the flip
+        // runs to its end; the scene's next documents find the flag's `features` as the policy now says
+        if screens.contains(StreamFeature.name) { refreshFlagFeatures(b, why: "the policy file") }
+        let off = screens.filter { !policy.screenOn($0) && $0 != StreamFeature.name }
         guard !off.isEmpty else { return }
         Self.log.notice("shell: the policy file turned off \(off.joined(separator: ","), privacy: .public)")
         apply(b.link.withdraw(off), b)
@@ -1477,9 +1506,14 @@ public final class ShellBridge: NSObject {
         mark(piece, page: binding.flatMap { $0.link.pageBuild ?? $0.pageBuild }, entering: entering)
     }
 
-    /// A short section's kind by its name: `tabs` (contract 10.2).
+    /// A short section's kind by its name: `tabs` (contract 10.2) and build 63's `stream` (DESIGN D8: the stream
+    /// transport's synchronous work, a verdict turns typing replies off for the pair).
     nonisolated static func sectionPiece(_ kind: String) -> CrashMarker.Piece? {
-        kind == "tabs" ? .tabs : nil
+        switch kind {
+        case "tabs": return .tabs
+        case StreamFeature.name: return .stream
+        default: return nil
+        }
     }
 
     /// `body` as a model's decode and apply for `screen`, inside `model <screen>@<page> shell <n>` (contract 3.7, 10.2):
@@ -1531,7 +1565,8 @@ public final class ShellBridge: NSObject {
                                      gate: gate(page: page, book: b.link.book, tabsRoot: b.link.tabsRoot),
                                      live: b.link.liveScreens, book: b.link.book, counters: counters, launch: launch,
                                      root: b.tabsRootDecided ? .tabs : .classic, fellBack: b.fellBack, switches: own,
-                                     policy: environment.policyState())
+                                     policy: environment.policyState(),
+                                     features: [StreamFeature.status(streamOff(page: page, book: b.link.book))])
         return (json.foundation as? [String: Any]) ?? [:]
     }
 
@@ -1573,6 +1608,32 @@ public final class ShellBridge: NSObject {
         // a page with it on never presents. The shell's own are the tab bar's (ShellSwitches, contract 3.5).
         ScreenGate.evaluate(binary: shell.screens, deviceOff: switches.deviceOff, policy: environment.policy(), book: book,
                             shellBuild: shell.shell, pageBuild: page, tabsRoot: tabsRoot, os: osMajor())
+    }
+
+    /// Why typing replies are off for a page build (DESIGN D8; nil: on): the policy file's `screens.stream`, a stream
+    /// verdict for the pair, no transport. The flag's starting state, the status, and every coachFetch read it.
+    func streamOff(page: String?, book: BreakerBook) -> StreamFeature.Off? {
+        StreamFeature.off(transport: environment.coachTransport.sends, policy: environment.policy(), book: book,
+                          shell: shell.shell, page: page)
+    }
+
+    /// The flag's `features` for the scene's next documents (build 63): a document-start script after the flag's own,
+    /// added whenever streaming's state for the next document changed (a policy file that turned `screens.stream` off
+    /// drops it, as `dropTabsScript` drops `tabs`; a reset or the policy turning it back on puts it back). The document
+    /// on screen keeps what it booted with; every coachFetch is checked again anyway.
+    func refreshFlagFeatures(_ b: Binding, why: String) {
+        let on = streamOff(page: b.link.pageBuild ?? b.pageBuild, book: b.link.book) == nil
+        guard on != b.flagStreams else { return }
+        b.flagStreams = on
+        b.webView?.configuration.userContentController.addUserScript(WKUserScript(source: Self.flagFeaturesScript(streams: on),
+                                                                                  injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        Self.log.notice("shell: typing replies \(on ? "back on" : "off", privacy: .public) for the scene's next documents (\(why, privacy: .public))")
+    }
+
+    /// Sets or deletes the flag's `features` (build 63), after the flag's own script.
+    nonisolated static func flagFeaturesScript(streams: Bool) -> String {
+        let set = streams ? "f.features = ['\(StreamFeature.name)'];" : "delete f.features;"
+        return "(function () { try { var f = window.__FP_SHELL; if (f && typeof f === 'object') { \(set) } } catch (e) {} })();"
     }
 
     /// The pieces' own checks for a page build (ScreenGate.base, the OS and the shell's device switches included): what
@@ -1725,10 +1786,13 @@ private final class AnswerOnce {
 public struct ShellInstall: Equatable, Sendable {
     public var screens: [String]
     public var tabsRoot: Bool
+    /// The flag's `features` (build 63): `["stream"]` when typing replies may run for the page being served.
+    public var features: [String]
 
-    public init(screens: [String], tabsRoot: Bool) {
+    public init(screens: [String], tabsRoot: Bool, features: [String] = []) {
         self.screens = screens
         self.tabsRoot = tabsRoot
+        self.features = features
     }
 }
 

@@ -15,6 +15,8 @@ import Foundation
 //   is not a live tab root); the status names the root built at scene connect (a fallen-back tab root stays "tabs"),
 //   the fallback (`fellBack {why, at}`), the shell's device switches, the policy file's last fetch, and two counters:
 //   selections made outside the funnel (`strays`) and the web view leaving its window in any app state (`leftAny`).
+// - Build 63 (DESIGN D8): `features`, the shell's features beside its screens: `[{name: 'stream', on, why?, canReset}]`,
+//   why `policy` or `crashes` (StreamFeature), canReset while a stream verdict holds.
 
 /// The shell's counters, totals kept across launches (the host stores them, `encoded()`), each with its last time.
 public struct ShellCounters: Codable, Equatable, Sendable {
@@ -140,7 +142,7 @@ public enum ScreenStatus {
     public static func json(shell: String, page: String?, binary: [String], gate: (on: [String], off: [String: ScreenGate.Off]),
                             live: [String], book: BreakerBook, counters: ShellCounters, launch: LaunchCounts,
                             root: Root = .classic, fellBack: FellBack? = nil, switches: [String: Bool] = [:],
-                            policy: PolicyState? = nil) -> JSONValue {
+                            policy: PolicyState? = nil, features: [JSONValue] = []) -> JSONValue {
         var screens: [String: JSONValue] = [:]
         for s in binary {
             var o: [String: JSONValue] = ["on": .bool(gate.on.contains(s)), "live": .bool(live.contains(s)), "off": .null, "trip": .null,
@@ -188,7 +190,7 @@ public enum ScreenStatus {
         if let f = fellBack { fell = ["why": .string(f.why.rawValue), "at": ms(f.at)] }
         var fetched = JSONValue.null
         if let p = policy { fetched = ["at": p.lastAttemptAt.map(ms) ?? .null, "result": p.lastResult.map(JSONValue.string) ?? .null] }
-        return [
+        var status: JSONValue = [
             "v": 1, "shell": .string(shell), "page": page.map(JSONValue.string) ?? .null, "screens": .object(screens),
             "verdicts": .array(verdicts),
             "root": .string(root.rawValue), "fellBack": fell, "switches": .object(switches.mapValues(JSONValue.bool)), "policy": fetched,
@@ -202,6 +204,12 @@ public enum ScreenStatus {
                 "leftAny": count(counters.leftAny, launch.leftAny),
             ],
         ]
+        // build 63 (DESIGN D8): the shell's features, `[{name: 'stream', on, why?, canReset}]`; no key without any
+        if !features.isEmpty, case .object(var o) = status {
+            o["features"] = .array(features)
+            status = .object(o)
+        }
+        return status
     }
 
     private static func ms(_ d: Date) -> JSONValue { .number((d.timeIntervalSince1970 * 1000).rounded()) }

@@ -5,13 +5,15 @@ import Foundation
 // - The shell injects `window.__FP_SHELL = {v:1, min:1, shell:'60', screens:['coach'], dev:{nav, theme}}`
 //   at document start. `screens` is this binary's screens less those the device switch, the policy
 //   file, a stale crash marker or the native breaker turned off for the page build being served
-//   (ScreenGate). Later builds only add keys (`tabs` in 61; 62 adds none to the flag, only hello's `doc`;
-//   `features: ['stream']` comes with typing replies, in a later build).
+//   (ScreenGate). Later builds only add keys (`tabs` in 61; 62 adds none to the flag, only hello's `doc`; 63 adds
+//   `features: ['stream']`, typing replies, when its transport is installed, the policy file's `screens.stream` is not
+//   "off" and no stream verdict stands for the pair).
 // - The page answers with the TrovoShell plugin: `hello {v, page, screens, boot?}` gets the
 //   negotiated `{v, screens, up?}` (`up`: a native screen still showing from the document before, which
 //   the page takes over; 61 adds `tabs`, 62 `doc`, the document's number among its web view's documents
 //   that said hello, on every reply, refusals included); then `bootDone`, `present`/`dismiss`, `model`,
-//   `toast`, `confirm` and `log` (PageMessage). Plugin calls arrive off main; the plugin hops to main.
+//   `toast`, `confirm` and `log` (PageMessage); 63 adds `coachFetch` (a callback method, never rejected),
+//   `coachCancel` and `coachLive` (Stream/CoachFetch.swift). Plugin calls arrive off main; the plugin hops to main.
 // - Native behaviour comes from this flag and the plugin's presence, never from build stamps: an
 //   older binary serves a newer staged page.
 // - Within a version, only additions; the page speaks every contract an installable shell speaks.
@@ -151,10 +153,14 @@ public struct ShellFlag: Equatable, Sendable {
     public var devAPI: String?
     /// `tabs`: only under a live tab root (contract 2.2); left out otherwise.
     public var tabs: TabsFlag?
+    /// `features` (build 63, DESIGN section 2): the shell's features the page may use this document, `["stream"]` for
+    /// typing replies; left out when none, so every flag before 63's (and every exact string of them) stays as it was.
+    public var features: [String]
 
     public init(contract: ShellContract, screens: [String], devNav: String? = nil, devTheme: String? = nil, devAPI: String? = nil,
-                tabs: TabsFlag? = nil) {
+                tabs: TabsFlag? = nil, features: [String] = []) {
         self.tabs = tabs
+        self.features = features
         v = contract.v
         min = contract.min
         shell = contract.shell
@@ -176,6 +182,7 @@ public struct ShellFlag: Equatable, Sendable {
         if let devAPI { dev["api"] = .string(devAPI) }
         if !dev.isEmpty { o["dev"] = .object(dev) }
         if let tabs { o["tabs"] = tabs.json }
+        if !features.isEmpty { o["features"] = .array(features.map(JSONValue.string)) }
         return .object(o)
     }
 
@@ -429,10 +436,18 @@ public enum PageMessage: Equatable, Sendable {
     case sheets(open: Bool)
     /// The shell's own device switch for a piece the root decides (contract 3.5): only `tabs` in 61.
     case setSwitch(screen: String, on: Bool)
+    /// Build 63 (typing replies, DESIGN section 2): one attempt of a native-chat coach turn through the native stream
+    /// transport. A callback method, never rejected: read leniently here, validated by the handler, which answers every
+    /// failure as a final refusal.
+    case coachFetch(CoachFetchRequest)
+    /// Build 63: cancel that attempt (Stop, Clear chat, the page's backstop) -> `{ok:true, known}`.
+    case coachCancel(id: String?)
+    /// Build 63: the live reply's message entry for the native chat (`{boot, rev, json}`, json = `_nativeJSON({live})`).
+    case coachLive(CoachLivePush)
 
-    /// The plugin's methods (contract 3.1), in its order.
+    /// The plugin's methods (contract 3.1), in its order: build 61's 14, then build 63's three.
     public static let methods = ["hello", "bootDone", "present", "dismiss", "model", "toast", "confirm", "log", "status", "reset", "visibility",
-                                 "selectTab", "sheets", "setSwitch"]
+                                 "selectTab", "sheets", "setSwitch", "coachFetch", "coachCancel", "coachLive"]
 
     public enum DecodeError: Error, Equatable {
         case unknownMethod(String)
@@ -472,6 +487,10 @@ public enum PageMessage: Equatable, Sendable {
         case "selectTab": self = .selectTab(tab: try str("tab"), intent: o["intent"]?.string.flatMap { $0.isEmpty ? nil : $0 })
         case "sheets": self = .sheets(open: try bool("open"))
         case "setSwitch": self = .setSwitch(screen: try str("screen"), on: try bool("on"))
+        // build 63's: lenient, as HelloRequest is (never a throw: the handler validates and answers)
+        case "coachFetch": self = .coachFetch(CoachFetchRequest(json: o))
+        case "coachCancel": self = .coachCancel(id: o["id"]?.string.flatMap { $0.isEmpty ? nil : $0 })
+        case "coachLive": self = .coachLive(CoachLivePush(json: o))
         default: throw DecodeError.unknownMethod(method)
         }
     }
