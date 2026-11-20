@@ -1,0 +1,8 @@
+{
+ "about": "content type \"text/html\" with a page: read as a stream, not a complete one: incomplete",
+ "cite": "DESIGN section 2",
+ "status": 200,
+ "contentType": "text/html",
+ "outcome": "incomplete",
+ "sse": "<!DOCTYPE html>\n<html><head><title>Gateway</title></head>\n<body>Bad gateway</body></html>\n"
+}

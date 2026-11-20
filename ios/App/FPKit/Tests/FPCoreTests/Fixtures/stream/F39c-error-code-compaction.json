@@ -1,0 +1,10 @@
+{
+ "about": "error_code compaction_unavailable: 529",
+ "cite": "L-api:4461-4575",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\n\nevent: error\ndata: {\"type\": \"error\", \"error\": {\"type\": \"api_error\", \"message\": \"Try again\", \"details\": {\"error_code\": \"compaction_unavailable\"}}}\n\n",
+ "outcome": "apiError",
+ "errorStatus": 529,
+ "errorBody": "{\"type\": \"error\", \"error\": {\"type\": \"api_error\", \"message\": \"Try again\", \"details\": {\"error_code\": \"compaction_unavailable\"}}}"
+}

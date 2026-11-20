@@ -1,0 +1,41 @@
+{
+ "about": "tool_use: partial_json \"\" then pieces: the input object, its raw text spliced (key order kept)",
+ "cite": "L-str:961-981",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"Okay, checking.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 1, \"content_block\": {\"type\": \"tool_use\", \"id\": \"toolu_01T1x1fJ34qAmk2tNTrN7Up6\", \"name\": \"get_weather\", \"input\": {}}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \"{\\\"location\\\":\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \" \\\"San Fra\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \"ncisco, CA\\\"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \", \\\"unit\\\": \\\"fah\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \"renheit\\\"}\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 1}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"tool_use\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 89}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n",
+ "outcome": "message",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "Okay, checking."
+   },
+   {
+    "type": "tool_use",
+    "id": "toolu_01T1x1fJ34qAmk2tNTrN7Up6",
+    "name": "get_weather",
+    "input": {
+     "location": "San Francisco, CA",
+     "unit": "fahrenheit"
+    }
+   }
+  ],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 89
+  }
+ },
+ "inputs": [
+  "{\"location\": \"San Francisco, CA\", \"unit\": \"fahrenheit\"}"
+ ],
+ "texts": [
+  "Okay, checking."
+ ]
+}

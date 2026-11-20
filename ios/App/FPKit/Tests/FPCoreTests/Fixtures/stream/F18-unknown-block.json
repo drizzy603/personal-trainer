@@ -1,0 +1,39 @@
+{
+ "about": "an unknown block type with an unknown delta: the block kept as it started, the delta ignored (the page drops the block)",
+ "cite": "wire-rules D6",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"future_block\", \"payload\": {\"a\": 1, \"b\": [true, null]}}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"future_delta\", \"x\": 1}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 1, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"text_delta\", \"text\": \"Done.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 1}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"end_turn\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 15}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n",
+ "outcome": "message",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+   {
+    "type": "future_block",
+    "payload": {
+     "a": 1,
+     "b": [
+      true,
+      null
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "text": "Done."
+   }
+  ],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 15
+  }
+ },
+ "texts": [
+  "Done."
+ ]
+}

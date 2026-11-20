@@ -1,0 +1,12 @@
+{
+ "about": "a 429 before the stream, retry-after 7 and a JSON body: handed as it came (the page waits 7 s)",
+ "cite": "L-err:11-37",
+ "status": 429,
+ "contentType": "application/json",
+ "outcome": "asIs",
+ "body": "{\"type\": \"error\", \"error\": {\"type\": \"rate_limit_error\", \"message\": \"Number of requests has exceeded your rate limit\"}, \"request_id\": \"req_011CSHoEeqs5C35K2UUqR7Fy\"}",
+ "headers": {
+  "retry-after": "7",
+  "request-id": "req_011CSHoEeqs5C35K2UUqR7Fy"
+ }
+}

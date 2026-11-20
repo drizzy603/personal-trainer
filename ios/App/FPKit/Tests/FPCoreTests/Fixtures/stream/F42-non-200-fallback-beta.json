@@ -1,0 +1,8 @@
+{
+ "about": "a 400 whose message names the fallback beta: handed as it came (the page resends without fallbacks)",
+ "cite": "S2 main.swift:102",
+ "status": 400,
+ "contentType": "application/json",
+ "outcome": "asIs",
+ "body": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"Unexpected value(s) `server-side-fallback-2026-07-01` for the `anthropic-beta` header\"}}"
+}

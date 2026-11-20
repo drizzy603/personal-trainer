@@ -1,0 +1,27 @@
+{
+ "about": "a refusal before any output, no fallback: the documented shape, passed through",
+ "cite": "L-ref:172-192",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"refusal\", \"stop_sequence\": null, \"stop_details\": {\"type\": \"refusal\", \"category\": \"cyber\", \"explanation\": \"This request asks for help with something we decline.\"}}, \"usage\": {\"output_tokens\": 0}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n",
+ "outcome": "message",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "refusal",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 0
+  },
+  "stop_details": {
+   "type": "refusal",
+   "category": "cyber",
+   "explanation": "This request asks for help with something we decline."
+  }
+ },
+ "texts": []
+}

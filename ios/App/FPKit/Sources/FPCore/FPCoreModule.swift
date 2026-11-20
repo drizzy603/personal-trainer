@@ -42,6 +42,14 @@ import Foundation
 ///   (60's overlay) under a classic one; `needs` for a piece off only because of another; what a hello comes to under a
 ///   live tab root (the fallback, the page build's declines). One rule for the gate, every hello, every cascade and
 ///   About, held as a table in Tests/FPCoreTests/Fixtures/shell/negotiation.json.
+/// - `Stream/` (build 63, typing replies): a streamed Messages API answer put back together as the JSON a non-streamed
+///   request returns. `SSEDecoder.swift` (server-sent events from bytes as they arrive: LF, CRLF and lone CR, strict
+///   UTF-8 per line, the SDKs' end-of-stream rule), `StreamAssembler.swift` (message_start whole, blocks in index order,
+///   text and thinking joined as written, signatures replaced, tool inputs spliced as their deltas spelled them,
+///   cumulative usage overwritten, D3's re-issue cases, the live text), `StreamReader.swift` (one response: as-is,
+///   stream or incomplete), `StreamRules.swift` (`CoachStream`: the response's kind by media type, a mid-stream error's
+///   status, the request body with `stream`, a cut-off tool input repaired), `StreamJSON.swift` (`RawJSON`: JSON kept as
+///   its source spelled it). Fixtures in Tests/FPCoreTests/Fixtures/stream (Tools/stream-fixtures.py).
 public enum FPCoreModule {
     /// The module's name: its folder under Sources/, and the category its log lines can use.
     public static let name = "FPCore"

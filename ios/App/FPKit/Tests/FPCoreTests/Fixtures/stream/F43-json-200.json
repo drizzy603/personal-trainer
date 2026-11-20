@@ -1,0 +1,8 @@
+{
+ "about": "a 200 with content type application/json (coach-stub.py): handed as it came",
+ "cite": "wire-rules A3",
+ "status": 200,
+ "contentType": "application/json",
+ "outcome": "asIs",
+ "body": "{\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"Stand-in reply.\"}], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": \"end_turn\", \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 15}}"
+}

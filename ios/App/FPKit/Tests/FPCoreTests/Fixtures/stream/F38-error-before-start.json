@@ -1,0 +1,10 @@
+{
+ "about": "an error event before message_start: rate_limit_error is 429",
+ "cite": "wire-rules F2",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: error\ndata: {\"type\": \"error\", \"error\": {\"type\": \"rate_limit_error\", \"message\": \"Rate limited\"}}\n\n",
+ "outcome": "apiError",
+ "errorStatus": 429,
+ "errorBody": "{\"type\": \"error\", \"error\": {\"type\": \"rate_limit_error\", \"message\": \"Rate limited\"}}"
+}

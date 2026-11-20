@@ -1,0 +1,8 @@
+{
+ "about": "content type \"application/problem+json\": handed as it came",
+ "cite": "DESIGN section 2",
+ "status": 200,
+ "contentType": "application/problem+json",
+ "outcome": "asIs",
+ "body": "{\"type\": \"about:blank\", \"title\": \"x\"}"
+}

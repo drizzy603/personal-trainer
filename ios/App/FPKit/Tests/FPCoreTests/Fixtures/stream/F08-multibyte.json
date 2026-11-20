@@ -1,0 +1,29 @@
+{
+ "about": "multibyte characters (\"—\" U+2014, \"×\" U+00D7, an emoji) and CRLF: every chunk boundary, inside a character and between a CR and its LF, gives the same message",
+ "cite": "L-think:837-895; TS-sse:240,278",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\r\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\r\n\r\nevent: content_block_start\r\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"A 5 — rep set: 3 × 5 at 102.5 kg\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \" 💪\"}}\r\n\r\nevent: content_block_stop\r\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\r\n\r\nevent: message_delta\r\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"end_turn\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 15}}\r\n\r\nevent: message_stop\r\ndata: {\"type\": \"message_stop\"}\r\n\r\n",
+ "outcome": "message",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "A 5 — rep set: 3 × 5 at 102.5 kg 💪"
+   }
+  ],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 15
+  }
+ },
+ "texts": [
+  "A 5 — rep set: 3 × 5 at 102.5 kg 💪"
+ ]
+}

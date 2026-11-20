@@ -1,0 +1,42 @@
+{
+ "about": "numbers and escapes in a tool input (102.5, 0.1, 1e2, -0, 9007199254740993, \"é\", \"\\u00e9\", \"\\/\"): spliced as written, so JSON.parse reads what the non-streamed text gives (values and key order)",
+ "cite": "wire-rules D4, I-8",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"tool_use\", \"id\": \"toolu_01T1x1fJ34qAmk2tNTrN7Up6\", \"name\": \"get_weather\", \"input\": {}}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \"{\\\"weight\\\": 102.5, \\\"rpe\\\"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \": 0.1, \\\"big\\\": 1e2, \\\"zero\\\": -0, \\\"id\\\": 9\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \"007199254740993, \\\"name\\\": \\\"Café\\\", \\\"accent\\\": \\\"\\\\u00e9\\\", \\\"path\\\": \\\"a\\\\/b\\\", \\\"z\\\": 1, \\\"a\\\": 2}\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"tool_use\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 15}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n",
+ "outcome": "message",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+   {
+    "type": "tool_use",
+    "id": "toolu_01T1x1fJ34qAmk2tNTrN7Up6",
+    "name": "get_weather",
+    "input": {
+     "weight": 102.5,
+     "rpe": 0.1,
+     "big": 100.0,
+     "zero": 0,
+     "id": 9007199254740993,
+     "name": "Café",
+     "accent": "é",
+     "path": "a/b",
+     "z": 1,
+     "a": 2
+    }
+   }
+  ],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 15
+  }
+ },
+ "inputs": [
+  "{\"weight\": 102.5, \"rpe\": 0.1, \"big\": 1e2, \"zero\": -0, \"id\": 9007199254740993, \"name\": \"Café\", \"accent\": \"\\u00e9\", \"path\": \"a\\/b\", \"z\": 1, \"a\": 2}"
+ ]
+}

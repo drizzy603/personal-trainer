@@ -1,0 +1,8 @@
+{
+ "about": "content type \"application/json; charset=utf-8\": handed as it came",
+ "cite": "DESIGN section 2",
+ "status": 200,
+ "contentType": "application/json; charset=utf-8",
+ "outcome": "asIs",
+ "body": "{\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"Stand-in reply.\"}], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": \"end_turn\", \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 15}}"
+}
