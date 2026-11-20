@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261120-1"/>
+<meta name="build" content="20261120-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -25529,6 +25529,7 @@ function _fpSync(){
         if(!_fpPushNow(s)) return;   // the model first: the native screen opens on it (none: the web screen stays)
         _fp.shown[s]=true;
         try{ Promise.resolve(P.present({screen:s})).catch(function(e){ _fpRefused(s, e); }); }catch(e){ setTimeout(function(){ _fpRefused(s, e); }, 0); }
+        if(s==='coach' && _fpLiveTurn()){ _fpStream.sent=''; _fpLiveSoon(); }   // a reply typing while the chat was away: its live row again
       } else if(!want && _fp.shown[s]){
         _fpDown(s);
         if(P && P.dismiss){ try{ Promise.resolve(P.dismiss({screen:s})).catch(function(){}); }catch(e){} }
@@ -25799,27 +25800,40 @@ function _coachTailChip(){
   if(!m || m.role!=='assistant' || !(m._error || m._stopped) || coachLoading) return null;
   return m._errKind==='key' ? 'settings' : m._errKind==='billing' ? null : 'retry';
 }
+// One message as renderCoach() draws it: its id, day (when it opens a day after prevDay, the day of the message before
+// it), eyebrow and body (quiet: no chips) and pills. The chip under the trailing message and PLAN CHANGES are the
+// conversation's (_coachMessagesModel). The live reply is this over a stand-in for the reply that will land
+// (_fpLiveEntry), so the two are one entry.
+function _coachMsgModel(m, prevDay, quiet){
+  var o={id:_coachMid(m), role:String(m.role||'assistant'), at:m.at||null, day:null, seed:null, local:!!m._local, error:!!m._error,
+    stopped:!!m._stopped, errKind:m._errKind||null, image:null, eyebrow:null, body:'', chip:null, pills:[], ledger:null};
+  if(m.at){ var d=_ymdLocal(new Date(m.at)); if(d!==prevDay) o.day=_chatDayLabel(d); }
+  var text=m.content;
+  if(Array.isArray(m.content)) text=m.content.filter(function(p){ return p.type==='text'; }).map(function(p){ return p.text; }).join('').trim();
+  var shown=(typeof text==='string' ? text : '').trim();
+  if(m.role==='user' && m._auto) shown='';   // a photo with no words
+  if(m._preview || m._hadImage) o.image={key:m._imgKey||null};
+  if(m.role==='assistant' && !m._local){ var b=_coachBodyV1(shown, quiet); o.eyebrow=b.eyebrow; o.body=b.body; }
+  else if(m._seed && m.role!=='assistant'){ o.seed=String(m._seed); o.body=o.seed; }   // the app's prompt reads as its label
+  else o.body=shown;
+  if(m.role==='assistant' && Array.isArray(m._tools) && m._tools.length) o.pills=m._tools.map(_toolPillModel);
+  return o;
+}
+// The day the conversation's newest dated message opened (the prevDay of whatever comes after it).
+function _coachLastDay(){
+  var day='';
+  coachMessages.forEach(function(m){ if(m && !m._toolResults && m.at) day=_ymdLocal(new Date(m.at)); });
+  return day;
+}
 // Every message as renderCoach() draws it, addressed by id.
 function _coachMessagesModel(){
   var out=[], led=_lastPlanMsg(), lastAns=_coachLastAnswer(), last=coachMessages[coachMessages.length-1], day='';
   coachMessages.forEach(function(m, idx){
     if(!m || m._toolResults) return;
-    var o={id:_coachMid(m), role:String(m.role||'assistant'), at:m.at||null, day:null, seed:null, local:!!m._local, error:!!m._error,
-      stopped:!!m._stopped, errKind:m._errKind||null, image:null, eyebrow:null, body:'', chip:null, pills:[], ledger:null};
-    if(m.at){ var d=_ymdLocal(new Date(m.at)); if(d!==day){ day=d; o.day=_chatDayLabel(d); } }
-    var text=m.content;
-    if(Array.isArray(m.content)) text=m.content.filter(function(p){ return p.type==='text'; }).map(function(p){ return p.text; }).join('').trim();
-    var shown=(typeof text==='string' ? text : '').trim();
-    if(m.role==='user' && m._auto) shown='';   // a photo with no words
-    if(m._preview || m._hadImage) o.image={key:m._imgKey||null};
-    if(m.role==='assistant' && !m._local){ var b=_coachBodyV1(shown, m!==lastAns || coachLoading); o.eyebrow=b.eyebrow; o.body=b.body; }
-    else if(m._seed && m.role!=='assistant'){ o.seed=String(m._seed); o.body=o.seed; }   // the app's prompt reads as its label
-    else o.body=shown;
+    var o=_coachMsgModel(m, day, m!==lastAns || coachLoading);
+    if(m.at) day=_ymdLocal(new Date(m.at));
     if(m===last) o.chip=_coachTailChip();
-    if(m.role==='assistant' && Array.isArray(m._tools) && m._tools.length){
-      o.pills=m._tools.map(_toolPillModel);
-      if(!m._ledgerSeen && m===led) o.ledger=_planChangeModel(m._tools, idx);
-    }
+    if(o.pills.length && !m._ledgerSeen && m===led) o.ledger=_planChangeModel(m._tools, idx);
     out.push(o);
   });
   return out;
@@ -25834,13 +25848,49 @@ function _coachModel(){
   }
   var dyn=true; try{ dyn=localStorage.getItem('kt_dyn_type')!=='0'; }catch(e){}
   _fp.rev++;
-  return {v:FP_CONTRACT, rev:_fp.rev, boot:_fpBoot, intake:!!intakeMode, loading:!!coachLoading, room:room, paper:!!THEMES[room].paper,
+  var m={v:FP_CONTRACT, rev:_fp.rev, boot:_fpBoot, intake:!!intakeMode, loading:!!coachLoading, room:room, paper:!!THEMES[room].paper,
     dynTypeOn:dyn, tokens:_coachTokens(room), header:_coachHeadModel(), empty:empty, messages:_coachMessagesModel(),
     running:_runningTools.map(_toolPillModel),
     composer:{placeholder:intakeMode ? 'Answer the Coach…' : 'Message Coach…', 'short':intakeMode ? 'Answer…' : 'Message…',
       a11y:intakeMode ? 'Answer the coach' : 'Message the coach', attach:!intakeMode, image:pendingImage ? {key:_fpImgKey()} : null,
       draft:_fp.draft ? {text:_fp.draft.text, nonce:_fp.draft.nonce} : null},
     speech:_fp.speech};
+  // Typing replies (build 63): the reply's reserved id while a streaming turn loads, and only then (the live row is
+  // drawn while it names a message the model does not hold yet); builds 60-62 read known keys only
+  var T=_fpLiveTurn();
+  if(T) m.liveId=T.rid;
+  return m;
+}
+// ── The live reply (build 63, typing replies; contract 2's coachLive) ──
+// While a streaming turn loads, the native chat draws its reply as it is written: the entry the reply that lands will
+// have (_coachMsgModel over a stand-in with the reply's reserved id and the first live text's time, quiet: no chips),
+// over the live text so far (_fpLiveText). It goes by coachLive {boot, rev, json: {live}} on the boot's one rev counter,
+// at most once a frame (a frame, or 50 ms where frames do not come), only while the chat is up, never through render()
+// and never null: a retraction is the same id with the earlier rounds' text, or an empty body. Nothing goes after the
+// reply has landed (the turn is cleared at its commit); at a done the reply's own text goes at once (_fpLiveSet).
+function _fpLiveTurn(){ var T=_fpStream && _fpStream.turn; return (T && T.gen===_coachGen && coachLoading) ? T : null; }
+function _fpLiveEntry(T){
+  return _coachMsgModel({role:'assistant', content:_fpLiveText(T).trim(), at:T.at||null, _mid:T.rid}, _coachLastDay(), true);
+}
+function _fpLiveCancel(){
+  if(_fpStream.raf!==null){ try{ cancelAnimationFrame(_fpStream.raf); }catch(e){} _fpStream.raf=null; }
+  if(_fpStream.timer!==null){ clearTimeout(_fpStream.timer); _fpStream.timer=null; }
+}
+function _fpLiveSoon(now){
+  if(now){ _fpLiveCancel(); _fpLiveNow(); return; }
+  if(_fpStream.raf!==null || _fpStream.timer!==null) return;
+  var go=function(){ _fpLiveCancel(); _fpLiveNow(); };
+  try{ _fpStream.raf=requestAnimationFrame(go); }catch(e){ _fpStream.raf=null; }
+  _fpStream.timer=setTimeout(go, 50);
+}
+function _fpLiveNow(){
+  var T=_fpLiveTurn(), P=_fpPlugin();
+  if(!T || !_fp.shown.coach || !P || typeof P.coachLive!=='function') return;
+  var json;
+  try{ json=_nativeJSON({live:_fpLiveEntry(T)}); }catch(e){ _fpLog('live: '+((e && e.message) || e), 'error'); return; }
+  if(json===_fpStream.sent) return;   // the chat holds it already
+  _fpStream.sent=json;
+  try{ Promise.resolve(P.coachLive({boot:_fpBoot, rev:++_fp.rev, json:json})).catch(function(){}); }catch(e){}
 }
 
 // ── Intents: the shell calls window.FPScreens.call(name, args) ──
