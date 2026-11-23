@@ -893,6 +893,19 @@ function shellMock(arg) {
   const lives = [];
   const openAtt = {};   // an attempt's id -> its state, until its final answer (Capacitor's stored callback)
   let cbSeq = 1000;
+  // A task of its own with no delay, as native answers come (fromNative), on no JavaScript timer: a spec's paused
+  // Playwright clock does not hold them, and fake time does not move between them (the page's own waits, a 429's
+  // retry-after say, then read exactly as under fetch). A delay (the knobs' ms) is a timer, which the clock does hold.
+  const hopQ = [];
+  let hopPort = null;
+  const hop = (fn) => {
+    if (!hopPort) {
+      const mc = new MessageChannel();
+      mc.port1.onmessage = () => { const f = hopQ.shift(); if (f) f(); };
+      hopPort = mc.port2;
+    }
+    hopQ.push(fn); hopPort.postMessage(0);
+  };
   const redact = (a) => {
     const c = copy(a);
     if (c && c.headers && typeof c.headers === 'object' && Object.prototype.hasOwnProperty.call(c.headers, 'x-api-key')) c.headers['x-api-key'] = '[redacted]';
@@ -976,7 +989,11 @@ function shellMock(arg) {
     const cfg = streamCfg(rec.n, a);
     const st = { rec, cb, cfg, timers: [], seq: 0, i: 0, plan: null, stopped: false, lastLive: [],
       withId: (o) => { if (!cfg.noId && rec.id) o.id = rec.id; return o; } };
-    st.later = (fn, ms) => { const t = setTimeout(() => { const k = st.timers.indexOf(t); if (k >= 0) st.timers.splice(k, 1); fn(); }, Math.max(0, ms | 0)); st.timers.push(t); };
+    st.later = (fn, ms) => {
+      if (!((ms | 0) > 0)) { hop(fn); return; }
+      const t = setTimeout(() => { const k = st.timers.indexOf(t); if (k >= 0) st.timers.splice(k, 1); fn(); }, ms | 0);
+      st.timers.push(t);
+    };
     if (rec.id) openAtt[rec.id] = st;
     const first = cfg.first !== undefined ? cfg.first : (cfg.delay | 0);
     if (bad) { st.later(() => deliver(st, st.withId({ t: 'fail', reason: 'refused', code: 'bad' }), null, true), 0); return cbid; }
@@ -1016,10 +1033,10 @@ function shellMock(arg) {
           let texts = null;
           while (st.plan && st.i < st.plan.length) { const it = st.plan[st.i++]; if (it.live) { texts = it.live; break; } }
           deliver(st, st.withId({ t: 'live', seq: ++st.seq, texts: (texts || st.lastLive).slice() }), null, false);
-          setTimeout(next, 0);
+          hop(next);
         } else deliver(st, st.withId({ t: 'fail', reason: 'cancelled' }), null, true);
       };
-      setTimeout(next, 0);
+      hop(next);
     }
     return Promise.resolve({ ok: true, known: !!st });
   }
