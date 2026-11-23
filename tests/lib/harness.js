@@ -520,8 +520,9 @@ function MOCK_RULES() {
 // {after, reason, code}, late n (live answers still on their way when a cancel comes, before its final), retract n
 // (D3: then {texts: []} and the done, no more live), bad {after, answer} (a malformed answer, then nothing), noId
 // (answers without id), body (the done's body in place of the reply's). __fpShell.streams holds each attempt
-// {n, id, cbid, options (redacted), keyed, fetched, answers: [[t, answer, at]], cancelled, final}; lives() the
-// coachLive payloads parsed. status() under a 63 binary lists features [{name:'stream', on, why?, canReset}] (on iff
+// {n, id, cbid, options (redacted), keyed, fetched, planned (its request has come back and its answers are on their
+// way: from then only its delays, which a paused clock holds, stand before them), answers: [[t, answer, at]],
+// cancelled, final}; lives() the coachLive payloads parsed. status() under a 63 binary lists features [{name:'stream', on, why?, canReset}] (on iff
 // the flag has 'stream', else off 'policy'), or __fpShellFeatures; reset {screen:'stream'} turns it on.
 function shellMock(arg) {
   const flag = arg.flag;
@@ -983,7 +984,7 @@ function shellMock(arg) {
     const cbid = typeof cb === 'function' ? String(++cbSeq) : '-1';
     const rec = { n: streams.length, id: a && typeof a.id === 'string' ? a.id : null, cbid, options: redact(a),
       keyed: !!(a && a.headers && typeof a.headers['x-api-key'] === 'string' && a.headers['x-api-key']),
-      fetched: false, answers: [], cancelled: false, final: false };
+      fetched: false, planned: false, answers: [], cancelled: false, final: false };
     streams.push(rec);
     if (typeof cb !== 'function') return cbid;   // Capacitor stores no callback: every answer would be dropped
     const cfg = streamCfg(rec.n, a);
@@ -1012,10 +1013,12 @@ function shellMock(arg) {
       try { text = await res.text(); } catch (e) { text = ''; }
       if (rec.final || st.stopped) return;
       st.plan = planOf(st, res.status, hd, text);
+      rec.planned = true;
       runPlan(st);
     }, () => {
       if (rec.final || st.stopped) return;
       st.plan = [{ data: st.withId({ t: 'fail', reason: 'network' }), final: true }];
+      rec.planned = true;
       runPlan(st);
     });
     return cbid;

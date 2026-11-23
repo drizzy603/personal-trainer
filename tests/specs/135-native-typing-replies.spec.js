@@ -76,7 +76,7 @@ const RUN = '%%type: Run analysis\nGood session. Faster than planned, but your h
 //   repeating (hold: until __release(); wait ms; never; throws: a network error; raw: a body that is not the JSON); any
 //   other coach call (the Today card, the debrief) answered aside with a card and not recorded.
 // - __cancels: TrovoShell.coachCancel as the page calls it, with _coachGen and coachLoading at the call (__wrapCancel()
-//   after the shell's mock is in).
+//   after the shell's mock is in); __liveAt: the page's time at each coachLive.
 // - __waits: the coach loop's retry sleeps as it asks for them (a 429, 503 or 529), in ms: a setTimeout called straight
 //   from a Promise executor in runCoachTurn (the races' timers are _withTimeout's, a toast's its own); __ran counts
 //   those the spec has run on the clock (__wrapTimers() once the page is up: it wraps the clock's own setTimeout).
@@ -115,13 +115,15 @@ const HELP = `(() => {
     };
   };
   window.__release = () => { const z = (window.__hold || []).shift(); if (z) z(); return !!z; };
-  window.__cancels = [];
+  window.__cancels = []; window.__liveAt = [];
   window.__wrapCancel = () => {
     const P = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoShell;
     if (!P || typeof P.coachCancel !== 'function' || P.coachCancel.__wrapped) return;
     const f = P.coachCancel;
-    P.coachCancel = function (a) { window.__cancels.push({ id: a && a.id, gen: window._coachGen, loading: window.coachLoading }); return f.apply(this, arguments); };
+    P.coachCancel = function (a) { window.__cancels.push({ id: a && a.id, gen: window._coachGen, loading: window.coachLoading, turn: !!_fpStream.turn }); return f.apply(this, arguments); };
     P.coachCancel.__wrapped = true;
+    const g = P.coachLive;
+    P.coachLive = function (a) { window.__liveAt.push(Date.now()); return g.apply(this, arguments); };
   };
   // the conversation as the parity compares it
   window.__msgs = () => coachMessages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
@@ -500,3 +502,159 @@ for (const c of PARITY) {
     assert(web.profile === nat.profile, 'the profile the tools wrote: ' + J([web.profile, nat.profile]));
   });
 }
+
+// ── The live reply ───────────────────────────────────────────────────────────────────────────────────────────────────
+// A streamed turn in the chat's pushes ([kind, rev, payload, boot?] in call order, from `from` on): from the first model
+// that says loading to the model the reply lands with (the first after it that does not).
+const turnOf = (P, from) => {
+  const i0 = P.findIndex((p, i) => i >= (from || 0) && p[0] === 'model' && p[2].loading);
+  let i1 = -1;
+  for (let i = i0 + 1; i0 >= 0 && i < P.length; i++) if (P[i][0] === 'model' && !P[i][2].loading) { i1 = i; break; }
+  if (i0 < 0 || i1 < 0) return { i0, i1, during: [], lives: [], models: [], landing: null, after: [], rid: null };
+  const during = P.slice(i0, i1);
+  return { i0, i1, during, lives: during.filter((p) => p[0] === 'live'), models: during.filter((p) => p[0] === 'model'), landing: P[i1], after: P.slice(i1 + 1), rid: P[i0][2].liveId || null };
+};
+const rising = (P) => P.every((p, i) => i === 0 || p[1] > P[i - 1][1]);
+// The entry the page builds for a reply of these words, as the live reply's stand-in (quiet: no chips), after the
+// message at index `after` (its day is the day before the reply's).
+const entriesFor = (app, texts, rid, at, after) => ev(app, (a) => {
+  const u = coachMessages[a.after], day = u && u.at ? _ymdLocal(new Date(u.at)) : '';
+  return a.texts.map((x) => JSON.stringify(_coachMsgModel({ role: 'assistant', content: String(x).trim(), at: a.at || null, _mid: a.rid }, day, true)));
+}, { texts, rid, at, after });
+const prefixes = (before, t, chunk) => {
+  const out = [];
+  for (let k = chunk; k < t.length; k += chunk) out.push(before + t.slice(0, k));
+  out.push(before + t);
+  return out;
+};
+const quietOf = (entry) => { const e = JSON.parse(JSON.stringify(entry)); if (e.body && e.body.k === 'cmb') e.body.actions = []; return e; };
+// What every streamed turn's pushes must hold, whatever it streamed: one rev counter rising; liveId (the reply's
+// reserved id) in every model while the turn loads and in none outside; every live push that id and this boot's; no
+// coachLive once the reply has landed.
+const liveRules = (P, t, tag) => {
+  assert(t.landing, tag + 'the turn is in the pushes, from a loading model to its landing: ' + J(P.map((p) => [p[0], p[1]])));
+  assert(rising(P), tag + 'one rev counter, rising over models and live pushes: ' + J(P.map((p) => [p[0], p[1]])));
+  assert(typeof t.rid === 'string' && /^m\d+\.\w+$/.test(t.rid), tag + 'the loading model carries liveId, a message id: ' + J(t.rid));
+  assert(t.models.every((p) => p[2].loading === true && p[2].liveId === t.rid && !p[2].messages.some((m) => m.id === t.rid)),
+    tag + 'every model while the turn loads carries that liveId, and no message with it yet: ' + J(t.models.map((p) => [p[1], p[2].loading, p[2].liveId])));
+  const idle = P.filter((p) => p[0] === 'model' && !p[2].loading);
+  assert(idle.length >= 2 && idle.every((p) => !('liveId' in p[2])), tag + 'no liveId in a model that is not loading: ' + J(idle.map((p) => [p[1], p[2].loading, p[2].liveId])));
+  const boot = t.landing[2].boot;
+  assert(t.lives.every((p) => p[2] && p[2].id === t.rid && p[2].role === 'assistant' && p[3] === boot), tag + 'every live push is the reserved id\'s, sent with this boot: ' + J(t.lives.map((p) => [p[1], p[2] && p[2].id, p[3]])));
+  assert(t.after.every((p) => p[0] !== 'live'), tag + 'no coachLive once the reply has landed: ' + J(t.after.map((p) => [p[0], p[1]])));
+};
+
+serial('the live reply (coach63): each push is the landed reply\'s entry over the words so far, the last one the landed entry itself; liveId only while the turn loads; nothing live after the landing; the landed message keeps the reserved id and the first live text\'s time; never through render()', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = { chunk: 40, delay: 30 };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    const t0 = Date.now();
+    const r = await send(app, 'How was my week?', 'l1');
+    await landed(app);
+    await app.page.waitForTimeout(250);   // past the live push's own timer
+    const P = await ev(app, () => __pushes());
+    const t = turnOf(P);
+    liveRules(P, t, '');
+    assert(r.ok === true && r.id && r.id !== t.rid, 'the owner\'s message has its own id, the reply\'s is reserved after it: ' + J([r, t.rid]));
+    assert(t.lives.length >= 3, 'the reply came in steps: ' + t.lives.length + ' live pushes');
+    assert(t.models.length === 1 && t.during[0][0] === 'model' && t.during.slice(1).every((p) => p[0] === 'live'),
+      'while the reply types nothing goes through render(): one loading model, then live pushes only: ' + J(t.during.map((p) => [p[0], p[1]])));
+    // each push: the entry of the reply over a prefix of its words, growing
+    const at = t.lives[0][2].at, texts = prefixes('', LONG, 40);
+    const exp = await entriesFor(app, texts, t.rid, at, 0);
+    const where = t.lives.map((p) => exp.indexOf(J(p[2])));
+    assert(where.every((k, i) => k >= 0 && (i === 0 || k > where[i - 1])), 'each live push is the reply\'s own entry over the words so far, longer each time: ' + J(where));
+    assert(where[where.length - 1] === exp.length - 1, 'the last live push holds the whole reply: ' + J(where));
+    // the landing
+    const landedEntry = t.landing[2].messages[t.landing[2].messages.length - 1];
+    assert(landedEntry.id === t.rid && J(t.lives[t.lives.length - 1][2]) === J(quietOf(landedEntry)), 'the last live push before the landing is the landed entry: ' + firstDiff(J(t.lives[t.lives.length - 1][2]), J(quietOf(landedEntry))));
+    const m = await ev(app, () => ({ msgs: coachMessages.map((x) => ({ role: x.role, content: x.content, at: x.at, mid: x._mid, partial: x._partial || null })),
+      stored: JSON.parse(localStorage.getItem('kt_coach_msgs')), turn: _fpStream.turn, att: _fpStream.att }));
+    const last = m.msgs[m.msgs.length - 1];
+    assert(m.msgs.length === 2 && last.content === LONG && last.mid === t.rid && !last.partial, 'the landed message is the reply, under the reserved id: ' + J(last));
+    assert(typeof at === 'number' && at >= t0 && last.at === at && t.lives.every((p) => p[2].at === at) && m.stored[1].at === at && !('_mid' in m.stored[1]),
+      'it keeps the moment its first words came, as every live push carried it (stored too, without the id): ' + J([t0, at, last.at, m.stored[1]]));
+    assert(m.turn === null && m.att === null, 'the turn and its attempt are over: ' + J([m.turn, m.att]));
+    const s = await stream(app);
+    assert(s.calls === 1 && s.cancels === 0 && s.streams[0].final && s.streams[0].answers[s.streams[0].answers.length - 1] === 'done', 'one coachFetch, answered done, nothing cancelled: ' + J(s));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('the live reply (tabs63): a %% reply types out under its own eyebrow with no chips, and lands as the last live push with its actions; the hub\'s line stays "Coach is replying…" and is not rebuilt for each step', async () => {
+  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = { chunk: 60, delay: 25 };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(RUN)])]);
+    await openChat(app);
+    const homes0 = await ev(app, () => __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'coachHome').length);
+    await send(app, 'How was my run?', 'l2');
+    await landed(app);
+    await app.page.waitForTimeout(250);
+    const P = await ev(app, () => __pushes());
+    const t = turnOf(P);
+    liveRules(P, t, '');
+    assert(t.lives.length >= 3, 'the reply came in steps: ' + t.lives.length);
+    const lastLive = t.lives[t.lives.length - 1][2], landedEntry = t.landing[2].messages[t.landing[2].messages.length - 1];
+    assert(landedEntry.id === t.rid && landedEntry.eyebrow === 'COACH · Run analysis' && landedEntry.body.k === 'cmb' && landedEntry.body.actions.length === 2,
+      'the landed reply: its eyebrow, its blocks, its two actions: ' + J([landedEntry.id, landedEntry.eyebrow, landedEntry.body.k, landedEntry.body.actions]));
+    assert(t.lives.every((p) => !p[2].body.actions || p[2].body.actions.length === 0), 'no live push offers a chip');
+    assert(J(lastLive) === J(quietOf(landedEntry)), 'the last live push is the landed entry with its actions emptied: ' + firstDiff(J(lastLive), J(quietOf(landedEntry))));
+    const exp = await entriesFor(app, prefixes('', RUN, 60), t.rid, lastLive.at, 0);
+    const where = t.lives.map((p) => exp.indexOf(J(p[2])));
+    assert(where.every((k, i) => k >= 0 && (i === 0 || k > where[i - 1])), 'each live push is the reply\'s own entry over the words so far (a half-written %% line included): ' + J(where));
+    // the hub: its Open Chat line says replying, by signature (one model as the turn starts, one as it lands)
+    const homes = await ev(app, (n) => __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'coachHome').slice(n).map((c) => c[1].json), homes0);
+    assert(homes.length >= 1 && homes.length <= 2 && homes[0].indexOf('Coach is replying…') >= 0 && homes.every((h) => h.indexOf('Good session') < 0 || h.indexOf('Coach is replying…') < 0),
+      'the hub model went by signature, saying Coach is replying…, never per live step: ' + J(homes.map((h) => h.length)));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('the live reply across rounds: a tool round\'s words stay as the next round types under them, one reserved id for the turn, the pill in the loading model; a round that carries on a cut reply is glued as the landed reply is', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = { chunk: 50, delay: 20 };' });
+  try {
+    await ready(app);
+    await openChat(app);
+    // (1) a tool round, then the reply
+    await ev(app, (R) => window.__fetch(R), [ok([text('On it.'), { type: 'tool_use', id: 'tu1', name: 'save_profile', input: { goals: 'Strength' } }], 'tool_use'), ok([text(LONG)])]);
+    await send(app, 'remember I train for strength, and how was my week?', 'r1');
+    await landed(app);
+    await app.page.waitForTimeout(250);
+    let P = await ev(app, () => __pushes());
+    let t = turnOf(P);
+    liveRules(P, t, 'tool round: ');
+    const toolModels = t.models.filter((p) => p[2].running && p[2].running.length);
+    assert(t.models.length >= 2 && toolModels.length >= 1 && toolModels[0][2].running[0].label === 'Profile updated', 'tool round: the pill rides in a loading model after the tool ran: ' + J(t.models.map((p) => [p[1], p[2].running])));
+    let exp = await entriesFor(app, ['On it.'].concat(prefixes('On it.\n\n', LONG, 50)), t.rid, t.lives[0][2].at, 0);
+    let where = t.lives.map((p) => exp.indexOf(J(p[2])));
+    assert(where[0] === 0 && where.every((k, i) => k >= 0 && (i === 0 || k > where[i - 1])) && where[where.length - 1] === exp.length - 1,
+      'tool round: the first round\'s words, then the second round\'s under them as its own paragraph, up to the whole reply: ' + J(where));
+    const iTool = t.during.indexOf(toolModels[0]);
+    assert(t.during.slice(iTool + 1).every((p) => p[0] !== 'live' || exp.indexOf(J(p[2])) >= 1), 'tool round: after the tool no live push drops the first round\'s words');
+    let landedEntry = t.landing[2].messages[t.landing[2].messages.length - 1], lastLive = t.lives[t.lives.length - 1][2];
+    assert(landedEntry.id === t.rid && landedEntry.pills.length === 1 && J(['id', 'role', 'at', 'day', 'eyebrow', 'body'].map((k) => lastLive[k])) === J(['id', 'role', 'at', 'day', 'eyebrow', 'body'].map((k) => landedEntry[k])),
+      'tool round: the landed reply is the last live push (id, time, day, eyebrow, body), now with its pill: ' + J([lastLive.id, landedEntry.id, landedEntry.pills]));
+    const s1 = await stream(app);
+    assert(s1.calls === 2 && s1.streams[0].id !== s1.streams[1].id && s1.cancels === 0, 'tool round: an attempt id for each round: ' + J(s1.streams.map((x) => x.id)));
+    // (2) a reply cut at max_tokens carries on: glued, no paragraph break
+    const n0 = P.length;
+    await ev(app, () => { window.__fpShellStream = { chunk: 0, delay: 20 }; });
+    await ev(app, (R) => window.__fetch(R), [ok([text('The plan is to add')], 'max_tokens'), ok([text(' weight each week.')])]);
+    await send(app, 'what is the plan?', 'r2');
+    await landed(app);
+    await app.page.waitForTimeout(250);
+    P = await ev(app, () => __pushes());
+    t = turnOf(P, n0);
+    liveRules(P, t, 'carry-on: ');
+    exp = await entriesFor(app, ['The plan is to add', 'The plan is to add weight each week.'], t.rid, t.lives[0][2].at, 2);
+    where = t.lives.map((p) => exp.indexOf(J(p[2])));
+    assert(J(where) === '[0,1]', 'carry-on: the cut words, then the same words carried on with no break: ' + J([where, t.lives.map((p) => p[2].body)]));
+    landedEntry = t.landing[2].messages[t.landing[2].messages.length - 1];
+    assert(J(t.lives[1][2]) === J(quietOf(landedEntry)) && (await ev(app, () => coachMessages[coachMessages.length - 1].content)) === 'The plan is to add weight each week.',
+      'carry-on: the landed reply is the last live push: ' + J(landedEntry.body));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
