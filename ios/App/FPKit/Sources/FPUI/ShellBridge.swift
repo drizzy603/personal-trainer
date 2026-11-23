@@ -192,6 +192,9 @@ public final class ShellBridge: NSObject {
         /// each document-start script `flagFeaturesScript` added since: a policy file turning `screens.stream` off drops
         /// it, a reset or the policy turning it back on puts it back).
         var flagStreams = false
+        /// Build 63: the coachFetch attempts open now, by key (the document's boot and the attempt's id). A document
+        /// that goes, a new document's start and the binding's end cancel theirs and answer nothing more (D7).
+        var attempts: [String: StreamCall] = [:]
 
         init(webView: WKWebView, pageBuild: String?, link: LinkState, pageLink: PageLink, screens: ScreenHost, handler: DocumentHandler,
              launch: ShellLaunch?, tabsRoot: Bool) {
@@ -552,6 +555,7 @@ public final class ShellBridge: NSObject {
     }
 
     private func detach(_ b: Binding, why: String) {
+        cancelAttempts(b, boot: nil, why: why)
         b.helloTimer?.cancel()
         b.coachNet?.cancel()
         b.coachNet = nil
@@ -622,6 +626,8 @@ public final class ShellBridge: NSObject {
 
     fileprivate func documentStarted(_ message: WKScriptMessage) {
         guard let b = binding, let wv = b.webView, message.webView === wv, message.frameInfo.isMainFrame else { return }
+        // the document before is gone (D7): its coachFetch attempts end here, unanswered, whatever its hello said
+        cancelAttempts(b, boot: nil, why: "a new document started")
         b.documents += 1
         let fx = b.link.documentStarted(pageBuild: b.pageBuild, at: Date())
         Self.log.info("shell: document #\(b.documents) started (page \(b.pageBuild ?? "?", privacy: .public))")
@@ -676,6 +682,89 @@ public final class ShellBridge: NSObject {
     }
 
     // MARK: Page to Swift (the TrovoShell plugin, on the main thread)
+
+    /// Build 63: a callback method's call, coachFetch (DESIGN section 2), from the page in `webView`. Never rejected: each
+    /// answer is a success, the last one `final`, and every failure before or during dispatch is a final `{t:'fail',
+    /// reason:'refused', code}` (the page then sends that attempt down its own fetch and stops asking): `bad` for what does
+    /// not read (or another method), `off` while streaming is off (the policy file's `screens.stream`, read at every call;
+    /// a stream verdict; no transport), `stale` for another web view or a boot that is not the linked document's, `url`
+    /// for a URL off the allowlist and, in a Debug launch with `-fpOffline`, `offline` for the API's own. The transport's
+    /// answers reach the page only while the attempt is open in this binding and its document linked: never into
+    /// another document (D7).
+    public func pageCallback(_ method: String, options: [String: Any], webView: WKWebView?,
+                             answer: @escaping (Result<[String: Any], Error>, Bool) -> Void) {
+        var reply: (CoachFetchAnswer) -> Void = { a in answer(.success(a.foundation), a.isFinal) }
+        let request = CoachFetchRequest(json: (try? JSONValue(foundation: options)) ?? .object([:]))
+        #if DEBUG
+        // the probe hears the call once, at its final answer, with its safe fields only (never the headers or the body)
+        let heard = Date()
+        let answerAll = reply
+        reply = { a in
+            if a.isFinal { ShellProbe.shared?.pageMessage(method, .coachFetch(request), received: heard, reply: a.foundation) }
+            answerAll(a)
+        }
+        #endif
+        guard method == "coachFetch" else { return reply(.refused(.bad)) }
+        guard let b = binding, let wv = b.webView, webView == nil || webView === wv else {
+            Self.log.error("shell: coachFetch from a web view the shell is not bound to: refused stale")
+            return reply(.refused(.stale, id: request.id))
+        }
+        let call: CoachFetchCall
+        switch request.validated() {
+        case .failure(let code):
+            Self.log.error("shell: coachFetch \(request.id ?? "-", privacy: .public) does not read: refused \(code.rawValue, privacy: .public)")
+            return reply(.refused(code, id: request.id))
+        case .success(let c):
+            call = c
+        }
+        if let off = streamOff(page: b.link.pageBuild ?? b.pageBuild, book: b.link.book) {
+            Self.log.info("shell: coachFetch \(call.id, privacy: .public) refused off (\(off.rawValue, privacy: .public))")
+            return reply(.refused(.off, id: call.id))
+        }
+        guard let linked = b.link.link?.boot, linked == call.boot else {
+            Self.log.error("shell: coachFetch \(call.id, privacy: .public) from boot \(call.boot, privacy: .public), not the linked document's: refused stale")
+            return reply(.refused(.stale, id: call.id))
+        }
+        var debugBuild = false, offline = false
+        #if DEBUG
+        debugBuild = true
+        offline = debug.offline
+        #endif
+        if let code = CoachFetchCall.urlRefusal(call.url, debug: debugBuild, offline: offline) {
+            Self.log.error("shell: coachFetch \(call.id, privacy: .public) to a URL the transport does not send to: refused \(code.rawValue, privacy: .public)")
+            return reply(.refused(code, id: call.id))
+        }
+        let key = call.boot + "/" + call.id
+        guard b.attempts[key] == nil else {
+            Self.log.error("shell: coachFetch \(call.id, privacy: .public) is already in flight: refused bad")
+            return reply(.refused(.bad, id: call.id))
+        }
+        let record = StreamCall(id: call.id, boot: call.boot, key: key, reply: reply)
+        b.attempts[key] = record
+        Self.log.info("shell: coachFetch \(call.id, privacy: .public) on boot \(call.boot, privacy: .public): streamed natively")
+        environment.coachTransport.start(call, key: key, mark: { [weak self] body in
+            guard let self else { return body() }
+            self.section(StreamFeature.name) { body() }
+        }, answer: { [weak self, weak b, weak record] a in
+            // never into another document: only while this attempt is open in the binding that started it
+            guard let self, let b, let record, self.binding === b, b.attempts[key] === record else { return }
+            if a.isFinal { b.attempts[key] = nil }
+            record.reply(a)
+        })
+    }
+
+    /// The attempts of a document that went (D7: `boot`), or every one (a new document, the binding's end): their
+    /// requests cancelled, nothing more answered (Capacitor drops a gone document's calls; an answer would only reach the
+    /// next document).
+    private func cancelAttempts(_ b: Binding, boot: String?, why: String) {
+        let gone = b.attempts.values.filter { boot == nil || $0.boot == boot }
+        guard !gone.isEmpty else { return }
+        for r in gone {
+            b.attempts[r.key] = nil
+            environment.coachTransport.cancel(r.key)
+        }
+        Self.log.info("shell: \(gone.count) coachFetch attempt(s) cancelled, unanswered (\(why, privacy: .public))")
+    }
 
     /// A TrovoShell call from the page in `webView`; `done` resolves or rejects it.
     public func pageMessage(_ method: String, options: [String: Any], webView: WKWebView?,
@@ -840,8 +929,19 @@ public final class ShellBridge: NSObject {
             // a callback method: the plugin sends it to `pageCallback`; one that came here anyway is answered as that
             // path answers what does not read (a final refusal, never a rejection)
             done(.success(CoachFetchAnswer.refused(.bad).foundation))
-        case .coachCancel:
-            done(.success(["ok": true, "known": false]))
+        case .coachCancel(let id):
+            // Stop, Clear chat, the page's backstop (DESIGN D5, D6): the attempt's request goes at once; the page hears
+            // `{ok, known}`, then the attempt's own final `cancelled`
+            let boot = b.link.link?.boot
+            guard let id, let r = b.attempts.values.first(where: { $0.id == id && $0.boot == boot }) else {
+                done(.success(["ok": true, "known": false]))
+                return
+            }
+            b.attempts[r.key] = nil
+            environment.coachTransport.cancel(r.key)
+            Self.log.info("shell: coachCancel \(id, privacy: .public): the request is cancelled")
+            done(.success(["ok": true, "known": true]))
+            r.reply(.fail(id: id, reason: .cancelled, code: nil))
         case .coachLive:
             done(.success(["ok": true]))
         case .setSwitch(let s, let on):
@@ -1300,6 +1400,7 @@ public final class ShellBridge: NSObject {
                 b.screens.pageBuild = l.page
             case .documentGone(let boot):
                 Self.log.info("shell: document \(boot, privacy: .public) gone: its pending intents end unsent, its confirm closes")
+                cancelAttempts(b, boot: boot, why: "its document is gone")
                 b.pageLink.setBoot(nil)
                 b.screens.closeConfirmAsStale()
                 b.screens.forgetModels(exceptUp: true)
@@ -1764,6 +1865,22 @@ public struct ShellLaunch: Sendable {
     public var flag: TabsFlag { TabsFlag(selected: first, h: barGuess.h, safe: barGuess.safe) }
 }
 
+/// One open coachFetch attempt (build 63): whose it is and where its answers go.
+@MainActor
+final class StreamCall {
+    let id: String
+    let boot: String
+    let key: String
+    let reply: (CoachFetchAnswer) -> Void
+
+    init(id: String, boot: String, key: String, reply: @escaping (CoachFetchAnswer) -> Void) {
+        self.id = id
+        self.boot = boot
+        self.key = key
+        self.reply = reply
+    }
+}
+
 /// A callback run at most once, by whichever of its callers comes first (`status {refresh}`: the fetch's end or the
 /// wait's).
 @MainActor
@@ -1879,12 +1996,16 @@ struct ShellDebug {
     var clearVerdicts = false
     /// `-fpClearBreaker`: the screens' native breaker records go before the first document.
     var clearBreaker = false
+    /// `-fpOffline` (build 63): the stream transport refuses the API's own URL `offline`, so the page sends that attempt
+    /// down its own fetch (a tool's page stub or `-fpApiBase` answers it, as before).
+    var offline = false
 
     init(arguments a: [String] = []) {
         smoke = a.contains("-fpSmoke")
         ignoreMarker = a.contains("-fpIgnoreMarker")
         clearVerdicts = a.contains("-fpClearVerdicts")
         clearBreaker = a.contains("-fpClearBreaker")
+        offline = a.contains("-fpOffline")
     }
 }
 #endif

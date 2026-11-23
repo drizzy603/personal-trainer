@@ -48,6 +48,13 @@ public struct StreamReader: Sendable {
         kind = CoachStream.responseKind(status: status, contentType: contentType)
     }
 
+    /// A response handed as it comes whatever its type: D3's re-issue (the request went without `stream`, so its answer
+    /// is the non-streamed one by construction).
+    public init(wholeBody status: Int) {
+        self.status = status
+        kind = .asIs
+    }
+
     /// A chunk of the body.
     public mutating func feed<C: Collection>(_ chunk: C) where C.Element == UInt8 {
         guard early == nil else { return }

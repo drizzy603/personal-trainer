@@ -42,6 +42,10 @@ import WebKit
 public protocol TrovoShellHost: AnyObject {
     /// One page message (`method`, its options) from the page in `webView`; `done` resolves or rejects the call.
     func shellMessage(_ method: String, options: [String: Any], webView: WKWebView?, done: @escaping (Result<[String: Any], Error>) -> Void)
+    /// (63) One call of a callback method (coachFetch) from the page in `webView`: `answer` resolves it once per answer,
+    /// `final` true on the last. A failure is resolved as a final refusal, never a rejection.
+    func shellCallback(_ method: String, options: [String: Any], webView: WKWebView?,
+                       answer: @escaping (Result<[String: Any], Error>, Bool) -> Void)
 }
 
 @objc(TrovoShellPlugin)
@@ -90,14 +94,33 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func coachCancel(_ call: CAPPluginCall) { forward("coachCancel", call) }
     @objc func coachLive(_ call: CAPPluginCall) { forward("coachLive", call) }
 
-    /// Calls arrive off the main thread, in the order the page made them; one hop to main keeps that order.
+    /// Calls arrive off the main thread, in the order the page made them; one hop to main keeps that order. A callback
+    /// method's @objc body sets `keepAlive` before it forwards (coachFetch, 63): its call is never rejected (DESIGN section
+    /// 2): every answer resolves it, `keepAlive` set to `!final` before each, the call released after the final one, and
+    /// every failure before or during dispatch (no host, a host's error) resolves a final `{t:'fail', reason:'refused',
+    /// code}`.
     private func forward(_ method: String, _ call: CAPPluginCall) {
+        let callback = call.keepAlive
         var options: [String: Any] = [:]
         for (k, v) in call.options ?? [:] {
             if let key = k as? String { options[key] = v }
         }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
+                if callback {
+                    let settle = CallbackSettle(call: call, bridge: self?.bridge)
+                    guard let self, let host = self.host else {
+                        settle.answer(["t": "fail", "reason": "refused", "code": "off"], final: true)
+                        return
+                    }
+                    host.shellCallback(method, options: options, webView: self.bridge?.webView) { result, final in
+                        switch result {
+                        case .success(let value): settle.answer(value, final: final)
+                        case .failure: settle.answer(["t": "fail", "reason": "refused", "code": "bad"], final: true)
+                        }
+                    }
+                    return
+                }
                 guard let self, let host = self.host else {
                     call.reject("the native screens are not available")
                     return
@@ -110,5 +133,27 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         }
+    }
+}
+
+/// A callback method's answers to one call (63): each resolves it with `keepAlive` set to `!final`, the final one releases
+/// it, and nothing goes after the final one.
+@MainActor
+private final class CallbackSettle {
+    private let call: CAPPluginCall
+    private weak var bridge: CAPBridgeProtocol?
+    private var settled = false
+
+    init(call: CAPPluginCall, bridge: CAPBridgeProtocol?) {
+        self.call = call
+        self.bridge = bridge
+    }
+
+    func answer(_ value: [String: Any], final: Bool) {
+        guard !settled else { return }
+        settled = final
+        call.keepAlive = !final
+        call.resolve(value)
+        if final { bridge?.releaseCall(call) }
     }
 }

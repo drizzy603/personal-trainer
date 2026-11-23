@@ -361,6 +361,9 @@ class SuperoViewController: CAPBridgeViewController {
             shell.environment.policyState = { FPPolicy.shared.state }
             shell.environment.fetchPolicy = { done in FPPolicy.shared.fetchIfDue(force: true, done: done) }
             shell.environment.bootDone = { page, from in StoreAttach.shared.bootDone(page: page, webView: from) }
+            // typing replies (build 63): the native stream transport, one for the process; with it installed the flag
+            // offers `features: ['stream']` (policy and verdicts permitting)
+            shell.environment.coachTransport = URLStreamTransport.shared
             let page = (bridge?.config.appLocation).flatMap { StoreAttach.pageBuild(in: $0) }
             let decided = shell.install(webView: webView, presenter: self, pageBuild: page, launch: shellLaunch)
             tabsRoot = decided.tabsRoot
@@ -477,6 +480,11 @@ final class StoreHostAdapter: TrovoStoreHost {
 final class ShellHostAdapter: TrovoShellHost {
     func shellMessage(_ method: String, options: [String: Any], webView: WKWebView?, done: @escaping (Result<[String: Any], Error>) -> Void) {
         ShellBridge.shared.pageMessage(method, options: options, webView: webView, done: done)
+    }
+
+    func shellCallback(_ method: String, options: [String: Any], webView: WKWebView?,
+                       answer: @escaping (Result<[String: Any], Error>, Bool) -> Void) {
+        ShellBridge.shared.pageCallback(method, options: options, webView: webView, answer: answer)
     }
 }
 
