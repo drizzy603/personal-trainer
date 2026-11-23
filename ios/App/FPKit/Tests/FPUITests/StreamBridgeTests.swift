@@ -37,6 +37,29 @@ final class ScriptedTransport: CoachTransport {
         if a.isFinal { open.remove(started[i].key) }
         started[i].answer(a)
     }
+
+    /// An answer a transport should never give: after its final one, or after its cancel. The bridge must drop it.
+    func late(_ i: Int, _ a: CoachFetchAnswer) {
+        guard started.indices.contains(i) else { return }
+        started[i].answer(a)
+    }
+
+    /// The attempts still open.
+    var openKeys: [String] { open.sorted() }
+}
+
+/// What one coachFetch's callback heard: every answer the plugin would resolve, and whether each was the final one.
+@MainActor
+final class Heard {
+    var answers: [[String: Any]] = []
+    var finals: [Bool] = []
+    var rejected = 0
+    var last: [String: Any]? { answers.last }
+    var summary: String {
+        answers.map { a in
+            [a["t"], a["reason"], a["code"], a["status"]].compactMap { $0.map { "\($0)" } }.joined(separator: " ")
+        }.joined(separator: ", ")
+    }
 }
 
 /// Build 63's bridge (DESIGN sections 2 and 3): the flag's `features` and its conditions, the status, `reset`, the
@@ -229,6 +252,284 @@ final class StreamBridgeTests: XCTestCase {
         XCTAssertEqual(got, ["stream"], "back on for the next document")
         let scripts = webView.configuration.userContentController.userScripts.filter { $0.source.contains("features") }
         XCTAssertEqual(scripts.count, 3, "the flag's, the drop and the put back: nothing for the repeated notice")
+    }
+
+    // MARK: coachFetch and coachCancel (DESIGN section 2, D7, D8)
+
+    static let canary = "sk-test-canary-63"
+
+    /// One coachFetch through the callback path, as the plugin sends it.
+    @discardableResult
+    func fetch(_ b: ShellBridge, _ options: [String: Any], method: String = "coachFetch", from: WKWebView? = nil) -> Heard {
+        let h = Heard()
+        b.pageCallback(method, options: options, webView: from ?? webView) { result, final in
+            switch result {
+            case .success(let v):
+                h.answers.append(v)
+                h.finals.append(final)
+            case .failure:
+                h.rejected += 1
+            }
+        }
+        return h
+    }
+
+    func options(id: String = "a1", boot: String = "b1", url: String = CoachFetchCall.apiURL) -> [String: Any] {
+        ["id": id, "boot": boot, "url": url,
+         "headers": ["content-type": "application/json", "x-api-key": Self.canary, "anthropic-version": "2023-06-01",
+                     "anthropic-dangerous-direct-browser-access": "true"],
+         "body": #"{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"Bench?"}]}"#,
+         "idleMs": 180_000, "totalMs": 600_000]
+    }
+
+    /// The one answer of a refused call: a success, final, `{t:'fail', reason:'refused', code}`.
+    func refused(_ h: Heard, _ code: String, _ what: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(h.rejected, 0, "never rejected \(what)", file: file, line: line)
+        XCTAssertEqual(h.finals, [true], "one final answer \(what): \(h.summary)", file: file, line: line)
+        XCTAssertEqual(h.last?["t"] as? String, "fail", what, file: file, line: line)
+        XCTAssertEqual(h.last?["reason"] as? String, "refused", what, file: file, line: line)
+        XCTAssertEqual(h.last?["code"] as? String, code, "\(what): \(h.summary)", file: file, line: line)
+    }
+
+    func linked(_ b: ShellBridge, boot: String = "b1") async throws {
+        _ = try await message(b, "hello", ["v": 1, "page": "P1", "screens": ["coach"], "boot": boot]).get()
+    }
+
+    /// DESIGN section 2: coachFetch is never rejected. What does not read is a final refused `bad`, answered as a success;
+    /// a call with no linked document, of another boot or from another web view is `stale`; a URL the transport does not
+    /// send to is `url`, and in a Debug launch with -fpOffline the API's own is `offline`; an id already in flight is
+    /// `bad`. None of them starts a request.
+    func testEveryRefusalOfACoachFetchIsAFinalSuccessAndStartsNothing() async throws {
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t)
+        refused(fetch(b, options()), "stale", "before the shell is bound to a web view")
+        install(b)
+        refused(fetch(b, options()), "stale", "with no document linked")
+        try await linked(b)
+        refused(fetch(b, options(boot: "b0")), "stale", "another boot")
+        refused(fetch(b, options(), from: WKWebView(frame: .zero)), "stale", "another web view")
+        // what does not read
+        refused(fetch(b, [:]), "bad", "nothing")
+        for (what, change) in [("no body", ["body": NSNull()]), ("a header that is no string", ["headers": ["x-api-key": 7]]),
+                               ("a body with its own stream key", ["body": #"{"stream":false,"model":"x"}"#]),
+                               ("a body that is no object", ["body": "[1]"]), ("a total of 0", ["totalMs": 0]),
+                               ("an idle bound that is no number", ["idleMs": "soon"]), ("an id that is no string", ["id": 7]),
+                               ("no boot", ["boot": ""]), ("a header that breaks its line", ["headers": ["x-api-key": "a\r\nx-evil: 1"]]),
+                               ("a header name with a space", ["headers": ["x api key": "a"]])] as [(String, [String: Any])] {
+            var o = options()
+            for (k, v) in change { o[k] = v }
+            refused(fetch(b, o), "bad", what)
+        }
+        refused(fetch(b, options(), method: "coachStream"), "bad", "another method")
+        // the URL: the API's own and nothing else (Debug: the loopback stand-in too)
+        for url in ["https://api.anthropic.com/v1/messages?x=1", "https://api.anthropic.com/v1/complete", "http://api.anthropic.com/v1/messages",
+                    "https://api.anthropic.com.evil.example/v1/messages", "https://example.com/v1/messages", "http://127.0.0.1/v1/messages",
+                    "http://127.0.0.1:99999/v1/messages", "http://127.0.0.1:8763/v1/other", "http://10.0.0.2:8763/v1/messages", ""] {
+            refused(fetch(b, options(url: url)), "url", url)
+        }
+        XCTAssertTrue(t.started.isEmpty, "no refusal started a request")
+        // a call that reads starts one attempt; its id again while it is open is bad
+        let first = fetch(b, options())
+        XCTAssertEqual(t.started.map(\.key), ["b1/a1"])
+        XCTAssertTrue(first.answers.isEmpty, "nothing answered until the transport answers")
+        refused(fetch(b, options()), "bad", "an id already in flight")
+        fetch(b, options(id: "a2", url: "http://127.0.0.1:8763/v1/messages"))
+        fetch(b, options(id: "a3", url: "http://localhost:8763/v1/messages"))
+        XCTAssertEqual(t.started.map(\.key), ["b1/a1", "b1/a2", "b1/a3"], "the Debug build's loopback stand-in passes")
+        // a Debug launch with -fpOffline: the API's own URL is refused, so the page's own fetch (a tool's stub) answers
+        let offline = bridge63(transport: t)
+        offline.launchArguments = { ["App", "-fpOffline"] }
+        install(offline)
+        try await linked(offline)
+        refused(fetch(offline, options(id: "a4")), "offline")
+        fetch(offline, options(id: "a5", url: "http://127.0.0.1:8763/v1/messages"))
+        XCTAssertEqual(t.started.map(\.key).last, "b1/a5")
+        XCTAssertEqual(t.started.count, 4)
+    }
+
+    /// The transport's answers reach the page as successes, in order, the last one final; then the attempt is closed and
+    /// anything said after it goes nowhere. What the transport is handed: the call as validated (the body with stream
+    /// after its brace) and a `mark` that runs its synchronous work inside the `stream` short section.
+    func testTheTransportsAnswersReachThePageInOrderAndTheFinalOneClosesTheAttempt() async throws {
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t)
+        install(b)
+        try await linked(b)
+        let h = fetch(b, options())
+        let started = try XCTUnwrap(t.started.first)
+        XCTAssertEqual([started.call.id, started.call.boot, started.call.url, started.key], ["a1", "b1", CoachFetchCall.apiURL, "b1/a1"])
+        XCTAssertTrue(started.call.streamBody.hasPrefix(#"{"stream":true,"model":"claude-sonnet-5-5","#), started.call.streamBody)
+        XCTAssertEqual(started.call.body, options()["body"] as? String, "the page's body as it sent it, for D3's re-issue")
+        XCTAssertEqual(started.call.headers.values["x-api-key"], Self.canary)
+        XCTAssertNil(started.call.headers.forNativeRequest[CoachHeaders.browserOnly])
+        XCTAssertEqual([started.call.idleMs, started.call.totalMs], [180_000, 600_000])
+        let marker = folder.appendingPathComponent("section.stream.marker")
+        var inside: UInt8?
+        started.mark { inside = (try? Data(contentsOf: marker))?.last }
+        XCTAssertEqual(inside, SectionMarker.inside, "the transport's work runs inside the stream section")
+        XCTAssertEqual(String(decoding: try Data(contentsOf: marker), as: UTF8.self), "stream@P1 shell 63\n0")
+        t.answer(0, .live(id: "a1", seq: 1, texts: ["Hel"]))
+        t.answer(0, .live(id: "a1", seq: 2, texts: ["Hello.", "Second block"]))
+        t.answer(0, .done(id: "a1", status: 200, headers: ["content-type": "application/json", "request-id": "req_1"], body: #"{"id":"msg_1"}"#))
+        XCTAssertEqual(h.rejected, 0)
+        XCTAssertEqual(h.finals, [false, false, true])
+        XCTAssertEqual(h.answers.map { $0["t"] as? String }, ["live", "live", "done"])
+        XCTAssertEqual(h.answers.map { $0["id"] as? String }, ["a1", "a1", "a1"])
+        XCTAssertEqual(h.answers[1]["seq"] as? Int, 2)
+        XCTAssertEqual(h.answers[1]["texts"] as? [String], ["Hello.", "Second block"])
+        XCTAssertEqual(h.answers[2]["status"] as? Int, 200)
+        XCTAssertEqual(h.answers[2]["headers"] as? [String: String], ["content-type": "application/json", "request-id": "req_1"])
+        XCTAssertEqual(h.answers[2]["body"] as? String, #"{"id":"msg_1"}"#)
+        XCTAssertTrue(try XCTUnwrap(b.binding).attempts.isEmpty, "closed at its final answer")
+        t.late(0, .live(id: "a1", seq: 3, texts: ["late"]))
+        t.late(0, .fail(id: "a1", reason: .network, code: nil))
+        XCTAssertEqual(h.answers.count, 3, "nothing after the final answer")
+        // the id is free again, and a failure is a success for the plugin too
+        let again = fetch(b, options())
+        XCTAssertEqual(t.started.count, 2)
+        t.answer(1, .fail(id: "a1", reason: .incomplete, code: nil))
+        XCTAssertEqual(again.finals, [true])
+        XCTAssertEqual(again.rejected, 0)
+        XCTAssertEqual(again.last?["reason"] as? String, "incomplete")
+        XCTAssertNil(again.last?["code"])
+    }
+
+    /// coachCancel (Stop, Clear chat, the page's backstop): the attempt's request goes at once, the cancel answers `{ok,
+    /// known: true}`, and the attempt's own callback hears one final `cancelled`; nothing the transport says later is
+    /// passed on. An id that is not open (or none) answers `known: false` and cancels nothing.
+    func testCoachCancelEndsTheAttemptAndItsCallbackHearsCancelled() async throws {
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t)
+        install(b)
+        var r = try await message(b, "coachCancel", ["id": "a1"]).get()
+        XCTAssertEqual(r["known"] as? Bool, false, "nothing linked, nothing open")
+        try await linked(b)
+        let h = fetch(b, options())
+        let other = fetch(b, options(id: "a2"))
+        t.answer(0, .live(id: "a1", seq: 1, texts: ["Hel"]))
+        r = try await message(b, "coachCancel", ["id": "a1"]).get()
+        XCTAssertEqual(r["ok"] as? Bool, true)
+        XCTAssertEqual(r["known"] as? Bool, true)
+        XCTAssertEqual(t.cancelled, ["b1/a1"], "the request is cancelled at once")
+        XCTAssertEqual(h.finals, [false, true])
+        XCTAssertEqual(h.last?["t"] as? String, "fail")
+        XCTAssertEqual(h.last?["reason"] as? String, "cancelled")
+        XCTAssertEqual(h.last?["id"] as? String, "a1")
+        XCTAssertNil(h.last?["code"])
+        XCTAssertEqual(h.rejected, 0)
+        t.late(0, .done(id: "a1", status: 200, headers: [:], body: "{}"))
+        XCTAssertEqual(h.answers.count, 2, "nothing after the cancel")
+        XCTAssertTrue(other.answers.isEmpty, "the other attempt is untouched")
+        XCTAssertEqual(t.openKeys, ["b1/a2"])
+        for options in [["id": "a1"], ["id": "zz"], [:], ["id": 7]] as [[String: Any]] {
+            r = try await message(b, "coachCancel", options).get()
+            XCTAssertEqual(r["ok"] as? Bool, true)
+            XCTAssertEqual(r["known"] as? Bool, false, "\(options)")
+        }
+        XCTAssertEqual(t.cancelled, ["b1/a1"], "an id that is not open cancels nothing")
+        XCTAssertEqual(h.answers.count, 2)
+    }
+
+    /// D7: a document that goes takes its attempts with it, unanswered: at a hello of another boot, at a new document's
+    /// start, at the binding's end. Their requests are cancelled, nothing is answered into the next document, and a call
+    /// the document that went still had on its way is stale.
+    func testADocumentThatGoesCancelsItsAttemptsAndNothingIsAnsweredAfter() async throws {
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t)
+        install(b)
+        try await loadPage()
+        try await linked(b)
+        let h1 = fetch(b, options())
+        t.answer(0, .live(id: "a1", seq: 1, texts: ["Hel"]))
+        // a hello of another boot with no start seen: the linked document is gone
+        try await linked(b, boot: "b2")
+        XCTAssertEqual(t.cancelled, ["b1/a1"])
+        XCTAssertEqual(h1.finals, [false], "unanswered: no final answer goes into the next document")
+        t.late(0, .done(id: "a1", status: 200, headers: [:], body: "{}"))
+        XCTAssertEqual(h1.answers.count, 1)
+        refused(fetch(b, options(id: "a9")), "stale", "a call of the document that went")
+        // a new document's start
+        let h2 = fetch(b, options(id: "a2", boot: "b2"))
+        XCTAssertEqual(t.started.map(\.key), ["b1/a1", "b2/a2"])
+        try await loadPage()
+        XCTAssertEqual(t.cancelled, ["b1/a1", "b2/a2"])
+        t.late(1, .live(id: "a2", seq: 1, texts: ["late"]))
+        XCTAssertTrue(h2.answers.isEmpty, "nothing answered into the new document")
+        refused(fetch(b, options(id: "a3", boot: "b2")), "stale", "before the new document's hello")
+        // the binding's end (the scene went)
+        try await linked(b, boot: "b3")
+        let h3 = fetch(b, options(id: "a4", boot: "b3"))
+        b.sceneDisconnected(webView: webView)
+        XCTAssertEqual(t.cancelled, ["b1/a1", "b2/a2", "b3/a4"])
+        t.late(2, .done(id: "a4", status: 200, headers: [:], body: "{}"))
+        XCTAssertTrue(h3.answers.isEmpty)
+        XCTAssertTrue(t.openKeys.isEmpty)
+        refused(fetch(b, options(id: "a5", boot: "b3")), "stale", "after the binding went")
+    }
+
+    /// D8: the policy file is read at every coachFetch. Turned off, the next call is refused `off` before any request,
+    /// with or without the policy's notice, while an attempt already open runs to its end; a stream verdict and a host
+    /// with no transport refuse the same way.
+    func testThePolicyIsReadAtEveryCoachFetchAndAnOpenAttemptRunsToItsEnd() async throws {
+        var policy = Policy.defaults
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t, policy: { policy })
+        install(b)
+        try await linked(b)
+        let open = fetch(b, options())
+        t.answer(0, .live(id: "a1", seq: 1, texts: ["Hel"]))
+        policy = Policy(screens: ["stream": .off])
+        refused(fetch(b, options(id: "a2")), "off", "read at the call, before any notice")
+        b.policyChanged(screens: ["stream"])
+        refused(fetch(b, options(id: "a3")), "off")
+        XCTAssertEqual(t.started.count, 1, "zero requests after the flip")
+        XCTAssertTrue(t.cancelled.isEmpty, "the open attempt is not cancelled")
+        t.answer(0, .live(id: "a1", seq: 2, texts: ["Hello."]))
+        t.answer(0, .done(id: "a1", status: 200, headers: ["content-type": "application/json"], body: #"{"id":"msg_1"}"#))
+        XCTAssertEqual(open.finals, [false, false, true], "the attempt open at the flip ran to its end")
+        XCTAssertEqual(open.last?["t"] as? String, "done")
+        policy = .defaults
+        fetch(b, options(id: "a4"))
+        XCTAssertEqual(t.started.map(\.key), ["b1/a1", "b1/a4"], "back on at the next call")
+        // a stream verdict for the pair
+        try leftOpen()
+        let verdict = bridge63(transport: t)
+        install(verdict)
+        try await linked(verdict)
+        refused(fetch(verdict, options(id: "a5")), "off", "a stream verdict")
+        // no transport installed: fail closed
+        let none = bridge63(noTransport: true)
+        install(none, page: "P2")
+        _ = try await message(none, "hello", ["v": 1, "page": "P2", "screens": ["coach"], "boot": "b1"]).get()
+        refused(fetch(none, options(id: "a6")), "off", "no transport")
+        XCTAssertEqual(t.started.count, 2)
+    }
+
+    /// A slow page never trips the breaker: a reply's answers go back on the call's own callback, never as intents through
+    /// the link, so however many come while the page answers nothing, no intent is sent or counted and the chat stays
+    /// live.
+    func testAStreamsAnswersNeverGoThroughTheLinkSoASlowPageTripsNothing() async throws {
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t)
+        install(b)
+        try await loadPage()
+        try await linked(b)
+        let binding = try XCTUnwrap(b.binding)
+        XCTAssertEqual(binding.link.liveScreens, ["coach"])
+        let before = binding.pageLink.records.count
+        let h = fetch(b, options())
+        for i in 1 ... 300 { t.answer(0, .live(id: "a1", seq: i, texts: [String(repeating: "word ", count: i)])) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        t.answer(0, .done(id: "a1", status: 200, headers: [:], body: "{}"))
+        XCTAssertEqual(h.answers.count, 301)
+        XCTAssertEqual(binding.pageLink.records.count, before, "no intent was sent for any answer")
+        XCTAssertEqual(binding.pageLink.pending, 0)
+        XCTAssertEqual(binding.link.liveScreens, ["coach"], "the chat is still live")
+        XCTAssertTrue(binding.link.book.screens.isEmpty, "nothing tripped: \(binding.link.book.screens)")
+        let st = try await message(b, "status", [:]).get()
+        let coach = try XCTUnwrap((st["screens"] as? [String: Any])?["coach"] as? [String: Any])
+        XCTAssertEqual(coach["on"] as? Bool, true)
+        XCTAssertTrue(coach["trip"] is NSNull, "\(coach)")
     }
 }
 #endif

@@ -134,6 +134,156 @@ final class StreamStub: URLProtocol {
     }
 }
 
+/// A small HTTP server on the loopback, for what a URLProtocol stand-in cannot show: what the real loader does with a
+/// redirect its delegate declined, with a stream's first bytes, with a cancel. One thread, one connection at a time: the
+/// request is read to its Content-Length and recorded, then `serve` writes what it likes to the connection (and may wait
+/// on it), and the connection closes. Nothing here leaves the Mac: it listens on 127.0.0.1 only, on a port of its own.
+final class LoopbackServer: @unchecked Sendable {
+    struct Request: Sendable {
+        let head: String
+        let body: Data
+
+        func header(_ name: String) -> String? {
+            for line in head.components(separatedBy: "\r\n").dropFirst() {
+                guard let colon = line.firstIndex(of: ":") else { continue }
+                if line[..<colon].lowercased() == name.lowercased() {
+                    return line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                }
+            }
+            return nil
+        }
+    }
+
+    final class Connection: @unchecked Sendable {
+        private let fd: Int32
+
+        fileprivate init(fd: Int32) { self.fd = fd }
+
+        @discardableResult
+        func write(_ text: String) -> Bool {
+            let bytes = Array(text.utf8)
+            var sent = 0
+            while sent < bytes.count {
+                let n = bytes.withUnsafeBytes { raw -> Int in
+                    guard let base = raw.baseAddress else { return -1 }
+                    return Darwin.send(fd, base.advanced(by: sent), bytes.count - sent, 0)
+                }
+                if n <= 0 { return false }
+                sent += n
+            }
+            return true
+        }
+
+        /// Waits for the other side to close the connection: when it did, or nil after `seconds`.
+        func waitForClose(_ seconds: TimeInterval) -> Date? {
+            let deadline = Date().addingTimeInterval(seconds)
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            while Date() < deadline {
+                var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let r = poll(&p, 1, 10)
+                if r > 0 {
+                    let n = recv(fd, &buffer, buffer.count, 0)
+                    if n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR) { return Date() }
+                } else if r < 0, errno != EINTR {
+                    return Date()
+                }
+            }
+            return nil
+        }
+    }
+
+    let port: UInt16
+    private let listener: Int32
+    private let lock = NSLock()
+    private var seen: [Request] = []
+    private var stopped = false
+    private let serve: @Sendable (Request, Connection) -> Void
+
+    init?(serve: @escaping @Sendable (Request, Connection) -> Void) {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        let size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, size) } }
+        var len = size
+        let named = withUnsafeMutablePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
+        guard bound == 0, named == 0, listen(fd, 4) == 0 else {
+            close(fd)
+            return nil
+        }
+        listener = fd
+        port = UInt16(bigEndian: addr.sin_port)
+        self.serve = serve
+        Thread.detachNewThread { [self] in run() }
+    }
+
+    var requests: [Request] { lock.withLock { seen } }
+
+    /// The address a call sends to.
+    var url: String { "http://127.0.0.1:\(port)/v1/messages" }
+
+    func stop() { lock.withLock { stopped = true } }
+
+    private func run() {
+        while !lock.withLock({ stopped }) {
+            var p = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+            guard poll(&p, 1, 50) > 0 else { continue }
+            let fd = accept(listener, nil, nil)
+            guard fd >= 0 else { continue }
+            var one: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            if let request = Self.read(fd) {
+                lock.withLock { seen.append(request) }
+                serve(request, Connection(fd: fd))
+            }
+            close(fd)
+        }
+        close(listener)
+    }
+
+    private static func read(_ fd: Int32) -> Request? {
+        var tv = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        let terminator = Data("\r\n\r\n".utf8)
+        var end: Int?
+        while end == nil {
+            let n = recv(fd, &buffer, buffer.count, 0)
+            if n <= 0 { return nil }
+            data.append(buffer, count: n)
+            end = data.range(of: terminator)?.upperBound
+        }
+        guard let end else { return nil }
+        let head = String(decoding: data.prefix(end), as: UTF8.self)
+        var length = 0
+        for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("content-length:") {
+            length = Int(line.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) ?? 0
+        }
+        while data.count - end < length {
+            let n = recv(fd, &buffer, buffer.count, 0)
+            if n <= 0 { break }
+            data.append(buffer, count: n)
+        }
+        return Request(head: head, body: Data(data.dropFirst(end)))
+    }
+}
+
+/// When a loopback server's side of a connection saw what (its thread writes, the case reads).
+final class ServerTimes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Date] = [:]
+
+    func set(_ name: String, _ at: Date?) { lock.withLock { values[name] = at } }
+    subscript(_ name: String) -> Date? { lock.withLock { values[name] } }
+}
+
 /// The live transport on the stub (DESIGN section 3's FPUI cases): the request's bytes, the answers for every kind of
 /// response, live text coalesced, D3's re-issue, the timers, a cancel, the background task, and no key in any log line.
 @MainActor
@@ -157,8 +307,10 @@ final class StreamTransportTests: XCTestCase {
         StreamStub.reset([])
     }
 
-    private func transport(liveEvery: TimeInterval = 0.05) -> URLStreamTransport {
-        URLStreamTransport(configuration: StreamStub.configuration(), logger: { [weak self] in self?.lines.append($0) },
+    /// The transport on the stub; `real`: on the loader itself (an ephemeral configuration with no stand-in), for the cases
+    /// that send to a LoopbackServer.
+    private func transport(liveEvery: TimeInterval = 0.05, real: Bool = false) -> URLStreamTransport {
+        URLStreamTransport(configuration: real ? .ephemeral : StreamStub.configuration(), logger: { [weak self] in self?.lines.append($0) },
                            background: .init(begin: { [weak self] _, onExpiry in
                                self?.expired = onExpiry
                                return 7
@@ -187,7 +339,14 @@ final class StreamTransportTests: XCTestCase {
             if let a = answers.last, a.isFinal { return a }
             try await Task.sleep(nanoseconds: 5_000_000)
         }
-        throw XCTSkip("no final answer in \(seconds) s: \(answers.map(\.summary))")
+        throw NoFinalAnswer(seconds: seconds, got: answers.map(\.summary))
+    }
+
+    /// A case that got no final answer fails (it once skipped, and a redirect case that proved nothing read as passing).
+    struct NoFinalAnswer: Error, CustomStringConvertible {
+        let seconds: TimeInterval
+        let got: [String]
+        var description: String { "no final answer in \(seconds) s: \(got)" }
     }
 
     private func lives() -> [[String]] {
@@ -269,25 +428,81 @@ final class StreamTransportTests: XCTestCase {
         XCTAssertTrue(lives().isEmpty, "no live text for a body handed whole")
     }
 
-    /// Redirects are declined: the key never follows one, and nothing more is asked of the network.
-    func testARedirectIsDeclined() async throws {
-        var r = StreamStub.Reply()
-        r.status = 307
-        r.redirect = "https://evil.example/v1/messages"
-        StreamStub.reset([r])
-        let t = transport()
-        start(t, try call())
-        _ = try await final()
-        XCTAssertEqual(StreamStub.requests.map(\.url), [CoachFetchCall.apiURL], "no request to the redirect's target")
-        XCTAssertTrue(StreamStub.notScripted.isEmpty)
+    /// Redirects are declined (DESIGN section 2), over a real connection: the 3xx is the answer, handed as it came with its
+    /// body and the three headers, and nothing is asked of the redirect's target, so the key never follows one. (A
+    /// URLProtocol stand-in cannot show it: after its `wasRedirectedTo` nothing more comes whatever the delegate says.)
+    func testARedirectIsDeclinedAndHandedThroughAsIts3xx() async throws {
+        let target = try XCTUnwrap(LoopbackServer { _, c in c.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}") })
+        defer { target.stop() }
+        let to = target.url
+        let moved = try XCTUnwrap(LoopbackServer { _, c in
+            c.write("HTTP/1.1 307 Temporary Redirect\r\nLocation: \(to)\r\nContent-Type: text/plain\r\nrequest-id: req_moved\r\nX-Other: dropped\r\nContent-Length: 5\r\nConnection: close\r\n\r\nmoved")
+        })
+        defer { moved.stop() }
+        let t = transport(real: true)
+        let c = try call(url: moved.url)
+        start(t, c)
+        guard case .done(let id, let status, let headers, let body) = try await final() else { return XCTFail("\(answers.map(\.summary))") }
+        XCTAssertEqual([id, "\(status)", body], ["a1", "307", "moved"], "the 3xx as it came")
+        XCTAssertEqual(headers, ["content-type": "text/plain", "request-id": "req_moved"])
+        XCTAssertTrue(target.requests.isEmpty, "nothing was asked of the redirect's target")
+        let sent = try XCTUnwrap(moved.requests.first)
+        XCTAssertEqual(moved.requests.count, 1)
+        XCTAssertTrue(sent.head.hasPrefix("POST /v1/messages HTTP/1.1\r\n"), sent.head.prefix(40).description)
+        XCTAssertEqual(sent.header("x-api-key"), canary, "the key went to the call's own URL only")
+        XCTAssertEqual(String(decoding: sent.body, as: UTF8.self), c.streamBody, "the body as the loader sent it, byte for byte")
+        XCTAssertNil(sent.header(CoachHeaders.browserOnly))
+        XCTAssertNil(sent.header("cookie"))
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(lines[0].contains("status 307") && lines[0].hasSuffix("outcome as-is 307"), lines[0])
+        XCTAssertFalse(lines[0].contains(canary))
         // the delegate's own answer: nil, whatever the target
         let a = StreamAttempt(key: "k", call: try call(), transport: t, mark: { $0() }, answer: { _ in })
         var followed: URLRequest?? = .none
-        a.urlSession(URLSession.shared, task: URLSession.shared.dataTask(with: try XCTUnwrap(URL(string: CoachFetchCall.apiURL))),
-                     willPerformHTTPRedirection: try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(URL(string: CoachFetchCall.apiURL)), statusCode: 302,
+        a.urlSession(URLSession.shared, task: URLSession.shared.dataTask(with: try XCTUnwrap(URL(string: moved.url))),
+                     willPerformHTTPRedirection: try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(URL(string: moved.url)), statusCode: 302,
                                                                                httpVersion: nil, headerFields: nil)),
-                     newRequest: URLRequest(url: try XCTUnwrap(URL(string: "https://evil.example/")))) { followed = .some($0) }
+                     newRequest: URLRequest(url: try XCTUnwrap(URL(string: to)))) { followed = .some($0) }
         XCTAssertEqual(followed, .some(nil))
+    }
+
+    /// Over a real connection the reply's first words reach the page while the coach is still writing (the loader hands a
+    /// text/event-stream response on as its bytes come, nothing held back for the body's end), and a cancel closes the
+    /// connection at once: the server reads the close within a fraction of a second, where the page's own fetch let the
+    /// request run on to its end (and be billed).
+    func testOverARealConnectionTheWordsComeAsWrittenAndACancelClosesIt() async throws {
+        let text = try sse("F01")
+        let cut = try XCTUnwrap(text.range(of: "event: content_block_stop"))
+        let first = String(text[..<cut.lowerBound])
+        let times = ServerTimes()
+        let server = try XCTUnwrap(LoopbackServer { _, c in
+            c.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nrequest-id: req_live\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n" + first)
+            times.set("sent", Date())
+            times.set("closed", c.waitForClose(20))
+        })
+        defer { server.stop() }
+        let t = transport(real: true)
+        start(t, try call(url: server.url))
+        let deadline = Date().addingTimeInterval(10)
+        while lives().isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 2_000_000) }
+        let shown = Date()
+        XCTAssertEqual(lives(), [["Hello!"]], "the words so far, while the response is still open")
+        XCTAssertFalse(answers.contains(where: \.isFinal))
+        let sent = try XCTUnwrap(times["sent"])
+        XCTAssertLessThan(shown.timeIntervalSince(sent), 1, "handed on as they came: \(shown.timeIntervalSince(sent)) s after the server wrote them")
+        XCTAssertNil(times["closed"], "the request is still open")
+        let asked = Date()
+        XCTAssertTrue(t.cancel("b1/a1"))
+        let seen = answers.count
+        let closing = Date().addingTimeInterval(5)
+        while times["closed"] == nil, Date() < closing { try await Task.sleep(nanoseconds: 2_000_000) }
+        let closed = try XCTUnwrap(times["closed"], "the server never saw the connection close")
+        XCTAssertLessThan(closed.timeIntervalSince(asked), 1, "at once: \(closed.timeIntervalSince(asked)) s")
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(answers.count, seen, "nothing after the cancel")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(lines[0].hasSuffix("outcome cancelled"), lines[0])
+        XCTAssertEqual(backgroundEnded, [7])
     }
 
     /// Stop: the request goes at once (the stub's stopLoading within a few ms) and no answer comes after.
