@@ -40,9 +40,14 @@
 'use strict';
 const { boot, assert, run, SHELL_METHODS } = require('../lib/harness');
 
-// One case at a time: each starts its own browser.
+// One case at a time: each starts its own browser (or two side by side, where a case compares two paths).
+// FP135_ONLY=<regex> runs only the cases whose name matches, for work on one of them: such a run always exits 1 (it is
+// never a pass of the spec).
+const ONLY = process.env.FP135_ONLY ? new RegExp(process.env.FP135_ONLY) : null;
+if (ONLY) { process.exitCode = 1; process.on('exit', () => console.error('  FP135_ONLY is set: a filtered run, not a pass of spec 135')); }
 let _chain = Promise.resolve();
 function serial(name, fn) {
+  if (ONLY && !ONLY.test(name)) return;
   const prev = _chain;
   let done;
   _chain = new Promise((r) => { done = r; });
@@ -72,12 +77,28 @@ const RUN = '%%type: Run analysis\nGood session. Faster than planned, but your h
 //   other coach call (the Today card, the debrief) answered aside with a card and not recorded.
 // - __cancels: TrovoShell.coachCancel as the page calls it, with _coachGen and coachLoading at the call (__wrapCancel()
 //   after the shell's mock is in).
-// - __logs: what the page tells the shell's log (TrovoShell.log), for the key's scan.
+// - __waits: the coach loop's retry sleeps as it asks for them (a 429, 503 or 529), in ms: a setTimeout called straight
+//   from a Promise executor in runCoachTurn (the races' timers are _withTimeout's, a toast's its own); __ran counts
+//   those the spec has run on the clock (__wrapTimers() once the page is up: it wraps the clock's own setTimeout).
+// - __hops(n): n tasks of real time (no timer: a paused clock holds __w and __until).
+// - __leaks(P, logs): each place that holds one of the key's pieces (spec 123's scan, and the stream's own records).
 const HELP = `(() => {
   window.__w = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__until = async (f, ms) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < (ms || 8000)) await __w(16); return f(); };
+  window.__hops = (n) => new Promise((r) => { let k = n || 1; const c = new MessageChannel(); c.port1.onmessage = () => { if (--k <= 0) r(); else c.port2.postMessage(0); }; c.port2.postMessage(0); });
+  window.__waits = []; window.__ran = 0;
+  window.__wrapTimers = () => {
+    if (window.setTimeout.__wrapped) return;
+    const st = window.setTimeout;
+    const w = function (f, ms) {
+      try { if (/new Promise \\(<anonymous>\\)\\s+at (async )?runCoachTurn /.test(String(new Error().stack))) window.__waits.push(ms); } catch (e) {}
+      return st.apply(this, arguments);
+    };
+    w.__wrapped = true;
+    window.setTimeout = w;
+  };
   window.__fetch = (replies) => {
-    window.__sent = []; window.__hold = []; let n = 0;
+    window.__sent = window.__sent || []; window.__hold = []; let n = 0;
     window.fetch = async (url, o) => {
       let body = {};
       try { body = JSON.parse(String((o && o.body) || '{}')); } catch (e) {}
@@ -104,7 +125,7 @@ const HELP = `(() => {
   };
   // the conversation as the parity compares it
   window.__msgs = () => coachMessages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
-    _error: !!m._error, _errKind: m._errKind || null, _partial: m._partial || null,
+    _error: !!m._error, _errKind: m._errKind || null, _local: !!m._local, _stopped: !!m._stopped, _partial: m._partial || null,
     _tools: Array.isArray(m._tools) ? m._tools.map((t) => ({ name: t.name, result: t.result })) : null }));
   // the coach models and live pushes in call order: [kind, rev, payload]
   window.__pushes = () => (window.__fpShell ? __fpShell.calls.filter((c) => c[0] === 'coachLive' || (c[0] === 'model' && c[1] && c[1].screen === 'coach'))
@@ -252,5 +273,230 @@ for (const [label, opts, about, streams] of WALK) {
       }
       assert(w.about === about && (!about || !w.retryRow), tag + 'About\'s Typing replies line: ' + J([w.about, w.retryRow]));
     } finally { await app.close(); }
+  });
+}
+
+// ── Spec 114's parity table: 'none' (the web composer, fetch) beside coach63 (coach.send, coachFetch) ────────────────
+// Both documents stand at one instant of Playwright's clock (the prompts read it), paused before the first send. From
+// then the page's time moves only by the loop's own retry sleeps, each run in full once the loop has asked for it
+// (__waits), and a quarter second after each turn (the models, the toasts): what the stub Messages API saw, when, and
+// what the conversation holds are then the same bytes on both paths, or the stream path changed something.
+const T0 = Date.now();
+const AT = T0 + 120000;
+const settle = async (app) => {
+  for (let k = 0; k < 12; k++) {
+    const h = await app.page.waitForFunction(() => (!coachLoading ? 'done' : (window.__waits.length > window.__ran ? 'wait' : '')), null, { timeout: 15000 });
+    if ((await h.jsonValue()) === 'done') break;
+    const w = await ev(app, () => window.__waits[window.__ran++]);
+    await app.page.clock.runFor(w);
+  }
+  await app.page.clock.runFor(250);
+};
+const firstDiff = (a, b) => {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i >= a.length && i >= b.length ? null : 'at ' + i + ' of ' + a.length + '/' + b.length + ': ' + J(a.slice(Math.max(0, i - 40), i + 60)) + ' against ' + J(b.slice(Math.max(0, i - 40), i + 60));
+};
+// One case on one path: the page up, the chat open, the clock paused at AT, then the case's steps ({replies}: the
+// stub's answers from here; {run, arg}: in the page; {say}: the owner's words, then the turn settled).
+async function parityRun(shell, c) {
+  const app = await pageBoot(shell, { clock: { time: T0 }, seed: c.seed });
+  try {
+    await ready(app);
+    await ev(app, () => window.__wrapTimers());
+    await openChat(app);
+    await app.page.clock.pauseAt(AT);
+    const native = await ev(app, () => !!(window._fp && _fp.shown && _fp.shown.coach));
+    let n = 0;
+    for (const s of c.steps) {
+      if (s.replies) await ev(app, (R) => window.__fetch(R), s.replies);
+      else if (s.run) await ev(app, s.run, s.arg);
+      else {
+        const r = await send(app, s.say, 'p' + (++n));
+        assert(r && r.ok === true, shell + ': ' + c.name + ': "' + s.say + '" was sent: ' + J(r));
+        await settle(app);
+      }
+    }
+    const out = await ev(app, () => ({
+      now: Date.now(),
+      sent: __sent.map((s) => ({ url: s.url, headers: s.headers, body: s.body })), at: __sent.map((s) => s.at), waits: __waits.slice(),
+      msgs: __msgs(), stored: localStorage.getItem('kt_coach_msgs'), usage: localStorage.getItem('kt_coach_usage'), noFallback: _coachNoFallback,
+      loading: coachLoading, profile: JSON.stringify(getProfile()),
+      labels: coachMessages.map((m) => (Array.isArray(m._tools) ? m._tools.map((t) => toolCallLabel(t)) : null)),
+      shown: (document.getElementById('screen') || {}).innerText || '',
+    }));
+    out.native = native;
+    out.st = shell === 'none' ? null : await stream(app);
+    out.errors = app.errors.slice();
+    return out;
+  } finally { await app.close(); }
+}
+const B = (s) => JSON.parse(s.body);
+const SONNET = 'claude-sonnet-5-5', HAIKU = 'claude-haiku-4-5-20251001', BETA = 'server-side-fallback-2026-07-01';
+const lastOf = (o) => o.msgs[o.msgs.length - 1];
+const rate = (status, type, message, after) => err(status, type, message, after === undefined ? undefined : { 'retry-after': String(after) });
+const PARITY = [
+  { name: 'a Sonnet 5.5 turn with a tool round: fallback on, effort medium, no thinking or tool_choice, append-only, the thinking block echoed unchanged, the fallback marker dropped (114:75-78)',
+    steps: [{ replies: [
+      ok([{ type: 'thinking', thinking: '', signature: 'sig-1' }, { type: 'tool_use', id: 'tu1', name: 'save_profile', input: { goals: 'Strength' } }], 'tool_use'),
+      ok([{ type: 'fallback', from: { model: SONNET }, to: { model: 'claude-sonnet-5' } }, text('Noted: strength is the goal.')]),
+    ] }, { say: 'remember I train for strength' }],
+    check: (o, tag) => {
+      assert(o.sent.length === 2 && o.sent[0].url === 'https://api.anthropic.com/v1/messages' && o.sent[1].url === o.sent[0].url, tag + 'one tool round and the reply, to the Messages API: ' + J(o.sent.map((s) => s.url)));
+      const a = o.sent[0], b = o.sent[1], A = B(a), Bd = B(b);
+      assert(A.model === SONNET && Bd.model === SONNET, tag + 'both requests run Sonnet 5.5');
+      assert(a.headers['anthropic-beta'] === BETA && A.fallbacks === 'default', tag + 'the server-side fallback rides along: ' + J([a.headers['anthropic-beta'], A.fallbacks]));
+      assert(A.output_config && A.output_config.effort === 'medium', tag + 'medium effort: ' + J(A.output_config));
+      assert(!('thinking' in A) && !('tool_choice' in A) && !('stream' in A) && !('stream' in Bd), tag + 'no thinking setting, no forced tool call and no stream key in the page\'s body: ' + Object.keys(A).join(','));
+      assert(a.headers['x-api-key'] === KEY && a.headers['anthropic-dangerous-direct-browser-access'] === 'true' && a.headers['anthropic-version'] === '2023-06-01'
+        && a.headers['content-type'] === 'application/json', tag + 'the usual headers');
+      const n = A.messages.length;
+      assert(J(Bd.messages.slice(0, n)) === J(A.messages), tag + 'the conversation is only appended to within a turn');
+      assert(J(Bd.system) === J(A.system) && J(Bd.tools) === J(A.tools), tag + 'the system prompt and tools stay the same within a turn');
+      const asst = Bd.messages[n], res = Bd.messages[n + 1];
+      assert(asst.role === 'assistant' && J(asst.content[0]) === J({ type: 'thinking', thinking: '', signature: 'sig-1' }) && asst.content[1].type === 'tool_use' && asst.content.length === 2,
+        tag + 'the thinking block goes back unchanged before its tool call: ' + J(asst));
+      assert(res.role === 'user' && res.content[0].type === 'tool_result' && res.content[0].tool_use_id === 'tu1', tag + 'then the tool result: ' + J(res));
+      const last = lastOf(o);
+      assert(last.content === 'Noted: strength is the goal.' && J(last._tools.map((t) => t.name)) === '["save_profile"]' && !last._error && !last._local,
+        tag + 'the reply after a fallback reads as usual, the marker dropped: ' + J(last));
+      assert(JSON.parse(o.profile).goals === 'Strength', tag + 'the tool ran: ' + o.profile);
+    } },
+  { name: 'a Haiku turn carries no fallback and no effort (114:114)', seed: { kt_coach_model: HAIKU },
+    steps: [{ replies: [ok([text('Solid week.')])] }, { say: 'how was my week' }],
+    check: (o, tag) => {
+      const a = o.sent[0], A = B(a);
+      assert(o.sent.length === 1 && A.model === HAIKU && A.max_tokens === 16384, tag + 'the Haiku setting runs Haiku: ' + J([o.sent.length, A.model, A.max_tokens]));
+      assert(!('anthropic-beta' in a.headers) && !('fallbacks' in A) && !('output_config' in A), tag + 'no fallback and no effort: ' + J([a.headers, Object.keys(A)]));
+      assert(lastOf(o).content === 'Solid week.', tag + 'the reply: ' + J(lastOf(o)));
+    } },
+  { name: 'the intake turn runs Sonnet 5.5 with its headroom, the default effort and the fallback (114, the intake turn)', seed: { kt_coach_model: HAIKU },
+    steps: [{ replies: [ok([text('How many days a week can you train?')])] }, { run: () => { _setIntakeMode(true); render(); } }, { say: '4 days a week, full gym' }],
+    check: (o, tag) => {
+      const a = o.sent[0], A = B(a);
+      assert(o.sent.length === 1 && A.model === SONNET && A.max_tokens === 24576, tag + 'intake runs Sonnet 5.5 with its headroom: ' + J([A.model, A.max_tokens]));
+      assert(!('output_config' in A) && A.fallbacks === 'default' && a.headers['anthropic-beta'] === BETA, tag + 'the default effort and the fallback: ' + J(Object.keys(A)));
+      assert(lastOf(o).content === 'How many days a week can you train?', tag + 'the reply: ' + J(lastOf(o)));
+      if (o.st) assert(o.st.streams[0].opts.idleMs === 300000 && o.st.streams[0].opts.totalMs === 600000, tag + 'setup\'s idle bound is its old total, 300 s: ' + J(o.st.streams[0].opts));
+    } },
+  { name: 'a 400 over the fallback sends the request again at once without it, for the rest of the session (114:142)',
+    steps: [{ replies: [err(400, 'invalid_request_error', 'fallbacks: unexpected value for beta server-side-fallback-2026-07-01'), ok([text('Hi.')])] },
+      { say: 'hello' }, { say: 'and now?' }],
+    check: (o, tag) => {
+      const how = o.sent.map((s) => [s.headers['anthropic-beta'] || '', B(s).fallbacks || '']);
+      assert(J(how) === J([[BETA, 'default'], ['', ''], ['', '']]), tag + 'again at once without the fallback, and without it from then on: ' + J(how));
+      assert(o.noFallback === true && J(o.waits) === '[]' && o.at[1] === o.at[0], tag + 'the session flag set, no wait before the resend: ' + J([o.noFallback, o.waits, o.at]));
+      assert(J(o.msgs.map((m) => m.content)) === J(['hello', 'Hi.', 'and now?', 'Hi.']) && !o.msgs.some((m) => m._error), tag + 'both replies: ' + J(o.msgs));
+    } },
+  { name: 'a 400 about something else is not retried and shows its error (114:143)',
+    steps: [{ replies: [err(400, 'invalid_request_error', 'messages.0.content: Input should be a valid list')] }, { say: 'again' }],
+    check: (o, tag) => {
+      const last = lastOf(o);
+      assert(o.sent.length === 1 && last._error && last._local && !last._errKind && /valid list/.test(last.content) && o.noFallback === false, tag + 'one request, its error shown: ' + J([o.sent.length, last, o.noFallback]));
+    } },
+  { name: 'a 400 whose body is no JSON reads "API error 400"',
+    steps: [{ replies: [{ status: 400, raw: '<html><body>Bad Request</body></html>', headers: { 'content-type': 'text/html' } }] }, { say: 'hello?' }],
+    check: (o, tag) => {
+      const last = lastOf(o);
+      assert(o.sent.length === 1 && last._error && last.content === 'API error 400' && !last._errKind, tag + 'one request, API error 400: ' + J([o.sent.length, last]));
+      if (o.st) assert(o.st.incomplete === 0 && o.st.latch === '', tag + 'an error\'s unreadable body is no incomplete answer: ' + J([o.st.incomplete, o.st.latch]));
+    } },
+  { name: 'a tool called by a name that differs only in letter case runs as that tool; an unknown name answers unknown tool (114:160-163)',
+    steps: [{ replies: [
+      ok([{ type: 'tool_use', id: 'a', name: 'Save_Profile', input: { dislikes: 'dips' } }, { type: 'tool_use', id: 'b', name: 'save_profiles', input: { likes: 'squats' } }], 'tool_use'),
+      ok([text('Got it.')]),
+    ] }, { say: 'I avoid dips, and I like squats' }],
+    check: (o, tag) => {
+      const m2 = B(o.sent[1]).messages, results = m2[m2.length - 1].content.map((b) => ({ id: b.tool_use_id, err: !!b.is_error, out: JSON.parse(b.content) }));
+      const [a, b] = results, p = JSON.parse(o.profile), last = lastOf(o);
+      assert(o.sent.length === 2 && a.id === 'a' && !a.err && a.out.ok && p.dislikes === 'dips', tag + 'the miscased name runs save_profile: ' + J(a));
+      assert(b.id === 'b' && b.err && /unknown tool: save_profiles/.test(b.out.error) && !p.likes, tag + 'an unknown name is still an error the model can correct: ' + J(b));
+      assert(last.content === 'Got it.' && last._tools[0].name === 'save_profile' && o.labels[o.labels.length - 1][0] === 'Profile updated', tag + 'its pill reads as the tool it ran: ' + J([last, o.labels]));
+    } },
+  { name: 'a declined reply says the coach cannot help with it (114:180)',
+    steps: [{ replies: [{ body: { id: 'msg', type: 'message', role: 'assistant', model: SONNET, content: [], stop_reason: 'refusal',
+      stop_details: { type: 'refusal', category: 'general_harms', explanation: '' }, usage: { input_tokens: 10, output_tokens: 0 } } }] }, { say: 'something it declines' }],
+    check: (o, tag) => {
+      const last = lastOf(o);
+      assert(o.sent.length === 1 && last.content === 'The coach can’t help with that request. Try asking it another way.' && last._error && last._local, tag + 'the decline is named: ' + J(last));
+      assert(o.native || /can’t help with that request/.test(o.shown), tag + 'and shown in the web chat');
+    } },
+  { name: 'a 401 and a 403 say the key was not accepted (Open Settings), without a retry',
+    steps: [{ replies: [err(401, 'authentication_error', 'invalid x-api-key'), err(403, 'permission_error', 'This key cannot use the API')] }, { say: 'hello' }, { say: 'hello again' }],
+    check: (o, tag) => {
+      const notes = o.msgs.filter((m) => m.role === 'assistant');
+      assert(o.sent.length === 2 && notes.length === 2 && notes.every((m) => m._error && m._errKind === 'key' && m.content === 'Anthropic did not accept your API key. Check it in Settings › AI Coach.'),
+        tag + 'one request each, the key\'s copy: ' + J([o.sent.length, notes]));
+    } },
+  { name: 'a 400 over the credit balance says out of credit',
+    steps: [{ replies: [err(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.')] }, { say: 'hello' }],
+    check: (o, tag) => {
+      const last = lastOf(o);
+      assert(o.sent.length === 1 && last._error && last._errKind === 'billing' && last.content === 'Your Anthropic account is out of credit. Add credit at console.anthropic.com, then try again.',
+        tag + 'one request, the credit copy: ' + J([o.sent.length, last]));
+    } },
+  { name: 'a 429 with retry-after 3 waits 3 s and sends the same bytes again',
+    steps: [{ replies: [rate(429, 'rate_limit_error', 'Slow down', 3), ok([text('Fine.')])] }, { say: 'hello' }],
+    check: (o, tag) => {
+      assert(o.sent.length === 2 && J(o.waits) === '[3000]' && o.at[1] - o.at[0] === 3000, tag + 'the wait is the header\'s: ' + J([o.sent.length, o.waits, o.at]));
+      assert(J(o.sent[1]) === J(o.sent[0]) && lastOf(o).content === 'Fine.' && !lastOf(o)._error, tag + 'the same request again, then the reply: ' + J(lastOf(o)));
+    } },
+  { name: 'three 529s with no retry-after wait 2.5 s and 5 s, then show the API\'s words',
+    steps: [{ replies: [rate(529, 'overloaded_error', 'Overloaded')] }, { say: 'hello' }],
+    check: (o, tag) => {
+      const last = lastOf(o);
+      assert(o.sent.length === 3 && J(o.waits) === '[2500,5000]' && o.at[1] - o.at[0] === 2500 && o.at[2] - o.at[1] === 5000, tag + 'two more shots, 2.5 s and 5 s apart: ' + J([o.sent.length, o.waits, o.at]));
+      assert(J(o.sent[1]) === J(o.sent[0]) && J(o.sent[2]) === J(o.sent[0]), tag + 'the same request each time');
+      assert(last._error && last.content === 'Overloaded' && !last._errKind, tag + 'then the error: ' + J(last));
+    } },
+  { name: 'a 503 with retry-after 40 waits the 30 s cap, a 429 with retry-after 1 the 2 s floor',
+    steps: [{ replies: [rate(503, 'api_error', 'Unavailable', 40), rate(429, 'rate_limit_error', 'Slow down', 1), ok([text('Back.')])] }, { say: 'hello' }],
+    check: (o, tag) => {
+      assert(o.sent.length === 3 && J(o.waits) === '[30000,2000]' && o.at[1] - o.at[0] === 30000 && o.at[2] - o.at[1] === 2000, tag + 'the cap and the floor: ' + J([o.sent.length, o.waits, o.at]));
+      assert(lastOf(o).content === 'Back.' && !lastOf(o)._error, tag + 'then the reply: ' + J(lastOf(o)));
+    } },
+  { name: 'a network rejection says Could not connect',
+    steps: [{ replies: [{ throws: true }] }, { say: 'hello' }],
+    check: (o, tag) => {
+      const last = lastOf(o);
+      assert(o.sent.length === 1 && last._error && last._local && !last._errKind && last.content === 'Could not connect. Check your internet connection.', tag + 'one request, the network copy: ' + J([o.sent.length, last]));
+      if (o.st) assert(o.st.streams[0].answers.join() === 'fail' && o.st.streams[0].last.reason === 'network' && o.st.latch === '' && o.st.incomplete === 0, tag + 'the shell answered fail network: nothing latched or counted: ' + J(o.st));
+    } },
+  { name: 'a reply cut off at max_tokens carries on in the next request, its text glued',
+    steps: [{ replies: [ok([text('The plan is to add')], 'max_tokens'), ok([text(' weight each week.')])] }, { say: 'what is the plan?' }],
+    check: (o, tag) => {
+      const m2 = B(o.sent[1]).messages, last = lastOf(o);
+      assert(o.sent.length === 2 && /^You were cut off \(max_tokens\)\. Continue exactly where you left off\.$/.test(m2[m2.length - 1].content) && m2[m2.length - 2].role === 'assistant',
+        tag + 'the nudge after the cut reply: ' + J(m2.slice(-2)));
+      assert(last.content === 'The plan is to add weight each week.' && !last._error && o.msgs.length === 2, tag + 'one reply, glued: ' + J(o.msgs));
+    } },
+];
+for (const c of PARITY) {
+  serial('parity with fetch (spec 114\'s table): ' + c.name, async () => {
+    const [web, nat] = await Promise.all([parityRun('none', c), parityRun('coach63', c)]);
+    for (const [o, tag] of [[web, 'none: '], [nat, 'coach63: ']]) {
+      assert(o.errors.length === 0, tag + 'no page errors: ' + o.errors.join(' | '));
+      assert(o.loading === false, tag + 'the turn ended');
+      c.check(o, tag);
+    }
+    assert(!web.native && nat.native, 'the web chat under none, the native chat under coach63: ' + J([web.native, nat.native]));
+    // the stream path: every request through coachFetch, each attempt answered once and for all, nothing cancelled
+    const st = nat.st;
+    assert(st.calls === nat.sent.length && st.streams.length === nat.sent.length && st.streams.every((s) => s.fetched && s.final && s.keyed && !s.cancelled) && st.cancels === 0,
+      'coach63: one coachFetch for each request, each with the key and a final answer, none cancelled: ' + J(st));
+    assert(new Set(st.streams.map((s) => s.id)).size === st.streams.length && st.streams.every((s) => s.opts.boot && s.opts.url === 'https://api.anthropic.com/v1/messages' && s.opts.key === '[redacted]' && s.opts.totalMs === 600000),
+      'coach63: an id of its own for every attempt, the boot, the url, the total bound; the mock\'s record holds no key: ' + J(st.streams.map((s) => [s.id, s.opts])));
+    // the parity itself
+    for (let i = 0; i < Math.max(web.sent.length, nat.sent.length); i++) {
+      const a = web.sent[i], b = nat.sent[i];
+      assert(a && b && a.url === b.url && J(a.headers) === J(b.headers), 'request ' + (i + 1) + ': the same url and headers: ' + J([a && [a.url, a.headers], b && [b.url, b.headers]]).split(KEY).join('<key>'));
+      assert(a.body === b.body, 'request ' + (i + 1) + ': the same body, byte for byte: ' + firstDiff(a.body, b.body));
+    }
+    assert(J(web.msgs) === J(nat.msgs), 'the conversation (content, _error, _errKind, _tools): ' + firstDiff(J(web.msgs), J(nat.msgs)));
+    assert(web.noFallback === nat.noFallback, '_coachNoFallback: ' + J([web.noFallback, nat.noFallback]));
+    assert(J(web.waits) === J(nat.waits) && J(web.at) === J(nat.at) && web.now === nat.now, 'the retry waits, and when each request went: ' + J([web.waits, nat.waits, web.at, nat.at, web.now, nat.now]));
+    assert(web.stored === nat.stored, 'kt_coach_msgs, byte for byte: ' + firstDiff(String(web.stored), String(nat.stored)));
+    assert(web.usage === nat.usage, 'kt_coach_usage: ' + J([web.usage, nat.usage]));
+    assert(web.profile === nat.profile, 'the profile the tools wrote: ' + J([web.profile, nat.profile]));
   });
 }
