@@ -880,3 +880,247 @@ serial('a reply Stop cut short in the web chat (the native chat off later, or a 
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
+
+// ── Timers (D6) ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const TOO_LONG = 'Response is taking too long — Anthropic may be busy. If generating a programme, try asking for a shorter one first (e.g. 4 weeks).';
+const UNREAD = 'Couldn\'t read response.';
+const NO_NET = 'Could not connect. Check your internet connection.';
+const isErr = (m, content) => isNote(m, { content, _error: true, _local: true, _errKind: null, _stopped: false });
+// What a case reads once its turns are over (the key never leaves the page: keyed says whether a request carried it).
+const state = (app) => ev(app, (KEY) => ({
+  now: Date.now(), loading: coachLoading, gen: _coachGen, msgs: __msgs(), ats: coachMessages.map((m) => m.at || null), cancels: __cancels.slice(),
+  sent: __sent.map((s) => ({ url: s.url, body: s.body, keyed: s.headers['x-api-key'] === KEY, at: s.at })),
+  calls: __fpShell.of('coachFetch').map((c) => ({ id: c.id, idleMs: c.idleMs, totalMs: c.totalMs, boot: c.boot === _fpBoot, url: c.url, body: c.body })),
+  streams: __fpShell.streams.map((s) => ({ id: s.id, fetched: s.fetched, cancelled: s.cancelled, final: s.final,
+    answers: s.answers.map((a) => a[0] + (a[1] && a[1].reason ? ':' + a[1].reason + (a[1].code ? ':' + a[1].code : '') : a[1] && a[1].status ? ':' + a[1].status : '')) })),
+  logs: __fpShell.of('log').map((l) => l.level + ' ' + l.text).filter((l) => l.indexOf('stream') >= 0),
+  latch: _fpStream.latch, incomplete: _fpStream.incomplete, turn: _fpStream.turn, att: _fpStream.att, P: __pushes(),
+}), KEY);
+const API = 'https://api.anthropic.com/v1/messages';
+// The live pushes of the turn that starts at push `from`, as places in a list of words: each push's entry found among the
+// entries of those words (the reply's stand-in under its id, after message `after`); -1 for one that is none of them.
+const livePlaces = async (app, P, from, words, after) => {
+  const t = turnOf(P, from);
+  const first = t.lives.find((p) => p[2].at);
+  const exp = await entriesFor(app, words, t.rid, first ? first[2].at : null, after || 0);
+  return { t, exp, where: t.lives.map((p) => exp.indexOf(J(p[2]))) };
+};
+
+serial('timers on the clock: a reply that goes silent after its first words is not cut at fetch\'s 180 s; 630 s after the attempt began (totalMs and 30 s) the page cancels it once, takes its live words back and says the reply is taking too long, with no second request and no move of the generation', async () => {
+  const app = await pageBoot('coach63', { clock: { time: T0 }, init: 'window.__fpShellStream = { chunk: 40, hang: 2 };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    await app.page.clock.pauseAt(AT);
+    const r = await send(app, 'How was my week?', 'k1');
+    assert(r.ok === true, 'sent: ' + J(r));
+    await app.page.waitForFunction(() => __fpShell.streams.length === 1 && __fpShell.streams[0].answers.length === 2, null, { timeout: 10000 });
+    const g0 = await ev(app, () => _coachGen);
+    await app.page.clock.runFor(181000);
+    const a = await state(app);
+    assert(a.now === AT + 181000 && a.loading === true && a.msgs.length === 1 && a.cancels.length === 0 && a.P.filter((p) => p[0] === 'live').length === 1,
+      '181 s in, past fetch\'s race: still typing, its first words drawn, nothing cancelled: ' + J([a.now - AT, a.loading, a.msgs, a.cancels]));
+    assert(J(a.calls.map((c) => [c.idleMs, c.totalMs, c.boot, c.url])) === J([[180000, 600000, true, API]]), 'coachFetch carried idleMs 180 000, totalMs 600 000, this boot and the Messages URL: ' + J(a.calls));
+    await app.page.clock.runFor(448000);
+    const b = await state(app);
+    assert(b.now === AT + 629000 && b.loading === true && b.msgs.length === 1 && b.cancels.length === 0, '629 s in: still waiting: ' + J([b.now - AT, b.loading, b.msgs, b.cancels]));
+    await app.page.clock.runFor(1500);
+    await ev(app, () => __hops(6));
+    await app.page.clock.runFor(200);
+    const c = await state(app);
+    assert(c.loading === false && c.msgs.length === 2 && isErr(c.msgs[1], TOO_LONG) && c.ats[1] === AT + 630000, 'at 630 s the turn ended on the too-long copy: ' + J([c.loading, c.msgs, c.ats[1] - AT]));
+    assert(c.cancels.length === 1 && c.cancels[0].id === c.streams[0].id && c.cancels[0].gen === g0 && c.gen === g0, 'one coachCancel for the attempt, the generation where it was (no Stop): ' + J([c.cancels, g0, c.gen]));
+    assert(c.streams[0].cancelled && c.streams[0].final && J(c.streams[0].answers) === J(['live', 'live', 'fail:cancelled']) && c.sent.length === 1 && c.calls.length === 1,
+      'the shell ended it; one request in all: ' + J([c.streams, c.sent.length, c.calls.length]));
+    assert(c.latch === '' && c.incomplete === 0 && c.turn === null && c.att === null, 'nothing latched or counted, the turn over: ' + J([c.latch, c.incomplete, c.turn, c.att]));
+    const { t, where } = await livePlaces(app, c.P, 0, ['', LONG.slice(0, 80)]);
+    assert(J(where) === '[1,0]', 'its first words drawn, then taken back (an empty body under the same id): ' + J([where, t.lives.map((p) => p[2].body)]));
+    const m = t.landing[2];
+    assert(m.loading === false && !('liveId' in m) && m.messages.length === 2 && m.messages[1].error === true && m.messages[1].chip === 'retry', 'the landing model: the note with Try again, no liveId: ' + J(m.messages.map((x) => [x.error, x.chip])));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('the shell\'s own timers and failures, each on today\'s copy: fail timeout (its total) and fail idle (no bytes for idleMs) say the reply is taking too long, fail network and an unasked fail cancelled say Could not connect, with the live words taken back, no coachCancel, no second request and nothing latched', async () => {
+  const ROWS = [['timeout', { fail: { after: 0, reason: 'timeout' } }, 0, TOO_LONG], ['idle', { chunk: 40, delay: 30, fail: { after: 2, reason: 'idle' } }, 2, TOO_LONG],
+    ['network after live words', { chunk: 40, delay: 30, fail: { after: 2, reason: 'network' } }, 2, NO_NET], ['cancelled, unasked', { fail: { after: 0, reason: 'cancelled' } }, 0, NO_NET],
+    ['a reason the page does not know', { fail: { after: 0, reason: 'melted' } }, 0, NO_NET]];
+  for (const [label, cfg, lives, copy] of ROWS) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = ' + J(cfg) + ';' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+      await openChat(app);
+      await send(app, 'How was my week?', 'f1');
+      await landed(app);
+      await app.page.waitForTimeout(150);
+      const o = await state(app), tag = label + ': ';
+      assert(o.msgs.length === 2 && isErr(o.msgs[1], copy), tag + 'the turn ended on its copy: ' + J(o.msgs));
+      assert(o.cancels.length === 0 && o.sent.length === 1 && o.calls.length === 1 && o.streams[0].final && !o.streams[0].cancelled && o.streams[0].answers.length === lives + 1,
+        tag + 'no coachCancel, one request, the attempt over: ' + J([o.cancels, o.sent.length, o.streams]));
+      assert(o.latch === '' && o.incomplete === 0 && o.logs.length === 0, tag + 'nothing latched, counted or logged: ' + J([o.latch, o.incomplete, o.logs]));
+      const { t, where } = await livePlaces(app, o.P, 0, [''].concat(prefixes('', LONG, 40)));
+      if (lives) assert(where.length >= 2 && where[where.length - 1] === 0 && where.slice(0, -1).every((k) => k >= 1), tag + 'its words drawn, then taken back: ' + J(where));
+      else assert(where.length === 0, tag + 'no live push: ' + J(where));
+      assert(t.landing[2].messages[1].chip === 'retry' && !('liveId' in t.landing[2]), tag + 'the note offers Try again: ' + J(t.landing[2].messages.map((x) => x.chip)));
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+// ── Refused and latched (D8); a broken channel; incomplete answers ───────────────────────────────────────────────────
+serial('refused, for every code (off, url, stale, offline, bad): the attempt goes through fetch with the same bytes (one request), the reply lands under its reserved id, and every later turn of the document takes fetch with no coachFetch and no liveId; one log line says so', async () => {
+  for (const code of ['off', 'url', 'stale', 'offline', 'bad']) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ refuse: ' + J(code) + ' }, { chunk: 40 }];' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text('First.')]), ok([text('Second.')])]);
+      await openChat(app);
+      await send(app, 'hello', 'r1');
+      await landed(app);
+      await app.page.waitForTimeout(100);
+      const o1 = await state(app), tag = 'refused ' + code + ': ';
+      assert(o1.calls.length === 1 && J(o1.streams[0].answers) === J(['fail:refused:' + code]) && o1.streams[0].fetched === false && o1.cancels.length === 0,
+        tag + 'one coachFetch, refused before anything was sent, nothing to cancel: ' + J([o1.streams, o1.cancels]));
+      assert(o1.sent.length === 1 && o1.sent[0].keyed && o1.sent[0].url === o1.calls[0].url && o1.sent[0].body === o1.calls[0].body, tag + 'the page\'s own fetch sent that request, once, the same bytes: ' + J([o1.sent.length, o1.sent[0] && o1.sent[0].url]));
+      assert(o1.msgs.length === 2 && o1.msgs[1].content === 'First.' && !o1.msgs[1]._error && o1.latch === code, tag + 'the reply landed; the document is latched: ' + J([o1.msgs, o1.latch]));
+      assert(J(o1.logs) === J(['error fp: stream: off for this document (' + code + '): replies come back whole']), tag + 'one log line: ' + J(o1.logs));
+      const t1 = turnOf(o1.P);
+      assert(t1.rid && t1.lives.length === 0 && t1.landing[2].messages[1].id === t1.rid && !('liveId' in t1.landing[2]), tag + 'the turn began as a streaming one (liveId), drew nothing live, and landed under that id: ' + J([t1.rid, t1.lives.length]));
+      const n0 = o1.P.length;
+      await send(app, 'and again', 'r2');
+      await landed(app);
+      await app.page.waitForTimeout(100);
+      const o2 = await state(app), t2 = turnOf(o2.P, n0);
+      assert(o2.calls.length === 1 && o2.sent.length === 2 && o2.msgs.length === 4 && o2.msgs[3].content === 'Second.' && o2.cancels.length === 0, tag + 'the next turn: fetch alone: ' + J([o2.calls.length, o2.sent.length, o2.msgs]));
+      assert(t2.landing && t2.models.length >= 1 && t2.models.every((p) => !('liveId' in p[2])) && t2.lives.length === 0, tag + 'and no liveId in its models: ' + J(t2.models.map((p) => p[2].liveId)));
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+serial('a refused attempt\'s own fetch runs under today\'s race: with no answer it is cut at 180 s on the too-long copy (the stream\'s 630 s is not its bound), and nothing is cancelled', async () => {
+  const app = await pageBoot('coach63', { clock: { time: T0 }, init: 'window.__fpShellStream = { refuse: "off" };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [{ never: true }]);
+    await openChat(app);
+    await app.page.clock.pauseAt(AT);
+    await send(app, 'How was my week?', 'k2');
+    await app.page.waitForFunction(() => window.__sent.length === 1, null, { timeout: 10000 });
+    await app.page.clock.runFor(179000);
+    const a = await state(app);
+    assert(a.loading === true && a.msgs.length === 1 && a.latch === 'off', '179 s in: the refused attempt\'s fetch is still out: ' + J([a.loading, a.msgs, a.latch]));
+    await app.page.clock.runFor(1500);
+    const b = await state(app);
+    assert(b.loading === false && b.msgs.length === 2 && isErr(b.msgs[1], TOO_LONG) && b.ats[1] === AT + 180000 && b.cancels.length === 0 && b.sent.length === 1,
+      'cut at 180 s, as fetch always was: ' + J([b.loading, b.msgs, b.ats[1] - AT, b.cancels, b.sent.length]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// A channel that breaks before any live answer is a refusal (bad): the page asks the shell to end the attempt, sends the
+// request itself and latches. `after`: run in the page once it is up.
+const BROKEN = [
+  ['cb(null, err), as Capacitor rejects a call', { reject: { after: 0, message: 'no host' } }, null, 0],
+  ['the plugin rejecting the call (UNAVAILABLE)', {}, () => { __fpShell.refuse.coachFetch = 'UNAVAILABLE: no bridge'; }, 0],
+  ['coachFetch throwing', {}, () => { window.__fpShellThrow = ['coachFetch']; }, 0],
+  ['coachFetch returning no callback id', {}, () => { Capacitor.Plugins.TrovoShell.coachFetch = function () { window.__nulls = (window.__nulls || 0) + 1; return null; }; }, 0],
+  ['an answer that is no object', { bad: { after: 0 } }, null, 1],
+  ['an answer of a kind the page does not know', { bad: { after: 0, answer: { t: 'weird' } } }, null, 1],
+  ['an answer under another attempt\'s id', { bad: { after: 0, answer: { t: 'done', id: 'a999.other', status: 200, headers: {}, body: '{}' } } }, null, 1],
+  ['a live answer without texts', { bad: { after: 0, answer: { t: 'live', seq: 1 } } }, null, 1],
+];
+serial('a channel that breaks before any live answer is refused bad: ' + BROKEN.map((b) => b[0]).join('; ') + ': each time the page asks the shell to end the attempt (one coachCancel), sends the request itself, lands the reply and latches', async () => {
+  for (const [label, cfg, after, mockSent] of BROKEN) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [' + J(cfg) + ', { chunk: 40 }];' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text('First.')])]);
+      await openChat(app);
+      if (after) await ev(app, after);
+      await send(app, 'hello', 'x1');
+      await landed(app);
+      await app.page.waitForTimeout(100);
+      const o = await state(app), tag = label + ': ';
+      assert(o.msgs.length === 2 && o.msgs[1].content === 'First.' && !o.msgs[1]._error && o.latch === 'bad', tag + 'the reply landed through fetch; latched bad: ' + J([o.msgs, o.latch]));
+      // the mock's own forward of the request (a malformed answer comes after it) and the page's fetch
+      assert(o.sent.length === mockSent + 1 && o.sent.every((s) => s.keyed), tag + 'the page sent the request itself, once: ' + J([o.sent.length, mockSent]));
+      assert(o.cancels.length === 1 && o.cancels[0].gen === o.gen, tag + 'one coachCancel for the attempt (nothing of it may run on): ' + J(o.cancels));
+      assert(o.incomplete === 0 && o.logs.filter((l) => /off for this document \(bad\)/.test(l)).length === 1, tag + 'no incomplete counted; the latch logged once: ' + J([o.incomplete, o.logs]));
+      await send(app, 'and again', 'x2');
+      await landed(app);
+      const o2 = await state(app);
+      assert(o2.msgs.length === 4 && o2.msgs[3].content === 'First.' && o2.sent.length === mockSent + 2 && o2.cancels.length === 1 && o2.streams.length <= 1,
+        tag + 'the next turn takes fetch: ' + J([o2.msgs.length, o2.sent.length, o2.streams.length]));
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+// After a live answer the same breaks are an incomplete answer: no resend.
+const BROKEN_LIVE = [
+  ['cb(null, err)', { chunk: 40, delay: 30, reject: { after: 2, message: 'gone' } }, 1],
+  ['an answer that is no object', { chunk: 40, delay: 30, bad: { after: 2 } }, 1],
+  ['a refusal', { chunk: 40, delay: 30, fail: { after: 2, reason: 'refused', code: 'off' } }, 0],
+  ['fail incomplete (the stream broke off)', { chunk: 40, delay: 30, cut: 2 }, 0],
+];
+serial('after a live answer a break is an incomplete answer (' + BROKEN_LIVE.map((b) => b[0]).join('; ') + '): the live words taken back, "Couldn\'t read response." with Try again, no second request, one counted and nothing latched; the next turn still streams', async () => {
+  for (const [label, cfg, cancels] of BROKEN_LIVE) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [' + J(cfg) + ', { chunk: 40 }];' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text('Second.')])]);
+      await openChat(app);
+      await send(app, 'How was my week?', 'i1');
+      await landed(app);
+      await app.page.waitForTimeout(150);
+      const o = await state(app), tag = label + ': ';
+      assert(o.msgs.length === 2 && isErr(o.msgs[1], UNREAD) && o.sent.length === 1 && o.calls.length === 1, tag + 'the copy, and no second request: ' + J([o.msgs, o.sent.length, o.calls.length]));
+      assert(o.incomplete === 1 && o.latch === '' && o.cancels.length === cancels, tag + 'one incomplete answer counted, nothing latched: ' + J([o.incomplete, o.latch, o.cancels]));
+      assert(o.logs.filter((l) => l === 'error fp: stream: an incomplete answer (1 this document)').length === 1, tag + 'logged once: ' + J(o.logs));
+      const { t, where } = await livePlaces(app, o.P, 0, [''].concat(prefixes('', LONG, 40)));
+      assert(where.length >= 2 && where[where.length - 1] === 0 && where.slice(0, -1).every((k) => k >= 1), tag + 'its words drawn, then taken back: ' + J(where));
+      assert(t.landing[2].messages[1].chip === 'retry', tag + 'the note offers Try again');
+      const n0 = o.P.length;
+      await send(app, 'and again', 'i2');
+      await landed(app);
+      await app.page.waitForTimeout(100);
+      const o2 = await state(app);
+      assert(o2.calls.length === 2 && o2.streams[1].final && o2.msgs.length === 4 && o2.msgs[3].content === 'Second.' && o2.latch === '', tag + 'the next turn streams: ' + J([o2.calls.length, o2.msgs, o2.latch]));
+      liveRules(o2.P, turnOf(o2.P, n0), tag + 'the next turn: ');
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+serial('two incomplete answers in a document latch it, and a streamed 200 whose body is no JSON counts as one: after a stream that broke off and a reply that could not be read, the third turn takes fetch with no coachFetch', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 30, cut: 2 }, { chunk: 40, delay: 30, body: "<html>not the reply</html>" }, { chunk: 40 }];' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text(LONG)]), ok([text('Third time.')])]);
+    await openChat(app);
+    await send(app, 'one', 'j1');
+    await landed(app);
+    const o1 = await state(app);
+    assert(isErr(o1.msgs[1], UNREAD) && o1.incomplete === 1 && o1.latch === '', 'the first: a stream that broke off, counted: ' + J([o1.msgs, o1.incomplete, o1.latch]));
+    const n1 = o1.P.length;
+    await send(app, 'two', 'j2');
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const o2 = await state(app);
+    assert(o2.calls.length === 2 && J(o2.streams[1].answers.slice(-1)) === J(['done:200']) && o2.msgs.length === 4 && isErr(o2.msgs[3], UNREAD),
+      'the second: a done 200 whose body is no JSON reads as could-not-read: ' + J([o2.streams[1].answers, o2.msgs.slice(2)]));
+    assert(o2.incomplete === 2 && o2.latch === 'incomplete' && o2.cancels.length === 0, 'counted as the second incomplete answer, which latches the document: ' + J([o2.incomplete, o2.latch]));
+    assert(J(o2.logs) === J(['error fp: stream: an incomplete answer (1 this document)', 'error fp: stream: an incomplete answer (2 this document)', 'error fp: stream: off for this document (incomplete): replies come back whole']),
+      'the log says each: ' + J(o2.logs));
+    const { where } = await livePlaces(app, o2.P, n1, [''].concat(prefixes('', LONG, 40)), 2);
+    assert(where.length >= 2 && where[where.length - 1] === 0 && where.slice(0, -1).every((k) => k >= 1), 'its live words were taken back: ' + J(where));
+    await send(app, 'three', 'j3');
+    await landed(app);
+    const o3 = await state(app);
+    assert(o3.calls.length === 2 && o3.sent.length === 3 && o3.msgs.length === 6 && o3.msgs[5].content === 'Third time.' && !o3.msgs[5]._error, 'the third turn takes fetch and lands: ' + J([o3.calls.length, o3.sent.length, o3.msgs.slice(4)]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
