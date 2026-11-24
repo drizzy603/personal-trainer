@@ -150,6 +150,41 @@ public final class CoachComposerDraft: ObservableObject {
     }
 }
 
+/// The reply being written (build 63, typing replies; DESIGN section 3): what the chat's live row draws, in an object of
+/// its own so that only that row is drawn again as the words come, never the conversation above it.
+///
+/// `shown` is the page's entry for the reply over the text so far (`coachLive`'s `live`, built by the finished message's
+/// own builder, so the row is the reply that will land), and only while it may show: CoachStore sets it by its rules
+/// (the model names its id in `liveId` and holds no message with that id yet, the entry has words, the newest rev of the
+/// model's boot, not frozen by Stop). `lastID` is the id of the live reply that had words in this turn, kept after the
+/// reply has landed until the next turn starts or another document's model comes: the chat reads it where the reply
+/// lands (a reply that was written in view stays where the reader has it) and holds the conversation's height there.
+@MainActor
+public final class CoachLiveReply: ObservableObject {
+    /// The live reply to draw, nil for none.
+    @Published public private(set) var shown: Message?
+    /// The id of the live reply that had words in this turn (nil: none, or its words were taken back).
+    public private(set) var lastID: String?
+    /// The live row is frozen by the owner's Stop (later pushes of the turn wait until the page has answered).
+    public private(set) var frozen = false
+    /// Where the chat's scroll view stands, as the chat last measured it (CoachChatView): the probe's and the tests'.
+    var scroll: ChatScroll?
+
+    /// `shown`: a reply to draw from the start (previews and renders of a live reply; a store sets its own).
+    public init(shown: Message? = nil) {
+        self.shown = shown
+        lastID = shown?.id
+    }
+
+    func show(_ m: Message?) {
+        if m != shown { shown = m }
+    }
+
+    func setLast(_ id: String?) { lastID = id }
+
+    func setFrozen(_ on: Bool) { frozen = on }
+}
+
 /// The live native chat (plan task C7): what the chat draws and where its taps go, between the page's models and the
 /// owner's hands. ScreenHost keeps one per web view binding, so it outlives every presentation of the chat.
 ///
@@ -172,6 +207,13 @@ public final class CoachComposerDraft: ObservableObject {
 /// - **Toasts and confirms** go through the bridge: the page forwards its own while the chat covers it and the host
 ///   draws them above every screen; the chat's own (a photo that came to nothing, a message not sent) go to the same
 ///   place through `hooks.toast`. A confirm open when the page's document goes closes there as stale (ScreenHost).
+/// - **The reply being written** (build 63, `live`): the page's `coachLive` entries by rev within the model's boot (an
+///   older or equal rev is stale, one of another boot than the drawn model's is dropped), shown only while the model names
+///   the entry's id in `liveId`, is loading and holds no message with that id, and only while the entry has words.
+///   `lastLiveID` is the live id that had words this turn (none once they were taken back), kept until the next turn
+///   starts or another document's model comes. The owner's Stop freezes the row at once (later entries of the turn wait)
+///   and asks `coach.stop`; anything but the page's ok lifts the freeze and the newest entry shows. Published by `live`
+///   alone, so a word that comes draws its row and nothing else.
 @MainActor
 public final class CoachStore: ObservableObject {
     static let log = Logger(subsystem: "app.kt.trainer", category: "coach")
@@ -224,7 +266,39 @@ public final class CoachStore: ObservableObject {
     @Published private var images: [String: UIImage] = [:]
     /// The composer's words and photo.
     public let draft: CoachComposerDraft
+    /// The reply being written (build 63): what the chat's live row draws, published apart from the store.
+    public let live = CoachLiveReply()
     public var hooks = Hooks()
+
+    /// How a `coachLive` entry was taken.
+    public enum LiveVerdict: String, Equatable, Sendable {
+        /// Kept, and the chat draws it.
+        case shown
+        /// Kept, and not drawn: the model does not name its id (yet, or any more), or it has no words (a retraction).
+        case hidden
+        /// Not newer than the entry the store holds for this boot: ignored.
+        case stale
+        /// Of another boot than the drawn model's (or no model is drawn): dropped.
+        case otherBoot
+        /// The owner pressed Stop: it waits for the page's answer to `coach.stop`.
+        case frozen
+    }
+
+    /// The newest live entry of the model's boot (nil: none this turn, or the turn ended).
+    private var liveEntry: (message: Message, rev: Int, boot: String)?
+    /// The highest live rev taken, and its boot: revs are compared within a boot.
+    private var liveRev: (rev: Int, boot: String)?
+    /// The live id the owner's Stop froze, and the newest entry that came for it since.
+    private var liveFrozen: String?
+    private var liveWaiting: (message: Message, rev: Int, boot: String)?
+    /// The boot the live state belongs to (another document's model starts it clean), and the boot of the last entry
+    /// dropped as another document's (said once).
+    private var liveBoot: String?
+    private var liveDropped: String?
+
+    /// The live id that had words this turn (DESIGN section 3): set while a live reply shows, nil once its words were
+    /// taken back, kept after the reply landed until the next turn's start or another document's model.
+    public var lastLiveID: String? { live.lastID }
 
     /// What happened, for the log and the probe (the last 80 lines).
     public private(set) var events: [String] = []
@@ -257,7 +331,7 @@ public final class CoachStore: ObservableObject {
 
     /// The chat's host: every control's intent through `handle`, the photos held here, the composer.
     public var host: CoachHost {
-        CoachHost(send: { [weak self] in self?.handle($0) }, image: { [weak self] in self?.image($0) }, draft: draft)
+        CoachHost(send: { [weak self] in self?.handle($0) }, image: { [weak self] in self?.image($0) }, draft: draft, live: live)
     }
 
     /// What the chat draws: the page's model with the owner's messages still on their way after its own, each over a
@@ -294,6 +368,7 @@ public final class CoachStore: ObservableObject {
         }
         if let cur = model, cur.boot != m.boot { note("a new document's model (rev \(m.rev))") }
         model = m
+        liveFollows(m)
         settle(m)
         if let k = m.composer.image?.key, draft.dropKeptPick() {
             note("the photo kept from an earlier launch gave way to the page's photo \(k)")
@@ -307,7 +382,10 @@ public final class CoachStore: ObservableObject {
     /// the next document's resync; down, it goes with its document (the chat opens on its own document's model).
     /// Messages on their way wait for the next document's model: their sends end `documentGone`.
     public func documentGone(chatUp: Bool) {
-        if !chatUp { model = nil }
+        if !chatUp {
+            model = nil
+            refreshLive()   // nothing is drawn: the reply being written goes with its model
+        }
         note("the page's document went" + (chatUp ? " (the chat stays up for the next one)" : ""))
     }
 
@@ -316,6 +394,7 @@ public final class CoachStore: ObservableObject {
     /// toast, no one is looking. One the page took (`.sent`: the model that holds it has not come) goes, words and pick
     /// both (build 62's review, F-S4): the page has it, and the next launch must not offer it to send again.
     public func tearDown() {
+        endLive()
         let left = echoes
         echoes = []
         for e in left {
@@ -365,6 +444,135 @@ public final class CoachStore: ObservableObject {
         for e in back { putBack(e, why: "not in the page's model") }
     }
 
+    // MARK: The reply being written (build 63)
+
+    /// A `coachLive` entry the bridge took for this binding's chat: the reply's message entry over the text so far, the
+    /// page's `rev` and `boot`. One of another boot than the drawn model's is dropped; within the boot only a newer rev
+    /// counts (an older or equal one is stale). Kept, it is drawn while the model names its id (`refreshLive`); while the
+    /// owner's Stop holds the row it waits for the page's answer.
+    @discardableResult
+    public func applyLive(_ message: Message, rev: Int, boot: String) -> LiveVerdict {
+        guard let m = model, m.boot == boot else {
+            if liveDropped != boot {
+                liveDropped = boot
+                note("a live reply of another document (not the drawn model's) dropped")
+            }
+            return .otherBoot
+        }
+        if let r = liveRev, r.boot == boot, rev <= r.rev {
+            note("live rev \(rev) ignored: not newer than live rev \(r.rev)")
+            return .stale
+        }
+        liveRev = (rev, boot)
+        if liveFrozen != nil {
+            liveWaiting = (message, rev, boot)
+            return .frozen
+        }
+        liveEntry = (message, rev, boot)
+        return refreshLive() ? .shown : .hidden
+    }
+
+    /// The live reply against a model that was just taken. Another document's model: nothing of the document before is
+    /// live, shown or remembered. The turn over (not loading), or the reply landed (a message carries the entry's id):
+    /// the entry goes and a freeze with it, while `lastLiveID` stays for the chat's landing. A turn that begins (loading,
+    /// under another reply id or none): `lastLiveID` goes, and a freeze of the turn before.
+    private func liveFollows(_ m: CoachModel) {
+        if liveBoot != m.boot {
+            liveBoot = m.boot
+            liveEntry = nil
+            liveRev = nil
+            liveWaiting = nil
+            liveFrozen = nil
+            live.setFrozen(false)
+            live.setLast(nil)
+        }
+        if !m.loading || liveEntry.map({ m.message(id: $0.message.id) != nil }) == true {
+            liveEntry = nil
+            liveWaiting = nil
+        }
+        if let f = liveFrozen, !m.loading || m.liveId != f {
+            liveFrozen = nil
+            liveWaiting = nil
+            live.setFrozen(false)
+        }
+        if m.loading, let last = live.lastID, m.liveId != last { live.setLast(nil) }
+        refreshLive()
+    }
+
+    /// What the live row draws now (`live.shown`): the entry, while the model is loading, names the entry's id in
+    /// `liveId`, is of its boot and holds no message with that id, and the entry has words. Such an entry with no words
+    /// is the page taking the words back (D3's re-issue, an error's retry): `lastLiveID` goes with them. True when a
+    /// reply shows.
+    @discardableResult
+    private func refreshLive() -> Bool {
+        guard let m = model, m.loading, let id = m.liveId, let e = liveEntry, e.boot == m.boot, e.message.id == id,
+              m.message(id: id) == nil else {
+            live.show(nil)
+            return false
+        }
+        guard !Self.blank(e.message) else {
+            if live.lastID == id {
+                live.setLast(nil)
+                note("the reply \(id) being written was taken back (live rev \(e.rev))")
+            }
+            live.show(nil)
+            return false
+        }
+        if live.lastID != id {
+            live.setLast(id)
+            note("the reply \(id) is being written (live rev \(e.rev))")
+        }
+        live.show(e.message)
+        return true
+    }
+
+    /// A live entry with nothing to draw (the page's retraction: the same id with an empty body).
+    static func blank(_ m: Message) -> Bool {
+        switch m.body {
+        case .text(let s): return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .markdown(let blocks): return blocks.isEmpty
+        case .coach(let sections, _): return sections.isEmpty
+        case .unknown(let u): return u.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    /// The owner's Stop on a streaming turn: the live row stays as it is from now (entries that come wait), whether or
+    /// not it has words yet. The turn's reply id when it froze one, nil when no streaming turn is loading.
+    private func freezeLive() -> String? {
+        guard let m = model, m.loading, let id = m.liveId else { return nil }
+        if liveFrozen != id {
+            liveFrozen = id
+            liveWaiting = nil
+            live.setFrozen(true)
+            note("Stop: the reply \(id) being written is frozen until the page answers")
+        }
+        return id
+    }
+
+    /// `coach.stop` was not taken for the turn that froze (refused, failed, never asked): the row goes on from the newest
+    /// entry that came meanwhile.
+    private func liftFreeze(_ id: String, why: String) {
+        guard liveFrozen == id else { return }
+        liveFrozen = nil
+        live.setFrozen(false)
+        if let w = liveWaiting {
+            liveWaiting = nil
+            liveEntry = w
+        }
+        note("Stop was not taken (\(why)): the reply \(id) goes on")
+        refreshLive()
+    }
+
+    /// The binding is going: nothing is live.
+    private func endLive() {
+        liveEntry = nil
+        liveWaiting = nil
+        liveFrozen = nil
+        live.setFrozen(false)
+        live.setLast(nil)
+        live.show(nil)
+    }
+
     // MARK: Intents
 
     /// Every control's intent: Back goes to the host; a message the owner sends is echoed and followed; the page's
@@ -379,6 +587,16 @@ public final class CoachStore: ObservableObject {
             send(intent, words: text, nonce: nonce, image: nil, usePending: true)
         case .coachDraftTaken:
             break
+        case .coachStop:
+            // Stop stops at once (DESIGN section 3): the reply being written freezes where it is, and the page is asked;
+            // anything but its ok (`just-sent` in a turn's first half second, `idle`, a page that did not answer) lifts
+            // the freeze, and the reply goes on from the newest entry
+            let frozen = freezeLive()
+            hooks.ask(intent) { [weak self] outcome in
+                guard let self, let frozen else { return }
+                if case .answered(.done) = outcome { return }
+                self.liftFreeze(frozen, why: outcome.word)
+            }
         default:
             hooks.ask(intent) { _ in }
         }
@@ -606,7 +824,29 @@ public final class CoachStore: ObservableObject {
             out["loading"] = d.loading
             out["running"] = d.running.map(\.label)
         }
+        #if DEBUG
+        out["live"] = describeLive()
+        #endif
         return out
     }
+
+    #if DEBUG
+    /// The reply being written, for the probe (Debug builds only; tests/tools/release-strings.sh names this member):
+    /// `id` of the live reply the chat draws (null for none) and its `chars` (the text's length, never the text), the
+    /// model's `liveId` (a streaming turn is loading), the newest live `rev` taken, `frozen` (the owner's Stop holds the
+    /// row), `lastLiveID`, and where the chat's scroll view stands as it last measured it: `markY` (the top of the 12 pt
+    /// mark over the reply that is, or was, being written, from the conversation's top edge), `endGap` (how far the
+    /// conversation's end is below its bottom edge) and `height` (the conversation's).
+    func describeLive() -> [String: Any] {
+        let s = live.scroll
+        return [
+            "id": live.shown?.id ?? NSNull(), "chars": live.shown.map { $0.body.plainText.utf16.count } ?? 0,
+            "liveId": model?.liveId ?? NSNull(), "rev": liveRev?.rev ?? NSNull(), "frozen": liveFrozen != nil,
+            "lastLiveID": live.lastID ?? NSNull(), "markY": s?.mark.map { Double($0) } ?? NSNull(),
+            "endGap": s.flatMap { m in m.end.flatMap { e in m.viewport.map { Double(e - $0) } } } ?? NSNull(),
+            "height": s?.height.map { Double($0) } ?? NSNull(),
+        ]
+    }
+    #endif
 }
 #endif

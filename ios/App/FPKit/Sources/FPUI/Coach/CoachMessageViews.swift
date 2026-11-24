@@ -21,13 +21,18 @@ struct ChatPart: Identifiable {
         case chip(Message, ModelAction)
         case pills([Pill])
         case ledger(Message, Ledger)
-        case thinking([Pill])
+        /// The coach's place while a reply is in flight. `bare`: under a reply that is being written (build 63), whose
+        /// eyebrow and words stand above it, so only the tools and the dots show.
+        case thinking([Pill], bare: Bool)
     }
 
     /// "turn-m3", "reply-m4", "pills-m8": unique in the column (a message with no id, or one the
     /// page repeated, takes its place in the list as its key).
     let id: String
     let kind: Kind
+    /// The reply being written (build 63): the page's entry over the text so far, drawn by the finished reply's own view
+    /// under the id it will land under ("reply-<id>"), with a scroll mark over it as a turn has.
+    var live = false
 
     /// The owner's turn: a bubble or the app's prompt for them (20 px around it).
     var isTurn: Bool {
@@ -38,8 +43,31 @@ struct ChatPart: Identifiable {
     }
 
     /// The parts of a conversation, in the web's order: per message its day, body, chip, pills and
-    /// ledger; then the reply in flight (pills and Thinking) or pills left from a stopped one.
-    static func parts(_ model: CoachModel) -> [ChatPart] {
+    /// ledger; then the reply in flight (pills and Thinking) or pills left from a stopped one. `live`: the reply being
+    /// written, when one shows (build 63): it stands where it will land, the tools and the dots under it.
+    static func parts(_ model: CoachModel, live: Message? = nil) -> [ChatPart] {
+        messageParts(model) + tail(model, live: live)
+    }
+
+    /// What follows the messages: the reply in flight, or the pills a stopped one left. A live reply (the caller shows
+    /// one only while the model names its id and holds no message with it) comes as the message it will be: its day when
+    /// it opens one, then the reply under its own id; the tools it has run and the dots follow, without a second eyebrow.
+    static func tail(_ model: CoachModel, live: Message? = nil) -> [ChatPart] {
+        guard model.loading else {
+            return model.running.isEmpty ? [] : [ChatPart(id: "pills-running", kind: .pills(model.running))]
+        }
+        guard let live, !live.id.isEmpty, live.id == model.liveId else {
+            return [ChatPart(id: "thinking", kind: .thinking(model.running, bare: false))]
+        }
+        var out: [ChatPart] = []
+        if let d = live.day { out.append(ChatPart(id: "day-" + live.id, kind: .day(d))) }
+        out.append(ChatPart(id: "reply-" + live.id, kind: .reply(live), live: true))
+        out.append(ChatPart(id: "thinking", kind: .thinking(model.running, bare: true)))
+        return out
+    }
+
+    /// The messages' own parts: per message its day, body, chip, pills and ledger.
+    static func messageParts(_ model: CoachModel) -> [ChatPart] {
         var out: [ChatPart] = []
         var keys = Set<String>()
         for (i, m) in model.messages.enumerated() {
@@ -66,11 +94,6 @@ struct ChatPart: Identifiable {
             if !m.pills.isEmpty { add("pills-", .pills(m.pills)) }
             if let l = m.ledger, !l.rows.isEmpty { add("ledger-", .ledger(m, l)) }
         }
-        if model.loading {
-            out.append(ChatPart(id: "thinking", kind: .thinking(model.running)))
-        } else if !model.running.isEmpty {
-            out.append(ChatPart(id: "pills-running", kind: .pills(model.running)))
-        }
         return out
     }
 
@@ -90,32 +113,99 @@ struct ChatPart: Identifiable {
     }
 }
 
-/// The column of parts.
+/// The column of parts: the messages' own, then what follows them (the reply in flight). With a host that has a live
+/// reply (build 63) the tail is a view of its own that observes it, so a word that comes draws the tail again and never
+/// the messages above it.
 struct MessageColumn: View {
     let model: CoachModel
     let columnWidth: CGFloat
     let host: CoachHost
-    @Environment(\.roomTheme) private var t
 
     var body: some View {
-        let parts = ChatPart.parts(model)
+        let head = ChatPart.messageParts(model)
+        // the reply that was being written this turn, once it has landed: its mark still says where it is
+        let marked = host.live?.lastID.map { "reply-" + $0 }
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(parts.enumerated()), id: \.element.id) { i, part in
-                let gap = (i > 0 ? t.space(.messageGap) : 0) + t.px(ChatPart.extraTop(parts, i))
-                if part.isTurn {
-                    // a reply that lands opens with its question 12 pt under the header: the last
-                    // 12 pt of the gap above a turn is its scroll mark
-                    let mark = min(gap, t.px(12))
-                    if gap > mark { Color.clear.frame(height: gap - mark) }
-                    Color.clear.frame(height: mark).id("mark-" + part.id)
-                } else if gap > 0 {
-                    Color.clear.frame(height: gap)
-                }
-                view(part)
-                    .id(part.id)
+            ForEach(Array(head.enumerated()), id: \.element.id) { i, _ in
+                PartRow(parts: head, index: i, columnWidth: columnWidth, host: host, marked: marked)
+            }
+            if let live = host.live {
+                LiveTail(live: live, model: model, head: head, columnWidth: columnWidth, host: host)
+            } else {
+                TailRows(parts: head + ChatPart.tail(model), from: head.count, columnWidth: columnWidth, host: host)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What follows the messages while the host's live reply is observed (build 63): the reply being written, drawn as the
+/// reply it will be, then the tools and the dots; or Thinking while no words show. Only this view is drawn again as the
+/// words come.
+private struct LiveTail: View {
+    @ObservedObject var live: CoachLiveReply
+    let model: CoachModel
+    let head: [ChatPart]
+    let columnWidth: CGFloat
+    let host: CoachHost
+
+    var body: some View {
+        TailRows(parts: head + ChatPart.tail(model, live: live.shown), from: head.count, columnWidth: columnWidth, host: host)
+    }
+}
+
+/// The parts from `from` on, each over its gap as the column's own rows are.
+private struct TailRows: View {
+    let parts: [ChatPart]
+    let from: Int
+    let columnWidth: CGFloat
+    let host: CoachHost
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(parts.enumerated().dropFirst(from)), id: \.element.id) { i, _ in
+                PartRow(parts: parts, index: i, columnWidth: columnWidth, host: host)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One part of the column over its gap. A turn's last 12 pt of gap is its scroll mark (a reply that lands opens with its
+/// question 12 pt under the header), and so is the gap over the reply being written (build 63), whose mark also says
+/// where it stands in the scroll view (`ChatScrollKey`: the chat follows the words from it, and the reply's mark goes on
+/// saying it once the reply has landed, `marked`).
+struct PartRow: View {
+    let parts: [ChatPart]
+    let index: Int
+    let columnWidth: CGFloat
+    let host: CoachHost
+    /// The part (a landed reply's "reply-<id>") whose place is reported as the live reply's was.
+    var marked: String?
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        let part = parts[index]
+        let gap = (index > 0 ? t.space(.messageGap) : 0) + t.px(ChatPart.extraTop(parts, index))
+        let reports = part.live || (marked != nil && part.id == marked)
+        if part.isTurn || reports {
+            // a reply that lands opens with its question 12 pt under the header: the last
+            // 12 pt of the gap above a turn is its scroll mark
+            let mark = min(gap, t.px(12))
+            if gap > mark { Color.clear.frame(height: gap - mark) }
+            Color.clear.frame(height: mark).id("mark-" + part.id)
+                .background {
+                    if reports {
+                        GeometryReader { g in
+                            Color.clear.preference(key: ChatScrollKey.self, value: ChatScroll(mark: g.frame(in: .named(CoachChatView.space)).minY))
+                        }
+                    }
+                }
+        } else if gap > 0 {
+            Color.clear.frame(height: gap)
+        }
+        view(part)
+            .id(part.id)
     }
 
     @ViewBuilder private func view(_ part: ChatPart) -> some View {
@@ -138,8 +228,8 @@ struct MessageColumn: View {
             PillsView(pills: pills)
         case .ledger(let m, let ledger):
             PlanChangesCard(ledger: ledger, messageID: m.id, send: host.send)
-        case .thinking(let running):
-            ThinkingView(running: running)
+        case .thinking(let running, let bare):
+            ThinkingView(running: running, bare: bare)
         }
     }
 }
@@ -508,27 +598,34 @@ struct LedgerButton: View {
 }
 
 /// The coach's place while a reply is in flight: COACH, the tools it has run, Thinking… and dots.
-/// Stop is the composer's Send meanwhile.
+/// Stop is the composer's Send meanwhile. `bare` (build 63): under a reply that is being written, whose eyebrow and
+/// words stand above it, only the tools it has run and the dots show (the tools where the landed reply's pills will be),
+/// and VoiceOver hears that the coach is replying; the words themselves are never announced as they come.
 struct ThinkingView: View {
     let running: [Pill]
+    var bare = false
     @Environment(\.roomTheme) private var t
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PlainText(text: "COACH", style: InlineStyle(face: .eyebrow, size: 9, weight: 800, color: .eyebrow, tracking: 0.9), lineLimit: 1)
-                .padding(.bottom, t.px(8))
+            if !bare {
+                PlainText(text: "COACH", style: InlineStyle(face: .eyebrow, size: 9, weight: 800, color: .eyebrow, tracking: 0.9), lineLimit: 1)
+                    .padding(.bottom, t.px(8))
+            }
             if !running.isEmpty {
                 PillsView(pills: running).padding(.bottom, t.px(8))
             }
             HStack(spacing: t.px(5)) {
-                PlainText(text: "Thinking\u{2026}", style: InlineStyle(size: 13, weight: 400, color: .lite), lineLimit: 1)
-                    .padding(.trailing, t.px(8))
+                if !bare {
+                    PlainText(text: "Thinking\u{2026}", style: InlineStyle(size: 13, weight: 400, color: .lite), lineLimit: 1)
+                        .padding(.trailing, t.px(8))
+                }
                 TypingDots(animate: !reduceMotion)
             }
             .padding(.vertical, t.px(2))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Coach is thinking")
+            .accessibilityLabel(bare ? "Coach is replying" : "Coach is thinking")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

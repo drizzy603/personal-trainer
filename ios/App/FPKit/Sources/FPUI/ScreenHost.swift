@@ -392,6 +392,15 @@ public final class ScreenHost: NSObject {
         }
     }
 
+    /// A `coachLive` entry for the chat (build 63, DESIGN section 2): the reply being written, as the page built it over
+    /// the text so far. The chat's store takes it by its own rules (the drawn model's boot, a newer rev, the model's
+    /// `liveId`); nothing else of the screen changes, and only the chat's live row is drawn again.
+    @discardableResult
+    public func live(_ screen: String, message: Message, rev: Int, boot: String) -> CoachStore.LiveVerdict? {
+        guard screen == "coach" else { return nil }
+        return coach.applyLive(message, rev: rev, boot: boot)
+    }
+
     /// A hub model the link accepted (H10, contract 3.7, 6.2): the home's store draws it unless it is stale there too (a
     /// newer rev of its boot, or any rev of a new boot); the home's controller and the overlay take its room, and the
     /// root's hold its `resume` (contract 8.1).

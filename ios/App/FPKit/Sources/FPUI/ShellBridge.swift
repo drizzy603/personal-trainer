@@ -195,6 +195,9 @@ public final class ShellBridge: NSObject {
         /// Build 63: the coachFetch attempts open now, by key (the document's boot and the attempt's id). A document
         /// that goes, a new document's start and the binding's end cancel theirs and answer nothing more (D7).
         var attempts: [String: StreamCall] = [:]
+        /// Build 63: the coachLive pushes dropped unread or unapplied (said in the log at the first and every 200th: a
+        /// page can send twenty a second).
+        var liveDrops = 0
 
         init(webView: WKWebView, pageBuild: String?, link: LinkState, pageLink: PageLink, screens: ScreenHost, handler: DocumentHandler,
              launch: ShellLaunch?, tabsRoot: Bool) {
@@ -942,8 +945,10 @@ public final class ShellBridge: NSObject {
             Self.log.info("shell: coachCancel \(id, privacy: .public): the request is cancelled")
             done(.success(["ok": true, "known": true]))
             r.reply(.fail(id: id, reason: .cancelled, code: nil))
-        case .coachLive:
+        case .coachLive(let push):
+            // the reply being written (DESIGN section 2): answered first, as a model push is, then decoded and applied
             done(.success(["ok": true]))
+            coachLive(push, b)
         case .setSwitch(let s, let on):
             // the shell's own device switch (contract 3.5, D5): `tabs` alone in 61, under every root of a binary that has
             // the bar (a classic root is where the owner turns it back on). Off falls back now under a live tab root and
@@ -1115,6 +1120,30 @@ public final class ShellBridge: NSObject {
             return fx
         }
         apply(fx, b)
+    }
+
+    /// A `coachLive` push (build 63, DESIGN section 2, D8): the reply being written as the page built it over the text so
+    /// far (`{boot, rev, json: {live}}`, the entry the finished message's own builder gives). Only the linked document's
+    /// (never one of a boot that went), only while the chat is this document's, and never null: what does not read (no
+    /// boot, no rev, JSON with no `live` entry or one with no id) is dropped with a line and counts against nothing (the
+    /// landing model is what the breaker judges). Decoded and applied inside the `stream` short section, itself inside
+    /// `model coach` as a model's decode and apply is: a death there turns typing replies off for the pair, and the chat
+    /// with them, as a death in a model's decode does. Nothing goes back to the page.
+    private func coachLive(_ push: CoachLivePush, _ b: Binding) {
+        func dropped(_ why: String) {
+            b.liveDrops += 1
+            guard b.liveDrops == 1 || b.liveDrops % 200 == 0 else { return }
+            Self.log.error("shell: coachLive \(push.description, privacy: .public) dropped: \(why, privacy: .public) (\(b.liveDrops) so far)")
+        }
+        guard let boot = push.boot, let rev = push.rev else { return dropped("no boot or no rev") }
+        guard let linked = b.link.link?.boot, linked == boot else { return dropped("not the linked document's") }
+        guard b.link.isLive("coach") else { return dropped("the chat is not this document's") }
+        modelSection("coach", b) {
+            section(StreamFeature.name) {
+                guard let message = push.message() else { return dropped("no live entry in it") }
+                b.screens.live("coach", message: message, rev: rev, boot: boot)
+            }
+        }
     }
 
     /// A TabsModel (contract 3.7, 6.1), decoded and applied to the live root inside `model tabs@<page> shell <n>`: the

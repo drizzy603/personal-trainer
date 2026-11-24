@@ -83,6 +83,7 @@ SYMS=('ShellFlagScript.Dev.init(arguments:'               # FPHost: the -devNav,
       'RootTabController.onScreenChanged'                 # FPUI: the probe's screen-change callback
       'ShellBridge.debugHooks'                            # FPUI: the App's hooks table
       'ShellBridge.probeEvent('                           # FPUI: the hooks' events to the probe
+      'CoachStore.describeLive('                          # FPUI: the probe's live fields of the reply being written (build 63)
       'AppDelegate.installProbeHooks('                    # App: the hooks
       'AppDelegate.fireArmedOpen('                        # App: openURLOnActive
       'SceneDelegate.replay(')                            # App: sceneCycle

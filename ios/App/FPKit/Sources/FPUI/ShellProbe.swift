@@ -34,7 +34,8 @@ import FPCore
 /// or the newest PLAN CHANGES card's button; on the hub an error event when the hub is not on screen: Coach not selected
 /// or not NATIVE, held blank, covered by the pushed chat or by the shell's confirm, hidden, or out of its window;
 /// when no control has the name; or when the activation returns false), `waitCoach {until, ms}` (the chat idle, a
-/// reply, a card, none, a confirm, a toast, up, down), `resign` (the native input gives the keys back), `scroll {to:
+/// reply, a card, none, loading, live: a reply being written whose words show (build 63), a confirm, a toast, up, down),
+/// `resign` (the native input gives the keys back), `scroll {to:
 /// top|end}` (the conversation scrolled; every state reports where it is), `hideWeb` / `showWeb` (the web view out of
 /// its window and back: the fault Settings > About counts), `done`.
 ///
@@ -330,10 +331,12 @@ final class ShellProbe {
             o["id"] = id ?? NSNull()
             o["known"] = reply?["known"] ?? NSNull()
         case .coachLive(let push):
+            // the reply being written: its id and its length, never its words
             o["boot"] = push.boot ?? NSNull()
             o["rev"] = push.rev ?? NSNull()
             let m = push.message()
             o["liveId"] = m?.id ?? NSNull()
+            o["chars"] = m.map { $0.body.plainText.utf16.count } ?? NSNull()
         }
         if let refused {
             o["refused"] = String(describing: refused)
@@ -1176,8 +1179,10 @@ final class ShellProbe {
 
     /// Waits until the chat says `until` (polling every 150 ms) or the deadline: "idle" (no reply in flight, nothing on
     /// its way), "reply" (that, and the newest message is the coach's reply), "ledger" (that reply carries PLAN
-    /// CHANGES), "noLedger" (no card shows), "loading" (a reply in flight: Thinking, Stop), "confirm" / "toast" (one
-    /// shows in the toast window), "up" / "down".
+    /// CHANGES), "noLedger" (no card shows), "loading" (a reply in flight: Thinking, Stop), "live" (build 63: a reply is
+    /// being written and the chat draws its words; every state's `shell.screens.coach.live` says which, how long, at
+    /// which rev, whether Stop froze it and where it stands), "confirm" / "toast" (one shows in the toast window),
+    /// "up" / "down".
     private func waitCoach(_ until: String, deadline: Date, started: Date, _ done: @escaping (Bool, Int) -> Void) {
         let met = coachSays(until)
         let waited = Int(Date().timeIntervalSince(started) * 1000)
@@ -1197,6 +1202,7 @@ final class ShellProbe {
         case "ledger": return idle && store.display?.messages.last(where: { $0.role != .user })?.ledger != nil
         case "noLedger": return idle && store.display?.messages.contains(where: { $0.ledger != nil }) == false
         case "loading": return store.display?.loading == true
+        case "live": return store.live.shown != nil
         case "confirm": return screens.openConfirm != nil
         case "toast": return screens.shownToast != nil
         case "up": return screens.isUp("coach")
