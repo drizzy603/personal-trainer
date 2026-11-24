@@ -1033,6 +1033,33 @@ serial('refused, for every code (off, url, stale, offline, bad): the attempt goe
   }
 });
 
+serial('a refusal at a turn\'s second round (the policy went off mid-turn): the later rounds go through fetch, the live row follows with each earlier round\'s words, and a Stop keeps them all as the reply cut short, with nothing to cancel', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 0 }, { refuse: "off" }];' });
+  try {
+    await ready(app);
+    const tool = (id, input) => ({ type: 'tool_use', id, name: 'save_profile', input });
+    await ev(app, (R) => window.__fetch(R), [ok([text('On it.'), tool('tu1', { goals: 'Strength' })], 'tool_use'), ok([text('Half way.'), tool('tu2', { likes: 'squats' })], 'tool_use'),
+      Object.assign({ hold: true }, ok([text(LONG)]))]);
+    await openChat(app);
+    await send(app, 'remember I train for strength and like squats, and how was my week?', 'm1');
+    await app.page.waitForFunction(() => window.__sent.length === 3 && Date.now() - _coachTurnAt >= 560, null, { timeout: 15000 });
+    await app.page.waitForTimeout(150);   // the row's push, a frame after the third round began
+    const mid = await state(app);
+    assert(mid.calls.length === 2 && J(mid.streams[1].answers) === J(['fail:refused:off']) && mid.latch === 'off' && mid.sent.length === 3 && mid.loading,
+      'round one streamed, round two was refused and went through fetch, round three is out through fetch: ' + J([mid.streams, mid.latch, mid.sent.length]));
+    const r = await livePlaces(app, mid.P.concat([['model', 1e9, { loading: false, messages: [] }]]), 0, ['On it.', 'On it.\n\nHalf way.'], 0);
+    assert(J(r.where) === '[0,1]', 'the live row: the first round\'s words, then the second\'s under them once the third began: ' + J([r.where, r.t.lives.map((p) => p[2].body)]));
+    const st = await stopNow(app);
+    await ev(app, async () => { __release(); await __w(200); });   // the Stopped round's request answers into nothing
+    const o = await afterStop(app, st.t0);
+    assert(st.a.ok === true && o.msgs.length === 3 && o.msgs[1]._partial === 1 && o.msgs[1].content === 'On it.\n\nHalf way.' && o.mids[1] === st.rid,
+      'Stop kept both rounds\' words as the reply cut short, under the reserved id: ' + J(o.msgs));
+    assert(isNote(o.msgs[2], { content: 'Stopped. Changes made before the stop are kept:', _local: true }) && o.msgs[2]._tools.length === 2 && o.cancels.length === 0,
+      'the note carries both tools; no attempt was open, so nothing was cancelled: ' + J([o.msgs[2], o.cancels]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
 serial('a refused attempt\'s own fetch runs under today\'s race: with no answer it is cut at 180 s on the too-long copy (the stream\'s 630 s is not its bound), and nothing is cancelled', async () => {
   const app = await pageBoot('coach63', { clock: { time: T0 }, init: 'window.__fpShellStream = { refuse: "off" };' });
   try {

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261120-4"/>
+<meta name="build" content="20261124-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -20427,11 +20427,13 @@ function _fpResponse(body, status, headers){
 function _coachFetch(url, init, ctx){
   ctx=ctx||{};
   var plain=function(){ var p=fetch(url, init); return typeof ctx.race==='function' ? ctx.race(p, ctx.ms, 'fetch') : p; };
-  var T=_fpStream.turn;
-  if(!ctx.stream || !T || T.gen!==ctx.gen || ctx.gen!==_coachGen || !_fpStreamOn()) return plain();
+  var T=_fpStream.turn, own=!!(ctx.stream && T && T.gen===ctx.gen && ctx.gen===_coachGen);
+  // Every attempt of a streaming turn starts from the earlier rounds' text: one that takes fetch too (the document
+  // fell back during the turn), so the live row, and a Stop, hold every round's words so far.
+  if(own){ T.total=String(ctx.total||''); T.cont=!!ctx.carry; T.texts=[]; }
+  if(!own || !_fpStreamOn()){ if(own && (_fpStream.sent || _fpLiveText(T).trim())) _fpLiveSet(T); return plain(); }
   var P=_fpPlugin(), id='a'+(++_fpStream.seq)+'.'+_fpBoot;
   var att={id:id, gen:ctx.gen, seq:-1, live:false, end:false, stop:false};
-  T.total=String(ctx.total||''); T.cont=!!ctx.carry; T.texts=[];
   _fpStream.att=att;
   return new Promise(function(resolve, reject){
     var timer=null;
