@@ -1261,8 +1261,9 @@ serial('a burst of live answers is drawn at most once a frame: fifty and more an
   } finally { await app.close(); }
 });
 
-serial('the chat away under a typing reply (tabs63: Back to the hub, then Open Chat): nothing is pushed while it is down; presented again it opens on the loading model with liveId and gets the live row over the words so far at once; the reply lands as its last live push', async () => {
-  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = { chunk: 40, delay: 250 };' });
+serial('the chat away under a typing reply (tabs63: Back to the hub, then Open Chat): nothing is pushed while it is down; presented again it opens on the loading model with liveId and gets the live row over the words so far at once, from the page (the shell sends nothing more); a Stop then keeps exactly that row as the reply cut short', async () => {
+  // four steps of the reply, then the shell says nothing more until it is cancelled
+  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = { chunk: 40, delay: 250, hang: 4 };' });
   try {
     await ready(app);
     await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
@@ -1273,30 +1274,31 @@ serial('the chat away under a typing reply (tabs63: Back to the hub, then Open C
       const a = await __fpShell.call('coach.back');
       await __w(30);
       const o = { a, shown: !!_fp.shown.coach, home: !!_fp.shown.coachHome, pushes: __pushes().length, answers: __fpShell.streams[0].answers.length };
-      await __until(() => __fpShell.streams[0].answers.length >= o.answers + 2, 5000);   // the reply keeps coming while the chat is down
-      await __w(80);
+      await __until(() => __fpShell.streams[0].answers.length >= 4, 5000);   // the reply keeps coming while the chat is down
+      await __w(120);
       o.pushes2 = __pushes().length; o.answers2 = __fpShell.streams[0].answers.length; o.loading = coachLoading; o.text = _fpLiveText(_fpStream.turn);
       return o;
     });
     assert(away.a.ok === true && !away.shown && away.home && away.loading, 'Back took the chat down under the reply, the hub up: ' + J(away));
-    assert(away.answers2 >= away.answers + 2 && away.pushes2 === away.pushes && away.text.length >= 160, 'while it is down no chat model and no coachLive goes, though the reply keeps coming: ' + J(away));
+    assert(away.answers < 4 && away.answers2 === 4 && away.pushes2 === away.pushes && away.text === LONG.slice(0, 160), 'while it is down no chat model and no coachLive goes, though the reply keeps coming: ' + J(away));
     const back = await ev(app, async () => {
       const n = __pushes().length;
       const a = await __fpShell.call('coachHome.openChat');
-      await __w(120);
-      return { a, shown: !!_fp.shown.coach, n, after: __pushes().slice(n) };
+      await __w(150);
+      return { a, shown: !!_fp.shown.coach, after: __pushes().slice(n), answers: __fpShell.streams[0].answers.length };
     });
-    const firstLive = back.after.find((p) => p[0] === 'live');
-    assert(back.a.ok === true && back.shown && back.after.length >= 2 && back.after[0][0] === 'model' && back.after[0][2].loading === true && typeof back.after[0][2].liveId === 'string' && firstLive,
-      'presented again: the loading model with liveId first, then a live push: ' + J(back.after.map((p) => [p[0], p[1]])));
-    await landed(app);
-    await app.page.waitForTimeout(250);
-    const o = await state(app);
-    const { t, exp, where } = await livePlaces(app, o.P, 0, prefixes('', LONG, 40));
-    liveRules(o.P, t, '');
-    const at = exp.indexOf(J(firstLive[2])), had = prefixes('', LONG, 40).indexOf(away.text);
-    assert(firstLive[2].id === t.rid && at >= had && had >= 3, 'that live push is the reply\'s row over the words so far (none of them lost while away): ' + J([at, had]));
-    assert(where.every((x) => x >= 0) && where[where.length - 1] === exp.length - 1 && J(t.lives[t.lives.length - 1][2]) === J(quietOf(t.landing[2].messages[1])), 'the reply landed as its last live push: ' + J(where));
+    const lives = back.after.filter((p) => p[0] === 'live');
+    assert(back.a.ok === true && back.shown && back.answers === 4 && back.after.length >= 2 && back.after[0][0] === 'model' && back.after[0][2].loading === true && typeof back.after[0][2].liveId === 'string',
+      'presented again: it opens on the loading model with liveId: ' + J(back.after.map((p) => [p[0], p[1]])));
+    const rid = back.after[0][2].liveId;
+    const [row] = await entriesFor(app, [away.text], rid, lives.length ? lives[0][2].at : null, 0);
+    assert(lives.length === 1 && J(lives[0][2]) === row, 'and gets one live push from the page: the reply\'s row over all the words so far: ' + J(lives.map((p) => [p[1], p[2].id])));
+    // Stop: the reply cut short is that row
+    const st = await stopNow(app);
+    await app.page.waitForTimeout(200);
+    const o = await afterStop(app, st.t0), t = turnOf(o.P), m = t.landing && t.landing[2];
+    assert(st.a.ok === true && o.msgs.length === 3 && o.msgs[1]._partial === 1 && o.msgs[1].content === away.text.trim() && o.cancels.length === 1, 'Stop kept the words as the reply cut short: ' + J([st.a, o.msgs, o.cancels]));
+    assert(m && !('liveId' in m) && J(m.messages[1]) === row && rising(o.P), 'drawn as the live row was (nothing moves), on the one rev counter: ' + firstDiff(J(m && m.messages[1]), row));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
