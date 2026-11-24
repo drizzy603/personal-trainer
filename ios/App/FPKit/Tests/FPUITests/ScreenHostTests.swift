@@ -2876,10 +2876,13 @@ final class ScreenHostTests: XCTestCase {
             XCTAssertEqual(overlay.bottomInset, 21)
             lowest = try await lowestButton("inset 21")
             XCTAssertEqual(lowest.frame.maxY, screen.maxY - (21 + 8), accuracy: 1, "\(room): inset 21: \(lowest)")
-            window.insets.bottom = 0
+            // an inset under 16 keeps the 16 floor (10, not 0: with no inset of its own the window reads the scene's other
+            // full-height windows', and on iOS 26.5 an earlier case's window left in the test host's scene gave 34)
+            window.insets.bottom = 10
             window.safeAreaInsetsDidChange()
-            lowest = try await lowestButton("no inset")
-            XCTAssertEqual(lowest.frame.maxY, screen.maxY - (16 + 8), accuracy: 1, "\(room): no inset: 16 + 8 above the edge: \(lowest)")
+            XCTAssertEqual(overlay.bottomInset, 10)
+            lowest = try await lowestButton("inset 10")
+            XCTAssertEqual(lowest.frame.maxY, screen.maxY - (16 + 8), accuracy: 1, "\(room): inset 10: 16 + 8 above the edge: \(lowest)")
             overlay.show(confirm: nil)
             XCTAssertNil(overlay.windowView, "\(room): closed")
         }
