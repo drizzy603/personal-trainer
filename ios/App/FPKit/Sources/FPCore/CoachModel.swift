@@ -432,6 +432,12 @@ public struct Pill: Equatable, Sendable {
     public var label: String
     public var ok: Bool
 
+    /// A pill made in Swift (tests and previews of a reply in flight; the page's come decoded).
+    public init(label: String, ok: Bool = true) {
+        self.label = label
+        self.ok = ok
+    }
+
     init?(json: JSONValue) {
         guard let label = json["label"]?.string else { return nil }
         self.label = label
