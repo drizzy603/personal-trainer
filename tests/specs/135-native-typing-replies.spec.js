@@ -86,7 +86,8 @@ const RUN = '%%type: Run analysis\nGood session. Faster than planned, but your h
 // In the page, before its scripts.
 // - __fetch(replies): the stub Messages API on window.fetch; the chat's requests (those with tools) recorded in
 //   __sent {url, headers, body: the exact string, at: Date.now()} and answered from the list in order, the last
-//   repeating (hold: until __release(); wait ms; never; throws: a network error; raw: a body that is not the JSON); any
+//   repeating (hold: until __release(), the oldest held first; wait ms; never; throws: a network error; raw: a body
+//   that is not the JSON); any
 //   other coach call (the Today card, the debrief) answered aside with a card and not recorded.
 // - __cancels: TrovoShell.coachCancel as the page calls it, with _coachGen and coachLoading at the call (__wrapCancel()
 //   after the shell's mock is in).
@@ -225,8 +226,8 @@ const stream = (app) => ev(app, () => ({ calls: __fpShell.of('coachFetch').lengt
 // Every page path that reads the stream, one after another in one document: a turn, a turn Stopped (coach.stop, or
 // the web Stop button), Try again (coach.retry, or the web chip), a turn under Clear chat, setup's first turn, and
 // About's Native Coach sheet. Five requests in all.
-const WALK_REPLIES = [ok([text('First.')]), Object.assign({ wait: 1500 }, ok([text('Late.')])), ok([text('Again.')]),
-  Object.assign({ wait: 1500 }, ok([text('Cleared.')])), ok([text('What are your goals?')])];
+const WALK_REPLIES = [ok([text('First.')]), Object.assign({ hold: true }, ok([text('Late.')])), ok([text('Again.')]),
+  Object.assign({ hold: true }, ok([text('Cleared.')])), ok([text('What are your goals?')])];
 async function walk(app) {
   await ev(app, (R) => window.__fetch(R), WALK_REPLIES);
   await openChat(app);
@@ -254,7 +255,8 @@ async function walk(app) {
   await step('setup', () => { startRoutineIntake(); return { intake: intakeMode, loading: coachLoading }; });
   await landed(app);
   await ev(app, () => { if (intakeMode) _setIntakeMode(false); });
-  await app.page.waitForTimeout(1600);   // the turns Stop and Clear chat left behind have answered by now
+  // the requests of the turns Stop and Clear chat left behind answer now, into nothing
+  out.released = await ev(app, async () => { const n = [__release(), __release()].filter(Boolean).length; await __w(150); return n; });
   // About > Native Coach, its status read
   await ev(app, async () => {
     switchTab('settings'); await __w(30);
@@ -295,7 +297,7 @@ for (const [label, opts, about, streams] of WALK) {
       const w = await walk(app);
       const tag = label + ': ';
       assert(w.errors.length === 0, tag + 'no page errors: ' + w.errors.join(' | '));
-      assert(w.sent === 5, tag + 'the five requests reached the Messages API: ' + J(w));
+      assert(w.sent === 5 && w.released === 2, tag + 'the five requests reached the Messages API, the two left behind answering at the end: ' + J(w));
       const stop = w.steps.find((s) => s[0] === 'stop')[1], retry = w.steps.find((s) => s[0] === 'retry')[1];
       assert(w.native ? (stop.ok === true && retry.ok === true) : (stop.web && retry.chip), tag + 'Stop and Try again went through: ' + J(w.steps));
       assert(w.msgs.length >= 2, tag + 'setup\'s turn answered: ' + J(w.msgs));
@@ -721,7 +723,8 @@ const STOPPED = { content: 'Stopped.', _local: true, _stopped: true, _error: fal
 const isNote = (m, want) => m && m.role === 'assistant' && Object.keys(want).every((k) => m[k] === want[k]);
 
 serial('Stop (coach63): one coachCancel, after the generation moved; what was written stays as the reply cut short (_partial, the reserved id, its first words\' time, drawn as its live row was, no chips), ahead of Stopped., stored; live answers still on their way change nothing; Try again replaces it and sends again from the owner\'s message', async () => {
-  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150, late: 2 }, { chunk: 0 }];' });
+  // six steps of the reply, then the shell says nothing more until it is cancelled (the Stop cannot come too late)
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150, hang: 6, late: 2 }, { chunk: 0 }];' });
   try {
     await ready(app);
     await ev(app, (R) => window.__fetch(R), [ok([text(CHIPPED)]), ok([text('Second time round.')])]);
@@ -803,7 +806,7 @@ serial('Stop before any words keeps no reply: a stream that has answered nothing
 });
 
 serial('Stop after a tool round (tabs63): the words of both rounds stay as the reply cut short, without pills; the tool rides in the note (Stopped. Changes made before the stop are kept:), which offers no Try again; the change stays applied', async () => {
-  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = [{ chunk: 0 }, { chunk: 40, delay: 150 }];' });
+  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = [{ chunk: 0 }, { chunk: 40, delay: 150, hang: 4 }];' });
   try {
     await ready(app);
     await ev(app, (R) => window.__fetch(R), [ok([text('On it.'), { type: 'tool_use', id: 'tu1', name: 'save_profile', input: { goals: 'Strength' } }], 'tool_use'), ok([text(LONG)])]);
@@ -838,7 +841,7 @@ serial('a Stop inside the turn\'s first half second is refused (just-sent): no c
     await openChat(app);
     const r = await ev(app, async () => {
       const a = await __fpShell.call('coach.send', { text: 'How was my week?', nonce: 'e1' });
-      await __w(120);   // the second tap of a double tap
+      await __hops(3);   // the second tap of a double tap
       const b = await __fpShell.call('coach.stop');
       return { a, b, loading: coachLoading, gen: _coachGen };
     });
@@ -856,7 +859,7 @@ serial('a Stop inside the turn\'s first half second is refused (just-sent): no c
 });
 
 serial('Clear chat under a reply that is typing: one coachCancel after the generation moved, the conversation empty, nothing kept or stored, and what the attempt still answers changes nothing; the next turn streams as usual', async () => {
-  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150, late: 2 }, { chunk: 0 }];' });
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150, hang: 5, late: 2 }, { chunk: 0 }];' });
   try {
     await ready(app);
     await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text('Fresh start.')])]);
@@ -1401,7 +1404,7 @@ serial('D12: a Stopped setup turn\'s return does not end a newer turn (it kept n
 // ── The key (D9) ─────────────────────────────────────────────────────────────────────────────────────────────────────
 serial('the key rides only in coachFetch\'s x-api-key header (the stand-in API saw it on every request) and is nowhere else after a tool round, a Stop, a 401, a broken stream, a refusal and About: not in the mock\'s records (redacted), coachLive, a model, the shell\'s log, _fpLog, kt_wch_log or any other key of either storage, _fp, _fpStream, the DOM or the console', async () => {
   const lines = [];
-  const STREAMS = [{ chunk: 0 }, { chunk: 40, delay: 20 }, { chunk: 40, delay: 150 }, {}, { chunk: 40, delay: 20, reject: { after: 2, message: 'gone' } }, { refuse: 'bad' }];
+  const STREAMS = [{ chunk: 0 }, { chunk: 40, delay: 20 }, { chunk: 40, delay: 150, hang: 4 }, {}, { chunk: 40, delay: 20, reject: { after: 2, message: 'gone' } }, { refuse: 'bad' }];
   const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = ' + J(STREAMS) + ';' });
   app.page.on('console', (m) => lines.push(m.text()));
   try {
