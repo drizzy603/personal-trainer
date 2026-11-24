@@ -45,6 +45,10 @@ const { boot, assert, run, SHELL_METHODS } = require('../lib/harness');
 // never a pass of the spec).
 const ONLY = process.env.FP135_ONLY ? new RegExp(process.env.FP135_ONLY) : null;
 if (ONLY) { process.exitCode = 1; process.on('exit', () => console.error('  FP135_ONLY is set: a filtered run, not a pass of spec 135')); }
+// FP135_PAGE=<file> serves that page text in place of index.html on every boot that passes no page of its own, to show
+// that a case fails on an older page (D12 on the page before build 63, say): never a pass of the spec either.
+const PAGE = process.env.FP135_PAGE ? require('fs').readFileSync(process.env.FP135_PAGE, 'utf8') : null;
+if (PAGE) { process.exitCode = 1; process.on('exit', () => console.error('  FP135_PAGE is set: the cases ran on ' + process.env.FP135_PAGE + ', not on this page')); }
 let _chain = Promise.resolve();
 function serial(name, fn) {
   if (ONLY && !ONLY.test(name)) return;
@@ -129,6 +133,40 @@ const HELP = `(() => {
   window.__msgs = () => coachMessages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
     _error: !!m._error, _errKind: m._errKind || null, _local: !!m._local, _stopped: !!m._stopped, _partial: m._partial || null,
     _tools: Array.isArray(m._tools) ? m._tools.map((t) => ({ name: t.name, result: t.result })) : null }));
+  // every place that could hold a piece of the key (P), by name: each TrovoShell call (coachFetch's options as the mock
+  // keeps them, x-api-key redacted), what the mock sent the page and heard, the models, the live pushes, every attempt's
+  // record and answers, the mock's faults, the _fpLog lines (logs: __logs() from before the turns), the watch's
+  // context, sessionStorage, _fp and _fpStream, every localStorage key but kt_apikey (kt_wch_log and kt_err_log
+  // among them), the DOM, and under STORE=shadow all the native store's mock holds or heard
+  window.__leaks = (P, logs) => {
+    const ls = {}, ss = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== 'kt_apikey') ls[k] = localStorage.getItem(k); }
+    for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); ss[k] = sessionStorage.getItem(k); }
+    const at = { calls: JSON.stringify(__fpShell.calls), sent: JSON.stringify(__fpShell.sent), models: JSON.stringify(__fpShell.models()), lives: JSON.stringify(__fpShell.lives()),
+      streams: JSON.stringify(__fpShell.streams), faults: JSON.stringify([__fpShell.badArgs, __fpShell.cbErrors]), fpLog: JSON.stringify(logs),
+      watch: JSON.stringify(window.__mock ? __mock.updateContext : null), sessionStorage: JSON.stringify(ss), fp: JSON.stringify(_fp), fpStream: JSON.stringify(_fpStream),
+      localStorage: JSON.stringify(ls), dom: document.documentElement.outerHTML };
+    if (window.__ktMock) at.store = JSON.stringify([__ktMock.log, __ktMock.posts, __ktMock.postResults, __ktMock.rows(), __ktMock.journal(), __ktMock.snaps().map((n) => __ktMock.readSnap(n)), __ktMock.conflicts()]);
+    return Object.keys(at).filter((k) => P.some((p) => at[k].indexOf(p) >= 0));
+  };
+  window.__logs = () => {
+    const logs = [], fl = window._fpLog;
+    window._fpLog = function (t) { logs.push(String(t)); return fl.apply(this, arguments); };
+    return logs;
+  };
+  // Settings > About > Native Coach, opened and its status read: the Typing replies row and its Try again row as read
+  window.__about = async () => {
+    switchTab('settings'); await __w(30);
+    const n = __fpShell.of('status').length;
+    openNativeChatSheet();
+    await __until(() => __fpShell.of('status').length > n && !_fpChat.busy, 4000);
+    await __w(30);
+    return __aboutRow();
+  };
+  window.__aboutRow = () => {
+    const tx = (id) => { const e = document.getElementById(id); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; };
+    return { row: tx('fp-stream-row'), retry: tx('fp-stream-retry') };
+  };
   // the coach models and live pushes in call order: [kind, rev, payload]
   window.__pushes = () => (window.__fpShell ? __fpShell.calls.filter((c) => c[0] === 'coachLive' || (c[0] === 'model' && c[1] && c[1].screen === 'coach'))
     .map((c) => (c[0] === 'model' ? ['model', c[1].rev, JSON.parse(c[1].json)] : ['live', c[1].rev, JSON.parse(c[1].json).live, c[1].boot])) : []);
@@ -137,6 +175,7 @@ const pageBoot = (shell, extra) => {
   const o = Object.assign({ native: true, shell, seed: { kt_apikey: KEY, kt_coach_msgs: '[]' } }, extra || {});
   o.seed = Object.assign({ kt_apikey: KEY, kt_coach_msgs: '[]' }, (extra && extra.seed) || {});
   o.init = HELP + (o.init || '');
+  if (PAGE && (o.html === undefined || o.html === null)) o.html = PAGE;
   return boot(o);
 };
 // Hello answered (under a flag), the boot's morning card done; then coachCancel wrapped.
@@ -1121,6 +1160,295 @@ serial('two incomplete answers in a document latch it, and a streamed 200 whose 
     await landed(app);
     const o3 = await state(app);
     assert(o3.calls.length === 2 && o3.sent.length === 3 && o3.msgs.length === 6 && o3.msgs[5].content === 'Third time.' && !o3.msgs[5]._error, 'the third turn takes fetch and lands: ' + J([o3.calls.length, o3.sent.length, o3.msgs.slice(4)]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// ── An error event, a D3 retraction, a burst, the chat away ──────────────────────────────────────────────────────────
+serial('an error event inside a stream (overloaded after the first words): the live words are taken back, the turn waits as after a 529 and sends the same bytes again under a new attempt id, and the reply types out again from its start and lands as its last live push', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 40, error: { after: 3, status: 529, type: "overloaded_error", message: "Overloaded" } }, { chunk: 40, delay: 40 }];' });
+  try {
+    await ready(app);
+    await ev(app, () => window.__wrapTimers());
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    await send(app, 'How was my week?', 'v1');
+    await landed(app);
+    await app.page.waitForTimeout(200);
+    const o = await state(app), waits = await ev(app, () => __waits.slice());
+    assert(o.msgs.length === 2 && o.msgs[1].content === LONG && !o.msgs[1]._error, 'the reply landed whole: ' + J(o.msgs.map((m) => [m.role, m.content.length, m._error])));
+    assert(o.sent.length === 2 && o.sent[1].body === o.sent[0].body && J(waits) === '[2500]' && o.sent[1].at - o.sent[0].at >= 2500, 'as after a 529: a 2.5 s wait, then the same bytes again: ' + J([o.sent.length, waits, o.sent.map((s) => s.at)]));
+    assert(o.calls.length === 2 && o.calls[0].id !== o.calls[1].id && J(o.streams[0].answers) === J(['live', 'live', 'live', 'done:529']) && o.streams[1].answers.slice(-1)[0] === 'done:200',
+      'a new attempt id; the first ended on the error event\'s 529, the second on the reply: ' + J(o.streams));
+    assert(o.cancels.length === 0 && o.incomplete === 0 && o.latch === '', 'nothing cancelled, counted or latched: ' + J([o.cancels, o.incomplete, o.latch]));
+    const { t, exp, where } = await livePlaces(app, o.P, 0, [''].concat(prefixes('', LONG, 40)));
+    liveRules(o.P, t, '');
+    const z = where.indexOf(0), rest = where.slice(z + 1);
+    assert(z >= 1 && where.lastIndexOf(0) === z && where.slice(0, z).every((k, i) => k >= 1 && k <= 3 && (i === 0 || k > where[i - 1])), 'the first attempt\'s words grew, then were taken back (an empty body under the reply\'s id): ' + J(where));
+    assert(rest.length >= 2 && rest[0] <= 3 && rest.every((k, i) => k >= 1 && (i === 0 || k > rest[i - 1])) && rest[rest.length - 1] === exp.length - 1, 'the second attempt typed out from its start to the whole reply: ' + J(where));
+    const landedEntry = t.landing[2].messages[1];
+    assert(landedEntry.id === t.rid && J(t.lives[t.lives.length - 1][2]) === J(quietOf(landedEntry)), 'and landed as its last live push');
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('a D3 retraction (a live answer with texts []): the live words go (an empty body under the same id; after a tool round, back to that round\'s words, never empty), and the reply the shell then hands over is drawn at once and lands as the last live push', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 200, retract: 3 }, { chunk: 0 }, { chunk: 40, delay: 200, retract: 2 }];' });
+  try {
+    await ready(app);
+    await openChat(app);
+    // (1) one round
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await send(app, 'How was my week?', 'd1');
+    await landed(app);
+    await app.page.waitForTimeout(200);
+    let o = await state(app);
+    const texts = await ev(app, () => __fpShell.streams.map((s) => s.answers.filter((a) => a[0] === 'live').map((a) => a[1].texts.join('').length)));
+    assert(J(o.streams[0].answers) === J(['live', 'live', 'live', 'live', 'done:200']) && J(texts[0]) === '[40,80,120,0]', 'the shell: three steps of words, then texts [], then the reply: ' + J([o.streams[0].answers, texts[0]]));
+    let r = await livePlaces(app, o.P, 0, [''].concat(prefixes('', LONG, 40)));
+    liveRules(o.P, r.t, 'one round: ');
+    let z = r.where.indexOf(0);
+    assert(z >= 1 && z === r.where.length - 2 && r.where.slice(0, z).every((k, i) => k >= 1 && k <= 3 && (i === 0 || k > r.where[i - 1])) && r.where[z + 1] === r.exp.length - 1,
+      'one round: the words grew, went (an empty body), and the whole reply was drawn: ' + J(r.where));
+    let landedEntry = r.t.landing[2].messages[1];
+    assert(o.msgs[1].content === LONG && J(r.t.lives[r.t.lives.length - 1][2]) === J(quietOf(landedEntry)) && o.sent.length === 1 && o.cancels.length === 0 && o.incomplete === 0,
+      'one round: landed as the last live push; one request, nothing cancelled or counted: ' + J([o.sent.length, o.cancels, o.incomplete]));
+    // (2) after a tool round: the retraction leaves that round's words
+    const n0 = o.P.length;
+    await ev(app, (R) => { window.__sent.length = 0; window.__fetch(R); }, [ok([text('On it.'), { type: 'tool_use', id: 'tu1', name: 'save_profile', input: { goals: 'Strength' } }], 'tool_use'), ok([text(LONG)])]);
+    await send(app, 'remember I train for strength, and how was my week?', 'd2');
+    await landed(app);
+    await app.page.waitForTimeout(200);
+    o = await state(app);
+    r = await livePlaces(app, o.P, n0, ['On it.'].concat(prefixes('On it.\n\n', LONG, 40)), 2);
+    liveRules(o.P, r.t, 'after a tool round: ');
+    z = r.where.lastIndexOf(0);
+    assert(r.where[0] === 0 && z >= 2 && z === r.where.length - 2 && r.where.slice(1, z).every((k, i, a) => k >= 1 && k <= 2 && (i === 0 || k > a[i - 1])) && r.where[z + 1] === r.exp.length - 1,
+      'after a tool round: its words, the next round\'s under them, back to its words alone (never an empty body), then the whole reply: ' + J(r.where));
+    landedEntry = r.t.landing[2].messages[r.t.landing[2].messages.length - 1];
+    assert(o.msgs[o.msgs.length - 1].content === 'On it.\n\n' + LONG && landedEntry.pills.length === 1 && J(quietOf(Object.assign({}, landedEntry, { pills: [] }))) === J(r.t.lives[r.t.lives.length - 1][2]),
+      'after a tool round: landed as the last live push, with its pill: ' + J(landedEntry.pills));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('a burst of live answers is drawn at most once a frame: fifty and more answers on tasks of their own reach the chat in a few coachLive pushes, each the words so far, the last the whole reply', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = { chunk: 5 };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    const k = await ev(app, async () => {
+      let ticks = 0, on = true;
+      (function loop() { if (!on) return; ticks++; requestAnimationFrame(loop); })();
+      await new Promise((r) => requestAnimationFrame(r));
+      const k0 = ticks, t0 = performance.now();
+      await __fpShell.call('coach.send', { text: 'How was my week?', nonce: 'q1' });
+      while (coachLoading && performance.now() - t0 < 10000) await __hops(1);
+      const out = { ticks: ticks - k0, ms: performance.now() - t0 };
+      on = false;
+      return out;
+    });
+    await app.page.waitForTimeout(150);
+    const o = await state(app), answers = o.streams[0].answers.filter((a) => a === 'live').length;
+    const { t, exp, where } = await livePlaces(app, o.P, 0, prefixes('', LONG, 5));
+    liveRules(o.P, t, '');
+    assert(answers >= 50 && o.msgs[1].content === LONG, 'the shell sent the reply in ' + answers + ' live answers: ' + J(o.streams[0].answers.length));
+    assert(t.lives.length >= 1 && t.lives.length <= k.ticks + Math.floor(k.ms / 50) + 2 && t.lives.length < answers / 2,
+      'no more pushes than frames (and the one at the reply\'s end): ' + J({ pushes: t.lives.length, answers, frames: k.ticks, ms: Math.round(k.ms) }));
+    assert(where.every((x, i) => x >= 0 && (i === 0 || x > where[i - 1])) && where[where.length - 1] === exp.length - 1, 'each push the words so far, the last the whole reply: ' + J(where));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('the chat away under a typing reply (tabs63: Back to the hub, then Open Chat): nothing is pushed while it is down; presented again it opens on the loading model with liveId and gets the live row over the words so far at once; the reply lands as its last live push', async () => {
+  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = { chunk: 40, delay: 250 };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    await send(app, 'How was my week?', 'h1');
+    await typing(app, 2);
+    const away = await ev(app, async () => {
+      const a = await __fpShell.call('coach.back');
+      await __w(30);
+      const o = { a, shown: !!_fp.shown.coach, home: !!_fp.shown.coachHome, pushes: __pushes().length, answers: __fpShell.streams[0].answers.length };
+      await __until(() => __fpShell.streams[0].answers.length >= o.answers + 2, 5000);   // the reply keeps coming while the chat is down
+      await __w(80);
+      o.pushes2 = __pushes().length; o.answers2 = __fpShell.streams[0].answers.length; o.loading = coachLoading; o.text = _fpLiveText(_fpStream.turn);
+      return o;
+    });
+    assert(away.a.ok === true && !away.shown && away.home && away.loading, 'Back took the chat down under the reply, the hub up: ' + J(away));
+    assert(away.answers2 >= away.answers + 2 && away.pushes2 === away.pushes && away.text.length >= 160, 'while it is down no chat model and no coachLive goes, though the reply keeps coming: ' + J(away));
+    const back = await ev(app, async () => {
+      const n = __pushes().length;
+      const a = await __fpShell.call('coachHome.openChat');
+      await __w(120);
+      return { a, shown: !!_fp.shown.coach, n, after: __pushes().slice(n) };
+    });
+    const firstLive = back.after.find((p) => p[0] === 'live');
+    assert(back.a.ok === true && back.shown && back.after.length >= 2 && back.after[0][0] === 'model' && back.after[0][2].loading === true && typeof back.after[0][2].liveId === 'string' && firstLive,
+      'presented again: the loading model with liveId first, then a live push: ' + J(back.after.map((p) => [p[0], p[1]])));
+    await landed(app);
+    await app.page.waitForTimeout(250);
+    const o = await state(app);
+    const { t, exp, where } = await livePlaces(app, o.P, 0, prefixes('', LONG, 40));
+    liveRules(o.P, t, '');
+    const at = exp.indexOf(J(firstLive[2])), had = prefixes('', LONG, 40).indexOf(away.text);
+    assert(firstLive[2].id === t.rid && at >= had && had >= 3, 'that live push is the reply\'s row over the words so far (none of them lost while away): ' + J([at, had]));
+    assert(where.every((x) => x >= 0) && where[where.length - 1] === exp.length - 1 && J(t.lives[t.lives.length - 1][2]) === J(quietOf(t.landing[2].messages[1])), 'the reply landed as its last live push: ' + J(where));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// ── D12: setup's first turn keeps to its own generation ─────────────────────────────────────────────────────────────
+// Setup's first turn in flight, Stop, and the owner's answer at once (a newer turn); then the Stopped turn's request
+// answers. Until build 63's page its return ended the newer turn's loading state: Send showed for Stop, and a second
+// send ran two turns at once (FP135_ONLY='^D12' FP135_PAGE=<the page at bdadc1e> shows it failing there).
+async function d12(shell) {
+  const app = await pageBoot(shell, shell === 'none' ? {} : { init: 'window.__fpShellStream = { chunk: 0 };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [Object.assign({ hold: true }, ok([text('What are your goals?')])), Object.assign({ hold: true }, ok([text('How many days a week can you train?')]))]);
+    await openChat(app);
+    await ev(app, () => { startRoutineIntake(); });
+    await app.page.waitForFunction(() => coachLoading && intakeMode && window.__sent.length === 1 && Date.now() - _coachTurnAt >= 560, null, { timeout: 10000 });
+    const r = await ev(app, async () => {
+      const o = { native: !!(window._fp && _fp.shown && _fp.shown.coach), streamed: typeof _fpStream !== 'undefined' && !!_fpStream.turn };
+      coachStop();
+      o.sent = coachSend('Four days a week, in a full gym', { nonce: 'd12' }).ok;
+      __release();   // the Stopped turn's request answers (under the stream its attempt was cancelled, and that answer comes by itself)
+      await __w(200);
+      o.loading = coachLoading; o.requests = __sent.length;
+      const b = document.getElementById('coach-send');
+      o.slot = b ? b.getAttribute('aria-label') : null;
+      const again = coachSend('And one more thing', { nonce: 'd12b' });
+      o.second = again.ok ? 'sent' : again.error;
+      return o;
+    });
+    if (r.loading && r.second === 'busy') {
+      await ev(app, () => { __release(); });
+      await landed(app);
+    }
+    r.end = await ev(app, () => ({ msgs: __msgs().map((m) => m.content), requests: __sent.length, loading: coachLoading }));
+    r.errors = app.errors.slice();
+    return r;
+  } finally { await app.close(); }
+}
+serial('D12: a Stopped setup turn\'s return does not end a newer turn (it kept no generation of its own until build 63\'s page): after Stop and the owner\'s answer, the old request answering leaves the newer turn loading, Stop still in Send\'s place and a further send refused busy; under fetch (the web chat) and under the stream (coach63)', async () => {
+  for (const shell of ['none', 'coach63']) {
+    const r = await d12(shell), tag = shell + ': ';
+    assert(r.sent === true && (shell === 'none' ? !r.native && !r.streamed : r.native && r.streamed), tag + 'setup\'s turn was ' + (shell === 'none' ? 'the web chat\'s, through fetch' : 'the native chat\'s, streamed') + ': ' + J(r));
+    assert(r.loading === true, tag + 'the Stopped turn has returned and the newer turn is still loading: ' + J(r));
+    assert(r.second === 'busy' && (shell !== 'none' || r.slot === 'Stop the reply'), tag + 'so a further send is refused busy' + (shell === 'none' ? ' and Send\'s slot is still Stop' : '') + ': ' + J([r.second, r.slot]));
+    assert(r.requests === 2 && r.end.requests === 2 && r.end.loading === false
+      && J(r.end.msgs) === J(['I want to generate my training programme.', 'Stopped.', 'Four days a week, in a full gym', 'How many days a week can you train?']),
+      tag + 'two requests in all, and the newer turn\'s reply landed once: ' + J(r.end));
+    assert(r.errors.length === 0, tag + 'no page errors: ' + r.errors.join(' | '));
+  }
+});
+
+// ── The key (D9) ─────────────────────────────────────────────────────────────────────────────────────────────────────
+serial('the key rides only in coachFetch\'s x-api-key header (the stand-in API saw it on every request) and is nowhere else after a tool round, a Stop, a 401, a broken stream, a refusal and About: not in the mock\'s records (redacted), coachLive, a model, the shell\'s log, _fpLog, kt_wch_log or any other key of either storage, _fp, _fpStream, the DOM or the console', async () => {
+  const lines = [];
+  const STREAMS = [{ chunk: 0 }, { chunk: 40, delay: 20 }, { chunk: 40, delay: 150 }, {}, { chunk: 40, delay: 20, reject: { after: 2, message: 'gone' } }, { refuse: 'bad' }];
+  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = ' + J(STREAMS) + ';' });
+  app.page.on('console', (m) => lines.push(m.text()));
+  try {
+    await ready(app);
+    await ev(app, () => { window.__keyLogs = __logs(); });
+    await ev(app, (R) => window.__fetch(R), [ok([text('On it.'), { type: 'tool_use', id: 'tu1', name: 'save_profile', input: { goals: 'Strength' } }], 'tool_use'), ok([text(LONG)]),
+      ok([text(LONG)]), err(401, 'authentication_error', 'invalid x-api-key'), ok([text(LONG)]), ok([text('Whole.')])]);
+    await openChat(app);
+    await send(app, 'remember I train for strength, and how was my week?', 'y1');   // a tool round, then the reply
+    await landed(app);
+    await send(app, 'and the week before?', 'y2');   // Stopped as it types
+    await typing(app, 2, 2);
+    await stopNow(app);
+    await app.page.waitForTimeout(150);
+    await ev(app, () => __fpShell.call('coach.retry'));   // Try again: a 401
+    await landed(app);
+    await send(app, 'once more', 'y3');   // the stream breaks after its first words
+    await landed(app);
+    await send(app, 'and again', 'y4');   // refused: the page's own fetch, and the latch
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const about = await ev(app, () => __about());
+    const o = await state(app);
+    const how = await ev(app, ({ P, KEY }) => {
+      const out = { leaks: __leaks(P, window.__keyLogs), logs: window.__keyLogs.length };
+      // the scan sees a piece where one is: planted, found, removed
+      sessionStorage.setItem('__plant', 'x' + P[3] + 'y'); out.planted = __leaks(P, window.__keyLogs); sessionStorage.removeItem('__plant');
+      out.heads = __fpShell.of('coachFetch').map((c) => Object.keys(c.headers).sort().join(',') + ' ' + c.headers['x-api-key']);
+      out.keyed = __fpShell.streams.map((s) => s.keyed);
+      out.sentKeys = __sent.map((s) => s.headers['x-api-key'] === KEY);
+      out.elsewhere = __sent.map((s) => P.some((p) => s.body.indexOf(p) >= 0 || s.url.indexOf(p) >= 0 || Object.keys(s.headers).some((h) => h !== 'x-api-key' && String(s.headers[h]).indexOf(p) >= 0)));
+      out.wch = localStorage.getItem('kt_wch_log') !== null; out.err = localStorage.getItem('kt_err_log') !== null;
+      return out;
+    }, { P: PIECES, KEY });
+    // what the document went through
+    assert(o.calls.length === 6 && o.sent.length === 6 && o.latch === 'bad' && o.incomplete === 1 && o.cancels.length === 2, 'six attempts through coachFetch, six requests, a Stop, a broken stream and a refusal: ' + J([o.calls.length, o.sent.length, o.latch, o.incomplete, o.cancels.length]));
+    assert(o.msgs.some((m) => m._errKind === 'key') && o.msgs.some((m) => m.content === UNREAD) && o.msgs[o.msgs.length - 1].content === 'Whole.' && about.row && /Off this launch/.test(about.row),
+      'the key\'s error, the could-not-read note, the last reply, About read: ' + J([o.msgs.map((m) => m.content.slice(0, 30)), about]));
+    // where the key is
+    assert(how.keyed.length === 6 && how.keyed.every(Boolean) && how.sentKeys.length === 6 && how.sentKeys.every(Boolean), 'every coachFetch carried the key in its headers, and the stand-in API saw it on every request: ' + J([how.keyed, how.sentKeys]));
+    assert(how.heads.every((h) => /^(anthropic-beta,)?anthropic-dangerous-direct-browser-access,anthropic-version,content-type,x-api-key \[redacted\]$/.test(h)), 'the headers are fetch\'s own, the key under x-api-key (redacted in the mock\'s record): ' + J(how.heads));
+    assert(!how.elsewhere.some(Boolean), 'no request carries it in its url, its body or another header');
+    // and where it is not
+    assert(J(how.planted) === '["sessionStorage"]', 'the scan finds a planted piece: ' + J(how.planted));
+    assert(J(how.leaks) === '[]', 'the key is nowhere else: ' + J(how.leaks));
+    assert(how.logs >= 3 && how.wch, 'the scan read the page\'s log lines (' + how.logs + ') and kt_wch_log: ' + J([how.logs, how.wch, how.err]));
+    assert(!lines.some((l) => PIECES.some((p) => l.indexOf(p) >= 0)), 'no console line carries it (' + lines.length + ' lines)');
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// ── About > Native Coach > Typing replies (D8), beyond the walk's rows ───────────────────────────────────────────────
+serial('About > Typing replies under 63\'s binary: Off after a crash with "Try typing replies again" (reset {screen:\'stream\'} once, then Back from the next launch); Off with no reason the page knows; Off for the native Coach before the shell\'s own reason; Off this launch once the document fell back', async () => {
+  const CRASH = 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "crashes", canReset: true }];';
+  // (1) a crash verdict, cleared from the sheet
+  let app = await pageBoot('off63', { init: CRASH });
+  try {
+    await ready(app);
+    const a = await ev(app, () => __about());
+    assert(a.row === 'Typing replies Off: the app closed while a reply was typing out Off' && a.retry === 'Try typing replies again Back from the next launch ›', 'after a crash: Off with its reason, and the way back: ' + J(a));
+    const b = await ev(app, async () => {
+      document.getElementById('fp-stream-retry').click();
+      await __until(() => __fpShell.of('reset').length >= 1 && !document.getElementById('fp-stream-retry'), 4000);
+      await __w(60);
+      const t = document.getElementById('toast');
+      return Object.assign(__aboutRow(), { resets: __fpShell.of('reset'), toast: (t && t.textContent) || '', toasts: __fpShell.of('toast').map((x) => x.text) });
+    });
+    assert(J(b.resets) === J([{ screen: 'stream' }]) && b.row === 'Typing replies Back from the next launch Off' && b.retry === null, 'Try again: one reset of stream, then back from the next launch: ' + J(b));
+    assert((b.toast + ' ' + b.toasts.join(' ')).indexOf('Typing replies are back from the next launch') >= 0, 'and a toast says so: ' + J([b.toast, b.toasts]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+  // (2) a reason this page has no words for; (3) the native Coach off on this iPhone comes before the shell's reason
+  for (const [label, opts, row, retry] of [
+    ['a reason the page does not know', { init: 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "unavailable", canReset: false }];' }, 'Typing replies Off Off', null],
+    ['the native Coach off, and a crash verdict', { init: CRASH, seed: { kt_native_off: '1' } }, 'Typing replies Off: the native Coach is off Off', 'Try typing replies again Back from the next launch ›'],
+  ]) {
+    app = await pageBoot('off63', opts);
+    try {
+      await ready(app);
+      const a = await ev(app, () => __about());
+      assert(a.row === row && a.retry === retry, label + ': ' + J(a));
+      assert(app.errors.length === 0, label + ': no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+  // (4) the document fell back
+  app = await pageBoot('coach63', { init: 'window.__fpShellStream = { refuse: "off" };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text('Whole.')])]);
+    await openChat(app);
+    const before = await ev(app, () => __about());
+    await openChat(app);
+    await send(app, 'hello', 'a1');
+    await landed(app);
+    const after = await ev(app, () => __about());
+    assert(before.row === 'Typing replies On · replies type out as the coach writes them On' && before.retry === null, 'On before the refusal: ' + J(before));
+    assert(after.row === 'Typing replies Off this launch: replies come in one piece · back from the next launch Off' && after.retry === null, 'Off this launch after it: ' + J(after));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
