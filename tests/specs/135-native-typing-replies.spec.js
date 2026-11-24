@@ -658,3 +658,225 @@ serial('the live reply across rounds: a tool round\'s words stay as the next rou
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
+
+// ── Stop (D5) ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// The k-th attempt of the document has given n live answers, and its turn is past its first half second (from then a
+// Stop is taken).
+const typing = (app, n, k) => app.page.waitForFunction((a) => {
+  const s = __fpShell.streams[a.k];
+  return !!s && s.answers.filter((x) => x[0] === 'live').length >= a.n && Date.now() - _coachTurnAt >= 560;
+}, { n, k: k || 0 }, { timeout: 15000 });
+// Stop as the native chat sends it, with what the page held at that instant.
+const stopNow = (app, how) => ev(app, async (how) => {
+  const T = _fpStream.turn;
+  const o = { g0: _coachGen, t0: performance.now(), rid: T && T.rid, at: T && T.at, liveText: T ? _fpLiveText(T).trim() : null };
+  if (how === 'clear') clearCoachHistory(); else o.a = await __fpShell.call('coach.stop');
+  o.g1 = _coachGen; o.loading = coachLoading; o.turn = _fpStream.turn; o.n = coachMessages.length;
+  return o;
+}, how || 'stop');
+// What the page and the shell's mock hold once a Stop (at the mock's time t0) has settled.
+const afterStop = (app, t0) => ev(app, (t0) => ({
+  cancels: __cancels.slice(), msgs: __msgs(), mids: coachMessages.map((m) => m._mid || null), ats: coachMessages.map((m) => m.at || null),
+  stored: localStorage.getItem('kt_coach_msgs'), livesAfter: __fpShell.lives().filter((l) => l.at > t0).length,
+  streams: __fpShell.streams.map((s) => ({ id: s.id, cancelled: s.cancelled, final: s.final,
+    after: s.answers.filter((a) => a[2] > t0).map((a) => a[0] + (a[1] && a[1].reason ? ':' + a[1].reason : '')) })),
+  open: __fpShell.open(), loading: coachLoading, P: __pushes(), sent: __sent.map((s) => s.body), profile: JSON.stringify(getProfile()),
+  turn: _fpStream.turn, att: _fpStream.att, latch: _fpStream.latch,
+}), t0);
+const CHIPPED = '%%type: Run analysis\n%%action: Set goal pace 8:05 | Set my run goal pace to 8:05/km\n' + LONG;
+const STOPPED = { content: 'Stopped.', _local: true, _stopped: true, _error: false };
+const isNote = (m, want) => m && m.role === 'assistant' && Object.keys(want).every((k) => m[k] === want[k]);
+
+serial('Stop (coach63): one coachCancel, after the generation moved; what was written stays as the reply cut short (_partial, the reserved id, its first words\' time, drawn as its live row was, no chips), ahead of Stopped., stored; live answers still on their way change nothing; Try again replaces it and sends again from the owner\'s message', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150, late: 2 }, { chunk: 0 }];' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(CHIPPED)]), ok([text('Second time round.')])]);
+    await openChat(app);
+    await send(app, 'How was my run?', 's1');
+    await typing(app, 4);   // 160 characters in: past the %%action line
+    const st = await stopNow(app);
+    await app.page.waitForTimeout(250);
+    const o = await afterStop(app, st.t0);
+    assert(st.a && st.a.ok === true && st.g1 === st.g0 + 1 && st.loading === false && st.turn === null, 'coach.stop took: the generation moved, nothing loading, no turn: ' + J(st));
+    assert(o.cancels.length === 1 && o.cancels[0].id === o.streams[0].id && o.cancels[0].gen === st.g0 + 1,
+      'one coachCancel, for the open attempt, sent after the generation moved: ' + J([o.cancels, st.g0, o.streams[0].id]));
+    assert(o.streams[0].cancelled && o.streams[0].final && J(o.streams[0].after) === J(['live', 'live', 'fail:cancelled']) && o.open.length === 0,
+      'the shell ended the attempt: two live answers that were on their way, then cancelled: ' + J(o.streams));
+    assert(o.livesAfter === 0, 'no coachLive after the Stop (the late answers drew nothing): ' + o.livesAfter);
+    // the reply cut short
+    const part = o.msgs[1], known = prefixes('', CHIPPED, 40).map((x) => x.trim());
+    assert(o.msgs.length === 3 && part.role === 'assistant' && part._partial === 1 && !part._local && !part._error && !part._stopped && part._tools === null,
+      'the owner\'s words, the reply cut short, the note: ' + J(o.msgs));
+    assert(part.content && part.content === st.liveText && known.indexOf(part.content) >= 3, 'its words are what the coach had written at the Stop: ' + J([part.content, st.liveText]));
+    assert(o.mids[1] === st.rid && typeof st.at === 'number' && o.ats[1] === st.at, 'under the reserved id, at its first words\' time: ' + J([o.mids, st.rid, o.ats, st.at]));
+    assert(isNote(o.msgs[2], STOPPED), 'then Stopped.: ' + J(o.msgs[2]));
+    const stored = JSON.parse(o.stored);
+    assert(stored.length === 3 && J(Object.keys(stored[1]).sort()) === J(['_partial', 'at', 'content', 'role']) && stored[1]._partial === 1 && stored[1].content === part.content && stored[1].at === st.at
+      && stored[2]._local === true && stored[2]._stopped === true,
+      'stored as cut short (its id stays in memory): ' + J(stored.slice(1)));
+    // the model the Stop pushed: the reply drawn exactly as its live row was, no chips, no pills; Try again on the note
+    const t = turnOf(o.P);
+    const m = t.landing && t.landing[2];
+    assert(m && m.loading === false && !('liveId' in m) && m.messages.length === 3 && t.models.every((p) => p[2].liveId === st.rid), 'the Stop\'s model: not loading, no liveId, three messages: ' + J(m && [m.loading, m.liveId, m.messages.length]));
+    const [asLive] = await entriesFor(app, [part.content], st.rid, st.at, 0);
+    const chips = await ev(app, () => _coachMsgModel(coachMessages[1], _ymdLocal(new Date(coachMessages[0].at)), false).body.actions.length);
+    assert(J(m.messages[1]) === asLive && m.messages[1].body.actions.length === 0 && chips === 1 && m.messages[1].pills.length === 0,
+      'the reply cut short is its live row\'s own entry: no chips (its words hold an action), no pills: ' + firstDiff(J(m.messages[1]), asLive) + ' ' + chips);
+    assert(m.messages[2].stopped === true && m.messages[2].chip === 'retry' && m.messages[1].chip === null, 'Try again sits on the note: ' + J(m.messages.map((x) => x.chip)));
+    // Try again
+    const n0 = o.P.length;
+    const r = await ev(app, () => __fpShell.call('coach.retry'));
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const again = await afterStop(app, st.t0);
+    assert(r.ok === true && again.msgs.length === 2 && again.msgs[1].content === 'Second time round.' && !again.msgs[1]._partial && again.msgs[0].role === 'user',
+      'Try again: the reply cut short and its note are gone, the new reply in their place: ' + J([r, again.msgs]));
+    assert(again.sent.length === 2 && J(JSON.parse(again.sent[1]).messages) === J(JSON.parse(again.sent[0]).messages),
+      'sent again from the owner\'s message (no cut reply, no bridge turn): ' + J(JSON.parse(again.sent[1] || '{}').messages));
+    assert(again.mids[1] && again.mids[1] !== st.rid && again.streams.length === 2 && again.streams[1].id !== again.streams[0].id && again.cancels.length === 1 && again.stored.indexOf('_partial') < 0,
+      'a new reply id and a new attempt id; nothing more cancelled; no _partial stored: ' + J([again.mids, again.streams.map((s) => s.id), again.cancels.length]));
+    const t2 = turnOf(again.P, n0);
+    liveRules(again.P, t2, 'Try again: ');
+    assert(!t2.landing[2].messages.some((x) => x.id === st.rid), 'Try again: the landed conversation holds no message under the cut reply\'s id');
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('Stop before any words keeps no reply: a stream that has answered nothing, and one whose only text is blank, leave Stopped. alone (never a blank reply)', async () => {
+  for (const [label, cfg, reply, lives] of [['nothing yet', { hang: true }, 'Never seen.', 0], ['blank text only', { chunk: 3, hang: 1 }, '\n\n  Then the words.', 1]]) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = ' + J(cfg) + ';' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text(reply)])]);
+      await openChat(app);
+      await send(app, 'How was my week?', 'b1');
+      await typing(app, lives);
+      await app.page.waitForTimeout(120);
+      const st = await stopNow(app);
+      await app.page.waitForTimeout(200);
+      const o = await afterStop(app, st.t0);
+      const tag = label + ': ';
+      assert(st.a && st.a.ok === true && st.liveText === '', tag + 'coach.stop took with no words written: ' + J(st));
+      assert(o.msgs.length === 2 && o.msgs[0].role === 'user' && isNote(o.msgs[1], STOPPED) && !o.msgs.some((x) => x._partial) && o.stored.indexOf('_partial') < 0,
+        tag + 'the owner\'s words and Stopped., no reply cut short: ' + J(o.msgs));
+      assert(o.cancels.length === 1 && o.cancels[0].gen === st.g0 + 1 && o.streams[0].cancelled && o.streams[0].final && o.open.length === 0, tag + 'one coachCancel, the attempt ended: ' + J([o.cancels, o.streams]));
+      const t = turnOf(o.P);
+      assert(t.landing && !('liveId' in t.landing[2]) && t.landing[2].messages.length === 2 && t.landing[2].messages[1].chip === 'retry' && o.livesAfter === 0,
+        tag + 'the Stop\'s model: two messages, Try again, no liveId; nothing live after: ' + J(t.landing && t.landing[2].messages.map((x) => [x.role, x.chip])));
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+serial('Stop after a tool round (tabs63): the words of both rounds stay as the reply cut short, without pills; the tool rides in the note (Stopped. Changes made before the stop are kept:), which offers no Try again; the change stays applied', async () => {
+  const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = [{ chunk: 0 }, { chunk: 40, delay: 150 }];' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text('On it.'), { type: 'tool_use', id: 'tu1', name: 'save_profile', input: { goals: 'Strength' } }], 'tool_use'), ok([text(LONG)])]);
+    await openChat(app);
+    await send(app, 'remember I train for strength, and how was my week?', 't1');
+    await typing(app, 2, 1);
+    const st = await stopNow(app);
+    await app.page.waitForTimeout(250);
+    const o = await afterStop(app, st.t0);
+    const part = o.msgs[1], note = o.msgs[2], known = prefixes('On it.\n\n', LONG, 40).map((x) => x.trim());
+    assert(st.a && st.a.ok === true && o.msgs.length === 3 && part._partial === 1 && part._tools === null && part.content === st.liveText && known.indexOf(part.content) >= 1,
+      'the reply cut short holds the first round\'s words and the second\'s so far, and no tools: ' + J([st.a, o.msgs]));
+    assert(o.mids[1] === st.rid && o.ats[1] === st.at, 'under the reserved id, at its first words\' time: ' + J([o.mids, st.rid]));
+    assert(isNote(note, { content: 'Stopped. Changes made before the stop are kept:', _local: true, _stopped: false }) && J(note._tools.map((x) => x.name)) === '["save_profile"]',
+      'the note carries the tool that ran: ' + J(note));
+    assert(JSON.parse(o.profile).goals === 'Strength', 'the change stays applied: ' + o.profile);
+    assert(o.cancels.length === 1 && o.cancels[0].id === o.streams[1].id && o.cancels[0].gen === st.g0 + 1 && o.streams[0].final && !o.streams[0].cancelled && o.streams[1].cancelled,
+      'one coachCancel, for the second round\'s attempt: ' + J([o.cancels, o.streams]));
+    const t = turnOf(o.P), m = t.landing && t.landing[2];
+    assert(m && !('liveId' in m) && m.messages.length === 3 && m.messages[1].id === st.rid && m.messages[1].pills.length === 0 && m.messages[2].pills.length === 1
+      && m.messages[2].local === true && m.messages[2].chip === null && m.running.length === 0,
+      'the Stop\'s model: the reply without pills, the note with the pill and no Try again: ' + J(m && m.messages.map((x) => [x.id, x.pills.length, x.chip])));
+    assert(o.livesAfter === 0 && app.errors.length === 0, 'nothing live after the Stop; no page errors: ' + J([o.livesAfter, app.errors]));
+  } finally { await app.close(); }
+});
+
+serial('a Stop inside the turn\'s first half second is refused (just-sent): no coachCancel, the reply types on and lands whole', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = { chunk: 40, delay: 40 };' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    const r = await ev(app, async () => {
+      const a = await __fpShell.call('coach.send', { text: 'How was my week?', nonce: 'e1' });
+      await __w(120);   // the second tap of a double tap
+      const b = await __fpShell.call('coach.stop');
+      return { a, b, loading: coachLoading, gen: _coachGen };
+    });
+    assert(r.a.ok === true && J(r.b) === J({ ok: false, error: 'just-sent' }) && r.loading === true, 'coach.stop inside the first half second answers just-sent, the turn still loading: ' + J(r));
+    await landed(app);
+    await app.page.waitForTimeout(200);
+    const o = await afterStop(app, 0);
+    assert(o.cancels.length === 0 && o.streams.length === 1 && o.streams[0].final && !o.streams[0].cancelled, 'no coachCancel, the attempt ran to its end: ' + J([o.cancels, o.streams.map((s) => [s.cancelled, s.final])]));
+    assert(o.msgs.length === 2 && o.msgs[1].content === LONG && !o.msgs[1]._partial && !o.msgs.some((x) => x._stopped), 'the reply landed whole, no note: ' + J(o.msgs.map((x) => [x.role, x.content.length, x._partial, x._stopped])));
+    const P = o.P, t = turnOf(P);
+    liveRules(P, t, '');
+    assert(t.lives.length >= 3 && (await ev(app, (g) => _coachGen === g, r.gen)), 'the reply typed on in steps, in the same generation: ' + t.lives.length);
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('Clear chat under a reply that is typing: one coachCancel after the generation moved, the conversation empty, nothing kept or stored, and what the attempt still answers changes nothing; the next turn streams as usual', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150, late: 2 }, { chunk: 0 }];' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text('Fresh start.')])]);
+    await openChat(app);
+    await send(app, 'How was my week?', 'c1');
+    await typing(app, 3);
+    const st = await stopNow(app, 'clear');
+    await app.page.waitForTimeout(250);
+    const o = await afterStop(app, st.t0);
+    assert(st.g1 === st.g0 + 1 && st.n === 0 && st.loading === false && st.turn === null && st.liveText, 'Clear chat moved the generation and emptied the chat under live words: ' + J(st));
+    assert(o.cancels.length === 1 && o.cancels[0].id === o.streams[0].id && o.cancels[0].gen === st.g0 + 1, 'one coachCancel, after the generation moved: ' + J([o.cancels, st.g0]));
+    assert(J(o.streams[0].after) === J(['live', 'live', 'fail:cancelled']) && o.open.length === 0 && o.livesAfter === 0, 'the attempt ended; its late answers drew nothing: ' + J([o.streams, o.livesAfter]));
+    assert(o.msgs.length === 0 && o.stored === null && o.loading === false, 'no message kept or stored: ' + J([o.msgs, o.stored, o.loading]));
+    const idle = o.P.filter((p) => p[0] === 'model' && !p[2].loading), last = idle[idle.length - 1][2];
+    assert(last.messages.length === 0 && !('liveId' in last) && last.empty, 'the chat\'s model is the empty chat: ' + J([last.messages.length, last.liveId, !!last.empty]));
+    // the next turn
+    await send(app, 'Starting over: how was my week?', 'c2');
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const o2 = await afterStop(app, st.t0);
+    assert(o2.msgs.length === 2 && o2.msgs[1].content === 'Fresh start.' && o2.streams.length === 2 && o2.streams[1].final && !o2.streams[1].cancelled && o2.cancels.length === 1 && o2.latch === '',
+      'the next turn streams and lands: ' + J([o2.msgs, o2.streams, o2.cancels.length, o2.latch]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('a reply Stop cut short in the web chat (the native chat off later, or a 62 phone): no chips though its words hold an action, Try again replaces it through fetch, and it is stored as cut short', async () => {
+  const at = Date.now() - 60000;
+  const msgs = (partial) => J([{ role: 'user', content: 'How was my run?', at }, Object.assign({ role: 'assistant', content: CHIPPED.slice(0, 200), at: at + 1000 }, partial ? { _partial: 1 } : {}),
+    { role: 'assistant', content: 'Stopped.', _local: true, _stopped: true, at: at + 2000 }]);
+  const chipsOf = (app) => ev(app, () => ({ chips: document.querySelectorAll('#screen .kt-cmb-actions button').length, retry: document.querySelectorAll('#screen .kt-chat-retry button').length,
+    cmb: document.querySelectorAll('#screen .kt-cmb').length }));
+  let app = await pageBoot('none', { seed: { kt_coach_msgs: msgs(false) } });
+  try {
+    await ready(app);
+    await openChat(app);
+    const c = await chipsOf(app);
+    assert(c.chips === 1 && c.retry === 1 && c.cmb === 1, 'the control: the same reply not marked cut short offers its chip: ' + J(c));
+  } finally { await app.close(); }
+  app = await pageBoot('none', { seed: { kt_coach_msgs: msgs(true) } });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text('Fresh answer.')])]);
+    await openChat(app);
+    const c = await chipsOf(app);
+    assert(c.chips === 0 && c.retry === 1 && c.cmb === 1, 'cut short: drawn, with Try again and no chip: ' + J(c));
+    const kept = await ev(app, () => { saveCoachHistory(); return JSON.parse(localStorage.getItem('kt_coach_msgs')).map((m) => m._partial || 0); });
+    assert(J(kept) === '[0,1,0]', 'saved again as cut short: ' + J(kept));
+    await ev(app, () => document.querySelector('#screen .kt-chat-retry button').click());
+    await landed(app);
+    const o = await ev(app, () => ({ msgs: __msgs(), sent: __sent.map((s) => JSON.parse(s.body).messages) }));
+    assert(o.msgs.length === 2 && o.msgs[1].content === 'Fresh answer.' && !o.msgs[1]._partial && o.sent.length === 1 && J(o.sent[0]) === J([{ role: 'user', content: 'How was my run?' }]),
+      'Try again: one request, from the owner\'s message alone, and the new reply in the cut one\'s place: ' + J(o));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
