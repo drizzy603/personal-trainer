@@ -34,8 +34,9 @@
 //   response.", no resend; two in a document (a streamed 200 whose body is no JSON counts) latch.
 // - An error event inside a stream (a 529 done after live text) retracts the live text and retries as a 529 does, a
 //   new attempt id; a D3 retraction (texts []) is drawn (an empty body, or the earlier round's words) and the reply
-//   lands as the last live push. A burst of live answers is pushed at most once a frame. A chat taken down under a
-//   typing reply gets nothing; presented again it gets the live row at once.
+//   lands as the last live push. A burst of live answers is pushed at most once a frame; an answer whose seq is not
+//   above the last one taken is dropped. A chat taken down under a typing reply gets nothing; presented again it gets
+//   the live row at once.
 // - D12: a Stopped setup turn's return no longer ends a newer turn (coachLoading stays on; fails on the page before
 //   build 63: FP135_PAGE), under fetch and under the stream.
 // - The key: in every coachFetch's headers (the stub saw it there), nowhere else: not in the mock's records (redacted),
@@ -1251,6 +1252,33 @@ serial('a burst of live answers is drawn at most once a frame: fifty and more an
       'no more pushes than frames (and the one at the reply\'s end): ' + J({ pushes: t.lives.length, answers, frames: k.ticks, ms: Math.round(k.ms) }));
     assert(where.every((x, i) => x >= 0 && (i === 0 || x > where[i - 1])) && where[where.length - 1] === exp.length - 1, 'each push the words so far, the last the whole reply: ' + J(where));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('live answers that cross on their way (a seq not above the last one taken) are dropped: the row never steps back to older words', async () => {
+  const app = await pageBoot('coach63', {});
+  try {
+    await ready(app);
+    await openChat(app);
+    // a shell whose answers cross: seq 2, then 1 (late), then 2 again, then 3, then the reply
+    await ev(app, (reply) => {
+      Capacitor.Plugins.TrovoShell.coachFetch = function (a, cb) {
+        const steps = [{ t: 'live', id: a.id, seq: 2, texts: ['Hello there'] }, { t: 'live', id: a.id, seq: 1, texts: ['Hello'] }, { t: 'live', id: a.id, seq: 2, texts: ['Hell'] },
+          { t: 'live', id: a.id, seq: 3, texts: ['Hello there, friend'] }, { t: 'done', id: a.id, status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(reply) }];
+        let i = 0;
+        const next = () => { cb(steps[i++]); if (i < steps.length) setTimeout(next, 120); };
+        setTimeout(next, 120);
+        return 'cb1';
+      };
+    }, ok([text('Hello there, friend.')]).body);
+    await send(app, 'hi', 'x9');
+    await landed(app);
+    await app.page.waitForTimeout(200);
+    const P = await ev(app, () => __pushes());
+    const { t, where } = await livePlaces(app, P, 0, ['Hello', 'Hell', 'Hello there', 'Hello there, friend', 'Hello there, friend.']);
+    liveRules(P, t, '');
+    assert(J(where) === '[2,3,4]', 'the row grew (Hello there; Hello there, friend; the reply) and never showed the late answers\' older words: ' + J([where, t.lives.map((p) => p[2].body)]));
+    assert((await ev(app, () => coachMessages[coachMessages.length - 1].content)) === 'Hello there, friend.' && app.errors.length === 0, 'the reply landed; no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
 
