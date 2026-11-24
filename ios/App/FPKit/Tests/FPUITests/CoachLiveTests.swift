@@ -480,3 +480,282 @@ final class CoachLiveTests: XCTestCase {
     }
 }
 #endif
+
+#if os(iOS)
+/// The reply being written in the real chat (build 63, DESIGN section 3): the store's chat hosted in a window as
+/// ScreenHost hosts it, its scroll view read both through the chat's own measure and from UIKit. The growth rule (the
+/// end followed while the reply's top is below the header, then its start pinned; a reader who scrolled never moved),
+/// the landing of a reply that was written in view (nothing moves: not for the dots that go, not for a PLAN CHANGES
+/// card that comes), and the words taken back.
+@MainActor
+final class ChatLiveScrollTests: XCTestCase {
+    private var window: UIWindow!
+    private var store: CoachStore!
+    private var rev = 0
+
+    override func setUp() async throws {
+        store = CoachStore(draft: CoachComposerDraft(defaults: nil))
+        store.hooks.ask = { _, done in done(.answered(.done(IntentReply(json: ["ok": true])))) }
+        rev = 0
+        let root = CoachScreenRoot(store: store, overlay: ShellOverlay(), headerBottom: { _ in })
+            .environment(\.dynamicTypeSize, .large)
+        let host = UIHostingController(rootView: root)
+        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { window.windowScene = scene }
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+    }
+
+    override func tearDown() async throws {
+        window?.isHidden = true
+        window = nil
+        store = nil
+    }
+
+    // MARK: Helpers
+
+    private func next() -> Int {
+        rev += 1
+        return rev
+    }
+
+    /// `n` paragraphs of a reply (each one line at this width).
+    private func lines(_ n: Int) -> String {
+        (1 ... max(1, n)).map { "Line \($0) of the reply the coach is writing." }.joined(separator: "\n")
+    }
+
+    /// The conversation's scroll view (the tallest vertical one that is no text view).
+    private func scrollView() -> UIScrollView? {
+        var best: UIScrollView?
+        func walk(_ v: UIView) {
+            if let s = v as? UIScrollView, !(s is UITextView), s.contentSize.width <= s.bounds.width + 1,
+               s.bounds.height > (best?.bounds.height ?? 0) { best = s }
+            v.subviews.forEach(walk)
+        }
+        if let v = window.rootViewController?.view { walk(v) }
+        return best
+    }
+
+    private struct Place: CustomStringConvertible {
+        /// The chat's own measure: the conversation's end below the scroll view's bottom edge, the live (or landed)
+        /// reply's mark from its top edge, the conversation's height.
+        var endGap: CGFloat
+        var mark: CGFloat?
+        var height: CGFloat
+        var viewport: CGFloat
+        /// UIKit's: the scroll view's offset and how far it is from its last one.
+        var offset: CGFloat
+        var fromEnd: CGFloat
+
+        var description: String {
+            "endGap \(Int(endGap)) mark \(mark.map { "\(Int($0))" } ?? "-") height \(Int(height)) viewport \(Int(viewport)) offset \(Int(offset)) fromEnd \(Int(fromEnd))"
+        }
+    }
+
+    private func place(file: StaticString = #filePath, line: UInt = #line) throws -> Place {
+        let m = try XCTUnwrap(store.live.scroll, "the chat has measured its scroll view", file: file, line: line)
+        let s = try XCTUnwrap(scrollView(), "the conversation's scroll view", file: file, line: line)
+        let inset = s.adjustedContentInset
+        let most = max(-inset.top, s.contentSize.height + inset.bottom - s.bounds.height)
+        return Place(endGap: try XCTUnwrap(m.end) - (try XCTUnwrap(m.viewport)), mark: m.mark, height: try XCTUnwrap(m.height),
+                     viewport: try XCTUnwrap(m.viewport), offset: s.contentOffset.y, fromEnd: most - s.contentOffset.y)
+    }
+
+    /// The reader scrolls the conversation to `y`, as a finger's drag reaches its scroll view: the move between the drag's
+    /// own callbacks (ShellProbe's `scroll` step does the same; an offset set behind the scroll view's back is not a
+    /// scroll SwiftUI knows of).
+    private func drag(to y: CGFloat) throws {
+        let s = try XCTUnwrap(scrollView())
+        let d = s.delegate
+        d?.scrollViewWillBeginDragging?(s)
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: y), animated: false)
+        d?.scrollViewDidScroll?(s)
+        var target = s.contentOffset
+        withUnsafeMutablePointer(to: &target) { d?.scrollViewWillEndDragging?(s, withVelocity: .zero, targetContentOffset: $0) }
+        d?.scrollViewDidEndDragging?(s, willDecelerate: false)
+    }
+
+    /// Lets SwiftUI lay out, measure and scroll: until the chat's measure and the scroll view's offset have stood still
+    /// for five turns of 20 ms (at most 3 s).
+    private func settle() async throws {
+        var last: (ChatScroll?, CGFloat?) = (nil, nil)
+        var still = 0
+        for _ in 0 ..< 150 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+            let now = (store.live.scroll, scrollView()?.contentOffset.y)
+            still = now.0 == last.0 && now.1 == last.1 && now.0 != nil ? still + 1 : 0
+            last = now
+            if still >= 5 { return }
+        }
+    }
+
+    /// A streaming turn opens: the conversation at its end, Thinking under the owner's question.
+    private func open(running: [Pill] = []) async throws {
+        XCTAssertTrue(store.apply(try LiveFixtures.turn(rev: next(), running: running)))
+        try await settle()
+        let p = try place()
+        XCTAssertEqual(p.endGap, 0, accuracy: 1, "the chat opens at its end: \(p)")
+        XCTAssertEqual(p.fromEnd, 0, accuracy: 1, "\(p)")
+        XCTAssertNil(p.mark, "no words yet")
+        XCTAssertGreaterThan(p.height, p.viewport + 200, "the fixture's conversation is longer than the screen")
+    }
+
+    private func write(_ text: String) async throws -> Place {
+        store.applyLive(LiveFixtures.entry(text), rev: next(), boot: "b1")
+        try await settle()
+        return try place()
+    }
+
+    // MARK: Cases
+
+    func testTheEndIsFollowedWhileTheReplyFitsThenItsStartIsPinnedAndTheLandingMovesNothing() async throws {
+        try await open()
+        var followed = 0, pinned = 0
+        var last = try place()
+        for n in 1 ... 40 {
+            let p = try await write(lines(n))
+            let mark = try XCTUnwrap(p.mark, "the reply's mark reports its place: \(p)")
+            XCTAssertGreaterThan(p.height, last.height, "line \(n) made the conversation taller")
+            if pinned == 0, mark > 1 {
+                XCTAssertEqual(p.endGap, 0, accuracy: 1, "line \(n): the end is followed while the reply's top is below the header: \(p)")
+                XCTAssertEqual(p.fromEnd, 0, accuracy: 1, "line \(n): \(p)")
+                followed += 1
+            } else {
+                XCTAssertEqual(mark, 0, accuracy: 1, "line \(n): the reply's start is pinned under the header: \(p)")
+                XCTAssertGreaterThanOrEqual(p.endGap, -1, "line \(n): \(p)")
+                if pinned > 0 { XCTAssertEqual(p.offset, last.offset, accuracy: 0.5, "line \(n): pinned, nothing moves as the words grow below: \(p)") }
+                pinned += 1
+            }
+            last = p
+        }
+        XCTAssertGreaterThan(followed, 3, "the reply was followed while it fitted")
+        XCTAssertGreaterThan(pinned, 3, "and pinned once it did not")
+        XCTAssertGreaterThan(last.endGap, 200, "its end is below the screen now: \(last)")
+        // it lands: the reply that was written in view stays where the reader has it
+        XCTAssertTrue(store.apply(try LiveFixtures.landed(rev: next(), lines(40))))
+        try await settle()
+        let landed = try place()
+        XCTAssertEqual(landed.offset, last.offset, accuracy: 0.5, "nothing moves when it lands: \(landed)")
+        XCTAssertEqual(try XCTUnwrap(landed.mark), 0, accuracy: 1, "the landed reply stands where the live one stood: \(landed)")
+        XCTAssertNil(store.live.shown)
+    }
+
+    func testTheDotsThatGoAtLandingDoNotMoveTheReplysText() async throws {
+        try await open()
+        let live = try await write(lines(3))
+        XCTAssertEqual(live.endGap, 0, accuracy: 1, "a short reply: the end in view, the dots under it: \(live)")
+        let mark = try XCTUnwrap(live.mark)
+        XCTAssertGreaterThan(mark, 100, "its top is well below the header: \(live)")
+        XCTAssertTrue(store.apply(try LiveFixtures.landed(rev: next(), lines(3))))
+        try await settle()
+        let landed = try place()
+        XCTAssertEqual(try XCTUnwrap(landed.mark), mark, accuracy: 0.5, "the reply's top did not move when the dots went: \(landed) after \(live)")
+        XCTAssertEqual(landed.offset, live.offset, accuracy: 0.5, "\(landed)")
+        XCTAssertGreaterThanOrEqual(landed.height, live.height - 0.5, "the conversation kept its height (the dots' room stays empty under the reply)")
+        // the conversation's next change lets the held room go: a new question brings the end, as ever
+        var asked = try LiveFixtures.landed(rev: next(), lines(3))
+        asked.messages.append(Message(id: "m15.g", role: .user, at: Date(), body: .text("And my deadlift?")))
+        asked.loading = true
+        XCTAssertTrue(store.apply(asked))
+        try await settle()
+        let after = try place()
+        XCTAssertEqual(after.endGap, 0, accuracy: 1, "a new question: the end in view: \(after)")
+        XCTAssertNil(after.mark, "the turn before's reply reports nothing more")
+    }
+
+    func testAPlanChangesCardThatLandsUnderALiveReplyMovesNothing() async throws {
+        try await open(running: [Pill(label: "Updated your programme", ok: true)])
+        let live = try await write(lines(3))
+        XCTAssertEqual(live.endGap, 0, accuracy: 1, "\(live)")
+        let mark = try XCTUnwrap(live.mark)
+        // the reply lands with its pills and PLAN CHANGES (the fixture's own card): taller than the dots it replaces
+        let card = try XCTUnwrap(try CoachFixtures.model("heavyweight-chat").messages.first { $0.ledger != nil })
+        var landed = try LiveFixtures.landed(rev: next(), lines(3))
+        landed.messages[landed.messages.count - 1].pills = card.pills
+        landed.messages[landed.messages.count - 1].ledger = card.ledger
+        XCTAssertTrue(store.apply(landed))
+        try await settle()
+        let p = try place()
+        XCTAssertGreaterThan(p.height, live.height + 60, "the card is taller than the dots: \(p) after \(live)")
+        XCTAssertEqual(try XCTUnwrap(p.mark), mark, accuracy: 0.5, "the reply's text stays where the reader has it: \(p) after \(live)")
+        XCTAssertEqual(p.offset, live.offset, accuracy: 0.5, "\(p)")
+        XCTAssertGreaterThan(p.endGap, 60, "the card grows downwards, past the screen's end: \(p)")
+    }
+
+    func testAReaderWhoScrolledIsNeverMoved() async throws {
+        try await open()
+        let live = try await write(lines(3))
+        XCTAssertEqual(live.endGap, 0, accuracy: 1)
+        // the reader scrolls up to read the conversation
+        try drag(to: live.offset - 240)
+        try await settle()
+        let up = try place()
+        XCTAssertEqual(up.endGap, 240, accuracy: 1, "\(up)")
+        for n in [6, 12, 30] {
+            let p = try await write(lines(n))
+            XCTAssertEqual(p.offset, up.offset, accuracy: 0.5, "\(n) lines: a reader who scrolled keeps their place: \(p)")
+        }
+        XCTAssertTrue(store.apply(try LiveFixtures.landed(rev: next(), lines(30))))
+        try await settle()
+        XCTAssertEqual(try place().offset, up.offset, accuracy: 0.5, "and when it lands")
+    }
+
+    /// Build 62's behaviour, kept: while the chat is idle a change of the conversation's height under a reader at its end
+    /// keeps the end in view (the scroll view's own bottom anchor), and a reader elsewhere keeps their place. Only a reply
+    /// in flight, or one that was written in view and has just landed, is the chat's own to place.
+    func testAnIdleConversationThatGrowsUnderAReaderAtItsEndKeepsTheEndInView() async throws {
+        var idle = try LiveFixtures.landed(rev: next(), lines(2))
+        XCTAssertTrue(store.apply(idle))
+        try await settle()
+        let before = try place()
+        XCTAssertEqual(before.endGap, 0, accuracy: 1, "the chat opens at its end: \(before)")
+        // the newest reply gains a PLAN CHANGES card (the same newest message: no landing)
+        let card = try XCTUnwrap(try CoachFixtures.model("heavyweight-chat").messages.first { $0.ledger != nil })
+        idle.rev = next()
+        idle.messages[idle.messages.count - 1].pills = card.pills
+        idle.messages[idle.messages.count - 1].ledger = card.ledger
+        XCTAssertTrue(store.apply(idle))
+        try await settle()
+        let grown = try place()
+        XCTAssertGreaterThan(grown.height, before.height + 60, "\(grown)")
+        XCTAssertEqual(grown.endGap, 0, accuracy: 1, "the end stays in view, as before build 63: \(grown)")
+        XCTAssertEqual(grown.fromEnd, 0, accuracy: 1, "\(grown)")
+        // the card goes again (Undo, Got it): still the end
+        idle.rev = next()
+        idle.messages[idle.messages.count - 1].pills = []
+        idle.messages[idle.messages.count - 1].ledger = nil
+        XCTAssertTrue(store.apply(idle))
+        try await settle()
+        let shrunk = try place()
+        XCTAssertEqual(shrunk.height, before.height, accuracy: 1, "\(shrunk)")
+        XCTAssertEqual(shrunk.endGap, 0, accuracy: 1, "\(shrunk)")
+        // and comes back under a reader who scrolled up: their place is kept
+        try drag(to: shrunk.offset - 300)
+        try await settle()
+        idle.rev = next()
+        idle.messages[idle.messages.count - 1].pills = card.pills
+        idle.messages[idle.messages.count - 1].ledger = card.ledger
+        XCTAssertTrue(store.apply(idle))
+        try await settle()
+        XCTAssertEqual(try place().offset, shrunk.offset - 300, accuracy: 0.5, "a reader who scrolled keeps their place")
+    }
+
+    func testWordsTakenBackLeaveTheReaderAtTheEnd() async throws {
+        try await open()
+        let live = try await write(lines(8))
+        XCTAssertEqual(live.endGap, 0, accuracy: 1, "\(live)")
+        // the page takes the words back (D3's re-issue, an error's retry): Thinking again, the end still in view
+        let back = try await write("")
+        XCTAssertNil(store.live.shown)
+        XCTAssertNil(back.mark, "no reply shows: \(back)")
+        XCTAssertLessThan(back.height, live.height - 100, "the words went: \(back)")
+        XCTAssertEqual(back.endGap, 0, accuracy: 1, "the end stays in view: \(back)")
+        XCTAssertEqual(back.fromEnd, 0, accuracy: 1, "\(back)")
+        // the non-streamed answer lands: as a reply always has, at its question or the end
+        XCTAssertNil(store.lastLiveID)
+        XCTAssertTrue(store.apply(try LiveFixtures.landed(rev: next(), lines(2))))
+        try await settle()
+        XCTAssertEqual(try place().endGap, 0, accuracy: 1, "a short reply that was not written in view ends above the composer")
+    }
+}
+#endif

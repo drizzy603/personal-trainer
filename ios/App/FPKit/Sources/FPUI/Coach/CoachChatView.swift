@@ -187,7 +187,8 @@ public struct CoachChatView: View {
         .padding(.top, t.px(16))
         // a reply that was being written has just landed (build 63): the conversation keeps the height it had with the
         // dots under the reply until its next change, so the dots going moves nothing for a reader at the end
-        let content = HeldHeight(box: held, holding: Self.holds(model: model, lastLive: host.live?.lastID)) { rows }
+        let holding = Self.holds(model: model, lastLive: host.live?.lastID)
+        let content = HeldHeight(box: held, holding: holding) { rows }
         if options.unscrolled {
             VStack(spacing: 0) {
                 content
@@ -213,7 +214,7 @@ public struct CoachChatView: View {
                         .onTapGesture { focused = false }
                     }
                     .coordinateSpace(name: Self.space)
-                    .modifier(ConversationAnchor())
+                    .modifier(ConversationAnchor(own: model.loading || holding))
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
                     .onPreferenceChange(ChatScrollKey.self) { m in
@@ -292,11 +293,13 @@ public struct CoachChatView: View {
     /// Only a reader who was at the conversation's end is followed: anyone else scrolled there, or is at the pin already.
     /// With words showing (`now.mark`), the end is followed only while the reply's start is not above the header: a
     /// reader at the end of a reply longer than the screen reads on and is left alone.
+    /// The reply's start is judged where it stood before the change: on iOS 17, whose scroll view keeps its own end in view
+    /// (`ConversationAnchor`), the words that came have already pushed it up by their height.
     static func growth(loading: Bool, unscrolled: Bool, before: ChatScroll, now: ChatScroll) -> Growth {
         guard loading, !unscrolled, let viewport = before.viewport, let was = before.end, let h0 = before.height,
               let h1 = now.height, abs(h1 - h0) > 0.5 else { return .stay }
         guard was - viewport <= growthSlack else { return .stay }
-        guard let mark = now.mark else { return .end }
+        guard now.mark != nil, let mark = before.mark ?? now.mark else { return .end }
         return mark >= -growthSlack ? .reply : .stay
     }
 
@@ -550,11 +553,26 @@ struct HeldHeight: Layout {
     }
 }
 
-/// The conversation's scroll anchors: it opens at its end. What a change of its height does is the chat's own rule
-/// (`CoachChatView.growth`, the landing), never the scroll view's, wherever the system lets the two be told apart.
+/// The conversation's scroll anchors: it opens at its end, and while it is idle a change of its height under a reader at
+/// its end keeps the end in view, as the scroll view's bottom anchor always did (a photo that arrives in a bubble, a
+/// card's note). `own` (build 63): a reply is in flight, or one that was written in view has just landed, and what a
+/// change of height does is the chat's own rule (`CoachChatView.growth`, the landing that moves nothing): with the
+/// scroll view's own anchor a reply longer than the screen was followed to its end, its start scrolled away, and a PLAN
+/// CHANGES card that landed under a short one pushed its text up by the card's height (iOS 27.0's simulator, 24 Nov).
+/// iOS 17 cannot tell the roles apart: there the scroll view keeps its end in view throughout and the chat's rule moves
+/// after it.
 private struct ConversationAnchor: ViewModifier {
+    let own: Bool
+
     func body(content: Content) -> some View {
-        content.defaultScrollAnchor(.bottom)
+        if #available(iOS 18.0, *) {
+            content
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .defaultScrollAnchor(.bottom, for: .alignment)
+                .defaultScrollAnchor(own ? nil : .bottom, for: .sizeChanges)
+        } else {
+            content.defaultScrollAnchor(.bottom)
+        }
     }
 }
 #endif
