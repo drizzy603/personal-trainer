@@ -16,26 +16,34 @@
 //   streaming turn loads; one rev counter, rising; the landed reply keeps the reserved id and the first live text's
 //   time.
 // - Stop: one coachCancel, after the generation moved; the text written so far kept as the reply cut short (_partial,
-//   the reserved id, no chips) before Stopped., stored, late live answers changing nothing; Try again replaces it and
-//   sends again from the owner's message; Stop before any text keeps none; Stop after a tool round keeps the text and
-//   the with-tools note; a Stop inside the turn's first 500 ms refused (just-sent), the reply landing; Clear chat
-//   cancels.
-// - Timers on Playwright's clock: idleMs 180 000 (300 000 in setup) and totalMs 600 000 in every coachFetch; a stream
-//   that never answers is not cut at 180 s (fetch's race), and at totalMs + 30 s it is cancelled once and takes the
-//   TIMEOUT copy; the shell's own timeout and idle take the same copy.
+//   the reserved id, its first words' time, its model entry the live row's own, no chips) before Stopped., stored, late
+//   live answers changing nothing; Try again replaces it and sends again from the owner's message; Stop before any
+//   words, or over blank ones, keeps none; Stop after a tool round keeps the words and the with-tools note; a Stop
+//   inside the turn's first 500 ms refused (just-sent), the reply landing; Clear chat cancels; in the web chat a cut
+//   reply offers no chips and Try again replaces it through fetch.
+// - Timers on Playwright's clock: idleMs 180 000 (300 000 in setup) and totalMs 600 000 in every coachFetch; a reply
+//   that goes silent is not cut at 180 s (fetch's race), and at totalMs + 30 s it is cancelled once, its live words
+//   taken back, on the TIMEOUT copy; a refused attempt's own fetch is cut at 180 s as fetch always was. The shell's own
+//   fail reasons each on today's copy: timeout and idle the TIMEOUT one, network (and a cancelled nobody asked for, or
+//   a reason the page does not know) Could not connect.
 // - Refused and latched: a refusal of any code (off, url, stale, offline, bad) sends that attempt through fetch (one
-//   request) and every later one of the document; cb(null, err) before a live answer is refused bad (fetch, latch),
-//   after one incomplete (no resend); a throw from coachFetch and Capacitor's reject (refuse) the same; incomplete is
-//   "Couldn't read response.", and two in a document (a streamed 200 whose body is no JSON counts) latch.
+//   request, the same bytes) and every later one of the document. A channel that breaks before a live answer
+//   (cb(null, err), the plugin's reject, a throw, no callback id, a non-object, an unknown kind, another attempt's id,
+//   a live answer without texts) is refused bad: one coachCancel, the page's own fetch, the latch; after a live answer
+//   the same breaks, a refusal and fail incomplete are an incomplete answer: the words taken back, "Couldn't read
+//   response.", no resend; two in a document (a streamed 200 whose body is no JSON counts) latch.
 // - An error event inside a stream (a 529 done after live text) retracts the live text and retries as a 529 does, a
-//   new attempt id; a D3 retraction (texts []) is drawn and the reply lands as the last live push.
+//   new attempt id; a D3 retraction (texts []) is drawn (an empty body, or the earlier round's words) and the reply
+//   lands as the last live push. A burst of live answers is pushed at most once a frame. A chat taken down under a
+//   typing reply gets nothing; presented again it gets the live row at once.
 // - D12: a Stopped setup turn's return no longer ends a newer turn (coachLoading stays on; fails on the page before
-//   build 63), under fetch and under the stream.
+//   build 63: FP135_PAGE), under fetch and under the stream.
 // - The key: in every coachFetch's headers (the stub saw it there), nowhere else: not in the mock's records (redacted),
-//   coachLive, models, the shell's log, kt_wch_log, any other key of either storage, _fp, the DOM or the console.
+//   coachLive, models, the shell's log, kt_wch_log, any other key of either storage, _fp, _fpStream, the DOM or the
+//   console.
 // - About > Native Coach > Typing replies under 63's binary: On; Off by the policy file; Off after a crash, with Try
-//   typing replies again (reset {screen:'stream'}); Off this launch after the latch; Off with FP_STREAM false; Off with
-//   the native Coach off.
+//   typing replies again (reset {screen:'stream'}); a plain Off for a reason the page has no words for; Off this launch
+//   after the latch; Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason).
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
 'use strict';
 const { boot, assert, run, SHELL_METHODS } = require('../lib/harness');
@@ -80,12 +88,14 @@ const RUN = '%%type: Run analysis\nGood session. Faster than planned, but your h
 //   repeating (hold: until __release(); wait ms; never; throws: a network error; raw: a body that is not the JSON); any
 //   other coach call (the Today card, the debrief) answered aside with a card and not recorded.
 // - __cancels: TrovoShell.coachCancel as the page calls it, with _coachGen and coachLoading at the call (__wrapCancel()
-//   after the shell's mock is in); __liveAt: the page's time at each coachLive.
+//   after the shell's mock is in).
 // - __waits: the coach loop's retry sleeps as it asks for them (a 429, 503 or 529), in ms: a setTimeout called straight
 //   from a Promise executor in runCoachTurn (the races' timers are _withTimeout's, a toast's its own); __ran counts
 //   those the spec has run on the clock (__wrapTimers() once the page is up: it wraps the clock's own setTimeout).
 // - __hops(n): n tasks of real time (no timer: a paused clock holds __w and __until).
-// - __leaks(P, logs): each place that holds one of the key's pieces (spec 123's scan, and the stream's own records).
+// - __leaks(P, logs): each place that holds one of the key's pieces (spec 123's scan, and the stream's own records);
+//   __logs(): the page's _fpLog lines from now on; __about(): Settings > About > Native Coach opened and its Typing
+//   replies rows read.
 const HELP = `(() => {
   window.__w = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__until = async (f, ms) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < (ms || 8000)) await __w(16); return f(); };
@@ -119,15 +129,13 @@ const HELP = `(() => {
     };
   };
   window.__release = () => { const z = (window.__hold || []).shift(); if (z) z(); return !!z; };
-  window.__cancels = []; window.__liveAt = [];
+  window.__cancels = [];
   window.__wrapCancel = () => {
     const P = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoShell;
     if (!P || typeof P.coachCancel !== 'function' || P.coachCancel.__wrapped) return;
     const f = P.coachCancel;
     P.coachCancel = function (a) { window.__cancels.push({ id: a && a.id, gen: window._coachGen, loading: window.coachLoading, turn: !!_fpStream.turn }); return f.apply(this, arguments); };
     P.coachCancel.__wrapped = true;
-    const g = P.coachLive;
-    P.coachLive = function (a) { window.__liveAt.push(Date.now()); return g.apply(this, arguments); };
   };
   // the conversation as the parity compares it
   window.__msgs = () => coachMessages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
@@ -207,21 +215,6 @@ const send = (app, words, nonce) => ev(app, (a) => {
   return { ok: true, web: true };
 }, { words, nonce });
 const landed = (app, ms) => app.page.waitForFunction(() => !coachLoading, null, { timeout: ms || 15000 }).then(() => app.page.waitForTimeout(80));
-// Playwright's clock (the boot passed clock), paused once the page is up; from then only runFor moves the page's time.
-const pause = async (app) => {
-  for (let k = 0; ; k++) {
-    const t = await ev(app, () => Date.now());
-    try { await app.page.clock.pauseAt(t + 200); return; } catch (e) { if (k >= 20 || !/past/.test(String(e && e.message))) throw e; }
-  }
-};
-// On the paused clock: the page's timers run 250 ms at a time until no turn is in flight (60 s of the page's time at most).
-const settleClock = async (app, maxMs) => {
-  for (let t = 0; t < (maxMs || 60000); t += 250) {
-    if (!(await ev(app, () => coachLoading))) break;
-    await app.page.clock.runFor(250);
-  }
-  await app.page.clock.runFor(250);
-};
 const stream = (app) => ev(app, () => ({ calls: __fpShell.of('coachFetch').length, cancels: __fpShell.of('coachCancel').length, lives: __fpShell.of('coachLive').length,
   streams: __fpShell.streams.map((s) => ({ id: s.id, n: s.n, fetched: s.fetched, cancelled: s.cancelled, final: s.final, keyed: s.keyed, answers: s.answers.map((a) => a[0]),
     last: s.answers.length ? s.answers[s.answers.length - 1][1] : null, opts: { idleMs: s.options.idleMs, totalMs: s.options.totalMs, boot: s.options.boot, url: s.options.url, key: s.options.headers['x-api-key'] } })),
