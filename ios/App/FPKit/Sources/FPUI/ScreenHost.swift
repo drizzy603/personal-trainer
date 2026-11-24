@@ -1708,11 +1708,17 @@ final class ShellOverlay {
     private(set) var theme = RoomTheme.defaults(.heavyweight)
     /// The chat header's bottom in window coordinates, while the chat is up.
     private(set) var anchor: CGFloat?
+    /// The screen's bottom safe area (the home indicator's), as the window last read it (build 63): the confirm sheet's
+    /// buttons stand clear of it, since the window's hosting controller lays out with no safe area.
+    private(set) var bottomInset: CGFloat = 0
     var answer: (ConfirmRequest, Bool) -> Void = { _, _ in }
     var undo: (String) -> Void = { _ in }
 
     private var window: OverlayWindow?
     private var host: UIHostingController<OverlayRoot>?
+    /// Makes the window: in the foreground scene (nil with no scene). Tests make one of their own (the test host has no
+    /// window scene), and so reach the confirm sheet through this same path.
+    var makeWindow: () -> OverlayWindow? = { ShellOverlay.sceneWindow() }
     /// The window while it shows something (the probe's presses find the confirm's buttons there).
     var windowView: UIView? { window.flatMap { $0.isHidden ? nil : $0 } }
     private var hideToast: DispatchWorkItem?
@@ -1762,13 +1768,15 @@ final class ShellOverlay {
         }
     }
 
-    private func scene() -> UIWindowScene? {
+    /// A window in the foreground scene (else the first), nil with no window scene.
+    static func sceneWindow() -> OverlayWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return nil }
+        return OverlayWindow(windowScene: scene)
     }
 
     private func content(toast: ToastRequest?, confirm: ConfirmRequest?) -> OverlayRoot {
-        OverlayRoot(toast: toast, confirm: confirm, theme: theme, anchor: anchor,
+        OverlayRoot(toast: toast, confirm: confirm, theme: theme, anchor: anchor, bottomInset: bottomInset,
                     answer: { [weak self] c, yes in self?.answer(c, yes) },
                     undo: { [weak self] t in
                         if let id = t.undo { self?.undo(id) }
@@ -1785,8 +1793,8 @@ final class ShellOverlay {
             return
         }
         if window == nil {
-            guard let scene = scene() else { return }
-            let w = OverlayWindow(windowScene: scene)
+            guard let w = makeWindow() else { return }
+            w.insetsChanged = { [weak self] in self?.insetsChanged() }
             w.windowLevel = .normal + 1
             w.backgroundColor = .clear
             let h = UIHostingController(rootView: content(toast: toast, confirm: confirm))
@@ -1799,10 +1807,29 @@ final class ShellOverlay {
         guard let window, let host else { return }
         window.overrideUserInterfaceStyle = theme.interfaceStyle
         host.overrideUserInterfaceStyle = theme.interfaceStyle
-        host.rootView = content(toast: toast, confirm: confirm)
         window.frame = frame(screen: window.windowScene?.screen.bounds ?? UIScreen.main.bounds,
                              statusBottom: Self.statusBottom(beside: window))
         window.isHidden = false
+        bottomInset = Self.homeInset(of: window)
+        host.rootView = content(toast: toast, confirm: confirm)
+    }
+
+    /// The window's safe area moved (it showed, the screen's own changed): the confirm sheet follows it.
+    private func insetsChanged() {
+        guard let window, let host, !window.isHidden else { return }
+        let inset = Self.homeInset(of: window)
+        guard inset != bottomInset else { return }
+        bottomInset = inset
+        host.rootView = content(toast: toast, confirm: confirm)
+    }
+
+    /// The screen's bottom safe area: the overlay window's own (a confirm's window is the screen), else, while it has
+    /// none yet (a window that has just been made or shown), the scene's widest window's as tall as the screen.
+    static func homeInset(of window: UIWindow) -> CGFloat {
+        let own = window.safeAreaInsets.bottom
+        if own > 0 { return own }
+        let screen = window.windowScene?.screen.bounds.height ?? window.bounds.height
+        return window.windowScene?.windows.first { $0 !== window && !$0.isHidden && $0.bounds.height >= screen - 1 }?.safeAreaInsets.bottom ?? 0
     }
 
     /// The status bar's bottom in the key window beside the overlay's own (its safe area's top; 47 with none).
@@ -1840,7 +1867,7 @@ final class ShellOverlay {
     /// (a hosting controller reused across toasts measured the one before it: a strip of no height once drew a toast
     /// centred on its top edge, over the chat's header).
     static func toastHeight(_ toast: ToastRequest, theme: RoomTheme, width: CGFloat) -> CGFloat {
-        let root = OverlayRoot(toast: toast, confirm: nil, theme: theme, anchor: nil, answer: { _, _ in }, undo: { _ in })
+        let root = OverlayRoot(toast: toast, confirm: nil, theme: theme, anchor: nil, bottomInset: 0, answer: { _, _ in }, undo: { _ in })
         let measure = UIHostingController(rootView: root)
         measure.safeAreaRegions = []
         return ceil(measure.sizeThatFits(in: CGSize(width: width, height: 2000)).height)
@@ -1851,7 +1878,7 @@ final class ShellOverlay {
             "toast": toast?.text ?? NSNull(), "toastUndo": toast?.undo ?? NSNull(), "confirm": confirm?.id ?? NSNull(),
             "interfaceStyle": window?.overrideUserInterfaceStyle.rawValue ?? NSNull(), "visible": window.map { !$0.isHidden } ?? false,
             "key": window?.isKeyWindow ?? false, "frame": window.map { NSCoder.string(for: $0.frame) } ?? NSNull(),
-            "anchor": anchor.map { Double($0) } ?? NSNull(),
+            "anchor": anchor.map { Double($0) } ?? NSNull(), "bottomInset": Double(bottomInset),
         ]
     }
 
@@ -1871,8 +1898,16 @@ final class ShellOverlay {
     }
 }
 
-/// The overlay's window: only its content takes touches (a confirm's whole screen, a toast's strip).
-final class OverlayWindow: UIWindow {}
+/// The overlay's window: only its content takes touches (a confirm's whole screen, a toast's strip). It says when its
+/// safe area moves (build 63: the confirm sheet keeps clear of the home indicator).
+class OverlayWindow: UIWindow {
+    var insetsChanged: (() -> Void)?
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        insetsChanged?()
+    }
+}
 
 /// What the toast window draws: the confirm sheet over a dimmed screen, the toast in its strip (or over the confirm at
 /// the toast's place), in the room.
@@ -1881,6 +1916,8 @@ struct OverlayRoot: View {
     let confirm: ConfirmRequest?
     let theme: RoomTheme
     let anchor: CGFloat?
+    /// The screen's bottom safe area, which this window's content does not see (its hosting controller has none).
+    let bottomInset: CGFloat
     let answer: (ConfirmRequest, Bool) -> Void
     let undo: (ToastRequest) -> Void
 
@@ -1888,7 +1925,7 @@ struct OverlayRoot: View {
         let t = theme
         ZStack(alignment: .top) {
             if let c = confirm {
-                CoachConfirmSheet(confirm: c) { yes in answer(c, yes) }
+                CoachConfirmSheet(confirm: c, bottomInset: bottomInset) { yes in answer(c, yes) }
             }
             if let toast {
                 CoachToastView(toast: toast) { undo(toast) }

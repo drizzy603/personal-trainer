@@ -2814,5 +2814,75 @@ final class ScreenHostTests: XCTestCase {
         shown.show(confirm: nil)
         shown.show(toast: nil)
     }
+
+    /// The forwarded confirm in the shell's window (build 63, N5; DESIGN section 3): the window's hosting controller lays
+    /// out with no safe area (so the dimming reaches every edge), so the sheet keeps clear of the home indicator itself:
+    /// its lowest button ends max(inset, 16) + 8 above the screen's edge, the inset being the window's bottom safe area
+    /// (followed when it moves), and the sheet's card still runs to the edge. Up to build 62 the button ended 8 pt above
+    /// the screen's edge, on the home indicator. Both rooms, through ShellOverlay's own window and layout (a window the
+    /// test makes, with a phone's safe area: the test host has no window scene).
+    func testTheShellsConfirmSheetSitsAboveTheHomeIndicator() async throws {
+        final class PhoneWindow: OverlayWindow {
+            var insets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+            override var safeAreaInsets: UIEdgeInsets { insets }
+        }
+        for room in [Room.heavyweight, .lime] {
+            let overlay = ShellOverlay()
+            var made: PhoneWindow?
+            overlay.makeWindow = {
+                let w = PhoneWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+                if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { w.windowScene = scene }
+                made = w
+                return w
+            }
+            overlay.setRoom(RoomTheme.defaults(room))
+            overlay.show(confirm: ConfirmRequest(id: "c1", title: "Restore previous programme?",
+                                                 body: "Your current one is set aside: restoring again brings it back.",
+                                                 confirm: "Restore", cancel: nil, tone: nil))
+            let window = try XCTUnwrap(made, "\(room): the confirm's window was made")
+            XCTAssertTrue(overlay.windowView === window, "\(room): and shows")
+            XCTAssertEqual(overlay.bottomInset, 34, "\(room): the window's bottom safe area")
+            func lowestButton(_ what: String) async throws -> CoachHomeViewTests.AXElement {
+                var buttons: [CoachHomeViewTests.AXElement] = []
+                for _ in 0 ..< 40 {
+                    window.layoutIfNeeded()
+                    try await Task.sleep(nanoseconds: 25_000_000)
+                    buttons = CoachHomeViewTests.walk(window).filter { $0.traits.contains(.button) && $0.frame.height > 20 }
+                    if buttons.count >= 2 { break }
+                }
+                XCTAssertEqual(buttons.count, 2, "\(room) \(what): Cancel and the confirm: \(buttons)")
+                return try XCTUnwrap(buttons.max { $0.frame.maxY < $1.frame.maxY }, "\(room) \(what): \(CoachHomeViewTests.walk(window))")
+            }
+            let screen = window.bounds
+            var lowest = try await lowestButton("inset 34")
+            XCTAssertEqual(lowest.frame.maxY, screen.maxY - (34 + 8), accuracy: 1,
+                           "\(room): the confirm button ends inset + 8 above the screen's edge, clear of the home indicator: \(lowest)")
+            // the sheet's card still runs to the screen's edge: the window's last rows are the card, not the dimming
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { ctx in
+                if !window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) { window.layer.render(in: ctx.cgContext) }
+            }
+            if let dir = ProcessInfo.processInfo.environment["FPUI_SHOTS"], !dir.isEmpty {
+                let url = URL(fileURLWithPath: dir).appendingPathComponent("native/confirm/\(room)-inset34.png")
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try image.pngData()?.write(to: url)
+            }
+            // (the band between the buttons and the card's 1 pt border at the edge; Heavyweight's rounded lower corners
+            // leave dimmed slivers of a per cent or two there)
+            XCTAssertLessThan(CoachRenderTests.inked(image, background: RoomTheme.defaults(room).rgba(.card), from: screen.maxY - 30, to: screen.maxY - 4), 0.05,
+                              "\(room): the card is drawn to the screen's edge under the buttons")
+            // the window's safe area moves (a phone with a smaller home indicator area, then none): the sheet follows it
+            window.insets.bottom = 21
+            window.safeAreaInsetsDidChange()
+            XCTAssertEqual(overlay.bottomInset, 21)
+            lowest = try await lowestButton("inset 21")
+            XCTAssertEqual(lowest.frame.maxY, screen.maxY - (21 + 8), accuracy: 1, "\(room): inset 21: \(lowest)")
+            window.insets.bottom = 0
+            window.safeAreaInsetsDidChange()
+            lowest = try await lowestButton("no inset")
+            XCTAssertEqual(lowest.frame.maxY, screen.maxY - (16 + 8), accuracy: 1, "\(room): no inset: 16 + 8 above the edge: \(lowest)")
+            overlay.show(confirm: nil)
+            XCTAssertNil(overlay.windowView, "\(room): closed")
+        }
+    }
 }
 #endif

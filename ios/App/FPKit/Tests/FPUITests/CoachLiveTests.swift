@@ -759,3 +759,88 @@ final class ChatLiveScrollTests: XCTestCase {
     }
 }
 #endif
+
+#if os(iOS)
+/// Renders of a live reply (build 63, DESIGN sections 0 and 3: drawn exactly as the finished reply will be, same blocks,
+/// same label, same place): in both rooms the whole conversation drawn with the reply being written and drawn with the
+/// same reply landed are the same pixels from the top down to the reply's end; only what follows it differs (the dots,
+/// the composer's Stop). And on the phone's screen, the chat at its end with the live reply in view. With FPUI_SHOTS set
+/// every render is written under native/live/ for the contact sheets.
+@MainActor
+final class LiveRenderTests: XCTestCase {
+    /// The chat unscrolled at the phone's width (the whole conversation), or on the phone's screen, with the phone's safe
+    /// areas, as CoachRenderTests draws it.
+    struct Chat: View {
+        let model: CoachModel
+        let host: CoachHost
+        var unscrolled = true
+
+        var body: some View {
+            CoachChatView(model: model, host: host,
+                          options: CoachChatOptions(unscrolledWidth: unscrolled ? CoachRenderTests.screen.width : nil))
+                .safeAreaPadding(.top, CoachRenderTests.safeTop)
+                .safeAreaPadding(.bottom, CoachRenderTests.safeBottom)
+                .environment(\.dynamicTypeSize, .large)
+        }
+    }
+
+    private func write(_ image: UIImage, _ path: String) throws {
+        guard let dir = ProcessInfo.processInfo.environment["FPUI_SHOTS"], !dir.isEmpty else { return }
+        let url = URL(fileURLWithPath: dir, isDirectory: true).appendingPathComponent("native/live").appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try XCTUnwrap(image.pngData()).write(to: url)
+    }
+
+    /// The first row (in points from the top) where two renders of one width differ by more than a rasterizer's noise (a
+    /// pixel whose channels differ by more than 8 in all); nil when they agree to the shorter's end.
+    static func firstDifference(_ a: UIImage, _ b: UIImage) -> CGFloat? {
+        guard let ca = a.cgImage, let cb = b.cgImage, ca.width == cb.width else { return 0 }
+        let x = CoachRenderTests.bytes(ca), y = CoachRenderTests.bytes(cb)
+        let row = ca.width * 4
+        for r in 0 ..< min(ca.height, cb.height) {
+            let o = r * row
+            var i = o
+            while i < o + row {
+                if abs(Int(x[i]) - Int(y[i])) + abs(Int(x[i + 1]) - Int(y[i + 1])) + abs(Int(x[i + 2]) - Int(y[i + 2])) > 8 {
+                    return CGFloat(r) * a.size.height / CGFloat(ca.height)
+                }
+                i += 4
+            }
+        }
+        return nil
+    }
+
+    func testALiveReplyIsDrawnAsTheReplyThatLands() throws {
+        FPFonts.register()
+        let text = "Add a set of five at 185 lb.\nKeep the rest at two minutes between sets.\nThen move on to the rows."
+        for (roomName, room) in CoachRenderTests.rooms {
+            let turn = CoachFixtures.model(try LiveFixtures.turn(rev: 2), in: room)
+            let landed = CoachFixtures.model(try LiveFixtures.landed(rev: 3, text), in: room)
+            let theme = RoomTheme(model: landed, system: .large)
+            let live = CoachLiveReply(shown: LiveFixtures.entry(text))
+            let liveHost = CoachHost(send: { _ in }, image: { CoachRenderTests.photo($0) }, avatar: "R", live: live)
+            // the dots pulse for good: a few passes lay the column out
+            let writing = CoachRenderTests.render(Chat(model: turn, host: liveHost), size: nil, phone: .light, passes: 5)
+            let done = CoachRenderTests.render(Chat(model: landed, host: CoachRenderTests.host), size: nil, phone: .light, passes: 5)
+            let thinking = CoachRenderTests.render(Chat(model: turn, host: CoachRenderTests.host), size: nil, phone: .light, passes: 5)
+            try write(writing, "\(roomName)-full-live.png")
+            try write(done, "\(roomName)-full-landed.png")
+            // the live render and the landed one first differ where the landed render is bare ground (under the reply's
+            // last line: the dots begin there), so every row down to the reply's end is the landed reply's
+            let differ = try XCTUnwrap(Self.firstDifference(writing, done), "\(roomName): the live render differs somewhere (the dots, Stop)")
+            XCTAssertLessThan(CoachRenderTests.inked(done, background: theme.rgba(.bg), from: differ, to: differ + 3), 0.002,
+                              "\(roomName): the first difference (\(differ)) lies under the landed reply, not inside it")
+            // and the reply is really there: the live render differs from the turn with no words well above that
+            let before = try XCTUnwrap(Self.firstDifference(writing, thinking), "\(roomName): the words show")
+            XCTAssertLessThan(before, differ - theme.px(60), "\(roomName): the live reply's three lines stand above the dots (\(before) to \(differ))")
+            XCTAssertGreaterThan(CoachRenderTests.inked(writing, background: theme.rgba(.bg), from: before, to: differ), 0.01,
+                                 "\(roomName): ink where the reply is written")
+            // on the phone's screen, at the conversation's end: the live reply and the dots above the composer
+            let screen = CoachRenderTests.render(Chat(model: turn, host: liveHost, unscrolled: false), size: CoachRenderTests.screen,
+                                                 phone: .light, passes: 5)
+            XCTAssertGreaterThan(CoachRenderTests.inked(screen, background: theme.rgba(.bg)), 0.01, "\(roomName): the screen draws")
+            try write(screen, "\(roomName)-screen-live.png")
+        }
+    }
+}
+#endif

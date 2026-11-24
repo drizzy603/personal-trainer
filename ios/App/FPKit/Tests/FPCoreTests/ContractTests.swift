@@ -194,6 +194,25 @@ final class ContractTests: XCTestCase {
         XCTAssertThrowsError(try PageMessage(method: "visibility", options: ["at": 1])) { XCTAssertEqual($0 as? PageMessage.DecodeError, .missing("state")) }
     }
 
+    /// DESIGN section 2: the plugin's method table (the App target's TrovoShellPlugin.swift, which no FPKit target links)
+    /// lists the page's messages in contract order, `coachFetch` a callback method (its live answers are several resolves
+    /// of one call; a promise method resolves once) and every other a promise.
+    func testThePluginsMethodTableIsThePagesMessagesWithTheirReturnTypes() throws {
+        // Tests/FPCoreTests/ContractTests.swift -> ios/App
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(contentsOf: app.appendingPathComponent("CapApp-SPM/Sources/CapApp-SPM/TrovoShellPlugin.swift"), encoding: .utf8)
+        let re = try NSRegularExpression(pattern: #"CAPPluginMethod\(name: "([A-Za-z]+)", returnType: (CAPPluginReturn[A-Za-z]+)\)"#)
+        let rows = re.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { m -> (String, String)? in
+            guard let n = Range(m.range(at: 1), in: source), let t = Range(m.range(at: 2), in: source) else { return nil }
+            return (String(source[n]), String(source[t]))
+        }
+        XCTAssertEqual(rows.map(\.0), PageMessage.methods, "pluginMethods names the page's messages in contract order")
+        for (name, type) in rows {
+            XCTAssertEqual(type, name == "coachFetch" ? "CAPPluginReturnCallback" : "CAPPluginReturnPromise", name)
+        }
+    }
+
     func testPageMessagesCarryWhatTheShellNeeds() throws {
         let calls = try XCTUnwrap(FixtureFiles.json("shell/page-messages.json")["calls"]?.array)
         let messages = try calls.map { try PageMessage(method: $0["method"]!.string!, options: $0["options"]!) }

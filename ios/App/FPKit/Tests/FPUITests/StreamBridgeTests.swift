@@ -531,5 +531,97 @@ final class StreamBridgeTests: XCTestCase {
         XCTAssertEqual(coach["on"] as? Bool, true)
         XCTAssertTrue(coach["trip"] is NSNull, "\(coach)")
     }
+
+    // MARK: coachLive (N4)
+
+    /// The Heavyweight fixture as boot `boot`'s model JSON for a streaming turn: a reply loading under `liveId`.
+    func streamingModelJSON(boot: String, rev: Int, liveId: String? = LiveFixtures.reply, loading: Bool = true) throws -> String {
+        let url = CoachFixtures.coachDir.appendingPathComponent("heavyweight-chat.json")
+        var o = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        o["boot"] = boot
+        o["rev"] = rev
+        o["loading"] = loading
+        if let liveId { o["liveId"] = liveId }
+        return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
+    }
+
+    /// coachLive's `json`: `{live: <the reply's entry over text>}` as the page's _nativeJSON writes it.
+    func liveJSON(_ text: String, id: String = LiveFixtures.reply) -> String {
+        let body: Any = text.isEmpty ? "" : ["k": "md", "blocks": [["k": "p", "r": [text]]]]
+        let o: [String: Any] = ["live": ["id": id, "role": "assistant", "at": 1_791_600_000_000 as Double, "local": false, "error": false,
+                                         "stopped": false, "pills": [], "body": body]]
+        return String(decoding: (try? JSONSerialization.data(withJSONObject: o)) ?? Data(), as: UTF8.self)
+    }
+
+    /// DESIGN section 2 and 3: coachLive answers `{ok:true}` at once, whatever it carries; only the linked document's,
+    /// while the chat is this document's, reaches the chat's store, by rev within the drawn model's boot, decoded and
+    /// applied inside the `stream` short section (and `model coach`). What does not read (no boot, no rev, no `live`
+    /// entry, one with no id) and what is not this document's is dropped, never touches the section and trips nothing.
+    func testACoachLiveReachesTheChatOnlyFromTheLinkedDocumentInsideTheStreamSection() async throws {
+        let b = bridge63()
+        install(b)
+        let marker = folder.appendingPathComponent("section.stream.marker")
+        func live(_ options: [String: Any], _ what: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+            let r = try await message(b, "coachLive", options).get()
+            XCTAssertEqual(r["ok"] as? Bool, true, "answered ok: \(what)", file: file, line: line)
+        }
+        // no document linked yet: dropped
+        try await live(["boot": "b1", "rev": 1, "json": liveJSON("Add")], "before hello")
+        _ = try await message(b, "hello", ["v": 1, "page": "P1", "screens": ["coach"], "boot": "b1"]).get()
+        let binding = try XCTUnwrap(b.binding)
+        let store = binding.screens.coach
+        _ = try await message(b, "model", ["screen": "coach", "rev": 1, "json": try streamingModelJSON(boot: "b1", rev: 1)]).get()
+        XCTAssertEqual(store.display?.liveId, LiveFixtures.reply, "the streaming turn's model is drawn")
+        // what does not read, and what is another document's
+        try await live(["rev": 2, "json": liveJSON("Add")], "no boot")
+        try await live(["boot": "b1", "json": liveJSON("Add")], "no rev")
+        try await live(["boot": "b1", "rev": 2, "json": #"{"not":"live"}"#], "no live entry")
+        try await live(["boot": "b1", "rev": 2, "json": #"{"live":null}"#], "a null entry")
+        try await live(["boot": "b1", "rev": 2, "json": liveJSON("Add", id: "")], "an entry with no id")
+        try await live(["boot": "b1", "rev": 2, "json": "not json"], "no JSON")
+        try await live(["boot": "b0", "rev": 2, "json": liveJSON("Add")], "another boot")
+        XCTAssertNil(store.live.shown, "nothing shows")
+        // (an entry that does not decode is dropped inside the section, where its decode runs; the rest before it)
+        let afterDrops = (try? Data(contentsOf: marker)).map { String(decoding: $0, as: UTF8.self) }
+        XCTAssertTrue(afterDrops == nil || afterDrops?.hasSuffix("\n" + String(UnicodeScalar(SectionMarker.outside))) == true,
+                      "no dropped push was left inside the stream section: \(afterDrops ?? "-")")
+        // the linked document's: shown, inside the stream section
+        try await live(["boot": "b1", "rev": 2, "json": liveJSON("Add a set")], "the linked document's")
+        XCTAssertEqual(store.live.shown?.id, LiveFixtures.reply)
+        XCTAssertEqual(store.live.shown?.body.plainText, "Add a set")
+        XCTAssertEqual(String(decoding: try Data(contentsOf: marker), as: UTF8.self).components(separatedBy: "\n").first, "stream@P1 shell 63",
+                       "decoded and applied inside the stream section of the pair")
+        XCTAssertEqual((try Data(contentsOf: marker)).last.map { $0 != SectionMarker.inside }, true, "and out of it again")
+        // by rev within the boot: an older or equal rev is stale
+        try await live(["boot": "b1", "rev": 2, "json": liveJSON("Add a set of five")], "the same rev")
+        try await live(["boot": "b1", "rev": 1, "json": liveJSON("Add")], "an older rev")
+        XCTAssertEqual(store.live.shown?.body.plainText, "Add a set")
+        try await live(["boot": "b1", "rev": 3, "json": liveJSON("Add a set of five")], "a newer rev")
+        XCTAssertEqual(store.live.shown?.body.plainText, "Add a set of five")
+        // a retraction: the same id with an empty body; nothing shows, the turn still loads
+        try await live(["boot": "b1", "rev": 4, "json": liveJSON("")], "a retraction")
+        XCTAssertNil(store.live.shown)
+        XCTAssertNil(store.lastLiveID)
+        // nothing of this went through the link or counted against the chat
+        XCTAssertEqual(binding.link.liveScreens, ["coach"])
+        XCTAssertTrue(binding.link.book.screens.isEmpty, "nothing tripped: \(binding.link.book.screens)")
+        // another document's hello: the push of the boot that went is dropped
+        _ = try await message(b, "hello", ["v": 1, "page": "P1", "screens": ["coach"], "boot": "b2"]).get()
+        try await live(["boot": "b1", "rev": 5, "json": liveJSON("Late words")], "the boot that went")
+        XCTAssertNil(store.live.shown, "never drawn into another document's chat")
+    }
+
+    /// A document whose hello did not get the chat (the native chat off for it): its coachLive pushes are dropped before
+    /// their decode, as its models would be.
+    func testACoachLiveOfADocumentWithoutTheNativeChatIsDropped() async throws {
+        let b = bridge63()
+        install(b)
+        _ = try await message(b, "hello", ["v": 1, "page": "P1", "screens": [] as [String], "boot": "b1"]).get()
+        let r = try await message(b, "coachLive", ["boot": "b1", "rev": 1, "json": liveJSON("Add")]).get()
+        XCTAssertEqual(r["ok"] as? Bool, true)
+        XCTAssertNil(try XCTUnwrap(b.binding).screens.coach.live.shown)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("section.stream.marker").path),
+                       "no stream section was entered")
+    }
 }
 #endif

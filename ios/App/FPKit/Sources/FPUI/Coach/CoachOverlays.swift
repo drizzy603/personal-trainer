@@ -64,14 +64,28 @@ public struct CoachToastView: View {
 
 /// A forwarded confirm as _ktConfirm's sheet: the title, the body, Cancel and the confirm button
 /// (red unless the page names another tone), over a dimmed screen; a tap outside cancels.
+///
+/// `bottomInset` (build 63): the screen's bottom safe area where the sheet is drawn with none (the shell's overlay
+/// window, whose hosting controller lays out with no safe area so the dimming reaches every edge): the buttons then end
+/// max(inset, 16) + 8 above the screen's edge, as the web's sheet sits on `max(env(safe-area-inset-bottom), 16px) + 8px`,
+/// clear of the home indicator, while the sheet's own background still runs to the edge. Nil (the chat's own confirm,
+/// drawn inside the safe area): 8 above the safe area's edge, as before.
 public struct CoachConfirmSheet: View {
     let confirm: ConfirmRequest
+    let bottomInset: CGFloat?
     let answer: (Bool) -> Void
     @Environment(\.roomTheme) private var t
 
-    public init(confirm: ConfirmRequest, answer: @escaping (Bool) -> Void) {
+    public init(confirm: ConfirmRequest, bottomInset: CGFloat? = nil, answer: @escaping (Bool) -> Void) {
         self.confirm = confirm
+        self.bottomInset = bottomInset
         self.answer = answer
+    }
+
+    /// The space under the buttons: 8 over the safe area's edge, or max(inset, 16) + 8 over the screen's.
+    static func bottomPadding(inset: CGFloat?, theme t: RoomTheme) -> CGFloat {
+        guard let inset else { return t.px(8) }
+        return max(inset, t.px(16)) + t.px(8)
     }
 
     private var confirmFill: ColorToken {
@@ -107,7 +121,7 @@ public struct CoachConfirmSheet: View {
             }
             .padding(.horizontal, t.px(20))
             .padding(.top, t.px(20))
-            .padding(.bottom, t.px(8))
+            .padding(.bottom, Self.bottomPadding(inset: bottomInset, theme: t))
             .frame(maxWidth: .infinity)
             .background(shape.fill(t.color(.card)).ignoresSafeArea(edges: .bottom))
             .overlay(shape.strokeBorder(t.color(.border), lineWidth: 1).ignoresSafeArea(edges: .bottom))
