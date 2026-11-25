@@ -140,7 +140,8 @@ left out only where the accent stands in for it, its room's chat-model keys, eac
 `Sources/FPCore/Stream/` turns a streamed Messages API answer into exactly the JSON a non-streamed request returns, key
 order and spellings included, and reads the page's three new calls. Pure: no I/O, no clock, no force unwrap or trap
 (StreamFuzzTests). What the page gets must keep the loop's Sonnet rules: thinking blocks and their signatures echoed
-unchanged, tool inputs as the API spelled them, no empty text block (an assistant turn holding one is a 400, R1).
+unchanged, tool inputs as the API spelled them, no empty text block (an assistant turn holding one is a 400, as the
+owner's recording run, R1, showed).
 
 | File | Holds |
 |---|---|
@@ -504,7 +505,8 @@ models and the owner's hands. ScreenHost keeps one per web view binding, so it o
   entry's id in `liveId` and holds no message with it, and only while it has words (an empty entry is the page taking
   them back). `lastLiveID`, the live id that had words this turn, outlives the landing until the next turn starts or
   another document's model comes: the chat reads it where the reply lands (`.hold`), keeps that reply's top where it
-  stood on screen and holds the room under it. Stop freezes the row at once (later entries of the turn wait) and asks `coach.stop`; anything but the page's ok
+  stood on screen and holds the room under it. Stop freezes the row at once (later entries of the turn wait) and asks
+  `coach.stop`; anything but the page's ok
   (`just-sent` in a turn's first half second, a page that did not answer) lifts the freeze and the newest entry shows. The
   binding going ends it all; `describe()` gives the probe its fields (`describeLive`, Debug only), never the words.
 
@@ -534,7 +536,8 @@ a pinned typed reply, an idle conversation keeping its end in view, words taken 
 above them change in the same model: the oldest message dropped at the cap under a short, a pinned, a read-on and a
 scrolled-up reader and with PLAN CHANGES under the reply, the earlier reply's card retired or moved to the reply that
 lands, a day divider added; the reply's top within 1 pt in the settled chat and in every frame drawn, read by a display
-link, the offset moved by exactly what the rows above gained or lost, no blank room under a card) and `LiveRenderTests` (both rooms: the live render and the landed one the same
+link, the offset moved by exactly what the rows above gained or lost, no blank room under a card) and `LiveRenderTests`
+(both rooms: the live render and the landed one the same
 pixels down to where the dots start; `TEST_RUNNER_FPUI_SHOTS` writes `native/live/<room>-*.png`).
 
 ### The coach's API base in a test launch
@@ -787,7 +790,8 @@ answers carry no Cache-Control), and Disconnect and Clear Chat History never tou
 no page can reach it. At launch, before any URLSession exists (`SharedURLCache.app.atLaunch()`, the
 first thing `didFinishLaunching` does), the app makes a URLCache of no capacity the shared one and removes `Cache.db`,
 `Cache.db-wal`, `Cache.db-shm` and `fsCachedData` from its own Caches folder (`Library/Caches/<bundle id>`), nothing
-else; each removal is logged by its file name (category `cache`), and a failure never stops the launch. Nothing the app does needs that cache: the page's files come from the capacitor scheme handler,
+else; each removal is logged by its file name (category `cache`), and a failure never stops the launch. Nothing the app
+does needs that cache: the page's files come from the capacitor scheme handler,
 WebKit's cache is another, and the policy fetch and the stream transport are ephemeral. `SharedURLCacheTests` (the
 removal taking exactly the old files, once; a failed removal said and the launch going on; the shared cache of no
 capacity; a request on the loopback kept whole by a default cache and not at all by this one, through `URLSession.shared`
@@ -826,7 +830,8 @@ from build 63 `didFinishLaunching` starts with `SharedURLCache.app.atLaunch()`, 
 it), installs StoreAttach, registers TrovoShell and TrovoStore through their host adapters and forwards
 `FPPolicy.changed` to the native screens (from build 63 it sets `URLStreamTransport.shared` as the bridge's
 `coachTransport` before `install` decides the flag's `features`, passes them to the flag script, and
-`ShellHostAdapter.shellCallback` takes the plugin's callback method to `ShellBridge.pageCallback`); the SceneDelegate starts the policy fetch and lets the store and the screens
+`ShellHostAdapter.shellCallback` takes the plugin's callback method to `ShellBridge.pageCallback`); the SceneDelegate
+starts the policy fetch and lets the store and the screens
 go when a scene disconnects.
 
 From build 61 `Info.plist` names no main or scene storyboard (`UIMainStoryboardFile` and `UISceneStoryboardFile` are
@@ -892,7 +897,8 @@ xcodebuild -scheme FPKit-Package -destination 'generic/platform=iOS Simulator' b
 
 Every test target on an iOS simulator (FPCoreTests, FPStoreTests less KillTests, which is macOS only,
 FPHostTests: KTUIProxy in a real WKWebView, the crash marker, the policy fetch and its file, StoreAttach's first frame's
-room, build 63's offline fence and shared URL cache; and FPUITests: the chat's views, renders, composer, photo and press areas on the coach
+room, build 63's offline fence and shared URL cache; and FPUITests: the chat's views, renders, composer, photo and
+press areas on the coach
 fixtures, the screen bridge, the tab root and the bridge under it, the shell's markers and switch, the Coach tab's view,
 store and renders on the coachHome fixtures, and build 63's stream transport, its bridge and the live reply):
 
@@ -931,7 +937,8 @@ plus 2.8 times a calm Mac's seconds for its classes; with H10's and H11's tests 
 `renders`, 230 for `tabs`, 200 for `stack` and 95 for `rest`, so 7 to 13 minutes a part on either runtime. A run takes
 ten macOS runners and GitHub runs five macOS jobs at once below its Enterprise plan, so the parts run in two waves.
 Build 63's classes (FPCore's stream tests, `StreamTransportTests`, `StreamBridgeTests`, `ShellWebViewLoadTests`,
-`CoachLiveTests`, `ChatLiveScrollTests`, `LiveRenderTests`, `OfflineFenceTests`, `SharedURLCacheTests`) name no group, so they run in `rest`, whose time has not
+`CoachLiveTests`, `ChatLiveScrollTests`, `LiveRenderTests`, `OfflineFenceTests`, `SharedURLCacheTests`) name no group,
+so they run in `rest`, whose time has not
 been measured since (StreamFixtureTests' every-chunking case alone took 34 s on the Mac): read it on the first CI run of
 63's tree before deciding whether to move a class into a group.
 
