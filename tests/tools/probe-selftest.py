@@ -106,6 +106,7 @@ import os
 import plistlib
 import secrets
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -451,7 +452,9 @@ class Ctx:
         self.away = set()       # scenarios that send the app to the background on purpose
         self.key_kind = None    # 'none', 'probe' or 'other': the key the run found (never its value)
         self.snap = None
-        self.canary = CANARY_PREFIX + secrets.token_hex(8)
+        self.canary = new_canary()
+        self.t0 = time.time()       # the run's start: the unified log is read from here
+        self.consoles = []      # (tag, stdout path, stderr path) of the launches whose console is kept (simctl --stdout/--stderr)
         self.share_text = 'Probe photo ' + secrets.token_hex(4)
         self.cold_text = 'Probe cold share ' + secrets.token_hex(4)
         self.words = ('Probe typed ' + secrets.token_hex(4), ' and more ' + secrets.token_hex(3))
@@ -462,14 +465,14 @@ class Ctx:
         """A check; its detail (what was there instead) is printed only when it fails."""
         return self.rep.check(scen, name, ok, '' if ok else detail)
 
-    def launch(self, scen, name, phases, args=(), timeout=150, during=None, until='done'):
+    def launch(self, scen, name, phases, args=(), timeout=150, during=None, until='done', console=False):
         """One probe launch running `phases` (offline: the bundled page; markers ignored: the run ends each launch with
         simctl terminate, which can land with a screen up). A launch whose page never sent bootDone within the probe's
         30 s runs its phase on no page: launched once more. Every line of the log is checked here, and each known event's
         fields."""
         ev = None
         for attempt in (1, 2):
-            ev = self._launch(name, phases, args, timeout, during, until)
+            ev = self._launch(name, phases, args, timeout, during, until, console)
             if not ev.first('bootDoneTimeout'):
                 break
             self.rep.fact(scen, 'no bootDone within 30 s at launch %s (attempt %d): launched again' % (ev.tag, attempt))
@@ -478,9 +481,13 @@ class Ctx:
             self.states.append((scen, e))
         return ev
 
-    def _launch(self, name, phases, args, timeout, during, until):
+    def _launch(self, name, phases, args, timeout, during, until, console=False):
         RUNS[0] += 1
         tag = 'selftest-%02d-%s' % (RUNS[0], name)
+        out = err = None
+        if console:   # what the app prints (its standard output and error), kept for the canary scan
+            out, err = os.path.join(self.out, tag + '.stdout'), os.path.join(self.out, tag + '.stderr')
+            self.consoles.append((tag, out, err))
         pdir = self.sim.path('Documents', 'fp-probe')
         os.makedirs(pdir, exist_ok=True)
         with open(os.path.join(pdir, tag + '.json'), 'w') as f:
@@ -490,7 +497,8 @@ class Ctx:
         if os.path.exists(logp):
             os.remove(logp)
         self.sim.terminate()
-        pid = self.sim.launch(['-fpShellProbe', tag + '.json', '-fpShellProbeLog', tag + '.jsonl', '-fpOffline', '-fpIgnoreMarker', *args])
+        pid = self.sim.launch(['-fpShellProbe', tag + '.json', '-fpShellProbeLog', tag + '.jsonl', '-fpOffline', '-fpIgnoreMarker', *args],
+                              stdout=out, stderr=err)
         t_end = time.time() + timeout
         ev = Events()
         while time.time() < t_end:
@@ -1556,7 +1564,7 @@ def scen_typeKey(c):
                                   step('press', label='CONNECT', where='hub'), step('waitCoach', label='toast', until='toast', ms=5000),
                                   wait(1500), js('saved', SAVED_JS), state('saved'),
                                   js('back', KEY_BACK_JS, probeKey=PROBE_KEY), wait(2000), state('hub again'), DONE]],
-                  args=['-devNav', 'coach', '-fpApiBase', LOOPBACK], timeout=200)
+                  args=['-devNav', 'coach', '-fpApiBase', LOOPBACK], timeout=200, console=True)
     cn = ev.state('connect')
     inp = (cn or {}).get('input') or {}
     c.check(s, 'the connect screen: the hub\'s route connect, its key field the top screen\'s first input (kind key), empty',
@@ -1641,16 +1649,143 @@ ORDER = ['tapTab', 'retapTab', 'stray', 'waitTab', 'pageEvents', 'pressHub', 'na
 
 # ── the run's own checks ─────────────────────────────────────────────────────────────────────────────────────────────
 
+# ── the key canary, wherever the app could write it (build 63: the key also rides in each coachFetch's headers) ──────
+
+ALNUM = string.ascii_letters + string.digits
+TEXT_WINDOW, BYTES_WINDOW = 8, 12      # the canary's random part read in windows of 8 in text, 12 in files (no chance hit)
+ENCODINGS = ('utf-8', 'utf-16-le', 'utf-16-be')   # files: plain and UTF-8 text, WebKit's UTF-16LE, a binary plist's UTF-16BE
+CANARY_SKIP = ('LocalStorage',)        # Library/WebKit/.../LocalStorage: kt_apikey lives there by design
+
+
+def new_canary():
+    """Contract 5 K8's test canary: sk-ant-test- and 16 random letters and digits (a window of it is no run of hex digits,
+    which the unified log is full of)."""
+    return CANARY_PREFIX + ''.join(secrets.choice(ALNUM) for _ in range(16))
+
+
+def canary_pieces(canary, n=TEXT_WINDOW):
+    """The canary whole and every n characters in a row of its random part."""
+    rand = canary[len(CANARY_PREFIX):] if canary.startswith(CANARY_PREFIX) else canary
+    return [canary] + sorted({rand[i:i + n] for i in range(max(0, len(rand) - n + 1))})
+
+
+def text_hits(text, canary, n=TEXT_WINDOW):
+    """The canary's pieces found in a text: [(piece)]."""
+    return [p for p in canary_pieces(canary, n) if p in (text or '')]
+
+
+def bytes_hits(data, canary, n=BYTES_WINDOW):
+    """The canary's pieces found in a file's bytes, in any of ENCODINGS: [(piece, encoding)]."""
+    return [(p, enc) for p in canary_pieces(canary, n) for enc in ENCODINGS if p.encode(enc) in data]
+
+
+def container_roots(sim):
+    """[(name, folder)]: the app's data container, and the App Group's when the build has one."""
+    roots = [('data', sim.container())]
+    try:
+        g = sim.sh('xcrun', 'simctl', 'get_app_container', sim.udid, BID, GROUP).strip()
+        if g and os.path.isdir(g):
+            roots.append(('group', g))
+    except RuntimeError:
+        pass
+    return roots
+
+
+def scan_folders(roots, canary, n=BYTES_WINDOW, most=64 << 20):
+    """Every file under the folders (but WebKit's LocalStorage, where the key lives by design, and the probe's steps files,
+    which hold what the steps type) read for the canary. Returns (hits [(where, piece, encoding)], counts {area: files},
+    unread [where])."""
+    hits, counts, unread = [], {}, []
+    for name, root in roots:
+        for dp, dn, fn in os.walk(root):
+            rel = os.path.relpath(dp, root)
+            if rel.split(os.sep)[:2] == ['Library', 'WebKit'] or rel.startswith(os.path.join('Library', 'WebKit')):
+                dn[:] = [d for d in dn if d not in CANARY_SKIP]
+            for f in fn:
+                r = os.path.normpath(os.path.join(rel, f))
+                if r.startswith(os.path.join('Documents', 'fp-probe') + os.sep) and r.endswith('.json'):
+                    continue
+                parts = r.split(os.sep)
+                area = os.sep.join(parts[:3] if parts[:2] == ['Library', 'Application Support'] else parts[:2] if parts[0] == 'Library' else parts[:1])
+                counts['%s:%s' % (name, area)] = counts.get('%s:%s' % (name, area), 0) + 1
+                p = os.path.join(dp, f)
+                try:
+                    if os.path.islink(p) or os.path.getsize(p) > most:
+                        unread.append('%s:%s (%s)' % (name, r, 'a link' if os.path.islink(p) else 'over %d MB' % (most >> 20)))
+                        continue
+                    with open(p, 'rb') as fh:
+                        data = fh.read()
+                except OSError as e:
+                    unread.append('%s:%s (%s)' % (name, r, e.__class__.__name__))
+                    continue
+                hits += [('%s:%s' % (name, r), piece, enc) for piece, enc in bytes_hits(data, canary, n)]
+    return hits, counts, unread
+
+
+def unified_log(sim, since, pids=()):
+    """The unified log since `since` (epoch seconds) of the app's processes and its subsystem, every level (info, debug):
+    its text, or '' when it could not be read."""
+    pred = 'subsystem BEGINSWITH "app.kt.trainer" OR process == "App"' + ''.join(' OR processID == %d' % p for p in pids if isinstance(p, int) and p > 0)
+    minutes = int((time.time() - since) / 60) + 2
+    try:
+        return sim.sh('xcrun', 'simctl', 'spawn', sim.udid, 'log', 'show', '--last', '%dm' % minutes, '--info', '--debug',
+                      '--style', 'compact', '--predicate', pred, check=False, timeout=600)
+    except (RuntimeError, subprocess.SubprocessError, OSError):
+        return ''
+
+
+def read_text(path):
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def canary_everywhere(check, scen, sim, canary, since, consoles=(), pids=(), extra_texts=()):
+    """The widened scan (build 63): the canary in no line of the unified log since the run began (the app's processes and
+    subsystem, info and debug), no console output the run kept (simctl --stdout/--stderr), no file of the app's data
+    container or App Group (preferences plists, FPShell, FPStore, caches, HTTPStorages, tmp: whole, or 12 of its
+    characters in a row, as UTF-8, UTF-16LE or UTF-16BE) but WebKit's LocalStorage, where kt_apikey lives by design, and
+    no text of `extra_texts` [(name, text)]. Each read must have read something: an unread place proves nothing."""
+    log = unified_log(sim, since, pids)
+    lines = log.count('\n')
+    check(scen, 'the unified log since the run began was read (the app\'s processes and subsystem: %d lines)' % lines, lines >= 20,
+          log[:300])
+    hits = text_hits(log, canary)
+    check(scen, 'the canary is in no line of the unified log (whole or any %d of its characters in a row)' % TEXT_WINDOW, not hits,
+          [l[:200] for l in log.splitlines() if any(h in l for h in hits)][:4])
+    read, bad = 0, []
+    for tag, out, err in consoles:
+        for path in (out, err):
+            t = read_text(path)
+            if t is None:
+                bad.append('%s: unread (%s)' % (tag, os.path.basename(path)))
+                continue
+            read += 1
+            bad += ['%s %s: %s' % (tag, os.path.basename(path), h) for h in text_hits(t, canary)]
+    if consoles:
+        check(scen, 'the canary is in no console output the app printed (%d files of %d launches, simctl --stdout and --stderr)' % (
+            read, len(consoles)), read == 2 * len(consoles) and not bad, bad[:4])
+    hits, counts, unread = scan_folders(container_roots(sim), canary)
+    areas = ', '.join('%s %d' % (k, v) for k, v in sorted(counts.items()))
+    check(scen, 'the canary is in no file of the app\'s containers but WebKit\'s LocalStorage (%d files: %s)' % (sum(counts.values()), areas),
+          sum(counts.values()) > 0 and not hits, {'hits': hits[:6], 'unread': unread[:6]})
+    if unread:
+        check(scen, 'every file of the containers was read (%d not: links, over 64 MB, refused)' % len(unread), False, unread[:6])
+    more = [(name, h) for name, text in extra_texts for h in text_hits(text, canary)]
+    if extra_texts:
+        check(scen, 'the canary is in none of %s' % ', '.join(n for n, _t in extra_texts), not more, more[:4])
+    return log
+
+
 def canary_scan(c):
     """Contract 5 K4: the canary typed into the key field, and saved by CONNECT, is in no probe log of the run, whole or in
-    any 8 characters of its random part."""
-    rand = c.canary[len(CANARY_PREFIX):]
-    pieces = {rand[i:i + 8] for i in range(len(rand) - 7)}
+    any 8 characters of its random part; build 63 widens it (canary_everywhere): the unified log, typeKey's console, every
+    file of the containers but WebKit's LocalStorage."""
     hits = []
     for tag, raw in c.logs:
-        if c.canary in raw:
-            hits.append('%s: the whole canary' % tag)
-        hits += ['%s: %s' % (tag, p) for p in sorted(pieces) if p in raw]
+        hits += ['%s: %s' % (tag, p if p != c.canary else 'the whole canary') for p in text_hits(raw, c.canary)]
     def events(raw):
         for l in raw.splitlines():
             try:
@@ -1662,6 +1797,8 @@ def canary_scan(c):
     c.check('canary', 'the canary was typed into the key field (else the scan below proves nothing)', typed, None)
     c.check('canary', 'the canary typed into the key field is in no probe log of the run (%d logs, whole or any 8 of its characters)' % len(c.logs),
             not hits, hits[:5])
+    c.sim.terminate()
+    canary_everywhere(c.check, 'canary', c.sim, c.canary, c.t0, c.consoles)
 
 
 def aggregates(c):
@@ -1838,6 +1975,127 @@ def app_print(app):
     return out
 
 
+def self_test():
+    """No simulator: the canary's pieces, the text and bytes readers in every encoding, the container walk (WebKit's
+    LocalStorage and the steps files left out, everything else read: preferences, FPShell, FPStore, caches, HTTPStorages,
+    tmp, the App Group), the console and log checks on made-up texts, and how each reports a read that read nothing."""
+    bad, n = [], [0]
+
+    def case(what, ok, detail=''):
+        n[0] += 1
+        print('%s  %s%s' % ('ok  ' if ok else 'FAIL', what, (' -- %s' % (detail,))[:600] if not ok else ''))
+        if not ok:
+            bad.append(what)
+    can = new_canary()
+    rand = can[len(CANARY_PREFIX):]
+    case('a canary: sk-ant-test- and 16 letters and digits', can.startswith(CANARY_PREFIX) and len(rand) == 16 and all(ch in ALNUM for ch in rand), can)
+    ps8, ps12 = canary_pieces(can), canary_pieces(can, BYTES_WINDOW)
+    case('its pieces: the whole canary and 9 windows of 8 (text), 5 of 12 (files)', ps8[0] == can and len(ps8) == 10 and len(ps12) == 6
+         and all(len(p) == 8 for p in ps8[1:]) and all(len(p) == 12 for p in ps12[1:]), (len(ps8), len(ps12)))
+    case('a text holding 8 of its characters in a row is a hit; 7 are not', text_hits('x' + rand[3:11] + 'y', can) == [rand[3:11]]
+         and text_hits('x' + rand[3:10] + 'y', can) == [], text_hits('x' + rand[3:11] + 'y', can))
+    for enc in ENCODINGS:
+        case('a file holding 12 of its characters as %s is a hit, named so' % enc, (rand[2:14], enc) in bytes_hits(b'\0\1' + rand[2:14].encode(enc) + b'\xff', can), enc)
+    case('a file holding 11 is not; nor one with the key split by a byte', bytes_hits(rand[:11].encode(), can) == []
+         and bytes_hits((rand[:6] + '\0' + rand[6:]).encode(), can) == [], bytes_hits(rand[:11].encode(), can))
+
+    class FakeSim:
+        udid = 'self-test'
+
+        def __init__(self, data, group, log=''):
+            self.data, self.group, self.log = data, group, log
+
+        def container(self):
+            return self.data
+
+        def sh(self, *a, **_k):
+            if 'get_app_container' in a:
+                return self.group + '\n'
+            if 'log' in a:
+                return self.log
+            return ''
+    with tempfile.TemporaryDirectory() as d:
+        data, group = os.path.join(d, 'data'), os.path.join(d, 'group')
+        files = {
+            ('data', 'Library/Preferences/app.kt.trainer.plist'): plistlib.dumps({'fp.policy': b'{"v":1}', 'fpDraft.coach': 'words'}, fmt=plistlib.FMT_BINARY),
+            ('data', 'Library/Application Support/FPShell/switches.json'): b'{"tabs":true}',
+            ('data', 'Library/Application Support/FPStore/store.sqlite'): b'SQLite format 3\0' + 'kt_theme'.encode('utf-16-le'),
+            ('data', 'Library/Caches/app.kt.trainer/Cache.db'): b'cache',
+            ('data', 'Library/HTTPStorages/app.kt.trainer/httpstorages.sqlite'): b'hsts',
+            ('data', 'Library/WebKit/WebsiteData/Default/s/s/LocalStorage/localstorage.sqlite3'): ('kt_apikey' + can).encode('utf-16-le'),
+            ('data', 'Documents/fp-probe/selftest-01-typeKey.json'): json.dumps({'phases': [[{'op': 'type', 'text': can}]]}).encode(),
+            ('data', 'Documents/fp-probe/selftest-01-typeKey.jsonl'): b'{"ev":"type","length":28}\n',
+            ('data', 'tmp/scratch'): b'nothing',
+            ('group', 'Library/Preferences/group.app.kt.trainer.plist'): plistlib.dumps({'summary': 'week'}),
+        }
+        for (root, rel), b in files.items():
+            p = os.path.join(data if root == 'data' else group, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'wb') as f:
+                f.write(b)
+        sim = FakeSim(data, group)
+        hits, counts, unread = scan_folders(container_roots(sim), can)
+        case('a clean container: no hit, LocalStorage and the steps files left out, every other area read (both containers)',
+             not hits and not unread and sum(counts.values()) == 8 and counts.get('data:Library/Application Support/FPShell') == 1
+             and counts.get('data:Library/Application Support/FPStore') == 1 and counts.get('data:Library/Preferences') == 1
+             and counts.get('data:Library/Caches') == 1 and counts.get('data:Library/HTTPStorages') == 1 and counts.get('data:tmp') == 1
+             and counts.get('data:Documents') == 1 and counts.get('group:Library/Preferences') == 1, (hits, counts, unread))
+        plants = [('data', 'Library/Preferences/app.kt.trainer.plist', plistlib.dumps({'k': can}, fmt=plistlib.FMT_BINARY), 'utf-8'),
+                  ('data', 'Library/Preferences/app.kt.trainer.plist', plistlib.dumps({'k': can + '\u00e9'}, fmt=plistlib.FMT_BINARY), 'utf-16-be'),
+                  ('data', 'Library/Application Support/FPShell/log.txt', ('x' + rand[1:13]).encode(), 'utf-8'),
+                  ('data', 'Library/Caches/app.kt.trainer/Cache.db', can.encode('utf-16-le'), 'utf-16-le'),
+                  ('data', 'Library/Application Support/FPStore/journal', can.encode(), 'utf-8'),
+                  ('group', 'pendingShare.json', json.dumps({'comment': can}).encode(), 'utf-8')]
+        for root, rel, b, enc in plants:
+            p = os.path.join(data if root == 'data' else group, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            was = open(p, 'rb').read() if os.path.exists(p) else None
+            with open(p, 'wb') as f:
+                f.write(b)
+            hits, _c, _u = scan_folders(container_roots(sim), can)
+            case('the canary planted in %s:%s (%s) is found there' % (root, rel, enc),
+                 any(w == '%s:%s' % (root, os.path.normpath(rel)) and e == enc for w, _p, e in hits), hits[:3])
+            if was is None:
+                os.remove(p)
+            else:
+                with open(p, 'wb') as f:
+                    f.write(was)
+        rows = []
+
+        def check(scen, name, ok, detail=''):
+            rows.append((name, bool(ok), detail))
+            return ok
+        out1, err1 = os.path.join(d, 'a.stdout'), os.path.join(d, 'a.stderr')
+        for p, t in ((out1, 'fp: ping ok v1\n'), (err1, '')):
+            with open(p, 'w') as f:
+                f.write(t)
+        sim.log = ''.join('2026-11-24 12:00:%02d App[1:2] coach: line %d\n' % (i % 60, i) for i in range(40))
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [('t', out1, err1)])
+        case('a clean run passes the four widened checks (the log read, nothing in it, the console, the files)',
+             len(rows) == 4 and all(ok for _n, ok, _d in rows), rows)
+        del rows[:]
+        sim.log = sim.log + '2026-11-24 12:01:00 App[1:2] stream: headers x-api-key ' + can[:20] + '\n'
+        with open(err1, 'w') as f:
+            f.write('key ' + rand[4:12])
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [('t', out1, err1)])
+        case('a log line or a console line holding a piece fails, the line named', [ok for _n, ok, _d in rows] == [True, False, False, True]
+             and 'x-api-key' in str(rows[1][2]) and rand[4:12] in str(rows[2][2]), rows)
+        del rows[:]
+        sim.log = ''
+        os.remove(out1)
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [('t', out1, err1)])
+        case('a log that read nothing and a console file that is not there fail (unread proves nothing)', rows[0][1] is False
+             and rows[2][1] is False and 'unread' in str(rows[2][2]), rows)
+        del rows[:]
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], extra_texts=[('the stand-in\'s records', '{"key": true, "x": "%s"}' % can)])
+        case('a text handed in (the stand-in\'s records) is read too', rows[-1][1] is False and 'stand-in' in rows[-1][0], rows[-1:])
+    if bad:
+        print('probe-selftest self-test: %d of %d cases wrong' % (len(bad), n[0]))
+        return 1
+    print('probe-selftest self-test: %d cases, every one as expected' % n[0])
+    return 0
+
+
 def hold_sim_lock():
     """Re-runs this script under tests/tools/simlock.sh's hold of the paired simulators (a hold of this run's caller
     counts: simlock takes it as held)."""
@@ -1851,12 +2109,17 @@ def hold_sim_lock():
 
 def main():
     ap = argparse.ArgumentParser(description='The probe\'s self-test (T15): ShellProbe\'s steps and reports in the real app.')
-    ap.add_argument('--phone', required=True, help='the simulator\'s UDID (an iPhone of an iOS 26+ runtime: the paired one)')
-    ap.add_argument('--app', required=True, help='the Debug App.app to install (tests/tools/fp-build.sh selftest builds one)')
+    ap.add_argument('--phone', help='the simulator\'s UDID (an iPhone of an iOS 26+ runtime: the paired one)')
+    ap.add_argument('--app', help='the Debug App.app to install (tests/tools/fp-build.sh selftest builds one)')
+    ap.add_argument('--self-test', action='store_true', help='the canary scanners on made-up files and logs (no simulator)')
     ap.add_argument('--no-install', action='store_true', help='run the app the phone holds: it must be --app\'s')
     ap.add_argument('--only', default='', help='launches to run, comma separated (%s); prepare and restore always run' % ','.join(ORDER))
     ap.add_argument('--out', default='', help='where the probe logs are copied (default screenshots/out/probe-selftest/<runtime>)')
     opts = ap.parse_args()
+    if opts.self_test:
+        sys.exit(self_test())
+    if not opts.phone or not opts.app:
+        ap.error('--phone and --app are needed (or --self-test)')
     only = [x for x in opts.only.split(',') if x]
     unknown = [x for x in only if x not in ORDER]
     if unknown:

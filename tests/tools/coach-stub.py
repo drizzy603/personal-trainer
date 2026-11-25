@@ -47,6 +47,8 @@ Knobs, per turn of the script (a question's round, unless said):
       "error": {"after": n, "type": "overloaded_error", "message": "Overloaded"}   an error event after the n-th event,
                          then the stream ends (the API's mid-stream error: the transport hands it on as a 529)
       "hang": n          after the n-th event (0: right after the headers) nothing more, no pings, until the client closes
+      "holdEnd": s       s seconds between the last block's stop and message_delta (a ping every "holdPing" seconds, 10):
+                         every word is out and the reply has not ended (the record's heldAt says when the hold ended)
       "contentType": str|null   another content type for the 200 (null: none)
       "splits": bool     each event cut into pieces at random places (true); "splitGap": s between them (0.002)
   "resultStream": {...}  the tool_result round's stream (default: the question's pace, chunk, firstByte, thinking only)
@@ -704,6 +706,12 @@ class CoachStub:
                 rec['bytes'] += len(_sse('ping', None))
             return ok
         for i, (name, data, wait) in enumerate(events, 1):
+            if name == 'message_delta' and k.get('holdEnd'):
+                # every word written, the reply held back from its end (a runner's look at the finished live text)
+                why = conn.pause(float(k['holdEnd']), ping=float(k.get('holdPing') or PING_EVERY), on_ping=ping)
+                if why:
+                    return self._ended(rec, conn, why)
+                rec['heldAt'] = round(time.time(), 3)
             if wait:
                 why = conn.pause(wait)
                 if why:
@@ -1104,6 +1112,7 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
         {'match': 'stream hang', 'final': 'never', 'stream': {'hang': 0}},
         {'match': 'no answer', 'final': 'never', 'hang': 1},
         {'match': 'rate limited', 'final': 'After the wait.', 'before': [{'status': 429, 'retryAfter': 1}], 'stream': {'pace': 0.002}},
+        {'match': 'hold the end', 'final': 'Every word, then a wait.', 'stream': {'pace': 0.002, 'holdEnd': 0.6, 'holdPing': 0.25}},
         {'match': 'types', 'final': 'Another content type.', 'stream': [{'contentType': 'Text/Event-Stream;charset=UTF-8', 'pace': 0.001},
                                                                          {'contentType': None, 'pace': 0.001}]},
     ]}
@@ -1367,6 +1376,21 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
         got = fp(r, 'types')
         if got is not None:
             case('contentType %r: FPCore still reads it as a stream (responseKind: anything but JSON)' % ct, got.get('outcome') == 'message', got)
+    # 2m'. holdEnd: every word out, then the hold, then the end
+    r = post('hold the end please')
+    rec, pl = last_rec()
+    evs = read_sse(r['body'])
+    times, at = [], b''
+    for t_, c_ in r['chunks']:
+        at += c_
+        times.append((t_, at.count(b'\n\n')))
+    stop_i = [i for i, (x, _d) in enumerate(evs) if x == 'content_block_stop'][-1]
+    md_i = [i for i, (x, _d) in enumerate(evs) if x == 'message_delta'][0]
+    t_stop = next(t_ for t_, k_ in times if k_ > stop_i)
+    t_md = next(t_ for t_, k_ in times if k_ > md_i)
+    case('holdEnd: every word out, then %.2f s before message_delta (pings in it), then the end; heldAt recorded' % (t_md - t_stop),
+         t_md - t_stop >= 0.55 and [x for x, _d in evs[stop_i + 1:md_i]].count('ping') >= 2 and rec.get('heldAt')
+         and assemble(evs) == pl.get('meant') and rec.get('ended') == 'complete', [x for x, _d in evs[stop_i:]])
     # 2n. a one-shot and the default reply stream too when asked (the page never asks)
     r = _request(port, body=_body('Card', tools=False, stream=True))
     rec, pl = last_rec()
