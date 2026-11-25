@@ -47,7 +47,7 @@
 //   counted; Stops the shell answers with a break count for nothing. A reply that ends in the background (F-B: the
 //   shell's background task ran out) is today's network failure, never counted: three in a document leave typing on.
 // - About > Native Coach > Typing replies under 63's binary, a status and never a control (its value ON or OFF, no
-//   handler, role, tab stop, pointer or pill): On; Off by the policy file; Off after a crash, with Try typing replies
+//   handler, role, tab stop, pointer, pill or pressed state: its background the same under a press): On; Off by the policy file; Off after a crash, with Try typing replies
 //   again (reset {screen:'stream'}); a plain Off for a reason the page has no words for; "Off for now" after the latch;
 //   Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason).
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
@@ -178,13 +178,16 @@ const HELP = `(() => {
     await __w(30);
     return __aboutRow();
   };
-  window.__aboutRow = () => {
+  window.__aboutRow = async () => {
     const tx = (id) => { const e = document.getElementById(id); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; };
-    return { row: tx('fp-stream-row'), retry: tx('fp-stream-retry'), ctl: __aboutCtl() };
+    return { row: tx('fp-stream-row'), retry: tx('fp-stream-retry'), ctl: await __aboutCtl() };
   };
-  // the Typing replies row as a control would show itself (null: no row): its handler, role, tab stop and pointer, and
-  // whether it draws a status (its value in the settings value face) rather than a switch's pill; plain = a status
-  window.__aboutCtl = () => {
+  // the Typing replies row as a control would show itself (null: no row): its handler, role, tab stop and pointer,
+  // whether it draws a status (its value in the settings value face) rather than a switch's pill, and its background
+  // under a press (press: __press, the row held :active as a finger on it holds it, its background at rest, pressed and
+  // at rest again); plain = a status: none of a control's marks, and a press that changes nothing (a tappable row
+  // flashes its background under the finger)
+  window.__aboutCtl = async () => {
     if (typeof _a11yPass === 'function') _a11yPass();
     const r = document.getElementById('fp-stream-row');
     if (!r) return null;
@@ -192,7 +195,9 @@ const HELP = `(() => {
     const o = { onclick: r.getAttribute('onclick'), role: r.getAttribute('role'), tabindex: r.getAttribute('tabindex'), checked: r.getAttribute('aria-checked'),
       cursor: getComputedStyle(r).cursor, val: v ? v.textContent : null, valLast: !!v && v === last,
       pill: !!last && last.tagName === 'SPAN' && !last.className && /border-radius:12px/.test(last.getAttribute('style') || '') };
-    o.plain = o.onclick === null && o.role === null && o.tabindex === null && o.checked === null && o.cursor === 'default' && !o.pill && o.valLast && (o.val === 'ON' || o.val === 'OFF');
+    o.press = typeof window.__press === 'function' ? await window.__press('#fp-stream-row') : null;
+    o.still = !!o.press && o.press.pressed === o.press.rest && o.press.after === o.press.rest;
+    o.plain = o.onclick === null && o.role === null && o.tabindex === null && o.checked === null && o.cursor === 'default' && !o.pill && o.valLast && (o.val === 'ON' || o.val === 'OFF') && o.still;
     return o;
   };
   // __race(k, how, answer): the k-th coachFetch from now (1: the next) is answered one task after the owner's Stop (how
@@ -230,12 +235,35 @@ const HELP = `(() => {
   window.__pushes = () => (window.__fpShell ? __fpShell.calls.filter((c) => c[0] === 'coachLive' || (c[0] === 'model' && c[1] && c[1].screen === 'coach'))
     .map((c) => (c[0] === 'model' ? ['model', c[1].rev, JSON.parse(c[1].json)] : ['live', c[1].rev, JSON.parse(c[1].json).live, c[1].boot])) : []);
 })();`;
+// __press(selector) in the page: the element's background (its color and image as DevTools computes them) at rest,
+// held :active (a script cannot press it; DevTools sets the state a finger on it sets) and at rest again; null when
+// nothing matches. About's Typing replies row reads it (__aboutCtl).
+async function armPress(app) {
+  let cdp = null;
+  await app.page.exposeFunction('__press', async (sel) => {
+    if (!cdp) { cdp = await app.page.context().newCDPSession(app.page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable'); }
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel });
+    if (!nodeId) return null;
+    const bg = async () => {
+      const { computedStyle } = await cdp.send('CSS.getComputedStyleForNode', { nodeId });
+      const v = (n) => (computedStyle.find((p) => p.name === n) || {}).value;
+      return v('background-color') + ' ' + v('background-image');
+    };
+    const rest = await bg();
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['active'] });
+    let pressed;
+    try { pressed = await bg(); } finally { await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }); }
+    return { rest, pressed, after: await bg() };
+  });
+  return app;
+}
 const pageBoot = (shell, extra) => {
   const o = Object.assign({ native: true, shell, seed: { kt_apikey: KEY, kt_coach_msgs: '[]' } }, extra || {});
   o.seed = Object.assign({ kt_apikey: KEY, kt_coach_msgs: '[]' }, (extra && extra.seed) || {});
   o.init = HELP + (o.init || '');
   if (PAGE && (o.html === undefined || o.html === null)) o.html = PAGE;
-  return boot(o);
+  return boot(o).then(armPress);
 };
 // Hello answered (under a flag), the boot's morning card done; then coachCancel wrapped.
 const ready = async (app) => {
@@ -326,7 +354,8 @@ async function walk(app) {
   return out;
 }
 // D8: under 60-62's binaries no line; under 63's the line always shows, On or Off with its first reason, as a status
-// (its value ON or OFF in the settings value face), never a switch: no handler, role, tab stop, pointer or pill.
+// (its value ON or OFF in the settings value face), never a switch: no handler, role, tab stop, pointer, pill or pressed
+// state.
 const WALK = [
   // [label, boot options, About's Typing replies line (null: none), streams]
   ['inert61', { shell: 'inert61' }, null, false],
@@ -981,11 +1010,17 @@ const state = (app) => ev(app, (KEY) => ({
   sent: __sent.map((s) => ({ url: s.url, body: s.body, keyed: s.headers['x-api-key'] === KEY, at: s.at })),
   calls: __fpShell.of('coachFetch').map((c) => ({ id: c.id, idleMs: c.idleMs, totalMs: c.totalMs, boot: c.boot === _fpBoot, url: c.url, body: c.body })),
   streams: __fpShell.streams.map((s) => ({ id: s.id, fetched: s.fetched, cancelled: s.cancelled, final: s.final,
-    answers: s.answers.map((a) => a[0] + (a[1] && a[1].reason ? ':' + a[1].reason + (a[1].code ? ':' + a[1].code : '') : a[1] && a[1].status ? ':' + a[1].status : '')) })),
+    answers: s.answers.map((a) => a[0] + (a[1] && a[1].reason ? ':' + a[1].reason + (a[1].code ? ':' + a[1].code : '') : a[1] && a[1].status ? ':' + a[1].status : '')),
+    liveLen: s.answers.filter((a) => a[0] === 'live').map((a) => (a[1] && Array.isArray(a[1].texts) ? a[1].texts.join('').length : -1)) })),
   logs: __fpShell.of('log').map((l) => l.level + ' ' + l.text).filter((l) => l.indexOf('stream') >= 0),
   latch: _fpStream.latch, incomplete: _fpStream.incomplete, turn: _fpStream.turn, att: _fpStream.att, P: __pushes(),
 }), KEY);
 const API = 'https://api.anthropic.com/v1/messages';
+// The answers of an attempt the shell ended after n live answers, in Swift's order (FPUI StreamTransport: its fail()
+// and an error event's done take the live text back first): the n, its retraction ({texts: []}, liveLen 0), the final;
+// with none shown, the final alone.
+const ended = (n, fin) => Array(n).fill('live').concat(n ? ['live'] : [], [fin]);
+const retracted = (s, n) => !n || (s.liveLen.length === n + 1 && s.liveLen[n] === 0 && s.liveLen.slice(0, n).every((k) => k > 0));
 // The live pushes of the turn that starts at push `from`, as places in a list of words: each push's entry found among the
 // entries of those words (the reply's stand-in under its id, after message `after`); -1 for one that is none of them.
 const livePlaces = async (app, P, from, words, after) => {
@@ -1046,7 +1081,8 @@ serial('the shell\'s own timers and failures, each on today\'s copy: fail timeou
       await app.page.waitForTimeout(150);
       const o = await state(app), tag = label + ': ';
       assert(o.msgs.length === 2 && isErr(o.msgs[1], copy), tag + 'the turn ended on its copy: ' + J(o.msgs));
-      assert(o.cancels.length === 0 && o.sent.length === 1 && o.calls.length === 1 && o.streams[0].final && !o.streams[0].cancelled && o.streams[0].answers.length === lives + 1,
+      assert(o.cancels.length === 0 && o.sent.length === 1 && o.calls.length === 1 && o.streams[0].final && !o.streams[0].cancelled
+        && J(o.streams[0].answers) === J(ended(lives, 'fail:' + cfg.fail.reason)) && retracted(o.streams[0], lives),
         tag + 'no coachCancel, one request, the attempt over: ' + J([o.cancels, o.sent.length, o.streams]));
       assert(o.latch === '' && o.incomplete === 0 && o.logs.length === 0, tag + 'nothing latched, counted or logged: ' + J([o.latch, o.incomplete, o.logs]));
       const { t, where } = await livePlaces(app, o.P, 0, [''].concat(prefixes('', LONG, 40)));
@@ -1344,7 +1380,7 @@ serial('a reply that ends in the background is today\'s network failure, under i
     await landed(app);
     await app.page.waitForTimeout(150);
     const o1 = await state(app);
-    assert(J(o1.streams[0].answers) === J(['live', 'live', 'fail:background']) && !o1.streams[0].cancelled, 'the shell: two live answers, then the background end: ' + J(o1.streams[0]));
+    assert(J(o1.streams[0].answers) === J(ended(2, 'fail:background')) && retracted(o1.streams[0], 2) && !o1.streams[0].cancelled, 'the shell: two live answers, its retraction, then the background end: ' + J(o1.streams[0]));
     assert(o1.msgs.length === 2 && isErr(o1.msgs[1], NO_NET), 'the note is the network one: ' + J(o1.msgs));
     assert(o1.sent.length === 1 && o1.calls.length === 1 && o1.cancels.length === 0, 'one request, not sent again; nothing cancelled: ' + J([o1.sent.length, o1.calls.length, o1.cancels]));
     assert(o1.incomplete === 0 && o1.latch === '' && J(o1.logs) === J([MID]), 'nothing counted or latched; one log line names it: ' + J([o1.incomplete, o1.latch, o1.logs]));
@@ -1400,8 +1436,8 @@ serial('an error event inside a stream (overloaded after the first words): the l
     const o = await state(app), waits = await ev(app, () => __waits.slice());
     assert(o.msgs.length === 2 && o.msgs[1].content === LONG && !o.msgs[1]._error, 'the reply landed whole: ' + J(o.msgs.map((m) => [m.role, m.content.length, m._error])));
     assert(o.sent.length === 2 && o.sent[1].body === o.sent[0].body && J(waits) === '[2500]' && o.sent[1].at - o.sent[0].at >= 2500, 'as after a 529: a 2.5 s wait, then the same bytes again: ' + J([o.sent.length, waits, o.sent.map((s) => s.at)]));
-    assert(o.calls.length === 2 && o.calls[0].id !== o.calls[1].id && J(o.streams[0].answers) === J(['live', 'live', 'live', 'done:529']) && o.streams[1].answers.slice(-1)[0] === 'done:200',
-      'a new attempt id; the first ended on the error event\'s 529, the second on the reply: ' + J(o.streams));
+    assert(o.calls.length === 2 && o.calls[0].id !== o.calls[1].id && J(o.streams[0].answers) === J(ended(3, 'done:529')) && retracted(o.streams[0], 3) && o.streams[1].answers.slice(-1)[0] === 'done:200',
+      'a new attempt id; the first ended on the error event\'s 529 (after its retraction), the second on the reply: ' + J(o.streams));
     assert(o.cancels.length === 0 && o.incomplete === 0 && o.latch === '', 'nothing cancelled, counted or latched: ' + J([o.cancels, o.incomplete, o.latch]));
     const { t, exp, where } = await livePlaces(app, o.P, 0, [''].concat(prefixes('', LONG, 40)));
     liveRules(o.P, t, '');
@@ -1655,7 +1691,7 @@ serial('the key rides only in coachFetch\'s x-api-key header (the stand-in API s
 });
 
 // ── About > Native Coach > Typing replies (D8), beyond the walk's rows ───────────────────────────────────────────────
-serial('About > Typing replies under 63\'s binary, a status and never a control (its value ON or OFF, no handler, role, tab stop, pointer or pill): Off after a crash with "Try typing replies again" (reset {screen:\'stream\'} once, then Back from the next launch); Off with no reason the page knows; Off for the native Coach before the shell\'s own reason; "Off for now" once the document fell back', async () => {
+serial('About > Typing replies under 63\'s binary, a status and never a control (its value ON or OFF, no handler, role, tab stop, pointer, pill or pressed state): Off after a crash with "Try typing replies again" (reset {screen:\'stream\'} once, then Back from the next launch); Off with no reason the page knows; Off for the native Coach before the shell\'s own reason; "Off for now" once the document fell back', async () => {
   const CRASH = 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "crashes", canReset: true }];';
   const plain = (a, tag) => assert(a.ctl && a.ctl.plain, tag + ': the row is a status, not a control: ' + J(a.ctl));
   // (1) a crash verdict, cleared from the sheet
@@ -1670,7 +1706,7 @@ serial('About > Typing replies under 63\'s binary, a status and never a control 
       await __until(() => __fpShell.of('reset').length >= 1 && !document.getElementById('fp-stream-retry'), 4000);
       await __w(60);
       const t = document.getElementById('toast');
-      return Object.assign(__aboutRow(), { resets: __fpShell.of('reset'), toast: (t && t.textContent) || '', toasts: __fpShell.of('toast').map((x) => x.text) });
+      return Object.assign(await __aboutRow(), { resets: __fpShell.of('reset'), toast: (t && t.textContent) || '', toasts: __fpShell.of('toast').map((x) => x.text) });
     });
     assert(J(b.resets) === J([{ screen: 'stream' }]) && b.row === 'Typing replies Back from the next launch OFF' && b.retry === null, 'Try again: one reset of stream, then back from the next launch: ' + J(b));
     plain(b, 'after Try again');

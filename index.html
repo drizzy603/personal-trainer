@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261124-2"/>
+<meta name="build" content="20261124-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -258,6 +258,9 @@ input,textarea,button,select{font-family:inherit;-webkit-appearance:none;appeara
    their own effect. Row-shaped tappables flash background instead of dimming. */
 button:active{opacity:.7;}
 .settings-row:active{background:color-mix(in srgb,var(--text) 5%,transparent);}
+/* A status drawn as a settings row (About's Typing replies) is not tappable: no pointer, and no flash under a press. */
+.settings-row.kt-static{cursor:default;}
+.settings-row.kt-static:active{background:none;}
 .cal-day[data-act]:active{transform:scale(.94);}
 /* Keyboard / VoiceOver / Voice-Control users need a visible focus ring. The
    tap-highlight is suppressed for touch, but :focus-visible only fires when
@@ -20442,7 +20445,10 @@ function _coachFetch(url, init, ctx){
     var timer=null;
     var end=function(){ att.end=true; if(timer!==null){ clearTimeout(timer); timer=null; } if(_fpStream.att===att) _fpStream.att=null; };
     var mine=function(){ return _fpStream.turn===T && T.gen===_coachGen; };
-    var retract=function(){ if(mine() && T.texts.length){ T.texts=[]; _fpLiveSet(T, true); } };
+    // The live words go back to the earlier rounds' text, drawn at once, whenever the attempt answered live: Swift takes
+    // them back itself ({texts: []}) one task before its final, and that answer's push waits for a frame that a turn
+    // ending in the next task leaves with no live turn to draw. A push the chat holds already is not sent again.
+    var retract=function(){ if(mine() && (T.texts.length || att.live)){ T.texts=[]; _fpLiveSet(T, true); } };
     var cancel=function(){ try{ Promise.resolve(P.coachCancel({id:id})).catch(function(){}); }catch(e){} };
     // nothing was sent: today's fetch for this attempt, and today's path for the rest of the document
     var fallBack=function(code){ end(); _fpStreamLatch(code); try{ plain().then(resolve, reject); }catch(e){ reject(e); } };
@@ -26440,11 +26446,12 @@ function _fpStreamState(){
   if(!_fpStreamOn()) return off('Back from the next launch');
   return {line:'On \u00b7 replies type out as the coach writes them', on:true, reset:false};
 }
-// The row is a status, not a control: no handler, no switch pill (that is a switch row's, _fpSwitchPill), the plain
-// state in the settings value face and the reason under the title; only its Try again row below acts.
+// The row is a status, not a control: no handler, no switch pill (that is a switch row's, _fpSwitchPill), no pointer
+// and no pressed state (kt-static), the plain state in the settings value face and the reason under the title; only its
+// Try again row below acts.
 function _fpStreamRowsHTML(){
   var s=_fpStreamState(); if(!s) return '';
-  return '<div class="settings-row" id="fp-stream-row" style="cursor:default;">'+
+  return '<div class="settings-row kt-static" id="fp-stream-row">'+
       '<div class="settings-row-body"><div class="settings-row-title">Typing replies</div><div class="settings-row-sub" id="fp-stream-sub">'+_esc(s.line)+'</div></div>'+
       '<span class="settings-row-val" id="fp-stream-val">'+(s.on ? 'ON' : 'OFF')+'</span>'+
     '</div>'+

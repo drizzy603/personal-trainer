@@ -498,8 +498,10 @@ function MOCK_RULES() {
 // Every call's options are checked against intents.json's args for its method (each arg there, of its type, an
 // optional one left out or present, and no other key; Capacitor sends {} for no options): a misfit is recorded in
 // __fpShell.badArgs and in the scene's sessionStorage (__fpShellFaults, which close() reads under a 63 flag), and the
-// three 63 methods refuse it as Swift would (coachFetch answers refused bad, coachCancel and coachLive reject
-// 'bad-args: ...'); the others answer as before.
+// call is answered as before: coachFetch's with a final refused bad (Swift's handler refuses what it cannot validate
+// so; the mock refuses every misfit, an extra key included, which Swift's lenient decode would ignore), coachCancel's
+// and coachLive's as Swift answers them, never a rejection (PageMessage decodes both leniently: coachCancel
+// {ok:true, known:false} for an id missing, not a string, empty or of no open attempt, coachLive {ok:true}).
 // Build 63 (typing replies): coachFetch is a callback method exactly as Capacitor's JSExport builds one:
 // coachFetch(options, cb) returns a callback id at once and answers only through cb(data) or cb(null, err), each
 // answer in a task of its own (fromNative), a throw from cb swallowed as Capacitor does (recorded in
@@ -526,7 +528,10 @@ function MOCK_RULES() {
 // {n, id, cbid, options (redacted), keyed, fetched, planned (its request has come back and its answers are on their
 // way: from then only its delays, which a paused clock holds, stand before them), answers: [[t, answer, at]],
 // cancelled, final}; lives() the coachLive payloads parsed. status() under a 63 binary lists features [{name:'stream', on, why?, canReset}] (on iff
-// the flag has 'stream', else off 'policy'), or __fpShellFeatures; reset {screen:'stream'} turns it on.
+// the flag has 'stream', else off 'policy'), or __fpShellFeatures; reset {screen:'stream'} turns it on only where its why
+// is crashes (it clears the verdict, as Swift's reset does; a policy or unavailable off stays off).
+// An attempt whose live text showed ends as Swift's transport ends it: a retraction ({texts: []}, the next seq) first,
+// the final in the task right after it (a cut, an error event, a fail other than cancelled or refused, a background end).
 function shellMock(arg) {
   const flag = arg.flag;
   window.__FP_SHELL = JSON.parse(JSON.stringify(flag));
@@ -749,12 +754,13 @@ function shellMock(arg) {
     return st;
   }
   // 63's stream feature as FPCore's status lists it (D8): on iff this document's flag offers the stream, else off by
-  // the policy file; __fpShellFeatures (a spec's) in its place; reset {screen:'stream'} turns it on.
-  let streamReset = false;
+  // the policy file; __fpShellFeatures (a spec's) in its place. reset {screen:'stream'} clears a crash verdict, as
+  // Swift's reset does (StreamFeature.off reads the policy, then the verdict, then the transport): only an entry off
+  // for crashes turns on; one off by the policy file or unavailable stays as it is.
   function features() {
     const k = knob('__fpShellFeatures');
     if (Array.isArray(k)) return copy(k);
-    const on = streamReset || (Array.isArray(flag.features) && flag.features.indexOf('stream') >= 0);
+    const on = Array.isArray(flag.features) && flag.features.indexOf('stream') >= 0;
     return [on ? { name: 'stream', on: true, canReset: false } : { name: 'stream', on: false, why: 'policy', canReset: false }];
   }
   function status(a) {
@@ -777,8 +783,7 @@ function shellMock(arg) {
     if (st && Array.isArray(st.verdicts)) st.verdicts = st.verdicts.filter((v) => v.piece !== (a && a.screen));
     if (v61 && a && typeof a.screen === 'string') { delete scene.declined[a.screen]; save(); }
     if (a && a.screen === 'stream') {
-      streamReset = true;
-      const on = (l) => { if (Array.isArray(l)) l.forEach((f) => { if (f && f.name === 'stream') { f.on = true; delete f.why; f.canReset = false; } }); };
+      const on = (l) => { if (Array.isArray(l)) l.forEach((f) => { if (f && f.name === 'stream' && f.why === 'crashes') { f.on = true; delete f.why; f.canReset = false; } }); };
       on(knob('__fpShellFeatures'));
       if (st) on(st.features);
     }
@@ -890,7 +895,6 @@ function shellMock(arg) {
     fault('bad', name + ': ' + out.join('; '));
     return out;
   }
-  const STRICT = { coachFetch: true, coachCancel: true, coachLive: true };   // 63's: refused as Swift's handler refuses
 
   // ---- typing replies (63): coachFetch (a callback method), coachCancel, coachLive ----
   const streams = [];
@@ -953,20 +957,26 @@ function shellMock(arg) {
     if (status !== 200) return [done()];
     const lv = liveSteps(text, cfg.chunk | 0).map((texts) => ({ live: texts }));
     const upTo = (k) => lv.slice(0, Math.max(0, Math.min(lv.length, k | 0)));
-    if (cfg.cut !== undefined) return upTo(cfg.cut).concat([{ data: st.withId({ t: 'fail', reason: 'incomplete' }), final: true }]);
+    // The end of an attempt whose live text showed, in Swift's order (FPUI StreamTransport: retract(), first in fail()
+    // and before an error event's done): {texts: []} under the next seq, then the final in the task right after it (the
+    // two go one after the other, no delay between). An attempt that showed none ends with its final alone, as retract()
+    // sends nothing then. A cancel's final (the bridge's, after cancelNow) and a refusal (before any request; after output
+    // Swift re-issues instead, D3) come by no retraction: a fail of reason cancelled or refused keeps none.
+    const ending = (k, fin, keep) => { const u = upTo(k); return u.length && !keep ? u.concat([{ live: [], next: 0, ending: true }, fin]) : u.concat([fin]); };
+    if (cfg.cut !== undefined) return ending(cfg.cut, { data: st.withId({ t: 'fail', reason: 'incomplete' }), final: true });
     if (cfg.error) {
       const e = cfg.error, h = { 'content-type': 'application/json' };
       if (e.retryAfter !== undefined) h['retry-after'] = String(e.retryAfter);
-      return upTo(e.after).concat([{ data: st.withId({ t: 'done', status: e.status || 529, headers: h,
-        body: JSON.stringify({ type: 'error', error: { type: e.type || 'overloaded_error', message: e.message || 'Overloaded' } }) }), final: true }]);
+      return ending(e.after, { data: st.withId({ t: 'done', status: e.status || 529, headers: h,
+        body: JSON.stringify({ type: 'error', error: { type: e.type || 'overloaded_error', message: e.message || 'Overloaded' } }) }), final: true });
     }
     if (cfg.fail) {
       const o = { t: 'fail', reason: cfg.fail.reason || 'network' };
       if (cfg.fail.code) o.code = cfg.fail.code;
-      return upTo(cfg.fail.after).concat([{ data: st.withId(o), final: true }]);
+      return ending(cfg.fail.after, { data: st.withId(o), final: true }, o.reason === 'cancelled' || o.reason === 'refused');
     }
     if (cfg.reject) return upTo(cfg.reject.after).concat([{ err: cfg.reject.message || 'rejected by the mock', final: true }]);
-    if (typeof cfg.background === 'number') return upTo(cfg.background).concat([{ data: st.withId({ t: 'fail', reason: 'background' }), final: true }]);
+    if (typeof cfg.background === 'number') return ending(cfg.background, { data: st.withId({ t: 'fail', reason: 'background' }), final: true });
     if (cfg.bad) return upTo(cfg.bad.after).concat([{ data: cfg.bad.answer === undefined ? 'not an answer' : cfg.bad.answer, stop: true }]);
     if (cfg.hang !== undefined && cfg.hang !== false) return upTo(cfg.hang === true ? 0 : cfg.hang).concat([{ hang: true }]);
     if (cfg.retract !== undefined) return upTo(cfg.retract).concat([{ live: [] }, done()]);
@@ -980,7 +990,7 @@ function shellMock(arg) {
       if (it.live) deliver(st, st.withId({ t: 'live', seq: ++st.seq, texts: it.live.slice() }), null, false);
       else if (it.err) deliver(st, null, Object.assign(new Error(it.err), { code: 'UNAVAILABLE' }), true);
       else deliver(st, it.data, null, !!it.final);
-      if (!it.stop && !st.rec.final) st.later(step, st.cfg.delay | 0);
+      if (!it.stop && !st.rec.final) st.later(step, it.next !== undefined ? it.next : (st.cfg.delay | 0));
     };
     st.later(step, st.cfg.first !== undefined ? st.cfg.first : (st.cfg.delay | 0));
   }
@@ -1042,7 +1052,7 @@ function shellMock(arg) {
         if (late > 0) {   // live answers already on their way when the cancel came
           late--;
           let texts = null;
-          while (st.plan && st.i < st.plan.length) { const it = st.plan[st.i++]; if (it.live) { texts = it.live; break; } }
+          while (st.plan && st.i < st.plan.length) { const it = st.plan[st.i++]; if (it.live && !it.ending) { texts = it.live; break; } }
           deliver(st, st.withId({ t: 'live', seq: ++st.seq, texts: (texts || st.lastLive).slice() }), null, false);
           hop(next);
         } else deliver(st, st.withId({ t: 'fail', reason: st.cfg.onCancel ? String(st.cfg.onCancel) : 'cancelled' }), null, true);
@@ -1053,8 +1063,8 @@ function shellMock(arg) {
   }
   function coachLive(a) {
     let parsed = null;
-    try { parsed = JSON.parse(a.json); } catch (e) { parsed = null; }
-    lives.push({ boot: a.boot, rev: a.rev, live: parsed && parsed.live, at: performance.now() });
+    try { parsed = JSON.parse(a && a.json); } catch (e) { parsed = null; }
+    lives.push({ boot: a && a.boot, rev: a && a.rev, live: parsed && parsed.live, at: performance.now() });
     return Promise.resolve({ ok: true });
   }
 
@@ -1062,11 +1072,13 @@ function shellMock(arg) {
     visibility: () => Promise.resolve({ counted: false }) };
   const method = (name) => (a) => {
     calls.push(name === 'selectTab' ? [name, copy(a), { currentTab: window.currentTab }] : [name, copy(a)]);
-    const bad = checkArgs(name, a);
+    checkArgs(name, a);
     const th = knob('__fpShellThrow');
     if (Array.isArray(th) && th.indexOf(name) >= 0) throw new Error(name + ': thrown by the mock (__fpShellThrow)');
     if (window.__fpShell.refuse && window.__fpShell.refuse[name]) return Promise.reject(new Error(window.__fpShell.refuse[name]));
-    if (bad && STRICT[name]) return Promise.reject(new Error('bad-args: ' + bad.join('; ')));
+    // a misfit is recorded (checkArgs: close() fails on it) and answered as before: coachCancel and coachLive read their
+    // options leniently, as Swift's PageMessage decodes them, and resolve (coachCancel {ok:true, known:false} for an id
+    // that is missing, not a string, empty or of no open attempt; coachLive {ok:true}, what does not read dropped)
     try { return handlers[name] ? handlers[name](a) : Promise.resolve({}); } catch (e) { return Promise.reject(e); }
   };
   // a callback method (CAPPluginReturnCallback): (options, callback), the callback id returned at once
