@@ -125,8 +125,8 @@ final class CoachFetchTests: XCTestCase {
         XCTAssertFalse(push.description.contains("So far"), "its printed form carries no text")
     }
 
-    /// D8: off by the policy first, then a verdict, then no transport; the status entry says which and offers Try again
-    /// only for a verdict.
+    /// D8: off below iOS 18 first (`os`, F-G and round C), then by the policy, a verdict, no transport (`unavailable`);
+    /// the status entry says which and offers Try again only for a verdict.
     func testTheStreamFeaturesRuleAndStatus() throws {
         var book = BreakerBook()
         let off = Policy(screens: ["stream": .off])
@@ -141,14 +141,24 @@ final class CoachFetchTests: XCTestCase {
         XCTAssertEqual(StreamFeature.off(transport: true, policy: off, book: book, shell: "63", page: "P", os: 27), .policy, "the policy is named first")
         XCTAssertNil(StreamFeature.off(transport: true, policy: .defaults, book: book, shell: "63", page: "P2", os: 27), "a verdict holds for its pair only")
         XCTAssertNil(StreamFeature.off(transport: true, policy: .defaults, book: book, shell: "64", page: "P", os: 27))
-        // F-G: iOS 18 and later only; below it unavailable, named first (no switch or Try again can turn it on there)
+        // F-G: iOS 18 and later only; below it off `os` (round C, C-N3: F-G's own word), named first: no switch, Try again
+        // or transport can turn it on there
         XCTAssertEqual(StreamFeature.minimumOS, 18)
-        XCTAssertEqual(StreamFeature.off(transport: true, policy: .defaults, book: BreakerBook(), shell: "63", page: "P", os: 17), .unavailable)
+        XCTAssertEqual(StreamFeature.off(transport: true, policy: .defaults, book: BreakerBook(), shell: "63", page: "P", os: 17), .os)
+        XCTAssertEqual(StreamFeature.off(transport: true, policy: .defaults, book: BreakerBook(), shell: "63", page: "P", os: 16), .os)
         XCTAssertNil(StreamFeature.off(transport: true, policy: .defaults, book: BreakerBook(), shell: "63", page: "P", os: 18))
-        XCTAssertEqual(StreamFeature.off(transport: true, policy: off, book: book, shell: "63", page: "P", os: 17), .unavailable, "the OS first")
-        XCTAssertEqual(StreamFeature.off(transport: true, policy: .defaults, book: book, shell: "63", page: "P", os: 17), .unavailable,
-                       "a verdict below iOS 18 offers no Try again")
+        XCTAssertEqual(StreamFeature.off(transport: true, policy: off, book: book, shell: "63", page: "P", os: 17), .os, "the OS before the policy")
+        XCTAssertEqual(StreamFeature.off(transport: true, policy: .defaults, book: book, shell: "63", page: "P", os: 17), .os,
+                       "the OS before a verdict: below iOS 18 a verdict offers no Try again")
+        XCTAssertEqual(StreamFeature.off(transport: false, policy: .defaults, book: BreakerBook(), shell: "63", page: "P", os: 17), .os,
+                       "the OS before no transport")
+        XCTAssertEqual(StreamFeature.off(transport: false, policy: off, book: book, shell: "63", page: "P", os: 17), .os, "the OS before all three")
+        XCTAssertEqual(StreamFeature.off(transport: false, policy: .defaults, book: BreakerBook(), shell: "63", page: "P", os: 18), .unavailable,
+                       "no transport on iOS 18: unavailable, as before")
+        XCTAssertEqual(StreamFeature.Off.os.rawValue, "os", "the wire value the page reads")
         XCTAssertEqual(StreamFeature.status(nil), ["name": "stream", "on": true, "canReset": false])
+        XCTAssertEqual(StreamFeature.status(.os), ["name": "stream", "on": false, "why": "os", "canReset": false])
+        XCTAssertEqual(StreamFeature.status(.unavailable), ["name": "stream", "on": false, "why": "unavailable", "canReset": false])
         XCTAssertEqual(StreamFeature.status(.crashes), ["name": "stream", "on": false, "why": "crashes", "canReset": true])
         XCTAssertEqual(StreamFeature.status(.policy), ["name": "stream", "on": false, "why": "policy", "canReset": false])
         XCTAssertTrue(book.turnBackOn(screen: "stream"), "reset {screen: 'stream'} clears it")

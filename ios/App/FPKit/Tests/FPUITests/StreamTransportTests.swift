@@ -782,6 +782,89 @@ final class StreamTransportTests: XCTestCase {
         guard case .fail(_, .idle, nil) = try await final(within: 20) else { return XCTFail("idle: \(answers.map(\.summary))") }
     }
 
+    /// Waits until the attempt read more than `marks` chunks (each chunk it reads is fed inside its `mark`, and nothing
+    /// else marks while the app is away and the text does not change). False when none came in `seconds`.
+    private func readPast(_ marks: Int, within seconds: TimeInterval = 5) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while self.marks <= marks, Date() < deadline { try await Task.sleep(nanoseconds: 2_000_000) }
+        return self.marks > marks
+    }
+
+    /// Round C, C-N1: a byte that arrives while the app is still in the background does not clear `away` (only one after
+    /// the return does): a ping read while away, then a return with nothing more and the connection lost, is the
+    /// background's; and so is the same loss reported while the app is still in the background.
+    func testBytesReadWhileTheAppIsStillInTheBackgroundKeepItTheBackgrounds() async throws {
+        let text = try sse("F01")
+        let head = Data(text[..<(try XCTUnwrap(text.range(of: "event: content_block_stop"))).lowerBound].utf8)
+        let ping = Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8)
+        let t = transport()
+        for back in [true, false] {
+            let label = back ? "lost after the return" : "lost while still away"
+            var r = StreamStub.Reply()
+            r.chunks = [(0, head), (0.5, ping)]   // the ping half a second after the words: the app has left by then
+            r.end = .fail(.networkConnectionLost)
+            r.endAfter = 0.4   // the loss is reported about 0.9 s after the start, 0.4 s after the ping
+            StreamStub.reset([r])
+            answers = []
+            lines = []
+            app(.active)
+            start(t, try call())
+            try await firstLive()
+            app(.inactive)
+            app(.background)
+            let before = marks
+            let read = try await readPast(before)
+            XCTAssertTrue(read, "\(label): the ping was read while the app was in the background")
+            XCTAssertFalse(answers.contains(where: \.isFinal), "\(label): the loss is still to come")
+            if back {
+                // back with no further byte: the ping came while the app was away, so it does not count
+                state = .inactive
+                center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+                app(.active)
+            }
+            guard case .fail(_, .background, nil) = try await final() else { return XCTFail("\(label): \(answers.map(\.summary))") }
+            XCTAssertEqual(lives().last, [], "\(label): the live text taken back")
+            XCTAssertTrue(lines.first?.contains("fail background (incomplete after time in the background") == true, "\(label): \(lines.first ?? "")")
+            XCTAssertEqual(lines.count, 1, label)
+        }
+    }
+
+    /// Round C, C-N2: the total timer that runs out after time in the background, with nothing since the return, ends the
+    /// attempt `background` (as the network, the stream and the idle bound do), whether the app came back or not; one
+    /// that runs out with the app active throughout stays `timeout`.
+    func testTheTotalTimerAfterTimeInTheBackgroundIsTheBackgrounds() async throws {
+        let text = try sse("F01")
+        let head = String(text[..<(try XCTUnwrap(text.range(of: "event: content_block_stop"))).lowerBound])
+        let t = transport()
+        for back in [false, true] {
+            let label = back ? "back before it ran out" : "still away when it ran out"
+            StreamStub.reset([.sse(head, end: .hang)])
+            answers = []
+            lines = []
+            app(.active)
+            start(t, try call(idleMs: 60_000, totalMs: 700))
+            try await firstLive()
+            if back { leaveAndComeBack() } else {
+                app(.inactive)
+                app(.background)
+            }
+            guard case .fail(_, .background, nil) = try await final() else { return XCTFail("\(label): \(answers.map(\.summary))") }
+            XCTAssertEqual(lives().last, [], "\(label): the live text taken back")
+            XCTAssertTrue(lines.first?.contains("fail background (timeout after time in the background: total 700 ms)") == true,
+                          "\(label): \(lines.first ?? "")")
+        }
+        // the app active throughout: timeout
+        app(.active)
+        StreamStub.reset([.sse(head, end: .hang)])
+        answers = []
+        lines = []
+        start(t, try call(idleMs: 60_000, totalMs: 700))
+        try await firstLive()
+        guard case .fail(_, .timeout, nil) = try await final() else { return XCTFail("active throughout: \(answers.map(\.summary))") }
+        XCTAssertTrue(lines.first?.hasSuffix("outcome fail timeout (total 700 ms)") == true, lines.first ?? "")
+        checkNoKey()
+    }
+
     /// N-R5: while the app is not active no live answer goes (none into a web view that may be suspended); the newest
     /// text goes once at the return to active, and a reply that lands while the app is away sends its newest text just
     /// before the final answer.

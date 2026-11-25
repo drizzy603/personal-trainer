@@ -74,6 +74,7 @@ LONG=("the scene's delegate cannot replay a connection"   # App: the sceneCycle 
       'no sceneReplay: the App set no root factory'       # FPHost StoreProbe
       'answeredInBackground'                              # FPHost StoreAttach: the probe's event
       '__fpRealLS'                                        # FPHost StoreAttach: the Debug document-start script
+      '__fpOfflineFenced'                                 # FPHost StoreAttach: -fpOffline's fence (round C, O-1)
       'policy: -fpOffline, nothing fetched'               # FPHost PolicyFetch: -fpOffline
       'http://127.0.0.1:')                                # FPCore CoachFetchCall.urlRefusal: the loopback stand-in (build 63)
 # 3. Debug-only members, by demangled name (internal or public ones: a private member demangles as "(name in _hash)");

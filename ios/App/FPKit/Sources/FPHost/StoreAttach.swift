@@ -931,10 +931,28 @@ struct DebugOptions {
             // The page's own OTA check (build.txt on GitHub Pages) stays off, so a page published meanwhile is never
             // staged under a scenario. Runs after Capacitor's scripts, so its fetch patch is in place underneath; the
             // fetch found here is kept as __fpCapFetch, so the scenario runner still sees whether Capacitor patched it.
+            // The offline fence (round C, O-1): no other page fetch leaves the Mac either. Every fetch to an absolute
+            // http or https URL whose host is not this device's loopback (127.0.0.1 or localhost, any port; [::1] and
+            // every other spelling are refused, as the page's -fpApiBase rule and the transport's Debug allowlist refuse
+            // them) is refused as the page's fetch is refused on a phone with no connection: CapacitorHttp (on in
+            // capacitor.config.json) sends an absolute URL natively and rejects with a Capacitor.Exception carrying
+            // URLError's description and its domain as the code, which every coach path reads as its network failure.
+            // The host is read by parsing (the argument a string, a URL or a Request), never by a prefix, so
+            // 127.0.0.1.example.com and localhost@example.com are refused; a URL that does not parse is refused too.
+            // Relative and capacitor:// URLs pass, and so do the loopback's (-fpApiBase's stand-in). A tool's page stub
+            // (native-shell.py's STUB_JS) is put in later, on top of this one, and answers before it.
+            // __fpOfflineFenced counts the fetches refused (the tests and tools read it; never the URL).
             documentStartScripts.append("""
                 (function () { var f = window.fetch; window.__fpCapFetch = f; window.fetch = function (u) { \
                 var s = String((u && u.url) || u); \
                 if (s.indexOf('https://drizzy603.github.io/') === 0) return Promise.reject(new Error('fpOffline')); \
+                var h = null; try { var p = new URL(s, location.href); \
+                if (p.protocol === 'http:' || p.protocol === 'https:') h = p.hostname; } catch (x) { h = ''; } \
+                if (h !== null && h !== '127.0.0.1' && h !== 'localhost') { \
+                window.__fpOfflineFenced = (window.__fpOfflineFenced | 0) + 1; \
+                var C = window.Capacitor, E = (C && typeof C.Exception === 'function') ? C.Exception : Error; \
+                var e = new E('The Internet connection appears to be offline.'); e.code = 'NSURLErrorDomain'; \
+                return Promise.reject(e); } \
                 return f.apply(this, arguments); }; })();
                 """)
         }
