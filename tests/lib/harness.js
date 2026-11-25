@@ -532,8 +532,8 @@ function MOCK_RULES() {
 // the flag has 'stream', else off 'policy'), or __fpShellFeatures; reset {screen:'stream'} turns it on only where its why
 // is crashes (it clears the verdict, as Swift's reset does; a policy or unavailable off stays off).
 // An iPhone below iOS 18 (__fpShellIOS < 18, set in opts.init; StreamFeature.minimumOS, DESIGN F-G and C-N3) stands as
-// Swift's binary stands there, the OS decided before anything else (Swift's order: os, then no transport
-// (unavailable), then the policy file, then crashes): the page's flag has no 'stream' (a features list left empty goes,
+// Swift's binary stands there, the OS decided before anything else (Swift's order: os, then the policy file, then
+// crashes, then no transport (unavailable)): the page's flag has no 'stream' (a features list left empty goes,
 // as FPCore leaves an empty one out), status() lists {name:'stream', on:false, why:'os', canReset:false} whatever else
 // would (__fpShellFeatures included), reset {screen:'stream'} answers that same entry (Swift's reset resolves with the
 // status, which stays off: nothing turns the OS on), and a coachFetch whose options fit is refused off at once, nothing
@@ -770,7 +770,7 @@ function shellMock(arg) {
   // 63's stream feature as FPCore's status lists it (D8): below iOS 18 off 'os' before anything else; else on iff this
   // document's flag offers the stream, else off by the policy file; __fpShellFeatures (a spec's) in its place. reset
   // {screen:'stream'} clears a crash verdict, as Swift's reset does (StreamFeature.off reads the OS, then the
-  // transport, then the policy, then the verdict): only an entry off for crashes turns on; one off for the OS, by the
+  // policy, then the verdict, then the transport): only an entry off for crashes turns on; one off for the OS, by the
   // policy file or unavailable stays as it is.
   function features() {
     if (streamOS()) return [{ name: 'stream', on: false, why: 'os', canReset: false }];

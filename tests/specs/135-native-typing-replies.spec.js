@@ -1753,7 +1753,7 @@ serial('About > Typing replies under 63\'s binary, a status and never a control 
 
 // ── An iPhone below iOS 18 (C-N3, F-G) ───────────────────────────────────────────────────────────────────────────────
 // 63's binary there offers no stream (its flag leaves 'stream' out) and its status says why, os, with no way back
-// (canReset false), decided before anything else (Swift's order: the OS, no transport, the policy file, crashes). The
+// (canReset false), decided before anything else (Swift's order: the OS, the policy file, crashes, no transport). The
 // row reads as the tab bar's own iOS line does: first of the reasons, the page's own included (nothing on this iPhone
 // turns typing on), and never with Try again, whatever canReset says; the rest of the sheet, the dialog included, is
 // the one a policy-off status draws, byte for byte. The mock stands there with __fpShellIOS (the walk's iOS row runs
