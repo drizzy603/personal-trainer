@@ -373,6 +373,11 @@ final class CoachLiveTests: XCTestCase {
         XCTAssertFalse(CoachChatView.holds(model: try LiveFixtures.turn(rev: 3), lastLive: LiveFixtures.reply), "while it is being written")
         let stopped = try LiveFixtures.landed(rev: 4, "Add 5", after: [LiveFixtures.note("m14.g", "Stopped.")])
         XCTAssertFalse(CoachChatView.holds(model: stopped, lastLive: LiveFixtures.reply), "a note came after it: the end is brought into view")
+        // F-H: the growth rule runs while a reply is in flight and while the landed one is held, not otherwise
+        XCTAssertTrue(CoachChatView.grows(model: try LiveFixtures.turn(rev: 5), lastLive: nil), "in flight")
+        XCTAssertTrue(CoachChatView.grows(model: landed, lastLive: LiveFixtures.reply), "held")
+        XCTAssertFalse(CoachChatView.grows(model: landed, lastLive: nil), "a reply that was not written in view")
+        XCTAssertFalse(CoachChatView.grows(model: stopped, lastLive: LiveFixtures.reply))
     }
 
     // MARK: Growth
@@ -485,8 +490,9 @@ final class CoachLiveTests: XCTestCase {
 /// The reply being written in the real chat (build 63, DESIGN section 3): the store's chat hosted in a window as
 /// ScreenHost hosts it, its scroll view read both through the chat's own measure and from UIKit. The growth rule (the
 /// end followed while the reply's top is below the header, then its start pinned; a reader who scrolled never moved),
-/// the landing of a reply that was written in view (nothing moves: not for the dots that go, not for a PLAN CHANGES
-/// card that comes), and the words taken back.
+/// the landing of a reply that was written in view (its words do not move for the dots that go; a PLAN CHANGES card
+/// that comes is brought into view for a reader at the end as far as the reply's start stays under the header, F-H),
+/// and the words taken back.
 @MainActor
 final class ChatLiveScrollTests: XCTestCase {
     private var window: UIWindow!
@@ -663,23 +669,91 @@ final class ChatLiveScrollTests: XCTestCase {
         XCTAssertNil(after.mark, "the turn before's reply reports nothing more")
     }
 
-    func testAPlanChangesCardThatLandsUnderALiveReplyMovesNothing() async throws {
-        try await open(running: [Pill(label: "Updated your programme", ok: true)])
-        let live = try await write(lines(3))
-        XCTAssertEqual(live.endGap, 0, accuracy: 1, "\(live)")
-        let mark = try XCTUnwrap(live.mark)
-        // the reply lands with its pills and PLAN CHANGES (the fixture's own card): taller than the dots it replaces
+    /// The reply of `n` lines lands with its pills, its chip and PLAN CHANGES (the fixture's own card).
+    private func landWithCard(_ n: Int) throws -> Place {
         let card = try XCTUnwrap(try CoachFixtures.model("heavyweight-chat").messages.first { $0.ledger != nil })
-        var landed = try LiveFixtures.landed(rev: next(), lines(3))
+        var landed = try LiveFixtures.landed(rev: next(), lines(n))
         landed.messages[landed.messages.count - 1].pills = card.pills
         landed.messages[landed.messages.count - 1].ledger = card.ledger
         XCTAssertTrue(store.apply(landed))
+        return try place()
+    }
+
+    /// F-H (DESIGN section 8, N-R3): what lands under a reply that was written in view, for a reader at the end, scrolls
+    /// the reply's mark toward the header by min(mark, what grew): the card shows as far as the reply's start stays at or
+    /// under the header. `live` is where the chat stood with the reply in flight, `landed` after the card came.
+    private func checkTheCardComesIntoView(live: Place, landed p: Place, file: StaticString = #filePath, line: UInt = #line) throws {
+        let mark = try XCTUnwrap(live.mark, file: file, line: line)
+        let grew = p.height - live.height
+        XCTAssertGreaterThan(grew, 60, "the card is taller than the dots: \(p) after \(live)", file: file, line: line)
+        let up = min(mark, grew)
+        XCTAssertEqual(p.offset, live.offset + up, accuracy: 1, "scrolled up by min(mark \(Int(mark)), grew \(Int(grew))): \(p) after \(live)",
+                       file: file, line: line)
+        XCTAssertEqual(try XCTUnwrap(p.mark, file: file, line: line), mark - up, accuracy: 1, "the reply's start: \(p)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(p.mark, file: file, line: line), -1, "never above the header: \(p)", file: file, line: line)
+        XCTAssertEqual(p.endGap, grew - up, accuracy: 1, "what is still below the screen: \(p)", file: file, line: line)
+    }
+
+    func testPlanChangesThatLandUnderAShortTypedReplyComeIntoViewWhole() async throws {
+        try await open(running: [Pill(label: "Updated your programme", ok: true)])
+        let live = try await write(lines(3))
+        XCTAssertEqual(live.endGap, 0, accuracy: 1, "\(live)")
+        _ = try landWithCard(3)
         try await settle()
         let p = try place()
-        XCTAssertGreaterThan(p.height, live.height + 60, "the card is taller than the dots: \(p) after \(live)")
-        XCTAssertEqual(try XCTUnwrap(p.mark), mark, accuracy: 0.5, "the reply's text stays where the reader has it: \(p) after \(live)")
-        XCTAssertEqual(p.offset, live.offset, accuracy: 0.5, "\(p)")
-        XCTAssertGreaterThan(p.endGap, 60, "the card grows downwards, past the screen's end: \(p)")
+        try checkTheCardComesIntoView(live: live, landed: p)
+        XCTAssertEqual(p.endGap, 0, accuracy: 1, "a short reply: the whole card, its Undo and Keep with it, above the composer: \(p)")
+        XCTAssertGreaterThan(try XCTUnwrap(p.mark), 1, "and the reply's start still below the header: \(p)")
+    }
+
+    func testPlanChangesThatLandUnderALongerTypedReplyComeIntoViewAsFarAsItsStartStays() async throws {
+        try await open(running: [Pill(label: "Updated your programme", ok: true)])
+        // the reply grows, followed at the end, until its start is close under the header
+        var live = try await write(lines(3))
+        var n = 3
+        while try XCTUnwrap(live.mark) > 90, n < 40 {
+            n += 1
+            live = try await write(lines(n))
+        }
+        XCTAssertEqual(live.endGap, 0, accuracy: 1, "followed at the end: \(live)")
+        XCTAssertGreaterThan(try XCTUnwrap(live.mark), 1, "not pinned yet: \(live)")
+        _ = try landWithCard(n)
+        try await settle()
+        let p = try place()
+        try checkTheCardComesIntoView(live: live, landed: p)
+        XCTAssertEqual(try XCTUnwrap(p.mark), 0, accuracy: 1, "the reply's start stops at the header: \(p)")
+        XCTAssertGreaterThan(p.endGap, 1, "the rest of the card below the screen, the reply's start kept: \(p)")
+    }
+
+    func testPlanChangesThatLandUnderAPinnedTypedReplyMoveNothing() async throws {
+        try await open(running: [Pill(label: "Updated your programme", ok: true)])
+        var live = try await write(lines(3))
+        var n = 3
+        while live.endGap < 200, n < 60 {
+            n += 4
+            live = try await write(lines(n))
+        }
+        XCTAssertEqual(try XCTUnwrap(live.mark), 0, accuracy: 1, "a reply longer than the screen: its start pinned: \(live)")
+        _ = try landWithCard(n)
+        try await settle()
+        let p = try place()
+        XCTAssertGreaterThan(p.height, live.height + 60, "\(p)")
+        XCTAssertEqual(p.offset, live.offset, accuracy: 0.5, "pinned: nothing moves: \(p) after \(live)")
+        XCTAssertEqual(try XCTUnwrap(p.mark), 0, accuracy: 1, "\(p)")
+    }
+
+    func testPlanChangesThatLandUnderATypedReplyNeverMoveAReaderWhoScrolled() async throws {
+        try await open(running: [Pill(label: "Updated your programme", ok: true)])
+        let live = try await write(lines(3))
+        try drag(to: live.offset - 200)
+        try await settle()
+        let up = try place()
+        XCTAssertEqual(up.endGap, 200, accuracy: 1, "\(up)")
+        _ = try landWithCard(3)
+        try await settle()
+        let p = try place()
+        XCTAssertGreaterThan(p.height, up.height + 60, "\(p)")
+        XCTAssertEqual(p.offset, up.offset, accuracy: 0.5, "a reader who scrolled keeps their place: \(p) after \(up)")
     }
 
     func testAReaderWhoScrolledIsNeverMoved() async throws {
