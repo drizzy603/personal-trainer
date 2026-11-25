@@ -98,8 +98,9 @@ framing, SSE), its event order and fields as R1's, and each complete one reassem
 FPCore itself through the command-line reader (fpstream read <status> <content-type> <chunks.json>, the bytes on stdin;
 the path below or --fpstream), fed the chunks as they arrived, equal to the message the stand-in meant; the cut, error,
 fallback, refusal and max_tokens shapes as their knobs say (the max_tokens stream, whose open tool block gets no
-content_block_stop, is held against FPCore as the complete ones are: the cached fpstream build is 2b6d6cd's FPCore, whose
-reader closes an open block at message_stop, F-A); a client's close seen within a poll, the hang, the 429.
+content_block_stop, is held against FPCore as the complete ones are: the cached fpstream build is FPCore from 2b6d6cd
+on, whose reader closes an open block at message_stop, F-A; round D rebuilt it on 882d05e's); a client's close seen
+within a poll, the hang, the 429.
 """
 import argparse
 import base64
