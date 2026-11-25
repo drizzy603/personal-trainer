@@ -1723,9 +1723,11 @@ def scan_folders(roots, canary, n=BYTES_WINDOW, most=64 << 20):
 
 
 def unified_log(sim, since, pids=()):
-    """The unified log since `since` (epoch seconds) of the app's processes and its subsystem, every level (info, debug):
-    its text, or '' when it could not be read."""
-    pred = 'subsystem BEGINSWITH "app.kt.trainer" OR process == "App"' + ''.join(' OR processID == %d' % p for p in pids if isinstance(p, int) and p > 0)
+    """The unified log since `since` (epoch seconds) of the app's processes (the app, its WebKit processes: a page's
+    console lands in WebContent's) and its subsystem, every level (info, debug): its text, or '' when it could not be
+    read."""
+    pred = ('subsystem BEGINSWITH "app.kt.trainer" OR process == "App" OR process BEGINSWITH "com.apple.WebKit"'
+            + ''.join(' OR processID == %d' % p for p in pids if isinstance(p, int) and p > 0))
     minutes = int((time.time() - since) / 60) + 2
     try:
         return sim.sh('xcrun', 'simctl', 'spawn', sim.udid, 'log', 'show', '--last', '%dm' % minutes, '--info', '--debug',
