@@ -115,17 +115,21 @@ struct ChatPart: Identifiable {
 
 /// The column of parts: the messages' own, then what follows them (the reply in flight). With a host that has a live
 /// reply (build 63) the tail is a view of its own that observes it, so a word that comes draws the tail again and never
-/// the messages above it.
+/// the messages above it. Every part's rows are the column's own (`ChatColumn`), the tail's too, so the room held under
+/// a reply that was written in view is measured from that reply's top whether it is being written or has landed.
 struct MessageColumn: View {
     let model: CoachModel
     let columnWidth: CGFloat
     let host: CoachHost
+    /// The room under the reply that was written in view, kept from its landing until the conversation's next change.
+    var held = ChatColumn.Box()
+    var holding = false
 
     var body: some View {
         let head = ChatPart.messageParts(model)
         // the reply that was being written this turn, once it has landed: its mark still says where it is
         let marked = host.live?.lastID.map { "reply-" + $0 }
-        VStack(alignment: .leading, spacing: 0) {
+        ChatColumn(box: held, holding: holding) {
             ForEach(Array(head.enumerated()), id: \.element.id) { i, _ in
                 PartRow(parts: head, index: i, columnWidth: columnWidth, host: host, marked: marked)
             }
@@ -154,7 +158,8 @@ private struct LiveTail: View {
     }
 }
 
-/// The parts from `from` on, each over its gap as the column's own rows are.
+/// The parts from `from` on, each over its gap as the column's own rows are: rows of the column itself (no stack of
+/// their own), so the reply being written is measured from its own top as the landed one is (F3).
 private struct TailRows: View {
     let parts: [ChatPart]
     let from: Int
@@ -162,13 +167,69 @@ private struct TailRows: View {
     let host: CoachHost
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(parts.enumerated().dropFirst(from)), id: \.element.id) { i, _ in
-                PartRow(parts: parts, index: i, columnWidth: columnWidth, host: host)
-            }
+        ForEach(Array(parts.enumerated().dropFirst(from)), id: \.element.id) { i, _ in
+            PartRow(parts: parts, index: i, columnWidth: columnWidth, host: host)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+/// The conversation's column (build 63): its rows one under the other at its leading edge, as a
+/// `VStack(alignment: .leading, spacing: 0)` lays them, and the room held under a reply that was written in view.
+///
+/// While the dots stand under a reply being written the column tracks the height from that reply's top (its mark, the
+/// row `HeldFrom` names) to its end. From the reply's landing until the conversation's next change (`holding`) it keeps
+/// at least that height there: the dots that go leave their room empty under the reply, so a reader at the end does not
+/// see the reply's words slide down; what lands taller (a PLAN CHANGES card, the newest chip) grows downwards, and the
+/// growth rule brings it into view (DESIGN section 3; section 8, F-H). Only the room under the reply is held, never the
+/// rows above it: the same model can drop the conversation's oldest message (the page keeps 60), take the earlier
+/// reply's PLAN CHANGES card away or add a day's divider over it, and the chat keeps the reply where it stood on screen
+/// across those (F3, `CoachChatView.keep`); a hold of the whole column would leave the room those rows took as blank
+/// space under the reply.
+struct ChatColumn: Layout {
+    final class Box {
+        /// The height from the reply's top to the column's end at the last layout while not holding.
+        var tracked: CGFloat = 0
+    }
+
+    let box: Box
+    let holding: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let each = ProposedViewSize(width: proposal.width, height: nil)
+        let from = Self.heldFrom(subviews)
+        var width: CGFloat = 0, above: CGFloat = 0, room: CGFloat = 0
+        for (i, s) in subviews.enumerated() {
+            let size = s.sizeThatFits(each)
+            width = max(width, size.width)
+            if i < from { above += size.height } else { room += size.height }
+        }
+        // a reply whose mark is not in the column (none was marked) holds nothing
+        return CGSize(width: width, height: above + (holding && from < subviews.count ? max(room, box.tracked) : room))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let each = ProposedViewSize(width: proposal.width ?? bounds.width, height: nil)
+        let from = Self.heldFrom(subviews)
+        var y = bounds.minY, room: CGFloat = 0
+        for (i, s) in subviews.enumerated() {
+            let h = s.sizeThatFits(each).height
+            s.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: each)
+            y += h
+            if i >= from { room += h }
+        }
+        if !holding { box.tracked = room }
+    }
+
+    /// The first row of the held room (the reply's mark), or the end when no reply is marked.
+    static func heldFrom(_ subviews: Subviews) -> Int {
+        subviews.firstIndex { $0[HeldFrom.self] } ?? subviews.count
+    }
+}
+
+/// The row where the room held under a reply that was written in view starts: that reply's own mark, whose top is where
+/// the chat measures the reply (build 63, F3).
+struct HeldFrom: LayoutValueKey {
+    static let defaultValue = false
 }
 
 /// One part of the column over its gap. A turn's last 12 pt of gap is its scroll mark (a reply that lands opens with its
@@ -197,10 +258,13 @@ struct PartRow: View {
                 .background {
                     if reports {
                         GeometryReader { g in
-                            Color.clear.preference(key: ChatScrollKey.self, value: ChatScroll(mark: g.frame(in: .named(CoachChatView.space)).minY))
+                            Color.clear.preference(key: ChatScrollKey.self,
+                                                   value: ChatScroll(mark: g.frame(in: .named(CoachChatView.space)).minY, markHeight: g.size.height))
                         }
                     }
                 }
+                // the room held under the reply that was written in view is measured from here (F3)
+                .layoutValue(key: HeldFrom.self, value: reports)
         } else if gap > 0 {
             Color.clear.frame(height: gap)
         }
