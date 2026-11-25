@@ -72,6 +72,11 @@ only), run by `xcodebuild test` on an iOS simulator.
 - FPStore keeps values as BLOBs of the page's UTF-16 code units, never TEXT (TEXT corrupts half an emoji).
   `kt_apikey` never enters the store.
 - Each target has its own block in `Package.swift`. A branch changes only its own target's block.
+- No test reaches a network (build 63): `ShellBridge.environment.coachTransport` defaults to `NoTransport`, which
+  refuses `off`, and only AppDelegate installs the live one; a test that streams injects a transport
+  (`ScriptedTransport`), a session configuration whose `protocolClasses` holds `StreamStub` (never
+  `URLProtocol.registerClass`; the stub fails a case on any request it was not scripted for), or talks to
+  `LoopbackServer` on 127.0.0.1.
 - Only the App target links FPKit. CapApp-SPM cannot depend on it (the Capacitor CLI rewrites its
   `Package.swift`), so the thin plugin classes there will reach FPKit through host protocols the App target
   sets.
