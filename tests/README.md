@@ -348,11 +348,17 @@ within 2 s of the kill, before its last event, nothing is sent again, and the li
 text is gone with the chat up on the new boot's model; then the new document's chat
 works: a second question sent after the kill streams from the new boot, the probe
 hears its coachFetch answer `done` (200) on that boot, the real plugin's callback
-path to its final answer, and the reply lands with nothing loading). The shell
-cancels a killed document's attempt when the next document starts (D7), so the
-close check's detail says when that was (`newDocument`, seconds after the kill): a
-close past 2 s that follows it by a few milliseconds is the WebContent's restart
-time (1.3 to 4.5 s on iOS 27.0 on a loaded Mac, 25 Nov), not the shell's lag. The base `chat` and `wckill`
+path to its final answer, and the reply lands with nothing loading). From round D
+(F1) the shell cancels a killed document's attempt when its web view is asked for
+the reload Capacitor answers the death with, and a check holds that moment: the
+probe's `newLoad` event with `form` `reload` after the kill, 1 attempt `cancelled`,
+no later than the next document's start (the app before round D has no such event:
+it cancelled only when the next document started, D7). The close check's detail and
+the scenario's last fact say, in seconds from the kill, when the reload was asked
+(`reload`), when the stand-in saw the close (`lag`) and when the next document
+started (`newDocument`); before round D a close past 2 s that followed the next
+document by a few milliseconds was the WebContent's restart time (1.3 to 4.5 s on
+iOS 27.0 on a loaded Mac, 25 Nov). The base `chat` and `wckill`
 keep the page's own stub (`STUB_JS`): their launches pass `-fpOffline` and no
 `-fpApiBase`, so the transport refuses the API's URL (`offline`) and the page's own
 fetch reaches the stub. `shellscen/c_stall.py` (round D, F1, both roots):

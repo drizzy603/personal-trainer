@@ -118,8 +118,21 @@ def judge(c, s, ev, requests):
     # (D7), so the close follows it within a few ms and a lag past the bound is the WebContent's restart time
     doc2 = next((e for e in ev.all('document') if (e.get('n') or 0) >= 2), {})
     restart = (doc2.get('wall') - k.get('wall')) / 1000.0 if all(isinstance(x, (int, float)) for x in (doc2.get('wall'), k.get('wall'))) else None
+    # round D (F1): Capacitor answers the death with webView.reload(), and the shell cancels the killed document's
+    # attempts when that reload is asked of its web view (the probe's newLoad), before WebKit starts it: not at the next
+    # document's start, which the WebContent's restart can put seconds later (wckill-stall holds it 8 s)
+    nl = next((e for e in ev.all('newLoad') if e.get('form') == 'reload' and isinstance(e.get('t'), (int, float))
+               and isinstance(k.get('t'), (int, float)) and e['t'] >= k['t']), {})
+    reload = (nl.get('wall') - k.get('wall')) / 1000.0 if all(isinstance(x, (int, float)) for x in (nl.get('wall'), k.get('wall'))) else None
     c.rep.check(s, 'the stand-in saw the stream closed within %g s of the WebContent kill, before its last event' % KILL_BOUND, ok,
-                dict(seen, kill=k.get('wall'), newDocument=None if restart is None else round(restart, 3)))
+                dict(seen, kill=k.get('wall'), reload=None if reload is None else round(reload, 3),
+                     newDocument=None if restart is None else round(restart, 3)))
+    c.rep.check(s, 'the shell cancelled the killed document\'s attempt when its web view was asked to reload (the probe\'s newLoad '
+                   'reload after the kill: 1 attempt cancelled, before the next document started)',
+                nl.get('cancelled') == 1 and reload is not None and reload >= -0.05 and (restart is None or reload <= restart),
+                {'newLoad': {k2: nl.get(k2) for k2 in ('form', 'cancelled')} if nl else None,
+                 'reload': None if reload is None else round(reload, 3), 'newDocument': None if restart is None else round(restart, 3),
+                 'loads': [(e.get('form'), e.get('cancelled')) for e in ev.all('newLoad')]})
     # the probe hears a coachFetch once, at its final answer; the old document's may never answer (its attempt is
     # cancelled with the document), so at most one, and none of the new document's boot before its own question
     t_later = (later or {}).get('t', float('inf'))
@@ -160,6 +173,8 @@ def judge(c, s, ev, requests):
         [(m.get('role'), (m.get('content') or '')[:40], 'part' if m.get('partial') else '') for m in msgs[-3:]],
         (mine[0] if mine else {}).get('events'), (mine[0] if mine else {}).get('planned'),
         [(e.get('answer'), e.get('reason'), e.get('code')) for e in fetches]))
+    c.rep.fact(s, 'from the kill: the reload asked %s s (%s cancelled), the stream closed %s s, the next document %s s' % (
+        None if reload is None else round(reload, 3), nl.get('cancelled'), seen.get('lag'), None if restart is None else round(restart, 3)))
 
 
 def scen_kill(c):
@@ -195,10 +210,12 @@ def SELF_TEST(case):
                                                               'screens': {'coach': {'presented': presented, 'boot': boot}}}}}
 
     def good():
-        ev = [{'ev': 'js', 'label': 'stream', 'result': {'features': ['stream'], 'on': True, 'latch': ''}},
+        ev = [{'ev': 'newLoad', 'form': 'load', 'cancelled': 0, 't': 0.2, 'wall': W - 9000},
+              {'ev': 'js', 'label': 'stream', 'result': {'features': ['stream'], 'on': True, 'latch': ''}},
               S('before', 1, 'b0'), {'ev': 'page', 'method': 'coachFetch', 'boot': 'b0', 't': 2, 'answer': None},
               {'ev': 'waitCoach', 'label': 'live', 'met': True}, {'ev': 'js', 'label': 'words', 'result': {'met': True, 'chars': 30}},
               S('live', 3, 'b0', {'id': 'r1', 'liveId': 'r1', 'chars': 30}, True), {'ev': 'killWebContent', 't': 4, 'wall': W},
+              {'ev': 'newLoad', 'form': 'reload', 'cancelled': 1, 't': 4.03, 'wall': W + 30}, {'ev': 'document', 'n': 2, 't': 4.6, 'wall': W + 600},
               S('new document', 5, 'b1', documents=2), {'ev': 'js', 'label': 'msgs', 'result': {'msgs': [{'role': 'user', 'content': Q}]}},
               S('after kill', 6, 'b1', documents=2), S('later', 7, 'b1', documents=2),
               {'ev': 'page', 'method': 'coachFetch', 'boot': 'b1', 't': 8.5, 'answer': 'done', 'status': 200},
@@ -234,7 +251,7 @@ def SELF_TEST(case):
         judge(c, S_KILL, Events(json.loads(json.dumps(ev))), reqs)
         return [n for n, ok, _d in c.rep.rows if not ok], c.rep.rows
     bad, rows = run()
-    case('%s: a made-up launch that went right passes every check (%d)' % (S_KILL, len(rows)), not bad and len(rows) == 7, rows)
+    case('%s: a made-up launch that went right passes every check (%d)' % (S_KILL, len(rows)), not bad and len(rows) == 8, rows)
     ok, _ = kill_ends({'ended': 'client-closed', 'closedAt': W / 1000.0 + 1.9, 'events': 3, 'planned': 9}, W)
     no, _ = kill_ends({'ended': 'client-closed', 'closedAt': W / 1000.0 + 2.4, 'events': 3, 'planned': 9}, W)
     case('%s: a close seen 1.9 s after the kill ends the stream; 2.4 s after does not' % S_KILL, ok and not no)
@@ -244,6 +261,19 @@ def SELF_TEST(case):
         case('%s: %s fails "%s..."' % (S_KILL, why, part), any(part in n for n in f) and len(f) <= most, f)
     one('a stream closed 3 s after the kill', 'closed within', lambda ev, r: r[0].update(closedAt=W / 1000.0 + 3))
     one('a stream that ran to its end', 'closed within', lambda ev, r: r[0].update(ended='complete', events=160, closedAt=None))
+    # round D (F1): the cancel at the reload asked of the web view
+    newloads = lambda ev, form: [e for e in ev if e.get('ev') == 'newLoad' and e.get('form') == form]
+    one('no reload asked after the kill (the app before round D: no newLoad but the launch\'s load)', 'when its web view was asked to reload',
+        lambda ev, r: ev.remove(newloads(ev, 'reload')[0]), most=1)
+    one('a reload that cancelled nothing', 'when its web view was asked to reload', lambda ev, r: newloads(ev, 'reload')[0].update(cancelled=0), most=1)
+    one('the launch\'s first load taken for the reload (before the kill)', 'when its web view was asked to reload',
+        lambda ev, r: (ev.remove(newloads(ev, 'reload')[0]), newloads(ev, 'load')[0].update(cancelled=1)), most=1)
+    one('a reload asked only after the next document started', 'when its web view was asked to reload',
+        lambda ev, r: newloads(ev, 'reload')[0].update(wall=W + 900), most=1)
+    one('the app before round D (no reload\'s cancel; the close follows the next document\'s start, 0.6 s, the stall\'s 9.6 s)',
+        'when its web view was asked to reload',
+        lambda ev, r: (ev.remove(newloads(ev, 'reload')[0]), r[0].update(closedAt=W / 1000.0 + 9.62),
+                       next(e for e in ev if e.get('ev') == 'document').update(wall=W + 9603)), most=2)
     one('the question sent again', 'nothing was sent again', lambda ev, r: r.append(dict(r[0], ended='complete')))
     one('a coachFetch from the new document', 'nothing was sent again',
         lambda ev, r: ev.append({'ev': 'page', 'method': 'coachFetch', 'boot': 'b1', 't': 6.5}))
@@ -263,7 +293,7 @@ def SELF_TEST(case):
         lambda ev, r: st(ev, 'after send')['shell']['screens']['coach'].update(loading=True, live={'id': 'r2', 'liveId': 'r2'}), most=1)
     one('a coachFetch of the new document before its own question', 'nothing was sent again',
         lambda ev, r: ev.insert(ev.index(st(ev, 'later')), {'ev': 'page', 'method': 'coachFetch', 'boot': 'b1', 't': 6.8, 'answer': 'done', 'status': 200}))
-    f, _rows = run(lambda ev, r: ev[0]['result'].update(features=None, on=False))
+    f, _rows = run(lambda ev, r: next(e for e in ev if e.get('label') == 'stream')['result'].update(features=None, on=False))
     case('%s: a launch without typing replies stops at its first check' % S_KILL, len(f) == 1 and 'typing replies are on' in f[0], f)
 
 

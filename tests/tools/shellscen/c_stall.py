@@ -259,6 +259,7 @@ def SELF_TEST(case):
               S('before', 1, 'b0', 20), {'ev': 'page', 'method': 'coachFetch', 'boot': 'b0', 't': 2, 'answer': None},
               {'ev': 'waitCoach', 'label': 'live', 'met': True}, {'ev': 'js', 'label': 'words', 'result': {'met': True, 'chars': 30}},
               S('live', 3, 'b0', 20, {'id': 'r1', 'liveId': 'r1', 'chars': 30}, True), {'ev': 'killWebContent', 't': 4, 'wall': W},
+              {'ev': 'newLoad', 'form': 'reload', 'cancelled': 1, 't': 4.04, 'wall': W + 40},
               {'ev': 'document', 'n': 2, 'wall': W + 9632},
               S('new document', 5, 'b1', 22, documents=2), {'ev': 'js', 'label': 'msgs', 'result': {'msgs': [{'role': 'user', 'content': bs.Q}]}},
               S('after kill', 6, 'b1', 22, documents=2), S('later', 7, 'b1', 22, documents=2),
@@ -300,14 +301,17 @@ def SELF_TEST(case):
     def st(ev, label):
         return next(e for e in ev if e.get('ev') == 'state' and e.get('label') == label)
     bad, rows = run()
-    case('%s: a made-up launch that went right passes every check (%d)' % (S_STALL, len(rows)), not bad and len(rows) == 8, rows)
+    case('%s: a made-up launch that went right passes every check (%d)' % (S_STALL, len(rows)), not bad and len(rows) == 9, rows)
 
     def one(why, part, mutate, most=1):
         f, _rows = run(mutate)
         case('%s: %s fails "%s..."' % (S_STALL, why, part), any(part in n for n in f) and len(f) <= most, f)
     # today's app (F1 open): the shell cancels at the next document's start, 17 ms after it, so after the release
-    one('a close that follows the next document\'s start after the release (today\'s app, 9.649 s)', 'closed within',
+    one('a close that follows the next document\'s start after the release (9.649 s)', 'closed within',
         lambda ev, r, h: r[0].update(closedAt=W / 1000.0 + 9.649))
+    # the app before round D: no cancel at the reload, so the close follows the next document's start (25 Nov: 9.649 s)
+    one('the app before round D (no newLoad reload; the close 17 ms after the next document)', 'closed within',
+        lambda ev, r, h: (ev.remove(next(e for e in ev if e.get('ev') == 'newLoad')), r[0].update(closedAt=W / 1000.0 + 9.649)), most=2)
     one('a stream that ran on to its end', 'closed within', lambda ev, r, h: r[0].update(ended='complete', events=136, closedAt=None))
     one('the question sent again', 'nothing was sent again', lambda ev, r, h: r.append(dict(r[0], ended='complete')))
     one('nothing held (no WebContent stopped)', 'was held stopped', lambda ev, r, h: h.held.clear())
