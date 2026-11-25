@@ -43,7 +43,9 @@ public protocol TrovoShellHost: AnyObject {
     /// One page message (`method`, its options) from the page in `webView`; `done` resolves or rejects the call.
     func shellMessage(_ method: String, options: [String: Any], webView: WKWebView?, done: @escaping (Result<[String: Any], Error>) -> Void)
     /// (63) One call of a callback method (coachFetch) from the page in `webView`: `answer` resolves it once per answer,
-    /// `final` true on the last. A failure is resolved as a final refusal, never a rejection.
+    /// `final` true on the last. A failure is resolved as a final refusal, never a rejection, except a
+    /// `CancellationError`: the shell ended the call with nothing to tell the page (its document went or is being
+    /// replaced, F1), and the call is released unanswered.
     func shellCallback(_ method: String, options: [String: Any], webView: WKWebView?,
                        answer: @escaping (Result<[String: Any], Error>, Bool) -> Void)
 }
@@ -100,9 +102,11 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Calls arrive off the main thread, in the order the page made them; one hop to main keeps that order. A callback
     /// method's @objc body sets `keepAlive` before it forwards (coachFetch, 63): its call is never rejected (DESIGN section
     /// 2): every answer resolves it, the final one with `keepAlive` false and then the call released, and every failure
-    /// before or during dispatch (no host, a host's error) resolves a final `{t:'fail', reason:'refused', code}`. The final
-    /// answer waits for `stored` (N-R4): Capacitor stores the call after this method returns, so the release must come
-    /// after that store, never before it (a call released before it is stored stays stored until the next navigation).
+    /// before or during dispatch (no host, a host's error) resolves a final `{t:'fail', reason:'refused', code}`; a host's
+    /// `CancellationError` releases the call with no answer (F1: its document went or is being replaced). The final
+    /// answer and that release wait for `stored` (N-R4): Capacitor stores the call after this method returns, so the
+    /// release must come after that store, never before it (a call released before it is stored stays stored until the
+    /// next navigation).
     private func forward(_ method: String, _ call: CAPPluginCall, stored: StoredGate? = nil) {
         let callback = call.keepAlive
         var options: [String: Any] = [:]
@@ -120,6 +124,7 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
                     host.shellCallback(method, options: options, webView: self.bridge?.webView) { result, final in
                         switch result {
                         case .success(let value): settle.answer(value, final: final)
+                        case .failure(let error) where error is CancellationError: settle.release()
                         case .failure: settle.answer(["t": "fail", "reason": "refused", "code": "bad"], final: true)
                         }
                     }
@@ -142,7 +147,8 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
 
 /// A callback method's answers to one call (63): a live answer resolves it as it comes (the call kept alive), the final
 /// one resolves it with `keepAlive` false and releases it once Capacitor has stored it (`stored`), and nothing goes after
-/// the final one. `keepAlive` is written only then: before the store, Capacitor's queue still reads it.
+/// the final one. `keepAlive` is written only then: before the store, Capacitor's queue still reads it. `release` ends
+/// the call the same way with no answer at all (the shell ended it for a document that went or is being replaced).
 @MainActor
 private final class CallbackSettle {
     private let call: CAPPluginCall
@@ -165,6 +171,18 @@ private final class CallbackSettle {
         stored.afterStored { [weak bridge] in
             call.keepAlive = false
             call.resolve(value)
+            bridge?.releaseCall(call)
+        }
+    }
+
+    /// The call ends unanswered: released once Capacitor has stored it, nothing resolved (the page hears nothing).
+    func release() {
+        guard !settled else { return }
+        settled = true
+        let call = self.call
+        let bridge = self.bridge
+        stored.afterStored { [weak bridge] in
+            call.keepAlive = false
             bridge?.releaseCall(call)
         }
     }

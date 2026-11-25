@@ -193,7 +193,8 @@ public final class ShellBridge: NSObject {
         /// it, a reset or the policy turning it back on puts it back).
         var flagStreams = false
         /// Build 63: the coachFetch attempts open now, by key (the document's boot and the attempt's id). A document
-        /// that goes, a new document's start and the binding's end cancel theirs and answer nothing more (D7).
+        /// that goes, a new page asked of the web view (F1), a new document's start and the binding's end cancel theirs
+        /// and answer nothing more (D7), each stored call released.
         var attempts: [String: StreamCall] = [:]
         /// Build 63: the coachLive pushes dropped unread or unapplied (said in the log at the first and every 200th: a
         /// page can send twenty a second).
@@ -405,6 +406,11 @@ public final class ShellBridge: NSObject {
                         launch: scene, tabsRoot: tabsRoot)
         binding = b
         wire(b)
+        // build 63 (F1): a new page asked of the web view ends the document's coachFetch attempts at that moment
+        (webView as? ShellWebView)?.willLoad = { [weak self, weak b] form in
+            guard let self, let b, self.binding === b else { return }
+            self.newLoad(form, b)
+        }
         apply(fx, b)
         if fx.contains(.bookChanged) == false { saveBook(b.link.book) }
         let on = gate(page: pageBuild, book: b.link.book, tabsRoot: tabsRoot)
@@ -559,6 +565,7 @@ public final class ShellBridge: NSObject {
 
     private func detach(_ b: Binding, why: String) {
         cancelAttempts(b, boot: nil, why: why)
+        (b.webView as? ShellWebView)?.willLoad = nil
         b.helloTimer?.cancel()
         b.coachNet?.cancel()
         b.coachNet = nil
@@ -693,10 +700,12 @@ public final class ShellBridge: NSObject {
     /// a stream verdict; no transport), `stale` for another web view or a boot that is not the linked document's, `url`
     /// for a URL off the allowlist and, in a Debug launch with `-fpOffline`, `offline` for the API's own. The transport's
     /// answers reach the page only while the attempt is open in this binding and its document linked: never into
-    /// another document (D7).
+    /// another document (D7). An attempt the shell ends for a document that went or is being replaced is answered
+    /// nothing: `answer(.failure(CancellationError()), true)` tells the plugin to release the stored call unanswered.
     public func pageCallback(_ method: String, options: [String: Any], webView: WKWebView?,
                              answer: @escaping (Result<[String: Any], Error>, Bool) -> Void) {
         var reply: (CoachFetchAnswer) -> Void = { a in answer(.success(a.foundation), a.isFinal) }
+        let release: () -> Void = { answer(.failure(CancellationError()), true) }
         let request = CoachFetchRequest(json: (try? JSONValue(foundation: options)) ?? .object([:]))
         #if DEBUG
         // the probe hears the call once, at its final answer, with its safe fields only (never the headers or the body)
@@ -742,7 +751,7 @@ public final class ShellBridge: NSObject {
             Self.log.error("shell: coachFetch \(call.id, privacy: .public) is already in flight: refused bad")
             return reply(.refused(.bad, id: call.id))
         }
-        let record = StreamCall(id: call.id, boot: call.boot, key: key, reply: reply)
+        let record = StreamCall(id: call.id, boot: call.boot, key: key, reply: reply, release: release)
         b.attempts[key] = record
         Self.log.info("shell: coachFetch \(call.id, privacy: .public) on boot \(call.boot, privacy: .public): streamed natively")
         environment.coachTransport.start(call, key: key, mark: { [weak self] body in
@@ -756,17 +765,37 @@ public final class ShellBridge: NSObject {
         })
     }
 
-    /// The attempts of a document that went (D7: `boot`), or every one (a new document, the binding's end): their
-    /// requests cancelled, nothing more answered (Capacitor drops a gone document's calls; an answer would only reach the
-    /// next document).
-    private func cancelAttempts(_ b: Binding, boot: String?, why: String) {
+    /// The attempts of a document that went (D7: `boot`), or every one (a new page asked of the web view, a new document,
+    /// the binding's end): their requests cancelled, nothing more answered (Capacitor drops a gone document's calls; an
+    /// answer would only reach the next document, or a document being replaced, which could only start work it cannot
+    /// finish), and their stored plugin calls released (N-R4: none outlives its attempt). How many went; nothing is said
+    /// when none was open.
+    @discardableResult
+    private func cancelAttempts(_ b: Binding, boot: String?, why: String) -> Int {
         let gone = b.attempts.values.filter { boot == nil || $0.boot == boot }
-        guard !gone.isEmpty else { return }
+        guard !gone.isEmpty else { return 0 }
         for r in gone {
             b.attempts[r.key] = nil
             environment.coachTransport.cancel(r.key)
+            r.release()
         }
         Self.log.info("shell: \(gone.count) coachFetch attempt(s) cancelled, unanswered (\(why, privacy: .public))")
+        return gone.count
+    }
+
+    /// Build 63 (F1; DESIGN section 8, round D, D7's fourth trigger): the web view was asked for a new main-frame load
+    /// through its API (ShellWebView's `willLoad`, before WebKit starts it): Capacitor's `reload()` at a WebContent's
+    /// death, the store's Put back, the launch's first load. The document on screen is being replaced, so every attempt
+    /// in flight goes now, unanswered, its stored call released: the stream is not left running, billed, into a dead
+    /// document until the next one starts. Nothing else of the link changes here: the document's end (`documentGone`),
+    /// hello, the models and the root keep to their own moments, and the next document's start finds nothing to cancel.
+    /// Where it differs from `documentStarted`'s cancel: only the attempts go (no document count, no link event, no
+    /// hello deadline), and it comes before WebKit starts the load, where that one comes at the next document's start.
+    private func newLoad(_ form: String, _ b: Binding) {
+        let n = cancelAttempts(b, boot: nil, why: "a new page was asked of the web view (\(form))")
+        #if DEBUG
+        ShellProbe.shared?.event("newLoad", ["form": form, "cancelled": n])
+        #endif
     }
 
     /// A TrovoShell call from the page in `webView`; `done` resolves or rejects it.
@@ -897,18 +926,26 @@ public final class ShellBridge: NSObject {
             // off for it, and the next document's hello finds the screen on. Typing replies (build 63) are reset by their
             // own name and by About's Try again for the Coach (its reset of `coach`); their flag follows for the scene's
             // next documents
+            let page = b.link.pageBuild ?? b.pageBuild
+            let streamVerdict = { (book: BreakerBook) in book.disabled(piece: StreamFeature.name, shell: self.shell.shell, page: page) != nil }
+            let hadStreamVerdict = streamVerdict(b.link.book)
             apply(b.link.editBook { book in
                 book.turnBackOn(screen: s)
                 if s == "coach" { book.turnBackOn(screen: StreamFeature.name) }
             }, b)
             refreshFlagFeatures(b, why: "reset \(s)")
-            // typing replies off for the OS (round C, C-N3) or with no transport: nothing a reset clears, answered with
-            // the status as it stands (the page offers no Try again for them: canReset false)
-            if s == StreamFeature.name, let off = streamOff(page: b.link.pageBuild ?? b.pageBuild, book: b.link.book), off == .os || off == .unavailable {
-                Self.log.notice("shell: reset stream (Settings > About): typing replies stay \(self.describeStream(off), privacy: .public), nothing to reset")
+            // typing replies off for the OS (round C, C-N3) or with no transport: nothing a reset clears beside a verdict,
+            // answered with the status as it stands (the page offers no Try again for them: canReset false). The line
+            // says what the reset did (round D, C-5): a stream verdict cleared or nothing, and how typing replies stand
+            let line: String
+            if s == StreamFeature.name || s == "coach" {
+                line = Self.streamResetLine(screen: s, clearedVerdict: hadStreamVerdict && !streamVerdict(b.link.book),
+                                            after: streamOff(page: page, book: b.link.book), os: osMajor())
             } else {
-                Self.log.notice("shell: the owner turned \(s, privacy: .public) back on (Settings > About): from the next document")
+                line = "shell: the owner turned \(s) back on (Settings > About): from the next document"
             }
+            lastResetLine = line
+            Self.log.notice("\(line, privacy: .public)")
             done(.success(status(b)))
         case .visibility(let v):
             done(.success(["counted": noteVisibility(v, at: now)]))
@@ -1754,12 +1791,43 @@ public final class ShellBridge: NSObject {
                           shell: shell.shell, page: page, os: osMajor())
     }
 
-    /// Typing replies' state as the shell's log lines name it: "on", or "off (<why>)", the OS named with its version.
+    /// Typing replies' state as the shell's log lines name it, this iPhone's iOS read now.
     func describeStream(_ off: StreamFeature.Off?) -> String {
-        guard let off else { return "on" }
-        if off == .os { return "off (os: iOS \(osMajor()), needs \(StreamFeature.minimumOS) or later)" }
-        return "off (" + off.rawValue + ")"
+        Self.describeStream(off, os: osMajor())
     }
+
+    /// Typing replies' state as the shell's log lines name it (round D, C-5: a pure function, held by a test): "on", or
+    /// "off (<why>: <what it means>)", the why first as the status names it, the OS named with its version.
+    nonisolated static func describeStream(_ off: StreamFeature.Off?, os: Int) -> String {
+        switch off {
+        case nil: return "on"
+        case .os?: return "off (os: iOS \(os), needs \(StreamFeature.minimumOS) or later)"
+        case .policy?: return "off (policy: the policy file's screens.stream is off)"
+        case .crashes?: return "off (crashes: a crash verdict for this shell and page build)"
+        case .unavailable?: return "off (unavailable: no stream transport in this binary)"
+        }
+    }
+
+    /// The shell's line for About's Try again that reaches typing replies (round D, C-5): `reset` of `stream`, or of
+    /// `coach` (which clears a stream verdict too). It says what happened: whether a stream crash verdict was cleared,
+    /// and how typing replies stand for the next document (`after`, the reason they stay off, named as
+    /// `describeStream` names it), or that there was nothing to reset.
+    nonisolated static func streamResetLine(screen: String, clearedVerdict: Bool, after: StreamFeature.Off?, os: Int) -> String {
+        let state = describeStream(after, os: os)
+        if screen == StreamFeature.name {
+            if clearedVerdict {
+                return after == nil ? "shell: reset stream (Settings > About): the crash verdict is cleared; typing replies on from the next document"
+                    : "shell: reset stream (Settings > About): the crash verdict is cleared; typing replies stay \(state)"
+            }
+            return "shell: reset stream (Settings > About): nothing to reset; typing replies stay \(state)"
+        }
+        let line = "shell: the owner turned \(screen) back on (Settings > About): from the next document"
+        guard clearedVerdict else { return line }
+        return line + "; typing replies' crash verdict is cleared too, typing replies " + (after == nil ? "on" : "stay " + state)
+    }
+
+    /// The last reset's line (`streamResetLine` or the plain one), for the tests.
+    private(set) var lastResetLine: String?
 
     /// The flag's `features` for the scene's next documents (build 63): a document-start script after the flag's own,
     /// added whenever streaming's state for the next document changed (a policy file that turned `screens.stream` off
@@ -1908,19 +1976,22 @@ public struct ShellLaunch: Sendable {
     public var flag: TabsFlag { TabsFlag(selected: first, h: barGuess.h, safe: barGuess.safe) }
 }
 
-/// One open coachFetch attempt (build 63): whose it is and where its answers go.
+/// One open coachFetch attempt (build 63): whose it is, where its answers go, and how its stored plugin call is let go
+/// with no answer (`release`: an attempt the shell ended for a document that went or is being replaced).
 @MainActor
 final class StreamCall {
     let id: String
     let boot: String
     let key: String
     let reply: (CoachFetchAnswer) -> Void
+    let release: () -> Void
 
-    init(id: String, boot: String, key: String, reply: @escaping (CoachFetchAnswer) -> Void) {
+    init(id: String, boot: String, key: String, reply: @escaping (CoachFetchAnswer) -> Void, release: @escaping () -> Void = {}) {
         self.id = id
         self.boot = boot
         self.key = key
         self.reply = reply
+        self.release = release
     }
 }
 
@@ -1965,7 +2036,8 @@ public struct ShellInstall: Equatable, Sendable {
 /// build 61's: a move while the app is inactive or in the background, a deep link that foregrounds it included, G23).
 /// A scene's teardown letting the page go counts in neither.
 ///
-/// It also draws no scroll edge effect behind the status bar (`hideTopEdgeEffect`), under either root.
+/// It also draws no scroll edge effect behind the status bar (`hideTopEdgeEffect`), under either root, and (build 63,
+/// F1) says when a new main-frame load is asked through its API (`willLoad`), before WebKit is handed it.
 public final class ShellWebView: WKWebView {
     public override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         super.init(frame: frame, configuration: configuration)
@@ -2010,6 +2082,74 @@ public final class ShellWebView: WKWebView {
     /// Where a move counted in any app state goes besides this launch's count: About's `leftAny` totals (tests set their
     /// own, as for `noteLeftWindow`).
     static var noteLeftAny: () -> Void = { ShellBridge.shared.noteLeftAny() }
+
+    // MARK: New loads (build 63, F1)
+
+    /// Told of every new main-frame load asked through WKWebView's API, with the form's name, before WebKit is handed
+    /// it (DESIGN section 8, round D: F1). ShellBridge.install sets it for the web view it binds: the document on screen
+    /// is being replaced, so its coachFetch attempts go then, unanswered, and not at the next document's start, which
+    /// can come seconds later (Capacitor answers a WebContent's death with `reload()`; the store's Put back reloads a
+    /// live page). The back and forward calls are not told: they can stay inside one document. A load WebKit starts by
+    /// itself (a link, the page's own `location.reload()`) is not asked through the API: the next document's start ends
+    /// its attempts, as before (D7).
+    public var willLoad: (@MainActor (_ form: String) -> Void)?
+    /// Inside a load already told: a form WebKit's implementation reaches through another (a deprecated form calling its
+    /// replacement) is told once.
+    private var inTold = false
+
+    /// Tells `willLoad` (once per call from outside), then hands the load to WebKit and returns WebKit's answer.
+    private func told<T>(_ form: String, _ load: () -> T) -> T {
+        guard !inTold else { return load() }
+        inTold = true
+        defer { inTold = false }
+        willLoad?(form)
+        return load()
+    }
+
+    @discardableResult
+    public override func load(_ request: URLRequest) -> WKNavigation? {
+        told("load") { super.load(request) }
+    }
+
+    @discardableResult
+    public override func loadFileURL(_ URL: URL, allowingReadAccessTo readAccessURL: URL) -> WKNavigation? {
+        told("loadFileURL") { super.loadFileURL(URL, allowingReadAccessTo: readAccessURL) }
+    }
+
+    @discardableResult
+    public override func loadHTMLString(_ string: String, baseURL: URL?) -> WKNavigation? {
+        told("loadHTMLString") { super.loadHTMLString(string, baseURL: baseURL) }
+    }
+
+    @discardableResult
+    public override func load(_ data: Data, mimeType MIMEType: String, characterEncodingName: String, baseURL: URL) -> WKNavigation? {
+        told("loadData") { super.load(data, mimeType: MIMEType, characterEncodingName: characterEncodingName, baseURL: baseURL) }
+    }
+
+    @discardableResult
+    public override func loadSimulatedRequest(_ request: URLRequest, response: URLResponse, responseData data: Data) -> WKNavigation {
+        told("loadSimulatedRequest") { super.loadSimulatedRequest(request, response: response, responseData: data) }
+    }
+
+    @discardableResult
+    public override func loadSimulatedRequest(_ request: URLRequest, responseHTML string: String) -> WKNavigation {
+        told("loadSimulatedRequest") { super.loadSimulatedRequest(request, responseHTML: string) }
+    }
+
+    @discardableResult
+    public override func loadFileRequest(_ request: URLRequest, allowingReadAccessTo readAccessURL: URL) -> WKNavigation {
+        told("loadFileRequest") { super.loadFileRequest(request, allowingReadAccessTo: readAccessURL) }
+    }
+
+    @discardableResult
+    public override func reload() -> WKNavigation? {
+        told("reload") { super.reload() }
+    }
+
+    @discardableResult
+    public override func reloadFromOrigin() -> WKNavigation? {
+        told("reloadFromOrigin") { super.reloadFromOrigin() }
+    }
 
     public override func willMove(toWindow newWindow: UIWindow?) {
         if newWindow == nil, window != nil, !Self.sceneEnding {
