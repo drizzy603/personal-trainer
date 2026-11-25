@@ -1,0 +1,45 @@
+{
+ "about": "max_tokens inside a tool input with the block still open, its buffer whole top-level members and no closing brace (the recorded shape, then a ping): closed, the members kept in their order",
+ "cite": "R1 13-cut-stream; DESIGN section 8 F-A",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"thinking_delta\", \"thinking\": \"Plan the weeks.\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"signature_delta\", \"signature\": \"EqQBCgIYAhIM1gbcDa9GJwZA2b3hGgxBdjrkzLoky3dl1pkiMOYds\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 1, \"content_block\": {\"type\": \"tool_use\", \"id\": \"toolu_03\", \"name\": \"update_routine_weeks\", \"input\": {}}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \"{\\\"dayNames\\\": {\\\"Push\\\": \\\"Upper\\\"}\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"input_json_delta\", \"partial_json\": \", \\\"weekPlan\\\": [\\\"Push\\\", \\\"Rest\\\"]\"}}\n\nevent: ping\ndata: {\"type\": \"ping\"}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"max_tokens\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 16384}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n",
+ "outcome": "message",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+   {
+    "type": "thinking",
+    "thinking": "Plan the weeks.",
+    "signature": "EqQBCgIYAhIM1gbcDa9GJwZA2b3hGgxBdjrkzLoky3dl1pkiMOYds"
+   },
+   {
+    "type": "tool_use",
+    "id": "toolu_03",
+    "name": "update_routine_weeks",
+    "input": {
+     "dayNames": {
+      "Push": "Upper"
+     },
+     "weekPlan": [
+      "Push",
+      "Rest"
+     ]
+    }
+   }
+  ],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "max_tokens",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 16384
+  }
+ },
+ "inputs": [
+  "{\"dayNames\": {\"Push\": \"Upper\"}, \"weekPlan\": [\"Push\", \"Rest\"]}"
+ ],
+ "texts": []
+}

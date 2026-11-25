@@ -15,15 +15,22 @@ struct SplitMix: RandomNumberGenerator {
     }
 }
 
-/// One fixture of Fixtures/stream (Tools/stream-fixtures.py).
+/// One fixture of Fixtures/stream (Tools/stream-fixtures.py; the recorded-* ones Tools/stream-recorded.py's).
 struct StreamFixture {
     let name: String
     let json: JSONValue
     let status: Int
     let contentType: String?
     let bytes: [UInt8]
+    /// A recorded fixture's chunk sizes: the sizes its bytes came in from the real API.
+    let recorded: [Int]?
 
     var outcome: String { json["outcome"]?.string ?? "" }
+
+    /// Every single split point is read while that costs at most this many bytes (n reads of n bytes); past it (the
+    /// recorded setup stream, 468 KB, and the recorded cut, 31 KB) a bounded set of points, `splitBudget / n` of them,
+    /// half evenly spaced and half seeded random. Each fixture's 24 random chunkings cut it at about n / 19 points more.
+    static let splitBudget = 48 * 1024 * 1024
 
     static func all() throws -> [StreamFixture] {
         try FixtureFiles.files(in: "stream").map { url in
@@ -38,7 +45,8 @@ struct StreamFixture {
                 bytes = Array(body.utf8)
             }
             return StreamFixture(name: name, json: json, status: json["status"]?.int ?? 200,
-                                 contentType: json["contentType"]?.string, bytes: bytes)
+                                 contentType: json["contentType"]?.string, bytes: bytes,
+                                 recorded: json["chunks"]?.array?.compactMap(\.int))
         }
     }
 
@@ -53,11 +61,19 @@ struct StreamFixture {
         return (r.finish(), texts)
     }
 
-    /// Whole, a byte at a time, split at every single point, and in random chunkings.
+    /// Whole, a byte at a time, as it was recorded (a recorded fixture), split at every single point (within
+    /// `splitBudget`, else at a bounded set of points), and in random chunkings.
     func chunkings(random: Int = 24, seed: UInt64 = 63) -> [[Range<Int>]] {
         let n = bytes.count
         var out: [[Range<Int>]] = [[0 ..< n], (0 ..< n).map { $0 ..< $0 + 1 }]
-        for i in 1 ..< max(n, 1) { out.append([0 ..< i, i ..< n]) }
+        if let sizes = recorded {
+            var at = 0
+            out.append(sizes.map { len in
+                defer { at += len }
+                return at ..< at + len
+            })
+        }
+        for i in splitPoints(seed: seed) { out.append([0 ..< i, i ..< n]) }
         var g = SplitMix(seed &+ UInt64(n))
         for _ in 0 ..< random {
             var cuts: [Range<Int>] = []
@@ -71,18 +87,64 @@ struct StreamFixture {
         }
         return out
     }
+
+    /// The single split points read: all of 1 ..< n within `splitBudget`, else `splitBudget / n` of them.
+    func splitPoints(seed: UInt64 = 63) -> [Int] {
+        let n = bytes.count
+        guard n > 1 else { return [] }
+        guard n * (n - 1) > Self.splitBudget else { return Array(1 ..< n) }
+        let k = max(2, Self.splitBudget / n)
+        var points = Set((1 ... k / 2).map { $0 * (n - 1) / (k / 2 + 1) + 1 })
+        var g = SplitMix(seed &* 31 &+ UInt64(n))
+        while points.count < k { points.insert(Int.random(in: 1 ..< n, using: &g)) }
+        return points.sorted()
+    }
 }
 
 final class StreamFixtureTests: XCTestCase {
     func testTheFixturesAreTheGeneratorsAndCoverWireRulesL() throws {
         let names = Set(try StreamFixture.all().map(\.name))
-        // F01-F52 (wire-rules L) and the six content-type rows (DESIGN section 3)
-        for n in 1 ... 52 {
+        // F01-F52 (wire-rules L), F53, F54-F61 (DESIGN section 8, F-A) and the six content-type rows (DESIGN section 3)
+        for n in 1 ... 61 {
             let id = String(format: "F%02d", n)
             XCTAssertTrue(names.contains { $0.hasPrefix(id + "-") }, "no fixture for \(id)")
         }
         for n in 1 ... 6 { XCTAssertTrue(names.contains { $0.hasPrefix("CT\(n)-") }, "no content-type row CT\(n)") }
-        XCTAssertEqual(try StreamFixture.all().count, 66)
+        // the owner's recording run (R1-RESULTS.md's fixture plan), sanitized: text, a tool round, thinking and a tool,
+        // setup's 468 KB stream and the max_tokens cut with no content_block_stop
+        for id in ["01", "02", "04", "09", "13"] {
+            XCTAssertTrue(names.contains { $0.hasPrefix("recorded-" + id + "-") }, "no recorded fixture \(id)")
+        }
+        XCTAssertEqual(try StreamFixture.all().count, 79)
+        for f in try StreamFixture.all() where f.name.hasPrefix("recorded-") {
+            XCTAssertEqual(f.recorded?.reduce(0, +), f.bytes.count, "\(f.name): its recorded chunk sizes cut its bytes")
+            XCTAssertEqual(f.contentType, "text/event-stream; charset=utf-8", f.name)
+        }
+    }
+
+    /// DESIGN section 8, F-A, as the real API sent it (recorded-13): a max_tokens cut inside update_routine_weeks's input
+    /// ends input_json_delta, ping, message_delta, message_stop, with no content_block_stop for the open tool_use. It is a
+    /// complete answer: stop_reason max_tokens, the open input closed with its whole top-level members in their streamed
+    /// order (the non-streamed answer to the same request, 14-cut-plain, carries the same two members), as it came in the
+    /// recorded chunks and in every other chunking.
+    func testTheRecordedMaxTokensCutWithABlockLeftOpenIsAMessage() throws {
+        let f = try XCTUnwrap(try StreamFixture.all().first { $0.name.hasPrefix("recorded-13-") })
+        let chunks = try XCTUnwrap(f.chunkings().dropFirst(2).first, "the recorded chunking")
+        XCTAssertEqual(chunks.count, f.recorded?.count)
+        let (outcome, _) = f.read(chunks)
+        guard case .message(let body) = outcome else { return XCTFail("recorded-13: \(outcome.word)") }
+        let m = try XCTUnwrap(RawJSON.parse(body))
+        XCTAssertEqual(m["stop_reason"]?.string, "max_tokens")
+        let blocks = try XCTUnwrap(m["content"]?.elements)
+        XCTAssertEqual(blocks.compactMap { $0["type"]?.string }, ["thinking", "tool_use", "tool_use"])
+        let cut = try XCTUnwrap(blocks.last)
+        XCTAssertEqual(cut["name"]?.string, "update_routine_weeks")
+        XCTAssertEqual(cut["input"]?.members?.map(\.name), ["dayNames", "weekPlan"], "the whole members, in their order")
+        var r = StreamReader(status: 200, contentType: f.contentType)
+        for c in chunks { r.feed(f.bytes[c]) }
+        _ = r.finish()
+        XCTAssertEqual(r.assembler.closed, 1, "one block closed by message_stop")
+        XCTAssertEqual(r.assembler.repaired, 1, "its input repaired")
     }
 
     /// Every chunking of every fixture gives the outcome the fixture says, and the same live text.
