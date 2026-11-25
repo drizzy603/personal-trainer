@@ -110,10 +110,11 @@ final class OfflineFenceTests: XCTestCase {
     func testTheOfflineFenceRefusesEveryHostButTheLoopback() async throws {
         try await load()
         // the fetch it found (the stand-in here, Capacitor's patch in the app) is kept as __fpCapFetch, under the fence
-        let kept = try XCTUnwrap(try await webView.callAsyncJavaScript("""
+        let found = try await webView.callAsyncJavaScript("""
             var before = window.__seen.length; await window.__fpCapFetch('https://example.com/kept');
             return { kind: typeof window.__fpCapFetch, under: window.__fpCapFetch !== window.fetch, asked: window.__seen.slice(before) };
-            """, arguments: [:], in: nil, contentWorld: .page) as? [String: Any])
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let kept = try XCTUnwrap(found as? [String: Any])
         XCTAssertEqual(kept["kind"] as? String, "function")
         XCTAssertEqual(kept["under"] as? Bool, true, "the page's fetch is the fence, the kept one is under it")
         XCTAssertEqual(kept["asked"] as? [String], ["https://example.com/kept"], "__fpCapFetch is the fetch the shell found")
@@ -121,7 +122,9 @@ final class OfflineFenceTests: XCTestCase {
         for url in ["https://api.anthropic.com/v1/messages", "https://example.com/", "http://127.0.0.1.example.com/",
                     "http://localhost@example.com/", "http://[::1]:9/x", "HTTPS://API.ANTHROPIC.COM/v1/messages",
                     "http://localhost.example.com:8080/x", "https://127.0.0.2/x"] {
-            for arg in ["'\(url)'", "new URL('\(url)')", "new Request('\(url)', { method: 'POST', body: 'x' })"] {
+            // (WebKit's Request refuses a URL with credentials itself, before any fetch: the string and URL forms hold it)
+            let forms = ["'\(url)'", "new URL('\(url)')"] + (url.contains("@") ? [] : ["new Request('\(url)', { method: 'POST', body: 'x' })"])
+            for arg in forms {
                 let o = try await outcome(arg)
                 XCTAssertEqual(o["how"] as? String, "refused", "\(arg): \(o)")
                 XCTAssertEqual(o["message"] as? String, "The Internet connection appears to be offline.", arg)
@@ -167,7 +170,8 @@ final class OfflineFenceTests: XCTestCase {
             var b = 'none'; try { await fetch('https://example.com/'); b = 'passed'; } catch (e) { b = e.message; }
             return { a: a, b: b, seen: window.__seen.length };
             """
-        let v = try XCTUnwrap(try await webView.callAsyncJavaScript(src, arguments: [:], in: nil, contentWorld: .page) as? [String: Any])
+        let answer = try await webView.callAsyncJavaScript(src, arguments: [:], in: nil, contentWorld: .page)
+        let v = try XCTUnwrap(answer as? [String: Any])
         XCTAssertEqual(v["a"] as? String, #"{"stub":true}"#, "the stub answers the API's URL")
         XCTAssertEqual(v["b"] as? String, "The Internet connection appears to be offline.", "what it hands down is fenced")
         XCTAssertEqual(v["seen"] as? Int, 0)

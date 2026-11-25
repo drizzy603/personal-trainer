@@ -822,7 +822,10 @@ final class StreamTransportTests: XCTestCase {
                 center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
                 app(.active)
             }
-            guard case .fail(_, .background, nil) = try await final() else { return XCTFail("\(label): \(answers.map(\.summary))") }
+            guard case .fail(_, .background, nil) = try await final() else {
+                XCTFail("\(label): \(answers.map(\.summary))")   // each case reports alone
+                continue
+            }
             XCTAssertEqual(lives().last, [], "\(label): the live text taken back")
             XCTAssertTrue(lines.first?.contains("fail background (incomplete after time in the background") == true, "\(label): \(lines.first ?? "")")
             XCTAssertEqual(lines.count, 1, label)
@@ -848,7 +851,10 @@ final class StreamTransportTests: XCTestCase {
                 app(.inactive)
                 app(.background)
             }
-            guard case .fail(_, .background, nil) = try await final() else { return XCTFail("\(label): \(answers.map(\.summary))") }
+            guard case .fail(_, .background, nil) = try await final() else {
+                XCTFail("\(label): \(answers.map(\.summary))")   // each case reports alone
+                continue
+            }
             XCTAssertEqual(lives().last, [], "\(label): the live text taken back")
             XCTAssertTrue(lines.first?.contains("fail background (timeout after time in the background: total 700 ms)") == true,
                           "\(label): \(lines.first ?? "")")

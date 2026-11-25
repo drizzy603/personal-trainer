@@ -197,6 +197,13 @@ final class StreamBridgeTests: XCTestCase {
         let after = try XCTUnwrap((st["features"] as? [[String: Any]])?.first)
         XCTAssertEqual(after["why"] as? String, "unavailable")
         XCTAssertEqual([after["on"] as? Bool, after["canReset"] as? Bool], [false, false])
+        for os in [18, 26, 27] {
+            let b = bridge63()
+            b.osMajor = { os }
+            XCTAssertEqual(install(b).features, ["stream"], "iOS \(os)")
+            let s = try await streamStatus(b)
+            XCTAssertEqual(s["on"] as? Bool, true, "iOS \(os)")
+        }
         // the OS is named before every other reason: no transport, the policy, a verdict
         try leftOpen()
         let makers: [(String, () -> ShellBridge)] = [("no transport", { self.bridge63(noTransport: true) }),
@@ -212,13 +219,6 @@ final class StreamBridgeTests: XCTestCase {
         }
         XCTAssertEqual(ShellBridge.loadBook(folder: folder, defaults: defaults).disabled.map { "\($0.piece) \($0.shell) \($0.page)" }, ["stream 63 P1"],
                        "the verdict the last case was named over")
-        for os in [18, 26, 27] {
-            let b = bridge63()
-            b.osMajor = { os }
-            XCTAssertEqual(install(b).features, ["stream"], "iOS \(os)")
-            let s = try await streamStatus(b)
-            XCTAssertEqual(s["on"] as? Bool, true, "iOS \(os)")
-        }
     }
 
     /// DESIGN D8: a `stream` section left open (a death inside the transport's synchronous work) gives one verdict for its
