@@ -58,6 +58,8 @@ import FPCore
 ///   text) and the page's tabs-mode fields, the App's hooks (`openURL`, `openURLOnActive`, `share`, `sceneCycle`), and
 ///   `funnel`, `screenChanged`, `trovoOpen` and `ping` events beside page events with their receipt times.
 ///   `ShellWebView.leftWindowAny` counts a move out of the window in any app state (in Release too: About's `leftAny`).
+///   `ShellWebView.willLoad` (build 63, F1) is told of every new main-frame load asked through WKWebView's API before
+///   WebKit takes it; ShellBridge then cancels the coachFetch attempts in flight, unanswered (ShellProbe's `newLoad`).
 /// - The native Coach tab wired (build 61, H10; contract 15.2): ScreenHost keeps one `CoachHomeStore` per binding (`home`)
 ///   and hosts N's `CoachHomeRoot` on it once, as the Coach stack's root: `present("coachHome")` on the store's model
 ///   puts it there through the root's `setHome` (StackState's `setHome`, `setWeb`, `setResume` and the first frame's
