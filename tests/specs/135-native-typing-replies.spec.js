@@ -1829,7 +1829,8 @@ serial('About > Typing replies on an iPhone below iOS 18 (the shell\'s why os, C
   for (const [label, opts] of [
     ['a crash verdict beside it', { shell: 'off63', init: CRASH + IOS17 }],
     ['the native Coach off on this iPhone', { shell: 'coach63', init: IOS17, seed: { kt_native_off: '1' } }],
-    ['the page an OTA ships with FP_STREAM false', { shell: 'coach63', init: IOS17, html: (p) => { const t = p.replace('FP_STREAM=true,', 'FP_STREAM=false,'); if (t === p) throw new Error('no FP_STREAM=true in the page'); return t; } }],
+    // (over FP135_PAGE's page when it is set, as every other boot of this case)
+    ['the page an OTA ships with FP_STREAM false', { shell: 'coach63', init: IOS17, html: (p) => { const s = PAGE || p, t = s.replace('FP_STREAM=true,', 'FP_STREAM=false,'); if (t === s) throw new Error('no FP_STREAM=true in the page'); return t; } }],
     ['a shell whose os entry says canReset', { shell: 'off63', init: 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "os", canReset: true }];' }],
   ]) {
     app = await pageBoot(opts.shell, opts);
