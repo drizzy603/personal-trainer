@@ -11,10 +11,12 @@
 # named Capacitor that keeps CapacitorBridge.handleJSCall's order: on the bridge's serial queue, ONE block performs the
 # plugin's @objc method, then reads keepAlive and saves the call (Capacitor 8.3.1, CapacitorBridge.swift 507-536). Every
 # case (a refusal at once, no host, a host's error, a refusal a turn later, live answers then a final, a Stop right
-# behind its fetch) runs under three timings of what the main thread does around that block, so the race happens on
-# demand: `gap` runs main between the keepAlive read and the save (a final released there leaks), `before` between the
-# method and the read, `none` as Capacitor runs it. It passes when no call is stored after its final answer, each call
-# had one final answer after its live answers, none was rejected, and the host heard the calls in the page's order.
+# behind its fetch, and round D's two releases: a host's CancellationError at once, or after a live answer) runs under
+# three timings of what the main thread does around that block, so the race happens on demand: `gap` runs main between
+# the keepAlive read and the save (a final or a release there leaks), `before` between the method and the read, `none`
+# as Capacitor runs it. It passes when no call is stored after its final answer, each call had one final answer after
+# its live answers (a released call none: its live answers only, nothing after the release), none was rejected, and the
+# host heard the calls in the page's order.
 #
 # Built for Mac Catalyst on this Mac (the plugin imports UIKit and WebKit) into
 # ~/Library/Caches/FPKit/<checkout>/plugin-callback/<the plugin file's hash> (<checkout>: "main" or the worktree's folder

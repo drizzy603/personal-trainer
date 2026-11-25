@@ -646,15 +646,20 @@ that keeps `CapacitorBridge.handleJSCall`'s order (Capacitor 8.3.1,
 `CapacitorBridge.swift` 507-536: on the serial `bridge` queue one block performs the
 @objc method, then reads `keepAlive` and saves the call), for Mac Catalyst, into
 `~/Library/Caches/FPKit/<checkout>/plugin-callback/<the file's hash>` (nothing built
-lands in the tree). Six cases (a refusal answered at once, no host, a host's error, a
+lands in the tree). Eight cases (a refusal answered at once, no host, a host's error, a
 refusal a main-queue turn later, live answers then a final with a late live after
-it, a coachCancel right behind each fetch) run under three timings of the main
+it, a coachCancel right behind each fetch, and round D's two releases, F1: the host
+ends each call with a `CancellationError`, at once or after one live answer with a
+late live and a late done behind it) run under three timings of the main
 thread around that block: `gap` (main runs between the `keepAlive` read and the
 save: the race, every time), `before` (between the method and the read) and `none`
 (as Capacitor runs). It passes when no call is stored after its final answer, each
-call had one final answer after its live answers (kept with `save` true), none was
+call had one final answer after its live answers (kept with `save` true; a released
+call none, its live answers only and nothing after the release), none was
 rejected, and the host heard the calls in the page's order; a stored call is named
-`LEAK`. It reads `node_modules/@capacitor/ios` first and says loudly, at the start and
+`LEAK`. The plugin before round D answers a release with a final "refused bad" (the
+two release cases fail, `finals per call [1]`), and a release that does not wait for
+Capacitor's store leaks 20 under `gap`. It reads `node_modules/@capacitor/ios` first and says loudly, at the start and
 the end, when it is not 8.3.1 or its `handleJSCall` no longer performs, reads
 `keepAlive` and saves in that order (`PLUGIN_CALLBACK_CAPACITOR` names another folder
 to read); a run that passed then exits 3. Exit 1: a case failed; 2: bad arguments or
