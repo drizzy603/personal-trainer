@@ -202,10 +202,11 @@ public enum CoachFetchAnswer: Equatable, Sendable {
         /// Before any request: `code` says why.
         case refused
         /// The app's time in the background ended the attempt (DESIGN section 8, F-B): its background task ran out,
-        /// whether or not a response had begun, or the attempt failed (as `network`, `incomplete` or `idle` would say)
-        /// after the app was in the background during it, with no response or byte since it came back (a connection
-        /// dropped while the app was suspended). The page reads it as its network failure and never counts it toward
-        /// the two-incomplete latch: leaving the app during a reply never turns typing replies off.
+        /// whether or not a response had begun, or the attempt failed (as `network`, `incomplete`, `idle` or, round C's
+        /// C-N2, `timeout` would say: whatever ended it) after the app was in the background during it, with no
+        /// response or byte since it came back (a connection dropped while the app was suspended; a byte read while the
+        /// app is still in the background does not count, C-N1). The page reads it as its network failure and never
+        /// counts it toward the two-incomplete latch: leaving the app during a reply never turns typing replies off.
         case background
     }
 

@@ -368,7 +368,7 @@ def fence_check(src, node=None):
     for t, what in texts:
         if t not in script:
             ok = False
-            out.append('the script has no %s (%s)' % (what, t))
+            out.append('the script lacks %s (%s)' % (what, t))
     if PAGES_RULE in script and 'new URL(' in script and script.index(PAGES_RULE) > script.index('new URL('):
         ok = False
         out.append('the GitHub Pages rule is not first')
