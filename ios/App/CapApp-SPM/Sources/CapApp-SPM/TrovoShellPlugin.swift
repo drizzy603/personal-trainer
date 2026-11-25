@@ -90,16 +90,20 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func selectTab(_ call: CAPPluginCall) { forward("selectTab", call) }
     @objc func sheets(_ call: CAPPluginCall) { forward("sheets", call) }
     @objc func setSwitch(_ call: CAPPluginCall) { forward("setSwitch", call) }
-    @objc func coachFetch(_ call: CAPPluginCall) { call.keepAlive = true; forward("coachFetch", call) }
+    @objc func coachFetch(_ call: CAPPluginCall) {
+        call.keepAlive = true
+        forward("coachFetch", call, stored: StoredGate.after(savingOn: (bridge as? CapacitorBridge)?.dispatchQueue))
+    }
     @objc func coachCancel(_ call: CAPPluginCall) { forward("coachCancel", call) }
     @objc func coachLive(_ call: CAPPluginCall) { forward("coachLive", call) }
 
     /// Calls arrive off the main thread, in the order the page made them; one hop to main keeps that order. A callback
     /// method's @objc body sets `keepAlive` before it forwards (coachFetch, 63): its call is never rejected (DESIGN section
-    /// 2): every answer resolves it, `keepAlive` set to `!final` before each, the call released after the final one, and
-    /// every failure before or during dispatch (no host, a host's error) resolves a final `{t:'fail', reason:'refused',
-    /// code}`.
-    private func forward(_ method: String, _ call: CAPPluginCall) {
+    /// 2): every answer resolves it, the final one with `keepAlive` false and then the call released, and every failure
+    /// before or during dispatch (no host, a host's error) resolves a final `{t:'fail', reason:'refused', code}`. The final
+    /// answer waits for `stored` (N-R4): Capacitor stores the call after this method returns, so the release must come
+    /// after that store, never before it (a call released before it is stored stays stored until the next navigation).
+    private func forward(_ method: String, _ call: CAPPluginCall, stored: StoredGate? = nil) {
         let callback = call.keepAlive
         var options: [String: Any] = [:]
         for (k, v) in call.options ?? [:] {
@@ -108,7 +112,7 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 if callback {
-                    let settle = CallbackSettle(call: call, bridge: self?.bridge)
+                    let settle = CallbackSettle(call: call, bridge: self?.bridge, stored: stored ?? StoredGate.alreadyOpen())
                     guard let self, let host = self.host else {
                         settle.answer(["t": "fail", "reason": "refused", "code": "off"], final: true)
                         return
@@ -136,24 +140,72 @@ public class TrovoShellPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// A callback method's answers to one call (63): each resolves it with `keepAlive` set to `!final`, the final one releases
-/// it, and nothing goes after the final one.
+/// A callback method's answers to one call (63): a live answer resolves it as it comes (the call kept alive), the final
+/// one resolves it with `keepAlive` false and releases it once Capacitor has stored it (`stored`), and nothing goes after
+/// the final one. `keepAlive` is written only then: before the store, Capacitor's queue still reads it.
 @MainActor
 private final class CallbackSettle {
     private let call: CAPPluginCall
     private weak var bridge: CAPBridgeProtocol?
+    private let stored: StoredGate
     private var settled = false
 
-    init(call: CAPPluginCall, bridge: CAPBridgeProtocol?) {
+    init(call: CAPPluginCall, bridge: CAPBridgeProtocol?, stored: StoredGate) {
         self.call = call
         self.bridge = bridge
+        self.stored = stored
     }
 
     func answer(_ value: [String: Any], final: Bool) {
         guard !settled else { return }
-        settled = final
-        call.keepAlive = !final
-        call.resolve(value)
-        if final { bridge?.releaseCall(call) }
+        guard final else { return call.resolve(value) }
+        settled = true
+        let call = self.call
+        let bridge = self.bridge
+        stored.afterStored { [weak bridge] in
+            call.keepAlive = false
+            call.resolve(value)
+            bridge?.releaseCall(call)
+        }
+    }
+}
+
+/// When Capacitor has stored a kept-alive call (63, N-R4). CapacitorBridge.handleJSCall (Capacitor 8.3.1) runs a call's
+/// @objc method and then, in the same block on its serial `dispatchQueue`, `saveCall` when the call is kept alive. A
+/// block the method queues on that queue cannot start before that block has returned, so it runs after the save, and
+/// from it the gate opens on the main thread: a final answer that waits for the gate releases the call after Capacitor
+/// stored it, never before (released first, the call would be stored afterwards and kept until the next navigation's
+/// reset). The call's own hop to main is not held, so the page's calls keep their order; only the release waits. With
+/// no CapacitorBridge (no queue to wait on) the gate opens one main-queue turn later.
+final class StoredGate: @unchecked Sendable {
+    // touched on the main thread only (made on Capacitor's queue, handed over through a dispatch)
+    private var isOpen = false
+    private var waiting: (@MainActor () -> Void)?
+
+    /// A gate that opens once the blocks queued on `queue` before this call have run (a barrier: whatever the queue).
+    static func after(savingOn queue: DispatchQueue?) -> StoredGate {
+        let g = StoredGate()
+        let toMain = { DispatchQueue.main.async { MainActor.assumeIsolated { g.opened() } } }
+        if let queue { queue.async(flags: .barrier, execute: toMain) } else { toMain() }
+        return g
+    }
+
+    /// A gate already open.
+    static func alreadyOpen() -> StoredGate {
+        let g = StoredGate()
+        g.isOpen = true
+        return g
+    }
+
+    @MainActor private func opened() {
+        isOpen = true
+        let w = waiting
+        waiting = nil
+        w?()
+    }
+
+    /// `body` now when the call was stored, else as soon as it is.
+    @MainActor func afterStored(_ body: @escaping @MainActor () -> Void) {
+        if isOpen { body() } else { waiting = body }
     }
 }

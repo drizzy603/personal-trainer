@@ -16,7 +16,8 @@ import Foundation
 //   the fallback (`fellBack {why, at}`), the shell's device switches, the policy file's last fetch, and two counters:
 //   selections made outside the funnel (`strays`) and the web view leaving its window in any app state (`leftAny`).
 // - Build 63 (DESIGN D8): `features`, the shell's features beside its screens: `[{name: 'stream', on, why?, canReset}]`,
-//   why `policy` or `crashes` (StreamFeature), canReset while a stream verdict holds.
+//   why `unavailable` (below iOS 18, or no transport), `policy` or `crashes` (StreamFeature), canReset while a stream
+//   verdict holds.
 
 /// The shell's counters, totals kept across launches (the host stores them, `encoded()`), each with its last time.
 public struct ShellCounters: Codable, Equatable, Sendable {

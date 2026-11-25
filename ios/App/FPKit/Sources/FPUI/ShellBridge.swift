@@ -408,8 +408,8 @@ public final class ShellBridge: NSObject {
         apply(fx, b)
         if fx.contains(.bookChanged) == false { saveBook(b.link.book) }
         let on = gate(page: pageBuild, book: b.link.book, tabsRoot: tabsRoot)
-        // typing replies (build 63, DESIGN section 2): the flag offers `features: ['stream']` when the transport is
-        // installed, the policy's `screens.stream` is not off and no stream verdict stands for the pair
+        // typing replies (build 63, DESIGN section 2): the flag offers `features: ['stream']` on iOS 18 and later (F-G)
+        // when the transport is installed, the policy's `screens.stream` is not off and no stream verdict stands for the pair
         let streamOff = self.streamOff(page: pageBuild, book: b.link.book)
         b.flagStreams = streamOff == nil
         let root = tabsRoot ? "tab root (first \(scene?.first ?? "log"))"
@@ -1740,11 +1740,12 @@ public final class ShellBridge: NSObject {
                             shellBuild: shell.shell, pageBuild: page, tabsRoot: tabsRoot, os: osMajor())
     }
 
-    /// Why typing replies are off for a page build (DESIGN D8; nil: on): the policy file's `screens.stream`, a stream
-    /// verdict for the pair, no transport. The flag's starting state, the status, and every coachFetch read it.
+    /// Why typing replies are off for a page build (DESIGN D8; nil: on): an iOS below 18 (F-G), the policy file's
+    /// `screens.stream`, a stream verdict for the pair, no transport. The flag's starting state, the status, and every
+    /// coachFetch read it.
     func streamOff(page: String?, book: BreakerBook) -> StreamFeature.Off? {
         StreamFeature.off(transport: environment.coachTransport.sends, policy: environment.policy(), book: book,
-                          shell: shell.shell, page: page)
+                          shell: shell.shell, page: page, os: osMajor())
     }
 
     /// The flag's `features` for the scene's next documents (build 63): a document-start script after the flag's own,

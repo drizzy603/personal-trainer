@@ -4,9 +4,10 @@
 Usage (from the repository root): python3 ios/App/FPKit/Tools/stream-fixtures.py [--check]
 
 Each fixture is one response of the Messages API as the native stream transport reads it (wire-rules section L, F01-F52,
-and DESIGN section 3's six content-type rows), built only from the shapes the docs and the SDKs document (the bases:
-the streaming guide's text, tool-use and cumulative-usage samples, the extended-thinking guide's thinking sample, the
-refusals and fallback guide's refusal and fallback shapes, the streaming guide's error event). No API was called.
+and F53; DESIGN section 8's F-A rows F54-F61; DESIGN section 3's six content-type rows), built only from the shapes the
+docs and the SDKs document (the bases: the streaming guide's text, tool-use and cumulative-usage samples, the
+extended-thinking guide's thinking sample, the refusals and fallback guide's refusal and fallback shapes, the streaming
+guide's error event) and, for F54-F61, the shape the owner's recording run showed (recorded-13). No API was called.
 
 A fixture holds:
   about, cite            what it is and where its shape comes from
@@ -20,6 +21,8 @@ A fixture holds:
   reissue                outcome reissue: fallback-after-output | refusal-after-output (DESIGN D3)
   prefix                 outcome pending: the bytes fed before the attempt is cancelled (F52)
   texts                  the live text at the end (or at the decision)
+  chunks                 (recorded-* only) the sizes the bytes came in
+The recorded-* fixtures are Tools/stream-recorded.py's (the owner's R1 run, sanitized); --check leaves them alone.
 FPCoreTests' StreamFixtureTests feeds every fixture whole, a byte at a time, split at every single point and in random
 chunkings, and holds each to its outcome. --check exits 1 when a committed file differs from what this writes.
 """
@@ -391,6 +394,54 @@ fixture('F52-cancel-mid-stream', 'Stop mid-stream: nothing is decided by the byt
 fixture('F53-after-stop-ignored', 'anything after message_stop is ignored (an error event included)', 'TS-beta:545',
         'message', sse(*basic) + ev('error', over), message=basic_msg, texts=['Hello!'])
 
+# ── A block that message_stop leaves open (DESIGN section 8, F-A; the real API's max_tokens cut, recorded-13) ─────────
+# The API ended a max_tokens cut inside a tool input with message_delta + message_stop and NO content_block_stop for the
+# open tool_use (R1, 2026-11-24). message_stop closes what is open: a tool input through the cut-input repair (max_tokens
+# or model_context_window_exceeded only), a text block with its text, a thinking block with no signature left out (it
+# cannot be echoed). F31's shape (a content_block_stop there) stays a second accepted form.
+fixture('F54-open-text-at-stop', 'max_tokens with the text block still open (no content_block_stop): message_stop '
+        'closes it, the text kept', 'DESIGN section 8 F-A', 'message',
+        sse(start(), block(0, T('')), text(0, 'Week 1: squat 3 × 5,'), text(0, ' bench 3 × 8'), mdelta('max_tokens'), MSTOP),
+        message=message([T('Week 1: squat 3 × 5, bench 3 × 8')], 'max_tokens'), texts=['Week 1: squat 3 × 5, bench 3 × 8'])
+fixture('F55-open-tool-at-stop', 'max_tokens inside a tool input with the block still open, its buffer whole top-level '
+        'members and no closing brace (the recorded shape, then a ping): closed, the members kept in their order',
+        'R1 13-cut-stream; DESIGN section 8 F-A', 'message',
+        sse(start(), block(0, TH0), delta(0, {'type': 'thinking_delta', 'thinking': 'Plan the weeks.'}),
+            delta(0, {'type': 'signature_delta', 'signature': SIG}), stop(0), block(1, RW),
+            pj(1, '{"dayNames": {"Push": "Upper"}'), pj(1, ', "weekPlan": ["Push", "Rest"]'), PING,
+            mdelta('max_tokens', {'output_tokens': 16384}), MSTOP),
+        message=message([{'type': 'thinking', 'thinking': 'Plan the weeks.', 'signature': SIG},
+                         dict(RW, input={'dayNames': {'Push': 'Upper'}, 'weekPlan': ['Push', 'Rest']})], 'max_tokens',
+                        usage={'input_tokens': 25, 'output_tokens': 16384}),
+        inputs=['{"dayNames": {"Push": "Upper"}, "weekPlan": ["Push", "Rest"]}'], texts=[])
+fixture('F56-open-thinking-unsigned-at-stop', 'max_tokens with a thinking block still open and unsigned: left out of the '
+        'message (it cannot be echoed), the rest kept', 'DESIGN section 8 F-A', 'message',
+        sse(start(), block(0, T('')), text(0, 'Here is the plan.'), stop(0), block(1, TH0),
+            delta(1, {'type': 'thinking_delta', 'thinking': 'Now the weeks'}), mdelta('max_tokens'), MSTOP),
+        message=message([T('Here is the plan.')], 'max_tokens'), texts=['Here is the plan.'])
+fixture('F57-open-thinking-signed-at-stop', 'a thinking block still open whose signature came: closed and kept, signed',
+        'DESIGN section 8 F-A', 'message',
+        sse(start(), block(0, TH0), delta(0, {'type': 'thinking_delta', 'thinking': 'x'}),
+            delta(0, {'type': 'signature_delta', 'signature': SIG}), mdelta('max_tokens'), MSTOP),
+        message=message([{'type': 'thinking', 'thinking': 'x', 'signature': SIG}], 'max_tokens'), texts=[])
+fixture('F58-open-tool-whole-at-stop', 'a tool_use still open whose buffer parses, stop_reason tool_use: closed by '
+        'message_stop, the input as its deltas spelled it', 'DESIGN section 8 F-A', 'message',
+        sse(start(), block(0, RW), pj(0, '{"week": 1, '), pj(0, '"z": 2}'), mdelta('tool_use'), MSTOP),
+        message=message([dict(RW, input={'week': 1, 'z': 2})], 'tool_use'), inputs=['{"week": 1, "z": 2}'])
+fixture('F59-open-tool-cut-not-max-tokens', 'a tool_use still open whose buffer does not parse under stop_reason tool_use: '
+        'incomplete (only max_tokens and model_context_window_exceeded repair a cut input; never {})',
+        'DESIGN section 8 F-A; wire-rules D4', 'incomplete',
+        sse(start(), block(0, RW), pj(0, '{"week": 3'), mdelta('tool_use'), MSTOP))
+fixture('F60-open-tool-no-deltas-at-stop', 'a tool_use still open with no input_json_delta at max_tokens: closed, the '
+        'block\'s own input', 'DESIGN section 8 F-A; TS-beta:819-833', 'message',
+        sse(start(), block(0, TOOL), mdelta('max_tokens'), MSTOP), message=message([TOOL], 'max_tokens'), inputs=['{}'])
+fixture('F61-open-tool-context-window', 'model_context_window_exceeded inside a tool input with the block still open: '
+        'repaired as at max_tokens', 'DESIGN section 8 F-A; wire-rules G9', 'message',
+        sse(start(), block(0, T('')), text(0, 'Writing it.'), stop(0), block(1, RW), pj(1, '{"week": 2, "weeks": [{"wk": 1}'),
+            mdelta('model_context_window_exceeded'), MSTOP),
+        message=message([T('Writing it.'), dict(RW, input={'week': 2, 'weeks': [{'wk': 1}]})], 'model_context_window_exceeded'),
+        inputs=['{"week": 2, "weeks": [{"wk": 1}]}'], texts=['Writing it.'])
+
 # ── The content-type rows (DESIGN section 3) ─────────────────────────────────────────────────────────────────────────
 fixture('CT1-sse-charset', 'content type "text/event-stream; charset=utf-8": a stream', 'DESIGN section 2', 'message',
         sse(*basic), content_type='text/event-stream; charset=utf-8', message=basic_msg, texts=['Hello!'])
@@ -425,7 +476,7 @@ def main():
             with open(path, 'w', encoding='utf-8') as fh:
                 fh.write(text_out)
     if check:
-        extra = sorted(set(n[:-5] for n in os.listdir(OUT) if n.endswith('.json')) - set(FIX))
+        extra = sorted(set(n[:-5] for n in os.listdir(OUT) if n.endswith('.json') and not n.startswith('recorded-')) - set(FIX))
         if stale or extra:
             print('stream fixtures out of date: ' + ', '.join(stale + extra))
             sys.exit(1)

@@ -1,0 +1,29 @@
+{
+ "about": "max_tokens with the text block still open (no content_block_stop): message_stop closes it, the text kept",
+ "cite": "DESIGN section 8 F-A",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "sse": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [], \"model\": \"claude-sonnet-5-5\", \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 25, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"Week 1: squat 3 × 5,\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \" bench 3 × 8\"}}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"max_tokens\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 15}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n",
+ "outcome": "message",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "Week 1: squat 3 × 5, bench 3 × 8"
+   }
+  ],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "max_tokens",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 15
+  }
+ },
+ "texts": [
+  "Week 1: squat 3 × 5, bench 3 × 8"
+ ]
+}

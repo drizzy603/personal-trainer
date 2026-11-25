@@ -12,9 +12,12 @@ import Foundation
 // - `message_delta` sets stop_reason, stop_sequence and stop_details as given, the container when not null, the
 //   top-level context_management and input_transformations when not null, and overwrites exactly the usage counters it
 //   carries (they are cumulative: never added); the rest of message_start's usage stays.
-// - Complete only after `message_stop` with every block stopped, a stop_reason and every thinking block signed. A
-//   `fallback` block relabels `model` (the last one's `to.model`). Empty text blocks are left out (the page would echo
-//   `{type:'text', text:''}`).
+// - Complete only after `message_stop`, with a stop_reason and every stopped thinking block signed. `message_stop`
+//   closes every block still open (DESIGN section 8, F-A: the real API ends a max_tokens cut inside a tool input with no
+//   content_block_stop for the open tool_use): a tool input goes through the rule below, a text block keeps its text, a
+//   thinking block with no signature is left out (it cannot be echoed; one with its signature is kept). A stream with
+//   no `message_stop` is not complete. A `fallback` block relabels `model` (the last one's `to.model`). Empty text
+//   blocks are left out (the page would echo `{type:'text', text:''}`).
 // - D3, where a stream can differ from the non-streamed answer: a fallback block that starts after output, or a
 //   refusal after output, is a re-issue (the caller sends the identical body without `stream`). "Output" is any block
 //   but a fallback block or an empty text block. Refusals before output, pre-output fallbacks and sticky turns equal the
@@ -81,6 +84,8 @@ public struct StreamAssembler: Sendable {
     public private(set) var textStops = 0
     /// Tool inputs repaired at max_tokens (G9).
     public private(set) var repaired = 0
+    /// Blocks `message_stop` closed (F-A): open at the end of a complete stream.
+    public private(set) var closed = 0
     /// Events, blocks and deltas ignored, and events whose data's type differed from their name.
     public private(set) var ignored = 0
 
@@ -234,10 +239,12 @@ public struct StreamAssembler: Sendable {
 
     // MARK: The end
 
-    /// At the end of the stream (wire-rules N1 with D3): an early decision stands; no message_stop is not a complete
-    /// answer; a refusal after output is a re-issue and one before output passes through; at max_tokens a tool input
-    /// that does not parse is repaired; then every block stopped, every thinking block signed, every tool input an
-    /// object; then the message.
+    /// At the end of the stream (wire-rules N1 with D3 and F-A): an early decision stands; no message_stop is not a
+    /// complete answer; a refusal after output is a re-issue and one before output passes through; at max_tokens or
+    /// model_context_window_exceeded a tool input that does not parse is repaired, under any other stop_reason it is not
+    /// a complete answer (stopped or left open alike); every block message_stop left open is closed by it (a text block
+    /// keeps its text, a thinking block with no signature is left out); a stopped thinking block with no signature is not
+    /// a complete answer; then the message.
     public mutating func end() -> Decision {
         if let d = decided { return d }
         guard phase == .stopped else { return .incomplete(phase == .waiting ? "no message_start" : "no message_stop") }
@@ -260,18 +267,25 @@ public struct StreamAssembler: Sendable {
                 return .incomplete("a tool input that does not parse")
             }
         }
-        for b in blocks {
-            guard b.stopped else { return .incomplete("a block that never stopped") }
-            if b.type == "thinking", (b.signature ?? []).isEmpty { return .incomplete("a thinking block with no signature") }
+        // F-A: message_stop (phase .stopped, above) closes what is still open
+        var left: Set<Int> = []
+        var open = 0
+        for (k, b) in blocks.enumerated() {
+            if !b.stopped { open += 1 }
+            if b.type == "thinking", (b.signature ?? []).isEmpty {
+                guard !b.stopped else { return .incomplete("a thinking block with no signature") }
+                left.insert(k)   // cut before its signature came: it cannot be echoed
+            }
         }
-        return .message(build(inputs))
+        closed = open
+        return .message(build(inputs, leaving: left))
     }
 
-    /// The message's JSON text: message_start's members with `content` built (empty text blocks left out).
-    private func build(_ inputs: [Int: [UInt8]]) -> [UInt8] {
+    /// The message's JSON text: message_start's members with `content` built (empty text blocks and `leaving` left out).
+    private func build(_ inputs: [Int: [UInt8]], leaving: Set<Int> = []) -> [UInt8] {
         var content: [RawJSON] = []
         for (k, b) in blocks.enumerated() {
-            if b.type == "text" && b.text.isEmpty { continue }
+            if b.type == "text" && b.text.isEmpty || leaving.contains(k) { continue }
             var m = b.start
             switch b.type {
             case "text":

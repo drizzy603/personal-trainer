@@ -59,8 +59,13 @@ public final class NoTransport: CoachTransport {
 /// - D6: one total timer per attempt (`totalMs`, from the start, never restarted by the re-issue): `timeout`. The idle
 ///   bound is URLSession's own (`timeoutInterval` on each request and `timeoutIntervalForRequest` on the session, both
 ///   `idleMs`; the resource bound past the total): `URLError.timedOut` is `idle`.
-/// - A background task per attempt (`beginBackgroundTask`): its expiry cancels the attempt, `network` or `incomplete` by
-///   whether a response began.
+/// - A background task per attempt (`beginBackgroundTask`): its expiry cancels the attempt with `background`, whether or
+///   not a response began (DESIGN section 8, F-B). An attempt that fails after the app was in the background during it,
+///   with no response or byte since the app came back (a connection dropped while the app was suspended, a task that
+///   was never granted), also ends `background`, never `network`, `incomplete` or `idle`: the page never counts it
+///   toward its latch, so leaving the app during a reply never turns typing replies off.
+/// - While the app is not active, live answers are held (N-R5): none goes into a web view that may be suspended; the
+///   newest text goes at the return to active, or just before a reassembled message's final answer.
 /// - Synchronous work runs inside the caller's `mark` (ShellBridge's `stream` short section): each chunk's decode and
 ///   assembly, the end's decision, each answer's build. Never a network wait.
 /// - One log line per attempt (its id, status, bytes, time and outcome) through `logger`, and nothing else: never a
@@ -89,22 +94,71 @@ public final class URLStreamTransport: CoachTransport {
         }
     }
 
+    /// Where the app stands (tests set their own): its state now, and the center its state changes are posted on
+    /// (UIKit's four application notifications).
+    public struct Presence {
+        public var state: @MainActor () -> UIApplication.State
+        public var center: NotificationCenter
+
+        public init(state: @escaping @MainActor () -> UIApplication.State, center: NotificationCenter) {
+            self.state = state
+            self.center = center
+        }
+
+        /// UIKit's.
+        public static var system: Presence {
+            Presence(state: { UIApplication.shared.applicationState }, center: .default)
+        }
+    }
+
+    /// The application notifications the transport reads the app's state again at.
+    static let presenceNotes: [Notification.Name] = [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification,
+                                                     UIApplication.willEnterForegroundNotification, UIApplication.didBecomeActiveNotification]
+
     nonisolated static let log = Logger(subsystem: "app.kt.trainer", category: "stream")
 
     let configuration: URLSessionConfiguration
     let logger: (String) -> Void
     let background: Background
+    let presence: Presence
     let liveEvery: TimeInterval
     private var attempts: [String: StreamAttempt] = [:]
+    private let observers: PresenceObservers
+    /// The app's state as last read (at init and at each of `presenceNotes`).
+    private(set) var appState: UIApplication.State
 
     /// `configuration`: the session's (a copy per attempt, made ephemeral); `logger`: the one line per attempt;
-    /// `liveEvery`: the live answers' least spacing.
+    /// `liveEvery`: the live answers' least spacing; `presence`: the app's state (UIKit's unless a test sets its own).
     public init(configuration: URLSessionConfiguration = .ephemeral, logger: ((String) -> Void)? = nil, background: Background? = nil,
-                liveEvery: TimeInterval = 0.05) {
+                presence: Presence? = nil, liveEvery: TimeInterval = 0.05) {
         self.configuration = configuration
         self.logger = logger ?? { URLStreamTransport.log.notice("\($0, privacy: .public)") }
         self.background = background ?? .system
+        let presence = presence ?? .system
+        self.presence = presence
         self.liveEvery = liveEvery
+        appState = presence.state()
+        observers = PresenceObservers(center: presence.center)
+        for name in Self.presenceNotes {
+            // read where it is posted (UIKit posts these on the main thread), so the change is known before the post
+            // returns: a live answer held while the app was away goes at once at its return
+            observers.tokens.append(presence.center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { self?.presenceChanged() }
+                } else {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.presenceChanged() } }
+                }
+            })
+        }
+    }
+
+    /// Whether live answers go now: only while the app is active.
+    var isActive: Bool { appState == .active }
+
+    /// The app's state changed (one of `presenceNotes`): each open attempt hears where the app is now.
+    func presenceChanged() {
+        appState = presence.state()
+        for a in attempts.values { a.presence(appState) }
     }
 
     public var sends: Bool { true }
@@ -130,6 +184,16 @@ public final class URLStreamTransport: CoachTransport {
     /// An attempt ended on its own (its final answer went).
     func ended(_ key: String, _ a: StreamAttempt) {
         if attempts[key] === a { attempts[key] = nil }
+    }
+
+    /// The transport's application observers, removed with it.
+    final class PresenceObservers: @unchecked Sendable {
+        let center: NotificationCenter
+        var tokens: [NSObjectProtocol] = []
+
+        init(center: NotificationCenter) { self.center = center }
+
+        deinit { for t in tokens { center.removeObserver(t) } }
     }
 
     /// The session configuration of one attempt: the given one's copy, ephemeral (nothing kept between requests), with
@@ -180,6 +244,11 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
     private var shown: [String] = []
     private var seq = 0
     private var backgroundID: Int?
+    /// F-B: the app was in the background during this attempt and no response or byte has come since it came back. A
+    /// failure then ends the attempt `background`.
+    private var away = false
+    /// N-R5: a live answer is waiting for the app to be active again (the newest text is read when it goes).
+    private var liveHeld = false
 
     init(key: String, call: CoachFetchCall, transport: URLStreamTransport, mark: @escaping (() -> Void) -> Void,
          answer: @escaping (CoachFetchAnswer) -> Void) {
@@ -200,6 +269,7 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         totalTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + total, execute: timer)
         backgroundID = background.begin("Coach reply") { [weak self] in self?.backgroundExpired() }
+        if transport.appState == .background { away = true }
         session = URLSession(configuration: transport.sessionConfiguration(idle: idle, total: total), delegate: self, delegateQueue: .main)
         send(call.streamBody, whole: false)
     }
@@ -234,6 +304,7 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
                 if let v = http?.value(forHTTPHeaderField: name) { handed[name] = v }
             }
             responseBegan = true
+            progressed()
             reader = whole ? StreamReader(wholeBody: status) : StreamReader(status: status, contentType: handed["content-type"])
             completionHandler(.allow)
         }
@@ -256,6 +327,7 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
     private func received(_ data: Data, _ from: URLSessionDataTask) {
         guard from === task, answer != nil, reader != nil else { return }
         bytes += data.count
+        if !data.isEmpty { progressed() }
         var early: StreamOutcome?
         mark {
             self.reader?.feed(data)
@@ -278,6 +350,22 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         decide(outcome ?? .incomplete("no reader"))
     }
 
+    // MARK: Where the app is (F-B, N-R5)
+
+    /// The app's state changed while this attempt is open: in the background the attempt is away until something comes
+    /// after the return; back to active, a held live answer goes.
+    func presence(_ state: UIApplication.State) {
+        guard answer != nil else { return }
+        if state == .background { away = true }
+        if state == .active, liveHeld { sendLive() }
+    }
+
+    /// A response or a byte came: one that comes after the app came back clears `away` (a failure after it is the
+    /// network's, not the background's).
+    private func progressed() {
+        if transport?.appState != .background { away = false }
+    }
+
     // MARK: Live text
 
     /// A live answer when the text changed: at once at a text block's stop or `liveEvery` after the last one, else once
@@ -286,6 +374,10 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         guard let r = reader, r.kind == .stream, answer != nil else { return }
         let stopped = r.textStops != seenStops
         guard r.liveVersion != seenVersion || stopped else { return }
+        guard transport?.isActive ?? true else {
+            liveHeld = true   // N-R5: nothing goes while the app is not active; the newest text goes when it is
+            return
+        }
         let now = Date()
         if stopped || lastLive.map({ now.timeIntervalSince($0) >= liveEvery }) ?? true {
             return sendLive()
@@ -296,10 +388,17 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, liveEvery - now.timeIntervalSince(last)), execute: work)
     }
 
-    private func sendLive() {
+    /// `evenAway`: the held live answer that goes just before a reassembled message's final answer, whatever the app's
+    /// state.
+    private func sendLive(evenAway: Bool = false) {
         liveTimer?.cancel()
         liveTimer = nil
         guard let r = reader, answer != nil else { return }
+        guard evenAway || transport?.isActive ?? true else {
+            liveHeld = true
+            return
+        }
+        liveHeld = false
         var texts: [String] = []
         mark { texts = r.texts }
         seenVersion = r.liveVersion
@@ -315,6 +414,7 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
     private func retract() {
         liveTimer?.cancel()
         liveTimer = nil
+        liveHeld = false
         guard !shown.isEmpty, answer != nil else { return }
         shown = []
         seq += 1
@@ -328,9 +428,14 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         case .asIs(let status, let body):
             done(status, handed, body, o)
         case .message(let body):
+            // a live answer held while the app was not active goes first: the page's last live text is the reply's
+            if liveHeld { sendLive(evenAway: true) }
             var h = ["content-type": "application/json"]
             h["request-id"] = handed["request-id"]
-            done(200, h, body, o)
+            let a = reader?.assembler
+            let notes = [a.map(\.repaired).flatMap { $0 > 0 ? "repaired \($0)" : nil }, a.map(\.closed).flatMap { $0 > 0 ? "closed \($0)" : nil }]
+                .compactMap { $0 }
+            done(200, h, body, o, notes.isEmpty ? nil : notes.joined(separator: ", "))
         case .apiError(let status, let body):
             retract()
             var h = ["content-type": "application/json"]
@@ -350,13 +455,21 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         }
     }
 
-    private func done(_ status: Int, _ headers: [String: String], _ body: [UInt8], _ o: StreamOutcome) {
+    /// `note`: what the log line adds (tool inputs repaired, blocks message_stop closed: G9, F-A).
+    private func done(_ status: Int, _ headers: [String: String], _ body: [UInt8], _ o: StreamOutcome, _ note: String? = nil) {
         var text = ""
         mark { text = String(decoding: body, as: UTF8.self) }
-        finish(.done(id: call.id, status: status, headers: headers, body: text), o.word)
+        finish(.done(id: call.id, status: status, headers: headers, body: text), o.word + (note.map { " (" + $0 + ")" } ?? ""))
     }
 
+    /// F-B: a failure the network, the stream or the idle bound would name, after time in the background with nothing
+    /// since the return, is the background's.
     private func fail(_ reason: CoachFetchAnswer.Reason, _ why: String) {
+        var reason = reason, why = why
+        if away, [.network, .incomplete, .idle].contains(reason) {
+            why = reason.rawValue + " after time in the background: " + why
+            reason = .background
+        }
         retract()
         finish(.fail(id: call.id, reason: reason, code: nil), "fail \(reason.rawValue) (\(why))")
     }
@@ -369,12 +482,13 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         fail(.timeout, "total \(call.totalMs) ms")
     }
 
+    /// F-B: the background task ran out, before or after a response began: `background`.
     private func backgroundExpired() {
         guard answer != nil else { return }
         let t = task
         task = nil
         t?.cancel()
-        fail(responseBegan ? .incomplete : .network, "background time ran out")
+        fail(.background, "background time ran out" + (responseBegan ? " after the response began" : " before any response"))
     }
 
     private func finish(_ a: CoachFetchAnswer, _ word: String) {

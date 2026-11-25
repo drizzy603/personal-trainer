@@ -6,8 +6,8 @@ import Foundation
 //   at document start. `screens` is this binary's screens less those the device switch, the policy
 //   file, a stale crash marker or the native breaker turned off for the page build being served
 //   (ScreenGate). Later builds only add keys (`tabs` in 61; 62 adds none to the flag, only hello's `doc`; 63 adds
-//   `features: ['stream']`, typing replies, when its transport is installed, the policy file's `screens.stream` is not
-//   "off" and no stream verdict stands for the pair).
+//   `features: ['stream']`, typing replies, on iOS 18 and later when its transport is installed, the policy file's
+//   `screens.stream` is not "off" and no stream verdict stands for the pair).
 // - The page answers with the TrovoShell plugin: `hello {v, page, screens, boot?}` gets the
 //   negotiated `{v, screens, up?}` (`up`: a native screen still showing from the document before, which
 //   the page takes over; 61 adds `tabs`, 62 `doc`, the document's number among its web view's documents

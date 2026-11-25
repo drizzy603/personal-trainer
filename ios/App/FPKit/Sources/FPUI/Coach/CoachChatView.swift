@@ -260,8 +260,9 @@ public struct CoachChatView: View {
     ///
     /// A reply that was being written in view (build 63: `lastLive`, the live id that had words this turn, is the landed
     /// reply's) stays where the reader has it, at the end or not: the conversation followed its words or pinned its
-    /// start as they came (`growth`), so nothing moves when it lands. One whose words were taken back or never shown
-    /// lands as a reply always has; a Stop's note or an error brings the end, as before.
+    /// start as they came (`growth`), so its words do not move when it lands; what lands under them (PLAN CHANGES, the
+    /// newest chip) is the growth rule's to bring into view (F-H). One whose words were taken back or never shown lands
+    /// as a reply always has; a Stop's note or an error brings the end, as before.
     static func landing(atEnd: Bool, pinned: Bool, from old: String, model: CoachModel, unscrolled: Bool, lastLive: String? = nil) -> Landing {
         guard !unscrolled else { return .stay }
         let replyLanded = old.hasSuffix("+thinking") && !model.loading && model.messages.last?.look == .reply
@@ -288,7 +289,10 @@ public struct CoachChatView: View {
     static let growthSlack: CGFloat = 2
 
     /// The growth rule (DESIGN section 3): follow while the reply's top is below the header; once it would pass it, pin
-    /// the reply's start; never move a reader who scrolled. `before` is where the scroll view stood before the
+    /// the reply's start; never move a reader who scrolled. It runs while a reply is in flight and, from its landing, while
+    /// the reply that was written in view is held (`holds`, DESIGN section 8 F-H): what lands under it (PLAN CHANGES with
+    /// its Undo, the newest chip) is shown to a reader who was at the end as far as the reply's start stays at or under
+    /// the header; a reader who scrolled is never moved. `before` is where the scroll view stood before the
     /// conversation changed height, `now` where it stands after (the same offset, a taller or shorter conversation).
     /// Only a reader who was at the conversation's end is followed: anyone else scrolled there, or is at the pin already.
     /// With words showing (`now.mark`), the end is followed only while the reply's start is not above the header: a
@@ -323,8 +327,14 @@ public struct CoachChatView: View {
         return model.messages.last?.id == id
     }
 
+    /// Whether the growth rule runs: a reply is in flight, or the one that was written in view has landed and is held
+    /// (F-H: what lands under it comes into view for a reader who was at the end).
+    static func grows(model: CoachModel, lastLive: String?) -> Bool {
+        model.loading || holds(model: model, lastLive: lastLive)
+    }
+
     /// The scroll view was measured (a layout, a scroll): where it stands is kept, and a change of the conversation's
-    /// height while a reply is in flight moves it by `growth`.
+    /// height while a reply is in flight, or while the reply written in view is held, moves it by `growth`.
     private func measured(_ m: ChatScroll, viewport: CGFloat, proxy: ScrollViewProxy) {
         var now = m
         now.viewport = viewport
@@ -335,7 +345,8 @@ public struct CoachChatView: View {
         let end = (now.end ?? 0) - viewport < 80
         if end != atEnd { atEnd = end }
         guard let before else { return }
-        let move = Self.growth(loading: model.loading, unscrolled: options.unscrolled, before: before, now: now)
+        let move = Self.growth(loading: Self.grows(model: model, lastLive: host.live?.lastID), unscrolled: options.unscrolled,
+                               before: before, now: now)
         switch move {
         case .stay:
             return
@@ -528,8 +539,9 @@ final class ScrollWatch {
 /// The conversation at least as tall as it was at its last layout before `holding` began (build 63, DESIGN section 3).
 /// While a reply is being written the dots stand under it; when it lands they go, and a conversation that shrank under a
 /// reader at its end would slide the reply's text down by their height. Held, the conversation keeps that height (the
-/// room the dots took stays empty under the reply) until its next change; what lands taller (a PLAN CHANGES card) simply
-/// grows downwards. One child, laid out at the top.
+/// room the dots took stays empty under the reply) until its next change; what lands taller (a PLAN CHANGES card, the
+/// newest chip) grows downwards and the growth rule brings it into view for a reader who was at the end, as far as the
+/// reply's start stays under the header (DESIGN section 8, F-H). One child, laid out at the top.
 struct HeldHeight: Layout {
     final class Box {
         /// The child's own height at its last layout while not holding.
@@ -556,9 +568,10 @@ struct HeldHeight: Layout {
 /// The conversation's scroll anchors: it opens at its end, and while it is idle a change of its height under a reader at
 /// its end keeps the end in view, as the scroll view's bottom anchor always did (a photo that arrives in a bubble, a
 /// card's note). `own` (build 63): a reply is in flight, or one that was written in view has just landed, and what a
-/// change of height does is the chat's own rule (`CoachChatView.growth`, the landing that moves nothing): with the
-/// scroll view's own anchor a reply longer than the screen was followed to its end, its start scrolled away, and a PLAN
-/// CHANGES card that landed under a short one pushed its text up by the card's height (iOS 27.0's simulator, 24 Nov).
+/// change of height does is the chat's own rule (`CoachChatView.growth`, which keeps the reply's start on screen): with
+/// the scroll view's own anchor a reply longer than the screen was followed to its end, its start scrolled away, and a
+/// PLAN CHANGES card that landed under a reply pushed its text up by the whole card's height, its start past the header
+/// (iOS 27.0's simulator, 24 Nov).
 /// iOS 17 cannot tell the roles apart: there the scroll view keeps its end in view throughout and the chat's rule moves
 /// after it.
 private struct ConversationAnchor: ViewModifier {
