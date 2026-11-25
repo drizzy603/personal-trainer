@@ -89,10 +89,14 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            browser opt-in header. Then the same turns under a policy file with screens.stream "off" (-fpPolicyFile, the
            classic root's offs kept on that root): no features in the flag, the shell says off (policy), no live row, no
            coachFetch, the stand-in gets no stream key, and the page keeps the same messages (words and tool calls, times
-           masked). The canary is in no probe log, no console output (simctl --stdout/--stderr), no line of the unified log
-           since the scenario began, no file of the app's containers but WebKit's LocalStorage (preferences, FPShell,
-           FPStore, caches, HTTPStorages, tmp, the App Group), no record of the stand-in (probe-selftest.py's
-           canary_everywhere). A phone holding a key that is not the probe's fails it and nothing is sent
+           masked). Each launch has its own canary. The streamed launch's is in no probe log, no console output (simctl's
+           --stdout/--stderr, kept in --out's typing-console folder: simctl writes nothing under $TMPDIR), no line of the
+           unified log since the scenario began, no file of the app's containers but WebKit's LocalStorage (preferences,
+           FPShell, FPStore, caches, the shared URL cache among them, HTTPStorages, tmp, the App Group), no record of the
+           stand-in (probe-selftest.py's canary_everywhere). The policy-off launch's is held to the same places but the
+           shared URL cache's requests the page sent itself (CapacitorHttp, today's path, keeps each request with its
+           x-api-key there: reported as a fact; one without the browser header, or a hit no cached request explains,
+           still fails). A phone holding a key that is not the probe's fails it and nothing is sent
   textoff  the phone at extra-extra-large and the app's Larger Text turned off with the chat up: the empty composer is as
            tall as at Large (the chat is pinned to Large, its field too), and the phone's setting goes back
   restore  what prepare kept goes back (only the values that changed), the key as it was, the composer empty, read back
@@ -1178,13 +1182,18 @@ def scen_typing(c):
         {'match': q3, 'text': 'On it — moving the bar.', 'tool': tool3, 'final': final3, 'stream': {'pace': 0.04, 'chunk': 8},
          'resultStream': {'pace': 0.06, 'chunk': 8, 'holdEnd': 1.0}},
     ]}
-    canary = ps.new_canary()
+    # one canary per launch: the streamed launch's rides only coachFetch's headers (the native transport); the policy-off
+    # launch's only the page's own fetch (today's path), which the shared URL cache keeps (typing_checks)
+    canary, canary_off = ps.new_canary(), ps.new_canary()
     t0 = time.time()
-    tmp = tempfile.mkdtemp(prefix='native-chat-typing-')
+    cdir = typing_console_dir(c.opts.out)
+    os.makedirs(cdir, exist_ok=True)
+    for p in glob.glob(os.path.join(cdir, '*.std*')):
+        os.remove(p)
     consoles = []
 
     def console(name):
-        out, err = os.path.join(tmp, name + '.stdout'), os.path.join(tmp, name + '.stderr')
+        out, err = os.path.join(cdir, name + '.stdout'), os.path.join(cdir, name + '.stderr')
         consoles.append((name, out, err))
         return out, err
     stub = stubs.CoachStub(json.loads(json.dumps(script)))
@@ -1226,10 +1235,10 @@ def scen_typing(c):
     with open(c.sim.path(STREAM_OFF_FILE), 'w') as f:
         f.write(stream_off_policy(c.tabs))
     stub2 = stubs.CoachStub(json.loads(json.dumps(script)))
-    stub2.key_check = canary
+    stub2.key_check = canary_off
     stub2.start()
     off = [
-        wait_coach('up'), wait(900), js('key', KEY_SET_JS, key=canary), wait(500), js('stream', STREAM_JS), state('off up'),
+        wait_coach('up'), wait(900), js('key', KEY_SET_JS, key=canary_off), wait(500), js('stream', STREAM_JS), state('off up'),
         {'op': 'draft', 'text': q1}, wait(400), press('Send message'), wait_coach('reply', 30000, 'off reply 1'), wait(700), state('off landed'),
         mark('typing-off-1-reply'),
         {'op': 'draft', 'text': q3}, wait(400), press('Send message'), wait_coach('ledger', 40000, 'off ledger 3'), wait(900),
@@ -1246,14 +1255,19 @@ def scen_typing(c):
             os.remove(c.sim.path(STREAM_OFF_FILE))
         except OSError:
             pass
-    try:
-        typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, canary, t0, consoles)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+    typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, (canary, canary_off), t0, consoles)
 
 
-def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canary, t0, consoles):
+def typing_console_dir(out):
+    """Where typing's launches send the app's standard output and error (simctl's --stdout and --stderr): a folder in
+    --out. Never under $TMPDIR: simctl writes nothing into a folder there (measured 25 Nov on iOS 27.0: no file in
+    tempfile.mkdtemp()'s folder, both in one under the run's out folder), and an unread console proves nothing."""
+    return os.path.join(out, 'typing-console')
+
+
+def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles):
     q1, q2, q3 = qs
+    canary, canary_off = canaries
     reqs = stub.requests
     c.rep.fact(s, 'the stand-in answered %d request(s) streamed and %d not; with the policy file off, %d, none streamed: %s' % (
         sum(1 for r in reqs if r.get('stream')), sum(1 for r in reqs if not r.get('stream')), len(stub2.requests),
@@ -1363,9 +1377,18 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canary, t0, co
             logs.append('')
     c.check(s, 'both launches\' probe logs were read', all(logs), [len(x) for x in logs])
     c.sim.terminate()
-    ps.canary_everywhere(c.check, s, c.sim, canary, t0, consoles, pids=[a.pid, b.pid],
-                         extra_texts=[('the probe logs of both launches', '\n'.join(logs)),
-                                      ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests))])
+    texts = [('the probe logs of both launches', '\n'.join(logs)), ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests))]
+    # the streamed launch's canary: nowhere at all (D9: the native transport's session keeps no URL cache)
+    log = ps.canary_everywhere(c.check, s, c.sim, canary, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts)
+    # the policy-off launch's: the same places, but the shared URL cache keeps the requests the page sent itself through
+    # CapacitorHttp (today's path, unchanged by build 63: each with its x-api-key), which are reported, not failed
+    kept = []
+    ps.canary_everywhere(c.check, s, c.sim, canary_off, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts, log=log,
+                         page_cache=kept, what='the policy-off launch\'s canary')
+    if kept:
+        c.rep.fact(s, 'the policy-off launch\'s canary is in the shared URL cache (%s): %d request(s) the page sent itself (%s), kept '
+                      'by CapacitorHttp with their x-api-key; today\'s path, not the native transport' % (
+                          ps.URL_CACHE, len(kept), ', '.join(u for _e, u, _o in kept)))
 
 
 # The key out of the container, inside the page (the page's own render then pushes the connect screen's model), and what
@@ -2301,11 +2324,18 @@ def typing_self_test(case, ctx, Rep):
                 f.write('{"ev":"state"}\n')
             c.logs[tag] = os.path.join(d, tag + '.jsonl')
         c.sim = type('S', (), {'terminate': lambda self: None})()
-        seen = {}
+        seen = {'calls': []}
         real = ps.canary_everywhere
-        ps.canary_everywhere = lambda check, scen, *a_, **k: seen.update(called=True, texts=[n for n, _t in k.get('extra_texts', [])]) or check(scen, 'canary scan (stand-in)', True)
+
+        def fake_scan(check, scen, sim, canary, since, consoles=(), **k):
+            seen['calls'].append({'canary': canary, 'texts': [n for n, _t in k.get('extra_texts', [])], 'log': k.get('log'),
+                                  'pageCache': k.get('page_cache') is not None, 'what': k.get('what')})
+            check(scen, 'canary scan (stand-in) %d' % len(seen['calls']), True)
+            return 'the log %d' % len(seen['calls'])
+        ps.canary_everywhere = fake_scan
         try:
-            typing_checks(c, 'typing', ea, eb, StubRecs(sreq), StubRecs(oreq), (q1, q2, q3), final3, lift, new, 'sk-ant-test-x', 0, [])
+            typing_checks(c, 'typing', ea, eb, StubRecs(sreq), StubRecs(oreq), (q1, q2, q3), final3, lift, new,
+                          ('sk-ant-test-x', 'sk-ant-test-y'), 0, [])
         finally:
             ps.canary_everywhere = real
             shutil.rmtree(d, ignore_errors=True)
@@ -2314,9 +2344,18 @@ def typing_self_test(case, ctx, Rep):
     def failing(c):
         return [nm for _s, nm, ok, _d in c.rep.rows if not ok]
     c, seen = judged()
+    calls = seen['calls']
     case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with both probe logs and the '
-         'stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 20 and seen.get('called')
-         and seen.get('texts') == ['the probe logs of both launches', 'the stand-in\'s records'], [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
+         'stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 20 and len(calls) == 2
+         and all(x['texts'] == ['the probe logs of both launches', 'the stand-in\'s records'] for x in calls), [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
+    case('typing: two canaries, one per launch: the streamed launch\'s scanned strictly, the policy-off launch\'s with the page\'s own '
+         'cached requests reported, the unified log read once and handed to the second scan',
+         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y'] and [x['pageCache'] for x in calls] == [False, True]
+         and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and 'policy-off' in (calls[1]['what'] or ''), calls)
+    tmpd = os.path.realpath(tempfile.gettempdir())
+    cd_ = os.path.realpath(typing_console_dir('/runs/out'))
+    case('typing: the console files go to a folder in --out, never under $TMPDIR (simctl writes nothing there)',
+         cd_.startswith(os.path.realpath('/runs/out') + os.sep) and not cd_.startswith(tmpd + os.sep), (cd_, tmpd))
 
     def one(why, part, mutate):
         c, _seen = judged(mutate)

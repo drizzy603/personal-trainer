@@ -435,8 +435,17 @@ them; a streamed tool round landing PLAN CHANGES in view, its thinking echo
 unchanged; every chat request streamed with the canary as its key and no browser
 header; then the same turns under a policy file with `screens.stream` "off": no
 features, no live row, no `coachFetch`, no stream key at the stand-in, the same
-stored messages; the canary in no probe log, console output, unified log line,
-container file but WebKit's LocalStorage, or stand-in record); the app's Larger Text
+stored messages; each launch with its own canary: the streamed launch's in no probe
+log, console output (simctl's `--stdout`/`--stderr`, kept in `--out`'s
+`typing-console` folder: simctl writes nothing into a folder under `$TMPDIR`),
+unified log line, container file but WebKit's LocalStorage (CFNetwork's shared URL
+cache, `Library/Caches/app.kt.trainer/Cache.db`, included), or stand-in record; the
+policy-off launch's in none of those either but the shared URL cache's requests
+the page sent itself: CapacitorHttp, today's path, keeps each non-streamed request
+there with its `x-api-key` and body (the real API's non-streamed answers carry no
+`Cache-Control`), which the run reports as a fact; a cached request without the
+browser opt-in header, or a hit there that no cached request explains, still
+fails); the app's Larger Text
 off keeping the empty composer at its Large height;
 `restore` in two launches, never a reload. It puts back what it changed in the
 container and the phone's settings, after Ctrl-C or a SIGTERM too (a SIGTERM exits
@@ -532,7 +541,9 @@ and no file of the app's data container or App Group but WebKit's LocalStorage,
 where `kt_apikey` lives by design (preferences, FPShell, FPStore, caches,
 HTTPStorages, tmp: whole, or 12 of its characters in a row, as UTF-8, UTF-16LE or
 UTF-16BE). `python3 tools/probe-selftest.py --self-test` holds those readers on
-made-up files and logs.
+made-up files and logs, and the shared URL cache's reader that native-chat's
+`typing` uses for its policy-off launch (a cached request the page sent itself,
+with the browser opt-in header, against one without and a hit no request explains).
 The page's coach calls go to a closed loopback port (`-fpApiBase`), so the canary
 never leaves the Mac. A phone holding a key that is not the probe's fails the
 `typeKey` launch, which then types nothing: remove the key first. The run keeps what

@@ -106,6 +106,7 @@ import os
 import plistlib
 import secrets
 import shutil
+import sqlite3
 import string
 import subprocess
 import sys
@@ -1722,6 +1723,37 @@ def scan_folders(roots, canary, n=BYTES_WINDOW, most=64 << 20):
     return hits, counts, unread
 
 
+# CFNetwork's shared URL cache in the app's data container (URLCache.shared: the page's own fetch through CapacitorHttp
+# goes there; the native stream transport's session is ephemeral, urlCache nil). A cached request keeps its headers, the
+# x-api-key among them, and its body (measured 25 Nov: the real API's non-streamed 200 answers carry no Cache-Control,
+# and CFNetwork keeps the POST with its request).
+URL_CACHE = os.path.join('Library', 'Caches', BID, 'Cache.db')
+BROWSER_HEADER = b'anthropic-dangerous-direct-browser-access'   # the page's own fetch sends it; the native transport never
+
+
+def url_cache_rows(data_root, canary):
+    """The requests the app's shared URL cache keeps (Cache.db, read from a copy with its WAL) that hold the canary:
+    [(entry_ID, url, page_own)], page_own when the request carries the browser opt-in header (the page's own fetch:
+    CapacitorHttp, today's path). None when there is no cache or it cannot be read as one."""
+    src = os.path.join(data_root, URL_CACHE)
+    if not os.path.isfile(src):
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        for suf in ('', '-wal', '-shm'):
+            if os.path.isfile(src + suf):
+                shutil.copy2(src + suf, os.path.join(d, 'Cache.db' + suf))
+        try:
+            con = sqlite3.connect(os.path.join(d, 'Cache.db'))
+            try:
+                rows = con.execute('SELECT r.entry_ID, r.request_key, b.request_object FROM cfurl_cache_response r '
+                                   'JOIN cfurl_cache_blob_data b ON b.entry_ID = r.entry_ID').fetchall()
+            finally:
+                con.close()
+        except sqlite3.Error:
+            return None
+    return [(eid, url, BROWSER_HEADER in bytes(req or b'')) for eid, url, req in rows if bytes_hits(bytes(req or b''), canary)]
+
+
 def unified_log(sim, since, pids=()):
     """The unified log since `since` (epoch seconds) of the app's processes (the app, its WebKit processes: a page's
     console lands in WebContent's) and its subsystem, every level (info, debug): its text, or '' when it could not be
@@ -1744,18 +1776,25 @@ def read_text(path):
         return None
 
 
-def canary_everywhere(check, scen, sim, canary, since, consoles=(), pids=(), extra_texts=()):
+def canary_everywhere(check, scen, sim, canary, since, consoles=(), pids=(), extra_texts=(), log=None, page_cache=None,
+                      what='the canary'):
     """The widened scan (build 63): the canary in no line of the unified log since the run began (the app's processes and
     subsystem, info and debug), no console output the run kept (simctl --stdout/--stderr), no file of the app's data
     container or App Group (preferences plists, FPShell, FPStore, caches, HTTPStorages, tmp: whole, or 12 of its
     characters in a row, as UTF-8, UTF-16LE or UTF-16BE) but WebKit's LocalStorage, where kt_apikey lives by design, and
-    no text of `extra_texts` [(name, text)]. Each read must have read something: an unread place proves nothing."""
-    log = unified_log(sim, since, pids)
+    no text of `extra_texts` [(name, text)]. Each read must have read something: an unread place proves nothing.
+    `log`: the unified log's text when a scan before this one read it (the same run). `page_cache`: a list, for a canary
+    that only the page's own fetch carried (a launch with typing replies off): its hits in the shared URL cache
+    (URL_CACHE) pass when every cached request that holds it carries the browser opt-in header (the page's own fetch,
+    today's path, which keeps each request with its key), and those requests [(entry_ID, url, True)] are added to the
+    list for the caller to report; a hit there that no such request explains, or one a request without the header holds,
+    still fails. `what`: the canary's name in the checks. Returns the log's text."""
+    log = unified_log(sim, since, pids) if log is None else log
     lines = log.count('\n')
     check(scen, 'the unified log since the run began was read (the app\'s processes and subsystem: %d lines)' % lines, lines >= 20,
           log[:300])
     hits = text_hits(log, canary)
-    check(scen, 'the canary is in no line of the unified log (whole or any %d of its characters in a row)' % TEXT_WINDOW, not hits,
+    check(scen, '%s is in no line of the unified log (whole or any %d of its characters in a row)' % (what, TEXT_WINDOW), not hits,
           [l[:200] for l in log.splitlines() if any(h in l for h in hits)][:4])
     read, bad = 0, []
     for tag, out, err in consoles:
@@ -1767,17 +1806,27 @@ def canary_everywhere(check, scen, sim, canary, since, consoles=(), pids=(), ext
             read += 1
             bad += ['%s %s: %s' % (tag, os.path.basename(path), h) for h in text_hits(t, canary)]
     if consoles:
-        check(scen, 'the canary is in no console output the app printed (%d files of %d launches, simctl --stdout and --stderr)' % (
-            read, len(consoles)), read == 2 * len(consoles) and not bad, bad[:4])
+        check(scen, '%s is in no console output the app printed (%d files of %d launches, simctl --stdout and --stderr)' % (
+            what, read, len(consoles)), read == 2 * len(consoles) and not bad, bad[:4])
     hits, counts, unread = scan_folders(container_roots(sim), canary)
+    rows = None
+    if page_cache is not None:
+        cache_files = {'data:' + os.path.normpath(URL_CACHE) + s for s in ('', '-wal', '-shm')}
+        if any(w in cache_files for w, _p, _e in hits):
+            rows = url_cache_rows(sim.container(), canary) or []
+            if rows and all(own for _e, _u, own in rows):
+                page_cache.extend(rows)
+                hits = [h for h in hits if h[0] not in cache_files]
     areas = ', '.join('%s %d' % (k, v) for k, v in sorted(counts.items()))
-    check(scen, 'the canary is in no file of the app\'s containers but WebKit\'s LocalStorage (%d files: %s)' % (sum(counts.values()), areas),
-          sum(counts.values()) > 0 and not hits, {'hits': hits[:6], 'unread': unread[:6]})
+    check(scen, '%s is in no file of the app\'s containers but WebKit\'s LocalStorage%s (%d files: %s)' % (
+        what, '' if page_cache is None else ' and the shared URL cache\'s requests the page sent itself (today\'s path)',
+        sum(counts.values()), areas), sum(counts.values()) > 0 and not hits,
+          {'hits': hits[:6], 'unread': unread[:6], 'cached requests': rows})
     if unread:
         check(scen, 'every file of the containers was read (%d not: links, over 64 MB, refused)' % len(unread), False, unread[:6])
     more = [(name, h) for name, text in extra_texts for h in text_hits(text, canary)]
     if extra_texts:
-        check(scen, 'the canary is in none of %s' % ', '.join(n for n, _t in extra_texts), not more, more[:4])
+        check(scen, '%s is in none of %s' % (what, ', '.join(n for n, _t in extra_texts)), not more, more[:4])
     return log
 
 
@@ -2091,6 +2140,59 @@ def self_test():
         del rows[:]
         canary_everywhere(check, 'x', sim, can, time.time() - 60, [], extra_texts=[('the stand-in\'s records', '{"key": true, "x": "%s"}' % can)])
         case('a text handed in (the stand-in\'s records) is read too', rows[-1][1] is False and 'stand-in' in rows[-1][0], rows[-1:])
+        # the shared URL cache (CFNetwork's Cache.db): a request the page sent itself keeps its key there (today's path)
+        sim.log = ''.join('2026-11-25 11:00:%02d App[1:2] coach: line %d\n' % (i % 60, i) for i in range(40))
+        cache = os.path.join(data, URL_CACHE)
+
+        def url_cache(reqs, other=b''):
+            for suf in ('', '-wal', '-shm'):
+                if os.path.exists(cache + suf):
+                    os.remove(cache + suf)
+            con = sqlite3.connect(cache)
+            con.execute('CREATE TABLE cfurl_cache_response (entry_ID INTEGER PRIMARY KEY, request_key TEXT)')
+            con.execute('CREATE TABLE cfurl_cache_blob_data (entry_ID INTEGER PRIMARY KEY, response_object BLOB, request_object BLOB)')
+            con.execute('CREATE TABLE cfurl_cache_receiver_data (entry_ID INTEGER PRIMARY KEY, receiver_data BLOB)')
+            for i, req in enumerate(reqs, 1):
+                con.execute('INSERT INTO cfurl_cache_response VALUES (?, ?)', (i, 'http://127.0.0.1:%d/v1/messages' % (62000 + i)))
+                con.execute('INSERT INTO cfurl_cache_blob_data VALUES (?, ?, ?)', (i, b'resp', req))
+            if other:
+                con.execute('INSERT INTO cfurl_cache_receiver_data VALUES (?, ?)', (1, other))
+            con.commit()
+            con.close()
+        page_req = plistlib.dumps({'Array': [{'x-api-key': can, 'anthropic-dangerous-direct-browser-access': 'true', 'Accept': '*/*'}]},
+                                  fmt=plistlib.FMT_BINARY)
+        native_req = plistlib.dumps({'Array': [{'x-api-key': can, 'Accept': '*/*'}]}, fmt=plistlib.FMT_BINARY)
+        url_cache([page_req, b'another request'])
+        case('the shared URL cache read from its database: the request that holds the canary, with or without the browser header',
+             url_cache_rows(data, can) == [(1, 'http://127.0.0.1:62001/v1/messages', True)] and url_cache_rows(data, new_canary()) == []
+             and url_cache_rows(os.path.join(d, 'nowhere'), can) is None, url_cache_rows(data, can))
+        del rows[:]
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [])
+        case('a canary the page\'s own request left in the shared URL cache fails the strict scan (a streamed launch\'s canary)',
+             [ok for _n, ok, _d in rows] == [True, True, False] and 'Cache.db' in str(rows[2][2]), rows)
+        del rows[:]
+        kept = []
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept, what='the off run\'s canary')
+        case('with page_cache it passes, the request reported (the page\'s own fetch: the browser header), the checks named by `what`',
+             [ok for _n, ok, _d in rows] == [True, True, True] and kept == [(1, 'http://127.0.0.1:62001/v1/messages', True)]
+             and all('the off run\'s canary' in n for n, _ok, _d in rows[1:]) and 'URL cache' in rows[2][0], (rows, kept))
+        del rows[:]
+        url_cache([page_req, native_req])
+        kept = []
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
+        case('a cached request holding it without the browser header (not the page\'s own fetch) still fails, nothing reported',
+             rows[2][1] is False and kept == [], (rows, kept))
+        del rows[:]
+        url_cache([b'another request'], other=can.encode())
+        kept = []
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
+        case('a hit in the cache\'s file that no cached request explains still fails', rows[2][1] is False and kept == [], (rows, kept))
+        del rows[:]
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], log='only one line\n')
+        case('a log handed in is the one judged (not read again)', rows[0][1] is False and 'one line' in str(rows[0][2]), rows[:1])
+        for suf in ('', '-wal', '-shm'):
+            if os.path.exists(cache + suf):
+                os.remove(cache + suf)
     if bad:
         print('probe-selftest self-test: %d of %d cases wrong' % (len(bad), n[0]))
         return 1
