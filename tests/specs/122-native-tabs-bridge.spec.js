@@ -1,7 +1,10 @@
 // fp-spec: self-shelled
 // 122: build 61's tab bar bridge (plan task P1 creates it with the harness's own cases; P2 and P13 append).
-// - The harness (P1): the four 61 flags are contract 2.1's strings, build 60's two unchanged; SHELL_METHODS['61'] is
-//   contract 3.1's list in order and its first 11 are SHELL_METHODS['60']; the mock negotiates as FPCore with the
+// - The harness (P1): the four 61 flags are contract 2.1's strings, build 60's two unchanged, build 63's three
+//   (coach63, tabs63: 61's coach61 and tabs with features ['stream'] and shell '63'; off63 without features) FPCore's
+//   sorted-key strings; SHELL_METHODS['61'] is contract 3.1's list in order and its first 11 are SHELL_METHODS['60'],
+//   SHELL_METHODS['63'] is 61's and coachFetch, coachCancel, coachLive (any flag that lists features or names a shell
+//   of 63 or later gets it); the mock negotiates as FPCore with the
 //   dependency rule and the fallback at hello (a fresh scene per row), and MOCK_RULES run in Node give the same reply
 //   (under the __fpShellDoc knob it is that reply with build 62's doc, the document's number in its scene: 1 in a fresh
 //   one, a refusal included);
@@ -32,8 +35,10 @@
 //   presents once on the classic rule, the share read waits for no hello, and a late reply naming tabs changes nothing.
 // - Conformance once H1 has merged (P13; contract 12's Drift row, 15.4 step 4, D42), read from the files the Swift
 //   tests read: FPCore's intents.json `messages` are the plugin's CAPPluginMethod list (its comments out, as Swift
-//   reads it), each with its @objc func forwarding its own name to the host, and SHELL_METHODS['61'], whose first 11
-//   are SHELL_METHODS['60']; every intent intents.json lists has a page handler;
+//   reads it), each with its @objc func forwarding its own name to the host and the return type Capacitor gives it
+//   (build 63's coachFetch a callback, every other a promise), and SHELL_METHODS['63'] (the newest binary's), whose
+//   first 14 are SHELL_METHODS['61'], whose first 11 are SHELL_METHODS['60']; every intent intents.json lists has a
+//   page handler;
 //   and every row of the shared tables Fixtures/shell/negotiation.json and bar.json runs through MOCK_RULES in Node
 //   and through the page's mock on a fresh scene, as the Swift tests run them through FPCore and the tab root: a hello
 //   turns nothing off, a decline is recorded for P1 (the one the mock makes before the document's hello carries no
@@ -68,6 +73,14 @@ const CONTRACT_FLAGS = {
   inert61: '{"binary":["coach","coachHome","tabs"],"min":1,"screens":[],"shell":"61","v":1}',
 };
 const CONTRACT_METHODS = 'hello, bootDone, present, dismiss, model, toast, confirm, log, status, reset, visibility, selectTab, sheets, setSwitch';
+// Build 63's (typing replies; DESIGN section 2): the flag adds features ['stream'] and shell '63' (keys sorted, as
+// FPCore writes a flag), the binary three methods after setSwitch.
+const CONTRACT_FLAGS_63 = {
+  coach63: '{"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"screens":["coach"],"shell":"63","v":1}',
+  tabs63: '{"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"63","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+  off63: '{"binary":["coach","coachHome","tabs"],"min":1,"screens":["coach"],"shell":"63","v":1}',
+};
+const CONTRACT_METHODS_63 = CONTRACT_METHODS + ', coachFetch, coachCancel, coachLive';
 
 // A stand-in page: no hello of its own, a FPScreens that records what the shell sends (a coach screens.off with a
 // draft is taken), and render() so boot() sees a page.
@@ -84,13 +97,15 @@ const settle = (app, ms) => app.page.waitForTimeout(ms || 60);
 const freshScene = async (app) => { await ev(app, () => sessionStorage.removeItem('__fpShellMock')); await app.reload(); };
 const refused = (app, name, args) => ev(app, (a) => window.Capacitor.Plugins.TrovoShell[a.name](a.args).then(() => 'resolved', (e) => e.message), { name, args });
 
-serial('P1: the 61 flags are contract 2.1\'s strings and 60\'s are unchanged; SHELL_METHODS[61] is 3.1\'s list, its first 11 are 60\'s; FP_SHELL_INERT picks inert61 or 60\'s inert', async () => {
+serial('P1: the 61 flags are contract 2.1\'s strings and 60\'s are unchanged, 63\'s FPCore\'s; SHELL_METHODS[61] is 3.1\'s list, its first 11 are 60\'s, SHELL_METHODS[63] is 61\'s and the three; FP_SHELL_INERT picks inert61 or 60\'s inert', async () => {
   for (const k of Object.keys(CONTRACT_FLAGS)) assert(J(SHELLS[k]) === CONTRACT_FLAGS[k], k + ': ' + J(SHELLS[k]));
+  for (const k of Object.keys(CONTRACT_FLAGS_63)) assert(J(SHELLS[k]) === CONTRACT_FLAGS_63[k], k + ': ' + J(SHELLS[k]));
   assert(J(SHELLS.inert) === '{"v":1,"min":1,"shell":"60","screens":[],"binary":["coach"]}', 'inert: ' + J(SHELLS.inert));
   assert(J(SHELLS.coach) === '{"v":1,"min":1,"shell":"60","screens":["coach"],"binary":["coach"]}', 'coach: ' + J(SHELLS.coach));
-  assert(SHELLS.none === null && Object.keys(SHELLS).length === 7, 'seven variants: ' + Object.keys(SHELLS));
+  assert(SHELLS.none === null && Object.keys(SHELLS).length === 10, 'ten variants: ' + Object.keys(SHELLS));
   assert(SHELL_METHODS['61'].join(', ') === CONTRACT_METHODS, '61 methods: ' + SHELL_METHODS['61']);
   assert(J(SHELL_METHODS['61'].slice(0, 11)) === J(SHELL_METHODS['60']) && SHELL_METHODS['60'].length === 11, '60 methods: ' + SHELL_METHODS['60']);
+  assert(SHELL_METHODS['63'].join(', ') === CONTRACT_METHODS_63 && J(SHELL_METHODS['63'].slice(0, 14)) === J(SHELL_METHODS['61']), '63 methods: ' + SHELL_METHODS['63']);
   // FP_SHELL_INERT for a native boot that names no shell: '' and 0 none, 1 inert61, 60 build 60's inert, else an error
   const env = process.env.FP_SHELL_INERT;
   try {
@@ -105,11 +120,13 @@ serial('P1: the 61 flags are contract 2.1\'s strings and 60\'s are unchanged; SH
   try { const app = await boot({ native: true }); await app.close(); } catch (e) { msg = e.message; }
   assert(/self-shelled/.test(msg), 'a native boot with no shell in a self-shelled spec throws: ' + msg);
   // the methods each flag gets, and opts.shellMethods
-  for (const [shell, n, over] of [['tabs', 14], ['coach61', 14], ['coach', 11], ['tabs', 11, SHELL_METHODS['60']]]) {
+  const BY_COUNT = { 11: '60', 14: '61', 17: '63' };
+  for (const [shell, n, over] of [['tabs', 14], ['coach61', 14], ['coach', 11], ['tabs', 11, SHELL_METHODS['60']],
+    ['coach63', 17], ['tabs63', 17], ['off63', 17], ['tabs63', 14, SHELL_METHODS['61']]]) {
     const app = await stub(shell, over ? { shellMethods: over } : {});
     try {
       const names = await ev(app, () => Object.keys(window.Capacitor.Plugins.TrovoShell));
-      assert(names.length === n && J(names) === J(SHELL_METHODS[n === 14 ? '61' : '60']), shell + ' methods: ' + names);
+      assert(names.length === n && J(names) === J(SHELL_METHODS[BY_COUNT[n]]), shell + ' methods: ' + names);
     } finally { await app.close(); }
   }
 });
@@ -1287,7 +1304,7 @@ const swiftBlock = (code, i) => {
   return null;
 };
 
-serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod list in order, each with its @objc func forwarding its own name, and SHELL_METHODS[61], whose first 11 are SHELL_METHODS[60]; every intent intents.json lists has a page handler', async () => {
+serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod list in order, each with its @objc func forwarding its own name and its return type (coachFetch a callback, the rest promises), and SHELL_METHODS[63], whose first 14 are SHELL_METHODS[61], whose first 11 are SHELL_METHODS[60]; every intent intents.json lists has a page handler', async () => {
   const contract = fpcore('intents.json');
   const messages = contract.messages.map((m) => m.name);
   // the plugin's pluginMethods array and only it, its commented-out entries left out, in order
@@ -1295,6 +1312,9 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
   const list = /pluginMethods\s*:\s*\[CAPPluginMethod\]\s*=\s*\[([\s\S]*?)\n\s*\]/.exec(code);
   assert(list, 'TrovoShellPlugin.swift declares pluginMethods: [CAPPluginMethod] = [ ... ]');
   const plugin = [...list[1].matchAll(/CAPPluginMethod\(\s*name:\s*"([^"]*)"/g)].map((m) => m[1]);
+  // each entry's return type as Capacitor's JSExport reads it (CAPPluginReturnPromise, CAPPluginReturnCallback, ...)
+  const rtype = {};
+  for (const m of list[1].matchAll(/CAPPluginMethod\(\s*name:\s*"([^"]*)"\s*,\s*returnType:\s*(\w+)\s*\)/g)) rtype[m[1]] = m[2];
   // what Capacitor calls for each name, the plugin's @objc func <name>(_ call: CAPPluginCall), and the name its body
   // hands the host, forward("<name>", call): the method FPUI's ShellBridge dispatches on (contract 3.1)
   const funcs = {};
@@ -1303,9 +1323,21 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
     (funcs[m[1]] = funcs[m[1]] || []).push(body === null ? null : [...body.matchAll(/\bforward\(\s*"([^"]*)"/g)].map((f) => f[1]));
   }
   assert(plugin.length > 0 && J(plugin) === J(messages), 'intents.json\'s messages are the plugin\'s list, in order: ' + J({ messages, plugin }));
-  assert(J(SHELL_METHODS['61']) === J(plugin), 'the harness\'s SHELL_METHODS[61] is the plugin\'s list: ' + J(SHELL_METHODS['61']));
+  assert(J(SHELL_METHODS['63']) === J(plugin), 'the harness\'s SHELL_METHODS[63] (the newest binary\'s) is the plugin\'s list: ' + J(SHELL_METHODS['63']));
+  assert(SHELL_METHODS['61'].length === 14 && J(SHELL_METHODS['63'].slice(0, 14)) === J(SHELL_METHODS['61']),
+    'v1 grows by additions: SHELL_METHODS[63]\'s first 14 are SHELL_METHODS[61]: ' + J(SHELL_METHODS['61']));
   assert(SHELL_METHODS['60'].length === 11 && J(SHELL_METHODS['61'].slice(0, 11)) === J(SHELL_METHODS['60']),
     'v1 grows by additions: SHELL_METHODS[61]\'s first 11 are SHELL_METHODS[60]: ' + J(SHELL_METHODS['60']));
+  // the return types: coachFetch answers through a callback many times (live, then one final done or fail), every
+  // other method once through a promise; the page calls each so (the harness's mock mirrors both forms)
+  const wantType = (n) => (n === 'coachFetch' ? 'CAPPluginReturnCallback' : 'CAPPluginReturnPromise');
+  const mistyped = plugin.filter((n) => rtype[n] !== wantType(n));
+  assert(Object.keys(rtype).length === plugin.length && mistyped.length === 0, 'each method\'s returnType: coachFetch a callback, the rest promises: '
+    + J(mistyped.map((n) => ({ method: n, returnType: rtype[n] || null }))));
+  // intents.json says so too: coachFetch's answer is a callback method's, every other method's one answer
+  const cf = contract.messages.find((m) => m.name === 'coachFetch');
+  assert(cf && /callback method/.test(cf.answers || '') && J(Object.keys(cf.args)) === J(['id', 'boot', 'url', 'headers', 'body', 'idleMs', 'totalMs']),
+    'intents.json\'s coachFetch: a callback method with {id, boot, url, headers, body, idleMs, totalMs}: ' + J(cf));
   const noFunc = plugin.filter((n) => !funcs[n]);
   assert(noFunc.length === 0, 'every method the plugin lists has its @objc func: ' + J(noFunc));
   const misrouted = plugin.filter((n) => funcs[n].length !== 1 || J(funcs[n][0]) !== J([n]));

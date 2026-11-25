@@ -29,8 +29,9 @@ die(){ echo "${RED}publish: $1${OFF}"; exit 1; }
 # The page's bridge to the native shell, by name: FP_ (the shell's flag __FP_SHELL, the intents table _FP_INTENTS and
 # every FP_ switch), FPScreens and TrovoShell, the page's state and functions (_fp, _fp.x, _fpX), the names it writes
 # for the shell (html.fp-tabs, fp-hold, --fp-*, fp_tab, fp-chat-*), selectTab, the deep link's entry (_trovoOpen), the
-# hand-over and device-switch keys, and the models the shell reads.
-BRIDGE='^[-+ ].*(FP_[A-Z]|FPScreens|TrovoShell|_fp([A-Z]|[^A-Za-z0-9_$]|$)|fp[-_]|selectTab|_trovoOpen|_coachHomeModel|_tabsModel|_coachModel|kt_coach_handover|kt_native_off)'
+# hand-over and device-switch keys, the models the shell reads, and build 63's typing replies (the stream seam
+# _coachFetch and the three methods it and the live reply call, the live reply's builder and its model key).
+BRIDGE='^[-+ ].*(FP_[A-Z]|FPScreens|TrovoShell|_fp([A-Z]|[^A-Za-z0-9_$]|$)|fp[-_]|selectTab|_trovoOpen|_coachHomeModel|_tabsModel|_coachModel|_coachMsgModel|_coachMessagesModel|coachFetch|coachCancel|coachLive|liveId|kt_coach_handover|kt_native_off)'
 # True when the inert modes must run: the harness changed since main, or the bridge did. A change of index.html counts
 # with the whole top-level block it sits in (git diff -W, git's default rule, as index.html has no diff attribute: from
 # a line starting with a letter, _ or $, so a function, a var or a CSS rule with the comment above it, to the next), so

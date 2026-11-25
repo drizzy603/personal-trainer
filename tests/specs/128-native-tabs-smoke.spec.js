@@ -3,13 +3,15 @@
 // an OTA page meets, on one seed, in UTC, on the golden clock (CLOCK_INIT), the coach API answered in the page (as
 // 118's): none (no flag: every shell up to 59), coach (build 60 with its native chat on), coach61 (a 61 binary under
 // the classic root, as 61's first launches were while the policy kept the bar off), tabs and tabsWeb (the tab root,
-// with and without the native Coach tab). The seed is the suite's with today made a Push day and an easy run logged
-// today, and Math.random seeded too (the Progress hero's pick of the day is stored).
+// with and without the native Coach tab), and tabs63 (build 63's tab root with typing replies: the native chat's turn
+// goes through the shell's stream transport, which the harness answers from the same fetch, one coachFetch for each of
+// the turn's requests and no chat request through fetch itself). The seed is the suite's with today made a Push day
+// and an easy run logged today, and Math.random seeded too (the Progress hero's pick of the day is stored).
 // - The flows, in one document per shell: (1) Log: today's overview, Begin, three sets, Finish (Save & finish early),
 //   COMPLETE closed; (2) Progress: today's day sheet, its run moved a day back in the run editor and the toast's Undo;
 //   (3) Settings: Theme to Lime and back, then Routines: one lift's sets +1 from this week on; (4) Coach: one question
-//   answered, through the native chat's intents (coach.send) under coach, coach61 and tabs, the web composer under
-//   none and tabsWeb; (5) trovo://start (under the tab root the shell selects Log for the link first, contract 9). The
+//   answered, through the native chat's intents (coach.send) under coach, coach61, tabs and tabs63, the web composer
+//   under none and tabsWeb; (5) trovo://start (under the tab root the shell selects Log for the link first, contract 9). The
 //   tabs change by the owner's tap: the web tab bar under the classic root, the native bar (__fpShell.tap) under the
 //   tab root.
 // - After each flow every kt_* key is compared across the five runs, timestamps (numbers of 1.6e12 or more, and runs of
@@ -45,9 +47,11 @@ function serial(name, fn) {
 const ev = (app, fn, arg) => app.page.evaluate(fn, arg);
 const J = (x) => JSON.stringify(x);
 
-const SHELLS = ['none', 'coach', 'coach61', 'tabs', 'tabsWeb'];
-const ROOT = { tabs: true, tabsWeb: true };   // the tab root: the native bar is the tabs
-const NATIVE_CHAT = { coach: true, coach61: true, tabs: true };   // the question goes through the native chat's intents
+const SHELLS = ['none', 'coach', 'coach61', 'tabs', 'tabsWeb', 'tabs63'];
+const ROOT = { tabs: true, tabsWeb: true, tabs63: true };   // the tab root: the native bar is the tabs
+const NATIVE_CHAT = { coach: true, coach61: true, tabs: true, tabs63: true };   // the question goes through the native chat's intents
+const NATIVE_HUB = { tabs: true, tabs63: true };   // the native Coach tab
+const STREAM = { tabs63: true };   // the native chat's turns go through coachFetch (build 63)
 const FLOWS = ['log', 'progress', 'settings', 'coach', 'start'];
 const LEFT_OUT = { kt_last_open: true, kt_wch_log: true };
 const KEY = 'sk-ant-test';
@@ -57,7 +61,8 @@ const RUN_ID = 1784596627751;   // the run logged today (the seed's own runs end
 // In the page, before its scripts (after CLOCK_INIT, so its dates are the golden clock's):
 // - Math.random seeded, as the data is: the page's random choices (the Progress hero's pick of the day, kept in
 //   kt_progress_hero) come out the same in every run;
-// - the coach API answering at once (spec 118's), each request counted while it is in flight (__busy);
+// - the coach API answering at once (spec 118's), each request counted while it is in flight (__busy), the chat's
+//   requests (those with tools) counted in all (__chatReqs);
 // - today a Push day (the seed's Friday is a rest day; the other days stay the seed's), and an easy run logged today;
 // - every frame, whether #tabs is displayed (__tabsShown counts the frames it was).
 const INIT = CLOCK_INIT + `(() => {
@@ -70,11 +75,13 @@ const INIT = CLOCK_INIT + `(() => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   window.__busy = 0;
+  window.__chatReqs = 0;
   window.fetch = async (url, o) => {
     if (!String(url).includes('anthropic')) return new Response('', { status: 404 });
     window.__busy++;
     try {
       const body = JSON.parse(o.body);
+      if (body.tools) window.__chatReqs++;
       return new Response(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', content: [{ type: 'text', text: body.tools ? 'On it.' : '{"message":"ok","actions":[]}' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
     } finally { setTimeout(() => { window.__busy--; }, 0); }
   };
@@ -304,7 +311,7 @@ const FLOW = {
     await t.tab('coach');
     await t.fact('hub', () => ({ mode: _fpCoachMode(), ph: !!document.querySelector('#screen > .kt-fp-ph'),
       row: !!document.querySelector('#screen [onclick="openCoachChat()"]') }));
-    if (o.shell === 'tabs') await t.ev('coachHome.openChat', () => __fpShell.call('coachHome.openChat'));   // the native hub's row
+    if (NATIVE_HUB[o.shell]) await t.ev('coachHome.openChat', () => __fpShell.call('coachHome.openChat'));   // the native hub's row
     else await t.click('#screen [onclick="openCoachChat()"]');   // the web hub's row
     const replied = () => !coachLoading && coachMessages.some((m) => m.role === 'assistant');
     const chat = () => ({ shown: !!(window._fp && _fp.shown && _fp.shown.coach), input: !!document.getElementById('coach-input') });
@@ -322,6 +329,11 @@ const FLOW = {
     }
     await t.fact('asked', () => ({ view: coachView, tab: currentTab,
       msgs: JSON.parse(localStorage.getItem('kt_coach_msgs') || '[]').map((m) => [m.role, typeof m.content === 'string' ? m.content : '?']) }));
+    // the chat's requests and the shell's stream attempts (build 63): one coachFetch for each request, each answered done
+    await t.fact('streams', () => ({ reqs: window.__chatReqs, has: !!(window.Capacitor && Capacitor.Plugins.TrovoShell && Capacitor.Plugins.TrovoShell.coachFetch),
+      fetches: window.__fpShell && __fpShell.streams ? __fpShell.streams.map((x) => ({ fetched: x.fetched, final: x.final,
+        last: x.answers.length ? x.answers[x.answers.length - 1][0] : null, keyed: x.keyed })) : [],
+      calls: window.__fpShell ? __fpShell.of('coachFetch').length : 0, lives: window.__fpShell && __fpShell.lives ? __fpShell.lives().length : 0 }));
   },
   // (5) trovo://start: under the tab root the shell selects Log for the link first, then hands it over (contract 9).
   start: async (t, o) => {
@@ -351,9 +363,17 @@ for (const shell of SHELLS) {
       tag + 'Routines: the first lift\'s sets one up from this week on, earlier weeks unchanged: ' + J([c, r0, r1]));
     assert(J(f.asked.msgs) === J([['user', QUESTION], ['assistant', 'On it.']]) && f.asked.view === 'home' && f.asked.tab === 'coach',
       tag + 'Coach: the question and its reply, back on the hub: ' + J(f.asked));
+    const sx = f.streams;
+    if (STREAM[shell]) {
+      assert(sx.reqs >= 1 && sx.calls === sx.reqs && sx.fetches.length === sx.reqs && sx.fetches.every((x) => x.fetched && x.final && x.last === 'done' && x.keyed),
+        tag + 'one coachFetch for each of the turn\'s requests, each fetched and answered done with the key in its headers: ' + J(sx));
+      assert(sx.lives >= 1, tag + 'the reply typed out (coachLive): ' + J(sx));
+    } else {
+      assert(sx.reqs >= 1 && sx.calls === 0 && !sx.has, tag + 'no coachFetch: every request through fetch: ' + J(sx));
+    }
     if (NATIVE_CHAT[shell]) {
       const sent = f['coach.send'], back = f['coach.back'], open = f['coachHome.openChat'];
-      assert((shell !== 'tabs' || (open && open.ok === true)) && sent && sent.ok === true && !sent.duplicate
+      assert((!NATIVE_HUB[shell] || (open && open.ok === true)) && sent && sent.ok === true && !sent.duplicate
         && f.chat.shown && !f.chat.input && back && back.ok === true,
         tag + 'the question went through the native chat (coach.send), Back by coach.back: ' + J([open, sent, f.chat, back]));
       const decl = r.flows.coach.decl.filter((x) => / coach$/.test(x));
@@ -375,8 +395,8 @@ for (const shell of SHELLS) {
     assert(J(r.taps.map((x) => x[0])) === J(['progress', 'settings', 'coach']) && r.taps.every((x) => x[1] && x[1].ok === true && x[1].tab === x[0]),
       tag + 'each tap answered on its tab: ' + J(r.taps));
     assert(J(f['select log']) === J({ ok: true, tab: 'log' }), tag + 'the link\'s selection of Log answered on Log: ' + J(f['select log']));
-    assert(J(f.hub) === J(shell === 'tabs' ? { mode: 'native', ph: true, row: false } : { mode: 'web', ph: false, row: true }),
-      tag + (shell === 'tabs' ? 'the Coach tab native (the placeholder alone)' : 'the Coach tab the web hub') + ': ' + J(f.hub));
+    assert(J(f.hub) === J(NATIVE_HUB[shell] ? { mode: 'native', ph: true, row: false } : { mode: 'web', ph: false, row: true }),
+      tag + (NATIVE_HUB[shell] ? 'the Coach tab native (the placeholder alone)' : 'the Coach tab the web hub') + ': ' + J(f.hub));
     for (const fl of FLOWS) {
       const h = r.flows[fl];
       assert(J(h.sel.map((s) => s.tab)) === J(h.switches), tag + fl + ': one selectTab per page switch, naming its tab: ' + J([h.sel, h.switches]));
@@ -402,7 +422,7 @@ for (const shell of SHELLS) {
   });
 }
 
-serial('every kt_* key equal after each flow under coach, coach61, tabs and tabsWeb as under none (timestamps and ids masked)', async () => {
+serial('every kt_* key equal after each flow under coach, coach61, tabs, tabsWeb and tabs63 as under none (timestamps and ids masked)', async () => {
   const bad = [];
   for (const fl of FLOWS) {
     if (!RUNS.none || !RUNS.none.snaps[fl]) { bad.push('none did not finish ' + fl); continue; }
