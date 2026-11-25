@@ -1725,11 +1725,27 @@ def scan_folders(roots, canary, n=BYTES_WINDOW, most=64 << 20):
 
 
 # CFNetwork's shared URL cache in the app's data container (URLCache.shared: the page's own fetch through CapacitorHttp
-# goes there; the native stream transport's session is ephemeral, urlCache nil). A cached request keeps its headers, the
-# x-api-key among them, and its body (measured 25 Nov: the real API's non-streamed 200 answers carry no Cache-Control,
-# and CFNetwork keeps the POST with its request).
-URL_CACHE = os.path.join('Library', 'Caches', BID, 'Cache.db')
+# went there until build 63; the native stream transport's session is ephemeral, urlCache nil). A cached request keeps
+# its headers, the x-api-key among them, and its body (measured 25 Nov: the real API's non-streamed 200 answers carry no
+# Cache-Control, and CFNetwork keeps the POST with its request). From build 63 (round D, F2) the app makes a URLCache of
+# no capacity the shared one at launch and removes the old cache's files (Cache.db, -wal, -shm, fsCachedData) from its
+# own Caches folder: no request of the app may be in it at all, the page's own included.
+URL_CACHE_DIR = os.path.join('Library', 'Caches', BID)
+URL_CACHE = os.path.join(URL_CACHE_DIR, 'Cache.db')
 BROWSER_HEADER = b'anthropic-dangerous-direct-browser-access'   # the page's own fetch sends it; the native transport never
+# CFNetwork's own schema for Cache.db (read from the file iOS 26.5 wrote, 25 Nov; user_version 203), for the planted cache
+CFURL_SCHEMA = [
+    'CREATE TABLE cfurl_cache_response(entry_ID INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE, \t version INTEGER, hash_value INTEGER, '
+    'storage_policy INTEGER, request_key TEXT UNIQUE, \t time_stamp NOT NULL DEFAULT CURRENT_TIMESTAMP, partition TEXT)',
+    'CREATE TABLE cfurl_cache_blob_data(entry_ID INTEGER PRIMARY KEY, response_object BLOB, request_object BLOB, \t\t\t  proto_props BLOB, '
+    'user_info BLOB)',
+    'CREATE TABLE cfurl_cache_receiver_data(entry_ID INTEGER PRIMARY KEY, isDataOnFS INTEGER, receiver_data BLOB)',
+    'CREATE INDEX request_key_index ON cfurl_cache_response(request_key)',
+    'CREATE INDEX time_stamp_index ON cfurl_cache_response(time_stamp)',
+    'CREATE INDEX proto_props_index ON cfurl_cache_blob_data(entry_ID)',
+    'CREATE INDEX receiver_data_index ON cfurl_cache_receiver_data(entry_ID)',
+]
+CFURL_USER_VERSION = 203
 
 
 def wal_states(db, wal):
@@ -1759,14 +1775,13 @@ def wal_states(db, wal):
     return states
 
 
-def url_cache_rows(data_root, canary):
-    """The requests the app's shared URL cache keeps (Cache.db) or kept since its last checkpoint (every committed state
-    its WAL holds, wal_states) that hold the canary: [(entry_ID, url, page_own)], each once, page_own when the request
-    carries the browser opt-in header (the page's own fetch: CapacitorHttp, today's path). None when there is no cache
-    or it cannot be read as one."""
+def _url_cache_scan(data_root):
+    """Every request the shared URL cache keeps (Cache.db) or kept since its last checkpoint (every committed state its WAL
+    holds, wal_states): [(entry_ID, url, request bytes)], each once. [] when there is no Cache.db, or a database with no
+    cache table in it (an empty file is one); None when a state cannot be read as a SQLite database at all."""
     src = os.path.join(data_root, URL_CACHE)
     if not os.path.isfile(src):
-        return None
+        return []
     try:
         with open(src, 'rb') as f:
             db = f.read()
@@ -1776,7 +1791,7 @@ def url_cache_rows(data_root, canary):
                 wal = f.read()
     except OSError:
         return None
-    out, read = [], 0
+    out = []
     for i, state in enumerate(wal_states(db, wal)):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, 'state-%d.db' % i)
@@ -1785,19 +1800,151 @@ def url_cache_rows(data_root, canary):
             try:
                 con = sqlite3.connect('file:%s?immutable=1' % p, uri=True)
                 try:
-                    rows = con.execute('SELECT r.entry_ID, r.request_key, b.request_object FROM cfurl_cache_response r '
-                                       'JOIN cfurl_cache_blob_data b ON b.entry_ID = r.entry_ID').fetchall()
+                    names = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                    rows = []
+                    if 'cfurl_cache_response' in names:
+                        blob = 'cfurl_cache_blob_data' in names
+                        rows = con.execute('SELECT r.entry_ID, r.request_key, %s FROM cfurl_cache_response r %s' % (
+                            'b.request_object' if blob else 'NULL',
+                            'LEFT JOIN cfurl_cache_blob_data b ON b.entry_ID = r.entry_ID' if blob else '')).fetchall()
                 finally:
                     con.close()
             except sqlite3.Error:
-                continue
-        read += 1
+                return None
         for eid, url, req in rows:
-            req = bytes(req or b'')
-            row = (eid, url, BROWSER_HEADER in req)
-            if bytes_hits(req, canary) and row not in out:
+            row = (eid, url, bytes(req or b''))
+            if row not in out:
                 out.append(row)
-    return out if read else None
+    return out
+
+
+def url_cache_requests(data_root):
+    """Every request the shared URL cache keeps or kept since its last checkpoint: [(entry_ID, url, page_own)], each once,
+    page_own when the request carries the browser opt-in header (the page's own fetch: CapacitorHttp). [] when there is
+    none (no Cache.db, or one with no request); None when it cannot be read as one."""
+    rows = _url_cache_scan(data_root)
+    if rows is None:
+        return None
+    out = []
+    for eid, url, req in rows:
+        r = (eid, url, BROWSER_HEADER in req)
+        if r not in out:
+            out.append(r)
+    return out
+
+
+def url_cache_rows(data_root, canary):
+    """The cached requests (url_cache_requests) that hold the canary: [(entry_ID, url, page_own)], each once. None when
+    there is no cache, or it cannot be read as one."""
+    if not os.path.isfile(os.path.join(data_root, URL_CACHE)):
+        return None
+    rows = _url_cache_scan(data_root)
+    if rows is None:
+        return None
+    out = []
+    for eid, url, req in rows:
+        r = (eid, url, BROWSER_HEADER in req)
+        if bytes_hits(req, canary) and r not in out:
+            out.append(r)
+    return out
+
+
+def url_cache_empty(check, scen, sim, when):
+    """Build 63 (round D, F2): the shared URL cache holds no request at all (in any committed state its WAL holds), the
+    page's own included. Returns the requests found (None: unreadable)."""
+    reqs = url_cache_requests(sim.container())
+    check(scen, 'the shared URL cache (%s) holds no request %s, in any state its WAL holds, the page\'s own included (build 63 keeps '
+                'none)' % (URL_CACHE, when), reqs == [],
+          'unreadable as a SQLite database' if reqs is None else
+          '%d request(s): %s' % (len(reqs), ', '.join('%s%s' % (u, ' (the page\'s own)' if own else '') for _e, u, own in reqs[:6])))
+    return reqs
+
+
+def _cf_request(url, canary):
+    """A cached request as CFNetwork writes its request_object (a binary plist, Version 9): a page-own POST whose key is
+    the canary and whose body holds it."""
+    body = json.dumps({'model': 'claude-haiku-4-5', 'messages': [{'role': 'user', 'content': 'planted ' + canary}]}).encode()
+    return plistlib.dumps({'Version': 9, 'Array': [
+        False, {'_CFURLStringType': 15, '_CFURLString': url}, 600.0, 0, '__CFURLRequestNullTokenString__', True, 260,
+        '__CFURLRequestNullTokenString__', '__CFURLRequestNullTokenString__', True, False, 0, 0.0, 0.0, 0, -1,
+        '__CFURLRequestNullTokenString__', 2, 'POST',
+        {'Accept': '*/*', 'Content-Type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true', 'x-api-key': canary,
+         'anthropic-version': '2023-06-01', 'Content-Length': str(len(body))},
+        '__CFURLRequestNullTokenString__', [body]]}, fmt=plistlib.FMT_BINARY)
+
+
+def _cf_response(url):
+    return plistlib.dumps({'Version': 1, 'Array': [
+        {'_CFURLStringType': 15, '_CFURLString': url}, 817313576.6, 0, 200, {'Content-Type': 'application/json', 'Content-Length': '64'},
+        '__CFURLResponseNullTokenString__', 'application/json']}, fmt=plistlib.FMT_BINARY)
+
+
+def plant_url_cache(data_root, canary):
+    """An old shared URL cache where CFNetwork keeps it (round D, F2), with the app closed: a Cache.db of CFNetwork's own
+    schema and user_version in WAL mode, one cached request in its main file and one only in its WAL (a committed frame:
+    a launch that ended before a checkpoint), each a page-own POST whose x-api-key is the canary, the first's answer in
+    the database, the second's in a file under fsCachedData that its row names; and the -shm beside them. Any cache that
+    was there goes first. Returns {'canary', 'files': {path relative to data_root: inode}}."""
+    cdir = os.path.join(data_root, URL_CACHE_DIR)
+    os.makedirs(cdir, exist_ok=True)
+    for suf in ('', '-wal', '-shm'):
+        if os.path.exists(os.path.join(cdir, 'Cache.db' + suf)):
+            os.remove(os.path.join(cdir, 'Cache.db' + suf))
+    fs = os.path.join(cdir, 'fsCachedData')
+    os.makedirs(fs, exist_ok=True)
+    name = '0D1E2F30-4152-4637-8899-AABBCCDDEEFF'
+    with open(os.path.join(fs, name), 'wb') as f:
+        f.write(json.dumps({'content': [{'type': 'text', 'text': 'an answer kept on disk ' + canary}]}).encode())
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, 'Cache.db')
+        con = sqlite3.connect(src)
+        try:
+            con.execute('PRAGMA journal_mode=WAL')
+            for q in CFURL_SCHEMA:
+                con.execute(q)
+            con.execute('PRAGMA user_version=%d' % CFURL_USER_VERSION)
+            for eid, port, fs_name in ((1, 9, None), (2, 10, name)):
+                url = 'http://127.0.0.1:%d/v1/messages' % port
+                if eid == 2:
+                    con.execute('PRAGMA wal_checkpoint(TRUNCATE)')   # the first request in the main file, the second in the WAL alone
+                con.execute('INSERT INTO cfurl_cache_response (entry_ID, version, hash_value, storage_policy, request_key, partition) '
+                            'VALUES (?, 0, ?, 0, ?, NULL)', (eid, 1000 + eid, url))
+                con.execute('INSERT INTO cfurl_cache_blob_data VALUES (?, ?, ?, NULL, NULL)', (eid, _cf_response(url), _cf_request(url, canary)))
+                con.execute('INSERT INTO cfurl_cache_receiver_data VALUES (?, ?, ?)',
+                            (eid, 1 if fs_name else 0, fs_name.encode() if fs_name else ('{"answer":"%s"}' % canary).encode()))
+                con.commit()
+            for suf in ('', '-wal', '-shm'):   # copied while the connection is open: a close would checkpoint the WAL away
+                shutil.copyfile(src + suf, os.path.join(cdir, 'Cache.db' + suf))
+        finally:
+            con.close()
+    files = {}
+    for rel in ('Cache.db', 'Cache.db-wal', 'Cache.db-shm', os.path.join('fsCachedData', name)):
+        files[os.path.join(URL_CACHE_DIR, rel)] = os.stat(os.path.join(cdir, rel)).st_ino
+    return {'canary': canary, 'files': files}
+
+
+def planted_left(data_root, planted):
+    """What is left of plant_url_cache's cache: [why], empty when all of it is gone: each planted file gone or another
+    file in its place (another inode), and its canary in no file under the Caches folder (Library/Caches/<bundle id>)."""
+    left = []
+    for rel, ino in sorted(planted['files'].items()):
+        p = os.path.join(data_root, rel)
+        try:
+            if os.stat(p).st_ino == ino:
+                left.append('%s still there' % rel)
+        except FileNotFoundError:
+            pass
+    cdir = os.path.join(data_root, URL_CACHE_DIR)
+    for dp, _dn, fn in os.walk(cdir):
+        for f in fn:
+            try:
+                with open(os.path.join(dp, f), 'rb') as fh:
+                    data = fh.read()
+            except OSError:
+                continue
+            if bytes_hits(data, planted['canary']):
+                left.append('the canary in %s' % os.path.relpath(os.path.join(dp, f), data_root))
+    return left
 
 
 def unified_log(sim, since, pids=()):
@@ -1822,19 +1969,16 @@ def read_text(path):
         return None
 
 
-def canary_everywhere(check, scen, sim, canary, since, consoles=(), pids=(), extra_texts=(), log=None, page_cache=None,
-                      what='the canary'):
+def canary_everywhere(check, scen, sim, canary, since, consoles=(), pids=(), extra_texts=(), log=None, what='the canary'):
     """The widened scan (build 63): the canary in no line of the unified log since the run began (the app's processes and
     subsystem, info and debug), no console output the run kept (simctl --stdout/--stderr), no file of the app's data
     container or App Group (preferences plists, FPShell, FPStore, caches, HTTPStorages, tmp: whole, or 12 of its
     characters in a row, as UTF-8, UTF-16LE or UTF-16BE) but WebKit's LocalStorage, where kt_apikey lives by design, and
     no text of `extra_texts` [(name, text)]. Each read must have read something: an unread place proves nothing.
-    `log`: the unified log's text when a scan before this one read it (the same run). `page_cache`: a list, for a canary
-    that only the page's own fetch carried (a launch with typing replies off): its hits in the shared URL cache
-    (URL_CACHE) pass when every cached request that holds it carries the browser opt-in header (the page's own fetch,
-    today's path, which keeps each request with its key), and those requests [(entry_ID, url, True)] are added to the
-    list for the caller to report; a hit there that no such request explains, or one a request without the header holds,
-    still fails. `what`: the canary's name in the checks. Returns the log's text."""
+    `log`: the unified log's text when a scan before this one read it (the same run). The shared URL cache (URL_CACHE,
+    its -wal and -shm) is read as any other file: from build 63 (round D, F2) no request of the app is kept there, the
+    page's own included, so a canary there fails whoever sent it (url_cache_rows names the cached requests that hold it).
+    `what`: the canary's name in the checks. Returns the log's text."""
     log = unified_log(sim, since, pids) if log is None else log
     lines = log.count('\n')
     check(scen, 'the unified log since the run began was read (the app\'s processes and subsystem: %d lines)' % lines, lines >= 20,
@@ -1855,18 +1999,11 @@ def canary_everywhere(check, scen, sim, canary, since, consoles=(), pids=(), ext
         check(scen, '%s is in no console output the app printed (%d files of %d launches, simctl --stdout and --stderr)' % (
             what, read, len(consoles)), read == 2 * len(consoles) and not bad, bad[:4])
     hits, counts, unread = scan_folders(container_roots(sim), canary)
-    rows = None
-    if page_cache is not None:
-        cache_files = {'data:' + os.path.normpath(URL_CACHE) + s for s in ('', '-wal', '-shm')}
-        if any(w in cache_files for w, _p, _e in hits):
-            rows = url_cache_rows(sim.container(), canary) or []
-            if rows and all(own for _e, _u, own in rows):
-                page_cache.extend(rows)
-                hits = [h for h in hits if h[0] not in cache_files]
+    cache_files = {'data:' + os.path.normpath(URL_CACHE) + s for s in ('', '-wal', '-shm')}
+    rows = url_cache_rows(sim.container(), canary) if any(w in cache_files for w, _p, _e in hits) else None
     areas = ', '.join('%s %d' % (k, v) for k, v in sorted(counts.items()))
-    check(scen, '%s is in no file of the app\'s containers but WebKit\'s LocalStorage%s (%d files: %s)' % (
-        what, '' if page_cache is None else ' and the shared URL cache\'s requests the page sent itself (today\'s path)',
-        sum(counts.values()), areas), sum(counts.values()) > 0 and not hits,
+    check(scen, '%s is in no file of the app\'s containers but WebKit\'s LocalStorage (%d files: %s)' % (
+        what, sum(counts.values()), areas), sum(counts.values()) > 0 and not hits,
           {'hits': hits[:6], 'unread': unread[:6], 'cached requests': rows})
     if unread:
         check(scen, 'every file of the containers was read (%d not: links, over 64 MB, refused)' % len(unread), False, unread[:6])
@@ -2186,14 +2323,18 @@ def self_test():
         del rows[:]
         canary_everywhere(check, 'x', sim, can, time.time() - 60, [], extra_texts=[('the stand-in\'s records', '{"key": true, "x": "%s"}' % can)])
         case('a text handed in (the stand-in\'s records) is read too', rows[-1][1] is False and 'stand-in' in rows[-1][0], rows[-1:])
-        # the shared URL cache (CFNetwork's Cache.db): a request the page sent itself keeps its key there (today's path)
+        # the shared URL cache (CFNetwork's Cache.db): from build 63 (round D, F2) no request of the app is kept there at
+        # all, the page's own included
         sim.log = ''.join('2026-11-25 11:00:%02d App[1:2] coach: line %d\n' % (i % 60, i) for i in range(40))
         cache = os.path.join(data, URL_CACHE)
 
-        def url_cache(reqs, other=b''):
+        def drop_cache():
             for suf in ('', '-wal', '-shm'):
                 if os.path.exists(cache + suf):
                     os.remove(cache + suf)
+
+        def url_cache(reqs, other=b''):
+            drop_cache()
             con = sqlite3.connect(cache)
             con.execute('CREATE TABLE cfurl_cache_response (entry_ID INTEGER PRIMARY KEY, request_key TEXT)')
             con.execute('CREATE TABLE cfurl_cache_blob_data (entry_ID INTEGER PRIMARY KEY, response_object BLOB, request_object BLOB)')
@@ -2212,35 +2353,42 @@ def self_test():
         case('the shared URL cache read from its database: the request that holds the canary, with or without the browser header',
              url_cache_rows(data, can) == [(1, 'http://127.0.0.1:62001/v1/messages', True)] and url_cache_rows(data, new_canary()) == []
              and url_cache_rows(os.path.join(d, 'nowhere'), can) is None, url_cache_rows(data, can))
+        case('and every request it holds, the canary or not, each with whether the page sent it (the browser header)',
+             url_cache_requests(data) == [(1, 'http://127.0.0.1:62001/v1/messages', True), (2, 'http://127.0.0.1:62002/v1/messages', False)]
+             and url_cache_requests(os.path.join(d, 'nowhere')) == [], url_cache_requests(data))
         del rows[:]
         canary_everywhere(check, 'x', sim, can, time.time() - 60, [])
-        case('a canary the page\'s own request left in the shared URL cache fails the strict scan (a streamed launch\'s canary)',
-             [ok for _n, ok, _d in rows] == [True, True, False] and 'Cache.db' in str(rows[2][2]), rows)
+        case('a canary the page\'s own request left in the shared URL cache fails the scan (strict: build 63 keeps no request there), '
+             'the cached request named', [ok for _n, ok, _d in rows] == [True, True, False] and 'Cache.db' in str(rows[2][2])
+             and "'cached requests': [(1, 'http://127.0.0.1:62001/v1/messages', True)]" in str(rows[2][2]), rows)
         del rows[:]
-        kept = []
-        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept, what='the off run\'s canary')
-        case('with page_cache it passes, the request reported (the page\'s own fetch: the browser header), the checks named by `what`',
-             [ok for _n, ok, _d in rows] == [True, True, True] and kept == [(1, 'http://127.0.0.1:62001/v1/messages', True)]
-             and all('the off run\'s canary' in n for n, _ok, _d in rows[1:]) and 'URL cache' in rows[2][0], (rows, kept))
-        del rows[:]
-        url_cache([page_req, native_req])
-        kept = []
-        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
-        case('a cached request holding it without the browser header (not the page\'s own fetch) still fails, nothing reported',
-             rows[2][1] is False and kept == [], (rows, kept))
+        url_cache_empty(check, 'x', sim, 'after the launch')
+        case('a cache holding requests fails url_cache_empty, the page\'s own among them named so', rows[0][1] is False
+             and '2 request(s)' in str(rows[0][2]) and "62001/v1/messages (the page's own)" in str(rows[0][2]), rows)
         del rows[:]
         url_cache([b'another request'], other=can.encode())
-        kept = []
-        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
-        case('a hit in the cache\'s file that no cached request explains still fails', rows[2][1] is False and kept == [], (rows, kept))
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [])
+        case('a hit in the cache\'s file that no cached request holds fails as well', rows[2][1] is False, rows)
         del rows[:]
+        drop_cache()
+        url_cache_empty(check, 'x', sim, 'after the launch')
+        with open(cache, 'wb') as f:
+            pass
+        url_cache_empty(check, 'x', sim, 'after the launch')
+        url_cache([])
+        url_cache_empty(check, 'x', sim, 'after the launch')
+        with open(cache, 'wb') as f:
+            f.write(b'not a database at all, 32 bytes or more of it, here and there')
+        url_cache_empty(check, 'x', sim, 'after the launch')
+        case('url_cache_empty passes with no Cache.db, an empty file and a cache with no request; a file that is no database fails it',
+             [ok for _n, ok, _d in rows] == [True, True, True, False] and 'unreadable' in str(rows[3][2]), rows)
+        del rows[:]
+        drop_cache()
 
         def replaced_in_wal(first):
             """A cache in WAL mode whose row 1 held `first`, then a request without the canary (the same URL replaced
             within one launch), copied while its connection is open (a close would checkpoint the WAL away)."""
-            for suf in ('', '-wal', '-shm'):
-                if os.path.exists(cache + suf):
-                    os.remove(cache + suf)
+            drop_cache()
             src = os.path.join(d, 'wal-src.db')
             for suf in ('', '-wal', '-shm'):
                 if os.path.exists(src + suf):
@@ -2263,15 +2411,58 @@ def self_test():
         case('a request replaced within the WAL is read from the earlier state that held it (wal_states: the main file, then '
              'each commit)', len(states) >= 3 and url_cache_rows(data, can) == [(1, 'http://127.0.0.1:63403/v1/messages', True)]
              and bytes_hits(open(cache + '-wal', 'rb').read(), can), (len(states), url_cache_rows(data, can)))
-        kept = []
-        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
-        case('so the canary left in the WAL by the page\'s own request is explained and reported', rows[2][1] is True and len(kept) == 1, (rows, kept))
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [])
+        case('so the canary the page\'s own request left in the WAL fails the scan, the cached request named',
+             rows[2][1] is False and '63403' in str(rows[2][2]), rows)
         del rows[:]
         replaced_in_wal(native_req)
-        kept = []
-        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
-        case('one left there by a request without the browser header fails', rows[2][1] is False and kept == [], (rows, kept))
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [])
+        case('and one a request without the browser header left there fails as well', rows[2][1] is False, rows)
         del rows[:]
+        drop_cache()
+        # the planted old cache (round D, F2): CFNetwork's own schema, one request in the main file and one only in the WAL,
+        # a body under fsCachedData; all of it must be gone after a launch of build 63
+        pcan = new_canary()
+        planted = plant_url_cache(data, pcan)
+        pdir = os.path.join(data, URL_CACHE_DIR)
+        st0 = wal_states(open(cache, 'rb').read(), open(cache + '-wal', 'rb').read())
+        with tempfile.TemporaryDirectory() as d2:   # opened as SQLite opens it (CFNetwork's way): the WAL's request is read
+            for suf in ('', '-wal', '-shm'):
+                shutil.copyfile(cache + suf, os.path.join(d2, 'Cache.db' + suf))
+            con = sqlite3.connect(os.path.join(d2, 'Cache.db'))
+            seen_rows = con.execute('SELECT entry_ID, request_key FROM cfurl_cache_response ORDER BY entry_ID').fetchall()
+            uv = con.execute('PRAGMA user_version').fetchone()[0]
+            jm = con.execute('PRAGMA journal_mode').fetchone()[0]
+            tables = sorted(r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'"))
+            con.close()
+        fsf = [k for k in planted['files'] if 'fsCachedData' in k]
+        case('the planted cache is CFNetwork\'s: its schema and user_version 203, WAL mode, a request in the main file and one only '
+             'in the WAL (SQLite reads both), each holding the canary as its key; its fsCachedData body holds it too',
+             seen_rows == [(1, 'http://127.0.0.1:9/v1/messages'), (2, 'http://127.0.0.1:10/v1/messages')] and uv == CFURL_USER_VERSION
+             and jm == 'wal' and tables == ['cfurl_cache_blob_data', 'cfurl_cache_receiver_data', 'cfurl_cache_response', 'sqlite_sequence']
+             and len(st0) == 2 and url_cache_rows(data, pcan) == [(1, 'http://127.0.0.1:9/v1/messages', True), (2, 'http://127.0.0.1:10/v1/messages', True)]
+             and len(fsf) == 1 and bytes_hits(open(os.path.join(data, fsf[0]), 'rb').read(), pcan)
+             and bytes_hits(open(cache + '-wal', 'rb').read(), pcan) and sorted(os.path.basename(k) for k in planted['files'] if 'fsCachedData' not in k) == ['Cache.db', 'Cache.db-shm', 'Cache.db-wal'],
+             (seen_rows, uv, jm, tables, len(st0), url_cache_rows(data, pcan), planted))
+        left = planted_left(data, planted)
+        case('untouched, all of the planted cache is left: its four files named, the canary found in each that holds it',
+             sum(1 for x in left if x.endswith('still there')) == 4 and sum(1 for x in left if x.startswith('the canary in')) == 3, left)
+        for suf in ('', '-wal', '-shm'):
+            os.remove(cache + suf)
+        left = planted_left(data, planted)
+        case('with the database\'s files gone and the fsCachedData body left, that body is named (still there, the canary in it)',
+             left == ['%s still there' % fsf[0], 'the canary in %s' % fsf[0]], left)
+        shutil.rmtree(os.path.join(pdir, 'fsCachedData'))
+        with open(cache, 'wb') as f:
+            pass
+        case('all of it gone (a new empty Cache.db in its place is another file) reads as gone', planted_left(data, planted) == [], planted_left(data, planted))
+        os.makedirs(os.path.join(pdir, 'WebKit', 'NetworkCache'), exist_ok=True)
+        with open(os.path.join(pdir, 'WebKit', 'NetworkCache', 'copy'), 'wb') as f:
+            f.write(pcan.encode('utf-16-le'))
+        case('the canary in any other file under the Caches folder is named', planted_left(data, planted)
+             == ['the canary in %s' % os.path.join(URL_CACHE_DIR, 'WebKit', 'NetworkCache', 'copy')], planted_left(data, planted))
+        shutil.rmtree(os.path.join(pdir, 'WebKit'))
+        drop_cache()
         canary_everywhere(check, 'x', sim, can, time.time() - 60, [], log='only one line\n')
         case('a log handed in is the one judged (not read again)', rows[0][1] is False and 'one line' in str(rows[0][2]), rows[:1])
         for suf in ('', '-wal', '-shm'):

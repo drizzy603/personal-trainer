@@ -355,9 +355,22 @@ close past 2 s that follows it by a few milliseconds is the WebContent's restart
 time (1.3 to 4.5 s on iOS 27.0 on a loaded Mac, 25 Nov), not the shell's lag. The base `chat` and `wckill`
 keep the page's own stub (`STUB_JS`): their launches pass `-fpOffline` and no
 `-fpApiBase`, so the transport refuses the API's URL (`offline`) and the page's own
-fetch reaches the stub. A module may export `SELF_TEST(case)`: `native-shell.py
---self-test` runs it (b_stream's: its judging on a made-up launch, then one fault
-at a time).
+fetch reaches the stub. `shellscen/c_stall.py` (round D, F1, both roots):
+`wckill-stall`, wckill-stream's launch with every WebContent process of the
+simulator held stopped (SIGSTOP from the host) from the kill for 8 s, so the next
+document cannot start before then: the hold must hold (the next document's
+WebContent read stopped while held, not the one killed, let go no sooner than 7.5 s
+after the kill, the next document started after the release), and then
+wckill-stream's own checks, the close within 2 s of the kill among them, which now
+measures the shell alone: from F1's fix the shell cancels a document's attempts when
+its web view is asked for a new main-frame load (Capacitor's reload at the death),
+where before it waited for the next document (on 25 Nov, iOS 27.0, the close came
+9.6 s after the kill, the stream running on into a dead document: the scenario fails
+there on a build before the fix). Every process it stopped is let go in a `finally`.
+A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
+(b_stream's: its judging on a made-up launch, then one fault at a time; c_stall's:
+the hold on a made-up process table, then the judging, today's close at 9.6 s
+among the faults).
 
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out
@@ -452,15 +465,20 @@ stored messages; each launch with its own canary (the probe's key put back befor
 the streamed launch ends), in no probe log, console output (simctl's
 `--stdout`/`--stderr`, kept in `--out`'s `typing-console` folder: simctl writes
 nothing into a folder under `$TMPDIR`), unified log line, container file but
-WebKit's LocalStorage, or stand-in record, and in CFNetwork's shared URL cache
-(`Library/Caches/app.kt.trainer/Cache.db`, read in every state its WAL holds) only
-in requests the page sent itself: CapacitorHttp, today's path (the classic root's
-coach card and the other one-shots, every turn with typing replies off), keeps each
-non-streamed request there with its `x-api-key` and body (the real API's
-non-streamed answers carry no `Cache-Control`), which the run reports as a fact; a
-cached request without the browser opt-in header (the native transport's would be
-one) or a hit there that no cached request explains fails); the app's Larger Text
-off keeping the empty composer at its Large height;
+WebKit's LocalStorage (CFNetwork's shared URL cache among them), or stand-in
+record; and no request of the app at all in the shared URL cache
+(`Library/Caches/app.kt.trainer/Cache.db`, read in every state its WAL holds), the
+page's own included, before typing's launches or after them (round D, F2: build 63
+makes a cache of no capacity the shared one at launch and removes the old one's
+files; until then CapacitorHttp kept every request the page sent itself there, the
+classic root's coach card, the other one-shots and every turn with typing replies
+off, each with its `x-api-key` and body, and Disconnect never cleared them); an old
+cache planted before the streamed launch (a Cache.db of CFNetwork's own schema with
+one request in its main file and one only in its WAL, the `-shm`, a body under
+`fsCachedData`, each holding a canary of its own) all gone after it: every file gone
+or another in its place, that canary in no file under the Caches folder. Both fail on
+a build before F2's fix); the app's Larger Text off keeping the empty composer at its
+Large height;
 `restore` in two launches, never a reload. It puts back what it changed in the
 container and the phone's settings, after Ctrl-C or a SIGTERM too (a SIGTERM exits
 143). These tools never stop the simulator's cfprefsd (`tools/native-store.py`
@@ -583,9 +601,12 @@ and no file of the app's data container or App Group but WebKit's LocalStorage,
 where `kt_apikey` lives by design (preferences, FPShell, FPStore, caches,
 HTTPStorages, tmp: whole, or 12 of its characters in a row, as UTF-8, UTF-16LE or
 UTF-16BE). `python3 tools/probe-selftest.py --self-test` holds those readers on
-made-up files and logs, and the shared URL cache's reader that native-chat's
-`typing` uses for its policy-off launch (a cached request the page sent itself,
-with the browser opt-in header, against one without and a hit no request explains).
+made-up files and logs, and the shared URL cache's readers that native-chat's
+`typing` uses (strict since round D: a canary in a cached request fails whoever
+sent it; every request in every state the WAL holds; no Cache.db, an empty one or
+one with no request read as none, a file that is no database as unreadable; the
+planted old cache, CFNetwork's schema with a request only in its WAL, read back,
+and what of it is left named).
 The page's coach calls go to a closed loopback port (`-fpApiBase`), so the canary
 never leaves the Mac. A phone holding a key that is not the probe's fails the
 `typeKey` launch, which then types nothing: remove the key first. The run keeps what

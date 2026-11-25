@@ -93,11 +93,14 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            log, no console output (simctl's --stdout/--stderr, kept in --out's typing-console folder: simctl writes
            nothing under $TMPDIR), no line of the unified log since the scenario began, no file of the app's containers
            but WebKit's LocalStorage (preferences, FPShell, FPStore, caches, HTTPStorages, tmp, the App Group), no record
-           of the stand-in (probe-selftest.py's canary_everywhere), and in the shared URL cache (CFNetwork's Cache.db, in
-           every state its WAL holds) only in requests the page sent itself: CapacitorHttp, today's path (the coach card
-           and other one-shots, every turn with typing replies off), keeps each there with its x-api-key, reported as a
-           fact; a cached request without the browser opt-in header (the native transport's would be one) or a hit no
-           cached request explains fails. A phone holding a key that is not the probe's fails it and nothing is sent
+           of the stand-in (probe-selftest.py's canary_everywhere), the shared URL cache's files among them. And no request
+           of the app in the shared URL cache at all (CFNetwork's Cache.db, in every state its WAL holds), the page's own
+           included, before the launches or after them (round D, F2: build 63 makes a cache of no capacity the shared one
+           and removes the old one's files at launch; until then CapacitorHttp kept the coach card, the other one-shots
+           and every turn with typing replies off there, each with its x-api-key); an old cache planted before the streamed
+           launch (CFNetwork's own Cache.db, a request in its main file and one only in its WAL, the -shm, a body under
+           fsCachedData, each holding a canary of its own) is all gone after it: every file gone or another, its canary in
+           no file under the Caches folder. A phone holding a key that is not the probe's fails it and nothing is sent
   textoff  the phone at extra-extra-large and the app's Larger Text turned off with the chat up: the empty composer is as
            tall as at Large (the chat is pinned to Large, its field too), and the phone's setting goes back
   restore  what prepare kept goes back (only the values that changed), the key as it was, the composer empty, read back
@@ -1184,7 +1187,7 @@ def scen_typing(c):
          'resultStream': {'pace': 0.06, 'chunk': 8, 'holdEnd': 1.0}},
     ]}
     # one canary per launch: the streamed launch's rides only coachFetch's headers (the native transport); the policy-off
-    # launch's only the page's own fetch (today's path), which the shared URL cache keeps (typing_checks)
+    # launch's only the page's own fetch (CapacitorHttp), which kept each request in the shared URL cache until build 63
     canary, canary_off = ps.new_canary(), ps.new_canary()
     t0 = time.time()
     cdir = typing_console_dir(c.opts.out)
@@ -1197,6 +1200,11 @@ def scen_typing(c):
         out, err = os.path.join(cdir, name + '.stdout'), os.path.join(cdir, name + '.stderr')
         consoles.append((name, out, err))
         return out, err
+    # the shared URL cache before typing's launches (the run's earlier launches and typing-lift's), then an old one planted
+    # where CFNetwork keeps it, with the app closed: build 63 removes it at the next launch (round D, F2)
+    c.sim.terminate()
+    cache = {'before': ps.url_cache_requests(c.sim.container())}
+    cache['planted'] = ps.plant_url_cache(c.sim.container(), ps.new_canary())
     stub = stubs.CoachStub(json.loads(json.dumps(script)))
     stub.key_check = canary
     stub.start()
@@ -1234,6 +1242,8 @@ def scen_typing(c):
                   drop_steps=True)
     finally:
         stub.stop()
+    c.sim.terminate()
+    cache['left'] = ps.planted_left(c.sim.container(), cache['planted'])
     # the same turns with the policy file turning typing replies off: the stand-in gets no stream key, and the page keeps
     # the same messages
     with open(c.sim.path(STREAM_OFF_FILE), 'w') as f:
@@ -1259,7 +1269,14 @@ def scen_typing(c):
             os.remove(c.sim.path(STREAM_OFF_FILE))
         except OSError:
             pass
-    typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, (canary, canary_off), t0, consoles)
+    c.sim.terminate()
+    cache['after'] = ps.url_cache_requests(c.sim.container())
+    typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, (canary, canary_off), t0, consoles, cache)
+
+
+def _cache_text(reqs):
+    return 'unreadable as a SQLite database' if reqs is None else '%d request(s)%s' % (len(reqs), ''.join(
+        '; %s%s' % (u, ' (the page\'s own)' if own else '') for _e, u, own in reqs[:6]))
 
 
 def typing_console_dir(out):
@@ -1269,7 +1286,7 @@ def typing_console_dir(out):
     return os.path.join(out, 'typing-console')
 
 
-def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles):
+def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles, cache):
     q1, q2, q3 = qs
     canary, canary_off = canaries
     reqs = stub.requests
@@ -1382,21 +1399,24 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
     c.check(s, 'both launches\' probe logs were read', all(logs), [len(x) for x in logs])
     c.sim.terminate()
     texts = [('the probe logs of both launches', '\n'.join(logs)), ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests))]
-    # Each launch's canary in none of those places. The one place a canary may be is the shared URL cache, and only in a
-    # request the page sent itself through CapacitorHttp (the browser opt-in header): today's path, unchanged by build 63
-    # (D1: the chat's turns stream; the coach card and the other one-shots, and every turn with typing replies off, keep
-    # it), which keeps each request there with its x-api-key; those are reported. A cached request without that header
-    # (the native transport's would be one: D9, an ephemeral session with no URL cache), or a hit there that no cached
-    # request explains, fails.
+    # Each launch's canary in none of those places, the shared URL cache's files among them (round D, F2: build 63 keeps
+    # no request of the app there, the page's own included; until then CapacitorHttp kept every request the page sent
+    # itself, with its x-api-key).
     log = None
     for can, who in ((canary, 'the streamed launch\'s canary'), (canary_off, 'the policy-off launch\'s canary')):
-        kept = []
-        log = ps.canary_everywhere(c.check, s, c.sim, can, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts, log=log,
-                                   page_cache=kept, what=who)
-        if kept:
-            c.rep.fact(s, '%s is in the shared URL cache (%s): %d request(s) the page sent itself (%s), kept by CapacitorHttp with '
-                          'their x-api-key; today\'s path, not the native transport' % (
-                              who, ps.URL_CACHE, len(kept), ', '.join(u for _e, u, _o in kept)))
+        log = ps.canary_everywhere(c.check, s, c.sim, can, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts, log=log, what=who)
+    # and no request at all in the shared URL cache, before typing's launches or after them, and the old cache planted
+    # before the streamed launch all gone after it
+    c.check(s, 'the shared URL cache (%s) held no request before typing\'s launches (after the run\'s earlier launches), in any state '
+               'its WAL holds, the page\'s own included (build 63 keeps none)' % ps.URL_CACHE, cache.get('before') == [],
+            _cache_text(cache.get('before')))
+    planted = cache.get('planted') or {}
+    c.check(s, 'the old cache planted before the streamed launch (CFNetwork\'s Cache.db, a request in its main file and one only in its '
+               'WAL, the -shm, a body under fsCachedData: %d files, each holding a canary of its own) is all gone after it: every file '
+               'gone or another, the canary in no file under %s' % (len(planted.get('files') or {}), ps.URL_CACHE_DIR),
+            bool(planted.get('files')) and cache.get('left') == [], cache.get('left'))
+    c.check(s, 'the shared URL cache holds no request after both launches, in any state its WAL holds, the page\'s own included (the '
+               'policy-off launch\'s turns went through the page\'s own fetch)', cache.get('after') == [], _cache_text(cache.get('after')))
 
 
 # The key out of the container, inside the page (the page's own render then pushes the connect screen's model), and what
@@ -2319,10 +2339,17 @@ def typing_self_test(case, ctx, Rep):
         def __init__(self, reqs):
             self.requests = reqs
 
-    def judged(mutate=None):
+    def judged(mutate=None, cache_mutate=None):
         a, b, sreq, oreq = good()
         if mutate:
             mutate(a, b, sreq, oreq)
+        cache = {'before': [], 'planted': {'canary': 'sk-ant-test-z', 'files': {'Library/Caches/app.kt.trainer/Cache.db': 1,
+                                                                                'Library/Caches/app.kt.trainer/Cache.db-wal': 2,
+                                                                                'Library/Caches/app.kt.trainer/Cache.db-shm': 3,
+                                                                                'Library/Caches/app.kt.trainer/fsCachedData/X': 4}},
+                 'left': [], 'after': []}
+        if cache_mutate:
+            cache_mutate(cache)
         ea, eb = Events(a), Events(b)
         ea.tag, eb.tag, ea.pid, eb.pid = 'ta', 'tb', 11, 12
         c = ctx()
@@ -2337,13 +2364,13 @@ def typing_self_test(case, ctx, Rep):
 
         def fake_scan(check, scen, sim, canary, since, consoles=(), **k):
             seen['calls'].append({'canary': canary, 'texts': [n for n, _t in k.get('extra_texts', [])], 'log': k.get('log'),
-                                  'pageCache': k.get('page_cache') is not None, 'what': k.get('what')})
+                                  'keys': sorted(k), 'what': k.get('what')})
             check(scen, 'canary scan (stand-in) %d' % len(seen['calls']), True)
             return 'the log %d' % len(seen['calls'])
         ps.canary_everywhere = fake_scan
         try:
             typing_checks(c, 'typing', ea, eb, StubRecs(sreq), StubRecs(oreq), (q1, q2, q3), final3, lift, new,
-                          ('sk-ant-test-x', 'sk-ant-test-y'), 0, [])
+                          ('sk-ant-test-x', 'sk-ant-test-y'), 0, [], cache)
         finally:
             ps.canary_everywhere = real
             shutil.rmtree(d, ignore_errors=True)
@@ -2356,9 +2383,9 @@ def typing_self_test(case, ctx, Rep):
     case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with both probe logs and the '
          'stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 20 and len(calls) == 2
          and all(x['texts'] == ['the probe logs of both launches', 'the stand-in\'s records'] for x in calls), [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
-    case('typing: two canaries, one per launch, each scanned with the page\'s own cached requests reported (today\'s path), the '
-         'unified log read once and handed to the second scan',
-         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y'] and [x['pageCache'] for x in calls] == [True, True]
+    case('typing: two canaries, one per launch, each scanned strictly (no exception for the shared URL cache: build 63 keeps no '
+         'request there), the unified log read once and handed to the second scan',
+         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y'] and [x['keys'] for x in calls] == [['extra_texts', 'log', 'pids', 'what']] * 2
          and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and 'streamed' in (calls[0]['what'] or '')
          and 'policy-off' in (calls[1]['what'] or ''), calls)
     tmpd = os.path.realpath(tempfile.gettempdir())
@@ -2387,6 +2414,23 @@ def typing_self_test(case, ctx, Rep):
     one('a live row in the policy file\'s run', 'no live row', lambda a, b, s_, o: b.append({'ev': 'state', 'label': 'x', 'shell': {'screens': scr(live=L('r1', 5))}}))
     one('another word stored in the policy file\'s run', 'same messages', lambda a, b, s_, o: b[-1]['result']['msgs'][1].update(content='Other words'))
     one('a flag without features in the streamed run', 'the flag offers typing replies', lambda a, b, s_, o: a[2]['result'].update(features=None))
+
+    # the shared URL cache (round D, F2): no request of the app there at all, and the planted old cache gone
+    def cache_one(why, part, mutate):
+        c, _seen = judged(cache_mutate=mutate)
+        f = failing(c)
+        case('typing: %s fails "%s..." (and only that check)' % (why, part), len(f) == 1 and part in f[0], f)
+    page_own = [(1, 'http://127.0.0.1:63240/v1/messages', True)]
+    cache_one('a request the page sent itself in the cache after the launches (today\'s app: the policy-off launch\'s turns)',
+              'holds no request after both launches', lambda k: k.update(after=page_own))
+    cache_one('a request in the cache before typing\'s launches (the run\'s earlier launches)', 'held no request before',
+              lambda k: k.update(before=page_own))
+    cache_one('a cache that cannot be read after the launches', 'holds no request after both launches', lambda k: k.update(after=None))
+    cache_one('the planted Cache.db still there after the streamed launch (today\'s app)', 'planted before the streamed launch',
+              lambda k: k.update(left=['Library/Caches/app.kt.trainer/Cache.db still there']))
+    cache_one('the planted canary found in a file under the Caches folder', 'planted before the streamed launch',
+              lambda k: k.update(left=['the canary in Library/Caches/app.kt.trainer/Cache.db-wal']))
+    cache_one('nothing planted (no file to judge)', 'planted before the streamed launch', lambda k: k.update(planted={}))
 
 
 def main():
