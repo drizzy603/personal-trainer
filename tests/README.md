@@ -277,7 +277,11 @@ document's start and nothing is counted at its hello; on both roots the new docu
 found `fp_seen` (on the classic root its only mark: the classic root writes no
 `fp_tab`), hello's `doc` reads 1 then 2, and no blind line, whatever its number, is
 in the shell's log or the breadcrumbs since the kill: build 62's review, R2); `marker` (a planted crash marker, on the tab root the chat's
-and then the hub's: the web Coach once, About's row and counters, Try again);
+and then the hub's: the web Coach once, About's row and counters, Try again; under
+a binary whose status lists features, build 63's, also `section.stream.marker` left
+at 1: one verdict for the pair, typing replies off for crashes with the native chat
+still up, About's Typing replies row "Off: the app closed while a reply was typing
+out" with "Try typing replies again", which resets `stream` for the next launch);
 `policy` (`screens.coach` "off" at once, on the tab root `screens.coachHome` too,
 the bar staying); `breaker` (three timeouts: pings on the classic root, `coach.*`
 intents on the tab root, which count for the chat alone); `counters` (the web view
@@ -323,6 +327,18 @@ page's answer: a blind document says `shell: document 2 booted without the scene
 marks` once and counts nothing (on 61's page the same restart counted the owner's
 own tab, `_photoAsked` 1: R0, 19 Nov, iOS 26.5 and 27.0).
 
+`shellscen/b_stream.py` (build 63's typing replies, both roots): `wckill-stream`
+(`tools/coach-stub.py` streaming a long reply an event every half second through
+`-fpApiBase`; the question sent from the native composer, the WebContent killed
+once the chat draws the reply being written: the stand-in sees the stream closed
+within 2 s of the kill, before its last event, nothing is sent again, and the live
+text is gone with the chat up on the new boot's model). The base `chat` and `wckill`
+keep the page's own stub (`STUB_JS`): their launches pass `-fpOffline` and no
+`-fpApiBase`, so the transport refuses the API's URL (`offline`) and the page's own
+fetch reaches the stub. A module may export `SELF_TEST(case)`: `native-shell.py
+--self-test` runs it (b_stream's: its judging on a made-up launch, then one fault
+at a time).
+
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out
 on purpose, `leaves`), no `visibilitychange` (but where the app goes to the
@@ -336,7 +352,8 @@ wait's wall time), else it is late and fails, but for a `transient` mark (a toas
 whose own life is shorter: its cap stays under it), which is reported. Before a
 launch that reads verdicts, what the launch before it left goes: a screen marker
 its last state listed with the screen up is removed (a fact); any other screen
-marker, or a section or model marker at 1, is a failed check naming the file and
+marker, or a section or model marker at 1 (`section.tabs.marker`, build 63's `section.stream.marker`,
+`model.<screen>.marker`), is a failed check naming the file and
 that launch (a fact when that launch timed out). Shots land in
 `screenshots/out/native-shell/` as
 `<runtime>-<root>-<scenario>-<launch>-<label>.png`, a scenario's older shots of
@@ -371,7 +388,9 @@ shots: 140 pt with the keys down, 96 with them up, N5's cap); a real coach turn
 from the native composer on `tools/coach-stub.py`, a stand-in for Anthropic's
 Messages API on the Mac's loopback (the Debug argument `-fpApiBase` hands it to the
 page as `window.__FP_SHELL.dev.api`; spec 121 holds the page to taking only a
-loopback origin; every other launch gets a closed loopback port): the echo,
+loopback origin; every other launch gets a closed loopback port; from build 63 the
+chat's turns reach it through the native stream transport, which the stub answers
+as the API streams): the echo,
 Thinking, the reply with a tool pill and PLAN CHANGES, Undo through the forwarded
 confirm, Keep changes, Send and Stop while scrolled to the top each bringing the end
 into view, a reader scrolled up keeping their place, the chat where the root puts
@@ -398,7 +417,19 @@ effect), the bar asking for
 the room's look
 and, over the chat and the hub, drawing it (the mean luminance of its frame in the
 shot, `native-shell.py`'s bounds; over a web tab the glass shows the page's own
-cards through it, so only the look asked is checked there); the app's Larger Text
+cards through it, so only the look asked is checked there); `typing` (build 63:
+a canary set as the key, the stand-in streaming: a long reply's words growing in
+steps across frames, the probe's live fields and the page's `coachLive` pushes;
+with every word out and the stream held from its end the live row whole; across
+the landing frame the reply's mark and the conversation's offset within 1 pt, the
+landed reply the live one; Stop ending the stand-in's request within about 1 s and
+keeping the words as the reply cut short before "Stopped.", Try again replacing
+them; a streamed tool round landing PLAN CHANGES in view, its thinking echo
+unchanged; every chat request streamed with the canary as its key and no browser
+header; then the same turns under a policy file with `screens.stream` "off": no
+features, no live row, no `coachFetch`, no stream key at the stand-in, the same
+stored messages; the canary in no probe log, console output, unified log line,
+container file but WebKit's LocalStorage, or stand-in record); the app's Larger Text
 off keeping the empty composer at its Large height;
 `restore` in two launches, never a reload. It puts back what it changed in the
 container and the phone's settings, after Ctrl-C or a SIGTERM too (a SIGTERM exits
@@ -416,7 +447,7 @@ remedy. Every mark holds the app until its shot is on disk (`native-shell.py`'s 
 files); a shot that left no file fails the run, and a scenario's older shots of the
 root are removed before it runs (by name: test-native.sh's route shots share the
 folder). Shots in `screenshots/out/native/` (`coach-chat-*`, `coach-home-*`,
-`tabs-log-*`, `connect-*`, `keys-*`, `live-*`, `textoff-*`; `classic-` in front on
+`tabs-log-*`, `connect-*`, `keys-*`, `live-*`, `typing-*`, `textoff-*`; `classic-` in front on
 the classic root). A run names the app it ran (its build, its page's stamp and
 `fp-build.sh`'s fingerprint, the `app` of a build's `build-id.txt`).
 `python3 tools/native-chat.py --self-test` holds the run's own judging without a
@@ -425,8 +456,27 @@ visibilitychange list, the bar's container unreported, a launch on another phone
 appearance than its combo's, a band behind the status bar in made-up shots (lighter
 or darker, a shade over the bound and under it, a shot or a screen width that
 cannot be read), which shots a scenario clears, the copies' keep and put-back, how
-a run ends. `python3 tools/coach-stub.py --script
-FILE` serves the stand-in on its own (one JSON line per request).
+a run ends, and `typing`'s readers and its whole check list on a made-up run (right,
+then with one fault at a time). `python3 tools/coach-stub.py --script
+FILE` serves the stand-in on its own (one JSON line per request). A request whose
+body has `"stream": true` (the native transport splices it in) is answered as the
+API streams (R1's event order, fields and padding, chunk boundaries anywhere), with
+per-turn knobs for the pace, silences with pings, a cut, an error event, a hang, a
+429 before, a max_tokens cut inside a tool input (no `content_block_stop` for the
+open block, as the API sends it, and its unstreamed twin), a fallback or a refusal
+after output; one without it is answered byte for byte as before streams.
+`python3 tools/coach-stub.py --self-test` (no app) proves that against the file as
+it was (a2cb2ec, through git) and reads every streamed shape back, the complete
+ones reassembled by FPCore itself (`fpstream read` in
+`~/Library/Caches/FPKit/r1/fpstream`, or `--fpstream`; `--no-fpcore` without it).
+
+`python3 tools/launch-safety.py` (no simulator) reads every launch of the phone app
+in `tools/`, `../test-native.sh`, the `*.sh` here and `../screenshots/` and fails
+unless each passes `-fpOffline` or `-fpApiBase` for certain (so no tool run can reach
+the real API through build 63's native transport); the few that cannot reach one
+(build 59's drill, a probe launch's own running process brought back to the
+foreground) are listed with their reason, and a stale row fails too. `--self-test`
+holds the reader on made-up sources.
 
 ## The probe's self-test and the Release strings check
 
@@ -467,7 +517,15 @@ read-only, rejects (review round 2: the page's error path asks again) and leaves
 files, and the next clear takes them; the container is made writable again whatever the launch came to), and the
 base64 slot (`legacy: true`); the shell's counters moving only where a step moves them; and a
 canary (`sk-ant-test-` and 16 random characters) typed into the native key field
-and saved by CONNECT, found in no probe log (each log read after the app ended).
+and saved by CONNECT, found in no probe log (each log read after the app ended),
+and (build 63, where the key also rides in each coachFetch's headers) in no line of
+the unified log since the run began (the app's processes and subsystem, info and
+debug), no console output `typeKey`'s launch printed (`simctl --stdout/--stderr`)
+and no file of the app's data container or App Group but WebKit's LocalStorage,
+where `kt_apikey` lives by design (preferences, FPShell, FPStore, caches,
+HTTPStorages, tmp: whole, or 12 of its characters in a row, as UTF-8, UTF-16LE or
+UTF-16BE). `python3 tools/probe-selftest.py --self-test` holds those readers on
+made-up files and logs.
 The page's coach calls go to a closed loopback port (`-fpApiBase`), so the canary
 never leaves the Mac. A phone holding a key that is not the probe's fails the
 `typeKey` launch, which then types nothing: remove the key first. The run keeps what

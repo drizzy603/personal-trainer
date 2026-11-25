@@ -9,7 +9,7 @@ root. Every scenario drives the real index.html in the real Capacitor shell thro
 
   native-shell.py --phone UDID --app App.app [--root tabs|classic] [--only a,b] [--out DIR] [--keep-data|--no-install]
   native-shell.py --list         # every scenario, the modules' included, in the order a run takes them
-  native-shell.py --self-test    # the module loader on scratch modules (no simulator)
+  native-shell.py --self-test    # the module loader on scratch modules, and each module's SELF_TEST (no simulator)
 
 Two roots (plan T16 item 2, D-T5). `--root tabs` (the default) launches as the tools always have, `-fpOffline` alone
 (the compiled policy: every piece on, whatever copy the container stores), so an iOS 26+ phone builds the tab root: the
@@ -50,7 +50,12 @@ Scenarios (build 60's nine and teardown, under both roots; decision.md section 9
            blind line, whatever its number, is in the shell's log or the breadcrumbs since the kill (build 62, R2)
   marker   a planted crash marker (presenting coach@...; on the tab root presenting coachHome@... too) brings back the
            web Coach, once: the verdict stays for this shell and page build; Settings > About says why and lists the
-           shell's counters; its Try again (on 61's page: coachHome, then coach) brings the native Coach back next launch
+           shell's counters; its Try again (on 61's page: coachHome, then coach) brings the native Coach back next launch.
+           Under a binary with typing replies (build 63: its status lists features) also the stream's short section
+           (section.stream.marker left at 1, a death inside the transport's synchronous work): one verdict for the pair,
+           the flag without features, the shell's stream off (crashes, canReset), the native chat still up, About's
+           Typing replies row Off with its reason and "Try typing replies again", which resets stream and brings it back
+           from the next launch
   policy   the policy file's screens.coach "off" takes the native chat down at once (on the tab root the Coach tab turns
            WEB, coachHome going by needs, the bar staying) and About says so; "on" again from the next document; on the
            tab root screens.coachHome "off" too
@@ -85,7 +90,9 @@ registers itself under that name before it loads them): shell_probe, state, js, 
 step, shot, sim_lock_held, plant and clear_runner_markers, appearance, drawn_bar, the readers (page, shellst, screens,
 coach, home, root, rcoach, rweb, rbar, stack, fp, shown, replaced, intents, page_events, kb_shown, markers,
 screen_markers, unsettled, marker_state, verdicts), the About steps and readers (about, about_of, about_words) and the
-seed's strings. The context c carries c.sim (Sim, from native-store.py), c.rep (check, fact), c.opts, c.page (the page
+seed's strings (and, for build 63, stream_feature, section_line, plant_section, STREAM_STATE_JS). A module may export
+SELF_TEST(case): --self-test runs it with its own `case`. The context c carries c.sim (Sim, from native-store.py), c.rep
+(check, fact), c.opts, c.page (the page
 build), c.root ('tabs' or 'classic': what this pass's launches build), c.tabs (c.root == 'tabs'), c.os ('27.0'),
 c.os_major and c.shell (the binary's build).
 
@@ -93,8 +100,9 @@ Aggregates (plan T16 item 3), over every state of every launch of a pass: leftWi
 scenarios that leave), visEvents empty (but in the scenarios that background, and in those that leave once they have
 left: a state whose leftWindowAny is above 0), no fellBack with why no-hello in any launch (maps/lessons.md:82), every
 launch run to its end (no probe timed out), every shot taken while the app held still at its mark. Marker checks read
-the screen markers (presenting.*) and the state byte of section.tabs.marker and model.<screen>.marker, which rest at 0
-between sections (contract 10.2): describe()'s markers lists every .marker file, so a non-empty list is no verdict.
+the screen markers (presenting.*) and the state byte of section.tabs.marker, section.stream.marker (build 63) and
+model.<screen>.marker, which rest at 0 between sections (contract 10.2): describe()'s markers lists every .marker file,
+so a non-empty list is no verdict.
 Before a launch that reads verdicts (plant, inactive) what the runner's own terminate left goes, so that launch reads
 only what the scenario planted: a screen marker the previous launch's last state listed with its screen up is removed
 (a fact); any other screen marker, and a section or model marker left at 1 (sections last milliseconds: one left open at
@@ -172,6 +180,10 @@ TABS_OS = 'Off: needs iOS 26 or later'
 COACH_TAB_ON = 'On · the iPhone’s own Coach tab'
 CHAT_ON = 'On · the iPhone’s own chat screen'
 CRASH_LINE = 'Off: the app closed with it open'
+STREAM_CRASH_LINE = 'Off: the app closed while a reply was typing out'   # About's Typing replies row under a stream verdict
+STREAM_ON_LINE = 'On \u00b7 replies type out as the coach writes them'
+# The short sections' files (contract 10.2; build 63 adds the stream's): the line, a newline, then 1 inside a section
+SECTION_FILES = ('section.tabs.marker', 'section.stream.marker')
 PAUSED_LINE = 'Paused: calls kept failing'
 BACK_LINE = 'Back from the next launch'
 
@@ -1430,9 +1442,12 @@ def clear_runner_markers(c, s, folder):
     up leaves that screen's marker (presenting.<screen>.marker): that is the runner's own leftover when the launch's last
     state listed the file with its screen up (removed, a fact). Anything else is a failed check naming the file and the
     launch: a screen marker that state did not list with its screen up, or a section or model marker at 1 (contract 10.2:
-    sections last milliseconds, so one left open at rest turns any kill into a crash verdict). Those go too (a marker at 1
-    put to 0), so the verdict launch still reads only what is planted. When the previous launch timed out (the runner
-    ended it wherever it was) its leftovers are facts. Returns [(file, 'runner' | 'unexplained' | 'timed out', what)]."""
+    sections last milliseconds, so one left open at rest turns any kill into a crash verdict): section.tabs.marker,
+    section.stream.marker (build 63: the stream transport's synchronous work, a chunk's decode, an answer's build,
+    coachLive's apply, never a network wait, so a terminate in the middle of a reply being typed leaves it at 0) and
+    model.<screen>.marker alike. Those go too (a marker at 1 put to 0), so the verdict launch still reads only what is
+    planted. When the previous launch timed out (the runner ended it wherever it was) its leftovers are facts. Returns
+    [(file, 'runner' | 'unexplained' | 'timed out', what)]."""
     last = PASS.last or {}
     st = last.get('state')
     listed = set(markers(st)) if st else set()
@@ -1453,7 +1468,7 @@ def clear_runner_markers(c, s, folder):
                 kind = 'timed out' if last.get('timedOut') else 'unexplained'
                 what = '%s (%s): removed; the last state %s' % (base, line, 'listed it, its screen not up' if line in listed
                                                                   else 'did not list it')
-        elif data.endswith(b'\n1'):
+        elif (base in SECTION_FILES or base.startswith(('section.', 'model.'))) and data.endswith(b'\n1'):
             with open(p, 'wb') as f:
                 f.write(data[:-1] + b'0')
             kind = 'timed out' if last.get('timedOut') else 'unexplained'
@@ -1493,6 +1508,115 @@ def scen_marker(c):
     # joint (contract 2.2, D3): either verdict turns the other piece off by needs
     for screen, route in [('coach', 'coach/chat')] + ([('coachHome', 'coach')] if c.tabs else []):
         marker_round(c, s, screen, route)
+    marker_stream_round(c, s)
+
+
+def stream_feature(e):
+    """The shell's status entry for typing replies ({name: stream, on, why?, canReset}), None under a binary whose status
+    lists no features (60-62), {} when it lists features without the stream."""
+    f = (shellst(e).get('status') or {}).get('features')
+    if not isinstance(f, list):
+        return None
+    return next((x for x in f if isinstance(x, dict) and x.get('name') == 'stream'), {})
+
+
+def section_line(kind, c):
+    """A short section's marker line for this pair: `<kind>@<page> shell <n>` (CrashMarker.line)."""
+    return '%s@%s shell %s' % (kind, c.page, c.shell)
+
+
+def plant_section(c, kind, s='marker'):
+    """A short section's marker left at 1 (a death inside one: the line, a newline, 1), for this page and shell build:
+    the only marker the next launch finds."""
+    folder = c.sim.path('Library', 'Application Support', 'FPShell')
+    os.makedirs(folder, exist_ok=True)
+    line = section_line(kind, c)
+    c.sim.terminate()
+    clear_runner_markers(c, s, folder)
+    path = os.path.join(folder, 'section.%s.marker' % kind)
+    with open(path, 'wb') as f:
+        f.write(line.encode('utf-8') + b'\n1')
+    return path, line
+
+
+# What the page makes of typing replies (build 63): the flag's features, its own test, its latch, and About's Typing
+# replies row (Settings > About > Native Coach's sheet) once the shell's status is in.
+STREAM_STATE_JS = r"""
+return { features: (window.__FP_SHELL && window.__FP_SHELL.features) || null,
+  on: typeof _fpStreamOn === 'function' ? !!_fpStreamOn() : null, latch: (window._fpStream && _fpStream.latch) || '' };
+"""
+STREAM_ABOUT_JS = r"""
+for (var i = 0; i < 50 && !(window._fpChat && _fpChat.st); i++) await new Promise(function (r) { setTimeout(r, 100); });
+await new Promise(function (r) { setTimeout(r, 400); });
+var t = function (id) { var el = document.getElementById(id); return el ? el.innerText.replace(/\s+/g, ' ').trim() : null; };
+return { row: t('fp-stream-row'), sub: t('fp-stream-sub'), val: t('fp-stream-val'), retry: !!document.getElementById('fp-stream-retry'),
+  features: (window._fpChat && _fpChat.st && _fpChat.st.features) || null };
+"""
+STREAM_RETRY_JS = r"""
+var b = document.getElementById('fp-stream-retry');
+if (!b) return { clicked: false };
+b.click(); await new Promise(function (r) { setTimeout(r, 1200); });
+return { clicked: true };
+"""
+
+
+def marker_stream_round(c, s):
+    """Build 63's short section `stream` (DESIGN D8): a marker left at 1 makes one verdict for the (shell, page) pair:
+    typing replies off (the flag offers no features, the shell's stream off for crashes, canReset), the native chat
+    itself still up; About's Typing replies row says why and offers Try typing replies again (reset stream), which
+    brings typing back from the next launch. Under a binary whose status lists no features (60-62) nothing is planted."""
+    ev = shell_probe(c.sim, 'marker-stream-probe', [[wait(1000), state('before')]], out=False)
+    feat = stream_feature(ev.state('before'))
+    if feat is None:
+        c.rep.fact(s, 'the binary lists no features in its status (60-62): no stream marker planted')
+        return
+    c.rep.check(s, 'before the plant typing replies are on for this pair (the shell\'s stream on)', feat.get('on') is True, feat)
+    path, line = plant_section(c, 'stream', s)
+    ev = shell_probe(c.sim, 'marker-stream', [[wait(1200), js('stream', STREAM_STATE_JS), state('marker'), mark('stream-verdict'),
+                                               js('open about', ABOUT_JS, sheet='chat'), wait(1200), js('stream about', STREAM_ABOUT_JS),
+                                               mark('stream-about')]], args=['-devNav', 'coach/chat'], verdicts=True)
+    launch, e = ev.first('launch') or {}, ev.state('marker')
+    vs = verdicts(e, c, 'stream')
+    c.rep.check(s, 'a planted stream marker (%s, left at 1) is found at launch and gives one verdict for this shell and page build' % line,
+                launch.get('markersFound') == [line] and len(vs) == 1, {'found': launch.get('markersFound'), 'verdicts': vs})
+    f, sj = stream_feature(e) or {}, (ev.first('js', label='stream') or {}).get('result') or {}
+    c.rep.check(s, 'typing replies are off for the pair: the shell\'s stream off (crashes, canReset), the flag without features, the page '
+                   'not streaming', f.get('on') is False and f.get('why') == 'crashes' and f.get('canReset') is True
+                and sj.get('features') in (None, []) and sj.get('on') is False, {'status': f, 'page': sj})
+    chat_up = coach(e).get('presented') and (not c.tabs or rcoach(e).get('mode') == 'native')
+    c.rep.check(s, 'the native chat itself is still up (a stream verdict turns typing replies off, nothing else)', chat_up,
+                {'coach': short(coach(e), ('presented', 'host')), 'root': rcoach(e)})
+    c.rep.check(s, 'the stream marker was read once and removed', not os.path.exists(path), None)
+    ab = (ev.first('js', label='stream about') or {}).get('result') or {}
+    c.rep.check(s, 'About\'s Typing replies row says it is off and why ("%s"), with Try typing replies again' % STREAM_CRASH_LINE,
+                ab.get('sub') == STREAM_CRASH_LINE and ab.get('val') == 'OFF' and ab.get('retry') is True, ab)
+    folder = os.path.dirname(path)
+    # the chat stays up under a stream verdict, so the runner's terminate leaves its screen marker: gone before each
+    # launch that reads verdicts (a fact), else the next launch would read it as a crash of the chat
+    clear_runner_markers(c, s, folder)
+    ev = shell_probe(c.sim, 'marker-stream-2', [[wait(1200), state('again')]], args=['-devNav', 'coach/chat'], verdicts=True)
+    launch, e = ev.first('launch') or {}, ev.state('again')
+    c.rep.check(s, 'it acts once: no marker next launch, still one verdict, typing replies still off', launch.get('markersFound') == []
+                and len(verdicts(e, c, 'stream')) == 1 and (stream_feature(e) or {}).get('on') is False,
+                {'found': launch.get('markersFound'), 'verdicts': verdicts(e, c, 'stream'), 'status': stream_feature(e)})
+    clear_runner_markers(c, s, folder)
+    ev = shell_probe(c.sim, 'marker-stream-retry', [[wait(1000), js('open about', ABOUT_JS, sheet='chat'), wait(1200),
+                                                     js('retry', STREAM_RETRY_JS), state('retried'), mark('stream-retried')]], verdicts=True)
+    resets = [x.get('screen') for x in page_events(ev, 'reset')]
+    c.rep.check(s, '"Try typing replies again" asks the shell to reset stream; the verdict goes', ((ev.first('js', label='retry') or {}).get('result') or {}).get('clicked')
+                and resets == ['stream'] and not verdicts(ev.state('retried'), c, 'stream'),
+                {'resets': resets, 'verdicts': verdicts(ev.state('retried'), c, 'stream')})
+    clear_runner_markers(c, s, folder)
+    ev = shell_probe(c.sim, 'marker-stream-cleared', [[wait(1200), js('stream', STREAM_STATE_JS), state('cleared')]], args=['-devNav', 'coach/chat'],
+                     verdicts=True)
+    e, sj = ev.state('cleared'), (ev.first('js', label='stream') or {}).get('result') or {}
+    c.rep.check(s, 'the next launch has typing replies again: the shell\'s stream on, the flag\'s features [stream], the page streaming',
+                (stream_feature(e) or {}).get('on') is True and sj.get('features') == ['stream'] and sj.get('on') is True and not verdicts(e, c, 'stream'),
+                {'status': stream_feature(e), 'page': sj})
+
+
+def short(o, keys):
+    return {k: (o or {}).get(k) for k in keys}
 
 
 def marker_round(c, s, screen, route):
@@ -2251,6 +2375,29 @@ def self_test():
             found = clear_runner_markers(cx, 'inactive', folder)
             case('a screen marker listed while its screen was not up is no leftover of the runner\'s: a failed check',
                  [k for _, k, _ in found] == ['unexplained'] and [r[2] for r in cx.rep.rows] == [False] and not os.listdir(folder), (found, cx.rep.rows))
+            # build 63: the stream's short section, as every section (at 1 after a terminate: put to 0 and named; at 0: left)
+            PASS.last = {'scenario': 'typing', 'tag': '07-chat', 'timedOut': False,
+                         'state': {'shell': {'screens': {'markers': ['presenting coach@p shell 63', 'stream@p shell 63\n0'], 'up': ['coach']}}}}
+            folder = fpshell({'presenting.coach.marker': b'presenting coach@p shell 63\n', 'section.stream.marker': b'stream@p shell 63\n1'})
+            cx.rep = Rep()
+            found = clear_runner_markers(cx, 'marker', folder)
+            left = {x: open(os.path.join(folder, x), 'rb').read() for x in sorted(os.listdir(folder))}
+            case('section.stream.marker left at 1 is no leftover of the runner\'s: put to 0 and named in a failed check; the chat\'s screen '
+                 'marker the runner\'s own (a fact)', {f: k for f, k, _ in found} == {'presenting.coach.marker': 'runner', 'section.stream.marker': 'unexplained'}
+                 and left == {'section.stream.marker': b'stream@p shell 63\n0'} and [r[2] for r in cx.rep.rows] == [False]
+                 and 'section.stream.marker' in str(cx.rep.rows[0][3]), (found, left, cx.rep.rows))
+            folder = fpshell({'section.stream.marker': b'stream@p shell 63\n0', 'section.tabs.marker': b'tabs@p shell 63\n0'})
+            cx.rep = Rep()
+            found = clear_runner_markers(cx, 'marker', folder)
+            case('section markers at rest (0) are left alone and the check passes', not found and [r[2] for r in cx.rep.rows] == [True]
+                 and sorted(os.listdir(folder)) == ['section.stream.marker', 'section.tabs.marker'], (found, cx.rep.rows))
+            case('unsettled() reads a stream marker at 1 as a verdict to come, at 0 as none', unsettled({'shell': {'screens': {'markers': [
+                'stream@p shell 63\n1', 'stream@q shell 63\n0', 'presenting coach@p shell 63']}}}) == ['stream@p shell 63\n1'])
+            cy = type('C', (), {'page': '20261124-2', 'shell': '62'})()
+            case('a planted stream marker reads as CrashMarker.line writes it (stream@<page> shell <n>)', section_line('stream', cy) == 'stream@20261124-2 shell 62')
+            case('stream_feature: None under a status with no features (60-62), the entry when listed, {} when not',
+                 stream_feature({'shell': {'status': {}}}) is None and stream_feature({'shell': {'status': {'features': [{'name': 'stream', 'on': True}]}}}) == {'name': 'stream', 'on': True}
+                 and stream_feature({'shell': {'status': {'features': []}}}) == {})
 
             # the drawn bar: a band of a shot's pixels, read back through sips
             png = os.path.join(d, 'bar.png')
@@ -2284,6 +2431,16 @@ def self_test():
                  and bad_l + (good_l - bad_l) / 3.0 <= LIGHT_BAR_MIN <= good_l - (good_l - bad_l) / 3.0, (DARK_BAR_MAX, LIGHT_BAR_MIN))
     finally:
         PASS = saved
+    # the modules' own judging (a module may export SELF_TEST(case)): tests/tools/shellscen as a run loads it
+    _entries, errors = load_modules(SCEN_DIR)
+    case('every shellscen module loads (%s)' % ', '.join(sorted(os.path.basename(p) for p in glob.glob(os.path.join(SCEN_DIR, '*.py')))), not errors, errors)
+    for name in sorted(k for k in sys.modules if k.startswith('shellscen_')):
+        fn = getattr(sys.modules[name], 'SELF_TEST', None)
+        if callable(fn):
+            try:
+                fn(case)
+            except Exception as e:  # noqa: BLE001 -- a module's self-test that breaks is a failed case
+                case('%s: SELF_TEST ran to its end' % name, False, repr(e)[:300])
     if bad:
         print('native-shell self-test: %d of %d cases wrong' % (len(bad), n[0]))
         return 1
