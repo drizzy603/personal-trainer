@@ -3,7 +3,8 @@
 // - Which turns stream: a turn of the native chat (60's overlay or the tab root's Coach stack) whose document's flag
 //   offers features ['stream'] with TrovoShell's coachFetch, coachCancel and coachLive, decided at the turn's start.
 //   Under inert61, coach61, tabs, the 63-off shape (63's methods, no 'stream'), the 63 flag with no native chat
-//   (kt_native_off), the 63 flag over 61's methods and the page an OTA ships with FP_STREAM false, every page path
+//   (kt_native_off), the 63 flag over 61's methods, 63's binary on an iPhone below iOS 18 (no stream offered: C-N3)
+//   and the page an OTA ships with FP_STREAM false, every page path
 //   that reads the stream (a turn's start, Stop, Try again, Clear chat, setup, About) throws nothing, takes fetch,
 //   calls no coachFetch, coachCancel or coachLive and puts no liveId in a model; About shows no Typing replies line
 //   under 60-62's binaries and, under 63's, an Off one with its first reason (never On: D8). Under coach63 and tabs63
@@ -49,10 +50,12 @@
 // - About > Native Coach > Typing replies under 63's binary, a status and never a control (its value ON or OFF, no
 //   handler, role, tab stop, pointer, pill or pressed state: its background the same under a press): On; Off by the policy file; Off after a crash, with Try typing replies
 //   again (reset {screen:'stream'}); a plain Off for a reason the page has no words for; "Off for now" after the latch;
-//   Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason).
+//   Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason); "Off: needs iOS 18 or
+//   later" on an iPhone below iOS 18 (the shell's why os, C-N3: read first, never with Try again, the sheet otherwise
+//   the policy file's byte for byte; the mock standing there as Swift's binary does, __fpShellIOS).
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
 'use strict';
-const { boot, assert, run, SHELL_METHODS } = require('../lib/harness');
+const { boot, assert, run, SHELL_METHODS, CANONICAL_63 } = require('../lib/harness');
 
 // One case at a time: each starts its own browser (or two side by side, where a case compares two paths).
 // FP135_ONLY=<regex> runs only the cases whose name matches, for work on one of them: such a run always exits 1 (it is
@@ -364,6 +367,8 @@ const WALK = [
   ['the 63-off shape (off63)', { shell: 'off63' }, 'Typing replies Off by the policy file OFF', false],
   ['coach63 with the native Coach off on this iPhone', { shell: 'coach63', seed: { kt_native_off: '1' } }, 'Typing replies Off: the native Coach is off OFF', false],
   ['coach63 over 61\'s TrovoShell (no coachFetch)', { shell: 'coach63', shellMethods: SHELL_METHODS['61'] }, 'Typing replies Back from the next launch OFF', false],
+  // C-N3: 63's binary below iOS 18 offers no stream (its flag leaves 'stream' out) and says why, os
+  ['coach63 on an iPhone below iOS 18 (no stream offered there)', { shell: 'coach63', init: 'window.__fpShellIOS = 17;' }, 'Typing replies Off: needs iOS 18 or later OFF', false],
   ['coach63 with FP_STREAM false (the page an OTA ships)', { shell: 'coach63', html: (s) => { const t = s.replace('FP_STREAM=true,', 'FP_STREAM=false,'); if (t === s) throw new Error('no FP_STREAM=true in the page'); return t; } },
     'Typing replies Off: this version of the page doesn’t use it OFF', false],
   ['coach63', { shell: 'coach63' }, 'Typing replies On · replies type out as the coach writes them ON', true],
@@ -1744,4 +1749,96 @@ serial('About > Typing replies under 63\'s binary, a status and never a control 
     plain(after, 'Off for now');
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
+});
+
+// ── An iPhone below iOS 18 (C-N3, F-G) ───────────────────────────────────────────────────────────────────────────────
+// 63's binary there offers no stream (its flag leaves 'stream' out) and its status says why, os, with no way back
+// (canReset false), decided before anything else (Swift's order: the OS, no transport, the policy file, crashes). The
+// row reads as the tab bar's own iOS line does: first of the reasons, the page's own included (nothing on this iPhone
+// turns typing on), and never with Try again, whatever canReset says; the rest of the sheet, the dialog included, is
+// the one a policy-off status draws, byte for byte. The mock stands there with __fpShellIOS (the walk's iOS row runs
+// every page path on it).
+const IOS17 = 'window.__fpShellIOS = 17;';
+const OS_ROW = 'Typing replies Off: needs iOS 18 or later OFF';
+const OS_ENTRY = [{ name: 'stream', on: false, why: 'os', canReset: false }];
+serial('About > Typing replies on an iPhone below iOS 18 (the shell\'s why os, C-N3): "Off: needs iOS 18 or later", a status with no Try again and no other control, read before every other reason; the sheet otherwise the policy file\'s byte for byte; the mock stands there as Swift\'s binary (no stream in the flag, os first, reset leaves it, coachFetch refused off); a turn in the native chat takes the page\'s own fetch', async () => {
+  const plain = (a, tag) => assert(a.ctl && a.ctl.plain, tag + ': the row is a status, not a control: ' + J(a.ctl));
+  // the sheet as the page drew it, its dialog, and the row as a screen reader reads it (its text: no label of its own)
+  const sheet = () => {
+    const o = document.getElementById('fpChatOverlay'), d = o && o.querySelector('.kt-sheet'), r = document.getElementById('fp-stream-row');
+    return { html: o ? o.outerHTML : null, dialog: d ? [d.getAttribute('role'), d.getAttribute('aria-modal'), d.getAttribute('aria-labelledby')] : null,
+      focus: document.activeElement ? document.activeElement.id : null,
+      row: r ? { label: r.getAttribute('aria-label'), hidden: r.getAttribute('aria-hidden'), sub: (document.getElementById('fp-stream-sub') || {}).textContent, text: r.textContent } : null };
+  };
+  // (1) the reference: 63's binary with the stream off by the policy file
+  let app = await pageBoot('off63');
+  let policy;
+  try {
+    await ready(app);
+    const a = await ev(app, () => __about());
+    assert(a.row === 'Typing replies Off by the policy file OFF' && a.retry === null, 'the policy file\'s row: ' + J(a));
+    policy = await ev(app, sheet);
+    assert(J(policy.dialog) === J(['dialog', 'true', 'fpChatTitle']) && policy.focus === 'fpChatTitle', 'the sheet is a dialog named by its title, the title focused: ' + J([policy.dialog, policy.focus]));
+    assert(app.errors.length === 0, 'policy: no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+  // (2) coach63's binary on iOS 17
+  app = await pageBoot('coach63', { init: IOS17 });
+  try {
+    await ready(app);
+    const sh = await ev(app, async () => ({ flag: JSON.stringify(window.__FP_SHELL), features: (await Capacitor.Plugins.TrovoShell.status({})).features, on: _fpStreamOn() }));
+    assert(sh.flag === CANONICAL_63.off63 && sh.on === false, 'the flag Swift builds there offers no stream (off63\'s bytes), and the page streams nothing: ' + J(sh));
+    assert(J(sh.features) === J(OS_ENTRY), 'status().features says why, os, with no way back: ' + J(sh.features));
+    const a = await ev(app, () => __about());
+    assert(a.row === OS_ROW && a.retry === null, 'the row reads "Off: needs iOS 18 or later", with no Try again: ' + J(a));
+    plain(a, 'iOS 17');
+    const s = await ev(app, sheet);
+    assert(s.row && s.row.label === null && s.row.hidden === null && s.row.sub === 'Off: needs iOS 18 or later' && s.row.text === 'Typing repliesOff: needs iOS 18 or laterOFF',
+      'a screen reader reads the row\'s own words: ' + J(s.row));
+    const want = policy.html.replace('>Off by the policy file<', '>Off: needs iOS 18 or later<');
+    assert(want !== policy.html && s.html === want, 'the sheet is the policy file\'s, that one line apart: ' + firstDiff(String(s.html), want));
+    assert(J(s.dialog) === J(policy.dialog) && s.focus === policy.focus, 'the dialog and its focus as they were: ' + J([s.dialog, s.focus]));
+    // a turn in the native chat: the page's own fetch, nothing of the stream
+    await ev(app, () => closeNativeChatSheet());
+    await ev(app, (R) => window.__fetch(R), [ok([text('Whole.')])]);
+    await openChat(app);
+    const nat = await ev(app, () => !!(_fp.shown && _fp.shown.coach));
+    await send(app, 'hello', 'i1');
+    await landed(app);
+    const t = await ev(app, () => ({ sent: window.__sent.length, methods: ['coachFetch', 'coachCancel', 'coachLive'].map((m) => __fpShell.of(m).length),
+      liveId: __pushes().filter((p) => p[0] === 'model' && p[2].liveId).length, last: coachMessages.length ? String(coachMessages[coachMessages.length - 1].content) : null }));
+    assert(nat && t.sent === 1 && J(t.methods) === '[0,0,0]' && t.liveId === 0 && t.last === 'Whole.', 'a turn in the native chat went through fetch: one request, no coachFetch, coachCancel or coachLive, no liveId: ' + J([nat, t]));
+    // the mock as Swift's binary there: a coachFetch whose options fit is refused off, nothing fetched (the per-call
+    // check), and reset {screen:'stream'} answers the status, still os
+    const probe = await ev(app, () => new Promise((res) => {
+      const out = [], n = __fpShell.streams.length;
+      Capacitor.Plugins.TrovoShell.coachFetch({ id: 'os-probe', boot: _fpBoot, url: 'https://api.anthropic.com/v1/messages', headers: { 'content-type': 'application/json' },
+        body: '{"model":"m","max_tokens":1,"messages":[]}', idleMs: 1000, totalMs: 2000 }, (x, e) => {
+        out.push(e ? 'error ' + e.message : x);
+        if (e || !x || x.t !== 'live') res({ out, fetched: __fpShell.streams[n].fetched, sent: window.__sent.length, bad: __fpShell.badArgs.slice() });
+      });
+    }));
+    assert(J(probe.out) === J([{ t: 'fail', reason: 'refused', code: 'off', id: 'os-probe' }]) && probe.fetched === false && probe.sent === 1 && probe.bad.length === 0,
+      'the mock refuses a coachFetch off there, nothing fetched: ' + J(probe));
+    const r = await ev(app, async () => (await Capacitor.Plugins.TrovoShell.reset({ screen: 'stream' })).features);
+    assert(J(r) === J(OS_ENTRY), 'reset {screen:\'stream\'} answers the status, still os: ' + J(r));
+    assert(app.errors.length === 0, 'iOS 17: no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+  // (3) the OS first: before a crash verdict (Swift's order, in the mock), before the page's own reasons, and never
+  // with Try again (a shell that offered a reset with os gets none)
+  const CRASH = 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "crashes", canReset: true }];';
+  for (const [label, opts] of [
+    ['a crash verdict beside it', { shell: 'off63', init: CRASH + IOS17 }],
+    ['the native Coach off on this iPhone', { shell: 'coach63', init: IOS17, seed: { kt_native_off: '1' } }],
+    ['the page an OTA ships with FP_STREAM false', { shell: 'coach63', init: IOS17, html: (p) => { const t = p.replace('FP_STREAM=true,', 'FP_STREAM=false,'); if (t === p) throw new Error('no FP_STREAM=true in the page'); return t; } }],
+    ['a shell whose os entry says canReset', { shell: 'off63', init: 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "os", canReset: true }];' }],
+  ]) {
+    app = await pageBoot(opts.shell, opts);
+    try {
+      await ready(app);
+      const a = await ev(app, () => __about());
+      assert(a.row === OS_ROW && a.retry === null, label + ': the OS line, no Try again: ' + J(a));
+      plain(a, label);
+      assert(app.errors.length === 0, label + ': no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
 });

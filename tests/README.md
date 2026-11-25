@@ -144,8 +144,12 @@ flags it models the shell (contract 2-4, 8, 10.3, 15.3):
   seq}`, `__fpShellHelloTabs` (the reply's `tabs` replaced; `null` drops it), `__fpShellOff` (pieces off
   before this hello), `__fpShellBar {h, safe}`, `__fpShellThrow` (methods that throw synchronously),
   `__fpShellUp`, `__fpShellStatus`, `__fpShellCross` (a tap crosses the next `selectTab`),
-  `__fpShellSheetsDelay`, `__fpShellSheetsSilent`, `__fpShellRefreshDelay`, `__fpShellIOS` (below 26:
-  `tabs` off `os`), `__fpShellDoc` (build 62's hello: every reply, refusals included, carries `doc`, the
+  `__fpShellSheetsDelay`, `__fpShellSheetsSilent`, `__fpShellRefreshDelay`, `__fpShellIOS` (the iPhone's
+  iOS: below 26 `tabs` off `os`; below 18 under a build 63 binary, set in `opts.init`, also the stream as
+  Swift's binary stands there: the flag's `features` without `stream`, `status().features`
+  `[{name:'stream', on:false, why:'os', canReset:false}]` before any other reason, `__fpShellFeatures`
+  included, `reset {screen:'stream'}` answering that same entry, and a `coachFetch` refused `off`, nothing
+  fetched), `__fpShellDoc` (build 62's hello: every reply, refusals included, carries `doc`, the
   scene's count of its documents, 1 for its first; opt-in, so every spec that does not set it tests the 61
   reply the shipped binaries send: spec 132's build 62 cases and spec 122's P1 set it). A restart that lost
   WebKit's sessionStorage while the scene lived is the page's marks (`fp_tab`, `fp_chat`, `fp_seen`) removed

@@ -488,7 +488,8 @@ function MOCK_RULES() {
 // __fpShellHelloTabs (the reply's tabs replaced; null leaves it out), __fpShellOff (pieces off before this hello),
 // __fpShellBar {h, safe}, __fpShellThrow (method names that throw synchronously), __fpShellUp, __fpShellStatus,
 // __fpShellCross ('<tab>': a tap crosses the next selectTab), __fpShellSheetsDelay (ms, default 16),
-// __fpShellSheetsSilent, __fpShellRefreshDelay (ms, default 0), __fpShellIOS (a number below 26: tabs off 'os'),
+// __fpShellSheetsSilent, __fpShellRefreshDelay (ms, default 0), __fpShellIOS (the iPhone's iOS, a number: below 26
+// tabs off 'os'; below 18 under a 63 binary the stream off 'os' too, as the build 63 section below says),
 // __fpShellDoc (build 62's hello: every reply carries doc, the number of the scene's documents that said hello, each
 // document once at its first hello, as FPCore LinkState.documentsSaidHello counts; without it the reply is 61's, which
 // names none). scene.docs stays the count of the scene's document starts.
@@ -530,6 +531,13 @@ function MOCK_RULES() {
 // cancelled, final}; lives() the coachLive payloads parsed. status() under a 63 binary lists features [{name:'stream', on, why?, canReset}] (on iff
 // the flag has 'stream', else off 'policy'), or __fpShellFeatures; reset {screen:'stream'} turns it on only where its why
 // is crashes (it clears the verdict, as Swift's reset does; a policy or unavailable off stays off).
+// An iPhone below iOS 18 (__fpShellIOS < 18, set in opts.init; StreamFeature.minimumOS, DESIGN F-G and C-N3) stands as
+// Swift's binary stands there, the OS decided before anything else (Swift's order: os, then no transport
+// (unavailable), then the policy file, then crashes): the page's flag has no 'stream' (a features list left empty goes,
+// as FPCore leaves an empty one out), status() lists {name:'stream', on:false, why:'os', canReset:false} whatever else
+// would (__fpShellFeatures included), reset {screen:'stream'} answers that same entry (Swift's reset resolves with the
+// status, which stays off: nothing turns the OS on), and a coachFetch whose options fit is refused off at once, nothing
+// fetched (the per-call check).
 // An attempt whose live text showed ends as Swift's transport ends it: a retraction ({texts: []}, the next seq) first,
 // the final in the task right after it (a cut, an error event, a fail other than cancelled or refused, a background end).
 function shellMock(arg) {
@@ -546,6 +554,12 @@ function shellMock(arg) {
   const later = (v, ms) => new Promise((res) => setTimeout(() => res(v), ms));
   const refusal = (words) => Promise.reject(new Error(words));
   const knob = (k) => window[k];
+  // 63 on an iPhone below iOS 18 (StreamFeature.minimumOS): no stream, the OS named first (see the header)
+  const streamOS = () => { const v = knob('__fpShellIOS'); return v63 && typeof v === 'number' && v < 18; };
+  if (streamOS() && Array.isArray(window.__FP_SHELL.features)) {
+    window.__FP_SHELL.features = window.__FP_SHELL.features.filter((f) => f !== 'stream');
+    if (!window.__FP_SHELL.features.length) delete window.__FP_SHELL.features;
+  }
 
   // ---- the scene (61) ----
   const KEY = '__fpShellMock';
@@ -753,11 +767,13 @@ function shellMock(arg) {
     st.counters.leftAny = count();   // delta 17.1, as FPCore writes it: the mock's web view never leaves its window
     return st;
   }
-  // 63's stream feature as FPCore's status lists it (D8): on iff this document's flag offers the stream, else off by
-  // the policy file; __fpShellFeatures (a spec's) in its place. reset {screen:'stream'} clears a crash verdict, as
-  // Swift's reset does (StreamFeature.off reads the policy, then the verdict, then the transport): only an entry off
-  // for crashes turns on; one off by the policy file or unavailable stays as it is.
+  // 63's stream feature as FPCore's status lists it (D8): below iOS 18 off 'os' before anything else; else on iff this
+  // document's flag offers the stream, else off by the policy file; __fpShellFeatures (a spec's) in its place. reset
+  // {screen:'stream'} clears a crash verdict, as Swift's reset does (StreamFeature.off reads the OS, then the
+  // transport, then the policy, then the verdict): only an entry off for crashes turns on; one off for the OS, by the
+  // policy file or unavailable stays as it is.
   function features() {
+    if (streamOS()) return [{ name: 'stream', on: false, why: 'os', canReset: false }];
     const k = knob('__fpShellFeatures');
     if (Array.isArray(k)) return copy(k);
     const on = Array.isArray(flag.features) && flag.features.indexOf('stream') >= 0;
@@ -1014,6 +1030,8 @@ function shellMock(arg) {
     if (bad) { st.later(() => deliver(st, st.withId({ t: 'fail', reason: 'refused', code: 'bad' }), null, true), 0); return cbid; }
     const refuse = window.__fpShell.refuse && window.__fpShell.refuse.coachFetch;
     if (refuse) { st.later(() => deliver(st, null, Object.assign(new Error(refuse), { code: 'UNAVAILABLE' }), true), 0); return cbid; }
+    // below iOS 18 Swift's per-call check refuses off, once the options read (ShellBridge: validated, then streamOff)
+    if (streamOS()) { st.later(() => deliver(st, st.withId({ t: 'fail', reason: 'refused', code: 'off' }), null, true), 0); return cbid; }
     if (cfg.refuse) { st.later(() => deliver(st, st.withId({ t: 'fail', reason: 'refused', code: String(cfg.refuse) }), null, true), first); return cbid; }
     if (cfg.reject && !(cfg.reject.after > 0)) { st.later(() => deliver(st, null, Object.assign(new Error(cfg.reject.message || 'rejected by the mock'), { code: 'UNAVAILABLE' }), true), first); return cbid; }
     if (cfg.hang === true) return cbid;

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261124-3"/>
+<meta name="build" content="20261125-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26429,7 +26429,9 @@ function _fpCoachSheetHTML(){
 // why?, canReset}]), read with this page's own side: On only when the shell says on, FP_STREAM is true, this document has
 // not fallen back (the latch), the native chat is on and this document's flag offered it; else Off with the first reason,
 // and "Try typing replies again" (TrovoShell reset {screen:'stream'}: from the next launch) where the shell can clear
-// it. Nothing under 60-62's binaries, whose status lists no features.
+// it. Nothing under 60-62's binaries, whose status lists no features. An iPhone below iOS 18 (the shell's why 'os',
+// C-N3: its flag offers no stream there) is read first, as the Native tab bar row reads its own iOS line: nothing on
+// this iPhone turns typing on, so no other reason and never a Try again, whatever canReset says.
 function _fpStreamFeature(){
   var st=_fpChat.st, f=(st && Array.isArray(st.features)) ? st.features : null;
   if(!f) return null;
@@ -26439,6 +26441,7 @@ function _fpStreamFeature(){
 function _fpStreamState(){
   var x=_fpStreamFeature(); if(!x) return null;
   var off=function(line){ return {line:line, on:false, reset:x.canReset===true && x.on!==true}; };
+  if(x.on!==true && x.why==='os') return {line:'Off: needs iOS 18 or later', on:false, reset:false};
   if(!FP_STREAM) return off('Off: this version of the page doesn\u2019t use it');
   if(_fpStream.latch) return off('Off for now: replies come in one piece');
   if(!_fpLive('coach')) return off('Off: the native Coach is off');
