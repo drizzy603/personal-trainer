@@ -432,8 +432,9 @@ from the host with SIGKILL as jetsam does, either of which takes every key of th
 lives; hello's `doc` 1 then 2, and the page's blind boot), and `b_stream.py`'s (build 63, both roots): `wckill-stream`
 (`coach-stub.py` streaming a long reply through `-fpApiBase`, the WebContent killed while the chat draws it: the
 stand-in sees the stream closed within 2 s of the kill, nothing sent again, the live text gone; then a second question
-streams from the new boot, its coachFetch answered `done` through the real plugin, and lands; the check's detail says
-when the next document started, `newDocument`), and `c_stall.py`'s `wckill-stall` (both roots: the same launch with
+streams from the new boot, its coachFetch answered `done` through the real plugin, and lands; the probe's `newLoad`
+reload after the kill cancelled the one attempt no later than the next document's start, and the close's detail gives
+the reload, the close and the next document in seconds from the kill), and `c_stall.py`'s `wckill-stall` (both roots: the same launch with
 every WebContent process of the simulator held stopped from the kill for 8 s, so the next document cannot start sooner
 and the 2 s bound measures the shell's cancel at the death alone, not the WebContent's restart; it fails on a binary
 that waits for the next document). Under a binary whose status
