@@ -73,7 +73,8 @@ The API's checks the stand-in also makes: an assistant turn with an empty text b
 this stand-in issued must come back in the echo with its signature unchanged (a changed one is the API's 400; a missing
 one is only recorded).
 
-Each record: t, path, key (bool), version, beta, browser, headers (the names, lowercased, sorted; never a value),
+Each record: t, path, key (bool; with key_check set, keyMatches: whether it is that key), version, beta, browser, headers
+(the names, lowercased, sorted; never a value),
 streamKey (the body had a "stream" key; None before the body was read), stream (answered as a stream), model, tools,
 kind (one-shot | question | tool_result), question, results, delay, status, stop, reply, toolUse, thinkingEcho
 (same | changed | missing, on a tool_result round for a tool whose round carried a thinking block), and how it ended:
@@ -381,6 +382,7 @@ class CoachStub:
         self.server = None
         self.thread = None
         self.echo = None          # a function to print each record (the CLI)
+        self.key_check = None     # a key the requests should carry: each record then says keyMatches (a bool, never the key)
 
     # The server
 
@@ -498,6 +500,8 @@ class CoachStub:
                    'version': headers.get('anthropic-version'), 'beta': headers.get('anthropic-beta'),
                    'browser': headers.get('anthropic-dangerous-direct-browser-access'),
                    'headers': sorted({str(n).lower() for n in (names or headers.keys())}), 'streamKey': None, 'stream': False}
+            if self.key_check is not None:
+                rec['keyMatches'] = headers.get('x-api-key') == self.key_check
             self.requests.append(rec)
             plan = {}
             status, body = self._answer(path, headers, raw, rec, plan)
@@ -1396,6 +1400,14 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
     rec, pl = last_rec()
     case('a one-shot asked with the stream key streams its JSON text', rec.get('kind') == 'one-shot' and assemble(read_sse(r['body'])) == pl.get('meant')
          and pl['meant']['content'][0]['text'] == ONE_SHOT, rec)
+    stub.key_check = 'sk-ant-stub-self-test'
+    post('Please stream text now', stream=None)
+    km = stub.requests[-1].get('keyMatches')
+    stub.key_check = 'another'
+    post('Please stream text now', stream=None)
+    case('key_check: a record says whether the key that came is the one expected (a bool), never the key', km is True
+         and stub.requests[-1].get('keyMatches') is False, stub.requests[-2:])
+    stub.key_check = None
     leaked = [i for i, x in enumerate(stub.requests) if 'sk-ant-stub-self-test' in json.dumps(x)]
     case('no record of the %d requests holds the key that came (only key: true)' % len(stub.requests), not leaked
          and all(x.get('key') is True for x in stub.requests), leaked)
