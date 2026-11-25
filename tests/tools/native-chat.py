@@ -1149,8 +1149,9 @@ def stream_off_policy(tabs):
 
 
 def requests_of(stub, question):
-    """The stand-in's records of a question's turn (its question rounds and their tool_result rounds), in order."""
-    return [r for r in stub.requests if r.get('tools') and (r.get('question') or '') == question[:200]]
+    """The stand-in's records of a question's turn (its question rounds and their tool_result rounds), in order: the last
+    user message the page sends starts with the owner's words (as the live scenario reads it)."""
+    return [r for r in stub.requests if r.get('tools') and (r.get('question') or '').startswith(question[:200])]
 
 
 def scen_typing(c):

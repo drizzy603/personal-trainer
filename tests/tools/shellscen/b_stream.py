@@ -90,7 +90,7 @@ def judge(c, s, ev, requests):
     if not c.rep.check(s, 'typing replies are on for the launch (the flag\'s features [stream], the page\'s own test)',
                        sj.get('features') == ['stream'] and sj.get('on') is True, sj):
         return
-    mine = [r for r in requests if r.get('tools') and (r.get('question') or '') == Q[:200]]
+    mine = [r for r in requests if r.get('tools') and (r.get('question') or '').startswith(Q[:200])]
     lv, b = ev.state('live'), ev.state('before')
     words = (ev.first('js', label='words') or {}).get('result') or {}
     c.rep.check(s, 'the turn streamed and the chat drew the reply being written before the kill (a live row, the page\'s live text '
@@ -114,8 +114,8 @@ def judge(c, s, ev, requests):
     gone = [x for x in (a, later) if x is not None]
     c.rep.check(s, 'the live text is gone after the new document\'s start: no live row, nothing loading, the native chat up on the new boot\'s model',
                 len(gone) == 2 and all(not _live(x).get('id') and not _live(x).get('liveId') and _store(x).get('loading') is False
-                                       and shell.coach(x).get('presented') and _store(x).get('boot') == boot1 for x in gone),
-                [{'live': _live(x), 'loading': _store(x).get('loading'), 'boot': _store(x).get('boot'), 'presented': shell.coach(x).get('presented')}
+                                       and shell.coach(x).get('presented') and shell.coach(x).get('boot') == boot1 for x in gone),
+                [{'live': _live(x), 'loading': _store(x).get('loading'), 'boot': shell.coach(x).get('boot'), 'presented': shell.coach(x).get('presented')}
                  for x in gone])
     msgs = ((ev.first('js', label='msgs') or {}).get('result') or {}).get('msgs') or []
     c.rep.fact(s, 'the new document\'s conversation ends %s; the stand-in wrote %s of %s events; the coachFetch answers %s' % (
@@ -151,7 +151,7 @@ def SELF_TEST(case):
     def S(label, t, boot, live=None, loading=False, presented=True, documents=1):
         return {'ev': 'state', 'label': label, 't': t, 'page': {'fp': {'boot': boot}},
                 'shell': {'documents': documents, 'screens': {'coach': {'live': live or {}, 'loading': loading, 'boot': boot},
-                                                              'screens': {'coach': {'presented': presented}}}}}
+                                                              'screens': {'coach': {'presented': presented, 'boot': boot}}}}}
 
     def good():
         ev = [{'ev': 'js', 'label': 'stream', 'result': {'features': ['stream'], 'on': True, 'latch': ''}},
