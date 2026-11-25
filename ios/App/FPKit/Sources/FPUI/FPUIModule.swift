@@ -16,7 +16,10 @@ import FPCore
 ///   (`CoachHeaderView`, the model switch per spec 114), the conversation (`CoachMessageViews`,
 ///   `CoachBlockViews`, `CoachInline`, `CoachEmptyState`), the composer (`CoachComposer`, photos
 ///   prepared by `CoachPhoto` as spec 20's rule says), forwarded toasts and confirms
-///   (`CoachOverlays`). `CoachHost` is what it needs from its host (C7's CoachStore).
+///   (`CoachOverlays`). `CoachHost` is what it needs from its host (C7's CoachStore). Build 63: the conversation's
+///   column (`ChatColumn`) holds only the room under a reply that was written in view, and the chat keeps that reply's
+///   top where it stood on screen at its landing whatever the same model does to the rows above it (F3:
+///   `CoachChatView.Landing.hold`, `keep`).
 /// - `Coach/CoachHomeView.swift`, `Coach/CoachHomeStore.swift` (build 61, plan tasks N7, N8; contract 15.2): the
 ///   native Coach tab's root, which the shell hosts and N draws. `CoachHomeView` draws FPCore's CoachHomeModel (the
 ///   hub's groups of rows, or the connect screen with the key field) and sends `CoachHomeAction`s to its
@@ -58,6 +61,8 @@ import FPCore
 ///   text) and the page's tabs-mode fields, the App's hooks (`openURL`, `openURLOnActive`, `share`, `sceneCycle`), and
 ///   `funnel`, `screenChanged`, `trovoOpen` and `ping` events beside page events with their receipt times.
 ///   `ShellWebView.leftWindowAny` counts a move out of the window in any app state (in Release too: About's `leftAny`).
+///   `ShellWebView.willLoad` (build 63, F1) is told of every new main-frame load asked through WKWebView's API before
+///   WebKit takes it; ShellBridge then cancels the coachFetch attempts in flight, unanswered (ShellProbe's `newLoad`).
 /// - The native Coach tab wired (build 61, H10; contract 15.2): ScreenHost keeps one `CoachHomeStore` per binding (`home`)
 ///   and hosts N's `CoachHomeRoot` on it once, as the Coach stack's root: `present("coachHome")` on the store's model
 ///   puts it there through the root's `setHome` (StackState's `setHome`, `setWeb`, `setResume` and the first frame's

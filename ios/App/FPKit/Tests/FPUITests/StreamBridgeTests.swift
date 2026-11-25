@@ -48,11 +48,15 @@ final class ScriptedTransport: CoachTransport {
     var openKeys: [String] { open.sorted() }
 }
 
-/// What one coachFetch's callback heard: every answer the plugin would resolve, and whether each was the final one.
+/// What one coachFetch's callback heard: every answer the plugin would resolve, and whether each was the final one;
+/// `released`: the times the shell ended the call with no answer (a `CancellationError`, which the plugin turns into a
+/// release of the stored call and nothing for the page), `rejected` any other failure (the plugin would answer it as a
+/// refusal).
 @MainActor
 final class Heard {
     var answers: [[String: Any]] = []
     var finals: [Bool] = []
+    var released = 0
     var rejected = 0
     var last: [String: Any]? { answers.last }
     var summary: String {
@@ -252,6 +256,73 @@ final class StreamBridgeTests: XCTestCase {
         guard case .failure = await message(again, "reset", ["screen": "streams"]) else { return XCTFail("reset streams") }
     }
 
+    /// Round D, C-5: the shell's log text for typing replies' state names each why as the status does, with what it
+    /// means (the OS with its version and the iOS it needs), and About's reset says what it did: a stream verdict
+    /// cleared (and typing replies on, or still off for the reason left), or nothing to reset.
+    func testTheShellsLinesForTypingRepliesSayWhyAndWhatAResetDid() async throws {
+        XCTAssertEqual(ShellBridge.describeStream(nil, os: 27), "on")
+        XCTAssertEqual(ShellBridge.describeStream(.os, os: 17), "off (os: iOS 17, needs 18 or later)")
+        XCTAssertEqual(ShellBridge.describeStream(.os, os: 16), "off (os: iOS 16, needs 18 or later)")
+        XCTAssertEqual(ShellBridge.describeStream(.policy, os: 27), "off (policy: the policy file's screens.stream is off)")
+        XCTAssertEqual(ShellBridge.describeStream(.crashes, os: 27), "off (crashes: a crash verdict for this shell and page build)")
+        XCTAssertEqual(ShellBridge.describeStream(.unavailable, os: 27), "off (unavailable: no stream transport in this binary)")
+        let b0 = bridge63()
+        b0.osMajor = { 17 }
+        XCTAssertEqual(b0.describeStream(.os), "off (os: iOS 17, needs 18 or later)", "the bridge's reads this iPhone's iOS")
+
+        func reset(_ b: ShellBridge, _ screen: String) async throws -> String? {
+            _ = try await message(b, "reset", ["screen": screen]).get()
+            return b.lastResetLine
+        }
+        let head = "shell: reset stream (Settings > About): "
+        // iOS 17 with a stream verdict: the verdict goes, typing replies stay off for the OS; then nothing to reset
+        try leftOpen()
+        let old = bridge63()
+        old.osMajor = { 17 }
+        install(old)
+        var line = try await reset(old, "stream")
+        XCTAssertEqual(line, head + "the crash verdict is cleared; typing replies stay off (os: iOS 17, needs 18 or later)")
+        XCTAssertTrue(ShellBridge.loadBook(folder: folder, defaults: defaults).disabled.isEmpty, "the verdict is gone")
+        line = try await reset(old, "stream")
+        XCTAssertEqual(line, head + "nothing to reset; typing replies stay off (os: iOS 17, needs 18 or later)")
+        // iOS 27 with a verdict: cleared, on from the next document; again: nothing to reset, on
+        try leftOpen()
+        let now = bridge63()
+        install(now)
+        line = try await reset(now, "stream")
+        XCTAssertEqual(line, head + "the crash verdict is cleared; typing replies on from the next document")
+        line = try await reset(now, "stream")
+        XCTAssertEqual(line, head + "nothing to reset; typing replies stay on")
+        // a verdict under a policy file that turns typing off: cleared, still off for the policy
+        try leftOpen()
+        let policy = bridge63(policy: { Policy(screens: ["stream": .off]) })
+        install(policy)
+        line = try await reset(policy, "stream")
+        XCTAssertEqual(line, head + "the crash verdict is cleared; typing replies stay off (policy: the policy file's screens.stream is off)")
+        // no transport: nothing to reset, off for it
+        let none = bridge63(noTransport: true)
+        install(none, page: "P2")
+        line = try await reset(none, "stream")
+        XCTAssertEqual(line, head + "nothing to reset; typing replies stay off (unavailable: no stream transport in this binary)")
+        // the Coach's Try again (reset coach) clears a stream verdict too, and says so; without one it says what it did before
+        try leftOpen()
+        let coach = bridge63()
+        install(coach)
+        line = try await reset(coach, "coach")
+        XCTAssertEqual(line, "shell: the owner turned coach back on (Settings > About): from the next document; "
+                       + "typing replies' crash verdict is cleared too, typing replies on")
+        line = try await reset(coach, "coach")
+        XCTAssertEqual(line, "shell: the owner turned coach back on (Settings > About): from the next document")
+        // the Coach tab's own reset leaves a stream verdict, and its line says nothing of typing replies
+        try leftOpen()
+        let home = bridge63()
+        install(home)
+        line = try await reset(home, "coachHome")
+        XCTAssertEqual(line, "shell: the owner turned coachHome back on (Settings > About): from the next document")
+        let s = try await streamStatus(home)
+        XCTAssertEqual(s["why"] as? String, "crashes", "the stream verdict stands")
+    }
+
     /// About's Try again for the Coach (its reset of `coach`) clears a stream verdict too (DESIGN D8).
     func testTheCoachsTryAgainClearsAStreamVerdict() async throws {
         try leftOpen()
@@ -325,6 +396,8 @@ final class StreamBridgeTests: XCTestCase {
             case .success(let v):
                 h.answers.append(v)
                 h.finals.append(final)
+            case .failure(let e) where e is CancellationError && final:
+                h.released += 1
             case .failure:
                 h.rejected += 1
             }
@@ -503,6 +576,7 @@ final class StreamBridgeTests: XCTestCase {
         try await linked(b, boot: "b2")
         XCTAssertEqual(t.cancelled, ["b1/a1"])
         XCTAssertEqual(h1.finals, [false], "unanswered: no final answer goes into the next document")
+        XCTAssertEqual(h1.released, 1, "its stored call released (N-R4)")
         t.late(0, .done(id: "a1", status: 200, headers: [:], body: "{}"))
         XCTAssertEqual(h1.answers.count, 1)
         refused(fetch(b, options(id: "a9")), "stale", "a call of the document that went")
@@ -513,6 +587,7 @@ final class StreamBridgeTests: XCTestCase {
         XCTAssertEqual(t.cancelled, ["b1/a1", "b2/a2"])
         t.late(1, .live(id: "a2", seq: 1, texts: ["late"]))
         XCTAssertTrue(h2.answers.isEmpty, "nothing answered into the new document")
+        XCTAssertEqual(h2.released, 1, "its stored call released")
         refused(fetch(b, options(id: "a3", boot: "b2")), "stale", "before the new document's hello")
         // the binding's end (the scene went)
         try await linked(b, boot: "b3")
@@ -521,8 +596,86 @@ final class StreamBridgeTests: XCTestCase {
         XCTAssertEqual(t.cancelled, ["b1/a1", "b2/a2", "b3/a4"])
         t.late(2, .done(id: "a4", status: 200, headers: [:], body: "{}"))
         XCTAssertTrue(h3.answers.isEmpty)
+        XCTAssertEqual(h3.released, 1, "its stored call released")
+        XCTAssertEqual([h1.rejected, h2.rejected, h3.rejected], [0, 0, 0], "a release is no refusal")
         XCTAssertTrue(t.openKeys.isEmpty)
         refused(fetch(b, options(id: "a5", boot: "b3")), "stale", "after the binding went")
+    }
+
+    /// F1 (DESIGN section 8, round D; D7's fourth trigger): a new main-frame load asked of the shell's web view through
+    /// its API (Capacitor's `reload()` at a WebContent's death, the store's Put back) ends the document's attempts at
+    /// once, before WebKit starts the load: the transport hears the cancel in the same turn as the reload, the page hears
+    /// nothing (its stored call is released), and nothing else of the link moves then. The next document's start finds
+    /// nothing left to cancel; its own coachFetch is taken and answered. With nothing in flight a load does nothing; in
+    /// the background the same.
+    func testANewPageAskedOfTheWebViewCancelsItsAttemptsAtOnceAndAnswersNothing() async throws {
+        // the stand-in page from a scheme of the test's own, so the reloads load it again from here (nothing leaves the test)
+        let pages = PageScheme()
+        pages.pages = ["/index.html": PageLinkTests.page]
+        let sw = ShellWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: pages.configuration())
+        webView = sw
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t)
+        install(b)
+        sw.load(URLRequest(url: PageScheme.url("/index.html")))   // a load told with nothing in flight (the launch's first)
+        try await waitForPage(b, after: 0)
+        XCTAssertTrue(t.cancelled.isEmpty, "the first load cancels nothing")
+        try await linked(b)
+        let binding = try XCTUnwrap(b.binding)
+        let h = fetch(b, options())
+        t.answer(0, .live(id: "a1", seq: 1, texts: ["Hel"]))
+        let link = binding.link, documents = binding.documents
+        XCTAssertNotNil(sw.reload(), "WebKit's own navigation comes back")
+        // the same turn: no await between the reload and these reads
+        XCTAssertEqual(t.cancelled, ["b1/a1"], "the request is cancelled at the reload, not at the next document's start")
+        XCTAssertTrue(binding.attempts.isEmpty)
+        XCTAssertEqual(h.finals, [false], "the page hears nothing: no final answer")
+        XCTAssertEqual(h.released, 1, "its stored call is released")
+        XCTAssertEqual(h.rejected, 0)
+        XCTAssertEqual(binding.link, link, "nothing of the link moved at the announce: no document gone, no hello, the same link")
+        XCTAssertEqual(binding.documents, documents, "no document counted")
+        t.late(0, .done(id: "a1", status: 200, headers: [:], body: "{}"))
+        XCTAssertEqual(h.answers.count, 1, "nothing after the cancel")
+        // the new document: its start finds nothing to cancel, its hello links it, its coachFetch is taken and answered
+        try await waitForPage(b, after: documents)
+        XCTAssertEqual(t.cancelled, ["b1/a1"], "the next document's start cancelled nothing more")
+        XCTAssertEqual(h.answers.count, 1)
+        try await linked(b, boot: "b2")
+        let h2 = fetch(b, options(id: "a2", boot: "b2"))
+        XCTAssertEqual(t.started.map(\.key), ["b1/a1", "b2/a2"])
+        t.answer(1, .live(id: "a2", seq: 1, texts: ["Hi"]))
+        t.answer(1, .done(id: "a2", status: 200, headers: ["content-type": "application/json"], body: #"{"id":"msg_2"}"#))
+        XCTAssertEqual(h2.finals, [false, true])
+        XCTAssertEqual(h2.last?["t"] as? String, "done")
+        XCTAssertEqual(h2.released, 0)
+        // nothing in flight: a load does nothing
+        let afterDocs = binding.documents
+        XCTAssertNotNil(sw.reloadFromOrigin())
+        XCTAssertEqual(t.cancelled, ["b1/a1"], "nothing open, nothing cancelled")
+        XCTAssertEqual(h2.answers.count, 2)
+        try await waitForPage(b, after: afterDocs)
+        // in the background: the same (the announce reads no app state)
+        try await linked(b, boot: "b3")
+        _ = b.binding?.link.setForeground(false, at: Date())
+        let h3 = fetch(b, options(id: "a3", boot: "b3"))
+        let backLink = try XCTUnwrap(b.binding).link
+        sw.load(URLRequest(url: PageScheme.url("/index.html")))
+        XCTAssertEqual(t.cancelled, ["b1/a1", "b3/a3"], "cancelled at the load while the app is in the background")
+        XCTAssertEqual(h3.finals, [], "unanswered")
+        XCTAssertEqual(h3.released, 1)
+        XCTAssertEqual(b.binding?.link, backLink, "the link unmoved")
+        XCTAssertEqual(Set(pages.asked), ["/index.html"], "every document came from the test's own scheme")
+    }
+
+    /// Waits until a document after the binding's `after`th has started and the stand-in page is up.
+    func waitForPage(_ b: ShellBridge, after: Int) async throws {
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            if (b.binding?.documents ?? 0) > after, !webView.isLoading,
+               (try? await webView.evaluateJavaScript("typeof window.FPScreens")) as? String == "object" { return }
+        }
+        XCTFail("no new document after the \(after)th")
     }
 
     /// D8: the policy file is read at every coachFetch. Turned off, the next call is refused `off` before any request,

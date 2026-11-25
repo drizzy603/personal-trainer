@@ -346,10 +346,12 @@ final class CoachLiveTests: XCTestCase {
         func land(atEnd: Bool, pinned: Bool, _ m: CoachModel, lastLive: String?, unscrolled: Bool = false) -> CoachChatView.Landing {
             CoachChatView.landing(atEnd: atEnd, pinned: pinned, from: from, model: m, unscrolled: unscrolled, lastLive: lastLive)
         }
-        // the reply that lands is the one that was being written: nothing moves, wherever the reader is
-        XCTAssertEqual(land(atEnd: true, pinned: false, landed, lastLive: LiveFixtures.reply), .stay, "following the end")
-        XCTAssertEqual(land(atEnd: false, pinned: false, landed, lastLive: LiveFixtures.reply), .stay, "its start pinned, or scrolled away")
-        XCTAssertEqual(land(atEnd: false, pinned: true, landed, lastLive: LiveFixtures.reply), .stay, "even inside an owner's action's window")
+        // the reply that lands is the one that was being written: it stays where it stood on screen, wherever the reader
+        // is (F3: its own mark is what stays, not the offset, so rows above it that change with it move nothing under them)
+        let hold = CoachChatView.Landing.hold("mark-reply-" + LiveFixtures.reply)
+        XCTAssertEqual(land(atEnd: true, pinned: false, landed, lastLive: LiveFixtures.reply), hold, "following the end")
+        XCTAssertEqual(land(atEnd: false, pinned: false, landed, lastLive: LiveFixtures.reply), hold, "its start pinned, or scrolled away")
+        XCTAssertEqual(land(atEnd: false, pinned: true, landed, lastLive: LiveFixtures.reply), hold, "even inside an owner's action's window")
         // its words were taken back, or none were shown: it lands as a reply always has
         XCTAssertEqual(land(atEnd: true, pinned: false, landed, lastLive: nil), .turn("mark-turn-m11.g"))
         XCTAssertEqual(land(atEnd: false, pinned: false, landed, lastLive: nil), .stay)
@@ -482,6 +484,61 @@ final class CoachLiveTests: XCTestCase {
         XCTAssertEqual(CoachChatView.growth(loading: true, unscrolled: false, before: left, now: second), .reply)
         XCTAssertEqual(CoachChatView.growth(loading: true, unscrolled: false, before: first, now: second), .stay,
                        "against the stale measure the reader would look scrolled away (why `after` is kept)")
+    }
+
+    /// F3 (DESIGN section 8, round D): the model that lands the reply written in view can change the rows above it (the
+    /// page's cap drops the oldest message, the earlier reply's PLAN CHANGES card goes, a day's divider comes). `keep`
+    /// reads what they gained or lost from the reply's place in the conversation (no scroll changes it), puts the reply's
+    /// mark back where it stood on screen and hands the growth rule the conversation before the change as it would have
+    /// stood with those rows already changed, so the rule judges only what came under the reply.
+    func testTheLandingKeepsTheReplysTopWhateverTheRowsAboveItDid() throws {
+        // the reply's mark 1900 from the conversation's top, the conversation 2000 tall, the reader at its end
+        let live = Scroller(height: 2000, offset: 1400, viewport: 600, markTop: 1900).measure
+        XCTAssertEqual(live.markInContent ?? -1, 1900, accuracy: 0.01)
+        func landed(above: CGFloat, below: CGFloat) -> ChatScroll {
+            // the offset as UIKit kept it; the room under the reply held, plus what came under it
+            Scroller(height: 2000 + above + below, offset: 1400, viewport: 600, markTop: 1900 + above).measure
+        }
+        // the oldest message (318 pt) dropped as the reply lands, nothing under it: the mark is put back 318 pt lower
+        let drop = try XCTUnwrap(CoachChatView.keep(before: live, now: landed(above: -318, below: 0)))
+        XCTAssertEqual(drop.above, -318, accuracy: 0.01)
+        XCTAssertEqual(drop.by, -318, accuracy: 0.01, "kept, it would stand 318 pt higher")
+        XCTAssertEqual(drop.kept, ChatScroll(end: 600, height: 1682, mark: 500, viewport: 600), "the reply's top and the end where they stood")
+        XCTAssertEqual(drop.judged.height, 1682)
+        XCTAssertEqual(CoachChatView.growth(loading: true, unscrolled: false, before: drop.judged, now: drop.kept), .stay,
+                       "nothing came under the reply: nothing more moves")
+        // ... with PLAN CHANGES (260 pt) under it: judged by those 260 pt alone, the card is brought into view (F-H)
+        let card = try XCTUnwrap(CoachChatView.keep(before: live, now: landed(above: -318, below: 260)))
+        XCTAssertEqual(CoachChatView.growth(loading: true, unscrolled: false, before: card.judged, now: card.kept), .reply)
+        XCTAssertEqual(CoachChatView.after(.reply, now: card.kept).mark ?? -1, 500 - 260, accuracy: 0.01,
+                       "the reply's start goes up by what came under it, not by what went above it")
+        // the earlier reply's card retired (-260) as the same card comes under the reply (+260): the conversation's height
+        // is what it was, and still the card under the reply is brought into view
+        let swap = try XCTUnwrap(CoachChatView.keep(before: live, now: landed(above: -260, below: 260)))
+        XCTAssertEqual(swap.kept.height, live.height)
+        XCTAssertEqual(CoachChatView.growth(loading: true, unscrolled: false, before: live, now: swap.kept), .stay,
+                       "judged on the whole height, the card would stay below the screen")
+        XCTAssertEqual(CoachChatView.growth(loading: true, unscrolled: false, before: swap.judged, now: swap.kept), .reply)
+        // a row added above (a day's divider, 30 pt): put back 30 pt higher
+        let added = try XCTUnwrap(CoachChatView.keep(before: live, now: landed(above: 30, below: 0)))
+        XCTAssertEqual(added.by, 30, accuracy: 0.01)
+        XCTAssertEqual(added.kept.mark ?? -1, 500, accuracy: 0.01)
+        // the chat's own scroll already made (the offset moved by what went above): nothing to put back
+        var made = Scroller(height: 1682, offset: 1082, viewport: 600, markTop: 1582)
+        let done = try XCTUnwrap(CoachChatView.keep(before: live, now: made.measure))
+        XCTAssertEqual(done.by, 0, accuracy: 0.01)
+        XCTAssertEqual(done.above, -318, accuracy: 0.01)
+        // a scroll alone changes nothing above the reply
+        made.offset -= 120
+        XCTAssertEqual(try XCTUnwrap(CoachChatView.keep(before: done.kept, now: made.measure)).above, 0, accuracy: 0.01)
+        // no mark measured on either side: nothing to keep
+        XCTAssertNil(CoachChatView.keep(before: Scroller(height: 2000, offset: 1400, viewport: 600, markTop: nil).measure, now: live))
+        XCTAssertNil(CoachChatView.keep(before: live, now: Scroller(height: 2000, offset: 1400, viewport: 600, markTop: nil).measure))
+        // the scroll that puts a mark's top y from the scroll view's top aligns the same fraction of the mark and the view
+        XCTAssertEqual(CoachChatView.keepAnchor(y: 0, viewport: 600, height: 12), UnitPoint(x: 0, y: 0))
+        XCTAssertEqual(CoachChatView.keepAnchor(y: 294, viewport: 600, height: 12), UnitPoint(x: 0, y: 0.5))
+        XCTAssertEqual(CoachChatView.keepAnchor(y: -588, viewport: 600, height: 12), UnitPoint(x: 0, y: -1), "above the screen too")
+        XCTAssertNil(CoachChatView.keepAnchor(y: 10, viewport: 12, height: 12), "no room to align in")
     }
 }
 #endif
@@ -830,6 +887,274 @@ final class ChatLiveScrollTests: XCTestCase {
         XCTAssertTrue(store.apply(try LiveFixtures.landed(rev: next(), lines(2))))
         try await settle()
         XCTAssertEqual(try place().endGap, 0, accuracy: 1, "a short reply that was not written in view ends above the composer")
+    }
+
+    // MARK: F3: the rows above the reply change in the model that lands it
+
+    /// Every frame the screen drew from `start()` to `stop()` (a display link's): where the chat last measured the reply's
+    /// mark, so a landing that showed the reply out of its place for one frame before the chat put it back is seen.
+    @MainActor
+    private final class Frames: NSObject {
+        private var link: CADisplayLink?
+        private let read: @MainActor () -> CGFloat?
+        private(set) var marks: [CGFloat] = []
+
+        init(_ read: @escaping @MainActor () -> CGFloat?) { self.read = read }
+
+        func start() {
+            let l = CADisplayLink(target: self, selector: #selector(tick))
+            l.add(to: .main, forMode: .common)
+            link = l
+        }
+
+        func stop() {
+            link?.invalidate()
+            link = nil
+        }
+
+        @objc private func tick() {
+            if let m = read() { marks.append(m) }
+        }
+    }
+
+    /// The Heavyweight turn with a long coach reply at its head, opening the conversation's first day: the oldest message,
+    /// which a chat at the page's cap of 60 drops in the model that lands the reply (saveCoachHistory keeps the newest 60).
+    private func turnAtTheCap(running: [Pill] = []) throws -> CoachModel {
+        var m = try LiveFixtures.turn(rev: next(), running: running)
+        let oldest = LiveFixtures.entry("m0.g", lines(10), day: m.messages.first?.day)
+        m.messages[0].day = nil
+        m.messages.insert(oldest, at: 0)
+        return m
+    }
+
+    /// The page's model as it drops the oldest message: the next one opens the conversation, and its day with it.
+    private static func dropTheOldest(_ m: inout CoachModel) {
+        let day = m.messages.first?.day
+        m.messages.removeFirst()
+        m.messages[0].day = day
+    }
+
+    /// The fixture's PLAN CHANGES card (m8.g's pills and ledger).
+    private func card() throws -> Message {
+        try XCTUnwrap(try CoachFixtures.model("heavyweight-chat").messages.first { $0.ledger != nil })
+    }
+
+    /// The model that lands the reply of `n` lines written in view over `turn` (with PLAN CHANGES under it when `card`), the
+    /// rows above it changed by `change` in the same model.
+    private func landing(over turn: CoachModel, _ n: Int, card: Bool = false, _ change: (inout CoachModel) -> Void) throws -> CoachModel {
+        var m = turn
+        m.rev = next()
+        m.loading = false
+        m.liveId = nil
+        m.running = []
+        var reply = LiveFixtures.entry(lines(n))
+        if card {
+            let c = try self.card()
+            reply.pills = c.pills
+            reply.ledger = c.ledger
+        }
+        m.messages.append(reply)
+        change(&m)
+        return m
+    }
+
+    /// Where the reply's top and the conversation's end stand, the reader `how` (short: at the end with the reply's top
+    /// below the header; pinned: a reply longer than the screen, its start under the header; readsOn: at the end of such a
+    /// reply, its start above the screen; scrolledUp: reading the conversation above the reply, which is below the screen).
+    private enum Reader { case short, pinned, readsOn, scrolledUp }
+
+    /// A turn opens over `turn` and its reply is written in view until the reader stands `how`. Returns the place and the
+    /// reply's lines.
+    private func written(over turn: CoachModel, _ how: Reader) async throws -> (Place, Int) {
+        XCTAssertTrue(store.apply(turn))
+        try await settle()
+        let opened = try place()
+        XCTAssertEqual(opened.endGap, 0, accuracy: 1, "the chat opens at its end: \(opened)")
+        var n = 3
+        var p = try await write(lines(n))
+        switch how {
+        case .short:
+            XCTAssertEqual(p.endGap, 0, accuracy: 1, "\(p)")
+            XCTAssertGreaterThan(try XCTUnwrap(p.mark), 100, "the reply's top well below the header: \(p)")
+        case .scrolledUp:
+            try drag(to: p.offset - 700)
+            try await settle()
+            p = try place()
+            XCTAssertGreaterThan(try XCTUnwrap(p.mark), p.viewport, "the reply below the screen: \(p)")
+        case .pinned, .readsOn:
+            while p.endGap < 200, n < 60 {
+                n += 4
+                p = try await write(lines(n))
+            }
+            XCTAssertEqual(try XCTUnwrap(p.mark), 0, accuracy: 1, "its start pinned under the header: \(p)")
+            XCTAssertGreaterThan(p.endGap, 200, "\(p)")
+            if how == .readsOn {
+                try drag(to: p.offset + p.endGap)
+                try await settle()
+                p = try place()
+                XCTAssertEqual(p.endGap, 0, accuracy: 1, "\(p)")
+                XCTAssertLessThan(try XCTUnwrap(p.mark), -200, "its start above the screen: \(p)")
+            }
+        }
+        return (p, n)
+    }
+
+    /// Lands `landed` and returns where the chat stands once settled, and every mark a frame showed meanwhile.
+    private func land(_ landed: CoachModel) async throws -> (Place, [CGFloat]) {
+        let frames = Frames { [weak store] in store?.live.scroll?.mark }
+        frames.start()
+        XCTAssertTrue(store.apply(landed))
+        try await settle()
+        frames.stop()
+        return (try place(), frames.marks)
+    }
+
+    /// The reply's top stands where it stood before its landing, within 1 pt (the scroll view's offset and the mark's frame
+    /// are each rounded to the screen's pixels, a third of a point at 3x, and the scroll that puts it back is aligned by a
+    /// fraction of the mark), in the settled chat and in every frame drawn on the way; the conversation's end stands where it
+    /// stood (nothing came under the reply, whose room is held); and the offset moved by exactly what the rows above it
+    /// gained or lost, which is the conversation's change of height (`moved`, more than a few points, so the case
+    /// changed something).
+    private func checkTheReplyStood(live: Place, landed p: Place, frames: [CGFloat], moved: ClosedRange<CGFloat>,
+                                    file: StaticString = #filePath, line: UInt = #line) throws {
+        let mark = try XCTUnwrap(live.mark, file: file, line: line)
+        XCTAssertEqual(try XCTUnwrap(p.mark, file: file, line: line), mark, accuracy: 1, "the reply's top did not move: \(p) after \(live)",
+                       file: file, line: line)
+        XCTAssertEqual(p.endGap, live.endGap, accuracy: 1, "nor the conversation's end: \(p) after \(live)", file: file, line: line)
+        let above = p.height - live.height
+        XCTAssertTrue(moved.contains(above), "the rows above the reply changed by \(above) pt: \(p) after \(live)", file: file, line: line)
+        XCTAssertEqual(p.offset - live.offset, above, accuracy: 1, "the scroll view moved by what they gained or lost: \(p) after \(live)",
+                       file: file, line: line)
+        let off = frames.filter { abs($0 - mark) > 1 }
+        XCTAssertTrue(off.isEmpty, "every frame drawn showed the reply's top at \(mark): \(off.prefix(6)) of \(frames.count) frames",
+                      file: file, line: line)
+    }
+
+    /// F-H once the reply's top is kept (F3): what came under the reply is brought into view for a reader who was at the
+    /// end by min(mark, what came under it), whatever the rows above it gained or lost, and no frame shows the reply's top
+    /// outside the way from where it stood to where it goes.
+    private func checkTheCardCameUnderTheReply(live: Place, landed p: Place, frames: [CGFloat], file: StaticString = #filePath, line: UInt = #line) throws {
+        let mark = try XCTUnwrap(live.mark, file: file, line: line)
+        let now = try XCTUnwrap(p.mark, file: file, line: line)
+        // what lies under the reply's top, read where no scroll changes it (end less mark)
+        let came = (p.endGap - now) - (live.endGap - mark)
+        XCTAssertGreaterThan(came, 60, "the card is taller than the dots: \(p) after \(live)", file: file, line: line)
+        let up = min(mark, came)
+        XCTAssertEqual(now, mark - up, accuracy: 1, "scrolled up by min(mark \(Int(mark)), came \(Int(came))): \(p) after \(live)",
+                       file: file, line: line)
+        XCTAssertGreaterThanOrEqual(now, -1, "never above the header: \(p)", file: file, line: line)
+        XCTAssertEqual(p.endGap, came - up, accuracy: 1, "what is still below the screen: \(p)", file: file, line: line)
+        let off = frames.filter { $0 < now - 1 || $0 > mark + 1 }
+        XCTAssertTrue(off.isEmpty, "every frame showed the reply's top between \(now) and \(mark): \(off.prefix(6)) of \(frames.count) frames",
+                      file: file, line: line)
+    }
+
+    /// With PLAN CHANGES under the reply nothing needs holding (the card is taller than the dots were): the landed
+    /// conversation is as tall as the same model drawn by another document, which holds nothing (a new boot: the store
+    /// forgets the reply written in view). A hold of the rows above the reply too would leave the room they lost as blank
+    /// space under the card, and that room would read as what came under the reply.
+    private func checkNothingIsHeldUnderTheCard(_ p: Place, _ landed: CoachModel, file: StaticString = #filePath, line: UInt = #line) async throws {
+        var other = landed
+        other.boot = "b2"
+        other.rev = next()
+        XCTAssertTrue(store.apply(other), file: file, line: line)
+        try await settle()
+        XCTAssertNil(store.lastLiveID, file: file, line: line)
+        let unheld = try place(file: file, line: line)
+        XCTAssertEqual(p.height, unheld.height, accuracy: 1, "no blank room under the card: \(p); with nothing held \(unheld)", file: file, line: line)
+    }
+
+    /// (a) The case lane T found on the simulator (318 pt there): at the page's cap the oldest message goes in the model that
+    /// lands the reply. The reply's top below the header, the end in view.
+    func testAReplyThatLandsAsTheOldestMessageGoesStaysWhereItStood() async throws {
+        let turn = try turnAtTheCap()
+        let (live, n) = try await written(over: turn, .short)
+        let (p, frames) = try await land(try landing(over: turn, n, Self.dropTheOldest))
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: -600 ... -150)
+    }
+
+    /// (a) The same with the reply's start pinned under the header (lane T's own state: markY 0, the end 74 pt below).
+    func testAPinnedReplyThatLandsAsTheOldestMessageGoesStaysWhereItStood() async throws {
+        let turn = try turnAtTheCap()
+        let (live, n) = try await written(over: turn, .pinned)
+        let (p, frames) = try await land(try landing(over: turn, n, Self.dropTheOldest))
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: -600 ... -150)
+    }
+
+    /// (a) The reader reads on at the end of a reply longer than the screen, its start above the screen: what they read
+    /// stays where they have it.
+    func testAReaderAtTheEndOfALongReplyKeepsTheirPlaceAsTheOldestMessageGoes() async throws {
+        let turn = try turnAtTheCap()
+        let (live, n) = try await written(over: turn, .readsOn)
+        let (p, frames) = try await land(try landing(over: turn, n, Self.dropTheOldest))
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: -600 ... -150)
+    }
+
+    /// (a) The reader reads the conversation above the reply, the reply below the screen: the rows they read, under the
+    /// message that goes, stay where they have them.
+    func testAReaderWhoScrolledUpKeepsTheirPlaceAsTheOldestMessageGoes() async throws {
+        let turn = try turnAtTheCap()
+        let (live, n) = try await written(over: turn, .scrolledUp)
+        let (p, frames) = try await land(try landing(over: turn, n, Self.dropTheOldest))
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: -600 ... -150)
+    }
+
+    /// (a) With PLAN CHANGES under the reply in the same model: the card comes into view as F-H wants.
+    func testPlanChangesThatLandAsTheOldestMessageGoesComeIntoViewAsFarAsTheRepliesStartStays() async throws {
+        let turn = try turnAtTheCap(running: [Pill(label: "Updated your programme", ok: true)])
+        let (live, n) = try await written(over: turn, .short)
+        let landed = try landing(over: turn, n, card: true, Self.dropTheOldest)
+        let (p, frames) = try await land(landed)
+        try checkTheCardCameUnderTheReply(live: live, landed: p, frames: frames)
+        try await checkNothingIsHeldUnderTheCard(p, landed)
+    }
+
+    /// (b) An earlier row gets shorter: the reply changed the programme, so PLAN CHANGES leaves the earlier reply (m8.g)
+    /// for this one (the page's _lastPlanMsg). Under a reply whose start is pinned, nothing came into view to move it.
+    func testAPinnedReplyStaysWhereItStoodWhenTheEarlierRepliesCardGoes() async throws {
+        let turn = try LiveFixtures.turn(rev: next(), running: [Pill(label: "Updated your programme", ok: true)])
+        let (live, n) = try await written(over: turn, .pinned)
+        let (p, frames) = try await land(try landing(over: turn, n) { m in
+            m.messages[m.messages.firstIndex { $0.id == "m8.g" }!].ledger = nil
+        })
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: -600 ... -60)
+    }
+
+    /// (b) The card moves from the earlier reply to the one that lands, under a reply whose top is below the header: the
+    /// conversation keeps about its height, and the card under the reply still comes into view.
+    func testPlanChangesThatMoveToTheReplyThatLandsComeIntoView() async throws {
+        let turn = try LiveFixtures.turn(rev: next(), running: [Pill(label: "Updated your programme", ok: true)])
+        let (live, n) = try await written(over: turn, .short)
+        let landed = try landing(over: turn, n, card: true) { m in m.messages[m.messages.firstIndex { $0.id == "m8.g" }!].ledger = nil }
+        let (p, frames) = try await land(landed)
+        try checkTheCardCameUnderTheReply(live: live, landed: p, frames: frames)
+        try await checkNothingIsHeldUnderTheCard(p, landed)
+    }
+
+    /// (c) A row is added above the reply (a day's divider over the owner's question) in the model that lands it.
+    func testAReplyStaysWhereItStoodWhenARowIsAddedAboveIt() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .short)
+        let (p, frames) = try await land(try landing(over: turn, n) { m in m.messages[m.messages.count - 2].day = "Today" })
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: 10 ... 80)
+    }
+
+    /// (c) The same under a pinned reply.
+    func testAPinnedReplyStaysWhereItStoodWhenARowIsAddedAboveIt() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .pinned)
+        let (p, frames) = try await land(try landing(over: turn, n) { m in m.messages[m.messages.count - 2].day = "Today" })
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: 10 ... 80)
+    }
+
+    /// (c) The same with PLAN CHANGES under the reply.
+    func testPlanChangesThatLandUnderAReplyWithARowAddedAboveItComeIntoView() async throws {
+        let turn = try LiveFixtures.turn(rev: next(), running: [Pill(label: "Updated your programme", ok: true)])
+        let (live, n) = try await written(over: turn, .short)
+        let landed = try landing(over: turn, n, card: true) { m in m.messages[m.messages.count - 2].day = "Today" }
+        let (p, frames) = try await land(landed)
+        try checkTheCardCameUnderTheReply(live: live, landed: p, frames: frames)
+        try await checkNothingIsHeldUnderTheCard(p, landed)
     }
 }
 #endif

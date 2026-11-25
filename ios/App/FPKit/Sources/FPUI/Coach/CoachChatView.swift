@@ -93,8 +93,8 @@ public struct CoachChatView: View {
     /// Where the scroll view stood at its last measure (build 63): what a change of the conversation's height is judged
     /// against. A reference, so a measure never draws the chat again.
     @State private var watch = ScrollWatch()
-    /// The conversation's height while the reply was being written, held where it lands (build 63).
-    @State private var held = HeldHeight.Box()
+    /// The room under the reply while it was being written, held where it lands (build 63).
+    @State private var held = ChatColumn.Box()
     @FocusState private var focused: Bool
 
     public init(model: CoachModel, host: CoachHost, toast: Binding<ToastRequest?> = .constant(nil),
@@ -176,19 +176,18 @@ public struct CoachChatView: View {
 
     @ViewBuilder private func conversation(theme t: RoomTheme, gutter: CGFloat, column: CGFloat) -> some View {
         let owner = ownerHost
-        let rows = VStack(spacing: 0) {
+        // a reply that was being written has just landed (build 63): the column keeps the room it had with the dots
+        // under the reply until the conversation's next change, so the dots going moves nothing for a reader at the end
+        let holding = Self.holds(model: model, lastLive: host.live?.lastID)
+        let content = VStack(spacing: 0) {
             if model.messages.isEmpty, let empty = model.empty, !model.intake {
                 CoachEmptyStateView(empty: empty, send: owner.send)
             } else {
-                MessageColumn(model: model, columnWidth: column, host: owner)
+                MessageColumn(model: model, columnWidth: column, host: owner, held: held, holding: holding)
             }
         }
         .padding(.horizontal, gutter)
         .padding(.top, t.px(16))
-        // a reply that was being written has just landed (build 63): the conversation keeps the height it had with the
-        // dots under the reply until its next change, so the dots going moves nothing for a reader at the end
-        let holding = Self.holds(model: model, lastLive: host.live?.lastID)
-        let content = HeldHeight(box: held, holding: holding) { rows }
         if options.unscrolled {
             VStack(spacing: 0) {
                 content
@@ -249,6 +248,9 @@ public struct CoachChatView: View {
         case end
         /// A reply landed: it opens at its question, this scroll mark 12 pt under the header.
         case turn(String)
+        /// The reply that was written in view landed (build 63): its mark, the reply's top, stays where it stood on
+        /// screen, whatever the same change did to the rows above it (F3).
+        case hold(String)
     }
 
     /// A reply that lands while the reader is at the end opens at its start: the owner's question
@@ -261,12 +263,15 @@ public struct CoachChatView: View {
     /// A reply that was being written in view (build 63: `lastLive`, the live id that had words this turn, is the landed
     /// reply's) stays where the reader has it, at the end or not: the conversation followed its words or pinned its
     /// start as they came (`growth`), so its words do not move when it lands; what lands under them (PLAN CHANGES, the
-    /// newest chip) is the growth rule's to bring into view (F-H). One whose words were taken back or never shown lands
-    /// as a reply always has; a Stop's note or an error brings the end, as before.
+    /// newest chip) is the growth rule's to bring into view (F-H). Its top stays where it stood on screen even when the
+    /// model that lands it changes the rows above it (F3: the page's cap drops the oldest message as the reply comes in,
+    /// the earlier reply's PLAN CHANGES card goes, a day's divider comes or goes), which a kept offset would move it by.
+    /// One whose words were taken back or never shown lands as a reply always has; a Stop's note or an error brings the
+    /// end, as before.
     static func landing(atEnd: Bool, pinned: Bool, from old: String, model: CoachModel, unscrolled: Bool, lastLive: String? = nil) -> Landing {
         guard !unscrolled else { return .stay }
         let replyLanded = old.hasSuffix("+thinking") && !model.loading && model.messages.last?.look == .reply
-        if replyLanded, let id = lastLive, !id.isEmpty, model.messages.last?.id == id { return .stay }
+        if replyLanded, let id = lastLive, !id.isEmpty, model.messages.last?.id == id { return .hold("mark-reply-" + id) }
         guard atEnd || pinned else { return .stay }
         if replyLanded, let turn = ChatPart.parts(model).last(where: \.isTurn) { return .turn("mark-" + turn.id) }
         return .end
@@ -319,9 +324,9 @@ public struct CoachChatView: View {
         return out
     }
 
-    /// Whether the conversation holds its height (DESIGN section 3: the dots that go at landing must not move the reply's
-    /// text): from the landing of a reply that was being written until the conversation's next change (a new message,
-    /// the next turn), while that reply is the newest message.
+    /// Whether the conversation holds the room under the reply (DESIGN section 3: the dots that go at landing must not
+    /// move the reply's text; `ChatColumn`): from the landing of a reply that was being written until the conversation's
+    /// next change (a new message, the next turn), while that reply is the newest message.
     static func holds(model: CoachModel, lastLive: String?) -> Bool {
         guard !model.loading, let id = lastLive, !id.isEmpty else { return false }
         return model.messages.last?.id == id
@@ -333,22 +338,72 @@ public struct CoachChatView: View {
         model.loading || holds(model: model, lastLive: lastLive)
     }
 
+    /// The landing of the reply that was written in view, as the first measure after it found it (F3). `before` is where
+    /// the scroll view stood before the change (the live reply's mark on screen), `now` where it stands after it, the
+    /// offset the same or already moved by the chat's own scroll. The reply's mark is where its top is: `kept` is the
+    /// scroll view once that mark stands where it stood, `by` how far it stands from there now (0 once it does), `above`
+    /// what the rows above the reply gained (or, below 0, lost), read from the mark's place in the conversation, which no
+    /// scroll changes, and `judged` is `before` with those rows as they are now (its height moved by `above`), so the
+    /// growth rule judges only what changed under the reply's top. Nil when either measure lacks the reply's mark.
+    static func keep(before: ChatScroll, now: ChatScroll) -> (kept: ChatScroll, judged: ChatScroll, by: CGFloat, above: CGFloat)? {
+        guard let was = before.mark, let wasIn = before.markInContent, let h0 = before.height,
+              let mark = now.mark, let isIn = now.markInContent, let end = now.end else { return nil }
+        let by = mark - was, above = isIn - wasIn
+        var kept = now
+        kept.mark = was
+        kept.end = end - by
+        var judged = before
+        judged.height = h0 + above
+        return (kept, judged, by, above)
+    }
+
+    /// Puts the top of the mark `id` (`height` tall) `y` from the scroll view's top edge (F3): a scroll aligns the same
+    /// fraction of the mark and of the scroll view, so that fraction is y over the room the mark leaves.
+    static func keepAnchor(y: CGFloat, viewport: CGFloat, height: CGFloat) -> UnitPoint? {
+        let room = viewport - height
+        guard room > 1 else { return nil }
+        return UnitPoint(x: 0, y: y / room)
+    }
+
+    private func keepScroll(_ proxy: ScrollViewProxy, mark id: String, as m: ChatScroll) {
+        guard let y = m.mark, let v = m.viewport, let anchor = Self.keepAnchor(y: y, viewport: v, height: m.markHeight ?? 0) else { return }
+        proxy.scrollTo(id, anchor: anchor)
+    }
+
     /// The scroll view was measured (a layout, a scroll): where it stands is kept, and a change of the conversation's
-    /// height while a reply is in flight, or while the reply written in view is held, moves it by `growth`.
+    /// height while a reply is in flight, or while the reply written in view is held, moves it by `growth`. The first
+    /// measure after the reply written in view has landed keeps that reply's top where it stood (F3, `keep`) and judges
+    /// the growth by what changed under it.
     private func measured(_ m: ChatScroll, viewport: CGFloat, proxy: ScrollViewProxy) {
         var now = m
         now.viewport = viewport
         let before = watch.last
+        let key = landingKey, old = watch.key
+        watch.key = key
         watch.last = now
         host.live?.scroll = now
         // within 80 pt of the end, as the web's _chatAtEnd
         let end = (now.end ?? 0) - viewport < 80
         if end != atEnd { atEnd = end }
         guard let before else { return }
+        var judged = before, stands = now
+        var hold: (id: String, by: CGFloat)?
+        // the landing's own measure, when the rows above the reply changed with it (a scroll never changes them)
+        if let old, old != key,
+           case .hold(let id) = Self.landing(atEnd: atEnd, pinned: false, from: old, model: model, unscrolled: options.unscrolled,
+                                             lastLive: host.live?.lastID),
+           let k = Self.keep(before: before, now: now), abs(k.above) > 0.5 {
+            judged = k.judged
+            stands = k.kept
+            hold = (id, k.by)
+        }
         let move = Self.growth(loading: Self.grows(model: model, lastLive: host.live?.lastID), unscrolled: options.unscrolled,
-                               before: before, now: now)
+                               before: judged, now: stands)
         switch move {
         case .stay:
+            guard let hold else { return }
+            if abs(hold.by) > 0.5 { keepScroll(proxy, mark: hold.id, as: stands) }
+            watch.last = stands
             return
         case .end:
             proxy.scrollTo(Self.endID, anchor: .bottom)
@@ -356,7 +411,7 @@ public struct CoachChatView: View {
             guard let id = host.live?.lastID else { return }
             proxy.scrollTo("mark-reply-" + id, anchor: .top)
         }
-        watch.last = Self.after(move, now: now)
+        watch.last = Self.after(move, now: stands)
     }
 
     /// The owner's own actions that ask for the conversation's end (the web chat scrolls to its end on each).
@@ -381,6 +436,10 @@ public struct CoachChatView: View {
             proxy.scrollTo(Self.endID, anchor: .bottom)
         case .turn(let mark):
             proxy.scrollTo(mark, anchor: .top)
+        case .hold:
+            // the reply's top stays where it stood, whatever the same change did above it (F3): the change's first
+            // measure puts it back there (`measured`, which alone knows what the rows above it gained or lost)
+            return
         }
         pinnedUntil = .distantPast   // spent: a reader who scrolls up from here keeps their place
     }
@@ -517,12 +576,24 @@ struct ChatScroll: Equatable {
     var mark: CGFloat?
     /// The scroll view's height.
     var viewport: CGFloat?
+    /// The mark's own height (F3: a scroll that puts its top at a given place in the scroll view aligns a point of it).
+    var markHeight: CGFloat?
 
     mutating func merge(_ other: ChatScroll) {
         end = other.end ?? end
         height = other.height ?? height
         mark = other.mark ?? mark
         viewport = other.viewport ?? viewport
+        markHeight = other.markHeight ?? markHeight
+    }
+
+    /// Where the reply's mark stands in the conversation itself, from its top (F3): its place on screen plus the scroll
+    /// view's offset, which is the conversation's height less its end on screen (the conversation's column is laid out at
+    /// the bottom of a viewport-tall frame when it is shorter, which this reads the same way). A scroll leaves it as it
+    /// is; it changes only when the rows above the reply change.
+    var markInContent: CGFloat? {
+        guard let mark, let end, let height else { return nil }
+        return mark + height - end
     }
 }
 
@@ -534,35 +605,9 @@ struct ChatScrollKey: PreferenceKey {
 /// The scroll view's last measure, kept by reference: reading or writing it never draws the chat again.
 final class ScrollWatch {
     var last: ChatScroll?
-}
-
-/// The conversation at least as tall as it was at its last layout before `holding` began (build 63, DESIGN section 3).
-/// While a reply is being written the dots stand under it; when it lands they go, and a conversation that shrank under a
-/// reader at its end would slide the reply's text down by their height. Held, the conversation keeps that height (the
-/// room the dots took stays empty under the reply) until its next change; what lands taller (a PLAN CHANGES card, the
-/// newest chip) grows downwards and the growth rule brings it into view for a reader who was at the end, as far as the
-/// reply's start stays under the header (DESIGN section 8, F-H). One child, laid out at the top.
-struct HeldHeight: Layout {
-    final class Box {
-        /// The child's own height at its last layout while not holding.
-        var tracked: CGFloat = 0
-    }
-
-    let box: Box
-    let holding: Bool
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let child = subviews.first else { return .zero }
-        let own = child.sizeThatFits(proposal)
-        return holding ? CGSize(width: own.width, height: max(own.height, box.tracked)) : own
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let child = subviews.first else { return }
-        let width = ProposedViewSize(width: bounds.width, height: nil)
-        if !holding { box.tracked = child.sizeThatFits(width).height }
-        child.place(at: bounds.origin, anchor: .topLeading, proposal: width)
-    }
+    /// The landing key the last measure was taken under (F3: the first measure under a new one is the change's own, and
+    /// `last` is then still where the conversation stood before it).
+    var key: String?
 }
 
 /// The conversation's scroll anchors: it opens at its end, and while it is idle a change of its height under a reader at

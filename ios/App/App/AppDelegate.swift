@@ -25,6 +25,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     private let healthObserver = HealthKitReader()
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // First, before any URLSession exists (build 63, F2): the shared URL cache keeps nothing, and the old one's files
+        // go. CapacitorHttp sends the page's own requests on URLSession.shared, whose cache kept each one on disk, its
+        // x-api-key and body included (FPHost SharedURLCache).
+        SharedURLCache.app.atLaunch()
         NotificationCenter.default.addObserver(self, selector: #selector(handleTimerStart(_:)), name: .trovoTimerStart, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleTimerEnd),      name: .trovoTimerEnd,   object: nil)
         // HealthKit background delivery: iOS relaunches the app after a new

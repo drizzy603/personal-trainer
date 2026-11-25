@@ -23,6 +23,9 @@ final class StreamStub: URLProtocol {
         var failBefore: URLError.Code?
         /// No response at all until the request is stopped (a server still thinking).
         var noResponse = false
+        /// The chunk from which the rest of the body (and the end) waits until the case calls `StreamStub.open()`: a
+        /// case that needs the page to have heard something before the next bytes come says so here, never by a delay.
+        var holdBefore: Int?
 
         enum End { case finish, fail(URLError.Code), hang }
 
@@ -53,14 +56,26 @@ final class StreamStub: URLProtocol {
     nonisolated(unsafe) private static var seen: [Seen] = []
     nonisolated(unsafe) private static var unscripted: [String] = []
     nonisolated(unsafe) private static var stops: [Date] = []
+    /// What a held reply waits on (`holdBefore`); a new one at each reset, the old one let go.
+    nonisolated(unsafe) private static var gate = DispatchSemaphore(value: 0)
 
     static func reset(_ replies: [Reply]) {
-        lock.withLock {
+        let old: DispatchSemaphore = lock.withLock {
             script = replies
             seen = []
             unscripted = []
             stops = []
+            let g = gate
+            gate = DispatchSemaphore(value: 0)
+            return g
         }
+        old.signal()   // a held reply of a case that ended without opening it goes (and finds itself halted)
+    }
+
+    /// A held reply's rest comes (`holdBefore`).
+    static func open() {
+        let g = lock.withLock { gate }
+        g.signal()
     }
 
     static var requests: [Seen] { lock.withLock { seen } }
@@ -120,6 +135,7 @@ final class StreamStub: URLProtocol {
         }
         guard let response = HTTPURLResponse(url: u, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if let held = reply.holdBefore { return send(reply, holdingFrom: held) }
         var delay: TimeInterval = 0
         for c in reply.chunks {
             delay += c.after
@@ -129,6 +145,36 @@ final class StreamStub: URLProtocol {
             }
         }
         queue.asyncAfter(deadline: .now() + delay + 0.001 + reply.endAfter) { [weak self] in
+            guard let self, !self.isHalted else { return }
+            switch reply.end {
+            case .finish: self.client?.urlProtocolDidFinishLoading(self)
+            case .fail(let code): self.client?.urlProtocol(self, didFailWithError: URLError(code))
+            case .hang: break
+            }
+        }
+    }
+
+    /// A held reply: the chunks before `held` as their delays say, then (on the stub's queue) a wait for `open()`, then
+    /// the rest in order with their delays, and the end.
+    private func send(_ reply: Reply, holdingFrom held: Int) {
+        let gate = Self.lock.withLock { Self.gate }
+        var delay: TimeInterval = 0
+        for c in reply.chunks.prefix(held) {
+            delay += c.after
+            queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, !self.isHalted else { return }
+                self.client?.urlProtocol(self, didLoad: c.data)
+            }
+        }
+        let rest = Array(reply.chunks.dropFirst(held))
+        queue.asyncAfter(deadline: .now() + delay + 0.001) { [weak self] in
+            gate.wait()
+            for c in rest {
+                if c.after > 0 { Thread.sleep(forTimeInterval: c.after) }
+                guard let self, !self.isHalted else { return }
+                self.client?.urlProtocol(self, didLoad: c.data)
+            }
+            if reply.endAfter > 0 { Thread.sleep(forTimeInterval: reply.endAfter) }
             guard let self, !self.isHalted else { return }
             switch reply.end {
             case .finish: self.client?.urlProtocolDidFinishLoading(self)
@@ -642,14 +688,36 @@ final class StreamTransportTests: XCTestCase {
         XCTAssertEqual(seqs, Array(1 ... seqs.count), "seq rises by one per live answer")
     }
 
-    /// An error event and a cut stream: the live text retracted, then the error's status (529) or `incomplete`.
+    /// An error event and a cut stream: live text shown before them is retracted, then the error's status (529) or
+    /// `incomplete`. Round D: the error event's case is held for both of the loader's timings. When the text reached
+    /// the page before the error came (the stub holds the error until the case has heard the text), it is taken back
+    /// with `texts: []` before the 529; when the loader hands the whole stream over in one read (as it does when the
+    /// main queue was busy while the chunks came: under load in round C's gate), no text was shown, so nothing is taken
+    /// back (D11: only what was shown is retracted), and the 529 is the only answer.
     func testAnErrorEventAndACutStream() async throws {
-        StreamStub.reset([.sse(try sse("F37"), chunk: 50, every: 0.002)])
+        let f37 = try sse("F37")
+        let cut = try XCTUnwrap(f37.range(of: "event: error"))
+        var held = StreamStub.Reply()
+        held.chunks = [(0, Data(f37[..<cut.lowerBound].utf8)), (0, Data(f37[cut.lowerBound...].utf8))]
+        held.holdBefore = 1
+        StreamStub.reset([held])
         let t = transport()
         start(t, try call())
-        guard case .done(_, 529, _, let body) = try await final() else { return XCTFail("529") }
+        try await firstLive()
+        XCTAssertEqual(lives(), [["Hello"]], "the text before the error reached the page")
+        StreamStub.open()
+        guard case .done(_, 529, _, let body) = try await final() else { return XCTFail("529: \(answers.map(\.summary))") }
         XCTAssertEqual(body, try fixture("F37")["errorBody"]?.string)
-        XCTAssertEqual(lives().last, [], "retracted")
+        XCTAssertEqual(lives(), [["Hello"], []], "retracted, after the text and before the 529")
+        XCTAssertEqual(answers.count, 3)
+        // the whole stream in one read: no text was shown, none is taken back
+        StreamStub.reset([.sse(f37)])
+        answers = []
+        start(t, try call())
+        guard case .done(_, 529, _, let whole) = try await final() else { return XCTFail("529 in one read: \(answers.map(\.summary))") }
+        XCTAssertEqual(whole, try fixture("F37")["errorBody"]?.string)
+        XCTAssertEqual(lives(), [], "nothing was shown, so nothing is retracted: \(answers.map(\.summary))")
+        XCTAssertEqual(answers.count, 1, "the 529 alone")
         StreamStub.reset([.sse(try sse("F13"))])
         answers = []
         start(t, try call())

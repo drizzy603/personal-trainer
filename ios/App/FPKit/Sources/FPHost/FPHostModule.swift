@@ -23,6 +23,8 @@ import FPStore
 /// - `PolicyFetch.swift` (S7, the shell half): `FPPolicy`, the policy file fetched at launch and on foreground at
 ///   most every 15 minutes, the last good copy kept; `-fpPolicyFile` points it at a local file in Debug builds.
 /// - `StoreProbe.swift` (Debug builds only): the native scenario runner's steps inside the app.
+/// - `SharedURLCache.swift` (build 63, F2): at launch the process's shared URL cache becomes one of no capacity and
+///   the old cache's files (Cache.db, its -wal and -shm, fsCachedData) go from `Library/Caches/<bundle id>`.
 public enum FPHostModule {
     /// The module's name: its folder under Sources/, and the category its log lines can use.
     public static let name = "FPHost"
