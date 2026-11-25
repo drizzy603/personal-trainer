@@ -30,7 +30,10 @@ before the launch (an assignment under an `if` is not certain). Not the phone ap
 Settings), Sim.launch and Sim.open_app themselves (doors: their callers are read; open_app's must name another bundle by
 a constant). Every launch of the phone app is taken to hold a key (each tool seeds the probe's key or keeps the one the
 container has). The few launches with neither flag that cannot reach a transport are listed in EXEMPT with the reason;
-an EXEMPT row that matches no launch fails too (a stale row). Each launch with -fpOffline for certain is reported with
+an EXEMPT row that matches no launch fails too (a stale row). A row may name a function the launch's own function must
+call for certain before it (a plain call at its body's top level, ahead of the statement that holds the launch): build
+59's drill launches an unfenced binary, kept off the network by taking the key out of WebKit first (round D, C-3), and
+fails without that call. Each launch with -fpOffline for certain is reported with
 its page's own fetch fenced; a launch with -fpApiBase alone is noted (its coach calls go to the loopback, its other
 fetches unfenced); with the fence missing, every launch whose -fpApiBase is not certain is noted as before the fence
 (a coach call the page sends with its own fetch, CapacitorHttp, would reach api.anthropic.com) and the run fails.
@@ -55,11 +58,17 @@ FLAGS = ('-fpOffline', '-fpApiBase')
 GLOBS = ('tests/tools/*.py', 'tests/tools/shellscen/*.py', 'tests/tools/*.sh', 'tests/*.sh', 'test-native.sh',
          'screenshots/*.py', 'screenshots/*.sh')
 # (file, a piece of the launch's source, why it cannot reach the native stream transport[, False: its page's own fetch
-# is not fenced either, noted on every run])
+# is not fenced either, noted on every run[, a function the launch's own function must call for certain before it, or
+# the launch fails: what keeps an unfenced page's requests on the Mac]])
 EXEMPT = [
     ('tests/tools/native-store.py', "c.sim.launch(['-fpDrill', tag + '.js'])",
-     'build 59\'s binary (the 59 <-> 60 drill, built at its own commit into /tmp/supero-build59): it has no native stream transport',
-     False),
+     'build 59\'s binary (the 59 <-> 60 drill, built at its own commit into /tmp/supero-build59): it has no native stream transport '
+     'and no -fpOffline fence, and no request can leave: it runs with no key in WebKit (webkit_take_key takes kt_apikey out of '
+     'WebKit\'s file before every launch of it, and the drill checks the file before and after the launch and the page at its '
+     'step), build 59\'s page sends a coach call only with a key (the morning card, the debrief and the AI fills read it first; '
+     'the chat and the key check wait for a tap the drill never makes), and the drill hook\'s own fetch wrapper refuses its '
+     'update check on GitHub Pages',
+     False, 'webkit_take_key'),
     ('tests/tools/native-store.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID, check=False)",
      'brings the probe launch\'s own process back to the foreground while it runs (the background and scene scenarios\' '
      '`during`); simctl launch opens a running app, whose process keeps the probe launch\'s -fpOffline'),
@@ -157,6 +166,21 @@ class _Py:
             return out or set()
         return set()
 
+    def called_before(self, at):
+        """The names of the functions the launch's own function calls for certain before it: a call by plain name that is a
+        statement of its body's top level (an expression, or an assignment's value) ahead of the statement holding the
+        launch (under an `if`, a loop, a `try` or a `with` it is not certain; after the launch it is too late)."""
+        fn = self.enclosing(at)
+        body = fn.body if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) else self.tree.body
+        out = set()
+        for st in body:
+            if st.lineno >= at.lineno or (getattr(st, 'end_lineno', st.lineno) >= at.lineno):
+                break
+            v = st.value if isinstance(st, (ast.Expr, ast.Assign, ast.AnnAssign)) else None
+            if isinstance(v, ast.Call) and isinstance(v.func, ast.Name):
+                out.add(v.func.id)
+        return frozenset(out)
+
     def possible(self, node, at=None):
         """Every string constant anywhere under the expression, in the functions it calls and in any assignment of a name
         it reads in its function (one level each)."""
@@ -179,7 +203,7 @@ class _Py:
 
 
 def _python_sites(rel, src):
-    """[(file, line, source, kind, certain, possible, bundle)] for one Python file. kind: 'sim' (a Sim's launch),
+    """[(file, line, source, kind, certain, possible, bundle, called before)] for one Python file. kind: 'sim' (a Sim's launch),
     'simctl' (a call or list naming simctl launch), 'door' (Sim.launch or Sim.open_app themselves), 'other-app'."""
     py = _Py(rel, src)
     out = []
@@ -190,11 +214,12 @@ def _python_sites(rel, src):
         in_sim = isinstance(cls, ast.ClassDef) and cls.name == 'Sim' and isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'launch' and _is_sim(node.func.value):
             arg = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == 'args'), None)
-            out.append((rel, node.lineno, py.segment(node), 'sim', py.certain(arg, node), py.possible(arg, node) if arg is not None else set(), APP))
+            out.append((rel, node.lineno, py.segment(node), 'sim', py.certain(arg, node), py.possible(arg, node) if arg is not None else set(), APP,
+                        py.called_before(node)))
             continue
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'open_app' and _is_sim(node.func.value):
             b = _const(node.args[0]) if node.args else None
-            out.append((rel, node.lineno, py.segment(node), 'other-app' if b and b != APP else 'sim', set(), set(), b or '?'))
+            out.append((rel, node.lineno, py.segment(node), 'other-app' if b and b != APP else 'sim', set(), set(), b or '?', py.called_before(node)))
             continue
         items = node.args if isinstance(node, ast.Call) else _seq(node)
         if items is None:
@@ -205,7 +230,7 @@ def _python_sites(rel, src):
         seen.add(id(node))
         rest = [x for x in items[i + 1:] if not (_const(x) or '').startswith('--')]
         if in_sim and fn.name in ('launch', 'open_app'):
-            out.append((rel, node.lineno, py.segment(node), 'door', set(), set(), 'Sim.%s' % fn.name))
+            out.append((rel, node.lineno, py.segment(node), 'door', set(), set(), 'Sim.%s' % fn.name, frozenset()))
             continue
         bundle = rest[1] if len(rest) > 1 else None
         bname = _const(bundle) if bundle is not None else None
@@ -219,14 +244,15 @@ def _python_sites(rel, src):
             cert |= py.certain(a, node)
             poss |= py.possible(a, node)
         kind = 'simctl' if (bname in APP_NAMES or bname is None) else 'other-app'
-        out.append((rel, node.lineno, py.segment(node), kind, cert, poss, bname or '?'))
+        out.append((rel, node.lineno, py.segment(node), kind, cert, poss, bname or '?', py.called_before(node)))
     # a shell command written as one Python string, read only where a call is handed it (round D, L1): a docstring, a
     # bare string statement or a comment that says "simctl launch" launches nothing
     for node in _call_strings(py):
         c = _const(node)
         if c and re.search(r'\bsimctl\s+launch\b', c):
             for line, cmd, bundle, args in _shell_commands(c):
-                out.append((rel, node.lineno, c.strip()[:160], 'simctl' if bundle in APP_NAMES else 'other-app', set(args), set(args), bundle))
+                out.append((rel, node.lineno, c.strip()[:160], 'simctl' if bundle in APP_NAMES else 'other-app', set(args), set(args), bundle,
+                            frozenset()))
     return out
 
 
@@ -291,7 +317,7 @@ def _shell_sites(rel, text):
     for line, cmd, bundle, args in _shell_commands(text):
         if cmd.lstrip().startswith('#'):
             continue
-        out.append((rel, line, cmd, 'simctl' if bundle in APP_NAMES else 'other-app', set(args), set(args), bundle))
+        out.append((rel, line, cmd, 'simctl' if bundle in APP_NAMES else 'other-app', set(args), set(args), bundle, frozenset()))
     return out
 
 
@@ -473,7 +499,7 @@ def judge(found, exempt=EXEMPT, fenced=True):
     fence is in place (fence()); without it each launch whose -fpApiBase is not certain is noted (the page's own fetch
     would reach the API), as before the fence."""
     rows, fails, notes, used = [], [], [], set()
-    for rel, line, seg, kind, cert, poss, bundle in found:
+    for rel, line, seg, kind, cert, poss, bundle, before in found:
         where = '%s:%d' % (rel, line)
         if kind == 'door':
             rows.append((where, 'door', '%s: its callers are read' % bundle))
@@ -496,10 +522,21 @@ def judge(found, exempt=EXEMPT, fenced=True):
         ex = [j for j, row in enumerate(exempt) if row[0] == rel and row[1] in seg]
         if ex:
             used.update(ex)
-            rows.append((where, 'exempt', exempt[ex[0]][2]))
-            if len(exempt[ex[0]]) > 3 and exempt[ex[0]][3] is False:
-                notes.append('%s: not fenced: this binary has no -fpOffline fence, so a coach call its page sends with its own fetch '
-                             'can reach api.anthropic.com with whatever key the container holds (the seed\'s probe key)' % where)
+            row = exempt[ex[0]]
+            need = row[4] if len(row) > 4 else None
+            if need and need not in before:
+                rows.append((where, 'FAIL', 'exempt only after %s() at its function\'s top level before the launch, and it is not '
+                                            'there: %s' % (need, seg.strip()[:120])))
+                fails.append(where)
+                continue
+            rows.append((where, 'exempt', row[2]))
+            if len(row) > 3 and row[3] is False:
+                if need:
+                    notes.append('%s: not fenced (this binary has no -fpOffline fence), and no request can leave: %s() runs before '
+                                 'the launch' % (where, need))
+                else:
+                    notes.append('%s: not fenced: this binary has no -fpOffline fence, so a coach call its page sends with its own '
+                                 'fetch can reach api.anthropic.com with whatever key the container holds (the seed\'s probe key)' % where)
             continue
         rows.append((where, 'FAIL', 'neither -fpOffline nor -fpApiBase for certain: %s' % seg.strip()[:160]))
         fails.append(where)
@@ -622,7 +659,7 @@ xcrun simctl launch --console "$PHONE" $APP_ID \\
     rows, fails, notes = judge(found, exempt=[('t.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID", 'a reason')])
     _r5, _f5, notes5 = judge(found, exempt=[('t.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID", 'a reason', False)])
     by_line = {}
-    for (rel, line, seg, kind, cert, poss, bundle), (w, v, why) in zip(found, rows):
+    for (rel, line, seg, kind, cert, poss, bundle, _b), (w, v, why) in zip(found, rows):
         by_line.setdefault((rel, seg.strip().split('\n')[0][:40]), v)
 
     def verdict(rel, piece):
@@ -667,9 +704,48 @@ xcrun simctl launch --console "$PHONE" $APP_ID \\
          (notes5, notes))
     case('a launch with -fpApiBase alone is noted: its other fetches are not fenced',
          any('-fpApiBase without -fpOffline' in x for x in notes), notes)
+    # an EXEMPT row that names a call the launch's function must make first (round D, C-3: build 59's key removal)
+    py59 = r'''def drill_ok(c):
+    c.sim.terminate()
+    took = take_key(c.sim)
+    try:
+        c.sim.launch(['-fpDrill', 'ok.js'])
+    finally:
+        give_key(c.sim, took)
+
+def drill_none(c):
+    c.sim.terminate()
+    c.sim.launch(['-fpDrill', 'none.js'])
+
+def drill_iffed(c, x):
+    if x:
+        take_key(c.sim)
+    c.sim.launch(['-fpDrill', 'iffed.js'])
+
+def drill_late(c):
+    c.sim.launch(['-fpDrill', 'late.js'])
+    take_key(c.sim)
+
+def drill_method(c):
+    c.store.take_key(c.sim)
+    c.sim.launch(['-fpDrill', 'method.js'])
+'''
+    f59 = _python_sites('d.py', py59)
+    ex59 = [('d.py', "c.sim.launch(['-fpDrill', '%s.js'])" % k, 'an old binary', False, 'take_key') for k in ('ok', 'none', 'iffed', 'late', 'method')]
+    r59, fl59, n59 = judge(f59, exempt=ex59)
+    v59 = {next(k for k in ('ok', 'none', 'iffed', 'late', 'method') if "'%s.js'" % k in f[2]): row[1] for f, row in zip(f59, r59)}
+    case('a launch whose EXEMPT row names a call passes when its function makes that call for certain before it', v59.get('ok') == 'exempt', v59)
+    case('without that call it fails, and so under an if, after the launch, or as another object\'s method of the same name',
+         [v59.get(k) for k in ('none', 'iffed', 'late', 'method')] == ['FAIL'] * 4 and len(fl59) == 4, (v59, fl59))
+    case('the failure says which call is missing; the passing row\'s note says no request can leave, not that a key can reach the API',
+         any('exempt only after take_key()' in why for _w, v, why in r59 if v == 'FAIL')
+         and any('no request can leave: take_key()' in x for x in n59) and not any('whatever key' in x for x in n59), (r59, n59))
     # and the real tree: every row of EXEMPT matches a launch there
     _r, f3, _n = judge(sites())
     case('in this tree no EXEMPT row is stale', not [f for f in f3 if f.startswith('EXEMPT')], f3)
+    drill = [row for f, row in zip(sites(), _r) if f[0] == 'tests/tools/native-store.py' and '-fpDrill' in f[2]]
+    case('in this tree build 59\'s drill launch is exempt with webkit_take_key() before it (C-3)',
+         len(drill) == 1 and drill[0][1] == 'exempt' and 'no request can leave' in drill[0][2], drill)
 
     # the fence: -fpOffline's script read out of made-up StoreAttach.swift sources (and run in node when it is here)
     def swift(script_lines, debug=True, offline=True):

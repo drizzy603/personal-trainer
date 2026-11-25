@@ -5,7 +5,9 @@ tests/native-store.sh builds the app (Debug, as build 61 at least, through tests
 ~/Library/Caches/FPKit/<checkout>/dd-store, holding the paired simulators' sim.lock) and calls this. Every scenario
 drives the real index.html in the real Capacitor shell through the app's own launch arguments (FPHost's StoreProbe, Debug
 builds only; the scene scenario runs FPUI's ShellProbe in the same launches, for the root and what a replay let go), so
-nothing writes WebKit's file behind the facade except the scenarios that are about exactly that (WebKit wiped). The host
+nothing writes WebKit's file behind the facade except the scenarios that are about exactly that (WebKit wiped, an older
+build's change) and the 59 <-> 60 drill's key: build 59's binary has no -fpOffline fence, so every launch of it runs with
+no kt_apikey in WebKit (taken out of the file before it, given back after it, a key the store never holds: drill59). The host
 reads the two SQLite files itself (WebKit's localstorage.sqlite3 and FPStore's store.sqlite, copied first) and decides;
 the app only acts and reports.
 
@@ -261,6 +263,55 @@ def webkit_values(sim):
         shutil.rmtree(d, ignore_errors=True)
 
 
+def webkit_key(sim):
+    """Whether WebKit's file holds kt_apikey (None: no file yet), read from a copy."""
+    p = webkit_file(sim)
+    if not p:
+        return None
+    d, cp = _copy_sqlite(p)
+    try:
+        db = sqlite3.connect(cp)
+        n = db.execute("SELECT COUNT(*) FROM ItemTable WHERE key = 'kt_apikey'").fetchone()[0]
+        db.close()
+        return n > 0
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def webkit_take_key(sim):
+    """Takes kt_apikey out of WebKit's file, with the app closed (round D, C-3: every launch of build 59 runs with no key
+    in WebKit). Returns the value's raw bytes as the file held them (None: no key there, or no file yet), for
+    webkit_give_key."""
+    sim.terminate()
+    p = webkit_file(sim)
+    if not p:
+        return None
+    db = sqlite3.connect(p)
+    try:
+        row = db.execute("SELECT value FROM ItemTable WHERE key = 'kt_apikey'").fetchone()
+        db.execute("DELETE FROM ItemTable WHERE key = 'kt_apikey'")
+        db.commit()
+    finally:
+        db.close()
+    return bytes(row[0]) if row else None
+
+
+def webkit_give_key(sim, raw):
+    """Writes kt_apikey into WebKit's file, with the app closed: `raw` as webkit_take_key gave it (UTF-16LE bytes), or a
+    str written as WebKit writes one."""
+    sim.terminate()
+    p = webkit_file(sim)
+    if not p:
+        raise RuntimeError('no WebKit file to write the key into')
+    db = sqlite3.connect(p)
+    try:
+        db.execute('INSERT OR REPLACE INTO ItemTable (key, value) VALUES (?, ?)',
+                   ('kt_apikey', raw.encode('utf-16-le') if isinstance(raw, str) else raw))
+        db.commit()
+    finally:
+        db.close()
+
+
 def store_file(sim):
     return sim.path('Library', 'Application Support', 'FPStore', 'store.sqlite')
 
@@ -465,9 +516,14 @@ def scen_migration(c):
     if c.opts.app59:
         c.sim.uninstall()
         c.sim.install(c.opts.app59)
-        ok = drill59(c, 'seed', SEED_JS, seed=seed)
-        c.rep.check(s, 'build 59 wrote the seed (no facade)', ok and ok.get('wrote', 0) >= len(seed), ok)
+        # Build 59 never holds a key (round D, C-3: see drill59): its page writes the seed less kt_apikey, and the key goes
+        # into WebKit's file with the app closed once the tree's build is installed, so that build's first launch finds
+        # what it found when build 59's page wrote the key (the checks below that it never reaches the store hold as before).
+        seed59 = {k: v for k, v in seed.items() if k != 'kt_apikey'}
+        ok = drill59(c, s, 'seed', SEED_JS, seed=seed59)
+        c.rep.check(s, 'build 59 wrote the seed (no facade; the key left out)', ok and ok.get('wrote', 0) >= len(seed59), ok)
         c.sim.install(c.opts.app)
+        webkit_give_key(c.sim, API_KEY)
         origin = 'build 59 (%s)' % c.opts.app59
     else:
         c.sim.uninstall()
@@ -1332,28 +1388,67 @@ def scen_sweep(c):
 
 # ── the 59 <-> 60 drill ───────────────────────────────────────────────────────────────────────────────────────────
 
-def drill59(c, name, src, **args):
-    """Runs one drill step in build 59 (its Debug hook evaluates the file's JS once the page has painted)."""
+# A drill step's file: the step's own source in a function of its own, with the page's view of the key read before it
+# and after it (the hook runs the file as an async function's body once the page has painted).
+DRILL_WRAP = r"""var args = %s;
+var __fpKeyAtStep = localStorage.getItem('kt_apikey') !== null;
+var __fpResult = await (async function () {
+%s
+})();
+return { result: __fpResult === undefined ? null : __fpResult,
+         key: { atStep: __fpKeyAtStep, atEnd: localStorage.getItem('kt_apikey') !== null } };
+"""
+
+
+def _held(v):
+    return 'no file yet' if v is None else ('a key' if v else 'none')
+
+
+def drill59(c, s, name, src, **args):
+    """Runs one drill step in build 59 (its Debug hook evaluates the file's JS once the page has painted).
+
+    Build 59's binary has no -fpOffline fence (round D, C-3): a coach call its page sends with its own fetch would reach
+    api.anthropic.com with whatever key WebKit holds (its morning card at the first paint did, with the seed's probe key,
+    and was answered 401). So every launch of it runs with no key in WebKit: the key is taken out of WebKit's file before
+    the launch and given back, as it was, once the launch has ended (the tree's own launches find what they found
+    before), and a check per launch reads the file before and after the launch and the page's own view at the step.
+    With no key build 59's page sends no request off the Mac: its coach calls (the morning card, the debrief, the AI
+    fills) read the key first, the chat and the key check wait for a tap the drill never makes, and the hook's own fetch
+    wrapper refuses its update check on GitHub Pages."""
     RUNS[0] += 1
     tag = '%02d-59-%s' % (RUNS[0], name)
     pdir = c.sim.path('Documents', 'fp-probe')
     os.makedirs(pdir, exist_ok=True)
-    body = 'var args = %s;\n%s' % (json.dumps(args), src)
+    body = DRILL_WRAP % (json.dumps(args), src)
     with open(os.path.join(pdir, tag + '.js'), 'w') as f:
         f.write(body)
     logp = os.path.join(pdir, 'drill59.jsonl')
     if os.path.exists(logp):
         os.remove(logp)
     c.sim.terminate()
-    c.sim.launch(['-fpDrill', tag + '.js'])
-    for _ in range(240):
-        time.sleep(0.25)
-        ev = read_log(logp)
-        if ev.first('done'):
-            break
-    c.sim.terminate()
+    took = webkit_take_key(c.sim)
+    at_launch = webkit_key(c.sim)
+    try:
+        c.sim.launch(['-fpDrill', tag + '.js'])
+        for _ in range(240):
+            time.sleep(0.25)
+            ev = read_log(logp)
+            if ev.first('done'):
+                break
+        c.sim.terminate()
+        after = webkit_key(c.sim)
+    finally:
+        if took is not None:
+            webkit_give_key(c.sim, took)
     d = ev.first('drill') or {}
-    return d.get('result')
+    r = d.get('result')
+    page = r.get('key') if isinstance(r, dict) else None
+    before = None if at_launch is None else took is not None
+    c.rep.check(s, 'build 59 (%s) ran with no key in WebKit: none in its file at the launch or after it, none in the page at the step' % name,
+                at_launch is not True and after is False and page == {'atStep': False, 'atEnd': False},
+                'the file held %s before the key was taken out, %s at the launch, %s after it (%s); the page: %s' % (
+                    _held(before), _held(at_launch), _held(after), 'given back' if took is not None else 'nothing to give back', page))
+    return r.get('result') if isinstance(r, dict) and 'key' in r else r
 
 
 CONFIRM_JS = r"""
@@ -1395,7 +1490,7 @@ def scen_drill(c):
         c.rep.check(s, '%s: 60 holds the keys first' % key, r.get('mode') == 'shadow' and len(held) == len(gone), held)
         # 59: the change, on WebKit alone
         c.sim.install(c.opts.app59)
-        res = drill59(c, key, src)
+        res = drill59(c, s, key, src)   # with no key in WebKit, given back after it (C-3)
         wk59 = webkit_values(c.sim) or {}
         deleted = [k for k in gone if k not in wk59]
         c.rep.check(s, '%s on 59 deleted %s' % (what, deleted), sorted(deleted) == sorted(gone), res)

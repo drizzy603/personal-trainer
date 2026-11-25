@@ -188,6 +188,15 @@ background, a WebContent kill, the SIGKILL sweep, WebKit unreadable or wiped and
 Put back, the policy file, the store breaker, a crash marker, a scene reconnect,
 an OTA page, Settings › About › Storage through the real TrovoStore plugin). It
 reinstalls the app on that phone and leaves it with the scenario seed.
+`--downgrade`'s build 59 has no `-fpOffline` fence, so every launch of it runs with
+no key in WebKit (round D, C-3: before it its page's morning card reached
+api.anthropic.com with the seed's probe key and came back 401): `kt_apikey` is taken
+out of WebKit's file before each launch of build 59 and given back after it (the
+migration's build 59 writes the seed less the key, which goes into WebKit's file once
+the tree's build is installed), so the tree's own launches find what they found
+before and the check that the key never reaches the store holds as it did. Each
+launch of build 59 has its own check: no key in WebKit's file at the launch or after
+it, and none in the page at the drill's step.
 
 The scene scenario runs FPUI's ShellProbe beside the store probe
 (`-fpShellProbe`), sets the shell's own state aside (Application Support/FPShell
@@ -510,10 +519,19 @@ fetch (nothing is sent): refused for the API, another host, those two spellings 
 `[::1]`, let through for the loopback on any port, relative and `capacitor://` URLs
 and a loopback Request. Each `-fpOffline` launch's row then says the page's own fetch
 is fenced; build 59's drill (an old binary, no fence) is noted on every run, and a
-launch with `-fpApiBase` alone is noted (its other fetches unfenced). `--self-test`
-holds the reader on made-up sources (the fence read back through Swift's string rules,
-2b6d6cd's Pages-only script, a prefix rule, `[::1]` let through, the rule outside
-`#if DEBUG`, no block, the Pages rule not first).
+launch with `-fpApiBase` alone is noted (its other fetches unfenced). Build 59's row
+says why no request can leave (round D, C-3): the drill runs every launch of that
+binary with no key in WebKit (`native-store.py`'s `webkit_take_key` takes `kt_apikey`
+out of WebKit's file first and gives it back after the launch), build 59's page sends
+a coach call only with a key, and the drill hook's own wrapper refuses its update
+check; the row names `webkit_take_key`, and the launch fails unless its function calls
+it for certain before it (a plain call at the body's top level, not under an `if`, not
+after the launch). Only calls are read for a launch in a Python string: a docstring, a
+bare string statement or a comment that says `simctl launch` launches nothing (L1).
+`--self-test` holds the reader on made-up sources (the fence read back through Swift's
+string rules, 2b6d6cd's Pages-only script, a prefix rule, `[::1]` let through, the rule
+outside `#if DEBUG`, no block, the Pages rule not first; prose naming a launch; a
+drill launch with its key removal, without it, under an `if`, after it).
 
 ## The probe's self-test and the Release strings check
 
