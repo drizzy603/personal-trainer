@@ -558,7 +558,8 @@ def scen_background(c):
     c.rep.check(s, 'no fallbacks across background and return', st.get('fallbacks') == 0, st)
     c.in_step(s, 'after return', ev)
     c.note_state(s, ev)
-    c.sim.open_app(BID)
+    # the app opened again for the next scenario (the probe ended it): offline, as every tool's launch (launch-safety.py)
+    c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID, '-fpOffline', check=False)
 
 
 def scen_wckill(c):
