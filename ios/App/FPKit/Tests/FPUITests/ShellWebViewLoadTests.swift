@@ -73,7 +73,8 @@ final class ShellWebViewLoadTests: XCTestCase {
             ("loadSimulatedRequest", "https://fp.test/four", { wv.loadSimulatedRequest(self.request("https://fp.test/four"), responseHTML: self.page("four")) }),
             ("loadFileURL", file.absoluteString, { wv.loadFileURL(file, allowingReadAccessTo: self.folder) }),
             ("loadFileRequest", second.absoluteString, { wv.loadFileRequest(URLRequest(url: second), allowingReadAccessTo: self.folder) }),
-            ("reload", nil, { wv.reload() }),
+            // as Capacitor's termination handler calls it: on a parameter typed WKWebView (WebViewDelegationHandler 161)
+            ("reload", nil, { (wv as WKWebView).reload() }),
             ("reloadFromOrigin", nil, { wv.reloadFromOrigin() }),
             ("load", "about:blank", { wv.load(self.request("about:blank")) }),
         ]
