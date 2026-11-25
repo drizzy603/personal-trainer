@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""Every launch of the phone app by a tool passes -fpOffline or -fpApiBase (build 63, lane T: no tool run can reach the
+real Messages API through the native stream transport).
+
+Build 63's transport sends a native-chat turn to the URL the page asks for. A Debug launch with -fpOffline refuses the
+API's own URL (`offline`: the page then takes its own fetch, where a tool's page stub answers), and one with -fpApiBase
+http://127.0.0.1:<port> makes the page ask a stand-in on this Mac's loopback. A launch with neither would send whatever
+key the container holds (the probe's, or a canary) to api.anthropic.com. This reads the launches without running them:
+
+  python3 tests/tools/launch-safety.py               # exit 0 when every launch passes; 1 names each that does not
+  python3 tests/tools/launch-safety.py --self-test   # the reader on made-up sources
+
+Read: tests/tools/*.py and shellscen/*.py, tests/tools/*.sh, tests/*.sh, test-native.sh, screenshots/*.py and *.sh.
+A launch is (Python, by its syntax tree) a call `<sim>.launch(<arguments>)` on a Sim (`sim`, `self.sim`, `c.sim`), or a
+call or list holding the words 'simctl', 'launch' in a row; (shell) a `simctl launch` command line, continuation lines
+joined. Its app arguments pass when -fpOffline or -fpApiBase is in them for certain: an element of the launch's own list,
+of the list a function it calls returns at the end of its body, or of a variable's assignment at its function's top level
+before the launch (an assignment under an `if` is not certain). Not the phone app's launches: another bundle (the watch,
+Settings), Sim.launch and Sim.open_app themselves (doors: their callers are read; open_app's must name another bundle by
+a constant). Every launch of the phone app is taken to hold a key (each tool seeds the probe's key or keeps the one the
+container has). The few launches with neither flag that cannot reach a transport are listed in EXEMPT with the reason;
+an EXEMPT row that matches no launch fails too (a stale row). Reported beside the verdicts: launches where -fpApiBase is
+not certain, whose page's own fetch (CapacitorHttp) still goes to api.anthropic.com for a coach call no page stub answers
+(not this check's question: the native transport is).
+"""
+import argparse
+import ast
+import glob
+import os
+import re
+import shlex
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
+APP = 'app.kt.trainer'
+APP_NAMES = {APP, '$APP_ID', '${APP_ID}', 'BID', 'BUNDLE', '"$APP_ID"'}
+FLAGS = ('-fpOffline', '-fpApiBase')
+GLOBS = ('tests/tools/*.py', 'tests/tools/shellscen/*.py', 'tests/tools/*.sh', 'tests/*.sh', 'test-native.sh',
+         'screenshots/*.py', 'screenshots/*.sh')
+# (file, a piece of the launch's source, why it cannot reach the native stream transport)
+EXEMPT = [
+    ('tests/tools/native-store.py', "c.sim.launch(['-fpDrill', tag + '.js'])",
+     'build 59\'s binary (the 59 <-> 60 drill, built at its own commit into /tmp/supero-build59): it has no native stream transport'),
+    ('tests/tools/native-store.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID, check=False)",
+     'brings the probe launch\'s own process back to the foreground while it runs (the background and scene scenarios\' '
+     '`during`); simctl launch opens a running app, whose process keeps the probe launch\'s -fpOffline'),
+    ('tests/tools/probe-selftest.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID, check=False)",
+     'openURLOnActive\'s way back: the probe launch\'s own process, sent to Settings, brought back to the foreground while its '
+     'phase waits (the steps go on in the same log after it: the process keeps its -fpOffline)'),
+]
+
+
+# ── Python ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def _const(n):
+    return n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else None
+
+
+def _seq(n):
+    """The elements of a list or tuple literal, else None."""
+    return n.elts if isinstance(n, (ast.List, ast.Tuple)) else None
+
+
+def _simctl_launch(items):
+    """Index of 'launch' right after 'simctl' among a sequence of nodes, else None."""
+    cs = [_const(x) for x in items]
+    for i in range(len(cs) - 1):
+        if cs[i] == 'simctl' and cs[i + 1] == 'launch':
+            return i + 1
+    return None
+
+
+def _is_sim(n):
+    return (isinstance(n, ast.Name) and n.id == 'sim') or (isinstance(n, ast.Attribute) and n.attr == 'sim')
+
+
+class _Py:
+    """One Python file: its functions (by name), each node's enclosing function, and the reader of what a launch's
+    arguments hold for certain."""
+
+    def __init__(self, path, src):
+        self.path, self.src = path, src
+        self.tree = ast.parse(src, path)
+        self.funcs, self.parent = {}, {}
+        for node in ast.walk(self.tree):
+            for ch in ast.iter_child_nodes(node):
+                self.parent[ch] = node
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self.funcs.setdefault(node.name, node)
+
+    def enclosing(self, node):
+        p = self.parent.get(node)
+        while p is not None and not isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            p = self.parent.get(p)
+        return p
+
+    def segment(self, node):
+        return ast.get_source_segment(self.src, node) or ''
+
+    def certain(self, node, at, depth=0):
+        """The strings an expression holds for certain when evaluated at `at` (a launch call): constants of its list,
+        of a function's final return, of a variable's top-level assignment before `at`, through starred and `+`."""
+        if depth > 6 or node is None:
+            return set()
+        c = _const(node)
+        if c is not None:
+            return {c}
+        els = _seq(node)
+        if els is not None:
+            out = set()
+            for e in els:
+                out |= self.certain(e.value if isinstance(e, ast.Starred) else e, at, depth + 1)
+            return out
+        if isinstance(node, ast.Starred):
+            return self.certain(node.value, at, depth + 1)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return self.certain(node.left, at, depth + 1) | self.certain(node.right, at, depth + 1)
+        if isinstance(node, ast.Call):
+            f = node.func
+            if isinstance(f, ast.Name) and f.id == 'list' and node.args:
+                return self.certain(node.args[0], at, depth + 1)
+            name = f.id if isinstance(f, ast.Name) else None
+            fn = self.funcs.get(name) if name else None
+            if fn and fn.body and isinstance(fn.body[-1], ast.Return):
+                return self.certain(fn.body[-1].value, fn.body[-1], depth + 1)
+            return set()
+        if isinstance(node, ast.Name):
+            fn = self.enclosing(at)
+            body = fn.body if fn is not None and hasattr(fn, 'body') else self.tree.body
+            out = None
+            for st in body:
+                if getattr(st, 'lineno', 0) >= getattr(at, 'lineno', 1 << 30):
+                    break
+                if isinstance(st, ast.Assign) and any(isinstance(t, ast.Name) and t.id == node.id for t in st.targets):
+                    out = self.certain(st.value, st, depth + 1)
+                elif isinstance(st, ast.AugAssign) and isinstance(st.target, ast.Name) and st.target.id == node.id and out is not None:
+                    out = out | self.certain(st.value, st, depth + 1)
+            return out or set()
+        return set()
+
+    def possible(self, node, at=None):
+        """Every string constant anywhere under the expression, in the functions it calls and in any assignment of a name
+        it reads in its function (one level each)."""
+        out = set()
+        fn = self.enclosing(at) if at is not None else None
+        for n in ast.walk(node):
+            c = _const(n)
+            if c is not None:
+                out.add(c)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in self.funcs:
+                for m in ast.walk(self.funcs[n.func.id]):
+                    if _const(m) is not None:
+                        out.add(_const(m))
+            if isinstance(n, ast.Name) and fn is not None:
+                for st in ast.walk(fn):
+                    tgt = st.targets if isinstance(st, ast.Assign) else [st.target] if isinstance(st, ast.AugAssign) else []
+                    if any(isinstance(t, ast.Name) and t.id == n.id for t in tgt):
+                        out |= {_const(m) for m in ast.walk(st.value) if _const(m) is not None}
+        return out
+
+
+def _python_sites(rel, src):
+    """[(file, line, source, kind, certain, possible, bundle)] for one Python file. kind: 'sim' (a Sim's launch),
+    'simctl' (a call or list naming simctl launch), 'door' (Sim.launch or Sim.open_app themselves), 'other-app'."""
+    py = _Py(rel, src)
+    out = []
+    seen = set()
+    for node in ast.walk(py.tree):
+        fn = py.enclosing(node)
+        cls = py.enclosing(fn) if fn is not None else None
+        in_sim = isinstance(cls, ast.ClassDef) and cls.name == 'Sim' and isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'launch' and _is_sim(node.func.value):
+            arg = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == 'args'), None)
+            out.append((rel, node.lineno, py.segment(node), 'sim', py.certain(arg, node), py.possible(arg, node) if arg is not None else set(), APP))
+            continue
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'open_app' and _is_sim(node.func.value):
+            b = _const(node.args[0]) if node.args else None
+            out.append((rel, node.lineno, py.segment(node), 'other-app' if b and b != APP else 'sim', set(), set(), b or '?'))
+            continue
+        items = node.args if isinstance(node, ast.Call) else _seq(node)
+        if items is None:
+            continue
+        i = _simctl_launch(items)
+        if i is None or id(node) in seen:
+            continue
+        seen.add(id(node))
+        rest = [x for x in items[i + 1:] if not (_const(x) or '').startswith('--')]
+        if in_sim and fn.name in ('launch', 'open_app'):
+            out.append((rel, node.lineno, py.segment(node), 'door', set(), set(), 'Sim.%s' % fn.name))
+            continue
+        bundle = rest[1] if len(rest) > 1 else None
+        bname = _const(bundle) if bundle is not None else None
+        if bname is None and isinstance(bundle, ast.Name):
+            bname = bundle.id
+        if bname is None and isinstance(bundle, ast.Attribute):
+            bname = bundle.attr
+        args = rest[2:]
+        cert, poss = set(), set()
+        for a in args:
+            cert |= py.certain(a, node)
+            poss |= py.possible(a, node)
+        kind = 'simctl' if (bname in APP_NAMES or bname is None) else 'other-app'
+        out.append((rel, node.lineno, py.segment(node), kind, cert, poss, bname or '?'))
+    # a shell command written as one Python string
+    for node in ast.walk(py.tree):
+        c = _const(node)
+        if c and re.search(r'\bsimctl\s+launch\b', c):
+            for line, cmd, bundle, args in _shell_commands(c):
+                out.append((rel, node.lineno, c.strip()[:160], 'simctl' if bundle in APP_NAMES else 'other-app', set(args), set(args), bundle))
+    return out
+
+
+# ── shell ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def _shell_commands(text):
+    """[(line, command, bundle, app arguments)] for every `simctl launch` command in shell text."""
+    lines, out = text.split('\n'), []
+    i = 0
+    while i < len(lines):
+        start, cur = i + 1, lines[i]
+        while cur.rstrip().endswith('\\') and i + 1 < len(lines):
+            i += 1
+            cur = cur.rstrip()[:-1] + ' ' + lines[i]
+        i += 1
+        code = cur.split(' #', 1)[0] if not cur.lstrip().startswith('#') else ''
+        for m in re.finditer(r'\bsimctl\s+launch\b(.*)', code):
+            tail = re.split(r'\s(?:>|2>|\||;|&&|\|\|)\s?|\)\s*$', ' ' + m.group(1))[0] if m.group(1) else ''
+            try:
+                toks = shlex.split(tail, posix=True)
+            except ValueError:
+                toks = tail.split()
+            toks = [t for t in toks if not t.startswith('--')]
+            raw = tail.split()
+            raw = [t for t in raw if not t.startswith('--')]
+            bundle = raw[1] if len(raw) > 1 else '?'
+            out.append((start, code.strip(), bundle, toks[2:]))
+    return out
+
+
+def _shell_sites(rel, text):
+    out = []
+    for line, cmd, bundle, args in _shell_commands(text):
+        if cmd.lstrip().startswith('#'):
+            continue
+        out.append((rel, line, cmd, 'simctl' if bundle in APP_NAMES else 'other-app', set(args), set(args), bundle))
+    return out
+
+
+# ── the check ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def sites(root=REPO, globs=GLOBS):
+    out = []
+    me = os.path.abspath(__file__)
+    for g in globs:
+        for p in sorted(glob.glob(os.path.join(root, g))):
+            if os.path.abspath(p) == me:
+                continue   # this file's own made-up sources
+            rel = os.path.relpath(p, root)
+            with open(p, encoding='utf-8') as f:
+                src = f.read()
+            if p.endswith('.py'):
+                out += _python_sites(rel, src)
+            else:
+                out += _shell_sites(rel, src)
+    return out
+
+
+def judge(found, exempt=EXEMPT):
+    """(rows, failures, notes): one row per launch (file, line, verdict, why), a failure for each launch of the phone app
+    with neither flag for certain and no EXEMPT row, and for each EXEMPT row that matches nothing."""
+    rows, fails, notes, used = [], [], [], set()
+    for rel, line, seg, kind, cert, poss, bundle in found:
+        where = '%s:%d' % (rel, line)
+        if kind == 'door':
+            rows.append((where, 'door', '%s: its callers are read' % bundle))
+            continue
+        if kind == 'other-app':
+            rows.append((where, 'other app', 'launches %s, not the phone app' % bundle))
+            continue
+        flags = [f for f in FLAGS if f in cert]
+        if flags:
+            rows.append((where, 'ok', ' and '.join(flags)))
+            if '-fpApiBase' not in cert:
+                notes.append('%s: -fpApiBase not certain (%s): a coach call the page sends with its own fetch (CapacitorHttp) goes to '
+                         'api.anthropic.com unless a page stub answers it' % (where, 'on some paths' if '-fpApiBase' in poss else 'none in sight'))
+            continue
+        ex = [j for j, (f, piece, _why) in enumerate(exempt) if f == rel and piece in seg]
+        if ex:
+            used.update(ex)
+            rows.append((where, 'exempt', exempt[ex[0]][2]))
+            continue
+        rows.append((where, 'FAIL', 'neither -fpOffline nor -fpApiBase for certain: %s' % seg.strip()[:160]))
+        fails.append(where)
+    for j, (f, piece, _why) in enumerate(exempt):
+        if j not in used:
+            fails.append('EXEMPT row %d (%s: %s) matches no launch: a stale row' % (j, f, piece[:60]))
+    return rows, fails, notes
+
+
+def run():
+    found = sites()
+    rows, fails, notes = judge(found)
+    width = max((len(w) for w, _v, _y in rows), default=10)
+    for w, v, why in rows:
+        print('%-*s  %-9s %s' % (width, w, v, why))
+    for n in notes:
+        print('note: ' + n)
+    app = [r for r in rows if r[1] in ('ok', 'exempt', 'FAIL')]
+    print('launch-safety: %d launch sites read (%d of the phone app: %d ok, %d exempt, %d failing; %d of other apps, %d doors)%s' % (
+        len(rows), len(app), sum(1 for r in rows if r[1] == 'ok'), sum(1 for r in rows if r[1] == 'exempt'),
+        sum(1 for r in rows if r[1] == 'FAIL'), sum(1 for r in rows if r[1] == 'other app'), sum(1 for r in rows if r[1] == 'door'),
+        '' if not fails else ': FAILED'))
+    for f in fails:
+        if f.startswith('EXEMPT'):
+            print('FAIL ' + f)
+    return 1 if fails else 0
+
+
+def self_test():
+    bad, n = [], [0]
+
+    def case(what, ok, detail=''):
+        n[0] += 1
+        print('%s  %s%s' % ('ok  ' if ok else 'FAIL', what, (' -- %s' % (detail,))[:600] if not ok else ''))
+        if not ok:
+            bad.append(what)
+
+    py = r'''
+class Sim:
+    def launch(self, args=()):
+        return self.sh('xcrun', 'simctl', 'launch', self.udid, BID, *args)
+    def open_app(self, bid):
+        self.sh('xcrun', 'simctl', 'launch', self.udid, bid, check=False)
+
+def launch_args(tag, args):
+    extra = ['-fpIgnoreMarker']
+    return ['-fpShellProbe', tag, '-fpOffline', *extra, *args]
+
+def bare(sim):
+    sim.launch(['-devNav', 'coach'])
+
+def literal(sim):
+    sim.launch(['-fpOffline', '-devNav', 'coach'])
+
+def helper(c):
+    c.sim.launch(launch_args('t', ['-devNav', 'x']))
+
+def named(self):
+    args = ['-fpApiBase', 'http://127.0.0.1:9']
+    self.sim.launch(args)
+
+def conditional(sim, x):
+    if x:
+        args = ['-fpOffline']
+    else:
+        args = []
+    sim.launch(args)
+
+def augmented(sim):
+    args = ['-devNav', 'coach']
+    args += ['-fpOffline']
+    sim.launch(args)
+
+def settings(sim):
+    sim.open_app('com.apple.Preferences')
+
+def app_again(sim):
+    sim.open_app('app.kt.trainer')
+
+def raw(c):
+    c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID, check=False)
+
+def shoot(udid):
+    args = ["xcrun", "simctl", "launch", udid, BUNDLE, "-fpOffline"]
+    run(*args)
+
+def text_cmd():
+    os.system('xcrun simctl launch "$PHONE" app.kt.trainer -devNav coach')
+'''
+    sh = '''APP_ID=app.kt.trainer
+xcrun simctl launch "$PHONE" $APP_ID -fpOffline -fpIgnoreMarker >/dev/null; sleep 4
+xcrun simctl launch "$PHONE" $APP_ID -devNav coach >/dev/null
+xcrun simctl launch "$WATCH" $WATCH_ID >/dev/null
+xcrun simctl launch --console "$PHONE" $APP_ID \\
+    -fpApiBase http://127.0.0.1:9 -devNav coach
+# xcrun simctl launch "$PHONE" $APP_ID   (a comment)
+'''
+    found = _python_sites('t.py', py) + _shell_sites('t.sh', sh)
+    rows, fails, notes = judge(found, exempt=[('t.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID", 'a reason')])
+    by_line = {}
+    for (rel, line, seg, kind, cert, poss, bundle), (w, v, why) in zip(found, rows):
+        by_line.setdefault((rel, seg.strip().split('\n')[0][:40]), v)
+
+    def verdict(rel, piece):
+        hits = [v for (r, s), v in by_line.items() if r == rel and piece in s]
+        return hits[0] if hits else None
+    case('a Sim launch with neither flag fails', verdict('t.py', "sim.launch(['-devNav', 'coach'])") == 'FAIL', by_line)
+    case('a Sim launch with -fpOffline in its own list passes', verdict('t.py', "sim.launch(['-fpOffline'") == 'ok', by_line)
+    case('through a helper\'s final return (launch_args) it passes', verdict('t.py', 'c.sim.launch(launch_args') == 'ok', by_line)
+    case('through a variable assigned at the function\'s top level it passes (-fpApiBase)', verdict('t.py', 'self.sim.launch(args)') == 'ok', by_line)
+    lines = {f[1]: row[1] for f, row in zip(found, rows) if f[0] == 't.py'}
+    src_lines = py.split('\n')
+    at = lambda piece: next((i + 1 for i, l in enumerate(src_lines) if piece in l), None)
+    case('a flag assigned only under an if is not certain: that launch fails; one added by += at the top level passes',
+         lines.get(at('        args = []') + 1) == 'FAIL'
+         and lines.get(at('args += [\'-fpOffline\']') + 1) == 'ok', lines)
+    case('Sim.launch and Sim.open_app themselves are doors', sorted(v for f, (w, v, _y) in zip(found, rows) if v == 'door') == ['door', 'door'], rows)
+    case('open_app of another bundle is another app\'s launch; of the phone app it fails', lines.get(at("open_app('com.apple.Preferences')")) == 'other app'
+         and lines.get(at("open_app('app.kt.trainer')")) == 'FAIL', lines)
+    case('a raw simctl launch of the phone app with no flag passes only by its EXEMPT row', lines.get(at("c.sim.sh('xcrun', 'simctl', 'launch'")) == 'exempt', lines)
+    case('a list naming simctl launch with -fpOffline passes (shoot.py\'s form)', lines.get(at('args = ["xcrun", "simctl", "launch"')) == 'ok', lines)
+    case('a shell command inside a Python string is read: no flag, it fails', lines.get(at('os.system(')) == 'FAIL', lines)
+    shl = {f[1]: row[1] for f, row in zip(found, rows) if f[0] == 't.sh'}
+    case('shell: -fpOffline passes, none fails, the watch is another app, a continued line\'s -fpApiBase passes, a comment is no launch',
+         shl == {2: 'ok', 3: 'FAIL', 4: 'other app', 5: 'ok'}, shl)
+    case('the failures name each of the five launches that fail (bare, conditional, open_app of the phone app, the string, the shell line)',
+         len([f for f in fails if not f.startswith('EXEMPT')]) == 5, fails)
+    _r, f2, _n = judge(found, exempt=[('t.py', 'no such launch', 'x')])
+    case('an EXEMPT row that matches no launch fails as stale', any(f.startswith('EXEMPT row 0') for f in f2), f2)
+    case('a launch with -fpOffline but no certain -fpApiBase is noted (the page\'s own fetch)', any('-fpApiBase not certain (none in sight)' in x for x in notes), notes)
+    # and the real tree: every row of EXEMPT matches a launch there
+    _r, f3, _n = judge(sites())
+    case('in this tree no EXEMPT row is stale', not [f for f in f3 if f.startswith('EXEMPT')], f3)
+    if bad:
+        print('launch-safety self-test: %d of %d cases wrong' % (len(bad), n[0]))
+        return 1
+    print('launch-safety self-test: %d cases, every one as expected' % n[0])
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--self-test', action='store_true')
+    o = ap.parse_args()
+    return self_test() if o.self_test else run()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

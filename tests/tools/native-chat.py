@@ -77,6 +77,22 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            bar: down the bar's height the page's side margin reads as it does just under it (from iOS 27.0 UIKit's
            top scroll edge effect drew the web view's paper there on a dark phone, a grey haze over Lime, until
            ShellWebView hid it). Shots coach-chat-*, coach-home-*, tabs-log-*; the phone's settings go back
+  typing   (build 63) typing replies on the stand-in streaming (coach-stub.py's streams, -fpApiBase), a canary as the key (set
+           in the page; it rides only in each coachFetch's headers): a long reply's words grow in steps across the frames
+           it is written in (the probe's live fields, waitCoach live; the page's coachLive pushes), and with every word out
+           and the stream held from its end the live row holds the whole reply; across the landing frame its top does not
+           move (the landed reply is the live one, lastLiveID; its mark and the conversation's offset within 1 pt); Stop
+           ends the stand-in's request within about 1 s (its closedAt against the press) and keeps the words written as
+           the reply cut short (_partial) before "Stopped."; Try again replaces them (a second request, the whole reply); a
+           programme change through a streamed tool round (thinking on Sonnet, its echo unchanged) lands PLAN CHANGES in
+           view, Undo then puts it back; every chat request reached the stand-in streamed, its key the canary, without the
+           browser opt-in header. Then the same turns under a policy file with screens.stream "off" (-fpPolicyFile, the
+           classic root's offs kept on that root): no features in the flag, the shell says off (policy), no live row, no
+           coachFetch, the stand-in gets no stream key, and the page keeps the same messages (words and tool calls, times
+           masked). The canary is in no probe log, no console output (simctl --stdout/--stderr), no line of the unified log
+           since the scenario began, no file of the app's containers but WebKit's LocalStorage (preferences, FPShell,
+           FPStore, caches, HTTPStorages, tmp, the App Group), no record of the stand-in (probe-selftest.py's
+           canary_everywhere). A phone holding a key that is not the probe's fails it and nothing is sent
   textoff  the phone at extra-extra-large and the app's Larger Text turned off with the chat up: the empty composer is as
            tall as at Large (the chat is pinned to Large, its field too), and the phone's setting goes back
   restore  what prepare kept goes back (only the values that changed), the key as it was, the composer empty, read back
@@ -93,7 +109,8 @@ left no file fails it too. Each shot is <label>.png in --out on the tab root, cl
 scenario's older shots of the root are removed before it runs (SHOTS, by name: test-native.sh's route shots share the
 folder), so a mark the run never reached leaves no earlier run's PNG to be read as its own.
 
---self-test (no simulator): the run's own judging on made-up records (a missing, late or misnamed shot, a state that
+--self-test (no simulator): typing's readers and its whole check list on a made-up run (right, then one fault at a
+time); the run's own judging on made-up records (a missing, late or misnamed shot, a state that
 reports no visibilitychange list, the bar's container unreported, a launch on another phone appearance than its
 combo's) and made-up shots (a band behind the status bar, lighter or darker, a shade over the bound and under it; a
 shot or a screen width that cannot be read), which shots a scenario clears, the copies' keep and put-back on a stand-in
@@ -167,7 +184,7 @@ def combo_names():
 # runs, and every shot it takes must be one of them. test-native.sh's route shots share the folder (coach-chat.png,
 # coach-chat-2-dark.png), so the combos' are named whole.
 COMBO_SHOTS = ('coach-chat-', 'coach-home-', 'tabs-log-')
-SHOTS = {'keys': ('keys-*',), 'live': ('live-*',), 'connect': ('connect-*',), 'textoff': ('textoff-*',),
+SHOTS = {'keys': ('keys-*',), 'live': ('live-*',), 'connect': ('connect-*',), 'textoff': ('textoff-*',), 'typing': ('typing-*',),
          'combos': tuple(head + tail for *_x, tail in combo_names() for head in COMBO_SHOTS)}
 # N5: the pending photo's tallest, in points at the Large text size (CoachComposer's imageCap: the web's 140 px, 96 under
 # kb-open); a square photo is drawn at the cap exactly.
@@ -258,11 +275,14 @@ def clear_shots(c, scen):
     return gone
 
 
-def probe(c, name, phases, args=(), timeout=90, until='done'):
+def probe(c, name, phases, args=(), timeout=90, until='done', console=None, drop_steps=False):
     """One launch running `phases` (ShellProbe), offline (the bundled page under test), with -fpIgnoreMarker (the tools end
-    the app with simctl terminate, which can land with a native screen up), the root's arguments, and -fpApiBase on a
-    closed loopback port unless the launch names its own stand-in. Each mark holds the app until its shot is on disk;
-    the time a shot takes is added to `timeout`. Returns the events, with pid, tag and timedOut."""
+    the app with simctl terminate, which can land with a native screen up), the root's arguments (none when the launch
+    names its own policy file, whose JSON then carries what the root needs), and -fpApiBase on a closed loopback port
+    unless the launch names its own stand-in. Each mark holds the app until its shot is on disk; the time a shot takes is
+    added to `timeout`. `console`: (stdout, stderr) host files for what the app prints (simctl --stdout, --stderr);
+    `drop_steps`: the steps file goes once the app has ended (one that held a canary). Returns the events, with pid, tag
+    and timedOut."""
     sim = c.sim
     RUNS[0] += 1
     tag = 'chat-%02d-%s' % (RUNS[0], name)
@@ -280,8 +300,10 @@ def probe(c, name, phases, args=(), timeout=90, until='done'):
     if '-fpApiBase' not in args:
         args += ['-fpApiBase', LOOPBACK]
     sim.terminate()
+    root_args = [] if '-fpPolicyFile' in args else c.root_args
+    out, err = console or (None, None)
     pid = sim.launch(['-fpShellProbe', tag + '.json', '-fpShellProbeLog', tag + '.jsonl', '-fpOffline', '-fpIgnoreMarker',
-                      *c.root_args, *args])
+                      *root_args, *args], stdout=out, stderr=err)
     tail, seen, done, recs, met = nsh.LogTail(logp), 0, set(), [], False
     t_end = time.time() + timeout
     while time.time() < t_end:
@@ -302,6 +324,8 @@ def probe(c, name, phases, args=(), timeout=90, until='done'):
     ev.pid, ev.tag, ev.timedOut = pid, tag, not met
     nsh.judge_shots(recs, ev)
     sim.terminate()
+    if drop_steps and os.path.exists(os.path.join(pdir, tag + '.json')):
+        os.remove(os.path.join(pdir, tag + '.json'))
     c.shots.extend(recs)
     c.launches.append((c.scen, tag, ev.timedOut))
     c.logs[tag] = logp
@@ -851,7 +875,8 @@ def scen_live(c):
         stub.stop()
     reqs = stub.requests
     chat = [r for r in reqs if r.get('tools')]
-    c.rep.fact(s, 'the stand-in answered %d request(s): %s' % (len(reqs), ', '.join('%s %s' % (r.get('kind'), r.get('status')) for r in reqs)))
+    c.rep.fact(s, 'the stand-in answered %d request(s): %s (S: streamed, build 63)' % (len(reqs), ', '.join(
+        '%s %s%s' % (r.get('kind'), r.get('status'), ' S' if r.get('stream') else '') for r in reqs)))
     turn1 = [r for r in chat if (r.get('question') or '').startswith(q1)]
     c.check(s, 'the page asked the stand-in as it asks Anthropic (the key, the API version, tools), and ran its tool call through',
             [r.get('kind') for r in turn1] == ['question', 'tool_result'] and all(r.get('key') and r.get('version') == '2023-06-01' and r.get('status') == 200 for r in turn1)
@@ -957,6 +982,390 @@ def scen_live(c):
     c.check(s, 'every intent answered (no timeout, no failure, nothing refused)', not fails, fails[:4])
     c.check(s, 'nothing went back in the composer and no "not sent" toast', not store(r3).get('restored') and not store(r3).get('toasts'),
             (store(r3).get('restored'), store(r3).get('toasts')))
+
+
+# ── typing replies (build 63): the native chat's reply as the coach writes it ────────────────────────────────────────
+
+# The first turn's reply: long enough that it outgrows the conversation's view (the growth rule pins its start), with
+# paragraphs, a list and characters of more than one byte, so the stand-in's chunks cut inside them.
+TYPING_TEXT = (
+    'Warm up in three parts, so the first heavy set feels like the fifth one — not the first.\n\n'
+    'First, five minutes of easy cardio: a bike or a brisk walk, enough to break a light sweat. Then a short round of '
+    'mobility for the hips, the ankles and the upper back: ten leg swings each way, ten goblet squats held at the bottom '
+    'for two seconds, and ten cat-camels.\n\n'
+    'Then ramp up with the bar itself:\n'
+    '- the empty bar for 2 × 10 easy reps, staying tall\n'
+    '- about half your working weight for five\n'
+    '- about seventy percent for three\n'
+    '- about eighty-five percent for one or two\n\n'
+    'Rest a minute between the lighter sets and two before your first working set. Keep each warm-up rep crisp and fast: '
+    'the point is to rehearse the groove, not to tire your legs. If your hips still feel tight after the second ramp set, '
+    'add one more set at half weight with a pause at the bottom.\n\n'
+    'Last, breathe and brace before every rep of the work sets, even the warm-ups: a big breath into your belly, lock it '
+    'in, then descend. That habit is what keeps the heavy sets steady.')
+# The second turn's reply, written slowly so Stop lands in the middle of it.
+STOP_TEXT = (
+    'A deload is a planned easy week: the same lifts, about sixty percent of the volume and a little less load, so the '
+    'fatigue of the last block drains while the skill stays sharp. Take one every fourth to sixth week, or sooner when '
+    'two sessions in a row feel heavy at loads that used to move fast. Keep the warm-ups as they are, cut the working '
+    'sets by a third to a half, and stop every set two or three reps short of failure. Sleep and eat as in a hard week.')
+GROW_SAMPLES, GROW_EVERY = 10, 300   # states taken while the first reply is written, ms apart
+STOP_BOUND = 1.0          # seconds: Stop ends the stand-in's request within this of the press (DESIGN section 5: about 1 s)
+LAND_STILL = 1.0          # points: the reply's mark and the conversation's offset across the landing
+END_IN_VIEW = 40          # points: the conversation's end (PLAN CHANGES' card, the last thing) at most this far below the view
+STREAM_OFF_FILE = 'fp-policy-stream-off.json'
+# The canary key for the run (contract 5 K8), set in the page: it rides in each coachFetch's headers (D9) to the stand-in,
+# which says only whether it was the one expected (keyMatches). Never into the probe log: a js step's args stay in its
+# steps file, which goes once the launch ends.
+KEY_SET_JS = "localStorage.setItem('kt_apikey', args.key); render(); return { set: localStorage.getItem('kt_apikey') === args.key };"
+# Until the page's live text (the turn's earlier rounds and this attempt's text blocks) holds at least `n` characters.
+LIVE_WAIT_JS = r"""
+var t0 = Date.now(), n = args.n || 1, L = '';
+while (Date.now() - t0 < args.ms) {
+  var T = window._fpStream && _fpStream.turn;
+  L = (T && typeof _fpLiveText === 'function') ? _fpLiveText(T) : '';
+  if (L.length >= n) return { met: true, chars: L.length, ms: Date.now() - t0 };
+  await new Promise(function (r) { setTimeout(r, 50); });
+}
+return { met: false, chars: L.length, ms: Date.now() - t0, turn: !!(window._fpStream && _fpStream.turn) };
+"""
+# The conversation as the page holds it (its newest 40): the words, the tools' calls, the flags a turn leaves.
+MSGS_JS = r"""
+return { msgs: coachMessages.slice(-40).map(function (m) {
+  return { role: m.role, content: typeof m.content === 'string' ? m.content : '[blocks]',
+    tools: (m._tools || []).map(function (t) { return { name: t.name, input: t.input, result: t.result }; }),
+    partial: !!m._partial, local: !!m._local, error: !!m._error, stopped: !!m._stopped, errKind: m._errKind || null, seed: m._seed || null };
+}) };
+"""
+# What this document makes of typing replies: the flag's features, the page's own test, its latch.
+STREAM_JS = ("return { features: (window.__FP_SHELL && window.__FP_SHELL.features) || null, "
+             "on: typeof _fpStreamOn === 'function' ? !!_fpStreamOn() : null, latch: (window._fpStream && _fpStream.latch) || '' };")
+
+
+def live_of(e):
+    """The reply being written as the native chat holds it (CoachStore.describeLive): id, chars, liveId, rev, frozen,
+    lastLiveID, markY, endGap, height."""
+    return store(e).get('live') or {}
+
+
+def grows_in_steps(samples, final_len):
+    """Whether the live reply grew in steps across the states taken while it was written: at least three states show it,
+    under one id (the model's liveId), its length never falling, taking at least three values, never past the reply.
+    Returns (ok, what was seen)."""
+    shown = [(lb, x) for lb, x in samples if x.get('id')]
+    chars = [x.get('chars') or 0 for _lb, x in shown]
+    ids = sorted({x.get('id') for _lb, x in shown})
+    ok = (len(shown) >= 3 and len(ids) == 1 and all(x.get('liveId') == ids[0] for _lb, x in shown)
+          and all(b >= a for a, b in zip(chars, chars[1:])) and len(set(chars)) >= 3 and max(chars) <= final_len)
+    return ok, {'chars': chars, 'ids': ids, 'liveIds': sorted({str(x.get('liveId')) for _lb, x in shown}), 'of': len(samples)}
+
+
+def pushes_grow(ev, before_t=None):
+    """The page's live pushes (coachLive page events) until `before_t`: (ok, [(rev, chars)]): at least three, revs rising,
+    their length never falling, one id."""
+    rows = [(e.get('rev'), e.get('chars'), e.get('liveId')) for e in ev.all('page')
+            if e.get('method') == 'coachLive' and (before_t is None or e.get('t', 0) <= before_t)]
+    revs, chars = [r for r, _c, _i in rows], [c or 0 for _r, c, _i in rows]
+    ok = (len(rows) >= 3 and all(isinstance(r, int) for r in revs) and all(b > a for a, b in zip(revs, revs[1:]))
+          and all(b >= a for a, b in zip(chars, chars[1:])) and len({i for _r, _c, i in rows}) == 1)
+    return ok, [(r, c) for r, c, _i in rows]
+
+
+def lands_still(held, landed, bound=LAND_STILL):
+    """Across the landing frame the reply's top does not move: in each state after it the reply that lands is the one
+    that was live (its id, lastLiveID), and its mark (markY) and the conversation's offset are where the state just
+    before the landing had them, within `bound` points. Returns (ok, what was seen)."""
+    h, hs = live_of(held), coach(held).get('scroll') or {}
+    rid = h.get('id')
+    seen, ok = {'held': {'id': rid, 'markY': h.get('markY'), 'offset': hs.get('offset'), 'chars': h.get('chars')}}, bool(rid)
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    ok = ok and num(h.get('markY')) and num(hs.get('offset'))
+    for i, e in enumerate(landed):
+        x, sc = live_of(e), coach(e).get('scroll') or {}
+        tail = store(e).get('tail') or [{}]
+        row = {'id': (tail[-1] or {}).get('id'), 'lastLiveID': x.get('lastLiveID'), 'live': x.get('id'), 'markY': x.get('markY'),
+               'offset': sc.get('offset'), 'loading': store(e).get('loading')}
+        seen['landed %d' % i] = row
+        ok = ok and row['id'] == rid and row['lastLiveID'] == rid and row['live'] is None and row['loading'] is False
+        ok = ok and num(row['markY']) and num(row['offset']) and abs(row['markY'] - h['markY']) <= bound and abs(row['offset'] - hs['offset']) <= bound
+    return ok and bool(landed), seen
+
+
+def stop_ends(rec, press_wall_ms, bound=STOP_BOUND):
+    """Stop ended the stand-in's request: the stand-in saw the client close it within `bound` seconds after the press
+    (its closedAt, this Mac's clock, against the press's wall time, the same clock), before its last event. Returns
+    (ok, what was seen)."""
+    rec = rec or {}
+    closed, ended = rec.get('closedAt'), rec.get('ended')
+    lag = (closed - press_wall_ms / 1000.0) if isinstance(closed, (int, float)) and isinstance(press_wall_ms, (int, float)) else None
+    ok = ended == 'client-closed' and lag is not None and -0.05 <= lag <= bound and (rec.get('events') or 0) < (rec.get('planned') or 0)
+    return ok, {'ended': ended, 'lag': None if lag is None else round(lag, 3), 'events': rec.get('events'), 'planned': rec.get('planned')}
+
+
+def turn_slice(msgs, question):
+    """The messages of the turn the owner's `question` opened (its last one): the question and what follows it up to the
+    owner's next message."""
+    idx = [i for i, m in enumerate(msgs or []) if m.get('role') == 'user' and m.get('content') == question]
+    if not idx:
+        return []
+    out = [msgs[idx[-1]]]
+    for m in msgs[idx[-1] + 1:]:
+        if m.get('role') == 'user':
+            break
+        out.append(m)
+    return out
+
+
+def masked(o):
+    """A value with its times masked (numbers from 1.6e12 on, runs of 13 digits), as spec 128 masks them."""
+    if isinstance(o, dict):
+        return {k: masked(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [masked(v) for v in o]
+    if isinstance(o, bool):
+        return o
+    if isinstance(o, (int, float)) and o >= 1.6e12:
+        return '<t>'
+    if isinstance(o, str):
+        return re.sub(r'\d{13}', '<t>', o)
+    return o
+
+
+def same_turns(a_msgs, b_msgs, questions):
+    """Whether each question's turn left the same messages in both runs (times masked): (ok, the differences)."""
+    diffs = []
+    for q in questions:
+        a, b = masked(turn_slice(a_msgs, q)), masked(turn_slice(b_msgs, q))
+        if not a or a != b:
+            diffs.append({'question': q[:60], 'streamed': a, 'not streamed': b})
+    return not diffs, diffs
+
+
+def stream_off_policy(tabs):
+    """The policy file that turns typing replies off: screens.stream "off" (with the classic root's offs on that root)."""
+    o = {'v': 1, 'screens': {}} if tabs else json.loads(json.dumps(nsh.OFFS))
+    o['screens']['stream'] = 'off'
+    return json.dumps(o, separators=(',', ':'))
+
+
+def requests_of(stub, question):
+    """The stand-in's records of a question's turn (its question rounds and their tool_result rounds), in order: the last
+    user message the page sends starts with the owner's words (as the live scenario reads it)."""
+    return [r for r in stub.requests if r.get('tools') and (r.get('question') or '').startswith(question[:200])]
+
+
+def scen_typing(c):
+    s = 'typing'
+    if c.key_kind not in ('none', 'probe'):
+        # the run sets a canary as the key; a key that is not the probe's would live only in the page's memory meanwhile
+        c.check(s, 'the phone holds a key that is not the probe\'s: typing sets no canary and sends nothing (remove the key, or run on '
+                   'a phone with the probe\'s key or none)', False, 'key: %s' % c.key_kind)
+        return
+    ev0 = probe(c, 'typing-lift', [[js('lift', LIFT_JS), js('model', "return { saved: localStorage.getItem('kt_coach_model') };")]])
+    lift = (ev0.first('js', label='lift') or {}).get('result')
+    if not c.check(s, 'the programme has a weighted lift this week for the stand-in to change', isinstance(lift, dict) and lift.get('name'), lift):
+        return
+    step_ = 2.5 if lift['unit'] == 'kg' else 5
+    new = lift['shown'] + step_
+    q1 = 'Typing check: how should I warm up for heavy squats?'
+    q2 = 'Stop check: write me a note on deloads, please.'
+    q3 = 'Typing tool check: add %g %s to my %s.' % (step_, lift['unit'], lift['name'])
+    final3 = 'Done: %s is %g %s from this week on. Keep it if the bar moved well; Undo puts the old load back.' % (lift['name'], new, lift['unit'])
+    tool3 = {'name': 'set_exercise_weight', 'input': {'name': lift['name'], 'weight': new}}
+    script = {'turns': [
+        {'match': q1, 'final': TYPING_TEXT, 'stream': {'pace': 0.08, 'chunk': 10, 'holdEnd': 4.0, 'holdPing': 1.0}},
+        {'match': q2, 'final': STOP_TEXT, 'stream': [{'pace': 0.25, 'chunk': 6}, {'pace': 0.05, 'chunk': 12}]},
+        {'match': q3, 'text': 'On it — moving the bar.', 'tool': tool3, 'final': final3, 'stream': {'pace': 0.04, 'chunk': 8},
+         'resultStream': {'pace': 0.06, 'chunk': 8, 'holdEnd': 1.0}},
+    ]}
+    canary = ps.new_canary()
+    t0 = time.time()
+    tmp = tempfile.mkdtemp(prefix='native-chat-typing-')
+    consoles = []
+
+    def console(name):
+        out, err = os.path.join(tmp, name + '.stdout'), os.path.join(tmp, name + '.stderr')
+        consoles.append((name, out, err))
+        return out, err
+    stub = stubs.CoachStub(json.loads(json.dumps(script)))
+    stub.key_check = canary
+    stub.start()
+    c.rep.fact(s, 'stand-in on %s (streams: the first reply in about %d deltas, Stop\'s slowly, the tool turn\'s rounds); %s at %g %s, to %g; '
+                  'the chat\'s model as saved: %s' % (stub.base, len(TYPING_TEXT) // 10 + 1, lift['name'], lift['shown'], lift['unit'], new,
+                                                      result(ev0, 'model').get('saved')))
+    grow = []
+    for i in range(GROW_SAMPLES):
+        grow += [state('grow %d' % i), wait(GROW_EVERY)]
+    phase = [
+        wait_coach('up'), js('pad', PAD_JS), wait(900), js('key', KEY_SET_JS, key=canary), wait(500), js('stream', STREAM_JS),
+        state('typing up'), mark('typing-1-chat'),
+        # 1: the reply typed out, then landing where it was written
+        {'op': 'draft', 'text': q1}, wait(400), press('Send message'), wait_coach('live', 15000, 'live 1'), *grow,
+        js('all words', LIVE_WAIT_JS, n=len(TYPING_TEXT.strip()), ms=40000), state('held'), mark('typing-2-every-word-before-the-end'),
+        wait_coach('reply', 20000, 'reply 1'), state('landed'), wait(700), state('landed later'), mark('typing-3-landed'),
+        # 2: Stop keeps the words written, Try again replaces them
+        {'op': 'draft', 'text': q2}, wait(400), press('Send message'), wait_coach('live', 15000, 'live 2'),
+        js('some words', LIVE_WAIT_JS, n=80, ms=30000), state('before stop'),
+        press('Stop the reply'), state('stop pressed'), wait_coach('idle', 8000, 'stopped'), wait(900), state('stopped'),
+        js('after stop', MSGS_JS), mark('typing-4-stopped-words-kept'),
+        wait(1200), press('Try again'), wait_coach('live', 15000, 'live 2b'), wait_coach('reply', 30000, 'reply 2b'), wait(800),
+        state('tried again'), js('after try again', MSGS_JS), mark('typing-5-try-again-replaced'),
+        # 3: a programme change through a streamed tool round lands its PLAN CHANGES in view
+        {'op': 'draft', 'text': q3}, wait(400), press('Send message'), wait_coach('ledger', 40000, 'ledger 3'), wait(900),
+        state('ledger'), js('after turn 3', LOAD_JS, name=lift['name']), mark('typing-6-plan-changes-in-view'),
+        press(ledger='undo'), wait_coach('confirm', 5000), wait(600), press('Restore', where='overlay'), wait_coach('noLedger', 5000), wait(500),
+        js('after undo', LOAD_JS, name=lift['name']), js('end', MSGS_JS), state('typing end'),
+    ]
+    try:
+        a = probe(c, 'typing', [phase], args=['-devNav', 'coach/chat', '-fpApiBase', stub.base], timeout=360, console=console('typing'),
+                  drop_steps=True)
+    finally:
+        stub.stop()
+    # the same turns with the policy file turning typing replies off: the stand-in gets no stream key, and the page keeps
+    # the same messages
+    with open(c.sim.path(STREAM_OFF_FILE), 'w') as f:
+        f.write(stream_off_policy(c.tabs))
+    stub2 = stubs.CoachStub(json.loads(json.dumps(script)))
+    stub2.key_check = canary
+    stub2.start()
+    off = [
+        wait_coach('up'), wait(900), js('key', KEY_SET_JS, key=canary), wait(500), js('stream', STREAM_JS), state('off up'),
+        {'op': 'draft', 'text': q1}, wait(400), press('Send message'), wait_coach('reply', 30000, 'off reply 1'), wait(700), state('off landed'),
+        mark('typing-off-1-reply'),
+        {'op': 'draft', 'text': q3}, wait(400), press('Send message'), wait_coach('ledger', 40000, 'off ledger 3'), wait(900),
+        state('off ledger'), js('off after turn 3', LOAD_JS, name=lift['name']), mark('typing-off-2-plan-changes'),
+        press(ledger='undo'), wait_coach('confirm', 5000), wait(600), press('Restore', where='overlay'), wait_coach('noLedger', 5000), wait(500),
+        js('off end', MSGS_JS), js('key back', ps.KEY_BACK_JS, probeKey=PROBE_KEY), wait(1500), state('off end'),
+    ]
+    try:
+        b = probe(c, 'typing-off', [off], args=['-devNav', 'coach/chat', '-fpApiBase', stub2.base, '-fpPolicyFile', STREAM_OFF_FILE,
+                                              '-fpPolicyEvery', '0'], timeout=300, console=console('typing-off'), drop_steps=True)
+    finally:
+        stub2.stop()
+        try:
+            os.remove(c.sim.path(STREAM_OFF_FILE))
+        except OSError:
+            pass
+    try:
+        typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, canary, t0, consoles)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canary, t0, consoles):
+    q1, q2, q3 = qs
+    reqs = stub.requests
+    c.rep.fact(s, 'the stand-in answered %d request(s) streamed and %d not; with the policy file off, %d, none streamed: %s' % (
+        sum(1 for r in reqs if r.get('stream')), sum(1 for r in reqs if not r.get('stream')), len(stub2.requests),
+        ', '.join('%s %s%s' % (r.get('kind'), r.get('status'), ' S' if r.get('stream') else '') for r in reqs)))
+    up = a.state('typing up')
+    sj = result(a, 'stream')
+    feats = [f for f in (shellst(up).get('status') or {}).get('features') or [] if isinstance(f, dict) and f.get('name') == 'stream']
+    c.check(s, 'the canary is the key; the flag offers typing replies (features [stream]), the shell says it is on, the page streams',
+            result(a, 'key').get('set') is True and sj.get('features') == ['stream'] and sj.get('on') is True and not sj.get('latch')
+            and feats and feats[0].get('on') is True, {'key': result(a, 'key'), 'page': sj, 'status': feats})
+    # every chat request of the streamed run: streamed, the stream key the transport's own, the key the canary, no browser header
+    chat = [r for r in reqs if r.get('tools')]
+    bad = [r for r in chat if not (r.get('stream') and r.get('streamKey') and r.get('key') and r.get('keyMatches') is True
+                                   and r.get('browser') is None and 'anthropic-dangerous-direct-browser-access' not in (r.get('headers') or []))]
+    c.check(s, 'every chat request reached the stand-in through the native transport: streamed ("stream": true spliced in), the canary as '
+               'its key, no browser opt-in header (%d requests)' % len(chat), bool(chat) and not bad,
+            [{k: r.get(k) for k in ('kind', 'stream', 'streamKey', 'keyMatches', 'browser', 'headers')} for r in bad[:3]])
+    # 1: grows in steps, then lands where it was written
+    r1 = requests_of(stub, q1)
+    c.check(s, 'the first reply\'s request streamed to its end (one request, complete)', len(r1) == 1 and r1[0].get('ended') == 'complete'
+            and (r1[0].get('texts') or 0) > 50, [{k: x.get(k) for k in ('ended', 'texts', 'events', 'planned')} for x in r1])
+    samples = [(e.get('label'), live_of(e)) for e in a.all('state') if str(e.get('label', '')).startswith('grow ')]
+    ok, seen = grows_in_steps(samples, len(TYPING_TEXT))
+    c.check(s, 'the reply\'s words grow in steps across the frames it is written in (%d states %d ms apart: its live length rising, one id, '
+               'the model\'s liveId)' % (GROW_SAMPLES, GROW_EVERY), ok and (a.first('waitCoach', label='live 1') or {}).get('met') is True,
+            dict(seen, wait=a.first('waitCoach', label='live 1')))
+    held = a.state('held')
+    ok, pushes = pushes_grow(a, (held or {}).get('t'))
+    c.check(s, 'the page pushed the live reply in steps (coachLive: revs rising, its length never falling, one id)', ok, pushes[-12:])
+    h = live_of(held)
+    aw = result(a, 'all words')
+    most = max([x.get('chars') or 0 for _lb, x in samples] or [0])
+    c.check(s, 'with every word written and the stream held back from its end, the live row holds the whole reply (its drawn text at least '
+               'every sample\'s and nine tenths of the words\' length: the list marks are not drawn), the turn still loading',
+            aw.get('met') is True and h.get('id') and (h.get('chars') or 0) >= max(most, 0.9 * len(TYPING_TEXT)) and store(held).get('loading') is True,
+            {'page': aw, 'live': h, 'most before': most, 'loading': store(held).get('loading')})
+    ok, seen = lands_still(held, [a.state('landed'), a.state('landed later')])
+    c.check(s, 'across the landing frame the reply\'s top does not move: the landed reply is the live one (its id, lastLiveID), its mark and '
+               'the conversation\'s offset within %g pt' % LAND_STILL, ok, seen)
+    tail = store(a.state('landed')).get('tail') or [{}]
+    c.check(s, 'the landed reply shows the stand-in\'s words, under the question', (tail[-1] or {}).get('role') == 'assistant'
+            and TYPING_TEXT.split('\n')[0][:100] in (tail[-1].get('text') or '') and len(tail) > 1 and tail[-2].get('text') == q1,
+            [(m.get('role'), (m.get('text') or '')[:60]) for m in tail[-2:]])
+    c.rep.fact(s, 'the live mark over the growth: %s (markY, pt; null before the first measure)' % [x.get('markY') for _lb, x in samples])
+    # 2: Stop
+    r2 = requests_of(stub, q2)
+    sp = a.first('press', control='Stop the reply') or {}
+    ok, seen = stop_ends(r2[0] if r2 else None, sp.get('wall'))
+    c.check(s, 'Stop (pressed through its own accessibility action) ends the stand-in\'s request within %g s, before its last event' % STOP_BOUND,
+            ok and sp.get('via') == 'accessibility', dict(seen, via=sp.get('via')))
+    am = (result(a, 'after stop').get('msgs')) or []
+    t2 = turn_slice(am, q2)
+    bs = live_of(a.state('before stop'))
+    part = t2[1] if len(t2) > 1 else {}
+    c.check(s, 'the words written stay as the reply cut short (_partial, a beginning of the stand-in\'s words, at least what showed before '
+               'Stop), then "Stopped." with Try again', len(t2) == 3 and part.get('partial') is True and part.get('content')
+            and STOP_TEXT.startswith(part.get('content')) and len(part.get('content')) >= (bs.get('chars') or 1) - 2
+            and t2[2].get('stopped') is True and t2[2].get('content', '').startswith('Stopped'),
+            {'turn': [(m.get('role'), m.get('content', '')[:50], m.get('partial'), m.get('stopped')) for m in t2], 'live before stop': bs})
+    c.check(s, 'nothing asked the stand-in again before Try again (one request for the turn until then)',
+            len([r for r in r2 if r.get('t', 0) * 1000 < ((a.first('press', control='Try again') or {}).get('wall') or 9e15)]) == 1,
+            [{k: r.get(k) for k in ('t', 'ended', 'stream')} for r in r2])
+    tm = (result(a, 'after try again').get('msgs')) or []
+    t2b = turn_slice(tm, q2)
+    c.check(s, 'Try again replaces them: a second request, streamed whole; the turn now the question and the whole reply (no part, no note)',
+            len(r2) == 2 and r2[1].get('ended') == 'complete' and [m.get('role') for m in t2b] == ['user', 'assistant']
+            and t2b[1].get('content') == STOP_TEXT and not t2b[1].get('partial'),
+            {'requests': [r.get('ended') for r in r2], 'turn': [(m.get('role'), m.get('content', '')[:50], m.get('partial')) for m in t2b]})
+    # 3: PLAN CHANGES in view
+    r3 = requests_of(stub, q3)
+    c.check(s, 'the tool turn\'s rounds streamed: the question (thinking on a Sonnet model) and its tool_result, whose echo carried the '
+               'thinking block unchanged', [r.get('kind') for r in r3] == ['question', 'tool_result'] and all(r.get('stream') for r in r3)
+            and (r3[1].get('thinkingEcho') == 'same' if str(r3[0].get('model', '')).startswith('claude-sonnet') else True),
+            [{k: r.get(k) for k in ('kind', 'model', 'stream', 'ended', 'thinkingEcho', 'status')} for r in r3])
+    le = a.state('ledger')
+    lm = (store(le).get('tail') or [{}])[-1] or {}
+    sc = coach(le).get('scroll') or {}
+    c.check(s, 'its reply landed with PLAN CHANGES, in view (the conversation\'s end at most %d pt below the view)' % END_IN_VIEW,
+            (lm.get('ledger') or {}).get('head', '').startswith('PLAN CHANGES') and final3[:40] in (lm.get('text') or '')
+            and isinstance(sc.get('fromEnd'), (int, float)) and sc.get('fromEnd') <= END_IN_VIEW, {'last': lm, 'scroll': sc})
+    c.check(s, 'the tool changed the programme, and Undo put it back', result(a, 'after turn 3').get('shown') == new
+            and result(a, 'after undo').get('shown') == lift['shown'], (result(a, 'after turn 3'), result(a, 'after undo')))
+    # the policy file's run
+    oj = result(b, 'stream')
+    ofe = [f for f in (shellst(b.state('off up')).get('status') or {}).get('features') or [] if isinstance(f, dict) and f.get('name') == 'stream']
+    c.check(s, 'with screens.stream "off" in the policy file the flag offers no features, the shell says off (policy), the page does not stream',
+            oj.get('features') in (None, []) and oj.get('on') is False and ofe and ofe[0].get('on') is False and ofe[0].get('why') == 'policy',
+            {'page': oj, 'status': ofe})
+    chat2 = [r for r in stub2.requests if r.get('tools')]
+    c.check(s, 'and the stand-in gets no stream key (each chat request through the page\'s own fetch: the browser opt-in header there), the '
+               'canary still the key', bool(chat2) and all(r.get('streamKey') is False and not r.get('stream') and r.get('keyMatches') is True
+                                                          and r.get('browser') == 'true' for r in chat2),
+            [{k: r.get(k) for k in ('kind', 'streamKey', 'stream', 'keyMatches', 'browser')} for r in chat2[:4]])
+    lives = [e.get('label') for e in b.all('state') if live_of(e).get('id') or live_of(e).get('liveId')]
+    calls = [e.get('method') for e in b.all('page') if e.get('method') in ('coachFetch', 'coachCancel', 'coachLive')]
+    c.check(s, 'no live row in any state of that run, and the page sent no coachFetch, coachCancel or coachLive', not lives and not calls,
+            {'states': lives, 'calls': calls})
+    ok, diffs = same_turns((result(a, 'end').get('msgs')) or [], (result(b, 'off end').get('msgs')) or [], [q1, q3])
+    c.check(s, 'the page keeps the same messages either way (the first turn\'s and the tool turn\'s, words and tool calls, times masked)', ok, diffs[:2])
+    # the canary: nowhere but the requests' headers
+    logs = []
+    for ev in (a, b):
+        try:
+            with open(c.logs[ev.tag], encoding='utf-8', errors='surrogatepass') as f:
+                logs.append(f.read())
+        except (OSError, KeyError):
+            logs.append('')
+    c.check(s, 'both launches\' probe logs were read', all(logs), [len(x) for x in logs])
+    c.sim.terminate()
+    ps.canary_everywhere(c.check, s, c.sim, canary, t0, consoles, pids=[a.pid, b.pid],
+                         extra_texts=[('the probe logs of both launches', '\n'.join(logs)),
+                                      ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests))])
 
 
 # The key out of the container, inside the page (the page's own render then pushes the connect screen's model), and what
@@ -1331,7 +1740,7 @@ def aggregates(c):
         c.rep.fact('shots', '%d shots, median %d ms, longest %d ms' % (len(ms), ms[len(ms) // 2], ms[-1]))
 
 
-ALL = ['prepare', 'smoke', 'keys', 'live', 'connect', 'combos', 'textoff', 'restore']
+ALL = ['prepare', 'smoke', 'keys', 'live', 'connect', 'combos', 'typing', 'textoff', 'restore']
 
 
 def app_hash(app):
@@ -1678,8 +2087,8 @@ def self_test():
 
     # how a run ends
     g = globals()
-    saved = {k: g[k] for k in ('scen_prepare', 'scen_smoke', 'scen_keys', 'scen_live', 'scen_connect', 'scen_combos', 'scen_textoff',
-                               'scen_restore', 'put_back_shell')}
+    saved = {k: g[k] for k in ('scen_prepare', 'scen_smoke', 'scen_keys', 'scen_live', 'scen_connect', 'scen_combos', 'scen_typing',
+                               'scen_textoff', 'scen_restore', 'put_back_shell')}
     order = []
 
     def fake(name, then=None):
@@ -1725,7 +2134,7 @@ def self_test():
                 sys.stdout = out
         case('--only runs prepare, the scenarios it names in ALL\'s order, restore, then the put-back', a == ['prepare', 'smoke', 'live', 'restore', 'put back'], a)
         case('a scenario that breaks is a failed check; the next ones, restore and the put-back still run',
-             b == ['prepare', 'smoke', 'keys', 'live', 'connect', 'combos', 'textoff', 'restore', 'put back']
+             b == ['prepare', 'smoke', 'keys', 'live', 'connect', 'combos', 'typing', 'textoff', 'restore', 'put back']
              and [(s_, nm) for s_, nm, ok, _d in c2.rep.rows if not ok] == [('live', 'ran to the end')], (b, c2.rep.rows))
         case('a SIGTERM inside a scenario ends the scenarios there; restore and the put-back run, then the exit (143)',
              t == ['prepare', 'smoke', 'keys', 'live', 'restore', 'put back'] and code == 143, (t, code))
@@ -1744,6 +2153,8 @@ def self_test():
     except SystemExit as e:
         case('the SIGTERM handler raises SystemExit 143 (run()\'s finally blocks then do restore and the put-back)', e.code == 143, e.code)
 
+    typing_self_test(case, ctx, Rep)
+
     # the app's fingerprint
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, 'public'))
@@ -1761,6 +2172,173 @@ def self_test():
         return 1
     print('native-chat self-test: %d cases, every verdict as expected' % n[0])
     return 0
+
+
+def typing_self_test(case, ctx, Rep):
+    """The typing scenario's judging, with no simulator: each reader on made-up live fields, pushes, scrolls, stand-in
+    records and conversations, then the scenario's whole check list run on a made-up run that went right (every check
+    passes) and on the same run with one fault at a time (that check fails)."""
+    L = lambda i, ch, **k: dict({'id': i, 'liveId': i, 'chars': ch}, **k)
+    ok, _ = grows_in_steps([('g%d' % n, L('r1', 40 * (n + 1))) for n in range(6)], 1000)
+    case('typing: a live reply whose length rises over the states grows in steps', ok)
+    case('typing: one that stands still, falls, changes id, shows in fewer than three states or passes the reply fails',
+         not grows_in_steps([('g', L('r1', 50))] * 5, 1000)[0] and not grows_in_steps([('a', L('r1', 90)), ('b', L('r1', 60)), ('c', L('r1', 120)), ('d', L('r1', 150))], 1000)[0]
+         and not grows_in_steps([('a', L('r1', 10)), ('b', L('r2', 20)), ('c', L('r2', 30))], 1000)[0]
+         and not grows_in_steps([('a', L('r1', 10)), ('b', {'id': None}), ('c', L('r1', 30))], 1000)[0]
+         and not grows_in_steps([('a', L('r1', 10)), ('b', L('r1', 20)), ('c', L('r1', 2000))], 1000)[0]
+         and not grows_in_steps([('a', L('r1', 10)), ('b', L('r1', 20)), ('c', dict(L('r1', 30), liveId=None))], 1000)[0])
+    pe = lambda rows: Events([{'ev': 'page', 'method': 'coachLive', 'rev': r, 'chars': ch, 'liveId': 'r1', 't': r} for r, ch in rows])
+    case('typing: live pushes with revs rising and the length never falling grow; a repeated rev or a falling length does not',
+         pushes_grow(pe([(3, 10), (4, 30), (5, 30), (6, 80)]))[0] and not pushes_grow(pe([(3, 10), (3, 30), (5, 40)]))[0]
+         and not pushes_grow(pe([(3, 10), (4, 30), (5, 20)]))[0] and not pushes_grow(pe([(3, 10), (4, 30)]))[0]
+         and pushes_grow(pe([(3, 10), (4, 30), (5, 40), (9, 90)]), before_t=5)[1] == [(3, 10), (4, 30), (5, 40)])
+
+    def st(live, offset=400.0, loading=None, tail=None, **more):
+        e = {'ev': 'state', 'label': 's', 'shell': {'screens': {'coach': {'live': live, 'loading': loading, 'tail': tail or []},
+                                                               'screens': {'coach': {'scroll': dict({'offset': offset}, **more)}}}}}
+        return e
+    held = st(L('r1', 900, markY=120.0, lastLiveID='r1'), loading=True)
+    land = lambda markY=120.0, offset=400.0, rid='r1', last='r1', live=None: st({'id': live, 'lastLiveID': last, 'markY': markY}, offset, False,
+                                                                                [{'id': 'u1', 'role': 'user'}, {'id': rid, 'role': 'assistant'}])
+    case('typing: a landing that keeps the reply\'s mark and the offset (within 1 pt) under the live id lands still',
+         lands_still(held, [land(), land(120.6, 400.4)])[0])
+    case('typing: a landing that moves the mark or the offset by more, lands another id, keeps the live row or loses lastLiveID fails',
+         not lands_still(held, [land(123.0)])[0] and not lands_still(held, [land(offset=402.0)])[0] and not lands_still(held, [land(rid='r9')])[0]
+         and not lands_still(held, [land(live='r1')])[0] and not lands_still(held, [land(last=None)])[0] and not lands_still(held, [])[0]
+         and not lands_still(st(L('r1', 900, markY=None), loading=True), [land()])[0])
+    case('typing: Stop seen closing the request 0.4 s after the press ends it; 1.6 s after, a complete stream, all events written, or no close does not',
+         stop_ends({'ended': 'client-closed', 'closedAt': 1000.4, 'events': 9, 'planned': 70}, 1000000)[0]
+         and not stop_ends({'ended': 'client-closed', 'closedAt': 1001.6, 'events': 9, 'planned': 70}, 1000000)[0]
+         and not stop_ends({'ended': 'complete', 'closedAt': None, 'events': 70, 'planned': 70}, 1000000)[0]
+         and not stop_ends({'ended': 'client-closed', 'closedAt': 1000.2, 'events': 70, 'planned': 70}, 1000000)[0]
+         and not stop_ends({'ended': 'client-closed', 'closedAt': None, 'events': 9, 'planned': 70}, 1000000)[0] and not stop_ends(None, 1000000)[0])
+    msgs = [{'role': 'user', 'content': 'q1'}, {'role': 'assistant', 'content': 'old'}, {'role': 'user', 'content': 'q1'},
+            {'role': 'assistant', 'content': 'a', 'tools': [{'name': 't', 'result': {'at': 1795568577123}}]}, {'role': 'assistant', 'content': 'note'},
+            {'role': 'user', 'content': 'q2'}, {'role': 'assistant', 'content': 'b'}]
+    case('typing: a turn\'s messages are its question\'s last one and what follows it to the owner\'s next', turn_slice(msgs, 'q1') == msgs[2:5]
+         and turn_slice(msgs, 'q2') == msgs[5:] and turn_slice(msgs, 'q3') == [])
+    other = json.loads(json.dumps(msgs))
+    other[3]['tools'][0]['result']['at'] = 1795568999999
+    other[3]['content'] = 'a'
+    case('typing: the same turns with other times are the same; another word, a tool\'s other result or a missing turn is not',
+         same_turns(msgs, other, ['q1', 'q2'])[0] and not same_turns(msgs, [dict(m, content='x') if m['content'] == 'b' else m for m in msgs], ['q2'])[0]
+         and not same_turns(msgs, [m if 'tools' not in m else dict(m, tools=[{'name': 't', 'result': {'ok': False}}]) for m in msgs], ['q1'])[0]
+         and not same_turns(msgs, msgs[:5], ['q2'])[0])
+    case('typing: the policy file turning typing replies off: screens.stream "off", with the classic root\'s offs on that root',
+         json.loads(stream_off_policy(True)) == {'v': 1, 'screens': {'stream': 'off'}}
+         and json.loads(stream_off_policy(False))['screens'] == dict(nsh.OFFS['screens'], stream='off') and json.loads(stream_off_policy(False))['store'] == nsh.OFFS['store'])
+    c = ctx()
+    case('typing: its shots are the scenario\'s own', shot_named(c, {'scenario': 'typing', 'file': 'typing-3-landed.png'})
+         and shot_named(c, {'scenario': 'typing', 'file': 'typing-off-1-reply.png'}) and not shot_named(c, {'scenario': 'typing', 'file': 'live-3-landed.png'}))
+
+    # the whole check list on a made-up run
+    q1, q2, q3 = 'Typing check: q1', 'Stop check: q2', 'Typing tool check: q3'
+    lift, new = {'name': 'Bench Press', 'shown': 185, 'unit': 'lb'}, 190
+    final3 = 'Done: Bench Press is 190 lb from this week on.'
+    W, W2 = 1795560000000, 1795560009000
+    tools3 = [{'name': 'set_exercise_weight', 'input': {'name': 'Bench Press', 'weight': 190}, 'result': {'ok': True, 'weight': 190}}]
+    END_MSGS = [{'role': 'user', 'content': q1}, {'role': 'assistant', 'content': TYPING_TEXT, 'tools': []},
+                {'role': 'user', 'content': q2}, {'role': 'assistant', 'content': STOP_TEXT, 'tools': []},
+                {'role': 'user', 'content': q3}, {'role': 'assistant', 'content': 'On it.\n\n' + final3, 'tools': tools3}]
+
+    def scr(**k):
+        return {'coach': dict({'live': {}, 'loading': False, 'tail': []}, **{x: y for x, y in k.items() if x != 'scroll'}),
+                'screens': {'coach': {'scroll': k.get('scroll') or {'offset': 400.0, 'fromEnd': 0}}}}
+
+    def S(label, t, status=None, **k):
+        return {'ev': 'state', 'label': label, 't': t, 'shell': dict({'screens': scr(**k)}, status=status or {})}
+
+    def J(label, result):
+        return {'ev': 'js', 'label': label, 'result': result}
+
+    def good():
+        end_msgs = json.loads(json.dumps(END_MSGS))   # each made-up run its own (a fault must not reach the next)
+        tail1 = [{'id': 'u1', 'role': 'user', 'text': q1}, {'id': 'r1', 'role': 'assistant', 'text': TYPING_TEXT[:120]}]
+        a = [S('typing up', 1, {'features': [{'name': 'stream', 'on': True, 'canReset': False}]}), J('key', {'set': True}),
+             J('stream', {'features': ['stream'], 'on': True, 'latch': ''}), {'ev': 'waitCoach', 'label': 'live 1', 'met': True}]
+        a += [S('grow %d' % n, 10 + n, live=L('r1', 100 * (n + 1), markY=300.0 - 10 * n), loading=True) for n in range(10)]
+        a += [{'ev': 'page', 'method': 'coachLive', 'rev': 3 + n, 'chars': 100 * (n + 1), 'liveId': 'r1', 't': 10 + n} for n in range(10)]
+        a += [J('all words', {'met': True, 'chars': len(TYPING_TEXT)}),
+              S('held', 30, live=L('r1', 1250, markY=120.0, lastLiveID='r1'), loading=True),
+              S('landed', 31, live={'id': None, 'lastLiveID': 'r1', 'markY': 120.0}, tail=tail1),
+              S('landed later', 32, live={'id': None, 'lastLiveID': 'r1', 'markY': 120.0}, tail=tail1),
+              S('before stop', 40, live=L('r2', 90), loading=True),
+              {'ev': 'press', 'control': 'Stop the reply', 'via': 'accessibility', 'wall': W},
+              J('after stop', {'msgs': json.loads(json.dumps(end_msgs[:2])) + [{'role': 'user', 'content': q2}, {'role': 'assistant', 'content': STOP_TEXT[:95], 'partial': True},
+                                                       {'role': 'assistant', 'content': 'Stopped.', 'stopped': True, 'local': True}]}),
+              {'ev': 'press', 'control': 'Try again', 'via': 'accessibility', 'wall': W2},
+              J('after try again', {'msgs': json.loads(json.dumps(end_msgs[:4]))}),
+              S('ledger', 60, tail=[{'role': 'assistant', 'text': 'On it. ' + final3, 'ledger': {'head': 'PLAN CHANGES · 1'}}], scroll={'offset': 900.0, 'fromEnd': 8}),
+              J('after turn 3', {'shown': 190}), J('after undo', {'shown': 185}), J('end', {'msgs': end_msgs})]
+        b = [S('off up', 1, {'features': [{'name': 'stream', 'on': False, 'why': 'policy', 'canReset': False}]}),
+             J('stream', {'features': None, 'on': False, 'latch': ''}), S('off landed', 5),
+             J('off end', {'msgs': json.loads(json.dumps(end_msgs[:2] + end_msgs[4:]))})]
+        base = {'tools': 17, 'key': True, 'keyMatches': True, 'headers': ['anthropic-version', 'content-type', 'x-api-key']}
+        r = lambda **k: dict(base, **k)
+        sreq = [r(question=q1, kind='question', stream=True, streamKey=True, browser=None, ended='complete', texts=125, events=140, planned=140),
+                r(question=q2, kind='question', stream=True, streamKey=True, browser=None, ended='client-closed', closedAt=W / 1000.0 + 0.4,
+                  events=20, planned=80, t=W / 1000.0 - 4),
+                r(question=q2, kind='question', stream=True, streamKey=True, browser=None, ended='complete', t=W2 / 1000.0 + 0.2),
+                r(question=q3, kind='question', stream=True, streamKey=True, browser=None, ended='complete', model='claude-sonnet-5-5'),
+                r(question=q3, kind='tool_result', stream=True, streamKey=True, browser=None, ended='complete', thinkingEcho='same')]
+        oreq = [r(question=q, kind=k, stream=False, streamKey=False, browser='true', ended='sent') for q, k in ((q1, 'question'), (q3, 'question'), (q3, 'tool_result'))]
+        return a, b, sreq, oreq
+
+    class StubRecs:
+        def __init__(self, reqs):
+            self.requests = reqs
+
+    def judged(mutate=None):
+        a, b, sreq, oreq = good()
+        if mutate:
+            mutate(a, b, sreq, oreq)
+        ea, eb = Events(a), Events(b)
+        ea.tag, eb.tag, ea.pid, eb.pid = 'ta', 'tb', 11, 12
+        c = ctx()
+        d = tempfile.mkdtemp(prefix='native-chat-typing-test-')
+        for tag in ('ta', 'tb'):
+            with open(os.path.join(d, tag + '.jsonl'), 'w') as f:
+                f.write('{"ev":"state"}\n')
+            c.logs[tag] = os.path.join(d, tag + '.jsonl')
+        c.sim = type('S', (), {'terminate': lambda self: None})()
+        seen = {}
+        real = ps.canary_everywhere
+        ps.canary_everywhere = lambda check, scen, *a_, **k: seen.update(called=True, texts=[n for n, _t in k.get('extra_texts', [])]) or check(scen, 'canary scan (stand-in)', True)
+        try:
+            typing_checks(c, 'typing', ea, eb, StubRecs(sreq), StubRecs(oreq), (q1, q2, q3), final3, lift, new, 'sk-ant-test-x', 0, [])
+        finally:
+            ps.canary_everywhere = real
+            shutil.rmtree(d, ignore_errors=True)
+        return c, seen
+
+    def failing(c):
+        return [nm for _s, nm, ok, _d in c.rep.rows if not ok]
+    c, seen = judged()
+    case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with both probe logs and the '
+         'stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 20 and seen.get('called')
+         and seen.get('texts') == ['the probe logs of both launches', 'the stand-in\'s records'], [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
+
+    def one(why, part, mutate):
+        c, _seen = judged(mutate)
+        f = failing(c)
+        case('typing: %s fails "%s..." (and only checks about it)' % (why, part), any(part in nm for nm in f) and len(f) <= 2, f)
+
+    def state_of(a, label):
+        return next(e for e in a if e.get('label') == label and e.get('ev') == 'state')
+    one('a landing that moves the reply\'s mark by 3 pt', 'across the landing frame',
+        lambda a, b, s_, o: state_of(a, 'landed later')['shell']['screens']['coach']['live'].update(markY=123.0))
+    one('live text that stands still over the frames', 'grow in steps', lambda a, b, s_, o: [state_of(a, 'grow %d' % n)['shell']['screens']['coach']['live'].update(chars=100) for n in range(10)])
+    one('Stop seen closing the request 1.6 s after the press', 'Stop (pressed', lambda a, b, s_, o: s_[1].update(closedAt=W / 1000.0 + 1.6))
+    one('a part that is not the beginning of the words', 'the words written stay', lambda a, b, s_, o: next(e for e in a if e.get('label') == 'after stop')['result']['msgs'][3].update(content='Another text'))
+    one('a turn that kept its part after Try again', 'Try again replaces', lambda a, b, s_, o: next(e for e in a if e.get('label') == 'after try again')['result']['msgs'][3].update(partial=True))
+    one('a chat request that reached the stand-in with the browser header', 'every chat request reached', lambda a, b, s_, o: s_[0].update(browser='true'))
+    one('a request whose key was not the canary', 'every chat request reached', lambda a, b, s_, o: s_[3].update(keyMatches=False))
+    one('PLAN CHANGES landing out of view', 'PLAN CHANGES, in view', lambda a, b, s_, o: state_of(a, 'ledger')['shell']['screens']['screens']['coach']['scroll'].update(fromEnd=300))
+    one('an echo whose thinking signature changed', 'tool turn\'s rounds streamed', lambda a, b, s_, o: s_[4].update(thinkingEcho='changed'))
+    one('a stream key in the policy file\'s run', 'no stream key', lambda a, b, s_, o: o[0].update(streamKey=True))
+    one('a live row in the policy file\'s run', 'no live row', lambda a, b, s_, o: b.append({'ev': 'state', 'label': 'x', 'shell': {'screens': scr(live=L('r1', 5))}}))
+    one('another word stored in the policy file\'s run', 'same messages', lambda a, b, s_, o: b[-1]['result']['msgs'][1].update(content='Other words'))
+    one('a flag without features in the streamed run', 'the flag offers typing replies', lambda a, b, s_, o: a[2]['result'].update(features=None))
 
 
 def main():
