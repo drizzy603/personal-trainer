@@ -89,14 +89,15 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            browser opt-in header. Then the same turns under a policy file with screens.stream "off" (-fpPolicyFile, the
            classic root's offs kept on that root): no features in the flag, the shell says off (policy), no live row, no
            coachFetch, the stand-in gets no stream key, and the page keeps the same messages (words and tool calls, times
-           masked). Each launch has its own canary. The streamed launch's is in no probe log, no console output (simctl's
-           --stdout/--stderr, kept in --out's typing-console folder: simctl writes nothing under $TMPDIR), no line of the
-           unified log since the scenario began, no file of the app's containers but WebKit's LocalStorage (preferences,
-           FPShell, FPStore, caches, the shared URL cache among them, HTTPStorages, tmp, the App Group), no record of the
-           stand-in (probe-selftest.py's canary_everywhere). The policy-off launch's is held to the same places but the
-           shared URL cache's requests the page sent itself (CapacitorHttp, today's path, keeps each request with its
-           x-api-key there: reported as a fact; one without the browser header, or a hit no cached request explains,
-           still fails). A phone holding a key that is not the probe's fails it and nothing is sent
+           masked). Each launch has its own canary (the probe's key back before the streamed launch ends), in no probe
+           log, no console output (simctl's --stdout/--stderr, kept in --out's typing-console folder: simctl writes
+           nothing under $TMPDIR), no line of the unified log since the scenario began, no file of the app's containers
+           but WebKit's LocalStorage (preferences, FPShell, FPStore, caches, HTTPStorages, tmp, the App Group), no record
+           of the stand-in (probe-selftest.py's canary_everywhere), and in the shared URL cache (CFNetwork's Cache.db, in
+           every state its WAL holds) only in requests the page sent itself: CapacitorHttp, today's path (the coach card
+           and other one-shots, every turn with typing replies off), keeps each there with its x-api-key, reported as a
+           fact; a cached request without the browser opt-in header (the native transport's would be one) or a hit no
+           cached request explains fails. A phone holding a key that is not the probe's fails it and nothing is sent
   textoff  the phone at extra-extra-large and the app's Larger Text turned off with the chat up: the empty composer is as
            tall as at Large (the chat is pinned to Large, its field too), and the phone's setting goes back
   restore  what prepare kept goes back (only the values that changed), the key as it was, the composer empty, read back
@@ -1223,7 +1224,10 @@ def scen_typing(c):
         {'op': 'draft', 'text': q3}, wait(400), press('Send message'), wait_coach('ledger', 40000, 'ledger 3'), wait(900),
         state('ledger'), js('after turn 3', LOAD_JS, name=lift['name']), mark('typing-6-plan-changes-in-view'),
         press(ledger='undo'), wait_coach('confirm', 5000), wait(600), press('Restore', where='overlay'), wait_coach('noLedger', 5000), wait(500),
-        js('after undo', LOAD_JS, name=lift['name']), js('end', MSGS_JS), state('typing end'),
+        js('after undo', LOAD_JS, name=lift['name']), js('end', MSGS_JS),
+        # the probe's key back before the launch ends: the policy-off launch boots on it, so its own requests at boot (the
+        # classic root's coach card, a one-shot through the page's own fetch) never carry this launch's canary
+        js('key back', ps.KEY_BACK_JS, probeKey=PROBE_KEY), wait(1500), state('typing end'),
     ]
     try:
         a = probe(c, 'typing', [phase], args=['-devNav', 'coach/chat', '-fpApiBase', stub.base], timeout=360, console=console('typing'),
@@ -1378,17 +1382,21 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
     c.check(s, 'both launches\' probe logs were read', all(logs), [len(x) for x in logs])
     c.sim.terminate()
     texts = [('the probe logs of both launches', '\n'.join(logs)), ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests))]
-    # the streamed launch's canary: nowhere at all (D9: the native transport's session keeps no URL cache)
-    log = ps.canary_everywhere(c.check, s, c.sim, canary, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts)
-    # the policy-off launch's: the same places, but the shared URL cache keeps the requests the page sent itself through
-    # CapacitorHttp (today's path, unchanged by build 63: each with its x-api-key), which are reported, not failed
-    kept = []
-    ps.canary_everywhere(c.check, s, c.sim, canary_off, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts, log=log,
-                         page_cache=kept, what='the policy-off launch\'s canary')
-    if kept:
-        c.rep.fact(s, 'the policy-off launch\'s canary is in the shared URL cache (%s): %d request(s) the page sent itself (%s), kept '
-                      'by CapacitorHttp with their x-api-key; today\'s path, not the native transport' % (
-                          ps.URL_CACHE, len(kept), ', '.join(u for _e, u, _o in kept)))
+    # Each launch's canary in none of those places. The one place a canary may be is the shared URL cache, and only in a
+    # request the page sent itself through CapacitorHttp (the browser opt-in header): today's path, unchanged by build 63
+    # (D1: the chat's turns stream; the coach card and the other one-shots, and every turn with typing replies off, keep
+    # it), which keeps each request there with its x-api-key; those are reported. A cached request without that header
+    # (the native transport's would be one: D9, an ephemeral session with no URL cache), or a hit there that no cached
+    # request explains, fails.
+    log = None
+    for can, who in ((canary, 'the streamed launch\'s canary'), (canary_off, 'the policy-off launch\'s canary')):
+        kept = []
+        log = ps.canary_everywhere(c.check, s, c.sim, can, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts, log=log,
+                                   page_cache=kept, what=who)
+        if kept:
+            c.rep.fact(s, '%s is in the shared URL cache (%s): %d request(s) the page sent itself (%s), kept by CapacitorHttp with '
+                          'their x-api-key; today\'s path, not the native transport' % (
+                              who, ps.URL_CACHE, len(kept), ', '.join(u for _e, u, _o in kept)))
 
 
 # The key out of the container, inside the page (the page's own render then pushes the connect screen's model), and what
@@ -2348,10 +2356,11 @@ def typing_self_test(case, ctx, Rep):
     case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with both probe logs and the '
          'stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 20 and len(calls) == 2
          and all(x['texts'] == ['the probe logs of both launches', 'the stand-in\'s records'] for x in calls), [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
-    case('typing: two canaries, one per launch: the streamed launch\'s scanned strictly, the policy-off launch\'s with the page\'s own '
-         'cached requests reported, the unified log read once and handed to the second scan',
-         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y'] and [x['pageCache'] for x in calls] == [False, True]
-         and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and 'policy-off' in (calls[1]['what'] or ''), calls)
+    case('typing: two canaries, one per launch, each scanned with the page\'s own cached requests reported (today\'s path), the '
+         'unified log read once and handed to the second scan',
+         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y'] and [x['pageCache'] for x in calls] == [True, True]
+         and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and 'streamed' in (calls[0]['what'] or '')
+         and 'policy-off' in (calls[1]['what'] or ''), calls)
     tmpd = os.path.realpath(tempfile.gettempdir())
     cd_ = os.path.realpath(typing_console_dir('/runs/out'))
     case('typing: the console files go to a folder in --out, never under $TMPDIR (simctl writes nothing there)',

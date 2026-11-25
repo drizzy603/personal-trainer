@@ -435,17 +435,18 @@ them; a streamed tool round landing PLAN CHANGES in view, its thinking echo
 unchanged; every chat request streamed with the canary as its key and no browser
 header; then the same turns under a policy file with `screens.stream` "off": no
 features, no live row, no `coachFetch`, no stream key at the stand-in, the same
-stored messages; each launch with its own canary: the streamed launch's in no probe
-log, console output (simctl's `--stdout`/`--stderr`, kept in `--out`'s
-`typing-console` folder: simctl writes nothing into a folder under `$TMPDIR`),
-unified log line, container file but WebKit's LocalStorage (CFNetwork's shared URL
-cache, `Library/Caches/app.kt.trainer/Cache.db`, included), or stand-in record; the
-policy-off launch's in none of those either but the shared URL cache's requests
-the page sent itself: CapacitorHttp, today's path, keeps each non-streamed request
-there with its `x-api-key` and body (the real API's non-streamed answers carry no
-`Cache-Control`), which the run reports as a fact; a cached request without the
-browser opt-in header, or a hit there that no cached request explains, still
-fails); the app's Larger Text
+stored messages; each launch with its own canary (the probe's key put back before
+the streamed launch ends), in no probe log, console output (simctl's
+`--stdout`/`--stderr`, kept in `--out`'s `typing-console` folder: simctl writes
+nothing into a folder under `$TMPDIR`), unified log line, container file but
+WebKit's LocalStorage, or stand-in record, and in CFNetwork's shared URL cache
+(`Library/Caches/app.kt.trainer/Cache.db`, read in every state its WAL holds) only
+in requests the page sent itself: CapacitorHttp, today's path (the classic root's
+coach card and the other one-shots, every turn with typing replies off), keeps each
+non-streamed request there with its `x-api-key` and body (the real API's
+non-streamed answers carry no `Cache-Control`), which the run reports as a fact; a
+cached request without the browser opt-in header (the native transport's would be
+one) or a hit there that no cached request explains fails); the app's Larger Text
 off keeping the empty composer at its Large height;
 `restore` in two launches, never a reload. It puts back what it changed in the
 container and the phone's settings, after Ctrl-C or a SIGTERM too (a SIGTERM exits

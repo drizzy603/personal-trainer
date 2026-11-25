@@ -108,6 +108,7 @@ import secrets
 import shutil
 import sqlite3
 import string
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1731,27 +1732,72 @@ URL_CACHE = os.path.join('Library', 'Caches', BID, 'Cache.db')
 BROWSER_HEADER = b'anthropic-dangerous-direct-browser-access'   # the page's own fetch sends it; the native transport never
 
 
+def wal_states(db, wal):
+    """Every committed state of a SQLite database that its WAL still holds, as the bytes of a database file: the main
+    file alone, then the main file with the WAL's frames (of the WAL's own salts, in order) applied up to each commit
+    frame. A request a later one replaced within one launch (same URL, same row) is gone from the last state but its
+    bytes stay in the WAL until a checkpoint: an earlier state shows it whole."""
+    states = [db]
+    if len(wal) < 32:
+        return states
+    magic, _ver, psz, _ck, s1, s2 = struct.unpack('>IIIIII', wal[:24])
+    if magic not in (0x377f0682, 0x377f0683) or psz < 512 or psz & (psz - 1):
+        return states
+    pages, off = {}, 32
+    while off + 24 + psz <= len(wal):
+        pno, commit, f1, f2 = struct.unpack('>IIII', wal[off:off + 16])
+        if (f1, f2) != (s1, s2):
+            break
+        pages[pno] = wal[off + 24:off + 24 + psz]
+        if commit:
+            snap = bytearray(db[:commit * psz].ljust(commit * psz, b'\0'))
+            for p, data in pages.items():
+                if p <= commit:
+                    snap[(p - 1) * psz:p * psz] = data
+            states.append(bytes(snap))
+        off += 24 + psz
+    return states
+
+
 def url_cache_rows(data_root, canary):
-    """The requests the app's shared URL cache keeps (Cache.db, read from a copy with its WAL) that hold the canary:
-    [(entry_ID, url, page_own)], page_own when the request carries the browser opt-in header (the page's own fetch:
-    CapacitorHttp, today's path). None when there is no cache or it cannot be read as one."""
+    """The requests the app's shared URL cache keeps (Cache.db) or kept since its last checkpoint (every committed state
+    its WAL holds, wal_states) that hold the canary: [(entry_ID, url, page_own)], each once, page_own when the request
+    carries the browser opt-in header (the page's own fetch: CapacitorHttp, today's path). None when there is no cache
+    or it cannot be read as one."""
     src = os.path.join(data_root, URL_CACHE)
     if not os.path.isfile(src):
         return None
-    with tempfile.TemporaryDirectory() as d:
-        for suf in ('', '-wal', '-shm'):
-            if os.path.isfile(src + suf):
-                shutil.copy2(src + suf, os.path.join(d, 'Cache.db' + suf))
-        try:
-            con = sqlite3.connect(os.path.join(d, 'Cache.db'))
+    try:
+        with open(src, 'rb') as f:
+            db = f.read()
+        wal = b''
+        if os.path.isfile(src + '-wal'):
+            with open(src + '-wal', 'rb') as f:
+                wal = f.read()
+    except OSError:
+        return None
+    out, read = [], 0
+    for i, state in enumerate(wal_states(db, wal)):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'state-%d.db' % i)
+            with open(p, 'wb') as f:
+                f.write(state)
             try:
-                rows = con.execute('SELECT r.entry_ID, r.request_key, b.request_object FROM cfurl_cache_response r '
-                                   'JOIN cfurl_cache_blob_data b ON b.entry_ID = r.entry_ID').fetchall()
-            finally:
-                con.close()
-        except sqlite3.Error:
-            return None
-    return [(eid, url, BROWSER_HEADER in bytes(req or b'')) for eid, url, req in rows if bytes_hits(bytes(req or b''), canary)]
+                con = sqlite3.connect('file:%s?immutable=1' % p, uri=True)
+                try:
+                    rows = con.execute('SELECT r.entry_ID, r.request_key, b.request_object FROM cfurl_cache_response r '
+                                       'JOIN cfurl_cache_blob_data b ON b.entry_ID = r.entry_ID').fetchall()
+                finally:
+                    con.close()
+            except sqlite3.Error:
+                continue
+        read += 1
+        for eid, url, req in rows:
+            req = bytes(req or b'')
+            row = (eid, url, BROWSER_HEADER in req)
+            if bytes_hits(req, canary) and row not in out:
+                out.append(row)
+    return out if read else None
 
 
 def unified_log(sim, since, pids=()):
@@ -2187,6 +2233,44 @@ def self_test():
         kept = []
         canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
         case('a hit in the cache\'s file that no cached request explains still fails', rows[2][1] is False and kept == [], (rows, kept))
+        del rows[:]
+
+        def replaced_in_wal(first):
+            """A cache in WAL mode whose row 1 held `first`, then a request without the canary (the same URL replaced
+            within one launch), copied while its connection is open (a close would checkpoint the WAL away)."""
+            for suf in ('', '-wal', '-shm'):
+                if os.path.exists(cache + suf):
+                    os.remove(cache + suf)
+            src = os.path.join(d, 'wal-src.db')
+            for suf in ('', '-wal', '-shm'):
+                if os.path.exists(src + suf):
+                    os.remove(src + suf)
+            con = sqlite3.connect(src)
+            con.execute('PRAGMA journal_mode=WAL')
+            con.execute('CREATE TABLE cfurl_cache_response (entry_ID INTEGER PRIMARY KEY, request_key TEXT)')
+            con.execute('CREATE TABLE cfurl_cache_blob_data (entry_ID INTEGER PRIMARY KEY, response_object BLOB, request_object BLOB)')
+            con.execute('INSERT INTO cfurl_cache_response VALUES (1, ?)', ('http://127.0.0.1:63403/v1/messages',))
+            con.execute('INSERT INTO cfurl_cache_blob_data VALUES (1, ?, ?)', (b'resp', first))
+            con.commit()
+            con.execute('UPDATE cfurl_cache_blob_data SET request_object = ? WHERE entry_ID = 1',
+                        (plistlib.dumps({'Array': [{'x-api-key': PROBE_KEY, 'anthropic-dangerous-direct-browser-access': 'true'}]}),))
+            con.commit()
+            for suf in ('', '-wal'):
+                shutil.copy2(src + suf, cache + suf)
+            con.close()
+        replaced_in_wal(page_req)
+        states = wal_states(open(cache, 'rb').read(), open(cache + '-wal', 'rb').read())
+        case('a request replaced within the WAL is read from the earlier state that held it (wal_states: the main file, then '
+             'each commit)', len(states) >= 3 and url_cache_rows(data, can) == [(1, 'http://127.0.0.1:63403/v1/messages', True)]
+             and bytes_hits(open(cache + '-wal', 'rb').read(), can), (len(states), url_cache_rows(data, can)))
+        kept = []
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
+        case('so the canary left in the WAL by the page\'s own request is explained and reported', rows[2][1] is True and len(kept) == 1, (rows, kept))
+        del rows[:]
+        replaced_in_wal(native_req)
+        kept = []
+        canary_everywhere(check, 'x', sim, can, time.time() - 60, [], page_cache=kept)
+        case('one left there by a request without the browser header fails', rows[2][1] is False and kept == [], (rows, kept))
         del rows[:]
         canary_everywhere(check, 'x', sim, can, time.time() - 60, [], log='only one line\n')
         case('a log handed in is the one judged (not read again)', rows[0][1] is False and 'one line' in str(rows[0][2]), rows[:1])
