@@ -324,9 +324,9 @@ public struct CoachChatView: View {
         return out
     }
 
-    /// Whether the conversation holds its height (DESIGN section 3: the dots that go at landing must not move the reply's
-    /// text): from the landing of a reply that was being written until the conversation's next change (a new message,
-    /// the next turn), while that reply is the newest message.
+    /// Whether the conversation holds the room under the reply (DESIGN section 3: the dots that go at landing must not
+    /// move the reply's text; `ChatColumn`): from the landing of a reply that was being written until the conversation's
+    /// next change (a new message, the next turn), while that reply is the newest message.
     static func holds(model: CoachModel, lastLive: String?) -> Bool {
         guard !model.loading, let id = lastLive, !id.isEmpty else { return false }
         return model.messages.last?.id == id

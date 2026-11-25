@@ -16,7 +16,10 @@ import FPCore
 ///   (`CoachHeaderView`, the model switch per spec 114), the conversation (`CoachMessageViews`,
 ///   `CoachBlockViews`, `CoachInline`, `CoachEmptyState`), the composer (`CoachComposer`, photos
 ///   prepared by `CoachPhoto` as spec 20's rule says), forwarded toasts and confirms
-///   (`CoachOverlays`). `CoachHost` is what it needs from its host (C7's CoachStore).
+///   (`CoachOverlays`). `CoachHost` is what it needs from its host (C7's CoachStore). Build 63: the conversation's
+///   column (`ChatColumn`) holds only the room under a reply that was written in view, and the chat keeps that reply's
+///   top where it stood on screen at its landing whatever the same model does to the rows above it (F3:
+///   `CoachChatView.Landing.hold`, `keep`).
 /// - `Coach/CoachHomeView.swift`, `Coach/CoachHomeStore.swift` (build 61, plan tasks N7, N8; contract 15.2): the
 ///   native Coach tab's root, which the shell hosts and N draws. `CoachHomeView` draws FPCore's CoachHomeModel (the
 ///   hub's groups of rows, or the connect screen with the key field) and sends `CoachHomeAction`s to its
