@@ -22,8 +22,9 @@ way. A fence that is missing or lets one through fails the run.
 
 Read: tests/tools/*.py and shellscen/*.py, tests/tools/*.sh, tests/*.sh, test-native.sh, screenshots/*.py and *.sh.
 A launch is (Python, by its syntax tree) a call `<sim>.launch(<arguments>)` on a Sim (`sim`, `self.sim`, `c.sim`), or a
-call or list holding the words 'simctl', 'launch' in a row; (shell) a `simctl launch` command line, continuation lines
-joined. Its app arguments pass when -fpOffline or -fpApiBase is in them for certain: an element of the launch's own list,
+call or list holding the words 'simctl', 'launch' in a row, or a `simctl launch` command in a string a call is handed (an
+argument, or a name an argument reads; never a docstring, a bare string statement or a comment); (shell) a `simctl
+launch` command line, continuation lines joined, comments left out. Its app arguments pass when -fpOffline or -fpApiBase is in them for certain: an element of the launch's own list,
 of the list a function it calls returns at the end of its body, or of a variable's assignment at its function's top level
 before the launch (an assignment under an `if` is not certain). Not the phone app's launches: another bundle (the watch,
 Settings), Sim.launch and Sim.open_app themselves (doors: their callers are read; open_app's must name another bundle by
@@ -219,13 +220,43 @@ def _python_sites(rel, src):
             poss |= py.possible(a, node)
         kind = 'simctl' if (bname in APP_NAMES or bname is None) else 'other-app'
         out.append((rel, node.lineno, py.segment(node), kind, cert, poss, bname or '?'))
-    # a shell command written as one Python string
-    for node in ast.walk(py.tree):
+    # a shell command written as one Python string, read only where a call is handed it (round D, L1): a docstring, a
+    # bare string statement or a comment that says "simctl launch" launches nothing
+    for node in _call_strings(py):
         c = _const(node)
         if c and re.search(r'\bsimctl\s+launch\b', c):
             for line, cmd, bundle, args in _shell_commands(c):
                 out.append((rel, node.lineno, c.strip()[:160], 'simctl' if bundle in APP_NAMES else 'other-app', set(args), set(args), bundle))
     return out
+
+
+def _call_strings(py):
+    """The string constants a call is handed, each once, in source order: any under a call's arguments (positional or
+    keyword, at any depth: a list, a `+`, a nested call), and any in the value of an assignment to a name such an
+    argument reads (in the call's own function, or at the module's top level for a call outside one). Never a docstring,
+    a bare string statement or a comment: those are prose, not a launch."""
+    seen, out = set(), []
+
+    def take(n):
+        for m in ast.walk(n):
+            if _const(m) is not None and id(m) not in seen:
+                seen.add(id(m))
+                out.append(m)
+
+    for call in ast.walk(py.tree):
+        if not isinstance(call, ast.Call):
+            continue
+        fn = py.enclosing(call)
+        scope = fn if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) else None
+        for a in list(call.args) + [k.value for k in call.keywords]:
+            take(a)
+            for nm in (m.id for m in ast.walk(a) if isinstance(m, ast.Name)):
+                stmts = ast.walk(scope) if scope is not None else iter(py.tree.body)
+                for st in stmts:
+                    tgt = st.targets if isinstance(st, ast.Assign) else [st.target] if isinstance(st, (ast.AugAssign, ast.AnnAssign)) else []
+                    if any(isinstance(t, ast.Name) and t.id == nm for t in tgt) and st.value is not None:
+                        take(st.value)
+    return sorted(out, key=lambda m: (m.lineno, m.col_offset))
 
 
 # ── shell ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -514,7 +545,7 @@ def self_test():
         if not ok:
             bad.append(what)
 
-    py = r'''
+    py = r'''"""A module docstring: xcrun simctl launch "$PHONE" app.kt.trainer -devNav coach (prose, no launch)."""
 class Sim:
     def launch(self, args=()):
         return self.sh('xcrun', 'simctl', 'launch', self.udid, BID, *args)
@@ -565,6 +596,19 @@ def shoot(udid):
 
 def text_cmd():
     os.system('xcrun simctl launch "$PHONE" app.kt.trainer -devNav coach')
+
+def documented(sim):
+    """Its console goes to files: xcrun simctl launch --console "$PHONE" app.kt.trainer -devNav coach (a docstring)."""
+    'xcrun simctl launch "$PHONE" app.kt.trainer -devNav log (a bare string statement)'
+    # xcrun simctl launch "$PHONE" app.kt.trainer -devNav progress (a comment)
+    return None
+
+class Doc:
+    """xcrun simctl launch "$PHONE" app.kt.trainer -devNav settings (a class docstring)."""
+
+def via_name():
+    cmd = 'xcrun simctl launch "$PHONE" app.kt.trainer -devNav run'
+    subprocess.run(cmd, shell=True)
 '''
     sh = '''APP_ID=app.kt.trainer
 xcrun simctl launch "$PHONE" $APP_ID -fpOffline -fpIgnoreMarker >/dev/null; sleep 4
@@ -600,11 +644,17 @@ xcrun simctl launch --console "$PHONE" $APP_ID \\
     case('a raw simctl launch of the phone app with no flag passes only by its EXEMPT row', lines.get(at("c.sim.sh('xcrun', 'simctl', 'launch'")) == 'exempt', lines)
     case('a list naming simctl launch with -fpOffline passes (shoot.py\'s form)', lines.get(at('args = ["xcrun", "simctl", "launch"')) == 'ok', lines)
     case('a shell command inside a Python string is read: no flag, it fails', lines.get(at('os.system(')) == 'FAIL', lines)
+    prose = [at('"""A module docstring'), at('"""Its console goes to files'), at("'xcrun simctl launch \"$PHONE\" app.kt.trainer -devNav log"),
+             at('# xcrun simctl launch "$PHONE" app.kt.trainer -devNav progress'), at('"""xcrun simctl launch "$PHONE" app.kt.trainer -devNav settings')]
+    case('a docstring (module, function, class), a bare string statement or a comment that says "simctl launch" is no launch site (L1)',
+         all(prose) and not [f[:2] for f in found if f[0] == 't.py' and f[1] in prose], [f[:3] for f in found if f[0] == 't.py' and f[1] in prose])
+    case('a shell command in a string assigned to a name a call is handed is read: no flag, it fails',
+         lines.get(at("cmd = 'xcrun simctl launch")) == 'FAIL', lines)
     shl = {f[1]: row[1] for f, row in zip(found, rows) if f[0] == 't.sh'}
     case('shell: -fpOffline passes, none fails, the watch is another app, a continued line\'s -fpApiBase passes, a comment is no launch',
          shl == {2: 'ok', 3: 'FAIL', 4: 'other app', 5: 'ok'}, shl)
-    case('the failures name each of the five launches that fail (bare, conditional, open_app of the phone app, the string, the shell line)',
-         len([f for f in fails if not f.startswith('EXEMPT')]) == 5, fails)
+    case('the failures name each of the six launches that fail (bare, conditional, open_app of the phone app, the two strings, the shell line)',
+         len([f for f in fails if not f.startswith('EXEMPT')]) == 6, fails)
     _r, f2, _n = judge(found, exempt=[('t.py', 'no such launch', 'x')])
     case('an EXEMPT row that matches no launch fails as stale', any(f.startswith('EXEMPT row 0') for f in f2), f2)
     case('with the fence in place a launch with -fpOffline is reported fenced and not noted',
