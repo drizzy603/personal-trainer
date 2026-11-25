@@ -498,7 +498,10 @@ after output; one without it is answered byte for byte as before streams.
 `python3 tools/coach-stub.py --self-test` (no app) proves that against the file as
 it was (a2cb2ec, through git) and reads every streamed shape back, the complete
 ones reassembled by FPCore itself (`fpstream read` in
-`~/Library/Caches/FPKit/r1/fpstream`, or `--fpstream`; `--no-fpcore` without it).
+`~/Library/Caches/FPKit/r1/fpstream`, or `--fpstream`; `--no-fpcore` without it),
+the max_tokens cut among them: FPCore closes its open tool block at message_stop
+(F-A) and must make the message the stand-in meant, key order included (an fpstream
+built before F-A reads it as incomplete and fails that case).
 
 `python3 tools/launch-safety.py` (no simulator) reads every launch of the phone app
 in `tools/`, `../test-native.sh`, the `*.sh` here and `../screenshots/` and fails

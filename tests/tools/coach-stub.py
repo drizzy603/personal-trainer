@@ -97,9 +97,9 @@ hash), and recorded with the same fields; every streamed shape read back by a sm
 framing, SSE), its event order and fields as R1's, and each complete one reassembled both by a reader of its own and by
 FPCore itself through the command-line reader (fpstream read <status> <content-type> <chunks.json>, the bytes on stdin;
 the path below or --fpstream), fed the chunks as they arrived, equal to the message the stand-in meant; the cut, error,
-fallback, refusal and max_tokens shapes as their knobs say (the max_tokens check rests on this file's own reader: the
-fpstream build in the cache holds the Swift lane's reader before its open-block fix); a client's close seen within a
-poll, the hang, the 429.
+fallback, refusal and max_tokens shapes as their knobs say (the max_tokens stream, whose open tool block gets no
+content_block_stop, is held against FPCore as the complete ones are: the cached fpstream build is 2b6d6cd's FPCore, whose
+reader closes an open block at message_stop, F-A); a client's close seen within a poll, the hang, the 429.
 """
 import argparse
 import base64
@@ -1336,8 +1336,10 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
          and assemble(evs) is None, (mine, pl.get('meant')))
     got = fp(r, 'max')
     if got is not None:
-        print('      (FPCore at the cached build reads the max_tokens stream as %s%s: informational, its open-block fix is newer)' % (
-            got.get('outcome'), (' (%s)' % got.get('why')) if got.get('why') else ''))
+        body = json.loads(got['body']) if got.get('outcome') == 'message' else None
+        case('max_tokens: FPCore\'s reader, fed the chunks as they came (%d), closes the open block at message_stop (F-A) and makes '
+             'the message the stand-in meant (outcome %s)' % (len(r['chunks']), got.get('outcome')),
+             body == pl.get('meant') and list(body or {}) == list(pl.get('meant') or {}), {'fpcore': got, 'meant': pl.get('meant')})
     r = post('stream max tokens', model=sonnet, stream=None)
     twin = json.loads(r['body'] or b'{}')
     tw = [b for b in twin.get('content') or [] if b.get('type') == 'tool_use']
