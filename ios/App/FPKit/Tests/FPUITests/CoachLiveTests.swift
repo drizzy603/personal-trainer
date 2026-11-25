@@ -1049,6 +1049,21 @@ final class ChatLiveScrollTests: XCTestCase {
                       file: file, line: line)
     }
 
+    /// With PLAN CHANGES under the reply nothing needs holding (the card is taller than the dots were): the landed
+    /// conversation is as tall as the same model drawn by another document, which holds nothing (a new boot: the store
+    /// forgets the reply written in view). A hold of the rows above the reply too would leave the room they lost as blank
+    /// space under the card, and that room would read as what came under the reply.
+    private func checkNothingIsHeldUnderTheCard(_ p: Place, _ landed: CoachModel, file: StaticString = #filePath, line: UInt = #line) async throws {
+        var other = landed
+        other.boot = "b2"
+        other.rev = next()
+        XCTAssertTrue(store.apply(other), file: file, line: line)
+        try await settle()
+        XCTAssertNil(store.lastLiveID, file: file, line: line)
+        let unheld = try place(file: file, line: line)
+        XCTAssertEqual(p.height, unheld.height, accuracy: 1, "no blank room under the card: \(p); with nothing held \(unheld)", file: file, line: line)
+    }
+
     /// (a) The case lane T found on the simulator (318 pt there): at the page's cap the oldest message goes in the model that
     /// lands the reply. The reply's top below the header, the end in view.
     func testAReplyThatLandsAsTheOldestMessageGoesStaysWhereItStood() async throws {
@@ -1088,8 +1103,10 @@ final class ChatLiveScrollTests: XCTestCase {
     func testPlanChangesThatLandAsTheOldestMessageGoesComeIntoViewAsFarAsTheRepliesStartStays() async throws {
         let turn = try turnAtTheCap(running: [Pill(label: "Updated your programme", ok: true)])
         let (live, n) = try await written(over: turn, .short)
-        let (p, frames) = try await land(try landing(over: turn, n, card: true, Self.dropTheOldest))
+        let landed = try landing(over: turn, n, card: true, Self.dropTheOldest)
+        let (p, frames) = try await land(landed)
         try checkTheCardCameUnderTheReply(live: live, landed: p, frames: frames)
+        try await checkNothingIsHeldUnderTheCard(p, landed)
     }
 
     /// (b) An earlier row gets shorter: the reply changed the programme, so PLAN CHANGES leaves the earlier reply (m8.g)
@@ -1108,10 +1125,10 @@ final class ChatLiveScrollTests: XCTestCase {
     func testPlanChangesThatMoveToTheReplyThatLandsComeIntoView() async throws {
         let turn = try LiveFixtures.turn(rev: next(), running: [Pill(label: "Updated your programme", ok: true)])
         let (live, n) = try await written(over: turn, .short)
-        let (p, frames) = try await land(try landing(over: turn, n, card: true) { m in
-            m.messages[m.messages.firstIndex { $0.id == "m8.g" }!].ledger = nil
-        })
+        let landed = try landing(over: turn, n, card: true) { m in m.messages[m.messages.firstIndex { $0.id == "m8.g" }!].ledger = nil }
+        let (p, frames) = try await land(landed)
         try checkTheCardCameUnderTheReply(live: live, landed: p, frames: frames)
+        try await checkNothingIsHeldUnderTheCard(p, landed)
     }
 
     /// (c) A row is added above the reply (a day's divider over the owner's question) in the model that lands it.
@@ -1134,8 +1151,10 @@ final class ChatLiveScrollTests: XCTestCase {
     func testPlanChangesThatLandUnderAReplyWithARowAddedAboveItComeIntoView() async throws {
         let turn = try LiveFixtures.turn(rev: next(), running: [Pill(label: "Updated your programme", ok: true)])
         let (live, n) = try await written(over: turn, .short)
-        let (p, frames) = try await land(try landing(over: turn, n, card: true) { m in m.messages[m.messages.count - 2].day = "Today" })
+        let landed = try landing(over: turn, n, card: true) { m in m.messages[m.messages.count - 2].day = "Today" }
+        let (p, frames) = try await land(landed)
         try checkTheCardCameUnderTheReply(live: live, landed: p, frames: frames)
+        try await checkNothingIsHeldUnderTheCard(p, landed)
     }
 }
 #endif
