@@ -460,15 +460,24 @@ cards through it, so only the look asked is checked there); `typing` (build 63:
 a canary set as the key, the stand-in streaming: a long reply's words growing in
 steps across frames, the probe's live fields and the page's `coachLive` pushes;
 with every word out and the stream held from its end the live row whole; across
-the landing frame the reply's mark and the conversation's offset within 1 pt, the
-landed reply the live one; Stop ending the stand-in's request within about 1 s and
+the landing frame the reply's mark within 1 pt and the offset moved only by what
+the rows above it gained or lost (the conversation's change of height less what
+came under the reply, within 1 pt), the landed reply the live one, on a chat of its
+newest 26 messages (padded to 26 when shorter: below the page's cap); Stop ending the stand-in's request within about 1 s and
 keeping the words as the reply cut short before "Stopped.", Try again replacing
 them; a streamed tool round landing PLAN CHANGES in view, its thinking echo
 unchanged; every chat request streamed with the canary as its key and no browser
 header; then the same turns under a policy file with `screens.stream` "off": no
 features, no live row, no `coachFetch`, no stream key at the stand-in, the same
-stored messages; each launch with its own canary (the probe's key put back before
-the streamed launch ends), in no probe log, console output (simctl's
+stored messages; then the cap pass (round D, F3): the page sets the chat to its cap
+of 60 messages, a long question and a long coach reply the oldest, and one streamed
+turn of the same long reply: the question's push drops the first, the model that
+lands the reply the second, and across that landing the reply's top must not move,
+as above (before round D the offset stayed and the reply jumped up by the dropped
+reply's height: 318.47 pt on 25 Nov, iOS 27.0), the chat still 60 messages with both
+tall ones gone, and the rows above the reply at least 200 pt shorter in the model
+that landed it (the pass measured the drop); each launch with its own canary (the
+probe's key put back before each streamed launch ends), in no probe log, console output (simctl's
 `--stdout`/`--stderr`, kept in `--out`'s `typing-console` folder: simctl writes
 nothing into a folder under `$TMPDIR`), unified log line, container file but
 WebKit's LocalStorage (CFNetwork's shared URL cache among them), or stand-in

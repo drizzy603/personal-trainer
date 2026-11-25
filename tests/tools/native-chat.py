@@ -81,7 +81,9 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            in the page; it rides only in each coachFetch's headers): a long reply's words grow in steps across the frames
            it is written in (the probe's live fields, waitCoach live; the page's coachLive pushes), and with every word out
            and the stream held from its end the live row holds the whole reply; across the landing frame its top does not
-           move (the landed reply is the live one, lastLiveID; its mark and the conversation's offset within 1 pt); Stop
+           move (the landed reply is the live one, lastLiveID; its mark within 1 pt, and the offset moved only by what the
+           rows above it gained or lost: the conversation's change of height less what came under the reply, within 1 pt;
+           this pass's chat is its newest 26 messages, or padded to 26, so it lands below the page's cap); Stop
            ends the stand-in's request within about 1 s (its closedAt against the press) and keeps the words written as
            the reply cut short (_partial) before "Stopped."; Try again replaces them (a second request, the whole reply); a
            programme change through a streamed tool round (thinking on Sonnet, its echo unchanged) lands PLAN CHANGES in
@@ -89,7 +91,13 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            browser opt-in header. Then the same turns under a policy file with screens.stream "off" (-fpPolicyFile, the
            classic root's offs kept on that root): no features in the flag, the shell says off (policy), no live row, no
            coachFetch, the stand-in gets no stream key, and the page keeps the same messages (words and tool calls, times
-           masked). Each launch has its own canary (the probe's key back before the streamed launch ends), in no probe
+           masked). Then the cap pass (round D, F3): the page itself sets the chat to its cap, 60 messages, the two oldest
+           tall (a long question and a long coach reply, on a day of their own), and one streamed turn of the same long
+           reply: the question's push drops the first and the model that lands the reply the second, and across that
+           landing the reply's top must not move on screen as above (before round D the offset stayed and the reply jumped
+           up by the dropped reply's height, 318.47 pt on 25 Nov), the chat still 60 messages with both tall ones gone, and
+           the rows above the reply at least 200 pt shorter in the landing's model (the pass measured the drop). Each
+           launch has its own canary (the probe's key back before each streamed launch ends), in no probe
            log, no console output (simctl's --stdout/--stderr, kept in --out's typing-console folder: simctl writes
            nothing under $TMPDIR), no line of the unified log since the scenario began, no file of the app's containers
            but WebKit's LocalStorage (preferences, FPShell, FPStore, caches, HTTPStorages, tmp, the App Group), no record
@@ -1019,7 +1027,10 @@ STOP_TEXT = (
     'sets by a third to a half, and stop every set two or three reps short of failure. Sleep and eat as in a hard week.')
 GROW_SAMPLES, GROW_EVERY = 10, 300   # states taken while the first reply is written, ms apart
 STOP_BOUND = 1.0          # seconds: Stop ends the stand-in's request within this of the press (DESIGN section 5: about 1 s)
-LAND_STILL = 1.0          # points: the reply's mark and the conversation's offset across the landing
+LAND_STILL = 1.0          # points: the reply's mark across the landing, and the offset against what the rows above it did
+TYPING_N = 26             # the first pass's chat: its newest 26 messages, or older ones put in front up to 26 (below the cap)
+CAP_N = 60                # the page's cap on the chat (saveCoachHistory keeps the newest 60): the cap pass starts there
+CAP_DROP_MIN = 200        # points: at the cap the landing's model loses at least this much above the reply (the tall message)
 END_IN_VIEW = 40          # points: the conversation's end (PLAN CHANGES' card, the last thing) at most this far below the view
 STREAM_OFF_FILE = 'fp-policy-stream-off.json'
 # The canary key for the run (contract 5 K8), set in the page: it rides in each coachFetch's headers (D9) to the stand-in,
@@ -1044,6 +1055,46 @@ return { msgs: coachMessages.slice(-40).map(function (m) {
     tools: (m._tools || []).map(function (t) { return { name: t.name, input: t.input, result: t.result }; }),
     partial: !!m._partial, local: !!m._local, error: !!m._error, stopped: !!m._stopped, errKind: m._errKind || null, seed: m._seed || null };
 }) };
+"""
+# The first pass's chat (round D, F3): its newest TYPING_N messages when the chat is longer, else older ones put in front
+# up to TYPING_N, so its three turns land below the page's cap whatever the container held (the cap pass is its own).
+TYPING_SIZE_JS = r"""
+var n = coachMessages.length, cut = 0, add = [];
+if (n > args.n) { cut = n - args.n; coachMessages = coachMessages.slice(-args.n); }
+var k = Math.max(0, args.n - coachMessages.length);
+if (k % 2) k++;
+var t0 = Date.now() - 3 * 86400000;
+for (var i = 0; i < k; i++) {
+  var q = Math.floor(i / 2) + 1;
+  add.push(i % 2 === 0 ? { role: 'user', at: t0 + i * 60000, content: 'Earlier question ' + q + ': how should I pace my sets this week?' }
+    : { role: 'assistant', at: t0 + i * 60000, content: 'Earlier answer ' + q + ': keep two reps in reserve on the main lifts, and rest two to three minutes between heavy sets so the last one moves as well as the first.' });
+}
+if (cut || add.length) { coachMessages = add.concat(coachMessages); saveCoachHistory(); render(); }
+return { cut: cut, padded: add.length, total: coachMessages.length };
+"""
+# The cap pass's chat (round D, F3): exactly args.n messages, the page's cap, its two oldest tall (a long question and a
+# long coach reply, on a day of their own), so the question's push drops the first and the reply's push the second: the
+# rows above the reply lose a tall message in the very model that lands it, as at every landing of an owner whose chat
+# is full. Saved and drawn by the page itself (saveCoachHistory, render).
+CAP_TALL = 'Cap pass, the oldest'
+CAP_JS = r"""
+var day = 86400000, t0 = Date.now() - 6 * day, out = [];
+var para = 'Keep the first working set two reps short of failure, then hold that load for the back-off sets: the aim this '
+  + 'week is crisp reps and an even pace from the first set to the last, not a new record on a tired day.';
+var tall = function (lead, k) { var a = [lead]; for (var i = 0; i < k; i++) a.push(para); return a.join('\n\n'); };
+out.push({ role: 'user', at: t0, content: tall(args.tall + ' question: how should the next block go?', 2) });
+out.push({ role: 'assistant', at: t0 + 60000, content: tall(args.tall + ' answer, the tall one the landing drops:', 6) });
+for (var i = 2; i < args.n; i++) {
+  var q = Math.floor(i / 2), at = t0 + day + i * 60000;
+  out.push(i % 2 === 0 ? { role: 'user', at: at, content: 'Cap question ' + q + ': how is my week going?' }
+    : { role: 'assistant', at: at, content: 'Cap answer ' + q + ': on track; keep the plan and check again on Sunday.' });
+}
+coachMessages = out; saveCoachHistory(); render();
+return { total: coachMessages.length, first: coachMessages.slice(0, 2).map(function (m) { return m.content.length; }) };
+"""
+# How many messages the page holds, and how many of the cap pass's tall ones are still among them.
+CAP_STATE_JS = r"""
+return { total: coachMessages.length, tall: coachMessages.filter(function (m) { return String(m.content).indexOf(args.tall) === 0; }).length };
 """
 # What this document makes of typing replies: the flag's features, the page's own test, its latch.
 STREAM_JS = ("return { features: (window.__FP_SHELL && window.__FP_SHELL.features) || null, "
@@ -1080,22 +1131,34 @@ def pushes_grow(ev, before_t=None):
 
 
 def lands_still(held, landed, bound=LAND_STILL):
-    """Across the landing frame the reply's top does not move: in each state after it the reply that lands is the one
-    that was live (its id, lastLiveID), and its mark (markY) and the conversation's offset are where the state just
-    before the landing had them, within `bound` points. Returns (ok, what was seen)."""
+    """Across the landing frame the reply's top does not move on screen: in each state after it the reply that lands is
+    the one that was live (its id, lastLiveID), its mark (markY, from the conversation's top edge) is where the state just
+    before the landing had it within `bound` points, and the scroll offset moved by what the rows above the reply gained
+    or lost, no more: the conversation's change of height (the chat's own measure) less the change of what lies under the
+    reply's top (fromEnd's change less markY's), within `bound`. Below the page's cap nothing above the reply changes at
+    the landing and the offset stays; at the cap the model that lands the reply drops the oldest message, and the offset
+    follows it (round D, F3: before the fix the offset stayed and the reply jumped up by that message's height). Each
+    landed row carries `above`, the change of what lies above the reply's top ((offset + markY) after less before);
+    seen['above'] is the last one's. Returns (ok, what was seen)."""
     h, hs = live_of(held), coach(held).get('scroll') or {}
     rid = h.get('id')
-    seen, ok = {'held': {'id': rid, 'markY': h.get('markY'), 'offset': hs.get('offset'), 'chars': h.get('chars')}}, bool(rid)
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-    ok = ok and num(h.get('markY')) and num(hs.get('offset'))
+    seen = {'held': {'id': rid, 'markY': h.get('markY'), 'offset': hs.get('offset'), 'height': h.get('height'), 'fromEnd': hs.get('fromEnd'),
+                     'chars': h.get('chars')}, 'above': None}
+    ok = bool(rid) and all(num(v) for v in (h.get('markY'), hs.get('offset'), h.get('height'), hs.get('fromEnd')))
     for i, e in enumerate(landed):
         x, sc = live_of(e), coach(e).get('scroll') or {}
         tail = store(e).get('tail') or [{}]
         row = {'id': (tail[-1] or {}).get('id'), 'lastLiveID': x.get('lastLiveID'), 'live': x.get('id'), 'markY': x.get('markY'),
-               'offset': sc.get('offset'), 'loading': store(e).get('loading')}
+               'offset': sc.get('offset'), 'height': x.get('height'), 'fromEnd': sc.get('fromEnd'), 'loading': store(e).get('loading')}
         seen['landed %d' % i] = row
         ok = ok and row['id'] == rid and row['lastLiveID'] == rid and row['live'] is None and row['loading'] is False
-        ok = ok and num(row['markY']) and num(row['offset']) and abs(row['markY'] - h['markY']) <= bound and abs(row['offset'] - hs['offset']) <= bound
+        fine = ok and all(num(row[k]) for k in ('markY', 'offset', 'height', 'fromEnd'))
+        if fine:
+            under = (row['fromEnd'] - hs['fromEnd']) - (row['markY'] - h['markY'])
+            row['above'] = seen['above'] = round((row['offset'] + row['markY']) - (hs['offset'] + h['markY']), 2)
+            row['offsetVsRows'] = round((row['offset'] - hs['offset']) - ((row['height'] - h['height']) - under), 2)
+        ok = fine and abs(row['markY'] - h['markY']) <= bound and abs(row['offsetVsRows']) <= bound
     return ok and bool(landed), seen
 
 
@@ -1186,9 +1249,9 @@ def scen_typing(c):
         {'match': q3, 'text': 'On it — moving the bar.', 'tool': tool3, 'final': final3, 'stream': {'pace': 0.04, 'chunk': 8},
          'resultStream': {'pace': 0.06, 'chunk': 8, 'holdEnd': 1.0}},
     ]}
-    # one canary per launch: the streamed launch's rides only coachFetch's headers (the native transport); the policy-off
+    # one canary per launch: the streamed launches' ride only coachFetch's headers (the native transport); the policy-off
     # launch's only the page's own fetch (CapacitorHttp), which kept each request in the shared URL cache until build 63
-    canary, canary_off = ps.new_canary(), ps.new_canary()
+    canary, canary_off, canary_cap = ps.new_canary(), ps.new_canary(), ps.new_canary()
     t0 = time.time()
     cdir = typing_console_dir(c.opts.out)
     os.makedirs(cdir, exist_ok=True)
@@ -1215,7 +1278,7 @@ def scen_typing(c):
     for i in range(GROW_SAMPLES):
         grow += [state('grow %d' % i), wait(GROW_EVERY)]
     phase = [
-        wait_coach('up'), js('pad', PAD_JS), wait(900), js('key', KEY_SET_JS, key=canary), wait(500), js('stream', STREAM_JS),
+        wait_coach('up'), js('pad', TYPING_SIZE_JS, n=TYPING_N), wait(900), js('key', KEY_SET_JS, key=canary), wait(500), js('stream', STREAM_JS),
         state('typing up'), mark('typing-1-chat'),
         # 1: the reply typed out, then landing where it was written
         {'op': 'draft', 'text': q1}, wait(400), press('Send message'), wait_coach('live', 15000, 'live 1'), *grow,
@@ -1270,8 +1333,30 @@ def scen_typing(c):
         except OSError:
             pass
     c.sim.terminate()
+    # the cap pass (round D, F3): the chat at the page's cap, its two oldest messages tall, then one streamed turn: the
+    # question's push drops the first, the model that lands the reply drops the second, and the reply's top must not move
+    q4 = 'Cap check: how should I warm up for heavy deadlifts?'
+    stub3 = stubs.CoachStub({'turns': [{'match': q4, 'final': TYPING_TEXT, 'stream': {'pace': 0.08, 'chunk': 10, 'holdEnd': 4.0, 'holdPing': 1.0}}]})
+    stub3.key_check = canary_cap
+    stub3.start()
+    capp = [
+        wait_coach('up'), js('cap', CAP_JS, n=CAP_N, tall=CAP_TALL), wait(1200), js('key', KEY_SET_JS, key=canary_cap), wait(500),
+        js('stream', STREAM_JS), js('cap before', CAP_STATE_JS, tall=CAP_TALL), state('cap up'), mark('typing-cap-1-chat'),
+        {'op': 'draft', 'text': q4}, wait(400), press('Send message'), wait_coach('live', 15000, 'cap live'),
+        js('cap all words', LIVE_WAIT_JS, n=len(TYPING_TEXT.strip()), ms=40000), state('cap held'), mark('typing-cap-2-held'),
+        wait_coach('reply', 20000, 'cap reply'), state('cap landed'), wait(700), state('cap landed later'),
+        js('cap after', CAP_STATE_JS, tall=CAP_TALL), mark('typing-cap-3-landed'),
+        js('key back', ps.KEY_BACK_JS, probeKey=PROBE_KEY), wait(1500), state('cap end'),
+    ]
+    try:
+        d = probe(c, 'typing-cap', [capp], args=['-devNav', 'coach/chat', '-fpApiBase', stub3.base], timeout=240, console=console('typing-cap'),
+                  drop_steps=True)
+    finally:
+        stub3.stop()
+    c.sim.terminate()
     cache['after'] = ps.url_cache_requests(c.sim.container())
-    typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, (canary, canary_off), t0, consoles, cache)
+    typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, (canary, canary_off, canary_cap), t0, consoles, cache,
+                  (d, stub3, q4))
 
 
 def _cache_text(reqs):
@@ -1286,9 +1371,10 @@ def typing_console_dir(out):
     return os.path.join(out, 'typing-console')
 
 
-def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles, cache):
+def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles, cache, cap):
     q1, q2, q3 = qs
-    canary, canary_off = canaries
+    canary, canary_off, canary_cap = canaries
+    d, stub3, q4 = cap
     reqs = stub.requests
     c.rep.fact(s, 'the stand-in answered %d request(s) streamed and %d not; with the policy file off, %d, none streamed: %s' % (
         sum(1 for r in reqs if r.get('stream')), sum(1 for r in reqs if not r.get('stream')), len(stub2.requests),
@@ -1326,8 +1412,11 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
             aw.get('met') is True and h.get('id') and (h.get('chars') or 0) >= max(most, 0.9 * len(TYPING_TEXT)) and store(held).get('loading') is True,
             {'page': aw, 'live': h, 'most before': most, 'loading': store(held).get('loading')})
     ok, seen = lands_still(held, [a.state('landed'), a.state('landed later')])
-    c.check(s, 'across the landing frame the reply\'s top does not move: the landed reply is the live one (its id, lastLiveID), its mark and '
-               'the conversation\'s offset within %g pt' % LAND_STILL, ok, seen)
+    c.check(s, 'across the landing frame the reply\'s top does not move: the landed reply is the live one (its id, lastLiveID), its mark '
+               'within %g pt, and the offset moved only by what the rows above it did (the height\'s change less what came under it, '
+               'within %g pt)' % (LAND_STILL, LAND_STILL), ok, seen)
+    c.rep.fact(s, 'the first pass\'s chat: %s (below the page\'s cap of %d); at its landing the rows above the reply changed by %s pt' % (
+        result(a, 'pad'), CAP_N, seen.get('above')))
     tail = store(a.state('landed')).get('tail') or [{}]
     c.check(s, 'the landed reply shows the stand-in\'s words, under the question', (tail[-1] or {}).get('role') == 'assistant'
             and TYPING_TEXT.split('\n')[0][:100] in (tail[-1].get('text') or '') and len(tail) > 1 and tail[-2].get('text') == q1,
@@ -1371,6 +1460,28 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
             and isinstance(sc.get('fromEnd'), (int, float)) and sc.get('fromEnd') <= END_IN_VIEW, {'last': lm, 'scroll': sc})
     c.check(s, 'the tool changed the programme, and Undo put it back', result(a, 'after turn 3').get('shown') == new
             and result(a, 'after undo').get('shown') == lift['shown'], (result(a, 'after turn 3'), result(a, 'after undo')))
+    # 4: the cap pass (round D, F3)
+    cs, cb, ca = result(d, 'cap'), result(d, 'cap before'), result(d, 'cap after')
+    c.check(s, 'the cap pass\'s chat is at the page\'s cap: %d messages, the two oldest the tall ones planted (a long question and a long '
+               'coach reply); once its reply landed still %d, both tall ones gone (the question\'s push dropped one, the model that '
+               'landed the reply the other)' % (CAP_N, CAP_N),
+            cs.get('total') == CAP_N and cb.get('total') == CAP_N and cb.get('tall') == 2 and ca.get('total') == CAP_N and ca.get('tall') == 0,
+            {'set': cs, 'before': cb, 'after': ca})
+    r4 = requests_of(stub3, q4)
+    dj = result(d, 'cap all words')
+    c.check(s, 'the cap pass\'s reply streamed to its end through the native transport (one request, complete, its canary as the key), every '
+               'word drawn before the stream ended', len(r4) == 1 and r4[0].get('ended') == 'complete' and r4[0].get('stream') is True
+            and r4[0].get('keyMatches') is True and dj.get('met') is True and (live_of(d.state('cap held')).get('chars') or 0) >= 0.9 * len(TYPING_TEXT),
+            {'requests': [{k: x.get(k) for k in ('ended', 'stream', 'keyMatches', 'texts')} for x in r4], 'page': dj,
+             'live': live_of(d.state('cap held'))})
+    ok, seen = lands_still(d.state('cap held'), [d.state('cap landed'), d.state('cap landed later')])
+    c.check(s, 'at the page\'s cap the landing keeps the reply\'s top where it was too: the landed reply is the live one, its mark within %g pt, '
+               'and the offset followed the rows above it (the height\'s change less what came under it, within %g pt)' % (LAND_STILL, LAND_STILL),
+            ok, seen)
+    above = seen.get('above')
+    c.check(s, 'and the cap pass measured the cap\'s drop: the rows above the reply lost at least %d pt in the model that landed it '
+               '(the tall reply the page dropped; before round D the reply jumped up by as much)' % CAP_DROP_MIN,
+            isinstance(above, (int, float)) and above <= -CAP_DROP_MIN, {'above': above})
     # the policy file's run
     oj = result(b, 'stream')
     ofe = [f for f in (shellst(b.state('off up')).get('status') or {}).get('features') or [] if isinstance(f, dict) and f.get('name') == 'stream']
@@ -1390,21 +1501,23 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
     c.check(s, 'the page keeps the same messages either way (the first turn\'s and the tool turn\'s, words and tool calls, times masked)', ok, diffs[:2])
     # the canary: nowhere but the requests' headers
     logs = []
-    for ev in (a, b):
+    for ev in (a, b, d):
         try:
             with open(c.logs[ev.tag], encoding='utf-8', errors='surrogatepass') as f:
                 logs.append(f.read())
         except (OSError, KeyError):
             logs.append('')
-    c.check(s, 'both launches\' probe logs were read', all(logs), [len(x) for x in logs])
+    c.check(s, 'the three launches\' probe logs were read', all(logs), [len(x) for x in logs])
     c.sim.terminate()
-    texts = [('the probe logs of both launches', '\n'.join(logs)), ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests))]
+    texts = [('the probe logs of the three launches', '\n'.join(logs)),
+             ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests + stub3.requests))]
     # Each launch's canary in none of those places, the shared URL cache's files among them (round D, F2: build 63 keeps
     # no request of the app there, the page's own included; until then CapacitorHttp kept every request the page sent
     # itself, with its x-api-key).
     log = None
-    for can, who in ((canary, 'the streamed launch\'s canary'), (canary_off, 'the policy-off launch\'s canary')):
-        log = ps.canary_everywhere(c.check, s, c.sim, can, t0, consoles, pids=[a.pid, b.pid], extra_texts=texts, log=log, what=who)
+    for can, who in ((canary, 'the streamed launch\'s canary'), (canary_off, 'the policy-off launch\'s canary'),
+                     (canary_cap, 'the cap launch\'s canary')):
+        log = ps.canary_everywhere(c.check, s, c.sim, can, t0, consoles, pids=[a.pid, b.pid, d.pid], extra_texts=texts, log=log, what=who)
     # and no request at all in the shared URL cache, before typing's launches or after them, and the old cache planted
     # before the streamed launch all gone after it
     c.check(s, 'the shared URL cache (%s) held no request before typing\'s launches (after the run\'s earlier launches), in any state '
@@ -1415,7 +1528,7 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
                'WAL, the -shm, a body under fsCachedData: %d files, each holding a canary of its own) is all gone after it: every file '
                'gone or another, the canary in no file under %s' % (len(planted.get('files') or {}), ps.URL_CACHE_DIR),
             bool(planted.get('files')) and cache.get('left') == [], cache.get('left'))
-    c.check(s, 'the shared URL cache holds no request after both launches, in any state its WAL holds, the page\'s own included (the '
+    c.check(s, 'the shared URL cache holds no request after typing\'s launches, in any state its WAL holds, the page\'s own included (the '
                'policy-off launch\'s turns went through the page\'s own fetch)', cache.get('after') == [], _cache_text(cache.get('after')))
 
 
@@ -2244,19 +2357,36 @@ def typing_self_test(case, ctx, Rep):
          and not pushes_grow(pe([(3, 10), (4, 30), (5, 20)]))[0] and not pushes_grow(pe([(3, 10), (4, 30)]))[0]
          and pushes_grow(pe([(3, 10), (4, 30), (5, 40), (9, 90)]), before_t=5)[1] == [(3, 10), (4, 30), (5, 40)])
 
-    def st(live, offset=400.0, loading=None, tail=None, **more):
+    def st(live, offset=400.0, loading=None, tail=None, fromEnd=0.0, **more):
         e = {'ev': 'state', 'label': 's', 'shell': {'screens': {'coach': {'live': live, 'loading': loading, 'tail': tail or []},
-                                                               'screens': {'coach': {'scroll': dict({'offset': offset}, **more)}}}}}
+                                                               'screens': {'coach': {'scroll': dict({'offset': offset, 'fromEnd': fromEnd}, **more)}}}}}
         return e
-    held = st(L('r1', 900, markY=120.0, lastLiveID='r1'), loading=True)
-    land = lambda markY=120.0, offset=400.0, rid='r1', last='r1', live=None: st({'id': live, 'lastLiveID': last, 'markY': markY}, offset, False,
-                                                                                [{'id': 'u1', 'role': 'user'}, {'id': rid, 'role': 'assistant'}])
+    held = st(L('r1', 900, markY=120.0, lastLiveID='r1', height=2000.0), loading=True)
+    land = lambda markY=120.0, offset=400.0, rid='r1', last='r1', live=None, height=2000.0, fromEnd=0.0: st(
+        {'id': live, 'lastLiveID': last, 'markY': markY, 'height': height}, offset, False,
+        [{'id': 'u1', 'role': 'user'}, {'id': rid, 'role': 'assistant'}], fromEnd)
     case('typing: a landing that keeps the reply\'s mark and the offset (within 1 pt) under the live id lands still',
          lands_still(held, [land(), land(120.6, 400.4)])[0])
     case('typing: a landing that moves the mark or the offset by more, lands another id, keeps the live row or loses lastLiveID fails',
          not lands_still(held, [land(123.0)])[0] and not lands_still(held, [land(offset=402.0)])[0] and not lands_still(held, [land(rid='r9')])[0]
          and not lands_still(held, [land(live='r1')])[0] and not lands_still(held, [land(last=None)])[0] and not lands_still(held, [])[0]
-         and not lands_still(st(L('r1', 900, markY=None), loading=True), [land()])[0])
+         and not lands_still(st(L('r1', 900, markY=None, height=2000.0), loading=True), [land()])[0])
+    # round D, F3: at the page's cap (the seed's numbers of 25 Nov, iOS 27.0, the reply pinned under the header)
+    cheld = st(L('r1', 1250, markY=0.047, lastLiveID='r1', height=22313.33), 21684.67, True, fromEnd=74.33)
+    cap_ok, cap_seen = lands_still(cheld, [land(0.047, 21366.17, height=21994.83, fromEnd=74.33)] * 2)
+    case('typing: at the cap a landing whose offset follows the rows the page dropped above the reply (-318.5 pt, the height\'s change, '
+         'the end where it stood) keeps the reply\'s top: it lands still, the rows above -318.5', cap_ok and cap_seen.get('above') == -318.5, cap_seen)
+    case('typing: the app before round D at the cap (the offset and the held height unchanged, the reply\'s mark 318.47 pt up) fails',
+         not lands_still(cheld, [land(-318.42, 21684.67, height=22313.33, fromEnd=74.33)])[0])
+    under_ok, under_seen = lands_still(held, [land(height=2040.0, fromEnd=40.0)])
+    case('typing: something that came under the reply (the height and fromEnd 40 pt more, the offset and the mark where they were) lands '
+         'still, the rows above 0', under_ok and under_seen.get('above') == 0, under_seen)
+    case('typing: an offset that disagrees with the chat\'s own measure fails: it moved 318.5 pt with no change of height, or stayed '
+         'while the height lost 318.5 pt with the end where it stood; a state with no height or no fromEnd fails',
+         not lands_still(cheld, [land(0.047, 21366.17, height=22313.33, fromEnd=74.33)])[0]
+         and not lands_still(cheld, [land(0.047, 21684.67, height=21994.83, fromEnd=74.33)])[0]
+         and not lands_still(held, [land(height=None)])[0] and not lands_still(held, [land(fromEnd=None)])[0]
+         and not lands_still(st(L('r1', 900, markY=120.0, lastLiveID='r1'), loading=True), [land()])[0])
     case('typing: Stop seen closing the request 0.4 s after the press ends it; 1.6 s after, a complete stream, all events written, or no close does not',
          stop_ends({'ended': 'client-closed', 'closedAt': 1000.4, 'events': 9, 'planned': 70}, 1000000)[0]
          and not stop_ends({'ended': 'client-closed', 'closedAt': 1001.6, 'events': 9, 'planned': 70}, 1000000)[0]
@@ -2283,7 +2413,7 @@ def typing_self_test(case, ctx, Rep):
          and shot_named(c, {'scenario': 'typing', 'file': 'typing-off-1-reply.png'}) and not shot_named(c, {'scenario': 'typing', 'file': 'live-3-landed.png'}))
 
     # the whole check list on a made-up run
-    q1, q2, q3 = 'Typing check: q1', 'Stop check: q2', 'Typing tool check: q3'
+    q1, q2, q3, q4 = 'Typing check: q1', 'Stop check: q2', 'Typing tool check: q3', 'Cap check: q4'
     lift, new = {'name': 'Bench Press', 'shown': 185, 'unit': 'lb'}, 190
     final3 = 'Done: Bench Press is 190 lb from this week on.'
     W, W2 = 1795560000000, 1795560009000
@@ -2310,9 +2440,9 @@ def typing_self_test(case, ctx, Rep):
         a += [S('grow %d' % n, 10 + n, live=L('r1', 100 * (n + 1), markY=300.0 - 10 * n), loading=True) for n in range(10)]
         a += [{'ev': 'page', 'method': 'coachLive', 'rev': 3 + n, 'chars': 100 * (n + 1), 'liveId': 'r1', 't': 10 + n} for n in range(10)]
         a += [J('all words', {'met': True, 'chars': len(TYPING_TEXT)}),
-              S('held', 30, live=L('r1', 1250, markY=120.0, lastLiveID='r1'), loading=True),
-              S('landed', 31, live={'id': None, 'lastLiveID': 'r1', 'markY': 120.0}, tail=tail1),
-              S('landed later', 32, live={'id': None, 'lastLiveID': 'r1', 'markY': 120.0}, tail=tail1),
+              S('held', 30, live=L('r1', 1250, markY=120.0, lastLiveID='r1', height=1800.0), loading=True),
+              S('landed', 31, live={'id': None, 'lastLiveID': 'r1', 'markY': 120.0, 'height': 1800.0}, tail=tail1),
+              S('landed later', 32, live={'id': None, 'lastLiveID': 'r1', 'markY': 120.0, 'height': 1800.0}, tail=tail1),
               S('before stop', 40, live=L('r2', 90), loading=True),
               {'ev': 'press', 'control': 'Stop the reply', 'via': 'accessibility', 'wall': W},
               J('after stop', {'msgs': json.loads(json.dumps(end_msgs[:2])) + [{'role': 'user', 'content': q2}, {'role': 'assistant', 'content': STOP_TEXT[:95], 'partial': True},
@@ -2333,16 +2463,29 @@ def typing_self_test(case, ctx, Rep):
                 r(question=q3, kind='question', stream=True, streamKey=True, browser=None, ended='complete', model='claude-sonnet-5-5'),
                 r(question=q3, kind='tool_result', stream=True, streamKey=True, browser=None, ended='complete', thinkingEcho='same')]
         oreq = [r(question=q, kind=k, stream=False, streamKey=False, browser='true', ended='sent') for q, k in ((q1, 'question'), (q3, 'question'), (q3, 'tool_result'))]
-        return a, b, sreq, oreq
+        # the cap pass: the seed's numbers of 25 Nov (iOS 27.0), the offset following the rows the page dropped
+        tail4 = [{'id': 'u4', 'role': 'user', 'text': q4}, {'id': 'r4', 'role': 'assistant', 'text': TYPING_TEXT[:120]}]
+        cscr = lambda off: {'offset': off, 'fromEnd': 74.33}
+        d = [J('cap', {'total': CAP_N, 'first': [480, 1300]}), J('key', {'set': True}), J('stream', {'features': ['stream'], 'on': True, 'latch': ''}),
+             J('cap before', {'total': CAP_N, 'tall': 2}), S('cap up', 1), {'ev': 'waitCoach', 'label': 'cap live', 'met': True},
+             J('cap all words', {'met': True, 'chars': len(TYPING_TEXT)}),
+             S('cap held', 30, live=L('r4', 1250, markY=0.047, lastLiveID='r4', height=22313.33), loading=True, scroll=cscr(21684.67)),
+             S('cap landed', 31, live={'id': None, 'lastLiveID': 'r4', 'markY': 0.047, 'height': 21994.83}, tail=tail4, scroll=cscr(21366.17)),
+             S('cap landed later', 32, live={'id': None, 'lastLiveID': 'r4', 'markY': 0.047, 'height': 21994.83}, tail=tail4, scroll=cscr(21366.17)),
+             J('cap after', {'total': CAP_N, 'tall': 0})]
+        creq = [r(question=q4, kind='question', stream=True, streamKey=True, browser=None, ended='complete', texts=125)]
+        return a, b, sreq, oreq, d, creq
 
     class StubRecs:
         def __init__(self, reqs):
             self.requests = reqs
 
-    def judged(mutate=None, cache_mutate=None):
-        a, b, sreq, oreq = good()
+    def judged(mutate=None, cache_mutate=None, cap_mutate=None):
+        a, b, sreq, oreq, dd, creq = good()
         if mutate:
             mutate(a, b, sreq, oreq)
+        if cap_mutate:
+            cap_mutate(dd, creq)
         cache = {'before': [], 'planted': {'canary': 'sk-ant-test-z', 'files': {'Library/Caches/app.kt.trainer/Cache.db': 1,
                                                                                 'Library/Caches/app.kt.trainer/Cache.db-wal': 2,
                                                                                 'Library/Caches/app.kt.trainer/Cache.db-shm': 3,
@@ -2350,11 +2493,11 @@ def typing_self_test(case, ctx, Rep):
                  'left': [], 'after': []}
         if cache_mutate:
             cache_mutate(cache)
-        ea, eb = Events(a), Events(b)
-        ea.tag, eb.tag, ea.pid, eb.pid = 'ta', 'tb', 11, 12
+        ea, eb, ed = Events(a), Events(b), Events(dd)
+        ea.tag, eb.tag, ed.tag, ea.pid, eb.pid, ed.pid = 'ta', 'tb', 'td', 11, 12, 13
         c = ctx()
         d = tempfile.mkdtemp(prefix='native-chat-typing-test-')
-        for tag in ('ta', 'tb'):
+        for tag in ('ta', 'tb', 'td'):
             with open(os.path.join(d, tag + '.jsonl'), 'w') as f:
                 f.write('{"ev":"state"}\n')
             c.logs[tag] = os.path.join(d, tag + '.jsonl')
@@ -2364,13 +2507,13 @@ def typing_self_test(case, ctx, Rep):
 
         def fake_scan(check, scen, sim, canary, since, consoles=(), **k):
             seen['calls'].append({'canary': canary, 'texts': [n for n, _t in k.get('extra_texts', [])], 'log': k.get('log'),
-                                  'keys': sorted(k), 'what': k.get('what')})
+                                  'keys': sorted(k), 'what': k.get('what'), 'pids': k.get('pids')})
             check(scen, 'canary scan (stand-in) %d' % len(seen['calls']), True)
             return 'the log %d' % len(seen['calls'])
         ps.canary_everywhere = fake_scan
         try:
             typing_checks(c, 'typing', ea, eb, StubRecs(sreq), StubRecs(oreq), (q1, q2, q3), final3, lift, new,
-                          ('sk-ant-test-x', 'sk-ant-test-y'), 0, [], cache)
+                          ('sk-ant-test-x', 'sk-ant-test-y', 'sk-ant-test-w'), 0, [], cache, (ed, StubRecs(creq), q4))
         finally:
             ps.canary_everywhere = real
             shutil.rmtree(d, ignore_errors=True)
@@ -2380,14 +2523,15 @@ def typing_self_test(case, ctx, Rep):
         return [nm for _s, nm, ok, _d in c.rep.rows if not ok]
     c, seen = judged()
     calls = seen['calls']
-    case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with both probe logs and the '
-         'stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 20 and len(calls) == 2
-         and all(x['texts'] == ['the probe logs of both launches', 'the stand-in\'s records'] for x in calls), [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
-    case('typing: two canaries, one per launch, each scanned strictly (no exception for the shared URL cache: build 63 keeps no '
-         'request there), the unified log read once and handed to the second scan',
-         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y'] and [x['keys'] for x in calls] == [['extra_texts', 'log', 'pids', 'what']] * 2
-         and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and 'streamed' in (calls[0]['what'] or '')
-         and 'policy-off' in (calls[1]['what'] or ''), calls)
+    case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with the three probe logs and '
+         'the stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 24 and len(calls) == 3
+         and all(x['texts'] == ['the probe logs of the three launches', 'the stand-in\'s records'] for x in calls), [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
+    case('typing: three canaries, one per launch, each scanned strictly (no exception for the shared URL cache: build 63 keeps no '
+         'request there) over the three launches\' processes, the unified log read once and handed to the later scans',
+         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y', 'sk-ant-test-w'] and [x['keys'] for x in calls] == [['extra_texts', 'log', 'pids', 'what']] * 3
+         and all(x['pids'] == [11, 12, 13] for x in calls)
+         and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and calls[2]['log'] == 'the log 2' and 'streamed' in (calls[0]['what'] or '')
+         and 'policy-off' in (calls[1]['what'] or '') and 'cap' in (calls[2]['what'] or ''), calls)
     tmpd = os.path.realpath(tempfile.gettempdir())
     cd_ = os.path.realpath(typing_console_dir('/runs/out'))
     case('typing: the console files go to a folder in --out, never under $TMPDIR (simctl writes nothing there)',
@@ -2415,6 +2559,32 @@ def typing_self_test(case, ctx, Rep):
     one('another word stored in the policy file\'s run', 'same messages', lambda a, b, s_, o: b[-1]['result']['msgs'][1].update(content='Other words'))
     one('a flag without features in the streamed run', 'the flag offers typing replies', lambda a, b, s_, o: a[2]['result'].update(features=None))
 
+    # the cap pass (round D, F3)
+    def cap_one(why, part, mutate, most=1):
+        c, _seen = judged(cap_mutate=mutate)
+        f = failing(c)
+        case('typing: %s fails "%s..." (and only checks about it)' % (why, part), any(part in nm for nm in f) and len(f) <= most, f)
+
+    def cstate(dd, label):
+        return next(e for e in dd if e.get('label') == label and e.get('ev') == 'state')
+
+    def before_fix(dd, _r):   # the app before round D: the offset and the held height kept, the reply 318.47 pt up
+        for lb in ('cap landed', 'cap landed later'):
+            e = cstate(dd, lb)['shell']['screens']
+            e['coach']['live'].update(markY=-318.42, height=22313.33)
+            e['screens']['coach']['scroll'].update(offset=21684.67)
+    cap_one('the app before round D at the cap (the reply jumps up by the row the page dropped, the offset held)', 'at the page\'s cap the landing',
+            before_fix)
+    cap_one('a cap pass whose landing dropped nothing above the reply (the offset, the height and the mark kept)', 'measured the cap\'s drop',
+            lambda dd, r: [cstate(dd, lb)['shell']['screens']['coach']['live'].update(height=22313.33) or
+                           cstate(dd, lb)['shell']['screens']['screens']['coach']['scroll'].update(offset=21684.67) for lb in ('cap landed', 'cap landed later')])
+    cap_one('a chat set to 58 messages, not the cap', 'chat is at the page\'s cap',
+            lambda dd, r: [e['result'].update(total=58) for e in dd if e.get('label') in ('cap', 'cap before', 'cap after')])
+    cap_one('a tall message still in the chat after the landing', 'chat is at the page\'s cap',
+            lambda dd, r: next(e for e in dd if e.get('label') == 'cap after')['result'].update(tall=1))
+    cap_one('the cap pass\'s reply cut short', 'reply streamed to its end', lambda dd, r: r[0].update(ended='client-closed'))
+    cap_one('the cap pass\'s request with another key', 'reply streamed to its end', lambda dd, r: r[0].update(keyMatches=False))
+
     # the shared URL cache (round D, F2): no request of the app there at all, and the planted old cache gone
     def cache_one(why, part, mutate):
         c, _seen = judged(cache_mutate=mutate)
@@ -2422,10 +2592,10 @@ def typing_self_test(case, ctx, Rep):
         case('typing: %s fails "%s..." (and only that check)' % (why, part), len(f) == 1 and part in f[0], f)
     page_own = [(1, 'http://127.0.0.1:63240/v1/messages', True)]
     cache_one('a request the page sent itself in the cache after the launches (today\'s app: the policy-off launch\'s turns)',
-              'holds no request after both launches', lambda k: k.update(after=page_own))
+              'holds no request after typing\'s launches', lambda k: k.update(after=page_own))
     cache_one('a request in the cache before typing\'s launches (the run\'s earlier launches)', 'held no request before',
               lambda k: k.update(before=page_own))
-    cache_one('a cache that cannot be read after the launches', 'holds no request after both launches', lambda k: k.update(after=None))
+    cache_one('a cache that cannot be read after the launches', 'holds no request after typing\'s launches', lambda k: k.update(after=None))
     cache_one('the planted Cache.db still there after the streamed launch (today\'s app)', 'planted before the streamed launch',
               lambda k: k.update(left=['Library/Caches/app.kt.trainer/Cache.db still there']))
     cache_one('the planted canary found in a file under the Caches folder', 'planted before the streamed launch',
