@@ -163,6 +163,32 @@ final class StreamBridgeTests: XCTestCase {
         XCTAssertEqual(install(bridge63()).screens, ["coach"], "the screens are not the feature's")
     }
 
+    /// DESIGN section 8, F-G: the flag offers `features: ['stream']` on iOS 18 and later only (the OS check injected):
+    /// below it the status says off with why `unavailable` (the page reads it as a plain Off), no Try again, and a
+    /// coachFetch is refused `off` before any request.
+    func testTheFlagOffersStreamOnIOS18AndLaterOnly() async throws {
+        for os in [17, 16] {
+            let t = ScriptedTransport()
+            let b = bridge63(transport: t)
+            b.osMajor = { os }
+            XCTAssertEqual(install(b).features, [], "iOS \(os): no features in the flag")
+            let s = try await streamStatus(b)
+            XCTAssertEqual(s["on"] as? Bool, false, "iOS \(os)")
+            XCTAssertEqual(s["why"] as? String, "unavailable", "iOS \(os)")
+            XCTAssertEqual(s["canReset"] as? Bool, false, "iOS \(os): nothing to try again")
+            try await linked(b)
+            refused(fetch(b, options()), "off", "iOS \(os)")
+            XCTAssertTrue(t.started.isEmpty, "iOS \(os): no request")
+        }
+        for os in [18, 26, 27] {
+            let b = bridge63()
+            b.osMajor = { os }
+            XCTAssertEqual(install(b).features, ["stream"], "iOS \(os)")
+            let s = try await streamStatus(b)
+            XCTAssertEqual(s["on"] as? Bool, true, "iOS \(os)")
+        }
+    }
+
     /// DESIGN D8: a `stream` section left open (a death inside the transport's synchronous work) gives one verdict for its
     /// pair at the next launch, the file going; the flag then carries no features; `reset {screen:'stream'}` clears it
     /// for the next launch's flag and the status at once; the launch after finds nothing.

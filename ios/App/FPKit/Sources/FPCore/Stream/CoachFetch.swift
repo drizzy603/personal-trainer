@@ -153,10 +153,13 @@ public struct CoachFetchCall: Equatable, Sendable, CustomStringConvertible, Cust
     /// Nil when the URL may be sent to, else the refusal (DESIGN section 3): the API's own URL, and in a Debug build also
     /// `http://127.0.0.1:<port>/v1/messages` or `http://localhost:<port>/v1/messages` (the test tools' stand-in);
     /// `offline` for the API's URL in a Debug launch with `-fpOffline` (the page then sends the attempt down its own
-    /// fetch, where a tool's page stub or `-fpApiBase` answers it, as before).
+    /// fetch, where a tool's page stub or `-fpApiBase` answers it, as before). The loopback rule is compiled into Debug
+    /// builds only (N-R7: a Release binary holds no loopback address, whatever `debug` a caller passes;
+    /// tests/tools/release-strings.sh checks it).
     public static func urlRefusal(_ url: String, debug: Bool, offline: Bool) -> CoachFetchCode? {
         if url == apiURL { return debug && offline ? .offline : nil }
         guard debug else { return .url }
+        #if DEBUG
         for host in ["http://127.0.0.1:", "http://localhost:"] where url.hasPrefix(host) {
             let rest = url.dropFirst(host.count)
             guard let slash = rest.firstIndex(of: "/") else { return .url }
@@ -165,6 +168,7 @@ public struct CoachFetchCall: Equatable, Sendable, CustomStringConvertible, Cust
                   rest[slash...] == "/v1/messages" else { return .url }
             return nil
         }
+        #endif
         return .url
     }
 
@@ -197,6 +201,12 @@ public enum CoachFetchAnswer: Equatable, Sendable {
         case cancelled
         /// Before any request: `code` says why.
         case refused
+        /// The app's time in the background ended the attempt (DESIGN section 8, F-B): its background task ran out,
+        /// whether or not a response had begun, or the attempt failed (as `network`, `incomplete` or `idle` would say)
+        /// after the app was in the background during it, with no response or byte since it came back (a connection
+        /// dropped while the app was suspended). The page reads it as its network failure and never counts it toward
+        /// the two-incomplete latch: leaving the app during a reply never turns typing replies off.
+        case background
     }
 
     /// The headers a done carries: content-type, retry-after and request-id, lowercased.
@@ -271,19 +281,26 @@ public enum StreamFeature {
     /// The feature's name in the flag's `features`, the status and `reset`.
     public static let name = "stream"
 
+    /// The oldest iOS that streams (DESIGN section 8, F-G): the chat's own placing of a reply being written needs the
+    /// scroll view's anchor roles (iOS 18), and no gate runs iOS 17. There replies come in one piece, as before.
+    public static let minimumOS = 18
+
     /// Why streaming is off, in the order the shell names them.
     public enum Off: String, Equatable, Sendable {
         /// The policy file's `screens.stream` is "off".
         case policy
         /// A stream crash verdict for this (shell, page) pair (the short section `stream`, contract 10.2's kind).
         case crashes
-        /// No transport is installed (a host with no network side: tests, a build without it).
+        /// No transport is installed (a host with no network side: tests, a build without it), or the iOS is below
+        /// `minimumOS` (F-G). The page reads it as a plain Off.
         case unavailable
     }
 
-    /// Nil when this binary may stream for the page build being served: a transport installed, the policy's
-    /// `screens.stream` not "off" (a missing key is on) and no stream verdict for the pair.
-    public static func off(transport: Bool, policy: Policy, book: BreakerBook, shell: String, page: String?) -> Off? {
+    /// Nil when this binary may stream for the page build being served: iOS `minimumOS` or later (`os`, the major
+    /// version), a transport installed, the policy's `screens.stream` not "off" (a missing key is on) and no stream
+    /// verdict for the pair. The OS is named first: nothing else can turn it on there.
+    public static func off(transport: Bool, policy: Policy, book: BreakerBook, shell: String, page: String?, os: Int) -> Off? {
+        if os < minimumOS { return .unavailable }
         if !policy.screenOn(name) { return .policy }
         if book.disabled(piece: name, shell: shell, page: page) != nil { return .crashes }
         if !transport { return .unavailable }

@@ -74,7 +74,8 @@ LONG=("the scene's delegate cannot replay a connection"   # App: the sceneCycle 
       'no sceneReplay: the App set no root factory'       # FPHost StoreProbe
       'answeredInBackground'                              # FPHost StoreAttach: the probe's event
       '__fpRealLS'                                        # FPHost StoreAttach: the Debug document-start script
-      'policy: -fpOffline, nothing fetched')              # FPHost PolicyFetch: -fpOffline
+      'policy: -fpOffline, nothing fetched'               # FPHost PolicyFetch: -fpOffline
+      'http://127.0.0.1:')                                # FPCore CoachFetchCall.urlRefusal: the loopback stand-in (build 63)
 # 3. Debug-only members, by demangled name (internal or public ones: a private member demangles as "(name in _hash)");
 #    VISIBLE are Release members that prove the symbol table can be read.
 SYMS=('ShellFlagScript.Dev.init(arguments:'               # FPHost: the -devNav, -devTheme, -fpApiBase reader

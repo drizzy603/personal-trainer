@@ -15,8 +15,14 @@ final class StreamStub: URLProtocol {
         /// Body chunks, each after its delay from the one before.
         var chunks: [(after: TimeInterval, data: Data)] = []
         var end: End = .finish
+        /// How long after the last chunk the end comes.
+        var endAfter: TimeInterval = 0
         /// A redirect instead of an answer: to this URL.
         var redirect: String?
+        /// A failure before any response (the connection lost before the headers): nothing else is sent.
+        var failBefore: URLError.Code?
+        /// No response at all until the request is stopped (a server still thinking).
+        var noResponse = false
 
         enum End { case finish, fail(URLError.Code), hang }
 
@@ -99,6 +105,14 @@ final class StreamStub: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
+        if let code = reply.failBefore {
+            queue.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+                guard let self, !self.isHalted else { return }
+                self.client?.urlProtocol(self, didFailWithError: URLError(code))
+            }
+            return
+        }
+        if reply.noResponse { return }
         if let to = reply.redirect, let target = URL(string: to),
            let r = HTTPURLResponse(url: u, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: ["Location": to]) {
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: r)
@@ -114,7 +128,7 @@ final class StreamStub: URLProtocol {
                 self.client?.urlProtocol(self, didLoad: c.data)
             }
         }
-        queue.asyncAfter(deadline: .now() + delay + 0.001) { [weak self] in
+        queue.asyncAfter(deadline: .now() + delay + 0.001 + reply.endAfter) { [weak self] in
             guard let self, !self.isHalted else { return }
             switch reply.end {
             case .finish: self.client?.urlProtocolDidFinishLoading(self)
@@ -294,6 +308,10 @@ final class StreamTransportTests: XCTestCase {
     private var marks = 0
     private var expired: (@MainActor () -> Void)?
     private var backgroundEnded: [Int] = []
+    /// The app's state the transport reads (UIKit's own in the test host is whatever the host is), and the center its
+    /// changes are posted on: the cases move the app with `app(_:)`.
+    private var state: UIApplication.State = .active
+    private var center = NotificationCenter()
 
     override func setUp() async throws {
         lines = []
@@ -301,6 +319,29 @@ final class StreamTransportTests: XCTestCase {
         marks = 0
         expired = nil
         backgroundEnded = []
+        state = .active
+        center = NotificationCenter()
+    }
+
+    /// The app goes where UIKit would take it, posting the notification UIKit posts on the way.
+    private func app(_ to: UIApplication.State) {
+        state = to
+        switch to {
+        case .active: center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        case .inactive: center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        case .background: center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        @unknown default: break
+        }
+    }
+
+    /// The app leaves (inactive, then the background) and comes back (inactive, then active), as a switch to another app
+    /// and back does.
+    private func leaveAndComeBack() {
+        app(.inactive)
+        app(.background)
+        state = .inactive
+        center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        app(.active)
     }
 
     override func tearDown() async throws {
@@ -314,7 +355,8 @@ final class StreamTransportTests: XCTestCase {
                            background: .init(begin: { [weak self] _, onExpiry in
                                self?.expired = onExpiry
                                return 7
-                           }, end: { [weak self] in self?.backgroundEnded.append($0) }), liveEvery: liveEvery)
+                           }, end: { [weak self] in self?.backgroundEnded.append($0) }),
+                           presence: .init(state: { [weak self] in self?.state ?? .active }, center: center), liveEvery: liveEvery)
     }
 
     private func call(body: String = #"{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":"Bench?"}]}"#,
@@ -613,32 +655,185 @@ final class StreamTransportTests: XCTestCase {
         start(t, try call())
         guard case .fail(_, .incomplete, nil) = try await final() else { return XCTFail("incomplete: \(answers.map(\.summary))") }
         XCTAssertEqual(lives().last, [], "retracted")
-        // a connection lost after the headers is incomplete, one lost before any response is network
+        // a connection lost after the headers is incomplete, one lost before any response is network (N-R6: a scripted
+        // loss before the headers, not a request nobody scripted)
         StreamStub.reset([.sse(String(try sse("F01").prefix(120)), end: .fail(.networkConnectionLost))])
         answers = []
         start(t, try call())
         guard case .fail(_, .incomplete, nil) = try await final() else { return XCTFail("lost after the headers") }
-        var none = StreamStub.Reply()
-        none.status = 0
-        StreamStub.reset([])
+        var lost = StreamStub.Reply()
+        lost.failBefore = .networkConnectionLost
+        StreamStub.reset([lost])
         answers = []
+        lines = []
         start(t, try call())
         guard case .fail(_, .network, nil) = try await final() else { return XCTFail("no response: \(answers.map(\.summary))") }
+        XCTAssertTrue(lives().isEmpty)
+        checkNoKey()
     }
 
-    /// The background task's expiry ends the attempt: `network` before a response, `incomplete` after one.
-    func testTheBackgroundTasksExpiryEndsTheAttempt() async throws {
-        let text = try sse("F01")
-        StreamStub.reset([.sse(String(text.prefix(150)), end: .hang)])
+    /// Waits until the stub has been asked (and its answer had a moment to start).
+    private func asked(_ n: Int = 1) async throws {
+        let deadline = Date().addingTimeInterval(10)
+        while StreamStub.requests.count < n, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(StreamStub.requests.count, n, "the stub was asked")
+        try await Task.sleep(nanoseconds: 100_000_000)
+    }
+
+    /// Waits until a live answer came.
+    private func firstLive() async throws {
+        let deadline = Date().addingTimeInterval(10)
+        while lives().isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertFalse(lives().isEmpty, "a live answer came")
+    }
+
+    /// F-B (N-R2, N-R6): the background task's expiry ends the attempt `background`, before any response and after one;
+    /// the request goes, the live text is taken back and the background task ends.
+    func testTheBackgroundTasksExpiryEndsTheAttemptBeforeAndAfterAResponse() async throws {
+        // before any response: the server is still thinking
+        var thinking = StreamStub.Reply()
+        thinking.noResponse = true
+        StreamStub.reset([thinking])
         let t = transport()
         start(t, try call())
-        let deadline = Date().addingTimeInterval(10)
-        while StreamStub.requests.isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let onExpiry = try XCTUnwrap(expired)
-        onExpiry()
-        guard case .fail(_, .incomplete, nil) = try await final() else { return XCTFail("after a response: \(answers.map(\.summary))") }
+        try await asked()
+        try XCTUnwrap(expired, "a background task was begun")()
+        guard case .fail(_, .background, nil) = try await final() else { return XCTFail("before a response: \(answers.map(\.summary))") }
+        XCTAssertTrue(lives().isEmpty)
         XCTAssertEqual(backgroundEnded, [7])
+        let stopping = Date().addingTimeInterval(2)
+        while StreamStub.stopped.isEmpty, Date() < stopping { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertNotNil(StreamStub.stopped.first, "the request was stopped")
+        XCTAssertTrue(lines.first?.hasSuffix("outcome fail background (background time ran out before any response)") == true, lines.first ?? "")
+        checkNoKey()
+        // after a response began, its words shown
+        let f01 = try sse("F01")
+        let words = String(f01[..<(try XCTUnwrap(f01.range(of: "event: content_block_stop"))).lowerBound])
+        StreamStub.reset([.sse(words, end: .hang)])
+        answers = []
+        lines = []
+        backgroundEnded = []
+        expired = nil
+        start(t, try call())
+        try await firstLive()
+        try XCTUnwrap(expired)()
+        guard case .fail(_, .background, nil) = try await final() else { return XCTFail("after a response: \(answers.map(\.summary))") }
+        XCTAssertEqual(lives().last, [], "the live text taken back")
+        XCTAssertEqual(backgroundEnded, [7])
+        XCTAssertTrue(lines.first?.hasSuffix("outcome fail background (background time ran out after the response began)") == true, lines.first ?? "")
+        checkNoKey()
+    }
+
+    /// F-B (N-R2): an attempt that fails after the app was in the background during it, with nothing since the app came
+    /// back, ends `background` (never `incomplete`, `network` or `idle`); one whose stream went on after the return fails
+    /// as the network says.
+    func testAFailureAfterTimeInTheBackgroundIsTheBackgrounds() async throws {
+        let text = try sse("F01")
+        let cut = try XCTUnwrap(text.range(of: "event: content_block_stop"))
+        let head = Data(text[..<cut.lowerBound].utf8)
+        let t = transport()
+        // a connection lost while the app was away, reported after it came back: background
+        var dropped = StreamStub.Reply()
+        dropped.chunks = [(0, head)]
+        dropped.end = .fail(.networkConnectionLost)
+        dropped.endAfter = 0.6   // the loss is reported 0.6 s after the words
+        StreamStub.reset([dropped])
+        start(t, try call())
+        try await firstLive()
+        leaveAndComeBack()
+        guard case .fail(_, .background, nil) = try await final() else { return XCTFail("lost while away: \(answers.map(\.summary))") }
+        XCTAssertEqual(lives().last, [], "the live text taken back")
+        XCTAssertTrue(lines.first?.contains("fail background (incomplete after time in the background") == true, lines.first ?? "")
+        // the stream went on after the return, then the connection was lost: incomplete, as ever
+        var resumed = StreamStub.Reply()
+        resumed.chunks = [(0, head), (0.6, Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8))]
+        resumed.end = .fail(.networkConnectionLost)
+        resumed.endAfter = 0.2
+        StreamStub.reset([resumed])
+        answers = []
+        lines = []
+        start(t, try call())
+        try await firstLive()
+        leaveAndComeBack()
+        guard case .fail(_, .incomplete, nil) = try await final() else { return XCTFail("lost after progress: \(answers.map(\.summary))") }
+        // started while the app was in the background, lost before any response: background, not network
+        app(.inactive)
+        app(.background)
+        var lost = StreamStub.Reply()
+        lost.failBefore = .notConnectedToInternet
+        StreamStub.reset([lost])
+        answers = []
+        start(t, try call())
+        guard case .fail(_, .background, nil) = try await final() else { return XCTFail("no response while away: \(answers.map(\.summary))") }
+        // the idle bound running out while the app was away: background, not idle
+        app(.active)
+        StreamStub.reset([.sse(String(text.prefix(200)), end: .hang)])
+        answers = []
+        start(t, try call(idleMs: 600, totalMs: 60_000))
+        try await asked(1)
+        app(.inactive)
+        app(.background)
+        guard case .fail(_, .background, nil) = try await final(within: 20) else { return XCTFail("idle while away: \(answers.map(\.summary))") }
+        // the same with the app active throughout: idle
+        app(.active)
+        StreamStub.reset([.sse(String(text.prefix(200)), end: .hang)])
+        answers = []
+        start(t, try call(idleMs: 600, totalMs: 60_000))
+        guard case .fail(_, .idle, nil) = try await final(within: 20) else { return XCTFail("idle: \(answers.map(\.summary))") }
+    }
+
+    /// N-R5: while the app is not active no live answer goes (none into a web view that may be suspended); the newest
+    /// text goes once at the return to active, and a reply that lands while the app is away sends its newest text just
+    /// before the final answer.
+    func testLiveAnswersAreHeldWhileTheAppIsNotActive() async throws {
+        func stream(_ words: Int) -> String {
+            var e = #"event: message_start"# + "\n" + #"data: {"type":"message_start","message":{"id":"m","type":"message","role":"assistant","content":[],"model":"x","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}}"# + "\n\n"
+            e += "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+            for i in 0 ..< words {
+                e += "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"w\(i) \"}}\n\n"
+            }
+            e += "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+            e += "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":9}}\n\n"
+            return e + "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+        }
+        let whole = (0 ..< 60).map { "w\($0) " }.joined()
+        let events = stream(60)
+        // one delta per chunk, 15 ms apart: about a second of words
+        let deltas = events.components(separatedBy: "\n\n").filter { !$0.isEmpty }.map { $0 + "\n\n" }
+        var r = StreamStub.Reply()
+        r.chunks = deltas.map { (0.015, Data($0.utf8)) }
+        StreamStub.reset([r])
+        let t = transport(liveEvery: 0.02)
+        start(t, try call())
+        try await firstLive()
+        app(.inactive)
+        let before = lives().count
+        let shownBefore = lives().last ?? []
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(lives().count, before, "nothing goes while the app is not active")
+        XCTAssertFalse(answers.contains(where: \.isFinal), "the reply is still being written")
+        app(.active)
+        XCTAssertEqual(lives().count, before + 1, "one live answer at the return, at once")
+        let back = try XCTUnwrap(lives().last?.first)
+        XCTAssertGreaterThan(back.count, shownBefore.first?.count ?? 0, "the newest text: \(back)")
+        XCTAssertTrue(whole.hasPrefix(back), back)
+        guard case .done(_, 200, _, _) = try await final() else { return XCTFail("done") }
+        XCTAssertEqual(lives().last, [whole])
+        // away when the reply lands: nothing after the leave, then the newest text just before the final answer
+        StreamStub.reset([r])
+        answers = []
+        start(t, try call())
+        try await firstLive()
+        app(.inactive)
+        app(.background)
+        let held = answers.count
+        guard case .done(_, 200, _, let body) = try await final() else { return XCTFail("done while away: \(answers.map(\.summary))") }
+        XCTAssertEqual(answers.count, held + 2, "one live answer, then the final: \(answers.dropFirst(held).map(\.summary))")
+        guard case .live(_, _, let texts) = answers[held] else { return XCTFail("\(answers[held].summary)") }
+        XCTAssertEqual(texts, [whole], "the newest text, just before the final answer")
+        XCTAssertTrue(body.contains(whole.trimmingCharacters(in: .whitespaces)))
+        let seqs = answers.compactMap { if case .live(_, let s, _) = $0 { return s } else { return nil } }
+        XCTAssertEqual(seqs, Array(1 ... seqs.count), "seq still rises by one per live answer")
     }
 }
 #endif
