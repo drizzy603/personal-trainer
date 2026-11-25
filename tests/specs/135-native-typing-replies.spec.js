@@ -42,9 +42,14 @@
 // - The key: in every coachFetch's headers (the stub saw it there), nowhere else: not in the mock's records (redacted),
 //   coachLive, models, the shell's log, kt_wch_log, any other key of either storage, _fp, _fpStream, the DOM or the
 //   console.
-// - About > Native Coach > Typing replies under 63's binary: On; Off by the policy file; Off after a crash, with Try
-//   typing replies again (reset {screen:'stream'}); a plain Off for a reason the page has no words for; Off this launch
-//   after the latch; Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason).
+// - After Stop or Clear chat (F-C, F-D): an answer that comes after the owner's tap (a refusal, a malformed answer,
+//   cb(null, err), at a tool turn's second round, in setup too) is a cancel: no request through fetch, no latch, nothing
+//   counted; Stops the shell answers with a break count for nothing. A reply that ends in the background (F-B: the
+//   shell's background task ran out) is today's network failure, never counted: three in a document leave typing on.
+// - About > Native Coach > Typing replies under 63's binary, a status and never a control (its value ON or OFF, no
+//   handler, role, tab stop, pointer or pill): On; Off by the policy file; Off after a crash, with Try typing replies
+//   again (reset {screen:'stream'}); a plain Off for a reason the page has no words for; "Off for now" after the latch;
+//   Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason).
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
 'use strict';
 const { boot, assert, run, SHELL_METHODS } = require('../lib/harness');
@@ -175,7 +180,51 @@ const HELP = `(() => {
   };
   window.__aboutRow = () => {
     const tx = (id) => { const e = document.getElementById(id); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; };
-    return { row: tx('fp-stream-row'), retry: tx('fp-stream-retry') };
+    return { row: tx('fp-stream-row'), retry: tx('fp-stream-retry'), ctl: __aboutCtl() };
+  };
+  // the Typing replies row as a control would show itself (null: no row): its handler, role, tab stop and pointer, and
+  // whether it draws a status (its value in the settings value face) rather than a switch's pill; plain = a status
+  window.__aboutCtl = () => {
+    if (typeof _a11yPass === 'function') _a11yPass();
+    const r = document.getElementById('fp-stream-row');
+    if (!r) return null;
+    const v = r.querySelector('.settings-row-val'), last = r.lastElementChild;
+    const o = { onclick: r.getAttribute('onclick'), role: r.getAttribute('role'), tabindex: r.getAttribute('tabindex'), checked: r.getAttribute('aria-checked'),
+      cursor: getComputedStyle(r).cursor, val: v ? v.textContent : null, valLast: !!v && v === last,
+      pill: !!last && last.tagName === 'SPAN' && !last.className && /border-radius:12px/.test(last.getAttribute('style') || '') };
+    o.plain = o.onclick === null && o.role === null && o.tabindex === null && o.checked === null && o.cursor === 'default' && !o.pill && o.valLast && (o.val === 'ON' || o.val === 'OFF');
+    return o;
+  };
+  // __race(k, how, answer): the k-th coachFetch from now (1: the next) is answered one task after the owner's Stop (how
+  // 'stop': coach.stop) or Clear chat ('clear'), which lands in the task right after the call: the order the bridge
+  // gives them when the shell's answer is on its way as the owner taps. answer: an object (a final answer, its id
+  // filled in), a string (a malformed answer) or {err} (cb(null, err)). Every other call goes to the shell's mock.
+  // window.__raced: the call's id, the generation and requests before it, Stop's answer (stopP, a promise), the
+  // generation and loading state as the answer goes (the tap acted by then), and answered once it went.
+  window.__race = (k, how, answer) => {
+    const P = Capacitor.Plugins.TrovoShell, orig = P.coachFetch;
+    let n = 0;
+    window.__raced = null;
+    P.coachFetch = function (o, cb) {
+      if (++n !== k) return orig.apply(this, arguments);
+      const r = window.__raced = { id: o.id, gen0: _coachGen, sent0: (window.__sent || []).length, answered: false };
+      const a = new MessageChannel(), b = new MessageChannel();
+      a.port1.onmessage = () => {
+        r.loading0 = coachLoading; r.sinceTurn = Date.now() - _coachTurnAt;
+        if (how === 'clear') { clearCoachHistory(); r.stopP = Promise.resolve({ ok: true, clear: true }); }
+        else r.stopP = __fpShell.call('coach.stop');
+        b.port2.postMessage(0);
+      };
+      b.port1.onmessage = () => {
+        r.gen1 = _coachGen; r.loading1 = coachLoading;   // the tap has acted (its intent's own microtasks are done)
+        r.answered = true;
+        if (answer && typeof answer === 'object' && answer.err) cb(null, new Error(answer.err));
+        else if (answer && typeof answer === 'object') cb(Object.assign({ id: o.id }, answer));
+        else cb(answer);
+      };
+      a.port2.postMessage(0);
+      return 'race' + k;
+    };
   };
   // the coach models and live pushes in call order: [kind, rev, payload]
   window.__pushes = () => (window.__fpShell ? __fpShell.calls.filter((c) => c[0] === 'coachLive' || (c[0] === 'model' && c[1] && c[1].screen === 'coach'))
@@ -267,6 +316,7 @@ async function walk(app) {
   });
   out.about = await ev(app, () => { const r = document.getElementById('fp-stream-row'); return r ? r.innerText.replace(/\s+/g, ' ').trim() : null; });
   out.retryRow = await ev(app, () => !!document.getElementById('fp-stream-retry'));
+  out.ctl = await ev(app, () => __aboutCtl());
   out.sent = await ev(app, () => window.__sent.length);
   out.liveIdModels = await ev(app, () => __pushes().filter((p) => p[0] === 'model' && p[2].liveId).length);
   out.loadingModels = await ev(app, () => __pushes().filter((p) => p[0] === 'model' && p[2].loading).length);
@@ -275,18 +325,20 @@ async function walk(app) {
   out.errors = app.errors.slice();
   return out;
 }
+// D8: under 60-62's binaries no line; under 63's the line always shows, On or Off with its first reason, as a status
+// (its value ON or OFF in the settings value face), never a switch: no handler, role, tab stop, pointer or pill.
 const WALK = [
   // [label, boot options, About's Typing replies line (null: none), streams]
   ['inert61', { shell: 'inert61' }, null, false],
   ['coach61', { shell: 'coach61' }, null, false],
   ['tabs', { shell: 'tabs' }, null, false],
-  ['the 63-off shape (off63)', { shell: 'off63' }, 'Typing replies Off by the policy file Off', false],
-  ['coach63 with the native Coach off on this iPhone', { shell: 'coach63', seed: { kt_native_off: '1' } }, 'Typing replies Off: the native Coach is off Off', false],
-  ['coach63 over 61\'s TrovoShell (no coachFetch)', { shell: 'coach63', shellMethods: SHELL_METHODS['61'] }, 'Typing replies Back from the next launch Off', false],
+  ['the 63-off shape (off63)', { shell: 'off63' }, 'Typing replies Off by the policy file OFF', false],
+  ['coach63 with the native Coach off on this iPhone', { shell: 'coach63', seed: { kt_native_off: '1' } }, 'Typing replies Off: the native Coach is off OFF', false],
+  ['coach63 over 61\'s TrovoShell (no coachFetch)', { shell: 'coach63', shellMethods: SHELL_METHODS['61'] }, 'Typing replies Back from the next launch OFF', false],
   ['coach63 with FP_STREAM false (the page an OTA ships)', { shell: 'coach63', html: (s) => { const t = s.replace('FP_STREAM=true,', 'FP_STREAM=false,'); if (t === s) throw new Error('no FP_STREAM=true in the page'); return t; } },
-    'Typing replies Off: this version of the page doesn’t use it Off', false],
-  ['coach63', { shell: 'coach63' }, 'Typing replies On · replies type out as the coach writes them On', true],
-  ['tabs63', { shell: 'tabs63' }, 'Typing replies On · replies type out as the coach writes them On', true],
+    'Typing replies Off: this version of the page doesn’t use it OFF', false],
+  ['coach63', { shell: 'coach63' }, 'Typing replies On · replies type out as the coach writes them ON', true],
+  ['tabs63', { shell: 'tabs63' }, 'Typing replies On · replies type out as the coach writes them ON', true],
 ];
 for (const [label, opts, about, streams] of WALK) {
   serial('which turns stream: ' + label + (streams ? ': every turn of the native chat streams (coachFetch for each request, coachCancel at Stop and Clear chat, coachLive, liveId while loading); About says On'
@@ -309,6 +361,7 @@ for (const [label, opts, about, streams] of WALK) {
         assert(w.liveIdModels === 0, tag + 'no model carries liveId: ' + w.liveIdModels);
       }
       assert(w.about === about && (!about || !w.retryRow), tag + 'About\'s Typing replies line: ' + J([w.about, w.retryRow]));
+      assert(about ? !!(w.ctl && w.ctl.plain) : w.ctl === null, tag + 'the line is a status, not a control: ' + J(w.ctl));
     } finally { await app.close(); }
   });
 }
@@ -1188,6 +1241,151 @@ serial('two incomplete answers in a document latch it, and a streamed 200 whose 
   } finally { await app.close(); }
 });
 
+// ── After Stop or Clear chat (F-C, F-D); a reply that ends in the background (F-B) ───────────────────────────────────
+// F-C: a tool turn's first round streams (its answer held back 650 ms, so the turn is past its first half second); its
+// second round's coachFetch is answered one task after the owner's tap, which lands in the task between (__race). Until
+// web 20261124-2 the page then sent that round's request itself, with the key, for a turn the owner had ended, and
+// latched the document off the stream (review P-R1).
+const TOOL1 = ok([text('On it.'), { type: 'tool_use', id: 'tu1', name: 'save_profile', input: { goals: 'Strength' } }], 'tool_use');
+const RACE = [
+  // [label, the tap, the answer that comes one task after it, setup's turn]
+  ['Stop, then a refusal (off)', 'stop', { t: 'fail', reason: 'refused', code: 'off' }, false],
+  ['Stop, then a malformed answer', 'stop', 'not an answer', false],
+  ['Stop, then cb(null, err)', 'stop', { err: 'gone' }, false],
+  ['Clear chat, then a refusal (stale)', 'clear', { t: 'fail', reason: 'refused', code: 'stale' }, false],
+  ['setup\'s turn: Stop, then a refusal (off)', 'stop', { t: 'fail', reason: 'refused', code: 'off' }, true],
+];
+serial('an answer that comes after Stop or Clear chat ended its attempt is a cancel (' + RACE.map((r) => r[0]).join('; ') + '), at a tool turn\'s second round: no request through fetch after the tap, one coachCancel, nothing latched, counted or logged; the turn ends as the tap left it, and the next turn streams', async () => {
+  for (const [label, how, answer, setup] of RACE) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = { chunk: 0, first: 650 };' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [TOOL1, ok([text('Next turn.')])]);
+      await openChat(app);
+      await ev(app, (a) => window.__race(2, a.how, a.answer), { how, answer });
+      if (setup) await ev(app, () => { startRoutineIntake(); });
+      else await send(app, 'remember I train for strength, and how was my week?', 'z1');
+      await app.page.waitForFunction(() => window.__raced && window.__raced.answered, null, { timeout: 15000 });
+      await app.page.waitForTimeout(300);   // whatever the late answer set off
+      const r = await ev(app, async () => { const x = Object.assign({}, window.__raced); x.stop = await x.stopP; delete x.stopP; x.on = _fpStreamOn(); return x; });
+      const o = await state(app), tag = label + ': ';
+      assert(r.loading0 === true && r.sinceTurn >= 500 && r.gen1 === r.gen0 + 1 && r.loading1 === false && r.stop && r.stop.ok === true,
+        tag + 'the tap was taken in the task after the second round\'s call, before its answer: ' + J(r));
+      assert(o.sent.length === 1 && r.sent0 === 1 && o.streams.length === 1 && o.calls.length === 1, tag + 'one request in all, the first round\'s: none through fetch after the tap: ' + J([o.sent.length, r.sent0, o.calls.length]));
+      assert(o.cancels.length === 1 && o.cancels[0].id === r.id && o.cancels[0].gen === r.gen1, tag + 'one coachCancel, the tap\'s, for the second round\'s attempt: ' + J([o.cancels, r.id]));
+      assert(o.latch === '' && o.incomplete === 0 && r.on === true && o.logs.length === 0, tag + 'nothing latched, counted or logged; typing still on: ' + J([o.latch, o.incomplete, r.on, o.logs]));
+      assert(o.loading === false && o.turn === null && o.att === null, tag + 'the turn is over: ' + J([o.loading, o.turn, o.att]));
+      if (how === 'clear') assert(o.msgs.length === 0, tag + 'Clear chat left the chat empty: ' + J(o.msgs));
+      else {
+        assert(o.msgs.length === 3 && o.msgs[0].role === 'user' && o.msgs[1]._partial === 1 && o.msgs[1].content === 'On it.'
+          && isNote(o.msgs[2], { content: 'Stopped. Changes made before the stop are kept:', _local: true }) && J(o.msgs[2]._tools.map((t) => t.name)) === '["save_profile"]',
+        tag + 'Stop left the first round\'s words as the reply cut short and the note with its tool: ' + J(o.msgs));
+      }
+      // the next turn streams
+      if (setup) await ev(app, () => { if (intakeMode) _setIntakeMode(false); });
+      const n0 = o.P.length;
+      await send(app, 'and now?', 'z2');
+      await landed(app);
+      await app.page.waitForTimeout(150);
+      const o2 = await state(app);
+      assert(o2.calls.length === 2 && o2.streams.length === 2 && o2.streams[1].final && o2.streams[1].answers.slice(-1)[0] === 'done:200' && o2.sent.length === 2
+        && o2.msgs[o2.msgs.length - 1].content === 'Next turn.' && o2.latch === '', tag + 'the next turn streams and lands: ' + J([o2.calls.length, o2.streams, o2.sent.length, o2.msgs.slice(-1)]));
+      liveRules(o2.P, turnOf(o2.P, n0), tag + 'the next turn: ');
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+// F-D: the shell's final answer for an attempt the owner ended can be a break, not cancelled (the stream broke as the
+// cancel crossed it). Until web 20261124-2 each counted toward the latch, so two Stops turned typing off (review P-R2).
+serial('Stops the shell answers with a break count for nothing: two Stops and a Clear chat under typing replies, each attempt then ending incomplete, leave the count at 0 and nothing latched or logged; the fourth turn streams and About says On', async () => {
+  const BREAK = { chunk: 40, delay: 150, hang: 3, onCancel: 'incomplete' };
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = ' + J([BREAK, BREAK, BREAK, { chunk: 40 }]) + ';' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text(LONG)]), ok([text(LONG)]), ok([text('Fourth.')])]);
+    await openChat(app);
+    for (const [k, how] of [[0, 'stop'], [1, 'stop'], [2, 'clear']]) {
+      await send(app, 'Question ' + (k + 1), 'g' + k);
+      await typing(app, 2, k);
+      const st = await stopNow(app, how);
+      await app.page.waitForTimeout(250);
+      const o = await state(app), tag = how + ' ' + (k + 1) + ': ';
+      assert(st.g1 === st.g0 + 1 && (how === 'clear' || (st.a && st.a.ok === true)), tag + 'taken: ' + J(st));
+      assert(o.streams[k].cancelled && o.streams[k].final && o.streams[k].answers.slice(-1)[0] === 'fail:incomplete', tag + 'the shell ended the attempt incomplete: ' + J(o.streams[k]));
+      assert(o.incomplete === 0 && o.latch === '' && o.logs.length === 0 && o.cancels.length === k + 1, tag + 'nothing counted, latched or logged: ' + J([o.incomplete, o.latch, o.logs, o.cancels.length]));
+      assert(o.sent.length === k + 1 && o.calls.length === k + 1, tag + 'one request a turn, none sent again: ' + J([o.sent.length, o.calls.length]));
+    }
+    const n0 = (await state(app)).P.length;
+    await send(app, 'Question 4', 'g3');
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const o = await state(app);
+    assert(o.calls.length === 4 && o.streams[3].final && o.streams[3].answers.slice(-1)[0] === 'done:200' && o.msgs[o.msgs.length - 1].content === 'Fourth.' && o.incomplete === 0 && o.latch === '',
+      'the fourth turn streams and lands: ' + J([o.calls.length, o.streams[3], o.msgs.slice(-1), o.incomplete, o.latch]));
+    liveRules(o.P, turnOf(o.P, n0), 'the fourth turn: ');
+    const about = await ev(app, () => __about());
+    assert(about.row === 'Typing replies On · replies type out as the coach writes them ON', 'About says On: ' + J(about));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// F-B: the shell's background task ran out (the owner left the app during the reply): a final {t:'fail',
+// reason:'background'}, whether or not a response had begun. Today's network failure for the owner, never counted.
+serial('a reply that ends in the background is today\'s network failure, under its own name: mid-words the live words are taken back and the note is Could not connect with Try again, one request (no resend), nothing cancelled, counted or latched, one log line naming it; three in a document (mid-words, before any response, mid-words) leave typing on: the fourth turn streams and About says On', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 30, background: 2 }, { background: true, first: 200 }, { chunk: 40, delay: 30, background: 3 }, { chunk: 40 }];' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text(LONG)]), ok([text(LONG)]), ok([text('Fourth.')])]);
+    await openChat(app);
+    const MID = 'info fp: stream: a reply ended in the background after live words (not counted)', EARLY = 'info fp: stream: a reply ended in the background (not counted)';
+    // (1) mid-words
+    await send(app, 'one', 'bg1');
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const o1 = await state(app);
+    assert(J(o1.streams[0].answers) === J(['live', 'live', 'fail:background']) && !o1.streams[0].cancelled, 'the shell: two live answers, then the background end: ' + J(o1.streams[0]));
+    assert(o1.msgs.length === 2 && isErr(o1.msgs[1], NO_NET), 'the note is the network one: ' + J(o1.msgs));
+    assert(o1.sent.length === 1 && o1.calls.length === 1 && o1.cancels.length === 0, 'one request, not sent again; nothing cancelled: ' + J([o1.sent.length, o1.calls.length, o1.cancels]));
+    assert(o1.incomplete === 0 && o1.latch === '' && J(o1.logs) === J([MID]), 'nothing counted or latched; one log line names it: ' + J([o1.incomplete, o1.latch, o1.logs]));
+    const r1 = await livePlaces(app, o1.P, 0, [''].concat(prefixes('', LONG, 40)));
+    assert(r1.where.length >= 2 && r1.where[r1.where.length - 1] === 0 && r1.where.slice(0, -1).every((k, i, a) => k >= 1 && k <= 2 && (i === 0 || k > a[i - 1])),
+      'its words drawn, then taken back (an empty body under the reply\'s id): ' + J(r1.where));
+    assert(r1.t.landing[2].messages[1].chip === 'retry' && !('liveId' in r1.t.landing[2]), 'the note offers Try again: ' + J(r1.t.landing[2].messages.map((x) => x.chip)));
+    // (2) before any response
+    let n0 = o1.P.length;
+    await send(app, 'two', 'bg2');
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const o2 = await state(app), t2 = turnOf(o2.P, n0);
+    assert(J(o2.streams[1].answers) === J(['fail:background']) && o2.streams[1].fetched && o2.sent.length === 2 && o2.calls.length === 2, 'before any response: the request out once, then the background end: ' + J([o2.streams[1], o2.sent.length]));
+    assert(o2.msgs.length === 4 && isErr(o2.msgs[3], NO_NET) && t2.lives.length === 0 && J(o2.logs) === J([MID, EARLY]), 'the network note, nothing drawn live, its own log line: ' + J([o2.msgs.slice(2), t2.lives.length, o2.logs]));
+    // (3) mid-words again
+    n0 = o2.P.length;
+    await send(app, 'three', 'bg3');
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const o3 = await state(app);
+    assert(o3.msgs.length === 6 && isErr(o3.msgs[5], NO_NET) && o3.sent.length === 3 && o3.incomplete === 0 && o3.latch === '' && J(o3.logs) === J([MID, EARLY, MID]),
+      'the third: the network note, one request, nothing counted or latched: ' + J([o3.msgs.slice(4), o3.sent.length, o3.incomplete, o3.latch, o3.logs]));
+    const r3 = await livePlaces(app, o3.P, n0, [''].concat(prefixes('', LONG, 40)), 4);
+    assert(r3.where.length >= 2 && r3.where[r3.where.length - 1] === 0 && r3.where.slice(0, -1).every((k, i, a) => k >= 1 && k <= 3 && (i === 0 || k > a[i - 1])),
+      'its words drawn, then taken back: ' + J(r3.where));
+    // (4) typing is still on
+    n0 = o3.P.length;
+    await send(app, 'four', 'bg4');
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    const o4 = await state(app);
+    assert(o4.calls.length === 4 && o4.streams[3].answers.slice(-1)[0] === 'done:200' && o4.msgs[7].content === 'Fourth.' && o4.cancels.length === 0,
+      'the fourth turn streams and lands: ' + J([o4.calls.length, o4.streams[3], o4.msgs.slice(6)]));
+    liveRules(o4.P, turnOf(o4.P, n0), 'the fourth turn: ');
+    const about = await ev(app, () => __about());
+    assert(about.row === 'Typing replies On · replies type out as the coach writes them ON' && about.ctl && about.ctl.plain, 'About says On: ' + J(about));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
 // ── An error event, a D3 retraction, a burst, the chat away ──────────────────────────────────────────────────────────
 serial('an error event inside a stream (overloaded after the first words): the live words are taken back, the turn waits as after a 529 and sends the same bytes again under a new attempt id, and the reply types out again from its start and lands as its last live push', async () => {
   const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 40, error: { after: 3, status: 529, type: "overloaded_error", message: "Overloaded" } }, { chunk: 40, delay: 40 }];' });
@@ -1441,7 +1639,7 @@ serial('the key rides only in coachFetch\'s x-api-key header (the stand-in API s
     }, { P: PIECES, KEY });
     // what the document went through
     assert(o.calls.length === 6 && o.sent.length === 6 && o.latch === 'bad' && o.incomplete === 1 && o.cancels.length === 2, 'six attempts through coachFetch, six requests, a Stop, a broken stream and a refusal: ' + J([o.calls.length, o.sent.length, o.latch, o.incomplete, o.cancels.length]));
-    assert(o.msgs.some((m) => m._errKind === 'key') && o.msgs.some((m) => m.content === UNREAD) && o.msgs[o.msgs.length - 1].content === 'Whole.' && about.row && /Off this launch/.test(about.row),
+    assert(o.msgs.some((m) => m._errKind === 'key') && o.msgs.some((m) => m.content === UNREAD) && o.msgs[o.msgs.length - 1].content === 'Whole.' && about.row && /Off for now/.test(about.row),
       'the key\'s error, the could-not-read note, the last reply, About read: ' + J([o.msgs.map((m) => m.content.slice(0, 30)), about]));
     // where the key is
     assert(how.keyed.length === 6 && how.keyed.every(Boolean) && how.sentKeys.length === 6 && how.sentKeys.every(Boolean), 'every coachFetch carried the key in its headers, and the stand-in API saw it on every request: ' + J([how.keyed, how.sentKeys]));
@@ -1457,14 +1655,16 @@ serial('the key rides only in coachFetch\'s x-api-key header (the stand-in API s
 });
 
 // ── About > Native Coach > Typing replies (D8), beyond the walk's rows ───────────────────────────────────────────────
-serial('About > Typing replies under 63\'s binary: Off after a crash with "Try typing replies again" (reset {screen:\'stream\'} once, then Back from the next launch); Off with no reason the page knows; Off for the native Coach before the shell\'s own reason; Off this launch once the document fell back', async () => {
+serial('About > Typing replies under 63\'s binary, a status and never a control (its value ON or OFF, no handler, role, tab stop, pointer or pill): Off after a crash with "Try typing replies again" (reset {screen:\'stream\'} once, then Back from the next launch); Off with no reason the page knows; Off for the native Coach before the shell\'s own reason; "Off for now" once the document fell back', async () => {
   const CRASH = 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "crashes", canReset: true }];';
+  const plain = (a, tag) => assert(a.ctl && a.ctl.plain, tag + ': the row is a status, not a control: ' + J(a.ctl));
   // (1) a crash verdict, cleared from the sheet
   let app = await pageBoot('off63', { init: CRASH });
   try {
     await ready(app);
     const a = await ev(app, () => __about());
-    assert(a.row === 'Typing replies Off: the app closed while a reply was typing out Off' && a.retry === 'Try typing replies again Back from the next launch ›', 'after a crash: Off with its reason, and the way back: ' + J(a));
+    assert(a.row === 'Typing replies Off: the app closed while a reply was typing out OFF' && a.retry === 'Try typing replies again Back from the next launch ›', 'after a crash: Off with its reason, and the way back: ' + J(a));
+    plain(a, 'after a crash');
     const b = await ev(app, async () => {
       document.getElementById('fp-stream-retry').click();
       await __until(() => __fpShell.of('reset').length >= 1 && !document.getElementById('fp-stream-retry'), 4000);
@@ -1472,20 +1672,22 @@ serial('About > Typing replies under 63\'s binary: Off after a crash with "Try t
       const t = document.getElementById('toast');
       return Object.assign(__aboutRow(), { resets: __fpShell.of('reset'), toast: (t && t.textContent) || '', toasts: __fpShell.of('toast').map((x) => x.text) });
     });
-    assert(J(b.resets) === J([{ screen: 'stream' }]) && b.row === 'Typing replies Back from the next launch Off' && b.retry === null, 'Try again: one reset of stream, then back from the next launch: ' + J(b));
+    assert(J(b.resets) === J([{ screen: 'stream' }]) && b.row === 'Typing replies Back from the next launch OFF' && b.retry === null, 'Try again: one reset of stream, then back from the next launch: ' + J(b));
+    plain(b, 'after Try again');
     assert((b.toast + ' ' + b.toasts.join(' ')).indexOf('Typing replies are back from the next launch') >= 0, 'and a toast says so: ' + J([b.toast, b.toasts]));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
   // (2) a reason this page has no words for; (3) the native Coach off on this iPhone comes before the shell's reason
   for (const [label, opts, row, retry] of [
-    ['a reason the page does not know', { init: 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "unavailable", canReset: false }];' }, 'Typing replies Off Off', null],
-    ['the native Coach off, and a crash verdict', { init: CRASH, seed: { kt_native_off: '1' } }, 'Typing replies Off: the native Coach is off Off', 'Try typing replies again Back from the next launch ›'],
+    ['a reason the page does not know', { init: 'window.__fpShellFeatures = [{ name: "stream", on: false, why: "unavailable", canReset: false }];' }, 'Typing replies Off OFF', null],
+    ['the native Coach off, and a crash verdict', { init: CRASH, seed: { kt_native_off: '1' } }, 'Typing replies Off: the native Coach is off OFF', 'Try typing replies again Back from the next launch ›'],
   ]) {
     app = await pageBoot('off63', opts);
     try {
       await ready(app);
       const a = await ev(app, () => __about());
       assert(a.row === row && a.retry === retry, label + ': ' + J(a));
+      plain(a, label);
       assert(app.errors.length === 0, label + ': no page errors: ' + app.errors.join(' | '));
     } finally { await app.close(); }
   }
@@ -1500,8 +1702,10 @@ serial('About > Typing replies under 63\'s binary: Off after a crash with "Try t
     await send(app, 'hello', 'a1');
     await landed(app);
     const after = await ev(app, () => __about());
-    assert(before.row === 'Typing replies On · replies type out as the coach writes them On' && before.retry === null, 'On before the refusal: ' + J(before));
-    assert(after.row === 'Typing replies Off this launch: replies come in one piece · back from the next launch Off' && after.retry === null, 'Off this launch after it: ' + J(after));
+    assert(before.row === 'Typing replies On · replies type out as the coach writes them ON' && before.retry === null, 'On before the refusal: ' + J(before));
+    plain(before, 'On');
+    assert(after.row === 'Typing replies Off for now: replies come in one piece OFF' && after.retry === null, '"Off for now" after it (the latch lasts for the document, which can end before the app does): ' + J(after));
+    plain(after, 'Off for now');
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261124-1"/>
+<meta name="build" content="20261124-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -20381,7 +20381,8 @@ function _fpStreamOn(){
   }catch(e){ return false; }
 }
 // The latch: a refusal of any code, or a second incomplete answer in this document, and every later attempt of this
-// document takes today's path (Settings > About > Native Coach says so).
+// document takes today's path (Settings > About > Native Coach says so: "Off for now"). Only the live turn's own
+// attempts move it: never one that Stop or Clear chat ended, and never a reply that ended in the background.
 function _fpStreamLatch(code){
   if(_fpStream.latch) return;
   _fpStream.latch=String(code||'bad');
@@ -20418,11 +20419,13 @@ function _fpResponse(body, status, headers){
 // its start), TrovoShell.coachFetch {id, boot, url, headers, body, idleMs, totalMs}. Its answers (a, err):
 //   live {id, seq, texts}  the attempt's text blocks so far (texts [] retracts): the live reply, never through render();
 //   done {status, headers, body}  a Response, as fetch would resolve (a 429/529 retries, an error answers its copy);
-//   fail {reason, code?}  network: "Could not connect"; incomplete: "Couldn't read response."; timeout and idle: the
-//     TIMEOUT copy; cancelled: the loop's generation check (a Stop or Clear chat); refused (nothing was sent): today's
-//     fetch for this attempt under today's races, and the latch.
+//   fail {reason, code?}  network: "Could not connect"; background (the shell's background task ran out, with or
+//     without a response begun): the same network copy, never counted; incomplete: "Couldn't read response.";
+//     timeout and idle: the TIMEOUT copy; cancelled: the loop's generation check (a Stop or Clear chat); refused
+//     (nothing was sent): today's fetch for this attempt under today's races, and the latch.
 // An error, a non-object, an unknown t or another attempt's id is refused (bad) before any live answer, and
-// incomplete (no resend) after one. The page's backstop: no final answer within totalMs + 30 s cancels the attempt and
+// incomplete (no resend) after one. Once Stop or Clear chat has ended the attempt every answer is a cancel: no fetch,
+// no latch, nothing counted. The page's backstop: no final answer within totalMs + 30 s cancels the attempt and
 // takes the TIMEOUT path (the 180/300 s races are the buffered path's: a reply still typing is never cut at them).
 function _coachFetch(url, init, ctx){
   ctx=ctx||{};
@@ -20443,21 +20446,27 @@ function _coachFetch(url, init, ctx){
     var cancel=function(){ try{ Promise.resolve(P.coachCancel({id:id})).catch(function(){}); }catch(e){} };
     // nothing was sent: today's fetch for this attempt, and today's path for the rest of the document
     var fallBack=function(code){ end(); _fpStreamLatch(code); try{ plain().then(resolve, reject); }catch(e){ reject(e); } };
+    // An incomplete answer counts toward the latch only while its attempt is the live turn's and was not stopped: a
+    // Stop or Clear chat that the shell answers with a break is the owner's doing, not a broken channel.
+    var count=function(){ if(!att.stop && mine()) _fpStreamIncomplete(); };
     var cb=function(a, err){
       try{
         if(att.end) return;
+        // An attempt that Stop or Clear chat ended (or one that is no longer the live turn's) ends here, cancelled,
+        // whatever it still answers (a refusal, a malformed answer, a break, a late live answer): its request never
+        // goes through fetch, the document never latches and nothing is counted. The loop's generation check drops it.
+        if(att.stop || !mine()){ end(); reject(new Error('cancelled')); return; }
         var bad=!!err || !a || typeof a!=='object' || (a.t!=='live' && a.t!=='done' && a.t!=='fail') ||
           (a.id!=null && a.id!==id) || (a.t==='live' && !Array.isArray(a.texts));
         if(bad){
           _fpLog('stream: a malformed answer'+(err ? ' (an error)' : '')+(att.live ? ' after live text' : ''), 'error');
           cancel();
           if(!att.live){ fallBack('bad'); return; }
-          end(); retract(); _fpStreamIncomplete(); reject(new Error('INCOMPLETE')); return;
+          end(); retract(); count(); reject(new Error('INCOMPLETE')); return;
         }
         if(a.t==='live'){
           if(typeof a.seq==='number' && isFinite(a.seq)){ if(a.seq<=att.seq) return; att.seq=a.seq; }
           att.live=true;
-          if(!mine()) return;   // a Stop or Clear chat: the turn is gone
           T.texts=a.texts.filter(function(x){ return typeof x==='string'; });
           _fpLiveSet(T);
           return;
@@ -20467,7 +20476,7 @@ function _coachFetch(url, init, ctx){
           var st=+a.status||0, hd={}, h=a.headers, body=typeof a.body==='string' ? a.body : '';
           if(h && typeof h==='object') Object.keys(h).forEach(function(k){ if(typeof h[k]==='string') hd[k]=h[k]; });
           var res=_fpResponse(body, st, hd);
-          if(!res){ retract(); _fpStreamIncomplete(); reject(new Error('INCOMPLETE')); return; }
+          if(!res){ retract(); count(); reject(new Error('INCOMPLETE')); return; }
           res._fpStream=true;   // a stream-path 200 whose body cannot be read counts as incomplete (the loop's body read)
           if(st===200){
             // the reply's own text blocks: the live text the round lands with, whatever live answer came last
@@ -20479,7 +20488,15 @@ function _coachFetch(url, init, ctx){
         var why=String(a.reason||'');
         if(why==='refused' && !att.live){ fallBack(String(a.code||'bad')); return; }
         end(); retract();
-        if(why==='incomplete' || why==='refused'){ _fpStreamIncomplete(); reject(new Error('INCOMPLETE')); return; }
+        // background: the shell's background task ran out (the owner left the app during the reply), whether or not a
+        // response had begun. For the owner it is today's network failure (the network copy with Try again, the live
+        // words taken back); it is never counted toward the latch (leaving the app breaks no channel), and its log line
+        // names it.
+        if(why==='background'){
+          _fpLog('stream: a reply ended in the background'+(att.live ? ' after live words' : '')+' (not counted)', 'info');
+          reject(new Error('network')); return;
+        }
+        if(why==='incomplete' || why==='refused'){ count(); reject(new Error('INCOMPLETE')); return; }
         reject(new Error(why==='timeout' || why==='idle' ? 'TIMEOUT:fetch' : why==='cancelled' ? 'cancelled' : 'network'));
       }catch(e){
         _fpLog('stream: '+((e && e.message) || e), 'error');
@@ -20664,7 +20681,8 @@ async function runCoachTurn(systemPrompt,model,maxTok){
     try{ data=await _withTimeout(res.json(),30000,'json'); }
     catch(e){
       if(myGen!==_coachGen) return;
-      // a streamed 200 whose body is no reply: an incomplete answer (two in a document latch), its live text gone
+      // a streamed 200 whose body is no reply: an incomplete answer (two in a document latch), its live text gone; the
+      // generation check above keeps a Stopped or cleared turn's read out of the count
       if(res && res._fpStream){ _fpStreamIncomplete(); if(_ft && _fpStream.turn===_ft && _ft.texts.length){ _ft.texts=[]; _fpLiveSet(_ft, true); } }
       hadError=true;
       var jMsg=String(e&&e.message||'');
@@ -26416,17 +26434,19 @@ function _fpStreamState(){
   var x=_fpStreamFeature(); if(!x) return null;
   var off=function(line){ return {line:line, on:false, reset:x.canReset===true && x.on!==true}; };
   if(!FP_STREAM) return off('Off: this version of the page doesn\u2019t use it');
-  if(_fpStream.latch) return off('Off this launch: replies come in one piece \u00b7 back from the next launch');
+  if(_fpStream.latch) return off('Off for now: replies come in one piece');
   if(!_fpLive('coach')) return off('Off: the native Coach is off');
   if(x.on!==true) return off(x.why==='policy' ? 'Off by the policy file' : x.why==='crashes' ? 'Off: the app closed while a reply was typing out' : 'Off');
   if(!_fpStreamOn()) return off('Back from the next launch');
   return {line:'On \u00b7 replies type out as the coach writes them', on:true, reset:false};
 }
+// The row is a status, not a control: no handler, no switch pill (that is a switch row's, _fpSwitchPill), the plain
+// state in the settings value face and the reason under the title; only its Try again row below acts.
 function _fpStreamRowsHTML(){
   var s=_fpStreamState(); if(!s) return '';
-  return '<div class="settings-row" id="fp-stream-row">'+
+  return '<div class="settings-row" id="fp-stream-row" style="cursor:default;">'+
       '<div class="settings-row-body"><div class="settings-row-title">Typing replies</div><div class="settings-row-sub" id="fp-stream-sub">'+_esc(s.line)+'</div></div>'+
-      _fpSwitchPill(s.on)+
+      '<span class="settings-row-val" id="fp-stream-val">'+(s.on ? 'ON' : 'OFF')+'</span>'+
     '</div>'+
     (s.reset ?
     '<div class="settings-row" id="fp-stream-retry" onclick="_fpStreamRetry()">'+

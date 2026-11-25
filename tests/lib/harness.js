@@ -517,9 +517,12 @@ function MOCK_RULES() {
 // (then {t:'fail', reason:'incomplete'}), error {after, status (529), type, message, retryAfter} (an error event:
 // a done of that status and the event's JSON), hang n (nothing more until a cancel; true: nothing at all), refuse
 // '<code>' (refused at once, nothing fetched), reject {after, message} (cb(null, err): Capacitor's reject), fail
-// {after, reason, code}, late n (live answers still on their way when a cancel comes, before its final), retract n
-// (D3: then {texts: []} and the done, no more live), bad {after, answer} (a malformed answer, then nothing), noId
-// (answers without id), body (the done's body in place of the reply's). __fpShell.streams holds each attempt
+// {after, reason, code}, background n (then {t:'fail', reason:'background'}: the shell's background task ran out, the
+// owner having left the app; true: with the request out and no answer back yet, after `first`), late n (live answers
+// still on their way when a cancel comes, before its final), onCancel '<reason>' (the final a cancel gets, in place of
+// cancelled: incomplete, say, a stream that broke as the cancel crossed it), retract n (D3: then {texts: []} and the
+// done, no more live), bad {after, answer} (a malformed answer, then nothing), noId (answers without id), body (the
+// done's body in place of the reply's). __fpShell.streams holds each attempt
 // {n, id, cbid, options (redacted), keyed, fetched, planned (its request has come back and its answers are on their
 // way: from then only its delays, which a paused clock holds, stand before them), answers: [[t, answer, at]],
 // cancelled, final}; lives() the coachLive payloads parsed. status() under a 63 binary lists features [{name:'stream', on, why?, canReset}] (on iff
@@ -963,6 +966,7 @@ function shellMock(arg) {
       return upTo(cfg.fail.after).concat([{ data: st.withId(o), final: true }]);
     }
     if (cfg.reject) return upTo(cfg.reject.after).concat([{ err: cfg.reject.message || 'rejected by the mock', final: true }]);
+    if (typeof cfg.background === 'number') return upTo(cfg.background).concat([{ data: st.withId({ t: 'fail', reason: 'background' }), final: true }]);
     if (cfg.bad) return upTo(cfg.bad.after).concat([{ data: cfg.bad.answer === undefined ? 'not an answer' : cfg.bad.answer, stop: true }]);
     if (cfg.hang !== undefined && cfg.hang !== false) return upTo(cfg.hang === true ? 0 : cfg.hang).concat([{ hang: true }]);
     if (cfg.retract !== undefined) return upTo(cfg.retract).concat([{ live: [] }, done()]);
@@ -1006,17 +1010,21 @@ function shellMock(arg) {
     rec.fetched = true;
     let p;
     try { p = Promise.resolve(window.fetch(a.url, { method: 'POST', headers: Object.assign({}, a.headers), body: a.body })); } catch (e) { p = Promise.reject(e); }
+    // background true: the request is out and the app leaves before any of its answer is back (the shell's background
+    // task runs out with no response begun): the end comes after `first`, and the answer, when it comes, goes nowhere
+    const bgNow = cfg.background === true;
+    if (bgNow) st.later(() => deliver(st, st.withId({ t: 'fail', reason: 'background' }), null, true), first);
     p.then(async (res) => {
       const hd = {};
       ['content-type', 'retry-after', 'request-id'].forEach((h) => { const v = res && res.headers ? res.headers.get(h) : null; if (v != null) hd[h] = v; });
       let text = '';
       try { text = await res.text(); } catch (e) { text = ''; }
-      if (rec.final || st.stopped) return;
+      if (rec.final || st.stopped || bgNow) return;
       st.plan = planOf(st, res.status, hd, text);
       rec.planned = true;
       runPlan(st);
     }, () => {
-      if (rec.final || st.stopped) return;
+      if (rec.final || st.stopped || bgNow) return;
       st.plan = [{ data: st.withId({ t: 'fail', reason: 'network' }), final: true }];
       rec.planned = true;
       runPlan(st);
@@ -1037,7 +1045,7 @@ function shellMock(arg) {
           while (st.plan && st.i < st.plan.length) { const it = st.plan[st.i++]; if (it.live) { texts = it.live; break; } }
           deliver(st, st.withId({ t: 'live', seq: ++st.seq, texts: (texts || st.lastLive).slice() }), null, false);
           hop(next);
-        } else deliver(st, st.withId({ t: 'fail', reason: 'cancelled' }), null, true);
+        } else deliver(st, st.withId({ t: 'fail', reason: st.cfg.onCancel ? String(st.cfg.onCancel) : 'cancelled' }), null, true);
       };
       hop(next);
     }
