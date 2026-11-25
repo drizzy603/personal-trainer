@@ -62,8 +62,11 @@ public final class NoTransport: CoachTransport {
 /// - A background task per attempt (`beginBackgroundTask`): its expiry cancels the attempt with `background`, whether or
 ///   not a response began (DESIGN section 8, F-B). An attempt that fails after the app was in the background during it,
 ///   with no response or byte since the app came back (a connection dropped while the app was suspended, a task that
-///   was never granted), also ends `background`, never `network`, `incomplete` or `idle`: the page never counts it
-///   toward its latch, so leaving the app during a reply never turns typing replies off.
+///   was never granted, the total timer run out meanwhile), also ends `background`, never `network`, `incomplete`,
+///   `idle` or `timeout` (round C, C-N2): the page never counts it toward its latch, so leaving the app during a reply
+///   never turns typing replies off. Bytes that arrive while the app is still in the background do not clear it (C-N1):
+///   only a response or a byte after the return does. A total bound reached with the app active throughout stays
+///   `timeout`.
 /// - While the app is not active, live answers are held (N-R5): none goes into a web view that may be suspended; the
 ///   newest text goes at the return to active, or just before a reassembled message's final answer.
 /// - Synchronous work runs inside the caller's `mark` (ShellBridge's `stream` short section): each chunk's decode and
@@ -244,8 +247,9 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
     private var shown: [String] = []
     private var seq = 0
     private var backgroundID: Int?
-    /// F-B: the app was in the background during this attempt and no response or byte has come since it came back. A
-    /// failure then ends the attempt `background`.
+    /// F-B: the app was in the background during this attempt and no response or byte has come since it came back (one
+    /// read while the app is still in the background does not count, C-N1). A failure then ends the attempt `background`,
+    /// whatever ended it (C-N2: the total timer too).
     private var away = false
     /// N-R5: a live answer is waiting for the app to be active again (the newest text is read when it goes).
     private var liveHeld = false
@@ -462,17 +466,21 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         finish(.done(id: call.id, status: status, headers: headers, body: text), o.word + (note.map { " (" + $0 + ")" } ?? ""))
     }
 
-    /// F-B: a failure the network, the stream or the idle bound would name, after time in the background with nothing
-    /// since the return, is the background's.
+    /// F-B: a failure the network, the stream, the idle bound or the total timer would name (C-N2: `timeout` joined
+    /// them), after time in the background with nothing since the return, is the background's.
     private func fail(_ reason: CoachFetchAnswer.Reason, _ why: String) {
         var reason = reason, why = why
-        if away, [.network, .incomplete, .idle].contains(reason) {
+        if away, Self.awayReasons.contains(reason) {
             why = reason.rawValue + " after time in the background: " + why
             reason = .background
         }
         retract()
         finish(.fail(id: call.id, reason: reason, code: nil), "fail \(reason.rawValue) (\(why))")
     }
+
+    /// The reasons that read `background` after time in the background with nothing since the return (F-B, C-N2): every
+    /// failure an attempt can come to by itself (`cancelled` answers nothing, `refused` comes before any request).
+    static let awayReasons: Set<CoachFetchAnswer.Reason> = [.network, .incomplete, .idle, .timeout]
 
     private func totalRanOut() {
         guard answer != nil else { return }

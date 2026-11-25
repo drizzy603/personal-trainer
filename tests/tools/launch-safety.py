@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every launch of the phone app by a tool passes -fpOffline or -fpApiBase (build 63, lane T: no tool run can reach the
-real Messages API through the native stream transport).
+real Messages API through the native stream transport), and -fpOffline's fence is in place (round C, O-1: nor through
+the page's own fetch).
 
 Build 63's transport sends a native-chat turn to the URL the page asks for. A Debug launch with -fpOffline refuses the
 API's own URL (`offline`: the page then takes its own fetch, where a tool's page stub answers), and one with -fpApiBase
@@ -9,6 +10,15 @@ key the container holds (the probe's, or a canary) to api.anthropic.com. This re
 
   python3 tests/tools/launch-safety.py               # exit 0 when every launch passes; 1 names each that does not
   python3 tests/tools/launch-safety.py --self-test   # the reader on made-up sources
+
+The fence: -fpOffline's Debug document-start script (FPHost StoreAttach.swift, DebugOptions) refuses every page fetch to
+an absolute http(s) URL whose host is not the loopback (127.0.0.1 or localhost), so the page's own coach calls (the
+morning card at boot, the one-shots) under a launch with -fpOffline and no -fpApiBase never leave the Mac either. This
+reads the script out of the Swift source (it must sit inside `#if DEBUG`), checks its text (the GitHub Pages rule
+first, the host read by URL parsing, the loopback alone let through) and, with node, runs it over a stand-in fetch
+(nothing is sent anywhere): refused for the API, another host, 127.0.0.1.example.com, localhost@example.com and [::1];
+let through for the loopback on any port, relative and capacitor:// URLs and a loopback Request; Pages refused its own
+way. A fence that is missing or lets one through fails the run.
 
 Read: tests/tools/*.py and shellscen/*.py, tests/tools/*.sh, tests/*.sh, test-native.sh, screenshots/*.py and *.sh.
 A launch is (Python, by its syntax tree) a call `<sim>.launch(<arguments>)` on a Sim (`sim`, `self.sim`, `c.sim`), or a
@@ -19,16 +29,20 @@ before the launch (an assignment under an `if` is not certain). Not the phone ap
 Settings), Sim.launch and Sim.open_app themselves (doors: their callers are read; open_app's must name another bundle by
 a constant). Every launch of the phone app is taken to hold a key (each tool seeds the probe's key or keeps the one the
 container has). The few launches with neither flag that cannot reach a transport are listed in EXEMPT with the reason;
-an EXEMPT row that matches no launch fails too (a stale row). Reported beside the verdicts: launches where -fpApiBase is
-not certain, whose page's own fetch (CapacitorHttp) still goes to api.anthropic.com for a coach call no page stub answers
-(not this check's question: the native transport is).
+an EXEMPT row that matches no launch fails too (a stale row). Each launch with -fpOffline for certain is reported with
+its page's own fetch fenced; a launch with -fpApiBase alone is noted (its coach calls go to the loopback, its other
+fetches unfenced); with the fence missing, every launch whose -fpApiBase is not certain is noted as before the fence
+(a coach call the page sends with its own fetch, CapacitorHttp, would reach api.anthropic.com) and the run fails.
 """
 import argparse
 import ast
 import glob
+import json
 import os
 import re
 import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -39,10 +53,12 @@ APP_NAMES = {APP, '$APP_ID', '${APP_ID}', 'BID', 'BUNDLE', '"$APP_ID"'}
 FLAGS = ('-fpOffline', '-fpApiBase')
 GLOBS = ('tests/tools/*.py', 'tests/tools/shellscen/*.py', 'tests/tools/*.sh', 'tests/*.sh', 'test-native.sh',
          'screenshots/*.py', 'screenshots/*.sh')
-# (file, a piece of the launch's source, why it cannot reach the native stream transport)
+# (file, a piece of the launch's source, why it cannot reach the native stream transport[, False: its page's own fetch
+# is not fenced either, noted on every run])
 EXEMPT = [
     ('tests/tools/native-store.py', "c.sim.launch(['-fpDrill', tag + '.js'])",
-     'build 59\'s binary (the 59 <-> 60 drill, built at its own commit into /tmp/supero-build59): it has no native stream transport'),
+     'build 59\'s binary (the 59 <-> 60 drill, built at its own commit into /tmp/supero-build59): it has no native stream transport',
+     False),
     ('tests/tools/native-store.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID, check=False)",
      'brings the probe launch\'s own process back to the foreground while it runs (the background and scene scenarios\' '
      '`during`); simctl launch opens a running app, whose process keeps the probe launch\'s -fpOffline'),
@@ -248,6 +264,159 @@ def _shell_sites(rel, text):
     return out
 
 
+# ── the fence (round C, O-1) ────────────────────────────────────────────────────────────────────────────────────────
+
+STORE_ATTACH = os.path.join('ios', 'App', 'FPKit', 'Sources', 'FPHost', 'StoreAttach.swift')
+PAGES_RULE = "if (s.indexOf('https://drizzy603.github.io/') === 0) return Promise.reject(new Error('fpOffline'));"
+# (what the page's fetch is given, as JavaScript; what the fence must do with it)
+FENCE_CASES = [
+    ("'https://api.anthropic.com/v1/messages'", 'refused'),
+    ("new Request('https://api.anthropic.com/v1/messages', { method: 'POST', body: '{}' })", 'refused'),
+    ("new URL('https://api.anthropic.com/v1/messages')", 'refused'),
+    ("'https://example.com/'", 'refused'),
+    ("'http://127.0.0.1.example.com/'", 'refused'),
+    ("'http://localhost@example.com/'", 'refused'),
+    ("'http://localhost.example.com:8080/x'", 'refused'),
+    ("'http://[::1]:9/x'", 'refused'),
+    ("'HTTPS://API.ANTHROPIC.COM/v1/messages'", 'refused'),
+    ("'http://127.0.0.1:9/x'", 'passed'),
+    ("'http://localhost:8080/x'", 'passed'),
+    ("'https://127.0.0.1:4443/v1/messages'", 'passed'),
+    ("new Request('http://127.0.0.1:9/v1/messages', { method: 'POST', body: '{}' })", 'passed'),
+    ("'capacitor://localhost/x'", 'passed'),
+    ("'build.txt'", 'passed'),
+    ("'https://drizzy603.github.io/personal-trainer/build.txt?_=1'", 'pages'),
+]
+FENCE_JS = r'''
+const script = require('fs').readFileSync(process.argv[2], 'utf8');
+const cases = JSON.parse(process.argv[3]);
+const seen = [];
+globalThis.window = globalThis;
+globalThis.location = { href: 'capacitor://localhost/index.html' };
+// the fetch the shell finds at document start: a stand-in that records and answers at once (nothing is ever sent)
+globalThis.fetch = function (u) { seen.push(String((u && u.url) || u)); return Promise.resolve({ status: 200 }); };
+(0, eval)(script);
+(async () => {
+  const out = [];
+  for (const [arg, want] of cases) {
+    const before = seen.length;
+    let how, msg = '';
+    try { await window.fetch((0, eval)('(' + arg + ')')); how = 'passed'; }
+    catch (e) { how = 'refused'; msg = String(e && e.message); }
+    const asked = seen.length - before;
+    const got = how === 'refused' && msg === 'fpOffline' ? 'pages' : how;
+    out.push({ arg, want, got, asked, msg, kept: typeof window.__fpCapFetch === 'function' });
+  }
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.log(JSON.stringify({ error: String(e) })); });
+'''
+
+
+def _swift_literal(src, at):
+    """The text of the Swift multi-line string literal that opens at src[at:] ('\"\"\"'): its lines less the closing
+    delimiter's indentation, a line ending in a backslash joined to the next, the escapes \\\\ \\\" \\n \\t \\' read."""
+    start = src.index('"""', at) + 3
+    end = src.index('"""', start)
+    body = src[start:end]
+    lines = body.split('\n')[1:]              # the opening delimiter's line ends at its newline
+    indent = lines[-1] if lines and not lines[-1].strip() else ''
+    lines = lines[:-1] if lines and not lines[-1].strip() else lines
+    text = ''
+    for i, ln in enumerate(lines):
+        ln = ln[len(indent):] if ln.startswith(indent) else ln.lstrip()
+        if ln.endswith('\\') and not ln.endswith('\\\\'):
+            text += ln[:-1]
+        else:
+            text += ln + ('\n' if i < len(lines) - 1 else '')
+    return re.sub(r'\\(["\\nt\'])', lambda m: {'n': '\n', 't': '\t'}.get(m.group(1), m.group(1)), text)
+
+
+def offline_script(src):
+    """(script, why): -fpOffline's document-start script out of StoreAttach.swift's source, or (None, why not)."""
+    m = re.search(r'if a\.contains\("-fpOffline"\) \{', src)
+    if not m:
+        return None, 'no `if a.contains("-fpOffline")` block in DebugOptions'
+    depth = []   # the open #if branches before the block, innermost last ('else of …' once an #else has passed)
+    for d in re.findall(r'^\s*#(if [^\n]+|else|endif)', src[:m.start()], re.M):
+        if d.startswith('if'):
+            depth.append(d.strip())
+        elif d == 'else' and depth:
+            depth[-1] = 'else of ' + depth[-1]
+        elif d == 'endif' and depth:
+            depth.pop()
+    debug = 'if DEBUG' in depth
+    if not debug:
+        return None, 'the -fpOffline block is not inside #if DEBUG (a Release build would hold it)'
+    a = src.find('documentStartScripts.append("""', m.end())
+    close = src.find('\n        }\n', m.end())
+    if a < 0 or (close >= 0 and a > close):
+        return None, 'the -fpOffline block appends no document-start script'
+    return _swift_literal(src, a), ''
+
+
+def fence_check(src, node=None):
+    """(ok, lines): whether -fpOffline's script is the fence. Its text first, then (with node) its behaviour over a
+    stand-in fetch, case by case."""
+    script, why = offline_script(src)
+    if script is None:
+        return False, [why]
+    out, ok = [], True
+    texts = [(PAGES_RULE, 'the GitHub Pages rule'), ('new URL(s, location.href)', 'the host read by URL parsing'),
+             ("p.protocol === 'http:' || p.protocol === 'https:'", 'absolute http(s) URLs'),
+             ("h !== '127.0.0.1' && h !== 'localhost'", 'the loopback alone let through'),
+             ('return f.apply(this, arguments);', 'the rest handed to the fetch underneath'), ('__fpCapFetch', '__fpCapFetch kept')]
+    for t, what in texts:
+        if t not in script:
+            ok = False
+            out.append('the script lacks %s (%s)' % (what, t))
+    if PAGES_RULE in script and 'new URL(' in script and script.index(PAGES_RULE) > script.index('new URL('):
+        ok = False
+        out.append('the GitHub Pages rule is not first')
+    node = node if node is not None else shutil.which('node')
+    if not node:
+        out.append('no node on PATH: the script read by its text only, its behaviour not run')
+        return ok, out
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(script)
+        sp = f.name
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+        f.write(FENCE_JS)
+        hp = f.name
+    try:
+        r = subprocess.run([node, hp, sp, json.dumps(FENCE_CASES)], capture_output=True, text=True, timeout=60)
+        res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        return False, out + ['node could not run the script: %s' % e]
+    finally:
+        os.unlink(sp)
+        os.unlink(hp)
+    if not isinstance(res, list):
+        return False, out + ['node: %s' % (res.get('error') if isinstance(res, dict) else res)]
+    bad = 0
+    for c in res:
+        right = c['got'] == c['want'] and (c['asked'] == (1 if c['want'] == 'passed' else 0)) and c['kept']
+        if not right:
+            bad += 1
+            out.append('%s: %s (asked the fetch underneath %d times%s), wanted %s' % (c['arg'], c['got'], c['asked'],
+                                                                                    ': ' + c['msg'] if c['msg'] else '', c['want']))
+    if bad:
+        ok = False
+    else:
+        out.append('%d cases in node, every one as the fence must: %d refused, %d let through, Pages refused its own way' % (
+            len(res), sum(1 for c in res if c['want'] == 'refused'), sum(1 for c in res if c['want'] == 'passed')))
+    return ok, out
+
+
+def fence(root=REPO):
+    path = os.path.join(root, STORE_ATTACH)
+    try:
+        with open(path, encoding='utf-8') as f:
+            src = f.read()
+    except OSError as e:
+        return False, ['cannot read %s (%s)' % (STORE_ATTACH, e.strerror)]
+    return fence_check(src)
+
+
 # ── the check ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def sites(root=REPO, globs=GLOBS):
@@ -267,9 +436,11 @@ def sites(root=REPO, globs=GLOBS):
     return out
 
 
-def judge(found, exempt=EXEMPT):
+def judge(found, exempt=EXEMPT, fenced=True):
     """(rows, failures, notes): one row per launch (file, line, verdict, why), a failure for each launch of the phone app
-    with neither flag for certain and no EXEMPT row, and for each EXEMPT row that matches nothing."""
+    with neither flag for certain and no EXEMPT row, and for each EXEMPT row that matches nothing. `fenced`: -fpOffline's
+    fence is in place (fence()); without it each launch whose -fpApiBase is not certain is noted (the page's own fetch
+    would reach the API), as before the fence."""
     rows, fails, notes, used = [], [], [], set()
     for rel, line, seg, kind, cert, poss, bundle in found:
         where = '%s:%d' % (rel, line)
@@ -281,37 +452,53 @@ def judge(found, exempt=EXEMPT):
             continue
         flags = [f for f in FLAGS if f in cert]
         if flags:
-            rows.append((where, 'ok', ' and '.join(flags)))
-            if '-fpApiBase' not in cert:
-                notes.append('%s: -fpApiBase not certain (%s): a coach call the page sends with its own fetch (CapacitorHttp) goes to '
-                         'api.anthropic.com unless a page stub answers it' % (where, 'on some paths' if '-fpApiBase' in poss else 'none in sight'))
+            off = '-fpOffline' in cert
+            rows.append((where, 'ok', ' and '.join(flags) + ('; the page\'s own fetch fenced' if off and fenced else '')))
+            if off and not fenced and '-fpApiBase' not in cert:
+                notes.append('%s: -fpApiBase not certain (%s) and the fence is missing: a coach call the page sends with its own fetch '
+                             '(CapacitorHttp) goes to api.anthropic.com unless a page stub answers it'
+                             % (where, 'on some paths' if '-fpApiBase' in poss else 'none in sight'))
+            elif not off:
+                notes.append('%s: -fpApiBase without -fpOffline: the page\'s coach calls go to the loopback (_coachApiURL), its other '
+                             'fetches (the OTA check on GitHub Pages) are not fenced' % where)
             continue
-        ex = [j for j, (f, piece, _why) in enumerate(exempt) if f == rel and piece in seg]
+        ex = [j for j, row in enumerate(exempt) if row[0] == rel and row[1] in seg]
         if ex:
             used.update(ex)
             rows.append((where, 'exempt', exempt[ex[0]][2]))
+            if len(exempt[ex[0]]) > 3 and exempt[ex[0]][3] is False:
+                notes.append('%s: not fenced: this binary has no -fpOffline fence, so a coach call its page sends with its own fetch '
+                             'can reach api.anthropic.com with whatever key the container holds (the seed\'s probe key)' % where)
             continue
         rows.append((where, 'FAIL', 'neither -fpOffline nor -fpApiBase for certain: %s' % seg.strip()[:160]))
         fails.append(where)
-    for j, (f, piece, _why) in enumerate(exempt):
+    for j, row in enumerate(exempt):
         if j not in used:
-            fails.append('EXEMPT row %d (%s: %s) matches no launch: a stale row' % (j, f, piece[:60]))
+            fails.append('EXEMPT row %d (%s: %s) matches no launch: a stale row' % (j, row[0], row[1][:60]))
     return rows, fails, notes
 
 
 def run():
     found = sites()
-    rows, fails, notes = judge(found)
+    fenced, flines = fence()
+    rows, fails, notes = judge(found, fenced=fenced)
+    if not fenced:
+        fails.append('the -fpOffline fence (%s, DebugOptions) is missing or lets a request through' % STORE_ATTACH)
     width = max((len(w) for w, _v, _y in rows), default=10)
     for w, v, why in rows:
         print('%-*s  %-9s %s' % (width, w, v, why))
     for n in notes:
         print('note: ' + n)
+    for ln in flines:
+        print('fence: ' + ln)
+    print('fence: %s' % ("-fpOffline's script refuses every page fetch to an absolute http(s) URL off the loopback: the page's own "
+                          "fetch is fenced under every launch with -fpOffline" if fenced else 'FAIL: ' + fails[-1]))
     app = [r for r in rows if r[1] in ('ok', 'exempt', 'FAIL')]
-    print('launch-safety: %d launch sites read (%d of the phone app: %d ok, %d exempt, %d failing; %d of other apps, %d doors)%s' % (
-        len(rows), len(app), sum(1 for r in rows if r[1] == 'ok'), sum(1 for r in rows if r[1] == 'exempt'),
-        sum(1 for r in rows if r[1] == 'FAIL'), sum(1 for r in rows if r[1] == 'other app'), sum(1 for r in rows if r[1] == 'door'),
-        '' if not fails else ': FAILED'))
+    print('launch-safety: %d launch sites read (%d of the phone app: %d ok, %d exempt, %d failing; %d of other apps, %d doors); '
+          'the fence %s%s' % (
+              len(rows), len(app), sum(1 for r in rows if r[1] == 'ok'), sum(1 for r in rows if r[1] == 'exempt'),
+              sum(1 for r in rows if r[1] == 'FAIL'), sum(1 for r in rows if r[1] == 'other app'), sum(1 for r in rows if r[1] == 'door'),
+              'in place' if fenced else 'MISSING', '' if not fails else ': FAILED'))
     for f in fails:
         if f.startswith('EXEMPT'):
             print('FAIL ' + f)
@@ -389,6 +576,7 @@ xcrun simctl launch --console "$PHONE" $APP_ID \\
 '''
     found = _python_sites('t.py', py) + _shell_sites('t.sh', sh)
     rows, fails, notes = judge(found, exempt=[('t.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID", 'a reason')])
+    _r5, _f5, notes5 = judge(found, exempt=[('t.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID", 'a reason', False)])
     by_line = {}
     for (rel, line, seg, kind, cert, poss, bundle), (w, v, why) in zip(found, rows):
         by_line.setdefault((rel, seg.strip().split('\n')[0][:40]), v)
@@ -419,10 +607,63 @@ xcrun simctl launch --console "$PHONE" $APP_ID \\
          len([f for f in fails if not f.startswith('EXEMPT')]) == 5, fails)
     _r, f2, _n = judge(found, exempt=[('t.py', 'no such launch', 'x')])
     case('an EXEMPT row that matches no launch fails as stale', any(f.startswith('EXEMPT row 0') for f in f2), f2)
-    case('a launch with -fpOffline but no certain -fpApiBase is noted (the page\'s own fetch)', any('-fpApiBase not certain (none in sight)' in x for x in notes), notes)
+    case('with the fence in place a launch with -fpOffline is reported fenced and not noted',
+         not any('not certain' in x for x in notes) and any(v == 'ok' and 'fenced' in why for _w, v, why in rows), (notes, rows))
+    _r4, _f4, notes4 = judge(found, exempt=[('t.py', "c.sim.sh('xcrun', 'simctl', 'launch', c.sim.udid, BID", 'a reason')], fenced=False)
+    case('with the fence missing a launch with -fpOffline but no certain -fpApiBase is noted (the page\'s own fetch)',
+         any('-fpApiBase not certain (none in sight) and the fence is missing' in x for x in notes4), notes4)
+    case('an EXEMPT row marked unfenced is noted (build 59\'s drill: no fence in that binary); one not marked is not',
+         any('not fenced: this binary has no -fpOffline fence' in x for x in notes5) and not any('not fenced: this binary' in x for x in notes),
+         (notes5, notes))
+    case('a launch with -fpApiBase alone is noted: its other fetches are not fenced',
+         any('-fpApiBase without -fpOffline' in x for x in notes), notes)
     # and the real tree: every row of EXEMPT matches a launch there
     _r, f3, _n = judge(sites())
     case('in this tree no EXEMPT row is stale', not [f for f in f3 if f.startswith('EXEMPT')], f3)
+
+    # the fence: -fpOffline's script read out of made-up StoreAttach.swift sources (and run in node when it is here)
+    def swift(script_lines, debug=True, offline=True):
+        body = '\n'.join('                ' + ln for ln in script_lines)
+        block = ('        if a.contains("-fpOffline") {\n            documentStartScripts.append("""\n%s\n                """)\n        }\n' % body
+                 if offline else '')
+        return ('#if os(iOS)\nimport Foundation\n' + ('#if DEBUG\n' if debug else '') + 'struct DebugOptions {\n'
+                '    var documentStartScripts: [String] = []\n    init(arguments a: [String] = []) {\n' + block + '    }\n}\n'
+                + ('#endif\n' if debug else '') + '#endif\n')
+    real = offline_script(open(os.path.join(REPO, STORE_ATTACH), encoding='utf-8').read())[0] or ''
+    # the tree's script, written back as Swift source (one continued line), reads as itself
+    one = swift([real + ''])
+    got, _why = offline_script(one)
+    case('the fence reader gives back the script it reads (Swift continuations and escapes undone)', got == real and bool(real), (got or '')[:200])
+    ok, lines = fence_check(one)
+    case('the tree\'s script is the fence: its text, and in node every case as the fence must', ok, lines)
+    old = ["(function () { var f = window.fetch; window.__fpCapFetch = f; window.fetch = function (u) { \\",
+           "var s = String((u && u.url) || u); \\",
+           "if (s.indexOf('https://drizzy603.github.io/') === 0) return Promise.reject(new Error('fpOffline')); \\",
+           "return f.apply(this, arguments); }; })();"]
+    ok, lines = fence_check(swift(old))
+    case('2b6d6cd\'s script (the GitHub Pages rule alone) is no fence: it fails, naming what it lacks', not ok and any('URL parsing' in x for x in lines), lines)
+    if shutil.which('node'):
+        ok, lines = fence_check(swift(old), node=None)
+        case('in node, 2b6d6cd\'s script lets the API through', not ok and any("'https://api.anthropic.com/v1/messages': passed" in x for x in lines), lines)
+        prefix = real.replace("if (h !== null && h !== '127.0.0.1' && h !== 'localhost') {",
+                              "if (h !== null && h !== '127.0.0.1' && h !== 'localhost' && s.indexOf('http://127.0.0.1') !== 0 "
+                              "&& s.indexOf('http://localhost') !== 0) {")
+        ok, lines = fence_check(swift([prefix]))
+        case('a fence that also lets a loopback-looking prefix through fails in node (127.0.0.1.example.com, localhost@example.com)',
+             prefix != real and not ok and any('127.0.0.1.example.com' in x for x in lines) and any('localhost@example.com' in x for x in lines), lines)
+        ipv6 = real.replace("h !== 'localhost')", "h !== 'localhost' && h !== '[::1]')")
+        ok, lines = fence_check(swift([ipv6]))
+        case('a fence that lets [::1] through fails (the loopback is 127.0.0.1 and localhost, as -fpApiBase\'s rule)',
+             ipv6 != real and not ok and any('[::1]' in x for x in lines), lines)
+    else:
+        case('node is here for the fence\'s behaviour cases', False, 'no node on PATH')
+    ok, lines = fence_check(swift([real], debug=False))
+    case('a fence outside #if DEBUG fails (a Release build would hold it)', not ok and any('#if DEBUG' in x for x in lines), lines)
+    ok, lines = fence_check(swift([], offline=False))
+    case('no -fpOffline block fails', not ok and any('no `if a.contains' in x for x in lines), lines)
+    pages_late = real.replace(PAGES_RULE + ' ', '').replace('return f.apply(this, arguments);', PAGES_RULE + ' return f.apply(this, arguments);')
+    ok, lines = fence_check(swift([pages_late]))
+    case('the GitHub Pages rule must come first', pages_late != real and not ok and any('not first' in x for x in lines), lines)
     if bad:
         print('launch-safety self-test: %d of %d cases wrong' % (len(bad), n[0]))
         return 1

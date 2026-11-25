@@ -164,8 +164,9 @@ final class StreamBridgeTests: XCTestCase {
     }
 
     /// DESIGN section 8, F-G: the flag offers `features: ['stream']` on iOS 18 and later only (the OS check injected):
-    /// below it the status says off with why `unavailable` (the page reads it as a plain Off), no Try again, and a
-    /// coachFetch is refused `off` before any request.
+    /// below it the status says off with why `os` (round C, C-N3: `{name: 'stream', on: false, why: 'os', canReset:
+    /// false}`, named before a missing transport, the policy and a verdict), no Try again, a reset leaves it as it is (as
+    /// it leaves `unavailable`), and a coachFetch is refused `off` before any request.
     func testTheFlagOffersStreamOnIOS18AndLaterOnly() async throws {
         for os in [17, 16] {
             let t = ScriptedTransport()
@@ -174,12 +175,28 @@ final class StreamBridgeTests: XCTestCase {
             XCTAssertEqual(install(b).features, [], "iOS \(os): no features in the flag")
             let s = try await streamStatus(b)
             XCTAssertEqual(s["on"] as? Bool, false, "iOS \(os)")
-            XCTAssertEqual(s["why"] as? String, "unavailable", "iOS \(os)")
+            XCTAssertEqual(s["why"] as? String, "os", "iOS \(os)")
             XCTAssertEqual(s["canReset"] as? Bool, false, "iOS \(os): nothing to try again")
+            XCTAssertEqual(Set(s.keys), ["name", "on", "why", "canReset"], "iOS \(os): the entry's shape")
             try await linked(b)
             refused(fetch(b, options()), "off", "iOS \(os)")
             XCTAssertTrue(t.started.isEmpty, "iOS \(os): no request")
+            // a reset leaves it off for the OS: the status as it stands, the next document's flag still without features
+            let st = try await message(b, "reset", ["screen": "stream"]).get()
+            let after = try XCTUnwrap((st["features"] as? [[String: Any]])?.first)
+            XCTAssertEqual([after["on"] as? Bool, after["canReset"] as? Bool], [false, false], "iOS \(os): reset")
+            XCTAssertEqual(after["why"] as? String, "os", "iOS \(os): reset")
+            let next = bridge63(transport: ScriptedTransport())
+            next.osMajor = { os }
+            XCTAssertEqual(install(next).features, [], "iOS \(os): still no features after the reset")
         }
+        // with no transport on iOS 18 and later the why stays `unavailable`, and a reset leaves it as it leaves `os`
+        let plain = bridge63(noTransport: true)
+        install(plain)
+        let st = try await message(plain, "reset", ["screen": "stream"]).get()
+        let after = try XCTUnwrap((st["features"] as? [[String: Any]])?.first)
+        XCTAssertEqual(after["why"] as? String, "unavailable")
+        XCTAssertEqual([after["on"] as? Bool, after["canReset"] as? Bool], [false, false])
         for os in [18, 26, 27] {
             let b = bridge63()
             b.osMajor = { os }
@@ -187,6 +204,21 @@ final class StreamBridgeTests: XCTestCase {
             let s = try await streamStatus(b)
             XCTAssertEqual(s["on"] as? Bool, true, "iOS \(os)")
         }
+        // the OS is named before every other reason: no transport, the policy, a verdict
+        try leftOpen()
+        let makers: [(String, () -> ShellBridge)] = [("no transport", { self.bridge63(noTransport: true) }),
+                                                     ("policy off", { self.bridge63(policy: { Policy(screens: ["stream": .off]) }) }),
+                                                     ("a verdict", { self.bridge63() })]
+        for (label, make) in makers {
+            let b = make()   // made after the last one's install: the marker's verdict is in the book it reads
+            b.osMajor = { 17 }
+            XCTAssertEqual(install(b).features, [], "iOS 17, \(label)")
+            let s = try await streamStatus(b)
+            XCTAssertEqual(s["why"] as? String, "os", "iOS 17, \(label)")
+            XCTAssertEqual(s["canReset"] as? Bool, false, "iOS 17, \(label): no Try again")
+        }
+        XCTAssertEqual(ShellBridge.loadBook(folder: folder, defaults: defaults).disabled.map { "\($0.piece) \($0.shell) \($0.page)" }, ["stream 63 P1"],
+                       "the verdict the last case was named over")
     }
 
     /// DESIGN D8: a `stream` section left open (a death inside the transport's synchronous work) gives one verdict for its

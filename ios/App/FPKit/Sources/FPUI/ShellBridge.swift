@@ -414,7 +414,7 @@ public final class ShellBridge: NSObject {
         b.flagStreams = streamOff == nil
         let root = tabsRoot ? "tab root (first \(scene?.first ?? "log"))"
             : "classic root" + (scene?.tabRootAllowed == true ? " (tabs: \(own.off["tabs"].map(Self.describe) ?? "off"))" : "")
-        Self.log.info("shell: bound to the web view (page \(pageBuild ?? "?", privacy: .public), shell \(self.shell.shell, privacy: .public)), \(root, privacy: .public); screens on: \(on.on.joined(separator: ","), privacy: .public)\(on.off.isEmpty ? "" : "; off: " + on.off.keys.sorted().map { "\($0) (\(Self.describe(on.off[$0]!)))" }.joined(separator: ", "), privacy: .public); typing replies \(streamOff.map { "off (" + $0.rawValue + ")" } ?? "on", privacy: .public)")
+        Self.log.info("shell: bound to the web view (page \(pageBuild ?? "?", privacy: .public), shell \(self.shell.shell, privacy: .public)), \(root, privacy: .public); screens on: \(on.on.joined(separator: ","), privacy: .public)\(on.off.isEmpty ? "" : "; off: " + on.off.keys.sorted().map { "\($0) (\(Self.describe(on.off[$0]!)))" }.joined(separator: ", "), privacy: .public); typing replies \(self.describeStream(streamOff), privacy: .public)")
         #if DEBUG
         ShellProbe.shared?.installed(webView: webView)
         #endif
@@ -721,7 +721,7 @@ public final class ShellBridge: NSObject {
             call = c
         }
         if let off = streamOff(page: b.link.pageBuild ?? b.pageBuild, book: b.link.book) {
-            Self.log.info("shell: coachFetch \(call.id, privacy: .public) refused off (\(off.rawValue, privacy: .public))")
+            Self.log.info("shell: coachFetch \(call.id, privacy: .public) refused off (typing replies \(self.describeStream(off), privacy: .public))")
             return reply(.refused(.off, id: call.id))
         }
         guard let linked = b.link.link?.boot, linked == call.boot else {
@@ -902,7 +902,13 @@ public final class ShellBridge: NSObject {
                 if s == "coach" { book.turnBackOn(screen: StreamFeature.name) }
             }, b)
             refreshFlagFeatures(b, why: "reset \(s)")
-            Self.log.notice("shell: the owner turned \(s, privacy: .public) back on (Settings > About): from the next document")
+            // typing replies off for the OS (round C, C-N3) or with no transport: nothing a reset clears, answered with
+            // the status as it stands (the page offers no Try again for them: canReset false)
+            if s == StreamFeature.name, let off = streamOff(page: b.link.pageBuild ?? b.pageBuild, book: b.link.book), off == .os || off == .unavailable {
+                Self.log.notice("shell: reset stream (Settings > About): typing replies stay \(self.describeStream(off), privacy: .public), nothing to reset")
+            } else {
+                Self.log.notice("shell: the owner turned \(s, privacy: .public) back on (Settings > About): from the next document")
+            }
             done(.success(status(b)))
         case .visibility(let v):
             done(.success(["counted": noteVisibility(v, at: now)]))
@@ -1740,12 +1746,19 @@ public final class ShellBridge: NSObject {
                             shellBuild: shell.shell, pageBuild: page, tabsRoot: tabsRoot, os: osMajor())
     }
 
-    /// Why typing replies are off for a page build (DESIGN D8; nil: on): an iOS below 18 (F-G), the policy file's
-    /// `screens.stream`, a stream verdict for the pair, no transport. The flag's starting state, the status, and every
-    /// coachFetch read it.
+    /// Why typing replies are off for a page build (DESIGN D8; nil: on): an iOS below 18 (`os`, F-G and round C's C-N3),
+    /// the policy file's `screens.stream`, a stream verdict for the pair, no transport (`unavailable`). The flag's
+    /// starting state, the status, and every coachFetch read it.
     func streamOff(page: String?, book: BreakerBook) -> StreamFeature.Off? {
         StreamFeature.off(transport: environment.coachTransport.sends, policy: environment.policy(), book: book,
                           shell: shell.shell, page: page, os: osMajor())
+    }
+
+    /// Typing replies' state as the shell's log lines name it: "on", or "off (<why>)", the OS named with its version.
+    func describeStream(_ off: StreamFeature.Off?) -> String {
+        guard let off else { return "on" }
+        if off == .os { return "off (os: iOS \(osMajor()), needs \(StreamFeature.minimumOS) or later)" }
+        return "off (" + off.rawValue + ")"
     }
 
     /// The flag's `features` for the scene's next documents (build 63): a document-start script after the flag's own,

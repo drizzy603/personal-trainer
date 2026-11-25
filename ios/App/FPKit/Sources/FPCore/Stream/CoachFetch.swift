@@ -202,10 +202,11 @@ public enum CoachFetchAnswer: Equatable, Sendable {
         /// Before any request: `code` says why.
         case refused
         /// The app's time in the background ended the attempt (DESIGN section 8, F-B): its background task ran out,
-        /// whether or not a response had begun, or the attempt failed (as `network`, `incomplete` or `idle` would say)
-        /// after the app was in the background during it, with no response or byte since it came back (a connection
-        /// dropped while the app was suspended). The page reads it as its network failure and never counts it toward
-        /// the two-incomplete latch: leaving the app during a reply never turns typing replies off.
+        /// whether or not a response had begun, or the attempt failed (as `network`, `incomplete`, `idle` or, round C's
+        /// C-N2, `timeout` would say: whatever ended it) after the app was in the background during it, with no
+        /// response or byte since it came back (a connection dropped while the app was suspended; a byte read while the
+        /// app is still in the background does not count, C-N1). The page reads it as its network failure and never
+        /// counts it toward the two-incomplete latch: leaving the app during a reply never turns typing replies off.
         case background
     }
 
@@ -287,20 +288,24 @@ public enum StreamFeature {
 
     /// Why streaming is off, in the order the shell names them.
     public enum Off: String, Equatable, Sendable {
+        /// The iOS is below `minimumOS` (DESIGN section 8, F-G; round C, C-N3): named first, since no policy, Try again
+        /// or transport can turn it on there; no Try again (`canReset` false), and a reset leaves it as it is. The page's
+        /// About reads it as "Off: needs iOS 18 or later".
+        case os
         /// The policy file's `screens.stream` is "off".
         case policy
         /// A stream crash verdict for this (shell, page) pair (the short section `stream`, contract 10.2's kind).
         case crashes
-        /// No transport is installed (a host with no network side: tests, a build without it), or the iOS is below
-        /// `minimumOS` (F-G). The page reads it as a plain Off.
+        /// No transport is installed (a host with no network side: tests, a build without it). The page reads it as a
+        /// plain Off.
         case unavailable
     }
 
     /// Nil when this binary may stream for the page build being served: iOS `minimumOS` or later (`os`, the major
     /// version), a transport installed, the policy's `screens.stream` not "off" (a missing key is on) and no stream
-    /// verdict for the pair. The OS is named first: nothing else can turn it on there.
+    /// verdict for the pair. The OS is named first (`.os`): nothing else can turn it on there.
     public static func off(transport: Bool, policy: Policy, book: BreakerBook, shell: String, page: String?, os: Int) -> Off? {
-        if os < minimumOS { return .unavailable }
+        if os < minimumOS { return .os }
         if !policy.screenOn(name) { return .policy }
         if book.disabled(piece: name, shell: shell, page: page) != nil { return .crashes }
         if !transport { return .unavailable }

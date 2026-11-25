@@ -492,8 +492,24 @@ in `tools/`, `../test-native.sh`, the `*.sh` here and `../screenshots/` and fail
 unless each passes `-fpOffline` or `-fpApiBase` for certain (so no tool run can reach
 the real API through build 63's native transport); the few that cannot reach one
 (build 59's drill, a probe launch's own running process brought back to the
-foreground) are listed with their reason, and a stale row fails too. `--self-test`
-holds the reader on made-up sources.
+foreground) are listed with their reason, and a stale row fails too. It also reads
+`-fpOffline`'s fence (round C, O-1) out of FPHost's `StoreAttach.swift` and fails
+without it: that Debug document-start script refuses every page fetch to an absolute
+http(s) URL whose host is not the loopback (127.0.0.1 or localhost, any port; read by
+URL parsing, so `127.0.0.1.example.com` and `localhost@example.com` are refused), as a
+fetch is refused on a phone with no connection, so the page's own coach calls (the
+morning card at boot, the one-shots) under a launch with `-fpOffline` and no
+`-fpApiBase` never leave the Mac either (before the fence they reached
+api.anthropic.com with the probe's key and came back 401). The script must sit inside
+`#if DEBUG` with the GitHub Pages rule first, and with node it is run over a stand-in
+fetch (nothing is sent): refused for the API, another host, those two spellings and
+`[::1]`, let through for the loopback on any port, relative and `capacitor://` URLs
+and a loopback Request. Each `-fpOffline` launch's row then says the page's own fetch
+is fenced; build 59's drill (an old binary, no fence) is noted on every run, and a
+launch with `-fpApiBase` alone is noted (its other fetches unfenced). `--self-test`
+holds the reader on made-up sources (the fence read back through Swift's string rules,
+2b6d6cd's Pages-only script, a prefix rule, `[::1]` let through, the rule outside
+`#if DEBUG`, no block, the Pages rule not first).
 
 ## The probe's self-test and the Release strings check
 
@@ -565,6 +581,39 @@ each first found in the same slice of the Debug build; and the two are tied toge
 `--archive` reads the symbols from the archive's `dSYMs/App.app.dSYM` (its UUID
 checked against the binary, slice by slice), since an archive's binary is stripped;
 a simulator Debug build of the same commit will do (slices match by architecture).
+
+## The plugin's stored calls (PLUGIN-CALLBACK)
+
+```sh
+tests/tools/plugin-callback/run.sh                        # the tree's TrovoShellPlugin.swift: exit 0
+git show ac43789:ios/App/CapApp-SPM/Sources/CapApp-SPM/TrovoShellPlugin.swift > /tmp/plugin-ac43789.swift
+tests/tools/plugin-callback/run.sh /tmp/plugin-ac43789.swift   # the plugin before N-R4's fix: exit 1, LEAK
+```
+
+`tools/plugin-callback/run.sh` (build 63 round C, C-N4; no simulator, about 20 s)
+proves N-R4: coachFetch is a callback method, Capacitor stores a kept-alive call after
+the plugin's method returns, and a final answer that releases the call before that
+store leaves it stored (until the next navigation's reset). It compiles the tree's
+real `ios/App/CapApp-SPM/Sources/CapApp-SPM/TrovoShellPlugin.swift` (or the file
+given) with `main.swift` against `CapacitorStandIn.swift`, a module named Capacitor
+that keeps `CapacitorBridge.handleJSCall`'s order (Capacitor 8.3.1,
+`CapacitorBridge.swift` 507-536: on the serial `bridge` queue one block performs the
+@objc method, then reads `keepAlive` and saves the call), for Mac Catalyst, into
+`~/Library/Caches/FPKit/<checkout>/plugin-callback/<the file's hash>` (nothing built
+lands in the tree). Six cases (a refusal answered at once, no host, a host's error, a
+refusal a main-queue turn later, live answers then a final with a late live after
+it, a coachCancel right behind each fetch) run under three timings of the main
+thread around that block: `gap` (main runs between the `keepAlive` read and the
+save: the race, every time), `before` (between the method and the read) and `none`
+(as Capacitor runs). It passes when no call is stored after its final answer, each
+call had one final answer after its live answers (kept with `save` true), none was
+rejected, and the host heard the calls in the page's order; a stored call is named
+`LEAK`. It reads `node_modules/@capacitor/ios` first and says loudly, at the start and
+the end, when it is not 8.3.1 or its `handleJSCall` no longer performs, reads
+`keepAlive` and saves in that order (`PLUGIN_CALLBACK_CAPACITOR` names another folder
+to read); a run that passed then exits 3. Exit 1: a case failed; 2: bad arguments or
+the build failed. Run it by hand after a change to the plugin, before an archive and
+in the merged-tree gate (not a CI step in build 63).
 
 ## The glass bar, read from the app's pixels
 

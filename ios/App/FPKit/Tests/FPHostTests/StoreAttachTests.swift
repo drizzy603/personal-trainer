@@ -67,6 +67,22 @@ final class StoreAttachTests: XCTestCase {
         XCTAssertEqual(DebugOptions(arguments: ["App", "-fpStoreSwitch", "on"]).deviceSwitchOff, false)
     }
 
+    /// Round C, O-1: the -fpOffline script is the offline fence. Its GitHub Pages rule comes first, exactly as before (tools
+    /// and logs read its 'fpOffline'); then every absolute http(s) URL whose host, read by parsing, is not the loopback is
+    /// refused as a fetch with no connection is (OfflineFenceTests runs it in a web view).
+    func testTheOfflineScriptIsTheFence() throws {
+        let s = try XCTUnwrap(DebugOptions(arguments: ["App", "-fpOffline"]).documentStartScripts.first)
+        XCTAssertEqual(DebugOptions(arguments: ["App", "-fpOffline"]).documentStartScripts.count, 1)
+        let pages = try XCTUnwrap(s.range(of: "if (s.indexOf('https://drizzy603.github.io/') === 0) return Promise.reject(new Error('fpOffline'));"))
+        let parse = try XCTUnwrap(s.range(of: "new URL(s, location.href)"), "the host is read by parsing, never by a prefix")
+        XCTAssertLessThan(pages.lowerBound, parse.lowerBound, "the Pages rule first")
+        XCTAssertTrue(s.contains("p.protocol === 'http:' || p.protocol === 'https:'"), "absolute http(s) URLs")
+        XCTAssertTrue(s.contains("h !== '127.0.0.1' && h !== 'localhost'"), "the loopback alone passes")
+        XCTAssertTrue(s.contains("The Internet connection appears to be offline."), "refused as a fetch with no connection is")
+        XCTAssertTrue(s.contains("return f.apply(this, arguments);"), "the rest reach the fetch underneath")
+        XCTAssertFalse(s.contains("anthropic"), "no host is named: every one but the loopback is refused")
+    }
+
     /// The breaker record lives in a file beside the store, written at once; UserDefaults keeps a copy that is read
     /// only when the file does not read (it reaches its disk later, through cfprefsd: native-store.sh's 59 drill saw a
     /// reinstall right after a quit bring back an armed breaker the page had disarmed).
