@@ -398,9 +398,10 @@ public struct CoachChatView: View {
     /// the model that lands reports it with the conversation's height), so the landing reports even when nothing it
     /// measures moved (a quiet landing: nothing changed above the reply, the dots' room held, nothing under it), and that
     /// measure spends it. A later change above the reply (the earlier reply's PLAN CHANGES card retired by Keep, Undo or
-    /// Got it) or a scroll is measured under the same key and is the scroll view's. No measure of the landed model can come
-    /// before its layout, wherever SwiftUI calls `land` from (it can come before the landing's measure, or after it, or
-    /// only once a chat that was out of its window is back in it).
+    /// Got it) or a scroll is measured under the same key and is the scroll view's. Nothing here waits on `land`, whose
+    /// call SwiftUI makes as a separate action (after the landing's measure, or before a measure that update makes later,
+    /// or only once a chat that was out of its window is back in it): a measure that carries the landed key can come only
+    /// from a layout of the landed model.
     private func measured(_ m: ChatScroll, viewport: CGFloat, proxy: ScrollViewProxy) {
         var now = m
         now.viewport = viewport
