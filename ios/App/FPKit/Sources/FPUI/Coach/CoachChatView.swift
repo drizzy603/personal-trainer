@@ -361,6 +361,21 @@ public struct CoachChatView: View {
         return (kept, judged, by, above)
     }
 
+    /// What the measure `now` holds of the reply written in view (F3): when it is the landing's own measure (it carries a
+    /// new landing key, `key`, against `old`, the key the measure before carried, and the model lands that reply) and the
+    /// rows above the reply changed with it, the reply's mark, how far its top stands from where it stood (`by`), and the
+    /// conversation the growth rule judges (`keep`). Nil for every other measure: one under the key the measure before
+    /// carried (a scroll, a change above the reply after its landing: the scroll view's, round E), and a landing's own in
+    /// which nothing above the reply changed (a quiet landing; a scroll that comes in that measure is the reader's).
+    static func landingHold(old: String?, key: String, before: ChatScroll, now: ChatScroll, model: CoachModel, unscrolled: Bool,
+                            lastLive: String?) -> (id: String, kept: ChatScroll, judged: ChatScroll, by: CGFloat)? {
+        // `.hold` is decided before the reader's place is read (`landing`): it is the same wherever they are
+        guard let old, old != key,
+              case .hold(let id) = landing(atEnd: false, pinned: false, from: old, model: model, unscrolled: unscrolled, lastLive: lastLive),
+              let k = keep(before: before, now: now), abs(k.above) > 0.5 else { return nil }
+        return (id, k.kept, k.judged, k.by)
+    }
+
     /// Puts the top of the mark `id` (`height` tall) `y` from the scroll view's top edge (F3): a scroll aligns the same
     /// fraction of the mark and of the scroll view, so that fraction is y over the room the mark leaves.
     static func keepAnchor(y: CGFloat, viewport: CGFloat, height: CGFloat) -> UnitPoint? {
@@ -400,15 +415,11 @@ public struct CoachChatView: View {
         guard let before else { return }
         var judged = before, stands = now
         var hold: (id: String, by: CGFloat)?
-        // the landing's own measure, when the rows above the reply changed with it (a scroll never changes them; one made
-        // as the reply lands comes in this same measure and is the reader's)
-        if let old, old != key,
-           case .hold(let id) = Self.landing(atEnd: atEnd, pinned: false, from: old, model: model, unscrolled: options.unscrolled,
-                                             lastLive: host.live?.lastID),
-           let k = Self.keep(before: before, now: now), abs(k.above) > 0.5 {
-            judged = k.judged
-            stands = k.kept
-            hold = (id, k.by)
+        if let h = Self.landingHold(old: old, key: key, before: before, now: now, model: model, unscrolled: options.unscrolled,
+                                    lastLive: host.live?.lastID) {
+            judged = h.judged
+            stands = h.kept
+            hold = (h.id, h.by)
         }
         let move = Self.growth(loading: Self.grows(model: model, lastLive: host.live?.lastID), unscrolled: options.unscrolled,
                                before: judged, now: stands)

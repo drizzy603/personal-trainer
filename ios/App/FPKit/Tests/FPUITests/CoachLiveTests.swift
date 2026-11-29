@@ -540,6 +540,41 @@ final class CoachLiveTests: XCTestCase {
         XCTAssertEqual(CoachChatView.keepAnchor(y: -588, viewport: 600, height: 12), UnitPoint(x: 0, y: -1), "above the screen too")
         XCTAssertNil(CoachChatView.keepAnchor(y: 10, viewport: 12, height: 12), "no room to align in")
     }
+
+    /// Round E (F3's hold): the hold is the landing's own measure's and nothing after it (`landingHold`). The landing's own
+    /// measure is the first that carries the landed model's key; every later one carries the same key (a scroll, the
+    /// earlier reply's card retired) and is the scroll view's. A landing's own measure in which nothing above the reply
+    /// changed holds nothing, a scroll that came in that measure included (the reader's finger as the reply lands).
+    func testTheHoldIsTheLandingsOwnMeasuresAndNothingAfterIt() throws {
+        let landed = try LiveFixtures.landed(rev: 2, "Add 5 lb.")
+        let reply = LiveFixtures.reply, thinking = "m11.g+thinking"
+        let live = Scroller(height: 2000, offset: 1400, viewport: 600, markTop: 1900).measure
+        func hold(old: String?, key: String = reply, now: ChatScroll, model: CoachModel? = nil, lastLive: String? = reply,
+                  unscrolled: Bool = false) -> (id: String, kept: ChatScroll, judged: ChatScroll, by: CGFloat)? {
+            CoachChatView.landingHold(old: old, key: key, before: live, now: now, model: model ?? landed, unscrolled: unscrolled, lastLive: lastLive)
+        }
+        // the oldest message (318 pt) dropped as the reply lands, the offset as UIKit kept it: the landing's own measure
+        // holds the reply's top where it stood
+        let drop = Scroller(height: 1682, offset: 1400, viewport: 600, markTop: 1582).measure
+        let h = try XCTUnwrap(hold(old: thinking, now: drop))
+        XCTAssertEqual(h.id, "mark-reply-" + reply)
+        XCTAssertEqual(h.by, -318, accuracy: 0.01)
+        XCTAssertEqual(h.kept.mark ?? -1, 500, accuracy: 0.01)
+        XCTAssertEqual(h.judged.height ?? -1, 1682, accuracy: 0.01)
+        // the same change measured under the key the measure before already carried: after the landing, the scroll view's
+        XCTAssertNil(hold(old: reply, now: drop), "a change above the reply after its landing")
+        XCTAssertNil(hold(old: nil, now: drop), "no measure before it")
+        // a quiet landing: its own measure holds nothing ...
+        XCTAssertNil(hold(old: thinking, now: live), "nothing changed above the reply")
+        // ... and a scroll that comes in that same measure is the reader's: the reply is not put back
+        let scrolled = Scroller(height: 2000, offset: 1200, viewport: 600, markTop: 1900).measure
+        XCTAssertEqual(try XCTUnwrap(CoachChatView.keep(before: live, now: scrolled)).by, 200, accuracy: 0.01, "the reader scrolled 200 pt")
+        XCTAssertNil(hold(old: thinking, now: scrolled), "a scroll that came with the landing")
+        // not the landing of the reply written in view
+        XCTAssertNil(hold(old: thinking, now: drop, lastLive: nil), "a reply that was not written in view")
+        XCTAssertNil(hold(old: thinking, now: drop, unscrolled: true), "the contact sheets")
+        XCTAssertNil(hold(old: "m10.g", key: "m11.g+thinking", now: drop, model: try LiveFixtures.turn(rev: 3)), "a new turn")
+    }
 }
 #endif
 
@@ -1226,9 +1261,11 @@ final class ChatLiveScrollTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(q.mark), try XCTUnwrap(p.mark) + 200, accuracy: 1, "\(q) after \(p)")
     }
 
-    /// The reader's scroll that comes in the same turn as a quiet landing (the finger moves as the reply lands): the chat
-    /// measures the two together, as the landing's own change, and nothing above the reply changed, so it is the reader's:
-    /// the reply is not put back where it stood before the drag.
+    /// The reader's scroll that comes in the same turn as a quiet landing (the finger moves as the reply lands) is the
+    /// reader's: the reply is not put back where it stood before the drag. (SwiftUI reaches the drag's offset after the
+    /// landing's layout: with the landing's key in the measure the two are measured apart, the drag under the landed key;
+    /// on round D's code they came in one measure, judged as the landing, and the `above` guard kept the drag. The guard
+    /// itself is held by `testTheHoldIsTheLandingsOwnMeasuresAndNothingAfterIt`.)
     func testTheReadersScrollThatComesWithAQuietLandingIsTheirs() async throws {
         let turn = try LiveFixtures.turn(rev: next())
         let (live, n) = try await written(over: turn, .short)
