@@ -179,6 +179,8 @@ public struct CoachChatView: View {
         // a reply that was being written has just landed (build 63): the column keeps the room it had with the dots
         // under the reply until the conversation's next change, so the dots going moves nothing for a reader at the end
         let holding = Self.holds(model: model, lastLive: host.live?.lastID)
+        // the landing key of the model this body draws, reported with the conversation's height (F3, round E)
+        let key = landingKey
         let content = VStack(spacing: 0) {
             if model.messages.isEmpty, let empty = model.empty, !model.intake {
                 CoachEmptyStateView(empty: empty, send: owner.send)
@@ -205,8 +207,10 @@ public struct CoachChatView: View {
                                     Color.clear.preference(key: ChatScrollKey.self, value: ChatScroll(end: e.frame(in: .named(Self.space)).maxY))
                                 })
                         }
+                        // the conversation's height, and the landing key of the model it was laid out for: read in the
+                        // same layout, so the measure that first carries a new key is that model's own (F3, round E)
                         .background(GeometryReader { c in
-                            Color.clear.preference(key: ChatScrollKey.self, value: ChatScroll(height: c.size.height))
+                            Color.clear.preference(key: ChatScrollKey.self, value: ChatScroll(height: c.size.height, key: key))
                         })
                         .frame(maxWidth: .infinity, minHeight: g.size.height, alignment: .bottom)
                         .contentShape(Rectangle())
@@ -371,14 +375,22 @@ public struct CoachChatView: View {
     }
 
     /// The scroll view was measured (a layout, a scroll): where it stands is kept, and a change of the conversation's
-    /// height while a reply is in flight, or while the reply written in view is held, moves it by `growth`. The first
-    /// measure after the reply written in view has landed keeps that reply's top where it stood (F3, `keep`) and judges
-    /// the growth by what changed under it.
+    /// height while a reply is in flight, or while the reply written in view is held, moves it by `growth`. The landing's
+    /// own measure, the first that carries its key, keeps the reply written in view where its top stood when the rows
+    /// above it changed with it (F3, `keep`) and judges the growth by what changed under it.
+    ///
+    /// The hold is the landing's own change's and nothing after it (round E): the key comes in the measure (the layout of
+    /// the model that lands reports it with the conversation's height), so the landing reports even when nothing it
+    /// measures moved (a quiet landing: nothing changed above the reply, the dots' room held, nothing under it), and that
+    /// measure spends it. A later change above the reply (the earlier reply's PLAN CHANGES card retired by Keep, Undo or
+    /// Got it) or a scroll is measured under the same key and is the scroll view's. No measure of the landed model can come
+    /// before its layout, wherever SwiftUI calls `land` from (it can come before the landing's measure, or after it, or
+    /// only once a chat that was out of its window is back in it).
     private func measured(_ m: ChatScroll, viewport: CGFloat, proxy: ScrollViewProxy) {
         var now = m
         now.viewport = viewport
         let before = watch.last
-        let key = landingKey, old = watch.key
+        let key = m.key ?? landingKey, old = watch.key
         watch.key = key
         watch.last = now
         host.live?.scroll = now
@@ -388,7 +400,8 @@ public struct CoachChatView: View {
         guard let before else { return }
         var judged = before, stands = now
         var hold: (id: String, by: CGFloat)?
-        // the landing's own measure, when the rows above the reply changed with it (a scroll never changes them)
+        // the landing's own measure, when the rows above the reply changed with it (a scroll never changes them; one made
+        // as the reply lands comes in this same measure and is the reader's)
         if let old, old != key,
            case .hold(let id) = Self.landing(atEnd: atEnd, pinned: false, from: old, model: model, unscrolled: options.unscrolled,
                                              lastLive: host.live?.lastID),
@@ -437,8 +450,9 @@ public struct CoachChatView: View {
         case .turn(let mark):
             proxy.scrollTo(mark, anchor: .top)
         case .hold:
-            // the reply's top stays where it stood, whatever the same change did above it (F3): the change's first
-            // measure puts it back there (`measured`, which alone knows what the rows above it gained or lost)
+            // the reply's top stays where it stood, whatever the same change did above it (F3): the landing's own measure
+            // puts it back there (`measured`, which alone knows what the rows above it gained or lost, and which that
+            // measure's key, not this call, tells apart from every later one: round E)
             return
         }
         pinnedUntil = .distantPast   // spent: a reader who scrolls up from here keeps their place
@@ -578,6 +592,10 @@ struct ChatScroll: Equatable {
     var viewport: CGFloat?
     /// The mark's own height (F3: a scroll that puts its top at a given place in the scroll view aligns a point of it).
     var markHeight: CGFloat?
+    /// The landing key of the model the conversation was laid out for (`CoachChatView.landingKey`; F3, round E), reported
+    /// with its height: a new key alone is a new measure, so the layout of a model that lands a reply is measured even
+    /// when nothing else it reports moved.
+    var key: String?
 
     mutating func merge(_ other: ChatScroll) {
         end = other.end ?? end
@@ -585,6 +603,7 @@ struct ChatScroll: Equatable {
         mark = other.mark ?? mark
         viewport = other.viewport ?? viewport
         markHeight = other.markHeight ?? markHeight
+        key = other.key ?? key
     }
 
     /// Where the reply's mark stands in the conversation itself, from its top (F3): its place on screen plus the scroll
@@ -605,8 +624,9 @@ struct ChatScrollKey: PreferenceKey {
 /// The scroll view's last measure, kept by reference: reading or writing it never draws the chat again.
 final class ScrollWatch {
     var last: ChatScroll?
-    /// The landing key the last measure was taken under (F3: the first measure under a new one is the change's own, and
-    /// `last` is then still where the conversation stood before it).
+    /// The landing key the last measure carried (F3: the first measure that carries a new one is the change's own, and
+    /// `last` is then still where the conversation stood before it; round E: the key is the measure's, so the landing's
+    /// own measure, quiet or not, is the one that moves it on).
     var key: String?
 }
 
