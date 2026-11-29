@@ -540,6 +540,41 @@ final class CoachLiveTests: XCTestCase {
         XCTAssertEqual(CoachChatView.keepAnchor(y: -588, viewport: 600, height: 12), UnitPoint(x: 0, y: -1), "above the screen too")
         XCTAssertNil(CoachChatView.keepAnchor(y: 10, viewport: 12, height: 12), "no room to align in")
     }
+
+    /// Round E (F3's hold): the hold is the landing's own measure's and nothing after it (`landingHold`). The landing's own
+    /// measure is the first that carries the landed model's key; every later one carries the same key (a scroll, the
+    /// earlier reply's card retired) and is the scroll view's. A landing's own measure in which nothing above the reply
+    /// changed holds nothing, a scroll that came in that measure included (the reader's finger as the reply lands).
+    func testTheHoldIsTheLandingsOwnMeasuresAndNothingAfterIt() throws {
+        let landed = try LiveFixtures.landed(rev: 2, "Add 5 lb.")
+        let reply = LiveFixtures.reply, thinking = "m11.g+thinking"
+        let live = Scroller(height: 2000, offset: 1400, viewport: 600, markTop: 1900).measure
+        func hold(old: String?, key: String = reply, now: ChatScroll, model: CoachModel? = nil, lastLive: String? = reply,
+                  unscrolled: Bool = false) -> (id: String, kept: ChatScroll, judged: ChatScroll, by: CGFloat)? {
+            CoachChatView.landingHold(old: old, key: key, before: live, now: now, model: model ?? landed, unscrolled: unscrolled, lastLive: lastLive)
+        }
+        // the oldest message (318 pt) dropped as the reply lands, the offset as UIKit kept it: the landing's own measure
+        // holds the reply's top where it stood
+        let drop = Scroller(height: 1682, offset: 1400, viewport: 600, markTop: 1582).measure
+        let h = try XCTUnwrap(hold(old: thinking, now: drop))
+        XCTAssertEqual(h.id, "mark-reply-" + reply)
+        XCTAssertEqual(h.by, -318, accuracy: 0.01)
+        XCTAssertEqual(h.kept.mark ?? -1, 500, accuracy: 0.01)
+        XCTAssertEqual(h.judged.height ?? -1, 1682, accuracy: 0.01)
+        // the same change measured under the key the measure before already carried: after the landing, the scroll view's
+        XCTAssertNil(hold(old: reply, now: drop), "a change above the reply after its landing")
+        XCTAssertNil(hold(old: nil, now: drop), "no measure before it")
+        // a quiet landing: its own measure holds nothing ...
+        XCTAssertNil(hold(old: thinking, now: live), "nothing changed above the reply")
+        // ... and a scroll that comes in that same measure is the reader's: the reply is not put back
+        let scrolled = Scroller(height: 2000, offset: 1200, viewport: 600, markTop: 1900).measure
+        XCTAssertEqual(try XCTUnwrap(CoachChatView.keep(before: live, now: scrolled)).by, 200, accuracy: 0.01, "the reader scrolled 200 pt")
+        XCTAssertNil(hold(old: thinking, now: scrolled), "a scroll that came with the landing")
+        // not the landing of the reply written in view
+        XCTAssertNil(hold(old: thinking, now: drop, lastLive: nil), "a reply that was not written in view")
+        XCTAssertNil(hold(old: thinking, now: drop, unscrolled: true), "the contact sheets")
+        XCTAssertNil(hold(old: "m10.g", key: "m11.g+thinking", now: drop, model: try LiveFixtures.turn(rev: 3)), "a new turn")
+    }
 }
 #endif
 
@@ -1155,6 +1190,118 @@ final class ChatLiveScrollTests: XCTestCase {
         let (p, frames) = try await land(landed)
         try checkTheCardCameUnderTheReply(live: live, landed: p, frames: frames)
         try await checkNothingIsHeldUnderTheCard(p, landed)
+    }
+
+    // MARK: F3, round E: the hold is the landing's own change's, and nothing after it
+
+    /// The earlier reply's PLAN CHANGES card (m8.g) goes after the landing, as the owner's Keep, Undo or Got it takes it
+    /// away: a change above the reply that is not the landing's is the scroll view's, so the offset stays (the rows the
+    /// reader looks at, the card they tapped included, stay where they are; only what was under the card moves up).
+    private func checkALaterChangeAboveIsTheScrollViews(_ landed: CoachModel, after q: Place, file: StaticString = #filePath, line: UInt = #line) async throws {
+        var retired = landed
+        retired.rev = next()
+        retired.messages[try XCTUnwrap(retired.messages.firstIndex { $0.id == "m8.g" }, file: file, line: line)].ledger = nil
+        XCTAssertTrue(store.apply(retired), file: file, line: line)
+        try await settle()
+        let r = try place(file: file, line: line)
+        XCTAssertLessThan(r.height, q.height - 60, "the card above the reply went: \(r) after \(q)", file: file, line: line)
+        XCTAssertEqual(r.offset, q.offset, accuracy: 0.5, "a change above the reply after its landing leaves the offset: \(r) after \(q)",
+                       file: file, line: line)
+    }
+
+    /// A reply written in view lands with nothing changed above it, its dots' room held and nothing under it (a plain reply
+    /// below the page's cap): nothing the chat measures changes at that landing. The reader scrolled up into the
+    /// conversation; then the earlier reply's card goes.
+    func testALaterChangeAboveTheReplyAfterAQuietLandingIsLeftToTheScrollView() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .scrolledUp)
+        let landed = try landing(over: turn, n) { _ in }
+        let (p, _) = try await land(landed)
+        XCTAssertEqual(p.offset, live.offset, accuracy: 0.5, "nothing moved at the landing: \(p) after \(live)")
+        XCTAssertEqual(p.height, live.height, accuracy: 0.5, "nor changed height: \(p) after \(live)")
+        try await checkALaterChangeAboveIsTheScrollViews(landed, after: p)
+    }
+
+    /// The same with a drag of 1 pt between the quiet landing and the change (a measure under the landed reply first).
+    func testALaterChangeAboveTheReplyAfterAQuietLandingAndADragIsLeftToTheScrollView() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .scrolledUp)
+        let landed = try landing(over: turn, n) { _ in }
+        let (p, _) = try await land(landed)
+        XCTAssertEqual(p.offset, live.offset, accuracy: 0.5, "nothing moved at the landing: \(p) after \(live)")
+        try drag(to: p.offset - 1)
+        try await settle()
+        let q = try place()
+        XCTAssertEqual(q.offset, p.offset - 1, accuracy: 0.5, "the drag stands: \(q) after \(p)")
+        try await checkALaterChangeAboveIsTheScrollViews(landed, after: q)
+    }
+
+    /// The same after a landing that did change the rows above the reply (the page's cap dropped the oldest message): the
+    /// reply was kept at its landing, and the card's going later is the scroll view's.
+    func testALaterChangeAboveTheReplyAfterALandingAtTheCapIsLeftToTheScrollView() async throws {
+        let turn = try turnAtTheCap()
+        let (live, n) = try await written(over: turn, .scrolledUp)
+        let landed = try landing(over: turn, n, Self.dropTheOldest)
+        let (p, frames) = try await land(landed)
+        try checkTheReplyStood(live: live, landed: p, frames: frames, moved: -600 ... -150)
+        try await checkALaterChangeAboveIsTheScrollViews(landed, after: p)
+    }
+
+    /// The reader's first scroll after a quiet landing is theirs: the chat does not put the reply back where the landing had
+    /// it (a scroll changes nothing above the reply).
+    func testTheReadersFirstScrollAfterAQuietLandingIsTheirs() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .short)
+        let (p, _) = try await land(try landing(over: turn, n) { _ in })
+        XCTAssertEqual(p.offset, live.offset, accuracy: 0.5, "nothing moved at the landing: \(p) after \(live)")
+        try drag(to: p.offset - 200)
+        try await settle()
+        let q = try place()
+        XCTAssertEqual(q.offset, p.offset - 200, accuracy: 0.5, "the reader's scroll stands: \(q) after \(p)")
+        XCTAssertEqual(try XCTUnwrap(q.mark), try XCTUnwrap(p.mark) + 200, accuracy: 1, "\(q) after \(p)")
+    }
+
+    /// The reader's scroll that comes in the same turn as a quiet landing (the finger moves as the reply lands) is the
+    /// reader's: the reply is not put back where it stood before the drag. (SwiftUI reaches the drag's offset after the
+    /// landing's layout: with the landing's key in the measure the two are measured apart, the drag under the landed key;
+    /// on round D's code they came in one measure, judged as the landing, and the `above` guard kept the drag. The guard
+    /// itself is held by `testTheHoldIsTheLandingsOwnMeasuresAndNothingAfterIt`.)
+    func testTheReadersScrollThatComesWithAQuietLandingIsTheirs() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .short)
+        XCTAssertTrue(store.apply(try landing(over: turn, n) { _ in }))
+        try drag(to: live.offset - 200)   // the same turn: SwiftUI has drawn neither yet
+        try await settle()
+        let q = try place()
+        XCTAssertEqual(q.height, live.height, accuracy: 0.5, "a quiet landing: \(q) after \(live)")
+        XCTAssertEqual(q.offset, live.offset - 200, accuracy: 0.5, "the reader's scroll stands: \(q) after \(live)")
+        XCTAssertEqual(try XCTUnwrap(q.mark), try XCTUnwrap(live.mark) + 200, accuracy: 1, "\(q) after \(live)")
+    }
+
+    /// A reply that lands while the chat is not laid out (out of its window, as a Coach stack under another tab is), at the
+    /// page's cap, its start pinned under the header: the owner comes back to the reply where they left it, the
+    /// conversation's end where it stood, and a change above it after their return is the scroll view's.
+    func testAReplyThatLandsWhileTheChatIsOutOfItsWindowStandsWhereTheReaderLeftIt() async throws {
+        let turn = try turnAtTheCap()
+        let (live, n) = try await written(over: turn, .pinned)
+        let host = try XCTUnwrap(window.rootViewController)
+        window.rootViewController = UIViewController()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertNil(host.view.window, "the chat is out of its window")
+        let away = store.live.scroll
+        let landed = try landing(over: turn, n, Self.dropTheOldest)
+        XCTAssertTrue(store.apply(landed))
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let measuredAway = store.live.scroll != away
+        print("F3 round E, out of the window: measured while away \(measuredAway): \(String(describing: store.live.scroll)) after \(String(describing: away))")
+        window.rootViewController = host
+        try await settle()
+        let p = try place()
+        print("F3 round E, out of the window: back \(p) after \(live)")
+        XCTAssertEqual(try XCTUnwrap(p.mark), try XCTUnwrap(live.mark), accuracy: 1, "the reply where the reader left it: \(p) after \(live)")
+        XCTAssertEqual(p.endGap, live.endGap, accuracy: 1, "the end where it stood: \(p) after \(live)")
+        XCTAssertLessThan(p.height, live.height - 150, "the oldest message went: \(p) after \(live)")
+        try await checkALaterChangeAboveIsTheScrollViews(landed, after: p)
     }
 }
 #endif

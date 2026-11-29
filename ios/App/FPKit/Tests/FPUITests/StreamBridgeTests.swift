@@ -667,6 +667,57 @@ final class StreamBridgeTests: XCTestCase {
         XCTAssertEqual(Set(pages.asked), ["/index.html"], "every document came from the test's own scheme")
     }
 
+    /// F1 with two attempts open at once (round E, F1c): the bridge keeps the attempts by boot and id and refuses only a
+    /// second one with the same id, so a document can have two in flight (the page keeps one at a time today). A new page
+    /// asked of the web view ends every one: both requests cancelled, neither answered, both stored calls released, and
+    /// the shell counts both (the count its log line says, which the probe's `newLoad` carries).
+    func testANewPageAskedOfTheWebViewCancelsEveryAttemptOpen() async throws {
+        let pages = PageScheme()
+        pages.pages = ["/index.html": PageLinkTests.page]
+        let sw = ShellWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: pages.configuration())
+        webView = sw
+        let t = ScriptedTransport()
+        let b = bridge63(transport: t)
+        install(b)
+        sw.load(URLRequest(url: PageScheme.url("/index.html")))
+        try await waitForPage(b, after: 0)
+        try await linked(b)
+        let binding = try XCTUnwrap(b.binding)
+        #if DEBUG
+        var events: [[String: Any]] = []
+        ShellProbe.shared = ShellProbe(bridge: b) { events.append($0) }
+        defer { ShellProbe.shared = nil }
+        #endif
+        let h1 = fetch(b, options())
+        let h2 = fetch(b, options(id: "a2"))
+        t.answer(0, .live(id: "a1", seq: 1, texts: ["Hel"]))
+        XCTAssertEqual(t.openKeys, ["b1/a1", "b1/a2"], "two attempts of the document in flight")
+        XCTAssertEqual(binding.attempts.count, 2)
+        let documents = binding.documents
+        XCTAssertNotNil(sw.reload())
+        // the same turn: no await between the reload and these reads
+        XCTAssertEqual(t.cancelled.sorted(), ["b1/a1", "b1/a2"], "every request is cancelled at the reload")
+        XCTAssertTrue(t.openKeys.isEmpty)
+        XCTAssertTrue(binding.attempts.isEmpty)
+        XCTAssertEqual(h1.finals, [false], "the page hears nothing more of the one that had answered")
+        XCTAssertEqual(h2.finals, [], "nor anything of the other")
+        XCTAssertEqual([h1.released, h2.released], [1, 1], "each stored call is released")
+        XCTAssertEqual([h1.rejected, h2.rejected], [0, 0])
+        #if DEBUG
+        let told = events.filter { $0["ev"] as? String == "newLoad" }
+        XCTAssertEqual(told.count, 1, "\(told)")
+        XCTAssertEqual(told.last?["form"] as? String, "reload")
+        XCTAssertEqual(told.last?["cancelled"] as? Int, 2, "the shell counts both")
+        #endif
+        t.late(0, .done(id: "a1", status: 200, headers: [:], body: "{}"))
+        t.late(1, .live(id: "a2", seq: 1, texts: ["late"]))
+        XCTAssertEqual(h1.answers.count, 1, "nothing after the cancel")
+        XCTAssertTrue(h2.answers.isEmpty)
+        try await waitForPage(b, after: documents)
+        XCTAssertEqual(t.cancelled.count, 2, "the next document's start cancelled nothing more")
+        XCTAssertEqual(Set(pages.asked), ["/index.html"], "every document came from the test's own scheme")
+    }
+
     /// Waits until a document after the binding's `after`th has started and the stand-in page is up.
     func waitForPage(_ b: ShellBridge, after: Int) async throws {
         let deadline = Date().addingTimeInterval(60)
