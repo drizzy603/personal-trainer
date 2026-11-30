@@ -649,6 +649,12 @@ const prefixes = (before, t, chunk) => {
   out.push(before + t);
   return out;
 };
+// The words so far as the chat is sent them (chatui-1's contract): a last line that has not ended is held back when it
+// starts with "%" or is a table's separator row being written under a table row.
+const shownOf = (t) => {
+  const i = t.lastIndexOf('\n'), last = t.slice(i + 1), prev = i >= 0 ? t.slice(t.lastIndexOf('\n', i - 1) + 1, i) : '';
+  return /^\s*%/.test(last) || (i >= 0 && /^\s*\|[\s|:-]*$/.test(last) && /^\s*\|/.test(prev)) ? t.slice(0, i + 1) : t;
+};
 const quietOf = (entry) => { const e = JSON.parse(JSON.stringify(entry)); if (e.body && e.body.k === 'cmb') e.body.actions = []; return e; };
 // What every streamed turn's pushes must hold, whatever it streamed: one rev counter rising; liveId (the reply's
 // reserved id) in every model while the turn loads and in none outside; every live push that id and this boot's; no
@@ -724,9 +730,12 @@ serial('the live reply (tabs63): a %% reply types out under its own eyebrow with
       'the landed reply: its eyebrow, its blocks, its two actions: ' + J([landedEntry.id, landedEntry.eyebrow, landedEntry.body.k, landedEntry.body.actions]));
     assert(t.lives.every((p) => !p[2].body.actions || p[2].body.actions.length === 0), 'no live push offers a chip');
     assert(J(lastLive) === J(quietOf(landedEntry)), 'the last live push is the landed entry with its actions emptied: ' + firstDiff(J(lastLive), J(quietOf(landedEntry))));
-    const exp = await entriesFor(app, prefixes('', RUN, 60), t.rid, lastLive.at, 0);
+    // the last step is the done's: the reply's whole text (its last line ended with the reply)
+    const shown = prefixes('', RUN, 60).map((x, i, a) => (i < a.length - 1 ? shownOf(x) : x)).filter((x, i, a) => i === 0 || x !== a[i - 1]);
+    const exp = await entriesFor(app, shown, t.rid, lastLive.at, 0);
     const where = t.lives.map((p) => exp.indexOf(J(p[2])));
-    assert(where.every((k, i) => k >= 0 && (i === 0 || k > where[i - 1])), 'each live push is the reply\'s own entry over the words so far (a half-written %% line included): ' + J(where));
+    assert(where.every((k, i) => k >= 0 && (i === 0 || k > where[i - 1])), 'each live push is the reply\'s own entry over the words so far, a %% line still being written held back until its newline: ' + J(where));
+    assert(t.lives.every((p) => J(p[2]).indexOf('%') < 0), 'no live push shows marker text: ' + J(t.lives.map((p) => p[2].body)));
     // the hub: its Open Chat line says replying, by signature (one model as the turn starts, one as it lands)
     const homes = await ev(app, (n) => __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'coachHome').slice(n).map((c) => c[1].json), homes0);
     assert(homes.length >= 1 && homes.length <= 2 && homes[0].indexOf('Coach is replying…') >= 0 && homes.every((h) => h.indexOf('Good session') < 0 || h.indexOf('Coach is replying…') < 0),
@@ -777,6 +786,71 @@ serial('the live reply across rounds: a tool round\'s words stay as the next rou
     landedEntry = t.landing[2].messages[t.landing[2].messages.length - 1];
     assert(J(t.lives[1][2]) === J(quietOf(landedEntry)) && (await ev(app, () => coachMessages[coachMessages.length - 1].content)) === 'The plan is to add weight each week.',
       'carry-on: the landed reply is the last live push: ' + J(landedEntry.body));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// ── The live text at every prefix (final review chatui-1) ─────────────────────────────────────────────────────────────
+// The page's half of the contract with the SwiftUI chat: no live entry ends in a marker line that has not ended (a last
+// line that starts with "%", held back until its newline comes) or in a table's separator row being written; a live
+// entry whose body has nothing to draw (no text, no section) is a retraction, and a %% block with its eyebrow and no
+// sections yet is content (the head of the card that will land); at every prefix of a reply what the chat is sent is
+// something the finished reply contains, and it never goes back to nothing once it showed something.
+// typingPrefix(a, b): a is b as it types: strings a prefix, arrays no longer with every element but the last equal,
+// objects the same keys, each a typing prefix.
+const typingPrefix = (a, b) => {
+  if (typeof a !== typeof b || Array.isArray(a) !== Array.isArray(b) || (a === null) !== (b === null)) return false;
+  if (typeof a === 'string') return b.startsWith(a);
+  if (Array.isArray(a)) return a.length <= b.length && a.every((x, i) => (i < a.length - 1 ? J(x) === J(b[i]) : typingPrefix(x, b[i])));
+  if (a && typeof a === 'object') { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return J(ka) === J(kb) && ka.every((k) => typingPrefix(a[k], b[k])); }
+  return a === b;
+};
+const nothingToDraw = (e) => !e.body || (e.body.k === 'md' && e.body.blocks.length === 0);
+const PREFIX_REPLIES = [
+  ['a %% reply (type, words, metric rows, a takeaway, actions)', '', RUN],
+  ['a reply with a pipe table', '', 'Here is the week:\n\n| Lift | Sets | Load |\n|---|:---:|---|\n| Squat | 3 | 225 |\n| Bench | 3 | 165 |\n\nKeep both there.'],
+  ['a plain reply (a % inside a line is words)', '', 'Your easy runs held 5:30 per km, about 5% faster than last month.\n\nKeep the long run where it is and add one stride session.'],
+  // the first round's words end on a whole marker line (its round ended there): drawn from the second round's start
+  ['the second round of a %% reply, under a first round that ended on a marker line', '%%type: Strength review\n%%metric: SQUAT | 225 | vs 225 | 0 | plain', 'Bench moved up.\n%%metric: BENCH | 165 | vs 160 | +5 | good\n%%takeaway: Hold the squat one more week.'],
+];
+serial('the live text at every prefix: a %% reply, a pipe table, plain words and a second round: no marker line or separator row before its newline, the eyebrow whole from the first push, a typing prefix of the finished reply, never back to nothing, plain words never held', async () => {
+  const app = await pageBoot('coach63');
+  try {
+    await ready(app);
+    const bad = [];   // the first break of each reply, so a failing run names every reply that breaks
+    for (const [label, total, full] of PREFIX_REPLIES) {
+      const check = (ok, what) => { if (!ok) throw new Error(what); };
+      const out = await ev(app, (a) => {
+        const T = { gen: _coachGen, rid: 'm900.t', at: 1, total: a.total, cont: false, texts: [] };
+        const day = _coachLastDay(), whole = (a.total ? a.total + '\n\n' : '') + a.full;
+        const fin = _coachMsgModel({ role: 'assistant', content: whole.trim(), at: 1, _mid: 'm900.t' }, day, true);
+        const raw = [], live = [];
+        for (let n = 0; n <= a.full.length; n++) {
+          const p = a.full.slice(0, n);
+          T.texts = p ? [p] : [];
+          live.push(_fpLiveEntry(T));
+          raw.push(_coachMsgModel({ role: 'assistant', content: ((a.total ? a.total + '\n\n' : '') + p).trim(), at: 1, _mid: 'm900.t' }, day, true));
+        }
+        // a done: the attempt's text blocks are whole (the page marks the turn so), and the reply is drawn as it lands
+        T.texts = [a.full]; T.whole = true;
+        return { fin, live, raw, done: _fpLiveEntry(T) };
+      }, { total, full });
+      const tag = label + ': ';
+      let seen = false;
+      try {
+        out.live.forEach((e, n) => {
+          const at = ' at ' + n + ' ' + J(full.slice(Math.max(0, n - 24), n)) + ': ' + J([e.eyebrow, e.body]);
+          if (nothingToDraw(e)) { check(!seen, tag + 'never back to nothing once it showed something' + at); return; }
+          seen = true;
+          check(e.id === out.fin.id && e.role === 'assistant' && e.at === out.fin.at && e.day === out.fin.day, tag + 'the reply\'s own id, time and day' + at);
+          check(e.eyebrow === out.fin.eyebrow, tag + 'the eyebrow is the finished reply\'s, whole (' + J(out.fin.eyebrow) + ')' + at);
+          check(typingPrefix(e.body, out.fin.body), tag + 'what the chat is sent is the finished reply as it types (no marker text, no half-made row)' + at);
+        });
+        check(seen && J(out.done) === J(out.fin), tag + 'at the done the live entry is the finished reply\'s own: ' + firstDiff(J(out.done), J(out.fin)));
+        if (label.startsWith('a plain')) check(out.live.every((e, n) => J(e) === J(out.raw[n])), tag + 'a % inside a line holds nothing: every prefix as written');
+      } catch (e) { bad.push(e.message); }
+    }
+    assert(bad.length === 0, bad.length + ' of ' + PREFIX_REPLIES.length + ' replies break the contract:\n    ' + bad.join('\n    '));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
@@ -892,6 +966,40 @@ serial('Stop before any words keeps no reply: a stream that has answered nothing
   }
 });
 
+// chatui-1: a marker line still being written is held back from the chat, so a Stop over it keeps what the chat showed.
+serial('Stop while a %% line is still being written keeps what the chat showed: the reply cut short ends before that line (its model entry the last live push), and over a half-written %%type line alone no reply is kept', async () => {
+  const HALF = '%%type: Run analysis\nGood session.\n%%metric: PACE | 8:07 | vs 8:15 goal | -8s | good\nMore words.';
+  for (const [label, chunk, shown] of [['a half-written metric line', 41, '%%type: Run analysis\nGood session.'], ['a half-written type line', 15, '']]) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = ' + J({ chunk, delay: 30, hang: 1 }) + ';' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text(HALF)])]);
+      await openChat(app);
+      await send(app, 'How was my run?', 'h1');
+      await typing(app, 1);
+      await app.page.waitForTimeout(120);
+      const st = await stopNow(app);
+      await app.page.waitForTimeout(200);
+      const o = await afterStop(app, st.t0);
+      const tag = label + ': ';
+      assert(st.a && st.a.ok === true && st.liveText === HALF.slice(0, chunk), tag + 'coach.stop took with the words so far ending in the half-written line: ' + J(st));
+      const t = turnOf(o.P), lives = t.lives;
+      if (!shown) {
+        assert(o.msgs.length === 2 && isNote(o.msgs[1], STOPPED) && !o.msgs.some((x) => x._partial) && o.stored.indexOf('_partial') < 0,
+          tag + 'nothing was shown, so no reply is kept: the owner\'s words and Stopped.: ' + J(o.msgs));
+        assert(lives.every((p) => p[2].body.k === 'md' && p[2].body.blocks.length === 0), tag + 'the chat was sent nothing to draw: ' + J(lives.map((p) => p[2].body)));
+      } else {
+        const part = o.msgs[1];
+        assert(o.msgs.length === 3 && part._partial === 1 && part.content === shown && isNote(o.msgs[2], STOPPED), tag + 'the reply cut short is the words the chat showed, without the half-written line: ' + J(o.msgs));
+        assert(JSON.parse(o.stored)[1].content === shown, tag + 'stored so: ' + J(JSON.parse(o.stored)[1]));
+        const m = t.landing && t.landing[2], last = lives[lives.length - 1][2];
+        assert(m && J(m.messages[1]) === J(last) && J(last).indexOf('%') < 0, tag + 'its model entry is the last live push, with no marker text: ' + firstDiff(J(m && m.messages[1]), J(last)));
+      }
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
 serial('Stop after a tool round (tabs63): the words of both rounds stay as the reply cut short, without pills; the tool rides in the note (Stopped. Changes made before the stop are kept:), which offers no Try again; the change stays applied', async () => {
   const app = await pageBoot('tabs63', { init: 'window.__fpShellStream = [{ chunk: 0 }, { chunk: 40, delay: 150, hang: 4 }];' });
   try {
@@ -969,6 +1077,45 @@ serial('Clear chat under a reply that is typing: one coachCancel after the gener
     const o2 = await afterStop(app, st.t0);
     assert(o2.msgs.length === 2 && o2.msgs[1].content === 'Fresh start.' && o2.streams.length === 2 && o2.streams[1].final && !o2.streams[1].cancelled && o2.cancels.length === 1 && o2.latch === '',
       'the next turn streams and lands: ' + J([o2.msgs, o2.streams, o2.cancels.length, o2.latch]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// privacy-6: the last live push's JSON (the reply's words) is the page's only copy of it outside the conversation; it
+// goes when its turn ends, at Stop and at Clear chat, so a cleared chat leaves none of its words in the page.
+serial('the last live push\'s JSON is not kept after its turn: gone once the reply lands, at Stop and at Clear chat (the words with it), and the next turn types as usual', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150 }, { chunk: 40, delay: 150, hang: 5 }, { chunk: 40, delay: 150, hang: 5 }, { chunk: 40, delay: 20 }];' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    const held = () => ev(app, (w) => ({ sent: _fpStream.sent, words: JSON.stringify(_fpStream).indexOf(w) >= 0 }), LONG.slice(0, 30));
+    const cases = [];
+    // (1) a reply that lands
+    await send(app, 'How was my week?', 'k1');
+    await typing(app, 2);
+    await app.page.waitForFunction(() => coachLoading && !!_fpStream.sent, null, { timeout: 5000 });   // its live push is a frame later
+    const mid = await held();
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    cases.push(['landed', await held()]);
+    // (2) Stop, (3) Clear chat, each under live words
+    for (const [how, k] of [['stop', 1], ['clear', 2]]) {
+      await send(app, 'Again: how was my week?', 'k' + (k + 1));
+      await typing(app, 3, k);
+      await stopNow(app, how);
+      await app.page.waitForTimeout(250);
+      cases.push([how, await held()]);
+    }
+    assert(mid.sent && mid.words, 'while the reply types the page holds its last live push (the chat\'s dedupe): ' + J(mid).slice(0, 200));
+    assert(cases.every(([, h]) => h.sent === '' && !h.words), 'after the turn none of it is held: ' + J(cases.map(([w, h]) => [w, h.sent.slice(0, 80), h.words])));
+    // the next turn still types out
+    const n0 = (await stream(app)).lives;
+    await send(app, 'Last one: how was my week?', 'k4');
+    await landed(app);
+    await app.page.waitForTimeout(250);
+    const s = await stream(app);
+    assert(s.calls === 4 && s.lives - n0 >= 3, 'the next turn streamed and typed out: ' + J([s.calls, s.lives - n0]));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261125-1"/>
+<meta name="build" content="20261130-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -18772,7 +18772,7 @@ function clearCoachHistory(){
   // turn still awaiting fetch would later append its reply (and run its
   // tool calls) into the freshly cleared or intake conversation.
   _coachGen++;
-  _fpStreamCancel(); _fpStream.turn=null;   // a streamed attempt ends at once (after the generation moved)
+  _fpStreamCancel(); _fpStream.turn=null; _fpStream.sent='';   // a streamed attempt ends at once (after the generation moved), its live words with it
   coachLoading=false; _runningTools=[]; _streamingTool=null;
   coachMessages=[];streamingContent='';
   lsDel('kt_coach_msgs');
@@ -20405,6 +20405,23 @@ function _fpLiveJoin(total, texts, cont){
   return t;
 }
 function _fpLiveText(T){ return T ? _fpLiveJoin(T.total, T.texts, T.cont) : ''; }
+// The live text as the chat is sent it (final review chatui-1): while the attempt is still writing, a last line that has
+// not ended is held back when it starts with "%" (a %% marker before its newline: the chat would show its raw text, or
+// a block it is not yet) or is a table's separator row being written (pipes, dashes, colons under a table row: one step
+// of it reads as a row "-"), until its newline comes. The earlier rounds' text is whole (a round that carries on a
+// reply cut at max_tokens is glued onto its last line, so that line is not), and so are a done's text blocks
+// (T.whole). Stop keeps this text: the reply cut short is what the chat showed.
+function _fpLiveShown(T){
+  var t=_fpLiveText(T);
+  if(!T || T.whole) return t;
+  var open=!!T.cont;
+  for(var k=0; !open && T.texts && k<T.texts.length; k++) if(typeof T.texts[k]==='string' && T.texts[k]) open=true;
+  if(!open) return t;
+  var i=t.lastIndexOf('\n'), last=t.slice(i+1);
+  if(/^\s*%/.test(last)) return t.slice(0, i+1);
+  if(i>=0 && /^\s*\|[\s|:-]*$/.test(last) && /^\s*\|/.test(t.slice(t.lastIndexOf('\n', i-1)+1, i))) return t.slice(0, i+1);
+  return t;
+}
 // The live text changed (a live answer, a retraction, the done's own text blocks): the native chat's live row follows
 // (_fpLiveSoon, below the coach model).
 function _fpLiveSet(T, now){
@@ -20436,7 +20453,7 @@ function _coachFetch(url, init, ctx){
   var T=_fpStream.turn, own=!!(ctx.stream && T && T.gen===ctx.gen && ctx.gen===_coachGen);
   // Every attempt of a streaming turn starts from the earlier rounds' text: one that takes fetch too (the document
   // fell back during the turn), so the live row, and a Stop, hold every round's words so far.
-  if(own){ T.total=String(ctx.total||''); T.cont=!!ctx.carry; T.texts=[]; }
+  if(own){ T.total=String(ctx.total||''); T.cont=!!ctx.carry; T.texts=[]; T.whole=false; }
   if(!own || !_fpStreamOn()){ if(own && (_fpStream.sent || _fpLiveText(T).trim())) _fpLiveSet(T); return plain(); }
   var P=_fpPlugin(), id='a'+(++_fpStream.seq)+'.'+_fpBoot;
   var att={id:id, gen:ctx.gen, seq:-1, live:false, end:false, stop:false};
@@ -20486,7 +20503,7 @@ function _coachFetch(url, init, ctx){
           res._fpStream=true;   // a stream-path 200 whose body cannot be read counts as incomplete (the loop's body read)
           if(st===200){
             // the reply's own text blocks: the live text the round lands with, whatever live answer came last
-            if(mine()){ try{ var d=JSON.parse(body); if(d && Array.isArray(d.content)){ T.texts=d.content.filter(function(b){ return b && b.type==='text' && typeof b.text==='string'; }).map(function(b){ return b.text; }); _fpLiveSet(T, true); } }catch(e){} }
+            if(mine()){ try{ var d=JSON.parse(body); if(d && Array.isArray(d.content)){ T.texts=d.content.filter(function(b){ return b && b.type==='text' && typeof b.text==='string'; }).map(function(b){ return b.text; }); T.whole=d.stop_reason!=='max_tokens'; _fpLiveSet(T, true); } }catch(e){} }
           } else retract();
           resolve(res);
           return;
@@ -20590,7 +20607,7 @@ async function runCoachTurn(systemPrompt,model,maxTok){
   // and the one that lands. Every other turn is today's.
   var _stream=_fpStreamOn() && _fpWant('coach');
   var _ft=null;
-  if(_stream){ _midSeq=(_midSeq|0)+1; _ft={gen:myGen, rid:'m'+_midSeq+'.'+(_midTag||'m0'), at:0, total:'', cont:false, texts:[]}; }
+  if(_stream){ _midSeq=(_midSeq|0)+1; _ft={gen:myGen, rid:'m'+_midSeq+'.'+(_midTag||'m0'), at:0, total:'', cont:false, texts:[], whole:false}; }
   _fpStream.turn=_ft; _fpStream.sent='';
 
   // Promise.race-based timeout. iOS PWA WKWebView is known to drop
@@ -20789,7 +20806,7 @@ async function runCoachTurn(systemPrompt,model,maxTok){
     if(_ft && _fpStream.turn===_ft){ if(_ft.at) _reply.at=_ft.at; _reply._mid=_ft.rid; }
     _pushCoach(_reply);
   }
-  if(_ft && _fpStream.turn===_ft){ _fpStream.turn=null; if(typeof _fpLiveCancel==='function') _fpLiveCancel(); }   // the reply has landed: no live push after it
+  if(_ft && _fpStream.turn===_ft){ _fpStream.turn=null; _fpStream.sent=''; if(typeof _fpLiveCancel==='function') _fpLiveCancel(); }   // the reply has landed: no live push after it, and its last one is not kept
   if(!_reply && !hadError){
     // A reply with no text and no tools (refusal, thinking-only, cap hit on a
     // tool result) used to commit content:'' — invisible in the chat, and the
@@ -21823,10 +21840,10 @@ function coachStop(){
   if(!coachLoading) return;
   _coachGen++;
   var T=_fpStream.turn;
-  _fpStreamCancel(); _fpStream.turn=null;
+  _fpStreamCancel(); _fpStream.turn=null; _fpStream.sent='';
   coachLoading=false;
   streamingContent='';
-  var part=T ? _fpLiveText(T).trim() : '';
+  var part=T ? _fpLiveShown(T).trim() : '';   // what the chat showed (a marker line still being written is not kept)
   if(part){ var pm={role:'assistant', content:part, _partial:1}; if(T.at) pm.at=T.at; pm._mid=T.rid; _pushCoach(pm); }
   var hadTools=_runningTools.length>0;
   if(hadTools){
@@ -25916,7 +25933,7 @@ function _coachModel(){
 // reply has landed (the turn is cleared at its commit); at a done the reply's own text goes at once (_fpLiveSet).
 function _fpLiveTurn(){ var T=_fpStream && _fpStream.turn; return (T && T.gen===_coachGen && coachLoading) ? T : null; }
 function _fpLiveEntry(T){
-  return _coachMsgModel({role:'assistant', content:_fpLiveText(T).trim(), at:T.at||null, _mid:T.rid}, _coachLastDay(), true);
+  return _coachMsgModel({role:'assistant', content:_fpLiveShown(T).trim(), at:T.at||null, _mid:T.rid}, _coachLastDay(), true);
 }
 function _fpLiveCancel(){
   if(_fpStream.raf!==null){ try{ cancelAnimationFrame(_fpStream.raf); }catch(e){} _fpStream.raf=null; }
