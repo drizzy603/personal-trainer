@@ -82,10 +82,25 @@ screen on: its binary has the chat, which the mock's policy keeps off, as the pu
 chat). Build 61's, each `JSON.parse` of contract 2.1's canonical string (the strings FPCore's
 ContractTests hold): `'inert61'` (classic root, nothing native), `'coach61'` (classic root, 60's
 overlay chat), `'tabs'` (tab root, everything on) and `'tabsWeb'` (tab root, the native Coach tab
-off). A flag object works too. `SHELL_METHODS` (exported) is what each binary registers on TrovoShell:
-`'60'` the 11 of today, `'61'` contract 3.1's 14 (its first 11 are 60's); a flag whose `binary` names
-`tabs` gets the 61 list, any other the 60 list, and `opts.shellMethods` overrides either (a 60
-TrovoShell under a 61 flag).
+off). Build 63's (typing replies, DESIGN section 2), each `JSON.parse` of `CANONICAL_63` (exported; keys
+sorted as FPCore serializes a flag): `'coach63'` (61's `coach61` with `features: ['stream']` and shell `'63'`:
+the classic root with the overlay chat and typing replies), `'tabs63'` (61's `tabs` likewise: the tab
+root, everything on, typing replies) and `'off63'` (63's binary with typing replies off by the policy
+file, a stream verdict or no transport: `coach61`'s screens under shell `'63'`, no `features`):
+
+```
+coach63 {"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"screens":["coach"],"shell":"63","v":1}
+tabs63  {"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"63","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+off63   {"binary":["coach","coachHome","tabs"],"min":1,"screens":["coach"],"shell":"63","v":1}
+```
+
+A flag object works too. `SHELL_METHODS` (exported) is what each binary registers on TrovoShell:
+`'60'` the 11 of today, `'61'` contract 3.1's 14 (its first 11 are 60's), `'63'` 61's 14 then
+`coachFetch`, `coachCancel` and `coachLive` (62 added none). The rule (`boot`, `is63` and `is61`): a flag
+that lists `features` (empty or not) or names a shell of 63 or later gets the 63 list; else one whose
+`binary` names `tabs` the 61 list; any other the 60 list. `opts.shellMethods` overrides it (a 60
+TrovoShell under a 61 flag, 61's under a 63 flag). `FP_SHELL_INERT=1` stays `'inert61'` (61 and 62
+phones run a 63 page by OTA before they install 63).
 
 **The five modes.** `FP_SHELL_INERT` runs every native boot that names no shell under an inert flag:
 `1` is `'inert61'` (the newest installable one), `60` is build 60's `'inert'`; `''` or `0` none;
@@ -155,13 +170,59 @@ flags it models the shell (contract 2-4, 8, 10.3, 15.3):
   WebKit's sessionStorage while the scene lived is the page's marks (`fp_tab`, `fp_chat`, `fp_seen`) removed
   with `__fpShellMock` kept, then a reload.
 
+**Build 63's mock** (typing replies; the full rules are the comment above `shellMock` in
+`tests/lib/harness.js`):
+- **Every call's options** are checked against `intents.json`'s `messages[].args` for its method (each arg
+  there of its type, an optional one left out or present, no other key; Capacitor sends `{}` for no
+  options). A misfit is recorded in `__fpShell.badArgs` and, under a 63 flag, in the scene's
+  sessionStorage `__fpShellFaults` (`{bad, cb}`), which `close()` reads: a boot under a 63 flag throws at
+  close on a misfit or on a `coachFetch` callback that threw (`__fpShell.cbErrors`; Capacitor swallows
+  such a throw), unless it passed `opts.shellArgs: 'allow'`. The misfit is still answered as Swift
+  answers it: `coachFetch` with a final `{t:'fail', reason:'refused', code:'bad'}`, `coachCancel`
+  `{ok:true, known:false}`, `coachLive` `{ok:true}`.
+- **`coachFetch`** is a callback method, as Capacitor's `CAPPluginReturnCallback` builds one:
+  `coachFetch(options, cb)` returns a callback id at once and answers only through `cb(data)` or
+  `cb(null, err)`, each answer in a task of its own (no JavaScript timer, so a paused Playwright clock does
+  not hold them; a knob's delay is a timer and is held), never again after its final answer. It records
+  the call with `x-api-key` redacted (`'[redacted]'`), calls the page's current `window.fetch` with the
+  url, headers and body it was given (a spec's stub answers, as the stand-in Messages API does) and
+  answers as Swift does: a 200 JSON reply's non-empty text blocks so far as live answers
+  `{t:'live', id, seq, texts}`, then `{t:'done', id, status, headers, body}` (headers: content-type,
+  retry-after and request-id as the reply carried them; body: the reply as it came); any other status a
+  done with its body as is; a fetch that throws `{t:'fail', reason:'network'}`. An attempt whose live
+  text showed ends in Swift's order: a retraction (`texts: []`, the next seq), then the final in the next
+  task. `coachCancel({id})` answers `{ok:true, known}` and ends that attempt with `{t:'fail',
+  reason:'cancelled'}`; `coachLive({boot, rev, json})` answers `{ok:true}`. `__fpShell.refuse.coachFetch`
+  (a spec's message) answers `cb(null, err)`, as the plugin's reject; `__fpShell.refuse[name]` rejects any
+  other method. `__fpShell.streams` holds each attempt (`{n, id, cbid, options, keyed, fetched, planned,
+  answers: [[t, answer, at]], cancelled, final}`), `__fpShell.lives()` the `coachLive` payloads parsed,
+  `__fpShell.open()` the attempts still open.
+- **`status()`** under a 63 binary lists `features: [{name:'stream', on, why?, canReset}]`: on iff the
+  flag has `stream`, else off `policy`; `__fpShellFeatures` (a spec's list) in its place. `reset
+  {screen:'stream'}` turns on only an entry off for `crashes` (a policy or unavailable off stays off).
+- **Knobs** (`opts.init`): `__fpShellStream` shapes each attempt: an object for every attempt, an array
+  (the attempt's place in this document, the last repeating) or a function `(n, options)` returning one.
+  Its keys (n counts live answers): `chunk` (characters a live step; 0 or none: one live answer per text
+  block, at its end), `delay` (ms between answers), `first` (before the first; default `delay`), `cut n`
+  (then `fail incomplete`), `error {after, status (529), type, message, retryAfter}` (an error event: a
+  done of that status), `hang n` (nothing more until a cancel; `true`: nothing at all), `refuse '<code>'`
+  (refused at once, nothing fetched), `reject {after, message}` (`cb(null, err)`), `fail {after, reason,
+  code}`, `background n` (then `fail background`; `true`: with the request out and nothing back, after
+  `first`), `late n` (live answers still on their way when a cancel comes), `onCancel '<reason>'` (the
+  final a cancel gets, in place of `cancelled`), `retract n` (D3: then `texts: []` and the done), `bad
+  {after, answer}` (a malformed answer, then nothing), `noId` (answers without `id`), `body` (the done's
+  body in place of the reply's). `__fpShellFeatures` is `status().features` in place of the flag's;
+  `__fpShellIOS` below 18 is the stream off `os` (see the knobs above). `__fpShellFaults` is not a knob: it
+  is the sessionStorage key where the misfits wait for `close()`.
+
 **Boot options** for build 61: `opts.html` (another page text served as `/index.html`: a string or a
 function of the page's own, such as an OTA switch or a page whose main script throws), `BASE_PAGE()`
 (91708ae's `index.html` through `git show`, pinned for good: the page before the tabs half; CI checks
 out with `fetch-depth: 0`), `opts.clock` (`{time}`: Playwright's clock installed before the page loads,
 for the 16 s failsafe), `opts.shellMethods`, and `opts.pageErrors`: under a 61 flag `close()` throws
 when the page threw, unless the boot passed `pageErrors: 'allow'` (an error only tabs mode throws could
-stop a 61 phone's boot before the OTA confirm, and the breaker would reject the staged page for good).
+stop a 61 phone's boot before the OTA confirm, and the breaker would reject the staged page for good). Build
+63 adds `opts.shellArgs` (`'allow'`: see the mock above).
 
 **Both at once.** `STORE=shadow FP_SHELL_INERT=1 ./tests/run.sh` is build 61 with no native screen
 up: every document starts with the native copy in shadow, and every native boot runs under the
