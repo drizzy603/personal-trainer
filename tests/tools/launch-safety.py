@@ -11,6 +11,10 @@ key the container holds (the probe's, or a canary) to api.anthropic.com. This re
   python3 tests/tools/launch-safety.py               # exit 0 when every launch passes; 1 names each that does not
   python3 tests/tools/launch-safety.py --self-test   # the reader on made-up sources
 
+It also holds that SharedURLCache.app.atLaunch() is the first statement of AppDelegate's didFinishLaunching (build 63, F2:
+the shared URL cache keeps nothing, the page's requests and their key included, only when no URLSession exists before it;
+comments may come first, nothing else, not even a #if), and fails the run otherwise.
+
 The fence: -fpOffline's Debug document-start script (FPHost StoreAttach.swift, DebugOptions) refuses every page fetch to
 an absolute http(s) URL whose host is not the loopback (127.0.0.1 or localhost), so the page's own coach calls (the
 morning card at boot, the one-shots) under a launch with -fpOffline and no -fpApiBase never leave the Mac either. This
@@ -474,6 +478,70 @@ def fence(root=REPO):
     return fence_check(src)
 
 
+# ── atLaunch first (host-2) ─────────────────────────────────────────────────────────────────────────────────────────
+# Build 63 (F2): CapacitorHttp sends the page's requests on URLSession.shared, whose cache kept each one on disk, its x-api-key
+# and body included. SharedURLCache.app.atLaunch() empties the shared cache and removes the old one's files, and it holds only
+# when it runs before any URLSession exists: as the first statement of AppDelegate's didFinishLaunching.
+
+APP_DELEGATE = os.path.join('ios', 'App', 'App', 'AppDelegate.swift')
+AT_LAUNCH = 'SharedURLCache.app.atLaunch()'
+
+
+def _skip_blank(src, i):
+    """The index of the first character at or after i that is neither white space nor inside a Swift comment."""
+    while i < len(src):
+        if src[i].isspace():
+            i += 1
+        elif src.startswith('//', i):
+            j = src.find('\n', i)
+            i = len(src) if j < 0 else j + 1
+        elif src.startswith('/*', i):
+            depth, i = 1, i + 2   # Swift block comments nest
+            while i < len(src) and depth:
+                if src.startswith('/*', i):
+                    depth, i = depth + 1, i + 2
+                elif src.startswith('*/', i):
+                    depth, i = depth - 1, i + 2
+                else:
+                    i += 1
+        else:
+            break
+    return i
+
+
+def at_launch_check(src):
+    """(ok, line): whether AT_LAUNCH is the first statement of `application(_:didFinishLaunchingWithOptions:)` in this Swift
+    source (comments and white space before it allowed; nothing else, not even a #if), and a line saying what was read."""
+    m = re.search(r'func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*didFinishLaunchingWithOptions\b', src)
+    if not m:
+        return False, 'no application(_:didFinishLaunchingWithOptions:) in %s' % APP_DELEGATE
+    brace = src.find('{', m.end())
+    if brace < 0:
+        return False, 'didFinishLaunching has no body'
+    i = _skip_blank(src, brace + 1)
+    end = len(src)
+    for stop in ('\n', ';'):
+        j = src.find(stop, i)
+        if 0 <= j < end:
+            end = j
+    stmt = src[i:end].strip()
+    line = src.count('\n', 0, i) + 1
+    if stmt == AT_LAUNCH:
+        return True, '%s is didFinishLaunching\'s first statement (%s:%d): the shared URL cache keeps nothing before any URLSession exists' % (
+            AT_LAUNCH, APP_DELEGATE, line)
+    return False, 'didFinishLaunching\'s first statement is `%s` (%s:%d), not %s: a URLSession made before it would keep the page\'s ' \
+                  'requests, the key included, in the shared cache on disk' % (stmt[:120], APP_DELEGATE, line, AT_LAUNCH)
+
+
+def at_launch(root=REPO):
+    try:
+        with open(os.path.join(root, APP_DELEGATE), encoding='utf-8') as f:
+            src = f.read()
+    except OSError as e:
+        return False, 'cannot read %s (%s)' % (APP_DELEGATE, e.strerror)
+    return at_launch_check(src)
+
+
 # ── the check ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def sites(root=REPO, globs=GLOBS):
@@ -561,6 +629,10 @@ def run():
         print('fence: ' + ln)
     print('fence: %s' % ("-fpOffline's script refuses every page fetch to an absolute http(s) URL off the loopback: the page's own "
                           "fetch is fenced under every launch with -fpOffline" if fenced else 'FAIL: ' + fails[-1]))
+    first, aline = at_launch()
+    print('atLaunch: %s' % (aline if first else 'FAIL: ' + aline))
+    if not first:
+        fails.append('atLaunch: ' + aline)
     app = [r for r in rows if r[1] in ('ok', 'exempt', 'FAIL')]
     print('launch-safety: %d launch sites read (%d of the phone app: %d ok, %d exempt, %d failing; %d of other apps, %d doors); '
           'the fence %s%s' % (
@@ -790,6 +862,51 @@ def drill_method(c):
     pages_late = real.replace(PAGES_RULE + ' ', '').replace('return f.apply(this, arguments);', PAGES_RULE + ' return f.apply(this, arguments);')
     ok, lines = fence_check(swift([pages_late]))
     case('the GitHub Pages rule must come first', pages_late != real and not ok and any('not first' in x for x in lines), lines)
+
+    # atLaunch first (host-2): SharedURLCache.app.atLaunch() is didFinishLaunching's first statement
+    chk, rd = globals().get('at_launch_check'), globals().get('at_launch')
+
+    def delegate(*body):
+        return ('import UIKit\n@main\nclass AppDelegate: UIResponder, UIApplicationDelegate {\n'
+                '    func application(_ application: UIApplication, willFinishLaunchingWithOptions launchOptions: '
+                '[UIApplication.LaunchOptionsKey: Any]?) -> Bool { return true }\n'
+                '    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: '
+                '[UIApplication.LaunchOptionsKey: Any]?) -> Bool {\n' + ''.join('        %s\n' % b for b in body) +
+                '        return true\n    }\n}\n')
+    first = 'SharedURLCache.app.atLaunch()'
+    notes = 'NotificationCenter.default.addObserver(self, selector: #selector(handleTimerEnd), name: .trovoTimerEnd, object: nil)'
+    for what, src, want in (
+            ('atLaunch first, after comments (the tree\'s shape) passes', delegate('// First (F2): the cache.', '/* a { brace } in a block comment */', first, notes), True),
+            ('another statement before atLaunch fails', delegate(notes, first), False),
+            ('a URLSession made before atLaunch fails', delegate('let s = URLSession.shared', first), False),
+            ('atLaunch under #if DEBUG first fails (a Release build would not run it first)', delegate('#if DEBUG', first, '#endif'), False),
+            ('atLaunch inside a closure first fails (not run as the first statement)', delegate('DispatchQueue.main.async { ' + first + ' }'), False),
+            ('atLaunch on another object fails', delegate('SharedURLCache.other.atLaunch()'), False),
+            ('no atLaunch at all fails', delegate(notes), False),
+            ('atLaunch first in another method (willFinish only) fails', delegate(notes).replace(
+                '{ return true }', '{ ' + first + '; return true }'), False),
+            ('two statements on one line, atLaunch second, fails', delegate('_ = 1; ' + first), False),
+            ('no didFinishLaunching at all fails', 'class AppDelegate {}\n', False)):
+        if chk is None:
+            case('the atLaunch reader: ' + what, False, 'no at_launch_check in launch-safety.py')
+            continue
+        ok, line = chk(src)
+        case('the atLaunch reader: ' + what, ok == want and bool(line), (ok, line))
+    if rd is None:
+        case('in this tree SharedURLCache.app.atLaunch() is AppDelegate\'s first statement at launch', False, 'no at_launch in launch-safety.py')
+    else:
+        ok, line = rd()
+        case('in this tree SharedURLCache.app.atLaunch() is AppDelegate\'s first statement at launch', ok, line)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, APP_DELEGATE)
+            os.makedirs(os.path.dirname(p))
+            with open(p, 'w') as f:
+                f.write(delegate(notes, first))
+            ok, line = rd(d)
+            case('a tree whose AppDelegate calls atLaunch second fails the run\'s reader, naming the first statement',
+                 not ok and 'NotificationCenter' in line, line)
+            ok, line = rd(os.path.join(d, 'nowhere'))
+            case('an AppDelegate that cannot be read fails', not ok, line)
     if bad:
         print('launch-safety self-test: %d of %d cases wrong' % (len(bad), n[0]))
         return 1
