@@ -223,7 +223,7 @@ public struct CoachChatView: View {
                     .onPreferenceChange(ChatScrollKey.self) { m in
                         MainActor.assumeIsolated { measured(m, viewport: g.size.height, proxy: proxy) }
                     }
-                    .onChange(of: landingKey) { old, new in land(proxy, from: old, to: new) }
+                    .onChange(of: landingKey) { old, new in land(proxy, from: old, to: new, viewport: g.size.height) }
                     // the keys coming up (or going), the composer's lines or photo, a turn of the phone change the scroll
                     // view's height: a reader at the end stays there, as the web's _chatAnchor holds the distance from the
                     // bottom (the default anchor sets only the first offset, so a chat a little taller than the space above
@@ -477,10 +477,11 @@ public struct CoachChatView: View {
     /// photo, the phone turned, Larger Text): the reader's place is carried into it once, from where it stood under the
     /// height it was judged in, before any measure is judged under the new one (`carried`): a reader at the end stays at
     /// it (what stood at the bottom edge goes to the new one, the reply's mark with it); anyone else keeps what they read
-    /// where it was. What lands under the reply in the same update is then the landing's rules' (F-H). Both the height's
-    /// onChange and the measure laid out with the new height call it; whichever SwiftUI runs first carries (every update
-    /// traced on iOS 27.0 ran the measure first, then `land`, then the height's onChange), and the other finds the place
-    /// carried. So neither the old offset that measure still shows nor the order of the two decides where the reader goes.
+    /// where it was. What lands under the reply in the same update is then the landing's rules' (F-H). The height's
+    /// onChange, the measure laid out with the new height and `land` all call it first; whichever SwiftUI runs first
+    /// carries (every update traced on iOS 27.0 ran the measure first, then `land`, then the height's onChange), and the
+    /// others find the place carried. So neither the old offset that measure still shows nor the order of the three
+    /// decides where the reader goes.
     private func carry(to viewport: CGFloat, proxy: ScrollViewProxy) {
         guard !options.unscrolled else { return }
         guard let last = watch.last else {
@@ -534,7 +535,12 @@ public struct CoachChatView: View {
     /// or a chip within the link's timeouts).
     static let pinWindow: TimeInterval = 5
 
-    private func land(_ proxy: ScrollViewProxy, from old: String, to new: String) {
+    /// The landing key changed: the reader's place is carried into the scroll view's height first (round F: the keys can
+    /// come up in the landing's update, and SwiftUI calls this before or after that update's measure and the height's
+    /// onChange), so the landing reads where the reader stands in that height, and its own scroll comes after the carry's
+    /// in every order.
+    private func land(_ proxy: ScrollViewProxy, from old: String, to new: String, viewport: CGFloat) {
+        if watch.last != nil { carry(to: viewport, proxy: proxy) }
         let pinned = Date() < pinnedUntil
         switch Self.landing(atEnd: atEnd, pinned: pinned, from: old, model: model, unscrolled: options.unscrolled,
                             lastLive: host.live?.lastID) {

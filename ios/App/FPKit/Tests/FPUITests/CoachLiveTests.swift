@@ -1602,6 +1602,20 @@ final class ChatLiveScrollTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(p.mark), try XCTUnwrap(live.mark), accuracy: 1, "\(p) after \(live)")
         XCTAssertEqual(p.fromEnd, live.fromEnd + 300, accuracy: 1, "\(p) after \(live)")
     }
+
+    /// A reply that was not written in view (no words showed while it was on its way: an answer that came whole) lands as
+    /// the keys come up, the reader at the end under Thinking: it lands as a reply always has (`.turn`, at its question),
+    /// so a short one ends above the composer. The landing reads the reader's place in the new height (`land` carries
+    /// first): read on the measure with the old offset, the reader looked scrolled away and the reply stayed under the keys.
+    func testAReplyThatWasNotWrittenInViewLandsAsAlwaysWhenTheKeysComeUp() async throws {
+        try await open()
+        let live = try place()
+        XCTAssertNil(store.lastLiveID, "no words showed")
+        let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(2))) { try keys(300) }
+        XCTAssertEqual(live.viewport - p.viewport, 300, accuracy: 1, "\(p) after \(live)")
+        XCTAssertEqual(p.endGap, 0, accuracy: 1, "a short reply that was not written in view ends above the composer: \(p) after \(live)")
+        XCTAssertEqual(p.fromEnd, 0, accuracy: 1, "\(p)")
+    }
 }
 #endif
 
