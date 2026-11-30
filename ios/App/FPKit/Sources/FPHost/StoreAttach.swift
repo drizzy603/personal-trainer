@@ -235,16 +235,8 @@ public final class StoreAttach: NSObject {
         binding = nil
         if let page { marker.begin(shell: shellBuild, page: page) }
         #if DEBUG
-        // The Debug document-start scripts (the -fpOffline fence first among them) go in before any check below can end
-        // the binding (host-1): a launch whose proxy check fails (-fpBreakProxy, native-store.py's proxy scenario, which
-        // launches with a key in WebKit) runs inside the fence too. They still land after Capacitor's own scripts and
-        // before the store's flag, and go in once per web view, however often install() meets it.
-        let documentScripts = webView.configuration.userContentController
-        for script in debug.documentStartScripts where !documentScripts.userScripts.contains(where: { $0.source == script }) {
-            documentScripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
+        addDebugScripts(to: webView)   // host-1: before any check below can end the binding (the -fpOffline fence first)
         #endif
-
         // KTUIProxy in front of Capacitor's delegate, then checked.
         guard let inner = webView.uiDelegate as? (NSObject & WKUIDelegate) else {
             verifyFailed(webView, "the web view has no UI delegate to stand in front of")
@@ -268,10 +260,7 @@ public final class StoreAttach: NSObject {
             return
         }
         #if DEBUG
-        if debug.facadeMissing {
-            verifyFailed(webView, "ktstore.js is missing from the FPStore bundle")
-            return
-        }
+        if debug.facadeMissing { return verifyFailed(webView, "ktstore.js is missing from the FPStore bundle") }
         #endif
         guard let facade = KTFacade.source() else {
             verifyFailed(webView, "ktstore.js is missing from the FPStore bundle")
@@ -974,6 +963,21 @@ struct DebugOptions {
                 Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { \
                 throw new DOMException('The operation is insecure.', 'SecurityError'); } });
                 """)
+        }
+    }
+}
+
+extension StoreAttach {
+    /// The Debug document-start scripts (`DebugOptions`, the -fpOffline fence first among them), put in by `install`
+    /// before any of its checks can end the binding (host-1): a launch whose proxy check fails (-fpBreakProxy, as
+    /// native-store.py's proxy scenario launches with a key in WebKit), whose web view has no UI delegate or whose
+    /// ktstore.js is missing still runs inside the fence. They land after Capacitor's own scripts and, on the bound path,
+    /// before the store's flag; once per web view, however often install() meets it. Here, after every line of the file
+    /// a Release build compiles, so moving them changed no Release byte (`MainActor.assumeIsolated` takes its line).
+    func addDebugScripts(to webView: WKWebView) {
+        let ucc = webView.configuration.userContentController
+        for script in debug.documentStartScripts where !ucc.userScripts.contains(where: { $0.source == script }) {
+            ucc.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
     }
 }
