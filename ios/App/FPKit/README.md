@@ -146,20 +146,24 @@ owner's recording run, R1, showed).
 | File | Holds |
 |---|---|
 | `SSEDecoder.swift` | Server-sent events from bytes as they arrive (wire-rules B): lines end at LF, CRLF or a lone CR (a CR that ends a chunk waits for a LF), strict UTF-8 per whole line (never U+FFFD), one leading space dropped, `data` lines joined with `\n`, comments, `id` and `retry` ignored; at the end an event still waiting for its blank line is dropped, except a `message_stop` whose data is one (a lost last blank line must not fail a whole message) |
-| `StreamAssembler.swift` | wire-rules C-H and N: message_start whole; blocks in index order; text and thinking joined as written; a signature replaced by its delta; a tool input buffered, read strictly at its stop and spliced as its deltas spelled it; redacted_thinking, fallback and unknown blocks whole; an unknown event, block or delta kept or ignored, never fatal; message_delta overwrites only the usage counters it carries (cumulative, never added); complete only after `message_stop`, which closes every block still open (DESIGN section 8 F-A, the real API's max_tokens cut inside a tool input: the tool input through the repair under max_tokens or model_context_window_exceeded, a text block kept, an unsigned thinking block left out; `closed` counts them for the log); empty text blocks left out; `model` the last fallback block's `to.model`; D3's re-issues (`fallback-after-output`, decided as the block starts, and `refusal-after-output`: "output" is any block but a fallback or an empty text block); the live text (`texts`: the text blocks so far, never thinking, signatures or tool input) |
+| `StreamAssembler.swift` | wire-rules C-H and N: message_start whole; blocks in index order; text and thinking joined as written; a signature replaced by its delta; a tool input buffered, read strictly at its stop and spliced as its deltas spelled it; redacted_thinking, fallback and unknown blocks whole; an unknown block or delta (or a delta that does not fit its block) and an unknown event whose data is a typed JSON object kept or ignored, never fatal, while an event (an unknown one included) whose data is not a typed JSON object ends the stream incomplete (wire-rules B8), as a protocol error does (a block out of order, a delta or stop for a block that is not open, a second message_start); message_delta overwrites only the usage counters it carries (cumulative, never added); complete only after `message_stop`, which closes every block still open (DESIGN section 8 F-A, the real API's max_tokens cut inside a tool input: the tool input through the repair under max_tokens or model_context_window_exceeded, a text block kept, an unsigned thinking block left out; `closed` counts them for the log); empty text blocks left out; `model` the last fallback block's `to.model`; D3's re-issues (`fallback-after-output`, decided as the block starts, and `refusal-after-output`: "output" is any block but a fallback or an empty text block, a thinking block included, F62 and F63); the live text (`texts`: the text blocks so far, never thinking, signatures or tool input) |
 | `StreamReader.swift` | One response as its bytes arrive (`StreamOutcome`): as-is (any status but 200, or a JSON 200), a message, an error event (the status it stands for, its data as the body), a re-issue, or incomplete (also past 32 MiB) |
 | `StreamRules.swift` | `CoachStream`: `responseKind` (the media type before `;`, trimmed and lowercased: `application/json` and `+json` as-is; every other 200, a missing type included, a stream), the error event's status table (wire-rules F), `streamingBody` (`"stream":true,` after the body's first `{`; nil, refused `bad`, for a body that is not an object whose first member follows its `{`, or that has a top-level `stream`), `repairedToolInput` (a cut tool input made whole as jiter's partial mode makes it) |
 | `StreamJSON.swift` | `RawJSON`: JSON kept as its source spelled it, so a spliced message carries the API's own bytes |
-| `CoachFetch.swift` | `CoachHeaders` (names lowercased, every printed form `•••`, `forNativeRequest` without the browser's opt-in header); `CoachFetchRequest` (lenient, every field optional) and `validated()` to a `CoachFetchCall` or `bad`; `CoachFetchCode` (`off`, `url`, `stale`, `offline`, `bad`); `CoachFetchAnswer` (`live`, `done`, `fail`; `Reason` network, incomplete, timeout, idle, cancelled, refused, background; `handedHeaders` content-type, retry-after, request-id); `urlRefusal` (the API's URL; in a Debug build only, inside `#if DEBUG`, the loopback's `/v1/messages` on any port, and `offline` for the API's URL under `-fpOffline`); `CoachLivePush`; `StreamFeature` (`minimumOS` 18; `Off` in its order `os`, `policy`, `crashes`, `unavailable`; the status entry, `canReset` for `crashes` only) |
+| `CoachFetch.swift` | `CoachHeaders` (names lowercased, every printed form `•••`, `forNativeRequest` without the browser's opt-in header); `CoachFetchRequest` (lenient, every field optional) and `validated()` to a `CoachFetchCall` or `bad`; `CoachFetchCode` (`off`, `url`, `stale`, `offline`, `bad`); `CoachFetchAnswer` (`live`, `done`, `fail`; `Reason` network, incomplete, timeout, idle, cancelled, refused, background; `handedHeaders` content-type, retry-after, request-id; every printed form is its `summary`, sizes only, never the reply's words); `urlRefusal` (the API's URL; in a Debug build only, inside `#if DEBUG`, the loopback's `/v1/messages` on any port, and `offline` for the API's URL under `-fpOffline`); `CoachLivePush` (every printed form its sizes, never `json`); `StreamFeature` (`minimumOS` 18; `Off` in its order `os`, `policy`, `crashes`, `unavailable`; the status entry, `canReset` for `crashes` only) |
 
 Elsewhere in FPCore: `PageMessage`'s three cases (read leniently, never a throw: the handler validates), `ShellFlag.features`
 (left out when empty, so every flag before 63's keeps its exact string), `CoachModel.liveId`, `Message(json:)` public
 (the live entry decodes as a message), `CrashMarker.Piece.stream` (`stream@<page> shell <n>`), `ScreenStatus`'s
 `features`, and intents.json's `{string}` arg type (coachFetch's headers).
 
-The fixtures, `Tests/FPCoreTests/Fixtures/stream/*.json` (79; `Fixtures/README.md` has the row): F01-F61 with their
-lettered variants and CT1-CT6 come from `python3 ios/App/FPKit/Tools/stream-fixtures.py` (`--check` exits 1 on drift):
-add or change one there, never by hand. The five `recorded-*` come only from `python3 -I
+The fixtures, `Tests/FPCoreTests/Fixtures/stream/*.json` (81; `Fixtures/README.md` has the row): F01-F63 with their
+lettered variants and CT1-CT6 (76) come from `python3 ios/App/FPKit/Tools/stream-fixtures.py` (`--check` exits 1 on
+drift): add or change one there, never by hand. F62 and F63 (the fix wave, core-1) hold D3's rule that a thinking block is
+output: a signed, stopped thinking block, then a fallback block (re-issued `fallback-after-output`) or `stop_reason`
+refusal (`refusal-after-output`); with thinking not counted they pass through, handing the page the declined model's
+signed thinking. `--check` also holds the five recorded fixtures to the SHA-256 pinned in the tool's `RECORDED` (core-5:
+one changed, missing or not pinned exits 1); a new recording updates `RECORDED` in the same commit. The five `recorded-*` come only from `python3 -I
 ios/App/FPKit/Tools/stream-recorded.py <the R1 folder>`, which reads the owner's recording run (kept outside the
 repository) and nothing but its response, chunk and message files, replaces every message id, tool_use id and thinking
 signature with a made-up value of the same length and alphabet, writes no header and checks its own reassembly against
@@ -170,7 +174,7 @@ every single point while that reads at most 48 MiB, else 48 MiB / n points, and 
 outcome; the recorded max_tokens cut as a message), `SSEDecoderTests`, `StreamRulesTests` (the media types, the error
 table, the splice, the repair, RawJSON) and `StreamFuzzTests` (random bytes, broken fixtures, deep nesting);
 `CoachFetchTests` (the 63 flag's canonical strings, which the harness's `CANONICAL_63` holds too, validation, no printed
-form with the key or the body, the URL rule, the answers' shapes, coachLive's entry, StreamFeature's order and status,
+form with the key or the body, the answers' and the live push's with the reply's words included, the URL rule, the answers' shapes, coachLive's entry, StreamFeature's order and status,
 the marker line); `ContractTests` (17 methods and the plugin's table).
 
 ## FPUI: the native Coach chat
@@ -380,7 +384,11 @@ the configuration's `protocolClasses` that fails a case on any request it was no
 `LoopbackServer`, a socket server on 127.0.0.1 inside the test file, for what only a real connection shows: the words
 coming as written and a cancel closing the connection, the redirect declined with no request at its target; a stream
 live then landing as the non-streamed message, non-200 and JSON 200 handed as they came, a cancel at once with nothing
-after, the total and idle timers on short injected values, D3's re-issue, coalescing, an error event (under both of the
+after, the total and idle timers on short injected values, D3's re-issue (one total timer through it: the attempt ends
+`timeout` at the total from its start, not from the re-issue; the stream stopped before its re-issue goes, not at the
+attempt's end), coalescing (no two live answers closer than `liveEvery` but a text block's stop; a text that came too soon
+after one, with nothing after it, brought by the trailing timer alone), each attempt's session keeping nothing whatever
+configuration it is given (no URL cache, cookie store or credential store, no cookies, every request from the network), an error event (under both of the
 loader's timings: the words before it shown, then taken back; or the whole stream in one read, nothing shown) and a cut
 stream,
 the background task's expiry before and after a response, a failure, bytes and the total timer after time in the
@@ -526,7 +534,9 @@ with its document and is never sent again, the new boot's snapshot is drawn at r
 chat's own Send taking a kept pick along (Cmd+Return, the Send button's path) and putting it back when refused, for
 the binding's composer on the bridge's folder (a scene's reconnect and a relaunch open on the same pick), and for a kept
 pick giving way to the page's photo on the bridge's model path, Send taking the page's photo to the page. Build 63's, in
-`CoachLiveTests.swift`: `CoachLiveTests` (15 cases: live entries by rev within the boot, shown only while the model names the id,
+`CoachLiveTests.swift`: `CoachLiveTests` (16 cases: live entries by rev within the boot, shown only while the model names the id, a %% reply's
+head (its eyebrow, no section yet) shown as content and only an empty body under the plain eyebrow taking the words back
+(the page's real shapes; chatui-1),
 `lastLiveID`'s life, the Stop freeze and its lift, only the live object publishing, `describe()` without the words, the
 live reply under the id it lands under, `.hold` at the landing, the growth rule and a second change judged where the
 first move left the view (`after`), `keep`'s arithmetic (what changed above the reply read
@@ -537,7 +547,7 @@ once, a reader at the end to the new bottom edge and back down as the keys go, a
 laid out with the new height and the old offset: a quiet landing still at the end, the cap's drop leaving the reply
 where the keys put it, PLAN CHANGES under a short reply brought in as far as its start stays and left below a read-on
 one, a pinned reader's jumped end, which the keep undoes, not taken for the end),
-the room held only under the reply that was written), `ChatLiveScrollTests` (43 cases in a real 390 × 844 window: the
+the room held only under the reply that was written), `ChatLiveScrollTests` (45 cases in a real 390 × 844 window: the
 growth rule following the end, then pinning the reply's start, never moving a reader who scrolled, the dots going at
 the landing moving no word, PLAN CHANGES landing under a short, a longer and
 a pinned typed reply, an idle conversation keeping its end in view, words taken back; and replies landing while the rows
@@ -556,7 +566,11 @@ a day divider added, with PLAN CHANGES under a short reply (its start stops at t
 card waits below), the composer gaining a line and a photo coming into it as a quiet reply lands, the keys alone after
 a quiet landing, a reader who scrolled up as the keys come up and as they go at the cap, a pinned reader as the
 composer gains a line at the cap, as the photo leaves the composer and as the keys go while PLAN CHANGES moves to the reply,
-and a reply not written in view landing as the keys come up (a guard that passes on the code before round F too)) and
+and a reply not written in view landing as the keys come up (a guard that passes on the code before round F too);
+and the fix wave's (chatui-2, L2): a reply longer than the screen that was not written in view landing at its question
+(the reply's mark under the question near the header, read against a calibration chat that writes its first line live,
+its end below the composer), with the keys coming up in its update and with nothing else, and the two-line form as the
+keys come up) and
 `LiveRenderTests`
 (both rooms: the live render and the landed one the same
 pixels down to where the dots start; `TEST_RUNNER_FPUI_SHOTS` writes `native/live/<room>-*.png`).
@@ -743,7 +757,7 @@ page does not wait on goes to a utility queue.
 
 | File | Holds |
 |---|---|
-| `StoreAttach.swift` | `StoreAttach.shared`: `install(webView:pageFolder:)` (from `capacitorDidLoad`) puts KTUIProxy in front of Capacitor's UI delegate and checks it is the delegate; only then does it add the facade's two document-start scripts (the flag, then `ktstore.js`, main frame only) and the async `ktStore` handler. At each document start (the facade's `hello`) the gate decides first: Storage's Native copy switch (`fp.store.off`), the policy file's `store.facade`, a store crash verdict for this (shell build, page build) pair, a launch after a document that never finished booting (`StoreGate`); off means hello is answered off without touching the store. Otherwise the store breaker is armed and the store answers; `bootDone` disarms it. The breaker and the crash verdicts are one record, `FPStore/breakers.json`, written atomically at every change before the page goes on (a copy in UserDefaults is read only when the file does not: UserDefaults reaches its disk later, through cfprefsd, and an app killed and installed again soon after came back to an older record there). Bound to the web view by weak reference: a newer web view takes over and the older one is detached (`sceneConnected`, `sceneDisconnected`). A checkpoint and the day's snapshot when the app goes to the background. `status()` is what Storage shows. From build 61 `firstFrameRoom()` gives SceneDelegate the first frame's room: the owner's `kt_theme` as the store holds it (`heavyweight` or `dark` exactly, read once inside the store's marker, nothing written), nil while the store is not ready, no page is bound or StoreGate is off for the page being served (the store may lag WebKit then). From build 63 its Debug `-fpOffline` script is also the offline fence (below). |
+| `StoreAttach.swift` | `StoreAttach.shared`: `install(webView:pageFolder:)` (from `capacitorDidLoad`) puts KTUIProxy in front of Capacitor's UI delegate and checks it is the delegate; only then does it add the facade's two document-start scripts (the flag, then `ktstore.js`, main frame only) and the async `ktStore` handler. A Debug build's own document-start scripts (`DebugOptions`, the `-fpOffline` fence first) go in before any of those checks, once per web view, so a launch whose check fails (`-fpBreakProxy`, no UI delegate, KTUIProxy not taking the delegate's place, `ktstore.js` missing) still runs inside the fence; on the bound path they stand after Capacitor's scripts and before the flag (host-1). At each document start (the facade's `hello`) the gate decides first: Storage's Native copy switch (`fp.store.off`), the policy file's `store.facade`, a store crash verdict for this (shell build, page build) pair, a launch after a document that never finished booting (`StoreGate`); off means hello is answered off without touching the store. Otherwise the store breaker is armed and the store answers; `bootDone` disarms it. The breaker and the crash verdicts are one record, `FPStore/breakers.json`, written atomically at every change before the page goes on (a copy in UserDefaults is read only when the file does not: UserDefaults reaches its disk later, through cfprefsd, and an app killed and installed again soon after came back to an older record there). Bound to the web view by weak reference: a newer web view takes over and the older one is detached (`sceneConnected`, `sceneDisconnected`). A checkpoint and the day's snapshot when the app goes to the background. `status()` is what Storage shows. From build 61 `firstFrameRoom()` gives SceneDelegate the first frame's room: the owner's `kt_theme` as the store holds it (`heavyweight` or `dark` exactly, read once inside the store's marker, nothing written), nil while the store is not ready, no page is bound or StoreGate is off for the page being served (the store may lag WebKit then). From build 63 its Debug `-fpOffline` script is also the offline fence (below). |
 | `KTUIProxy.swift` | The UI delegate proxy: forwards alert, confirm, prompt and createWebViewWith (and, through `responds(to:)`/`forwardingTarget(for:)`, every other method) to Capacitor's handler, so Capacitor's own synchronous prompts (the CapacitorHttp check) still work; answers a `\u0001KT1 ` prompt only from the main frame of a `capacitor://` page, and never forwards one (Capacitor would show it as an alert) |
 | `StoreMarker.swift` | The store's crash marker, `FPStore/store.marker`: a state byte set around every store operation with `pwrite` on a descriptor kept open, so a process that dies inside one leaves it set; the next launch turns the facade off for that pair (and leaves the store closed) until a new shell or page build, or the owner clears it |
 | `PolicyFetch.swift` | `FPPolicy.shared`: `policy.json` from GitHub Pages (beside build.txt) at launch (`start()`, from SceneDelegate's connection) and on foreground, at most every 15 minutes; posts `FPPolicy.changed` (native screens follow at once; the store reads `effective` at each document start). From build 61 the last good copy and the fetch stamps live in `Application Support/FPShell/policy-state.json`, written atomically and read first, with a copy in UserDefaults `fp.policy` (build 60 reads only this one) read only when the file does not; a file that could not be written while protected data is available is removed, so the next launch reads the copy. `fetchIfDue(force:done:)` serves About's "Check the switches now" (ShellBridge's `status {refresh: true}`) |
@@ -801,7 +815,9 @@ failure. Relative, `capacitor://`, `data:`, `blob:` and loopback URLs go to the 
 tool launch with the probe's key sent the page's own morning card to the real API, which answered 401.
 `OfflineFenceTests` runs the script in a WKWebView over a stand-in fetch (refused and passed URLs in all three forms, the
 refusal Capacitor's own `Exception` where a stand-in of Capacitor 8.3.1's is up, the passed arguments handed down whole,
-a stub on top), `StoreAttachTests.testTheOfflineScriptIsTheFence` holds its text, and `tests/tools/launch-safety.py` fails
+a stub on top), `StoreAttachTests.testTheOfflineScriptIsTheFence` holds its text,
+`StoreAttachTests.testTheOfflineFenceIsInEveryWebViewWhicheverCheckEndsTheBinding` holds it in the web view on each of
+install()'s four early returns and on the bound path (once, before the flag), and `tests/tools/launch-safety.py` fails
 without it. The fonts' network fallback (`@font-face` srcs on GitHub Pages, no key) is not a fetch and stays outside.
 
 **The shared URL cache** (build 63). CapacitorHttp sends the page's own requests on `URLSession.shared`, whose cache
