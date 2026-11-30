@@ -225,9 +225,10 @@ public struct CoachChatView: View {
                     }
                     .onChange(of: landingKey) { old, new in land(proxy, from: old, to: new, viewport: g.size.height) }
                     // the keys coming up (or going), the composer's lines or photo, Larger Text, a turn of an iPad (the
-                    // iPhone app is portrait only) change the scroll view's height: a reader at the end stays there, as the web's _chatAnchor holds the distance from the
-                    // bottom (the default anchor sets only the first offset, so a chat a little taller than the space above
-                    // the keys showed its top, the newest message under the composer). `carry` (round F), which the measure
+                    // iPhone app is portrait only) change the scroll view's height: a reader at the end stays there, as
+                    // the web's _chatAnchor holds the distance from the bottom (the default anchor sets only the first
+                    // offset, so a chat a little taller than the space above the keys showed its top, the newest message
+                    // under the composer). `carry` (round F), which the measure
                     // laid out with the new height runs too: whichever comes first carries the reader's place
                     .onChange(of: g.size.height) { _, height in carry(to: height, proxy: proxy) }
                 }
@@ -480,10 +481,10 @@ public struct CoachChatView: View {
     }
 
     /// The scroll view's height changed (round F: the keys came up or went, the composer gained or lost a line or its
-    /// photo, Larger Text, an iPad turned; the iPhone app is portrait only): the reader's place is carried into it once, from where it stood under the
-    /// height it was judged in, before any measure is judged under the new one (`carried`): a reader at the end stays at
-    /// it (what stood at the bottom edge goes to the new one, the reply's mark with it); anyone else keeps what they read
-    /// where it was. What lands under the reply in the same update is then the landing's rules' (F-H). The height's
+    /// photo, Larger Text, an iPad turned; the iPhone app is portrait only): the reader's place is carried into it once,
+    /// from where it stood under the height it was judged in, before any measure is judged under the new one (`carried`):
+    /// a reader at the end stays at it (what stood at the bottom edge goes to the new one, the reply's mark with it);
+    /// anyone else keeps what they read where it was. What lands under the reply in the same update is then the landing's rules' (F-H). The height's
     /// onChange, the measure laid out with the new height and `land` all call it first; whichever SwiftUI runs first
     /// carries (every update traced on iOS 27.0 ran the measure first, then `land`, then the height's onChange), and the
     /// others find the place carried. So neither the old offset that measure still shows nor the order of the three
@@ -546,8 +547,10 @@ public struct CoachChatView: View {
     /// before the height's onChange, but nothing in SwiftUI fixes that order), so its own scroll comes after the carry's
     /// in every order. What it reads of the reader is `atEnd`, which only a judged measure writes (`measured`); the carry
     /// moves `watch.last`, never `atEnd` (chatui-12, L3). In every order traced (round F's 49 updates; the fix wave's
-    /// non-typed landings, chatui-2) the landing's own measure has judged `atEnd` before this runs, on the place the
-    /// carry left; in a land-first order it would read the last measure's verdict from before the change, which the carry
+    /// landings of a long reply not written in view, with and without the keys, iOS 27.0 and 26.5, chatui-2) the
+    /// landing's own measure has judged `atEnd` before this runs, on the place the carry left (for a reply not written
+    /// in view the bottom anchor the landing model gives back has already kept the end at the bottom edge in that
+    /// measure, so a reader at the end is read as at it and the reply opens at its question); in a land-first order it would read the last measure's verdict from before the change, which the carry
     /// keeps for a reader at the end and for one who scrolled (only a reader the change itself brings within 80 pt of the
     /// end would be read as not at it).
     private func land(_ proxy: ScrollViewProxy, from old: String, to new: String, viewport: CGFloat) {
