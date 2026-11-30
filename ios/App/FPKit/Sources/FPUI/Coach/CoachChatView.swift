@@ -224,14 +224,12 @@ public struct CoachChatView: View {
                         MainActor.assumeIsolated { measured(m, viewport: g.size.height, proxy: proxy) }
                     }
                     .onChange(of: landingKey) { old, new in land(proxy, from: old, to: new) }
-                    // the keys coming up (or going) change the conversation's height: a reader at the end stays there,
-                    // as the web's _chatAnchor holds the distance from the bottom (the default anchor sets only the first
-                    // offset, so a chat a little taller than the space above the keys showed its top, the newest message
-                    // under the composer)
-                    .onChange(of: g.size.height) { _, _ in
-                        guard atEnd, !options.unscrolled else { return }
-                        proxy.scrollTo(Self.endID, anchor: .bottom)
-                    }
+                    // the keys coming up (or going), the composer's lines or photo, a turn of the phone change the scroll
+                    // view's height: a reader at the end stays there, as the web's _chatAnchor holds the distance from the
+                    // bottom (the default anchor sets only the first offset, so a chat a little taller than the space above
+                    // the keys showed its top, the newest message under the composer). `carry` (round F), which the measure
+                    // laid out with the new height runs too: whichever comes first carries the reader's place
+                    .onChange(of: g.size.height) { _, height in carry(to: height, proxy: proxy) }
                 }
             }
         }
@@ -392,7 +390,7 @@ public struct CoachChatView: View {
     /// The scroll view was measured (a layout, a scroll): where it stands is kept, and a change of the conversation's
     /// height while a reply is in flight, or while the reply written in view is held, moves it by `growth`. The landing's
     /// own measure, the first that carries its key, keeps the reply written in view where its top stood when the rows
-    /// above it changed with it (F3, `keep`) and judges the growth by what changed under it.
+    /// above it changed with it (F3, `keep`) and judges the growth by what changed under it (`judge`).
     ///
     /// The hold is the landing's own change's and nothing after it (round E): the key comes in the measure (the layout of
     /// the model that lands reports it with the conversation's height), so the landing reports even when nothing it
@@ -402,41 +400,108 @@ public struct CoachChatView: View {
     /// call SwiftUI makes as a separate action (after the landing's measure, or before a measure that update makes later,
     /// or only once a chat that was out of its window is back in it): a measure that carries the landed key can come only
     /// from a layout of the landed model.
+    ///
+    /// The scroll view's own height comes first (round F): a measure laid out with a new height (the keys came up as the
+    /// reply landed, the composer's photo came) is judged only once the reader's place is carried into that height
+    /// (`carry`), and against the place the carry left.
     private func measured(_ m: ChatScroll, viewport: CGFloat, proxy: ScrollViewProxy) {
         var now = m
         now.viewport = viewport
-        let before = watch.last
-        let key = m.key ?? landingKey, old = watch.key
-        watch.key = key
-        watch.last = now
         host.live?.scroll = now
-        // within 80 pt of the end, as the web's _chatAtEnd
-        let end = (now.end ?? 0) - viewport < 80
-        if end != atEnd { atEnd = end }
-        guard let before else { return }
-        var judged = before, stands = now
+        if watch.last != nil { carry(to: viewport, proxy: proxy) }
+        let key = m.key ?? landingKey
+        let j = Self.judge(before: watch.last, now: now, bringsEnd: watch.bringsEnd, old: watch.key, key: key, model: model,
+                           unscrolled: options.unscrolled, lastLive: host.live?.lastID)
+        watch.key = key
+        watch.bringsEnd = false
+        watch.last = j.last
+        switch j.scroll {
+        case .none: break
+        case .keep(let id): keepScroll(proxy, mark: id, as: j.last)
+        case .end: proxy.scrollTo(Self.endID, anchor: .bottom)
+        case .reply(let id): proxy.scrollTo(id, anchor: .top)
+        }
+        if j.atEnd != atEnd { atEnd = j.atEnd }
+    }
+
+    /// What a measure decides (`measured`'s rules as one pure step): the scroll it makes, where the chat leaves the scroll
+    /// view (`last`, which the next measure is judged against), and whether the reader is then at the end.
+    struct Judgement: Equatable {
+        enum Scroll: Equatable {
+            case none
+            /// The reply's mark back where it stood (F3, `keepAnchor`, at its place in `last`).
+            case keep(String)
+            case end
+            /// This mark to the top, as far as the conversation's end allows (the growth rule's `.reply`).
+            case reply(String)
+        }
+        var scroll: Scroll
+        var last: ChatScroll
+        var atEnd: Bool
+    }
+
+    /// `before` is the place the last measure or a carry left, `now` this measure (its viewport set), `old` the landing
+    /// key the last measure carried and `key` this one's. `bringsEnd`: a carry brought the end to a new bottom edge since
+    /// (round F), and this measure can be the layout from before that scroll (the old offset under the new height), so it
+    /// counts that scroll as made: the end where the carry put it. The reader is at the end within 80 pt of it, as the
+    /// web's _chatAtEnd, judged where this measure's own scroll leaves the scroll view (round F: never on the old offset a
+    /// measure still shows under a new height, nor on a row's jump the measure's own keep undoes).
+    static func judge(before: ChatScroll?, now: ChatScroll, bringsEnd: Bool, old: String?, key: String, model: CoachModel,
+                      unscrolled: Bool, lastLive: String?) -> Judgement {
+        let seen = bringsEnd ? after(.end, now: now) : now
+        func out(_ scroll: Judgement.Scroll, _ last: ChatScroll) -> Judgement {
+            Judgement(scroll: scroll, last: last, atEnd: (last.end ?? 0) - (last.viewport ?? 0) < 80)
+        }
+        guard let before else { return out(.none, seen) }
+        var judged = before, stands = seen
         var hold: (id: String, by: CGFloat)?
-        if let h = Self.landingHold(old: old, key: key, before: before, now: now, model: model, unscrolled: options.unscrolled,
-                                    lastLive: host.live?.lastID) {
+        if let h = landingHold(old: old, key: key, before: before, now: seen, model: model, unscrolled: unscrolled, lastLive: lastLive) {
             judged = h.judged
             stands = h.kept
             hold = (h.id, h.by)
         }
-        let move = Self.growth(loading: Self.grows(model: model, lastLive: host.live?.lastID), unscrolled: options.unscrolled,
-                               before: judged, now: stands)
+        let move = growth(loading: grows(model: model, lastLive: lastLive), unscrolled: unscrolled, before: judged, now: stands)
         switch move {
         case .stay:
-            guard let hold else { return }
-            if abs(hold.by) > 0.5 { keepScroll(proxy, mark: hold.id, as: stands) }
-            watch.last = stands
-            return
+            guard let hold else { return out(.none, seen) }
+            return out(abs(hold.by) > 0.5 ? .keep(hold.id) : .none, stands)
         case .end:
-            proxy.scrollTo(Self.endID, anchor: .bottom)
+            return out(.end, after(.end, now: stands))
         case .reply:
-            guard let id = host.live?.lastID else { return }
-            proxy.scrollTo("mark-reply-" + id, anchor: .top)
+            guard let id = lastLive else { return out(.none, seen) }
+            return out(.reply("mark-reply-" + id), after(.reply, now: stands))
         }
-        watch.last = Self.after(move, now: stands)
+    }
+
+    /// The scroll view's height changed (round F: the keys came up or went, the composer gained or lost a line or its
+    /// photo, the phone turned, Larger Text): the reader's place is carried into it once, from where it stood under the
+    /// height it was judged in, before any measure is judged under the new one (`carried`): a reader at the end stays at
+    /// it, the end scrolled to the new bottom edge; anyone else keeps what they read where it was. Both the height's
+    /// onChange and the measure laid out with the new height call it; whichever SwiftUI runs first carries (every update
+    /// traced on iOS 27.0 ran the measure first, then `land`, then the height's onChange), and the other finds the place
+    /// carried. So neither the old offset that measure still shows nor the order of the two decides where the reader goes.
+    private func carry(to viewport: CGFloat, proxy: ScrollViewProxy) {
+        guard !options.unscrolled else { return }
+        guard let last = watch.last else {
+            // nothing measured yet, nothing to carry: a reader at the end is kept there, as before round F
+            if atEnd { proxy.scrollTo(Self.endID, anchor: .bottom) }
+            return
+        }
+        guard let c = Self.carried(last, to: viewport, atEnd: atEnd) else { return }
+        if c.bringsEnd { proxy.scrollTo(Self.endID, anchor: .bottom) }
+        watch.last = c.place
+        watch.bringsEnd = c.bringsEnd
+    }
+
+    /// Where the reader stands once the scroll view is `viewport` tall (round F): nil when `last` was judged at that
+    /// height already; else `last` with the end at the new bottom edge for a reader at the end (`bringsEnd`: the scroll
+    /// that puts it there is made at the next layout, so the first measure judged after it counts it as made), or with
+    /// its top where it was for anyone else (the scroll view's top edge did not move).
+    static func carried(_ last: ChatScroll, to viewport: CGFloat, atEnd: Bool) -> (place: ChatScroll, bringsEnd: Bool)? {
+        guard let was = last.viewport, abs(was - viewport) > 0.5 else { return nil }
+        var place = last
+        place.viewport = viewport
+        return atEnd ? (after(.end, now: place), true) : (place, false)
     }
 
     /// The owner's own actions that ask for the conversation's end (the web chat scrolls to its end on each).
@@ -640,6 +705,9 @@ final class ScrollWatch {
     /// `last` is then still where the conversation stood before it; round E: the key is the measure's, so the landing's
     /// own measure, quiet or not, is the one that moves it on).
     var key: String?
+    /// A carry brought the end to a new bottom edge (round F, `CoachChatView.carry`): the next measure counts that scroll as
+    /// made.
+    var bringsEnd = false
 }
 
 /// The conversation's scroll anchors: it opens at its end, and while it is idle a change of its height under a reader at
