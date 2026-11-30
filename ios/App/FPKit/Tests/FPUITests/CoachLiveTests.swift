@@ -1660,11 +1660,13 @@ final class ChatLiveScrollTests: XCTestCase {
     }
 
     /// A reply that was not written in view (no words showed while it was on its way: an answer that came whole) lands as
-    /// the keys come up, the reader at the end under Thinking: it lands as a reply always has (`.turn`, at its question),
-    /// so a short one ends above the composer. A guard, not a fault's case: it passes at e53645d and 575146d alike, and
-    /// without `land`'s own carry too (every update traced ran the landing's measure, which carries, before `land`); it
-    /// holds that the carry leaves such a landing as it was.
+    /// the keys come up, the reader at the end under Thinking: it lands as a reply always has (`.turn`, at its question).
+    /// Round F's guard (it passed at e53645d and 575146d alike, and without `land`'s own carry too: every update traced ran
+    /// the landing's measure, which carries, before `land`) with the reply made longer than the screen (chatui-2, L2: a
+    /// two-line reply ended above the composer whether the landing was .turn, .end or .stay, so nothing could fail it);
+    /// the two-line form is the case after it.
     func testAReplyThatWasNotWrittenInViewLandsAsAlwaysWhenTheKeysComeUp() async throws {
+        let y = try await replyMarkInContent()
         try await open()
         let live = try place()
         XCTAssertNil(store.lastLiveID, "no words showed")
@@ -1673,7 +1675,7 @@ final class ChatLiveScrollTests: XCTestCase {
         let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(40))) { try keys(300) }
         XCTAssertEqual(live.viewport - p.viewport, 300, accuracy: 1, "\(p) after \(live)")
         XCTAssertGreaterThan(p.height - live.height, p.viewport + 200, "the reply is longer than the screen: \(p) after \(live)")
-        try await checkItOpensAtItsQuestion(p, after: live)
+        try checkItOpensAtItsQuestion(p, after: live, replyAt: y)
     }
 
     /// The same as a short reply: it ends above the composer (the case before chatui-2 lengthened it).
@@ -1694,49 +1696,53 @@ final class ChatLiveScrollTests: XCTestCase {
     /// reply below the screen before `land` reads where the reader stands. The reply must open at its question, as it did
     /// before build 63: the owner's question 12 pt under the header, the answer below it.
     func testALongReplyThatWasNotWrittenInViewOpensAtItsQuestion() async throws {
+        let y = try await replyMarkInContent()
         try await open()
         let live = try place()
         XCTAssertNil(store.lastLiveID, "no words showed")
         let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(40)))
         XCTAssertEqual(p.viewport, live.viewport, accuracy: 0.5, "nothing else changed: \(p) after \(live)")
         XCTAssertGreaterThan(p.height - live.height, p.viewport + 200, "the reply is longer than the screen: \(p) after \(live)")
-        try await checkItOpensAtItsQuestion(p, after: live)
+        try checkItOpensAtItsQuestion(p, after: live, replyAt: y)
     }
 
-    /// The owner's question ("and my squat?", the fixture's last turn) stands 12 pt under the header (its scroll mark at the
-    /// scroll view's top edge, the bubble's own padding over its words), and the conversation's end is far below. The
-    /// question is found by its accessibility element: SwiftUI builds the elements only while the process's accessibility
-    /// is on, so it is turned on for the read alone, once the landing has settled (nothing it does can move the landing),
-    /// and put back as it was (CoachHomeViewTests' switches).
-    private func checkItOpensAtItsQuestion(_ p: Place, after live: Place, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let s = try XCTUnwrap(scrollView(), file: file, line: line)
-        let offset = s.contentOffset.y
-        let top = s.convert(CGRect(x: 0, y: s.contentOffset.y + s.adjustedContentInset.top, width: 1, height: 1), to: nil).minY
-        typealias Get = @convention(c) () -> Int32
-        typealias Set = @convention(c) (Int32) -> Void
-        let switches = [("_AXSSetAutomationEnabled", "_AXSAutomationEnabled"),
-                        ("_AXSApplicationAccessibilitySetEnabled", "_AXSApplicationAccessibilityEnabled")]
-        let lib = try XCTUnwrap(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), file: file, line: line)
-        let was: [(Set, Int32)] = switches.compactMap { setter, getter in
-            guard let s = dlsym(lib, setter), let g = dlsym(lib, getter) else { return nil }
-            return (unsafeBitCast(s, to: Set.self), unsafeBitCast(g, to: Get.self)())
+    /// Where the reply's mark (12 pt over its top) stands in the conversation once the reply lands under the fixture's
+    /// question: read in a second chat of its own window, where the reply's first line is written live and reports its
+    /// mark (the live reply stands where it lands, under the same rows: "same view, same id, same mark"). The landed reply
+    /// of a case that wrote nothing in view reports no mark, so its place is read against this.
+    private func replyMarkInContent() async throws -> CGFloat {
+        let other = CoachStore(draft: CoachComposerDraft(defaults: nil))
+        other.hooks.ask = { _, done in done(.answered(.done(IntentReply(json: ["ok": true])))) }
+        let host = UIHostingController(rootView: CoachScreenRoot(store: other, overlay: ShellOverlay(), headerBottom: { _ in })
+            .environment(\.dynamicTypeSize, .large))
+        let w = UIWindow(frame: window.frame)
+        w.windowScene = window.windowScene
+        w.rootViewController = host
+        w.isHidden = false
+        defer {
+            w.isHidden = true
+            window.makeKeyAndVisible()
         }
-        for (set, _) in was { set(1) }
-        defer { for (set, value) in was { set(value) } }
-        var els: [CoachHomeViewTests.AXElement] = []
-        for _ in 0 ..< 50 {
+        XCTAssertTrue(other.apply(try LiveFixtures.turn(rev: 1)))
+        other.applyLive(LiveFixtures.entry(lines(1)), rev: 2, boot: "b1")
+        var at: CGFloat?
+        for _ in 0 ..< 150 {
             try await Task.sleep(nanoseconds: 20_000_000)
-            els = CoachHomeViewTests.walk(try XCTUnwrap(window.rootViewController?.view, file: file, line: line))
-            if els.contains(where: { $0.label.contains("and my squat?") }) { break }
+            if let s = other.live.scroll, s.mark != nil, let y = s.markInContent { at = y; break }
         }
-        XCTAssertEqual(s.contentOffset.y, offset, accuracy: 0.5, "reading the elements moved nothing", file: file, line: line)
-        let q = try XCTUnwrap(els.first { $0.label.contains("and my squat?") }, "the question's words: \(els.map(\.label).prefix(40))",
-                              file: file, line: line)
-        let y = q.frame.minY - top
-        XCTAssertGreaterThanOrEqual(y, 12, "the question's words 12 pt under the header and its bubble's padding: \(y) (\(p) after \(live))",
+        return try XCTUnwrap(at, "the live reply reported its mark")
+    }
+
+    /// The reply opens at its question (`.turn`, as before build 63): the question's scroll mark at the scroll view's top
+    /// edge, so the reply's own mark stands a bubble and a gap under it (well under 120 pt), never above the header; the
+    /// conversation's end is far below. A reply left where Thinking stood (`.stay`) would open near the screen's foot, one
+    /// followed to its end (`.end`, or UIKit's bottom anchor) far above the header.
+    private func checkItOpensAtItsQuestion(_ p: Place, after live: Place, replyAt y: CGFloat, file: StaticString = #filePath, line: UInt = #line) throws {
+        let s = try XCTUnwrap(scrollView(), file: file, line: line)
+        let onScreen = y - (s.contentOffset.y + s.adjustedContentInset.top)
+        XCTAssertGreaterThanOrEqual(onScreen, 24, "the question above the reply, 12 pt under the header: the reply's mark at \(onScreen) (\(p) after \(live))",
                                     file: file, line: line)
-        XCTAssertLessThanOrEqual(y, 32, "the question's words 12 pt under the header and its bubble's padding: \(y) (\(p) after \(live))",
-                                 file: file, line: line)
+        XCTAssertLessThanOrEqual(onScreen, 120, "the reply opens at its question: its mark at \(onScreen) (\(p) after \(live))", file: file, line: line)
         XCTAssertGreaterThan(p.fromEnd, 200, "the reply's end below the composer: \(p)", file: file, line: line)
     }
 
