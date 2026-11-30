@@ -1673,7 +1673,7 @@ final class ChatLiveScrollTests: XCTestCase {
         let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(40))) { try keys(300) }
         XCTAssertEqual(live.viewport - p.viewport, 300, accuracy: 1, "\(p) after \(live)")
         XCTAssertGreaterThan(p.height - live.height, p.viewport + 200, "the reply is longer than the screen: \(p) after \(live)")
-        try checkItOpensAtItsQuestion(p, after: live)
+        try await checkItOpensAtItsQuestion(p, after: live)
     }
 
     /// The same as a short reply: it ends above the composer (the case before chatui-2 lengthened it).
@@ -1700,15 +1700,36 @@ final class ChatLiveScrollTests: XCTestCase {
         let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(40)))
         XCTAssertEqual(p.viewport, live.viewport, accuracy: 0.5, "nothing else changed: \(p) after \(live)")
         XCTAssertGreaterThan(p.height - live.height, p.viewport + 200, "the reply is longer than the screen: \(p) after \(live)")
-        try checkItOpensAtItsQuestion(p, after: live)
+        try await checkItOpensAtItsQuestion(p, after: live)
     }
 
     /// The owner's question ("and my squat?", the fixture's last turn) stands 12 pt under the header (its scroll mark at the
-    /// scroll view's top edge, the bubble's own padding over its words), and the conversation's end is far below.
-    private func checkItOpensAtItsQuestion(_ p: Place, after live: Place, file: StaticString = #filePath, line: UInt = #line) throws {
+    /// scroll view's top edge, the bubble's own padding over its words), and the conversation's end is far below. The
+    /// question is found by its accessibility element: SwiftUI builds the elements only while the process's accessibility
+    /// is on, so it is turned on for the read alone, once the landing has settled (nothing it does can move the landing),
+    /// and put back as it was (CoachHomeViewTests' switches).
+    private func checkItOpensAtItsQuestion(_ p: Place, after live: Place, file: StaticString = #filePath, line: UInt = #line) async throws {
         let s = try XCTUnwrap(scrollView(), file: file, line: line)
+        let offset = s.contentOffset.y
         let top = s.convert(CGRect(x: 0, y: s.contentOffset.y + s.adjustedContentInset.top, width: 1, height: 1), to: nil).minY
-        let els = CoachHomeViewTests.walk(try XCTUnwrap(window.rootViewController?.view, file: file, line: line))
+        typealias Get = @convention(c) () -> Int32
+        typealias Set = @convention(c) (Int32) -> Void
+        let switches = [("_AXSSetAutomationEnabled", "_AXSAutomationEnabled"),
+                        ("_AXSApplicationAccessibilitySetEnabled", "_AXSApplicationAccessibilityEnabled")]
+        let lib = try XCTUnwrap(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), file: file, line: line)
+        let was: [(Set, Int32)] = switches.compactMap { setter, getter in
+            guard let s = dlsym(lib, setter), let g = dlsym(lib, getter) else { return nil }
+            return (unsafeBitCast(s, to: Set.self), unsafeBitCast(g, to: Get.self)())
+        }
+        for (set, _) in was { set(1) }
+        defer { for (set, value) in was { set(value) } }
+        var els: [CoachHomeViewTests.AXElement] = []
+        for _ in 0 ..< 50 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+            els = CoachHomeViewTests.walk(try XCTUnwrap(window.rootViewController?.view, file: file, line: line))
+            if els.contains(where: { $0.label.contains("and my squat?") }) { break }
+        }
+        XCTAssertEqual(s.contentOffset.y, offset, accuracy: 0.5, "reading the elements moved nothing", file: file, line: line)
         let q = try XCTUnwrap(els.first { $0.label.contains("and my squat?") }, "the question's words: \(els.map(\.label).prefix(40))",
                               file: file, line: line)
         let y = q.frame.minY - top
