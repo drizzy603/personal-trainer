@@ -101,6 +101,12 @@ fallback, refusal and max_tokens shapes as their knobs say (the max_tokens strea
 content_block_stop, is held against FPCore as the complete ones are: the cached fpstream build is FPCore from 2b6d6cd
 on, whose reader closes an open block at message_stop, F-A; round D rebuilt it on 882d05e's); a client's close seen
 within a poll, the hang, the 429.
+
+The FPCore half needs the fpstream reader, which is not in the repository (built by hand in
+~/Library/Caches/FPKit/r1/fpstream, against a snapshot of FPKit). Without it (absent, or --no-fpcore) the self-test says so
+in a banner at its start and its end, runs none of the cases judged on FPCore's reads (never counted as passed), counts
+the reads not made, and exits 3 when everything else passed. Exit 0: every case passed with the FPCore half run; 1: a case
+failed; 3: the stand-in's own half passed and the FPCore half was not run.
 """
 import argparse
 import base64
@@ -1051,8 +1057,11 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
 
     here = os.path.dirname(os.path.abspath(__file__))
     have_fp = use_fpcore and os.access(fpstream, os.X_OK)
-    if use_fpcore and not have_fp:
-        case('FPCore\'s reader is there to compare with (%s; --no-fpcore runs the rest)' % fpstream, False, 'not found')
+    not_run = [0]   # FPCore reads not made (no reader, or --no-fpcore): the cases judged on them never run, never counted as passed
+    why_not = ('asked not to (--no-fpcore)' if not use_fpcore else
+               'no fpstream reader at %s (it is built by hand outside the repository; --fpstream names another)' % fpstream)
+    if not have_fp:
+        _not_run_banner(why_not)
 
     # 1. Requests without the stream key: byte for byte as before streams
     new_t, new_recs = run_transcript(CoachStub)
@@ -1146,8 +1155,9 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
         return stub.requests[-1], stub.plans.get(len(stub.requests) - 1) or {}
 
     def fp(r, why):
-        """FPCore's answer, or None when it is not to be asked."""
+        """FPCore's answer, or None when it is not to be asked (counted as not run)."""
         if not have_fp:
+            not_run[0] += 1
             return None
         return _fpstream(fpstream, r['status'], r['headers'].get('content-type'), [c for _t, c in r['chunks']])
 
@@ -1428,11 +1438,28 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
     t.join(6)
     case('a hanging stream is let go when the stand-in stops (stub-stopped, the client reads the end at once)', s2.requests and s2.requests[-1].get('ended') == 'stub-stopped'
          and (holder.get('r') or {}).get('end') in ('eof', 'framed') and time.time() - t0 < 2, (s2.requests[-1:], (holder.get('r') or {}).get('end')))
+    if not have_fp:
+        _not_run_banner(why_not, not_run[0])
     if bad:
-        print('coach-stub self-test: %d of %d cases wrong' % (len(bad), n[0]))
+        print('coach-stub self-test: %d of %d cases wrong%s' % (len(bad), n[0], '' if have_fp else
+                                                               '; the FPCore half NOT RUN (%d reads not made)' % not_run[0]))
         return 1
-    print('coach-stub self-test: %d cases, every one as expected%s' % (n[0], '' if have_fp else ' (FPCore not asked)'))
+    if not have_fp:
+        print('coach-stub self-test: %d cases as expected, the stand-in\'s own half only; the FPCore half NOT RUN (%d FPCore reads '
+              'not made, no case judged on them run or counted as passed): exit 3' % (n[0], not_run[0]))
+        return 3
+    print('coach-stub self-test: %d cases, every one as expected (the FPCore half run: fpstream at %s)' % (n[0], fpstream))
     return 0
+
+
+def _not_run_banner(why, count=None):
+    """The line that cannot be missed when the FPCore half does not run, at the start and again at the end."""
+    print('#' * 100)
+    print('## COACH-STUB SELF-TEST: THE FPCORE HALF IS NOT RUN: %s.' % why)
+    print('## %s (the streamed shapes reassembled by FPCore itself) are NOT MADE: no case judged on them runs or counts as passed;'
+          % ('Its FPCore reads' if count is None else 'All %d of its FPCore reads' % count))
+    print('## the exit is 3 when everything else passes. Build fpstream by hand and run the self-test again for the whole check.')
+    print('#' * 100, flush=True)
 
 
 def _member_bursts(stub, index, tool_i):

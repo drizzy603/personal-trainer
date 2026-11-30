@@ -2516,7 +2516,7 @@ def main():
     if major < 26:
         print('probe-selftest: %s runs %s: the tab root (and so most of the probe\'s steps) needs iOS 26 or later' % (name, rt))
         sys.exit(2)
-    out = opts.out or os.path.join(REPO, 'screenshots', 'out', 'probe-selftest', rt)
+    out = os.path.abspath(opts.out) if opts.out else os.path.join(REPO, 'screenshots', 'out', 'probe-selftest', rt)   # absolute: the canary's console paths go to simctl (Sim.launch)
     os.makedirs(out, exist_ok=True)
     if opts.no_install:
         try:

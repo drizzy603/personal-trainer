@@ -1367,8 +1367,14 @@ def _cache_text(reqs):
 def typing_console_dir(out):
     """Where typing's launches send the app's standard output and error (simctl's --stdout and --stderr): a folder in
     --out. Never under $TMPDIR: simctl writes nothing into a folder there (measured 25 Nov on iOS 27.0: no file in
-    tempfile.mkdtemp()'s folder, both in one under the run's out folder), and an unread console proves nothing."""
-    return os.path.join(out, 'typing-console')
+    tempfile.mkdtemp()'s folder, both in one under the run's out folder), and an unread console proves nothing. Absolute
+    whatever --out was: simctl's launch service refuses a relative console path (Sim.launch)."""
+    return os.path.join(os.path.abspath(out), 'typing-console')
+
+
+def run_out(p):
+    """The run's --out as an absolute path (test-native.sh passes screenshots/out/native, relative to the checkout)."""
+    return os.path.abspath(p)
 
 
 def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles, cache, cap):
@@ -2318,6 +2324,7 @@ def self_test():
         case('the SIGTERM handler raises SystemExit 143 (run()\'s finally blocks then do restore and the put-back)', e.code == 143, e.code)
 
     typing_self_test(case, ctx, Rep)
+    console_path_self_test(case)
 
     # the app's fingerprint
     with tempfile.TemporaryDirectory() as d:
@@ -2336,6 +2343,39 @@ def self_test():
         return 1
     print('native-chat self-test: %d cases, every verdict as expected' % n[0])
     return 0
+
+
+def console_path_self_test(case):
+    """Where a launch's console goes (G-1, 30 Nov): simctl's launch service opens --stdout and --stderr itself, not from the
+    caller's folder, and refuses the launch of a relative path ("The request was denied by service delegate (SBMainWorkspace)",
+    FBSOpenApplicationServiceErrorDomain code 1; measured on iOS 26.5, 4 of 4 relative refused, 4 of 4 absolute launched).
+    test-native.sh hands --out as screenshots/out/native, so typing failed there every time and passed run by hand."""
+    calls = []
+
+    class Recorder(Sim):
+        def sh(self, *a, **_k):
+            calls.append(a)
+            return 'app.kt.trainer: 4242\n'
+
+    sim = Recorder('self-test')
+    try:
+        sim.launch(['-fpOffline'], stdout='screenshots/out/native/typing-console/typing.stdout',
+                   stderr='screenshots/out/native/typing-console/typing.stderr')
+        case('a launch with a relative console path is refused before simctl (Sim.launch)', False, calls)
+    except ValueError as e:
+        case('a launch with a relative console path is refused before simctl (Sim.launch), saying why',
+             not calls and 'absolute' in str(e), (calls, str(e)))
+    del calls[:]
+    a = os.path.join(tempfile.gettempdir(), 'c.stdout')
+    pid = sim.launch(['-fpOffline'], stdout=a, stderr=a + '.err')
+    case('a launch with absolute console paths reaches simctl with them as given, and its pid read',
+         pid == 4242 and len(calls) == 1 and ('--stdout=' + a) in calls[0] and ('--stderr=' + a + '.err') in calls[0], calls)
+    d = typing_console_dir('screenshots/out/native')
+    case('typing\'s console folder is absolute when --out is relative (test-native.sh passes screenshots/out/native)',
+         os.path.isabs(d) and d == os.path.join(os.getcwd(), 'screenshots', 'out', 'native', 'typing-console'), d)
+    ro = globals().get('run_out')
+    case('the run\'s --out is made absolute as it is read (main: run_out)', ro is not None and ro('screenshots/out/native') ==
+         os.path.join(os.getcwd(), 'screenshots', 'out', 'native') and ro('/x/y') == '/x/y', ro and ro('screenshots/out/native'))
 
 
 def typing_self_test(case, ctx, Rep):
@@ -2616,6 +2656,7 @@ def main():
         sys.exit(self_test())
     if not opts.phone:
         ap.error('--phone is needed (or --self-test)')
+    opts.out = run_out(opts.out)
     only = [x for x in opts.only.split(',') if x]
     bad = [x for x in only if x not in ALL]
     if bad:

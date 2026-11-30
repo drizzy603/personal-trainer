@@ -94,7 +94,13 @@ class Sim:
 
     def launch(self, args=(), stdout=None, stderr=None):
         """The app's pid. `stdout`, `stderr`: host files the app's standard output and error go to (simctl's --stdout= and
-        --stderr=; a scenario that reads what the app printed, as the key canary does)."""
+        --stderr=; a scenario that reads what the app printed, as the key canary does). Both must be absolute: simctl's launch
+        service opens them itself, not from this process's folder, and refuses the whole launch of a relative one ("denied by
+        service delegate (SBMainWorkspace)", G-1 of 30 Nov), so a relative path stops here, before simctl, saying why."""
+        rel = [p for p in (stdout, stderr) if p and not os.path.isabs(p)]
+        if rel:
+            raise ValueError('Sim.launch: console path(s) %s must be absolute (simctl launch refuses a relative --stdout/--stderr: '
+                             '"denied by service delegate")' % ', '.join(rel))
         opts = (['--stdout=' + stdout] if stdout else []) + (['--stderr=' + stderr] if stderr else [])
         out = self.sh('xcrun', 'simctl', 'launch', *opts, self.udid, BID, *args)
         m = re.search(r':\s*(\d+)', out)
