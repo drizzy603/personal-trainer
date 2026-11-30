@@ -781,6 +781,71 @@ serial('the live reply across rounds: a tool round\'s words stay as the next rou
   } finally { await app.close(); }
 });
 
+// ── The live text at every prefix (final review chatui-1) ─────────────────────────────────────────────────────────────
+// The page's half of the contract with the SwiftUI chat: no live entry ends in a marker line that has not ended (a last
+// line that starts with "%", held back until its newline comes) or in a table's separator row being written; a live
+// entry whose body has nothing to draw (no text, no section) is a retraction, and a %% block with its eyebrow and no
+// sections yet is content (the head of the card that will land); at every prefix of a reply what the chat is sent is
+// something the finished reply contains, and it never goes back to nothing once it showed something.
+// typingPrefix(a, b): a is b as it types: strings a prefix, arrays no longer with every element but the last equal,
+// objects the same keys, each a typing prefix.
+const typingPrefix = (a, b) => {
+  if (typeof a !== typeof b || Array.isArray(a) !== Array.isArray(b) || (a === null) !== (b === null)) return false;
+  if (typeof a === 'string') return b.startsWith(a);
+  if (Array.isArray(a)) return a.length <= b.length && a.every((x, i) => (i < a.length - 1 ? J(x) === J(b[i]) : typingPrefix(x, b[i])));
+  if (a && typeof a === 'object') { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return J(ka) === J(kb) && ka.every((k) => typingPrefix(a[k], b[k])); }
+  return a === b;
+};
+const nothingToDraw = (e) => !e.body || (e.body.k === 'md' && e.body.blocks.length === 0);
+const PREFIX_REPLIES = [
+  ['a %% reply (type, words, metric rows, a takeaway, actions)', '', RUN],
+  ['a reply with a pipe table', '', 'Here is the week:\n\n| Lift | Sets | Load |\n|---|:---:|---|\n| Squat | 3 | 225 |\n| Bench | 3 | 165 |\n\nKeep both there.'],
+  ['a plain reply (a % inside a line is words)', '', 'Your easy runs held 5:30 per km, about 5% faster than last month.\n\nKeep the long run where it is and add one stride session.'],
+  // the first round's words end on a whole marker line (its round ended there): drawn from the second round's start
+  ['the second round of a %% reply, under a first round that ended on a marker line', '%%type: Strength review\n%%metric: SQUAT | 225 | vs 225 | 0 | plain', 'Bench moved up.\n%%metric: BENCH | 165 | vs 160 | +5 | good\n%%takeaway: Hold the squat one more week.'],
+];
+serial('the live text at every prefix: a %% reply, a pipe table, plain words and a second round: no marker line or separator row before its newline, the eyebrow whole from the first push, a typing prefix of the finished reply, never back to nothing, plain words never held', async () => {
+  const app = await pageBoot('coach63');
+  try {
+    await ready(app);
+    const bad = [];   // the first break of each reply, so a failing run names every reply that breaks
+    for (const [label, total, full] of PREFIX_REPLIES) {
+      const check = (ok, what) => { if (!ok) throw new Error(what); };
+      const out = await ev(app, (a) => {
+        const T = { gen: _coachGen, rid: 'm900.t', at: 1, total: a.total, cont: false, texts: [] };
+        const day = _coachLastDay(), whole = (a.total ? a.total + '\n\n' : '') + a.full;
+        const fin = _coachMsgModel({ role: 'assistant', content: whole.trim(), at: 1, _mid: 'm900.t' }, day, true);
+        const raw = [], live = [];
+        for (let n = 0; n <= a.full.length; n++) {
+          const p = a.full.slice(0, n);
+          T.texts = p ? [p] : [];
+          live.push(_fpLiveEntry(T));
+          raw.push(_coachMsgModel({ role: 'assistant', content: ((a.total ? a.total + '\n\n' : '') + p).trim(), at: 1, _mid: 'm900.t' }, day, true));
+        }
+        // a done: the attempt's text blocks are whole (the page marks the turn so), and the reply is drawn as it lands
+        T.texts = [a.full]; T.whole = true;
+        return { fin, live, raw, done: _fpLiveEntry(T) };
+      }, { total, full });
+      const tag = label + ': ';
+      let seen = false;
+      try {
+        out.live.forEach((e, n) => {
+          const at = ' at ' + n + ' ' + J(full.slice(Math.max(0, n - 24), n)) + ': ' + J([e.eyebrow, e.body]);
+          if (nothingToDraw(e)) { check(!seen, tag + 'never back to nothing once it showed something' + at); return; }
+          seen = true;
+          check(e.id === out.fin.id && e.role === 'assistant' && e.at === out.fin.at && e.day === out.fin.day, tag + 'the reply\'s own id, time and day' + at);
+          check(e.eyebrow === out.fin.eyebrow, tag + 'the eyebrow is the finished reply\'s, whole (' + J(out.fin.eyebrow) + ')' + at);
+          check(typingPrefix(e.body, out.fin.body), tag + 'what the chat is sent is the finished reply as it types (no marker text, no half-made row)' + at);
+        });
+        check(seen && J(out.done) === J(out.fin), tag + 'at the done the live entry is the finished reply\'s own: ' + firstDiff(J(out.done), J(out.fin)));
+        if (label.startsWith('a plain')) check(out.live.every((e, n) => J(e) === J(out.raw[n])), tag + 'a % inside a line holds nothing: every prefix as written');
+      } catch (e) { bad.push(e.message); }
+    }
+    assert(bad.length === 0, bad.length + ' of ' + PREFIX_REPLIES.length + ' replies break the contract:\n    ' + bad.join('\n    '));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
 // ── Stop (D5) ────────────────────────────────────────────────────────────────────────────────────────────────────────
 // The k-th attempt of the document has given n live answers, and its turn is past its first half second (from then a
 // Stop is taken).
