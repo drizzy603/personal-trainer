@@ -1,20 +1,21 @@
 // fp-spec: self-shelled
-// 128: the differential smoke (plan task T13; contract 12, I7, I8, D35): the same everyday flows under the five shells
+// 128: the differential smoke (plan task T13; contract 12, I7, I8, D35): the same everyday flows under the shells
 // an OTA page meets, on one seed, in UTC, on the golden clock (CLOCK_INIT), the coach API answered in the page (as
 // 118's): none (no flag: every shell up to 59), coach (build 60 with its native chat on), coach61 (a 61 binary under
 // the classic root, as 61's first launches were while the policy kept the bar off), tabs and tabsWeb (the tab root,
-// with and without the native Coach tab), and tabs63 (build 63's tab root with typing replies: the native chat's turn
-// goes through the shell's stream transport, which the harness answers from the same fetch, one coachFetch for each of
-// the turn's requests and no chat request through fetch itself). The seed is the suite's with today made a Push day
+// with and without the native Coach tab), and coach63 and tabs63 (build 63's classic root and tab root with typing
+// replies: the native chat's turn goes through the shell's stream transport, which the harness answers from the same
+// fetch, one coachFetch for each of the turn's requests and no chat request through fetch itself; coach63 is every
+// build-63 iPhone below iOS 26 and every tab root that fell back). The seed is the suite's with today made a Push day
 // and an easy run logged today, and Math.random seeded too (the Progress hero's pick of the day is stored).
 // - The flows, in one document per shell: (1) Log: today's overview, Begin, three sets, Finish (Save & finish early),
 //   COMPLETE closed; (2) Progress: today's day sheet, its run moved a day back in the run editor and the toast's Undo;
 //   (3) Settings: Theme to Lime and back, then Routines: one lift's sets +1 from this week on; (4) Coach: one question
-//   answered, through the native chat's intents (coach.send) under coach, coach61, tabs and tabs63, the web composer
+//   answered, through the native chat's intents (coach.send) under coach, coach61, coach63, tabs and tabs63, the web composer
 //   under none and tabsWeb; (5) trovo://start (under the tab root the shell selects Log for the link first, contract 9). The
 //   tabs change by the owner's tap: the web tab bar under the classic root, the native bar (__fpShell.tap) under the
 //   tab root.
-// - After each flow every kt_* key is compared across the five runs, timestamps (numbers of 1.6e12 or more, and runs of
+// - After each flow every kt_* key is compared across the runs, timestamps (numbers of 1.6e12 or more, and runs of
 //   13 digits inside text) and ids masked, object keys in any order: equal. Left out: kt_last_open (each visit's
 //   stamp) and kt_wch_log (the watch bridge's breadcrumbs: a wall-clock line per watch push, and the bridge's 800 ms
 //   debounce counts the pushes by the flows' pace, which no shell sets; every run talks to the same watch mock). The
@@ -23,7 +24,7 @@
 //   with the day sheet, Lime then Heavyweight, the lift's sets one up from this week on only, the question and its
 //   reply through the chat its shell has, today's overview after the link), and every run but none that the page threw
 //   nothing.
-// - The classic root (none, coach, coach61): no fp-tabs class, the page's own #tabs drawn, no selectTab, sheets or
+// - The classic root (none, coach, coach61, coach63): no fp-tabs class, the page's own #tabs drawn, no selectTab, sheets or
 //   setSwitch call. The tab root (tabs, tabsWeb): #tabs never displayed (every frame sampled), tabs mode kept with no
 //   fallback, each owner's tap answered on its tab, one selectTab per page switch (switchTab) naming its tab; every
 //   overlay announced and closed again (after each step the shell's sheets state is the page's overlays, each flow
@@ -36,7 +37,7 @@
 const { boot, assert, run } = require('../lib/harness');
 const { CLOCK_INIT } = require('../golden/coach-cases');
 
-// One run at a time: each starts its own browser, and the comparison waits for all five.
+// One run at a time: each starts its own browser, and the comparison waits for them all.
 let _chain = Promise.resolve();
 function serial(name, fn) {
   const prev = _chain;
@@ -47,11 +48,11 @@ function serial(name, fn) {
 const ev = (app, fn, arg) => app.page.evaluate(fn, arg);
 const J = (x) => JSON.stringify(x);
 
-const SHELLS = ['none', 'coach', 'coach61', 'tabs', 'tabsWeb', 'tabs63'];
+const SHELLS = ['none', 'coach', 'coach61', 'coach63', 'tabs', 'tabsWeb', 'tabs63'];
 const ROOT = { tabs: true, tabsWeb: true, tabs63: true };   // the tab root: the native bar is the tabs
-const NATIVE_CHAT = { coach: true, coach61: true, tabs: true, tabs63: true };   // the question goes through the native chat's intents
+const NATIVE_CHAT = { coach: true, coach61: true, coach63: true, tabs: true, tabs63: true };   // the question goes through the native chat's intents
 const NATIVE_HUB = { tabs: true, tabs63: true };   // the native Coach tab
-const STREAM = { tabs63: true };   // the native chat's turns go through coachFetch (build 63)
+const STREAM = { coach63: true, tabs63: true };   // the native chat's turns go through coachFetch (build 63)
 const FLOWS = ['log', 'progress', 'settings', 'coach', 'start'];
 const LEFT_OUT = { kt_last_open: true, kt_wch_log: true };
 const KEY = 'sk-ant-test';
@@ -306,7 +307,8 @@ const FLOW = {
     await t.click('#routinesOverlay .kt-sheet-x');
     await t.fact('sets1', rows);
   },
-  // (4) Coach: one question answered. The native chat's intents under coach, coach61 and tabs; the web chat otherwise.
+  // (4) Coach: one question answered. The native chat's intents under coach, coach61, coach63, tabs and tabs63; the web
+  // chat otherwise.
   coach: async (t, o) => {
     await t.tab('coach');
     await t.fact('hub', () => ({ mode: _fpCoachMode(), ph: !!document.querySelector('#screen > .kt-fp-ph'),
@@ -422,7 +424,7 @@ for (const shell of SHELLS) {
   });
 }
 
-serial('every kt_* key equal after each flow under coach, coach61, tabs, tabsWeb and tabs63 as under none (timestamps and ids masked)', async () => {
+serial('every kt_* key equal after each flow under coach, coach61, coach63, tabs, tabsWeb and tabs63 as under none (timestamps and ids masked)', async () => {
   const bad = [];
   for (const fl of FLOWS) {
     if (!RUNS.none || !RUNS.none.snaps[fl]) { bad.push('none did not finish ' + fl); continue; }
