@@ -1034,11 +1034,13 @@ final class ChatLiveScrollTests: XCTestCase {
         return (p, n)
     }
 
-    /// Lands `landed` and returns where the chat stands once settled, and every mark a frame showed meanwhile.
-    private func land(_ landed: CoachModel) async throws -> (Place, [CGFloat]) {
+    /// Lands `landed` and returns where the chat stands once settled, and every mark a frame showed meanwhile. `also` is
+    /// made in the same turn as the landing, before SwiftUI has drawn either (round F: the keys, the composer).
+    private func land(_ landed: CoachModel, also: () throws -> Void = {}) async throws -> (Place, [CGFloat]) {
         let frames = Frames { [weak store] in store?.live.scroll?.mark }
         frames.start()
         XCTAssertTrue(store.apply(landed))
+        try also()
         try await settle()
         frames.stop()
         return (try place(), frames.marks)
@@ -1302,6 +1304,36 @@ final class ChatLiveScrollTests: XCTestCase {
         XCTAssertEqual(p.endGap, live.endGap, accuracy: 1, "the end where it stood: \(p) after \(live)")
         XCTAssertLessThan(p.height, live.height - 150, "the oldest message went: \(p) after \(live)")
         try await checkALaterChangeAboveIsTheScrollViews(landed, after: p)
+    }
+
+    // MARK: Round F: the scroll view's height changes in the landing's update
+
+    /// The keys come up: the screen's bottom safe area grows by `by` pt, as the keyboard's does (the composer rides on
+    /// it, the conversation's scroll view loses that much at its bottom edge).
+    private func keys(_ by: CGFloat) throws {
+        try XCTUnwrap(window.rootViewController).additionalSafeAreaInsets.bottom = by
+    }
+
+    /// A reader at the conversation's end stays there when the scroll view's height changes (the keys, the composer):
+    /// the end where it stood above the composer, the reply's top moved by exactly what the scroll view's height did.
+    private func checkTheEndStayed(live: Place, landed p: Place, file: StaticString = #filePath, line: UInt = #line) throws {
+        let shrank = live.viewport - p.viewport
+        XCTAssertGreaterThan(abs(shrank), 20, "the scroll view's height changed: \(p) after \(live)", file: file, line: line)
+        XCTAssertEqual(p.endGap, 0, accuracy: 1, "the end still above the composer: \(p) after \(live)", file: file, line: line)
+        XCTAssertEqual(p.fromEnd, 0, accuracy: 1, "\(p)", file: file, line: line)
+        XCTAssertEqual(try XCTUnwrap(p.mark, file: file, line: line), try XCTUnwrap(live.mark, file: file, line: line) - shrank, accuracy: 1,
+                       "the reply moved with the end: \(p) after \(live)", file: file, line: line)
+    }
+
+    /// Check E's F-A: the keys come up in the same update as a quiet landing (a plain reply below the page's cap, nothing
+    /// changed above it), the reader at the end. That landing's own measure (round E) comes with the new height and the
+    /// old offset: it must not take the reader for one who scrolled away before the keys' own rule has placed them.
+    func testAReaderAtTheEndStaysThereWhenTheKeysComeUpAsAQuietReplyLands() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .short)
+        let (p, _) = try await land(try landing(over: turn, n) { _ in }) { try keys(300) }
+        XCTAssertEqual(p.height, live.height, accuracy: 0.5, "a quiet landing: \(p) after \(live)")
+        try checkTheEndStayed(live: live, landed: p)
     }
 }
 #endif
