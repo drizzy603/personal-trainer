@@ -649,6 +649,12 @@ const prefixes = (before, t, chunk) => {
   out.push(before + t);
   return out;
 };
+// The words so far as the chat is sent them (chatui-1's contract): a last line that has not ended is held back when it
+// starts with "%" or is a table's separator row being written under a table row.
+const shownOf = (t) => {
+  const i = t.lastIndexOf('\n'), last = t.slice(i + 1), prev = i >= 0 ? t.slice(t.lastIndexOf('\n', i - 1) + 1, i) : '';
+  return /^\s*%/.test(last) || (i >= 0 && /^\s*\|[\s|:-]*$/.test(last) && /^\s*\|/.test(prev)) ? t.slice(0, i + 1) : t;
+};
 const quietOf = (entry) => { const e = JSON.parse(JSON.stringify(entry)); if (e.body && e.body.k === 'cmb') e.body.actions = []; return e; };
 // What every streamed turn's pushes must hold, whatever it streamed: one rev counter rising; liveId (the reply's
 // reserved id) in every model while the turn loads and in none outside; every live push that id and this boot's; no
@@ -724,9 +730,12 @@ serial('the live reply (tabs63): a %% reply types out under its own eyebrow with
       'the landed reply: its eyebrow, its blocks, its two actions: ' + J([landedEntry.id, landedEntry.eyebrow, landedEntry.body.k, landedEntry.body.actions]));
     assert(t.lives.every((p) => !p[2].body.actions || p[2].body.actions.length === 0), 'no live push offers a chip');
     assert(J(lastLive) === J(quietOf(landedEntry)), 'the last live push is the landed entry with its actions emptied: ' + firstDiff(J(lastLive), J(quietOf(landedEntry))));
-    const exp = await entriesFor(app, prefixes('', RUN, 60), t.rid, lastLive.at, 0);
+    // the last step is the done's: the reply's whole text (its last line ended with the reply)
+    const shown = prefixes('', RUN, 60).map((x, i, a) => (i < a.length - 1 ? shownOf(x) : x)).filter((x, i, a) => i === 0 || x !== a[i - 1]);
+    const exp = await entriesFor(app, shown, t.rid, lastLive.at, 0);
     const where = t.lives.map((p) => exp.indexOf(J(p[2])));
-    assert(where.every((k, i) => k >= 0 && (i === 0 || k > where[i - 1])), 'each live push is the reply\'s own entry over the words so far (a half-written %% line included): ' + J(where));
+    assert(where.every((k, i) => k >= 0 && (i === 0 || k > where[i - 1])), 'each live push is the reply\'s own entry over the words so far, a %% line still being written held back until its newline: ' + J(where));
+    assert(t.lives.every((p) => J(p[2]).indexOf('%') < 0), 'no live push shows marker text: ' + J(t.lives.map((p) => p[2].body)));
     // the hub: its Open Chat line says replying, by signature (one model as the turn starts, one as it lands)
     const homes = await ev(app, (n) => __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'coachHome').slice(n).map((c) => c[1].json), homes0);
     assert(homes.length >= 1 && homes.length <= 2 && homes[0].indexOf('Coach is replying…') >= 0 && homes.every((h) => h.indexOf('Good session') < 0 || h.indexOf('Coach is replying…') < 0),
@@ -952,6 +961,40 @@ serial('Stop before any words keeps no reply: a stream that has answered nothing
       const t = turnOf(o.P);
       assert(t.landing && !('liveId' in t.landing[2]) && t.landing[2].messages.length === 2 && t.landing[2].messages[1].chip === 'retry' && o.livesAfter === 0,
         tag + 'the Stop\'s model: two messages, Try again, no liveId; nothing live after: ' + J(t.landing && t.landing[2].messages.map((x) => [x.role, x.chip])));
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+// chatui-1: a marker line still being written is held back from the chat, so a Stop over it keeps what the chat showed.
+serial('Stop while a %% line is still being written keeps what the chat showed: the reply cut short ends before that line (its model entry the last live push), and over a half-written %%type line alone no reply is kept', async () => {
+  const HALF = '%%type: Run analysis\nGood session.\n%%metric: PACE | 8:07 | vs 8:15 goal | -8s | good\nMore words.';
+  for (const [label, chunk, shown] of [['a half-written metric line', 41, '%%type: Run analysis\nGood session.'], ['a half-written type line', 15, '']]) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = ' + J({ chunk, delay: 30, hang: 1 }) + ';' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text(HALF)])]);
+      await openChat(app);
+      await send(app, 'How was my run?', 'h1');
+      await typing(app, 1);
+      await app.page.waitForTimeout(120);
+      const st = await stopNow(app);
+      await app.page.waitForTimeout(200);
+      const o = await afterStop(app, st.t0);
+      const tag = label + ': ';
+      assert(st.a && st.a.ok === true && st.liveText === HALF.slice(0, chunk), tag + 'coach.stop took with the words so far ending in the half-written line: ' + J(st));
+      const t = turnOf(o.P), lives = t.lives;
+      if (!shown) {
+        assert(o.msgs.length === 2 && isNote(o.msgs[1], STOPPED) && !o.msgs.some((x) => x._partial) && o.stored.indexOf('_partial') < 0,
+          tag + 'nothing was shown, so no reply is kept: the owner\'s words and Stopped.: ' + J(o.msgs));
+        assert(lives.every((p) => p[2].body.k === 'md' && p[2].body.blocks.length === 0), tag + 'the chat was sent nothing to draw: ' + J(lives.map((p) => p[2].body)));
+      } else {
+        const part = o.msgs[1];
+        assert(o.msgs.length === 3 && part._partial === 1 && part.content === shown && isNote(o.msgs[2], STOPPED), tag + 'the reply cut short is the words the chat showed, without the half-written line: ' + J(o.msgs));
+        assert(JSON.parse(o.stored)[1].content === shown, tag + 'stored so: ' + J(JSON.parse(o.stored)[1]));
+        const m = t.landing && t.landing[2], last = lives[lives.length - 1][2];
+        assert(m && J(m.messages[1]) === J(last) && J(last).indexOf('%') < 0, tag + 'its model entry is the last live push, with no marker text: ' + firstDiff(J(m && m.messages[1]), J(last)));
+      }
       assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
     } finally { await app.close(); }
   }
