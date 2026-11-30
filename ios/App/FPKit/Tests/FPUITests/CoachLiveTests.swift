@@ -153,6 +153,62 @@ final class CoachLiveTests: XCTestCase {
         XCTAssertNil(store.live.shown)
     }
 
+    /// The page's live entry exactly as `_fpLiveEntry` builds it (`_coachMsgModel`'s fields), over a body and eyebrow
+    /// that the page's own `_coachBodyV1` gives for a prefix of the reply.
+    private func pageEntry(eyebrow: String?, body: String) throws -> Message {
+        let json = """
+        {"id":"\(LiveFixtures.reply)","role":"assistant","at":1791600000000,"day":null,"seed":null,"local":false,"error":false,\
+        "stopped":false,"errKind":null,"image":null,"eyebrow":\(eyebrow.map { "\"\($0)\"" } ?? "null"),"body":\(body),\
+        "chip":null,"pills":[],"ledger":null}
+        """
+        return Message(json: try JSONValue(foundation: JSONSerialization.jsonObject(with: Data(json.utf8))))
+    }
+
+    /// A %% reply's head (chatui-1): from its `%%type: …` line until its first body line the page's builder gives an
+    /// eyebrow and no sections. That is the head of the card that will land, not the page taking the words back: the row
+    /// stays, keeps its id and Thinking does not come back. Only a body with nothing to draw (the page's real retraction:
+    /// an empty markdown body under the plain eyebrow) takes the words back.
+    func testACoachBlocksHeadIsContentAndOnlyAnEmptyBodyIsARetraction() throws {
+        let model = try LiveFixtures.turn(rev: 5)
+        store.apply(model)
+        func row() -> [String] { ChatPart.tail(model, live: store.live.shown).map(\.id) }
+        func thinkingAlone() -> Bool {
+            let t = ChatPart.tail(model, live: store.live.shown)
+            if t.count == 1, case .thinking(_, let bare) = t[0].kind { return !bare }
+            return false
+        }
+        XCTAssertTrue(thinkingAlone(), "no words yet: Thinking")
+        // the page's entries for the prefixes of "%%type: Run analysis\nYour pace held.\n%%metric: Pace | 8:07 | ..."
+        // (review/final/scratch/chatui/partial.js cmb): the type line whole, then its first body line, then a card
+        let head = try pageEntry(eyebrow: "COACH \u{00B7} Run analysis", body: #"{"k":"cmb","sections":[],"actions":[]}"#)
+        XCTAssertEqual(store.applyLive(head, rev: 6, boot: "b1"), .shown, "the card's head is content")
+        XCTAssertEqual(store.live.shown?.eyebrow, "COACH \u{00B7} Run analysis")
+        XCTAssertEqual(store.lastLiveID, LiveFixtures.reply, "the row's id is kept from the head on")
+        XCTAssertEqual(row(), ["reply-" + LiveFixtures.reply, "thinking"], "the row stands with the dots under it")
+        let line = try pageEntry(eyebrow: "COACH \u{00B7} Run analysis",
+                                 body: #"{"k":"cmb","sections":[{"k":"md","blocks":[{"k":"p","r":["Your pace held."]}]}],"actions":[]}"#)
+        XCTAssertEqual(store.applyLive(line, rev: 7, boot: "b1"), .shown)
+        XCTAssertEqual(words, "Your pace held.")
+        let card = try pageEntry(eyebrow: "COACH \u{00B7} Run analysis", body: #"{"k":"cmb","sections":[{"k":"md","blocks":[{"k":"p","r":["Your pace held."]}]},"#
+                                 + #"{"k":"metrics","rows":[{"label":"PACE","value":"8:07","ref":"vs 8:15 goal","delta":"","tone":"plain"}]}],"actions":[]}"#)
+        XCTAssertEqual(store.applyLive(card, rev: 8, boot: "b1"), .shown)
+        XCTAssertEqual(store.lastLiveID, LiveFixtures.reply)
+        XCTAssertFalse(store.events.contains { $0.contains("taken back") }, "never taken back: \(store.events)")
+        XCTAssertEqual(store.events.filter { $0.contains("is being written") }.count, 1, "shown once, never hidden and shown again")
+        // the page's real retraction (D3's re-issue, an error's retry): the same id, the plain eyebrow, an empty body
+        let back = try pageEntry(eyebrow: "COACH", body: #"{"k":"md","blocks":[]}"#)
+        XCTAssertEqual(store.applyLive(back, rev: 9, boot: "b1"), .hidden, "an empty body is the page taking the words back")
+        XCTAssertNil(store.live.shown)
+        XCTAssertNil(store.lastLiveID)
+        XCTAssertTrue(thinkingAlone(), "Thinking comes back")
+        XCTAssertTrue(store.events.contains { $0.contains("taken back") })
+        // a coach block with neither an eyebrow nor a section has nothing to draw either
+        XCTAssertEqual(store.applyLive(head, rev: 10, boot: "b1"), .shown)
+        let bare = try pageEntry(eyebrow: nil, body: #"{"k":"cmb","sections":[],"actions":[]}"#)
+        XCTAssertEqual(store.applyLive(bare, rev: 11, boot: "b1"), .hidden)
+        XCTAssertNil(store.lastLiveID)
+    }
+
     func testLastLiveIDIsKeptUntilTheNextTurnStartsOrAnotherDocumentComes() throws {
         store.apply(try LiveFixtures.turn(rev: 1))
         XCTAssertNil(store.lastLiveID, "a streaming turn with no words yet")
@@ -1612,10 +1668,55 @@ final class ChatLiveScrollTests: XCTestCase {
         try await open()
         let live = try place()
         XCTAssertNil(store.lastLiveID, "no words showed")
+        // a reply longer than the screen (chatui-2, L2): it opens at its question, its end below the composer (a short one
+        // ends above the composer whatever the landing decides, so it could not tell .turn, .end and .stay apart)
+        let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(40))) { try keys(300) }
+        XCTAssertEqual(live.viewport - p.viewport, 300, accuracy: 1, "\(p) after \(live)")
+        XCTAssertGreaterThan(p.height - live.height, p.viewport + 200, "the reply is longer than the screen: \(p) after \(live)")
+        try checkItOpensAtItsQuestion(p, after: live)
+    }
+
+    /// The same as a short reply: it ends above the composer (the case before chatui-2 lengthened it).
+    func testAShortReplyThatWasNotWrittenInViewEndsAboveTheComposerWhenTheKeysComeUp() async throws {
+        try await open()
+        let live = try place()
+        XCTAssertNil(store.lastLiveID, "no words showed")
         let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(2))) { try keys(300) }
         XCTAssertEqual(live.viewport - p.viewport, 300, accuracy: 1, "\(p) after \(live)")
         XCTAssertEqual(p.endGap, 0, accuracy: 1, "a short reply that was not written in view ends above the composer: \(p) after \(live)")
         XCTAssertEqual(p.fromEnd, 0, accuracy: 1, "\(p)")
+    }
+
+    /// chatui-2 (with L2, L6): a reply longer than the screen that was not written in view (typing replies off, D3's
+    /// re-issue, words taken back: no words showed this turn) lands for a reader at the end under Thinking, nothing else in
+    /// its update. During the turn the chat owns the scroll (no bottom size-change anchor); the landing model gives the
+    /// anchor back in the same update that adds the reply's rows, so the landing's own measure may see the end a whole
+    /// reply below the screen before `land` reads where the reader stands. The reply must open at its question, as it did
+    /// before build 63: the owner's question 12 pt under the header, the answer below it.
+    func testALongReplyThatWasNotWrittenInViewOpensAtItsQuestion() async throws {
+        try await open()
+        let live = try place()
+        XCTAssertNil(store.lastLiveID, "no words showed")
+        let (p, _) = try await land(try LiveFixtures.landed(rev: next(), lines(40)))
+        XCTAssertEqual(p.viewport, live.viewport, accuracy: 0.5, "nothing else changed: \(p) after \(live)")
+        XCTAssertGreaterThan(p.height - live.height, p.viewport + 200, "the reply is longer than the screen: \(p) after \(live)")
+        try checkItOpensAtItsQuestion(p, after: live)
+    }
+
+    /// The owner's question ("and my squat?", the fixture's last turn) stands 12 pt under the header (its scroll mark at the
+    /// scroll view's top edge, the bubble's own padding over its words), and the conversation's end is far below.
+    private func checkItOpensAtItsQuestion(_ p: Place, after live: Place, file: StaticString = #filePath, line: UInt = #line) throws {
+        let s = try XCTUnwrap(scrollView(), file: file, line: line)
+        let top = s.convert(CGRect(x: 0, y: s.contentOffset.y + s.adjustedContentInset.top, width: 1, height: 1), to: nil).minY
+        let els = CoachHomeViewTests.walk(try XCTUnwrap(window.rootViewController?.view, file: file, line: line))
+        let q = try XCTUnwrap(els.first { $0.label.contains("and my squat?") }, "the question's words: \(els.map(\.label).prefix(40))",
+                              file: file, line: line)
+        let y = q.frame.minY - top
+        XCTAssertGreaterThanOrEqual(y, 12, "the question's words 12 pt under the header and its bubble's padding: \(y) (\(p) after \(live))",
+                                    file: file, line: line)
+        XCTAssertLessThanOrEqual(y, 32, "the question's words 12 pt under the header and its bubble's padding: \(y) (\(p) after \(live))",
+                                 file: file, line: line)
+        XCTAssertGreaterThan(p.fromEnd, 200, "the reply's end below the composer: \(p)", file: file, line: line)
     }
 
     /// F-A on a reply longer than the screen: the keys come up as it lands quietly, the reader at its end (its start above

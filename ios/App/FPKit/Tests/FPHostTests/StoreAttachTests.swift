@@ -345,5 +345,52 @@ final class StoreAttachTests: XCTestCase {
         XCTAssertTrue(src.contains("window.__ktStore"))
         XCTAssertEqual(KTFacade.flagScript(shell: "60"), #"window.__ktStore = {"proto":1,"shell":"60"};"#)
     }
+
+    /// A UI delegate with no prompt panel: KTUIProxy cannot stand in front of it.
+    private final class NoPromptDelegate: NSObject, WKUIDelegate {}
+
+    /// host-1: the Debug document-start scripts (the -fpOffline fence) are in every web view install() meets, whichever
+    /// check ends the binding: no UI delegate, -fpBreakProxy (native-store.py's proxy scenario launches it with a key in
+    /// WebKit), KTUIProxy not taking the delegate's place, and ktstore.js missing; once each, however often install()
+    /// meets the web view, and, on the bound path, after nothing of the store's and before its flag.
+    func testTheOfflineFenceIsInEveryWebViewWhicheverCheckEndsTheBinding() throws {
+        let launch = try Launch(theme: nil)
+        defer { launch.end() }
+        try launch.bind(page: "20261130-1")   // the first install is the launch, which reads the process's own arguments
+        let fence = try XCTUnwrap(DebugOptions(arguments: ["App", "-fpOffline"]).documentStartScripts.first)
+        let flag = KTFacade.flagScript(shell: "61")
+        func scripts(_ v: WKWebView) -> [String] { v.configuration.userContentController.userScripts.map(\.source) }
+        func view(_ delegate: (NSObject & WKUIDelegate)?) -> WKWebView {
+            let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+            v.uiDelegate = delegate
+            return v
+        }
+        let keep = FakeCapacitorDelegate(), bare = NoPromptDelegate()
+        let cases: [(String, [String], (NSObject & WKUIDelegate)?, Bool)] = [
+            ("no UI delegate", ["App", "-fpOffline"], nil, false),
+            ("-fpBreakProxy", ["App", "-fpOffline", "-fpBreakProxy"], keep, false),
+            ("KTUIProxy not the delegate", ["App", "-fpOffline"], bare, false),
+            ("ktstore.js missing", ["App", "-fpOffline"], keep, false),
+            ("bound", ["App", "-fpOffline"], keep, true),
+        ]
+        for (what, args, delegate, bound) in cases {
+            launch.attach.debug = DebugOptions(arguments: args)
+            if what == "ktstore.js missing" { launch.attach.debug.facadeMissing = true }
+            let failures = launch.attach.counters.verifyFailures
+            let v = view(delegate)
+            launch.attach.install(webView: v, pageFolder: nil)
+            XCTAssertEqual(launch.attach.counters.verifyFailures, failures + (bound ? 0 : 1), "\(what): the path the case names")
+            XCTAssertEqual(scripts(v).filter { $0 == fence }.count, 1, "\(what): the fence is in: \(scripts(v).map { $0.prefix(40) })")
+            XCTAssertEqual(scripts(v).contains(flag), bound, "\(what): the flag only on the bound path")
+            if bound {
+                let f = try XCTUnwrap(scripts(v).firstIndex(of: fence)), g = try XCTUnwrap(scripts(v).firstIndex(of: flag))
+                XCTAssertLessThan(f, g, "the fence before the store's flag")
+            } else {
+                launch.attach.install(webView: v, pageFolder: nil)
+                XCTAssertEqual(scripts(v).filter { $0 == fence }.count, 1, "\(what): met again, the fence is not put in twice")
+            }
+        }
+        withExtendedLifetime((keep, bare)) {}
+    }
 }
 #endif

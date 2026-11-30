@@ -257,6 +257,12 @@ public final class StoreAttach: NSObject {
             verifyFailed(webView, "KTUIProxy is not the web view's UI delegate")
             return
         }
+        #if DEBUG
+        if debug.facadeMissing {
+            verifyFailed(webView, "ktstore.js is missing from the FPStore bundle")
+            return
+        }
+        #endif
         guard let facade = KTFacade.source() else {
             verifyFailed(webView, "ktstore.js is missing from the FPStore bundle")
             return
@@ -902,6 +908,8 @@ struct DebugOptions {
     /// scenario runner's own (a reference to WebKit's real Storage, taken before the facade replaces it, with the
     /// time WebKit took to load the storage area at that first read).
     var documentStartScripts: [String] = []
+    /// Tests only (no launch argument sets it): install() takes ktstore.js for missing, its last check before binding.
+    var facadeMissing = false
 
     init(arguments a: [String] = []) {
         func value(_ name: String) -> String? {
