@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261130-1"/>
+<meta name="build" content="20261130-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -18772,7 +18772,7 @@ function clearCoachHistory(){
   // turn still awaiting fetch would later append its reply (and run its
   // tool calls) into the freshly cleared or intake conversation.
   _coachGen++;
-  _fpStreamCancel(); _fpStream.turn=null;   // a streamed attempt ends at once (after the generation moved)
+  _fpStreamCancel(); _fpStream.turn=null; _fpStream.sent='';   // a streamed attempt ends at once (after the generation moved), its live words with it
   coachLoading=false; _runningTools=[]; _streamingTool=null;
   coachMessages=[];streamingContent='';
   lsDel('kt_coach_msgs');
@@ -20806,7 +20806,7 @@ async function runCoachTurn(systemPrompt,model,maxTok){
     if(_ft && _fpStream.turn===_ft){ if(_ft.at) _reply.at=_ft.at; _reply._mid=_ft.rid; }
     _pushCoach(_reply);
   }
-  if(_ft && _fpStream.turn===_ft){ _fpStream.turn=null; if(typeof _fpLiveCancel==='function') _fpLiveCancel(); }   // the reply has landed: no live push after it
+  if(_ft && _fpStream.turn===_ft){ _fpStream.turn=null; _fpStream.sent=''; if(typeof _fpLiveCancel==='function') _fpLiveCancel(); }   // the reply has landed: no live push after it, and its last one is not kept
   if(!_reply && !hadError){
     // A reply with no text and no tools (refusal, thinking-only, cap hit on a
     // tool result) used to commit content:'' — invisible in the chat, and the
@@ -21840,7 +21840,7 @@ function coachStop(){
   if(!coachLoading) return;
   _coachGen++;
   var T=_fpStream.turn;
-  _fpStreamCancel(); _fpStream.turn=null;
+  _fpStreamCancel(); _fpStream.turn=null; _fpStream.sent='';
   coachLoading=false;
   streamingContent='';
   var part=T ? _fpLiveShown(T).trim() : '';   // what the chat showed (a marker line still being written is not kept)

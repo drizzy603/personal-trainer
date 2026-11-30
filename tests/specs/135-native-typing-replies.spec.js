@@ -1081,6 +1081,45 @@ serial('Clear chat under a reply that is typing: one coachCancel after the gener
   } finally { await app.close(); }
 });
 
+// privacy-6: the last live push's JSON (the reply's words) is the page's only copy of it outside the conversation; it
+// goes when its turn ends, at Stop and at Clear chat, so a cleared chat leaves none of its words in the page.
+serial('the last live push\'s JSON is not kept after its turn: gone once the reply lands, at Stop and at Clear chat (the words with it), and the next turn types as usual', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 150 }, { chunk: 40, delay: 150, hang: 5 }, { chunk: 40, delay: 150, hang: 5 }, { chunk: 40, delay: 20 }];' });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)])]);
+    await openChat(app);
+    const held = () => ev(app, (w) => ({ sent: _fpStream.sent, words: JSON.stringify(_fpStream).indexOf(w) >= 0 }), LONG.slice(0, 30));
+    const cases = [];
+    // (1) a reply that lands
+    await send(app, 'How was my week?', 'k1');
+    await typing(app, 2);
+    await app.page.waitForFunction(() => coachLoading && !!_fpStream.sent, null, { timeout: 5000 });   // its live push is a frame later
+    const mid = await held();
+    await landed(app);
+    await app.page.waitForTimeout(150);
+    cases.push(['landed', await held()]);
+    // (2) Stop, (3) Clear chat, each under live words
+    for (const [how, k] of [['stop', 1], ['clear', 2]]) {
+      await send(app, 'Again: how was my week?', 'k' + (k + 1));
+      await typing(app, 3, k);
+      await stopNow(app, how);
+      await app.page.waitForTimeout(250);
+      cases.push([how, await held()]);
+    }
+    assert(mid.sent && mid.words, 'while the reply types the page holds its last live push (the chat\'s dedupe): ' + J(mid).slice(0, 200));
+    assert(cases.every(([, h]) => h.sent === '' && !h.words), 'after the turn none of it is held: ' + J(cases.map(([w, h]) => [w, h.sent.slice(0, 80), h.words])));
+    // the next turn still types out
+    const n0 = (await stream(app)).lives;
+    await send(app, 'Last one: how was my week?', 'k4');
+    await landed(app);
+    await app.page.waitForTimeout(250);
+    const s = await stream(app);
+    assert(s.calls === 4 && s.lives - n0 >= 3, 'the next turn streamed and typed out: ' + J([s.calls, s.lives - n0]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
 serial('a reply Stop cut short in the web chat (the native chat off later, or a 62 phone): no chips though its words hold an action, Try again replaces it through fetch, and it is stored as cut short', async () => {
   const at = Date.now() - 60000;
   const msgs = (partial) => J([{ role: 'user', content: 'How was my run?', at }, Object.assign({ role: 'assistant', content: CHIPPED.slice(0, 200), at: at + 1000 }, partial ? { _partial: 1 } : {}),
