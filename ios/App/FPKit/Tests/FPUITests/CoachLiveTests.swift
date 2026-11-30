@@ -1616,6 +1616,73 @@ final class ChatLiveScrollTests: XCTestCase {
         XCTAssertEqual(p.endGap, 0, accuracy: 1, "a short reply that was not written in view ends above the composer: \(p) after \(live)")
         XCTAssertEqual(p.fromEnd, 0, accuracy: 1, "\(p)")
     }
+
+    /// F-A on a reply longer than the screen: the keys come up as it lands quietly, the reader at its end (its start above
+    /// the header): the end stays above the composer (575146d left it 300 pt under, as on a short reply).
+    func testAReaderAtTheEndOfALongReplyStaysThereWhenTheKeysComeUpAsItLandsQuietly() async throws {
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .readsOn)
+        let (p, _) = try await land(try landing(over: turn, n) { _ in }) { try keys(300) }
+        XCTAssertEqual(p.height, live.height, accuracy: 0.5, "a quiet landing: \(p) after \(live)")
+        try checkTheEndStayed(live: live, landed: p)
+    }
+
+    /// The keys come up as a reply lands at the page's cap where the oldest message is short (two lines): its drop pulls
+    /// the end up too little to read as near it in the new height, so before round F (e53645d and 575146d alike, check E)
+    /// the reader at the end was taken for one who had scrolled away and the end left 300 pt under the composer.
+    func testAReplyThatLandsAsAShortOldestMessageGoesAsTheKeysComeUpKeepsTheEndInView() async throws {
+        var turn = try LiveFixtures.turn(rev: next())
+        let oldest = LiveFixtures.entry("m0.g", lines(2), day: turn.messages.first?.day)
+        turn.messages[0].day = nil
+        turn.messages.insert(oldest, at: 0)
+        let (live, n) = try await written(over: turn, .short)
+        let (p, _) = try await land(try landing(over: turn, n, Self.dropTheOldest)) { try keys(300) }
+        let above = p.height - live.height
+        XCTAssertLessThan(above, -40, "the oldest message went: \(p) after \(live)")
+        XCTAssertGreaterThan(above, -(300 - 80), "too short a drop to bring the end within reach in the new height (the case)")
+        try checkTheEndStayed(live: live, landed: p)
+    }
+
+    /// The photo leaves the composer (its preview row goes) as a quiet reply lands under a reader whose reply's start is
+    /// pinned under the header: the room the row gives back comes at the bottom, and the reader stays where they read. On
+    /// 575146d the landing's own measure, laid out with the taller scroll view, found the end within reach and the height's
+    /// handler took that for a reader at the end and threw them there (the reply's start 69 pt above the header).
+    func testAPinnedReaderKeepsTheirPlaceWhenThePhotoLeavesTheComposerAsAQuietReplyLands() async throws {
+        store.draft.picked = pick()
+        try await settle()
+        let turn = try LiveFixtures.turn(rev: next())
+        let (live, n) = try await written(over: turn, .pinned)
+        let (p, frames) = try await land(try landing(over: turn, n) { _ in }) { store.draft.picked = nil }
+        let grew = p.viewport - live.viewport
+        XCTAssertGreaterThan(grew, 100, "the photo's row went: \(p) after \(live)")
+        XCTAssertGreaterThan(live.endGap, grew, "the end further below than the row gives back (the case): \(live)")
+        XCTAssertLessThan(live.endGap - grew, 80, "and within reach once it has (the case): \(live)")
+        XCTAssertEqual(try XCTUnwrap(p.mark), try XCTUnwrap(live.mark), accuracy: 1, "the reply's start where it stood: \(p) after \(live)")
+        XCTAssertEqual(p.endGap, live.endGap - grew, accuracy: 1, "the end nearer by the row's room: \(p) after \(live)")
+        let off = frames.filter { abs($0 - (live.mark ?? 0)) > 1 }
+        XCTAssertTrue(off.isEmpty, "every frame showed the reply's start where it stood: \(off.prefix(6)) of \(frames.count)")
+    }
+
+    /// The keys go down as a reply lands and PLAN CHANGES moves to it (the earlier reply's card goes, above it), the reader
+    /// pinned at the reply's start: the start stays under the header and the card waits below, in the room the keys gave
+    /// back. Before round F (e53645d and 575146d alike) the card that went above pulled the end up in that measure, the
+    /// room the keys gave back made it look near, and the reader was thrown to the end (the start 171 pt above the header).
+    func testAPinnedReaderKeepsTheirPlaceWhenTheKeysGoAsPlanChangesMoveToTheReply() async throws {
+        try keys(300)
+        try await settle()
+        let turn = try LiveFixtures.turn(rev: next(), running: [Pill(label: "Updated your programme", ok: true)])
+        let (live, n) = try await written(over: turn, .pinned)
+        let landed = try landing(over: turn, n, card: true) { m in
+            if let i = m.messages.firstIndex(where: { $0.id == "m8.g" }) { m.messages[i].ledger = nil }
+        }
+        let (p, frames) = try await land(landed) { try keys(0) }
+        XCTAssertEqual(p.viewport - live.viewport, 300, accuracy: 1, "the keys went: \(p) after \(live)")
+        XCTAssertLessThan(p.offset - live.offset, -50, "the earlier reply's card went above it: the offset went with it: \(p) after \(live)")
+        XCTAssertEqual(try XCTUnwrap(p.mark), try XCTUnwrap(live.mark), accuracy: 1, "the reply's start where it stood: \(p) after \(live)")
+        XCTAssertGreaterThan(p.endGap, 80, "the card waits below, the reader not taken to the end: \(p)")
+        let off = frames.filter { abs($0 - (live.mark ?? 0)) > 1 }
+        XCTAssertTrue(off.isEmpty, "every frame showed the reply's start where it stood: \(off.prefix(6)) of \(frames.count)")
+    }
 }
 #endif
 
