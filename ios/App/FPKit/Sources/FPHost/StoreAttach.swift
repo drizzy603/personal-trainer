@@ -234,6 +234,16 @@ public final class StoreAttach: NSObject {
         }
         binding = nil
         if let page { marker.begin(shell: shellBuild, page: page) }
+        #if DEBUG
+        // The Debug document-start scripts (the -fpOffline fence first among them) go in before any check below can end
+        // the binding (host-1): a launch whose proxy check fails (-fpBreakProxy, native-store.py's proxy scenario, which
+        // launches with a key in WebKit) runs inside the fence too. They still land after Capacitor's own scripts and
+        // before the store's flag, and go in once per web view, however often install() meets it.
+        let documentScripts = webView.configuration.userContentController
+        for script in debug.documentStartScripts where !documentScripts.userScripts.contains(where: { $0.source == script }) {
+            documentScripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
 
         // KTUIProxy in front of Capacitor's delegate, then checked.
         guard let inner = webView.uiDelegate as? (NSObject & WKUIDelegate) else {
@@ -274,11 +284,6 @@ public final class StoreAttach: NSObject {
         let ucc = webView.configuration.userContentController
         ucc.removeScriptMessageHandler(forName: Self.handlerName)
         ucc.add(handler, name: Self.handlerName)
-        #if DEBUG
-        for script in debug.documentStartScripts {
-            ucc.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
-        #endif
         ucc.addUserScript(WKUserScript(source: KTFacade.flagScript(shell: shellBuild), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         ucc.addUserScript(WKUserScript(source: facade, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         binding = b
