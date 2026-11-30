@@ -443,12 +443,12 @@ public struct CoachChatView: View {
     /// `before` is the place the last measure or a carry left, `now` this measure (its viewport set), `old` the landing
     /// key the last measure carried and `key` this one's. `bringsEnd`: a carry brought the end to a new bottom edge since
     /// (round F), and this measure can be the layout from before that scroll (the old offset under the new height), so it
-    /// counts that scroll as made: the end where the carry put it. The reader is at the end within 80 pt of it, as the
-    /// web's _chatAtEnd, judged where this measure's own scroll leaves the scroll view (round F: never on the old offset a
-    /// measure still shows under a new height, nor on a row's jump the measure's own keep undoes).
+    /// counts that scroll as made (`brought`: the reply's mark where the carry put it). The reader is at the end within 80
+    /// pt of it, as the web's _chatAtEnd, judged where this measure's own scroll leaves the scroll view (round F: never on
+    /// the old offset a measure still shows under a new height, nor on a row's jump the measure's own keep undoes).
     static func judge(before: ChatScroll?, now: ChatScroll, bringsEnd: Bool, old: String?, key: String, model: CoachModel,
                       unscrolled: Bool, lastLive: String?) -> Judgement {
-        let seen = bringsEnd ? after(.end, now: now) : now
+        let seen = bringsEnd ? brought(now, to: lastLive?.isEmpty == false ? before : nil) : now
         func out(_ scroll: Judgement.Scroll, _ last: ChatScroll) -> Judgement {
             Judgement(scroll: scroll, last: last, atEnd: (last.end ?? 0) - (last.viewport ?? 0) < 80)
         }
@@ -476,7 +476,8 @@ public struct CoachChatView: View {
     /// The scroll view's height changed (round F: the keys came up or went, the composer gained or lost a line or its
     /// photo, the phone turned, Larger Text): the reader's place is carried into it once, from where it stood under the
     /// height it was judged in, before any measure is judged under the new one (`carried`): a reader at the end stays at
-    /// it, the end scrolled to the new bottom edge; anyone else keeps what they read where it was. Both the height's
+    /// it (what stood at the bottom edge goes to the new one, the reply's mark with it); anyone else keeps what they read
+    /// where it was. What lands under the reply in the same update is then the landing's rules' (F-H). Both the height's
     /// onChange and the measure laid out with the new height call it; whichever SwiftUI runs first carries (every update
     /// traced on iOS 27.0 ran the measure first, then `land`, then the height's onChange), and the other finds the place
     /// carried. So neither the old offset that measure still shows nor the order of the two decides where the reader goes.
@@ -488,7 +489,13 @@ public struct CoachChatView: View {
             return
         }
         guard let c = Self.carried(last, to: viewport, atEnd: atEnd) else { return }
-        if c.bringsEnd { proxy.scrollTo(Self.endID, anchor: .bottom) }
+        if c.bringsEnd {
+            // what stood at the bottom edge goes to the new one: the end, and the reply's mark where that puts it when the
+            // reply is there to keep (what lands under it in the same update is then the landing's rules' to bring into
+            // view, F-H); with the reply gone from the layout the scroll to its mark is none and the end's stands
+            proxy.scrollTo(Self.endID, anchor: .bottom)
+            if let id = host.live?.lastID, !id.isEmpty, c.place.mark != nil { keepScroll(proxy, mark: "mark-reply-" + id, as: c.place) }
+        }
         watch.last = c.place
         watch.bringsEnd = c.bringsEnd
     }
@@ -502,6 +509,17 @@ public struct CoachChatView: View {
         var place = last
         place.viewport = viewport
         return atEnd ? (after(.end, now: place), true) : (place, false)
+    }
+
+    /// Where the measure `now` stands once the scroll a carry made for a reader at the end is made (round F): the reply's
+    /// mark where the carried `place` has it (the carry keeps what stood at the bottom edge there), or with no mark the
+    /// end at the bottom edge.
+    static func brought(_ now: ChatScroll, to place: ChatScroll?) -> ChatScroll {
+        guard let was = place?.mark, let mark = now.mark, let end = now.end else { return after(.end, now: now) }
+        var out = now
+        out.mark = was
+        out.end = end - (mark - was)
+        return out
     }
 
     /// The owner's own actions that ask for the conversation's end (the web chat scrolls to its end on each).

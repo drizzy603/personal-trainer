@@ -628,6 +628,19 @@ final class CoachLiveTests: XCTestCase {
         let fh = judge(up.place, card, brings: true)
         XCTAssertEqual(fh.scroll, .reply(mark))
         XCTAssertEqual(fh.last, ChatScroll(end: 350, height: 2200, mark: 0, viewport: 300))
+        // ... and under a reader at the end of a reply longer than the screen (its start 100 above the header): the carry
+        // keeps what stood at the bottom edge there (the reply's mark 300 higher), not the new end, and F-H leaves a reader
+        // who reads on alone: the card waits below
+        let readsOn = Scroller(height: 2000, offset: 1400, viewport: 600, markTop: 1300).measure
+        let onUp = try XCTUnwrap(CoachChatView.carried(readsOn, to: 300, atEnd: true))
+        let under = Scroller(height: 2200, offset: 1400, viewport: 300, markTop: 1300).measure
+        XCTAssertEqual(CoachChatView.brought(under, to: onUp.place), ChatScroll(end: 500, height: 2200, mark: -400, viewport: 300),
+                       "the reply's mark where the carry put it, the card 200 pt under the new bottom edge")
+        let left = judge(onUp.place, under, brings: true)
+        XCTAssertEqual(left.scroll, .none)
+        XCTAssertEqual(left.last, ChatScroll(end: 500, height: 2200, mark: -400, viewport: 300))
+        XCTAssertFalse(left.atEnd)
+        XCTAssertEqual(CoachChatView.brought(under, to: nil), CoachChatView.after(.end, now: under), "no mark: the end")
 
         // a reader whose reply's start is pinned, the conversation's end 330 pt below; the composer gains a line (22 pt) as
         // the cap drops 341 pt above: the end jumped up to 11 pt under the new bottom edge, which the keep undoes
