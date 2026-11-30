@@ -540,7 +540,10 @@ tall ones gone, and the rows above the reply at least 200 pt shorter in the mode
 that landed it (the pass measured the drop); each launch with its own canary (the
 probe's key put back before each streamed launch ends), in no probe log, console output (simctl's
 `--stdout`/`--stderr`, kept in `--out`'s `typing-console` folder: simctl writes
-nothing into a folder under `$TMPDIR`), unified log line, container file but
+nothing into a folder under `$TMPDIR`; the paths must be absolute, as the launch
+service opens them itself and refuses the whole launch of a relative one ("denied by
+service delegate (SBMainWorkspace)"), so `Sim.launch` refuses one before simctl and
+native-chat.py makes `--out` absolute, G-1), unified log line, container file but
 WebKit's LocalStorage (CFNetwork's shared URL cache among them), or stand-in
 record; and no request of the app at all in the shared URL cache
 (`Library/Caches/app.kt.trainer/Cache.db`, read in every state its WAL holds), the
@@ -592,10 +595,17 @@ after output; one without it is answered byte for byte as before streams.
 `python3 tools/coach-stub.py --self-test` (no app) proves that against the file as
 it was (a2cb2ec, through git) and reads every streamed shape back, the complete
 ones reassembled by FPCore itself (`fpstream read` in
-`~/Library/Caches/FPKit/r1/fpstream`, or `--fpstream`; `--no-fpcore` without it),
+`~/Library/Caches/FPKit/r1/fpstream`, or the reader `--fpstream` or `FPSTREAM` names),
 the max_tokens cut among them: FPCore closes its open tool block at message_stop
 (F-A) and must make the message the stand-in meant, key order included (an fpstream
-built before F-A reads it as incomplete and fails that case).
+built before F-A reads it as incomplete and fails that case). The FPCore half is by
+hand: `fpstream` is not in the repository (it is built there against a snapshot of
+FPKit in `r1/snap`, so it reads FPCore as that snapshot has it: after a change to
+FPCore's stream reader, refresh the snapshot and rebuild it). Without the reader, or
+with `--no-fpcore`, the self-test says so in a banner at its start and its end, runs
+none of the cases judged on FPCore's reads (none of them counted as passed), counts
+the reads not made, and exits 3 when everything else passed (1 when a case failed),
+never 0.
 
 `python3 tools/launch-safety.py` (no simulator) reads every launch of the phone app
 in `tools/`, `../test-native.sh`, the `*.sh` here and `../screenshots/` and fails
@@ -625,10 +635,15 @@ check; the row names `webkit_take_key`, and the launch fails unless its function
 it for certain before it (a plain call at the body's top level, not under an `if`, not
 after the launch). Only calls are read for a launch in a Python string: a docstring, a
 bare string statement or a comment that says `simctl launch` launches nothing (L1).
+It also fails unless `SharedURLCache.app.atLaunch()` is the first statement of
+`didFinishLaunching` in `ios/App/App/AppDelegate.swift` (comments may come before it,
+nothing else, not even a `#if`), and says what it read in its `atLaunch:` line.
 `--self-test` holds the reader on made-up sources (the fence read back through Swift's
 string rules, 2b6d6cd's Pages-only script, a prefix rule, `[::1]` let through, the rule
 outside `#if DEBUG`, no block, the Pages rule not first; prose naming a launch; a
-drill launch with its key removal, without it, under an `if`, after it).
+drill launch with its key removal, without it, under an `if`, after it; `atLaunch()`
+first after comments, after another statement, under `#if DEBUG`, in a closure, on
+another object, missing, second on one line, only in `willFinishLaunching`).
 
 ## The probe's self-test and the Release strings check
 
@@ -735,12 +750,20 @@ call none, its live answers only and nothing after the release), none was
 rejected, and the host heard the calls in the page's order; a stored call is named
 `LEAK`. The plugin before round D answers a release with a final "refused bad" (the
 two release cases fail, `finals per call [1]`), and a release that does not wait for
-Capacitor's store leaks 20 under `gap`. It reads `node_modules/@capacitor/ios` first and says loudly, at the start and
-the end, when it is not 8.3.1 or its `handleJSCall` no longer performs, reads
-`keepAlive` and saves in that order (`PLUGIN_CALLBACK_CAPACITOR` names another folder
-to read); a run that passed then exits 3. Exit 1: a case failed; 2: bad arguments or
-the build failed. Run it by hand after a change to the plugin, before an archive and
-in the merged-tree gate (not a CI step in build 63).
+Capacitor's store leaks 20 under `gap`. Before it builds, it reads the Capacitor the
+app links: capacitor-swift-pm's version in the Xcode project's `Package.resolved`
+(`ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/`) and the `exact:`
+pin in `ios/App/CapApp-SPM/Package.swift`, and prints which version it checked.
+capacitor-swift-pm ships Capacitor as a binary, so `handleJSCall` is read from the
+source in `node_modules/@capacitor/ios` (`PLUGIN_CALLBACK_CAPACITOR` names another
+folder to read), which must be that same version. It says loudly, at the start and
+the end, when either file cannot be read or names no version, the two disagree, the
+app's Capacitor is not 8.3.1 (the version the stand-in mirrors),
+`node_modules/@capacitor/ios` is another version than the app's or has no readable
+version, or its `handleJSCall` no longer performs, reads `keepAlive` and saves in
+that order; a run that passed then exits 3. Exit 1: a case failed; 2: bad arguments
+or the build failed. Run it by hand after a change to the plugin, before an archive
+and in the merged-tree gate (not a CI step in build 63).
 
 ## The glass bar, read from the app's pixels
 

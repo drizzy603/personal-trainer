@@ -235,7 +235,7 @@ public final class StoreAttach: NSObject {
         binding = nil
         if let page { marker.begin(shell: shellBuild, page: page) }
         #if DEBUG
-        addDebugScripts(to: webView)   // host-1: before any check below can end the binding (the -fpOffline fence first)
+        addDebugScripts(to: webView)   // host-1: before any check below can end the binding (the -fpOffline fence among them)
         #endif
         // KTUIProxy in front of Capacitor's delegate, then checked.
         guard let inner = webView.uiDelegate as? (NSObject & WKUIDelegate) else {
@@ -968,7 +968,7 @@ struct DebugOptions {
 }
 
 extension StoreAttach {
-    /// The Debug document-start scripts (`DebugOptions`, the -fpOffline fence first among them), put in by `install`
+    /// The Debug document-start scripts (`DebugOptions`, the -fpOffline fence among them), put in by `install`
     /// before any of its checks can end the binding (host-1): a launch whose proxy check fails (-fpBreakProxy, as
     /// native-store.py's proxy scenario launches with a key in WebKit), whose web view has no UI delegate or whose
     /// ktstore.js is missing still runs inside the fence. They land after Capacitor's own scripts and, on the bound path,
