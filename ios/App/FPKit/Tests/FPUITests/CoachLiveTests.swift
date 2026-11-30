@@ -1605,8 +1605,9 @@ final class ChatLiveScrollTests: XCTestCase {
 
     /// A reply that was not written in view (no words showed while it was on its way: an answer that came whole) lands as
     /// the keys come up, the reader at the end under Thinking: it lands as a reply always has (`.turn`, at its question),
-    /// so a short one ends above the composer. The landing reads the reader's place in the new height (`land` carries
-    /// first): read on the measure with the old offset, the reader looked scrolled away and the reply stayed under the keys.
+    /// so a short one ends above the composer. A guard, not a fault's case: it passes at e53645d and 575146d alike, and
+    /// without `land`'s own carry too (every update traced ran the landing's measure, which carries, before `land`); it
+    /// holds that the carry leaves such a landing as it was.
     func testAReplyThatWasNotWrittenInViewLandsAsAlwaysWhenTheKeysComeUp() async throws {
         try await open()
         let live = try place()
@@ -1646,19 +1647,22 @@ final class ChatLiveScrollTests: XCTestCase {
     /// The photo leaves the composer (its preview row goes) as a quiet reply lands under a reader whose reply's start is
     /// pinned under the header: the room the row gives back comes at the bottom, and the reader stays where they read. On
     /// 575146d the landing's own measure, laid out with the taller scroll view, found the end within reach and the height's
-    /// handler took that for a reader at the end and threw them there (the reply's start 69 pt above the header).
+    /// handler took that for a reader at the end and threw them there (the reply's start 69 pt above the header). Read on
+    /// UIKit's numbers: e53645d made no measure for a quiet landing, so the chat's own was the one before the row went.
     func testAPinnedReaderKeepsTheirPlaceWhenThePhotoLeavesTheComposerAsAQuietReplyLands() async throws {
         store.draft.picked = pick()
         try await settle()
         let turn = try LiveFixtures.turn(rev: next())
         let (live, n) = try await written(over: turn, .pinned)
+        let tall = try XCTUnwrap(scrollView()).bounds.height
         let (p, frames) = try await land(try landing(over: turn, n) { _ in }) { store.draft.picked = nil }
-        let grew = p.viewport - live.viewport
-        XCTAssertGreaterThan(grew, 100, "the photo's row went: \(p) after \(live)")
-        XCTAssertGreaterThan(live.endGap, grew, "the end further below than the row gives back (the case): \(live)")
-        XCTAssertLessThan(live.endGap - grew, 80, "and within reach once it has (the case): \(live)")
+        let grew = try XCTUnwrap(scrollView()).bounds.height - tall
+        XCTAssertGreaterThan(grew, 100, "the photo's row went, the scroll view grew: \(p) after \(live)")
+        XCTAssertGreaterThan(live.fromEnd, grew, "the end further below than the row gives back (the case): \(live)")
+        XCTAssertLessThan(live.fromEnd - grew, 80, "and within reach once it has (the case): \(live)")
+        XCTAssertEqual(p.offset, live.offset, accuracy: 0.5, "the offset kept, what they read where it was: \(p) after \(live)")
+        XCTAssertEqual(p.fromEnd, live.fromEnd - grew, accuracy: 1, "the end nearer by the row's room: \(p) after \(live)")
         XCTAssertEqual(try XCTUnwrap(p.mark), try XCTUnwrap(live.mark), accuracy: 1, "the reply's start where it stood: \(p) after \(live)")
-        XCTAssertEqual(p.endGap, live.endGap - grew, accuracy: 1, "the end nearer by the row's room: \(p) after \(live)")
         let off = frames.filter { abs($0 - (live.mark ?? 0)) > 1 }
         XCTAssertTrue(off.isEmpty, "every frame showed the reply's start where it stood: \(off.prefix(6)) of \(frames.count)")
     }
@@ -1672,13 +1676,16 @@ final class ChatLiveScrollTests: XCTestCase {
         try await settle()
         let turn = try LiveFixtures.turn(rev: next(), running: [Pill(label: "Updated your programme", ok: true)])
         let (live, n) = try await written(over: turn, .pinned)
+        XCTAssertNotNil(turn.messages.first { $0.id == "m8.g" }?.ledger, "the earlier reply holds the card (the case)")
         let landed = try landing(over: turn, n, card: true) { m in
             if let i = m.messages.firstIndex(where: { $0.id == "m8.g" }) { m.messages[i].ledger = nil }
         }
+        XCTAssertNil(landed.messages.first { $0.id == "m8.g" }?.ledger, "the card goes from above the reply")
+        XCTAssertNotNil(landed.messages.last?.ledger, "and comes under it")
         let (p, frames) = try await land(landed) { try keys(0) }
         XCTAssertEqual(p.viewport - live.viewport, 300, accuracy: 1, "the keys went: \(p) after \(live)")
-        XCTAssertLessThan(p.offset - live.offset, -50, "the earlier reply's card went above it: the offset went with it: \(p) after \(live)")
         XCTAssertEqual(try XCTUnwrap(p.mark), try XCTUnwrap(live.mark), accuracy: 1, "the reply's start where it stood: \(p) after \(live)")
+        XCTAssertLessThan(p.offset - live.offset, -50, "the offset went with the card above, the start kept: \(p) after \(live)")
         XCTAssertGreaterThan(p.endGap, 80, "the card waits below, the reader not taken to the end: \(p)")
         let off = frames.filter { abs($0 - (live.mark ?? 0)) > 1 }
         XCTAssertTrue(off.isEmpty, "every frame showed the reply's start where it stood: \(off.prefix(6)) of \(frames.count)")

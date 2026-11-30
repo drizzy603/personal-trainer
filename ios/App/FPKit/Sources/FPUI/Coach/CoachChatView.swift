@@ -536,9 +536,9 @@ public struct CoachChatView: View {
     static let pinWindow: TimeInterval = 5
 
     /// The landing key changed: the reader's place is carried into the scroll view's height first (round F: the keys can
-    /// come up in the landing's update, and SwiftUI calls this before or after that update's measure and the height's
-    /// onChange), so the landing reads where the reader stands in that height, and its own scroll comes after the carry's
-    /// in every order.
+    /// come up in the landing's update; every update traced called this after that update's measure, which carries, and
+    /// before the height's onChange, but nothing in SwiftUI fixes that order), so the landing reads where the reader stands
+    /// in that height, and its own scroll comes after the carry's in every order.
     private func land(_ proxy: ScrollViewProxy, from old: String, to new: String, viewport: CGFloat) {
         if watch.last != nil { carry(to: viewport, proxy: proxy) }
         let pinned = Date() < pinnedUntil
