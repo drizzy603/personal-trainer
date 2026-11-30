@@ -179,8 +179,9 @@ public struct CoachFetchCall: Equatable, Sendable, CustomStringConvertible, Cust
     }
 }
 
-/// coachFetch's answers (DESIGN section 2), each one resolve of its callback.
-public enum CoachFetchAnswer: Equatable, Sendable {
+/// coachFetch's answers (DESIGN section 2), each one resolve of its callback. They carry the reply's words (which quote
+/// the owner's training and body data): every printed form is `summary`'s sizes (privacy-2, as the request types').
+public enum CoachFetchAnswer: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The attempt's text blocks so far, in block order; `[]` retracts. `seq` rises by one per live answer.
     case live(id: String, seq: Int, texts: [String])
     /// Final: the response for the page's `new Response(body, {status, headers})`.
@@ -246,10 +247,15 @@ public enum CoachFetchAnswer: Equatable, Sendable {
         case .fail(_, let reason, let code): return "fail \(reason.rawValue)" + (code.map { " " + $0.rawValue } ?? "")
         }
     }
+
+    public var description: String { summary }
+    public var debugDescription: String { "CoachFetchAnswer(" + summary + ")" }
+    public var customMirror: Mirror { Mirror(self, children: ["summary": summary], displayStyle: .enum) }
 }
 
-/// `coachLive {boot, rev, json}` as the page sent it, read leniently.
-public struct CoachLivePush: Equatable, Sendable, CustomStringConvertible {
+/// `coachLive {boot, rev, json}` as the page sent it, read leniently. `json` holds the reply so far: every printed form
+/// gives its size only (privacy-2).
+public struct CoachLivePush: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var boot: String?
     public var rev: Int?
     public var json: String?
@@ -275,6 +281,11 @@ public struct CoachLivePush: Equatable, Sendable, CustomStringConvertible {
     }
 
     public var description: String { "coachLive boot \(boot ?? "-") rev \(rev.map(String.init) ?? "-") json \(json?.utf8.count ?? 0) B" }
+    public var debugDescription: String { "CoachLivePush(" + description + ")" }
+    public var customMirror: Mirror {
+        Mirror(self, children: ["boot": boot ?? "-", "rev": rev.map(String.init) ?? "-", "json": "\(json?.utf8.count ?? 0) bytes"],
+               displayStyle: .struct)
+    }
 }
 
 /// Typing replies as one of the shell's features (DESIGN D8, section 2): the flag's `features` and the status's entry.

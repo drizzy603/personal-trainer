@@ -49,6 +49,8 @@ final class StreamStub: URLProtocol {
         let method: String
         let headers: [String: String]
         let body: Data
+        /// When the stub saw it (transport-1: D3's stream is stopped before its re-issue goes).
+        let at: Date
     }
 
     private static let lock = NSLock()
@@ -109,7 +111,7 @@ final class StreamStub: URLProtocol {
         }
         let url = request.url?.absoluteString ?? ""
         let reply: Reply? = Self.lock.withLock {
-            Self.seen.append(Seen(url: url, method: request.httpMethod ?? "", headers: request.allHTTPHeaderFields ?? [:], body: body))
+            Self.seen.append(Seen(url: url, method: request.httpMethod ?? "", headers: request.allHTTPHeaderFields ?? [:], body: body, at: Date()))
             if Self.script.isEmpty {
                 Self.unscripted.append(url)
                 return nil
@@ -351,6 +353,8 @@ final class StreamTransportTests: XCTestCase {
     private let canary = "sk-test-canary-63"
     private var lines: [String] = []
     private var answers: [CoachFetchAnswer] = []
+    /// When each answer came (transport-1: the live answers' spacing).
+    private var answerTimes: [Date] = []
     private var marks = 0
     private var expired: (@MainActor () -> Void)?
     private var backgroundEnded: [Int] = []
@@ -362,6 +366,7 @@ final class StreamTransportTests: XCTestCase {
     override func setUp() async throws {
         lines = []
         answers = []
+        answerTimes = []
         marks = 0
         expired = nil
         backgroundEnded = []
@@ -417,7 +422,10 @@ final class StreamTransportTests: XCTestCase {
         t.start(c, key: "b1/a1", mark: { [weak self] body in
             self?.marks += 1
             body()
-        }, answer: { [weak self] a in self?.answers.append(a) })
+        }, answer: { [weak self] a in
+            self?.answers.append(a)
+            self?.answerTimes.append(Date())
+        })
     }
 
     /// Waits until a final answer came (or `seconds` passed).
@@ -686,6 +694,131 @@ final class StreamTransportTests: XCTestCase {
         XCTAssertEqual(l.last, [whole], "the text block's stop sends its whole text")
         let seqs = answers.compactMap { if case .live(_, let s, _) = $0 { return s } else { return nil } }
         XCTAssertEqual(seqs, Array(1 ... seqs.count), "seq rises by one per live answer")
+        // transport-1: at most one live answer every liveEvery; only the block's stop (the last) may come sooner
+        let at = zip(answers, answerTimes).compactMap { a, d -> Date? in if case .live = a { return d } else { return nil } }
+        XCTAssertEqual(at.count, l.count)
+        for i in 1 ..< max(1, at.count - 1) {
+            XCTAssertGreaterThanOrEqual(at[i].timeIntervalSince(at[i - 1]), 0.05 - 0.003,
+                                        "live answer \(i + 1) of \(at.count) came \(at[i].timeIntervalSince(at[i - 1])) s after the one before")
+        }
+    }
+
+    /// transport-1: text that changed less than liveEvery after the last live answer, with nothing after it (no block's
+    /// stop, no more bytes), goes when liveEvery has passed: the trailing timer alone brings it to the page.
+    func testTextThatComesTooSoonAfterALiveAnswerGoesOnItsTimer() async throws {
+        var head = #"event: message_start"# + "\n" + #"data: {"type":"message_start","message":{"id":"m","type":"message","role":"assistant","content":[],"model":"x","stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}}"# + "\n\n"
+        head += "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+        head += "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello\"}}\n\n"
+        let more = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" world\"}}\n\n"
+        var r = StreamStub.Reply()
+        r.chunks = [(0, Data(head.utf8)), (0, Data(more.utf8))]
+        r.holdBefore = 1   // the second delta waits until the case has heard the first live answer
+        r.end = .hang
+        StreamStub.reset([r])
+        let every: TimeInterval = 0.3
+        let t = transport(liveEvery: every)
+        start(t, try call())
+        var deadline = Date().addingTimeInterval(10)
+        while lives().isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertEqual(lives(), [["Hello"]], "the first text goes at once")
+        StreamStub.open()
+        deadline = Date().addingTimeInterval(3)
+        while lives().count < 2, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(lives(), [["Hello"], ["Hello world"]], "the newer text came on the timer: nothing else came after it")
+        if answerTimes.count >= 2 {
+            let gap = answerTimes[1].timeIntervalSince(answerTimes[0])
+            XCTAssertGreaterThanOrEqual(gap, every - 0.003, "not before liveEvery: \(gap) s")
+            XCTAssertLessThan(gap, every + 0.5, "but when it has passed: \(gap) s")
+        }
+        XCTAssertTrue(answers.allSatisfy { !$0.isFinal }, "the stream is still open")
+        XCTAssertTrue(t.cancel("b1/a1"))
+    }
+
+    /// privacy-1, D9: whatever configuration the transport is given (here the default one, with the shared URL cache,
+    /// cookie store and credential store), each attempt's session keeps nothing: no URL cache, no cookie store, no
+    /// credential store, no cookies set or sent, every request read from the network. The key and the conversation never
+    /// reach Library/Caches or Library/Cookies.
+    func testEachAttemptsSessionKeepsNothing() {
+        let given = URLSessionConfiguration.default
+        given.urlCache = URLCache(memoryCapacity: 1 << 20, diskCapacity: 1 << 20)
+        given.httpCookieStorage = HTTPCookieStorage.shared
+        given.urlCredentialStorage = URLCredentialStorage.shared
+        given.httpShouldSetCookies = true
+        given.requestCachePolicy = .returnCacheDataElseLoad
+        let t = URLStreamTransport(configuration: given, logger: { _ in }, background: .init(begin: { _, _ in 1 }, end: { _ in }),
+                                   presence: .init(state: { .active }, center: NotificationCenter()))
+        let c = t.sessionConfiguration(idle: 30, total: 60)
+        XCTAssertNil(c.urlCache, "no URL cache")
+        XCTAssertNil(c.httpCookieStorage, "no cookie store")
+        XCTAssertNil(c.urlCredentialStorage, "no credential store")
+        XCTAssertFalse(c.httpShouldSetCookies, "no cookies set or sent")
+        XCTAssertEqual(c.requestCachePolicy, .reloadIgnoringLocalAndRemoteCacheData, "every request from the network")
+        XCTAssertEqual(c.timeoutIntervalForRequest, 30, "the idle bound")
+        XCTAssertNotNil(given.urlCache, "the given configuration is copied, never changed")
+        // a session made from it holds none either (what URLSession itself reads)
+        let s = URLSession(configuration: c)
+        XCTAssertNil(s.configuration.urlCache)
+        XCTAssertNil(s.configuration.httpCookieStorage)
+        XCTAssertNil(s.configuration.urlCredentialStorage)
+        s.invalidateAndCancel()
+    }
+
+    /// F48 cut where its fallback block starts (`holdBefore`: the decision waits for the case), the rest after it.
+    private func fallbackHeld(_ name: String = "F48") throws -> StreamStub.Reply {
+        let text = try sse(name)
+        let cut = try XCTUnwrap(text.range(of: #"event: content_block_start"# + "\n" + #"data: {"type": "content_block_start", "index": 2, "content_block": {"type": "fallback""#))
+        var r = StreamStub.Reply()
+        r.chunks = [(0, Data(text[..<cut.lowerBound].utf8)), (0, Data(text[cut.lowerBound...].utf8))]
+        r.holdBefore = 1
+        return r
+    }
+
+    /// transport-1, D6: the attempt has one total timer, from its start; D3's re-issue neither restarts it nor lets it go.
+    /// The fallback block comes 400 ms in, the re-issue's server never answers: the attempt ends `timeout` at the total
+    /// (700 ms) from the start, not 700 ms after the re-issue (1.1 s), and not at the idle bound.
+    func testTheTotalTimerRunsThroughD3sReissue() async throws {
+        var silent = StreamStub.Reply()
+        silent.noResponse = true
+        StreamStub.reset([try fallbackHeld(), silent])
+        let t = transport()
+        let started = Date()
+        start(t, try call(idleMs: 30_000, totalMs: 700))
+        try await Task.sleep(nanoseconds: 400_000_000)
+        StreamStub.open()
+        guard case .fail(_, .timeout, nil) = try await final(within: 3) else { return XCTFail("timeout: \(answers.map(\.summary))") }
+        let took = Date().timeIntervalSince(started)
+        XCTAssertEqual(StreamStub.requests.count, 2, "the re-issue went")
+        let reissued = try XCTUnwrap(StreamStub.requests.last).at.timeIntervalSince(started)
+        XCTAssertGreaterThan(reissued, 0.35, "the re-issue went after the held fallback block: \(reissued) s")
+        XCTAssertGreaterThanOrEqual(took, 0.69, "not before the total: \(took) s")
+        XCTAssertLessThan(took, 0.98, "the total counted from the attempt's start, not from the re-issue at \(reissued) s: \(took) s")
+        XCTAssertTrue(lines.first?.contains("timeout") == true, lines.first ?? "")
+        checkNoKey()
+    }
+
+    /// transport-1, D3: at a fallback block the stream is cancelled at once, before its re-issue goes (else it runs on to its
+    /// end beside the re-issue, and the owner pays for both). The stream's own server would send more 5 s later and never
+    /// end; the re-issue's answer comes 300 ms after its request.
+    func testD3CancelsTheStreamAtOnce() async throws {
+        let plain = #"{"id":"msg_2","type":"message","role":"assistant","content":[{"type":"text","text":"Re-issued."}],"model":"claude-sonnet-5","stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":25,"output_tokens":3}}"#
+        var stream = StreamStub.Reply.sse(try sse("F48"), end: .hang)
+        stream.chunks.append((5, Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8)))
+        var json = StreamStub.Reply()
+        json.headers = ["content-type": "application/json", "request-id": "req_2"]
+        json.chunks = [(0.3, Data(plain.utf8))]
+        StreamStub.reset([stream, json])
+        let t = transport()
+        start(t, try call())
+        guard case .done(_, 200, _, let body) = try await final() else { return XCTFail("done: \(answers.map(\.summary))") }
+        let done = Date()
+        XCTAssertEqual(body, plain)
+        let requests = StreamStub.requests
+        XCTAssertEqual(requests.count, 2, "the re-issue went")
+        let stop = try XCTUnwrap(StreamStub.stopped.first, "the stream was stopped")
+        XCTAssertLessThan(stop.timeIntervalSince(try XCTUnwrap(requests.last).at), 0.1,
+                          "the stream stopped when its re-issue went, not later: \(stop.timeIntervalSince(requests[1].at)) s after it")
+        XCTAssertLessThan(stop, done.addingTimeInterval(-0.15), "long before the attempt's end")
+        checkNoKey()
     }
 
     /// An error event and a cut stream: live text shown before them is retracted, then the error's status (529) or

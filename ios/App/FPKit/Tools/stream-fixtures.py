@@ -22,11 +22,14 @@ A fixture holds:
   prefix                 outcome pending: the bytes fed before the attempt is cancelled (F52)
   texts                  the live text at the end (or at the decision)
   chunks                 (recorded-* only) the sizes the bytes came in
-The recorded-* fixtures are Tools/stream-recorded.py's (the owner's R1 run, sanitized); --check leaves them alone.
+The recorded-* fixtures are Tools/stream-recorded.py's (the owner's R1 run, sanitized): this tool never writes them, and
+--check holds each to the SHA-256 pinned in RECORDED (core-5: a hand edit of a recorded stream and its expected message,
+or one gone or added, fails the check; a new recording updates RECORDED in the same commit).
 FPCoreTests' StreamFixtureTests feeds every fixture whole, a byte at a time, split at every single point and in random
 chunkings, and holds each to its outcome. --check exits 1 when a committed file differs from what this writes.
 """
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -101,6 +104,15 @@ def T(t):
 
 
 FIX = {}
+
+# The five recorded fixtures as committed (stream-recorded.py's output): name -> SHA-256 of the file's bytes.
+RECORDED = {
+    'recorded-01-chat-text': '1719ced86367af93754dc9576677023c6866da2851c04dff6b9d3644a0212c7c',
+    'recorded-02-chat-tool': '02777a78833c808029811df7cdcfd1fdc16691a9104ba0a21dd112953e03f2fb',
+    'recorded-04-chat-edit': '0a002fbef7833fd49e038e7ee856fb6aed883013cbb482d6a35d74afa52e6239',
+    'recorded-09-intake': 'a40ae26d11abc3a1272e58378eb512f8b888f20781a384d350429edf7960ee6e',
+    'recorded-13-cut-in-tool': '6fe1a87fb722517ad18d90f55c0bbea3bd01125d40097511c0e0cd8ee6c10159',
+}
 
 
 def fixture(name, about, cite, outcome, sse_text=None, status=200, content_type='text/event-stream', **kw):
@@ -388,6 +400,19 @@ fixture('F51-haiku-refusal-in-tool', 'a Haiku request (no fallbacks) refused mid
         'DESIGN D3', 'reissue',
         sse(start(model=HAIKU), block(0, RW), pj(0, '{"weeks": [{"wk"'), stop(0), mdelta('refusal'), MSTOP),
         reissue='refusal-after-output', texts=[])
+# core-1 (D3): a thinking block is output. Sonnet 5.5's adaptive thinking opens most replies with one, so a decline that
+# comes after it is a decline after output: the declined model's signed thinking must never reach the page's echo.
+thought = [block(0, TH0), delta(0, {'type': 'thinking_delta', 'thinking': 'The owner asks about port scans.'}),
+           delta(0, {'type': 'signature_delta', 'signature': SIG}), stop(0)]
+fixture('F62-fallback-after-thinking', 'a fallback block after a signed, stopped thinking block and nothing else: thinking '
+        'is output, so D3 is decided as the block starts (the declined model\'s thinking never handed)', 'DESIGN D3',
+        'reissue', sse(start(), *thought, block(1, FB), stop(1), block(2, T('')), text(2, 'Here is how.'), stop(2),
+                       mdelta('end_turn', {'output_tokens': 15, 'iterations': iters}), MSTOP),
+        reissue='fallback-after-output', texts=[])
+fixture('F63-refusal-after-thinking', 'a refusal after a signed, stopped thinking block and nothing else: thinking is '
+        'output, so D3, re-issued without stream', 'DESIGN D3', 'reissue',
+        sse(start(), *thought, mdelta('refusal', stop_details=details), MSTOP),
+        reissue='refusal-after-output', texts=[])
 f52 = sse(*basic)
 fixture('F52-cancel-mid-stream', 'Stop mid-stream: nothing is decided by the bytes read so far (the transport cancels and '
         'delivers nothing more)', 'wire-rules F4', 'pending', f52, prefix=len(sse(*basic[:4]).encode()), texts=['Hello'])
@@ -477,10 +502,23 @@ def main():
                 fh.write(text_out)
     if check:
         extra = sorted(set(n[:-5] for n in os.listdir(OUT) if n.endswith('.json') and not n.startswith('recorded-')) - set(FIX))
+        changed = []
+        for name, sha in sorted(RECORDED.items()):
+            try:
+                with open(os.path.join(OUT, name + '.json'), 'rb') as fh:
+                    if hashlib.sha256(fh.read()).hexdigest() != sha:
+                        changed.append(name + ' (changed)')
+            except FileNotFoundError:
+                changed.append(name + ' (missing)')
+        unpinned = sorted(set(n[:-5] for n in os.listdir(OUT) if n.endswith('.json') and n.startswith('recorded-')) - set(RECORDED))
+        changed += [n + ' (not pinned)' for n in unpinned]
         if stale or extra:
             print('stream fixtures out of date: ' + ', '.join(stale + extra))
+        if changed:
+            print('recorded stream fixtures not as pinned: ' + ', '.join(changed))
+        if stale or extra or changed:
             sys.exit(1)
-        print('stream fixtures: %d up to date' % len(FIX))
+        print('stream fixtures: %d up to date, %d recorded as pinned' % (len(FIX), len(RECORDED)))
     else:
         print('wrote %d stream fixtures to %s' % (len(FIX), os.path.normpath(OUT)))
 

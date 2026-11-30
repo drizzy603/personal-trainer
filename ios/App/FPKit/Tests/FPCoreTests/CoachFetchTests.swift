@@ -74,6 +74,26 @@ final class CoachFetchTests: XCTestCase {
             XCTAssertFalse(f.contains("Bench?"), "a printed form carries the conversation: \(f)")
         }
         XCTAssertEqual(String(describing: call.headers), "•••")
+        // privacy-2: the answers and the live push carry the reply's words (which quote the conversation): their printed
+        // forms are the summary's sizes, never the words
+        let answers: [CoachFetchAnswer] = [
+            .live(id: "a1", seq: 1, texts: ["Bench? Add 5 lb"]),
+            .done(id: "a1", status: 200, headers: ["content-type": "application/json"],
+                  body: #"{"content":[{"type":"text","text":"Bench? Add 5 lb"}]}"#),
+            .fail(id: "a1", reason: .incomplete, code: nil),
+        ]
+        let push = CoachLivePush(boot: "b1", rev: 3, json: #"{"live":{"id":"m13.g","body":"Bench? Add 5 lb"}}"#)
+        var printed = ""
+        for a in answers { dump(a, to: &printed) }
+        dump(push, to: &printed)
+        var replies = [printed, String(describing: push), String(reflecting: push), "\(push)"]
+        for a in answers {
+            replies += [String(describing: a), String(reflecting: a), "\(a)"]
+            XCTAssertEqual(String(describing: a), a.summary, "the summary is the answer's printed form")
+        }
+        for f in replies {
+            XCTAssertFalse(f.contains("Bench?"), "a printed form carries the reply's words: \(f)")
+        }
     }
 
     func testTheURLRule() {

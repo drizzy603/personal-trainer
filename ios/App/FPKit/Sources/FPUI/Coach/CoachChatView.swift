@@ -224,10 +224,11 @@ public struct CoachChatView: View {
                         MainActor.assumeIsolated { measured(m, viewport: g.size.height, proxy: proxy) }
                     }
                     .onChange(of: landingKey) { old, new in land(proxy, from: old, to: new, viewport: g.size.height) }
-                    // the keys coming up (or going), the composer's lines or photo, a turn of the phone change the scroll
-                    // view's height: a reader at the end stays there, as the web's _chatAnchor holds the distance from the
-                    // bottom (the default anchor sets only the first offset, so a chat a little taller than the space above
-                    // the keys showed its top, the newest message under the composer). `carry` (round F), which the measure
+                    // the keys coming up (or going), the composer's lines or photo, Larger Text, a turn of an iPad (the
+                    // iPhone app is portrait only) change the scroll view's height: a reader at the end stays there, as
+                    // the web's _chatAnchor holds the distance from the bottom (the default anchor sets only the first
+                    // offset, so a chat a little taller than the space above the keys showed its top, the newest message
+                    // under the composer). `carry` (round F), which the measure
                     // laid out with the new height runs too: whichever comes first carries the reader's place
                     .onChange(of: g.size.height) { _, height in carry(to: height, proxy: proxy) }
                 }
@@ -292,7 +293,13 @@ public struct CoachChatView: View {
         case reply
     }
 
-    /// How close to a place counts as being there, in points.
+    /// How close to a place counts as being there, in points, for the growth rule.
+    ///
+    /// "At the end" has two widths here (chatui-12, deliberate since round F): the growth rule follows only a reader
+    /// within this slack (2 pt) of the end, which is where its own follow leaves them, so a reader who has scrolled even
+    /// a little is not followed while a reply grows; `atEnd` (within 80 pt, the web's _chatAtEnd) is what the carry into a
+    /// new height and the landing read. A reader 3 to 79 pt from the end is carried and landed as at the end, and not
+    /// followed while a reply is written.
     static let growthSlack: CGFloat = 2
 
     /// The growth rule (DESIGN section 3): follow while the reply's top is below the header; once it would pass it, pin
@@ -474,10 +481,10 @@ public struct CoachChatView: View {
     }
 
     /// The scroll view's height changed (round F: the keys came up or went, the composer gained or lost a line or its
-    /// photo, the phone turned, Larger Text): the reader's place is carried into it once, from where it stood under the
-    /// height it was judged in, before any measure is judged under the new one (`carried`): a reader at the end stays at
-    /// it (what stood at the bottom edge goes to the new one, the reply's mark with it); anyone else keeps what they read
-    /// where it was. What lands under the reply in the same update is then the landing's rules' (F-H). The height's
+    /// photo, Larger Text, an iPad turned; the iPhone app is portrait only): the reader's place is carried into it once,
+    /// from where it stood under the height it was judged in, before any measure is judged under the new one (`carried`):
+    /// a reader at the end stays at it (what stood at the bottom edge goes to the new one, the reply's mark with it);
+    /// anyone else keeps what they read where it was. What lands under the reply in the same update is then the landing's rules' (F-H). The height's
     /// onChange, the measure laid out with the new height and `land` all call it first; whichever SwiftUI runs first
     /// carries (every update traced on iOS 27.0 ran the measure first, then `land`, then the height's onChange), and the
     /// others find the place carried. So neither the old offset that measure still shows nor the order of the three
@@ -537,8 +544,15 @@ public struct CoachChatView: View {
 
     /// The landing key changed: the reader's place is carried into the scroll view's height first (round F: the keys can
     /// come up in the landing's update; every update traced called this after that update's measure, which carries, and
-    /// before the height's onChange, but nothing in SwiftUI fixes that order), so the landing reads where the reader stands
-    /// in that height, and its own scroll comes after the carry's in every order.
+    /// before the height's onChange, but nothing in SwiftUI fixes that order), so its own scroll comes after the carry's
+    /// in every order. What it reads of the reader is `atEnd`, which only a judged measure writes (`measured`); the carry
+    /// moves `watch.last`, never `atEnd` (chatui-12, L3). In every order traced (round F's 49 updates; the fix wave's
+    /// landings of a long reply not written in view, with and without the keys, iOS 27.0 and 26.5, chatui-2) the
+    /// landing's own measure has judged `atEnd` before this runs, on the place the carry left (for a reply not written
+    /// in view the bottom anchor the landing model gives back has already kept the end at the bottom edge in that
+    /// measure, so a reader at the end is read as at it and the reply opens at its question); in a land-first order it would read the last measure's verdict from before the change, which the carry
+    /// keeps for a reader at the end and for one who scrolled (only a reader the change itself brings within 80 pt of the
+    /// end would be read as not at it).
     private func land(_ proxy: ScrollViewProxy, from old: String, to new: String, viewport: CGFloat) {
         if watch.last != nil { carry(to: viewport, proxy: proxy) }
         let pinned = Date() < pinnedUntil

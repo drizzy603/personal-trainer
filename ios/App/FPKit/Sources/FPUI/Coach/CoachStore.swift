@@ -500,9 +500,9 @@ public final class CoachStore: ObservableObject {
     }
 
     /// What the live row draws now (`live.shown`): the entry, while the model is loading, names the entry's id in
-    /// `liveId`, is of its boot and holds no message with that id, and the entry has words. Such an entry with no words
-    /// is the page taking the words back (D3's re-issue, an error's retry): `lastLiveID` goes with them. True when a
-    /// reply shows.
+    /// `liveId`, is of its boot and holds no message with that id, and the entry has something to draw (`blank`). Such
+    /// an entry with nothing to draw is the page taking the words back (D3's re-issue, an error's retry): `lastLiveID`
+    /// goes with them. True when a reply shows.
     @discardableResult
     private func refreshLive() -> Bool {
         guard let m = model, m.loading, let id = m.liveId, let e = liveEntry, e.boot == m.boot, e.message.id == id,
@@ -526,12 +526,16 @@ public final class CoachStore: ObservableObject {
         return true
     }
 
-    /// A live entry with nothing to draw (the page's retraction: the same id with an empty body).
+    /// A live entry with nothing to draw: the page's retraction, the same id with an empty body (`{k:'md', blocks:[]}`
+    /// under the plain COACH eyebrow every reply has, or empty text). A %% reply's head is not one (chatui-1): from its
+    /// `%%type: ...` line until its first body line the page's builder gives the coach block its eyebrow and no sections
+    /// yet, which is the card that will land, so the row stays, keeps its id and Thinking does not come back. A coach
+    /// block is blank only with neither an eyebrow nor a section.
     static func blank(_ m: Message) -> Bool {
         switch m.body {
         case .text(let s): return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .markdown(let blocks): return blocks.isEmpty
-        case .coach(let sections, _): return sections.isEmpty
+        case .coach(let sections, _): return sections.isEmpty && m.eyebrow == nil
         case .unknown(let u): return u.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }

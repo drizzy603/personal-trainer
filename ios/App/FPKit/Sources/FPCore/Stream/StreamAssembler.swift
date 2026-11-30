@@ -7,8 +7,10 @@ import Foundation
 //   address their deltas by index: text and thinking grow by their deltas (contents joined as written), a signature is
 //   replaced by its delta, a tool input (tool_use, server_tool_use, mcp_tool_use) is buffered and read strictly at the
 //   end, then spliced in as the text its deltas spelled; redacted_thinking, fallback and every other block are kept whole
-//   as they started. A delta that does not fit its block, an unknown delta, an unknown event and an unknown block are
-//   kept or ignored, never fatal.
+//   as they started. A delta that does not fit its block, an unknown delta, an unknown block and an unknown event whose
+//   data is a typed JSON object are kept or ignored, never fatal; an event (an unknown one included) whose data is not
+//   a typed JSON object ends the stream incomplete (wire-rules B8), and so does a protocol error (a block out of order,
+//   a delta or stop for a block that is not open, a second message_start).
 // - `message_delta` sets stop_reason, stop_sequence and stop_details as given, the container when not null, the
 //   top-level context_management and input_transformations when not null, and overwrites exactly the usage counters it
 //   carries (they are cumulative: never added); the rest of message_start's usage stays.

@@ -104,8 +104,9 @@ struct StreamFixture {
 final class StreamFixtureTests: XCTestCase {
     func testTheFixturesAreTheGeneratorsAndCoverWireRulesL() throws {
         let names = Set(try StreamFixture.all().map(\.name))
-        // F01-F52 (wire-rules L), F53, F54-F61 (DESIGN section 8, F-A) and the six content-type rows (DESIGN section 3)
-        for n in 1 ... 61 {
+        // F01-F52 (wire-rules L), F53, F54-F61 (DESIGN section 8, F-A), F62-F63 (D3: thinking is output, core-1) and the
+        // six content-type rows (DESIGN section 3)
+        for n in 1 ... 63 {
             let id = String(format: "F%02d", n)
             XCTAssertTrue(names.contains { $0.hasPrefix(id + "-") }, "no fixture for \(id)")
         }
@@ -115,7 +116,7 @@ final class StreamFixtureTests: XCTestCase {
         for id in ["01", "02", "04", "09", "13"] {
             XCTAssertTrue(names.contains { $0.hasPrefix("recorded-" + id + "-") }, "no recorded fixture \(id)")
         }
-        XCTAssertEqual(try StreamFixture.all().count, 79)
+        XCTAssertEqual(try StreamFixture.all().count, 81)
         for f in try StreamFixture.all() where f.name.hasPrefix("recorded-") {
             XCTAssertEqual(f.recorded?.reduce(0, +), f.bytes.count, "\(f.name): its recorded chunk sizes cut its bytes")
             XCTAssertEqual(f.contentType, "text/event-stream; charset=utf-8", f.name)
