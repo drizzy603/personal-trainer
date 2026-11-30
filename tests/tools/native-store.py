@@ -101,7 +101,7 @@ class Sim:
         if rel:
             raise ValueError('Sim.launch: console path(s) %s must be absolute (simctl launch refuses a relative --stdout/--stderr: '
                              '"denied by service delegate")' % ', '.join(rel))
-        opts =(['--stdout=' + stdout] if stdout else []) + (['--stderr=' + stderr] if stderr else [])
+        opts = (['--stdout=' + stdout] if stdout else []) + (['--stderr=' + stderr] if stderr else [])
         out = self.sh('xcrun', 'simctl', 'launch', *opts, self.udid, BID, *args)
         m = re.search(r':\s*(\d+)', out)
         return int(m.group(1)) if m else None
