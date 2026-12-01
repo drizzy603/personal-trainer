@@ -63,6 +63,8 @@ errors() { grep -c . "$tmp/err"; }
 error() { sed -n "$1p" "$tmp/err"; }
 starts() { case $(error "$1") in "$2"*) return 0 ;; esac; return 1; }
 noted() { grep -qxF -- "$1" "$tmp/note"; }
+starts_w() { case ${w#*); } in "$1"*) return 0 ;; esac; return 1; }
+ends_w() { case $w in *"$1") return 0 ;; esac; return 1; }
 notes() { grep -c "^$1|" "$tmp/note"; }
 
 # 1. One case's sixteen failure lines hide no other case (CI's run 40886265725 showed 3 of 7 failing cases).
@@ -419,12 +421,12 @@ check "no failure: no error" is "$(errors)" 0
 check "no failure: the counts" noted "test counts|test.log: 3 tests ran, 0 failed (0 failure lines), 1 skipped"
 check "no failure: no case notice" is "$(notes 'failed test cases')" 0
 
-# 10. A line is cut at 900 characters, then its % escaped; a CR goes.
-wide="$T/FPUITests/ScreenHostTests.swift:9: error: -[FPUITests.ScreenHostTests testAWideLine] : XCTAssertEqual failed - 100% $(printf 'x%.0s' $(seq 1 950))"
+# 10. An error line is cut at 1500 characters, then its % escaped; a CR goes.
+wide="$T/FPUITests/ScreenHostTests.swift:9: error: -[FPUITests.ScreenHostTests testAWideLine] : XCTAssertEqual failed - 100% $(printf 'x%.0s' $(seq 1 1550))"
 { started ScreenHostTests testAWideLine; printf '%s\r\n' "$wide"; echo "Test Case '-[FPUITests.ScreenHostTests testAWideLine]' failed (0.1 seconds)."; } > "$tmp/test.log"
 annotate "$tmp/test.log"
-cut900=${wide:0:900}
-check "wide line: cut, escaped, no CR" is "$(error 1)" "${cut900//%/%25}"
+cut1500=${wide:0:1500}
+check "wide line: cut, escaped, no CR" is "$(error 1)" "${cut1500//%/%25}"
 
 # 11. Missing logs are skipped.
 annotate "$tmp/none.log"
@@ -594,6 +596,85 @@ check "finished past its allowance: error 2 is the restart line, the run's" is "
 check "finished past its allowance: the counts" noted "test counts|test.log: 1 test ran, 1 failed (1 failure line), 0 skipped"
 check "finished past its allowance: the case, finished" noted "failed test cases|1 failed test case, failure lines in brackets: \
 ShellBridgeTabsTests.test05bRestatesStopAfterThreeInARowThatNeverSettle (1)"
+
+# 18. The waits' watchdog (WaitDiagnostics.swift): its FPWATCH lines, copied in shape from a real run (test08 with its
+# main thread held 41 s on purpose, Xcode 27.2, iOS 27.0; frames cut to the first four), are one notice and never a
+# failure; the failure line with its bracket, 750 characters there, goes whole.
+watch_head() { # id silent case words line from k
+  echo "FPWATCH $1 silent $2 s | -[$3] | wait \"$4\" line $5 | from $6 s into the wait | capture $7 of 3 at most"
+}
+watch_frames() { # id
+  echo "FPWATCH $1 #0 0x105817e54 __semwait_signal + 8 (libsystem_kernel.dylib)"
+  echo "FPWATCH $1 #1 0x1c8296bbc nanosleep + 216 (libsystem_c.dylib)"
+  echo "FPWATCH $1 #2 0x1c05e2f08 +[NSThread sleepForTimeInterval:] + 148 (Foundation)"
+  echo "FPWATCH $1 #3 0x10d2be6d0 closure #6 @Swift.MainActor @Sendable () -> () in FPUITests.ShellBridgeTabsTests.test08() async throws -> () + 60 (FPUITests)"
+}
+t08=ShellBridgeTabsTests\ test08CoveredFollowsTheCoachTabAndAChatPopSendsNothing
+bracket="[wall 41.19 s, up 41.19 s, cont 41.19 s; 2 polls; longest gap 41.19 s (wall 41.19 s) at 0.0 s; host: busy=true ops=0 \
+up=coach mode=stack last=present coach; stack: depth=2 top=coach selected=true native=true held=false inWindow=true \
+waiting=push coach heldByUIKit=false foreignPop=none standingDown=false; link: pending=0 inFlight=none; main: silent 5.1 s \
+from 0.0 s: __semwait_signal < nanosleep < +[NSThread sleepForTimeInterval:] < closure #6 in \
+ShellBridgeTabsTests.test08CoveredFollowsTh...]"
+never="$T/FPUITests/ShellBridgeTabsTests.swift:1120: error: -[FPUITests.$t08] : failed - never: the push done $bracket"
+{
+  started ShellBridgeTabsTests test08CoveredFollowsTheCoachTabAndAChatPopSendsNothing
+  watch_head 44207.5.1.1 5.1 "$t08" "the push done" 1120 0.0 1
+  watch_frames 44207.5.1.1
+  watch_head 44207.5.1.2 15.1 "$t08" "the push done" 1120 0.0 2
+  watch_frames 44207.5.1.2
+  echo "FPWATCH 44207.5.1.2 #4 0x10d2be6d0 swift::reportError: error: Fatal error, not a failure line + 4 (libswiftCore.dylib)"
+  watch_head 44207.5.1.3 30.1 "$t08" "the push done" 1120 0.0 3
+  watch_frames 44207.5.1.3
+  echo "FPWATCH 44207.5.1 back after 41.19 s"
+  echo "$never"
+  echo "$T/FPUITests/ShellBridgeTabsTests.swift:519: error: -[FPUITests.$t08] : failed: caught error: \"a wait ran out and the case ends there (the failure line before this one says which)\""
+  echo "Test Case '-[FPUITests.$t08]' failed (43.411 seconds)."
+} > "$tmp/test.log"
+annotate "$tmp/test.log"
+silence="main-thread silences|1 silence of 5 s or more in the waits (3 captures); the longest: 41.2 s in \
+ShellBridgeTabsTests.test08CoveredFollowsTheCoachTabAndAChatPopSendsNothing wait \"the push done\" line 1120, from 0.0 s into \
+it; its first capture: #0 __semwait_signal + 8 (libsystem_kernel.dylib) | #1 nanosleep + 216 (libsystem_c.dylib) | #2 \
++[NSThread sleepForTimeInterval:] + 148 (Foundation) | #3 closure #6 @Swift.MainActor @Sendable () -> () in \
+FPUITests.ShellBridgeTabsTests.test08() async throws -> () + 60 (FPUITests)"
+check "watchdog: two errors, the case's" is "$(errors)" 2
+check "watchdog: the failure line with its bracket, whole" is "$(error 1)" "$never"
+check "watchdog: one silences notice" is "$(notes 'main-thread silences')" 1
+check "watchdog: the notice" noted "$silence"
+check "watchdog: the counts" noted "test counts|test.log: 1 test ran, 1 failed (2 failure lines), 0 skipped"
+annotate --silences "$tmp/test.log"
+check "watchdog, --silences: nothing but the notice" is "$(grep -c . "$tmp/out")" 1
+check "watchdog, --silences: the notice" noted "$silence"
+
+# 19. A passing run's silences: counted per silence (a capture at 15 s is the same silence), the longest three named
+# by length (the back line's when there is one), the longest one's frames in 1500 characters at most, the rest dropped.
+long=$(printf 'Z%.0s' $(seq 1 300))
+{
+  passing ShellBridgeTabsTests testA
+  watch_head 501.3.1.1 5.0 "ShellBridgeTabsTests testB" "the link idle" 547 1.2 1
+  watch_frames 501.3.1.1
+  echo "FPWATCH 501.3.1 back after 6.40 s"
+  watch_head 501.9.1.1 5.1 "ShellBridgeTabsTests testC" "the chat pushed" 1106 0.6 1
+  for i in 0 1 2 3 4 5 6 7 8 9; do echo "FPWATCH 501.9.1.1 #$i 0x1 frame$i$long + 1 (Image)"; done
+  watch_head 501.9.1.2 15.0 "ShellBridgeTabsTests testC" "the chat pushed" 1106 0.6 2
+  echo "FPWATCH 501.9.1.2 #0 0x1 later + 1 (Image)"
+  watch_head 501.9.2.1 5.2 "ShellBridgeTabsTests testC" "the chat pushed" 1106 20.0 1
+  echo "FPWATCH 501.9.2.1 capture failed: 268435459 (thread_get_state)"
+  watch_head 777.1.1.1 5.0 "RootTabControllerTests testD" "until" 300 0.1 1
+  echo "FPWATCH 777.1.1 back (the wait ended)"
+  echo "Test Suite 'Selected tests' passed at 2026-12-01 05:16:28.563."
+} > "$tmp/test.log"
+annotate --silences "$tmp/test.log"
+w=$(sed -n 's/^::notice title=main-thread silences:://p' "$tmp/out")
+check "passing run: one notice" is "$(grep -c . "$tmp/out")" 1
+check "passing run: four silences, five captures" is "${w%%; the longest*}" "4 silences of 5 s or more in the waits (5 captures)"
+check "passing run: the longest is the one with captures at 5 and 15 s" starts_w "the longest: 15.0 s in ShellBridgeTabsTests.testC wait \"the chat pushed\" line 1106, from 0.6 s into it; its first capture: #0 frame0"
+check "passing run: then the next two by length" ends_w "; then: 6.4 s in ShellBridgeTabsTests.testB wait \"the link idle\" line 547, from 1.2 s into it; 5.2 s in ShellBridgeTabsTests.testC wait \"the chat pushed\" line 1106, from 20.0 s into it"
+check "passing run: frames cut to fit" is "$(echo "$w" | grep -o '#[0-9] frame[0-9]' | wc -l | tr -d ' ')" 7
+check "passing run: the notice within 1500 characters" is "$((${#w} <= 1500 && ${#w} > 1400))" 1
+check "passing run: no other capture's frame" is "$(echo "$w" | grep -c later)" 0
+annotate "$tmp/none.log"
+annotate --silences "$tmp/twelve.log" "$tmp/none.log"
+check "no FPWATCH line: nothing" is "$(grep -c . "$tmp/out")" 0
 
 echo "annotate-xc-test: $checks checks, $failures failed ($script)"
 [ "$failures" -eq 0 ]

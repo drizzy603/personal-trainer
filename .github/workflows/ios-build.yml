@@ -297,6 +297,13 @@ jobs:
           fi
           exit $status
 
+      # FPUITests' polled waits print FPWATCH lines when the main thread went 5 s or more without a poll, with its stack
+      # (WaitDiagnostics.swift), in a passing run too: one notice a job says how many silences, the longest three and
+      # the longest one's frames. A run that failed gets it from "Name the failures" below.
+      - name: Name the main-thread silences
+        if: success()
+        run: .github/scripts/annotate-xc.sh --silences "$RUNNER_TEMP/test.log"
+
       # A run's log needs a login; annotations do not, so the failing lines go there. Also on a cancel (a newer push, or
       # the job's own limit), best effort: the log so far names the case it was in, if the cancel leaves the step time
       # to run. The step's own limit above is what makes sure of it.
