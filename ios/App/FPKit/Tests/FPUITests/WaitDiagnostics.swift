@@ -12,20 +12,27 @@ import Synchronization
 //
 // - Per poll (`WaitStamps.poll`): three clock reads (Date(); CLOCK_UPTIME_RAW, which stops while the machine sleeps;
 //   CLOCK_MONOTONIC_RAW, which does not), the count, the longest gap between two polls on uptime and on the wall clock
-//   and when in the wait it began, and one atomic store for the watchdog. No allocation, no print, no lock.
+//   and when in the wait it began, one atomic store for the watchdog, and one atomic store before and one after
+//   `await ok()` (whether the loop is inside the condition). No allocation, no print, no lock.
+// - A gap between two polls counts whatever `ok()` awaits: in ShellBridgeTabsTests many conditions read the stand-in
+//   page (`evaluate`, bounded at 5 s times the CI factor), and the main thread is free while they wait. So a silence is
+//   said `in ok()` (the condition was awaiting, as a page read) or `between polls` (the loop's own steps or its 20 ms
+//   sleep: the main thread did not come back to it), read before the suspend and after the resume; the frames say
+//   the rest (a condition that blocks the main thread itself is `in ok()` too, and its frames show it).
 // - A wait that runs out: its failure line keeps its words and gains one bracket of numbers (`WaitText.bracket`): the
 //   time on the three clocks, the polls, the longest gaps, the screen host's state read at the deadline (a hook the
 //   class sets) and the watchdog's first capture of the main thread. Read it so: wall far above up, the wall clock
-//   jumped; a longest gap near the bound, the main thread stood still (the capture and the FPWATCH lines say where);
+//   jumped; a longest gap near the bound with `main: ... between polls`, the main thread stood still (the capture and
+//   the FPWATCH lines say where); with `in ok()`, the condition itself was slow (a page read), not the main thread;
 //   neither, the state never came (the host's state says which).
 // - The watchdog (`MainWatch`), a background thread that works only while a wait runs: when the wait's last poll is 5 s
 //   old on the uptime clock it suspends the main thread for a moment, reads its registers, walks its frame-pointer
 //   chain into a buffer allocated before, resumes it, then names the frames (dladdr) and prints them on lines that
-//   start `FPWATCH`; again at 15 s and 30 s of the same silence. While the main thread is suspended it may hold
-//   malloc's, dyld's or the Swift runtime's locks, so between thread_suspend and thread_resume the watchdog allocates
-//   nothing, takes no lock, prints nothing and calls nothing that could: only two Mach calls and reads through checked
-//   pointers into integers. A capture never fails a case; `.github/scripts/annotate-xc.sh` turns the FPWATCH lines into
-//   one notice a job.
+//   start `FPWATCH` (one write a line, each under 512 bytes); again at 15 s and 30 s of the same silence. While the
+//   main thread is suspended it may hold malloc's, dyld's or the Swift runtime's locks, so between thread_suspend and
+//   thread_resume the watchdog allocates nothing, takes no lock, prints nothing and calls nothing that could: only two
+//   Mach calls and reads through checked pointers into integers. A capture never fails a case;
+//   `.github/scripts/annotate-xc.sh` turns the FPWATCH lines into one notice a job ("poll silences").
 
 // MARK: - The numbers
 
@@ -61,30 +68,71 @@ struct WaitFrame: Equatable {
     var short: String { Self.shorten(symbol) }
 
     /// A frame as the bracket names it: a Swift function by its last two names (no module, arguments or result), a
-    /// closure as "closure #N in" its function, anything else as it is; 60 characters at most.
+    /// closure as "closure #N in" its function, anything else as it is; 60 characters at most. The demangler's
+    /// wrappings (`stripped`) go first.
     static func shorten(_ symbol: String) -> String {
-        var s = symbol
+        var s = stripped(symbol)
         var lead = ""
         while s.hasPrefix("closure #") || s.hasPrefix("implicit closure #"), let hash = s.firstIndex(of: "#"),
               let inRange = s.range(of: " in ") {
             let digits = s[s.index(after: hash)...].prefix { $0.isNumber }
             lead += String(s[...hash]) + digits + " in "
-            s = String(s[inRange.upperBound...])
+            s = stripped(String(s[inRange.upperBound...]))
         }
-        if !s.hasPrefix("+["), !s.hasPrefix("-["), let paren = s.firstIndex(of: "(") {
+        if !s.hasPrefix("+["), !s.hasPrefix("-["), let paren = s.firstIndex(of: "("), paren > s.startIndex {
             let names = s[..<paren].split(separator: ".")
             s = names.suffix(2).joined(separator: ".")
         }
         s = lead + s
         return s.count > 60 ? String(s.prefix(57)) + "..." : s
     }
+
+    /// A symbol without the demangler's wrappings in front of the function it names: `(1) await resume partial
+    /// function for `, `partial apply for `, `partial apply forwarder for `, `merged `, `dispatch thunk of `,
+    /// `(extension in M):` and `generic specialization <...> of `, as many as there are.
+    static func stripped(_ symbol: String) -> String {
+        var s = Substring(symbol)
+        while true {
+            let before = s
+            for p in ["partial apply for ", "partial apply forwarder for ", "merged ", "dispatch thunk of "] where s.hasPrefix(p) {
+                s = s.dropFirst(p.count)
+            }
+            if s.hasPrefix("("), let close = s.firstIndex(of: ")") {
+                let inside = s[s.index(after: s.startIndex)..<close]
+                if !inside.isEmpty, inside.allSatisfy(\.isNumber), let r = s.range(of: " partial function for "),
+                   s.distance(from: close, to: r.lowerBound) < 24 {
+                    s = s[r.upperBound...]
+                }
+            }
+            if s.hasPrefix("(extension in "), let r = s.range(of: "):") { s = s[r.upperBound...] }
+            let spec = "generic specialization <"
+            if s.hasPrefix(spec) {
+                var depth = 0
+                var prev: Character = " "
+                var i = s.index(s.startIndex, offsetBy: spec.count - 1)
+                while i < s.endIndex {
+                    let ch = s[i]
+                    if ch == "<" { depth += 1 } else if ch == ">", prev != "-" { depth -= 1 }
+                    prev = ch
+                    i = s.index(after: i)
+                    if depth == 0 { break }
+                }
+                if depth == 0, s[i...].hasPrefix(" of ") { s = s[s.index(i, offsetBy: 4)...] }
+            }
+            if s == before { return String(s) }
+        }
+    }
 }
 
-/// One capture of the main thread: how long it had been silent (no poll), from when in the wait, its frames
-/// (innermost first) or why there are none.
+/// One capture of the main thread: how long it had been silent (no poll), from when in the wait, where the poll loop
+/// stood (`place`), its frames (innermost first) or why there are none.
 struct WaitCapture: Equatable {
     var silent: Double
     var from: Double
+    /// `in ok()` (the loop was awaiting its condition, as a page read: the main thread may be free), `between polls`
+    /// (the loop's own steps or its 20 ms sleep), or `entering or leaving ok()` when the two reads around the capture
+    /// differ.
+    var place: String
     var frames: [WaitFrame]
     var failure: String?
 
@@ -126,13 +174,16 @@ enum WaitText {
         return s + "; " + (host ?? "host: none") + "; " + main + "]"
     }
 
-    /// The bracket's `main:`: the wait's first capture, and a short note when a later one's top differs.
+    /// The bracket's `main:`: the wait's first capture with where the poll loop stood, and a short note when a later
+    /// one's top or place differs.
     static func main(_ captures: [WaitCapture]) -> String {
         guard let first = captures.first else { return "main: no silence over 5 s" }
-        var s = "main: silent \(f1(first.silent)) s from \(f1(first.from)) s: " + first.top(4)
+        var s = "main: silent \(f1(first.silent)) s from \(f1(first.from)) s \(first.place): " + first.top(4)
         let head = first.frames.prefix(3).map(\.symbol)
-        if let later = captures.dropFirst().first(where: { $0.frames.prefix(3).map(\.symbol) != head || $0.failure != first.failure }) {
-            s += "; at \(f1(later.silent)) s: " + later.top(2)
+        if let later = captures.dropFirst().first(where: {
+            $0.frames.prefix(3).map(\.symbol) != head || $0.failure != first.failure || $0.place != first.place
+        }) {
+            s += "; at \(f1(later.silent)) s \(later.place): " + later.top(2)
         }
         return s
     }
@@ -228,7 +279,9 @@ enum WaitProbe {
         watch.stamp(stamps.up0)
         defer { watch.end(seq, up: stamps.lastUp) }
         while true {
+            watch.inside(true)
             let held = await ok()
+            watch.inside(false)
             let now = Date()
             stamps.poll(now)
             watch.stamp(stamps.lastUp)
@@ -258,6 +311,8 @@ final class MainWatch: @unchecked Sendable {
     // the last wait that ended and its last poll.
     private let running = Atomic<Int>(0)
     private let lastPoll = Atomic<UInt64>(0)
+    /// 1 while the poll loop awaits its condition (`ok()`), else 0.
+    private let inOk = Atomic<Int>(0)
     private let endedSeq = Atomic<Int>(0)
     private let endedUp = Atomic<UInt64>(0)
 
@@ -274,7 +329,6 @@ final class MainWatch: @unchecked Sendable {
 
     /// Set on the main thread in init, read by the watchdog only.
     private let context: Context?
-    private let ownImage: String
     private let pid = getpid()
 
     /// Everything the capture touches between the suspend and the resume: integers and buffers allocated here.
@@ -301,7 +355,6 @@ final class MainWatch: @unchecked Sendable {
     }
 
     private init() {
-        ownImage = Bundle(for: MainWatch.self).executablePath ?? ""
         guard pthread_main_np() != 0 else { context = nil; return }
         let me = pthread_self()
         let top = UInt64(UInt(bitPattern: pthread_get_stackaddr_np(me)))
@@ -335,6 +388,7 @@ final class MainWatch: @unchecked Sendable {
             return w.seq
         }
         lastPoll.store(up0, ordering: .releasing)
+        inOk.store(0, ordering: .releasing)
         running.store(seq, ordering: .releasing)
         return seq
     }
@@ -342,8 +396,12 @@ final class MainWatch: @unchecked Sendable {
     /// A poll (main thread): one atomic store.
     func stamp(_ up: UInt64) { lastPoll.store(up, ordering: .releasing) }
 
+    /// The poll loop enters (true) or leaves (false) `await ok()` (main thread): one atomic store.
+    func inside(_ on: Bool) { inOk.store(on ? 1 : 0, ordering: .releasing) }
+
     /// The wait ends (main thread).
     func end(_ seq: Int, up: UInt64) {
+        inOk.store(0, ordering: .releasing)
         endedUp.store(up, ordering: .releasing)
         endedSeq.store(seq, ordering: .releasing)
         _ = running.compareExchange(expected: seq, desired: 0, ordering: .acquiringAndReleasing)
@@ -375,7 +433,7 @@ final class MainWatch: @unchecked Sendable {
                         if e > since { back = e - since }
                     }
                     let tail = back.map { "back after \(WaitText.f2(Double($0) / 1e9)) s" } ?? "back (the wait ended)"
-                    say("FPWATCH \(id) \(tail)\n")
+                    say(["FPWATCH \(id) \(tail)"])
                 }
                 if seq != seen { silences = 0 }
                 seen = seq
@@ -392,13 +450,23 @@ final class MainWatch: @unchecked Sendable {
             let silent = Double(now - since) / 1e9
             let from = since > w.4 ? Double(since - w.4) / 1e9 : 0
             id = "\(pid).\(seq).\(silences)"
+            // Where the poll loop stands, read before the suspend and again after the resume: a slow condition (a page
+            // read) leaves the main thread free, a silence between polls does not.
+            let inBefore = inOk.load(ordering: .acquiring)
             let raw = context.map { Self.capture($0) } ?? Raw(count: 0, code: 0, call: 8)
-            let capture = describe(raw, silent: silent, from: from)
-            var text = "FPWATCH \(id).\(taken) silent \(WaitText.f1(silent)) s | \(Self.clean(w.1)) | wait \"\(Self.clean(w.2))\" line \(w.3)"
-            text += " | from \(WaitText.f1(from)) s into the wait | capture \(taken) of \(Self.marks.count) at most\n"
-            if let failure = capture.failure { text += "FPWATCH \(id).\(taken) \(failure)\n" }
-            for (i, f) in capture.frames.enumerated() { text += "FPWATCH \(id).\(taken) #\(i) \(Self.clean(f.full))\n" }
-            say(text)
+            let inAfter = inOk.load(ordering: .acquiring)
+            let place = inBefore != inAfter ? "entering or leaving ok()" : inBefore != 0 ? "in ok()" : "between polls"
+            let capture = describe(raw, silent: silent, from: from, place: place)
+            let head = "FPWATCH \(id).\(taken) silent \(WaitText.f1(silent)) s \(place) | \(Self.clean(w.1))"
+                + " | wait \"\(Self.clean(w.2))\" line \(w.3) | from \(WaitText.f1(from)) s into the wait"
+                + " | capture \(taken) of \(Self.marks.count) at most"
+            var lines = [head]
+            if let failure = capture.failure { lines.append("FPWATCH \(id).\(taken) \(failure)") }
+            for (i, f) in capture.frames.enumerated() {
+                lines.append(Self.fit("FPWATCH \(id).\(taken) #\(i) " + String(format: "0x%llx ", f.address), f.symbol,
+                                      " + \(f.offset) (\(f.image))"))
+            }
+            say(lines)
             wait.withLock { if $0.seq == seq { $0.captures[seq, default: []].append(capture) } }
         }
     }
@@ -485,8 +553,8 @@ final class MainWatch: @unchecked Sendable {
     }
 
     /// Names a capture's frames (after the resume: dladdr takes dyld's lock).
-    private func describe(_ raw: Raw, silent: Double, from: Double) -> WaitCapture {
-        var capture = WaitCapture(silent: silent, from: from, frames: [], failure: nil)
+    private func describe(_ raw: Raw, silent: Double, from: Double, place: String) -> WaitCapture {
+        var capture = WaitCapture(silent: silent, from: from, place: place, frames: [], failure: nil)
         switch raw.call {
         case 0: break
         case 8: capture.failure = "capture failed: the watchdog was not made on the main thread"
@@ -510,7 +578,42 @@ final class MainWatch: @unchecked Sendable {
         let symbol = info.dli_sname.map { Self.demangle(String(cString: $0)) } ?? "?"
         let base = info.dli_saddr.map { UInt64(UInt(bitPattern: $0)) } ?? address
         return WaitFrame(address: address, symbol: symbol, offset: address >= base ? address - base : 0,
-                         image: (path as NSString).lastPathComponent, own: path == ownImage)
+                         image: (path as NSString).lastPathComponent, own: Self.isOwn(info.dli_fbase))
+    }
+
+    /// Whether an image base (dladdr's `dli_fbase`, the image's Mach-O header) is this file's image: the test binary,
+    /// which FPUI is linked into. Compared by address, not by path (a symlink or a realpath would differ).
+    static func isOwn(_ base: UnsafeMutableRawPointer?) -> Bool {
+        base.map { UnsafeRawPointer($0) == #dsohandle } ?? false
+    }
+
+    /// One FPWATCH frame line under 512 bytes with its newline: `head`, the symbol (cut at its end with "..." when the
+    /// line would be longer) and `tail`, each made one line (`clean`).
+    static func fit(_ head: String, _ symbol: String, _ tail: String, bytes: Int = 510) -> String {
+        let head = clean(head), tail = clean(tail)
+        var symbol = clean(symbol)
+        let room = bytes - head.utf8.count - tail.utf8.count
+        if symbol.utf8.count > room {
+            var kept = ""
+            for ch in symbol {
+                if kept.utf8.count + ch.utf8.count + 3 > room { break }
+                kept.append(ch)
+            }
+            symbol = kept + "..."
+        }
+        let line = head + symbol + tail
+        return line.utf8.count > bytes ? cut(line, bytes: bytes) : line
+    }
+
+    /// A line cut to `bytes` UTF-8 bytes on a character boundary.
+    static func cut(_ s: String, bytes: Int = 510) -> String {
+        guard s.utf8.count > bytes else { return s }
+        var kept = ""
+        for ch in s {
+            if kept.utf8.count + ch.utf8.count > bytes { break }
+            kept.append(ch)
+        }
+        return kept
     }
 
     static func demangle(_ name: String) -> String {
@@ -527,9 +630,14 @@ final class MainWatch: @unchecked Sendable {
         s.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "|", with: "/")
     }
 
-    /// To the test log at once (standard error is unbuffered), one write a capture.
-    private func say(_ text: String) {
-        text.withCString { _ = fputs($0, stderr) }
+    /// To the test log at once: one write(2) a line, each under 512 bytes (PIPE_BUF), so a line of xcodebuild's own can
+    /// come between two of them but never inside one.
+    private func say(_ lines: [String]) {
+        for line in lines {
+            // Each part was made one line (`clean`) where it was put together; the head line's `|` are its own.
+            let text = Self.cut(line.replacingOccurrences(of: "\n", with: " ")) + "\n"
+            text.withCString { p in _ = Darwin.write(STDERR_FILENO, p, strlen(p)) }
+        }
     }
 }
 

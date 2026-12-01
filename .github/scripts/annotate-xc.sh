@@ -18,11 +18,13 @@
 # '<xctest> <bundle>' exited with unexpected signal code N" lands after the last whole buffer of the test output and
 # before the rest, and in a 2>&1 log that line can start inside another, whose rest is the next line (SwiftPM 6.4.2:
 # "Test Case '-[M.C testB_pa" then its line, and on the next "sses]' passed (0.000 seconds).").
-# The polled waits of FPUITests (WaitDiagnostics.swift) print `FPWATCH` lines when the main thread went 5 s or more
-# without a poll: a head line for each capture of its stack (at 5, 15 and 30 s of one silence), the capture's frames,
-# and a `back after` line once the waits poll again. Passing runs print them too, so one more notice (title
-# "main-thread silences") says how many silences the log holds, the longest three with their case and wait, and the
-# longest one's first frames, in 1500 characters at most; it never counts as a failure.
+# The polled waits of FPUITests (WaitDiagnostics.swift) print `FPWATCH` lines when a wait went 5 s or more without a
+# poll: a head line for each capture of the main thread's stack (at 5, 15 and 30 s of one silence) saying where the
+# poll loop stood (`in ok()`: its condition was awaiting, as a page read, and the main thread may have been free;
+# `between polls`: the main thread did not come back to the loop), the capture's frames, and a `back after` line once
+# the wait polls again. Passing runs print them too, so one more notice (title "poll silences") says how many silences
+# the log holds, the longest three with their case, wait and place, and the longest one's first frames, in 1500
+# characters at most; it never counts as a failure. WaitDiagnosticsTests' silences are made on purpose and left out.
 # Usage: annotate-xc.sh [--silences] LOG...  (a missing log is skipped; always exits 0; --silences prints that notice
 # alone, for a run that passed)
 # Test: bash .github/scripts/annotate-xc-test.sh
@@ -69,27 +71,33 @@ function spm(s,   i, p) {
   return (p && substr(s, p) ~ /^error: Process '[^']*' exited with unexpected signal code [0-9]+$/) ? p : 0
 }
 function out(kind, title, text) { print kind US title US text }
-function watch(   id, rest, k, sk, n, f, t, m) {
+function watch(   id, rest, k, sk, n, f, t, m, at) {
   id = $2; rest = substr($0, length("FPWATCH " id " ") + 1)
   n = split(id, f, "."); sk = file " " f[1] "." f[2] "." f[3]; k = (n >= 4) ? f[4] + 0 : 0
-  if (!(sk in slen)) { sorder[++ns] = sk; slen[sk] = 0 }
-  if (n == 3) {
-    if (match(rest, /^back after [0-9.]+ s/)) { t = substr(rest, 12) + 0; if (t > slen[sk]) slen[sk] = t }
+  if (rest ~ /^silent [0-9.]+ s( [^|]*)? \| /) {
+    m = split(rest, f, " [|] ")
+    # WaitDiagnosticsTests holds its main thread and its condition on purpose: not evidence, so not in the notice.
+    if (key(f[2]) ~ /^WaitDiagnosticsTests\./) return
+    if (!(sk in slen)) { sorder[++ns] = sk; slen[sk] = 0 }
+    ncap++; t = substr(rest, 8) + 0; if (t > slen[sk]) slen[sk] = t
+    at = f[1]; sub(/^silent [0-9.]+ s ?/, "", at)
+    if (!(sk in sfirst) || k < sfirst[sk]) {
+      sfirst[sk] = k; splace[sk] = at
+      scase[sk] = key(f[2]); swait[sk] = f[3]; sfrom[sk] = f[4]; sub(/^from /, "", sfrom[sk]); sub(/ into the wait$/, "", sfrom[sk])
+    } else if (at != "" && at != splace[sk] && index(splace[sk], ", then " at) == 0) splace[sk] = splace[sk] ", then " at
     return
   }
-  if (rest ~ /^silent [0-9.]+ s \| /) {
-    ncap++; t = substr(rest, 8) + 0; if (t > slen[sk]) slen[sk] = t
-    if (!(sk in sfirst) || k < sfirst[sk]) {
-      sfirst[sk] = k; m = split(rest, f, " [|] ")
-      scase[sk] = key(f[2]); swait[sk] = f[3]; sfrom[sk] = f[4]; sub(/^from /, "", sfrom[sk]); sub(/ into the wait$/, "", sfrom[sk])
-    }
+  if (!(sk in slen)) return
+  if (n == 3) {
+    if (match(rest, /^back after [0-9.]+ s/)) { t = substr(rest, 12) + 0; if (t > slen[sk]) slen[sk] = t }
     return
   }
   if (k != sfirst[sk]) return
   if (rest ~ /^#[0-9]+ /) { t = rest; sub(/ 0x[0-9a-fA-F]+ /, " ", t); if (length(t) > 160) t = substr(t, 1, 157) "..."; sfr[sk] = sfr[sk] (sfr[sk] == "" ? "" : " | ") t }
   else sfr[sk] = rest
 }
-# The silences' notice: how many, the longest three (case, wait, length), the longest one's first capture's frames.
+# The silences' notice: how many, the longest three (case, wait, place, length), the longest one's first capture's
+# frames. A silence counts the time the wait's condition awaited (`in ok()`), not only the main thread's.
 function silences(   i, j, m, b, top, msg, rest, nfr, fr, add) {
   if (!ns) return
   for (i = 1; i <= ns; i++) used2[i] = 0
@@ -97,7 +105,8 @@ function silences(   i, j, m, b, top, msg, rest, nfr, fr, add) {
     b = 0; for (i = 1; i <= ns; i++) if (!used2[i] && (!b || slen[sorder[i]] > slen[sorder[b]])) b = i
     used2[b] = 1; top[j] = sorder[b]; m = j
   }
-  msg = pl(ns, "silence") " of 5 s or more in the waits (" pl(ncap + 0, "capture") "); the longest: " sdesc(top[1])
+  msg = pl(ns, "silence") " of 5 s or more between two polls of a wait (" pl(ncap + 0, "capture") \
+    "; \"in ok()\" is time the wait's condition awaited, as a page read); the longest: " sdesc(top[1])
   rest = ""
   for (j = 2; j <= m; j++) rest = rest (j == 2 ? "; then: " : "; ") sdesc(top[j])
   nfr = sfr[top[1]] == "" ? 0 : split(sfr[top[1]], fr, " [|] ")
@@ -107,9 +116,12 @@ function silences(   i, j, m, b, top, msg, rest, nfr, fr, add) {
     if (length(msg) + length(add) + length(fr[i]) + 3 + length(rest) > 1500) break
     msg = msg add " " fr[i]; add = " |"
   }
-  out("W", "main-thread silences", msg rest)
+  out("W", "poll silences", msg rest)
 }
-function sdesc(sk) { return sprintf("%.1f s", slen[sk]) " in " scase[sk] " " swait[sk] ", from " sfrom[sk] " into it" }
+function sdesc(sk) {
+  return sprintf("%.1f s", slen[sk]) (splace[sk] == "" ? "" : " " splace[sk]) " in " scase[sk] " " swait[sk] ", from " \
+    sfrom[sk] " into it"
+}
 function pl(n, word) { return n " " word (n == 1 ? "" : "s") }
 
 BEGIN { US = sprintf("%c", 31); limit = 10 }
@@ -131,8 +143,8 @@ sect != "" && /^[ \t]+[^ \t]/ {
 }
 { sect = "" }
 /^Test Suite '/ || /^\*\* TEST / { tlog[file] = 1 }
-# The waits' watchdog (WaitDiagnostics.swift): "FPWATCH P.W.S.K silent 5.1 s | case | wait "words" line N | from 0.3 s
-# into the wait | capture K of 3 at most", then "FPWATCH P.W.S.K #i 0x... frame" (or "capture failed: ..."), and
+# The waits' watchdog (WaitDiagnostics.swift): "FPWATCH P.W.S.K silent 5.1 s between polls | case | wait "words" line N |
+# from 0.3 s into the wait | capture K of 3 at most", then "FPWATCH P.W.S.K #i 0x... frame" (or "capture failed: ..."), and
 # "FPWATCH P.W.S back after 6.21 s". P.W.S (process, wait, silence) is one silence; none of these is a failure line.
 /^FPWATCH [0-9]+\.[0-9]+\.[0-9]+[ .]/ { watch(); next }
 /^Test Case '-\[[^]]+\]' / {

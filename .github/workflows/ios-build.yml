@@ -297,10 +297,11 @@ jobs:
           fi
           exit $status
 
-      # FPUITests' polled waits print FPWATCH lines when the main thread went 5 s or more without a poll, with its stack
+      # FPUITests' polled waits print FPWATCH lines when a wait went 5 s or more without a poll, with the main thread's
+      # stack and whether the wait's condition was awaiting (in ok(), as a page read) or not (between polls)
       # (WaitDiagnostics.swift), in a passing run too: one notice a job says how many silences, the longest three and
       # the longest one's frames. A run that failed gets it from "Name the failures" below.
-      - name: Name the main-thread silences
+      - name: Name the poll silences
         if: success()
         run: .github/scripts/annotate-xc.sh --silences "$RUNNER_TEMP/test.log"
 
