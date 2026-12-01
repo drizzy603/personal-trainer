@@ -64,7 +64,10 @@ final class OfflineFenceTests: XCTestCase {
     }
 
     /// Whether a page has loaded in this process yet (KTUIProxyTests' rule: the first web view in a fresh simulator can
-    /// wait for WebKit's processes, so until one has loaded a view gets 60 s, five views at most; then 20 s).
+    /// wait for WebKit's processes, and on a GitHub runner that first view never finished its page while later views
+    /// loaded at once, so until one has loaded a view that has not finished in 60 s is replaced by a new one, five views
+    /// at most; then a page gets 20 s). This class cannot see FPUITests' WebKitWarmUp: the loop in `load` is its warm-up,
+    /// and .github/scripts/fpkit-lint.sh lists it as reviewed (HOST_REVIEWED). A page that never loads ends its case.
     private static var warm = false
 
     private struct PageNeverLoaded: Error, CustomStringConvertible {
@@ -85,6 +88,7 @@ final class OfflineFenceTests: XCTestCase {
                 if webView.isLoading { last = "still loading"; continue }
                 let state = await readyState()
                 if state == "complete" {
+                    if !Self.warm { print("OfflineFenceTests: the first page loaded on view \(attempt) after \(Int(Date().timeIntervalSince(start))) s") }
                     Self.warm = true
                     return
                 }
