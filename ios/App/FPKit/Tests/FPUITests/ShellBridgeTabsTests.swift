@@ -396,14 +396,25 @@ final class ShellBridgeTabsTests: XCTestCase {
         XCTAssertEqual(answered, 1, "the page held one \(name) to answer", file: file, line: line)
     }
 
-    /// Polls every 20 ms until `ok` holds; false if it never did within `timeout` (times the CI factor).
-    private func until(_ timeout: Double = 4, _ ok: () async -> Bool) async throws -> Bool {
-        let end = Date().addingTimeInterval(timeout * Self.slack)
-        while !(await ok()) {
-            if Date() > end { return false }
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return true
+    /// Polls every 20 ms until `ok` holds; false if it never did within `timeout` (times the CI factor). The loop is
+    /// `WaitProbe.poll`'s (WaitDiagnostics.swift): the same reads, deadline (Date()) and sleep as before, with each poll
+    /// stamped on three clocks and the main thread watched while it runs, so a wait that runs out can say what it saw
+    /// (`lastWait.bracket`). `what` and `line` only name the wait in the watchdog's FPWATCH lines.
+    private func until(_ timeout: Double = 4, _ what: String = "until", line: UInt = #line, _ ok: () async -> Bool) async throws -> Bool {
+        let record = try await WaitProbe.poll(for: timeout * Self.slack, test: name, words: what, line: line,
+                                              host: { [unowned self] in self.hostState() }, ok)
+        lastWait = record
+        return record.passed
+    }
+
+    /// What the newest wait saw (`until`): its bracket follows the words of a wait that ran out.
+    private var lastWait: WaitRecord?
+    private var waitBracket: String { lastWait.map { " " + $0.bracket } ?? "" }
+
+    /// The screen host's state for a wait that ran out, read at its deadline: the newest scene with a binding.
+    private func hostState() -> String {
+        guard let b = scenes.last(where: { $0.binding != nil })?.binding else { return "host: none" }
+        return WaitText.host(b.screens.describe(), pending: b.pageLink.pending, inFlight: b.pageLink.inFlightName)
     }
 
     private func sleep(_ seconds: Double) async throws {
@@ -502,8 +513,9 @@ final class ShellBridgeTabsTests: XCTestCase {
     /// for a page or a link that was no longer where the case needed it.
     private func expect(_ what: @autoclosure () -> String, within timeout: Double = 4, file: StaticString = #filePath, line: UInt = #line,
                         _ ok: () async -> Bool) async throws {
-        if try await until(timeout, ok) { return }
-        XCTFail("never: " + what() + (await silentPages()), file: file, line: line)
+        if try await until(timeout, what(), line: line, ok) { return }
+        let bracket = waitBracket
+        XCTFail("never: " + what() + (await silentPages()) + bracket, file: file, line: line)
         throw WaitRanOut()
     }
 
@@ -561,7 +573,7 @@ final class ShellBridgeTabsTests: XCTestCase {
     private func timeOut(_ s: TabsScene, _ name: String, file: StaticString = #filePath, line: UInt = #line) async throws {
         let link = try XCTUnwrap(s.binding, "a binding", file: file, line: line).pageLink
         var sent = 0, inPage = 0
-        let ready = try await until(15) {
+        let ready = try await until(15, "\(name) in the page, unanswered", line: line) {
             inPage = await self.calls(s, name).count
             // read after the page's answer, in the turn the timeout is made in: the link as it is now
             guard link.inFlightName == name, let boot = link.boot else { return false }
@@ -569,8 +581,9 @@ final class ShellBridgeTabsTests: XCTestCase {
             return inPage == sent
         }
         guard ready else {
+            let bracket = waitBracket
             XCTFail("never: \(name) in the page, unanswered (in the link: \(link.inFlightName ?? "none"), sent \(sent), in the page \(inPage))"
-                        + (await silentPages()), file: file, line: line)
+                        + (await silentPages()) + bracket, file: file, line: line)
             throw WaitRanOut()
         }
         XCTAssertTrue(link.timeOutInFlight(name), "\(name) was in the page", file: file, line: line)
@@ -1175,8 +1188,8 @@ final class ShellBridgeTabsTests: XCTestCase {
     func test11ATeardownFreesTheRootItsSlotsTheWebControllerAndTheWebView() async throws {
         let bridge = makeBridge()
         let refs = try await sceneTornDown(bridge)
-        let freed = try await until(6) { refs.allSatisfy { $0.1.object == nil } }
-        XCTAssertTrue(freed, "still alive: \(refs.filter { $0.1.object != nil }.map(\.0))")
+        let freed = try await until(6, "the root, its slots and the web view freed") { refs.allSatisfy { $0.1.object == nil } }
+        XCTAssertTrue(freed, "still alive: \(refs.filter { $0.1.object != nil }.map(\.0))" + waitBracket)
         XCTAssertNil(bridge.binding)
     }
 
@@ -1217,8 +1230,8 @@ final class ShellBridgeTabsTests: XCTestCase {
     func test11bWithTheBindingAliveNothingTheBridgeKeepsHoldsTheRoot() async throws {
         let bridge = makeBridge()
         let refs = try await sceneLetGoWithoutTeardown(bridge)
-        let freed = try await until(6) { refs.allSatisfy { $0.1.object == nil } }
-        XCTAssertTrue(freed, "still alive: \(refs.filter { $0.1.object != nil }.map(\.0))")
+        let freed = try await until(6, "the root, its slots and the web view freed") { refs.allSatisfy { $0.1.object == nil } }
+        XCTAssertTrue(freed, "still alive: \(refs.filter { $0.1.object != nil }.map(\.0))" + waitBracket)
         XCTAssertNotNil(bridge.binding, "the binding outlived them")
         XCTAssertEqual(bridge.binding?.screens.stackAttached, true, "the stack was never detached")
         bridge.sceneDisconnected(webView: nil)

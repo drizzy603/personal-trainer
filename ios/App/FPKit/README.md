@@ -997,5 +997,22 @@ thrown out of a case in its own words; Xcode's host otherwise names the last err
 'InvalidTransition' and 'Client not entitled'). `annotate-xc.sh`'s "started and never finished" is not proof of a crash:
 read it with the failure-line counts.
 
+Waits that run out say what they saw (`Tests/FPUITests/WaitDiagnostics.swift`). This is logging, not a cure: test08's
+failure of 1 Dec on CI (run 46582929937, "never: the push done") has no known cause. `ShellBridgeTabsTests`' polled
+waits (`until`, `expect`, `timeOut`) keep their condition, bound, 20 ms poll and Date() deadline; each poll is stamped on
+three clocks, and a wait that runs out keeps its words and adds one bracket of numbers: its length on the wall clock, the
+uptime clock (stops in sleep) and the continuous clock, its polls, its longest gap between two polls and when in the wait
+it began, ScreenHost's state read at the deadline (`describe()`'s busy, ops and stack fields and the link's queue) and the
+watchdog's first capture of the main thread. Read it so: wall far above up, the wall clock jumped; a longest gap near the
+bound, the main thread stood still, and the capture and the `FPWATCH` lines say where; neither, the main thread ran and the
+awaited state never came, and the host's state says which. The watchdog is a background thread that works only while a
+wait runs: when the wait's last poll is 5 s old on the uptime clock (again at 15 s and 30 s of the same silence) it
+suspends the main thread for a moment, reads its registers, walks its frame pointers into a buffer allocated before and
+resumes it. Between the suspend and the resume it must allocate nothing, take no lock and print nothing (the main thread
+may hold malloc's, dyld's or the Swift runtime's lock): frames are named (dladdr) and printed only after. A capture never
+fails a case. `.github/scripts/annotate-xc.sh` makes a log's `FPWATCH` lines one notice a job ("main-thread silences",
+also for a run that passed: `--silences`), and `WaitDiagnosticsTests` (part `rest`) holds the bracket's text and a wait
+whose main thread is held 6 s on purpose, which still passes and whose capture must name the function that held it.
+
 `.build` (SwiftPM's build folder, or the link to it) is ignored by the root `.gitignore`. xcodebuild leaves
 an empty `.swiftpm/` folder here, which git does not see.
