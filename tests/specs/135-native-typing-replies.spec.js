@@ -943,7 +943,7 @@ serial('Stop (coach63): one coachCancel, after the generation moved; what was wr
   } finally { await app.close(); }
 });
 
-serial('Stop before any words keeps no reply: a stream that has answered nothing, and one whose only text is blank, leave Stopped. alone (never a blank reply)', async () => {
+serial('Stop before any words keeps no reply: a stream that has answered nothing, and one whose only text is blank, leave Stopped. alone (never a blank reply); the next question then goes without the stopped one, which stays on screen (P2)', async () => {
   for (const [label, cfg, reply, lives] of [['nothing yet', { hang: true }, 'Never seen.', 0], ['blank text only', { chunk: 3, hang: 1 }, '\n\n  Then the words.', 1]]) {
     const app = await pageBoot('coach63', { init: 'window.__fpShellStream = ' + J(cfg) + ';' });
     try {
@@ -964,6 +964,14 @@ serial('Stop before any words keeps no reply: a stream that has answered nothing
       const t = turnOf(o.P);
       assert(t.landing && !('liveId' in t.landing[2]) && t.landing[2].messages.length === 2 && t.landing[2].messages[1].chip === 'retry' && o.livesAfter === 0,
         tag + 'the Stop\'s model: two messages, Try again, no liveId; nothing live after: ' + J(t.landing && t.landing[2].messages.map((x) => [x.role, x.chip])));
+      // P2 (web 20261201-2): the next question goes on a stream that answers, without the stopped one
+      await ev(app, () => { window.__fpShellStream = { chunk: 0 }; });
+      await send(app, 'And my sleep?', 'b2');
+      await landed(app);
+      const o2 = await state(app);
+      const body = JSON.parse(o2.calls[1].body);
+      assert(o2.calls.length === 2 && J(body.messages) === J([{ role: 'user', content: 'And my sleep?' }]) && o2.msgs.length === 4 && o2.msgs[0].content === 'How was my week?' && isNote(o2.msgs[1], STOPPED) && o2.msgs[2].content === 'And my sleep?',
+        tag + 'the next question goes without the stopped one, which stays on screen with its note: ' + J([body.messages, o2.msgs]));
       assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
     } finally { await app.close(); }
   }

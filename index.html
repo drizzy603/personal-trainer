@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261201-1"/>
+<meta name="build" content="20261201-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -20576,6 +20576,32 @@ function _fpStreamCancel(){
   a.stop=true;
   try{ if(P && typeof P.coachCancel==='function') Promise.resolve(P.coachCancel({id:a.id})).catch(function(){}); }catch(e){}
 }
+// P2 (phone-1, web 20261201-2): the app's note that the owner stopped a reply (its _stopped mark, or an older note's
+// words); an error note is never one.
+function _coachStopNote(m){
+  return !!(m && m.role==='assistant' && m._local && (m._stopped || (typeof m.content==='string' && m.content.indexOf('Stopped.')===0)));
+}
+function _coachHasPhoto(m){
+  if(!m) return false;
+  if(m._hadImage) return true;
+  return Array.isArray(m.content) && m.content.some(function(b){ return b && b.type==='image'; });
+}
+// What the coach is sent of the chat: a question the owner stopped before any reply (nothing after it but Stop notes)
+// is left out once a newer question follows it; it stays on screen, and Try again (nothing after it then) still sends it.
+function _coachLeftOut(msgs){
+  // Setup: the coach would be handed an answer to an opener it never saw.
+  if(intakeMode) return msgs.slice();
+  return msgs.filter(function(m,i){
+    if(!m || m.role!=='user') return true;
+    // A prompt the app wrote (_seed): the coach would be handed an answer to a question it never saw.
+    if(m._seed) return true;
+    // A photo: the next question is usually about it.
+    if(_coachHasPhoto(m)) return true;
+    var j=i+1;
+    while(j<msgs.length && _coachStopNote(msgs[j])) j++;
+    return !(j>i+1 && j<msgs.length && msgs[j] && msgs[j].role==='user');
+  });
+}
 async function runCoachTurn(systemPrompt,model,maxTok){
   // Keep enough history for a full 10-question intake plus follow-ups; the
   // system prompt holds the steady-state context, so we just need recent dialogue.
@@ -20588,7 +20614,9 @@ async function runCoachTurn(systemPrompt,model,maxTok){
   // and slicing first let their odd count flip the window's parity so it
   // opened on an assistant turn — the API rejects that (400) on every send
   // until the chat was cleared.
-  var raw=coachMessages.filter(function(m){
+  // A question stopped before any reply is left out first (_coachLeftOut), before this filter, the last-20 window and
+  // the user-first shift, so the window still opens on a user turn.
+  var raw=_coachLeftOut(coachMessages).filter(function(m){
     return !m._toolResults && !m._local;
   }).slice(-20);
   // The Messages API requires the first message to be a user turn.
