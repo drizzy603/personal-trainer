@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261130-3"/>
+<meta name="build" content="20261201-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2399,9 +2399,10 @@ var _fpChat={st:null, at:0, busy:false, cbs:[], html:null, thtml:null, chk:false
 // its first live text came, total: the earlier rounds' text, cont: the round carries on a cut reply, texts: this
 // attempt's text blocks so far}), att its open attempt; latch the code that turned the stream off for this document
 // (the first refusal of any code, 'incomplete' after two incomplete answers); raf, timer and sent the live push's
-// (_fpLiveSoon). FP_STREAM_TOTAL is an attempt's ceiling (the shell's total timer; CapacitorHttp's 600 s).
+// (_fpLiveSoon). FP_STREAM_TOTAL is an attempt's ceiling (the shell's total timer; CapacitorHttp's 600 s); FP_LIVE_HOLD
+// how long a live answer that empties a row with words waits for the attempt's final answer (_coachFetch), in ms.
 var _fpStream={seq:0, latch:'', incomplete:0, turn:null, att:null, raf:null, timer:null, sent:''};
-var FP_STREAM_TOTAL=600000;
+var FP_STREAM_TOTAL=600000, FP_LIVE_HOLD=100;
 // fp-tabs boot block: tabs mode is decided once per document, by the head script's test (contract 2.3). On a pass the
 // page boots on the tab this web view showed last (fp_tab, written by every local switch in tabs mode), else the
 // flag's; the flag's selection counts as seq 0 and its bar as rev 0. Booted on an fp_tab that is not the flag's tab,
@@ -20438,9 +20439,12 @@ function _fpResponse(body, status, headers){
 // One attempt of a turn: fetch(url, init) under ctx.race (today's), or, for a streaming turn (ctx.stream, decided at
 // its start), TrovoShell.coachFetch {id, boot, url, headers, body, idleMs, totalMs}. Its answers (a, err):
 //   live {id, seq, texts}  the attempt's text blocks so far (texts [] retracts): the live reply, never through render();
+//     one that empties a row with words waits FP_LIVE_HOLD for the final answer (Swift takes the words back one task
+//     before it), and is applied when none came;
 //   done {status, headers, body}  a Response, as fetch would resolve (a 429/529 retries, an error answers its copy);
 //   fail {reason, code?}  network: "Could not connect"; background (the shell's background task ran out, with or
-//     without a response begun): the same network copy, never counted; incomplete: "Couldn't read response.";
+//     without a response begun): the words shown kept, as Stop keeps them, under "The reply stopped when you left the
+//     app." (rejected BACKGROUND), never counted; incomplete: "Couldn't read response.";
 //     timeout and idle: the TIMEOUT copy; cancelled: the loop's generation check (a Stop or Clear chat); refused
 //     (nothing was sent): today's fetch for this attempt under today's races, and the latch.
 // An error, a non-object, an unknown t or another attempt's id is refused (bad) before any live answer, and
@@ -20456,15 +20460,18 @@ function _coachFetch(url, init, ctx){
   if(own){ T.total=String(ctx.total||''); T.cont=!!ctx.carry; T.texts=[]; T.whole=false; }
   if(!own || !_fpStreamOn()){ if(own && (_fpStream.sent || _fpLiveText(T).trim())) _fpLiveSet(T); return plain(); }
   var P=_fpPlugin(), id='a'+(++_fpStream.seq)+'.'+_fpBoot;
-  var att={id:id, gen:ctx.gen, seq:-1, live:false, end:false, stop:false};
+  // words: the texts of the last live answer that held words (null when none, or once a hold forgot them); hold: the
+  // timer of a live answer that empties them, held for FP_LIVE_HOLD
+  var att={id:id, gen:ctx.gen, seq:-1, live:false, end:false, stop:false, words:null, hold:null};
   _fpStream.att=att;
   return new Promise(function(resolve, reject){
     var timer=null;
-    var end=function(){ att.end=true; if(timer!==null){ clearTimeout(timer); timer=null; } if(_fpStream.att===att) _fpStream.att=null; };
+    var end=function(){ att.end=true; if(timer!==null){ clearTimeout(timer); timer=null; } if(att.hold!==null){ clearTimeout(att.hold); att.hold=null; } if(_fpStream.att===att) _fpStream.att=null; };
     var mine=function(){ return _fpStream.turn===T && T.gen===_coachGen; };
-    // The live words go back to the earlier rounds' text, drawn at once, whenever the attempt answered live: Swift takes
-    // them back itself ({texts: []}) one task before its final, and that answer's push waits for a frame that a turn
-    // ending in the next task leaves with no live turn to draw. A push the chat holds already is not sent again.
+    // The live words go back to the earlier rounds' text, drawn at once, whenever the attempt answered live and ended
+    // any way but in the background: Swift takes them back itself ({texts: []}) one task before its final, which the
+    // hold keeps from the row until the final says how the attempt ended. A push the chat holds already is not sent
+    // again.
     var retract=function(){ if(mine() && (T.texts.length || att.live)){ T.texts=[]; _fpLiveSet(T, true); } };
     var cancel=function(){ try{ Promise.resolve(P.coachCancel({id:id})).catch(function(){}); }catch(e){} };
     // nothing was sent: today's fetch for this attempt, and today's path for the rest of the document
@@ -20490,7 +20497,22 @@ function _coachFetch(url, init, ctx){
         if(a.t==='live'){
           if(typeof a.seq==='number' && isFinite(a.seq)){ if(a.seq<=att.seq) return; att.seq=a.seq; }
           att.live=true;
-          T.texts=a.texts.filter(function(x){ return typeof x==='string'; });
+          var tx=a.texts.filter(function(x){ return typeof x==='string'; });
+          var has=tx.some(function(x){ return x.trim()!==''; });
+          if(att.hold!==null){ clearTimeout(att.hold); att.hold=null; }
+          // An answer that empties a row with words (Swift's retraction before its final, or D3's) waits FP_LIVE_HOLD
+          // for the final: a background end keeps the words, any other end takes them back. With no final by then it
+          // is applied, and the words are forgotten (a later background end keeps none of them).
+          if(!has && att.words){
+            att.hold=setTimeout(function(){
+              att.hold=null;
+              if(att.end || att.stop || !mine()) return;
+              att.words=null; T.texts=tx; _fpLiveSet(T);
+            }, FP_LIVE_HOLD);
+            return;
+          }
+          if(has) att.words=tx.slice();
+          T.texts=tx;
           _fpLiveSet(T);
           return;
         }
@@ -20510,15 +20532,18 @@ function _coachFetch(url, init, ctx){
         }
         var why=String(a.reason||'');
         if(why==='refused' && !att.live){ fallBack(String(a.code||'bad')); return; }
-        end(); retract();
+        end();
         // background: the shell's background task ran out (the owner left the app during the reply), whether or not a
-        // response had begun. For the owner it is today's network failure (the network copy with Try again, the live
-        // words taken back); it is never counted toward the latch (leaving the app breaks no channel), and its log line
-        // names it.
+        // response had begun. The words the row shows stay (the last live answer with words; the row already shows them,
+        // so nothing is pushed), and the loop keeps them as Stop keeps its reply cut short, under "The reply stopped when
+        // you left the app." with Try again (BACKGROUND); with none, the live text goes back as on any other end. It is
+        // never counted toward the latch (leaving the app breaks no channel), and its log line names it.
         if(why==='background'){
+          if(mine() && att.words) T.texts=att.words.slice(); else retract();
           _fpLog('stream: a reply ended in the background'+(att.live ? ' after live words' : '')+' (not counted)', 'info');
-          reject(new Error('network')); return;
+          reject(new Error('BACKGROUND')); return;
         }
+        retract();
         if(why==='incomplete' || why==='refused'){ count(); reject(new Error('INCOMPLETE')); return; }
         reject(new Error(why==='timeout' || why==='idle' ? 'TIMEOUT:fetch' : why==='cancelled' ? 'cancelled' : 'network'));
       }catch(e){
@@ -20592,7 +20617,7 @@ async function runCoachTurn(systemPrompt,model,maxTok){
   var totalText='';
   var allToolCalls=[];
   _coachTurnScope='coach:'+Date.now();   // this reply's changes share one undo point
-  var hadError=false, _errKind='';
+  var hadError=false, _errKind='', _left=false;
   // Error copy is deferred to after the loop so partial work (text + already
   // executed tool calls) can be committed FIRST — a dropped connection used
   // to hide programme edits that had actually happened.
@@ -20666,7 +20691,9 @@ async function runCoachTurn(systemPrompt,model,maxTok){
         if(myGen!==_coachGen) return;
         hadError=true;
         var msg=String(e&&e.message||'');
-        errText=msg.indexOf('TIMEOUT:')===0
+        if(msg==='BACKGROUND') _left=true;   // a streamed reply that ended when the owner left the app (_coachFetch)
+        errText=_left ? 'The reply stopped when you left the app.'
+          :msg.indexOf('TIMEOUT:')===0
           ?'Response is taking too long — Anthropic may be busy. If generating a programme, try asking for a shorter one first (e.g. 4 weeks).'
           :msg==='INCOMPLETE' ? 'Couldn\'t read response.'   // a streamed reply that broke off (_coachFetch)
           :'Could not connect. Check your internet connection.';
@@ -20794,14 +20821,19 @@ async function runCoachTurn(systemPrompt,model,maxTok){
   // metadata). Executed tool calls are real even when the turn later died —
   // committing them with any partial text keeps programme edits visible
   // instead of hiding them behind a bare error bubble.
+  // A streamed reply that ended when the owner left the app keeps what the chat showed, as Stop does: cut short
+  // (_partial) when no tool ran, else the reply with its tools (Try again then carries on from it, never running them
+  // twice).
   var _reply=null;
-  if(totalText.trim() || allToolCalls.length){
+  var _kept=(_left && _ft && _fpStream.turn===_ft) ? _fpLiveShown(_ft).trim() : '';
+  if(_kept || totalText.trim() || allToolCalls.length){
     _reply={
       role:'assistant',
-      content:totalText.trim() || (hadError?'I made these changes before the connection dropped:':'Done — changes applied:'),
+      content:_kept || totalText.trim() || (_left?'I made these changes before you left the app:':hadError?'I made these changes before the connection dropped:':'Done — changes applied:'),
       _tools:allToolCalls.length?allToolCalls:null,
       _undo:_turnUndo
     };
+    if(_left && !allToolCalls.length) _reply._partial=1;
     // a streamed reply lands as the live one was drawn: its reserved id, the moment its first live text came
     if(_ft && _fpStream.turn===_ft){ if(_ft.at) _reply.at=_ft.at; _reply._mid=_ft.rid; }
     _pushCoach(_reply);
@@ -21833,7 +21865,8 @@ function coachPrefill(text){
 // A streamed turn (build 63) ends at once: the generation moves first, then the attempt is cancelled (never the other
 // way round, so nothing it still answers is taken), and what the coach had written stays as the reply, cut short
 // (_partial: the reserved id, no chips, no pills: the tools are the note's, as before), ahead of the note. Try again
-// replaces it.
+// replaces it. A reply that ends in the background (the owner left the app) keeps its words the same way, in
+// runCoachTurn, under "The reply stopped when you left the app.".
 var _coachTurnAt=0;
 function _coachJustSent(){ return Date.now()-_coachTurnAt<500; }
 function coachStop(){

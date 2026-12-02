@@ -46,7 +46,10 @@
 // - After Stop or Clear chat (F-C, F-D): an answer that comes after the owner's tap (a refusal, a malformed answer,
 //   cb(null, err), at a tool turn's second round, in setup too) is a cancel: no request through fetch, no latch, nothing
 //   counted; Stops the shell answers with a break count for nothing. A reply that ends in the background (F-B: the
-//   shell's background task ran out) is today's network failure, never counted: three in a document leave typing on.
+//   shell's background task ran out) keeps the words shown as the reply cut short, as Stop does (after a tool round
+//   with its pill, not cut short), under "The reply stopped when you left the app." with Try again; never counted:
+//   three in a document leave typing on. A live answer that empties a row with words waits 100 ms for the final (web
+//   20261201-1).
 // - About > Native Coach > Typing replies under 63's binary, a status and never a control (its value ON or OFF, no
 //   handler, role, tab stop, pointer, pill or pressed state: its background the same under a press): On; Off by the policy file; Off after a crash, with Try typing replies
 //   again (reset {screen:'stream'}); a plain Off for a reason the page has no words for; "Off for now" after the latch;
@@ -1155,6 +1158,8 @@ serial('a reply Stop cut short in the web chat (the native chat off later, or a 
 const TOO_LONG = 'Response is taking too long — Anthropic may be busy. If generating a programme, try asking for a shorter one first (e.g. 4 weeks).';
 const UNREAD = 'Couldn\'t read response.';
 const NO_NET = 'Could not connect. Check your internet connection.';
+const LEFT = 'The reply stopped when you left the app.';
+const BRIDGE = '(The connection dropped mid-reply. Continue from where you left off, or briefly summarize what you already did.)';
 const isErr = (m, content) => isNote(m, { content, _error: true, _local: true, _errKind: null, _stopped: false });
 // What a case reads once its turns are over (the key never leaves the page: keyed says whether a request carried it).
 const state = (app) => ev(app, (KEY) => ({
@@ -1519,59 +1524,120 @@ serial('Stops the shell answers with a break count for nothing: two Stops and a 
 });
 
 // F-B: the shell's background task ran out (the owner left the app during the reply): a final {t:'fail',
-// reason:'background'}, whether or not a response had begun. Today's network failure for the owner, never counted.
-serial('a reply that ends in the background is today\'s network failure, under its own name: mid-words the live words are taken back and the note is Could not connect with Try again, one request (no resend), nothing cancelled, counted or latched, one log line naming it; three in a document (mid-words, before any response, mid-words) leave typing on: the fourth turn streams and About says On', async () => {
-  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 30, background: 2 }, { background: true, first: 200 }, { chunk: 40, delay: 30, background: 3 }, { chunk: 40 }];' });
+// reason:'background'}, whether or not a response had begun. From web 20261201-1 the words shown stay as the reply cut
+// short, as Stop keeps them, under their own note; never counted.
+serial('a reply that ends in the background keeps the words it showed (F-B, web 20261201-1): mid-words they stay as the reply cut short (_partial, the reserved id, its first words\' time, drawn as its last live push, nothing empty pushed after the shell\'s retraction) under "The reply stopped when you left the app." with Try again, which replaces both and asks again from the owner\'s message; before any response the note alone; one request each, nothing cancelled, counted or latched, one log line each; three in a document leave typing on: the fourth turn streams and About says On', async () => {
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 40, delay: 30, background: 2 }, { chunk: 40 }, { background: true, first: 200 }, { chunk: 40, delay: 30, background: 3 }, { chunk: 40 }];' });
   try {
     await ready(app);
-    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text(LONG)]), ok([text(LONG)]), ok([text('Fourth.')])]);
+    await ev(app, (R) => window.__fetch(R), [ok([text(LONG)]), ok([text('Again.')]), ok([text(LONG)]), ok([text(LONG)]), ok([text('Fourth.')])]);
     await openChat(app);
     const MID = 'info fp: stream: a reply ended in the background after live words (not counted)', EARLY = 'info fp: stream: a reply ended in the background (not counted)';
+    const turn = async (words, nonce) => { await send(app, words, nonce); await landed(app); await app.page.waitForTimeout(150); return state(app); };
     // (1) mid-words
-    await send(app, 'one', 'bg1');
-    await landed(app);
-    await app.page.waitForTimeout(150);
-    const o1 = await state(app);
+    const o1 = await turn('one', 'bg1'), part = o1.msgs[1];
     assert(J(o1.streams[0].answers) === J(ended(2, 'fail:background')) && retracted(o1.streams[0], 2) && !o1.streams[0].cancelled, 'the shell: two live answers, its retraction, then the background end: ' + J(o1.streams[0]));
-    assert(o1.msgs.length === 2 && isErr(o1.msgs[1], NO_NET), 'the note is the network one: ' + J(o1.msgs));
-    assert(o1.sent.length === 1 && o1.calls.length === 1 && o1.cancels.length === 0, 'one request, not sent again; nothing cancelled: ' + J([o1.sent.length, o1.calls.length, o1.cancels]));
-    assert(o1.incomplete === 0 && o1.latch === '' && J(o1.logs) === J([MID]), 'nothing counted or latched; one log line names it: ' + J([o1.incomplete, o1.latch, o1.logs]));
-    const r1 = await livePlaces(app, o1.P, 0, [''].concat(prefixes('', LONG, 40)));
-    assert(r1.where.length >= 2 && r1.where[r1.where.length - 1] === 0 && r1.where.slice(0, -1).every((k, i, a) => k >= 1 && k <= 2 && (i === 0 || k > a[i - 1])),
-      'its words drawn, then taken back (an empty body under the reply\'s id): ' + J(r1.where));
-    assert(r1.t.landing[2].messages[1].chip === 'retry' && !('liveId' in r1.t.landing[2]), 'the note offers Try again: ' + J(r1.t.landing[2].messages.map((x) => x.chip)));
-    // (2) before any response
-    let n0 = o1.P.length;
-    await send(app, 'two', 'bg2');
-    await landed(app);
-    await app.page.waitForTimeout(150);
-    const o2 = await state(app), t2 = turnOf(o2.P, n0);
-    assert(J(o2.streams[1].answers) === J(['fail:background']) && o2.streams[1].fetched && o2.sent.length === 2 && o2.calls.length === 2, 'before any response: the request out once, then the background end: ' + J([o2.streams[1], o2.sent.length]));
-    assert(o2.msgs.length === 4 && isErr(o2.msgs[3], NO_NET) && t2.lives.length === 0 && J(o2.logs) === J([MID, EARLY]), 'the network note, nothing drawn live, its own log line: ' + J([o2.msgs.slice(2), t2.lives.length, o2.logs]));
+    assert(o1.msgs.length === 3 && part._partial === 1 && part.content === LONG.slice(0, 80).trim() && !part._local && !part._error && part._tools === null && isErr(o1.msgs[2], LEFT), 'mid-words: the reply cut short, then the note: ' + J(o1.msgs));
+    assert(o1.sent.length === 1 && o1.calls.length === 1 && o1.cancels.length === 0 && o1.incomplete === 0 && o1.latch === '' && J(o1.logs) === J([MID]), 'one request, nothing cancelled, counted or latched, one log line: ' + J([o1.sent.length, o1.cancels, o1.incomplete, o1.latch, o1.logs]));
+    const r1 = await livePlaces(app, o1.P, 0, [''].concat(prefixes('', LONG, 40))), last1 = r1.t.lives[r1.t.lives.length - 1][2], m1 = r1.t.landing[2];
+    assert(r1.where.length >= 1 && r1.where.every((k, i, a) => k >= 1 && k <= 2 && (i === 0 || k > a[i - 1])) && r1.where[r1.where.length - 1] === 2, 'the words grew and no empty body was pushed: ' + J(r1.where));
+    assert(m1.messages[1].id === r1.t.rid && J(m1.messages[1]) === J(last1) && o1.ats[1] === r1.t.lives[0][2].at && m1.messages[1].chip === null && m1.messages[2].chip === 'retry', 'drawn as its last live push, Try again on the note: ' + firstDiff(J(m1.messages[1]), J(last1)));
+    const stored = JSON.parse(await ev(app, () => localStorage.getItem('kt_coach_msgs')));
+    assert(J(Object.keys(stored[1]).sort()) === J(['_partial', 'at', 'content', 'role']), 'stored as cut short: ' + J(stored[1]));
+    // (1b) Try again replaces both and asks again from the owner's message
+    await ev(app, () => __fpShell.call('coach.retry'));
+    await landed(app); await app.page.waitForTimeout(150);
+    const o1b = await state(app);
+    assert(o1b.msgs.length === 2 && o1b.msgs[1].content === 'Again.' && o1b.sent.length === 2 && J(B(o1b.sent[1]).messages) === J([{ role: 'user', content: 'one' }]), 'Try again: ' + J([o1b.msgs, B(o1b.sent[1]).messages]));
+    // (2) before any response: the note alone
+    const o2 = await turn('two', 'bg2');
+    assert(o2.msgs.length === 4 && isErr(o2.msgs[3], LEFT) && J(o2.streams[2].answers) === J(['fail:background']) && J(o2.logs) === J([MID, EARLY]), 'before any response: the note alone: ' + J([o2.msgs.slice(2), o2.logs]));
     // (3) mid-words again
-    n0 = o2.P.length;
-    await send(app, 'three', 'bg3');
-    await landed(app);
-    await app.page.waitForTimeout(150);
-    const o3 = await state(app);
-    assert(o3.msgs.length === 6 && isErr(o3.msgs[5], NO_NET) && o3.sent.length === 3 && o3.incomplete === 0 && o3.latch === '' && J(o3.logs) === J([MID, EARLY, MID]),
-      'the third: the network note, one request, nothing counted or latched: ' + J([o3.msgs.slice(4), o3.sent.length, o3.incomplete, o3.latch, o3.logs]));
+    const n0 = o2.P.length, o3 = await turn('three', 'bg3');
+    assert(o3.msgs.length === 7 && o3.msgs[5]._partial === 1 && o3.msgs[5].content === LONG.slice(0, 120).trim() && isErr(o3.msgs[6], LEFT) && J(o3.logs) === J([MID, EARLY, MID]) && o3.incomplete === 0 && o3.latch === '', 'the third: ' + J(o3.msgs.slice(4)));
     const r3 = await livePlaces(app, o3.P, n0, [''].concat(prefixes('', LONG, 40)), 4);
-    assert(r3.where.length >= 2 && r3.where[r3.where.length - 1] === 0 && r3.where.slice(0, -1).every((k, i, a) => k >= 1 && k <= 3 && (i === 0 || k > a[i - 1])),
-      'its words drawn, then taken back: ' + J(r3.where));
+    assert(r3.where.every((k, i, a) => k >= 1 && k <= 3 && (i === 0 || k > a[i - 1])) && r3.where[r3.where.length - 1] === 3, 'the third: no empty body pushed: ' + J(r3.where));
     // (4) typing is still on
-    n0 = o3.P.length;
-    await send(app, 'four', 'bg4');
-    await landed(app);
-    await app.page.waitForTimeout(150);
-    const o4 = await state(app);
-    assert(o4.calls.length === 4 && o4.streams[3].answers.slice(-1)[0] === 'done:200' && o4.msgs[7].content === 'Fourth.' && o4.cancels.length === 0,
-      'the fourth turn streams and lands: ' + J([o4.calls.length, o4.streams[3], o4.msgs.slice(6)]));
-    liveRules(o4.P, turnOf(o4.P, n0), 'the fourth turn: ');
+    const n4 = o3.P.length, o4 = await turn('four', 'bg4');
+    assert(o4.msgs.length === 9 && o4.msgs[8].content === 'Fourth.' && o4.streams[4].answers.slice(-1)[0] === 'done:200' && o4.cancels.length === 0, 'the fourth turn streams and lands: ' + J(o4.msgs.slice(7)));
+    liveRules(o4.P, turnOf(o4.P, n4), 'the fourth turn: ');
     const about = await ev(app, () => __about());
     assert(about.row === 'Typing replies On · replies type out as the coach writes them ON' && about.ctl && about.ctl.plain, 'About says On: ' + J(about));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
+});
+
+// After a tool round (the save_profile of TOOL1) the reply keeps both rounds' words and its pill, not cut short (the
+// tools ran: Try again must not run them twice), so Try again carries on from it with the bridge turn; a tool round
+// with no words reads the placeholder for leaving the app.
+serial('a reply that ends in the background after a tool round keeps both rounds\' words with the pill, not cut short, under "The reply stopped when you left the app."; Try again carries on from it (the bridge turn), the tool never run twice; with no words the reply reads "I made these changes before you left the app:"', async () => {
+  const TOOL_ONLY = ok([{ type: 'tool_use', id: 'tu2', name: 'save_profile', input: { goals: 'Speed' } }], 'tool_use');
+  const app = await pageBoot('coach63', { init: 'window.__fpShellStream = [{ chunk: 0 }, { chunk: 40, delay: 30, background: 2 }, { chunk: 0 }, { chunk: 0 }, { background: true, first: 200 }];' });
+  try {
+    await ready(app);
+    await ev(app, () => { window.__tools = []; const f = executeCoachTool; window.executeCoachTool = function (n) { __tools.push(n); return f.apply(this, arguments); }; });
+    await ev(app, (R) => window.__fetch(R), [TOOL1, ok([text(LONG)]), ok([text('Carried on.')]), TOOL_ONLY, ok([text(LONG)])]);
+    await openChat(app);
+    const turn = async (fn) => { await fn(); await landed(app); await app.page.waitForTimeout(150); return [await state(app), await ev(app, () => __tools.slice())]; };
+    // (1) a tool round, then the next round's words, then the background end
+    const Q = 'remember I train for strength, and how was my week?';
+    const [o, tools] = await turn(() => send(app, Q, 'tb1'));
+    const kept = 'On it.\n\n' + LONG.slice(0, 80).trim();
+    assert(o.msgs.length === 3 && o.msgs[1].content === kept && o.msgs[1]._partial === null && !o.msgs[1]._local && J(o.msgs[1]._tools.map((t) => t.name)) === '["save_profile"]' && isErr(o.msgs[2], LEFT) && J(tools) === '["save_profile"]', 'both rounds\' words, the pill, the note: ' + J([o.msgs, tools]));
+    const t = turnOf(o.P);
+    assert(t.landing[2].messages[1].id === t.rid && t.landing[2].messages[1].pills.length === 1 && t.landing[2].messages[2].chip === 'retry', 'the reply under the reserved id with its pill, Try again on the note: ' + J(t.landing[2].messages.map((x) => [x.id, x.pills.length, x.chip])));
+    // (2) Try again: the reply stays, the coach carries on from it, no tool runs again
+    const [o2, tools2] = await turn(() => ev(app, () => __fpShell.call('coach.retry')));
+    assert(o2.msgs.length === 3 && o2.msgs[1].content === kept && o2.msgs[2].content === 'Carried on.' && J(B(o2.sent[2]).messages) === J([{ role: 'user', content: Q }, { role: 'assistant', content: kept }, { role: 'user', content: BRIDGE }]) && J(tools2) === '["save_profile"]', 'Try again: ' + J([o2.msgs, B(o2.sent[2]).messages, tools2]));
+    // (3) a tool round with no words, then the background end before any response
+    const [o3, tools3] = await turn(() => send(app, 'and I train for speed too', 'tb2'));
+    assert(o3.msgs.length === 6 && o3.msgs[4].content === 'I made these changes before you left the app:' && o3.msgs[4]._partial === null && J(o3.msgs[4]._tools.map((x) => x.name)) === '["save_profile"]' && isErr(o3.msgs[5], LEFT) && tools3.length === 2, 'no words: the placeholder with the pill, then the note: ' + J([o3.msgs.slice(3), tools3]));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+// The hold (web 20261201-1): Swift takes the live words back ({texts: []}) one task before its final, so a live answer
+// that empties a row with words waits FP_LIVE_HOLD (100 ms) for that final; a D3 retraction (no final after it) is
+// applied once the hold runs out. Each row on Playwright's clock, its shell scripted: [ms after the send, texts or a
+// fail reason].
+serial('the hold, on Playwright\'s clock: a live answer that empties a row with words is applied 100 ms late or at the final if that comes first; a background end inside the hold keeps the words with nothing empty pushed, a network end takes them back at once; a D3 retraction with no final for 100 ms empties the row at 100 ms and a later background end keeps nothing; new words inside the hold stay; blank words and a half-written %% line are not kept', async () => {
+  const ROWS = [   // [label, steps [ms, texts | fail reason], live text seen at ms, the replies after the owner's, live pushes: false none empty, true the last one empty, null either]
+    ['a background end 50 ms after the retraction', [[100, ['Hello there']], [200, []], [250, 'background']], { 299: null }, ['Hello there', LEFT], false],
+    ['a D3 retraction, then a background end 200 ms after it', [[100, ['Hello there']], [200, []], [400, 'background']], { 299: 'Hello there', 300: '' }, [LEFT], true],
+    ['a network end 50 ms after the retraction', [[100, ['Hello there']], [200, []], [250, 'network']], { 299: null }, [NO_NET], true],
+    ['new words inside the hold', [[100, ['Hello']], [200, []], [250, ['Hello there']], [400, 'background']], { 350: 'Hello there' }, ['Hello there', LEFT], false],
+    ['blank words, then a background end', [[100, [' \n ']], [200, []], [250, 'background']], { 299: null }, [LEFT], null],
+    ['a half-written %% line, then a background end', [[100, ['Good session.\n%%metric: PA']], [200, []], [250, 'background']], { 299: null }, ['Good session.', LEFT], false],
+  ];
+  const bad = [];   // every row that breaks, so a failing run names each one
+  for (const [label, steps, seen, want, endsEmpty] of ROWS) {
+    const app = await pageBoot('coach63', { clock: { time: T0 } });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text('unused')])]);
+      await openChat(app);
+      await app.page.clock.pauseAt(AT);
+      await ev(app, (S) => {
+        Capacitor.Plugins.TrovoShell.coachFetch = function (a, cb) { let seq = 0; S.forEach(([ms, x]) => setTimeout(() => cb(Array.isArray(x) ? { t: 'live', id: a.id, seq: ++seq, texts: x } : { t: 'fail', id: a.id, reason: x }), ms)); return 'cb-hold'; };
+      }, steps);
+      const r = await send(app, 'hi', 'h1');
+      const got = {};
+      let now = 0;
+      for (const ms of Object.keys(seen).map(Number).sort((x, y) => x - y)) {
+        await app.page.clock.runFor(ms - now); now = ms;
+        await ev(app, () => __hops(4));
+        got[ms] = await ev(app, () => (_fpStream.turn ? _fpLiveText(_fpStream.turn) : null));
+      }
+      await app.page.clock.runFor(1000 - now);
+      await ev(app, () => __hops(6));
+      const o = await state(app);
+      const replies = o.msgs.slice(1).map((m) => m.content), lives = o.P.filter((p) => p[0] === 'live').map((p) => p[2]);
+      const ok1 = r.ok === true && J(got) === J(seen) && J(replies) === J(want) && (want.length !== 2 || o.msgs[1]._partial === 1)
+        && (endsEmpty === false ? !lives.some(nothingToDraw) : endsEmpty === true ? lives.length >= 1 && nothingToDraw(lives[lives.length - 1]) : true) && app.errors.length === 0;
+      if (!ok1) bad.push(label + ': ' + J({ sent: r, seen: got, replies, partial: o.msgs[1] ? o.msgs[1]._partial : null, lives: lives.map((e) => (nothingToDraw(e) ? 'empty' : 'words')), errors: app.errors }));
+    } finally { await app.close(); }
+  }
+  assert(bad.length === 0, bad.join('\n    ') + '\n    (' + bad.length + ' of ' + ROWS.length + ' rows)');
 });
 
 // ── An error event, a D3 retraction, a burst, the chat away ──────────────────────────────────────────────────────────
