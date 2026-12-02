@@ -875,7 +875,7 @@ serial('the unfinished last line as the chat is sent it (_fpOpenLine): cut at an
     const ROWS = [['Squat **Bo', 'Squat '], ['Squat **', 'Squat '], ['Squat *', 'Squat '], ['Squat **Bold text*', 'Squat '], ['**Bold** and **mo', '**Bold** and '],
       ['**Bold**', '**Bold**'], ['an *easy*', 'an *easy*'], ['Keep it *easy', 'Keep it *easy'], ['3*5 sets', '3*5 sets'], ['225 lb', '225 lb'],
       ['-', ''], ['- ', ''], ['- *', ''], ['- **Be', ''], ['1.', ''], ['12', ''], ['##', ''], ['---', ''], ['>', ''], ['**', ''], ['*', ''],
-      ['Use `a**b` here', 'Use `a**b` here'], ['Use `**` then **Bo', 'Use `**` then ']];
+      ['Use `a**b` here', 'Use `a**b` here'], ['Use `**` then **Bo', 'Use `**` then '], ['an *easy**', 'an *easy*']];
     // The hold lets go of an open ** that md() can no longer pair (a later star inside it) or that runs past 80
     // characters: the line as written. A bold-italic phrase and a bold with a star after it come whole.
     const LONG_OPEN = ['See **the *big* lift** and then a long tail of words that runs on well past the end of the bold', '2**10 is 1024, which is how quickly a number grows when you double it ten times, one step after another',
@@ -888,7 +888,7 @@ serial('the unfinished last line as the chat is sent it (_fpOpenLine): cut at an
     assert(bad.length === 0, 'each row [line, shown, got]: ' + J(bad));
     // The walk: at every prefix of each line the line's sent part is a prefix of it (or nothing), never shorter than at
     // the prefix before (nothing the model did not write, no step back).
-    const WALK = LONG_OPEN.concat(ROWS.map((r) => r[0]), ['**Bold** and **more** here', '- **Bench** at 165', 'Use `**` then **Bo']);
+    const WALK = LONG_OPEN.concat(ROWS.map((r) => r[0]), ['**Bold** and **more** here', '- **Bench** at 165', 'Use `**` then **Bo', '*Note:***Bold** here', 'an *easy** day']);
     const walked = await ev(app, (L) => L.map((line) => { const o = []; for (let n = 0; n <= line.length; n++) o.push(_fpOpenLine(line.slice(0, n))); return o; }), WALK);
     const steps = [];
     WALK.forEach((line, k) => {

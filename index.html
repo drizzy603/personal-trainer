@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261201-5"/>
+<meta name="build" content="20261201-6"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -20433,14 +20433,18 @@ function _fpLiveShown(T){
 // is cut at the first ** after them while md() could still pair it (its run's last two stars, as md()'s bold rule pairs
 // them): once a star follows them that is not the line's last character, or more than 80 characters do (web
 // 20261201-5), the hold lets go and the line is sent as written. With no open **, a star ending the line is cut unless
-// it closes an italic. What is left that is only a list, numbered, heading, quote or rule mark is held whole.
+// it closes an italic. A star that closes an italic belongs to the italic, never to an open ** (web 20261201-6): a **
+// whose first star ends one is no open bold, and a run of stars after one keeps that star. What is left that is only a
+// list, numbered, heading, quote or rule mark is held whole.
 function _fpOpenLine(line){
   var s=String(line||''), m;
   var mask=s.replace(/`[^`\n]+`/g, function(x){ return new Array(x.length+1).join('\u0001'); });
   var pe=0, bm=mask.replace(/\*\*([^*\n]+)\*\*/g, function(x, b, at){ pe=at+x.length; return '\u0002\u0002'+b+'\u0002\u0002'; });
   var g=pe;
   if(pe>0) while(bm.charAt(g)==='*') g++;
+  var itEnds=function(k){ var it=/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, q; while((q=it.exec(bm))) if(q.index+q[0].length===k) return true; return false; };
   var cut=bm.indexOf('**', g);
+  if(cut>=0 && itEnds(cut+1)) cut=bm.indexOf('**', cut+1);
   if(cut>=0){
     var r=cut;
     while(bm.charAt(r+2)==='*') r++;
@@ -20452,7 +20456,7 @@ function _fpOpenLine(line){
     if(run && run.index>=g){
       var closes=false, it=/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g;
       while(!closes && (m=it.exec(bm))) if(m.index+m[0].length===cut) closes=true;
-      if(!closes) cut=run.index;
+      if(!closes) cut=itEnds(run.index+1) ? run.index+1 : run.index;
     }
   }
   var out=s.slice(0, cut);
