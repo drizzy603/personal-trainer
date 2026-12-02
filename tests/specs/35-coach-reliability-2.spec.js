@@ -73,6 +73,10 @@ run('a question the owner stopped before any reply is left out of the next reque
     ['photo', BASE.concat([U(IMG, { _auto: true }), STOP]), 'what do you think?', null, Q0.concat([['user', 'image+text'], ['user', 'what do you think?']])],
     ['stored photo', BASE.concat([U('[Image]', { _hadImage: true, _auto: true }), STOP]), 'what do you think?', null, Q0.concat([['user', '[Image]'], ['user', 'what do you think?']])],
     ['partial', BASE.concat([U('Q1'), A('Half a rep', { _partial: 1 }), STOP]), 'Q2', null, Q0.concat([['user', 'Q1'], ['assistant', 'Half a rep'], ['user', 'Q2']])],
+    // an error note is never a Stop note, whatever its words
+    ['error note that starts Stopped.', BASE.concat([U('Q1'), A('Stopped. The upstream said so', { _local: true, _error: true })]), 'Q2', null, Q0.concat([['user', 'Q1'], ['user', 'Q2']])],
+    // a question with nothing after it is never left out
+    ['two questions side by side', BASE.concat([U('Q1')]), 'Q2', null, Q0.concat([['user', 'Q1'], ['user', 'Q2']])],
   ];
   const J = JSON.stringify, app = await boot();
   try {

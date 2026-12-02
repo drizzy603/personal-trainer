@@ -799,7 +799,8 @@ serial('the live reply across rounds: a tool round\'s words stay as the next rou
 // The page's half of the contract with the SwiftUI chat: no live entry ends in a marker line that has not ended (a last
 // line that starts with "%", held back until its newline comes) or in a table's separator row being written; no list,
 // numbered, heading, quote or rule mark alone, and no open `**` or trailing star of one (cut before it: a bold phrase
-// comes whole); a live
+// comes whole, and an open `**` that md() can no longer pair or that runs past 80 characters is let go, the line sent
+// as written); a live
 // entry whose body has nothing to draw (no text, no section) is a retraction, and a %% block with its eyebrow and no
 // sections yet is content (the head of the card that will land); at every prefix of a reply what the chat is sent is
 // something the finished reply contains, and it never goes back to nothing once it showed something.
@@ -867,7 +868,7 @@ serial('the live text at every prefix: a %% reply, a pipe table, plain words, a 
   } finally { await app.close(); }
 });
 
-serial('the unfinished last line as the chat is sent it (_fpOpenLine): cut at an unpaired ** and at a trailing run of stars that pairs nothing, held whole while only a mark is left; a ** in a code span, a closed italic, 3*5 and an italic being typed as written', async () => {
+serial('the unfinished last line as the chat is sent it (_fpOpenLine): cut at an unpaired ** and at a trailing run of stars that pairs nothing, held whole while only a mark is left; a ** in a code span, a closed italic, 3*5 and an italic being typed as written; an open ** that md() can no longer pair or that runs past 80 characters let go, a bold-italic phrase whole, and at every prefix a prefix of the line that never gets shorter', async () => {
   const app = await pageBoot('coach63');
   try {
     await ready(app);
@@ -875,9 +876,30 @@ serial('the unfinished last line as the chat is sent it (_fpOpenLine): cut at an
       ['**Bold**', '**Bold**'], ['an *easy*', 'an *easy*'], ['Keep it *easy', 'Keep it *easy'], ['3*5 sets', '3*5 sets'], ['225 lb', '225 lb'],
       ['-', ''], ['- ', ''], ['- *', ''], ['- **Be', ''], ['1.', ''], ['12', ''], ['##', ''], ['---', ''], ['>', ''], ['**', ''], ['*', ''],
       ['Use `a**b` here', 'Use `a**b` here'], ['Use `**` then **Bo', 'Use `**` then ']];
-    const got = await ev(app, (R) => R.map(([line]) => _fpLiveShown({ gen: _coachGen, rid: 'm1.t', at: 1, total: 'Hello.', cont: false, texts: ['Hi.\n' + line], whole: false })), ROWS);
-    const bad = ROWS.map(([line, want], i) => [line, want, got[i]]).filter((r) => r[2] !== 'Hello.\n\nHi.\n' + r[1]);
+    // The hold lets go of an open ** that md() can no longer pair (a later star inside it) or that runs past 80
+    // characters: the line as written. A bold-italic phrase and a bold with a star after it come whole.
+    const LONG_OPEN = ['See **the *big* lift** and then a long tail of words that runs on well past the end of the bold', '2**10 is 1024, which is how quickly a number grows when you double it ten times, one step after another',
+      '**3*5**', '**Week 3 (*deload*)**', '***Great work***', '**A***'];
+    const W80 = 'hold the bar tight and drive it up through the floor with your legs, then lock out'.slice(0, 80);
+    assert(W80.length === 80 && !W80.includes('*'), 'eighty characters with no star: ' + W80.length);
+    const MORE = LONG_OPEN.map((l) => [l, l]).concat([['Squat **' + W80, 'Squat '], ['Squat **' + W80 + '!', 'Squat **' + W80 + '!']]);
+    const got = await ev(app, (R) => R.map(([line]) => _fpLiveShown({ gen: _coachGen, rid: 'm1.t', at: 1, total: 'Hello.', cont: false, texts: ['Hi.\n' + line], whole: false })), ROWS.concat(MORE));
+    const bad = ROWS.concat(MORE).map(([line, want], i) => [line, want, got[i]]).filter((r) => r[2] !== 'Hello.\n\nHi.\n' + r[1]);
     assert(bad.length === 0, 'each row [line, shown, got]: ' + J(bad));
+    // The walk: at every prefix of each line the line's sent part is a prefix of it (or nothing), never shorter than at
+    // the prefix before (nothing the model did not write, no step back).
+    const WALK = LONG_OPEN.concat(ROWS.map((r) => r[0]), ['**Bold** and **more** here', '- **Bench** at 165', 'Use `**` then **Bo']);
+    const walked = await ev(app, (L) => L.map((line) => { const o = []; for (let n = 0; n <= line.length; n++) o.push(_fpOpenLine(line.slice(0, n))); return o; }), WALK);
+    const steps = [];
+    WALK.forEach((line, k) => {
+      let was = 0;
+      walked[k].forEach((o, n) => {
+        if (o !== '' && !line.slice(0, n).startsWith(o)) steps.push([line, n, o, 'not a prefix']);
+        else if (o.length < was) steps.push([line, n, o, 'shorter than ' + was]);
+        was = Math.max(was, o.length);
+      });
+    });
+    assert(steps.length === 0, 'each step [line, prefix length, sent, why]: ' + J(steps));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
@@ -1613,16 +1635,19 @@ serial('a reply that ends in the background keeps the words it showed (F-B, web 
     const o1b = await state(app);
     assert(o1b.msgs.length === 2 && o1b.msgs[1].content === 'Again.' && o1b.sent.length === 2 && J(B(o1b.sent[1]).messages) === J([{ role: 'user', content: 'one' }]), 'Try again: ' + J([o1b.msgs, B(o1b.sent[1]).messages]));
     // (2) before any response: the note alone
-    const o2 = await turn('two', 'bg2');
+    const o2 = await turn('two', 'bg2'), t2 = turnOf(o2.P, o1b.P.length);
     assert(o2.msgs.length === 4 && isErr(o2.msgs[3], LEFT) && J(o2.streams[2].answers) === J(['fail:background']) && J(o2.logs) === J([MID, EARLY]), 'before any response: the note alone: ' + J([o2.msgs.slice(2), o2.logs]));
+    assert(o2.streams[2].fetched && o2.sent.length === 3 && o2.calls.length === 3 && t2.i1 >= 0 && t2.lives.length === 0, 'before any response: the request out once, nothing drawn live: ' + J([o2.streams[2], o2.sent.length, o2.calls.length, t2.i1, t2.lives.length]));
     // (3) mid-words again
     const n0 = o2.P.length, o3 = await turn('three', 'bg3');
     assert(o3.msgs.length === 7 && o3.msgs[5]._partial === 1 && o3.msgs[5].content === LONG.slice(0, 120).trim() && isErr(o3.msgs[6], LEFT) && J(o3.logs) === J([MID, EARLY, MID]) && o3.incomplete === 0 && o3.latch === '', 'the third: ' + J(o3.msgs.slice(4)));
+    assert(o3.sent.length === 4 && o3.calls.length === 4, 'the third: one request: ' + J([o3.sent.length, o3.calls.length]));
     const r3 = await livePlaces(app, o3.P, n0, [''].concat(prefixes('', LONG, 40)), 4);
     assert(r3.where.every((k, i, a) => k >= 1 && k <= 3 && (i === 0 || k > a[i - 1])) && r3.where[r3.where.length - 1] === 3, 'the third: no empty body pushed: ' + J(r3.where));
     // (4) typing is still on
     const n4 = o3.P.length, o4 = await turn('four', 'bg4');
     assert(o4.msgs.length === 9 && o4.msgs[8].content === 'Fourth.' && o4.streams[4].answers.slice(-1)[0] === 'done:200' && o4.cancels.length === 0, 'the fourth turn streams and lands: ' + J(o4.msgs.slice(7)));
+    assert(o4.sent.length === 5 && o4.calls.length === 5, 'the fourth: one request: ' + J([o4.sent.length, o4.calls.length]));
     liveRules(o4.P, turnOf(o4.P, n4), 'the fourth turn: ');
     const about = await ev(app, () => __about());
     assert(about.row === 'Typing replies On · replies type out as the coach writes them ON' && about.ctl && about.ctl.plain, 'About says On: ' + J(about));
@@ -1701,6 +1726,33 @@ serial('the hold, on Playwright\'s clock: a live answer that empties a row with 
     } finally { await app.close(); }
   }
   assert(bad.length === 0, bad.join('\n    ') + '\n    (' + bad.length + ' of ' + ROWS.length + ' rows)');
+});
+
+// A Stop inside the hold keeps nothing of the words the shell took back (as before the hold): live words at 600 ms,
+// their retraction at 700 ms, Stop at 720 ms (a Stop in a turn's first 500 ms is refused).
+serial('a Stop inside the hold, on Playwright\'s clock: the words the shell took back are not kept; the owner\'s message, then "Stopped.", nothing cut short stored', async () => {
+  const app = await pageBoot('coach63', { clock: { time: T0 } });
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text('unused')])]);
+    await openChat(app);
+    await app.page.clock.pauseAt(AT);
+    await ev(app, () => {
+      Capacitor.Plugins.TrovoShell.coachFetch = function (a, cb) { setTimeout(() => cb({ t: 'live', id: a.id, seq: 1, texts: ['Hello there'] }), 600); setTimeout(() => cb({ t: 'live', id: a.id, seq: 2, texts: [] }), 700); return 'cb-hold-stop'; };
+    });
+    const r = await send(app, 'hi', 'hs1');
+    await app.page.clock.runFor(650); await ev(app, () => __hops(4));
+    const seen = await ev(app, () => (_fpStream.turn ? _fpLiveText(_fpStream.turn) : null));
+    await app.page.clock.runFor(70); await ev(app, () => __hops(4));
+    const held = await ev(app, () => !!(_fpStream.att && _fpStream.att.hold !== null));
+    const st = await ev(app, () => __fpShell.call('coach.stop'));
+    await app.page.clock.runFor(500); await ev(app, () => __hops(6));
+    const o = await state(app), stored = await ev(app, () => localStorage.getItem('kt_coach_msgs'));
+    assert(r.ok === true && seen === 'Hello there' && held && st && st.ok === true, 'the words shown, the hold pending at 720 ms, the Stop taken: ' + J([r, seen, held, st]));
+    assert(J(o.msgs.map((m) => [m.role, m.content])) === J([['user', 'hi'], ['assistant', 'Stopped.']]) && isNote(o.msgs[1], STOPPED), 'the owner\'s message, then the Stop note: ' + J(o.msgs));
+    assert(!/_partial/.test(stored || ''), 'nothing cut short stored: ' + stored);
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
 });
 
 // ── An error event, a D3 retraction, a burst, the chat away ──────────────────────────────────────────────────────────
