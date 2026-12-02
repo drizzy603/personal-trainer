@@ -53,7 +53,8 @@
 // - About > Native Coach > Typing replies under 63's binary, a status and never a control (its value ON or OFF, no
 //   handler, role, tab stop, pointer, pill or pressed state: its background the same under a press): On; Off by the policy file; Off after a crash, with Try typing replies
 //   again (reset {screen:'stream'}); a plain Off for a reason the page has no words for; "Off for now" after the latch;
-//   Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason); "Off: needs iOS 18 or
+//   Off with FP_STREAM false; Off with the native Coach off (before the shell's own reason); Off for the native Coach
+//   whenever its own row does not read On (the Coach tab the page turned off for the document); "Off: needs iOS 18 or
 //   later" on an iPhone below iOS 18 (the shell's why os, C-N3: read first, never with Try again, the sheet otherwise
 //   the policy file's byte for byte; the mock standing there as Swift's binary does, __fpShellIOS).
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
@@ -1968,6 +1969,34 @@ serial('About > Typing replies under 63\'s binary, a status and never a control 
     plain(before, 'On');
     assert(after.row === 'Typing replies Off for now: replies come in one piece OFF' && after.retry === null, '"Off for now" after it (the latch lasts for the document, which can end before the app does): ' + J(after));
     plain(after, 'Off for now');
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('About > Typing replies agrees with the Native Coach row (tabs63, contract-1): once the page turned the Coach tab off for the document (its model could not be built), Native Coach says Paused and Typing replies "Off: the native Coach is off", and a turn takes the page\'s own fetch', async () => {
+  const app = await pageBoot('tabs63');
+  try {
+    await ready(app);
+    await ev(app, (R) => window.__fetch(R), [ok([text('Whole.')])]);
+    const b = await ev(app, async () => {
+      if (currentTab !== 'coach') await __fpShell.tap('coach');
+      await __until(() => _fp.shown.coachHome, 3000);
+      const f = window._coachHomeModel;
+      window._coachHomeModel = () => { throw new Error('a page bug'); };
+      try { _fpPushModel('coachHome', true); } finally { window._coachHomeModel = f; }
+      await __w(100);
+      return { off: _fp.off.coachHome, home: !!_fp.shown.coachHome, live: _fpLive('coach') };
+    });
+    assert(b.off === 'model' && !b.home && b.live, 'the Coach tab went web for the document, the chat still negotiated: ' + J(b));
+    const a = await ev(app, () => __about());
+    const head = await ev(app, () => document.getElementById('fpChatHead').innerText.trim());
+    assert(head === 'Paused: it couldn’t be drawn · back from the next launch' && a.row === 'Typing replies Off: the native Coach is off OFF' && a.retry === null && a.ctl && a.ctl.plain, 'the two rows agree: ' + J([head, a]));
+    await ev(app, () => closeNativeChatSheet());
+    await openChat(app);
+    await send(app, 'hello', 'c1');
+    await landed(app);
+    const t = await ev(app, () => ({ sent: __sent.length, fetches: __fpShell.of('coachFetch').length, last: String(coachMessages[coachMessages.length - 1].content) }));
+    assert(t.sent === 1 && t.fetches === 0 && t.last === 'Whole.', 'the turn went through the page\'s own fetch: ' + J(t));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });

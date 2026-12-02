@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261201-2"/>
+<meta name="build" content="20261201-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26505,7 +26505,7 @@ function _fpCoachSheetHTML(){
 }
 // Typing replies (build 63's binary, D8): the shell's stream as its status lists it (features [{name:'stream', on,
 // why?, canReset}]), read with this page's own side: On only when the shell says on, FP_STREAM is true, this document has
-// not fallen back (the latch), the native chat is on and this document's flag offered it; else Off with the first reason,
+// not fallen back (the latch), the Native Coach row reads On and this document's flag offered it; else Off with the first reason,
 // and "Try typing replies again" (TrovoShell reset {screen:'stream'}: from the next launch) where the shell can clear
 // it. Nothing under 60-62's binaries, whose status lists no features. An iPhone below iOS 18 (the shell's why 'os',
 // C-N3: its flag offers no stream there) is read first, as the Native tab bar row reads its own iOS line: nothing on
@@ -26522,7 +26522,7 @@ function _fpStreamState(){
   if(x.on!==true && x.why==='os') return {line:'Off: needs iOS 18 or later', on:false, reset:false};
   if(!FP_STREAM) return off('Off: this version of the page doesn\u2019t use it');
   if(_fpStream.latch) return off('Off for now: replies come in one piece');
-  if(!_fpLive('coach')) return off('Off: the native Coach is off');
+  if(_fpChatState().pill!=='On') return off('Off: the native Coach is off');
   if(x.on!==true) return off(x.why==='policy' ? 'Off by the policy file' : x.why==='crashes' ? 'Off: the app closed while a reply was typing out' : 'Off');
   if(!_fpStreamOn()) return off('Back from the next launch');
   return {line:'On \u00b7 replies type out as the coach writes them', on:true, reset:false};
