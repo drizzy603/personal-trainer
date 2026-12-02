@@ -654,7 +654,8 @@ const prefixes = (before, t, chunk) => {
   return out;
 };
 // The words so far as the chat is sent them (chatui-1's contract): a last line that has not ended is held back when it
-// starts with "%" or is a table's separator row being written under a table row.
+// starts with "%" or is a table's separator row being written under a table row (the RUN reply it serves holds no
+// line-start mark or star, so _fpOpenLine changes nothing there).
 const shownOf = (t) => {
   const i = t.lastIndexOf('\n'), last = t.slice(i + 1), prev = i >= 0 ? t.slice(t.lastIndexOf('\n', i - 1) + 1, i) : '';
   return /^\s*%/.test(last) || (i >= 0 && /^\s*\|[\s|:-]*$/.test(last) && /^\s*\|/.test(prev)) ? t.slice(0, i + 1) : t;
@@ -796,7 +797,9 @@ serial('the live reply across rounds: a tool round\'s words stay as the next rou
 
 // ── The live text at every prefix (final review chatui-1) ─────────────────────────────────────────────────────────────
 // The page's half of the contract with the SwiftUI chat: no live entry ends in a marker line that has not ended (a last
-// line that starts with "%", held back until its newline comes) or in a table's separator row being written; a live
+// line that starts with "%", held back until its newline comes) or in a table's separator row being written; no list,
+// numbered, heading, quote or rule mark alone, and no open `**` or trailing star of one (cut before it: a bold phrase
+// comes whole); a live
 // entry whose body has nothing to draw (no text, no section) is a retraction, and a %% block with its eyebrow and no
 // sections yet is content (the head of the card that will land); at every prefix of a reply what the chat is sent is
 // something the finished reply contains, and it never goes back to nothing once it showed something.
@@ -816,8 +819,13 @@ const PREFIX_REPLIES = [
   ['a plain reply (a % inside a line is words)', '', 'Your easy runs held 5:30 per km, about 5% faster than last month.\n\nKeep the long run where it is and add one stride session.'],
   // the first round's words end on a whole marker line (its round ended there): drawn from the second round's start
   ['the second round of a %% reply, under a first round that ended on a marker line', '%%type: Strength review\n%%metric: SQUAT | 225 | vs 225 | 0 | plain', 'Bench moved up.\n%%metric: BENCH | 165 | vs 160 | +5 | good\n%%takeaway: Hold the squat one more week.'],
+  ['a bulleted list', '', 'Three things this week:\n\n- Sleep eight hours\n* Two easy runs\n+ One heavy squat day\n\nThat is all.'],
+  ['a numbered list', '', 'Do these in order:\n\n1. Warm up for ten minutes\n2) Squat three sets of five\n10. Stretch\n\nDone.'],
+  ['headings', '', '## This week\n\nKeep the squat at 225.\n\n### Next week\n\nAdd five pounds.'],
+  ['a rule', '', 'Your week is done.\n\n---\n\nNext week starts Monday.\n\n***\n\nRest well.'],
+  ['bold words', '', 'Squat **225 for five** today, then **rest** tomorrow.\n\n- **Bench** at 165\n- **Row** at 135\n\n**Sleep** comes first.'],
 ];
-serial('the live text at every prefix: a %% reply, a pipe table, plain words and a second round: no marker line or separator row before its newline, the eyebrow whole from the first push, a typing prefix of the finished reply, never back to nothing, plain words never held', async () => {
+serial('the live text at every prefix: a %% reply, a pipe table, plain words, a second round, lists, headings, a rule and bold words: no marker line, separator row, lone list or heading mark or open ** before it completes, the eyebrow whole from the first push, a typing prefix of the finished reply, never back to nothing, plain words never held', async () => {
   const app = await pageBoot('coach63');
   try {
     await ready(app);
@@ -855,6 +863,21 @@ serial('the live text at every prefix: a %% reply, a pipe table, plain words and
       } catch (e) { bad.push(e.message); }
     }
     assert(bad.length === 0, bad.length + ' of ' + PREFIX_REPLIES.length + ' replies break the contract:\n    ' + bad.join('\n    '));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
+
+serial('the unfinished last line as the chat is sent it (_fpOpenLine): cut at an unpaired ** and at a trailing run of stars that pairs nothing, held whole while only a mark is left; a ** in a code span, a closed italic, 3*5 and an italic being typed as written', async () => {
+  const app = await pageBoot('coach63');
+  try {
+    await ready(app);
+    const ROWS = [['Squat **Bo', 'Squat '], ['Squat **', 'Squat '], ['Squat *', 'Squat '], ['Squat **Bold text*', 'Squat '], ['**Bold** and **mo', '**Bold** and '],
+      ['**Bold**', '**Bold**'], ['an *easy*', 'an *easy*'], ['Keep it *easy', 'Keep it *easy'], ['3*5 sets', '3*5 sets'], ['225 lb', '225 lb'],
+      ['-', ''], ['- ', ''], ['- *', ''], ['- **Be', ''], ['1.', ''], ['12', ''], ['##', ''], ['---', ''], ['>', ''], ['**', ''], ['*', ''],
+      ['Use `a**b` here', 'Use `a**b` here'], ['Use `**` then **Bo', 'Use `**` then ']];
+    const got = await ev(app, (R) => R.map(([line]) => _fpLiveShown({ gen: _coachGen, rid: 'm1.t', at: 1, total: 'Hello.', cont: false, texts: ['Hi.\n' + line], whole: false })), ROWS);
+    const bad = ROWS.map(([line, want], i) => [line, want, got[i]]).filter((r) => r[2] !== 'Hello.\n\nHi.\n' + r[1]);
+    assert(bad.length === 0, 'each row [line, shown, got]: ' + J(bad));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
@@ -1006,6 +1029,37 @@ serial('Stop while a %% line is still being written keeps what the chat showed: 
         assert(JSON.parse(o.stored)[1].content === shown, tag + 'stored so: ' + J(JSON.parse(o.stored)[1]));
         const m = t.landing && t.landing[2], last = lives[lives.length - 1][2];
         assert(m && J(m.messages[1]) === J(last) && J(last).indexOf('%') < 0, tag + 'its model entry is the last live push, with no marker text: ' + firstDiff(J(m && m.messages[1]), J(last)));
+      }
+      assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
+    } finally { await app.close(); }
+  }
+});
+
+// P5 (web 20261201-4): an open ** is held back from the chat, so a Stop over it keeps what the chat showed.
+serial('Stop while a bold phrase is still open keeps what the chat showed: the reply cut short ends before the open ** (its model entry the last live push, no star in it), and over an open bold that opens the reply no reply is kept', async () => {
+  for (const [label, full, chunk, shown] of [['an open bold mid-line', 'Keep the plan.\nSquat **225 for five** today.', 25, 'Keep the plan.\nSquat'], ['an open bold that opens the reply', '**Rest** tomorrow.', 4, '']]) {
+    const app = await pageBoot('coach63', { init: 'window.__fpShellStream = ' + J({ chunk, delay: 30, hang: 1 }) + ';' });
+    try {
+      await ready(app);
+      await ev(app, (R) => window.__fetch(R), [ok([text(full)])]);
+      await openChat(app);
+      await send(app, 'What is the plan?', 'o1');
+      await typing(app, 1);
+      await app.page.waitForTimeout(120);
+      const st = await stopNow(app);
+      await app.page.waitForTimeout(200);
+      const o = await afterStop(app, st.t0);
+      const tag = label + ': ';
+      assert(st.a && st.a.ok === true && st.liveText === full.slice(0, chunk), tag + 'coach.stop took with the words so far ending in the open bold: ' + J(st));
+      const t = turnOf(o.P), lives = t.lives;
+      if (!shown) {
+        assert(o.msgs.length === 2 && isNote(o.msgs[1], STOPPED) && o.stored.indexOf('_partial') < 0,
+          tag + 'nothing was shown, so no reply is kept: the owner\'s words and Stopped.: ' + J(o.msgs));
+      } else {
+        assert(o.msgs.length === 3 && o.msgs[1]._partial === 1 && o.msgs[1].content === shown && isNote(o.msgs[2], STOPPED) && JSON.parse(o.stored)[1].content === shown,
+          tag + 'the reply cut short is the words the chat showed, without the open bold, stored so: ' + J(o.msgs));
+        const m = t.landing && t.landing[2], last = lives[lives.length - 1][2];
+        assert(m && J(m.messages[1]) === J(last) && J(last).indexOf('*') < 0, tag + 'its model entry is the last live push, with no star in it: ' + firstDiff(J(m && m.messages[1]), J(last)));
       }
       assert(app.errors.length === 0, tag + 'no page errors: ' + app.errors.join(' | '));
     } finally { await app.close(); }
