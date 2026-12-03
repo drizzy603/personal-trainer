@@ -15,9 +15,10 @@ hello's selection, where the owner already was, reads as a move). Both are made 
               killNetwork: -[WKWebsiteDataStore _terminateNetworkProcess], then _killWebContentProcess).
   wckill-crash the same two launches, the Networking process ended as jetsam ends it, SIGKILL from the host by the pid the
               probe's state reports, while the page lives on; with shots on, the kill waits for the page's answer to the
-              mark's shot wait (it comes within about 100 ms of that answer: _crash_at says why), else it follows
-              the state; its marks read in that live page 2.5 s after that answer (or that state), then the WebContent
-              killed. A requested termination (wckill-net) and a crash are WebKit's two ways to lose it.
+              mark's shot wait (_crash_at says why it waits; the host's 0.1 s read loop puts the kill within about
+              100 ms of that answer, 1 to 98 ms on 3 Dec), else it follows the state; its marks read in that live page
+              2.5 s after that answer (or about 2.75 s after that state, the mark's 250 ms hold included), then the
+              WebContent killed. A requested termination (wckill-net) and a crash are WebKit's two ways to lose it.
 
 Each launch reads the marks (MARKS_JS) in the first document, right before the kill, and in the new document once its
 hello has answered, with the marks the new document found at its start, before its own scripts ran (the probe's
@@ -32,8 +33,8 @@ the marks came to as a fact with its values (R0 measured it), and checks the pag
 none of the scene's marks booted blind (one line in the shell's log and one in the breadcrumbs, hello's tab adopted
 with no place counted, _photoAsked 0); one that found them would have no line and count nothing either. wckill-crash
 checks the same, that the kill landed inside the probe's own wait (after the page's answer to the mark's shot wait, with
-shots on, and before the live read: _kill_window), and that the page lived through the Networking process's crash (one
-document, one WebContent), with what its live sessionStorage read then as a fact.
+shots on, and before the live read could start: _kill_window), and that the page lived through the Networking
+process's crash (one document, one WebContent), with what its live sessionStorage read then as a fact.
 
 R0 (19 Nov 2026, 61's page and shell): a WebContent kill kept fp_tab and fp_chat and counted nothing; with the
 Networking process ended the new document found no sessionStorage key at all, booted on the scene's first tab (Log),
@@ -54,6 +55,8 @@ MOVES = {
     'chat': [step('tapTab', tab='coach'), wait(1800), step('press', label='Open Chat', where='hub'),
              step('waitCoach', label='chat up', until='up', ms=8000), wait(1500)],
 }
+# wckill-crash's live read cannot start sooner than this after its anchor (_kill_window): the wait step before it
+READ_AFTER = 2500
 KILLS = {S_LOG: {'op': 'killWebContent'}, S_NET: {'op': 'killNetwork'}, S_CRASH: {'op': 'killWebContent'}}
 # the page's line for a document that booted blind (build 62, R2): the shell's log has it with 'fp: ' in front; the
 # new document of each launch is the scene's second to say hello, so a blind one says document 2. Its absence is read for
@@ -94,24 +97,38 @@ def _crash_at(label, after=None, kill=os.kill):
 
 def _kill_window(crash, ev, half, shots):
     """Whether the host's SIGKILL of wckill-crash landed inside the probe's own wait (its 2.5 s wait step, a native wait
-    with none of the probe's loads open): with shots on, after the page answered the mark's shot wait (its js event
-    'shot-wait before-kill-<half>'), and in either case before the live read (the js event 'marks live') answered. Times are the events' own `wall` (epoch
-    ms, written as each step answered) against the kill's `at` (epoch ms, as the host sent it): the simulator's processes
-    run on the host's clock. Without it a kill that came late would pass on a live read taken before the crash. Returns
+    with none of the probe's loads open). The anchor is the page's answer to the mark's shot wait (its js event
+    'shot-wait before-kill-<half>') with shots on, and the 'before kill' state with shots off; the live read (the js
+    event 'marks live') cannot start before the anchor's wall plus READ_AFTER (2500 ms, the wait step that follows the
+    shot wait; with shots off the mark's 250 ms hold comes before that step too, so there the bound sits 250 ms before
+    the read's earliest start). So the kill must come after the anchor (shots on) and before min(anchor + READ_AFTER,
+    the wall at which marks live answered): a kill that came late cannot pass on a live read taken before the crash,
+    even one sent while that read ran. Times are the events' own `wall` (epoch ms, written as each step answered)
+    against the kill's `at` (epoch ms, as the host sent it): the simulator's processes run on the host's clock. Returns
     (ok, detail)."""
     def num(x):
         return isinstance(x, (int, float)) and not isinstance(x, bool)
     at = (crash or {}).get('at')
-    sw = ((ev.first('js', label='shot-wait before-kill-' + half) or {}).get('wall')) if shots else None
-    ml = (ev.first('js', label='marks live') or {}).get('wall')
-    ok = num(at) and num(ml) and at < ml and (not shots or (num(sw) and sw <= at))
-    detail = {'kill at': at, 'marks live answered': ml}
     if shots:
-        detail['shot wait answered'] = sw
-        if num(at) and num(sw):
-            detail['kill after the shot wait (ms)'] = at - sw
+        anchor = (ev.first('js', label='shot-wait before-kill-' + half) or {}).get('wall')
+    else:
+        anchor = (ev.state('before kill') or {}).get('wall')
+    ml = (ev.first('js', label='marks live') or {}).get('wall')
+    bound = min(anchor + READ_AFTER, ml) if num(anchor) and num(ml) else None
+    ok = num(at) and num(bound) and at < bound and (not shots or anchor <= at)
+    detail = {'kill at': at, 'marks live answered': ml, 'kill before (wall)': bound}
+    if shots:
+        detail['shot wait answered'] = anchor
+        if num(at) and num(anchor):
+            detail['kill after the shot wait (ms)'] = at - anchor
+    else:
+        detail['before kill state'] = anchor
+        if num(at) and num(anchor):
+            detail['kill after the state (ms)'] = at - anchor
+    if num(at) and num(bound):
+        detail['margin to the bound (ms)'] = bound - at
     if num(at) and num(ml):
-        detail['live read after the kill (ms)'] = ml - at
+        detail['live read answered after the kill (ms)'] = ml - at
     return ok, detail
 
 
@@ -123,7 +140,7 @@ def _launch(c, s, half):
         # the host kills the Networking process once it reads 'before kill' and the page's wait for the mark's shot has
         # answered (none of the probe's loads open: _crash_at); the page lives on
         during, crash = _crash_at('before kill', after=('shot-wait before-kill-' + half) if shell.PASS.out else None)
-        head += [wait(2500), js('marks live', shell.MARKS_JS), state('net crashed')]
+        head += [wait(READ_AFTER), js('marks live', shell.MARKS_JS), state('net crashed')]
     phases = [head + [KILLS[s]], [wait(1500), js('marks after', shell.MARKS_JS), state('after kill'), mark('after-kill-' + half)]]
     ev = shell.shell_probe(c.sim, '%s-%s' % (s.split('-')[1], half), phases, timeout=150, during=during)
     return ev, crash
@@ -176,17 +193,20 @@ def _one(c, s, half):
         # kill showed it too); what its sessionStorage reads then is a fact
         shots = bool(shell.PASS.out)
         inside, when = _kill_window(crash, ev, half, shots)
-        c.rep.check(s, '%s: the kill landed inside the probe\'s wait: %sbefore the live read (marks live) answered' % (
-            half, 'after the page answered the mark\'s shot wait (shot-wait before-kill-%s), ' % half if shots
-            else 'no shots, so no shot wait to follow; '), inside, when)
+        c.rep.check(s, '%s: the kill landed inside the probe\'s wait: %sbefore the live read could start (%d ms after %s) '
+                    'and before it answered (marks live)' % (
+                        half, 'after the page answered the mark\'s shot wait (shot-wait before-kill-%s), ' % half if shots
+                        else 'no shots, so no shot wait to follow; ', READ_AFTER,
+                        'that answer' if shots else 'the \'before kill\' state'), inside, when)
         nc, ml = ev.state('net crashed'), shell.marks_of(ev, 'marks live')
         c.rep.check(s, '%s: the page lived through the Networking process\'s crash (the same document and WebContent; the state after '
                     'it names another Networking process or none)' % half,
                     shell.fp(nc).get('boot') == boot0 and shell.procs(nc).get('web') == pb.get('web')
                     and shell.procs(nc).get('net') != pb.get('net') and (shell.shellst(nc).get('documents') or 0) == 1,
                     {'boot': shell.fp(nc).get('boot'), 'procs': [pb, shell.procs(nc)], 'documents': shell.shellst(nc).get('documents')})
-        c.rep.fact(s, '%s: the live page, read 2.5 s after %s (the crash %s ms after it), reads %s' % (
-            half, 'the page answered the mark\'s shot wait' if shots else 'the \'before kill\' state',
+        c.rep.fact(s, '%s: the live page, read %s (the crash %s ms after it), reads %s' % (
+            half, '2.5 s after the page answered the mark\'s shot wait' if shots
+            else 'about 2.75 s after the \'before kill\' state (the mark\'s 250 ms hold included)',
             when.get('kill after the shot wait (ms)', '?') if shots else (
                 crash['at'] - b['wall'] if isinstance((crash or {}).get('at'), int) and isinstance((b or {}).get('wall'), int) else '?'),
             {x: ml.get(x) for x in ('fp_tab', 'fp_chat', 'fp_seen', 'keys', 'tab', 'asked')}))
@@ -268,8 +288,8 @@ def scen_crash(c):
 
 def SELF_TEST(case):
     """_crash_at on made-up logs: no kill before the state, none before the named shot wait answers, one kill after; and
-    _kill_window on made-up walls: a kill inside the window, one before the shot wait, one after the live read, and the
-    no-shots case."""
+    _kill_window on made-up walls: a kill inside the window, one before the shot wait, one after the live read could
+    start but before it answered, one after it answered, and the no-shots case."""
     Events = shell.Events
     sent = []
     during, what = _crash_at('before kill', after='shot-wait before-kill-progress', kill=lambda p, s: sent.append((p, s)))
@@ -297,16 +317,28 @@ def SELF_TEST(case):
          _kill_window({'at': 1040}, log(), 'chat', True)[0] is True, _kill_window({'at': 1040}, log(), 'chat', True))
     case('%s: a kill before the shot wait answered (its poll may be open) does not' % S_CRASH,
          _kill_window({'at': 990}, log(), 'chat', True)[0] is False, _kill_window({'at': 990}, log(), 'chat', True))
+    case('%s: a kill after the live read could start (shot wait + %d ms) and before it answered (it may have run before the crash) '
+         'does not' % (S_CRASH, READ_AFTER),
+         _kill_window({'at': 3550}, log(), 'chat', True)[0] is False, _kill_window({'at': 3550}, log(), 'chat', True))
+    case('%s: the bound is strict: a kill 1 ms before the shot wait + %d ms lands inside, one at it does not' % (S_CRASH, READ_AFTER),
+         _kill_window({'at': 3499}, log(), 'chat', True)[0] is True and _kill_window({'at': 3500}, log(), 'chat', True)[0] is False,
+         [_kill_window({'at': t}, log(), 'chat', True) for t in (3499, 3500)])
     case('%s: a kill after the live read answered (the read taken before the crash) does not' % S_CRASH,
          _kill_window({'at': 3700}, log(), 'chat', True)[0] is False, _kill_window({'at': 3700}, log(), 'chat', True))
     case('%s: with shots on, no shot wait event (the page never answered it) is no window' % S_CRASH,
          _kill_window({'at': 1040}, log(sw=None), 'chat', True)[0] is False, _kill_window({'at': 1040}, log(sw=None), 'chat', True))
     case('%s: no kill sent (no `at`, as what holds after an error) is no window' % S_CRASH,
          _kill_window({'pid': 41, 'error': 'x'}, log(), 'chat', True)[0] is False, None)
-    nolog = Events([{'ev': 'js', 'label': 'marks live', 'wall': 3600}])
-    case('%s: no shots: the kill _crash_at sent (what2) before the live read lands inside the wait, with no shot wait to follow'
-         % S_CRASH, _kill_window(dict(what2, at=1040), nolog, 'progress', False)[0] is True
-         and _kill_window(dict(what2, at=3700), nolog, 'progress', False)[0] is False, _kill_window(dict(what2, at=1040), nolog, 'progress', False))
+    nolog = Events([{'ev': 'state', 'label': 'before kill', 'wall': 1000}, {'ev': 'js', 'label': 'marks live', 'wall': 3800}])
+    case('%s: no shots: the kill _crash_at sent (what2) before the \'before kill\' state + %d ms lands inside the wait, with no '
+         'shot wait to follow; one after that bound and before the live read answered, or after it answered, does not'
+         % (S_CRASH, READ_AFTER), _kill_window(dict(what2, at=1040), nolog, 'progress', False)[0] is True
+         and _kill_window(dict(what2, at=3600), nolog, 'progress', False)[0] is False
+         and _kill_window(dict(what2, at=3900), nolog, 'progress', False)[0] is False,
+         [_kill_window(dict(what2, at=t), nolog, 'progress', False) for t in (1040, 3600, 3900)])
+    case('%s: no shots and no \'before kill\' state wall is no window' % S_CRASH,
+         _kill_window(dict(what2, at=1040), Events([{'ev': 'js', 'label': 'marks live', 'wall': 3800}]), 'progress', False)[0] is False,
+         None)
 
 
 SCENARIOS = [

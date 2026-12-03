@@ -415,9 +415,13 @@ failing it (`WebURLSchemeTaskProxy::stopLoading` at
 `networkProcessConnectionClosed`), so the poll's `await fetch` never settles,
 ShellProbe's js step never answers and the launch runs out its 150 s (seen in
 3 Dec's gate and forced on iOS 26.5, not run on 27.x). A check holds the kill's
-own time (`at`) against the events' `wall`: after the `shot-wait
-before-kill-<half>` js event (shots on) and before the `marks live` one, so a kill
-that came late cannot pass on a live read taken before the crash. Each reads the marks
+own time (`at`) against the events' `wall`. Its anchor is the `shot-wait
+before-kill-<half>` js event with shots on and the `before kill` state with shots
+off; the live read cannot start before the anchor's wall plus 2500 ms (the wait
+step before it), so the kill must come after the anchor (shots on) and before the
+earlier of the anchor plus 2500 ms and the `marks live` event's wall: a kill that
+came late cannot pass on a live read taken before the crash, even one sent while
+that read ran. Each reads the marks
 the new document found at its start, before its scripts ran (the probe's
 document-start script), both processes' pids, hello's `doc` (1, then 2) and the
 page's answer: a blind document says `shell: document 2 booted without the scene's
