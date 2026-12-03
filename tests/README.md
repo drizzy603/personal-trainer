@@ -263,7 +263,17 @@ The scene scenario runs FPUI's ShellProbe beside the store probe
 (`-fpShellProbe`), sets the shell's own state aside (Application Support/FPShell
 and the UserDefaults copies fp.shell.switches, fp.shell.breakers,
 fp.shell.counters, fp.policy) and puts it back, failing its last check and
-naming the kept copy when it cannot. `--ota-build` defaults to the bundled
+naming the kept copy when it cannot. The copies are read and written through the
+simulator's cfprefsd (`defaults` spawned with the app's container as its home,
+only the keys named; the daemon is never stopped, the plist never rewritten),
+as `tools/probe-selftest.py` does. With them it reads the Native copy switch
+(`fp.store.off`, absent or false = on), which the room round turns off and on
+again (`-fpStoreSwitch`), back: one that differs from what was found fails that
+last check by name and is put back as found through the daemon (the line says
+whether that held), so [ota], [wiped] and [storage] after it still run with the
+phone's switch. Right after the room round's `-fpStoreSwitch on` launch its own
+check reads the switch through the daemon, not from the app's report: false or
+absent, or the app's write never reached cfprefsd. `--ota-build` defaults to the bundled
 page's date with suffix 99, and the seed's round dates count from today. The
 [boot] check (facade boot under 50 ms in every attached launch) is
 load-sensitive: run the tool with nothing else on the simulators.
@@ -566,9 +576,10 @@ a build before F2's fix); the app's Larger Text off keeping the empty composer a
 Large height;
 `restore` in two launches, never a reload. It puts back what it changed in the
 container and the phone's settings, after Ctrl-C or a SIGTERM too (a SIGTERM exits
-143). These tools never stop the simulator's cfprefsd (`tools/native-store.py`
-still does, `_prefs_settle`: run the store test last, or shut its phone down
-after it, before a tool that needs a dark phone): after a stop of
+143). No tool stops the simulator's cfprefsd any more (`tools/native-store.py`
+moved to the daemon route on 3 Dec, after a stop in that day's gate on iOS 27.0
+exited in 2 ms without writing and left the Native copy switch, `fp.store.off`,
+off for every later scenario): after a stop of
 `com.apple.cfprefsd.xpc.daemon` the phone's appearance no longer reaches apps until
 SpringBoard starts again or the phone reboots (`simctl ui appearance dark` reads
 back dark and every launch stays light), which is how the "phone dark" half of the

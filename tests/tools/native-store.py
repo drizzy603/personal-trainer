@@ -818,48 +818,91 @@ def _prefs_path(sim):
     return sim.path('Library', 'Preferences', BID + '.plist')
 
 
-def _prefs_settle(sim):
-    # The simulator's cfprefsd caches the app's preferences and writes them later. Stopping it (launchd starts it again at
-    # the next use) makes it write what it holds and keep no copy: the plist is then what the app last wrote, and an edit
-    # is what the app reads next (probe-selftest.py does the same).
-    sim.sh('xcrun', 'simctl', 'spawn', sim.udid, 'launchctl', 'stop', 'com.apple.cfprefsd.xpc.daemon', check=False)
-    time.sleep(1.0)
+# The app's preferences live in the simulator's cfprefsd, which writes them to the container's plist later (on iOS 27.0
+# up to 10 s after a change, on its own timer). They are read and written through that daemon, as probe-selftest.py does:
+# `defaults` spawned in the simulator with the app's data container as its home (SIMCTL_CHILD_HOME and
+# SIMCTL_CHILD_CFFIXED_USER_HOME) names the app's own domain, so what it reads is what the next launch reads, and only
+# the keys named are written. The daemon is never stopped and the file never edited behind it: a stopped daemon usually
+# writes what it holds as it exits, but on 3 Dec (iOS 27.0) one exited in 2 ms writing nothing ("exited due to exit(0)"),
+# the plist kept the device switch an earlier launch had turned off, and every later launch ran without the facade.
+# _prefs_defaults, _prefs_on_disk, _read_prefs and _write_prefs mirror probe-selftest.py's prefs_defaults, prefs_on_disk,
+# read_shell_prefs and put_back_shell_prefs, with the same claims; they are copies, not shared, so that tool (whose gate
+# steps pass) stays as it is: a change to one side belongs on the other.
+# SWITCH is Storage's Native copy switch (StoreAttach's device switch, a bool: absent or false = on), which _scene_room
+# turns off and on again (-fpStoreSwitch): ShellAside reads it with the shell's copies and puts it back as found.
+SWITCH = 'fp.store.off'
 
 
-def _read_prefs(sim, keys):
-    """The app's preferences for `keys` as the app last wrote them (the app ended): key -> value, None when absent."""
-    _prefs_settle(sim)
+def _prefs_defaults(sim, *args):
+    """`defaults <args>` in the simulator on the app's own preferences: its stdout's bytes (RuntimeError when it fails)."""
+    home = sim.container()
+    env = dict(os.environ, SIMCTL_CHILD_HOME=home, SIMCTL_CHILD_CFFIXED_USER_HOME=home)
+    r = subprocess.run(['xcrun', 'simctl', 'spawn', sim.udid, 'defaults', *args], capture_output=True, timeout=180, env=env)
+    if r.returncode != 0:
+        raise RuntimeError('defaults %s: %s' % (' '.join(args[:3]), (r.stderr or r.stdout).decode('utf-8', 'replace').strip()[:300]))
+    return r.stdout
+
+
+def _prefs_on_disk(sim, keys):
+    """`keys` in the container's plist as it is on disk now (cfprefsd writes a change there later: within a second as
+    probe-selftest.py measured it on 10 Nov, up to 10 s on iOS 27.0 on 3 Dec): key -> value, or None when the file does
+    not read (caught mid-write)."""
     d = {}
     if os.path.exists(_prefs_path(sim)):
-        with open(_prefs_path(sim), 'rb') as f:
-            d = plistlib.load(f)
+        try:
+            with open(_prefs_path(sim), 'rb') as f:
+                d = plistlib.load(f)
+        except (OSError, ValueError):
+            return None
     return {k: d.get(k) for k in keys}
 
 
+def _read_prefs(sim, keys, most=15):
+    """The app's preferences for `keys` as its next launch reads them (the app ended): key -> value, None when absent.
+    Read through the daemon and held to the container's plist, which must say the same within `most` s (where `defaults`
+    does not reach the app's own domain, nothing may be kept or put back through it): RuntimeError otherwise."""
+    out = _prefs_defaults(sim, 'export', BID, '-')
+    try:
+        d = plistlib.loads(out) if out.strip() else {}
+    except ValueError as e:
+        raise RuntimeError('defaults export %s: not a property list (%s)' % (BID, e))
+    got = {k: d.get(k) for k in keys}
+    t0 = time.time()
+    while True:
+        disk = _prefs_on_disk(sim, keys)
+        if disk == got:
+            return got
+        if time.time() - t0 >= most:
+            break
+        time.sleep(0.5)
+    diff = sorted(k for k in keys if (disk or {}).get(k) != got.get(k))
+    raise RuntimeError('the app\'s preferences as the simulator\'s cfprefsd gives them are not the container\'s plist (%s differ after '
+                       '%d s): `defaults` with the container as its home does not name the app\'s domain here' % (', '.join(diff) or 'unread', most))
+
+
 def _write_prefs(sim, values):
-    """`values` (None: absent) into the app's preferences, every other key left as it is (the app ended)."""
-    _prefs_settle(sim)
-    p = _prefs_path(sim)
-    d, fmt, mode = {}, plistlib.FMT_BINARY, 0o600
-    if os.path.exists(p):
-        with open(p, 'rb') as f:
-            raw = f.read()
-        fmt = plistlib.FMT_XML if raw.lstrip().startswith(b'<') else plistlib.FMT_BINARY
-        d = plistlib.loads(raw)
-        mode = os.stat(p).st_mode & 0o777
-    if all(d.get(k) == v for k, v in values.items()):
-        return
+    """`values` (None: absent; the shell's copies are Data) into the app's preferences through the daemon, every other key
+    left as it is (the app ended). Only a value that differs is written."""
+    now = _read_prefs(sim, tuple(values))
     for k, v in values.items():
+        if now.get(k) == v:
+            continue
         if v is None:
-            d.pop(k, None)
+            _prefs_defaults(sim, 'delete', BID, k)
+        elif isinstance(v, bytes) and v:
+            _prefs_defaults(sim, 'write', BID, k, '-data', v.hex())
         else:
-            d[k] = v
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p + '.fpns', 'wb') as f:
-        plistlib.dump(d, f, fmt=fmt)
-    os.chmod(p + '.fpns', mode)
-    os.replace(p + '.fpns', p)
-    _prefs_settle(sim)
+            raise RuntimeError('%s was found as %s, not as Data: not put back' % (k, type(v).__name__))
+
+
+def _put_switch(sim, v):
+    """The Native copy switch (SWITCH) as `v` through the daemon (None: absent, else written as a bool), the app ended;
+    answers whether it then reads back as `v`."""
+    if v is None:
+        _prefs_defaults(sim, 'delete', BID, SWITCH)
+    else:
+        _prefs_defaults(sim, 'write', BID, SWITCH, '-bool', 'true' if v else 'false')
+    return _read_prefs(sim, (SWITCH,)).get(SWITCH) == v
 
 
 class ShellAside:
@@ -882,7 +925,7 @@ class ShellAside:
             self.saved = os.path.join(self.tmp, 'FPShell')
             shutil.copytree(self.folder, self.saved)
             shutil.rmtree(self.folder)
-        self.found = _read_prefs(self.sim, SHELL_PREFS)
+        self.found = _read_prefs(self.sim, SHELL_PREFS + (SWITCH,))
         _write_prefs(self.sim, {k: None for k in SHELL_PREFS})
         return self
 
@@ -904,9 +947,19 @@ class ShellAside:
             left.append('the folder: %r' % e)
         if self.found is not None:
             try:
-                _write_prefs(self.sim, self.found)
-                now = _read_prefs(self.sim, SHELL_PREFS)
+                _write_prefs(self.sim, {k: self.found[k] for k in SHELL_PREFS})
+                now = _read_prefs(self.sim, SHELL_PREFS + (SWITCH,))
                 left += sorted(k for k in SHELL_PREFS if now.get(k) != self.found.get(k))
+                # The Native copy switch the room turns off and on again (-fpStoreSwitch), as the gate reads it (absent: on).
+                # One that differs fails [scene] by name and is put back as found, so that the scenarios after it ([ota],
+                # [wiped], [storage]) still run with the switch the phone had.
+                if bool(now.get(SWITCH)) != bool(self.found.get(SWITCH)):
+                    was = self.found.get(SWITCH)
+                    try:
+                        held = 'held' if _put_switch(self.sim, was) else 'did not hold'
+                    except Exception as e:  # noqa: BLE001
+                        held = 'failed (%r)' % e
+                    left.append('%s %r, found %r (put back as found through cfprefsd: %s)' % (SWITCH, now.get(SWITCH), was, held))
             except Exception as e:  # noqa: BLE001
                 left.append('the copies: %r' % e)
         if left:
@@ -965,7 +1018,7 @@ def scen_scene(c):
         _scene_room(c, s)
     finally:
         left = aside.put_back()
-        c.rep.check(s, 'the shell\'s own state put back as found (Application Support/FPShell, and %s read back)' % ', '.join(SHELL_PREFS),
+        c.rep.check(s, 'the shell\'s own state put back as found (Application Support/FPShell, and %s read back)' % ', '.join(SHELL_PREFS + (SWITCH,)),
                     not left, '; '.join(left))
 
 
@@ -1101,6 +1154,14 @@ def _scene_room(c, s):
     c.rep.check(s, 'the switch on again and the room as found (%s): the first frame is the stored room again ("dark") before the page puts it back'
                 % (was if was is not None else 'none'), r.get('now') == was and shell_root(ev, 'first room').get('firstRoom') == 'dark',
                 {'now': r.get('now'), 'firstRoom': shell_root(ev, 'first room').get('firstRoom')})
+    # The app's own write of the switch (-fpStoreSwitch on), as the next launch reads it: through the daemon (the app
+    # ended), not from the app's report. A failure here says the app's write never reached cfprefsd (store-diag's H7).
+    try:
+        sw, err = _read_prefs(c.sim, (SWITCH,)).get(SWITCH), ''
+    except Exception as e:  # noqa: BLE001
+        sw, err = 'unread', repr(e)
+    c.rep.check(s, 'the Native copy switch reads on for the next launch: %s through the simulator\'s cfprefsd is false or absent' % SWITCH,
+                sw is None or sw is False, err or {SWITCH: sw})
     c.in_step(s, 'room back', ev)
 
 
