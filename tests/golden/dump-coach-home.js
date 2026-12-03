@@ -45,6 +45,15 @@ const HISTORY = [
   { role: 'user', content: 'And the runs?', at: [0, '07:30'] },
   { role: 'assistant', content: '%%type: Week review\n' + BEFORE + '💪 and the runs are easy.\n%%takeaway: Keep the deload in week 8.', at: [0, '07:31'] },
 ];
+// n messages taking turns, a question then its reply (Question 1?, Reply 1., Question 2?, ...), all today at 08:00.
+function TALK(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const k = Math.floor(i / 2) + 1;
+    out.push(i % 2 === 0 ? { role: 'user', content: 'Question ' + k + '?', at: [0, '08:00'] } : { role: 'assistant', content: 'Reply ' + k + '.', at: [0, '08:00'] });
+  }
+  return out;
+}
 
 // Each page-built fixture's state, by <folder>/<name> under FIXTURES, as plain data (applyScenario sets it):
 //   model, rev  what the dump builds: _coachHomeModel(rev) or _tabsModel(rev)
@@ -72,6 +81,8 @@ const SCENARIOS = {
     { role: 'user', content: 'I want to generate my training programme.', _seed: 'Programme setup', at: [0, '09:00'] },
     { role: 'assistant', content: 'How many days a week can you train, and for how long each time?', at: [0, '09:00'] },
   ] },
+  // the history at its cap of 60 messages (saveCoachHistory): the hub claims no count (build 64, P4)
+  'coachHome/hub-capped': { model: 'coachHome', rev: 19, msgs: TALK(60) },
   'tabs/heavyweight': { model: 'tabs', rev: 3 },
   'tabs/lime': { model: 'tabs', rev: 4, room: 'dark' },
 };
@@ -162,7 +173,7 @@ async function drift() {
   }
   return bad;
 }
-module.exports = { pageModels, drift, NAMES, FIXTURES, SCENARIOS, applyScenario };
+module.exports = { pageModels, drift, NAMES, FIXTURES, SCENARIOS, applyScenario, TALK };
 
 if (require.main === module) {
   (async () => {

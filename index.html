@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261201-6"/>
+<meta name="build" content="20261202-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2449,6 +2449,7 @@ try{
     }catch(e3){}
   }
 }
+var COACH_KEEP       = 60;   // the newest messages saveCoachHistory keeps; at it the Coach hub claims no count of exchanges (build 64, P4)
 var coachMessages    = (function(){try{var s=localStorage.getItem('kt_coach_msgs');return _coachMids(s?JSON.parse(s):[]);}catch(e){return [];}}());
 var coachLoading  = false;
 // Generation counter for the Stop button — bumping it makes any in-flight
@@ -21412,7 +21413,7 @@ function saveCoachHistory(){
     // Cap in-memory history, but do NOT flatten rich content — that would
     // strip base64 images from user messages before runCoachTurn sends them,
     // and lose tool_use/tool_result context mid-loop.
-    if(coachMessages.length>60) coachMessages=coachMessages.slice(-60);
+    if(coachMessages.length>COACH_KEEP) coachMessages=coachMessages.slice(-COACH_KEEP);
     var msgs=coachMessages.map(function(m){
       if(m._toolResults) return null;
       var out={role:m.role};
@@ -22222,7 +22223,7 @@ function _coachHomeScreen(){
   // getWkData()'s week, without its write (it clamps currentWeek to the programme; renderCoach still calls it)
   var cr=getCustomRoutine(), wk=currentWeek, wd=null;
   if(cr){ wk=Math.min(currentWeek, cr.weeks.length); wd=cr.weeks[Math.max(0, wk-1)]||cr.weeks[0]; }
-  var name=getUserFirstName(), n=coachMessages.length, ex=Math.ceil(n/2), exs=ex+' exchange'+(ex===1?'':'s');
+  var name=getUserFirstName(), n=coachMessages.length, ex=Math.ceil(n/2), exs=n>=COACH_KEEP ? Math.floor(COACH_KEEP/2)+'+ exchanges' : ex+' exchange'+(ex===1?'':'s');
   var s={route:key ? 'hub' : 'connect', resume:key && (!!intakeMode || (!!coachLoading && coachView==='chat')),
     meta:{label:'COACH · WK '+String(wk).padStart(2,'0')+' / '+getTotalWeeks()+(wd && wd.bName ? ' · '+String(wd.bName).toUpperCase() : ''),
       avatar:(_graphemes(String(name||'').trim())[0]||'?').toUpperCase()},

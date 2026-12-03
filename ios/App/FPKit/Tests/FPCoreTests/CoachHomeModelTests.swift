@@ -3,7 +3,7 @@ import XCTest
 import FPCore
 
 /// CoachHomeModel v1 (contract 6.2): the hand-made fixtures of Tools/coach-home-fixtures.js and the decoder's
-/// rules, the row and connect intent map (N6), and the eight files the page builds itself (P6's
+/// rules, the row and connect intent map (N6), and the nine files the page builds itself (P6's
 /// tests/golden/dump-coach-home.js), read against the web's own rules (N13). The first test decodes every file.
 final class CoachHomeModelTests: XCTestCase {
     private func model(_ name: String) throws -> CoachHomeModel {
@@ -272,7 +272,7 @@ final class CoachHomeModelTests: XCTestCase {
     /// The files Tools/coach-home-fixtures.js writes by hand; every other file in Fixtures/coachHome is the page's own.
     private static let handMade: Set<String> = ["forward-compat", "minimal", "lone-surrogates"]
 
-    /// Every page-built file by name: the eight this file describes and any other the dump writes. The dump and its
+    /// Every page-built file by name: the nine this file describes and any other the dump writes. The dump and its
     /// files are P's (contract 15.1, D30), so a state a P-fix adds is read by every case that needs no state before N
     /// describes it here.
     private func pageBuilt() -> [String] {
@@ -296,8 +296,11 @@ final class CoachHomeModelTests: XCTestCase {
         static let replying = "Coach is replying…"
         static let noMessages = "No messages yet — tap to start"
 
-        /// "1 exchange", "2 exchanges": the hero's body and Open Chat's sub count ceil(messages / 2).
+        /// "1 exchange", "2 exchanges": the hero's body and Open Chat's sub count ceil(messages / 2), up to the page's
+        /// cap: at 60 messages or more (`COACH_KEEP`, the newest messages saveCoachHistory keeps; 61 in memory during a
+        /// turn) "30+ exchanges", a count no more (build 64, P4).
         static func exchanges(_ messages: Int) -> String {
+            if messages >= 60 { return "30+ exchanges" }
             let n = (messages + 1) / 2
             return "\(n) exchange" + (n == 1 ? "" : "s")
         }
@@ -342,6 +345,8 @@ final class CoachHomeModelTests: XCTestCase {
         // builds sits under the setup chat
         "hub-resume": Scenario(programme: false, messages: 2,
                                preview: "How many days a week can you train, and for how long each time?", intake: true),
+        // the history at its cap of 60 messages (saveCoachHistory, COACH_KEEP): the hub claims no count (build 64, P4)
+        "hub-capped": Scenario(messages: 60, preview: "Reply 30."),
     ]
 
     private static func line(_ head: String, _ act: String, _ title: String, _ sub: String?, _ icon: String?) -> String {
@@ -381,10 +386,10 @@ final class CoachHomeModelTests: XCTestCase {
         return out
     }
 
-    /// The eight files dump-coach-home.js writes (contract 6.4, P6) are all there, beside the hand-made three: a missing
+    /// The nine files dump-coach-home.js writes (contract 6.4, P6) are all there, beside the hand-made three: a missing
     /// one fails here. Another page-built file (a state a P-fix adds) is not refused: the cases that need no state read
-    /// it as they read the eight, and the ones derived from a state wait until this file describes it.
-    func testPageBuiltFixturesHoldTheEightScenarios() {
+    /// it as they read the nine, and the ones derived from a state wait until this file describes it.
+    func testPageBuiltFixturesHoldTheNineScenarios() {
         let names = Set(FixtureFiles.files(in: "coachHome").map { $0.deletingPathExtension().lastPathComponent })
         XCTAssertTrue(Self.handMade.isSubset(of: names), "the hand-made fixtures are missing: run Tools/coach-home-fixtures.js")
         XCTAssertEqual(Set(Self.scenarios.keys).subtracting(pageBuilt()).sorted(), [],
@@ -410,11 +415,11 @@ final class CoachHomeModelTests: XCTestCase {
     /// the connect screen, of objects with a string head and an array of rows, each row's do, title and icon strings
     /// and its sub a string or null. The decoder reads a part that is not an object, or a key of another type, as its
     /// compiled default (an empty string or part, the web's own words in the connect block, none for a sub, a starter
-    /// or the hub's connect), so a hub that sent connect false, a connect screen that sent groups {}, or a ninth file
+    /// or the hub's connect), so a hub that sent connect false, a connect screen that sent groups {}, or a tenth file
     /// with meta sent as a string would pass every other case.
     func testEveryPageBuiltFixtureIsAWholeModel() throws {
         let names = pageBuilt()
-        XCTAssertGreaterThanOrEqual(names.count, Self.scenarios.count, "the eight at least")
+        XCTAssertGreaterThanOrEqual(names.count, Self.scenarios.count, "the nine at least")
         for name in names {
             let data = try FixtureFiles.data("coachHome/\(name).json")
             let m = try CoachHomeModel.decode(utf8: data)
@@ -466,7 +471,7 @@ final class CoachHomeModelTests: XCTestCase {
         }
     }
 
-    /// Each of the eight draws what the web draws in its state (contract 6.2): the room, the route, the meta row, the
+    /// Each of the nine draws what the web draws in its state (contract 6.2): the room, the route, the meta row, the
     /// hero in the web's words, the connect block (the help's two paragraphs joined by one "\n", the starter link only
     /// without a programme, every string the page's own), and the rows exactly when the web shows them.
     func testPageBuiltFixturesDrawWhatTheWebDraws() throws {
@@ -523,8 +528,9 @@ final class CoachHomeModelTests: XCTestCase {
             "hub-replying": "Coach is replying…",
             "hub-programme": "1 exchange · Four sessions logged.",
             "hub-resume": "1 exchange · How many days a week can you train, and for how long each time?",
+            "hub-capped": "30+ exchanges · Reply 30.",
         ]
-        XCTAssertEqual(subs.keys.sorted(), Self.scenarios.filter { $0.value.key }.keys.sorted(), "every page-built hub of the eight")
+        XCTAssertEqual(subs.keys.sorted(), Self.scenarios.filter { $0.value.key }.keys.sorted(), "every page-built hub of the nine")
         for (name, sub) in subs.sorted(by: { $0.key < $1.key }) {
             let open = try XCTUnwrap(try model(name).groups.first?.rows.first, name)
             XCTAssertEqual(open.action, .openChat, name)
@@ -544,10 +550,10 @@ final class CoachHomeModelTests: XCTestCase {
         XCTAssertFalse(sub.contains("%%"), "the preview drops the %% marker lines")
     }
 
-    /// `resume`, the one key the shell's hold reads (contract 8.1, D34): in every page-built file (the eight and any
+    /// `resume`, the one key the shell's hold reads (contract 8.1, D34): in every page-built file (the nine and any
     /// other) a JSON boolean (read with JSONSerialization) equal to the one decoded from bytes and from text, so a page
     /// that sent it as a string or a number, which the decoder's compiled default turns into false without a word, fails
-    /// here; and of the eight, true in hub-resume alone (a key saved and setup running), so a renamed key fails too. Its
+    /// here; and of the nine, true in hub-resume alone (a key saved and setup running), so a renamed key fails too. Its
     /// route is still the hub (the page builds the hub that sits under the setup chat) and its rows follow the same
     /// rules as the others'.
     func testPageBuiltResumeIsAJSONBooleanTrueOnlyInHubResume() throws {
@@ -565,7 +571,7 @@ final class CoachHomeModelTests: XCTestCase {
             if fromBytes.resume, Self.scenarios[name] != nil { resumed.append(name) }
         }
         XCTAssertEqual(resumed, ["hub-resume"],
-                       "true in hub-resume alone: none of the seven others is in setup, and hub-replying shows the hub (coachView 'home')")
+                       "true in hub-resume alone: none of the eight others is in setup, and hub-replying shows the hub (coachView 'home')")
         let m = try model("hub-resume")
         XCTAssertTrue(m.resume)
         XCTAssertEqual(m.route, .hub, "the hub under the setup chat")

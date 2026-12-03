@@ -73,7 +73,7 @@ const fs = require('fs');
 const path = require('path');
 const { boot, assert, run, SHELLS } = require('../lib/harness');
 const { CLOCK_INIT, TEXTS, asciiJSON } = require('../golden/coach-cases');
-const { SCENARIOS, applyScenario } = require('../golden/dump-coach-home');
+const { SCENARIOS, applyScenario, TALK } = require('../golden/dump-coach-home');
 
 // One case at a time: each starts its own browser.
 let _chain = Promise.resolve();
@@ -126,6 +126,8 @@ Object.assign(STATES, {
   'hub-odd': { msgs: CHAT },
   'hub-programme-empty': { routine: null },
   'hub-image': { msgs: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'R0lGODlhAQABAAAAACw=' } }], at: [0, '07:40'] }] },
+  'hub-59': { msgs: TALK(59) },
+  'hub-61': { msgs: TALK(61) },
 });
 
 // In the page: the helpers the cases share. __apply(o) is the dump's applyScenario; __state(o) sets a state and draws
@@ -288,6 +290,9 @@ serial('the Coach home model is the web hub and connect screen drawn from it in 
     assert(sub('hub-one-exchange') === '1 exchange · Solid week. Four sessions and two runs, all done.', S + 'one exchange, %% lines dropped: ' + sub('hub-one-exchange'));
     assert(sub('hub-odd') === '2 exchanges · And the runs?' && res['hub-odd'].m.hero.body === '2 exchanges so far. Pick up where you left off, or start a new thread.', S + 'three messages are two exchanges: ' + sub('hub-odd'));
     assert(sub('hub-image') === '1 exchange · [Image]', S + 'a photo alone: ' + sub('hub-image'));
+    assert(sub('coachHome/hub-capped') === '30+ exchanges · Reply 30.' && res['coachHome/hub-capped'].m.hero.body === '30+ exchanges so far. Pick up where you left off, or start a new thread.',
+      S + 'at the history\'s cap of 60 the count is claimed no more (P4): ' + J([sub('coachHome/hub-capped'), res['coachHome/hub-capped'].m.hero.body]));
+    assert(sub('hub-59') === '30 exchanges · Question 30?' && sub('hub-61') === '30+ exchanges · Question 31?', S + 'below the cap the count, past it in memory the cap\'s words: ' + J([sub('hub-59'), sub('hub-61')]));
     const conn = res['coachHome/connect-heavyweight'], lime = res['coachHome/connect-lime'];
     assert(res['connect-intake'].m.route === 'connect' && J(res['connect-intake'].d) === J(conn.d), S + 'no key during setup: the connect screen wins');
     assert(lime.m.room === 'dark' && lime.m.dynTypeOn === false && conn.m.room === 'heavyweight' && conn.m.dynTypeOn === true && J(lime.d) === J(conn.d),
@@ -306,7 +311,7 @@ serial('the Coach home model is the web hub and connect screen drawn from it in 
   }
   // every page-built fixture: resume a boolean, true only in hub-resume; and each is a state drawn above
   const built = fs.readdirSync(path.join(FIXTURES, 'coachHome')).filter((f) => HAND_MADE.indexOf(f) < 0);
-  assert(built.length === 8, 'eight page-built coachHome fixtures: ' + J(built));
+  assert(built.length === 9, 'nine page-built coachHome fixtures: ' + J(built));
   for (const f of built) {
     const m = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'coachHome', f), 'utf8'));
     assert(typeof m.resume === 'boolean' && m.resume === (f === 'hub-resume.json'), f + ': resume ' + J(m.resume));

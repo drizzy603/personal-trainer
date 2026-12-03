@@ -124,8 +124,9 @@ quotes and the guillemets take sides, as that runtime's WebKit gives them): a br
 
 `CoachHomeModelTests` reads both kinds. Each page-built `Fixtures/coachHome` file (P6) is read as the page's whole
 model, contract 6.2's keys in their JSON types (rev, boot, room, paper, dynTypeOn, route and resume as sent; meta, hero,
-connect and groups key by key; the room's whole palette, every token its compiled one), and the eight scenarios against
-the web's rules (route, meta, hero, the connect block, rows, Open Chat's sub, the 65-character preview cut whole,
+connect and groups key by key; the room's whole palette, every token its compiled one), and the nine scenarios against
+the web's rules (route, meta, hero, the connect block, rows, Open Chat's sub and its count, "30+ exchanges" once the
+history is at the page's cap of 60 messages (`hub-capped`, build 64's P4), the 65-character preview cut whole,
 `resume` true in `hub-resume` alone). `tests/golden/check.sh` runs it, with CoachModelTests, BlocksTests and
 TabsModelTests, after the page's own checks.
 
