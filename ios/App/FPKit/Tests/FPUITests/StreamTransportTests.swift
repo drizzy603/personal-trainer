@@ -353,11 +353,14 @@ final class StreamTransportTests: XCTestCase {
     /// How much longer a bound on time is on CI (contract 12: timing bounds take CI's 10x slack): GitHub's shared
     /// runners are several times slower and stall at random, and xcodebuild hands TEST_RUNNER_CI to the simulator's test
     /// process as CI. It multiplies every wait's deadline and every upper bound on a time taken in this file (the
-    /// loopback server's too), and every scripted delay or timer a case races: one the case's next step must come
-    /// before, or one the stub's bytes must. A fixed wait a case measures against such a delay is multiplied with it
-    /// (the 400 ms before the held block, the 300 ms of words while the app is not active); any other fixed wait before
-    /// a check that nothing came stays as it is. On a Mac (no CI) every value is the one written. Nonisolated (a Double,
-    /// set once): the loopback server reads it on its own thread.
+    /// loopback server's too), and every scripted delay or timer under a second that a case races: one the case's next
+    /// step must come before, or one the stub's bytes must (the two 5 s chunks, the cancel case's and D3's, stay as
+    /// written). A fixed wait a case measures against such a delay is multiplied with it (the 400 ms before the held
+    /// block, the 300 ms of words while the app is not active); any other fixed wait before a check that nothing came
+    /// stays as it is. Without CI every value is the one written, but that is a run by hand only: tests/tools/fpkit-gate.sh
+    /// sets TEST_RUNNER_CI as GitHub's workflow does, so no gate holds the written bounds (after a change to the
+    /// transport's cancel or timers, run this class once without it). Nonisolated (a Double, set once): the loopback
+    /// server reads it on its own thread.
     nonisolated fileprivate static let slack: Double = ProcessInfo.processInfo.environment["CI"] == nil ? 1 : 10
 
     private let canary = "sk-test-canary-63"
@@ -640,14 +643,18 @@ final class StreamTransportTests: XCTestCase {
         XCTAssertTrue(t.cancel("b1/a1"))
         XCTAssertFalse(t.cancel("b1/a1"), "known once")
         let seen = answers.count
-        // The loader calls the stub's stopLoading on its own thread some time after the cancel, and a stalled runner can run
-        // that thread late. The case polls for the stop well past the bound, so a late stop fails the bound with its time
-        // and only a stop that never came fails the unwrap.
+        // The loader calls the stub's stopLoading on its own thread some time after the cancel, and nothing bounds when.
+        // The case polls for the stop well past the bound, so a late stop fails the bound with its time and only a stop
+        // that had not come when the poll ended fails the unwrap.
         let patience = 3 * Self.slack
         let stopping = asked.addingTimeInterval(patience)
         while StreamStub.stopped.count == earlier, Date() < stopping { try await Task.sleep(nanoseconds: 5_000_000) }
         let stop = try XCTUnwrap(StreamStub.stopped.dropFirst(earlier).first, "the request was stopped: no stopLoading within \(patience) s of the cancel")
-        XCTAssertLessThan(stop.timeIntervalSince(asked), 0.25 * Self.slack, "at once: the stub's stopLoading came \(stop.timeIntervalSince(asked)) s after the cancel")
+        // Every run says what the stop took, a passing one too: with CI the bound is 2.5 s, and a stop late by less than
+        // that passes, with only this line to show it (in the run's log; no failure line, so no annotation).
+        let took = stop.timeIntervalSince(asked)
+        print("StreamTransportTests: the stub's stopLoading came \(String(format: "%.4f", took)) s after the cancel (the bound: \(0.25 * Self.slack) s)")
+        XCTAssertLessThan(took, 0.25 * Self.slack, "at once: the stub's stopLoading came \(took) s after the cancel")
         // An answer that slipped past the cancel would come in this time: none may.
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(answers.count, seen, "nothing after the cancel")

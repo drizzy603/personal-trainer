@@ -398,9 +398,13 @@ background, live answers held while the app is not active; from build 64 a strea
 its message, never taken back or re-issued, after a lost connection (the app away too), the total timer or the background
 task's expiry, and a refusal after output still `incomplete` there (S1); the phone kept awake while an attempt is open and
 the app is active, given back when none is open or the app is not active, and only while it still reads what the
-transport set (S5); no key in any logger line; its timing bounds, and the delays and timers its cases race, take
-CI's slack as `ScreenHostTests`' do (10 when the test process has `CI`), and its cancel case polls for the stub's
-stop and names how late it came or that none did), `StreamBridgeTests` (ShellBridge
+transport set (S5); no key in any logger line; its timing bounds, and the delays and timers under a second its cases
+race, take CI's slack as `ScreenHostTests`' do (10 when the test process has `CI`, which `tests/tools/fpkit-gate.sh`
+sets as CI does: only a run by hand without `TEST_RUNNER_CI` holds the written bounds, and it is owed after a change
+to the transport's cancel or timers), and its cancel case polls for the stub's stop, prints what the stop took in
+every run that saw one (`StreamTransportTests: the stub's stopLoading came N s after the cancel`, in the test log
+only) and fails with that time past the bound (0.25 s, 2.5 s with `CI`: a stop late by less passes there) or saying
+that none came in 3 s times the slack), `StreamBridgeTests` (ShellBridge
 over `ScriptedTransport`: the flag's `features` from the transport, the policy, a verdict and the iOS 18 floor, the
 stream marker's verdict for its pair, `reset` and the Coach's Try again clearing it, the section holding its marker,
 the policy dropping and restoring the flag's `features` for later documents, every refusal a final success that starts
