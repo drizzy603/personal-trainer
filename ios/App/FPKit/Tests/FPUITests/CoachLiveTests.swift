@@ -838,6 +838,97 @@ final class ChatLiveScrollTests: XCTestCase {
         return try place()
     }
 
+    /// A store's chat hosted in a window of its own, as `setUp` hosts it, at the system text size `size`.
+    private func hosted(_ s: CoachStore, at size: DynamicTypeSize) -> UIWindow {
+        let root = CoachScreenRoot(store: s, overlay: ShellOverlay(), headerBottom: { _ in })
+            .environment(\.dynamicTypeSize, size)
+        let host = UIHostingController(rootView: root)
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { w.windowScene = scene }
+        w.rootViewController = host
+        w.makeKeyAndVisible()
+        return w
+    }
+
+    /// A new store and window as `setUp` makes them, at the system text size `size`.
+    private func restart(at size: DynamicTypeSize) {
+        window?.isHidden = true
+        store = CoachStore(draft: CoachComposerDraft(defaults: nil))
+        store.hooks.ask = { _, done in done(.answered(.done(IntentReply(json: ["ok": true])))) }
+        window = hosted(store, at: size)
+    }
+
+    /// The conversation's height with `m` laid out fresh: a second store, which never streamed and so holds nothing, in
+    /// a window of its own at `size`, read once its height has stood still for five turns of 20 ms (at most 3 s).
+    private func freshHeight(_ m: CoachModel, at size: DynamicTypeSize, file: StaticString = #filePath, line: UInt = #line) async throws -> CGFloat {
+        window.isHidden = true
+        let other = CoachStore(draft: CoachComposerDraft(defaults: nil))
+        other.hooks.ask = { _, done in done(.answered(.done(IntentReply(json: ["ok": true])))) }
+        let w = hosted(other, at: size)
+        defer {
+            w.isHidden = true
+            window.makeKeyAndVisible()
+        }
+        XCTAssertTrue(other.apply(m), file: file, line: line)
+        var last: CGFloat?
+        var still = 0
+        for _ in 0 ..< 150 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+            let now = other.live.scroll?.height
+            still = now == last && now != nil ? still + 1 : 0
+            last = now
+            if still >= 5 { break }
+        }
+        return try XCTUnwrap(last, "the fresh chat has measured its conversation", file: file, line: line)
+    }
+
+    /// chatui-3 (build 64, S4): a reply that typed out lands with the reader at the end, then the look changes (`to`)
+    /// and changes back. Under either look the conversation is as tall as that model laid out fresh: no blank under the
+    /// reply from the other look's held room.
+    private func checkNoBlankAfterARestyle(at size: DynamicTypeSize, from: (inout CoachModel) -> Void, to: (inout CoachModel) -> Void,
+                                           file: StaticString = #filePath, line: UInt = #line) async throws {
+        restart(at: size)
+        var turn = try LiveFixtures.turn(rev: next())
+        from(&turn)
+        XCTAssertTrue(store.apply(turn), file: file, line: line)
+        try await settle()
+        _ = try await write(lines(40))
+        var landed = try LiveFixtures.landed(rev: next(), lines(40))
+        from(&landed)
+        XCTAssertTrue(store.apply(landed), file: file, line: line)
+        try await settle()
+        // the reader goes to the end
+        let s = try XCTUnwrap(scrollView(), file: file, line: line)
+        let inset = s.adjustedContentInset
+        try drag(to: max(-inset.top, s.contentSize.height + inset.bottom - s.bounds.height))
+        try await settle()
+        let atEnd = try place(file: file, line: line)
+        XCTAssertEqual(atEnd.endGap, 0, accuracy: 1, "the reader at the end: \(atEnd)", file: file, line: line)
+        // the look changes
+        var styled = landed
+        styled.rev = next()
+        to(&styled)
+        XCTAssertTrue(store.apply(styled), file: file, line: line)
+        try await settle()
+        let p = try place(file: file, line: line)
+        let styledFresh = try await freshHeight(styled, at: size, file: file, line: line)
+        XCTAssertEqual(p.height, styledFresh, accuracy: 1, "no blank under the reply: \(p)", file: file, line: line)
+        if p.height < atEnd.height {
+            XCTAssertEqual(p.endGap, 0, accuracy: 1, "a reader at the end is still there: \(p)", file: file, line: line)
+        }
+        // and back
+        var back = landed
+        back.rev = next()
+        XCTAssertTrue(store.apply(back), file: file, line: line)
+        try await settle()
+        let b = try place(file: file, line: line)
+        let backFresh = try await freshHeight(back, at: size, file: file, line: line)
+        XCTAssertEqual(b.height, backFresh, accuracy: 1, "no blank under the reply once back: \(b)", file: file, line: line)
+        if b.height < p.height {
+            XCTAssertEqual(b.endGap, 0, accuracy: 1, "a reader at the end is still there once back: \(b)", file: file, line: line)
+        }
+    }
+
     // MARK: Cases
 
     func testTheEndIsFollowedWhileTheReplyFitsThenItsStartIsPinnedAndTheLandingMovesNothing() async throws {
@@ -893,6 +984,26 @@ final class ChatLiveScrollTests: XCTestCase {
         let after = try place()
         XCTAssertEqual(after.endGap, 0, accuracy: 1, "a new question: the end in view: \(after)")
         XCTAssertNil(after.mark, "the turn before's reply reports nothing more")
+    }
+
+    func testALandedReplyLeavesNoBlankWhenTheRoomTurnsLime() async throws {
+        let lime = try CoachFixtures.model("lime-chat")
+        try await checkNoBlankAfterARestyle(at: .large, from: { _ in }, to: { $0.tokens = lime.tokens; $0.paper = lime.paper })
+    }
+
+    func testALandedReplyLeavesNoBlankWhenTheRoomTurnsHeavyweight() async throws {
+        let lime = try CoachFixtures.model("lime-chat")
+        let heavy = try CoachFixtures.model("heavyweight-chat")
+        try await checkNoBlankAfterARestyle(at: .large, from: { $0.tokens = lime.tokens; $0.paper = lime.paper },
+                                            to: { $0.tokens = heavy.tokens; $0.paper = heavy.paper })
+    }
+
+    func testALandedReplyLeavesNoBlankWhenLargerTextGoesOff() async throws {
+        try await checkNoBlankAfterARestyle(at: .xxLarge, from: { $0.dynTypeOn = true }, to: { $0.dynTypeOn = false })
+    }
+
+    func testALandedReplyLeavesNoBlankWhenLargerTextComesOn() async throws {
+        try await checkNoBlankAfterARestyle(at: .xxLarge, from: { $0.dynTypeOn = false }, to: { $0.dynTypeOn = true })
     }
 
     /// The reply of `n` lines lands with its pills, its chip and PLAN CHANGES (the fixture's own card).

@@ -124,12 +124,13 @@ struct MessageColumn: View {
     /// The room under the reply that was written in view, kept from its landing until the conversation's next change.
     var held = ChatColumn.Box()
     var holding = false
+    @Environment(\.roomTheme) private var theme
 
     var body: some View {
         let head = ChatPart.messageParts(model)
         // the reply that was being written this turn, once it has landed: its mark still says where it is
         let marked = host.live?.lastID.map { "reply-" + $0 }
-        ChatColumn(box: held, holding: holding) {
+        ChatColumn(box: held, holding: holding, under: .init(theme, width: columnWidth)) {
             ForEach(Array(head.enumerated()), id: \.element.id) { i, _ in
                 PartRow(parts: head, index: i, columnWidth: columnWidth, host: host, marked: marked)
             }
@@ -184,15 +185,35 @@ private struct TailRows: View {
 /// rows above it: the same model can drop the conversation's oldest message (the page keeps 60), take the earlier
 /// reply's PLAN CHANGES card away or add a day's divider over it, and the chat keeps the reply where it stood on screen
 /// across those (F3, `CoachChatView.keep`); a hold of the whole column would leave the room those rows took as blank
-/// space under the reply.
+/// space under the reply. The hold stands only under the look it was measured under (Under: the room's flavour, the
+/// text size and its scale, the column's width): after a change of room or text size (build 64, S4) the column holds
+/// nothing and records the new height at the next layout, the dots' room going with it.
 struct ChatColumn: Layout {
+    /// The look a height was measured under.
+    struct Under: Equatable {
+        let flavor: RoomFlavor
+        let textSize: TextSize
+        let scale: CGFloat
+        let width: CGFloat
+
+        init(_ theme: RoomTheme, width: CGFloat) {
+            flavor = theme.flavor
+            textSize = theme.textSize
+            scale = theme.scale
+            self.width = width
+        }
+    }
+
     final class Box {
         /// The height from the reply's top to the column's end at the last layout while not holding.
         var tracked: CGFloat = 0
+        /// What `tracked` was measured under.
+        var under: Under?
     }
 
     let box: Box
     let holding: Bool
+    let under: Under
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let each = ProposedViewSize(width: proposal.width, height: nil)
@@ -204,7 +225,7 @@ struct ChatColumn: Layout {
             if i < from { above += size.height } else { room += size.height }
         }
         // a reply whose mark is not in the column (none was marked) holds nothing
-        return CGSize(width: width, height: above + (holding && from < subviews.count ? max(room, box.tracked) : room))
+        return CGSize(width: width, height: above + (holding && from < subviews.count && box.under == under ? max(room, box.tracked) : room))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -217,7 +238,10 @@ struct ChatColumn: Layout {
             y += h
             if i >= from { room += h }
         }
-        if !holding { box.tracked = room }
+        if !holding || box.under != under {
+            box.tracked = room
+            box.under = under
+        }
     }
 
     /// The first row of the held room (the reply's mark), or the end when no reply is marked.
