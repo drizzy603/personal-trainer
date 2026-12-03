@@ -547,7 +547,7 @@ once, a reader at the end to the new bottom edge and back down as the keys go, a
 laid out with the new height and the old offset: a quiet landing still at the end, the cap's drop leaving the reply
 where the keys put it, PLAN CHANGES under a short reply brought in as far as its start stays and left below a read-on
 one, a pinned reader's jumped end, which the keep undoes, not taken for the end),
-the room held only under the reply that was written), `ChatLiveScrollTests` (45 cases in a real 390 × 844 window: the
+the room held only under the reply that was written), `ChatLiveScrollTests` (49 cases in a real 390 × 844 window: the
 growth rule following the end, then pinning the reply's start, never moving a reader who scrolled, the dots going at
 the landing moving no word, PLAN CHANGES landing under a short, a longer and
 a pinned typed reply, an idle conversation keeping its end in view, words taken back; and replies landing while the rows
@@ -570,7 +570,7 @@ and a reply not written in view landing as the keys come up (a guard that passes
 and the fix wave's (chatui-2, L2): a reply longer than the screen that was not written in view landing at its question
 (the reply's mark under the question near the header, read against a calibration chat that writes its first line live,
 its end below the composer), with the keys coming up in its update and with nothing else, and the two-line form as the
-keys come up) and
+keys come up; and the held room after a change of room or of Larger Text, and back again (S4)) and
 `LiveRenderTests`
 (both rooms: the live render and the landed one the same
 pixels down to where the dots start; `TEST_RUNNER_FPUI_SHOTS` writes `native/live/<room>-*.png`).
