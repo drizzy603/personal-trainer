@@ -537,7 +537,13 @@ lands the reply the second, and across that landing the reply's top must not mov
 as above (before round D the offset stayed and the reply jumped up by the dropped
 reply's height: 318.47 pt on 25 Nov, iOS 27.0), the chat still 60 messages with both
 tall ones gone, and the rows above the reply at least 200 pt shorter in the model
-that landed it (the pass measured the drop); each launch with its own canary (the
+that landed it (the pass measured the drop); then the burst pass (build 64, T4): a
+reply taller than a screen whose words the stand-in writes in one chunk with its end
+held 3 s (coach-stub's `oneChunk`): the live row shows it whole at once, across the
+landing frame its mark holds as above, the page stores the stand-in's words exactly
+and the native chat's landed row is that reply, and at the end of the conversation
+it is no taller than a second launch's fresh layout of the same chat by more than
+48 pt (`END_BLANK`: the dots' room the landing holds under the reply); each launch with its own canary (the
 probe's key put back before each streamed launch ends), in no probe log, console output (simctl's
 `--stdout`/`--stderr`, kept in `--out`'s `typing-console` folder: simctl writes
 nothing into a folder under `$TMPDIR`; the paths must be absolute, as the launch
@@ -591,7 +597,7 @@ API streams (R1's event order, fields and padding, chunk boundaries anywhere), w
 per-turn knobs for the pace, silences with pings, a cut, an error event, a hang, a
 429 before, a max_tokens cut inside a tool input (no `content_block_stop` for the
 open block, as the API sends it, and its unstreamed twin), a fallback or a refusal
-after output; one without it is answered byte for byte as before streams.
+after output, the whole stream in one chunk (`oneChunk`, its end held under `holdEnd`); one without it is answered byte for byte as before streams.
 `python3 tools/coach-stub.py --self-test` (no app) proves that against the file as
 it was (a2cb2ec, through git) and reads every streamed shape back, the complete
 ones reassembled by FPCore itself (`fpstream read` in

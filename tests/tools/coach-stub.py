@@ -51,6 +51,10 @@ Knobs, per turn of the script (a question's round, unless said):
                          every word is out and the reply has not ended (the record's heldAt says when the hold ended)
       "contentType": str|null   another content type for the 200 (null: none)
       "splits": bool     each event cut into pieces at random places (true); "splitGap": s between them (0.002)
+      "oneChunk": bool   every event up to the last block's content_block_stop in one HTTP chunk (every text delta at one
+                         instant: firstTextAt equals lastTextAt), the rest (message_delta, message_stop) in a second chunk
+                         after "holdEnd" when one is set, else in the same first chunk; pace, silence, splits and splitGap
+                         are ignored under it, and cut, error and hang are not combined with it
   "resultStream": {...}  the tool_result round's stream (default: the question's pace, chunk, firstByte, thinking only)
   "before": [{"status": 429, "retryAfter": 1}, ...]   the turn's first requests (streamed or not) answered with that
                          error status and its JSON error, retry-after when given, before any stream
@@ -716,6 +720,8 @@ class CoachStub:
             if ok:
                 rec['bytes'] += len(_sse('ping', None))
             return ok
+        if k.get('oneChunk'):
+            return self._one_chunk(conn, rec, events, k, ping)
         for i, (name, data, wait) in enumerate(events, 1):
             if name == 'message_delta' and k.get('holdEnd'):
                 # every word written, the reply held back from its end (a runner's look at the finished live text)
@@ -758,6 +764,39 @@ class CoachStub:
                 conn.end()
                 rec.update(ended='error', endedAt=round(time.time(), 3), streaming=False)
                 return
+        if not conn.end():
+            return self._ended(rec, conn, 'gone')
+        rec.update(ended='complete', endedAt=round(time.time(), 3), streaming=False)
+
+    def _one_chunk(self, conn, rec, events, k, ping):
+        """oneChunk: every event up to the last block's content_block_stop in one HTTP chunk (one time stamp for every text
+        delta), then holdEnd as the per-event loop holds it (pings in the hold), then the rest in one chunk, then the end.
+        pace, silence, splits and splitGap do not apply; cut, error and hang are not combined with it."""
+        stops = [i for i, (name, _d, _w) in enumerate(events) if name == 'content_block_stop']
+        at = stops[-1] + 1 if stops else next((i for i, (name, _d, _w) in enumerate(events) if name == 'message_delta'), len(events))
+        head, rest = events[:at], events[at:]
+        if not k.get('holdEnd'):   # no hold: the end goes in the same chunk
+            head, rest = events, []
+        if not conn.chunk(b''.join(data for _n, data, _w in head)):
+            return self._ended(rec, conn, 'gone')
+        now = round(time.time(), 3)
+        for name, data, _w in head:
+            rec['bytes'] += len(data)
+            if name == 'content_block_delta' and b'"text_delta"' in data:
+                rec['texts'] += 1
+                rec['lastTextAt'] = now
+                if rec['firstTextAt'] is None:
+                    rec['firstTextAt'] = now
+        rec['events'] = len(head)
+        if rest:
+            why = conn.pause(float(k['holdEnd']), ping=float(k.get('holdPing') or PING_EVERY), on_ping=ping)
+            if why:
+                return self._ended(rec, conn, why)
+            rec['heldAt'] = round(time.time(), 3)
+            if not conn.chunk(b''.join(data for _n, data, _w in rest)):
+                return self._ended(rec, conn, 'gone')
+            rec['events'] = len(events)
+            rec['bytes'] += sum(len(data) for _n, data, _w in rest)
         if not conn.end():
             return self._ended(rec, conn, 'gone')
         rec.update(ended='complete', endedAt=round(time.time(), 3), streaming=False)
@@ -1110,6 +1149,7 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
     # 2. Streams
     sonnet, haiku = 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001'
     words = 'Squat day — keep 2 × 5 at 225 lb, then rest. Strong week 💪 (déjà vu).'
+    long_words = '\n\n'.join([words] * 12)
     script = {'turns': [
         {'match': 'stream text', 'final': words, 'stream': {'pace': 0.003, 'chunk': [1, 9]}},
         {'match': 'stream tool', 'text': 'On it — moving the bar.', 'tool': {'name': 'set_exercise_weight', 'input': {'name': 'Bench Press', 'weight': 190, 'unit': 'lb', 'note': 'é ×'}},
@@ -1129,6 +1169,8 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
         {'match': 'hold the end', 'final': 'Every word, then a wait.', 'stream': {'pace': 0.002, 'holdEnd': 0.6, 'holdPing': 0.25}},
         {'match': 'types', 'final': 'Another content type.', 'stream': [{'contentType': 'Text/Event-Stream;charset=UTF-8', 'pace': 0.001},
                                                                          {'contentType': None, 'pace': 0.001}]},
+        {'match': 'burst whole', 'final': long_words, 'stream': {'oneChunk': True}},
+        {'match': 'burst with a hold', 'final': long_words, 'stream': {'oneChunk': True, 'holdEnd': 0.5, 'holdPing': 10}},
     ]}
     stub = CoachStub(json.loads(json.dumps(script)))
     port = stub.start()
@@ -1413,6 +1455,17 @@ def self_test(fpstream=FPSTREAM, use_fpcore=True):
     rec, pl = last_rec()
     case('a one-shot asked with the stream key streams its JSON text', rec.get('kind') == 'one-shot' and assemble(read_sse(r['body'])) == pl.get('meant')
          and pl['meant']['content'][0]['text'] == ONE_SHOT, rec)
+    # 2o'. oneChunk: every event up to the last block's stop in one HTTP chunk, the end in the same chunk or after the hold
+    r = post('burst whole please')
+    rec, pl = last_rec()
+    case('oneChunk: the whole stream in one HTTP chunk, the message the one meant', len(r['chunks']) == 1 and rec.get('ended') == 'complete'
+         and assemble(read_sse(r['body'])) == pl.get('meant'),
+         {'chunks': len(r['chunks']), 'rec': {x: rec.get(x) for x in ('ended', 'events', 'planned', 'texts', 'firstTextAt', 'lastTextAt')}})
+    r = post('burst with a hold please')
+    rec, pl = last_rec()
+    case('oneChunk with holdEnd: every word in the first chunk, message_delta and message_stop in a second at least 0.5 s later; heldAt recorded',
+         len(r['chunks']) == 2 and b'message_delta' not in r['chunks'][0][1] and r['chunks'][1][0] - r['chunks'][0][0] >= 0.5 and rec.get('heldAt'),
+         {'chunks': [(round(t_, 3), len(c_)) for t_, c_ in r['chunks']][:6], 'rec': {x: rec.get(x) for x in ('ended', 'heldAt', 'firstTextAt', 'lastTextAt')}})
     stub.key_check = 'sk-ant-stub-self-test'
     post('Please stream text now', stream=None)
     km = stub.requests[-1].get('keyMatches')

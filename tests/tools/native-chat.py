@@ -96,7 +96,12 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            reply: the question's push drops the first and the model that lands the reply the second, and across that
            landing the reply's top must not move on screen as above (before round D the offset stayed and the reply jumped
            up by the dropped reply's height, 318.47 pt on 25 Nov), the chat still 60 messages with both tall ones gone, and
-           the rows above the reply at least 200 pt shorter in the landing's model (the pass measured the drop). Each
+           the rows above the reply at least 200 pt shorter in the landing's model (the pass measured the drop). Then
+           the burst pass (build 64, T4): a reply taller than a screen (BURST_TEXT) whose words the stand-in writes in one
+           chunk with its end held 3 s (coach-stub's oneChunk): the live row shows it whole at once, across the landing
+           frame its mark holds as above, the page stores the stand-in's words exactly and the native chat's landed row is
+           that reply, and at the end of the conversation it is no taller than a second launch's fresh layout of the same
+           chat by more than END_BLANK, 48 pt (the dots' room the landing holds under the reply). Each
            launch has its own canary (the probe's key back before each streamed launch ends), in no probe
            log, no console output (simctl's --stdout/--stderr, kept in --out's typing-console folder: simctl writes
            nothing under $TMPDIR), no line of the unified log since the scenario began, no file of the app's containers
@@ -126,7 +131,7 @@ scenario's older shots of the root are removed before it runs (SHOTS, by name: t
 folder), so a mark the run never reached leaves no earlier run's PNG to be read as its own.
 
 --self-test (no simulator): typing's readers and its whole check list on a made-up run (right, then one fault at a
-time); the run's own judging on made-up records (a missing, late or misnamed shot, a state that
+time), the burst pass's checks; the run's own judging on made-up records (a missing, late or misnamed shot, a state that
 reports no visibilitychange list, the bar's container unreported, a launch on another phone appearance than its
 combo's) and made-up shots (a band behind the status bar, lighter or darker, a shade over the bound and under it; a
 shot or a screen width that cannot be read), which shots a scenario clears, the copies' keep and put-back on a stand-in
@@ -1032,6 +1037,9 @@ TYPING_N = 26             # the first pass's chat: its newest 26 messages, or ol
 CAP_N = 60                # the page's cap on the chat (saveCoachHistory keeps the newest 60): the cap pass starts there
 CAP_DROP_MIN = 200        # points: at the cap the landing's model loses at least this much above the reply (the tall message)
 END_IN_VIEW = 40          # points: the conversation's end (PLAN CHANGES' card, the last thing) at most this far below the view
+# The burst pass's reply (build 64, T4): taller than a screen, its words written in one chunk with the end held.
+BURST_TEXT = '\n\n'.join([TYPING_TEXT.strip(), STOP_TEXT.strip(), TYPING_TEXT.strip()])
+END_BLANK = 48            # points: the room the landing holds under a reply where its dots stood (ChatColumn), plus slack
 STREAM_OFF_FILE = 'fp-policy-stream-off.json'
 # The canary key for the run (contract 5 K8), set in the page: it rides in each coachFetch's headers (D9) to the stand-in,
 # which says only whether it was the one expected (keyMatches). Never into the probe log: a js step's args stay in its
@@ -1354,9 +1362,37 @@ def scen_typing(c):
     finally:
         stub3.stop()
     c.sim.terminate()
+    # the burst pass (build 64, T4): a reply taller than a screen whose words come in one chunk, its end held 3 s, so the
+    # live row goes from nothing to the whole reply at once and then lands; a second launch on the same chat gives the
+    # fresh layout the landed one is held to
+    q5 = 'Burst check: write me the whole warm-up plan at once, please.'
+    canary_burst = ps.new_canary()
+    stub4 = stubs.CoachStub({'turns': [{'match': q5, 'final': BURST_TEXT, 'stream': {'oneChunk': True, 'chunk': len(BURST_TEXT), 'holdEnd': 3.0,
+                                                                                     'holdPing': 1.0}}]})
+    stub4.key_check = canary_burst
+    stub4.start()
+    burst = [
+        wait_coach('up'), js('pad', TYPING_SIZE_JS, n=TYPING_N), wait(900), js('key', KEY_SET_JS, key=canary_burst), wait(500),
+        {'op': 'scroll', 'to': 'end'}, wait(700), state('burst before'),
+        {'op': 'draft', 'text': q5}, wait(400), press('Send message'), wait_coach('live', 15000, 'burst live'),
+        js('burst all words', LIVE_WAIT_JS, n=len(BURST_TEXT.strip()), ms=20000), state('burst held'), mark('typing-burst-1-held'),
+        wait_coach('reply', 20000, 'burst reply'), state('burst landed'), wait(700), state('burst landed later'), mark('typing-burst-2-landed'),
+        js('burst msgs', MSGS_JS), {'op': 'scroll', 'to': 'end'}, wait(700), state('burst at end'), mark('typing-burst-3-end'),
+        js('key back', ps.KEY_BACK_JS, probeKey=PROBE_KEY), wait(1500), state('burst end'),
+    ]
+    fresh = [wait_coach('up'), wait(900), {'op': 'scroll', 'to': 'end'}, wait(700), state('burst fresh'), mark('typing-burst-4-fresh')]
+    try:
+        e = probe(c, 'typing-burst', [burst], args=['-devNav', 'coach/chat', '-fpApiBase', stub4.base], timeout=240,
+                  console=console('typing-burst'), drop_steps=True)
+        c.sim.terminate()
+        f = probe(c, 'typing-burst-fresh', [fresh], args=['-devNav', 'coach/chat', '-fpApiBase', stub4.base], timeout=240,
+                  console=console('typing-burst-fresh'), drop_steps=True)
+    finally:
+        stub4.stop()
+    c.sim.terminate()
     cache['after'] = ps.url_cache_requests(c.sim.container())
     typing_checks(c, s, a, b, stub, stub2, (q1, q2, q3), final3, lift, new, (canary, canary_off, canary_cap), t0, consoles, cache,
-                  (d, stub3, q4))
+                  (d, stub3, q4), (e, f, stub4, q5, canary_burst))
 
 
 def _cache_text(reqs):
@@ -1377,10 +1413,58 @@ def run_out(p):
     return os.path.abspath(p)
 
 
-def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles, cache, cap):
+def burst_checks(c, s, e, f, rec, q5):
+    """The burst pass (build 64, T4): e is the burst launch's events, f the fresh launch's, rec the stand-in's record of
+    q5's request."""
+    rec = rec or {}
+    c.check(s, 'the burst: the stand-in wrote every word of the reply in one chunk (its first and last text delta at the same instant), '
+               'held its end, then ended it complete',
+            rec.get('stream') is True and rec.get('ended') == 'complete' and (rec.get('texts') or 0) >= 1 and rec.get('firstTextAt') is not None
+            and rec.get('firstTextAt') == rec.get('lastTextAt') and bool(rec.get('heldAt')),
+            {k: rec.get(k) for k in ('stream', 'ended', 'texts', 'firstTextAt', 'lastTextAt', 'heldAt', 'events', 'planned', 'requests')})
+    need = 0.9 * len(BURST_TEXT)
+    pushes = [x.get('chars') for x in e.all('page') if x.get('method') == 'coachLive']
+    held, before = e.state('burst held'), e.state('burst before')
+    hc, bc = coach(held).get('scroll') or {}, coach(before).get('scroll') or {}
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    grew = (hc.get('content') - bc.get('content')) if num(hc.get('content')) and num(bc.get('content')) else None
+    c.check(s, 'the burst: the live row showed the whole reply at once (no coachLive push of the turn under nine tenths of its length, the held '
+               'row at least that) and the conversation grew by more than its view',
+            bool(pushes) and all(num(x) and x >= need for x in pushes) and (live_of(held).get('chars') or 0) >= need
+            and grew is not None and num(bc.get('visible')) and grew > bc.get('visible'),
+            {'pushes': pushes[:12], 'held': live_of(held).get('chars'), 'need': need, 'grew': grew, 'visible': bc.get('visible')})
+    ok, seen = lands_still(held, [e.state('burst landed'), e.state('burst landed later')])
+    c.check(s, 'the burst: across the landing frame the reply\'s top does not move (lands_still: its mark within %g pt, the offset by what the '
+               'rows above did)' % LAND_STILL, ok, seen)
+    msgs = (result(e, 'burst msgs').get('msgs')) or []
+    last2 = msgs[-2:]
+    stored = last2[1] if len(last2) == 2 else {}
+    tail = store(e.state('burst landed')).get('tail') or []
+    fold = lambda t: ' '.join(str(t or '').split())
+    row = fold((tail[-1] or {}).get('text')) if tail else ''
+    c.check(s, 'the burst: the page stored the stand-in\'s words exactly, and the native chat\'s landed row is that reply under the question',
+            len(last2) == 2 and last2[0].get('role') == 'user' and last2[0].get('content') == q5 and stored.get('role') == 'assistant'
+            and str(stored.get('content') or '').strip() == BURST_TEXT.strip()
+            and not (stored.get('partial') or stored.get('local') or stored.get('error'))
+            and len(tail) > 1 and (tail[-1] or {}).get('role') == 'assistant' and (tail[-2] or {}).get('text') == q5
+            and len(row) >= 100 and fold(stored.get('content')).startswith(row),
+            {'stored': [(m.get('role'), str(m.get('content') or '')[:60], len(str(m.get('content') or '')), m.get('partial'), m.get('local'),
+                         m.get('error')) for m in last2], 'want': len(BURST_TEXT.strip()),
+             'tail': [((m or {}).get('role'), ((m or {}).get('text') or '')[:60]) for m in tail[-2:]]})
+    ae, fe = coach(e.state('burst at end')).get('scroll') or {}, coach(f.state('burst fresh')).get('scroll') or {}
+    diff = (ae.get('content') - fe.get('content')) if num(ae.get('content')) and num(fe.get('content')) else None
+    c.check(s, 'the burst: no blank under its end: at the end of the conversation it is no taller than a fresh launch\'s layout of the same '
+               'chat by more than %d pt, nor shorter by more than %g pt' % (END_BLANK, LAND_STILL),
+            num(ae.get('fromEnd')) and ae.get('fromEnd') <= 1 and num(fe.get('fromEnd')) and fe.get('fromEnd') <= 1
+            and diff is not None and -LAND_STILL <= diff <= END_BLANK,
+            {'at end': ae, 'fresh': fe, 'taller by': None if diff is None else round(diff, 2)})
+
+
+def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, consoles, cache, cap, burst):
     q1, q2, q3 = qs
     canary, canary_off, canary_cap = canaries
     d, stub3, q4 = cap
+    e, f, stub4, q5, canary_burst = burst
     reqs = stub.requests
     c.rep.fact(s, 'the stand-in answered %d request(s) streamed and %d not; with the policy file off, %d, none streamed: %s' % (
         sum(1 for r in reqs if r.get('stream')), sum(1 for r in reqs if not r.get('stream')), len(stub2.requests),
@@ -1488,6 +1572,9 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
     c.check(s, 'and the cap pass measured the cap\'s drop: the rows above the reply lost at least %d pt in the model that landed it '
                '(the tall reply the page dropped; before round D the reply jumped up by as much)' % CAP_DROP_MIN,
             isinstance(above, (int, float)) and above <= -CAP_DROP_MIN, {'above': above})
+    # 5: the burst pass (build 64, T4)
+    r5 = requests_of(stub4, q5)
+    burst_checks(c, s, e, f, r5[0] if len(r5) == 1 else {'requests': len(r5)}, q5)
     # the policy file's run
     oj = result(b, 'stream')
     ofe = [f for f in (shellst(b.state('off up')).get('status') or {}).get('features') or [] if isinstance(f, dict) and f.get('name') == 'stream']
@@ -1507,23 +1594,24 @@ def typing_checks(c, s, a, b, stub, stub2, qs, final3, lift, new, canaries, t0, 
     c.check(s, 'the page keeps the same messages either way (the first turn\'s and the tool turn\'s, words and tool calls, times masked)', ok, diffs[:2])
     # the canary: nowhere but the requests' headers
     logs = []
-    for ev in (a, b, d):
+    for ev in (a, b, d, e, f):
         try:
-            with open(c.logs[ev.tag], encoding='utf-8', errors='surrogatepass') as f:
-                logs.append(f.read())
+            with open(c.logs[ev.tag], encoding='utf-8', errors='surrogatepass') as fh:
+                logs.append(fh.read())
         except (OSError, KeyError):
             logs.append('')
-    c.check(s, 'the three launches\' probe logs were read', all(logs), [len(x) for x in logs])
+    c.check(s, 'the five launches\' probe logs were read', all(logs), [len(x) for x in logs])
     c.sim.terminate()
-    texts = [('the probe logs of the three launches', '\n'.join(logs)),
-             ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests + stub3.requests))]
+    texts = [('the probe logs of the five launches', '\n'.join(logs)),
+             ('the stand-in\'s records', json.dumps(stub.requests + stub2.requests + stub3.requests + stub4.requests))]
     # Each launch's canary in none of those places, the shared URL cache's files among them (round D, F2: build 63 keeps
     # no request of the app there, the page's own included; until then CapacitorHttp kept every request the page sent
     # itself, with its x-api-key).
     log = None
     for can, who in ((canary, 'the streamed launch\'s canary'), (canary_off, 'the policy-off launch\'s canary'),
-                     (canary_cap, 'the cap launch\'s canary')):
-        log = ps.canary_everywhere(c.check, s, c.sim, can, t0, consoles, pids=[a.pid, b.pid, d.pid], extra_texts=texts, log=log, what=who)
+                     (canary_cap, 'the cap launch\'s canary'), (canary_burst, 'the burst launch\'s canary')):
+        log = ps.canary_everywhere(c.check, s, c.sim, can, t0, consoles, pids=[a.pid, b.pid, d.pid, e.pid, f.pid], extra_texts=texts, log=log,
+                                   what=who)
     # and no request at all in the shared URL cache, before typing's launches or after them, and the old cache planted
     # before the streamed launch all gone after it
     c.check(s, 'the shared URL cache (%s) held no request before typing\'s launches (after the run\'s earlier launches), in any state '
@@ -2472,6 +2560,31 @@ def typing_self_test(case, ctx, Rep):
     def J(label, result):
         return {'ev': 'js', 'label': label, 'result': result}
 
+    # the burst pass (T4): a reply taller than a screen whose words came in one chunk, then a fresh launch on the same chat
+    q5 = 'Burst check: q5'
+    BW = 1795560100.0   # the stand-in's clock, seconds
+
+    def burst_good():
+        """A made-up burst run: the burst launch's events, the fresh launch's, the stand-in's record of q5's request."""
+        n = len(BURST_TEXT)
+        sv = lambda off, content, fromEnd: {'offset': off, 'content': content, 'visible': 700.0, 'fromEnd': fromEnd}
+        tail5 = [{'id': 'u5', 'role': 'user', 'text': q5}, {'id': 'r5', 'role': 'assistant', 'text': BURST_TEXT[:120].replace('\n\n', '\n')}]
+        landed = lambda: {'id': None, 'lastLiveID': 'r5', 'markY': 120.0, 'height': 4100.0}
+        e = [S('burst before', 1, scroll=sv(1000.0, 1700.0, 0.0)), {'ev': 'waitCoach', 'label': 'burst live', 'met': True},
+             {'ev': 'page', 'method': 'coachLive', 'rev': 7, 'chars': n - 20, 'liveId': 'r5', 't': 20},
+             J('burst all words', {'met': True, 'chars': n}),
+             S('burst held', 21, live=L('r5', n - 20, markY=120.0, lastLiveID='r5', height=4100.0), loading=True, scroll=sv(1000.0, 4100.0, 2400.0)),
+             S('burst landed', 22, live=landed(), tail=tail5, scroll=sv(1000.0, 4100.0, 2400.0)),
+             S('burst landed later', 23, live=landed(), tail=tail5, scroll=sv(1000.0, 4100.0, 2400.0)),
+             J('burst msgs', {'msgs': [{'role': 'user', 'content': 'Earlier question'}, {'role': 'assistant', 'content': 'Earlier answer'},
+                                       {'role': 'user', 'content': q5}, {'role': 'assistant', 'content': BURST_TEXT, 'tools': [], 'partial': False,
+                                                                         'local': False, 'error': False}]}),
+             S('burst at end', 30, scroll=sv(3440.0, 4140.0, 0.0)), S('burst end', 31)]
+        f = [S('burst fresh', 1, scroll=sv(3400.0, 4100.0, 0.0))]
+        rec = {'question': q5, 'kind': 'question', 'tools': 17, 'key': True, 'keyMatches': True, 'stream': True, 'streamKey': True, 'browser': None,
+               'ended': 'complete', 'texts': 1, 'firstTextAt': BW, 'lastTextAt': BW, 'heldAt': BW + 3.0, 'events': 7, 'planned': 7}
+        return e, f, rec
+
     def good():
         end_msgs = json.loads(json.dumps(END_MSGS))   # each made-up run its own (a fault must not reach the next)
         tail1 = [{'id': 'u1', 'role': 'user', 'text': q1}, {'id': 'r1', 'role': 'assistant', 'text': TYPING_TEXT[:120]}]
@@ -2514,14 +2627,15 @@ def typing_self_test(case, ctx, Rep):
              S('cap landed later', 32, live={'id': None, 'lastLiveID': 'r4', 'markY': 0.047, 'height': 21994.83}, tail=tail4, scroll=cscr(21366.17)),
              J('cap after', {'total': CAP_N, 'tall': 0})]
         creq = [r(question=q4, kind='question', stream=True, streamKey=True, browser=None, ended='complete', texts=125)]
-        return a, b, sreq, oreq, d, creq
+        e, f, brec = burst_good()
+        return a, b, sreq, oreq, d, creq, e, f, [brec]
 
     class StubRecs:
         def __init__(self, reqs):
             self.requests = reqs
 
     def judged(mutate=None, cache_mutate=None, cap_mutate=None):
-        a, b, sreq, oreq, dd, creq = good()
+        a, b, sreq, oreq, dd, creq, be, bf, breq = good()
         if mutate:
             mutate(a, b, sreq, oreq)
         if cap_mutate:
@@ -2533,11 +2647,12 @@ def typing_self_test(case, ctx, Rep):
                  'left': [], 'after': []}
         if cache_mutate:
             cache_mutate(cache)
-        ea, eb, ed = Events(a), Events(b), Events(dd)
+        ea, eb, ed, ee, ef = Events(a), Events(b), Events(dd), Events(be), Events(bf)
         ea.tag, eb.tag, ed.tag, ea.pid, eb.pid, ed.pid = 'ta', 'tb', 'td', 11, 12, 13
+        ee.tag, ef.tag, ee.pid, ef.pid = 'te', 'tf', 14, 15
         c = ctx()
         d = tempfile.mkdtemp(prefix='native-chat-typing-test-')
-        for tag in ('ta', 'tb', 'td'):
+        for tag in ('ta', 'tb', 'td', 'te', 'tf'):
             with open(os.path.join(d, tag + '.jsonl'), 'w') as f:
                 f.write('{"ev":"state"}\n')
             c.logs[tag] = os.path.join(d, tag + '.jsonl')
@@ -2553,7 +2668,8 @@ def typing_self_test(case, ctx, Rep):
         ps.canary_everywhere = fake_scan
         try:
             typing_checks(c, 'typing', ea, eb, StubRecs(sreq), StubRecs(oreq), (q1, q2, q3), final3, lift, new,
-                          ('sk-ant-test-x', 'sk-ant-test-y', 'sk-ant-test-w'), 0, [], cache, (ed, StubRecs(creq), q4))
+                          ('sk-ant-test-x', 'sk-ant-test-y', 'sk-ant-test-w'), 0, [], cache, (ed, StubRecs(creq), q4),
+                          (ee, ef, StubRecs(breq), q5, 'sk-ant-test-v'))
         finally:
             ps.canary_everywhere = real
             shutil.rmtree(d, ignore_errors=True)
@@ -2563,15 +2679,16 @@ def typing_self_test(case, ctx, Rep):
         return [nm for _s, nm, ok, _d in c.rep.rows if not ok]
     c, seen = judged()
     calls = seen['calls']
-    case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with the three probe logs and '
-         'the stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 24 and len(calls) == 3
-         and all(x['texts'] == ['the probe logs of the three launches', 'the stand-in\'s records'] for x in calls), [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
-    case('typing: three canaries, one per launch, each scanned strictly (no exception for the shared URL cache: build 63 keeps no '
-         'request there) over the three launches\' processes, the unified log read once and handed to the later scans',
-         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y', 'sk-ant-test-w'] and [x['keys'] for x in calls] == [['extra_texts', 'log', 'pids', 'what']] * 3
-         and all(x['pids'] == [11, 12, 13] for x in calls)
-         and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and calls[2]['log'] == 'the log 2' and 'streamed' in (calls[0]['what'] or '')
-         and 'policy-off' in (calls[1]['what'] or '') and 'cap' in (calls[2]['what'] or ''), calls)
+    case('typing: a made-up run that went right passes every check of the scenario (%d), the canary scan asked with the five probe logs and '
+         'the stand-in\'s records' % len(c.rep.rows), not failing(c) and len(c.rep.rows) >= 24 and len(calls) == 4
+         and all(x['texts'] == ['the probe logs of the five launches', 'the stand-in\'s records'] for x in calls), [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
+    case('typing: four canaries, one per keyed launch, each scanned strictly (no exception for the shared URL cache: build 63 keeps no '
+         'request there) over the five launches\' processes, the unified log read once and handed to the later scans',
+         [x['canary'] for x in calls] == ['sk-ant-test-x', 'sk-ant-test-y', 'sk-ant-test-w', 'sk-ant-test-v'] and [x['keys'] for x in calls] == [['extra_texts', 'log', 'pids', 'what']] * 4
+         and all(x['pids'] == [11, 12, 13, 14, 15] for x in calls)
+         and calls[0]['log'] is None and calls[1]['log'] == 'the log 1' and calls[2]['log'] == 'the log 2' and calls[3]['log'] == 'the log 3'
+         and 'streamed' in (calls[0]['what'] or '') and 'policy-off' in (calls[1]['what'] or '') and 'cap' in (calls[2]['what'] or '')
+         and 'burst' in (calls[3]['what'] or ''), calls)
     tmpd = os.path.realpath(tempfile.gettempdir())
     cd_ = os.path.realpath(typing_console_dir('/runs/out'))
     case('typing: the console files go to a folder in --out, never under $TMPDIR (simctl writes nothing there)',
@@ -2641,6 +2758,37 @@ def typing_self_test(case, ctx, Rep):
     cache_one('the planted canary found in a file under the Caches folder', 'planted before the streamed launch',
               lambda k: k.update(left=['the canary in Library/Caches/app.kt.trainer/Cache.db-wal']))
     cache_one('nothing planted (no file to judge)', 'planted before the streamed launch', lambda k: k.update(planted={}))
+
+    # the burst pass (T4) on its own: right, then one fault at a time, exactly that check failing
+    def burst_judged(mutate=None):
+        e, f, rec = burst_good()
+        if mutate:
+            mutate(e, f, rec)
+        ee, ef = Events(e), Events(f)
+        c = ctx()
+        burst_checks(c, 'typing', ee, ef, rec, q5)
+        return c
+    c = burst_judged()
+    case('typing: a made-up burst run that went right passes the burst pass\'s five checks',
+         len(c.rep.rows) == 5 and not failing(c) and all(nm.startswith('the burst: ') for _s, nm, _ok, _d in c.rep.rows),
+         [(nm, d) for _s, nm, ok, d in c.rep.rows if not ok][:3])
+
+    def burst_one(why, part, mutate):
+        f_ = failing(burst_judged(mutate))
+        case('typing: %s fails "%s..." (and only that check)' % (why, part), len(f_) == 1 and f_[0].startswith(part), f_)
+
+    def bstate(e, label):
+        return next(x for x in e if x.get('label') == label and x.get('ev') == 'state')
+    burst_one('a stand-in whose first text delta went 0.3 s before its last', 'the burst: the stand-in wrote every word',
+              lambda e, f, rec: rec.update(firstTextAt=BW - 0.3))
+    burst_one('a conversation 600 pt taller after the reply than before it on a 700 pt view', 'the burst: the live row showed the whole reply',
+              lambda e, f, rec: bstate(e, 'burst held')['shell']['screens']['screens']['coach']['scroll'].update(content=2300.0))
+    burst_one('a landed mark 3 pt from the held one', 'the burst: across the landing frame',
+              lambda e, f, rec: bstate(e, 'burst landed later')['shell']['screens']['coach']['live'].update(markY=123.0))
+    burst_one('a stored reply one word short of the stand-in\'s', 'the burst: the page stored the stand-in\'s words exactly',
+              lambda e, f, rec: next(x for x in e if x.get('label') == 'burst msgs')['result']['msgs'][-1].update(content=BURST_TEXT.rsplit(' ', 1)[0]))
+    burst_one('a conversation 120 pt taller at its end than the fresh launch\'s layout', 'the burst: no blank under its end',
+              lambda e, f, rec: bstate(e, 'burst at end')['shell']['screens']['screens']['coach']['scroll'].update(offset=3520.0, content=4220.0))
 
 
 def main():
