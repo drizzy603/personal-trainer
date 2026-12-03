@@ -596,6 +596,36 @@ final class StreamBridgeTests: XCTestCase {
         XCTAssertEqual(h.answers.count, 2)
     }
 
+    /// Build 64 (S5): the idle timer the live transport turned off while a reply types is given back when the page's
+    /// link goes (a document gone, the scene's end), since the bridge cancels every attempt then.
+    func testTheIdleTimerIsGivenBackWhenThePagesLinkGoes() async throws {
+        final class AwakeBox { var on = false }
+        let box = AwakeBox()
+        let t = URLStreamTransport(configuration: StreamStub.configuration(), logger: { _ in }, background: .init(begin: { _, _ in 7 }, end: { _ in }),
+                                   presence: .init(state: { .active }, center: NotificationCenter()),
+                                   keepAwake: .init(isOn: { box.on }, set: { box.on = $0 }))
+        var thinking = StreamStub.Reply()
+        thinking.noResponse = true
+        StreamStub.reset([thinking, thinking])
+        let b = bridge63(transport: t)
+        install(b)
+        try await loadPage()
+        try await linked(b)
+        let h1 = fetch(b, options())
+        XCTAssertTrue(box.on, "off while the reply types")
+        // the document went
+        try await linked(b, boot: "b2")
+        XCTAssertFalse(box.on, "given back when the document went")
+        XCTAssertEqual(h1.released, 1)
+        let h2 = fetch(b, options(id: "a2", boot: "b2"))
+        XCTAssertTrue(box.on, "off again for the next document's reply")
+        // the scene's end
+        b.sceneDisconnected(webView: webView)
+        XCTAssertFalse(box.on, "given back at the scene's end")
+        XCTAssertEqual(h2.released, 1)
+        StreamStub.reset([])
+    }
+
     /// D7: a document that goes takes its attempts with it, unanswered: at a hello of another boot, at a new document's
     /// start, at the binding's end. Their requests are cancelled, nothing is answered into the next document, and a call
     /// the document that went still had on its way is stale.

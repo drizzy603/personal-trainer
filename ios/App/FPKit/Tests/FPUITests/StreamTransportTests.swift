@@ -362,6 +362,9 @@ final class StreamTransportTests: XCTestCase {
     /// changes are posted on: the cases move the app with `app(_:)`.
     private var state: UIApplication.State = .active
     private var center = NotificationCenter()
+    /// The idle timer the transport reads and sets (build 64, S5), and every value it set.
+    private var awake = false
+    private var awakeSets: [Bool] = []
 
     override func setUp() async throws {
         lines = []
@@ -372,6 +375,8 @@ final class StreamTransportTests: XCTestCase {
         backgroundEnded = []
         state = .active
         center = NotificationCenter()
+        awake = false
+        awakeSets = []
     }
 
     /// The app goes where UIKit would take it, posting the notification UIKit posts on the way.
@@ -407,7 +412,11 @@ final class StreamTransportTests: XCTestCase {
                                self?.expired = onExpiry
                                return 7
                            }, end: { [weak self] in self?.backgroundEnded.append($0) }),
-                           presence: .init(state: { [weak self] in self?.state ?? .active }, center: center), liveEvery: liveEvery)
+                           presence: .init(state: { [weak self] in self?.state ?? .active }, center: center), liveEvery: liveEvery,
+                           keepAwake: .init(isOn: { [weak self] in self?.awake ?? false }, set: { [weak self] v in
+                               self?.awake = v
+                               self?.awakeSets.append(v)
+                           }))
     }
 
     private func call(body: String = #"{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":"Bench?"}]}"#,
@@ -1200,6 +1209,85 @@ final class StreamTransportTests: XCTestCase {
         XCTAssertTrue(body.contains(whole.trimmingCharacters(in: .whitespaces)))
         let seqs = answers.compactMap { if case .live(_, let s, _) = $0 { return s } else { return nil } }
         XCTAssertEqual(seqs, Array(1 ... seqs.count), "seq still rises by one per live answer")
+    }
+
+    /// Build 64 (S5): the idle timer is off while any attempt is open and the app is active; given back when none is
+    /// open or the app is not active, and only when this transport turned it off and it still reads so.
+    func testThePhoneStaysAwakeWhileAnAttemptIsOpenAndTheAppIsActive() async throws {
+        var thinking = StreamStub.Reply()
+        thinking.noResponse = true
+        let t = transport()
+        // (a) two attempts open: turned off once
+        StreamStub.reset([thinking, thinking])
+        answers = []
+        awakeSets = []
+        start(t, try call())
+        XCTAssertEqual(awakeSets, [true], "(a) the first attempt")
+        t.start(try call(), key: "b1/a2", mark: { $0() }, answer: { [weak self] in self?.answers.append($0) })
+        XCTAssertEqual(awakeSets, [true], "(a) the second attempt")
+        try await asked(2)
+        // (b) the app not active gives it back, active takes it again
+        app(.inactive)
+        app(.active)
+        leaveAndComeBack()
+        XCTAssertEqual(awakeSets, [true, false, true, false, true], "(b)")
+        // (c) one attempt cancelled: still kept; the other ended by the background task's expiry: given back
+        t.cancel("b1/a1")
+        XCTAssertEqual(awakeSets, [true, false, true, false, true], "(c) one still open")
+        try XCTUnwrap(expired)()
+        guard case .fail(_, .background, nil) = try await final() else { return XCTFail("(c): \(answers.map(\.summary))") }
+        XCTAssertEqual(awakeSets.last, false, "(c)")
+        XCTAssertFalse(awake, "(c)")
+        XCTAssertEqual(t.openKeys, [], "(c)")
+        // (d) a whole reply and a failure: given back once its final came
+        answers = []
+        awakeSets = []
+        StreamStub.reset([.sse(try sse("F01"))])
+        start(t, try call())
+        guard case .done(_, 200, _, _) = try await final() else { return XCTFail("(d) done: \(answers.map(\.summary))") }
+        XCTAssertEqual(awakeSets, [true, false], "(d) done")
+        var lost = StreamStub.Reply()
+        lost.failBefore = .networkConnectionLost
+        answers = []
+        awakeSets = []
+        StreamStub.reset([lost])
+        start(t, try call())
+        guard case .fail(_, .network, nil) = try await final() else { return XCTFail("(d) fail: \(answers.map(\.summary))") }
+        XCTAssertEqual(awakeSets, [true, false], "(d) fail")
+        // (e) begun in the background: not touched until the app is active
+        answers = []
+        awakeSets = []
+        StreamStub.reset([thinking])
+        state = .background
+        app(.background)
+        start(t, try call())
+        try await asked()
+        XCTAssertEqual(awakeSets, [], "(e) in the background")
+        app(.active)
+        XCTAssertEqual(awakeSets, [true], "(e) active")
+        t.cancel("b1/a1")
+        XCTAssertEqual(awakeSets, [true, false], "(e) cancelled")
+        // (f) someone else's: already off, left alone
+        answers = []
+        awakeSets = []
+        StreamStub.reset([thinking])
+        awake = true
+        start(t, try call())
+        try await asked()
+        t.cancel("b1/a1")
+        XCTAssertEqual(awakeSets, [], "(f)")
+        XCTAssertTrue(awake, "(f) someone else's value stands")
+        // (g) changed under it: nothing written over another's value
+        answers = []
+        awakeSets = []
+        awake = false
+        StreamStub.reset([thinking])
+        start(t, try call())
+        try await asked()
+        XCTAssertEqual(awakeSets, [true], "(g)")
+        awake = false
+        t.cancel("b1/a1")
+        XCTAssertEqual(awakeSets, [true], "(g) nothing written over another's value")
     }
 }
 #endif

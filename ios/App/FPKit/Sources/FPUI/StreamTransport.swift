@@ -71,6 +71,10 @@ public final class NoTransport: CoachTransport {
 ///   as a 200 `done` (never D3's re-issue), its log line saying what ended it.
 /// - While the app is not active, live answers are held (N-R5): none goes into a web view that may be suspended; the
 ///   newest text goes at the return to active, or just before a reassembled message's final answer.
+/// - The phone is kept awake (KeepAwake, UIKit's isIdleTimerDisabled) while any attempt is open and the app is active:
+///   set only when it reads off, given back when no attempt is open, the app is not active or the page's link goes
+///   (ShellBridge cancels every attempt then), and only while it still reads what this set; the workout screen's wake
+///   lock is WebKit's own, apart from it (S5-EXPERIMENT, 2026-12-02).
 /// - Synchronous work runs inside the caller's `mark` (ShellBridge's `stream` short section): each chunk's decode and
 ///   assembly, the end's decision, each answer's build. Never a network wait.
 /// - One log line per attempt (its id, status, bytes, time and outcome) through `logger`, and nothing else: never a
@@ -116,6 +120,22 @@ public final class URLStreamTransport: CoachTransport {
         }
     }
 
+    /// Whether the phone may lock by itself (build 64, S5; tests set their own): the idle timer's switch, read and set.
+    public struct KeepAwake {
+        public var isOn: @MainActor () -> Bool
+        public var set: @MainActor (Bool) -> Void
+
+        public init(isOn: @escaping @MainActor () -> Bool, set: @escaping @MainActor (Bool) -> Void) {
+            self.isOn = isOn
+            self.set = set
+        }
+
+        /// UIKit's: `isIdleTimerDisabled`.
+        public static var system: KeepAwake {
+            KeepAwake(isOn: { UIApplication.shared.isIdleTimerDisabled }, set: { UIApplication.shared.isIdleTimerDisabled = $0 })
+        }
+    }
+
     /// The application notifications the transport reads the app's state again at.
     static let presenceNotes: [Notification.Name] = [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification,
                                                      UIApplication.willEnterForegroundNotification, UIApplication.didBecomeActiveNotification]
@@ -127,21 +147,26 @@ public final class URLStreamTransport: CoachTransport {
     let background: Background
     let presence: Presence
     let liveEvery: TimeInterval
+    let keepAwake: KeepAwake
     private var attempts: [String: StreamAttempt] = [:]
     private let observers: PresenceObservers
     /// The app's state as last read (at init and at each of `presenceNotes`).
     private(set) var appState: UIApplication.State
+    /// Whether this transport turned the idle timer off (S5): only then does it give it back.
+    private(set) var keptAwake = false
 
     /// `configuration`: the session's (a copy per attempt, made ephemeral); `logger`: the one line per attempt;
-    /// `liveEvery`: the live answers' least spacing; `presence`: the app's state (UIKit's unless a test sets its own).
+    /// `liveEvery`: the live answers' least spacing; `presence`: the app's state (UIKit's unless a test sets its own);
+    /// `keepAwake`: the idle timer's switch (UIKit's unless a test sets its own).
     public init(configuration: URLSessionConfiguration = .ephemeral, logger: ((String) -> Void)? = nil, background: Background? = nil,
-                presence: Presence? = nil, liveEvery: TimeInterval = 0.05) {
+                presence: Presence? = nil, liveEvery: TimeInterval = 0.05, keepAwake: KeepAwake? = nil) {
         self.configuration = configuration
         self.logger = logger ?? { URLStreamTransport.log.notice("\($0, privacy: .public)") }
         self.background = background ?? .system
         let presence = presence ?? .system
         self.presence = presence
         self.liveEvery = liveEvery
+        self.keepAwake = keepAwake ?? .system
         appState = presence.state()
         observers = PresenceObservers(center: presence.center)
         for name in Self.presenceNotes {
@@ -164,6 +189,7 @@ public final class URLStreamTransport: CoachTransport {
     func presenceChanged() {
         appState = presence.state()
         for a in attempts.values { a.presence(appState) }
+        keepAwakeFollows()
     }
 
     public var sends: Bool { true }
@@ -177,18 +203,37 @@ public final class URLStreamTransport: CoachTransport {
         let a = StreamAttempt(key: key, call: call, transport: self, mark: mark, answer: answer)
         attempts[key] = a
         a.begin()
+        keepAwakeFollows()
     }
 
     @discardableResult
     public func cancel(_ key: String) -> Bool {
         guard let a = attempts.removeValue(forKey: key) else { return false }
         a.cancelNow(why: "cancelled")
+        keepAwakeFollows()
         return true
     }
 
     /// An attempt ended on its own (its final answer went).
     func ended(_ key: String, _ a: StreamAttempt) {
         if attempts[key] === a { attempts[key] = nil }
+        keepAwakeFollows()
+    }
+
+    /// S5: the phone kept awake (the idle timer off) while any attempt is open and the app is active. `keepAwake` is set
+    /// only when it reads off (one already on is someone else's: left alone), and given back only when this set it and
+    /// only while it still reads on. No cap of its own: an attempt ends by its total timer.
+    func keepAwakeFollows() {
+        let want = !attempts.isEmpty && appState == .active
+        if want, !keptAwake {
+            if !keepAwake.isOn() {
+                keepAwake.set(true)
+                keptAwake = true
+            }
+        } else if !want, keptAwake {
+            if keepAwake.isOn() { keepAwake.set(false) }
+            keptAwake = false
+        }
     }
 
     /// The transport's application observers, removed with it.
