@@ -404,7 +404,18 @@ WebKit's Networking process ended in the same turn through ShellProbe's
 `killNetwork`: every sessionStorage key gone, the scene kept) and `wckill-crash`
 (the Networking process killed from the host with SIGKILL, as jetsam ends it, by
 the pid the probe's state reports, while the page lives on: its live sessionStorage
-reads empty at once; then the WebContent killed). Each reads the marks
+reads empty at once; then the WebContent killed). With shots on, the kill waits for
+the page's answer to the mark's shot wait, and comes within about 100 ms of it (1
+to 98 ms in the six kills of 3 Dec's check runs on iOS 26.5 and 27.0):
+that wait polls the go file over `capacitor://`, and WebKit ends a scheme-handler
+load that is open when the Networking process dies without ever finishing or
+failing it (`WebURLSchemeTaskProxy::stopLoading` at
+`networkProcessConnectionClosed`), so the poll's `await fetch` never settles,
+ShellProbe's js step never answers and the launch runs out its 150 s (seen in
+3 Dec's gate and forced on iOS 26.5, not run on 27.x). A check holds the kill's
+own time (`at`) against the events' `wall`: after the `shot-wait
+before-kill-<half>` js event (shots on) and before the `marks live` one, so a kill
+that came late cannot pass on a live read taken before the crash. Each reads the marks
 the new document found at its start, before its scripts ran (the probe's
 document-start script), both processes' pids, hello's `doc` (1, then 2) and the
 page's answer: a blind document says `shell: document 2 booted without the scene's
