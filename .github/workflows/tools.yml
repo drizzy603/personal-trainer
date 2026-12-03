@@ -1,0 +1,53 @@
+# The tool checks no other workflow runs: launch-safety.py (every phone-app launch of a tool passes -fpOffline or
+# -fpApiBase, the -fpOffline fence stands, and SharedURLCache.app.atLaunch() opens didFinishLaunching) and
+# stream-fixtures.py --check (the stream fixtures are what their tool makes, the recorded ones as pinned). Here, not in
+# verify.sh: verify.sh runs before every commit that touches index.html, which neither reads, and launch-safety alone
+# (16.6 s) would make it 60 times slower. Not in ios-build.yml: that workflow triggers neither on tests/tools/ nor on
+# these exact Swift files, and a tool change there would start ten macOS jobs. One Linux job, about a minute, on
+# exactly the paths the two read (launch-safety's GLOBS, STORE_ATTACH and APP_DELEGATE, the fixtures and their tool).
+# .github/scripts/checks-wired-test.sh holds this wiring.
+name: Tool checks
+on:
+  push:
+    branches: [main, next]
+    paths:
+      - 'tests/tools/**'
+      - 'tests/*.sh'
+      - 'test-native.sh'
+      - 'screenshots/*.py'
+      - 'screenshots/*.sh'
+      - 'ios/App/App/AppDelegate.swift'
+      - 'ios/App/FPKit/Sources/FPHost/StoreAttach.swift'
+      - 'ios/App/FPKit/Tools/**'
+      - 'ios/App/FPKit/Tests/FPCoreTests/Fixtures/stream/**'
+      - '.github/workflows/tools.yml'
+  pull_request:
+    paths:
+      - 'tests/tools/**'
+      - 'tests/*.sh'
+      - 'test-native.sh'
+      - 'screenshots/*.py'
+      - 'screenshots/*.sh'
+      - 'ios/App/App/AppDelegate.swift'
+      - 'ios/App/FPKit/Sources/FPHost/StoreAttach.swift'
+      - 'ios/App/FPKit/Tools/**'
+      - 'ios/App/FPKit/Tests/FPCoreTests/Fixtures/stream/**'
+      - '.github/workflows/tools.yml'
+  workflow_dispatch:
+concurrency:
+  group: tools-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Launch safety and the stream fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7        # launch-safety runs the -fpOffline fence's script under node
+        with:
+          node-version: '22'
+      - name: Every tool launch passes -fpOffline or -fpApiBase, and the fence stands
+        run: python3 tests/tools/launch-safety.py
+      - name: The stream fixtures are what their tool makes, the recorded ones as pinned
+        run: python3 ios/App/FPKit/Tools/stream-fixtures.py --check

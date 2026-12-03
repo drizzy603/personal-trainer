@@ -643,7 +643,9 @@ string rules, 2b6d6cd's Pages-only script, a prefix rule, `[::1]` let through, t
 outside `#if DEBUG`, no block, the Pages rule not first; prose naming a launch; a
 drill launch with its key removal, without it, under an `if`, after it; `atLaunch()`
 first after comments, after another statement, under `#if DEBUG`, in a closure, on
-another object, missing, second on one line, only in `willFinishLaunching`).
+another object, missing, second on one line, only in `willFinishLaunching`). CI runs
+it, with `stream-fixtures.py --check`, in the Tool checks workflow
+(`.github/workflows/tools.yml`) on every push that touches a file either reads.
 
 ## The probe's self-test and the Release strings check
 
@@ -762,8 +764,9 @@ app's Capacitor is not 8.3.1 (the version the stand-in mirrors),
 `node_modules/@capacitor/ios` is another version than the app's or has no readable
 version, or its `handleJSCall` no longer performs, reads `keepAlive` and saves in
 that order; a run that passed then exits 3. Exit 1: a case failed; 2: bad arguments
-or the build failed. Run it by hand after a change to the plugin, before an archive
-and in the merged-tree gate (not a CI step in build 63).
+or the build failed. CI's iOS build job runs it on every push that touches `ios/` or
+this folder (from build 64); run it by hand after a change to the plugin and before an
+archive.
 
 ## The glass bar, read from the app's pixels
 

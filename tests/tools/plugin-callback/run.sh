@@ -29,7 +29,7 @@
 # then exits 3 (the stand-in mirrors 8.3.1, so its pass says nothing of another Capacitor).
 # Exit 0: passed against 8.3.1; 1: a case failed (LEAK names a call stored after its final answer); 2: bad arguments or
 # a build that failed; 3: passed, but the Capacitor the app links (or the source read for it) is not the one the stand-in
-# mirrors. Not a CI step.
+# mirrors. CI runs it in the iOS build job (ios-build.yml, Build (unsigned)).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)

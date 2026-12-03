@@ -160,11 +160,12 @@ Elsewhere in FPCore: `PageMessage`'s three cases (read leniently, never a throw:
 
 The fixtures, `Tests/FPCoreTests/Fixtures/stream/*.json` (83; `Fixtures/README.md` has the row): F01-F63 with their
 lettered variants and CT1-CT6 (78) come from `python3 ios/App/FPKit/Tools/stream-fixtures.py` (`--check` exits 1 on
-drift): add or change one there, never by hand. F62 and F63 (the fix wave, core-1) hold D3's rule that a thinking block is
-output: a signed, stopped thinking block, then a fallback block (re-issued `fallback-after-output`) or `stop_reason`
-refusal (`refusal-after-output`); with thinking not counted they pass through, handing the page the declined model's
-signed thinking. `--check` also holds the five recorded fixtures to the SHA-256 pinned in the tool's `RECORDED` (core-5:
-one changed, missing or not pinned exits 1); a new recording updates `RECORDED` in the same commit. The five `recorded-*` come only from `python3 -I
+drift; CI's Tool checks workflow runs it): add or change one there, never by hand. F62 and F63 (the fix wave, core-1)
+hold D3's rule that a thinking block is output: a signed, stopped thinking block, then a fallback block (re-issued
+`fallback-after-output`) or `stop_reason` refusal (`refusal-after-output`); with thinking not counted they pass through,
+handing the page the declined model's signed thinking. `--check` also holds the five recorded fixtures to the SHA-256
+pinned in the tool's `RECORDED` (core-5: one changed, missing or not pinned exits 1); a new recording updates `RECORDED`
+in the same commit. The five `recorded-*` come only from `python3 -I
 ios/App/FPKit/Tools/stream-recorded.py <the R1 folder>`, which reads the owner's recording run (kept outside the
 repository) and nothing but its response, chunk and message files, replaces every message id, tool_use id and thinking
 signature with a made-up value of the same length and alphabet, writes no header and checks its own reassembly against

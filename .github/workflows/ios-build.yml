@@ -13,6 +13,7 @@ on:
       - '.github/workflows/ios-build.yml'
       - '.github/scripts/**'
       - 'tests/tools/scene-plist.sh'
+      - 'tests/tools/plugin-callback/**'
   pull_request:
     paths:
       - 'index.html'
@@ -20,6 +21,7 @@ on:
       - '.github/workflows/ios-build.yml'
       - '.github/scripts/**'
       - 'tests/tools/scene-plist.sh'
+      - 'tests/tools/plugin-callback/**'
   workflow_dispatch:
 
 # One run per ref: a newer push to main or next cancels the run still going for the older one.
@@ -92,6 +94,14 @@ jobs:
         run: |
           tests/tools/scene-plist.sh --self-test
           tests/tools/scene-plist.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app/Info.plist"
+
+      # TrovoShell's coachFetch answers through Capacitor's stored call, and a final answer or a release must reach
+      # Capacitor only after it stored the call (CLAUDE.md, build 63's contract): the plugin's order, built for Mac
+      # Catalyst against a stand-in of Capacitor 8.3.1's handleJSCall, read from node_modules/@capacitor/ios (npm ci
+      # above). Exit 3 (another Capacitor than the stand-in mirrors) fails the job too, so a Capacitor update brings the
+      # stand-in along.
+      - name: The plugin's stored-call order (PLUGIN-CALLBACK)
+        run: tests/tools/plugin-callback/run.sh
 
   # FPKit (ios/App/FPKit), the native half of the move to SwiftUI. FPCore and FPStore run on the Mac, compiled by the
   # Xcode the app ships with, on macOS 27 like the owner's Mac.
