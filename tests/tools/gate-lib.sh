@@ -1,6 +1,6 @@
 #!/bin/bash
-# The gates' shared library (tests/tools/fpkit-gate.sh, web-gate.sh; tests/README.md, The gates). Source it from a gate
-# script run at the repo's root, after `set -u`:
+# The gates' shared library (tests/tools/fpkit-gate.sh, web-gate.sh, sim-gate.sh; tests/README.md, The gates). Source
+# it from a gate script run at the repo's root, after `set -u`:
 #
 #   . tests/tools/gate-lib.sh
 #   gate_init fpkit               # GATE_OUT (default ~/Library/Caches/FPKit/<checkout>/gates/fpkit), GATE_LOG
@@ -18,7 +18,7 @@ GATE_SETTLE_MAX=${GATE_SETTLE_MAX:-900}    # ...for at most this many seconds
 GATE_RESOLVED=ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 GATE_RESOLVED_CLEAN=0
 
-# gate_read ARGS...: the gates' reader (sim, modes, --self-test).
+# gate_read ARGS...: the gates' reader (sim, modes, slept, --self-test).
 gate_read() { python3 "$GATE_LIB_DIR/gate-read.py" "$@"; }
 
 # gate_init NAME: the gate's output folder (GATE_OUT overrides it) and its run log.
@@ -64,6 +64,18 @@ gate_settle() {
     load=$(gate_load1)
   done
   gate_log "settled: every simulator shut down, load $load"
+}
+
+# gate_slept FROM TO: the window (epoch seconds) held a Sleep event in pmset's log (gate-read.py slept; a closed lid
+# sleeps the Mac whatever caffeinate holds): prints its first event line and returns 0, else prints nothing, returns 1.
+gate_slept() {
+  local out
+  out=$(gate_read slept "$1" "$2" 2>/dev/null) || return 1
+  case "$out" in
+    'slept 0'|'') return 1 ;;
+  esac
+  printf '%s\n' "$out" | sed -n '2p'
+  return 0
 }
 
 # gate_resolved_keep / gate_resolved_put_back: an xcodebuild rewrites Package.resolved (its originHash follows the

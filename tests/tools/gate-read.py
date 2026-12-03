@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The gates' one reader (tests/tools/fpkit-gate.sh, web-gate.sh; tests/README.md, The gates).
+"""The gates' one reader (tests/tools/fpkit-gate.sh, web-gate.sh, sim-gate.sh; tests/README.md, The gates).
 
   gate-read.py sim RUNTIME TYPE
       The simulator a gate runs on. RUNTIME is MAJOR.MINOR (26.5, 27.0, 27.2; anything else: exit 2), TYPE a device
@@ -21,12 +21,19 @@
       `<mode> specs S, cases C, FAIL F` line a mode, `the tree changed while the gate ran` when it did, and last
       `WEB MODES AGREE` (exit 0) or `WEB MODES DIFFER` (exit 1).
 
+  gate-read.py slept FROM TO
+      The Mac's sleeps over a window (FROM and TO in epoch seconds, both ends counted): reads `pmset -g log`, or the
+      file GATE_PMSET_LOG names. An event is a line `YYYY-MM-DD HH:MM:SS +HHMM <event> ...` whose event column is
+      exactly Sleep (an assertion naming a sleep, a DarkWake or a Wake is none), its time read with the line's own
+      offset. Prints `slept N`, then each event's line as pmset wrote it; exit 0.
+
   gate-read.py --self-test
       Every rule above on made-up listings and logs. Last line `gate-read self-test: N cases, every one as expected`
       (exit 0), or `FAIL: <row>: <what came>` lines, then `gate-read self-test: N cases, F failed` (exit 1).
 
 Exit 2: a usage error. Python 3.9, standard library only.
 """
+import datetime
 import json
 import os
 import re
@@ -57,7 +64,25 @@ def main(argv):
         for line in lines:
             print(line)
         return code
-    print('usage: gate-read.py sim RUNTIME TYPE | modes DIR | --self-test', file=sys.stderr)
+    if argv[:1] == ['slept'] and len(argv) == 3:
+        try:
+            start, end = float(argv[1]), float(argv[2])
+        except ValueError:
+            print('usage: gate-read.py slept FROM TO  (epoch seconds)', file=sys.stderr)
+            return 2
+        source = os.environ.get('GATE_PMSET_LOG')
+        if source:
+            with open(source, encoding='utf-8', errors='replace') as f:
+                text = f.read()
+        else:
+            text = subprocess.run(['pmset', '-g', 'log'], stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL).stdout.decode('utf-8', 'replace')
+        found = sleeps(text, start, end)
+        print('slept %d' % len(found))
+        for line in found:
+            print(line)
+        return 0
+    print('usage: gate-read.py sim RUNTIME TYPE | modes DIR | slept FROM TO | --self-test', file=sys.stderr)
     return 2
 
 
@@ -192,6 +217,29 @@ def compare_modes(d):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# slept: the Sleep events in pmset's log over a window.
+
+PMSET_EVENT = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) ([+-]\d{4}) +(\S+)')
+
+
+def sleeps(text, start, end):
+    """The lines of `text` (pmset -g log) whose event column is exactly Sleep and whose time, read with the line's own
+    UTC offset, lies in [start, end] (epoch seconds, both ends counted); as pmset wrote them, in its order."""
+    out = []
+    for line in text.split('\n'):
+        m = PMSET_EVENT.match(line)
+        if not m or m.group(3) != 'Sleep':
+            continue
+        try:
+            t = datetime.datetime.strptime('%s %s' % (m.group(1), m.group(2)), '%Y-%m-%d %H:%M:%S %z').timestamp()
+        except ValueError:
+            continue
+        if start <= t <= end:
+            out.append(line.rstrip('\r'))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # The self-test.
 
 def _listing():
@@ -245,6 +293,14 @@ def _write_modes(d, logs=None, rcs=None, tree_end='abc1234\n'):
     with open(os.path.join(d, 'tree-end.txt'), 'w') as f:
         f.write(tree_end)
     return d
+
+
+PMSET = ("2026-12-02 01:08:20 -0400 Sleep               \tEntering Sleep state due to 'Clamshell Sleep':TCPKeepAlive=active Using AC (Charge:100%) 583 secs\n"
+         "2026-12-02 01:08:30 -0400 Assertions          \tPID 501(caffeinate) Released PreventUserIdleSystemSleep \"caffeinate command-line tool\" 00:00:10\n"
+         "2026-12-02 01:08:32 -0400 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to SMC.OutboxNotEmpty/ Using AC (Charge:100%) 20 secs\n"
+         "2026-12-02 05:18:28 +0000 Sleep               \tEntering Sleep state due to 'Maintenance Sleep':TCPKeepAlive=active Using AC (Charge:100%) 988 secs\n"
+         "2026-12-02 01:20:00 -0400 Wake                \tWake from Normal Sleep [CDNVA] : due to UserActivity Assertion/ Using BATT (Charge:99%)\n"
+         "2026-12-01 23:00:00 -0400 Sleep               \tEntering Sleep state due to 'Idle Sleep':TCPKeepAlive=active Using BATT (Charge:98%) 60 secs\n")
 
 
 def self_test():
@@ -335,6 +391,13 @@ def self_test():
         row('modes: the tree changed', 'the tree changed while the gate ran' in r[1] and r[0] == 1, r)
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+    # slept: only the event column counts (an assertion naming a sleep, a DarkWake, a Wake are no Sleep events), each
+    # line's time read with its own offset (05:18:28 +0000 is 01:18:28 at -0400), both ends of the window counted
+    lines = PMSET.split('\n')
+    start = datetime.datetime(2026, 12, 2, 1, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=-4))).timestamp()
+    r = sleeps(PMSET, start, start + 30 * 60)
+    row('slept', r == [lines[0], lines[3]], r)
 
     if failed[0]:
         print('gate-read self-test: %d cases, %d failed' % (n[0], failed[0]))

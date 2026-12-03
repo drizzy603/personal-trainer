@@ -800,11 +800,10 @@ the phone's appearance back, holds the paired simulators itself (`sim.lock`) unl
 its caller does, and writes the frames, `sheet.png` and `results.json` to `--out`
 (default `screenshots/out/tab-glass/<runtime>`). Exit 1 names every failed check; 2
 is bad arguments, an OS below 26, a bar with no numbers, another app under
-`--no-install`, or no Pillow. Nothing runs it on its own yet (wiring it into the
-simulator tools waits for plan task T24, after build 61's TestFlight build). Until
-then it is a gate by hand: run it on an iOS 26.5 and an iOS 27.0 simulator after a
-change to the tab root, the Coach stack or the bar's look, and on the merged tree
-before an archive.
+`--no-install`, or no Pillow. The simulator gate (`tests/tools/sim-gate.sh`, The
+gates) runs it on iOS 26.5 and 27.0: run that gate, or this tool on an iOS 26.5 and
+an iOS 27.0 simulator, after a change to the tab root, the Coach stack or the bar's
+look, and on the merged tree before an archive.
 
 ## The gates
 
@@ -813,6 +812,10 @@ tests/tools/fpkit-gate.sh                     # fast steps, then iOS 26.5, 27.0 
 RUNTIMES=27.2 tests/tools/fpkit-gate.sh       # one runtime (none: the fast steps only)
 tests/tools/fpkit-gate.sh --dry-run           # the phones, and what it would run
 tests/tools/web-gate.sh                       # five modes and UTC, golden, the comparison
+tests/tools/sim-gate.sh                       # the twelve simulator steps, one set at a time
+STEPS=chat272t tests/tools/sim-gate.sh        # some steps (in the gate's order)
+tests/tools/sim-gate.sh --dry-run             # the phones, and what it would run
+tests/tools/sim-gate.sh --self-test           # its step rules on stub steps
 python3 tests/tools/gate-read.py --self-test  # the reader's own test
 ```
 
@@ -827,7 +830,10 @@ asks). Before each runtime it shuts every simulator down and waits while the 1-m
 load is 8 or more (at most 15 minutes, then it says `NOT SETTLED` and starts anyway),
 and it waits while another xcodebuild names that phone. A runtime passes when
 xcodebuild exits 0 and its log has a passed case, no failed case and none past the
-allowance. The three take about 45 minutes (46 on 1 Dec). It holds `sim.lock` and
+allowance. A runtime that fails with a `pmset` Sleep event in its test run's window
+is named `cut by a sleep (the lid closed?)` and run once more (into
+`test-<runtime>.rerun.log`, which decides it). The three take about 45 minutes (46
+on 1 Dec). It holds `sim.lock` and
 keeps the Mac awake for the whole run, reads back every file git names first
 (iCloud's evicted files), puts Package.resolved back when it was unchanged at the
 start, and writes each step's log, `build.log`, `test-<runtime>.log` and `run.log` to
@@ -852,15 +858,53 @@ inert mode skipped is passed over), UTC the same number of cases and of FAILs, e
 run must exit 0, and HEAD, every change to a tracked file and every untracked file
 (each with a hash of its content) must be the same at the end as at the start, so an
 edit while it runs voids it even on a tree that started changed (`the tree changed
-while the gate ran`). It
-takes about 45 minutes (42 on 2 Dec), no lock (no simulator), and keeps the Mac
+while the gate ran`). A mode that fails with a `pmset` Sleep event in its own run's
+window is named `cut by a sleep (the lid closed?)` and run once more, two at a time,
+before golden (its first log kept as `web-<mode>.cut.log`; the second run decides).
+It takes about 45 minutes (42 on 2 Dec), no lock (no simulator), and keeps the Mac
 awake; its logs go to `~/Library/Caches/FPKit/<checkout>/gates/web/`. The last line
 is `WEB GATE PASS on <sha>` (exit 0) only when golden passed and the modes agree,
 else `WEB GATE FAIL on <sha>` (exit 1), after a `DIFFER <mode> <spec>` line for each
 spec that differs.
 
+`tools/sim-gate.sh` is the simulator gate, before an archive and after a change to
+the native shell or the native chat. It runs twelve steps in this order whatever
+order `STEPS` names them in (`STEPS` takes their tokens; an unknown one exits 2):
+`native-shell` (`./tests/native-shell.sh --root both`, token `shell`), `probe-26.5`
+and `probe-27.0` (probe-selftest.py; `probe265`, `probe270`), `test-native`
+(`./test-native.sh`; `native`), `glass-26.5` and `glass-27.0` (tab-glass.py;
+`glass265`, `glass270`), `chat-27.0-tabs`, `chat-27.0-classic` and `chat-27.2-tabs`
+(native-chat.py `--only live,combos,typing` after the app is installed; `chat270t`,
+`chat270c`, `chat272t`), `chat-26.5-tabs` and `chat-26.5-classic` (`--only
+live,typing`; `chat265t`, `chat265c`), and `native-store` last
+(`./tests/native-store.sh --downgrade`; `store`), whose `[boot]` bound is
+load-sensitive. The selftest app (`FP_BUILD_SIGN=local tests/tools/fp-build.sh
+selftest`) is built once before the first probe step and the native app
+(`tests/tools/fp-build.sh native`) once before the first glass or chat step; a failed
+build fails only the steps that need it (`NOT RUN, build failed`). Before each step
+it shuts every simulator down and waits while the 1-minute load is 8 or more (at most
+15 minutes), and it holds `sim.lock` and `caffeinate -dims` for the whole run: on 30
+Nov five simulators were booted at once on this 16 GB Mac (swap 14.5 of 15.4 GB) and
+glass-27.0 failed in 52 minutes, then passed alone in 4. A closed lid sleeps the Mac
+whatever caffeinate holds (2 Dec: the lid closed, and every failure of the night lay
+inside a sleep), so a step that fails with a `pmset` Sleep event in its window is
+named `cut by a sleep (the lid closed?)` and run once more (into `<step>.rerun.log`,
+which decides it, never a third time), and a step that passes with one gets one line
+saying so. Its phones are gate-read.py's (an iPhone 17 Pro of that runtime), never one
+a watch is paired with: probe-selftest and native-chat need no watch, though their
+docstrings say the paired iPhone; native-shell.sh, test-native.sh and native-store.sh
+take their own paired simulators. A missing phone fails only its step (`NOT RUN,
+needs: ...`). It takes about two hours and writes `<step>.log` and each tool's
+`--out` folder to `~/Library/Caches/FPKit/<checkout>/gates/sim/`. The last line is
+`SIM GATE PASS on <sha>: <p> of <n> steps passed; <k> cut by a sleep` (exit 0) only
+when every step passed, else the same with `FAIL` (exit 1). `--dry-run` picks the
+phones and prints what it would run (exit 0); `--self-test` holds the step rules on
+stub steps over a made-up `pmset` log.
+
 `tools/gate-read.py` is the gates' one reader: `sim RUNTIME TYPE` picks the phone
 (the newest patch of that runtime, an available device of that type that no watch is
-paired with and whose name does not start with FP-wrist, the first by name), and
-`modes DIR` makes the comparison above. `python3 tests/tools/gate-read.py
---self-test` holds both on made-up listings and logs (12 cases).
+paired with and whose name does not start with FP-wrist, the first by name),
+`modes DIR` makes the comparison above, and `slept FROM TO` lists the Sleep events of
+`pmset -g log` in a window (only the event column counts, each line's time read with
+its own offset). `python3 tests/tools/gate-read.py --self-test` holds the three on
+made-up listings and logs (13 cases).

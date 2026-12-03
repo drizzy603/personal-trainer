@@ -9,7 +9,9 @@
 #   GATE_OUT=<dir>    the output folder (default ~/Library/Caches/FPKit/<checkout>/gates/fpkit)
 #
 # --dry-run picks the phones and prints what it would run, touching nothing. The run holds sim.lock and the Mac awake,
-# shuts every simulator down and waits for the load to settle before each runtime. Last line FPKIT GATE PASS on <sha>
+# shuts every simulator down and waits for the load to settle before each runtime. A runtime that fails with a pmset
+# Sleep event in its test run's window (a closed lid sleeps the Mac whatever caffeinate holds) is named "cut by a sleep
+# (the lid closed?)" and run once more into test-<rt>.rerun.log, which decides it. Last line FPKIT GATE PASS on <sha>
 # (exit 0) or FPKIT GATE FAIL on <sha> (exit 1: a step failed or a runtime was NOT RUN); exit 2: a usage error.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
@@ -114,6 +116,24 @@ fi
 # busy <udid>: another xcodebuild names that simulator (another tool's test run on it).
 busy() { /bin/ps -axo command | LC_ALL=C grep xcodebuild | LC_ALL=C grep -v grep | LC_ALL=C grep -qF "$1"; }
 
+# test_rt <log>: boots U, runs the suite on it into <log> and shuts it down: r its exit, m its minutes, T_START and
+# T_END its window (epoch seconds), p, f and a the log's passed, failed and past-the-allowance counts.
+test_rt() {
+  local t1=$SECONDS
+  xcrun simctl boot "$U" > /dev/null 2>&1
+  xcrun simctl bootstatus "$U" -b > /dev/null 2>&1
+  T_START=$(date +%s)
+  ( cd ios/App/FPKit && TEST_RUNNER_CI=true xcodebuild "${TEST_ARGS[@]}" -destination "id=$U" ${only[@]+"${only[@]}"} test-without-building ) > "$1" 2>&1
+  r=$?
+  T_END=$(date +%s)
+  m=$(( (SECONDS - t1) / 60 ))
+  xcrun simctl shutdown "$U" > /dev/null 2>&1
+  p=$(LC_ALL=C grep -cE "Test Case '.*' passed" "$1" || true)
+  f=$(LC_ALL=C grep -cE "Test Case '.*' failed" "$1" || true)
+  a=$(LC_ALL=C grep -c 'exceeded execution time allowance' "$1" || true)
+}
+rt_passed() { [ $r -eq 0 ] && [ "$f" = 0 ] && [ "$a" = 0 ] && [ "$p" -gt 0 ]; }
+
 i=0
 for rt in ${rts[@]+"${rts[@]}"}; do
   U=${udids[$i]}; NAME=${names[$i]}; NEED=${needs[$i]}; i=$((i + 1))
@@ -125,19 +145,15 @@ for rt in ${rts[@]+"${rts[@]}"}; do
     gate_log "iOS $rt: another xcodebuild names $U: waiting"
     while busy "$U"; do /bin/sleep 30; done
   fi
-  xcrun simctl boot "$U" > /dev/null 2>&1
-  xcrun simctl bootstatus "$U" -b > /dev/null 2>&1
   gate_log "iOS $rt: testing on $U ($NAME) at load $(gate_load1)${ONLY:+, $ONLY}"
-  LOG="$GATE_OUT/test-$rt.log"
-  t1=$SECONDS
-  ( cd ios/App/FPKit && TEST_RUNNER_CI=true xcodebuild "${TEST_ARGS[@]}" -destination "id=$U" ${only[@]+"${only[@]}"} test-without-building ) > "$LOG" 2>&1
-  r=$?
-  m=$(( (SECONDS - t1) / 60 ))
-  xcrun simctl shutdown "$U" > /dev/null 2>&1
-  p=$(LC_ALL=C grep -cE "Test Case '.*' passed" "$LOG" || true)
-  f=$(LC_ALL=C grep -cE "Test Case '.*' failed" "$LOG" || true)
-  a=$(LC_ALL=C grep -c 'exceeded execution time allowance' "$LOG" || true)
-  if [ $r -eq 0 ] && [ "$f" = 0 ] && [ "$a" = 0 ] && [ "$p" -gt 0 ]; then
+  test_rt "$GATE_OUT/test-$rt.log"
+  # A failed run with a Sleep event in its window (a closed lid sleeps the Mac whatever caffeinate holds) runs once more.
+  if ! rt_passed && ev=$(gate_slept "$T_START" "$T_END"); then
+    gate_log "iOS $rt: cut by a sleep (the lid closed?), run again: $ev"
+    gate_settle
+    test_rt "$GATE_OUT/test-$rt.rerun.log"
+  fi
+  if rt_passed; then
     gate_log "iOS $rt: PASS, $p passed, 0 failed, 0 past the allowance, $m min on $NAME"
   else
     gate_log "iOS $rt: FAIL (exit $r), $p passed, $f failed, $a past the allowance, $m min on $NAME"
