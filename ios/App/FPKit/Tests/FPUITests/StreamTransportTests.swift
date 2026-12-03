@@ -310,7 +310,7 @@ final class LoopbackServer: @unchecked Sendable {
     }
 
     private static func read(_ fd: Int32) -> Request? {
-        var tv = timeval(tv_sec: 5, tv_usec: 0)
+        var tv = timeval(tv_sec: Int(5 * StreamTransportTests.slack), tv_usec: 0)   // the loader's request bytes: 5 s, times CI's slack
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 16 * 1024)
@@ -350,6 +350,16 @@ final class ServerTimes: @unchecked Sendable {
 /// response, live text coalesced, D3's re-issue, the timers, a cancel, the background task, and no key in any log line.
 @MainActor
 final class StreamTransportTests: XCTestCase {
+    /// How much longer a bound on time is on CI (contract 12: timing bounds take CI's 10x slack): GitHub's shared
+    /// runners are several times slower and stall at random, and xcodebuild hands TEST_RUNNER_CI to the simulator's test
+    /// process as CI. It multiplies every wait's deadline and every upper bound on a time taken in this file (the
+    /// loopback server's too), and every scripted delay or timer a case races: one the case's next step must come
+    /// before, or one the stub's bytes must. A fixed wait a case measures against such a delay is multiplied with it
+    /// (the 400 ms before the held block, the 300 ms of words while the app is not active); any other fixed wait before
+    /// a check that nothing came stays as it is. On a Mac (no CI) every value is the one written. Nonisolated (a Double,
+    /// set once): the loopback server reads it on its own thread.
+    nonisolated fileprivate static let slack: Double = ProcessInfo.processInfo.environment["CI"] == nil ? 1 : 10
+
     private let canary = "sk-test-canary-63"
     private var lines: [String] = []
     private var answers: [CoachFetchAnswer] = []
@@ -437,14 +447,14 @@ final class StreamTransportTests: XCTestCase {
         })
     }
 
-    /// Waits until a final answer came (or `seconds` passed).
+    /// Waits until a final answer came (or `seconds` times the slack passed).
     private func final(within seconds: TimeInterval = 10) async throws -> CoachFetchAnswer {
-        let deadline = Date().addingTimeInterval(seconds)
+        let deadline = Date().addingTimeInterval(seconds * Self.slack)
         while Date() < deadline {
             if let a = answers.last, a.isFinal { return a }
             try await Task.sleep(nanoseconds: 5_000_000)
         }
-        throw NoFinalAnswer(seconds: seconds, got: answers.map(\.summary))
+        throw NoFinalAnswer(seconds: seconds * Self.slack, got: answers.map(\.summary))
     }
 
     /// A case that got no final answer fails (it once skipped, and a redirect case that proved nothing read as passing).
@@ -580,29 +590,30 @@ final class StreamTransportTests: XCTestCase {
         let cut = try XCTUnwrap(text.range(of: "event: content_block_stop"))
         let first = String(text[..<cut.lowerBound])
         let times = ServerTimes()
+        let serverWaits = 20 * Self.slack   // for the close: longer than the case's two bounded waits below together
         let server = try XCTUnwrap(LoopbackServer { _, c in
             c.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nrequest-id: req_live\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n" + first)
             times.set("sent", Date())
-            times.set("closed", c.waitForClose(20))
+            times.set("closed", c.waitForClose(serverWaits))
         })
         defer { server.stop() }
         let t = transport(real: true)
         start(t, try call(url: server.url))
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(10 * Self.slack)
         while lives().isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 2_000_000) }
         let shown = Date()
         XCTAssertEqual(lives(), [["Hello!"]], "the words so far, while the response is still open")
         XCTAssertFalse(answers.contains(where: \.isFinal))
         let sent = try XCTUnwrap(times["sent"])
-        XCTAssertLessThan(shown.timeIntervalSince(sent), 1, "handed on as they came: \(shown.timeIntervalSince(sent)) s after the server wrote them")
+        XCTAssertLessThan(shown.timeIntervalSince(sent), 1 * Self.slack, "handed on as they came: \(shown.timeIntervalSince(sent)) s after the server wrote them")
         XCTAssertNil(times["closed"], "the request is still open")
         let asked = Date()
         XCTAssertTrue(t.cancel("b1/a1"))
         let seen = answers.count
-        let closing = Date().addingTimeInterval(5)
+        let closing = Date().addingTimeInterval(5 * Self.slack)
         while times["closed"] == nil, Date() < closing { try await Task.sleep(nanoseconds: 2_000_000) }
         let closed = try XCTUnwrap(times["closed"], "the server never saw the connection close")
-        XCTAssertLessThan(closed.timeIntervalSince(asked), 1, "at once: \(closed.timeIntervalSince(asked)) s")
+        XCTAssertLessThan(closed.timeIntervalSince(asked), 1 * Self.slack, "at once: \(closed.timeIntervalSince(asked)) s")
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(answers.count, seen, "nothing after the cancel")
         XCTAssertEqual(lines.count, 1)
@@ -619,16 +630,26 @@ final class StreamTransportTests: XCTestCase {
         StreamStub.reset([r])
         let t = transport()
         start(t, try call())
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(10 * Self.slack)
         while lives().isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertEqual(lives(), [["Hello!"]])
+        // A stop already recorded is not this request's (it runs until the cancel): an earlier case's request whose stop
+        // came late. Only one recorded from here on counts.
+        let earlier = StreamStub.stopped.count
         let asked = Date()
         XCTAssertTrue(t.cancel("b1/a1"))
         XCTAssertFalse(t.cancel("b1/a1"), "known once")
         let seen = answers.count
+        // The loader calls the stub's stopLoading on its own thread some time after the cancel, and a stalled runner can run
+        // that thread late. The case polls for the stop well past the bound, so a late stop fails the bound with its time
+        // and only a stop that never came fails the unwrap.
+        let patience = 3 * Self.slack
+        let stopping = asked.addingTimeInterval(patience)
+        while StreamStub.stopped.count == earlier, Date() < stopping { try await Task.sleep(nanoseconds: 5_000_000) }
+        let stop = try XCTUnwrap(StreamStub.stopped.dropFirst(earlier).first, "the request was stopped: no stopLoading within \(patience) s of the cancel")
+        XCTAssertLessThan(stop.timeIntervalSince(asked), 0.25 * Self.slack, "at once: the stub's stopLoading came \(stop.timeIntervalSince(asked)) s after the cancel")
+        // An answer that slipped past the cancel would come in this time: none may.
         try await Task.sleep(nanoseconds: 300_000_000)
-        let stop = try XCTUnwrap(StreamStub.stopped.first, "the request was stopped")
-        XCTAssertLessThan(stop.timeIntervalSince(asked), 0.25, "at once")
         XCTAssertEqual(answers.count, seen, "nothing after the cancel")
         XCTAssertEqual(backgroundEnded, [7])
         XCTAssertEqual(lines.count, 1)
@@ -643,7 +664,7 @@ final class StreamTransportTests: XCTestCase {
         start(t, try call(idleMs: 60_000, totalMs: 400))
         let started = Date()
         guard case .fail(_, .timeout, nil) = try await final() else { return XCTFail("total: \(answers.map(\.summary))") }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3 * Self.slack)
         // idle: a response, then silence past idleMs
         StreamStub.reset([.sse(String(text.prefix(200)), end: .hang)])
         answers = []
@@ -727,17 +748,17 @@ final class StreamTransportTests: XCTestCase {
         let every: TimeInterval = 0.3
         let t = transport(liveEvery: every)
         start(t, try call())
-        var deadline = Date().addingTimeInterval(10)
+        var deadline = Date().addingTimeInterval(10 * Self.slack)
         while lives().isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 2_000_000) }
         XCTAssertEqual(lives(), [["Hello"]], "the first text goes at once")
         StreamStub.open()
-        deadline = Date().addingTimeInterval(3)
+        deadline = Date().addingTimeInterval(3 * Self.slack)
         while lives().count < 2, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertEqual(lives(), [["Hello"], ["Hello world"]], "the newer text came on the timer: nothing else came after it")
         if answerTimes.count >= 2 {
             let gap = answerTimes[1].timeIntervalSince(answerTimes[0])
             XCTAssertGreaterThanOrEqual(gap, every - 0.003, "not before liveEvery: \(gap) s")
-            XCTAssertLessThan(gap, every + 0.5, "but when it has passed: \(gap) s")
+            XCTAssertLessThan(gap, every + 0.5 * Self.slack, "but when it has passed: \(gap) s")
         }
         XCTAssertTrue(answers.allSatisfy { !$0.isFinal }, "the stream is still open")
         XCTAssertTrue(t.cancel("b1/a1"))
@@ -784,37 +805,40 @@ final class StreamTransportTests: XCTestCase {
 
     /// transport-1, D6: the attempt has one total timer, from its start; D3's re-issue neither restarts it nor lets it go.
     /// The fallback block comes 400 ms in, the re-issue's server never answers: the attempt ends `timeout` at the total
-    /// (700 ms) from the start, not 700 ms after the re-issue (1.1 s), and not at the idle bound.
+    /// (700 ms) from the start, not 700 ms after the re-issue (1.1 s), and not at the idle bound. Every time here is in
+    /// units of the slack (on CI the block comes 4 s in and the total is 7 s), so a stalled runner's late sleep cannot
+    /// reach the total before the re-issue goes.
     func testTheTotalTimerRunsThroughD3sReissue() async throws {
+        let unit = Self.slack
         var silent = StreamStub.Reply()
         silent.noResponse = true
         StreamStub.reset([try fallbackHeld(), silent])
         let t = transport()
         let started = Date()
-        start(t, try call(idleMs: 30_000, totalMs: 700))
-        try await Task.sleep(nanoseconds: 400_000_000)
+        start(t, try call(idleMs: 30_000, totalMs: Int(700 * unit)))
+        try await Task.sleep(nanoseconds: UInt64(400_000_000 * unit))
         StreamStub.open()
         guard case .fail(_, .timeout, nil) = try await final(within: 3) else { return XCTFail("timeout: \(answers.map(\.summary))") }
         let took = Date().timeIntervalSince(started)
         XCTAssertEqual(StreamStub.requests.count, 2, "the re-issue went")
         let reissued = try XCTUnwrap(StreamStub.requests.last).at.timeIntervalSince(started)
-        XCTAssertGreaterThan(reissued, 0.35, "the re-issue went after the held fallback block: \(reissued) s")
-        XCTAssertGreaterThanOrEqual(took, 0.69, "not before the total: \(took) s")
-        XCTAssertLessThan(took, 0.98, "the total counted from the attempt's start, not from the re-issue at \(reissued) s: \(took) s")
+        XCTAssertGreaterThan(reissued, 0.35 * unit, "the re-issue went after the held fallback block: \(reissued) s")
+        XCTAssertGreaterThanOrEqual(took, 0.69 * unit, "not before the total: \(took) s")
+        XCTAssertLessThan(took, 0.98 * unit, "the total counted from the attempt's start, not from the re-issue at \(reissued) s: \(took) s")
         XCTAssertTrue(lines.first?.contains("timeout") == true, lines.first ?? "")
         checkNoKey()
     }
 
     /// transport-1, D3: at a fallback block the stream is cancelled at once, before its re-issue goes (else it runs on to its
     /// end beside the re-issue, and the owner pays for both). The stream's own server would send more 5 s later and never
-    /// end; the re-issue's answer comes 300 ms after its request.
+    /// end; the re-issue's answer comes 300 ms after its request (times the slack: the stop must be seen before it lands).
     func testD3CancelsTheStreamAtOnce() async throws {
         let plain = #"{"id":"msg_2","type":"message","role":"assistant","content":[{"type":"text","text":"Re-issued."}],"model":"claude-sonnet-5","stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":25,"output_tokens":3}}"#
         var stream = StreamStub.Reply.sse(try sse("F48"), end: .hang)
         stream.chunks.append((5, Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8)))
         var json = StreamStub.Reply()
         json.headers = ["content-type": "application/json", "request-id": "req_2"]
-        json.chunks = [(0.3, Data(plain.utf8))]
+        json.chunks = [(0.3 * Self.slack, Data(plain.utf8))]
         StreamStub.reset([stream, json])
         let t = transport()
         start(t, try call())
@@ -824,9 +848,9 @@ final class StreamTransportTests: XCTestCase {
         let requests = StreamStub.requests
         XCTAssertEqual(requests.count, 2, "the re-issue went")
         let stop = try XCTUnwrap(StreamStub.stopped.first, "the stream was stopped")
-        XCTAssertLessThan(stop.timeIntervalSince(try XCTUnwrap(requests.last).at), 0.1,
+        XCTAssertLessThan(stop.timeIntervalSince(try XCTUnwrap(requests.last).at), 0.1 * Self.slack,
                           "the stream stopped when its re-issue went, not later: \(stop.timeIntervalSince(requests[1].at)) s after it")
-        XCTAssertLessThan(stop, done.addingTimeInterval(-0.15), "long before the attempt's end")
+        XCTAssertLessThan(stop, done.addingTimeInterval(-0.15 * Self.slack), "long before the attempt's end")
         checkNoKey()
     }
 
@@ -884,7 +908,7 @@ final class StreamTransportTests: XCTestCase {
 
     /// Waits until the stub has been asked (and its answer had a moment to start).
     private func asked(_ n: Int = 1) async throws {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(10 * Self.slack)
         while StreamStub.requests.count < n, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertEqual(StreamStub.requests.count, n, "the stub was asked")
         try await Task.sleep(nanoseconds: 100_000_000)
@@ -892,7 +916,7 @@ final class StreamTransportTests: XCTestCase {
 
     /// Waits until a live answer came.
     private func firstLive() async throws {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(10 * Self.slack)
         while lives().isEmpty, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertFalse(lives().isEmpty, "a live answer came")
     }
@@ -911,7 +935,7 @@ final class StreamTransportTests: XCTestCase {
         guard case .fail(_, .background, nil) = try await final() else { return XCTFail("before a response: \(answers.map(\.summary))") }
         XCTAssertTrue(lives().isEmpty)
         XCTAssertEqual(backgroundEnded, [7])
-        let stopping = Date().addingTimeInterval(2)
+        let stopping = Date().addingTimeInterval(2 * Self.slack)
         while StreamStub.stopped.isEmpty, Date() < stopping { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertNotNil(StreamStub.stopped.first, "the request was stopped")
         XCTAssertTrue(lines.first?.hasSuffix("outcome fail background (background time ran out before any response)") == true, lines.first ?? "")
@@ -952,7 +976,7 @@ final class StreamTransportTests: XCTestCase {
         var dropped = StreamStub.Reply()
         dropped.chunks = [(0, Data(f01.utf8))]
         dropped.end = .fail(.networkConnectionLost)
-        dropped.endAfter = 0.6
+        dropped.endAfter = 0.6 * Self.slack   // the loss is reported 0.6 s (times the slack) after the reply: after the leave and the return
         StreamStub.reset([dropped])
         answers = []
         lines = []
@@ -970,10 +994,11 @@ final class StreamTransportTests: XCTestCase {
         lines = []
         backgroundEnded = []
         expired = nil
-        start(t, try call(totalMs: 700))
+        let total = Int(700 * Self.slack)   // times the slack: the reply's bytes have been read when it runs out
+        start(t, try call(totalMs: total))
         guard case .done(_, 200, _, let b2) = try await final() else { return XCTFail("(2): \(answers.map(\.summary))") }
         XCTAssertEqual(try JSONText.parse(b2), try fixture("F01")["message"])
-        XCTAssertTrue(lines.first?.contains("outcome message (after timeout: total 700 ms)") == true, lines.first ?? "")
+        XCTAssertTrue(lines.first?.contains("outcome message (after timeout: total \(total) ms)") == true, lines.first ?? "")
         // (3) the background task's expiry after message_stop: the message, not background
         StreamStub.reset([.sse(f01, end: .hang)])
         answers = []
@@ -1022,7 +1047,7 @@ final class StreamTransportTests: XCTestCase {
         var dropped = StreamStub.Reply()
         dropped.chunks = [(0, head)]
         dropped.end = .fail(.networkConnectionLost)
-        dropped.endAfter = 0.6   // the loss is reported 0.6 s after the words
+        dropped.endAfter = 0.6 * Self.slack   // the loss is reported 0.6 s (times the slack) after the words: after the leave
         StreamStub.reset([dropped])
         start(t, try call())
         try await firstLive()
@@ -1032,9 +1057,9 @@ final class StreamTransportTests: XCTestCase {
         XCTAssertTrue(lines.first?.contains("fail background (incomplete after time in the background") == true, lines.first ?? "")
         // the stream went on after the return, then the connection was lost: incomplete, as ever
         var resumed = StreamStub.Reply()
-        resumed.chunks = [(0, head), (0.6, Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8))]
+        resumed.chunks = [(0, head), (0.6 * Self.slack, Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8))]   // after the return
         resumed.end = .fail(.networkConnectionLost)
-        resumed.endAfter = 0.2
+        resumed.endAfter = 0.2 * Self.slack
         StreamStub.reset([resumed])
         answers = []
         lines = []
@@ -1051,11 +1076,12 @@ final class StreamTransportTests: XCTestCase {
         answers = []
         start(t, try call())
         guard case .fail(_, .background, nil) = try await final() else { return XCTFail("no response while away: \(answers.map(\.summary))") }
-        // the idle bound running out while the app was away: background, not idle
+        // the idle bound running out while the app was away: background, not idle (the bound times the slack: it runs out
+        // after the leave)
         app(.active)
         StreamStub.reset([.sse(String(text.prefix(200)), end: .hang)])
         answers = []
-        start(t, try call(idleMs: 600, totalMs: 60_000))
+        start(t, try call(idleMs: Int(600 * Self.slack), totalMs: 60_000))
         try await asked(1)
         app(.inactive)
         app(.background)
@@ -1069,9 +1095,9 @@ final class StreamTransportTests: XCTestCase {
     }
 
     /// Waits until the attempt read more than `marks` chunks (each chunk it reads is fed inside its `mark`, and nothing
-    /// else marks while the app is away and the text does not change). False when none came in `seconds`.
+    /// else marks while the app is away and the text does not change). False when none came in `seconds` times the slack.
     private func readPast(_ marks: Int, within seconds: TimeInterval = 5) async throws -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
+        let deadline = Date().addingTimeInterval(seconds * Self.slack)
         while self.marks <= marks, Date() < deadline { try await Task.sleep(nanoseconds: 2_000_000) }
         return self.marks > marks
     }
@@ -1087,9 +1113,11 @@ final class StreamTransportTests: XCTestCase {
         for back in [true, false] {
             let label = back ? "lost after the return" : "lost while still away"
             var r = StreamStub.Reply()
-            r.chunks = [(0, head), (0.5, ping)]   // the ping half a second after the words: the app has left by then
+            // the ping half a second after the words (the app has left by then), the loss 0.4 s after the ping (the case has
+            // looked for the ping by then): about 0.9 s after the start, each time times the slack
+            r.chunks = [(0, head), (0.5 * Self.slack, ping)]
             r.end = .fail(.networkConnectionLost)
-            r.endAfter = 0.4   // the loss is reported about 0.9 s after the start, 0.4 s after the ping
+            r.endAfter = 0.4 * Self.slack
             StreamStub.reset([r])
             answers = []
             lines = []
@@ -1125,13 +1153,14 @@ final class StreamTransportTests: XCTestCase {
         let text = try sse("F01")
         let head = String(text[..<(try XCTUnwrap(text.range(of: "event: content_block_stop"))).lowerBound])
         let t = transport()
+        let total = Int(700 * Self.slack)   // times the slack: it runs out after the leave
         for back in [false, true] {
             let label = back ? "back before it ran out" : "still away when it ran out"
             StreamStub.reset([.sse(head, end: .hang)])
             answers = []
             lines = []
             app(.active)
-            start(t, try call(idleMs: 60_000, totalMs: 700))
+            start(t, try call(idleMs: 60_000, totalMs: total))
             try await firstLive()
             if back { leaveAndComeBack() } else {
                 app(.inactive)
@@ -1142,7 +1171,7 @@ final class StreamTransportTests: XCTestCase {
                 continue
             }
             XCTAssertEqual(lives().last, [], "\(label): the live text taken back")
-            XCTAssertTrue(lines.first?.contains("fail background (timeout after time in the background: total 700 ms)") == true,
+            XCTAssertTrue(lines.first?.contains("fail background (timeout after time in the background: total \(total) ms)") == true,
                           "\(label): \(lines.first ?? "")")
         }
         // the app active throughout: timeout
@@ -1150,10 +1179,10 @@ final class StreamTransportTests: XCTestCase {
         StreamStub.reset([.sse(head, end: .hang)])
         answers = []
         lines = []
-        start(t, try call(idleMs: 60_000, totalMs: 700))
+        start(t, try call(idleMs: 60_000, totalMs: total))
         try await firstLive()
         guard case .fail(_, .timeout, nil) = try await final() else { return XCTFail("active throughout: \(answers.map(\.summary))") }
-        XCTAssertTrue(lines.first?.hasSuffix("outcome fail timeout (total 700 ms)") == true, lines.first ?? "")
+        XCTAssertTrue(lines.first?.hasSuffix("outcome fail timeout (total \(total) ms)") == true, lines.first ?? "")
         checkNoKey()
     }
 
@@ -1173,10 +1202,11 @@ final class StreamTransportTests: XCTestCase {
         }
         let whole = (0 ..< 60).map { "w\($0) " }.joined()
         let events = stream(60)
-        // one delta per chunk, 15 ms apart: about a second of words
+        // one delta per chunk, 15 ms apart: about a second of words (times the slack: still being written after the case
+        // has heard the first words and left)
         let deltas = events.components(separatedBy: "\n\n").filter { !$0.isEmpty }.map { $0 + "\n\n" }
         var r = StreamStub.Reply()
-        r.chunks = deltas.map { (0.015, Data($0.utf8)) }
+        r.chunks = deltas.map { (0.015 * Self.slack, Data($0.utf8)) }
         StreamStub.reset([r])
         let t = transport(liveEvery: 0.02)
         start(t, try call())
@@ -1184,7 +1214,7 @@ final class StreamTransportTests: XCTestCase {
         app(.inactive)
         let before = lives().count
         let shownBefore = lives().last ?? []
-        try await Task.sleep(nanoseconds: 300_000_000)
+        try await Task.sleep(nanoseconds: UInt64(300_000_000 * Self.slack))   // in step with the chunks: newer words come meanwhile
         XCTAssertEqual(lives().count, before, "nothing goes while the app is not active")
         XCTAssertFalse(answers.contains(where: \.isFinal), "the reply is still being written")
         app(.active)
