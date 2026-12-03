@@ -973,7 +973,8 @@ they do for the app linked against 27.x); the compiler and the SDK's Swift code 
 `@_alwaysEmitIntoClient`, `@backDeployed`) are Xcode 26.6's, not the app's. So FPKit must keep compiling with Xcode
 26.6, which cannot compile an API only the iOS 27 SDK declares, even behind `#available`, and the shipped pair, the Mac's
 own Xcode build on iOS 26.x, runs on the Mac: every FPKit iOS gate runs the whole suite on iOS 26.5 and 27.0 with the
-Xcode the app ships with, before every merge that touches FPKit (CLAUDE.md says so too).
+Xcode the app ships with, before every merge that touches FPKit (CLAUDE.md says so too; `tests/tools/fpkit-gate.sh`
+runs it, on iOS 27.2 as well).
 `.github/scripts/fpkit-parts.sh` is the one place that names the classes and each part's runtime; it makes the parts
 from the groups, so no group runs on one runtime alone. Its own test and `fpkit-sim.py`'s (`.github/scripts/*-test.sh`,
 also run by hand: `bash .github/scripts/fpkit-parts-test.sh`) run first in every part. A named class that no longer

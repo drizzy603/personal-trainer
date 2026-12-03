@@ -805,3 +805,60 @@ simulator tools waits for plan task T24, after build 61's TestFlight build). Unt
 then it is a gate by hand: run it on an iOS 26.5 and an iOS 27.0 simulator after a
 change to the tab root, the Coach stack or the bar's look, and on the merged tree
 before an archive.
+
+## The gates
+
+```sh
+tests/tools/fpkit-gate.sh                     # fast steps, then iOS 26.5, 27.0 and 27.2
+RUNTIMES=27.2 tests/tools/fpkit-gate.sh       # one runtime (none: the fast steps only)
+tests/tools/fpkit-gate.sh --dry-run           # the phones, and what it would run
+tests/tools/web-gate.sh                       # five modes and UTC, golden, the comparison
+python3 tests/tools/gate-read.py --self-test  # the reader's own test
+```
+
+`tools/fpkit-gate.sh` is the gate before every merge that touches FPKit. It runs CI's
+three fast steps in the fpkit-ios job's order (each `.github/scripts/*-test.sh`,
+`fpkit-lint.sh`, `fpkit-parts.sh check`; a failure fails the gate and the later steps
+still run), builds FPKit for testing once (into
+`~/Library/Caches/FPKit/<checkout>/dd-fpkit`), then runs the whole suite on an iPhone
+17 Pro of iOS 26.5, 27.0 and 27.2, one runtime at a time, as CI does
+(`TEST_RUNNER_CI=true`, no parallel testing, 15 minutes a case, up to 20 when a case
+asks). Before each runtime it shuts every simulator down and waits while the 1-minute
+load is 8 or more (at most 15 minutes, then it says `NOT SETTLED` and starts anyway),
+and it waits while another xcodebuild names that phone. A runtime passes when
+xcodebuild exits 0 and its log has a passed case, no failed case and none past the
+allowance. The three take about 45 minutes (46 on 1 Dec). It holds `sim.lock` and
+keeps the Mac awake for the whole run, reads back every file git names first
+(iCloud's evicted files), puts Package.resolved back when it was unchanged at the
+start, and writes each step's log, `build.log`, `test-<runtime>.log` and `run.log` to
+`~/Library/Caches/FPKit/<checkout>/gates/fpkit/` (`GATE_OUT` names another folder).
+`RUNTIMES` picks the runtimes (MAJOR.MINOR words; `none`, the fast steps only), and
+`ONLY` adds xcodebuild words to each test run
+(`ONLY=-only-testing:FPUITests/ShellBridgeTabsTests` reruns a part). A runtime with
+no usable phone (no such runtime, or no iPhone 17 Pro on it that no watch is paired
+with and whose name does not start with FP-wrist) is `NOT RUN` with a `needs:` line,
+which names the runtime to install or the `xcrun simctl create` line that makes the
+phone; the other runtimes still run. The last line is `FPKIT GATE PASS on <sha>`
+(exit 0) only when every step and every runtime passed; a failure or a NOT RUN ends
+`FPKIT GATE FAIL on <sha>` (exit 1), and `--dry-run`, which only picks the phones and
+prints what it would run, exits 1 when a runtime would not run.
+
+`tools/web-gate.sh` runs the whole web suite six times, two at a time: classic with
+`STORE=shadow`, `FP_SHELL_INERT=1` with both together, `FP_SHELL_INERT=60` with
+`TZ=UTC` (STORE, FP_SHELL_INERT and SHARD unset first), then `tests/golden/check.sh`.
+Then it compares the runs: classic is the base, the other four modes must hold the
+same cases with the same results in every spec (in any order; a self-shelled spec an
+inert mode skipped is passed over), UTC the same number of cases and of FAILs, every
+run must exit 0, and HEAD and the tracked files must be the same at the end as at the
+start (an edit while it runs voids it: `the tree changed while the gate ran`). It
+takes about 45 minutes (42 on 2 Dec), no lock (no simulator), and keeps the Mac
+awake; its logs go to `~/Library/Caches/FPKit/<checkout>/gates/web/`. The last line
+is `WEB GATE PASS on <sha>` (exit 0) only when golden passed and the modes agree,
+else `WEB GATE FAIL on <sha>` (exit 1), after a `DIFFER <mode> <spec>` line for each
+spec that differs.
+
+`tools/gate-read.py` is the gates' one reader: `sim RUNTIME TYPE` picks the phone
+(the newest patch of that runtime, an available device of that type that no watch is
+paired with and whose name does not start with FP-wrist, the first by name), and
+`modes DIR` makes the comparison above. `python3 tests/tools/gate-read.py
+--self-test` holds both on made-up listings and logs (12 cases).
