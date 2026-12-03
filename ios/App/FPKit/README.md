@@ -305,7 +305,7 @@ file's last check (`status {refresh: true}`, About's "Check the switches now", f
 and two counters, the strays (selections made outside the funnel) and `leftAny` (ShellWebView's moves out of its
 window in any app state, H11; both 61 sheets list it as "Left its window in any state" (web 20261108-1)); `reset`
 also forgets the piece's decline. Build 63's status adds `features: [{name: 'stream', on, why?, canReset}]` (why `os`,
-`policy`, `crashes` or `unavailable`; `canReset` only for `crashes`), which About's Typing replies row reads; `reset
+`policy`, `crashes` or `unavailable`; `canReset` only for `crashes`), which About's Typing replies row reads (from build 64 `verdicts` lists a stream verdict too, so the SAFETY row counts it as held); `reset
 {screen: 'stream'}` clears a stream verdict, `reset {screen: 'coach'}` (About's Try again for the Coach) clears one too,
 both put the flag's `features` back for the scene's later documents, and under `os` or `unavailable` typing replies stay
 off whatever a reset clears: its log line says whether it cleared a verdict and that they stay off, and why.

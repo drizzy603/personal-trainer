@@ -135,8 +135,8 @@ public enum ScreenStatus {
     }
 
     /// - `binary`: this binary's screens; `gate`: ScreenGate for the page build being served, on the scene's root;
-    ///   `live`: the screens this document shows now (the link's); `book`: the breaker book (every crash verdict a
-    ///   screen holds is listed).
+    ///   `live`: the screens this document shows now (the link's); `book`: the breaker book (every crash verdict a screen
+    ///   of `binary` holds is listed, and from build 64 a stream verdict; no other piece's).
     /// - Build 61 (contract 10.5): `root`, the root built at scene connect; `fellBack`, the fallback this scene took, or
     ///   nil; `switches`, the shell's own device switches (`["tabs": false]` when the owner turned the bar off);
     ///   `policy`, the policy file's state, for its last fetch's time and result (nil when the host keeps none).
@@ -179,7 +179,7 @@ public enum ScreenStatus {
             }
             screens[s] = .object(o)
         }
-        let verdicts: [JSONValue] = book.disabled.filter { binary.contains($0.piece) }.map {
+        let verdicts: [JSONValue] = book.disabled.filter { binary.contains($0.piece) || $0.piece == StreamFeature.name }.map {
             ["piece": .string($0.piece), "shell": .string($0.shell), "page": .string($0.page), "why": .string($0.why), "at": ms($0.at)]
         }
         func count(_ c: ShellCounters.Count, _ launch: Int) -> JSONValue {

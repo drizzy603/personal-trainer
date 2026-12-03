@@ -72,6 +72,21 @@ final class ShellStatusTests: XCTestCase {
         XCTAssertEqual(status(book: book)["screens"]?["coach"]?["on"], true)
     }
 
+    /// Build 64 (S3): a held stream verdict is listed beside the screens' (About's SAFETY row counts it as held); a piece
+    /// that is neither a screen of the binary nor the stream feature (the store's, a model of no screen here) is not.
+    func testAStreamVerdictIsListedAndAPieceThatIsNoScreenIsNot() throws {
+        var book = BreakerBook()
+        book.recordStaleMarkers([CrashMarker(piece: .stream, pageBuild: "P1", shellBuild: "60"),
+                                 CrashMarker(piece: .store, pageBuild: "P1", shellBuild: "60"),
+                                 CrashMarker(piece: .model("settings"), pageBuild: "P1", shellBuild: "60")], at: t0)
+        let s = status(book: book)
+        let v = try XCTUnwrap(s["verdicts"]?.array)
+        XCTAssertEqual(v.count, 1, "the stream's alone: \(v)")
+        XCTAssertEqual(v.first?["piece"], "stream")
+        XCTAssertEqual(v.first?["why"], "crash marker: the app closed while reading a reply as it was typed")
+        XCTAssertEqual(s["screens"]?["coach"]?["on"], true, "a stream verdict turns no screen off")
+    }
+
     private func ms(_ d: Date) -> JSONValue { .number(d.timeIntervalSince1970 * 1000) }
 
     private func status61(book: BreakerBook = BreakerBook(), deviceOff: Set<String> = [], tabsRoot: Bool = false, os: Int = 27,
