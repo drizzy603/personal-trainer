@@ -103,6 +103,11 @@ final class ShellBridgeTabsTests: XCTestCase {
     nonisolated private static let all = ["coachHome", "coach", "tabs"]
     /// How much longer a bound on time is on CI (as ScreenHostTests).
     private static let slack: Double = ProcessInfo.processInfo.environment["CI"] == nil ? 1 : 10
+    /// How long a case waits for the shell's answer to a page message (`message`), times the CI factor: 30 s covers the
+    /// shell's own longest timer before an answer (a `status {refresh:true}` waits up to 10 s for the policy file,
+    /// `ShellBridge.refreshWait`), and times the CI factor it is 300 s, inside CI's 900 s a case. On 1 Dec, under a load
+    /// near 400 on an erased simulator, test06 waited 27 minutes in an unbounded `message` and the allowance did not end it.
+    private static let messageBound: Double = 30
 
     /// The stand-in page. `FPScreens.call` records `{name, args}` in `window.__got` and keeps the page's view of the
     /// selection (`__tab`, `__seq`: a `tabs.select` with a newer seq switches it, contract 4.3); it answers as
@@ -311,15 +316,37 @@ final class ShellBridgeTabsTests: XCTestCase {
         try await message(s, "hello", ["v": 1, "page": "P1", "screens": screens, "boot": boot]).get()
     }
 
-    private func message(_ s: TabsScene, _ method: String, _ options: [String: Any]) async -> Result<[String: Any], Error> {
-        await withCheckedContinuation { c in
-            s.bridge.pageMessage(method, options: options, webView: s.webView) { c.resume(returning: $0) }
-        }
+    /// The shell's answer to a page message, a bounded wait (`messageBound`, times the CI factor, polled by `until`): an
+    /// answer that never comes fails the case with `never: the shell's answer to <method>` and the waits' bracket, and
+    /// answers `WaitRanOut`, so `.get()` throws and the case ends as a wait that ran out. Never call it inside a wait's
+    /// condition: two polled waits at once share one watchdog.
+    private func message(_ s: TabsScene, _ method: String, _ options: [String: Any],
+                         file: StaticString = #filePath, line: UInt = #line) async -> Result<[String: Any], Error> {
+        if let answer = await answered(method, within: Self.messageBound, line: line, {
+            s.bridge.pageMessage(method, options: options, webView: s.webView, done: $0)
+        }) { return answer }
+        XCTFail(Self.unanswered(method) + (await silentPages()) + waitBracket, file: file, line: line)
+        return .failure(WaitRanOut())
     }
+
+    /// The answer `send` hands its completion, waited for by `until` for `seconds` (times the CI factor); nil when none
+    /// came in time (or the wait was cancelled), `lastWait` then holding the wait's record. An answer after the bound
+    /// fills a box nobody reads.
+    private func answered(_ method: String, within seconds: Double, line: UInt,
+                          _ send: (@escaping (Result<[String: Any], Error>) -> Void) -> Void) async -> Result<[String: Any], Error>? {
+        final class Box { var result: Result<[String: Any], Error>? }   // the main thread's alone
+        let box = Box()
+        send { box.result = $0 }
+        _ = try? await until(seconds, "the shell's answer to \(method)", line: line) { box.result != nil }
+        return box.result
+    }
+
+    /// The failure line's words for a shell answer that never came (`message`).
+    private static func unanswered(_ method: String) -> String { "never: the shell's answer to \(method)" }
 
     /// `sheets {open}`'s answered bar.
     private func sheets(_ s: TabsScene, open: Bool, file: StaticString = #filePath, line: UInt = #line) async throws -> [String: Int] {
-        let answer = try await message(s, "sheets", ["open": open]).get()
+        let answer = try await message(s, "sheets", ["open": open], file: file, line: line).get()
         return try XCTUnwrap(answer["bar"] as? [String: Int], "sheets' answer carries the bar", file: file, line: line)
     }
 
@@ -2876,6 +2903,28 @@ final class ShellBridgeTabsTests: XCTestCase {
         try await load(again)
         let reconnected = try await hello(again, boot: "c2")
         XCTAssertEqual(reconnected["doc"] as? Int, 1, "a second scene starts at 1")
+    }
+
+    /// T6: the shell's answer to a page message is a bounded wait. On 1 Dec, under a load near 400, test06 waited 27
+    /// minutes in an unbounded `message()` and the allowance did not end it. The answer that never comes runs in a task
+    /// of its own, watched with plain sleeps (never a second polled wait), so a `message()` without its bound fails here
+    /// instead of holding the case.
+    func test49AShellAnswerThatNeverComesEndsItsWaitAtItsBound() async throws {
+        @MainActor final class Box { var done = false; var got = false }
+        let box = Box(), bound = 0.5, t0 = Date()
+        Task { @MainActor in
+            box.got = await self.answered("selfTest", within: bound, line: #line) { _ in } != nil
+            box.done = true
+        }
+        let limit = bound * Self.slack + 10
+        while !box.done, Date().timeIntervalSince(t0) < limit { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertTrue(box.done, "message()'s wait is bounded: an answer that never comes ends it (watched \(limit) s)")
+        guard box.done else { return }
+        XCTAssertFalse(box.got, "no answer: nil")
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(t0), bound * Self.slack, "not before its bound")
+        XCTAssertEqual(lastWait?.passed, false, "the wait's record kept for the failure line")
+        XCTAssertTrue(waitBracket.hasPrefix(" [wall "), waitBracket)
+        XCTAssertEqual(Self.unanswered("selfTest"), "never: the shell's answer to selfTest")
     }
 
 }

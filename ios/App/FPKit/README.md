@@ -1025,7 +1025,10 @@ line. A capture never fails a case. `.github/scripts/annotate-xc.sh` makes a log
 ("poll silences", also for a run that passed: `--silences`), and `WaitDiagnosticsTests` (parts `rest` and `rest-26`;
 the notice leaves its silences out) holds the bracket's text, a wait whose main thread is held 9.5 s on purpose, which
 still passes and whose capture must name the function that held it, between polls, and one whose condition awaits 9 s,
-whose capture must say `in ok()`.
+whose capture must say `in ok()`. From build 64 the shell's answer to each page message a case sends (`message`) is
+such a wait too, 30 s times the CI factor: one that never comes fails its case with `never: the shell's answer to
+<method>` and the bracket (on 1 Dec, under a load near 400, test06 waited 27 minutes in an unbounded `message` and the
+allowance did not end it); test49 holds the bound, and no `message` may sit inside a wait's condition.
 
 `.build` (SwiftPM's build folder, or the link to it) is ignored by the root `.gitignore`. xcodebuild leaves
 an empty `.swiftpm/` folder here, which git does not see.
