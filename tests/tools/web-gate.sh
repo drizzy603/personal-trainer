@@ -20,7 +20,14 @@ gate_log "web gate on $SHA ($(git status --porcelain --untracked-files=no | wc -
 gate_awake
 gate_read_back tests/node_modules
 
-tree_state() { git rev-parse HEAD; git status --porcelain --untracked-files=no; }
+# tree_state: HEAD, the changed files, a hash of every change to a tracked file (an edit to a file already changed at
+# the start) and the untracked files with a hash of each (a new file): what an edit while the gate runs changes.
+tree_state() {
+  git rev-parse HEAD
+  git status --porcelain --untracked-files=no
+  echo "diff $(git diff HEAD --binary | shasum | cut -d' ' -f1)"
+  git ls-files -o --exclude-standard -z | xargs -0 shasum 2>/dev/null
+}
 tree_state > "$GATE_OUT/tree-start.txt"
 
 # run_mode <mode> [VAR=value...]: the whole suite in that mode, its exit code beside its log.
@@ -34,15 +41,17 @@ run_mode() {
   gate_log "$mode: exit $r in $(( (SECONDS - t0) / 60 )) min, PASS $(LC_ALL=C grep -c '^  PASS ' "$log" || true) FAIL $(LC_ALL=C grep -c '^  FAIL ' "$log" || true)"
 }
 
-run_mode classic &
-run_mode shadow STORE=shadow &
-wait
-run_mode inert1 FP_SHELL_INERT=1 &
-run_mode shadow-inert1 STORE=shadow FP_SHELL_INERT=1 &
-wait
-run_mode inert60 FP_SHELL_INERT=60 &
-run_mode utc TZ=UTC &
-wait
+# Each pair is waited for by its own PIDs: a bare `wait` would also wait for gate_awake's caffeinate, which ends only
+# when this script does.
+run_mode classic & p1=$!
+run_mode shadow STORE=shadow & p2=$!
+wait "$p1" "$p2"
+run_mode inert1 FP_SHELL_INERT=1 & p1=$!
+run_mode shadow-inert1 STORE=shadow FP_SHELL_INERT=1 & p2=$!
+wait "$p1" "$p2"
+run_mode inert60 FP_SHELL_INERT=60 & p1=$!
+run_mode utc TZ=UTC & p2=$!
+wait "$p1" "$p2"
 
 ./tests/golden/check.sh > "$GATE_OUT/golden.log" 2>&1
 golden=$?

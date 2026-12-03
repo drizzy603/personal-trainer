@@ -849,8 +849,10 @@ prints what it would run, exits 1 when a runtime would not run.
 Then it compares the runs: classic is the base, the other four modes must hold the
 same cases with the same results in every spec (in any order; a self-shelled spec an
 inert mode skipped is passed over), UTC the same number of cases and of FAILs, every
-run must exit 0, and HEAD and the tracked files must be the same at the end as at the
-start (an edit while it runs voids it: `the tree changed while the gate ran`). It
+run must exit 0, and HEAD, every change to a tracked file and every untracked file
+(each with a hash of its content) must be the same at the end as at the start, so an
+edit while it runs voids it even on a tree that started changed (`the tree changed
+while the gate ran`). It
 takes about 45 minutes (42 on 2 Dec), no lock (no simulator), and keeps the Mac
 awake; its logs go to `~/Library/Caches/FPKit/<checkout>/gates/web/`. The last line
 is `WEB GATE PASS on <sha>` (exit 0) only when golden passed and the modes agree,
