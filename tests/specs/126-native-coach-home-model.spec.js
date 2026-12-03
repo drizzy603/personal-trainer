@@ -9,7 +9,9 @@
 //   and under the native bar (tabsWeb), one screen in both, and every handler on it names a function the page has.
 //   hub-resume's page draws the setup chat over the hub: its model is held to the hub drawn from it. Rows appear
 //   exactly when the web shows them (Build My Programme without a programme, Clear Chat History with messages,
-//   Disconnect always; the starter link only without a programme) and Open Chat's sub has its three lines; resume is
+//   Disconnect always; the starter link only without a programme) and Open Chat's sub has its three lines (a reply in
+//   flight, no messages yet, and the exchanges with the preview, "30+ exchanges" at the history's cap of 60 messages:
+//   hub-capped, with hub-59 and hub-61 either side of it, build 64); resume is
 //   true with a key in setup and with a key, a reply in flight and the chat view, false for a reply in flight on the
 //   hub, with no key in setup (route connect) and in every page-built fixture but hub-resume.
 // - The builders have no side effects beside the hub line's memo (_hubLineMemo, a cache outside the snapshot): around

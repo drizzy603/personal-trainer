@@ -20,8 +20,8 @@ import Foundation
 //   A launch that finds it armed (a document never finished booting) runs without the facade, once
 //   (harmless in shadow: the next facade launch reconciles what WebKit took meanwhile).
 // - Build 61 (contract 10.1, 10.2): two short-section marker kinds, their windows milliseconds (`tabs` is written
-//   whatever the app's state; from build 64 a `model <screen>` section, as build 63's `stream` one, writes none when
-//   entered while the app is not active, S2): `tabs@<page> shell <n>` around the tab root's construction, each funnel
+//   whatever the app's state; from build 64 a `stream` or a `model <screen>` section entered while the app is not
+//   active writes no marker, S2): `tabs@<page> shell <n>` around the tab root's construction, each funnel
 //   run, each bar hide or show and the fallback (a verdict gives the classic root), and `model <screen>@<page>
 //   shell <n>` around each model's decode and apply (a verdict turns that piece off for the pair). Build 60
 //   reads neither (it lists `presenting.*.marker` only, and its line reader returns nil for them). And

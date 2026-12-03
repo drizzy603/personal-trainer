@@ -186,8 +186,9 @@ private struct TailRows: View {
 /// reply's PLAN CHANGES card away or add a day's divider over it, and the chat keeps the reply where it stood on screen
 /// across those (F3, `CoachChatView.keep`); a hold of the whole column would leave the room those rows took as blank
 /// space under the reply. The hold stands only under the look it was measured under (Under: the room's flavour, the
-/// text size and its scale, the column's width): after a change of room or text size (build 64, S4) the column holds
-/// nothing and records the new height at the next layout, the dots' room going with it.
+/// text size and its scale, the column's width): after a change of room or text size (build 64, S4) the column records
+/// the new look's height at its first layout under it and holds that in place of the old look's until the conversation's
+/// next change, so the room measured under the old look (the dots' among it) goes.
 struct ChatColumn: Layout {
     /// The look a height was measured under.
     struct Under: Equatable {
@@ -205,7 +206,8 @@ struct ChatColumn: Layout {
     }
 
     final class Box {
-        /// The height from the reply's top to the column's end at the last layout while not holding.
+        /// The height from the reply's top to the column's end at the last layout while not holding, or at the first
+        /// layout under a new look (`under`) while holding.
         var tracked: CGFloat = 0
         /// What `tracked` was measured under.
         var under: Under?

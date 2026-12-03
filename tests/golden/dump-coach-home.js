@@ -14,7 +14,8 @@
 // change when the page's models do. The coachHome files: the connect screen in both rooms (Lime with Larger Text off)
 // and with no programme (the starter link); the hub empty, with a conversation whose newest reply's 65th character is
 // an emoji (cut whole, its %% lines dropped), with a reply in flight, without a programme, and with setup persisted
-// (kt_intake seeded with no programme, so the page boots in setup: the one model with resume true). The tabs files:
+// (kt_intake seeded with no programme, so the page boots in setup: the one model with resume true), and at the
+// history's cap of 60 messages (hub-capped: "30+ exchanges", build 64). The tabs files:
 // both rooms. FPCoreTests decodes every one (CoachHomeModelTests, TabsModelTests; tests/golden/check.sh).
 // forward-compat.json, lone-surrogates.json and minimal.json are not the page's: ios/App/FPKit/Tools/
 // coach-home-fixtures.js and tabs-fixtures.js write those by hand. Nothing here writes under Fixtures/coach: the
