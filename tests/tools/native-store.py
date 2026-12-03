@@ -826,8 +826,8 @@ def _prefs_path(sim):
 # writes what it holds as it exits, but on 3 Dec (iOS 27.0) one exited in 2 ms writing nothing ("exited due to exit(0)"),
 # the plist kept the device switch an earlier launch had turned off, and every later launch ran without the facade.
 # _prefs_defaults, _prefs_on_disk, _read_prefs and _write_prefs mirror probe-selftest.py's prefs_defaults, prefs_on_disk,
-# read_shell_prefs and put_back_shell_prefs, with the same claims; they are copies, not shared, so that tool (whose gate
-# steps pass) stays as it is: a change to one side belongs on the other.
+# read_shell_prefs and put_back_shell_prefs, with the same claims, plus 3 Dec's 10 s measure on iOS 27.0; they are
+# copies, not shared, so that tool (whose gate steps pass) stays as it is: a change to one side belongs on the other.
 # SWITCH is Storage's Native copy switch (StoreAttach's device switch, a bool: absent or false = on), which _scene_room
 # turns off and on again (-fpStoreSwitch): ShellAside reads it with the shell's copies and puts it back as found.
 SWITCH = 'fp.store.off'
@@ -948,20 +948,24 @@ class ShellAside:
         if self.found is not None:
             try:
                 _write_prefs(self.sim, {k: self.found[k] for k in SHELL_PREFS})
-                now = _read_prefs(self.sim, SHELL_PREFS + (SWITCH,))
+                now = _read_prefs(self.sim, SHELL_PREFS)
                 left += sorted(k for k in SHELL_PREFS if now.get(k) != self.found.get(k))
-                # The Native copy switch the room turns off and on again (-fpStoreSwitch), as the gate reads it (absent: on).
-                # One that differs fails [scene] by name and is put back as found, so that the scenarios after it ([ota],
-                # [wiped], [storage]) still run with the switch the phone had.
-                if bool(now.get(SWITCH)) != bool(self.found.get(SWITCH)):
+            except Exception as e:  # noqa: BLE001
+                left.append('the copies: %r' % e)
+            # The Native copy switch the room turns off and on again (-fpStoreSwitch), as the gate reads it (absent: on),
+            # tried even when the copies failed. One that differs fails [scene] by name and is put back as found, so that
+            # the scenarios after it ([ota], [wiped], [storage]) still run with the switch the phone had.
+            try:
+                sw = _read_prefs(self.sim, (SWITCH,)).get(SWITCH)
+                if bool(sw) != bool(self.found.get(SWITCH)):
                     was = self.found.get(SWITCH)
                     try:
                         held = 'held' if _put_switch(self.sim, was) else 'did not hold'
                     except Exception as e:  # noqa: BLE001
                         held = 'failed (%r)' % e
-                    left.append('%s %r, found %r (put back as found through cfprefsd: %s)' % (SWITCH, now.get(SWITCH), was, held))
+                    left.append('%s %r, found %r (put back as found through cfprefsd: %s)' % (SWITCH, sw, was, held))
             except Exception as e:  # noqa: BLE001
-                left.append('the copies: %r' % e)
+                left.append('%s: %r' % (SWITCH, e))
         if left:
             left.append('what was found is kept in %s' % self.tmp)
         else:
@@ -1155,7 +1159,8 @@ def _scene_room(c, s):
                 % (was if was is not None else 'none'), r.get('now') == was and shell_root(ev, 'first room').get('firstRoom') == 'dark',
                 {'now': r.get('now'), 'firstRoom': shell_root(ev, 'first room').get('firstRoom')})
     # The app's own write of the switch (-fpStoreSwitch on), as the next launch reads it: through the daemon (the app
-    # ended), not from the app's report. A failure here says the app's write never reached cfprefsd (store-diag's H7).
+    # ended), not from the app's report. A failure on its value is evidence that the app's write never reached cfprefsd
+    # (store-diag's H7); a read that fails is named in the line.
     try:
         sw, err = _read_prefs(c.sim, (SWITCH,)).get(SWITCH), ''
     except Exception as e:  # noqa: BLE001
