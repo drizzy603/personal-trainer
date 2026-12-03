@@ -925,6 +925,82 @@ final class StreamTransportTests: XCTestCase {
         checkNoKey()
     }
 
+    /// Build 64 (S1, transport-2): a stream that reached message_stop lands as its message (one done 200, its words never
+    /// taken back) whatever ends the connection after it; only the message is taken, never D3's re-issue.
+    func testAStreamThatReachedMessageStopLandsWhateverEndsTheConnection() async throws {
+        let t = transport()
+        // (1) the connection lost after message_stop: the message, not incomplete
+        let f01 = try sse("F01")
+        StreamStub.reset([.sse(f01, chunk: 40, end: .fail(.networkConnectionLost))])
+        start(t, try call())
+        guard case .done(_, 200, _, let body) = try await final() else { return XCTFail("(1): \(answers.map(\.summary))") }
+        XCTAssertEqual(try JSONText.parse(body), try fixture("F01")["message"])
+        XCTAssertFalse(lives().contains([]), "(1): the words never taken back")
+        XCTAssertTrue(lines.first?.contains("outcome message (after incomplete: ") == true, lines.first ?? "")
+        XCTAssertEqual(StreamStub.requests.count, 1)
+        XCTAssertEqual(backgroundEnded, [7])
+        // (1b) lost while the app was away, reported after it came back: the message, not background
+        var dropped = StreamStub.Reply()
+        dropped.chunks = [(0, Data(f01.utf8))]
+        dropped.end = .fail(.networkConnectionLost)
+        dropped.endAfter = 0.6
+        StreamStub.reset([dropped])
+        answers = []
+        lines = []
+        backgroundEnded = []
+        expired = nil
+        start(t, try call())
+        try await firstLive()
+        leaveAndComeBack()
+        guard case .done(_, 200, _, let b1b) = try await final() else { return XCTFail("(1b): \(answers.map(\.summary))") }
+        XCTAssertEqual(try JSONText.parse(b1b), try fixture("F01")["message"])
+        XCTAssertFalse(lives().contains([]), "(1b): the words never taken back")
+        // (2) the total timer after message_stop: the message, not timeout
+        StreamStub.reset([.sse(f01, end: .hang)])
+        answers = []
+        lines = []
+        backgroundEnded = []
+        expired = nil
+        start(t, try call(totalMs: 700))
+        guard case .done(_, 200, _, let b2) = try await final() else { return XCTFail("(2): \(answers.map(\.summary))") }
+        XCTAssertEqual(try JSONText.parse(b2), try fixture("F01")["message"])
+        XCTAssertTrue(lines.first?.contains("outcome message (after timeout: total 700 ms)") == true, lines.first ?? "")
+        // (3) the background task's expiry after message_stop: the message, not background
+        StreamStub.reset([.sse(f01, end: .hang)])
+        answers = []
+        lines = []
+        backgroundEnded = []
+        expired = nil
+        start(t, try call())
+        try await firstLive()
+        try XCTUnwrap(expired)()
+        guard case .done(_, 200, _, let b3) = try await final() else { return XCTFail("(3): \(answers.map(\.summary))") }
+        XCTAssertEqual(try JSONText.parse(b3), try fixture("F01")["message"])
+        XCTAssertTrue(lines.first?.contains("outcome message (after background: background time ran out after the response began)") == true,
+                      lines.first ?? "")
+        XCTAssertEqual(backgroundEnded, [7])
+        // (4) a refusal after output (F47) that reached message_stop, then a lost connection: incomplete, and no re-issue
+        StreamStub.reset([.sse(try sse("F47"), end: .fail(.networkConnectionLost))])
+        answers = []
+        lines = []
+        backgroundEnded = []
+        expired = nil
+        start(t, try call())
+        guard case .fail(_, .incomplete, nil) = try await final() else { return XCTFail("(4): \(answers.map(\.summary))") }
+        XCTAssertEqual(StreamStub.requests.count, 1, "(4): no re-issue went")
+        XCTAssertEqual(lives().last, [], "(4): the live text taken back")
+        // (5) message_stop with no blank line after it (F09), then a lost connection: the message
+        StreamStub.reset([.sse(try sse("F09"), end: .fail(.networkConnectionLost))])
+        answers = []
+        lines = []
+        backgroundEnded = []
+        expired = nil
+        start(t, try call())
+        guard case .done(_, 200, _, let b5) = try await final() else { return XCTFail("(5): \(answers.map(\.summary))") }
+        XCTAssertEqual(try JSONText.parse(b5), try fixture("F09")["message"])
+        checkNoKey()
+    }
+
     /// F-B (N-R2): an attempt that fails after the app was in the background during it, with nothing since the app came
     /// back, ends `background` (never `incomplete`, `network` or `idle`); one whose stream went on after the return fails
     /// as the network says.

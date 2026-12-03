@@ -418,6 +418,13 @@ fixture('F52-cancel-mid-stream', 'Stop mid-stream: nothing is decided by the byt
         'delivers nothing more)', 'wire-rules F4', 'pending', f52, prefix=len(sse(*basic[:4]).encode()), texts=['Hello'])
 fixture('F53-after-stop-ignored', 'anything after message_stop is ignored (an error event included)', 'TS-beta:545',
         'message', sse(*basic) + ev('error', over), message=basic_msg, texts=['Hello!'])
+fixture('F53b-after-stop-not-utf8', 'a line that is not UTF-8 after message_stop: the message stands (build 64, S1)',
+        'FIXES-DESIGN S1', 'message', sseBase64=base64.b64encode(sse(*basic).encode() + b'data: \xc3\x28\n\n').decode(),
+        message=basic_msg, texts=['Hello!'])
+fixture('F53c-error-then-not-utf8', 'an error event, then a line that is not UTF-8 in the same read: the error stands '
+        '(build 64, S1)', 'FIXES-DESIGN S1', 'apiError',
+        sseBase64=base64.b64encode(sse(*basic[:4]).encode() + ev('error', over).encode() + b'data: \xc3\x28\n\n').decode(),
+        errorStatus=529, errorBody=dumps(over), texts=['Hello'])
 
 # ── A block that message_stop leaves open (DESIGN section 8, F-A; the real API's max_tokens cut, recorded-13) ─────────
 # The API ended a max_tokens cut inside a tool input with message_delta + message_stop and NO content_block_stop for the

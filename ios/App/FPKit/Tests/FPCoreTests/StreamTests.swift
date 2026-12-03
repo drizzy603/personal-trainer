@@ -104,8 +104,9 @@ struct StreamFixture {
 final class StreamFixtureTests: XCTestCase {
     func testTheFixturesAreTheGeneratorsAndCoverWireRulesL() throws {
         let names = Set(try StreamFixture.all().map(\.name))
-        // F01-F52 (wire-rules L), F53, F54-F61 (DESIGN section 8, F-A), F62-F63 (D3: thinking is output, core-1) and the
-        // six content-type rows (DESIGN section 3)
+        // F01-F52 (wire-rules L), F53, F53b-F53c (build 64, S1: a line that is not UTF-8 after message_stop or after an
+        // error event), F54-F61 (DESIGN section 8, F-A), F62-F63 (D3: thinking is output, core-1) and the six content-type
+        // rows (DESIGN section 3)
         for n in 1 ... 63 {
             let id = String(format: "F%02d", n)
             XCTAssertTrue(names.contains { $0.hasPrefix(id + "-") }, "no fixture for \(id)")
@@ -116,7 +117,7 @@ final class StreamFixtureTests: XCTestCase {
         for id in ["01", "02", "04", "09", "13"] {
             XCTAssertTrue(names.contains { $0.hasPrefix("recorded-" + id + "-") }, "no recorded fixture \(id)")
         }
-        XCTAssertEqual(try StreamFixture.all().count, 81)
+        XCTAssertEqual(try StreamFixture.all().count, 83)
         for f in try StreamFixture.all() where f.name.hasPrefix("recorded-") {
             XCTAssertEqual(f.recorded?.reduce(0, +), f.bytes.count, "\(f.name): its recorded chunk sizes cut its bytes")
             XCTAssertEqual(f.contentType, "text/event-stream; charset=utf-8", f.name)
@@ -180,6 +181,29 @@ final class StreamFixtureTests: XCTestCase {
         var r = StreamReader(status: 200, contentType: "text/event-stream")
         r.feed(f.bytes[0 ..< prefix])
         XCTAssertEqual(r.texts, f.json["texts"]?.array?.compactMap(\.string))
+    }
+
+    /// Build 64 (S1, core-2): once the stream reached message_stop nothing read after it unmakes the message: a line that is
+    /// not UTF-8, or a body past 32 MiB; before message_stop the same line still fails the stream (F11's rule).
+    func testNothingReadAfterMessageStopUnmakesTheMessage() throws {
+        let f = try XCTUnwrap(try StreamFixture.all().first { $0.name.hasPrefix("F01-") })
+        let bad: [UInt8] = Array("data: ".utf8) + [0xC3, 0x28, 0x0A]
+        var r = StreamReader(status: 200, contentType: "text/event-stream")
+        r.feed(f.bytes)
+        r.feed(bad)
+        XCTAssertNil(r.early, "nothing after message_stop decides")
+        guard case .message(let body) = r.finish() else { return XCTFail("a bad line after message_stop") }
+        XCTAssertEqual(try JSONText.parse(utf8: Data(body)), f.json["message"])
+        var big = StreamReader(status: 200, contentType: "text/event-stream")
+        big.feed(f.bytes)
+        big.feed([UInt8](repeating: 0x20, count: StreamReader.maxBytes))
+        XCTAssertNil(big.early)
+        guard case .message = big.finish() else { return XCTFail("32 MiB after message_stop") }
+        let stop = try XCTUnwrap(String(decoding: f.bytes, as: UTF8.self).range(of: "event: message_stop"))
+        var cut = StreamReader(status: 200, contentType: "text/event-stream")
+        cut.feed(f.bytes[0 ..< String(decoding: f.bytes, as: UTF8.self)[..<stop.lowerBound].utf8.count])
+        cut.feed(bad)
+        XCTAssertEqual(cut.early, .incomplete("a line that is not UTF-8"), "before message_stop it still counts")
     }
 
     private func check(_ f: StreamFixture, _ outcome: StreamOutcome, _ texts: [String], _ e: JSONValue) throws {

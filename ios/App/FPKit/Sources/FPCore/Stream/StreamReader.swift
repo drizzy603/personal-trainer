@@ -55,9 +55,10 @@ public struct StreamReader: Sendable {
         kind = .asIs
     }
 
-    /// A chunk of the body.
+    /// A chunk of the body. Once the stream reached message_stop nothing more is read (build 64, S1): no byte counted, no
+    /// line decoded.
     public mutating func feed<C: Collection>(_ chunk: C) where C.Element == UInt8 {
-        guard early == nil else { return }
+        guard early == nil, assembler.phase != .stopped else { return }
         bytes += chunk.count
         guard bytes <= Self.maxBytes else {
             overflow = true
@@ -74,12 +75,16 @@ public struct StreamReader: Sendable {
         }
     }
 
-    /// Decided before the body's end: the transport stops reading at once.
+    /// Decided before the body's end: the transport stops reading at once. Nothing once the stream reached message_stop
+    /// (its end decides), and a decision already taken (an error event, D3) outranks a bad line after it in the same read
+    /// (build 64, S1).
     public var early: StreamOutcome? {
+        if assembler.phase == .stopped { return nil }
         if overflow { return .incomplete("over \(Self.maxBytes) bytes") }
         guard kind == .stream else { return nil }
+        if let d = assembler.decided { return Self.outcome(d) }
         if let f = decoder.failure { return .incomplete(f == .invalidUTF8 ? "a line that is not UTF-8" : "a line too long") }
-        return assembler.decided.map(Self.outcome)
+        return nil
     }
 
     /// The body ended (the connection finished cleanly).
@@ -90,7 +95,7 @@ public struct StreamReader: Sendable {
             return .asIs(status: status, body: body)
         case .stream:
             for e in decoder.finish() { assembler.take(e) }
-            if let f = decoder.failure { return .incomplete(f == .invalidUTF8 ? "a line that is not UTF-8" : "a line too long") }
+            if assembler.phase != .stopped, let f = decoder.failure { return .incomplete(f == .invalidUTF8 ? "a line that is not UTF-8" : "a line too long") }
             return Self.outcome(assembler.end())
         }
     }

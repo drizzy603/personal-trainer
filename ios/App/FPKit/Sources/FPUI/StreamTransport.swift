@@ -66,7 +66,9 @@ public final class NoTransport: CoachTransport {
 ///   `idle` or `timeout` (round C, C-N2): the page never counts it toward its latch, so leaving the app during a reply
 ///   never turns typing replies off. Bytes that arrive while the app is still in the background do not clear it (C-N1):
 ///   only a response or a byte after the return does. A total bound reached with the app active throughout stays
-///   `timeout`.
+///   `timeout`. A stream that reached `message_stop` is never failed (build 64, S1): a background expiry, a failure
+///   (whatever ended the connection, after time in the background too) or the total timer after it hands the message on
+///   as a 200 `done` (never D3's re-issue), its log line saying what ended it.
 /// - While the app is not active, live answers are held (N-R5): none goes into a web view that may be suspended; the
 ///   newest text goes at the return to active, or just before a reassembled message's final answer.
 /// - Synchronous work runs inside the caller's `mark` (ShellBridge's `stream` short section): each chunk's decode and
@@ -346,7 +348,10 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
         task = nil
         if let error {
             let code = (error as? URLError)?.code
-            return fail(code == .timedOut ? .idle : (responseBegan ? .incomplete : .network), "\(code.map { "\($0.rawValue)" } ?? "error")")
+            let reason: CoachFetchAnswer.Reason = code == .timedOut ? .idle : (responseBegan ? .incomplete : .network)
+            let why = "\(code.map { "\($0.rawValue)" } ?? "error")"
+            if let m = stoppedMessage() { return decide(m, after: reason.rawValue + ": " + why) }
+            return fail(reason, why)
         }
         guard reader != nil else { return fail(.network, "no response") }
         var outcome: StreamOutcome?
@@ -427,7 +432,8 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
 
     // MARK: The end
 
-    private func decide(_ o: StreamOutcome) {
+    /// `after`: what ended the connection after message_stop (`stoppedMessage`), for the log line.
+    private func decide(_ o: StreamOutcome, after: String? = nil) {
         switch o {
         case .asIs(let status, let body):
             done(status, handed, body, o)
@@ -437,7 +443,8 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
             var h = ["content-type": "application/json"]
             h["request-id"] = handed["request-id"]
             let a = reader?.assembler
-            let notes = [a.map(\.repaired).flatMap { $0 > 0 ? "repaired \($0)" : nil }, a.map(\.closed).flatMap { $0 > 0 ? "closed \($0)" : nil }]
+            let notes = [a.map(\.repaired).flatMap { $0 > 0 ? "repaired \($0)" : nil }, a.map(\.closed).flatMap { $0 > 0 ? "closed \($0)" : nil },
+                         after.map { "after " + $0 }]
                 .compactMap { $0 }
             done(200, h, body, o, notes.isEmpty ? nil : notes.joined(separator: ", "))
         case .apiError(let status, let body):
@@ -482,21 +489,38 @@ final class StreamAttempt: NSObject, URLSessionDataDelegate {
     /// failure an attempt can come to by itself (`cancelled` answers nothing, `refused` comes before any request).
     static let awayReasons: Set<CoachFetchAnswer.Reason> = [.network, .incomplete, .idle, .timeout]
 
+    /// Build 64 (S1): the stream's message when what was read reached message_stop (the reader's end is a message), for an
+    /// error, the total timer or the background task's expiry to hand on instead of failing. Nil for D3's re-issue (handed
+    /// as it comes), for no response, and for any end but a message (a re-issue, an error event, a body handed as it is,
+    /// an incomplete stream): the caller fails as before.
+    private func stoppedMessage() -> StreamOutcome? {
+        guard !whole, reader != nil else { return nil }
+        var outcome: StreamOutcome?
+        mark { outcome = self.reader?.finish() }
+        guard case .message = outcome else { return nil }
+        return outcome
+    }
+
     private func totalRanOut() {
         guard answer != nil else { return }
         let t = task
         task = nil
         t?.cancel()
-        fail(.timeout, "total \(call.totalMs) ms")
+        let why = "total \(call.totalMs) ms"
+        if let m = stoppedMessage() { return decide(m, after: CoachFetchAnswer.Reason.timeout.rawValue + ": " + why) }
+        fail(.timeout, why)
     }
 
-    /// F-B: the background task ran out, before or after a response began: `background`.
+    /// F-B: the background task ran out, before or after a response began: `background` (build 64, S1: unless the stream
+    /// reached message_stop, then its message).
     private func backgroundExpired() {
         guard answer != nil else { return }
         let t = task
         task = nil
         t?.cancel()
-        fail(.background, "background time ran out" + (responseBegan ? " after the response began" : " before any response"))
+        let why = "background time ran out" + (responseBegan ? " after the response began" : " before any response")
+        if let m = stoppedMessage() { return decide(m, after: CoachFetchAnswer.Reason.background.rawValue + ": " + why) }
+        fail(.background, why)
     }
 
     private func finish(_ a: CoachFetchAnswer, _ word: String) {

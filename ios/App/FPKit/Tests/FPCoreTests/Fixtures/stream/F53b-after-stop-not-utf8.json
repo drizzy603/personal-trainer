@@ -1,0 +1,29 @@
+{
+ "about": "a line that is not UTF-8 after message_stop: the message stands (build 64, S1)",
+ "cite": "FIXES-DESIGN S1",
+ "status": 200,
+ "contentType": "text/event-stream",
+ "outcome": "message",
+ "sseBase64": "ZXZlbnQ6IG1lc3NhZ2Vfc3RhcnQKZGF0YTogeyJ0eXBlIjogIm1lc3NhZ2Vfc3RhcnQiLCAibWVzc2FnZSI6IHsiaWQiOiAibXNnXzFuWmRMMjl4eDVNVUExeUFEeUhURXNuUjh1dXZHenN6eVkiLCAidHlwZSI6ICJtZXNzYWdlIiwgInJvbGUiOiAiYXNzaXN0YW50IiwgImNvbnRlbnQiOiBbXSwgIm1vZGVsIjogImNsYXVkZS1zb25uZXQtNS01IiwgInN0b3BfcmVhc29uIjogbnVsbCwgInN0b3Bfc2VxdWVuY2UiOiBudWxsLCAidXNhZ2UiOiB7ImlucHV0X3Rva2VucyI6IDI1LCAib3V0cHV0X3Rva2VucyI6IDF9fX0KCmV2ZW50OiBwaW5nCmRhdGE6IHsidHlwZSI6ICJwaW5nIn0KCmV2ZW50OiBjb250ZW50X2Jsb2NrX3N0YXJ0CmRhdGE6IHsidHlwZSI6ICJjb250ZW50X2Jsb2NrX3N0YXJ0IiwgImluZGV4IjogMCwgImNvbnRlbnRfYmxvY2siOiB7InR5cGUiOiAidGV4dCIsICJ0ZXh0IjogIiJ9fQoKZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjogImNvbnRlbnRfYmxvY2tfZGVsdGEiLCAiaW5kZXgiOiAwLCAiZGVsdGEiOiB7InR5cGUiOiAidGV4dF9kZWx0YSIsICJ0ZXh0IjogIkhlbGxvIn19CgpldmVudDogY29udGVudF9ibG9ja19kZWx0YQpkYXRhOiB7InR5cGUiOiAiY29udGVudF9ibG9ja19kZWx0YSIsICJpbmRleCI6IDAsICJkZWx0YSI6IHsidHlwZSI6ICJ0ZXh0X2RlbHRhIiwgInRleHQiOiAiISJ9fQoKZXZlbnQ6IGNvbnRlbnRfYmxvY2tfc3RvcApkYXRhOiB7InR5cGUiOiAiY29udGVudF9ibG9ja19zdG9wIiwgImluZGV4IjogMH0KCmV2ZW50OiBtZXNzYWdlX2RlbHRhCmRhdGE6IHsidHlwZSI6ICJtZXNzYWdlX2RlbHRhIiwgImRlbHRhIjogeyJzdG9wX3JlYXNvbiI6ICJlbmRfdHVybiIsICJzdG9wX3NlcXVlbmNlIjogbnVsbH0sICJ1c2FnZSI6IHsib3V0cHV0X3Rva2VucyI6IDE1fX0KCmV2ZW50OiBtZXNzYWdlX3N0b3AKZGF0YTogeyJ0eXBlIjogIm1lc3NhZ2Vfc3RvcCJ9CgpkYXRhOiDDKAoK",
+ "message": {
+  "id": "msg_1nZdL29xx5MUA1yADyHTEsnR8uuvGzszyY",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "Hello!"
+   }
+  ],
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 25,
+   "output_tokens": 15
+  }
+ },
+ "texts": [
+  "Hello!"
+ ]
+}
