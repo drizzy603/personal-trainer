@@ -105,6 +105,7 @@ final class StreamBridgeTests: XCTestCase {
         b.osMajor = { 27 }
         if !noTransport { b.environment.coachTransport = transport ?? ScriptedTransport() }
         b.environment.policy = policy
+        b.appActive = { true }
         return b
     }
 
@@ -345,6 +346,40 @@ final class StreamBridgeTests: XCTestCase {
         b.section("stream") { inside = (try? Data(contentsOf: url))?.last }
         XCTAssertEqual(inside, SectionMarker.inside)
         XCTAssertEqual(String(decoding: try Data(contentsOf: url), as: UTF8.self), "stream@P1 shell 63\n0")
+    }
+
+    /// Build 64 (S2): a `stream` section and every `model <screen>` section entered while the app is not active write no
+    /// marker, inside or after (a swipe-away mid-reply is no crash); entered while active they hold 1 as before; a section
+    /// skipped inside one that entered leaves the outer one's byte alone; `tabs` is written in any state.
+    func testASectionEnteredWhileTheAppIsNotActiveWritesNoMarkerButTabsDoes() throws {
+        let b = bridge63()
+        install(b)
+        let binding = try XCTUnwrap(b.binding)
+        func byte(_ name: String) -> UInt8? { (try? Data(contentsOf: folder.appendingPathComponent(name)))?.last }
+        let files = ["stream": "section.stream.marker", "coach": "model.coach.marker", "coachHome": "model.coachHome.marker", "tabs": "model.tabs.marker"]
+        func run() -> [String: UInt8?] {
+            var seen: [String: UInt8?] = [:]
+            b.section("stream") { seen["stream"] = byte(files["stream"]!) }
+            for s in ["coach", "coachHome", "tabs"] { b.modelSection(s, binding) { seen[s] = byte(files[s]!) } }
+            return seen
+        }
+        b.appActive = { false }
+        XCTAssertEqual(run(), ["stream": nil, "coach": nil, "coachHome": nil, "tabs": nil], "no marker inside")
+        for f in files.values { XCTAssertNil(byte(f), "\(f): none left") }
+        var tabs: UInt8?
+        b.section("tabs") { tabs = byte("section.tabs.marker") }
+        XCTAssertEqual(tabs, SectionMarker.inside, "the tab root's section is written in any state")
+        b.appActive = { true }
+        XCTAssertEqual(run(), ["stream": SectionMarker.inside, "coach": SectionMarker.inside, "coachHome": SectionMarker.inside, "tabs": SectionMarker.inside])
+        for f in files.values { XCTAssertEqual(byte(f), SectionMarker.outside, "\(f): out again") }
+        var outer: UInt8?
+        b.section("stream") {
+            b.appActive = { false }
+            b.section("stream") {}
+            outer = byte("section.stream.marker")
+        }
+        XCTAssertEqual(outer, SectionMarker.inside, "the skipped inner section left the outer one's byte at 1")
+        XCTAssertEqual(byte("section.stream.marker"), SectionMarker.outside)
     }
 
     /// DESIGN D8: a policyChanged that turns `screens.stream` off adds a document-start script that drops the flag's

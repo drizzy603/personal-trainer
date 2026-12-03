@@ -27,7 +27,8 @@ import FPCore
 /// - **Crash markers.** ScreenHost keeps `presenting <screen>@<page> shell <shell>` on disk while a screen is up and
 ///   the app is active; the next launch finds a marker only after a death on screen, records the verdict (that screen
 ///   is off for that shell and page build: the page shows its web screen) and removes the file, so it acts once.
-///   Build 61 adds the short sections (SectionMarker, contract 10.2), written whatever the app's state: `section(_:_:)`
+///   Build 61 adds the short sections (SectionMarker, contract 10.2), written whatever the app's state, except that from
+///   build 64 a `stream` or `model <screen>` section entered while the app is not active writes none (S2): `section(_:_:)`
 ///   around the tab root's construction and its own sections (`tabs@<page> shell <n>`: a verdict gives the classic
 ///   root), and every model's decode and apply inside `model <screen>@<page> shell <n>` (a verdict turns that piece off
 ///   for the pair). The launch reads and removes them with the screen markers.
@@ -1662,8 +1663,11 @@ public final class ShellBridge: NSObject {
     /// 61: the tab root's construction in SceneDelegate's synchronous build (H9: from RootTabController's init to the end
     /// of its first layout pass, never until its first viewDidAppear, which a scene connected in the background can wait
     /// long for) and the root's own sections (H7). A death inside gives the classic root at the next launch for this
-    /// shell and page build. Written whatever the app's state.
+    /// shell and page build. `tabs` is written whatever the app's state; a `stream` section entered while the app is not
+    /// active writes no marker (build 64, S2), as `modelSection` writes none then.
     public func section<T>(_ kind: String, _ body: () throws -> T) rethrows -> T {
+        // Build 64, S2: decided at the enter, so its leave matches (the body is synchronous on the main thread).
+        if kind == StreamFeature.name && !appActive() { return try body() }
         section(kind, entering: true)
         defer { section(kind, entering: false) }
         return try body()
@@ -1692,6 +1696,8 @@ public final class ShellBridge: NSObject {
     /// `body` as a model's decode and apply for `screen`, inside `model <screen>@<page> shell <n>` (contract 3.7, 10.2):
     /// every decoder of the binary's screens runs in one (H7's TabsModel and H10's CoachHomeModel too; N writes none).
     func modelSection<T>(_ screen: String, _ b: Binding, _ body: () throws -> T) rethrows -> T {
+        // Build 64, S2: no marker for a model applied while the app is not active, decided at the enter (synchronous body).
+        guard appActive() else { return try body() }
         let piece = CrashMarker.Piece.model(screen)
         mark(piece, page: b.link.pageBuild ?? b.pageBuild, entering: true)
         defer { mark(piece, page: nil, entering: false) }

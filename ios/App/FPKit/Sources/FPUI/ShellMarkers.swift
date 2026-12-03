@@ -18,8 +18,11 @@ import FPCore
 /// The store marker's pattern (FPHost StoreMarker; FPUI cannot import FPHost): the marker line, a newline and one state
 /// byte, `1` inside a section and `0` outside, flipped by one `pwrite` each way on a descriptor kept open for the launch,
 /// so a process that dies inside a section leaves `1` behind. Nested sections of one kind hold the byte until the last
-/// one ends. A new page build rewrites the line between sections, never inside one. Written whatever the app's state:
-/// the windows are milliseconds, so a background kill inside one is not a realistic false verdict.
+/// one ends. A new page build rewrites the line between sections, never inside one. `tabs` is written whatever the app's
+/// state (a few short windows a launch). From build 64 a `stream` or `model <screen>` section entered while the app is
+/// not active writes nothing (ShellBridge decides at the enter): the stream runs once a chunk in the background and the
+/// app switcher, where a swipe-away or an ordinary kill inside one read as a crash; a real crash there is caught once
+/// the app is in use.
 ///
 /// Build 60 lists only `presenting.*.marker` files and its line reader returns nil for these lines, so it never reads
 /// them. A file left at `0`, or one whose line does not read as its own kind, is no verdict.

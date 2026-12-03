@@ -61,7 +61,9 @@ final class ShellBridgeTests: XCTestCase {
 
     /// Build 61's: coach, coachHome and tabs.
     private func bridge61() -> ShellBridge {
-        ShellBridge(defaults: defaults, folder: folder, shellBuild: "61", linkConfig: Self.patient)
+        let b = ShellBridge(defaults: defaults, folder: folder, shellBuild: "61", linkConfig: Self.patient)
+        b.appActive = { true }
+        return b
     }
 
     /// How long a stand-in page gets to load. The wait ends when the page is up, so the length costs a passing run
