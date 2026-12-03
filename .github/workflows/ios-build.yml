@@ -141,13 +141,14 @@ jobs:
   # check (below).
   #
   # Toolchains and runtimes. The whole suite runs on two runtimes, every part on an iPhone 17 Pro, the model of every
-  # local run (.github/scripts/fpkit-sim.py makes one when the runtime has none). renders, tabs, stack and rest run on
-  # xcode-27, built by Xcode 27.1 (XCODE_SHIP), on iOS 27.0, the runtime the Mac's gates run. The image also has iOS
-  # 27.1, which no gate has run: fpkit-sim.py takes exactly the runtime a part names and says which newer one it left
-  # out, and 27.1 parts come once the Mac has run the four groups there. The tab root and the native Coach tab support
-  # iOS 26 and later (delta 14), FPKit iOS 17 and later, and xcode-27 has no iOS 26 runtime, so renders-26, tabs-26,
-  # stack-26 and rest-26 run the same four groups on macos-26's newest iOS 26.x, 26.5, built by Xcode 26.6 (26.0 to
-  # 26.4 run in no part). A 26 part tests iOS 26.5's own UIKit, SwiftUI and WebKit and its linked-on-or-after checks
+  # local run (.github/scripts/fpkit-sim.py makes one when the runtime has none). renders, tabs, stack, live and rest
+  # run on xcode-27, built by Xcode 27.1 (XCODE_SHIP), on iOS 27.0, the runtime the Mac's gates run. The image also has
+  # iOS 27.1, which no gate has run: fpkit-sim.py takes exactly the runtime a part names and says which newer one it
+  # left out, and 27.1 parts come once the Mac has run the five groups there. The tab root and the native Coach tab
+  # support iOS 26 and later (delta 14), FPKit iOS 17 and later, and xcode-27 has no iOS 26 runtime, so renders-26,
+  # tabs-26, stack-26, live-26 and rest-26 run the same five groups on macos-26's newest iOS 26.x, 26.5, built by Xcode
+  # 26.6 (26.0 to 26.4 run in no part).
+  # A 26 part tests iOS 26.5's own UIKit, SwiftUI and WebKit and its linked-on-or-after checks
   # (Xcode 26.6 links against the iOS 26.5 SDK, the runtime's own, and the runtime knows no later SDK, so the checks read
   # as they do for the app linked against 27.x); the compiler and the SDK's Swift code built into the client
   # (@inlinable, @_alwaysEmitIntoClient, @backDeployed) are Xcode 26.6's, not the app's. So FPKit must keep compiling
@@ -161,11 +162,11 @@ jobs:
   #
   # Parts, each on its own runner and simulator; .github/scripts/fpkit-parts.sh is the one place that names their
   # classes and each part's runtime, and it makes the parts from the groups (GROUP on 27.0, GROUP-26 on 26.5), so no
-  # group runs on one runtime alone. renders, tabs and stack run the classes named there, rest runs everything else (it
-  # skips exactly those, so a new test class always runs somewhere). A named class that no longer exists, a matrix that
-  # leaves out a part, runs one the script does not know or puts one on another runtime (or leaves `ios` unquoted, which
-  # GitHub reads as a number: 27.0 becomes 27), a part that executes no test, or a named class that ran nothing fails
-  # the job.
+  # group runs on one runtime alone. renders, tabs, stack and live run the classes named there, rest runs everything
+  # else (it skips exactly those, so a new test class always runs somewhere). A named class that no longer exists, a
+  # matrix that leaves out a part, runs one the script does not know or puts one on another runtime (or leaves `ios`
+  # unquoted, which GitHub reads as a number: 27.0 becomes 27), a part that executes no test, or a named class that ran
+  # nothing fails the job.
   #
   # Time budget (the split rule): the test step prints its minutes as a notice; past 22 minutes it warns, and the parts
   # are rebalanced or split again. At 16ee484 (three parts on macos-26, Xcode 26.6, iOS 26.5) the test steps took 12.0
@@ -186,10 +187,11 @@ jobs:
   # 45,669 strings and the row's layout in every case), and a calm Mac on 27.0 now takes about 330 s for renders
   # (CoachHomeRenderTests 240, CoachRenderTests 91) and 140 for CoachHomeViewTests (stack). So renders on xcode-27 is
   # the part nearest the warning: when its notice passes 22 minutes CoachRenderTests leaves it, and no new render class
-  # joins it before its first run with those checks is read.
+  # joins it before its first run with those checks is read. On 1 Dec (3225ae5) rest took 22.2 minutes a test step on
+  # xcode-27, past the warning, so build 63's live-reply and stream classes were made their own group, live.
   #
-  # A run takes ten macOS runners (build, fpkit-mac and eight parts), and GitHub runs at most five macOS jobs at once
-  # below its Enterprise plan: the parts run in two waves (time queued is not counted in timeout-minutes).
+  # A run takes twelve macOS runners (build, fpkit-mac and ten parts), and GitHub runs at most five macOS jobs at once
+  # below its Enterprise plan: the parts run in three waves (time queued is not counted in timeout-minutes).
   fpkit-ios:
     name: FPKit on an iOS simulator (${{ matrix.part }})
     runs-on: ${{ matrix.runner }}
@@ -201,10 +203,12 @@ jobs:
           - { part: renders, runner: xcode-27, xcode: ship, ios: '27.0' }
           - { part: tabs, runner: xcode-27, xcode: ship, ios: '27.0' }
           - { part: stack, runner: xcode-27, xcode: ship, ios: '27.0' }
+          - { part: live, runner: xcode-27, xcode: ship, ios: '27.0' }
           - { part: rest, runner: xcode-27, xcode: ship, ios: '27.0' }
           - { part: renders-26, runner: macos-26, xcode: floor, ios: '26.5' }
           - { part: tabs-26, runner: macos-26, xcode: floor, ios: '26.5' }
           - { part: stack-26, runner: macos-26, xcode: floor, ios: '26.5' }
+          - { part: live-26, runner: macos-26, xcode: floor, ios: '26.5' }
           - { part: rest-26, runner: macos-26, xcode: floor, ios: '26.5' }
 
     steps:

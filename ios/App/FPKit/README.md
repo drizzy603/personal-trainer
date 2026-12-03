@@ -961,14 +961,16 @@ since 2026-10-15 by GitHub's changelog; runner-images' README still badges it a 
 on `macos-26` (`macos-latest`: Xcode 26.x and iOS 26.x runtimes only; `xcode-27` has no iOS 26 runtime). Xcode 27.1
 built the app until 2026-11-03, when the App Store moved the owner's Mac to Xcode 27.2; `xcode-27` has only 27.2's RC,
 so CI stays on 27.1 until it carries 27.2's release (`XCODE_SHIP` in the workflow). The whole iOS
-suite runs on two runtimes, in eight parts, each on its own runner and an iPhone 17 Pro: four groups, `renders`
+suite runs on two runtimes, in ten parts, each on its own runner and an iPhone 17 Pro: five groups, `renders`
 (`CoachHomeRenderTests`, `CoachRenderTests`), `tabs` (`ShellBridgeTabsTests`, `RootTabControllerTests`), `stack`
-(`ScreenHostTests`, `CoachHomeStoreTests`, `CoachHomeViewTests`) and `rest` (every other test: it skips exactly the
-named classes, so a new class always runs somewhere), each on iOS 27.0 built by Xcode 27.1 and, as `renders-26`,
-`tabs-26`, `stack-26` and `rest-26`, on iOS 26.5 built by Xcode 26.6 (the tab root and the native Coach tab support
-iOS 26 and later, FPKit iOS 17 and later). 27.0 is the runtime the Mac's gates run: the image also has 27.1, which no
-gate has run yet, and `fpkit-sim.py` takes exactly the runtime a part names (saying which newer one it left out); 26.0
-to 26.4 run in no part. A 26 part tests iOS 26.5's own UIKit, SwiftUI and WebKit and its linked-on-or-after checks
+(`ScreenHostTests`, `CoachHomeStoreTests`, `CoachHomeViewTests`), `live` (build 63's live reply and stream:
+`CoachLiveTests`, `ChatLiveScrollTests`, `LiveRenderTests`, `StreamTransportTests`, `StreamBridgeTests`,
+`ComposerTests`, `StreamFixtureTests`) and `rest` (every other test: it skips exactly the named classes, so a new class
+always runs somewhere), each on iOS 27.0 built by Xcode 27.1 and, as `renders-26`, `tabs-26`, `stack-26`, `live-26` and
+`rest-26`, on iOS 26.5 built by Xcode 26.6 (the tab root and the native Coach tab support iOS 26 and later, FPKit iOS 17
+and later). 27.0 is the runtime the Mac's gates run: the image also has 27.1, which no gate has run yet, and
+`fpkit-sim.py` takes exactly the runtime a part names (saying which newer one it left out); 26.0 to 26.4 run in no part.
+A 26 part tests iOS 26.5's own UIKit, SwiftUI and WebKit and its linked-on-or-after checks
 (Xcode 26.6 links against the iOS 26.5 SDK, the runtime's own, and the runtime knows no later SDK, so the checks read as
 they do for the app linked against 27.x); the compiler and the SDK's Swift code built into the client (`@inlinable`,
 `@_alwaysEmitIntoClient`, `@backDeployed`) are Xcode 26.6's, not the app's. So FPKit must keep compiling with Xcode
@@ -984,12 +986,10 @@ a part that runs no test or a named class that ran none fails the job; a part wh
 that it is time to rebalance or split again. By 16ee484's parts, a runner's test step is about 2.3 minutes of building
 plus 2.8 times a calm Mac's seconds for its classes; with H10's and H11's tests a calm Mac takes about 200 s for
 `renders`, 230 for `tabs`, 200 for `stack` and 95 for `rest`, so 7 to 13 minutes a part on either runtime. A run takes
-ten macOS runners and GitHub runs five macOS jobs at once below its Enterprise plan, so the parts run in two waves.
-Build 63's classes (FPCore's stream tests, `StreamTransportTests`, `StreamBridgeTests`, `ShellWebViewLoadTests`,
-`CoachLiveTests`, `ChatLiveScrollTests`, `LiveRenderTests`, `OfflineFenceTests`, `SharedURLCacheTests`) name no group,
-so they run in `rest`, whose time has not
-been measured since (StreamFixtureTests' every-chunking case alone took 34 s on the Mac): read it on the first CI run of
-63's tree before deciding whether to move a class into a group.
+twelve macOS runners and GitHub runs five macOS jobs at once below its Enterprise plan, so the parts run in three waves.
+Build 63's classes ran in `rest` until it reached 22.2 minutes on CI on 1 Dec (3225ae5; a calm Mac 271 s for rest on iOS
+27.0): from build 64 its live-reply and stream classes are the `live` group (150 of those seconds), and the others
+(FPCore's other stream tests, `ShellWebViewLoadTests`, `OfflineFenceTests`, `SharedURLCacheTests`) stay in `rest`.
 
 Timing in the bridge's tests (the cases GitHub's runners failed until 0c51f91). `ShellBridgeTests` and
 `ShellBridgeTabsTests` build their bridges with `ShellBridgeTests.patient` (`LinkState.Config(helloDeadline: 3600)`):

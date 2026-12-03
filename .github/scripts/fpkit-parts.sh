@@ -2,9 +2,9 @@
 # FPKit's iOS test parts (ios-build.yml, job fpkit-ios): the one place that names the classes a part runs, and the iOS
 # runtime each part runs on.
 #
-# The suite is cut into four groups: renders, tabs and stack run the classes named below, rest runs every other test (it
-# skips exactly the named classes, so a new test class always runs somewhere). Every group is two parts: GROUP on iOS
-# 27.0, built by the Xcode the app ships with, and GROUP-26 on iOS 26.5, built by the newest Xcode 26 (the job's
+# The suite is cut into five groups: renders, tabs, stack and live run the classes named below, rest runs every other
+# test (it skips exactly the named classes, so a new test class always runs somewhere). Every group is two parts: GROUP
+# on iOS 27.0, built by the Xcode the app ships with, and GROUP-26 on iOS 26.5, built by the newest Xcode 26 (the job's
 # comment). The tab root and the native Coach tab support iOS 26 and later and FPKit iOS 17 and later, so the whole
 # suite runs on both runtimes: the parts are made from the groups, and no group can be left on one runtime alone.
 #
@@ -13,6 +13,10 @@
 # and 9.4 on 26.5 (macos-26). The meta row's checks came after it (CI-26 renders rounds 2 and 3): a calm Mac on 27.0
 # now takes about 330 s for renders (about 200 with H10's and H11's tests) and 140 s for CoachHomeViewTests (stack), so
 # renders is the part nearest the job's 22-minute warning. rest is kept the lightest because every new class lands there.
+# On 1 Dec (3225ae5) rest's test step took 22.2 minutes on 27.0, past that warning, and of a calm Mac's 271 s for rest
+# on 27.0 build 63's live-reply and stream classes took 150 s: they are the live group. By rest's own rate (about 2.3
+# minutes of building, then 7.3 CI minutes per 100 Mac seconds) live takes about 13 minutes and rest about 11 on 27.0,
+# about 10 and 7 on 26.5.
 #
 # Usage (from anywhere; the script finds the repo from its own path):
 #   fpkit-parts.sh args PART           PART's xcodebuild -only-testing / -skip-testing arguments, on one line
@@ -28,7 +32,10 @@
 RENDERS="FPUITests/CoachHomeRenderTests FPUITests/CoachRenderTests"
 TABS="FPUITests/ShellBridgeTabsTests FPUITests/RootTabControllerTests"
 STACK="FPUITests/ScreenHostTests FPUITests/CoachHomeStoreTests FPUITests/CoachHomeViewTests"
-PART_GROUPS="renders tabs stack rest"
+LIVE="FPUITests/CoachLiveTests FPUITests/ChatLiveScrollTests FPUITests/LiveRenderTests FPUITests/StreamTransportTests FPUITests/StreamBridgeTests FPUITests/ComposerTests FPCoreTests/StreamFixtureTests"
+PART_GROUPS="renders tabs stack live rest"
+# Every named class: what rest skips, what check and executed read.
+NAMED="$RENDERS $TABS $STACK $LIVE"
 # The runtime of the parts named after their group: the one the Mac's gates run (the xcode-27 image also has 27.1).
 IOS_27=27.0
 # The runtime of the GROUP-26 parts: the newest iOS 26.x on macos-26 (its 26.2 and 26.4.1 run the iPhone 17 Pro
@@ -52,6 +59,7 @@ classes() {
     renders) echo $RENDERS ;;
     tabs) echo $TABS ;;
     stack) echo $STACK ;;
+    live) echo $LIVE ;;
     rest) ;;
     *) return 1 ;;
   esac
@@ -83,7 +91,7 @@ case "$1" in
   args)
     part_or_die "$2"
     if [ "$(group "$2")" = rest ]; then
-      for t in $RENDERS $TABS $STACK; do printf -- '-skip-testing:%s ' "$t"; done
+      for t in $NAMED; do printf -- '-skip-testing:%s ' "$t"; done
     else
       for t in $(classes "$2"); do printf -- '-only-testing:%s ' "$t"; done
     fi
@@ -93,7 +101,7 @@ case "$1" in
   check)
     fail=0
     seen=" "
-    for t in $RENDERS $TABS $STACK; do
+    for t in $NAMED; do
       target=${t%%/*}; cls=${t#*/}
       case "$seen" in *" $t "*)
         echo "::error title=fpkit-ios split::$t is named twice in fpkit-parts.sh (a class belongs to one group)"; fail=1 ;;
@@ -125,7 +133,7 @@ case "$1" in
       echo "::error title=fpkit-ios split::the fpkit-ios matrix in $WORKFLOW runs [$matrix] (part@ios), fpkit-parts.sh has [$want]: one row per part, on its runtime, quoted"
       fail=1
     fi
-    [ $fail -eq 0 ] && echo "fpkit-parts: ok ($(echo $RENDERS $TABS $STACK | wc -w | tr -d ' ') named classes; parts: $want)"
+    [ $fail -eq 0 ] && echo "fpkit-parts: ok ($(echo $NAMED | wc -w | tr -d ' ') named classes; parts: $want)"
     exit $fail
     ;;
 
@@ -138,7 +146,7 @@ case "$1" in
       fail=1
     fi
     if [ "$(group "$2")" = rest ]; then
-      for t in $RENDERS $TABS $STACK; do
+      for t in $NAMED; do
         if grep -q "Test Suite '${t#*/}' started" "$LOG_ARG"; then
           echo "::error title=fpkit-ios split::part $2 ran ${t#*/}, which it skips"
           fail=1
