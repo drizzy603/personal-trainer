@@ -76,8 +76,8 @@ import FPCore
 ///   shell's confirm (delta 17.13).
 /// - `Settings/` (build 65): the native Settings tab. `SettingsStore` (one per web view binding, beside CoachHomeStore)
 ///   holds the page's newest SettingsModel and sends the presses as `settings.*` intents through its hooks;
-///   `SettingsNavigationController` is the tab's stack, the list at its root. Both are their signatures only so far: the
-///   shell hosts neither yet, and Settings is the page's.
+///   `SettingsNavigationController` is the tab's stack, the list at its root, drawn from the model alone. `SettingsHost`
+///   (one per binding) joins them to the bridge and puts the stack into the root's Settings slot.
 ///
 /// Later: CoachStore (C7).
 public enum FPUIModule {

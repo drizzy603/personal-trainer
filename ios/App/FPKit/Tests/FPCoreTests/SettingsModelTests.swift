@@ -3,7 +3,8 @@ import XCTest
 import FPCore
 
 /// SettingsModel v1 (build 65): the decoder's rules, on the hand-made `Fixtures/settings/kinds.json` (a row of every
-/// kind with its fields, a kind no build knows, an entry that is no row, a row of wrong types) and on small models.
+/// kind with its fields, a kind no build knows, an entry that is no row, a row of wrong types) and on small models; and the
+/// page-built files beside it, each read whole.
 final class SettingsModelTests: XCTestCase {
     private func kinds() throws -> SettingsModel { try SettingsModel.decode(utf8: FixtureFiles.data("settings/kinds.json")) }
 
@@ -178,5 +179,151 @@ final class SettingsModelTests: XCTestCase {
         let web: JSONValue = ["v": 1, "sections": [["rows": [["id": "w", "kind": "web", "act": ["id": "w.act", "label": "Go"]]]]]]
         XCTAssertNil(try decode(web).row("w.act"))
         XCTAssertNil(try row(["id": "n", "kind": "note", "act": ["label": "Reset"]]).act)
+    }
+
+    // MARK: The page-built fixtures
+
+    /// The files `tests/golden/dump-settings.js` writes, one for each state it names; kinds.json is written by hand.
+    private static let pageStates: Set<String> = ["busy", "coach-off", "empty", "everyday", "kg-miles-lime", "schedule", "undo-and-warnings"]
+
+    /// What each object of the model may hold, and as what: a key the page sends that is not here, or of another type, is
+    /// one the decoder would leave out without a word.
+    private enum JSONType { case text, whole, flag, object, list }
+    private static let modelKeys: [String: JSONType] = [
+        "v": .whole, "rev": .whole, "boot": .text, "room": .text, "paper": .flag, "dynTypeOn": .flag, "tokens": .object,
+        "title": .text, "sections": .list, "pages": .list, "route": .object,
+    ]
+    private static let sectionKeys: [String: JSONType] = ["id": .text, "head": .text, "rows": .list]
+    private static let pageKeys: [String: JSONType] = ["id": .text, "title": .text, "sections": .list]
+    private static let routeKeys: [String: JSONType] = ["path": .list, "at": .text, "n": .whole]
+    private static let choiceKeys: [String: JSONType] = ["id": .text, "label": .text]
+    private static let rowKeys: [String: JSONType] = [
+        "id": .text, "kind": .text, "title": .text, "sub": .text, "value": .text, "tone": .text, "icon": .text, "spoken": .text,
+        "busy": .flag, "disabled": .flag,
+    ]
+    private static let kindKeys: [String: [String: JSONType]] = [
+        "nav": ["page": .text, "avatar": .text], "web": [:], "action": ["chevron": .flag, "picker": .text], "toggle": ["on": .flag],
+        "choice": ["style": .text, "choices": .list, "chosen": .text], "text": ["placeholder": .text, "max": .whole],
+        "secret": ["placeholder": .text, "button": .text], "info": [:], "note": ["text": .text, "act": .object, "centred": .flag],
+        "log": ["lines": .list],
+    ]
+
+    /// The keys of `o` that are not in `keys`, or not of their type there; and the ones of `must` it does not send.
+    private func misfits(_ o: JSONValue, _ keys: [String: JSONType], must: [String]) -> [String] {
+        guard let all = o.object else { return ["not an object: \(o.jsonText)"] }
+        func fits(_ v: JSONValue, _ t: JSONType) -> Bool {
+            switch t {
+            case .text: return v.string != nil
+            case .whole: return v.int != nil
+            case .flag: return v.bool != nil
+            case .object: return v.object != nil
+            case .list: return v.array != nil
+            }
+        }
+        return all.keys.sorted().compactMap { k in
+            guard let v = o[k] else { return nil }
+            guard let t = keys[k] else { return "\(k) is no key of the model" }
+            return fits(v, t) ? nil : "\(k) is \(v.jsonText)"
+        } + must.filter { o[$0] == nil }.map { "\($0) is not sent" }
+    }
+
+    /// A decoded row said again as the page says it: every field that is not its default.
+    private func said(_ r: SettingsModel.Row) -> JSONValue {
+        var o: [String: JSONValue] = ["id": .string(r.id), "kind": .string(r.kind.name)]
+        func put(_ k: String, _ v: String?) { if let v { o[k] = .string(v) } }
+        if !r.title.isEmpty { put("title", r.title) }
+        put("sub", r.sub); put("value", r.value); put("icon", r.icon); put("spoken", r.spoken); put("page", r.page)
+        put("avatar", r.avatar); put("picker", r.picker); put("chosen", r.chosen); put("placeholder", r.placeholder)
+        put("button", r.button); put("text", r.text)
+        if r.tone != .plain { put("tone", r.tone.rawValue) }
+        for (k, v) in [("busy", r.busy), ("disabled", r.disabled), ("chevron", r.chevron), ("centred", r.centred)] where v { o[k] = true }
+        if r.kind == .toggle { o["on"] = .bool(r.on) }
+        if r.kind == .choice {
+            put("style", r.style.rawValue)
+            o["choices"] = .array(r.choices.map { ["id": .string($0.id), "label": .string($0.label)] })
+        }
+        if let max = r.max { o["max"] = .number(Double(max)) }
+        if let act = r.act { o["act"] = ["id": .string(act.id), "label": .string(act.label)] }
+        if !r.lines.isEmpty { o["lines"] = .array(r.lines.map(JSONValue.string)) }
+        return .object(o)
+    }
+
+    /// A row as the page sent it, without what is as unset (a title that is empty, a flag that is false).
+    private func plain(_ row: JSONValue) -> JSONValue {
+        guard let all = row.object else { return row }
+        var o: [String: JSONValue] = [:]
+        for k in all.keys {
+            guard let v = row[k] else { continue }
+            if k == "title", v.string == "" { continue }
+            if k != "on", v.bool == false { continue }
+            o[k] = v
+        }
+        return .object(o)
+    }
+
+    func testPageBuiltFixturesHoldTheirStates() {
+        let names = Set(FixtureFiles.files(in: "settings").map { $0.deletingPathExtension().lastPathComponent })
+        XCTAssertEqual(names.subtracting(["kinds"]), Self.pageStates, "node tests/golden/dump-settings.js writes them")
+    }
+
+    /// Every page-built file is the page's whole model: each key it sends one this build reads, of its JSON type, and each
+    /// row decoded and said again is the row that was sent. The decoder reads a renamed or retyped key as unset, so a row
+    /// that lost its page, its choices or its warning would pass every other case.
+    func testEveryPageBuiltFixtureIsAWholeModel() throws {
+        for name in Self.pageStates.sorted() {
+            let data = try FixtureFiles.data("settings/\(name).json")
+            let raw = try JSONText.parse(utf8: data), m = try SettingsModel.decode(utf8: data)
+            XCTAssertEqual(misfits(raw, Self.modelKeys, must: Self.modelKeys.keys.filter { $0 != "route" }.sorted()), [], name)
+            XCTAssertEqual(raw["rev"]?.int, m.rev, name)
+            XCTAssertGreaterThan(m.rev, 0, "\(name): a push's rev, never the compiled 0")
+            XCTAssertEqual(raw["boot"]?.string, m.boot, name)
+            XCTAssertFalse(m.boot.isEmpty, "\(name): the page's boot, never the compiled empty one")
+            XCTAssertEqual(raw["room"]?.string.map(Room.init(id:)), m.room, name)
+            XCTAssertEqual(raw["paper"]?.bool, m.paper, name)
+            XCTAssertEqual(m.paper, m.room.isPaper, "\(name): paper is the room's own")
+            XCTAssertEqual(raw["dynTypeOn"]?.bool, m.dynTypeOn, name)
+            XCTAssertEqual(raw["title"]?.string, m.title, name)
+            XCTAssertEqual(m.skipped, 0, name)
+            XCTAssertEqual(m.tokens.rejected, [], name)
+            if let route = raw["route"] {
+                XCTAssertEqual(misfits(route, Self.routeKeys, must: ["path", "n"]), [], "\(name): route")
+                XCTAssertEqual(route["path"]?.array?.map(\.string), m.route?.path.map(Optional.some), name)
+                XCTAssertEqual([route["at"]?.string, route["n"]?.int.map(String.init)], [m.route?.at, (m.route?.n).map(String.init)], name)
+            } else {
+                XCTAssertNil(m.route, name)
+            }
+
+            let pages = raw["pages"]?.array ?? []
+            XCTAssertEqual(pages.map { $0["id"]?.string }, m.pages.map(\.id), name)
+            XCTAssertEqual(pages.map { $0["title"]?.string }, m.pages.map(\.title), name)
+            for p in pages { XCTAssertEqual(misfits(p, Self.pageKeys, must: ["id", "title", "sections"]), [], "\(name): \(p["id"]?.string ?? "?")") }
+            let screens = [("the list", raw["sections"]?.array ?? [], m.sections)] + zip(pages, m.pages).map { ($0["id"]?.string ?? "?", $0["sections"]?.array ?? [], $1.sections) }
+            var ids: [String] = []
+            for (screen, sent, read) in screens {
+                XCTAssertEqual(sent.count, read.count, "\(name): \(screen)")
+                for (s, section) in zip(sent, read) {
+                    let place = "\(name): \(screen) › \(section.id)"
+                    XCTAssertEqual(misfits(s, Self.sectionKeys, must: ["id", "rows"]), [], place)
+                    XCTAssertEqual([s["id"]?.string, s["head"]?.string], [section.id, section.head], place)
+                    let rows = s["rows"]?.array ?? []
+                    XCTAssertEqual(rows.count, section.rows.count, place)
+                    for (r, row) in zip(rows, section.rows) {
+                        let at = "\(place) › \(row.id)"
+                        guard let own = Self.kindKeys[row.kind.name] else { XCTFail("\(at): a kind this build does not draw, \(row.kind.name)"); continue }
+                        XCTAssertEqual(misfits(r, Self.rowKeys.merging(own) { $1 }, must: ["id", "kind"] + (row.kind == .note ? ["text"] : row.kind == .choice || row.kind == .text ? [] : ["title"])),
+                                       [], at)
+                        XCTAssertEqual(said(row), plain(r), at)
+                        ids += [row.id] + (row.act.map { [$0.id] } ?? [])
+                        for c in r["choices"]?.array ?? [] { XCTAssertEqual(misfits(c, Self.choiceKeys, must: ["id", "label"]), [], at) }
+                        if let act = r["act"] { XCTAssertEqual(misfits(act, Self.choiceKeys, must: ["id", "label"]), [], at) }
+                        // what a press needs
+                        if row.kind == .nav { XCTAssertNotNil(row.page.flatMap(m.page), "\(at): the page it opens travels with the model") }
+                        if row.kind == .choice { XCTAssertTrue(row.chosen == nil || row.choices.contains { $0.id == row.chosen }, "\(at): the chosen one is offered") }
+                    }
+                }
+            }
+            XCTAssertEqual(ids.count, Set(ids).count, "\(name): a press names one row: \(Dictionary(grouping: ids) { $0 }.filter { $1.count > 1 }.keys.sorted())")
+            XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("\u{FFFD}"), "\(name): U+FFFD")
+        }
     }
 }
