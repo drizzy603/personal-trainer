@@ -1902,11 +1902,11 @@ def combo_log(c, s, room, appearance, name, combo):
 
 # A visit from the native Settings (build 65): one of the page's own sheets over the list, a low one (the row's id), so
 # that its scrim and not its card lies behind the status bar.
-VISIT_ROW = 'about.bar'
+VISIT_ROW = 'coach.profile'
 
 
 SHORT_SHEET_JS = """
-var s = document.querySelector('#fpTabsOverlay .kt-sheet'); if (!s) return { sheet: false };
+var s = document.querySelector('#profileOverlay .kt-sheet'); if (!s) return { sheet: false };
 s.style.maxHeight = Math.round(document.documentElement.clientHeight * 0.6) + 'px';
 return { sheet: true, top: s.getBoundingClientRect().top };
 """

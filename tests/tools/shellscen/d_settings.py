@@ -8,7 +8,7 @@ view shown and see-through, the bar down. The page's own Settings (WEB): the web
 
   set-wckill    the WebContent killed during a visit: the new document starts with the list still up, the bar comes back,
                 the list never turned into the page's own, and the next taps work (a page of the list, then a visit)
-  set-nobar     the native tab bar switched off from inside (About > Native tab bar, its own switch, in a visit): the
+  set-nobar     the native tab bar switched off from inside (its own switch, while one of the page's sheets is up): the
                 scene falls back at once to the classic root with the page's own Settings under the page's own bar, the
                 sheet still open; About > Native Settings then says the bar is off, and offers nothing to press; the next
                 launch is classic too; the switch on again brings the native list back at the launch after
@@ -191,12 +191,12 @@ def scen_kill(c):
 
 def scen_bar(c):
     s = S_BAR
-    ev = shell.shell_probe(c.sim, 'set-nobar', [[wait(1800), state('list'), *press('about.bar', ms=1800), state('visit'), js('off', BAR_FLIP_JS), wait(3000),
+    ev = shell.shell_probe(c.sim, 'set-nobar', [[wait(1800), state('list'), *press(SHEET_ROW, ms=1800), state('visit'), js('off', BAR_FLIP_JS), wait(3000),
                                                  *own('off'), mark('bar-off'), js('close', CLOSE_JS), wait(1200), *shell.about('set', 'about'),
                                                  state('about'), mark('about')]], args=ON_SETTINGS, timeout=150)
     f = {n: face(ev.state(n)) for n in ('list', 'visit')} | {'off': own_face(ev, 'off')}
     sw = [(x.get('screen'), x.get('on')) for x in shell.page_events(ev, 'setSwitch')]
-    c.rep.check(s, 'About\'s own switch, pressed in a visit over the list, asks the shell once (setSwitch tabs off)', is_list(f['list']) and is_visit(f['visit'])
+    c.rep.check(s, 'the bar\'s own switch, turned off in a visit over the list, asks the shell once (setSwitch tabs off)', is_list(f['list']) and is_visit(f['visit'])
                 and len(sw) == 1 and sw[0][0] == 'tabs' and sw[0][1] in (False, 0), {'list': f['list'], 'visit': f['visit'], 'setSwitch': sw})
     p = shell.page(ev.state('off'))
     c.rep.check(s, 'the scene falls back at once: no native list, the page\'s own Settings with the sheet still open, in the page\'s own look '
