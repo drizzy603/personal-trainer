@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-33"/>
+<meta name="build" content="20261222-34"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2483,7 +2483,7 @@ function _setIntakeMode(on){
 var pendingImage   = null;   // {data, mediaType, previewUrl} waiting to be sent
 var _hkPendingRun  = null;   // most-recent unimported Health run while on Run tab
 var _hkPendingCtx  = null;   // the fetch it came with: its day's other workouts (_hkPlan)
-var _hkPendingDismissed = false; // true once user dismisses the quick-log card this session
+var _hkPutAway = {}; // uuids of the workouts whose quick-log card the owner put away with ✕, this session
 var _runningTools = [];      // transient pills while a multi-round tool-use turn is in progress
 var _streamingTool = null;   // {name, progress} — pending pill while a tool_use JSON streams in
 // Exercise library state
@@ -5370,7 +5370,7 @@ function resetHealthImport(){
 // been authorized before (kt_hk_last_sync set by a prior batch import or quick-log).
 function checkRecentHealthRun(sinceOverride){
   if(!isNativeIOS()) return;
-  if(_hkPendingDismissed || _hkPendingRun) return;
+  if(_hkPendingRun) return;
   if(!localStorage.getItem('kt_hk_last_sync')) return;
   var TH = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoHealth;
   if(!TH) return;
@@ -5389,7 +5389,8 @@ function checkRecentHealthRun(sinceOverride){
     // workout used to be weighed alone, so one hand log hid every workout of its kind that day.
     var fresh = runs.filter(function(r){
       var p = r && r.uuid && plan[r.uuid];
-      return !!(p && p.keep && p.g.st==='new' && p.g.m.some(function(x){ return x.st>=since; }));
+      return !!(p && p.keep && p.g.st==='new' && p.g.m.some(function(x){ return x.st>=since; }) &&
+        !p.g.m.some(function(x){ return x.w && _hkPutAway[x.w.uuid]; }));   // put away with ✕, or another app's copy of it
     });
     if(!fresh.length) return;
     if(localStorage.getItem('kt_autolog_runs')==='1'){
@@ -6091,7 +6092,11 @@ function toggleAutoLogRuns(){
   if(!on){ showToast('Auto-log on — checking for new workouts'); setTimeout(checkRecentHealthRun, 400); }
   render();
 }
-function dismissPendingHealthRun(){ _hkPendingDismissed=true; _hkPendingRun=null; render(); }
+// ✕ puts this workout away, not the ones after it.
+function dismissPendingHealthRun(){
+  if(_hkPendingRun) _hkPutAway[_hkPendingRun.uuid]=1;
+  _hkPendingRun=null; render();
+}
 // The pending workout is already in the log: imported, or its twin typed in by hand. The cards
 // used to hide on anything of its kind logged today, so a second run or ride of the day (an
 // evening Watch run after a morning one) could not be logged from them. A hand log hides it only
@@ -6106,7 +6111,7 @@ function _hkPendingLogged(r){
 // Health card for tabs outside the run editorial (sport tabs, the + tab, Today's banner):
 // pending workout, not dismissed, not already in the log.
 function _healthCardSlot(compact){
-  if(!_hkPendingRun || _hkPendingDismissed) return '';
+  if(!_hkPendingRun) return '';
   if(_hkPendingLogged(_hkPendingRun)) return '';
   return renderHealthQuickLog(compact);
 }
@@ -6412,9 +6417,9 @@ function render() {
   var _formSnap={}, _formFocus=null, _formSel=null, _formLog=currentTab==='log';
   screen.querySelectorAll('input[id],textarea[id]'+(_formLog?',select[id]':'')).forEach(function(el){
     if(el.type==='checkbox'||el.type==='radio'||el.type==='hidden'||el.type==='file') return;
+    if(document.activeElement===el && el.id!=='coach-input'){ _formFocus=el.id; try{ _formSel=[el.selectionStart,el.selectionEnd]; }catch(e){} }
     if(el.id==='coach-input'||el.id.indexOf('kt-rlog-')===0) return;   // already handled
     if((_formLog || el.value!=='') && el.value!==_formPainted(el)) _formSnap[el.id]=el.value;
-    if(document.activeElement===el){ _formFocus=el.id; try{ _formSel=[el.selectionStart,el.selectionEnd]; }catch(e){} }
   });
   // Only reset scroll on an actual nav change (tab or log sub-tab). In-tab
   // re-renders (saving a set, dismissing the coach card, ticking a goal)
@@ -7362,7 +7367,7 @@ function fetchCoachCard(activity){
       // (same day, not dismissed) — it used to sit unseen in the cache.
       if(coachCard && !coachCard.fromApi && coachCard.forDay===_forDay && !coachCardDismissed){
         coachCard = card;
-        if(currentTab === 'log' && logSubTab === 'workout') render();
+        _drawCoachCard();
       }
     }).catch(function(){
       clearTimeout(_cardTimer);
@@ -7378,6 +7383,10 @@ function fetchCoachCard(activity){
     }, 8000);
   });
 }
+// The note is here: drawn wherever the card is on screen (Log's Workout and Run).
+function _drawCoachCard(){
+  if(currentTab==='log' && document.querySelector('#screen .kt-coach-card')) render();
+}
 function loadCoachCardForToday(){
   var act = getTodayActivity();
   var cached = loadCachedCoachCard();
@@ -7386,7 +7395,7 @@ function loadCoachCardForToday(){
   fetchCoachCard(act).then(function(card){
     coachCard = card;
     coachCardLoading = false;
-    if(currentTab === 'log' && logSubTab === 'workout') render();
+    _drawCoachCard();
   });
 }
 function dismissCoachCard(){
@@ -8977,7 +8986,7 @@ function _unmarkHealthUuid(uuid){
   var imp=lsGet('kt_hk_imported');
   if(Array.isArray(imp)) lsSet('kt_hk_imported', imp.filter(function(u){ return drop.indexOf(u)<0; }));
   else if(imp && typeof imp==='object' && drop.some(function(u){ return imp[u]; })){ drop.forEach(function(u){ delete imp[u]; }); lsSet('kt_hk_imported', imp); }
-  _hkPendingDismissed=false;
+  drop.forEach(function(u){ delete _hkPutAway[u]; });
   if(typeof checkRecentHealthRun==='function') setTimeout(checkRecentHealthRun, 300);
 }
 function undoLastRun(){
@@ -9410,7 +9419,7 @@ function renderRunSegment(){
   }
   var slot;
   // The Health card waits only for a workout already in the log (any run today used to hide it).
-  var _showHealthCard = !!(_hkPendingRun && !_hkPendingDismissed && !runLogConfirmed && !runLogOpen && !_hkPendingLogged(_hkPendingRun));
+  var _showHealthCard = !!(_hkPendingRun && !runLogConfirmed && !runLogOpen && !_hkPendingLogged(_hkPendingRun));
   if(_showHealthCard){
     slot = renderHealthQuickLog();
   } else if(runLogConfirmed){
@@ -15045,6 +15054,7 @@ function deleteSportLog(id){
   if(!gone.length) return null;
   if(!lsSet('kt_sports', kept)) return false;
   _hkBury(gone, 'sport');   // as deleteRun: a deleted Health activity stays deleted after a restore
+  if(sportLogConfirmed && sportLogConfirmed.id===id) sportLogConfirmed=null;
   invalidateCoachCard();
   if(!document.getElementById('calDayOverlay')) calSelectedDate=null;
   render();
@@ -15409,6 +15419,7 @@ function undoLastSportLog(){
   if(!sportLogConfirmed) return;
   var id=sportLogConfirmed.id, uuid=sportLogConfirmed.hkUuids;
   lsSet('kt_sports',getSportLogs().filter(function(s){return s.id!==id;}));
+  invalidateCoachCard();   // as undoLastRun
   sportLogConfirmed=null;
   _unmarkHealthUuid(uuid);
   render();

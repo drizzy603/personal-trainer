@@ -11,6 +11,9 @@
 // - 6: a refusal wears the error look.
 // - 7, 8: the deload badge on Run speaks of no loads; one function says the week on every sub-tab.
 // - 9: an activity day names the tab its button leads to.
+// - 10: a deleted activity takes its strip along; undoing one refreshes the coach card as undoing a run does.
+// - 11: the coach's note is drawn on Run too when it arrives.
+// - 12: ✕ on the Apple Health card puts away that workout, not the next ones.
 // - 13: the review of a backdated run names its day.
 // - 14: the body goal's toast says the number that was saved.
 // - 15: an error names a day by its own name.
@@ -432,6 +435,64 @@ serial('9: an activity day names the tab its button opens', () => using({ seed: 
   eq((await app.hero())[2], 'No lifts scheduled \u2014 log it from the Bike tab.', 'the text');
   eq(await app.text('#screen .kt-cta-title'), 'Bike tab', 'the button');
   await p.click('#screen .kt-cta'); eq(await app.text('.log-subtab.active'), 'Bike', 'where it leads');
+}));
+
+// ── 10. A deleted activity ───────────────────────────────────────────────────
+const AI_CARD = { message: 'From Haiku.', actions: [{ label: 'Got it', primary: true }] };
+const cards = (app) => app.page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('kt_coach_card_') === 0).length);
+serial('10: a deleted activity takes its strip along (another one\u2019s stays)', () => using({ seed: plan('Rest', { seed: { kt_log_tabs: '["Cycling"]', kt_sports: J([{ id: 1700000000001, date: day(-1), type: 'Yoga', duration: 20, data: {}, notes: '' }]) } }) }, async (app, p) => {
+  await app.sub('Bike'); await p.fill('#spDuration', '45'); await app.btn('Log Cycling');
+  eq(await app.has('.kt-sport-confirm'), true, 'the strip');
+  await p.click('#screen button[onclick="deleteSportLog(1700000000001)"]');
+  eq(await app.has('.kt-sport-confirm'), true, 'another log deleted: the strip stays');
+  const id = (await app.get('kt_sports'))[0].id;
+  await p.click('#screen button[onclick="deleteSportLog(' + id + ')"]');
+  eq([await app.has('.kt-sport-confirm'), (await app.get('kt_sports')).length], [false, 0], 'its own log deleted');
+}));
+serial('10: undoing an activity drops the morning card written with it, as undoing a run does', () => using({ seed: plan('Rest', { seed: { kt_log_tabs: '["run","Cycling"]' } }) }, async (app, p) => {
+  await app.sub('Run'); await app.btn('Log a run'); await p.fill('#kt-rlog-dist', '5'); await p.fill('#kt-rlog-time', '29:00'); await app.btn('Save run');
+  await p.evaluate((c) => { lsSet('kt_coach_card_' + todayISO(), c); }, AI_CARD);
+  await app.btn('UNDO'); eq(await cards(app), 0, 'a run undone');
+  await app.sub('Bike'); await p.fill('#spDuration', '50'); await app.btn('Log Cycling');
+  await p.evaluate((c) => { lsSet('kt_coach_card_' + todayISO(), c); }, AI_CARD);
+  await app.btn('UNDO');
+  eq([(await app.get('kt_sports')).length, await cards(app)], [0, 0], 'undone: the log and the morning card written with it are gone');
+}));
+
+// ── 11. The coach's note arrives ─────────────────────────────────────────────
+serial('11: the note is drawn on Run when it arrives there, and an open form keeps its words', () => using({ init: CARD_API + '\n window.__hold = 1;', seed: plan('Run', { run: RUN5 }) }, async (app, p) => {
+  await p.evaluate(() => { localStorage.setItem('kt_apikey', 'sk-ant-test'); coachCard = null; render(); });
+  await p.waitForFunction(() => window.__asked === 1);
+  await app.sub('Run'); await app.btn('Start run'); await p.fill('#kt-rlog-dist', '7');
+  eq(await p.$eval('.kt-coach-eyebrow', (e) => e.textContent), 'COACH \u00b7 THINKING\u2026', 'while it is asked');
+  await p.evaluate((c) => window.__card(c), AI_CARD); await app.wait(80);
+  eq([await p.$eval('.kt-coach-msg', (e) => e.textContent), await app.val('kt-rlog-dist'), await p.evaluate(() => document.activeElement.id)], ['From Haiku.', '7', 'kt-rlog-dist'], 'once it is there');
+}));
+serial('11: a note that comes after the 8 s stand-in is drawn on Run too', () => using({ clock: {}, init: CARD_API, seed: plan('Run', { run: RUN5 }) }, async (app, p) => {
+  await p.evaluate(() => { localStorage.setItem('kt_apikey', 'sk-ant-test'); coachCard = null; render(); });
+  await app.sub('Run');
+  await p.clock.runFor(8100); await app.wait(50);
+  assert(/^Easy aerobic only today/.test(await p.$eval('.kt-coach-msg', (e) => e.textContent)), 'the stand-in after 8 s: ' + await app.text('.kt-coach-card'));
+  await p.evaluate((c) => window.__card(c), AI_CARD); await app.wait(80);
+  eq(await p.$eval('.kt-coach-msg', (e) => e.textContent), 'From Haiku.', 'the note');
+}));
+
+// ── 12. The Apple Health card put away ───────────────────────────────────────
+serial('12: \u2715 puts that workout away for this launch, and the next one is offered', () => using({ native: true, init: HEALTH, seed: plan('Rest', { seed: HK_ON }) }, async (app, p) => {
+  await p.evaluate((r) => { window.__hk = [r]; }, hkRun('r1', 200, 5));
+  const look = async () => { await app.sub('Workout'); await app.sub('Run'); await app.wait(650); return (await app.has('#screen .kt-hk-card')) ? (await app.text('#screen .kt-hk-card')).match(/[\d.]+ km/)[0] : null; };
+  eq(await look(), '5 km', 'the first workout');
+  await p.click('#screen .kt-hk-card button:text-is("\u2715")');
+  eq([await app.has('#screen .kt-hk-card'), await look()], [false, null], 'put away, and not back at the next look');
+  // the same activity as another app wrote it to Health, a richer copy: still that workout
+  await p.evaluate((r) => { window.__hk.push(Object.assign({}, r, { kcal: 300 })); }, Object.assign(hkRun('r1b', 200, 5.02), {}));
+  eq(await look(), null, 'its other copy');
+  await p.evaluate((r) => { window.__hk.push(r); }, hkRun('r2', 60, 8));
+  eq(await look(), '8 km', 'the next workout');
+  await app.btn('Log this run');
+  eq((await app.get('kt_runs')).map((r) => r.distance), [8], 'logged');
+  await app.btn('UNDO'); await app.wait(400);
+  eq((await app.text('#screen .kt-hk-card')).match(/[\d.]+ km/)[0], '8 km', 'undone: offered again, the one put away is not');
 }));
 
 // ── 13. The review names the run's day ───────────────────────────────────────
