@@ -6,7 +6,8 @@
 //   bar, the iPhone's (tabs.select under the tabs shell), a return from another app (also on an engine that lets go
 //   with no release event).
 // - W2: let go 15 minutes after the last touch or key, or after the workout last came onto the screen; the next touch or
-//   key takes it back; a 5 minute rest never loses it; a repaint is no touch. On Playwright's clock.
+//   key takes it back, as does a tap on the iPhone's bar (Log's own too); a 5 minute rest never loses it; a repaint is
+//   no touch. On Playwright's clock.
 // - W3: never two locks or two requests at once; a grant that comes when the workout is off the screen is let go; the
 //   lock's release event asks for nothing itself. A return or a touch during a request the engine then refuses asks once more.
 // - W4: a refusal, a request that throws, or no navigator.wakeLock: no loop, no page error, asked again at the next paint.
@@ -304,6 +305,9 @@ kase('W2: a workout left alone lets go after 15 minutes, no sooner; a paint does
   await after(app, 16.1);
   await holds(app, 0, '16.1 after that');
   await step(app, () => { document.body.click(); }, 1, 'a click alone, as VoiceOver may send');
+  await after(app, 16.1);
+  await holds(app, 0, '16.1 after the click');
+  await step(app, () => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }, 1, 'a finger that lands and scrolls, with no click');
 }, { clock: {} });
 
 kase('W2: a 5 minute rest never loses it, set after set', async (app) => {
@@ -341,7 +345,7 @@ kase('W2: a clock set back does not stretch the 15 minutes', async (app) => {
   await holds(app, 0, '17 minutes on');
 }, { clock: {} });
 
-kase('W1 on the iPhone\'s own tab bar (tabs): a bar tap away from Log lets go, one back to Log takes it, with no touch on the page; so does a tap while the workout had gone quiet', async (app) => {
+kase('W1 on the iPhone\'s own tab bar (tabs): a bar tap away from Log lets go, one back to Log takes it, with no touch on the page; so does a tap while the workout had gone quiet, on Log itself too', async (app) => {
   await app.page.waitForFunction(() => window._fp && _fp.hello && _fp.tabs.mode, null, { timeout: 15000 });
   await pause(app);
   await step(app, () => { __start(); }, 1, 'started');
@@ -355,4 +359,7 @@ kase('W1 on the iPhone\'s own tab bar (tabs): a bar tap away from Log lets go, o
   await tap('log');
   const s = await holds(app, 1, 'and back');
   assert(s.tab === 'log' && s.runner, 'the workout on Log: ' + J(s));
+  await after(app, 16.1);
+  await holds(app, 0, 'left alone again');
+  await tap('log'); await holds(app, 1, 'Log tapped with Log in front');
 }, { shell: 'tabs', clock: {} });

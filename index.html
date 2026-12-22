@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-1"/>
+<meta name="build" content="20261222-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14528,9 +14528,9 @@ function renderLog() {
 // The phone stays awake while a workout is on the screen (the runner open, the Log tab in front, the page visible), and
 // for 15 minutes after the last touch or key, so a workout left open on a table does not empty the battery; the next
 // touch takes it back. One function compares what is wanted with what is held. It is called by every paint
-// (paintRunner), touch and key, each minute (_dayTick) and when the page is hidden or shown: the browser lets go of the
-// lock by itself whenever the page is hidden, and asking only on a tab switch left a workout started on Log dark by
-// Auto-Lock, and one held for good on Log with no workout open.
+// (paintRunner), touch, key and tap on the iPhone's own bar (tabs.select), each minute (_dayTick) and when the page is
+// hidden or shown: the browser lets go of the lock by itself whenever the page is hidden, and asking only on a tab switch
+// left a workout started on Log dark by Auto-Lock, and one held for good on Log with no workout open.
 function _wakeOnScreen(){ return !!runnerOpen && currentTab==='log' && document.visibilityState==='visible'; }
 function _wakeWanted(){ return _wakeOnScreen() && Date.now()-_wake.at<15*60000; }
 function _wakeSync(touch){
@@ -26115,7 +26115,7 @@ var _FP_INTENTS={
     if(FP_TAB_IDS.indexOf(a.tab)<0 || !_fpUint(a.seq) || (a.again!=null && typeof a.again!=='boolean')) return _FP_BAD;
     var T=_fp.tabs;
     if(!T.mode) return {ok:false, error:'off'};
-    if(a.seq>T.seq){ T.seq=a.seq; _photoAsked++; if(a.tab!==currentTab || a.again===true) _switchTabLocal(a.tab); }   // a tap or a link's place
+    if(a.seq>T.seq){ T.seq=a.seq; _photoAsked++; if(a.tab!==currentTab || a.again===true) _switchTabLocal(a.tab); _wakeSync(true); }   // a tap or a link's place; the page is sent no touch for it
     return {ok:true, tab:currentTab};
   },
   // A geometry change the shell made on its own (a trait change; a return to a web tab with a sheet open): newer only.
