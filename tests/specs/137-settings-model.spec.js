@@ -674,8 +674,18 @@ const reply = (app, yes) => ev(app, (yes) => {
 const said = (app) => ev(app, () => __said.splice(0));
 const press = (app, sel) => ev(app, (sel) => { const el = document.querySelector('#screen ' + sel); if (!el) throw new Error('no web row ' + sel); el.click(); }, sel);
 const on = (h) => '[onclick="' + h.replace(/"/g, '\\"') + '"]';
-const FS = (o) => "P.Filesystem = { mkdir: function () { return Promise.resolve(); }, writeFile: function (a) { (window.__files = window.__files || []).push(a.path); " +
+// The page's own daily backup starts LATE ms after a paint here (800 in the page), as on a slow machine: a case that
+// writes files must not count on the clock to have it over (ownBackup, which sets __own: none starts by itself then,
+// whichever timer was to start it; clearing _nativeSyncTimer misses one, as the boot's first is no longer in it).
+const LATE = 1050;
+const FS = (o) => "var st = window.setTimeout; window.setTimeout = function (f, ms) { return f && f.name === '_runNativeSync' ? st.call(window, function () { if (!window.__own) f(); }, " + LATE + ") : st.call(window, f, ms); }; P.Filesystem = { mkdir: function () { return Promise.resolve(); }, writeFile: function (a) { (window.__files = window.__files || []).push(a.path); " +
   (o === 'hold' ? 'return new Promise(function (r, x) { window.__write = r; window.__fail = x; });' : o === 'fail' ? "return window.__full ? Promise.reject(new Error('disk full')) : Promise.resolve({});" : 'return Promise.resolve({});') + ' } };';
+// The page's own daily backup, run now to its end, and none by itself after it; then the last one was five days ago.
+const ownBackup = async (app) => {
+  await ev(app, () => { window.__own = true; localStorage.removeItem('kt_last_autobackup'); _runNativeSync(); });
+  await app.page.waitForFunction(() => { if (window.__write) __write({}); return localStorage.getItem('kt_last_autobackup') === todayISO() && !_backupDirty; }, null, { timeout: 10000 });
+  await ev(app, (last) => { window.__full = true; window.__write = null; localStorage.setItem('kt_last_autobackup', last); }, D(-5));
+};
 // How the iPhone answers about notifications: now, and when it is asked.
 const LN = (now, then) => "P.LocalNotifications.checkPermissions = function () { return Promise.resolve({ display: '" + now + "' }); }; P.LocalNotifications.requestPermissions = function () { window.__prompted = (window.__prompted || 0) + 1; return " +
   (then === 'hold' ? 'new Promise(function (r) { window.__allow = function (d) { r({ display: d }); }; })' : "Promise.resolve({ display: '" + then + "' })") + '; };';
@@ -731,10 +741,7 @@ for (let i = 0; i < ACTS.length; i++) {
       const app = await open(a.state, { seed: a.seed, more: a.more, shell: web ? WEBSHELL : SHELL, binary: !web });
       try {
         if (web) await ev(app, () => { _fp.shown.settings = false; render(); });
-        if (a.more && /Filesystem/.test(a.more)) {   // the day's own backup, a moment after the first paint, is not the tap's
-          await beat(app, 1000);
-          await ev(app, (last) => { window.__full = true; localStorage.setItem('kt_last_autobackup', last); }, D(-5));
-        }
+        if (a.more && /Filesystem/.test(a.more)) await ownBackup(app);   // the day's own backup is not the tap's
         await ev(app, () => { __said.length = 0; window.__files = []; });
         const was = await keep(app);
         if (web) await a.web(app);
@@ -911,7 +918,7 @@ serial('slow rows: busy from the answer to the end, the model sent at both; the 
   await withState('undo-and-warnings', async (app) => {
     await ev(app, () => { window.__sent = []; window._setPush = () => { const r = {}; ['data.backup', 'data.backupnow', 'data.export', 'workout.reminder', 'coach.usage'].forEach((id) => { const x = _setRow(_settingsModel(1), id); r[id] = x && [x.busy === true, x.on, x.value]; }); __sent.push(r); }; });
     const take = () => ev(app, () => __sent.splice(0));
-    await beat(app, 1000); await ev(app, () => { __said.length = 0; localStorage.setItem('kt_last_autobackup', addDays(todayISO(), -5)); window.__write = null; });
+    await ownBackup(app); await ev(app, () => { __said.length = 0; });
     assert((await act1(app, 'data.backupnow')).ok, 'answered at once');
     assert((await act1(app, 'data.backupnow')).error === 'busy', 'a second press');
     await beat(app);
