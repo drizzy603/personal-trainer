@@ -18,7 +18,7 @@ final class SettingsStoreTests: XCTestCase {
         var paths: [[String]] { intents.compactMap { if case .settingsPage(let p) = $0 { return p } else { return nil } } }
 
         func answer(_ outcome: PageLink.Outcome, last name: String) {
-            let i = asked.lastIndex { $0.intent.name == name }!
+            guard let i = asked.lastIndex(where: { $0.intent.name == name }) else { return XCTFail("\(name) was never asked") }
             asked[i].done(outcome)
         }
     }
@@ -52,6 +52,16 @@ final class SettingsStoreTests: XCTestCase {
     private func on(_ s: SettingsStore, _ id: String) -> Bool { s.isOn(s.model!.row(id)!) }
 
     private func turn(_ seconds: TimeInterval = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    /// Turns the run loop until `done` holds: work on another thread takes as long as the Mac is busy (a fixed 0.3 s was too
+    /// short for a file's read on the joined tree's first run). The bound only ends a wait for what never comes.
+    private func wait(_ what: String, file: StaticString = #filePath, line: UInt = #line, until done: () -> Bool) {
+        let end = Date().addingTimeInterval(30)
+        while !done() {
+            guard Date() < end else { return XCTFail("never: \(what)", file: file, line: line) }
+            turn(0.01)
+        }
+    }
 
     // MARK: Models
 
@@ -142,8 +152,7 @@ final class SettingsStoreTests: XCTestCase {
         turn(0.2)
         XCTAssertTrue(on(s, "tabs.golf"), "not before the answer")
         page.answer(Self.done, last: "settings.act")
-        turn(0.3)
-        XCTAssertFalse(on(s, "tabs.golf"))
+        wait("the row back") { !on(s, "tabs.golf") }
     }
 
     func testABusyADisabledAndAnUnknownRowTakeNoPress() {
@@ -381,6 +390,7 @@ final class SettingsStoreTests: XCTestCase {
         let s = store()
         s.readFile = { _ in
             XCTAssertFalse(Thread.isMainThread)
+            Thread.sleep(forTimeInterval: 0.5)   // a slow file: what is asked in the meantime waits for it
             return .text("{}")
         }
         s.press("data.import", value: nil)
@@ -389,7 +399,8 @@ final class SettingsStoreTests: XCTestCase {
         s.picked("data.import", URL(fileURLWithPath: "/dev/null"))
         XCTAssertTrue(s.isBusy(s.model!.row("data.import")!))
         s.press("data.import", value: nil)
-        turn(0.3)
+        wait("the file handed over") { !page.intents.isEmpty }
+        turn()
         XCTAssertEqual(page.intents, [.settingsRestore(text: "{}")])
         XCTAssertTrue(s.isBusy(s.model!.row("data.import")!), "it spins until the model says otherwise")
         page.answer(Self.done, last: "settings.restore")
@@ -431,7 +442,8 @@ final class SettingsStoreTests: XCTestCase {
             s.readFile = { _ in answer }
             s.press("data.import", value: nil)
             s.picked("data.import", dir)
-            turn(0.3)
+            wait("its words") { !page.toasts.isEmpty }
+            turn()
             XCTAssertEqual(page.toasts.map(\.text), [words])
             XCTAssertFalse(s.isBusy(s.model!.row("data.import")!))
         }
