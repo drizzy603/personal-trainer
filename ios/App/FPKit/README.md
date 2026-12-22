@@ -727,7 +727,7 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
 | `Settings/SettingsHost.swift` | One per binding, owned by ShellBridge beside ScreenHost: the store, the stack (made at the first `present`, kept for the scene and put into the root by `setSettings(content:)`), and `presenting.settings.marker`. It hands on the page's models and tells the store what happens around it (`told`: left, visit on and off, gone, linked, retap). What is on screen it asks the root, and keeps no copy |
 | `Settings/SettingsStore.swift` | The seam between the shell and the screens (its rules below). `press(_:value:)` is exactly what a row's control does; the controls and the probe both call it |
 | `Settings/SettingsNavigationController.swift` | The tab's stack under the system's own bar, back button and swipe. The store's `path` and the stack follow each other: a press, a route or a page that leaves the model moves the stack, a back button, a finished swipe or the back button's menu moves the path; a swipe let go halfway changes nothing, and while a move is under way what the path asks waits for its end. Also the titles in the bar and the file picker |
-| `Settings/SettingsList.swift`, `SettingsRows.swift`, `SettingsControls.swift`, `SettingsThemePictures.swift` | The screens. A plain scroll view of cards, not `List` (whose cells would take a field away under the owner's typing); a title and its value stand side by side while they fit on one line, else one under the other, so nothing is cut at 320 points and the largest text; the switch, the segments and the fields are UIKit's own, set back to what the store says after every touch; the two looks as small phones |
+| `Settings/SettingsList.swift`, `SettingsRows.swift`, `SettingsControls.swift`, `SettingsThemePictures.swift` | The screens. A plain scroll view of cards, not `List` (whose cells would take a field away under the owner's typing); a title and its value stand side by side while they fit on one line, else one under the other, so nothing is cut at 320 points and the largest text; a row at work has its spinner in its icon's place, where it takes no room from the words (beside them it wrapped the line under the title and the rows below hopped); the switch, the segments and the fields are UIKit's own, set back to what the store says after every touch; the two looks as small phones |
 | `Settings/SettingsImport.swift` | A picked backup file as text: read away from the main thread, UTF-8, at most 20 MB, the picker's copy removed afterwards |
 | `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were |
 
@@ -752,7 +752,8 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
   does not go in, nothing makes way for it, and a longer name that was saved stays whole.
 - *The key* is only in its secure field (a new, empty one each time the list, the app or the document is left:
   `keyField`), inside `press` and in the `settings.setKey` intent. The key, a typed text and an import's words are in no
-  event, outcome, toast or `describe()`: keep it so for whatever is added there.
+  event, outcome, toast or `describe()`: keep it so for whatever is added there. Its row goes up under the title as the
+  field takes the keys (`keyEntered`): the system brings the field alone above the keyboard, and Save Key stood behind it.
 
 **The slot and what is on screen.** `RootTabController.Rules` works everything out from five facts (the tab selected, the
 Coach tab's mode, the Settings tab's mode, whether a page sheet is open, whether the root fell back): whether a native
@@ -763,7 +764,8 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
 `settings.snapshot`, then `linked()`).
 - *A visit* (`sheets {open: true}` while the native list shows): in one turn, before the page is answered, the web view
   comes above the list and the bar goes; the list keeps the bar's room at its bottom, so nothing in it moves, and is
-  hidden from VoiceOver. A page whose process dies in a visit leaves the list and the bar at the death, not at the next
+  hidden from VoiceOver. That room is there before the bar goes and until it is back (`settingsRoom`, `settleBar`): at the
+  list's very end any less in between lets UIKit slide it down for good. A page whose process dies in a visit leaves the list and the bar at the death, not at the next
   document's start. A second tap on the tab during a visit goes to the page alone.
 - *The web view is clear* while native Settings is the tab, a visit or not, and after it until the page has drawn the tab
   that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, dismiss or `screens.off` that
