@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-3"/>
+<meta name="build" content="20261222-5"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4881,6 +4881,13 @@ function _dropStalePreRestore(){
     localStorage.removeItem('kt_pre_restore'); return true;
   }catch(e){ return false; }
 }
+// When the undo copy was taken while Settings still offers it (a week), else 0. Read off the front where it is written
+// first, not from the whole copy parsed: about half of the storage, at every paint of Settings and every native model.
+function _preRestoreAt(){
+  var raw=localStorage.getItem('kt_pre_restore')||'', m=/^\{"at":(\d+)[,}]/.exec(raw.slice(0,32)), at=m && raw.charAt(raw.length-1)==='}' ? parseInt(m[1],10) : 0;
+  if(!at && raw){ try{ at=(JSON.parse(raw)||{}).at||0; }catch(e){ at=0; } }
+  return at && !(Date.now()-at>7*86400000) ? at : 0;
+}
 // 38/56 — storage meter. localStorage is ~5 MB in WKWebView and the app used
 // to discover the ceiling only when a save failed.
 function _storageBytes(){
@@ -4901,7 +4908,8 @@ function _showStorageBreakdown(){
   var st=_storageBytes();
   showToast('Training data '+_fmtMB(st.data)+' · Chat '+_fmtMB(st.chat)+' · Page cache '+_fmtMB(st.cache));
 }
-function exportData() {
+// done (native Settings' row): called once the export has ended, well or not.
+function exportData(done) {
   var data = buildBackupJSON();
   var FS = isNativeIOS() ? _plug('Filesystem') : null;
   if(FS && FS.writeFile){
@@ -4915,7 +4923,8 @@ function exportData() {
         if(TS && TS.saveToICloud) Promise.resolve(TS.saveToICloud({name:name, content:_sanitizeForICloud(payload)})).catch(function(){});   // App Review 5.1.3, privacy policy: no Health HR or calories in iCloud
         render();
       })
-      .catch(function(e){ showToast('Export failed \u2014 '+((e&&e.message)||'could not write the file'),'err'); });
+      .catch(function(e){ showToast('Export failed \u2014 '+((e&&e.message)||'could not write the file'),'err'); })
+      .then(function(){ if(typeof done==='function') done(); });
     return;
   }
   var blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
@@ -4927,6 +4936,7 @@ function exportData() {
   lsSet('kt_last_export', Date.now());
   showToast('Backup downloaded');
   render();
+  if(typeof done==='function') done();
 }
 
 // ── Backup nudge ──────────────────────────────────────────────────────────────
@@ -5075,25 +5085,30 @@ function importData() {
     var file = e.target.files[0]; if (!file) return;
     var reader = new FileReader();
     reader.onload = function(ev) {
-      var data;
-      try { data = JSON.parse(ev.target.result); }
-      catch(err) { showToast('Import failed — invalid file','err'); return; }
-      var known = BACKUP_KEYS.concat(RAW_STRING_KEYS).filter(function(k){ return data[k] !== undefined; });
-      if (!known.length) { showToast('Import failed — not a Fitness Programmer backup','err'); return; }
-      var sess = (data.kt_sessions || []).length;
-      var runs = (data.kt_runs || []).length;
-      var m = data._manifest && typeof data._manifest==='object' ? data._manifest : null;
-      // The local day, like the file's name (the UTC day said "Oct 4" for a Saturday evening backup).
-      var exS = m && m.exportedAt ? String(m.exportedAt) : '', exAt = exS.length > 10 ? new Date(exS) : null;
-      var origin = exS ? ' Exported '+fmtDate(exAt && !isNaN(exAt.getTime()) ? _ymdLocal(exAt) : exS.slice(0,10))+(m.build?' · build '+m.build:'')+'.' : '';
-      _ktConfirm({title:'Restore this backup?',
-        body:sess+' sessions and '+runs+' runs will replace the data currently on this phone.'+origin+' You can undo this from Settings for 7 days.',
-        confirmLabel:'Restore', confirmStyle:'var(--accent)',
-        onConfirm:function(){ _applyImportedData(data); }});
+      _importText(ev.target.result);
     };
     reader.readAsText(file);
   };
   inp.click();
+}
+// A backup file's text, the web picker's or the iPhone's: checked, asked about, then put in.
+function _importText(text){
+  var data;
+  try { data = JSON.parse(text); }
+  catch(err) { showToast('Import failed — invalid file','err'); return; }
+  if (!data || typeof data !== 'object') data = {};   // valid JSON that is no backup (null) says so
+  var known = BACKUP_KEYS.concat(RAW_STRING_KEYS).filter(function(k){ return data[k] !== undefined; });
+  if (!known.length) { showToast('Import failed — not a Fitness Programmer backup','err'); return; }
+  var sess = (data.kt_sessions || []).length;
+  var runs = (data.kt_runs || []).length;
+  var m = data._manifest && typeof data._manifest==='object' ? data._manifest : null;
+  // The local day, like the file's name (the UTC day said "Oct 4" for a Saturday evening backup).
+  var exS = m && m.exportedAt ? String(m.exportedAt) : '', exAt = exS.length > 10 ? new Date(exS) : null;
+  var origin = exS ? ' Exported '+fmtDate(exAt && !isNaN(exAt.getTime()) ? _ymdLocal(exAt) : exS.slice(0,10))+(m.build?' · build '+m.build:'')+'.' : '';
+  _ktConfirm({title:'Restore this backup?',
+    body:sess+' sessions and '+runs+' runs will replace the data currently on this phone.'+origin+' You can undo this from Settings for 7 days.',
+    confirmLabel:'Restore', confirmStyle:'var(--accent)',
+    onConfirm:function(){ _applyImportedData(data); }});
 }
 // Keys whose value must be an Array / a plain object — a corrupt or
 // hand-edited backup used to be applied verbatim and brick every render
@@ -6981,7 +6996,10 @@ function openUserNameEdit(){
 }
 function commitUserNameEdit(ev){
   var el = ev && ev.target;
-  var v = el ? String(el.value||'').trim() : '';
+  _saveUserName(el ? String(el.value||'').trim() : '');
+}
+// The first name as given ('' clears it): the web field's and native Settings'.
+function _saveUserName(v){
   if(v) localStorage.setItem('kt_user_name', v);
   else localStorage.removeItem('kt_user_name');
   settingsNameEdit = false;
@@ -7025,7 +7043,8 @@ function getUserFirstName(){
 }
 // The avatar's letter: the first character as a person sees it (a whole emoji, flag,
 // skin tone or family, never part of one), ready for HTML.
-function _initialOf(s){ return _esc((_graphemes(String(s==null?'':s).trim())[0]||'?').toUpperCase()); }
+function _initialOf(s){ return _esc(_initialRaw(s)); }
+function _initialRaw(s){ return (_graphemes(String(s==null?'':s).trim())[0]||'?').toUpperCase(); }   // plain, for native Settings
 
 // ── Editorial Today helpers ──────────────────────────────────────────────────
 // Enriched exercise list for the editorial Today + Deck Runner: prescribed
@@ -9677,6 +9696,7 @@ function resumeRunnerDraft(){
 // Generic bottom-sheet confirmation — replaces all native confirm() dialogs.
 // opts: { title, body?, confirmLabel?, confirmStyle?, onConfirm }
 function _ktConfirm(opts){
+  opts=_setAsked(opts);   // asked by a row of native Settings: that row waits for the answer
   if(_fpConfirm(opts)) return;   // a native screen is up: the shell asks (FPScreens confirm answers)
   var sid='_ktcs_'+(Date.now()%99999);
   var el=document.createElement('div');
@@ -20396,11 +20416,16 @@ function _recordCoachUsage(u){
   lsSet('kt_coach_usage', t);
 }
 function _fmtTok(n){ n=n||0; return n>=1e6?(Math.round(n/1e5)/10)+'M':n>=1000?Math.round(n/1000)+'k':String(n); }
-function _coachUsageLine(){
-  var t=lsGet('kt_coach_usage'); if(!t || !t.turns) return '';
+// What the key has used, for the web line and native Settings' (each writes the date its own way): {text, since}, or null.
+function _coachUsageParts(){
+  var t=lsGet('kt_coach_usage'); if(!t || !t.turns) return null;
   var inAll=(t.input||0)+(t.cacheRead||0)+(t.cacheWrite||0);
   var pct=inAll?Math.round((t.cacheRead||0)/inAll*100):0;
-  return 'Your key so far: '+_plural(t.turns,'turn')+' \u00b7 '+_fmtTok(inAll)+' tokens in ('+pct+'% from cache) \u00b7 '+_fmtTok(t.output)+' out \u00b7 since '+t.since+'. Anthropic\u2019s console shows the bill.';
+  return {text:'Your key so far: '+_plural(t.turns,'turn')+' \u00b7 '+_fmtTok(inAll)+' tokens in ('+pct+'% from cache) \u00b7 '+_fmtTok(t.output)+' out', since:t.since};
+}
+function _coachUsageLine(){
+  var u=_coachUsageParts();
+  return u ? u.text+' \u00b7 since '+u.since+'. Anthropic\u2019s console shows the bill.' : '';
 }
 function resetCoachUsage(){ lsDel('kt_coach_usage'); render(); }
 // ── Typing replies (build 63): the coach loop's one seam ──
@@ -22370,6 +22395,423 @@ function _tabsModel(rev){
   return {v:1, rev:rev, boot:_fpBoot, room:room, paper:paper, tint:paper ? t.accent : t.text, idle:t.muted,
     items:FP_TAB_IDS.map(function(id){ return {id:id, title:_FP_TAB_TITLES[id], a11y:_FP_TAB_TITLES[id]}; })};
 }
+// ── Native Settings (build 65): what the iPhone's own Settings screen shows, and what a tap on it does ──
+// _settingsModel(rev) is the whole of it: the list and every page behind it, each row with its words as the owner reads
+// them. It writes nothing, reads no element, and never throws on odd data (a reader that fails leaves its row on the
+// plain value). Text is plain, never HTML-escaped. No character of kt_apikey is ever in it, in an answer or in a log.
+// The web Settings (renderSettings) says the same things in its own words; a rule both need is one function here or
+// beside it (_buildStatus, _preRestoreAt, _coachUsageParts, _LOG_TAB_GROUPS), never a copy.
+// An act (_setAct, _setOpen, _setKey, _setRestore) checks against the model as it stands now, answers, does its work on
+// the next task through the very function the web row calls, and then sends the model whatever happened, so a control
+// the page refused goes back. A value equal to the stored one writes nothing: no toast, no undo point.
+var _SET_KINDS=['action','choice','info','log','nav','note','secret','text','toggle','web'];
+var _SET_DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+var _SET_REST=[60,90,120,180,240,300];
+var _UNITS_NOTE='Your log stays in lb and km underneath. Going from kg to lb also moves your programme\u2019s loads onto lb plates; going back to kg restores the loads you have not changed since.';
+var _setBusy={};                  // rows at work, by id: {ask: a question is open, on: the value a switch was asked for, row: the line kept meanwhile}
+var _setRoute=null, _setRouteN=0; // the place the page asks the iPhone to show, until it says where it stands
+var _setPath=[];                  // the pages open on the iPhone's Settings, as it last said
+function _setTry(fn, d){ try{ var v=fn(); return v===undefined ? d : v; }catch(e){ return d; } }
+function _setGet(k){ return _setTry(function(){ return localStorage.getItem(k); }, null); }
+// A row: its fields that have a value (an unset one is left out; a text field's value always goes, empty too).
+function _setLine(id, kind, title, o){
+  var r={id:id, kind:kind}, k; o=o||{};
+  if(title) r.title=_wellFormed(title);
+  for(k in o){
+    if(o[k]==null || (o[k]===false && k!=='on') || (o[k]==='' && !(kind==='text' && k==='value'))) continue;
+    r[k]=typeof o[k]==='string' ? _wellFormed(o[k]) : o[k];
+  }
+  if(_setBusy[id]) r.busy=true;
+  return r;
+}
+function _setNote(id, text, o){ o=o||{}; o.text=text; return _setLine(id, 'note', '', o); }
+function _setSect(id, head, rows){ var s={id:id}; if(head) s.head=head; s.rows=rows.filter(Boolean); return s; }
+// "1 min 30 s": the rest length in words.
+function _restWords(s){ s=Math.max(0, parseInt(s,10)||0); var m=Math.floor(s/60), r=s%60; return (m ? m+' min' : '')+(m && r ? ' ' : '')+(r || !m ? r+' s' : ''); }
+function _setWeekLine(cr){ var t=cr ? _setTry(getTotalWeeks, 0) : 0; return 'Week '+currentWeek+(t ? ' of '+t : ''); }
+// Today's web screen or sheet behind a row, or null.
+function _setOpener(id){
+  var b=/^day\.[a-z]{3}\.build\.([a-z0-9]+)$/.exec(id), slot=b ? LIFT_TYPES[LIFT_KEYS.indexOf(b[1])] : null;
+  if(slot) return function(){ openBuildDay(slot); };
+  switch(id){
+    case 'programme.routines': return function(){ openRoutines(); };
+    case 'programme.history': return function(){ openRoutineArchiveModal(); };
+    case 'programme.library': return function(){ openExLib(); };
+    case 'workout.tabs': return function(){ openLogTabsEditor(); };
+    case 'coach.profile': return function(){ openProfileSheet(); };
+    case 'data.health': return function(){ openHealthSettings(); };
+    case 'about.theme': return function(){ openThemeSheet(); };
+    case 'about.how': return function(){ openWorkflow(); };
+    case 'about.privacy': return function(){ openPrivacy(); };
+    case 'about.copy': return function(){ openStorageSheet(); };
+    case 'about.coach': return function(){ openNativeChatSheet(); };
+    case 'about.bar': return function(){ openNativeTabsSheet(); };
+    case 'about.errors': return function(){ openErrorLogSheet(); };
+  }
+  return null;
+}
+function _setProgramme(cr){
+  var out=[], arch=_setTry(function(){ return getRoutineArchive().length|0; }, 0);
+  if(cr){
+    var n=_setTry(function(){ return getWeekPlan().filter(function(p){ return p.type!=='Rest'; }).length; }, 0);
+    out.push(_setLine('programme.schedule', 'nav', 'Weekly schedule', {value:_plural(n,'day'), icon:'calendar', page:'schedule'}));
+  }
+  out.push(_setLine('programme.routines', 'web', 'Routines', {value:cr ? _setWeekLine(cr) : 'Not set', icon:'list.bullet'}));
+  out.push(_setLine('programme.new', 'action', 'New programme', {sub:'Archive current and generate fresh', tone:'accent', icon:'plus'}));
+  if(arch) out.push(_setLine('programme.history', 'web', 'Programme history', {value:arch+' archived', icon:'arrow.counterclockwise'}));
+  if(_setTry(hasRoutineBackup, false)) out.push(_setLine('programme.restore', 'action', 'Restore previous programme', {sub:'Swaps back the version before the last change', tone:'accent', icon:'arrow.uturn.backward'}));
+  out.push(_setLine('programme.library', 'web', 'Exercise library', {value:EXERCISE_DB.length+' exercises', icon:'book.closed'}));
+  return out;
+}
+function _setWorkout(){
+  var dyn=_setGet('kt_dyn_type')!=='0', rb=_setBusy['workout.reminder'], rem=rb ? rb.on===true : _setGet('kt_notif_daily')==='1';
+  var opt=function(id){ return {id:id, label:id}; };
+  return [
+    _setSect('workout.rest', 'Workout', [
+      _setLine('workout.rest', 'nav', 'Default rest', {value:_restWords(getRestDefault()), icon:'stopwatch', page:'rest'}),
+      _setNote('workout.rest.note', 'Used when your programme does not specify a rest period.')]),
+    _setSect('workout.units', '', [
+      _setLine('workout.weight', 'choice', 'Weight', {spoken:'Weight unit', style:'segmented', choices:[opt('lb'), opt('kg')], chosen:_uW(), icon:'dumbbell'}),
+      _setLine('workout.distance', 'choice', 'Distance', {spoken:'Distance unit', style:'segmented', choices:[opt('km'), opt('mi')], chosen:_uD(), icon:'point.bottomleft.forward.to.point.topright.scurvepath'}),
+      _setNote('workout.units.note', _UNITS_NOTE)]),
+    _setSect('workout', '', [
+      _setLine('workout.textsize', 'toggle', 'Follow iOS text size', {on:dyn, sub:dyn ? 'Up to 125%' : 'Off, fixed size', icon:'textformat.size'}),
+      _setLine('workout.tabs', 'nav', 'Log tabs', {value:_setTry(function(){ return getLogTabs().map(_logTabLabel).join(', '); }, '') || 'None', icon:'rectangle.split.2x1', page:'tabs'}),
+      _setLine('workout.reminder', 'toggle', 'Training-day reminder', {on:rem, sub:rem ? _setTry(function(){ return _fmtHour(_reminderHour()); }, '09:00')+' on training days' : 'Off, rest timer alerts always on', icon:'bell'}),
+      _setNote('workout.reminder.note', 'Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer.')])
+  ];
+}
+function _setCoach(){
+  var key=!!getApiKey(), use=key ? _setTry(_coachUsageParts, null) : null, since;
+  var out=[_setLine('coach.profile', 'web', 'Athlete profile', {icon:'person'})];
+  if(key) out.push(
+    _setLine('coach.key', 'info', 'API key', {value:'Connected', icon:'key'}),
+    _setLine('coach.removekey', 'action', 'Remove key', {tone:'red', icon:'xmark.circle'}),
+    _setLine('coach.clearchat', 'action', 'Clear chat history', {tone:'red', icon:'trash'}));
+  else out.push(_setLine('coach.setkey', 'secret', 'API key', {placeholder:'sk-ant-api03-...', button:'Save Key', icon:'key'}));
+  out.push(_setNote('coach.key.note', key
+    ? 'Your key is stored only on this device. Anthropic bills usage to you, typically a few cents per chat.'
+    : 'Stored only on this device. Get a key from your Anthropic account (console.anthropic.com \u2192 API Keys); Anthropic bills usage to you, typically a few cents per chat.'));
+  if(use){
+    since=use.since ? fmtDate(use.since) : '';
+    out.push(_setNote('coach.usage', use.text+(since ? ' \u00b7 since '+since : '')+'.', {act:{id:'coach.usage.reset', label:'Reset'}}));
+  }
+  if(key) out.push(_setNote('coach.hint', 'If the Coach starts hanging on every prompt, clearing old chats (especially ones with attached screenshots) usually fixes it.'));
+  return out;
+}
+// The Auto-backup line: {sub, value, tone}.
+function _setBackupLine(){
+  var last=_setGet('kt_last_autobackup')||'', today=todayISO();
+  if(last===today) return {sub:'Backed up today \u00b7 '+(_setGet('kt_icloud_backup')===today ? 'iCloud \u2713' : 'Files only')};
+  var o={sub:'Daily to Files & iCloud Drive', value:'Never', tone:'orange'};
+  if(last){
+    var age=Math.round((new Date(today+'T00:00:00')-new Date(last+'T00:00:00'))/86400000);
+    o.value='Last \u00b7 '+fmtDate(last); if(!(age>3)) delete o.tone;
+  }
+  return o;
+}
+var _SET_FULL=4*1048576, _SET_NEAR='Near the 5 MB limit \u2014 clear old chats or export';
+function _setData(bytes){
+  var hk=!!_setGet('kt_hk_last_sync'), near=bytes.total>_SET_FULL, at=_setTry(_preRestoreAt, 0), bk=_setBusy['data.backupnow'], line=(bk && bk.row) || _setTry(_setBackupLine, {});
+  return [
+    _setLine('data.export', 'action', 'Export session log', {tone:'accent', icon:'square.and.arrow.down'}),
+    _setLine('data.health', 'web', 'Apple Health', {sub:hk ? '' : 'Connect to import Watch workouts', value:hk ? 'On' : 'Off', icon:'heart'}),
+    _setLine('data.backup', 'info', 'Auto-backup', {sub:line.sub, value:line.value, tone:line.tone, icon:'arrow.down.to.line'}),
+    _setLine('data.backupnow', 'action', 'Back up now', {tone:'accent', icon:'arrow.clockwise'}),
+    _setLine('data.import', 'action', 'Import backup', {chevron:true, picker:'json', icon:'square.and.arrow.up'}),
+    at ? _setLine('data.undorestore', 'action', 'Undo last restore', {sub:'Brings back what was here on '+fmtDate(_ymdLocal(new Date(at))), tone:'accent', icon:'arrow.counterclockwise'}) : null,
+    _setLine('data.storage', 'nav', 'Storage', {sub:near ? _SET_NEAR : '', value:_fmtMB(bytes.total), tone:near ? 'orange' : '', icon:'cylinder.split.1x2', page:'storage'}),
+    _setNote('data.note', 'Your data lives on this phone.')
+  ];
+}
+// About's three native rows say their line only when the value does not say it all: never while On, nor when the owner
+// switched the piece off on this iPhone.
+function _setAbout(){
+  var out=[
+    _setLine('about.theme', 'nav', 'Theme', {value:currentTheme==='dark' ? 'Lime' : 'Heavyweight', icon:'sun.max', page:'theme'}),
+    _setLine('about.how', 'web', 'How the app works', {icon:'info.circle'}),
+    _setLine('about.privacy', 'web', 'Privacy policy', {icon:'shield'}),
+    _setLine('about.build', 'info', 'App build', {sub:_setTry(_buildStatus, ''), value:APP_BUILD, icon:'arrow.clockwise'})], s;
+  if(_setTry(_fpStorePlug, null)) out.push(_setLine('about.copy', 'web', 'Native copy', {sub:_setTry(function(){ return _fpStoreLine(_fpStore.st); }, ''), icon:'doc.on.doc'}));
+  if(_setTry(_fpChatOffered, false)){
+    s=_setTry(_fpChatState, {line:'', pill:'Off'});
+    out.push(_setLine('about.coach', 'web', 'Native Coach', {sub:(s.pill==='On' || _fpDeviceOff()) ? '' : s.line, value:s.pill, icon:'bubble.left'}));
+  }
+  if(_setTry(_fpTabsAboutOffered, false)){
+    s=_setTry(_fpTabsState, {line:'', pill:'Off'});
+    out.push(_setLine('about.bar', 'web', 'Native tab bar', {sub:(s.pill==='On' || s.device) ? '' : s.line, value:s.pill, icon:'dock.rectangle'}));
+  }
+  if(_fpBinary('settings')) out.push(_setLine('about.set', 'nav', 'Native Settings', {value:_fpSettingsOff() ? 'Off' : 'On', icon:'slider.horizontal.3', page:'native'}));
+  var log=_setTry(function(){ return JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }, []), n=Array.isArray(log) ? log.length : 0;
+  out.push(_setLine('about.errors', 'web', 'Error log', {value:n ? n+' recorded' : 'None recorded', icon:'exclamationmark.triangle'}));
+  return out;
+}
+// The owner's device switch for native Settings: the page's own key, on this iPhone only.
+function _fpSettingsOff(){ return _setGet('kt_native_settings_off')==='1'; }
+function _fpSettingsSwitch(on){
+  if(on) localStorage.removeItem('kt_native_settings_off'); else localStorage.setItem('kt_native_settings_off', '1');
+  render();
+  showToast(on ? 'Native Settings on' : 'Native Settings off');
+}
+function _setDayKey(dow){ return DOW_NAMES[dow].toLowerCase(); }
+// What a day holds, as text (a broken programme can hold anything: that day reads as Rest).
+function _setType(entry){ var t=String((entry && entry.type)||'Rest'); return /^\[object /.test(t) ? 'Rest' : t; }
+// One day's page: what it holds, the line about it, and the name of its lift day. The slot is in the name rows' ids, so
+// a name typed before another type was picked still belongs to the day it was typed for.
+function _setDay(dow, entry, types){
+  var d='day.'+_setDayKey(dow), t=_setType(entry), lift=!!(entry && entry.isLift), slot=t.toLowerCase(), rows, secs, n=0;
+  var known=types.some(function(c){ return c.id===t; });
+  rows=[_setLine(d+'.pick', 'choice', '', {spoken:_SET_DAYS[dow], style:'list', choices:types, chosen:known ? t : null})];
+  if(lift) n=_setTry(function(){ return getSessionExercises(t).length; }, 0);
+  if(lift && !n) rows.push(_setLine(d+'.build.'+slot, 'web', 'Build it', {sub:'No exercises yet'}));
+  else rows.push(_setNote(d+'.line', !entry || entry.isRest ? 'Rest \u2014 nothing scheduled' : lift ? '~'+Math.round(n*8.5)+' min \u00b7 '+_plural(n,'exercise') : entry.isRun ? 'Run day' : t));
+  secs=[_setSect(d+'.main', '', rows)];
+  if(lift){
+    var name=_setTry(function(){ return _dayLabel(t); }, t), stock=(SESS[t] && SESS[t].label)||t, auto=_setTry(function(){ return _autoDayLabel(t); }, '');
+    secs.push(_setSect(d+'.naming', 'Name this day', [
+      _setLine(d+'.name.'+slot, 'text', '', {spoken:'Name this day', value:name===stock ? '' : name, placeholder:stock, max:24}),
+      auto && auto.toLowerCase()!==name.toLowerCase() ? _setLine(d+'.autoname.'+slot, 'action', 'Use \u201c'+auto+'\u201d', {tone:'accent'}) : null]));
+  }
+  return {id:d, title:_SET_DAYS[dow], sections:secs};
+}
+function _setPages(cr, bytes){
+  var out=[{id:'name', title:'Your name', sections:[_setSect('name.main', '', [
+    _setLine('name.first', 'text', '', {spoken:'First name', value:(_setGet('kt_user_name')||'').trim(), placeholder:'First name', max:32})])]}];
+  if(cr){
+    var plan=_setTry(getWeekPlan, []), types=_setTry(_schedTypes, []).filter(function(t){ return typeof t==='string'; }).map(function(t){
+      return {id:t, label:_wellFormed(_setTry(function(){ return _dayLabel(t)+(_liftDayEmpty(t) ? ' \u00b7 empty' : ''); }, String(t)))}; });
+    out.push({id:'schedule', title:'Weekly schedule', sections:[_setSect('schedule.main', '', _SET_DAYS.map(function(name, dow){
+      return _setLine('schedule.'+_setDayKey(dow), 'nav', name, {value:_setTry(function(){ return _dayLabel(_setType(plan[dow])); }, 'Rest'), page:'day.'+_setDayKey(dow)});
+    }).concat([_setNote('schedule.note', 'Tap a day, then pick what it holds. Changes apply to every week without its own cadence.')]))]});
+    _SET_DAYS.forEach(function(name, dow){ out.push(_setDay(dow, plan[dow], types)); });
+  }
+  var rest=getRestDefault(), tabs=_setTry(getLogTabs, []);
+  out.push({id:'rest', title:'Default rest', sections:[_setSect('rest.main', '', [
+    _setLine('rest.pick', 'choice', '', {spoken:'Default rest', style:'list', choices:_SET_REST.map(function(s){ return {id:String(s), label:_restWords(s)}; }), chosen:_SET_REST.indexOf(rest)>=0 ? String(rest) : null}),
+    _setNote('rest.note', 'Used when your programme does not specify a rest period. Adjust per set with \u221215s / +30s during a workout.')])]});
+  out.push({id:'theme', title:'Theme', sections:[_setSect('theme.main', '', [
+    _setLine('theme.pick', 'choice', '', {spoken:'Theme', style:'pictures', choices:['heavyweight','dark'].map(function(t){ return {id:t, label:THEMES[t].name}; }), chosen:THEMES[currentTheme] ? currentTheme : null})])]});
+  out.push({id:'tabs', title:'Log tabs', sections:[_setSect('tabs.main', '', [
+    _setNote('tabs.note', 'Pick up to '+LOG_TAB_MAX+'. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab.')])].concat(
+    _LOG_TAB_GROUPS.map(function(g){ return _setSect('tabs.'+g.id, g.name, g.tabs.map(function(id){
+      return _setLine('tabs.'+id.toLowerCase(), 'toggle', id==='run' ? 'Run' : id==='body' ? 'Body' : id, {on:tabs.indexOf(id)>=0}); })); }))});
+  out.push({id:'storage', title:'Storage', sections:[_setSect('storage.main', '', [
+    _setLine('storage.data', 'info', 'Training data', {value:_fmtMB(bytes.data)}),
+    _setLine('storage.chat', 'info', 'Chat', {value:_fmtMB(bytes.chat)}),
+    _setLine('storage.cache', 'info', 'Page cache', {value:_fmtMB(bytes.cache)}),
+    _setNote('storage.note', _fmtMB(bytes.total)+' of about 5 MB on this phone.'+(bytes.total>_SET_FULL ? '\n'+_SET_NEAR : ''))])]});
+  if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
+    _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
+    _setNote('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])]});
+  return out;
+}
+// A kind this binary cannot draw goes as the web row it stands for, else as a plain line.
+function _setFit(r, kinds){
+  if(kinds.indexOf(r.kind)>=0) return r;
+  var o={id:r.id, kind:_setOpener(r.id) ? 'web' : 'info', title:r.title||r.spoken||r.text||''}, v=r.value;
+  if(v==null && r.kind==='toggle') v=r.on ? 'On' : 'Off';
+  if(v==null && r.choices) r.choices.forEach(function(c){ if(c.id===r.chosen) v=c.label; });
+  ['sub','tone','icon','busy'].forEach(function(k){ if(r[k]!=null) o[k]=r[k]; });
+  if(v) o.value=v;
+  return o;
+}
+function _settingsModel(rev){
+  var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', f=_fpShellFlag();
+  _setTry(getWkData, null);   // pulls a week past the programme's end back to its last one, as the web Settings does
+  var cr=_setTry(getCustomRoutine, null), first=_setTry(getUserFirstName, ''), own=cr && cr.name ? String(cr.name) : '', bytes=_storageBytes();
+  var me=_setLine('name', 'nav', first || own || 'Set your name', {sub:_setWeekLine(cr)+(first ? '' : ' \u00b7 tap to set name'), avatar:_initialRaw(first || own || '?'), page:'name'});
+  var secs=[_setSect('me', '', [me]), _setSect('programme', 'Programme', _setProgramme(cr))].concat(_setWorkout(), [
+    _setSect('coach', 'AI Coach', _setCoach()), _setSect('data', 'Data', _setData(bytes)), _setSect('about', 'About', _setAbout()),
+    _setSect('foot', '', [_setNote('about.foot', 'Fitness Programmer \u00b7 All data stored locally', {centred:true})])]);
+  var pages=_setPages(cr, bytes), kinds=f && f.settings && Array.isArray(f.settings.kinds) ? f.settings.kinds : _SET_KINDS;
+  var fit=function(s){ s.rows=s.rows.map(function(r){ return _setFit(r, kinds); }); };
+  secs.forEach(fit); pages.forEach(function(p){ p.sections.forEach(fit); });
+  _setAsk();
+  var m={v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room),
+    title:'Settings', sections:secs, pages:pages};
+  if(_setRoute){
+    var path=[], has={}; pages.forEach(function(p){ has[p.id]=1; });
+    for(var i=0;i<_setRoute.path.length && has[_setRoute.path[i]];i++) path.push(_setRoute.path[i]);
+    m.route={path:path, n:_setRoute.n}; if(_setRoute.at) m.route.at=_setRoute.at;
+  }
+  return m;
+}
+// The native copy's and the shell's statuses are read when the web rows are drawn; a model built before any was read
+// asks for them once (their answer sends the model again).
+function _setAsk(){
+  if(!_fpStore.at && !_fpStore.busy && _setTry(_fpStorePlug, null)) setTimeout(function(){ if(!_fpStore.at) _fpStoreRefresh(false); }, 0);
+  if(!_fpChat.at && !_fpChat.busy && _setTry(_fpPlugin, null)) setTimeout(function(){ if(!_fpChat.at) _fpChatRefresh(false); }, 0);
+}
+// The row with this id, on the list or a page; a note's own act answers as a row of its own.
+function _setRow(m, id){
+  var hit=null;
+  var look=function(s){ s.rows.forEach(function(r){
+    if(r.id===id) hit=hit||r;
+    else if(r.act && r.act.id===id) hit=hit||{id:id, kind:'action', title:r.act.label, tone:'accent', busy:!!_setBusy[id]};
+  }); };
+  m.sections.forEach(look); m.pages.forEach(function(p){ p.sections.forEach(look); });
+  return hit;
+}
+// Asks the iPhone to show a place: path is the pages to open (['schedule','day.wed']), at a section or row to scroll to.
+function _setRouteTo(path, at){ _setRoute={path:Array.isArray(path) ? path.slice() : [], at:at||'', n:++_setRouteN}; _setPush(); }
+function _setPush(){ if(_fp.shown.settings) _fpPushModel('settings', true); }
+function _setNo(why){ return {ok:false, error:why}; }
+// Where the iPhone stands: the pages open on the list. It answers a route, so the route is done.
+function _setPage(path){
+  if(!Array.isArray(path) || !path.every(_fpStr)) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  var has={}; _settingsModel(0).pages.forEach(function(p){ has[p.id]=1; });
+  if(!path.every(function(p){ return has[p]===1; })) return _setNo('stale');
+  _setPath=path.slice(); _setRoute=null;
+  return {ok:true};
+}
+// ── What a tap does ──
+// The rows that ask first. The shell shows one question at a time and a second takes the first's place without a word to
+// the page, so while one is open the others are busy too.
+var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1};
+function _setAsking(){ for(var k in _setBusy) if(_setBusy[k].ask) return true; return false; }
+// {same: the value is already stored, run: the work (done: called at the end of a slow row's), slow: 1}, or null.
+function _setDo(id, v){
+  var m, d;
+  if((m=/^tabs\.([a-z]+)$/.exec(id))){
+    var tab=null; _LOG_TAB_GROUPS.forEach(function(g){ g.tabs.forEach(function(t){ if(t.toLowerCase()===m[1]) tab=t; }); });
+    return tab && {same:function(){ return (getLogTabs().indexOf(tab)>=0)===(v==='on'); }, run:function(){ toggleLogTab(tab); }};
+  }
+  if((m=/^day\.([a-z]{3})\.(pick|name|autoname)(?:\.([a-z0-9]+))?$/.exec(id))){
+    d=DOW_NAMES.map(function(n){ return n.toLowerCase(); }).indexOf(m[1]); if(d<0) return null;
+    if(m[2]==='pick') return {same:function(){ return getWeekPlan()[d].type===v; }, run:function(){ setWeekPlanDay(d, v); }};
+    var slot=LIFT_TYPES[LIFT_KEYS.indexOf(m[3])]; if(!slot || !getCustomRoutine()) return null;
+    var name=function(){ return m[2]==='name' ? v : _autoDayLabel(slot); };
+    return {same:function(){
+      var clean=_cleanDayLabel(name()), had=_cleanDayLabel(_dayNames()[slot]);
+      return m[2]==='autoname' && !clean || (_isStockName(slot, clean) ? !had : clean===had);
+    }, run:function(){ setDayName(slot, name()); }};
+  }
+  switch(id){
+    case 'name.first': d=_graphemes(String(v).trim()).slice(0,32).join('').trim();
+      return {same:function(){ return d===(localStorage.getItem('kt_user_name')||'').trim(); }, run:function(){ _saveUserName(d); }};
+    case 'programme.new': return {run:function(){ startNewProgramme(); }};
+    case 'programme.restore': return {run:function(){ restoreRoutineBackup(); }};
+    case 'workout.weight': return {same:function(){ return _uW()===v; }, run:function(){ setUnitW(v); }};
+    case 'workout.distance': return {same:function(){ return _uD()===v; }, run:function(){ setUnitD(v); }};
+    case 'workout.textsize': return {same:function(){ return (localStorage.getItem('kt_dyn_type')!=='0')===(v==='on'); }, run:function(){ toggleDynType(); }};
+    case 'workout.reminder': return {slow:v==='on', same:function(){ return (localStorage.getItem('kt_notif_daily')==='1')===(v==='on'); }, run:function(done){ toggleDailyReminder(done); }};
+    case 'coach.removekey': return {run:function(){ clearApiKey(); }};
+    case 'coach.clearchat': return {run:function(){ _confirmClearChat(); }};
+    case 'coach.usage.reset': return {run:function(){ resetCoachUsage(); }};
+    case 'data.export': return {slow:1, run:function(done){ exportData(done); }};
+    case 'data.backupnow': return {slow:1, run:function(done){ runAutoBackupNow(done); }};
+    case 'data.undorestore': return {run:function(){ _undoLastRestore(); }};
+    case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
+    case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
+    case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+  }
+  return null;
+}
+var _setQ=null;   // the row whose work runs now: a question it asks is its own (_setAsked)
+// A row's work, on the next task: the model first when the row is busy, the work, and the model at the end whatever
+// happened. A row that asked is at work until its question is answered yes and done, answered no, or gone.
+function _setRun(id, run, b){
+  if(b) _setBusy[id]=b;
+  setTimeout(function(){
+    var q={id:id, asked:false, opts:null}, wait=false;
+    if(b) _setPush();
+    _setQ=q;
+    try{ wait=run()===true; }
+    catch(e){ wait=false; _setFailed(id, e); }
+    _setQ=null;
+    if(q.asked) _setWatch(q);
+    else if(!wait) _setEnd(id);
+  }, 0);
+}
+function _setEnd(id){ delete _setBusy[id]; try{ _setPush(); }catch(e){} }
+// The log names the row and the kind of error, never its message: that could quote a key, a name or a backup.
+function _setFailed(id, e){
+  var kind=(e && e.name) || 'error';
+  _trapErr('settings: '+id+' failed ('+kind+')');
+  if(/quota/i.test(kind)) showToast('Couldn\'t save \u2014 storage full. Export your data.','err');
+}
+// _ktConfirm passes its options through here. For a row of native Settings the yes also ends the row's wait.
+function _setAsked(opts){
+  var q=_setQ, o={}, k; if(!q || !opts) return opts;
+  for(k in opts) o[k]=opts[k];
+  o.onConfirm=function(){
+    try{ if(opts.onConfirm) opts.onConfirm(); }
+    catch(e){ _setFailed(q.id, e); }
+    finally{ q.over=true; _setEnd(q.id); }
+  };
+  q.asked=true; q.opts=o;
+  return o;
+}
+// No, a tap beside it, another question in its place, another tab: none of them reaches the row, so it looks. Twice
+// gone in a row, since a yes leaves the list just before it acts.
+function _setWatch(q){
+  var el=null, all=document.querySelectorAll('.kt-close-sheet'), gone=0, t;
+  if(!_setConfirmId(q.opts)) el=all[all.length-1]||null;
+  t=setInterval(function(){
+    if(q.over){ clearInterval(t); return; }
+    var open=el ? document.body.contains(el) : currentTab==='settings' && !!_fp.shown.settings && _setConfirmId(q.opts, true);
+    gone=open ? 0 : gone+1;
+    if(gone<2) return;
+    clearInterval(t); q.over=true; _setEnd(q.id);
+  }, 60);
+}
+// The shell's question holding these options, or ''; last: only while it is the newest (the one on screen).
+function _setConfirmId(opts, last){
+  var ids=Object.keys(_fp.confirms), i=ids.length;
+  while(i--){ if(_fp.confirms[ids[i]]===opts) return ids[i]; if(last) return ''; }
+  return '';
+}
+function _setAct(id, value){
+  if(!_fpStr(id) || (value!=null && !_fpStr(value))) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  var r=_setRow(_settingsModel(0), id), kind=r ? r.kind : '';
+  if(!r && /^day\.[a-z]{3}\.name\.[a-z0-9]+$/.test(id)) kind='text';   // the day holds another type since the name was typed
+  if(!kind || (r && (r.disabled || r.picker)) || !/^(action|toggle|choice|text)$/.test(kind)) return _setNo('stale');
+  if(currentTab!=='settings' && kind!=='text') return _setNo('stale');
+  if(kind==='toggle' ? value!=='on' && value!=='off' : kind!=='action' && value==null) return _setNo('bad-args');
+  if(kind==='choice' && !r.choices.some(function(c){ return c.id===value; })) return _setNo('stale');
+  var ask=!!_SET_ASKS[id], d=_setDo(id, value);
+  if(!d) return _setNo('stale');
+  if(_setBusy[id] || (ask && _setAsking())) return _setNo('busy');
+  var b=ask ? {ask:true} : d.slow && !(d.same && d.same()) ? {on:value==='on'} : null;
+  if(b && id==='data.backupnow') b.row=_setTry(_setBackupLine, null);
+  _setRun(id, function(){
+    if(d.same && d.same()) return false;
+    if(!b || ask) { d.run(); return false; }
+    var over=false;
+    d.run(function(){ if(over) return; over=true; _setEnd(id); });
+    return true;
+  }, b);
+  return {ok:true};
+}
+// Today's web sheet or screen behind a row.
+function _setOpen(id){
+  if(!_fpStr(id)) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  var r=_setRow(_settingsModel(0), id), open=_setOpener(id);
+  if(!r || r.kind!=='web' || r.disabled || !open || currentTab!=='settings') return _setNo('stale');
+  if(_setBusy[id]) return _setNo('busy');
+  _setRun(id, function(){ open(); return false; }, null);
+  return {ok:true};
+}
+function _setKey(secret){
+  if(!_fpStr(secret)) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  if(getApiKey() || _setBusy['coach.setkey']) return _setNo('stale');
+  var k=secret.trim();
+  if(_keyRefused(k)) return _setNo('invalid');
+  _setRun('coach.setkey', function(){ _keyTake(k); return false; }, {});
+  return {ok:true};
+}
+// A backup file's text, picked on the iPhone: read and asked about as the web's own picker does.
+function _setRestore(text){
+  if(!_fpStr(text)) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  if(_setAsking()) return _setNo('busy');
+  _setRun('data.import', function(){ _importText(text); return false; }, {ask:true});
+  return {ok:true};
+}
 function renderCoach(){
   getWkData();   // clamps currentWeek to the programme, as this paint always has (the chat header's WK reads it)
   // The native Coach tab (tabs mode): its hub, connect screen and chat are the shell's, so an element stands in #screen
@@ -22881,6 +23323,15 @@ function closePrivacy(){
   el.setAttribute('aria-hidden','true');
   document.body.style.overflow='';
 }
+// How the app's content stands, under App build (the web row and native Settings').
+function _buildStatus(){
+  var live=localStorage.getItem('kt_last_seen_build')||'', cached=localStorage.getItem('kt_cached_build')||'';
+  var stg=localStorage.getItem('kt_ota_staged')||'', rej=localStorage.getItem('kt_ota_rejected')||'';
+  if(buildNewer(cached,APP_BUILD) || buildNewer(stg,APP_BUILD)) return 'Latest content ready \u00b7 applies on next launch';
+  if(rej && rej===live && buildNewer(rej,APP_BUILD)) return 'Latest content couldn\u2019t start \u2014 this build stays until the next one';
+  if(buildNewer(live,APP_BUILD)) return localStorage.getItem('kt_cached_err') ? 'Latest content couldn\u2019t be stored \u2014 free space (export, clear chat) and reopen' : 'Fetching latest content\u2026';
+  return live ? 'Up to date' : 'Checking for new content\u2026';
+}
 function renderSettings() {
   var apiKey=getApiKey();
   var maskedKey=apiKey?apiKey.slice(0,8)+'••••••••••••••••':'';
@@ -23168,15 +23619,15 @@ function renderSettings() {
       '<span class="settings-row-chev">›</span>'+
     '</div>'+
     (function(){
-      var snap=null; try{ snap=JSON.parse(localStorage.getItem('kt_pre_restore')||'null'); }catch(e){}
-      if(!snap||!snap.at||Date.now()-snap.at>7*86400000) return '';
+      var at=_preRestoreAt();
+      if(!at) return '';
       return '<div class="settings-row" onclick="_undoLastRestore()">'+
         '<div class="settings-row-ic" style="background:#2a1a0d;">'+
           '<svg viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
             '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>'+
           '</svg>'+
         '</div>'+
-        '<div class="settings-row-body"><div class="settings-row-title">Undo last restore</div><div class="settings-row-sub">Brings back what was here on '+_esc(fmtDate(_ymdLocal(new Date(snap.at))))+'</div></div>'+
+        '<div class="settings-row-body"><div class="settings-row-title">Undo last restore</div><div class="settings-row-sub">Brings back what was here on '+_esc(fmtDate(_ymdLocal(new Date(at))))+'</div></div>'+
         '<span class="settings-row-chev">›</span>'+
       '</div>';
     })()+
@@ -23225,16 +23676,7 @@ function renderSettings() {
       '<span class="settings-row-chev">›</span>'+
     '</div>'+
     (function(){
-      var liveBuild=localStorage.getItem('kt_last_seen_build')||'';
-      var cachedBuild=localStorage.getItem('kt_cached_build')||'';
-      var status;
-      var _stg=localStorage.getItem('kt_ota_staged')||'', _rej=localStorage.getItem('kt_ota_rejected')||'';
-      if(buildNewer(cachedBuild,APP_BUILD) || buildNewer(_stg,APP_BUILD)) status='Latest content ready · applies on next launch';
-      else if(_rej && _rej===liveBuild && buildNewer(_rej,APP_BUILD)) status='Latest content couldn\u2019t start \u2014 this build stays until the next one';
-      else if(buildNewer(liveBuild,APP_BUILD) && localStorage.getItem('kt_cached_err')) status='Latest content couldn\u2019t be stored \u2014 free space (export, clear chat) and reopen';
-      else if(buildNewer(liveBuild,APP_BUILD)) status='Fetching latest content…';
-      else if(liveBuild)                       status='Up to date';
-      else                                     status='Checking for new content…';
+      var status=_buildStatus();
       return '<div class="settings-row">'+
         '<div class="settings-row-ic" style="background:#1a262e;">'+
           '<svg viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
@@ -23361,9 +23803,17 @@ function clearErrorLog(){
 }
 function saveApiKeyFromSettings(){
   var el=document.getElementById('settingsApiKeyInput');
-  if(!el||!el.value.trim()){showToast('Enter a key first');return;}
-  var k=el.value.trim();
-  if(!k.startsWith('sk-ant-')){showToast(_KEY_BAD,'err');return;}
+  var k=el?el.value.trim():'';
+  if(_keyRefused(k)) return;
+  _keyTake(k);
+}
+// Settings' key field, the web's and the iPhone's: true once a refusal has been said; the save.
+function _keyRefused(k){
+  if(!k){showToast('Enter a key first');return true;}
+  if(!k.startsWith('sk-ant-')){showToast(_KEY_BAD,'err');return true;}
+  return false;
+}
+function _keyTake(k){
   setApiKey(k);
   showToast('API key saved');
   _pingApiKey(k);
@@ -23882,6 +24332,11 @@ function closeHealthSettings(){
 }
 
 // ── Log-tabs editor (customize which tabs sit next to Workout and +) ─────────
+var _LOG_TAB_GROUPS=[
+  {id:'core', name:'Core', tabs:['run','body']},
+  {id:'cardio', name:'Cardio', tabs:['Cycling','Swimming','Rowing','Hiking']},
+  {id:'sports', name:'Sports', tabs:['Pickleball','Tennis','Basketball','Soccer','Golf']},
+  {id:'training', name:'Training', tabs:['CrossFit','Boxing','Climbing','Yoga','Other']}];
 function _buildLogTabsRows(){
   var tabs = getLogTabs();
   function chip(id, name, emoji, color){
@@ -23911,10 +24366,9 @@ function _buildLogTabsRows(){
   }
   return '<div style="font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5;">'+
       tabs.length+' of '+LOG_TAB_MAX+' pinned — these sit between Workout and +. Everything else stays reachable in the + tab.</div>'+
-    row('CORE', chip('run','Run','🏃','#4ade80')+chip('body','Body','⚖️','#60a5fa'))+
-    row('CARDIO', sportChips(['Cycling','Swimming','Rowing','Hiking']))+
-    row('SPORTS', sportChips(['Pickleball','Tennis','Basketball','Soccer','Golf']))+
-    row('TRAINING', sportChips(['CrossFit','Boxing','Climbing','Yoga','Other']));
+    _LOG_TAB_GROUPS.map(function(g){
+      return row(g.name.toUpperCase(), g.id==='core' ? chip('run','Run','🏃','#4ade80')+chip('body','Body','⚖️','#60a5fa') : sportChips(g.tabs));
+    }).join('');
 }
 function openLogTabsEditor(){
   var existing=document.getElementById('logTabsOverlay');
@@ -25318,7 +25772,8 @@ function cancelRestNotification(){
 }
 // Training-day reminders for the next 28 days at the user's hour — ids 9101..9128, rescheduled whenever
 // the plan changes so rest days and already-logged days never fire.
-function toggleDailyReminder(){
+// done (native Settings' row): called once it is settled, the iPhone's own question included.
+function toggleDailyReminder(done){
   if(localStorage.getItem('kt_notif_daily')==='1'){
     localStorage.setItem('kt_notif_daily','0');
     // Explicit cancel here — _syncReminders no longer touches the
@@ -25327,11 +25782,13 @@ function toggleDailyReminder(){
     if(LNoff){ var offIds=[]; for(var oi=0;oi<REMINDER_DAYS;oi++) offIds.push({id:9101+oi});
       LNoff.cancel({notifications:offIds}).catch(function(){}); }
     render();
+    if(typeof done==='function') done();
   } else {
     _notifPermission(function(ok){
-      if(!ok){ showToast('Enable notifications for Fitness Programmer in iOS Settings'); render(); return; }
+      if(!ok){ showToast('Enable notifications for Fitness Programmer in iOS Settings'); render(); if(typeof done==='function') done(); return; }
       localStorage.setItem('kt_notif_daily','1');
       _syncReminders(); showToast('Reminders on \u2014 '+_fmtHour(_reminderHour())+' on training days'); render();
+      if(typeof done==='function') done();
     });
   }
 }
@@ -26683,7 +27140,7 @@ function _fpTabsState(){
   var st=_fpChat.st, t=(st && st.screens && st.screens.tabs) || null, fb=(st && st.fellBack) || null;
   var when=t && t.at ? _fpStoreWhen(t.at) : '';
   if(t && t.off==='os') return {line:'Off: needs iOS 26 or later', pill:'Off', os:true, note:'The iPhone\u2019s own tab bar needs iOS 26 or later, so on this iPhone the app shows its own tab bar.'};
-  if((st && st.switches && st.switches.tabs===false) || (t && t.off==='device')) return {line:'Off on this iPhone', pill:'Off', note:'On again from the next launch once you switch it on.'};
+  if((st && st.switches && st.switches.tabs===false) || (t && t.off==='device')) return {line:'Off on this iPhone', pill:'Off', device:true, note:'On again from the next launch once you switch it on.'};
   if(t && t.off==='policy') return {line:'Off by the policy file', pill:'Off', note:'The app\u2019s remote switch has the native tab bar off for now. It comes back from the next launch after the switch does.'};
   if(t && t.off==='crash') return {line:'Off: the app closed during a tab change', pill:'Off',
     note:'The app closed while the tab bar was changing tabs'+(when ? ' (found '+when+')' : '')+', so this version of the app shows its own tab bar. Nothing was lost.'};
@@ -27667,17 +28124,20 @@ function _backupToICloud(payload, dow){
       }
     }).catch(function(){});
 }
-function runAutoBackupNow(){
+// done (native Settings' row): called once the backup has ended, well or not.
+function runAutoBackupNow(done){
+  var end=function(){ if(typeof done==='function') done(); };
   var FS=_plug('Filesystem');
-  if(!FS){ showToast('Available in the iOS app'); return; }
+  if(!FS){ showToast('Available in the iOS app'); end(); return; }
   localStorage.removeItem('kt_last_autobackup');
   localStorage.removeItem('kt_last_autobackup_hash');
   // Toast on the RESULT — the old success toast fired before (and regardless
   // of) the write, so a failed write still read 'Backed up'.
   var pr=_autoBackupIfDue();
-  if(!pr || typeof pr.then!=='function'){ showToast('Backup failed — use Export session log','err'); return; }
+  if(!pr || typeof pr.then!=='function'){ showToast('Backup failed — use Export session log','err'); end(); return; }
   pr.then(function(){ showToast('Backed up to Files → Supero'); render(); })
-    .catch(function(){ showToast('Backup failed — use Export session log','err'); render(); });
+    .catch(function(){ showToast('Backup failed — use Export session log','err'); render(); })
+    .then(end);
 }
 
 // Deep links (the widget's "Start →" is trovo://start; the share extension opens the app with trovo://share). Warm
