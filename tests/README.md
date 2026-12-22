@@ -433,6 +433,15 @@ view, the root and the window it replaced all let go, ShellProbe's `replaced`).
 Spec 118 holds the page's half of build 60's (its C5 cases), specs 122-127 the
 page's half of the tab root's.
 
+**From build 65 a tab root's Settings is the iPhone's own list**, and the web
+Settings lies under it, hidden. The base scenarios count it as a piece (from
+`CFBundleVersion` 65, and below it by the checkout's own `ShellContract.binaryScreens`,
+for the number is bumped only before an archive), open About's sheets as visits over
+the list, read the web rows by their text whether or not they show (`textContent`; a
+hidden element has no `innerText`), a sheet by what it shows, and hold the native
+row (the model the page sends) to the web row's words. `smoke` names whose Settings
+the owner sees on its root.
+
 **Modules.** Every `tools/shellscen/*.py` (not `_*.py`) is loaded with importlib
 and exports `SCENARIOS = [(name, function, rank, backgrounds[, marks]), ...]`;
 `marks` is `True`/`False` (`leaves`) or a dict `{'leaves': bool, 'roots':
@@ -513,10 +522,28 @@ its web view is asked for a new main-frame load (Capacitor's reload at the death
 where before it waited for the next document (on 25 Nov, iOS 27.0, the close came
 9.6 s after the kill, the stream running on into a dead document: the scenario fails
 there on a build before the fix). Every process it stopped is let go in a `finally`.
+`shellscen/d_settings.py` (build 65's native Settings; the tab root but the last):
+`set-wckill` (the WebContent killed during a visit: the list still up on the new
+document, the bar back, the next taps working), `set-nobar` (the native bar switched
+off from inside, by About's own switch in a visit: the classic root at once with the
+page's own Settings, back at the launch after the switch is on again), `set-policy`
+(the policy file's `screens.settings` "off" with a page of the list open: the page's
+own Settings at once, the bar and the Coach untouched, "on" from the next document),
+`set-coach` (the list, the hub, the chat, the list again; the chat's own Open
+Settings; a page left open on the list still open after the chat and its Back),
+`set-twice` (a double tap on Restore previous programme and on Import: one question,
+one swap, one file picker), `set-restore` (Export session log's file read by the
+runner and handed to Import in the picker's place, answered yes, then Undo last
+restore), `set-marker` (`presenting settings@...` left behind: the page's own
+Settings next launch, About's reason, Try native Settings again), `set-breaker`
+(three `settings.*` questions with no answer: a fact says everything that went off,
+a check that it is the list alone) and `set-classic` (the classic root: no native
+Settings, the probe's steps errors, About saying why).
 A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
 (b_stream's: its judging on a made-up launch, then one fault at a time; c_stall's:
 the hold on a made-up process table, then the judging, today's close at 9.6 s
-among the faults).
+among the faults; d_settings': a made-up state for each thing the owner can see of
+Settings, then one field wrong at a time).
 
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out
@@ -577,24 +604,28 @@ it through the turn (on the tab root pushed, Coach selected, the bar visible);
 `connect` on the tab root (the key taken out inside the page, the native connect
 screen in both rooms with its ground drawn in the room, an invalid key refused with
 the page's toast, the probe's key saved on the stand-in and verified, the hub;
-neither key in a probe log; a phone holding a key that is not the probe's fails
+neither key in a probe log; from build 65 also the native Settings' own key field,
+an invalid key refused and the probe's saved and verified; a phone holding a key that is not the probe's fails
 `connect`, which then takes nothing out and types nothing: the tool never reads a
 key's value, only whether there is one and whether it is the probe's, so it could
 not put one back after a crash; remove the key in Settings first, or run on a
 phone that holds the probe's key or none); then, in both rooms x `simctl ui
-appearance light|dark` x `content_size large|extra-extra-large`, three launches by
-route: `coach/chat`, `coach` (the native hub, its ground drawn in the room) and
-`log/workout` (a web tab under the glass bar), each proving the phone's appearance
+appearance light|dark` x `content_size large|extra-extra-large`, four launches by
+route: `coach/chat`, `coach` (the native hub, its ground drawn in the room),
+`log/workout` (a web tab under the glass bar) and `settings` (from build 65 on the tab
+root the native list, its ground and bar drawn in the room, then a visit, one of the
+page's sheets over it; elsewhere the page's own Settings), each proving the phone's appearance
 from the app (the page's `prefers-color-scheme` against the combo's: simctl reads
 its own setting back even on a phone whose apps never get it) and, where the page
-itself is on screen (`log/workout`; `coach` on the classic root), drawing no band
+itself is on screen (`log/workout`; `coach` on the classic root) and on `settings`,
+the native list and the visit too, drawing no band
 behind the status bar (the page's side margin, slice by slice down the bar's
 height, against the same margin just under it, within 6 of 255 either way: from
 iOS 27.0 UIKit's top scroll edge effect drew the web view's paper there on a dark
 phone, a grey haze 101 lighter than Lime's ground, until `ShellWebView` hid the
 effect), the bar asking for
 the room's look
-and, over the chat and the hub, drawing it (the mean luminance of its frame in the
+and, over the chat, the hub and the native list, drawing it (the mean luminance of its frame in the
 shot, `native-shell.py`'s bounds; over a web tab the glass shows the page's own
 cards through it, so only the look asked is checked there); `typing` (build 63:
 a canary set as the key, the stand-in streaming: a long reply's words growing in
@@ -861,14 +892,16 @@ DD=$(tests/tools/fp-build.sh glass)       # the Debug app, built as 61 at least
 python3 tests/tools/tab-glass.py --phone <an iPhone 17 Pro or Pro Max simulator, iOS 26 or 27> --app "$DD"/Build/Products/Debug-iphonesimulator/App.app
 ```
 
-`tools/tab-glass.py` reads the selected Coach tab under the native glass bar from
+`tools/tab-glass.py` reads the selected Coach or Settings tab under the native glass bar from
 screenshots of the real app (plan task H9 fix-1, contract 6.1): the Coach tab's
 WAITING ground (held for a launch by a staged page that never says hello), the
 connect screen, the hub, the pushed chat with and without the page's toast, Coach
 WEB (a policy file turning `screens.coachHome` off), and a round trip inside one
 scene (the owner's Native Coach switch off and on again, as the page flips it):
 Coach WEB over the hidden stack that still holds the hub, the hub again and the
-chat pushed over it; all of it in each room and each phone appearance. The selected
+chat pushed over it; and the native Settings (build 65: its list, its Theme page
+over it, and the list again after a visit); all of it in each room and each phone
+appearance, 100 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
 claims. iOS 26.x draws the glass from what a scroll view under the bar shows and in
@@ -891,8 +924,8 @@ its caller does, and writes the frames, `sheet.png` and `results.json` to `--out
 is bad arguments, an OS below 26, a bar with no numbers, another app under
 `--no-install`, or no Pillow. The simulator gate (`tests/tools/sim-gate.sh`, The
 gates) runs it on iOS 26.5 and 27.0: run that gate, or this tool on an iOS 26.5 and
-an iOS 27.0 simulator, after a change to the tab root, the Coach stack or the bar's
-look, and on the merged tree before an archive.
+an iOS 27.0 simulator, after a change to the tab root, the Coach stack, the native
+Settings or the bar's look, and on the merged tree before an archive.
 
 ## The gates
 
@@ -959,7 +992,8 @@ spec that differs.
 `tools/sim-gate.sh` is the simulator gate, before an archive and after a change to
 the native shell or the native chat. It runs twelve steps in this order whatever
 order `STEPS` names them in (`STEPS` takes their tokens; an unknown one exits 2):
-`native-shell` (`./tests/native-shell.sh --root both`, token `shell`), `probe-26.5`
+`native-shell` (`./tests/native-shell.sh --root both`, token `shell`; its modules,
+native Settings' drills `set-*` among them, run inside it), `probe-26.5`
 and `probe-27.0` (probe-selftest.py; `probe265`, `probe270`), `test-native`
 (`./test-native.sh`; `native`), `glass-26.5` and `glass-27.0` (tab-glass.py;
 `glass265`, `glass270`), `chat-27.0-tabs`, `chat-27.0-classic` and `chat-27.2-tabs`

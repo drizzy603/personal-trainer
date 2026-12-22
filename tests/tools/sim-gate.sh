@@ -16,6 +16,10 @@
 #   store                native-store                          ./tests/native-store.sh --downgrade (last: its [boot]
 #                                                                bound is load-sensitive)
 #
+# Native Settings (build 65) is in five of them: shell runs its drills (shellscen/d_settings.py, the set-* scenarios) and
+# the base scenarios read About through it, the probe steps prove its three steps, native shoots its pages, glass reads
+# the Settings item over its list, and chat270t and chat272t draw it in every combo.
+#
 # The phones are gate-read.py sim's (an iPhone 17 Pro of that runtime that no watch is paired with). The selftest app
 # (FP_BUILD_SIGN=local tests/tools/fp-build.sh selftest) is built once before the first probe step, the native app
 # (tests/tools/fp-build.sh native) once before the first glass or chat step; a failed build or a missing phone fails
