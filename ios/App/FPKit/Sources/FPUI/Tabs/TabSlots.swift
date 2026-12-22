@@ -70,11 +70,12 @@ final class SettingsSlotController: UIViewController {
     /// The order of the slot's views: `native`, the ground and the stack over the web view, or under it in a `visit`; else
     /// the stack hidden and the ground out of the tree (as the Coach slot's in WEB). `inset` is added to the stack's
     /// bottom safe area, for the room the bar took while it was up.
-    func show(native: Bool, visit: Bool, inset: CGFloat) {
+    /// `quiet`: hidden from VoiceOver though in front (the shell's question is over it).
+    func show(native: Bool, visit: Bool, quiet: Bool = false, inset: CGFloat) {
         showsContent = native
         guard let c = content else { return }
         if c.view.isHidden == native { c.view.isHidden = !native }
-        if c.view.accessibilityElementsHidden != visit { c.view.accessibilityElementsHidden = visit }
+        if c.view.accessibilityElementsHidden != (visit || quiet) { c.view.accessibilityElementsHidden = visit || quiet }
         if c.additionalSafeAreaInsets.bottom != inset { c.additionalSafeAreaInsets.bottom = inset }
         guard native else { return ground.removeFromSuperview() }
         if ground.superview !== view {

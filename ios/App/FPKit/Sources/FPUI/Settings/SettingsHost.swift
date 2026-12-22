@@ -36,9 +36,8 @@ final class SettingsHost {
     }
 
     /// The page's model (its verdict the link's, its decode the bridge's), drawn whether or not Settings is on screen.
-    func update(_ m: SettingsModel) {
-        store.apply(m)
-    }
+    /// False for one that is stale there too.
+    func update(_ m: SettingsModel) -> Bool { store.apply(m) }
 
     /// Settings turns native in `root`: false, and nothing changes, when the page has sent no model to open on. The stack
     /// is made here, in the room the root wears, so its first frame is right before the model is read.

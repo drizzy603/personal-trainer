@@ -592,6 +592,78 @@ final class ShellBridgeSettingsTests: XCTestCase {
         guard case .notLinked? = after else { return XCTFail("a store that outlives its binding asks nobody") }
     }
 
+    // MARK: The shell's toasts and questions over Settings
+
+    /// Over the native Settings they have Settings' look and room; the list stands down for VoiceOver under a question and
+    /// is back at its answer, which the page hears; over the Coach and over the page's tabs they are as before.
+    func test18AQuestionOverSettingsStandsTheListDownAndItsAnswerReachesThePage() async throws {
+        let s = try await native()
+        let b = try XCTUnwrap(s.bridge.binding)
+        let list = try XCTUnwrap(s.root.settingsSlot.content?.view)
+        try say(s, "confirm", ["id": "c1", "title": "Disconnect API key?", "body": "Your chat history stays.", "confirm": "Disconnect"])
+        XCTAssertEqual(b.screens.overlay.confirmStyle, .settings)
+        XCTAssertTrue(list.accessibilityElementsHidden, "VoiceOver reads the question alone")
+        XCTAssertTrue(b.screens.overlay.tapConfirm(true))
+        XCTAssertFalse(list.accessibilityElementsHidden)
+        try await expect("the answer at the page") { await self.heard(s, ["confirm"]) == ["confirm"] }
+        // a tab change under an open one: it keeps its look and its answer is the page's to refuse
+        try say(s, "confirm", ["id": "c2", "title": "Reset?"])
+        try say(s, "selectTab", ["tab": "log"])
+        XCTAssertEqual(b.screens.openConfirm, "c2")
+        XCTAssertEqual(b.screens.overlay.confirmStyle, .settings)
+        await how(s, "confirm", "refuse:stale")
+        XCTAssertTrue(b.screens.overlay.tapConfirm(true))
+        try await idle(s)
+        XCTAssertNil(b.screens.openConfirm)
+        XCTAssertTrue(b.link.isLive("settings"), "a late answer is no failure of the tab's")
+        XCTAssertFalse(list.accessibilityElementsHidden)
+        try say(s, "confirm", ["id": "c3", "title": "Reset?"])
+        XCTAssertEqual(b.screens.overlay.confirmStyle, .coach, "over the page's own tab: as before")
+        // its document goes: unanswered
+        _ = b.screens.overlay.tapConfirm(false)
+        try say(s, "selectTab", ["tab": "settings"])
+        try say(s, "confirm", ["id": "c4", "title": "Reset?"])
+        try await reload(s)
+        XCTAssertNil(b.screens.openConfirm, "closed with its document")
+        XCTAssertFalse(list.accessibilityElementsHidden, "and the list is read again")
+    }
+
+    /// A toast stands 16 above the bar, moves to the home indicator while a sheet of the page's has the screen, and is
+    /// back above the bar after it; the overlay wears the newest model's room, Settings' too.
+    func test19AToastFollowsTheBarAndTheRoomTheNewestModel() async throws {
+        let s = try await native()
+        let o = try XCTUnwrap(s.bridge.binding).screens.overlay
+        let pill = OverlayWindow(frame: .zero)
+        pill.windowScene = s.window.windowScene
+        s.window.frame = pill.windowScene?.screen.bounds ?? s.window.frame   // the app's window is the screen: the home indicator is read from it
+        s.window.layoutIfNeeded()
+        defer { pill.isHidden = true }
+        o.makeWindow = { pill }
+        try say(s, "toast", ["text": "Reminders on"])
+        XCTAssertEqual(o.toastStyle, .settings)
+        XCTAssertFalse(pill.isHidden)
+        let screen = pill.windowScene?.screen.bounds ?? UIScreen.main.bounds
+        func bottom() -> CGFloat { screen.maxY - pill.frame.maxY }   // where it stands, so a bar that moved has to have told it
+        XCTAssertEqual(bottom(), s.root.barTaken + 16, accuracy: 0.6)
+        XCTAssertGreaterThan(s.root.barTaken, 40)
+        try say(s, "sheets", ["open": true])
+        XCTAssertEqual(s.root.barTaken, 0)
+        XCTAssertGreaterThan(s.window.safeAreaInsets.bottom, 20)
+        XCTAssertEqual(bottom(), s.window.safeAreaInsets.bottom + 16, accuracy: 0.6, "in the visit: over the home indicator")
+        XCTAssertEqual(o.toastStyle, .settings, "the page's toasts over its sheet are the shell's while Settings is native")
+        try say(s, "sheets", ["open": false])
+        XCTAssertEqual(bottom(), s.root.barTaken + 16, accuracy: 0.6)
+        XCTAssertEqual(o.theme.interfaceStyle, .light)
+        let lime = try modelJSON(rev: 2).replacingOccurrences(of: "heavyweight", with: "dark").replacingOccurrences(of: "\"paper\":true", with: "\"paper\":false")
+        try push(s, rev: 2, json: lime)
+        XCTAssertEqual(o.theme.interfaceStyle, .dark, "Settings' newest model")
+        try push(s, rev: 1)
+        XCTAssertEqual(o.theme.interfaceStyle, .dark, "a stale one hands nothing")
+        try say(s, "selectTab", ["tab": "coach"])
+        try say(s, "toast", ["text": "Saved"])
+        XCTAssertEqual(o.toastStyle, .coach)
+    }
+
     func test17TheTeardownFreesTheStackAndTheRoot() async throws {
         weak var root: RootTabController?
         weak var content: UIViewController?

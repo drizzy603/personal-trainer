@@ -481,6 +481,10 @@ public final class ShellBridge: NSObject {
             room: first.room, paper: first.paper))
         root.homeRoute = { [weak screens = b.screens] in screens?.homeRoute ?? "home" }
         root.hooks = rootHooks(b, root)
+        // the shell's toasts and questions ask where they stand (CoachOverlays, SettingsOverlays)
+        b.screens.overSettings = { [weak root] in root?.rules.settingsUp ?? false }
+        b.screens.barHeight = { [weak root] in root?.barTaken ?? 0 }
+        b.screens.settingsStandDown = { [weak root] on in root?.quietSettings(on) }
         #if DEBUG
         relayToProbe(root)
         #endif
@@ -563,12 +567,16 @@ public final class ShellBridge: NSObject {
         h.stray = { [weak self] tab in self?.noteStray(tab) }
         h.barChanged = { [weak self, weak b] bar in
             guard let self, let b else { return }
+            b.screens.barMoved()
             self.sendBar(bar, b)
         }
         h.section = { [weak self] entering in self?.section("tabs", entering: entering) }
         h.coachShown = { [weak b] _ in b?.screens.selectionChanged() }
         h.settingsShown = { [weak b] on in b?.settings.shown(on) }
-        h.visitChanged = { [weak b] on in b?.settings.visit(on) }
+        h.visitChanged = { [weak b] on in
+            b?.settings.visit(on)
+            b?.screens.barMoved()   // the bar goes for the page's sheet, and is back after it
+        }
         return h
     }
 
@@ -1236,7 +1244,7 @@ public final class ShellBridge: NSObject {
                                                  decoded: decoded != nil, at: now)
         if verdict == .apply, let decoded {
             if decoded.skipped > 0 { Self.log.info("shell: settings model rev \(rev ?? decoded.rev): \(decoded.skipped) entries left out") }
-            b.settings.update(decoded)
+            if b.settings.update(decoded) { b.screens.room(of: decoded) }
         }
         return (decoded?.boot, verdict, fx)
     }

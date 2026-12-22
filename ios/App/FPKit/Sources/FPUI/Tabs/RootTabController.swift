@@ -455,9 +455,21 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if v.accessibilityElementsHidden != r.covers { v.accessibilityElementsHidden = r.covers }
         coachSlot.showStack(coachMode != .web)
         let safe = view.window?.safeAreaInsets.bottom ?? view.safeAreaInsets.bottom
-        settingsSlot.show(native: settingsMode == .native && !r.fellBack, visit: r.visit,
+        settingsSlot.show(native: settingsMode == .native && !r.fellBack, visit: r.visit, quiet: settingsQuiet,
                           inset: r.settingsUp && r.barHidden ? max(0, barUp - safe) : 0)
         applyWebGround()
+    }
+
+    /// The bar's height from the screen's bottom while it shows, else 0.
+    public var barTaken: CGFloat { rules.barHidden ? 0 : barUp }
+
+    /// The shell's question is open over the native Settings: the list gives up its keys and VoiceOver leaves it.
+    private var settingsQuiet = false
+    func quietSettings(_ on: Bool) {
+        guard on != settingsQuiet else { return }
+        settingsQuiet = on
+        if on { settingsSlot.content?.view.endEditing(true) }
+        applyShown()
     }
 
     /// The native screen that covers the page, for VoiceOver.
