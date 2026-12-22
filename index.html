@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-95"/>
+<meta name="build" content="20261222-96"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1220,12 +1220,13 @@ button:active{transform:scale(.97);}
 .kt-r-target .u{font-size:20px;font-weight:600;letter-spacing:0;opacity:.55;margin-left:5px;}
 .kt-r-target-sets{font-size:calc(14px*var(--r-small,1));font-weight:600;opacity:.7;margin-top:calc(8px*var(--r-big,1));}
 .kt-r-target-plate{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));letter-spacing:.06em;opacity:.55;margin-top:calc(5px*var(--r-big,1));text-transform:uppercase;}
-/* The way in and Skip stand on one line; a long NEXT UP name gives way to them. */
+/* The way in and Skip stand on one line; a long NEXT UP name gives way to them, and over a short one (Dips) the
+   eyebrow's own padding keeps it clear of Skip. */
 .kt-r-card-foot{display:flex;justify-content:space-between;align-items:baseline;}
 .kt-r-card-go{display:flex;align-items:center;justify-content:space-between;flex:1 0 auto;white-space:nowrap;}
 .kt-r-card-hint{font-size:calc(13.5px*var(--r-small,1));font-weight:700;color:var(--accent-ink);}
 .kt-r-card-next{font-size:calc(11px*var(--r-small,1));opacity:.5;text-align:right;max-width:140px;min-width:0;}
-.kt-r-card-next-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;letter-spacing:.1em;white-space:nowrap;}
+.kt-r-card-next-lbl{padding-left:10px;font-family:'JetBrains Mono',ui-monospace,monospace;letter-spacing:.1em;white-space:nowrap;}
 .kt-r-card-next-name{font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Logged sets — hairline ledger rows (S1 · 165 × 8 · EDIT), shared by the
    engaged, resting and done bodies. Gold rows mark sets that beat the
@@ -11349,6 +11350,7 @@ function paintRunner(){
   root.style.display = 'block';
   if(seal) seal.style.display = 'block';
   var _pds = _runnerScroller(root), _pst = _pds ? _pds.scrollTop : 0, _pface = _runnerPart(_pds), _pidx = _lastPaintExIdx;
+  var _ped = root.querySelector('#kt-edit-w'), _prow = _ped ? [].indexOf.call(_ped.closest('.kt-ledger').children, _ped.parentNode) : -1;
   root.innerHTML = renderDeckRunner();
   _runnerFit();
   // A done card whose middle overflows (a record, five sets and the log date
@@ -11357,7 +11359,11 @@ function paintRunner(){
   var _ds = _runnerScroller(root);
   if(_ds && _ds.scrollHeight > _ds.clientHeight + 1){ var _df = root.querySelector('.kt-done-foot'); if(_df) _df.classList.add('more'); }
   // Same card, same face, same scroll: an EDIT tap or a background render never throws the user back to the top.
-  if(_ds && _pst && _pidx === runnerExIdx && _pface === _runnerPart(_ds)) _ds.scrollTop = _pst;
+  if(_ds && _pidx === runnerExIdx && _pface === _runnerPart(_ds)){ if(_pst) _ds.scrollTop = _pst; }
+  // A row that made the whole card scroll is saved or closed, and the small list is back: at that row, not at its top.
+  else if(_prow >= 0 && _pidx === runnerExIdx && !document.getElementById('kt-edit-w')){
+    var _row = root.querySelectorAll('.kt-ledger>.kt-lr')[_prow]; if(_row) _row.scrollIntoView({block:'nearest'});
+  }
   // M-07 card-advance: the incoming card rises from the peek position when
   // the deck actually moved (never on same-card state repaints).
   if(_lastPaintExIdx !== null && _lastPaintExIdx !== runnerExIdx){
@@ -11376,8 +11382,9 @@ function paintRunner(){
 }
 // The open card fits its screen: called after every paint, when the runner's size changes (Larger Text, a phone turned)
 // and when a typed load adds or takes a line. Under Larger Text the big things give way, then the small text (the CSS at
-// .kt-r-scroll). Then, at every text size, the list of sets done scrolls in its place, as long as one set of it shows;
-// what still does not fit scrolls between the first line and the face's main action. A face that fits is left as painted.
+// .kt-r-scroll). Then, at every text size, the list of sets done scrolls in its place, as long as one set of it shows,
+// and before the first set the face may reach into the card's bottom padding; what still does not fit scrolls between the
+// first line and the face's main action. A face that fits is left as painted.
 var _runnerDeep=false;
 function _runnerFit(){
   var card=document.querySelector('#runner-root .kt-r-card[onclick]'); if(!card) return;
@@ -11387,11 +11394,13 @@ function _runnerFit(){
   var nums=[].slice.call(card.querySelectorAll('.kt-step-input')), first=[].slice.call(card.querySelectorAll('.kt-r-card-meta'));
   var wide=function(e){ return e.scrollWidth>e.clientWidth; }, tall=function(){ return !!sc && sc.scrollHeight>sc.clientHeight+1; };
   var give=function(v, over){ card.style.removeProperty(v); for(var k=1; k>low && over(); card.style.setProperty(v, k)) k=Math.max(low, k-.05); };
-  // The list of sets in its place, scrolling by itself: enough? A row under edit must stand whole in it.
-  var listed=function(){
-    if(!sets) return false;
+  // Enough without .over? With sets done: their list in its place, scrolling by itself (a row under edit must stand whole
+  // in it). Before the first one the face may use the card's own bottom padding (a two-line warm-up and a TRY line).
+  var stands=function(){
+    if(!sets && sc.classList.contains('kt-r-idle')) return false;
     face.classList.remove('over');
-    var ok=face.scrollHeight<=face.clientHeight+1 && (!ed || sets.clientHeight>=ed.offsetHeight-1);
+    var past=face.scrollHeight-face.clientHeight;
+    var ok=sets ? past<=1 && (!ed || sets.clientHeight>=ed.offsetHeight-1) : past<=parseFloat(getComputedStyle(card).paddingBottom)-1;
     face.classList.toggle('over', !ok); return ok;
   };
   nums.forEach(function(e){ e.style.fontSize=''; });
@@ -11399,11 +11408,11 @@ function _runnerFit(){
   if(face){ foot.classList.remove('more'); face.classList.add('over'); if(sets) sets.classList.remove('more'); }
   give('--r-big', function(){ return tall() || nums.some(wide); });
   give('--r-small', tall);
-  var over=tall() && !listed();
+  var over=tall() && !stands();
   if(over && !sc.classList.contains('kt-r-idle')){
     card.classList.add('tight');
     if(!tall()) give('--r-small', tall);
-    over=tall() && !listed();
+    over=tall() && !stands();
   }
   // The first line: to a tenth under the standard size, and measured to a fraction of a pixel (its dots come at less than
   // one, in WebKit at none at all: they stay only where the text is really too long).

@@ -129,15 +129,16 @@ const LOOK = () => {
   const act = c.querySelector('.kt-eng .kt-r-foot,.kt-rest .kt-r-foot,.kt-eng-done,.kt-rest-controls');
   if (act && !c.querySelector('.over')) c.querySelectorAll(c.querySelector('.kt-eng') ? '.kt-eng-logall,.kt-rpe-row' : '.kt-ledger,.kt-rest-next').forEach((e) => { if (e.getBoundingClientRect().top < act.getBoundingClientRect().bottom - 1) o.order = say(e) + ' stands over the main action'; });
   const face = c.querySelector('.kt-eng:not(.over),.kt-rest:not(.over)');
-  if (face && face.scrollHeight > face.clientHeight + 3) o.order = 'the face runs ' + (face.scrollHeight - face.clientHeight) + 'px past its foot, into the card\u2019s edge';
+  // (before the first set the face may stand in the card's own bottom padding: 'cut' holds the card's edge)
+  if (face && face.scrollHeight > face.clientHeight + (c.querySelector('.kt-ledger') ? 3 : parseFloat(getComputedStyle(c).paddingBottom))) o.order = 'the face runs ' + (face.scrollHeight - face.clientHeight) + 'px past its foot, into the card\u2019s edge';
   o.small = ['--r-big', '--r-small'].map((v) => c.style.getPropertyValue(v)).join('');
   const hint = c.querySelector('.kt-r-card-hint');
   if (hint) {
     const sc = c.querySelector('.kt-r-target').parentNode.getBoundingClientRect(), g = document.createRange(), lines = (e) => { g.selectNodeContents(e); return g.getClientRects().length; };
     c.querySelectorAll('.kt-r-target,.kt-r-target-sets,.kt-r-target-plate').forEach((e) => { const q = e.getBoundingClientRect(); if (q.bottom > sc.bottom + 1.5) o.ready.push(e.className); });
-    const skip = c.querySelector('.kt-r-skip-ex'), nx = c.querySelector('.kt-r-card-next'); o.way = '';
+    const skip = c.querySelector('.kt-r-skip-ex'), nx = c.querySelector('.kt-r-card-next'), text = (e) => { g.selectNodeContents(e); return g.getBoundingClientRect(); }; o.way = '';
     if (lines(hint) > 1 || lines(skip) > 1) o.way = 'the way in or Skip breaks into lines';
-    else if (nx && skip.getBoundingClientRect().right > nx.getBoundingClientRect().left + 1) o.way = 'Skip runs into NEXT UP';
+    else if (nx) { const air = text(nx.firstElementChild).left - text(skip).right; if (air < 8) o.way = 'only ' + air.toFixed(1) + 'px between Skip and NEXT UP'; }
   }
   return o;
 };
@@ -199,12 +200,31 @@ for (const [w, h] of [[375, 667], [390, 844], [402, 874]]) for (const theme of [
   for (const z of [1.25, 1.1, 1]) { await app.zoom(z); await look(app, w + ' ' + theme + ' READY ' + z, bad, { seen: w >= 390 ? 'all' : 'load', full: z === 1 }); }
   none(bad);
 }));
+// A next lift with a short name is no wider than its eyebrow: NEXT UP still stands clear of Skip.
+for (const theme of ['heavyweight', 'dark']) serial('1: 390 ' + theme + ', READY with a short name after it: NEXT UP stands clear of Skip', () => using(390, 844, { native: true, shell: 'tabs63', seed: plan(theme, [lift('Back Squat', 3, 5, 205, { isMain: true }), lift('Dips', 3, 12, 0)]) }, async (app) => {
+  const bad = [];
+  await app.start(); for (const z of [1.25, 1]) { await app.zoom(z); await look(app, '390 ' + theme + ' READY, Dips next ' + z, bad, { seen: 'all', full: z === 1 }); }
+  none(bad);
+}));
+// The fullest face before a set: a warm-up of two lines and the offer of more, after an easy last time at today's load.
+for (const [w, h] of [[390, 844], [402, 874]]) for (const shell of ['', 'tabs63']) serial('1: ' + w + ' dark' + (shell && ' ' + shell) + ', the offer to try more before set 1: nothing scrolls, Log set 1 in its place', () => using(w, h, Object.assign(shell ? { native: true, shell } : {}, { seed: plan('dark', SHORT(), { kt_sessions: J([{ id: 5, date: day(-8), type: 'Push', week: 5, note: '', prs: [], exercises: [{ name: 'Bench Press', sets: 4, reps: [8, 8, 8, 8], weight: 185, weightLog: [185, 185, 185, 185], rpe: 7, rpeLog: [7, 7, 7, 7] }] }]) }) }), async (app, p) => {
+  const bad = [];
+  await app.start(); await app.card();
+  for (const z of [1, 1.1, 1.25, 1]) {   // 390 at 125% scrolls: its action is pinned under the steppers
+    const fits = z < 1.25 || w > 390;
+    await app.zoom(z); await look(app, w + ' ' + (shell || 'web') + ' TRY ' + z, bad, { fits, full: z === 1, steps: true }); if (!fits) continue;
+    const o = await p.evaluate(() => ['.kt-warmup', '.kt-eng-row', '.kt-overload', '.kt-eng-done', '.kt-eng-logall', '.kt-rpe-row'].map((s) => Math.round(document.querySelector('#runner-root .kt-r-card[onclick] ' + s).getBoundingClientRect().top)));
+    if (o.some((y, i) => i && y <= o[i - 1])) bad.push(z + ' out of their order (warm-up, steppers, TRY, Log set 1, Log all, effort): ' + o.join(' '));
+  }
+  none(bad);
+}));
 // Four sets at the standard size: the effort can be tapped before each, and Log set n moves by no more than a row.
 for (const [w, h] of [[390, 844], [402, 874]]) for (const theme of ['heavyweight', 'dark']) serial('1: ' + w + ' ' + theme + ', four sets at the standard size: the effort chips stay under Log set n, which stays put', () => using(w, h, { seed: plan(theme, SHORT()) }, async (app, p) => {
   const bad = []; let was = null;
   await app.start(); await app.card();
   for (let n = 1; n <= 4; n++) {
     const o = await p.evaluate(() => {
+      document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) {} });   // the card comes in from 8px below its place
       const q = (s) => document.querySelector('#runner-root .kt-r-card[onclick] ' + s).getBoundingClientRect();
       return { log: q('.kt-eng-done').top, miss: [...document.querySelectorAll('#runner-root .kt-r-card[onclick] .kt-rpe-chip')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) || !e.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 2)); }).length };
     });
@@ -326,4 +346,20 @@ serial('4: 390, four sets logged: the list of sets keeps its place over a repain
   await app.tap(L + ' .kt-lr:nth-child(3) .kt-lr-act'); assert(await app.rowWhole(), 'the row opened stands whole in the list');
   await app.tap(L + ' button[aria-label="Cancel"]');
   await app.log(); assert(await app.face() === 'REST' && await at() === 0, 'another face starts at its top: ' + await at());
+}));
+// Where the row under edit makes the whole card scroll, Save and Cancel give the small list back: at the set just corrected.
+for (const [w, h, z, face] of [[375, 667, 1, 'REST'], [390, 844, 1.25, 'LOGGING']]) serial('4: ' + w + ' dark ' + z + ' ' + face + ': a set corrected down the list is in sight after Save and after Cancel', () => using(w, h, { native: true, shell: 'tabs63', seed: plan('dark', [lift('Bench Press', 6, 8, 185, { isMain: true })]) }, async (app, p) => {
+  const L = CARD + '.kt-ledger', bad = [];
+  await app.zoom(z); await app.start(); await app.card();
+  for (let n = 1; n <= 4; n++) { await app.log(); if (n < 4 || face === 'LOGGING') await app.skip(); }
+  const row = () => p.evaluate(() => { const l = document.querySelector('#runner-root .kt-r-card[onclick] .kt-ledger'), e = l.children[3], r = e.getBoundingClientRect(), x = r.left + 12, on = (y) => e.contains(document.elementFromPoint(x, y)); return { own: /auto/.test(getComputedStyle(l).overflowY), seen: on(r.top + 4) && on(r.bottom - 4), text: e.textContent }; });
+  for (const how of ['Cancel', 'Save']) {
+    await p.$eval(L, (e) => { e.scrollTop = 999; });
+    assert(J(await row()).startsWith('{"own":true,"seen":true'), 'before: the small list, at its end: ' + J(await row()));
+    await app.tap(L + ' .kt-lr:last-child .kt-lr-act'); assert(await app.rowWhole(), 'the row opened stands whole'); assert(!(await row()).own, 'and the whole card scrolls');
+    if (how === 'Save') await app.type(CARD + '#kt-edit-w', '180');
+    await app.tap(L + ' button[aria-label^="' + how + '"]');
+    const o = await row(); if (!o.own || !o.seen || (how === 'Save' && !/180/.test(o.text))) bad.push('after ' + how + ': ' + J(o));
+  }
+  none(bad);
 }));
