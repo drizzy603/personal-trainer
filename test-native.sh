@@ -29,7 +29,8 @@
 #      Nothing writes WebKit's localstorage.sqlite3 behind the native copy.
 #      Every route runs once per room in ROOMS (default: Heavyweight, then Lime,
 #      each through -devTheme, so a container whose stored room is Lime still
-#      shoots Heavyweight first; "default" leaves the stored room), all on one app container with the native
+#      shoots Heavyweight first; "default" leaves the stored room), native Settings' pages and
+#      a sheet of the page over them among them, all on one app container with the native
 #      copy attached; -fpOffline keeps the page's own update check off, so the
 #      bundled page is the one under test even when Pages serves a newer one.
 #      Every launch takes -fpIgnoreMarker: ending the app with simctl terminate
@@ -64,6 +65,10 @@ OUT=screenshots/out/native
 APP_ID=app.kt.trainer
 WATCH_ID=app.kt.trainer.watchkitapp
 ROUTES="log/workout progress progress/calendar progress/day progress/compare progress/records coach settings settings/storage settings/storage-sheet log/sport modal/build modal/routines modal/nextround"
+# Native Settings' own pages (build 65: on an iOS 26+ phone settings is the iPhone's own list), then one of the page's
+# sheets opened over the list (settings/storage-sheet above is another): on an older phone or binary the page routes show
+# the page's own Settings.
+ROUTES="$ROUTES settings/name settings/schedule settings/schedule/wed settings/rest settings/theme settings/tabs settings/storage-page settings/native settings/native-sheet"
 ROOMS=${ROOMS:-"heavyweight dark"}
 mkdir -p "$OUT"
 

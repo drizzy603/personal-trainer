@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""The selected Coach tab under the glass bar, read from the app's own pixels (plan 11-shell.md H9 fix-1, What (3);
+"""The selected Coach or Settings tab under the glass bar, read from the app's own pixels (plan 11-shell.md H9 fix-1, What (3);
 contract 6.1, delta 16.1 and 16.3).
 
 iOS 26.x draws the glass tab bar's platter and items in the style it reads from what lies under the bar, iOS 27 in its
 container's (FPUI TabBarLook). FPKit's test host draws no window (it has no window scene), so TabBarGroundTests checks
 what 26.x reads there and this reads what it draws: the real app on an iOS 26+ simulator, every Coach screen the shell
-owns and the Coach tab WEB over the page, in each room and each phone appearance. The selected Coach item (its glyph
-and its title) must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
+owns, the Coach tab WEB over the page and the native Settings (build 65), in each room and each phone appearance. The
+selected item (its glyph and its title: Coach on the Coach's screens, Settings on Settings') must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
 capsule it sits on and against the platter.
 
   tab-glass.py --phone UDID --app App.app [--no-install] [--rooms lime,heavyweight] [--looks light,dark]
-               [--only waiting,connect,hub,chat,toast,web,webafter,hubagain,chatagain] [--out DIR] [--min 3]
+               [--only waiting,connect,hub,chat,toast,web,webafter,hubagain,chatagain,settings,settingspage,settingsafter]
+               [--out DIR] [--min 3]
 
-Four launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
+Five launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
 -fpIgnoreMarker, -devNav coach, -devTheme; the page's coach calls go to a closed loopback port, -fpApiBase):
   waiting  the Coach tab's WAITING ground (contract 1.4: from the scene's start until the page declares coachHome, at
            most 3 s after its hello's answer), held for a launch of its own: the first launch stages a page that never
@@ -39,15 +40,21 @@ as the page flips it: toggleNativeChat):
              under the bar there, and a ground that did not come back after WEB shows here alone (a scratch app that
              never puts it back, iOS 26.5: 1.36:1 in Lime on a light phone and 1.04:1 in Heavyweight on a dark one,
              every other check of the run passing)
-Each shot is read only for the state it claims: the probe's state just before it must show Coach selected, the bar
-shown, the tab's mode (NATIVE or WEB), its root (connect or hub), the chat pushed or not and the toast up. The fourth
+The fifth is the native Settings' (build 65; -devNav settings), whose list, not the page, lies under the bar:
+  settings       the list from the launch
+  settingspage   a page of its own pushed over it (Theme: short, so the ground alone lies under the bar)
+  settingsafter  the list again, back from that page and from a visit (one of the page's sheets over the list, the bar
+                 down meanwhile; closed)
+Each shot is read only for the state it claims: the probe's state just before it must show Coach selected (Settings in
+the fifth launch), the bar shown, the tab's mode (NATIVE or WEB), its root (connect or hub), the chat pushed or not and the toast up. The fourth
 launch's shots also need the hub NATIVE before the switch went off, the tab WEB while it was off, and the switch off
-and back as the page answers.
+and back as the page answers; the fifth's the list NATIVE with no visit, Theme alone open under `settingspage` and no page
+open under the other two, and the visit seen to have come and gone before `settingsafter`.
 
 The reading: the bar's frame from the root's describe() (points; the shot's scale from its width), the platter inside it
 by PLATTERS (21 pt in from each side and 62 pt tall from the bar's top: the iPhone 17 Pro's 402 x 83 pt bar, run on iOS
 26.4.1, 26.5 and 27.0, and the Pro Max's 440 x 83 pt bar, read in frames of the paired phones on 26.5 and 27.0; a bar of
-another size has no numbers here and ends the run, exit 2, before anything is misread), the Coach item's quarter of it
+another size has no numbers here and ends the run, exit 2, before anything is misread), the selected item's quarter of it
 (its middle 60% across, 70% down). The capsule is that region's median colour, the item its 97th percentile of contrast
 with the capsule, the platter the median of the whole platter; contrast is WCAG's, (L1 + 0.05) / (L2 + 0.05) of sRGB
 relative luminance. The other items' numbers and the platter's luminance are reported, never judged: the glass has more
@@ -86,7 +93,8 @@ TABS = ('log', 'progress', 'coach', 'settings')     # the bar's order (ShellTabs
 ROOMS = {'lime': ('dark', (0x0b, 0x0b, 0x0c)), 'heavyweight': ('heavyweight', (0xf7, 0xf5, 0xef))}   # -devTheme, bg
 LOOKS = ('light', 'dark')
 AGAIN = ('webafter', 'hubagain', 'chatagain')        # the fourth launch's states, in its order
-STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN
+SETTINGS = ('settings', 'settingspage', 'settingsafter')   # the fifth launch's (build 65)
+STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS
 # The bar's size -> the platter's inset from each side and its height, points: the iPhone 17 Pro's bar and the Pro Max's
 # (iPhone 17 Pro Max, iPhone 18 Pro Max), each measured from the platter's edges in a frame over Lime's dark ground.
 PLATTERS = {(402, 83): (21.0, 62.0), (440, 83): (21.0, 62.0)}
@@ -324,14 +332,14 @@ def appearance(sim, look=None):
     return sim.sh('xcrun', 'simctl', 'ui', sim.udid, 'appearance', check=False).strip()
 
 
-def judge(rep, scen, what, path, bar, minimum, results, key):
-    """Reads the Coach item in a shot and records the verdict."""
+def judge(rep, scen, what, path, bar, minimum, results, key, tab='coach'):
+    """Reads the selected item (`tab`) in a shot and records the verdict."""
     r = read_bar(path, bar)
-    c = r['items']['coach']
+    c = r['items'][tab]
     ok = c['onCapsule'] >= minimum and c['onPlatter'] >= minimum
-    others = ', '.join('%s %.2f' % (t, r['items'][t]['onCapsule']) for t in TABS if t != 'coach')
-    rep.check(scen, '%s: the selected Coach item %s stands %.2f:1 on its capsule %s and %.2f:1 on the platter (L %.3f), '
-              'at least %g:1 (the others on theirs: %s)' % (what, c['item'], c['onCapsule'], c['capsule'], c['onPlatter'],
+    others = ', '.join('%s %.2f' % (t, r['items'][t]['onCapsule']) for t in TABS if t != tab)
+    rep.check(scen, '%s: the selected %s item %s stands %.2f:1 on its capsule %s and %.2f:1 on the platter (L %.3f), '
+              'at least %g:1 (the others on theirs: %s)' % (what, tab.capitalize(), c['item'], c['onCapsule'], c['capsule'], c['onPlatter'],
                                                            r['platterL'], minimum, others), ok, os.path.basename(path))
     results[key] = dict(r, shot=os.path.basename(path), ok=ok, bar=bar)
     return ok
@@ -435,6 +443,8 @@ def run_combo(sim, rep, opts, room, look, only, results, cells):
             cells.append(('web', p, ok))
     if set(AGAIN) & set(only):
         run_again(sim, rep, opts, room, look, only, results, cells)
+    if set(SETTINGS) & set(only):
+        run_settings(sim, rep, opts, room, look, only, results, cells)
 
 
 def run_again(sim, rep, opts, room, look, only, results, cells):
@@ -495,6 +505,54 @@ def run_again(sim, rep, opts, room, look, only, results, cells):
         cells.append((st, p, ok))
 
 
+def run_settings(sim, rep, opts, room, look, only, results, cells):
+    """The fifth launch: the native Settings' list under the bar, a page of its own over it, and the list again after
+    that page and a visit. Every step runs whatever `only` asks for; only the asked states are shot."""
+    theme, _ = ROOMS[room]
+    scen = '%s/%s' % (room, look)
+    pre = os.path.join(opts.out, '%s-%s' % (room, look))
+
+    def shot(st):
+        # a longer hold than the other launches': the step after a shot is what the next state is not (a page, a sheet over
+        # the bar), and a shot on a loaded Mac took over 1.8 s once (22 Dec 2026)
+        return [state(st)] + ([dict(mark(st), hold=4000)] if st in only else [])
+    steps = [wait(2500), *shot('settings'), {'op': 'settings.press', 'id': 'about.theme'}, wait(1200), *shot('settingspage'),
+             {'op': 'settings.back'}, wait(1200), {'op': 'settings.press', 'id': 'about.bar'}, wait(1500), state('visit'),
+             js('close', "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;"), wait(1500),
+             *shot('settingsafter')]
+    ev = probe(sim, '%s-%s-settings' % (room, look), [steps], ['-devNav', 'settings', '-devTheme', theme],
+               lambda label: '%s-%s.png' % (pre, label))
+
+    def native(e, path):
+        r, se = root_of(e), (e or {}).get('settings') or {}
+        return r.get('selected') == 'settings' and (r.get('settings') or {}).get('mode') == 'native' and se.get('visit') is False \
+            and se.get('path') == path and (r.get('bar') or {}).get('hidden') is False
+    v = root_of(ev.state('visit'))
+    visited = (v.get('settings') or {}).get('visit') is True and (v.get('bar') or {}).get('hidden') is True
+    expect = {
+        'settings': (lambda e: native(e, []), 'the native list, no page open', 'settings (the native list)'),
+        'settingspage': (lambda e: native(e, ['theme']), 'its Theme page open', 'settingspage (the Theme page over the list)'),
+        'settingsafter': (lambda e: visited and native(e, []), 'the list again after a page and a visit, the bar down during the visit',
+                          'settingsafter (the list after a visit)'),
+    }
+    for st in SETTINGS:
+        if st not in only:
+            continue
+        e = ev.state(st)
+        r = root_of(e)
+        p = '%s-%s.png' % (pre, st)
+        holds, says, what = expect[st]
+        if not rep.check(scen, '%s: the shot\'s state (Settings selected, the bar shown, %s)' % (st, says), holds(e) and os.path.exists(p),
+                         {'selected': r.get('selected'), 'bar': (r.get('bar') or {}).get('hidden'), 'root': r.get('settings'),
+                          'path': ((e or {}).get('settings') or {}).get('path'), 'visited': visited,
+                          'steps': [{k: x.get(k) for k in ('ev', 'id', 'ok', 'error')} for x in ev if str(x.get('ev')).startswith('settings.')],
+                          'fellBack': r.get('fellBack'), 'timedOut': ev.timedOut, 'shot': os.path.exists(p)}):
+            cells.append((st, p if os.path.exists(p) else None, False))
+            continue
+        ok = judge(rep, scen, what, p, r['bar']['frame'], opts.min, results, '%s/%s' % (scen, st), tab='settings')
+        cells.append((st, p, ok))
+
+
 def hold_sim_lock():
     """Re-runs this script under tests/tools/simlock.sh's hold of the paired simulators (a hold of this run's caller
     counts: simlock takes it as held)."""
@@ -507,7 +565,7 @@ def hold_sim_lock():
 
 
 def main():
-    ap = argparse.ArgumentParser(description='The selected Coach tab under the glass bar, from the app\'s pixels (H9 fix-1).')
+    ap = argparse.ArgumentParser(description='The selected Coach or Settings tab under the glass bar, from the app\'s pixels (H9 fix-1).')
     ap.add_argument('--phone', required=True, help='the simulator\'s UDID (an iPhone of an iOS 26+ runtime)')
     ap.add_argument('--app', required=True, help='the Debug App.app (tests/tools/fp-build.sh glass builds one)')
     ap.add_argument('--no-install', action='store_true', help='run the app the phone holds: it must be --app\'s')

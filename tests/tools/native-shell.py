@@ -917,10 +917,10 @@ def trip_of(e, piece):
 # Settings > About: a row scrolled into view, a sheet ('chat': the Native Coach one, 'tabs': the Native tab bar one, 'set':
 # the Native Settings one of build 65, '': none), and everything the rows and an open sheet say once the shell's status is
 # in. From build 65 a tab root's Settings is the iPhone's own list (native), and the web Settings lies under it, hidden:
-# opening a sheet is then a visit (the page shown over the list), the web rows are read by their text whether or not they
-# show (textContent: a hidden element has no innerText), a sheet by what it shows (innerText: one that is not on screen
-# reads ''), and `native` is what the page's model has the list draw in the same rows (its value and the line under the
-# title), null while Settings is the page's own.
+# opening a sheet is then a visit (the page shown over the list), and only then are the web rows read by their text (no
+# element there shows, so none has an innerText). Everywhere else a row, as a sheet always, is read by what it shows
+# (innerText: one that is not on screen reads '', a web Settings left see-through included). `native` is what the page's
+# model has the list draw in the same rows (its value and the line under the title), null while Settings is the page's own.
 ABOUT_JS = r"""
 if (typeof _setGo === 'function') _setGo([], args.sheet === 'tabs' ? 'about.bar' : args.sheet === 'set' ? 'about.set' : 'about.coach');
 switchTab('settings');
@@ -938,10 +938,11 @@ ABOUT_READ_JS = r"""
 for (var i = 0; i < 50 && !(window._fpChat && _fpChat.st); i++) await new Promise(function (r) { setTimeout(r, 100); });
 await new Promise(function (r) { setTimeout(r, 400); });
 var say = function (s) { return s.replace(/\s+/g, ' ').trim(); };
-var t = function (id) { var el = document.getElementById(id); return el ? say(el.textContent) : null; };
+var up = typeof _fpSetUp === 'function' && _fpSetUp();
+var t = function (id) { var el = document.getElementById(id); return el ? say(up ? el.textContent : el.innerText) : null; };
 var shows = function (id) { var el = document.getElementById(id); return el ? say(el.innerText) : null; };
 var native = null;
-if (typeof _fpSetUp === 'function' && _fpSetUp()) {
+if (up) {
   try {
     var m = _settingsModel(0), pick = function (id) { var r = _setRow(m, id); return r ? { value: r.value || '', sub: r.sub || '' } : null; };
     native = { coach: pick('about.coach'), bar: pick('about.bar'), set: pick('about.set') };
