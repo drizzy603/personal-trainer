@@ -22,7 +22,7 @@
 //   bridge's own session keys (fp_tab, the mock's __fpShellMock) live in sessionStorage, never under kt_*.
 // - Each run checks that its flows did what they say (a session of three sets today, the run on yesterday and back
 //   with the day sheet, Lime then Heavyweight, the lift's sets one up from this week on only, the question and its
-//   reply through the chat its shell has, today's overview after the link), and every run but none that the page threw
+//   reply through the chat its shell has, the finished day on Log after the link), and every run but none that the page threw
 //   nothing.
 // - The classic root (none, coach, coach61, coach63): no fp-tabs class, the page's own #tabs drawn, no selectTab, sheets or
 //   setSwitch call. The tab root (tabs, tabsWeb): #tabs never displayed (every frame sampled), tabs mode kept with no
@@ -341,8 +341,9 @@ const FLOW = {
   start: async (t, o) => {
     if (o.tabsRoot) await t.ev('select log', () => __fpShell.select('log', 'deepLink'));
     await t.ev('trovo://start', () => { window._trovoOpen('trovo://start'); });
-    await t.click('#sessionOverviewOverlay .kt-sheet-x');   // today's overview, opened by the link, closed
-    await t.fact('start', () => ({ tab: currentTab, sub: logSubTab }));
+    // today's workout is on the log since flow 1: the link lands on the finished day, no sheet for a second one (spec 140, 31)
+    await t.fact('start', async () => { await new Promise((r) => setTimeout(r, 400)); return { tab: currentTab, sub: logSubTab,
+      done: !!document.querySelector('#screen .kt-session-done'), sheet: !!document.getElementById('sessionOverviewOverlay') }; });
   },
 };
 for (const shell of SHELLS) {
@@ -383,7 +384,7 @@ for (const shell of SHELLS) {
     } else {
       assert(!f.chat.shown && f.chat.input, tag + 'the question went through the web composer: ' + J(f.chat));
     }
-    assert(f.start.tab === 'log' && f.start.sub === 'workout', tag + 'trovo://start: today\'s overview on Log: ' + J(f.start));
+    assert(f.start.tab === 'log' && f.start.sub === 'workout' && f.start.done && !f.start.sheet, tag + 'trovo://start: the finished day on Log: ' + J(f.start));
     if (shell !== 'none') assert(r.errors.length === 0, tag + 'no page errors: ' + r.errors.join(' | '));
 
     const e = r.end;
@@ -404,7 +405,7 @@ for (const shell of SHELLS) {
       assert(J(h.sel.map((s) => s.tab)) === J(h.switches), tag + fl + ': one selectTab per page switch, naming its tab: ' + J([h.sel, h.switches]));
       assert(h.sheets.length % 2 === 0 && h.sheets.every((x, i) => x === (i % 2 === 0)),
         tag + fl + ': every overlay announced and closed again, in turn: ' + J(h.sheets));
-      if (fl !== 'coach') assert(h.sheets.length >= 2, tag + fl + ': its overlays announced: ' + J(h.sheets));
+      if (fl !== 'coach' && fl !== 'start') assert(h.sheets.length >= 2, tag + fl + ': its overlays announced: ' + J(h.sheets));
       const web = h.toasts.filter((x) => x.tab !== 'coach');
       if (fl === 'log' || fl === 'progress' || fl === 'settings') assert(web.length >= 1, tag + fl + ': its toasts recorded: ' + J(h.toasts));
       assert(web.every((x) => x.drawn && x.fwd === 0), tag + fl + ': the toasts on the web tabs drawn by the page, never forwarded: ' + J(web));

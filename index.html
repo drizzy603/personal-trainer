@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-73"/>
+<meta name="build" content="20261222-74"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1790,7 +1790,7 @@ html[data-room="dark"] div[style*="font-size:9px;font-weight:800;color:var(--acc
 /* Toasts: confirmations are neutral; a record is earned (--toast-pr above) */
 html[data-room="dark"] #toast{border-color:var(--border);}
 html[data-room="dark"] #toast[style*="toast-ok"]{background:var(--card2)!important;color:var(--text)!important;}
-html[data-room="dark"] body:has(.kt-sheet-overlay) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
+html[data-room="dark"] body:has(.kt-sheet-overlay,#runner-ex-edit-modal) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
 /* Focus and text selection: neutral, no halo */
 html[data-room="dark"] *:focus-visible{outline-color:var(--lite);}
 html[data-room="dark"] .field input:focus,html[data-room="dark"] .field select:focus,html[data-room="dark"] .field textarea:focus,
@@ -2184,7 +2184,7 @@ html[data-room="heavyweight"] .tab.active svg{transform:none;stroke-width:2.2;}
 html[data-room="heavyweight"] #toast{bottom:calc(var(--tab-h) + var(--tab-bottom-clear) + 14px);}
 /* With a sheet open the bottom is the sheet's Save/Delete: the toast (an error, an Undo) moves up, as in Lime. */
 /* The run and sport dots keep a paper ring on the blue selected day (1.9:1 and 2.5:1 without it). */
-html[data-room="heavyweight"] body:has(.kt-sheet-overlay) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
+html[data-room="heavyweight"] body:has(.kt-sheet-overlay,#runner-ex-edit-modal) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
 /* In the chat the bottom is the composer, as an open sheet's is its buttons: a toast shows 8px under
    the header (following the keys' pan while they are up), never over the box being typed in. At the
    status bar it covered the Back row, the avatar poking out above it, and the top of the eyebrow.
@@ -10515,6 +10515,17 @@ function _setRecord(name, i){
   for(var k=0;k<i;k++) best=Math.max(best, parseFloat(l[k])||0);
   return _prBeats(l[i], best) ? best : 0;
 }
+// The steppers for the set after `done`: per-set arrays make top-set/back-off schemes real, [3,8,8] reps
+// with [225,185,185] loads.
+function _nextSetTargets(ex, done){
+  var ti = Math.min(done, ex.sets - 1);
+  var targetRep = Array.isArray(ex.reps) ? ex.reps[Math.min(ti, ex.reps.length-1)] : ex.reps;
+  runnerReps[ex.name] = parseInt(targetRep) || 0;
+  if(Array.isArray(ex.weights) && done < ex.sets){
+    var tw = parseFloat(ex.weights[Math.min(ti, ex.weights.length-1)]);
+    if(tw > 0) runnerWeights[ex.name] = tw;
+  }
+}
 function runnerCompleteSet(){
   var ex = _runnerEx(); if(!ex) return;
   var r = runnerReps[ex.name] != null ? runnerReps[ex.name] : (Array.isArray(ex.reps)?ex.reps[0]:parseInt(ex.reps)||0);
@@ -10549,15 +10560,7 @@ function runnerCompleteSet(){
     _runnerPrBeat = {ex: ex.name, setIdx: done-1, w: w,
       r: runnerRepsLog[ex.name][done-1], best: _best, at: Date.now()};
   }
-  // Reset targets for the NEXT set (index = done). Per-set arrays make
-  // top-set/back-off schemes real: [3,8,8] reps with [225,185,185] loads.
-  var _ti = Math.min(done, ex.sets - 1);
-  var targetRep = Array.isArray(ex.reps) ? ex.reps[Math.min(_ti, ex.reps.length-1)] : ex.reps;
-  runnerReps[ex.name] = parseInt(targetRep) || 0;
-  if(Array.isArray(ex.weights) && done < ex.sets){
-    var _tw = parseFloat(ex.weights[Math.min(_ti, ex.weights.length-1)]);
-    if(_tw > 0) runnerWeights[ex.name] = _tw;
-  }
+  _nextSetTargets(ex, done);
   if(_isBeat){
     if(navigator.vibrate) navigator.vibrate(140);
     haptic('heavy');
@@ -11359,7 +11362,8 @@ function renderDeckRunner(){
         && (Date.now()-_justLoggedSet.at) < 900;
       dots += '<span class="kt-r-dot'+(on?' on':'')+(fresh?' kt-dot-new':'')+'" style="background:'+bg+';"></span>';
     }
-    return '<button class="kt-r-pill '+(isCurrent?'active':'idle')+'" onclick="runnerGoTo('+i+')">'+
+    var said = e.name+', '+(dotsDone>e.sets ? '' : dotsDone+' of ')+_plural(Math.max(dotsDone, e.sets), 'set');
+    return '<button class="kt-r-pill '+(isCurrent?'active" aria-current="true':'idle')+'" aria-label="'+_esc(said)+'" onclick="runnerGoTo('+i+')">'+
       '<span class="kt-r-pill-idx">'+String(i+1).padStart(2,'0')+'</span>'+
       '<span class="kt-r-pill-dots">'+dots+'</span>'+
       '</button>';
@@ -11516,8 +11520,8 @@ function _renderCompletedSets(ex){
         '<span style="font-size:11px;opacity:.45;flex-shrink:0;">'+_uW()+' ×</span>'+
         '<input id="kt-edit-r" type="number" inputmode="numeric" value="'+_esc(_ed.r!=null?_ed.r:(r!=null?r:''))+'" placeholder="reps" step="1" min="1" style="width:38px;padding:4px 5px;border-radius:6px;border:none;font-size:14px;font-weight:700;font-family:inherit;text-align:center;background:'+inputBg+';color:inherit;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation()" onchange="event.stopPropagation()"/>'+
         '<span style="font-size:11px;opacity:.45;flex-shrink:0;">reps</span>'+
-        '<button onclick="event.stopPropagation();runnerSaveEditSet()" style="margin-left:auto;padding:4px 10px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:13px;font-weight:700;cursor:pointer;">✓</button>'+
-        '<button onclick="event.stopPropagation();runnerCancelEditSet()" style="padding:4px 8px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:13px;font-weight:700;cursor:pointer;opacity:.6;">✕</button>'+
+        '<button aria-label="Save set '+(i+1)+'" onclick="event.stopPropagation();runnerSaveEditSet()" style="margin-left:auto;padding:4px 10px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:13px;font-weight:700;cursor:pointer;">✓</button>'+
+        '<button aria-label="Cancel" onclick="event.stopPropagation();runnerCancelEditSet()" style="padding:4px 8px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:13px;font-weight:700;cursor:pointer;opacity:.6;">✕</button>'+
         '<button onclick="event.stopPropagation();runnerUndoSetAt('+i+')" aria-label="Remove set '+(i+1)+'" style="padding:4px 8px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:11px;font-weight:700;cursor:pointer;opacity:.6;">Remove</button>'+
       '</div>';
     } else {
@@ -11977,13 +11981,13 @@ function _renderRunnerEngagedBody(ex, done){
   var stepperW = '<div class="kt-step">'+
     '<div class="kt-step-lbl">WEIGHT · '+_uW().toUpperCase()+'</div>'+
     '<div class="kt-step-row">'+
-      '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepWeight(-'+wStepLb()+')">−</button>'+
-      '<input class="kt-step-val kt-step-input" type="number" inputmode="decimal" step="'+(_uW()==='kg'?'1.25':'2.5')+'" min="0" value="'+wDisp(w)+'"'+
+      '<button class="kt-step-btn" aria-label="Less weight" onclick="event.stopPropagation();runnerStepWeight(-'+wStepLb()+')">−</button>'+
+      '<input class="kt-step-val kt-step-input" aria-label="Weight in '+_uW()+'" type="number" inputmode="decimal" step="'+(_uW()==='kg'?'1.25':'2.5')+'" min="0" value="'+wDisp(w)+'"'+
         ' onclick="event.stopPropagation();this.select()"'+
         ' onfocus="runnerFieldFocus(this)" onblur="runnerFieldBlur(this)"'+
         ' oninput="event.stopPropagation();runnerFieldInput(this)"'+
         ' onchange="event.stopPropagation();runnerFieldInput(this)"/>'+
-      '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepWeight('+wStepLb()+')">+</button>'+
+      '<button class="kt-step-btn" aria-label="More weight" onclick="event.stopPropagation();runnerStepWeight('+wStepLb()+')">+</button>'+
     '</div>'+
     (_isBarbellLift(ex.name)&&_plateMath(w)
       ?'<div id="kt-plate-line" class="kt-plate-line">'+_plateMath(w)+'</div>'
@@ -11992,13 +11996,13 @@ function _renderRunnerEngagedBody(ex, done){
   var stepperR = '<div class="kt-step reps">'+
     '<div class="kt-step-lbl">REPS</div>'+
     '<div class="kt-step-row">'+
-      '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepReps(-1)">−</button>'+
-      '<input class="kt-step-val kt-step-input" type="number" inputmode="numeric" step="1" min="0" value="'+r+'"'+
+      '<button class="kt-step-btn" aria-label="Fewer reps" onclick="event.stopPropagation();runnerStepReps(-1)">−</button>'+
+      '<input class="kt-step-val kt-step-input" aria-label="Reps" type="number" inputmode="numeric" step="1" min="0" value="'+r+'"'+
         ' onclick="event.stopPropagation();this.select()"'+
         ' onfocus="runnerFieldFocus(this,1)" onblur="runnerFieldBlur(this,1)"'+
         ' oninput="event.stopPropagation();runnerFieldInput(this,1)"'+
         ' onchange="event.stopPropagation();runnerFieldInput(this,1)"/>'+
-      '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepReps(1)">+</button>'+
+      '<button class="kt-step-btn" aria-label="More reps" onclick="event.stopPropagation();runnerStepReps(1)">+</button>'+
     '</div></div>';
   var targetRpe = parseInt(ex.rpe) || 7;
   var rpeLeft = 10 - targetRpe;
@@ -12248,12 +12252,13 @@ function closeRunnerExEdit(){
 // Three steppers need ~440px and the sheet gives 350: each takes 140 and the
 // row wraps, so Weight drops under Sets and Reps instead of running off-screen.
 function _runnerExStepHTML(id,label,val,stepFn,setFn,step,ph){
+  var what=label.split(' ')[0].toLowerCase(), less=(what==='weight'?'Less ':'Fewer ')+what;
   return '<div style="flex:1 1 140px;max-width:180px;display:flex;flex-direction:column;align-items:center;gap:6px;">'+
     '<div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;">'+label+'</div>'+
     '<div style="display:flex;align-items:center;gap:5px;">'+
-      '<button onclick="event.stopPropagation();'+stepFn+'(-'+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">−</button>'+
+      '<button aria-label="'+less+'" onclick="event.stopPropagation();'+stepFn+'(-'+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">−</button>'+
       '<input id="'+id+'" type="number" inputmode="decimal" value="'+val+'"'+(ph?' placeholder="'+_esc(ph)+'"':'')+' style="width:58px;text-align:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:17px;font-weight:800;padding:7px 3px;font-family:inherit;box-sizing:border-box;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation();'+setFn+'(this.value)" onchange="event.stopPropagation();'+setFn+'(this.value)" onblur="runnerExEditShow(this)"/>'+
-      '<button onclick="event.stopPropagation();'+stepFn+'('+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">+</button>'+
+      '<button aria-label="More '+what+'" onclick="event.stopPropagation();'+stepFn+'('+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">+</button>'+
     '</div>'+
   '</div>';
 }
@@ -12320,7 +12325,7 @@ function _buildRunnerExEditHTML(){
   return '<div style="padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 28px);">'+
     '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">'+
       '<div style="font-size:17px;font-weight:800;">Edit Exercise</div>'+
-      '<button onclick="closeRunnerExEdit()" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;">✕</button>'+
+      '<button aria-label="Close" onclick="closeRunnerExEdit()" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;">✕</button>'+
     '</div>'+
     '<div style="margin-bottom:22px;">'+
       '<div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:8px;">Exercise</div>'+
@@ -12395,7 +12400,7 @@ function runnerExCreateCustom(name){
   name=String(name||'').trim(); if(!name) return;
   var exists=getAllExercises().find(function(e){ return e.name.toLowerCase()===name.toLowerCase(); });
   if(!exists){
-    var cat=_rExPickCat!=='All'?_rExPickCat:((runnerSession&&/^(Push|Pull|Legs|Arms)$/.test(runnerSession.type))?runnerSession.type.replace('Legs2','Legs'):'Push');
+    var cat=_rExPickCat!=='All'?_rExPickCat:_rExDayCat();
     saveCustomExercise({name:name,cat:cat,muscles:'Not specified',equip:'Not specified',desc:'',tips:[],_custom:true});
     _bwLiftCache={};
     showToast('Added to your library');
@@ -14073,12 +14078,18 @@ function _recentExerciseNames(limit){
   getSessions().slice(0,30).forEach(function(s){ (s.exercises||[]).forEach(function(e){ if(e&&e.name&&!seen[e.name]){ seen[e.name]=1; out.push(e.name); } }); });
   return out.slice(0, limit||8);
 }
+// The library category of the day being trained: its slot's (Legs2 is for the legs), else, on a day the library
+// does not know, the one of the lift the sheet was opened on, else Push.
+function _rExDayCat(){
+  var t=String((runnerSession&&runnerSession.type)||''), ex=runnerSession&&runnerExEditIdx!=null&&runnerSession.exercises[runnerExEditIdx];
+  if(t==='Legs2') return 'Legs';
+  return EXERCISE_LIBRARY[t] ? t : ((_exLibEntry(ex&&ex.name)||{}).cat || 'Push');
+}
 function _buildExPickerItems(q){
   var sType=(runnerSession&&runnerSession.type)||'';
   var qLow=(q||'').trim().toLowerCase();
   var all=getAllExercises();
   var byName={}; all.forEach(function(e){ byName[e.name]=e; });
-  var inSession={}; ((runnerSession&&runnerSession.exercises)||[]).forEach(function(e){ inSession[e.name]=1; });
   var catOk=function(e){ return _rExPickCat==='All' || (e && e.cat===_rExPickCat); };
   var hit=function(e){
     if(!e) return false;
@@ -14087,7 +14098,7 @@ function _buildExPickerItems(q){
   };
   var sec=function(t){ return '<div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;padding:6px 8px;">'+_esc(t)+'</div>'; };
   function item(e){
-    var name=e.name, isCur=(_rExPickMode==='swap' && name===_rExEditName), here=!!inSession[name];
+    var name=e.name, isCur=(_rExPickMode==='swap' && name===_rExEditName), here=name===_rExEditName || _runnerNameTaken(name, runnerExEditIdx);
     var sub=[e.muscles&&e.muscles!=='Not specified'?e.muscles:'', e.equip&&e.equip!=='Not specified'?e.equip:''].filter(Boolean).join(' \u00b7 ');
     // The name rides in data-n, not inside the handler: a quote in it (Box Jump 30") cut the handler short.
     return '<button data-n="'+_esc(name)+'" onclick="event.stopPropagation();runnerExPickExercise(this.dataset.n)" style="'+
@@ -14096,15 +14107,17 @@ function _buildExPickerItems(q){
       'border:none;border-radius:10px;padding:10px 8px;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inherit;text-align:left;">'+
       '<div style="min-width:0;"><div style="font-size:14px;font-weight:'+(isCur?'700':'600')+';">'+_esc(name)+(e._custom?' <span class="kt-mono" style="font-size:9px;color:var(--muted);letter-spacing:.06em;">CUSTOM</span>':'')+'</div>'+
       (sub?'<div style="font-size:11px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+_esc(sub)+'</div>':'')+'</div>'+
-      (isCur?'<span style="color:var(--accent);font-weight:700;flex-shrink:0;">\u2713</span>':(here&&_rExPickMode==='add'?'<span class="kt-mono" style="font-size:9px;color:var(--muted);letter-spacing:.06em;flex-shrink:0;">IN TODAY</span>':''))+
+      (isCur?'<span style="color:var(--accent);font-weight:700;flex-shrink:0;">\u2713</span>':(here?'<span class="kt-mono" style="font-size:9px;color:var(--muted);letter-spacing:.06em;flex-shrink:0;">IN TODAY</span>':''))+
     '</button>';
   }
   var html='';
   if(!qLow){
     var recent=_recentExerciseNames(8).map(function(n){ return byName[n]||{name:n,cat:'',muscles:'',equip:''}; }).filter(catOk);
     if(recent.length){ html+=sec('Recent'); html+=recent.map(item).join(''); }
-    var dayNames=(EXERCISE_LIBRARY[sType]||[]).filter(function(n){ return byName[n] && catOk(byName[n]); });
-    if(dayNames.length){ html+=sec(sType+' day'); html+=dayNames.map(function(n){ return item(byName[n]); }).join(''); }
+    var dCat=_rExDayCat(), dayNames=(EXERCISE_LIBRARY[dCat]||all.filter(function(e){ return e.cat===dCat; }).map(function(e){ return e.name; }))
+      .filter(function(n){ return byName[n] && catOk(byName[n]); });
+    var dLbl=_dayLabel(sType);
+    if(dayNames.length){ html+=sec(/\bday\b/i.test(dLbl) ? dLbl : dLbl+' day'); html+=dayNames.map(function(n){ return item(byName[n]); }).join(''); }
     if(html) html+='<div style="height:1px;background:var(--border);margin:8px 0;"></div>';
   }
   var rest=all.filter(function(e){ return catOk(e) && hit(e); });
@@ -27500,7 +27513,10 @@ function _onWatchLive(json){
     // the two runners converge instead of ping-ponging.
     _watchLive=null;
     var changed=false, localAhead=false;
-    var known={}; (runnerSession.exercises||[]).forEach(function(ex){ known[ex.name]=true; });
+    var known={}; (runnerSession.exercises||[]).forEach(function(ex){ known[ex.name]=ex; });
+    // A lift with its own load or reps per set stands at the next set's, as after a set logged here (it showed
+    // the last one's). A plain lift keeps the load the wrist sent.
+    var _toNext=function(name){ var ex=known[name]; if(Array.isArray(ex.weights) || Array.isArray(ex.reps)) _nextSetTargets(ex, runnerCompleted[name]||0); };
     Object.keys(s.reps||{}).forEach(function(name){
       if(!known[name]){
         // Removed or renamed here: once the wrist has dropped it too (its ack), a set it logs for
@@ -27536,6 +27552,7 @@ function _onWatchLive(json){
           runnerRepsLog[name]=_lg; runnerWeightsLog[name]=wlN; runnerCompleted[name]=_lg.length;
           if(rlIn) runnerRpeLog[name]=rlN;
           runnerSession.ownLen[name]=inc.length;   // consumed
+          _toNext(name);
           _justLoggedSet={ex:name, idx:_lg.length-1, at:Date.now()};
           changed=true;
         } else if(JSON.stringify(inc)!==JSON.stringify(loc.slice(0, runnerCompleted[name]||0).map(function(r){ return parseInt(r)||0; }))) localAhead=true;
@@ -27568,6 +27585,7 @@ function _onWatchLive(json){
         var wl=(runnerWeightsLog[name]||[]).slice();
         for(var _wfi=0;_wfi<inc.length;_wfi++){ if(!isFinite(parseFloat(wl[_wfi]))) wl[_wfi]=_fillW; }   // phone-logged sets keep their own weights
         runnerWeightsLog[name]=wl;
+        _toNext(name);
         changed=true;
       } else if(loc.length>inc.length){
         localAhead=true;
@@ -27952,6 +27970,8 @@ function _handleDeepLink(url){
     if(!_inProgress && _act && _act.type==='run'){ logSubTab='run'; render(); setTimeout(function(){ try{ openRunLog(); }catch(e){} }, 150); return true; }
     if(!_inProgress && _act && _act.type==='sport'){ logSubTab=String(_act.sportType||'sport'); render(); return true; }
     logSubTab='workout'; render();
+    // A lift day whose workout is on the log has no START on its card either: the link lands there.
+    if(!_inProgress && _act && _act.type==='lift' && getSessions().some(function(s){ return s.date===_todayKey() && s.type===_act.dayName; })) return true;
     setTimeout(function(){ try{ if(hasCustomRoutine()) startTodaySession(); }catch(e){} }, 150);
     return true;
   }

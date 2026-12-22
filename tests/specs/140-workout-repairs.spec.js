@@ -523,3 +523,84 @@ serial('30: Rest alerts are off comes after the set\u2019s Undo, once', () => us
   await app.wait(6300); assert(/^Rest alerts are off/.test(await app.toast()), 'then it comes: ' + await app.toast());
   await app.wait(2600); await app.log(1); await app.wait(7500); assert(!/Rest alerts/.test(await app.toast()), 'and not again');
 }));
+
+// ── 31 to 35. Ways in, names, the watch ──────────────────────────────────────
+const START = (p) => p.evaluate(() => { switchTab('settings'); window._trovoOpen('trovo://start'); });
+const ways = (app) => app.page.evaluate(() => ({ tab: currentTab, sub: logSubTab, sheet: !!document.getElementById('sessionOverviewOverlay'), runner: !!document.querySelector('#runner-root .kt-r-card'), done: !!document.querySelector('#screen .kt-session-done') }));
+serial('31: the widget\u2019s START on a day already logged opens Log on the day, no second workout', () => using({ seed: plan([BENCH()], { seed: { kt_sessions: J([session(0, { 'Bench Press': [[185, 8]] })]) } }) }, async (app, p) => {
+  await START(p); await app.wait(500);
+  eq(await ways(app), { tab: 'log', sub: 'workout', sheet: false, runner: false, done: true }, 'where it lands');
+  // the log deleted on its day: START is back, and the link opens the sheet
+  await p.evaluate(() => { switchTab('progress'); openCalDay(todayISO()); }); await p.click('#calDayOverlay [onclick*="deleteSession("]'); if (await app.ask()) await p.click('.kt-close-sheet button[id$="ok"]');
+  eq((await app.get('kt_sessions')).length, 0, 'deleted'); await START(p); await app.wait(500);
+  const w = await ways(app); eq([w.tab, w.sheet, w.done], ['log', true, false], 'the sheet before START');
+}));
+serial('31: another day\u2019s log stops nothing, and a workout under way is resumed', () => using({ seed: plan([BENCH()], { seed: { kt_sessions: J([session(0, { Squat: [[185, 8]] }, { type: 'Legs' }), session(-1, { 'Bench Press': [[185, 8]] })]) } }) }, async (app, p) => {
+  await START(p); await app.wait(500); eq((await ways(app)).sheet, true, 'the sheet'); await p.click('#sessionOverviewOverlay [onclick*="openDeckRunner()"]');
+  await app.log(1); await START(p); await app.wait(500);
+  const w = await ways(app); eq([w.sheet, w.runner, await app.rows()], [false, true, ['185 × 8']], 'the same workout');
+}));
+const heads = (app) => app.page.$$eval('#runner-ex-picker-list > div', (a) => a.map((e) => e.textContent.trim()).filter(Boolean));
+const picker = async (app) => { await app.start(); await app.edit(); await app.page.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]'); };
+const create = async (app, name) => { await app.page.fill('#runner-ex-picker-q', name); await app.page.click('#runner-ex-picker-list button:has-text("Create")'); return (await app.get('kt_custom_ex')).map((e) => [e.name, e.cat]); };
+serial('32: the picker\u2019s day section reads the day\u2019s own name, on Legs2 too, where a new lift is one for the legs', () => using({ seed: plan([lift('Leg Press', 2, 10, 200), INCLINE()], { slot: 'Legs2', edit: (r) => { r.dayNames = { Legs2: 'Lower B' }; } }) }, async (app) => {
+  await picker(app); const h = await heads(app); eq(h[0], 'Lower B day', 'the section: ' + J(h));
+  eq(await create(app, 'Sissy Squat Xx'), [['Sissy Squat Xx', 'Legs']], 'filed');
+}));
+serial('32: on a day outside the four a new lift goes where the sheet\u2019s lift is, and the section with it', () => using({ seed: plan([lift('Barbell Row', 2, 10, 100), lift('My Own Thing', 2, 10, 60)], { slot: 'Day6', edit: (r) => { r.dayNames = { Day6: 'Weekend day' }; } }) }, async (app, p) => {
+  await picker(app); const h = await heads(app); eq(h[0], 'Weekend day', 'the section: ' + J(h)); assert(await app.has('#runner-ex-picker-list div:text-is("Weekend day") + button[data-n="Pull Up"]'), 'its lifts');
+  eq(await create(app, 'Seal Row Xx'), [['Seal Row Xx', 'Pull']], 'from a pull lift');
+  await p.click('#runner-ex-edit-sheet button:text-is("\u2715")'); await app.pill(2); await app.edit(); await p.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]');
+  eq((await create(app, 'Odd Lift Xx'))[1], ['Odd Lift Xx', 'Push'], 'from a lift nobody knows');
+}));
+serial('32: the stock days read as before, and the swap picker marks what is already in today', () => using({ seed: plan([lift('Barbell Bench Press', 2, 8, 185), lift('Cable Fly', 2, 10, 60)]) }, async (app, p) => {
+  await picker(app); eq((await heads(app))[0], 'Push day', 'the section');
+  const mark = (n) => p.$$eval('#runner-ex-picker-list button[data-n="' + n + '"]', (a) => a.map((e) => /IN TODAY/.test(e.textContent)));
+  eq([(await mark('Cable Fly'))[0], (await mark('Barbell Bench Press'))[0], (await mark('Dips'))[0]], [true, false, false], 'the swap picker');
+  await p.click('#runner-ex-picker-list button[data-n="Dips"]'); await p.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]');
+  eq([(await mark('Cable Fly'))[0], (await mark('Barbell Bench Press'))[0], (await mark('Dips'))[0]], [true, false, false], 'with another picked, its own lift can be taken back');
+  await p.click('#runner-ex-picker-list button[data-n="Barbell Bench Press"]'); await app.sheet('+ Add exercise after');
+  eq([(await mark('Cable Fly'))[0], (await mark('Barbell Bench Press'))[0], (await mark('Dips'))[0]], [true, true, false], 'the add picker');
+}));
+const names = (p, sel) => p.$$eval(sel, (a) => a.map((e) => e.getAttribute('aria-label')));
+serial('33: every button and field of the card and the sheet has a name', () => using({ seed: plan([lift('Bench Press', 4, 8, 185), lift('Farmer\u0027s "Walk"', 1, 10, 60)]) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.skipRest();
+  eq(await names(p, '#runner-root .kt-step-row > *'), ['Less weight', 'Weight in lb', 'More weight', 'Fewer reps', 'Reps', 'More reps'], 'the card');
+  eq(await p.$$eval('#runner-root .kt-r-pill', (a) => a.map((e) => [e.getAttribute('aria-label'), e.getAttribute('aria-current')])), [['Bench Press, 1 of 4 sets', 'true'], ['Farmer\u0027s "Walk", 0 of 1 set', null]], 'the pills');
+  await p.click('#runner-root .kt-lr-act'); eq(await names(p, '#runner-root .kt-lr button'), ['Save set 1', 'Cancel', 'Remove set 1'], 'the row edit'); await p.click('#runner-root .kt-lr button[aria-label="Cancel"]');
+  await app.edit(); eq(await names(p, '#runner-ex-edit-sheet button[onclick*="Step"]'), ['Fewer sets', 'More sets', 'Fewer reps', 'More reps', 'Less weight', 'More weight'], 'the sheet');
+  eq(await names(p, '#runner-ex-edit-sheet button[onclick="closeRunnerExEdit()"]'), ['Close'], 'its close');
+}));
+serial('33: in kg, and past the plan', () => using({ seed: plan([lift('Bench Press', 1, 8, 185)], { seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.btn('+1 set'); eq((await names(p, '#runner-root .kt-step-row > *'))[1], 'Weight in kg', 'the field');
+  await app.log(1); eq(await names(p, '#runner-root .kt-r-pill'), ['Bench Press, 2 sets'], 'the pill');
+}));
+for (const [what, o] of [['', {}], [' in Lime', { theme: 'dark' }], [' under the native bar', { shell: 'tabs' }]]) {
+  serial('34: a toast over the Edit sheet leaves Save Changes free' + what, () => using({ native: !!o.shell, shell: o.shell, seed: plan([BENCH()], { seed: { kt_theme: o.theme || 'heavyweight' } }) }, async (app, p) => {
+    await app.start(); await app.edit(); await app.sheet('Remove from today'); await app.wait(500);
+    const g = await p.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; }; const b = [...document.querySelectorAll('#runner-ex-edit-sheet button')].find((e) => /Save Changes/.test(e.textContent)); return { toast: r(document.getElementById('toast')), on: document.getElementById('toast').classList.contains('show'), save: r(b) }; });
+    assert(g.on && g.toast[0] >= 8 && g.toast[0] <= 40 && g.toast[1] < g.save[0], 'it stands at the top: ' + J(g));
+  }));
+}
+// What the watch sends after a set: its reps per lift, and the load of the set just logged.
+const wrist = (p, reps, weights) => p.evaluate(([reps, weights]) => { window.__mock.listeners.filter((l) => l.name === 'watchLive').forEach((l) => l.fn({ json: JSON.stringify({ dayName: 'Push', slot: 'Push', startedAt: runnerSession.startedAt, reps, weights: weights || {} }) })); }, [reps, weights]);
+const TOP = () => lift('Bench Press', 3, [3, 8, 6], 225, { weights: [225, 185, 175] });
+serial('35: after a set from the watch the phone stands at the next set\u2019s own load and reps', () => using({ native: true, seed: plan([TOP(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await wrist(p, { 'Bench Press': [3] }, { 'Bench Press': 225 });
+  eq(await app.rows(), ['225 × 3'], 'the set'); await p.click('#runner-root [onclick*="_takeOverPhone()"]');
+  eq([await app.weight(), await app.reps()], ['185', '8'], 'the second set'); await app.log(1); eq(await app.rows(), ['225 × 3', '185 × 8'], 'logged here');
+  await app.skipRest(); eq([await app.weight(), await app.reps()], ['175', '6'], 'the third');
+}));
+serial('35: an older watch that names no load, and a plain lift, keep what they had', () => using({ native: true, seed: plan([TOP(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await wrist(p, { 'Bench Press': [3, 8] }); await p.click('#runner-root [onclick*="_takeOverPhone()"]');
+  eq([await app.weight(), await app.reps()], ['175', '6'], 'the third set');
+  await app.card(); await wrist(p, { 'Bench Press': [3, 8], 'Incline Press': [10] }, { 'Incline Press': 65 }); await p.click('#runner-root [onclick*="_takeOverPhone()"]');
+  eq([await app.weight(), await app.reps(), await app.rows()], ['65', '10', ['65 × 10']], 'a load changed on the wrist stays');
+}));
+serial('35: a row removed takes its own watch mark along, and Undo brings it back', () => using({ native: true, seed: plan([lift('Bench Press', 5, 8, 185), INCLINE()]) }, async (app, p) => {
+  const marks = () => p.$$eval('#runner-root .kt-lr-act', (a) => a.map((e) => /\u231a/.test(e.textContent)));
+  await app.start(); await app.log(2); await wrist(p, { 'Bench Press': [8, 8, 7] }); eq(await marks(), [false, false, true], 'the third is the watch\u2019s');
+  await p.click('#runner-root .kt-lr:nth-child(1) .kt-lr-act'); await p.click('#runner-root .kt-lr button:text-is("Remove")'); eq([await marks(), await app.rows()], [[false, true], ['185 × 8', '185 × 7']], 'the first removed');
+  await app.undo(); eq(await marks(), [false, false, true], 'and back');
+  await p.click('#runner-root .kt-lr:nth-child(3) .kt-lr-act'); await p.click('#runner-root .kt-lr button:text-is("Remove")'); eq(await marks(), [false, false], 'its own removed');
+}));
