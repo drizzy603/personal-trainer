@@ -445,7 +445,7 @@ run('L12 the COMPLETE sheet compares a backdated workout with the day before it'
     assert(out.pushes.length >= 2 && out.midOk, 'the demo seed has two Push days a few days apart: ' + JSON.stringify(out.pushes));
     assert(out.first.date && /^Vs last .*\u2014$/.test(out.first.tile) && out.first.vsLast === null && !/Lighter than last time|Volume up/.test(out.first.insight),
       'no earlier day reads \u2014 and the insight compares nothing: ' + JSON.stringify(out.first));
-    const pct = (out.expect > 0 ? '+' : '') + out.expect + '%';
+    const pct = (out.expect > 0 ? '+' : out.expect < 0 ? '\u2212' : '') + Math.abs(out.expect) + '%';   // a real minus sign, as on the card
     assert(out.mid.tile && out.mid.tile.endsWith(pct) && out.mid.vsLast === out.expect,
       'a day between two is compared with the one before it, like the share card: ' + JSON.stringify([out.mid, out.expect]));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));

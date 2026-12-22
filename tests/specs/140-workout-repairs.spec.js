@@ -302,3 +302,107 @@ serial('11: a correction being typed when a superset\u2019s rest ends is still t
   eq(await app.face(), ['LOGGING', 'Bench Press'], 'the rest is over');
   await app.pill(2); eq(await app.val('#kt-edit-w'), '140', 'the typed load');
 }));
+
+// ── 12 to 23. Sentences that are not true ────────────────────────────────────
+const relaunch = async (app) => { await app.wait(700); await app.page.reload({ waitUntil: 'load' }); await app.page.waitForFunction(() => typeof coachCardLoading !== 'undefined' && !coachCardLoading); };
+serial('12: leaving with nothing logged says so; with a set logged the question is the old one', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.btn('Skip →'); await app.btn('← Today');
+  eq(await app.ask(), { t: 'Leave workout?', b: 'Nothing is logged yet, so there is nothing to save.', btns: ['Keep working', 'Leave workout'] }, 'nothing logged');
+  await app.answer('Keep working'); await app.log(1); await app.btn('← Today');
+  eq(await app.ask(), { t: 'Leave workout?', b: 'Save what you’ve done, or discard it.', btns: ['Keep working', 'Save & finish early', 'Discard & exit'] }, 'one set logged');
+  await app.answer('Discard & exit'); eq([await app.has('#runner-root .kt-r-card'), (await app.get('kt_sessions')).length], [false, 0], 'left');
+}));
+serial('12: Leave workout leaves', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.btn('Skip →'); await app.btn('← Today'); await app.answer('Leave workout');
+  eq([await app.has('#runner-root .kt-r-card'), await app.get('kt_runner_draft'), (await app.get('kt_sessions')).length], [false, null, 0], 'left, nothing kept');
+}));
+serial('13: skipping the last lift with nothing logged promises no saved session', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.btn('Skip →'); await app.btn('Skip →');
+  eq(await app.ask(), { t: 'Skip Incline Press and finish?', b: 'Nothing is logged, so there is nothing to save.', btns: ['Cancel', 'Leave workout'] }, 'nothing logged');
+  await app.answer('Cancel'); await app.pill(1); await app.log(1); await app.pill(2); await app.btn('Skip →');
+  const a = await app.ask();
+  assert(/Finishing saves the session/.test(a.b) && a.btns[1] === 'Finish session', 'a set logged: the old question: ' + J(a));
+  await app.answer('Finish session'); eq((await app.get('kt_sessions')).length, 1, 'saved');
+}));
+serial('13: and its button leaves', () => using({ seed: plan([BENCH()]) }, async (app) => {
+  await app.start(); await app.btn('Skip →'); await app.answer('Leave workout');
+  eq([await app.has('#runner-root .kt-r-card'), (await app.get('kt_sessions')).length], [false, 0], 'left');
+}));
+serial('14: discarding a workout from Today says what it does and ends its rest clock', () => using({ native: true, init: NATIVE_TIMER, seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await relaunch(app);
+  await p.click('.kt-resume-discard');
+  eq((await app.ask()).btns, ['Keep it', 'Discard workout'], 'the buttons');
+  const ended = await p.evaluate(() => window.__ended || 0);
+  await app.answer('Discard workout');
+  eq([await p.evaluate(() => window.__ended || 0) > ended, await app.has('.kt-resume-banner'), await app.get('kt_runner_draft')], [true, false, null], 'the Live Activity ended, the workout gone');
+}));
+serial('15: the Edit sheet names the way back as Settings does', () => using({ seed: plan([BENCH()]) }, async (app) => {
+  await app.start(); await app.edit();
+  assert(/Restore previous programme undoes it/.test(await app.sheetText()), await app.sheetText());
+}));
+const TOPSET = () => J([session(-7, { 'Bench Press': [[135, 12], [185, 5], [155, 8]] })]);
+serial('16: LAST pairs the heaviest load with its own reps, on READY as in LOGGING', () => using({ seed: plan([BENCH()], { seed: { kt_sessions: TOPSET() } }) }, async (app) => {
+  await app.start();
+  assert(/LAST · 185 × 5/.test(await app.raw('#runner-root .kt-r-card-last')), 'READY: ' + await app.raw('#runner-root .kt-r-card-last'));
+  await app.card(); assert(/LAST 185 × 5/.test(await app.raw('#runner-root .kt-eng-target')), 'LOGGING');
+}));
+serial('17: a bodyweight set reads BW in the toast and the list; a loaded lift at 0 keeps its 0', () => using({ seed: plan([lift('Pull-ups', 3, 10, 0), lift('Face Pull', 2, 12, 0)]) }, async (app) => {
+  await app.start(); await app.log(1);
+  eq([(await app.toast()).replace(/Undo$/, ''), await app.rows()], ['Set 1 logged · BW × 10', ['BW × 10']], 'bodyweight');
+  await app.skipRest(); await app.type(app.W, '25'); await app.log(1);
+  eq([(await app.toast()).replace(/Undo$/, ''), (await app.rows())[1]], ['Set 2 logged · 25 lb × 10', '25 × 10'], 'with a belt');
+  await app.pill(2); await app.log(1);
+  eq([(await app.toast()).replace(/Undo$/, ''), await app.rows()], ['Set 1 logged · 0 lb × 12', ['0 × 12']], 'a cable at 0');
+}));
+serial('18: Log all speaks of one set as one', () => using({ seed: plan([lift('Bench Press', 1, 8, 185), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.card();
+  eq(await app.txt('#runner-root .kt-eng-logall'), 'Log the set at target →', 'the button'); await p.click('#runner-root .kt-eng-logall');
+  const a = await app.ask(); eq(a.t, 'Log the set at target?', 'the question'); assert(!/all sets/.test(a.b), 'its line: ' + a.b);
+  await p.click('.kt-close-sheet button[id$="ok"]'); assert(/^Set logged at target/.test(await app.toast()), 'the toast: ' + await app.toast());
+  await app.pill(2); await app.card(); eq(await app.txt('#runner-root .kt-eng-logall'), 'Log all 2 sets at target →', 'two'); await p.click('#runner-root .kt-eng-logall');
+  eq((await app.ask()).t, 'Log all 2 sets at target?', 'the question'); await app.answer('Log all');
+  assert(/^All 2 sets logged at target/.test(await app.toast()), 'the toast: ' + await app.toast());
+}));
+const complete = async (app) => { await app.page.waitForSelector('#completeSheetOverlay'); return { title: await app.raw('#completeSheetOverlay .kt-sheet-title'), tiles: await app.page.$$eval('#completeSheetOverlay .kt-cmp-tile', (a) => a.map((e) => e.textContent)), ins: await app.raw('#kt-complete-insight') }; };
+const UPPER = (r) => { r.dayNames = { Push: 'Upper A' }; };
+serial('19: COMPLETE: more workouts than planned, a real duration, the day\u2019s own name, a real minus', () => using({ seed: plan([lift('Bench Press', 1, 10, 90)], { onlyToday: true, edit: UPPER, seed: { kt_sessions: J([session(0, { Squat: [[100, 5]] }, { type: 'Legs' }), session(-7, { 'Bench Press': [[100, 10]] })]) } }) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.btn('Finish session');
+  const c = await complete(app);
+  eq([c.title, c.tiles[1], c.tiles[3]], ['Upper A done — 2 this week.', 'Duration—', 'Vs last Upper A\u221210%'], 'two of one planned, seconds long, lighter');
+}));
+serial('19: a gain names the day as written; the length of a real workout stands', () => using({ seed: plan([lift('Bench Press', 1, 10, 110)], { edit: UPPER, seed: { kt_prs: J({ 'Bench Press': 300 }), kt_sessions: J([session(-7, { 'Bench Press': [[300, 1]] }, { type: 'Pull' }), session(-7, { 'Bench Press': [[100, 10]] })]) } }) }, async (app, p) => {
+  await app.start(); await app.log(1); await p.evaluate(() => { runnerSession.startedAt -= 45 * 60000; }); await app.btn('Finish session');
+  const c = await complete(app);
+  assert(/^Duration45:0\d$/.test(c.tiles[1]) && c.tiles[3] === 'Vs last Upper A+10%' && /on your last Upper A\./.test(c.ins) && c.title === 'Upper A done — 1 of 7 this week.', J(c));
+}));
+serial('19: a workout left open for a day has no length, and one filed in an earlier week no count', () => using({ seed: plan([lift('Bench Press', 1, 10, 110)]) }, async (app, p) => {
+  await app.start(); await app.log(1); await p.evaluate(() => { runnerSession.startedAt -= 6 * 3600000; });
+  await p.fill('#runner-date', day(-7)); await app.btn('Finish session');
+  const c = await complete(app);
+  eq([c.title, c.tiles[1]], ['Push done.', 'Duration—'], 'last week, six hours');
+}));
+const EASY = () => J([session(-7, { 'Bench Press': [[180, 8], [180, 8]] })]).replace(/"rpe":8/g, '"rpe":6').replace(/\[8,8\]/g, (m) => m);
+serial('20: no TRY for more in a deload week', () => using({ seed: plan((w) => [lift('Bench Press', 2, 8, w === 12 ? 110 : 180)], { week: 12, seed: { kt_sessions: EASY() } }) }, async (app) => {
+  await app.start(); await app.card(); eq(await app.has('#runner-root .kt-overload'), false, 'the deload');
+}));
+serial('20: in a working week it is offered as before', () => using({ seed: plan([lift('Bench Press', 2, 8, 180)], { seed: { kt_sessions: EASY() } }) }, async (app) => {
+  await app.start(); await app.card(); assert(/^TRY 185 LB/.test(await app.raw('#runner-root .kt-overload')), 'offered');
+}));
+const NOTE = 'Hold every rep two seconds at the chest & keep the last set honest. '.repeat(6).trim();
+serial('22: the sheet before START shows the week\u2019s note, three lines at most', () => using({ page: { viewport: { width: 375, height: 812 } }, seed: plan([BENCH()], { edit: (r) => { r.weeks[5].wkNote = NOTE; r.weeks[6].wkNote = 'next'; } }) }, async (app, p) => {
+  await p.click('#screen [onclick*="startTodaySession()"]');
+  assert((await app.raw('.kt-ov-focus')) === 'FOCUS' + NOTE, 'the note: ' + await app.raw('#sessionOverviewOverlay'));
+  const h = await p.$eval('.kt-ov-focus > :last-child', (e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).lineHeight), e.scrollHeight > e.clientHeight]);
+  assert(h[0] <= h[1] * 3 + 1 && h[0] > h[1] * 2 && h[2], 'three lines: ' + J(h));
+}));
+serial('22: no note, no line', () => using({ seed: plan([BENCH()]) }, async (app, p) => { await p.click('#screen [onclick*="startTodaySession()"]'); eq(await app.has('.kt-ov-focus'), false, 'FOCUS'); }));
+serial('23: a name with an apostrophe or an ampersand reads as written in the toast and the question', () => using({ seed: plan([lift('Farmer\u0027s Walk', 2, 10, 60), INCLINE()], { edit: (r) => { r.dayNames = { Pull: 'Mo\u0027s <b>Back</b> & Bi' }; r.weeks.forEach((w) => { w.pull = [lift('Barbell Row', 2, 8, 135)]; }); } }) }, async (app, p) => {
+  await app.start(); await app.edit(); await app.add('Face Pull');
+  eq(await app.toast(), 'Face Pull added after Farmer\u0027s Walk', 'the toast');
+  await p.click('#runner-ex-edit-sheet button:text-is("\u2715")'); await app.log(1); await relaunch(app);
+  await p.click('.kt-adhoc-pill');
+  eq((await app.ask()).btns[1], 'Discard and start Mo\u0027s <b>Back</b> & Bi', 'the question');
+}));
+serial('23: the other question with an ampersand reads as before', () => using({ seed: plan([BENCH()]) }, async (app, p) => {
+  await p.evaluate(() => startNewProgramme()); eq((await app.ask()).btns[1], 'Archive & start fresh', 'its button');
+}));
