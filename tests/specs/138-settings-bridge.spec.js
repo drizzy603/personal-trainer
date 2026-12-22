@@ -355,7 +355,7 @@ serial('every row that opens a web screen over native Settings: the page is see-
       }
     } finally { await app.close(); }
   }
-  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy'];
+  const all = ['programme.routines', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy'];
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
@@ -398,7 +398,7 @@ serial('leaving a visit by the sheet\'s own buttons: Build it to the Coach, Rout
   } finally { await app.close(); }
   app = await onSettings('everyday');
   try {
-    let n = await openRow(app, 'programme.history');
+    let n = await openSheet(app, 'openRoutineArchiveModal');
     await press(app, 'Restore this programme'); await settle(app);
     assert(J(await ev(app, () => [...document.querySelectorAll('.kt-close-sheet-ttl')].map((e) => e.textContent))) === '["Restore this programme?"]', 'its question is the page\'s own');
     await press(app, 'Restore');
@@ -603,7 +603,7 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   });
   await dev('settings', {});
   await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
-  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar', 'errors']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar', 'errors', 'history']) await dev('settings/' + p, { route: { path: [p], at: '' } });
   await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
@@ -656,6 +656,22 @@ serial('the Error log\'s page: its lines go while it is open and leave with it, 
     });
     assert(J(r) === J({ shut: ['errors.note', [false, false]], page: { ok: true }, open: ['errors.note,errors.lines,errors.clear,errors.copy', [true, false]], more: [true, true], act: { ok: true }, visit: true, sheets: [true, false],
       clear: { ok: true }, empty: ['errors.note,errors.none', [false, false]], gone: 'stale', left: ['errors.note', [false, false]] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('Programme history\'s page: its programmes go while it is open; a restore from it says so by the shell\'s toast, with no sheet of the page\'s and nothing covered, and the page shows what it swapped', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const out = {}, of = () => Object.keys(__page('history')).filter((k) => /name$/.test(k)).map((k) => __page('history')[k][2]).length;
+      _trapErr('a model'); await __w(60); out.shut = of(); out.page = await __say('settings.page', { path: ['history'] }); await __w(60); out.open = of();
+      out.act = await __say('settings.act', { id: 'history.1.restore' }); await __w(80);
+      const id = Object.keys(_fp.confirms).pop(); out.asked = [_fp.confirms[id].title, __page('history')['history.1.restore'][0]]; const n = __fpShell.of('sheets').length;
+      await __say('confirm', { id, yes: true }); await __w(200);
+      out.said = __fpShell.of('toast').map((t) => t.text).pop(); out.now = [of(), __page('history')['history.1.name'] === undefined, __fpShell.of('sheets').length - n, Object.keys(_setBusy).length, _fpCovered()];
+      return out;
+    });
+    assert(J(r) === J({ shut: 0, page: { ok: true }, open: 2, act: { ok: true }, asked: ['Restore this programme?', true], said: 'Programme restored', now: [2, true, 0, 0, true] }), J(r));
   } finally { await app.close(); }
 });
 

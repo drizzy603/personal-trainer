@@ -162,10 +162,11 @@
     },
     {
      "id": "programme.history",
-     "kind": "web",
+     "kind": "nav",
      "title": "Programme history",
      "value": "2 archived",
-     "icon": "arrow.counterclockwise"
+     "icon": "arrow.counterclockwise",
+     "page": "history"
     },
     {
      "id": "programme.restore",
@@ -1601,6 +1602,68 @@
        "id": "errors.copy",
        "kind": "web",
        "title": "Copy the log"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "history",
+   "title": "Programme history",
+   "sections": [
+    {
+     "id": "history.now",
+     "rows": [
+      {
+       "id": "history.note",
+       "kind": "note",
+       "text": "Previous programmes. Restoring one will archive your current first."
+      }
+     ]
+    },
+    {
+     "id": "history.2",
+     "rows": [
+      {
+       "id": "history.2.name",
+       "kind": "info",
+       "title": "Spring block",
+       "sub": "12 weeks · archived Aug 10, 2026"
+      },
+      {
+       "id": "history.2.restore",
+       "kind": "action",
+       "title": "Restore this programme",
+       "tone": "accent"
+      },
+      {
+       "id": "history.2.delete",
+       "kind": "action",
+       "title": "Delete",
+       "tone": "red"
+      }
+     ]
+    },
+    {
+     "id": "history.1",
+     "rows": [
+      {
+       "id": "history.1.name",
+       "kind": "info",
+       "title": "Winter block",
+       "sub": "12 weeks · archived May 12, 2026"
+      },
+      {
+       "id": "history.1.restore",
+       "kind": "action",
+       "title": "Restore this programme",
+       "tone": "accent"
+      },
+      {
+       "id": "history.1.delete",
+       "kind": "action",
+       "title": "Delete",
+       "tone": "red"
       }
      ]
     }

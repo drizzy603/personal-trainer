@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-104"/>
+<meta name="build" content="20261222-105"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4027,23 +4027,27 @@ function _dateOldArchive(){
     localStorage.setItem('kt_routine_archive', JSON.stringify(cp)); delete _lsCache['kt_routine_archive'];
   }catch(x){}
 }
+var _ARCHIVE_ABOUT='Previous programmes. Restoring one will archive your current first.', _ARCHIVE_NONE='No archived programmes yet.';
+// An archived programme's name and the line under it, as the sheet and the native page say them.
+function _archiveLines(entry){
+  var r=entry.routine, wks=r.weeks?r.weeks.length:0, ds=entry.archivedAt?fmtDate(entry.archivedAt):'';
+  return {name:(r.blockName||r.name||'Programme')+((parseInt(r.cycle,10)||1)>1?' \u00b7 round '+parseInt(r.cycle,10):''),
+    line:wks+' week'+(wks!==1?'s':'')+(ds?' \u00b7 archived '+ds:'')};
+}
 function openRoutineArchiveModal(){
   closeRoutineArchiveModal();
   var arr=getRoutineArchive();
   var rows='';
   if(!arr.length){
-    rows='<div style="text-align:center;padding:24px;color:var(--muted);font-size:14px;">No archived programmes yet.</div>';
+    rows='<div style="text-align:center;padding:24px;color:var(--muted);font-size:14px;">'+_ARCHIVE_NONE+'</div>';
   } else {
     rows=arr.map(function(entry){
-      var r=entry.routine;
-      var name=(r.blockName||r.name||'Programme')+((parseInt(r.cycle,10)||1)>1?' \u00b7 round '+parseInt(r.cycle,10):'');
-      var wks=r.weeks?r.weeks.length:0;
-      var ds=entry.archivedAt?fmtDate(entry.archivedAt):'';
+      var L=_archiveLines(entry);
       return '<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:10px;">'+
         '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">'+
           '<div>'+
-            '<div style="font-size:15px;font-weight:700;">'+_esc(name)+'</div>'+
-            '<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+wks+' week'+(wks!==1?'s':'')+(ds?' · archived '+ds:'')+'</div>'+
+            '<div style="font-size:15px;font-weight:700;">'+_esc(L.name)+'</div>'+
+            '<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+_esc(L.line)+'</div>'+
           '</div>'+
           '<button onclick="deleteArchivedRoutine('+entry.id+')" style="padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;">Delete</button>'+
         '</div>'+
@@ -4061,7 +4065,7 @@ function openRoutineArchiveModal(){
         '<div style="font-size:17px;font-weight:800;">Programme History</div>'+
         '<button class="ex-modal-close" onclick="closeRoutineArchiveModal()" aria-label="Close">✕</button>'+
       '</div>'+
-      '<p style="font-size:13px;color:var(--muted);margin:-10px 0 16px;line-height:1.5;">Previous programmes. Restoring one will archive your current first.</p>'+
+      '<p style="font-size:13px;color:var(--muted);margin:-10px 0 16px;line-height:1.5;">'+_ARCHIVE_ABOUT+'</p>'+
       rows+
     '</div>';
   document.body.appendChild(overlay);
@@ -4093,7 +4097,8 @@ function restoreArchivedRoutine(id){
 function deleteArchivedRoutine(id){
   _ktConfirm({title:'Delete this programme?',body:'This cannot be undone.',confirmLabel:'Delete',onConfirm:function(){
     setRoutineArchive(getRoutineArchive().filter(function(e){return e.id!==id;}));
-    openRoutineArchiveModal(); render();
+    if(document.getElementById('routine-archive-modal')) openRoutineArchiveModal();   // drawn again; not over the native page
+    render();
   }});
 }
 function startNewProgramme(){
@@ -22888,7 +22893,6 @@ function _setOpener(id){
   if(slot) return function(){ openBuildDay(slot); };
   switch(id){
     case 'programme.routines': return function(){ openRoutines(); };
-    case 'programme.history': return function(){ openRoutineArchiveModal(); };
     case 'programme.library': return function(){ openExLib(); };
     case 'workout.tabs': return function(){ openLogTabsEditor(); };
     case 'coach.profile': return function(){ openProfileSheet(); };
@@ -22911,7 +22915,7 @@ function _setProgramme(cr){
   }
   out.push(_setLine('programme.routines', 'web', 'Routines', {value:cr ? _setWeekLine(cr) : 'Not set', icon:'list.bullet'}));
   out.push(_setLine('programme.new', 'action', 'New programme', {sub:'Archive current and generate fresh', tone:'accent', icon:'plus'}));
-  if(arch) out.push(_setLine('programme.history', 'web', 'Programme history', {value:arch+' archived', icon:'arrow.counterclockwise'}));
+  if(arch) out.push(_setLine('programme.history', 'nav', 'Programme history', {value:arch+' archived', icon:'arrow.counterclockwise', page:'history'}));
   if(_setTry(hasRoutineBackup, false)) out.push(_setLine('programme.restore', 'action', 'Restore previous programme', {sub:'Swaps back the version before the last change', tone:'accent', icon:'arrow.uturn.backward'}));
   out.push(_setLine('programme.library', 'web', 'Exercise library', {value:EXERCISE_DB.length+' exercises', icon:'book.closed'}));
   return out;
@@ -23095,6 +23099,24 @@ function _setBarPage(){
       _setCheck('bar')]),
     _setSafety('bar')]);
 }
+// Programme history: a card a programme, with its two buttons as rows; in the model only while the page is open. The page
+// itself is always there, so the one open as the last programme goes says so and stays.
+function _setHistoryPage(){
+  var secs=[_setSect('history.now', '', [_setNote('history.note', _ARCHIVE_ABOUT)])], had={};
+  if(_setIsOpen('history')){
+    var arr=getRoutineArchive(), n=0; arr=Array.isArray(arr) ? arr.filter(function(e){ return e && e.routine; }) : [];
+    if(!arr.length) secs[0].rows.push(_setNote('history.none', _ARCHIVE_NONE));
+    arr.forEach(function(e){
+      // a number of its own is what the two buttons know it by
+      var L=_archiveLines(e), own=typeof e.id==='number' && e.id>=0 && Math.floor(e.id)===e.id && !had[e.id], id='history.'+(own ? e.id : 'x'+(++n));
+      if(own) had[e.id]=1;
+      secs.push(_setSect(id, '', [_setLine(id+'.name', 'info', L.name, {sub:L.line}),
+        own ? _setLine(id+'.restore', 'action', 'Restore this programme', {tone:'accent'}) : null,
+        own ? _setLine(id+'.delete', 'action', 'Delete', {tone:'red'}) : null]));
+    });
+  }
+  return _setPageOf('history', 'Programme history', secs);
+}
 // The error log: the lines the sheet lists, in the model only while the page is open. A key an error may have quoted stays
 // out of it. No row can put text on the pasteboard: copying is the sheet's, opened over the list.
 function _setErrorsPage(){
@@ -23142,6 +23164,7 @@ function _setPages(cr, bytes){
   if(_setTry(_fpChatOffered, false)) add('nativecoach', 'Native Coach', _setCoachPage);
   if(_setTry(_fpTabsAboutOffered, false)) add('bar', 'Native tab bar', _setBarPage);
   add('errors', 'Error log', _setErrorsPage);
+  add('history', 'Programme history', _setHistoryPage);
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
     _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
     _setNote('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])]});
@@ -23226,7 +23249,7 @@ function _setOpened(page){
 // the page, so while one is open the others are busy too.
 var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1, 'copy.wipe':1};
 function _setAsks(id, v){
-  return !!_SET_ASKS[id] || /^copy\.(put|loss)\.\d+$/.test(id) || (id==='copy.switch' && v==='off') ||
+  return !!_SET_ASKS[id] || /^copy\.(put|loss)\.\d+$|^history\.\d+\.(restore|delete)$/.test(id) || (id==='copy.switch' && v==='off') ||
     (id==='copy.testquit' && !(_fpStore.st && _fpStore.st.testQuitArmed));
 }
 function _setAsking(){ for(var k in _setBusy) if(_setBusy[k].ask) return true; return false; }
@@ -23249,6 +23272,7 @@ function _setDo(id, v){
     }, run:function(){ setDayName(slot, name()); }};
   }
   if((m=/^copy\.(put|loss)\.(\d+)$/.exec(id))) return {run:function(){ return m[1]==='put' ? _fpStorePutBack(m[2]) : _fpStorePutBackLoss(m[2]); }};
+  if((m=/^history\.(\d+)\.(restore|delete)$/.exec(id))) return {run:function(){ if(m[2]==='restore') restoreArchivedRoutine(+m[1]); else deleteArchivedRoutine(+m[1]); }};
   switch(id){
     case 'name.first': d=_graphemes(String(v).trim()).slice(0,32).join('').trim();
       return {same:function(){ return d===(localStorage.getItem('kt_user_name')||'').trim(); }, run:function(){ _saveUserName(d); }};

@@ -162,10 +162,11 @@
     },
     {
      "id": "programme.history",
-     "kind": "web",
+     "kind": "nav",
      "title": "Programme history",
      "value": "2 archived",
-     "icon": "arrow.counterclockwise"
+     "icon": "arrow.counterclockwise",
+     "page": "history"
     },
     {
      "id": "programme.restore",
@@ -1537,6 +1538,22 @@
        "id": "errors.note",
        "kind": "note",
        "text": "Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "history",
+   "title": "Programme history",
+   "sections": [
+    {
+     "id": "history.now",
+     "rows": [
+      {
+       "id": "history.note",
+       "kind": "note",
+       "text": "Previous programmes. Restoring one will archive your current first."
       }
      ]
     }
