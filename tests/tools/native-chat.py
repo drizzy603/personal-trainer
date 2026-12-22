@@ -67,8 +67,8 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            checked on the stand-in, and the list offering Remove key in its place; no `settings.press` event says more
            of either than its length. The canary is looked for as typing's are (probe-selftest.py's canary_everywhere: the
            probe's log, the console, the unified log, every file of the containers but WebKit's LocalStorage, the
-           stand-in's records), and the probe's key is put back over it before the launch ends. A phone holding a key that is not the probe's fails this scenario
-           and nothing is touched
+           stand-in's records), and the probe's key is put back over it before the launch ends. A phone holding a key that
+           is not the probe's fails this scenario and nothing is touched
   combos   each room x the phone's appearance (simctl ui appearance light|dark) x its text size (simctl ui content_size
            large|extra-extra-large), on the live turns, four launches by route: coach/chat (the chat native, pushed
            on the NATIVE Coach stack, Coach selected, the bar visible; drawn in its room whatever the phone says; at the
@@ -1418,8 +1418,8 @@ def _cache_text(reqs):
 
 
 def typing_console_dir(out, name='typing-console'):
-    """Where typing's launches (and connect's in native Settings, `name`) send the app's standard output and error (simctl's --stdout and --stderr): a folder in
-    --out. Never under $TMPDIR: simctl writes nothing into a folder there (measured 25 Nov on iOS 27.0: no file in
+    """Where typing's launches (and connect's in native Settings, `name`) send the app's standard output and error
+    (simctl's --stdout and --stderr): a folder in --out. Never under $TMPDIR: simctl writes nothing into a folder there (measured 25 Nov on iOS 27.0: no file in
     tempfile.mkdtemp()'s folder, both in one under the run's out folder), and an unread console proves nothing. Absolute
     whatever --out was: simctl's launch service refuses a relative console path (Sim.launch)."""
     return os.path.join(os.path.abspath(out), name)
@@ -1685,7 +1685,7 @@ def scen_connect(c):
             args=['-devNav', 'coach', '-devTheme', 'dark', '-fpApiBase', stub.base], timeout=150)
         setk = None
         if c.settings:
-            # a canary of its own in the native Settings' key field, so that one leak of it anywhere can be told
+            # a canary of its own in the native Settings' key field, so that a leak of it can be told from any other key
             canary, t0, cdir = ps.new_canary(), time.time(), typing_console_dir(c.opts.out, 'connect-console')
             os.makedirs(cdir, exist_ok=True)
             console = [os.path.join(cdir, 'connect-settings.' + x) for x in ('stdout', 'stderr')]
