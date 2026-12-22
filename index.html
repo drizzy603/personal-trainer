@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-74"/>
+<meta name="build" content="20261222-76"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12435,10 +12435,14 @@ function runnerExAddPick(name){
   var sheet=document.getElementById('runner-ex-edit-sheet'); if(sheet) sheet.innerHTML=_buildRunnerExEditHTML();
 }
 // One toast for today's session and the programme: the second one covered the first, and "the programme was not
-// changed" was never seen. The first thing the programme refused is what it says, else what it did.
+// changed" was never seen. A changed lift and an added one are two edits of the programme (Add exercise): one
+// refused and one done, or a deload week's load beside a lift that goes on, and it says which is which.
 function _rExSaid(msg, said){
-  var no=said.find(function(s){ return s.err; }), s=no || said.find(function(s){ return s.msg; });
-  return {msg:msg+(s && s.msg ? '. '+s.msg : ''), err:!!no};
+  var no=said.find(function(s){ return s.err; }), did=said.filter(function(s){ return s.n; }), s=no || did[0], t=s ? s.msg : '';
+  var reach=function(d){ return d.only ? 'for this week' : 'from this week on'; };
+  if(no && did.length) t='Programme updated '+reach(did[0])+', but not '+no.lift+': '+no.why;
+  else if(did.length>1 && did[0].only!==did[1].only) t='Programme updated: '+did.map(function(d){ return d.lift+' '+reach(d); }).join(', ');
+  return {msg:msg+(t ? '. '+t : ''), err:!!no};
 }
 // Take the exercise out of today's session (its logged sets go with it). Undo puts it back, unless the
 // programme changed too (Restore previous programme has that).
@@ -14047,7 +14051,8 @@ function _runnerSwapLoad(from, to){
   return row ? parseFloat(row.weight)||0 : known;
 }
 // Says what came of it, the caller shows it: {n rows changed, msg, err: the programme was not changed, full: for want of
-// space, which lsSet has said}.
+// space, which lsSet has said, and for a toast that tells of two edits (_rExSaid) lift: whose edit, only: this week's
+// alone, why: what stood in the way}.
 function _runnerApplyToProgramme(op, p){
   var out={n:0, msg:'', err:false};
   if(!runnerSession) return out;
@@ -14060,10 +14065,12 @@ function _runnerApplyToProgramme(op, p){
     made=r>0; only=was!==null && _progAhead(cr)===was;
     return r;
   }, {noRender:true, scope:'runner:'+(runnerSession.startedAt||'')});
-  if(split) out.msg=(op==='rename'?p.oldName:p.name)+' is on this day twice \u2014 the programme was not changed';
-  else if(res===-1) out.msg='That lift is already on this day \u2014 the programme was not changed';
-  else if(res){ out.n=res; out.msg=only ? 'Programme updated for this week' : 'Programme updated from this week on \u00b7 keeps the climb'; return out; }
-  else if(made){ out.full=true; out.msg='Storage is full \u2014 the programme was not changed'; }
+  var no=' \u2014 the programme was not changed';
+  out.lift=op==='rename' ? p.oldName : op==='add' ? p.ex.name : p.name;
+  if(split){ out.msg=out.lift+' is on this day twice'+no; out.why='it is on this day twice'; }
+  else if(res===-1){ out.msg='That lift is already on this day'+no; out.why=(op==='rename'?p.ex.name:'it')+' is already on this day'; }
+  else if(res){ out.n=res; out.only=only; if(p.ex) out.lift=p.ex.name; out.msg=only ? 'Programme updated for this week' : 'Programme updated from this week on \u00b7 keeps the climb'; return out; }
+  else if(made){ out.full=true; out.msg='Storage is full'+no; out.why='storage is full'; }
   out.err=!!out.msg;
   return out;
 }

@@ -468,6 +468,33 @@ serial('28: one toast says what happened today and in the programme', () => usin
   await app.pill(1); await app.edit(); await app.programme(); await app.add('DB Lateral Raise');
   eq(await app.toast(), 'DB Lateral Raise added after Bench Press. That lift is already on this day — the programme was not changed', 'back on today, in the programme all along');
 }));
+// A changed lift, then Add exercise, the switch on: two edits of the programme, and the toast told one of them.
+const OFF = async (app, n) => { await app.pill(n); await app.edit(); await app.sheet('Remove from today'); await app.pill(1); await app.edit(); await app.programme(); };   // off today's list only: the programme keeps it
+const NAMES = async (app, w) => (await app.week(w)).map((r) => r.name);
+serial('28: the change refused and the added lift taken: the toast says both', () => using({ seed: plan([BENCH(), INCLINE(), lift('Face Pull', 2, 10, 40)]) }, async (app) => {
+  await app.start(); await OFF(app, 3); await app.pick('Face Pull'); await app.add('Cable Fly');
+  eq([await NAMES(app, 6), await NAMES(app, 7)], [['Bench Press', 'Incline Press', 'Face Pull', 'Cable Fly'], ['Bench Press', 'Incline Press', 'Face Pull', 'Cable Fly']], 'the programme');
+  eq(await app.toast(), 'Cable Fly added after Face Pull. Programme updated from this week on, but not Bench Press: Face Pull is already on this day', 'the toast');
+}));
+serial('28: the change taken and the added lift refused: the toast says both', () => using({ seed: plan([BENCH(), INCLINE(), lift('Face Pull', 2, 10, 40)]) }, async (app) => {
+  await app.start(); await OFF(app, 3); await app.type(app.ew, '190'); await app.add('Face Pull');
+  eq([(await app.week(6)).map((r) => [r.name, r.weight]), await NAMES(app, 7)], [[['Bench Press', 190], ['Incline Press', 60], ['Face Pull', 40]], ['Bench Press', 'Incline Press', 'Face Pull']], 'the programme');
+  eq(await app.toast(), 'Face Pull added after Bench Press. Programme updated from this week on, but not Face Pull: it is already on this day', 'the toast');
+}));
+serial('28: both refused: the programme was not changed', () => using({ seed: plan([BENCH(), INCLINE(), lift('Face Pull', 2, 10, 40), lift('Cable Fly', 2, 12, 30)]) }, async (app) => {
+  await app.start(); const was = J(await app.get('kt_routine')); await OFF(app, 4); await app.programme(); await app.page.click('#runner-ex-edit-sheet button:text-is("\u2715")');
+  await OFF(app, 3); await app.pick('Face Pull'); await app.add('Cable Fly');
+  eq([await app.toast(), J(await app.get('kt_routine')) === was], ['Cable Fly added after Face Pull. That lift is already on this day \u2014 the programme was not changed', true], 'the toast, the programme');
+}));
+serial('28: in a deload week a changed load is that week\u2019s and the added lift goes on: the toast says which', () => using({ seed: plan((w) => [...dl('Bench Press')(w), INCLINE()], MIDDELOAD) }, async (app) => {
+  await app.start(); await app.edit(); await app.type(app.ew, '110'); await app.programme(); await app.add('Face Pull');
+  eq([(await app.week(8))[0].weight, (await app.week(9))[0].weight, await NAMES(app, 9)], [110, 180, ['Bench Press', 'Face Pull', 'Incline Press']], 'the programme');
+  eq(await app.toast(), 'Face Pull added after Bench Press. Programme updated: Bench Press for this week, Face Pull from this week on', 'the toast');
+}));
+serial('28: both taken with one reach: said once', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.edit(); await app.type(app.ew, '190'); await app.programme(); await app.add('Face Pull');
+  eq(await app.toast(), 'Face Pull added after Bench Press. Programme updated from this week on \u00b7 keeps the climb', 'the toast');
+}));
 serial('29: removing a logged set has an Undo that puts it back in its place', () => using({ seed: plan([lift('Bench Press', 3, 8, 185), INCLINE()]) }, async (app, p) => {
   await app.start(); await app.log(1); await app.skipRest(); await app.type(app.W, '190'); await app.type(app.N, '6'); await p.click('#runner-root .kt-rpe-chip:text-is("10")'); await app.log(2);
   const rows = await app.rows(); eq(rows, ['185 × 8', '190 × 6', '190 × 8'], 'three sets');
