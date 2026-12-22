@@ -129,7 +129,7 @@ const theme = (value) => nav('about.theme', 'Theme', 'theme', { value, icon: 'su
 const HOW = web('about.how', 'How the app works', { icon: 'info.circle' });
 const PRIVACY = web('about.privacy', 'Privacy policy', { icon: 'shield' });
 const build = (value, sub) => info('about.build', 'App build', { value, sub, icon: 'arrow.clockwise' });
-const copy = (sub) => web('about.copy', 'Native copy', { sub, icon: 'doc.on.doc' });
+const copy = (sub) => nav('about.copy', 'Native copy', 'copy', { sub, icon: 'doc.on.doc' });
 const coach = (value, sub) => nav('about.coach', 'Native Coach', 'nativecoach', Object.assign({ value, icon: 'bubble.left' }, sub ? { sub } : {}));
 const bar = (value, sub) => nav('about.bar', 'Native tab bar', 'bar', Object.assign({ value, icon: 'dock.rectangle' }, sub ? { sub } : {}));
 const set = (value) => nav('about.set', 'Native Settings', 'native', { value, icon: 'slider.horizontal.3' });
@@ -153,7 +153,7 @@ serial('everyday: every group and row of the list', async () => {
     const m = await model(app), b = await stored(app), v = await stamp(app);
     assert(m.v === 1 && m.rev === 7 && m.title === 'Settings' && m.room === 'heavyweight' && m.paper === true && m.dynTypeOn === true && !('route' in m), 'the head of the model');
     assert(m.boot === await ev(app, () => _fpBoot) && m.tokens.color.accent === '#0a43f5', 'its boot and colours');
-    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage nativecoach bar native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage copy nativecoach bar native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
     compare('everyday', m.sections, [
       me('Alex', 'Week 6 of 12', 'A'),
       sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, HISTORY, RESTORE, LIBRARY]),
@@ -264,7 +264,7 @@ serial('empty: no programme, no key, no name, nothing backed up; with a kept pro
       sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Checking for new content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
       FOOT,
     ]);
-    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage nativecoach bar native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage copy nativecoach bar native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
     pagesAre('empty', m, { name: ['Your name', NAMEPAGE('')], tabs: ['Log tabs', tabsPage(['run', 'body'])] });
   };
   await withState('empty', (app) => want(app, [routines('Not set'), NEW, LIBRARY]));
@@ -585,6 +585,132 @@ serial('Native Coach, its acts: Try again resets both pieces, typing replies one
   });
 });
 
+// The native copy's page while the copy's status is st and the kept values rows (null: not read yet), open or not.
+const copyAs = (app, st, rows, open) => ev(app, (a) => {
+  const was = [_fpStore.st, _fpStore.rows, _setPath]; _fpStore.st = a.st; _fpStore.rows = a.rows; _setPath = a.open ? ['copy'] : [];
+  try { return JSON.parse(_nativeJSON(_settingsModel(1))).pages.find((p) => p.id === 'copy').sections; } finally { _fpStore.st = was[0]; _fpStore.rows = was[1]; _setPath = was[2]; }
+}, { st, rows: rows === undefined ? null : rows, open: open !== false });
+const COPYNOTE = note('copy.note', 'A native copy of your data, kept on this iPhone beside the app’s own storage. It follows every save, never leaves the phone and never changes your data by itself.');
+const COPYEXPORT = act('copy.export', 'Export a copy', { sub: 'Every item as one file, to save or send · never your API key', tone: 'accent' });
+const COPYRETRY = act('copy.retry', 'Try the copy again', { sub: 'Paused after the app closed during a save · back from the next launch', tone: 'accent' });
+const quit = (sub) => act('copy.testquit', 'Test: quit after next save', { sub, tone: 'accent' });
+const QUIT = 'TestFlight only · the app quits right after your next saved change; open it again and come back here';
+const backs = (id, title, sub) => act(id, title, { sub, value: 'Put back', tone: 'accent' });
+const says = (text) => note('copy.back.line', text);
+const WAITS = says('Reading what the copy kept…'), NOTHING = says('Nothing to put back: the copy has given nothing up in the last 30 days.');
+const copyPage = (title, sub, o) => {
+  o = o || {};
+  const f = Object.assign({ older: '0 times', lost: '0 times · 0 items', unexplained: '0', fall: '—', falls: 'full 0, busy 0, error 0', save: 'save 0 ms', times: 'longest — · facade start 0 ms · start check —', trips: '0', tripsSub: 'A start that never finished turns the copy off once', marks: '0' }, o.f);
+  return [sect('copy.now', '', [info('copy.state', title, sub ? { sub } : {}), COPYNOTE]),
+    main('copy', [o.off ? flip('copy.switch', 'Native copy', false, { sub: 'Off from the next start · the app runs on its own storage alone' }) : flip('copy.switch', 'Native copy', true, { sub: 'Follows every save · changes nothing by itself' })]
+      .concat(o.retry ? [COPYRETRY] : [], [COPYEXPORT], o.quit || [])),
+    sect('copy.back', 'Put back', o.back || [NOTHING]),
+    sect('copy.found', 'Found at starts', [info('copy.found.older', 'Changes made without the copy', { value: f.older, sub: 'An older build, or a start with the copy off: taken over, deletions included' }),
+      info('copy.found.lost', 'Changes this iPhone lost', { value: f.lost, sub: 'Would repair: the copy kept them for Put back' }), info('copy.found.unexplained', 'Unexplained differences', { value: f.unexplained })]),
+    sect('copy.saves', 'Saves', [info('copy.saves.fallbacks', 'Fallbacks', { value: f.fall, sub: 'Saves the copy missed, taken at the next start · native answers: ' + f.falls }),
+      info('copy.saves.timings', 'Timings', { value: f.save, sub: 'Average save to the copy · ' + f.times })]),
+    sect('copy.safety', 'Safety', [info('copy.safety.trips', 'Breaker trips', { value: f.trips, sub: f.tripsSub }), info('copy.safety.marks', 'Crash markers', { value: f.marks, sub: 'The app closing during a save pauses the copy for that build' })])];
+};
+serial('Native copy, its page: how it stands, the switch, Try again, Export, the test quit, all it kept with what each row can do, the figures', async () => {
+  const at = noonOf(D(-2)), WHEN = SHORT(D(-2)) + ', 12:00 PM', LAST = 'Last start ' + WHEN + ': in step';
+  const st = (f) => { const x = S.inStep(at); if (f) f(x, x.store); return JSON.parse(JSON.stringify(x)); };
+  const KEPT = [{ id: 7, key: 'kt_sessions', why: 'lag', units: 90000, at }, { id: 6, key: 'kt_theme', why: 'unexplained', units: null, at }, { id: 5, key: 'kt_runs', why: 'older build', units: null, at },
+    { id: 5, key: 'kt_bw', why: 'lag', units: 3, at }, null, { id: 4, key: 'kt_last_open', why: 'lag', units: 13, at }, { id: 3, key: 'kt_new', why: 'putback', units: 13, at: 0 }];
+  const keptRows = (can) => [can ? backs('copy.put.7', 'Workouts', 'This iPhone lost it, the copy kept it · 176 KB · ' + WHEN) : info('copy.put.7', 'Workouts', { sub: 'This iPhone lost it, the copy kept it · 176 KB · ' + WHEN }),
+    can ? act('copy.put.6', 'Look', { sub: 'Changed without an explanation · had no value · ' + WHEN, value: 'Remove', tone: 'red' }) : info('copy.put.6', 'Look', { sub: 'Changed without an explanation · had no value · ' + WHEN }),
+    info('copy.put.5', 'Runs', { sub: 'Changed without the copy · had no value · ' + WHEN }),
+    can ? backs('copy.put.3', 'kt_new', 'Replaced by a Put back · under 1 KB') : info('copy.put.3', 'kt_new', { sub: 'Replaced by a Put back · under 1 KB' }),
+    note('copy.back.left', 'Not listed: 2 values of the app’s own bookkeeping (visits, logs, caches), which never need putting back.')];
+  await withState('everyday', async (app) => {
+    const loss = (x) => Object.assign({ why: 'lag', ids: [7, 8], boot: 3, at, items: [{ key: 'kt_sessions' }, { key: 'kt_weights' }, { key: 'kt_odd' }] }, x);
+    const C = [
+      ['no status', null, null, true, [sect('copy.now', '', [info('copy.state', 'Checking the native copy…'), COPYNOTE])]],
+      ['closed', st(), KEPT, false, copyPage(IN_STEP, LAST, { back: [WAITS] })],
+      ['open, not read', st(), null, true, copyPage(IN_STEP, LAST, { back: [WAITS] })],
+      ['nothing kept', st(), [], true, copyPage(IN_STEP, LAST)],
+      ['only bookkeeping', st(), [{ id: 4, key: 'kt_last_open', units: 3, at }], true, copyPage(IN_STEP, LAST, { back: [says('Nothing to put back: the copy gave up only the app’s own bookkeeping (visits, logs, caches) in the last 30 days.')] })],
+      ['a list', st(), KEPT, true, copyPage(IN_STEP, LAST, { back: keptRows(true) })],
+      ['a list, switched off', st((x) => { x.deviceSwitchOn = false; }), KEPT, true, copyPage(IN_STEP, LAST, { back: keptRows(false), off: true })],
+      ['fifty kept', st(), Array.from({ length: 50 }, (_, i) => ({ id: i + 1, key: 'kt_theme', why: 'lag', units: 3, at: 0 })), true,
+        copyPage(IN_STEP, LAST, { back: Array.from({ length: 40 }, (_, i) => backs('copy.put.' + (i + 1), 'Look', 'This iPhone lost it, the copy kept it · under 1 KB')) })],
+      ['a start\'s loss, a wipe\'s', st((x, s) => { s.losses = [loss(), loss({ boot: 2, why: 'wiped', items: [{ key: 'kt_runs' }], at: 0 })]; s.putBackStaged = true; }), [], true,
+        copyPage('Kept 3 changes this iPhone lost · Put back', LAST, { back: [note('copy.staged', 'A Put back is waiting for the next start.'), backs('copy.loss.3', 'Everything this start lost (3)', 'Workouts, Working weights, 1 other app setting · ' + WHEN),
+          backs('copy.loss.2', 'Everything the wipe took (1)', 'Runs'), NOTHING] })],
+      ['a wipe, off', st((x, s) => { x.facade = 'off'; x.why = 'store: wiped'; s.wipeOffer = { keys: 31, snap: 's', at }; s.losses = [loss({ why: 'wiped' })]; }), [], true,
+        copyPage('This iPhone’s data was wiped · the copy kept 31 items', LAST, { back: [backs('copy.wipe', 'Everything the copy kept', 'This iPhone’s data was wiped ' + WHEN + ' · 31 items'), NOTHING] })],
+      ['a crash, the test armed', st((x) => { x.facade = 'off'; x.why = 'crash marker'; x.crashVerdicts = ['a']; x.testKill = true; x.testQuitArmed = true; x.markerFoundAtLaunch = true; x.breakerTrips = 2; x.breakerLastTrip = at; x.skippingThisLaunch = true; }), [], true,
+        copyPage('Off · paused after the app closed during a save', LAST, { retry: true, quit: [quit('Armed · the app quits right after your next saved change (for 10 minutes) · tap to cancel')], f: { trips: '2 · off this launch', tripsSub: 'Last: ' + WHEN, marks: '1 · found at this launch' } })],
+      ['a test that ran, the figures', st((x, s) => { x.testKill = true; x.testQuit = { firedAt: at, key: 'kt_sessions', after: { rule: 6, wouldRepair: ['kt_sessions'] } }; x.counters = { prompts: 4, promptMs: 10, promptMaxMs: 12.4 }; x.document.helloMs = 31;
+          s.counts = { counts: { olderBuild: 1, lag: 2, wouldRepairKeys: 1, unexplained: 4, full: 1, busy: 2, err: 3 } }; }), [], true,
+        copyPage(IN_STEP, LAST, { quit: [quit(QUIT), note('copy.testquit.note', 'Last test ' + WHEN + ': quit after saving Workouts · on reopening, this iPhone had lost the save; the copy kept it (Put back above).')],
+          f: { older: '1 time', lost: '2 times · 1 item', unexplained: '4', falls: 'full 1, busy 2, error 3', save: 'save 2.5 ms', times: 'longest 12 ms · facade start 0 ms · start check 31 ms' } })],
+      ['not open this launch', st((x) => { x.store = null; }), [], true, copyPage('Off this launch · not open', '')],
+      ['odd', { store: { losses: 'x', wipeOffer: 7, lastHello: 0 }, counters: 'x', document: 3, crashVerdicts: 0, facade: 'attached' }, [], true, copyPage('In step · 0 items · 1 KB', '')],
+    ];
+    await ev(app, () => { _fpStorePlug().testKill = () => Promise.resolve({}); });
+    const bad = [];
+    for (const [what, s, rows, open, want] of C) { const got = await copyAs(app, s, rows, open); try { compare('copy, ' + what, got, want); } catch (e) { bad.push(e.message); } }
+    assert(!bad.length, bad.join('\n  '));
+  }, {});
+});
+
+serial('Native copy, its acts: off asks, on does not; Try again, Export, the test quit armed and cancelled; Put back asks with what its preview found, one row at a time, and is busy from the press to the end', async () => {
+  await withState('everyday', async (app) => {
+    const st = S.inStep(Date.now()); Object.assign(st, { testKill: true, crashVerdicts: ['a'] });
+    st.store.losses = [{ why: 'lag', ids: [7, 8], boot: 3, at: 0, items: [{ key: 'kt_sessions' }, { key: 'kt_weights' }] }]; st.store.wipeOffer = { keys: 31, snap: 's', at: 0 };
+    await ev(app, (st) => {
+      window.__store = st; window.__calls = []; const P = Capacitor.Plugins.TrovoStore, hold = (f) => (a) => { __calls.push([f].concat(a ? [a] : [])); return new Promise((r, x) => { window.__answer = r; window.__refuse = () => x(new Error('no luck')); }); };
+      ['setSwitch', 'exportCopy', 'testKill', 'putBack'].forEach((f) => { P[f] = hold(f); });
+      P.conflicts = () => Promise.resolve({ rows: [{ id: 7, key: 'kt_sessions', why: 'lag', units: 9, at: 0 }] });
+      _setPage(['copy']);
+    }, st);
+    await beat(app, 100);
+    const calls = () => ev(app, () => __calls.splice(0)), busy = () => ev(app, () => Object.keys(_setBusy).join());
+    const answer = async (o, status) => { await ev(app, (a) => { if (a.status) Object.assign(__store, a.status); if (a.o === 'no') __refuse(); else __answer(a.o); }, { o, status }); await beat(app); };
+    const start = async (id, value) => { const r = await act1(app, id, value); assert(r.ok, id + ': ' + show(r)); assert((await act1(app, id, value)).error === 'busy', id + ' twice'); await beat(app); assert(await busy() === id, id + ' is at work, not ' + await busy()); };
+    const over = async (what) => { await beat(app, 20); assert(await busy() === '', what + ' over, still busy: ' + await busy()); return said(app); };
+    // off: a question, no first
+    await start('copy.switch', 'off');
+    const Q = { title: 'Turn the native copy off?', body: 'From the next start the app runs on its own storage alone, as it did before. Nothing is deleted; turn it back on any time.', button: 'Turn off', danger: true };
+    assert(same(await question(app), Q), 'off asks ' + show(await question(app)));
+    await reply(app, false); await beat(app, 250); assert(await busy() === '' && !(await calls()).length, 'no');
+    await start('copy.switch', 'off'); await reply(app, true); await beat(app, 250);
+    assert(await busy() === 'copy.switch' && same(await calls(), [['setSwitch', { on: false }]]), 'yes: busy until the copy has answered');
+    await answer({ on: false }, { deviceSwitchOn: false });
+    let s = await over('off'); assert(same(s, [['Native copy off from the next start', '']]), 'said ' + show(s));
+    assert(await ev(app, () => _setRow(_settingsModel(1), 'copy.switch').on) === false && await ev(app, () => _setRow(_settingsModel(1), 'copy.retry')) === null, 'off, and no Try again');
+    await start('copy.switch', 'on'); assert(!(await question(app)) && await ev(app, () => _setRow(_settingsModel(1), 'copy.switch').on) === true, 'on asks nothing and shows what was asked for');
+    await answer('no'); s = await over('on'); assert(same(s, [['Couldn’t change it — no luck', 'err']]) && await ev(app, () => _setRow(_settingsModel(1), 'copy.switch').on) === false, 'refused: back to off');
+    await start('copy.switch', 'on'); await answer({ on: true }, { deviceSwitchOn: true }); s = await over('on'); assert(same(s, [['Native copy on from the next start', '']]), 'said ' + show(s));
+    await calls();
+    await start('copy.retry'); assert(same(await calls(), [['setSwitch', { on: true }]]), 'Try again'); await answer({}, { crashVerdicts: [] }); s = await over('retry'); assert(same(s, [['The native copy is back from the next launch', '']]), 'said ' + show(s));
+    await start('copy.export'); assert(same(await calls(), [['exportCopy']]), 'Export'); await answer({ shared: true, keys: 24 }); s = await over('export'); assert(same(s, [['Native copy exported · 24 items', '']]), 'said ' + show(s));
+    await start('copy.export'); await answer('no'); s = await over('export'); assert(same(s, [['Export failed — no luck', 'err']]), 'said ' + show(s)); await calls();
+    // the test quit
+    await start('copy.testquit'); assert((await question(app)).title === 'Quit after the next save?' && (await question(app)).button === 'Arm the test', 'arming asks'); await reply(app, true); await beat(app);
+    assert((await calls())[0][1].arm === true && await busy() === 'copy.testquit', 'armed'); await answer({ armed: true }, { testQuitArmed: true }); s = await over('arm'); assert(same(s, [['Armed · the app quits after your next save', '']]), 'said ' + show(s));
+    await start('copy.testquit'); assert(!(await question(app)) && same(await calls(), [['testKill', { arm: false }]]), 'cancelling does not'); await answer({}, { testQuitArmed: false }); s = await over('cancel'); assert(same(s, [['Test cancelled', '']]), 'said ' + show(s));
+    // Put back
+    for (const [id, what, title] of [['copy.put.7', { conflicts: [7] }, 'Put back Workouts (+1 record)?'], ['copy.loss.3', { conflicts: [7, 8] }, 'Put back Workouts (+1 record)?'], ['copy.wipe', { wipe: true }, 'Put back Workouts (+1 record)?']]) {
+      await start(id); assert(same(await calls(), [['putBack', Object.assign({ preview: true }, what)]]), id + ' looks first');
+      assert((await act1(app, 'copy.switch', 'off')).error === 'busy' && (await act1(app, 'programme.new')).error === 'busy', 'no other question while it looks');
+      await answer({ items: [{ key: 'kt_sessions', outcome: 'put back', added: 1, records: [D(-1) + ' Push'] }] });
+      let q = await question(app); assert(q && q.title === title && q.button === 'Put back' && !q.danger, id + ' asks ' + show(q)); assert(await busy() === id, 'and is busy');
+      await reply(app, false); await beat(app, 250); assert(await busy() === '' && !(await calls()).length, id + ': no');
+      await start(id); await answer({ items: [{ key: 'kt_sessions', outcome: 'put back', added: 1 }] }); await reply(app, true); await beat(app, 200);
+      assert(await busy() === id && same((await calls()).pop(), ['putBack', what]), id + ': yes'); await answer({ staged: true }); s = await over(id); assert(same(s, [['Putting it back — the app reloads', '']]), 'said ' + show(s));
+      await calls();
+    }
+    await start('copy.put.7'); await answer({ items: [{ outcome: 'changed since' }] }); s = await over('changed since'); assert(!(await question(app)) && same(s, [['It changed since then, so it stays as it is', '']]), 'nothing to put back: ' + show(s));
+    await start('copy.put.7'); await answer('no'); s = await over('unreadable'); assert(same(s, [['Couldn’t read the copy — no luck', 'err']]), 'said ' + show(s));
+    assert((await act1(app, 'copy.put.8')).error === 'stale' && (await act1(app, 'copy.loss.9')).error === 'stale', 'only what is listed');
+    // a preview that never comes, and one that comes after the row was free again
+    await ev(app, () => { window._SET_LONGEST = 100; }); await start('copy.put.7'); await beat(app, 150); assert(await busy() === '', 'free again');
+    await ev(app, () => { _setPage([]); }); await beat(app);
+    assert((await act1(app, 'copy.put.7')).error === 'stale', 'the page is closed: its rows are not in the model');
+  });
+});
+
 serial('native Settings switched off, and a binary without it', async () => {
   await withState('settings-off', async (app) => {
     const m = await model(app);
@@ -737,6 +863,9 @@ const PLACE = [
   [/^openNativeTabsSheet\(\)$/, () => ['about.bar']],
   [/^openErrorLogSheet\(\)$/, () => ['about.errors']],
   // the sheets behind those rows: 'bar: ' is the Native tab bar's
+  [/^copy: toggleNativeCopy\(\)$/, () => ['copy.switch']],
+  [/^copy: _fpStoreExport\(\)$/, () => ['copy.export']],
+  [/^copy: = (.+)$/, (m) => ['copy.' + COPYSTATS[m[1]]]],
   [/^nativecoach: toggleNativeChat\(\)$/, () => ['nativecoach.switch']],
   [/^nativecoach: _fpPolicyCheck\(\)$/, () => ['nativecoach.check']],
   [/^nativecoach: row Typing replies$/, () => ['nativecoach.typing']],
@@ -747,12 +876,14 @@ const PLACE = [
   [/^bar: = (.+)$/, (m) => ['bar.' + STATS[m[1]]]],
 ];
 // Each line of figures in those sheets, by its words.
+const COPYSTATS = { 'Changes made without the copy': 'found.older', 'Changes this iPhone lost': 'found.lost', 'Unexplained differences': 'found.unexplained', Fallbacks: 'saves.fallbacks', Timings: 'saves.timings', 'Breaker trips': 'safety.trips', 'Crash markers': 'safety.marks' };
 const STATS = { 'Left its window while open': 'safety.window', 'Left its window in any state': 'safety.any', 'Hidden while in use': 'safety.hidden', 'Tab changes outside the funnel': 'safety.strays', 'Breaker trips': 'safety.trips', 'Crash markers': 'safety.marks' };
-const ADDED = ['about.set', 'native.switch'];   // the piece's own row and switch; data.backupnow shares the web row's tap
+const ADDED = ['about.set', 'native.switch', 'copy.state'];   // the piece's own row and switch; data.backupnow shares the web row's tap
 // Today's words behind each note (a stretch of them that the web screen or its sheet still shows).
 const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.',
   'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
   'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null,
+  'copy.note': 'A native copy of your data, kept on this iPhone beside the app’s own storage. It follows every save, never leaves the phone and never changes your data by itself.', 'copy.back.line': 'Reading what the copy kept…',
   'nativecoach.note': 'The Coach tab drawn by the iPhone: its home, the connect screen and the chat. The app keeps the conversation either way', 'nativecoach.typing.note': 'eplies type out as the coach writes them',
   'bar.note': 'The iPhone’s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.' };
 // In the page: every handler on the web Settings, each day's editor, the Log tabs and Theme sheets, with what is marked.
@@ -794,7 +925,7 @@ function walkWeb() {
   const sheet = [...document.querySelectorAll('.kt-sheet-overlay')].find((x) => !sheets.has(x));
   sheet.querySelectorAll('[onclick*="applyTheme"]').forEach((el) => out.push([el.getAttribute('onclick'), currentTheme === /'(\w+)'/.exec(el.getAttribute('onclick'))[1]])); sheet.remove();
   // the sheets that are pages of their own: every button in them, and every line of figures
-  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay'], ['nativecoach', 'openNativeChatSheet', 'fpChatOverlay']].forEach(([p, f, id]) => {
+  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay'], ['nativecoach', 'openNativeChatSheet', 'fpChatOverlay'], ['copy', 'openStorageSheet', 'fpStoreOverlay']].forEach(([p, f, id]) => {
     window[f](); const el = document.getElementById(id); if (!el) return;
     el.querySelectorAll('.kt-sheet [onclick]').forEach((b) => { if (!b.classList.contains('kt-sheet-x')) out.push([p + ': ' + b.getAttribute('onclick'), false]); });
     el.querySelectorAll('.settings-row:not([onclick])').forEach((b) => out.push([p + ': row ' + b.querySelector('.settings-row-title').textContent, false]));
@@ -921,6 +1052,9 @@ const ACTS = [
   { id: 'day.mon.name.push', value: 'Push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); const i = document.getElementById('kt-dayname-input'); i.value = 'Push'; i.dispatchEvent(new Event('change')); }), says: [], some: ['kt_routine'] },
   { id: 'day.tue.name.legs2', value: 'Golf', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'Golf'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — that is a sport', 'err']], keys: {} },
   { id: 'day.tue.name.legs2', value: 'chest + back', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'chest + back'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — another day is already called that', 'err']], keys: {} },
+  { id: 'copy.export', state: 'everyday', more: "P.TrovoStore.exportCopy = function () { return Promise.resolve({ shared: true, keys: 24 }); };", web: (app) => ev(app, () => { openStorageSheet(); document.querySelector('[onclick="_fpStoreExport()"]').click(); }), says: [['Native copy exported · 24 items', '']], keys: {} },
+  { id: 'copy.switch', value: 'off', state: 'everyday', web: (app) => ev(app, () => { openStorageSheet(); document.querySelector('[onclick="toggleNativeCopy()"]').click(); }), says: [['Native copy off from the next start', '']], keys: {},
+    asks: { title: 'Turn the native copy off?', body: 'From the next start the app runs on its own storage alone, as it did before. Nothing is deleted; turn it back on any time.', button: 'Turn off', danger: true } },
   { id: 'nativecoach.switch', value: 'off', state: 'everyday', web: (app) => ev(app, () => { openNativeChatSheet(); document.getElementById('fp-chat-switch').click(); }), says: [['Native Coach off', '']], keys: { kt_native_off: '1' } },
   { id: 'nativecoach.switch', value: 'on', state: 'coach-off', web: (app) => ev(app, () => { openNativeChatSheet(); document.getElementById('fp-chat-switch').click(); }), says: [['Native Coach on', '']], keys: { kt_native_off: null } },
   { id: 'nativecoach.check', state: 'everyday', web: (app) => ev(app, () => { openNativeChatSheet(); document.getElementById('fp-policy-check').click(); }), says: [], keys: {} },
@@ -976,7 +1110,7 @@ for (let i = 0; i < ACTS.length; i++) {
 serial('an equal value: ok, and nothing written, said or drawn, no undo point', async () => {
   await withState('schedule', async (app) => {
     const same0 = [['name.first', ' Mary Ann '], ['workout.weight', 'lb'], ['workout.distance', 'km'], ['workout.textsize', 'on'], ['workout.reminder', 'off'], ['rest.pick', '90'], ['theme.pick', 'heavyweight'],
-      ['tabs.golf', 'off'], ['tabs.run', 'on'], ['day.mon.pick', 'Push'], ['day.mon.name.push', 'Chest + Back'], ['day.tue.name.legs2', ''], ['day.tue.name.legs2', 'Legs B'], ['day.wed.name.arms', 'arms'], ['native.switch', 'on'], ['bar.switch', 'on'], ['nativecoach.switch', 'on']];
+      ['tabs.golf', 'off'], ['tabs.run', 'on'], ['day.mon.pick', 'Push'], ['day.mon.name.push', 'Chest + Back'], ['day.tue.name.legs2', ''], ['day.tue.name.legs2', 'Legs B'], ['day.wed.name.arms', 'arms'], ['native.switch', 'on'], ['bar.switch', 'on'], ['nativecoach.switch', 'on'], ['copy.switch', 'on']];
     const was = await keep(app);
     await ev(app, () => { window.__drawn = 0; const r = window.render; window.render = function () { __drawn++; return r.apply(this, arguments); }; });
     for (const [id, v] of same0) {
@@ -1266,7 +1400,7 @@ serial('the switch of native Settings: this iPhone only, at once', async () => {
 
 serial('a visit: each web row opens the screen it opens today', async () => {
   const OPENS = [['programme.routines', 'openRoutines()'], ['programme.history', 'openRoutineArchiveModal()'], ['programme.library', 'openExLib()'], ['coach.profile', 'openProfileSheet()'], ['data.health', 'openHealthSettings()'], ['about.how', 'openWorkflow()'],
-    ['about.privacy', 'openPrivacy()'], ['about.copy', 'openStorageSheet()'], ['about.errors', 'openErrorLogSheet()']];
+    ['about.privacy', 'openPrivacy()'], ['about.errors', 'openErrorLogSheet()']];
   // what stands over the page now: the sheets by id, else How it works or the privacy page
   const over = (app) => ev(app, () => {
     const up = [...document.body.children].filter((e) => e.id && /overlay|modal|sheet/i.test(e.id + ' ' + e.className) && getComputedStyle(e).display !== 'none').map((e) => e.id);

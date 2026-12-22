@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-102"/>
+<meta name="build" content="20261222-103"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -22985,7 +22985,7 @@ function _setAbout(){
     _setLine('about.how', 'web', 'How the app works', {icon:'info.circle'}),
     _setLine('about.privacy', 'web', 'Privacy policy', {icon:'shield'}),
     _setLine('about.build', 'info', 'App build', {sub:_setTry(_buildStatus, ''), value:APP_BUILD, icon:'arrow.clockwise'})], s;
-  if(_setTry(_fpStorePlug, null)) out.push(_setLine('about.copy', 'web', 'Native copy', {sub:_setTry(function(){ return _fpStoreLine(_fpStore.st); }, ''), icon:'doc.on.doc'}));
+  if(_setTry(_fpStorePlug, null)) out.push(_setLine('about.copy', 'nav', 'Native copy', {sub:_setTry(function(){ return _fpStoreLine(_fpStore.st); }, ''), icon:'doc.on.doc', page:'copy'}));
   if(_setTry(_fpChatOffered, false)){
     s=_setTry(_fpChatState, {line:'', pill:'Off'});
     out.push(_setLine('about.coach', 'nav', 'Native Coach', {sub:(s.pill==='On' || _fpDeviceOff()) ? '' : s.line, value:s.pill, icon:'bubble.left', page:'nativecoach'}));
@@ -23037,6 +23037,37 @@ function _setSafety(page){
   var st=_fpChat.st, id=page+'.safety';
   return _setSect(id, 'Safety', st ? _fpSafetyRows(st).map(function(r){ return _setLine(id+'.'+r[0], 'info', r[1], {value:r[2], sub:r[3]}); })
     : [_setNote(id+'.wait', _FP_COUNTERS_WAIT)]);
+}
+// The native copy: how it stands, its switch, what it kept (a row each, pressed to put it back) and its figures. What it
+// kept is read from the copy as the page opens, and is in the model only while the page is open.
+function _setCopyPage(){
+  var st=_fpStore.st, P=_fpStorePlug(), h=st && st.store && st.store.lastHello;
+  var secs=[_setSect('copy.now', '', [_setLine('copy.state', 'info', _fpStoreLine(st), {sub:h ? _fpStoreLast(h) : ''}), _setNote('copy.note', _FP_COPY_ABOUT)])];
+  if(!st) return _setPageOf('copy', 'Native copy', secs);
+  var on=_setOn('copy.switch', st.deviceSwitchOn!==false), K=_fpStoreKept(st), rows=[], had={};
+  var kept=function(id, title, sub, act){
+    if(had[id]) return; had[id]=1;
+    rows.push(act ? _setLine(id, 'action', title, {sub:sub, value:act, tone:act==='Remove' ? 'red' : 'accent'}) : _setLine(id, 'info', title, {sub:sub}));
+  };
+  secs.push(_setSect('copy.main', '', [
+    _setLine('copy.switch', 'toggle', 'Native copy', {on:on, sub:_fpCopySub(on)}),
+    _fpStoreCanRetry(st) ? _setLine('copy.retry', 'action', 'Try the copy again', {sub:'Paused after the app closed during a save \u00b7 back from the next launch', tone:'accent'}) : null,
+    _setLine('copy.export', 'action', 'Export a copy', {sub:'Every item as one file, to save or send \u00b7 never your API key', tone:'accent'}),
+    st.testKill && P && P.testKill ? _setLine('copy.testquit', 'action', 'Test: quit after next save', {sub:_fpTestQuitSub(st), tone:'accent'}) : null,
+    st.testKill && P && P.testKill && st.testQuit ? _setNote('copy.testquit.note', _fpTestQuitLine(st.testQuit)) : null]));
+  if(K.wipe) kept('copy.wipe', 'Everything the copy kept', K.wipe, K.can ? 'Put back' : '');
+  if(K.staged) rows.push(_setNote('copy.staged', _FP_STAGED));
+  K.losses.forEach(function(g){ kept('copy.loss.'+g.boot, g.what, g.sub, K.can ? 'Put back' : ''); });
+  if(_setIsOpen('copy')){
+    if(K.line) rows.push(_setNote('copy.back.line', K.line));
+    (K.rows||[]).forEach(function(r){ kept('copy.put.'+r.id, r.name, r.sub, r.act); });
+    if(K.left) rows.push(_setNote('copy.back.left', K.left));
+  } else rows.push(_setNote('copy.back.line', _FP_KEPT_WAIT));
+  secs.push(_setSect('copy.back', 'Put back', rows));
+  _fpStoreStats(st).forEach(function(g){
+    var id='copy.'+g[0]; secs.push(_setSect(id, g[1], g[2].map(function(r){ return _setLine(id+'.'+r[0], 'info', r[1], {value:r[2], sub:r[3]}); })));
+  });
+  return _setPageOf('copy', 'Native copy', secs);
 }
 function _setCoachPage(){
   var s=_fpChatState(), on=!_fpDeviceOff(), t=_fpStreamState();
@@ -23090,8 +23121,11 @@ function _setPages(cr, bytes){
     _setLine('storage.chat', 'info', 'Chat', {value:_fmtMB(bytes.chat)}),
     _setLine('storage.cache', 'info', 'Page cache', {value:_fmtMB(bytes.cache)}),
     _setNote('storage.note', _fmtMB(bytes.total)+' of about 5 MB on this phone.'+(bytes.total>_SET_FULL ? '\n'+_SET_NEAR : ''))])]});
-  if(_setTry(_fpChatOffered, false)) out.push(_setCoachPage());
-  if(_setTry(_fpTabsAboutOffered, false)) out.push(_setBarPage());
+  // one that cannot be worked out stands empty: its row on the list opens a page that is there
+  var add=function(id, title, fn){ out.push(_setTry(fn, null) || {id:id, title:title, sections:[]}); };
+  if(_setTry(_fpStorePlug, null)) add('copy', 'Native copy', _setCopyPage);
+  if(_setTry(_fpChatOffered, false)) add('nativecoach', 'Native Coach', _setCoachPage);
+  if(_setTry(_fpTabsAboutOffered, false)) add('bar', 'Native tab bar', _setBarPage);
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
     _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
     _setNote('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])]});
@@ -23169,11 +23203,16 @@ function _setPage(path){
 // A page that has just come up reads again what its sheet reads as it opens; the answer sends the model by itself.
 function _setOpened(page){
   if(page==='bar' || page==='nativecoach') _fpChatRefresh(true);
+  if(page==='copy'){ _fpStoreRefresh(true); _fpStoreLoadRows(); }
 }
 // ── What a tap does ──
 // The rows that ask first. The shell shows one question at a time and a second takes the first's place without a word to
 // the page, so while one is open the others are busy too.
-var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1};
+var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1, 'copy.wipe':1};
+function _setAsks(id, v){
+  return !!_SET_ASKS[id] || /^copy\.(put|loss)\.\d+$/.test(id) || (id==='copy.switch' && v==='off') ||
+    (id==='copy.testquit' && !(_fpStore.st && _fpStore.st.testQuitArmed));
+}
 function _setAsking(){ for(var k in _setBusy) if(_setBusy[k].ask) return true; return false; }
 // {same: the value is already stored, run: the work, slow: it takes a while and calls the done it is given at its end,
 // waits: it takes a while and run answers a promise that ends with it}, or null.
@@ -23193,6 +23232,7 @@ function _setDo(id, v){
       return m[2]==='autoname' && !clean || (_isStockName(slot, clean) ? !had : clean===had);
     }, run:function(){ setDayName(slot, name()); }};
   }
+  if((m=/^copy\.(put|loss)\.(\d+)$/.exec(id))) return {run:function(){ return m[1]==='put' ? _fpStorePutBack(m[2]) : _fpStorePutBackLoss(m[2]); }};
   switch(id){
     case 'name.first': d=_graphemes(String(v).trim()).slice(0,32).join('').trim();
       return {same:function(){ return d===(localStorage.getItem('kt_user_name')||'').trim(); }, run:function(){ _saveUserName(d); }};
@@ -23211,6 +23251,11 @@ function _setDo(id, v){
     case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
     case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
     case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+    case 'copy.switch': return {waits:1, same:function(){ return !!_fpStore.st && (_fpStore.st.deviceSwitchOn!==false)===(v==='on'); }, run:function(){ return toggleNativeCopy(); }};
+    case 'copy.retry': return {waits:1, run:function(){ return _fpStoreRetry(); }};
+    case 'copy.export': return {waits:1, run:function(){ return _fpStoreExport(); }};
+    case 'copy.testquit': return {waits:1, run:function(){ return _fpStoreTestQuit(); }};
+    case 'copy.wipe': return {run:function(){ return _fpStorePutBackWipe(); }};
     case 'nativecoach.switch': return {same:function(){ return !_fpDeviceOff()===(v==='on'); }, run:function(){ toggleNativeChat(); }};
     case 'nativecoach.retry': return {waits:1, run:function(){ return _fpChatRetry(); }};
     case 'nativecoach.typing.retry': return {waits:1, run:function(){ return _fpStreamRetry(); }};
@@ -23247,6 +23292,8 @@ function _setIn(q, f){
   try{ return f(); }
   finally{ _setQ=was; if(q.asked && !q.watched){ q.watched=true; _setWatch(q); } }
 }
+// f for an answer that comes later: run as the work of the row at work now (the question after Put back's preview).
+function _setKeep(f){ var q=_setQ; return q ? function(x){ return _setIn(q, function(){ return f(x); }); } : f; }
 // Once what a work answered has settled: at once for anything but a promise, and after _SET_LONGEST in any case, so an
 // answer that never comes leaves no row busy for good.
 var _SET_LONGEST=60000;
@@ -23304,7 +23351,7 @@ function _setAct(id, value){
   if(currentTab!=='settings' && kind!=='text') return _setNo('stale');
   if(kind==='toggle' ? value!=='on' && value!=='off' : kind!=='action' && value==null) return _setNo('bad-args');
   if(kind==='choice' && !r.choices.some(function(c){ return c.id===value; })) return _setNo('stale');
-  var ask=!!_SET_ASKS[id], d=_setDo(id, value);
+  var ask=_setAsks(id, value), d=_setDo(id, value);
   if(!d) return _setNo('stale');
   if(_setBusy[id] || (ask && _setAsking())) return _setNo('busy');
   var long=d.slow || d.waits, b=ask ? {ask:true} : long && !(d.same && d.same()) ? {on:value==='on'} : null;
@@ -24531,12 +24578,60 @@ function _fpStoreStat(label, value, note){
 }
 function _fpStoreEyebrow(t){ return '<div class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);padding:16px 20px 8px;">'+t+'</div>'; }
 function _fpMs(v){ v=Number(v); return (v>=0 && isFinite(v)) ? (v<10 ? Math.round(v*10)/10 : Math.round(v))+' ms' : '\u2014'; }
+// Its sheet and its native page say these alike. The figures: [group, heading, [[name, words, figures, note], ...]], ...
+function _fpStoreStats(st){
+  var s=st.store||null, c=(s && s.counts && s.counts.counts) || {}, cn=st.counters||{}, doc=st.document||{};
+  var k=window.__ktStoreState; if(!k || typeof k!=='object') k=null;
+  return [
+    ['found', 'Found at starts', [
+      ['older', 'Changes made without the copy', _plural(c.olderBuild||0, 'time'), 'An older build, or a start with the copy off: taken over, deletions included'],
+      ['lost', 'Changes this iPhone lost', _plural(c.lag||0, 'time')+' \u00b7 '+_plural(c.wouldRepairKeys||0, 'item'), 'Would repair: the copy kept them for Put back'],
+      ['unexplained', 'Unexplained differences', String(c.unexplained||0)]]],
+    ['saves', 'Saves', [
+      ['fallbacks', 'Fallbacks', k ? String(k.fallbacks|0)+' this start' : '\u2014',
+        'Saves the copy missed, taken at the next start \u00b7 native answers: full '+(c.full|0)+', busy '+(c.busy|0)+', error '+(c.err|0)],
+      ['timings', 'Timings', 'save '+_fpMs(cn.prompts ? cn.promptMs/cn.prompts : null),
+        'Average save to the copy \u00b7 longest '+_fpMs(cn.promptMaxMs)+' \u00b7 facade start '+_fpMs(k && k.bootMs)+' \u00b7 start check '+_fpMs(doc.helloMs)]]],
+    ['safety', 'Safety', [
+      ['trips', 'Breaker trips', String(st.breakerTrips|0)+(st.skippingThisLaunch ? ' \u00b7 off this launch' : ''),
+        st.breakerLastTrip ? 'Last: '+_fpStoreWhen(st.breakerLastTrip) : 'A start that never finished turns the copy off once'],
+      ['marks', 'Crash markers', String((st.crashVerdicts||[]).length)+(st.markerFoundAtLaunch ? ' \u00b7 found at this launch' : ''),
+        'The app closing during a save pauses the copy for that build']]]];
+}
+// What can be put back. wipe: the line of the offer after a wipe ('': none). losses: what each start lost, while any of it
+// can still go back: one Put back for all of it, one intent (the kept values of a lost finish went back one key at a time,
+// each its own reload, and a workout put back without its draft's removal could be resumed and filed twice); a wipe's
+// follow-up has the offer itself. rows: the kept values, null until they are read, act the button a row has: a value the
+// copy kept as "no value" (the key did not exist then) goes back as a removal, and says so; a log kept as none has
+// nothing to put back. line and left: what is said in the list's place and after it.
+var _FP_KEPT_WAIT='Reading what the copy kept\u2026', _FP_STAGED='A Put back is waiting for the next start.';
+function _fpStoreKept(st){
+  var s=st.store||null, w=(s && s.wipeOffer && s.wipeOffer.snap) ? s.wipeOffer : null, can=!!(s && s.state==='ready' && st.deviceSwitchOn!==false);
+  var all=_fpStore.rows, mine=all && all.filter(function(r){ return r && !_fpBookkeeping(r.key); }), books=all ? all.length-mine.length : 0;
+  return {can:can, staged:!!(s && s.putBackStaged),
+    wipe:w ? 'This iPhone\u2019s data was wiped '+_fpStoreWhen(w.at)+' \u00b7 '+_plural(w.keys, 'item') : '',
+    losses:_fpLosses(s).list.filter(function(g){ return !(g.why==='wiped' && w); }).map(function(g){
+      var when=_fpStoreWhen(g.at);
+      return {boot:Math.floor(Number(g.boot))||0, what:(g.why==='wiped' ? 'Everything the wipe took' : 'Everything this start lost')+' ('+g.items.length+')', sub:_fpItemNames(g.items)+(when ? ' \u00b7 '+when : '')};
+    }),
+    rows:mine && mine.slice(0, 40).map(function(r){
+      var none=r.units==null;
+      return {id:Math.floor(Number(r.id))||0, name:_fpKeyName(r.key), sub:_fpConflictWhy(r), act:can && !(none && FP_LOG_KEYS[r.key]) ? (none ? 'Remove' : 'Put back') : ''};
+    }),
+    line:all==null ? _FP_KEPT_WAIT : mine.length ? '' : books ? 'Nothing to put back: the copy gave up only the app\u2019s own bookkeeping (visits, logs, caches) in the last 30 days.' : 'Nothing to put back: the copy has given nothing up in the last 30 days.',
+    left:mine && mine.length && books ? 'Not listed: '+_plural(books, 'value')+' of the app\u2019s own bookkeeping (visits, logs, caches), which never need putting back.' : ''};
+}
+function _fpStoreCanRetry(st){ return (st.crashVerdicts||[]).length>0 && st.deviceSwitchOn!==false; }
+function _fpCopySub(on){ return on ? 'Follows every save \u00b7 changes nothing by itself' : 'Off from the next start \u00b7 the app runs on its own storage alone'; }
+function _fpTestQuitSub(st){
+  return st.testQuitArmed ? 'Armed \u00b7 the app quits right after your next saved change (for 10 minutes) \u00b7 tap to cancel'
+    : 'TestFlight only \u00b7 the app quits right after your next saved change; open it again and come back here';
+}
+var _FP_COPY_ABOUT='A native copy of your data, kept on this iPhone beside the app\u2019s own storage. It follows every save, never leaves the phone and never changes your data by itself.';
 function _fpStoreSheetHTML(){
   var st=_fpStore.st;
   if(!st) return '<div style="padding:4px 20px 20px;font-size:13px;color:var(--muted);">Checking the native copy\u2026</div>';
-  var s=st.store||null, c=(s && s.counts && s.counts.counts) || {}, h=s && s.lastHello, cn=st.counters||{}, doc=st.document||{};
-  var k=window.__ktStoreState; if(!k || typeof k!=='object') k=null;
-  var P=_fpStorePlug(), canPut=!!(s && s.state==='ready' && st.deviceSwitchOn!==false);
+  var h=st.store && st.store.lastHello, P=_fpStorePlug(), K=_fpStoreKept(st);
   var btn='flex-shrink:0;min-height:40px;padding:8px 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--accent);font-size:13px;font-weight:800;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;';
   var out='<div style="margin:0 20px 6px;padding:14px 16px;border-radius:14px;background:var(--card2);border:1px solid var(--border);">'+
     '<div class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin-bottom:6px;">NATIVE COPY</div>'+
@@ -24544,70 +24639,40 @@ function _fpStoreSheetHTML(){
     (h ? '<div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;">'+_esc(_fpStoreLast(h))+'</div>' : '')+
   '</div>';
 
-  out+=_fpStoreEyebrow('FOUND AT STARTS');
-  out+=_fpStoreStat('Changes made without the copy', _plural(c.olderBuild||0, 'time'), 'An older build, or a start with the copy off: taken over, deletions included');
-  out+=_fpStoreStat('Changes this iPhone lost', _plural(c.lag||0, 'time')+' \u00b7 '+_plural(c.wouldRepairKeys||0, 'item'), 'Would repair: the copy kept them for Put back');
-  out+=_fpStoreStat('Unexplained differences', String(c.unexplained||0));
-  out+=_fpStoreEyebrow('SAVES');
-  out+=_fpStoreStat('Fallbacks', k ? String(k.fallbacks|0)+' this start' : '\u2014',
-    'Saves the copy missed, taken at the next start \u00b7 native answers: full '+(c.full|0)+', busy '+(c.busy|0)+', error '+(c.err|0));
-  out+=_fpStoreStat('Timings', 'save '+_fpMs(cn.prompts ? cn.promptMs/cn.prompts : null),
-    'Average save to the copy \u00b7 longest '+_fpMs(cn.promptMaxMs)+' \u00b7 facade start '+_fpMs(k && k.bootMs)+' \u00b7 start check '+_fpMs(doc.helloMs));
-  out+=_fpStoreEyebrow('SAFETY');
-  out+=_fpStoreStat('Breaker trips', String(st.breakerTrips|0)+(st.skippingThisLaunch ? ' \u00b7 off this launch' : ''),
-    st.breakerLastTrip ? 'Last: '+_fpStoreWhen(st.breakerLastTrip) : 'A start that never finished turns the copy off once');
-  out+=_fpStoreStat('Crash markers', String((st.crashVerdicts||[]).length)+(st.markerFoundAtLaunch ? ' \u00b7 found at this launch' : ''),
-    'The app closing during a save pauses the copy for that build');
+  _fpStoreStats(st).forEach(function(g){ out+=_fpStoreEyebrow(g[1].toUpperCase())+g[2].map(function(r){ return _fpStoreStat(r[1], r[2], r[3]); }).join(''); });
 
   out+=_fpStoreEyebrow('PUT BACK');
-  if(s && s.wipeOffer && s.wipeOffer.snap){
-    out+='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);">'+
-      '<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;color:var(--text);">Everything the copy kept</div>'+
-      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">This iPhone\u2019s data was wiped '+_esc(_fpStoreWhen(s.wipeOffer.at))+' \u00b7 '+_plural(s.wipeOffer.keys, 'item')+'</div></div>'+
-      (canPut ? '<button type="button" onclick="_fpStorePutBackWipe()" style="'+btn+'">Put back</button>' : '')+
+  var open='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);"><div style="flex:1;min-width:0;">';
+  if(K.wipe){
+    out+=open+'<div style="font-size:14px;font-weight:700;color:var(--text);">Everything the copy kept</div>'+
+      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">'+_esc(K.wipe)+'</div></div>'+
+      (K.can ? '<button type="button" onclick="_fpStorePutBackWipe()" style="'+btn+'">Put back</button>' : '')+
     '</div>';
   }
-  if(s && s.putBackStaged) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">A Put back is waiting for the next start.</div>';
-  // What each start lost, while any of it can still go back: one Put back for all of it, one intent (the kept values
-  // of a lost finish went back one key at a time, each its own reload, and a workout put back without its draft's
-  // removal could be resumed and filed twice). A wipe's follow-up has the offer above.
-  _fpLosses(s).list.forEach(function(g){
-    if(g.why==='wiped' && s.wipeOffer && s.wipeOffer.snap) return;
-    var n=g.items.length, what=(g.why==='wiped' ? 'Everything the wipe took' : 'Everything this start lost')+' ('+n+')', when=_fpStoreWhen(g.at);
-    out+='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);">'+
-      '<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;color:var(--text);">'+_esc(what)+'</div>'+
-      '<div style="font-size:12px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere;">'+_esc(_fpItemNames(g.items)+(when ? ' \u00b7 '+when : ''))+'</div></div>'+
-      (canPut ? '<button type="button" data-boot="'+(Math.floor(Number(g.boot))||0)+'" onclick="_fpStorePutBackLoss(this)" style="'+btn+'" aria-label="'+_esc('Put back '+what.charAt(0).toLowerCase()+what.slice(1))+'">Put back</button>' : '')+
+  if(K.staged) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">'+_FP_STAGED+'</div>';
+  K.losses.forEach(function(g){
+    out+=open+'<div style="font-size:14px;font-weight:700;color:var(--text);">'+_esc(g.what)+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere;">'+_esc(g.sub)+'</div></div>'+
+      (K.can ? '<button type="button" data-boot="'+g.boot+'" onclick="_fpStorePutBackLoss(this)" style="'+btn+'" aria-label="'+_esc('Put back '+g.what.charAt(0).toLowerCase()+g.what.slice(1))+'">Put back</button>' : '')+
     '</div>';
   });
-  var rows=_fpStore.rows, mine=rows && rows.filter(function(r){ return r && !_fpBookkeeping(r.key); }), books=rows ? rows.length-mine.length : 0;
-  if(rows==null) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);">Reading what the copy kept\u2026</div>';
-  else if(!mine.length) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);line-height:1.5;">'+
-    (books ? 'Nothing to put back: the copy gave up only the app\u2019s own bookkeeping (visits, logs, caches) in the last 30 days.' : 'Nothing to put back: the copy has given nothing up in the last 30 days.')+'</div>';
-  else mine.slice(0, 40).forEach(function(r){
-    // A value the copy kept as "no value" (the key did not exist then) goes back as a removal, and says so; a log
-    // kept as none has nothing to put back.
-    var none=r.units==null, name=_fpKeyName(r.key), act='';
-    if(canPut && !(none && FP_LOG_KEYS[r.key])){
-      act='<button type="button" data-id="'+(Math.floor(Number(r.id))||0)+'" onclick="_fpStorePutBack(this)" style="'+btn+'" aria-label="'+
-        _esc(none ? 'Remove '+name+' (it had no value before)' : 'Put back '+name)+'">'+(none ? 'Remove' : 'Put back')+'</button>';
-    }
-    out+='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);">'+
-      '<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;color:var(--text);overflow-wrap:anywhere;">'+_esc(name)+'</div>'+
-      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">'+_esc(_fpConflictWhy(r))+'</div></div>'+act+
+  if(K.line) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);'+(K.rows ? 'line-height:1.5;' : '')+'">'+K.line+'</div>';
+  (K.rows||[]).forEach(function(r){
+    var act=r.act && '<button type="button" data-id="'+r.id+'" onclick="_fpStorePutBack(this)" style="'+btn+'" aria-label="'+
+      _esc(r.act==='Remove' ? 'Remove '+r.name+' (it had no value before)' : 'Put back '+r.name)+'">'+r.act+'</button>';
+    out+=open+'<div style="font-size:14px;font-weight:700;color:var(--text);overflow-wrap:anywhere;">'+_esc(r.name)+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">'+_esc(r.sub)+'</div></div>'+act+
     '</div>';
   });
-  if(mine && mine.length && books) out+='<div style="padding:8px 20px 4px;font-size:12px;color:var(--muted);line-height:1.5;">Not listed: '+
-    _plural(books, 'value')+' of the app\u2019s own bookkeeping (visits, logs, caches), which never need putting back.</div>';
+  if(K.left) out+='<div style="padding:8px 20px 4px;font-size:12px;color:var(--muted);line-height:1.5;">'+K.left+'</div>';
 
   var on=st.deviceSwitchOn!==false, pill=function(v){ return '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(v?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(v?'On':'Off')+'</span>'; };
   out+='<div style="height:10px;"></div>'+
     '<div class="settings-row" onclick="toggleNativeCopy()">'+
-      '<div class="settings-row-body"><div class="settings-row-title">Native copy</div><div class="settings-row-sub">'+
-        (on ? 'Follows every save \u00b7 changes nothing by itself' : 'Off from the next start \u00b7 the app runs on its own storage alone')+'</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Native copy</div><div class="settings-row-sub">'+_fpCopySub(on)+'</div></div>'+
       pill(on)+
     '</div>'+
-    ((st.crashVerdicts||[]).length && on ?
+    (_fpStoreCanRetry(st) ?
     '<div class="settings-row" onclick="_fpStoreRetry()">'+
       '<div class="settings-row-body"><div class="settings-row-title">Try the copy again</div><div class="settings-row-sub">Paused after the app closed during a save \u00b7 back from the next launch</div></div>'+
       '<span class="settings-row-chev">›</span>'+
@@ -24617,11 +24682,9 @@ function _fpStoreSheetHTML(){
       '<span class="settings-row-chev">›</span>'+
     '</div>';
   if(st.testKill && P && P.testKill){
-    var tq=st.testQuit, armed=!!st.testQuitArmed;
+    var tq=st.testQuit;
     out+='<div class="settings-row" onclick="_fpStoreTestQuit()">'+
-      '<div class="settings-row-body"><div class="settings-row-title">Test: quit after next save</div><div class="settings-row-sub">'+
-        (armed ? 'Armed \u00b7 the app quits right after your next saved change (for 10 minutes) \u00b7 tap to cancel'
-               : 'TestFlight only \u00b7 the app quits right after your next saved change; open it again and come back here')+'</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Test: quit after next save</div><div class="settings-row-sub">'+_fpTestQuitSub(st)+'</div></div>'+
       '<span class="settings-row-chev">›</span>'+
     '</div>'+
     (tq ? '<div style="padding:8px 20px 4px;font-size:12px;color:var(--muted);line-height:1.5;">'+_esc(_fpTestQuitLine(tq))+'</div>' : '');
@@ -24651,7 +24714,7 @@ function openStorageSheet(){
       '<div class="kt-sheet-title" id="fpStoreTitle" tabindex="-1">'+(b61 ? 'Native copy' : 'Storage')+'</div>'+
       '<button class="kt-sheet-x" onclick="closeStorageSheet()" aria-label="Close">✕</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">A native copy of your data, kept on this iPhone beside the app\u2019s own storage. It follows every save, never leaves the phone and never changes your data by itself.</div>'+
+    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">'+_FP_COPY_ABOUT+'</div>'+
     '<div id="fpStoreBody">'+_fpStore.html+'</div>'+
   '</div>';
   document.body.appendChild(overlay);
@@ -24666,58 +24729,63 @@ function closeStorageSheet(){ var el=document.getElementById('fpStoreOverlay'); 
 function _fpStoreLoadRows(){
   var P=_fpStorePlug(); if(!P || !P.conflicts) return;
   // 200: the bookkeeping left out of the list must not crowd an older kept value out of its first 40.
-  try{ Promise.resolve(P.conflicts({limit:200})).then(function(r){ _fpStore.rows=(r && Array.isArray(r.rows)) ? r.rows : []; _fpStorePaint(); }, function(){ _fpStore.rows=[]; _fpStorePaint(); }); }catch(e){}
+  try{ return Promise.resolve(P.conflicts({limit:200})).then(function(r){ _fpStore.rows=(r && Array.isArray(r.rows)) ? r.rows : []; _fpStorePaint(); }, function(){ _fpStore.rows=[]; _fpStorePaint(); }); }catch(e){}
 }
+// The status read anew, for a promise that ends with it: after a change, never one asked for before it.
+function _fpStoreReread(){
+  return new Promise(function(r){ if(_fpStore.busy) _fpStoreRefresh(true, function(){ _fpStoreRefresh(true, r); }); else _fpStoreRefresh(true, r); });
+}
+// Each of these answers a promise that ends once the copy has answered (and its status is read), or nothing.
 function toggleNativeCopy(){
   var P=_fpStorePlug(); if(!P || !P.setSwitch) return;
   var next=!(_fpStore.st && _fpStore.st.deviceSwitchOn!==false);
   var go=function(){
-    try{ Promise.resolve(P.setSwitch({on:next})).then(function(){
+    try{ return Promise.resolve(P.setSwitch({on:next})).then(function(){
       showToast(next ? 'Native copy on from the next start' : 'Native copy off from the next start');
-      _fpStoreRefresh(true);
+      return _fpStoreReread();
     }, function(e){ showToast('Couldn\u2019t change it \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
   };
-  if(next){ go(); return; }
+  if(next) return go();
   _ktConfirm({title:'Turn the native copy off?', body:'From the next start the app runs on its own storage alone, as it did before. Nothing is deleted; turn it back on any time.', confirmLabel:'Turn off', onConfirm:go});
 }
 function _fpStoreRetry(){
   var P=_fpStorePlug(); if(!P || !P.setSwitch) return;
-  try{ Promise.resolve(P.setSwitch({on:true})).then(function(){ showToast('The native copy is back from the next launch'); _fpStoreRefresh(true); }, function(){}); }catch(e){}
+  try{ return Promise.resolve(P.setSwitch({on:true})).then(function(){ showToast('The native copy is back from the next launch'); return _fpStoreReread(); }, function(){}); }catch(e){}
 }
 function _fpStoreExport(){
   var P=_fpStorePlug(); if(!P || !P.exportCopy) return;
-  try{ Promise.resolve(P.exportCopy()).then(function(r){ if(r && r.shared) showToast('Native copy exported \u00b7 '+_plural(r.keys||0, 'item')); },
+  try{ return Promise.resolve(P.exportCopy()).then(function(r){ if(r && r.shared) showToast('Native copy exported \u00b7 '+_plural(r.keys||0, 'item')); },
     function(e){ showToast('Export failed \u2014 '+((e&&e.message)||'the native copy is off'), 'err'); }); }catch(e){}
 }
 function _fpStoreTestQuit(){
   var P=_fpStorePlug(); if(!P || !P.testKill) return;
   if(_fpStore.st && _fpStore.st.testQuitArmed){
-    try{ Promise.resolve(P.testKill({arm:false})).then(function(){ showToast('Test cancelled'); _fpStoreRefresh(true); }, function(){}); }catch(e){}
+    try{ return Promise.resolve(P.testKill({arm:false})).then(function(){ showToast('Test cancelled'); return _fpStoreReread(); }, function(){}); }catch(e){}
     return;
   }
   // The quit lands inside WebKit's lost-write window and build 60 repairs nothing by itself: the save can stay missing
   // until it is put back, and a Resume or a new log first would rewrite what Put back brings back.
   _ktConfirm({title:'Quit after the next save?', body:'The app quits the moment your next change is saved: a set, a workout, a run, a weigh-in. This iPhone may lose that save, so when you open the app again, come straight back here before you resume or log anything: Storage says whether it kept the save, and puts it back if not.',
     confirmLabel:'Arm the test', confirmStyle:'var(--accent)', onConfirm:function(){
-      try{ Promise.resolve(P.testKill({arm:true, keys:FP_QUIT_KEYS.slice()})).then(function(r){
+      try{ return Promise.resolve(P.testKill({arm:true, keys:FP_QUIT_KEYS.slice()})).then(function(r){
         if(r && r.armed) showToast('Armed \u00b7 the app quits after your next save'); else showToast('Couldn\u2019t arm it \u2014 the native copy is off', 'err');
-        _fpStoreRefresh(true);
+        return _fpStoreReread();
       }, function(e){ showToast('Couldn\u2019t arm it \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
     }});
 }
 function _fpStorePutBack(el){
   var id=Math.floor(Number(el && el.dataset ? el.dataset.id : el)); if(!(id>0)) return;
   var row=(_fpStore.rows||[]).filter(function(r){ return Math.floor(Number(r.id))===id; })[0];
-  _fpStorePutBackGo({conflicts:[id]}, row ? _fpKeyName(row.key) : 'it');
+  return _fpStorePutBackGo({conflicts:[id]}, row ? _fpKeyName(row.key) : 'it');
 }
-function _fpStorePutBackWipe(){ _fpStorePutBackGo({wipe:true}, 'everything the copy kept'); }
+function _fpStorePutBackWipe(){ return _fpStorePutBackGo({wipe:true}, 'everything the copy kept'); }
 // One start's loss (store.losses): every id it gave up, in one Put back.
 function _fpStorePutBackLoss(el){
   var boot=Math.floor(Number(el && el.dataset ? el.dataset.boot : el));
   var g=_fpLosses(_fpStore.st && _fpStore.st.store).list.filter(function(x){ return Math.floor(Number(x.boot))===boot; })[0];
   var ids=g ? g.ids.map(function(i){ return Math.floor(Number(i)); }).filter(function(i){ return i>0; }) : [];
   if(!ids.length) return;
-  _fpStorePutBackGo({conflicts:ids}, g.why==='wiped' ? 'everything the wipe took' : 'everything this start lost');
+  return _fpStorePutBackGo({conflicts:ids}, g.why==='wiped' ? 'everything the wipe took' : 'everything this start lost');
 }
 function _fpPutBackNone(items){
   var o=(items && items[0] && items[0].outcome) || '';
@@ -24764,17 +24832,17 @@ function _fpRecordName(x, key){
 // stages it and the shell reloads the page, so the facade writes it into WebKit before the page's first script.
 function _fpStorePutBackGo(what, label){
   var P=_fpStorePlug(); if(!P || !P.putBack) return;
-  try{ Promise.resolve(P.putBack(Object.assign({}, what, {preview:true}))).then(function(plan){
+  try{ return Promise.resolve(P.putBack(Object.assign({}, what, {preview:true}))).then(_setKeep(function(plan){
     var items=(plan && plan.items) || [], back=items.filter(function(it){ return it && it.outcome==='put back'; });
     if(!back.length){ showToast(_fpPutBackNone(items)); return; }
     var ask=_fpPutBackAsk(back, label);
     _ktConfirm({title:ask.title, body:ask.body, confirmLabel:ask.ok, confirmStyle:'var(--accent)', onConfirm:function(){
-        try{ Promise.resolve(P.putBack(what)).then(function(r){
+        try{ return Promise.resolve(P.putBack(what)).then(function(r){
           if(r && r.staged){ closeStorageSheet(); showToast((ask.ok==='Remove' ? 'Removing it' : 'Putting it back')+' \u2014 the app reloads'); }
           else showToast(_fpPutBackNone(r && r.items));
         }, function(e){ showToast('Couldn\u2019t put it back \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
       }});
-  }, function(e){ showToast('Couldn\u2019t read the copy \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
+  }), function(e){ showToast('Couldn\u2019t read the copy \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
 }
 
 // ── Apple Health sheet (Settings → Data → Apple Health) ──────────────────────

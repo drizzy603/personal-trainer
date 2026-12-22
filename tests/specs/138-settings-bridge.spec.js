@@ -355,7 +355,7 @@ serial('every row that opens a web screen over native Settings: the page is see-
       }
     } finally { await app.close(); }
   }
-  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.copy', 'about.errors'];
+  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.errors'];
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
@@ -603,7 +603,7 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   });
   await dev('settings', {});
   await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
-  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'bar', 'nativecoach']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar']) await dev('settings/' + p, { route: { path: [p], at: '' } });
   await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
@@ -636,6 +636,26 @@ serial('the Native tab bar\'s page, and the Native Coach\'s: opening it reads th
     });
     assert(J(r) === J({ page: { ok: true }, asked: [null], before: '0 this launch · 0 in all', trips: '4 this launch · 9 in all', models: 1, again: { ok: true }, askedAgain: 0,
       act: { ok: true }, checking: [true, null, 'Checking…'], asked2: [{ refresh: true }], checked: [false, null, 'Checked just now'], coach: { ok: true }, asked3: [null], typing: ['Off by the policy file', 'Off'], off: { ok: true }, gone: [false, true, 0, false, 'visible'] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('the Native copy\'s page: opening it reads the copy\'s status and what it kept, once; the list says it is being read until it comes and then goes by itself; it leaves with the page and is read again at the next opening, the old one standing meanwhile; a copy that never answers leaves a line and nothing busy', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoStore, was = P.status, out = {}, asked = [], kept = (id) => ({ rows: [{ id, key: 'kt_weights', why: 'lag', units: 9, at: 0 }] }), of = (re) => Object.keys(__page('copy')).filter((k) => re.test(k));
+      let give = null; P.status = () => { asked.push('status'); return was(); }; P.conflicts = (a) => { asked.push(a); return new Promise((r) => { give = r; }); };
+      out.page = await __say('settings.page', { path: ['copy'] }); await __w(80); out.asked = asked.splice(0); out.before = __page('copy')['copy.back.line'];
+      const n = __n(); give(kept(7)); await __w(80); out.list = of(/^copy\.(back|put)/); out.models = __msgs(n).length;
+      out.again = await __say('settings.page', { path: ['copy'] }); await __w(60); out.askedAgain = asked.length;
+      out.closed = await __say('settings.page', { path: [] }); _trapErr('a model'); await __w(60); out.shut = of(/^copy\.(back|put)/);
+      out.open2 = await __say('settings.page', { path: ['copy'] }); await __w(60); out.asked2 = asked.splice(0); out.old = of(/^copy\.(back|put)/); give(kept(8)); await __w(80); out.new = of(/^copy\.(back|put)/);
+      out.busy = Object.keys(_setBusy).length;
+      return out;
+    });
+    const READ = ['status', { limit: 200 }];
+    assert(J(r) === J({ page: { ok: true }, asked: READ, before: [false, null, 'Reading what the copy kept…', ''], list: ['copy.put.7'], models: 1, again: { ok: true }, askedAgain: 0, closed: { ok: true }, shut: ['copy.back.line'],
+      open2: { ok: true }, asked2: READ, old: ['copy.put.7'], new: ['copy.put.8'], busy: 0 }), J(r));
   } finally { await app.close(); }
 });
 

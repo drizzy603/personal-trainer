@@ -438,10 +438,11 @@
     },
     {
      "id": "about.copy",
-     "kind": "web",
+     "kind": "nav",
      "title": "Native copy",
      "sub": "In step · 24 items · 176 KB",
-     "icon": "doc.on.doc"
+     "icon": "doc.on.doc",
+     "page": "copy"
     },
     {
      "id": "about.coach",
@@ -1240,6 +1241,124 @@
        "id": "storage.note",
        "kind": "note",
        "text": "4.5 MB of about 5 MB on this phone.\nNear the 5 MB limit — clear old chats or export"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "copy",
+   "title": "Native copy",
+   "sections": [
+    {
+     "id": "copy.now",
+     "rows": [
+      {
+       "id": "copy.state",
+       "kind": "info",
+       "title": "In step · 24 items · 176 KB",
+       "sub": "Last start today 9:30 AM: in step"
+      },
+      {
+       "id": "copy.note",
+       "kind": "note",
+       "text": "A native copy of your data, kept on this iPhone beside the app’s own storage. It follows every save, never leaves the phone and never changes your data by itself."
+      }
+     ]
+    },
+    {
+     "id": "copy.main",
+     "rows": [
+      {
+       "id": "copy.switch",
+       "kind": "toggle",
+       "title": "Native copy",
+       "on": true,
+       "sub": "Follows every save · changes nothing by itself"
+      },
+      {
+       "id": "copy.export",
+       "kind": "action",
+       "title": "Export a copy",
+       "sub": "Every item as one file, to save or send · never your API key",
+       "tone": "accent"
+      }
+     ]
+    },
+    {
+     "id": "copy.back",
+     "head": "Put back",
+     "rows": [
+      {
+       "id": "copy.back.line",
+       "kind": "note",
+       "text": "Reading what the copy kept…"
+      }
+     ]
+    },
+    {
+     "id": "copy.found",
+     "head": "Found at starts",
+     "rows": [
+      {
+       "id": "copy.found.older",
+       "kind": "info",
+       "title": "Changes made without the copy",
+       "value": "0 times",
+       "sub": "An older build, or a start with the copy off: taken over, deletions included"
+      },
+      {
+       "id": "copy.found.lost",
+       "kind": "info",
+       "title": "Changes this iPhone lost",
+       "value": "0 times · 0 items",
+       "sub": "Would repair: the copy kept them for Put back"
+      },
+      {
+       "id": "copy.found.unexplained",
+       "kind": "info",
+       "title": "Unexplained differences",
+       "value": "0"
+      }
+     ]
+    },
+    {
+     "id": "copy.saves",
+     "head": "Saves",
+     "rows": [
+      {
+       "id": "copy.saves.fallbacks",
+       "kind": "info",
+       "title": "Fallbacks",
+       "value": "—",
+       "sub": "Saves the copy missed, taken at the next start · native answers: full 0, busy 0, error 0"
+      },
+      {
+       "id": "copy.saves.timings",
+       "kind": "info",
+       "title": "Timings",
+       "value": "save 0 ms",
+       "sub": "Average save to the copy · longest — · facade start 0 ms · start check —"
+      }
+     ]
+    },
+    {
+     "id": "copy.safety",
+     "head": "Safety",
+     "rows": [
+      {
+       "id": "copy.safety.trips",
+       "kind": "info",
+       "title": "Breaker trips",
+       "value": "0",
+       "sub": "A start that never finished turns the copy off once"
+      },
+      {
+       "id": "copy.safety.marks",
+       "kind": "info",
+       "title": "Crash markers",
+       "value": "0",
+       "sub": "The app closing during a save pauses the copy for that build"
       }
      ]
     }
