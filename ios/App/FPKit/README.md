@@ -776,9 +776,12 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
 - *The crash marker* stands only while the list covers the page and the app is in use: a visit is the page's, and a kill
   in the background says nothing about this screen. A model's decode and apply are inside `model.settings.marker`.
   The list draws for the first time inside the change that shows it (a tap on the tab, or the tab turning NATIVE while it
-  is the selected one), so there the root sets this marker first and ends its own `tabs` section before anything draws
-  (`handToList`): a death in that drawing turns Settings off and leaves the bar and the Coach tab. Leaving the list keeps
-  both markers until the change is over.
+  is the selected one), so there the root first has the Coach tab's marker taken away (its tab may be the one just left),
+  then sets this one and ends its own `tabs` section, all before anything draws (`handToList`): a death in that drawing
+  turns Settings off and leaves the bar and the Coach tab. Leaving the list keeps both markers until the change is over.
+- *Where the list is sent* (a route's row or group, the row whose field takes the keys) comes to rest 12 points under the
+  title, not behind it. `scrollTo` goes by the frame of the view that carries the id, which an alignment guide or an
+  offset on that very view does not move: the id sits inside a view that is moved (`SettingsScreen.anchor`).
 - *The file picker* takes the room's light or dark look, and goes when Settings turns WEB under it (`setAside`), with
   nothing picked: the page would answer `off` to what it brought.
 

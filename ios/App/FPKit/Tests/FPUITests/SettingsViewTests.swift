@@ -478,10 +478,44 @@ final class SettingsViewTests: XCTestCase {
         func button() -> CGFloat { field.convert(field.bounds, to: nil).maxY + 10 + 48 }
         XCTAssertGreaterThan(button(), 874 - 328, "further down at first")
         field.delegate?.textFieldDidBeginEditing?(field)
-        r.wait("the button above the keys") { button() < 874 - 328 }
-        XCTAssertGreaterThan(field.convert(field.bounds, to: nil).minY, 100, "and the row's name under the title")
+        rest(r)
+        XCTAssertLessThan(button(), 874 - 328, "above the keys")
+        // the row's name stands over the field in a row of 54
+        XCTAssertEqual(field.convert(field.bounds, to: nil).minY - 54, underTheTitle(r), accuracy: 1, "its name is in sight")
         XCTAssertNil(r.store.place, "asked for once")
     }
+
+    /// Sent to a group, the list comes to rest with the group's heading 12 under the title, not behind it.
+    func testTheHeadingOfTheGroupTheListIsSentToIsInSight() throws {
+        let toTheField: CGFloat = try column(store { $0.key = false }) { c in
+            let head = try XCTUnwrap(CoachHomeViewTests.walk(c.host.view).first { $0.label == "AI Coach" })
+            var views: [UIView] = [c.host.view]
+            while let v = views.popLast() {
+                if v is UITextField { return v.convert(v.bounds, to: nil).minY - head.frame.minY }
+                views += v.subviews
+            }
+            return try XCTUnwrap(nil, "no key field")
+        }
+        let r = rig { $0.key = false }
+        r.push { $0.route = ["path": [], "at": "coach", "n": 1] }
+        rest(r)
+        let field = try XCTUnwrap(r.find(UITextField.self).first)
+        // its letters start 2 points into their line
+        XCTAssertEqual(field.convert(field.bounds, to: nil).minY - toTheField - 2, underTheTitle(r), accuracy: 1)
+    }
+
+    /// The list's scroll is over.
+    private func rest(_ r: Rig) {
+        var at = CGFloat.nan, turns = 0
+        r.wait("the list at rest") {
+            let y = r.scroll.contentOffset.y
+            turns = y == at && r.store.place == nil ? turns + 1 : 0
+            at = y
+            return turns > 12
+        }
+    }
+
+    private func underTheTitle(_ r: Rig) -> CGFloat { r.nav.navigationBar.convert(r.nav.navigationBar.bounds, to: nil).maxY + 12 }
 
     func testReturnAndTheButtonHandTheKeyOverOnce() throws {
         let r = rig { $0.key = false }

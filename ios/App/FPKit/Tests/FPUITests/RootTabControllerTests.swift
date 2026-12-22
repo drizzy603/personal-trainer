@@ -1600,7 +1600,8 @@ final class RootTabControllerTests: XCTestCase {
 
     /// What the list draws as it comes on screen is its own to answer for: by then its marker stands and the bar's section
     /// has ended, so a death there turns Settings off at the next launch and leaves the bar and the Coach tab alone. The
-    /// owner's tap on the tab, and the tab turning NATIVE while it is the one selected.
+    /// owner's tap on the tab, from Log and from the native Coach tab (whose marker goes first), and the tab turning NATIVE
+    /// while it is the one selected.
     func test15ADeathWhileTheListComesOnScreenTurnsOnlySettingsOff() throws {
         final class Spy: UIView {
             var drawn: (() -> Void)?
@@ -1611,8 +1612,8 @@ final class RootTabControllerTests: XCTestCase {
         }
         FPFonts.register()
         let fm = FileManager.default
-        for selected in [false, true] {
-            let what = selected ? "the selected tab turns NATIVE" : "a tap"
+        for what in ["a tap on Log", "a tap on Coach", "the selected tab turns NATIVE"] {
+            let selected = what == "the selected tab turns NATIVE"
             let base = fm.temporaryDirectory.appendingPathComponent("fp-first-\(UUID().uuidString)", isDirectory: true)
             let then = base.appendingPathExtension("then")
             try fm.createDirectory(at: base, withIntermediateDirectories: true)
@@ -1624,15 +1625,28 @@ final class RootTabControllerTests: XCTestCase {
             r.root.hooks.section = { $0 ? bar.enter() : bar.leave() }
             r.root.hooks.settingsShown = { host.shown($0) }
             r.root.hooks.visitChanged = { host.visit($0) }
+            let screens = ScreenHost(presenter: r.root, webView: r.webView, shellBuild: "65", pageBuild: "P1", markerFolder: base,
+                                     coach: CoachStore(draft: CoachComposerDraft(defaults: nil)))
+            screens.isActive = { true }
+            screens.attachStack(r.root.coachSlot.nav, state: StackState(
+                selected: { r.root.selected == "coach" }, native: { r.root.coachMode == .native }, held: { r.root.held },
+                releaseHold: { r.root.releaseHold() }, setHome: { r.root.setHome($0) }))
+            r.root.hooks.coachShown = { _ in screens.selectionChanged() }
             defer {
                 r.root.hooks = RootTabController.Hooks()
                 host.tearDown()
+                screens.tearDown()
             }
             XCTAssertTrue(host.update(SettingsFixtures.model(SettingsFixtures.State())))
             XCTAssertTrue(host.present(in: r.root))
             if selected {
                 host.dismiss()
                 r.tap("settings")
+            } else if what == "a tap on Coach" {
+                screens.update("coachHome", model: try CoachHomeViewTests.model(CoachHomeViewTests.hubJSON()))
+                XCTAssertTrue(screens.present("coachHome"))
+                r.tap("coach")
+                XCTAssertEqual(ScreenMarkers(folder: base).found(defaultShell: "65").compactMap { $0.1?.line }, ["presenting coachHome@P1 shell 65"], what)
             }
             let list = try XCTUnwrap((r.root.settingsSlot.content as? UINavigationController)?.viewControllers.first)
             list.loadViewIfNeeded()

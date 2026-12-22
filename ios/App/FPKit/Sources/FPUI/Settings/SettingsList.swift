@@ -132,12 +132,13 @@ struct SettingsScreen: View {
     }
 
     /// Where a scroll to this block ends: above it, by the bar's height on the list (whose content starts beside the
-    /// clock, not under the bar).
+    /// clock, not under the bar). `scrollTo` goes by the frame of the view that carries the id. An alignment guide or an
+    /// offset on that very view does not move it (the block then stopped behind the bar): it stands in one that is moved.
     @ViewBuilder private func anchor(_ id: String?) -> some View {
         if let id {
-            Color.clear.frame(width: 1, height: 1)
-                .alignmentGuide(.top) { $0[.top] + (page == nil ? bar : 0) + 12 }
-                .id(id)
+            GeometryReader { _ in Color.clear.frame(width: 1, height: 1).id(id) }
+                .frame(width: 1, height: 1)
+                .offset(y: -((page == nil ? bar : 0) + 12))
                 .accessibilityHidden(true)
         }
     }
