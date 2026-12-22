@@ -729,7 +729,7 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
 | `Settings/SettingsNavigationController.swift` | The tab's stack under the system's own bar, back button and swipe. The store's `path` and the stack follow each other: a press, a route or a page that leaves the model moves the stack, a back button, a finished swipe or the back button's menu moves the path; a swipe let go halfway changes nothing, and while a move is under way what the path asks waits for its end. Also the titles in the bar and the file picker |
 | `Settings/SettingsList.swift`, `SettingsRows.swift`, `SettingsControls.swift`, `SettingsThemePictures.swift` | The screens. A plain scroll view of cards, not `List` (whose cells would take a field away under the owner's typing); a title and its value stand side by side while they fit on one line, else one under the other, so nothing is cut at 320 points and the largest text; a row at work has its spinner in its icon's place, where it takes no room from the words (beside them it wrapped the line under the title and the rows below hopped); the switch, the segments and the fields are UIKit's own, set back to what the store says after every touch; the two looks as small phones |
 | `Settings/SettingsImport.swift` | A picked backup file as text: read away from the main thread, UTF-8, at most 20 MB, the picker's copy removed afterwards |
-| `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were |
+| `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were. A question goes with the press of its button, so its window keeps the screen a third of a second longer and takes every touch (`linger`; not under VoiceOver): without it the second tap of a double tap on Restore opened the row behind it |
 
 **The store's rules.**
 - *Models in order:* within a document only a newer rev replaces the one drawn, a model of another document always does.
@@ -738,6 +738,8 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
   the model it has. While an intent is out for a row, that row sends nothing more; a row that runs something, or opens
   the page's sheet, also waits for that model. An intent that never reached the page puts the value back with one toast,
   however many were lost in the turn; a refusal has no toast of the store's, since the page has said why.
+- *One of the page's screens at a time:* from the press of a `web` row until its sheet is up, the page has refused it or
+  1.5 s have gone by, no other `web` row takes a press (two tapped almost at once opened two sheets, one on the other).
 - *The pages open are the store's* (`path`), and the page is told each change (`settings.page`), and again by the next
   document's `linked()`. A page that leaves the model takes the pages over it along. A `route` is followed once per
   document and number, without animation.
@@ -765,8 +767,9 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
 - *A visit* (`sheets {open: true}` while the native list shows): in one turn, before the page is answered, the web view
   comes above the list and the bar goes; the list keeps the bar's room at its bottom, so nothing in it moves, and is
   hidden from VoiceOver. That room is there before the bar goes and until it is back (`settingsRoom`, `settleBar`): at the
-  list's very end any less in between lets UIKit slide it down for good. A page whose process dies in a visit leaves the list and the bar at the death, not at the next
-  document's start. A second tap on the tab during a visit goes to the page alone.
+  list's very end any less in between lets UIKit slide it down for good. A page whose process dies in a visit leaves the
+  list and the bar at the death, not at the next document's start. A second tap on the tab during a visit goes to the
+  page alone.
 - *The web view is clear* while native Settings is the tab, a visit or not, and after it until the page has drawn the tab
   that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, dismiss or `screens.off` that
   stood in for it); then it gets back what it had. Until then the room's ground stands behind it in every slot and the
@@ -778,7 +781,9 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   The list draws for the first time inside the change that shows it (a tap on the tab, or the tab turning NATIVE while it
   is the selected one), so there the root first has the Coach tab's marker taken away (its tab may be the one just left),
   then sets this one and ends its own `tabs` section, all before anything draws (`handToList`): a death in that drawing
-  turns Settings off and leaves the bar and the Coach tab. Leaving the list keeps both markers until the change is over.
+  turns Settings off and leaves the bar and the Coach tab. Turned NATIVE under one of the page's sheets (the web Settings'
+  own switch), the list draws with neither: this marker is for a list that covers the page, and the `tabs` section has
+  ended there too. Leaving the list keeps both markers until the change is over.
 - *Where the list is sent* (a route's row or group, the row whose field takes the keys) comes to rest 12 points under the
   title, not behind it. `scrollTo` goes by the frame of the view that carries the id, which an alignment guide or an
   offset on that very view does not move: the id sits inside a view that is moved (`SettingsScreen.anchor`).

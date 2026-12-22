@@ -348,6 +348,8 @@ public final class SettingsStore: ObservableObject {
         case .nav:
             open(row)
         case .web:
+            // one of the page's screens at a time: two rows tapped almost at once opened one sheet on top of the other
+            if let first = out.keys.first(where: { model?.row($0)?.kind == .web }) { return note("press \(id): \(first) is opening") }
             opener = id
             send(.settingsOpen(id: id), for: id, holds: true)
         case .action:

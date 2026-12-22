@@ -532,12 +532,13 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// The native list is what this change puts on screen, and it draws before the change is over. A death in there is
     /// Settings' own: the marker of the Coach tab just left goes (`coachShown`; the end of the change says it again), its
     /// own is set (`settingsShown`, the bridge's), then the `tabs` section ends, so the next launch turns Settings off and
-    /// leaves the bar and the Coach tab. True when it was so: the section has ended already.
+    /// leaves the bar and the Coach tab. Under one of the page's sheets the list has no marker of its own; the section ends
+    /// all the same, or a death there would turn the bar off. True when it was so: the section has ended already.
     private func handToList() -> Bool {
         let r = rules
-        guard r.settingsUp, r.covers else { return false }
+        guard r.settingsUp else { return false }
         hooks.coachShown(false)
-        tellSettings()
+        if r.covers { tellSettings() }
         hooks.section(false)
         return true
     }

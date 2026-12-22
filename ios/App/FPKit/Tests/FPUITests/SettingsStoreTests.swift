@@ -512,6 +512,31 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(s.focus?.seq, seq, "a sheet the page opened by itself has no row")
     }
 
+    /// Two rows tapped almost at once opened one of the page's sheets on top of the other.
+    func testOneOfThePagesScreensOpensAtATime() {
+        let s = store()
+        s.press("programme.routines", value: nil)
+        s.press("programme.history", value: nil)
+        XCTAssertEqual(page.acts, [.settingsOpen(id: "programme.routines")])
+        page.answer(Self.done, last: "settings.open")
+        s.press("programme.library", value: nil)
+        XCTAssertEqual(page.acts.count, 1, "answered, its sheet still on its way")
+        s.visit(true)
+        s.visit(false)
+        XCTAssertEqual(s.focus?.id, "programme.routines", "the row that opened it")
+        s.press("programme.history", value: nil)
+        XCTAssertEqual(page.acts.last, .settingsOpen(id: "programme.history"))
+        page.answer(Self.refused("busy"), last: "settings.open")
+        s.press("programme.library", value: nil)
+        XCTAssertEqual(page.acts.last, .settingsOpen(id: "programme.library"), "one the page refused stands in nobody's way")
+        s.settleSeconds = 0.05
+        page.answer(Self.done, last: "settings.open")
+        wait("a sheet that never came forgotten") {
+            s.press("about.how", value: nil)
+            return page.acts.last == .settingsOpen(id: "about.how")
+        }
+    }
+
     func testAnAnswerAfterTheEndIsIgnored() {
         let s = store()
         s.press("tabs.golf", value: "on")

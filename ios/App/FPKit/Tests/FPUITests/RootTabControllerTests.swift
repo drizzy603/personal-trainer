@@ -1601,7 +1601,8 @@ final class RootTabControllerTests: XCTestCase {
     /// What the list draws as it comes on screen is its own to answer for: by then its marker stands and the bar's section
     /// has ended, so a death there turns Settings off at the next launch and leaves the bar and the Coach tab alone. The
     /// owner's tap on the tab, from Log and from the native Coach tab (whose marker goes first), and the tab turning NATIVE
-    /// while it is the one selected.
+    /// while it is the one selected. Under one of the page's sheets (the web Settings' own switch) the list is not what
+    /// covers the page: it has no marker, and nothing is turned off.
     func test15ADeathWhileTheListComesOnScreenTurnsOnlySettingsOff() throws {
         final class Spy: UIView {
             var drawn: (() -> Void)?
@@ -1612,8 +1613,8 @@ final class RootTabControllerTests: XCTestCase {
         }
         FPFonts.register()
         let fm = FileManager.default
-        for what in ["a tap on Log", "a tap on Coach", "the selected tab turns NATIVE"] {
-            let selected = what == "the selected tab turns NATIVE"
+        for what in ["a tap on Log", "a tap on Coach", "the selected tab turns NATIVE", "the selected tab turns NATIVE under a sheet"] {
+            let selected = what.hasPrefix("the selected tab"), under = what.hasSuffix("under a sheet")
             let base = fm.temporaryDirectory.appendingPathComponent("fp-first-\(UUID().uuidString)", isDirectory: true)
             let then = base.appendingPathExtension("then")
             try fm.createDirectory(at: base, withIntermediateDirectories: true)
@@ -1642,6 +1643,7 @@ final class RootTabControllerTests: XCTestCase {
             if selected {
                 host.dismiss()
                 r.tap("settings")
+                r.root.setSheets(open: under)
             } else if what == "a tap on Coach" {
                 screens.update("coachHome", model: try CoachHomeViewTests.model(CoachHomeViewTests.hubJSON()))
                 XCTAssertTrue(screens.present("coachHome"))
@@ -1663,12 +1665,12 @@ final class RootTabControllerTests: XCTestCase {
             XCTAssertFalse(bar.isInside, "\(what): and nothing is left open")
             // what the next launch reads, had the app died at that drawing
             let found = ScreenMarkers(folder: then).found(defaultShell: "65").compactMap(\.1) + SectionMarker.stale(folder: then).map(\.1)
-            XCTAssertEqual(found.map(\.line), ["presenting settings@P1 shell 65"], what)
+            XCTAssertEqual(found.map(\.line), under ? [] : ["presenting settings@P1 shell 65"], what)
             var book = BreakerBook()
             book.recordStaleMarkers(found, at: Date())
             let next = ScreenGate.evaluate(binary: ShellContract.binaryScreens, deviceOff: [], policy: Policy(), book: book, shellBuild: "65", pageBuild: "P1",
                                            tabsRoot: book.disabled(piece: "tabs", shell: "65", page: "P1") == nil, os: 27)
-            XCTAssertEqual(next.on.sorted(), ["coach", "coachHome", "tabs"], what)
+            XCTAssertEqual(next.on.sorted(), under ? ["coach", "coachHome", "settings", "tabs"] : ["coach", "coachHome", "tabs"], what)
             r.tap("log")
             XCTAssertTrue(ScreenMarkers(folder: base).found(defaultShell: "65").isEmpty, "\(what): the list left the screen")
         }

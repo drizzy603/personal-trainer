@@ -843,7 +843,7 @@ final class ShellProbe {
     /// window; UIKit's keyboard windows are not the shell's and are not asked.
     private func shellWindowsOver() -> [(window: UIWindow, name: String)] {
         guard let overlay = bridge.binding?.screens.overlay, let w = overlay.windowView as? UIWindow else { return [] }
-        return [(w, overlay.confirm != nil ? "the shell's confirm" : "the shell's toast")]
+        return [(w, overlay.confirm != nil ? "the shell's confirm" : overlay.toast != nil ? "the shell's toast" : "the shell's answered confirm")]
     }
 
     /// The funnel runs with a seq above `seq0`, once there is one or at the deadline (UIKit's tap path runs the funnel in

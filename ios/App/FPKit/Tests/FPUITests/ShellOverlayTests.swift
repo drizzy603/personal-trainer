@@ -194,6 +194,47 @@ final class ShellOverlayTests: XCTestCase {
         XCTAssertEqual(answers, ["c1 true", "c1 false"])
     }
 
+    /// The question goes with the press of its button, and the second tap of a double tap on "Restore" pressed the row that
+    /// stood behind it: its window keeps the screen a moment longer and takes every touch. The answer's toast stands in its
+    /// own place meanwhile, and the next question answers at once.
+    func testTheSecondTapOnAnAnsweredQuestionReachesNothingBehindIt() async throws {
+        overlay.answer = { [weak self] _, _ in self?.overlay.show(confirm: nil) }
+        overlay.linger = 60
+        overlay.show(confirm: ask())
+        let first = try await elements(4, "open"), screen = window.frame
+        let yes = try XCTUnwrap(first.last).frame
+        func taken(_ f: CGRect) -> Bool { window.hitTest(CGPoint(x: f.midX, y: f.midY), with: nil) === window }
+        XCTAssertFalse(taken(yes), "the button's own")
+        XCTAssertTrue(overlay.tapConfirm(true))
+        XCTAssertNil(overlay.confirm)
+        XCTAssertTrue(overlay.windowView === window, "its window stays")
+        XCTAssertTrue(taken(yes), "and takes the second tap")
+        overlay.show(toast: toast("Previous programme restored"))
+        XCTAssertEqual(window.frame, screen, "under the answer's toast too")
+        XCTAssertTrue(taken(yes))
+        let meanwhile = try await elements(1, "the toast meanwhile")
+        let held = try XCTUnwrap(meanwhile.first).frame
+        overlay.show(confirm: ask("Clear chat history?", nil, "Clear"))
+        let next = try await elements(3, "the next one")
+        let clear = try XCTUnwrap(next.first { $0.label == "Clear" }).frame
+        XCTAssertFalse(taken(clear), "the next question answers at once")
+        overlay.linger = 0.05
+        XCTAssertTrue(overlay.tapConfirm(false))
+        for _ in 0 ..< 200 where window.frame.height > 100 { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertLessThan(window.frame.height, 100, "then the window is the pill again")
+        let pill = try await elements(1, "the toast alone")
+        let alone = try XCTUnwrap(pill.first).frame
+        XCTAssertFalse(taken(alone))
+        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.6, "which has not moved")
+        XCTAssertEqual(window.frame.minX + alone.minX, held.minX, accuracy: 0.6)
+        overlay.show(toast: nil)
+        XCTAssertNil(overlay.windowView)
+        overlay.show(confirm: ask())
+        XCTAssertTrue(overlay.tapConfirm(false))
+        for _ in 0 ..< 200 where overlay.windowView != nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertNil(overlay.windowView, "and gone with nothing to show")
+    }
+
     // MARK: The toast
 
     /// The pill ends 16 above the bar, in the middle, no wider than its words need; above the home indicator with the bar

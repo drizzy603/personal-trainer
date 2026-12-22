@@ -1759,6 +1759,11 @@ final class ShellOverlay {
     /// The window while it shows something (the probe's presses find the confirm's buttons there).
     var windowView: UIView? { window.flatMap { $0.isHidden ? nil : $0 } }
     private var hideToast: DispatchWorkItem?
+    /// How long the window of a question answered over the native Settings keeps the screen and takes every touch, as the
+    /// system's own does while it goes: the question goes with the press of its button, and the second tap of a double tap
+    /// pressed the row behind it. Not under VoiceOver, which goes on to what stands behind.
+    var linger: TimeInterval = 0.35
+    private var lingers: DispatchWorkItem?
     private weak var previousKey: UIWindow?
     private var keyboard: [NSObjectProtocol] = []
 
@@ -1823,6 +1828,9 @@ final class ShellOverlay {
         confirm = c
         if c != nil {
             confirmStyle = overSettings() ? .settings : .coach
+            keepScreen(false)
+        } else if was != nil, confirmStyle == .settings, !UIAccessibility.isVoiceOverRunning {
+            keepScreen(true)
         }
         layout()
         if c != nil, was == nil, let window {
@@ -1836,6 +1844,22 @@ final class ShellOverlay {
         }
     }
 
+    /// The window keeps the screen and takes every touch for `linger`, or no longer does.
+    private func keepScreen(_ on: Bool) {
+        lingers?.cancel()
+        lingers = nil
+        window?.takesAll = on
+        guard on else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.keepScreen(false)
+                self?.layout()
+            }
+        }
+        lingers = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + linger, execute: work)
+    }
+
     /// A window in the foreground scene (else the first), nil with no window scene.
     static func sceneWindow() -> OverlayWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -1846,6 +1870,7 @@ final class ShellOverlay {
     private func content(toast: ToastRequest?, confirm: ConfirmRequest?) -> OverlayRoot {
         OverlayRoot(toast: toast, confirm: confirm, theme: theme, anchor: anchor, bottomInset: bottomInset,
                     toastStyle: toastStyle, confirmStyle: confirmStyle, serial: serial, topInset: topInset, pillBottom: pillBottom(bottomInset),
+                    lingers: lingers != nil,
                     answer: { [weak self] c, yes in self?.answer(c, yes) },
                     undo: { [weak self] t in
                         if let id = t.undo { self?.undo(id) }
@@ -1857,7 +1882,7 @@ final class ShellOverlay {
     /// at `frame(screen:statusBottom:)`; hidden for neither. The toast is measured on a controller of its own, so the
     /// strip fits the toast being shown, not the one before it.
     private func layout() {
-        guard toast != nil || confirm != nil else {
+        guard toast != nil || confirm != nil || lingers != nil else {
             window?.isHidden = true
             return
         }
@@ -1918,11 +1943,11 @@ final class ShellOverlay {
     }
 
     /// The window's frame for what it shows (`layout()` sets it; a test reads it with no window scene): the whole screen
-    /// for a confirm, else the toast's own strip 8 px under the anchor (the chat's header or the hub's meta row), or under
-    /// the key window's status bar (`statusBottom`, read only then), its height measured once per toast, room and width
-    /// (`stripHeight`): the strip only moves as the hub's meta row does.
+    /// for a confirm and right after one (`linger`), else the toast's own strip 8 px under the anchor (the chat's header or
+    /// the hub's meta row), or under the key window's status bar (`statusBottom`, read only then), its height measured once
+    /// per toast, room and width (`stripHeight`): the strip only moves as the hub's meta row does.
     func frame(screen: CGRect, statusBottom: @autoclosure () -> CGFloat) -> CGRect {
-        if confirm != nil { return screen }
+        if confirm != nil || lingers != nil { return screen }
         if let toast, toastStyle == .settings {
             let s = pillSize(toast, width: screen.width)
             return CGRect(x: screen.minX + ((screen.width - s.width) / 2).rounded(), y: screen.maxY - pillBottom(bottomInset) - s.height,
@@ -1998,6 +2023,12 @@ final class ShellOverlay {
 /// safe area moves (build 63: the confirm sheet keeps clear of the home indicator).
 class OverlayWindow: UIWindow {
     var insetsChanged: (() -> Void)?
+    /// Every touch ends here: the question this window showed has just been answered (`ShellOverlay.linger`).
+    var takesAll = false
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        takesAll ? self : super.hitTest(point, with: event)
+    }
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
@@ -2020,8 +2051,12 @@ struct OverlayRoot: View {
     var topInset: CGFloat = 47
     /// How far above the screen's bottom a pill over a question ends.
     var pillBottom: CGFloat = 0
+    /// A question went a moment ago, and the window still is the screen.
+    var lingers = false
     let answer: (ConfirmRequest, Bool) -> Void
     let undo: (ToastRequest) -> Void
+
+    private var full: Bool { confirm != nil || lingers }
 
     var body: some View {
         let t = theme
@@ -2037,16 +2072,16 @@ struct OverlayRoot: View {
                 // alone, the window is the pill; over a question the window is the screen
                 SettingsToastView(toast: toast) { undo(toast) }
                     .id(serial)
-                    .padding(.horizontal, confirm != nil ? SettingsToastView.side : 0)
-                    .padding(.bottom, confirm != nil ? pillBottom : 0)
-                    .frame(maxHeight: confirm != nil ? .infinity : nil, alignment: .bottom)
+                    .padding(.horizontal, full ? SettingsToastView.side : 0)
+                    .padding(.bottom, full ? pillBottom : 0)
+                    .frame(maxHeight: full ? .infinity : nil, alignment: .bottom)
             } else if let toast {
                 CoachToastView(toast: toast) { undo(toast) }
                     .padding(.horizontal, t.px(20))
-                    .padding(.top, confirm != nil ? (anchor ?? 47) + t.px(8) : 0)
+                    .padding(.top, full ? (anchor ?? 47) + t.px(8) : 0)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: confirm != nil ? .infinity : nil, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: full ? .infinity : nil, alignment: .top)
         .environment(\.roomTheme, t)
         .environment(\.colorScheme, t.colorScheme)
     }
