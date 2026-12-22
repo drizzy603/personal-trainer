@@ -608,7 +608,7 @@ final class RootTabControllerTests: XCTestCase {
     /// fallback rows take one root per tab (the fallback is for good), each sheets state set after it.
     func test06BarTable() throws {
         let rows = try barRows()
-        XCTAssertEqual(rows.count, 32, "bar.json: 24 live rows and 8 after the fallback")
+        XCTAssertEqual(rows.count, 38, "bar.json: 30 live rows and 8 after the fallback")
         var live: [Mode: RootRig] = [:]
         var fallen: [String: RootRig] = [:]
         for row in rows where row.fellBack {

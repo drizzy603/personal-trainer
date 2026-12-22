@@ -54,6 +54,9 @@ final class ShellBridgeTests: XCTestCase {
     /// passes its own second.
     nonisolated static let patient = LinkState.Config(helloDeadline: 3600)
 
+    /// What builds 61 to 64 can show: a case about one of them makes its bridge with these, whatever this binary has.
+    nonisolated static let build61 = ["coach", "coachHome", "tabs"]
+
     /// Build 60's bridge: the chat only.
     private func bridge() -> ShellBridge {
         ShellBridge(defaults: defaults, folder: folder, shellBuild: "60", binary: ["coach"], linkConfig: Self.patient)
@@ -61,7 +64,7 @@ final class ShellBridgeTests: XCTestCase {
 
     /// Build 61's: coach, coachHome and tabs.
     private func bridge61() -> ShellBridge {
-        let b = ShellBridge(defaults: defaults, folder: folder, shellBuild: "61", linkConfig: Self.patient)
+        let b = ShellBridge(defaults: defaults, folder: folder, shellBuild: "61", binary: Self.build61, linkConfig: Self.patient)
         b.appActive = { true }
         return b
     }
@@ -723,7 +726,7 @@ final class ShellBridgeTests: XCTestCase {
         XCTAssertEqual((screens["tabs"] as? [String: Any])?["needs"] as? [String], ["root"], "the bar is not that piece")
         // another page build, or another shell build, on the same book: the chat is on
         XCTAssertEqual(bridge61(os: 27).install(webView: webView, presenter: root, pageBuild: "P2"), ["coach"])
-        let shell62 = ShellBridge(defaults: defaults, folder: folder, shellBuild: "62")
+        let shell62 = ShellBridge(defaults: defaults, folder: folder, shellBuild: "62", binary: Self.build61)
         shell62.osMajor = { 27 }
         XCTAssertEqual(shell62.install(webView: webView, presenter: root, pageBuild: "P1"), ["coach"])
         // a Coach tab model's marker turns the Coach tab off, and nothing else

@@ -74,6 +74,10 @@ import FPCore
 ///   decodes every `coachHome` model inside `model coachHome@`, asks a NATIVE tab's `coachHome.snapshot` at the resync,
 ///   and gives the root the home's route for its `describe()`. ShellProbe's `press {where: hub}` is an error under the
 ///   shell's confirm (delta 17.13).
+/// - `Settings/` (build 65): the native Settings tab. `SettingsStore` (one per web view binding, beside CoachHomeStore)
+///   holds the page's newest SettingsModel and sends the presses as `settings.*` intents through its hooks;
+///   `SettingsNavigationController` is the tab's stack, the list at its root. Both are their signatures only so far: the
+///   shell hosts neither yet, and Settings is the page's.
 ///
 /// Later: CoachStore (C7).
 public enum FPUIModule {

@@ -210,9 +210,10 @@ final class ShellBridgeTabsTests: XCTestCase {
     /// page up to 100 s on CI, and a hello said 15 s after its document started is late: every piece tripped, the root
     /// fallen back `no-hello`, no `tabs.select` for a tap and `selectTab` refused `off` (test 2's four lines in CI's run
     /// 42522381728; a hello said 16 s after the load gives the same four).
-    private func makeBridge(home: Home? = nil, linkConfig: LinkState.Config = ShellBridgeTests.patient, net: TimeInterval? = nil) -> ShellBridge {
+    private func makeBridge(home: Home? = nil, linkConfig: LinkState.Config = ShellBridgeTests.patient, net: TimeInterval? = nil,
+                            binary: [String] = ShellBridgeTests.build61) -> ShellBridge {
         let h = home ?? makeHome()
-        let b = ShellBridge(defaults: h.defaults, folder: h.folder, shellBuild: "61", linkConfig: linkConfig)
+        let b = ShellBridge(defaults: h.defaults, folder: h.folder, shellBuild: binary == ShellBridgeTests.build61 ? "61" : "65", binary: binary, linkConfig: linkConfig)
         b.osMajor = { 27 }
         b.appActive = { true }
         b.coachNetSeconds = net ?? 60 * Self.slack
@@ -1743,6 +1744,32 @@ final class ShellBridgeTabsTests: XCTestCase {
         XCTAssertEqual(bar["needs"] as? [String], ["root"], "on from the next launch")
         XCTAssertEqual(c.binding?.link.liveScreens, ["coach"], "nothing changes in this launch")
         XCTAssertTrue(decidesTabRoot(makeBridge(home: home)), "the next launch: the tab root")
+    }
+
+    // MARK: Build 65's piece
+
+    /// This binary (build 65) before a page names `settings`: the install puts it among the screens and the flag says
+    /// which row kinds the binary draws; the answer to a page that names build 61's three is build 61's, the root and the
+    /// Coach tab as there; the status has its row; and a page that names it gets the name back, nothing else added.
+    func testThisBinaryOffersSettingsAndAPageThatDoesNotNameItGetsBuild61sAnswer() async throws {
+        let s = try await scene(first: "log", hello: nil, bridge: makeBridge(binary: ShellContract.binaryScreens), flag: true)
+        XCTAssertEqual(s.installed, ShellInstall(screens: ["coach", "coachHome", "settings", "tabs"], tabsRoot: true))
+        let kinds = await js(s, "JSON.stringify(window.__FP_SHELL.settings)") as? String
+        XCTAssertEqual(kinds, #"{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]}"#)
+        let h = try await hello(s)
+        XCTAssertEqual(h["screens"] as? [String], ["coach", "coachHome", "tabs"])
+        XCTAssertEqual(s.binding?.link.isLive("settings"), false)
+        XCTAssertNil(s.root?.fellBack)
+        let st = try await message(s, "status", [:]).get()
+        let row = try XCTUnwrap((st["screens"] as? [String: Any])?["settings"] as? [String: Any])
+        XCTAssertEqual(row["on"] as? Bool, true)
+        XCTAssertEqual(row["live"] as? Bool, false, "this document does not have it")
+
+        let n = try await scene(first: "log", hello: nil, bridge: makeBridge(binary: ShellContract.binaryScreens))
+        let named = try await hello(n, Self.all + ["settings"])
+        XCTAssertEqual(named["screens"] as? [String], ["coach", "coachHome", "settings", "tabs"])
+        XCTAssertEqual(Set(named.keys), Set(h.keys), "the reply gains nothing but the name")
+        XCTAssertEqual(n.root?.isTabBarHidden, false)
     }
 
     // MARK: 22. After a fallback (H8 test 9)
