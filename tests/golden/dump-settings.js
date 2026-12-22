@@ -12,7 +12,7 @@ const { states, init } = require('../lib/settings-states');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const OUT = path.join(ROOT, 'ios/App/FPKit/Tests/FPCoreTests/Fixtures/settings');
-const SHELL = 'tabs63';   // the harness's 65 shell once it has one; the piece is put into the flag by hand until then
+const SHELL = 'tabs65';
 const KB = 1024, MB = 1048576;
 // file: the state, the caller's rev, the storage's sizes, and a script for what a state adds (a route, a row at work)
 const FILES = {
@@ -32,7 +32,6 @@ async function pageModels() {
     try {
       await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 });
       await app.page.evaluate((a) => {
-        if (window.__FP_SHELL.binary.indexOf('settings') < 0) window.__FP_SHELL.binary.push('settings');
         APP_BUILD = '20261222-1';
         switchTab('settings'); (0, eval)(a.after); _fpStoreRefresh(true); _fpChatRefresh(true);
       }, { after: st.after || '' });

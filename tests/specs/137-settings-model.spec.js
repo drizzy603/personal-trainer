@@ -7,9 +7,8 @@
 const { boot, assert, run } = require('../lib/harness');
 const S = require('../lib/settings-states');
 
-// The shell every boot runs under. tabs65 names the settings piece; until the harness has it, tabs63 with 'settings'
-// put into the flag's binary by hand (a no-op once the flag has it).
-const SHELL = 'tabs63';
+// The shell every boot runs under: build 65's, its Settings native.
+const SHELL = 'tabs65';
 
 let _chain = Promise.resolve();
 const only = process.env.FP137_ONLY ? new RegExp(process.env.FP137_ONLY) : null;
@@ -28,8 +27,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const SAY = (iso) => MONTHS[Number(iso.slice(5, 7)) - 1] + ' ' + Number(iso.slice(8)) + ', ' + iso.slice(0, 4);   // Nov 30, 2026
 const STATES = S.states(TODAY);
 
-// Boots a state as a phone whose shell draws Settings: hello answered, the statuses read, Settings the page's tab and
-// handed to the shell (the bridge's own declaration once it is there; by hand before).
+// Boots a state as a phone whose shell draws Settings: hello answered, the shell's Settings up by the page's own
+// declaration (not under another shell, nor with this iPhone's switch off), Settings the tab, the statuses read.
 async function open(name, o) {
   o = o || {};
   const st = STATES[name];
@@ -37,14 +36,13 @@ async function open(name, o) {
   const app = await boot(Object.assign({ native: true, shell: o.shell || SHELL, seed,
     init: S.init({ bare: st.bare, keep: seed, store: o.store, more: o.more }) }, o.boot || {}));
   await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 });
+  if ((o.shell || SHELL) === 'tabs65' && seed.kt_native_settings_off !== '1') await app.page.waitForFunction(() => _fp.set.up, null, { timeout: 10000 });
   await ev(app, (a) => {
-    if (a.binary !== false && window.__FP_SHELL.binary.indexOf('settings') < 0) window.__FP_SHELL.binary.push('settings');
     window.__said = []; window.__asked = [];
     ['showToast', 'showUndoToast'].forEach((f) => { const was = window[f]; window[f] = function (m, x) { __said.push([m, f === 'showToast' ? x || '' : 'undo']); return was.apply(this, arguments); }; });
     switchTab('settings');
-    _fp.shown.settings = true;
-    if (a.after) (0, eval)(a.after);
-  }, { after: st.after || '', binary: o.binary });
+    if (a.after) { (0, eval)(a.after); render(); }
+  }, { after: st.after || '' });
   if (o.store !== false) await app.page.waitForFunction(() => _fpStore.at > 0 && !_fpStore.busy);
   await app.page.waitForFunction(() => _fpChat.at > 0 && !_fpChat.busy);
   return app;
@@ -426,7 +424,7 @@ serial('native Settings switched off, and a binary without it', async () => {
   await withState('everyday', async (app) => {
     const m = await model(app);
     assert(!('about.set' in about(m)) && !m.pages.some((p) => p.id === 'native'), 'a binary without the piece: no row, no page');
-  }, { shell: 'tabs63', binary: false });
+  }, { shell: 'tabs63' });
   await withState('everyday', async (app) => {
     assert(!('about.copy' in about(await model(app))), 'a binary without TrovoStore: no Native copy row');
   }, { store: false });
@@ -571,7 +569,7 @@ const PLACE = [
 ];
 const ADDED = ['about.set', 'native.switch'];   // the piece's own row and switch; data.backupnow shares the web row's tap
 // Today's words behind each note (a stretch of them that the web screen or its sheet still shows).
-const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'your log stays in lb and km underneath',
+const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.',
   'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
   'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null };
 // In the page: every handler on the web Settings, each day's editor, the Log tabs and Theme sheets, with what is marked.
@@ -616,7 +614,7 @@ function walkWeb() {
 }
 serial('parity: every web row has its place, every place its web row, and what is marked is marked', async () => {
   for (const name of ['everyday', 'empty', 'empty-backup', 'kg-miles-lime', 'undo-and-warnings', 'schedule', 'coach-off']) {
-    const app = await open(name, { shell: WEBSHELL, binary: false });
+    const app = await open(name, { shell: WEBSHELL });
     try {
       const w = await ev(app, walkWeb);
       const m = await model(app), rows = {}, reached = {}, bad = [];
@@ -701,7 +699,7 @@ const ACTS = [
   { id: 'coach.clearchat', state: 'everyday', seed: { kt_coach_msgs: '[{"role":"user","content":"hi"}]' }, web: (app) => press(app, on('_confirmClearChat()')), says: [['Chat history cleared', '']], keys: { kt_coach_msgs: null },
     asks: { title: 'Clear chat history?', body: 'Your routine, sessions, and all logged data are kept.', button: 'Clear', danger: true } },
   { id: 'programme.new', state: 'everyday', web: (app) => press(app, on('startNewProgramme()')), says: [['Programme archived. Ask the Coach to build your new one', '']], tab: 'coach', some: ['kt_routine', 'kt_routine_archive', 'kt_routine_backup'],
-    asks: { title: 'Start a new programme?', button: 'Archive & start fresh', danger: true } },   // its body is the owner's to choose (table, list 3)
+    asks: { title: 'Start a new programme?', body: 'Your current one will be archived and your chat with the Coach will be cleared for good. The Coach will build your new one.', button: 'Archive & start fresh', danger: true } },
   { id: 'programme.restore', state: 'everyday', web: (app) => press(app, on('restoreRoutineBackup()')), says: [['Previous programme restored', '']], some: ['kt_routine', 'kt_routine_backup'],
     asks: { title: 'Restore previous programme?', body: 'Your current one is set aside: restoring again brings it back.', button: 'Restore', danger: false } },
   { id: 'programme.restore', state: 'empty-backup', web: (app) => press(app, on('restoreRoutineBackup()')), says: [['Previous programme restored', '']], some: ['kt_routine'],
@@ -728,9 +726,8 @@ for (let i = 0; i < ACTS.length; i++) {
   const a = ACTS[i];
   serial('act ' + (i + 1) + ': ' + a.id + (a.value !== undefined ? ' = ' + JSON.stringify(a.value) : '') + ' (' + a.state + ')', async () => {
     const go = async (web) => {
-      const app = await open(a.state, { seed: a.seed, more: a.more, shell: web ? WEBSHELL : SHELL, binary: !web });
+      const app = await open(a.state, { seed: a.seed, more: a.more, shell: web ? WEBSHELL : SHELL });
       try {
-        if (web) await ev(app, () => { _fp.shown.settings = false; render(); });
         if (a.more && /Filesystem/.test(a.more)) {   // the day's own backup, a moment after the first paint, is not the tap's
           await beat(app, 1000);
           await ev(app, (last) => { window.__full = true; localStorage.setItem('kt_last_autobackup', last); }, D(-5));
@@ -836,7 +833,7 @@ serial('a question ended by no, by another tab, by another question or by the sh
   for (const native of [false, true]) {
     await withState('everyday', async (app) => {
       const what = native ? 'asked by the iPhone' : 'asked by the page';
-      if (native) await ev(app, () => { window._fpCovered = () => true; });
+      await ev(app, (native) => { window._fpCovered = () => native; }, native);   // a question raised over a page sheet is the page's own
       const busy = () => ev(app, () => Object.keys(_setBusy).join());
       const was = await keep(app);
       await act1(app, 'coach.removekey'); await beat(app);
@@ -892,7 +889,7 @@ serial('import: not JSON, no backup, the question, no, yes, busy meanwhile, as t
     await reply(app, true); await beat(app, 120); await idle(app);
     assert(same(await said(app), [['Restored 2 data items', '']]), 'said');
     const mine = await keep(app);
-    const web = await open('everyday', { shell: WEBSHELL, binary: false });
+    const web = await open('everyday', { shell: WEBSHELL });
     try {
       const [fc] = await Promise.all([web.page.waitForEvent('filechooser', { timeout: 10000 }), press(web, on('importData()'))]);
       await fc.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(FILE()) });
@@ -971,9 +968,9 @@ serial('the switch of native Settings: this iPhone only, at once', async () => {
     const k = () => ev(app, () => localStorage.getItem('kt_native_settings_off'));
     await act1(app, 'native.switch', 'off'); await beat(app);
     assert(await k() === '1' && same(await said(app), [['Native Settings off', '']]), 'off');
-    await ev(app, () => { _fp.shown.settings = true; });
-    await act1(app, 'native.switch', 'on'); await beat(app);
-    assert(await k() === null && same(await said(app), [['Native Settings on', '']]), 'on again');
+    assert(same(await act1(app, 'native.switch', 'on'), { ok: false, error: 'off' }), 'not native any more: the way back is the web row\'s');
+    await ev(app, () => { toggleNativeSettings(); }); await beat(app);
+    assert(await k() === null && await ev(app, () => _fp.set.up && __fpShell.of('toast').map((t) => t.text).join()) === 'Native Settings on', 'on again');
   });
 });
 
@@ -992,7 +989,7 @@ serial('a visit: each web row opens the screen it opens today', async () => {
     const base = await over(app); assert(base === '', 'nothing over the page at first: ' + base);
     for (const [id] of OPENS) { const r = await ev(app, (id) => _setOpen(id), id); assert(r.ok, id + ': ' + show(r)); await beat(app); got[id] = await over(app); await clear(app); }
   });
-  const app = await open('everyday', { shell: WEBSHELL, binary: false });
+  const app = await open('everyday', { shell: WEBSHELL });
   try { for (const [id, h] of OPENS) { await press(app, on(h)); await beat(app); want[id] = await over(app); await clear(app); } } finally { await app.close(); }
   OPENS.forEach(([id]) => assert(got[id] && got[id] === want[id], id + ' opens ' + got[id] + ', the web ' + want[id]));
   await withState('schedule', async (app) => {

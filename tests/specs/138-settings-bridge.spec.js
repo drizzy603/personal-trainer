@@ -9,6 +9,8 @@
 // - The page is see-through (html.fp-under) exactly while Settings is the tab and native Settings is up: every frame of
 //   every case is sampled as it is painted, and compared with the shell's side after each step; each web row opened and
 //   closed (one sheets true, one false), each way out of a sheet to another tab, the switches and a reload under it.
+// - What changes without a render reaches the model once and only on its tab; the places the page asks for (routes); the
+//   two texts of the web Settings that build 65 changed. (Its own About row and sheet: spec 127.)
 const { boot, assert, run } = require('../lib/harness');
 const S = require('../lib/settings-states');
 
@@ -567,4 +569,27 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
   await dev('settings/chat-sheet', { left: ['fpChatOverlay'], visit: true });
+});
+
+// ── The web Settings' own words ──
+serial('Start a new programme? says the chat is cleared, with a programme and without, with a key and without, the same words on the web and natively; the web units note says what a switch moves', async () => {
+  const GONE = 'our chat with the Coach will be cleared for good. ', KEY_END = 'The Coach will build your new one.', NO_KEY = 'Then build a starter plan or connect the Coach.';
+  const NOTE = 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.';
+  for (const shell of ['tabs65', 'none']) {
+    for (const [prog, key] of [[true, true], [true, false], [false, true], [false, false]]) {
+      const app = await pageBoot(shell, { seed: Object.assign({}, key ? {} : { kt_apikey: '' }, prog ? {} : { kt_routine: '' }) });
+      try {
+        await (shell === 'none' ? settle(app, 200) : app.page.waitForFunction(() => window._fp && _fp.set.up, null, { timeout: 15000 }));
+        const r = await ev(app, async ({ prog, key }) => {
+          if (!key) localStorage.removeItem('kt_apikey'); if (!prog) localStorage.removeItem('kt_routine');
+          const native = _fpSetUp(); if (native) { switchTab('settings'); await __w(40); const a = await FPScreens.call('settings.act', { id: 'programme.new' }); await __w(40); if (!a.ok) return { a }; } else { switchTab('settings'); startNewProgramme(); }
+          const q = native ? __fpShell.of('confirm').pop() : { title: document.querySelector('.kt-close-sheet-ttl').textContent, body: document.querySelector('.kt-close-sheet-sub').textContent };
+          return { title: q.title, body: q.body, note: [...document.querySelectorAll('#screen .settings-group div')].map((e) => e.textContent).filter((t) => /^Your log stays|^Display only/.test(t))[0] };
+        }, { prog, key });
+        const want = (prog ? 'Your current one will be archived and y' : 'Y') + GONE + (key ? KEY_END : NO_KEY);
+        assert(r.title === 'Start a new programme?' && r.body === want, J([shell, prog, key]) + ': ' + J(r));
+        assert(r.note === NOTE, 'the units note: ' + J(r.note));
+      } finally { await app.close(); }
+    }
+  }
 });

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-7"/>
+<meta name="build" content="20261222-8"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4047,7 +4047,9 @@ function deleteArchivedRoutine(id){
   }});
 }
 function startNewProgramme(){
-  _ktConfirm({title:'Start a new programme?',body:'Your current one will be archived and the Coach will build your new one.',confirmLabel:'Archive & start fresh',onConfirm:function(){
+  var body=(getCustomRoutine() ? 'Your current one will be archived and your' : 'Your')+' chat with the Coach will be cleared for good. '+
+    (getApiKey() ? 'The Coach will build your new one.' : 'Then build a starter plan or connect the Coach.');
+  _ktConfirm({title:'Start a new programme?',body:body,confirmLabel:'Archive & start fresh',onConfirm:function(){
     var cur=getCustomRoutine();
     if(!archiveCurrentRoutine()){ showToast('Couldn\u2019t save your programme to Programme History \u2014 the phone is out of space. Nothing was changed. Export a backup and free some space.','err'); return; }
     clearCustomRoutine();
@@ -23555,7 +23557,7 @@ function renderSettings() {
           '<div class="kt-units-row"><span class="kt-units-lbl">Distance</span><div class="kt-units-seg" role="radiogroup" aria-label="Distance unit">'+
             '<button class="kt-units-opt'+(_uD()==='km'?' on':'')+'" role="radio" aria-checked="'+(_uD()==='km')+'" onclick="setUnitD(\'km\')">km</button>'+
             '<button class="kt-units-opt'+(_uD()==='mi'?' on':'')+'" role="radio" aria-checked="'+(_uD()==='mi')+'" onclick="setUnitD(\'mi\')">mi</button></div></div>'+
-          '<div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5;">Display only \u2014 your log stays in lb and km underneath, so nothing changes when you switch back.</div>'+
+          '<div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5;">'+_UNITS_NOTE+'</div>'+
         '</div>'+
         '<div class="settings-row" role="switch" aria-checked="'+(localStorage.getItem('kt_dyn_type')!=='0')+'" onclick="toggleDynType()">'+
           '<div class="settings-row-ic" style="background:#1b2230;">'+
@@ -23728,10 +23730,12 @@ function renderSettings() {
     // The build 60+ shell's own rows, under the build they belong to: the native copy (Storage: the flag and
     // TrovoStore) and the native chat (the flag, TrovoShell and a binary that has the chat, on or off: the row says
     // why it is off). Neither shows in the browser, the PWA or a shell before 60. Build 61 calls the chat's row
-    // Native Coach and adds the Native tab bar's (a binary with the bar, and TrovoShell's setSwitch).
+    // Native Coach and adds the Native tab bar's (a binary with the bar, and TrovoShell's setSwitch); build 65's binary
+    // adds Native Settings'.
     _fpStoreRowHTML()+
     _fpAboutRow()+
     _fpTabsAboutRow()+
+    _fpSetAboutRow()+
     (function(){
       var n=0; try{ n=(JSON.parse(localStorage.getItem('kt_err_log')||'[]')).length; }catch(e){}
       return '<div class="settings-row" onclick="openErrorLogSheet()">'+
@@ -23883,7 +23887,7 @@ var _FP_KEY_NAMES={kt_sessions:'Workouts', kt_runs:'Runs', kt_sports:'Activities
   kt_skips:'Skipped days', kt_milestones:'Milestones', kt_user_name:'Your name', kt_log_tabs:'Log tabs', kt_theme:'Look',
   kt_unit_w:'Weight unit', kt_unit_d:'Distance unit', kt_bench_goal:'Bench goal', kt_squat_goal:'Squat goal', kt_5k_goal:'5K goal',
   kt_bw_goal:'Body-weight goal', kt_run_goal:'Run goal', kt_hk_imported:'Apple Health imports', kt_hk_gone:'Apple Health deletions',
-  kt_native_off:'Native Coach chat switch'};
+  kt_native_off:'Native Coach chat switch', kt_native_settings_off:'Native Settings switch'};
 function _fpKeyName(k){ return Object.prototype.hasOwnProperty.call(_FP_KEY_NAMES, k) ? _FP_KEY_NAMES[k] : String(k||'?'); }
 // A list of Put back items in the owner's words: their data by name (fmt), then the rest (the app's own settings
 // and bookkeeping, which have no name here) counted, so a whole start's Put back reads as what it brings back.
@@ -23945,6 +23949,12 @@ function _fpLosses(s){
   list.forEach(function(g){ g.items.forEach(function(it){ keys[g.why==='wiped' ? 'wiped' : 'lag'][it.key]=1; }); });
   return {list:list, lag:Object.keys(keys.lag).length, wiped:Object.keys(keys.wiped).length, known:!!(s && Array.isArray(s.losses))};
 }
+// Did a start find changes of the app's own bookkeeping alone (its last-visit stamp, a log)? No news for the owner. The
+// store names 50 a kind at most: a full list may leave one of the owner's out.
+function _fpBooksOnly(adopted){
+  var n=0;
+  return Object.keys(adopted||{}).every(function(why){ var l=adopted[why]; if(!Array.isArray(l)) return false; n+=l.length; return l.length<50 && l.every(_fpBookkeeping); }) && n>0;
+}
 // The row's line: how the copy stands now.
 function _fpStoreLine(st){
   if(!st) return 'Checking the native copy\u2026';
@@ -23967,7 +23977,7 @@ function _fpStoreLine(st){
   if(!L.known && h && h.rule===6) return 'Kept '+_plural((h.wouldRepair||[]).length, 'change')+' this iPhone lost \u00b7 Put back';
   if(!h || s.inStep) return 'In step \u00b7 '+size;
   if(!L.known && h.rule===4 && ((h.adopted||{}).wiped||[]).length) return 'In step \u00b7 the copy kept what a wipe took \u00b7 Put back';
-  if(h.rule===4) return 'In step \u00b7 caught up with changes made without it \u00b7 '+size;
+  if(h.rule===4 && !_fpBooksOnly(h.adopted)) return 'In step \u00b7 caught up with changes made without it \u00b7 '+size;
   if(h.rule===7) return 'In step \u00b7 '+_plural(((h.adopted||{}).unexplained||[]).length, 'unexplained difference')+' \u00b7 '+size;
   return 'In step \u00b7 '+size;
 }
@@ -25967,7 +25977,7 @@ function _fpCovered(){
 // tabs mode: a chat popped off the Coach tab leaves the native hub over the page (contract 8.4).
 function _fpDown(s){
   _fp.shown[s]=false;
-  if(s==='settings'){ _fp.set.up=false; _fp.set.wait=''; _fp.set.n++; _fpUnderSync(); }
+  if(s==='settings'){ _fp.set.up=false; _fp.set.wait=''; _fp.set.n++; _fpUnderSync(); setTimeout(_fpSetPaint, 0); }
   if(s==='coach') _fp.speech=null;   // a presentation never opens on words spoken before it
   if(!_fp.tabs.mode && !FP_SCREENS.some(function(x){ return _fp.shown[x]; })) _fp.covered=false;
 }
@@ -26296,6 +26306,7 @@ function _fpSetTaken(n){
   if(n!==_fp.set.n || !_fp.shown.settings) return;
   _fp.set.wait=''; _fp.set.up=true;
   _fpUnderSync();
+  _fpSetPaint();
 }
 // The native chat up or not, kept in the scene's sessionStorage (fp_chat) beside fp_tab, so the next document's hello
 // can tell a chat the owner took down while no document was linked: 't' while it stands on a tab root's Coach stack
@@ -26980,7 +26991,8 @@ function _fpChatPaint(){
   var s=_fpChatState(), sub=document.getElementById('fp-chat-sub'), pill=document.getElementById('fp-chat-pill');
   if(sub) sub.textContent=s.line;
   if(pill) pill.outerHTML=_fpChatPill(s.pill);
-  _fpTabsPaint();   // the Native tab bar's row and sheet read the same status (61)
+  _fpTabsPaint();   // the Native tab bar's row and sheet read the same status (61), Native Settings' too (65)
+  _fpSetPaint();
   var body=document.getElementById('fpChatBody'); if(!body) return;
   var h=_fpChatSheetHTML(); if(h===_fpChat.html) return;
   _fpChat.html=h; body.innerHTML=h; _a11yPass();
@@ -27359,6 +27371,111 @@ function _fpTabsRetry(){
   try{ Promise.resolve(P.reset({screen:'tabs'})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
     showToast('The native tab bar is back from the next launch');
+    _fpChatPaint();
+  }, function(e){ showToast('Couldn\u2019t turn it back on \u2014 '+((e && e.message) || 'try again'), 'err'); }); }catch(e){}
+}
+// ── Settings > About > Native Settings (65) ──
+// In the web Settings, whenever the binary has the piece: how it stands, why it is off, and the way back. The switch is
+// the page's own (kt_native_settings_off, _fpSettingsSwitch) and acts at once both ways: switched on from this sheet,
+// the native list comes up behind it and the sheet goes on as any page sheet over it.
+function _fpSetAboutOffered(){ return !!(_fpPlugin() && _fpBinary('settings')); }
+// The reasons that hold whatever the page does come first (the OS, this iPhone's switch, the policy file, a crash
+// verdict, the breaker, the page's own switch, the tab bar), then how it stands in this document.
+function _fpSetState(){
+  var st=_fpChat.st, sc=(st && st.screens) || {}, s=sc.settings || null, d=_fp.off.settings, when=s && s.at ? _fpStoreWhen(s.at) : '';
+  if(sc.tabs && sc.tabs.off==='os') return {line:'Off: needs iOS 26 or later', pill:'Off', os:true,
+    note:'Native Settings needs the iPhone\u2019s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web Settings.'};
+  if(_fpSettingsOff()) return {line:'Off on this iPhone', pill:'Off', note:'Switched off on this iPhone. Turn it on to use the iPhone\u2019s own Settings screen again.'};
+  if(s && s.off==='policy') return {line:'Off by the policy file', pill:'Off', note:'The app\u2019s remote switch has native Settings off for now. It comes back from the next launch after the switch does.'};
+  if(s && s.off==='crash') return {line:'Off: the app closed with it open', pill:'Off',
+    note:'The app closed while native Settings was open'+(when ? ' (found '+when+')' : '')+', so this version of the app shows its web Settings. Nothing was lost.'};
+  if(s && s.off==='breaker') return s.trip==='no-hello'
+    ? {line:'Paused: no hello', pill:'Paused', note:'The page didn\u2019t check in with native Settings in time'+(when ? ' ('+when+')' : '')+', so this version shows the web Settings.'}
+    : {line:'Paused: calls kept failing', pill:'Paused', note:'Calls between the page and native Settings failed several times in a row'+(when ? ' ('+when+')' : '')+', so this version shows the web Settings.'};
+  if(!FP_NATIVE || !FP_SETTINGS || (s && s.off==='page')) return {line:'Off: this version of the page doesn\u2019t use it', pill:'Off',
+    note:'The page the app is running leaves native Settings out, so the app shows its web Settings. A newer page brings it back.'};
+  if(!_fp.tabs.mode || (s && s.off==='needs')) return {line:'Off: the native tab bar is off', pill:'Off', note:'Native Settings needs the iPhone\u2019s own tab bar. It comes back with it.'};
+  if(_fp.shown.settings) return {line:'On \u00b7 the iPhone\u2019s own Settings screen', pill:'On', note:'The iPhone draws Settings and its pages.'};
+  if(d==='present') return {line:'Paused: it couldn\u2019t open \u00b7 back from the next launch', pill:'Paused', note:'The iPhone didn\u2019t open native Settings this time, so the app shows its web Settings until it starts again.'};
+  if(d==='model') return {line:'Paused: it couldn\u2019t be drawn \u00b7 back from the next launch', pill:'Paused', note:'Settings couldn\u2019t be drawn natively this time, so the app shows its web Settings until it starts again.'};
+  if(!_fp.hello) return {line:'Starting\u2026', pill:'Off', note:''};
+  if(!st) return {line:'Checking native Settings\u2026', pill:'Off', note:''};
+  if(s && s.on) return {line:'Back from the next launch', pill:'Off', note:'Native Settings is on again from the next time the app starts.'};
+  return {line:'Not available now \u00b7 the app shows its web Settings', pill:'Off', note:''};
+}
+function _fpSetPill(p){ return _fpTabsPill(p).replace('fp-tabs-pill', 'fp-set-pill'); }
+function _fpSetAboutRow(){
+  if(!_fpSetAboutOffered()) return '';
+  setTimeout(function(){ _fpChatRefresh(false); }, 0);
+  var s=_fpSetState();
+  return '<div class="settings-row" id="fp-set-row" onclick="openNativeSettingsSheet()">'+
+    '<div class="settings-row-ic" style="background:var(--card2);">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
+        '<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>'+
+      '</svg>'+
+    '</div>'+
+    '<div class="settings-row-body"><div class="settings-row-title">Native Settings</div><div class="settings-row-sub" id="fp-set-sub">'+_esc(s.line)+'</div></div>'+
+    _fpSetPill(s.pill)+
+  '</div>';
+}
+function _fpSetPaint(){
+  var sub=document.getElementById('fp-set-sub'), pill=document.getElementById('fp-set-pill'), body=document.getElementById('fpSetBody');
+  if(!sub && !pill && !body) return;
+  var s=_fpSetState();
+  if(sub) sub.textContent=s.line;
+  if(pill) pill.outerHTML=_fpSetPill(s.pill);
+  if(!body) return;
+  var h=_fpSetSheetHTML(); if(h===_fpChat.shtml) return;
+  _fpChat.shtml=h; body.innerHTML=h; _a11yPass();
+}
+// The sheet, as the Native tab bar's: its state, the switch (#fp-set-switch) and Try again (#fp-set-retry, while the
+// shell holds something it can clear), neither below iOS 26; "Check the switches now"; the shell-wide counters.
+function _fpSetSheetHTML(){
+  var st=_fpChat.st, s=_fpSetState(), p=(st && st.screens && st.screens.settings) || null, on=!_fpSettingsOff();
+  var out=_fpStateCard('NATIVE SETTINGS', 'fpSetHead', s);
+  if(!s.os) out+='<div style="height:10px;"></div>'+
+    '<div class="settings-row" id="fp-set-switch" onclick="toggleNativeSettings()">'+
+      '<div class="settings-row-body"><div class="settings-row-title">Native Settings</div><div class="settings-row-sub">'+
+        (on ? 'Uses the iPhone\u2019s own Settings screen whenever it can' : 'Off on this iPhone \u00b7 the app shows its web Settings')+'</div></div>'+
+      _fpSwitchPill(on)+
+    '</div>'+
+    (p && p.canReset ?
+    '<div class="settings-row" id="fp-set-retry" onclick="_fpSetRetry()">'+
+      '<div class="settings-row-body"><div class="settings-row-title">Try native Settings again</div><div class="settings-row-sub">Back from the next launch</div></div>'+
+      '<span class="settings-row-chev">\u203a</span>'+
+    '</div>' : '');
+  return out+_fpPolicyRowHTML()+_fpSafetyHTML();
+}
+function openNativeSettingsSheet(){
+  if(!_fpSetAboutOffered()) return;
+  var existing=document.getElementById('fpSetOverlay'); if(existing) existing.remove();
+  var overlay=document.createElement('div');
+  overlay.id='fpSetOverlay';
+  overlay.className='kt-sheet-overlay';
+  _fpChat.shtml=_fpSetSheetHTML();
+  overlay.innerHTML='<div class="kt-sheet"'+_fpAboutDialog(true, 'fpSetTitle')+' style="padding-top:0;padding-left:0;padding-right:0;">'+
+    '<div class="kt-sheet-head" style="padding:20px 20px 12px;margin-bottom:0;">'+
+      '<div class="kt-sheet-title" id="fpSetTitle" tabindex="-1">Native Settings</div>'+
+      '<button class="kt-sheet-x" onclick="closeNativeSettingsSheet()" aria-label="Close">\u2715</button>'+
+    '</div>'+
+    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">Settings drawn by the iPhone. The app works the same either way: its web Settings shows whenever the native one is off.</div>'+
+    '<div id="fpSetBody">'+_fpChat.shtml+'</div>'+
+  '</div>';
+  document.body.appendChild(overlay);
+  _sheetDrag(overlay, closeNativeSettingsSheet);
+  overlay.addEventListener('click', function(e){ if(e.target===overlay) closeNativeSettingsSheet(); });
+  _a11yPass();
+  _fpAboutFocus(true, 'fpSetTitle');
+  _fpChatRefresh(true);
+}
+function closeNativeSettingsSheet(){ var el=document.getElementById('fpSetOverlay'); if(el) el.remove(); }
+function toggleNativeSettings(){ _fpSettingsSwitch(_fpSettingsOff()); _fpSetPaint(); }
+// "Try native Settings again": the shell clears its verdict, trip or decline (reset), for the next launch.
+function _fpSetRetry(){
+  var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
+  try{ Promise.resolve(P.reset({screen:'settings'})).then(function(st){
+    if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
+    showToast('Native Settings is back from the next launch');
     _fpChatPaint();
   }, function(e){ showToast('Couldn\u2019t turn it back on \u2014 '+((e && e.message) || 'try again'), 'err'); }); }catch(e){}
 }

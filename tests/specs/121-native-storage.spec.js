@@ -397,6 +397,9 @@ serial('the row says how the copy stands now: a wipe this start, an offer waitin
   // A start after an older build, or after a launch with the copy switched off.
   const without = inStep(); without.store.inStep = false;
   without.store.lastHello = { at: NOW, boot: 3, rule: 4, label: 'older build', adopted: { 'older build': ['kt_bw', 'kt_last_open'] }, wouldRepair: [] };
+  // The same start when all it found was the app's own bookkeeping (the visit's stamp, a log): no news for the owner.
+  const booksOnly = JSON.parse(JSON.stringify(without)); booksOnly.store.lastHello.adopted = { 'older build': ['kt_coach_card_2026-10-01', 'kt_last_open'], wiped: [] };
+  const booksTwo = JSON.parse(JSON.stringify(without)); booksTwo.store.lastHello.adopted = { 'older build': ['kt_last_open'], other: ['kt_theme'] };
   const switchedOff = inStep(); switchedOff.facade = 'off'; switchedOff.why = 'Storage\'s Native copy switch is off'; switchedOff.deviceSwitchOn = false;
   const closed = inStep(); delete closed.store; closed.facade = 'off'; closed.storeClosedWhy = 'crash marker: the app closed during a native copy save';
   const unreadable = inStep(); unreadable.store = { state: 'unreadable', why: 'file is not a database', counts: { counts: {} } };
@@ -405,10 +408,12 @@ serial('the row says how the copy stands now: a wipe this start, an offer waitin
   offAfterWipe.store.lastHello = { at: NOW - 86400000, boot: 2, rule: 3, label: 'wiped', adopted: {}, wouldRepair: [] };
   const app = await boot({ native: true, shell: 'none', init: init({ status: offerWaits, flag: FLAG }) });
   try {
-    const lines = await ev(app, (all) => all.map((st) => _fpStoreLine(st)), [wipedNow, offerWaits, without, switchedOff, closed, unreadable, offAfterWipe]);
+    const lines = await ev(app, (all) => all.map((st) => _fpStoreLine(st)), [wipedNow, offerWaits, without, switchedOff, closed, unreadable, offAfterWipe, booksOnly, booksTwo]);
     assert(lines[0] === 'This iPhone’s data was wiped · the copy kept 73 items', 'the wiped start: ' + lines[0]);
     assert(lines[1] === 'In step · 24 items · 176 KB', 'an offer waiting does not take the row over: ' + lines[1]);
     assert(lines[2] === 'In step · caught up with changes made without it · 24 items · 176 KB', 'rule 4: ' + lines[2]);
+    assert(lines[7] === 'In step · 24 items · 176 KB', 'rule 4, its own bookkeeping alone: ' + lines[7]);
+    assert(lines[8] === lines[2], 'rule 4, one of the owner\'s among them: ' + lines[8]);
     assert(lines[3] === 'Off · switched off on this iPhone', 'the switch: ' + lines[3]);
     assert(lines[4] === 'Off this launch · paused after the app closed during a save', 'a crash verdict: ' + lines[4]);
     assert(/^Off · the copy can’t be read/.test(lines[5]), 'an unreadable store: ' + lines[5]);
