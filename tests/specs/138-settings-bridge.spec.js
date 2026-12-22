@@ -10,7 +10,8 @@
 //   every case is sampled as it is painted, and compared with the shell's side after each step; each web row opened and
 //   closed (one sheets true, one false), each way out of a sheet to another tab, the switches and a reload under it.
 // - What changes without a render reaches the model once and only on its tab; the places the page asks for (routes); the
-//   two texts of the web Settings that build 65 changed. (Its own About row and sheet: spec 127.)
+//   two texts of the web Settings that build 65 changed; the key and a backup's text in no answer, model or log. (Its own
+//   About row and sheet: spec 127.)
 const { boot, assert, run } = require('../lib/harness');
 const S = require('../lib/settings-states');
 
@@ -569,6 +570,7 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
   await dev('settings/chat-sheet', { left: ['fpChatOverlay'], visit: true });
+  await dev('settings/native-sheet', { left: ['fpSetOverlay'], visit: true });
 });
 
 // ── The web Settings' own words ──
@@ -592,4 +594,29 @@ serial('Start a new programme? says the chat is cleared, with a programme and wi
       } finally { await app.close(); }
     }
   }
+});
+
+serial('the key and a backup\'s text go through the bridge and nowhere else: in no answer, model, log or call to the shell, taken, refused, or with the page\'s own work throwing words that quote them', async () => {
+  const CANARY = 'sk-ant-api03-canary-138-abcdef', WORDS = 'canary words of a backup 138';
+  const app = await onSettings('everyday', { seed: { kt_apikey: '' }, init: `window.__con = []; ['log','warn','error','info'].forEach((k) => { const was = console[k]; console[k] = function () { try { __con.push([].slice.call(arguments).map(String).join(' ')); } catch (e) {} return was.apply(console, arguments); }; });` });
+  try {
+    const r = await ev(app, async ({ CANARY, WORDS }) => {
+      const out = { answers: [] }, ask = async (n, a) => { out.answers.push([n, await FPScreens.call(n, a)]); await __w(40); };
+      localStorage.removeItem('kt_apikey'); render(); await __w(40);
+      await ask('settings.setKey', { secret: 'not a key ' + CANARY });
+      const take = window._keyTake; window._keyTake = (k) => { throw new Error('cannot keep ' + k); };
+      await ask('settings.setKey', { secret: CANARY }); window._keyTake = take;
+      const imp = window._importText; window._importText = (t) => { throw new Error('cannot read ' + t); };
+      await ask('settings.restore', { text: '{"kt_name":"' + WORDS + '"}' }); window._importText = imp;
+      await ask('settings.restore', { text: WORDS });
+      await ask('settings.setKey', { secret: CANARY }); await __w(100);
+      out.stored = localStorage.getItem('kt_apikey') === CANARY; render(); await __w(40);
+      const heard = [JSON.stringify(out.answers), JSON.stringify(__fpShell.calls), JSON.stringify(__fpShell.sent.map((x) => x[2])), localStorage.getItem('kt_err_log'), localStorage.getItem('kt_wch_log'), __con.join('\n'), document.body.textContent.slice(0, 200000)];
+      out.leak = heard.map((t, i) => [i, String(t).indexOf('canary') >= 0]).filter((x) => x[1]).map((x) => x[0]);
+      out.log = (JSON.parse(localStorage.getItem('kt_err_log') || '[]')).map((e) => e.m);
+      return out;
+    }, { CANARY, WORDS });
+    assert(r.stored && !r.leak.length, 'the key is kept and nothing repeats it or the backup: ' + J([r.stored, r.leak, r.answers.map((a) => [a[0], a[1].ok, a[1].error])]));
+    assert(r.log.filter((m) => /^settings: /.test(m)).length === 2, 'the two failures are logged by the row\'s name: ' + J(r.log));
+  } finally { await app.close(); }
 });
