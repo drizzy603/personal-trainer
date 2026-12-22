@@ -76,6 +76,11 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
   classic        the tab bar's device switch off (`setSwitch`: a page event, the scene falls back now), a launch on the
                  classic root ({kind: classic}, the chat in the overlay, every tab-root step an error event), the switch
                  on again and the tab root back at the next launch
+  settings       the Settings tab's three steps. While the tab is the page's (a page that does not name `settings`, or the
+                 piece off) each is an error event that does nothing. While it is native: each an error from another tab;
+                 the name card opens its page and `settings.back` closes it, a row no model has is an error, a row of the
+                 page's opens its sheet as a visit (the bar down, the web view above the list, the steps errors under it)
+                 and its close ends it, and `settings.retap` from an open page is back at the list
   typeKey        the connect screen (the probe's key taken away inside the page): with the programme set aside the same
                  way, the starter link pressed (coachHome.openStarter: the starter over Log, announced) and the programme
                  put back; then `type` before the field holds the keys (an error event, nothing typed), `nativeFocus`,
@@ -289,6 +294,15 @@ SHELL = {'bound': oneof(True), 'phase': 'str', 'boot': 'str|null', 'pageBuild': 
          'leftWindow': 'int', 'leftWindowAny': 'int', 'gate': ['str'], 'status': 'dict', 'root': root_ok}
 INPUT = {'kind': oneof('composer', 'key'), 'focused': 'bool', 'hasText': 'bool', 'inWindow': 'bool', 'field': 'str',
          'a11yOn': 'bool', 'a11yLabel': 'str|null'}
+# the native Settings (build 65): ids, kinds and titles, never a value (the owner's words) nor the name card's title
+def settings_rows_ok(v):
+    if type(v) is not list:
+        return 'list expected'
+    bad = [x for x in v if type(x) is not dict or set(x) != {'id', 'kind', 'title'} or any(type(y) is not str for y in x.values())]
+    return 'rows are {id, kind, title} alone: %s' % json.dumps(bad)[:200] if bad else None
+
+
+SETTINGS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': ['str'], 'rows': settings_rows_ok, 'rev': 'int|null'}
 PAGE = {
     'vis': 'str', 'visEvents': 'list|null', 'flag': 'dict|null', 'active': 'str|null', 'scrollY': 'num', 'innerHeight': 'num',
     'fp': {'hello': 'dict|null', 'shown': 'dict|null', 'covered': 'bool', 'v': 'int', 'boot': 'str|null'},
@@ -301,7 +315,7 @@ PAGE = {
 # the pids of the page's WebContent and Networking processes (SPI getters; null for none)
 PROCS = {'web': 'int|null', 'net': 'int|null'}
 STATE = {'label': 'any', 'page': PAGE, 'shell': SHELL, 'keyboard': 'list', 'firstResponder': 'str', 'webResponder': 'bool',
-         'webScrollY': 'num', 'input': maybe(INPUT), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
+         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
          'keyWindow': 'str', 'procs': PROCS}
 
 
@@ -341,7 +355,7 @@ def screen_changed_ok(e):
     p = shape(e, {'by': oneof('root', 'screens'), 'seq': 'int|null', 'why': 'str', 'target': oneof('web', 'native', 'none'),
                   'rootSeq': 'int|null', 'selected': 'str|null', 'coachMode': 'str|null'})
     if not p and e['by'] == 'root':
-        p = shape(e, {'why': oneof('run', 'hold', 'mode', 'fallback')})
+        p = shape(e, {'why': oneof('run', 'hold', 'mode', 'visit', 'fallback')})
         if not p and e['why'] == 'run' and type(e['seq']) is not int:
             p.append('.seq: a run\'s own screen change names its run')
         if not p and e['why'] in ('mode', 'fallback') and e['seq'] is not None:
@@ -392,6 +406,10 @@ EVENTS = {
     'draft': _all(lambda e: '; '.join(shape(e, {'length': 'int|null'})) or None, _only('length')),
     'nativeFocus': {'ok': 'bool', 'kind': 'str|null', 'field': 'str|null'},
     'resign': {'ok': 'bool'},
+    'settings.press': _all(_alt({'ok': oneof(True), 'id': 'str', 'kind': 'str', 'length': 'int|null'}, {'ok': oneof(False), 'error': 'str'}),
+                           _only('ok', 'id', 'kind', 'length', 'error')),      # a value's length, never the value
+    'settings.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
+    'settings.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
     'openURL': _alt({'ran': oneof(True), 'url': 'str', 'opened': 'bool'}, {'ran': 'bool', 'error': 'str'}),
     'openURLOnActive': _alt({'url': 'str', 'fired': oneof(True), 'opened': 'bool'}, {'ran': 'bool', 'url': 'str', 'armed': oneof(True)},
                             ok=lambda e: 'fired' in e),
@@ -970,6 +988,56 @@ def scen_pressHub(c):
     c.check(s, 'the page took coachHome.openChat once and the chat is pushed over the hub (host stack)', len(oc) == 1
             and oc[0].get('outcome') == 'done' and chat(ch).get('host') == 'stack' and (root(ch).get('coach') or {}).get('depth') == 2,
             {'openChat': oc, 'chat': short(chat(ch), ('host', 'presented')), 'coach': root(ch).get('coach')})
+
+
+def scen_settings(c):
+    s = 'settings'
+    steps = [step('settings.press', id='name'), step('settings.back'), step('settings.retap')]
+    ev = c.launch(s, 'settings', [[wait(1200), step('tapTab', tab='log'), step('waitTab', tab='log', ms=3000), wait(400), *steps,
+                                   step('tapTab', tab='settings'), step('waitTab', tab='settings', ms=3000), wait(900), state('list'), DONE]])
+    names = ('settings.press', 'settings.back', 'settings.retap')
+    st = ev.state('list')
+    se = (st or {}).get('settings') or {}
+    native = se.get('mode') == 'native'
+    c.rep.fact(s, 'the Settings tab is %s, %d rows' % ('native' if native else "the page's", len(se.get('rows') or [])))
+    want = 'Settings is not on screen: log' if native else 'no native Settings'
+    errs = [first(ev, n) for n in names]
+    c.check(s, 'the three steps while the owner sees no native list (%s): error events, nothing done' % want,
+            all(e.get('ok') is False and str(e.get('error', '')).startswith(want) for e in errs)
+            and not [r for r in intents(ev) if str(r.get('name', '')).startswith('settings.') and r.get('name') != 'settings.snapshot'], errs)
+    c.check(s, 'the state says whose the tab is, as the root does, with no visit and no page open',
+            se.get('mode') == (root(st).get('settings') or {}).get('mode') and se.get('visit') is False and se.get('path') == [], se)
+    if not native:
+        return
+    c.check(s, 'the native list has the name card and rows of the page\'s own (kind web)',
+            {'nav', 'web'} <= {r.get('kind') for r in se.get('rows') or []}, se.get('rows'))
+    card = next((r['id'] for r in se.get('rows') or [] if r.get('title') == '(the name card)'), 'name')
+    sheet = next((r['id'] for r in se.get('rows') or [] if r.get('kind') == 'web'), '')
+    ev = c.launch(s, 'settingsNative', [[wait(1200), step('tapTab', tab='settings'), step('waitTab', tab='settings', ms=3000), wait(900),
+                                         step('settings.press', id='no.such.row'), step('settings.press', id=card), wait(1200), state('page'),
+                                         step('settings.back'), wait(1200), state('back'),
+                                         step('settings.press', id=card), wait(1200), step('settings.retap'), wait(1200), state('retapped'),
+                                         step('settings.press', id=sheet), wait(1500), state('visit'), *steps[1:],
+                                         js('close', "document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true})); return true;"),
+                                         wait(1500), state('closed'), DONE]])
+    def se_(n):
+        return (ev.state(n) or {}).get('settings') or {}
+    c.check(s, 'a row no model has: an error event', str(first(ev, 'settings.press', id='no.such.row').get('error', '')).startswith('no row'),
+            first(ev, 'settings.press', id='no.such.row'))
+    c.check(s, 'the name card opens its page; settings.back closes it', len(se_('page').get('path') or []) == 1 and se_('back').get('path') == [],
+            [se_('page').get('path'), se_('back').get('path')])
+    c.check(s, 'settings.retap from an open page: back at the list, the tab tapped once', se_('retapped').get('path') == []
+            and first(ev, 'settings.retap').get('ok') is True, [se_('retapped').get('path'), first(ev, 'settings.retap')])
+    v, b = ev.state('visit'), root(ev.state('visit'))
+    c.check(s, 'a row of the page\'s: its sheet over the native list (a visit), the bar down, the web view shown', se_('visit').get('visit') is True
+            and (b.get('bar') or {}).get('hidden') is True and (b.get('web') or {}).get('hidden') is False and (page(v).get('sheetsOpen') or 0) >= 1,
+            {'settings': short(se_('visit'), ('mode', 'visit', 'path')), 'bar': (b.get('bar') or {}).get('hidden'), 'web': b.get('web')})
+    under = [e for n in names[1:] for e in ev.all(n)[-1:]]
+    c.check(s, 'the steps under it: error events', all(str(e.get('error', '')).startswith('Settings is covered') for e in under), under)
+    d = root(ev.state('closed'))
+    c.check(s, 'the sheet closed: the visit over, the bar back, the page hidden again', se_('closed').get('visit') is False
+            and (d.get('bar') or {}).get('hidden') is False and (d.get('web') or {}).get('hidden') is True,
+            {'settings': short(se_('closed'), ('mode', 'visit')), 'bar': (d.get('bar') or {}).get('hidden'), 'web': d.get('web')})
 
 
 def scen_navPop(c):
@@ -1646,7 +1714,7 @@ def scen_restore(c):
 
 
 ORDER = ['tapTab', 'retapTab', 'stray', 'waitTab', 'pageEvents', 'pressHub', 'navPop', 'back', 'setup', 'edgeBack', 'waitCoach', 'typeComposer',
-         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'typeKey']
+         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'typeKey']
 
 
 # ── the run's own checks ─────────────────────────────────────────────────────────────────────────────────────────────

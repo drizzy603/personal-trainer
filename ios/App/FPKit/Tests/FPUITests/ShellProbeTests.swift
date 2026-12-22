@@ -193,6 +193,38 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(r.runs.map(\.source), [.tap])
     }
 
+    /// The settings steps act only where the owner sees the native list, and the report names rows by id, kind and title,
+    /// never by a value or the owner's name.
+    func testTheSettingsStepsAndTheirReport() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        defer { r.letGo() }
+        let store = SettingsStore()
+        func check(_ asking: Bool = false) -> String? { ShellProbe.settingsCheck(r.root, confirmOpen: asking) }
+        XCTAssertEqual(check(), "no native Settings: the tab is the page's")
+        r.root.setSettings(content: r.settings)
+        r.root.setSettingsMode(.native)
+        XCTAssertEqual(check(), "Settings is not on screen: log is selected")
+        r.tap("settings")
+        XCTAssertNil(check())
+        XCTAssertEqual(check(true), "Settings is covered: the shell's question is open")
+        r.root.setSheets(open: true)
+        XCTAssertEqual(check(), "Settings is covered: a sheet of the page is open")
+        XCTAssertEqual(ShellProbe.settingsReport(r.root, store)["visit"] as? Bool, true)
+        r.root.setSheets(open: false)
+
+        store.apply(try SettingsModel.decode(json: #"{"v":1,"rev":3,"boot":"b","sections":[{"id":"a","rows":[{"id":"name","kind":"nav","title":"Roberta Canary","avatar":"R","sub":"Canary","page":"name"},{"id":"about.build","kind":"info","title":"Build","value":"Canary"}]}]}"#))
+        let report = ShellProbe.settingsReport(r.root, store)
+        XCTAssertEqual(report["mode"] as? String, "native")
+        XCTAssertEqual(report["rev"] as? Int, 3)
+        XCTAssertEqual(report["path"] as? [String], [])
+        XCTAssertEqual(report["rows"] as? [[String: String]], [["id": "name", "kind": "nav", "title": "(the name card)"],
+                                                                ["id": "about.build", "kind": "info", "title": "Build"]])
+        XCTAssertFalse(String(describing: report).contains("Canary"))
+        r.root.fallBack(why: .page, at: Date())
+        XCTAssertEqual(check(), "no native Settings: the tab root fell back")
+    }
+
     /// `press {where: hub}` presses only a hub the owner sees (the H11 review, uikit lens): the Coach tab NATIVE and
     /// selected, not held blank, the hub the stack's top (not under the pushed chat), shown. Each other case says why.
     func testTheHubIsPressedOnlyWhileTheOwnerSeesIt() throws {
