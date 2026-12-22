@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-96"/>
+<meta name="build" content="20261222-97"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -11384,8 +11384,10 @@ function paintRunner(){
 // and when a typed load adds or takes a line. Under Larger Text the big things give way, then the small text (the CSS at
 // .kt-r-scroll). Then, at every text size, the list of sets done scrolls in its place, as long as one set of it shows,
 // and before the first set the face may reach into the card's bottom padding; what still does not fit scrolls between the
-// first line and the face's main action. A face that fits is left as painted.
-var _runnerDeep=false;
+// first line and the face's main action. A face that fits is left as painted. One set, one shape: what a set's face was given
+// it keeps until the set is logged, or a load stepped past the offer to try more (its line goes) would move + from under
+// the finger, and the next tap would close the card.
+var _runnerDeep=false, _runnerKept={};
 function _runnerFit(){
   var card=document.querySelector('#runner-root .kt-r-card[onclick]'); if(!card) return;
   var low=1/(parseFloat(document.documentElement.getAttribute('data-dyn-type'))||1);
@@ -11393,7 +11395,9 @@ function _runnerFit(){
   var ed=(document.getElementById('kt-edit-w')||{}).parentNode, sets=card.querySelector('.kt-eng .kt-ledger,.kt-rest .kt-ledger'), was=_runnerScroller(card), at=was ? was.scrollTop : 0;
   var nums=[].slice.call(card.querySelectorAll('.kt-step-input')), first=[].slice.call(card.querySelectorAll('.kt-r-card-meta'));
   var wide=function(e){ return e.scrollWidth>e.clientWidth; }, tall=function(){ return !!sc && sc.scrollHeight>sc.clientHeight+1; };
-  var give=function(v, over){ card.style.removeProperty(v); for(var k=1; k>low && over(); card.style.setProperty(v, k)) k=Math.max(low, k-.05); };
+  var give=function(v, over, from){ var k=from||1; if(k<1) card.style.setProperty(v, k); else card.style.removeProperty(v); for(; k>low && over(); card.style.setProperty(v, k)) k=Math.max(low, k-.05); return k; };
+  var key=[runnerSession && runnerSession.startedAt, runnerExIdx, (_runnerEx()||{}).name, face ? face.classList[0] : '', sets ? sets.children.length : 0, low, card.clientHeight].join('|');
+  var kept=_runnerKept.key===key ? _runnerKept : {}, small;
   // Enough without .over? With sets done: their list in its place, scrolling by itself (a row under edit must stand whole
   // in it). Before the first one the face may use the card's own bottom padding (a two-line warm-up and a TRY line).
   var stands=function(){
@@ -11406,14 +11410,15 @@ function _runnerFit(){
   nums.forEach(function(e){ e.style.fontSize=''; });
   card.classList.remove('tight'); card.style.removeProperty('--r-small');
   if(face){ foot.classList.remove('more'); face.classList.add('over'); if(sets) sets.classList.remove('more'); }
-  give('--r-big', function(){ return tall() || nums.some(wide); });
-  give('--r-small', tall);
+  var big=give('--r-big', function(){ return tall() || nums.some(wide); }, kept.big);
+  small=give('--r-small', tall, kept.small);
   var over=tall() && !stands();
   if(over && !sc.classList.contains('kt-r-idle')){
     card.classList.add('tight');
-    if(!tall()) give('--r-small', tall);
+    if(!tall()) small=give('--r-small', tall, kept.small);
     over=tall() && !stands();
   }
+  if(kept.deep) over=true;
   // The first line: to a tenth under the standard size, and measured to a fraction of a pixel (its dots come at less than
   // one, in WebKit at none at all: they stay only where the text is really too long).
   var cut=function(e){ var g=document.createRange(); e.style.textOverflow='clip'; g.selectNodeContents(e); return g.getBoundingClientRect().width>e.getBoundingClientRect().width+.05; };
@@ -11425,7 +11430,8 @@ function _runnerFit(){
     if(sets) sets.classList.toggle('more', !over && sets.scrollHeight>sets.clientHeight+4);   // a row's own EDIT reaches 2px under it
     if(!ed){   // a row just opened stays where it was tapped
       face.classList.remove('deep'); if(over) sc.scrollTop=0;
-      _runnerDeep=over && !!steps && steps.getBoundingClientRect().bottom>sc.getBoundingClientRect().bottom+1;
+      _runnerDeep=kept.key ? kept.deep : over && !!steps && steps.getBoundingClientRect().bottom>sc.getBoundingClientRect().bottom+1;
+      _runnerKept={key:key, big:big, small:small, deep:_runnerDeep};
     }
     face.classList.toggle('deep', over && _runnerDeep);
     var now=_runnerScroller(card);
