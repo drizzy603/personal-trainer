@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-32"/>
+<meta name="build" content="20261222-33"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6139,7 +6139,7 @@ function renderHealthQuickLog(compact){
   return '<div class="kt-hk-card" style="background:var(--card);border:1px solid var(--accent-soft);border-radius:18px;padding:18px 20px;margin-bottom:'+mb+';">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'+
       '<div class="kt-hk-eyebrow" style="font-family:\'JetBrains Mono\',monospace;font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--accent-ink);">APPLE WATCH · '+_esc(timeLabel)+'</div>'+
-      '<button onclick="dismissPendingHealthRun()" style="background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:10px;margin:-10px;line-height:1;font-family:inherit;-webkit-tap-highlight-color:transparent;">✕</button>'+
+      '<button onclick="dismissPendingHealthRun()" aria-label="Dismiss" style="background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:10px;margin:-10px;line-height:1;font-family:inherit;-webkit-tap-highlight-color:transparent;">✕</button>'+
     '</div>'+
     '<div style="'+hlSize+'font-weight:800;color:var(--text);margin-bottom:4px;">'+_esc(headline)+'</div>'+
     '<div style="font-family:\'JetBrains Mono\',monospace;font-size:'+metaSize+';color:var(--muted);margin-bottom:16px;">'+_esc(meta)+'</div>'+
@@ -7127,7 +7127,8 @@ function _computeTodayActivity(){
     return {type:'run', dayName:'Run', weekday:weekday,
       km: kmVal,
       hr: run && run.hr ? run.hr : 0,
-      note: run && run.note ? run.note : ''};
+      note: run && run.note ? run.note : '',
+      runType: run && run.type ? run.type : ''};
   }
   // Sport day — Cycling / Pickleball / etc.
   var wd = getWkData();
@@ -7192,7 +7193,7 @@ function _coachCardFor(act){
   if(act.type==='lift'){
     var m=(act.exercises||[]).filter(function(e,i){ return e && (i===0 || e.isMain); });
     k+='/'+currentWeek+'/'+(m.length?m.map(function(e){ return [e.name, e.weights?e.weights.join(','):e.weight, e.sets, e.reps, e.rpe].join('|'); }).join(';'):'empty');
-  } else if(act.type==='run') k+='/'+currentWeek+'/'+act.km+'/'+act.hr;
+  } else if(act.type==='run') k+='/'+currentWeek+'/'+act.km+'/'+act.hr+(_runKind(act.runType)==='easy' ? '' : '/'+act.runType);
   return k;
 }
 function loadCachedCoachCard(){
@@ -7274,6 +7275,12 @@ function fallbackCoachCard(activity){
     return {message: msg, actions: [{label:'Got it', primary:false},{label:'Adjust target', primary:true}]};
   }
   if(activity.type === 'run'){
+    var _rk = _runKind(activity.runType);
+    if(_rk !== 'easy') return {message: _runTodayLine(activity.runType, activity.km)+(
+        _rk==='tempo' ? ' Warm up first, then settle into a pace you can hold.' :
+        _rk==='intervals' ? ' Warm up first, and jog between the fast parts.' :
+        _rk==='long' ? ' Keep it easy enough to talk.' : ''),
+      actions: [{label:'Got it', primary:false},{label:'See pace', primary:true}]};
     return {message: 'Easy aerobic only today. Cap HR at ' + (activity.hr || 150) + ' bpm — if your nose can\'t breathe through it, slow down.',
       actions: [{label:'Got it', primary:false},{label:'See pace', primary:true}]};
   }
@@ -7483,19 +7490,21 @@ function _todaysLogLine(act, log){
   } else if(parseInt(log.duration)>0) said = parseInt(log.duration)+' min logged';
   return said+'. Nothing left to do today but recover.';
 }
+// The meta line over every sub-tab of Log: the day, and where the programme stands.
+function _weekMeta(){
+  return ['SUN','MON','TUE','WED','THU','FRI','SAT'][new Date().getDay()]+' · '+
+    (!hasCustomRoutine() ? 'WK 01' : !_programmeStarted() ? 'STARTS MON' : 'WK '+String(currentWeek).padStart(2,'0')+' / '+getTotalWeeks());
+}
 function renderTodayEditorial(){
-  var cr = getCustomRoutine();
   var firstName = getUserFirstName();
   // Avatar shows the user's initial when a name is set; otherwise the routine's
   // first character, falling back to a neutral glyph.
   var avatarSeed = firstName || '?';
   var initial = _initialOf(avatarSeed);
-  var totalWks = getTotalWeeks();
   var act = getTodayActivity();
 
   var meta = '<div class="kt-meta-row">'+
-    '<div class="kt-meta-label">'+act.weekday+' · '+
-      (act.preStart ? 'STARTS MON' : 'WK '+String(currentWeek).padStart(2,'0')+' / '+totalWks)+'</div>'+
+    '<div class="kt-meta-label">'+_weekMeta()+'</div>'+
     '<div style="display:flex;align-items:center;gap:10px;">'+
       '<button onclick="switchTab(\'settings\');setTimeout(function(){var el=document.getElementById(\'settings-workout-group\');if(el)el.scrollIntoView({behavior:\'smooth\',block:\'start\'});},120);" style="background:none;border:none;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.04em;-webkit-tap-highlight-color:transparent;padding:0;">Edit split →</button>'+
       '<div class="kt-meta-ava">'+initial+'</div>'+
@@ -7513,6 +7522,10 @@ function renderTodayEditorial(){
   // — "Today is pull day." over a finished workout read like a nag.
   var _doneRec = (act.type === 'lift') ? getSessions().find(function(s){ return s.date === _todayKey() && s.type === act.dayName; }) : null;
   var _doneLog = _todaysLog(act);
+  // A scheduled sport day goes to that sport's own tab (as the widget's Start link
+  // does), not to the + tab's 'Not on the plan?' flow.
+  var _spTab = act.type==='sport' && _isSportTab(act.sportType) ? String(act.sportType) : 'sport';
+  var _spLabel = _spTab==='sport' ? '+ tab' : _esc(_logTabLabel(_spTab))+' tab';
   if(_doneRec){
     var _dl=(_dayLabel(act.dayName)||'');
     line1 = _dl.charAt(0).toUpperCase()+_dl.slice(1).toLowerCase()+' day,';
@@ -7571,7 +7584,7 @@ function renderTodayEditorial(){
     line1 = act.dayName+(_doneLog ? ',' : '');   // the hero escapes line1 and line2 itself
     line2 = _doneLog ? 'done.' : 'today.';
     line2Class = 'accent';
-    body = _doneLog ? _todaysLogLine(act, _doneLog) : 'No lifts scheduled — log it from the + tab.';
+    body = _doneLog ? _todaysLogLine(act, _doneLog) : 'No lifts scheduled — log it from the '+_spLabel+'.';
   } else if(act.preStart){
     var _ps = _preStartInfo();
     line1 = 'Week 1 starts';
@@ -7731,13 +7744,10 @@ function renderTodayEditorial(){
       '<div class="kt-cta-arrow">→</div>'+
       '</button>';
   } else if(act.type === 'sport'){
-    // A scheduled sport day goes to that sport's own tab (as the widget's Start link
-    // does), not to the + tab's 'Not on the plan?' flow.
-    var _spTab = _isSportTab(act.sportType) ? String(act.sportType) : 'sport';
     cta = '<button class="kt-cta" onclick="switchLogSub(\''+_esc(_spTab)+'\')">'+
       '<div style="text-align:left;">'+
         '<div class="kt-cta-label">GO TO</div>'+
-        '<div class="kt-cta-title">'+(_spTab==='sport' ? '+ tab' : _esc(_logTabLabel(_spTab))+' tab')+'</div>'+
+        '<div class="kt-cta-title">'+_spLabel+'</div>'+
       '</div>'+
       '<div class="kt-cta-arrow">→</div>'+
       '</button>';
@@ -8805,12 +8815,28 @@ function _runTypeLabel(t){
     long:'Long run', race:'Race effort', Z2:'Zone-2'
   })[t] || 'Run';
 }
+// A planned run's type is the coach's own word (the schema suggests easy / Z2 / tempo / intervals / race
+// effort, the case and "run" are its choice): the kind the page knows, '' for any other word. No type is easy.
+function _runKind(t){
+  var k=String(t||'').trim().toLowerCase().replace(/[\s_-]+/g,' ').replace(/ (run|runs|effort)$/,'');
+  return ({'':'easy', easy:'easy', 'easy aerobic':'easy', tempo:'tempo', interval:'intervals', intervals:'intervals', long:'long', race:'race', z2:'Z2', 'zone 2':'Z2'})[k] || '';
+}
+function _runPlanName(t){
+  var k=_runKind(t);
+  if(k) return _runTypeLabel(k);
+  var w=String(t).trim();
+  return w.charAt(0).toUpperCase()+w.slice(1);
+}
+// "Tempo run today, 6 km." (km 0: no distance planned)
+function _runTodayLine(t, km){
+  return _runPlanName(t)+' today'+(km>0 ? ', '+fmtD(km)+(_runKind(t)==='intervals' ? ' in all' : '') : '')+'.';
+}
 var RUN_TYPES=['easy','tempo','long','intervals','race'];   // the editor's choices; a run's own other type is kept
 function renderRunTargetsList(){
   var runs = getThisWeekRuns();
   if(!runs.length) return '';
   var rows = runs.map(function(r){
-    var typeName = _runTypeLabel(r.type);
+    var typeName = _esc(_runPlanName(r.type));   // as the hero over it names it
     var rightTop = r.km > 0 ? fmtD(r.km) : '—';
     var rightBot = r.hr > 0 ? 'HR &lt;'+r.hr : '';
     var note = r.note ? '<div class="kt-run-note">'+_esc(r.note)+'</div>' : '';
@@ -8907,7 +8933,7 @@ function saveInlineRun(){
   var dist = parseFloat(runLogDraft.dist);
   var time = (runLogDraft.time||'').trim();
   if(!(dist > 0) || !time){
-    showToast('Enter distance and time');
+    showToast('Enter distance and time','err');
     return;
   }
   var _norm=_normRunTime(time);
@@ -9258,11 +9284,14 @@ function renderRunReview(km, time, excludeId){
       : '<span class="kt-mono" style="font-size:11px;color:var(--muted);">'+_fmtRunSecs(secs)+' · +'+(secs-bestSecs)+'S VS BEST</span>';
     // In the owner's unit: a 10 mi run read 'VS RECENT 16KS' among mile figures.
     var distLbl=d>=2.5 ? (_uD()==='mi' ? Math.round(dDisp(d))+' mi' : Math.round(d)+'Ks') : 'runs';
+    // The run's own day: one logged for an earlier date is not today's.
+    var _own=excludeId!=null ? getRuns().find(function(r){ return r.id===excludeId; }) : null;
+    var _ownDay=_own && _own.date && _own.date!==todayISO() ? _calDayName(_own.date) : 'Today';
     out+='<div style="margin:14px 0 4px;">'+
       '<div class="kt-ledger-hd"><span class="l">VS RECENT '+distLbl.toUpperCase()+'</span></div>'+
       rows+
       '<div style="display:flex;align-items:center;justify-content:space-between;height:42px;">'+
-        '<span style="font-size:13.5px;font-weight:700;">Today</span>'+todayRight+
+        '<span style="font-size:13.5px;font-weight:700;">'+_esc(_ownDay)+'</span>'+todayRight+
       '</div>'+
     '</div>';
   }
@@ -9312,17 +9341,13 @@ function renderRunGoalLine(){
 function renderRunSegment(){
   var cr = getCustomRoutine();
   var firstName = getUserFirstName();
-  var totalWks = getTotalWeeks();
-  var todayDow = (new Date().getDay()+6)%7;
-  var weekday = ['MON','TUE','WED','THU','FRI','SAT','SUN'][todayDow];
   var deload = isDeloadWeek();
   var focus = getRunFocus();
   var avatarSeed = firstName || '?';
   var initial = _initialOf(avatarSeed);
 
   var meta = '<div class="kt-meta-row">'+
-    '<div class="kt-meta-label">'+weekday+' · WK '+
-      String(currentWeek).padStart(2,'0')+' / '+totalWks+'</div>'+
+    '<div class="kt-meta-label">'+_weekMeta()+'</div>'+
     '<div class="kt-meta-ava">'+initial+'</div>'+
     '</div>';
 
@@ -9333,23 +9358,26 @@ function renderRunSegment(){
   var line1, line2, line2Class='accent', body;
   var _doneRun = focus && focus.isToday ? _todaysLog({type:'run'}) : null;
   if(_doneRun){
-    line1 = focus.km > 0 ? fmtD(focus.km) : _runTypeLabel(focus.type); line2 = 'done.';
+    line1 = focus.km > 0 ? fmtD(focus.km) : _runPlanName(focus.type); line2 = 'done.';
     body = _todaysLogLine({type:'run'}, _doneRun);
   } else if(focus && focus.isToday){
     if(focus.km > 0){ line1 = fmtD(focus.km); line2 = 'today.'; }
-    else { line1 = 'Easy'; line2 = 'run today.'; }
+    else { var _rn = _runPlanName(focus.type), _rr = / run$/.test(_rn); line1 = _rr ? _rn.slice(0,-4) : _rn; line2 = _rr ? 'run today.' : 'today.'; }
+    var _easy = _runKind(focus.type)==='easy';
     if(deload){
-      body = (focus.hr ? 'HR cap '+focus.hr+' bpm. ' : '') + 'Easy aerobic — deload week, no heroics.';
+      body = (focus.hr ? 'HR cap '+focus.hr+' bpm. ' : '') + (_easy ? 'Easy aerobic — deload week, no heroics.' : _runTodayLine(focus.type, focus.km)+' Deload week, no heroics.');
     } else {
       var bp = [];
       if(focus.hr) bp.push('HR cap '+focus.hr+' bpm.');
-      bp.push(focus.km > 0 ? 'Easy aerobic, nothing brave.' : 'Distance up to you.');
+      if(!_easy) bp.push(_runTodayLine(focus.type, focus.km));
+      else if(focus.km > 0) bp.push('Easy aerobic, nothing brave.');
+      if(!(focus.km > 0)) bp.push('Distance up to you.');
       if(focus.note) bp.push(focus.note);
       body = bp.join(' ');
     }
   } else if(focus){
     if(focus.km > 0){ line1 = fmtD(focus.km); line2 = 'on '+focus.dayName.toLowerCase()+'.'; }
-    else { line1 = 'Easy run'; line2 = focus.dayName.toLowerCase()+'.'; }
+    else { line1 = _runPlanName(focus.type); line2 = focus.dayName.toLowerCase()+'.'; }
     var hrBit = focus.hr ? ' HR cap '+focus.hr+' bpm.' : '';
     body = 'Next run is '+focus.dayName+'.'+hrBit;
   } else if(cr && !_programmeStarted()){
@@ -9362,7 +9390,7 @@ function renderRunSegment(){
     body = cr ? 'No runs scheduled this week. Tap below to log one anyway.' : 'No programme yet — log any run below.';
   }
   var deloadBadge = (deload && focus)
-    ? '<div class="kt-hero-deload">◆ DELOAD WEEK · 60% LOADS</div>'
+    ? '<div class="kt-hero-deload">◆ DELOAD WEEK</div>'   // no loads: they are the lifting's
     : '';
   var hero = '<div class="kt-hero">'+greet+
     '<h1 class="kt-hero-headline">'+_esc(line1)+
@@ -9527,7 +9555,7 @@ function openDeckRunner(overrideType, force){
     sessExs = _todayLiftExercises(overrideType);
     dayName = overrideType;
     if(!sessExs.length){
-      showToast('No '+overrideType+' exercises in your routine','err');
+      showToast('No '+_dayLabel(overrideType)+' exercises in your routine','err');
       return;
     }
   } else {
@@ -13399,7 +13427,7 @@ function _carryTap(btn, sessId){
   var _s0=sessId ? getSessions().filter(function(s){ return s && s.id===sessId; })[0] : null;
   if(sessId && !(_s0 && _carryCandidates(_s0).some(function(k){ return k.slot===d.s && k.name===d.n && k.c===parseInt(d.c,10); }))){
     var r0=btn.closest && btn.closest('.kt-carry-row'); if(r0) r0.remove();
-    showToast('Not carried \u2014 the plan has changed since this workout');
+    showToast('Not carried \u2014 the plan has changed since this workout','err');
     return;
   }
   if(carryForward(d.s, d.n, parseFloat(d.w), parseInt(d.c,10), sessId?'carry:'+sessId:null) && sessId){
@@ -14412,7 +14440,7 @@ function toggleLogTab(id){
   var i = tabs.indexOf(id);
   if(i>=0){ tabs.splice(i,1); }
   else {
-    if(tabs.length>=LOG_TAB_MAX){ showToast('Up to '+LOG_TAB_MAX+' tabs — remove one first'); return; }
+    if(tabs.length>=LOG_TAB_MAX){ showToast('Up to '+LOG_TAB_MAX+' tabs — remove one first','err'); return; }
     tabs.push(id);
   }
   lsSet('kt_log_tabs', tabs);
@@ -14503,7 +14531,6 @@ function renderLog() {
     // setup with copy that matches the user's actual next step.
     var _firstName = getUserFirstName();
     var _av = _initialOf(_firstName);
-    var _weekdayE = ['SUN','MON','TUE','WED','THU','FRI','SAT'][new Date().getDay()];
     var _hasKey = !!getApiKey();
     // With a key, the AI's custom intake stays the headline; without one the
     // built-in starter plan is — nobody dead-ends on a key they don't have.
@@ -14522,7 +14549,7 @@ function renderLog() {
     var _greet = _firstName ? getGreeting()+', '+_esc(_firstName)+'.' : getGreeting()+'.';
     return subBar +
       '<div class="kt-meta-row">'+
-        '<div class="kt-meta-label">'+_weekdayE+' · WK 01</div>'+
+        '<div class="kt-meta-label">'+_weekMeta()+'</div>'+
         '<div class="kt-meta-ava">'+_av+'</div>'+
       '</div>'+
       '<div class="kt-hero">'+
@@ -14983,7 +15010,7 @@ function saveRun() {
   var typeEl=document.getElementById('runType');
   var dist=parseFloat(distEl?distEl.value:0);
   var time=timeEl?timeEl.value.trim():'';
-  if(!dist||!time){showToast('Enter distance and time');return;}
+  if(!dist||!time){showToast('Enter distance and time','err');return;}
   var date=(dateEl&&dateEl.value)||todayISO();
   var note=noteEl?noteEl.value.trim():'';
   var hr=hrEl?parseInt(hrEl.value)||0:0;
@@ -15498,7 +15525,7 @@ function renderRecentSportLogs(){
           '<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+fmtDate(log.date)+(sum?' · '+_esc(sum):'')+'</div>'+
           (log.notes?'<div style="font-size:12px;color:var(--lite);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+_esc(log.notes)+'</div>':'')+
         '</div>'+
-        '<button onclick="deleteSportLog('+log.id+')" style="background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:4px 8px;flex-shrink:0;-webkit-tap-highlight-color:transparent;">✕</button>'+
+        '<button onclick="deleteSportLog('+log.id+')" aria-label="Delete '+_esc(log.type)+'" style="background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:4px 8px;flex-shrink:0;-webkit-tap-highlight-color:transparent;">✕</button>'+
       '</div>';
     }).join('')+
   '</div>';
@@ -15649,15 +15676,10 @@ function renderSportEditorial(){
 
   // Meta row
   var firstNameP = getUserFirstName();
-  var crP = getCustomRoutine();
   var avSeed = firstNameP || '?';
   var avInitial = _initialOf(avSeed);
-  var weekday = ['MON','TUE','WED','THU','FRI','SAT','SUN'][(new Date().getDay()+6)%7];
-  var totalWksP = getTotalWeeks();
   var meta = '<div class="kt-meta-row">'+
-    '<div class="kt-meta-label">'+weekday+' · WK '+
-      String(currentWeek).padStart(2,'0')+' / '+totalWksP+
-    '</div>'+
+    '<div class="kt-meta-label">'+_weekMeta()+'</div>'+
     '<div class="kt-meta-ava">'+avInitial+'</div>'+
     '</div>';
 
@@ -15783,7 +15805,7 @@ function renderSportEditorial(){
           '</div>'+
           '<div class="kt-marquee-right" style="gap:6px;">'+
             '<span style="font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;">'+_esc(when)+'</span>'+
-            '<button onclick="deleteSportLog('+l.id+')" style="background:none;border:none;'+
+            '<button onclick="deleteSportLog('+l.id+')" aria-label="Delete '+_esc(l.type)+'" style="background:none;border:none;'+
               'color:var(--muted);font-size:15px;padding:10px 8px;margin:-8px -4px;cursor:pointer;line-height:1;'+
               '-webkit-tap-highlight-color:transparent;">✕</button>'+
           '</div>'+
@@ -15821,7 +15843,7 @@ function saveSportEditorial(){
   var notes = (d.notes||'').trim();
   var date = (d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) ? d.date : ((document.querySelector('#screen .kt-sport-date')||{}).value || todayISO());   // the day the form shows
   // Require at least duration so we don't write a blank log.
-  if(!dur){ showToast('Enter a duration'); return; }
+  if(!dur){ showToast('Enter a duration','err'); return; }
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }   // as runs: never filed ahead
   var data = {};
   getSportFields(logSportType).forEach(function(f){
@@ -16017,9 +16039,9 @@ function renderSportSection(forcedSportId){
 function fillSportWithAI(){
   var descEl=document.getElementById('spAIDesc');
   var text=descEl?descEl.value.trim():'';
-  if(!text){showToast('Describe your session first');return;}
+  if(!text){showToast('Describe your session first','err');return;}
   var key=getApiKey();
-  if(!key){showToast('Add your API key in Settings first');return;}
+  if(!key){showToast('Add your API key in Settings first','err');return;}
   var btn=document.getElementById('spAIBtn');
   if(btn){btn.disabled=true;btn.textContent='Analysing…';}
   var sport=SPORTS.find(function(s){return s.id===logSportType;})||SPORTS[0];
@@ -16042,7 +16064,7 @@ function fillSportWithAI(){
     var txt=data&&data.content&&data.content[0]?data.content[0].text:'';
     txt=txt.replace(/```json?\s*/gi,'').replace(/```\s*/g,'').trim();
     var parsed;
-    try{parsed=JSON.parse(txt);}catch(e){showToast('Could not parse AI response — fill manually');_refreshSportAIBtn();return;}
+    try{parsed=JSON.parse(txt);}catch(e){showToast('Could not parse AI response — fill manually','err');_refreshSportAIBtn();return;}
     if(parsed.duration!=null){var d=document.getElementById('spDuration');if(d)d.value=parsed.duration;}
     if(parsed.date){var dd=document.getElementById('spDate');if(dd)dd.value=parsed.date;}
     if(parsed.notes){var nn=document.getElementById('spNotes');if(nn)nn.value=parsed.notes;}
@@ -16051,7 +16073,7 @@ function fillSportWithAI(){
     });
     _refreshSportAIBtn();
     showToast('Fields filled — review and log');
-  }).catch(function(){_refreshSportAIBtn();showToast('Request failed — check your connection');});
+  }).catch(function(){_refreshSportAIBtn();showToast('Request failed — check your connection','err');});
 }
 function _refreshSportAIBtn(){
   var btn=document.getElementById('spAIBtn');
@@ -16076,7 +16098,7 @@ function renderData() {
 function saveBodyWeight(){
   var v=parseFloat(document.getElementById('bwVal')?document.getElementById('bwVal').value:0);
   var d=(document.getElementById('bwDate')||{}).value||todayISO();
-  if(!v){showToast('Enter a weight');return;}
+  if(!v){showToast('Enter a weight','err');return;}
   if(d>todayISO()){showToast('Pick today or an earlier date','err');return;}   // a weigh-in ahead read as the current body weight
   v=wStore(v);   // typed in the display unit, stored in lb
   var rec={id:Date.now(),date:d,weight:v};
@@ -16114,7 +16136,7 @@ function saveBWGoal(){
   setBWGoal(v);
   if(v>0 && getBWGoal()!==v) return;   // storage full (lsSet has said so): the box keeps what was typed
   _formFresh(['bwGoalInput']);   // the box shows the goal that was saved
-  showToast(v>0?'Goal set: '+fmtW(v):'Goal cleared');
+  showToast(v>0?'Goal set: '+fmtBW(v):'Goal cleared');
   render();
 }
 function getMeasurements(){return lsGet('kt_measurements')||[];}
@@ -16127,7 +16149,7 @@ function saveMeasurement(){
     var el=document.getElementById(f[0]);var v=el?parseFloat(el.value):0;
     if(v>0){entry[f[1]]=v;hasAny=true;}
   });
-  if(!hasAny){showToast('Enter at least one measurement');return;}
+  if(!hasAny){showToast('Enter at least one measurement','err');return;}
   // Storage full: lsSet's error stands ("Measurements saved" used to replace it) and the fields keep what was typed.
   if(!lsSet('kt_measurements',[entry].concat(getMeasurements()))) return;
   _formFresh(['msDate'].concat(fields.map(function(f){ return f[0]; })));   // as a weigh-in's
@@ -16310,15 +16332,10 @@ function renderSportProgress(){
 // section the same meta-row + greeting rhythm as Workout / Run / +.
 function renderBodyEditorial(){
   var firstName = getUserFirstName();
-  var cr = getCustomRoutine();
   var avSeed = firstName || '?';
   var avInitial = _initialOf(avSeed);
-  var weekday = ['MON','TUE','WED','THU','FRI','SAT','SUN'][(new Date().getDay()+6)%7];
-  var totalWks = getTotalWeeks();
   var meta = '<div class="kt-meta-row">'+
-    '<div class="kt-meta-label">'+weekday+' · WK '+
-      String(currentWeek).padStart(2,'0')+' / '+totalWks+
-    '</div>'+
+    '<div class="kt-meta-label">'+_weekMeta()+'</div>'+
     '<div class="kt-meta-ava">'+avInitial+'</div>'+
     '</div>';
   // Screen D — the statement does the math: current weight + direction in
@@ -24026,9 +24043,9 @@ function _sfRemove(i){
 function _sfAdd(){
   var lblEl=document.getElementById('sfLabel');
   var label=(lblEl&&lblEl.value||'').trim();
-  if(!label){ showToast('Name the field first'); return; }
+  if(!label){ showToast('Name the field first','err'); return; }
   var fields=getSportFields(_sfSport);
-  if(fields.length>=SPORT_FIELD_MAX){ showToast('Field limit reached'); return; }
+  if(fields.length>=SPORT_FIELD_MAX){ showToast('Field limit reached','err'); return; }
   var base='c_'+label.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
   var id=base, n=2;
   while(fields.some(function(f){return f.id===id;})){ id=base+'_'+(n++); }
@@ -24040,7 +24057,7 @@ function _sfAdd(){
   if(_sfType==='select'){
     var opts=((document.getElementById('sfOpts')||{value:''}).value||'')
       .split(',').map(function(o){return o.trim();}).filter(Boolean);
-    if(!opts.length){ showToast('Add at least one option'); return; }
+    if(!opts.length){ showToast('Add at least one option','err'); return; }
     f.opts=opts.slice(0,8);
   }
   _sfMutate(function(fields){ fields.push(f); });

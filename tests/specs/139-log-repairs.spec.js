@@ -7,6 +7,14 @@
 //   after midnight); a form that was saved starts fresh.
 // - 3: today's finished workout deleted or moved gives START back without a relaunch.
 // - 4: a run or activity day already logged says done, on Log > Workout and on Log > Run.
+// - 5: a planned run is called what it is: tempo, intervals, long, any other type; easy only when it is.
+// - 6: a refusal wears the error look.
+// - 7, 8: the deload badge on Run speaks of no loads; one function says the week on every sub-tab.
+// - 9: an activity day names the tab its button leads to.
+// - 13: the review of a backdated run names its day.
+// - 14: the body goal's toast says the number that was saved.
+// - 15: an error names a day by its own name.
+// - 16: every ✕ has a name.
 // FP139_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP139_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
 const { boot, assert, run, SEED } = require('../lib/harness');
@@ -327,3 +335,134 @@ serial('4: an activity day: that activity logged on it makes it done, another on
   eq((await app.hero())[2], 'Logged. Nothing left to do today but recover.', 'no duration');
 }));
 
+// ── 5. A planned run is called what it is ────────────────────────────────────
+serial('5: Run and the keyless card say the planned type', async () => {
+  const rows = [
+    // type, km, the headline, Run's line, the card
+    ['easy', 6, ['6 km', 'today.'], 'HR cap 145 bpm. Easy aerobic, nothing brave.', 'Easy aerobic only today. Cap HR at 145 bpm \u2014 if your nose can\'t breathe through it, slow down.'],
+    [undefined, 6, ['6 km', 'today.'], 'HR cap 145 bpm. Easy aerobic, nothing brave.', 'Easy aerobic only today. Cap HR at 145 bpm \u2014 if your nose can\'t breathe through it, slow down.'],
+    ['tempo', 6, ['6 km', 'today.'], 'HR cap 145 bpm. Tempo run today, 6 km.', 'Tempo run today, 6 km. Warm up first, then settle into a pace you can hold.'],
+    ['Tempo', 6, ['6 km', 'today.'], 'HR cap 145 bpm. Tempo run today, 6 km.', 'Tempo run today, 6 km. Warm up first, then settle into a pace you can hold.'],
+    ['intervals', 6, ['6 km', 'today.'], 'HR cap 145 bpm. Intervals today, 6 km in all.', 'Intervals today, 6 km in all. Warm up first, and jog between the fast parts.'],
+    ['long', 12, ['12 km', 'today.'], 'HR cap 145 bpm. Long run today, 12 km.', 'Long run today, 12 km. Keep it easy enough to talk.'],
+    ['race effort', 5, ['5 km', 'today.'], 'HR cap 145 bpm. Race effort today, 5 km.', 'Race effort today, 5 km.'],
+    ['Z2', 6, ['6 km', 'today.'], 'HR cap 145 bpm. Zone-2 today, 6 km.', 'Zone-2 today, 6 km.'],
+    ['hill <b>repeats</b>', 6, ['6 km', 'today.'], 'HR cap 145 bpm. Hill <b>repeats</b> today, 6 km.', 'Hill <b>repeats</b> today, 6 km.'],
+    ['tempo', 0, ['Tempo', 'run today.'], 'HR cap 145 bpm. Tempo run today. Distance up to you.', 'Tempo run today. Warm up first, then settle into a pace you can hold.'],
+    ['intervals', 0, ['Intervals', 'today.'], 'HR cap 145 bpm. Intervals today. Distance up to you.', 'Intervals today. Warm up first, and jog between the fast parts.'],
+    ['easy', 0, ['Easy', 'run today.'], 'HR cap 145 bpm. Distance up to you.', 'Easy aerobic only today. Cap HR at 145 bpm \u2014 if your nose can\'t breathe through it, slow down.'],
+  ];
+  const bad = [];
+  for (const [type, km, head, line, card] of rows) {
+    await using({ seed: plan('Run', { run: { km, type, hr: 145 } }) }, async (app) => {
+      await app.sub('Run');
+      const h = await app.hero(), got = [h.slice(0, 2), h[2], await app.page.$eval('.kt-coach-msg', (e) => e.textContent)];
+      if (J(got) !== J([head, line, card])) bad.push(type + ' ' + km + ': ' + J(got));
+      await app.sub('Workout');
+      const c2 = await app.page.$eval('.kt-coach-msg', (e) => e.textContent);
+      if (c2 !== card) bad.push(type + ' ' + km + ' on Workout: ' + c2);
+    });
+  }
+  assert(!bad.length, bad.join('\n        '));
+});
+serial('5: miles, a deload week, the next run and the coach\u2019s note', async () => {
+  await using({ seed: plan('Run', { run: { km: 10, type: 'tempo', note: 'Even splits.' }, seed: { kt_unit_d: 'mi' } }) }, async (app) => {
+    await app.sub('Run');
+    eq([(await app.hero())[2], await app.page.$eval('.kt-coach-msg', (e) => e.textContent)], ['Tempo run today, 6.21 mi. Even splits.', 'Tempo run today, 6.21 mi. Warm up first, then settle into a pace you can hold.'], 'miles and the note');
+  });
+  await using({ seed: plan('Run', { run: { km: 6, type: 'tempo' }, deload: true }) }, async (app) => {
+    await app.sub('Run'); eq((await app.hero())[2], 'Tempo run today, 6 km. Deload week, no heroics.', 'a tempo run in a deload week');
+  });
+  await using({ seed: plan('Run', { run: { km: 6, type: 'easy' }, deload: true }) }, async (app) => {
+    await app.sub('Run'); eq((await app.hero())[2], 'Easy aerobic \u2014 deload week, no heroics.', 'an easy run in a deload week');
+  });
+  const tomorrow = (dowOf() + 1) % 7;
+  await using({ seed: plan('Rest', { edit: (r) => { r.weekPlan[tomorrow] = 'Run'; r.weeks.forEach((w) => { w.runs[DOW[tomorrow]] = { type: 'intervals' }; }); } }) }, async (app) => {
+    await app.sub('Run'); eq((await app.hero())[0], 'Intervals', 'the next run with no distance');
+  });
+  await using({ seed: plan('Run', { run: { km: 6, type: 'race effort' } }) }, async (app) => {
+    await app.sub('Run'); eq(await app.text('.kt-run-row .kt-marquee-name'), 'Race effort', 'the week\u2019s list under it');
+  });
+});
+
+// ── 6. A refusal looks like one ──────────────────────────────────────────────
+serial('6: every refusal of Log wears the error look', () => using({ seed: plan('Rest', { seed: { kt_log_tabs: '["run","body","Cycling"]' } }) }, async (app, p) => {
+  const bad = [];
+  const said = async (want) => { const t = await app.toast(); if (t.text !== want || !t.err) bad.push(want + ': ' + J(t)); };
+  await app.sub('Body');
+  await app.btn('Log'); await said('Enter a weight');
+  await app.btn('Save Measurements'); await said('Enter at least one measurement');
+  await app.sub('Run'); await app.btn('Log a run'); await app.btn('Save run'); await said('Enter distance and time');
+  await app.sub('+'); await app.btn('Yoga'); await app.btn('Save Yoga'); await said('Enter a duration');
+  await app.btn('EDIT FIELDS'); await p.click('#sportFieldsOverlay button:has-text("Add field")'); await said('Name the field first');
+  await p.click('#sportFieldsOverlay button:text-is("Choice")'); await p.fill('#sfLabel', 'Style'); await p.click('#sportFieldsOverlay button:has-text("Add field")'); await said('Add at least one option');
+  await p.click('#sportFieldsOverlay .kt-sheet-x');
+  await app.btn('All \u203a'); await p.click('#sportCatalogOverlay button:has-text("CUSTOMIZE TABS")'); await p.click('#logTabsOverlay button:has-text("Swim")'); await said('Up to 3 tabs \u2014 remove one first');
+  assert(!bad.length, bad.join('\n        '));
+}));
+serial('6: the activity form\u2019s AI box: nothing described, an answer it cannot read, no connection', () => using({ seed: plan('Rest', { seed: { kt_log_tabs: '["Cycling"]' } }) }, async (app, p) => {
+  const bad = [];
+  const said = async (want) => { const t = await app.toast(); if (t.text !== want || !t.err) bad.push(want + ': ' + J(t)); };
+  await p.evaluate(() => { localStorage.setItem('kt_apikey', 'sk-ant-test'); const real = window.fetch; window.__next = null; window.fetch = (u, o) => (/anthropic/.test(String(u)) && window.__next ? window.__next() : real(u, o)); });
+  await app.sub('Bike');
+  await app.btn('Fill fields with AI'); await said('Describe your session first');
+  await p.fill('#spAIDesc', 'an hour on the road');
+  await p.evaluate(() => { window.__next = () => Promise.resolve(new Response('{"content":[{"type":"text","text":"sorry"}]}')); });
+  await app.btn('Fill fields with AI'); await app.wait(60); await said('Could not parse AI response \u2014 fill manually');
+  await p.evaluate(() => { window.__next = () => Promise.reject(new TypeError('offline')); });
+  await app.btn('Fill fields with AI'); await app.wait(60); await said('Request failed \u2014 check your connection');
+  assert(!bad.length, bad.join('\n        '));
+}));
+
+// ── 7, 8. The badge and the week ─────────────────────────────────────────────
+serial('7: the deload badge on Run says nothing of loads', async () => {
+  await using({ seed: plan('Run', { run: RUN5, deload: true }) }, async (app) => { await app.sub('Run'); eq(await app.page.$eval('.kt-hero-deload', (e) => e.textContent), '\u25c6 DELOAD WEEK', 'Run'); });
+});
+serial('8: the week reads the same on Workout, Run, Body and +', async () => {
+  const labels = async (app) => { const out = []; for (const t of ['Workout', 'Run', 'Body', '+']) { await app.sub(t); out.push(await app.page.$eval('#screen .kt-meta-label', (e) => e.textContent)); } return out; };
+  const D = DOW[dowOf()].toUpperCase(), seed = plan('Rest', { seed: { kt_log_tabs: '["run","body"]' } });
+  const all = (w) => [w, w, w, w];
+  await using({ seed }, async (app) => eq(await labels(app), all(D + ' \u00b7 WK 06 / 12'), 'under way'));
+  await using({ seed: Object.assign({}, seed, { kt_week: '1', kt_week_monday: day(7 - dowOf()) }) }, async (app) => eq(await labels(app), all(D + ' \u00b7 STARTS MON'), 'before week 1'));
+  await using({ seed: Object.assign({}, seed, { kt_routine: 'null', kt_week: '1' }) }, async (app) => eq(await labels(app), all(D + ' \u00b7 WK 01'), 'no programme'));
+});
+
+// ── 9. The text names the button's place ─────────────────────────────────────
+serial('9: an activity day names the tab its button opens', () => using({ seed: plan('Cycling') }, async (app, p) => {
+  eq((await app.hero())[2], 'No lifts scheduled \u2014 log it from the Bike tab.', 'the text');
+  eq(await app.text('#screen .kt-cta-title'), 'Bike tab', 'the button');
+  await p.click('#screen .kt-cta'); eq(await app.text('.log-subtab.active'), 'Bike', 'where it leads');
+}));
+
+// ── 13. The review names the run's day ───────────────────────────────────────
+serial('13: the review of a backdated run says its day, today\u2019s says Today', () => using({ seed: plan('Rest', { seed: { kt_runs: J([{ id: 1700000000001, date: day(-9), distance: 5, time: '30:00', type: 'easy' }]) } }) }, async (app, p) => {
+  const last = () => p.evaluate(() => { const h = [...document.querySelectorAll('#screen .kt-ledger-hd')].find((e) => /VS RECENT/.test(e.textContent)); return h.parentElement.lastElementChild.firstElementChild.textContent; });
+  await app.sub('Run'); await app.btn('Log a run'); await p.fill('#kt-rlog-dist', '5'); await p.fill('#kt-rlog-time', '29:00'); await p.fill('#kt-rlog-date', day(-3)); await app.btn('Save run');
+  eq(await last(), dayWords(day(-3)), 'a run of three days ago');
+  await p.click('#rc-edit'); await p.fill('#re_date', day(0)); await p.click('#runEditOverlay button:has-text("Save changes")');
+  eq(await last(), 'Today', 'its date put right');
+}));
+
+// ── 14. The body goal ────────────────────────────────────────────────────────
+serial('14: the goal\u2019s toast says the number saved', () => using({ seed: plan('Rest', { seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {
+  await app.sub('Body'); await p.fill('#bwGoalInput', '78.3'); await app.btn('Set');
+  eq([(await app.toast()).text, await app.val('bwGoalInput')], ['Goal set: 78.3 kg', '78.3'], 'kg');
+}));
+
+// ── 15. A day by its own name ────────────────────────────────────────────────
+serial('15: an empty day\u2019s error names the day as the owner does', () => using({ init: CARD_API, seed: plan('Legs2', { edit: (r) => { r.dayNames = { Legs2: 'Glutes' }; } }) }, async (app, p) => {
+  await p.evaluate(() => { localStorage.setItem('kt_apikey', 'sk-ant-test'); coachCard = null; render(); });
+  await p.waitForFunction(() => window.__asked === 1);
+  await p.evaluate(() => window.__card({ message: 'Go lighter on the squats today.', actions: [{ label: 'Got it' }, { label: 'Adjust target', primary: true }] })); await app.wait(60);
+  await app.btn('Adjust target');
+  eq((await app.toast()).text, 'No Glutes exercises in your routine', 'the error');
+}));
+
+// ── 16. Names for VoiceOver ──────────────────────────────────────────────────
+serial('16: the \u2715 of the Health card and of activity rows have names', () => using({ native: true, init: HEALTH, seed: plan('Rest', { seed: Object.assign({ kt_log_tabs: '["Cycling"]', kt_sports: J([{ id: 1700000000001, date: day(-1), type: 'Rock & "Roll"', duration: 20, data: {}, notes: '' }]) }, HK_ON) }) }, async (app, p) => {
+  await p.evaluate((r) => { window.__hk = [r]; }, hkRun('r1', 90, 5));
+  const names = () => p.evaluate(() => [...document.querySelectorAll('#screen button')].filter((b) => b.textContent.trim() === '\u2715').map((b) => b.getAttribute('aria-label')));
+  await app.sub('Bike'); await p.waitForSelector('#screen .kt-hk-card');
+  eq(await names(), ['Dismiss', 'Delete Rock & "Roll"'], 'on a pinned activity');
+  await app.sub('+'); eq(await names(), ['Dismiss', 'Delete Rock & "Roll"'], 'on +');
+}));
