@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-35"/>
+<meta name="build" content="20261222-36"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -8898,8 +8898,8 @@ function openRunLog(){
   if(['easy','tempo','long','intervals'].indexOf(runLogPendingType) === -1) runLogPendingType = 'easy';
   render();
   setTimeout(function(){
-    var el = document.getElementById('kt-rlog-dist');
-    if(el) el.focus();
+    var el = document.getElementById('kt-rlog-dist'), a = document.activeElement;
+    if(el && !/^kt-rlog-/.test((a && a.id) || '')) el.focus();   // never out of a field of the form they have already gone to: the time's digits would land in the distance
   }, 80);
 }
 function discardRunLog(){

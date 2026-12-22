@@ -209,6 +209,15 @@ serial('2: Run: the form and a goal being typed stay through a redraw', () => us
   await app.btn('Save run');
   eq((await app.get('kt_runs')).map((r) => [r.date, r.distance, r.type, r.feel]), [[day(-3), 6, 'tempo', 4]], 'the run');
 }));
+// The form puts the focus into the distance a moment after it opens (80 ms, later on a busy phone).
+serial('2: Run: the opening form never takes the focus out of a field of its own they have already gone to', () => using({ seed: plan('Rest') }, async (app, p) => {
+  await app.sub('Run');
+  await p.evaluate(() => { openRunLog(); document.getElementById('kt-rlog-time').focus(); });
+  await p.waitForTimeout(250); await p.keyboard.type('31:00');
+  eq([await app.val('kt-rlog-dist'), await app.val('kt-rlog-time'), await p.evaluate(() => document.activeElement.id)], ['', '31:00', 'kt-rlog-time'], 'what was typed for the time');
+  await p.evaluate(() => { discardRunLog(); openRunLog(); });
+  await p.waitForFunction(() => document.activeElement.id === 'kt-rlog-dist', null, { timeout: 5000 });   // left alone, it opens on the distance
+}));
 // Midnight with the page left open: the dates nobody touched are the new day's, the chosen ones stay.
 const LATE = (() => { const d = new Date(); d.setHours(23, 58, 0, 0); return d; })();
 const over = async (app, p) => { await p.clock.runFor(4 * 60000); assert(await p.evaluate(() => todayISO()) === day(1), 'the day rolled over'); };
