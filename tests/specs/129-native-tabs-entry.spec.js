@@ -16,7 +16,7 @@
 //   Buttons are found by what they say, so a path that stops sending fails on its count, not on a lost selector.
 // - Under coach61 (classic root, 60's overlay chat) the same tour sends no selectTab and ends each path on its tab.
 // - Classic (none): coachCardAction now lights the Coach tab (aria-current), leaves COMPARE, closes the day sheet and
-//   releases the workout's wake lock (a navigator.wakeLock stand-in records it), as the switch it goes through does;
+//   releases the open workout's wake lock (a navigator.wakeLock stand-in records it), as the switch it goes through does;
 //   the empty Log tab keeps button[onclick="switchTab('coach')"] with no key, and Lime's rules on the links' handler
 //   text (switchTab('coach'), switchTab('settings'), openStarterIntake()) still style their buttons, key or none.
 // Every boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
@@ -282,13 +282,16 @@ serial('classic (none): coachCardAction goes through the switch, so it lights th
       const on = () => [...document.querySelectorAll('.tab.active')].map((t) => t.dataset.tab);
       const ask = async () => { coachCardAction('Ask about my squat'); await __idle(); };
       const r = { shell: !!window.__FP_SHELL || !!(window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoShell) };
-      // the workout's wake lock: held on Log's workout, released on the way to Coach
+      // the workout's wake lock: none on Log with no workout open, held with one open, released on the way to Coach
       logSubTab = 'workout'; switchTab('log'); await __wait(40);
-      r.held = { lock: !!wakeLock, wl: __wl.slice(), lit: lit() };
+      r.none = { lock: !!_wake.lock, wl: __wl.slice() };
+      openDeckRunner('Push', true); await __wait(40);
+      r.held = { lock: !!_wake.lock, wl: __wl.slice(), lit: lit() };
       const k = __wl.length;
       await ask();
-      r.lock = { wl: __wl.slice(k), lock: !!wakeLock, tab: currentTab, view: coachView, lit: lit(), on: on(),
+      r.lock = { wl: __wl.slice(k), lock: !!_wake.lock, tab: currentTab, view: coachView, lit: lit(), on: on(),
         sent: coachMessages.filter((m) => m.role === 'user' && m.content === 'Ask about my squat').length };
+      closeDeckRunner();
       // COMPARE on Progress
       switchTab('progress'); await __wait(20); cmpToggle(); await __wait(20);
       r.cmp0 = { on: cmpOn, lit: lit() };
@@ -302,7 +305,8 @@ serial('classic (none): coachCardAction goes through the switch, so it lights th
       return r;
     });
     assert(out.shell === false, 'no shell, no TrovoShell: ' + J(out));
-    assert(out.held.lock && out.held.wl.indexOf('request:screen') >= 0 && J(out.held.lit) === '["log"]', 'the workout holds the wake lock on Log: ' + J(out.held));
+    assert(!out.none.lock && out.none.wl.length === 0, 'no workout open, no wake lock asked for: ' + J(out.none));
+    assert(out.held.lock && J(out.held.wl) === '["request:screen"]' && J(out.held.lit) === '["log"]', 'the workout holds the wake lock on Log: ' + J(out.held));
     assert(J(out.lock.wl) === '["release"]' && !out.lock.lock, 'coachCardAction releases it (the switch does): ' + J(out.lock));
     assert(out.lock.tab === 'coach' && out.lock.view === 'chat' && out.lock.sent === 1 && J(out.lock.lit) === '["coach"]' && J(out.lock.on) === '["coach"]',
       'the chat with the question, the Coach tab lit (aria-current, active): ' + J(out.lock));

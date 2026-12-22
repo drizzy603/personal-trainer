@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261203-1"/>
+<meta name="build" content="20261222-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2359,7 +2359,10 @@ var currentWeek   = 1;
 var logSubTab        = 'workout';
 var logSportType     = 'Cycling';
 var currentTheme     = 'heavyweight';
-var wakeLock         = null;
+// The workout's screen wake lock (_wakeSync): the lock held, whether a request is in flight, whether to ask again if that
+// one is refused, whether the workout was on the screen at the last look, and the last touch. Here, not beside its
+// functions: the boot render reads it.
+var _wake={ lock:null, asking:false, again:false, on:false, at:0 };
 // Calendar state
 var calYear  = new Date().getFullYear();
 var calMonth = new Date().getMonth(); // 0-indexed
@@ -6175,7 +6178,6 @@ function _switchTabLocal(tab) {
   // it mid-reply showed the hub, with the answer out of sight.
   if(tab==='coach'&&!intakeMode&&!coachLoading) coachView='home';
   _syncTabButtons(tab);
-  if(tab==='log'&&logSubTab==='workout') requestWakeLock(); else releaseWakeLock();
   if(window._chatTypingOff) _chatTypingOff();
   // A draft captured with focus must not re-focus the box (and hide the dock)
   // when the chat is reopened later through a tab switch.
@@ -11054,6 +11056,7 @@ function closeCompleteSheet(){
 // Render the runner overlay into #runner-root.
 function paintRunner(){
   _fpSync();   // first: every render, tab switch and runner paint ends here, and the native screens follow it
+  _wakeSync();   // and so does the phone's staying awake
   var root = document.getElementById('runner-root');
   if(!root) return;
   var seal = document.getElementById('runner-seal');
@@ -14408,7 +14411,6 @@ function switchLogSub(sub) {
   // are kept — only a stale date from a previous day is brought current).
   if(sub === 'sport' && logSubTab !== 'sport'){ sportLogDraft.date = todayISO(); sportTabPicked = false; }
   logSubTab = sub;
-  if(sub==='workout') requestWakeLock(); else releaseWakeLock();
   render();
   if(sub==='run' || sub==='sport' || _isSportTab(sub)) setTimeout(checkRecentHealthRun, 400);
 }
@@ -14523,22 +14525,56 @@ function renderLog() {
   // logging; the marquee below is informational only.
   return subBar + renderTodayEditorial();
 }
-// Keep the screen on while the user is logging or running a session.
-// Counterpart to releaseWakeLock(). The dead-code cleanup removed the old
-// definition; switchLogSub still calls this, so re-add it as a small utility.
-function requestWakeLock(){
-  try{
-    if(!('wakeLock' in navigator)) return;
-    if(wakeLock) return;
-    var p = navigator.wakeLock.request('screen');
-    if(p && typeof p.then==='function'){
-      p.then(function(w){ wakeLock = w; }).catch(function(){});
+// The phone stays awake while a workout is on the screen (the runner open, the Log tab in front, the page visible), and
+// for 15 minutes after the last touch or key, so a workout left open on a table does not empty the battery; the next
+// touch takes it back. One function compares what is wanted with what is held. It is called by every paint
+// (paintRunner), touch and key, each minute (_dayTick) and when the page is hidden or shown: the browser lets go of the
+// lock by itself whenever the page is hidden, and asking only on a tab switch left a workout started on Log dark by
+// Auto-Lock, and one held for good on Log with no workout open.
+function _wakeOnScreen(){ return !!runnerOpen && currentTab==='log' && document.visibilityState==='visible'; }
+function _wakeWanted(){ return _wakeOnScreen() && Date.now()-_wake.at<15*60000; }
+function _wakeSync(touch){
+  var w=_wake, now=Date.now(), on=_wakeOnScreen(), came=on && !w.on;
+  w.on=on;
+  // Coming onto the screen counts as a touch: the iPhone's own tab bar and a return to the app send the page none.
+  // A last touch ahead of the clock (it was set back) starts the 15 minutes afresh.
+  if(touch || came || w.at>now) w.at=now;
+  if(w.lock && w.lock.released) w.lock=null;
+  if(!_wakeWanted()){
+    var lk=w.lock; w.lock=null; w.again=false;
+    if(lk) _wakeDrop(lk);
+    return;
+  }
+  if(w.lock) return;
+  // One request at a time. One made before the page was hidden, or before the tap that lets the engine agree, may be
+  // refused after the return or the tap: then it is asked for once more. A paint alone never asks for that (no loop).
+  if(w.asking){ if(came || touch) w.again=true; return; }
+  _wakeAsk();
+}
+function _wakeAsk(){
+  var w=_wake, p=null;
+  w.asking=true; w.again=false;
+  var done=function(lk){
+    var again=w.again;
+    w.asking=false; w.again=false;
+    if(lk && !lk.released){
+      if(!_wakeWanted()){ _wakeDrop(lk); return; }   // the workout left the screen meanwhile
+      w.lock=lk;
+      // Only forgotten here, never asked for: an engine that keeps letting go would be asked in a loop.
+      try{ lk.addEventListener('release', function(){ if(w.lock===lk) w.lock=null; }); }catch(e){}
+      return;
     }
-  }catch(e){}
+    if(again) _wakeSync();
+  };
+  try{ p=navigator.wakeLock ? navigator.wakeLock.request('screen') : null; }catch(e){}
+  if(p && typeof p.then==='function') p.then(done, function(){ done(null); }); else w.asking=false;
 }
-function releaseWakeLock(){
-  if(wakeLock){ wakeLock.release().catch(function(){}); wakeLock=null; }
+function _wakeDrop(lk){
+  try{ var p=lk.release(); if(p && typeof p.then==='function') p.then(null, function(){}); }catch(e){}
 }
+// click as well: on a touch screen the finger's landing is not yet the gesture an engine may want before it first
+// agrees, and VoiceOver's activation may send a click alone.
+['pointerdown','click','keydown'].forEach(function(t){ document.addEventListener(t, function(){ _wakeSync(true); }, true); });
 
 // ── Last session helper ───────────────────────────────────────────────────────
 function getSkips(){return lsGet('kt_skips')||[];}
@@ -25050,6 +25086,7 @@ window.addEventListener('pageshow', function(e){
   if(e.persisted) window.location.reload();
 });
 document.addEventListener('visibilitychange', function(){
+  _wakeSync();   // both ways: the browser let go of the workout's wake lock when the page was hidden
   if(document.visibilityState==='visible'){
     var s=document.getElementById('screen');
     if(s && !s.firstElementChild) { window.location.reload(); return; }
@@ -25139,7 +25176,7 @@ function _resumeDayAndRest(){
 // A screen kept on across midnight (the runner's wake lock, a phone on a stand) never
 // leaves the foreground, so no return rolls the day: Monday showed last week's loads and
 // pushed the watch last week's plan. A minute clock rolls it as a return would.
-function _dayTick(){ if(document.visibilityState!=='visible') return; if(todayISO()!==_lastSeenDay) _resumeDayAndRest(); else _roundAfterWorkout(); }
+function _dayTick(){ if(document.visibilityState!=='visible') return; _wakeSync(); if(todayISO()!==_lastSeenDay) _resumeDayAndRest(); else _roundAfterWorkout(); }
 setInterval(_dayTick, 60000);
 
 // ── Keyboard / assistive-tech access for clickable divs ──────────────────────
