@@ -233,3 +233,29 @@ run('compare two: hidden without two comparable records; dev nav opens the sheet
     assert(dev.errors.length === 0, 'no page errors: ' + dev.errors.join('|'));
   } finally { await dev.close(); }
 });
+
+// Older pages kept a run's time as it was typed. '28.30' read as 28.3 minutes (28:18) and '28m30s' as no time at all, here and
+// wherever runs of one distance stand beside each other, while the day's sheet and the bests read them right.
+run('compare two: a run whose time was kept as typed reads as it does everywhere else', async () => {
+  const at = (id, date, time) => ({ id, date, type: 'easy', distance: 5, time });
+  const app = await boot({ native: true, seed: { kt_runs: JSON.stringify([
+    at(5, '2026-07-20', '28:00'), at(4, '2026-07-18', '1h02m'), at(3, '2026-07-16', '28m30s'), at(2, '2026-07-14', '28 30'), at(1, '2026-07-12', '28.30')]) } });
+  try {
+    const out = await app.page.evaluate(() => {
+      const txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : null, of = id => getRuns().find(x => x.id === id);
+      switchTab('progress'); calYear = 2026; calMonth = 6; render();
+      const time = {};
+      [1, 2, 3, 4].forEach(id => {
+        closeCompareSheet(true); cmpOn = true; cmpKind = 'run'; cmpPicks = [String(id), '5']; openCompareSheet();
+        const row = Array.from(document.querySelectorAll('#cmpSheetOverlay .kt-vs-row')).find(r => txt(r.querySelector('.kt-vs-k')) === 'TIME');
+        time[of(id).time] = row && txt(row.querySelector('.kt-vs-v .a'));
+      });
+      const d = document.createElement('div'); d.innerHTML = renderRunReview(5, '28:00', 5);
+      return { time, beside: Array.from(d.querySelectorAll('.kt-mono')).map(txt).filter(t => / · [+−]/.test(t)), kept: getRuns().map(r => r.time).join('|') };
+    });
+    assert(JSON.stringify(out.time) === JSON.stringify({ '28.30': '28:30', '28 30': '28:30', '28m30s': '28:30', '1h02m': '1:02:00' }), 'then: ' + JSON.stringify(out.time));
+    assert(out.beside.length === 3 && out.beside.every(t => /^(28:30 · \+30S|1:02:00 · )/.test(t)), 'beside the new run: ' + JSON.stringify(out.beside));
+    assert(out.kept === '28:00|1h02m|28m30s|28 30|28.30', 'nothing stored is rewritten: ' + out.kept);
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
+  } finally { await app.close(); }
+});
