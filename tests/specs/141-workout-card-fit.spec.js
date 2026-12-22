@@ -2,7 +2,8 @@
 // 141: the open workout card fits every phone and text size. What does not fit scrolls inside the card, the face's main
 // action (Log set n; -15s, +30s and Skip; the button on DONE) always stands whole on the card, a number in a stepper is
 // never clipped, and the reader keeps the place on the card over a repaint. Each case is a workout made by taps, on a
-// phone with its clock and home bar: the insets are written into the page's text (WebKit has no override for env()).
+// phone with its clock and home bar: the insets are written into the page's text (WebKit has no override for env()). The
+// screen is a phone's too, three pixels to a point: at one, Chromium on Linux sets every letter on a whole pixel.
 // FP141_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP141_ONLY=<regex> runs
 // some of them; FP141_ENGINE=webkit runs them in Playwright's WebKit: none of these is ever a pass of the spec.
 // FP141_SHOTS=<folder> keeps a picture of every face looked at.
@@ -53,7 +54,7 @@ const INSETS = { 320: [20, 0], 360: [50, 34], 375: [20, 0], 390: [47, 34], 402: 
 const phone = (w) => (html) => (PAGE || html).replace(/env\(safe-area-inset-top(,\s*0(px)?)?\)/g, INSETS[w][0] + 'px').replace(/env\(safe-area-inset-bottom(,\s*0(px)?)?\)/g, INSETS[w][1] + 'px');
 const R = '#runner-root ', CARD = R + '.kt-r-card[onclick] ';
 async function open(w, h, opts) {
-  const app = await boot(Object.assign({ html: phone(w), page: { viewport: { width: w, height: h }, hasTouch: true, isMobile: true } }, opts));
+  const app = await boot(Object.assign({ html: phone(w), page: { viewport: { width: w, height: h }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 } }, opts));
   const p = app.page;
   p.setDefaultTimeout(5000);
   await p.waitForFunction(() => !coachCardLoading);
@@ -159,7 +160,7 @@ async function look(app, tag, bad, o) {
   if (process.env.FP141_TELL) console.log('    ' + tag + ' ' + J(r));
   if (fail.length) bad.push(tag + ': ' + fail.join('; '));
 }
-const none = (bad) => assert(!bad.length, bad.length + ' faces:\n      ' + bad.join('\n      '));
+const none = (bad) => assert(!bad.length, bad.length + ' faces: ' + bad.join(' | '));   // on one line: GitHub shows a failure's first
 
 // ── 1, 2. Every face on every phone ──────────────────────────────────────────
 // One workout per phone, room and names; at each face the text size is switched under the open card.
