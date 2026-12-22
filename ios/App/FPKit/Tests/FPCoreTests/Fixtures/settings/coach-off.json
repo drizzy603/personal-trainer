@@ -458,10 +458,11 @@
     },
     {
      "id": "about.errors",
-     "kind": "web",
+     "kind": "nav",
      "title": "Error log",
      "value": "None recorded",
-     "icon": "exclamationmark.triangle"
+     "icon": "exclamationmark.triangle",
+     "page": "errors"
     }
    ]
   },
@@ -1518,6 +1519,22 @@
        "title": "Crash markers",
        "value": "0 this launch · 0 in all",
        "sub": "The app closing during a native screen or a tab change turns that piece off for that version"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "errors",
+   "title": "Error log",
+   "sections": [
+    {
+     "id": "errors.now",
+     "rows": [
+      {
+       "id": "errors.note",
+       "kind": "note",
+       "text": "Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug."
       }
      ]
     }

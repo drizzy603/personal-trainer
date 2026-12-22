@@ -19,7 +19,10 @@ const FILES = {
   everyday: { state: 'everyday', rev: 1, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 } },
   empty: { state: 'empty', rev: 2, bytes: { data: 3 * KB, chat: 0, cache: 0 } },
   'kg-miles-lime': { state: 'kg-miles-lime', rev: 3, bytes: { data: 120 * KB, chat: 0, cache: 0 } },
-  'undo-and-warnings': { state: 'undo-and-warnings', rev: 4, bytes: { data: 0.3 * MB, chat: 5 * KB, cache: 4.2 * MB } },
+  // the pages whose rows are there only while they are open, open; times are moments, not this Mac's noon
+  'undo-and-warnings': { state: 'undo-and-warnings', rev: 4, bytes: { data: 0.3 * MB, chat: 5 * KB, cache: 4.2 * MB }, more: "var at = Date.UTC(2026, 9, 8, 12); _setPath = ['copy', 'errors', 'history'];" +
+    " localStorage.setItem('kt_err_log', JSON.stringify([{ t: at, m: 'demo error 1' }, { t: at - 86400000, m: 'demo error 2' }])); localStorage.setItem('kt_wch_log', '[\"18:02:11 plan pushed\",\"18:02:10 hello\"]');" +
+    " _fpStore.rows = [{ id: 7, key: 'kt_weights', why: 'lag', units: 900, at: at }, { id: 6, key: 'kt_theme', why: 'unexplained', units: null, at: at }];" },
   schedule: { state: 'schedule', rev: 5, bytes: { data: 121 * KB, chat: 0, cache: 0 }, more: "_setRouteTo(['schedule', 'day.wed'], 'day.wed.naming');" },
   'coach-off': { state: 'coach-off', rev: 6, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 } },
   busy: { state: 'everyday', rev: 7, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 }, more: "_setBusy['data.backupnow'] = {}; _setBusy['coach.removekey'] = { ask: true }; _setBusy['workout.reminder'] = { on: true };" },

@@ -470,10 +470,11 @@
     },
     {
      "id": "about.errors",
-     "kind": "web",
+     "kind": "nav",
      "title": "Error log",
-     "value": "3 recorded",
-     "icon": "exclamationmark.triangle"
+     "value": "2 recorded",
+     "icon": "exclamationmark.triangle",
+     "page": "errors"
     }
    ]
   },
@@ -1290,9 +1291,20 @@
      "head": "Put back",
      "rows": [
       {
-       "id": "copy.back.line",
-       "kind": "note",
-       "text": "Reading what the copy kept…"
+       "id": "copy.put.7",
+       "kind": "action",
+       "title": "Working weights",
+       "sub": "This iPhone lost it, the copy kept it · 2 KB · Oct 8, 12:00 PM",
+       "value": "Put back",
+       "tone": "accent"
+      },
+      {
+       "id": "copy.put.6",
+       "kind": "action",
+       "title": "Look",
+       "sub": "Changed without an explanation · had no value · Oct 8, 12:00 PM",
+       "value": "Remove",
+       "tone": "red"
       }
      ]
     },
@@ -1529,6 +1541,66 @@
        "title": "Crash markers",
        "value": "0 this launch · 0 in all",
        "sub": "The app closing during a native screen or a tab change turns that piece off for that version"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "errors",
+   "title": "Error log",
+   "sections": [
+    {
+     "id": "errors.now",
+     "rows": [
+      {
+       "id": "errors.note",
+       "kind": "note",
+       "text": "Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug."
+      }
+     ]
+    },
+    {
+     "id": "errors.log",
+     "rows": [
+      {
+       "id": "errors.lines",
+       "kind": "log",
+       "title": "2 recorded",
+       "lines": [
+        "10/8/2026, 12:00:00 PM\ndemo error 1",
+        "10/7/2026, 12:00:00 PM\ndemo error 2"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "errors.sync",
+     "rows": [
+      {
+       "id": "errors.watch",
+       "kind": "log",
+       "title": "Watch sync",
+       "lines": [
+        "18:02:11 plan pushed",
+        "18:02:10 hello"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "errors.end",
+     "rows": [
+      {
+       "id": "errors.clear",
+       "kind": "action",
+       "title": "Clear",
+       "tone": "red"
+      },
+      {
+       "id": "errors.copy",
+       "kind": "web",
+       "title": "Copy the log"
       }
      ]
     }

@@ -133,7 +133,7 @@ const copy = (sub) => nav('about.copy', 'Native copy', 'copy', { sub, icon: 'doc
 const coach = (value, sub) => nav('about.coach', 'Native Coach', 'nativecoach', Object.assign({ value, icon: 'bubble.left' }, sub ? { sub } : {}));
 const bar = (value, sub) => nav('about.bar', 'Native tab bar', 'bar', Object.assign({ value, icon: 'dock.rectangle' }, sub ? { sub } : {}));
 const set = (value) => nav('about.set', 'Native Settings', 'native', { value, icon: 'slider.horizontal.3' });
-const errors = (value) => web('about.errors', 'Error log', { value, icon: 'exclamationmark.triangle' });
+const errors = (value) => nav('about.errors', 'Error log', 'errors', { value, icon: 'exclamationmark.triangle' });
 const FOOT = sect('foot', '', [note('about.foot', 'Fitness Programmer · All data stored locally', { centred: true })]);
 const me = (title, sub, avatar) => sect('me', '', [nav('name', title, 'name', { sub, avatar })]);
 const IN_STEP = 'In step · 24 items · 176 KB';
@@ -153,7 +153,7 @@ serial('everyday: every group and row of the list', async () => {
     const m = await model(app), b = await stored(app), v = await stamp(app);
     assert(m.v === 1 && m.rev === 7 && m.title === 'Settings' && m.room === 'heavyweight' && m.paper === true && m.dynTypeOn === true && !('route' in m), 'the head of the model');
     assert(m.boot === await ev(app, () => _fpBoot) && m.tokens.color.accent === '#0a43f5', 'its boot and colours');
-    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage copy nativecoach bar native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage copy nativecoach bar errors native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
     compare('everyday', m.sections, [
       me('Alex', 'Week 6 of 12', 'A'),
       sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, HISTORY, RESTORE, LIBRARY]),
@@ -264,7 +264,7 @@ serial('empty: no programme, no key, no name, nothing backed up; with a kept pro
       sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Checking for new content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
       FOOT,
     ]);
-    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage copy nativecoach bar native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage copy nativecoach bar errors native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
     pagesAre('empty', m, { name: ['Your name', NAMEPAGE('')], tabs: ['Log tabs', tabsPage(['run', 'body'])] });
   };
   await withState('empty', (app) => want(app, [routines('Not set'), NEW, LIBRARY]));
@@ -711,6 +711,39 @@ serial('Native copy, its acts: off asks, on does not; Try again, Export, the tes
   });
 });
 
+// The error log's page with these two logs stored, open or not. A time reads as the iPhone writes it: 12/21/2026, 12:00:00 PM.
+const errorsAs = (app, log, watch, open) => ev(app, (a) => {
+  const put = (k, v) => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); };
+  put('kt_err_log', a.log); put('kt_wch_log', a.watch); _setPath = a.open ? ['errors'] : [];
+  try { return JSON.parse(_nativeJSON(_settingsModel(1))).pages.find((p) => p.id === 'errors').sections; } finally { _setPath = []; }
+}, { log, watch, open: open !== false });
+const NOON = (iso) => Number(iso.slice(5, 7)) + '/' + Number(iso.slice(8)) + '/' + iso.slice(0, 4) + ', 12:00:00 PM';
+const ERRNOTE = sect('errors.now', '', [note('errors.note', 'Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug.')]);
+const ERRNONE = sect('errors.log', '', [note('errors.none', 'No errors recorded — all clear.')]);
+const errLines = (title, lines) => sect('errors.log', '', [row('errors.lines', 'log', title, { lines })]);
+const watchLines = (lines) => sect('errors.sync', '', [row('errors.watch', 'log', 'Watch sync', { lines })]);
+const ERREND = sect('errors.end', '', [act('errors.clear', 'Clear', { tone: 'red' }), web('errors.copy', 'Copy the log')]);
+serial('Error log, its page: the lines only while it is open, each with its time; the watch\'s; none; a key an error quotes left out; odd logs', async () => {
+  await withState('everyday', async (app) => {
+    const at = (n) => noonOf(D(-n)), key = 'sk-ant-api03-quoted_by-an-error';
+    const two = [{ t: at(1), m: 'Script error <b> & "x"' }, { t: at(3), m: 'demo\nof two lines \ud83d' }], C = [
+      ['closed, with lines', two, ['18:02:11 push ok'], false, [ERRNOTE]],
+      ['none', null, null, true, [ERRNOTE, ERRNONE]],
+      ['two', two, null, true, [ERRNOTE, errLines('2 recorded', [NOON(D(-1)) + '\nScript error <b> & "x"', NOON(D(-3)) + '\ndemo\nof two lines ']), ERREND]],
+      ['the watch\'s alone', [], ['18:02:11 push ok', '18:02:10 hello'], true, [ERRNOTE, ERRNONE, watchLines(['18:02:11 push ok', '18:02:10 hello']), ERREND]],
+      ['both', [two[0]], ['a'], true, [ERRNOTE, errLines('1 recorded', [NOON(D(-1)) + '\nScript error <b> & "x"']), watchLines(['a']), ERREND]],
+      ['a key in them', [{ t: at(1), m: 'bad header ' + key + '!' }, { t: at(1), m: 'x ' + S.KEY + ' y' }], ['k ' + key], true,
+        [ERRNOTE, errLines('2 recorded', [NOON(D(-1)) + '\nbad header •••!', NOON(D(-1)) + '\nx ••• y']), watchLines(['k •••']), ERREND]],
+      ['odd', '[null,{"t":"x","m":"no time"},{"t":' + at(1) + '},7]', '{"a":1}', true, [ERRNOTE, errLines('3 recorded', ['no time', NOON(D(-1)) + '\n', '']), ERREND]],
+      ['unreadable', '{"a":1}', '[oops', true, [ERRNOTE, ERRNONE]],
+    ];
+    const bad = [];
+    for (const [what, log, watch, open, want] of C) { const got = await errorsAs(app, log, watch, open); try { compare('errors, ' + what, got, want); } catch (e) { bad.push(e.message); } }
+    assert(!bad.length, bad.join('\n  '));
+    await ev(app, () => { localStorage.removeItem('kt_err_log'); localStorage.removeItem('kt_wch_log'); });
+  });
+});
+
 serial('native Settings switched off, and a binary without it', async () => {
   await withState('settings-off', async (app) => {
     const m = await model(app);
@@ -742,6 +775,7 @@ serial('odd data: a broken programme, null weeks, no block name, a sport nobody 
   };
   const more = { kt_err_log: '{"a":1}', kt_routine_archive: '{"length":"x"}', kt_coach_usage: '{"turns":"3","since":5}', kt_log_tabs: '[null,7,"Chess","run"]', kt_rest_default: 'x', kt_last_autobackup: 'soon', kt_pre_restore: '{"at":"x"', kt_week: '99' };
   await withState('everyday', async (app) => {
+    await ev(app, () => { _setPath = _settingsModel(0).pages.map((p) => p.id); });   // every page built whole
     for (const name of Object.keys(odd)) {
       const r = await ev(app, (a) => {
         Object.keys(a.more).forEach((k) => { if (k !== 'kt_week') localStorage.setItem(k, a.more[k]); delete _lsCache[k]; });
@@ -863,6 +897,10 @@ const PLACE = [
   [/^openNativeTabsSheet\(\)$/, () => ['about.bar']],
   [/^openErrorLogSheet\(\)$/, () => ['about.errors']],
   // the sheets behind those rows: 'bar: ' is the Native tab bar's
+  [/^errors: clearErrorLog\(\)$/, () => ['errors.clear']],
+  [/^errors: line$/, () => ['errors.lines']],
+  [/^errors: watch$/, () => ['errors.watch']],
+  [/^errors: copyErrorLog\(\)$/, () => ['errors.copy']],
   [/^copy: toggleNativeCopy\(\)$/, () => ['copy.switch']],
   [/^copy: _fpStoreExport\(\)$/, () => ['copy.export']],
   [/^copy: = (.+)$/, (m) => ['copy.' + COPYSTATS[m[1]]]],
@@ -883,6 +921,7 @@ const ADDED = ['about.set', 'native.switch', 'copy.state'];   // the piece's own
 const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.',
   'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
   'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null,
+  'errors.note': 'Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug.', 'errors.none': 'No errors recorded — all clear.',
   'copy.note': 'A native copy of your data, kept on this iPhone beside the app’s own storage. It follows every save, never leaves the phone and never changes your data by itself.', 'copy.back.line': 'Reading what the copy kept…',
   'nativecoach.note': 'The Coach tab drawn by the iPhone: its home, the connect screen and the chat. The app keeps the conversation either way', 'nativecoach.typing.note': 'eplies type out as the coach writes them',
   'bar.note': 'The iPhone’s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.' };
@@ -925,11 +964,12 @@ function walkWeb() {
   const sheet = [...document.querySelectorAll('.kt-sheet-overlay')].find((x) => !sheets.has(x));
   sheet.querySelectorAll('[onclick*="applyTheme"]').forEach((el) => out.push([el.getAttribute('onclick'), currentTheme === /'(\w+)'/.exec(el.getAttribute('onclick'))[1]])); sheet.remove();
   // the sheets that are pages of their own: every button in them, and every line of figures
-  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay'], ['nativecoach', 'openNativeChatSheet', 'fpChatOverlay'], ['copy', 'openStorageSheet', 'fpStoreOverlay']].forEach(([p, f, id]) => {
+  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay'], ['nativecoach', 'openNativeChatSheet', 'fpChatOverlay'], ['copy', 'openStorageSheet', 'fpStoreOverlay'], ['errors', 'openErrorLogSheet', 'errLogOverlay']].forEach(([p, f, id]) => {
     window[f](); const el = document.getElementById(id); if (!el) return;
     el.querySelectorAll('.kt-sheet [onclick]').forEach((b) => { if (!b.classList.contains('kt-sheet-x')) out.push([p + ': ' + b.getAttribute('onclick'), false]); });
     el.querySelectorAll('.settings-row:not([onclick])').forEach((b) => out.push([p + ': row ' + b.querySelector('.settings-row-title').textContent, false]));
     el.querySelectorAll('div[style*="space-between"][style*="border-top"]').forEach((l) => out.push([p + ': = ' + l.firstChild.firstChild.textContent, false]));
+    if (p === 'errors') { if (el.querySelector('div[style*="border-bottom"]')) out.push(['errors: line', false]); if (/WATCH SYNC/.test(el.textContent)) out.push(['errors: watch', false]); }
     words.push(el.textContent); el.remove();
   });
   return { rows: out, words: words.join('\n') };
@@ -939,6 +979,7 @@ serial('parity: every web row has its place, every place its web row, and what i
     const app = await open(name, { shell: WEBSHELL });
     try {
       const w = await ev(app, walkWeb);
+      await ev(app, () => { _setPath = ['errors']; });   // its rows are there only while it is open
       const m = await model(app), rows = {}, reached = {}, bad = [];
       m.sections.concat(...m.pages.map((p) => p.sections)).forEach((s) => s.rows.forEach((r) => { rows[r.id] = r; if (r.act) rows[r.act.id] = r; }));
       w.rows.forEach(([h, marked]) => {
@@ -1052,6 +1093,7 @@ const ACTS = [
   { id: 'day.mon.name.push', value: 'Push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); const i = document.getElementById('kt-dayname-input'); i.value = 'Push'; i.dispatchEvent(new Event('change')); }), says: [], some: ['kt_routine'] },
   { id: 'day.tue.name.legs2', value: 'Golf', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'Golf'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — that is a sport', 'err']], keys: {} },
   { id: 'day.tue.name.legs2', value: 'chest + back', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'chest + back'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — another day is already called that', 'err']], keys: {} },
+  { id: 'errors.clear', state: 'undo-and-warnings', open: 'errors', web: (app) => ev(app, () => { openErrorLogSheet(); document.querySelector('[onclick="clearErrorLog()"]').click(); }), says: [['Error log cleared', '']], keys: { kt_err_log: null } },
   { id: 'copy.export', state: 'everyday', more: "P.TrovoStore.exportCopy = function () { return Promise.resolve({ shared: true, keys: 24 }); };", web: (app) => ev(app, () => { openStorageSheet(); document.querySelector('[onclick="_fpStoreExport()"]').click(); }), says: [['Native copy exported · 24 items', '']], keys: {} },
   { id: 'copy.switch', value: 'off', state: 'everyday', web: (app) => ev(app, () => { openStorageSheet(); document.querySelector('[onclick="toggleNativeCopy()"]').click(); }), says: [['Native copy off from the next start', '']], keys: {},
     asks: { title: 'Turn the native copy off?', body: 'From the next start the app runs on its own storage alone, as it did before. Nothing is deleted; turn it back on any time.', button: 'Turn off', danger: true } },
@@ -1073,6 +1115,7 @@ for (let i = 0; i < ACTS.length; i++) {
         const was = await keep(app);
         if (web) await a.web(app);
         else {
+          if (a.open) assert((await ev(app, (p) => _setPage([p]), a.open)).ok, 'the page ' + a.open);
           const r = await act1(app, a.id, a.value);
           assert(same(r, { ok: true }), 'the answer: ' + show(r));
         }
@@ -1354,12 +1397,12 @@ serial('presses the page had no time for: off and on again in one turn asks the 
   }, { more: LN('prompt', 'hold') });
   await withState('everyday', async (app) => {
     const r = await ev(app, async () => {
-      const n = {}; ['openErrorLogSheet', 'openThemeSheet', 'openWorkflow'].forEach((f) => { const was = window[f]; n[f] = 0; window[f] = function () { n[f]++; return was.apply(this, arguments); }; });
-      const three = [_setOpen('about.errors'), _setOpen('about.errors'), _setOpen('about.how')].map((x) => x.ok ? 'ok' : x.error);
+      const n = {}; ['openProfileSheet', 'openThemeSheet', 'openWorkflow'].forEach((f) => { const was = window[f]; n[f] = 0; window[f] = function () { n[f]++; return was.apply(this, arguments); }; });
+      const three = [_setOpen('coach.profile'), _setOpen('coach.profile'), _setOpen('about.how')].map((x) => x.ok ? 'ok' : x.error);
       await new Promise((d) => setTimeout(d, 60));
       return { three, n, later: _setOpen('about.how').ok };
     });
-    assert(same(r.three, ['ok', 'busy', 'busy']) && r.n.openErrorLogSheet === 1 && !r.n.openWorkflow && r.later === true, 'one screen a turn: ' + show(r));
+    assert(same(r.three, ['ok', 'busy', 'busy']) && r.n.openProfileSheet === 1 && !r.n.openWorkflow && r.later === true, 'one screen a turn: ' + show(r));
   });
 });
 
@@ -1400,7 +1443,7 @@ serial('the switch of native Settings: this iPhone only, at once', async () => {
 
 serial('a visit: each web row opens the screen it opens today', async () => {
   const OPENS = [['programme.routines', 'openRoutines()'], ['programme.history', 'openRoutineArchiveModal()'], ['programme.library', 'openExLib()'], ['coach.profile', 'openProfileSheet()'], ['data.health', 'openHealthSettings()'], ['about.how', 'openWorkflow()'],
-    ['about.privacy', 'openPrivacy()'], ['about.errors', 'openErrorLogSheet()']];
+    ['about.privacy', 'openPrivacy()'], ['errors.copy', 'openErrorLogSheet()']];
   // what stands over the page now: the sheets by id, else How it works or the privacy page
   const over = (app) => ev(app, () => {
     const up = [...document.body.children].filter((e) => e.id && /overlay|modal|sheet/i.test(e.id + ' ' + e.className) && getComputedStyle(e).display !== 'none').map((e) => e.id);
@@ -1411,7 +1454,7 @@ serial('a visit: each web row opens the screen it opens today', async () => {
   const got = {}, want = {};
   await withState('everyday', async (app) => {
     const base = await over(app); assert(base === '', 'nothing over the page at first: ' + base);
-    for (const [id] of OPENS) { const r = await ev(app, (id) => _setOpen(id), id); assert(r.ok, id + ': ' + show(r)); await beat(app); got[id] = await over(app); await clear(app); }
+    for (const [id] of OPENS) { const r = await ev(app, (id) => { if (id === 'errors.copy') { _trapErr('one'); _setPath = ['errors']; } return _setOpen(id); }, id); assert(r.ok, id + ': ' + show(r)); await beat(app); got[id] = await over(app); await clear(app); }
   });
   const app = await open('everyday', { shell: WEBSHELL });
   try { for (const [id, h] of OPENS) { await press(app, on(h)); await beat(app); want[id] = await over(app); await clear(app); } } finally { await app.close(); }

@@ -355,7 +355,7 @@ serial('every row that opens a web screen over native Settings: the page is see-
       }
     } finally { await app.close(); }
   }
-  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.errors'];
+  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy'];
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
@@ -502,7 +502,7 @@ serial('Copy in the Error log: the log is what is selected as it is copied, over
       _trapErr('one to copy'); switchTab('settings'); await __w(80);
       const out = { clip: [] };
       document.addEventListener('copy', () => { const a = document.activeElement; out.clip.push(a && a.tagName === 'TEXTAREA' ? a.value.slice(a.selectionStart, a.selectionEnd) : 'nothing (' + (a && a.tagName) + ')'); });
-      if (native) await FPScreens.call('settings.open', { id: 'about.errors' }); else openErrorLogSheet();
+      if (native) { await FPScreens.call('settings.page', { path: ['errors'] }); await FPScreens.call('settings.open', { id: 'errors.copy' }); } else openErrorLogSheet();
       await __w(120); out.under = document.documentElement.classList.contains('fp-under');
       document.querySelector('#errLogOverlay [onclick*="copyErrorLog"]').click(); await __w(40);
       out.left = document.querySelectorAll('textarea[readonly]').length;
@@ -603,7 +603,7 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   });
   await dev('settings', {});
   await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
-  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar', 'errors']) await dev('settings/' + p, { route: { path: [p], at: '' } });
   await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
@@ -636,6 +636,26 @@ serial('the Native tab bar\'s page, and the Native Coach\'s: opening it reads th
     });
     assert(J(r) === J({ page: { ok: true }, asked: [null], before: '0 this launch · 0 in all', trips: '4 this launch · 9 in all', models: 1, again: { ok: true }, askedAgain: 0,
       act: { ok: true }, checking: [true, null, 'Checking…'], asked2: [{ refresh: true }], checked: [false, null, 'Checked just now'], coach: { ok: true }, asked3: [null], typing: ['Off by the policy file', 'Off'], off: { ok: true }, gone: [false, true, 0, false, 'visible'] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('the Error log\'s page: its lines go while it is open and leave with it, a new error by itself, Clear empties it; Copy the log opens today\'s sheet over it, and what the page wrote meanwhile is there after', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const out = {}, of = () => { const p = __page('errors'); return Object.keys(p).join(); }, lines = () => { const l = __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings'), m = l[l.length - 1][1].json; return [/first of all/.test(m), /second of all/.test(m)]; };
+      localStorage.removeItem('kt_wch_log'); _trapErr('first of all'); await __w(60); out.shut = [of(), lines()];
+      out.page = await __say('settings.page', { path: ['errors'] }); await __w(60); out.open = [of(), lines()];
+      _trapErr('second of all'); await __w(60); out.more = lines();
+      const n = __n(); out.act = await __say('settings.open', { id: 'errors.copy' }); await __w(120); out.visit = !!document.getElementById('errLogOverlay'); closeErrorLogSheet(); await __w(120);
+      out.sheets = __fpShell.of('sheets').slice(-2).map((a) => a.open);
+      out.clear = await __say('settings.act', { id: 'errors.clear' }); await __w(80); out.empty = [of(), lines()];
+      out.gone = (await __say('settings.act', { id: 'errors.clear' })).error;
+      _trapErr('first of all'); await __say('settings.page', { path: [] }); _trapErr('second of all'); await __w(60); out.left = [of(), lines()];
+      return out;
+    });
+    assert(J(r) === J({ shut: ['errors.note', [false, false]], page: { ok: true }, open: ['errors.note,errors.lines,errors.clear,errors.copy', [true, false]], more: [true, true], act: { ok: true }, visit: true, sheets: [true, false],
+      clear: { ok: true }, empty: ['errors.note,errors.none', [false, false]], gone: 'stale', left: ['errors.note', [false, false]] }), J(r));
   } finally { await app.close(); }
 });
 

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-103"/>
+<meta name="build" content="20261222-104"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -22899,7 +22899,7 @@ function _setOpener(id){
     case 'about.copy': return function(){ openStorageSheet(); };
     case 'about.coach': return function(){ openNativeChatSheet(); };
     case 'about.bar': return function(){ openNativeTabsSheet(); };
-    case 'about.errors': return function(){ openErrorLogSheet(); };
+    case 'about.errors': case 'errors.copy': return function(){ openErrorLogSheet(); };
   }
   return null;
 }
@@ -22996,7 +22996,7 @@ function _setAbout(){
   }
   if(_fpBinary('settings')) out.push(_setLine('about.set', 'nav', 'Native Settings', {value:_fpSettingsOff() ? 'Off' : 'On', icon:'slider.horizontal.3', page:'native'}));
   var log=_setTry(function(){ return JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }, []), n=Array.isArray(log) ? log.length : 0;
-  out.push(_setLine('about.errors', 'web', 'Error log', {value:n ? n+' recorded' : 'None recorded', icon:'exclamationmark.triangle'}));
+  out.push(_setLine('about.errors', 'nav', 'Error log', {value:n ? n+' recorded' : 'None recorded', icon:'exclamationmark.triangle', page:'errors'}));
   return out;
 }
 // The owner's device switch for native Settings: the page's own key, on this iPhone only.
@@ -23095,6 +23095,21 @@ function _setBarPage(){
       _setCheck('bar')]),
     _setSafety('bar')]);
 }
+// The error log: the lines the sheet lists, in the model only while the page is open. A key an error may have quoted stays
+// out of it. No row can put text on the pasteboard: copying is the sheet's, opened over the list.
+function _setErrorsPage(){
+  var secs=[_setSect('errors.now', '', [_setNote('errors.note', _ERRLOG_ABOUT)])];
+  if(_setIsOpen('errors')){
+    var L=_errLogs(), key=getApiKey(), clean=function(t){ t=String(t); if(key) t=t.split(key).join('\u2022\u2022\u2022'); return _wellFormed(t.replace(/sk-ant-[\w-]+/g, '\u2022\u2022\u2022')); };
+    secs.push(_setSect('errors.log', '', [L.log.length
+      ? _setLine('errors.lines', 'log', L.log.length+' recorded', {lines:L.log.map(function(e){ return (e.when==='Invalid Date' ? '' : e.when+'\n')+clean(e.text); })})
+      : _setNote('errors.none', _ERRLOG_NONE)]));
+    secs.push(_setSect('errors.sync', '', [L.watch.length ? _setLine('errors.watch', 'log', 'Watch sync', {lines:L.watch.map(clean)}) : null]));
+    if(L.log.length || L.watch.length) secs.push(_setSect('errors.end', '', [
+      _setLine('errors.clear', 'action', 'Clear', {tone:'red'}), _setLine('errors.copy', 'web', 'Copy the log')]));
+  }
+  return _setPageOf('errors', 'Error log', secs);
+}
 function _setPages(cr, bytes){
   var out=[{id:'name', title:'Your name', sections:[_setSect('name.main', '', [
     _setLine('name.first', 'text', '', {spoken:'First name', value:(_setGet('kt_user_name')||'').trim(), placeholder:'First name', max:32})])]}];
@@ -23126,6 +23141,7 @@ function _setPages(cr, bytes){
   if(_setTry(_fpStorePlug, null)) add('copy', 'Native copy', _setCopyPage);
   if(_setTry(_fpChatOffered, false)) add('nativecoach', 'Native Coach', _setCoachPage);
   if(_setTry(_fpTabsAboutOffered, false)) add('bar', 'Native tab bar', _setBarPage);
+  add('errors', 'Error log', _setErrorsPage);
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
     _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
     _setNote('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])]});
@@ -23251,6 +23267,7 @@ function _setDo(id, v){
     case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
     case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
     case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+    case 'errors.clear': return {run:function(){ clearErrorLog(); }};
     case 'copy.switch': return {waits:1, same:function(){ return !!_fpStore.st && (_fpStore.st.deviceSwitchOn!==false)===(v==='on'); }, run:function(){ return toggleNativeCopy(); }};
     case 'copy.retry': return {waits:1, run:function(){ return _fpStoreRetry(); }};
     case 'copy.export': return {waits:1, run:function(){ return _fpStoreExport(); }};
@@ -24314,18 +24331,23 @@ function renderSettings() {
 
     '<div style="text-align:center;font-size:11px;color:var(--muted);padding:16px 0 32px;font-weight:500;">Fitness Programmer · All data stored locally</div>';
 }
+var _ERRLOG_ABOUT='Device-local diagnostics \u2014 never sent anywhere. Copy and share when reporting a bug.', _ERRLOG_NONE='No errors recorded \u2014 all clear.';
+// The errors (each its time and its words) and the watch bridge's breadcrumbs (every hop: push, live, drain), as the sheet
+// and the native page list them. A log that cannot be read is an empty one.
+function _errLogs(){
+  var list=function(k){ var l=[]; try{ l=JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){} return Array.isArray(l) ? l.filter(function(x){ return x!=null; }) : []; };
+  return {log:list('kt_err_log').map(function(en){ return {when:new Date(en.t).toLocaleString(), text:en.m==null ? '' : en.m}; }), watch:list('kt_wch_log')};
+}
 function openErrorLogSheet(){
   var existing=document.getElementById('errLogOverlay');
   if(existing)existing.remove();
-  var log=[]; try{ log=JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }catch(e){}
+  var L=_errLogs(), log=L.log, wch=L.watch;
   var rows=log.length?log.map(function(en){
     return '<div style="padding:12px 0;border-bottom:1px solid var(--border);">'+
-      '<div style="font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;color:var(--muted);margin-bottom:4px;">'+new Date(en.t).toLocaleString()+'</div>'+
-      '<div style="font-size:12px;line-height:1.5;color:var(--text);word-break:break-word;">'+_esc(en.m)+'</div>'+
+      '<div style="font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;color:var(--muted);margin-bottom:4px;">'+en.when+'</div>'+
+      '<div style="font-size:12px;line-height:1.5;color:var(--text);word-break:break-word;">'+_esc(en.text)+'</div>'+
     '</div>';
-  }).join(''):'<div style="padding:24px 0;color:var(--muted);font-size:13px;text-align:center;">No errors recorded — all clear.</div>';
-  // Watch-sync trace — breadcrumbs from every bridge hop (push/live/drain).
-  var wch=[]; try{ wch=JSON.parse(localStorage.getItem('kt_wch_log')||'[]'); }catch(e){}
+  }).join(''):'<div style="padding:24px 0;color:var(--muted);font-size:13px;text-align:center;">'+_ERRLOG_NONE+'</div>';
   var wchRows=wch.length?
     '<div style="font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin:18px 0 4px;">WATCH SYNC</div>'+
     wch.map(function(m){
@@ -24339,7 +24361,7 @@ function openErrorLogSheet(){
       '<div class="kt-sheet-title">Error log</div>'+
       '<button class="kt-sheet-x" onclick="closeErrorLogSheet()" aria-label="Close">✕</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug.</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">'+_ERRLOG_ABOUT+'</div>'+
     rows+wchRows+
     ((log.length||wch.length)?'<div style="display:flex;gap:10px;margin-top:14px;">'+
       '<button onclick="clearErrorLog()" style="flex:1;padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;">Clear</button>'+
