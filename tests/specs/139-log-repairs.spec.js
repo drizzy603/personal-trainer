@@ -6,8 +6,9 @@
 //   pinned activity, + and the run form; what they did not touch follows the page (a date nobody touched is the new day
 //   after midnight); a form that was saved starts fresh.
 // - 3: today's finished workout deleted or moved gives START back without a relaunch.
-// - 4: a run or activity day already logged says done, on Log > Workout and on Log > Run.
-// - 5: a planned run is called what it is: tempo, intervals, long, any other type; easy only when it is.
+// - 4: a run or activity day already logged says done, on Log > Workout and on Log > Run, and so does the keyless card.
+// - 5: a planned run is called what it is: tempo, intervals, long, any other type; easy only when it is. The run form
+//   opens on that type.
 // - 6: a refusal wears the error look.
 // - 7, 8: the deload badge on Run speaks of no loads; one function says the week on every sub-tab.
 // - 9: an activity day names the tab its button leads to.
@@ -86,8 +87,8 @@ async function open(opts = {}) {
   });
   app.toast = () => p.evaluate(() => { const t = document.getElementById('toast'); return { text: t.textContent, err: t.style.background === 'var(--red)' && t.getAttribute('aria-live') === 'assertive' }; });
   app.wait = (ms) => p.waitForTimeout(ms);
-  // the coach card's own load has settled: no redraw of its own lands in the middle of a case
-  await p.waitForFunction(() => !coachCardLoading);
+  // the coach card's own load has settled: no redraw of its own lands in the middle of a case (settle: false: the case answers it itself)
+  if (opts.settle !== false) await p.waitForFunction(() => !coachCardLoading);
   return app;
 }
 async function using(opts, fn) {
@@ -337,6 +338,30 @@ serial('4: an activity day: that activity logged on it makes it done, another on
   await app.sub('Bike'); await p.fill('#spNotes', 'forgot the clock'); await app.btn('Log Cycling'); await app.sub('Workout');
   eq((await app.hero())[2], 'Logged. Nothing left to do today but recover.', 'no duration');
 }));
+serial('4: the keyless card gives no advice for a run or activity already done, and has it back once the log is gone', async () => {
+  const card = (app) => app.page.$eval('.kt-coach-msg', (e) => e.textContent), buttons = (app) => app.page.$$eval('.kt-coach-actions .kt-coach-btn', (b) => b.map((x) => x.textContent));
+  const done = (who) => who + ' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.';
+  await using({ seed: plan('Run', { run: { km: 6, type: 'Tempo run', hr: 145 } }) }, async (app, p) => {
+    await app.sub('Run');
+    const before = [await card(app), await buttons(app)];
+    eq(before, ['Tempo run today, 6 km. Warm up first, then settle into a pace you can hold.', ['Got it', 'See pace']], 'still to do');
+    await app.btn('Start run'); await p.fill('#kt-rlog-dist', '6'); await p.fill('#kt-rlog-time', '30:00'); await app.btn('Save run');
+    eq([await card(app), await buttons(app)], [done('Your run'), ['Got it']], 'logged: Log > Run');
+    await app.sub('Workout'); eq([await card(app), await buttons(app)], [done('Your run'), ['Got it']], 'logged: Log > Workout');
+    await app.sub('Run'); await p.click('#rc-edit'); await p.click('#runEditOverlay button:has-text("Delete run")');
+    eq([await card(app), await buttons(app)], before, 'deleted');
+  });
+  await using({ seed: plan('Cycling', { seed: { kt_sports: J([{ id: 1700000000001, date: day(0), type: 'Cycling', duration: 60, data: {}, notes: '' }]) } }) }, async (app) => {
+    eq([await card(app), await buttons(app)], [done('Cycling'), ['Got it']], 'an activity');
+  });
+  // with a key the coach's own note stays: it was written for this morning
+  await using({ init: CARD_API, seed: plan('Run', { run: RUN5, seed: { kt_apikey: 'sk-ant-test' } }), settle: false }, async (app, p) => {
+    await p.waitForFunction(() => window.__asked === 1);
+    await p.evaluate(() => window.__card({ message: 'From the coach.', actions: [{ label: 'Got it', primary: true }] })); await p.waitForFunction(() => !coachCardLoading);
+    await app.sub('Run'); await app.btn('Start run'); await p.fill('#kt-rlog-dist', '5'); await p.fill('#kt-rlog-time', '30:00'); await app.btn('Save run');
+    eq([(await app.hero())[1], await card(app)], ['done.', 'From the coach.'], 'the coach\u2019s note');
+  });
+});
 
 // ── 5. A planned run is called what it is ────────────────────────────────────
 serial('5: Run and the keyless card say the planned type', async () => {
@@ -367,6 +392,21 @@ serial('5: Run and the keyless card say the planned type', async () => {
     });
   }
   assert(!bad.length, bad.join('\n        '));
+});
+serial('5: the run form opens on the planned type, and a run saved without touching it is that type', async () => {
+  const bad = [];
+  for (const [type, pill] of [['tempo', 'tempo'], ['Tempo run', 'tempo'], ['Long run', 'long'], ['Interval', 'intervals'], ['easy', 'easy'], [undefined, 'easy'], ['race effort', 'easy'], ['hill repeats', 'easy']]) {
+    await using({ seed: plan('Run', { run: { km: 6, type } }) }, async (app, p) => {
+      await app.sub('Run'); await app.btn('Start run');
+      const on = await p.$$eval('.kt-rlog-pill.on', (b) => b.map((x) => x.textContent.toLowerCase()));
+      await p.fill('#kt-rlog-dist', '6'); await p.fill('#kt-rlog-time', '30:00'); await app.btn('Save run');
+      const got = [on, (await app.get('kt_runs')).map((r) => r.type)];
+      if (J(got) !== J([[pill], [pill]])) bad.push(type + ': ' + J(got));
+    });
+  }
+  assert(!bad.length, bad.join('\n        '));
+  // a rest day has no planned type
+  await using({ seed: plan('Rest') }, async (app, p) => { await app.sub('Run'); await app.btn('Log a run'); eq(await p.$$eval('.kt-rlog-pill.on', (b) => b.map((x) => x.textContent)), ['Easy'], 'a run nobody planned'); });
 });
 serial('5: miles, a deload week, the next run and the coach\u2019s note', async () => {
   await using({ seed: plan('Run', { run: { km: 10, type: 'tempo', note: 'Even splits.' }, seed: { kt_unit_d: 'mi' } }) }, async (app) => {
@@ -415,6 +455,13 @@ serial('6: the activity form\u2019s AI box: nothing described, an answer it cann
   await p.evaluate(() => { window.__next = () => Promise.reject(new TypeError('offline')); });
   await app.btn('Fill fields with AI'); await app.wait(60); await said('Request failed \u2014 check your connection');
   assert(!bad.length, bad.join('\n        '));
+}));
+serial('6: a Health connect that fails', () => using({ native: true, init: HEALTH, seed: plan('Rest') }, async (app, p) => {
+  await app.sub('Run');
+  await p.evaluate(() => { Capacitor.Plugins.TrovoHealth.fetchRuns = () => Promise.reject(new Error('no')); });
+  await app.btn('Connect');
+  await p.waitForFunction(() => /Health/.test(document.getElementById('toast').textContent));
+  eq(await app.toast(), { text: 'Health import failed', err: true }, 'the toast');
 }));
 
 // ── 7, 8. The badge and the week ─────────────────────────────────────────────
