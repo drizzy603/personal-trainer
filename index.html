@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-2"/>
+<meta name="build" content="20261222-31"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6371,6 +6371,16 @@ function _tabEnterMotion(screen, routeChanged){
     screen.classList.remove('kt-tab-in');
   }
 }
+// What the markup gave a form field: its value until the owner changes it.
+function _formPainted(el){
+  if(el.tagName!=='SELECT') return el.defaultValue;
+  for(var i=0;i<el.options.length;i++) if(el.options[i].defaultSelected) return el.options[i].value;
+  return el.options.length ? el.options[0].value : '';
+}
+// A saved form starts over: its fields go back to what was painted, so the next render() keeps nothing of them.
+function _formFresh(ids){
+  ids.forEach(function(id){ var el=document.getElementById(id); if(el) el.value=_formPainted(el); });
+}
 function render() {
   _todayActMemo=null;
   _photoWatch();   // a kept photo's chat on screen, or left (its marker's left: no chat of its own at the next launch)
@@ -6392,15 +6402,19 @@ function render() {
     _fpHandoverFollow(_ci, _ciWas);   // the handed-over words (kt_coach_handover) follow the box, and go once it is emptied
   }
   var screen = document.getElementById('screen');
-  // Snapshot every typed-but-unsaved form value in #screen (body weight,
+  // Snapshot every changed-but-unsaved form value in #screen (body weight,
   // measurements, sport wells…) — async renders (watch drain, Health auto-
-  // log, coach card) wiped them mid-typing. Restored after the paint only
-  // where the fresh markup left the field empty.
-  var _formSnap={}, _formFocus=null, _formSel=null;
-  screen.querySelectorAll('input[id],textarea[id]').forEach(function(el){
+  // log, coach card) wiped them mid-typing. On Log everything the owner changed
+  // comes back after the paint, whatever the fresh markup holds: a chosen date
+  // (painted as today again), a menu, a field emptied; what they did not touch
+  // takes the fresh value (a new day's date), and a form that was saved is put
+  // back to its painted values first (_formFresh). Elsewhere only where the fresh
+  // markup left the field empty.
+  var _formSnap={}, _formFocus=null, _formSel=null, _formLog=currentTab==='log';
+  screen.querySelectorAll('input[id],textarea[id]'+(_formLog?',select[id]':'')).forEach(function(el){
     if(el.type==='checkbox'||el.type==='radio'||el.type==='hidden'||el.type==='file') return;
     if(el.id==='coach-input'||el.id.indexOf('kt-rlog-')===0) return;   // already handled
-    if(el.value!=='' && el.value!==el.defaultValue) _formSnap[el.id]=el.value;
+    if((_formLog || el.value!=='') && el.value!==_formPainted(el)) _formSnap[el.id]=el.value;
     if(document.activeElement===el){ _formFocus=el.id; try{ _formSel=[el.selectionStart,el.selectionEnd]; }catch(e){} }
   });
   // Only reset scroll on an actual nav change (tab or log sub-tab). In-tab
@@ -6435,7 +6449,9 @@ function render() {
   if(!routeChanged){
     Object.keys(_formSnap).forEach(function(id){
       var el=document.getElementById(id);
-      if(el && el.value==='') el.value=_formSnap[id];
+      if(!el) return;
+      if(el.tagName==='SELECT'){ if([].some.call(el.options,function(o){ return o.value===_formSnap[id]; })) el.value=_formSnap[id]; }   // a choice taken out of the menu falls back
+      else if(_formLog || el.value==='') el.value=_formSnap[id];
     });
     if(_formFocus && !_fpCovered()){   // under a native screen the page moves no focus (the shell owns it)
       var fe=document.getElementById(_formFocus);
@@ -8818,14 +8834,14 @@ function scrollToRunForm(){
 
 // ── Inline run-log form (addendum 0e) ────────────────────────────────────────
 function _resetRunLogDraft(){
-  runLogDraft = {dist:'', time:'', hr:'', date:todayISO(), note:'', feel:0};
+  runLogDraft = {dist:'', time:'', hr:'', date:'', note:'', feel:0};   // date '' = nobody chose one: today, whatever day the form is painted on
 }
 // Sync DOM inputs into runLogDraft. Call right before any render that
 // reaches the form so user-entered values survive.
 function _snapshotRunLogForm(){
   ['dist','time','hr','date','note'].forEach(function(k){
     var el = document.getElementById('kt-rlog-'+k);
-    if(el) runLogDraft[k] = el.value;
+    if(el && (el.value!==el.defaultValue || runLogDraft[k])) runLogDraft[k] = el.value;   // a date nobody touched stays ''
   });
 }
 function openRunLog(){
@@ -8896,7 +8912,7 @@ function saveInlineRun(){
   }
   time=_norm;
   var hr = parseInt(runLogDraft.hr) || 0;
-  var date = (runLogDraft.date||'').trim() || todayISO();
+  var date = (runLogDraft.date||'').trim() || (document.getElementById('kt-rlog-date')||{}).value || todayISO();   // the day the form shows
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }
   var note = (runLogDraft.note||'').trim();
   var rec = {
@@ -9116,7 +9132,6 @@ function selectRunLogType(t){
 }
 function renderInlineRunLog(){
   var d = runLogDraft;
-  if(!d.date) d.date = todayISO();
   var pills = ['easy','tempo','long','intervals'].map(function(t){
     var label = t.charAt(0).toUpperCase()+t.slice(1);
     var on = runLogPendingType === t;
@@ -9149,7 +9164,7 @@ function renderInlineRunLog(){
     '</div>'+
     '<div class="kt-rlog-row" style="grid-template-columns:1fr;">'+
       '<div><label class="kt-rlog-field-lbl">DATE</label>'+
-        '<input id="kt-rlog-date" class="kt-rlog-input small" type="date" max="'+todayISO()+'" value="'+_esc(d.date)+'"'+sync+'date=this.value"/></div>'+
+        '<input id="kt-rlog-date" class="kt-rlog-input small" type="date" max="'+todayISO()+'" value="'+_esc(d.date||todayISO())+'"'+sync+'date=this.value"/></div>'+
     '</div>'+
     '<div class="kt-rlog-row" style="grid-template-columns:1fr;">'+
       '<div><label class="kt-rlog-field-lbl">HOW DID IT FEEL? · OPTIONAL</label>'+
@@ -14408,8 +14423,8 @@ function switchLogSub(sub) {
   if(sub !== 'sport' && !_isSportTab(sub) && sportLogConfirmed){ sportLogConfirmed = null; }
   if(sub !== 'body' && bwLogConfirmed){ bwLogConfirmed = null; }
   // Fresh entry to the + tab starts a fresh dated draft (typed field values
-  // are kept — only a stale date from a previous day is brought current).
-  if(sub === 'sport' && logSubTab !== 'sport'){ sportLogDraft.date = todayISO(); sportTabPicked = false; }
+  // are kept — only a date chosen on an earlier visit goes).
+  if(sub === 'sport' && logSubTab !== 'sport'){ sportLogDraft.date = ''; sportTabPicked = false; }
   logSubTab = sub;
   render();
   if(sub==='run' || sub==='sport' || _isSportTab(sub)) setTimeout(checkRecentHealthRun, 400);
@@ -15349,10 +15364,7 @@ function saveSportLog(){
   if(!lsSet('kt_sports',logs)) return;   // storage full: the form keeps what was typed
   invalidateCoachCard();
   // The form starts over: render() keeps typed values, so a second tap filed the log again.
-  ['spDuration','spNotes','spAIDesc'].concat(getSportFields(sport.id).map(function(f){ return 'sp_'+f.id; })).forEach(function(id){
-    var el=document.getElementById(id); if(el) el.value='';
-  });
-  var _spd=document.getElementById('spDate'); if(_spd) _spd.value=todayISO();
+  _formFresh(['spDate','spDuration','spNotes','spAIDesc'].concat(getSportFields(sport.id).map(function(f){ return 'sp_'+f.id; })));
   cfDraftMoves=[];
   sportLogConfirmed={id:rec.id,type:logSportType,label:sport.id+(dur?' · '+dur+' min':'')};
   checkMilestones({delayToast:600});
@@ -15624,10 +15636,8 @@ function renderSportEditorial(){
   var sport = SPORTS.find(function(s){return s.id===logSportType;}) || SPORTS[0];
   var logs = getSportLogs();
   var d = sportLogDraft;
-  // Seed an empty date only — re-renders (sport pick, suggestion chip, coach
-  // card load) must NOT snap a deliberately backdated entry back to today.
-  // Freshness is handled at the entry point (switchLogSub seeds the draft).
-  if(!d.date) d.date = todayISO();
+  // d.date is a chosen date only ('' = nobody chose one, the form shows today): re-renders (sport
+  // pick, suggestion chip, coach card load) must NOT snap a deliberately backdated entry back to today.
 
   // Meta row
   var firstNameP = getUserFirstName();
@@ -15702,7 +15712,7 @@ function renderSportEditorial(){
           ' oninput="sportLogDraft.duration=this.value;this.style.width=((this.value.length||1)+0.6)+\'ch\'"/>'+
         '<span style="font-size:15px;font-weight:600;color:var(--muted);">min</span>'+
       '</div></div>'+
-    '<input class="kt-sport-date" type="date" max="'+todayISO()+'" value="'+_esc(d.date)+'"'+sync+'date=this.value"/>'+
+    '<input class="kt-sport-date" type="date" max="'+todayISO()+'" value="'+_esc(d.date||todayISO())+'"'+sync+'date=this.value"/>'+
   '</div>';
   var sportFields = getSportFields(logSportType);
   var fieldRows = '', fi = 0;
@@ -15801,7 +15811,7 @@ function saveSportEditorial(){
   var d = sportLogDraft;
   var dur = parseInt(d.duration) || 0;
   var notes = (d.notes||'').trim();
-  var date = (d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) ? d.date : todayISO();
+  var date = (d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) ? d.date : ((document.querySelector('#screen .kt-sport-date')||{}).value || todayISO());   // the day the form shows
   // Require at least duration so we don't write a blank log.
   if(!dur){ showToast('Enter a duration'); return; }
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }   // as runs: never filed ahead
@@ -15827,7 +15837,7 @@ function saveSportEditorial(){
   if(!lsSet('kt_sports', logs)) return;   // storage full: the draft is kept
   invalidateCoachCard();
   // Reset draft for next entry.
-  sportLogDraft = {duration:'', notes:'', date:todayISO(), f:{}};
+  sportLogDraft = {duration:'', notes:'', date:'', f:{}};
   cfDraftMoves = [];
   // Same ✓-logged / UNDO strip the run and body tabs get. The screen returns
   // to the decision state — new log tops RECENT, confirm strip above the hero.
@@ -16068,6 +16078,7 @@ function saveBodyWeight(){
   // (lsSet has said so; "✓ logged · UNDO" used to show over a save that never happened).
   if(!lsSet('kt_bw',bws)) return;
   bwLogConfirmed={id:rec.id,weight:v,date:d};
+  _formFresh(['bwVal','bwDate']);   // render() keeps typed values: a second tap filed the weigh-in again
   render();
 }
 function undoLastBodyWeight(){
@@ -16093,6 +16104,8 @@ function saveBWGoal(){
   var el=document.getElementById('bwGoalInput');
   var v=el?wStore(parseFloat(el.value)||0):0;
   setBWGoal(v);
+  if(v>0 && getBWGoal()!==v) return;   // storage full (lsSet has said so): the box keeps what was typed
+  _formFresh(['bwGoalInput']);   // the box shows the goal that was saved
   showToast(v>0?'Goal set: '+fmtW(v):'Goal cleared');
   render();
 }
@@ -16109,6 +16122,7 @@ function saveMeasurement(){
   if(!hasAny){showToast('Enter at least one measurement');return;}
   // Storage full: lsSet's error stands ("Measurements saved" used to replace it) and the fields keep what was typed.
   if(!lsSet('kt_measurements',[entry].concat(getMeasurements()))) return;
+  _formFresh(['msDate'].concat(fields.map(function(f){ return f[0]; })));   // as a weigh-in's
   showToast('Measurements saved');render();
 }
 function deleteMeasurement(idx){
