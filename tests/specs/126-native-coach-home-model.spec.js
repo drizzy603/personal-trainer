@@ -680,10 +680,11 @@ serial('each home* size is the computed font-size of the web element that draws 
                 let rules = [];
                 try { rules = sheet.cssRules; } catch (e) {}
                 for (const x of rules) {
-                  if (x.type !== 1 || !/^clamp\(/.test(x.style.fontSize)) continue;
+                  const size = x.type === 1 ? /clamp\([^()]*\)/.exec(x.style.fontSize) : null;   // over --dt-z: a headline keeps its size with Larger Text (spec 43)
+                  if (!size) continue;
                   let on = false;
                   try { on = h.matches(x.selectorText); } catch (e) {}
-                  if (on) c = x.style.fontSize;
+                  if (on) c = size[0];
                 }
               }
               r.clamp.push(c);
@@ -709,7 +710,7 @@ serial('each home* size is the computed font-size of the web element that draws 
         // homeTitle is the clamp's max as drawn and homeTitleMin its min; Heavyweight draws the min at 300 px
         const hi = at[600][room].title, mid = at[400][room].title, lo = at[300][room].title;
         const clamps = [390, 600, 400, 300].flatMap((w) => at[w][room].clamp);
-        const c = /^clamp\(([\d.]+)px, ([\d.]+)vw, ([\d.]+)px\)$/.exec(clamps[0] || '');
+        const c = /^clamp\(([\d.]+)px, ?([\d.]+)vw, ?([\d.]+)px\)$/.exec(clamps[0] || '');
         assert(c && clamps.every((x) => x === clamps[0]), R + 'one clamp() sizes the headline at every width ' + J(clamps));
         const [min, vw, max] = c.slice(1).map(Number), pref = Math.min(max, Math.max(min, vw * 4));
         assert(hi.every((v) => v === max) && mid.every((v) => Math.abs(v - pref) < 0.01), R + clamps[0] + ' draws the headline: ' + J({ 600: hi, 400: mid }));
