@@ -522,6 +522,13 @@ final class SettingsStoreTests: XCTestCase {
         s.press("programme.library", value: nil)
         XCTAssertEqual(page.acts.count, 1, "answered, its sheet still on its way")
         s.visit(true)
+        // a finger that was on the list when the sheet came up lifts now
+        s.press("programme.history", value: nil)
+        s.press("programme.restore", value: nil)
+        s.press("tabs.golf", value: "on")
+        s.press("programme.schedule", value: nil)
+        XCTAssertEqual(page.acts.count, 1, "nothing under the page's sheet is pressed")
+        XCTAssertEqual(s.path, [])
         s.visit(false)
         XCTAssertEqual(s.focus?.id, "programme.routines", "the row that opened it")
         s.press("programme.history", value: nil)
