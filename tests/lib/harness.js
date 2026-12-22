@@ -752,7 +752,8 @@ function shellMock(arg) {
     } else {
       up.forEach((s) => { msgs.push(['shell.covered', { on: true }]); if (s === 'coach') msgs.push(['coach.snapshot', {}]); });
     }
-    setTimeout(() => sendAll(msgs), 0);
+    // covered as it stands when it goes: a visit that began since the answer has sent its own already
+    setTimeout(() => { if (live() && msgs.length) msgs[0][1].on = coversNow(); sendAll(msgs); }, 0);
   }
   function hello(a) {
     if (!v61) return Promise.resolve(hello60(a));

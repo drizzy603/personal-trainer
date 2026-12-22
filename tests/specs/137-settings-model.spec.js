@@ -718,8 +718,8 @@ const ACTS = [
     asks: { title: 'Undo the last restore?', body: 'Brings back 3 sessions and 1 run from ' + SAY(D(-1)) + ', replacing what the restore put here.', button: 'Undo restore', danger: false } },
   { id: 'data.export', state: 'everyday', more: FS(), web: (app) => press(app, on('exportData()')), says: [['Saved to Files › On My iPhone › Supero › supero-backup-' + TODAY + '.json', '']], some: ['kt_last_export'], files: 1 },
   { id: 'data.export', state: 'everyday', more: FS('fail'), web: (app) => press(app, on('exportData()')), says: [['Export failed — disk full', 'err']], keys: {} },
-  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS(), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backed up to Files → Supero', '']], some: ['kt_last_autobackup'] },
-  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS('fail'), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backup failed — use Export session log', 'err']], some: ['kt_last_autobackup'] },
+  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS(), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backed up to Files → Supero', '']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: TODAY }, files: 2 },
+  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS('fail'), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backup failed — use Export session log', 'err']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: null } },
   { id: 'rest.pick', value: '180', state: 'everyday', web: (app) => press(app, on('event.stopPropagation();setRestDefault(180);render();')), says: [], keys: { kt_rest_default: '180' } },
   { id: 'theme.pick', value: 'dark', state: 'everyday', web: (app) => ev(app, () => { openThemeSheet(); document.querySelector('[onclick="applyTheme(\'dark\')"]').click(); }), says: [], keys: { kt_theme: 'dark' } },
   { id: 'tabs.golf', value: 'on', state: 'everyday', web: (app) => ev(app, () => { openLogTabsEditor(); document.querySelector('[onclick="toggleLogTab(\'Golf\')"]').click(); }), says: [], keys: { kt_log_tabs: '["run","body","Golf"]' } },
@@ -771,6 +771,8 @@ for (let i = 0; i < ACTS.length; i++) {
     if (a.keys && !Array.isArray(a.keys)) assert(same(mine.wrote, a.keys), 'wrote ' + show(mine.wrote).slice(0, 600) + ', want ' + show(a.keys));
     if (Array.isArray(a.keys)) assert(same(Object.keys(mine.wrote).sort(), a.keys), 'wrote ' + Object.keys(mine.wrote));
     if (a.some) a.some.forEach((k) => assert(k in mine.wrote, 'did not write ' + k + ', only ' + Object.keys(mine.wrote)));
+    if (a.wrote) Object.keys(a.wrote).forEach((k) => assert(mine.wrote[k] === a.wrote[k], k + ' is ' + show(mine.wrote[k]) + ' after it, want ' + show(a.wrote[k])));
+    if (a.files !== undefined) assert(mine.files === a.files, mine.files + ' files written, want ' + a.files);
     assert(mine.tab === (a.tab || 'settings'), 'the tab after it: ' + mine.tab);
   });
 }
@@ -944,6 +946,91 @@ serial('slow rows: busy from the answer to the end, the model sent at both; the 
     r = await rem();
     assert(r.on === false && !r.busy && r.sub === 'Off, rest timer alerts always on', 'refused: back to off: ' + show(r));
   }, { more: LN('prompt', 'hold') });
+});
+
+serial('the edges of the rules: the backup orange past 3 days, storage past 4 MB, Undo last restore for 7 days, a week past the end; a new rest is drawn; an unread status is asked for once; a yes that fails', async () => {
+  await withState('everyday', async (app) => {
+    const r = await ev(app, async (days) => {
+      const id = (rows, x) => rows.filter((r) => r && r.id === x)[0] || null, MB4 = 4 * 1048576, out = {};
+      const line = (d) => { localStorage.setItem('kt_last_autobackup', d); return id(_setData({ total: 9 }), 'data.backup').tone || ''; };
+      out.backup = days.map(line);
+      const near = (n) => { const x = id(_setData({ total: n }), 'data.storage'); return [x.tone || '', !!x.sub]; };
+      out.storage = [near(MB4), near(MB4 + 1)];
+      const undo = (ms) => { localStorage.setItem('kt_pre_restore', JSON.stringify({ at: Date.now() - ms, data: {} })); return !!id(_setData({ total: 9 }), 'data.undorestore'); };
+      out.undo = [undo(7 * 86400000 - 60000), undo(7 * 86400000 + 60000)];
+      localStorage.removeItem('kt_pre_restore');
+      const n = getTotalWeeks(), was = currentWeek; currentWeek = n + 30;
+      out.week = [_setRow(_settingsModel(1), 'programme.routines').value, _setRow(_settingsModel(1), 'name').sub, 'Week ' + n + ' of ' + n]; currentWeek = was;
+      let drawn = 0; const rr = window.render; window.render = function () { drawn++; return rr.apply(this, arguments); };
+      _setAct('rest.pick', '240'); await new Promise((d) => setTimeout(d, 40)); window.render = rr; out.drawn = drawn;
+      const asks = [0, 0], a = [_fpStore.at, _fpChat.at], f = [window._fpStoreRefresh, window._fpChatRefresh];
+      window._fpStoreRefresh = () => { asks[0]++; _fpStore.at = 1; }; window._fpChatRefresh = () => { asks[1]++; _fpChat.at = 1; };
+      _settingsModel(1); await new Promise((d) => setTimeout(d, 20)); out.read = asks.slice();   // both read already: nothing asked
+      _fpStore.at = _fpChat.at = 0; _settingsModel(1); _settingsModel(1); await new Promise((d) => setTimeout(d, 20)); _settingsModel(1); await new Promise((d) => setTimeout(d, 20));
+      out.asks = asks; _fpStore.at = a[0]; _fpChat.at = a[1]; window._fpStoreRefresh = f[0]; window._fpChatRefresh = f[1];
+      return out;
+    }, [D(-3), D(-4)]);
+    assert(same(r.backup, ['', 'orange']), 'the last backup 3 and 4 days ago: ' + show(r.backup));
+    assert(same(r.storage, [['', false], ['orange', true]]), '4 MB and a byte more: ' + show(r.storage));
+    assert(same(r.undo, [true, false]), 'a minute before and after 7 days: ' + show(r.undo));
+    assert(r.week[0] === r.week[2] && r.week[1].indexOf(r.week[2]) === 0, 'thirty weeks past the end: ' + show(r.week));
+    assert(r.drawn === 1, 'the page drawn again after a new rest: ' + r.drawn);
+    assert(same(r.read, [0, 0]) && same(r.asks, [1, 1]), 'the two statuses asked for once each: ' + show([r.read, r.asks]));
+    await ev(app, () => { localStorage.removeItem('kt_err_log'); window.clearCoachHistory = () => { throw new TypeError('quoting a chat'); }; });
+    assert((await act1(app, 'coach.clearchat')).ok, 'asked'); await beat(app);
+    assert((await question(app)).title === 'Clear chat history?', 'the question'); await reply(app, true); await idle(app);
+    const log = await ev(app, () => localStorage.getItem('kt_err_log') || '');
+    assert(/settings: coach\.clearchat failed \(TypeError\)/.test(log) && !/quoting/.test(log), 'the row is free and the log names it: ' + log.slice(0, 300));
+  });
+});
+
+serial('a day\'s name saved half typed (the app was left) and then whole is one restore point a visit; a row that is gone goes from the iPhone at the first press', async () => {
+  await withState('schedule', async (app) => {
+    const r = await ev(app, async () => {
+      const w = (ms) => new Promise((d) => setTimeout(d, ms)), names = (k) => (JSON.parse(localStorage.getItem(k) || '{}').dayNames || {}).Push, out = {};
+      out.was = names('kt_routine');
+      _setAct('day.mon.name.push', 'Che'); await w(30); _setAct('day.mon.name.push', 'Chest day'); await w(30);
+      out.now = names('kt_routine'); out.back = names('kt_routine_backup');
+      switchTab('log'); await w(30); switchTab('settings'); await w(30);
+      _setAct('day.mon.name.push', 'Bench day'); await w(30); out.next = names('kt_routine_backup');
+      return out;
+    });
+    assert(same(r, { was: 'Chest + Back', now: 'Chest day', back: 'Chest + Back', next: 'Chest day' }), 'Restore previous brings back ' + show(r));
+  });
+  await withState('undo-and-warnings', async (app) => {
+    const r = await ev(app, async () => {
+      const w = (ms) => new Promise((d) => setTimeout(d, ms)), has = () => __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings').map((c) => !!_setRow(JSON.parse(c[1].json), 'data.undorestore')).pop();
+      await w(80); const out = { first: has() }, s = JSON.parse(localStorage.getItem('kt_pre_restore'));
+      s.at = Date.now() - 7 * 86400000 - 1000; localStorage.setItem('kt_pre_restore', JSON.stringify(s));
+      const n = __fpShell.calls.length; out.said = (await FPScreens.call('settings.act', { id: 'data.undorestore' })).error; await w(120); out.after = has();
+      const k = __fpShell.calls.length; out.again = _setOpen('no.such.row').error; await w(120); out.more = __fpShell.calls.slice(k).filter((c) => c[0] === 'model').length;
+      return Object.assign(out, { sent: __fpShell.calls.slice(n, k).filter((c) => c[0] === 'model' && c[1].screen === 'settings').length });
+    });
+    assert(same(r, { first: true, said: 'stale', after: false, again: 'stale', more: 0, sent: 1 }), 'a row that ran out: ' + show(r));
+  });
+});
+
+serial('presses the page had no time for: off and on again in one turn asks the iPhone once, two web rows in one turn open one screen', async () => {
+  await withState('everyday', async (app) => {
+    const both = await ev(app, () => [_setAct('workout.reminder', 'off'), _setAct('workout.reminder', 'on')]);
+    assert(same(both, [{ ok: true }, { ok: true }]), 'both taken: ' + show(both));
+    await beat(app);
+    const r = await ev(app, () => _setRow(_settingsModel(1), 'workout.reminder'));
+    assert(r.busy === true && r.on === true, 'the iPhone asks, so the row is busy: ' + show(r));
+    assert((await act1(app, 'workout.reminder', 'on')).error === 'busy', 'a third press'); await beat(app);
+    assert(await ev(app, () => __prompted) === 1, 'asked ' + await ev(app, () => __prompted) + ' times');
+    await ev(app, () => { __allow('granted'); }); await idle(app);
+    assert(await ev(app, () => localStorage.getItem('kt_notif_daily')) === '1' && (await said(app)).filter((t) => /^Reminders on/.test(t[0])).length === 1, 'on, said once');
+  }, { more: LN('prompt', 'hold') });
+  await withState('everyday', async (app) => {
+    const r = await ev(app, async () => {
+      const n = {}; ['openErrorLogSheet', 'openThemeSheet', 'openWorkflow'].forEach((f) => { const was = window[f]; n[f] = 0; window[f] = function () { n[f]++; return was.apply(this, arguments); }; });
+      const three = [_setOpen('about.errors'), _setOpen('about.errors'), _setOpen('about.how')].map((x) => x.ok ? 'ok' : x.error);
+      await new Promise((d) => setTimeout(d, 60));
+      return { three, n, later: _setOpen('about.how').ok };
+    });
+    assert(same(r.three, ['ok', 'busy', 'busy']) && r.n.openErrorLogSheet === 1 && !r.n.openWorkflow && r.later === true, 'one screen a turn: ' + show(r));
+  });
 });
 
 serial('a row whose work throws: the row is free, the model goes, the log names the row and never the words', async () => {
