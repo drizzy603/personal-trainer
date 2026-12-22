@@ -1,7 +1,7 @@
 // fp-spec: self-shelled
 // 123: the native Coach tab, page side (plan task P7; P8 appends; contract 1.4, 1.5, 3.2, 3.6, 3.7, 4.1, 4.2, 8.3,
 // 8.4, D3, D14, D17, D21, I6, I12, I13, I16). Every boot names its shell; the coach API answers at once, as in 118.
-// - hello names coachHome, coach and tabs in tabs mode whatever kt_native_off says, coach alone in classic mode, none
+// - hello names coachHome, coach, settings and tabs in tabs mode whatever kt_native_off says, coach alone in classic mode, none
 //   with FP_NATIVE false.
 // - The declaration: under tabs, after hello, the Coach tab's model then one present, and the bar's model once; with
 //   kt_native_off one dismiss and no present; the About switch both ways (dismiss, then the model and present); a
@@ -178,8 +178,8 @@ serial('the declaration under tabs: after hello the Coach tab\'s model, then one
         snapshot: await FPScreens.call('coachHome.snapshot', {}) });
       return r;
     });
-    const ALL = '["coachHome","coach","tabs"]';
-    assert(J(out.hello) === '[' + ALL + ']', 'hello names the three pieces: ' + J(out.hello));
+    const ALL = '["coachHome","coach","settings","tabs"]';
+    assert(J(out.hello) === '[' + ALL + ']', 'hello names the four pieces: ' + J(out.hello));
     const b = out.boot;
     assert(J(b.decl) === J(['model coachHome', 'present coachHome', 'model tabs']) && b.declared === 'present' && b.shown && b.mode === 'native',
       'after hello: the Coach tab\'s model, one present, the bar\'s model: ' + J(b));
@@ -217,7 +217,7 @@ serial('the declaration under tabs: after hello the Coach tab\'s model, then one
   } finally { await app.close(); }
 });
 
-serial('the declaration\'s other ends: kt_native_off (one dismiss, no present; hello still names the three); a present refused at the first declaration, or not-presentable once the scene fell back unheard; a model that throws at the first declaration: each ends in dismiss and the web Coach', async () => {
+serial('the declaration\'s other ends: kt_native_off (one dismiss, no present; hello still names the four); a present refused at the first declaration, or not-presentable once the scene fell back unheard; a model that throws at the first declaration: each ends in dismiss and the web Coach', async () => {
   // kt_native_off seeded: one dismiss; then the scene falls back with its messages swallowed and the switch goes on:
   // the present is refused not-presentable, and the page draws its own Coach tab and dismisses it
   let app = await pageBoot('tabs', { seed: { kt_native_off: '1' } });
@@ -239,7 +239,7 @@ serial('the declaration\'s other ends: kt_native_off (one dismiss, no present; h
         screen: __screen(), log: __fpShell.of('log').map((l) => l.text).filter((t) => /coachHome not presented/.test(t)) };
       return r;
     });
-    assert(J(out.hello) === '[["coachHome","coach","tabs"]]', 'kt_native_off: hello still names the three: ' + J(out.hello));
+    assert(J(out.hello) === '[["coachHome","coach","settings","tabs"]]', 'kt_native_off: hello still names the four: ' + J(out.hello));
     assert(J(out.boot.decl) === '["dismiss coachHome","model tabs"]' && out.boot.declared === 'dismiss' && out.boot.mode === 'web',
       'kt_native_off: one dismiss and no present: ' + J(out.boot));
     assert(out.coach.screen.hub && out.coach.screen.kids.indexOf('kt-fp-ph/coachHome') < 0 && out.coach.mode === 'web', 'kt_native_off: the web hub: ' + J(out.coach));
@@ -345,7 +345,7 @@ serial('the joint rule: under tabs the chat is presented only while the Coach ta
       r.decl = __decl();
       return r;
     });
-    assert(J(out.hello) === '[["coachHome","coach","tabs"]]' && J(out.reply) === '["tabs"]' && out.home === 0 && J(out.decl) === '["model tabs"]'
+    assert(J(out.hello) === '[["coachHome","coach","settings","tabs"]]' && J(out.reply) === '["tabs"]' && out.home === 0 && J(out.decl) === '["model tabs"]'
       && out.screen.hub && out.mode === 'web' && out.chat && J(out.snapshot) === '{"ok":false,"error":"off"}', 'tabsWeb: no coachHome message, the web hub and chat: ' + J(out));
   } finally { await app.close(); }
   // FP_NATIVE false: hello names nothing

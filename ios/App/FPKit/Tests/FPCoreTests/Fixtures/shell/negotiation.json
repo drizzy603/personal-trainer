@@ -1,13 +1,13 @@
 {
   "about": [
-    "Build 61's pieces that depend on each other (contract 2.2, 3.2, 10.1, 10.3; D42), written by hand. FPCore's PiecesTests and LinkStateTests read every row; the page's mock (tests/lib/harness.js MOCK_RULES) is held to the same rows (P13).",
-    "Pieces in the binary's order: coach, coachHome, tabs. Every list below is in that order. One page build, P1.",
+    "The pieces that depend on each other: build 61's three (contract 2.2, 3.2, 10.1, 10.3; D42) and build 65's settings, written by hand. FPCore's PiecesTests and LinkStateTests read every row; the page's mock (tests/lib/harness.js MOCK_RULES) is held to the same rows (P13).",
+    "Pieces in the binary's order: coach, coachHome, settings, tabs. Every list below is in that order. One page build, P1. settings (the native Settings tab, build 65) needs tabs and nothing needs it; the page leaving it out is no decline. A row whose base, hello or live names no settings is build 61's own, unchanged.",
     "resolve: base = the pieces whose own checks pass; tabsRoot = the scene's root is a live tab root (one that has not fallen back). on = the pieces on; needs = each piece of base off only because of another, with what it needs ('root' for tabs under a root that is not a live tab root). A piece off for its own reason never reports needs.",
     "hello: base = the pieces whose own checks pass at the hello for P1 (device switch, policy, crash verdict, breaker, decline: ScreenGate.base), the OS step left to os (below 26 tabs is off 'os' and the root is classic). root = 'tabs' (a live tab root), 'classic' (built classic: iOS 17/18, the gate, or no launch values) or 'fellBack' (a tab root that fell back earlier in the scene: the classic rule, and never a second fallback). hello = the page's {v, screens}. want.v and want.why = the reply's version and refusal word; want.screens = the reply's screens; want.tabs = the reply carries tabs (tabs negotiated); want.declined = the pieces recorded as declined for P1; want.fellBack = the fallback this hello triggers (the scene falls back first, then this same hello is negotiated on the classic rule); want.needs = ScreenGate.evaluate's needs after the hello (its declines recorded, on the root after it).",
-    "cascade: a linked document under root, set up by a hello naming all three with base = live. event: {trip: piece} three failures in a row of the piece's own intents or models; {tripShell: true} three failed shell intents (ping, shell.covered, confirm, toast.undo, screens.off), which count against every live piece; {withdraw: piece} the host turned it off for the document (the policy file; LinkState.withdraw): every off of tabs under a live tab root is the root's fallback, with the policy's word, never withdrawn. want.off = the screens.off the page hears, in order ({screen, why, needs?}); want.trips = the pieces with a breaker record (a cascade is never a trip); want.fellBack = the fallback the event brings (a tabs trip or a withdraw of tabs under a live tab root), whose effect comes before every screenOff of the event.",
+    "cascade: a linked document under root, set up by a hello naming every piece with base = live. event: {trip: piece} three failures in a row of the piece's own intents or models; {tripShell: true} three failed shell intents (ping, shell.covered, confirm, toast.undo, screens.off), which count against every live piece; {withdraw: piece} the host turned it off for the document (the policy file; LinkState.withdraw): every off of tabs under a live tab root is the root's fallback, with the policy's word, never withdrawn. want.off = the screens.off the page hears, in order ({screen, why, needs?}); want.trips = the pieces with a breaker record (a cascade is never a trip); want.fellBack = the fallback the event brings (a tabs trip or a withdraw of tabs under a live tab root), whose effect comes before every screenOff of the event.",
     "rootChange: a fallback the host starts, LinkState.fallBack(why, pageAsked): the page's dismiss {screen:'tabs'} (why 'page', pageAsked: the page left tabs mode itself, and its page build declines tabs), the policy file ('policy'; withdraw(['tabs']) is the same door) or the device switch ('switch'); the document set up as in cascade by a hello with base (linked) or awaiting its hello (not linked). want.fellBack = the fallback's effect, before everything else (null: nothing happens, there is no live tab root); want.off = the screens.off that follow it, in order: the pieces negotiated under the tab root's rule (coach included, whose stack is gone: by root change, not by the classic rule) with needs, then tabs with the fallback's word unless the page asked; want.declined = the pieces recorded as declined for P1; want.sameDocument = what the same hello negotiates in this document afterwards (the awaited hello when not linked); want.nextDocument = what it negotiates in the scene's next document (the classic rule)."
   ],
-  "pieces": ["coach", "coachHome", "tabs"],
+  "pieces": ["coach", "coachHome", "settings", "tabs"],
   "resolve": [
     { "base": [], "tabsRoot": true, "on": [], "needs": {} },
     { "base": ["coach"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"] } },
@@ -24,7 +24,23 @@
     { "base": ["coach", "coachHome"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"] } },
     { "base": ["coach", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "tabs": ["root"] } },
     { "base": ["coachHome", "tabs"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "tabs": ["root"] } },
-    { "base": ["coach", "coachHome", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "tabs": ["root"] } }
+    { "base": ["coach", "coachHome", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "tabs": ["root"] } },
+    { "base": ["settings"], "tabsRoot": true, "on": [], "needs": { "settings": ["tabs"] } },
+    { "base": ["coach", "settings"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "settings": ["tabs"] } },
+    { "base": ["coachHome", "settings"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "settings": ["tabs"] } },
+    { "base": ["settings", "tabs"], "tabsRoot": true, "on": ["settings", "tabs"], "needs": {} },
+    { "base": ["coach", "coachHome", "settings"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "settings": ["tabs"] } },
+    { "base": ["coach", "settings", "tabs"], "tabsRoot": true, "on": ["settings", "tabs"], "needs": { "coach": ["coachHome"] } },
+    { "base": ["coachHome", "settings", "tabs"], "tabsRoot": true, "on": ["settings", "tabs"], "needs": { "coachHome": ["coach"] } },
+    { "base": ["coach", "coachHome", "settings", "tabs"], "tabsRoot": true, "on": ["coach", "coachHome", "settings", "tabs"], "needs": {} },
+    { "base": ["settings"], "tabsRoot": false, "on": [], "needs": { "settings": ["tabs"] } },
+    { "base": ["coach", "settings"], "tabsRoot": false, "on": ["coach"], "needs": { "settings": ["tabs"] } },
+    { "base": ["coachHome", "settings"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "settings": ["tabs"] } },
+    { "base": ["settings", "tabs"], "tabsRoot": false, "on": [], "needs": { "settings": ["tabs"], "tabs": ["root"] } },
+    { "base": ["coach", "coachHome", "settings"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "settings": ["tabs"] } },
+    { "base": ["coach", "settings", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "settings": ["tabs"], "tabs": ["root"] } },
+    { "base": ["coachHome", "settings", "tabs"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "settings": ["tabs"], "tabs": ["root"] } },
+    { "base": ["coach", "coachHome", "settings", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } }
   ],
   "hello": [
     {
@@ -74,7 +90,7 @@
     },
     {
       "case": "tab root: a screen this binary lacks is ignored",
-      "base": ["coach", "coachHome", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "tabs", "settings"] },
+      "base": ["coach", "coachHome", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "tabs", "progress"] },
       "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
     },
     {
@@ -166,6 +182,66 @@
       "case": "fallen back: a page naming all three gets coach alone",
       "base": ["coach", "coachHome", "tabs"], "os": 27, "root": "fellBack", "hello": { "v": 1, "screens": ["coachHome", "coach", "tabs"] },
       "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": [], "fellBack": null, "needs": { "coachHome": ["tabs"], "tabs": ["root"] } }
+    },
+    {
+      "case": "tab root: a build 65 page names all four",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "settings", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root: a page that leaves settings out (FP_SETTINGS false, and every page before build 65's) gets build 61's three; no decline, so a later page may name it",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root: settings and tabs named, the Coach's two left out: settings needs only tabs, coachHome declined",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["settings", "tabs"], "tabs": true, "declined": ["coachHome"], "fellBack": null, "needs": { "coach": ["coachHome"] } }
+    },
+    {
+      "case": "tab root, settings off by its own checks: the other three as before",
+      "base": ["coach", "coachHome", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root, the Coach tab off by its own checks: settings stays (it does not need the Coach)",
+      "base": ["coach", "settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["settings", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": { "coach": ["coachHome"] } }
+    },
+    {
+      "case": "tab root, the chat and the Coach tab off by their own checks: settings and the bar",
+      "base": ["settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["settings", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root: settings named without tabs: falls back, tabs declined, settings goes with the root",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings"] },
+      "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": ["tabs"], "fellBack": "page", "needs": { "coachHome": ["tabs"], "settings": ["tabs"] } }
+    },
+    {
+      "case": "tab root: a version refusal with settings on: falls back (refused), settings needs tabs",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 0, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 0, "why": "no-version", "screens": [], "tabs": false, "declined": ["tabs"], "fellBack": "refused", "needs": { "coachHome": ["tabs"], "settings": ["tabs"] } }
+    },
+    {
+      "case": "tab root, the policy turned tabs off before the hello: settings goes with the root, nothing declined",
+      "base": ["coach", "coachHome", "settings"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": [], "fellBack": "policy", "needs": { "coachHome": ["tabs"], "settings": ["tabs"] } }
+    },
+    {
+      "case": "iOS 18: no tab root, so no native Settings",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 18, "root": "classic", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": [], "fellBack": null, "needs": { "coachHome": ["tabs"], "settings": ["tabs"] } }
+    },
+    {
+      "case": "a classic root on iOS 27: settings needs tabs, tabs needs the root",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 27, "root": "classic", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": [], "fellBack": null, "needs": { "coachHome": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } }
+    },
+    {
+      "case": "fallen back earlier in the scene: a page naming all four gets coach alone",
+      "base": ["coach", "coachHome", "settings", "tabs"], "os": 27, "root": "fellBack", "hello": { "v": 1, "screens": ["coachHome", "coach", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": [], "fellBack": null, "needs": { "coachHome": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } }
     }
   ],
   "cascade": [
@@ -238,6 +314,51 @@
       "case": "classic root: three failed shell intents trip coach",
       "root": "classic", "live": ["coach"], "event": { "tripShell": true },
       "want": { "off": [{ "screen": "coach", "why": "failures" }], "trips": ["coach"], "fellBack": null }
+    },
+    {
+      "case": "tab root, all four live: tabs trips; settings goes with needs, before tabs",
+      "root": "tabs", "live": ["coach", "coachHome", "settings", "tabs"], "event": { "trip": "tabs" },
+      "want": { "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "tabs", "why": "failures" }], "trips": ["tabs"], "fellBack": "failures" }
+    },
+    {
+      "case": "tab root, all four live: the policy withdraws tabs; settings goes with needs, before tabs",
+      "root": "tabs", "live": ["coach", "coachHome", "settings", "tabs"], "event": { "withdraw": "tabs" },
+      "want": { "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "tabs", "why": "policy" }], "trips": [], "fellBack": "policy" }
+    },
+    {
+      "case": "tab root: three failed settings intents trip settings alone",
+      "root": "tabs", "live": ["coach", "coachHome", "settings", "tabs"], "event": { "trip": "settings" },
+      "want": { "off": [{ "screen": "settings", "why": "failures" }], "trips": ["settings"], "fellBack": null }
+    },
+    {
+      "case": "tab root: the policy withdraws settings alone",
+      "root": "tabs", "live": ["coach", "coachHome", "settings", "tabs"], "event": { "withdraw": "settings" },
+      "want": { "off": [{ "screen": "settings", "why": "withdrawn" }], "trips": [], "fellBack": null }
+    },
+    {
+      "case": "tab root, all four live: coach trips; the Coach tab follows, settings stays",
+      "root": "tabs", "live": ["coach", "coachHome", "settings", "tabs"], "event": { "trip": "coach" },
+      "want": { "off": [{ "screen": "coach", "why": "failures" }, { "screen": "coachHome", "why": "needs", "needs": ["coach"] }], "trips": ["coach"], "fellBack": null }
+    },
+    {
+      "case": "tab root, all four live: the policy withdraws coachHome; the chat follows, settings stays",
+      "root": "tabs", "live": ["coach", "coachHome", "settings", "tabs"], "event": { "withdraw": "coachHome" },
+      "want": { "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "withdrawn" }], "trips": [], "fellBack": null }
+    },
+    {
+      "case": "tab root, all four live: three failed shell intents trip every live piece, settings included",
+      "root": "tabs", "live": ["coach", "coachHome", "settings", "tabs"], "event": { "tripShell": true },
+      "want": { "off": [{ "screen": "coach", "why": "failures" }, { "screen": "coachHome", "why": "failures" }, { "screen": "settings", "why": "failures" }, { "screen": "tabs", "why": "failures" }], "trips": ["coach", "coachHome", "settings", "tabs"], "fellBack": "failures" }
+    },
+    {
+      "case": "tab root, the Coach tab web: tabs trips and settings follows",
+      "root": "tabs", "live": ["settings", "tabs"], "event": { "trip": "tabs" },
+      "want": { "off": [{ "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "tabs", "why": "failures" }], "trips": ["tabs"], "fellBack": "failures" }
+    },
+    {
+      "case": "tab root, the Coach tab web: settings trips alone, the bar stays",
+      "root": "tabs", "live": ["settings", "tabs"], "event": { "trip": "settings" },
+      "want": { "off": [{ "screen": "settings", "why": "failures" }], "trips": ["settings"], "fellBack": null }
     }
   ],
   "rootChange": [
@@ -284,6 +405,36 @@
     {
       "case": "a classic root, dismiss tabs: ok and nothing else, nothing declined",
       "root": "classic", "base": ["coach", "coachHome", "tabs"], "linked": true, "live": ["coach"], "why": "page", "pageAsked": true,
+      "want": { "fellBack": null, "off": [], "declined": [], "sameDocument": ["coach"], "nextDocument": ["coach"] }
+    },
+    {
+      "case": "settings live, the policy turns tabs off mid-document: settings goes with needs before tabs, and no later document of the scene has it",
+      "root": "tabs", "base": ["coach", "coachHome", "settings", "tabs"], "linked": true, "live": ["coach", "coachHome", "settings", "tabs"], "why": "policy", "pageAsked": false,
+      "want": { "fellBack": "policy", "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "tabs", "why": "policy" }], "declined": [], "sameDocument": [], "nextDocument": ["coach"] }
+    },
+    {
+      "case": "settings live, the device switch turns the bar off mid-document: settings goes with it",
+      "root": "tabs", "base": ["coach", "coachHome", "settings", "tabs"], "linked": true, "live": ["coach", "coachHome", "settings", "tabs"], "why": "switch", "pageAsked": false,
+      "want": { "fellBack": "switch", "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "tabs", "why": "switch" }], "declined": [], "sameDocument": [], "nextDocument": ["coach"] }
+    },
+    {
+      "case": "settings live, the page's dismiss tabs mid-document: settings told, tabs not (the page asked)",
+      "root": "tabs", "base": ["coach", "coachHome", "settings", "tabs"], "linked": true, "live": ["coach", "coachHome", "settings", "tabs"], "why": "page", "pageAsked": true,
+      "want": { "fellBack": "page", "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }], "declined": ["tabs"], "sameDocument": [], "nextDocument": ["coach"] }
+    },
+    {
+      "case": "settings live beside a web Coach tab, the policy turns tabs off: settings, then tabs; nothing native afterwards",
+      "root": "tabs", "base": ["settings", "tabs"], "linked": true, "live": ["settings", "tabs"], "why": "policy", "pageAsked": false,
+      "want": { "fellBack": "policy", "off": [{ "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "tabs", "why": "policy" }], "declined": [], "sameDocument": [], "nextDocument": [] }
+    },
+    {
+      "case": "settings on, before a link: only the rule changes, and the awaited hello gives no settings",
+      "root": "tabs", "base": ["coach", "coachHome", "settings", "tabs"], "linked": false, "live": [], "why": "policy", "pageAsked": false,
+      "want": { "fellBack": "policy", "off": [], "declined": [], "sameDocument": ["coach"], "nextDocument": ["coach"] }
+    },
+    {
+      "case": "a classic root with settings on by its own checks: nothing happens",
+      "root": "classic", "base": ["coach", "coachHome", "settings", "tabs"], "linked": true, "live": ["coach"], "why": "policy", "pageAsked": false,
       "want": { "fellBack": null, "off": [], "declined": [], "sameDocument": ["coach"], "nextDocument": ["coach"] }
     }
   ]

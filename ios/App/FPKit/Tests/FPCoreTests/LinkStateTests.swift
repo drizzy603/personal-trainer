@@ -440,16 +440,28 @@ final class LinkStateTests: XCTestCase {
 
     // MARK: Build 61: pieces that depend on each other (contract 2.2, 3.2, 10.3, I12)
 
-    private let shell61 = ShellContract(shell: "61")
-    private let all = ShellContract.binaryScreens
+    private let shell61 = ShellContract(shell: "61", screens: NegotiationTable.build61)
+    private let all = NegotiationTable.build61
+    /// This binary, for the shared table's rows: every piece, build 65's `settings` among them.
+    private let shell65 = ShellContract(shell: "65")
+    private let every = ShellPieces.all
     private let select = Intent.tabsSelect(tab: "progress", seq: 1, again: nil)
 
     /// A document of build 61 linked under the root by a hello naming all three, with `base` passing its own checks.
-    private func linked61(base: [String] = ShellContract.binaryScreens, tabsRoot: Bool = true) -> LinkState {
-        var s = LinkState(shell: shell61)
+    private func linked61(base: [String] = NegotiationTable.build61, tabsRoot: Bool = true) -> LinkState {
+        linked(shell61, naming: all, base: base, tabsRoot: tabsRoot)
+    }
+
+    /// The same with this binary, by a hello naming all four.
+    private func linked65(base: [String] = ShellPieces.all, tabsRoot: Bool = true) -> LinkState {
+        linked(shell65, naming: every, base: base, tabsRoot: tabsRoot)
+    }
+
+    private func linked(_ shell: ShellContract, naming screens: [String], base: [String], tabsRoot: Bool) -> LinkState {
+        var s = LinkState(shell: shell)
         if tabsRoot { s.adoptTabRoot() }
         _ = s.documentStarted(pageBuild: "P1", at: t0)
-        _ = s.hello(HelloRequest(v: 1, page: "P1", screens: all, boot: "b1"), ownChecks: ScreenGate.Base(on: base), at: t0 + 1)
+        _ = s.hello(HelloRequest(v: 1, page: "P1", screens: screens, boot: "b1"), ownChecks: ScreenGate.Base(on: base), at: t0 + 1)
         return s
     }
 
@@ -459,7 +471,7 @@ final class LinkStateTests: XCTestCase {
         fx.compactMap { if case .fellBack(let w) = $0 { return w } else { return nil } }
     }
 
-    private func tripped(_ s: LinkState) -> [String] { all.filter { s.book.trip(screen: $0, pageBuild: "P1") != nil } }
+    private func tripped(_ s: LinkState) -> [String] { every.filter { s.book.trip(screen: $0, pageBuild: "P1") != nil } }
 
     /// Contract 10.3: the host runs the fallback before it tells the page anything, so `fellBack` comes before every
     /// `screenOff` of its event (an in-order host would otherwise pop the chat, animated, outside the fallback's turn).
@@ -479,11 +491,11 @@ final class LinkStateTests: XCTestCase {
             let os = try XCTUnwrap(row["os"]?.int, tag)
             let root = try XCTUnwrap(row["root"]?.string, tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = LinkState(shell: shell61)
+            var s = LinkState(shell: shell65)
             if root == "tabs" { s.adoptTabRoot() }
             _ = s.documentStarted(pageBuild: "P1", at: t0)
-            let deviceOff = Set(all).subtracting(base)
-            let gate = ScreenGate.base(binary: all, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "61", pageBuild: "P1", os: os)
+            let deviceOff = Set(every).subtracting(base)
+            let gate = ScreenGate.base(binary: every, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "65", pageBuild: "P1", os: os)
             let hello = HelloRequest(v: try XCTUnwrap(row["hello"]?["v"]?.int, tag), page: "P1",
                                      screens: NegotiationTable.strings(row["hello"]?["screens"]), boot: "b1")
             let (reply, fx) = s.hello(hello, ownChecks: gate, at: t0 + 1)
@@ -491,7 +503,7 @@ final class LinkStateTests: XCTestCase {
             XCTAssertEqual(reply.why, want["why"]?.string, "\(tag): why")
             XCTAssertEqual(reply.screens, NegotiationTable.strings(want["screens"]), "\(tag): screens")
             XCTAssertEqual(s.liveScreens, reply.screens, "\(tag): live")
-            XCTAssertEqual(all.filter { s.book.declined(piece: $0, page: "P1") }, NegotiationTable.strings(want["declined"]), "\(tag): declined")
+            XCTAssertEqual(every.filter { s.book.declined(piece: $0, page: "P1") }, NegotiationTable.strings(want["declined"]), "\(tag): declined")
             XCTAssertEqual(fellBack(fx).map(\.rawValue), want["fellBack"]?.string.map { [$0] } ?? [], "\(tag): fellBack")
             XCTAssertEqual(s.fellBackWhy?.rawValue, want["fellBack"]?.string, "\(tag): latched")
             XCTAssertEqual(s.tabsRoot, root == "tabs" && want["fellBack"]?.string == nil, "\(tag): the rule after the hello")
@@ -499,7 +511,7 @@ final class LinkStateTests: XCTestCase {
             if let why = fellBack(fx).first { XCTAssertEqual(fx.first, .fellBack(why), "\(tag): the fallback before anything else") }
             if !NegotiationTable.strings(want["declined"]).isEmpty { XCTAssertEqual(fx.last, .bookChanged, "\(tag): the declines are kept") }
             if s.tabsRoot { XCTAssertEqual(s.isLive("coach"), s.isLive("coachHome"), "\(tag): joint (I12)") }
-            let after = ScreenGate.evaluate(binary: all, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "61", pageBuild: "P1",
+            let after = ScreenGate.evaluate(binary: every, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "65", pageBuild: "P1",
                                             tabsRoot: s.tabsRoot, os: os)
             XCTAssertEqual(NegotiationTable.needs(of: after.off), NegotiationTable.needs(want["needs"]), "\(tag): needs")
         }
@@ -537,12 +549,13 @@ final class LinkStateTests: XCTestCase {
             let live = NegotiationTable.strings(row["live"])
             let event = try XCTUnwrap(row["event"], tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = linked61(base: live, tabsRoot: root == "tabs")
+            var s = linked65(base: live, tabsRoot: root == "tabs")
             XCTAssertEqual(s.liveScreens, live, "\(tag): set up")
             var fx: [LinkEffect] = []
             if let piece = event["trip"]?.string {
                 // three failures in a row of the piece's own intents (errors: counted at once)
-                let own: Intent = piece == "tabs" ? select : piece == "coachHome" ? .coachHomeOpenChat : .coachStop
+                let own: Intent = piece == "tabs" ? select : piece == "coachHome" ? .coachHomeOpenChat
+                    : piece == "settings" ? .settingsAct(id: "workout.weight", value: "kg") : .coachStop
                 XCTAssertEqual(own.screen, piece, tag)
                 for i in 0 ..< 3 { fx += s.intentFinished(own, boot: "b1", outcome: .failed(.page("exception")), at: t0 + 2 + Double(i)) }
             } else if event["tripShell"]?.bool == true {
@@ -562,7 +575,7 @@ final class LinkStateTests: XCTestCase {
             for o in gone where o.why == "needs" { XCTAssertNil(s.book.trip(screen: o.screen, pageBuild: "P1"), "\(tag): \(o.screen) has no trip") }
             XCTAssertEqual(s.liveScreens, live.filter { p in !gone.contains { $0.screen == p } }, "\(tag): the rest stays live")
             // what went off stays off for the document, even for a second hello of it
-            let again = s.hello(HelloRequest(v: 1, page: "P1", screens: all, boot: "b1"), ownChecks: ScreenGate.Base(on: live), at: t0 + 9).reply.screens
+            let again = s.hello(HelloRequest(v: 1, page: "P1", screens: every, boot: "b1"), ownChecks: ScreenGate.Base(on: live), at: t0 + 9).reply.screens
             XCTAssertEqual(again, live.filter { p in !gone.contains { $0.screen == p } }, "\(tag): not back within the document")
         }
     }
@@ -579,10 +592,10 @@ final class LinkStateTests: XCTestCase {
             let why = try XCTUnwrap(row["why"]?.string.flatMap(FellBackWhy.init(rawValue:)), tag)
             let pageAsked = try XCTUnwrap(row["pageAsked"]?.bool, tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = LinkState(shell: shell61)
+            var s = LinkState(shell: shell65)
             if root == "tabs" { s.adoptTabRoot() }
             _ = s.documentStarted(pageBuild: "P1", at: t0)
-            let hello = HelloRequest(v: 1, page: "P1", screens: all, boot: "b1")
+            let hello = HelloRequest(v: 1, page: "P1", screens: every, boot: "b1")
             if row["linked"]?.bool == true { _ = s.hello(hello, ownChecks: ScreenGate.Base(on: base), at: t0 + 1) }
             XCTAssertEqual(s.liveScreens, NegotiationTable.strings(row["live"]), "\(tag): set up")
             let before = s.book
@@ -594,7 +607,7 @@ final class LinkStateTests: XCTestCase {
             XCTAssertFalse(s.tabsRoot, tag)
             XCTAssertEqual(s.fellBackWhy?.rawValue, fell, "\(tag): latched")
             let declined = NegotiationTable.strings(want["declined"])
-            XCTAssertEqual(all.filter { s.book.declined(piece: $0, page: "P1") }, declined, "\(tag): declined")
+            XCTAssertEqual(every.filter { s.book.declined(piece: $0, page: "P1") }, declined, "\(tag): declined")
             var expected = before
             for p in declined { _ = expected.decline(piece: p, page: "P1") }
             XCTAssertEqual(s.book, expected, "\(tag): a root change writes no record but the page build's decline")
@@ -604,7 +617,7 @@ final class LinkStateTests: XCTestCase {
             let same = s.hello(hello, ownChecks: ScreenGate.Base(on: base), at: t0 + 2).reply.screens
             XCTAssertEqual(same, NegotiationTable.strings(want["sameDocument"]), "\(tag): same document")
             _ = s.documentStarted(pageBuild: "P1", at: t0 + 10)
-            let next = s.hello(HelloRequest(v: 1, page: "P1", screens: all, boot: "b2"), ownChecks: ScreenGate.Base(on: base), at: t0 + 11).reply.screens
+            let next = s.hello(HelloRequest(v: 1, page: "P1", screens: every, boot: "b2"), ownChecks: ScreenGate.Base(on: base), at: t0 + 11).reply.screens
             XCTAssertEqual(next, NegotiationTable.strings(want["nextDocument"]), "\(tag): next document")
         }
     }
@@ -702,6 +715,31 @@ final class LinkStateTests: XCTestCase {
         XCTAssertEqual(offs(fx).map(\.description), ["coach failures", "coachHome failures", "tabs failures"])
         XCTAssertEqual(fellBack(fx), [.failures])
         XCTAssertEqual(fx.first, .fellBack(.failures))
+    }
+
+    /// Build 65: three failed `settings.*` turn native Settings off alone (the root stays, the page keeps the web one),
+    /// an undecodable SettingsModel counts for it too, and a page-wide failure counts for it as for every live piece.
+    func testThreeFailedSettingsIntentsTripSettingsAlone() throws {
+        var s = linked65()
+        XCTAssertEqual(s.liveScreens, every)
+        var fx: [LinkEffect] = []
+        for i in 0 ..< 3 { fx = s.intentFinished(.settingsSnapshot, boot: "b1", outcome: .failed(.page("exception")), at: t0 + 2 + Double(i)) }
+        let trip = try XCTUnwrap(s.book.trip(screen: "settings", pageBuild: "P1"))
+        XCTAssertEqual(fx, [.screenOff(screen: "settings", reason: .tripped(trip)), .bookChanged])
+        XCTAssertEqual(s.liveScreens, all)
+        XCTAssertTrue(s.tabsRoot)
+        var m = linked65()
+        for rev in 1 ... 3 { fx = m.modelReceived(screen: "settings", rev: rev, boot: nil, decoded: false, at: t0 + 2).effects }
+        XCTAssertEqual(offs(fx).map(\.description), ["settings failures"])
+        XCTAssertEqual(m.liveScreens, all)
+        // a refusal is an answer: `off`, `stale`, `invalid` and `unknown` count nothing
+        var n = linked65()
+        for i in 0 ..< 4 { _ = n.intentFinished(.settingsAct(id: "x", value: nil), boot: "b1", outcome: .refused(["off", "stale", "invalid", "unknown"][i]), at: t0 + 2 + Double(i)) }
+        XCTAssertEqual(n.liveScreens, every)
+        var p = linked65()
+        for i in 0 ..< 3 { fx = p.intentFinished(.ping, boot: "b1", outcome: .failed(.timeout), at: t0 + 2 + Double(i)) }
+        XCTAssertEqual(tripped(p), every)
+        assertFellBackFirst(fx, "three timed-out pings")
     }
 
     /// No hello in time under a live tab root: every piece trips (no hello) and the root falls back, at a tick or at a

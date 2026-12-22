@@ -94,9 +94,18 @@ tabs63  {"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"sc
 off63   {"binary":["coach","coachHome","tabs"],"min":1,"screens":["coach"],"shell":"63","v":1}
 ```
 
+Build 65's (native Settings), each `JSON.parse` of `CANONICAL_65` (exported; ContractTests holds the same strings):
+`'tabs65'` (`tabs63` with the piece `settings` on, and `settings.kinds`, the row kinds the binary draws) and
+`'tabs65web'` (the same binary with `settings` off by the policy file, and so no `settings` key):
+
+```
+tabs65    {"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+tabs65web {"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+```
+
 A flag object works too. `SHELL_METHODS` (exported) is what each binary registers on TrovoShell:
 `'60'` the 11 of today, `'61'` contract 3.1's 14 (its first 11 are 60's), `'63'` 61's 14 then
-`coachFetch`, `coachCancel` and `coachLive` (62 added none). The rule (`boot`, `is63` and `is61`): a flag
+`coachFetch`, `coachCancel` and `coachLive` (62, 64 and 65 added none; `'65'` is 63's list). The rule (`boot`, `is63` and `is61`): a flag
 that lists `features` (empty or not) or names a shell of 63 or later gets the 63 list; else one whose
 `binary` names `tabs` the 61 list; any other the 60 list. `opts.shellMethods` overrides it (a 60
 TrovoShell under a 61 flag, 61's under a 63 flag). `FP_SHELL_INERT=1` stays `'inert61'` (61 and 62
@@ -149,6 +158,12 @@ flags it models the shell (contract 2-4, 8, 10.3, 15.3):
   mock's web view never leaves its window) and `off` `os`/`device`/`page`/`needs`
   (each piece's own reason first, then what it needs as FPCore's `Pieces.resolve` names it);
   `status {refresh: true}` stamps the policy check. Refusals read `<code>: <words>`.
+- **Settings** (build 65's flags) is web until `present {screen:'settings'}` is accepted (refused
+  `not-presentable` without a live tab root, `off` when this document did not negotiate it, `no-model` before
+  its model; no waiting state and no net), then native until a dismiss, the fallback or a hello that leaves it
+  out; it survives a reload, is named in `up` and then asked `settings.snapshot`. `shell.covered` goes only when
+  it changes: Coach to native Settings and back sends none, a sheet open over native Settings (a visit) sends
+  off, its close on (`MOCK_RULES().covers`). `state().scene` has `settings` and `settingsModel`.
 - **Shell to page** messages go through one FIFO queue, one at a time, never resent, each recorded in
   `__fpShell.sent` as `[name, args, answer, t0, t1]`. `__fpShell.composer` stands for the native
   composer's words: a shell-side `screens.off {screen:'coach'}` carries them as `draft`, cleared only

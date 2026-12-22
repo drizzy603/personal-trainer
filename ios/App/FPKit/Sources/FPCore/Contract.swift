@@ -7,7 +7,8 @@ import Foundation
 //   file, a stale crash marker or the native breaker turned off for the page build being served
 //   (ScreenGate). Later builds only add keys (`tabs` in 61; 62 adds none to the flag, only hello's `doc`; 63 adds
 //   `features: ['stream']`, typing replies, on iOS 18 and later when its transport is installed, the policy file's
-//   `screens.stream` is not "off" and no stream verdict stands for the pair).
+//   `screens.stream` is not "off" and no stream verdict stands for the pair; 65 adds `settings: {kinds}` exactly when
+//   `settings` is in `screens`: the row kinds this binary draws).
 // - The page answers with the TrovoShell plugin: `hello {v, page, screens, boot?}` gets the
 //   negotiated `{v, screens, up?}` (`up`: a native screen still showing from the document before, which
 //   the page takes over; 61 adds `tabs`, 62 `doc`, the document's number among its web view's documents
@@ -38,9 +39,10 @@ public struct ShellContract: Equatable, Sendable {
 
     /// Contract v1.
     public static let current = 1
-    /// The native pieces compiled into this binary (build 61, contract 1.1): the chat, the native Coach tab and the
-    /// native tab bar root. Build 60's were `["coach"]` (its tests pass `screens: ["coach"]`).
-    public static let binaryScreens = ["coach", "coachHome", "tabs"]
+    /// The native pieces compiled into this binary: the chat, the native Coach tab, the native Settings tab (build 65)
+    /// and the native tab bar root. Builds 61 to 64 had no `settings`, build 60 only `["coach"]` (their tests pass
+    /// `screens:`).
+    public static let binaryScreens = ["coach", "coachHome", "settings", "tabs"]
 }
 
 /// The tab ids (contract 1.2): exactly the page's `currentTab` values, in the bar's order.
@@ -183,6 +185,9 @@ public struct ShellFlag: Equatable, Sendable {
         if !dev.isEmpty { o["dev"] = .object(dev) }
         if let tabs { o["tabs"] = tabs.json }
         if !features.isEmpty { o["features"] = .array(features.map(JSONValue.string)) }
+        // build 65: the row kinds this binary draws, so the page sends a newer kind as `web` or `info`; no key without
+        // the piece, so every older flag's exact string stays
+        if screens.contains("settings") { o["settings"] = .object(["kinds": .array(SettingsModel.kinds.map(JSONValue.string))]) }
         return .object(o)
     }
 

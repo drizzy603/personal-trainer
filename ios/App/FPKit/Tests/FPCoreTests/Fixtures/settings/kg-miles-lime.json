@@ -1,0 +1,1232 @@
+{
+ "v": 1,
+ "rev": 3,
+ "boot": "b1791561600000-c3",
+ "room": "dark",
+ "paper": false,
+ "dynTypeOn": false,
+ "tokens": {
+  "color": {
+   "bg": "#0b0b0c",
+   "card": "#151517",
+   "card2": "#1e1e21",
+   "border": "rgba(255,255,255,.08)",
+   "accent": "#d8ff63",
+   "accentSoft": "rgba(216,255,99,.12)",
+   "accentDim": "rgba(216,255,99,.06)",
+   "onAccent": "#0b0b0c",
+   "accentInk": "#d8ff63",
+   "green": "#d8ff63",
+   "yellow": "#ffd65a",
+   "red": "#ff5d55",
+   "orange": "#ff9d5c",
+   "cyan": "#69cfff",
+   "text": "#f4f4f1",
+   "muted": "#8c8c91",
+   "lite": "#b9b9be",
+   "purple": "#ad92ff",
+   "blkLift": "#4d7cff",
+   "blkRun": "#22a55a",
+   "blkSport": "#8b5cf6",
+   "earned": "#d8ff63",
+   "earnedInk": "#d8ff63",
+   "sel": "color-mix(in srgb, #f4f4f1 15%, #151517)",
+   "eyebrow": "#8c8c91",
+   "headDot": "#8c8c91",
+   "userBubble": "color-mix(in srgb, #f4f4f1 15%, #151517)",
+   "onUserBubble": "#f4f4f1",
+   "chipPrimary": "#1e1e21",
+   "chipPrimaryText": "#f4f4f1",
+   "chipPrimaryBorder": "rgba(255,255,255,.08)",
+   "pill": "#1e1e21",
+   "pillIcon": "#b9b9be",
+   "takeEyebrow": "#8c8c91",
+   "ledgerHead": "#8c8c91",
+   "deltaGood": "#d8ff63",
+   "deltaWarn": "#ff9d5c",
+   "progAction": "#b9b9be",
+   "composerFocus": "#b9b9be"
+  },
+  "type": {
+   "title": 22,
+   "headEyebrow": 10,
+   "headMeta": 10,
+   "model": 11,
+   "body": 15,
+   "bubble": 15,
+   "heading": 16,
+   "eyebrow": 9,
+   "metricLabel": 10,
+   "metricValue": 13,
+   "metricRef": 12,
+   "take": 14,
+   "chip": 13,
+   "pill": 12,
+   "note": 13,
+   "day": 10,
+   "ledgerHead": 9,
+   "ledgerRow": 13,
+   "ledgerNote": 11,
+   "button": 13,
+   "table": 13,
+   "tableHead": 10,
+   "composer": 16,
+   "thinking": 13,
+   "emptyTitle": 22,
+   "emptySub": 14
+  },
+  "space": {
+   "gutter": 20,
+   "messageGap": 8,
+   "turnGap": 20,
+   "blockGap": 10,
+   "sectionGap": 12,
+   "paragraphGap": 10,
+   "listItemGap": 6,
+   "cardPadH": 14,
+   "cardPadV": 12,
+   "metricPadV": 10,
+   "bubblePadH": 16,
+   "bubblePadV": 12,
+   "chipPadH": 16,
+   "chipPadV": 10,
+   "chipGap": 8,
+   "pillGap": 6,
+   "pillPadH": 10,
+   "pillPadV": 5,
+   "composerPad": 6,
+   "hit": 44
+  },
+  "radius": {
+   "card": 14,
+   "bubble": 16,
+   "bubbleTail": 5,
+   "chip": 22,
+   "pill": 12,
+   "composer": 20,
+   "send": 22,
+   "button": 12,
+   "code": 5,
+   "photo": 10,
+   "table": 14
+  },
+  "font": {
+   "body": "Inter",
+   "eyebrow": "JetBrains Mono",
+   "display": "Inter",
+   "mono": "JetBrains Mono"
+  }
+ },
+ "title": "Settings",
+ "sections": [
+  {
+   "id": "me",
+   "rows": [
+    {
+     "id": "name",
+     "kind": "nav",
+     "title": "Roberto",
+     "sub": "Week 6 of 12",
+     "avatar": "R",
+     "page": "name"
+    }
+   ]
+  },
+  {
+   "id": "programme",
+   "head": "Programme",
+   "rows": [
+    {
+     "id": "programme.schedule",
+     "kind": "nav",
+     "title": "Weekly schedule",
+     "value": "6 days",
+     "icon": "calendar",
+     "page": "schedule"
+    },
+    {
+     "id": "programme.routines",
+     "kind": "web",
+     "title": "Routines",
+     "value": "Week 6 of 12",
+     "icon": "list.bullet"
+    },
+    {
+     "id": "programme.new",
+     "kind": "action",
+     "title": "New programme",
+     "sub": "Archive current and generate fresh",
+     "tone": "accent",
+     "icon": "plus"
+    },
+    {
+     "id": "programme.library",
+     "kind": "web",
+     "title": "Exercise library",
+     "value": "264 exercises",
+     "icon": "book.closed"
+    }
+   ]
+  },
+  {
+   "id": "workout.rest",
+   "head": "Workout",
+   "rows": [
+    {
+     "id": "workout.rest",
+     "kind": "nav",
+     "title": "Default rest",
+     "value": "2 min 15 s",
+     "icon": "stopwatch",
+     "page": "rest"
+    },
+    {
+     "id": "workout.rest.note",
+     "kind": "note",
+     "text": "Used when your programme does not specify a rest period."
+    }
+   ]
+  },
+  {
+   "id": "workout.units",
+   "rows": [
+    {
+     "id": "workout.weight",
+     "kind": "choice",
+     "title": "Weight",
+     "spoken": "Weight unit",
+     "style": "segmented",
+     "choices": [
+      {
+       "id": "lb",
+       "label": "lb"
+      },
+      {
+       "id": "kg",
+       "label": "kg"
+      }
+     ],
+     "chosen": "kg",
+     "icon": "dumbbell"
+    },
+    {
+     "id": "workout.distance",
+     "kind": "choice",
+     "title": "Distance",
+     "spoken": "Distance unit",
+     "style": "segmented",
+     "choices": [
+      {
+       "id": "km",
+       "label": "km"
+      },
+      {
+       "id": "mi",
+       "label": "mi"
+      }
+     ],
+     "chosen": "mi",
+     "icon": "point.bottomleft.forward.to.point.topright.scurvepath"
+    },
+    {
+     "id": "workout.units.note",
+     "kind": "note",
+     "text": "Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since."
+    }
+   ]
+  },
+  {
+   "id": "workout",
+   "rows": [
+    {
+     "id": "workout.textsize",
+     "kind": "toggle",
+     "title": "Follow iOS text size",
+     "on": false,
+     "sub": "Off, fixed size",
+     "icon": "textformat.size"
+    },
+    {
+     "id": "workout.tabs",
+     "kind": "nav",
+     "title": "Log tabs",
+     "value": "None",
+     "icon": "rectangle.split.2x1",
+     "page": "tabs"
+    },
+    {
+     "id": "workout.reminder",
+     "kind": "toggle",
+     "title": "Training-day reminder",
+     "on": false,
+     "sub": "Off, rest timer alerts always on",
+     "icon": "bell"
+    },
+    {
+     "id": "workout.reminder.note",
+     "kind": "note",
+     "text": "Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer."
+    }
+   ]
+  },
+  {
+   "id": "coach",
+   "head": "AI Coach",
+   "rows": [
+    {
+     "id": "coach.profile",
+     "kind": "web",
+     "title": "Athlete profile",
+     "icon": "person"
+    },
+    {
+     "id": "coach.key",
+     "kind": "info",
+     "title": "API key",
+     "value": "Connected",
+     "icon": "key"
+    },
+    {
+     "id": "coach.removekey",
+     "kind": "action",
+     "title": "Remove key",
+     "tone": "red",
+     "icon": "xmark.circle"
+    },
+    {
+     "id": "coach.clearchat",
+     "kind": "action",
+     "title": "Clear chat history",
+     "tone": "red",
+     "icon": "trash"
+    },
+    {
+     "id": "coach.key.note",
+     "kind": "note",
+     "text": "Your key is stored only on this device. Anthropic bills usage to you, typically a few cents per chat."
+    },
+    {
+     "id": "coach.hint",
+     "kind": "note",
+     "text": "If the Coach starts hanging on every prompt, clearing old chats (especially ones with attached screenshots) usually fixes it."
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "head": "Data",
+   "rows": [
+    {
+     "id": "data.export",
+     "kind": "action",
+     "title": "Export session log",
+     "tone": "accent",
+     "icon": "square.and.arrow.down"
+    },
+    {
+     "id": "data.health",
+     "kind": "web",
+     "title": "Apple Health",
+     "sub": "Connect to import Watch workouts",
+     "value": "Off",
+     "icon": "heart"
+    },
+    {
+     "id": "data.backup",
+     "kind": "info",
+     "title": "Auto-backup",
+     "sub": "Backed up today · Files only",
+     "icon": "arrow.down.to.line"
+    },
+    {
+     "id": "data.backupnow",
+     "kind": "action",
+     "title": "Back up now",
+     "tone": "accent",
+     "icon": "arrow.clockwise"
+    },
+    {
+     "id": "data.import",
+     "kind": "action",
+     "title": "Import backup",
+     "chevron": true,
+     "picker": "json",
+     "icon": "square.and.arrow.up"
+    },
+    {
+     "id": "data.storage",
+     "kind": "nav",
+     "title": "Storage",
+     "value": "120 KB",
+     "icon": "cylinder.split.1x2",
+     "page": "storage"
+    },
+    {
+     "id": "data.note",
+     "kind": "note",
+     "text": "Your data lives on this phone."
+    }
+   ]
+  },
+  {
+   "id": "about",
+   "head": "About",
+   "rows": [
+    {
+     "id": "about.theme",
+     "kind": "nav",
+     "title": "Theme",
+     "value": "Lime",
+     "icon": "sun.max",
+     "page": "theme"
+    },
+    {
+     "id": "about.how",
+     "kind": "web",
+     "title": "How the app works",
+     "icon": "info.circle"
+    },
+    {
+     "id": "about.privacy",
+     "kind": "web",
+     "title": "Privacy policy",
+     "icon": "shield"
+    },
+    {
+     "id": "about.build",
+     "kind": "info",
+     "title": "App build",
+     "sub": "Up to date",
+     "value": "20261222-1",
+     "icon": "arrow.clockwise"
+    },
+    {
+     "id": "about.copy",
+     "kind": "web",
+     "title": "Native copy",
+     "sub": "In step · 24 items · 176 KB",
+     "icon": "doc.on.doc"
+    },
+    {
+     "id": "about.coach",
+     "kind": "web",
+     "title": "Native Coach",
+     "value": "On",
+     "icon": "bubble.left"
+    },
+    {
+     "id": "about.bar",
+     "kind": "web",
+     "title": "Native tab bar",
+     "value": "On",
+     "icon": "dock.rectangle"
+    },
+    {
+     "id": "about.set",
+     "kind": "nav",
+     "title": "Native Settings",
+     "value": "On",
+     "icon": "slider.horizontal.3",
+     "page": "native"
+    },
+    {
+     "id": "about.errors",
+     "kind": "web",
+     "title": "Error log",
+     "value": "None recorded",
+     "icon": "exclamationmark.triangle"
+    }
+   ]
+  },
+  {
+   "id": "foot",
+   "rows": [
+    {
+     "id": "about.foot",
+     "kind": "note",
+     "centred": true,
+     "text": "Fitness Programmer · All data stored locally"
+    }
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "id": "name",
+   "title": "Your name",
+   "sections": [
+    {
+     "id": "name.main",
+     "rows": [
+      {
+       "id": "name.first",
+       "kind": "text",
+       "spoken": "First name",
+       "value": "",
+       "placeholder": "First name",
+       "max": 32
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "schedule",
+   "title": "Weekly schedule",
+   "sections": [
+    {
+     "id": "schedule.main",
+     "rows": [
+      {
+       "id": "schedule.mon",
+       "kind": "nav",
+       "title": "Monday",
+       "value": "Cycling",
+       "page": "day.mon"
+      },
+      {
+       "id": "schedule.tue",
+       "kind": "nav",
+       "title": "Tuesday",
+       "value": "Run",
+       "page": "day.tue"
+      },
+      {
+       "id": "schedule.wed",
+       "kind": "nav",
+       "title": "Wednesday",
+       "value": "Push",
+       "page": "day.wed"
+      },
+      {
+       "id": "schedule.thu",
+       "kind": "nav",
+       "title": "Thursday",
+       "value": "Pull",
+       "page": "day.thu"
+      },
+      {
+       "id": "schedule.fri",
+       "kind": "nav",
+       "title": "Friday",
+       "value": "Rest",
+       "page": "day.fri"
+      },
+      {
+       "id": "schedule.sat",
+       "kind": "nav",
+       "title": "Saturday",
+       "value": "Cycling",
+       "page": "day.sat"
+      },
+      {
+       "id": "schedule.sun",
+       "kind": "nav",
+       "title": "Sunday",
+       "value": "Legs",
+       "page": "day.sun"
+      },
+      {
+       "id": "schedule.note",
+       "kind": "note",
+       "text": "Tap a day, then pick what it holds. Changes apply to every week without its own cadence."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day.mon",
+   "title": "Monday",
+   "sections": [
+    {
+     "id": "day.mon.main",
+     "rows": [
+      {
+       "id": "day.mon.pick",
+       "kind": "choice",
+       "spoken": "Monday",
+       "style": "list",
+       "choices": [
+        {
+         "id": "Push",
+         "label": "Push"
+        },
+        {
+         "id": "Pull",
+         "label": "Pull"
+        },
+        {
+         "id": "Legs",
+         "label": "Legs"
+        },
+        {
+         "id": "Arms",
+         "label": "Arms · empty"
+        },
+        {
+         "id": "Run",
+         "label": "Run"
+        },
+        {
+         "id": "Rest",
+         "label": "Rest"
+        },
+        {
+         "id": "Cycling",
+         "label": "Cycling"
+        }
+       ],
+       "chosen": "Cycling"
+      },
+      {
+       "id": "day.mon.line",
+       "kind": "note",
+       "text": "Cycling"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day.tue",
+   "title": "Tuesday",
+   "sections": [
+    {
+     "id": "day.tue.main",
+     "rows": [
+      {
+       "id": "day.tue.pick",
+       "kind": "choice",
+       "spoken": "Tuesday",
+       "style": "list",
+       "choices": [
+        {
+         "id": "Push",
+         "label": "Push"
+        },
+        {
+         "id": "Pull",
+         "label": "Pull"
+        },
+        {
+         "id": "Legs",
+         "label": "Legs"
+        },
+        {
+         "id": "Arms",
+         "label": "Arms · empty"
+        },
+        {
+         "id": "Run",
+         "label": "Run"
+        },
+        {
+         "id": "Rest",
+         "label": "Rest"
+        },
+        {
+         "id": "Cycling",
+         "label": "Cycling"
+        }
+       ],
+       "chosen": "Run"
+      },
+      {
+       "id": "day.tue.line",
+       "kind": "note",
+       "text": "Run day"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day.wed",
+   "title": "Wednesday",
+   "sections": [
+    {
+     "id": "day.wed.main",
+     "rows": [
+      {
+       "id": "day.wed.pick",
+       "kind": "choice",
+       "spoken": "Wednesday",
+       "style": "list",
+       "choices": [
+        {
+         "id": "Push",
+         "label": "Push"
+        },
+        {
+         "id": "Pull",
+         "label": "Pull"
+        },
+        {
+         "id": "Legs",
+         "label": "Legs"
+        },
+        {
+         "id": "Arms",
+         "label": "Arms · empty"
+        },
+        {
+         "id": "Run",
+         "label": "Run"
+        },
+        {
+         "id": "Rest",
+         "label": "Rest"
+        },
+        {
+         "id": "Cycling",
+         "label": "Cycling"
+        }
+       ],
+       "chosen": "Push"
+      },
+      {
+       "id": "day.wed.line",
+       "kind": "note",
+       "text": "~43 min · 5 exercises"
+      }
+     ]
+    },
+    {
+     "id": "day.wed.naming",
+     "head": "Name this day",
+     "rows": [
+      {
+       "id": "day.wed.name.push",
+       "kind": "text",
+       "spoken": "Name this day",
+       "value": "",
+       "placeholder": "Push",
+       "max": 24
+      },
+      {
+       "id": "day.wed.autoname.push",
+       "kind": "action",
+       "title": "Use “Chest”",
+       "tone": "accent"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day.thu",
+   "title": "Thursday",
+   "sections": [
+    {
+     "id": "day.thu.main",
+     "rows": [
+      {
+       "id": "day.thu.pick",
+       "kind": "choice",
+       "spoken": "Thursday",
+       "style": "list",
+       "choices": [
+        {
+         "id": "Push",
+         "label": "Push"
+        },
+        {
+         "id": "Pull",
+         "label": "Pull"
+        },
+        {
+         "id": "Legs",
+         "label": "Legs"
+        },
+        {
+         "id": "Arms",
+         "label": "Arms · empty"
+        },
+        {
+         "id": "Run",
+         "label": "Run"
+        },
+        {
+         "id": "Rest",
+         "label": "Rest"
+        },
+        {
+         "id": "Cycling",
+         "label": "Cycling"
+        }
+       ],
+       "chosen": "Pull"
+      },
+      {
+       "id": "day.thu.line",
+       "kind": "note",
+       "text": "~43 min · 5 exercises"
+      }
+     ]
+    },
+    {
+     "id": "day.thu.naming",
+     "head": "Name this day",
+     "rows": [
+      {
+       "id": "day.thu.name.pull",
+       "kind": "text",
+       "spoken": "Name this day",
+       "value": "",
+       "placeholder": "Pull",
+       "max": 24
+      },
+      {
+       "id": "day.thu.autoname.pull",
+       "kind": "action",
+       "title": "Use “Back”",
+       "tone": "accent"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day.fri",
+   "title": "Friday",
+   "sections": [
+    {
+     "id": "day.fri.main",
+     "rows": [
+      {
+       "id": "day.fri.pick",
+       "kind": "choice",
+       "spoken": "Friday",
+       "style": "list",
+       "choices": [
+        {
+         "id": "Push",
+         "label": "Push"
+        },
+        {
+         "id": "Pull",
+         "label": "Pull"
+        },
+        {
+         "id": "Legs",
+         "label": "Legs"
+        },
+        {
+         "id": "Arms",
+         "label": "Arms · empty"
+        },
+        {
+         "id": "Run",
+         "label": "Run"
+        },
+        {
+         "id": "Rest",
+         "label": "Rest"
+        },
+        {
+         "id": "Cycling",
+         "label": "Cycling"
+        }
+       ],
+       "chosen": "Rest"
+      },
+      {
+       "id": "day.fri.line",
+       "kind": "note",
+       "text": "Rest — nothing scheduled"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day.sat",
+   "title": "Saturday",
+   "sections": [
+    {
+     "id": "day.sat.main",
+     "rows": [
+      {
+       "id": "day.sat.pick",
+       "kind": "choice",
+       "spoken": "Saturday",
+       "style": "list",
+       "choices": [
+        {
+         "id": "Push",
+         "label": "Push"
+        },
+        {
+         "id": "Pull",
+         "label": "Pull"
+        },
+        {
+         "id": "Legs",
+         "label": "Legs"
+        },
+        {
+         "id": "Arms",
+         "label": "Arms · empty"
+        },
+        {
+         "id": "Run",
+         "label": "Run"
+        },
+        {
+         "id": "Rest",
+         "label": "Rest"
+        },
+        {
+         "id": "Cycling",
+         "label": "Cycling"
+        }
+       ],
+       "chosen": "Cycling"
+      },
+      {
+       "id": "day.sat.line",
+       "kind": "note",
+       "text": "Cycling"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day.sun",
+   "title": "Sunday",
+   "sections": [
+    {
+     "id": "day.sun.main",
+     "rows": [
+      {
+       "id": "day.sun.pick",
+       "kind": "choice",
+       "spoken": "Sunday",
+       "style": "list",
+       "choices": [
+        {
+         "id": "Push",
+         "label": "Push"
+        },
+        {
+         "id": "Pull",
+         "label": "Pull"
+        },
+        {
+         "id": "Legs",
+         "label": "Legs"
+        },
+        {
+         "id": "Arms",
+         "label": "Arms · empty"
+        },
+        {
+         "id": "Run",
+         "label": "Run"
+        },
+        {
+         "id": "Rest",
+         "label": "Rest"
+        },
+        {
+         "id": "Cycling",
+         "label": "Cycling"
+        }
+       ],
+       "chosen": "Legs"
+      },
+      {
+       "id": "day.sun.line",
+       "kind": "note",
+       "text": "~43 min · 5 exercises"
+      }
+     ]
+    },
+    {
+     "id": "day.sun.naming",
+     "head": "Name this day",
+     "rows": [
+      {
+       "id": "day.sun.name.legs",
+       "kind": "text",
+       "spoken": "Name this day",
+       "value": "",
+       "placeholder": "Legs",
+       "max": 24
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rest",
+   "title": "Default rest",
+   "sections": [
+    {
+     "id": "rest.main",
+     "rows": [
+      {
+       "id": "rest.pick",
+       "kind": "choice",
+       "spoken": "Default rest",
+       "style": "list",
+       "choices": [
+        {
+         "id": "60",
+         "label": "1 min"
+        },
+        {
+         "id": "90",
+         "label": "1 min 30 s"
+        },
+        {
+         "id": "120",
+         "label": "2 min"
+        },
+        {
+         "id": "180",
+         "label": "3 min"
+        },
+        {
+         "id": "240",
+         "label": "4 min"
+        },
+        {
+         "id": "300",
+         "label": "5 min"
+        }
+       ]
+      },
+      {
+       "id": "rest.note",
+       "kind": "note",
+       "text": "Used when your programme does not specify a rest period. Adjust per set with −15s / +30s during a workout."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "theme",
+   "title": "Theme",
+   "sections": [
+    {
+     "id": "theme.main",
+     "rows": [
+      {
+       "id": "theme.pick",
+       "kind": "choice",
+       "spoken": "Theme",
+       "style": "pictures",
+       "choices": [
+        {
+         "id": "heavyweight",
+         "label": "Heavyweight"
+        },
+        {
+         "id": "dark",
+         "label": "Lime"
+        }
+       ],
+       "chosen": "dark"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tabs",
+   "title": "Log tabs",
+   "sections": [
+    {
+     "id": "tabs.main",
+     "rows": [
+      {
+       "id": "tabs.note",
+       "kind": "note",
+       "text": "Pick up to 3. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab."
+      }
+     ]
+    },
+    {
+     "id": "tabs.core",
+     "head": "Core",
+     "rows": [
+      {
+       "id": "tabs.run",
+       "kind": "toggle",
+       "title": "Run",
+       "on": false
+      },
+      {
+       "id": "tabs.body",
+       "kind": "toggle",
+       "title": "Body",
+       "on": false
+      }
+     ]
+    },
+    {
+     "id": "tabs.cardio",
+     "head": "Cardio",
+     "rows": [
+      {
+       "id": "tabs.cycling",
+       "kind": "toggle",
+       "title": "Cycling",
+       "on": false
+      },
+      {
+       "id": "tabs.swimming",
+       "kind": "toggle",
+       "title": "Swimming",
+       "on": false
+      },
+      {
+       "id": "tabs.rowing",
+       "kind": "toggle",
+       "title": "Rowing",
+       "on": false
+      },
+      {
+       "id": "tabs.hiking",
+       "kind": "toggle",
+       "title": "Hiking",
+       "on": false
+      }
+     ]
+    },
+    {
+     "id": "tabs.sports",
+     "head": "Sports",
+     "rows": [
+      {
+       "id": "tabs.pickleball",
+       "kind": "toggle",
+       "title": "Pickleball",
+       "on": false
+      },
+      {
+       "id": "tabs.tennis",
+       "kind": "toggle",
+       "title": "Tennis",
+       "on": false
+      },
+      {
+       "id": "tabs.basketball",
+       "kind": "toggle",
+       "title": "Basketball",
+       "on": false
+      },
+      {
+       "id": "tabs.soccer",
+       "kind": "toggle",
+       "title": "Soccer",
+       "on": false
+      },
+      {
+       "id": "tabs.golf",
+       "kind": "toggle",
+       "title": "Golf",
+       "on": false
+      }
+     ]
+    },
+    {
+     "id": "tabs.training",
+     "head": "Training",
+     "rows": [
+      {
+       "id": "tabs.crossfit",
+       "kind": "toggle",
+       "title": "CrossFit",
+       "on": false
+      },
+      {
+       "id": "tabs.boxing",
+       "kind": "toggle",
+       "title": "Boxing",
+       "on": false
+      },
+      {
+       "id": "tabs.climbing",
+       "kind": "toggle",
+       "title": "Climbing",
+       "on": false
+      },
+      {
+       "id": "tabs.yoga",
+       "kind": "toggle",
+       "title": "Yoga",
+       "on": false
+      },
+      {
+       "id": "tabs.other",
+       "kind": "toggle",
+       "title": "Other",
+       "on": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "storage",
+   "title": "Storage",
+   "sections": [
+    {
+     "id": "storage.main",
+     "rows": [
+      {
+       "id": "storage.data",
+       "kind": "info",
+       "title": "Training data",
+       "value": "120 KB"
+      },
+      {
+       "id": "storage.chat",
+       "kind": "info",
+       "title": "Chat",
+       "value": "1 KB"
+      },
+      {
+       "id": "storage.cache",
+       "kind": "info",
+       "title": "Page cache",
+       "value": "1 KB"
+      },
+      {
+       "id": "storage.note",
+       "kind": "note",
+       "text": "120 KB of about 5 MB on this phone."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "native",
+   "title": "Native Settings",
+   "sections": [
+    {
+     "id": "native.main",
+     "rows": [
+      {
+       "id": "native.switch",
+       "kind": "toggle",
+       "title": "Native Settings",
+       "on": true
+      },
+      {
+       "id": "native.note",
+       "kind": "note",
+       "text": "This screen, drawn by the iPhone. The web Settings shows whenever it is off."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

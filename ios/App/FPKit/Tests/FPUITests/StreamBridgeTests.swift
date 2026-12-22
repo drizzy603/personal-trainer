@@ -101,7 +101,7 @@ final class StreamBridgeTests: XCTestCase {
     /// Build 63's bridge: 61's pieces, shell "63"; a scripted transport unless `noTransport` (the default sends nothing)
     /// or `transport` names one.
     func bridge63(noTransport: Bool = false, transport: CoachTransport? = nil, policy: @escaping () -> Policy = { .defaults }) -> ShellBridge {
-        let b = ShellBridge(defaults: defaults, folder: folder, shellBuild: "63", linkConfig: ShellBridgeTests.patient)
+        let b = ShellBridge(defaults: defaults, folder: folder, shellBuild: "63", binary: ShellBridgeTests.build61, linkConfig: ShellBridgeTests.patient)
         b.osMajor = { 27 }
         if !noTransport { b.environment.coachTransport = transport ?? ScriptedTransport() }
         b.environment.policy = policy

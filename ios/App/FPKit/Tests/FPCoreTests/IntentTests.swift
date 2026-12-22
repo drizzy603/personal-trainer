@@ -41,11 +41,20 @@ final class IntentTests: XCTestCase {
         .coachHomeClearChat,
         .coachHomeStartIntake,
         .coachHomeOpenStarter,
+        .settingsSnapshot,
+        .settingsAct(id: "workout.weight", value: "kg"),
+        .settingsOpen(id: "about.how"),
+        .settingsPage(path: ["schedule", "day.wed"]),
+        .settingsSetKey(secret: "sk-ant-test-abcdefghijklmnopqrstuvwx"),
+        .settingsRestore(text: #"{"kt_sessions":[]}"#),
     ]
 
     /// Build 61's nine, after `screens.off`, in contract 4.1's order.
     static let build61 = ["tabs.select", "tabs.bar", "coachHome.snapshot", "coachHome.openChat", "coachHome.setKey", "coachHome.disconnect",
                           "coachHome.clearChat", "coachHome.startIntake", "coachHome.openStarter"]
+
+    /// Build 65's six, after them.
+    static let build65 = ["settings.snapshot", "settings.act", "settings.open", "settings.page", "settings.setKey", "settings.restore"]
 
     /// The acceptance check of C4: intent names and arguments equal intents.json.
     func testIntentNamesAndArgumentsEqualIntentsJSON() throws {
@@ -53,8 +62,13 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(file["contract"]?.int, 1, "contract v1")
         let listed = try XCTUnwrap(file["intents"]?.array)
         XCTAssertEqual(listed.compactMap { $0["name"]?.string }, IntentSignature.all.map(\.name), "names, in the same order")
-        XCTAssertEqual(IntentSignature.all.count, 31)
-        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(10)), ["screens.off"] + Self.build61)
+        XCTAssertEqual(IntentSignature.all.count, 37)
+        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(16)), ["screens.off"] + Self.build61 + Self.build65)
+        XCTAssertEqual(Self.build65.map { IntentSignature.named($0)?.timeout }, [5, 2, 2, 2, 2, 15])
+        XCTAssertEqual(IntentSignature.named("settings.act")?.args.map(\.spec), ["string", "string?"])
+        XCTAssertEqual(IntentSignature.named("settings.page")?.args.map(\.spec), ["[string]"])
+        XCTAssertEqual(IntentSignature.named("settings.setKey")?.args.map(\.name), ["secret"], "never key, id or nonce, which PageLink records")
+        XCTAssertEqual(IntentSignature.named("settings.restore")?.args.map(\.name), ["text"])
         XCTAssertEqual(IntentSignature.named("coachHome.snapshot")?.timeout, 5)
         for n in Self.build61 where n != "coachHome.snapshot" { XCTAssertEqual(IntentSignature.named(n)?.timeout, 2, n) }
         XCTAssertEqual(IntentSignature.named("tabs.select")?.args.map(\.spec), ["string", "int", "bool?"])
@@ -93,6 +107,9 @@ final class IntentTests: XCTestCase {
                        ["screen": "coach", "why": "needs", "draft": "half a thought"])
         XCTAssertEqual(try Intent(name: "screens.off", arguments: ["screen": "tabs", "why": "policy"]), .screensOff(screen: "tabs", why: "policy", draft: nil))
         XCTAssertEqual(Intent.tabsSelect(tab: "log", seq: 1, again: nil).arguments, ["tab": "log", "seq": 1])
+        XCTAssertEqual(Intent.settingsAct(id: "data.export", value: nil).arguments, ["id": "data.export"])
+        XCTAssertEqual(Intent.settingsAct(id: "name.first", value: "").arguments, ["id": "name.first", "value": ""], "an emptied field is a value")
+        XCTAssertEqual(Intent.settingsPage(path: []).arguments, ["path": []], "back on the list")
         XCTAssertEqual(Intent.callSource, "return await window.FPScreens.call(name, args);")
     }
 
@@ -112,6 +129,12 @@ final class IntentTests: XCTestCase {
         XCTAssertThrowsError(try Intent(name: "tabs.bar", arguments: ["h": 83, "safe": 34])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("rev")) }
         XCTAssertEqual(IntentSignature.named("coachHome.setKey")!.problems(with: ["key": "sk-ant-test-x"]),
                        ["coachHome.setKey: missing secret", "coachHome.setKey: extra key"])
+        // build 65's: a path of texts only, a value of text only
+        XCTAssertThrowsError(try Intent(name: "settings.page", arguments: [:])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("path")) }
+        XCTAssertThrowsError(try Intent(name: "settings.page", arguments: ["path": "schedule"])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("path")) }
+        XCTAssertThrowsError(try Intent(name: "settings.page", arguments: ["path": ["schedule", 3]])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("path")) }
+        XCTAssertThrowsError(try Intent(name: "settings.act", arguments: ["id": "workout.reminder", "value": true])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("value")) }
+        XCTAssertThrowsError(try Intent(name: "settings.setKey", arguments: ["key": "sk-ant-test-x"])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("secret")) }
         let sig = IntentSignature.named("coach.action")!
         XCTAssertEqual(sig.problems(with: ["id": 3, "extra": true]), ["coach.action: id is not string", "coach.action: missing text", "coach.action: extra extra"])
     }
@@ -129,6 +152,7 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Intent.coachHomeSetKey(secret: "s").screen, "coachHome")
         XCTAssertEqual(Intent.tabsSelect(tab: "log", seq: 1, again: nil).screen, "tabs")
         XCTAssertEqual(Intent.tabsBar(BarMetrics(h: 49, safe: 0, rev: 1)).screen, "tabs")
+        for i in Self.samples.suffix(6) { XCTAssertEqual(i.screen, "settings", "\(i.name) counts for settings alone") }
         XCTAssertNil(Intent.shellCovered(on: true).screen)
         XCTAssertNil(Intent.screensOff(screen: "coach", why: nil).screen)
         XCTAssertNil(Intent.screensOff(screen: "tabs", why: "policy").screen)
@@ -162,9 +186,27 @@ final class IntentTests: XCTestCase {
     /// Contract 5 K4: the key never prints. With a canary as the secret, no 6-character piece of it shows in the printed
     /// forms, string interpolation, `dump`, or a failing XCTAssertEqual's message.
     func testTheSecretIsNeverPrinted() {
+        assertNeverPrinted("coachHome.setKey", "secret") { .coachHomeSetKey(secret: $0) }
+        // another intent prints its arguments as they are
+        XCTAssertEqual(Intent.coachKeep(id: "m14").description, #"coach.keep {"id":"m14"}"#)
+        XCTAssertEqual(Intent.ping.description, "ping")
+    }
+
+    /// Settings' two (build 65): the key, and the text of the file to import, which is a whole backup.
+    func testSettingsKeyAndImportAreNeverPrinted() {
+        assertNeverPrinted("settings.setKey", "secret") { .settingsSetKey(secret: $0) }
+        assertNeverPrinted("settings.restore", "text") { .settingsRestore(text: $0) }
+        XCTAssertEqual(Intent.settingsRestore(text: "{}").description, #"settings.restore {"text":"•••"}"#)
+        XCTAssertEqual(Intent.settingsAct(id: "workout.weight", value: "kg").description, #"settings.act {"id":"workout.weight","value":"kg"}"#)
+        // `text` is held back for the import alone
+        XCTAssertEqual(Intent.coachAction(id: "m1", text: "Swap it").description, #"coach.action {"id":"m1","text":"Swap it"}"#)
+    }
+
+    /// An intent built on a canary prints no 6-character piece of it, in any printed form, and hands it to the page whole.
+    private func assertNeverPrinted(_ name: String, _ argument: String, _ make: (String) -> Intent) {
         let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
         let canary = "sk-ant-test-" + String((0..<24).map { _ in letters.randomElement()! })
-        let intent = Intent.coachHomeSetKey(secret: canary)
+        let intent = make(canary)
         func pieces(_ s: String) -> [String] {
             let c = Array(s)
             return (0...(c.count - 6)).map { String(c[$0..<$0 + 6]) }
@@ -177,8 +219,8 @@ final class IntentTests: XCTestCase {
                        "\([intent])", "\(Optional(intent) as Any)"]
         for p in printed { XCTAssertEqual(leaks(p), [], p) }
         XCTAssertTrue(intent.description.contains("•••"), intent.description)
-        XCTAssertTrue(intent.description.hasPrefix("coachHome.setKey"), intent.description)
-        XCTAssertEqual(intent.arguments["secret"], .string(canary), "the page still receives it whole")
+        XCTAssertTrue(intent.description.hasPrefix(name), intent.description)
+        XCTAssertEqual(intent.arguments[argument], .string(canary), "the page still receives it whole")
         // a failing assertion built from it
         var messages: [String] = []
         let options = XCTExpectedFailure.Options()
@@ -187,15 +229,12 @@ final class IntentTests: XCTestCase {
             return true
         }
         XCTExpectFailure("an assertion comparing two keys fails on purpose", options: options) {
-            XCTAssertEqual(intent, Intent.coachHomeSetKey(secret: canary + "x"))
+            XCTAssertEqual(intent, make(canary + "x"))
         }
         XCTAssertEqual(messages.count, 1)
         for m in messages {
             XCTAssertEqual(leaks(m), [], m)
             XCTAssertTrue(m.contains("•••"), m)
         }
-        // another intent prints its arguments as they are
-        XCTAssertEqual(Intent.coachKeep(id: "m14").description, #"coach.keep {"id":"m14"}"#)
-        XCTAssertEqual(Intent.ping.description, "ping")
     }
 }

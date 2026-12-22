@@ -2,9 +2,10 @@
 // 122: build 61's tab bar bridge (plan task P1 creates it with the harness's own cases; P2 and P13 append).
 // - The harness (P1): the four 61 flags are contract 2.1's strings, build 60's two unchanged, build 63's three
 //   (coach63, tabs63: 61's coach61 and tabs with features ['stream'] and shell '63'; off63 without features) FPCore's
-//   sorted-key strings; SHELL_METHODS['61'] is contract 3.1's list in order and its first 11 are SHELL_METHODS['60'],
+//   sorted-key strings, build 65's two too (tabs65: 63's tabs63 with the piece settings and settings.kinds, the row
+//   kinds its binary draws; tabs65web: the same binary with settings off); SHELL_METHODS['61'] is contract 3.1's list in order and its first 11 are SHELL_METHODS['60'],
 //   SHELL_METHODS['63'] is 61's and coachFetch, coachCancel, coachLive (any flag that lists features or names a shell
-//   of 63 or later gets it); the mock negotiates as FPCore with the
+//   of 63 or later gets it; 65's is the same list); the mock negotiates as FPCore with the
 //   dependency rule and the fallback at hello (a fresh scene per row), and MOCK_RULES run in Node give the same reply
 //   (under the __fpShellDoc knob it is that reply with build 62's doc, the document's number in its scene: 1 in a fresh
 //   one, a refusal included);
@@ -51,6 +52,12 @@
 //   for it; index.html itself hears each one's screens.off in the table's order over the native Coach tab and its
 //   pushed chat (60's overlay chat under a classic root) and ends with every piece down, nothing shown, only its own
 //   joint dismiss of the Coach tab sent back, tabs mode kept unless tabs went off.
+// - Build 65's piece on the mock (native Settings): it is WEB until a present is accepted (refused not-presentable, off,
+//   no-model), a hello that leaves it out makes it WEB again and one that names it finds it in up, followed by
+//   settings.snapshot; shell.covered goes only when it changes (Coach to Settings and back sends none, a sheet over
+//   native Settings is off and its close on); the fallback turns it off 'needs' before tabs. The page answers its six
+//   intents: bad-args for a wrong type, else off while it has not handed Settings over (spec 138 holds the page's half,
+//   spec 137 what each intent does).
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
 const { boot, assert, run, SHELLS, SHELL_METHODS, MOCK_RULES, BASE_PAGE, shellFlag } = require('../lib/harness');
 
@@ -80,6 +87,11 @@ const CONTRACT_FLAGS_63 = {
   tabs63: '{"binary":["coach","coachHome","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"63","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
   off63: '{"binary":["coach","coachHome","tabs"],"min":1,"screens":["coach"],"shell":"63","v":1}',
 };
+// Build 65's (native Settings): `settings` names the row kinds the binary draws exactly when the piece is on.
+const CONTRACT_FLAGS_65 = {
+  tabs65: '{"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+  tabs65web: '{"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+};
 const CONTRACT_METHODS_63 = CONTRACT_METHODS + ', coachFetch, coachCancel, coachLive';
 
 // A stand-in page: no hello of its own, a FPScreens that records what the shell sends (a coach screens.off with a
@@ -91,6 +103,7 @@ const STUB = '<!doctype html><meta charset="utf-8"><title>stub</title><script>'
   + 'function render(){}</script><body></body>';
 const stub = (shell, extra) => boot(Object.assign({ native: true, shell, html: STUB }, extra || {}));
 const ALL = ['coachHome', 'coach', 'tabs'];
+const ALL_65 = ['coachHome', 'coach', 'settings', 'tabs'];   // with build 65's piece
 const hello = (app, screens, v) => ev(app, (a) => window.Capacitor.Plugins.TrovoShell.hello({ v: a.v, page: '20261014-1', screens: a.screens, boot: 'b' }), { screens, v: v === undefined ? 1 : v });
 const state = (app) => ev(app, () => window.__fpShell.state());
 const settle = (app, ms) => app.page.waitForTimeout(ms || 60);
@@ -100,12 +113,14 @@ const refused = (app, name, args) => ev(app, (a) => window.Capacitor.Plugins.Tro
 serial('P1: the 61 flags are contract 2.1\'s strings and 60\'s are unchanged, 63\'s FPCore\'s; SHELL_METHODS[61] is 3.1\'s list, its first 11 are 60\'s, SHELL_METHODS[63] is 61\'s and the three; FP_SHELL_INERT picks inert61 or 60\'s inert', async () => {
   for (const k of Object.keys(CONTRACT_FLAGS)) assert(J(SHELLS[k]) === CONTRACT_FLAGS[k], k + ': ' + J(SHELLS[k]));
   for (const k of Object.keys(CONTRACT_FLAGS_63)) assert(J(SHELLS[k]) === CONTRACT_FLAGS_63[k], k + ': ' + J(SHELLS[k]));
+  for (const k of Object.keys(CONTRACT_FLAGS_65)) assert(J(SHELLS[k]) === CONTRACT_FLAGS_65[k], k + ': ' + J(SHELLS[k]));
   assert(J(SHELLS.inert) === '{"v":1,"min":1,"shell":"60","screens":[],"binary":["coach"]}', 'inert: ' + J(SHELLS.inert));
   assert(J(SHELLS.coach) === '{"v":1,"min":1,"shell":"60","screens":["coach"],"binary":["coach"]}', 'coach: ' + J(SHELLS.coach));
-  assert(SHELLS.none === null && Object.keys(SHELLS).length === 10, 'ten variants: ' + Object.keys(SHELLS));
+  assert(SHELLS.none === null && Object.keys(SHELLS).length === 12, 'twelve variants: ' + Object.keys(SHELLS));
   assert(SHELL_METHODS['61'].join(', ') === CONTRACT_METHODS, '61 methods: ' + SHELL_METHODS['61']);
   assert(J(SHELL_METHODS['61'].slice(0, 11)) === J(SHELL_METHODS['60']) && SHELL_METHODS['60'].length === 11, '60 methods: ' + SHELL_METHODS['60']);
   assert(SHELL_METHODS['63'].join(', ') === CONTRACT_METHODS_63 && J(SHELL_METHODS['63'].slice(0, 14)) === J(SHELL_METHODS['61']), '63 methods: ' + SHELL_METHODS['63']);
+  assert(J(SHELL_METHODS['65']) === J(SHELL_METHODS['63']), '65 methods: ' + SHELL_METHODS['65']);
   // FP_SHELL_INERT for a native boot that names no shell: '' and 0 none, 1 inert61, 60 build 60's inert, else an error
   const env = process.env.FP_SHELL_INERT;
   try {
@@ -122,7 +137,8 @@ serial('P1: the 61 flags are contract 2.1\'s strings and 60\'s are unchanged, 63
   // the methods each flag gets, and opts.shellMethods
   const BY_COUNT = { 11: '60', 14: '61', 17: '63' };
   for (const [shell, n, over] of [['tabs', 14], ['coach61', 14], ['coach', 11], ['tabs', 11, SHELL_METHODS['60']],
-    ['coach63', 17], ['tabs63', 17], ['off63', 17], ['tabs63', 14, SHELL_METHODS['61']]]) {
+    ['coach63', 17], ['tabs63', 17], ['off63', 17], ['tabs63', 14, SHELL_METHODS['61']],
+    ['tabs65', 17], ['tabs65web', 17]]) {
     const app = await stub(shell, over ? { shellMethods: over } : {});
     try {
       const names = await ev(app, () => Object.keys(window.Capacitor.Plugins.TrovoShell));
@@ -142,6 +158,11 @@ serial('P1: the mock negotiates as FPCore with the dependency rule and the fallb
     { shell: 'tabsWeb', screens: ['coach'], want: [], fellBack: 'page', declined: ['tabs'] },
     { shell: 'coach61', screens: ALL, want: ['coach'], fellBack: null, declined: [] },
     { shell: 'inert61', screens: ['coach'], want: [], fellBack: null, declined: [] },
+    { shell: 'tabs65', screens: ALL_65, want: ['coach', 'coachHome', 'settings', 'tabs'], fellBack: null, declined: [] },
+    { shell: 'tabs65', screens: ALL, want: ['coach', 'coachHome', 'tabs'], fellBack: null, declined: [] },
+    { shell: 'tabs65', screens: ['coachHome', 'coach', 'settings'], want: ['coach'], fellBack: 'page', declined: ['tabs'] },
+    { shell: 'tabs65web', screens: ALL_65, want: ['coach', 'coachHome', 'tabs'], fellBack: null, declined: [] },
+    { shell: 'tabs', screens: ALL_65, want: ['coach', 'coachHome', 'tabs'], fellBack: null, declined: [] },
   ];
   const apps = {};
   try {
@@ -178,6 +199,108 @@ serial('P1: the mock negotiates as FPCore with the dependency rule and the fallb
   assert(J(R.depend(['coach', 'tabs'], true)) === '["tabs"]', 'coach needs coachHome under a live tab root');
   assert(J(R.depend(['coach', 'coachHome', 'tabs'], false)) === '["coach"]', 'classic: coach alone');
   assert(J(R.depend(['coachHome', 'tabs'], true)) === '["tabs"]', 'coachHome needs coach');
+  assert(J(R.depend(['settings', 'tabs'], true)) === '["settings","tabs"]' && J(R.depend(['settings'], true)) === '[]'
+    && J(R.depend(['coach', 'coachHome', 'settings', 'tabs'], false)) === '["coach"]', 'settings needs tabs, and nothing needs it');
+});
+
+serial('build 65: settings on the mock: WEB until a present is accepted (not-presentable, off, no-model), covered only when it changes (Coach to Settings none, a visit off and on), up and settings.snapshot after a reload, WEB after a hello that leaves it out, off before tabs in the fallback', async () => {
+  const R = MOCK_RULES();
+  const native = { coach: 'native', settings: 'native' };
+  const covered = (s, tab) => R.funnel(Object.assign({ seq: 0 }, native, s), tab, 'page').msgs.map((m) => m[1].on);
+  assert(J(covered({ selected: 'log' }, 'settings')) === '[true]' && J(covered({ selected: 'settings' }, 'log')) === '[false]', 'in and out');
+  assert(J(covered({ selected: 'coach' }, 'settings')) === '[]' && J(covered({ selected: 'settings' }, 'coach')) === '[]', 'Coach to Settings and back: nothing');
+  assert(J(covered({ selected: 'coach', settings: 'web' }, 'settings')) === '[false]' && J(covered({ selected: 'log', settings: 'web' }, 'settings')) === '[]', 'WEB covers nothing');
+  assert(J(covered({ selected: 'settings', sheetsOpen: true }, 'log')) === '[]' && J(covered({ selected: 'settings', sheetsOpen: true }, 'coach')) === '[true]', 'a visit covers nothing');
+  const app = await stub('tabs65');
+  try {
+    const P = (name, a) => refused(app, name, a);
+    const heard = async () => { await settle(app); return ev(app, () => { const l = window.__in.slice(); window.__in.length = 0; return l; }); };
+    const model = () => P('model', { screen: 'settings', rev: 1, json: '{"v":1,"rev":1}' });
+    await hello(app, ALL);
+    await model();
+    let m = await P('present', { screen: 'settings' });
+    assert(/^off: \S/.test(m) && (await state(app)).scene.settings === 'web', 'a page that did not name it: off, still web: ' + m);
+    await freshScene(app);
+    await hello(app, ALL_65);
+    m = await P('present', { screen: 'settings' });
+    assert(/^no-model: \S/.test(m) && (await state(app)).scene.settings === 'web', 'no model: ' + m);
+    await model();
+    await P('selectTab', { tab: 'settings' });
+    await heard();
+    assert(await P('present', { screen: 'settings' }) === 'resolved' && (await state(app)).scene.settings === 'native', 'accepted: native');
+    let l = await heard();
+    assert(J(l) === J([['shell.covered', { on: true }]]), 'covered as it turns native: ' + J(l));
+    const open = await ev(app, () => window.Capacitor.Plugins.TrovoShell.sheets({ open: true }));
+    l = await heard();
+    assert(open.bar.h === 0 && J(l) === J([['shell.covered', { on: false }]]), 'a visit: the bar down, not covered: ' + J([open, l]));
+    const shut = await ev(app, () => window.Capacitor.Plugins.TrovoShell.sheets({ open: false }));
+    l = await heard();
+    assert(shut.bar.h === 83 && J(l) === J([['shell.covered', { on: true }]]), 'its end: the bar back, covered: ' + J([shut, l]));
+    await app.reload();
+    let h = await hello(app, ALL_65);
+    l = await heard();
+    assert(J(h.up) === '["settings"]' && J(l) === J([['shell.covered', { on: true }], ['settings.snapshot', {}]]), 'a reload under it: ' + J([h, l]));
+    await ev(app, () => window.__fpShell.fallBack('policy'));
+    l = await heard();
+    assert(J(l) === J([['screens.off', { screen: 'coach', why: 'needs' }], ['screens.off', { screen: 'coachHome', why: 'needs' }],
+      ['screens.off', { screen: 'settings', why: 'needs' }], ['screens.off', { screen: 'tabs', why: 'policy' }], ['shell.covered', { on: false }]]), 'the fallback: ' + J(l));
+    m = await P('present', { screen: 'settings' });
+    assert(/^not-presentable: \S/.test(m) && (await state(app)).scene.settings === 'web', 'no live tab root: ' + m);
+    // a next document that leaves it out: the web Settings, and up does not name it; a dismiss does the same
+    await freshScene(app);
+    await hello(app, ALL_65);
+    await model();
+    await P('present', { screen: 'settings' });
+    await app.reload();
+    h = await hello(app, ALL);
+    assert(h.up === undefined && (await state(app)).scene.settings === 'web', 'left out: ' + J(h));
+    await freshScene(app);
+    await hello(app, ALL_65);
+    await model();
+    await P('selectTab', { tab: 'settings' });
+    await P('present', { screen: 'settings' });
+    await heard();
+    await P('dismiss', { screen: 'settings' });
+    l = await heard();
+    assert((await state(app)).scene.settings === 'web' && J(l) === J([['shell.covered', { on: false }]]), 'dismissed: ' + J(l));
+  } finally { await app.close(); }
+});
+
+serial('the mock waits for each intent\'s answer as long as intents.json says: 2 s for most, 5 s for a snapshot, 15 s for settings.restore (its queue asks one at a time, on Playwright\'s clock)', async () => {
+  const app = await stub('tabs65');
+  try {
+    await app.page.clock.install();
+    await app.page.clock.pauseAt(Date.now() + 60000);   // only runFor moves it: a busy machine's own time does not count
+    await ev(app, () => { window.FPScreens.call = () => new Promise(() => {}); window.__got = []; });
+    for (const [name, ms] of [['settings.act', 2000], ['coachHome.snapshot', 5000], ['settings.snapshot', 5000], ['settings.restore', 15000]]) {
+      await ev(app, (n) => { window.__got.length = 0; window.__fpShell.ask(n, {}).then((r) => window.__got.push(r)); }, name);
+      await app.page.clock.runFor(ms - 50);
+      assert((await ev(app, () => window.__got.length)) === 0, name + ' gave up before ' + ms + ' ms');
+      await app.page.clock.runFor(100);
+      assert(J(await ev(app, () => window.__got)) === '[{"timeout":true}]', name + ' did not give up at ' + ms + ' ms');
+    }
+  } finally { await app.close(); }
+});
+
+serial('build 65: the page\'s six settings intents while it has not handed Settings over (this iPhone\'s switch off under tabs65; the policy, tabs65web): bad-args for a wrong type, else off; FP_SETTINGS is on', async () => {
+  for (const [shell, seed] of [['tabs65', { kt_native_settings_off: '1' }], ['tabs65web', {}]]) {
+    const app = await boot({ native: true, shell, seed });
+    try {
+      await app.page.waitForFunction(() => window._fp && _fp.hello, null, { timeout: 15000 });
+      const out = await ev(app, async () => {
+        const ask = async (n, a) => { const r = await FPScreens.call(n, a); return r.ok ? 'ok' : r.error; };
+        return { on: FP_SETTINGS,
+          off: [await ask('settings.snapshot'), await ask('settings.act', { id: 'workout.weight', value: 'kg' }), await ask('settings.act', { id: 'data.export' }),
+            await ask('settings.open', { id: 'about.how' }), await ask('settings.page', { path: [] }), await ask('settings.page', { path: ['schedule', 'day.wed'] }),
+            await ask('settings.setKey', { secret: 'sk-ant-api03-test' }), await ask('settings.restore', { text: '{}' })],
+          bad: [await ask('settings.act', {}), await ask('settings.act', { id: 'a', value: true }), await ask('settings.open', { id: 3 }), await ask('settings.page', {}),
+            await ask('settings.page', { path: 'schedule' }), await ask('settings.page', { path: ['schedule', 3] }), await ask('settings.setKey', {}), await ask('settings.restore', { text: 5 })],
+          key: localStorage.getItem('kt_apikey') };
+      });
+      assert(out.on === true && out.off.every((x) => x === 'off') && out.bad.every((x) => x === 'bad-args'), shell + ': ' + J(out));
+      assert(out.key === null, shell + ': no key was saved: ' + out.key);
+    } finally { await app.close(); }
+  }
 });
 
 serial('P1: the page before the tabs half (BASE_PAGE, 91708ae) under inert61, coach61, tabs and tabsWeb: no selectTab, sheets or setSwitch, its own #tabs; under tabs the scene falls back with tabs declined and the overlay chat is negotiated', async () => {
@@ -1348,15 +1471,15 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
   try {
     const handlers = await ev(app, () => Object.keys(_FP_INTENTS));
     const missing = contract.intents.map((i) => i.name).filter((n) => handlers.indexOf(n) < 0);
-    assert(contract.intents.length >= 31 && missing.length === 0, 'every intent intents.json lists has a page handler: ' + J(missing));
+    assert(contract.intents.length >= 37 && missing.length === 0, 'every intent intents.json lists has a page handler: ' + J(missing));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });
 
 // The shared tables (D42), every row through the mock's rules in Node (MOCK_RULES) and through the page's mock, the
 // very rules the page specs boot under, on a fresh scene per row of the stand-in page (which records what the shell
-// sends it). A row runs under build 61's binary with every piece offered at document start (contract 2.1's tabs flag,
-// or the same without tabs for a classic root); the pieces the row's base leaves out are off before its hello
+// sends it). A row runs under build 65's binary with every piece offered at document start (the tabs65 flag, or the
+// same without tabs for a classic root); the pieces the row's base leaves out are off before its hello
 // (__fpShellOff, the mock's word for a piece whose own checks fail), and an OS below 26 is __fpShellIOS. About's needs
 // is the mock's status. A screens.off carries {screen, why, draft?} (contract 4.2), so a row's off entries are compared
 // without their needs, which are About's. Objects compare whatever their key order (the Swift readers compare
@@ -1368,7 +1491,8 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
 // keeps no breaker and withdraws no piece mid-document, so a row whose event takes coach or coachHome on its own
 // (their trip or withdrawal, three failed shell intents while they are live: each carries the event's word, not
 // needs) has no door: it is named on every run and pinned in NO_DOOR, so a new row the mock cannot bring fails until
-// the mock gets a door for it or the row is added there.
+// the mock gets a door for it or the row is added there. Build 65's settings is one more such piece (its own trip or
+// withdrawal).
 const NEGOTIATION = fpcore('Fixtures', 'shell', 'negotiation.json');
 const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object'
   ? Object.keys(x).sort().reduce((o, k) => { o[k] = canon(x[k]); return o; }, {}) : x);
@@ -1377,13 +1501,17 @@ const NO_DOOR = [
   'tabs [coach,coachHome,tabs] {"withdraw":"coach"}', 'tabs [coach,coachHome,tabs] {"withdraw":"coachHome"}',
   'tabs [coach,coachHome,tabs] {"trip":"coach"}', 'tabs [coach,coachHome,tabs] {"trip":"coachHome"}',
   'tabs [coach,coachHome,tabs] {"tripShell":true}',
+  'tabs [coach,coachHome,settings,tabs] {"trip":"settings"}', 'tabs [coach,coachHome,settings,tabs] {"withdraw":"settings"}',
+  'tabs [coach,coachHome,settings,tabs] {"trip":"coach"}', 'tabs [coach,coachHome,settings,tabs] {"withdraw":"coachHome"}',
+  'tabs [coach,coachHome,settings,tabs] {"tripShell":true}', 'tabs [settings,tabs] {"trip":"settings"}',
   'classic [coach] {"trip":"coach"}', 'classic [coach] {"withdraw":"coach"}', 'classic [coach] {"tripShell":true}',
 ];
 const BARS = fpcore('Fixtures', 'shell', 'bar.json');
 const PIECES = NEGOTIATION.pieces;
 const inPieces = (l) => PIECES.filter((p) => (l || []).indexOf(p) >= 0);
 const offOf = (base) => PIECES.filter((p) => base.indexOf(p) < 0);
-const ROOT_FLAGS = { tabs: JSON.parse(CONTRACT_FLAGS.tabs), classic: Object.assign(JSON.parse(CONTRACT_FLAGS.inert61), { screens: PIECES.slice() }) };
+const ROOT_FLAGS = { tabs: JSON.parse(CONTRACT_FLAGS_65.tabs65), classic: JSON.parse(CONTRACT_FLAGS_65.tabs65) };
+delete ROOT_FLAGS.classic.tabs;
 const offsOf = (msgs) => msgs.filter((m) => m[0] === 'screens.off').map((m) => ({ screen: m[1].screen, why: m[1].why }));
 const offsWant = (list) => list.map((o) => ({ screen: o.screen, why: o.why }));
 const onOf = (st) => PIECES.filter((p) => st.screens[p] && st.screens[p].on);
@@ -1395,7 +1523,7 @@ const needsOf = (st) => {
 // The scene fell back earlier (a linked document, then the policy), and this is its next document.
 const fallenBack = async (app) => {
   await ev(app, async () => {
-    await window.Capacitor.Plugins.TrovoShell.hello({ v: 1, page: 'P0', screens: ['coachHome', 'coach', 'tabs'], boot: 'b0' });
+    await window.Capacitor.Plugins.TrovoShell.hello({ v: 1, page: 'P0', screens: ['coachHome', 'coach', 'settings', 'tabs'], boot: 'b0' });
     await window.__fpShell.fallBack('policy');
   });
   await app.reload();
@@ -1463,7 +1591,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
     if (b === null && p.preHello) notes.push(tag + ': ' + piece + ' declined for no page build (the mock learns it at the hello; FPCore records P1)');
     else bad.push(tag + ' (page): ' + piece + ' declined for ' + J(b) + ', not P1');
   });
-  assert(J(PIECES) === J(SHELLS.tabs.binary), 'the table\'s pieces are the 61 binary\'s, in order: ' + J(PIECES));
+  assert(J(PIECES) === J(SHELLS.tabs65.binary), 'the table\'s pieces are the 65 binary\'s, in order: ' + J(PIECES));
   const n = { resolve: 0, hello: 0, cascade: 0, noDoor: 0, rootChange: 0 };
   const apps = { tabs: await stub(ROOT_FLAGS.tabs), classic: await stub(ROOT_FLAGS.classic) };
   try {
@@ -1497,7 +1625,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       if (r.root === 'fellBack') want(tag + ' (page: the scene\'s fallback as it was, never a second)', p.fellBackKept, true);
       n.hello++;
     }
-    // cascade: a linked document (a hello naming all three, base = live) and an event
+    // cascade: a linked document (a hello naming every piece, base = live) and an event
     const noDoor = [];
     for (const r of NEGOTIATION.cascade) {
       const tag = 'cascade "' + r.case + '"';
@@ -1523,7 +1651,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       }
       const app = apps[r.root];
       await freshScene(app);
-      const p = await onPage(app, { off: offOf(r.live), hello: { v: 1, screens: ALL }, act: word });
+      const p = await onPage(app, { off: offOf(r.live), hello: { v: 1, screens: ALL_65 }, act: word });
       want(tag + ' (page: the document)', p.reply.screens, r.live);
       want(tag + ' (page: the hello turned nothing off)', p.helloOff, []);
       if (tabsRoot) want(tag + ' (page: the door answered)', p.act, 'ok');
@@ -1531,7 +1659,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       n.cascade++;
     }
     n.noDoor = noDoor.length;
-    noDoor.forEach((r) => notes.push('cascade "' + r.case + '": not through the page\'s mock, which has no door for an event that takes coach or coachHome on its own (held in Node, and on index.html by the next case)'));
+    noDoor.forEach((r) => notes.push('cascade "' + r.case + '": not through the page\'s mock, which has no door for an event that takes coach, coachHome or settings on its own (held in Node, and on index.html by the next case)'));
     want('the cascade rows the mock has no door for (NO_DOOR)', noDoor.map(shape).sort(), NO_DOOR.slice().sort());
     // rootChange: the host's fallback (the policy, the device switch, the page's dismiss tabs), linked or not
     for (const r of NEGOTIATION.rootChange) {
@@ -1541,13 +1669,13 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       if (r.root === 'tabs') {
         const msgs = R.fallBack({ why: r.why, live: r.linked ? r.live.filter((p) => p !== 'tabs') : [], pageAsked: r.pageAsked, covered: false, linked: r.linked });
         want(tag + ' (Node)', offsOf(msgs), offsWant(r.want.off));
-        want(tag + ' (Node: the same document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL }, { live: false, off: r.linked ? off.concat(r.live) : off }).screens,
+        want(tag + ' (Node: the same document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_65 }, { live: false, off: r.linked ? off.concat(r.live) : off }).screens,
           r.want.sameDocument);
-        want(tag + ' (Node: the next document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL }, { live: false, off }).screens, r.want.nextDocument);
+        want(tag + ' (Node: the next document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_65 }, { live: false, off }).screens, r.want.nextDocument);
       }
       const app = apps[r.root];
       await freshScene(app);
-      const p = await onPage(app, { off, hello: r.linked ? { v: 1, screens: ALL } : null, act, again: ALL });
+      const p = await onPage(app, { off, hello: r.linked ? { v: 1, screens: ALL_65 } : null, act, again: ALL_65 });
       if (r.linked) {
         want(tag + ' (page: the document)', p.reply.screens, r.live);
         want(tag + ' (page: the hello turned nothing off)', p.helloOff, []);
@@ -1560,7 +1688,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       want(tag + ' (page: the same document\'s hello turned nothing off)', p.againOff, []);
       forP1(tag, p);
       await app.reload();
-      const next = await onPage(app, { off, hello: { v: 1, screens: ALL } });
+      const next = await onPage(app, { off, hello: { v: 1, screens: ALL_65 } });
       want(tag + ' (page: the next document)', next.reply.screens, r.want.nextDocument);
       want(tag + ' (page: the next document\'s hello turned nothing off)', next.helloOff, []);
       n.rootChange++;
@@ -1581,26 +1709,32 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
 // shows the web Coach, and the page sends back no present, selectTab or dismiss but one: under a tab root its own
 // dismiss of the Coach tab right after the chat goes off (the chat and the Coach tab go together, D3 and I12), before
 // the shell's coachHome off arrives. Whether the page is covered also takes the shell's own word (shell.covered,
-// contract 8.4), which the table does not carry.
+// contract 8.4), which the table does not carry. A row with build 65's settings live runs under the tabs65 flag.
 serial('P13: the cascades the mock has no door for, on the page: each row\'s screens.off in the table\'s order over the native Coach tab and its pushed chat (60\'s overlay chat under a classic root) leave every piece the row names down with its word and nothing shown, the page sending back only its joint dismiss of the Coach tab, tabs mode kept unless tabs went off, the web Coach', async () => {
   const rows = NEGOTIATION.cascade.filter((r) => NO_DOOR.indexOf(shape(r)) >= 0);
   assert(rows.length === NO_DOOR.length, 'every NO_DOOR row is in negotiation.json: ' + rows.length);
   const bad = [];
-  for (const root of ['tabs', 'classic']) {
-    const app = await pageBoot(root === 'tabs' ? TABS({ bar: BAR, selected: 'coach' }) : 'coach61', { seed: { kt_apikey: 'sk-ant-test', kt_coach_msgs: '[]' } });
+  const has65 = (r) => r.live.indexOf('settings') >= 0;
+  const FLAG_65 = Object.assign(JSON.parse(CONTRACT_FLAGS_65.tabs65), { tabs: { bar: BAR, selected: 'coach' } });
+  for (const [root, with65] of [['tabs', false], ['classic', false], ['tabs', true]]) {
+    const app = await pageBoot(with65 ? FLAG_65 : root === 'tabs' ? TABS({ bar: BAR, selected: 'coach' }) : 'coach61', { seed: { kt_apikey: 'sk-ant-test', kt_coach_msgs: '[]' },
+      init: 'window.__fpShellOff = JSON.parse(sessionStorage.getItem("__spec122off") || "[]");' });
     try {
-      for (const r of rows.filter((x) => x.root === root)) {
+      const mine = rows.filter((x) => x.root === root && has65(x) === with65);
+      for (const r of mine) {
         const tag = 'cascade "' + r.case + '" on the page';
+        await ev(app, (off) => sessionStorage.setItem('__spec122off', JSON.stringify(off)), offOf(r.live));   // read by the boot's init
         await freshScene(app);
         await helloIn(app);
-        const p = await ev(app, async (offs) => {
+        const p = await ev(app, async ({ offs, live }) => {
           const w = (ms) => new Promise((res) => setTimeout(res, ms));
           const shown = () => Object.keys(_fp.shown).filter((k) => _fp.shown[k]).sort();
+          const chat = live.indexOf('coach') >= 0;
           if (_fp.tabs.mode) {   // the page hands the Coach tab over after hello, then its chat goes on the tab's stack
-            for (let i = 0; i < 150 && !_fp.shown.coachHome; i++) await w(20);
-            await FPScreens.call('coachHome.openChat', {});
+            for (let i = 0; i < 150 && live.some((s) => s !== 'coach' && s !== 'tabs' && !_fp.shown[s]); i++) await w(20);
+            if (chat) await FPScreens.call('coachHome.openChat', {});
           } else { switchTab('coach'); openCoachChat(); }
-          for (let i = 0; i < 150 && !_fp.shown.coach; i++) await w(20);
+          for (let i = 0; i < 150 && chat && !_fp.shown.coach; i++) await w(20);
           await w(40);
           const up = { screens: _fp.hello.screens.slice().sort(), shown: shown(), tabs: _fp.tabs.mode, tab: currentTab };
           const n = __fpShell.calls.length, answers = [];
@@ -1610,14 +1744,17 @@ serial('P13: the cascades the mock has no door for, on the page: each row\'s scr
             cls: document.documentElement.classList.contains('fp-tabs'), mode: _fpCoachMode(), tab: currentTab,
             ph: !!document.querySelector('#screen .kt-fp-ph'), web: !!document.querySelector('#screen .coach-chat-stick, #screen .kt-hero'),
             sent: __fpShell.calls.slice(n).map((c) => c[0] + (c[1] && c[1].screen ? ' ' + c[1].screen : '')).filter((x) => /^(present|dismiss|selectTab)\b/.test(x)) };
-        }, offsWant(r.want.off));
+        }, { offs: offsWant(r.want.off), live: r.live });
         const tabsOff = r.want.off.some((o) => o.screen === 'tabs'), tabsMode = root === 'tabs' && !tabsOff;
-        const upWant = { screens: r.live.slice().sort(), shown: root === 'tabs' ? ['coach', 'coachHome'] : ['coach'], tabs: root === 'tabs', tab: 'coach' };
+        // what stays shown: nothing of the Coach's once its chat goes; Settings unless the row turns it off
+        const gone = r.want.off.map((o) => o.screen), chatGone = gone.indexOf('coach') >= 0, chatUp = r.live.indexOf('coach') >= 0 && !chatGone;
+        const upShown = r.live.filter((x) => x !== 'tabs').sort();
+        const upWant = { screens: r.live.slice().sort(), shown: upShown, tabs: root === 'tabs', tab: 'coach' };
         if (J(p.up) !== J(upWant)) { bad.push(tag + ': the row\'s pieces not up: want ' + J(upWant) + ', got ' + J(p.up)); continue; }
         const got = { answers: p.answers, off: p.off, shown: p.shown, sent: p.sent, tabs: p.tabs, cls: p.cls, mode: p.mode, tab: p.tab, ph: p.ph, web: p.web };
         const exp = { answers: r.want.off.map(() => ({ ok: true })), off: r.want.off.map((o) => (o.screen === 'coachHome' && tabsOff ? 'tabs' : o.why)),
-          shown: [], sent: root === 'tabs' ? ['dismiss coachHome'] : [], tabs: tabsMode, cls: tabsMode, mode: tabsMode ? 'web' : null, tab: 'coach',
-          ph: false, web: true };
+          shown: upShown.filter((x) => gone.indexOf(x) < 0), sent: root === 'tabs' && chatGone ? ['dismiss coachHome'] : [], tabs: tabsMode, cls: tabsMode,
+          mode: !tabsMode ? null : chatUp ? 'native' : 'web', tab: 'coach', ph: chatUp, web: !chatUp };
         if (J(canon(got)) !== J(canon(exp))) bad.push(tag + ': want ' + J(exp) + ', got ' + J(got));
       }
     } finally { await app.close(); }
@@ -1625,28 +1762,32 @@ serial('P13: the cascades the mock has no door for, on the page: each row\'s scr
   assert(bad.length === 0, bad.length + ' row(s) end otherwise on the page:\n    ' + bad.join('\n    '));
 });
 
-serial('P13: Fixtures/shell/bar.json, every row through MOCK_RULES in Node and through the page\'s mock on a fresh scene: on a live tab root the bar is hidden (h 0, safe kept) exactly when a sheet is open over a web tab or a web Coach tab; after the fallback it is hidden for good (sheets refused off) and the Coach tab is web', async () => {
+serial('P13: Fixtures/shell/bar.json, every row through MOCK_RULES in Node and through the page\'s mock on a fresh scene: on a live tab root the bar is hidden (h 0, safe kept) exactly when a sheet is open over a web tab, a web Coach tab or Settings, native too; after the fallback it is hidden for good (sheets refused off) and the Coach tab is web', async () => {
   const R = MOCK_RULES();
   const bad = [];
-  const app = await stub('tabs');
-  const bar = SHELLS.tabs.tabs.bar;
+  const app = await stub('tabs65');
+  const bar = SHELLS.tabs65.tabs.bar;
   try {
     for (const r of BARS.rows) {
       const tag = 'bar ' + J(r);
-      const h = R.barH({ fellBack: r.fellBack ? { why: 'policy' } : null, selected: r.selected, coach: r.coach, sheetsOpen: r.sheets, h: bar.h });
+      const h = R.barH({ fellBack: r.fellBack ? { why: 'policy' } : null, selected: r.selected, coach: r.coach, settings: r.settings || 'web', sheetsOpen: r.sheets, h: bar.h });
       if ((h === 0) !== r.hidden) bad.push(tag + ' (Node): h ' + h);
       await freshScene(app);
       const p = await ev(app, async (r) => {
         const P = window.Capacitor.Plugins.TrovoShell, S = window.__fpShell;
         if (r.coach === 'native') { await P.model({ screen: 'coachHome', rev: 1, json: '{"v":1}' }); await P.present({ screen: 'coachHome' }); }
         else if (r.coach === 'web') await P.dismiss({ screen: 'coachHome' });
+        if (r.settings === 'native') {
+          await P.hello({ v: 1, page: 'P1', screens: ['coachHome', 'coach', 'settings', 'tabs'], boot: 'b1' });
+          await P.model({ screen: 'settings', rev: 2, json: '{"v":1}' }); await P.present({ screen: 'settings' });
+        }
         if (S.state().scene.selected !== r.selected) await P.selectTab({ tab: r.selected });
         if (r.fellBack) await S.fallBack('policy');
         const sheets = await P.sheets({ open: r.sheets }).then((a) => a, (e) => ({ refused: String((e && e.message) || e) }));
         const sc = S.state().scene;
-        return { sheets, state: { selected: sc.selected, coach: sc.coach, fellBack: !!sc.fellBack } };
+        return { sheets, state: { selected: sc.selected, coach: sc.coach, settings: sc.settings, fellBack: !!sc.fellBack } };
       }, r);
-      if (J(p.state) !== J({ selected: r.selected, coach: r.coach, fellBack: r.fellBack })) bad.push(tag + ' (page): the row\'s state not reached: ' + J(p.state));
+      if (J(p.state) !== J({ selected: r.selected, coach: r.coach, settings: r.settings || 'web', fellBack: r.fellBack })) bad.push(tag + ' (page): the row\'s state not reached: ' + J(p.state));
       else if (r.fellBack ? !/^off: /.test(p.sheets.refused || '') : !(p.sheets.bar && p.sheets.bar.h === (r.hidden ? 0 : bar.h) && p.sheets.bar.safe === bar.safe)) {
         bad.push(tag + ' (page): sheets answered ' + J(p.sheets));
       }

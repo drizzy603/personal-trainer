@@ -1,0 +1,50 @@
+{
+  "v": 1, "rev": 7, "boot": "b-kinds",
+  "room": "heavyweight", "paper": true, "dynTypeOn": false,
+  "tokens": {"color": {"accent": "#0a43f5"}},
+  "title": "Settings",
+  "sections": [
+    {"id": "me", "rows": [
+      {"id": "name", "kind": "nav", "title": "Sam", "sub": "Week 6 of 12", "value": "", "tone": "accent", "icon": "person",
+       "spoken": "Your name, Sam", "busy": false, "disabled": false, "page": "name", "avatar": "S"}
+    ]},
+    {"id": "coach", "head": "AI Coach", "rows": [
+      {"id": "coach.profile", "kind": "web", "title": "Athlete profile", "sub": "Goals, equipment, injuries", "value": "Saved",
+       "tone": "orange", "icon": "person", "spoken": "Athlete profile, saved", "busy": true, "disabled": true},
+      {"id": "coach.setkey", "kind": "secret", "title": "API key", "icon": "key", "placeholder": "sk-ant-api03-...", "button": "Save Key"},
+      {"id": "coach.key", "kind": "info", "title": "API key", "value": "Connected", "icon": "key"},
+      {"id": "coach.usage", "kind": "note", "text": "Your key so far: 12 turns.", "act": {"id": "coach.usage.reset", "label": "Reset"}, "busy": true}
+    ]},
+    {"id": "workout", "head": "Workout", "rows": [
+      {"id": "workout.weight", "kind": "choice", "title": "Weight", "spoken": "Weight unit", "icon": "dumbbell", "style": "segmented",
+       "choices": [{"id": "lb", "label": "lb"}, {"id": "kg", "label": "kg"}], "chosen": "kg"},
+      {"id": "workout.reminder", "kind": "toggle", "title": "Training-day reminder", "sub": "7:00 on training days", "icon": "bell", "on": true},
+      "not a row"
+    ]},
+    {"id": "data", "head": "Data", "rows": [
+      {"id": "data.import", "kind": "action", "title": "Import backup", "icon": "square.and.arrow.up", "tone": "red", "chevron": true, "picker": "json"},
+      {"id": "data.trend", "kind": "sparkline", "title": "Storage", "value": "154 KB", "icon": "chart.line.uptrend.xyaxis", "points": [1, 2, 3]}
+    ]},
+    {"id": "odd", "head": 7, "rows": [
+      {"id": "odd.types", "kind": "choice", "title": "Wrong types", "sub": 3, "value": false, "tone": "purple", "icon": 1, "spoken": [],
+       "busy": "yes", "disabled": 1, "page": {}, "avatar": 9, "picker": true, "chevron": "no", "on": "on", "style": "wheel",
+       "choices": "lb", "chosen": 2, "placeholder": 4, "max": "32", "button": 5, "text": 6, "act": "Reset", "centred": "yes", "lines": "one"}
+    ]},
+    {"id": "foot", "rows": [
+      {"id": "about.foot", "kind": "note", "text": "Fitness Programmer", "centred": true}
+    ]}
+  ],
+  "pages": [
+    {"id": "name", "title": "Your name", "sections": [
+      {"id": "name.card", "rows": [
+        {"id": "name.first", "kind": "text", "title": "First name", "spoken": "First name", "value": "", "placeholder": "First name", "max": 32}
+      ]}
+    ]},
+    {"id": "errors", "title": "Error log", "sections": [
+      {"id": "errors.list", "rows": [
+        {"id": "errors.lines", "kind": "log", "title": "Newest first", "lines": ["photo: kept", "share: read"]}
+      ]}
+    ]}
+  ],
+  "route": {"path": ["name"], "at": "name.first", "n": 3}
+}

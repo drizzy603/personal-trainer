@@ -25,6 +25,10 @@
 //   wrong field fails; a status without the field reads 0 while its other counters, none of them 0, read their own,
 //   so no fallback to another counter passes); the mock's own status carries leftAny as FPCore writes it; build 60's
 //   sheet (inert, coach) keeps its own four rows, none for leftAny even when a status carries it.
+// - Build 65's Native Settings (row, sheet, states): the row only under a binary with the piece, after the Native tab
+//   bar's; every state's line, pill and note, with the switch and Try again where the state has them; the real ways it
+//   goes (this iPhone's switch both ways at once, with its sheet open too; a refused present, a broken model, the tab
+//   bar gone, FP_SETTINGS false, no hello); Try again resets settings alone; no other sheet or row changes for it.
 // Every boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
 const { boot, assert, run, CANONICAL_61, SHELL_METHODS, BASE_PAGE } = require('../lib/harness');
 
@@ -129,7 +133,9 @@ serial('build 60\'s binary: no tab bar row; the chat\'s row, sheet, Try again (c
     'the row and sheet say what spec 118\'s C5 reads: ' + J([b.row, b.retry]));
   assert(J(b.reset) === '[{"screen":"coach"}]' && J(a.reset) === J(b.reset), 'Try again resets coach alone, as before: ' + J([a.reset, b.reset]));
   assert(!b.tabsRow && !b.tabsSheet && J(b.ids61) === '[]', 'no tab bar row or sheet and no 61 id under build 60\'s binary: ' + J(b));
-  assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS, RAW_STRING_KEYS and _FP_KEY_NAMES equal the base page\'s: ' + J([a.keys, b.keys]));
+  // build 65's own switch joins the names (as the Native Coach's is there), in no backup list
+  a.keys.names.push('kt_native_settings_off');
+  assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too but for kt_native_settings_off: ' + J([a.keys, b.keys]));
   assert(!b.keys.backup.concat(b.keys.raw, b.keys.names).some((k) => /tabs?_?(bar|switch|off|root)|native_tab/.test(k)), 'no tab bar key: ' + J(b.keys));
   // build 60 with the chat on: the row as spec 118 reads it, still no tab bar row and no 61 id
   const chat = await pageBoot('coach');
@@ -635,4 +641,130 @@ serial('under build 61\'s binary the Native Coach and Native tab bar sheets are 
     const s = await look(sixty, { open: 'openNativeChatSheet', overlay: 'fpChatOverlay', title: 'fpChatTitle' });
     assert(s && s.role === null && s.modal === null && s.by === null && s.focus !== 'fpChatTitle', '60: the chat sheet as it was, no dialog role, focus left where it was: ' + J(s));
   } finally { await sixty.close(); }
+});
+
+// ── Build 65: Native Settings ──────────────────────────────────────────────────────────────────────────────────────
+const SHELL_NOTE = 'so this version shows the web Settings.';
+const ST65 = (settings, more, tabs) => withPieces(Object.assign({ shell: '65', root: 'tabs' }, more || {}),
+  { coach: piece({ live: true }), coachHome: piece({ live: true }), tabs: tabs || piece({ live: true }), settings: settings || piece({ live: true }) });
+// [name, status, line, pill, the note's start and end, switch shown, Try again shown]
+const SET_LINES = [
+  ['iOS below 26, whatever else', ST65(OFF('needs', { needs: ['tabs'], canReset: true }), { root: 'classic' }, OFF('os')), 'Off: needs iOS 26 or later', 'Off',
+    ['Native Settings needs the iPhone’s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web Settings.'], false, false],
+  ['the policy file', ST65(OFF('policy')), 'Off by the policy file', 'Off',
+    ['The app’s remote switch has native Settings off for now. It comes back from the next launch after the switch does.'], true, false],
+  ['a crash', ST65(OFF('crash', { why: 'settings marker', at: AT, canReset: true })), 'Off: the app closed with it open', 'Off',
+    ['The app closed while native Settings was open (found today ', '), so this version of the app shows its web Settings. Nothing was lost.'], true, true],
+  ['no hello', ST65(OFF('breaker', { trip: 'no-hello', at: AT, canReset: true })), 'Paused: no hello', 'Paused',
+    ['The page didn’t check in with native Settings in time (today ', '), ' + SHELL_NOTE], true, true],
+  ['failures', ST65(OFF('breaker', { trip: 'failures', at: AT, canReset: true })), 'Paused: calls kept failing', 'Paused',
+    ['Calls between the page and native Settings failed several times in a row (today ', '), ' + SHELL_NOTE], true, true],
+  ['this page build', ST65(OFF('page', { canReset: true })), 'Off: this version of the page doesn’t use it', 'Off',
+    ['The page the app is running leaves native Settings out, so the app shows its web Settings. A newer page brings it back.'], true, true],
+  ['the tab bar off', ST65(OFF('needs', { needs: ['tabs'] }), {}, OFF('policy')), 'Off: the native tab bar is off', 'Off',
+    ['Native Settings needs the iPhone’s own tab bar. It comes back with it.'], true, false],
+  ['on again, not yet up', ST65(piece()), 'Back from the next launch', 'Off', ['Native Settings is on again from the next time the app starts.'], true, false],
+  ['nothing fits', ST65(OFF('gone')), 'Not available now · the app shows its web Settings', 'Off', null, true, false],
+];
+const SET_READ = `window.__set = () => ({ row: ['fp-set-sub', 'fp-set-pill'].map((id) => { const e = document.getElementById(id); return e && e.textContent; }), head: __txt('#fpSetHead'), note: (() => { const h = document.getElementById('fpSetHead'), n = h && h.nextElementSibling; return n ? n.textContent : null; })(),
+    sw: __txt('#fp-set-switch'), retry: __txt('#fp-set-retry') });
+  window.__open = async () => { openNativeSettingsSheet(); await __until(() => !_fpChat.busy); await __w(0); return __set(); };`;
+const near = (got, want) => (want ? !!got && got.indexOf(want[0]) === 0 && (want.length < 2 ? got === want[0] : got.slice(-want[1].length) === want[1]) : got === null);
+const SW_ON = 'Native Settings Uses the iPhone’s own Settings screen whenever it can On', SW_OFF = 'Native Settings Off on this iPhone · the app shows its web Settings Off';
+
+serial('build 65: the Native Settings row stands after the Native tab bar\'s, only under a binary with the piece; every state of the shell\'s reads its line, pill and note, with the switch and Try again where it has them', async () => {
+  const app = await pageBoot('tabs65web', { init: SET_READ });
+  try {
+    await ready(app);
+    const out = await ev(app, async (LINES) => {
+      const r = { lines: [] };
+      for (const [name, st] of LINES) { await __again(st); const s = await __open(); closeNativeSettingsSheet(); r.lines.push([name, s]); }
+      const rows = [...document.querySelectorAll('.settings-row')], i = rows.findIndex((x) => x.id === 'fp-set-row');
+      r.around = [rows[i - 1].id, rows[i].querySelector('.settings-row-title').textContent, rows[i + 1].querySelector('.settings-row-title').textContent];
+      return r;
+    }, SET_LINES);
+    SET_LINES.forEach(([name, , line, pill, note, sw, retry], i) => {
+      const g = out.lines[i][1];
+      assert(J(g.row) === J([line, pill]) && g.head === line && near(g.note, note), name + ': ' + J(g));
+      assert(g.sw === (sw ? SW_ON : null) && g.retry === (retry ? 'Try native Settings again Back from the next launch ›' : null), name + ', the switch and Try again: ' + J(g));
+    });
+    assert(J(out.around) === J(['fp-tabs-row', 'Native Settings', 'Error log']), 'its place: ' + J(out.around));
+    // this iPhone's switch comes before the policy, a crash and the page build, and the sheet's words change with it
+    const off = await ev(app, async (st) => { localStorage.setItem('kt_native_settings_off', '1'); await __again(st); const s = await __open(); closeNativeSettingsSheet(); return s; }, SET_LINES[2][1]);
+    assert(J(off.row) === '["Off on this iPhone","Off"]' && off.note === 'Switched off on this iPhone. Turn it on to use the iPhone’s own Settings screen again.' && off.sw === SW_OFF, 'switched off: ' + J(off));
+    // Try again, its words and what is reset; a failed one says so
+    const again = await ev(app, async (st) => {
+      localStorage.removeItem('kt_native_settings_off'); await __again(st); await __open();
+      const n = __fpShell.of('reset').length; __fpShell.refuse.reset = 'no'; document.getElementById('fp-set-retry').click(); await __w(60);
+      const failed = __toast(); delete __fpShell.refuse.reset;
+      document.getElementById('fp-set-retry').click(); await __w(60);
+      const r = { failed, toast: __toast(), reset: __fpShell.of('reset').slice(n).map((x) => x.screen), after: __set() };
+      closeNativeSettingsSheet(); return r;
+    }, SET_LINES[2][1]);
+    assert(again.failed === 'Couldn’t turn it back on — no' && again.toast === 'Native Settings is back from the next launch' && again.reset.every((x) => x === 'settings') && again.reset.length >= 1
+      && again.after.row[0] === 'Back from the next launch' && again.after.head === 'Back from the next launch' && again.after.retry === null, 'Try again: ' + J(again));
+    const sheet = await ev(app, async () => { await __open(); const o = document.getElementById('fpSetOverlay'), d = o.querySelector('.kt-sheet');
+      return { title: __txt('#fpSetTitle'), text: o.innerText.replace(/\s+/g, ' '), role: d.getAttribute('role'), by: d.getAttribute('aria-labelledby'), focus: document.activeElement.id, checks: document.querySelectorAll('#fpSetBody #fp-policy-check').length }; });
+    assert(sheet.title === 'Native Settings' && sheet.role === 'dialog' && sheet.by === 'fpSetTitle' && sheet.focus === 'fpSetTitle' && sheet.checks === 1
+      && sheet.text.indexOf('Settings drawn by the iPhone. The app works the same either way: its web Settings shows whenever the native one is off. NATIVE SETTINGS') > 0
+      && sheet.text.indexOf('Check the switches now') < sheet.text.indexOf('SAFETY') && /Left its window while open/.test(sheet.text), 'the sheet: ' + J(sheet));
+  } finally { await app.close(); }
+  for (const shell of ['tabs63', 'tabs', 'coach', 'inert']) {
+    const old = await pageBoot(shell);
+    try {
+      await ready(old);
+      const r = await ev(old, async () => { await __again(); openNativeSettingsSheet(); return { row: !!document.getElementById('fp-set-row'), sheet: !!document.getElementById('fpSetOverlay'), text: /Native Settings/.test(document.getElementById('screen').textContent) }; });
+      assert(!r.row && !r.sheet && !r.text, shell + ': no row and no sheet: ' + J(r));
+    } finally { await old.close(); }
+  }
+});
+
+serial('build 65: the switch acts at once both ways, with its web sheet open too; what the page itself knows: live, a refused present, a broken model, the tab bar gone, FP_SETTINGS false, before hello, no status', async () => {
+  const at = (app) => ev(app, () => ({ up: _fpSetUp(), visit: _fpVisit(), key: localStorage.getItem('kt_native_settings_off'), said: __fpShell.of('toast').map((t) => t.text).pop() || null, web: __toast() }));
+  let app = await pageBoot('tabs65', { init: SET_READ });
+  try {
+    await ready(app);
+    await ev(app, () => { switchTab('settings'); }); await app.page.waitForTimeout(80);
+    let s = await ev(app, () => __open()), a = await at(app);
+    assert(J(s.row) === J(['On · the iPhone’s own Settings screen', 'On']) && s.note === 'The iPhone draws Settings and its pages.' && s.sw === SW_ON && s.retry === null && a.up && a.visit, 'live: ' + J([s, a]));
+    await ev(app, () => document.getElementById('fp-set-switch').click()); await app.page.waitForTimeout(80);
+    s = await ev(app, () => __set()); a = await at(app);
+    assert(J(s.row) === '["Off on this iPhone","Off"]' && s.head === 'Off on this iPhone' && s.sw === SW_OFF && !a.up && !a.visit && a.key === '1' && a.web === 'Native Settings off', 'off at once: ' + J([s, a]));
+    await ev(app, () => document.getElementById('fp-set-switch').click()); await app.page.waitForTimeout(80);
+    s = await ev(app, () => __set()); a = await at(app);
+    assert(s.head === 'On · the iPhone’s own Settings screen' && s.sw === SW_ON && a.up && a.visit && a.key === null && a.said === 'Native Settings on', 'on again at once, a visit over the new list: ' + J([s, a]));
+    // three quick taps end where the last one put it
+    await ev(app, () => { for (let i = 0; i < 3; i++) document.getElementById('fp-set-switch').click(); }); await app.page.waitForTimeout(80);
+    s = await ev(app, () => __set()); a = await at(app);
+    assert(s.head === 'Off on this iPhone' && !a.up && a.key === '1' && await ev(app, () => __fpShell.state().scene.settings) === 'web', 'three taps: ' + J([s, a]));
+    // switched on, and the shell refuses it: the open sheet says so
+    await ev(app, () => { const P = Capacitor.Plugins.TrovoShell, was = P.present; P.present = (x) => (x.screen === 'settings' ? Promise.reject(new Error('no-model: refused by the spec')) : was(x)); document.getElementById('fp-set-switch').click(); });
+    await app.page.waitForTimeout(100);
+    s = await ev(app, () => __set());
+    assert(J(s.row) === J(['Paused: it couldn’t open · back from the next launch', 'Paused']) && s.head === s.row[0] && s.note === 'The iPhone didn’t open native Settings this time, so the app shows its web Settings until it starts again.', 'refused: ' + J(s));
+  } finally { await app.close(); }
+  const one = async (what, opts, doing, line, pill, note) => {
+    app = await pageBoot('tabs65', Object.assign({}, opts, { init: SET_READ + (opts.init || '') }));
+    try {
+      await app.page.waitForFunction(() => typeof render === 'function' && window._fp && _fp.tabs.mode, null, { timeout: 15000 });
+      if (!/hello/i.test(what)) await ready(app);
+      await ev(app, doing); await app.page.waitForTimeout(80);
+      const s = await ev(app, async () => { await __again(); return __open(); });
+      assert(J(s.row) === J([line, pill]) && s.head === line && s.note === note, what + ': ' + J(s));
+    } finally { await app.close(); }
+  };
+  await one('a broken model', {}, () => { switchTab('settings'); window._settingsModel = () => { throw new Error('broken'); }; render(); }, 'Paused: it couldn’t be drawn · back from the next launch', 'Paused',
+    'Settings couldn’t be drawn natively this time, so the app shows its web Settings until it starts again.');
+  await one('the tab bar gone', {}, () => __fpShell.fallBack('switch'), 'Off: the native tab bar is off', 'Off', 'Native Settings needs the iPhone’s own tab bar. It comes back with it.');
+  await one('the page leaves the tab bar', {}, () => _fpTabsLeave('malformed', true), 'Off: the native tab bar is off', 'Off', 'Native Settings needs the iPhone’s own tab bar. It comes back with it.');
+  await one('FP_SETTINGS false', { init: 'Object.defineProperty(window, "FP_SETTINGS", { configurable: true, get: function () { return false; }, set: function () {} });' }, () => {}, 'Off: this version of the page doesn’t use it', 'Off',
+    'The page the app is running leaves native Settings out, so the app shows its web Settings. A newer page brings it back.');
+  await one('before hello', { init: 'window.__fpShellHelloSilent = true;' }, () => {}, 'Starting…', 'Off', null);
+  await one('screens.off, on again since', {}, () => FPScreens.call('screens.off', { screen: 'settings', why: 'policy' }), 'Back from the next launch', 'Off', 'Native Settings is on again from the next time the app starts.');
+  app = await pageBoot('tabs65web', { init: SET_READ });
+  try {
+    await ready(app);
+    const s = await ev(app, async () => { Capacitor.Plugins.TrovoShell.status = () => new Promise(() => {}); _fpChat.st = null; switchTab('settings'); await __w(40); return __set().row; });
+    assert(J(s) === '["Checking native Settings…","Off"]', 'no status: ' + J(s));
+  } finally { await app.close(); }
 });

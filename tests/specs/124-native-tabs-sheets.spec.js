@@ -67,7 +67,8 @@ const STORE_PLUGIN = '(function () { var P = window.Capacitor && window.Capacito
 
 // ── Every overlay kind ─────────────────────────────────────────────────────────────────────────────────────────────
 serial('every overlay kind is announced under the tab root: one {open:true} as it opens, one {open:false} as the last goes (every opener the source scan finds: the sheets, the confirms, the modals, the runner\'s Edit sheet, the starter, showManualCopy; How it works, privacy, a day sheet render() closes); the runner never', async () => {
-  const app = await pageBoot('tabs', { init: STORE_PLUGIN });
+  // build 65's binary with its Settings the web's, so that every web sheet of every build is there
+  const app = await pageBoot('tabs65web', { init: STORE_PLUGIN });
   try {
     await helloIn(app);
     await settle(app, 100);
@@ -109,6 +110,7 @@ serial('every overlay kind is announced under the tab root: one {open:true} as i
         ['settings', 'openExLib', () => openExLib()],
         ['settings', 'openNativeChatSheet', () => openNativeChatSheet()],
         ['settings', 'openNativeTabsSheet', () => openNativeTabsSheet()],
+        ['settings', 'openNativeSettingsSheet', () => openNativeSettingsSheet()],
         ['settings', '_ktConfirm', () => _ktConfirm({ title: 'Sure?', onConfirm: function () {} })],
         ['log', 'discardRunnerDraft', () => discardRunnerDraft()],
         ['log', 'confirmCloseRunner', inRunner(() => { runnerCompleteSet(); confirmCloseRunner(); }), null, () => closeDeckRunner()],

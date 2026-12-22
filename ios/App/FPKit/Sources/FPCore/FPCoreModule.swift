@@ -19,6 +19,9 @@ import Foundation
 ///   the page: the hub or the connect screen (`route`, an unknown one drawn as the hub), `resume` (the shell's
 ///   hold), meta, hero, the connect block, the hub's groups and rows; the room `tokens` with the hub's `home*`
 ///   sizes. Never the API key.
+/// - `SettingsModel.swift`: settings model v1 (build 65), what the native Settings tab lists, built by the page: the
+///   list's sections, its pages, each row's kind with its fields, the place the page asks for (`route`), the room
+///   `tokens`; `kinds`, the row kinds the flag names. Never the API key nor a part of it.
 /// - `Tokens.swift`: the room tokens (colours, type, space, radii, fonts) with compiled Heavyweight and
 ///   Lime defaults from the page's THEMES, so most polish ships by OTA; the text size clamp.
 /// - `Blocks.swift`: message bodies as the page's md() and %% grammar model them, with `.unknown(text)`
@@ -37,8 +40,8 @@ import Foundation
 /// - `TabsModel.swift`: tabs model v1 (build 61), what the native tab bar wears, built by the page: room,
 ///   `paper`, the selected and idle colours, and each of the four fixed tabs' title and accessibility label;
 ///   compiled per-room defaults for the first frame. The bar's order and glyphs are the shell's.
-/// - `Pieces.swift`: build 61's pieces that depend on each other (`ShellPieces`): `tabs` needs a live tab root,
-///   `coachHome` needs `tabs` and `coach`'s own checks, `coach` is joint with `coachHome` under a tab root and alone
+/// - `Pieces.swift`: the pieces that depend on each other (`ShellPieces`): `tabs` needs a live tab root,
+///   `coachHome` needs `tabs` and `coach`'s own checks, `settings` needs `tabs`, `coach` is joint with `coachHome` under a tab root and alone
 ///   (60's overlay) under a classic one; `needs` for a piece off only because of another; what a hello comes to under a
 ///   live tab root (the fallback, the page build's declines). One rule for the gate, every hello, every cascade and
 ///   About, held as a table in Tests/FPCoreTests/Fixtures/shell/negotiation.json.
