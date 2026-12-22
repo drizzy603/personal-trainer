@@ -15,21 +15,23 @@ final class StreamStub: URLProtocol {
         /// Body chunks, each after its delay from the one before.
         var chunks: [(after: TimeInterval, data: Data)] = []
         var end: End = .finish
-        /// How long after the last chunk the end comes.
-        var endAfter: TimeInterval = 0
         /// A redirect instead of an answer: to this URL.
         var redirect: String?
         /// A failure before any response (the connection lost before the headers): nothing else is sent.
         var failBefore: URLError.Code?
         /// No response at all until the request is stopped (a server still thinking).
         var noResponse = false
-        /// The chunk from which the rest of the body (and the end) waits until the case calls `StreamStub.open()`: a
-        /// case that needs the page to have heard something before the next bytes come says so here, never by a delay.
-        var holdBefore: Int?
+        /// The chunks (by index; `chunks.count` is the end) that wait until the case calls `StreamStub.open()`, once for
+        /// each: a case that needs something to have happened before the next bytes or the end come says so here, never
+        /// by a delay. A loss that must come after the reply was read waits too: while the session's delegate has not
+        /// answered the response (the main thread busy), URLSession holds the body back, and an error that comes
+        /// meanwhile makes it drop those bytes, so the attempt sees the response, then the loss, and no reply.
+        var holdBefore: Set<Int> = []
 
         enum End { case finish, fail(URLError.Code), hang }
 
-        static func sse(_ text: String, chunk: Int = 0, every: TimeInterval = 0, headers: [String: String]? = nil, end: End = .finish) -> Reply {
+        static func sse(_ text: String, chunk: Int = 0, every: TimeInterval = 0, headers: [String: String]? = nil, end: End = .finish,
+                        holdEnd: Bool = false) -> Reply {
             var r = Reply()
             if let headers { r.headers = headers }
             let bytes = Array(text.utf8)
@@ -40,6 +42,7 @@ final class StreamStub: URLProtocol {
                 at += size
             }
             r.end = end
+            if holdEnd { r.holdBefore = [r.chunks.count] }
             return r
         }
     }
@@ -74,7 +77,7 @@ final class StreamStub: URLProtocol {
         old.signal()   // a held reply of a case that ended without opening it goes (and finds itself halted)
     }
 
-    /// A held reply's rest comes (`holdBefore`).
+    /// A held reply goes on to its next hold or its end (`holdBefore`).
     static func open() {
         let g = lock.withLock { gate }
         g.signal()
@@ -137,7 +140,7 @@ final class StreamStub: URLProtocol {
         }
         guard let response = HTTPURLResponse(url: u, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if let held = reply.holdBefore { return send(reply, holdingFrom: held) }
+        if !reply.holdBefore.isEmpty { return sendHeld(reply) }
         var delay: TimeInterval = 0
         for c in reply.chunks {
             delay += c.after
@@ -146,7 +149,7 @@ final class StreamStub: URLProtocol {
                 self.client?.urlProtocol(self, didLoad: c.data)
             }
         }
-        queue.asyncAfter(deadline: .now() + delay + 0.001 + reply.endAfter) { [weak self] in
+        queue.asyncAfter(deadline: .now() + delay + 0.001) { [weak self] in
             guard let self, !self.isHalted else { return }
             switch reply.end {
             case .finish: self.client?.urlProtocolDidFinishLoading(self)
@@ -156,27 +159,18 @@ final class StreamStub: URLProtocol {
         }
     }
 
-    /// A held reply: the chunks before `held` as their delays say, then (on the stub's queue) a wait for `open()`, then
-    /// the rest in order with their delays, and the end.
-    private func send(_ reply: Reply, holdingFrom held: Int) {
+    /// A held reply, on the stub's queue: each chunk after its delay, then the end; one named in `holdBefore` waits for an
+    /// `open()` first.
+    private func sendHeld(_ reply: Reply) {
         let gate = Self.lock.withLock { Self.gate }
-        var delay: TimeInterval = 0
-        for c in reply.chunks.prefix(held) {
-            delay += c.after
-            queue.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, !self.isHalted else { return }
-                self.client?.urlProtocol(self, didLoad: c.data)
-            }
-        }
-        let rest = Array(reply.chunks.dropFirst(held))
-        queue.asyncAfter(deadline: .now() + delay + 0.001) { [weak self] in
-            gate.wait()
-            for c in rest {
+        queue.async { [weak self] in
+            for (i, c) in reply.chunks.enumerated() {
+                if reply.holdBefore.contains(i) { gate.wait() }
                 if c.after > 0 { Thread.sleep(forTimeInterval: c.after) }
                 guard let self, !self.isHalted else { return }
                 self.client?.urlProtocol(self, didLoad: c.data)
             }
-            if reply.endAfter > 0 { Thread.sleep(forTimeInterval: reply.endAfter) }
+            if reply.holdBefore.contains(reply.chunks.count) { gate.wait() }
             guard let self, !self.isHalted else { return }
             switch reply.end {
             case .finish: self.client?.urlProtocolDidFinishLoading(self)
@@ -690,12 +684,21 @@ final class StreamTransportTests: XCTestCase {
             var json = StreamStub.Reply()
             json.headers = ["content-type": "application/json", "request-id": "req_2"]
             json.chunks = [(0, Data(plain.utf8))]
-            StreamStub.reset([.sse(try sse(name), chunk: 64, every: 0.002), json])
+            // the stream goes on once its words have reached the page: read whole at once (the main thread late), a stream
+            // whose fallback block is in it shows none, and none are taken back
+            let text = try sse(name)
+            let delta = try XCTUnwrap(text.range(of: "text_delta"))
+            let words = try XCTUnwrap(text.range(of: "\n\n", range: delta.upperBound ..< text.endIndex)).upperBound
+            var stream = StreamStub.Reply.sse(text, chunk: 64, every: 0.002)
+            stream.holdBefore = [text[..<words].utf8.count / 64 + 1]
+            StreamStub.reset([stream, json])
             answers = []
             lines = []
             let t = transport()
             let c = try call()
             start(t, c)
+            try await firstLive()
+            StreamStub.open()
             guard case .done(_, 200, let headers, let body) = try await final() else { return XCTFail(name) }
             XCTAssertEqual(body, plain, "\(name): the re-issue's answer as it came")
             XCTAssertEqual(headers["request-id"], "req_2")
@@ -749,7 +752,7 @@ final class StreamTransportTests: XCTestCase {
         let more = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" world\"}}\n\n"
         var r = StreamStub.Reply()
         r.chunks = [(0, Data(head.utf8)), (0, Data(more.utf8))]
-        r.holdBefore = 1   // the second delta waits until the case has heard the first live answer
+        r.holdBefore = [1]   // the second delta waits until the case has heard the first live answer
         r.end = .hang
         StreamStub.reset([r])
         let every: TimeInterval = 0.3
@@ -806,7 +809,7 @@ final class StreamTransportTests: XCTestCase {
         let cut = try XCTUnwrap(text.range(of: #"event: content_block_start"# + "\n" + #"data: {"type": "content_block_start", "index": 2, "content_block": {"type": "fallback""#))
         var r = StreamStub.Reply()
         r.chunks = [(0, Data(text[..<cut.lowerBound].utf8)), (0, Data(text[cut.lowerBound...].utf8))]
-        r.holdBefore = 1
+        r.holdBefore = [1]
         return r
     }
 
@@ -872,7 +875,7 @@ final class StreamTransportTests: XCTestCase {
         let cut = try XCTUnwrap(f37.range(of: "event: error"))
         var held = StreamStub.Reply()
         held.chunks = [(0, Data(f37[..<cut.lowerBound].utf8)), (0, Data(f37[cut.lowerBound...].utf8))]
-        held.holdBefore = 1
+        held.holdBefore = [1]
         StreamStub.reset([held])
         let t = transport()
         start(t, try call())
@@ -928,6 +931,19 @@ final class StreamTransportTests: XCTestCase {
         XCTAssertFalse(lives().isEmpty, "a live answer came")
     }
 
+    /// Waits until the open attempt has read every byte of `reply` (its own count, private to it, so read by reflection):
+    /// a live answer shows only that some words were read, not message_stop.
+    private func readWhole(_ reply: StreamStub.Reply, _ t: URLStreamTransport) async throws {
+        let all = reply.chunks.reduce(0) { $0 + $1.data.count }
+        func read() -> Int? {
+            let open = Mirror(reflecting: t).descendant("attempts") as? [String: StreamAttempt]
+            return open?["b1/a1"].flatMap { Mirror(reflecting: $0).descendant("bytes") as? Int }
+        }
+        let deadline = Date().addingTimeInterval(10 * Self.slack)
+        while read() != all, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(read(), all, "the attempt read the whole reply (nil: no attempt open, or its count was renamed)")
+    }
+
     /// F-B (N-R2, N-R6): the background task's expiry ends the attempt `background`, before any response and after one;
     /// the request goes, the live text is taken back and the background task ends.
     func testTheBackgroundTasksExpiryEndsTheAttemptBeforeAndAfterAResponse() async throws {
@@ -971,8 +987,11 @@ final class StreamTransportTests: XCTestCase {
         let t = transport()
         // (1) the connection lost after message_stop: the message, not incomplete
         let f01 = try sse("F01")
-        StreamStub.reset([.sse(f01, chunk: 40, end: .fail(.networkConnectionLost))])
+        let cut = StreamStub.Reply.sse(f01, chunk: 40, end: .fail(.networkConnectionLost), holdEnd: true)
+        StreamStub.reset([cut])
         start(t, try call())
+        try await readWhole(cut, t)
+        StreamStub.open()
         guard case .done(_, 200, _, let body) = try await final() else { return XCTFail("(1): \(answers.map(\.summary))") }
         XCTAssertEqual(try JSONText.parse(body), try fixture("F01")["message"])
         XCTAssertFalse(lives().contains([]), "(1): the words never taken back")
@@ -983,7 +1002,7 @@ final class StreamTransportTests: XCTestCase {
         var dropped = StreamStub.Reply()
         dropped.chunks = [(0, Data(f01.utf8))]
         dropped.end = .fail(.networkConnectionLost)
-        dropped.endAfter = 0.6 * Self.slack   // the loss is reported 0.6 s (times the slack) after the reply: after the leave and the return
+        dropped.holdBefore = [1]   // the loss is reported after the leave and the return
         StreamStub.reset([dropped])
         answers = []
         lines = []
@@ -992,6 +1011,7 @@ final class StreamTransportTests: XCTestCase {
         start(t, try call())
         try await firstLive()
         leaveAndComeBack()
+        StreamStub.open()
         guard case .done(_, 200, _, let b1b) = try await final() else { return XCTFail("(1b): \(answers.map(\.summary))") }
         XCTAssertEqual(try JSONText.parse(b1b), try fixture("F01")["message"])
         XCTAssertFalse(lives().contains([]), "(1b): the words never taken back")
@@ -1021,22 +1041,28 @@ final class StreamTransportTests: XCTestCase {
                       lines.first ?? "")
         XCTAssertEqual(backgroundEnded, [7])
         // (4) a refusal after output (F47) that reached message_stop, then a lost connection: incomplete, and no re-issue
-        StreamStub.reset([.sse(try sse("F47"), end: .fail(.networkConnectionLost))])
+        let refused = StreamStub.Reply.sse(try sse("F47"), end: .fail(.networkConnectionLost), holdEnd: true)
+        StreamStub.reset([refused])
         answers = []
         lines = []
         backgroundEnded = []
         expired = nil
         start(t, try call())
+        try await readWhole(refused, t)
+        StreamStub.open()
         guard case .fail(_, .incomplete, nil) = try await final() else { return XCTFail("(4): \(answers.map(\.summary))") }
         XCTAssertEqual(StreamStub.requests.count, 1, "(4): no re-issue went")
         XCTAssertEqual(lives().last, [], "(4): the live text taken back")
         // (5) message_stop with no blank line after it (F09), then a lost connection: the message
-        StreamStub.reset([.sse(try sse("F09"), end: .fail(.networkConnectionLost))])
+        let unended = StreamStub.Reply.sse(try sse("F09"), end: .fail(.networkConnectionLost), holdEnd: true)
+        StreamStub.reset([unended])
         answers = []
         lines = []
         backgroundEnded = []
         expired = nil
         start(t, try call())
+        try await readWhole(unended, t)
+        StreamStub.open()
         guard case .done(_, 200, _, let b5) = try await final() else { return XCTFail("(5): \(answers.map(\.summary))") }
         XCTAssertEqual(try JSONText.parse(b5), try fixture("F09")["message"])
         checkNoKey()
@@ -1054,25 +1080,31 @@ final class StreamTransportTests: XCTestCase {
         var dropped = StreamStub.Reply()
         dropped.chunks = [(0, head)]
         dropped.end = .fail(.networkConnectionLost)
-        dropped.endAfter = 0.6 * Self.slack   // the loss is reported 0.6 s (times the slack) after the words: after the leave
+        dropped.holdBefore = [1]   // the loss is reported after the leave and the return
         StreamStub.reset([dropped])
         start(t, try call())
         try await firstLive()
         leaveAndComeBack()
+        StreamStub.open()
         guard case .fail(_, .background, nil) = try await final() else { return XCTFail("lost while away: \(answers.map(\.summary))") }
         XCTAssertEqual(lives().last, [], "the live text taken back")
         XCTAssertTrue(lines.first?.contains("fail background (incomplete after time in the background") == true, lines.first ?? "")
         // the stream went on after the return, then the connection was lost: incomplete, as ever
         var resumed = StreamStub.Reply()
-        resumed.chunks = [(0, head), (0.6 * Self.slack, Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8))]   // after the return
+        resumed.chunks = [(0, head), (0, Data("event: ping\ndata: {\"type\":\"ping\"}\n\n".utf8))]
         resumed.end = .fail(.networkConnectionLost)
-        resumed.endAfter = 0.2 * Self.slack
+        resumed.holdBefore = [1, 2]   // the ping after the return, the loss once the ping was read
         StreamStub.reset([resumed])
         answers = []
         lines = []
         start(t, try call())
         try await firstLive()
         leaveAndComeBack()
+        let before = marks
+        StreamStub.open()
+        let read = try await readPast(before)
+        XCTAssertTrue(read, "the ping was read after the return")
+        StreamStub.open()
         guard case .fail(_, .incomplete, nil) = try await final() else { return XCTFail("lost after progress: \(answers.map(\.summary))") }
         // started while the app was in the background, lost before any response: background, not network
         app(.inactive)
@@ -1102,7 +1134,7 @@ final class StreamTransportTests: XCTestCase {
     }
 
     /// Waits until the attempt read more than `marks` chunks (each chunk it reads is fed inside its `mark`, and nothing
-    /// else marks while the app is away and the text does not change). False when none came in `seconds` times the slack.
+    /// else marks while the text does not change). False when none came in `seconds` times the slack.
     private func readPast(_ marks: Int, within seconds: TimeInterval = 5) async throws -> Bool {
         let deadline = Date().addingTimeInterval(seconds * Self.slack)
         while self.marks <= marks, Date() < deadline { try await Task.sleep(nanoseconds: 2_000_000) }
@@ -1120,11 +1152,9 @@ final class StreamTransportTests: XCTestCase {
         for back in [true, false] {
             let label = back ? "lost after the return" : "lost while still away"
             var r = StreamStub.Reply()
-            // the ping half a second after the words (the app has left by then), the loss 0.4 s after the ping (the case has
-            // looked for the ping by then): about 0.9 s after the start, each time times the slack
-            r.chunks = [(0, head), (0.5 * Self.slack, ping)]
+            r.chunks = [(0, head), (0, ping)]
             r.end = .fail(.networkConnectionLost)
-            r.endAfter = 0.4 * Self.slack
+            r.holdBefore = [1, 2]   // the ping once the app has left, the loss once the case has seen the ping read
             StreamStub.reset([r])
             answers = []
             lines = []
@@ -1134,6 +1164,7 @@ final class StreamTransportTests: XCTestCase {
             app(.inactive)
             app(.background)
             let before = marks
+            StreamStub.open()
             let read = try await readPast(before)
             XCTAssertTrue(read, "\(label): the ping was read while the app was in the background")
             XCTAssertFalse(answers.contains(where: \.isFinal), "\(label): the loss is still to come")
@@ -1143,6 +1174,7 @@ final class StreamTransportTests: XCTestCase {
                 center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
                 app(.active)
             }
+            StreamStub.open()
             guard case .fail(_, .background, nil) = try await final() else {
                 XCTFail("\(label): \(answers.map(\.summary))")   // each case reports alone
                 continue
