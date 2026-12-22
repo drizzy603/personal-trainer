@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-77"/>
+<meta name="build" content="20261222-78"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1428,8 +1428,18 @@ button:active{transform:scale(.97);}
 .kt-ov-focus-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--muted);flex-shrink:0;}
 .kt-done-name{font-size:18px;font-weight:600;opacity:.85;text-align:center;}
 .kt-done-meta{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;opacity:.6;letter-spacing:.1em;}
+/* A long lift name gives way, never the set or its load. */
+.kt-rest-next .lbl{display:flex;white-space:pre;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:.1em;opacity:.4;}
+.kt-rest-next .lbl .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .kt-done-left{background:none;border:none;padding:6px 8px 0;max-width:100%;color:var(--lite);font:inherit;font-size:13px;line-height:1.4;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-done-left span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:underline;text-underline-offset:3px;}
+@media (max-height:700px){ .kt-done-left span{-webkit-line-clamp:1;} }
+/* The smallest screens: the line stands beside the button, not over it, or the sets had no room left at all. */
+@media (max-height:600px){
+  .kt-done-foot.left{flex-direction:row;gap:10px;}
+  .kt-done-foot.left .kt-done-left{flex:1 1 0;min-width:0;align-self:stretch;padding:0;text-align:left;}
+  .kt-done-foot.left .kt-done-btn{margin-top:0;padding:14px 16px;}
+}
 .kt-done-btn{margin-top:8px;padding:14px 24px;border-radius:14px;border:none;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-r-card.lime .kt-done-btn{background:#0b0b0d;color:var(--accent);}
 .kt-r-card.dark .kt-done-btn{background:var(--accent);color:var(--on-accent);}
@@ -10671,7 +10681,7 @@ function _runnerReopen(name, lw){
     var tw=parseFloat(lw)>0 ? parseFloat(lw) : parseFloat(ex.weights[Math.min(ti, ex.weights.length-1)]);
     if(tw>0) runnerWeights[name]=tw;
   }
-  runnerEngaged=true;
+  runnerEngaged=_runnerTodo(ex)>0;   // an extra set taken back: the lift is as finished as it was
   _saveRunnerDraft(); paintRunner();
 }
 function runnerUndoSet(name, idx){
@@ -11561,10 +11571,11 @@ function _renderRunnerIdleBody(ex, next){
   var lastBlock = lastW > 0
     ? '<div class="kt-r-card-last">'+_esc('LAST · '+wDisp(lastW)+' × '+lastReps)+' '+deltaStr+'</div>'
     : '<div class="kt-r-card-last">FIRST TIME LOGGING</div>';
-  var nextBlock = next
+  var up = runnerSession.exercises[_runnerNextTodo()];   // where the button goes; none after this one: no line
+  var nextBlock = up
     ? '<div class="kt-r-card-next">'+
         '<div class="kt-r-card-next-lbl">NEXT UP</div>'+
-        '<div class="kt-r-card-next-name">'+_esc(next.name)+'</div>'+
+        '<div class="kt-r-card-next-name">'+_esc(up.name)+'</div>'+
       '</div>'
     : '';
   var targetW = parseFloat(ex.weight)||0;
@@ -12079,18 +12090,18 @@ function _renderRunnerRestingBody(ex, done){
   // the stepper value IS the seeded next-set weight). Another lift's is
   // named (a superset's partner, the lift after an extra set), and with
   // nothing left it is the finish: the Lock Screen reads the same function.
-  var nx = _restNextEx(ex), upL = 'UP NEXT', upV = _FINISH_LBL;
+  var nx = _restNextEx(ex), upL = '<span>UP NEXT</span>', upV = _FINISH_LBL;
   if(nx){
     var nxDone = _restNextSet(nx)-1;
     var _nW = runnerWeights[nx.name] != null ? runnerWeights[nx.name] : (parseFloat(nx.weight)||0);
     var _nR = Array.isArray(nx.reps) ? nx.reps[Math.min(nxDone, nx.reps.length-1)] : nx.reps;
-    upL += ' · '+(nx!==ex?nx.name+' · ':'')+'SET '+(nxDone+1);
+    upL = '<span>UP NEXT · </span>'+(nx!==ex?'<span class="nm">'+_esc(nx.name)+'</span><span> · </span>':'')+'<span>SET '+(nxDone+1)+'</span>';
     upV = (_nW>0?fmtW(_nW):_loadLabel(nx.name,0,true))+' × '+_nR;
   }
   var foot = '<div style="flex:1;"></div>'+
-    '<div style="display:flex;justify-content:space-between;align-items:flex-end;">'+
-      '<div><div style="font-family:\'JetBrains Mono\',monospace;font-size:9px;letter-spacing:.1em;opacity:.4;">'+_esc(upL)+'</div>'+
-      '<div style="font-size:13px;font-weight:700;opacity:.7;margin-top:3px;">'+_esc(upV)+'</div></div>'+
+    '<div class="kt-rest-next">'+
+      '<div class="lbl">'+upL+'</div>'+
+      '<div style="font-size:13px;font-weight:700;opacity:.7;margin-top:3px;">'+_esc(upV)+'</div>'+
     '</div>';
   // C1·A — the PR beat owns the display slot during the rest that follows
   // the record set: gold eyebrow + gold numeral, clock compressed to a side
@@ -12201,7 +12212,7 @@ function _renderRunnerDoneBody(ex){
       '</div>'+
       dateField+
     '</div>'+
-    '<div class="kt-done-foot">'+
+    '<div class="kt-done-foot'+(leftLine?' left':'')+'">'+
       leftLine+
       '<button class="kt-done-btn" onclick="event.stopPropagation();'+onclick+'">'+label+'</button>'+
       nextPreview+
@@ -12268,7 +12279,7 @@ function _runnerExStepHTML(id,label,val,stepFn,setFn,step,ph){
     '<div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;">'+label+'</div>'+
     '<div style="display:flex;align-items:center;gap:5px;">'+
       '<button aria-label="'+less+'" onclick="event.stopPropagation();'+stepFn+'(-'+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">−</button>'+
-      '<input id="'+id+'" type="number" inputmode="decimal" value="'+val+'"'+(ph?' placeholder="'+_esc(ph)+'"':'')+' style="width:58px;text-align:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:17px;font-weight:800;padding:7px 3px;font-family:inherit;box-sizing:border-box;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation();'+setFn+'(this.value)" onchange="event.stopPropagation();'+setFn+'(this.value)" onblur="runnerExEditShow(this)"/>'+
+      '<input id="'+id+'" aria-label="'+(what==='weight'?'Weight in '+_uW():label)+'" type="number" inputmode="decimal" value="'+val+'"'+(ph?' placeholder="'+_esc(ph)+'"':'')+' style="width:58px;text-align:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:17px;font-weight:800;padding:7px 3px;font-family:inherit;box-sizing:border-box;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation();'+setFn+'(this.value)" onchange="event.stopPropagation();'+setFn+'(this.value)" onblur="runnerExEditShow(this)"/>'+
       '<button aria-label="More '+what+'" onclick="event.stopPropagation();'+stepFn+'('+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">+</button>'+
     '</div>'+
   '</div>';
@@ -12432,9 +12443,9 @@ function runnerExAddPick(name){
   var lib=getAllExercises().find(function(e){ return e.name===name; });
   var w=parseFloat(getWeights()[name])||0;
   var ex={name:name, sets:3, reps:(lib&&lib.cat==='Core')?12:10, weight:w, rpe:7, isMain:false};
-  var at=runnerExEditIdx+1;
+  var at=runnerExEditIdx+1, opens=runnerSession.exercises[at-1];
+  if(opens && opens.ss && runnerSession.exercises[at]) at++;   // after a pair, never into it
   runnerSession.exercises.splice(at,0,ex);
-  // A superset never pairs across an insert.
   var prev=runnerSession.exercises[at-1]; if(prev && prev.ss) prev.ss=false;
   runnerWeights[name]=w; runnerReps[name]=ex.reps; runnerRpe[name]=7;
   if(_rExEditApply) said.push(_runnerApplyToProgramme('add', {ex:ex, after:runnerSession.exercises[at-1]?runnerSession.exercises[at-1].name:null}));
@@ -12486,7 +12497,8 @@ function runnerExRemove(){
     var tell=_rExSaid(name+' removed from today', said ? [said] : []);
     if(said && said.n){ showToast(tell.msg); return; }
     showUndoToast(tell.msg, function(){
-      if(runnerSession!==sess || !runnerOpen || _runnerIdxOf(name)>=0) return;
+      if(runnerSession!==sess || !runnerOpen) return;
+      if(_runnerIdxOf(name)>=0){ showToast(name+' is back in today\u2019s session already.'+(done>0?' Its removed sets were not put back.':''), 'err'); return; }
       var L=sess.exercises, at=Math.min(idx, L.length);
       L.splice(at,0,ex);
       if(L[at-1]) L[at-1].ss=paired && L[at-1]===above;   // its pair, both ways; no other pair closes over it
@@ -14013,7 +14025,7 @@ function _runnerProgEdit(cr, op, p){
     }
     if(op==='rename'){
       var name=p.oldName;
-      var st=_progRow(cr.weeks[c], slot, name); if(!st) return false;
+      var st=_progRow(cr.weeks[c], slot, name); if(!st) return 'none';   // today's card alone has it
       var ti=function(g){ return Math.min(Math.max(0, parseInt(p.at,10)||0), g.w.length-1); };   // the set on screen
       if(p.ex.name!==p.oldName){
         // A load typed for a back-off set is that set's: the new lift keeps the row's shape at it.
@@ -14068,17 +14080,18 @@ function _runnerApplyToProgramme(op, p){
   var out={n:0, msg:'', err:false};
   if(!runnerSession) return out;
   if(LIFT_KEYS.indexOf(String(runnerSession.type||'').toLowerCase())<0) return out;
-  var split=false, made=false, only=false;
+  var split=false, gone=false, made=false, only=false;
   var res=_commitRoutine(function(cr){
     var was=_isDeloadWk(cr.weeks[currentWeek-1]) ? _progAhead(cr) : null;
     var r=_runnerProgEdit(cr, op, p);
-    if(r==='split'){ split=true; return false; }
+    if(r==='split' || r==='none'){ split=r==='split'; gone=!split; return false; }
     made=r>0; only=was!==null && _progAhead(cr)===was;
     return r;
   }, {noRender:true, scope:'runner:'+(runnerSession.startedAt||'')});
   var no=' \u2014 the programme was not changed';
   out.lift=op==='rename' ? p.oldName : op==='add' ? p.ex.name : p.name;
   if(split){ out.msg=out.lift+' is on this day twice'+no; out.why='it is on this day twice'; }
+  else if(gone){ out.msg=out.lift+' is not in the programme on this day'+no; out.why='it is not in the programme on this day'; }
   else if(res===-1){ out.msg='That lift is already on this day'+no; out.why=(op==='rename'?p.ex.name:'it')+' is already on this day'; }
   else if(res){ out.n=res; out.only=only; if(p.ex) out.lift=p.ex.name; out.msg=only ? 'Programme updated for this week' : 'Programme updated from this week on \u00b7 keeps the climb'; return out; }
   else if(made){ out.full=true; out.msg='Storage is full'+no; out.why='storage is full'; }
@@ -14153,7 +14166,7 @@ function _buildExPickerItems(q){
 function _buildRunnerExPickerHTML(){
   return '<div style="flex-shrink:0;padding:16px 20px 12px;border-bottom:1px solid var(--border);">'+
     '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">'+
-      '<button onclick="event.stopPropagation();_closeRunnerExPicker()" style="width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:18px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">‹</button>'+
+      '<button aria-label="Back" onclick="event.stopPropagation();_closeRunnerExPicker()" style="width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:18px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">‹</button>'+
       '<div style="font-size:17px;font-weight:800;">'+(_rExPickMode==='add'?'Add exercise':'Choose Exercise')+'</div>'+
       '<span class="kt-mono" style="margin-left:auto;font-size:10px;color:var(--muted);letter-spacing:.06em;">'+getAllExercises().length+' IN LIBRARY</span>'+
     '</div>'+
@@ -19060,7 +19073,7 @@ function showToast(msg, style){
     t.classList.remove('show'); _toastTimer=null;
     // Clear after the fade so the stale text isn't left in the a11y tree.
     setTimeout(function(){ if(!_toastTimer) t.textContent=''; }, 400);
-  },style==='pr'?3500:(style==='err'?3500:2200));
+  },Math.max(style==='pr'||style==='err'?3500:2200, Math.min(6000, 45*String(msg).length)));   // long words get the time to be read
 }
 
 // ── AI COACH ─────────────────────────────────────────────────────────────────

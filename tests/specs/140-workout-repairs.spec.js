@@ -656,3 +656,74 @@ serial('35: a row removed takes its own watch mark along, and Undo brings it bac
   await app.undo(); eq(await marks(), [false, false, true], 'and back');
   await p.click('#runner-root .kt-lr:nth-child(3) .kt-lr-act'); await p.click('#runner-root .kt-lr button:text-is("Remove")'); eq(await marks(), [false, false], 'its own removed');
 }));
+
+// ── What the two checks of these repairs left open ───────────────────────────
+const PAIRS = (app) => app.page.evaluate(() => runnerSession.exercises.map((e) => e.name + (e.ss ? ' +' : '')));
+const LIFT3 = () => [BENCH(), INCLINE(), RAISE()];
+const SMALL = (w, h) => ({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+const LARGER = async (app) => { await app.page.evaluate(() => { applyDynamicType(1.25); render(); }); };
+serial('36: a lift added after one just paired goes in after the pair, which stays', () => using({ seed: plan(LIFT3()) }, async (app, p) => {
+  await app.start(); await app.edit(); await app.sheet('Superset with'); await p.click('#runner-ex-edit-sheet button:has-text("Lateral Raise")'); await app.programme(); await app.add('Face Pull');
+  eq(await PAIRS(app), ['Bench Press +', 'Lateral Raise', 'Face Pull', 'Incline Press'], 'today');
+  assert(/^Face Pull added after Lateral Raise/.test(await app.toast()), 'the toast says where: ' + await app.toast());
+  const w = await app.week(6), at = (n) => w.findIndex((r) => r.name === n); assert(at('Face Pull') === at('Lateral Raise') + 1, 'and in the programme: ' + J(w.map((r) => r.name)));
+}));
+serial('36: added after the second half of a pair, or after a lift with none, nothing else changes', () => using({ seed: plan([lift('Bench Press', 2, 8, 185, { isMain: true, ss: true }), INCLINE(), RAISE()]) }, async (app) => {
+  await app.start(); await app.pill(2); await app.edit(); await app.add('Face Pull');
+  eq(await PAIRS(app), ['Bench Press +', 'Incline Press', 'Face Pull', 'Lateral Raise'], 'after the partner');
+  await app.page.click('#runner-ex-edit-sheet button:text-is("\u2715")'); await app.pill(4); await app.edit(); await app.add('Cable Fly');
+  eq(await PAIRS(app), ['Bench Press +', 'Incline Press', 'Face Pull', 'Lateral Raise', 'Cable Fly'], 'after a lift alone');
+}));
+serial('37: the Undo of a removed lift says so when the lift is back by then', () => using({ seed: plan([BENCH(), INCLINE(), lift('Cable Fly', 2, 9, 70)]) }, async (app) => {
+  await app.start(); await app.pill(3); await app.log(1); await app.skipRest(); await app.edit(); await app.sheet('Remove from today'); await app.answer('Remove');
+  await app.pill(2); await app.edit(); await app.pick('Cable Fly'); await app.page.evaluate(() => { window.__undo = _toastUndoFn; }); await app.save();
+  await app.page.evaluate(() => window.__undo());
+  eq(await PAIRS(app), ['Bench Press', 'Cable Fly'], 'the list'); eq(await app.toast(), 'Cable Fly is back in today\u2019s session already. Its removed sets were not put back.', 'the toast');
+}));
+serial('38: an extra set taken back leaves the lift finished, with its way on', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.log(2); await app.btn('+1 set'); await app.log(1); eq((await app.rows()).length, 3, 'three sets');
+  await app.undo(); eq([await app.face(), (await app.rows()).length, await app.hasBtn('Next exercise \u2192')], [['DONE', 'Bench Press'], 2, true], 'by the toast');
+  await app.btn('+1 set'); await app.log(1); await app.skipRest(); await p.click('#runner-root .kt-lr:nth-child(3) .kt-lr-act'); await p.click('#runner-root .kt-lr button:text-is("Remove")');
+  eq([await app.face(), (await app.rows()).length], [['DONE', 'Bench Press'], 2], 'by its row');
+}));
+serial('38: a planned set taken back is logged again', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.log(2); await app.undo(); eq([await app.face(), (await app.rows()).length], [['LOGGING', 'Bench Press'], 1], 'the last planned one');
+}));
+serial('39: NEXT UP names the lift the button goes to', () => using({ seed: plan(LIFT3()) }, async (app) => {
+  const up = () => app.page.evaluate(() => { const e = document.querySelector('#runner-root .kt-r-card-next-name'); return e ? e.textContent : null; });
+  await app.start(); eq(await up(), 'Incline Press', 'in order');
+  await app.pill(2); await app.log(2); await app.pill(1); eq([await app.face(), await up()], [['READY', 'Bench Press'], 'Lateral Raise'], 'the next one is done');
+  await app.pill(3); await app.log(2); await app.pill(1); eq(await up(), null, 'nothing after it is left');
+}));
+serial('40: on the smallest phone with Larger Text a finished card keeps room for its sets', () => using({ page: SMALL(320, 568), seed: plan([lift('Bulgarian Split Squat With Dumbbells', 2, 10, 50), lift('Single Arm Cable Lateral Raise', 2, 12, 20), BENCH()]) }, async (app, p) => {
+  await LARGER(app); await app.start(); await app.pill(3); await app.log(2);
+  const m = await p.evaluate(() => { const q = (s) => document.querySelector('#runner-root ' + s), l = q('.kt-done-left span'); return { left: !!l, lines: Math.round(l.getBoundingClientRect().height / (parseFloat(getComputedStyle(l).lineHeight) * 1.25)), room: q('.kt-done-scroll').clientHeight, sees: q('.kt-done-scroll').scrollHeight }; });
+  assert(m.left && m.lines === 1 && m.room >= 24, 'one line, and the sets can be scrolled to: ' + J(m));
+}));
+serial('41: a long name never pushes the next load off the resting card', () => using({ page: SMALL(402, 874), seed: plan([lift('Bulgarian Split Squat With Dumbbells', 2, 10, 50, { ss: true }), lift('Bench Press', 2, 8, 185, { isMain: true })]) }, async (app, p) => {
+  await LARGER(app); await app.start(); await app.log(1); await p.click('#runner-root .kt-eng-done');
+  const m = await p.evaluate(() => {
+    const card = document.querySelector('#runner-root .kt-r-card[onclick]').getBoundingClientRect();
+    const line = Array.from(document.querySelectorAll('#runner-root .kt-rest *')).find((e) => /^UP NEXT/.test(e.textContent) && e.nextElementSibling && !e.nextElementSibling.classList.contains('nm') && /\u00d7/.test(e.nextElementSibling.textContent));
+    const a = line.getBoundingClientRect(), b = line.nextElementSibling.getBoundingClientRect(), set = Array.from(line.querySelectorAll('span')).pop() || line;
+    return { text: line.textContent, load: line.nextElementSibling.textContent, high: Math.round(a.height), under: Math.round(b.bottom - card.bottom), out: Math.round(set.getBoundingClientRect().right - card.right) };
+  });
+  eq([m.text, m.load], ['UP NEXT \u00b7 Bulgarian Split Squat With Dumbbells \u00b7 SET 2', '50 lb \u00d7 10'], 'what it says');
+  assert(m.under < 0 && m.high < 24 && m.out < 0, 'on one line, all of it inside the card: ' + J(m));
+}));
+serial('42: a change to a lift the programme does not have that day says so', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.edit(); await app.pick('Dips'); await app.type(app.ew, '50'); await app.save(); const was = J(await app.get('kt_routine'));
+  await app.edit(); await app.programme(); await app.type(app.ew, '60'); await app.save();
+  eq([await app.toast(), J(await app.get('kt_routine')) === was], ['Dips is not in the programme on this day \u2014 the programme was not changed', true], 'alone');
+  await app.edit(); await app.programme(); await app.type(app.ew, '70'); await app.add('Cable Fly');
+  eq(await app.toast(), 'Cable Fly added after Dips. Programme updated from this week on, but not Dips: it is not in the programme on this day', 'with a lift added');
+}));
+serial('43: a long message stays long enough to be read, a short one goes as before', () => using({ seed: plan([BENCH()]) }, async (app) => {
+  const at = (msg, ms) => app.page.evaluate(([msg, ms]) => new Promise((r) => { showToast(msg); setTimeout(() => r(document.getElementById('toast').classList.contains('show')), ms); }), [msg, ms]);
+  eq([await at('Set removed', 2600), await at('Face Pull added after Bench Press. Programme updated: Bench Press for this week, Face Pull from this week on', 4000)], [false, true], 'shown');
+}));
+serial('44: the Edit sheet\u2019s fields and the picker\u2019s back button have names', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.edit();
+  eq(await p.evaluate(() => ['sets', 'reps', 'weight'].map((k) => document.getElementById('runner-ex-' + k + '-input').getAttribute('aria-label'))), ['Sets', 'Reps', 'Weight in lb'], 'the fields');
+  await app.sheet('+ Add exercise after'); const back = await p.$('#runner-ex-edit-sheet button[aria-label="Back"]'); assert(back, 'the way back'); await back.click(); assert(await app.has(app.ew), 'goes back to the sheet');
+}));
