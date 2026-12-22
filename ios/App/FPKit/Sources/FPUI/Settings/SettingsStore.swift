@@ -92,6 +92,8 @@ public final class SettingsStore: ObservableObject {
     @Published private(set) var focus: Focus?
     /// Whether the key field holds text, as the field reports it (never the text).
     private(set) var keyTyped = false
+    /// The row VoiceOver goes back to once the stack is still.
+    private var returning: String?
     /// The row whose file picker is up.
     private(set) var picking: String?
 
@@ -209,6 +211,7 @@ public final class SettingsStore: ObservableObject {
         picking = nil
         place = nil
         focus = nil
+        returning = nil
         dropKey()
         model = nil
         if !path.isEmpty {
@@ -240,7 +243,7 @@ public final class SettingsStore: ObservableObject {
         set(next)
         stage?.pathChanged(animated: animated)
         if tell { tellPage() }
-        if next.count < was.count { focusRow(opening: was[next.count], under: next.last) }
+        if next.count < was.count { focusRow(opening: was[next.count], under: next.last) } else { returning = nil }
     }
 
     /// Whatever was typed is saved first, and a half-typed key goes with the list.
@@ -258,6 +261,16 @@ public final class SettingsStore: ObservableObject {
         guard let row = sections.flatMap(\.rows).first(where: { $0.kind == .nav && $0.page == page }) else { return }
         seq += 1
         focus = Focus(seq: seq, id: row.id)
+        returning = row.id
+    }
+
+    /// A screen has come to rest: a move takes VoiceOver along to where UIKit likes it, so the row that opened the page
+    /// that went is said again once the move is over.
+    func landed() {
+        guard let id = returning else { return }
+        returning = nil
+        seq += 1
+        focus = Focus(seq: seq, id: id)
     }
 
     /// The Settings tab was tapped while it was already selected: back to the list, else to its top.
