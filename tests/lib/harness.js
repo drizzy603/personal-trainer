@@ -213,7 +213,7 @@ async function boot(opts = {}) {
   if (opts.init) await page.addInitScript(opts.init);
   if (shell) {
     const methods = opts.shellMethods || SHELL_METHODS[is65(shell) ? '65' : is63(shell) ? '63' : is61(shell) ? '61' : '60'];
-    await page.addInitScript(shellMock, { flag: shell, methods, rules: MOCK_RULES.toString(), args: messageArgs() });
+    await page.addInitScript(shellMock, { flag: shell, methods, rules: MOCK_RULES.toString(), args: messageArgs(), timeouts: intentTimeouts() });
   }
   if (opts.clock) await page.clock.install(opts.clock.time !== undefined ? { time: opts.clock.time } : {});
 
@@ -349,6 +349,15 @@ function messageArgs() {
     JSON.parse(fs.readFileSync(INTENTS_JSON, 'utf8')).messages.forEach((m) => { _messageArgs[m.name] = m.args || {}; });
   }
   return _messageArgs;
+}
+// intents.json's shell-to-page intents and how long the shell waits for each answer, in ms: the mock waits as long.
+let _intentTimeouts = null;
+function intentTimeouts() {
+  if (!_intentTimeouts) {
+    _intentTimeouts = {};
+    JSON.parse(fs.readFileSync(INTENTS_JSON, 'utf8')).intents.forEach((i) => { _intentTimeouts[i.name] = i.timeout * 1000; });
+  }
+  return _intentTimeouts;
 }
 function shellFlag(opts) {
   let s = opts.shell;
@@ -629,7 +638,7 @@ function shellMock(arg) {
       it.res(ans);
       setTimeout(pump, 0);
     };
-    timer = setTimeout(() => fin({ timeout: true }), /snapshot$/.test(it.name) ? 5000 : it.name === 'settings.restore' ? 15000 : 2000);
+    timer = setTimeout(() => fin({ timeout: true }), (arg.timeouts || {})[it.name] || 2000);
     try {
       if (!window.FPScreens || typeof window.FPScreens.call !== 'function') { fin({ ok: false, error: 'gone' }); return; }
       Promise.resolve(window.FPScreens.call(it.name, copy(it.args) || {})).then(fin, (e) => fin({ ok: false, error: String(e && e.message || e) }));
@@ -1165,6 +1174,8 @@ function shellMock(arg) {
     of: (name) => calls.filter((c) => c[0] === name).map((c) => c[1]),
     models: () => calls.filter((c) => c[0] === 'model').map((c) => JSON.parse(c[1].json)),
     call: (name, args) => window.FPScreens.call(name, args || {}),
+    // an intent through the shell's one queue, with its timeout ({timeout: true} once it has passed)
+    ask: (name, args) => send(name, args),
     // the owner's tap in the funnel's order; returns the page's answer to tabs.select
     tap: (tab) => (live() ? runFunnel(tab, 'tap') : Promise.reject(new Error('off: no live tab root'))),
     // a deepLink or a stray the root redirected: the same funnel and its tabs.select
@@ -1194,4 +1205,4 @@ function shellMock(arg) {
   (arg.methods || []).forEach((n) => { window.Capacitor.Plugins.TrovoShell[n] = n === 'coachFetch' ? methodCb(n) : method(n); });
 }
 
-module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs };
+module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs, intentTimeouts };

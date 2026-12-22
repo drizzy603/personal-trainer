@@ -265,6 +265,21 @@ serial('build 65: settings on the mock: WEB until a present is accepted (not-pre
   } finally { await app.close(); }
 });
 
+serial('the mock waits for each intent\'s answer as long as intents.json says: 2 s for most, 5 s for a snapshot, 15 s for settings.restore (its queue asks one at a time, on Playwright\'s clock)', async () => {
+  const app = await stub('tabs65');
+  try {
+    await app.page.clock.install();
+    await ev(app, () => { window.FPScreens.call = () => new Promise(() => {}); window.__got = []; });
+    for (const [name, ms] of [['settings.act', 2000], ['coachHome.snapshot', 5000], ['settings.snapshot', 5000], ['settings.restore', 15000]]) {
+      await ev(app, (n) => { window.__got.length = 0; window.__fpShell.ask(n, {}).then((r) => window.__got.push(r)); }, name);
+      await app.page.clock.runFor(ms - 50);
+      assert((await ev(app, () => window.__got.length)) === 0, name + ' gave up before ' + ms + ' ms');
+      await app.page.clock.runFor(100);
+      assert(J(await ev(app, () => window.__got)) === '[{"timeout":true}]', name + ' did not give up at ' + ms + ' ms');
+    }
+  } finally { await app.close(); }
+});
+
 serial('build 65: the page\'s six settings intents: bad-args for a wrong type, else off (it has not handed Settings over), under tabs65 and tabs65web; FP_SETTINGS is on', async () => {
   for (const shell of ['tabs65', 'tabs65web']) {
     const app = await boot({ native: true, shell });
