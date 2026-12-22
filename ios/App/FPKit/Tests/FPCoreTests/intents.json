@@ -41,7 +41,13 @@
     {"name": "coachHome.disconnect", "args": {}, "timeout": 2, "does": "clearApiKey (its confirm is forwarded); off, nokey, stale"},
     {"name": "coachHome.clearChat", "args": {}, "timeout": 2, "does": "_confirmClearChat (its confirm is forwarded); off, empty, stale"},
     {"name": "coachHome.startIntake", "args": {}, "timeout": 2, "does": "startRoutineIntake (asks first over an existing chat); off, nokey, has-programme, intake, stale"},
-    {"name": "coachHome.openStarter", "args": {}, "timeout": 2, "does": "Select Log through the page's own switchTab, then openStarterIntake; off, has-programme"}
+    {"name": "coachHome.openStarter", "args": {}, "timeout": 2, "does": "Select Log through the page's own switchTab, then openStarterIntake; off, has-programme"},
+    {"name": "settings.snapshot", "args": {}, "timeout": 5, "answers": "{ok, json}", "does": "The SettingsModel now, as _nativeJSON(model); off when the page has not handed Settings to the shell in this document"},
+    {"name": "settings.act", "args": {"id": "string", "value": "string?"}, "timeout": 2, "does": "What the row's control does: an action or a note's act (id alone), a toggle (value on or off, any other is bad-args), a choice (value the choice's id), a text field left changed (value its text); answered before the page acts; off, stale (the page's own list now does not offer the row or the choice, it is disabled, or Settings is not the page's tab and the row is no text), busy (the row is busy)"},
+    {"name": "settings.open", "args": {"id": "string"}, "timeout": 2, "does": "Open the page's own sheet behind a web row, over the native list; off, stale, busy"},
+    {"name": "settings.page", "args": {"path": "[string]"}, "timeout": 2, "does": "The native pages now open, outermost first ([] on the list itself); off, stale (a page the model does not have)"},
+    {"name": "settings.setKey", "args": {"secret": "string"}, "timeout": 2, "does": "The key typed into the secret row (saveApiKey's rule without the DOM, answered before any network); with coachHome.setKey the only carrier of the key, never printed or recorded; off, stale (a key is saved), invalid (empty or not sk-ant-, its toast shown)"},
+    {"name": "settings.restore", "args": {"text": "string"}, "timeout": 15, "does": "The text of the file the owner picked to import (the page asks before it restores anything); never printed or recorded; off, busy"}
   ],
   "answers": {
     "ok": "{ok: true, ...}",

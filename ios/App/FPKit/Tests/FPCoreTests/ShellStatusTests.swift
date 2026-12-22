@@ -92,11 +92,35 @@ final class ShellStatusTests: XCTestCase {
     private func status61(book: BreakerBook = BreakerBook(), deviceOff: Set<String> = [], tabsRoot: Bool = false, os: Int = 27,
                           live: [String] = [], root: ScreenStatus.Root = .classic, fellBack: FellBack? = nil,
                           switches: [String: Bool] = [:], policy: PolicyState? = nil) -> JSONValue {
-        let all = ShellContract.binaryScreens
+        let all = NegotiationTable.build61
         let gate = ScreenGate.evaluate(binary: all, deviceOff: deviceOff, policy: .defaults, book: book, shellBuild: "61", pageBuild: "P1",
                                        tabsRoot: tabsRoot, os: os)
         return ScreenStatus.json(shell: "61", page: "P1", binary: all, gate: gate, live: live, book: book, counters: ShellCounters(),
                                  launch: LaunchCounts(), root: root, fellBack: fellBack, switches: switches, policy: policy)
+    }
+
+    /// Build 65's row: `settings` is one more piece with the same fields, and off `needs ["tabs"]` wherever the bar is off.
+    func testBuild65sSettingsRow() {
+        let all = ShellPieces.all
+        func status(_ gate: (on: [String], off: [String: ScreenGate.Off]), live: [String], book: BreakerBook = BreakerBook()) -> JSONValue {
+            ScreenStatus.json(shell: "65", page: "P1", binary: all, gate: gate, live: live, book: book, counters: ShellCounters(),
+                              launch: LaunchCounts(), root: .tabs, fellBack: nil, switches: [:], policy: nil)
+        }
+        func gate(_ book: BreakerBook = BreakerBook(), policy: Policy = .defaults, os: Int = 27) -> (on: [String], off: [String: ScreenGate.Off]) {
+            ScreenGate.evaluate(binary: all, deviceOff: [], policy: policy, book: book, shellBuild: "65", pageBuild: "P1", tabsRoot: os > 25, os: os)
+        }
+        let on: JSONValue = ["on": true, "live": true, "off": nil, "trip": nil, "why": nil, "at": nil, "canReset": false]
+        XCTAssertEqual(status(gate(), live: all)["screens"]?["settings"], on)
+        let needs: JSONValue = ["on": false, "live": false, "off": "needs", "needs": ["tabs"], "trip": nil, "why": nil, "at": nil, "canReset": false]
+        XCTAssertEqual(status(gate(os: 18), live: ["coach"])["screens"]?["settings"], needs)
+        XCTAssertEqual(status(gate(policy: Policy(screens: ["settings": .off])), live: [])["screens"]?["settings"]?["off"], "policy")
+        // a crash verdict is Try again's to clear, and takes nothing with it
+        var book = BreakerBook()
+        _ = book.recordStaleMarkers([CrashMarker(piece: .model("settings"), pageBuild: "P1", shellBuild: "65")], at: t0)
+        let s = status(gate(book), live: ["coach", "coachHome", "tabs"], book: book)
+        XCTAssertEqual(s["screens"]?["settings"]?["canReset"], true)
+        XCTAssertEqual(s["screens"]?["coach"], on)
+        XCTAssertEqual(s["screens"]?["tabs"], on)
     }
 
     /// Build 61's fields (contract 10.5): the pieces' new offs (`os`, `page`, `needs` with what is needed, `["root"]`
@@ -121,7 +145,7 @@ final class ShellStatusTests: XCTestCase {
         XCTAssertEqual(s["screens"]?["coachHome"]?["needs"], ["tabs"])
         XCTAssertEqual(s["screens"]?["coach"]?["on"], true)
         // a live tab root, everything on and live
-        let all = ShellContract.binaryScreens
+        let all = NegotiationTable.build61
         s = status61(tabsRoot: true, live: all, root: .tabs, switches: ["tabs": true])
         for p in all {
             XCTAssertEqual(s["screens"]?[p]?["on"], true, p)

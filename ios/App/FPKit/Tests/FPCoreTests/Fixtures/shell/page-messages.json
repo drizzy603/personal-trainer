@@ -19,7 +19,7 @@
     "page": "20261101-3",
     "screens": [
      "coach",
-     "settings"
+     "progress"
     ]
    },
    "note": "a newer page: no boot, a screen this binary lacks"

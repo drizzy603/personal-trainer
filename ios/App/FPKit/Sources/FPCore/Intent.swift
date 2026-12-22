@@ -88,6 +88,19 @@ public enum Intent: Equatable, Sendable {
     case coachHomeClearChat
     case coachHomeStartIntake
     case coachHomeOpenStarter
+    /// The native Settings tab's model now (answers {ok, json}; build 65).
+    case settingsSnapshot
+    /// What a row's control does: an action or a note's act (`id` alone), a toggle (`value` on or off), a choice (its
+    /// id), a text field left changed (its text).
+    case settingsAct(id: String, value: String?)
+    /// Open the page's own sheet behind a `web` row.
+    case settingsOpen(id: String)
+    /// The native pages now open, outermost first (empty: the list itself).
+    case settingsPage(path: [String])
+    /// The key typed into the secret row: with `coachHomeSetKey` the only carrier of it, under `secret`. Printed as `•••`.
+    case settingsSetKey(secret: String)
+    /// The text of the file the owner picked to import: a whole backup. Printed as `•••`.
+    case settingsRestore(text: String)
 
     /// The name `FPScreens.call` receives.
     public var name: String {
@@ -123,6 +136,12 @@ public enum Intent: Equatable, Sendable {
         case .coachHomeClearChat: return "coachHome.clearChat"
         case .coachHomeStartIntake: return "coachHome.startIntake"
         case .coachHomeOpenStarter: return "coachHome.openStarter"
+        case .settingsSnapshot: return "settings.snapshot"
+        case .settingsAct: return "settings.act"
+        case .settingsOpen: return "settings.open"
+        case .settingsPage: return "settings.page"
+        case .settingsSetKey: return "settings.setKey"
+        case .settingsRestore: return "settings.restore"
         }
     }
 
@@ -132,7 +151,7 @@ public enum Intent: Equatable, Sendable {
         case .ping, .coachSnapshot, .coachStop, .coachRetry, .coachBack, .coachCancelIntake,
              .coachRestorePrevious, .coachRegenerate, .coachOpenSettings, .coachClearImage,
              .coachHomeSnapshot, .coachHomeOpenChat, .coachHomeDisconnect, .coachHomeClearChat, .coachHomeStartIntake,
-             .coachHomeOpenStarter:
+             .coachHomeOpenStarter, .settingsSnapshot:
             return [:]
         case .shellCovered(let on): return ["on": .bool(on)]
         case .coachSend(let text, let image, let usePending, let nonce):
@@ -158,7 +177,14 @@ public enum Intent: Equatable, Sendable {
             if let again { a["again"] = .bool(again) }
             return a
         case .tabsBar(let bar): return ["h": .number(Double(bar.h)), "safe": .number(Double(bar.safe)), "rev": .number(Double(bar.rev))]
-        case .coachHomeSetKey(let secret): return ["secret": .string(secret)]
+        case .coachHomeSetKey(let secret), .settingsSetKey(let secret): return ["secret": .string(secret)]
+        case .settingsAct(let id, let value):
+            var a: [String: JSONValue] = ["id": .string(id)]
+            if let value { a["value"] = .string(value) }
+            return a
+        case .settingsOpen(let id): return ["id": .string(id)]
+        case .settingsPage(let path): return ["path": .array(path.map(JSONValue.string))]
+        case .settingsRestore(let text): return ["text": .string(text)]
         }
     }
 
@@ -174,7 +200,7 @@ public enum Intent: Equatable, Sendable {
     public var timeout: TimeInterval { IntentSignature.named(name)?.timeout ?? 2 }
 
     /// The native piece it belongs to, for the breaker (contract 4.4): the name's part before the first `.` when it is a
-    /// binary piece (`coach.*`, `coachHome.*`, `tabs.*`); nil for the shell's own (ping, shell.covered, confirm,
+    /// binary piece (`coach.*`, `coachHome.*`, `settings.*`, `tabs.*`); nil for the shell's own (ping, shell.covered, confirm,
     /// toast.undo, screens.off), which count against every live piece.
     public var screen: String? {
         guard let dot = name.firstIndex(of: ".") else { return nil }
@@ -218,6 +244,11 @@ public enum Intent: Equatable, Sendable {
             guard let i = v.int else { throw ParseError.wrongType(k) }
             return i
         }
+        func strings(_ k: String) throws -> [String] {
+            guard let v = a[k] else { throw ParseError.missing(k) }
+            guard let l = v.array, case let s = l.compactMap(\.string), s.count == l.count else { throw ParseError.wrongType(k) }
+            return s
+        }
         switch name {
         case "ping": self = .ping
         case "shell.covered": self = .shellCovered(on: try flag("on"))
@@ -256,6 +287,12 @@ public enum Intent: Equatable, Sendable {
         case "coachHome.clearChat": self = .coachHomeClearChat
         case "coachHome.startIntake": self = .coachHomeStartIntake
         case "coachHome.openStarter": self = .coachHomeOpenStarter
+        case "settings.snapshot": self = .settingsSnapshot
+        case "settings.act": self = .settingsAct(id: try str("id"), value: try optionalStr("value"))
+        case "settings.open": self = .settingsOpen(id: try str("id"))
+        case "settings.page": self = .settingsPage(path: try strings("path"))
+        case "settings.setKey": self = .settingsSetKey(secret: try str("secret"))
+        case "settings.restore": self = .settingsRestore(text: try str("text"))
         default: throw ParseError.unknownName(name)
         }
     }
@@ -263,17 +300,23 @@ public enum Intent: Equatable, Sendable {
 
 // MARK: Printed forms (contract 5 K4)
 
-/// An intent prints as its name and arguments, with `secret` shown as `•••`: no log line, string interpolation, `dump` or
-/// XCTest failure message can print the owner's API key, even by mistake.
+/// An intent prints as its name and arguments, with `secret` (the owner's API key) and `settings.restore`'s `text` (a
+/// whole backup) shown as `•••`: no log line, string interpolation, `dump` or XCTest failure message can print either,
+/// even by mistake.
 extension Intent: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    /// The arguments that are never printed.
+    /// The arguments that are never printed, whichever intent carries them.
     public static let secretArguments: Set<String> = ["secret"]
+    /// The arguments of this intent that are never printed.
+    var unprinted: Set<String> {
+        if case .settingsRestore = self { return Self.secretArguments.union(["text"]) }
+        return Self.secretArguments
+    }
     static let redacted = "•••"
 
-    /// The arguments as printed: `secret` replaced.
+    /// The arguments as printed: the `unprinted` ones replaced.
     var printedArguments: [String: JSONValue] {
         var a = arguments
-        for k in Self.secretArguments where a[k] != nil { a[k] = .string(Self.redacted) }
+        for k in unprinted where a[k] != nil { a[k] = .string(Self.redacted) }
         return a
     }
 
@@ -371,6 +414,12 @@ public struct IntentSignature: Equatable, Sendable {
         .init("coachHome.clearChat"),
         .init("coachHome.startIntake"),
         .init("coachHome.openStarter"),
+        .init("settings.snapshot", timeout: 5),
+        .init("settings.act", ["id": "string", "value": "string?"]),
+        .init("settings.open", ["id": "string"]),
+        .init("settings.page", ["path": "[string]"]),
+        .init("settings.setKey", ["secret": "string"]),
+        .init("settings.restore", ["text": "string"], timeout: 15),
     ]
 
     public static func named(_ name: String) -> IntentSignature? { all.first { $0.name == name } }

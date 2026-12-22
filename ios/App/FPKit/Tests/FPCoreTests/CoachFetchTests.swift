@@ -5,7 +5,7 @@ import FPCore
 /// Build 63's contract additions (DESIGN section 2): the flag's `features`, coachFetch's request and answers, the URL
 /// rule, the stream feature's status and its crash marker.
 final class CoachFetchTests: XCTestCase {
-    private let shell63 = ShellContract(shell: "63")
+    private let shell63 = ShellContract(shell: "63", screens: NegotiationTable.build61)
     private let t0 = Date(timeIntervalSince1970: 1_795_000_000)
     private let canary = "sk-test-canary-63"
 
