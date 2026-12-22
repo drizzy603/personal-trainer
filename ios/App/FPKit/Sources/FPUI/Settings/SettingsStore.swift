@@ -119,6 +119,8 @@ public final class SettingsStore: ObservableObject {
     private var followed: (boot: String, n: Int)?
     /// The row that opened the page's own sheet (`settings.open`).
     private var opener: String?
+    /// One of the page's own sheets is up over the list (`visit`).
+    private var visiting = false
     private var seq = 0
     /// Bumped by `tearDown`: an answer to an intent sent before it is ignored.
     private var era = 0
@@ -305,6 +307,7 @@ public final class SettingsStore: ObservableObject {
     /// A visit to one of the page's own sheets began (the page is on screen: no field keeps the keys) or ended (VoiceOver
     /// goes back to the row that opened it).
     public func visit(_ on: Bool) {
+        visiting = on
         let opened = out.keys.filter { model?.row($0)?.kind == .web }
         for id in opened { out[id] = nil }
         if on {
@@ -340,6 +343,8 @@ public final class SettingsStore: ObservableObject {
     public func press(_ id: String, value: String?) {
         // what was typed goes first, whatever comes of the press
         saveTexts(but: id)
+        // a finger that was on the list when the page's sheet came up lifts on its row all the same
+        guard !visiting else { return note("press \(id): one of the page's screens is up") }
         guard let row = model?.row(id) else { return note("press \(id): no such row") }
         guard !isBusy(row), !row.disabled else { return note("press \(id): the row is \(row.disabled ? "disabled" : "busy")") }
         if let o = out[id], !o.answered || o.holds { return note("press \(id): one is out") }
