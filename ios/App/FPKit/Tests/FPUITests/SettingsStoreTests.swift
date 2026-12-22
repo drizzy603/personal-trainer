@@ -475,9 +475,10 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(SettingsImport.read(text), .text("{\"a\":\"\u{00E9}\"}"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: text.path), "the copy goes again")
         XCTAssertEqual(SettingsImport.read(try file("b.json", Data([0x7B, 0xFF, 0xFE, 0x7D]))), .unreadable)
-        XCTAssertEqual(SettingsImport.read(dir.appendingPathComponent("none.json")), .unreadable)
+        XCTAssertEqual(SettingsImport.read(dir.appendingPathComponent("none.json")), .gone, "no word on what stood in it")
         XCTAssertEqual(SettingsImport.read(try file("c.json", Data(count: SettingsImport.limit + 1))), .tooLarge)
         for (answer, words) in [(SettingsImport.Read.tooLarge, "Import failed \u{2014} the file is over 20 MB"),
+                                (.gone, "Import failed \u{2014} try again"),
                                 (.unreadable, "Import failed \u{2014} invalid file")] {
             page.toasts = []
             let s = store()

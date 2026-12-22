@@ -789,12 +789,16 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   title, not behind it. `scrollTo` goes by the frame of the view that carries the id, which an alignment guide or an
   offset on that very view does not move: the id sits inside a view that is moved (`SettingsScreen.anchor`).
 - *The file picker* takes the room's light or dark look, and goes when Settings turns WEB under it (`setAside`), with
-  nothing picked: the page would answer `off` to what it brought.
+  nothing picked: the page would answer `off` to what it brought. iOS clears a picked copy away a minute after its pick, by
+  its path, whatever stands there by then: the same backup picked twice about a minute apart can find its copy gone
+  (`SettingsImport.Read.gone`, "Import failed — try again"; seen and made to happen on 27.0, 22 Dec).
 
 Tests: `SettingsStoreTests` (each rule above, with a stand-in page and no view), `SettingsViewTests` (the stack and the
 path following each other, a model that comes while a page is open, half swiped away or typed in, what VoiceOver meets on
 every page of every settings fixture, the measures of the look, the longest words at 320 points at both ends of the text
 size read back from the picture; with `TEST_RUNNER_FPUI_SHOTS` every fixture's list and pages as pictures),
+`SettingsFieldTests` (a name's field with the keys on it: a paste that did not fit leaves no undo, which UIKit took back
+with an exception),
 `ShellBridgeSettingsTests` (a real tab root and the app's own web view class over a stand-in page: the refusals, covered,
 a reload, a process that dies in a visit, leaving with a sheet open, the ground given back, the policy, the fallback, the
 marker and its verdict, the key in no report), `ShellOverlayTests` (the pill and the card in ShellOverlay's window) and

@@ -554,9 +554,15 @@ public final class SettingsStore: ObservableObject {
             switch result {
             case .text(let text):
                 self.send(.settingsRestore(text: text), for: id, holds: true, spins: true)
-            case .tooLarge, .unreadable:
-                self.note("\(id): \(result == .tooLarge ? "the file is too large" : "the file is no text")")
-                self.toast(result == .tooLarge ? SettingsImport.tooLarge : SettingsImport.invalid)
+            case .tooLarge:
+                self.note("\(id): the file is too large")
+                self.toast(SettingsImport.tooLarge)
+            case .unreadable:
+                self.note("\(id): the file is no text")
+                self.toast(SettingsImport.invalid)
+            case .gone:
+                self.note("\(id): the file is gone")
+                self.toast(SettingsImport.gone)
             }
         }
     }
