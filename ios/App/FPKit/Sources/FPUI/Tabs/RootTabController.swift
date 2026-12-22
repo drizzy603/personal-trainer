@@ -130,6 +130,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         /// A visit began (the page's sheet is on screen over the native Settings, the bar down) or ended. Last in the turn,
         /// after the bar; when the tab was left, after `selected`.
         public var visitChanged: (Bool) -> Void = { _ in }
+        /// The native Settings came on the screen, or left it: another tab, WEB, the fallback. Told with `visitChanged`: as it
+        /// leaves, before the visit's end.
+        public var settingsShown: (Bool) -> Void = { _ in }
         public init() {}
     }
 
@@ -243,7 +246,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private weak var pendingPlace: UIViewController?
     /// The newest moving run into a web destination that VoiceOver has not heard yet (contract 8.1 step 7).
     private var announce: (seq: Int, tab: String)?
-    /// The last visit `hooks.visitChanged` heard of.
+    /// What `hooks.settingsShown` and `hooks.visitChanged` last heard.
+    private var settingsTold = false
     private var visitTold = false
     /// The bar's height the last time it was up: the room the native Settings keeps under its list while it is down.
     private var barUp: CGFloat = 83
@@ -380,7 +384,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
             announce = source == .initial ? nil : (run, tab)
             if case .page = source { announceWeb(seq: run) }
         }
-        tellVisit()
+        tellSettings()
         hooks.coachShown(after.coachUp)
         record(FunnelRun(source: source, from: from, to: tab, seq: run, moved: true, t0: t0, t1: Self.now()))
         inRun = false
@@ -501,11 +505,19 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         setNeedsStatusBarAppearanceUpdate()
     }
 
-    private func tellVisit() {
-        let v = rules.visit
-        guard v != visitTold else { return }
-        visitTold = v
-        hooks.visitChanged(v)
+    /// Whether the page still has to draw what follows a native Settings (`webDrawn(seq:)`).
+    public var awaitsPage: Bool { clearSince != nil }
+
+    private func tellSettings() {
+        let r = rules
+        if settingsTold != r.settingsUp {
+            settingsTold = r.settingsUp
+            hooks.settingsShown(r.settingsUp)
+        }
+        if visitTold != r.visit {
+            visitTold = r.visit
+            hooks.visitChanged(r.visit)
+        }
     }
 
     private var chatPushed: Bool { coachSlot.nav.viewControllers.count > 1 }
@@ -696,7 +708,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
             announce = nil
             post(after.covers ? nativeView : webView, run: nil, why: "mode")
         }
-        tellVisit()
+        tellSettings()
         hooks.section(false)
     }
 
@@ -792,7 +804,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if before.visit != after.visit { setNeedsStatusBarAppearanceUpdate() }
         // VoiceOver goes to the page's sheet; at the visit's end the list puts it back on the row (visitChanged)
         if after.visit, !before.visit { post(webView, run: nil, why: "visit") }
-        tellVisit()
+        tellSettings()
     }
 
     /// How long an animated show keeps the `tabs` section open at most. UIKit's show is a fade of the bar's opacity, at
@@ -966,7 +978,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         _ = barMetrics()
         setNeedsStatusBarAppearanceUpdate()
         if stackShown { post(webView, run: nil, why: "fallback") }
-        tellVisit()
+        tellSettings()
         hooks.coachShown(false)
         hooks.section(false)
         Self.log.info("tabs: the tab root fell back (\(why.rawValue, privacy: .public)): the bar is hidden for this scene")

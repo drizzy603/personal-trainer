@@ -118,16 +118,21 @@ public final class ShellBridge: NSObject {
         case badTab(String)
         /// `setSwitch` for a piece this binary keeps no switch for (any but `tabs`).
         case noSwitch(String)
-        /// `present tabs` (never presented), or `present coachHome` without a live tab root.
+        /// `present tabs` (never presented), or `present coachHome` or `settings` without a live tab root.
         case notPresentable(String)
         /// `present coach` under a live tab root while the Coach tab is not NATIVE.
         case notNative
+        /// `present settings` (build 65) when it is not on for this document, or before its first model: `notLive` and
+        /// `noModel` with a code the page can read.
+        case settingsOff
+        case settingsNoModel
 
         /// The code the page reads (nil for build 60's refusals, which carry none).
         public var code: String? {
             switch self {
             case .notThisPage, .badMessage, .notLive, .noModel: return nil
-            case .off: return "off"
+            case .off, .settingsOff: return "off"
+            case .settingsNoModel: return "no-model"
             case .badTab: return "bad-tab"
             case .noSwitch: return "no-switch"
             case .notPresentable: return "not-presentable"
@@ -147,6 +152,8 @@ public final class ShellBridge: NSObject {
             case .notPresentable(let s):
                 return s == "tabs" ? "not-presentable: tabs is never presented" : "not-presentable: \(s) needs a live tab root"
             case .notNative: return "not-native: the Coach tab is not native"
+            case .settingsOff: return "off: settings is not on for this document"
+            case .settingsNoModel: return "no-model: no settings model to open on"
             }
         }
     }
@@ -164,6 +171,8 @@ public final class ShellBridge: NSObject {
         var link: LinkState
         let pageLink: PageLink
         let screens: ScreenHost
+        /// The native Settings (build 65), whatever the root: only a live tab root ever shows it.
+        let settings: SettingsHost
         let handler: DocumentHandler
         var helloTimer: DispatchWorkItem?
         var documents = 0
@@ -200,14 +209,18 @@ public final class ShellBridge: NSObject {
         /// Build 63: the coachLive pushes dropped unread or unapplied (said in the log at the first and every 200th: a
         /// page can send twenty a second).
         var liveDrops = 0
+        /// While a visit ends because its page is being replaced: that page is told nothing.
+        var replacing = false
 
-        init(webView: WKWebView, pageBuild: String?, link: LinkState, pageLink: PageLink, screens: ScreenHost, handler: DocumentHandler,
+        init(webView: WKWebView, pageBuild: String?, link: LinkState, pageLink: PageLink, screens: ScreenHost, settings: SettingsHost,
+             handler: DocumentHandler,
              launch: ShellLaunch?, tabsRoot: Bool) {
             self.webView = webView
             self.pageBuild = pageBuild
             self.link = link
             self.pageLink = pageLink
             self.screens = screens
+            self.settings = settings
             self.handler = handler
             self.launch = launch
             tabsRootDecided = tabsRoot
@@ -388,6 +401,7 @@ public final class ShellBridge: NSObject {
         // shell's folder (draft-photo, build 62): the next binding (a scene's reconnect, a relaunch) opens on both
         let screens = ScreenHost(presenter: presenter, webView: webView, shellBuild: shell.shell, pageBuild: pageBuild, markerFolder: folder,
                                  coach: CoachStore(draft: CoachComposerDraft(defaults: defaults, folder: folder)))
+        let settings = SettingsHost(shellBuild: shell.shell, pageBuild: pageBuild, folder: folder) { [weak self] in self?.appActive() ?? false }
         let handler = DocumentHandler(self)
         let ucc = webView.configuration.userContentController
         ucc.removeScriptMessageHandler(forName: Self.handlerName)
@@ -403,7 +417,7 @@ public final class ShellBridge: NSObject {
         // read after this launch's markers reached the book (a `tabs@` verdict gives the classic root)
         let own = ownChecks(page: pageBuild, book: link.book)
         let tabsRoot = scene?.tabRootAllowed == true && own.on.contains("tabs")
-        let b = Binding(webView: webView, pageBuild: pageBuild, link: link, pageLink: pageLink, screens: screens, handler: handler,
+        let b = Binding(webView: webView, pageBuild: pageBuild, link: link, pageLink: pageLink, screens: screens, settings: settings, handler: handler,
                         launch: scene, tabsRoot: tabsRoot)
         binding = b
         wire(b)
@@ -527,14 +541,21 @@ public final class ShellBridge: NSObject {
         var h = RootTabController.Hooks()
         h.covered = { [weak self, weak b] on in
             guard let self, let b else { return }
+            guard !b.replacing else { return }
             self.send(.shellCovered(on: on), b)
         }
         h.selected = { [weak self, weak b, weak root] tab, seq, source, again in
             guard let self, let b else { return }
             switch source {
             case .tap, .deepLink, .stray:
-                // the page draws the tab when it runs this intent: VoiceOver hears the move once it has (or once it failed)
-                self.sendSelect(tab: tab, seq: seq, again: again, b) { [weak root] in root?.announceWeb(seq: seq) }
+                // the page draws the tab when it runs this intent: VoiceOver hears the move once it has (or once it failed),
+                // and the web view a native Settings had made clear gets its ground back
+                self.sendSelect(tab: tab, seq: seq, again: again, b) { [weak root] in
+                    root?.announceWeb(seq: seq)
+                    root?.webDrawn(seq: seq)
+                }
+                // a second tap on the native Settings; in a visit the page's sheet is the owner's, as on any web tab
+                if again, let root, root.selected == "settings", root.settingsMode == .native, !root.visit { b.settings.retap() }
             case .page, .initial, .fallback:
                 break   // no echo (contract 4.3, I3): the page asked, or nothing is linked yet
             }
@@ -546,6 +567,8 @@ public final class ShellBridge: NSObject {
         }
         h.section = { [weak self] entering in self?.section("tabs", entering: entering) }
         h.coachShown = { [weak b] _ in b?.screens.selectionChanged() }
+        h.settingsShown = { [weak b] on in b?.settings.shown(on) }
+        h.visitChanged = { [weak b] on in b?.settings.visit(on) }
         return h
     }
 
@@ -572,6 +595,7 @@ public final class ShellBridge: NSObject {
         b.coachNet = nil
         b.pageLink.setBoot(nil)
         b.screens.tearDown()
+        b.settings.tearDown()
         // a root that outlives its binding (a newer web view's scene) tells this bridge nothing more
         if #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController {
             root.hooks = RootTabController.Hooks()
@@ -616,6 +640,11 @@ public final class ShellBridge: NSObject {
             self.apply(b.link.withdraw([screen]), b)
         }
         b.screens.hooks = hooks
+        b.settings.store.hooks.ask = { [weak self, weak b] intent, done in
+            guard let self, let b else { return done(.notLinked) }
+            self.screenIntent(intent, b, done)
+        }
+        b.settings.store.hooks.toast = { [weak b] t in b?.screens.toast(t) }
         #if DEBUG
         b.pageLink.onRecord = { r in ShellProbe.shared?.intentRecord(r) }
         #endif
@@ -686,10 +715,12 @@ public final class ShellBridge: NSObject {
 
     @objc private func didBecomeActive() {
         activeSince = Date()
+        binding?.settings.appActive(true)
     }
 
     @objc private func willResignActive() {
         activeSince = nil
+        binding?.settings.appActive(false)
     }
 
     // MARK: Page to Swift (the TrovoShell plugin, on the main thread)
@@ -789,11 +820,19 @@ public final class ShellBridge: NSObject {
     /// death, the store's Put back, the launch's first load. The document on screen is being replaced, so every attempt
     /// in flight goes now, unanswered, its stored call released: the stream is not left running, billed, into a dead
     /// document until the next one starts. Nothing else of the link changes here: the document's end (`documentGone`),
-    /// hello, the models and the root keep to their own moments, and the next document's start finds nothing to cancel.
+    /// hello, the models and the root keep to their own moments (but a visit of the native Settings, whose sheet is that
+    /// document's, ends), and the next document's start finds nothing to cancel.
     /// Where it differs from `documentStarted`'s cancel: only the attempts go (no document count, no link event, no
     /// hello deadline), and it comes before WebKit starts the load, where that one comes at the next document's start.
     private func newLoad(_ form: String, _ b: Binding) {
         let n = cancelAttempts(b, boot: nil, why: "a new page was asked of the web view (\(form))")
+        // the page's sheet over the native Settings goes with its page: the list and the bar are the owner's at once, not
+        // at the next document's start, which may be seconds away. Nothing is said to the page that is going
+        if #available(iOS 26.0, *), let root = liveRoot(b), root.visit {
+            b.replacing = true
+            root.resetSheets()
+            b.replacing = false
+        }
         #if DEBUG
         ShellProbe.shared?.event("newLoad", ["form": form, "cancelled": n])
         #endif
@@ -846,7 +885,7 @@ public final class ShellBridge: NSObject {
         case .present(let s):
             // contract 3.1, 3.6, in this order: the bar is never presented; the native Coach tab needs a live tab root;
             // then build 60's checks (a piece not live, the model first), with the chat pushed only onto a NATIVE Coach tab
-            if s == "tabs" || (s == "coachHome" && !hasLiveRoot(b)) {
+            if s == "tabs" || ((s == "coachHome" || s == "settings") && !hasLiveRoot(b)) {
                 let refusal = Refusal.notPresentable(s)
                 Self.log.error("shell: present \(s, privacy: .public) refused: \(String(describing: refusal), privacy: .public)")
                 done(.failure(refusal))
@@ -854,7 +893,18 @@ public final class ShellBridge: NSObject {
             }
             guard b.link.isLive(s) else {
                 Self.log.error("shell: present \(s, privacy: .public) refused: not on for this document")
-                done(.failure(Refusal.notLive(s)))
+                done(.failure(s == "settings" ? Refusal.settingsOff : Refusal.notLive(s)))
+                return
+            }
+            if s == "settings" {
+                // WEB until here: no waiting state and no net. The root covers the page itself if Settings is selected
+                guard #available(iOS 26.0, *), let root = liveRoot(b), b.settings.present(in: root) else {
+                    Self.log.error("shell: present settings refused: no model")
+                    done(.failure(Refusal.settingsNoModel))
+                    return
+                }
+                Self.log.info("shell: the Settings tab is native")
+                done(.success([:]))
                 return
             }
             if s == "coach", let mode = liveCoachMode(b), mode != "native" {
@@ -887,6 +937,11 @@ public final class ShellBridge: NSObject {
             case "coachHome":
                 // the declaration's WEB half (contract 3.6): the page draws its own Coach in the Coach tab
                 coachTurnsWeb(b, why: "the page dismissed coachHome", popChat: true)
+            case "settings":
+                settingsTurnsWeb(b, why: "the page dismissed settings")
+                done(.success([:]))
+                pageDrew(b)   // it draws its own Settings as it runs this answer
+                return
             default:
                 b.screens.dismiss(s)
             }
@@ -963,6 +1018,7 @@ public final class ShellBridge: NSObject {
             }
             let now = root.select(tab, source: .page(intent: intent))
             done(.success(["tab": now.tab, "seq": now.seq]))
+            pageDrew(b)
         case .sheets(let open):
             // contract 3.4: the bar hides at once for a web overlay (a native Coach tab keeps it) and its numbers are
             // measured and answered in the same turn; before hello too
@@ -1037,6 +1093,7 @@ public final class ShellBridge: NSObject {
             } else if root.coachMode == .waiting {
                 startCoachNet(b)
             }
+            if !reply.screens.contains("settings") { settingsTurnsWeb(b, why: "the hello's answer leaves settings out") }
             reply.tabs = TabsReply(selected: root.selected, seq: root.seq, bar: root.barMetrics())
         }
         // a screen still up that this document may not have goes down (the page never had it)
@@ -1053,13 +1110,15 @@ public final class ShellBridge: NSObject {
                 // contract 3.2: covered for the selected tab's mode (a WAITING or NATIVE Coach tab covers the page), the
                 // hub's snapshot when the Coach tab is NATIVE, the chat's when it is pushed; never `tabs.select` (the reply
                 // carries the selection)
-                if self.coachCovers(b) { self.send(.shellCovered(on: true), b) }
+                if self.covers(b) { self.send(.shellCovered(on: true), b) }
                 if up.contains("coachHome") { self.resync("coachHome", b, covered: false) }
                 if up.contains("coach") { self.resync("coach", b, covered: false) }
+                if up.contains("settings") { self.resyncSettings(b) }
                 if #available(iOS 26.0, *) { self.announceAfterHello(b) }
             } else {
                 for s in up { self.resync(s, b) }
             }
+            self.pageDrew(b)
             #if DEBUG
             if self.debug.smoke { self.smoke(b) }
             #endif
@@ -1076,20 +1135,35 @@ public final class ShellBridge: NSObject {
     @available(iOS 26.0, *)
     private func announceAfterHello(_ b: Binding) {
         guard let root = liveRoot(b), let seq = root.pendingWebAnnounce, let wv = b.webView else { return }
-        DispatchQueue.main.async { [weak wv, weak root] in
+        afterPageTurn(wv) { [weak root] in root?.announceWeb(seq: seq) }
+    }
+
+    /// `then` once the page has run what the shell handed it last (an answer goes on a later turn of the main queue, a
+    /// script sent after that turn runs after it), or once it is known that it never will.
+    private func afterPageTurn(_ wv: WKWebView, _ then: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.async { [weak wv] in
             MainActor.assumeIsolated {
-                wv?.evaluateJavaScript("0") { _, _ in
-                    MainActor.assumeIsolated { root?.announceWeb(seq: seq) }
-                }
+                wv?.evaluateJavaScript("0") { _, _ in MainActor.assumeIsolated { then() } }
             }
         }
     }
 
+    /// Lets go of the clear web view a native Settings left behind once the page has run the answer it has just been given
+    /// (its own selection, its dismiss, a hello): it has drawn the ordinary page by then. Nothing when none waits.
+    private func pageDrew(_ b: Binding) {
+        guard #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, root.awaitsPage, let wv = b.webView else { return }
+        let seq = root.seq
+        afterPageTurn(wv) { [weak root] in root?.webDrawn(seq: seq) }
+    }
+
     /// What a new document takes over (`up`, contract 3.2): the screens ScreenHost shows, and under a live tab root the
-    /// Coach tab while it is NATIVE (`coachHome`), in the binary's order.
+    /// Coach tab while it is NATIVE (`coachHome`) and the Settings tab while it is (`settings`), in the binary's order.
     private func shownForUp(_ b: Binding) -> [String] {
         var shown = Set(b.screens.shown)
-        if #available(iOS 26.0, *), let root = liveRoot(b), root.coachMode == .native { shown.insert("coachHome") }
+        if #available(iOS 26.0, *), let root = liveRoot(b) {
+            if root.coachMode == .native { shown.insert("coachHome") }
+            if root.settingsMode == .native { shown.insert("settings") }
+        }
         return shell.screens.filter(shown.contains) + shown.subtracting(shell.screens).sorted()
     }
 
@@ -1132,6 +1206,41 @@ public final class ShellBridge: NSObject {
         }
     }
 
+    /// The native Settings' resync (build 65), as the Coach tab's: the new document's model, then the open page said again
+    /// (`linked()`), once the store knows whether that page is still there.
+    private func resyncSettings(_ b: Binding) {
+        b.pageLink.send(.settingsSnapshot) { [weak self, weak b] outcome in
+            guard let self, let b else { return }
+            self.finished(.settingsSnapshot, outcome, b)
+            guard case .answered(let o) = outcome else { return }
+            if case .done(let reply) = o, let json = reply.value["json"]?.string {
+                let (boot, verdict, fx) = self.modelSection("settings", b) { self.settingsReceived(json, rev: nil, b, at: Date()) }
+                self.apply(fx, b)
+                Self.log.info("shell: settings resynced on boot \(boot ?? "?", privacy: .public) (\(String(describing: verdict), privacy: .public))")
+            }
+            if #available(iOS 26.0, *), self.liveRoot(b)?.settingsMode == .native { b.settings.linked() }
+        }
+    }
+
+    /// One SettingsModel through the link and into its store, inside its caller's `model settings` section: a push names
+    /// its rev, a snapshot's is its model's own. One that does not decode counts against `settings` (the link's breaker).
+    private func settingsReceived(_ json: String, rev: Int?, _ b: Binding, at now: Date) -> (boot: String?, verdict: ModelVerdict, effects: [LinkEffect]) {
+        let decoded: SettingsModel?
+        do {
+            decoded = try SettingsModel.decode(json: json)
+        } catch {
+            decoded = nil
+            Self.log.error("shell: settings model rev \(rev ?? 0) did not decode: \(String(describing: error), privacy: .public)")
+        }
+        let (verdict, fx) = b.link.modelReceived(screen: "settings", rev: rev ?? decoded?.rev ?? 0, boot: decoded?.boot,
+                                                 decoded: decoded != nil, at: now)
+        if verdict == .apply, let decoded {
+            if decoded.skipped > 0 { Self.log.info("shell: settings model rev \(rev ?? decoded.rev): \(decoded.skipped) entries left out") }
+            b.settings.update(decoded)
+        }
+        return (decoded?.boot, verdict, fx)
+    }
+
     /// A model the page pushed, decoded and applied inside `model <screen>` (contract 3.7, 10.2): a crash there leaves
     /// the marker at `1` and the next launch turns that piece off for its pair, where build 60 caught none and a model
     /// pushed after every hello would crash every launch. Only this binary's screens: any other can never be live (the
@@ -1147,6 +1256,10 @@ public final class ShellBridge: NSObject {
             return
         case "tabs":
             tabsModel(push, b, at: now)
+            return
+        case "settings":
+            let fx = modelSection(push.screen, b) { settingsReceived(push.json, rev: push.rev, b, at: now).effects }
+            apply(fx, b)
             return
         default:
             break
@@ -1448,7 +1561,7 @@ public final class ShellBridge: NSObject {
 
     /// The link's effects of one event, in order. A fallback's event runs whole inside one `tabs` short section (contract
     /// 10.2, 10.3): the root's half first (`fellBack` opens the event), then the `screens.off` it brings, then
-    /// `shell.covered {on:false}` when the Coach tab had covered the page.
+    /// `shell.covered {on:false}` when a native screen had covered the page.
     private func apply(_ fx: [LinkEffect], _ b: Binding) {
         guard !fx.isEmpty else { return }
         if fx.contains(where: Self.isFallBack) {
@@ -1466,17 +1579,22 @@ public final class ShellBridge: NSObject {
         if !fx.contains(where: Self.isFallBack), fx.contains(where: { Self.isOff($0, "coachHome") }) {
             coachTurnsWeb(b, why: "coachHome went off")
         }
+        if !fx.contains(where: Self.isFallBack), fx.contains(where: { Self.isOff($0, "settings") }) {
+            settingsTurnsWeb(b, why: "settings went off")
+        }
         for e in fx {
             switch e {
             case .linked(let l):
                 b.pageLink.setBoot(l.boot)
                 b.screens.pageBuild = l.page
+                b.settings.pageBuild = l.page
             case .documentGone(let boot):
                 Self.log.info("shell: document \(boot, privacy: .public) gone: its pending intents end unsent, its confirm closes")
                 cancelAttempts(b, boot: boot, why: "its document is gone")
                 b.pageLink.setBoot(nil)
                 b.screens.closeConfirmAsStale()
                 b.screens.forgetModels(exceptUp: true)
+                b.settings.forgetModels(keep: settingsNative(b))
             case .screenOff(let screen, let reason):
                 Self.log.error("shell: \(screen, privacy: .public) off for this document: \(reason.code, privacy: .public)")
                 if case .tripped(let t) = reason {
@@ -1508,7 +1626,7 @@ public final class ShellBridge: NSObject {
                 }
             }
         }
-        // after the event's screens.off (contract 10.3): the page the Coach tab covered is uncovered
+        // after the event's screens.off (contract 10.3): the page a native screen covered is uncovered
         if uncover { send(.shellCovered(on: false), b) }
     }
 
@@ -1528,6 +1646,13 @@ public final class ShellBridge: NSObject {
     /// (`kt_coach_handover`, G18), and the native copy (`fpDraft.coach`) outlives a relaunch while the web composer does
     /// not. An answer without `took`, a refusal, an error or a timeout leaves them for the next native chat.
     private func sendOff(_ screen: String, why: String, _ b: Binding) {
+        if screen == "settings", #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController {
+            // the page draws its own Settings as it runs this
+            let seq = root.seq
+            return send(.screensOff(screen: screen, why: why), b) { [weak root] outcome in
+                if case .answered = outcome { root?.webDrawn(seq: seq) }
+            }
+        }
         guard screen == "coach" else { return send(.screensOff(screen: screen, why: why), b) }
         let words = b.screens.coach.handOverDraft()
         send(.screensOff(screen: screen, why: why, draft: words), b) { [weak b] outcome in
@@ -1552,7 +1677,7 @@ public final class ShellBridge: NSObject {
     /// deletes the flag's `tabs` for the scene's later documents. The link has turned off what the tab root's rule had
     /// negotiated and refuses `tabs` and `coachHome` at every later hello of the scene; `selectTab` and `sheets` are
     /// refused `off` from now on (`liveRoot`). Answers whether the page should hear `shell.covered {on:false}` after the
-    /// event's `screens.off`: the Coach tab had covered it (selected, WAITING or NATIVE) and a document is linked.
+    /// event's `screens.off`: a native screen had covered it (the root's rule) and a document is linked.
     private func fallBackRoot(_ why: FellBackWhy, _ b: Binding) -> Bool {
         guard b.fellBack == nil else { return false }
         let at = Date()
@@ -1561,8 +1686,9 @@ public final class ShellBridge: NSObject {
         b.coachNet = nil
         var covered = false
         if #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController {
-            covered = root.fellBack == nil && root.selected == "coach" && root.coachMode != .web
+            covered = root.covers   // before the root's half: a native Coach or Settings tab in front of the page
             root.fallBack(why: why, at: at)
+            if b.pageLink.boot == nil { root.webDrawn(seq: root.seq) }   // no page to wait for
         }
         b.screens.detachStack()
         b.restateSelect = false
@@ -1615,9 +1741,23 @@ public final class ShellBridge: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
-    /// Whether the live tab root's Coach tab covers the page now: Coach selected, WAITING or NATIVE (contract 8.4).
-    private func coachCovers(_ b: Binding) -> Bool {
-        if #available(iOS 26.0, *), let root = liveRoot(b) { return root.selected == "coach" && root.coachMode != .web }
+    /// The Settings tab turns WEB (build 65): the page's own Settings shows, its open sheet too, and the page is uncovered
+    /// if the list covered it. Nothing under a classic or fallen-back root, or when the tab is WEB already.
+    private func settingsTurnsWeb(_ b: Binding, why: String) {
+        guard #available(iOS 26.0, *), let root = liveRoot(b), root.settingsMode != .web else { return }
+        Self.log.info("shell: the Settings tab turns WEB (\(why, privacy: .public))")
+        b.settings.dismiss()
+        if b.pageLink.boot == nil { root.webDrawn(seq: root.seq) }   // no page to wait for
+    }
+
+    private func settingsNative(_ b: Binding) -> Bool {
+        if #available(iOS 26.0, *), let root = liveRoot(b) { return root.settingsMode == .native }
+        return false
+    }
+
+    /// Whether a native screen of the live tab root covers the page now (the root's one rule).
+    private func covers(_ b: Binding) -> Bool {
+        if #available(iOS 26.0, *), let root = liveRoot(b) { return root.covers }
         return false
     }
 
@@ -1644,7 +1784,7 @@ public final class ShellBridge: NSObject {
     /// page shows its own); one turned on is back from the next document (`tabs`: from the next launch). `tabs` turned
     /// off under a live tab root falls the root back at once (LinkState's withdraw: `fellBack(.policy)` first, then
     /// `screens.off` for the pieces); `coachHome` turned off turns the Coach tab WEB at once (the chat popped, covered
-    /// off while Coach is selected) and `coach` off takes `coachHome` with it under a live tab root (joint, contract 10.1).
+    /// off while Coach is selected), `settings` the Settings tab, and `coach` off takes `coachHome` with it under a live tab root (joint, contract 10.1).
     public func policyChanged(screens: [String]) {
         guard let b = binding else { return }
         let policy = environment.policy()
@@ -1944,7 +2084,7 @@ public final class ShellBridge: NSObject {
             "bound": true, "phase": phase, "boot": b.link.link?.boot ?? NSNull(), "linkedPage": b.link.link?.page ?? NSNull(),
             "negotiated": b.link.link?.screens ?? [], "live": b.link.liveScreens, "pageBuild": b.link.pageBuild ?? NSNull(),
             "documents": b.documents, "bootDones": b.bootDones, "pending": b.pageLink.pending,
-            "book": Self.bookJSON(b.link.book), "screens": b.screens.describe(), "markersFound": markersFound,
+            "book": Self.bookJSON(b.link.book), "screens": b.screens.describe(), "settings": b.settings.describe(), "markersFound": markersFound,
             "leftWindow": ShellWebView.leftWindowWhileActive, "leftWindowAny": ShellWebView.leftWindowAny,
             "gate": gate(page: b.link.pageBuild ?? b.pageBuild, book: b.link.book, tabsRoot: b.link.tabsRoot).on,
             "status": status(b), "root": describeRoot(b),
