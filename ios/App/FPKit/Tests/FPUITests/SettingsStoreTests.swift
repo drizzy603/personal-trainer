@@ -1,0 +1,471 @@
+#if os(iOS)
+import XCTest
+import FPCore
+@testable import FPUI
+
+/// The native Settings' store (build 65): models in order, a press shown at once until the page's word, one intent a
+/// row at a time, the pages open, a text saved once, the key and an import's words kept to themselves.
+@MainActor
+final class SettingsStoreTests: XCTestCase {
+    /// The page's side: what it was asked, and its answers when the case gives them.
+    @MainActor
+    final class Page {
+        var asked: [(intent: Intent, done: (PageLink.Outcome) -> Void)] = []
+        var toasts: [ToastRequest] = []
+        var intents: [Intent] { asked.map(\.intent) }
+        /// The intents but `settings.page`.
+        var acts: [Intent] { intents.filter { $0.name != "settings.page" } }
+        var paths: [[String]] { intents.compactMap { if case .settingsPage(let p) = $0 { return p } else { return nil } } }
+
+        func answer(_ outcome: PageLink.Outcome, last name: String) {
+            let i = asked.lastIndex { $0.intent.name == name }!
+            asked[i].done(outcome)
+        }
+    }
+
+    @MainActor
+    final class Stage: SettingsStage {
+        var paths: [Bool] = []
+        var picks: [String] = []
+        var ends = 0
+        func pathChanged(animated: Bool) { paths.append(animated) }
+        func modelChanged() {}
+        func pickFile(for id: String) { picks.append(id) }
+        func endEditing() { ends += 1 }
+    }
+
+    static let done = PageLink.Outcome.answered(.done(IntentReply(json: try! JSONText.parse("{\"ok\":true}"))))
+    static func refused(_ why: String) -> PageLink.Outcome { .answered(.refused(why)) }
+
+    private let page = Page()
+    private let stage = Stage()
+
+    private func store(_ change: (inout SettingsFixtures.State) -> Void = { _ in }) -> SettingsStore {
+        let s = SettingsStore()
+        s.hooks.ask = { [page] in page.asked.append(($0, $1)) }
+        s.hooks.toast = { [page] in page.toasts.append($0) }
+        s.stage = stage
+        s.apply(SettingsFixtures.model(change))
+        return s
+    }
+
+    private func on(_ s: SettingsStore, _ id: String) -> Bool { s.isOn(s.model!.row(id)!) }
+
+    private func turn(_ seconds: TimeInterval = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    // MARK: Models
+
+    func testOnlyANewerRevOfItsDocumentReplacesTheModelAndAnotherDocumentsAlways() {
+        let s = store { $0.rev = 5 }
+        XCTAssertFalse(s.apply(SettingsFixtures.model { $0.rev = 5 }))
+        XCTAssertFalse(s.apply(SettingsFixtures.model { $0.rev = 4 }))
+        XCTAssertTrue(s.apply(SettingsFixtures.model { $0.rev = 6 }))
+        XCTAssertTrue(s.apply(SettingsFixtures.model { $0.rev = 1; $0.boot = "b-2" }))
+        XCTAssertEqual(s.model?.boot, "b-2")
+    }
+
+    // MARK: A press
+
+    func testAPressShowsTheWantedValueAtOnceAndTheFirstModelAfterTheAnswerDecides() {
+        let s = store()
+        s.press("tabs.golf", value: "on")
+        XCTAssertEqual(page.intents, [.settingsAct(id: "tabs.golf", value: "on")])
+        XCTAssertTrue(on(s, "tabs.golf"), "what the owner asked for stands at once")
+        // a model from before the answer (the page had it on its way) decides nothing
+        s.apply(SettingsFixtures.model { $0.rev = 2 })
+        XCTAssertTrue(on(s, "tabs.golf"))
+        page.answer(Self.done, last: "settings.act")
+        XCTAssertTrue(on(s, "tabs.golf"), "the answer alone changes nothing")
+        s.apply(SettingsFixtures.model { $0.rev = 3 })
+        XCTAssertFalse(on(s, "tabs.golf"), "a fourth tab: the page says it is still off")
+        XCTAssertTrue(page.toasts.isEmpty)
+    }
+
+    func testARefusalAndAFailurePutTheValueBackAndOnlyAFailureHasAToast() {
+        let s = store()
+        s.press("workout.weight", value: "kg")
+        XCTAssertEqual(s.chosen(s.model!.row("workout.weight")!), "kg")
+        page.answer(Self.refused("stale"), last: "settings.act")
+        XCTAssertEqual(s.chosen(s.model!.row("workout.weight")!), "lb")
+        XCTAssertTrue(page.toasts.isEmpty)
+        for lost in [PageLink.Outcome.notLinked, .documentGone, .answered(.failed(.timeout))] {
+            page.toasts = []
+            s.press("workout.weight", value: "kg")
+            page.answer(lost, last: "settings.act")
+            XCTAssertEqual(s.chosen(s.model!.row("workout.weight")!), "lb", lost.word)
+            XCTAssertEqual(page.toasts.map(\.text), ["That didn\u{2019}t go through \u{2014} try again"], lost.word)
+            XCTAssertEqual(page.toasts.first?.style, .err)
+            turn(0.02)
+        }
+    }
+
+    func testSeveralIntentsLostAtOnceGiveOneToast() {
+        let s = store()
+        s.press("tabs.golf", value: "on")
+        s.press("tabs.yoga", value: "on")
+        s.documentGone(keep: true)
+        XCTAssertFalse(on(s, "tabs.golf"))
+        page.asked.forEach { $0.done(.documentGone) }
+        XCTAssertEqual(page.toasts.count, 1)
+    }
+
+    func testWhileAnIntentIsOutItsRowSendsNothingMoreAndAnotherRowDoes() {
+        let s = store()
+        s.press("tabs.golf", value: "on")
+        s.press("tabs.golf", value: "off")
+        XCTAssertEqual(page.intents.count, 1)
+        XCTAssertTrue(on(s, "tabs.golf"))
+        s.press("tabs.yoga", value: "on")
+        XCTAssertEqual(page.intents.count, 2)
+        page.answer(Self.done, last: "settings.act")
+    }
+
+    func testARowThatRunsSomethingTakesNoSecondPressUntilTheModelThatFollows() {
+        let s = store()
+        for id in ["programme.restore", "programme.routines"] {
+            page.asked = []
+            s.press(id, value: nil)
+            page.asked[0].done(Self.done)
+            s.press(id, value: nil)
+            XCTAssertEqual(page.intents.count, 1, id)
+        }
+        s.apply(SettingsFixtures.model { $0.rev = 2 })
+        page.asked = []
+        s.press("programme.restore", value: nil)
+        XCTAssertEqual(page.intents, [.settingsAct(id: "programme.restore", value: nil)])
+    }
+
+    func testAnAnswerThatNoModelFollowsPutsTheRowBackByItself() {
+        let s = store()
+        s.settleSeconds = 0.05
+        s.press("tabs.golf", value: "on")
+        turn(0.2)
+        XCTAssertTrue(on(s, "tabs.golf"), "not before the answer")
+        page.answer(Self.done, last: "settings.act")
+        turn(0.3)
+        XCTAssertFalse(on(s, "tabs.golf"))
+    }
+
+    func testABusyADisabledAndAnUnknownRowTakeNoPress() {
+        let s = store { $0.busy = ["data.export"]; $0.disabled = ["programme.new"] }
+        for id in ["data.export", "programme.new", "no.such.row", "about.build", "coach.key.note"] { s.press(id, value: nil) }
+        XCTAssertTrue(page.intents.isEmpty)
+    }
+
+    func testEachKindSendsItsIntent() {
+        let s = store { $0.key = false }
+        s.press("about.how", value: nil)
+        s.press("programme.new", value: nil)
+        s.press("workout.reminder", value: nil)
+        s.press("rest.pick", value: "120")
+        s.press("coach.setkey", value: "sk-ant-canary-1")
+        XCTAssertEqual(page.intents, [.settingsOpen(id: "about.how"), .settingsAct(id: "programme.new", value: nil),
+                                      .settingsAct(id: "workout.reminder", value: "off"), .settingsAct(id: "rest.pick", value: "120"),
+                                      .settingsSetKey(secret: "sk-ant-canary-1")])
+        let k = store()
+        page.asked = []
+        k.press("coach.usage.reset", value: nil)
+        XCTAssertEqual(page.intents, [.settingsAct(id: "coach.usage.reset", value: nil)], "a note's act is a row of its own")
+    }
+
+    func testAValueTheRowAlreadyShowsOrDoesNotOfferIsNotSent() {
+        let s = store()
+        s.press("rest.pick", value: "90")
+        s.press("rest.pick", value: "95")
+        s.press("rest.pick", value: nil)
+        s.press("tabs.run", value: "on")
+        s.press("tabs.run", value: "maybe")
+        XCTAssertTrue(page.intents.isEmpty)
+    }
+
+    // MARK: The pages
+
+    func testARowOpensItsPageOverTheScreenItStandsOnAndThePageIsTold() {
+        let s = store()
+        s.press("programme.schedule", value: nil)
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.wed", value: nil)
+        XCTAssertEqual(s.path, ["schedule", "day.wed"])
+        XCTAssertEqual(page.intents, [.settingsPage(path: ["schedule"]), .settingsPage(path: ["schedule", "day.wed"])])
+        XCTAssertEqual(stage.paths, [true, true])
+        s.stackIs(["schedule"])
+        XCTAssertEqual(page.paths.last, ["schedule"])
+        XCTAssertEqual(stage.paths.count, 2, "UIKit moved the stack itself")
+        XCTAssertEqual(s.focus?.id, "schedule.wed", "VoiceOver goes back to the row that opened the page")
+    }
+
+    func testAPageThatLeavesTheModelGoesBackToTheLastOneThatIsThere() {
+        let s = store()
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.wed", value: nil)
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.without = ["day.wed"] })
+        XCTAssertEqual(s.path, ["schedule"])
+        XCTAssertEqual(page.paths.last, ["schedule"])
+        XCTAssertEqual(s.page("day.wed")?.title, "Wednesday", "it keeps its words while it slides away")
+        s.apply(SettingsFixtures.model { $0.rev = 3; $0.without = ["day.wed", "schedule"] })
+        XCTAssertEqual(s.path, [])
+    }
+
+    func testARouteIsFollowedOncePerDocumentAndNumberAndThePageIsToldWhereItStands() {
+        let s = store { $0.route = ["path": ["schedule", "day.wed"], "n": 1] }
+        XCTAssertEqual(s.path, ["schedule", "day.wed"])
+        XCTAssertEqual(page.paths, [["schedule", "day.wed"]])
+        XCTAssertEqual(stage.paths, [false], "a place asked for is there at once")
+        s.stackIs([])
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.route = ["path": ["schedule", "day.wed"], "n": 1] })
+        XCTAssertEqual(s.path, [], "once")
+        s.apply(SettingsFixtures.model { $0.rev = 3; $0.route = ["path": [], "at": "programme", "n": 2] })
+        XCTAssertEqual(s.place?.at, "programme")
+        XCTAssertNil(s.place?.page)
+        XCTAssertEqual(page.paths.last, [], "told even where nothing moved")
+        s.apply(SettingsFixtures.model { $0.boot = "b-2"; $0.route = ["path": ["storage"], "n": 1] })
+        XCTAssertEqual(s.path, ["storage"], "another document counts from one again")
+        s.apply(SettingsFixtures.model { $0.boot = "b-2"; $0.rev = 2; $0.route = ["path": ["schedule", "nowhere"], "n": 2] })
+        XCTAssertEqual(s.path, ["schedule"], "as far as the pages are there")
+    }
+
+    func testANewDocumentIsToldThePageThatIsOpen() {
+        let s = store()
+        s.linked()
+        XCTAssertTrue(page.intents.isEmpty)
+        s.press("about.theme", value: nil)
+        s.documentGone(keep: true)
+        XCTAssertEqual(s.path, ["theme"])
+        XCTAssertNotNil(s.model)
+        s.linked()
+        XCTAssertEqual(page.paths, [["theme"], ["theme"]])
+        s.documentGone(keep: false)
+        XCTAssertNil(s.model)
+        XCTAssertEqual(s.path, [])
+    }
+
+    func testARetapGoesBackToTheListAndThenToItsTop() {
+        let s = store()
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.wed", value: nil)
+        s.retap()
+        XCTAssertEqual(s.path, [])
+        XCTAssertNil(s.place)
+        s.retap()
+        XCTAssertEqual(s.place, SettingsStore.Place(seq: s.place!.seq, page: nil, at: nil, animated: true))
+    }
+
+    // MARK: Texts
+
+    func testATextSavesOnceWhenItsFieldIsLeftAndOnlyWhenItChanged() {
+        let s = store()
+        s.press("name", value: nil)
+        s.began("name.first")
+        s.typed("name.first", "Alexa")
+        XCTAssertTrue(page.acts.isEmpty, "not while it is typed")
+        s.ended("name.first")
+        XCTAssertEqual(page.acts, [.settingsAct(id: "name.first", value: "Alexa")])
+        XCTAssertEqual(s.text(s.model!.row("name.first")!), "Alexa")
+        s.left()
+        s.stackIs([])
+        XCTAssertEqual(page.acts.count, 1, "once")
+        page.answer(Self.done, last: "settings.act")
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.name = "Alexa" })
+        for same in ["Alexa", " Alexa "] {
+            s.began("name.first")
+            s.typed("name.first", same)
+            s.ended("name.first")
+        }
+        XCTAssertEqual(page.acts.count, 1)
+    }
+
+    /// Every way out of a field that is not the field's own: the back button or a swipe, another tab or the app going
+    /// away, another row, a retap, a sheet of the page's.
+    func testATextSavesWhicheverWayItsFieldIsLeftAndBeforeAnythingElseOfThatMoment() {
+        let ways: [(String, (SettingsStore) -> Void)] = [
+            ("back", { $0.stackIs(["schedule"]) }), ("left", { $0.left() }), ("retap", { $0.retap() }), ("visit", { $0.visit(true) }),
+            ("another row", { $0.press("day.mon.pick", value: "Pull") }), ("a row that is busy", { $0.press("data.export", value: nil) }),
+        ]
+        for (name, leave) in ways {
+            page.asked = []
+            let s = store { $0.busy = ["data.export"] }
+            s.press("programme.schedule", value: nil)
+            s.press("schedule.mon", value: nil)
+            s.began("day.mon.name.push")
+            s.typed("day.mon.name.push", "Heavy day")
+            page.asked = []
+            leave(s)
+            XCTAssertEqual(page.intents.first, .settingsAct(id: "day.mon.name.push", value: "Heavy day"), name)
+            s.ended("day.mon.name.push")
+            XCTAssertEqual(page.intents.filter { $0 == .settingsAct(id: "day.mon.name.push", value: "Heavy day") }.count, 1, name)
+        }
+    }
+
+    func testARefusedNameGivesTheOldOneBackAndIsNotSentAgain() {
+        let s = store { $0.pushName = "Chest" }
+        s.began("day.mon.name.push")
+        s.typed("day.mon.name.push", "Pull")
+        s.left()
+        page.answer(Self.done, last: "settings.act")
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.pushName = "Chest" })
+        s.ended("day.mon.name.push")
+        XCTAssertEqual(page.acts.count, 1, "the page has said no to this one")
+        XCTAssertEqual(s.text(s.model!.row("day.mon.name.push")!), "Chest")
+        s.began("day.mon.name.push")
+        s.typed("day.mon.name.push", "Pull")
+        s.ended("day.mon.name.push")
+        XCTAssertEqual(page.acts.count, 2, "typed anew, it is asked anew")
+    }
+
+    func testWordsTypedWhileTheirRowsIntentIsOutGoAfterItsAnswer() {
+        let s = store()
+        s.began("name.first")
+        s.typed("name.first", "Al")
+        s.ended("name.first")
+        s.began("name.first")
+        s.typed("name.first", "Alba")
+        s.ended("name.first")
+        XCTAssertEqual(page.acts.count, 1)
+        page.asked[0].done(Self.done)
+        XCTAssertEqual(page.acts.last, .settingsAct(id: "name.first", value: "Alba"))
+    }
+
+    func testANameWhoseRowLeftTheModelWhileItWasTypedStillGoesToItsDay() {
+        let s = store()
+        s.began("day.mon.name.push")
+        s.typed("day.mon.name.push", "Heavy day")
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.monday = "Rest" })
+        s.ended("day.mon.name.push")
+        XCTAssertEqual(page.acts, [.settingsAct(id: "day.mon.name.push", value: "Heavy day")])
+    }
+
+    // MARK: The key
+
+    func testAHalfTypedKeyGoesWithTheListTheAppAndTheDocument() {
+        let ways: [(String, (SettingsStore) -> Void)] = [
+            ("left", { $0.left() }), ("a page over the list", { $0.press("about.theme", value: nil) }),
+            ("the document", { $0.documentGone(keep: false) }), ("torn down", { $0.tearDown() }),
+            ("the row went", { $0.apply(SettingsFixtures.model { $0.rev = 2 }) }),
+        ]
+        for (name, leave) in ways {
+            let s = store { $0.key = false }
+            s.keyTyped(true)
+            let field = s.keyField
+            leave(s)
+            XCTAssertNotEqual(s.keyField, field, name)
+            XCTAssertFalse(s.keyTyped, name)
+        }
+        let s = store { $0.key = false }
+        s.keyTyped(true)
+        let field = s.keyField
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.key = false })
+        s.press("tabs.golf", value: "on")
+        XCTAssertEqual(s.keyField, field, "a model of the same rows, or another row, leaves it alone")
+    }
+
+    func testNoPrintedFormHoldsTheKeyATextOrTheWordsOfAFile() {
+        let canary = "canary-7731"
+        let s = store { $0.key = false }
+        s.press("coach.setkey", value: "sk-ant-" + canary)
+        page.answer(.answered(.failed(.timeout)), last: "settings.setKey")
+        s.press("data.import", value: "{\"kt_sessions\":\"\(canary)\"}")
+        page.answer(.documentGone, last: "settings.restore")
+        s.began("name.first")
+        s.typed("name.first", canary)
+        s.left()
+        page.answer(Self.refused("stale"), last: "settings.act")
+        XCTAssertEqual(page.acts.count, 3)
+        var printed = "\(s.describe())\(s.events)\(s.outcomes)\(s.toasts)\(page.toasts)"
+        printed += page.acts.filter { $0.name != "settings.act" }.map { "\($0)" }.joined()
+        XCTAssertFalse(printed.contains(canary), printed)
+    }
+
+    // MARK: A file
+
+    func testAFileIsReadAwayFromTheMainThreadAndHandedOverOnce() throws {
+        let s = store()
+        s.readFile = { _ in
+            XCTAssertFalse(Thread.isMainThread)
+            return .text("{}")
+        }
+        s.press("data.import", value: nil)
+        s.press("data.import", value: nil)
+        XCTAssertEqual(stage.picks, ["data.import"], "one picker")
+        s.picked("data.import", URL(fileURLWithPath: "/dev/null"))
+        XCTAssertTrue(s.isBusy(s.model!.row("data.import")!))
+        s.press("data.import", value: nil)
+        turn(0.3)
+        XCTAssertEqual(page.intents, [.settingsRestore(text: "{}")])
+        XCTAssertTrue(s.isBusy(s.model!.row("data.import")!), "it spins until the model says otherwise")
+        page.answer(Self.done, last: "settings.restore")
+        XCTAssertTrue(s.isBusy(s.model!.row("data.import")!))
+        s.apply(SettingsFixtures.model { $0.rev = 2 })
+        XCTAssertFalse(s.isBusy(s.model!.row("data.import")!))
+        XCTAssertEqual(stage.picks.count, 1)
+    }
+
+    func testAPickerClosedWithoutAFileSendsNothing() {
+        let s = store()
+        s.press("data.import", value: nil)
+        s.picked("data.import", nil)
+        turn()
+        XCTAssertTrue(page.intents.isEmpty)
+        XCTAssertFalse(s.isBusy(s.model!.row("data.import")!))
+        s.press("data.import", value: nil)
+        XCTAssertEqual(stage.picks.count, 2)
+    }
+
+    func testAFileTooLargeOrNotTextIsRefusedHere() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("set-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func file(_ name: String, _ data: Data) throws -> URL {
+            let u = dir.appendingPathComponent(name)
+            try data.write(to: u)
+            return u
+        }
+        let text = try file("a.json", Data("\u{FEFF}{\"a\":\"\u{00E9}\"}".utf8))
+        XCTAssertEqual(SettingsImport.read(text), .text("{\"a\":\"\u{00E9}\"}"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: text.path), "the copy goes again")
+        XCTAssertEqual(SettingsImport.read(try file("b.json", Data([0x7B, 0xFF, 0xFE, 0x7D]))), .unreadable)
+        XCTAssertEqual(SettingsImport.read(dir.appendingPathComponent("none.json")), .unreadable)
+        XCTAssertEqual(SettingsImport.read(try file("c.json", Data(count: SettingsImport.limit + 1))), .tooLarge)
+        for (answer, words) in [(SettingsImport.Read.tooLarge, "Import failed \u{2014} the file is over 20 MB"),
+                                (.unreadable, "Import failed \u{2014} invalid file")] {
+            page.toasts = []
+            let s = store()
+            s.readFile = { _ in answer }
+            s.press("data.import", value: nil)
+            s.picked("data.import", dir)
+            turn(0.3)
+            XCTAssertEqual(page.toasts.map(\.text), [words])
+            XCTAssertFalse(s.isBusy(s.model!.row("data.import")!))
+        }
+        XCTAssertTrue(page.intents.isEmpty)
+    }
+
+    // MARK: A visit, the end
+
+    func testAVisitTakesTheKeysAndItsEndGivesVoiceOverTheRowThatOpenedIt() {
+        let s = store()
+        s.press("about.how", value: nil)
+        page.answer(Self.done, last: "settings.open")
+        s.visit(true)
+        XCTAssertEqual(stage.ends, 1)
+        XCTAssertNil(s.focus)
+        s.visit(false)
+        XCTAssertEqual(s.focus?.id, "about.how")
+        s.press("about.how", value: nil)
+        XCTAssertEqual(page.acts.count, 2, "the row opens again")
+        let seq = s.focus?.seq
+        page.answer(Self.refused("busy"), last: "settings.open")
+        s.visit(true)
+        s.visit(false)
+        XCTAssertEqual(s.focus?.seq, seq, "a sheet the page opened by itself has no row")
+    }
+
+    func testAnAnswerAfterTheEndIsIgnored() {
+        let s = store()
+        s.press("tabs.golf", value: "on")
+        s.tearDown()
+        page.answer(.documentGone, last: "settings.act")
+        XCTAssertTrue(page.toasts.isEmpty)
+        XCTAssertNil(s.model)
+        XCTAssertEqual(s.path, [])
+    }
+}
+#endif

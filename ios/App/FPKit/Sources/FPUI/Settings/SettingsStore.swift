@@ -6,14 +6,42 @@ import FPCore
 
 // The native Settings' store (build 65): the seam between the shell, which hosts and hands over the page's models, and
 // the screens, which draw them and send what the owner pressed. As CoachHomeStore's: nothing here sees PageLink (only
-// the outcome its hooks hand back), ShellBridge, the root or the web view, and nothing here decides a rule of the page's.
-//
-// The names and signatures are the agreement the shell's half and the screens' half are both built on. So far the store
-// holds the page's newest model and nothing else: the presses, the pages opened and the page's document going are to come.
+// the outcome its hooks hand back), ShellBridge, the root or the web view, and nothing here decides a rule of the
+// page's: the page says what stands in the list and what a row's value is, and does what a press asks.
+
+/// What the store asks of the screens that draw it (SettingsNavigationController). Every call comes on the main thread,
+/// after the store has changed.
+@MainActor
+protocol SettingsStage: AnyObject {
+    /// `path` changed: the stack follows it.
+    func pathChanged(animated: Bool)
+    /// A newer model, or none: the room, the titles.
+    func modelChanged()
+    /// The row's file is to be picked: `picked(_:_:)` answers.
+    func pickFile(for id: String)
+    /// Whatever field is being typed in lets go of the keys.
+    func endEditing()
+}
 
 /// The page's newest SettingsModel, the pages open over the list, and where the presses go. One per web view binding.
+///
+/// - **Models in order** (CoachHomeStore's rule): within a document only a newer rev replaces the model drawn; a model of
+///   another document replaces it whatever its rev.
+/// - **A press shows at once** (`press`): the wanted value stands in the row until the page refuses it, until it is lost,
+///   or until the first model after the page's answer, which decides. While an intent is out for a row, that row sends
+///   nothing more. One that never reached the page goes back, with one toast.
+/// - **The pages open** (`path`) are the store's: a row pushes one, UIKit's own ways back report here (`stackIs`), a
+///   model without the page takes it away, and a place the page asks for (`route`) is followed once. The page is told
+///   each time.
+/// - **A text saves once**, when its field is left whichever way, before anything else that is pressed at that moment,
+///   and only when it changed.
+/// - **The key** exists here only inside `press` and in the intent handed to `hooks.ask`; a half-typed one only in its
+///   field, which goes (a new `keyField`) when the list or the app is left. A typed text, the key and the words of a file
+///   to import are in no event, outcome, toast or `describe()`.
 @MainActor
 public final class SettingsStore: ObservableObject {
+    static let log = Logger(subsystem: "app.kt.trainer", category: "settings")
+
     /// What the store asks of its host.
     public struct Hooks {
         /// An intent for the page, and how it ended (unwired: nothing is linked).
@@ -29,47 +57,517 @@ public final class SettingsStore: ObservableObject {
     @Published public private(set) var path: [String] = []
     public var hooks = Hooks()
 
+    /// An intent out for a row, or answered and waiting for the model that decides.
+    struct Out: Equatable {
+        let seq: Int
+        /// The value the row shows meanwhile: "on"/"off", a choice's id, a text (nil: the model's).
+        let shown: String?
+        /// The row takes no other press until that model, as well as until the answer (a row that runs something).
+        let holds: Bool
+        /// A spinner stands in the row meanwhile (an import).
+        let spins: Bool
+        var answered = false
+    }
+
+    /// Where a screen is to scroll: `at` nil is its top.
+    struct Place: Equatable {
+        let seq: Int
+        let page: String?
+        let at: String?
+        let animated: Bool
+    }
+
+    /// The row VoiceOver is to go to.
+    struct Focus: Equatable {
+        let seq: Int
+        let id: String
+    }
+
+    @Published private(set) var out: [String: Out] = [:]
+    /// The import rows whose file is being read.
+    @Published private(set) var reading: Set<String> = []
+    /// The key field's generation (its view's identity): a new one is a new, empty field.
+    @Published private(set) var keyField = 0
+    @Published private(set) var place: Place?
+    @Published private(set) var focus: Focus?
+    /// Whether the key field holds text, as the field reports it (never the text).
+    private(set) var keyTyped = false
+    /// The row VoiceOver goes back to once the stack is still.
+    private var returning: String?
+    /// The row whose file picker is up.
+    private(set) var picking: String?
+
+    weak var stage: SettingsStage?
+
+    /// How long an answered press waits for the model that decides before the row goes back to the one it has (the page
+    /// sends one after every act; this is for a page that does not).
+    var settleSeconds: TimeInterval = 1.5
+    /// Reads a picked file, off the main thread (a test's own).
+    var readFile: @Sendable (URL) -> SettingsImport.Read = SettingsImport.read
+
+    /// What is typed in a `text` field and not yet handed over, and what the field held when it was entered, by row id.
+    private var drafts: [String: String] = [:]
+    private var bases: [String: String] = [:]
+    /// The text handed over last while its field kept the keys (the app went away): refused, it is not sent again.
+    private var handed: [String: String] = [:]
+    private(set) var editing: String?
+    /// A page that left the model while it was open, as it last was: it is drawn so until it has slid away.
+    private var gonePages: [String: SettingsModel.Page] = [:]
+    /// The last place followed, by document.
+    private var followed: (boot: String, n: Int)?
+    /// The row that opened the page's own sheet (`settings.open`).
+    private var opener: String?
+    private var seq = 0
+    /// Bumped by `tearDown`: an answer to an intent sent before it is ignored.
+    private var era = 0
+    private var lostSaid = false
+
+    /// What happened, for the log and the probe (the last 80 lines).
+    public private(set) var events: [String] = []
+    /// The last outcome of each intent sent, by intent name.
+    public private(set) var outcomes: [String: String] = [:]
+    /// The toasts the store asked for, the last 20.
+    public private(set) var toasts: [String] = []
+
+    static let notThrough = "That didn\u{2019}t go through \u{2014} try again"
+
     public init() {}
+
+    // MARK: Models
 
     /// A model the link accepted. Within a document only a newer rev replaces the one drawn (false: stale, ignored); a
     /// model of another document replaces it whatever its rev.
     @discardableResult
     public func apply(_ m: SettingsModel) -> Bool {
-        if let cur = model, cur.boot == m.boot, m.rev <= cur.rev { return false }
+        if let cur = model, cur.boot == m.boot, m.rev <= cur.rev {
+            note("model rev \(m.rev) ignored: not newer than rev \(cur.rev)")
+            return false
+        }
+        // the first model after an answer decides what its row shows
+        if out.contains(where: { $0.value.answered }) { out = out.filter { !$0.value.answered } }
+        for id in path where m.page(id) == nil {
+            if let page = model?.page(id) { gonePages[id] = page }
+        }
+        let hadKeyField = model.map(Self.hasKeyField) ?? false
         model = m
+        if hadKeyField, !Self.hasKeyField(m) { dropKey() }
+        note("model rev \(m.rev)\(m.skipped > 0 ? ", \(m.skipped) entries left out" : "")")
+        stage?.modelChanged()
+        follow(m)
+        let there = Array(path.prefix { m.page($0) != nil })
+        if there != path {
+            note("a page left the model: \(Self.word(there))")
+            go(there, animated: true)
+        }
         return true
     }
 
+    /// The place the page asks for, once per document and number.
+    private func follow(_ m: SettingsModel) {
+        guard let r = m.route else { return }
+        if let f = followed, f.boot == m.boot, r.n <= f.n { return }
+        followed = (m.boot, r.n)
+        let there = Array(r.path.prefix { m.page($0) != nil })
+        note("route \(r.n): \(Self.word(there))\(r.at.map { " at " + $0 } ?? "")")
+        if there != path { go(there, animated: false, tell: false) }
+        seq += 1
+        place = Place(seq: seq, page: there.last, at: r.at, animated: false)
+        tellPage()
+    }
+
     /// The page's document went (a reload, a WebContent restart). `keep` (Settings is native): the model stays drawn
-    /// until the next document's.
+    /// until the next document's, every value waiting and every intent out dropped; an answer still on its way gives its
+    /// toast and nothing else.
     public func documentGone(keep: Bool) {
-        if !keep { model = nil }
+        if !out.isEmpty { out = [:] }
+        if !reading.isEmpty { reading = [] }
+        opener = nil
+        note(keep ? "the page's document went: its model stays drawn" : "the page's document went: its model goes with it")
+        guard !keep else { return }
+        clear()
     }
 
-    /// The next document said hello and Settings is still its own: the presses reach it from here on.
-    public func linked() {}
+    /// The next document took Settings over: the page that is open is said again.
+    public func linked() {
+        if !path.isEmpty { tellPage() }
+    }
 
-    /// The owner went to another tab.
-    public func left() {}
-
-    /// The Settings tab was tapped while it was already selected.
-    public func retap() {}
-
-    /// A visit to one of the page's own sheets from Settings began (the page is on screen) or ended.
-    public func visit(_ on: Bool) {}
-
-    /// The owner pressed a row, or set its value.
-    public func press(_ id: String, value: String?) {}
-
-    /// The binding is going: the model and the open pages go with it.
+    /// The binding is going: the model and the open pages go with it, and an answer still on its way is ignored.
     public func tearDown() {
-        model = nil
-        path = []
+        era += 1
+        out = [:]
+        reading = []
+        opener = nil
+        clear()
+        note("torn down")
     }
 
-    /// What the probe reports: ids, counts and states, never a word typed, the key or the text of a file to import.
+    private func clear() {
+        drafts = [:]
+        bases = [:]
+        handed = [:]
+        editing = nil
+        gonePages = [:]
+        picking = nil
+        place = nil
+        focus = nil
+        returning = nil
+        dropKey()
+        model = nil
+        if !path.isEmpty {
+            path = []
+            stage?.pathChanged(animated: false)
+        }
+        stage?.modelChanged()
+    }
+
+    // MARK: Pages
+
+    /// A page to draw: the model's, or, while it slides away, the one that left it.
+    func page(_ id: String) -> SettingsModel.Page? { model?.page(id) ?? gonePages[id] }
+
+    /// UIKit's own way back (the back button, a swipe that finished, its long press menu) left these pages open.
+    func stackIs(_ now: [String]) {
+        guard now != path else { return }
+        let opened = path
+        set(now)
+        note("back to \(Self.word(now))")
+        tellPage()
+        if now.count < opened.count { focusRow(opening: opened[now.count], under: now.last) }
+    }
+
+    /// Opens the pages of `next`, the stack following.
+    private func go(_ next: [String], animated: Bool, tell: Bool = true) {
+        guard next != path else { return }
+        let was = path
+        set(next)
+        stage?.pathChanged(animated: animated)
+        if tell { tellPage() }
+        if next.count < was.count { focusRow(opening: was[next.count], under: next.last) } else { returning = nil }
+    }
+
+    /// Whatever was typed is saved first, and a half-typed key goes with the list.
+    private func set(_ next: [String]) {
+        saveTexts()
+        if path.isEmpty { dropKey() }
+        path = next
+    }
+
+    private func tellPage() { ask(.settingsPage(path: path)) }
+
+    /// VoiceOver goes back to the row that opened `page`.
+    private func focusRow(opening page: String, under: String?) {
+        let sections = under.map { self.page($0)?.sections ?? [] } ?? model?.sections ?? []
+        guard let row = sections.flatMap(\.rows).first(where: { $0.kind == .nav && $0.page == page }) else { return }
+        seq += 1
+        focus = Focus(seq: seq, id: row.id)
+        returning = row.id
+    }
+
+    /// A screen has come to rest: a move takes VoiceOver along to where UIKit likes it, so the row that opened the page
+    /// that went is said again once the move is over.
+    func landed() {
+        guard let id = returning else { return }
+        returning = nil
+        seq += 1
+        focus = Focus(seq: seq, id: id)
+    }
+
+    /// The Settings tab was tapped while it was already selected: back to the list, else to its top.
+    public func retap() {
+        if path.isEmpty {
+            seq += 1
+            place = Place(seq: seq, page: nil, at: nil, animated: true)
+        } else {
+            go([], animated: true)
+        }
+    }
+
+    /// A screen has scrolled where it was asked to.
+    func placed(_ p: Place) {
+        if place == p { place = nil }
+    }
+
+    // MARK: Leaving
+
+    /// The tab, the app or native Settings was left: what was typed is saved, a half-typed key goes.
+    public func left() {
+        saveTexts()
+        dropKey()
+    }
+
+    /// A visit to one of the page's own sheets began (the page is on screen: no field keeps the keys) or ended (VoiceOver
+    /// goes back to the row that opened it).
+    public func visit(_ on: Bool) {
+        let opened = out.keys.filter { model?.row($0)?.kind == .web }
+        for id in opened { out[id] = nil }
+        if on {
+            saveTexts()
+            stage?.endEditing()
+        } else if let id = opener {
+            opener = nil
+            seq += 1
+            focus = Focus(seq: seq, id: id)
+        }
+    }
+
+    // MARK: What a row shows
+
+    /// A spinner stands in the row, and it takes no press.
+    func isBusy(_ row: SettingsModel.Row) -> Bool {
+        row.busy || reading.contains(row.id) || out[row.id]?.spins == true
+    }
+
+    func isOn(_ row: SettingsModel.Row) -> Bool { out[row.id]?.shown.map { $0 == "on" } ?? row.on }
+
+    func chosen(_ row: SettingsModel.Row) -> String? { out[row.id]?.shown ?? row.chosen }
+
+    /// A `text` row's text while it is not typed in.
+    func text(_ row: SettingsModel.Row) -> String { out[row.id]?.shown ?? drafts[row.id] ?? row.value ?? "" }
+
+    // MARK: Presses
+
+    /// Exactly what the row's control does with `value` (the controls call this, and the probe): `nav` opens its page;
+    /// `web` the page's own sheet; `action` runs, or picks its file first (`value`, when there is one, is the text of the
+    /// file, which the probe hands over in the picker's place); `toggle` "on" or "off" (nil: the other one); `choice` its
+    /// choice's id; `text` a text typed and left; `secret` the key typed and its button pressed.
+    public func press(_ id: String, value: String?) {
+        // what was typed goes first, whatever comes of the press
+        saveTexts(but: id)
+        guard let row = model?.row(id) else { return note("press \(id): no such row") }
+        guard !isBusy(row), !row.disabled else { return note("press \(id): the row is \(row.disabled ? "disabled" : "busy")") }
+        if let o = out[id], !o.answered || o.holds { return note("press \(id): one is out") }
+        guard picking != id else { return note("press \(id): its picker is up") }
+        switch row.kind {
+        case .nav:
+            open(row)
+        case .web:
+            opener = id
+            send(.settingsOpen(id: id), for: id, holds: true)
+        case .action:
+            guard row.picker != nil else {
+                return send(.settingsAct(id: id, value: nil), for: id, holds: true)
+            }
+            if let value {
+                send(.settingsRestore(text: value), for: id, holds: true, spins: true)
+            } else {
+                picking = id
+                note("\(id): the file picker")
+                stage?.pickFile(for: id)
+            }
+        case .toggle:
+            let on = isOn(row)
+            let wanted = value ?? (on ? "off" : "on")
+            guard wanted == "on" || wanted == "off", (wanted == "on") != on else { return note("press \(id): nothing to change") }
+            send(.settingsAct(id: id, value: wanted), for: id, shown: wanted)
+        case .choice:
+            guard let value, row.choices.contains(where: { $0.id == value }), value != chosen(row) else {
+                return note("press \(id): nothing to change")
+            }
+            send(.settingsAct(id: id, value: value), for: id, shown: value)
+        case .text:
+            guard let value else { return }
+            typed(id, value)
+            saveText(id)
+        case .secret:
+            // the key goes into this intent and nowhere else
+            send(.settingsSetKey(secret: value ?? ""), for: id, holds: true)
+        case .info, .note, .log, .unknown:
+            note("press \(id): nothing to press")
+        }
+    }
+
+    /// The page `row` opens, over the screen the row stands on.
+    private func open(_ row: SettingsModel.Row) {
+        guard let model, let page = row.page, model.page(page) != nil else { return note("\(row.id): no page to open") }
+        let under: [String]
+        if model.sections.contains(where: { $0.rows.contains { $0.id == row.id } }) {
+            under = []
+        } else if let i = path.firstIndex(where: { id in model.page(id)?.sections.contains { $0.rows.contains { $0.id == row.id } } ?? false }) {
+            under = Array(path.prefix(through: i))
+        } else {
+            return note("\(row.id): its page is not open")
+        }
+        go(under + [page], animated: true)
+    }
+
+    /// Sends a row's intent and shows its value until the page's word.
+    private func send(_ intent: Intent, for id: String, shown: String? = nil, holds: Bool = false, spins: Bool = false) {
+        seq += 1
+        let n = seq
+        out[id] = Out(seq: n, shown: shown, holds: holds, spins: spins)
+        ask(intent, row: id) { [weak self] outcome in self?.answered(id, n, outcome) }
+    }
+
+    private func answered(_ id: String, _ n: Int, _ outcome: PageLink.Outcome) {
+        let current = out[id]?.seq == n
+        switch outcome {
+        case .answered(.done):
+            guard current else { return }
+            out[id]?.answered = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + settleSeconds) { [weak self] in
+                guard let self, self.out[id]?.seq == n else { return }
+                self.note("\(id): no model after the answer")
+                self.out[id] = nil
+            }
+        case .answered(.refused):
+            // the page has said why itself, where there was something to say
+            if current { out[id] = nil }
+            if opener == id { opener = nil }
+        case .answered(.failed), .documentGone, .notLinked:
+            if current { out[id] = nil }
+            if opener == id { opener = nil }
+            handed[id] = nil
+            lost()
+        }
+        // what was typed again while the first text was out
+        if editing != id, drafts[id] != nil { saveText(id) }
+    }
+
+    /// One toast for whatever was lost in this turn.
+    private func lost() {
+        guard !lostSaid else { return }
+        lostSaid = true
+        DispatchQueue.main.async { [weak self] in self?.lostSaid = false }
+        toast(Self.notThrough)
+    }
+
+    private func ask(_ intent: Intent, row: String? = nil, then: ((PageLink.Outcome) -> Void)? = nil) {
+        let name = intent.name, era = self.era
+        note(name + (row.map { " " + $0 } ?? "") + " sent")
+        hooks.ask(intent) { [weak self] outcome in
+            guard let self else { return }
+            guard era == self.era else { return self.note("\(name): answered after the store was torn down, ignored") }
+            self.outcomes[name] = outcome.word
+            self.note("\(name): \(outcome.word)")
+            then?(outcome)
+        }
+    }
+
+    // MARK: Texts
+
+    /// A `text` row's field took the keys.
+    func began(_ id: String) {
+        editing = id
+        handed[id] = nil
+        bases[id] = model?.row(id).map(text) ?? ""
+    }
+
+    /// What the field holds now.
+    func typed(_ id: String, _ text: String) {
+        if bases[id] == nil { bases[id] = model?.row(id).map(self.text) ?? "" }
+        drafts[id] = text
+    }
+
+    /// The field was left.
+    func ended(_ id: String) {
+        if editing == id { editing = nil }
+        saveText(id)
+        handed[id] = nil
+    }
+
+    /// Every text typed and not yet handed over, but the one `press` is about to hand over itself.
+    private func saveTexts(but id: String? = nil) {
+        for typed in drafts.keys.sorted() where typed != id { saveText(typed) }
+    }
+
+    /// Hands a text over once, and only when it changed. One that is still out keeps the new words until its answer.
+    private func saveText(_ id: String) {
+        guard let typed = drafts[id] else { return }
+        if let o = out[id], !o.answered { return }
+        let row = model?.row(id)
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let was = out[id]?.shown ?? row?.value ?? bases[id] ?? ""
+        // a field still typed in keeps its words: what it holds then is compared again when it is left
+        if editing != id {
+            drafts[id] = nil
+            bases[id] = nil
+        }
+        guard text != was.trimmingCharacters(in: .whitespacesAndNewlines), text != handed[id] else {
+            // spaces alone changed, or the page has refused it: the field goes back to what is saved
+            if text != typed { objectWillChange.send() }
+            return
+        }
+        if editing == id { handed[id] = text }
+        send(.settingsAct(id: id, value: text), for: id, shown: text)
+    }
+
+    // MARK: The key
+
+    /// The key field says whether it holds text.
+    func keyTyped(_ on: Bool) {
+        guard on != keyTyped else { return }
+        keyTyped = on
+        note(on ? "the key field holds text" : "the key field is empty")
+    }
+
+    private func dropKey() {
+        guard model.map(Self.hasKeyField) ?? false || keyTyped else { return }
+        keyField += 1
+        if keyTyped { note("the key field went with what it held") }
+        keyTyped = false
+    }
+
+    private static func hasKeyField(_ m: SettingsModel) -> Bool {
+        (m.sections + m.pages.flatMap(\.sections)).contains { $0.rows.contains { $0.kind == .secret } }
+    }
+
+    // MARK: A file
+
+    /// The picker ended: the file, or nil when the owner thought better of it.
+    func picked(_ id: String, _ url: URL?) {
+        guard picking == id else { return }
+        picking = nil
+        guard let url else { return note("\(id): no file") }
+        reading.insert(id)
+        let era = self.era, read = readFile
+        Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { read(url) }.value
+            guard let self, era == self.era, self.reading.remove(id) != nil else { return }
+            switch result {
+            case .text(let text):
+                self.send(.settingsRestore(text: text), for: id, holds: true, spins: true)
+            case .tooLarge, .unreadable:
+                self.note("\(id): \(result == .tooLarge ? "the file is too large" : "the file is no text")")
+                self.toast(result == .tooLarge ? SettingsImport.tooLarge : SettingsImport.invalid)
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    private func toast(_ text: String) {
+        toasts.append(text)
+        if toasts.count > 20 { toasts.removeFirst(toasts.count - 20) }
+        hooks.toast(ToastRequest(text: text, style: "err", undo: nil))
+    }
+
+    private static func word(_ path: [String]) -> String { path.isEmpty ? "the list" : path.joined(separator: " > ") }
+
+    private func note(_ line: String) {
+        events.append(line)
+        if events.count > 80 { events.removeFirst(events.count - 80) }
+        Self.log.info("settings: \(line, privacy: .public)")
+    }
+
+    /// What the probe reports: ids, kinds and states, never a word typed, the key or the text of a file to import (a
+    /// `text` row says only that it is typed in, and the owner's own words stand in no field here).
     public func describe() -> [String: Any] {
-        ["rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "path": path]
+        let sections = path.last.map { page($0)?.sections ?? [] } ?? model?.sections ?? []
+        let rows: [[String: Any]] = sections.flatMap(\.rows).map { row in
+            var o: [String: Any] = ["id": row.id, "kind": row.kind.name]
+            if row.kind == .toggle { o["on"] = isOn(row) }
+            if row.kind == .choice { o["chosen"] = chosen(row) ?? NSNull() }
+            if isBusy(row) { o["busy"] = true }
+            if row.disabled { o["disabled"] = true }
+            if out[row.id] != nil { o["out"] = true }
+            return o
+        }
+        return [
+            "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "path": path, "rows": rows,
+            "editing": editing ?? NSNull(), "picking": picking ?? NSNull(), "keyField": keyTyped ? "typed" : "empty",
+            "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)),
+        ]
     }
 }
 #endif
