@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-3"/>
+<meta name="build" content="20261222-4"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4907,7 +4907,8 @@ function _showStorageBreakdown(){
   var st=_storageBytes();
   showToast('Training data '+_fmtMB(st.data)+' · Chat '+_fmtMB(st.chat)+' · Page cache '+_fmtMB(st.cache));
 }
-function exportData() {
+// done (native Settings' row): called once the export has ended, well or not.
+function exportData(done) {
   var data = buildBackupJSON();
   var FS = isNativeIOS() ? _plug('Filesystem') : null;
   if(FS && FS.writeFile){
@@ -4921,7 +4922,8 @@ function exportData() {
         if(TS && TS.saveToICloud) Promise.resolve(TS.saveToICloud({name:name, content:_sanitizeForICloud(payload)})).catch(function(){});   // App Review 5.1.3, privacy policy: no Health HR or calories in iCloud
         render();
       })
-      .catch(function(e){ showToast('Export failed \u2014 '+((e&&e.message)||'could not write the file'),'err'); });
+      .catch(function(e){ showToast('Export failed \u2014 '+((e&&e.message)||'could not write the file'),'err'); })
+      .then(function(){ if(typeof done==='function') done(); });
     return;
   }
   var blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
@@ -4933,6 +4935,7 @@ function exportData() {
   lsSet('kt_last_export', Date.now());
   showToast('Backup downloaded');
   render();
+  if(typeof done==='function') done();
 }
 
 // ── Backup nudge ──────────────────────────────────────────────────────────────
@@ -5081,25 +5084,30 @@ function importData() {
     var file = e.target.files[0]; if (!file) return;
     var reader = new FileReader();
     reader.onload = function(ev) {
-      var data;
-      try { data = JSON.parse(ev.target.result); }
-      catch(err) { showToast('Import failed — invalid file','err'); return; }
-      var known = BACKUP_KEYS.concat(RAW_STRING_KEYS).filter(function(k){ return data[k] !== undefined; });
-      if (!known.length) { showToast('Import failed — not a Fitness Programmer backup','err'); return; }
-      var sess = (data.kt_sessions || []).length;
-      var runs = (data.kt_runs || []).length;
-      var m = data._manifest && typeof data._manifest==='object' ? data._manifest : null;
-      // The local day, like the file's name (the UTC day said "Oct 4" for a Saturday evening backup).
-      var exS = m && m.exportedAt ? String(m.exportedAt) : '', exAt = exS.length > 10 ? new Date(exS) : null;
-      var origin = exS ? ' Exported '+fmtDate(exAt && !isNaN(exAt.getTime()) ? _ymdLocal(exAt) : exS.slice(0,10))+(m.build?' · build '+m.build:'')+'.' : '';
-      _ktConfirm({title:'Restore this backup?',
-        body:sess+' sessions and '+runs+' runs will replace the data currently on this phone.'+origin+' You can undo this from Settings for 7 days.',
-        confirmLabel:'Restore', confirmStyle:'var(--accent)',
-        onConfirm:function(){ _applyImportedData(data); }});
+      _importText(ev.target.result);
     };
     reader.readAsText(file);
   };
   inp.click();
+}
+// A backup file's text, the web picker's or the iPhone's: checked, asked about, then put in.
+function _importText(text){
+  var data;
+  try { data = JSON.parse(text); }
+  catch(err) { showToast('Import failed — invalid file','err'); return; }
+  if (!data || typeof data !== 'object') data = {};   // valid JSON that is no backup (null) says so
+  var known = BACKUP_KEYS.concat(RAW_STRING_KEYS).filter(function(k){ return data[k] !== undefined; });
+  if (!known.length) { showToast('Import failed — not a Fitness Programmer backup','err'); return; }
+  var sess = (data.kt_sessions || []).length;
+  var runs = (data.kt_runs || []).length;
+  var m = data._manifest && typeof data._manifest==='object' ? data._manifest : null;
+  // The local day, like the file's name (the UTC day said "Oct 4" for a Saturday evening backup).
+  var exS = m && m.exportedAt ? String(m.exportedAt) : '', exAt = exS.length > 10 ? new Date(exS) : null;
+  var origin = exS ? ' Exported '+fmtDate(exAt && !isNaN(exAt.getTime()) ? _ymdLocal(exAt) : exS.slice(0,10))+(m.build?' · build '+m.build:'')+'.' : '';
+  _ktConfirm({title:'Restore this backup?',
+    body:sess+' sessions and '+runs+' runs will replace the data currently on this phone.'+origin+' You can undo this from Settings for 7 days.',
+    confirmLabel:'Restore', confirmStyle:'var(--accent)',
+    onConfirm:function(){ _applyImportedData(data); }});
 }
 // Keys whose value must be an Array / a plain object — a corrupt or
 // hand-edited backup used to be applied verbatim and brick every render
@@ -6987,7 +6995,10 @@ function openUserNameEdit(){
 }
 function commitUserNameEdit(ev){
   var el = ev && ev.target;
-  var v = el ? String(el.value||'').trim() : '';
+  _saveUserName(el ? String(el.value||'').trim() : '');
+}
+// The first name as given ('' clears it): the web field's and native Settings'.
+function _saveUserName(v){
   if(v) localStorage.setItem('kt_user_name', v);
   else localStorage.removeItem('kt_user_name');
   settingsNameEdit = false;
@@ -9684,6 +9695,7 @@ function resumeRunnerDraft(){
 // Generic bottom-sheet confirmation — replaces all native confirm() dialogs.
 // opts: { title, body?, confirmLabel?, confirmStyle?, onConfirm }
 function _ktConfirm(opts){
+  opts=_setAsked(opts);   // asked by a row of native Settings: that row waits for the answer
   if(_fpConfirm(opts)) return;   // a native screen is up: the shell asks (FPScreens confirm answers)
   var sid='_ktcs_'+(Date.now()%99999);
   var el=document.createElement('div');
@@ -22652,6 +22664,153 @@ function _setPage(path){
   _setPath=path.slice(); _setRoute=null;
   return {ok:true};
 }
+// ── What a tap does ──
+// The rows that ask first. The shell shows one question at a time and a second takes the first's place without a word to
+// the page, so while one is open the others are busy too.
+var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1};
+function _setAsking(){ for(var k in _setBusy) if(_setBusy[k].ask) return true; return false; }
+// {same: the value is already stored, run: the work (done: called at the end of a slow row's), slow: 1}, or null.
+function _setDo(id, v){
+  var m, d;
+  if((m=/^tabs\.([a-z]+)$/.exec(id))){
+    var tab=null; _LOG_TAB_GROUPS.forEach(function(g){ g.tabs.forEach(function(t){ if(t.toLowerCase()===m[1]) tab=t; }); });
+    return tab && {same:function(){ return (getLogTabs().indexOf(tab)>=0)===(v==='on'); }, run:function(){ toggleLogTab(tab); }};
+  }
+  if((m=/^day\.([a-z]{3})\.(pick|name|autoname)(?:\.([a-z0-9]+))?$/.exec(id))){
+    d=DOW_NAMES.map(function(n){ return n.toLowerCase(); }).indexOf(m[1]); if(d<0) return null;
+    if(m[2]==='pick') return {same:function(){ return getWeekPlan()[d].type===v; }, run:function(){ setWeekPlanDay(d, v); }};
+    var slot=LIFT_TYPES[LIFT_KEYS.indexOf(m[3])]; if(!slot || !getCustomRoutine()) return null;
+    var name=function(){ return m[2]==='name' ? v : _autoDayLabel(slot); };
+    return {same:function(){
+      var clean=_cleanDayLabel(name()), had=_cleanDayLabel(_dayNames()[slot]);
+      return m[2]==='autoname' && !clean || (_isStockName(slot, clean) ? !had : clean===had);
+    }, run:function(){ setDayName(slot, name()); }};
+  }
+  switch(id){
+    case 'name.first': d=_graphemes(String(v).trim()).slice(0,32).join('').trim();
+      return {same:function(){ return d===(localStorage.getItem('kt_user_name')||'').trim(); }, run:function(){ _saveUserName(d); }};
+    case 'programme.new': return {run:function(){ startNewProgramme(); }};
+    case 'programme.restore': return {run:function(){ restoreRoutineBackup(); }};
+    case 'workout.weight': return {same:function(){ return _uW()===v; }, run:function(){ setUnitW(v); }};
+    case 'workout.distance': return {same:function(){ return _uD()===v; }, run:function(){ setUnitD(v); }};
+    case 'workout.textsize': return {same:function(){ return (localStorage.getItem('kt_dyn_type')!=='0')===(v==='on'); }, run:function(){ toggleDynType(); }};
+    case 'workout.reminder': return {slow:v==='on', same:function(){ return (localStorage.getItem('kt_notif_daily')==='1')===(v==='on'); }, run:function(done){ toggleDailyReminder(done); }};
+    case 'coach.removekey': return {run:function(){ clearApiKey(); }};
+    case 'coach.clearchat': return {run:function(){ _confirmClearChat(); }};
+    case 'coach.usage.reset': return {run:function(){ resetCoachUsage(); }};
+    case 'data.export': return {slow:1, run:function(done){ exportData(done); }};
+    case 'data.backupnow': return {slow:1, run:function(done){ runAutoBackupNow(done); }};
+    case 'data.undorestore': return {run:function(){ _undoLastRestore(); }};
+    case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
+    case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
+    case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+  }
+  return null;
+}
+var _setQ=null;   // the row whose work runs now: a question it asks is its own (_setAsked)
+// A row's work, on the next task: the model first when the row is busy, the work, and the model at the end whatever
+// happened. A row that asked is at work until its question is answered yes and done, answered no, or gone.
+function _setRun(id, run, b){
+  if(b) _setBusy[id]=b;
+  setTimeout(function(){
+    var q={id:id, asked:false, opts:null}, wait=false;
+    if(b) _setPush();
+    _setQ=q;
+    try{ wait=run()===true; }
+    catch(e){ wait=false; _setFailed(id, e); }
+    _setQ=null;
+    if(q.asked) _setWatch(q);
+    else if(!wait) _setEnd(id);
+  }, 0);
+}
+function _setEnd(id){ delete _setBusy[id]; try{ _setPush(); }catch(e){} }
+// The log names the row and the kind of error, never its message: that could quote a key, a name or a backup.
+function _setFailed(id, e){
+  var kind=(e && e.name) || 'error';
+  _trapErr('settings: '+id+' failed ('+kind+')');
+  if(/quota/i.test(kind)) showToast('Couldn\'t save \u2014 storage full. Export your data.','err');
+}
+// _ktConfirm passes its options through here. For a row of native Settings the yes also ends the row's wait.
+function _setAsked(opts){
+  var q=_setQ, o={}, k; if(!q || !opts) return opts;
+  for(k in opts) o[k]=opts[k];
+  o.onConfirm=function(){
+    try{ if(opts.onConfirm) opts.onConfirm(); }
+    catch(e){ _setFailed(q.id, e); }
+    finally{ q.over=true; _setEnd(q.id); }
+  };
+  q.asked=true; q.opts=o;
+  return o;
+}
+// No, a tap beside it, another question in its place, another tab: none of them reaches the row, so it looks. Twice
+// gone in a row, since a yes leaves the list just before it acts.
+function _setWatch(q){
+  var el=null, all=document.querySelectorAll('.kt-close-sheet'), gone=0, t;
+  if(!_setConfirmId(q.opts)) el=all[all.length-1]||null;
+  t=setInterval(function(){
+    if(q.over){ clearInterval(t); return; }
+    var open=el ? document.body.contains(el) : currentTab==='settings' && !!_fp.shown.settings && _setConfirmId(q.opts, true);
+    gone=open ? 0 : gone+1;
+    if(gone<2) return;
+    clearInterval(t); q.over=true; _setEnd(q.id);
+  }, 60);
+}
+// The shell's question holding these options, or ''; last: only while it is the newest (the one on screen).
+function _setConfirmId(opts, last){
+  var ids=Object.keys(_fp.confirms), i=ids.length;
+  while(i--){ if(_fp.confirms[ids[i]]===opts) return ids[i]; if(last) return ''; }
+  return '';
+}
+function _setAct(id, value){
+  if(!_fpStr(id) || (value!=null && !_fpStr(value))) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  var r=_setRow(_settingsModel(0), id), kind=r ? r.kind : '';
+  if(!r && /^day\.[a-z]{3}\.name\.[a-z0-9]+$/.test(id)) kind='text';   // the day holds another type since the name was typed
+  if(!kind || (r && (r.disabled || r.picker)) || !/^(action|toggle|choice|text)$/.test(kind)) return _setNo('stale');
+  if(currentTab!=='settings' && kind!=='text') return _setNo('stale');
+  if(kind==='toggle' ? value!=='on' && value!=='off' : kind!=='action' && value==null) return _setNo('bad-args');
+  if(kind==='choice' && !r.choices.some(function(c){ return c.id===value; })) return _setNo('stale');
+  var ask=!!_SET_ASKS[id], d=_setDo(id, value);
+  if(!d) return _setNo('stale');
+  if(_setBusy[id] || (ask && _setAsking())) return _setNo('busy');
+  var b=ask ? {ask:true} : d.slow && !(d.same && d.same()) ? {on:value==='on'} : null;
+  if(b && id==='data.backupnow') b.row=_setTry(_setBackupLine, null);
+  _setRun(id, function(){
+    if(d.same && d.same()) return false;
+    if(!b || ask) { d.run(); return false; }
+    var over=false;
+    d.run(function(){ if(over) return; over=true; _setEnd(id); });
+    return true;
+  }, b);
+  return {ok:true};
+}
+// Today's web sheet or screen behind a row.
+function _setOpen(id){
+  if(!_fpStr(id)) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  var r=_setRow(_settingsModel(0), id), open=_setOpener(id);
+  if(!r || r.kind!=='web' || r.disabled || !open || currentTab!=='settings') return _setNo('stale');
+  if(_setBusy[id]) return _setNo('busy');
+  _setRun(id, function(){ open(); return false; }, null);
+  return {ok:true};
+}
+function _setKey(secret){
+  if(!_fpStr(secret)) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  if(getApiKey() || _setBusy['coach.setkey']) return _setNo('stale');
+  var k=secret.trim();
+  if(_keyRefused(k)) return _setNo('invalid');
+  _setRun('coach.setkey', function(){ _keyTake(k); return false; }, {});
+  return {ok:true};
+}
+// A backup file's text, picked on the iPhone: read and asked about as the web's own picker does.
+function _setRestore(text){
+  if(!_fpStr(text)) return _setNo('bad-args');
+  if(!_fp.shown.settings) return _setNo('off');
+  if(_setAsking()) return _setNo('busy');
+  _setRun('data.import', function(){ _importText(text); return false; }, {ask:true});
+  return {ok:true};
+}
 function renderCoach(){
   getWkData();   // clamps currentWeek to the programme, as this paint always has (the chat header's WK reads it)
   // The native Coach tab (tabs mode): its hub, connect screen and chat are the shell's, so an element stands in #screen
@@ -23643,9 +23802,17 @@ function clearErrorLog(){
 }
 function saveApiKeyFromSettings(){
   var el=document.getElementById('settingsApiKeyInput');
-  if(!el||!el.value.trim()){showToast('Enter a key first');return;}
-  var k=el.value.trim();
-  if(!k.startsWith('sk-ant-')){showToast(_KEY_BAD,'err');return;}
+  var k=el?el.value.trim():'';
+  if(_keyRefused(k)) return;
+  _keyTake(k);
+}
+// Settings' key field, the web's and the iPhone's: true once a refusal has been said; the save.
+function _keyRefused(k){
+  if(!k){showToast('Enter a key first');return true;}
+  if(!k.startsWith('sk-ant-')){showToast(_KEY_BAD,'err');return true;}
+  return false;
+}
+function _keyTake(k){
   setApiKey(k);
   showToast('API key saved');
   _pingApiKey(k);
@@ -25604,7 +25771,8 @@ function cancelRestNotification(){
 }
 // Training-day reminders for the next 28 days at the user's hour — ids 9101..9128, rescheduled whenever
 // the plan changes so rest days and already-logged days never fire.
-function toggleDailyReminder(){
+// done (native Settings' row): called once it is settled, the iPhone's own question included.
+function toggleDailyReminder(done){
   if(localStorage.getItem('kt_notif_daily')==='1'){
     localStorage.setItem('kt_notif_daily','0');
     // Explicit cancel here — _syncReminders no longer touches the
@@ -25613,11 +25781,13 @@ function toggleDailyReminder(){
     if(LNoff){ var offIds=[]; for(var oi=0;oi<REMINDER_DAYS;oi++) offIds.push({id:9101+oi});
       LNoff.cancel({notifications:offIds}).catch(function(){}); }
     render();
+    if(typeof done==='function') done();
   } else {
     _notifPermission(function(ok){
-      if(!ok){ showToast('Enable notifications for Fitness Programmer in iOS Settings'); render(); return; }
+      if(!ok){ showToast('Enable notifications for Fitness Programmer in iOS Settings'); render(); if(typeof done==='function') done(); return; }
       localStorage.setItem('kt_notif_daily','1');
       _syncReminders(); showToast('Reminders on \u2014 '+_fmtHour(_reminderHour())+' on training days'); render();
+      if(typeof done==='function') done();
     });
   }
 }
@@ -27944,17 +28114,20 @@ function _backupToICloud(payload, dow){
       }
     }).catch(function(){});
 }
-function runAutoBackupNow(){
+// done (native Settings' row): called once the backup has ended, well or not.
+function runAutoBackupNow(done){
+  var end=function(){ if(typeof done==='function') done(); };
   var FS=_plug('Filesystem');
-  if(!FS){ showToast('Available in the iOS app'); return; }
+  if(!FS){ showToast('Available in the iOS app'); end(); return; }
   localStorage.removeItem('kt_last_autobackup');
   localStorage.removeItem('kt_last_autobackup_hash');
   // Toast on the RESULT — the old success toast fired before (and regardless
   // of) the write, so a failed write still read 'Backed up'.
   var pr=_autoBackupIfDue();
-  if(!pr || typeof pr.then!=='function'){ showToast('Backup failed — use Export session log','err'); return; }
+  if(!pr || typeof pr.then!=='function'){ showToast('Backup failed — use Export session log','err'); end(); return; }
   pr.then(function(){ showToast('Backed up to Files → Supero'); render(); })
-    .catch(function(){ showToast('Backup failed — use Export session log','err'); render(); });
+    .catch(function(){ showToast('Backup failed — use Export session log','err'); render(); })
+    .then(end);
 }
 
 // Deep links (the widget's "Start →" is trovo://start; the share extension opens the app with trovo://share). Warm

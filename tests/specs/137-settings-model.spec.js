@@ -643,3 +643,362 @@ serial('parity: every web row has its place, every place its web row, and what i
     } finally { await app.close(); }
   }
 });
+
+
+// ── What a tap does ──
+// Each act is run on one phone and today's web row pressed on another in the same state: what is stored, what is said
+// and what is asked must be the same. Left out of the comparison: the visit's own stamps and logs.
+const act1 = (app, id, value) => ev(app, (a) => _setAct(a.id, a.value), { id, value });
+const idle = (app) => app.page.waitForFunction(() => { for (const k in _setBusy) return false; return true; }, null, { timeout: 5000 });
+const beat = (app, ms) => app.page.waitForTimeout(ms || 60);
+const OWN = /^(kt_last_open|kt_wch_log|kt_native_settings_off|fp_.*)$/;
+const keep = async (app) => {
+  const o = await ev(app, () => { const x = {}; for (let i = 0; i < localStorage.length; i++) x[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return x; });
+  Object.keys(o).forEach((k) => { if (OWN.test(k)) delete o[k]; else o[k] = o[k].replace(/\b1[6-9]\d{11}\b/g, '<ms>'); });
+  return o;
+};
+const changed = (a, b) => { const o = {}; new Set(Object.keys(a).concat(Object.keys(b))).forEach((k) => { if (a[k] !== b[k]) o[k] = b[k] === undefined ? null : b[k]; }); return o; };
+// The question up now, wherever it stands (the shell's or the web's sheet): {title, body, button}, or null.
+const question = (app) => ev(app, () => {
+  const ids = Object.keys(_fp.confirms), c = ids.length ? _fp.confirms[ids[ids.length - 1]] : null;
+  if (c) return { title: c.title, body: c.body || '', button: c.confirmLabel || 'Confirm', danger: !/accent/.test(c.confirmStyle || '') };
+  const all = document.querySelectorAll('.kt-close-sheet'), el = all[all.length - 1]; if (!el) return null;
+  const s = el.querySelector('.kt-close-sheet-sub'), b = el.querySelectorAll('.kt-close-sheet-btn');
+  return { title: el.querySelector('.kt-close-sheet-ttl').textContent, body: s ? s.textContent : '', button: b[1].textContent.trim(), danger: !/--accent\)/.test(b[1].style.background) };
+});
+const reply = (app, yes) => ev(app, (yes) => {
+  const ids = Object.keys(_fp.confirms);
+  if (ids.length) return FPScreens.call('confirm', { id: ids[ids.length - 1], yes });
+  const all = document.querySelectorAll('.kt-close-sheet'), b = all[all.length - 1].querySelectorAll('.kt-close-sheet-btn'); b[yes ? 1 : 0].click();
+}, yes);
+const said = (app) => ev(app, () => __said.splice(0));
+const press = (app, sel) => ev(app, (sel) => { const el = document.querySelector('#screen ' + sel); if (!el) throw new Error('no web row ' + sel); el.click(); }, sel);
+const on = (h) => '[onclick="' + h.replace(/"/g, '\\"') + '"]';
+const FS = (o) => "P.Filesystem = { mkdir: function () { return Promise.resolve(); }, writeFile: function (a) { (window.__files = window.__files || []).push(a.path); " +
+  (o === 'hold' ? 'return new Promise(function (r, x) { window.__write = r; window.__fail = x; });' : o === 'fail' ? "return window.__full ? Promise.reject(new Error('disk full')) : Promise.resolve({});" : 'return Promise.resolve({});') + ' } };';
+// How the iPhone answers about notifications: now, and when it is asked.
+const LN = (now, then) => "P.LocalNotifications.checkPermissions = function () { return Promise.resolve({ display: '" + now + "' }); }; P.LocalNotifications.requestPermissions = function () { window.__prompted = (window.__prompted || 0) + 1; return " +
+  (then === 'hold' ? 'new Promise(function (r) { window.__allow = function (d) { r({ display: d }); }; })' : "Promise.resolve({ display: '" + then + "' })") + '; };';
+const LOADS = S.programme((r) => { r.weeks.forEach((w) => { w.push[0].weight = 132.27735731092655; }); });   // 60 kg
+
+// id, value: the act. web: what the owner presses today. says, asks: typed from the table. keys: what is written.
+const ACTS = [
+  { id: 'name.first', value: '  Robin ', state: 'everyday', web: (app) => ev(app, () => { openUserNameEdit(); const i = document.getElementById('kt-name-input'); i.value = '  Robin '; commitUserNameEdit({ target: i }); }), says: [['Name updated', '']], keys: { kt_user_name: 'Robin' } },
+  { id: 'name.first', value: '   ', state: 'everyday', web: (app) => ev(app, () => { openUserNameEdit(); const i = document.getElementById('kt-name-input'); i.value = ' '; commitUserNameEdit({ target: i }); }), says: [['Name cleared', '']], keys: { kt_user_name: null } },
+  { id: 'workout.weight', value: 'kg', state: 'everyday', web: (app) => press(app, on("setUnitW('kg')")), says: [], keys: ['kt_prs', 'kt_unit_w'] },
+  { id: 'workout.weight', value: 'lb', state: 'kg-miles-lime', seed: { kt_routine: LOADS }, web: (app) => press(app, on("setUnitW('lb')")), says: [['Programme loads moved onto lb plates', 'undo']], keys: ['kt_prs', 'kt_routine', 'kt_unit_regrid', 'kt_unit_w'] },
+  { id: 'workout.distance', value: 'mi', state: 'everyday', web: (app) => press(app, on("setUnitD('mi')")), says: [], keys: { kt_unit_d: 'mi' } },
+  { id: 'workout.textsize', value: 'off', state: 'everyday', web: (app) => press(app, on('toggleDynType()')), says: [], keys: { kt_dyn_type: '0' } },
+  { id: 'workout.textsize', value: 'on', state: 'kg-miles-lime', web: (app) => press(app, on('toggleDynType()')), says: [], keys: { kt_dyn_type: '1' } },
+  { id: 'workout.reminder', value: 'off', state: 'everyday', web: (app) => press(app, on('toggleDailyReminder()')), says: [], keys: { kt_notif_daily: '0' } },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Reminders on — 18:00 on training days', '']], keys: { kt_notif_daily: '1' } },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Rest alerts are off — allow notifications for Fitness Programmer in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', '']], keys: {} },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('prompt', 'granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Reminders on — 18:00 on training days', '']], keys: { kt_notif_daily: '1', kt_notif_asked: '1' } },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('prompt', 'denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Rest alerts stay off — change it any time in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', '']], keys: { kt_notif_asked: '1' } },
+  { id: 'coach.usage.reset', state: 'everyday', web: (app) => press(app, on('resetCoachUsage()')), says: [], keys: { kt_coach_usage: null } },
+  { id: 'coach.removekey', state: 'everyday', web: (app) => press(app, on('clearApiKeyFromSettings()')), says: [['Key removed', '']], keys: { kt_apikey: null },
+    asks: { title: 'Disconnect API key?', body: "You'll need to re-enter it to use the Coach again. Chat history and logged data are kept.", button: 'Disconnect', danger: true } },
+  { id: 'coach.clearchat', state: 'everyday', seed: { kt_coach_msgs: '[{"role":"user","content":"hi"}]' }, web: (app) => press(app, on('_confirmClearChat()')), says: [['Chat history cleared', '']], keys: { kt_coach_msgs: null },
+    asks: { title: 'Clear chat history?', body: 'Your routine, sessions, and all logged data are kept.', button: 'Clear', danger: true } },
+  { id: 'programme.new', state: 'everyday', web: (app) => press(app, on('startNewProgramme()')), says: [['Programme archived. Ask the Coach to build your new one', '']], tab: 'coach', some: ['kt_routine', 'kt_routine_archive', 'kt_routine_backup'],
+    asks: { title: 'Start a new programme?', button: 'Archive & start fresh', danger: true } },   // its body is the owner's to choose (table, list 3)
+  { id: 'programme.restore', state: 'everyday', web: (app) => press(app, on('restoreRoutineBackup()')), says: [['Previous programme restored', '']], some: ['kt_routine', 'kt_routine_backup'],
+    asks: { title: 'Restore previous programme?', body: 'Your current one is set aside: restoring again brings it back.', button: 'Restore', danger: false } },
+  { id: 'programme.restore', state: 'empty-backup', web: (app) => press(app, on('restoreRoutineBackup()')), says: [['Previous programme restored', '']], some: ['kt_routine'],
+    asks: { title: 'Restore previous programme?', body: '', button: 'Restore', danger: false } },
+  { id: 'data.undorestore', state: 'undo-and-warnings', web: (app) => press(app, on('_undoLastRestore()')), says: [['Restored 2 data items', '']], some: ['kt_sessions', 'kt_runs', 'kt_pre_restore'],
+    asks: { title: 'Undo the last restore?', body: 'Brings back 3 sessions and 1 run from ' + SAY(D(-1)) + ', replacing what the restore put here.', button: 'Undo restore', danger: false } },
+  { id: 'data.export', state: 'everyday', more: FS(), web: (app) => press(app, on('exportData()')), says: [['Saved to Files › On My iPhone › Supero › supero-backup-' + TODAY + '.json', '']], some: ['kt_last_export'], files: 1 },
+  { id: 'data.export', state: 'everyday', more: FS('fail'), web: (app) => press(app, on('exportData()')), says: [['Export failed — disk full', 'err']], keys: {} },
+  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS(), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backed up to Files → Supero', '']], some: ['kt_last_autobackup'] },
+  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS('fail'), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backup failed — use Export session log', 'err']], some: ['kt_last_autobackup'] },
+  { id: 'rest.pick', value: '180', state: 'everyday', web: (app) => press(app, on('event.stopPropagation();setRestDefault(180);render();')), says: [], keys: { kt_rest_default: '180' } },
+  { id: 'theme.pick', value: 'dark', state: 'everyday', web: (app) => ev(app, () => { openThemeSheet(); document.querySelector('[onclick="applyTheme(\'dark\')"]').click(); }), says: [], keys: { kt_theme: 'dark' } },
+  { id: 'tabs.golf', value: 'on', state: 'everyday', web: (app) => ev(app, () => { openLogTabsEditor(); document.querySelector('[onclick="toggleLogTab(\'Golf\')"]').click(); }), says: [], keys: { kt_log_tabs: '["run","body","Golf"]' } },
+  { id: 'tabs.run', value: 'off', state: 'everyday', web: (app) => ev(app, () => { openLogTabsEditor(); document.querySelector('[onclick="toggleLogTab(\'run\')"]').click(); }), says: [], keys: { kt_log_tabs: '["body"]' } },
+  { id: 'tabs.golf', value: 'on', state: 'schedule', web: (app) => ev(app, () => { openLogTabsEditor(); document.querySelector('[onclick="toggleLogTab(\'Golf\')"]').click(); }), says: [['Up to 3 tabs — remove one first', '']], keys: {} },
+  { id: 'day.tue.pick', value: 'Pull', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); document.querySelector('[onclick="setWeekPlanDay(1,\'Pull\')"]').click(); }), says: [], some: ['kt_routine', 'kt_routine_backup', 'kt_routine_backup_scope'] },
+  { id: 'day.tue.name.legs2', value: 'Glutes', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'Glutes'; i.dispatchEvent(new Event('change')); }), says: [], some: ['kt_routine', 'kt_routine_backup'] },
+  { id: 'day.mon.name.push', value: 'Push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); const i = document.getElementById('kt-dayname-input'); i.value = 'Push'; i.dispatchEvent(new Event('change')); }), says: [], some: ['kt_routine'] },
+  { id: 'day.tue.name.legs2', value: 'Golf', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'Golf'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — that is a sport', 'err']], keys: {} },
+  { id: 'day.tue.name.legs2', value: 'chest + back', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'chest + back'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — another day is already called that', 'err']], keys: {} },
+  { id: 'day.mon.autoname.push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); document.querySelector('.kt-sched-editor [onclick^="setDayName"]').click(); }), says: [], some: ['kt_routine'] },
+];
+for (let i = 0; i < ACTS.length; i++) {
+  const a = ACTS[i];
+  serial('act ' + (i + 1) + ': ' + a.id + (a.value !== undefined ? ' = ' + JSON.stringify(a.value) : '') + ' (' + a.state + ')', async () => {
+    const go = async (web) => {
+      const app = await open(a.state, { seed: a.seed, more: a.more, shell: web ? WEBSHELL : SHELL, binary: !web });
+      try {
+        if (web) await ev(app, () => { _fp.shown.settings = false; render(); });
+        if (a.more && /Filesystem/.test(a.more)) {   // the day's own backup, a moment after the first paint, is not the tap's
+          await beat(app, 1000);
+          await ev(app, (last) => { window.__full = true; localStorage.setItem('kt_last_autobackup', last); }, D(-5));
+        }
+        await ev(app, () => { __said.length = 0; window.__files = []; });
+        const was = await keep(app);
+        if (web) await a.web(app);
+        else {
+          const r = await act1(app, a.id, a.value);
+          assert(same(r, { ok: true }), 'the answer: ' + show(r));
+        }
+        await beat(app);
+        const q = await question(app);
+        if (a.asks) {
+          assert(q, (web ? 'web' : 'native') + ': no question');
+          Object.keys(a.asks).forEach((k) => assert(q[k] === a.asks[k], (web ? 'web' : 'native') + ' asks ' + JSON.stringify(q)));
+          assert(same(changed(was, await keep(app)), {}), 'something was written before the answer');
+          if (!web) {
+            assert((await ev(app, (id) => _setRow(_settingsModel(1), id), a.id)).busy === true, 'the row is busy while its question is open');
+            assert((await act1(app, a.id, a.value)).error === 'busy', 'a second press');
+          }
+          await reply(app, true);
+          await beat(app, 120);
+        } else assert(!q, 'a question nobody expected: ' + show(q));
+        if (!web) await idle(app); else await beat(app, 80);
+        const out = { wrote: changed(was, await keep(app)), said: await said(app), tab: await ev(app, () => currentTab), files: await ev(app, () => __files.length) };
+        if (!web) await keyless(app, a.id);
+        return out;
+      } finally { await app.close(); }
+    };
+    const mine = await go(false), web = await go(true);
+    assert(same(mine.said, a.says), 'said ' + show(mine.said) + ', want ' + show(a.says));
+    assert(same(mine, web), 'the web row does otherwise:\n      native ' + show(mine).slice(0, 900) + '\n      web    ' + show(web).slice(0, 900));
+    if (a.keys && !Array.isArray(a.keys)) assert(same(mine.wrote, a.keys), 'wrote ' + show(mine.wrote).slice(0, 600) + ', want ' + show(a.keys));
+    if (Array.isArray(a.keys)) assert(same(Object.keys(mine.wrote).sort(), a.keys), 'wrote ' + Object.keys(mine.wrote));
+    if (a.some) a.some.forEach((k) => assert(k in mine.wrote, 'did not write ' + k + ', only ' + Object.keys(mine.wrote)));
+    assert(mine.tab === (a.tab || 'settings'), 'the tab after it: ' + mine.tab);
+  });
+}
+
+serial('an equal value: ok, and nothing written, said or drawn, no undo point', async () => {
+  await withState('schedule', async (app) => {
+    const same0 = [['name.first', ' Mary Ann '], ['workout.weight', 'lb'], ['workout.distance', 'km'], ['workout.textsize', 'on'], ['workout.reminder', 'off'], ['rest.pick', '90'], ['theme.pick', 'heavyweight'],
+      ['tabs.golf', 'off'], ['tabs.run', 'on'], ['day.mon.pick', 'Push'], ['day.mon.name.push', 'Chest + Back'], ['day.tue.name.legs2', ''], ['day.tue.name.legs2', 'Legs B'], ['day.wed.name.arms', 'arms'], ['native.switch', 'on']];
+    const was = await keep(app);
+    await ev(app, () => { window.__drawn = 0; const r = window.render; window.render = function () { __drawn++; return r.apply(this, arguments); }; });
+    for (const [id, v] of same0) {
+      const r = await act1(app, id, v); await beat(app, 20);
+      assert(same(r, { ok: true }), id + ': ' + show(r));
+      const w = changed(was, await keep(app)), s = await said(app), n = await ev(app, () => __drawn);
+      assert(same(w, {}) && !s.length && !n, id + ' = ' + v + ' wrote ' + show(w).slice(0, 200) + ', said ' + show(s) + ', drew ' + n);
+    }
+    assert(await ev(app, () => localStorage.getItem('kt_routine_backup')) === null, 'no undo point');
+  });
+});
+
+serial('refusals: off, bad-args, stale; a day\'s name after its type changed; off the tab only words still land', async () => {
+  await withState('schedule', async (app) => {
+    const r = await ev(app, () => {
+      const e = (x) => (x.ok ? 'ok' : x.error), out = {};
+      _fp.shown.settings = false;
+      out.off = [_setAct('workout.weight', 'kg'), _setOpen('about.how'), _setPage([]), _setKey('sk-ant-x'), _setRestore('{}')].map(e);
+      out.early = [_setAct(3), _setAct('workout.weight', 4), _setOpen(null), _setKey(), _setRestore({}), _setPage('rest')].map(e);
+      _fp.shown.settings = true;
+      out.args = [_setAct('workout.textsize', 'yes'), _setAct('workout.textsize'), _setAct('workout.weight'), _setAct('name.first')].map(e);
+      out.stale = [_setAct('nope'), _setAct('programme.restore'), _setAct('workout.weight', 'st'), _setAct('data.import'), _setAct('about.how'), _setAct('coach.key'), _setAct('coach.setkey', 'x'), _setAct('data.note'), _setAct('programme.schedule'),
+        _setAct('day.mon.pick', 'Chess'), _setAct('day.mon.autoname.pull'), _setAct('day.xyz.name.push', 'A'), _setAct('day.mon.name.nope', 'A'), _setOpen('nope'), _setOpen('programme.new'), _setOpen('programme.history'), _setOpen('about.theme'), _setKey('sk-ant-x')].map(e);
+      currentTab = 'log';
+      out.away = [_setAct('workout.weight', 'kg'), _setAct('programme.new'), _setOpen('about.how'), _setAct('name.first', 'Mary Ann')].map(e);
+      currentTab = 'settings';
+      return out;
+    });
+    assert(r.off.every((x) => x === 'off'), 'not handed over: ' + r.off);
+    assert(r.early.every((x) => x === 'bad-args'), 'wrong types come first: ' + r.early);
+    assert(r.args.every((x) => x === 'bad-args'), 'a switch that is neither, a value missing: ' + r.args);
+    assert(r.stale.every((x) => x === 'stale'), 'not offered now: ' + r.stale);
+    assert(r.away.join() === 'stale,stale,stale,ok', 'another tab: ' + r.away);
+    await beat(app);
+    // typed for Legs B on Tuesday, then Tuesday became Pull: the name is still Legs B's
+    assert((await act1(app, 'day.tue.pick', 'Pull')).ok, 'the pick'); await beat(app);
+    assert((await act1(app, 'day.tue.name.legs2', 'Glutes')).ok, 'the name'); await beat(app);
+    const names = await ev(app, () => lsGet('kt_routine').dayNames);
+    assert(same(names, { Push: 'Chest + Back', Legs2: 'Glutes' }), 'the names: ' + show(names));
+    // 24 characters of a day's name, 32 of the owner's, whole ones
+    const fam = '\u{1F469}\u200D\u{1F467}';
+    assert((await act1(app, 'name.first', fam.repeat(40))).ok, 'a long name'); await beat(app);
+    assert(await ev(app, () => localStorage.getItem('kt_user_name')) === fam.repeat(32), 'cut at 32 whole characters');
+  });
+});
+
+serial('a pick of the day already there takes no undo point, a new one takes one a visit', async () => {
+  await withState('schedule', async (app) => {
+    const back = () => ev(app, () => { const b = localStorage.getItem('kt_routine_backup'); return b ? JSON.parse(b).weeks[5].weekPlan.join() : null; });
+    await act1(app, 'day.fri.pick', 'Run'); await beat(app);
+    assert(await back() === null, 'the same day type');
+    await act1(app, 'day.fri.pick', 'Rest'); await beat(app);
+    await act1(app, 'day.sat.pick', 'Run'); await beat(app);
+    assert(await back() === 'Push,Legs2,Arms,Cycling,Run,Rest,Zumba', 'the visit began here: ' + await back());
+  });
+});
+
+serial('a question ended by no, by another tab, by another question or by the shell: its row is free again, one question at a time', async () => {
+  for (const native of [false, true]) {
+    await withState('everyday', async (app) => {
+      const what = native ? 'asked by the iPhone' : 'asked by the page';
+      if (native) await ev(app, () => { window._fpCovered = () => true; });
+      const busy = () => ev(app, () => Object.keys(_setBusy).join());
+      const was = await keep(app);
+      await act1(app, 'coach.removekey'); await beat(app);
+      assert(await busy() === 'coach.removekey' && (await question(app)).title === 'Disconnect API key?', what + ': open');
+      const others = await ev(app, () => ['programme.new', 'programme.restore', 'coach.clearchat'].map((x) => _setAct(x).error).concat(_setRestore('{}').error, _setAct('workout.distance', 'km').ok));
+      assert(others.join() === 'busy,busy,busy,busy,true', what + ': the other questions wait, a plain row does not: ' + others);
+      await beat(app, 200);
+      assert(await busy() === 'coach.removekey', what + ': still open, still busy');
+      await reply(app, false); await beat(app, 250);
+      assert(await busy() === '' && same(changed(was, await keep(app)), {}), what + ': no');
+      await act1(app, 'coach.clearchat'); await beat(app);
+      if (native) {
+        await ev(app, () => { _fpConfirm({ title: 'Another?', confirmLabel: 'Yes', onConfirm() {} }); });
+        await beat(app, 250);
+        assert(await busy() === '', 'another question took its place');
+        await act1(app, 'coach.removekey'); await beat(app);
+        assert(await busy() === 'coach.removekey', 'asked again');
+        await ev(app, () => { currentTab = 'log'; }); await beat(app, 250);
+        assert(await busy() === '', 'the owner went to another tab: the shell closed it');
+        await ev(app, () => { currentTab = 'settings'; });
+      } else {
+        await ev(app, () => { document.querySelector('.kt-close-sheet').click(); }); await beat(app, 250);
+        assert(await busy() === '', 'a tap beside it');
+      }
+      assert((await act1(app, 'coach.removekey')).ok, what + ': free again');
+    });
+  }
+  await withState('schedule', async (app) => {   // nothing to restore: said, not asked, not busy
+    await ev(app, () => { lsSet('kt_routine_backup', lsGet('kt_routine')); });
+    const r = await ev(app, () => { const x = _setAct('programme.restore'); lsDel('kt_routine_backup'); return x; }); await beat(app);
+    assert(r.ok && same(await said(app), [['No previous programme saved', '']]) && await ev(app, () => !Object.keys(_setBusy).length), 'the backup went in between');
+  });
+});
+
+const FILE = (o) => JSON.stringify(Object.assign({ kt_sessions: [{ id: 1, date: D(-3), type: 'Push', exercises: [] }, { id: 2, date: D(-2), type: 'Pull', exercises: [] }], kt_runs: [{ id: 3, date: D(-1), dist: 5, time: '25:00' }], _manifest: { exportedAt: D(-4), build: '20260101-1' } }, o));
+serial('import: not JSON, no backup, the question, no, yes, busy meanwhile, as the web\'s own picker', async () => {
+  await withState('everyday', async (app) => {
+    const give = (t) => ev(app, (t) => _setRestore(t), t);
+    const was = await keep(app);
+    for (const [text, says] of [['not json', 'Import failed — invalid file'], ['{"a":1}', 'Import failed — not a Fitness Programmer backup'], ['null', 'Import failed — not a Fitness Programmer backup'], ['7', 'Import failed — not a Fitness Programmer backup']]) {
+      assert((await give(text)).ok, 'answered first'); await beat(app);
+      assert(same(await said(app), [[says, 'err']]) && !(await question(app)) && await ev(app, () => !Object.keys(_setBusy).length), text);
+    }
+    assert((await give(FILE())).ok, 'answered first');
+    assert((await give(FILE())).error === 'busy', 'a second file while the first is read');
+    await beat(app);
+    const q = { title: 'Restore this backup?', body: '2 sessions and 1 runs will replace the data currently on this phone. Exported ' + SAY(D(-4)) + ' · build 20260101-1. You can undo this from Settings for 7 days.', button: 'Restore', danger: false };
+    assert(same(await question(app), q), 'asks ' + show(await question(app)));
+    assert((await give(FILE())).error === 'busy' && (await ev(app, () => _setRow(_settingsModel(1), 'data.import').busy)) === true, 'while the question is open');
+    await reply(app, false); await beat(app, 250);
+    assert(same(changed(was, await keep(app)), {}), 'no: nothing changed');
+    assert((await give(FILE())).ok, 'again'); await beat(app);
+    await reply(app, true); await beat(app, 120); await idle(app);
+    assert(same(await said(app), [['Restored 2 data items', '']]), 'said');
+    const mine = await keep(app);
+    const web = await open('everyday', { shell: WEBSHELL, binary: false });
+    try {
+      const [fc] = await Promise.all([web.page.waitForEvent('filechooser', { timeout: 10000 }), press(web, on('importData()'))]);
+      await fc.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(FILE()) });
+      await web.page.waitForFunction(() => document.querySelector('.kt-close-sheet'));
+      assert(same(await question(web), q), 'the web asks ' + show(await question(web)));
+      await reply(web, true); await beat(web, 120);
+      const d = changed(mine, await keep(web));
+      assert(same(d, {}), 'the web\'s restore leaves other data: ' + show(d).slice(0, 600));
+    } finally { await web.close(); }
+    const undo = await ev(app, () => _setRow(_settingsModel(1), 'data.undorestore'));
+    assert(undo && undo.sub === 'Brings back what was here on ' + SAY(TODAY), 'the row to undo it: ' + show(undo));
+  });
+});
+
+serial('slow rows: busy from the answer to the end, the model sent at both; the backup line stands meanwhile; the switch shows what was asked for', async () => {
+  await withState('undo-and-warnings', async (app) => {
+    await ev(app, () => { window.__sent = []; window._setPush = () => { const r = {}; ['data.backup', 'data.backupnow', 'data.export', 'workout.reminder', 'coach.usage'].forEach((id) => { const x = _setRow(_settingsModel(1), id); r[id] = x && [x.busy === true, x.on, x.value]; }); __sent.push(r); }; });
+    const take = () => ev(app, () => __sent.splice(0));
+    await beat(app, 1000); await ev(app, () => { __said.length = 0; localStorage.setItem('kt_last_autobackup', addDays(todayISO(), -5)); window.__write = null; });
+    assert((await act1(app, 'data.backupnow')).ok, 'answered at once');
+    assert((await act1(app, 'data.backupnow')).error === 'busy', 'a second press');
+    await beat(app);
+    let s = await take();
+    assert(s.length === 1 && s[0]['data.backupnow'][0] === true && s[0]['data.backup'][2] === 'Last · ' + SAY(D(-5)), 'busy, and the last date still stands: ' + show(s));
+    await ev(app, () => { __write({}); }); await beat(app, 20); await ev(app, () => { __write({}); }); await idle(app);
+    s = await take();
+    assert(s.length === 1 && s[0]['data.backupnow'][0] === false && !s[0]['data.backup'][2], 'the end: ' + show(s));
+    assert((await act1(app, 'data.export')).ok, 'export'); await beat(app);
+    assert((await take())[0]['data.export'][0] === true, 'export is busy');
+    await ev(app, () => { __fail({}); }); await idle(app);
+    assert(same(await said(app), [['Backed up to Files → Supero', ''], ['Export failed — could not write the file', 'err']]) && (await take()).pop()['data.export'][0] === false, 'export ended');
+    await act1(app, 'coach.usage.reset'); await beat(app);
+    s = await take();
+    assert(s.length === 1 && s[0]['coach.usage'] === null, 'a quick row sends the model once, after its work: ' + show(s));
+    await act1(app, 'workout.distance', 'km'); await beat(app);
+    assert((await take()).length === 1, 'an equal value sends it too');
+  }, { more: FS('hold') });
+  await withState('kg-miles-lime', async (app) => {
+    const rem = () => ev(app, () => _setRow(_settingsModel(1), 'workout.reminder'));
+    await act1(app, 'workout.reminder', 'on'); await beat(app);
+    let r = await rem();
+    assert(r.on === true && r.busy === true && / on training days$/.test(r.sub) && await ev(app, () => localStorage.getItem('kt_notif_daily')) === '0', 'while the iPhone asks: ' + show(r));
+    assert((await act1(app, 'workout.reminder', 'off')).error === 'busy', 'busy meanwhile');
+    await ev(app, () => { __allow('denied'); }); await idle(app);
+    r = await rem();
+    assert(r.on === false && !r.busy && r.sub === 'Off, rest timer alerts always on', 'refused: back to off: ' + show(r));
+  }, { more: LN('prompt', 'hold') });
+});
+
+serial('a row whose work throws: the row is free, the model goes, the log names the row and never the words', async () => {
+  await withState('empty', async (app) => {
+    const canary = 'sk-ant-api03-CANARY-7f3a';
+    const r = await ev(app, async (canary) => {
+      const out = {}; window.__n = 0; window._setPush = () => { __n++; };
+      window._pingApiKey = () => { throw new Error('bad header ' + canary); };
+      out.empty = _setKey('  '); out.bad = _setKey('hello ' + canary); out.said = __said.splice(0);
+      out.key = _setKey('  ' + canary + '\n'); out.twice = _setKey(canary);
+      await new Promise((r) => setTimeout(r, 60));
+      out.saved = localStorage.getItem('kt_apikey') === canary; out.said2 = __said.splice(0); out.again = _setKey(canary);
+      out.log = localStorage.getItem('kt_err_log'); out.n = __n; out.busy = Object.keys(_setBusy);
+      const m = _nativeJSON(_settingsModel(1)); out.leak = m.indexOf('CANARY') >= 0 || String(out.log).indexOf('CANARY') >= 0;
+      return out;
+    }, canary);
+    assert(r.empty.error === 'invalid' && r.bad.error === 'invalid' && same(r.said, [['Enter a key first', ''], ['Invalid key — Anthropic keys start with sk-ant-', 'err']]), 'refused with a word: ' + show([r.empty, r.bad, r.said]));
+    assert(r.key.ok && r.twice.error === 'stale' && r.saved && r.again.error === 'stale' && same(r.said2, [['API key saved', '']]), 'saved once: ' + show(r));
+    assert(/settings: coach\.setkey failed \(Error\)/.test(r.log) && !r.leak && !r.busy.length && r.n >= 1, 'the throw: ' + show(r));
+    await ev(app, () => { localStorage.removeItem('kt_err_log'); const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k) { if (k === 'kt_unit_d') { const e = new Error('full of ' + 'words'); e.name = 'QuotaExceededError'; throw e; } return set.apply(this, arguments); }; });
+    assert((await act1(app, 'workout.distance', 'mi')).ok, 'answered'); await beat(app);
+    const full = await ev(app, () => ({ said: __said.splice(0), log: localStorage.getItem('kt_err_log'), d: _setRow(_settingsModel(1), 'workout.distance').chosen, busy: Object.keys(_setBusy).length }));
+    assert(same(full.said, [["Couldn't save — storage full. Export your data.", 'err']]) && !/words/.test(full.log) && full.d === 'km' && !full.busy, 'a full phone: ' + show(full));
+  });
+});
+
+serial('the switch of native Settings: this iPhone only, at once', async () => {
+  await withState('everyday', async (app) => {
+    const k = () => ev(app, () => localStorage.getItem('kt_native_settings_off'));
+    await act1(app, 'native.switch', 'off'); await beat(app);
+    assert(await k() === '1' && same(await said(app), [['Native Settings off', '']]), 'off');
+    await ev(app, () => { _fp.shown.settings = true; });
+    await act1(app, 'native.switch', 'on'); await beat(app);
+    assert(await k() === null && same(await said(app), [['Native Settings on', '']]), 'on again');
+  });
+});
+
+serial('a visit: each web row opens the screen it opens today', async () => {
+  const OPENS = [['programme.routines', 'openRoutines()'], ['programme.history', 'openRoutineArchiveModal()'], ['programme.library', 'openExLib()'], ['coach.profile', 'openProfileSheet()'], ['data.health', 'openHealthSettings()'], ['about.how', 'openWorkflow()'],
+    ['about.privacy', 'openPrivacy()'], ['about.copy', 'openStorageSheet()'], ['about.coach', 'openNativeChatSheet()'], ['about.bar', 'openNativeTabsSheet()'], ['about.errors', 'openErrorLogSheet()']];
+  // what stands over the page now: the sheets by id, else How it works or the privacy page
+  const over = (app) => ev(app, () => {
+    const up = [...document.body.children].filter((e) => e.id && /overlay|modal|sheet/i.test(e.id + ' ' + e.className) && getComputedStyle(e).display !== 'none').map((e) => e.id);
+    ['wf-view', 'pp-view'].forEach((id) => { const e = document.getElementById(id); if (e && getComputedStyle(e).display !== 'none') up.push(id); });
+    return up.sort().join();
+  });
+  const clear = (app) => ev(app, () => { ['wf-view', 'pp-view'].forEach((id) => { document.getElementById(id).style.display = 'none'; }); [...document.body.children].forEach((e) => { if (e.id && /overlay|modal|sheet/i.test(e.id + ' ' + e.className) && !/wf-view|pp-view/.test(e.id)) e.remove(); }); document.body.style.overflow = ''; });
+  const got = {}, want = {};
+  await withState('everyday', async (app) => {
+    const base = await over(app); assert(base === '', 'nothing over the page at first: ' + base);
+    for (const [id] of OPENS) { const r = await ev(app, (id) => _setOpen(id), id); assert(r.ok, id + ': ' + show(r)); await beat(app); got[id] = await over(app); await clear(app); }
+  });
+  const app = await open('everyday', { shell: WEBSHELL, binary: false });
+  try { for (const [id, h] of OPENS) { await press(app, on(h)); await beat(app); want[id] = await over(app); await clear(app); } } finally { await app.close(); }
+  OPENS.forEach(([id]) => assert(got[id] && got[id] === want[id], id + ' opens ' + got[id] + ', the web ' + want[id]));
+  await withState('schedule', async (app) => {
+    assert((await ev(app, () => _setOpen('day.wed.build.arms'))).ok, 'Build it'); await beat(app);
+    assert(await over(app) === 'buildDayOverlay', 'Build it opens ' + await over(app));
+    assert((await ev(app, () => _setOpen('day.mon.build.push'))).error === 'stale', 'not for a day with exercises');
+  });
+  await withState('empty', async (app) => { assert((await ev(app, () => _setOpen('programme.routines'))).ok, 'Routines'); await beat(app); assert(await over(app), 'without a programme it opens the week ladder\'s empty screen'); });
+});
