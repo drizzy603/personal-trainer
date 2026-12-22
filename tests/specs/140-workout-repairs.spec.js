@@ -185,7 +185,7 @@ serial('3: an earlier set corrected above the record set takes the record; a fir
 
 // ── 4. The rest names what comes next ────────────────────────────────────────
 const NATIVE_TIMER = `Capacitor.Plugins.TrovoTimer = { startTimer: (o) => { (window.__lock = window.__lock || []).push(o); return Promise.resolve(); }, endTimer: () => { window.__ended = (window.__ended || 0) + 1; return Promise.resolve(); } };`;
-const next = (p) => p.evaluate(() => { const c = document.querySelector('#runner-root .kt-r-card[onclick]').textContent; const l = (window.__lock || []).slice(-1)[0]; return { card: (c.match(/UP NEXT.*$/) || [''])[0].trim(), lock: l && [l.exerciseName, l.nextSet, l.totalSets, l.detail] }; });
+const next = (p) => p.evaluate(() => { const c = (document.querySelector('#runner-root .kt-r-card[onclick] .kt-rest-next') || {}).textContent || ''; const l = (window.__lock || []).slice(-1)[0]; return { card: (c.match(/UP NEXT.*$/) || [''])[0].trim(), lock: l && [l.exerciseName, l.nextSet, l.totalSets, l.detail] }; });
 serial('4: in a superset the rest names the partner that comes, as the Lock Screen does', () => using({ native: true, init: NATIVE_TIMER, seed: plan([lift('Bench Press', 4, 8, 185, { ss: true }), lift('Barbell Row', 4, 10, 135), RAISE()]) }, async (app, p) => {
   await app.start(); await app.log(1);
   eq(await app.face(), ['LOGGING', 'Barbell Row'], 'the first half hands over with no rest');
