@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-51"/>
+<meta name="build" content="20261222-52"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2810,7 +2810,7 @@ function setDayName(slot, name){
     if(!_isStockName(slot, clean)) names[slot]=clean; else delete names[slot];
     if(Object.keys(names).length) cr.dayNames=names; else delete cr.dayNames;
     return JSON.stringify(cr.dayNames||null)!==was ? 1 : 0;   // the name it already has changes nothing
-  }, {noRender:true, scope:'name:'+Date.now()});
+  }, {noRender:true, scope:'name:'+slot});   // one restore point a day's name a visit (switchTab closes it): a name saved half typed, then whole, is one change
   if(typeof _scheduleNativeSync==='function') _scheduleNativeSync();   // the wrist and widget show the name
   render();
 }
@@ -5140,10 +5140,12 @@ function _importText(text){
 // (e.g. kt_sessions as a string throws in .filter on the next paint, and
 // since it persisted, the app stayed broken across reloads).
 var _BACKUP_ARRAY_KEYS = ['kt_sessions','kt_runs','kt_sports','kt_bw','kt_measurements','kt_custom_ex','kt_skips','kt_coach_msgs','kt_hk_imported','kt_routine_archive','kt_log_tabs'];
+// The arrays of records: an entry that is no object is left out (one null in kt_sessions and Log never drew again).
+var _BACKUP_RECORD_KEYS = ['kt_sessions','kt_runs','kt_sports','kt_bw','kt_measurements','kt_custom_ex','kt_skips','kt_coach_msgs','kt_routine_archive'];
 var _BACKUP_OBJECT_KEYS = ['kt_weights','kt_prs','kt_routine','kt_routine_backup','kt_milestones','kt_sport_fields','kt_ex_notes','kt_streak_days'];
 function _backupValueOk(k, v){
   if(_BACKUP_ARRAY_KEYS.indexOf(k) !== -1) return Array.isArray(v);
-  if(_BACKUP_OBJECT_KEYS.indexOf(k) !== -1) return v && typeof v === 'object' && !Array.isArray(v);
+  if(_BACKUP_OBJECT_KEYS.indexOf(k) !== -1) return v && typeof v === 'object' && !Array.isArray(v) && (!/^kt_routine/.test(k) || Array.isArray(v.weeks));
   return true;
 }
 function _applyImportedData(data, opts) {
@@ -5165,7 +5167,7 @@ function _applyImportedData(data, opts) {
   }
   var _before={}, _touch=BACKUP_KEYS.concat(RAW_STRING_KEYS, ['kt_hk_last_sync','kt_week_monday']);
   _touch.forEach(function(k){ try{ _before[k]=localStorage.getItem(k); }catch(e){} });
-  var _failed=false;
+  var _failed=false, _damaged=false, _theme=currentTheme;
   var _rollback=function(){
     // Free first, then put back, and read each key back. Putting keys back in list order failed
     // whenever one needed the room a later key still held (kt_sessions before the backup's longer
@@ -5181,19 +5183,25 @@ function _applyImportedData(data, opts) {
     if(!bad.length && _snapRaw){ try{ if(_prevSnap==null) localStorage.removeItem('kt_pre_restore'); else localStorage.setItem('kt_pre_restore', _prevSnap); }catch(e){} }
     _logsVersion++; _todayActMemo=null;
     currentWeek=parseInt(localStorage.getItem('kt_week'))||currentWeek;
+    if(_damaged){ loadCoachHistory(); if(currentTheme!==_theme) applyTheme(_theme); }
     var what=opts.undo?'Undo':'Restore';
-    showToast(!bad.length ? what+' stopped \u2014 the phone ran out of space. Nothing was changed. Free some space and try again.'
+    showToast(!bad.length ? what+(_damaged ? ' stopped \u2014 the backup is damaged. Nothing was changed.' : ' stopped \u2014 the phone ran out of space. Nothing was changed. Free some space and try again.')
       : what+' stopped \u2014 the phone ran out of space before everything could be put back. Free some space, then tap Undo last restore in Settings \u203a Data'+(opts.undo?' again.':' to bring back what was here.'),'err');
     render();
     return false;
   };
+  // Whatever the file holds, a throw on the way is a restore that stopped: everything goes back (it used to end there, with
+  // half of it in and not a word).
+  try{
   var count = 0, dropped = [];
   BACKUP_KEYS.forEach(function(k){
     if (_failed) return;
     if (data[k] !== undefined) {
       if (k === 'kt_prs' && Array.isArray(data[k])) return;   // derived from sessions; _syncPRCache rebuilds it below
       if (!_backupValueOk(k, data[k])) { dropped.push(k); return; }
-      if (!lsSet(k, data[k])) { _failed=true; return; }
+      var val=data[k];
+      if (_BACKUP_RECORD_KEYS.indexOf(k) >= 0) { val=val.filter(function(x){ return x && typeof x === 'object'; }); if (val.length < data[k].length) dropped.push(k); }
+      if (!lsSet(k, val)) { _failed=true; return; }
       count++;
     } else {
       // The restore dialog promises a REPLACE — keys the backup doesn't
@@ -5219,9 +5227,6 @@ function _applyImportedData(data, opts) {
     else if (k === 'kt_run_goal' || k === 'kt_user_name' || k === 'kt_final_since' || k === 'kt_routine_backup_scope') localStorage.removeItem(k);
   });
   if (_failed) return _rollback();
-  if (dropped.length) {
-    showToast('Skipped corrupt entries: ' + dropped.join(', '));
-  }
   // Backups from before Health-import dedup was exported carry no
   // kt_hk_imported. Keeping this device's newer dedup set would make Apple
   // Health re-import silently skip the runs this restore just rolled back.
@@ -5262,8 +5267,13 @@ function _applyImportedData(data, opts) {
   var importedTheme = localStorage.getItem('kt_theme');
   applyTheme(THEMES[importedTheme]?importedTheme:'heavyweight');
   render();
-  showToast('Restored '+count+' data items');
+  showToast('Restored '+count+' data items'+(dropped.length ? '. Damaged entries were left out: '+dropped.map(_fpKeyName).join(', ') : ''));
   return true;
+  }catch(e){
+    _damaged=true;
+    _trapErr((opts.undo?'undo of a restore':'restore')+' stopped ('+((e && e.name) || 'error')+')');   // never the message: it could quote the file
+    return _rollback();
+  }
 }
 
 // ── Apple Health import (Capacitor / iOS shell only) ─────────────────────────
@@ -6218,7 +6228,7 @@ function _switchTabLocal(tab) {
   if(tab !== 'log'){ runLogConfirmed=null; sportLogConfirmed=null; bwLogConfirmed=null; todaySparkEx=null; }
   // Each Settings visit is its own undo point for the schedule editor, as each Routines visit is
   // (openRoutines): Restore previous programme undid two visits' schedule changes as one.
-  if(tab==='settings' && currentTab!=='settings' && _routineScope==='cadence') _routineScope=null;
+  if(tab==='settings' && currentTab!=='settings' && /^(cadence$|name:)/.test(_routineScope||'')) _routineScope=null;
   currentTab = tab;
   _fpUnderSync();   // before this tab is drawn: see-through under native Settings, the ordinary page anywhere else
   // The Coach tab opens on the hub (342bfd9), except over a reply still in flight: coming back to
@@ -22746,7 +22756,9 @@ function _setGo(path, at){ if(_fpSetWanted()) _setRouteTo(path, at); }
 function _setPush(){ if(_fp.shown.settings) _fpPushModel('settings', true); }
 // Something the rows show changed without a render (an answer that came late, a backup done, a new error).
 function _setSoon(){ if(_fp.shown.settings && currentTab==='settings') _fpModelsSoon(); }
-function _setNo(why){ return {ok:false, error:why}; }
+// A row that is gone meanwhile (its week ran out, with no render since) goes from the iPhone too: by signature, so nothing
+// is sent when the list there is the right one.
+function _setNo(why){ if(why==='stale') _setSoon(); return {ok:false, error:why}; }
 // Where the iPhone stands: the pages open on the list. It answers a route, so the route is done.
 function _setPage(path){
   if(!Array.isArray(path) || !path.every(_fpStr)) return _setNo('bad-args');
@@ -23880,11 +23892,13 @@ function copyErrorLog(){
     ta.value=txt;
     ta.setAttribute('readonly','');
     ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0;';
-    document.body.appendChild(ta);
+    // in its own sheet: over native Settings everything else in <body> is unseen (html.fp-under), and an unseen field
+    // takes no focus, so nothing was selected and nothing copied
+    (document.getElementById('errLogOverlay')||document.body).appendChild(ta);
     ta.focus();
     ta.setSelectionRange(0, ta.value.length);
     ok=document.execCommand('copy');
-    document.body.removeChild(ta);
+    ta.remove();
   }catch(e){ ok=false; }
   if(ok){ showToast('Error log copied'); return; }
   if(navigator.clipboard && navigator.clipboard.writeText){

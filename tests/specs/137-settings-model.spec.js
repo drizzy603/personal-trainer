@@ -984,6 +984,32 @@ serial('the edges of the rules: the backup orange past 3 days, storage past 4 MB
   });
 });
 
+serial('a day\'s name saved half typed (the app was left) and then whole is one restore point a visit; a row that is gone goes from the iPhone at the first press', async () => {
+  await withState('schedule', async (app) => {
+    const r = await ev(app, async () => {
+      const w = (ms) => new Promise((d) => setTimeout(d, ms)), names = (k) => (JSON.parse(localStorage.getItem(k) || '{}').dayNames || {}).Push, out = {};
+      out.was = names('kt_routine');
+      _setAct('day.mon.name.push', 'Che'); await w(30); _setAct('day.mon.name.push', 'Chest day'); await w(30);
+      out.now = names('kt_routine'); out.back = names('kt_routine_backup');
+      switchTab('log'); await w(30); switchTab('settings'); await w(30);
+      _setAct('day.mon.name.push', 'Bench day'); await w(30); out.next = names('kt_routine_backup');
+      return out;
+    });
+    assert(same(r, { was: 'Chest + Back', now: 'Chest day', back: 'Chest + Back', next: 'Chest day' }), 'Restore previous brings back ' + show(r));
+  });
+  await withState('undo-and-warnings', async (app) => {
+    const r = await ev(app, async () => {
+      const w = (ms) => new Promise((d) => setTimeout(d, ms)), has = () => __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings').map((c) => !!_setRow(JSON.parse(c[1].json), 'data.undorestore')).pop();
+      await w(80); const out = { first: has() }, s = JSON.parse(localStorage.getItem('kt_pre_restore'));
+      s.at = Date.now() - 7 * 86400000 - 1000; localStorage.setItem('kt_pre_restore', JSON.stringify(s));
+      const n = __fpShell.calls.length; out.said = (await FPScreens.call('settings.act', { id: 'data.undorestore' })).error; await w(120); out.after = has();
+      const k = __fpShell.calls.length; out.again = _setOpen('no.such.row').error; await w(120); out.more = __fpShell.calls.slice(k).filter((c) => c[0] === 'model').length;
+      return Object.assign(out, { sent: __fpShell.calls.slice(n, k).filter((c) => c[0] === 'model' && c[1].screen === 'settings').length });
+    });
+    assert(same(r, { first: true, said: 'stale', after: false, again: 'stale', more: 0, sent: 1 }), 'a row that ran out: ' + show(r));
+  });
+});
+
 serial('presses the page had no time for: off and on again in one turn asks the iPhone once, two web rows in one turn open one screen', async () => {
   await withState('everyday', async (app) => {
     const both = await ev(app, () => [_setAct('workout.reminder', 'off'), _setAct('workout.reminder', 'on')]);

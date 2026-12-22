@@ -19,8 +19,8 @@
 #    flex items among them.
 # 5. dump-settings.js --check: the native Settings models the page builds in the states of its FILES equal Fixtures/settings
 #    (`node tests/golden/dump-settings.js` rewrites them; kinds.json there is written by hand).
-# 6. swift test: CoachModelTests, BlocksTests, CoachHomeModelTests and TabsModelTests decode every fixture
-#    with FPCore.
+# 6. swift test: CoachModelTests, BlocksTests, CoachHomeModelTests, TabsModelTests and SettingsModelTests decode every
+#    fixture with FPCore.
 set -e
 cd "$(dirname "$0")/../.."
 if [ ! -d tests/node_modules/playwright ]; then (cd tests && npm install --no-fund --no-audit); fi
@@ -35,5 +35,5 @@ flags=()
 case "$PWD" in
   *"/Documents/"*|*"Mobile Documents"*) [ -L ios/App/FPKit/.build ] || flags+=(--disable-get-task-allow-entitlement) ;;
 esac
-swift test --package-path ios/App/FPKit --filter 'CoachModelTests|BlocksTests|CoachHomeModelTests|TabsModelTests' ${flags[@]+"${flags[@]}"}
+swift test --package-path ios/App/FPKit --filter 'CoachModelTests|BlocksTests|CoachHomeModelTests|TabsModelTests|SettingsModelTests' ${flags[@]+"${flags[@]}"}
 echo "golden: the coach's HTML, the page's models and FPCore agree"

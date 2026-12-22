@@ -489,6 +489,22 @@ serial('the hold: an unanswered sheets lets the overlay go at 400 ms over native
 });
 
 // ── Models that change without a render, and the places the page asks for ──
+serial('Copy in the Error log: the log is what is selected as it is copied, over native Settings and over the web one', async () => {
+  for (const shell of ['tabs65', 'tabs63']) await withPage(shell, {}, async (app) => {
+    const r = await ev(app, async (native) => {
+      _trapErr('one to copy'); switchTab('settings'); await __w(80);
+      const out = { clip: [] };
+      document.addEventListener('copy', () => { const a = document.activeElement; out.clip.push(a && a.tagName === 'TEXTAREA' ? a.value.slice(a.selectionStart, a.selectionEnd) : 'nothing (' + (a && a.tagName) + ')'); });
+      if (native) await FPScreens.call('settings.open', { id: 'about.errors' }); else openErrorLogSheet();
+      await __w(120); out.under = document.documentElement.classList.contains('fp-under');
+      document.querySelector('#errLogOverlay [onclick*="copyErrorLog"]').click(); await __w(40);
+      out.left = document.querySelectorAll('textarea[readonly]').length;
+      return out;
+    }, shell === 'tabs65');
+    assert(r.under === (shell === 'tabs65') && r.clip.length === 1 && /^Fitness Programmer \S+ error log\n/.test(r.clip[0]) && /one to copy/.test(r.clip[0]) && !r.left, shell + ': ' + J(r).slice(0, 400));
+  });
+});
+
 // The Settings models the shell heard from call i on, with what order they had among the selectTab calls.
 const MODELS = `window.__models = (from) => __fpShell.calls.slice(from || 0).filter((c) => (c[0] === 'model' && c[1].screen === 'settings') || c[0] === 'selectTab')
     .map((c) => (c[0] === 'model' ? JSON.parse(c[1].json) : c[1].tab));
@@ -516,8 +532,9 @@ serial('what changes without a render reaches native Settings, once each and onl
       await one('staged', 'about.build', () => _checkLiveStamp(), 120);
       await one('error', 'about.errors', () => _trapErr('one more'));
       await one('cleared', 'about.errors', () => clearErrorLog());
-      localStorage.setItem('kt_last_autobackup', '2020-01-01'); localStorage.removeItem('kt_icloud_backup');
-      await one('daily', 'data.backup', () => _autoBackupIfDue());
+      // The old date goes in with the call: the page's own daily backup (a render before this one schedules it) did it in
+      // the gap otherwise, and its model went before the count began.
+      await one('daily', 'data.backup', () => { localStorage.setItem('kt_last_autobackup', '2020-01-01'); localStorage.removeItem('kt_icloud_backup'); _backupDirty = true; return _autoBackupIfDue(); });
       await one('icloud', 'data.backup', () => __saved());
       const n = __n(); switchTab('log'); await __w(40);
       _fpStorePaint(); _fpChatPaint(); _trapErr('off the tab'); await _checkLiveStamp(); localStorage.setItem('kt_last_autobackup', '2020-01-01'); _backupDirty = true; await _autoBackupIfDue(); __saved(); await __w(80);
