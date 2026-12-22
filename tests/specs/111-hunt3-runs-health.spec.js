@@ -446,7 +446,9 @@ run('M03: nothing is filed ahead of today (runner, coach logs, activity forms an
       const r = {};
       // the runner: a slipped date wheel is refused and the workout stays open to fix it
       openDeckRunner('Push'); runnerCompleteSet();
-      r.runnerMax = /id="runner-date"[^>]*max="(\d{4}-\d{2}-\d{2})"/.exec(_renderRunnerDoneBody(runnerSession.exercises[0], true));
+      runnerExIdx = runnerSession.exercises.length - 1;   // the date stands on the last card
+      r.runnerMax = /id="runner-date"[^>]*max="(\d{4}-\d{2}-\d{2})"/.exec(_renderRunnerDoneBody(runnerSession.exercises[0]));
+      runnerExIdx = 0;
       r.runnerMax = r.runnerMax && r.runnerMax[1] === t;
       runnerSessionDate = tm; runnerFinishSession();
       r.runner = { filed: getSessions().length, open: !!runnerSession && runnerOpen, toast: toast() };

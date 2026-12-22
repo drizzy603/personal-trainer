@@ -51,23 +51,23 @@ run('per-set RPE from the wrist, next set on the rest timer, the week ahead for 
 
       // ── D. the rest timer: the next set in the user's units, superset-aware ──
       runnerWeights[A] = 100; runnerReps[A] = 8;
-      runnerRestLeft = 90; _ssReturnIdx = null;
-      _trovoTimerStart(runnerSession.exercises[0], 3);
+      runnerRestLeft = 90; _ssReturnIdx = null; runnerCompleted[A] = 2;
+      _trovoTimerStart(runnerSession.exercises[0]);
       r.timerLb = timer[timer.length - 1];
       localStorage.setItem('kt_unit_w', 'kg');
-      _trovoTimerStart(runnerSession.exercises[0], 3);
+      _trovoTimerStart(runnerSession.exercises[0]);
       r.timerKg = timer[timer.length - 1];
       localStorage.setItem('kt_unit_w', 'lb');
       const B = runnerSession.exercises[1];
       runnerWeights[B.name] = 60; runnerReps[B.name] = 12; runnerCompleted[B.name] = 1;
       _ssReturnIdx = 1;
-      _trovoTimerStart(runnerSession.exercises[0], 3);
+      _trovoTimerStart(runnerSession.exercises[0]);
       r.timerSs = timer[timer.length - 1];
       r.timerSsExpect = B.name;
       await wait(50); r.alertSs = alerts.length ? alerts[alerts.length - 1].body : null;
       // a partner already finished is never "next"
       runnerCompleted[B.name] = parseInt(B.sets) || 3;
-      _trovoTimerStart(runnerSession.exercises[0], 3);
+      _trovoTimerStart(runnerSession.exercises[0]);
       r.timerSsDone = timer[timer.length - 1];
       _ssReturnIdx = null;
       // an unloaded barbell lift says its reps, a bodyweight lift says Bodyweight

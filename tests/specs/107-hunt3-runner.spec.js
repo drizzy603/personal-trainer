@@ -24,8 +24,8 @@
 //   a typed correction on a plain card still survives the rest's end.
 // - L15 the PR toast at finish names the record's load (it showed the working weight, which a
 //   backdated finish leaves alone, or nothing without one); a bodyweight lift shows its added load.
-// - L16 after '+1 set' the rest Live Activity and the rest alert name the set the runner names
-//   (set 6 past a 4-set plan, no 'of 4'; build 57's view drops 'OF m' itself), and +30s resends it.
+// - L16 after '+1 set' the rest Live Activity and the rest alert name what the runner names: the
+//   next lift with sets to do (never set 6 of a 4-set plan), and +30s resends it.
 // Review of those fixes (2026-10-06):
 // - R27 the watch gets the folded card too (today and the week ahead, each row's load resolved
 //   first, the cached routine untouched), and a wrist session that sends a lift's log under two
@@ -44,9 +44,9 @@
 //   the window ends with the last set (Log all and sets from the wrist count), not at Finish.
 // - R32 a phone workout backdated to another day folds in only a wrist copy filed on that day (or
 //   one that mirrored its start): today's own wrist session of the same day stays its own record.
-// - R33 after +1 set a shell before build 57 (its bundled stamp, from TrovoOta.status, older than
-//   20261003-1, or no live-page plugin) is sent the set past the plan as the last one ('SET 6 OF
-//   6', never 'SET 6 OF 4'); build 57+ still gets the set alone. L16's case runs on build 58.
+// - R33 with nothing left after +1 set a shell before build 57 (its bundled stamp, from
+//   TrovoOta.status, older than 20261003-1, or no live-page plugin) is sent the set after the extra
+//   one as the last ('SET 6 OF 6', never 'SET 0 OF 4'); build 57+ gets no set and says the words.
 // - R34 undoing the last set of a per-set lift puts the stepper back on the load it was logged at
 //   (a typed 230 top set is redone at 230, not the programme's 225); Log all's undo and removing an
 //   earlier set take the next set's target, and a lift without per-set loads is unchanged.
@@ -445,7 +445,7 @@ run('L12 the COMPLETE sheet compares a backdated workout with the day before it'
     assert(out.pushes.length >= 2 && out.midOk, 'the demo seed has two Push days a few days apart: ' + JSON.stringify(out.pushes));
     assert(out.first.date && /^Vs last .*\u2014$/.test(out.first.tile) && out.first.vsLast === null && !/Lighter than last time|Volume up/.test(out.first.insight),
       'no earlier day reads \u2014 and the insight compares nothing: ' + JSON.stringify(out.first));
-    const pct = (out.expect > 0 ? '+' : '') + out.expect + '%';
+    const pct = (out.expect > 0 ? '+' : out.expect < 0 ? '\u2212' : '') + Math.abs(out.expect) + '%';   // a real minus sign, as on the card
     assert(out.mid.tile && out.mid.tile.endsWith(pct) && out.mid.vsLast === out.expect,
       'a day between two is compared with the one before it, like the share card: ' + JSON.stringify([out.mid, out.expect]));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
@@ -590,7 +590,7 @@ run('L15 the PR toast at finish names the record\'s load', async () => {
   assert(!a.errors.length && !b.errors.length && !c.errors.length, 'no page errors: ' + a.errors.concat(b.errors, c.errors).join('|'));
 });
 
-run('L16 after +1 set the Live Activity and the alert name the next set past the plan', async () => {
+run('L16 after +1 set the Live Activity and the alert name the next lift, not a set past the plan', async () => {
   const app = await boot({ native: true });
   try {
     const out = await app.page.evaluate(async () => {
@@ -598,7 +598,7 @@ run('L16 after +1 set the Live Activity and the alert name the next set past the
       const r = {};
       window.__tt = []; window.__ln = [];
       Capacitor.Plugins.TrovoTimer = { startTimer: a => { window.__tt.push(a); return Promise.resolve({}); }, endTimer: () => Promise.resolve({}) };
-      // a shell whose Live Activity knows a set past the plan: build 58 (R33 covers the older ones)
+      // build 58's shell (R33 has the older ones)
       Capacitor.Plugins.TrovoOta = { status: () => Promise.resolve({ bundleBuild: '20261005-1' }) };
       _shellBuild = null; _shellBuildRead(); await wait(10);
       Capacitor.Plugins.LocalNotifications.checkPermissions = () => Promise.resolve({ display: 'granted' });
@@ -607,7 +607,7 @@ run('L16 after +1 set the Live Activity and the alert name the next set past the
       switchTab('log'); switchLogSub('workout'); await wait(20);
       openDeckRunner('Push'); await wait(20);
       const ex = runnerSession.exercises[0];
-      r.name = ex.name; r.planned = ex.sets;
+      r.name = ex.name; r.planned = ex.sets; r.next = { name: runnerSession.exercises[1].name, sets: runnerSession.exercises[1].sets };
       runnerEngaged = true; runnerCompleteSet(); await wait(30);
       r.inPlan = last();
       runnerSkipRest(); runnerEngaged = true;
@@ -618,7 +618,7 @@ run('L16 after +1 set the Live Activity and the alert name the next set past the
       window.__tt.length = 0; window.__ln.length = 0;
       runnerCompleteSet(); await wait(30);
       r.extra = last();
-      r.card = [...document.querySelectorAll('#runner-root div')].map(d => d.textContent.trim()).find(t => /^UP NEXT · SET \d+$/.test(t)) || '';
+      r.card = [...document.querySelectorAll('#runner-root div')].map(d => d.textContent.trim()).find(t => /^UP NEXT · .*SET \d+$/.test(t)) || '';
       window.__tt.length = 0; window.__ln.length = 0;
       runnerAddRest(30); await wait(30);
       r.plus30 = last();
@@ -627,10 +627,11 @@ run('L16 after +1 set the Live Activity and the alert name the next set past the
     });
     const n = out.planned;
     assert(out.inPlan.set === 2 && out.inPlan.of === n && out.inPlan.alert === out.name + ' \u2014 set 2 of ' + n, 'an in-plan rest is unchanged: ' + JSON.stringify(out.inPlan));
-    assert(out.card === 'UP NEXT · SET ' + (n + 2), 'the rest card names the set after the extra one: ' + out.card);
-    assert(out.extra.set === n + 2 && out.extra.of === n, 'the Live Activity gets that set, past the plan: ' + JSON.stringify(out.extra));
-    assert(out.extra.alert === out.name + ' \u2014 set ' + (n + 2), 'the alert names it with no "of": ' + JSON.stringify(out.extra));
-    assert(JSON.stringify(out.plus30) === JSON.stringify(out.extra), '+30s resends the same set: ' + JSON.stringify(out.plus30));
+    // the rest of an extra set ends on the finished card (spec 140, 5): what comes is the next lift
+    assert(out.card === 'UP NEXT · ' + out.next.name + ' · SET 1', 'the rest card names the next lift: ' + out.card);
+    assert(out.extra.set === 1 && out.extra.of === out.next.sets, 'the Live Activity gets its first set: ' + JSON.stringify(out.extra));
+    assert(out.extra.alert === out.next.name + ' \u2014 set 1 of ' + out.next.sets, 'the alert too: ' + JSON.stringify(out.extra));
+    assert(JSON.stringify(out.plus30) === JSON.stringify(out.extra), '+30s resends the same: ' + JSON.stringify(out.plus30));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });
@@ -975,9 +976,9 @@ run('R32 a backdated phone workout leaves today\'s own wrist session alone', asy
   } finally { await app.close(); }
 });
 
-// R33: L16 sent the set past the plan to every shell, and the rest Live Activity before build 57
-// prints 'SET n OF m' whatever n is: after +1 set the Lock Screen read 'REST · SET 6 OF 4'.
-run('R33 after +1 set a shell before build 57 is sent the set as the last one', async () => {
+// R33: with nothing left after +1 set there is no set to name, and the rest Live Activity before build 57
+// prints 'SET n OF m' whatever n is ('SET 6 OF 4', then 'SET 0 OF 4').
+run('R33 with nothing left after +1 set a shell before build 57 is sent the extra set as the last one', async () => {
   const res = {};
   // the shell's bundled stamp as TrovoOta.status reports it at launch: build 56, build 57, none (before build 41)
   for (const shell of ['20260930-8', '20261003-1', '']) {
@@ -995,6 +996,7 @@ run('R33 after +1 set a shell before build 57 is sent the set as the last one', 
         const last = () => { const a = window.__tt[window.__tt.length - 1]; return a ? a.nextSet + ' of ' + a.totalSets : ''; };
         switchTab('log'); switchLogSub('workout'); await wait(20);
         openDeckRunner('Push'); await wait(20);
+        runnerSession.exercises.splice(1);   // the day's only lift
         const ex = runnerSession.exercises[0], r = { n: ex.sets };
         runnerEngaged = true; runnerCompleteSet(); await wait(20);
         r.inPlan = last();
@@ -1014,10 +1016,10 @@ run('R33 after +1 set a shell before build 57 is sent the set as the last one', 
   const n = res.none.n;
   Object.keys(res).forEach(k => assert(res[k].inPlan === '2 of ' + n, 'an in-plan rest is unchanged on every shell: ' + JSON.stringify(res)));
   assert(res['20260930-8'].extra === (n + 2) + ' of ' + (n + 2) && res['20260930-8'].plus30 === res['20260930-8'].extra,
-    'build 56: the set past the plan is sent as the last one (SET 6 OF 6), +30s too: ' + JSON.stringify(res['20260930-8']));
+    'build 56: the set after the extra one, as the last (SET 6 OF 6), +30s too: ' + JSON.stringify(res['20260930-8']));
   assert(res.none.extra === (n + 2) + ' of ' + (n + 2), 'a shell with no live-page plugin is as old: ' + JSON.stringify(res.none));
-  assert(res['20261003-1'].extra === (n + 2) + ' of ' + n && res['20261003-1'].plus30 === res['20261003-1'].extra,
-    'build 57 gets the set past the plan (its view says SET 6): ' + JSON.stringify(res['20261003-1']));
+  assert(res['20261003-1'].extra === '0 of ' + n && res['20261003-1'].plus30 === res['20261003-1'].extra,
+    'build 57 gets no set (its view then says REST and the words): ' + JSON.stringify(res['20261003-1']));
   Object.keys(res).forEach(k => assert(!res[k].errors.length, 'no page errors: ' + JSON.stringify(res)));
 });
 
