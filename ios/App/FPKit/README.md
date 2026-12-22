@@ -49,14 +49,20 @@ at once and keeps what was written; the confirm sheet in the shell's overlay win
 The web chat and every one-shot call keep the page's own one-piece fetch. CLAUDE.md's typing replies bullets hold the
 page's half and the rules both sides keep.
 
+Build 65 makes the Settings tab native: the page builds one list (`SettingsModel`: rows of ten kinds, and the pages
+behind them), the iPhone draws it, and a press goes back as one of six `settings.*` intents. The page keeps every rule
+and every write, and its own sheets still open, over the native list (see
+[The native Settings](#the-native-settings-the-list-its-store-and-its-host)). CLAUDE.md's native Settings bullets hold
+the page's half.
+
 ## Targets
 
 | Target | Builds on | Runs on | Will hold (plan tasks) |
 |---|---|---|---|
-| FPCore | Foundation only | iOS, macOS | The shell contract and its negotiation, lone-surrogate mending, the coach model and its tokens, blocks, intents, the link state, breakers and crash-marker policy (C4); the policy file's state (S7); build 61's pieces (`ShellPieces`), the tabs model and the coach home model (H1-H3, N2); build 63's `Stream/` (the SSE decoder, the assembler, coachFetch's types, `StreamFeature`) |
+| FPCore | Foundation only | iOS, macOS | The shell contract and its negotiation, lone-surrogate mending, the coach model and its tokens, blocks, intents, the link state, breakers and crash-marker policy (C4); the policy file's state (S7); build 61's pieces (`ShellPieces`), the tabs model and the coach home model (H1-H3, N2); build 63's `Stream/` (the SSE decoder, the assembler, coachFetch's types, `StreamFeature`); build 65's `SettingsModel` |
 | FPStore | FPCore, the system SQLite3 | iOS, macOS | KTStore: every `kt_*` value in exact UTF-16, the wire codec, the seven-rule reconcile (observe only in build 60), the journal, snaps and Put back (S2); the shadow facade `Resources/ktstore.js` (S3) |
 | FPHost | FPCore, FPStore, WebKit | iOS only | StoreAttach and KTUIProxy (S5), crash markers, the policy fetch (S7), what Settings > About > Storage does and the shell flag (S6); the first frame's room (H9); build 63's `-fpOffline` fence and `SharedURLCache` (the shared URL cache of no capacity, set at launch) |
-| FPUI | FPCore, SwiftUI, WebKit | iOS only | ShellBridge, ScreenHost, PageLink and the slide transition (C5), room themes, fonts and the Coach views (C6, C7); build 61's tab root, ScreenHost's stack mode, the bridge's tabs half, the shell's markers and switch (H4-H8), the Coach tab's view and store (N7, N8); build 63's stream transport, the bridge's three methods and the chat's live reply |
+| FPUI | FPCore, SwiftUI, WebKit | iOS only | ShellBridge, ScreenHost, PageLink and the slide transition (C5), room themes, fonts and the Coach views (C6, C7); build 61's tab root, ScreenHost's stack mode, the bridge's tabs half, the shell's markers and switch (H4-H8), the Coach tab's view and store (N7, N8); build 63's stream transport, the bridge's three methods and the chat's live reply; build 65's `Settings/`, the Settings slot and `SettingsOverlays.swift` |
 
 Test targets: FPCoreTests and FPStoreTests, run by `swift test` on the Mac; FPHostTests and FPUITests (iOS
 only), run by `xcodebuild test` on an iOS simulator.
@@ -84,24 +90,24 @@ only), run by `xcodebuild test` on an iOS simulator.
 ## FPCore: the contract, the pieces and the models
 
 What the shell and the page agree on, held as data both sides' tests read (`FPCoreModule.swift` lists every file).
-`Tests/FPCoreTests/intents.json` lists contract v1's 31 intents (Swift to page, through `FPScreens.call`) and the page's
+`Tests/FPCoreTests/intents.json` lists contract v1's 37 intents (Swift to page, through `FPScreens.call`; the last six are build 65's `settings.*`) and the page's
 17 TrovoShell messages (`messages`, in the plugin's order, with their args: build 61's 14, then build 63's `coachFetch`,
 `coachCancel` and `coachLive`); IntentTests and ContractTests read it (ContractTests also reads TrovoShellPlugin.swift's
 method table by `#filePath`: the 17 names in `PageMessage.methods`' order, `coachFetch` a callback, the rest promises),
 and spec 122 holds TrovoShellPlugin's `pluginMethods`, the harness's `SHELL_METHODS['63']` (whose first 14 are
 `SHELL_METHODS['61']`) and the page's `_FP_INTENTS` to it.
 
-Build 61 has three native pieces (`ShellContract.binaryScreens`): `coach` (the chat), `coachHome` (the native Coach tab)
-and `tabs` (the native tab bar root), and they depend on each other. `ShellPieces` (`Pieces.swift`) is the one rule for
+The native pieces (`ShellContract.binaryScreens`) are `coach` (the chat), `coachHome` (the native Coach tab), `settings`
+(the native Settings tab, from build 65) and `tabs` (the native tab bar root), and they depend on each other. `ShellPieces` (`Pieces.swift`) is the one rule for
 the gate at scene connect, every hello, every cascade inside a document and the status Settings > About shows: `tabs` is
 on iff its own checks pass and the scene's root is a live tab root; `coachHome` iff its own checks pass, `tabs` is on
-and `coach`'s own checks pass; `coach` is joint with `coachHome` under a live tab root (the Coach tab's stack is its
+and `coach`'s own checks pass; `settings` iff its own checks pass and `tabs` is on, and nothing needs it; `coach` is joint with `coachHome` under a live tab root (the Coach tab's stack is its
 only host there) and alone under a classic root (60's overlay); a piece off only because of another reports what it
 `needs`. A hello under a live tab root whose answer leaves `tabs` out falls the scene back first; for `page` (the hello
 left `tabs` out) and `policy` (its own checks no longer pass) the hello is then negotiated on the classic rule, so
 `coach` alone may come back at once, and a version refusal (`refused`) is answered as the refusal. The page build
 declines `tabs` for `page` and `refused` (and for `dismiss tabs`), and `coachHome` for a hello that names `tabs` without
-it while it was on offer; `coach` is never declined, and nothing is declined under a classic root or after the fallback.
+it while it was on offer; `coach` and `settings` are never declined (every page before build 65's leaves `settings` out), and nothing is declined under a classic root or after the fallback.
 `Fixtures/shell/negotiation.json` holds the rule as a table (resolve, hello, cascade and root-change rows), which
 PiecesTests and LinkStateTests read, and `Fixtures/shell/bar.json` the bar's hidden state per selected tab, Coach mode
 and sheets (RootTabControllerTests); spec 122 holds the page's mock (`tests/lib/harness.js` `MOCK_RULES`) to both. A
@@ -135,6 +141,24 @@ left out only where the accent stands in for it, its room's chat-model keys, eac
 (type, space, radius, font). The decode budgets (`testSixtyMessagesDecodeQuickly` 0.25 s,
 `CoachHomeModelTests.testA4KBModelDecodesQuickly` 16 ms) time the test thread's CPU time (`threadCPUSeconds`,
 `clock_gettime(CLOCK_THREAD_CPUTIME_ID)`) with the 10x CI slack, so a loaded Mac's waits for a core do not fail them.
+
+`SettingsModel` (build 65, `SettingsModel.swift`, whose header lists every key) is the native Settings tab: the list's
+sections, the pages behind it, each row with its kind and that kind's fields, and `route`, a place the page asks for.
+It is decoded as tolerantly as the others: only `v` is required, a field of the wrong type is as unset, an entry that is
+not what its list holds is left out and counted (`skipped`), and a kind this build does not know keeps its title and
+value and does nothing. `SettingsModel.kinds` is also what the shell flag names (`settings: {kinds}`, exactly when
+`settings` is among its `screens`), so a new kind is added there, in the views and in `Fixtures/settings/kinds.json`.
+The key, or a part of it, is in no field. The intents `settings.setKey` and `settings.restore` print their `secret` and
+their `text` as `•••` (`Intent.unprinted`).
+
+Its fixtures are in `Fixtures/settings`. All but `kinds.json` are the page's own: `node tests/golden/dump-settings.js`
+builds seven models with `_settingsModel(rev)` in Chromium from the states of `tests/lib/settings-states.js`, with the clock, the
+document's id, the page's build and the storage's sizes fixed; `--check` (run by `tests/golden/check.sh` and spec 137)
+fails when the page builds others. `kinds.json` is written by hand and no page sends it: a row of every kind, a kind
+nobody knows, wrong types, an entry that is no row. `SettingsModelTests` reads `kinds.json` value by value, and each
+page-built file whole: every key it holds must be one the decoder reads, of its JSON type, and each decoded row said
+again must be the row that was sent. The decoder takes a renamed key as unset without a word, so that case is what finds
+one: a new key gets its place in the case's lists.
 
 ### Stream (build 63): a streamed answer put back together
 
@@ -241,8 +265,9 @@ methods), the stream transport and the chat's live reply.
 | `ScreenHost.swift` | Native screens over the page: `.overFullScreen` only (the web view never leaves its window: no `visibilitychange`, no leave and return path), one transition at a time (a dismissal right behind a present not yet started cancels both), the owner's Back and edge pan latched (the page hears `coach.back`; if it stays on the chat the screen goes up again), focus (the page's field blurred through `shell.covered` and editing ended before covering; the descriptor's `hasInitialFocus` is false), VoiceOver (the web view hidden while covered, the screen modal), `overrideUserInterfaceStyle` from the model's `paper` on every hosting controller and the toast window, the crash marker. The toast window (`ShellOverlay`): forwarded toasts 8 px under the chat's header (or the status bar), its strip only as tall as the toast; confirms over everything, the window key while one is open. The chat's `CoachStore` lives here, one per binding (C7): models go to it (`update`), the chat draws on it, its intents and their outcomes go through `Hooks.ask`, a document that goes reaches it (`forgetModels`). A presentation UIKit refuses without a word (another controller's delayed presentation: no completion and no presenting controller after 2 s) is not up: the page shows its own and the queue goes on. A toast still showing when the chat goes moves under the status bar. VoiceOver's escape on a screen goes back (Cancel during setup). The toast window follows a live change of the phone's text size. A hardware keyboard's Cmd+Return sends from the chat: the controller's own key command, ahead of the text view's Return (`CoachComposerDraft.sendAsked`, which the chat answers as its Send; the simulator's software keyboard drops modified keys, so a real key is a device check). Build 61's stack mode (H5): under a live tab root ShellBridge attaches the Coach tab's navigation stack (`attachStack`, the root's answers as a `StackState`), and the chat is pushed there, never presented: only while the Coach tab is NATIVE (`present coach` is refused `not-native` otherwise), never changing the selection, the bar left over it, animated only while Coach is selected, the tab not held and nothing presented over it; one push or pop at a time against UIKit's late and repeated `didShow` (out of the window an op is done once UIKit has taken it, after `settle`, a layout pass, ends a transition a tab switch cut); iOS 26's content pop off while attached, so the edge pan is the one interactive pop; at most one Coach-tab marker, for the screen on top while the app is active, Coach selected and the tab NATIVE. The native Coach tab's home (H10): one `CoachHomeStore` per binding (`home`, beside the chat's), its presses through `Hooks.ask` and its toast in the toast window, under the hub's meta row; `present("coachHome")` needs the stack and a model and puts ScreenHost's own controller of N's `CoachHomeRoot` (made once, reused; the first frame's room for its ground) at the stack's bottom through the root's `setHome`, the tab NATIVE, and the queue's next op waits a turn after that still change; `dismiss("coachHome")` turns the tab WEB, then takes a pushed chat off without animation. `coachHome` is up while that home is the bottom of a NATIVE stack (hello's `up` names it then), and a document going keeps its model only then; the Coach-tab marker and the toast's anchor follow the stack's top. `describe()`'s `screens` gives `coachHome` (`host: stack`, `presented`, `inWindow`, `route`, `rev`, `boot`) while it is up, never the key field's text, and its stack adds `homeRoute`, `homeRev`, `connecting`, `keyField` (`empty` or `typed`) and `homeGround`. The overlay stays for a classic root and after the fallback (`detachStack`). Build 63: `live(_:message:rev:boot:)` hands a coachLive entry to the chat's store (nothing else of the screen changes); `ShellOverlay` reads the screen's bottom inset (`homeInset`: the overlay window's own safe area, else, while it has none yet, that of a visible window of its scene as tall as the screen) at each layout and when `OverlayWindow` says its safe area moved, and passes it to the confirm sheet, since the window's hosting controller lays out with no safe area; `makeWindow` makes the window (the foreground scene's by default; tests make their own, the test host having no window scene), and `describe()` carries `bottomInset` |
 | `SlideTransition.swift` | `ScreenSlideTransition` (SwiftUI has a `SlideTransition` of its own): the push-like slide in from the trailing edge with the page dimmed under it, out the same way, interactive from the leading edge; a cross-fade with Reduce Motion |
 | `ShellProbe.swift` | Debug builds only: the shell scenarios' hands inside the app (`-fpShellProbe <steps>`: a JSON file in `Documents/fp-probe/` whose phase k runs once the process's k-th page has sent bootDone; one JSON line per event in `-fpShellProbeLog`), for tests/native-shell.sh, tests/tools/native-chat.py (test-native.sh) and tests/tools/probe-selftest.py: JavaScript in the page world, intents through the link, the owner's Back and edge pan, taps on the toast window, keys on the native composer, Send, presses on the chat's controls through their own accessibility actions (it turns the simulator's accessibility runtime on for them and back off when done), the conversation scrolled to its top or end, and the web view taken out of its window and back (the fault Settings > About counts). On the tab root (build 61, H11): `tapTab`/`retapTab` tap the bar item's control where a finger lands (`.touchUpInside` through `shouldSelect`, the item found by TabsModel's `a11y`, the control by the title it draws; a hidden bar, a finger that would land on the shell's confirm or outside the bar, or no funnel run of source `tap` after it is an error event, and nothing is tapped), `stray` (`selectedIndex` set behind the funnel: counted and redirected), `waitTab`, `navPop` (the Coach stack's finished pop through the latch), `press {label, where: hub}` (a control of the native hub or connect screen, only while the owner sees it, else an error event; with its match count), `type` (its length only; into the key field only while that field holds the keys, into the composer's draft when the composer does not) and `nativeFocus`; the App's hooks `openURL` and `openURLOnActive` (through the App delegate; an armed link opens in SceneDelegate's Debug `sceneWillEnterForeground`, before every foreground observer, where a real link lands), `share {comment, jpeg, layout, legacy}` (build 62's layout by default, `pendingShare.json` then `pendingShare.jpg`, its event naming the share's `id`; `layout: "61"` build 61's, the jpg with the words in the group's defaults; with no App Group container, as in an unsigned simulator build, an error event that writes nothing; `legacy: true` writes the base64 slot on purpose) and `sceneCycle` (StoreProbe's replay), and `sceneDestroy` (refused on an iPhone, `sceneDestroyRefused`, and the phase goes on). Every state carries `shell.root` (the root's `describe()`, or `{kind: classic}`), each screen's `host`, `leftWindow` and `leftWindowAny`, the page's tabs-mode fields, `input` (`kind`, `focused`, `hasText`, and `a11yLabel`, the label VoiceOver reads, after a press or a `state {a11y: true}`; never the text) and, after a `sceneCycle`, `replaced {by, webView, root, window}`; its events add `funnel` (the runs before the root was adopted logged once, `atAdopt`), `screenChanged`, `trovoOpen`, `ping` and `fellBack`, and the page's messages at their answer with `recvT` and `recvWall` (a refused one `pageRefused`). No event carries a step's text, the key field's text or an intent's argument. Build 63: a coachFetch is heard once, at its final answer, with its safe fields (id, boot, `bodyBytes`, `idleMs`, `totalMs`, the final's `t`, `reason`, `code`, `status`; never the headers or the body), coachCancel with `known`, coachLive with its boot, rev, `liveId` and `chars`, and a `newLoad {form, cancelled}` event at every load asked of the web view (the launch's first, then a reload after a kill, with the attempts it ended); every state's `shell.screens.coach.live` (CoachStore's `describeLive`, Debug-only and named in release-strings.sh) says which reply is being written, how long, at which rev, whether Stop froze it, `lastLiveID`, and where it stands (`markY`, `endGap`, `height`); `waitCoach` takes `live` (a reply whose words show) |
-| `Tabs/RootTabController.swift` | The tab root (build 61, H4; iOS 26 and later): UIKit's glass tab bar over Log, Progress, Coach and Settings, with the one web view moved between the slots by one funnel (`select(_:source:)`: parked, selected without animation, placed, never out of the window; a selection set any other way is a stray, counted and redirected), the hold (a NATIVE Coach tab's home kept blank for a push on its way, until `releaseHold()` or 0.5 s), the bar's numbers (`h` 0 while hidden: a sheet open on a web tab, and for good after the fallback, as `Fixtures/shell/bar.json` has it; `predicted(screen:)` for the first frame), the Coach tab's modes per scene (WAITING, NATIVE, WEB; while Coach is selected and not WEB the web view waits hidden in the Coach slot), the fallback's UI half (`fallBack(why:at:)`: the bar hidden for good, the Coach tab WEB, editing ended first when the Coach stack hides, so no native field keeps the keys up over the page), VoiceOver's screen change for a run into a web tab once the page has drawn it (`announceWeb(seq:)`; `pendingWebAnnounce` names a run no document answered), the room's style on the bar's container (`paintBarContainer`, only while that container holds neither the web view nor a slot, its own style given back otherwise: iOS 27 draws the glass's content in the container's style) and `describe()` (the probe's `root` block: `firstRoom`, the bar with its `containerStyle`, the Coach stack, the funnel's runs). It sends nothing to the page: its `hooks` go through ShellBridge |
-| `Tabs/TabSlots.swift` | The slots: `WebSlotController`, a plain full-bleed container for Log, Progress and Settings, and `CoachSlotController`, the Coach tab's: its `webArea`, where the web view waits hidden behind the stack or shows while the tab is WEB, above it the stack's `ground` (`StackGround`, H9 fix-1: a scroll view in the room's background that holds nothing, what iOS 26.x's glass bar reads under every Coach screen; in the view tree only while the stack shows, since hidden in it 26.x read it in the page's place in WEB) and above that `CoachNavigationController` (its system bar hidden, never presenting), rooted on the WAITING ground in the room's background. No slot pins the web view to the safe area or carries the room's style |
+| `Tabs/RootTabController.swift` | The tab root (build 61, H4; iOS 26 and later): UIKit's glass tab bar over Log, Progress, Coach and Settings, with the one web view moved between the slots by one funnel (`select(_:source:)`: parked, selected without animation, placed, never out of the window; a selection set any other way is a stray, counted and redirected), the hold (a NATIVE Coach tab's home kept blank for a push on its way, until `releaseHold()` or 0.5 s), the bar's numbers (`h` 0 while hidden: a sheet open on a web tab, and for good after the fallback, as `Fixtures/shell/bar.json` has it; `predicted(screen:)` for the first frame), the Coach tab's modes per scene (WAITING, NATIVE, WEB; while Coach is selected and not WEB the web view waits hidden in the Coach slot), the fallback's UI half (`fallBack(why:at:)`: the bar hidden for good, the Coach tab WEB, editing ended first when the Coach stack hides, so no native field keeps the keys up over the page), VoiceOver's screen change for a run into a web tab once the page has drawn it (`announceWeb(seq:)`; `pendingWebAnnounce` names a run no document answered), the room's style on the bar's container (`paintBarContainer`, only while that container holds neither the web view nor a slot, its own style given back otherwise: iOS 27 draws the glass's content in the container's style) the Settings tab's mode and the rules worked out in one place (build 65: `Rules`, see [The native Settings](#the-native-settings-the-list-its-store-and-its-host)), and `describe()` (the probe's `root` block: `firstRoom`, the bar with its `containerStyle`, the Coach stack, the funnel's runs). It sends nothing to the page: its `hooks` go through ShellBridge |
+| `Tabs/TabSlots.swift` | The slots: `WebSlotController`, a plain full-bleed container for Log and Progress, `SettingsSlotController` (build 65: the same while the tab is WEB; while it is NATIVE a `StackGround` and the native stack over the waiting web view, and in a visit the web view on top), and `CoachSlotController`, the Coach tab's: its `webArea`, where the web view waits hidden behind the stack or shows while the tab is WEB, above it the stack's `ground` (`StackGround`, H9 fix-1: a scroll view in the room's background that holds nothing, what iOS 26.x's glass bar reads under every Coach screen; in the view tree only while the stack shows, since hidden in it 26.x read it in the page's place in WEB) and above that `CoachNavigationController` (its system bar hidden, never presenting), rooted on the WAITING ground in the room's background. No slot pins the web view to the safe area or carries the room's style |
+| `Settings/`, `SettingsOverlays.swift` | Build 65's native Settings: see [The native Settings](#the-native-settings-the-list-its-store-and-its-host) |
 | `Tabs/TabBarLook.swift` | What the bar wears (contract 6.1, D16): TabsModel's tint, idle colour, titles and accessibility labels (exactly `a11y`; before the first model the compiled defaults of the room read at launch) on UIKit's bar, with the shell's glyphs and order; the room's style (`paper`: light, else dark) on the bar, the Coach tab's navigation controller and the bar's container, never on the window, the root or a slot, so the web view's traits, its keyboards and the page's `prefers-color-scheme` stay the phone's. The glass differs by runtime: iOS 27 draws its content in the container's style, so the bar wears the room whatever lies under it; iOS 26.x reads what is drawn under the bar only where a scroll view lies under it (right over the room's own page and over the Coach stack's ground, flipped over content unlike the room: delta 16.3) and takes the phone's style where none does; `tests/tools/tab-glass.py` reads the selected Coach item's contrast on every Coach screen from the app's pixels (`tests/README.md`). On iOS 27.0 the glass bar draws unselected items in its own colour whatever `idle` says |
 | `ShellMarkers.swift` | `SectionMarker` (build 61, H6; contract 10.2): the short-section crash markers, one file per kind in `Application Support/FPShell` beside build 60's `presenting.<screen>.marker`: `section.tabs.marker` (`tabs@<page> shell <n>`: the tab root's construction, each funnel run, each bar hide or show, the fallback) and `model.<screen>.marker` (`model <screen>@<page> shell <n>`: every model's decode and apply). A state byte, `1` inside a section and `0` outside, flipped by one `pwrite` each way on a descriptor kept open, as the store's marker is; nested sections hold it until the last one ends; `section.tabs.marker` is written whatever the app's state, `section.stream.marker` and `model.<screen>.marker` only for a section entered while the app is active (build 64, S2: a swipe-away or a background kill mid-reply turned typing replies, the chat, the Coach tab or the bar off). Build 60 never reads these files. Build 63 adds `section.stream.marker` (`stream@<page> shell <n>`): the stream transport's synchronous work and coachLive's decode and apply, never a network wait; a verdict turns typing replies off for the pair (61 and 62 list the file and read its line as nothing) |
 | `ShellSwitches.swift` | The shell's own device switches (build 61, H6; contract 3.5): `tabs` alone, the native tab bar's, set by TrovoShell `setSwitch` (Settings > About > Native tab bar). `Application Support/FPShell/switches.json` (`{"tabs": false}`), written atomically and read first, with a copy in UserDefaults `fp.shell.switches` read only when the file does not: the copy is written first, and a file that could not be written while protected data is available is removed, so the next launch reads the copy. Off acts at once (the scene falls back, `switch`) and at every launch after; on from the next launch. The Native Coach chat's switch stays the page's `kt_native_off` |
@@ -271,7 +296,7 @@ turns the chat off with it.
 
 **Switches.** The page's own (`FP_NATIVE`, Settings > About's `kt_native_off`), the policy file's `screens.coach`, a
 crash verdict, the native breaker (no hello within 15 s of foreground time, or 3 failed intents or undecodable models in
-a row). From build 61 an intent counts against its own piece (`coach.*`, `coachHome.*`, `tabs.*`: FPCore
+a row). From build 61 an intent counts against its own piece (`coach.*`, `coachHome.*`, `settings.*`, `tabs.*`: FPCore
 `Intent.screen`) and the shell's own (`ping`, `shell.covered`, `confirm`, `toast.undo`, `screens.off`) against every
 live piece, as a model counts against its screen. A timeout of `tabs.select`, `tabs.bar` or `shell.covered`
 (`LinkState.heldOnTimeout`) is held: the link asks for a `ping` once it is idle (`pingWhenIdle`, which ShellBridge sends
@@ -286,7 +311,9 @@ may still be off for another's (`needs`, FPCore's `ShellPieces`). Build 63's typ
 (`StreamFeature.off`, in this order): the iOS 18 floor (`os`), the policy file's `screens.stream` (read at every
 coachFetch; a `policyChanged` naming `stream` withdraws no screen, only the flag's `features` for later documents),
 a stream verdict (`crashes`) and no transport (`unavailable`); the page adds its own `FP_STREAM`, the native chat's
-switches and its latch.
+switches and its latch. Build 65's `settings` has the policy file's `screens.settings` (off gives the tab back to the page
+at once), its crash verdict and breaker, and `needs` when `tabs` is off; the page adds `FP_SETTINGS` and its own device
+switch, `kt_native_settings_off`.
 
 **Settings > About says why** (decision.md section 6; section 11.9's counters). The flag names every screen the binary
 has (`binary`), so the page keeps the Native Coach chat row whether the chat is on or off; TrovoShell `status` (FPCore
@@ -689,6 +716,76 @@ growth and cap, the column's exact end, and every string the model shows read ba
 `TEST_RUNNER_FPUI_SHOTS` it writes `native/home/<fixture>/...`, from which no contact sheet is made yet
 (`Tools/chat-contact/run.sh` runs CoachRenderTests alone).
 
+## The native Settings: the list, its store and its host
+
+Build 65's Settings tab. The page says what stands in the list, in which order and with which words; nothing here decides
+a rule of the page's, holds a copy of one or writes the owner's data. A new row of a kind this build draws needs no
+Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) open over the list: a **visit**.
+
+| File | Holds |
+|---|---|
+| `Settings/SettingsHost.swift` | One per binding, owned by ShellBridge beside ScreenHost: the store, the stack (made at the first `present`, kept for the scene and put into the root by `setSettings(content:)`), and `presenting.settings.marker`. It hands on the page's models and tells the store what happens around it (`told`: left, visit on and off, gone, linked, retap). What is on screen it asks the root, and keeps no copy |
+| `Settings/SettingsStore.swift` | The seam between the shell and the screens (its rules below). `press(_:value:)` is exactly what a row's control does; the controls and the probe both call it |
+| `Settings/SettingsNavigationController.swift` | The tab's stack under the system's own bar, back button and swipe. The store's `path` and the stack follow each other: a press, a route or a page that leaves the model moves the stack, a back button, a finished swipe or the back button's menu moves the path; a swipe let go halfway changes nothing, and while a move is under way what the path asks waits for its end. Also the titles in the bar and the file picker |
+| `Settings/SettingsList.swift`, `SettingsRows.swift`, `SettingsControls.swift`, `SettingsThemePictures.swift` | The screens. A plain scroll view of cards, not `List` (whose cells would take a field away under the owner's typing); a title and its value stand side by side while they fit on one line, else one under the other, so nothing is cut at 320 points and the largest text; the switch, the segments and the fields are UIKit's own, set back to what the store says after every touch; the two looks as small phones |
+| `Settings/SettingsImport.swift` | A picked backup file as text: read away from the main thread, UTF-8, at most 20 MB, the picker's copy removed afterwards |
+| `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were |
+
+**The store's rules.**
+- *Models in order:* within a document only a newer rev replaces the one drawn, a model of another document always does.
+- *A press shows at once.* The wanted value stands in the row until the page refuses it, until the intent is lost, or
+  until the first model after the page's answer, which decides; with none in 1.5 s (`settleSeconds`) the row goes back to
+  the model it has. While an intent is out for a row, that row sends nothing more; a row that runs something, or opens
+  the page's sheet, also waits for that model. An intent that never reached the page puts the value back with one toast,
+  however many were lost in the turn; a refusal has no toast of the store's, since the page has said why.
+- *The pages open are the store's* (`path`), and the page is told each change (`settings.page`), and again by the next
+  document's `linked()`. A page that leaves the model takes the pages over it along. A `route` is followed once per
+  document and number, without animation.
+- *Leaving and visits:* a tab, the app or native Settings left saves what was typed and drops a half-typed key; a visit
+  saves what was typed and puts the keyboard down, and its end gives VoiceOver the row that opened it.
+- *A text* is sent once, when its field is left whichever way, before anything else of that moment, and only when it
+  changed; no model overwrites a field that is typed in, and a text the page refused is not sent again by itself.
+- *The key* is only in its secure field (a new, empty one each time the list, the app or the document is left:
+  `keyField`), inside `press` and in the `settings.setKey` intent. The key, a typed text and an import's words are in no
+  event, outcome, toast or `describe()`: keep it so for whatever is added there.
+
+**The slot and what is on screen.** `RootTabController.Rules` works everything out from five facts (the tab selected, the
+Coach tab's mode, the Settings tab's mode, whether a page sheet is open, whether the root fell back): whether a native
+screen covers the page (`covers`, what `shell.covered` says, sent only when it changes, so never between Coach and
+Settings), a visit, the bar. `applyShown()` puts it on screen; ask `rules`, never keep a second copy. The Settings tab is
+WEB until `present settings` is accepted, which is refused in this order: `not-presentable` (no live tab root), `off` (not
+on for this document), `no-model`. There is no waiting state. A reload keeps the list up (hello's `up` names it, then
+`settings.snapshot`, then `linked()`).
+- *A visit* (`sheets {open: true}` while the native list shows): in one turn, before the page is answered, the web view
+  comes above the list and the bar goes; the list keeps the bar's room at its bottom, so nothing in it moves, and is
+  hidden from VoiceOver. A page whose process dies in a visit leaves the list and the bar at the death, not at the next
+  document's start. A second tap on the tab during a visit goes to the page alone.
+- *The web view is clear* while native Settings is the tab, a visit or not, and after it until the page has drawn the tab
+  that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, dismiss or `screens.off` that
+  stood in for it); then it gets back what it had. Until then the room's ground stands behind it in every slot and the
+  root answers for the clock in the room's style. Never remove the `isLoading` observation: Capacitor makes the web view
+  opaque again as its first load ends, after the hello. Never give the ground back at the tap: the web view's own plain
+  background would show for a frame or two, and in Lime on a light phone a black clock on black.
+- *The crash marker* stands only while the list covers the page and the app is in use: a visit is the page's, and a kill
+  in the background says nothing about this screen. A model's decode and apply are inside `model.settings.marker`.
+
+Tests: `SettingsStoreTests` (each rule above, with a stand-in page and no view), `SettingsViewTests` (the stack and the
+path following each other, a model that comes while a page is open, half swiped away or typed in, what VoiceOver meets on
+every page of every settings fixture, the measures of the look, the longest words at 320 points at both ends of the text
+size read back from the picture; with `TEST_RUNNER_FPUI_SHOTS` every fixture's list and pages as pictures),
+`ShellBridgeSettingsTests` (a real tab root and the app's own web view class over a stand-in page: the refusals, covered,
+a reload, a process that dies in a visit, leaving with a sheet open, the ground given back, the policy, the fallback, the
+marker and its verdict, the key in no report), `ShellOverlayTests` (the pill and the card in ShellOverlay's window) and
+the Settings cases of `RootTabControllerTests`. In CI the new classes run in `rest`. `SettingsFixtures.swift` builds a
+model with whatever a case changes, for what no page-built file holds.
+
+**What only the app or a phone shows.** The test host has no window scene: no glass, no keyboard, no system file picker,
+and SwiftUI gives it no accessibility elements inside a scroll view, so the walks lay the column out without one. The
+bar's glass over the list, a field clear of the keys, the picker, the swipe under a finger, VoiceOver itself and whether
+a sheet's opening ever flashes the web Settings are looked at in the running app, the last few on a phone. ShellProbe
+presses a row by its id (`settings.press`), goes back (`settings.back`) and taps the tab again (`settings.retap`); its
+state's `settings` names the mode, the visit, the pages open and the rows, never a value.
+
 ## FPStore: the native store
 
 A native copy of every `kt_*` value WebKit's `localStorage` holds, in the page's exact UTF-16 code units,
@@ -954,7 +1051,8 @@ FPHostTests: KTUIProxy in a real WKWebView, the crash marker, the policy fetch a
 room, build 63's offline fence and shared URL cache; and FPUITests: the chat's views, renders, composer, photo and
 press areas on the coach
 fixtures, the screen bridge, the tab root and the bridge under it, the shell's markers and switch, the Coach tab's view,
-store and renders on the coachHome fixtures, and build 63's stream transport, its bridge and the live reply):
+store and renders on the coachHome fixtures, build 63's stream transport, its bridge and the live reply, and build 65's
+native Settings: its store, its screens on the settings fixtures, the bridge and the overlay over it):
 
 ```sh
 xcodebuild -scheme FPKit-Package -destination 'platform=iOS Simulator,id=<udid>' \

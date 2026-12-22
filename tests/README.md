@@ -143,8 +143,8 @@ flags it models the shell (contract 2-4, 8, 10.3, 15.3):
   sheets, the funnel's messages, the fallback's messages (none to a document that has not said hello:
   only its rule changes). The page's mock runs the same source. Spec 122 holds both to the shared
   tables the Swift tests read, `Fixtures/shell/negotiation.json` and `bar.json` (P13): every row in
-  Node, and through the page's mock every row but the cascades whose event takes `coach` or
-  `coachHome` on its own (their trip or withdrawal, three failed shell intents while they are live).
+  Node, and through the page's mock every row but the cascades whose event takes `coach`, `coachHome` or
+  `settings` on its own (their trip or withdrawal, three failed shell intents while they are live).
   The mock has no door for those (it keeps no breaker and withdraws nothing mid-document), so the spec
   names them on every run, pins them, and sends their `screens.off` to `index.html` itself. A decline
   the mock records before the document's hello (`dismiss tabs` first) carries no page build, since it
@@ -167,9 +167,12 @@ flags it models the shell (contract 2-4, 8, 10.3, 15.3):
 - **Shell to page** messages go through one FIFO queue, one at a time, never resent, each recorded in
   `__fpShell.sent` as `[name, args, answer, t0, t1]`. `__fpShell.composer` stands for the native
   composer's words: a shell-side `screens.off {screen:'coach'}` carries them as `draft`, cleared only
-  by an answer with `took: true`.
+  by an answer with `took: true`. The mock waits for each answer as long as `intents.json` says for that
+  intent (`intentTimeouts`, exported: 2 s for most, 5 s for a snapshot, 15 s for `settings.restore`), then
+  records `{timeout: true}`.
 - **Helpers**: `__fpShell.tap(tab)` (the owner's tap; a re-tap sends `again: true`),
-  `select(tab, 'deepLink' | 'stray')`, `bar(h, safe)`, `fallBack(why, draft)`, `state()`.
+  `select(tab, 'deepLink' | 'stray')`, `bar(h, safe)`, `fallBack(why, draft)`, `state()`, `ask(name, args)`
+  (an intent through the mock's own queue, with its timeout; `call` goes straight to the page).
 - **Knobs** (`opts.init`): `__fpShellHelloSilent`, `__fpShellHelloDelay` (ms), `__fpShellPre {selected,
   seq}`, `__fpShellHelloTabs` (the reply's `tabs` replaced; `null` drops it), `__fpShellOff` (pieces off
   before this hello), `__fpShellBar {h, safe}`, `__fpShellThrow` (methods that throw synchronously),
@@ -246,6 +249,40 @@ does the same for one boot (the store's scripts first, then the seed and the nat
 `opts.init`, and the shell's flag and TrovoShell last). Spec 118 drives the bridge
 (`window.FPScreens.call`); spec 122 holds the harness's own cases; `tests/golden/check.sh` holds the
 chat's HTML, the page's coach models and FPCore's fixtures together.
+
+## Native Settings (build 65)
+
+The page builds the list the iPhone draws (`_settingsModel`) and does what each row asks; CLAUDE.md's native Settings
+bullets say how. No spec draws the native list: the FPKit tests do (FPKit README, The native Settings).
+
+- **`lib/settings-states.js`** holds the phones both specs and the dump run on, as data only: `states(today)` gives, by
+  name, a state's `seed` (localStorage over `seed-dump.json`; `bare: true` starts from no `kt_*` key but the seed's own)
+  and `after` (a script for what a boot drops or rewrites): `everyday`, `empty`, `empty-backup`, `kg-miles-lime`,
+  `starter-name`, `undo-and-warnings`, `undo-expired`, `schedule`, `one-day`, `coach-off`, `settings-off`. The dates count
+  from `today`, so a spec runs on the real day and the dump on its fixed one. `init(o)` is the boot's `opts.init`: it takes
+  a bare state's keys out at every load and stands in for TrovoStore (`window.__store`, `inStep()` by default;
+  `store: false` leaves it out). What a state's rows must read is never written there.
+- **Spec 137**, the model and the acts. Every row of every state (id, kind, title, sub, value, tone, icon, place) against
+  a table typed out by hand in the spec, never computed with the page's own helpers. Parity: every control the web
+  Settings draws, its day editor, its Log tabs and Theme sheets has its native place, and every native row its web one
+  (but those the spec names in `ADDED`), so a row added to one side alone fails. Each act runs on one page and the web's own press on another in the same state:
+  what is stored, said and asked must be the same. Then equal values, the refusals, questions and how they end, the slow
+  rows, a row whose work throws, and the fixtures (`dump-settings.js`'s `drift()`). A case that writes files runs the
+  page's daily backup to its end first (`ownBackup`): that backup starts by itself some 800 ms after a paint.
+- **Spec 138**, the bridge: what the page declares and when, every way native Settings goes for the document, a reload
+  under it, whose a toast and a question are on each tab and in a visit, the scene's mark `fp_set`, each web row opened
+  and closed over the list, each way out of a sheet to another tab, the hold (400 ms there, 50 elsewhere), what changes
+  without a render, the routes and dev routes, and the key and a backup's text in no answer, model, log or call.
+  `html.fp-under` is sampled just before every painted frame of every case and must be on exactly while Settings is the
+  tab and native Settings is up.
+- Both are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>` / `FP138_ONLY=<regex>` to run some
+  (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
+  and the six intents' first refusals spec 122's.
+- **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and
+  FPUI's view tests read (seven models, under `tabs65`, UTC, with the golden clock and the boot id, build and storage
+  sizes fixed); `--check` exits 1 naming the files the page would write otherwise, and any file no state writes but
+  `kinds.json`, which is written by hand. `golden/check.sh` and spec 137 run the check. After a change to a row's words or
+  fields run it without `--check`, read the diff and commit the files with the page.
 
 ## The native store on a simulator
 
