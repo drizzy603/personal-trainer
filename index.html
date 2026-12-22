@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-6"/>
+<meta name="build" content="20261222-7"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17,6 +17,7 @@ function _trapErr(msg){
     var log=JSON.parse(localStorage.getItem('kt_err_log')||'[]');
     log.unshift({t:Date.now(), m:String(msg).slice(0,400)});
     localStorage.setItem('kt_err_log', JSON.stringify(log.slice(0,30)));
+    if(window._setSoon) _setSoon();
   }catch(e){}
 }
 window.addEventListener('error', function(e){
@@ -1107,6 +1108,15 @@ html[data-room="dark"] .kt-chat-prog-btn{color:var(--lite);text-decoration:under
    start. */
 html.fp-tabs .fp-hold{opacity:0!important;pointer-events:none!important;}
 html.fp-tabs .fp-hold,html.fp-tabs .fp-hold *{animation-play-state:paused!important;}
+/* Build 65: Settings is the tab and the iPhone draws it (_fpUnderSync): the page is see-through, so an overlay shows
+   over the native list and nothing of the web Settings ever does. Everything in <body> but the overlays _fpSheetsNodes
+   names (_FP_COVER_SEL and the two static pages) is unseen by visibility, never display: the web Settings keeps its
+   layout and its scroll and is the page again the moment the class goes. No transition may hold it back. */
+html.fp-under,html.fp-under body,html.fp-under #app{background:transparent!important;}
+html.fp-under body::before{display:none!important;}
+html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view){visibility:hidden!important;}
+html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view),
+html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view) *{transition:none!important;}
 /* M-02 tab-crossfade + M-03 statement-settle + M-04 bars-grow — all gated by
    the kt-tab-in class render() sets on #screen only when the route changed,
    so in-tab repaints never replay them. Hero first, stat band 60ms later
@@ -2281,6 +2291,7 @@ function _checkLiveStamp(){
       var stamp=String(txt||'').trim();
       if(!/^\d{8}-\d+$/.test(stamp)) throw 0;
       localStorage.setItem('kt_last_seen_build', stamp);
+      _setSoon();
       if(buildNewer(stamp,APP_BUILD) && buildNewer(stamp,cachedBuild) && buildNewer(stamp,localStorage.getItem('kt_ota_staged')||'')
          && stamp!==(localStorage.getItem('kt_ota_rejected')||'')) _fetchLivePage();
     })
@@ -2321,6 +2332,7 @@ function _fetchLivePage(){
     if(!m) return;
     var liveBuild=m[1];
     localStorage.setItem('kt_last_seen_build', liveBuild);
+    _setSoon();
     var cachedBuild=localStorage.getItem('kt_cached_build')||'';
     var _staged=localStorage.getItem('kt_ota_staged')||'';
     if(buildNewer(liveBuild,APP_BUILD) && buildNewer(liveBuild,cachedBuild) && buildNewer(liveBuild,_staged)
@@ -2333,6 +2345,7 @@ function _fetchLivePage(){
           localStorage.setItem('kt_ota_staged', liveBuild);
           try{ localStorage.removeItem('kt_cached_html'); localStorage.removeItem('kt_cached_build'); localStorage.removeItem('kt_cached_err'); }catch(e){}
           _wchLog('ota: staged '+liveBuild);
+          _setSoon();
         }).catch(function(e){ _wchLog('ota: stage failed · '+((e&&e.message)||e)); });
         return;
       }
@@ -2391,10 +2404,11 @@ var _fpBoot='b'+Date.now()+'-'+_midTag;   // this document: a reload is a new bo
 // at rev 0 (a model goes again only when it changed); modelsT: their deferred check; ho: the handed-over words offered
 // to the native composer as the page's draft ({nonce, text}), whose coach.draftTaken lets kt_coach_handover go.
 // set: native Settings (_fpSetUp): up once the shell has it on screen (it took the present, or shows it from the
-// document before); wait what is still out ('present': its answer); n counts the page's words, so an answer to an older
-// one changes nothing.
+// document before); wait what is still out ('hello': the scene's mark fp_set says the shell shows it, and hello has not
+// answered; 'present': the present's answer); n counts the page's words, so an answer to an older one changes nothing;
+// q the toasts and questions raised meanwhile (_fpSetWaits); mark the scene's mark as this document last wrote it.
 var _fp={hello:null, v:0, off:{}, shown:{}, covered:false, rev:0, pushT:null, confirms:{}, undos:{}, seq:0, speech:null, draft:null, taking:false,
-  declared:{}, sig:{}, modelsT:null, ho:null, set:{up:false, wait:'', n:0},
+  declared:{}, sig:{}, modelsT:null, ho:null, set:{up:false, wait:'', n:0, q:[], mark:null},
   tabs:{mode:false, left:false, told:false, why:'', seq:0, rev:0, bar:null, up:0, req:0, pend:0, asked:false}};
 // Settings > About's Native Coach row (_fpAboutRow): its status, here ahead of the first render, which in tabs mode can be
 // Settings (the boot tab, contract 2.4): declared beside the row, it was still undefined there and the boot stopped.
@@ -2423,6 +2437,7 @@ try{
     if(!t){
       if(root.classList.contains('fp-tabs')){ root.classList.remove('fp-tabs'); _fpBarVars(null); }
       _fpFailStop();
+      if(_fpShellFlag()) _fpUnderSync();   // no native Settings here: the scene's mark goes
       return;
     }
     var T=_fp.tabs, saved=null;
@@ -2439,6 +2454,12 @@ try{
     T.up=T.bar.h>0 ? T.bar.h : FP_BAR_UP;
     root.classList.add('fp-tabs'); _fpBarApply();   // as the head set them before the first paint
     if(currentTab!==t.selected) T.seq=-1;
+    // the document before had native Settings up (fp_set) and the shell keeps it drawn over a reload: the page is
+    // see-through under it before its first paint, until hello says whether it is still there
+    var mark=null, f=_fpShellFlag();
+    try{ mark=sessionStorage.getItem('fp_set'); }catch(e){}
+    if(mark==='1' && f && Array.isArray(f.screens) && f.screens.indexOf('settings')>=0) _fp.set.wait='hello';
+    _fpUnderSync();
     _syncTabButtons(currentTab);
   })();
 }catch(e){
@@ -6193,6 +6214,7 @@ function _switchTabLocal(tab) {
   // (openRoutines): Restore previous programme undid two visits' schedule changes as one.
   if(tab==='settings' && currentTab!=='settings' && _routineScope==='cadence') _routineScope=null;
   currentTab = tab;
+  _fpUnderSync();   // before this tab is drawn: see-through under native Settings, the ordinary page anywhere else
   // The Coach tab opens on the hub (342bfd9), except over a reply still in flight: coming back to
   // it mid-reply showed the hub, with the answer out of sight.
   if(tab==='coach'&&!intakeMode&&!coachLoading) coachView='home';
@@ -6652,7 +6674,12 @@ function _schedTypes(){
 }
 function _schedPick(dow){ _schedEditDow=(_schedEditDow===dow)?null:dow; render(); }
 // Jump straight to the Settings cadence editor with a day already selected.
-function _openCadenceFor(dow){ _schedEditDow=dow; switchTab('settings'); }
+function _openCadenceFor(dow){ _schedEditDow=dow; _setGo(['schedule', 'day.'+_setDayKey(dow)]); switchTab('settings'); }
+// Log's Edit split: Settings at the programme.
+function _editSplit(){
+  _setGo([], 'programme'); switchTab('settings');
+  setTimeout(function(){ var el=document.getElementById('settings-workout-group'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120);
+}
 function setWeekPlanDay(dow, type){ _schedEditDow=null; cycleWeekPlanDay(dow, type); }
 function cycleWeekPlanDay(dow, forceType){
   var cr=getCustomRoutine();
@@ -7489,7 +7516,7 @@ function renderTodayEditorial(){
     '<div class="kt-meta-label">'+act.weekday+' · '+
       (act.preStart ? 'STARTS MON' : 'WK '+String(currentWeek).padStart(2,'0')+' / '+totalWks)+'</div>'+
     '<div style="display:flex;align-items:center;gap:10px;">'+
-      '<button onclick="switchTab(\'settings\');setTimeout(function(){var el=document.getElementById(\'settings-workout-group\');if(el)el.scrollIntoView({behavior:\'smooth\',block:\'start\'});},120);" style="background:none;border:none;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.04em;-webkit-tap-highlight-color:transparent;padding:0;">Edit split →</button>'+
+      '<button onclick="_editSplit()" style="background:none;border:none;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.04em;-webkit-tap-highlight-color:transparent;padding:0;">Edit split →</button>'+
       '<div class="kt-meta-ava">'+initial+'</div>'+
     '</div>'+
     '</div>';
@@ -22657,7 +22684,12 @@ function _setRow(m, id){
 }
 // Asks the iPhone to show a place: path is the pages to open (['schedule','day.wed']), at a section or row to scroll to.
 function _setRouteTo(path, at){ _setRoute={path:Array.isArray(path) ? path.slice() : [], at:at||'', n:++_setRouteN}; _setPush(); }
+// The page's own ways to a place, called before Settings is selected so the list comes up on it; nothing when the web
+// Settings are what will show.
+function _setGo(path, at){ if(_fpSetWanted()) _setRouteTo(path, at); }
 function _setPush(){ if(_fp.shown.settings) _fpPushModel('settings', true); }
+// Something the rows show changed without a render (an answer that came late, a backup done, a new error).
+function _setSoon(){ if(_fp.shown.settings && currentTab==='settings') _fpModelsSoon(); }
 function _setNo(why){ return {ok:false, error:why}; }
 // Where the iPhone stands: the pages open on the list. It answers a route, so the route is done.
 function _setPage(path){
@@ -23157,10 +23189,14 @@ if(window.MutationObserver) new MutationObserver(function(muts){
 // the overlays up are held at their first keyframe (fp-hold, CSS beside the sheet spring) until the shell answers,
 // refuses, or 50 ms pass, so the bar is gone before the sheet's first frame; the answer brings the bar's new numbers.
 // A refusal 'off' (no live tab root) leaves tabs mode with nothing sent back; leaving releases the hold and ends this.
+// Over native Settings (_fpVisit) the shell also puts the web view above its list before it answers, so the hold lasts
+// up to FP_VISIT_HOLD there: a sheet let go earlier would play its start unseen.
+var FP_VISIT_HOLD=400;
 var _FP_COVER_SEL=_SHEETS_SEL+', #starterOverlay, .kt-manual-copy';
 var _fpSh={last:null, q:false, gen:0, held:[], heldGen:0, t:null};
 // The overlays up that hide the bar: every _FP_COVER_SEL node, and the two static pages while displayed.
 function _fpSheetsNodes(){
+  if(!_FP_COVER_SEL) return [];   // asked before this block has run (the boot): no overlay yet
   var out=Array.prototype.slice.call(document.querySelectorAll(_FP_COVER_SEL));
   ['wf-view', 'pp-view'].forEach(function(id){ var el=document.getElementById(id); if(el && el.style.display==='block') out.push(el); });
   return out;
@@ -23179,7 +23215,7 @@ function _fpSheetsSoon(){
 // Sends the state when it differs from the last one sent (at boot the last is null, so the baseline always goes). A
 // closed-to-open change holds every overlay up: the bar showed until now, so each of them came in during this task (an
 // overlay taken away and put back while the state stays open is never held). The hold is the call's own: its answer, its
-// refusal or its 50 ms end it, never an older call's answer.
+// refusal or its 50 ms (FP_VISIT_HOLD over native Settings) end it, never an older call's answer.
 function _fpSheetsSync(){
   if(!_fp.tabs.mode) return;
   var P=_fpPlugin(); if(!P || typeof P.sheets!=='function') return;
@@ -23192,7 +23228,7 @@ function _fpSheetsSync(){
     g=++_fpSh.gen;
     nodes.forEach(function(n){ n.classList.add('fp-hold'); });
     _fpSh.held=nodes; _fpSh.heldGen=g;
-    _fpSh.t=setTimeout(function(){ _fpSheetsRelease(g); }, 50);
+    _fpSh.t=setTimeout(function(){ _fpSheetsRelease(g); }, _fpVisit() ? FP_VISIT_HOLD : 50);
   }
   try{
     Promise.resolve(P.sheets({open:open})).then(function(r){ _fpSheetsRelease(g); _fpSheetsAnswer(r); },
@@ -23968,6 +24004,7 @@ function _fpStoreRowHTML(){
   '</div>';
 }
 function _fpStorePaint(){
+  _setSoon();
   var sub=document.getElementById('fp-store-sub'); if(sub) sub.textContent=_fpStoreLine(_fpStore.st);
   var body=document.getElementById('fpStoreBody'); if(!body) return;
   var h=_fpStoreSheetHTML(); if(h===_fpStore.html) return;
@@ -25900,13 +25937,24 @@ function _fpWant(s){
   if(s==='coach') return currentTab==='coach' && !!getApiKey() && (coachView==='chat' || !!intakeMode) && (!_fp.tabs.mode || !!_fp.shown.coachHome);
   return false;
 }
+// Will Settings be the iPhone's when it is selected now? Before hello, by what this document's flag offers.
+function _fpSetWanted(){
+  if(!_fp.tabs.mode || !FP_SETTINGS || _fp.off.settings || _fpDeviceOff('settings')) return false;
+  if(_fp.hello) return _fpWant('settings');
+  var f=_fpShellFlag(); return !!(f && Array.isArray(f.screens) && f.screens.indexOf('settings')>=0);
+}
 function _fpWantAny(){ return FP_SCREENS.some(_fpWant); }
 // A native screen covers the page (the shell says so, or the page has one up): the page moves no
 // focus by script (render's refocus, the sheet observer, the chat's draft) and its toasts and
 // confirms show natively. In tabs mode exactly while Coach is the tab and the Coach tab is native or
-// still waiting for the page's word (contract 8.4): Log, Progress and Settings are always the web's.
+// still waiting for the page's word (contract 8.4), or Settings is the tab, native, with no page sheet over it (a
+// visit, build 65): Log and Progress are always the web's. A shell.covered still on over a web Coach is Settings' own
+// while that is up (its off is on the way), so it says nothing about the Coach.
 function _fpCovered(){
-  if(_fp.tabs.mode) return currentTab==='coach' && (_fpCoachMode()!=='web' || _fp.covered);
+  if(_fp.tabs.mode){
+    if(currentTab==='settings') return _fpSetUp() && !_fpVisit();
+    return currentTab==='coach' && (_fpCoachMode()!=='web' || (_fp.covered && !_fpSetUp()));
+  }
   if(_fp.covered) return true;
   for(var k in _fp.shown) if(_fp.shown[k]) return true;
   return false;
@@ -25919,13 +25967,35 @@ function _fpCovered(){
 // tabs mode: a chat popped off the Coach tab leaves the native hub over the page (contract 8.4).
 function _fpDown(s){
   _fp.shown[s]=false;
-  if(s==='settings'){ _fp.set.up=false; _fp.set.wait=''; _fp.set.n++; }
+  if(s==='settings'){ _fp.set.up=false; _fp.set.wait=''; _fp.set.n++; _fpUnderSync(); }
   if(s==='coach') _fp.speech=null;   // a presentation never opens on words spoken before it
   if(!_fp.tabs.mode && !FP_SCREENS.some(function(x){ return _fp.shown[x]; })) _fp.covered=false;
 }
-// Native Settings is on screen in its tab (build 65): the shell took this document's present, or shows it from the
-// document before.
-function _fpSetUp(){ return !!(_fp.tabs.mode && _fp.set.up); }
+// ── Native Settings in its tab (build 65) ──
+// Four questions, each worked out from the state as it stands, never set by an event:
+// - _fpSetUp: is it on screen in its tab? Once the shell has taken this document's present, or shows it from the
+//   document before (the scene's mark fp_set until hello says).
+// - _fpVisit: does a page sheet stand over it? The shell works the same out from its own side and shows the web view
+//   above the native list; sheets {open} is the only message that says so.
+// - _fpCovered (above): does a native screen cover the page?
+// - _fpToShell: whose toasts are they? The shell's while Settings is the tab and native, a visit or not; a question
+//   raised in a visit is the page's own sheet.
+function _fpSetUp(){ return !!(_fp.tabs.mode && (_fp.set.up || _fp.set.wait==='hello')); }
+function _fpVisit(){ return currentTab==='settings' && _fpSetUp() && _fpSheetsOpen(); }
+function _fpToShell(){ return _fpCovered() || (currentTab==='settings' && _fpSetUp()); }
+// Over Settings, while hello or the present is unanswered, nobody knows yet whose a toast or a question is: it waits
+// (_fp.set.q) and goes where it belongs at the answer, so none is lost under a native list or spoken to no one.
+function _fpSetWaits(){ return !!(_fp.tabs.mode && _fp.set.wait && currentTab==='settings'); }
+// The one function that acts on the answers, called in the same task as every change of the tab, of native Settings and
+// of tabs mode, before anything paints. The page is see-through (html.fp-under, CSS beside the hold) exactly while
+// Settings is the tab and native Settings is up: a sheet then opens over the native list with nothing to set first,
+// and on any other tab the page is the ordinary one. The scene's mark follows, and what waited goes.
+function _fpUnderSync(){
+  var S=_fp.set, up=_fpSetUp();
+  document.documentElement.classList.toggle('fp-under', up && currentTab==='settings');
+  if(S.mark!==up){ S.mark=up; try{ if(up) sessionStorage.setItem('fp_set', '1'); else sessionStorage.removeItem('fp_set'); }catch(e){} }
+  if(S.q.length && !_fpSetWaits()){ var q=S.q; S.q=[]; setTimeout(function(){ q.forEach(function(f){ f(); }); }, 0); }
+}
 // What stands in #screen under a native screen: an element, so the resume check (a #screen with no
 // element child reloads the page) never fires while it is up.
 function _fpPlaceholder(s){ return '<div class="kt-fp-ph" data-fp-screen="'+s+'" aria-hidden="true"></div>'; }
@@ -26119,6 +26189,8 @@ function _fpHello(){
           if(up.length) _fpTakeOver(up);
         }finally{ _fp.taking=false; }
       } else if(up.length) _fpTakeOver(up);
+      if(_fp.set.wait==='hello') _fp.set.wait='';   // the reply has said whether native Settings is still up
+      _fpUnderSync();
       if(left || _fpWantAny()) render(); else _fpSync();   // the chat already on screen goes native
     }).catch(function(e){ answered(); _fp.hello={v:0, screens:[], why:'error'}; _fpTabsLeave('hello-failed', true); });
   }catch(e){ answered(); _fpTabsLeave('hello-failed', true); }
@@ -26223,6 +26295,7 @@ function _fpSync(){
 function _fpSetTaken(n){
   if(n!==_fp.set.n || !_fp.shown.settings) return;
   _fp.set.wait=''; _fp.set.up=true;
+  _fpUnderSync();
 }
 // The native chat up or not, kept in the scene's sessionStorage (fp_chat) beside fp_tab, so the next document's hello
 // can tell a chat the owner took down while no document was linked: 't' while it stands on a tab root's Coach stack
@@ -26387,7 +26460,8 @@ function _fpTakeDraft(words){
 // Toasts and confirms while a native screen is up show natively: the web ones would be under it.
 // An Undo toast keeps its function for toast.undo; one at a time, as on the web.
 function _fpToast(msg, style, onUndo){
-  if(!_fpCovered()) return false;
+  if(_fpSetWaits()){ _fp.set.q.push(function(){ if(onUndo) showUndoToast(msg, onUndo); else showToast(msg, style); }); return true; }
+  if(!_fpToShell()) return false;
   var P=_fpPlugin(); if(!P || !P.toast) return false;
   var o={text:_fpText(msg), style:(style==='pr' || style==='err') ? style : 'ok'};
   _fp.undos={};
@@ -26399,6 +26473,7 @@ function _fpToast(msg, style, onUndo){
   return true;
 }
 function _fpConfirm(opts){
+  if(opts && _fpSetWaits()){ _fp.set.q.push(function(){ _ktConfirm(opts); }); return true; }
   if(!opts || !_fpCovered()) return false;
   var P=_fpPlugin(); if(!P || !P.confirm) return false;
   var id='c'+(++_fp.seq)+'.'+_fpBoot, st=String(opts.confirmStyle||'');
@@ -27206,6 +27281,7 @@ function _fpTabsAboutRow(){
   '</div>';
 }
 function _fpTabsPaint(){
+  _setSoon();
   var sub=document.getElementById('fp-tabs-sub'), pill=document.getElementById('fp-tabs-pill'), body=document.getElementById('fpTabsBody');
   if(!sub && !pill && !body) return;
   var s=_fpTabsState();
@@ -28109,6 +28185,7 @@ function _autoBackupIfDue(){
       localStorage.setItem('kt_last_autobackup', todayISO());
       localStorage.setItem('kt_last_autobackup_hash', hash);
       _backupDirty=false;
+      _setSoon();
       _backupToICloud(payload, dow);
     })
     .catch(function(e){ throw e; });
@@ -28152,6 +28229,7 @@ function _backupToICloud(payload, dow){
     .then(function(r){
       if(r && r.saved){
         localStorage.setItem('kt_icloud_backup', todayISO());
+        _setSoon();
         return TS.saveToICloud({name:'supero-backup-'+dow+'.json', content:payload});
       }
     }).catch(function(){});
@@ -28224,13 +28302,21 @@ var _linkDone=Promise.resolve();
 //   "settings/storage" (Settings at its About › Storage row) | "settings/storage-sheet" (the Storage sheet open)
 //   "settings/chat-sheet" (About › Native Coach chat open: how it stands, why it is off, the shell's counters; build
 //   61's About › Native Coach) | "settings/tabs-sheet" (build 61: About › Native tab bar open, its switch and the
-//   counters; nothing opens under a binary without the bar)
+//   counters; nothing opens under a binary without the bar) | "settings/native-sheet" (build 65: About › Native
+//   Settings' web sheet) | "settings/<page>" (build 65: a page of native Settings, _setDevRoute)
 //   "coach" (home) | "coach/chat"
 //   "modal/programme" | "modal/build" | "modal/routines" | "modal/nextround"
 //   "overlay/how" | "overlay/privacy"
 //   "runner/rest" (today's lift day, or the first with lifts: logs sets until a rest starts, so a
 //   real rest and its Live Activity run in the simulator for checking by hand; it leaves a
 //   workout under way, so a scripted run should use it last)
+// Native Settings' own places: a page by its id ("settings/rest", "settings/schedule/wed"); its Storage page is
+// "settings/storage-page", for "settings/storage" is the Native copy's row on either Settings.
+function _setDevRoute(p){
+  if(p[0]==='storage') _setGo([], 'about.copy');
+  else if(p[0]==='storage-page') _setGo(['storage']);
+  else if(p[0] && !/-sheet$/.test(p[0])) _setGo(p[0]==='schedule' && p[1] ? ['schedule', 'day.'+p[1]] : [p[0]]);
+}
 function _devNavOnce(route){
   try{ if(sessionStorage.getItem('fp_dev_nav_taken')===route) return false; sessionStorage.setItem('fp_dev_nav_taken', route); }catch(e){}
   return true;
@@ -28247,6 +28333,7 @@ function _devNavOnce(route){
         var parts = String(nav).split('/');
         var head = parts[0], sub = parts[1];
         if(head==='log' || head==='progress' || head==='coach' || head==='settings'){
+          if(head==='settings') _setDevRoute(parts.slice(1));
           switchTab(head);
         }
         if(head==='log' && sub){ switchLogSub(sub); }
@@ -28255,6 +28342,7 @@ function _devNavOnce(route){
         if(head==='settings' && sub==='storage-sheet'){ openStorageSheet(); }
         if(head==='settings' && sub==='chat-sheet'){ openNativeChatSheet(); }
         if(head==='settings' && sub==='tabs-sheet'){ openNativeTabsSheet(); }
+        if(head==='settings' && sub==='native-sheet'){ openNativeSettingsSheet(); }
         if(head==='progress' && sub==='compare'){ _cmpDevOpen(); }
         if(head==='progress' && sub==='calendar'){ var _cc=document.querySelector('.kt-cal-card'); if(_cc) _cc.scrollIntoView({block:'start'}); }
         if(head==='progress' && sub==='day'){ var _ad=_calActiveDays(); if(_ad.length){ _calNavToDate(_ad[_ad.length-1]); render(); openCalDay(_ad[_ad.length-1]); } }

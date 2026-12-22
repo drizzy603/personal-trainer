@@ -4,7 +4,13 @@
 //   Settings model and one present, or one dismiss; each change of the wish sends one more; a refused present, a model
 //   that cannot be built, screens.off, the tab bar going and FP_SETTINGS leave the web Settings for the document; a
 //   reload under it is taken over or dismissed. The Coach's switch and Settings' own do not touch each other.
+// - Whose a toast and a question are, on every tab and in a visit (a page sheet over native Settings); the scene's mark
+//   fp_set, and what is raised before hello under it.
+// - The page is see-through (html.fp-under) exactly while Settings is the tab and native Settings is up: every frame of
+//   every case is sampled as it is painted, and compared with the shell's side after each step; each web row opened and
+//   closed (one sheets true, one false), each way out of a sheet to another tab, the switches and a reload under it.
 const { boot, assert, run } = require('../lib/harness');
+const S = require('../lib/settings-states');
 
 let _chain = Promise.resolve();
 const only = process.env.FP138_ONLY ? new RegExp(process.env.FP138_ONLY) : null;
@@ -33,6 +39,22 @@ const INIT = `(() => {
     .map((c) => c[0]);
   window.__toast = () => { const t = document.getElementById('toast'); return t.classList.contains('show') ? t.textContent : ''; };
   window.__web = () => !!document.querySelector('#screen .settings-group');
+  // each frame, just before it is painted: is the page see-through exactly when it should be?
+  window.__frames = 0; window.__bad = []; window.__first = null;
+  const frame = () => {
+    try {
+      const on = document.documentElement.classList.contains('fp-under'), sc = document.getElementById('screen');
+      if (window._fp && _fp.set && sc) {
+        const up = _fp.tabs.mode && (_fp.set.wait === 'hello' || (!!_fp.shown.settings && _fp.set.wait === '')), want = currentTab === 'settings' && up;
+        const unseen = getComputedStyle(sc).visibility === 'hidden';
+        if (window.__first === null) window.__first = on;
+        window.__frames++;
+        if (on !== want || unseen !== want) window.__bad.push([window.__frames, currentTab, on, unseen, up]);
+      }
+    } catch (e) { window.__bad.push(String(e)); }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 })();`;
 const pageBoot = (shell, o) => {
   o = o || {};
@@ -160,4 +182,389 @@ serial('a reload under native Settings: up names it and the page takes it over w
     const r = await ev(app, () => __msgs()), s = await how(app);
     assert(!r.length && !s.up && s.shell === 'web' && s.web, 'left out by the page: ' + J([r, s]));
   } finally { await app.close(); }
+});
+
+// ── Covered, toasts, questions, and the scene's mark ──
+// Where a toast and a question went: what the shell heard from call i on, the page's own toast, the page's own sheet.
+const where = (app, fn, arg) => ev(app, async ({ fn, arg }) => {
+  const n = __n();
+  document.getElementById('toast').classList.remove('show');
+  const r = await (0, eval)('(' + fn + ')')(arg);
+  await __w(50);
+  return { r, toasts: __fpShell.calls.slice(n).filter((c) => c[0] === 'toast').map((c) => c[1].text), asks: __fpShell.calls.slice(n).filter((c) => c[0] === 'confirm').map((c) => c[1].title),
+    webToast: __toast(), webAsk: [...document.querySelectorAll('.kt-close-sheet-ttl')].map((e) => e.textContent), covered: _fpCovered() };
+}, { fn: String(fn), arg });
+const SHELL_SAYS = (r, what) => J([r.toasts, r.asks, r.webToast, r.webAsk]) === J([[what + ' toast'], [what + '?'], '', []]);
+const PAGE_SAYS = (r, what) => J([r.toasts, r.asks, r.webToast, r.webAsk]) === J([[], [], what + ' toast', [what + '?']]);
+const BOTH = (what) => { showToast(what + ' toast'); _ktConfirm({ title: what + '?', body: 'b', confirmLabel: 'Yes', onConfirm: () => { window.__yes = what; } }); };
+const shutAsk = (app) => ev(app, () => { document.querySelectorAll('.kt-close-sheet').forEach((e) => e.remove()); });
+
+serial('a toast and a question on native Settings are the shell\'s, on Log and Progress the page\'s; in a visit the toast is the shell\'s and the question the page\'s own sheet; Coach to Settings and back stays covered; a web Coach beside native Settings gets its own; the yes and an Undo from the shell run once', async () => {
+  await withPage('tabs65', {}, async (app) => {
+    let r = await where(app, BOTH, 'log');
+    assert(PAGE_SAYS(r, 'log') && !r.covered, 'Log: ' + J(r));
+    await shutAsk(app); await ev(app, () => switchTab('settings')); await settle(app);
+    r = await where(app, BOTH, 'set');
+    assert(SHELL_SAYS(r, 'set') && r.covered, 'native Settings: ' + J(r));
+    r = await ev(app, async () => { const id = __fpShell.of('confirm').pop().id, a = [await FPScreens.call('confirm', { id, yes: true }), await FPScreens.call('confirm', { id, yes: true })]; await __w(20); return [a, window.__yes]; });
+    assert(J(r) === J([[{ ok: true }, { ok: false, error: 'stale' }], 'set']), 'the yes: ' + J(r));
+    r = await ev(app, async () => { let n = 0; showUndoToast('Gone', () => { n++; }); const t = __fpShell.of('toast').pop(), a = [await FPScreens.call('toast.undo', { id: t.undo }), await FPScreens.call('toast.undo', { id: t.undo })]; await __w(20); return [t.text, a, n]; });
+    assert(J(r) === J(['Gone', [{ ok: true }, { ok: false, error: 'stale' }], 1]), 'Undo: ' + J(r));
+    await ev(app, () => openThemeSheet()); await settle(app);
+    r = await where(app, BOTH, 'visit');
+    assert(J([r.toasts, r.asks, r.webToast, r.webAsk, r.covered]) === J([['visit toast'], [], '', ['visit?'], false]), 'in a visit: ' + J(r));
+    await shutAsk(app); await ev(app, () => closeThemeSheet()); await settle(app);
+    r = await where(app, BOTH, 'after');
+    assert(SHELL_SAYS(r, 'after') && r.covered, 'after it: ' + J(r));
+    r = await ev(app, async () => { const l = []; for (const t of ['coach', 'settings', 'coach', 'settings']) { switchTab(t); l.push(_fpCovered()); await __w(30); l.push(_fpCovered()); } switchTab('progress'); l.push(_fpCovered()); return l; });
+    assert(J(r) === J([true, true, true, true, true, true, true, true, false]), 'Coach and Settings by turns: ' + J(r));
+    r = await where(app, BOTH, 'progress');
+    assert(PAGE_SAYS(r, 'progress'), 'Progress: ' + J(r));
+    await shutAsk(app);
+  });
+  await withPage('tabs65', { seed: { kt_native_off: '1' } }, async (app) => {
+    await ev(app, () => switchTab('settings')); await settle(app);
+    const r = await where(app, (what) => { switchTab('coach'); showToast(what + ' toast'); _ktConfirm({ title: what + '?', onConfirm: () => {} }); }, 'web coach');
+    assert(PAGE_SAYS(r, 'web coach'), 'Settings to a web Coach, in the same task: ' + J(r));
+  });
+});
+
+serial('the scene\'s mark: there while native Settings is up whichever tab shows, gone when it is not; a boot on Settings with it is see-through and covered before hello, and what was asked then goes to the shell once hello has answered, to the page when Settings is not native any more, and to Log when the owner has gone there', async () => {
+  const mark = (app) => ev(app, () => sessionStorage.getItem('fp_set'));
+  await withPage('tabs65', {}, async (app) => {
+    assert(await mark(app) === '1', 'on Log, native Settings up');
+    await ev(app, () => { switchTab('settings'); localStorage.setItem('kt_native_settings_off', '1'); render(); });
+    assert(await mark(app) === null, 'switched off');
+    await ev(app, () => { localStorage.removeItem('kt_native_settings_off'); render(); }); await settle(app);
+    assert(await mark(app) === '1', 'on again');
+    await ev(app, () => __fpShell.fallBack('policy')); await settle(app);
+    assert(await mark(app) === null, 'the tab bar gone');
+  });
+  // hello answers 700 ms late, and the boot's own question and toast come before it
+  const late = async (how, then) => {
+    const app = await pageBoot('tabs65', { init: 'if (sessionStorage.getItem("__late")) window.__fpShellHelloDelay = 700;' });
+    try {
+      await ready(app);
+      await ev(app, () => { switchTab('settings'); }); await settle(app);
+      await ev(app, (how) => { sessionStorage.setItem('__late', '1'); if (how === 'off') localStorage.setItem('kt_native_settings_off', '1'); }, how);
+      await app.reload();
+      const r = await ev(app, async (how) => {
+        const see = () => document.documentElement.classList.contains('fp-under'), o = { hello: !!_fp.hello, under: see(), covered: _fpCovered() };
+        showToast('boot toast'); showUndoToast('boot undo', () => { window.__undone = 1; }); _ktConfirm({ title: 'boot?', onConfirm: () => { window.__yes = 'boot'; } });
+        o.early = [__fpShell.of('toast').length, __fpShell.of('confirm').length, __toast(), document.querySelectorAll('.kt-close-sheet').length];
+        if (how === 'log') switchTab('log');
+        for (let i = 0; i < 200 && !_fp.hello; i++) await __w(20);
+        await __w(120);
+        return Object.assign(o, { toasts: __fpShell.of('toast').map((t) => t.text), asks: __fpShell.of('confirm').map((c) => c.title), webToast: __toast(), webAsk: [...document.querySelectorAll('.kt-close-sheet-ttl')].map((e) => e.textContent), after: see(), tab: currentTab });
+      }, how);
+      assert(!r.hello && r.under && r.covered && J(r.early) === '[0,0,"",0]', how + ': before hello see-through, covered, nothing said yet: ' + J(r));
+      then(r);
+    } finally { await app.close(); }
+  };
+  await late('on', (r) => assert(J([r.toasts, r.asks, r.webToast, r.webAsk, r.after]) === J([['boot toast', 'boot undo'], ['boot?'], '', [], true]), 'to the shell once linked: ' + J(r)));
+  await late('off', (r) => assert(J([r.toasts, r.asks, r.webToast, r.webAsk, r.after]) === J([[], [], 'boot undoUndo', ['boot?'], false]), 'not native any more: the page\'s: ' + J(r)));
+  await late('log', (r) => assert(J([r.toasts, r.asks, r.webToast, r.webAsk, r.after, r.tab]) === J([[], [], 'boot undoUndo', ['boot?'], false, 'log']), 'gone to Log: the page\'s: ' + J(r)));
+});
+
+// ── The see-through page and the visit ──
+// Every frame from the document's first is sampled just before it is painted: html.fp-under is on, and #screen unseen,
+// exactly while Settings is the tab and native Settings is up (worked out here from the bridge's raw state, not by the
+// page's own functions). step() then compares with the shell's side: its selected tab and its Settings slot.
+const step = async (app, what) => {
+  await settle(app, 60);
+  const r = await ev(app, () => ({ frames: __frames, bad: __bad.slice(0, 3), n: __bad.length, cls: document.documentElement.classList.contains('fp-under'), s: __fpShell.state(), tab: currentTab }));
+  assert(r.frames > 0 && !r.n, what + ': ' + r.n + ' of ' + r.frames + ' frames wrong: ' + J(r.bad));
+  assert(r.cls === (r.s.live && r.s.scene.selected === 'settings' && r.s.scene.settings === 'native') && r.s.scene.selected === r.tab, what + ': the shell sees it otherwise: ' + J([r.cls, r.tab, r.s.scene.selected, r.s.scene.settings]));
+  return r;
+};
+const now = new Date();
+const STATES = S.states(now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0'));
+// A boot in one of spec 137's states, on native Settings.
+const onSettings = async (name, o) => {
+  o = o || {};
+  const st = STATES[name];
+  const app = await boot({ native: true, shell: 'tabs65', seed: Object.assign({}, st.seed, o.seed || {}), page: o.page,
+    init: INIT + S.init({ bare: st.bare, keep: Object.assign({}, st.seed, o.seed || {}) }) + (o.init || '') });
+  await app.page.waitForFunction(() => window._fp && _fp.set.up, null, { timeout: 15000 });
+  await ev(app, (after) => { switchTab('settings'); if (after) (0, eval)(after); }, st.after || '');
+  await settle(app, 100);
+  return app;
+};
+const sheets = (app, from) => ev(app, (from) => __fpShell.sheetsLog.slice(from).map((x) => x[1]), from);
+const logged = (app) => ev(app, () => __fpShell.sheetsLog.length);
+const openRow = async (app, id) => {
+  const n = await logged(app);
+  const a = await ev(app, (id) => FPScreens.call('settings.open', { id }), id);
+  assert(J(a) === '{"ok":true}', id + ' opens: ' + J(a));
+  await app.page.waitForFunction((n) => __fpShell.sheetsLog.length > n && !document.querySelector('.fp-hold'), n, { timeout: 5000 });
+  return n;
+};
+const press = (app, words) => ev(app, (words) => {
+  const top = _fpSheetsNodes().pop(), b = [...top.querySelectorAll('button,[onclick]')].filter((e) => e.textContent.trim().indexOf(words) === 0 || e.getAttribute('aria-label') === words)[0];
+  if (!b) throw new Error('no button ' + words + ' in ' + (top.id || top.className));
+  b.click();
+}, words);
+const left = (app) => ev(app, () => _fpSheetsNodes().map((e) => e.id || e.className));
+
+serial('every row that opens a web screen over native Settings: the page is see-through before, during and after, the overlay alone is seen, one sheets true and one false, covered again and no focus moved once its own close is pressed', async () => {
+  const seen = [];
+  for (const state of ['everyday', 'schedule', 'empty']) {
+    const app = await onSettings(state);
+    try {
+      const rows = await ev(app, () => { const m = _settingsModel(0), l = []; m.sections.concat(...m.pages.map((p) => p.sections)).forEach((s) => s.rows.forEach((r) => { if (r.kind === 'web') l.push(r.id); })); return l; });
+      for (const id of rows) {
+        const what = state + ' ' + id;
+        await step(app, what + ' before');
+        const n = await openRow(app, id);
+        const r = await ev(app, () => {
+          const see = (e) => getComputedStyle(e).visibility === 'visible', top = _fpSheetsNodes();
+          return { visit: _fpVisit(), covered: _fpCovered(), top: top.length, seen: top.every(see), rest: [...document.body.children].filter((e) => top.indexOf(e) < 0 && !/^(SCRIPT|STYLE)$/.test(e.tagName) && see(e) && getComputedStyle(e).display !== 'none').map((e) => e.id || e.className || e.tagName) };
+        });
+        assert(r.visit && !r.covered && r.top === 1 && r.seen && !r.rest.length, what + ': the overlay alone: ' + J(r));
+        await step(app, what + ' open');
+        await press(app, await ev(app, () => (_fpSheetsNodes()[0].id.indexOf('-view') > 0 ? 'Back to App' : 'Close')));
+        await app.page.waitForFunction(() => !_fpSheetsNodes().length, null, { timeout: 5000 });
+        await step(app, what + ' closed');
+        const e = await ev(app, () => ({ covered: _fpCovered(), focus: document.activeElement === document.body, shell: __fpShell.state().doc.covered }));
+        assert(J(await sheets(app, n)) === '[true,false]' && e.covered && e.focus && e.shell, what + ': one true, one false, covered, no focus moved: ' + J([await sheets(app, n), e]));
+        seen.push(id.replace(/^day\..*build.*$/, 'day.build'));
+      }
+    } finally { await app.close(); }
+  }
+  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.copy', 'about.coach', 'about.bar', 'about.errors'];
+  assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
+});
+
+serial('leaving a visit by the sheet\'s own buttons: Build it to the Coach, Routines without a programme to Log and its starter, a restore from Programme history, Week by week; and by the bar or a link with the sheet left open: the new tab is the ordinary page at once, one sheets false for each visit, nothing left behind', async () => {
+  let app = await onSettings('schedule');
+  try {
+    const id = await ev(app, () => { let x = ''; _settingsModel(0).pages.forEach((p) => p.sections.forEach((s) => s.rows.forEach((r) => { if (/\.build\./.test(r.id)) x = r.id; }))); return x; });
+    let n = await openRow(app, id);
+    await press(app, 'Ask the coach');
+    await step(app, 'Build it, Ask the coach');
+    let r = await ev(app, () => ({ tab: currentTab, chat: !!_fp.shown.coach }));
+    assert(r.tab === 'coach' && r.chat && J(await sheets(app, n)) === '[true,false]' && !(await left(app)).length, 'on the Coach: ' + J([r, await sheets(app, n), await left(app)]));
+    await ev(app, () => switchTab('settings')); await step(app, 'back on Settings');
+    // the bar with the sheet still open: no visit on the new tab, the visit again on the way back
+    n = await openRow(app, 'about.how');
+    await ev(app, () => __fpShell.tap('progress'));
+    await step(app, 'the bar to Progress');
+    r = await ev(app, () => ({ visit: _fpVisit(), covered: _fpCovered(), screen: getComputedStyle(document.getElementById('screen')).visibility, bg: getComputedStyle(document.body).backgroundColor }));
+    assert(!r.visit && !r.covered && r.screen === 'visible' && r.bg !== 'rgba(0, 0, 0, 0)' && J(await left(app)) === '["wf-view"]' && J(await sheets(app, n)) === '[true]', 'an ordinary page with the sheet over it: ' + J([r, await left(app)]));
+    await ev(app, () => __fpShell.tap('settings')); await step(app, 'and back');
+    assert(await ev(app, () => _fpVisit()), 'the visit again');
+    await press(app, 'Back to App'); await step(app, 'closed');
+    assert(J(await sheets(app, n)) === '[true,false]', 'one of each: ' + J(await sheets(app, n)));
+    // the widget's link while a sheet is up
+    n = await openRow(app, 'coach.profile');
+    await ev(app, () => { __fpShell.select('log', 'deepLink'); _trovoOpen('trovo://start'); });
+    await settle(app, 250);
+    await step(app, 'trovo://start in a visit');
+    assert(await ev(app, () => currentTab) === 'log', 'on Log');
+  } finally { await app.close(); }
+  app = await onSettings('empty');
+  try {
+    const n = await openRow(app, 'programme.routines');
+    await press(app, 'Build a starter plan');
+    await step(app, 'to the starter');
+    assert(await ev(app, () => currentTab) === 'log' && J(await left(app)) === '["starterOverlay"]' && J(await sheets(app, n)) === '[true]', 'the starter over Log, one overlay for the other in one task: ' + J([await left(app), await sheets(app, n)]));
+    await ev(app, () => { const o = document.getElementById('starterOverlay'); (o.querySelector('[aria-label="Close"]') || o.querySelector('button')).click(); });
+    await step(app, 'the starter closed');
+    assert(!(await left(app)).length && J(await sheets(app, n)) === '[true,false]', 'closed: ' + J([await left(app), await sheets(app, n)]));
+  } finally { await app.close(); }
+  app = await onSettings('everyday');
+  try {
+    let n = await openRow(app, 'programme.history');
+    await press(app, 'Restore this programme'); await settle(app);
+    assert(J(await ev(app, () => [...document.querySelectorAll('.kt-close-sheet-ttl')].map((e) => e.textContent))) === '["Restore this programme?"]', 'its question is the page\'s own');
+    await press(app, 'Restore');
+    await step(app, 'restored');
+    let r = await ev(app, () => ({ toasts: __fpShell.of('toast').map((t) => t.text), web: __toast(), tab: currentTab, covered: _fpCovered() }));
+    assert(r.tab === 'settings' && r.covered && r.toasts.indexOf('Programme restored') >= 0 && !r.web && !(await left(app)).length && J(await sheets(app, n)) === '[true,false]', 'the shell\'s toast, both sheets gone: ' + J([r, await left(app), await sheets(app, n)]));
+    n = await openRow(app, 'programme.routines');
+    await press(app, 'Week by week'); await step(app, 'Week by week');
+    await press(app, 'Close'); await step(app, 'closed');
+    assert(J(await sheets(app, n)) === '[true,false]' && !(await left(app)).length, 'one sheet for the other: one visit: ' + J(await sheets(app, n)));
+    // a row that asks, answered yes on the iPhone, leaves for the Coach
+    await ev(app, () => FPScreens.call('settings.act', { id: 'programme.new' })); await settle(app);
+    await ev(app, () => FPScreens.call('confirm', { id: __fpShell.of('confirm').pop().id, yes: true }));
+    await step(app, 'New programme');
+    r = await ev(app, () => ({ tab: currentTab, toasts: __fpShell.of('toast').map((t) => t.text) }));
+    assert(r.tab === 'coach' && r.toasts.pop() === 'Programme archived. Ask the Coach to build your new one', 'on the native Coach with its toast: ' + J(r));
+  } finally { await app.close(); }
+});
+
+serial('the switches and a restart: the tab bar switched off from its sheet in a visit gives the ordinary page with that sheet still usable; native Settings off and on under an open sheet; a reload is see-through from its first frame with the mark and never without; the web Settings under it keeps its layout; both rooms', async () => {
+  let app = await onSettings('everyday');
+  try {
+    await openRow(app, 'about.bar');
+    await press(app, 'Native tab bar');
+    await settle(app, 150);
+    let r = await ev(app, () => ({ n: __bad.length, bad: __bad.slice(0, 3), cls: document.documentElement.className, tab: currentTab, tabs: _fp.tabs.mode, web: getComputedStyle(document.querySelector('#screen .settings-group')).visibility, left: _fpSheetsNodes().map((e) => e.id), mark: sessionStorage.getItem('fp_set') }));
+    assert(!r.n && !/fp-under|fp-tabs/.test(r.cls) && r.tab === 'settings' && !r.tabs && r.web === 'visible' && J(r.left) === '["fpTabsOverlay"]' && r.mark === null, 'the bar off: ' + J(r));
+    await press(app, 'Close'); assert(!(await left(app)).length, 'its sheet closes');
+  } finally { await app.close(); }
+  for (const theme of ['heavyweight', 'dark']) {
+    app = await onSettings('everyday', { seed: { kt_theme: theme } });
+    try {
+      let r = await ev(app, () => {
+        const cs = (e, p) => getComputedStyle(e, p), clear = (e) => cs(e).backgroundColor === 'rgba(0, 0, 0, 0)' && cs(e).backgroundImage === 'none', out = {};
+        const kids = () => [...document.body.children].filter((e) => !/^(SCRIPT|STYLE)$/.test(e.tagName) && !e.matches(_FP_COVER_SEL + ',#wf-view,#pp-view'));
+        const all = () => kids().concat(...kids().map((e) => [...e.querySelectorAll('*')]));
+        out.on = { clear: [document.documentElement, document.body, document.getElementById('app')].map(clear), before: cs(document.body, '::before').display, seen: all().filter((e) => cs(e).visibility !== 'hidden').length };
+        const s = document.getElementById('screen'); s.scrollTop = 300; out.height = s.scrollHeight;
+        switchTab('log'); out.log = { seen: cs(document.getElementById('screen')).visibility, bg: !clear(document.body), before: cs(document.body, '::before').display };
+        switchTab('settings'); out.again = { seen: all().filter((e) => cs(e).visibility !== 'hidden').length, height: document.getElementById('screen').scrollHeight, display: cs(document.getElementById('app')).display };
+        return out;
+      });
+      assert(J(r.on) === J({ clear: [true, true, true], before: 'none', seen: 0 }), theme + ': see-through, all of it, at once: ' + J(r));
+      assert(r.log.seen === 'visible' && r.log.bg && r.log.before !== 'none' && r.again.seen === 0 && r.again.height === r.height && r.height > 1200 && r.again.display !== 'none', theme + ': the ordinary page on Log, and the web Settings laid out under the native one: ' + J(r));
+      await step(app, theme + ' there and back');
+      await ev(app, () => { openErrorLogSheet(); }); await settle(app, 80);
+      await ev(app, () => { localStorage.setItem('kt_native_settings_off', '1'); render(); });
+      await step(app, theme + ' native Settings off under a sheet');
+      assert(!(await ev(app, () => _fpVisit())), 'no visit');
+      await ev(app, () => { localStorage.removeItem('kt_native_settings_off'); render(); });
+      await step(app, theme + ' and on again');
+      assert(await ev(app, () => _fpVisit() && _fpSheetsNodes().length === 1), 'a visit over the new list');
+      await ev(app, () => closeErrorLogSheet()); await step(app, theme + ' closed');
+      await app.reload();
+      await app.page.waitForFunction(() => window._fp && _fp.hello);
+      r = await step(app, theme + ' reloaded with the mark');
+      assert(r.cls && await ev(app, () => __first === true), theme + ': see-through from the first frame: ' + J([r, await ev(app, () => __first)]));
+      await ev(app, () => { sessionStorage.removeItem('fp_set'); sessionStorage.removeItem('__fpShellMock'); });
+      await app.reload();
+      await app.page.waitForFunction(() => window._fp && _fp.hello);
+      assert(await ev(app, () => __first === false), theme + ': without the mark an ordinary page first');
+      await ev(app, () => { if (currentTab !== 'settings') switchTab('settings'); });
+      await step(app, theme + ' and then see-through once the shell has taken it');
+    } finally { await app.close(); }
+  }
+});
+
+serial('the hold: an unanswered sheets lets the overlay go at 400 ms over native Settings and at 50 ms on Log, Progress and the web Settings; with reduced motion the sheet of a visit is seen at the answer', async () => {
+  const app = await onSettings('everyday');
+  try {
+    await ev(app, () => { window.__fpShellSheetsSilent = true; });
+    await app.page.clock.install();
+    await app.page.clock.pauseAt(Date.now() + 60000);
+    const held = () => ev(app, () => { const e = document.getElementById('themeSheetOverlay') || document.querySelector('.kt-sheet-overlay'); return [e.classList.contains('fp-hold'), getComputedStyle(e).opacity]; });
+    for (const [tab, ms, off] of [['settings', 400], ['log', 50], ['progress', 50], ['settings', 50, true]]) {
+      await ev(app, ({ tab, off }) => { if (off) { localStorage.setItem('kt_native_settings_off', '1'); render(); } switchTab(tab); openThemeSheet(); }, { tab, off });
+      await app.page.clock.runFor(ms - 5);
+      let h = await held();
+      assert(h[0] && h[1] === '0', tab + ': still held at ' + (ms - 5) + ' ms: ' + J(h));
+      await app.page.clock.runFor(10);
+      h = await held();
+      assert(!h[0], tab + ': let go by ' + (ms + 5) + ' ms: ' + J(h));
+      await ev(app, () => { closeThemeSheet(); document.querySelectorAll('.kt-sheet-overlay').forEach((e) => e.remove()); });
+      await app.page.clock.runFor(500);
+    }
+  } finally { await app.close(); }
+  const calm = await onSettings('everyday', { page: { reducedMotion: 'reduce' } });
+  try {
+    await openRow(calm, 'coach.profile');
+    await settle(calm, 60);
+    const r = await ev(calm, () => { const e = _fpSheetsNodes()[0]; return [matchMedia('(prefers-reduced-motion: reduce)').matches, e.classList.contains('fp-hold'), getComputedStyle(e).opacity, getComputedStyle(e).visibility]; });
+    assert(J(r) === '[true,false,"1","visible"]', 'reduced motion: ' + J(r));
+    await step(calm, 'reduced motion');
+  } finally { await calm.close(); }
+});
+
+// ── Models that change without a render, and the places the page asks for ──
+// The Settings models the shell heard from call i on, with what order they had among the selectTab calls.
+const MODELS = `window.__models = (from) => __fpShell.calls.slice(from || 0).filter((c) => (c[0] === 'model' && c[1].screen === 'settings') || c[0] === 'selectTab')
+    .map((c) => (c[0] === 'model' ? JSON.parse(c[1].json) : c[1].tab));
+  window.__line = (m, id) => { let r = null; m.sections.concat(...m.pages.map((p) => p.sections)).forEach((s) => s.rows.forEach((x) => { if (x.id === id) r = [x.sub || '', x.value || '']; })); return r; };`;
+serial('what changes without a render reaches native Settings, once each and only while Settings is the tab: the native copy\'s answer, the shell\'s, the build check, a staged page, an error, the log cleared, the daily backup and its iCloud copy', async () => {
+  const app = await onSettings('everyday', { init: MODELS + `
+    window.__files = (ok) => { const real = _plug; window._plug = (n) => (n === 'Filesystem' ? { writeFile: () => (ok ? Promise.resolve({}) : Promise.reject(new Error('no'))) }
+      : n === 'TrovoShare' ? { saveToICloud: () => new Promise((r) => { window.__saved = () => r({ saved: true }); }) }
+      : n === 'TrovoOta' ? { status: () => Promise.resolve({}), stage: () => Promise.resolve({}) } : real(n)); };
+    window.__net = (stamp) => { window.fetch = async (url) => (String(url).indexOf('build.txt') > 0 ? new Response(stamp, { status: 200 }) : new Response('<meta name="build" content="' + stamp + '"/>', { status: 200 })); };` });
+  try {
+    const r = await ev(app, async () => {
+      const out = {}, one = async (name, id, fn, ms) => {
+        await __w(30); let n = __n(); await fn(); await __w(ms || 60);
+        const m = __models(n).filter((x) => typeof x !== 'string');
+        out[name] = [m.length, m.length ? __line(m[m.length - 1], id) : null];
+      };
+      __files(true);
+      const live = buildNewer('20991231-1', APP_BUILD) && '20991231-1';
+      await one('copy', 'about.copy', () => { _fpStore.st = null; _fpStore.at = 1; _fpStorePaint(); });
+      await one('coach', 'about.bar', () => { _fpChat.st = { screens: { tabs: { off: 'os' } } }; _fpChat.at = Date.now(); _fpChatPaint(); });
+      localStorage.removeItem('kt_last_seen_build'); render(); __net(APP_BUILD);
+      await one('upToDate', 'about.build', () => _checkLiveStamp());
+      __net(live);
+      await one('staged', 'about.build', () => _checkLiveStamp(), 120);
+      await one('error', 'about.errors', () => _trapErr('one more'));
+      await one('cleared', 'about.errors', () => clearErrorLog());
+      localStorage.setItem('kt_last_autobackup', '2020-01-01'); localStorage.removeItem('kt_icloud_backup');
+      await one('daily', 'data.backup', () => _autoBackupIfDue());
+      await one('icloud', 'data.backup', () => __saved());
+      const n = __n(); switchTab('log'); await __w(40);
+      _fpStorePaint(); _fpChatPaint(); _trapErr('off the tab'); await _checkLiveStamp(); localStorage.setItem('kt_last_autobackup', '2020-01-01'); _backupDirty = true; await _autoBackupIfDue(); __saved(); await __w(80);
+      out.off = __models(n).filter((x) => typeof x !== 'string').length;
+      const k = __n(); switchTab('settings'); await __w(60);
+      out.back = __models(k).filter((x) => typeof x !== 'string').map((m) => __line(m, 'about.errors')[1]);
+      return out;
+    });
+    assert(r.copy[0] === 1, 'the native copy: ' + J(r.copy));
+    assert(r.coach[0] === 1 && /needs iOS 26/.test(r.coach[1][0]), 'the shell\'s answer: ' + J(r.coach));
+    assert(r.upToDate[0] === 1 && r.upToDate[1][0] === 'Up to date', 'the build check: ' + J(r.upToDate));
+    assert(r.staged[0] >= 1 && r.staged[1][0] === 'Latest content ready \u00b7 applies on next launch', 'a staged page: ' + J(r.staged));
+    assert(r.error[0] === 1 && /^\d+ recorded$/.test(r.error[1][1]), 'an error: ' + J(r.error));
+    assert(r.cleared[0] === 1 && r.cleared[1][1] === 'None recorded', 'the log cleared: ' + J(r.cleared));
+    assert(r.daily[0] === 1 && r.daily[1][0] === 'Backed up today \u00b7 Files only', 'the daily backup: ' + J(r.daily));
+    assert(r.icloud[0] === 1 && r.icloud[1][0] === 'Backed up today \u00b7 iCloud \u2713', 'its iCloud copy: ' + J(r.icloud));
+    assert(r.off === 0 && J(r.back) === '["1 recorded"]', 'nothing while Log is the tab, and the news once on the way back: ' + J([r.off, r.back]));
+  } finally { await app.close(); }
+});
+
+serial('the places the page asks for: Schedule on a day and Edit split carry their route before Settings is selected, and every model until settings.page says where the iPhone stands, then none; the web Settings keep their own way; the dev routes', async () => {
+  const withRoutes = async (shell, seed, fn) => { const app = await pageBoot(shell, { seed, init: MODELS }); try { await (shell === 'none' ? settle(app, 300) : ready(app)); await fn(app); } finally { await app.close(); } };
+  await withRoutes('tabs65', {}, async (app) => {
+    const go = (fn) => ev(app, async (fn) => {
+      switchTab('log'); await __w(40);
+      const n = __n(); (0, eval)(fn); const seen = __models(n).map((m) => (typeof m === 'string' ? m : m.route)); await __w(60);
+      render(); await __w(30);
+      const at = _setRoute && [_setRoute.path, _setRoute.at];
+      return { seen, at };
+    }, fn);
+    let r = await go('_openCadenceFor(2)');
+    assert(J(r.seen.slice(0, 2)) === J([{ path: ['schedule', 'day.wed'], n: 1 }, 'settings']) && J(r.at) === J([['schedule', 'day.wed'], '']), 'Schedule on Wednesday: ' + J(r));
+    r = await ev(app, async () => {
+      const a = await FPScreens.call('settings.page', { path: ['schedule', 'day.wed'] }), n = __n();
+      setUnitD(_uD() === 'km' ? 'mi' : 'km'); await __w(40);
+      return { a, routes: __models(n).map((m) => m.route || null), kept: _setRoute };
+    });
+    assert(J(r) === J({ a: { ok: true }, routes: [null], kept: null }), 'dropped once the iPhone stands there: ' + J(r));
+    r = await go('[...document.querySelectorAll("#screen button")].filter((b) => /^Edit split/.test(b.textContent))[0].click()');
+    assert(J(r.seen.slice(0, 2)) === J([{ path: [], n: 2, at: 'programme' }, 'settings']), 'Edit split: ' + J(r));
+  });
+  for (const [shell, seed] of [['tabs65web', {}], ['tabs65', { kt_native_settings_off: '1' }], ['tabs63', {}], ['none', {}]]) {
+    await withRoutes(shell, seed, async (app) => {
+      const r = await ev(app, async () => {
+        _openCadenceFor(2); await __w(30);
+        const day = _schedEditDow, open = document.getElementById('screen').textContent.indexOf('NAME THIS DAY') >= 0 || !!document.querySelector('#settings-workout-group');
+        switchTab('log'); await __w(30);
+        let to = ''; Element.prototype.scrollIntoView = function () { to = this.id; };
+        [...document.querySelectorAll('#screen button')].filter((b) => /^Edit split/.test(b.textContent))[0].click(); await __w(200);
+        return { day, open, to, route: _setRoute, tab: currentTab };
+      });
+      assert(J(r) === J({ day: 2, open: true, to: 'settings-workout-group', route: null, tab: 'settings' }), shell + ': the web\'s own way: ' + J(r));
+    });
+  }
+  const dev = async (nav, want) => withRoutes('tabs65', { kt_dev_nav: nav }, async (app) => {
+    await settle(app, 250);
+    const r = await ev(app, () => ({ route: _setRoute && { path: _setRoute.path, at: _setRoute.at }, left: _fpSheetsNodes().map((e) => e.id), tab: currentTab, visit: _fpVisit() }));
+    assert(J(r) === J(Object.assign({ route: null, left: [], tab: 'settings', visit: false }, want)), nav + ': ' + J(r));
+  });
+  await dev('settings', {});
+  await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
+  await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
+  await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
+  await dev('settings/chat-sheet', { left: ['fpChatOverlay'], visit: true });
 });
