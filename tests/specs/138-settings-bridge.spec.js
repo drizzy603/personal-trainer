@@ -355,7 +355,7 @@ serial('every row that opens a web screen over native Settings: the page is see-
       }
     } finally { await app.close(); }
   }
-  const all = ['programme.routines', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy'];
+  const all = ['programme.routines', 'programme.library', 'day.build', 'coach.profile', 'about.how', 'about.privacy'];
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
@@ -603,7 +603,7 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   });
   await dev('settings', {});
   await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
-  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar', 'errors', 'history']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar', 'errors', 'history', 'health']) await dev('settings/' + p, { route: { path: [p], at: '' } });
   await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
@@ -672,6 +672,21 @@ serial('Programme history\'s page: its programmes go while it is open; a restore
       return out;
     });
     assert(J(r) === J({ shut: 0, page: { ok: true }, open: 2, act: { ok: true }, asked: ['Restore this programme?', true], said: 'Programme restored', now: [2, true, 0, 0, true] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('Apple Health\'s page: opening it asks iOS once for what is really on; a switch iOS has off goes by itself when the answer comes, said once, and an answer that never comes changes nothing', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const T = Capacitor.Plugins.TrovoHealth = {}, out = {}, of = () => { const p = __page('health'); return [p['health.background'], p['health.write']].map((x) => x[1]); }; let give = null, asked = 0;
+      T.getState = () => { asked++; return new Promise((r) => { give = r; }); };
+      ['kt_bg_sync', 'kt_health_write'].forEach((k) => localStorage.setItem(k, '1')); render(); await __w(60); out.before = of(); out.shut = asked;
+      out.page = await __say('settings.page', { path: ['health'] }); await __w(80); out.asked = asked; out.waiting = [of(), Object.keys(_setBusy).length];
+      const n = __fpShell.of('toast').length; give({ backgroundSync: false, writeAuthorized: false }); await __w(120); out.after = of(); out.said = __fpShell.of('toast').slice(n).map((t) => t.text);
+      return out;
+    });
+    assert(J(r) === J({ before: [true, true], shut: 0, page: { ok: true }, asked: 1, waiting: [[true, true], 0], after: [false, false], said: ['Health settings refreshed from iOS'] }), J(r));
   } finally { await app.close(); }
 });
 

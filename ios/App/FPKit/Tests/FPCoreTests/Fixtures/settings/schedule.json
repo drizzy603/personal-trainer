@@ -335,11 +335,12 @@
     },
     {
      "id": "data.health",
-     "kind": "web",
+     "kind": "nav",
      "title": "Apple Health",
      "sub": "Connect to import Watch workouts",
      "value": "Off",
-     "icon": "heart"
+     "icon": "heart",
+     "page": "health"
     },
     {
      "id": "data.backup",
@@ -1527,6 +1528,43 @@
        "title": "Crash markers",
        "value": "0 this launch · 0 in all",
        "sub": "The app closing during a native screen or a tab change turns that piece off for that version"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "health",
+   "title": "Apple Health",
+   "sections": [
+    {
+     "id": "health.main",
+     "rows": [
+      {
+       "id": "health.import",
+       "kind": "action",
+       "title": "Import from Apple Health",
+       "sub": "Pull workouts from your watch: runs, rides, sports",
+       "tone": "accent",
+       "icon": "heart"
+      }
+     ]
+    },
+    {
+     "id": "health.switches",
+     "rows": [
+      {
+       "id": "health.write",
+       "kind": "toggle",
+       "title": "Save lifts to Apple Health",
+       "on": false,
+       "sub": "Off, Fitness Programmer never writes to Health",
+       "icon": "heart"
+      },
+      {
+       "id": "health.note",
+       "kind": "note",
+       "text": "Read and write access is controlled by iOS. Revoke it any time in Settings › Privacy & Security › Health."
       }
      ]
     }

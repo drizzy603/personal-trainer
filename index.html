@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-105"/>
+<meta name="build" content="20261222-106"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5351,7 +5351,7 @@ function _secsToMMSS(secs){
 function importFromHealth(){
   var TH = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoHealth;
   if(!TH){ showToast('Available in the iOS app only'); return; }
-  Promise.resolve(TH.isAvailable()).then(function(r){
+  return Promise.resolve(TH.isAvailable()).then(function(r){
     if(!r||!r.available){ showToast('Apple Health not available on this device','err'); return null; }
     return TH.requestAuth();
   }).then(function(authRes){
@@ -5995,7 +5995,7 @@ function toggleReadiness(){
   }
   var TH=window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoHealth;
   if(!TH || !TH.getReadiness){ showToast('Update Fitness Programmer from TestFlight first'); return; }
-  TH.requestAuth().then(function(){
+  return TH.requestAuth().then(function(){
     localStorage.setItem('kt_readiness_on','1');
     showToast('Readiness on — score appears each morning');
     refreshReadiness();
@@ -6141,7 +6141,7 @@ function toggleHealthWrite(){
   }
   var TH = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoHealth;
   if(!TH || !TH.requestWriteAuth){ showToast('Update Fitness Programmer from TestFlight first'); return; }
-  TH.requestWriteAuth().then(function(r){
+  return TH.requestWriteAuth().then(function(r){
     // Older shells resolve with no granted flag (the sheet was shown, that's
     // all they knew); newer ones report the real sharing status.
     if(r && r.granted===false){
@@ -6167,7 +6167,7 @@ function toggleBgSync(){
     return;
   }
   if(!TH || !TH.setBackgroundSync){ showToast('Update Fitness Programmer from TestFlight first'); return; }
-  TH.setBackgroundSync({enabled:true}).then(function(){
+  return TH.setBackgroundSync({enabled:true}).then(function(){
     localStorage.setItem('kt_bg_sync','1');
     showToast('Watch workouts now sync in the background');
     render();
@@ -22896,7 +22896,6 @@ function _setOpener(id){
     case 'programme.library': return function(){ openExLib(); };
     case 'workout.tabs': return function(){ openLogTabsEditor(); };
     case 'coach.profile': return function(){ openProfileSheet(); };
-    case 'data.health': return function(){ openHealthSettings(); };
     case 'about.theme': return function(){ openThemeSheet(); };
     case 'about.how': return function(){ openWorkflow(); };
     case 'about.privacy': return function(){ openPrivacy(); };
@@ -22972,7 +22971,7 @@ function _setData(bytes){
   var hk=!!_setGet('kt_hk_last_sync'), near=bytes.total>_SET_FULL, at=_setTry(_preRestoreAt, 0), bk=_setBusy['data.backupnow'], line=(bk && bk.row) || _setTry(_setBackupLine, {});
   return [
     _setLine('data.export', 'action', 'Export session log', {tone:'accent', icon:'square.and.arrow.down'}),
-    _setLine('data.health', 'web', 'Apple Health', {sub:hk ? '' : 'Connect to import Watch workouts', value:hk ? 'On' : 'Off', icon:'heart'}),
+    _setLine('data.health', 'nav', 'Apple Health', {sub:hk ? '' : 'Connect to import Watch workouts', value:hk ? 'On' : 'Off', icon:'heart', page:'health'}),
     _setLine('data.backup', 'info', 'Auto-backup', {sub:line.sub, value:line.value, tone:line.tone, icon:'arrow.down.to.line'}),
     _setLine('data.backupnow', 'action', 'Back up now', {tone:'accent', icon:'arrow.clockwise'}),
     _setLine('data.import', 'action', 'Import backup', {chevron:true, picker:'json', icon:'square.and.arrow.up'}),
@@ -23099,6 +23098,22 @@ function _setBarPage(){
       _setCheck('bar')]),
     _setSafety('bar')]);
 }
+// Apple Health: what is on, as stored; opening the page asks iOS for the truth (_setOpened).
+function _setHealthPage(){
+  var h=_healthState(), sw=function(id, title, stored, on, off, icon){
+    var v=_setOn('health.'+id, stored); return _setLine('health.'+id, 'toggle', title, {on:v, sub:v ? on : off, icon:icon});
+  };
+  return _setPageOf('health', 'Apple Health', [
+    _setSect('health.main', '', [
+      _setLine('health.import', 'action', 'Import from Apple Health', {sub:'Pull workouts from your watch: runs, rides, sports', tone:'accent', icon:'heart'})]),
+    _setSect('health.switches', '', [
+      h.connected ? sw('auto', 'Auto-log Watch workouts', h.auto, 'New Watch workouts log when you open Fitness Programmer', 'Off, confirm each workout with a tap', 'checkmark') : null,
+      h.connected ? sw('readiness', 'Readiness score', h.readiness, h.today || 'Sleep, HRV & resting HR each morning, shared with the Coach only when you chat', 'Off, recovery-aware training', 'waveform.path.ecg') : null,
+      h.connected ? sw('background', 'Background Watch sync', h.background, 'Workouts sync even when Fitness Programmer is closed', 'Off, workouts sync when you open Fitness Programmer', 'arrow.triangle.2.circlepath') : null,
+      sw('write', 'Save lifts to Apple Health', h.write, 'Finished sessions count toward your rings', 'Off, Fitness Programmer never writes to Health', 'heart'),
+      _setNote('health.note', 'Read and write access is controlled by iOS. Revoke it any time in Settings \u203a Privacy & Security \u203a Health.')]),
+    _setSect('health.end', '', [h.imported ? _setLine('health.reset', 'action', 'Reset Apple Health import', {tone:'red', icon:'arrow.counterclockwise'}) : null])]);
+}
 // Programme history: a card a programme, with its two buttons as rows; in the model only while the page is open. The page
 // itself is always there, so the one open as the last programme goes says so and stays.
 function _setHistoryPage(){
@@ -23163,6 +23178,7 @@ function _setPages(cr, bytes){
   if(_setTry(_fpStorePlug, null)) add('copy', 'Native copy', _setCopyPage);
   if(_setTry(_fpChatOffered, false)) add('nativecoach', 'Native Coach', _setCoachPage);
   if(_setTry(_fpTabsAboutOffered, false)) add('bar', 'Native tab bar', _setBarPage);
+  add('health', 'Apple Health', _setHealthPage);
   add('errors', 'Error log', _setErrorsPage);
   add('history', 'Programme history', _setHistoryPage);
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
@@ -23242,12 +23258,13 @@ function _setPage(path){
 // A page that has just come up reads again what its sheet reads as it opens; the answer sends the model by itself.
 function _setOpened(page){
   if(page==='bar' || page==='nativecoach') _fpChatRefresh(true);
+  if(page==='health') _reconcileHealthState();
   if(page==='copy'){ _fpStoreRefresh(true); _fpStoreLoadRows(); }
 }
 // ── What a tap does ──
 // The rows that ask first. The shell shows one question at a time and a second takes the first's place without a word to
 // the page, so while one is open the others are busy too.
-var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1, 'copy.wipe':1};
+var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1, 'copy.wipe':1, 'health.reset':1};
 function _setAsks(id, v){
   return !!_SET_ASKS[id] || /^copy\.(put|loss)\.\d+$|^history\.\d+\.(restore|delete)$/.test(id) || (id==='copy.switch' && v==='off') ||
     (id==='copy.testquit' && !(_fpStore.st && _fpStore.st.testQuitArmed));
@@ -23291,6 +23308,12 @@ function _setDo(id, v){
     case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
     case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
     case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+    case 'health.import': return {waits:1, run:function(){ return importFromHealth(); }};
+    case 'health.auto': return {same:function(){ return _healthState().auto===(v==='on'); }, run:function(){ toggleAutoLogRuns(); }};
+    case 'health.readiness': return {waits:v==='on', same:function(){ return _healthState().readiness===(v==='on'); }, run:function(){ return toggleReadiness(); }};
+    case 'health.background': return {waits:v==='on', same:function(){ return _healthState().background===(v==='on'); }, run:function(){ return toggleBgSync(); }};
+    case 'health.write': return {waits:v==='on', same:function(){ return _healthState().write===(v==='on'); }, run:function(){ return toggleHealthWrite(); }};
+    case 'health.reset': return {run:function(){ resetHealthImport(); }};
     case 'errors.clear': return {run:function(){ clearErrorLog(); }};
     case 'copy.switch': return {waits:1, same:function(){ return !!_fpStore.st && (_fpStore.st.deviceSwitchOn!==false)===(v==='on'); }, run:function(){ return toggleNativeCopy(); }};
     case 'copy.retry': return {waits:1, run:function(){ return _fpStoreRetry(); }};
@@ -24892,7 +24915,15 @@ function _fpStorePutBackGo(what, label){
 }
 
 // ── Apple Health sheet (Settings → Data → Apple Health) ──────────────────────
+// What its sheet and its native page show: connected (a first import was made: the switches that need one), each switch as
+// stored, today's score, whether anything was imported.
+function _healthState(){
+  var is=function(k){ return localStorage.getItem(k)==='1'; }, r=is('kt_readiness_on') ? lsGet('kt_readiness') : null;
+  return {connected:!!localStorage.getItem('kt_hk_last_sync'), auto:is('kt_autolog_runs'), readiness:is('kt_readiness_on'), background:is('kt_bg_sync'), write:is('kt_health_write'),
+    today:r && r.date===todayISO() ? 'Today: '+r.score+' \u00b7 '+r.zone : '', imported:(lsGet('kt_hk_imported')||[]).length>0};
+}
 function _buildHealthRows(){
+  var h=_healthState();
   return '<div class="settings-row" onclick="importFromHealth()" style="border-top:none;">'+
     '<div class="settings-row-ic" style="background:#2a0d14;">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
@@ -24902,35 +24933,35 @@ function _buildHealthRows(){
     '<div class="settings-row-body"><div class="settings-row-title">Import from Apple Health</div><div class="settings-row-sub">Pull workouts from your watch — runs, rides, sports</div></div>'+
     '<span class="settings-row-chev">›</span>'+
   '</div>'+
-  (localStorage.getItem('kt_hk_last_sync')?
+  (h.connected?
     '<div class="settings-row" onclick="toggleAutoLogRuns()">'+
       '<div class="settings-row-ic" style="background:#132a1a;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
           '<polyline points="20 6 9 17 4 12"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Auto-log Watch workouts</div><div class="settings-row-sub">'+(localStorage.getItem('kt_autolog_runs')==='1'?'New Watch workouts log when you open Fitness Programmer':'Off — confirm each workout with a tap')+'</div></div>'+
-      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_autolog_runs')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_autolog_runs')==='1'?'On':'Off')+'</span>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Auto-log Watch workouts</div><div class="settings-row-sub">'+(h.auto?'New Watch workouts log when you open Fitness Programmer':'Off — confirm each workout with a tap')+'</div></div>'+
+      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.auto?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.auto?'On':'Off')+'</span>'+
     '</div>' : '')+
-  (localStorage.getItem('kt_hk_last_sync')?
+  (h.connected?
     '<div class="settings-row" onclick="toggleReadiness()">'+
       '<div class="settings-row-ic" style="background:#0d2a26;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
           '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Readiness score</div><div class="settings-row-sub">'+(localStorage.getItem('kt_readiness_on')==='1'?((lsGet('kt_readiness')&&lsGet('kt_readiness').date===todayISO())?'Today: '+lsGet('kt_readiness').score+' · '+lsGet('kt_readiness').zone:'Sleep, HRV & resting HR each morning \u00b7 shared with the Coach only when you chat'):'Off — recovery-aware training')+'</div></div>'+
-      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_readiness_on')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_readiness_on')==='1'?'On':'Off')+'</span>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Readiness score</div><div class="settings-row-sub">'+(h.readiness?(h.today||'Sleep, HRV & resting HR each morning \u00b7 shared with the Coach only when you chat'):'Off — recovery-aware training')+'</div></div>'+
+      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.readiness?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.readiness?'On':'Off')+'</span>'+
     '</div>' : '')+
-  (localStorage.getItem('kt_hk_last_sync')?
+  (h.connected?
     '<div class="settings-row" onclick="toggleBgSync()">'+
       '<div class="settings-row-ic" style="background:#1a132a;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
           '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Background Watch sync</div><div class="settings-row-sub">'+(localStorage.getItem('kt_bg_sync')==='1'?'Workouts sync even when Fitness Programmer is closed':'Off — workouts sync when you open Fitness Programmer')+'</div></div>'+
-      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_bg_sync')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_bg_sync')==='1'?'On':'Off')+'</span>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Background Watch sync</div><div class="settings-row-sub">'+(h.background?'Workouts sync even when Fitness Programmer is closed':'Off — workouts sync when you open Fitness Programmer')+'</div></div>'+
+      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.background?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.background?'On':'Off')+'</span>'+
     '</div>' : '')+
   '<div class="settings-row" onclick="toggleHealthWrite()">'+
     '<div class="settings-row-ic" style="background:#2a0d14;">'+
@@ -24938,10 +24969,10 @@ function _buildHealthRows(){
         '<path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="9" y1="12" x2="15" y2="12"/>'+
       '</svg>'+
     '</div>'+
-    '<div class="settings-row-body"><div class="settings-row-title">Save lifts to Apple Health</div><div class="settings-row-sub">'+(localStorage.getItem('kt_health_write')==='1'?'Finished sessions count toward your rings':'Off — Fitness Programmer never writes to Health')+'</div></div>'+
-    '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_health_write')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_health_write')==='1'?'On':'Off')+'</span>'+
+    '<div class="settings-row-body"><div class="settings-row-title">Save lifts to Apple Health</div><div class="settings-row-sub">'+(h.write?'Finished sessions count toward your rings':'Off — Fitness Programmer never writes to Health')+'</div></div>'+
+    '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.write?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.write?'On':'Off')+'</span>'+
   '</div>'+
-  ((lsGet('kt_hk_imported')||[]).length?
+  (h.imported?
     '<div class="settings-row" onclick="resetHealthImport()">'+
       '<div class="settings-row-ic" style="background:var(--card2);">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+

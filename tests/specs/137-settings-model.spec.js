@@ -117,8 +117,8 @@ const REMIND_ON = flip('workout.reminder', 'Training-day reminder', true, { sub:
 const REMIND_OFF = flip('workout.reminder', 'Training-day reminder', false, { sub: 'Off, rest timer alerts always on', icon: 'bell' });
 const REMIND_NOTE = note('workout.reminder.note', 'Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer.');
 const EXPORT = act('data.export', 'Export session log', { tone: 'accent', icon: 'square.and.arrow.down' });
-const HEALTH_ON = web('data.health', 'Apple Health', { value: 'On', icon: 'heart' });
-const HEALTH_OFF = web('data.health', 'Apple Health', { sub: 'Connect to import Watch workouts', value: 'Off', icon: 'heart' });
+const HEALTH_ON = nav('data.health', 'Apple Health', 'health', { value: 'On', icon: 'heart' });
+const HEALTH_OFF = nav('data.health', 'Apple Health', 'health', { sub: 'Connect to import Watch workouts', value: 'Off', icon: 'heart' });
 const backup = (o) => info('data.backup', 'Auto-backup', Object.assign({ icon: 'arrow.down.to.line' }, o));
 const BACKUP_NOW = act('data.backupnow', 'Back up now', { tone: 'accent', icon: 'arrow.clockwise' });
 const IMPORT = act('data.import', 'Import backup', { chevron: true, picker: 'json', icon: 'square.and.arrow.up' });
@@ -153,7 +153,7 @@ serial('everyday: every group and row of the list', async () => {
     const m = await model(app), b = await stored(app), v = await stamp(app);
     assert(m.v === 1 && m.rev === 7 && m.title === 'Settings' && m.room === 'heavyweight' && m.paper === true && m.dynTypeOn === true && !('route' in m), 'the head of the model');
     assert(m.boot === await ev(app, () => _fpBoot) && m.tokens.color.accent === '#0a43f5', 'its boot and colours');
-    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage copy nativecoach bar errors history native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage copy nativecoach bar health errors history native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
     compare('everyday', m.sections, [
       me('Alex', 'Week 6 of 12', 'A'),
       sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, HISTORY, RESTORE, LIBRARY]),
@@ -264,7 +264,7 @@ serial('empty: no programme, no key, no name, nothing backed up; with a kept pro
       sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Checking for new content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
       FOOT,
     ]);
-    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage copy nativecoach bar errors history native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage copy nativecoach bar health errors history native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
     pagesAre('empty', m, { name: ['Your name', NAMEPAGE('')], tabs: ['Log tabs', tabsPage(['run', 'body'])] });
   };
   await withState('empty', (app) => want(app, [routines('Not set'), NEW, LIBRARY]));
@@ -786,6 +786,61 @@ serial('Programme history, its acts: a no leaves all as it was; the last one del
   });
 });
 
+const HK = {
+  import: sect('health.main', '', [act('health.import', 'Import from Apple Health', { sub: 'Pull workouts from your watch: runs, rides, sports', tone: 'accent', icon: 'heart' })]),
+  auto: (on) => flip('health.auto', 'Auto-log Watch workouts', on, { sub: on ? 'New Watch workouts log when you open Fitness Programmer' : 'Off, confirm each workout with a tap', icon: 'checkmark' }),
+  ready: (on, today) => flip('health.readiness', 'Readiness score', on, { sub: today || (on ? 'Sleep, HRV & resting HR each morning, shared with the Coach only when you chat' : 'Off, recovery-aware training'), icon: 'waveform.path.ecg' }),
+  bg: (on) => flip('health.background', 'Background Watch sync', on, { sub: on ? 'Workouts sync even when Fitness Programmer is closed' : 'Off, workouts sync when you open Fitness Programmer', icon: 'arrow.triangle.2.circlepath' }),
+  write: (on) => flip('health.write', 'Save lifts to Apple Health', on, { sub: on ? 'Finished sessions count toward your rings' : 'Off, Fitness Programmer never writes to Health', icon: 'heart' }),
+  note: note('health.note', 'Read and write access is controlled by iOS. Revoke it any time in Settings › Privacy & Security › Health.'),
+  reset: sect('health.end', '', [act('health.reset', 'Reset Apple Health import', { tone: 'red', icon: 'arrow.counterclockwise' })]),
+};
+serial('Apple Health, its page: import, the switches only once connected, each on and off, today\'s score, the reset only with something imported; odd data', async () => {
+  await withState('everyday', async (app) => {
+    const as = (o) => ev(app, (o) => {
+      ['kt_hk_last_sync', 'kt_autolog_runs', 'kt_readiness_on', 'kt_readiness', 'kt_bg_sync', 'kt_health_write', 'kt_hk_imported'].forEach((k) => { if (o[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, o[k]); delete _lsCache[k]; });
+      return JSON.parse(_nativeJSON(_settingsModel(1))).pages.find((p) => p.id === 'health').sections;
+    }, o);
+    const ON = { kt_hk_last_sync: '1', kt_autolog_runs: '1', kt_readiness_on: '1', kt_bg_sync: '1', kt_health_write: '1', kt_hk_imported: '["a"]' }, sw = (...r) => sect('health.switches', '', r);
+    const C = [
+      ['never connected', {}, [HK.import, sw(HK.write(false), HK.note)]],
+      ['never connected, lifts saved', { kt_health_write: '1' }, [HK.import, sw(HK.write(true), HK.note)]],
+      ['connected, all off', { kt_hk_last_sync: '1', kt_readiness: JSON.stringify({ date: TODAY, score: 82, zone: 'Primed' }), kt_hk_imported: '[]' }, [HK.import, sw(HK.auto(false), HK.ready(false), HK.bg(false), HK.write(false), HK.note)]],
+      ['all on', ON, [HK.import, sw(HK.auto(true), HK.ready(true), HK.bg(true), HK.write(true), HK.note), HK.reset]],
+      ['a score today', Object.assign({}, ON, { kt_readiness: JSON.stringify({ date: TODAY, score: 82, zone: 'Primed' }) }), [HK.import, sw(HK.auto(true), HK.ready(true, 'Today: 82 · Primed'), HK.bg(true), HK.write(true), HK.note), HK.reset]],
+      ['yesterday\'s score', Object.assign({}, ON, { kt_readiness: JSON.stringify({ date: D(-1), score: 82, zone: 'Primed' }) }), [HK.import, sw(HK.auto(true), HK.ready(true), HK.bg(true), HK.write(true), HK.note), HK.reset]],
+      ['odd', { kt_hk_last_sync: 'x', kt_readiness_on: '1', kt_readiness: '7', kt_hk_imported: '{oops' }, [HK.import, sw(HK.auto(false), HK.ready(true), HK.bg(false), HK.write(false), HK.note)]],
+    ];
+    const bad = [];
+    for (const [what, o, want] of C) { const got = await as(o); try { compare('health, ' + what, got, want); } catch (e) { bad.push(e.message); } }
+    assert(!bad.length, bad.join('\n  '));
+  });
+});
+serial('Apple Health, its acts: a switch shows what was asked for until iOS has answered, then the truth; off is at once; a refusal and an older app say so; import is busy to its end', async () => {
+  await withState('everyday', async (app) => {
+    await ev(app, () => { const T = Capacitor.Plugins.TrovoHealth = {}, hold = (f) => () => { (window.__calls = window.__calls || []).push(f); return new Promise((r, x) => { window.__answer = r; window.__refuse = () => x(new Error('no')); }); };
+      ['requestAuth', 'requestWriteAuth', 'isAvailable', 'setBackgroundSync', 'getReadiness'].forEach((f) => { T[f] = hold(f); }); ['kt_readiness_on', 'kt_bg_sync', 'kt_health_write'].forEach((k) => localStorage.setItem(k, '0')); _setPath = ['health']; });
+    const of = (id) => ev(app, (id) => { const r = _setRow(_settingsModel(1), id); return [r.on === undefined ? null : r.on, !!r.busy]; }, id), busy = () => ev(app, () => Object.keys(_setBusy).join());
+    for (const [id, key, says, no] of [['health.readiness', 'kt_readiness_on', 'Readiness on — score appears each morning', ['Apple Health access failed', 'err']], ['health.background', 'kt_bg_sync', 'Watch workouts now sync in the background', ['Could not enable background sync', '']],
+      ['health.write', 'kt_health_write', 'Finished lifts will be saved to Apple Health', ['Apple Health access failed', 'err']]]) {
+      const stored1 = () => ev(app, (k) => localStorage.getItem(k), key);
+      assert((await act1(app, id, 'on')).ok, id); await beat(app);
+      assert(same(await of(id), [true, true]) && await stored1() === '0' && (await act1(app, id, 'off')).error === 'busy', id + ' asked for, not stored: ' + show(await of(id)));
+      await ev(app, () => __refuse()); await beat(app); assert(same(await of(id), [false, false]) && same(await said(app), [no]), id + ' refused: back to off');
+      await act1(app, id, 'on'); await beat(app); await ev(app, () => __answer({ granted: true })); await beat(app);
+      assert(same(await of(id), [true, false]) && await stored1() === '1' && same(await said(app), [[says, '']]), id + ' on');
+      await act1(app, id, 'off'); await beat(app); assert(same(await of(id), [false, false]) && await stored1() === '0' && !(await said(app)).length, id + ' off, at once');
+      const n = await ev(app, () => __calls.length); assert((await act1(app, id, 'off')).ok, id); await beat(app); assert(await ev(app, () => __calls.length) === n && !(await said(app)).length, id + ' off already: nothing asked');
+    }
+    await act1(app, 'health.write', 'on'); await beat(app); await ev(app, () => __answer({ granted: false })); await beat(app);
+    assert(same(await of('health.write'), [false, false]) && /^Apple Health declined/.test((await said(app))[0][0]), 'declined in iOS');
+    await act1(app, 'health.import'); await beat(app); assert(await busy() === 'health.import' && (await act1(app, 'health.import')).error === 'busy', 'importing');
+    await ev(app, () => __answer({ available: false })); await beat(app); assert(await busy() === '' && same(await said(app), [['Apple Health not available on this device', 'err']]), 'not on this device');
+    await ev(app, () => { delete Capacitor.Plugins.TrovoHealth.getReadiness; }); await act1(app, 'health.readiness', 'on'); await beat(app);
+    assert(await busy() === '' && same(await of('health.readiness'), [false, false]) && same(await said(app), [['Update Fitness Programmer from TestFlight first', '']]), 'an app too old for it');
+  });
+});
+
 serial('native Settings switched off, and a binary without it', async () => {
   await withState('settings-off', async (app) => {
     const m = await model(app);
@@ -939,6 +994,12 @@ const PLACE = [
   [/^openNativeTabsSheet\(\)$/, () => ['about.bar']],
   [/^openErrorLogSheet\(\)$/, () => ['about.errors']],
   // the sheets behind those rows: 'bar: ' is the Native tab bar's
+  [/^health: importFromHealth\(\)$/, () => ['health.import']],
+  [/^health: toggleAutoLogRuns\(\)$/, () => ['health.auto']],
+  [/^health: toggleReadiness\(\)$/, () => ['health.readiness']],
+  [/^health: toggleBgSync\(\)$/, () => ['health.background']],
+  [/^health: toggleHealthWrite\(\)$/, () => ['health.write']],
+  [/^health: resetHealthImport\(\)$/, () => ['health.reset']],
   [/^history: restoreArchivedRoutine\((\d+)\)$/, (m) => ['history.' + m[1] + '.restore', 'history.' + m[1] + '.name']],
   [/^history: deleteArchivedRoutine\((\d+)\)$/, (m) => ['history.' + m[1] + '.delete']],
   [/^errors: clearErrorLog\(\)$/, () => ['errors.clear']],
@@ -965,6 +1026,7 @@ const ADDED = ['about.set', 'native.switch', 'copy.state'];   // the piece's own
 const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.',
   'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
   'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null,
+  'health.note': 'Read and write access is controlled by iOS',
   'history.note': 'Previous programmes. Restoring one will archive your current first.', 'history.none': null,
   'errors.note': 'Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug.', 'errors.none': 'No errors recorded — all clear.',
   'copy.note': 'A native copy of your data, kept on this iPhone beside the app’s own storage. It follows every save, never leaves the phone and never changes your data by itself.', 'copy.back.line': 'Reading what the copy kept…',
@@ -1009,7 +1071,7 @@ function walkWeb() {
   const sheet = [...document.querySelectorAll('.kt-sheet-overlay')].find((x) => !sheets.has(x));
   sheet.querySelectorAll('[onclick*="applyTheme"]').forEach((el) => out.push([el.getAttribute('onclick'), currentTheme === /'(\w+)'/.exec(el.getAttribute('onclick'))[1]])); sheet.remove();
   // the sheets that are pages of their own: every button in them, and every line of figures
-  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay'], ['nativecoach', 'openNativeChatSheet', 'fpChatOverlay'], ['copy', 'openStorageSheet', 'fpStoreOverlay'], ['errors', 'openErrorLogSheet', 'errLogOverlay'], ['history', 'openRoutineArchiveModal', 'routine-archive-modal']].forEach(([p, f, id]) => {
+  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay'], ['nativecoach', 'openNativeChatSheet', 'fpChatOverlay'], ['copy', 'openStorageSheet', 'fpStoreOverlay'], ['health', 'openHealthSettings', 'healthSheetOverlay'], ['errors', 'openErrorLogSheet', 'errLogOverlay'], ['history', 'openRoutineArchiveModal', 'routine-archive-modal']].forEach(([p, f, id]) => {
     window[f](); const el = document.getElementById(id); if (!el) return;
     el.querySelectorAll('.kt-sheet [onclick], .ex-modal-sheet [onclick]').forEach((b) => { if (!/kt-sheet-x|ex-modal-close/.test(b.className)) out.push([p + ': ' + b.getAttribute('onclick'), false]); });
     el.querySelectorAll('.settings-row:not([onclick])').forEach((b) => out.push([p + ': row ' + b.querySelector('.settings-row-title').textContent, false]));
@@ -1138,6 +1200,13 @@ const ACTS = [
   { id: 'day.mon.name.push', value: 'Push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); const i = document.getElementById('kt-dayname-input'); i.value = 'Push'; i.dispatchEvent(new Event('change')); }), says: [], some: ['kt_routine'] },
   { id: 'day.tue.name.legs2', value: 'Golf', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'Golf'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — that is a sport', 'err']], keys: {} },
   { id: 'day.tue.name.legs2', value: 'chest + back', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'chest + back'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — another day is already called that', 'err']], keys: {} },
+  { id: 'health.auto', value: 'on', state: 'everyday', seed: { kt_autolog_runs: '0' }, web: (app) => ev(app, () => { openHealthSettings(); document.querySelector('[onclick="toggleAutoLogRuns()"]').click(); }), says: [['Auto-log on — checking for new workouts', '']], keys: { kt_autolog_runs: '1' } },
+  { id: 'health.auto', value: 'off', state: 'everyday', seed: { kt_autolog_runs: '1' }, web: (app) => ev(app, () => { openHealthSettings(); document.querySelector('[onclick="toggleAutoLogRuns()"]').click(); }), says: [], keys: { kt_autolog_runs: '0' } },
+  { id: 'health.write', value: 'off', state: 'everyday', seed: { kt_health_write: '1' }, web: (app) => ev(app, () => { openHealthSettings(); document.querySelector('[onclick="toggleHealthWrite()"]').click(); }), says: [], keys: { kt_health_write: '0' } },
+  { id: 'health.import', state: 'everyday', more: "P.TrovoHealth = { isAvailable: function () { return Promise.resolve({ available: true }); }, requestAuth: function () { return Promise.resolve({}); }, fetchRuns: function () { return Promise.resolve({ runs: [] }); } };",
+    web: (app) => ev(app, () => { openHealthSettings(); document.querySelector('[onclick="importFromHealth()"]').click(); }), says: [['Already up to date', '']], some: ['kt_hk_imported'] },
+  { id: 'health.reset', state: 'everyday', seed: { kt_hk_imported: '["a"]' }, web: (app) => ev(app, () => { openHealthSettings(); document.querySelector('[onclick="resetHealthImport()"]').click(); }), says: [['Import reset', '']], some: ['kt_hk_imported', 'kt_hk_last_sync'],
+    asks: { title: 'Reset Apple Health import?', body: 'Forgets which workouts were imported and removes unedited Apple Health runs. Manually-edited runs are kept.', button: 'Reset', danger: true } },
   { id: 'history.1.restore', state: 'everyday', open: 'history', web: (app) => ev(app, () => { openRoutineArchiveModal(); document.querySelector('[onclick="restoreArchivedRoutine(1)"]').click(); }), says: [['Programme restored', '']], some: ['kt_routine', 'kt_routine_archive', 'kt_routine_backup'],
     asks: { title: 'Restore this programme?', body: 'Your current one will be archived.', button: 'Restore', danger: false } },
   { id: 'history.2.delete', state: 'everyday', open: 'history', web: (app) => ev(app, () => { openRoutineArchiveModal(); document.querySelector('[onclick="deleteArchivedRoutine(2)"]').click(); }), says: [], keys: ['kt_routine_archive'],
@@ -1202,7 +1271,7 @@ for (let i = 0; i < ACTS.length; i++) {
 serial('an equal value: ok, and nothing written, said or drawn, no undo point', async () => {
   await withState('schedule', async (app) => {
     const same0 = [['name.first', ' Mary Ann '], ['workout.weight', 'lb'], ['workout.distance', 'km'], ['workout.textsize', 'on'], ['workout.reminder', 'off'], ['rest.pick', '90'], ['theme.pick', 'heavyweight'],
-      ['tabs.golf', 'off'], ['tabs.run', 'on'], ['day.mon.pick', 'Push'], ['day.mon.name.push', 'Chest + Back'], ['day.tue.name.legs2', ''], ['day.tue.name.legs2', 'Legs B'], ['day.wed.name.arms', 'arms'], ['native.switch', 'on'], ['bar.switch', 'on'], ['nativecoach.switch', 'on'], ['copy.switch', 'on']];
+      ['tabs.golf', 'off'], ['tabs.run', 'on'], ['day.mon.pick', 'Push'], ['day.mon.name.push', 'Chest + Back'], ['day.tue.name.legs2', ''], ['day.tue.name.legs2', 'Legs B'], ['day.wed.name.arms', 'arms'], ['native.switch', 'on'], ['bar.switch', 'on'], ['nativecoach.switch', 'on'], ['copy.switch', 'on'], ['health.write', 'off']];
     const was = await keep(app);
     await ev(app, () => { window.__drawn = 0; const r = window.render; window.render = function () { __drawn++; return r.apply(this, arguments); }; });
     for (const [id, v] of same0) {
@@ -1491,7 +1560,7 @@ serial('the switch of native Settings: this iPhone only, at once', async () => {
 });
 
 serial('a visit: each web row opens the screen it opens today', async () => {
-  const OPENS = [['programme.routines', 'openRoutines()'], ['programme.library', 'openExLib()'], ['coach.profile', 'openProfileSheet()'], ['data.health', 'openHealthSettings()'], ['about.how', 'openWorkflow()'],
+  const OPENS = [['programme.routines', 'openRoutines()'], ['programme.library', 'openExLib()'], ['coach.profile', 'openProfileSheet()'], ['about.how', 'openWorkflow()'],
     ['about.privacy', 'openPrivacy()'], ['errors.copy', 'openErrorLogSheet()']];
   // what stands over the page now: the sheets by id, else How it works or the privacy page
   const over = (app) => ev(app, () => {
