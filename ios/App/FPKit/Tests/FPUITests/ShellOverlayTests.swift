@@ -1,0 +1,277 @@
+#if os(iOS)
+import FPCore
+import SwiftUI
+import UIKit
+import XCTest
+@testable import FPUI
+
+/// The page's toasts and questions over the native Settings (build 65), in ShellOverlay's own window: a pill above the
+/// bar and a card in the middle of the screen. Over the Coach they stay as they were (ScreenHostTests holds those).
+@MainActor
+final class ShellOverlayTests: XCTestCase {
+    /// A phone's screen, with its safe area.
+    private final class PhoneWindow: OverlayWindow {
+        var insets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+        override var safeAreaInsets: UIEdgeInsets { insets }
+    }
+
+    private static let long = String(repeating: "Your sessions, runs, weights and programme are replaced by the ones in this backup. ", count: 14)
+    private static let rooms: [Room] = [.heavyweight, .lime]
+
+    private var overlay: ShellOverlay!
+    private var window: PhoneWindow!
+    private var over = true
+    private var bar: CGFloat = 83
+    private var answers: [String] = []
+
+    override func setUp() async throws {
+        FPFonts.register()
+        ShellProbe.enableAccessibility()
+        make()
+    }
+
+    override func tearDown() async throws {
+        overlay?.show(confirm: nil)
+        overlay?.show(toast: nil)
+        window?.isHidden = true
+        window = nil
+        overlay = nil
+    }
+
+    private func make(room: Room = .heavyweight) {
+        window?.isHidden = true
+        window = nil
+        overlay = ShellOverlay()
+        overlay.setRoom(RoomTheme.defaults(room))
+        overlay.overSettings = { [weak self] in self?.over ?? false }
+        overlay.barHeight = { [weak self] in self?.bar ?? 0 }
+        overlay.answer = { [weak self] c, yes in self?.answers.append("\(c.id) \(yes)") }
+        overlay.undo = { [weak self] id in self?.answers.append("undo \(id)") }
+        overlay.makeWindow = { [weak self] in
+            let w = PhoneWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { w.windowScene = scene }
+            self?.window = w
+            return w
+        }
+    }
+
+    private func ask(_ title: String = "Disconnect API key?", _ body: String? = "Your chat history stays.", _ yes: String = "Disconnect",
+                     cancel: String? = nil, tone: String? = nil) -> ConfirmRequest {
+        ConfirmRequest(id: "c1", title: title, body: body, confirm: yes, cancel: cancel, tone: tone)
+    }
+
+    private func toast(_ s: String, style: String? = nil, undo: String? = nil) -> ToastRequest { ToastRequest(text: s, style: style, undo: undo) }
+
+    /// The window's elements once it has settled (its entrance is 0.25 s).
+    private func elements(_ min: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) async throws -> [CoachHomeViewTests.AXElement] {
+        var last: [CoachHomeViewTests.AXElement] = [], same = 0
+        for _ in 0 ..< 200 {
+            window.layoutIfNeeded()
+            try await Task.sleep(nanoseconds: 50_000_000)
+            let now = CoachHomeViewTests.walk(window)
+            same = now.count >= min && now.map(\.frame) == last.map(\.frame) ? same + 1 : 0
+            last = now
+            if same >= 8 { return now }
+        }
+        XCTFail("\(what): never settled: \(last)", file: file, line: line)
+        return last
+    }
+
+    /// The window's picture, kept under FPUI_SHOTS (with the room's ground behind it) when that is set.
+    @discardableResult
+    private func shot(_ file: String, _ room: Room) throws -> UIImage {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 2
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: f).image { ctx in
+            RoomTheme.defaults(room).uiColor(.bg).setFill()
+            ctx.fill(window.bounds)
+            if !window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) { window.layer.render(in: ctx.cgContext) }
+        }
+        if let dir = ProcessInfo.processInfo.environment["FPUI_SHOTS"], !dir.isEmpty {
+            let url = URL(fileURLWithPath: dir).appendingPathComponent("native/overlay/\(room)-\(file).png")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try image.pngData()?.write(to: url)
+        }
+        return image
+    }
+
+    // MARK: The question
+
+    /// The card: 308 wide in the middle of the screen, the two buttons of 48 on one line, Cancel first, and the colours of
+    /// both rooms: the card, the quiet button, a deletion's (the room's card), the accent.
+    func testTheQuestionIsACardInTheMiddle() async throws {
+        for room in Self.rooms {
+            for tone in ["danger", "accent"] {
+                make(room: room)
+                let what = "\(room) \(tone)"
+                overlay.show(confirm: ask(tone: tone))
+                XCTAssertEqual(overlay.confirmStyle, .settings)
+                let screen = CGRect(x: 0, y: 0, width: window.bounds.width, height: window.bounds.height)
+                let els = try await elements(4, what)
+                XCTAssertEqual(els.map(\.label), ["Disconnect API key?", "Your chat history stays.", "Cancel", "Disconnect"], what)
+                guard els.count == 4 else { continue }
+                XCTAssertTrue(els[0].traits.contains(.header), what)
+                let (no, yes) = (els[2].frame, els[3].frame)
+                XCTAssertEqual(no.height, 48, accuracy: 0.6, what)
+                XCTAssertEqual(yes.height, 48, accuracy: 0.6, what)
+                XCTAssertEqual(no.minY, yes.minY, accuracy: 0.6, "\(what): on one line")
+                XCTAssertEqual(no.width, yes.width, accuracy: 0.6, "\(what): the same width")
+                XCTAssertEqual(yes.minX - no.maxX, 8, accuracy: 0.6, what)
+                XCTAssertEqual(yes.maxX - no.minX, 308 - 32, accuracy: 0.6, "\(what): the card less 16 at each side")
+                XCTAssertEqual((no.minX + yes.maxX) / 2, screen.midX, accuracy: 0.6, what)
+                let card = CGRect(x: no.minX - 16, y: els[0].frame.minY - 22, width: 308, height: no.maxY + 16 - els[0].frame.minY + 22)
+                XCTAssertEqual(card.midY, screen.midY, accuracy: 2, "\(what): in the middle")
+                let theme = RoomTheme.defaults(room), paint = OverlayPaint(theme.flavor), image = try shot("question-\(tone)", room)
+                func is_(_ p: CGPoint, _ c: RGBA, _ why: String) {
+                    XCTAssertTrue(CoachHomeStoreTests.isColour(image, p, c), "\(what), \(why): \(CoachHomeStoreTests.pixel(image, p)) for \(c)")
+                }
+                is_(CGPoint(x: card.midX, y: card.minY + 8), paint.card, "the card")
+                is_(CGPoint(x: yes.minX + 10, y: yes.midY), theme.rgba(tone == "accent" ? .accent : .card), "the action's ground")
+                is_(CGPoint(x: no.minX + 10, y: no.midY), Self.over(paint.quiet, paint.card), "Cancel's")
+                overlay.show(confirm: nil)
+            }
+        }
+    }
+
+    private static func over(_ a: RGBA, _ b: RGBA) -> RGBA {
+        func m(_ x: Double, _ y: Double) -> Double { x * a.alpha + y * (1 - a.alpha) }
+        return RGBA(red: m(a.red, b.red), green: m(a.green, b.green), blue: m(a.blue, b.blue))
+    }
+
+    /// A label too long for its half stacks the buttons, the action on top.
+    func testALongLabelStacksTheButtons() async throws {
+        overlay.show(confirm: ask("Quit after the next save?", nil, "Quit after my next save", cancel: "Not now"))
+        let els = try await elements(3, "stacked")
+        XCTAssertEqual(els.map(\.label), ["Quit after the next save?", "Quit after my next save", "Not now"])
+        guard els.count == 3 else { return }
+        XCTAssertEqual(els[1].frame.width, 308 - 32, accuracy: 0.6)
+        XCTAssertEqual(els[2].frame.minY - els[1].frame.maxY, 8, accuracy: 0.6, "the action on top")
+        XCTAssertEqual(els[1].frame.height, 48, accuracy: 0.6, "on one line")
+        try shot("question-stacked", .heavyweight)
+    }
+
+    /// The smallest phone at the largest text the app draws, a body longer than the screen: the card keeps to the safe
+    /// area, its buttons stand, and its words scroll.
+    func testALongBodyNeverPushesTheButtonsOffTheScreen() async throws {
+        for room in Self.rooms {
+            let small = PhoneWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))   // ShellOverlay's own is the screen's size
+            if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { small.windowScene = scene }
+            let theme = RoomTheme.defaults(room, textSize: .xxLarge)
+            XCTAssertEqual(theme.scale, 1.24, accuracy: 0.02, "the largest the app draws")
+            let host = UIHostingController(rootView: SettingsQuestionView(confirm: ask("Restore this backup?", Self.long, "Restore", tone: "accent"), edge: 47) { _ in }
+                .environment(\.roomTheme, theme))
+            host.safeAreaRegions = []
+            small.rootViewController = host
+            small.isHidden = false
+            window = small
+            // the test host gives a SwiftUI ScrollView's words to no accessibility walk (a plain ScrollView's neither), so
+            // the words are held by where their scroll view stands
+            let els = try await elements(2, "\(room)")
+            let buttons = els.filter { $0.traits.contains(.button) }
+            XCTAssertEqual(buttons.map(\.label), ["Cancel", "Restore"], "\(room): \(els)")
+            for b in buttons {
+                XCTAssertTrue(small.bounds.insetBy(dx: 16, dy: 47).contains(b.frame), "\(room): \(b) \(b.frame)")
+            }
+            func scroll(_ v: UIView) -> UIScrollView? { (v as? UIScrollView) ?? v.subviews.lazy.compactMap(scroll).first }
+            let s = try XCTUnwrap(scroll(small), "\(room): the words scroll")
+            XCTAssertGreaterThan(s.contentSize.height, s.bounds.height + 40, "\(room)")
+            let f = s.convert(s.bounds, to: small)
+            XCTAssertGreaterThanOrEqual(f.minY, 47, "\(room): clear of the status bar")
+            XCTAssertLessThanOrEqual(f.maxY, try XCTUnwrap(buttons.map(\.frame.minY).min()), "\(room): above the buttons")
+            try shot("question-long", room)
+            small.isHidden = true
+            small.rootViewController = nil
+        }
+    }
+
+    /// Its buttons answer, and VoiceOver's escape says no.
+    func testTheQuestionsAnswers() async throws {
+        overlay.show(confirm: ask())
+        var els = try await elements(4, "open")
+        XCTAssertTrue(try XCTUnwrap(els.last).object.accessibilityActivate())
+        els = try await elements(4, "answered")
+        XCTAssertTrue(els[2].object.accessibilityActivate())
+        XCTAssertEqual(answers, ["c1 true", "c1 false"])
+    }
+
+    // MARK: The toast
+
+    /// The pill ends 16 above the bar, in the middle, no wider than its words need; above the home indicator with the bar
+    /// away, above the keyboard while that is up; and it moves as they do.
+    func testThePillStandsAboveTheBar() async throws {
+        for room in Self.rooms {
+            make(room: room)
+            overlay.show(toast: toast("Chat history cleared"))
+            XCTAssertEqual(overlay.toastStyle, .settings)
+            let screen = window.windowScene?.screen.bounds ?? UIScreen.main.bounds
+            var f = window.frame
+            XCTAssertEqual(f.height, 44, accuracy: 1, "\(room): 20 and 12 above and below")
+            XCTAssertEqual(f.maxY, screen.maxY - 83 - 16, accuracy: 0.6, "\(room)")
+            XCTAssertEqual(f.midX, screen.midX, accuracy: 0.6, "\(room)")
+            XCTAssertTrue((120 ... 240).contains(f.width), "\(room): \(f)")
+            _ = try await elements(1, "\(room)")
+            let theme = RoomTheme.defaults(room), image = try shot("toast", room)
+            XCTAssertTrue(CoachHomeStoreTests.isColour(image, CGPoint(x: 12, y: f.height / 2), OverlayPaint(theme.flavor).pill), "\(room): \(CoachHomeStoreTests.pixel(image, CGPoint(x: 12, y: f.height / 2)))")
+            bar = 0
+            overlay.barMoved()
+            f = window.frame
+            XCTAssertEqual(f.maxY, screen.maxY - overlay.bottomInset - 16, accuracy: 0.6, "\(room): above the home indicator")
+            bar = 83
+            overlay.barMoved()
+            XCTAssertEqual(window.frame.maxY, screen.maxY - 83 - 16, accuracy: 0.6, "\(room): the bar is back")
+            let keys = CGRect(x: 0, y: screen.maxY - 336, width: screen.width, height: 336)
+            NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keys])
+            XCTAssertEqual(window.frame.maxY, screen.maxY - 336 - 16, accuracy: 0.6, "\(room): above the keyboard")
+            NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keys])
+            XCTAssertEqual(window.frame.maxY, screen.maxY - 83 - 16, accuracy: 0.6, "\(room): the keyboard is down")
+            overlay.show(toast: nil)
+        }
+    }
+
+    /// A failure is on the room's red; one with Undo keeps the pill, whose Undo is pressed over the pill's whole height.
+    func testAFailureIsRedAndUndoAnswers() async throws {
+        for room in Self.rooms {
+            let theme = RoomTheme.defaults(room)
+            XCTAssertEqual(SettingsToastView.colors(toast("No", style: "err"), theme).fill, theme.rgba(.red))
+            XCTAssertEqual(SettingsToastView.colors(toast("No", style: "pr"), theme).fill, OverlayPaint(theme.flavor).pill)
+        }
+        overlay.show(toast: toast("Programme reset", undo: "u1"))
+        let plain = SettingsToastView.size(toast("Programme reset"), theme: overlay.theme, width: 390).width
+        XCTAssertGreaterThan(window.frame.width, plain + 40, "Undo beside the words")
+        _ = try await elements(1, "undo")
+        try shot("toast-undo", .heavyweight)
+        XCTAssertTrue(overlay.tapUndo())
+        XCTAssertEqual(answers, ["undo u1"])
+        XCTAssertNil(overlay.toast)
+    }
+
+    /// Long words wrap inside the screen less 24 at each side.
+    func testLongWordsWrap() {
+        let s = SettingsToastView.size(toast(String(repeating: "That did not go through. ", count: 5)), theme: overlay.theme, width: 320)
+        XCTAssertLessThanOrEqual(s.width, 320 - 48)
+        XCTAssertEqual((s.height - 24).truncatingRemainder(dividingBy: 20), 0, accuracy: 1, "whole lines: \(s)")
+        XCTAssertGreaterThan(s.height, 60)
+    }
+
+    // MARK: Whose look
+
+    /// Over the Coach both are as they were; one shown over Settings keeps its look when the tab changes under it, and one
+    /// shown over the Coach its own.
+    func testEachKeepsTheLookOfTheTabItWasShownOver() {
+        over = false
+        overlay.show(toast: toast("Saved"))
+        XCTAssertEqual(overlay.toastStyle, .coach)
+        XCTAssertEqual(window.frame.width, (window.windowScene?.screen.bounds ?? UIScreen.main.bounds).width, "the strip under the header")
+        over = true
+        overlay.barMoved()
+        XCTAssertEqual(overlay.toastStyle, .coach)
+        overlay.show(confirm: ask())
+        XCTAssertEqual(overlay.confirmStyle, .settings)
+        XCTAssertEqual(overlay.toastStyle, .coach, "each its own")
+        over = false
+        overlay.setAnchor(120)
+        XCTAssertEqual(overlay.confirmStyle, .settings)
+        XCTAssertEqual(overlay.describe()["style"] as? String, "settings")
+    }
+}
+#endif

@@ -1,14 +1,15 @@
 #if os(iOS)
 import UIKit
 
-// The tab root's slots (build 61, 11-shell.md H4; contract 1.2-1.4, 6.3, 7.4, 8.2): three plain containers the web
-// view moves between (Log, Progress, Settings) and the Coach slot, which holds the web view's waiting place and the
-// Coach tab's own navigation stack above it, on the stack's ground (H9 fix-1). Every container gives the web view its
+// The tab root's slots (build 61, 11-shell.md H4; contract 1.2-1.4, 6.3, 7.4, 8.2): two plain containers the web
+// view moves between (Log, Progress), the Settings slot, which is one more of them until the tab is native (build 65),
+// and the Coach slot, which holds the web view's waiting place and the Coach tab's own navigation stack above it, on the
+// stack's ground (H9 fix-1). Every container gives the web view its
 // whole bounds and pins nothing to the safe area (contract 7.4: pinning resized the page on every hide and show of the
 // bar), and no slot carries the room's `overrideUserInterfaceStyle`: it would reach the web view's traits, its
 // keyboards and `prefers-color-scheme` (the bar and the Coach stack take it, TabBarLook).
 
-/// A web tab's slot (Log, Progress, Settings): a plain full-bleed container. While it holds the web controller, the
+/// A web tab's slot (Log, Progress): a plain full-bleed container. While it holds the web controller, the
 /// status bar's style and visibility are that controller's (Capacitor's bridge controller, as on a classic root).
 final class WebSlotController: UIViewController {
     /// The tab's id (contract 1.2). Not `tab`: UIViewController's own `tab` is its UITab.
@@ -30,6 +31,68 @@ final class WebSlotController: UIViewController {
 
     override var childForStatusBarStyle: UIViewController? { children.first }
     override var childForStatusBarHidden: UIViewController? { children.first }
+}
+
+/// The Settings tab's slot (build 65): the web view straight in the slot's view while the tab is WEB, as in any web tab's
+/// slot; while it is NATIVE, `ground` and the native stack over the web view, which waits hidden behind them. In a visit
+/// to one of the page's own sheets the web view lies on top, clear where the page draws nothing, so the sheet stands
+/// over the list and takes every touch. The mode, and when there is a visit, are the root's (RootTabController's rules);
+/// the slot only puts its views in that order.
+final class SettingsSlotController: UIViewController {
+    /// The ground iOS 26.x's glass bar reads under the native stack (StackGround), in the tree only while that shows.
+    let ground = StackGround()
+    /// The native stack (`RootTabController.setSettings(content:)`), installed once.
+    private(set) var content: UIViewController?
+    private(set) var showsContent = false
+
+    override func loadView() {
+        let v = UIView()
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view = v
+    }
+
+    func install(_ c: UIViewController) {
+        guard content !== c else { return }
+        if let old = content {
+            old.willMove(toParent: nil)
+            old.viewIfLoaded?.removeFromSuperview()
+            old.removeFromParent()
+        }
+        content = c
+        addChild(c)
+        c.view.frame = view.bounds
+        c.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        c.view.isHidden = !showsContent
+        view.insertSubview(c.view, at: 0)
+        c.didMove(toParent: self)
+    }
+
+    /// The order of the slot's views: `native`, the ground and the stack over the web view, or under it in a `visit`; else
+    /// the stack hidden and the ground out of the tree (as the Coach slot's in WEB). `inset` is added to the stack's
+    /// bottom safe area, for the room the bar took while it was up.
+    /// `quiet`: hidden from VoiceOver though in front (the shell's question is over it).
+    func show(native: Bool, visit: Bool, quiet: Bool = false, inset: CGFloat) {
+        showsContent = native
+        guard let c = content else { return }
+        if c.view.isHidden == native { c.view.isHidden = !native }
+        if c.view.accessibilityElementsHidden != (visit || quiet) { c.view.accessibilityElementsHidden = visit || quiet }
+        if c.additionalSafeAreaInsets.bottom != inset { c.additionalSafeAreaInsets.bottom = inset }
+        guard native else { return ground.removeFromSuperview() }
+        if ground.superview !== view {
+            ground.frame = view.bounds
+            view.insertSubview(ground, belowSubview: c.view)
+        }
+        guard let w = webChild?.view, w.superview === view else { return }
+        let over = view.subviews.last === w
+        if visit, !over { view.bringSubviewToFront(w) } else if !visit, view.subviews.first !== w { view.sendSubviewToBack(w) }
+    }
+
+    /// The web controller while this slot holds it.
+    var webChild: UIViewController? { children.first { $0 !== content } }
+
+    /// WEB: the web controller's style. While the native stack is up the root answers for it (RootTabController).
+    override var childForStatusBarStyle: UIViewController? { showsContent ? nil : webChild }
+    override var childForStatusBarHidden: UIViewController? { showsContent ? nil : webChild }
 }
 
 /// The Coach tab's navigation controller (contract 6.3): its system bar hidden (the chat and the hub draw their own

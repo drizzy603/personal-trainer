@@ -1,0 +1,123 @@
+#if os(iOS)
+import Foundation
+import UIKit
+import os.log
+import FPCore
+
+/// The native Settings of one binding (build 65): its store, its stack, made at the first present and kept for the scene,
+/// and its crash marker. ShellBridge owns it beside ScreenHost and hands it the page's models and the owner's coming and
+/// going; the tab root decides what is on screen, and this asks the root (`onScreen`) and keeps no copy of the answer.
+@MainActor
+final class SettingsHost {
+    let store = SettingsStore()
+    /// The page build a marker names (the linked document's).
+    var pageBuild: String? { didSet { if pageBuild != oldValue { refreshMarker() } } }
+
+    private let shellBuild: String
+    private let markers: ScreenMarkers
+    /// Whether the app is in use (a death while it is not says nothing about this screen).
+    private let isActive: () -> Bool
+    private var away = false
+    private var nav: SettingsNavigationController?
+    private weak var root: UIViewController?
+    /// The page build the marker on disk names; nil while there is none.
+    private var marked: String?
+    /// What the store was told of the shell's moments, the last 40 (the state report and the tests read it).
+    var told: [String] = []
+
+    private static let screen = "settings"
+    private static let log = Logger(subsystem: "app.kt.trainer", category: "screens")
+
+    init(shellBuild: String, pageBuild: String?, folder: URL, isActive: @escaping () -> Bool) {
+        self.shellBuild = shellBuild
+        self.pageBuild = pageBuild
+        self.isActive = isActive
+        markers = ScreenMarkers(folder: folder)
+    }
+
+    /// The page's model (its verdict the link's, its decode the bridge's), drawn whether or not Settings is on screen.
+    /// False for one that is stale there too.
+    func update(_ m: SettingsModel) -> Bool { store.apply(m) }
+
+    /// Settings turns native in `root`: false, and nothing changes, when the page has sent no model to open on. The stack
+    /// is made here, in the room the root wears, so its first frame is right before the model is read.
+    @available(iOS 26.0, *)
+    func present(in root: RootTabController) -> Bool {
+        guard store.model != nil else { return false }
+        self.root = root
+        let stack = nav ?? SettingsNavigationController(store: store, room: root.look.room, paper: root.look.paper)
+        nav = stack
+        root.setSettings(content: stack)
+        root.setSettingsMode(.native)
+        return root.settingsMode == .native
+    }
+
+    /// Settings is the page's own again. The stack and the document's model stay for the next present.
+    func dismiss() {
+        if #available(iOS 26.0, *), let root = root as? RootTabController { root.setSettingsMode(.web) }
+    }
+
+    /// The page's document went; `keep` while Settings is native: the next document takes it over.
+    func forgetModels(keep: Bool) {
+        tell(keep ? "gone keep" : "gone") { store.documentGone(keep: keep) }
+    }
+
+    /// The new document has taken the native Settings over and its model is drawn.
+    func linked() { tell("linked") { store.linked() } }
+
+    /// A second tap on the tab.
+    func retap() { tell("retap") { store.retap() } }
+
+    private func tell(_ word: String, _ body: () -> Void) {
+        told.append(word)
+        if told.count > 40 { told.removeFirst(told.count - 40) }
+        body()
+    }
+
+    /// The native Settings came on screen or left it (another tab, WEB, the fallback).
+    func shown(_ on: Bool) {
+        if !on { tell("left") { store.left() } }
+        refreshMarker()
+    }
+
+    func visit(_ on: Bool) {
+        tell(on ? "visit on" : "visit off") { store.visit(on) }
+        refreshMarker()
+    }
+
+    /// The app stopped being in use, or is again: what was typed is as good as left.
+    func appActive(_ on: Bool) {
+        away = !on
+        if !on, onScreen { tell("left") { store.left() } }
+        refreshMarker()
+    }
+
+    func tearDown() {
+        root = nil
+        refreshMarker()
+        store.tearDown()
+        store.hooks = SettingsStore.Hooks()
+        nav = nil
+    }
+
+    /// The native list is what the owner sees and touches: never in a visit, where the page is.
+    private var onScreen: Bool {
+        guard #available(iOS 26.0, *), let root = root as? RootTabController else { return false }
+        return root.selected == Self.screen && root.settingsMode == .native && root.covers
+    }
+
+    /// `presenting.settings.marker` while the native list covers the page and the app is in use: a death then turns
+    /// Settings off for this shell and page build at the next launch.
+    private func refreshMarker() {
+        let want = !away && onScreen && isActive() ? pageBuild ?? "unknown" : nil
+        guard want != marked else { return }
+        marked = want
+        if let want { markers.write(Self.screen, page: want, shell: shellBuild) } else { markers.remove(Self.screen) }
+    }
+
+    /// For the state report: ids, counts and states, never a word typed (the store's own rule).
+    func describe() -> [String: Any] {
+        ["made": nav != nil, "onScreen": onScreen, "marker": marked ?? NSNull(), "told": told, "store": store.describe()]
+    }
+}
+#endif

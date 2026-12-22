@@ -124,7 +124,8 @@ public struct StackState {
 ///   one outlives the screen it was shown over. A toast sits under the chat's header while the chat is up (in the stack:
 ///   on top of the selected Coach tab, not held), under the hub's meta row while the home is on top of it instead (its
 ///   last report kept: the root reports it once per hub), else under the status bar; the window draws in the room of the
-///   newest model, the chat's or the hub's.
+///   newest model, the chat's, the hub's or Settings'. Over the native Settings (`overSettings`) they are Settings' own:
+///   a pill above the bar and a card in the middle of the screen (SettingsOverlays.swift).
 @MainActor
 public final class ScreenHost: NSObject {
     /// What ScreenHost needs from the shell (ShellBridge).
@@ -414,6 +415,27 @@ public final class ScreenHost: NSObject {
         stack?.state.setResume(model.resume)
     }
 
+    /// A Settings model the bridge decoded: its store is SettingsHost's; the overlay takes its room, as from a hub model.
+    func room(of m: SettingsModel) {
+        setOverlayRoom { RoomTheme(tokens: m.tokens, paper: m.paper, textSize: ChatType.clamp($0, dynTypeOn: m.dynTypeOn).size) }
+    }
+
+    /// Where a toast or question shown now belongs, and the height the bar takes at the screen's bottom: asked when one is
+    /// shown and at each layout (the bridge answers from the root).
+    var overSettings: () -> Bool {
+        get { overlay.overSettings }
+        set { overlay.overSettings = newValue }
+    }
+    var barHeight: () -> CGFloat {
+        get { overlay.barHeight }
+        set { overlay.barHeight = newValue }
+    }
+    /// The native Settings under a question stands down for VoiceOver, and gives up its keys, until it is answered.
+    var settingsStandDown: (Bool) -> Void = { _ in }
+
+    /// The bar came, went or changed its height: a pill up moves with it.
+    func barMoved() { overlay.barMoved() }
+
     /// The overlay draws in the room of the newest model, the chat's or the hub's (a toast forwarded over the hub before
     /// any chat model came, the store's own toast), at the system text size; `textSizeChanged` makes it again.
     private func setOverlayRoom(_ make: @escaping (DynamicTypeSize) -> RoomTheme) {
@@ -515,7 +537,7 @@ public final class ScreenHost: NSObject {
 
     /// A confirm the page forwarded while covered: over everything; the screen under it ends editing and stands down
     /// for VoiceOver until it is answered. In the stack, the stack's views do (the pushed chat, the hub): a confirm is
-    /// forwarded only while the Coach tab covers the page, so the stack is the screen under it.
+    /// forwarded only while a native tab covers the page, so it is the stack or the native Settings under it.
     public func confirm(_ c: ConfirmRequest) {
         for u in up.values where u.kind == .overlay {
             u.host.view.endEditing(true)
@@ -527,6 +549,7 @@ public final class ScreenHost: NSObject {
             stackStoodDown = true
         }
         overlay.show(confirm: c)
+        if overlay.confirmStyle == .settings { settingsStandDown(true) }
     }
 
     /// The document the open confirm came from is gone: it closes unanswered (the page would answer stale).
@@ -554,6 +577,7 @@ public final class ScreenHost: NSObject {
             stack?.nav?.view.accessibilityElementsHidden = false
             stackStoodDown = false
         }
+        settingsStandDown(false)
     }
 
     /// The owner's Back (the header's button): the screen goes now, latched until the page has heard it.
@@ -1703,8 +1727,21 @@ struct ScreenMarkers {
 /// outside cancels), and the window is key while it is open, so VoiceOver and the keyboard stay with it.
 @MainActor
 final class ShellOverlay {
+    /// Which look a toast or question has: the Coach's (and any screen's before build 65), or the native Settings'. It is
+    /// taken when one is shown and stays with it, whatever tab comes under it.
+    enum Style { case coach, settings }
+
     private(set) var toast: ToastRequest?
     private(set) var confirm: ConfirmRequest?
+    private(set) var toastStyle = Style.coach
+    private(set) var confirmStyle = Style.coach
+    var overSettings: () -> Bool = { false }
+    /// The bar's height from the screen's bottom edge, 0 while it is hidden.
+    var barHeight: () -> CGFloat = { 0 }
+    /// The keyboard's height from the screen's bottom edge, 0 while it is down: a pill stands above it.
+    private(set) var keys: CGFloat = 0
+    /// Counts the toasts shown, so each pill comes in as a new one.
+    private var serial = 0
     private(set) var theme = RoomTheme.defaults(.heavyweight)
     /// The chat header's bottom in window coordinates, while the chat is up.
     private(set) var anchor: CGFloat?
@@ -1723,6 +1760,32 @@ final class ShellOverlay {
     var windowView: UIView? { window.flatMap { $0.isHidden ? nil : $0 } }
     private var hideToast: DispatchWorkItem?
     private weak var previousKey: UIWindow?
+    private var keyboard: [NSObjectProtocol] = []
+
+    init() {
+        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardWillHideNotification] {
+            keyboard.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
+                let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                MainActor.assumeIsolated { self?.keysMoved(name == UIResponder.keyboardWillHideNotification ? nil : end) }
+            })
+        }
+    }
+
+    deinit { keyboard.forEach(NotificationCenter.default.removeObserver) }
+
+    /// The keyboard's frame on the screen (nil: down). One that does not reach the screen's bottom (floating, an iPad's)
+    /// takes nothing.
+    private func keysMoved(_ end: CGRect?) {
+        let screen = (window?.windowScene?.screen ?? UIScreen.main).bounds
+        let h = end.map { $0.maxY >= screen.maxY - 1 ? max(0, screen.maxY - $0.minY) : 0 } ?? 0
+        guard h != keys else { return }
+        keys = h
+        barMoved()
+    }
+
+    func barMoved() {
+        if toast != nil, toastStyle == .settings { layout() }
+    }
 
     func setRoom(_ t: RoomTheme) {
         guard t != theme else { return }
@@ -1741,6 +1804,8 @@ final class ShellOverlay {
         hideToast = nil
         toast = t
         if let t {
+            toastStyle = overSettings() ? .settings : .coach
+            serial += 1
             if UIAccessibility.isVoiceOverRunning {
                 UIAccessibility.post(notification: .announcement, argument: t.text)
             }
@@ -1756,6 +1821,9 @@ final class ShellOverlay {
     func show(confirm c: ConfirmRequest?) {
         let was = confirm
         confirm = c
+        if c != nil {
+            confirmStyle = overSettings() ? .settings : .coach
+        }
         layout()
         if c != nil, was == nil, let window {
             previousKey = window.windowScene?.windows.first { $0.isKeyWindow && $0 !== window }
@@ -1777,6 +1845,7 @@ final class ShellOverlay {
 
     private func content(toast: ToastRequest?, confirm: ConfirmRequest?) -> OverlayRoot {
         OverlayRoot(toast: toast, confirm: confirm, theme: theme, anchor: anchor, bottomInset: bottomInset,
+                    toastStyle: toastStyle, confirmStyle: confirmStyle, serial: serial, topInset: topInset, pillBottom: pillBottom(bottomInset),
                     answer: { [weak self] c, yes in self?.answer(c, yes) },
                     undo: { [weak self] t in
                         if let id = t.undo { self?.undo(id) }
@@ -1807,12 +1876,23 @@ final class ShellOverlay {
         guard let window, let host else { return }
         window.overrideUserInterfaceStyle = theme.interfaceStyle
         host.overrideUserInterfaceStyle = theme.interfaceStyle
+        if toastStyle == .settings || confirmStyle == .settings {
+            bottomInset = Self.homeInset(of: window)
+            topInset = Self.statusBottom(beside: window)
+        }
         window.frame = frame(screen: window.windowScene?.screen.bounds ?? UIScreen.main.bounds,
                              statusBottom: Self.statusBottom(beside: window))
         window.isHidden = false
         bottomInset = Self.homeInset(of: window)
         host.rootView = content(toast: toast, confirm: confirm)
     }
+
+    /// The status bar's bottom, as Settings' question last read it.
+    private var topInset: CGFloat = 47
+
+    /// How far above the screen's bottom a pill's own bottom is: 16 above the bar, the keyboard or the home indicator,
+    /// whichever is highest.
+    func pillBottom(_ home: CGFloat) -> CGFloat { max(barHeight(), home, keys) + SettingsToastView.gap }
 
     /// The window's safe area moved (it showed, the screen's own changed): the confirm sheet follows it.
     private func insetsChanged() {
@@ -1843,6 +1923,11 @@ final class ShellOverlay {
     /// (`stripHeight`): the strip only moves as the hub's meta row does.
     func frame(screen: CGRect, statusBottom: @autoclosure () -> CGFloat) -> CGRect {
         if confirm != nil { return screen }
+        if let toast, toastStyle == .settings {
+            let s = pillSize(toast, width: screen.width)
+            return CGRect(x: screen.minX + ((screen.width - s.width) / 2).rounded(), y: screen.maxY - pillBottom(bottomInset) - s.height,
+                          width: s.width, height: s.height)
+        }
         let top = anchor ?? statusBottom()
         let height = toast.map { stripHeight($0, width: screen.width) } ?? 0
         return CGRect(x: 0, y: top + theme.px(8), width: screen.width, height: height)
@@ -1863,6 +1948,16 @@ final class ShellOverlay {
         return h
     }
 
+    private var pill: (toast: ToastRequest, theme: RoomTheme, width: CGFloat, size: CGSize)?
+
+    /// A pill's size, measured once as the strip's height is.
+    func pillSize(_ t: ToastRequest, width: CGFloat) -> CGSize {
+        if let p = pill, p.toast == t, p.theme == theme, p.width == width { return p.size }
+        let s = SettingsToastView.size(t, theme: theme, width: width)
+        pill = (t, theme, width, s)
+        return s
+    }
+
     /// The toast's strip at this width: the toast measured on a controller of its own, so it is the toast being shown
     /// (a hosting controller reused across toasts measured the one before it: a strip of no height once drew a toast
     /// centred on its top edge, over the chat's header).
@@ -1879,6 +1974,7 @@ final class ShellOverlay {
             "interfaceStyle": window?.overrideUserInterfaceStyle.rawValue ?? NSNull(), "visible": window.map { !$0.isHidden } ?? false,
             "key": window?.isKeyWindow ?? false, "frame": window.map { NSCoder.string(for: $0.frame) } ?? NSNull(),
             "anchor": anchor.map { Double($0) } ?? NSNull(), "bottomInset": Double(bottomInset),
+            "style": (confirm != nil ? confirmStyle : toast != nil ? toastStyle : nil).map { "\($0)" } ?? NSNull(),
         ]
     }
 
@@ -1918,6 +2014,12 @@ struct OverlayRoot: View {
     let anchor: CGFloat?
     /// The screen's bottom safe area, which this window's content does not see (its hosting controller has none).
     let bottomInset: CGFloat
+    var toastStyle = ShellOverlay.Style.coach
+    var confirmStyle = ShellOverlay.Style.coach
+    var serial = 0
+    var topInset: CGFloat = 47
+    /// How far above the screen's bottom a pill over a question ends.
+    var pillBottom: CGFloat = 0
     let answer: (ConfirmRequest, Bool) -> Void
     let undo: (ToastRequest) -> Void
 
@@ -1925,9 +2027,20 @@ struct OverlayRoot: View {
         let t = theme
         ZStack(alignment: .top) {
             if let c = confirm {
-                CoachConfirmSheet(confirm: c, bottomInset: bottomInset) { yes in answer(c, yes) }
+                if confirmStyle == .settings {
+                    SettingsQuestionView(confirm: c, edge: max(topInset, bottomInset)) { yes in answer(c, yes) }.id(c.id)
+                } else {
+                    CoachConfirmSheet(confirm: c, bottomInset: bottomInset) { yes in answer(c, yes) }
+                }
             }
-            if let toast {
+            if let toast, toastStyle == .settings {
+                // alone, the window is the pill; over a question the window is the screen
+                SettingsToastView(toast: toast) { undo(toast) }
+                    .id(serial)
+                    .padding(.horizontal, confirm != nil ? SettingsToastView.side : 0)
+                    .padding(.bottom, confirm != nil ? pillBottom : 0)
+                    .frame(maxHeight: confirm != nil ? .infinity : nil, alignment: .bottom)
+            } else if let toast {
                 CoachToastView(toast: toast) { undo(toast) }
                     .padding(.horizontal, t.px(20))
                     .padding(.top, confirm != nil ? (anchor ?? 47) + t.px(8) : 0)
