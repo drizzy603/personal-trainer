@@ -62,7 +62,7 @@ function states(today) {
 function init(o) {
   o = o || {};
   return '(function(){' +
-    (o.bare ? 'Object.keys(localStorage).forEach(function (k) { if (/^kt_/.test(k) && !' + JSON.stringify(o.keep || {}) + '.hasOwnProperty(k)) localStorage.removeItem(k); });' : '') +
+    (o.bare ? 'var all = []; for (var i = 0; i < localStorage.length; i++) all.push(localStorage.key(i)); all.forEach(function (k) { if (/^kt_/.test(k) && !' + JSON.stringify(o.keep || {}) + '.hasOwnProperty(k)) localStorage.removeItem(k); });' : '') +
     'var P = window.Capacitor && window.Capacitor.Plugins;' +
     'if (P && ' + (o.store !== false) + ') {' +
     ' window.__store = ' + JSON.stringify(inStep(o.now || Date.now())) + ';' +

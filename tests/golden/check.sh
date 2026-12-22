@@ -17,7 +17,9 @@
 #    the lines and tiles come from the text's glyph advances, so elsewhere (CI's Linux, where spec 126 runs the same
 #    check) it holds what no text rasterizer decides, the cases, the row's computed styles and its boxes, the row's
 #    flex items among them.
-# 5. swift test: CoachModelTests, BlocksTests, CoachHomeModelTests and TabsModelTests decode every fixture
+# 5. dump-settings.js --check: the native Settings models the page builds in the states of its FILES equal Fixtures/settings
+#    (`node tests/golden/dump-settings.js` rewrites them; kinds.json there is written by hand).
+# 6. swift test: CoachModelTests, BlocksTests, CoachHomeModelTests and TabsModelTests decode every fixture
 #    with FPCore.
 set -e
 cd "$(dirname "$0")/../.."
@@ -26,6 +28,7 @@ node tests/golden/coach-html.js
 node tests/golden/dump-coach.js --check
 node tests/golden/dump-coach-home.js --check
 node tests/golden/dump-meta-row.js --check
+node tests/golden/dump-settings.js --check
 if [ "${SKIP_SWIFT:-}" = "1" ] || ! command -v swift >/dev/null 2>&1; then echo "swift: skipped"; exit 0; fi
 flags=()
 # Inside iCloud Drive SwiftPM cannot sign the test bundle unless .build lives outside it (FPKit README).

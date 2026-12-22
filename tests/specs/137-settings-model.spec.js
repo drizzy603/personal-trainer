@@ -1002,3 +1002,8 @@ serial('a visit: each web row opens the screen it opens today', async () => {
   });
   await withState('empty', async (app) => { assert((await ev(app, () => _setOpen('programme.routines'))).ok, 'Routines'); await beat(app); assert(await over(app), 'without a programme it opens the week ladder\'s empty screen'); });
 });
+
+serial('the fixtures FPCore reads are what the page builds now', async () => {
+  const bad = await require('../golden/dump-settings').drift();
+  assert(!bad.length, 'other models for ' + bad.join(', ') + ' (node tests/golden/dump-settings.js writes them)');
+});
