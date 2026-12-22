@@ -634,6 +634,25 @@ final class SettingsViewTests: XCTestCase {
         }
     }
 
+    /// A row at work (its question open, a file being written) moves nothing: its spinner takes no room from the words.
+    func testRowsAtWorkKeepEveryRowWhereItWas() {
+        for key in [true, false] {
+            let rest = store { $0.key = key; $0.backupValue = "Last \u{00B7} Dec 13, 2026" }
+            let rows = (rest.model?.sections ?? []).flatMap(\.rows).filter { $0.icon != nil }
+            let work = store { $0.key = key; $0.backupValue = "Last \u{00B7} Dec 13, 2026"; $0.busy = Set(rows.map(\.id)) }
+            XCTAssertEqual((work.model?.sections ?? []).flatMap(\.rows).filter(\.busy).count, rows.count)
+            for (width, size) in [(CGFloat(402), DynamicTypeSize.large), (402, .accessibility5), (320, .large), (320, .accessibility5)] {
+                func seen(_ s: SettingsStore) -> [(String, CGRect)] {
+                    column(s, width: width, size: size) { CoachHomeViewTests.walk($0.host.view).map { ($0.label, $0.frame) } }
+                }
+                let still = seen(rest), now = seen(work)
+                XCTAssertEqual(now.map(\.0), still.map(\.0), "\(width) \(size)")
+                let moved = zip(still, now).first { abs($0.1.minY - $1.1.minY) > 0.5 || abs($0.1.height - $1.1.height) > 0.5 }
+                XCTAssertNil(moved.map { "\($0.0.0): \($0.0.1) -> \($0.1.1)" }, "\(width) \(size), the first row that moved")
+            }
+        }
+    }
+
     /// Side by side with room between them on the narrowest phone at the largest text size too.
     func testTheTwoPicturesOfTheThemePageNeverTouch() {
         for (width, size, phone) in [(CGFloat(402), DynamicTypeSize.large, CGFloat(104)), (320, .large, 104), (402, .accessibility5, 104 * 1.24), (320, .accessibility5, 114.4)] {

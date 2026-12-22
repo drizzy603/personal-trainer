@@ -74,13 +74,14 @@ struct SettingsRowFrame<Words: View>: View {
     var chevron = false
     var two = false
     var dim = false
+    var busy = false
     @ViewBuilder let words: Words
     @Environment(\.roomTheme) private var t
 
     var body: some View {
         HStack(spacing: 0) {
             if let icon {
-                SettingsTile(icon: icon, red: red).padding(.trailing, t.px(14))
+                SettingsTile(icon: icon, red: red, busy: busy).padding(.trailing, t.px(14))
             }
             words.frame(maxWidth: .infinity, alignment: .leading)
             if chevron { SettingsChevron().padding(.leading, t.px(8)) }
@@ -93,18 +94,25 @@ struct SettingsRowFrame<Words: View>: View {
     }
 }
 
+/// A row's icon, and in its place the spinner while the row is at work, where it takes no room from the words: beside
+/// them it wrapped the line under the title, and the rows below went down and up again with it.
 struct SettingsTile: View {
     let icon: String
     var red = false
+    var busy = false
     @Environment(\.roomTheme) private var t
 
     var body: some View {
         RoundedRectangle(cornerRadius: t.px(9), style: .continuous)
             .fill(t.color(.card2))
             .overlay {
-                Image(systemName: icon)
-                    .font(.system(size: t.px(15), weight: .medium))
-                    .foregroundStyle(t.color(red ? .red : t.glyph))
+                if busy {
+                    ProgressView().controlSize(.small).tint(t.color(red ? .red : t.glyph))
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: t.px(15), weight: .medium))
+                        .foregroundStyle(t.color(red ? .red : t.glyph))
+                }
             }
             .frame(width: t.px(30), height: t.px(30))
             .accessibilityHidden(true)
@@ -160,7 +168,7 @@ extension View {
     }
 }
 
-/// A row's value, or the spinner in its place.
+/// A row's value, or in its place the spinner of a row that has no icon (`SettingsTile`).
 struct SettingsValue: View {
     let text: String?
     let orange: Bool
@@ -205,6 +213,8 @@ struct SettingsRowView: View {
 
     private var busy: Bool { store.isBusy(row) }
     private var enabled: Bool { !busy && !row.disabled }
+    /// The spinner stands at the right: the row has no icon to give its place.
+    private var spins: Bool { busy && row.icon == nil }
     private var value: String? { row.value.flatMap { $0.isEmpty ? nil : $0 } }
     private var name: String { row.spoken ?? row.title }
 
@@ -251,9 +261,9 @@ struct SettingsRowView: View {
     }
 
     private func line(chevron: Bool) -> some View {
-        SettingsRowFrame(icon: row.icon, red: row.tone == .red, chevron: chevron, two: row.sub != nil, dim: row.disabled) {
-            SettingsRowWords(row: row, hasTrail: busy || value != nil) {
-                SettingsValue(text: value, orange: row.tone == .orange, busy: busy)
+        SettingsRowFrame(icon: row.icon, red: row.tone == .red, chevron: chevron, two: row.sub != nil, dim: row.disabled, busy: busy) {
+            SettingsRowWords(row: row, hasTrail: spins || value != nil) {
+                SettingsValue(text: value, orange: row.tone == .orange, busy: spins)
             }
         }
     }
@@ -300,10 +310,10 @@ struct SettingsRowView: View {
     // MARK: Controls
 
     private var toggle: some View {
-        SettingsRowFrame(icon: row.icon, red: row.tone == .red, two: row.sub != nil, dim: row.disabled) {
+        SettingsRowFrame(icon: row.icon, red: row.tone == .red, two: row.sub != nil, dim: row.disabled, busy: busy) {
             SettingsRowWords(row: row, keepsTrail: true) {
                 HStack(spacing: t.px(10)) {
-                    if busy { SettingsValue(text: nil, orange: false, busy: true) }
+                    if spins { SettingsValue(text: nil, orange: false, busy: true) }
                     SettingsSwitch(on: store.isOn(row), enabled: enabled, tint: t.uiColor(.accent)) { on in
                         store.press(row.id, value: on ? "on" : "off")
                         return store.isOn(store.model?.row(row.id) ?? row)
@@ -322,10 +332,10 @@ struct SettingsRowView: View {
     }
 
     private var segmented: some View {
-        SettingsRowFrame(icon: row.icon, two: row.sub != nil, dim: row.disabled) {
+        SettingsRowFrame(icon: row.icon, two: row.sub != nil, dim: row.disabled, busy: busy) {
             SettingsRowWords(row: row) {
                 HStack(spacing: t.px(10)) {
-                    if busy { SettingsValue(text: nil, orange: false, busy: true) }
+                    if spins { SettingsValue(text: nil, orange: false, busy: true) }
                     SettingsSegments(choices: row.choices, chosen: store.chosen(row), enabled: enabled,
                                      font: t.uiFont(.body, 15, 500), chosenFont: t.uiFont(.body, 15, 600),
                                      label: name, width: t.px(116)) { id in
@@ -383,8 +393,8 @@ struct SettingsRowView: View {
     /// The key: its field and its button under the title.
     private var secret: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsRowFrame(icon: row.icon, two: row.sub != nil, dim: row.disabled) {
-                SettingsRowWords(row: row, hasTrail: busy) { SettingsValue(text: nil, orange: false, busy: true) }
+            SettingsRowFrame(icon: row.icon, two: row.sub != nil, dim: row.disabled, busy: busy) {
+                SettingsRowWords(row: row, hasTrail: spins) { SettingsValue(text: nil, orange: false, busy: true) }
             }
             .accessibilityHidden(true)
             VStack(spacing: t.px(10)) {
