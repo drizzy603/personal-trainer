@@ -132,6 +132,20 @@ serial('what takes native Settings away for the document: a refused present (no 
     const s = await how(app);
     assert(s.off === 'present' && !s.up && s.web && s.coach === 'native', 'the web Settings: ' + J(s));
   });
+  // a no that comes after this iPhone's switch went off and on again belongs to the first present: the second one's yes stands
+  await withPage('tabs65', { seed: { kt_native_settings_off: '1' } }, async (app) => {
+    const r = await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoShell, was = P.present; let no = null;
+      P.present = (a) => (a.screen === 'settings' && !no ? new Promise((y, n) => { no = n; }) : was(a));
+      switchTab('settings');
+      const k = __n(), sw = (off) => { if (off) localStorage.setItem('kt_native_settings_off', '1'); else localStorage.removeItem('kt_native_settings_off'); render(); };
+      sw(false); await __w(30); sw(true); await __w(30); sw(false); await __w(60);
+      no(new Error('no-model: refused by the spec, late')); await __w(80);
+      return __msgs(k).filter((m) => m !== 'model');
+    });
+    const s = await how(app);
+    assert(J(r) === '["dismiss","present"]' && !s.off && s.up && s.declared === 'present', 'a late no to a present that was taken back: ' + J([r, s]));
+  });
   await withPage('tabs65', {}, async (app) => {
     const r = await ev(app, async () => {
       switchTab('settings'); await __w(40);

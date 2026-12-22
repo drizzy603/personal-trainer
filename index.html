@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-50"/>
+<meta name="build" content="20261222-51"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -22869,21 +22869,26 @@ function _setAct(id, value){
   if(b && id==='data.backupnow') b.row=_setTry(_setBackupLine, null);
   _setRun(id, function(){
     if(d.same && d.same()) return false;
-    if(!b || ask) { d.run(); return false; }
+    if(ask || !d.slow){ d.run(); return false; }
+    // off and on again before the first was done: only now is it known that this one takes a while
+    if(!b){ if(_setBusy[id]) return true; b=_setBusy[id]={on:value==='on'}; _setPush(); }
     var over=false;
     d.run(function(){ if(over) return; over=true; _setEnd(id); });
     return true;
   }, b);
   return {ok:true};
 }
-// Today's web sheet or screen behind a row.
+// Today's web sheet or screen behind a row: one a turn, so a second row pressed before the first one's screen stands
+// opens nothing on top of it.
+var _setOpening=false;
 function _setOpen(id){
   if(!_fpStr(id)) return _setNo('bad-args');
   if(!_fp.shown.settings) return _setNo('off');
   var r=_setRow(_settingsModel(0), id), open=_setOpener(id);
   if(!r || r.kind!=='web' || r.disabled || !open || currentTab!=='settings') return _setNo('stale');
-  if(_setBusy[id]) return _setNo('busy');
-  _setRun(id, function(){ open(); return false; }, null);
+  if(_setBusy[id] || _setOpening) return _setNo('busy');
+  _setOpening=true;
+  _setRun(id, function(){ _setOpening=false; open(); return false; }, null);
   return {ok:true};
 }
 function _setKey(secret){
@@ -26333,7 +26338,8 @@ function _fpSync(){
           _fp.shown[s]=true; _fp.declared[s]='present';
           var n=0, taken=null;
           if(s==='settings'){ n=++_fp.set.n; _fp.set.wait='present'; taken=function(){ _fpSetTaken(n); }; }
-          try{ Promise.resolve(P.present({screen:s})).then(taken, function(e){ _fpRefused(s, e); }); }catch(e){ setTimeout(function(){ _fpRefused(s, e); }, 0); }
+          var no=function(e){ if(s!=='settings' || n===_fp.set.n) _fpRefused(s, e); };   // of a present taken back meanwhile: the newer word stands
+          try{ Promise.resolve(P.present({screen:s})).then(taken, no); }catch(e){ setTimeout(function(){ no(e); }, 0); }
         } else {
           _fpDown(s); _fp.declared[s]='dismiss';
           if(P && P.dismiss){ try{ Promise.resolve(P.dismiss({screen:s})).catch(function(){}); }catch(e){} }
