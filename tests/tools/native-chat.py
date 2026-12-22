@@ -34,7 +34,8 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            starter programme when there is none, the native chat's device switch on, the native composer empty; then
            the root the run's launches build
   smoke    a -fpSmoke launch logs "fp: ping ok v1" (that launch's process); the link negotiated the root's pieces (the
-           chat alone on the classic root; the chat, the Coach tab and the tab bar on the tab root)
+           chat alone on the classic root; the chat, the Coach tab, the tab bar and from build 65 the native Settings on
+           the tab root)
   keys     the keyboard sequences a simulator can drive (its software keyboard on for them, the phone at Large): the
            native composer takes the keys and sits above them; typed words reach the composer's store; Back with the
            keys up takes them down with the chat (on the tab root it is a pop to the hub), none come back and nothing
@@ -61,22 +62,31 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            connect screen shot in Lime, the probe's key typed and CONNECT pressed on the stand-in: the page saves it,
            says so, its key check goes to the stand-in and comes back verified, and the Coach tab shows the hub. Both
            screens draw their room's ground; neither key's text is in any probe log of the two launches (contract 5
-           K4). A phone holding a key that is not the probe's fails this scenario and nothing is touched
+           K4). From build 65 the native Settings' own key field after that: the key taken out in the page, its row
+           there; an invalid key refused with the page's toast, nothing saved; then the probe's key saved through
+           settings.setKey, checked on the stand-in, and the list offering Remove key in its place; no `settings.press`
+           event says more of either than its length. A phone holding a key that is not the probe's fails this scenario
+           and nothing is touched
   combos   each room x the phone's appearance (simctl ui appearance light|dark) x its text size (simctl ui content_size
-           large|extra-extra-large), on the live turns, three launches by route: coach/chat (the chat native, pushed
+           large|extra-extra-large), on the live turns, four launches by route: coach/chat (the chat native, pushed
            on the NATIVE Coach stack, Coach selected, the bar visible; drawn in its room whatever the phone says; at the
            phone's text size), coach (the native hub at the stack's root, its ground drawn in its room) and log/workout
-           (a web tab under the glass bar, the page in its room); on each the bar asks for the room's look, and over
+           (a web tab under the glass bar, the page in its room), and settings (from build 65 the native Settings on
+           the tab root: the list in its room's ground whatever the phone says, its bar drawn in the room's look; then a
+           visit, one of the page's sheets over it, the bar down; the page's own Settings on the classic root and under
+           an older binary); on each the bar asks for the room's look, and over
            the chat and the hub, where the room's own ground lies under the glass, it draws it (the mean luminance of
            its frame in the shot: Lime dark, Heavyweight light; over a web tab the glass shows the page's own cards
            through it, so the look asked is what is checked there). On the classic root:
            coach/chat presented .overFullScreen, coach and log/workout the page's own under its own tab bar. Every
            launch proves the phone's appearance from the app (the page's prefers-color-scheme against the combo's:
            simctl reads its own setting back even on a phone whose apps never get it). Where the page itself is on
-           screen (log/workout on either root, coach on the classic one) its shot draws no band behind the status
+           screen (log/workout on either root, coach on the classic one), and on Settings, whoever draws it, with a visit's
+           sheet up and without, its shot draws no band behind the status
            bar: down the bar's height the page's side margin reads as it does just under it (from iOS 27.0 UIKit's
            top scroll edge effect drew the web view's paper there on a dark phone, a grey haze over Lime, until
-           ShellWebView hid it). Shots coach-chat-*, coach-home-*, tabs-log-*; the phone's settings go back
+           ShellWebView hid it). Shots coach-chat-*, coach-home-*, tabs-log-*, tabs-settings-*, tabs-visit-*; the
+           phone's settings go back
   typing   (build 63) typing replies on the stand-in streaming (coach-stub.py's streams, -fpApiBase), a canary as the key (set
            in the page; it rides only in each coachFetch's headers): a long reply's words grow in steps across the frames
            it is written in (the probe's live fields, waitCoach live; the page's coachLive pushes), and with every word out
@@ -193,7 +203,7 @@ LOOK = {'heavyweight': 'light', 'dark': 'dark'}   # the bar's and the Coach tab'
 
 def combo_names():
     """Every combo of `combos`: (room, the room's style, the phone's appearance, its text size, the size's category, the
-    tail of its three shots' names)."""
+    tail of its shots' names)."""
     for room, style in ROOMS.items():
         for appearance in ('light', 'dark'):
             for size, category in SIZES.items():
@@ -204,7 +214,7 @@ def combo_names():
 # Each scenario's shots by name (fnmatch patterns; the root's prefix goes in front): its older ones are removed before it
 # runs, and every shot it takes must be one of them. test-native.sh's route shots share the folder (coach-chat.png,
 # coach-chat-2-dark.png), so the combos' are named whole.
-COMBO_SHOTS = ('coach-chat-', 'coach-home-', 'tabs-log-')
+COMBO_SHOTS = ('coach-chat-', 'coach-home-', 'tabs-log-', 'tabs-settings-', 'tabs-visit-')
 SHOTS = {'keys': ('keys-*',), 'live': ('live-*',), 'connect': ('connect-*',), 'textoff': ('textoff-*',), 'typing': ('typing-*',),
          'combos': tuple(head + tail for *_x, tail in combo_names() for head in COMBO_SHOTS)}
 # N5: the pending photo's tallest, in points at the Large text size (CoachComposer's imageCap: the web's 140 px, 96 under
@@ -243,6 +253,9 @@ class Ctx:
         self.sim, self.rep, self.opts = sim, rep, opts
         self.root = kind
         self.tabs = kind == 'tabs'
+        self.shell = getattr(opts, 'shell', '61')
+        # whether this root's Settings tab is the iPhone's own list (build 65)
+        self.settings = self.tabs and 'settings' in nsh.binary_pieces(self.shell)
         self.os = osv
         self.prefix = '' if self.tabs else 'classic-'
         self.root_args = list(nsh.OFFS_ARGS) if opts.root == 'classic' else []
@@ -572,12 +585,14 @@ def bar_look(c, s, combo, e, tag, label, room, drawn=True):
 FIELD_JS = nsh.FIELD_JS
 OPEN_JS = nsh.OPEN_JS
 # Until the page shows what a launch's route asks for: `tab` selected in the page, and the Coach tab handed to the shell
-# (`home`: the native hub or connect screen, _fp.shown.coachHome) or the page's own Coach home (`web`); `ms` at most.
+# (`home`: the native hub or connect screen, _fp.shown.coachHome) or the page's own Coach home (`web`); the Settings tab
+# handed to it (`settings`: the native list, _fp.shown.settings); `ms` at most.
 WAIT_JS = r"""
 var t0 = Date.now();
 function met() {
   if (typeof currentTab === 'undefined' || currentTab !== args.tab) return false;
   if (args.home) return !!(window._fp && _fp.shown && _fp.shown.coachHome);
+  if (args.settings) return !!(window._fp && _fp.shown && _fp.shown.settings);
   if (args.web) return typeof coachView !== 'undefined' && coachView === 'home';
   return true;
 }
@@ -665,7 +680,7 @@ def scen_smoke(c):
     c.check(s, 'a -fpSmoke launch logs "fp: ping ok v1" (subsystem app.kt.trainer, that launch\'s process: pid %s)' % ev.pid,
             bool(ok) and bool(ev.pid), (ok or ['no line'])[-1].strip()[:160])
     e = ev.state('smoke')
-    want = ['coach', 'coachHome', 'tabs'] if c.tabs else ['coach']
+    want = nsh.binary_pieces(c.shell) if c.tabs else ['coach']
     c.check(s, 'the link formed with %s negotiated (the %s root\'s pieces)' % (', '.join(want), c.root),
             shellst(e).get('phase') == 'linked' and sorted(shellst(e).get('negotiated') or []) == want,
             {'phase': shellst(e).get('phase'), 'negotiated': shellst(e).get('negotiated')})
@@ -1666,6 +1681,16 @@ def scen_connect(c):
             press('CONNECT', where='hub'), wait_coach('toast', 5000, 'saved toast'), wait(2200),
             js('saved', SAVED_JS, probeKey=PROBE_KEY), state('saved'), mark('connect-4-hub-after-connect')]],
             args=['-devNav', 'coach', '-devTheme', 'dark', '-fpApiBase', stub.base], timeout=150)
+        setk = None
+        if c.settings:
+            setk = probe(c, 'connect-settings', [[
+                js('up', WAIT_JS, tab='settings', settings=True, ms=10000), wait(900), js('aside', KEY_ASIDE_JS), wait(1200), state('no key'),
+                js('to the field', "_setGo([], 'coach.setkey'); return true;"), wait(900), mark('connect-5-settings-key-field'),
+                {'op': 'settings.press', 'id': 'coach.setkey', 'value': BAD_KEY}, wait_coach('toast', 5000, 'invalid toast'), wait(300),
+                js('kept', SAVED_JS, probeKey=PROBE_KEY), state('refused'), wait(2600),
+                {'op': 'settings.press', 'id': 'coach.setkey', 'value': PROBE_KEY}, wait_coach('toast', 5000, 'saved toast'), wait(2600),
+                js('saved', SAVED_JS, probeKey=PROBE_KEY), state('saved'), js('to the key', "_setGo([], 'coach.key'); return true;"), wait(900), mark('connect-6-settings-after-save')]],
+                args=['-devNav', 'settings', '-devTheme', 'heavyweight', '-fpApiBase', stub.base], timeout=150)
     finally:
         stub.stop()
     # Heavyweight: the connect screen, then an invalid key refused with the page's toast
@@ -1722,8 +1747,10 @@ def scen_connect(c):
             sv.get('saved') is True and sv.get('probe') is True and stack(sd).get('homeRoute') == 'hub' and stack(sd).get('keyField') == 'empty'
             and rcoach(sd).get('root') == 'hub' and rcoach(sd).get('mode') == 'native',
             {'saved': sv, 'route': stack(sd).get('homeRoute'), 'keyField': stack(sd).get('keyField'), 'coach': short(rcoach(sd), ('mode', 'root'))})
+    if setk:
+        connect_settings(c, s, setk, stub)
     leaks = []
-    for ev in (hw, lime):
+    for ev in (hw, lime) + ((setk,) if setk else ()):
         try:
             with open(c.logs[ev.tag], encoding='utf-8', errors='surrogatepass') as f:
                 raw = f.read()
@@ -1731,7 +1758,35 @@ def scen_connect(c):
             leaks.append('%s: unread (%s)' % (ev.tag, e))
             continue
         leaks += ['%s: %s' % (ev.tag, what) for what, text in (('the invalid key', BAD_KEY), ('the probe\'s key', PROBE_KEY)) if text in raw]
-    c.check(s, 'neither key typed into the key field is in the probe logs of the two launches (contract 5 K4)', not leaks, leaks)
+    c.check(s, 'neither key typed into a key field is in the probe logs of these launches (contract 5 K4)', not leaks, leaks)
+
+
+def connect_settings(c, s, ev, stub):
+    """The native Settings' own key field (build 65): the same page rules as the connect screen's, by settings.setKey."""
+    def rows(name):
+        return {r.get('id'): r.get('kind') for r in ((ev.state(name) or {}).get('settings') or {}).get('rows') or []}
+    nk = rows('no key')
+    c.check(s, 'native Settings with the key out: its API key row is a key field, and Remove key is not offered',
+            result(ev, 'aside').get('had') is True and nk.get('coach.setkey') == 'secret' and 'coach.removekey' not in nk,
+            {'aside': result(ev, 'aside'), 'rows': {k: v for k, v in nk.items() if k.startswith('coach.')}})
+    bad, good = (ev.all('settings.press') + [{}, {}])[:2]
+    sk = nsh.intents(ev, 'settings.setKey')
+    said = [e.get('text') for e in ev.all('page') if e.get('method') == 'toast' and bad.get('t', 9e9) <= e.get('t', -1) < good.get('t', 9e9)]
+    c.check(s, 'native Settings, an invalid key: the page refuses it (settings.setKey refused invalid), says why, and nothing is saved',
+            bad.get('ok') is True and bad.get('length') == len(BAD_KEY) and len(sk) >= 1 and sk[0].get('outcome') == 'refused invalid'
+            and said == [KEY_BAD] and result(ev, 'kept').get('saved') is False,
+            {'press': bad, 'setKey': [short(r, ('outcome', 'ms')) for r in sk], 'toasts': said, 'kept': result(ev, 'kept')})
+    said = [e.get('text') for e in ev.all('page') if e.get('method') == 'toast' and e.get('t', -1) >= good.get('t', 9e9)]
+    wall = good.get('wall') or 0
+    pings = [r for r in stub.requests if r.get('kind') == 'one-shot' and r.get('t', 0) * 1000 >= wall - 50]
+    after, sv = rows('saved'), result(ev, 'saved')
+    c.check(s, 'native Settings, the probe\'s key: saved in the page (settings.setKey done), said so, checked on the stand-in, and the '
+               'list offers Remove key where the field was', good.get('length') == len(PROBE_KEY) and len(sk) == 2 and sk[1].get('outcome') == 'done'
+            and KEY_SAVED in said and KEY_VERIFIED in said and bool(wall) and any(r.get('key') and r.get('status') == 200 for r in pings)
+            and sv.get('saved') is True and sv.get('probe') is True and 'coach.removekey' in after and 'coach.setkey' not in after,
+            {'press': good, 'setKey': [short(r, ('outcome', 'ms')) for r in sk], 'toasts': said,
+             'one-shots after the press': [short(r, ('model', 'key', 'status')) for r in pings], 'saved': sv,
+             'rows': {k: v for k, v in after.items() if k.startswith('coach.')}})
 
 
 def scen_combos(c):
@@ -1747,6 +1802,7 @@ def scen_combos(c):
             combo_chat(c, s, room, style, category, appearance, 'coach-chat-' + tail, combo + ', coach/chat')
             combo_hub(c, s, room, appearance, 'coach-home-' + tail, combo + ', coach')
             combo_log(c, s, room, appearance, 'tabs-log-' + tail, combo + ', log/workout')
+            combo_settings(c, s, room, appearance, tail, combo + ', settings')
     finally:
         try:
             nsh.appearance(sim, was_app if was_app in ('light', 'dark') else 'light')
@@ -1840,6 +1896,59 @@ def combo_log(c, s, room, appearance, name, combo):
         c.check(s, '%s: Log under the page\'s own tab bar (no native screen up)' % combo, w.get('met') is True and p.get('tab') == 'log'
                 and up_list(e) == [] and p.get('tabsDisplay') not in (None, 'none'),
                 {'wait': w, 'tab': p.get('tab'), 'up': up_list(e), 'tabsDisplay': p.get('tabsDisplay')})
+    c.check(s, '%s: the page paints its room (data-room %s)' % (combo, room), rm.get('room') == room, rm)
+    no_band(c, s, combo, ev, name, rm)
+
+
+# A visit from the native Settings (build 65): one of the page's own sheets over the list, a low one (the row's id), so
+# that its scrim and not its card lies behind the status bar.
+VISIT_ROW = 'about.bar'
+
+
+SHORT_SHEET_JS = """
+var s = document.querySelector('#fpTabsOverlay .kt-sheet'); if (!s) return { sheet: false };
+s.style.maxHeight = Math.round(document.documentElement.clientHeight * 0.6) + 'px';
+return { sheet: true, top: s.getBoundingClientRect().top };
+"""
+
+
+def combo_settings(c, s, room, appearance, tail, combo):
+    """Settings in its room: the native list and a visit from it on the tab root from build 65, else the page's own."""
+    name, over = 'tabs-settings-' + tail, 'tabs-visit-' + tail
+    steps = [js('settings', WAIT_JS, tab='settings', settings=c.settings, ms=10000), wait(900), state('settings'), js('room', ROOM_JS),
+             js('scheme', nsh.SCHEME_JS), mark(name)]
+    if c.settings:
+        # the sheet is held to 60% of the screen for its shot: under Larger Text it reaches the top of the screen, and the
+        # strip check needs the page's scrim down the status bar and just under it
+        steps += [{'op': 'settings.press', 'id': VISIT_ROW}, wait(1500), state('visit'), js('short sheet', SHORT_SHEET_JS), wait(300), mark(over)]
+    ev = probe(c, name, [steps], args=['-devNav', 'settings', '-devTheme', room])
+    e, w, rm = ev.state('settings'), result(ev, 'settings'), result(ev, 'room')
+    sees_phone(c, s, combo, ev, appearance)
+    p, rs, rw, rb = page(e), nsh.rsettings(e), rweb(e), rbar(e)
+    if c.settings:
+        rows = ((e or {}).get('settings') or {}).get('rows') or []
+        c.check(s, '%s: the Settings tab is NATIVE: Settings selected, its list with the page\'s rows, no visit; the web view under it, hidden; the bar visible' % combo,
+                w.get('met') is True and root(e).get('selected') == 'settings' and rs.get('mode') == 'native' and rs.get('visit') is False
+                and len(rows) > 20 and rw.get('inWindow') is True and rw.get('hidden') is True and rb.get('hidden') is False and rb.get('h') == nsh.BAR_H,
+                {'wait': w, 'selected': root(e).get('selected'), 'settings': rs, 'rows': len(rows), 'web': short(rw, ('inWindow', 'hidden')),
+                 'bar': short(rb, ('hidden', 'h'))})
+        luma, seen = ground(e, shot_of(c, ev.tag, name))
+        c.check(s, '%s: the native list draws its room\'s ground, whatever the phone says (the left edge strip\'s mean luminance %s of 255)' % (
+            combo, bound(LOOK[room])), looks(luma, LOOK[room]), seen)
+        bar_look(c, s, combo, e, ev.tag, name, room)
+        v = ev.state('visit')
+        vs, vw, vb = nsh.rsettings(v), rweb(v), rbar(v)
+        c.check(s, '%s: a visit: the page\'s sheet over the native list, the web view shown, the bar down' % combo, vs.get('mode') == 'native'
+                and vs.get('visit') is True and vw.get('hidden') is False and vb.get('hidden') is True and (page(v).get('sheetsOpen') or 0) >= 1,
+                {'press': ev.first('settings.press'), 'settings': vs, 'web': short(vw, ('inWindow', 'hidden')), 'bar': short(vb, ('hidden', 'h')),
+                 'sheets': page(v).get('sheetsOpen')})
+        no_band(c, s, combo + ', the visit', ev, over, rm)
+    else:
+        c.check(s, '%s: the page\'s own Settings (no native screen up)' % combo, w.get('met') is True and p.get('tab') == 'settings'
+                and nsh.screens_up(e) == set() and rs.get('mode') in (None, 'web') and (c.tabs or p.get('tabsDisplay') not in (None, 'none')),
+                {'wait': w, 'tab': p.get('tab'), 'up': sorted(nsh.screens_up(e)), 'settings': rs, 'tabsDisplay': p.get('tabsDisplay')})
+        if c.tabs:
+            bar_look(c, s, combo, e, ev.tag, name, room, drawn=False)
     c.check(s, '%s: the page paints its room (data-room %s)' % (combo, room), rm.get('room') == room, rm)
     no_band(c, s, combo, ev, name, rm)
 
@@ -2265,6 +2374,7 @@ def self_test():
     with tempfile.TemporaryDirectory() as d:
         names = ['keys-1-native-up.png', 'classic-keys-1-native-up.png', 'live-4-reply-pill-plan-changes.png', 'coach-chat-lime-dark-l.png',
                  'coach-home-heavyweight-light-xxl.png', 'tabs-log-lime-light-l.png', 'classic-tabs-log-lime-light-l.png',
+                 'tabs-settings-lime-dark-l.png', 'tabs-visit-heavyweight-dark-l.png', 'settings.png',
                  'coach-chat.png', 'coach-chat-2-dark.png', 'coach.png', 'boot.png', 'textoff-xxl-off.png', 'connect-3-lime.png']
         for f in names:
             open(os.path.join(d, f), 'w').close()
@@ -2272,7 +2382,8 @@ def self_test():
         k = clear_shots(ct, 'combos')
         left = sorted(os.listdir(d))
         case('combos clears its own shots of the tab root and nothing else (test-native.sh\'s coach-chat.png and coach-chat-2-dark.png stay)',
-             k == 3 and left == sorted(set(names) - {'coach-chat-lime-dark-l.png', 'coach-home-heavyweight-light-xxl.png', 'tabs-log-lime-light-l.png'}),
+             k == 5 and left == sorted(set(names) - {'coach-chat-lime-dark-l.png', 'coach-home-heavyweight-light-xxl.png', 'tabs-log-lime-light-l.png',
+                                                     'tabs-settings-lime-dark-l.png', 'tabs-visit-heavyweight-dark-l.png'}),
              (k, left))
         k = clear_shots(cc, 'combos') + clear_shots(cc, 'keys')
         left = sorted(os.listdir(d))
@@ -2281,8 +2392,8 @@ def self_test():
         k = sum(clear_shots(ct, sc) for sc in ('keys', 'live', 'connect', 'textoff', 'prepare', 'smoke', 'restore'))
         left = sorted(os.listdir(d))
         case('keys, live, connect and textoff clear theirs; a scenario with no shots clears nothing',
-             k == 4 and left == ['boot.png', 'coach-chat-2-dark.png', 'coach-chat.png', 'coach.png'], (k, left))
-    case('SHOTS names the 24 combos shots whole, no pattern', len(SHOTS['combos']) == 24 and 'coach-chat-heavyweight-light-l' in SHOTS['combos']
+             k == 4 and left == ['boot.png', 'coach-chat-2-dark.png', 'coach-chat.png', 'coach.png', 'settings.png'], (k, left))
+    case('SHOTS names the 40 combos shots whole, no pattern', len(SHOTS['combos']) == 40 and 'coach-chat-heavyweight-light-l' in SHOTS['combos']
          and 'tabs-log-lime-dark-xxl' in SHOTS['combos'] and not any('*' in p for p in SHOTS['combos']), SHOTS['combos'])
 
     # the shell's copies, kept and put back through a stand-in for the daemon's defaults
