@@ -1,0 +1,433 @@
+// fp-spec: self-shelled
+// 137: native Settings, the page's half (build 65): the model the iPhone draws, and what a tap on each row does.
+// - _settingsModel(rev) in every state of tests/lib/settings-states.js: each group's heading and every row's id, kind,
+//   title, sub, value, tone, icon and place, on the list and on every page behind it. The expected rows are typed out
+//   here by hand from the table of rows, never computed with the page's own helpers: a wrong rule in the page fails.
+// - No character of kt_apikey is in any model, answer, log line or error text (KEY and its middle part are looked for).
+const { boot, assert, run } = require('../lib/harness');
+const S = require('../lib/settings-states');
+
+// The shell every boot runs under. tabs65 names the settings piece; until the harness has it, tabs63 with 'settings'
+// put into the flag's binary by hand (a no-op once the flag has it).
+const SHELL = 'tabs63';
+
+let _chain = Promise.resolve();
+const only = process.env.FP137_ONLY ? new RegExp(process.env.FP137_ONLY) : null;
+function serial(name, fn) {
+  if (only && !only.test(name)) { process.exitCode = 1; return; }
+  const prev = _chain;
+  let done;
+  _chain = new Promise((r) => { done = r; });
+  run(name, async () => { await prev; try { await fn(); } finally { done(); } });
+}
+const ev = (app, fn, arg) => app.page.evaluate(fn, arg);
+const local = new Date();
+const TODAY = local.getFullYear() + '-' + String(local.getMonth() + 1).padStart(2, '0') + '-' + String(local.getDate()).padStart(2, '0');
+const D = (n) => S.day(TODAY, n);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SAY = (iso) => MONTHS[Number(iso.slice(5, 7)) - 1] + ' ' + Number(iso.slice(8)) + ', ' + iso.slice(0, 4);   // Nov 30, 2026
+const STATES = S.states(TODAY);
+
+// Boots a state as a phone whose shell draws Settings: hello answered, the statuses read, Settings the page's tab and
+// handed to the shell (the bridge's own declaration once it is there; by hand before).
+async function open(name, o) {
+  o = o || {};
+  const st = STATES[name];
+  const seed = Object.assign({}, st.seed, o.seed || {});
+  const app = await boot(Object.assign({ native: true, shell: o.shell || SHELL, seed,
+    init: S.init({ bare: st.bare, keep: seed, store: o.store, more: o.more }) }, o.boot || {}));
+  await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 });
+  await ev(app, (a) => {
+    if (a.binary !== false && window.__FP_SHELL.binary.indexOf('settings') < 0) window.__FP_SHELL.binary.push('settings');
+    window.__said = []; window.__asked = [];
+    ['showToast', 'showUndoToast'].forEach((f) => { const was = window[f]; window[f] = function (m, x) { __said.push([m, f === 'showToast' ? x || '' : 'undo']); return was.apply(this, arguments); }; });
+    switchTab('settings');
+    _fp.shown.settings = true;
+    if (a.after) (0, eval)(a.after);
+  }, { after: st.after || '', binary: o.binary });
+  if (o.store !== false) await app.page.waitForFunction(() => _fpStore.at > 0 && !_fpStore.busy);
+  await app.page.waitForFunction(() => _fpChat.at > 0 && !_fpChat.busy);
+  return app;
+}
+async function withState(name, fn, o) {
+  const app = await open(name, o);
+  try { await fn(app); await keyless(app, name); } finally { await app.close(); }
+}
+const model = (app) => ev(app, () => JSON.parse(_nativeJSON(_settingsModel(7))));
+// The key nowhere: not in the model, the logs, or anything said (its fixed front is in the field's placeholder).
+async function keyless(app, what) {
+  const text = await ev(app, () => [_nativeJSON(_settingsModel(1)), localStorage.getItem('kt_err_log'), localStorage.getItem('kt_wch_log'), JSON.stringify(window.__said)].join('\n'));
+  const key = await ev(app, () => localStorage.getItem('kt_apikey') || '');
+  assert(text.indexOf(S.KEY) < 0 && text.indexOf('api03-t') < 0 && (!key || text.indexOf(key) < 0), what + ': the key is in the model or a log');
+}
+
+// ── Rows, as typed ──
+const row = (id, kind, title, o) => Object.assign({ id, kind }, title ? { title } : {}, o || {});
+const nav = (id, title, page, o) => row(id, 'nav', title, Object.assign({ page }, o));
+const web = (id, title, o) => row(id, 'web', title, o);
+const act = (id, title, o) => row(id, 'action', title, o);
+const info = (id, title, o) => row(id, 'info', title, o);
+const flip = (id, title, on, o) => row(id, 'toggle', title, Object.assign({ on }, o));
+const note = (id, text, o) => row(id, 'note', '', Object.assign({ text }, o));
+const sect = (id, head, rows) => Object.assign({ id }, head ? { head } : {}, { rows });
+const opts = (...a) => a.map((x) => (Array.isArray(x) ? { id: x[0], label: x[1] } : { id: x, label: x }));
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => { o[k] = sorted(v[k]); return o; }, {}) : v);
+const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+const show = (v) => JSON.stringify(sorted(v));
+
+// got and want are lists of sections: the ids and headings in order, then row by row.
+function compare(what, got, want) {
+  const bad = [];
+  const heads = (l) => l.map((s) => s.id + (s.head ? ' "' + s.head + '"' : '')).join(' | ');
+  if (heads(got) !== heads(want)) bad.push('groups\n      got  ' + heads(got) + '\n      want ' + heads(want));
+  const ids = (l) => [].concat(...l.map((s) => s.rows.map((r) => r.id)));
+  if (ids(got).join() !== ids(want).join()) bad.push('rows\n      got  ' + ids(got).join(' ') + '\n      want ' + ids(want).join(' '));
+  const all = {};
+  got.forEach((s) => s.rows.forEach((r) => { all[r.id] = r; }));
+  want.forEach((s) => s.rows.forEach((r) => { if (all[r.id] && !same(all[r.id], r)) bad.push(r.id + '\n      got  ' + show(all[r.id]) + '\n      want ' + show(r)); }));
+  assert(!bad.length, what + ':\n    ' + bad.join('\n    '));
+}
+const page = (m, id) => { const p = m.pages.find((x) => x.id === id); assert(p, 'the model has the page ' + id); return p; };
+
+// ── The list ──
+const PROFILE = web('coach.profile', 'Athlete profile', { icon: 'person' });
+const HINT = note('coach.hint', 'If the Coach starts hanging on every prompt, clearing old chats (especially ones with attached screenshots) usually fixes it.');
+const KEYED = [info('coach.key', 'API key', { value: 'Connected', icon: 'key' }), act('coach.removekey', 'Remove key', { tone: 'red', icon: 'xmark.circle' }),
+  act('coach.clearchat', 'Clear chat history', { tone: 'red', icon: 'trash' }),
+  note('coach.key.note', 'Your key is stored only on this device. Anthropic bills usage to you, typically a few cents per chat.')];
+const usage = (text) => note('coach.usage', text, { act: { id: 'coach.usage.reset', label: 'Reset' } });
+const NEW = act('programme.new', 'New programme', { sub: 'Archive current and generate fresh', tone: 'accent', icon: 'plus' });
+const RESTORE = act('programme.restore', 'Restore previous programme', { sub: 'Swaps back the version before the last change', tone: 'accent', icon: 'arrow.uturn.backward' });
+const LIBRARY = web('programme.library', 'Exercise library', { value: '264 exercises', icon: 'book.closed' });
+const routines = (value) => web('programme.routines', 'Routines', { value, icon: 'list.bullet' });
+const schedule = (value) => nav('programme.schedule', 'Weekly schedule', 'schedule', { value, icon: 'calendar' });
+const HISTORY = web('programme.history', 'Programme history', { value: '2 archived', icon: 'arrow.counterclockwise' });
+const rest = (value) => sect('workout.rest', 'Workout', [nav('workout.rest', 'Default rest', 'rest', { value, icon: 'stopwatch' }),
+  note('workout.rest.note', 'Used when your programme does not specify a rest period.')]);
+const units = (w, d) => sect('workout.units', '', [
+  row('workout.weight', 'choice', 'Weight', { spoken: 'Weight unit', style: 'segmented', choices: opts('lb', 'kg'), chosen: w, icon: 'dumbbell' }),
+  row('workout.distance', 'choice', 'Distance', { spoken: 'Distance unit', style: 'segmented', choices: opts('km', 'mi'), chosen: d, icon: 'point.bottomleft.forward.to.point.topright.scurvepath' }),
+  note('workout.units.note', 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.')]);
+const TEXT_ON = flip('workout.textsize', 'Follow iOS text size', true, { sub: 'Up to 125%', icon: 'textformat.size' });
+const TEXT_OFF = flip('workout.textsize', 'Follow iOS text size', false, { sub: 'Off, fixed size', icon: 'textformat.size' });
+const tabs = (value) => nav('workout.tabs', 'Log tabs', 'tabs', { value, icon: 'rectangle.split.2x1' });
+const REMIND_ON = flip('workout.reminder', 'Training-day reminder', true, { sub: '19:00 on training days', icon: 'bell' });
+const REMIND_OFF = flip('workout.reminder', 'Training-day reminder', false, { sub: 'Off, rest timer alerts always on', icon: 'bell' });
+const REMIND_NOTE = note('workout.reminder.note', 'Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer.');
+const EXPORT = act('data.export', 'Export session log', { tone: 'accent', icon: 'square.and.arrow.down' });
+const HEALTH_ON = web('data.health', 'Apple Health', { value: 'On', icon: 'heart' });
+const HEALTH_OFF = web('data.health', 'Apple Health', { sub: 'Connect to import Watch workouts', value: 'Off', icon: 'heart' });
+const backup = (o) => info('data.backup', 'Auto-backup', Object.assign({ icon: 'arrow.down.to.line' }, o));
+const BACKUP_NOW = act('data.backupnow', 'Back up now', { tone: 'accent', icon: 'arrow.clockwise' });
+const IMPORT = act('data.import', 'Import backup', { chevron: true, picker: 'json', icon: 'square.and.arrow.up' });
+const undo = (when) => act('data.undorestore', 'Undo last restore', { sub: 'Brings back what was here on ' + when, tone: 'accent', icon: 'arrow.counterclockwise' });
+const storage = (value, o) => nav('data.storage', 'Storage', 'storage', Object.assign({ value, icon: 'cylinder.split.1x2' }, o));
+const DATA_NOTE = note('data.note', 'Your data lives on this phone.');
+const theme = (value) => nav('about.theme', 'Theme', 'theme', { value, icon: 'sun.max' });
+const HOW = web('about.how', 'How the app works', { icon: 'info.circle' });
+const PRIVACY = web('about.privacy', 'Privacy policy', { icon: 'shield' });
+const build = (value, sub) => info('about.build', 'App build', { value, sub, icon: 'arrow.clockwise' });
+const copy = (sub) => web('about.copy', 'Native copy', { sub, icon: 'doc.on.doc' });
+const coach = (value, sub) => web('about.coach', 'Native Coach', Object.assign({ value, icon: 'bubble.left' }, sub ? { sub } : {}));
+const bar = (value, sub) => web('about.bar', 'Native tab bar', Object.assign({ value, icon: 'dock.rectangle' }, sub ? { sub } : {}));
+const set = (value) => nav('about.set', 'Native Settings', 'native', { value, icon: 'slider.horizontal.3' });
+const errors = (value) => web('about.errors', 'Error log', { value, icon: 'exclamationmark.triangle' });
+const FOOT = sect('foot', '', [note('about.foot', 'Fitness Programmer · All data stored locally', { centred: true })]);
+const me = (title, sub, avatar) => sect('me', '', [nav('name', title, 'name', { sub, avatar })]);
+const IN_STEP = 'In step · 24 items · 176 KB';
+
+// What the phone holds, counted here: key and value, two bytes a character.
+async function stored(app) {
+  const o = await ev(app, () => { const x = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); x[k] = localStorage.getItem(k).length; } return x; });
+  const sum = (f) => Object.keys(o).filter(f).reduce((n, k) => n + (k.length + o[k]) * 2, 0);
+  const cache = sum((k) => k === 'kt_cached_html'), chat = sum((k) => k === 'kt_coach_msgs' || k === 'kt_coach_card'), total = sum(() => true);
+  const say = (b) => (b >= 1048576 ? Math.round(b / 104857.6) / 10 + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+  return { total: say(total), chat: say(chat), cache: say(cache), data: say(total - chat - cache), bytes: total };
+}
+const stamp = (app) => ev(app, () => APP_BUILD);
+
+serial('everyday: every group and row of the list', async () => {
+  await withState('everyday', async (app) => {
+    const m = await model(app), b = await stored(app), v = await stamp(app);
+    assert(m.v === 1 && m.rev === 7 && m.title === 'Settings' && m.room === 'heavyweight' && m.paper === true && m.dynTypeOn === true && !('route' in m), 'the head of the model');
+    assert(m.boot === await ev(app, () => _fpBoot) && m.tokens.color.accent === '#0a43f5', 'its boot and colours');
+    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
+    compare('everyday', m.sections, [
+      me('Alex', 'Week 6 of 12', 'A'),
+      sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, HISTORY, RESTORE, LIBRARY]),
+      rest('1 min 30 s'), units('lb', 'km'), sect('workout', '', [TEXT_ON, tabs('Run, Body'), REMIND_ON, REMIND_NOTE]),
+      sect('coach', 'AI Coach', [PROFILE, ...KEYED, usage('Your key so far: 42 turns · 310k tokens in (78% from cache) · 24k out · since ' + SAY(D(-22)) + '.'), HINT]),
+      sect('data', 'Data', [EXPORT, HEALTH_ON, backup({ sub: 'Backed up today · iCloud ✓' }), BACKUP_NOW, IMPORT, storage(b.total), DATA_NOTE]),
+      sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Up to date'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
+      FOOT,
+    ]);
+  });
+});
+
+const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+const pick = (d, choices, chosen) => row('day.' + d + '.pick', 'choice', '', Object.assign({ spoken: DAYS.find((x) => x[0] === d)[1], style: 'list', choices }, chosen ? { chosen } : {}));
+const line = (d, text) => note('day.' + d + '.line', text);
+const naming = (d, slot, value, placeholder, suggest) => sect('day.' + d + '.naming', 'Name this day', [
+  row('day.' + d + '.name.' + slot, 'text', '', { spoken: 'Name this day', value, placeholder, max: 24 }),
+].concat(suggest ? [act('day.' + d + '.autoname.' + slot, 'Use “' + suggest + '”', { tone: 'accent' })] : []));
+const main = (id, rows) => sect(id + '.main', '', rows);
+const PICKS = ['60', '90', '120', '180', '240', '300'];
+const restPage = (chosen) => [main('rest', [
+  row('rest.pick', 'choice', '', Object.assign({ spoken: 'Default rest', style: 'list', choices: opts(['60', '1 min'], ['90', '1 min 30 s'], ['120', '2 min'], ['180', '3 min'], ['240', '4 min'], ['300', '5 min']) }, chosen ? { chosen } : {})),
+  note('rest.note', 'Used when your programme does not specify a rest period. Adjust per set with −15s / +30s during a workout.')])];
+const themePage = (chosen) => [main('theme', [row('theme.pick', 'choice', '', { spoken: 'Theme', style: 'pictures', choices: opts(['heavyweight', 'Heavyweight'], ['dark', 'Lime']), chosen })])];
+const tabsPage = (on) => {
+  const t = (id, title) => flip('tabs.' + id, title, on.indexOf(id) >= 0);
+  return [main('tabs', [note('tabs.note', 'Pick up to 3. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab.')]),
+    sect('tabs.core', 'Core', [t('run', 'Run'), t('body', 'Body')]),
+    sect('tabs.cardio', 'Cardio', [t('cycling', 'Cycling'), t('swimming', 'Swimming'), t('rowing', 'Rowing'), t('hiking', 'Hiking')]),
+    sect('tabs.sports', 'Sports', [t('pickleball', 'Pickleball'), t('tennis', 'Tennis'), t('basketball', 'Basketball'), t('soccer', 'Soccer'), t('golf', 'Golf')]),
+    sect('tabs.training', 'Training', [t('crossfit', 'CrossFit'), t('boxing', 'Boxing'), t('climbing', 'Climbing'), t('yoga', 'Yoga'), t('other', 'Other')])];
+};
+const storagePage = (b, near) => [main('storage', [info('storage.data', 'Training data', { value: b.data }), info('storage.chat', 'Chat', { value: b.chat }), info('storage.cache', 'Page cache', { value: b.cache }),
+  note('storage.note', b.total + ' of about 5 MB on this phone.' + (near ? '\nNear the 5 MB limit — clear old chats or export' : ''))])];
+const NAMEPAGE = (value) => [main('name', [row('name.first', 'text', '', { spoken: 'First name', value, placeholder: 'First name', max: 32 })])];
+const nativePage = (on) => [main('native', [flip('native.switch', 'Native Settings', on), note('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])];
+const schedulePage = (values) => [main('schedule', DAYS.map((d, i) => nav('schedule.' + d[0], d[1], 'day.' + d[0], { value: values[i] }))
+  .concat([note('schedule.note', 'Tap a day, then pick what it holds. Changes apply to every week without its own cadence.')]))];
+function pagesAre(what, m, want) {
+  Object.keys(want).forEach((id) => { const p = page(m, id); assert(p.title === want[id][0], what + ': the title of ' + id + ' is ' + p.title); compare(what + ' › ' + id, p.sections, want[id][1]); });
+}
+
+serial('everyday: every page behind the list', async () => {
+  await withState('everyday', async (app) => {
+    const m = await model(app), b = await stored(app);
+    const types = opts('Push', 'Pull', 'Legs', ['Arms', 'Arms · empty'], 'Run', 'Rest', 'Cycling');
+    pagesAre('everyday', m, {
+      name: ['Your name', NAMEPAGE('Alex')],
+      schedule: ['Weekly schedule', schedulePage(['Cycling', 'Run', 'Push', 'Pull', 'Rest', 'Cycling', 'Legs'])],
+      'day.mon': ['Monday', [main('day.mon', [pick('mon', types, 'Cycling'), line('mon', 'Cycling')])]],
+      'day.tue': ['Tuesday', [main('day.tue', [pick('tue', types, 'Run'), line('tue', 'Run day')])]],
+      'day.wed': ['Wednesday', [main('day.wed', [pick('wed', types, 'Push'), line('wed', '~43 min · 5 exercises')]), naming('wed', 'push', '', 'Push', 'Chest')]],
+      'day.thu': ['Thursday', [main('day.thu', [pick('thu', types, 'Pull'), line('thu', '~43 min · 5 exercises')]), naming('thu', 'pull', '', 'Pull', 'Back')]],
+      'day.fri': ['Friday', [main('day.fri', [pick('fri', types, 'Rest'), line('fri', 'Rest — nothing scheduled')])]],
+      'day.sat': ['Saturday', [main('day.sat', [pick('sat', types, 'Cycling'), line('sat', 'Cycling')])]],
+      'day.sun': ['Sunday', [main('day.sun', [pick('sun', types, 'Legs'), line('sun', '~43 min · 5 exercises')]), naming('sun', 'legs', '', 'Legs')]],
+      rest: ['Default rest', restPage('90')],
+      theme: ['Theme', themePage('heavyweight')],
+      tabs: ['Log tabs', tabsPage(['run', 'body'])],
+      storage: ['Storage', storagePage(b)],
+      native: ['Native Settings', nativePage(true)],
+    });
+  });
+});
+
+const NOKEY = [row('coach.setkey', 'secret', 'API key', { placeholder: 'sk-ant-api03-...', button: 'Save Key', icon: 'key' }),
+  note('coach.key.note', 'Stored only on this device. Get a key from your Anthropic account (console.anthropic.com → API Keys); Anthropic bills usage to you, typically a few cents per chat.')];
+serial('empty: no programme, no key, no name, nothing backed up; with a kept programme, the restore row', async () => {
+  const want = async (app, programme) => {
+    const m = await model(app), b = await stored(app), v = await stamp(app);
+    compare('empty', m.sections, [
+      me('Set your name', 'Week 1 · tap to set name', '?'), sect('programme', 'Programme', programme),
+      rest('1 min 30 s'), units('lb', 'km'), sect('workout', '', [TEXT_ON, tabs('Run, Body'), REMIND_OFF, REMIND_NOTE]),
+      sect('coach', 'AI Coach', [PROFILE, ...NOKEY]),
+      sect('data', 'Data', [EXPORT, HEALTH_OFF, backup({ sub: 'Daily to Files & iCloud Drive', value: 'Never', tone: 'orange' }), BACKUP_NOW, IMPORT, storage(b.total), DATA_NOTE]),
+      sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Checking for new content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
+      FOOT,
+    ]);
+    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
+    pagesAre('empty', m, { name: ['Your name', NAMEPAGE('')], tabs: ['Log tabs', tabsPage(['run', 'body'])] });
+  };
+  await withState('empty', (app) => want(app, [routines('Not set'), NEW, LIBRARY]));
+  await withState('empty-backup', (app) => want(app, [routines('Not set'), NEW, RESTORE, LIBRARY]));
+});
+
+serial('kg, miles and Lime: every off line, no tab pinned, a rest the list does not hold; the starter\'s own programme name', async () => {
+  await withState('kg-miles-lime', async (app) => {
+    const m = await model(app), b = await stored(app), v = await stamp(app);
+    assert(m.room === 'dark' && m.paper === false && m.dynTypeOn === false && m.tokens.color.accent === '#d8ff63', 'Lime, text size off');
+    compare('kg-miles-lime', m.sections, [
+      me('Roberto', 'Week 6 of 12', 'R'), sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, LIBRARY]),
+      rest('2 min 15 s'), units('kg', 'mi'), sect('workout', '', [TEXT_OFF, tabs('None'), REMIND_OFF, REMIND_NOTE]),
+      sect('coach', 'AI Coach', [PROFILE, ...KEYED, HINT]),
+      sect('data', 'Data', [EXPORT, HEALTH_OFF, backup({ sub: 'Backed up today · Files only' }), BACKUP_NOW, IMPORT, storage(b.total), DATA_NOTE]),
+      sect('about', 'About', [theme('Lime'), HOW, PRIVACY, build(v, 'Up to date'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
+      FOOT,
+    ]);
+    pagesAre('kg-miles-lime', m, { name: ['Your name', NAMEPAGE('')], rest: ['Default rest', restPage(null)], theme: ['Theme', themePage('dark')], tabs: ['Log tabs', tabsPage([])] });
+  });
+  await withState('starter-name', async (app) => {
+    const m = await model(app);
+    compare('starter-name', m.sections.slice(0, 1), [me('Your starter block', 'Week 6 of 12 · tap to set name', 'Y')]);
+  });
+});
+
+serial('undo and warnings: a restore to undo, an old backup, storage near full, errors, newer content; the undo copy past its week', async () => {
+  await withState('undo-and-warnings', async (app) => {
+    const m = await model(app), b = await stored(app), v = await stamp(app);
+    assert(b.bytes > 4 * 1048576, 'the filler fills the storage: ' + b.total);
+    compare('undo-and-warnings', m.sections, [
+      me('Alex', 'Week 6 of 12', 'A'),
+      sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, HISTORY, RESTORE, LIBRARY]),
+      rest('1 min 30 s'), units('lb', 'km'), sect('workout', '', [TEXT_ON, tabs('Run, Body'), REMIND_ON, REMIND_NOTE]),
+      sect('coach', 'AI Coach', [PROFILE, ...KEYED, usage('Your key so far: 42 turns · 310k tokens in (78% from cache) · 24k out · since ' + SAY(D(-22)) + '.'), HINT]),
+      sect('data', 'Data', [EXPORT, HEALTH_ON, backup({ sub: 'Daily to Files & iCloud Drive', value: 'Last · ' + SAY(D(-5)), tone: 'orange' }), BACKUP_NOW, IMPORT, undo(SAY(D(-1))),
+        storage(b.total, { sub: 'Near the 5 MB limit — clear old chats or export', tone: 'orange' }), DATA_NOTE]),
+      sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Fetching latest content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('3 recorded')]),
+      FOOT,
+    ]);
+    pagesAre('undo-and-warnings', m, { storage: ['Storage', storagePage(b, true)] });
+  });
+  await withState('undo-expired', async (app) => {
+    assert(await ev(app, () => _setRow(_settingsModel(1), 'data.undorestore')) === null, 'an undo copy eight days old: no row');
+  });
+});
+
+serial('schedule: seven kinds of day, names, an empty day, an unknown word; one training day', async () => {
+  await withState('schedule', async (app) => {
+    const m = await model(app), b = await stored(app), v = await stamp(app);
+    compare('schedule', m.sections, [
+      me('Mary', 'Week 6 of 12', 'M'), sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, LIBRARY]),
+      rest('1 min 30 s'), units('lb', 'km'), sect('workout', '', [TEXT_ON, tabs('Bike, Run, Body'), REMIND_OFF, REMIND_NOTE]),
+      sect('coach', 'AI Coach', [PROFILE, ...KEYED, usage('Your key so far: 1 turn · 800 tokens in (25% from cache) · 812 out · since ' + SAY(D(-3)) + '.'), HINT]),
+      sect('data', 'Data', [EXPORT, HEALTH_OFF, backup({ sub: 'Daily to Files & iCloud Drive', value: 'Last · ' + SAY(D(-2)) }), BACKUP_NOW, IMPORT, storage(b.total), DATA_NOTE]),
+      sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Up to date'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
+      FOOT,
+    ]);
+    const types = opts(['Push', 'Chest + Back'], 'Pull', 'Legs', ['Legs2', 'Legs B'], ['Arms', 'Arms · empty'], 'Run', 'Rest', 'Cycling');
+    pagesAre('schedule', m, {
+      name: ['Your name', NAMEPAGE('Mary Ann')],
+      schedule: ['Weekly schedule', schedulePage(['Chest + Back', 'Legs B', 'Arms', 'Cycling', 'Run', 'Rest', 'Zumba'])],
+      'day.mon': ['Monday', [main('day.mon', [pick('mon', types, 'Push'), line('mon', '~43 min · 5 exercises')]), naming('mon', 'push', 'Chest + Back', 'Push', 'Chest')]],
+      'day.tue': ['Tuesday', [main('day.tue', [pick('tue', types, 'Legs2'), line('tue', '~34 min · 4 exercises')]), naming('tue', 'legs2', '', 'Legs B')]],
+      'day.wed': ['Wednesday', [main('day.wed', [pick('wed', types, 'Arms'), web('day.wed.build.arms', 'Build it', { sub: 'No exercises yet' })]), naming('wed', 'arms', '', 'Arms')]],
+      'day.thu': ['Thursday', [main('day.thu', [pick('thu', types, 'Cycling'), line('thu', 'Cycling')])]],
+      'day.fri': ['Friday', [main('day.fri', [pick('fri', types, 'Run'), line('fri', 'Run day')])]],
+      'day.sat': ['Saturday', [main('day.sat', [pick('sat', types, 'Rest'), line('sat', 'Rest — nothing scheduled')])]],
+      'day.sun': ['Sunday', [main('day.sun', [pick('sun', types, null), line('sun', 'Rest — nothing scheduled')])]],
+      tabs: ['Log tabs', tabsPage(['cycling', 'run', 'body'])],
+    });
+  });
+  await withState('one-day', async (app) => {
+    const m = await model(app);
+    compare('one-day', [sect('x', '', m.sections[1].rows.slice(0, 1))], [sect('x', '', [schedule('1 day')])]);
+  });
+});
+
+const about = (m) => { const o = {}; m.sections.find((s) => s.id === 'about').rows.forEach((r) => { o[r.id] = [r.value || '', r.sub || '']; }); return o; };
+serial('the native Coach switched off: Off and no line, the rest of About as it was', async () => {
+  await withState('coach-off', async (app) => {
+    const v = await stamp(app), m = await model(app);
+    compare('coach-off', m.sections.filter((s) => s.id === 'about'), [sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Up to date'), copy(IN_STEP), coach('Off'), bar('On'), set('On'), errors('None recorded')])]);
+  });
+});
+
+serial('about, faults: each line of App build, Native copy, Native Coach and Native tab bar', async () => {
+  await withState('everyday', async (app) => {
+    const bad = [];
+    const check = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(what + '\n      got  ' + JSON.stringify(got) + '\n      want ' + JSON.stringify(want)); };
+    // A. App build
+    const A = [
+      ['a page staged for the next launch', { kt_ota_staged: '20991231-1' }, 'Latest content ready · applies on next launch'],
+      ['a page kept the old way', { kt_cached_build: '20991231-1' }, 'Latest content ready · applies on next launch'],
+      ['a page that could not start', { kt_ota_rejected: '20991231-1', kt_last_seen_build: '20991231-1' }, 'Latest content couldn’t start — this build stays until the next one'],
+      ['a page that did not fit', { kt_last_seen_build: '20991231-1', kt_cached_err: 'quota' }, 'Latest content couldn’t be stored — free space (export, clear chat) and reopen'],
+      ['a page on its way', { kt_last_seen_build: '20991231-1' }, 'Fetching latest content…'],
+      ['none seen yet', { kt_last_seen_build: null }, 'Checking for new content…'],
+    ];
+    for (const [what, keys, want] of A) {
+      const got = await ev(app, (keys) => {
+        const was = {}; Object.keys(keys).forEach((k) => { was[k] = localStorage.getItem(k); if (keys[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, keys[k]); });
+        const r = _setRow(_settingsModel(1), 'about.build').sub;
+        Object.keys(was).forEach((k) => { if (was[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, was[k]); });
+        return r;
+      }, keys);
+      check('build: ' + what, got, want);
+    }
+    // B. Native copy
+    const st = (f) => { const x = S.inStep(Date.now()); f(x, x.store); return x; };
+    const lag = (keys) => [{ why: 'lag', ids: [1], items: keys.map((key) => ({ key })) }];
+    const B = [
+      [null, 'Checking the native copy…'],
+      [st((x) => { x.store = null; x.storeClosedWhy = 'disk full'; }), 'Off this launch · disk full'],
+      [st((x) => { x.store = null; }), 'Off this launch · not open'],
+      [st((x, s) => { s.state = 'unreadable'; }), 'Off · the copy can’t be read (left as it is)'],
+      [st((x, s) => { s.state = 'refused'; }), 'Off · a newer build looks after the copy'],
+      [st((x, s) => { x.facade = 'off'; x.why = 'store: wiped'; s.wipeOffer = { keys: 31 }; }), 'This iPhone’s data was wiped · the copy kept 31 items'],
+      [st((x, s) => { x.facade = 'off'; x.why = 'store: wiped'; s.wipeOffer = { keys: 1 }; }), 'This iPhone’s data was wiped · the copy kept 1 item'],
+      [st((x) => { x.facade = 'off'; x.why = 'native copy switch'; }), 'Off · switched off on this iPhone'],
+      [st((x) => { x.facade = 'off'; x.why = 'policy'; }), 'Off · paused for now by the app’s remote switch'],
+      [st((x) => { x.facade = 'off'; x.why = 'crash marker'; }), 'Off · paused after the app closed during a save'],
+      [st((x) => { x.facade = 'off'; x.why = 'never finished booting'; }), 'Off · the last start didn’t finish · back at the next start'],
+      [st((x) => { x.facade = 'off'; x.why = 'no flag'; }), 'Off · couldn’t attach to this page'],
+      [st((x) => { x.facade = 'off'; x.why = 'webkit unreadable'; }), 'Off · the app’s storage couldn’t be read at this start'],
+      [st((x) => { x.facade = 'off'; x.why = ''; }), 'Off · off'],
+      [st((x) => { x.facade = 'waiting'; }), 'Starting…'],
+      [st((x, s) => { s.losses = lag(['kt_sessions']); }), 'Kept 1 change this iPhone lost · Put back'],
+      [st((x, s) => { s.losses = lag(['kt_sessions', 'kt_weights']); }), 'Kept 2 changes this iPhone lost · Put back'],
+      [st((x, s) => { s.losses = [{ why: 'wiped', ids: [1], items: [{ key: 'kt_sessions' }] }]; }), 'In step · the copy kept what a wipe took · Put back'],
+      [st((x, s) => { s.inStep = false; s.lastHello.rule = 4; s.lastHello.adopted = { 'older build': ['kt_sessions'] }; }), 'In step · caught up with changes made without it · 24 items · 176 KB'],
+      [st((x, s) => { s.inStep = false; s.lastHello.rule = 7; s.lastHello.adopted = { unexplained: ['kt_bw'] }; }), 'In step · 1 unexplained difference · 24 items · 176 KB'],
+      [st((x, s) => { s.inStep = false; s.lastHello.rule = 7; s.lastHello.adopted = { unexplained: ['kt_bw', 'kt_runs'] }; }), 'In step · 2 unexplained differences · 24 items · 176 KB'],
+      [st((x, s) => { s.keys = 1; }), 'In step · 1 item · 176 KB'],
+    ];
+    for (const [status, want] of B) check('copy: ' + want, await ev(app, (status) => { const was = _fpStore.st; _fpStore.st = status; const r = _setRow(_settingsModel(1), 'about.copy').sub; _fpStore.st = was; return r; }, status), want);
+    // D. Native tab bar: the reason first, whatever stands
+    const tabsOff = (t, more) => Object.assign({ v: 1, root: 'tabs', switches: { tabs: true }, screens: { tabs: Object.assign({ on: false, live: false, off: null, trip: null, at: null }, t) } }, more);
+    const T = [
+      [tabsOff({ off: 'os' }), ['Off', 'Off: needs iOS 26 or later']],
+      [tabsOff({}, { switches: { tabs: false } }), ['Off', '']],
+      [tabsOff({ off: 'device' }), ['Off', '']],
+      [tabsOff({ off: 'policy' }), ['Off', 'Off by the policy file']],
+      [tabsOff({ off: 'crash' }), ['Off', 'Off: the app closed during a tab change']],
+      [tabsOff({ off: 'breaker', trip: 'no-hello' }), ['Paused', 'Paused: no hello']],
+      [tabsOff({ off: 'breaker', trip: 'failures' }), ['Paused', 'Paused: calls kept failing']],
+      [tabsOff({ off: 'page' }), ['Off', 'Off: this version of the page doesn’t use it']],
+      [tabsOff({ on: true }, { fellBack: { why: 'device' } }), ['Off', 'Back from the next launch']],
+    ];
+    for (const [status, want] of T) check('bar: ' + JSON.stringify(status), await ev(app, (status) => { const was = _fpChat.st; _fpChat.st = status; const r = _setRow(_settingsModel(1), 'about.bar'); _fpChat.st = was; return [r.value, r.sub || '']; }, status), want);
+    const early = await ev(app, () => {   // before hello, and before any status
+      const h = _fp.hello, st = _fpChat.st, out = [];
+      const read = () => ['about.coach', 'about.bar'].forEach((id) => { const r = _setRow(_settingsModel(1), id); out.push([r.value, r.sub || '']); });
+      _fp.hello = null; _fpChat.st = { v: 1, root: 'tabs', screens: { coach: { on: true }, coachHome: { on: true }, tabs: { on: true } } }; read();
+      _fpChat.st = null; read();
+      _fpChat.st = { v: 1, root: 'tabs', screens: {} }; read();
+      _fp.hello = h; _fpChat.st = st; return out;
+    });
+    check('before hello, no status, nothing known', early, [['Off', 'Starting…'], ['Off', 'Starting…'], ['Off', 'Checking the native Coach…'], ['Off', 'Checking the tab bar…'],
+      ['Off', 'Not available now · the app shows its web Coach'], ['Off', 'Not available now · the app shows its own tab bar']]);
+    assert(!bad.length, bad.length + ' line(s):\n    ' + bad.join('\n    '));
+  });
+  // C. Native Coach: under a shell that offers the bar alone, as it does while a piece is off
+  const flag = { v: 1, min: 1, shell: '63', binary: ['coach', 'coachHome', 'tabs', 'settings'], screens: ['tabs'], features: ['stream'], tabs: { bar: { h: 83, safe: 34 }, selected: 'log' } };
+  await withState('everyday', async (app) => {
+    const bad = [];
+    const one = (piece, x) => ({ v: 1, root: 'tabs', switches: { tabs: true }, screens: Object.assign({ coach: { on: true, off: null }, coachHome: { on: true, off: null }, tabs: { on: true, live: true } }, { [piece]: Object.assign({ on: false, trip: null, at: null }, x) }) });
+    const C = [];
+    ['coachHome', 'coach'].forEach((p) => C.push(
+      [one(p, { off: 'crash' }), {}, 'Off', 'Off: the app closed with it open'],
+      [one(p, { off: 'breaker', trip: 'no-hello' }), {}, 'Paused', 'Paused: no hello'],
+      [one(p, { off: 'breaker', trip: 'failures' }), {}, 'Paused', 'Paused: calls kept failing'],
+      [one(p, { off: 'policy' }), {}, 'Off', 'Off by the policy file'],
+      [one(p, { off: 'page' }), {}, 'Off', 'Off: this version of the page doesn’t use it'],
+      [one(p, { on: true }), { [p]: 'present' }, 'Paused', 'Paused: it couldn’t open · back from the next launch'],
+      [one(p, { on: true }), { [p]: 'model' }, 'Paused', 'Paused: it couldn’t be drawn · back from the next launch'],
+      [one(p, { on: true }), { [p]: 'tabs' }, 'Off', 'Off this launch: the tab bar went away · back from the next launch']));
+    C.push([one('coach', { on: true }), {}, 'Off', 'Back from the next launch']);
+    for (const [status, off, value, sub] of C) {
+      const got = await ev(app, (a) => { const st = _fpChat.st, o = _fp.off; _fpChat.st = a.status; _fp.off = a.off; const r = _setRow(_settingsModel(1), 'about.coach'); _fpChat.st = st; _fp.off = o; return [r.value, r.sub || '']; }, { status, off });
+      if (got[0] !== value || got[1] !== sub) bad.push(JSON.stringify([status.screens, off]) + '\n      got  ' + JSON.stringify(got) + '\n      want ' + JSON.stringify([value, sub]));
+    }
+    assert(!bad.length, bad.length + ' line(s) of Native Coach:\n    ' + bad.join('\n    '));
+  }, { shell: flag });
+});
+
+serial('native Settings switched off, and a binary without it', async () => {
+  await withState('settings-off', async (app) => {
+    const m = await model(app);
+    assert(about(m)['about.set'][0] === 'Off', 'the row says Off');
+    pagesAre('settings-off', m, { native: ['Native Settings', nativePage(false)] });
+  });
+  await withState('everyday', async (app) => {
+    const m = await model(app);
+    assert(!('about.set' in about(m)) && !m.pages.some((p) => p.id === 'native'), 'a binary without the piece: no row, no page');
+  }, { shell: 'tabs63', binary: false });
+  await withState('everyday', async (app) => {
+    assert(!('about.copy' in about(await model(app))), 'a binary without TrovoStore: no Native copy row');
+  }, { store: false });
+});
