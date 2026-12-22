@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-70"/>
+<meta name="build" content="20261222-71"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1427,6 +1427,8 @@ button:active{transform:scale(.97);}
 .kt-ov-focus-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--muted);flex-shrink:0;}
 .kt-done-name{font-size:18px;font-weight:600;opacity:.85;text-align:center;}
 .kt-done-meta{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;opacity:.6;letter-spacing:.1em;}
+.kt-done-left{background:none;border:none;padding:6px 8px 0;max-width:100%;color:var(--lite);font:inherit;font-size:13px;line-height:1.4;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.kt-done-left span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:underline;text-underline-offset:3px;}
 .kt-done-btn{margin-top:8px;padding:14px 24px;border-radius:14px;border:none;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-r-card.lime .kt-done-btn{background:#0b0b0d;color:var(--accent);}
 .kt-r-card.dark .kt-done-btn{background:var(--accent);color:var(--on-accent);}
@@ -9816,9 +9818,43 @@ function _fmtRepTarget(reps){
 }
 function _runnerEx(){ return runnerSession ? runnerSession.exercises[runnerExIdx] : null; }
 function _runnerNext(){ return runnerSession ? runnerSession.exercises[runnerExIdx+1] : null; }
+// The way through the workout counts sets, not cards.
+function _runnerTodo(e){ return Math.max(0, (parseInt(e&&e.sets)||0) - (runnerCompleted[e&&e.name]||0)); }   // sets of a lift still to do
+// Sets logged of sets planned, each lift up to its plan: 100 only when nothing is left.
+function _runnerPct(){
+  var plan=0, left=0; ((runnerSession&&runnerSession.exercises)||[]).forEach(function(e){ plan+=parseInt(e.sets)||0; left+=_runnerTodo(e); });
+  return !plan ? 0 : left ? Math.min(99, Math.round((plan-left)/plan*100)) : 100;
+}
+// The first lift after this one with sets to do (-1: this is the end of the workout), and the names
+// of the ones before it that still have some.
+function _runnerNextTodo(){
+  var x=(runnerSession&&runnerSession.exercises)||[];
+  for(var i=runnerExIdx+1;i<x.length;i++) if(_runnerTodo(x[i])>0) return i;
+  return -1;
+}
+function _runnerSkipped(){ return ((runnerSession&&runnerSession.exercises)||[]).slice(0, runnerExIdx).filter(function(e){ return _runnerTodo(e)>0; }); }
+// A finished lift moves on by itself after ms: to the next lift with sets to do, and only while its
+// card is still the one on screen. An open row edit on it stops the move (the rebuilt deck discarded
+// the typed correction); an open question or sheet holds it until it has closed.
+function _armAdvance(ex, ms){
+  if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
+  if(_runnerNextTodo()<0) return;
+  var sess=runnerSession;
+  _runnerAdvanceTO=setTimeout(function go(){
+    _runnerAdvanceTO=null;
+    if(!runnerOpen || runnerSession!==sess || _runnerEx()!==ex || _runnerTodo(ex)>0) return;
+    if(runnerEditSetIdx!=null && runnerEditSetEx===ex.name) return;
+    if(document.querySelector(_FP_COVER_SEL)){ _runnerAdvanceTO=setTimeout(go, 400); return; }
+    var to=_runnerNextTodo(); if(to>=0) runnerGoTo(to);
+  }, ms);
+}
 function _runnerNext2(){ return runnerSession ? runnerSession.exercises[runnerExIdx+2] : null; }
-function runnerGoTo(i){
+function runnerGoTo(i, ssJump){
   if(!runnerSession || i<0 || i>=runnerSession.exercises.length) return;
+  // Leaving a card closes the row edit left open on it, as Cancel does (it stopped the timed move on
+  // every other card). The jump back to a superset partner is not the owner's: a correction being
+  // typed when the rest ends is kept for the way back (_stashRunnerEdit).
+  if(!ssJump && i!==runnerExIdx && runnerEditSetIdx!=null && runnerEditSetEx===(_runnerEx()||{}).name){ runnerEditSetIdx=null; runnerEditSetEx=null; _runnerEditDraft=null; }
   // Any navigation invalidates a pending superset return — _ssJumpBack
   // nulls it BEFORE calling here, so the pair flow is unaffected.
   _ssReturnIdx = null;
@@ -10388,6 +10424,9 @@ function _restNextEx(ex){
   if(sx && (runnerCompleted[sx.name]||0) < (parseInt(sx.sets)||0)) return sx;
   return ex;
 }
+// Its set number. Past the plan after +1 set ('SET 6'): clamped, the Lock Screen and the alert
+// named set 4 of 4, done long before.
+function _restNextSet(nx){ return (runnerCompleted[nx.name]||0)+1; }
 // "160 lb × 8" for the next set of nx, in the user's units (the Live
 // Activity shows it as "Next: …" so the phone need not be unlocked).
 function _restDetail(nx){
@@ -10422,13 +10461,12 @@ function _shellBuildRead(){
 // round's clock for good; a build not known (yet, or a shell before build 41) reads as older.
 function _watchClaimable(){ var b=_shellBuildRead(); return !!b && !buildNewer('20260924-1', b); }
 try{ _shellBuildRead(); }catch(e){}
-function _trovoTimerStart(ex, nextSet){
+function _trovoTimerStart(ex){
   // Backgrounded-phone alert when the rest is over (Live Activity shows the
   // countdown; the notification does the buzz). Cancelled on skip/return.
   // In a superset the shared rest returns to the partner: the alert, the name, the set count
   // and the load all describe that set (the name is the title, so the detail keeps its numbers).
-  var nx=_restNextEx(ex);
-  var nxSet=nx===ex ? nextSet : Math.min((runnerCompleted[nx.name]||0)+1, parseInt(nx.sets)||1);
+  var nx=_restNextEx(ex), nxSet=_restNextSet(nx);
   scheduleRestNotification(nx, nxSet, runnerRestLeft);
   var TT = isNativeIOS() && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoTimer;
   if(!TT) return;
@@ -10448,6 +10486,14 @@ function _trovoTimerEnd(){
   var TT = isNativeIOS() && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoTimer;
   if(!TT) return;
   TT.endTimer().catch(function(){});
+}
+// What the logged set i of a lift beats as a record: the stored record or the heaviest set of this
+// workout logged before it, whichever is more. 0 when it beats neither, or nothing is stored (a
+// first-ever lift stays quiet). Read from the logs, so a correction moves it.
+function _setRecord(name, i){
+  var best=parseFloat(getPRs()[name])||0, l=runnerWeightsLog[name]||[]; if(!(best>0)) return 0;
+  for(var k=0;k<i;k++) best=Math.max(best, parseFloat(l[k])||0);
+  return _prBeats(l[i], best) ? best : 0;
 }
 function runnerCompleteSet(){
   var ex = _runnerEx(); if(!ex) return;
@@ -10477,11 +10523,8 @@ function runnerCompleteSet(){
   _justLoggedSet = {ex: ex.name, idx: done-1, at: Date.now()};
   runnerSession.lastSetAt = Date.now();   // the wrist judges freshness by the last set, not the runner's open time
   showUndoToast('Set '+done+' logged \u00b7 '+fmtW(w)+' \u00d7 '+r, (function(name, idx){ return function(){ runnerUndoSet(name, idx); }; })(ex.name, done-1));
-  // PR beat — only when a stored best exists and this set beats it (a first-
-  // ever lift has nothing to beat, so it stays quiet). One heavy haptic; the
-  // gold surfaces render from state.
-  var _best = parseFloat(getPRs()[ex.name])||0;
-  var _isBeat = _best > 0 && _prBeats(w, _best);
+  // PR beat (_setRecord): one heavy haptic; the gold surfaces render from state.
+  var _best = _setRecord(ex.name, done-1), _isBeat = _best > 0;
   if(_isBeat){
     _runnerPrBeat = {ex: ex.name, setIdx: done-1, w: w,
       r: runnerRepsLog[ex.name][done-1], best: _best, at: Date.now()};
@@ -10523,9 +10566,7 @@ function runnerCompleteSet(){
     runnerRestTotal = runnerRestLeft;
     runnerRestEndsAt = Date.now() + runnerRestLeft*1000;
     if(runnerRestTick) clearInterval(runnerRestTick);
-    // Unclamped: after +1 set the next one is past the plan ('SET 6', as the rest card says);
-    // clamped, the Lock Screen and the alert named set 4 of 4, done long before.
-    _trovoTimerStart(ex, done + 1);
+    _trovoTimerStart(ex);
     runnerRestTick = setInterval(function(){
       runnerRestLeft = Math.max(0, Math.round((runnerRestEndsAt - Date.now())/1000));
       if(runnerRestLeft <= 0){ _restFinish(); return; }
@@ -10537,19 +10578,7 @@ function runnerCompleteSet(){
     runnerResting = false;
     if(runnerRestTick){ clearInterval(runnerRestTick); runnerRestTick=null; }
     _trovoTimerEnd();
-    // Auto-advance after 3s if not last — unless the user opened a ledger
-    // edit in that window (the deck rebuild discarded the typed correction).
-    var idx = runnerExIdx;
-    if(idx < runnerSession.exercises.length - 1){
-      if(_runnerAdvanceTO) clearTimeout(_runnerAdvanceTO);
-      _runnerAdvanceTO = setTimeout(function(){
-        _runnerAdvanceTO = null;
-        if(runnerEditSetIdx != null) return;
-        if(runnerOpen && runnerExIdx === idx && (runnerCompleted[ex.name]||0) >= ex.sets){
-          runnerGoTo(idx+1);
-        }
-      }, 3000);
-    }
+    _armAdvance(ex, 3000);
   }
   paintRunner();
 }
@@ -10582,17 +10611,7 @@ function runnerLogAllAtTarget(){
   if(runnerRestTick){ clearInterval(runnerRestTick); runnerRestTick=null; }
   _trovoTimerEnd();
   showUndoToast('All '+_plural(ex.sets,'set')+' logged at target', (function(name, snap){ return function(){ runnerUndoLogAll(name, snap); }; })(ex.name, _snap));
-  var idx = runnerExIdx;
-  if(idx < runnerSession.exercises.length - 1){
-    if(_runnerAdvanceTO) clearTimeout(_runnerAdvanceTO);
-    _runnerAdvanceTO = setTimeout(function(){
-      _runnerAdvanceTO = null;
-      if(runnerEditSetIdx != null) return;
-      if(runnerOpen && runnerExIdx === idx && (runnerCompleted[ex.name]||0) >= ex.sets){
-        runnerGoTo(idx+1);
-      }
-    }, 1200);
-  }
+  _armAdvance(ex, 1200);
   paintRunner();
 }
 // Undo for the two ways a set enters the log. Both land the deck back on the
@@ -10674,7 +10693,7 @@ function runnerSkipRest(){
   // The rest-done alert is still pending for the original moment — without
   // this it fires mid-set after the user already skipped.
   cancelRestNotification();
-  _ssJumpBack();
+  _restLand();
   paintRunner();
 }
 // Rest reached zero — shared by the ticking interval and the resume resync
@@ -10690,8 +10709,16 @@ function _restFinish(){
   var _rc=document.getElementById('runner-root');
   if(_rc){_rc.classList.add('kt-r-flash');setTimeout(function(){_rc.classList.remove('kt-r-flash');},700);}
   _stashRunnerEdit();
-  _ssJumpBack();
+  _restLand();
   paintRunner();
+}
+// Where a rest that ended or was skipped lands: a superset partner with sets left, else the next
+// planned set (LOGGING, as it was). After an extra set (+1 set) there is none: the card is finished
+// again, with its way on; it stood in LOGGING for yet another set.
+function _restLand(){
+  _ssJumpBack();
+  var ex=_runnerEx();
+  if(ex && (runnerCompleted[ex.name]||0) >= (parseInt(ex.sets)||0)) runnerEngaged=false;
 }
 // Carry whatever is typed in an open ledger edit across the next repaint. Keyed to the set it
 // was typed for: the rest's end can move the deck to a superset partner, and the draft landed in
@@ -10707,7 +10734,7 @@ function _ssJumpBack(){
   var idx=_ssReturnIdx; _ssReturnIdx=null;
   var ex=runnerSession.exercises[idx];
   if(ex && (runnerCompleted[ex.name]||0) < ex.sets){
-    runnerGoTo(idx);
+    runnerGoTo(idx, true);
     runnerEngaged=true;
   }
 }
@@ -10732,10 +10759,7 @@ function runnerAddRest(delta){
   // the pending one, so no cancel/schedule race). Without this both kept
   // the original clock and the alert fired early or late.
   var ex = _runnerEx();
-  if(ex){
-    var nextSet = (runnerCompleted[ex.name]||0) + 1;   // past the plan after +1 set, as when the rest began
-    _trovoTimerStart(ex, nextSet); // schedules the rest-done alert too
-  }
+  if(ex) _trovoTimerStart(ex); // schedules the rest-done alert too
   _paintRestClock();
 }
 // Tick the countdown in place. A full paintRunner() every second rebuilt the
@@ -11170,6 +11194,8 @@ function paintRunner(){
     inner.scrollLeft = (act.offsetLeft - inner.offsetLeft) - (inner.clientWidth - act.offsetWidth)/2;
   }
 }
+// "3/4 SETS LOGGED"; past the plan (+1 set) just the count, not "5/4".
+function _setsLoggedTxt(done, sets){ return (done>sets ? done : done+'/'+sets)+' SETS LOGGED'; }
 function renderDeckRunner(){
   if(!runnerSession) return '';
   var ex = _runnerEx();
@@ -11177,8 +11203,7 @@ function renderDeckRunner(){
   var next2 = _runnerNext2();
   var total = runnerSession.exercises.length;
   var done = runnerCompleted[ex.name] || 0;
-  var pct = Math.round((runnerExIdx/total)*100);
-  var isLast = runnerExIdx === total - 1;
+  var pct = _runnerPct();
   var exerciseDone = done >= ex.sets;
   // M&M R1 — one lime moment per state: the card surface never goes accent.
   // Main lifts are marked by the ◆ MAIN LIFT chip instead of a lime card,
@@ -11205,7 +11230,7 @@ function renderDeckRunner(){
   // Body of the active card depends on state.
   var body;
   if(exerciseDone && !runnerEngaged){
-    body = _renderRunnerDoneBody(ex, isLast);
+    body = _renderRunnerDoneBody(ex);
   } else if(runnerResting){
     body = _renderRunnerRestingBody(ex, done);
   } else if(runnerEngaged){
@@ -11226,12 +11251,12 @@ function renderDeckRunner(){
     // left nothing to fix it with.
     topL = idxStr;
     topR = '<div style="display:flex;gap:7px;align-items:center;flex-shrink:0;">'+
-      '<span class="kt-r-card-meta">'+_esc(done+'/'+ex.sets+' SETS LOGGED')+'</span>'+
+      '<span class="kt-r-card-meta">'+_esc(_setsLoggedTxt(done, ex.sets))+'</span>'+
       '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerExEdit('+runnerExIdx+')">Edit</button>'+
     '</div>';
   } else if(runnerResting){
     topL = idxStr+' · SET '+done+' LOGGED';
-    topR = '<span class="kt-r-card-meta">NEXT · SET '+(done+1)+'</span>';
+    topR = '<span class="kt-r-card-meta">NEXT · SET '+_restNextSet(_restNextEx(ex))+'</span>';
   } else if(runnerEngaged){
     topL = idxStr+' · SET '+(done+1)+' OF '+ex.sets;
     topR = '<div style="display:flex;gap:7px;flex-shrink:0;">'+
@@ -11403,25 +11428,24 @@ function runnerSaveEditSet(){
     var _wl0=runnerWeightsLog[ex.name]; while(_wl0.length<runnerEditSetIdx) _wl0.push(_wl0.length?_wl0[_wl0.length-1]:w);   // no holes before the edited set
     _wl0[runnerEditSetIdx]=w; } }
   if(rEl){ var r=parseInt(rEl.value); if(!isNaN(r)&&r>0){ if(!runnerRepsLog[ex.name])runnerRepsLog[ex.name]=[]; runnerRepsLog[ex.name][runnerEditSetIdx]=r; } }
-  // A live PR beat must follow the edit: retract when the corrected weight
-  // no longer beats the old best, or track the corrected numbers.
-  if(_runnerPrBeat && _runnerPrBeat.ex===ex.name && _runnerPrBeat.setIdx===runnerEditSetIdx){
-    var _ew=(runnerWeightsLog[ex.name]||[])[runnerEditSetIdx];
-    if(!_prBeats(_ew, _runnerPrBeat.best)) _runnerPrBeat=null;
-    else { _runnerPrBeat.w=_ew; _runnerPrBeat.r=(runnerRepsLog[ex.name]||[])[runnerEditSetIdx]; }
+  // A live PR beat must follow the edit: retract when its set no longer is the record (its own
+  // load corrected down, or an earlier set's up), or track the corrected numbers.
+  if(_runnerPrBeat && _runnerPrBeat.ex===ex.name){
+    var _bi=_runnerPrBeat.setIdx, _bb=_setRecord(ex.name, _bi);
+    if(!_bb) _runnerPrBeat=null;
+    else { _runnerPrBeat.best=_bb; _runnerPrBeat.w=(runnerWeightsLog[ex.name]||[])[_bi]; _runnerPrBeat.r=(runnerRepsLog[ex.name]||[])[_bi]; }
   }
   _markPhoneEdit(ex.name, runnerCompleted[ex.name]||0);
   runnerEditSetIdx=null; runnerEditSetEx=null;
   _saveRunnerDraft(); paintRunner();
 }
 function _renderCompletedSets(ex){
-  // Hairline ledger (M&M R1 redlines): S# · weight × reps · EDIT. A row that
-  // beats the stored best goes gold with a ◆ — computed live, so editing a
+  // Hairline ledger (M&M R1 redlines): S# · weight × reps · EDIT. A record's
+  // row (_setRecord) goes gold with a ◆ — computed live, so editing a
   // set lower takes the gold back. Same tap-to-edit as always.
   var done=runnerCompleted[ex.name]||0; if(!done) return '';
   var inputBg='color-mix(in srgb,var(--text) 12%,transparent)';
   var btnBg='color-mix(in srgb,var(--text) 10%,transparent)';
-  var best=parseFloat(getPRs()[ex.name])||0;
   var rows='';
   for(var i=0;i<done;i++){
     var w=(runnerWeightsLog[ex.name]||[])[i];
@@ -11441,7 +11465,7 @@ function _renderCompletedSets(ex){
     } else {
       var _washed=_justLoggedSet && _justLoggedSet.ex===ex.name && i===_justLoggedSet.idx
         && (Date.now()-_justLoggedSet.at) < 900;
-      var _gold=best>0 && _prBeats(w, best);
+      var _gold=_setRecord(ex.name, i)>0;
       // Wrist-arrived rows carry a ⌚ stamp in the action slot; tapping it
       // still opens the same edit.
       var _stamp=(_wristStamps[ex.name]||{})[i];
@@ -11983,13 +12007,15 @@ function _renderRunnerRestingBody(ex, done){
     '<button class="kt-rest-adj kt-rest-go" onclick="event.stopPropagation();runnerSkipRest()" aria-label="Skip rest">Skip →</button>'+
     '</div>';
   // UP NEXT footer — the next set's real target (per-set arrays honored;
-  // the stepper value IS the seeded next-set weight).
-  var _nW = runnerWeights[ex.name] != null ? runnerWeights[ex.name] : (parseFloat(ex.weight)||0);
-  var _nR = Array.isArray(ex.reps) ? ex.reps[Math.min(done, ex.reps.length-1)] : ex.reps;
+  // the stepper value IS the seeded next-set weight). In a superset it is the
+  // partner's, named: the Lock Screen reads the same function.
+  var nx = _restNextEx(ex), nxDone = _restNextSet(nx)-1;
+  var _nW = runnerWeights[nx.name] != null ? runnerWeights[nx.name] : (parseFloat(nx.weight)||0);
+  var _nR = Array.isArray(nx.reps) ? nx.reps[Math.min(nxDone, nx.reps.length-1)] : nx.reps;
   var foot = '<div style="flex:1;"></div>'+
     '<div style="display:flex;justify-content:space-between;align-items:flex-end;">'+
-      '<div><div style="font-family:\'JetBrains Mono\',monospace;font-size:9px;letter-spacing:.1em;opacity:.4;">UP NEXT · SET '+(done+1)+'</div>'+
-      '<div style="font-size:13px;font-weight:700;opacity:.7;margin-top:3px;">'+_esc((_nW>0?fmtW(_nW):_loadLabel(ex.name,0,true))+' × '+_nR)+'</div></div>'+
+      '<div><div style="font-family:\'JetBrains Mono\',monospace;font-size:9px;letter-spacing:.1em;opacity:.4;">UP NEXT · '+(nx!==ex?_esc(nx.name)+' · ':'')+'SET '+(nxDone+1)+'</div>'+
+      '<div style="font-size:13px;font-weight:700;opacity:.7;margin-top:3px;">'+_esc((_nW>0?fmtW(_nW):_loadLabel(nx.name,0,true))+' × '+_nR)+'</div></div>'+
     '</div>';
   // C1·A — the PR beat owns the display slot during the rest that follows
   // the record set: gold eyebrow + gold numeral, clock compressed to a side
@@ -12052,10 +12078,17 @@ function _stampFmt(t){
   if(Date.now()-t < 90000) return 'JUST NOW';
   return new Date(t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).replace(/\s/g,'').toUpperCase();
 }
-function _renderRunnerDoneBody(ex, isLast){
+function _renderRunnerDoneBody(ex){
+  // Next is the next lift with sets to do; with none after this one it is the end of the workout,
+  // wherever the card stands in the list. Lifts passed over are named, a tap goes to the first.
+  var to = _runnerNextTodo(), isLast = to < 0, left = isLast ? _runnerSkipped() : [];
   var label = isLast ? 'Finish session' : 'Next exercise →';
-  var onclick = isLast ? 'runnerFinishSession()' : 'runnerGoTo('+(runnerExIdx+1)+')';
-  var nextEx = !isLast && runnerSession ? runnerSession.exercises[runnerExIdx+1] : null;
+  var onclick = isLast ? 'runnerFinishSession()' : 'runnerGoTo('+to+')';
+  var nextEx = isLast ? null : runnerSession.exercises[to];
+  var leftLine = left.length
+    ? '<button class="kt-done-left" onclick="event.stopPropagation();runnerGoTo('+runnerSession.exercises.indexOf(left[0])+')">'+
+        '<span>Not done: '+_esc(left.map(function(e){ return e.name; }).join(', '))+'</span></button>'
+    : '';
   var nextPreview = nextEx
     ? '<div style="margin-top:2px;font-size:11px;opacity:.45;font-family:\'JetBrains Mono\',monospace;letter-spacing:.05em;text-transform:uppercase;">Next · '+_esc(nextEx.name)+'</div>'
     : '';
@@ -12084,7 +12117,7 @@ function _renderRunnerDoneBody(ex, isLast){
     '<div class="kt-done-scroll">'+
       '<div class="kt-done-check">✓</div>'+
       '<div class="kt-done-name">'+_esc(ex.name)+'</div>'+
-      '<div class="kt-done-meta">'+_esc((runnerCompleted[ex.name]||ex.sets)+'/'+ex.sets+' SETS LOGGED')+'</div>'+
+      '<div class="kt-done-meta">'+_esc(_setsLoggedTxt(runnerCompleted[ex.name]||ex.sets, ex.sets))+'</div>'+
       beatHTML+
       _renderCompletedSets(ex)+
       '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">'+
@@ -12094,6 +12127,7 @@ function _renderRunnerDoneBody(ex, isLast){
       dateField+
     '</div>'+
     '<div class="kt-done-foot">'+
+      leftLine+
       '<button class="kt-done-btn" onclick="event.stopPropagation();'+onclick+'">'+label+'</button>'+
       nextPreview+
     '</div>'+
@@ -14037,6 +14071,7 @@ function saveRunnerExEdit(){
   var oldName=ex.name, newName=_rExEditName;
   // The logs below move to the new name: onto another card's lift they replaced its sets.
   if(newName!==oldName && _runnerNameTaken(newName, runnerExEditIdx)){ showToast(newName+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return; }
+  var _wasOpen=(runnerCompleted[oldName]||0) < (parseInt(ex.sets)||0);
   ex.name   =newName;
   ex.sets   =parseInt(_rExEditSets)||ex.sets;
   if(_repsTouched) ex.reps=parseInt(_rExEditReps);
@@ -14107,11 +14142,14 @@ function saveRunnerExEdit(){
     // corrected to nothing, so it drops them and its copy never files them twice.
     if(_oldLen>0) _markPhoneEdit(oldName, _oldLen);
     if(_runnerPrBeat && _runnerPrBeat.ex===oldName){
-      var _nb=parseFloat(getPRs()[newName])||0;
-      if(_nb>0 && _prBeats(_runnerPrBeat.w, _nb)){ _runnerPrBeat.ex=newName; _runnerPrBeat.best=_nb; }
+      var _nb=_setRecord(newName, _runnerPrBeat.setIdx);
+      if(_nb>0){ _runnerPrBeat.ex=newName; _runnerPrBeat.best=_nb; }
       else _runnerPrBeat=null;   // it does not beat the renamed lift's record (or there is none to beat)
     }
   }
+  // Sets lowered to what is logged: the lift is done, and its card says so (LOGGING stayed open for a
+  // set past the plan). An extra set being logged on a finished lift stays open.
+  if(_wasOpen && _runnerEx()===ex && !runnerResting && (runnerCompleted[newName]||0) >= ex.sets) runnerEngaged=false;
   if(_rExEditApply) _runnerApplyToProgramme('rename', {oldName:oldName, ex:{name:newName, sets:ex.sets, reps:ex.reps, weight:ex.weight},
     touched:{sets:String(ex.sets)!==String(_rExEditSeed?_rExEditSeed.s:ex.sets), reps:_repsTouched, weight:_rExEditWeight!==_rExEditAutoW}, at:_rExEditSeed?_rExEditSeed.at:0});
   _bwLiftCache={};

@@ -82,7 +82,7 @@ run('skipping the last exercise asks first; a finished exercise takes one more s
     assert(/^3\/3|^\d+\/\d+ SETS LOGGED/.test(out.doneBody.meta) && out.doneBody.more, 'done card shows the count and a +1 set control: ' + JSON.stringify(out.doneBody));
     assert(out.extraOpen.engaged && out.extraOpen.steppers, '+1 set re-opens the steppers');
     assert(out.extraLogged.done === out.extraLogged.sets + 1 && out.extraLogged.resting && out.extraLogged.logs === out.extraLogged.sets + 1, 'the extra set logs and rests: ' + JSON.stringify(out.extraLogged));
-    assert(new RegExp('^' + (out.extraLogged.sets + 1) + '/' + out.extraLogged.sets).test(out.metaAfter), 'done card counts the extra set: ' + out.metaAfter);
+    assert(out.metaAfter === (out.extraLogged.sets + 1) + ' SETS LOGGED', 'done card counts the extra set, past the plan as a plain count: ' + out.metaAfter);
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });

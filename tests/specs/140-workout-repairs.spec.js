@@ -61,7 +61,7 @@ async function open(opts = {}) {
   app.toast = () => p.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('show') ? t.textContent : ''; });
   app.undo = () => p.click('#toast .kt-toast-undo');
   // START on Today, then Begin workout
-  app.start = async () => { await p.click('#screen [onclick*="startTodaySession()"]'); await p.click('#sessionOverviewOverlay .btn-primary'); await p.waitForSelector(R + '.kt-r-card'); };
+  app.start = async () => { await p.click('#screen [onclick*="startTodaySession()"]'); await p.click('#sessionOverviewOverlay [onclick*="openDeckRunner()"]'); await p.waitForSelector(R + '.kt-r-card'); };
   app.btn = (t) => p.click(R + 'button:text-is("' + t + '")');
   app.hasBtn = (t) => app.has(R + 'button:text-is("' + t + '")');
   // a tap on an empty part of the card: READY <-> LOGGING
@@ -69,7 +69,7 @@ async function open(opts = {}) {
   app.logging = () => app.has(R + '.kt-eng');
   app.log = async (n) => { for (let i = 0; i < (n || 1); i++) { if (await app.has(R + '.kt-rest')) await p.click(R + '.kt-rest-go'); if (!(await app.logging())) await app.card(); await p.click(R + '.kt-eng-done'); } };
   app.skipRest = () => p.click(R + '.kt-rest-go');
-  app.pill = (n) => p.click(R + '.kt-r-pill:nth-child(' + n + ')');
+  app.pill = (n) => p.$eval(R + '.kt-r-pill:nth-child(' + n + ')', (e) => e.click());   // the Undo of a toast may lie over the last ones
   // which face the card shows, and of which lift
   app.face = () => p.evaluate(() => {
     const q = (s) => document.querySelector('#runner-root .kt-r-card[onclick] ' + s), t = (s) => { const e = q(s); return e ? e.textContent.trim() : ''; };
@@ -154,4 +154,151 @@ serial('2: the sheet says before Save that logged sets go with the swap', () => 
 serial('2: with nothing logged the sheet says nothing', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
   await app.start(); await app.edit(); await app.pick('Face Pull');
   assert(!/will count for/.test(await app.sheetText()), 'nothing to say');
+}));
+
+// ── 3. Records ───────────────────────────────────────────────────────────────
+const RECORD = '#runner-root .kt-pr-eyebrow';
+const BUZZ = `window.__buzz = []; navigator.vibrate = (x) => { window.__buzz.push(x); return true; };`;
+serial('3: only a set that beats the record and every earlier set of the workout is a new record', () => using({ init: BUZZ, seed: plan([lift('Bench Press', 5, 5, 200)], { seed: { kt_sessions: J([session(-7, { 'Bench Press': [[195, 5]] })]), kt_prs: J({ 'Bench Press': 195 }) } }) }, async (app, p) => {
+  const heavy = () => p.evaluate(() => { const n = window.__buzz.filter((x) => x === 140).length; window.__buzz = []; return n; });
+  await app.start(); await app.log(1);
+  assert(/BEST WAS 195 LB/.test(await app.raw(RECORD)), 'the first set over it');
+  eq([await heavy(), await app.rows()], [1, ['200 × 5 ◆']], 'its buzz and row');
+  await app.log(1);
+  assert(!(await app.has(RECORD)), 'the same load again is no record');
+  eq([await heavy(), await app.rows()], [0, ['200 × 5 ◆', '200 × 5']], 'no buzz, no mark');
+  await app.skipRest(); await app.btn('+'); await app.log(1);
+  assert(/BEST WAS 200 LB/.test(await app.raw(RECORD)), 'a heavier one beats the set before it: ' + await app.raw(RECORD));
+  eq(await heavy(), 1, 'its buzz');
+  // corrected to what the first set was, the third is no record; an earlier set corrected up takes it too
+  await p.click('#runner-root .kt-lr:nth-child(3) .kt-lr-act'); await app.type('#kt-edit-w', '200'); await p.click('#runner-root button:text-is("✓")');
+  eq([await app.has(RECORD), await app.rows()], [false, ['200 × 5 ◆', '200 × 5', '200 × 5']], 'corrected down');
+}));
+serial('3: an earlier set corrected above the record set takes the record; a first-ever lift says nothing', () => using({ seed: plan([lift('Bench Press', 4, 5, 200), lift('Face Pull', 2, 10, 40)], { seed: { kt_sessions: J([session(-7, { 'Bench Press': [[205, 5]] })]), kt_prs: J({ 'Bench Press': 205 }) } }) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.type(app.W, '210'); await app.log(1);
+  assert(/BEST WAS 205 LB/.test(await app.raw(RECORD)), 'the second set');
+  await p.click('#runner-root .kt-lr:nth-child(1) .kt-lr-act'); await app.type('#kt-edit-w', '215'); await p.click('#runner-root button:text-is("✓")');
+  eq([await app.has(RECORD), await app.rows()], [false, ['215 × 5 ◆', '210 × 5']], 'the first is the record now');
+  await app.pill(2); await app.log(1);
+  eq([await app.has(RECORD), await app.rows()], [false, ['40 × 10']], 'a lift with no record');
+}));
+
+// ── 4. The rest names what comes next ────────────────────────────────────────
+const NATIVE_TIMER = `Capacitor.Plugins.TrovoTimer = { startTimer: (o) => { (window.__lock = window.__lock || []).push(o); return Promise.resolve(); }, endTimer: () => { window.__ended = (window.__ended || 0) + 1; return Promise.resolve(); } };`;
+const next = (p) => p.evaluate(() => { const c = document.querySelector('#runner-root .kt-r-card[onclick]').textContent; const l = (window.__lock || []).slice(-1)[0]; return { card: (c.match(/UP NEXT.*$/) || [''])[0].trim(), lock: l && [l.exerciseName, l.nextSet, l.totalSets, l.detail] }; });
+serial('4: in a superset the rest names the partner that comes, as the Lock Screen does', () => using({ native: true, init: NATIVE_TIMER, seed: plan([lift('Bench Press', 4, 8, 185, { ss: true }), lift('Barbell Row', 4, 10, 135), RAISE()]) }, async (app, p) => {
+  await app.start(); await app.log(1);
+  eq(await app.face(), ['LOGGING', 'Barbell Row'], 'the first half hands over with no rest');
+  await app.log(1);
+  eq(await next(p), { card: 'UP NEXT · Bench Press · SET 2185 lb × 8', lock: ['Bench Press', 2, 4, '185 lb × 8'] }, 'the shared rest');
+  assert((await app.meta()).join('|') === '02 / 03 · SET 1 LOGGED|NEXT · SET 2', 'the top line: ' + (await app.meta()).join('|'));
+  await p.click('#runner-root .kt-rest-adj:text-is("+30s")');
+  eq((await next(p)).lock.slice(0, 3), ['Bench Press', 2, 4], 'after +30s');
+  await app.skipRest(); eq(await app.face(), ['LOGGING', 'Bench Press'], 'and it comes');
+}));
+serial('4: the rest after the second half\u2019s own last set names the first half, not a set it does not have', () => using({ native: true, init: NATIVE_TIMER, seed: plan([lift('Bench Press', 3, 8, 185, { ss: true }), lift('Barbell Row', 1, 10, 135), RAISE()]) }, async (app, p) => {
+  await app.start(); await app.log(2);
+  eq(await next(p), { card: 'UP NEXT · Bench Press · SET 2185 lb × 8', lock: ['Bench Press', 2, 3, '185 lb × 8'] }, 'the rest');
+  await app.skipRest(); await app.log(1);
+  eq(await next(p), { card: 'UP NEXT · SET 3185 lb × 8', lock: ['Bench Press', 3, 3, '185 lb × 8'] }, 'alone again, the lift names no one');
+}));
+serial('4: a plain rest reads as before, per-set targets too', () => using({ native: true, init: NATIVE_TIMER, seed: plan([lift('Bench Press', 3, [3, 8, 8], 225, { weights: [225, 185, 185] })]) }, async (app, p) => {
+  await app.start(); await app.log(1);
+  eq(await next(p), { card: 'UP NEXT · SET 2185 lb × 8', lock: ['Bench Press', 2, 3, '185 lb × 8'] }, 'the rest');
+}));
+
+// ── 5, 6, 7. Done is done ────────────────────────────────────────────────────
+serial('5, 6: the rest of an extra set ends on the finished card, which counts the sets it has', () => using({ seed: plan([BENCH()]) }, async (app, p) => {
+  await app.start(); await app.log(2);
+  eq([(await app.meta())[1], await app.raw('#runner-root .kt-done-meta')], ['2/2 SETS LOGGED', '2/2 SETS LOGGED'], 'as planned');
+  await app.btn('+1 set'); eq(await app.face(), ['LOGGING', 'Bench Press'], '+1 set'); await p.click('#runner-root .kt-eng-done');
+  eq((await app.meta())[1], '3 SETS LOGGED', 'in its rest');
+  await app.skipRest();
+  eq(await app.face(), ['DONE', 'Bench Press'], 'the rest skipped');
+  eq(await app.raw('#runner-root .kt-done-meta'), '3 SETS LOGGED', 'its line');
+  assert(await app.hasBtn('+1 set') && await app.hasBtn('Finish session'), 'and the way on');
+  await app.btn('+1 set'); await p.click('#runner-root .kt-eng-done');
+  await p.evaluate(() => { runnerRestEndsAt = Date.now() - 1; });   // the clock runs out
+  await app.wait(1300);
+  eq(await app.face(), ['DONE', 'Bench Press'], 'the rest run out');
+}));
+serial('5: a rest that leads to a planned set, or back to the partner, ends in LOGGING', () => using({ seed: plan([lift('Bench Press', 3, 8, 185, { ss: true }), lift('Barbell Row', 1, 10, 135)]) }, async (app) => {
+  await app.start(); await app.log(2); await app.skipRest();
+  eq(await app.face(), ['LOGGING', 'Bench Press'], 'back to the partner');
+  await app.log(1); await app.skipRest();
+  eq(await app.face(), ['LOGGING', 'Bench Press'], 'a planned set');
+}));
+serial('7: Sets lowered to what is done is DONE at once; raised again it is READY', () => using({ seed: plan([lift('Bench Press', 4, 8, 185), RAISE()]) }, async (app) => {
+  await app.start(); await app.log(2); await app.skipRest(); await app.edit();
+  await app.type(app.es, '2'); await app.save();
+  eq(await app.face(), ['DONE', 'Bench Press'], 'lowered from LOGGING');
+  await app.edit(); await app.type(app.es, '3'); await app.save();
+  eq(await app.face(), ['READY', 'Bench Press'], 'raised');
+  await app.card(); await app.edit(); await app.type(app.ew, '190'); await app.save();
+  eq([await app.face(), await app.weight()], [['LOGGING', 'Bench Press'], '190'], 'another edit leaves LOGGING open');
+}));
+
+// ── 8 to 11. The way through ─────────────────────────────────────────────────
+serial('8: the percent is sets logged of sets planned', () => using({ seed: plan([lift('Bench Press', 4, 8, 185)]) }, async (app, p) => {
+  const bar = () => p.$eval('#runner-root .kt-r-bar-fill', (e) => e.style.width);
+  await app.start(); await app.log(1); await app.wait(700);
+  eq([await app.pct(), await bar()], ['25%', '25%'], 'one of four');
+  await app.log(3); await app.wait(700);
+  eq([await app.pct(), await bar()], ['100%', '100%'], 'all of them');
+  await app.btn('+1 set'); await p.click('#runner-root .kt-eng-done'); await app.wait(700);
+  eq(await app.pct(), '100%', 'an extra set');
+}));
+serial('8: a skipped lift raises nothing', () => using({ seed: plan([BENCH(), INCLINE(), RAISE()]) }, async (app) => {
+  await app.start(); await app.btn('Skip →'); await app.btn('Skip →'); await app.wait(700);
+  eq(await app.pct(), '0%', 'two skipped'); await app.log(1); await app.wait(700); eq(await app.pct(), '17%', 'one set of six');
+}));
+serial('9: Next exercise and the timed move go to the next lift with sets to do', () => using({ seed: plan([BENCH(), INCLINE(), RAISE(), lift('Face Pull', 1, 12, 30)]) }, async (app, p) => {
+  await app.start(); await app.pill(2); await app.log(2);
+  await app.pill(1); await app.log(2);
+  assert(/Next · Lateral Raise/.test(await app.raw('#runner-root .kt-done-foot')), 'the foot names it: ' + await app.raw('#runner-root .kt-done-foot'));
+  await app.btn('Next exercise →'); eq(await app.face(), ['READY', 'Lateral Raise'], 'Next');
+  await app.pill(1); await app.btn('+1 set'); await app.card();
+  await app.pill(4); await app.log(1);
+  await app.pill(2); await app.edit(); await app.type(app.es, '3'); await app.save(); await app.log(1); await app.wait(3400);
+  eq(await app.face(), ['READY', 'Lateral Raise'], 'the timed move');
+}));
+serial('9: with nothing left after it any card is the end of the workout, and names what is not done', () => using({ seed: plan([BENCH(), INCLINE(), RAISE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.pill(3); await app.log(2);
+  assert(await app.hasBtn('Finish session') && await app.has('#runner-date'), 'the last lift');
+  eq(await app.raw('#runner-root .kt-done-left'), 'Not done: Bench Press, Incline Press', 'what is left');
+  await p.click('#runner-root .kt-done-left'); eq(await app.face(), ['READY', 'Bench Press'], 'and goes there');
+  await app.log(1); eq(await app.hasBtn('Next exercise →'), true, 'a lift after it to do'); await app.btn('Next exercise →');
+  await app.log(2); await app.wait(3400);
+  eq(await app.face(), ['DONE', 'Incline Press'], 'the last sets of the workout, on the middle card: no timed move');
+  assert(await app.hasBtn('Finish session') && await app.has('#runner-date') && !(await app.has('#runner-root .kt-done-left')), 'Finish, the log date, nothing left');
+  await p.fill('#runner-date', day(-1)); await app.btn('Finish session');
+  const s = (await app.get('kt_sessions'))[0];
+  eq([s.date, s.exercises.map((e) => [e.name, e.sets])], [day(-1), [['Bench Press', 2], ['Incline Press', 2], ['Lateral Raise', 2]]], 'filed whole');
+}));
+serial('10: the timed move waits while a question or a sheet is open', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.log(2);
+  await app.btn('← Today'); await app.wait(3500);
+  eq((await app.face())[1], 'Bench Press', 'behind the question'); await app.answer('Keep working');
+  await app.wait(1500); eq((await app.face())[1], 'Incline Press', 'then it moves');
+}));
+serial('10: Log all\u2019s move waits too', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.card(); await p.click('#runner-root .kt-eng-logall'); await app.answer('Log all');
+  await app.btn('← Today'); await app.wait(1700);
+  eq((await app.face())[1], 'Bench Press', 'behind the question'); await app.answer('Keep working');
+  await app.wait(1500); eq((await app.face())[1], 'Incline Press', 'then it moves');
+}));
+serial('11: a row edit left open is closed by leaving its card, and stops no other card', () => using({ seed: plan([BENCH(), lift('Incline Press', 1, 10, 60), RAISE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await p.click('#runner-root .kt-lr-act'); await app.type('#kt-edit-w', '100');
+  await app.pill(2); await app.log(1); await app.wait(3400);
+  eq((await app.face())[1], 'Lateral Raise', 'the other card moves on');
+  await app.pill(1); eq([await app.has('#kt-edit-w'), await app.rows()], [false, ['185 × 8']], 'closed as Cancel does');
+  // on its own card it still holds the move
+  await app.log(1); await p.click('#runner-root .kt-lr-act'); await app.wait(3400);
+  eq([(await app.face())[1], await app.has('#kt-edit-w')], ['Bench Press', true], 'open on this card: no move');
+}));
+serial('11: a correction being typed when a superset\u2019s rest ends is still there on the way back', () => using({ seed: plan([lift('Bench Press', 3, 8, 185, { ss: true }), lift('Barbell Row', 3, 10, 135)]) }, async (app, p) => {
+  await app.start(); await app.log(2); await p.click('#runner-root .kt-lr-act'); await app.type('#kt-edit-w', '140');
+  await p.evaluate(() => { runnerRestEndsAt = Date.now() - 1; }); await app.wait(1300);
+  eq(await app.face(), ['LOGGING', 'Bench Press'], 'the rest is over');
+  await app.pill(2); eq(await app.val('#kt-edit-w'), '140', 'the typed load');
 }));
