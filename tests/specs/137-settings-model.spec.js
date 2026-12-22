@@ -519,3 +519,127 @@ serial('kinds the binary lacks: a web row where there is one, else a plain line;
       { ok: false, error: 'stale' }, { ok: false, error: 'bad-args' }, true, { ok: true }, true]), 'the routes: ' + show(routes));
   });
 });
+
+
+// ── Parity: the web's own rows, one by one ──
+// Every control and row the web Settings draws, by its handler, and where the table puts it. A web row that is not
+// here fails, and so does a model row the walk never reached, unless it is one of ADDED.
+const WEBSHELL = 'tabs63';   // the web Settings on screen: a binary without the piece
+const DOW = DAYS.map((d) => d[0]);
+const PLACE = [
+  [/^openUserNameEdit\(\)$/, () => ['name', 'name.first']],
+  [/^_schedPick\((\d)\)$/, (m) => ['schedule.' + DOW[m[1]], 'programme.schedule']],
+  [/^setWeekPlanDay\((\d),'(\w+)'\)$/, (m) => ['day.' + DOW[m[1]] + '.pick', '=' + m[2]]],
+  [/^day-name (\d) (\w+)$/, (m) => ['day.' + DOW[m[1]] + '.name.' + m[2].toLowerCase()]],
+  [/^day-auto (\d) (\w+)$/, (m) => ['day.' + DOW[m[1]] + '.autoname.' + m[2].toLowerCase()]],
+  [/^day-line (\d)$/, (m) => ['day.' + DOW[m[1]] + '.line']],
+  [/^day-build (\d) (\w+)$/, (m) => ['day.' + DOW[m[1]] + '.build.' + m[2].toLowerCase()]],
+  [/^openRoutines\(\)$/, () => ['programme.routines']],
+  [/^startNewProgramme\(\)$/, () => ['programme.new']],
+  [/^openRoutineArchiveModal\(\)$/, () => ['programme.history']],
+  [/^restoreRoutineBackup\(\)$/, () => ['programme.restore']],
+  [/^openExLib\(\)$/, () => ['programme.library']],
+  [/^event\.stopPropagation\(\);setRestDefault\((\d+)\);render\(\);$/, (m) => ['rest.pick', '=' + m[1], 'workout.rest']],
+  [/^setUnitW\('(\w+)'\)$/, (m) => ['workout.weight', '=' + m[1]]],
+  [/^setUnitD\('(\w+)'\)$/, (m) => ['workout.distance', '=' + m[1]]],
+  [/^toggleDynType\(\)$/, () => ['workout.textsize']],
+  [/^openLogTabsEditor\(\)$/, () => ['workout.tabs']],
+  [/^toggleLogTab\('(\w+)'\)$/, (m) => ['tabs.' + m[1].toLowerCase()]],
+  [/^toggleDailyReminder\(\)$/, () => ['workout.reminder']],
+  [/^openProfileSheet\(\)$/, () => ['coach.profile']],
+  [/^key-masked$/, () => ['coach.key']],
+  [/^key-field$/, () => ['coach.setkey']],
+  [/^saveApiKeyFromSettings\(\)$/, () => ['coach.setkey']],
+  [/^clearApiKeyFromSettings\(\)$/, () => ['coach.removekey']],
+  [/^_confirmClearChat\(\)$/, () => ['coach.clearchat']],
+  [/^resetCoachUsage\(\)$/, () => ['coach.usage.reset', 'coach.usage']],
+  [/^exportData\(\)$/, () => ['data.export']],
+  [/^openHealthSettings\(\)$/, () => ['data.health']],
+  [/^runAutoBackupNow\(\)$/, () => ['data.backup', 'data.backupnow']],
+  [/^importData\(\)$/, () => ['data.import']],
+  [/^_undoLastRestore\(\)$/, () => ['data.undorestore']],
+  [/^_showStorageBreakdown\(\)$/, () => ['data.storage', 'storage.data', 'storage.chat', 'storage.cache']],
+  [/^openThemeSheet\(\)$/, () => ['about.theme']],
+  [/^applyTheme\('(\w+)'\)$/, (m) => ['theme.pick', '=' + m[1]]],
+  [/^openWorkflow\(\)$/, () => ['about.how']],
+  [/^openPrivacy\(\)$/, () => ['about.privacy']],
+  [/^row App build /, () => ['about.build']],
+  [/^openStorageSheet\(\)$/, () => ['about.copy']],
+  [/^openNativeChatSheet\(\)$/, () => ['about.coach']],
+  [/^openNativeTabsSheet\(\)$/, () => ['about.bar']],
+  [/^openErrorLogSheet\(\)$/, () => ['about.errors']],
+];
+const ADDED = ['about.set', 'native.switch'];   // the piece's own row and switch; data.backupnow shares the web row's tap
+// Today's words behind each note (a stretch of them that the web screen or its sheet still shows).
+const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'your log stays in lb and km underneath',
+  'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
+  'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null };
+// In the page: every handler on the web Settings, each day's editor, the Log tabs and Theme sheets, with what is marked.
+function walkWeb() {
+  const out = [], words = [], screen = document.getElementById('screen');
+  const on = (el) => el.classList.contains('on') || el.getAttribute('aria-checked') === 'true';
+  const take = (root) => {
+    words.push(root.textContent);
+    root.querySelectorAll('[onclick], input, .settings-row').forEach((el) => {
+      const h = el.getAttribute('onclick') || '';
+      if (/^_schedPick/.test(h) || el.id === 'kt-dayname-input' || el.closest('.kt-sched-editor')) return;   // the days' own walk
+      if (el.id === 'settingsApiKeyInput') out.push(['key-field', false]);
+      else if (h) out.push([h, on(el)]);
+      else if (el.classList.contains('settings-row')) out.push(['row ' + el.querySelector('.settings-row-title').textContent, false]);
+      else if (el.tagName === 'INPUT') out.push(['input ' + (el.id || el.placeholder), false]);
+    });
+    if (/•{4}/.test(root.textContent)) out.push(['key-masked', false]);
+  };
+  _schedEditDow = null; render(); take(screen);
+  if (getCustomRoutine()) for (let d = 0; d < 7; d++) {
+    _schedEditDow = null; render();
+    out.push(['_schedPick(' + d + ')', false]);
+    screen.querySelector('[onclick="_schedPick(' + d + ')"]').click();
+    const ed = screen.querySelector('.kt-sched-editor'), slot = getWeekPlan()[d].type;
+    ed.querySelectorAll('[onclick], input').forEach((el) => {
+      const h = el.getAttribute('onclick') || '';
+      if (el.id === 'kt-dayname-input') out.push(['day-name ' + d + ' ' + slot, false]);
+      else if (/^setDayName/.test(h)) out.push(['day-auto ' + d + ' ' + slot, false]);
+      else if (/^openBuildDay/.test(h)) out.push(['day-build ' + d + ' ' + slot, false]);
+      else out.push([h, on(el)]);
+    });
+    if (!ed.querySelector('.kt-sched-build')) out.push(['day-line ' + d, false]);
+    words.push(ed.textContent);
+  }
+  _schedEditDow = null; render();
+  openLogTabsEditor(); document.querySelectorAll('#logTabsSheetList [onclick]').forEach((el) => out.push([el.getAttribute('onclick'), el.textContent.indexOf('✓') >= 0]));
+  words.push(document.getElementById('logTabsOverlay').textContent); closeLogTabsEditor();
+  const sheets = new Set(document.querySelectorAll('.kt-sheet-overlay')); openThemeSheet();
+  const sheet = [...document.querySelectorAll('.kt-sheet-overlay')].find((x) => !sheets.has(x));
+  sheet.querySelectorAll('[onclick*="applyTheme"]').forEach((el) => out.push([el.getAttribute('onclick'), currentTheme === /'(\w+)'/.exec(el.getAttribute('onclick'))[1]])); sheet.remove();
+  return { rows: out, words: words.join('\n') };
+}
+serial('parity: every web row has its place, every place its web row, and what is marked is marked', async () => {
+  for (const name of ['everyday', 'empty', 'empty-backup', 'kg-miles-lime', 'undo-and-warnings', 'schedule', 'coach-off']) {
+    const app = await open(name, { shell: WEBSHELL, binary: false });
+    try {
+      const w = await ev(app, walkWeb);
+      const m = await model(app), rows = {}, reached = {}, bad = [];
+      m.sections.concat(...m.pages.map((p) => p.sections)).forEach((s) => s.rows.forEach((r) => { rows[r.id] = r; if (r.act) rows[r.act.id] = r; }));
+      w.rows.forEach(([h, marked]) => {
+        const p = PLACE.find((x) => x[0].test(h));
+        if (!p) { bad.push('the web has ' + h + ', which has no place'); return; }
+        const ids = p[1](p[0].exec(h));
+        ids.filter((x) => x[0] !== '=').forEach((id) => { reached[id] = 1; if (!rows[id]) bad.push('the web has ' + h + ', the model no ' + id); });
+        const v = ids.find((x) => x[0] === '='), r = rows[ids[0]];
+        if (!r) return;
+        if (v) {
+          if (!r.choices.some((c) => c.id === v.slice(1))) bad.push(ids[0] + ' does not offer ' + v);
+          else if ((r.chosen === v.slice(1)) !== marked) bad.push(ids[0] + ' and the web disagree on ' + v + ': web ' + marked);
+        } else if (r.kind === 'toggle' && /^tabs\./.test(r.id) && r.on !== marked) bad.push(r.id + ' and the web disagree: web ' + marked);
+      });
+      Object.keys(rows).forEach((id) => {
+        if (reached[id] || ADDED.indexOf(id) >= 0) return;
+        if (rows[id].kind === 'note' && NOTES[id] !== undefined) { if (name === 'everyday' && NOTES[id] && w.words.indexOf(NOTES[id]) < 0) bad.push('the web never says ' + id + '’s words'); return; }
+        bad.push('the model has ' + id + ', the web nothing for it');
+      });
+      assert(w.rows.length > 30, name + ': the walk saw ' + w.rows.length + ' rows');
+      assert(!bad.length, name + ':\n    ' + bad.join('\n    '));
+    } finally { await app.close(); }
+  }
+});
