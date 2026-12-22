@@ -59,14 +59,20 @@ import FPCore
 /// (UIKit's own request to destroy the scene's session, as StoreProbe's: refused for this app, one scene on an iPhone,
 /// `sceneDestroyRefused`, and the phase goes on at the refusal; with no answer in 3 s, `sceneDestroyNoAnswer`, the
 /// phase ends and the states that follow say whether what the scene held went; a refusal after that is logged too,
-/// `late`). `back`, `edgeBack` and `waitCoach` act on the pushed chat in the Coach tab's stack as on 60's overlay.
+/// `late`). The native Settings (build 65): `settings.press {id, value?}` (the row's own act through its store, by the
+/// row's id, as its control sends it), `settings.back` (the top page off the stack, as the system's back button takes
+/// it), `settings.retap` (a finger's tap on the tab, already selected: `retapTab`'s own path); each an error event that
+/// does nothing while the owner does not see the list (Settings not selected or the page's own, a page sheet or the
+/// shell's question over it), the press also for an id no row has. `back`, `edgeBack` and `waitCoach` act on the pushed chat in the Coach tab's stack as on 60's overlay.
 ///
 /// Reports: every event carries `t` (ms since the probe started), `wall` (epoch ms) and `appState`. `state` holds the
 /// page's own (`pageStateJS`: the tabs-mode fields 10-page.md section 8 names among them), the shell's (`ShellBridge
 /// .describe()`: the link, the screens with each one's `host` and the Coach stack, the tab root's `root`, `leftWindow`
 /// and `leftWindowAny`), the keyboard's log, the first responder, `procs {web, net}` (the pids of the page's WebContent
 /// and Networking processes, null for none), and `input`: the top screen's first text input as
-/// `{kind: composer|key, focused, hasText, inWindow, a11yOn, a11yLabel}`, never its text; `a11yLabel` is the label
+/// `{kind: composer|key, focused, hasText, inWindow, a11yOn, a11yLabel}`, never its text; `settings`: the native
+/// Settings' mode, whether a visit is on, the pages open and the rows of the one on top (each one's id, kind and title;
+/// never a value, nor the name card's title, both the owner's words), null with no live tab root; `a11yLabel` is the label
 /// VoiceOver reads (delta 14.10), read while the accessibility runtime is on (`a11yOn`: after a press or a `state
 /// {a11y: true}`) with UIKit's and SwiftUI's accessibility bundles loaded (only they name a SwiftUI text field), else
 /// null. After a `sceneCycle`, or a `sceneDestroy` UIKit did not refuse, every state says whether the web view, the root
@@ -77,7 +83,7 @@ import FPCore
 /// `coach`. The shell's own: `funnel` (every run of the tab root's funnel; the runs before the root was adopted once,
 /// `atAdopt`), `screenChanged` (a VoiceOver screen change: `by: root`, the tab root's, with `seq` the funnel run whose
 /// step 7 it is, joined to that run's `funnel` event, or null for the Coach tab's mode or the fallback, which no run
-/// made, and `why`: `run`, `hold`, `mode`, `fallback`; `by: screens`, ScreenHost's own, a screen up or down or the
+/// made, and `why`: `run`, `hold`, `mode`, `visit`, `fallback`; `by: screens`, ScreenHost's own, a screen up or down or the
 /// stack's new top; each with the root's `rootSeq`, selection and Coach mode then), `trovoOpen` (a deep link's
 /// `_trovoOpen` returned), `ping` (a confirming ping and its outcome), `fellBack`, `document`, `intent` (PageLink's
 /// records: names, keys and outcomes, never arguments). No step's own event carries its text (a `type`, `send` or
@@ -618,6 +624,11 @@ final class ShellProbe {
                 self?.event("navPop", o)
                 next()
             }
+        case "settings.press", "settings.back", "settings.retap":
+            settingsStep(op, step, b) { [weak self] fields in
+                self?.event(op, fields)
+                next()
+            }
         case "openURL", "openURLOnActive", "share":
             event(op, runHook(op, step))
             next()
@@ -1101,6 +1112,59 @@ final class ShellProbe {
         return (hub, nil)
     }
 
+    // MARK: The native Settings (build 65)
+
+    private func settingsStep(_ op: String, _ step: [String: Any], _ b: ShellBridge.Binding?, done: @escaping ([String: Any]) -> Void) {
+        func failed(_ words: String, _ more: [String: Any] = [:]) { done(more.merging(["ok": false, "error": words]) { a, _ in a }) }
+        guard let b, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController else {
+            return failed("no tab root (the scene's root is classic)")
+        }
+        if let why = Self.settingsCheck(root, confirmOpen: b.screens.openConfirm != nil) { return failed(why) }
+        let store = b.settings.store
+        switch op {
+        case "settings.press":
+            let id = step["id"] as? String ?? ""
+            guard let row = store.model?.row(id) else { return failed("no row \(id)", ["id": id]) }
+            let value = step["value"] as? String
+            store.press(id, value: value)
+            done(["ok": true, "id": id, "kind": row.kind.name, "length": value?.utf16.count ?? NSNull()])
+        case "settings.back":
+            guard let nav = root.settingsSlot.content as? UINavigationController, nav.viewControllers.count > 1 else { return failed("no page open") }
+            let depth = nav.viewControllers.count
+            nav.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
+            done(["ok": true, "depthBefore": depth])
+        default:
+            tapTab("retapTab", step) { o in done(o.merging(["ok": o["activated"] as? Bool ?? false]) { a, _ in a }) }
+        }
+    }
+
+    /// Why the owner does not see the native Settings' list now, or nil: a step anywhere else would do what no finger can.
+    @available(iOS 26.0, *)
+    static func settingsCheck(_ root: RootTabController, confirmOpen: Bool) -> String? {
+        if root.fellBack != nil { return "no native Settings: the tab root fell back" }
+        if root.settingsMode != .native { return "no native Settings: the tab is the page's" }
+        if root.selected != "settings" { return "Settings is not on screen: \(root.selected) is selected" }
+        if root.visit { return "Settings is covered: a sheet of the page is open" }
+        if confirmOpen { return "Settings is covered: the shell's question is open" }
+        return nil
+    }
+
+    /// The state report's `settings`.
+    private func settingsReport() -> Any {
+        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController else { return NSNull() }
+        return Self.settingsReport(root, b.settings.store)
+    }
+
+    @available(iOS 26.0, *)
+    static func settingsReport(_ root: RootTabController, _ store: SettingsStore) -> [String: Any] {
+        let m = store.model, top = store.path.last
+        let sections = top.map { m?.page($0)?.sections ?? [] } ?? m?.sections ?? []
+        let rows = sections.flatMap(\.rows).map { row in
+            ["id": row.id, "kind": row.kind.name, "title": row.avatar == nil ? row.title : "(the name card)"]
+        }
+        return ["mode": root.settingsMode.rawValue, "visit": root.visit, "path": store.path, "rows": rows, "rev": m?.rev ?? NSNull()]
+    }
+
     private static var accessibilityOn = false
     /// The switches as they were before the probe turned them on: (setter, getter, value).
     private static var accessibilityWas: [(String, Int32)] = []
@@ -1311,7 +1375,7 @@ final class ShellProbe {
             let input = Self.inputReport(field, spoken: Self.accessibilityOn)
             self.event("state", ["label": label, "page": page, "shell": self.bridge.describe(), "keyboard": self.keyboard,
                                  "firstResponder": responder, "webResponder": Self.contentView(wv)?.isFirstResponder ?? false,
-                                 "webScrollY": Double((wv?.scrollView.contentOffset.y ?? 0) + inset), "input": input,
+                                 "webScrollY": Double((wv?.scrollView.contentOffset.y ?? 0) + inset), "input": input, "settings": self.settingsReport(),
                                  "replaced": self.replaced?.report ?? NSNull(), "procs": Self.procs(wv),
                                  "keyWindow": String(describing: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first.map { type(of: $0) })])
             done()
