@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-90"/>
+<meta name="build" content="20261222-95"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -248,6 +248,9 @@ function _fpBarVars(bar, up, z){
   --tab-gap:8px;
   --tab-bottom-clear:14px;
 }
+/* Larger Text grows the bar's words, not the bar: it keeps its size on the screen (it took 19px more from every
+   screen at 125%), as everything tied to the screen does (the note at #app). */
+html[data-dyn-type]:not([data-dyn-type="1"]){--tab-h:calc(64px/var(--dt-z,1));--tab-bottom-clear:calc(14px/var(--dt-z,1));}
 html{touch-action:manipulation;}
 html,body{background:var(--bg);color:var(--text);
   font-family:'Inter',-apple-system,system-ui,sans-serif;
@@ -284,8 +287,9 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
 #screen::-webkit-scrollbar{display:none;}
 /* Status-bar mask — opaque strip over the iOS safe-area-inset-top so scrolled
    content (chat messages, long lists) doesn't bleed visibly under the Dynamic
-   Island / clock. Modals (z 9998) and overlays (z 200) draw above this. */
-body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:radial-gradient(circle at 87vw 14vh,color-mix(in srgb,var(--accent) 10%,transparent) 0%,transparent 36vh),var(--bg);z-index:100;pointer-events:none;}
+   Island / clock. Modals (z 9998) and overlays (z 200) draw above this. The
+   clock does not grow with Larger Text: its height is over --dt-z. */
+body::before{content:'';position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top)/var(--dt-z,1));background:radial-gradient(circle at 87vw 14vh,color-mix(in srgb,var(--accent) 10%,transparent) 0%,transparent 36vh),var(--bg);z-index:100;pointer-events:none;}
 
 /* ── Tab bar — floating glass pill ──────────────────────────────────────── */
 #tabs{position:fixed;bottom:calc(var(--tab-gap) + var(--tab-bottom-clear));left:20px;right:20px;
@@ -1189,15 +1193,15 @@ button:active{transform:scale(.97);}
    (#tabs is z-index 100) so the tab bar stays visible per spec section 4. */
 #runner-root{position:fixed;top:0;left:0;right:0;bottom:calc(var(--tab-h) + var(--tab-gap) + var(--tab-bottom-clear));background:var(--bg);z-index:50;color:var(--text);font-family:'Inter',-apple-system,system-ui,sans-serif;letter-spacing:-.011em;animation:kt-fade .25s ease;}
 @keyframes kt-fade{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
-.kt-r-hd{position:absolute;top:max(env(safe-area-inset-top),20px);left:24px;right:24px;z-index:30;}
-.kt-r-hd-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
-.kt-r-back{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:7px 12px;font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:6px;-webkit-tap-highlight-color:transparent;}
+.kt-r-hd{position:absolute;top:calc(max(env(safe-area-inset-top),20px)/var(--dt-z,1));left:calc(24px/var(--dt-z,1));right:calc(24px/var(--dt-z,1));z-index:30;}
+.kt-r-hd-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:calc(10px/var(--dt-z,1));}
+.kt-r-back{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:calc(7px/var(--dt-z,1)) calc(12px/var(--dt-z,1));font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:6px;-webkit-tap-highlight-color:transparent;}
 .kt-r-day{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;color:var(--lite);letter-spacing:.1em;}
 .kt-r-pct{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;color:var(--lite);}
 .kt-r-bar{height:3px;background:color-mix(in srgb,var(--text) 10%,transparent);border-radius:2px;overflow:hidden;}
 .kt-r-bar-fill{height:100%;background:var(--accent);transition:width .35s;}
-.kt-r-deck{position:absolute;left:24px;right:24px;}
-.kt-r-card{position:absolute;inset:0;border-radius:var(--r-deck);padding:28px 26px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;box-shadow:0 30px 60px -20px rgba(0,0,0,.6);transition:background .25s;-webkit-tap-highlight-color:transparent;overflow:hidden;}
+.kt-r-deck{position:absolute;left:calc(24px/var(--dt-z,1));right:calc(24px/var(--dt-z,1));}
+.kt-r-card{position:absolute;inset:0;border-radius:var(--r-deck);padding:calc(28px*var(--r-big,1)) calc(26px*var(--r-big,1));display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;box-shadow:0 30px 60px -20px rgba(0,0,0,.6);transition:background .25s;-webkit-tap-highlight-color:transparent;overflow:hidden;}
 .kt-r-card.peek1{transform:translateY(10px) scale(.96);opacity:.5;cursor:default;pointer-events:none;}
 .kt-r-card.peek2{transform:translateY(20px) scale(.92);opacity:.25;cursor:default;pointer-events:none;}
 .kt-r-card.lime{background:var(--accent);color:#0b0b0d;}
@@ -1205,75 +1209,100 @@ button:active{transform:scale(.97);}
 /* Card recomposition (M&M R1·A/B) — the 48px index numeral and the bordered
    prescription pill collapse into one mono meta line; the lift name takes
    statement scale and the target becomes the idle hero metric. */
-.kt-r-card-top{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;}
-.kt-r-card-meta{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:600;letter-spacing:.09em;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.kt-r-mini-btn{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:7px 12px;font-size:11.5px;font-weight:700;color:var(--lite);cursor:pointer;font-family:inherit;line-height:1;-webkit-tap-highlight-color:transparent;letter-spacing:.02em;}
-.kt-r-card-last{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:500;letter-spacing:.05em;opacity:.6;margin-bottom:6px;display:flex;gap:8px;align-items:baseline;}
+.kt-r-card-top{display:flex;justify-content:space-between;align-items:center;gap:calc(10px*var(--r-big,1));min-height:calc(30px*var(--r-big,1));}
+.kt-r-card-meta{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(11px*var(--r-meta,1));font-weight:600;letter-spacing:.09em;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.kt-r-mini-btn{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:calc(7px*var(--r-big,1)) calc(12px*var(--r-big,1));font-size:11.5px;font-weight:700;color:var(--lite);cursor:pointer;font-family:inherit;line-height:1;-webkit-tap-highlight-color:transparent;letter-spacing:.02em;}
+.kt-r-card-last{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(11px*var(--r-small,1));font-weight:500;letter-spacing:.05em;opacity:.6;margin-bottom:calc(6px*var(--r-big,1));display:flex;gap:8px;align-items:baseline;}
 .kt-r-card-last-delta{font-weight:700;opacity:.85;color:var(--accent-ink);}
 .kt-r-card-name{font-size:clamp(32px,10.5vw,40px);font-weight:800;letter-spacing:-1.9px;line-height:1.02;overflow-wrap:break-word;}
-.kt-r-target-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.12em;opacity:.55;margin-top:20px;}
-.kt-r-target{font-size:clamp(44px,16vw,54px);font-weight:800;letter-spacing:-2.4px;line-height:1;margin-top:6px;}
+.kt-r-target-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:700;letter-spacing:.12em;opacity:.55;margin-top:calc(20px*var(--r-big,1));}
+.kt-r-target{zoom:var(--r-big,1);font-size:clamp(44px,16vw,54px);font-weight:800;letter-spacing:-2.4px;line-height:1;margin-top:6px;}
 .kt-r-target .u{font-size:20px;font-weight:600;letter-spacing:0;opacity:.55;margin-left:5px;}
-.kt-r-target-sets{font-size:14px;font-weight:600;opacity:.7;margin-top:8px;}
-.kt-r-target-plate{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:.06em;opacity:.55;margin-top:5px;text-transform:uppercase;}
+.kt-r-target-sets{font-size:calc(14px*var(--r-small,1));font-weight:600;opacity:.7;margin-top:calc(8px*var(--r-big,1));}
+.kt-r-target-plate{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));letter-spacing:.06em;opacity:.55;margin-top:calc(5px*var(--r-big,1));text-transform:uppercase;}
+/* The way in and Skip stand on one line; a long NEXT UP name gives way to them. */
 .kt-r-card-foot{display:flex;justify-content:space-between;align-items:baseline;}
-.kt-r-card-hint{font-size:13.5px;font-weight:700;color:var(--accent-ink);}
-.kt-r-card-next{font-size:11px;opacity:.5;text-align:right;max-width:140px;}
-.kt-r-card-next-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;letter-spacing:.1em;}
+.kt-r-card-go{display:flex;align-items:center;justify-content:space-between;flex:1 0 auto;white-space:nowrap;}
+.kt-r-card-hint{font-size:calc(13.5px*var(--r-small,1));font-weight:700;color:var(--accent-ink);}
+.kt-r-card-next{font-size:calc(11px*var(--r-small,1));opacity:.5;text-align:right;max-width:140px;min-width:0;}
+.kt-r-card-next-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;letter-spacing:.1em;white-space:nowrap;}
 .kt-r-card-next-name{font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Logged sets — hairline ledger rows (S1 · 165 × 8 · EDIT), shared by the
    engaged, resting and done bodies. Gold rows mark sets that beat the
    stored best — data, not celebration; it persists on the row. */
-.kt-ledger{width:100%;border-top:1px solid var(--border);margin-top:12px;}
-.kt-lr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);}
-.kt-lr-idx{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:600;opacity:.55;letter-spacing:.06em;flex-shrink:0;}
-.kt-lr-val{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;font-weight:600;opacity:.8;}
+.kt-ledger{width:100%;border-top:1px solid var(--border);margin-top:calc(12px*var(--r-big,1));}
+.kt-lr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(9px*var(--r-big,1)) 0;border-bottom:1px solid var(--border);}
+.kt-lr-idx{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(11px*var(--r-small,1));font-weight:600;opacity:.55;letter-spacing:.06em;flex-shrink:0;}
+.kt-lr-val{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(12.5px*var(--r-small,1));font-weight:600;opacity:.8;}
 .kt-lr.gold .kt-lr-idx,.kt-lr.gold .kt-lr-val{color:var(--yellow);opacity:1;font-weight:700;}
-.kt-lr-act{background:none;border:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:600;letter-spacing:.04em;color:inherit;opacity:.45;cursor:pointer;min-height:44px;padding:0 0 0 14px;display:inline-flex;align-items:center;margin:-11px 0;-webkit-tap-highlight-color:transparent;}
-/* Inside the fixed-height card bodies a tall ledger shrinks and scrolls so
-   the steppers, wells and CTA can never be pushed off (small screens,
-   five-set lifts). Idle keeps natural height. */
-.kt-eng .kt-ledger,.kt-rest .kt-ledger{min-height:44px;overflow-y:auto;flex-shrink:1;}
+.kt-lr-act{background:none;border:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:600;letter-spacing:.04em;color:inherit;opacity:.45;cursor:pointer;min-height:calc(44px*var(--r-big,1));padding:0 0 0 14px;display:inline-flex;align-items:center;margin:calc(-11px*var(--r-big,1)) 0;-webkit-tap-highlight-color:transparent;}
+.kt-eng .kt-ledger,.kt-rest .kt-ledger{min-height:44px;}
+/* The list of sets done gives way first: it shrinks where it stands and scrolls by itself, so the steppers, Log set n
+   and the effort chips stay where they were a set ago. */
+.kt-eng:not(.over) .kt-ledger,.kt-rest:not(.over) .kt-ledger{overflow-y:auto;flex-shrink:1;}
+.kt-ledger.more{border-bottom:1px solid var(--border);}
+/* A card's face that still does not fit (_runnerFit: small screens, Larger Text, long names) takes DONE's
+   shape: .over makes everything but the face's main action one scrolling part, and the action (.kt-r-foot: Log set n,
+   the rest's three wells) stands at the card's foot under a hairline. While it fits .kt-r-scroll is no box at all and
+   the action stands in its place in the column, before what is marked .kt-r-low.
+   Under Larger Text the big things give way first (--r-big: the clock, the record, the numbers and their buttons, the
+   gaps), then the small text (--r-small), each down to its size at the standard text size and never below it. Only
+   where the card would scroll even so (.tight), the clock beside a record and the air over the effort chips go lower. */
+.kt-r-scroll{display:contents;}
+.kt-r-foot{order:1;flex-shrink:0;}
+.kt-r-low,.kt-rest .kt-ledger{order:2;}
+.over>.kt-r-scroll{display:flex;flex-direction:column;gap:inherit;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.over>.kt-r-scroll>*{flex-shrink:0;}
+.kt-r-scroll>.kt-r-card-name,.kt-r-idle .kt-r-card-name{zoom:var(--r-big,1);}
+.kt-r-idle .kt-main-tag{zoom:var(--r-small,1);}
+/* .deep: the sets done (or the warm-up line) would push the steppers or the effort chips off the card: they go under them. */
+.over.deep>.kt-r-scroll>.kt-ledger,.over.deep>.kt-r-scroll>.kt-warmup{order:3;}
+.tight .kt-rpe-row{margin-top:calc(5px*var(--r-big,1));}
+.tight .kt-rest-mini{margin-top:calc(12px*var(--r-big,1));}
+html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;}
+.kt-r-foot.more{border-top:1px solid var(--border);padding-top:10px;}
+.kt-r-card-top>.kt-r-card-meta+.kt-r-card-meta{margin-left:8px;}
+.kt-rest>.kt-r-foot.more{margin-top:8px;}
 /* Engaged (M&M R1·B) — both steppers keep their shipped tap targets; the
    wells are the −/+ buttons (56px, --card2 on --card) and the numeral sits
    naked between them at statement scale. */
-.kt-eng{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:flex-start;padding-top:12px;gap:8px;}
-.kt-eng-name{font-size:26px;font-weight:800;letter-spacing:-1.1px;line-height:1;}
-.kt-eng-target{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;letter-spacing:.06em;opacity:.55;}
-.kt-eng-row{display:flex;flex-direction:column;gap:6px;}
+.kt-eng{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:flex-start;padding-top:calc(12px*var(--r-big,1));gap:calc(8px*var(--r-big,1));}
+.kt-eng-name{zoom:var(--r-big,1);font-size:26px;font-weight:800;letter-spacing:-1.1px;line-height:1;}
+.kt-eng-target{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10.5px*var(--r-small,1));letter-spacing:.06em;opacity:.55;}
+.kt-eng-row{display:flex;flex-direction:column;gap:calc(6px*var(--r-big,1));}
 .kt-step{padding:0;}
-.kt-step-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:700;opacity:.55;letter-spacing:.12em;margin-bottom:2px;}
-.kt-rpe-row{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:12px;}
-.kt-rpe-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:700;opacity:.55;letter-spacing:.12em;margin-right:2px;}
-.kt-rpe-chip{min-width:36px;padding:7px 0;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);background:transparent;color:inherit;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.kt-step-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:700;opacity:.55;letter-spacing:.12em;margin-bottom:2px;}
+.kt-rpe-row{display:flex;align-items:center;justify-content:center;gap:calc(6px*var(--r-big,1));margin-top:calc(12px*var(--r-big,1));}
+.kt-rpe-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:700;opacity:.55;letter-spacing:.12em;margin-right:2px;}
+.kt-rpe-chip{width:calc(36px*var(--r-big,1));padding:calc(7px*var(--r-big,1)) 0;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);background:transparent;color:inherit;font-size:calc(12px*var(--r-small,1));font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-rpe-chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent);}
 .kt-done-more{margin-top:10px;background:transparent;border:1px solid color-mix(in srgb,currentColor 28%,transparent);color:inherit;border-radius:999px;padding:7px 16px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-.kt-step-row{display:flex;align-items:center;gap:10px;}
+.kt-step-row{zoom:var(--r-big,1);display:flex;align-items:center;gap:10px;}
 .kt-step-val{font-size:clamp(38px,14vw,56px);font-weight:800;letter-spacing:-2.5px;line-height:1;color:inherit;flex:1;min-width:0;text-align:center;}
 .kt-step.reps .kt-step-val{font-size:38px;letter-spacing:-1.6px;}
 .kt-step-input{background:none;border:none;outline:none;padding:0;margin:0;width:auto;-webkit-appearance:none;appearance:none;font-family:inherit;caret-color:var(--accent);}
 .kt-step-input::-webkit-inner-spin-button,.kt-step-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
 
-.kt-plate-line{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.5px;opacity:.5;letter-spacing:.06em;margin-top:4px;text-transform:uppercase;text-align:center;}
-.kt-warmup{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;opacity:.6;letter-spacing:.05em;text-transform:uppercase;}
-.kt-overload{padding:9px 12px;border-radius:12px;border:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:700;letter-spacing:.04em;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:left;background:var(--accent-soft);color:var(--accent-ink);}
+.kt-plate-line{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(9.5px*var(--r-small,1));opacity:.5;letter-spacing:.06em;margin-top:calc(4px*var(--r-big,1));text-transform:uppercase;text-align:center;}
+.kt-warmup{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));opacity:.6;letter-spacing:.05em;text-transform:uppercase;}
+.kt-overload{padding:calc(9px*var(--r-big,1)) calc(12px*var(--r-big,1));border-radius:12px;border:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(11px*var(--r-small,1));font-weight:700;letter-spacing:.04em;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:left;background:var(--accent-soft);color:var(--accent-ink);}
 .kt-step-btn{width:56px;height:56px;border-radius:16px;border:1px solid var(--border);background:var(--card2);cursor:pointer;color:var(--lite);font-size:22px;font-weight:700;font-family:inherit;display:flex;align-items:center;justify-content:center;flex-shrink:0;-webkit-tap-highlight-color:transparent;}
 .kt-step.reps .kt-step-btn{height:44px;}
 .kt-step-btn:active{opacity:.7;transform:scale(.94);}
-.kt-eng-done{padding:15px;border-radius:16px;border:none;font-size:15px;font-weight:800;letter-spacing:-.2px;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;background:var(--accent);color:var(--on-accent);}
-.kt-eng-logall{padding:7px 12px;border-radius:12px;border:1px solid var(--border);color:inherit;opacity:.85;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;background:var(--card2);}
+.kt-eng-done{padding:calc(15px*var(--r-big,1));border-radius:16px;border:none;font-size:calc(15px*var(--r-small,1));font-weight:800;letter-spacing:-.2px;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;background:var(--accent);color:var(--on-accent);}
+.kt-eng-logall{padding:calc(7px*var(--r-big,1)) calc(12px*var(--r-big,1));border-radius:12px;border:1px solid var(--border);color:inherit;opacity:.85;font-size:calc(13px*var(--r-small,1));font-weight:600;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;background:var(--card2);}
 /* Rest state (M&M R1·C) — the clock owns the card: thin mono display numeral
    with tabular figures, a draining accent bar (the state's one lime moment),
    and ±15s / +30s / Skip as three equal token wells. */
-.kt-rest{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex:1;text-align:left;padding-top:8px;}
-.kt-rest-hd{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:700;opacity:.6;letter-spacing:.12em;}
-.kt-rest-time{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:clamp(60px,23vw,88px);font-weight:250;letter-spacing:-3px;line-height:1;font-variant-numeric:tabular-nums;margin-top:4px;}
-.kt-rest-bar{height:3px;border-radius:2px;overflow:hidden;margin-top:14px;background:color-mix(in srgb,var(--text) 10%,transparent);}
+.kt-rest{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex:1;min-height:0;text-align:left;padding-top:calc(8px*var(--r-big,1));}
+.kt-rest-hd{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:700;opacity:.6;letter-spacing:.12em;}
+.kt-rest-time{font-family:'JetBrains Mono',ui-monospace,monospace;zoom:var(--r-big,1);font-size:clamp(60px,23vw,88px);font-weight:250;letter-spacing:-3px;line-height:1;font-variant-numeric:tabular-nums;margin-top:4px;}
+.kt-rest-bar{height:3px;border-radius:2px;overflow:hidden;margin-top:calc(14px*var(--r-big,1));background:color-mix(in srgb,var(--text) 10%,transparent);}
 .kt-r-card.lime .kt-rest-bar{background:rgba(0,0,0,.15);}
 .kt-rest-bar-fill{height:100%;background:var(--accent);transition:width 1s linear;}
 .kt-r-card.lime .kt-rest-bar-fill{background:rgba(0,0,0,.6);}
-.kt-rest-controls{display:flex;gap:8px;margin-top:14px;}
-.kt-rest-adj{flex:1;min-width:0;height:44px;border-radius:12px;border:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;font-weight:700;letter-spacing:.04em;color:inherit;opacity:.85;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.kt-rest-controls{display:flex;gap:calc(8px*var(--r-big,1));margin-top:calc(14px*var(--r-big,1));}
+.kt-rest-adj{flex:1;min-width:0;height:calc(44px*var(--r-big,1));border-radius:12px;border:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(12px*var(--r-small,1));font-weight:700;letter-spacing:.04em;color:inherit;opacity:.85;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-r-card.lime .kt-rest-adj{background:rgba(0,0,0,.12);}
 .kt-r-card.dark .kt-rest-adj{background:var(--card2);border:1px solid var(--border);}
 .kt-rest-adj:active{opacity:.7;transform:scale(.96);}
@@ -1281,10 +1310,10 @@ button:active{transform:scale(.97);}
 /* PR beat (M&M C1·A / M-09) — the logged number takes the rest display slot
    in gold, the eyebrow names what was beaten, and the clock compresses to a
    side line but keeps running. Gold is the moment; lime stays on the bar. */
-.kt-pr-eyebrow{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:800;letter-spacing:.16em;color:var(--yellow);margin-top:22px;animation:ktFadeIn 900ms var(--ease-settle);}
-.kt-pr-hero{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:clamp(44px,17vw,64px);font-weight:300;letter-spacing:-2px;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums;margin-top:8px;}
-.kt-pr-sub{font-size:13px;font-weight:600;opacity:.7;margin-top:10px;}
-.kt-rest-mini{display:flex;align-items:center;gap:10px;margin-top:18px;}
+.kt-pr-eyebrow{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:800;letter-spacing:.16em;color:var(--yellow);margin-top:calc(22px*var(--r-big,1));animation:ktFadeIn 900ms var(--ease-settle);}
+.kt-pr-hero{font-family:'JetBrains Mono',ui-monospace,monospace;zoom:var(--r-big,1);font-size:clamp(44px,17vw,64px);font-weight:300;letter-spacing:-2px;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums;margin-top:8px;}
+.kt-pr-sub{font-size:calc(13px*var(--r-small,1));font-weight:600;opacity:.7;margin-top:calc(10px*var(--r-big,1));}
+.kt-rest-mini{display:flex;align-items:center;gap:10px;margin-top:calc(18px*var(--r-big,1));}
 .kt-rest-mini .kt-rest-time{font-size:34px;font-weight:250;letter-spacing:-1px;margin-top:0;flex-shrink:0;}
 .kt-rest-mini .kt-rest-bar{flex:1;margin-top:0;}
 /* M-10 milestone-tick — one 1.06 pulse on a numeral crossing a threshold. */
@@ -1297,8 +1326,13 @@ button:active{transform:scale(.97);}
 .kt-done-scroll>:last-child{margin-bottom:auto;}
 .kt-done-foot{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:6px;}
 .kt-done-foot.more{border-top:1px solid var(--border);padding-top:10px;}
-/* Short screens (iPhone SE): the celebration mark gives up room to the ledger. */
-@media (max-height:740px){ .kt-done-scroll{gap:10px;} .kt-done-scroll .kt-done-check{font-size:40px;} }
+/* Short screens (iPhone SE): the celebration mark gives up room to the ledger, the card's edges and gaps to the rest. */
+@media (max-height:740px){
+  .kt-done-scroll{gap:10px;} .kt-done-scroll .kt-done-check{font-size:40px;}
+  .kt-r-card{padding-top:calc(18px*var(--r-big,1));padding-bottom:calc(18px*var(--r-big,1));}
+  .kt-pr-eyebrow{margin-top:calc(12px*var(--r-big,1));} .kt-rest-mini{margin-top:calc(12px*var(--r-big,1));}
+  .kt-r-target-lbl{margin-top:calc(12px*var(--r-big,1));}
+}
 .kt-done-check{font-size:64px;font-weight:600;letter-spacing:-2px;line-height:1;}
 /* COMPLETE sheet (board H-04): summary quartet, PR rows, one coach line. */
 .kt-cmp-hd{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--accent-ink);margin:14px 0 8px;}
@@ -1441,7 +1475,7 @@ button:active{transform:scale(.97);}
 .kt-done-name{font-size:18px;font-weight:600;opacity:.85;text-align:center;}
 .kt-done-meta{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;opacity:.6;letter-spacing:.1em;}
 /* A long lift name gives way, never the set or its load. */
-.kt-rest-next .lbl{display:flex;white-space:pre;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:.1em;opacity:.4;}
+.kt-rest-next .lbl{display:flex;white-space:pre;font-family:'JetBrains Mono',monospace;font-size:calc(9px*var(--r-small,1));letter-spacing:.1em;opacity:.4;}
 .kt-rest-next .lbl .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .kt-done-left{background:none;border:none;padding:6px 8px 0;max-width:100%;color:var(--lite);font:inherit;font-size:13px;line-height:1.4;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-done-left span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:underline;text-underline-offset:3px;}
@@ -1459,15 +1493,15 @@ button:active{transform:scale(.97);}
    so children must NOT add that clearance again — the strip floated ~100px
    above the dock and the deck lost 86px, clipping the idle card's footer on
    every phone and half the card on 667pt devices. */
-.kt-r-strip{position:absolute;left:0;right:0;z-index:60;padding:0 16px;bottom:14px;}
+.kt-r-strip{position:absolute;left:0;right:0;z-index:60;padding:0 calc(16px/var(--dt-z,1));bottom:calc(14px/var(--dt-z,1));}
 /* No justify-content:center here — centered flex + overflow-x pushes the
    leading pills into negative scroll space where they can never be reached
    or tapped. The first/last auto margins center the row only when it fits. */
-.kt-r-strip-inner{background:color-mix(in srgb,var(--card) 97%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:18px;padding:10px 8px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;}
+.kt-r-strip-inner{background:color-mix(in srgb,var(--card) 97%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:18px;padding:calc(10px/var(--dt-z,1)) calc(8px/var(--dt-z,1));display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;}
 .kt-r-pill:first-child{margin-left:auto;}
 .kt-r-pill:last-child{margin-right:auto;}
 .kt-r-strip-inner::-webkit-scrollbar{display:none;}
-.kt-r-pill{flex-shrink:0;padding:8px 12px;border-radius:12px;border:none;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:50px;-webkit-tap-highlight-color:transparent;}
+.kt-r-pill{flex-shrink:0;padding:calc(8px/var(--dt-z,1)) calc(12px/var(--dt-z,1));border-radius:12px;border:none;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:calc(4px/var(--dt-z,1));min-width:50px;-webkit-tap-highlight-color:transparent;}
 .kt-r-pill.active{background:var(--accent);color:var(--on-accent);}
 .kt-r-pill.idle{background:var(--card2);color:var(--text);}
 .kt-r-pill-idx{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:600;letter-spacing:.05em;}
@@ -1588,7 +1622,7 @@ html[data-room="dark"] .kt-rt-you{color:var(--text);}   /* Lime: a status label 
 @keyframes kt-r-flash{0%{opacity:1;}20%{opacity:.3;}50%{opacity:.85;}80%{opacity:.4;}100%{opacity:1;}}
 .kt-r-flash{animation:kt-r-flash .7s ease-in-out;}
 /* Skip exercise */
-.kt-r-skip-ex{padding:8px 0 8px 16px;border:none;background:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:700;letter-spacing:.06em;color:inherit;opacity:.5;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.kt-r-skip-ex{padding:calc(8px*var(--r-big,1)) 0 calc(8px*var(--r-big,1)) 16px;border:none;background:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(11px*var(--r-small,1));font-weight:700;letter-spacing:.06em;color:inherit;opacity:.5;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 /* PR list */
 
 /* Sport saved strip */
@@ -9986,7 +10020,7 @@ function runnerSetWeight(val){
     // Typing doesn't repaint (would blur the input) — update the plate-math
     // line in place instead. Element only exists for barbell lifts.
     var pl = document.getElementById('kt-plate-line');
-    if(pl) pl.textContent = _plateMath(v) || '';
+    if(pl){ var _h=pl.offsetHeight; pl.textContent = _plateMath(v) || ''; if(pl.offsetHeight!==_h) _runnerFit(); }
   }
 }
 // The card's two number fields. Emptied, a field keeps the number it had when it was taken up (it filed 0 lb,
@@ -9999,11 +10033,13 @@ function runnerFieldInput(el, reps){
   var mine=_lastRunnerSig===_runnerSig(), v=String(el.value).trim()==='' ? (el.dataset.was===undefined ? null : el.dataset.was) : (reps ? el.value : wStore(el.value));
   if(v!==null){ if(reps) runnerSetReps(v); else runnerSetWeight(v); }
   if(mine) _lastRunnerSig=_runnerSig();
+  _fitNumber(el);
 }
 function runnerFieldBlur(el, reps){
   var ex=_runnerEx(); if(!ex) return;
   var now=(reps?runnerReps:runnerWeights)[ex.name], typed=reps ? parseFloat(el.value) : wStore(el.value);
   if(now!=null && (String(el.value).trim()==='' || !(Math.abs(typed-now)<0.01))) el.value=reps ? now : wDisp(now);
+  _fitNumber(el);
 }
 function runnerStepReps(delta){
   var ex = _runnerEx(); if(!ex) return;
@@ -11312,15 +11348,16 @@ function paintRunner(){
   _lastRunnerSig=_sig;
   root.style.display = 'block';
   if(seal) seal.style.display = 'block';
-  var _pds = root.querySelector('.kt-done-scroll'), _pst = _pds ? _pds.scrollTop : 0, _pidx = _lastPaintExIdx;
+  var _pds = _runnerScroller(root), _pst = _pds ? _pds.scrollTop : 0, _pface = _runnerPart(_pds), _pidx = _lastPaintExIdx;
   root.innerHTML = renderDeckRunner();
+  _runnerFit();
   // A done card whose middle overflows (a record, five sets and the log date
   // on an iPhone SE with large text) gets a hairline above the pinned action,
   // so the scrollable part reads as one.
-  var _ds = root.querySelector('.kt-done-scroll');
+  var _ds = _runnerScroller(root);
   if(_ds && _ds.scrollHeight > _ds.clientHeight + 1){ var _df = root.querySelector('.kt-done-foot'); if(_df) _df.classList.add('more'); }
-  // Same card, same scroll: an EDIT tap or a background render never throws the user back to the top.
-  if(_ds && _pst && _pidx === runnerExIdx) _ds.scrollTop = _pst;
+  // Same card, same face, same scroll: an EDIT tap or a background render never throws the user back to the top.
+  if(_ds && _pst && _pidx === runnerExIdx && _pface === _runnerPart(_ds)) _ds.scrollTop = _pst;
   // M-07 card-advance: the incoming card rises from the peek position when
   // the deck actually moved (never on same-card state repaints).
   if(_lastPaintExIdx !== null && _lastPaintExIdx !== runnerExIdx){
@@ -11337,8 +11374,68 @@ function paintRunner(){
     inner.scrollLeft = (act.offsetLeft - inner.offsetLeft) - (inner.clientWidth - act.offsetWidth)/2;
   }
 }
+// The open card fits its screen: called after every paint, when the runner's size changes (Larger Text, a phone turned)
+// and when a typed load adds or takes a line. Under Larger Text the big things give way, then the small text (the CSS at
+// .kt-r-scroll). Then, at every text size, the list of sets done scrolls in its place, as long as one set of it shows;
+// what still does not fit scrolls between the first line and the face's main action. A face that fits is left as painted.
+var _runnerDeep=false;
+function _runnerFit(){
+  var card=document.querySelector('#runner-root .kt-r-card[onclick]'); if(!card) return;
+  var low=1/(parseFloat(document.documentElement.getAttribute('data-dyn-type'))||1);
+  var sc=card.querySelector('.kt-r-scroll,.kt-r-idle'), face=sc && sc.parentNode, foot=face && face.querySelector('.kt-r-foot');
+  var ed=(document.getElementById('kt-edit-w')||{}).parentNode, sets=card.querySelector('.kt-eng .kt-ledger,.kt-rest .kt-ledger'), was=_runnerScroller(card), at=was ? was.scrollTop : 0;
+  var nums=[].slice.call(card.querySelectorAll('.kt-step-input')), first=[].slice.call(card.querySelectorAll('.kt-r-card-meta'));
+  var wide=function(e){ return e.scrollWidth>e.clientWidth; }, tall=function(){ return !!sc && sc.scrollHeight>sc.clientHeight+1; };
+  var give=function(v, over){ card.style.removeProperty(v); for(var k=1; k>low && over(); card.style.setProperty(v, k)) k=Math.max(low, k-.05); };
+  // The list of sets in its place, scrolling by itself: enough? A row under edit must stand whole in it.
+  var listed=function(){
+    if(!sets) return false;
+    face.classList.remove('over');
+    var ok=face.scrollHeight<=face.clientHeight+1 && (!ed || sets.clientHeight>=ed.offsetHeight-1);
+    face.classList.toggle('over', !ok); return ok;
+  };
+  nums.forEach(function(e){ e.style.fontSize=''; });
+  card.classList.remove('tight'); card.style.removeProperty('--r-small');
+  if(face){ foot.classList.remove('more'); face.classList.add('over'); if(sets) sets.classList.remove('more'); }
+  give('--r-big', function(){ return tall() || nums.some(wide); });
+  give('--r-small', tall);
+  var over=tall() && !listed();
+  if(over && !sc.classList.contains('kt-r-idle')){
+    card.classList.add('tight');
+    if(!tall()) give('--r-small', tall);
+    over=tall() && !listed();
+  }
+  // The first line: to a tenth under the standard size, and measured to a fraction of a pixel (its dots come at less than
+  // one, in WebKit at none at all: they stay only where the text is really too long).
+  var cut=function(e){ var g=document.createRange(); e.style.textOverflow='clip'; g.selectNodeContents(e); return g.getBoundingClientRect().width>e.getBoundingClientRect().width+.05; };
+  low*=.9; give('--r-meta', function(){ return first.some(cut); });
+  first.forEach(function(e){ if(cut(e)) e.style.textOverflow=''; });
+  if(face){
+    var steps=card.querySelector('.kt-rpe-row');
+    face.classList.toggle('over', over); foot.classList.toggle('more', over);
+    if(sets) sets.classList.toggle('more', !over && sets.scrollHeight>sets.clientHeight+4);   // a row's own EDIT reaches 2px under it
+    if(!ed){   // a row just opened stays where it was tapped
+      face.classList.remove('deep'); if(over) sc.scrollTop=0;
+      _runnerDeep=over && !!steps && steps.getBoundingClientRect().bottom>sc.getBoundingClientRect().bottom+1;
+    }
+    face.classList.toggle('deep', over && _runnerDeep);
+    var now=_runnerScroller(card);
+    if(now===was) now.scrollTop=at; else if(ed) ed.scrollIntoView({block:'nearest'});
+  }
+  nums.forEach(_fitNumber);
+}
+// The number in a stepper's field, down to the size at which all of it shows (102.5 on a small phone).
+function _fitNumber(el){
+  el.style.fontSize='';
+  for(var i=0; i<5 && el.scrollWidth>el.clientWidth; i++) el.style.fontSize=Math.floor((parseFloat(getComputedStyle(el).fontSize)||38)*Math.min(.97, el.clientWidth/el.scrollWidth)*10)/10+'px';
+}
+if(window.ResizeObserver) new ResizeObserver(_runnerFit).observe(document.getElementById('runner-root'));
 // "3/4 SETS LOGGED"; past the plan (+1 set) just the count, not "5/4".
 function _setsLoggedTxt(done, sets){ return (done>sets ? done : done+'/'+sets)+' SETS LOGGED'; }
+// The part of the open card that scrolls, or would: the list of sets while it stands in its place, else the middle.
+function _runnerScroller(root){ return root.querySelector('.kt-eng:not(.over) .kt-ledger,.kt-rest:not(.over) .kt-ledger') || root.querySelector('.kt-r-scroll,.kt-done-scroll,.kt-r-idle'); }
+// Which part of which face that is: a place on the card is kept only in the same one.
+function _runnerPart(sc){ var f=sc && sc.closest('.kt-eng,.kt-rest,.kt-done'); return sc ? (f ? f.classList[0] : '')+' '+sc.classList[0] : ''; }
 function renderDeckRunner(){
   if(!runnerSession) return '';
   var ex = _runnerEx();
@@ -11458,7 +11555,10 @@ function renderDeckRunner(){
   // so deck bottom = (tab area) + (strip space) ≈ tab-h + tab-gap + tab-bottom-clear + 96px.
   // Deck bottom = strip (14px inset + ~60px tall) + 22px breathing room,
   // measured from #runner-root's bottom, which already clears the dock.
-  var deckWrap = '<div class="kt-r-deck" style="top:calc(max(env(safe-area-inset-top),20px) + 70px); bottom:96px;">'+deck+'</div>';
+  // Under Larger Text only the words of the header and the strip grow, not the
+  // space in and around them (--dt-z, as .kt-r-hd and .kt-r-strip have it): 20px
+  // of the 70 above and of the 96 below are words. The clock's room is the phone's.
+  var deckWrap = '<div class="kt-r-deck" style="top:calc((max(env(safe-area-inset-top),20px) + 50px)/var(--dt-z,1) + 20px); bottom:calc(76px/var(--dt-z,1) + 20px);">'+deck+'</div>';
 
   return hd + deckWrap + strip;
 }
@@ -11554,7 +11654,7 @@ function runnerStartEditSet(idx){
   if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
   _runnerEditDraft=null;   // a new edit starts from the logged set
   runnerEditSetIdx=idx; runnerEditSetEx=ex.name; paintRunner();
-  var ed=document.querySelector('#runner-root .kt-done-scroll input');
+  var ed=(document.getElementById('kt-edit-w')||{}).parentNode;   // the whole row: its buttons can stand on a second line
   if(ed && ed.scrollIntoView) ed.scrollIntoView({block:'nearest'});
 }
 function runnerCancelEditSet(){
@@ -11596,15 +11696,16 @@ function _renderCompletedSets(ex){
     var r=(runnerRepsLog[ex.name]||[])[i];
     if(runnerEditSetIdx===i&&runnerEditSetEx===ex.name){
       var _ed=(_runnerEditDraft && _runnerEditDraft.ex===ex.name && _runnerEditDraft.idx===i) ? _runnerEditDraft : {}; _runnerEditDraft=null;
-      rows+='<div class="kt-lr" style="gap:5px;" onclick="event.stopPropagation()">'+
+      rows+='<div class="kt-lr" style="gap:5px;flex-wrap:wrap;" onclick="event.stopPropagation()">'+
         '<span class="kt-lr-idx">S'+(i+1)+'</span>'+
         '<input id="kt-edit-w" type="number" inputmode="decimal" value="'+_esc(_ed.w!=null?_ed.w:(w!=null?wDisp(w):''))+'" placeholder="'+_uW()+'" step="'+(_uW()==='kg'?'1.25':'2.5')+'" min="0" style="width:48px;padding:4px 5px;border-radius:6px;border:none;font-size:14px;font-weight:700;font-family:inherit;text-align:center;background:'+inputBg+';color:inherit;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation()" onchange="event.stopPropagation()"/>'+
         '<span style="font-size:11px;opacity:.45;flex-shrink:0;">'+_uW()+' ×</span>'+
         '<input id="kt-edit-r" type="number" inputmode="numeric" value="'+_esc(_ed.r!=null?_ed.r:(r!=null?r:''))+'" placeholder="reps" step="1" min="1" style="width:38px;padding:4px 5px;border-radius:6px;border:none;font-size:14px;font-weight:700;font-family:inherit;text-align:center;background:'+inputBg+';color:inherit;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation()" onchange="event.stopPropagation()"/>'+
         '<span style="font-size:11px;opacity:.45;flex-shrink:0;">reps</span>'+
-        '<button aria-label="Save set '+(i+1)+'" onclick="event.stopPropagation();runnerSaveEditSet()" style="margin-left:auto;padding:4px 10px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:13px;font-weight:700;cursor:pointer;">✓</button>'+
+        '<span style="display:flex;align-items:center;gap:5px;margin-left:auto;">'+
+        '<button aria-label="Save set '+(i+1)+'" onclick="event.stopPropagation();runnerSaveEditSet()" style="padding:4px 10px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:13px;font-weight:700;cursor:pointer;">✓</button>'+
         '<button aria-label="Cancel" onclick="event.stopPropagation();runnerCancelEditSet()" style="padding:4px 8px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:13px;font-weight:700;cursor:pointer;opacity:.6;">✕</button>'+
-        '<button onclick="event.stopPropagation();runnerUndoSetAt('+i+')" aria-label="Remove set '+(i+1)+'" style="padding:4px 8px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:11px;font-weight:700;cursor:pointer;opacity:.6;">Remove</button>'+
+        '<button onclick="event.stopPropagation();runnerUndoSetAt('+i+')" aria-label="Remove set '+(i+1)+'" style="padding:4px 8px;border-radius:6px;border:none;background:'+btnBg+';color:inherit;font-size:11px;font-weight:700;cursor:pointer;opacity:.6;">Remove</button></span>'+
       '</div>';
     } else {
       var _washed=_justLoggedSet && _justLoggedSet.ex===ex.name && i===_justLoggedSet.idx
@@ -11661,7 +11762,7 @@ function _renderRunnerIdleBody(ex, next){
   var chips='';
   var inSS = (ex.ss&&next)||(runnerExIdx>0&&runnerSession.exercises[runnerExIdx-1].ss);
   if(ex.isMain||inSS){
-    chips='<div style="display:flex;gap:6px;margin-top:10px;">'+
+    chips='<div style="display:flex;gap:6px;margin-top:calc(10px*var(--r-big,1));">'+
       (ex.isMain?'<span class="kt-main-tag">◆ MAIN LIFT</span>':'')+
       (inSS?'<span class="kt-main-tag">⇄ SUPERSET</span>':'')+
     '</div>';
@@ -11676,27 +11777,27 @@ function _renderRunnerIdleBody(ex, next){
     var libIdle = _exLibEntry(ex.name);
     var tipsIdle = (libIdle && libIdle.tips) || [];
     if(tipsIdle.length){
-      cuesInline = '<div style="margin-top:18px;">'+
-        '<div style="opacity:.45;font-family:\'JetBrains Mono\',monospace;font-size:10px;font-weight:700;letter-spacing:.1em;">CUES</div>'+
+      cuesInline = '<div style="margin-top:calc(18px*var(--r-big,1));">'+
+        '<div style="opacity:.45;font-family:\'JetBrains Mono\',monospace;font-size:calc(10px*var(--r-small,1));font-weight:700;letter-spacing:.1em;">CUES</div>'+
         tipsIdle.slice(0,3).map(function(t,ti){
-          return '<div style="display:flex;gap:8px;align-items:flex-start;margin-top:6px;">'+
-            '<span style="font-family:\'JetBrains Mono\',monospace;font-size:10px;font-weight:800;opacity:.5;margin-top:2px;flex-shrink:0;">'+(ti+1)+'</span>'+
-            '<span style="font-size:12.5px;line-height:1.45;font-weight:500;opacity:.75;">'+_esc(t)+'</span>'+
+          return '<div style="display:flex;gap:8px;align-items:flex-start;margin-top:calc(6px*var(--r-big,1));">'+
+            '<span style="font-family:\'JetBrains Mono\',monospace;font-size:calc(10px*var(--r-small,1));font-weight:800;opacity:.5;margin-top:2px;flex-shrink:0;">'+(ti+1)+'</span>'+
+            '<span style="font-size:calc(12.5px*var(--r-small,1));line-height:1.45;font-weight:500;opacity:.75;">'+_esc(t)+'</span>'+
           '</div>';
         }).join('')+
       '</div>';
     }
   }
   return '<div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;">'+
-    '<div style="min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;">'+
+    '<div class="kt-r-idle" style="min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;">'+
       lastBlock+
       // Wraps: a name wider than the space beside the buttons (OVERHEAD in
       // Anton) used to push Cues/Edit past the card edge; now they drop below.
-      '<div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px;">'+
+      '<div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:calc(8px*var(--r-big,1));">'+
         '<div class="kt-r-card-name" style="flex:1 1 160px;">'+_esc(ex.name)+'</div>'+
-        '<div style="display:flex;gap:7px;flex-shrink:0;margin-top:5px;margin-left:auto;">'+
-          '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerCueSheet()" style="padding:8px 13px;font-size:12px;">Cues</button>'+
-          '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerExEdit('+runnerExIdx+')" style="padding:8px 13px;font-size:12px;">Edit</button>'+
+        '<div style="display:flex;gap:7px;flex-shrink:0;margin-top:calc(5px*var(--r-big,1));margin-left:auto;">'+
+          '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerCueSheet()" style="padding:calc(8px*var(--r-big,1)) calc(13px*var(--r-big,1));font-size:calc(12px*var(--r-small,1));">Cues</button>'+
+          '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerExEdit('+runnerExIdx+')" style="padding:calc(8px*var(--r-big,1)) calc(13px*var(--r-big,1));font-size:calc(12px*var(--r-small,1));">Edit</button>'+
         '</div>'+
       '</div>'+
       chips+
@@ -11704,8 +11805,8 @@ function _renderRunnerIdleBody(ex, next){
       cuesInline+
       _renderCompletedSets(ex)+
     '</div>'+
-    '<div class="kt-r-card-foot">'+
-      '<div style="display:flex;align-items:center;justify-content:space-between;width:100%;">'+
+    '<div class="kt-r-card-foot kt-r-foot">'+
+      '<div class="kt-r-card-go">'+
         '<div class="kt-r-card-hint">Tap to log →</div>'+
         '<button class="kt-r-skip-ex" onclick="event.stopPropagation();skipRunnerExercise()">Skip →</button>'+
       '</div>'+
@@ -12089,18 +12190,18 @@ function _renderRunnerEngagedBody(ex, done){
     '</div></div>';
   var targetRpe = parseInt(ex.rpe) || 7;
   var rpeLeft = 10 - targetRpe;
-  var rpeHint = '<div style="margin-top:6px;font-size:10px;opacity:.35;font-family:\'JetBrains Mono\',monospace;letter-spacing:.05em;text-align:center;text-transform:uppercase;">RPE '+targetRpe+' target · stop with ~'+rpeLeft+' rep'+(rpeLeft===1?'':'s')+' left</div>';
+  var rpeHint = '<div class="kt-r-low" style="margin-top:calc(6px*var(--r-big,1));font-size:calc(10px*var(--r-small,1));opacity:.35;font-family:\'JetBrains Mono\',monospace;letter-spacing:.05em;text-align:center;text-transform:uppercase;">RPE '+targetRpe+' target · stop with ~'+rpeLeft+' rep'+(rpeLeft===1?'':'s')+' left</div>';
   // The set's real effort — what the progression banner and Progress avg RPE
   // run on. Seeded at the programme target; a tap records the truth.
   var curRpe = runnerRpe[ex.name] != null ? runnerRpe[ex.name] : targetRpe;
-  rpeHint = '<div class="kt-rpe-row" role="group" aria-label="Effort, RPE"><span class="kt-rpe-lbl">RPE</span>'+
+  rpeHint = '<div class="kt-rpe-row kt-r-low" role="group" aria-label="Effort, RPE"><span class="kt-rpe-lbl">RPE</span>'+
     [6,7,8,9,10].map(function(n){ return '<button class="kt-rpe-chip'+(n===curRpe?' on':'')+'" aria-pressed="'+(n===curRpe)+'" onclick="event.stopPropagation();runnerSetRpe('+n+');paintRunner()">'+n+'</button>'; }).join('')+
     '</div>'+rpeHint;
-  var doneBtn = '<button class="kt-eng-done" onclick="event.stopPropagation();runnerCompleteSet()">Log set '+(done+1)+'</button>';
+  var doneBtn = '<div class="kt-r-foot" style="display:flex;flex-direction:column;"><button class="kt-eng-done" onclick="event.stopPropagation();runnerCompleteSet()">Log set '+(done+1)+'</button></div>';
   var logAllBtn = '';
   if(done === 0 && _logAllOk(ex)){
     var logAllAction = '_confirmRunnerLogAll()';
-    logAllBtn = '<button class="kt-eng-logall" onclick="event.stopPropagation();'+logAllAction+'">'+(parseInt(ex.sets)===1?'Log the set':'Log all '+_plural(ex.sets,'set'))+' at target →</button>';
+    logAllBtn = '<button class="kt-eng-logall kt-r-low" onclick="event.stopPropagation();'+logAllAction+'">'+(parseInt(ex.sets)===1?'Log the set':'Log all '+_plural(ex.sets,'set'))+' at target →</button>';
   }
   // Warm-up ramp — main lift only, only before the first working set.
   var warmup='';
@@ -12131,15 +12232,14 @@ function _renderRunnerEngagedBody(ex, done){
   var _lastR = _last ? _lastPair(_last).r : null;
   var targetLine = '<div class="kt-eng-target">'+_esc('TARGET '+(_tW>0?wDisp(_tW):_loadLabel(ex.name,0,true))+' × '+_tR+
     (_lastW>0?' · LAST '+wDisp(_lastW)+' × '+_lastR:''))+'</div>';
-  return '<div class="kt-eng">'+
+  return '<div class="kt-eng"><div class="kt-r-scroll">'+
     '<div class="kt-eng-name">'+_esc(ex.name)+'</div>'+
     targetLine+
     (done>0?_renderCompletedSets(ex):'')+
     warmup+
     '<div class="kt-eng-row">'+stepperW+stepperR+'</div>'+
-    overload+
-    doneBtn + logAllBtn + rpeHint +
-    '</div>';
+    overload + logAllBtn + rpeHint +
+    '</div>' + doneBtn + '</div>';
 }
 function _renderRunnerRestingBody(ex, done){
   var m = Math.floor(runnerRestLeft/60), s = runnerRestLeft%60;
@@ -12148,7 +12248,7 @@ function _renderRunnerRestingBody(ex, done){
   // accent moment.
   var total = runnerRestTotal > 0 ? runnerRestTotal : Math.max(runnerRestLeft, 1);
   var pct = Math.max(0, Math.min(100, Math.round(runnerRestLeft/total*100)));
-  var wells = '<div class="kt-rest-controls">'+
+  var wells = '<div class="kt-rest-controls kt-r-foot">'+
     '<button class="kt-rest-adj" onclick="event.stopPropagation();runnerAddRest(-15)" aria-label="Subtract 15 seconds">−15s</button>'+
     '<button class="kt-rest-adj" onclick="event.stopPropagation();runnerAddRest(30)" aria-label="Add 30 seconds">+30s</button>'+
     '<button class="kt-rest-adj kt-rest-go" onclick="event.stopPropagation();runnerSkipRest()" aria-label="Skip rest">Skip →</button>'+
@@ -12165,17 +12265,17 @@ function _renderRunnerRestingBody(ex, done){
     upL = '<span>UP NEXT · </span>'+(nx!==ex?'<span class="nm">'+_esc(nx.name)+'</span><span> · </span>':'')+'<span>SET '+(nxDone+1)+'</span>';
     upV = (_nW>0?fmtW(_nW):_loadLabel(nx.name,0,true))+' × '+_nR;
   }
-  var foot = '<div style="flex:1;"></div>'+
-    '<div class="kt-rest-next">'+
+  var foot = '<div class="kt-r-low" style="flex:1;"></div>'+
+    '<div class="kt-rest-next kt-r-low">'+
       '<div class="lbl">'+upL+'</div>'+
-      '<div style="font-size:13px;font-weight:700;opacity:.7;margin-top:3px;">'+_esc(upV)+'</div>'+
+      '<div style="font-size:calc(13px*var(--r-small,1));font-weight:700;opacity:.7;margin-top:3px;">'+_esc(upV)+'</div>'+
     '</div>';
   // C1·A — the PR beat owns the display slot during the rest that follows
   // the record set: gold eyebrow + gold numeral, clock compressed to a side
   // line but still running. The celebration never costs a second of rest.
   var beat = _runnerPrBeat && _runnerPrBeat.ex===ex.name && _runnerPrBeat.setIdx===done-1;
   if(beat){
-    return '<div class="kt-rest">'+
+    return '<div class="kt-rest"><div class="kt-r-scroll">'+
       '<div class="kt-eng-name">'+_esc(ex.name)+'</div>'+
       '<div class="kt-pr-eyebrow">◆ NEW RECORD · BEST WAS '+fmtW(_runnerPrBeat.best).toUpperCase()+'</div>'+
       '<div class="kt-pr-hero">'+wDisp(_runnerPrBeat.w)+' × '+_runnerPrBeat.r+'</div>'+
@@ -12184,20 +12284,18 @@ function _renderRunnerRestingBody(ex, done){
         '<div class="kt-rest-time'+(runnerRestLeft<=10?' kt-final10':'')+'">'+m+':'+String(s).padStart(2,'0')+'</div>'+
         '<div class="kt-rest-bar"><div class="kt-rest-bar-fill" style="width:'+pct+'%"></div></div>'+
       '</div>'+
-      wells+
       _renderCompletedSets(ex)+
       foot+
-      '</div>';
+      '</div>'+wells+'</div>';
   }
-  return '<div class="kt-rest">'+
+  return '<div class="kt-rest"><div class="kt-r-scroll">'+
     '<div class="kt-eng-name">'+_esc(ex.name)+'</div>'+
-    '<div class="kt-rest-hd" style="margin-top:24px;">REST</div>'+
+    '<div class="kt-rest-hd" style="margin-top:calc(24px*var(--r-big,1));">REST</div>'+
     '<div class="kt-rest-time'+(runnerRestLeft<=10?' kt-final10':'')+'">'+m+':'+String(s).padStart(2,'0')+'</div>'+
     '<div class="kt-rest-bar"><div class="kt-rest-bar-fill" style="width:'+pct+'%"></div></div>'+
-    wells+
     _renderCompletedSets(ex)+
     foot+
-    '</div>';
+    '</div>'+wells+'</div>';
 }
 // R1·E — passive wrist-mirror body: statement name, mono target line, the
 // ledger with ⌚ stamps (same tap-to-edit), and an explicit take-over. No
@@ -12208,14 +12306,14 @@ function _renderRunnerMirrorBody(ex, done){
   var _last = getLastSessionData(ex.name);
   var _lastW = _last ? _lastPair(_last).w : 0;
   var _lastR = _last ? _lastPair(_last).r : null;
-  return '<div style="flex:1;display:flex;flex-direction:column;min-height:0;">'+
+  return '<div style="flex:1;display:flex;flex-direction:column;min-height:0;"><div class="kt-r-scroll">'+
     '<div class="kt-r-card-name" style="margin-top:6px;">'+_esc(ex.name)+'</div>'+
     '<div class="kt-eng-target" style="margin-top:8px;">'+_esc('TARGET '+(_nW>0?wDisp(_nW):_loadLabel(ex.name,0,true))+' × '+_nR+
       (_lastW>0?' · LAST '+wDisp(_lastW)+' × '+_lastR:''))+'</div>'+
     _renderCompletedSets(ex)+
     '<div style="flex:1;"></div>'+
-    '<div style="font-size:12.5px;line-height:1.55;opacity:.55;">Logging on the wrist. This screen mirrors — take over any time and the steppers wake.</div>'+
-    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">'+
+    '<div style="font-size:12.5px;line-height:1.55;opacity:.55;">Logging on the wrist. This screen mirrors — take over any time and the steppers wake.</div></div>'+
+    '<div class="kt-r-foot" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">'+
       '<button onclick="event.stopPropagation();_takeOverPhone()" style="background:none;border:none;padding:8px 0;font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--lite);cursor:pointer;-webkit-tap-highlight-color:transparent;">TAKE OVER ON PHONE</button>'+
       '<button class="kt-r-skip-ex" onclick="event.stopPropagation();skipRunnerExercise()">Skip →</button>'+
     '</div>'+
