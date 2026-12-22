@@ -19,6 +19,8 @@ protocol SettingsStage: AnyObject {
     func modelChanged()
     /// The row's file is to be picked: `picked(_:_:)` answers.
     func pickFile(for id: String)
+    /// The file picker goes, if it is still up.
+    func dropPicker()
     /// Whatever field is being typed in lets go of the keys.
     func endEditing()
 }
@@ -543,6 +545,14 @@ public final class SettingsStore: ObservableObject {
                 self.toast(result == .tooLarge ? SettingsImport.tooLarge : SettingsImport.invalid)
             }
         }
+    }
+
+    /// Settings is the page's own again: a file picker still up over it goes, with nothing picked (the page would answer
+    /// `off` to what it brought).
+    func setAside() {
+        guard let id = picking else { return }
+        picked(id, nil)
+        stage?.dropPicker()
     }
 
     // MARK: Helpers

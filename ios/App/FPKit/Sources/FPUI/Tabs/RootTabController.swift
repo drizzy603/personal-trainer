@@ -121,8 +121,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         /// trait change that moves it. Not for `setSheets`, whose answer carries the numbers.
         public var barChanged: (BarMetrics) -> Void = { _ in }
         /// The `tabs` short section (contract 10.2): true as a funnel run, a bar hide or show, a mode change of the
-        /// selected Coach tab or the fallback begins, false when it is done (a show when its animation is, `showSection`
-        /// at most).
+        /// selected Coach or Settings tab or the fallback begins, false when it is done (a show when its animation is,
+        /// `showSection` at most), or, when the native Settings comes on screen, before its list draws (`handToList`).
         public var section: (Bool) -> Void = { _ in }
         /// Whether Coach is selected and not WEB, after every selection, mode change and hold that ends by its time
         /// (ScreenHost's `selectionChanged()` follows it: markers, the toast's anchor, ops waiting on the stack).
@@ -130,8 +130,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         /// A visit began (the page's sheet is on screen over the native Settings, the bar down) or ended. Last in the turn,
         /// after the bar; when the tab was left, after `selected`.
         public var visitChanged: (Bool) -> Void = { _ in }
-        /// The native Settings came on the screen, or left it: another tab, WEB, the fallback. Told with `visitChanged`: as it
-        /// leaves, before the visit's end.
+        /// The native Settings came on the screen (told before it draws, unless a visit begins with it), or left it: another
+        /// tab, WEB, the fallback. Told with `visitChanged`: as it leaves, before the visit's end.
         public var settingsShown: (Bool) -> Void = { _ in }
         public init() {}
     }
@@ -362,6 +362,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         guardDown = true
         UIView.performWithoutAnimation { super.selectedIndex = i }
         guardDown = false
+        let list = handToList()
         place(in: slots[i])
         noteSettings(from: before, to: after, seq: seq + 1)
         applyShown()
@@ -388,7 +389,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         hooks.coachShown(after.coachUp)
         record(FunnelRun(source: source, from: from, to: tab, seq: run, moved: true, t0: t0, t1: Self.now()))
         inRun = false
-        hooks.section(false)
+        if !list { hooks.section(false) }
         return (tab, run)
     }
 
@@ -519,6 +520,17 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     /// Whether the page still has to draw what follows a native Settings (`webDrawn(seq:)`).
     public var awaitsPage: Bool { clearSince != nil }
+
+    /// The native list is what this change puts on screen, and it draws before the change is over. A death in there is
+    /// Settings' own: its marker is set first (`settingsShown`, the bridge's), then the `tabs` section ends, so the next
+    /// launch turns Settings off and leaves the bar and the Coach tab. True when it was so: the section has ended already.
+    private func handToList() -> Bool {
+        let r = rules
+        guard r.settingsUp, r.covers else { return false }
+        tellSettings()
+        hooks.section(false)
+        return true
+    }
 
     private func tellSettings() {
         let r = rules
@@ -706,6 +718,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if !after.visit, !before.visit { endEditing() }
         if after.covers, !before.covers { hooks.covered(true) }
         settingsMode = m
+        let list = handToList()
         noteSettings(from: before, to: after, seq: seq)
         applyShown()
         if before.covers, !after.covers { hooks.covered(false) }
@@ -721,7 +734,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
             post(after.covers ? nativeView : webView, run: nil, why: "mode")
         }
         tellSettings()
-        hooks.section(false)
+        if !list { hooks.section(false) }
     }
 
     // MARK: The hold

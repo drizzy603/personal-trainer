@@ -54,6 +54,7 @@ final class SettingsHost {
 
     /// Settings is the page's own again. The stack and the document's model stay for the next present.
     func dismiss() {
+        store.setAside()
         if #available(iOS 26.0, *), let root = root as? RootTabController { root.setSettingsMode(.web) }
     }
 
@@ -77,6 +78,8 @@ final class SettingsHost {
     /// The native Settings came on screen or left it (another tab, WEB, the fallback).
     func shown(_ on: Bool) {
         if !on { tell("left") { store.left() } }
+        // the fallback turns it WEB by itself
+        if #available(iOS 26.0, *), !on, (root as? RootTabController)?.settingsMode != .native { store.setAside() }
         refreshMarker()
     }
 
@@ -96,6 +99,7 @@ final class SettingsHost {
     func appLeft() { tell("left") { store.left() } }
 
     func tearDown() {
+        store.setAside()
         root = nil
         refreshMarker()
         store.tearDown()

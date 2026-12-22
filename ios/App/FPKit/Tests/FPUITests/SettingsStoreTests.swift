@@ -28,9 +28,11 @@ final class SettingsStoreTests: XCTestCase {
         var paths: [Bool] = []
         var picks: [String] = []
         var ends = 0
+        var drops = 0
         func pathChanged(animated: Bool) { paths.append(animated) }
         func modelChanged() {}
         func pickFile(for id: String) { picks.append(id) }
+        func dropPicker() { drops += 1 }
         func endEditing() { ends += 1 }
     }
 
@@ -444,6 +446,21 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertFalse(s.isBusy(s.model!.row("data.import")!))
         s.press("data.import", value: nil)
         XCTAssertEqual(stage.picks.count, 2)
+    }
+
+    /// Settings went back to the page with the picker still up: it goes, and what it may still bring is nobody's.
+    func testAPickerStillUpGoesWhenSettingsIsThePagesAgain() {
+        let s = store()
+        s.setAside()
+        XCTAssertEqual(stage.drops, 0, "none is up")
+        s.press("data.import", value: nil)
+        s.setAside()
+        XCTAssertEqual(stage.drops, 1)
+        s.picked("data.import", URL(fileURLWithPath: "/dev/null"))
+        turn()
+        XCTAssertTrue(page.intents.isEmpty)
+        s.press("data.import", value: nil)
+        XCTAssertEqual(stage.picks.count, 2, "and the row works again")
     }
 
     func testAFileTooLargeOrNotTextIsRefusedHere() throws {

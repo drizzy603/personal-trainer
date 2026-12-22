@@ -1598,6 +1598,68 @@ final class RootTabControllerTests: XCTestCase {
         XCTAssertEqual(r.webView.accessibilityElementsHidden, list, what, line: line)
     }
 
+    /// What the list draws as it comes on screen is its own to answer for: by then its marker stands and the bar's section
+    /// has ended, so a death there turns Settings off at the next launch and leaves the bar and the Coach tab alone. The
+    /// owner's tap on the tab, and the tab turning NATIVE while it is the one selected.
+    func test15ADeathWhileTheListComesOnScreenTurnsOnlySettingsOff() throws {
+        final class Spy: UIView {
+            var drawn: (() -> Void)?
+            override func layoutSubviews() {
+                super.layoutSubviews()
+                drawn?()
+            }
+        }
+        FPFonts.register()
+        let fm = FileManager.default
+        for selected in [false, true] {
+            let what = selected ? "the selected tab turns NATIVE" : "a tap"
+            let base = fm.temporaryDirectory.appendingPathComponent("fp-first-\(UUID().uuidString)", isDirectory: true)
+            let then = base.appendingPathExtension("then")
+            try fm.createDirectory(at: base, withIntermediateDirectories: true)
+            defer { for u in [base, then] { try? fm.removeItem(at: u) } }
+            let r = rig()
+            let host = SettingsHost(shellBuild: "65", pageBuild: "P1", folder: base) { true }
+            let bar = try XCTUnwrap(SectionMarker(folder: base, piece: .tabs))
+            XCTAssertTrue(bar.begin(shell: "65", page: "P1"))
+            r.root.hooks.section = { $0 ? bar.enter() : bar.leave() }
+            r.root.hooks.settingsShown = { host.shown($0) }
+            r.root.hooks.visitChanged = { host.visit($0) }
+            defer {
+                r.root.hooks = RootTabController.Hooks()
+                host.tearDown()
+            }
+            XCTAssertTrue(host.update(SettingsFixtures.model(SettingsFixtures.State())))
+            XCTAssertTrue(host.present(in: r.root))
+            if selected {
+                host.dismiss()
+                r.tap("settings")
+            }
+            let list = try XCTUnwrap((r.root.settingsSlot.content as? UINavigationController)?.viewControllers.first)
+            list.loadViewIfNeeded()
+            let spy = Spy(frame: list.view.bounds)
+            list.view.addSubview(spy)
+            var inside: Bool?
+            spy.drawn = {
+                guard inside == nil, spy.window != nil, !inHiddenView(spy) else { return }
+                inside = bar.isInside
+                try? fm.copyItem(at: base, to: then)
+            }
+            if selected { XCTAssertTrue(host.present(in: r.root)) } else { r.tap("settings") }
+            XCTAssertEqual(inside, false, "\(what): the list draws outside the bar's section")
+            XCTAssertFalse(bar.isInside, "\(what): and nothing is left open")
+            // what the next launch reads, had the app died at that drawing
+            let found = ScreenMarkers(folder: then).found(defaultShell: "65").compactMap(\.1) + SectionMarker.stale(folder: then).map(\.1)
+            XCTAssertEqual(found.map(\.line), ["presenting settings@P1 shell 65"], what)
+            var book = BreakerBook()
+            book.recordStaleMarkers(found, at: Date())
+            let next = ScreenGate.evaluate(binary: ShellContract.binaryScreens, deviceOff: [], policy: Policy(), book: book, shellBuild: "65", pageBuild: "P1",
+                                           tabsRoot: book.disabled(piece: "tabs", shell: "65", page: "P1") == nil, os: 27)
+            XCTAssertEqual(next.on.sorted(), ["coach", "coachHome", "tabs"], what)
+            r.tap("log")
+            XCTAssertTrue(ScreenMarkers(folder: base).found(defaultShell: "65").isEmpty, "\(what): the list left the screen")
+        }
+    }
+
     /// Without native Settings the slot is a web tab's: nothing of it is in the tree and the web view keeps its ground.
     func test15SettingsStaysTheWebTabUntilItsStackIsInstalled() throws {
         let r = rig()

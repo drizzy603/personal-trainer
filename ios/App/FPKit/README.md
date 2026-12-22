@@ -773,6 +773,12 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   background would show for a frame or two, and in Lime on a light phone a black clock on black.
 - *The crash marker* stands only while the list covers the page and the app is in use: a visit is the page's, and a kill
   in the background says nothing about this screen. A model's decode and apply are inside `model.settings.marker`.
+  The list draws for the first time inside the change that shows it (a tap on the tab, or the tab turning NATIVE while it
+  is the selected one), so there the root sets this marker first and ends its own `tabs` section before anything draws
+  (`handToList`): a death in that drawing turns Settings off and leaves the bar and the Coach tab. Leaving the list keeps
+  both markers until the change is over.
+- *The file picker* takes the room's light or dark look, and goes when Settings turns WEB under it (`setAside`), with
+  nothing picked: the page would answer `off` to what it brought.
 
 Tests: `SettingsStoreTests` (each rule above, with a stand-in page and no view), `SettingsViewTests` (the stack and the
 path following each other, a model that comes while a page is open, half swiped away or typed in, what VoiceOver meets on

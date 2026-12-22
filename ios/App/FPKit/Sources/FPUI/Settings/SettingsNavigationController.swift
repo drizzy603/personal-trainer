@@ -23,8 +23,9 @@ public final class SettingsNavigationController: UINavigationController, UINavig
     private var behind = false
     /// A move this side asked for is under way: UIKit may still answer the stack before it, which says nothing.
     private var following = false
-    /// The row whose file picker is up.
+    /// The row whose file picker is up, and the picker.
     private var picking: String?
+    private weak var picker: UIDocumentPickerViewController?
     /// VoiceOver goes to this once a page is there (a test's own).
     var focusScreen: (UIView) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
 
@@ -159,7 +160,14 @@ public final class SettingsNavigationController: UINavigationController, UINavig
         picking = id
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: SettingsImport.types, asCopy: true)
         picker.delegate = self
+        picker.overrideUserInterfaceStyle = overrideUserInterfaceStyle   // the room's, whatever the phone's
+        self.picker = picker
         present(picker, animated: true)
+    }
+
+    func dropPicker() {
+        picking = nil
+        picker?.dismiss(animated: true)
     }
 
     public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { picked(urls.first) }
