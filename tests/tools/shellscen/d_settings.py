@@ -3,8 +3,8 @@ the Settings tab is the iPhone's own list. All on the tab root but the last, on 
 
 Three words the checks use. The LIST in front: Settings selected and native, no visit, the list on screen with the
 page's rows, the web view hidden under it, the bar shown. A VISIT: one of the page's own sheets over the list, the web
-view shown and see-through, the bar down. The page's own Settings (WEB): the web view shown, no longer see-through, the
-bar shown.
+view shown and see-through, the bar down. The page's own Settings (WEB): the web view shown, neither it nor the page
+(html.fp-under, which leaves nothing of the web Settings to see) see-through any more, the bar shown.
 
   set-wckill    the WebContent killed during a visit: the new document starts with the list still up, the bar comes back,
                 the list never turned into the page's own, and the next taps work (a page of the list, then a visit)
@@ -67,6 +67,7 @@ delete b._w; delete b._clock;
 var ok = lsSet('kt_routine', a) !== false && lsSet('kt_routine_backup', b) !== false; render();
 return { ok: ok };
 """
+UNDER_JS = "return { under: document.documentElement.classList.contains('fp-under') };"
 NAME_JS = "_saveUserName(args.name); return localStorage.getItem('kt_user_name');"
 CHANGE_JS = r"""
 _saveUserName(args.name);
@@ -89,6 +90,16 @@ def face(e):
             'marker': any(l.startswith('presenting settings@') for l in shell.screen_markers(e))}
 
 
+def own(label):
+    """Steps: a state where the page's own Settings should stand, and whether the page is still see-through there."""
+    return [state(label), js('under ' + label, UNDER_JS)]
+
+
+def own_face(ev, label):
+    """The face at an own() state, with `under`: html.fp-under (None when it was not read)."""
+    return dict(face(ev.state(label)), under=result(ev, 'under ' + label).get('under'))
+
+
 def on_tab(f):
     return f['root'] == 'tabs' and f['fell'] is None and f['tab'] == 'settings' and f['pageTab'] == 'settings'
 
@@ -106,12 +117,18 @@ def is_visit(f):
 
 def is_web(f, sheets=0):
     return on_tab(f) and f['mode'] == 'web' and f['visit'] is False and not f['list'] and f['web'] is True and not f['clear'] \
-        and f['bar'] is (sheets == 0) and f['sheets'] == sheets and f['marker'] is False
+        and f['bar'] is (sheets == 0) and f['sheets'] == sheets and f['marker'] is False and f.get('under') is False
 
 
 def is_classic(f, sheets=0):
     return f['root'] == 'classic' and f['pageTab'] == 'settings' and not f['mode'] and not f['list'] and f['sheets'] == sheets \
-        and f['marker'] is False
+        and f['marker'] is False and f.get('under') is False
+
+
+def is_fallen(f):
+    """The bar switched off in a visit: the page's own Settings, its sheet still open, on a tab root that fell back."""
+    return f['fell'] is not None and not f['list'] and f['web'] is True and not f['clear'] and f['pageTab'] == 'settings' and f['sheets'] == 1 \
+        and f['marker'] is False and f.get('under') is False
 
 
 def press(row, value=None, ms=1200):
@@ -175,22 +192,21 @@ def scen_kill(c):
 def scen_bar(c):
     s = S_BAR
     ev = shell.shell_probe(c.sim, 'set-nobar', [[wait(1800), state('list'), *press('about.bar', ms=1800), state('visit'), js('off', BAR_FLIP_JS), wait(3000),
-                                                 state('off'), mark('bar-off'), js('close', CLOSE_JS), wait(1200), *shell.about('set', 'about'),
+                                                 *own('off'), mark('bar-off'), js('close', CLOSE_JS), wait(1200), *shell.about('set', 'about'),
                                                  state('about'), mark('about')]], args=ON_SETTINGS, timeout=150)
-    f = {n: face(ev.state(n)) for n in ('list', 'visit', 'off', 'about')}
+    f = {n: face(ev.state(n)) for n in ('list', 'visit')} | {'off': own_face(ev, 'off')}
     sw = [(x.get('screen'), x.get('on')) for x in shell.page_events(ev, 'setSwitch')]
     c.rep.check(s, 'About\'s own switch, pressed in a visit over the list, asks the shell once (setSwitch tabs off)', is_list(f['list']) and is_visit(f['visit'])
                 and len(sw) == 1 and sw[0][0] == 'tabs' and sw[0][1] in (False, 0), {'list': f['list'], 'visit': f['visit'], 'setSwitch': sw})
     p = shell.page(ev.state('off'))
     c.rep.check(s, 'the scene falls back at once: no native list, the page\'s own Settings with the sheet still open, in the page\'s own look '
-                '(tabs mode over)', f['off']['fell'] is not None and not f['off']['list'] and f['off']['web'] is True and not f['off']['clear']
-                and f['off']['pageTab'] == 'settings' and f['off']['sheets'] == 1 and not p.get('tabsMode') and f['off']['marker'] is False,
+                '(tabs mode over)', is_fallen(f['off']) and not p.get('tabsMode'),
                 {'off': f['off'], 'tabsMode': p.get('tabsMode'), 'fellBack': shell.root(ev.state('off')).get('fellBack')})
     a = about_set(ev, 'about')
     c.rep.check(s, 'About > Native Settings says "%s", with nothing to press for it' % shell.NEEDS_BAR, a['sub'] == shell.NEEDS_BAR and a['retry'] is False, a)
-    ev = shell.shell_probe(c.sim, 'set-nobar-next', [[wait(1800), state('next'), mark('next-launch'), js('sheet', "openNativeTabsSheet(); return true;"), wait(1500),
+    ev = shell.shell_probe(c.sim, 'set-nobar-next', [[wait(1800), *own('next'), mark('next-launch'), js('sheet', "openNativeTabsSheet(); return true;"), wait(1500),
                                                       js('on', BAR_FLIP_JS), wait(1500), state('on')]], args=ON_SETTINGS)
-    n = face(ev.state('next'))
+    n = own_face(ev, 'next')
     c.rep.check(s, 'the next launch builds the classic root: the page\'s own Settings under the page\'s own bar', is_classic(n)
                 and shell.page(ev.state('next')).get('tabsDisplay') not in (None, 'none'), n | {'tabsDisplay': shell.page(ev.state('next')).get('tabsDisplay')})
     ev = shell.shell_probe(c.sim, 'set-nobar-back', [[wait(1800), state('back')]], args=ON_SETTINGS)
@@ -209,12 +225,12 @@ def scen_policy(c):
     def hook(text):
         return step('hook', name='policy', json=text)
     ev = shell.shell_probe(c.sim, 'set-policy', [
-        [wait(1800), *press(PAGE_ROW), state('page'), hook(shell.policy_json(c, settings='off')), wait(2200), state('off'), mark('policy-off'),
+        [wait(1800), *press(PAGE_ROW), state('page'), hook(shell.policy_json(c, settings='off')), wait(2200), *own('off'), mark('policy-off'),
          *shell.about('set', 'about'), mark('about'), js('close', CLOSE_JS), wait(900), step('tapTab', tab='coach'), wait(1200), state('coach'),
-         step('tapTab', tab='settings'), wait(900), hook(base), wait(1200), state('on again'), step('reload')],
+         step('tapTab', tab='settings'), wait(900), hook(base), wait(1200), *own('on again'), step('reload')],
         [wait(2500), state('next document'), mark('next-document')]],
         args=[*ON_SETTINGS, '-fpPolicyFile', 'fp-policy.json', '-fpPolicyEvery', '0'], timeout=170)
-    f = {n: face(ev.state(n)) for n in ('page', 'off', 'on again', 'next document')}
+    f = {n: face(ev.state(n)) for n in ('page', 'next document')} | {n: own_face(ev, n) for n in ('off', 'on again')}
     off = shell.fp(ev.state('off')).get('off') or {}
     so = shell.intents(ev, 'screens.off')
     c.rep.check(s, 'screens.settings "off" with a page of the list open: the page\'s own Settings at once (screens.off answered, "withdrawn"), the bar shown',
@@ -369,7 +385,7 @@ def off_launch(c, s, ev, label, line, off):
     """A launch with Settings off for this page build: the page's own under the native bar, every other piece there, and
     About saying why with Try native Settings again."""
     e = ev.state(label)
-    f, rest = face(e), c.left('settings')
+    f, rest = own_face(ev, label), c.left('settings')
     c.rep.check(s, 'only Settings is off: %s offered and negotiated, the page\'s own Settings under the native bar' % ', '.join(rest),
                 is_web(f) and offered(e) == [rest] * 3, {'face': f, 'pieces': offered(e)})
     a = about_set(ev, 'about')
@@ -380,12 +396,12 @@ def off_launch(c, s, ev, label, line, off):
 def try_again(c, s, name, line, verdicts=False):
     """About's Try native Settings again, then the launch after it."""
     ev = shell.shell_probe(c.sim, name + '-retry', [[wait(1500), *shell.about('set', 'before'), js('retry', SET_RETRY_JS), wait(1500), js('after', shell.ABOUT_READ_JS),
-                                                    state('retried'), mark('retried')]], args=ON_SETTINGS, verdicts=verdicts)
+                                                    *own('retried'), mark('retried')]], args=ON_SETTINGS, verdicts=verdicts)
     resets = [x.get('screen') for x in shell.page_events(ev, 'reset')]
     b, a = about_set(ev, 'before'), about_set(ev, 'after')
     c.rep.check(s, 'Try native Settings again asks the shell to reset settings alone; the row says it is back from the next launch',
-                b['sub'] == line and result(ev, 'retry').get('clicked') is True and resets == ['settings'] and a['sub'] == shell.BACK_LINE and is_web(face(ev.state('retried')), 1),
-                {'before': b['sub'], 'after': a['sub'], 'resets': resets, 'face': face(ev.state('retried'))})
+                b['sub'] == line and result(ev, 'retry').get('clicked') is True and resets == ['settings'] and a['sub'] == shell.BACK_LINE and is_web(own_face(ev, 'retried'), 1),
+                {'before': b['sub'], 'after': a['sub'], 'resets': resets, 'face': own_face(ev, 'retried')})
     ev = shell.shell_probe(c.sim, name + '-back', [[wait(1800), state('back'), mark('back')]], args=ON_SETTINGS, verdicts=verdicts)
     e = ev.state('back')
     c.rep.check(s, 'the next launch has the native list again', is_list(face(e)) and offered(e) == [c.pieces] * 3 and not shell.trip_of(e, 'settings')
@@ -395,23 +411,23 @@ def try_again(c, s, name, line, verdicts=False):
 def scen_marker(c):
     s = S_MARKER
     path, line = shell.plant(c, 'settings', s)
-    ev = shell.shell_probe(c.sim, 'set-marker', [[wait(1500), state('marker'), mark('web-settings'), *shell.about('set', 'about'), mark('about')]], args=ON_SETTINGS, verdicts=True)
+    ev = shell.shell_probe(c.sim, 'set-marker', [[wait(1500), *own('marker'), mark('web-settings'), *shell.about('set', 'about'), mark('about')]], args=ON_SETTINGS, verdicts=True)
     e, launch = ev.state('marker'), ev.first('launch') or {}
     vs = shell.verdicts(e, c, 'settings')
     c.rep.check(s, 'the marker is found once, gives one verdict for this shell and page build, and is removed', launch.get('markersFound') == [line] and len(vs) == 1
                 and not os.path.exists(path), {'found': launch.get('markersFound'), 'verdicts': vs, 'file there': os.path.exists(path)})
     off_launch(c, s, ev, 'marker', shell.CRASH_LINE, 'crash')
-    ev = shell.shell_probe(c.sim, 'set-marker-2', [[wait(1500), state('again')]], args=ON_SETTINGS, verdicts=True)
+    ev = shell.shell_probe(c.sim, 'set-marker-2', [[wait(1500), *own('again')]], args=ON_SETTINGS, verdicts=True)
     e, launch = ev.state('again'), ev.first('launch') or {}
     c.rep.check(s, 'it acts once: no marker at the next launch, no second verdict, still the page\'s own Settings', launch.get('markersFound') == []
-                and len(shell.verdicts(e, c, 'settings')) == 1 and is_web(face(e)), {'found': launch.get('markersFound'), 'verdicts': shell.verdicts(e, c, 'settings'), 'face': face(e)})
+                and len(shell.verdicts(e, c, 'settings')) == 1 and is_web(own_face(ev, 'again')), {'found': launch.get('markersFound'), 'verdicts': shell.verdicts(e, c, 'settings'), 'face': own_face(ev, 'again')})
     try_again(c, s, 'set-marker', shell.CRASH_LINE, verdicts=True)
 
 
 def scen_breaker(c):
     s = S_BREAKER
     calls = [intent('question %d' % i, 'settings.page', path=[]) for i in (1, 2, 3)]
-    ev = shell.shell_probe(c.sim, 'set-breaker', [[wait(1800), state('list'), step('blockPage', ms=9000), wait(150), *calls, wait(7500), state('tripped'), mark('tripped')]],
+    ev = shell.shell_probe(c.sim, 'set-breaker', [[wait(1800), state('list'), step('blockPage', ms=9000), wait(150), *calls, wait(7500), *own('tripped'), mark('tripped')]],
                            args=ON_SETTINGS, timeout=140)
     e = ev.state('tripped')
     outs = [(ev.first('intent-step', label='question %d' % i) or {}).get('outcome') for i in (1, 2, 3)]
@@ -424,8 +440,8 @@ def scen_breaker(c):
     c.rep.check(s, 'three in a row turn off the native Settings alone (failures), for this page build', outs == ['failed timeout'] * 3 and tripped == ['settings']
                 and (book['settings'].get('trip') or {}).get('reason') == 'failures' and book['settings'].get('pageBuild') == c.page and off == {'settings': 'failures'},
                 {'outcomes': outs, 'book': book, 'off': off})
-    c.rep.check(s, 'the page\'s own Settings stands there once the page answers again, under the native bar', is_list(face(ev.state('list'))) and is_web(face(e)), face(e))
-    ev = shell.shell_probe(c.sim, 'set-breaker-next', [[wait(1500), state('next'), *shell.about('set', 'about'), mark('about')]], args=ON_SETTINGS)
+    c.rep.check(s, 'the page\'s own Settings stands there once the page answers again, under the native bar', is_list(face(ev.state('list'))) and is_web(own_face(ev, 'tripped')), own_face(ev, 'tripped'))
+    ev = shell.shell_probe(c.sim, 'set-breaker-next', [[wait(1500), *own('next'), *shell.about('set', 'about'), mark('about')]], args=ON_SETTINGS)
     off_launch(c, s, ev, 'next', shell.PAUSED_LINE, 'breaker')
     try_again(c, s, 'set-breaker', shell.PAUSED_LINE)
 
@@ -434,20 +450,20 @@ def scen_breaker(c):
 
 def scen_classic(c):
     s = S_CLASSIC
-    ev = shell.shell_probe(c.sim, 'set-classic', [[wait(1500), state('settings'), mark('settings'), step('settings.press', id=PAGE_ROW), step('settings.back'), step('settings.retap'),
-                                                   wait(600), state('after steps'), *shell.about('set', 'about'), state('about'), mark('about')]], args=ON_SETTINGS)
+    ev = shell.shell_probe(c.sim, 'set-classic', [[wait(1500), *own('settings'), mark('settings'), step('settings.press', id=PAGE_ROW), step('settings.back'), step('settings.retap'),
+                                                   wait(600), *own('after steps'), *shell.about('set', 'about'), *own('about'), mark('about')]], args=ON_SETTINGS)
     e = ev.state('settings')
     flag = shell.page(e).get('flag') or {}
-    c.rep.check(s, 'there is no native Settings: the page\'s own draws under the page\'s own bar; the flag names no kinds and no such piece', is_classic(face(e))
+    c.rep.check(s, 'there is no native Settings: the page\'s own draws under the page\'s own bar; the flag names no kinds and no such piece', is_classic(own_face(ev, 'settings'))
                 and shell.page(e).get('tabsDisplay') not in (None, 'none') and 'settings' not in flag and offered(e) == [c.pieces] * 3 and 'settings' not in c.pieces,
-                {'face': face(e), 'flag': sorted(flag), 'pieces': offered(e)})
+                {'face': own_face(ev, 'settings'), 'flag': sorted(flag), 'pieces': offered(e)})
     errs = [(ev.first(n) or {}).get('error') for n in ('settings.press', 'settings.back', 'settings.retap')]
-    c.rep.check(s, 'the list\'s steps are errors that do nothing', all(str(x).startswith('no tab root') for x in errs) and is_classic(face(ev.state('after steps')))
-                and not [r for r in shell.intents(ev) if str(r.get('name')).startswith('settings.')], {'errors': errs, 'face': face(ev.state('after steps'))})
+    c.rep.check(s, 'the list\'s steps are errors that do nothing', all(str(x).startswith('no tab root') for x in errs) and is_classic(own_face(ev, 'after steps'))
+                and not [r for r in shell.intents(ev) if str(r.get('name')).startswith('settings.')], {'errors': errs, 'face': own_face(ev, 'after steps')})
     line = shell.TABS_OS if c.os_major and c.os_major < 26 else shell.NEEDS_BAR
     a = about_set(ev, 'about')
     c.rep.check(s, 'About > Native Settings says "%s", its sheet open over the page as ever, with nothing to press for it' % line,
-                a['sub'] == line and a['retry'] is False and bool(a['sheet']) and is_classic(face(ev.state('about')), 1), a | {'face': face(ev.state('about'))})
+                a['sub'] == line and a['retry'] is False and bool(a['sheet']) and is_classic(own_face(ev, 'about'), 1), a | {'face': own_face(ev, 'about')})
 
 
 # ── the judging, with no simulator ───────────────────────────────────────────────────────────────────────────────────
@@ -456,17 +472,22 @@ def SELF_TEST(case):
     base = {'root': 'tabs', 'fell': None, 'tab': 'settings', 'mode': 'native', 'visit': False, 'list': True, 'path': [], 'rows': 40, 'web': False,
             'clear': True, 'bar': True, 'pageTab': 'settings', 'sheets': 0, 'marker': True}
     visit = dict(base, visit=True, list=False, web=True, bar=False, sheets=1, marker=False)
-    web = dict(base, mode='web', list=False, web=True, clear=False, path=[], rows=0, marker=False)
-    classic = dict(base, root='classic', tab=None, mode=None, visit=None, list=None, web=False, clear=None, bar=False, marker=False)
+    web = dict(base, mode='web', list=False, web=True, clear=False, path=[], rows=0, marker=False, under=False)
+    classic = dict(base, root='classic', tab=None, mode=None, visit=None, list=None, web=False, clear=None, bar=False, marker=False, under=False)
+    fallen = dict(web, root='classic', fell='switch', tab=None, mode=None, visit=None, bar=False, sheets=1)
     wrong = {'root': 'classic', 'fell': 'switch', 'tab': 'coach', 'visit': None, 'rows': 0, 'pageTab': 'log', 'path': ['theme']}
     for word, fn, good, flips in (('the LIST', is_list, base, ('root', 'fell', 'tab', 'visit', 'rows', 'pageTab', 'path', 'mode', 'list', 'web', 'bar', 'sheets', 'marker')),
                                   ('a VISIT', is_visit, visit, ('root', 'fell', 'tab', 'visit', 'pageTab', 'mode', 'web', 'clear', 'bar', 'sheets', 'marker')),
-                                  ('WEB', is_web, web, ('root', 'fell', 'tab', 'visit', 'pageTab', 'mode', 'list', 'web', 'clear', 'bar', 'sheets', 'marker'))):
+                                  ('WEB', is_web, web, ('root', 'fell', 'tab', 'visit', 'pageTab', 'mode', 'list', 'web', 'clear', 'bar', 'sheets', 'marker', 'under')),
+                                  ('the bar switched off', is_fallen, fallen, ('pageTab', 'list', 'web', 'clear', 'sheets', 'marker', 'under'))):
         case('set-*: a state that is right reads as %s' % word, fn(good) is True, good)
         let = [k for k in flips if fn(dict(good, **{k: wrong[k] if k in wrong else ('native' if good['mode'] == 'web' else 'web') if k == 'mode'
                                                     else (0 if good['sheets'] else 1) if k == 'sheets' else not good[k]}))]
         case('set-*: %s with any one of %d fields wrong does not' % (word, len(flips)), not let, let)
     case('set-*: the classic root\'s Settings reads as such, and the list, a visit and WEB do not', is_classic(classic) and not any(map(is_classic, (base, visit, web))), classic)
+    unread = [n for n, fn, good in (('WEB', is_web, web), ('classic', is_classic, classic), ('the bar switched off', is_fallen, fallen))
+              for u in (True, None) if fn(dict(good, under=u))]
+    case('set-*: the page\'s own Settings left see-through (html.fp-under: an empty screen), or its class unread, is none of its three words', not unread, unread)
     case('set-*: a state that never came reads as none of them', not any(fn(face(None)) for fn in (is_list, is_visit, is_web, is_classic)), face(None))
     good = {'asked': 1, 'open': True, 'now': 'Before', 'aside': 'Now', 'importAsked': 1, 'sameAfterNo': True, 'picking': 'data.import', 'pickers': 1, 'refused': True}
     case('%s: a run that went right passes' % S_TWICE, all(ok for _, ok, _ in twice_checks(good)), None)
