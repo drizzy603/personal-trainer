@@ -431,3 +431,91 @@ serial('native Settings switched off, and a binary without it', async () => {
     assert(!('about.copy' in about(await model(app))), 'a binary without TrovoStore: no Native copy row');
   }, { store: false });
 });
+
+
+serial('odd data: a broken programme, null weeks, no block name, a sport nobody knows: a model all the same, nothing written', async () => {
+  const R = (f) => S.programme(f);
+  const odd = {
+    'null weeks': R((r) => { r.weeks = [null, null, null]; }),
+    'this week null': R((r) => { r.weeks[5] = null; }),
+    'weeks that are words': R((r) => { r.weeks = ['a', 'b', 'c', 'd', 'e', 'f', 'g']; }),
+    'no block name': R((r) => { r.weeks.forEach((w) => { delete w.bName; }); }),
+    'a cadence of numbers and nulls': R((r) => { r.weekPlan = [1, null, {}, 'Chess', '', 'push', 'Push']; }),
+    'rows that are null': R((r) => { r.weeks[5].push = [null, 'x', 3]; r.weeks[5].pull = { a: 1 }; }),
+    'names of other kinds': R((r) => { r.name = 7; r.user = { a: 1 }; r.dayNames = { Push: 9, Pull: null }; }),
+    'no cadence, no name': R((r) => { delete r.weekPlan; delete r.name; r.dayNames = []; }),
+    'not a programme': '{"weeks":5}',
+  };
+  const more = { kt_err_log: '{"a":1}', kt_routine_archive: '{"length":"x"}', kt_coach_usage: '{"turns":"3","since":5}', kt_log_tabs: '[null,7,"Chess","run"]', kt_rest_default: 'x', kt_last_autobackup: 'soon', kt_pre_restore: '{"at":"x"', kt_week: '99' };
+  await withState('everyday', async (app) => {
+    for (const name of Object.keys(odd)) {
+      const r = await ev(app, (a) => {
+        Object.keys(a.more).forEach((k) => { if (k !== 'kt_week') localStorage.setItem(k, a.more[k]); delete _lsCache[k]; });
+        localStorage.setItem('kt_routine', a.routine); delete _lsCache.kt_routine; currentWeek = 6;
+        const snap = () => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return JSON.stringify(o); };
+        const was = snap(), said = __said.length, html = document.getElementById('screen').innerHTML;
+        try { const m = _settingsModel(1); return { rows: m.sections.map((s) => s.rows.length), pages: m.pages.length, json: _nativeJSON(m), wrote: snap() !== was, said: __said.slice(said), drew: document.getElementById('screen').innerHTML !== html }; }
+        catch (e) { return { threw: String(e && e.stack || e) }; }
+      }, { routine: odd[name], more });
+      assert(!r.threw, name + ' threw: ' + r.threw);
+      assert(!r.wrote && !r.drew && !r.said.length, name + ': the model wrote, drew or said something: ' + JSON.stringify([r.wrote, r.drew, r.said]));
+      assert(r.rows.length === 9 && r.rows.every((n) => n > 0) && r.pages >= 6, name + ': its groups ' + r.rows + ', pages ' + r.pages);
+      assert(!/undefined|NaN|\[object/.test(r.json), name + ': a hole in the words: ' + (/.{60}(undefined|NaN|\[object).{30}/.exec(r.json) || [''])[0]);
+    }
+    const ms = await ev(app, (routine) => {
+      localStorage.setItem('kt_routine', routine); delete _lsCache.kt_routine;
+      localStorage.setItem('kt_pre_restore', '{"at":' + (Date.now() - 1000) + ',"data":{"x":"' + new Array(1000001).join('y') + '"}}');
+      _settingsModel(1); const t = performance.now(); for (let i = 0; i < 20; i++) _settingsModel(1); return (performance.now() - t) / 20;
+    }, S.programme());
+    console.log('        the model takes ' + ms.toFixed(1) + ' ms');
+    assert(ms < 60, 'the model takes ' + ms + ' ms');
+  });
+});
+
+serial('plain text: names with < > & quotes and a family emoji are whole, and never escaped', async () => {
+  const odd = '<b>&"\'';
+  await withState('schedule', async (app) => {
+    const fam = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+    const m = JSON.parse(await ev(app, (a) => {
+      localStorage.setItem('kt_user_name', a.fam + 'Al');
+      const r = lsGet('kt_routine'); r.dayNames = { Push: a.odd, Legs2: a.fam }; r.weeks[5].weekPlan[6] = a.odd; lsSet('kt_routine', r);
+      return _nativeJSON(_settingsModel(1));
+    }, { odd, fam }));
+    assert(m.sections[0].rows[0].avatar === fam && m.sections[0].rows[0].title === fam + 'Al', 'the family is one letter: ' + JSON.stringify(m.sections[0].rows[0]));
+    const days = page(m, 'schedule').sections[0].rows;
+    assert(days[0].value === odd && days[1].value === fam && days[6].value === odd, 'the days: ' + JSON.stringify(days.map((d) => d.value)));
+    const mon = page(m, 'day.mon');
+    assert(mon.sections[0].rows[0].choices[0].label === odd && mon.sections[1].rows[0].value === odd, 'the day page: ' + JSON.stringify(mon));
+    await ev(app, () => { localStorage.setItem('kt_user_name', ' <i>&amp; '); });
+    const n = await ev(app, () => _settingsModel(1).sections[0].rows[0]);
+    assert(n.title === '<i>&amp;' && n.avatar === '<', 'the name card: ' + JSON.stringify(n));
+  });
+});
+
+serial('kinds the binary lacks: a web row where there is one, else a plain line; a route; who reads the statuses', async () => {
+  await withState('everyday', async (app) => {
+    const r = await ev(app, () => {
+      __FP_SHELL.settings = { kinds: ['web', 'info', 'note', 'action'] };
+      const m = _settingsModel(1), all = {};
+      m.sections.concat(...m.pages.map((p) => p.sections)).forEach((s) => s.rows.forEach((x) => { all[x.id] = x; }));
+      delete __FP_SHELL.settings;
+      return all;
+    });
+    assert(same(r['workout.tabs'], web('workout.tabs', 'Log tabs', { value: 'Run, Body', icon: 'rectangle.split.2x1' })), 'Log tabs: ' + show(r['workout.tabs']));
+    assert(same(r['about.theme'], web('about.theme', 'Theme', { value: 'Heavyweight', icon: 'sun.max' })), 'Theme: ' + show(r['about.theme']));
+    assert(same(r['workout.textsize'], info('workout.textsize', 'Follow iOS text size', { value: 'On', sub: 'Up to 125%', icon: 'textformat.size' })), 'a switch: ' + show(r['workout.textsize']));
+    assert(same(r['rest.pick'], info('rest.pick', 'Default rest', { value: '1 min 30 s' })), 'a choice: ' + show(r['rest.pick']));
+    assert(same(r['name.first'], info('name.first', 'First name', { value: 'Alex' })), 'a field: ' + show(r['name.first']));
+    const routes = await ev(app, () => {
+      const of = () => _settingsModel(1).route;
+      const out = [];
+      _setRouteTo(['schedule', 'day.wed']); out.push(of());
+      _setRouteTo([], 'about.copy'); out.push(of());
+      _setRouteTo(['schedule', 'day.nope', 'rest'], 'programme'); out.push(of());
+      out.push(_setPage(['nope']), _setPage([3]), of() !== undefined, _setPage(['schedule']), of() === undefined);
+      return out;
+    });
+    assert(same(routes, [{ path: ['schedule', 'day.wed'], n: 1 }, { path: [], at: 'about.copy', n: 2 }, { path: ['schedule'], at: 'programme', n: 3 },
+      { ok: false, error: 'stale' }, { ok: false, error: 'bad-args' }, true, { ok: true }, true]), 'the routes: ' + show(routes));
+  });
+});
