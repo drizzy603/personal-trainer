@@ -269,6 +269,7 @@ struct SettingsKeyField: UIViewRepresentable {
     let enabled: Bool
     let look: SettingsFieldLook
     let box: KeyBox
+    let began: () -> Void
     let typed: (Bool) -> Void
     let submit: () -> Void
 
@@ -316,6 +317,8 @@ struct SettingsKeyField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: SettingsKeyField
         init(parent: SettingsKeyField) { self.parent = parent }
+
+        func textFieldDidBeginEditing(_ f: UITextField) { parent.began() }
 
         @objc func changed(_ f: UITextField) { parent.typed(!(f.text ?? "").isEmpty) }
 

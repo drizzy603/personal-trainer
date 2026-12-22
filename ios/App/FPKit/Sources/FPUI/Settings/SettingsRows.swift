@@ -399,7 +399,7 @@ struct SettingsRowView: View {
             .accessibilityHidden(true)
             VStack(spacing: t.px(10)) {
                 SettingsKeyField(placeholder: row.placeholder ?? "", label: name, enabled: enabled, look: look(inset: 14), box: key,
-                                 typed: { store.keyTyped($0) }, submit: save)
+                                 began: { store.keyEntered(row.id, on: page) }, typed: { store.keyTyped($0) }, submit: save)
                     .id(store.keyField)
                     .frame(maxWidth: .infinity)
                     .frame(height: t.px(48))

@@ -507,6 +507,13 @@ public final class SettingsStore: ObservableObject {
 
     // MARK: The key
 
+    /// The key field took the keys: its row goes up under the title, where the button under the field stands clear of them
+    /// too (the system brings the field alone above the keys, and the button was behind them).
+    func keyEntered(_ id: String, on page: String?) {
+        seq += 1
+        place = Place(seq: seq, page: page, at: id, animated: true)
+    }
+
     /// The key field says whether it holds text.
     func keyTyped(_ on: Bool) {
         guard on != keyTyped else { return }

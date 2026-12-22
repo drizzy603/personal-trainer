@@ -471,6 +471,18 @@ final class SettingsViewTests: XCTestCase {
         XCTAssertFalse(r.intents.contains { $0.name == "settings.setKey" })
     }
 
+    /// The keys and the bar of passwords over them take the lowest 328 points of an 874 point screen (read on iOS 27.0).
+    func testTheKeysButtonStandsAboveTheKeys() throws {
+        let r = rig { $0.key = false }
+        let field = try XCTUnwrap(r.find(UITextField.self).first)
+        func button() -> CGFloat { field.convert(field.bounds, to: nil).maxY + 10 + 48 }
+        XCTAssertGreaterThan(button(), 874 - 328, "further down at first")
+        field.delegate?.textFieldDidBeginEditing?(field)
+        r.wait("the button above the keys") { button() < 874 - 328 }
+        XCTAssertGreaterThan(field.convert(field.bounds, to: nil).minY, 100, "and the row's name under the title")
+        XCTAssertNil(r.store.place, "asked for once")
+    }
+
     func testReturnAndTheButtonHandTheKeyOverOnce() throws {
         let r = rig { $0.key = false }
         let field = try XCTUnwrap(r.find(UITextField.self).first)
