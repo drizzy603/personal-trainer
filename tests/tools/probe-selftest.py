@@ -850,8 +850,12 @@ def scen_tapTab(c):
             == sorted(t['runs'][0].get('seq') for t in good if t.get('runs')), {'funnel': [short(e, ('seq', 'to')) for e in fun]})
     moved = [t['runs'][0]['seq'] for t in good if t.get('runs') and t['runs'][0].get('moved')]
     sc = [e for e in ev.all('screenChanged') if e.get('by') == 'root' and e.get('seq') in moved]
-    c.check(s, 'each tap that moved posts its screen change under its own run (screenChanged by root, why run, the web view)',
-            moved and {e.get('seq') for e in sc} == set(moved) and all(e.get('why') == 'run' and e.get('target') == 'web' for e in sc),
+    # VoiceOver's target on Settings is the list where the tab is the iPhone's own (build 65), else the page
+    on_set = 'native' if (root(ev.state('start')).get('settings') or {}).get('mode') == 'native' else 'web'
+    c.check(s, 'each tap that moved posts its screen change under its own run (screenChanged by root, why run: Progress the web view, Settings %s)'
+            % ('the native list' if on_set == 'native' else 'the web view'),
+            moved and {e.get('seq') for e in sc} == set(moved)
+            and all(e.get('why') == 'run' and e.get('target') == (on_set if e.get('selected') == 'settings' else 'web') for e in sc),
             [short(e, ('seq', 'why', 'target', 'selected')) for e in ev.all('screenChanged')])
     sel = intents(ev, 'tabs.select')
     c.check(s, 'the page hears each run once (one tabs.select a tap, done)', len(sel) == len(good) and all(r.get('outcome') == 'done' for r in sel),
