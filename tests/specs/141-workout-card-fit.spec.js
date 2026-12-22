@@ -359,3 +359,21 @@ for (const [w, h, z, face] of [[375, 667, 1, 'REST'], [390, 844, 1.25, 'LOGGING'
   }
   none(bad);
 }));
+// One set, one shape: a load stepped past the offer to try more takes the offer's line away, and + stays under the finger
+// (it stood 34px lower after the second tap: the third one fell on the card and closed it).
+const HIP = 'Barbell Hip Thrust With Long Pause';
+for (const [w, h, z, name] of [[390, 844, 1.25, 'Bench Press'], [390, 844, 1, HIP], [390, 844, 1.25, HIP], [402, 874, 1.25, HIP]]) serial('4: ' + w + ' dark ' + z + ' ' + name + ': + tapped five times in one place, past the offer to try more', () => using(w, h, { seed: plan('dark', [lift(name, 4, 8, 185, { isMain: true }), lift('Incline Press', 3, 10, 60)], { kt_sessions: J([{ id: 5, date: day(-8), type: 'Push', week: 5, note: '', prs: [], exercises: [{ name, sets: 4, reps: [8, 8, 8, 8], weight: 185, weightLog: [185, 185, 185, 185], rpe: 7, rpeLog: [7, 7, 7, 7] }] }]) }) }, async (app, p) => {
+  const at = () => p.evaluate(() => {
+    document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) {} });
+    const q = (s) => document.querySelector('#runner-root .kt-r-card[onclick] ' + s), e = q('.kt-step:not(.reps) .kt-step-btn:last-of-type'); if (!e) return { closed: true };
+    const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, offer: !!q('.kt-overload'), load: q('.kt-step:not(.reps) input').value };
+  });
+  await app.zoom(z); await app.start(); await app.card();
+  const was = await at(), bad = []; assert(was.offer && was.load === '185', 'the offer stands on the card: ' + J(was));
+  for (let n = 1; n <= 5; n++) {
+    await p.touchscreen.tap(was.x, was.y); await p.waitForTimeout(80);
+    const o = await at(); if (o.closed) { bad.push('tap ' + n + ' closed the card'); break; }
+    if (o.load !== String(185 + 2.5 * n) || Math.abs(o.y - was.y) > 4) bad.push('after tap ' + n + ': ' + o.load + ', + stands ' + Math.round(o.y - was.y) + 'px from the finger');
+  }
+  none(bad); assert(!(await at()).offer, 'the offer is gone by now');
+}));
