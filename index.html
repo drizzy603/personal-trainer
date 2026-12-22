@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-2"/>
+<meta name="build" content="20261222-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -102,9 +102,10 @@ window.addEventListener('unhandledrejection', function(e){
 // calls the same _fpTabsTest(), so the two can never disagree. FP_NATIVE: every native screen (false gives every
 // shell the web screens again, by OTA); FP_TABS: the native tab bar alone; FP_STREAM: typing replies alone (build 63:
 // the native chat's turns streamed by the shell, _fpStreamOn; false gives every shell the one-piece reply again, by
-// OTA). Without the shell's flag (the browser, the PWA, shells up to 59) or with build 60's TrovoShell (no selectTab or
+// OTA); FP_SETTINGS: the native Settings alone (build 65; false gives every shell the web Settings again, by OTA; this
+// page does not hand Settings to the shell yet, so nothing reads it). Without the shell's flag (the browser, the PWA, shells up to 59) or with build 60's TrovoShell (no selectTab or
 // sheets) nothing below does anything.
-var FP_NATIVE=true, FP_TABS=true, FP_STREAM=true, FP_TAB_IDS=['log','progress','coach','settings'];
+var FP_NATIVE=true, FP_TABS=true, FP_STREAM=true, FP_SETTINGS=true, FP_TAB_IDS=['log','progress','coach','settings'];
 // The flag's tabs object when this document runs in tabs mode, else null (any throw is null).
 function _fpTabsTest(){
   try{
@@ -26303,7 +26304,16 @@ var _FP_INTENTS={
     switchTab('log');
     openStarterIntake();
     return {ok:true};
-  }
+  },
+  // ── The native Settings (build 65) ──
+  // Argument checks first, then off: this page has not handed Settings to the shell (hello does not name it), so no
+  // shell has a native Settings to ask from.
+  'settings.snapshot':function(){ return {ok:false, error:'off'}; },
+  'settings.act':function(a){ return !_fpStr(a.id) || (a.value!=null && !_fpStr(a.value)) ? _FP_BAD : {ok:false, error:'off'}; },
+  'settings.open':function(a){ return !_fpStr(a.id) ? _FP_BAD : {ok:false, error:'off'}; },
+  'settings.page':function(a){ return !Array.isArray(a.path) || !a.path.every(_fpStr) ? _FP_BAD : {ok:false, error:'off'}; },
+  'settings.setKey':function(a){ return !_fpStr(a.secret) ? _FP_BAD : {ok:false, error:'off'}; },
+  'settings.restore':function(a){ return !_fpStr(a.text) ? _FP_BAD : {ok:false, error:'off'}; }
 };
 // The flag and TrovoShell both (_fpPlugin): build 60's store half injects the flag with no TrovoShell yet (plan
 // task C5 brings it), and there the bridge stays out, as the comment above says: no FPScreens, no hello.
