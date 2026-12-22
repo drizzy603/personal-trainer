@@ -135,6 +135,47 @@ run('Larger Text: a long sheet stays under the clock, its close button in sight'
   }
 });
 
+run('Larger Text: no word of a headline is broken in two', async () => {
+  // A headline is the biggest thing on the screen already: grown by 125% its longer words ran past the column and broke
+  // anywhere ("PROGRAM / ME.", "programm / e."), on the first screen a new owner sees.
+  for (const room of ['heavyweight', 'dark']) for (const width of [320, 375, 390]) {
+    const app = await boot({ page: { viewport: { width, height: 844 }, hasTouch: true, isMobile: true }, seed: { kt_theme: room } });
+    try {
+      const got = await app.page.evaluate(async () => {
+        const size = {}, broken = [];
+        for (const z of [1, 1.25]) {
+          applyDynamicType(z); clearCustomRoutine(); switchTab('log'); render(); await document.fonts.ready;
+          const h = document.querySelector('.kt-hero-headline'), col = h.getBoundingClientRect().width;
+          size[z] = Math.round(parseFloat(getComputedStyle(h).fontSize) * z * 10) / 10;
+          ['programme.', 'Swimming', 'Pickleball', 'Shoulders', 'Wednesday.', 'connected.'].forEach((t) => {
+            const s = document.createElement('span'); s.style.cssText = 'white-space:nowrap;position:absolute;visibility:hidden'; s.textContent = t; h.appendChild(s);
+            if (s.getBoundingClientRect().width > col) broken.push(t + ' at ' + z * 100 + '%'); s.remove();
+          });
+        }
+        return { size, broken };
+      });
+      assert(!got.broken.length, `${room}, ${width} wide: every word fits its line (${got.broken.join(', ')})`);
+      assert(Math.abs(got.size[1] - got.size[1.25]) < 1, `${room}, ${width} wide: a headline keeps its size (${JSON.stringify(got.size)})`);
+    } finally { await app.close(); }
+  }
+});
+
+run('Larger Text: a value never runs into its row\u2019s name in Settings', async () => {
+  for (const room of ['heavyweight', 'dark']) {
+    const app = await boot({ page: { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }, seed: { kt_theme: room } });
+    try {
+      const hit = await app.page.evaluate(async () => {
+        applyDynamicType(1.25); switchTab('settings'); render(); await document.fonts.ready;
+        const box = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+        return Array.from(document.querySelectorAll('#screen .settings-row')).filter((r) => r.querySelector('.settings-row-title') && r.querySelector('.settings-row-val')).map((r) => {
+          const a = box(r.querySelector('.settings-row-title')), b = box(r.querySelector('.settings-row-val'));
+          return [r.querySelector('.settings-row-title').textContent, Math.round(a.right - b.left), Math.round(b.right - r.getBoundingClientRect().right)]; }).filter((x) => x[1] > 0 || x[2] > 0);
+      });
+      assert(!hit.length, room + ': ' + JSON.stringify(hit));
+    } finally { await app.close(); }
+  }
+});
+
 run('OTA: a newer live page is staged through the native plugin, not localStorage', async () => {
   const app = await boot({ native: true });
   try {

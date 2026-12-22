@@ -727,3 +727,18 @@ serial('44: the Edit sheet\u2019s fields and the picker\u2019s back button have 
   eq(await p.evaluate(() => ['sets', 'reps', 'weight'].map((k) => document.getElementById('runner-ex-' + k + '-input').getAttribute('aria-label'))), ['Sets', 'Reps', 'Weight in lb'], 'the fields');
   await app.sheet('+ Add exercise after'); const back = await p.$('#runner-ex-edit-sheet button[aria-label="Back"]'); assert(back, 'the way back'); await back.click(); assert(await app.has(app.ew), 'goes back to the sheet');
 }));
+serial('45: "Leave workout?" right after a set: the message of the set lies over none of its buttons', () => using({ page: SMALL(390, 844), seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  for (const room of ['heavyweight', 'dark']) {
+    await p.evaluate((r) => applyTheme(r), room);
+    await app.start(); await app.log(1); await p.click('#runner-root [onclick*="confirmCloseRunner"]');
+    const m = await p.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* one that never ends */ } });
+      const t = document.getElementById('toast'), b = Array.from(document.querySelectorAll('#kt-close-runner-sheet .kt-close-sheet-btn'));
+      return { said: t.classList.contains('show') ? t.textContent : '', names: b.map((e) => e.textContent), under: b.filter((e) => { const r = e.getBoundingClientRect(), q = t.getBoundingClientRect(); return q.bottom > r.top && q.top < r.bottom; }).map((e) => e.textContent) };
+    });
+    assert(/^Set 1 logged/.test(m.said) && m.names.length === 3, room + ', the message is up and so is the question: ' + J(m));
+    eq(m.under, [], room + ', buttons under the message');
+    await p.click('#kt-close-runner-sheet [onclick*="discard"]');
+  }
+}));

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-80"/>
+<meta name="build" content="20261222-81"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -560,6 +560,7 @@ select option{background:var(--bg);}
 /* Honest summaries (screen 08): a row's current value in mono on the right,
    so the configuration reads without opening anything. */
 .settings-row-val{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;flex-shrink:0;white-space:nowrap;}
+html:not([data-dyn-type="1"]) .settings-row-val{flex-shrink:1;white-space:normal;text-align:right;max-width:44%;}   /* Larger Text: a long value takes a second line, never the name's place */
 
 /* ── Profile header (settings) ───────────────────────────────────────────── */
 .profile-row{display:flex;align-items:center;gap:14px;padding:8px 0 20px;}
@@ -1629,7 +1630,9 @@ body{font-feature-settings:'cv02' 1,'cv03' 1,'cv04' 1;}
 .profile-ava{border-radius:17px;}
 .kt-hero{margin-bottom:32px;}
 .kt-hero-greet,.kt-prog-hero-greet{font-size:14px;color:var(--lite);margin-bottom:15px;}
-.kt-hero-headline,.kt-prog-hero-num{font-size:clamp(43px,13.25vw,56px);font-weight:850;line-height:.92;letter-spacing:-2.6px;text-wrap:balance;}
+/* A headline keeps its size with Larger Text (over --dt-z, as vw and px both grow with the root zoom): it is the biggest
+   thing on the screen already, and at 125% its longer words broke in two ("PROGRAM / ME."). */
+.kt-hero-headline,.kt-prog-hero-num{font-size:calc(clamp(43px,13.25vw,56px) / var(--dt-z,1));font-weight:850;line-height:.92;letter-spacing:calc(-2.6px / var(--dt-z,1));text-wrap:balance;}
 .kt-hero-headline .accent,.kt-prog-hero-num .accent{
   color:var(--accent);
   background:linear-gradient(125deg,var(--accent),color-mix(in srgb,var(--accent) 58%,var(--text)));
@@ -1698,7 +1701,7 @@ body{font-feature-settings:'cv02' 1,'cv03' 1,'cv04' 1;}
   #tabs{left:10px;right:10px;}
   .tab{gap:4px;font-size:9px;padding-left:2px;padding-right:2px;}
   .tab svg{width:17px;height:17px;}
-  .kt-hero-headline,.kt-prog-hero-num{font-size:41px;letter-spacing:-2.1px;}
+  .kt-hero-headline,.kt-prog-hero-num{font-size:calc(41px / var(--dt-z,1));letter-spacing:calc(-2.1px / var(--dt-z,1));}
 }
 
 /* ── LIME ROOM ───────────────────────────────────────────────────────────
@@ -1801,7 +1804,7 @@ html[data-room="dark"] div[style*="font-size:9px;font-weight:800;color:var(--acc
 /* Toasts: confirmations are neutral; a record is earned (--toast-pr above) */
 html[data-room="dark"] #toast{border-color:var(--border);}
 html[data-room="dark"] #toast[style*="toast-ok"]{background:var(--card2)!important;color:var(--text)!important;}
-html[data-room="dark"] body:has(.kt-sheet-overlay,#runner-ex-edit-modal) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
+html[data-room="dark"] body:has(.kt-sheet-overlay,#runner-ex-edit-modal,.kt-close-sheet) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
 /* Focus and text selection: neutral, no halo */
 html[data-room="dark"] *:focus-visible{outline-color:var(--lite);}
 html[data-room="dark"] .field input:focus,html[data-room="dark"] .field select:focus,html[data-room="dark"] .field textarea:focus,
@@ -2018,7 +2021,7 @@ html[data-room="heavyweight"] .kt-r-card-name,
 html[data-room="heavyweight"] .kt-eng-name,
 html[data-room="heavyweight"] .kt-rest-time,
 html[data-room="heavyweight"] .kt-r-target{font-family:'Anton',Impact,'Arial Narrow',sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0;}
-html[data-room="heavyweight"] .kt-hero-headline,html[data-room="heavyweight"] .kt-prog-hero-num{font-size:clamp(54px,17vw,74px);line-height:.9;}
+html[data-room="heavyweight"] .kt-hero-headline,html[data-room="heavyweight"] .kt-prog-hero-num{font-size:calc(clamp(54px,17vw,74px) / var(--dt-z,1));line-height:.9;}
 html[data-room="heavyweight"] .kt-hero-headline .accent,html[data-room="heavyweight"] .kt-prog-hero-num .accent,
 html[data-room="heavyweight"] .kt-hero-headline .kt-line2.accent{background:none;-webkit-background-clip:initial;background-clip:initial;-webkit-text-fill-color:currentColor;color:var(--text);}
 html[data-room="heavyweight"] .screen-title{font-size:44px;letter-spacing:0;}
@@ -2193,9 +2196,9 @@ html[data-room="heavyweight"] .tab svg{width:20px;height:20px;}
 html[data-room="heavyweight"] .tab.active{background:none;color:var(--accent);box-shadow:none;}
 html[data-room="heavyweight"] .tab.active svg{transform:none;stroke-width:2.2;}
 html[data-room="heavyweight"] #toast{bottom:calc(var(--tab-h) + var(--tab-bottom-clear) + 14px);}
-/* With a sheet open the bottom is the sheet's Save/Delete: the toast (an error, an Undo) moves up, as in Lime. */
+/* With a sheet or a question open the bottom is its buttons: the toast (an error, an Undo) moves up, as in Lime. */
 /* The run and sport dots keep a paper ring on the blue selected day (1.9:1 and 2.5:1 without it). */
-html[data-room="heavyweight"] body:has(.kt-sheet-overlay,#runner-ex-edit-modal) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
+html[data-room="heavyweight"] body:has(.kt-sheet-overlay,#runner-ex-edit-modal,.kt-close-sheet) #toast{top:calc(max(env(safe-area-inset-top),16px) + 8px);bottom:auto;}
 /* In the chat the bottom is the composer, as an open sheet's is its buttons: a toast shows 8px under
    the header (following the keys' pan while they are up), never over the box being typed in. At the
    status bar it covered the Back row, the avatar poking out above it, and the top of the eyebrow.
@@ -4295,7 +4298,7 @@ function _progressHeroVariants(){
       out.push({key:'bw',
         greeting:'Body weight.',
         line1:fmtW(latest),
-        line2:dir+wDisp(Math.abs(diff))+' '+_uW()+' total.',
+        line2:dir+wDisp(Math.abs(diff))+'\u00a0'+_uW()+' total.',   // the number and its unit stay on one line
         line2Class:'accent', body:bwBody});
     }
   }
