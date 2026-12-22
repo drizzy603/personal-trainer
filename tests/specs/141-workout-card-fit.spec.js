@@ -3,12 +3,14 @@
 // action (Log set n; -15s, +30s and Skip; the button on DONE) always stands whole on the card, a number in a stepper is
 // never clipped, and the reader keeps the place on the card over a repaint. Each case is a workout made by taps, on a
 // phone with its clock and home bar: the insets are written into the page's text (WebKit has no override for env()). The
-// screen is a phone's too, three pixels to a point: at one, Chromium on Linux sets every letter on a whole pixel.
+// screen is a phone's too, three pixels to a point, and the letters stand as a phone sets them: headless Chromium on Linux
+// puts each on a whole pixel unless told not to, whatever the screen, and the card's first line came out 5px too long.
 // FP141_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP141_ONLY=<regex> runs
 // some of them; FP141_ENGINE=webkit runs them in Playwright's WebKit: none of these is ever a pass of the spec.
 // FP141_SHOTS=<folder> keeps a picture of every face looked at.
 const ENGINE = process.env.FP141_ENGINE || '';
-if (ENGINE) { const pw = require('playwright'); pw.chromium.launch = (o) => pw[ENGINE].launch(o); }
+const pw = require('playwright'), launch = pw.chromium.launch.bind(pw.chromium);
+pw.chromium.launch = (o) => (ENGINE ? pw[ENGINE].launch(o) : launch({ ...o, args: ['--font-render-hinting=none'] }));
 const { boot, assert, run, SEED } = require('../lib/harness');
 
 const PAGE = process.env.FP141_PAGE ? require('fs').readFileSync(process.env.FP141_PAGE, 'utf8') : null;
@@ -114,7 +116,8 @@ const LOOK = () => {
   c.querySelectorAll('.kt-r-card-top .kt-r-card-meta').forEach((e) => {
     const dots = getComputedStyle(e).textOverflow === 'ellipsis', was = e.style.textOverflow, g = document.createRange();
     e.style.textOverflow = 'clip'; g.selectNodeContents(e);   // WebKit measures a cut text as cut
-    const by = g.getBoundingClientRect().width - e.getBoundingClientRect().width; e.style.textOverflow = was;
+    const need = g.getBoundingClientRect().width, room = e.getBoundingClientRect().width, by = need - room; e.style.textOverflow = was;
+    if (by > 0.1) o.first = ' (' + say(e) + ': ' + need.toFixed(1) + ' in ' + room.toFixed(1) + ', --r-big ' + c.style.getPropertyValue('--r-big') + ', --r-meta ' + c.style.getPropertyValue('--r-meta') + ')';
     o.ell = Math.max(o.ell, by > 0 && dots ? Math.max(1, Math.round(by * 10) / 10) : by > 0.1 ? by : 0);
   });
   const st = c.querySelector('.kt-eng-row'), box = st && [...c.querySelectorAll('*')].find((e) => scrolls(e) && e.contains(st));   // the steppers, before a scroll
@@ -149,7 +152,7 @@ async function look(app, tag, bad, o) {
   if (r.num.length) fail.push('number clipped: ' + r.num.join(', '));
   if (r.side > 1) fail.push('scrolls sideways by ' + r.side);
   if (o.fits && r.more > 1) fail.push('scrolls by ' + r.more);
-  if (!o.small && r.ell > 0.1) fail.push('first line cut by ' + r.ell);
+  if (!o.small && r.ell > 0.1) fail.push('first line cut by ' + r.ell + (r.first || ''));
   if (o.steps && !r.steps) fail.push('the steppers stand off the card');
   if (r.head > 0.5) fail.push('the strip behind the clock lies ' + r.head + 'px over the header');
   if (r.order) fail.push(r.order);
