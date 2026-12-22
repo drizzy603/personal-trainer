@@ -130,7 +130,7 @@ const HOW = web('about.how', 'How the app works', { icon: 'info.circle' });
 const PRIVACY = web('about.privacy', 'Privacy policy', { icon: 'shield' });
 const build = (value, sub) => info('about.build', 'App build', { value, sub, icon: 'arrow.clockwise' });
 const copy = (sub) => web('about.copy', 'Native copy', { sub, icon: 'doc.on.doc' });
-const coach = (value, sub) => web('about.coach', 'Native Coach', Object.assign({ value, icon: 'bubble.left' }, sub ? { sub } : {}));
+const coach = (value, sub) => nav('about.coach', 'Native Coach', 'nativecoach', Object.assign({ value, icon: 'bubble.left' }, sub ? { sub } : {}));
 const bar = (value, sub) => nav('about.bar', 'Native tab bar', 'bar', Object.assign({ value, icon: 'dock.rectangle' }, sub ? { sub } : {}));
 const set = (value) => nav('about.set', 'Native Settings', 'native', { value, icon: 'slider.horizontal.3' });
 const errors = (value) => web('about.errors', 'Error log', { value, icon: 'exclamationmark.triangle' });
@@ -153,7 +153,7 @@ serial('everyday: every group and row of the list', async () => {
     const m = await model(app), b = await stored(app), v = await stamp(app);
     assert(m.v === 1 && m.rev === 7 && m.title === 'Settings' && m.room === 'heavyweight' && m.paper === true && m.dynTypeOn === true && !('route' in m), 'the head of the model');
     assert(m.boot === await ev(app, () => _fpBoot) && m.tokens.color.accent === '#0a43f5', 'its boot and colours');
-    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage bar native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage nativecoach bar native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
     compare('everyday', m.sections, [
       me('Alex', 'Week 6 of 12', 'A'),
       sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, HISTORY, RESTORE, LIBRARY]),
@@ -209,6 +209,17 @@ const BARNOTE = note('bar.note', 'The iPhone’s own tab bar under Log, Progress
 const BARRETRY = act('bar.retry', 'Try the native tab bar again', { sub: 'Back from the next launch', tone: 'accent' });
 const barMain = (rows, sub) => main('bar', rows.concat([BARNOTE, check('bar', sub || 'Not checked yet')]));
 const BARPAGE = [barMain([flip('bar.switch', 'Native tab bar', true)]), safety('bar')];
+const COACH_ON = flip('nativecoach.switch', 'Native Coach', true), COACH_OFF = flip('nativecoach.switch', 'Native Coach', false, { sub: 'Off on this iPhone · the app shows its web Coach' });
+const coachNow = (title, sub) => sect('nativecoach.now', '', [info('nativecoach.state', title, sub ? { sub } : {})]);
+const COACHNOTE = note('nativecoach.note', 'The Coach tab drawn by the iPhone: its home, the connect screen and the chat. The app keeps the conversation either way.');
+const COACHRETRY = act('nativecoach.retry', 'Try the native Coach again', { sub: 'Back from the next launch', tone: 'accent' });
+const typing = (value, sub) => info('nativecoach.typing', 'Typing replies', Object.assign({ value }, sub ? { sub } : {}));
+const TYPES = [typing('On'), note('nativecoach.typing.note', 'Replies type out as the Coach writes them.')];
+const NO_TYPES = [typing('Off'), note('nativecoach.typing.note', 'Typing replies need the native Coach.')];
+const TYPERETRY = act('nativecoach.typing.retry', 'Try typing replies again', { sub: 'Back from the next launch', tone: 'accent' });
+const coachPage = (now, first, types, sub, safe) => [].concat(now ? [now] : [], [main('nativecoach', first.concat([COACHNOTE]))],
+  [sect('nativecoach.more', '', (types || []).concat(sub === null ? [] : [check('nativecoach', sub || 'Not checked yet')]))], [safe || safety('nativecoach')]);
+const COACHPAGE = coachPage(null, [COACH_ON], TYPES);
 const schedulePage = (values) => [main('schedule', DAYS.map((d, i) => nav('schedule.' + d[0], d[1], 'day.' + d[0], { value: values[i] }))
   .concat([note('schedule.note', 'Tap a day, then pick what it holds. Changes apply to every week without its own cadence.')]))];
 function pagesAre(what, m, want) {
@@ -233,6 +244,7 @@ serial('everyday: every page behind the list', async () => {
       theme: ['Theme', themePage('heavyweight')],
       tabs: ['Log tabs', tabsPage(['run', 'body'])],
       storage: ['Storage', storagePage(b)],
+      nativecoach: ['Native Coach', COACHPAGE],
       bar: ['Native tab bar', BARPAGE],
       native: ['Native Settings', nativePage(true)],
     });
@@ -252,7 +264,7 @@ serial('empty: no programme, no key, no name, nothing backed up; with a kept pro
       sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Checking for new content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
       FOOT,
     ]);
-    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage bar native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage nativecoach bar native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
     pagesAre('empty', m, { name: ['Your name', NAMEPAGE('')], tabs: ['Log tabs', tabsPage(['run', 'body'])] });
   };
   await withState('empty', (app) => want(app, [routines('Not set'), NEW, LIBRARY]));
@@ -511,6 +523,68 @@ serial('Native tab bar, its acts: the switch both ways, Try again, the check; bu
   });
 });
 
+serial('Native Coach, its page: how it stands and why, the switch, Try again, typing replies and each reason they are off, the counters', async () => {
+  const at = noonOf(D(-2)), WHEN = SHORT(D(-2)) + ', 12:00 PM';
+  const pieces = (x, o) => Object.assign({ v: 1, root: 'tabs', switches: { tabs: true }, verdicts: [], counters: {}, features: [{ name: 'stream', on: true, canReset: false }],
+    screens: Object.assign({ coach: { on: true, live: true }, coachHome: { on: true, live: true }, tabs: { on: true, live: true } }, x) }, o);
+  const types = (f) => pieces({}, { features: [Object.assign({ name: 'stream', on: false, canReset: false }, f)] });
+  await withState('everyday', async (app) => {
+    const bad = [], C = [
+      ['no status', null, coachPage(null, [COACH_ON], null, 'Reading the switches…', unread('nativecoach'))],
+      ['on', pieces({}), COACHPAGE],
+      ['a status that names no stream', pieces({}, { features: undefined }), coachPage(null, [COACH_ON], [])],
+      ['iOS 17', types({ why: 'os', canReset: true }), coachPage(null, [COACH_ON], [typing('Off', 'Off: needs iOS 18 or later')])],
+      ['typing by the policy file', types({ why: 'policy' }), coachPage(null, [COACH_ON], [typing('Off', 'Off by the policy file')])],
+      ['typing after a crash', types({ why: 'crashes', canReset: true }), coachPage(null, [COACH_ON], [typing('Off', 'Off: the app closed while a reply was typing out'), TYPERETRY])],
+      ['typing not there', types({ why: 'unavailable' }), coachPage(null, [COACH_ON], [typing('Off')])],
+      ['odd', { v: 1, screens: 'x', counters: 7, features: 'x', policy: 3 }, coachPage(null, [COACH_ON], [])],
+    ];
+    for (const [what, status, want] of C) { const got = await under(app, status, 'nativecoach'); try { compare('coach, ' + what, got, want); } catch (e) { bad.push(e.message); } }
+    const latched = await ev(app, () => { _fpStream.latch = 'bad'; const r = _settingsModel(1).pages.find((p) => p.id === 'nativecoach').sections[1].rows; _fpStream.latch = null; return r; });
+    if (!same(latched.slice(0, 1), [typing('Off', 'Off for now: replies come in one piece')])) bad.push('latched: ' + show(latched));
+    assert(!bad.length, bad.join('\n  '));
+  });
+  // off: a shell that offers the bar alone
+  const flag = { v: 1, min: 1, shell: '65', binary: ['coach', 'coachHome', 'settings', 'tabs'], screens: ['settings', 'tabs'], features: ['stream'], settings: { kinds: ['action', 'choice', 'info', 'log', 'nav', 'note', 'secret', 'text', 'toggle', 'web'] }, tabs: { bar: { h: 83, safe: 34 }, selected: 'log' } };
+  await withState('everyday', async (app) => {
+    const bad = [], C = [
+      ['a crash', pieces({ coachHome: { on: false, off: 'crash', at, canReset: true } }, { verdicts: [{}], counters: { markers: { launch: 1, total: 1, last: at } } }),
+        coachPage(coachNow('Off: the app closed with it open', 'The app closed while the native Coach was open (found ' + WHEN + '), so this version of the app shows its web Coach. Nothing was lost.'), [COACH_ON, COACHRETRY], NO_TYPES, '',
+          safety('nativecoach', { marks: '1 this launch · 1 in all · 1 verdict held', marksSub: 'Last: ' + WHEN }))],
+      ['no hello', pieces({ coach: { on: false, off: 'breaker', trip: 'no-hello', canReset: true } }), coachPage(coachNow('Paused: no hello', 'The page didn’t check in with the native Coach in time, so this version shows the web Coach.'), [COACH_ON, COACHRETRY], NO_TYPES)],
+      ['the policy file', pieces({ coachHome: { on: false, off: 'policy' } }), coachPage(coachNow('Off by the policy file', 'The app’s remote switch has the native Coach off for now. It comes back by itself when the switch does.'), [COACH_ON], NO_TYPES)],
+      ['back at the next launch', pieces({}, {}), coachPage(coachNow('Back from the next launch', 'The native Coach is on again from the next time the app starts.'), [COACH_ON], NO_TYPES)],
+    ];
+    for (const [what, status, want] of C) { const got = await under(app, status, 'nativecoach'); try { compare('coach, ' + what, got, want); } catch (e) { bad.push(e.message); } }
+    assert(!bad.length, bad.join('\n  '));
+  }, { shell: flag });
+  await withState('coach-off', async (app) => { pagesAre('coach-off', await model(app), { nativecoach: ['Native Coach', coachPage(null, [COACH_OFF], NO_TYPES)] }); });
+  await withState('everyday', async (app) => {   // a shell without the bar's own switch: no check, as the sheet
+    const r = await ev(app, () => { delete Capacitor.Plugins.TrovoShell.setSwitch; return _settingsModel(1).pages.filter((p) => p.id === 'nativecoach' || p.id === 'bar'); });
+    assert(r.length === 1, 'no page for the bar'); compare('no setSwitch', JSON.parse(JSON.stringify(r[0].sections)), coachPage(null, [COACH_ON], TYPES, null));
+  });
+});
+
+serial('Native Coach, its acts: Try again resets both pieces, typing replies one, each busy until the shell has answered', async () => {
+  await withState('everyday', async (app) => {
+    await ev(app, () => {
+      window.__calls = []; const P = Capacitor.Plugins.TrovoShell, S = { v: 1, root: 'tabs', switches: { tabs: true }, screens: { tabs: { on: true, live: true }, coach: { canReset: true }, coachHome: { canReset: true } }, counters: {}, features: [{ name: 'stream', on: false, why: 'crashes', canReset: true }] };
+      P.reset = (a) => { __calls.push(a.screen); return new Promise((r, x) => { window.__answer = () => r(Object.assign({}, S)); window.__refuse = () => x(new Error('no luck')); }); };
+      _fpChat.st = S; _fpChat.at = Date.now();
+    });
+    const busy = (id) => ev(app, (id) => _setRow(_settingsModel(1), id).busy === true, id), calls = () => ev(app, () => __calls.splice(0).join());
+    const answer = async (f) => { await ev(app, (f) => window[f](), f); await beat(app, 20); };
+    assert((await act1(app, 'nativecoach.retry')).ok && (await act1(app, 'nativecoach.retry')).error === 'busy', 'taken once'); await beat(app);
+    assert(await calls() === 'coachHome' && await busy('nativecoach.retry'), 'its home first'); await answer('__answer');
+    assert(await calls() === 'coach' && await busy('nativecoach.retry') && !(await said(app)).length, 'then the chat, still busy'); await answer('__answer'); await idle(app);
+    assert(same(await said(app), [['The native Coach is back from the next launch', '']]), 'said');
+    await act1(app, 'nativecoach.typing.retry'); await beat(app); assert(await calls() === 'stream' && await busy('nativecoach.typing.retry'), 'typing replies'); await answer('__answer'); await idle(app);
+    assert(same(await said(app), [['Typing replies are back from the next launch', '']]), 'said');
+    await act1(app, 'nativecoach.typing.retry'); await beat(app); await answer('__refuse'); await idle(app);
+    assert(same(await said(app), [['Couldn’t turn it back on — no luck', 'err']]), 'refused');
+  });
+});
+
 serial('native Settings switched off, and a binary without it', async () => {
   await withState('settings-off', async (app) => {
     const m = await model(app);
@@ -663,6 +737,10 @@ const PLACE = [
   [/^openNativeTabsSheet\(\)$/, () => ['about.bar']],
   [/^openErrorLogSheet\(\)$/, () => ['about.errors']],
   // the sheets behind those rows: 'bar: ' is the Native tab bar's
+  [/^nativecoach: toggleNativeChat\(\)$/, () => ['nativecoach.switch']],
+  [/^nativecoach: _fpPolicyCheck\(\)$/, () => ['nativecoach.check']],
+  [/^nativecoach: row Typing replies$/, () => ['nativecoach.typing']],
+  [/^nativecoach: = (.+)$/, (m) => ['nativecoach.' + STATS[m[1]]]],
   [/^bar: toggleNativeTabs\(\)$/, () => ['bar.switch']],
   [/^bar: _fpTabsRetry\(\)$/, () => ['bar.retry']],
   [/^bar: _fpPolicyCheck\(\)$/, () => ['bar.check']],
@@ -675,6 +753,7 @@ const ADDED = ['about.set', 'native.switch'];   // the piece's own row and switc
 const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.',
   'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
   'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null,
+  'nativecoach.note': 'The Coach tab drawn by the iPhone: its home, the connect screen and the chat. The app keeps the conversation either way', 'nativecoach.typing.note': 'eplies type out as the coach writes them',
   'bar.note': 'The iPhone’s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.' };
 // In the page: every handler on the web Settings, each day's editor, the Log tabs and Theme sheets, with what is marked.
 function walkWeb() {
@@ -715,9 +794,10 @@ function walkWeb() {
   const sheet = [...document.querySelectorAll('.kt-sheet-overlay')].find((x) => !sheets.has(x));
   sheet.querySelectorAll('[onclick*="applyTheme"]').forEach((el) => out.push([el.getAttribute('onclick'), currentTheme === /'(\w+)'/.exec(el.getAttribute('onclick'))[1]])); sheet.remove();
   // the sheets that are pages of their own: every button in them, and every line of figures
-  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay']].forEach(([p, f, id]) => {
+  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay'], ['nativecoach', 'openNativeChatSheet', 'fpChatOverlay']].forEach(([p, f, id]) => {
     window[f](); const el = document.getElementById(id); if (!el) return;
     el.querySelectorAll('.kt-sheet [onclick]').forEach((b) => { if (!b.classList.contains('kt-sheet-x')) out.push([p + ': ' + b.getAttribute('onclick'), false]); });
+    el.querySelectorAll('.settings-row:not([onclick])').forEach((b) => out.push([p + ': row ' + b.querySelector('.settings-row-title').textContent, false]));
     el.querySelectorAll('div[style*="space-between"][style*="border-top"]').forEach((l) => out.push([p + ': = ' + l.firstChild.firstChild.textContent, false]));
     words.push(el.textContent); el.remove();
   });
@@ -841,6 +921,9 @@ const ACTS = [
   { id: 'day.mon.name.push', value: 'Push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); const i = document.getElementById('kt-dayname-input'); i.value = 'Push'; i.dispatchEvent(new Event('change')); }), says: [], some: ['kt_routine'] },
   { id: 'day.tue.name.legs2', value: 'Golf', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'Golf'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — that is a sport', 'err']], keys: {} },
   { id: 'day.tue.name.legs2', value: 'chest + back', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'chest + back'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — another day is already called that', 'err']], keys: {} },
+  { id: 'nativecoach.switch', value: 'off', state: 'everyday', web: (app) => ev(app, () => { openNativeChatSheet(); document.getElementById('fp-chat-switch').click(); }), says: [['Native Coach off', '']], keys: { kt_native_off: '1' } },
+  { id: 'nativecoach.switch', value: 'on', state: 'coach-off', web: (app) => ev(app, () => { openNativeChatSheet(); document.getElementById('fp-chat-switch').click(); }), says: [['Native Coach on', '']], keys: { kt_native_off: null } },
+  { id: 'nativecoach.check', state: 'everyday', web: (app) => ev(app, () => { openNativeChatSheet(); document.getElementById('fp-policy-check').click(); }), says: [], keys: {} },
   { id: 'bar.switch', value: 'off', state: 'everyday', web: (app) => ev(app, () => { openNativeTabsSheet(); document.getElementById('fp-tabs-switch').click(); }), says: [['Native tab bar off', '']], keys: {} },
   { id: 'bar.check', state: 'everyday', web: (app) => ev(app, () => { openNativeTabsSheet(); document.getElementById('fp-policy-check').click(); }), says: [], keys: {} },
   { id: 'day.mon.autoname.push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); document.querySelector('.kt-sched-editor [onclick^="setDayName"]').click(); }), says: [], some: ['kt_routine'] },
@@ -893,7 +976,7 @@ for (let i = 0; i < ACTS.length; i++) {
 serial('an equal value: ok, and nothing written, said or drawn, no undo point', async () => {
   await withState('schedule', async (app) => {
     const same0 = [['name.first', ' Mary Ann '], ['workout.weight', 'lb'], ['workout.distance', 'km'], ['workout.textsize', 'on'], ['workout.reminder', 'off'], ['rest.pick', '90'], ['theme.pick', 'heavyweight'],
-      ['tabs.golf', 'off'], ['tabs.run', 'on'], ['day.mon.pick', 'Push'], ['day.mon.name.push', 'Chest + Back'], ['day.tue.name.legs2', ''], ['day.tue.name.legs2', 'Legs B'], ['day.wed.name.arms', 'arms'], ['native.switch', 'on']];
+      ['tabs.golf', 'off'], ['tabs.run', 'on'], ['day.mon.pick', 'Push'], ['day.mon.name.push', 'Chest + Back'], ['day.tue.name.legs2', ''], ['day.tue.name.legs2', 'Legs B'], ['day.wed.name.arms', 'arms'], ['native.switch', 'on'], ['bar.switch', 'on'], ['nativecoach.switch', 'on']];
     const was = await keep(app);
     await ev(app, () => { window.__drawn = 0; const r = window.render; window.render = function () { __drawn++; return r.apply(this, arguments); }; });
     for (const [id, v] of same0) {
@@ -1183,7 +1266,7 @@ serial('the switch of native Settings: this iPhone only, at once', async () => {
 
 serial('a visit: each web row opens the screen it opens today', async () => {
   const OPENS = [['programme.routines', 'openRoutines()'], ['programme.history', 'openRoutineArchiveModal()'], ['programme.library', 'openExLib()'], ['coach.profile', 'openProfileSheet()'], ['data.health', 'openHealthSettings()'], ['about.how', 'openWorkflow()'],
-    ['about.privacy', 'openPrivacy()'], ['about.copy', 'openStorageSheet()'], ['about.coach', 'openNativeChatSheet()'], ['about.errors', 'openErrorLogSheet()']];
+    ['about.privacy', 'openPrivacy()'], ['about.copy', 'openStorageSheet()'], ['about.errors', 'openErrorLogSheet()']];
   // what stands over the page now: the sheets by id, else How it works or the privacy page
   const over = (app) => ev(app, () => {
     const up = [...document.body.children].filter((e) => e.id && /overlay|modal|sheet/i.test(e.id + ' ' + e.className) && getComputedStyle(e).display !== 'none').map((e) => e.id);

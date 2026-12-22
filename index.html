@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-101"/>
+<meta name="build" content="20261222-102"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -22988,7 +22988,7 @@ function _setAbout(){
   if(_setTry(_fpStorePlug, null)) out.push(_setLine('about.copy', 'web', 'Native copy', {sub:_setTry(function(){ return _fpStoreLine(_fpStore.st); }, ''), icon:'doc.on.doc'}));
   if(_setTry(_fpChatOffered, false)){
     s=_setTry(_fpChatState, {line:'', pill:'Off'});
-    out.push(_setLine('about.coach', 'web', 'Native Coach', {sub:(s.pill==='On' || _fpDeviceOff()) ? '' : s.line, value:s.pill, icon:'bubble.left'}));
+    out.push(_setLine('about.coach', 'nav', 'Native Coach', {sub:(s.pill==='On' || _fpDeviceOff()) ? '' : s.line, value:s.pill, icon:'bubble.left', page:'nativecoach'}));
   }
   if(_setTry(_fpTabsAboutOffered, false)){
     s=_setTry(_fpTabsState, {line:'', pill:'Off'});
@@ -23030,22 +23030,39 @@ function _setDay(dow, entry, types){
 // ── The pages of the sheets behind About ──
 // How a native piece stands, where its switch does not say it all: never while it is on, nor when the owner switched it off.
 function _setNow(page, s, own){ return s.pill==='On' || own || !s.line ? null : _setSect(page+'.now', '', [_setLine(page+'.state', 'info', s.line, {sub:s.note})]); }
+// A page: its sections, but those with nothing in them.
+function _setPageOf(id, title, secs){ return {id:id, title:title, sections:secs.filter(function(s){ return s && s.rows.length; })}; }
 function _setCheck(page){ return _setLine(page+'.check', 'action', 'Check the switches now', {sub:_fpPolicySub(), tone:'accent'}); }
 function _setSafety(page){
   var st=_fpChat.st, id=page+'.safety';
   return _setSect(id, 'Safety', st ? _fpSafetyRows(st).map(function(r){ return _setLine(id+'.'+r[0], 'info', r[1], {value:r[2], sub:r[3]}); })
     : [_setNote(id+'.wait', _FP_COUNTERS_WAIT)]);
 }
+function _setCoachPage(){
+  var s=_fpChatState(), on=!_fpDeviceOff(), t=_fpStreamState();
+  return _setPageOf('nativecoach', 'Native Coach', [
+    _setNow('nativecoach', s, !on),
+    _setSect('nativecoach.main', '', [
+      _setLine('nativecoach.switch', 'toggle', 'Native Coach', {on:on, sub:on ? '' : 'Off on this iPhone \u00b7 the app shows its web Coach'}),
+      _fpCoachCanReset() ? _setLine('nativecoach.retry', 'action', 'Try the native Coach again', {sub:'Back from the next launch', tone:'accent'}) : null,
+      _setNote('nativecoach.note', 'The Coach tab drawn by the iPhone: its home, the connect screen and the chat. The app keeps the conversation either way.')]),
+    _setSect('nativecoach.more', '', [
+      t ? _setLine('nativecoach.typing', 'info', 'Typing replies', {value:t.on ? 'On' : 'Off', sub:t.on || t.coach || t.line==='Off' ? '' : t.line}) : null,
+      t && t.reset ? _setLine('nativecoach.typing.retry', 'action', 'Try typing replies again', {sub:'Back from the next launch', tone:'accent'}) : null,
+      t && (t.on || t.coach) ? _setNote('nativecoach.typing.note', t.on ? 'Replies type out as the Coach writes them.' : 'Typing replies need the native Coach.') : null,
+      _fpTabsAboutOffered() ? _setCheck('nativecoach') : null]),
+    _setSafety('nativecoach')]);
+}
 function _setBarPage(){
   var s=_fpTabsState(), on=_setOn('bar.switch', !_fpTabsOff()), st=_fpChat.st, t=(st && st.screens && st.screens.tabs) || null;
-  return {id:'bar', title:'Native tab bar', sections:[
+  return _setPageOf('bar', 'Native tab bar', [
     _setNow('bar', s, s.device),
     _setSect('bar.main', '', [
       s.os ? null : _setLine('bar.switch', 'toggle', 'Native tab bar', {on:on, sub:on ? '' : 'Off on this iPhone \u00b7 on again from the next launch'}),
       !s.os && t && t.canReset ? _setLine('bar.retry', 'action', 'Try the native tab bar again', {sub:'Back from the next launch', tone:'accent'}) : null,
       _setNote('bar.note', _FP_TABS_ABOUT),
       _setCheck('bar')]),
-    _setSafety('bar')].filter(Boolean)};
+    _setSafety('bar')]);
 }
 function _setPages(cr, bytes){
   var out=[{id:'name', title:'Your name', sections:[_setSect('name.main', '', [
@@ -23073,6 +23090,7 @@ function _setPages(cr, bytes){
     _setLine('storage.chat', 'info', 'Chat', {value:_fmtMB(bytes.chat)}),
     _setLine('storage.cache', 'info', 'Page cache', {value:_fmtMB(bytes.cache)}),
     _setNote('storage.note', _fmtMB(bytes.total)+' of about 5 MB on this phone.'+(bytes.total>_SET_FULL ? '\n'+_SET_NEAR : ''))])]});
+  if(_setTry(_fpChatOffered, false)) out.push(_setCoachPage());
   if(_setTry(_fpTabsAboutOffered, false)) out.push(_setBarPage());
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
     _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
@@ -23150,7 +23168,7 @@ function _setPage(path){
 }
 // A page that has just come up reads again what its sheet reads as it opens; the answer sends the model by itself.
 function _setOpened(page){
-  if(page==='bar') _fpChatRefresh(true);
+  if(page==='bar' || page==='nativecoach') _fpChatRefresh(true);
 }
 // ── What a tap does ──
 // The rows that ask first. The shell shows one question at a time and a second takes the first's place without a word to
@@ -23193,6 +23211,10 @@ function _setDo(id, v){
     case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
     case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
     case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+    case 'nativecoach.switch': return {same:function(){ return !_fpDeviceOff()===(v==='on'); }, run:function(){ toggleNativeChat(); }};
+    case 'nativecoach.retry': return {waits:1, run:function(){ return _fpChatRetry(); }};
+    case 'nativecoach.typing.retry': return {waits:1, run:function(){ return _fpStreamRetry(); }};
+    case 'nativecoach.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
     case 'bar.switch': return {waits:1, same:function(){ return !!_fpChat.st && !_fpTabsOff()===(v==='on'); }, run:function(){ return toggleNativeTabs(v==='on'); }};
     case 'bar.retry': return {waits:1, run:function(){ return _fpTabsRetry(); }};
     case 'bar.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
@@ -27543,8 +27565,8 @@ function closeNativeChatSheet(){ var el=document.getElementById('fpChatOverlay')
 // again" resets both pieces the row covers (_fpCoachRetry).
 function _fpChatRetry(){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
-  if(_fpBinary('coachHome')){ _fpCoachRetry(P); return; }
-  try{ Promise.resolve(P.reset({screen:'coach'})).then(function(st){
+  if(_fpBinary('coachHome')) return _fpCoachRetry(P);
+  try{ return Promise.resolve(P.reset({screen:'coach'})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
     showToast('The native chat is back from the next launch');
     _fpChatPaint();
@@ -27632,16 +27654,19 @@ function _fpSwitchPill(on){
 // The Native Coach sheet under a 61 binary: its state, the switch (#fp-chat-switch, kt_native_off: both ways at once),
 // "Try the native Coach again" (#fp-chat-retry) while either piece holds a verdict, a trip or a decline, "Check the
 // switches now" where the Native tab bar row shows, and the shell-wide counters.
+function _fpCoachCanReset(){
+  var st=_fpChat.st, x=(st && st.screens) || {};
+  return !_fpDeviceOff() && !!((x.coachHome && x.coachHome.canReset) || (x.coach && x.coach.canReset));
+}
 function _fpCoachSheetHTML(){
-  var st=_fpChat.st, s=_fpChatState(), x=(st && st.screens) || {}, off=_fpDeviceOff();
-  var retry=!off && ((x.coachHome && x.coachHome.canReset) || (x.coach && x.coach.canReset));
+  var s=_fpChatState(), off=_fpDeviceOff();
   var out=_fpStateCard('NATIVE COACH', 'fpChatHead', s)+'<div style="height:10px;"></div>'+
     '<div class="settings-row" id="fp-chat-switch" onclick="toggleNativeChat()">'+
       '<div class="settings-row-body"><div class="settings-row-title">Native Coach</div><div class="settings-row-sub">'+
         (off ? 'Off on this iPhone \u00b7 the app shows its web Coach' : 'Uses the iPhone\u2019s own Coach screens whenever it can')+'</div></div>'+
       _fpSwitchPill(!off)+
     '</div>'+
-    (retry ?
+    (_fpCoachCanReset() ?
     '<div class="settings-row" id="fp-chat-retry" onclick="_fpChatRetry()">'+
       '<div class="settings-row-body"><div class="settings-row-title">Try the native Coach again</div><div class="settings-row-sub">Back from the next launch</div></div>'+
       '<span class="settings-row-chev">\u203a</span>'+
@@ -27669,7 +27694,7 @@ function _fpStreamState(){
   if(x.on!==true && x.why==='os') return {line:'Off: needs iOS 18 or later', on:false, reset:false};
   if(!FP_STREAM) return off('Off: this version of the page doesn\u2019t use it');
   if(_fpStream.latch) return off('Off for now: replies come in one piece');
-  if(_fpChatState().pill!=='On') return off('Off: the native Coach is off');
+  if(_fpChatState().pill!=='On'){ var c=off('Off: the native Coach is off'); c.coach=true; return c; }
   if(x.on!==true) return off(x.why==='policy' ? 'Off by the policy file' : x.why==='crashes' ? 'Off: the app closed while a reply was typing out' : 'Off');
   if(!_fpStreamOn()) return off('Back from the next launch');
   return {line:'On \u00b7 replies type out as the coach writes them', on:true, reset:false};
@@ -27691,7 +27716,7 @@ function _fpStreamRowsHTML(){
 }
 function _fpStreamRetry(){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
-  try{ Promise.resolve(P.reset({screen:'stream'})).then(function(st){
+  try{ return Promise.resolve(P.reset({screen:'stream'})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
     showToast('Typing replies are back from the next launch');
     _fpChatPaint();
@@ -27727,7 +27752,7 @@ function _fpCoachRetry(P){
     try{ return Promise.resolve(P.reset({screen:s})).then(take, function(e){ if(!fail) fail=e || new Error('try again'); }); }
     catch(e){ if(!fail) fail=e; return Promise.resolve(); }
   };
-  one('coachHome').then(function(){ return one('coach'); }).then(function(){
+  return one('coachHome').then(function(){ return one('coach'); }).then(function(){
     if(fail) showToast('Couldn\u2019t turn it back on \u2014 '+((fail && fail.message) || 'try again'), 'err');
     else showToast('The native Coach is back from the next launch');
     _fpChatPaint();

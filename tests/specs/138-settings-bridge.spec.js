@@ -355,7 +355,7 @@ serial('every row that opens a web screen over native Settings: the page is see-
       }
     } finally { await app.close(); }
   }
-  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.copy', 'about.coach', 'about.errors'];
+  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.copy', 'about.errors'];
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
@@ -603,7 +603,7 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   });
   await dev('settings', {});
   await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
-  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'bar']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'bar', 'nativecoach']) await dev('settings/' + p, { route: { path: [p], at: '' } });
   await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
@@ -616,7 +616,7 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
 const PAGE = `window.__page = (id) => { const l = __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings'), m = JSON.parse(l[l.length - 1][1].json), p = m.pages.find((x) => x.id === id);
     const o = {}; if (p) p.sections.forEach((s) => s.rows.forEach((r) => { o[r.id] = [!!r.busy, r.on, r.sub || r.text || '', r.value || '']; })); return p ? o : null; };
   window.__say = (n, a) => FPScreens.call(n, a);`;
-serial('the Native tab bar\'s page: opening it reads the shell again, once, and the answer goes by itself when it comes; the check shows Checking… until its answer; the switch off gives the ordinary page and leaves nothing busy', async () => {
+serial('the Native tab bar\'s page, and the Native Coach\'s: opening it reads the shell again, once, and the answer goes by itself when it comes; the check shows Checking… until its answer; the switch off gives the ordinary page and leaves nothing busy', async () => {
   const app = await onSettings('everyday', { init: PAGE });
   try {
     const r = await ev(app, async () => {
@@ -628,13 +628,14 @@ serial('the Native tab bar\'s page: opening it reads the shell again, once, and 
       out.again = await __say('settings.page', { path: ['bar'] }); await __w(60); out.askedAgain = asked.length;
       out.act = await __say('settings.act', { id: 'bar.check' }); await __w(60); out.checking = __page('bar')['bar.check'].slice(0, 3); out.asked2 = asked.splice(0);
       give({ policy: { at: Date.now(), result: 'unchanged' } }); await __w(80); out.checked = __page('bar')['bar.check'].slice(0, 3);
+      out.coach = await __say('settings.page', { path: ['nativecoach'] }); await __w(60); out.asked3 = asked.splice(0); give({ features: [{ name: 'stream', on: false, why: 'policy' }] }); await __w(80); out.typing = __page('nativecoach')['nativecoach.typing'].slice(2);
       P.status = was;
       out.off = await __say('settings.act', { id: 'bar.switch', value: 'off' }); await __w(200);
       out.gone = [_fp.tabs.mode, __web(), Object.keys(_setBusy).length, /fp-under/.test(document.documentElement.className), getComputedStyle(document.querySelector('#screen .settings-group')).visibility];
       return out;
     });
     assert(J(r) === J({ page: { ok: true }, asked: [null], before: '0 this launch · 0 in all', trips: '4 this launch · 9 in all', models: 1, again: { ok: true }, askedAgain: 0,
-      act: { ok: true }, checking: [true, null, 'Checking…'], asked2: [{ refresh: true }], checked: [false, null, 'Checked just now'], off: { ok: true }, gone: [false, true, 0, false, 'visible'] }), J(r));
+      act: { ok: true }, checking: [true, null, 'Checking…'], asked2: [{ refresh: true }], checked: [false, null, 'Checked just now'], coach: { ok: true }, asked3: [null], typing: ['Off by the policy file', 'Off'], off: { ok: true }, gone: [false, true, 0, false, 'visible'] }), J(r));
   } finally { await app.close(); }
 });
 
