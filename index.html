@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-95"/>
+<meta name="build" content="20261222-101"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -22851,6 +22851,9 @@ function _tabsModel(rev){
 // An act (_setAct, _setOpen, _setKey, _setRestore) checks against the model as it stands now, answers, does its work on
 // the next task through the very function the web row calls, and then sends the model whatever happened, so a control
 // the page refused goes back. A value equal to the stored one writes nothing: no toast, no undo point.
+// The sheets About, Programme history and Apple Health open in the web Settings are pages here: the same words, buttons
+// and rules through the same functions. What such a page reads or lists that is long goes in only while it is open
+// (_setIsOpen), and what it needs to ask for is asked for as it opens (_setOpened).
 var _SET_KINDS=['action','choice','info','log','nav','note','secret','text','toggle','web'];
 var _SET_DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 var _SET_REST=[60,90,120,180,240,300];
@@ -22858,6 +22861,7 @@ var _UNITS_NOTE='Your log stays in lb and km underneath. Going from kg to lb als
 var _setBusy={};                  // rows at work, by id: {ask: a question is open, on: the value a switch was asked for, row: the line kept meanwhile}
 var _setRoute=null, _setRouteN=0; // the place the page asks the iPhone to show, until it says where it stands
 var _setPath=[];                  // the pages open on the iPhone's Settings, as it last said
+function _setIsOpen(page){ return _setPath.indexOf(page)>=0; }
 function _setTry(fn, d){ try{ var v=fn(); return v===undefined ? d : v; }catch(e){ return d; } }
 function _setGet(k){ return _setTry(function(){ return localStorage.getItem(k); }, null); }
 // A row: its fields that have a value (an unset one is left out; a text field's value always goes, empty too).
@@ -22872,6 +22876,8 @@ function _setLine(id, kind, title, o){
   return r;
 }
 function _setNote(id, text, o){ o=o||{}; o.text=text; return _setLine(id, 'note', '', o); }
+// A switch while its row is at work shows what was asked for, not what is stored.
+function _setOn(id, stored){ var b=_setBusy[id]; return b && typeof b.on==='boolean' ? b.on : !!stored; }
 function _setSect(id, head, rows){ var s={id:id}; if(head) s.head=head; s.rows=rows.filter(Boolean); return s; }
 // "1 min 30 s": the rest length in words.
 function _restWords(s){ s=Math.max(0, parseInt(s,10)||0); var m=Math.floor(s/60), r=s%60; return (m ? m+' min' : '')+(m && r ? ' ' : '')+(r || !m ? r+' s' : ''); }
@@ -22986,7 +22992,7 @@ function _setAbout(){
   }
   if(_setTry(_fpTabsAboutOffered, false)){
     s=_setTry(_fpTabsState, {line:'', pill:'Off'});
-    out.push(_setLine('about.bar', 'web', 'Native tab bar', {sub:(s.pill==='On' || s.device) ? '' : s.line, value:s.pill, icon:'dock.rectangle'}));
+    out.push(_setLine('about.bar', 'nav', 'Native tab bar', {sub:(s.pill==='On' || s.device) ? '' : s.line, value:s.pill, icon:'dock.rectangle', page:'bar'}));
   }
   if(_fpBinary('settings')) out.push(_setLine('about.set', 'nav', 'Native Settings', {value:_fpSettingsOff() ? 'Off' : 'On', icon:'slider.horizontal.3', page:'native'}));
   var log=_setTry(function(){ return JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }, []), n=Array.isArray(log) ? log.length : 0;
@@ -23021,6 +23027,26 @@ function _setDay(dow, entry, types){
   }
   return {id:d, title:_SET_DAYS[dow], sections:secs};
 }
+// ── The pages of the sheets behind About ──
+// How a native piece stands, where its switch does not say it all: never while it is on, nor when the owner switched it off.
+function _setNow(page, s, own){ return s.pill==='On' || own || !s.line ? null : _setSect(page+'.now', '', [_setLine(page+'.state', 'info', s.line, {sub:s.note})]); }
+function _setCheck(page){ return _setLine(page+'.check', 'action', 'Check the switches now', {sub:_fpPolicySub(), tone:'accent'}); }
+function _setSafety(page){
+  var st=_fpChat.st, id=page+'.safety';
+  return _setSect(id, 'Safety', st ? _fpSafetyRows(st).map(function(r){ return _setLine(id+'.'+r[0], 'info', r[1], {value:r[2], sub:r[3]}); })
+    : [_setNote(id+'.wait', _FP_COUNTERS_WAIT)]);
+}
+function _setBarPage(){
+  var s=_fpTabsState(), on=_setOn('bar.switch', !_fpTabsOff()), st=_fpChat.st, t=(st && st.screens && st.screens.tabs) || null;
+  return {id:'bar', title:'Native tab bar', sections:[
+    _setNow('bar', s, s.device),
+    _setSect('bar.main', '', [
+      s.os ? null : _setLine('bar.switch', 'toggle', 'Native tab bar', {on:on, sub:on ? '' : 'Off on this iPhone \u00b7 on again from the next launch'}),
+      !s.os && t && t.canReset ? _setLine('bar.retry', 'action', 'Try the native tab bar again', {sub:'Back from the next launch', tone:'accent'}) : null,
+      _setNote('bar.note', _FP_TABS_ABOUT),
+      _setCheck('bar')]),
+    _setSafety('bar')].filter(Boolean)};
+}
 function _setPages(cr, bytes){
   var out=[{id:'name', title:'Your name', sections:[_setSect('name.main', '', [
     _setLine('name.first', 'text', '', {spoken:'First name', value:(_setGet('kt_user_name')||'').trim(), placeholder:'First name', max:32})])]}];
@@ -23047,6 +23073,7 @@ function _setPages(cr, bytes){
     _setLine('storage.chat', 'info', 'Chat', {value:_fmtMB(bytes.chat)}),
     _setLine('storage.cache', 'info', 'Page cache', {value:_fmtMB(bytes.cache)}),
     _setNote('storage.note', _fmtMB(bytes.total)+' of about 5 MB on this phone.'+(bytes.total>_SET_FULL ? '\n'+_SET_NEAR : ''))])]});
+  if(_setTry(_fpTabsAboutOffered, false)) out.push(_setBarPage());
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
     _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
     _setNote('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])]});
@@ -23116,15 +23143,22 @@ function _setPage(path){
   if(!_fp.shown.settings) return _setNo('off');
   var has={}; _settingsModel(0).pages.forEach(function(p){ has[p.id]=1; });
   if(!path.every(function(p){ return has[p]===1; })) return _setNo('stale');
+  var fresh=path.filter(function(p){ return !_setIsOpen(p); });
   _setPath=path.slice(); _setRoute=null;
+  if(fresh.length) setTimeout(function(){ fresh.forEach(function(p){ if(_setIsOpen(p)) _setTry(function(){ _setOpened(p); }); }); _setSoon(); }, 0);
   return {ok:true};
+}
+// A page that has just come up reads again what its sheet reads as it opens; the answer sends the model by itself.
+function _setOpened(page){
+  if(page==='bar') _fpChatRefresh(true);
 }
 // ── What a tap does ──
 // The rows that ask first. The shell shows one question at a time and a second takes the first's place without a word to
 // the page, so while one is open the others are busy too.
 var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1};
 function _setAsking(){ for(var k in _setBusy) if(_setBusy[k].ask) return true; return false; }
-// {same: the value is already stored, run: the work (done: called at the end of a slow row's), slow: 1}, or null.
+// {same: the value is already stored, run: the work, slow: it takes a while and calls the done it is given at its end,
+// waits: it takes a while and run answers a promise that ends with it}, or null.
 function _setDo(id, v){
   var m, d;
   if((m=/^tabs\.([a-z]+)$/.exec(id))){
@@ -23159,40 +23193,63 @@ function _setDo(id, v){
     case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
     case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
     case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+    case 'bar.switch': return {waits:1, same:function(){ return !!_fpChat.st && !_fpTabsOff()===(v==='on'); }, run:function(){ return toggleNativeTabs(v==='on'); }};
+    case 'bar.retry': return {waits:1, run:function(){ return _fpTabsRetry(); }};
+    case 'bar.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
   }
   return null;
 }
 var _setQ=null;   // the row whose work runs now: a question it asks is its own (_setAsked)
 // A row's work, on the next task: the model first when the row is busy, the work, and the model at the end whatever
-// happened. A row that asked is at work until its question is answered yes and done, answered no, or gone.
+// happened. A row that asked is at work until its question is answered yes and done, answered no, or gone. run answers
+// nothing (done), true (it ends the row itself, _setEnd(q)) or a promise (the row is at work until it settles).
 function _setRun(id, run, b){
+  var q={id:id, b:b};   // over: the row is free again, asked: a question of its own came up, yes: answered so
   if(b) _setBusy[id]=b;
   setTimeout(function(){
-    var q={id:id, asked:false, opts:null}, wait=false;
+    var r;
     if(b) _setPush();
-    _setQ=q;
-    try{ wait=run()===true; }
-    catch(e){ wait=false; _setFailed(id, e); }
-    _setQ=null;
-    if(q.asked) _setWatch(q);
-    else if(!wait) _setEnd(id);
+    try{ r=_setIn(q, function(){ return run(q); }); }
+    catch(e){ r=null; _setFailed(id, e); }
+    if(r!==true) _setWhen(q, r, function(){ if(!q.asked) _setEnd(q); });
   }, 0);
 }
-function _setEnd(id){ delete _setBusy[id]; try{ _setPush(); }catch(e){} }
+function _setEnd(q){
+  if(q.over) return;
+  q.over=true; if(q.b && _setBusy[q.id]===q.b) delete _setBusy[q.id];
+  try{ _setPush(); }catch(e){}
+}
+// f as the row's own work: a question it asks is the row's, and is watched from then on.
+function _setIn(q, f){
+  var was=_setQ; _setQ=q;
+  try{ return f(); }
+  finally{ _setQ=was; if(q.asked && !q.watched){ q.watched=true; _setWatch(q); } }
+}
+// Once what a work answered has settled: at once for anything but a promise, and after _SET_LONGEST in any case, so an
+// answer that never comes leaves no row busy for good.
+var _SET_LONGEST=60000;
+function _setWhen(q, p, end){
+  var over=false, t, done=function(){ if(over) return; over=true; clearTimeout(t); end(); };
+  if(!p || typeof p.then!=='function'){ done(); return; }
+  t=setTimeout(done, _SET_LONGEST);
+  p.then(done, function(e){ if(!over) _setFailed(q.id, e); done(); });
+}
 // The log names the row and the kind of error, never its message: that could quote a key, a name or a backup.
 function _setFailed(id, e){
   var kind=(e && e.name) || 'error';
   _trapErr('settings: '+id+' failed ('+kind+')');
   if(/quota/i.test(kind)) showToast('Couldn\'t save \u2014 storage full. Export your data.','err');
 }
-// _ktConfirm passes its options through here. For a row of native Settings the yes also ends the row's wait.
+// _ktConfirm passes its options through here. For a row of native Settings the end of what the yes does also ends the
+// row's wait.
 function _setAsked(opts){
-  var q=_setQ, o={}, k; if(!q || !opts) return opts;
+  var q=_setQ, o={}, k; if(!q || q.over || !opts) return opts;
   for(k in opts) o[k]=opts[k];
   o.onConfirm=function(){
-    try{ if(opts.onConfirm) opts.onConfirm(); }
+    var r; q.yes=true;
+    try{ if(opts.onConfirm) r=opts.onConfirm(); }
     catch(e){ _setFailed(q.id, e); }
-    finally{ q.over=true; _setEnd(q.id); }
+    _setWhen(q, r, function(){ _setEnd(q); });
   };
   q.asked=true; q.opts=o;
   return o;
@@ -23203,11 +23260,11 @@ function _setWatch(q){
   var el=null, all=document.querySelectorAll('.kt-close-sheet'), gone=0, t;
   if(!_setConfirmId(q.opts)) el=all[all.length-1]||null;
   t=setInterval(function(){
-    if(q.over){ clearInterval(t); return; }
+    if(q.over || q.yes){ clearInterval(t); return; }
     var open=el ? document.body.contains(el) : currentTab==='settings' && !!_fp.shown.settings && _setConfirmId(q.opts, true);
     gone=open ? 0 : gone+1;
     if(gone<2) return;
-    clearInterval(t); q.over=true; _setEnd(q.id);
+    clearInterval(t); _setEnd(q);
   }, 60);
 }
 // The shell's question holding these options, or ''; last: only while it is the newest (the one on screen).
@@ -23228,15 +23285,15 @@ function _setAct(id, value){
   var ask=!!_SET_ASKS[id], d=_setDo(id, value);
   if(!d) return _setNo('stale');
   if(_setBusy[id] || (ask && _setAsking())) return _setNo('busy');
-  var b=ask ? {ask:true} : d.slow && !(d.same && d.same()) ? {on:value==='on'} : null;
+  var long=d.slow || d.waits, b=ask ? {ask:true} : long && !(d.same && d.same()) ? {on:value==='on'} : null;
   if(b && id==='data.backupnow') b.row=_setTry(_setBackupLine, null);
-  _setRun(id, function(){
-    if(d.same && d.same()) return false;
-    if(ask || !d.slow){ d.run(); return false; }
+  _setRun(id, function(q){
+    if(d.same && d.same()) return null;
+    if(ask || !long) return d.run();
     // off and on again before the first was done: only now is it known that this one takes a while
-    if(!b){ if(_setBusy[id]) return true; b=_setBusy[id]={on:value==='on'}; _setPush(); }
-    var over=false;
-    d.run(function(){ if(over) return; over=true; _setEnd(id); });
+    if(!q.b){ if(_setBusy[id]) return true; q.b=_setBusy[id]={on:value==='on'}; _setPush(); }
+    if(d.waits) return d.run();
+    d.run(function(){ _setEnd(q); });
     return true;
   }, b);
   return {ok:true};
@@ -23251,7 +23308,7 @@ function _setOpen(id){
   if(!r || r.kind!=='web' || r.disabled || !open || currentTab!=='settings') return _setNo('stale');
   if(_setBusy[id] || _setOpening) return _setNo('busy');
   _setOpening=true;
-  _setRun(id, function(){ _setOpening=false; open(); return false; }, null);
+  _setRun(id, function(){ _setOpening=false; open(); }, null);
   return {ok:true};
 }
 function _setKey(secret){
@@ -23260,7 +23317,7 @@ function _setKey(secret){
   if(getApiKey() || _setBusy['coach.setkey']) return _setNo('stale');
   var k=secret.trim();
   if(_keyRefused(k)) return _setNo('invalid');
-  _setRun('coach.setkey', function(){ _keyTake(k); return false; }, {});
+  _setRun('coach.setkey', function(){ _keyTake(k); }, {});
   return {ok:true};
 }
 // A backup file's text, picked on the iPhone: read and asked about as the web's own picker does.
@@ -23268,7 +23325,7 @@ function _setRestore(text){
   if(!_fpStr(text)) return _setNo('bad-args');
   if(!_fp.shown.settings) return _setNo('off');
   if(_setAsking()) return _setNo('busy');
-  _setRun('data.import', function(){ _importText(text); return false; }, {ask:true});
+  _setRun('data.import', function(){ _importText(text); }, {ask:true});
   return {ok:true};
 }
 function renderCoach(){
@@ -27640,21 +27697,26 @@ function _fpStreamRetry(){
     _fpChatPaint();
   }, function(e){ showToast('Couldn\u2019t turn it back on \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
 }
-// The shell's counters (contract 10.5), shell-wide, in both 61 sheets: each "stays 0" but the trips and the markers.
+// The shell's counters (contract 10.5), shell-wide, in both 61 sheets and their native pages, each [name, words, figures,
+// note]: each "stays 0" but the trips and the markers.
 // leftAny (delta 17.1) counts the web view's moves out of its window in any app state, so it sees what leftWindow
 // (active only) cannot: warm deep links, shares and background launches; a status without it reads 0.
+function _fpSafetyRows(st){
+  var cn=(st && st.counters) || {}, trips=cn.trips||{}, marks=cn.markers||{};
+  return [
+    ['window', 'Left its window while open', _fpChatCount(cn.leftWindow), 'Stays 0: native screens and tab changes never take the app out of its window'],
+    ['any', 'Left its window in any state', _fpChatCount(cn.leftAny), 'Stays 0: not in the background either, nor for a link or a share'],
+    ['hidden', 'Hidden while in use', _fpChatCount(cn.hidden), 'Stays 0: the app keeps showing under native screens and tab changes'],
+    ['strays', 'Tab changes outside the funnel', _fpChatCount(cn.strays), 'Stays 0: every tab change goes one way'],
+    ['trips', 'Breaker trips', _fpChatCount(trips), trips.last ? 'Last: '+_fpStoreWhen(trips.last) : 'No hello in time, or calls failing in a row, pauses a native piece for that version'],
+    ['marks', 'Crash markers', _fpChatCount(marks)+(Array.isArray(st.verdicts) && st.verdicts.length ? ' \u00b7 '+_plural(st.verdicts.length, 'verdict')+' held' : ''),
+      marks.last ? 'Last: '+_fpStoreWhen(marks.last) : 'The app closing during a native screen or a tab change turns that piece off for that version']];
+}
+var _FP_COUNTERS_WAIT='Reading the counters\u2026';
 function _fpSafetyHTML(){
-  var st=_fpChat.st, cn=(st && st.counters) || {}, out=_fpStoreEyebrow('SAFETY');
-  if(!st) return out+'<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);">Reading the counters\u2026</div>';
-  var trips=cn.trips||{}, marks=cn.markers||{};
-  out+=_fpStoreStat('Left its window while open', _fpChatCount(cn.leftWindow), 'Stays 0: native screens and tab changes never take the app out of its window');
-  out+=_fpStoreStat('Left its window in any state', _fpChatCount(cn.leftAny), 'Stays 0: not in the background either, nor for a link or a share');
-  out+=_fpStoreStat('Hidden while in use', _fpChatCount(cn.hidden), 'Stays 0: the app keeps showing under native screens and tab changes');
-  out+=_fpStoreStat('Tab changes outside the funnel', _fpChatCount(cn.strays), 'Stays 0: every tab change goes one way');
-  out+=_fpStoreStat('Breaker trips', _fpChatCount(trips), trips.last ? 'Last: '+_fpStoreWhen(trips.last) : 'No hello in time, or calls failing in a row, pauses a native piece for that version');
-  out+=_fpStoreStat('Crash markers', _fpChatCount(marks)+(Array.isArray(st.verdicts) && st.verdicts.length ? ' \u00b7 '+_plural(st.verdicts.length, 'verdict')+' held' : ''),
-    marks.last ? 'Last: '+_fpStoreWhen(marks.last) : 'The app closing during a native screen or a tab change turns that piece off for that version');
-  return out;
+  var st=_fpChat.st, out=_fpStoreEyebrow('SAFETY');
+  if(!st) return out+'<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);">'+_FP_COUNTERS_WAIT+'</div>';
+  return out+_fpSafetyRows(st).map(function(r){ return _fpStoreStat(r[1], r[2], r[3]); }).join('');
 }
 // "Try the native Coach again": reset coachHome, then coach (contract 3.10), one after the other; the second answer is
 // the status the rows read.
@@ -27700,6 +27762,8 @@ function _fpTabsState(){
   if(!st) return {line:'Checking the tab bar\u2026', pill:'Off', note:''};
   return {line:'Not available now \u00b7 the app shows its own tab bar', pill:'Off', note:''};
 }
+// The switch as the shell last said it: off only when it said so.
+function _fpTabsOff(){ var st=_fpChat.st; return !!(st && st.switches && st.switches.tabs===false); }
 function _fpTabsPill(p){
   return '<span id="fp-tabs-pill" style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(p==='On'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+_esc(p)+'</span>';
 }
@@ -27731,7 +27795,7 @@ function _fpTabsPaint(){
 // The sheet: its state, the switch (#fp-tabs-switch) and Try again (#fp-tabs-retry, while a verdict, a trip or a
 // decline holds), neither on iOS 17 or 18; "Check the switches now"; the shell-wide counters.
 function _fpTabsSheetHTML(){
-  var st=_fpChat.st, s=_fpTabsState(), t=(st && st.screens && st.screens.tabs) || null, on=!(st && st.switches && st.switches.tabs===false);
+  var st=_fpChat.st, s=_fpTabsState(), t=(st && st.screens && st.screens.tabs) || null, on=!_fpTabsOff();
   var out=_fpStateCard('NATIVE TAB BAR', 'fpTabsHead', s);
   if(!s.os) out+='<div style="height:10px;"></div>'+
     '<div class="settings-row" id="fp-tabs-switch" onclick="toggleNativeTabs()">'+
@@ -27746,6 +27810,7 @@ function _fpTabsSheetHTML(){
     '</div>' : '');
   return out+_fpPolicyRowHTML()+_fpSafetyHTML();
 }
+var _FP_TABS_ABOUT='The iPhone\u2019s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.';
 // The sheet's bottom padding is .kt-sheet's own (max(env(), 16px) + 8px, as the chat's sheet writes inline), which the
 // NATIVE TAB BAR block replaces in tabs mode: the inline style takes only the top and the sides.
 function openNativeTabsSheet(){
@@ -27760,7 +27825,7 @@ function openNativeTabsSheet(){
       '<div class="kt-sheet-title" id="fpTabsTitle" tabindex="-1">Native tab bar</div>'+
       '<button class="kt-sheet-x" onclick="closeNativeTabsSheet()" aria-label="Close">✕</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">The iPhone\u2019s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.</div>'+
+    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">'+_FP_TABS_ABOUT+'</div>'+
     '<div id="fpTabsBody">'+_fpChat.thtml+'</div>'+
   '</div>';
   document.body.appendChild(overlay);
@@ -27773,16 +27838,17 @@ function openNativeTabsSheet(){
 function closeNativeTabsSheet(){ var el=document.getElementById('fpTabsOverlay'); if(el) el.remove(); }
 // The switch: setSwitch {screen:'tabs', on} from the state the status gives (read first when there is none yet); one
 // call at a time. Its answer is the status after: off has the shell fall back now (the page then leaves tabs mode on
-// the shell's screens.off), on reads "Back from the next launch".
-function toggleNativeTabs(){
+// the shell's screens.off), on reads "Back from the next launch". to: the side wanted (native Settings; none: the other
+// one). Answers a promise that ends with the call, as the other calls of these sheets do.
+function toggleNativeTabs(to){
   var P=_fpPlugin(); if(!P || typeof P.setSwitch!=='function' || _fpChat.sw) return;
   var st=_fpChat.st;
-  if(!st){ _fpChatRefresh(true, function(s){ if(s) toggleNativeTabs(); }); return; }
+  if(!st) return new Promise(function(r){ _fpChatRefresh(true, function(s){ r(s ? toggleNativeTabs(to) : null); }); });
   if(st.screens && st.screens.tabs && st.screens.tabs.off==='os') return;
-  var next=!!(st.switches && st.switches.tabs===false);
+  var next=_fpTabsOff(); if(typeof to==='boolean' && to!==next) return;
   _fpChat.sw=true;
   var done=function(){ _fpChat.sw=false; };
-  try{ Promise.resolve(P.setSwitch({screen:'tabs', on:next})).then(function(s){
+  try{ return Promise.resolve(P.setSwitch({screen:'tabs', on:next})).then(function(s){
     done();
     if(s && typeof s==='object' && s.screens){ _fpChat.st=s; _fpChat.at=Date.now(); }
     _fpChat.on=next;
@@ -27793,7 +27859,7 @@ function toggleNativeTabs(){
 // "Try the native tab bar again": the shell clears the bar's verdict, trip or decline (reset), for the next launch.
 function _fpTabsRetry(){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
-  try{ Promise.resolve(P.reset({screen:'tabs'})).then(function(st){
+  try{ return Promise.resolve(P.reset({screen:'tabs'})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
     showToast('The native tab bar is back from the next launch');
     _fpChatPaint();
@@ -27907,14 +27973,13 @@ function _fpSetRetry(){
 // "Check the switches now" (#fp-policy-check, D43): status {refresh: true} has the shell fetch the policy file now (at
 // most once a minute; it answers once the fetch has ended, or after 10 s), so a flip is picked up at once instead of
 // at the fetch's next turn (15 minutes). Its line says when the switches were last checked (status.policy).
+function _fpPolicySub(){
+  var st=_fpChat.st, p=(st && st.policy) || null;
+  return _fpChat.chk ? 'Checking\u2026' : !st ? 'Reading the switches\u2026' : p && p.at>0 ? 'Checked '+_fpAgo(p.at)+_fpPolicyWord(p.result) : 'Not checked yet';
+}
 function _fpPolicyRowHTML(){
-  var st=_fpChat.st, p=(st && st.policy) || null, sub;
-  if(_fpChat.chk) sub='Checking\u2026';
-  else if(!st) sub='Reading the switches\u2026';
-  else if(p && p.at>0) sub='Checked '+_fpAgo(p.at)+_fpPolicyWord(p.result);
-  else sub='Not checked yet';
   return '<div class="settings-row" id="fp-policy-check" onclick="_fpPolicyCheck()">'+
-    '<div class="settings-row-body"><div class="settings-row-title">Check the switches now</div><div class="settings-row-sub">'+_esc(sub)+'</div></div>'+
+    '<div class="settings-row-body"><div class="settings-row-title">Check the switches now</div><div class="settings-row-sub">'+_esc(_fpPolicySub())+'</div></div>'+
     '<span class="settings-row-chev">\u203a</span>'+
   '</div>';
 }
@@ -27944,7 +28009,7 @@ function _fpPolicyCheck(){
     if(failed) showToast('Couldn\u2019t check the switches \u2014 try again', 'err');
     _fpChatPaint();
   };
-  try{ Promise.resolve(P.status({refresh:true})).then(function(st){ done(st, false); }, function(){ done(null, true); }); }catch(e){ done(null, true); }
+  try{ return Promise.resolve(P.status({refresh:true})).then(function(st){ done(st, false); }, function(){ done(null, true); }); }catch(e){ done(null, true); }
 }
 // 7-day plan summary — widget + reminders share this.
 // kind: what the day is ('lift' | 'run' | 'sport' | 'rest'), so the widget can tell an empty lift

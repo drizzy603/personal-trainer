@@ -85,6 +85,10 @@ function compare(what, got, want) {
   want.forEach((s) => s.rows.forEach((r) => { if (all[r.id] && !same(all[r.id], r)) bad.push(r.id + '\n      got  ' + show(all[r.id]) + '\n      want ' + show(r)); }));
   assert(!bad.length, what + ':\n    ' + bad.join('\n    '));
 }
+// A page of the model while the shell's status is this one.
+const under = (app, status, id) => ev(app, (a) => { const was = _fpChat.st; _fpChat.st = a.status; try { return JSON.parse(_nativeJSON(_settingsModel(1))).pages.find((p) => p.id === a.id).sections; } finally { _fpChat.st = was; } }, { status, id });
+const noonOf = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12).getTime(); };
+const SHORT = (iso) => MONTHS[Number(iso.slice(5, 7)) - 1] + ' ' + Number(iso.slice(8));   // Nov 30
 const page = (m, id) => { const p = m.pages.find((x) => x.id === id); assert(p, 'the model has the page ' + id); return p; };
 
 // ── The list ──
@@ -127,7 +131,7 @@ const PRIVACY = web('about.privacy', 'Privacy policy', { icon: 'shield' });
 const build = (value, sub) => info('about.build', 'App build', { value, sub, icon: 'arrow.clockwise' });
 const copy = (sub) => web('about.copy', 'Native copy', { sub, icon: 'doc.on.doc' });
 const coach = (value, sub) => web('about.coach', 'Native Coach', Object.assign({ value, icon: 'bubble.left' }, sub ? { sub } : {}));
-const bar = (value, sub) => web('about.bar', 'Native tab bar', Object.assign({ value, icon: 'dock.rectangle' }, sub ? { sub } : {}));
+const bar = (value, sub) => nav('about.bar', 'Native tab bar', 'bar', Object.assign({ value, icon: 'dock.rectangle' }, sub ? { sub } : {}));
 const set = (value) => nav('about.set', 'Native Settings', 'native', { value, icon: 'slider.horizontal.3' });
 const errors = (value) => web('about.errors', 'Error log', { value, icon: 'exclamationmark.triangle' });
 const FOOT = sect('foot', '', [note('about.foot', 'Fitness Programmer · All data stored locally', { centred: true })]);
@@ -149,7 +153,7 @@ serial('everyday: every group and row of the list', async () => {
     const m = await model(app), b = await stored(app), v = await stamp(app);
     assert(m.v === 1 && m.rev === 7 && m.title === 'Settings' && m.room === 'heavyweight' && m.paper === true && m.dynTypeOn === true && !('route' in m), 'the head of the model');
     assert(m.boot === await ev(app, () => _fpBoot) && m.tokens.color.accent === '#0a43f5', 'its boot and colours');
-    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name schedule day.mon day.tue day.wed day.thu day.fri day.sat day.sun rest theme tabs storage bar native', 'the pages: ' + m.pages.map((p) => p.id).join(' '));
     compare('everyday', m.sections, [
       me('Alex', 'Week 6 of 12', 'A'),
       sect('programme', 'Programme', [schedule('6 days'), routines('Week 6 of 12'), NEW, HISTORY, RESTORE, LIBRARY]),
@@ -186,6 +190,25 @@ const storagePage = (b, near) => [main('storage', [info('storage.data', 'Trainin
   note('storage.note', b.total + ' of about 5 MB on this phone.' + (near ? '\nNear the 5 MB limit — clear old chats or export' : ''))])];
 const NAMEPAGE = (value) => [main('name', [row('name.first', 'text', '', { spoken: 'First name', value, placeholder: 'First name', max: 32 })])];
 const nativePage = (on) => [main('native', [flip('native.switch', 'Native Settings', on), note('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])];
+// The pages of the app's own machinery: the counters the shell keeps, and the check of the switches.
+const NONE = '0 this launch · 0 in all';
+const check = (p, sub) => act(p + '.check', 'Check the switches now', { sub, tone: 'accent' });
+const safety = (p, o) => {
+  o = o || {};
+  return sect(p + '.safety', 'Safety', [
+    info(p + '.safety.window', 'Left its window while open', { value: o.window || NONE, sub: 'Stays 0: native screens and tab changes never take the app out of its window' }),
+    info(p + '.safety.any', 'Left its window in any state', { value: o.any || NONE, sub: 'Stays 0: not in the background either, nor for a link or a share' }),
+    info(p + '.safety.hidden', 'Hidden while in use', { value: o.hidden || NONE, sub: 'Stays 0: the app keeps showing under native screens and tab changes' }),
+    info(p + '.safety.strays', 'Tab changes outside the funnel', { value: o.strays || NONE, sub: 'Stays 0: every tab change goes one way' }),
+    info(p + '.safety.trips', 'Breaker trips', { value: o.trips || NONE, sub: o.tripsSub || 'No hello in time, or calls failing in a row, pauses a native piece for that version' }),
+    info(p + '.safety.marks', 'Crash markers', { value: o.marks || NONE, sub: o.marksSub || 'The app closing during a native screen or a tab change turns that piece off for that version' })]);
+};
+const unread = (p) => sect(p + '.safety', 'Safety', [note(p + '.safety.wait', 'Reading the counters…')]);
+const barNow = (title, sub) => sect('bar.now', '', [info('bar.state', title, sub ? { sub } : {})]);
+const BARNOTE = note('bar.note', 'The iPhone’s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.');
+const BARRETRY = act('bar.retry', 'Try the native tab bar again', { sub: 'Back from the next launch', tone: 'accent' });
+const barMain = (rows, sub) => main('bar', rows.concat([BARNOTE, check('bar', sub || 'Not checked yet')]));
+const BARPAGE = [barMain([flip('bar.switch', 'Native tab bar', true)]), safety('bar')];
 const schedulePage = (values) => [main('schedule', DAYS.map((d, i) => nav('schedule.' + d[0], d[1], 'day.' + d[0], { value: values[i] }))
   .concat([note('schedule.note', 'Tap a day, then pick what it holds. Changes apply to every week without its own cadence.')]))];
 function pagesAre(what, m, want) {
@@ -210,6 +233,7 @@ serial('everyday: every page behind the list', async () => {
       theme: ['Theme', themePage('heavyweight')],
       tabs: ['Log tabs', tabsPage(['run', 'body'])],
       storage: ['Storage', storagePage(b)],
+      bar: ['Native tab bar', BARPAGE],
       native: ['Native Settings', nativePage(true)],
     });
   });
@@ -228,7 +252,7 @@ serial('empty: no programme, no key, no name, nothing backed up; with a kept pro
       sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Checking for new content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('None recorded')]),
       FOOT,
     ]);
-    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
+    assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage bar native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
     pagesAre('empty', m, { name: ['Your name', NAMEPAGE('')], tabs: ['Log tabs', tabsPage(['run', 'body'])] });
   };
   await withState('empty', (app) => want(app, [routines('Not set'), NEW, LIBRARY]));
@@ -415,6 +439,78 @@ serial('about, faults: each line of App build, Native copy, Native Coach and Nat
   }, { shell: flag });
 });
 
+serial('Native tab bar, its page: how the bar stands and why, the switch, Try again, the last check, the counters', async () => {
+  await withState('everyday', async (app) => {
+    const at = noonOf(D(-2)), WHEN = SHORT(D(-2)) + ', 12:00 PM', SW = flip('bar.switch', 'Native tab bar', true), OFF = flip('bar.switch', 'Native tab bar', false, { sub: 'Off on this iPhone · on again from the next launch' });
+    const n = (launch, total, last) => ({ launch, total, last: last || null });
+    const st = (t, o) => Object.assign({ v: 1, root: 'tabs', switches: { tabs: true }, screens: { tabs: Object.assign({ on: false, live: false, off: null, trip: null, at: null, canReset: false }, t) }, verdicts: [], counters: {} }, o);
+    const LAUNCH = 'The iPhone’s own tab bar is on again from the next time the app starts.';
+    const C = [
+      ['needs iOS 26', st({ off: 'os', canReset: true }), [barNow('Off: needs iOS 26 or later', 'The iPhone’s own tab bar needs iOS 26 or later, so on this iPhone the app shows its own tab bar.'), barMain([]), safety('bar')]],
+      ['off on this iPhone', st({ off: 'device' }, { switches: { tabs: false } }), [barMain([OFF]), safety('bar')]],
+      ['the policy file', st({ off: 'policy' }), [barNow('Off by the policy file', 'The app’s remote switch has the native tab bar off for now. It comes back from the next launch after the switch does.'), barMain([SW]), safety('bar')]],
+      ['a crash', st({ off: 'crash', at, canReset: true }, { verdicts: [{}], counters: { markers: n(1, 2, at), trips: n(0, 1) } }),
+        [barNow('Off: the app closed during a tab change', 'The app closed while the tab bar was changing tabs (found ' + WHEN + '), so this version of the app shows its own tab bar. Nothing was lost.'), barMain([SW, BARRETRY]),
+          safety('bar', { marks: '1 this launch · 2 in all · 1 verdict held', marksSub: 'Last: ' + WHEN, trips: '0 this launch · 1 in all' })]],
+      ['no hello', st({ off: 'breaker', trip: 'no-hello', at, canReset: true }, { verdicts: [{}, {}], counters: { trips: n(1, 3, at), leftWindow: n(1, 1), leftAny: n(2, 4), hidden: n(0, 5), strays: n(3, 3) } }),
+        [barNow('Paused: no hello', 'The page didn’t check in with the tab bar in time (' + WHEN + '), so this version shows the app’s own tab bar.'), barMain([SW, BARRETRY]),
+          safety('bar', { window: '1 this launch · 1 in all', any: '2 this launch · 4 in all', hidden: '0 this launch · 5 in all', strays: '3 this launch · 3 in all', trips: '1 this launch · 3 in all', tripsSub: 'Last: ' + WHEN, marks: NONE + ' · 2 verdicts held' })]],
+      ['calls failing', st({ off: 'breaker', trip: 'failures' }), [barNow('Paused: calls kept failing', 'Calls between the page and the tab bar failed several times in a row, so this version shows the app’s own tab bar.'), barMain([SW]), safety('bar')]],
+      ['the page', st({ off: 'page', canReset: true }), [barNow('Off: this version of the page doesn’t use it', 'The page the app is running doesn’t use the iPhone’s tab bar, so the app shows its own. A newer page brings it back.'), barMain([SW, BARRETRY]), safety('bar')]],
+      ['back at the next launch', st({ on: true }, { fellBack: { why: 'device' } }), [barNow('Back from the next launch', LAUNCH), barMain([SW]), safety('bar')]],
+      ['no status', null, [barMain([SW], 'Reading the switches…'), unread('bar')]],   // the bar itself is up: the page knows
+      ['checked just now', st({ on: true, live: true }, { policy: { at: Date.now() - 1000, result: 'unchanged' } }), [barMain([SW], 'Checked just now'), safety('bar')]],
+      ['checked, changed', st({ on: true, live: true }, { policy: { at: Date.now() - 1000, result: 'applied' } }), [barMain([SW], 'Checked just now · the switches changed'), safety('bar')]],
+      ['checked, no net', st({ on: true, live: true }, { policy: { at: at, result: 'fetch failed: x' } }), [barMain([SW], 'Checked ' + WHEN + ' · couldn’t reach the file'), safety('bar')]],
+      ['checked, bad file', st({ on: true, live: true }, { policy: { at: Date.now() - 1000, result: 'bad file' } }), [barMain([SW], 'Checked just now · the file couldn’t be read'), safety('bar')]],
+      ['checked, none', st({ on: true, live: true }, { policy: { at: Date.now() - 1000, result: 'no file (404)' } }), [barMain([SW], 'Checked just now · no file found'), safety('bar')]],
+      ['odd', { v: 1, screens: 'x', counters: 7, verdicts: 'x', switches: [], policy: 'x' }, [barMain([SW]), safety('bar')]],
+    ];
+    const bad = [];
+    for (const [what, status, want] of C) {
+      const got = await under(app, status, 'bar');
+      try { compare('bar, ' + what, got, want); } catch (e) { bad.push(e.message); }
+    }
+    assert(!bad.length, bad.join('\n  '));
+  });
+});
+
+serial('Native tab bar, its acts: the switch both ways, Try again, the check; busy until the shell has answered, free when it never does', async () => {
+  await withState('everyday', async (app) => {
+    await ev(app, () => {
+      window.__calls = []; const P = Capacitor.Plugins.TrovoShell, S = { v: 1, root: 'tabs', switches: { tabs: true }, screens: { tabs: { on: true, live: true, off: null, canReset: true } }, counters: {}, policy: { at: 0 } };
+      ['setSwitch', 'reset', 'status'].forEach((f) => { P[f] = (a) => { __calls.push([f, a || null]); return new Promise((r, x) => { window.__answer = (o) => r(Object.assign({}, S, o)); window.__refuse = () => x(new Error('no luck')); }); }; });
+      _fpChat.st = S; _fpChat.at = Date.now();
+    });
+    const at = (id) => ev(app, (id) => { const r = _setRow(_settingsModel(1), id); return r && [r.busy === true, r.on, r.sub]; }, id);
+    const calls = () => ev(app, () => __calls.splice(0));
+    const go = async (id, value, call, says, then) => {
+      assert((await act1(app, id, value)).ok, id + ' taken'); assert((await act1(app, id, value)).error === 'busy', id + ' twice'); await beat(app);
+      const c = await calls(); assert(same(c, [call]), id + ' asks the shell ' + show(c));
+      const r = await at(id); assert(r[0] === true && (value ? r[1] === (value === 'on') : true), id + ' while it waits: ' + show(r));
+      await ev(app, then || (() => { __answer({}); })); await idle(app); await beat(app, 20);
+      const s = await said(app); assert(same(s, says), id + ' says ' + show(s));
+    };
+    await go('bar.switch', 'off', ['setSwitch', { screen: 'tabs', on: false }], [['Native tab bar off', '']], () => { __answer({ switches: { tabs: false } }); });
+    assert(same(await at('bar.switch'), [false, false, 'Off on this iPhone · on again from the next launch']), 'off: ' + show(await at('bar.switch')));
+    await go('bar.switch', 'on', ['setSwitch', { screen: 'tabs', on: true }], [['Native tab bar on from the next launch', '']]);
+    await go('bar.switch', 'off', ['setSwitch', { screen: 'tabs', on: false }], [['Couldn’t change it — no luck', 'err']], () => { __refuse(); });
+    assert((await at('bar.switch'))[1] === true, 'refused: it stands as it was');
+    await go('bar.retry', undefined, ['reset', { screen: 'tabs' }], [['The native tab bar is back from the next launch', '']]);
+    await go('bar.retry', undefined, ['reset', { screen: 'tabs' }], [['Couldn’t turn it back on — no luck', 'err']], () => { __refuse(); });
+    await go('bar.check', undefined, ['status', { refresh: true }], [], () => { __answer({ policy: { at: Date.now(), result: 'applied' } }); });
+    assert((await at('bar.check'))[2] === 'Checked just now · the switches changed', 'checked: ' + show(await at('bar.check')));
+    // no status yet: the switch reads it first, and turns what the owner asked for
+    await ev(app, () => { _fpChat.st = null; }); await act1(app, 'bar.switch', 'off'); await beat(app);
+    assert(same(await calls(), [['status', null]]), 'the status first'); await ev(app, () => { __answer({}); }); await beat(app);
+    assert(same(await calls(), [['setSwitch', { screen: 'tabs', on: false }]]) && (await at('bar.switch'))[0], 'then the switch, busy all the while');
+    await ev(app, () => { __answer({ switches: { tabs: false } }); }); await idle(app); await said(app);
+    // an answer that never comes
+    await ev(app, () => { window._SET_LONGEST = 80; }); await act1(app, 'bar.retry'); await idle(app);
+    assert((await act1(app, 'bar.retry')).ok, 'free again'); await idle(app);
+  });
+});
+
 serial('native Settings switched off, and a binary without it', async () => {
   await withState('settings-off', async (app) => {
     const m = await model(app);
@@ -566,12 +662,20 @@ const PLACE = [
   [/^openNativeChatSheet\(\)$/, () => ['about.coach']],
   [/^openNativeTabsSheet\(\)$/, () => ['about.bar']],
   [/^openErrorLogSheet\(\)$/, () => ['about.errors']],
+  // the sheets behind those rows: 'bar: ' is the Native tab bar's
+  [/^bar: toggleNativeTabs\(\)$/, () => ['bar.switch']],
+  [/^bar: _fpTabsRetry\(\)$/, () => ['bar.retry']],
+  [/^bar: _fpPolicyCheck\(\)$/, () => ['bar.check']],
+  [/^bar: = (.+)$/, (m) => ['bar.' + STATS[m[1]]]],
 ];
+// Each line of figures in those sheets, by its words.
+const STATS = { 'Left its window while open': 'safety.window', 'Left its window in any state': 'safety.any', 'Hidden while in use': 'safety.hidden', 'Tab changes outside the funnel': 'safety.strays', 'Breaker trips': 'safety.trips', 'Crash markers': 'safety.marks' };
 const ADDED = ['about.set', 'native.switch'];   // the piece's own row and switch; data.backupnow shares the web row's tap
 // Today's words behind each note (a stretch of them that the web screen or its sheet still shows).
 const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.',
   'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
-  'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null };
+  'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null,
+  'bar.note': 'The iPhone’s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.' };
 // In the page: every handler on the web Settings, each day's editor, the Log tabs and Theme sheets, with what is marked.
 function walkWeb() {
   const out = [], words = [], screen = document.getElementById('screen');
@@ -610,6 +714,13 @@ function walkWeb() {
   const sheets = new Set(document.querySelectorAll('.kt-sheet-overlay')); openThemeSheet();
   const sheet = [...document.querySelectorAll('.kt-sheet-overlay')].find((x) => !sheets.has(x));
   sheet.querySelectorAll('[onclick*="applyTheme"]').forEach((el) => out.push([el.getAttribute('onclick'), currentTheme === /'(\w+)'/.exec(el.getAttribute('onclick'))[1]])); sheet.remove();
+  // the sheets that are pages of their own: every button in them, and every line of figures
+  [['bar', 'openNativeTabsSheet', 'fpTabsOverlay']].forEach(([p, f, id]) => {
+    window[f](); const el = document.getElementById(id); if (!el) return;
+    el.querySelectorAll('.kt-sheet [onclick]').forEach((b) => { if (!b.classList.contains('kt-sheet-x')) out.push([p + ': ' + b.getAttribute('onclick'), false]); });
+    el.querySelectorAll('div[style*="space-between"][style*="border-top"]').forEach((l) => out.push([p + ': = ' + l.firstChild.firstChild.textContent, false]));
+    words.push(el.textContent); el.remove();
+  });
   return { rows: out, words: words.join('\n') };
 }
 serial('parity: every web row has its place, every place its web row, and what is marked is marked', async () => {
@@ -730,6 +841,8 @@ const ACTS = [
   { id: 'day.mon.name.push', value: 'Push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); const i = document.getElementById('kt-dayname-input'); i.value = 'Push'; i.dispatchEvent(new Event('change')); }), says: [], some: ['kt_routine'] },
   { id: 'day.tue.name.legs2', value: 'Golf', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'Golf'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — that is a sport', 'err']], keys: {} },
   { id: 'day.tue.name.legs2', value: 'chest + back', state: 'schedule', web: (app) => ev(app, () => { _schedPick(1); const i = document.getElementById('kt-dayname-input'); i.value = 'chest + back'; i.dispatchEvent(new Event('change')); }), says: [['Can’t call it that — another day is already called that', 'err']], keys: {} },
+  { id: 'bar.switch', value: 'off', state: 'everyday', web: (app) => ev(app, () => { openNativeTabsSheet(); document.getElementById('fp-tabs-switch').click(); }), says: [['Native tab bar off', '']], keys: {} },
+  { id: 'bar.check', state: 'everyday', web: (app) => ev(app, () => { openNativeTabsSheet(); document.getElementById('fp-policy-check').click(); }), says: [], keys: {} },
   { id: 'day.mon.autoname.push', state: 'schedule', web: (app) => ev(app, () => { _schedPick(0); document.querySelector('.kt-sched-editor [onclick^="setDayName"]').click(); }), says: [], some: ['kt_routine'] },
 ];
 for (let i = 0; i < ACTS.length; i++) {
@@ -1070,7 +1183,7 @@ serial('the switch of native Settings: this iPhone only, at once', async () => {
 
 serial('a visit: each web row opens the screen it opens today', async () => {
   const OPENS = [['programme.routines', 'openRoutines()'], ['programme.history', 'openRoutineArchiveModal()'], ['programme.library', 'openExLib()'], ['coach.profile', 'openProfileSheet()'], ['data.health', 'openHealthSettings()'], ['about.how', 'openWorkflow()'],
-    ['about.privacy', 'openPrivacy()'], ['about.copy', 'openStorageSheet()'], ['about.coach', 'openNativeChatSheet()'], ['about.bar', 'openNativeTabsSheet()'], ['about.errors', 'openErrorLogSheet()']];
+    ['about.privacy', 'openPrivacy()'], ['about.copy', 'openStorageSheet()'], ['about.coach', 'openNativeChatSheet()'], ['about.errors', 'openErrorLogSheet()']];
   // what stands over the page now: the sheets by id, else How it works or the privacy page
   const over = (app) => ev(app, () => {
     const up = [...document.body.children].filter((e) => e.id && /overlay|modal|sheet/i.test(e.id + ' ' + e.className) && getComputedStyle(e).display !== 'none').map((e) => e.id);

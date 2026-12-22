@@ -316,6 +316,13 @@ const openRow = async (app, id) => {
   await app.page.waitForFunction((n) => __fpShell.sheetsLog.length > n && !document.querySelector('.fp-hold'), n, { timeout: 5000 });
   return n;
 };
+// A sheet the native list opens no more (its row is a page of its own there), as a visit all the same.
+const openSheet = async (app, fn) => {
+  const n = await logged(app);
+  await ev(app, (fn) => { window[fn](); }, fn);
+  await app.page.waitForFunction((n) => __fpShell.sheetsLog.length > n && !document.querySelector('.fp-hold'), n, { timeout: 5000 });
+  return n;
+};
 const press = (app, words) => ev(app, (words) => {
   const top = _fpSheetsNodes().pop(), b = [...top.querySelectorAll('button,[onclick]')].filter((e) => e.textContent.trim().indexOf(words) === 0 || e.getAttribute('aria-label') === words)[0];
   if (!b) throw new Error('no button ' + words + ' in ' + (top.id || top.className));
@@ -348,7 +355,7 @@ serial('every row that opens a web screen over native Settings: the page is see-
       }
     } finally { await app.close(); }
   }
-  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.copy', 'about.coach', 'about.bar', 'about.errors'];
+  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.copy', 'about.coach', 'about.errors'];
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
@@ -414,7 +421,7 @@ serial('leaving a visit by the sheet\'s own buttons: Build it to the Coach, Rout
 serial('the switches and a restart: the tab bar switched off from its sheet in a visit gives the ordinary page with that sheet still usable; native Settings off and on under an open sheet; a reload is see-through from its first frame with the mark and never without; the web Settings under it keeps its layout; both rooms', async () => {
   let app = await onSettings('everyday');
   try {
-    await openRow(app, 'about.bar');
+    await openSheet(app, 'openNativeTabsSheet');
     await press(app, 'Native tab bar');
     await settle(app, 150);
     let r = await ev(app, () => ({ n: __bad.length, bad: __bad.slice(0, 3), cls: document.documentElement.className, tab: currentTab, tabs: _fp.tabs.mode, web: getComputedStyle(document.querySelector('#screen .settings-group')).visibility, left: _fpSheetsNodes().map((e) => e.id), mark: sessionStorage.getItem('fp_set') }));
@@ -596,12 +603,39 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   });
   await dev('settings', {});
   await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
-  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'bar']) await dev('settings/' + p, { route: { path: [p], at: '' } });
   await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
   await dev('settings/chat-sheet', { left: ['fpChatOverlay'], visit: true });
   await dev('settings/native-sheet', { left: ['fpSetOverlay'], visit: true });
+});
+
+// ── The pages of the sheets behind About ──
+// What the iPhone shows of a page: the last model it was sent, its rows as id, busy, on, sub (or the note's text), value.
+const PAGE = `window.__page = (id) => { const l = __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings'), m = JSON.parse(l[l.length - 1][1].json), p = m.pages.find((x) => x.id === id);
+    const o = {}; if (p) p.sections.forEach((s) => s.rows.forEach((r) => { o[r.id] = [!!r.busy, r.on, r.sub || r.text || '', r.value || '']; })); return p ? o : null; };
+  window.__say = (n, a) => FPScreens.call(n, a);`;
+serial('the Native tab bar\'s page: opening it reads the shell again, once, and the answer goes by itself when it comes; the check shows Checking… until its answer; the switch off gives the ordinary page and leaves nothing busy', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoShell, was = P.status, out = {}; let give = null, asked = [];
+      P.status = (a) => { asked.push(a || null); return new Promise((r) => { give = (o) => was().then((s) => r(Object.assign(s, o))); }); };
+      out.page = await __say('settings.page', { path: ['bar'] }); await __w(60); out.asked = asked.splice(0); out.before = __page('bar')['bar.safety.trips'][3];
+      let n = __n(); give({ counters: { trips: { launch: 4, total: 9 } } }); await __w(80);
+      out.trips = __page('bar')['bar.safety.trips'][3]; out.models = __msgs(n).length;
+      out.again = await __say('settings.page', { path: ['bar'] }); await __w(60); out.askedAgain = asked.length;
+      out.act = await __say('settings.act', { id: 'bar.check' }); await __w(60); out.checking = __page('bar')['bar.check'].slice(0, 3); out.asked2 = asked.splice(0);
+      give({ policy: { at: Date.now(), result: 'unchanged' } }); await __w(80); out.checked = __page('bar')['bar.check'].slice(0, 3);
+      P.status = was;
+      out.off = await __say('settings.act', { id: 'bar.switch', value: 'off' }); await __w(200);
+      out.gone = [_fp.tabs.mode, __web(), Object.keys(_setBusy).length, /fp-under/.test(document.documentElement.className), getComputedStyle(document.querySelector('#screen .settings-group')).visibility];
+      return out;
+    });
+    assert(J(r) === J({ page: { ok: true }, asked: [null], before: '0 this launch · 0 in all', trips: '4 this launch · 9 in all', models: 1, again: { ok: true }, askedAgain: 0,
+      act: { ok: true }, checking: [true, null, 'Checking…'], asked2: [{ refresh: true }], checked: [false, null, 'Checked just now'], off: { ok: true }, gone: [false, true, 0, false, 'visible'] }), J(r));
+  } finally { await app.close(); }
 });
 
 // ── The web Settings' own words ──
