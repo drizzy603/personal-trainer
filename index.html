@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-36"/>
+<meta name="build" content="20261222-70"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2547,7 +2547,7 @@ var _rExPickMode      = 'swap';     // 'swap' replaces the open exercise, 'add' 
 var _rExPickCat       = 'All';      // category chip in the picker
 var _rExEditApply     = false;      // also write the edit into the programme (this week onward)
 var _rExEditName      = '';
-var _rExEditSeed=null;
+var _rExEditSeed=null, _rExEditAutoW=null;
 var _rExEditSS        = false;      // derived: is a superset partner chosen
 var _rExEditSSWith    = '';         // the chosen partner's NAME ('' = no superset)
 var _rExEditSSAsSecond= false;      // the sheet is open on the second half of a pair (the opener above owns .ss)
@@ -12120,6 +12120,7 @@ function openRunnerExEdit(idx){
   _rExEditReps   =parseInt(runnerReps[ex.name])>0?parseInt(runnerReps[ex.name]):(parseInt(_tr)>0?parseInt(_tr):'');
   _rExEditRepsHint=(_rExEditReps===''&&_tr!=null)?String(_tr):'';
   _rExEditWeight =runnerWeights[ex.name]!=null?runnerWeights[ex.name]:(parseFloat(ex.weight)||0);
+  _rExEditAutoW  =_rExEditWeight;   // the load the sheet itself put in the field: another one there is the owner's
   _rExEditSeed   ={w:_rExEditWeight, r:_rExEditReps, s:_rExEditSets, at:_ti};   // at: the set whose numbers these are
   _rExEditApply  =false;   // "Also update my programme" is a per-edit choice, never left on from the last sheet
   // ex.ss means "paired with the NEXT card", so the current partner is the one
@@ -12218,6 +12219,9 @@ function _buildRunnerExEditHTML(){
   if(_rExSSPicking) return _buildRunnerSSPickerHTML();
   var exEntry=getAllExercises().find(function(e){return e.name===_rExEditName;});
   var cat=exEntry?exEntry.cat:'';
+  // A swap takes the sets already logged along: said here, before Save.
+  var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
+  var _moves=(_own && _own!==_rExEditName) ? (runnerCompleted[_own]||0) : 0;
   return '<div style="padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 28px);">'+
     '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">'+
       '<div style="font-size:17px;font-weight:800;">Edit Exercise</div>'+
@@ -12232,6 +12236,7 @@ function _buildRunnerExEditHTML(){
         '</div>'+
         '<span style="color:var(--accent);font-weight:700;font-size:14px;flex-shrink:0;margin-left:8px;">Change ›</span>'+
       '</button>'+
+      (_moves>0?'<div class="kt-ex-moves" style="font-size:12px;line-height:1.4;color:var(--lite);margin-top:8px;">'+(_moves===1?'Your logged set':'Your '+_moves+' logged sets')+' will count for '+_esc(_rExEditName)+'.</div>':'')+
     '</div>'+
     '<div style="display:flex;flex-wrap:wrap;gap:14px 10px;justify-content:center;margin-bottom:24px;">'+
       _runnerExStepHTML('runner-ex-sets-input','Sets',_rExEditSets,'runnerExEditStepSets','runnerExEditSetSets',1)+
@@ -12275,6 +12280,9 @@ function runnerExPickExercise(name){
   // Swapping onto a lift another card holds merged the two: its sets were overwritten and the
   // session saved the same sets twice (the add path below already refuses it).
   if(_runnerNameTaken(name, runnerExEditIdx)){ showToast(name+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return; }
+  // The load field follows the lift, unless the owner changed it by hand in this sheet.
+  var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
+  if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name);
   _rExEditName=name; _closeRunnerExPicker();
 }
 // Another card in the session (not the one at idx) already holds this name.
@@ -13846,20 +13854,19 @@ function _progEditRun(cr, slot, name, c, k, ed, o){
 // Write a session edit into the programme through the engine: this week and
 // every later week of the same day, keeping the climb. Only what the owner
 // changed in the sheet is written (a mid-session stepper bump is not an edit).
-function _runnerApplyToProgramme(op, p){
-  if(!runnerSession) return false;
-  var slot=String(runnerSession.type||'').toLowerCase();
-  if(LIFT_KEYS.indexOf(slot)<0) return false;
-  var c=currentWeek-1, o={markOwner:true}, split=false;
-  var res=_commitRoutine(function(cr){
-    if(!cr.weeks[c]) return false;
+// _runnerProgEdit is the edit on a programme `cr` in memory: the sheet asks it on a copy what a swap
+// would load the lift with (_runnerSwapLoad). n rows changed, -1 the lift is already on the day,
+// 'split' the day lists the lift as two rows that cannot be one, false nothing to change.
+function _runnerProgEdit(cr, op, p){
+    var slot=String((runnerSession&&runnerSession.type)||'').toLowerCase(), c=currentWeek-1, o={markOwner:true};
+    if(LIFT_KEYS.indexOf(slot)<0 || !cr || !Array.isArray(cr.weeks) || !cr.weeks[c]) return false;
     var n=0;
     var t=p.touched||{sets:true,reps:true,weight:true}, card=(op==='rename')?p.oldName:p.name;
     // The card stood for every row of a lift the day lists twice: merged first, the edit (or the
     // removal, which Restore then brings back whole) reaches all of them.
     var many=(cr.weeks[c][slot]||[]).filter(function(r){ return r && r.name===card; }).length>1;
     if(many && (op==='remove' || (op==='rename' && (p.ex.name!==card || t.sets || t.reps || t.weight)))){
-      for(var j=c;j<cr.weeks.length;j++) if(!_progMergeLift(cr.weeks[j], slot, card)){ split=true; return false; }
+      for(var j=c;j<cr.weeks.length;j++) if(!_progMergeLift(cr.weeks[j], slot, card)) return 'split';
     }
     if(op==='rename'){
       var name=p.oldName;
@@ -13896,6 +13903,29 @@ function _runnerApplyToProgramme(op, p){
       n+=_progRemove(cr, slot, p.name, c);
     }
     return n;
+}
+// The load today's card takes when `from` is swapped for `to`: the number the programme itself would
+// give the lift this week (its own swap, on a copy: a deload week gets the deload's share), else what
+// the owner is known to lift, else 0. The card kept the old lift's: a 185 lb bench became a 185 lb curl.
+function _runnerSwapLoad(from, to){
+  var raw=localStorage.getItem('kt_routine'), cr=null, slot=String((runnerSession&&runnerSession.type)||'').toLowerCase();
+  try{ cr=raw?JSON.parse(raw):null; }catch(e){}
+  var w=cr && Array.isArray(cr.weeks) ? cr.weeks[currentWeek-1] : null;
+  if(!w) return _knownLoadLb(to, null, 0);
+  var known=_knownLoadLb(to, cr, currentWeek-1), had=_progRow(w, slot, to);   // read before the copy is changed
+  if(had) return parseFloat(had.weight)||known;   // the day has it already (taken off today's list): its own row
+  var res=false; try{ res=_runnerProgEdit(cr, 'rename', {oldName:from, ex:{name:to}, touched:{}}); }catch(e){}
+  var row=res>0 ? _progRow(cr.weeks[currentWeek-1], slot, to) : null;
+  return row ? parseFloat(row.weight)||0 : known;
+}
+function _runnerApplyToProgramme(op, p){
+  if(!runnerSession) return false;
+  if(LIFT_KEYS.indexOf(String(runnerSession.type||'').toLowerCase())<0) return false;
+  var split=false;
+  var res=_commitRoutine(function(cr){
+    var r=_runnerProgEdit(cr, op, p);
+    if(r==='split'){ split=true; return false; }
+    return r;
   }, {noRender:true, scope:'runner:'+(runnerSession.startedAt||'')});
   if(split){ showToast((op==='rename'?p.oldName:p.name)+' is on this day twice \u2014 the programme was not changed','err'); return false; }
   if(res===-1){ showToast('That lift is already on this day \u2014 the programme was not changed','err'); return false; }
@@ -14015,6 +14045,7 @@ function saveRunnerExEdit(){
   // reseed the pre-edit loads on every completed set. Untouched, the load keeps them;
   // a swap never does (they are the old lift's loads), though its per-set reps stay.
   if(newName!==oldName || ex.weight!==_seedW) delete ex.weights;
+  if(newName!==oldName){ var _ln=_lastPair(getLastSessionData(newName)); ex.lastWeight=_ln?_ln.w:0; ex.lastReps=_ln?_ln.r:null; }   // LAST is the new lift's
   // A superset pairs with the card BELOW, so choosing a partner means moving it
   // there. Before this the only reachable partner was whichever exercise
   // happened to sit next in the list — the toggle could be turned on, but the
@@ -14082,7 +14113,7 @@ function saveRunnerExEdit(){
     }
   }
   if(_rExEditApply) _runnerApplyToProgramme('rename', {oldName:oldName, ex:{name:newName, sets:ex.sets, reps:ex.reps, weight:ex.weight},
-    touched:{sets:String(ex.sets)!==String(_rExEditSeed?_rExEditSeed.s:ex.sets), reps:_repsTouched, weight:ex.weight!==_seedW}, at:_rExEditSeed?_rExEditSeed.at:0});
+    touched:{sets:String(ex.sets)!==String(_rExEditSeed?_rExEditSeed.s:ex.sets), reps:_repsTouched, weight:_rExEditWeight!==_rExEditAutoW}, at:_rExEditSeed?_rExEditSeed.at:0});
   _bwLiftCache={};
   closeRunnerExEdit(); _saveRunnerDraft(); paintRunner();
 }
