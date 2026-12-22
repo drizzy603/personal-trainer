@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-72"/>
+<meta name="build" content="20261222-73"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -9911,6 +9911,22 @@ function runnerSetWeight(val){
     if(pl) pl.textContent = _plateMath(v) || '';
   }
 }
+// The card's two number fields. Emptied, a field keeps the number it had when it was taken up (it filed 0 lb,
+// or the old reps under an empty field) and shows it again once left; so does one whose text was not taken
+// (over the top, a minus). What a field writes itself is no change to repaint for: a redraw from elsewhere
+// (the coach's note, Health, the watch) took the keys away in the middle of a load.
+function runnerFieldFocus(el, reps){ var ex=_runnerEx(); if(ex) el.dataset.was=parseFloat((reps?runnerReps:runnerWeights)[ex.name])||0; }
+function runnerFieldInput(el, reps){
+  var ex=_runnerEx(); if(!ex) return;
+  var mine=_lastRunnerSig===_runnerSig(), v=String(el.value).trim()==='' ? (el.dataset.was===undefined ? null : el.dataset.was) : (reps ? el.value : wStore(el.value));
+  if(v!==null){ if(reps) runnerSetReps(v); else runnerSetWeight(v); }
+  if(mine) _lastRunnerSig=_runnerSig();
+}
+function runnerFieldBlur(el, reps){
+  var ex=_runnerEx(); if(!ex) return;
+  var now=(reps?runnerReps:runnerWeights)[ex.name], typed=reps ? parseFloat(el.value) : wStore(el.value);
+  if(now!=null && (String(el.value).trim()==='' || !(Math.abs(typed-now)<0.01))) el.value=reps ? now : wDisp(now);
+}
 function runnerStepReps(delta){
   var ex = _runnerEx(); if(!ex) return;
   runnerReps[ex.name] = Math.max(0, (runnerReps[ex.name]||0) + delta);
@@ -10658,13 +10674,43 @@ function runnerUndoSet(name, idx){
   var lw=idx===done-1 ? parseFloat((runnerWeightsLog[name]||[])[idx]) : NaN;
   [runnerRepsLog, runnerWeightsLog, runnerRpeLog].forEach(function(l){ if(Array.isArray(l[name])) l[name].splice(idx,1); });
   runnerCompleted[name]=done-1;
+  _stampsMove(name, idx, -1);
   _markPhoneEdit(name, done);
   if(_justLoggedSet && _justLoggedSet.ex===name) _justLoggedSet=null;
   if(runnerEditSetIdx!=null && runnerEditSetEx===name){ runnerEditSetIdx=null; runnerEditSetEx=null; }
   _runnerReopen(name, lw);
   showToast('Set removed');
 }
-function runnerUndoSetAt(i){ var ex=_runnerEx(); if(ex) runnerUndoSet(ex.name, i); }
+// The watch marks of a lift's sets follow their rows when one is taken out at i (d -1) or put back there (d 1).
+function _stampsMove(name, i, d){
+  var m=_wristStamps[name], o={}; if(!m) return;
+  Object.keys(m).forEach(function(k){ k=Number(k); if(k<i) o[k]=m[k]; else if(d>0 || k>i) o[k+d]=m[k]; });
+  _wristStamps[name]=o;
+}
+// The row's own Remove, with an Undo that puts the set back in its place as it was.
+function runnerUndoSetAt(i){
+  var ex=_runnerEx(), sess=runnerSession; if(!ex) return;
+  var name=ex.name, done=runnerCompleted[name]||0, open=runnerEngaged; if(!(i>=0 && i<done)) return;
+  var logs=function(){ return [runnerRepsLog[name], runnerWeightsLog[name], runnerRpeLog[name]]; };
+  var was=logs().map(function(l){ return Array.isArray(l) && i<l.length ? [l[i]] : null; }), stamp=(_wristStamps[name]||{})[i];
+  var step={w:runnerWeights[name], r:runnerReps[name]};
+  runnerUndoSet(name, i);
+  var left={w:runnerWeights[name], r:runnerReps[name]};
+  showUndoToast('Set removed', function(){
+    var at=_runnerIdxOf(name); if(runnerSession!==sess || !runnerOpen || at<0) return;
+    if(runnerExIdx!==at) runnerGoTo(at);
+    logs().forEach(function(l, k){ if(was[k] && Array.isArray(l)) l.splice(i,0,was[k][0]); });
+    var n=(runnerCompleted[name]||0)+1; runnerCompleted[name]=n;
+    _stampsMove(name, i, 1); if(stamp) (_wristStamps[name]=_wristStamps[name]||{})[i]=stamp;
+    _markPhoneEdit(name, n);
+    if(runnerEditSetEx===name){ runnerEditSetIdx=null; runnerEditSetEx=null; }
+    // the steppers as they stood, unless they were used since
+    if(runnerWeights[name]===left.w) runnerWeights[name]=step.w;
+    if(runnerReps[name]===left.r) runnerReps[name]=step.r;
+    if(n>=sess.exercises[at].sets && !open) runnerEngaged=false;   // finished again
+    _saveRunnerDraft(); paintRunner();
+  });
+}
 function runnerUndoLogAll(name, snap){
   if(!runnerSession || !snap) return;
   var _hadLen=runnerCompleted[name]||0;
@@ -11149,6 +11195,12 @@ function closeCompleteSheet(){
   if(el) el.remove();
 }
 
+// What the card shows, as one string.
+function _runnerSig(){
+  return JSON.stringify([runnerExIdx,runnerEngaged,runnerResting,runnerCompleted,runnerWeights,runnerReps,runnerRpe,
+    runnerEditSetIdx,runnerEditSetEx,_wristMirror&&_wristMirror.at,_runnerPrBeat&&_runnerPrBeat.at,
+    runnerSession&&runnerSession.exercises.map(function(e){ return e.name+'|'+e.sets+'|'+e.reps+'|'+e.weight+'|'+(e.ss?1:0); })]);
+}
 // Render the runner overlay into #runner-root.
 function paintRunner(){
   _fpSync();   // first: every render, tab switch and runner paint ends here, and the native screens follow it
@@ -11169,9 +11221,7 @@ function paintRunner(){
   // log, resume) used to rebuild the overlay and kill the weight/reps input
   // the user was typing into. Skip the swap when runner state is unchanged
   // and a runner input owns focus.
-  var _sig=JSON.stringify([runnerExIdx,runnerEngaged,runnerResting,runnerCompleted,runnerWeights,runnerReps,runnerRpe,
-    runnerEditSetIdx,runnerEditSetEx,_wristMirror&&_wristMirror.at,_runnerPrBeat&&_runnerPrBeat.at,
-    runnerSession&&runnerSession.exercises.map(function(e){ return e.name+'|'+e.sets+'|'+e.reps+'|'+e.weight+'|'+(e.ss?1:0); })]);
+  var _sig=_runnerSig();
   var _ae=document.activeElement;
   if(_sig===_lastRunnerSig && root.style.display==='block' && _ae && root.contains(_ae) && /^(INPUT|TEXTAREA)$/.test(_ae.tagName)) return;
   _lastRunnerSig=_sig;
@@ -11930,8 +11980,9 @@ function _renderRunnerEngagedBody(ex, done){
       '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepWeight(-'+wStepLb()+')">−</button>'+
       '<input class="kt-step-val kt-step-input" type="number" inputmode="decimal" step="'+(_uW()==='kg'?'1.25':'2.5')+'" min="0" value="'+wDisp(w)+'"'+
         ' onclick="event.stopPropagation();this.select()"'+
-        ' oninput="event.stopPropagation();runnerSetWeight(wStore(this.value))"'+
-        ' onchange="event.stopPropagation();runnerSetWeight(wStore(this.value))"/>'+
+        ' onfocus="runnerFieldFocus(this)" onblur="runnerFieldBlur(this)"'+
+        ' oninput="event.stopPropagation();runnerFieldInput(this)"'+
+        ' onchange="event.stopPropagation();runnerFieldInput(this)"/>'+
       '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepWeight('+wStepLb()+')">+</button>'+
     '</div>'+
     (_isBarbellLift(ex.name)&&_plateMath(w)
@@ -11944,8 +11995,9 @@ function _renderRunnerEngagedBody(ex, done){
       '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepReps(-1)">−</button>'+
       '<input class="kt-step-val kt-step-input" type="number" inputmode="numeric" step="1" min="0" value="'+r+'"'+
         ' onclick="event.stopPropagation();this.select()"'+
-        ' oninput="event.stopPropagation();runnerSetReps(this.value)"'+
-        ' onchange="event.stopPropagation();runnerSetReps(this.value)"/>'+
+        ' onfocus="runnerFieldFocus(this,1)" onblur="runnerFieldBlur(this,1)"'+
+        ' oninput="event.stopPropagation();runnerFieldInput(this,1)"'+
+        ' onchange="event.stopPropagation();runnerFieldInput(this,1)"/>'+
       '<button class="kt-step-btn" onclick="event.stopPropagation();runnerStepReps(1)">+</button>'+
     '</div></div>';
   var targetRpe = parseInt(ex.rpe) || 7;
@@ -12176,6 +12228,7 @@ function openRunnerExEdit(idx){
   _rExEditSSAsSecond = !!(_ssPrevEx && _ssPrevEx.ss && !_rExEditSSWith);
   if(_rExEditSSAsSecond) _rExEditSSWith = _ssPrevEx.name;
   _rExEditSS     = !!_rExEditSSWith;
+  _rExEditSeed.ss= _rExEditSSWith;
   _rExSSPicking  = false;
   runnerExPickerQ='';
   var overlay=document.createElement('div');
@@ -12199,7 +12252,7 @@ function _runnerExStepHTML(id,label,val,stepFn,setFn,step,ph){
     '<div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;">'+label+'</div>'+
     '<div style="display:flex;align-items:center;gap:5px;">'+
       '<button onclick="event.stopPropagation();'+stepFn+'(-'+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">−</button>'+
-      '<input id="'+id+'" type="number" inputmode="decimal" value="'+val+'"'+(ph?' placeholder="'+_esc(ph)+'"':'')+' style="width:58px;text-align:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:17px;font-weight:800;padding:7px 3px;font-family:inherit;box-sizing:border-box;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation();'+setFn+'(this.value)" onchange="event.stopPropagation();'+setFn+'(this.value)"/>'+
+      '<input id="'+id+'" type="number" inputmode="decimal" value="'+val+'"'+(ph?' placeholder="'+_esc(ph)+'"':'')+' style="width:58px;text-align:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:17px;font-weight:800;padding:7px 3px;font-family:inherit;box-sizing:border-box;" onclick="event.stopPropagation();this.select()" oninput="event.stopPropagation();'+setFn+'(this.value)" onchange="event.stopPropagation();'+setFn+'(this.value)" onblur="runnerExEditShow(this)"/>'+
       '<button onclick="event.stopPropagation();'+stepFn+'('+step+')" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;">+</button>'+
     '</div>'+
   '</div>';
@@ -12294,7 +12347,7 @@ function _buildRunnerExEditHTML(){
       :'')+
     (hasCustomRoutine() && runnerSession && LIFT_KEYS.indexOf(String(runnerSession.type||'').toLowerCase())>=0
       ?'<button onclick="event.stopPropagation();runnerExEditToggleApply()" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-radius:12px;border:1px solid '+(_rExEditApply?'var(--accent-soft)':'var(--border)')+';background:'+(_rExEditApply?'var(--accent-dim)':'var(--card2)')+';margin-bottom:12px;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;">'+
-        '<span style="text-align:left;"><span style="display:block;font-size:13px;font-weight:700;color:var(--text);">Also update my programme</span><span style="display:block;font-size:11px;color:var(--muted);margin-top:2px;">This week onward \u00b7 Restore previous programme undoes it</span></span>'+
+        '<span style="text-align:left;"><span style="display:block;font-size:13px;font-weight:700;color:var(--text);">Also update my programme</span><span style="display:block;font-size:11px;color:var(--muted);margin-top:2px;"><span id="runner-ex-reach">'+_rExReach()+'</span> \u00b7 Restore previous programme undoes it</span></span>'+
         '<span class="kt-mono" style="font-size:10px;font-weight:800;letter-spacing:.06em;color:'+(_rExEditApply?'var(--accent-ink)':'var(--muted)')+';">'+(_rExEditApply?'ON':'OFF')+'</span>'+
       '</button>'
       :'')+
@@ -12350,12 +12403,16 @@ function runnerExCreateCustom(name){
   runnerExPickExercise(exists?exists.name:name);
 }
 // Insert a new exercise right after the one being edited, then open its editor.
+// What was changed on the first lift is saved first, as Save Changes does; a refusal there stops it.
 function runnerExAddPick(name){
   if(runnerExEditIdx==null || !runnerSession) return;
-  if(runnerSession.exercises.some(function(e){ return e && e.name===name; })){
+  var from=runnerSession.exercises[runnerExEditIdx], edit=from && _rExEditPending(from).changed;
+  if(_runnerNameTaken(name, runnerExEditIdx) || name===(edit ? _rExEditName : from && from.name)){
     // Two cards would share one set log and the session would be saved with those sets twice.
     showToast(name+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return;
   }
+  var said=[];
+  if(edit){ var r0=_rExEditCommit(); if(!r0) return; said.push(r0); }
   var lib=getAllExercises().find(function(e){ return e.name===name; });
   var w=parseFloat(getWeights()[name])||0;
   var ex={name:name, sets:3, reps:(lib&&lib.cat==='Core')?12:10, weight:w, rpe:7, isMain:false};
@@ -12364,21 +12421,31 @@ function runnerExAddPick(name){
   // A superset never pairs across an insert.
   var prev=runnerSession.exercises[at-1]; if(prev && prev.ss) prev.ss=false;
   runnerWeights[name]=w; runnerReps[name]=ex.reps; runnerRpe[name]=7;
-  if(_rExEditApply) _runnerApplyToProgramme('add', {ex:ex, after:runnerSession.exercises[at-1]?runnerSession.exercises[at-1].name:null});
+  if(_rExEditApply) said.push(_runnerApplyToProgramme('add', {ex:ex, after:runnerSession.exercises[at-1]?runnerSession.exercises[at-1].name:null}));
   _saveRunnerDraft(); paintRunner();
-  showToast(name+' added after '+(runnerSession.exercises[at-1]?runnerSession.exercises[at-1].name:'this'));
+  var tell=_rExSaid(name+' added after '+(runnerSession.exercises[at-1]?runnerSession.exercises[at-1].name:'this'), said);
+  showToast(tell.msg, tell.err?'err':'');
   var keepApply=_rExEditApply;
   openRunnerExEdit(at); _rExEditApply=keepApply;
   var sheet=document.getElementById('runner-ex-edit-sheet'); if(sheet) sheet.innerHTML=_buildRunnerExEditHTML();
 }
-// Take the exercise out of today's session (its logged sets go with it).
+// One toast for today's session and the programme: the second one covered the first, and "the programme was not
+// changed" was never seen. The first thing the programme refused is what it says, else what it did.
+function _rExSaid(msg, said){
+  var no=said.find(function(s){ return s.err; }), s=no || said.find(function(s){ return s.msg; });
+  return {msg:msg+(s && s.msg ? '. '+s.msg : ''), err:!!no};
+}
+// Take the exercise out of today's session (its logged sets go with it). Undo puts it back, unless the
+// programme changed too (Restore previous programme has that).
 function runnerExRemove(){
   if(runnerExEditIdx==null || !runnerSession) return;
   var ex=runnerSession.exercises[runnerExEditIdx]; if(!ex) return;
   if(runnerSession.exercises.length<=1){ showToast('Last exercise \u2014 end the session instead','err'); return; }
-  var done=runnerCompleted[ex.name]||0;
+  var done=runnerCompleted[ex.name]||0, sess=runnerSession;
+  var maps=function(){ return [runnerCompleted,runnerWeightsLog,runnerRepsLog,runnerRpeLog,runnerRpe,runnerWeights,runnerReps,_wristStamps]; };
   var doIt=function(){
     var idx=runnerExEditIdx, name=ex.name;
+    var above=sess.exercises[idx-1]||null, below=sess.exercises[idx+1]||null, paired=!!(above && above.ss), had=maps().map(function(m){ return m && m[name]; }), said=null;
     // The wrist mirrored these sets: marked as corrected to nothing, so it drops them too and its
     // copy of the session never files them again (they came back on the next drain).
     if((runnerCompleted[name]||0)>0 || (_wristLen[name]||0)>0) _markPhoneEdit(name, runnerCompleted[name]||0);
@@ -12387,16 +12454,30 @@ function runnerExRemove(){
     // (no rest between two unrelated lifts, and a superset filed that was never made).
     var prev=runnerSession.exercises[idx-1]; if(prev && prev.ss) prev.ss=false;
     _ssReturnIdx=null;   // an index into the list just spliced
-    [runnerCompleted,runnerWeightsLog,runnerRepsLog,runnerRpeLog,runnerRpe,runnerWeights,runnerReps,_wristStamps].forEach(function(m){ if(m) delete m[name]; });
+    maps().forEach(function(m){ if(m) delete m[name]; });
     if(_runnerPrBeat && _runnerPrBeat.ex===name) _runnerPrBeat=null;
-    if(_rExEditApply) _runnerApplyToProgramme('remove', {name:name});
+    if(_rExEditApply) said=_runnerApplyToProgramme('remove', {name:name});
     closeRunnerExEdit();
     if(runnerResting) _trovoTimerEnd();          // the Live Activity and rest-done alert belong to the removed lift
     if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
     runnerExIdx=Math.min(idx, runnerSession.exercises.length-1); runnerEngaged=false; runnerResting=false;
     if(runnerRestTick){ clearInterval(runnerRestTick); runnerRestTick=null; }
     _saveRunnerDraft(); paintRunner();
-    showToast(name+' removed from today');
+    var tell=_rExSaid(name+' removed from today', said ? [said] : []);
+    if(said && said.n){ showToast(tell.msg); return; }
+    showUndoToast(tell.msg, function(){
+      if(runnerSession!==sess || !runnerOpen || _runnerIdxOf(name)>=0) return;
+      var L=sess.exercises, at=Math.min(idx, L.length);
+      L.splice(at,0,ex);
+      if(L[at-1]) L[at-1].ss=paired && L[at-1]===above;   // its pair, both ways; no other pair closes over it
+      if(ex.ss && L[at+1]!==below) ex.ss=false;
+      maps().forEach(function(m, k){ if(m && had[k]!==undefined) m[name]=had[k]; });
+      if((runnerCompleted[name]||0)>0 || (_wristLen[name]||0)>0) _markPhoneEdit(name, runnerCompleted[name]||0);
+      if(runnerExEditIdx!=null && runnerExEditIdx>=at) runnerExEditIdx++;   // a sheet opened since stays on its lift
+      _ssReturnIdx=null; if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
+      runnerExIdx=at; runnerEngaged=false;
+      _saveRunnerDraft(); paintRunner();
+    });
   };
   if(done>0) _ktConfirm({title:'Remove '+ex.name+'?', body:_plural(done,'logged set')+' on it will be dropped from this session.', confirmLabel:'Remove', confirmStyle:'var(--red)', onConfirm:doIt});
   else doIt();
@@ -13960,19 +14041,26 @@ function _runnerSwapLoad(from, to){
   var row=res>0 ? _progRow(cr.weeks[currentWeek-1], slot, to) : null;
   return row ? parseFloat(row.weight)||0 : known;
 }
+// Says what came of it, the caller shows it: {n rows changed, msg, err: the programme was not changed, full: for want of
+// space, which lsSet has said}.
 function _runnerApplyToProgramme(op, p){
-  if(!runnerSession) return false;
-  if(LIFT_KEYS.indexOf(String(runnerSession.type||'').toLowerCase())<0) return false;
-  var split=false;
+  var out={n:0, msg:'', err:false};
+  if(!runnerSession) return out;
+  if(LIFT_KEYS.indexOf(String(runnerSession.type||'').toLowerCase())<0) return out;
+  var split=false, made=false, only=false;
   var res=_commitRoutine(function(cr){
+    var was=_isDeloadWk(cr.weeks[currentWeek-1]) ? _progAhead(cr) : null;
     var r=_runnerProgEdit(cr, op, p);
     if(r==='split'){ split=true; return false; }
+    made=r>0; only=was!==null && _progAhead(cr)===was;
     return r;
   }, {noRender:true, scope:'runner:'+(runnerSession.startedAt||'')});
-  if(split){ showToast((op==='rename'?p.oldName:p.name)+' is on this day twice \u2014 the programme was not changed','err'); return false; }
-  if(res===-1){ showToast('That lift is already on this day \u2014 the programme was not changed','err'); return false; }
-  if(res) showToast('Programme updated from this week on \u00b7 keeps the climb');
-  return !!res;
+  if(split) out.msg=(op==='rename'?p.oldName:p.name)+' is on this day twice \u2014 the programme was not changed';
+  else if(res===-1) out.msg='That lift is already on this day \u2014 the programme was not changed';
+  else if(res){ out.n=res; out.msg=only ? 'Programme updated for this week' : 'Programme updated from this week on \u00b7 keeps the climb'; return out; }
+  else if(made){ out.full=true; out.msg='Storage is full \u2014 the programme was not changed'; }
+  out.err=!!out.msg;
+  return out;
 }
 function runnerExPickerFilter(q){
   runnerExPickerQ=q;
@@ -14049,36 +14137,70 @@ function _buildRunnerExPickerHTML(){
   '</div>';
 }
 function runnerExEditStepSets(d){
-  _rExEditSets=Math.max(1,(_rExEditSets||1)+parseInt(d));
+  _rExEditSets=Math.min(20,Math.max(1,(parseInt(_rExEditSets)||1)+parseInt(d))); _rExReachShow();
   var el=document.getElementById('runner-ex-sets-input'); if(el) el.value=_rExEditSets;
 }
-function runnerExEditSetSets(v){ _rExEditSets=Math.max(1,parseInt(v)||1); }
+function runnerExEditSetSets(v){ _rExEditSets=Math.min(20,Math.max(1,parseInt(v)||1)); _rExReachShow(); }
+// A field that is left shows what counts: emptied, 0 or past the top it kept what was typed.
+function runnerExEditShow(el){
+  if(el.id==='runner-ex-sets-input') el.value=_rExEditSets;
+  else if(el.id==='runner-ex-reps-input') el.value=_rExEditReps;
+  else if(String(el.value).trim()==='' || !(Math.abs(wStore(el.value)-_rExEditWeight)<0.01)) el.value=wDisp(_rExEditWeight);
+}
 function runnerExEditStepReps(d){
-  _rExEditReps=Math.max(1,(parseInt(_rExEditReps)||0)+parseInt(d));
+  _rExEditReps=Math.max(1,(parseInt(_rExEditReps)||0)+parseInt(d)); _rExReachShow();
   var el=document.getElementById('runner-ex-reps-input'); if(el) el.value=_rExEditReps;
 }
 // A cleared field is no edit: the target stays as it was.
-function runnerExEditSetReps(v){ _rExEditReps=String(v).trim()===''&&_rExEditSeed ? _rExEditSeed.r : Math.max(1,parseInt(v)||1); }
+function runnerExEditSetReps(v){ _rExEditReps=String(v).trim()===''&&_rExEditSeed ? _rExEditSeed.r : Math.max(1,parseInt(v)||1); _rExReachShow(); }
 function runnerExEditStepWeight(d){
   var cur=parseFloat(_rExEditWeight)||0;
   // kg steps from the exact load onto the 0.25 kg grid, stored like a typed value (as
   // runnerStepWeight does): stepping from the display, rounded to 0.5 kg, made 80 kg + 3 steps 83.25.
   if(_uW()==='kg') _rExEditWeight=wStore(Math.max(0, Math.round((cur/LB_PER_KG+parseFloat(d))*4)/4));
   else _rExEditWeight=Math.max(0, Math.round((cur+parseFloat(d))*100)/100);
+  _rExEditWeight=Math.min(5000, _rExEditWeight); _rExReachShow();
   var el=document.getElementById('runner-ex-weight-input'); if(el) el.value=wDisp(_rExEditWeight);
 }
-function runnerExEditSetWeight(v){ _rExEditWeight=Math.max(0,wStore(v)); }
+function runnerExEditSetWeight(v){ _rExEditWeight=Math.min(5000,Math.max(0,wStore(v)||0)); _rExReachShow(); }
+// What the sheet holds against the card it was opened on: anything changed, and the edit as the programme takes it.
+function _rExEditPending(ex){
+  var s=_rExEditSeed||{w:null,r:null,s:ex.sets,at:0,ss:''}, reps=String(_rExEditReps)!==String(s.r==null?'':s.r), sets=parseInt(_rExEditSets)||ex.sets;
+  return {changed:_rExEditName!==ex.name || reps || String(sets)!==String(s.s) || _rExEditWeight!==s.w || _rExEditSSWith!==s.ss,
+    p:{oldName:ex.name, ex:{name:_rExEditName, sets:sets, reps:reps?parseInt(_rExEditReps):ex.reps, weight:parseFloat(_rExEditWeight)||0},
+      touched:{sets:String(sets)!==String(s.s), reps:reps, weight:_rExEditWeight!==_rExEditAutoW}, at:s.at}};
+}
+// A change to a deload week's load is that week's alone (_progCarryLoad), a swap goes on, sets go on where the later
+// weeks share them: the switch says which, asked of the engine on a copy. Any other week: from this week on.
+function _progAhead(cr){ return JSON.stringify(cr.weeks.slice(currentWeek)); }
+function _rExReach(){
+  var ex=runnerSession&&runnerExEditIdx!=null&&runnerSession.exercises[runnerExEditIdx], only=false;
+  if(ex && _isDeloadWk(getWkData())){
+    try{ var cr=JSON.parse(localStorage.getItem('kt_routine')), was=_progAhead(cr);
+      only=_runnerProgEdit(cr, 'rename', _rExEditPending(ex).p)>0 && _progAhead(cr)===was; }catch(e){}
+  }
+  return only ? 'This week only' : 'This week onward';
+}
+function _rExReachShow(){ var el=document.getElementById('runner-ex-reach'); if(el) el.textContent=_rExReach(); }
 function saveRunnerExEdit(){
-  if(runnerExEditIdx===null) return;
-  var ex=runnerSession&&runnerSession.exercises[runnerExEditIdx]; if(!ex) return;
+  var r=_rExEditCommit(); if(!r) return;
+  if(r.msg && !r.full) showToast(r.msg, r.err?'err':'');   // full: lsSet has said so
+  closeRunnerExEdit(); _saveRunnerDraft(); paintRunner();
+}
+// The sheet's changes on today's card, and on the programme with the switch on. null: refused (it has said why);
+// else what the programme said (_runnerApplyToProgramme).
+function _rExEditCommit(){
+  if(runnerExEditIdx===null) return null;
+  var ex=runnerSession&&runnerSession.exercises[runnerExEditIdx]; if(!ex) return null;
+  var _edit=_rExEditPending(ex).p, _said={n:0, msg:'', err:false};   // read before the card changes
   // Reps are an edit only when the owner changed them: left alone, the target stays as written
   // ('Max', a range, per-set reps) instead of taking the field's number.
   var _seedW=_rExEditSeed?_rExEditSeed.w:null, _seedR=_rExEditSeed?_rExEditSeed.r:null;
   var _repsTouched=String(_rExEditReps)!==String(_seedR==null?'':_seedR);
-  if(parseInt(_rExEditSets)<1||(_repsTouched && !(parseInt(_rExEditReps)>=1))){showToast('Sets and reps must be at least 1','err');return;}
+  if(parseInt(_rExEditSets)<1||(_repsTouched && !(parseInt(_rExEditReps)>=1))){showToast('Sets and reps must be at least 1','err');return null;}
   var oldName=ex.name, newName=_rExEditName;
   // The logs below move to the new name: onto another card's lift they replaced its sets.
-  if(newName!==oldName && _runnerNameTaken(newName, runnerExEditIdx)){ showToast(newName+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return; }
+  if(newName!==oldName && _runnerNameTaken(newName, runnerExEditIdx)){ showToast(newName+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return null; }
   var _wasOpen=(runnerCompleted[oldName]||0) < (parseInt(ex.sets)||0);
   ex.name   =newName;
   ex.sets   =parseInt(_rExEditSets)||ex.sets;
@@ -14158,10 +14280,9 @@ function saveRunnerExEdit(){
   // Sets lowered to what is logged: the lift is done, and its card says so (LOGGING stayed open for a
   // set past the plan). An extra set being logged on a finished lift stays open.
   if(_wasOpen && _runnerEx()===ex && !runnerResting && (runnerCompleted[newName]||0) >= ex.sets) runnerEngaged=false;
-  if(_rExEditApply) _runnerApplyToProgramme('rename', {oldName:oldName, ex:{name:newName, sets:ex.sets, reps:ex.reps, weight:ex.weight},
-    touched:{sets:String(ex.sets)!==String(_rExEditSeed?_rExEditSeed.s:ex.sets), reps:_repsTouched, weight:_rExEditWeight!==_rExEditAutoW}, at:_rExEditSeed?_rExEditSeed.at:0});
+  if(_rExEditApply) _said=_runnerApplyToProgramme('rename', _edit);
   _bwLiftCache={};
-  closeRunnerExEdit(); _saveRunnerDraft(); paintRunner();
+  return _said;
 }
 function _swapModalLabel(planEntry){
   if(planEntry.isRest) return 'Rest';
@@ -18875,6 +18996,11 @@ function showUndoToast(msg, onUndo){
     t.classList.remove('show'); _toastTimer=null; _toastUndoFn=null;
     setTimeout(function(){ if(!_toastTimer) t.textContent=''; }, 400);
   },6000);
+}
+// A toast that can wait: never in place of one with an Undo (the first set's went with it), it comes after.
+function _toastAfter(msg, style){
+  if(_toastUndoFn || Object.keys(_fp.undos||{}).length){ setTimeout(function(){ _toastAfter(msg, style); }, 500); return; }
+  showToast(msg, style);
 }
 function _toastUndo(){
   var fn=_toastUndoFn; _toastUndoFn=null;
@@ -25366,7 +25492,7 @@ function _notifPermission(cb, opts){
     if(p.display==='granted'){ cb(true); return; }
     if(p.display==='denied'){
       // Silent before: rest alerts simply never came. Say so once per launch.
-      if(!_notifDeniedToasted){ _notifDeniedToasted=true; showToast('Rest alerts are off \u2014 allow notifications for Fitness Programmer in iOS Settings'); }
+      if(!_notifDeniedToasted){ _notifDeniedToasted=true; _toastAfter('Rest alerts are off \u2014 allow notifications for Fitness Programmer in iOS Settings'); }
       cb(false); return;
     }
     // Not yet asked. Mid-set is the wrong moment for the iOS dialog (a

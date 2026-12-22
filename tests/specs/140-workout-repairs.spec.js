@@ -406,3 +406,120 @@ serial('23: a name with an apostrophe or an ampersand reads as written in the to
 serial('23: the other question with an ampersand reads as before', () => using({ seed: plan([BENCH()]) }, async (app, p) => {
   await p.evaluate(() => startNewProgramme()); eq((await app.ask()).btns[1], 'Archive & start fresh', 'its button');
 }));
+
+// ── 21, 26 to 29. The Edit sheet and the programme ───────────────────────────
+const REACH = (app) => app.raw('#runner-ex-edit-sheet button[onclick*="runnerExEditToggleApply"]');
+const MIDDELOAD = { week: 8, edit: (r) => { r.weeks[7].bName = 'DELOAD'; } };
+const dl = (name, o) => (w) => [lift(name, w === 8 ? 2 : 3, 8, w === 8 ? 100 : 180, o)];
+serial('21: in a deload week the switch and the toast say what the change reaches', () => using({ seed: plan((w) => [...dl('Bench Press')(w), lift('Incline Press', 3, 10, 60)], MIDDELOAD) }, async (app) => {
+  const later = async () => (await app.get('kt_routine')).weeks.slice(8).map((w) => w.push.map((r) => [r.name, r.weight, r.sets]));
+  await app.start(); const was = await later(); await app.edit();
+  assert(/This week onward · Restore previous programme undoes it/.test(await REACH(app)), 'nothing changed yet: ' + await REACH(app));
+  await app.type(app.ew, '110'); assert(/This week only · Restore previous programme undoes it/.test(await REACH(app)), 'a load typed: ' + await REACH(app));
+  await app.programme(); assert(/This week only/.test(await REACH(app)), 'and with the switch on'); await app.save();
+  eq([await app.toast(), J(await later()) === J(was), (await app.week(8))[0].weight], ['Programme updated for this week', true, 110], 'saved');
+  await app.pill(2); await app.edit(); await app.sheet('−'); assert(/This week onward/.test(await REACH(app)), 'sets the later weeks share: ' + await REACH(app));
+  await app.programme(); await app.save();
+  assert(/^Programme updated from this week on/.test(await app.toast()), await app.toast()); eq((await app.week(9))[1].sets, 2, 'they follow');
+  await app.pill(1); await app.edit(); await app.pick('Face Pull'); assert(/This week onward/.test(await REACH(app)), 'a swap: ' + await REACH(app));
+}));
+serial('21: a working week says what it said', () => using({ seed: plan([lift('Bench Press', 2, 8, 185)]) }, async (app) => {
+  await app.start(); await app.edit(); await app.type(app.ew, '190'); assert(/This week onward/.test(await REACH(app)), 'the switch');
+  await app.programme(); await app.save(); eq(await app.toast(), 'Programme updated from this week on · keeps the climb', 'the toast');
+}));
+const list = (app) => app.page.$$eval('#runner-root .kt-r-pill', (a) => a.length);
+serial('26: Add exercise saves what was changed on the lift first', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.edit(); await app.type(app.ew, '190'); await app.type(app.es, '4'); await app.add('Face Pull');
+  await app.page.click('#runner-ex-edit-sheet button:text-is("✕")');
+  const card = await app.raw('#runner-root .kt-r-card[onclick]');
+  assert(/190lb/.test(card) && /4 sets × 8/.test(card), 'the first lift: ' + card.slice(0, 160)); eq(await list(app), 3, 'and the added one');
+}));
+serial('26: with the switch on both reach the programme; a refused save adds nothing', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
+  await app.start(); await app.edit(); await app.pick('Cable Fly'); await app.programme(); await app.add('Face Pull');
+  eq((await app.week(7)).map((r) => r.name), ['Cable Fly', 'Face Pull', 'Incline Press'], 'the programme');
+  await app.page.click('#runner-ex-edit-sheet button:text-is("✕")');
+  await app.edit(); await app.pick('Barbell Row'); await app.add('Barbell Row');
+  assert(/already in today/.test(await app.toast()), 'the lift just picked: ' + await app.toast()); eq(await list(app), 3, 'not twice');
+}));
+serial('26: nothing changed, nothing saved: a set-by-set lift keeps its loads', () => using({ seed: plan([lift('Bench Press', 3, [3, 8, 8], 225, { weights: [225, 185, 185] })]) }, async (app) => {
+  await app.start(); await app.edit(); await app.add('Face Pull'); await app.page.click('#runner-ex-edit-sheet button:text-is("✕")');
+  await app.log(1); await app.skipRest(); eq([await app.weight(), await app.reps()], ['185', '8'], 'the second set');
+}));
+serial('27: the sheet\u2019s fields show what counts once they are left', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  const leave = () => p.click('#runner-ex-edit-sheet div:text-is("Edit Exercise")');
+  await app.start(); await app.edit();
+  const put = async (sel, v) => { await app.type(sel, v); await leave(); return app.val(sel); };
+  eq([await put(app.es, ''), await put(app.es, '0'), await put(app.es, '99'), await put(app.es, '3')], ['1', '1', '20', '3'], 'sets');
+  eq([await put(app.er, ''), await put(app.er, '0'), await put(app.er, '12')], ['8', '1', '12'], 'reps');
+  eq([await put(app.ew, ''), await put(app.ew, '99999'), await put(app.ew, '187.5')], ['0', '5000', '187.5'], 'load');
+  await app.type(app.es, '20'); await p.click('#runner-ex-edit-sheet input#runner-ex-sets-input + button'); eq(await app.val(app.es), '20', 'the + stops there');
+}));
+serial('27: in kg a typed load stays as typed', () => using({ seed: plan([BENCH()], { seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {
+  await app.start(); await app.edit(); await app.type(app.ew, '81.25'); await p.click('#runner-ex-edit-sheet div:text-is("Edit Exercise")'); eq(await app.val(app.ew), '81.25', 'the sheet');
+  await p.click('#runner-ex-edit-sheet button:text-is("✕")'); await app.card();
+}));
+serial('28: one toast says what happened today and in the programme', () => using({ seed: plan([BENCH(), INCLINE(), lift('DB Lateral Raise', 2, 15, 20)]) }, async (app) => {
+  await app.start(); await app.edit(); await app.programme(); await app.add('Face Pull');
+  eq(await app.toast(), 'Face Pull added after Bench Press. Programme updated from this week on · keeps the climb', 'added');
+  await app.sheet('Remove from today');
+  eq(await app.toast(), 'Face Pull removed from today. Programme updated from this week on · keeps the climb', 'removed');
+  assert(!(await app.week(6)).some((r) => r.name === 'Face Pull'), 'both reached the programme');
+  await app.pill(3); await app.edit(); await app.sheet('Remove from today'); assert(/^DB Lateral Raise removed from today/.test(await app.toast()), 'the switch off');
+  await app.pill(1); await app.edit(); await app.programme(); await app.add('DB Lateral Raise');
+  eq(await app.toast(), 'DB Lateral Raise added after Bench Press. That lift is already on this day — the programme was not changed', 'back on today, in the programme all along');
+}));
+serial('29: removing a logged set has an Undo that puts it back in its place', () => using({ seed: plan([lift('Bench Press', 3, 8, 185), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.type(app.W, '190'); await app.type(app.N, '6'); await p.click('#runner-root .kt-rpe-chip:text-is("10")'); await app.log(2);
+  const rows = await app.rows(); eq(rows, ['185 × 8', '190 × 6', '190 × 8'], 'three sets');
+  await p.click('#runner-root .kt-lr:nth-child(2) .kt-lr-act'); await p.click('#runner-root .kt-lr button:text-is("Remove")');
+  eq(await app.rows(), ['185 × 8', '190 × 8'], 'removed'); await app.undo();
+  eq([await app.rows(), await app.face()], [rows, ['DONE', 'Bench Press']], 'back, and the card is done again');
+  await app.btn('← Today'); await app.answer('Save & finish early');
+  const e = (await app.get('kt_sessions'))[0].exercises[0]; eq([e.sets, e.weightLog, e.reps, e.rpeLog], [3, [185, 190, 190], [8, 6, 8], [8, 10, 10]], 'as it was filed');
+}));
+serial('29: after its Undo the steppers read what they read', () => using({ seed: plan([lift('Bench Press', 4, 8, 185), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.type(app.W, '200'); await app.log(1); await app.skipRest(); await app.type(app.W, '205'); await app.type(app.N, '5');
+  await p.click('#runner-root .kt-lr:nth-child(1) .kt-lr-act'); await p.click('#runner-root .kt-lr button:text-is("Remove")'); await app.undo();
+  eq([await app.rows(), await app.face(), await app.weight(), await app.reps()], [['185 × 8', '200 × 8'], ['LOGGING', 'Bench Press'], '205', '5'], 'back');
+}));
+serial('29: removing a lift has an Undo: its place, sets, pair and numbers', () => using({ seed: plan([lift('Bench Press', 3, 8, 185, { ss: true }), lift('Barbell Row', 3, 10, 135), RAISE()]) }, async (app, p) => {
+  await app.start(); await app.log(2); await app.skipRest(); await app.pill(2); await app.card(); await app.type(app.W, '140');
+  await app.edit(); await app.sheet('Remove from today'); await app.answer('Remove'); eq(await list(app), 2, 'removed');
+  await app.undo(); eq([await list(app), await app.face(), await app.rows()], [3, ['READY', 'Barbell Row'], ['135 × 10']], 'back in its place with its set');
+  await app.card(); eq(await app.weight(), '140', 'the stepper'); await p.click('#runner-root .kt-eng-done'); await app.skipRest();
+  eq(await app.face(), ['LOGGING', 'Bench Press'], 'and its pair'); await app.log(1); eq(await app.face(), ['LOGGING', 'Barbell Row'], 'both ways');
+}));
+serial('29: no Undo when the programme changed too; one when it did not', () => using({ seed: plan([BENCH(), INCLINE(), RAISE()]) }, async (app) => {
+  const undo = () => app.has('#toast.show .kt-toast-undo');
+  await app.start(); await app.pill(2); await app.edit(); await app.programme(); await app.sheet('Remove from today'); eq(await undo(), false, 'the programme changed');
+  await app.pill(1); await app.edit(); await app.add('Face Pull'); await app.sheet('Remove from today'); eq(await undo(), true, 'only today');
+}));
+
+// ── 24, 25. The card\u2019s own fields ────────────────────────────────────────────
+serial('24: an emptied field keeps its number, and shows it again once left', () => using({ seed: plan([lift('Bench Press', 4, 8, 185), INCLINE()]) }, async (app, p) => {
+  const leave = () => p.evaluate(() => document.activeElement.blur());
+  await app.start(); await app.card();
+  await app.type(app.W, ''); await leave(); eq(await app.weight(), '185', 'the load'); await app.type(app.N, ''); await leave(); eq(await app.reps(), '8', 'the reps');
+  await app.type(app.W, ''); await p.$eval('#runner-root .kt-eng-done', (b) => b.click()); eq(await app.rows(), ['185 × 8'], 'Log set with the load empty');
+  await app.skipRest(); await app.type(app.N, ''); await p.$eval('#runner-root .kt-eng-done', (b) => b.click()); eq((await app.rows())[1], '185 × 8', 'with the reps empty');
+  await app.skipRest(); await app.type(app.W, '0'); await leave(); eq(await app.weight(), '0', 'a typed 0'); await app.log(1); eq((await app.rows())[2], '0 × 8', 'counts');
+  await app.skipRest(); await app.type(app.W, '9999'); await leave(); eq(await app.weight(), '5000', 'over the top');
+}));
+serial('24: in kg a typed load stays as typed', () => using({ seed: plan([BENCH()], { seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {
+  await app.start(); await app.card(); await app.type(app.W, '81.25'); await p.evaluate(() => document.activeElement.blur()); eq(await app.weight(), '81.25', 'the field');
+}));
+serial('25: a redraw from elsewhere leaves the field being typed in alone', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.card(); await app.type(app.W, '19'); await p.evaluate(() => render()); await p.keyboard.type('0');
+  eq(await app.weight(), '190', 'the load'); await p.evaluate(() => render()); eq(await p.evaluate(() => document.activeElement.classList.contains('kt-step-input')), true, 'the keys stay');
+  await app.type(app.N, '1'); await p.evaluate(() => render()); await p.keyboard.type('2'); eq(await app.reps(), '12', 'the reps');
+  await p.click('#runner-root .kt-rpe-chip:text-is("9")'); eq(await p.$eval('#runner-root .kt-rpe-chip.on', (e) => e.textContent), '9', 'a tap elsewhere on the card still shows');
+  await app.log(1); eq(await app.rows(), ['190 × 12'], 'filed');
+}));
+// ── 30. Rest alerts ──────────────────────────────────────────────────────────
+const DENIED = NATIVE_TIMER + `; Capacitor.Plugins.LocalNotifications = { checkPermissions: () => Promise.resolve({ display: 'denied' }), requestPermissions: () => Promise.resolve({ display: 'denied' }), schedule: () => Promise.resolve(), cancel: () => Promise.resolve(), getPending: () => Promise.resolve({ notifications: [] }) };`;
+serial('30: Rest alerts are off comes after the set\u2019s Undo, once', () => using({ native: true, init: DENIED, seed: plan([lift('Bench Press', 4, 8, 185)]) }, async (app) => {
+  await app.start(); await app.log(1); await app.wait(600);
+  assert(/^Set 1 logged/.test(await app.toast()) && await app.has('#toast .kt-toast-undo'), 'the Undo stands: ' + await app.toast());
+  await app.wait(6300); assert(/^Rest alerts are off/.test(await app.toast()), 'then it comes: ' + await app.toast());
+  await app.wait(2600); await app.log(1); await app.wait(7500); assert(!/Rest alerts/.test(await app.toast()), 'and not again');
+}));
