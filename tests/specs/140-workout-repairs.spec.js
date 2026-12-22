@@ -207,6 +207,24 @@ serial('4: a plain rest reads as before, per-set targets too', () => using({ nat
   eq(await next(p), { card: 'UP NEXT · SET 2185 lb × 8', lock: ['Bench Press', 2, 3, '185 lb × 8'] }, 'the rest');
 }));
 
+// Build 64's page stamp, alerts allowed.
+const SHELL64 = `Capacitor.Plugins.TrovoOta = { status: () => Promise.resolve({ bundleBuild: '20261203-1' }) }; Capacitor.Plugins.LocalNotifications.checkPermissions = () => Promise.resolve({ display: 'granted' }); Capacitor.Plugins.LocalNotifications.schedule = (a) => { (window.__alerts = window.__alerts || []).push(a.notifications[0].body); return Promise.resolve({}); };`;
+serial('4: the rest of an extra set names the next lift with sets to do, and with nothing left the finish', () => using({ native: true, init: NATIVE_TIMER + SHELL64, seed: plan([BENCH(), INCLINE(), RAISE()]) }, async (app, p) => {
+  const extra = async () => { await app.btn('+1 set'); await p.click('#runner-root .kt-eng-done'); await app.wait(60); return Object.assign(await next(p), { alert: await p.evaluate(() => (window.__alerts || []).slice(-1)[0]) }); };
+  await app.start(); await app.log(2);
+  eq(await extra(), { card: 'UP NEXT · Incline Press · SET 160 lb × 10', lock: ['Incline Press', 1, 2, '60 lb × 10'], alert: 'Incline Press \u2014 set 1 of 2' }, 'the next lift');
+  await p.click('#runner-root .kt-rest-adj:text-is("+30s")');
+  eq((await next(p)).lock, ['Incline Press', 1, 2, '60 lb × 10'], 'after +30s');
+  await app.skipRest(); eq(await app.face(), ['DONE', 'Bench Press'], 'where the rest lands');
+  await app.pill(2); await app.log(1); await app.skipRest(); await app.pill(1);
+  eq((await extra()).card, 'UP NEXT · Incline Press · SET 260 lb × 10', 'a lift begun goes on where it is');
+  await app.skipRest(); await app.pill(2); await app.log(1); await app.pill(1);
+  eq((await extra()).card, 'UP NEXT · Lateral Raise · SET 120 lb × 15', 'a finished one is passed over');
+  await app.skipRest(); await app.pill(3); await app.log(2);
+  eq(await extra(), { card: 'UP NEXTFinish session', lock: ['Lateral Raise', 0, 2, 'Finish session'], alert: 'Every set is done \u2014 finish the session' }, 'nothing left');
+  await app.skipRest(); assert(await app.hasBtn('Finish session'), 'and the card says so too');
+}));
+
 // ── 5, 6, 7. Done is done ────────────────────────────────────────────────────
 serial('5, 6: the rest of an extra set ends on the finished card, which counts the sets it has', () => using({ seed: plan([BENCH()]) }, async (app, p) => {
   await app.start(); await app.log(2);
@@ -522,6 +540,13 @@ serial('30: Rest alerts are off comes after the set\u2019s Undo, once', () => us
   assert(/^Set 1 logged/.test(await app.toast()) && await app.has('#toast .kt-toast-undo'), 'the Undo stands: ' + await app.toast());
   await app.wait(6300); assert(/^Rest alerts are off/.test(await app.toast()), 'then it comes: ' + await app.toast());
   await app.wait(2600); await app.log(1); await app.wait(7500); assert(!/Rest alerts/.test(await app.toast()), 'and not again');
+}));
+serial('30: Rest alerts are off never takes the place of a refusal just shown', () => using({ native: true, init: DENIED, seed: plan([lift('Overhead Press', 4, 8, 115), INCLINE()]) }, async (app) => {
+  await app.start(); await app.log(1); await app.skipRest();
+  await app.pill(2); await app.edit(); await app.pick('Overhead Press');
+  const said = await app.toast(); assert(/already in today/.test(said), 'the refusal: ' + said);
+  await app.wait(1500); eq(await app.toast(), said, 'a second and a half later');
+  await app.wait(3000); assert(/^Rest alerts are off/.test(await app.toast()), 'then it comes: ' + await app.toast());
 }));
 
 // ── 31 to 35. Ways in, names, the watch ──────────────────────────────────────

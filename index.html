@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-74"/>
+<meta name="build" content="20261222-75"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -10436,16 +10436,19 @@ async function checkPendingShare(){
     if(b) _photoBackOpen(b, took);
   }
 }
-// The set that follows this rest: the same exercise, or a superset's first
-// half when the pair returns to it.
+// The lift that follows this rest: the same exercise, or a superset's first
+// half when the pair returns to it. After an extra set (+1 set) this one has none
+// left, and the rest ends on its finished card: the next lift with sets to do, as
+// that card's button goes; null with nothing left (the finish).
 function _restNextEx(ex){
   var sx=(_ssReturnIdx!=null && runnerSession) ? runnerSession.exercises[_ssReturnIdx] : null;
   // Only a superset partner with sets left is "next"; a finished one never is.
-  if(sx && (runnerCompleted[sx.name]||0) < (parseInt(sx.sets)||0)) return sx;
-  return ex;
+  if(sx && _runnerTodo(sx)>0) return sx;
+  if(_runnerTodo(ex)>0) return ex;
+  var i=_runnerNextTodo(); return i<0 ? null : runnerSession.exercises[i];
 }
-// Its set number. Past the plan after +1 set ('SET 6'): clamped, the Lock Screen and the alert
-// named set 4 of 4, done long before.
+var _FINISH_LBL='Finish session';   // the finished card's button, and what a rest leads to when nothing is left
+// Its set number.
 function _restNextSet(nx){ return (runnerCompleted[nx.name]||0)+1; }
 // "160 lb × 8" for the next set of nx, in the user's units (the Live
 // Activity shows it as "Next: …" so the phone need not be unlocked).
@@ -10486,19 +10489,20 @@ function _trovoTimerStart(ex){
   // countdown; the notification does the buzz). Cancelled on skip/return.
   // In a superset the shared rest returns to the partner: the alert, the name, the set count
   // and the load all describe that set (the name is the title, so the detail keeps its numbers).
-  var nx=_restNextEx(ex), nxSet=_restNextSet(nx);
+  var nx=_restNextEx(ex), nxSet=nx ? _restNextSet(nx) : 0;
   scheduleRestNotification(nx, nxSet, runnerRestLeft);
   var TT = isNativeIOS() && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoTimer;
   if(!TT) return;
   var detail='';
-  try{ detail=_restDetail(nx); }catch(e){ detail=''; }
-  // Past the plan (+1 set) build 57's view says 'SET 6'; the views before it read 'SET 6 OF 4'
-  // from the same numbers, so they are sent the set as the last one ('SET 6 OF 6').
-  var nxOf=parseInt(nx.sets)||ex.sets, _sb=_shellBuildRead();
-  if(nxSet>nxOf && !(_sb && !buildNewer('20261003-1', _sb))) nxOf=nxSet;
+  try{ detail=nx ? _restDetail(nx) : _FINISH_LBL; }catch(e){ detail=''; }
+  // With nothing left there is no set to name: build 57's view then says REST, the lift and the
+  // words. The views before it print 'SET n OF m' whatever n is ('SET 0 OF 4'), so they are sent
+  // the set after the extra one, as the last ('SET 6 OF 6').
+  var nxOf=parseInt((nx||ex).sets)||ex.sets, _sb=_shellBuildRead();
+  if(!nx && !(_sb && !buildNewer('20261003-1', _sb))) nxSet=nxOf=_restNextSet(ex);
   // total = the rest granted so far (it grows with +30s), so the Lock Screen bar drains like
   // the in-app one; theme = the room, so the Live Activity wears it (shells before build 57 ignore both).
-  TT.startTimer({exerciseName: nx.name, seconds: runnerRestLeft, nextSet: nxSet, totalSets: nxOf, detail: detail,
+  TT.startTimer({exerciseName: (nx||ex).name, seconds: runnerRestLeft, nextSet: nxSet, totalSets: nxOf, detail: detail,
     total: Math.max(runnerRestLeft, runnerRestTotal||0), theme: _timerThemeTokens()}).catch(function(){});
 }
 function _trovoTimerEnd(){
@@ -12071,15 +12075,21 @@ function _renderRunnerRestingBody(ex, done){
     '<button class="kt-rest-adj kt-rest-go" onclick="event.stopPropagation();runnerSkipRest()" aria-label="Skip rest">Skip →</button>'+
     '</div>';
   // UP NEXT footer — the next set's real target (per-set arrays honored;
-  // the stepper value IS the seeded next-set weight). In a superset it is the
-  // partner's, named: the Lock Screen reads the same function.
-  var nx = _restNextEx(ex), nxDone = _restNextSet(nx)-1;
-  var _nW = runnerWeights[nx.name] != null ? runnerWeights[nx.name] : (parseFloat(nx.weight)||0);
-  var _nR = Array.isArray(nx.reps) ? nx.reps[Math.min(nxDone, nx.reps.length-1)] : nx.reps;
+  // the stepper value IS the seeded next-set weight). Another lift's is
+  // named (a superset's partner, the lift after an extra set), and with
+  // nothing left it is the finish: the Lock Screen reads the same function.
+  var nx = _restNextEx(ex), upL = 'UP NEXT', upV = _FINISH_LBL;
+  if(nx){
+    var nxDone = _restNextSet(nx)-1;
+    var _nW = runnerWeights[nx.name] != null ? runnerWeights[nx.name] : (parseFloat(nx.weight)||0);
+    var _nR = Array.isArray(nx.reps) ? nx.reps[Math.min(nxDone, nx.reps.length-1)] : nx.reps;
+    upL += ' · '+(nx!==ex?nx.name+' · ':'')+'SET '+(nxDone+1);
+    upV = (_nW>0?fmtW(_nW):_loadLabel(nx.name,0,true))+' × '+_nR;
+  }
   var foot = '<div style="flex:1;"></div>'+
     '<div style="display:flex;justify-content:space-between;align-items:flex-end;">'+
-      '<div><div style="font-family:\'JetBrains Mono\',monospace;font-size:9px;letter-spacing:.1em;opacity:.4;">UP NEXT · '+(nx!==ex?_esc(nx.name)+' · ':'')+'SET '+(nxDone+1)+'</div>'+
-      '<div style="font-size:13px;font-weight:700;opacity:.7;margin-top:3px;">'+_esc((_nW>0?fmtW(_nW):_loadLabel(nx.name,0,true))+' × '+_nR)+'</div></div>'+
+      '<div><div style="font-family:\'JetBrains Mono\',monospace;font-size:9px;letter-spacing:.1em;opacity:.4;">'+_esc(upL)+'</div>'+
+      '<div style="font-size:13px;font-weight:700;opacity:.7;margin-top:3px;">'+_esc(upV)+'</div></div>'+
     '</div>';
   // C1·A — the PR beat owns the display slot during the rest that follows
   // the record set: gold eyebrow + gold numeral, clock compressed to a side
@@ -12146,7 +12156,7 @@ function _renderRunnerDoneBody(ex){
   // Next is the next lift with sets to do; with none after this one it is the end of the workout,
   // wherever the card stands in the list. Lifts passed over are named, a tap goes to the first.
   var to = _runnerNextTodo(), isLast = to < 0, left = isLast ? _runnerSkipped() : [];
-  var label = isLast ? 'Finish session' : 'Next exercise →';
+  var label = isLast ? _FINISH_LBL : 'Next exercise →';
   var onclick = isLast ? 'runnerFinishSession()' : 'runnerGoTo('+to+')';
   var nextEx = isLast ? null : runnerSession.exercises[to];
   var leftLine = left.length
@@ -19010,9 +19020,10 @@ function showUndoToast(msg, onUndo){
     setTimeout(function(){ if(!_toastTimer) t.textContent=''; }, 400);
   },6000);
 }
-// A toast that can wait: never in place of one with an Undo (the first set's went with it), it comes after.
+// A toast that can wait: never in place of one on screen (the first set's Undo went with it, and a refusal
+// was gone before it was read), it comes after.
 function _toastAfter(msg, style){
-  if(_toastUndoFn || Object.keys(_fp.undos||{}).length){ setTimeout(function(){ _toastAfter(msg, style); }, 500); return; }
+  if(_toastTimer || Object.keys(_fp.undos||{}).length){ setTimeout(function(){ _toastAfter(msg, style); }, 500); return; }
   showToast(msg, style);
 }
 function _toastUndo(){
@@ -25528,7 +25539,7 @@ function scheduleRestNotification(ex, nextSet, seconds){
     LN.schedule({notifications:[{
       id: REST_NOTIF_ID,
       title: 'Rest done',
-      body: ex.name+' — set '+nextSet+(nextSet<=(parseInt(ex.sets)||0)?' of '+ex.sets:''),   // past the plan (+1 set) just 'set 6'
+      body: ex ? ex.name+' — set '+nextSet+' of '+ex.sets : 'Every set is done — finish the session',
       schedule: { at: new Date(Date.now()+seconds*1000) },
       sound: 'default'
     }]}).catch(function(){});

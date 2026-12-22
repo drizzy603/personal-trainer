@@ -51,13 +51,13 @@ run('active motion set: M-05 tick, M-07 advance, M-08 final ten', async () => {
       const still = !root.querySelector('.kt-card-in');
       runnerGoTo(1);
       const advanced = !!root.querySelector('.kt-card-in');
-      // M-05: the header % readout changed with the deck move → it ticks.
-      const pctTicked = !!root.querySelector('.kt-r-pct.kt-num-tick');
       runnerGoTo(0);
       const ex = runnerSession.exercises[0];
       ex.sets = 2;
       runnerEngaged = true;
       runnerCompleteSet(); // set 1 → resting
+      // M-05: the header % counts logged sets (spec 140, 8), so it ticks here and not with a deck move.
+      const pctTicked = !!root.querySelector('.kt-r-pct.kt-num-tick');
       // M-08: clock breathes only inside 0:10.
       const calm = !root.querySelector('.kt-rest-time.kt-final10');
       runnerRestLeft = 8; _paintRestClock();
