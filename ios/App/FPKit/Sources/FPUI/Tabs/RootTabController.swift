@@ -372,7 +372,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         hooks.selected(tab, seq, source, false)
         let barBefore = barRev
         applyBar(animated: false)
-        view.layoutIfNeeded()
+        settleBar()
         reportBar(since: barBefore)
         setNeedsStatusBarAppearanceUpdate()
         // VoiceOver (step 7): a WAITING or NATIVE Coach tab at once (a held one when its hold runs out); a web destination
@@ -455,10 +455,18 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if v.isHidden != r.covers { v.isHidden = r.covers }
         if v.accessibilityElementsHidden != r.covers { v.accessibilityElementsHidden = r.covers }
         coachSlot.showStack(coachMode != .web)
-        let safe = view.window?.safeAreaInsets.bottom ?? view.safeAreaInsets.bottom
-        settingsSlot.show(native: settingsMode == .native && !r.fellBack, visit: r.visit, quiet: settingsQuiet,
-                          inset: r.settingsUp && r.barHidden ? max(0, barUp - safe) : 0)
+        settingsSlot.show(native: settingsMode == .native && !r.fellBack, visit: r.visit, quiet: settingsQuiet, room: settingsRoom)
         applyWebGround()
+    }
+
+    /// What the native Settings' bottom safe area needs for the room the bar takes, while the bar is down over it: its list
+    /// stands still through a visit. There before the bar goes (`applyShown`) and until it is back (`settleBar`): a list at
+    /// its very end has no room to spare, and any less in between lets it slide down by the bar's height for good. nil
+    /// (left as it is) while another tab or the page's own Settings is up.
+    private var settingsRoom: CGFloat? {
+        guard rules.settingsUp else { return nil }
+        guard rules.barHidden || isTabBarHidden else { return 0 }
+        return max(0, barUp - (view.window?.safeAreaInsets.bottom ?? view.safeAreaInsets.bottom))
     }
 
     /// The bar's height from the screen's bottom while it shows, else 0.
@@ -725,7 +733,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         let barBefore = barRev
         inBarChange = true
         applyBar(animated: false)
-        view.layoutIfNeeded()
+        settleBar()
         inBarChange = false
         reportBar(since: barBefore)
         setNeedsStatusBarAppearanceUpdate()
@@ -795,6 +803,12 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         setTabBarHidden(hidden, animated: animated)
     }
 
+    /// The layout after a change of the bar, and then the native Settings' room for it, no sooner.
+    private func settleBar() {
+        view.layoutIfNeeded()
+        settingsSlot.keep(room: settingsRoom)
+    }
+
     /// The page's `sheets {open}` (contract 3.4): the state is kept; on a web tab (Coach WEB counts as one) open hides the
     /// bar at once and closed shows it (animated unless Reduce Motion is on); a WAITING or NATIVE Coach tab keeps its bar.
     /// The numbers are measured after a layout pass in the same turn and answered; the page hears them from the answer.
@@ -857,7 +871,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         } else {
             setBar(hidden: hide, animated: false)
         }
-        view.layoutIfNeeded()
+        settleBar()
         if !animate { hooks.section(false) }
     }
 

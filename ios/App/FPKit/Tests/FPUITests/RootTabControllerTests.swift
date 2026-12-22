@@ -1751,6 +1751,45 @@ final class RootTabControllerTests: XCTestCase {
         try await settleSections(r)
     }
 
+    /// A list scrolled to its very end has no room to spare: with the room for the bar taken away before the bar was back,
+    /// closing a sheet of the page's let the whole list slide down by the bar's height and left its foot behind the bar
+    /// (seen by real taps on 22 Dec). With and without the show's animation, and when a new document ends the visit.
+    func test15AListAtItsEndStaysWhereItStoodThroughAVisit() throws {
+        final class Rows: NSObject, UITableViewDataSource {
+            func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 60 }
+            func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { UITableViewCell() }
+        }
+        let rows = Rows()
+        for still in [false, true] {
+            let how = still ? "still" : "animated"
+            let r = rig(settings: .native)
+            r.reduceMotion = still
+            let list = r.list.tableView!
+            list.rowHeight = 60
+            list.estimatedRowHeight = 0
+            list.dataSource = rows
+            r.tap("settings")
+            r.root.view.layoutIfNeeded()
+            let room = list.adjustedContentInset.bottom
+            XCTAssertEqual(room, CGFloat(r.cover()), "the list keeps clear of the bar")
+            let end = list.contentSize.height - list.bounds.height + room
+            list.contentOffset.y = end
+            var places: [CGFloat] = []
+            let watch = list.observe(\.contentOffset, options: [.new]) { t, _ in MainActor.assumeIsolated { places.append(t.contentOffset.y) } }
+            for close in ["the sheet closed", "a new document"] {
+                r.root.setSheets(open: true)
+                checkInWindow(r, "a visit from the list's end")
+                XCTAssertEqual(list.contentOffset.y, end, accuracy: 0.5, "in the visit (\(how))")
+                if close == "the sheet closed" { r.root.setSheets(open: false) } else { r.root.resetSheets() }
+                checkInWindow(r, close)
+                XCTAssertEqual(list.contentOffset.y, end, accuracy: 0.5, "\(close) (\(how))")
+                XCTAssertEqual(list.adjustedContentInset.bottom, room, accuracy: 0.5, "\(close): the bar's own room again, no more (\(how))")
+            }
+            watch.invalidate()
+            XCTAssertEqual(places.filter { abs($0 - end) > 0.5 }, [], "it never moved in between (\(how))")
+        }
+    }
+
     /// A tab change with the page's sheet open: every web tab has the ordinary page, shown and with its own ground once
     /// the page has drawn it; back on Settings the visit goes on.
     func test15LeavingAVisitGivesEveryWebTabTheOrdinaryPage() throws {

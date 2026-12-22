@@ -68,15 +68,14 @@ final class SettingsSlotController: UIViewController {
     }
 
     /// The order of the slot's views: `native`, the ground and the stack over the web view, or under it in a `visit`; else
-    /// the stack hidden and the ground out of the tree (as the Coach slot's in WEB). `inset` is added to the stack's
-    /// bottom safe area, for the room the bar took while it was up.
+    /// the stack hidden and the ground out of the tree (as the Coach slot's in WEB). `room`: `keep(room:)`.
     /// `quiet`: hidden from VoiceOver though in front (the shell's question is over it).
-    func show(native: Bool, visit: Bool, quiet: Bool = false, inset: CGFloat) {
+    func show(native: Bool, visit: Bool, quiet: Bool = false, room: CGFloat?) {
         showsContent = native
         guard let c = content else { return }
         if c.view.isHidden == native { c.view.isHidden = !native }
         if c.view.accessibilityElementsHidden != (visit || quiet) { c.view.accessibilityElementsHidden = visit || quiet }
-        if c.additionalSafeAreaInsets.bottom != inset { c.additionalSafeAreaInsets.bottom = inset }
+        keep(room: room)
         guard native else { return ground.removeFromSuperview() }
         if ground.superview !== view {
             ground.frame = view.bounds
@@ -85,6 +84,12 @@ final class SettingsSlotController: UIViewController {
         guard let w = webChild?.view, w.superview === view else { return }
         let over = view.subviews.last === w
         if visit, !over { view.bringSubviewToFront(w) } else if !visit, view.subviews.first !== w { view.sendSubviewToBack(w) }
+    }
+
+    /// The stack's bottom safe area gets `room` more, for the bar while it is down over the list; nil leaves it as it is.
+    func keep(room: CGFloat?) {
+        guard let c = content, let room, c.additionalSafeAreaInsets.bottom != room else { return }
+        c.additionalSafeAreaInsets.bottom = room
     }
 
     /// The web controller while this slot holds it.
