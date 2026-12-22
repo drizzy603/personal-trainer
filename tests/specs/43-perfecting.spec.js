@@ -98,6 +98,43 @@ run('Dynamic Type: the root zoom follows the probe, capped, and can be switched 
   } finally { await app.close(); }
 });
 
+run('Larger Text: a long sheet stays under the clock, its close button in sight', async () => {
+  // The root zoom scales viewport units too: a sheet's 85vh came out taller than the screen at 125%, its head and its
+  // close button up under the clock or off the top (web -78 and before).
+  const SHEETS = {
+    'week by week': 'switchTab("settings");openProgrammeModal()', library: 'openExLib()', profile: 'switchTab("settings");openProfileSheet()',
+    routines: 'switchTab("settings");openRoutines("Push")', 'log tabs': 'switchTab("settings");openLogTabsEditor()', catalog: 'switchTab("log");openSportCatalogSheet()',
+    'edit sets': 'switchTab("progress");openSessionEditor(getSessions()[0].id)', compare: 'switchTab("progress");_cmpDevOpen()',
+    'the picker in a workout': 'switchTab("log");openDeckRunner("Push",true);openRunnerExEdit(0);_openRunnerExPicker("add")',
+  };
+  for (const [width, height] of [[375, 667], [390, 844]]) {
+    const app = await boot({ page: { viewport: { width, height }, hasTouch: true, isMobile: true } });
+    try {
+      for (const zoom of [1, 1.25]) {
+        const got = await app.page.evaluate(async ([sheets, z]) => {
+          applyDynamicType(z); render(); const out = {};
+          for (const k of Object.keys(sheets)) {
+            (0, eval)(sheets[k]);
+            // painted, and where its slide ends (a busy machine is still sliding after any set time)
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            document.getAnimations().forEach((m) => { try { m.finish(); } catch (e) { /* one that never ends */ } });
+            const all = document.querySelectorAll('.kt-sheet-overlay,.ex-modal-bg,#runner-ex-edit-modal'), o = all[all.length - 1];
+            const sh = (o.querySelector('.kt-sheet,.ex-modal-sheet') || o.firstElementChild), x = o.querySelector('[aria-label="Close"],.kt-sheet-x');
+            sh.scrollTop = 0;
+            const r = sh.getBoundingClientRect(), q = x ? x.getBoundingClientRect() : null;
+            out[k] = { top: Math.round(r.top), low: Math.round(r.bottom - innerHeight), x: q ? Math.round(q.top - r.top) : null };
+            all.forEach((e) => e.remove());
+          }
+          return out;
+        }, [SHEETS, zoom]);
+        const bad = Object.keys(got).filter((k) => got[k].top < height * 0.079 || Math.abs(got[k].low) > 1 || (got[k].x !== null && got[k].x < 0));
+        assert(!bad.length, `${width} x ${height}, text at ${zoom * 100}%: every sheet ends below the clock (${bad.map((k) => k + ' ' + JSON.stringify(got[k])).join(', ')})`);
+      }
+      assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
+    } finally { await app.close(); }
+  }
+});
+
 run('OTA: a newer live page is staged through the native plugin, not localStorage', async () => {
   const app = await boot({ native: true });
   try {
