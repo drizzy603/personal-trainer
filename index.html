@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-31"/>
+<meta name="build" content="20261222-32"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2559,7 +2559,6 @@ var _rExEditReps      = 0;
 var _rExEditRepsHint  = '';         // a target that is not a number ('Max'), shown as the empty field's hint
 var _rExEditWeight    = 0;
 var runnerSession     = null;       // {type, dayName, exercises} captured at open
-var runnerJustFinishedKey = null;   // YYYY-MM-DD-{type} so Today shows confirmation
 var runnerSessionDate     = null;   // date override when finishing (null = todayISO())
 // B7: Resume-pending flag — set when a draft is restored on cold launch so Today
 // can render a banner rather than auto-opening the overlay.
@@ -7468,6 +7467,22 @@ function lapseRewind(){
 }
 
 // ── Editorial Today render ───────────────────────────────────────────────────
+// Today's own run or activity once it is on the log (null while it is still to do), and what the page
+// says of it. A lift day reads its session itself.
+function _todaysLog(act){
+  if(!act || (act.type!=='run' && act.type!=='sport')) return null;
+  return (act.type==='run' ? getRuns() : getSportLogs()).find(function(l){
+    return l && l.date===_todayKey() && (act.type==='run' || l.type===act.sportType);
+  }) || null;
+}
+function _todaysLogLine(act, log){
+  var said = 'Logged';
+  if(act.type==='run'){
+    var km=parseFloat(log.distance!=null?log.distance:log.dist)||0, t=_normRunTime(log.time);
+    if(km>0) said = t ? fmtD(km)+' in '+t : fmtD(km)+' logged';
+  } else if(parseInt(log.duration)>0) said = parseInt(log.duration)+' min logged';
+  return said+'. Nothing left to do today but recover.';
+}
 function renderTodayEditorial(){
   var cr = getCustomRoutine();
   var firstName = getUserFirstName();
@@ -7497,14 +7512,15 @@ function renderTodayEditorial(){
   // Once today's session is on the ledger the hero speaks in the past tense
   // — "Today is pull day." over a finished workout read like a nag.
   var _doneRec = (act.type === 'lift') ? getSessions().find(function(s){ return s.date === _todayKey() && s.type === act.dayName; }) : null;
-  if(act.type === 'lift' && (_doneRec || runnerJustFinishedKey === _todayKey()+'-'+act.type+'-'+(act.dayName||''))){
+  var _doneLog = _todaysLog(act);
+  if(_doneRec){
     var _dl=(_dayLabel(act.dayName)||'');
     line1 = _dl.charAt(0).toUpperCase()+_dl.slice(1).toLowerCase()+' day,';
     line2 = 'done.';
     line2Class = 'accent';
-    var _dsets=_doneRec ? (_doneRec.exercises||[]).reduce(function(n,ex){ return n+(Array.isArray(ex.sets)?ex.sets.length:(parseInt(ex.sets)||0)); },0) : 0;
-    var _dvol=_doneRec ? Math.round(calcVolume(_doneRec.exercises||[])) : 0;
-    var _dprs=_doneRec ? (_doneRec.prs||[]).length : 0;
+    var _dsets=(_doneRec.exercises||[]).reduce(function(n,ex){ return n+(Array.isArray(ex.sets)?ex.sets.length:(parseInt(ex.sets)||0)); },0);
+    var _dvol=Math.round(calcVolume(_doneRec.exercises||[]));
+    var _dprs=(_doneRec.prs||[]).length;
     body = (_dsets ? _plural(_dsets,'set')+' logged'+(_dvol>0?' \u00b7 '+wDisp(_dvol).toLocaleString()+' '+_uW():'')+(_dprs?' \u00b7 '+_plural(_dprs,'PR'):'')+'. ' : 'Session logged. ')+
       'Nothing left to do today but recover.';
   } else if(act.type === 'lift'){
@@ -7547,15 +7563,15 @@ function renderTodayEditorial(){
   } else if(act.type === 'run'){
     // A run day HAS a workout — the old "No workout today." greeted runners
     // with the wrong voice (seen live in the simulator).
-    line1 = act.km > 0 ? fmtD(act.km)+' run' : 'Run day';
-    line2 = 'today.';
+    line1 = (act.km > 0 ? fmtD(act.km)+' run' : 'Run day')+(_doneLog ? ',' : '');
+    line2 = _doneLog ? 'done.' : 'today.';
     line2Class = 'accent';
-    body = 'No lifts scheduled — log the run from the Run tab.';
+    body = _doneLog ? _todaysLogLine(act, _doneLog) : 'No lifts scheduled — log the run from the Run tab.';
   } else if(act.type === 'sport'){
-    line1 = act.dayName;   // the hero escapes line1 and line2 itself
-    line2 = 'today.';
+    line1 = act.dayName+(_doneLog ? ',' : '');   // the hero escapes line1 and line2 itself
+    line2 = _doneLog ? 'done.' : 'today.';
     line2Class = 'accent';
-    body = 'No lifts scheduled — log it from the + tab.';
+    body = _doneLog ? _todaysLogLine(act, _doneLog) : 'No lifts scheduled — log it from the + tab.';
   } else if(act.preStart){
     var _ps = _preStartInfo();
     line1 = 'Week 1 starts';
@@ -7605,7 +7621,7 @@ function renderTodayEditorial(){
     var wkStarted=getSessions().some(function(s){ return s.week===currentWeek; });
     return wkStarted ? '' : n;
   })();
-  if(_wdNote) body += ' <b>This week:</b> '+_esc(_wdNote);
+  if(_wdNote && !_doneLog) body += ' <b>This week:</b> '+_esc(_wdNote);
   // ◆ DELOAD WEEK · 60% LOADS micro-label — Workout tab only shows it on
   // lift days (the only day type where the badge is contextually meaningful
   // here; non-lift days route the user to a different sub-tab).
@@ -7623,82 +7639,69 @@ function renderTodayEditorial(){
 
   // CTA — lift opens deck runner; run/sport jumps to existing logging UI
   var cta = '';
-  var todayKey = _todayKey()+'-'+act.type+'-'+(act.dayName||'');
-  var sessionDoneToday = runnerJustFinishedKey === todayKey
-    || (act.type === 'lift' && getSessions().some(function(s){
-        return s.date === _todayKey() && s.type === act.dayName;
-      }))
-    // Off-plan lift on a run/rest day: acknowledge it instead of re-offering
-    // the ad-hoc picker as if nothing happened.
-    || (act.type !== 'lift' && getSessions().some(function(s){ return s.date === _todayKey(); }));
+  // Read from the log alone, so a workout deleted or moved away gives the day back at once. An
+  // off-plan lift on a run/rest day is acknowledged instead of re-offering the ad-hoc picker as
+  // if nothing happened.
+  var _ts = getSessions().find(function(s){
+    return s.date===_todayKey() && (act.type!=='lift'||s.type===act.dayName);
+  });
+  var sessionDoneToday = !!_ts;
   if(sessionDoneToday){
-    var _ts = getSessions().find(function(s){
-      return s.date===_todayKey() && (act.type!=='lift'||s.type===act.dayName);
-    }) || getSessions().find(function(s){ return s.date===_todayKey(); });
-    if(_ts){
-      // ex.sets is a count in runner-logged sessions but an array of
-      // {reps,weight,rpe} in the legacy nested shape (pre-runner imports,
-      // old backups, screenshot seed) — same normalization as _buildHistExRows.
-      // Without the branch the tile renders "0[object Object],…".
-      var _sets=(_ts.exercises||[]).reduce(function(n,ex){
-        return n+(Array.isArray(ex.sets)?ex.sets.length:(ex.sets||0));
-      },0);
-      // Same formula as history/Progress (per-set weightLog, bodyweight
-      // effective load) — the tile used to disagree with the ledger row.
-      var _vol=calcVolume(_ts.exercises||[]);
-      var _prc=(_ts.prs||[]).length;
-      var _sl=_ts.label||_dayLabel(_ts.type);
-      // Completion summary as a hairline stat band (screen 09) — the PR cell
-      // is the only colored number, and only when one actually happened.
-      var _pills='<div class="kt-statband" style="margin:12px 0 0;border-bottom:none;padding-bottom:6px;'+
-        ((_vol>0&&_prc)?'':'grid-template-columns:1fr 1fr;')+'">'+
-        '<div><div class="kt-statband-val" style="font-size:18px;" data-m05="today-sets">'+_sets+'</div><div class="kt-statband-lbl">Sets</div></div>'+
-        (_vol>0?'<div><div class="kt-statband-val" style="font-size:18px;" data-m05="today-vol">'+Math.round(wDisp(_vol)).toLocaleString()+'</div><div class="kt-statband-lbl">'+_uW()+' volume</div></div>':'')+
-        (_prc?'<div><div class="kt-statband-val" style="font-size:18px;color:var(--earned-ink);" data-m05="today-prs">'+_prc+'</div><div class="kt-statband-lbl">PR'+(_prc>1?'s':'')+'</div></div>':'')+
-      '</div>';
-      // C1·B — a milestone crossed today gilds the done card in place: gold
-      // mono eyebrow + one factual context line. No interstitial, no
-      // adjectives; the M-10 tick pulses the eyebrow once on mount.
-      var _mst=_milestonesToday();
-      var _mstHTML='';
-      if(_mst.length){
-        // On a session card the session-count milestone outranks the rest.
-        var _m=null;
-        for(var _mi=0;_mi<_mst.length;_mi++){ if(_mst[_mi].k==='sess'){ _m=_mst[_mi]; break; } }
-        if(!_m) _m=_mst[_mst.length-1];
-        var _ctx='';
-        if(_m.k==='sess'){
-          var _all=getSessions();
-          var _first=_all.length?_all[_all.length-1].date:null;
-          if(_first) _ctx=_m.step+' sessions since '+new Date(_first+'T00:00:00').toLocaleString([],{month:'long', year:'numeric'})+'.';
-        }
-        _mstHTML='<div style="border-top:1px solid var(--border);padding:11px 0 1px;">'+
-          '<div class="kt-mono'+_m10Once('done-'+_m.k+'-'+_m.step)+'" style="display:inline-block;font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--earned-ink);">◆ '+_esc(_m.label.toUpperCase())+'</div>'+
-          (_ctx?'<div style="font-size:12.5px;line-height:1.5;color:var(--lite);margin-top:5px;">'+_esc(_ctx)+'</div>':'')+
-        '</div>';
+    // ex.sets is a count in runner-logged sessions but an array of
+    // {reps,weight,rpe} in the legacy nested shape (pre-runner imports,
+    // old backups, screenshot seed) — same normalization as _buildHistExRows.
+    // Without the branch the tile renders "0[object Object],…".
+    var _sets=(_ts.exercises||[]).reduce(function(n,ex){
+      return n+(Array.isArray(ex.sets)?ex.sets.length:(ex.sets||0));
+    },0);
+    // Same formula as history/Progress (per-set weightLog, bodyweight
+    // effective load) — the tile used to disagree with the ledger row.
+    var _vol=calcVolume(_ts.exercises||[]);
+    var _prc=(_ts.prs||[]).length;
+    var _sl=_ts.label||_dayLabel(_ts.type);
+    // Completion summary as a hairline stat band (screen 09) — the PR cell
+    // is the only colored number, and only when one actually happened.
+    var _pills='<div class="kt-statband" style="margin:12px 0 0;border-bottom:none;padding-bottom:6px;'+
+      ((_vol>0&&_prc)?'':'grid-template-columns:1fr 1fr;')+'">'+
+      '<div><div class="kt-statband-val" style="font-size:18px;" data-m05="today-sets">'+_sets+'</div><div class="kt-statband-lbl">Sets</div></div>'+
+      (_vol>0?'<div><div class="kt-statband-val" style="font-size:18px;" data-m05="today-vol">'+Math.round(wDisp(_vol)).toLocaleString()+'</div><div class="kt-statband-lbl">'+_uW()+' volume</div></div>':'')+
+      (_prc?'<div><div class="kt-statband-val" style="font-size:18px;color:var(--earned-ink);" data-m05="today-prs">'+_prc+'</div><div class="kt-statband-lbl">PR'+(_prc>1?'s':'')+'</div></div>':'')+
+    '</div>';
+    // C1·B — a milestone crossed today gilds the done card in place: gold
+    // mono eyebrow + one factual context line. No interstitial, no
+    // adjectives; the M-10 tick pulses the eyebrow once on mount.
+    var _mst=_milestonesToday();
+    var _mstHTML='';
+    if(_mst.length){
+      // On a session card the session-count milestone outranks the rest.
+      var _m=null;
+      for(var _mi=0;_mi<_mst.length;_mi++){ if(_mst[_mi].k==='sess'){ _m=_mst[_mi]; break; } }
+      if(!_m) _m=_mst[_mst.length-1];
+      var _ctx='';
+      if(_m.k==='sess'){
+        var _all=getSessions();
+        var _first=_all.length?_all[_all.length-1].date:null;
+        if(_first) _ctx=_m.step+' sessions since '+new Date(_first+'T00:00:00').toLocaleString([],{month:'long', year:'numeric'})+'.';
       }
-      cta='<div class="kt-session-done" style="flex-direction:column;align-items:stretch;gap:0;">'+
-        '<div style="display:flex;align-items:center;gap:14px;">'+
-          '<div class="kt-session-done-ic">✓</div>'+
-          '<div class="kt-session-done-body">'+
-            '<div class="kt-session-done-ttl">'+_esc(_sl)+'</div>'+
-            '<div class="kt-session-done-sub">Session complete'+(_ts.week?' · Week '+_ts.week:'')+'</div>'+
-          '</div>'+
-        '</div>'+
-        _pills+
-        _mstHTML+
-        '<div style="border-top:1px solid var(--border);padding-top:12px;">'+
-          _buildHistExRows(_ts.exercises,_ts.prs,_ts.supersets)+
-        '</div>'+
+      _mstHTML='<div style="border-top:1px solid var(--border);padding:11px 0 1px;">'+
+        '<div class="kt-mono'+_m10Once('done-'+_m.k+'-'+_m.step)+'" style="display:inline-block;font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--earned-ink);">◆ '+_esc(_m.label.toUpperCase())+'</div>'+
+        (_ctx?'<div style="font-size:12.5px;line-height:1.5;color:var(--lite);margin-top:5px;">'+_esc(_ctx)+'</div>':'')+
       '</div>';
-    } else {
-      cta='<div class="kt-session-done">'+
+    }
+    cta='<div class="kt-session-done" style="flex-direction:column;align-items:stretch;gap:0;">'+
+      '<div style="display:flex;align-items:center;gap:14px;">'+
         '<div class="kt-session-done-ic">✓</div>'+
         '<div class="kt-session-done-body">'+
-          '<div class="kt-session-done-ttl">Session complete</div>'+
-          '<div class="kt-session-done-sub">Nice work — see you tomorrow.</div>'+
-        '</div></div>';
-    }
+          '<div class="kt-session-done-ttl">'+_esc(_sl)+'</div>'+
+          '<div class="kt-session-done-sub">Session complete'+(_ts.week?' · Week '+_ts.week:'')+'</div>'+
+        '</div>'+
+      '</div>'+
+      _pills+
+      _mstHTML+
+      '<div style="border-top:1px solid var(--border);padding-top:12px;">'+
+        _buildHistExRows(_ts.exercises,_ts.prs,_ts.supersets)+
+      '</div>'+
+    '</div>';
   } else if(act.type === 'lift' && act.exercises && act.exercises.length){
     cta = '<button class="kt-cta" onclick="startTodaySession()">'+
       '<div style="text-align:left;">'+
@@ -7717,6 +7720,8 @@ function renderTodayEditorial(){
       '</div>'+
       '<div class="kt-cta-arrow">\u2192</div>'+
       '</button>';
+  } else if(_doneLog){
+    // the run or activity of today is on the log: nothing left to go to
   } else if(act.type === 'run'){
     cta = '<button class="kt-cta" onclick="switchLogSub(\'run\')">'+
       '<div style="text-align:left;">'+
@@ -9326,7 +9331,11 @@ function renderRunSegment(){
     : '<div class="kt-hero-greet">'+getGreeting()+'.</div>';
 
   var line1, line2, line2Class='accent', body;
-  if(focus && focus.isToday){
+  var _doneRun = focus && focus.isToday ? _todaysLog({type:'run'}) : null;
+  if(_doneRun){
+    line1 = focus.km > 0 ? fmtD(focus.km) : _runTypeLabel(focus.type); line2 = 'done.';
+    body = _todaysLogLine({type:'run'}, _doneRun);
+  } else if(focus && focus.isToday){
     if(focus.km > 0){ line1 = fmtD(focus.km); line2 = 'today.'; }
     else { line1 = 'Easy'; line2 = 'run today.'; }
     if(deload){
@@ -10837,7 +10846,6 @@ function runnerFinishSession(){
   haptic('success');
   // Keyed by the date the session was FILED under — a backdated log must
   // not mark today done and hide today's Start CTA.
-  runnerJustFinishedKey = _sessionDate+'-lift-'+runnerSession.dayName;
   // What was saved rides along, so the wrist (build 51) can tell whether it
   // holds sets this phone never received and send them rather than drop them.
   var _endReps={};

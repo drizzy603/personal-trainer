@@ -5,6 +5,8 @@
 // - 2: what the owner changed in an open form of Log survives every redraw (a date, a menu, a field emptied), on Body, a
 //   pinned activity, + and the run form; what they did not touch follows the page (a date nobody touched is the new day
 //   after midnight); a form that was saved starts fresh.
+// - 3: today's finished workout deleted or moved gives START back without a relaunch.
+// - 4: a run or activity day already logged says done, on Log > Workout and on Log > Run.
 // FP139_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP139_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
 const { boot, assert, run, SEED } = require('../lib/harness');
@@ -247,5 +249,81 @@ serial('2: a form painted before midnight and saved before the page rolls over f
   const shownRun = await app.val('kt-rlog-date');
   await app.btn('Save run');
   eq([shownRun, (await app.get('kt_runs'))[0].date], [day(0), day(0)], 'the run form');
+}));
+
+// ── 3. A finished workout taken away again ───────────────────────────────────
+async function trainToday(app, p) {
+  await p.click('#screen .kt-cta'); await p.click('button:text-is("Begin workout")');
+  await p.click('#runner-root .kt-r-card:not(.peek1):not(.peek2)'); await p.click('.kt-eng-logall'); await p.click('.kt-close-sheet-btn:text-is("Log all")');
+  await p.click('.kt-done-btn'); await p.click('#completeSheetOverlay button:text-is("Done")');
+}
+serial('3: today\u2019s workout deleted: START again, and again done when it is put back', () => using({ seed: plan('Push') }, async (app, p) => {
+  await trainToday(app, p);
+  eq((await app.hero()).slice(0, 2), ['Push day,', 'done.'], 'after the workout');
+  await app.tab('progress'); await p.click('.cal-day.today'); await p.click('#calDayOverlay .kt-cd-btn.danger');
+  await app.tab('log');
+  eq((await app.hero()).slice(0, 2), ['Today is', 'push day.'], 'after the delete');
+  eq([await app.text('#screen .kt-cta-label'), await app.has('.kt-session-done'), await app.has('.kt-adhoc-row')], ['START', false, true], 'START and the other days');
+  await p.click('#toast .kt-toast-undo');
+  eq((await app.hero()).slice(0, 2), ['Push day,', 'done.'], 'after Undo');
+  eq(await app.has('.kt-session-done'), true, 'the done card');
+}));
+serial('3: today\u2019s workout moved to another day: START again', () => using({ seed: plan('Push') }, async (app, p) => {
+  await trainToday(app, p);
+  await app.tab('progress'); await p.click('.cal-day.today'); await p.fill('#calDayOverlay input[type=date]', day(-1)); await p.press('#calDayOverlay input[type=date]', 'Enter');
+  await p.waitForFunction((d) => JSON.parse(localStorage.getItem('kt_sessions'))[0].date === d, day(-1));
+  await p.click('#calDayOverlay .kt-sheet-x'); await app.tab('log');
+  eq([(await app.hero())[1], await app.text('#screen .kt-cta-label')], ['push day.', 'START'], 'after the move');
+}));
+
+// ── 4. A run or activity day already logged ──────────────────────────────────
+const RUN5 = { km: 5, type: 'easy' };
+serial('4: a run day: the run logged on it makes it done, on Workout and on Run', () => using({ seed: plan('Run', { run: RUN5 }) }, async (app, p) => {
+  eq((await app.hero()).slice(0, 2), ['5 km run', 'today.'], 'before');
+  eq(await app.text('#screen .kt-cta-title'), 'Run tab', 'the button');
+  const pills = await app.text('.kt-adhoc-row');
+  await p.click('#screen .kt-cta');
+  await app.btn('Start run'); await p.fill('#kt-rlog-dist', '5.2'); await p.fill('#kt-rlog-time', '29:40'); await app.btn('Save run');
+  eq((await app.hero()).slice(0, 2), ['5 km', 'done.'], 'Log > Run');
+  await app.sub('Workout');
+  eq(await app.hero(), ['5 km run,', 'done.', '5.2 km in 29:40. Nothing left to do today but recover.'], 'Log > Workout');
+  eq([await app.has('#screen .kt-cta'), await app.text('.kt-adhoc-row')], [false, pills], 'no button, the pills stay');
+  // the run taken away again
+  await app.sub('Run'); await p.click('#rc-edit'); await p.click('#runEditOverlay button:has-text("Delete run")');
+  eq((await app.hero()).slice(0, 2), ['5 km', 'today.'], 'deleted: Log > Run');
+  await app.sub('Workout');
+  eq([(await app.hero())[1], await app.text('#screen .kt-cta-title')], ['today.', 'Run tab'], 'deleted: Log > Workout');
+}));
+serial('4: a run day: no planned distance, a run with no time; yesterday\u2019s run does not count', async () => {
+  const rec = (d, o) => J([Object.assign({ id: 1700000000001, date: d, distance: 5.2, time: '', type: 'easy' }, o)]);
+  await using({ seed: plan('Run', { seed: { kt_runs: rec(day(0)) } }) }, async (app) => {
+    eq(await app.hero(), ['Run day,', 'done.', '5.2 km logged. Nothing left to do today but recover.'], 'no distance, no time');
+    await app.sub('Run');
+    eq((await app.hero()).slice(0, 2), ['Easy run', 'done.'], 'on Run');
+  });
+  await using({ seed: plan('Run', { run: RUN5, seed: { kt_runs: rec(day(-1)), kt_unit_d: 'mi' } }) }, async (app) => {
+    eq((await app.hero()).slice(0, 2), ['3.11 mi run', 'today.'], 'yesterday\u2019s run');
+  });
+  await using({ seed: plan('Push', { seed: { kt_runs: rec(day(0)) } }) }, async (app) => {
+    eq([(await app.hero())[1], await app.text('#screen .kt-cta-label')], ['push day.', 'START'], 'a run on a lift day leaves the lift to do');
+  });
+  const lift = J([{ id: 1700000000002, date: day(0), type: 'Push', week: 6, exercises: [{ name: 'Bench Press', sets: 3, reps: [5, 5, 5], weight: 185 }] }]);
+  const noted = (r) => { r.weeks[5].wkNote = 'Build the base.'; };
+  await using({ seed: plan('Run', { run: RUN5, edit: noted, seed: { kt_runs: rec(day(0), { time: '1:02:30', distance: 12 }), kt_sessions: lift } }) }, async (app) => {
+    eq([await app.hero(), await app.has('.kt-session-done'), await app.has('.kt-adhoc-row')], [['5 km run,', 'done.', '12 km in 1:02:30. Nothing left to do today but recover.'], true, false], 'a lift and the run both logged');
+  });
+  await using({ seed: plan('Run', { run: RUN5, edit: noted, seed: { kt_runs: rec(day(0), { time: '29:40' }) } }) }, async (app) => {
+    eq((await app.hero())[2], '5.2 km in 29:40. Nothing left to do today but recover.', 'the week\u2019s note does not follow a day that is done');
+  });
+});
+serial('4: an activity day: that activity logged on it makes it done, another one does not', () => using({ seed: plan('Cycling', { seed: { kt_sports: J([{ id: 1700000000001, date: day(0), type: 'Yoga', duration: 20, data: {}, notes: '' }]) } }) }, async (app, p) => {
+  eq([(await app.hero()).slice(0, 2), await app.text('#screen .kt-cta-title')], [['Cycling', 'today.'], 'Bike tab'], 'yoga is not the ride');
+  await p.click('#screen .kt-cta'); await p.fill('#spDuration', '60'); await app.btn('Log Cycling'); await app.sub('Workout');
+  eq(await app.hero(), ['Cycling,', 'done.', '60 min logged. Nothing left to do today but recover.'], 'after the ride');
+  eq([await app.has('#screen .kt-cta'), await app.has('.kt-adhoc-row')], [false, true], 'no button, the pills stay');
+  await app.sub('Bike'); await p.click('#screen button[onclick="deleteSportLog(' + (await app.get('kt_sports'))[0].id + ')"]');
+  await app.sub('Workout'); eq((await app.hero()).slice(0, 2), ['Cycling', 'today.'], 'the ride deleted');
+  await app.sub('Bike'); await p.fill('#spNotes', 'forgot the clock'); await app.btn('Log Cycling'); await app.sub('Workout');
+  eq((await app.hero())[2], 'Logged. Nothing left to do today but recover.', 'no duration');
 }));
 
