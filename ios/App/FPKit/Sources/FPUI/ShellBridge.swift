@@ -713,6 +713,7 @@ public final class ShellBridge: NSObject {
         guard let b = binding else { return }
         apply(b.link.setForeground(false, at: Date()), b)
         b.helloTimer?.cancel()
+        b.settings.appLeft()
     }
 
     @objc private func willEnterForeground() {

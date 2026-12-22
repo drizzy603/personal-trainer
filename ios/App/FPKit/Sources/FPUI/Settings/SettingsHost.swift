@@ -85,12 +85,15 @@ final class SettingsHost {
         refreshMarker()
     }
 
-    /// The app stopped being in use, or is again: what was typed is as good as left.
+    /// The app stopped being in use, or is again: what was typed is as good as left, a half-typed key is not yet.
     func appActive(_ on: Bool) {
         away = !on
-        if !on, onScreen { tell("left") { store.left() } }
+        if !on, onScreen { tell("away") { store.away() } }
         refreshMarker()
     }
+
+    /// The app went to the background: it was left.
+    func appLeft() { tell("left") { store.left() } }
 
     func tearDown() {
         root = nil

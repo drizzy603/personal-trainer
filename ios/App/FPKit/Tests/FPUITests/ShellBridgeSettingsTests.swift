@@ -538,10 +538,14 @@ final class ShellBridgeSettingsTests: XCTestCase {
         XCTAssertNotNil(marker)
         s.inUse = false
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
-        XCTAssertNil(marker, "the app left")
-        XCTAssertEqual(s.host.told.last, "left", "and what was typed is saved")
+        XCTAssertNil(marker, "the app is not in use")
+        XCTAssertEqual(s.host.told.last, "away", "and what was typed is saved")
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertEqual(s.host.told.last, "left", "in the background a half-typed key goes too")
         try push(s, rev: 2)
         XCTAssertNil(marker, "a model in the background")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        XCTAssertNil(marker, "on its way back")
         s.inUse = true
         NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
         XCTAssertNotNil(marker)

@@ -63,6 +63,8 @@ final class SettingsViewTests: XCTestCase {
         let window: UIWindow
         var state: SettingsFixtures.State
         var intents: [Intent] = []
+        /// The answers still owed, in order.
+        var owed: [(PageLink.Outcome) -> Void] = []
         /// What VoiceOver was sent to, by its words.
         var focused: [String] = []
 
@@ -70,12 +72,22 @@ final class SettingsViewTests: XCTestCase {
             self.state = state
             nav = SettingsNavigationController(store: store, room: Room(id: state.room), paper: state.room != "dark")
             window = UIWindow(frame: CGRect(origin: .zero, size: size))
-            store.hooks.ask = { [unowned self] intent, _ in self.intents.append(intent) }
+            store.hooks.ask = { [unowned self] intent, done in
+                self.intents.append(intent)
+                self.owed.append(done)
+            }
             nav.focusScreen = { [unowned self] v in self.focused.append((v as? UILabel)?.text ?? "?") }
             window.rootViewController = nav
             window.isHidden = false
             if model { store.apply(SettingsFixtures.model(state)) }
             settle()
+        }
+
+        /// The page answers everything asked so far.
+        func answer(_ outcome: PageLink.Outcome = .answered(.done(IntentReply(json: .object([:]))))) {
+            let now = owed
+            owed = []
+            now.forEach { $0(outcome) }
         }
 
         /// A newer model.
@@ -346,6 +358,99 @@ final class SettingsViewTests: XCTestCase {
         field.text = String(repeating: "x", count: 30)
         fire(field, .editingChanged)
         XCTAssertEqual(field.text?.count, 24)
+    }
+
+    /// Monday's name field with the keys on it and `saved` in it.
+    private func nameField(_ saved: String) throws -> (Rig, UITextField) {
+        let r = rig { $0.pushName = saved }
+        open(r, ["programme.schedule", "schedule.mon"])
+        let field = try XCTUnwrap(r.find(UITextField.self).first)
+        XCTAssertEqual(field.text, saved)
+        try XCTSkipUnless(field.becomeFirstResponder(), "this host gives the field no keys")
+        return (r, field)
+    }
+    private func acts(_ r: Rig) -> [Intent] { r.intents.filter { $0.name == "settings.act" } }
+
+    /// The suggestion under a name field is tapped while the field has the keys, untouched or with half a name in it: the
+    /// keys go and the field shows the name that is saved, not the one it was left with.
+    func testAFieldShowsTheSuggestionThatWasTakenWhileItHadTheKeys() throws {
+        for half in [nil, "Ch"] {
+            let (r, field) = try nameField("Heavy")
+            if let half {
+                field.text = half
+                fire(field, .editingChanged)
+            }
+            r.store.press("day.mon.autoname.push", value: nil)
+            XCTAssertFalse(field.isFirstResponder, "\(half ?? "untouched"): a suggestion taken ends the typing")
+            r.answer()
+            if half != nil { r.push { $0.pushName = "Ch" } }
+            r.push { $0.pushName = "Chest + Back"; $0.without = ["day.mon.autoname.push"] }
+            r.wait("\(half ?? "untouched"): the field shows what is saved") { r.find(UITextField.self).first?.text == "Chest + Back" }
+            XCTAssertEqual(acts(r), (half == nil ? [] : [.settingsAct(id: "day.mon.name.push", value: "Ch")])
+                                    + [.settingsAct(id: "day.mon.autoname.push", value: nil)])
+        }
+    }
+
+    /// A name the page did not take, handed over when the app went away while the field kept the keys: back in the app the
+    /// field is left, and shows the name that is saved.
+    func testAFieldThatIsLeftShowsWhatItsRowHolds() throws {
+        let (r, field) = try nameField("Chest")
+        field.text = "Pull"
+        fire(field, .editingChanged)
+        r.store.away()
+        r.answer()
+        r.push()
+        XCTAssertEqual(field.text, "Pull", "while it is typed in, no model touches it")
+        field.resignFirstResponder()
+        r.wait("the field shows what is saved") { r.find(UITextField.self).first?.text == "Chest" }
+        XCTAssertEqual(acts(r), [.settingsAct(id: "day.mon.name.push", value: "Pull")])
+    }
+
+    /// The Coach may have given a day a name longer than the field takes (the page counts characters, a field of the
+    /// page's own counts as this one does): entering and leaving the field changes nothing, and typing in it takes nothing
+    /// of the name away.
+    func testALongerNameThatIsSavedStaysWhole() throws {
+        let long = "Chest " + String(repeating: "\u{1F4AA}", count: 12)   // 18 characters, 30 units
+        let (r, field) = try nameField(long)
+        field.resignFirstResponder()
+        r.settle()
+        XCTAssertEqual(acts(r), [])
+        XCTAssertEqual(field.text, long)
+        XCTAssertTrue(field.becomeFirstResponder())
+        func type(_ new: String, at: Int, over: Int = 0) -> Bool {
+            let range = NSRange(location: at, length: over)
+            guard field.delegate?.textField?(field, shouldChangeCharactersIn: range, replacementString: new) ?? true else { return false }
+            field.text = ((field.text ?? "") as NSString).replacingCharacters(in: range, with: new)
+            fire(field, .editingChanged)
+            return true
+        }
+        XCTAssertFalse(type("s", at: 5), "no room: nothing goes in")
+        XCTAssertEqual(field.text, long, "and nothing makes way")
+        XCTAssertTrue(type("", at: 28, over: 2), "a character may always go")
+        XCTAssertEqual(field.text, String(long.dropLast()))
+        XCTAssertTrue(type("B", at: 0, over: 1), "or be another")
+        XCTAssertEqual(field.text, "B" + long.dropFirst().dropLast())
+    }
+
+    /// What has no room is not taken, wherever it is typed, and of a longer paste what fits: never the end of the name in
+    /// its place.
+    func testANameThatIsFullGivesNothingUpForWhatIsTypedInIt() throws {
+        let (r, field) = try nameField("Shoulders, Back and Core")   // 24
+        func asks(_ new: String, _ at: Int, _ over: Int = 0) -> Bool {
+            field.delegate?.textField?(field, shouldChangeCharactersIn: NSRange(location: at, length: over), replacementString: new) ?? true
+        }
+        XCTAssertFalse(asks("x", 9))
+        XCTAssertEqual(field.text, "Shoulders, Back and Core")
+        XCTAssertTrue(asks("", 0, 11))
+        XCTAssertTrue(asks("Arms", 11, 4))
+        field.text = "Back and Core"   // 13
+        fire(field, .editingChanged)
+        XCTAssertTrue(asks("Shoulders, ", 0))
+        XCTAssertFalse(asks("Shoulders and Arms, ", 0), "what fits of it went in by itself")
+        XCTAssertEqual(field.text, "Shoulders aBack and Core")
+        field.resignFirstResponder()
+        r.settle()
+        XCTAssertEqual(acts(r), [.settingsAct(id: "day.mon.name.push", value: "Shoulders aBack and Core")])
     }
 
     func testTheKeyFieldIsSecureAndANewOneEachTimeTheListIsLeft() throws {

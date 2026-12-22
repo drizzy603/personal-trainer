@@ -137,7 +137,8 @@ struct SettingsFieldLook: Equatable {
     }
 }
 
-/// A name's field. While it is typed in, no model touches its words.
+/// A name's field. While it is typed in, no model touches its words. It takes no more than `max` units (UTF-16, as a field
+/// of the page's own counts): what has no room does not go in, and a longer name that was saved stays as it is.
 struct SettingsTextRowField: UIViewRepresentable {
     let text: String
     let placeholder: String
@@ -195,21 +196,47 @@ struct SettingsTextRowField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: SettingsTextRowField
         private var inside = false
+        /// Whether anything was typed since the field was entered, and the length of its text after the last edit.
+        private var edited = false
+        private var length = 0
         init(parent: SettingsTextRowField) { self.parent = parent }
 
         func textFieldDidBeginEditing(_ f: UITextField) {
             inside = true
+            edited = false
+            length = (f.text ?? "").utf16.count
             parent.began()
         }
 
-        @objc func changed(_ f: UITextField) {
-            let text = f.text ?? ""
-            // a syllable still being composed is let finish
-            if f.markedTextRange == nil {
-                let cut = SettingsTextRowField.cut(text, to: parent.max)
-                if cut != text { f.text = cut }
+        /// What has no room is not taken (of a paste, what fits is), and nothing that stands in the field makes way for it.
+        func textField(_ f: UITextField, shouldChangeCharactersIn range: NSRange, replacementString new: String) -> Bool {
+            guard let max = parent.max, f.markedTextRange == nil else { return true }
+            let now = (f.text ?? "") as NSString
+            let room = range.length + Swift.max(0, max - now.length)
+            guard new.utf16.count > room else { return true }
+            let fits = SettingsTextRowField.cut(new, to: room)
+            guard !fits.isEmpty else { return false }
+            f.text = now.replacingCharacters(in: range, with: fits)
+            if let caret = f.position(from: f.beginningOfDocument, offset: range.location + fits.utf16.count) {
+                f.selectedTextRange = f.textRange(from: caret, to: caret)
             }
+            changed(f)
+            return false
+        }
+
+        @objc func changed(_ f: UITextField) {
+            edited = true
+            // a syllable still being composed is let finish
+            if f.markedTextRange == nil { trim(f) }
             parent.typed(f.text ?? "")
+        }
+
+        /// For what reached the field another way (a composed syllable): never shorter than it was before the edit.
+        private func trim(_ f: UITextField) {
+            let text = f.text ?? ""
+            let cut = SettingsTextRowField.cut(text, to: parent.max.map { Swift.max($0, length) })
+            if cut != text { f.text = cut }
+            length = cut.utf16.count
         }
 
         func textFieldShouldReturn(_ f: UITextField) -> Bool {
@@ -218,8 +245,11 @@ struct SettingsTextRowField: UIViewRepresentable {
         }
 
         func textFieldDidEndEditing(_ f: UITextField) {
-            let text = SettingsTextRowField.cut(f.text ?? "", to: parent.max)
-            if text != f.text { parent.typed(text) }
+            if edited {
+                let text = f.text
+                trim(f)
+                if f.text != text { parent.typed(f.text ?? "") }
+            }
             leave()
         }
 

@@ -36,8 +36,8 @@ protocol SettingsStage: AnyObject {
 /// - **A text saves once**, when its field is left whichever way, before anything else that is pressed at that moment,
 ///   and only when it changed.
 /// - **The key** exists here only inside `press` and in the intent handed to `hooks.ask`; a half-typed one only in its
-///   field, which goes (a new `keyField`) when the list or the app is left. A typed text, the key and the words of a file
-///   to import are in no event, outcome, toast or `describe()`.
+///   field, which goes (a new `keyField`) when the list is left or the app goes to the background. A typed text, the key
+///   and the words of a file to import are in no event, outcome, toast or `describe()`.
 @MainActor
 public final class SettingsStore: ObservableObject {
     static let log = Logger(subsystem: "app.kt.trainer", category: "settings")
@@ -296,6 +296,10 @@ public final class SettingsStore: ObservableObject {
         dropKey()
     }
 
+    /// Something of the iPhone's covers the app (Control Centre, a call, Face ID for a saved password), or the app is on
+    /// its way out: what was typed is saved. A half-typed key stays in its field until the app is really left.
+    public func away() { saveTexts() }
+
     /// A visit to one of the page's own sheets began (the page is on screen: no field keeps the keys) or ended (VoiceOver
     /// goes back to the row that opened it).
     public func visit(_ on: Bool) {
@@ -345,6 +349,8 @@ public final class SettingsStore: ObservableObject {
             opener = id
             send(.settingsOpen(id: id), for: id, holds: true)
         case .action:
+            // it may be what the field above it is to hold (a name's suggestion): the field shows it at once
+            stage?.endEditing()
             guard row.picker != nil else {
                 return send(.settingsAct(id: id, value: nil), for: id, holds: true)
             }
@@ -420,8 +426,10 @@ public final class SettingsStore: ObservableObject {
             handed[id] = nil
             lost()
         }
+        guard editing != id else { return }
         // what was typed again while the first text was out
-        if editing != id, drafts[id] != nil { saveText(id) }
+        if drafts[id] != nil { saveText(id) }
+        handed[id] = nil
     }
 
     /// One toast for whatever was lost in this turn.
@@ -459,11 +467,14 @@ public final class SettingsStore: ObservableObject {
         drafts[id] = text
     }
 
-    /// The field was left.
+    /// The field was left: it shows what its row shows again, whatever it was left with (words the page did not take, a
+    /// name whose suggestion was taken meanwhile).
     func ended(_ id: String) {
         if editing == id { editing = nil }
         saveText(id)
-        handed[id] = nil
+        // a text still out has its answer first (`answered`)
+        if drafts[id] == nil { handed[id] = nil }
+        objectWillChange.send()
     }
 
     /// Every text typed and not yet handed over, but the one `press` is about to hand over itself.

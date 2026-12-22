@@ -321,6 +321,28 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(page.acts.count, 2, "typed anew, it is asked anew")
     }
 
+    /// The field is left before the page has answered: a refused name is still sent once, and words typed after it go.
+    func testANameRefusedAfterItsFieldWasLeftIsNotSentAgain() {
+        for later in [nil, "Back"] {
+            page.asked = []
+            let s = store { $0.pushName = "Chest" }
+            s.began("day.mon.name.push")
+            s.typed("day.mon.name.push", "Pull")
+            s.away()
+            if let later { s.typed("day.mon.name.push", later) }
+            s.ended("day.mon.name.push")
+            page.asked[0].done(Self.refused("invalid"))
+            XCTAssertEqual(page.acts, [.settingsAct(id: "day.mon.name.push", value: "Pull")]
+                                       + (later.map { [.settingsAct(id: "day.mon.name.push", value: $0)] } ?? []), later ?? "nothing more")
+            guard later == nil else { continue }
+            XCTAssertEqual(s.text(s.model!.row("day.mon.name.push")!), "Chest")
+            s.began("day.mon.name.push")
+            s.typed("day.mon.name.push", "Pull")
+            s.ended("day.mon.name.push")
+            XCTAssertEqual(page.acts.count, 2, "typed anew, it is asked anew")
+        }
+    }
+
     func testWordsTypedWhileTheirRowsIntentIsOutGoAfterItsAnswer() {
         let s = store()
         s.began("name.first")
@@ -365,6 +387,9 @@ final class SettingsStoreTests: XCTestCase {
         s.apply(SettingsFixtures.model { $0.rev = 2; $0.key = false })
         s.press("tabs.golf", value: "on")
         XCTAssertEqual(s.keyField, field, "a model of the same rows, or another row, leaves it alone")
+        s.away()
+        XCTAssertEqual(s.keyField, field, "and so does the app covered for a moment (Control Centre, Face ID)")
+        XCTAssertTrue(s.keyTyped)
     }
 
     func testNoPrintedFormHoldsTheKeyATextOrTheWordsOfAFile() {

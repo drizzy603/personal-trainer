@@ -741,10 +741,15 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
 - *The pages open are the store's* (`path`), and the page is told each change (`settings.page`), and again by the next
   document's `linked()`. A page that leaves the model takes the pages over it along. A `route` is followed once per
   document and number, without animation.
-- *Leaving and visits:* a tab, the app or native Settings left saves what was typed and drops a half-typed key; a visit
-  saves what was typed and puts the keyboard down, and its end gives VoiceOver the row that opened it.
+- *Leaving and visits:* a tab, the app (gone to the background) or native Settings left saves what was typed and drops a
+  half-typed key (`left()`); the app covered for a moment (Control Centre, a call, Face ID for a saved password) saves
+  what was typed and leaves the key in its field (`away()`); a visit saves what was typed and puts the keyboard down, and
+  its end gives VoiceOver the row that opened it.
 - *A text* is sent once, when its field is left whichever way, before anything else of that moment, and only when it
-  changed; no model overwrites a field that is typed in, and a text the page refused is not sent again by itself.
+  changed; no model overwrites a field that is typed in, and a text the page refused is not sent again by itself. Left,
+  a field shows what its row shows (`ended` publishes); a press on an `action` row ends the typing first, so a name's
+  suggestion shows as it is taken. A field takes no more than its row's `max` as the page's own does: what has no room
+  does not go in, nothing makes way for it, and a longer name that was saved stays whole.
 - *The key* is only in its secure field (a new, empty one each time the list, the app or the document is left:
   `keyField`), inside `press` and in the `settings.setKey` intent. The key, a typed text and an import's words are in no
   event, outcome, toast or `describe()`: keep it so for whatever is added there.
