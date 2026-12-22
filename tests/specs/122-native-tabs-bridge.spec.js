@@ -56,7 +56,8 @@
 //   no-model), a hello that leaves it out makes it WEB again and one that names it finds it in up, followed by
 //   settings.snapshot; shell.covered goes only when it changes (Coach to Settings and back sends none, a sheet over
 //   native Settings is off and its close on); the fallback turns it off 'needs' before tabs. The page answers its six
-//   intents: bad-args for a wrong type, else off while it has not handed Settings over.
+//   intents: bad-args for a wrong type, else off while it has not handed Settings over (spec 138 holds the page's half,
+//   spec 137 what each intent does).
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
 const { boot, assert, run, SHELLS, SHELL_METHODS, MOCK_RULES, BASE_PAGE, shellFlag } = require('../lib/harness');
 
@@ -269,6 +270,7 @@ serial('the mock waits for each intent\'s answer as long as intents.json says: 2
   const app = await stub('tabs65');
   try {
     await app.page.clock.install();
+    await app.page.clock.pauseAt(Date.now() + 60000);   // only runFor moves it: a busy machine's own time does not count
     await ev(app, () => { window.FPScreens.call = () => new Promise(() => {}); window.__got = []; });
     for (const [name, ms] of [['settings.act', 2000], ['coachHome.snapshot', 5000], ['settings.snapshot', 5000], ['settings.restore', 15000]]) {
       await ev(app, (n) => { window.__got.length = 0; window.__fpShell.ask(n, {}).then((r) => window.__got.push(r)); }, name);
@@ -280,9 +282,9 @@ serial('the mock waits for each intent\'s answer as long as intents.json says: 2
   } finally { await app.close(); }
 });
 
-serial('build 65: the page\'s six settings intents: bad-args for a wrong type, else off (it has not handed Settings over), under tabs65 and tabs65web; FP_SETTINGS is on', async () => {
-  for (const shell of ['tabs65', 'tabs65web']) {
-    const app = await boot({ native: true, shell });
+serial('build 65: the page\'s six settings intents while it has not handed Settings over (this iPhone\'s switch off under tabs65; the policy, tabs65web): bad-args for a wrong type, else off; FP_SETTINGS is on', async () => {
+  for (const [shell, seed] of [['tabs65', { kt_native_settings_off: '1' }], ['tabs65web', {}]]) {
+    const app = await boot({ native: true, shell, seed });
     try {
       await app.page.waitForFunction(() => window._fp && _fp.hello, null, { timeout: 15000 });
       const out = await ev(app, async () => {
@@ -1707,9 +1709,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
 // shows the web Coach, and the page sends back no present, selectTab or dismiss but one: under a tab root its own
 // dismiss of the Coach tab right after the chat goes off (the chat and the Coach tab go together, D3 and I12), before
 // the shell's coachHome off arrives. Whether the page is covered also takes the shell's own word (shell.covered,
-// contract 8.4), which the table does not carry. A row with build 65's settings live needs a page that hands Settings
-// over: while index.html's hello does not name it (FP_SCREENS) those rows are named and left to Node, and they run here,
-// under the tabs65 flag, from the page that does.
+// contract 8.4), which the table does not carry. A row with build 65's settings live runs under the tabs65 flag.
 serial('P13: the cascades the mock has no door for, on the page: each row\'s screens.off in the table\'s order over the native Coach tab and its pushed chat (60\'s overlay chat under a classic root) leave every piece the row names down with its word and nothing shown, the page sending back only its joint dismiss of the Coach tab, tabs mode kept unless tabs went off, the web Coach', async () => {
   const rows = NEGOTIATION.cascade.filter((r) => NO_DOOR.indexOf(shape(r)) >= 0);
   assert(rows.length === NO_DOOR.length, 'every NO_DOOR row is in negotiation.json: ' + rows.length);
@@ -1721,10 +1721,6 @@ serial('P13: the cascades the mock has no door for, on the page: each row\'s scr
       init: 'window.__fpShellOff = JSON.parse(sessionStorage.getItem("__spec122off") || "[]");' });
     try {
       const mine = rows.filter((x) => x.root === root && has65(x) === with65);
-      if (with65 && !(await ev(app, () => FP_SCREENS.indexOf('settings') >= 0))) {
-        mine.forEach((r) => console.log('  note  cascade "' + r.case + '": not on the page, which does not hand Settings to the shell (its hello does not name settings)'));
-        continue;
-      }
       for (const r of mine) {
         const tag = 'cascade "' + r.case + '" on the page';
         await ev(app, (off) => sessionStorage.setItem('__spec122off', JSON.stringify(off)), offOf(r.live));   // read by the boot's init
