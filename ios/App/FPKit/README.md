@@ -794,6 +794,8 @@ Tests: `SettingsStoreTests` (each rule above, with a stand-in page and no view),
 path following each other, a model that comes while a page is open, half swiped away or typed in, what VoiceOver meets on
 every page of every settings fixture, the measures of the look, the longest words at 320 points at both ends of the text
 size read back from the picture; with `TEST_RUNNER_FPUI_SHOTS` every fixture's list and pages as pictures),
+`SettingsFieldTests` (a name's field with the keys on it: a paste that did not fit leaves no undo, which UIKit took back
+with an exception),
 `ShellBridgeSettingsTests` (a real tab root and the app's own web view class over a stand-in page: the refusals, covered,
 a reload, a process that dies in a visit, leaving with a sheet open, the ground given back, the policy, the fallback, the
 marker and its verdict, the key in no report), `ShellOverlayTests` (the pill and the card in ShellOverlay's window) and
