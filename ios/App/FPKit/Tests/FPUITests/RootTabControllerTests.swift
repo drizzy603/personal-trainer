@@ -48,6 +48,10 @@ final class RootRig {
     var bars: [BarMetrics] = []
     var sections: [Bool] = []
     var shown: [Bool] = []
+    var visits: [Bool] = []
+    /// The native Settings' stand-in: a stack with a list at its root, as SettingsNavigationController is.
+    let list = UITableViewController()
+    private(set) lazy var settings = UINavigationController(rootViewController: list)
     /// Each `coachShown` at which the Coach stack's window membership did not match the selection (ScreenHost reads the
     /// stack's window there: `selectionChanged()`). Empty while the funnel's selection lands in its own call, as under
     /// `performWithoutAnimation` on iOS 26.x and 27 (a plain set on iOS 26.x starts an animated tab transition instead).
@@ -106,6 +110,11 @@ final class RootRig {
                 self.stackAstray.append("\(self.root.selected): the Coach stack \(inWindow ? "in" : "out of") the window")
             }
         }
+        h.visitChanged = { [weak self] on in
+            self?.lastActive = Date()
+            self?.visits.append(on)
+            self?.events.append("visit \(on ? "on" : "off")")
+        }
         root.hooks = h
         root.postScreenChanged = { [weak self] arg in
             self?.lastActive = Date()
@@ -129,6 +138,7 @@ final class RootRig {
         bars = []
         sections = []
         shown = []
+        visits = []
         posts = []
         runs = []
         events = []
@@ -240,13 +250,18 @@ final class RootTabControllerTests: XCTestCase {
 
     /// A new rig in `mode` (NATIVE through `setHome`, WEB through `setCoachMode`), its setup's hooks forgotten. The
     /// windows of earlier rigs are hidden (their views stay in them).
-    private func rig(first: String = "log", mode: Mode = .waiting, look: TabsModel = RootTabControllerTests.heavy) -> RootRig {
+    private func rig(first: String = "log", mode: Mode = .waiting, settings: RootTabController.SettingsMode = .web,
+                     look: TabsModel = RootTabControllerTests.heavy) -> RootRig {
         for r in Self.kept { r.window.isHidden = true }
         let r = RootRig(first: first, look: look)
         switch mode {
         case .waiting: break
         case .native: r.root.setHome(r.home)
         case .web: r.root.setCoachMode(.web)
+        }
+        if settings == .native {
+            r.root.setSettings(content: r.settings)
+            r.root.setSettingsMode(.native)
         }
         r.root.view.layoutIfNeeded()
         r.clear()
@@ -315,10 +330,11 @@ final class RootTabControllerTests: XCTestCase {
     private struct BarRow {
         let selected: String
         let coach: Mode
+        let settings: RootTabController.SettingsMode
         let sheets: Bool
         let fellBack: Bool
         let hidden: Bool
-        var name: String { "\(selected) coach=\(coach.rawValue) sheets=\(sheets) fellBack=\(fellBack)" }
+        var name: String { "\(selected) coach=\(coach.rawValue) settings=\(settings.rawValue) sheets=\(sheets) fellBack=\(fellBack)" }
     }
 
     private static let barFile: URL = URL(fileURLWithPath: #filePath)
@@ -333,7 +349,11 @@ final class RootTabControllerTests: XCTestCase {
             guard let s = row["selected"] as? String, ShellTabs.isTab(s), let m = (row["coach"] as? String).flatMap(Mode.init(rawValue:)),
                   let sheets = row["sheets"] as? Bool, let fell = row["fellBack"] as? Bool, let hidden = row["hidden"] as? Bool
             else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSDebugDescriptionErrorKey: "bar.json row \(i) does not read"]) }
-            return BarRow(selected: s, coach: m, sheets: sheets, fellBack: fell, hidden: hidden)
+            let settings = try (row["settings"] as? String).map { w in
+                guard let mode = RootTabController.SettingsMode(rawValue: w) else { throw CocoaError(.fileReadCorruptFile) }
+                return mode
+            } ?? .web
+            return BarRow(selected: s, coach: m, settings: settings, sheets: sheets, fellBack: fell, hidden: hidden)
         }
     }
 
@@ -609,7 +629,7 @@ final class RootTabControllerTests: XCTestCase {
     func test06BarTable() throws {
         let rows = try barRows()
         XCTAssertEqual(rows.count, 38, "bar.json: 30 live rows and 8 after the fallback")
-        var live: [Mode: RootRig] = [:]
+        var live: [String: RootRig] = [:]
         var fallen: [String: RootRig] = [:]
         for row in rows where row.fellBack {
             // after the fallback nothing selects any more: one root per tab, fallen back from NATIVE there, then each
@@ -634,13 +654,14 @@ final class RootTabControllerTests: XCTestCase {
         for row in rows where !row.fellBack {
             for sheetsFirst in [false, true] {
                 let what = "\(row.name), \(sheetsFirst ? "sheets first" : "tab first")"
+                let mode = "\(row.coach.rawValue) \(row.settings.rawValue)"
                 let r: RootRig
-                if let shared = live[row.coach] {
+                if let shared = live[mode] {
                     r = shared
                     r.root.setSheets(open: false)
                 } else {
-                    r = rig(mode: row.coach)
-                    live[row.coach] = r
+                    r = rig(mode: row.coach, settings: row.settings)
+                    live[mode] = r
                 }
                 if sheetsFirst {
                     let other = ShellTabs.ids.first { $0 != row.selected && $0 != "coach" }!
@@ -654,6 +675,7 @@ final class RootTabControllerTests: XCTestCase {
                 r.root.view.layoutIfNeeded()
                 XCTAssertEqual(r.root.selected, row.selected, what)
                 XCTAssertEqual(r.root.coachMode, row.coach, what)
+                XCTAssertEqual(r.root.settingsMode, row.settings, what)
                 XCTAssertEqual(r.root.sheetsOpen, row.sheets, what)
                 XCTAssertEqual(r.root.isTabBarHidden, row.hidden, what)
                 let m = r.root.barMetrics()
@@ -1540,6 +1562,320 @@ final class RootTabControllerTests: XCTestCase {
         XCTAssertEqual(runs.last?["seq"] as? Int, r.root.seq)
         XCTAssertEqual(d["seq"] as? Int, r.root.seq)
         XCTAssertEqual(web["slot"] as? String, r.root.selected)
+    }
+
+    // MARK: 15. The native Settings tab
+
+    /// The web view as Capacitor leaves it: opaque, its own backgrounds.
+    private func dress(_ r: RootRig) {
+        r.webView.isOpaque = true
+        r.webView.backgroundColor = Self.paper
+        r.webView.scrollView.backgroundColor = Self.paper
+    }
+
+    private static let paper = UIColor(red: 0.5, green: 0.6, blue: 0.7, alpha: 1)
+
+    private func assertOwnGround(_ r: RootRig, _ what: String, line: UInt = #line) {
+        XCTAssertTrue(r.webView.isOpaque, "\(what): opaque", line: line)
+        XCTAssertEqual(r.webView.backgroundColor, Self.paper, "\(what): its own background", line: line)
+        XCTAssertEqual(r.webView.scrollView.backgroundColor, Self.paper, "\(what): and its scroll view's", line: line)
+        XCTAssertNotEqual(r.webView.underPageBackgroundColor?.cgColor.alpha, 0, "\(what): and WebKit's under the page", line: line)
+    }
+
+    private func assertClear(_ r: RootRig, _ what: String, line: UInt = #line) {
+        XCTAssertFalse(r.webView.isOpaque, "\(what): not opaque", line: line)
+        XCTAssertEqual(r.webView.backgroundColor, .clear, what, line: line)
+        XCTAssertEqual(r.webView.scrollView.backgroundColor, .clear, what, line: line)
+        XCTAssertEqual(r.webView.underPageBackgroundColor?.cgColor.alpha, 0, what, line: line)
+    }
+
+    /// The list is what the owner sees and touches in the middle of the screen (nil: the page is).
+    private func assertTop(_ r: RootRig, list: Bool, _ what: String, line: UInt = #line) {
+        let hit = r.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil)
+        let view: UIView = list ? r.settings.view : r.webView
+        XCTAssertTrue(hit?.isDescendant(of: view) == true, "\(what): a touch reaches \(list ? "the list" : "the page"), not \(String(describing: hit))", line: line)
+        XCTAssertEqual(r.webView.isHidden, list, what, line: line)
+        XCTAssertEqual(r.webView.accessibilityElementsHidden, list, what, line: line)
+    }
+
+    /// Without native Settings the slot is a web tab's: nothing of it is in the tree and the web view keeps its ground.
+    func test15SettingsStaysTheWebTabUntilItsStackIsInstalled() throws {
+        let r = rig()
+        dress(r)
+        r.root.setSettingsMode(.native)
+        XCTAssertEqual(r.root.settingsMode, .web, "NATIVE needs its content")
+        r.tap("settings")
+        XCTAssertTrue(r.webView.superview === r.slot("settings").view)
+        XCTAssertEqual(r.slot("settings").view.subviews.count, 1, "the web view and nothing else")
+        XCTAssertTrue(r.statusController() === r.web)
+        XCTAssertTrue(r.covered.isEmpty)
+        r.root.setSheets(open: true)
+        XCTAssertTrue(r.visits.isEmpty, "a sheet on a web tab is no visit")
+        r.root.setSheets(open: false)
+        assertOwnGround(r, "a web Settings")
+        r.root.setSettings(content: r.settings)
+        XCTAssertEqual(r.root.settingsMode, .web, "installed: still the page's")
+        assertTop(r, list: false, "installed, WEB")
+        XCTAssertNil(r.root.settingsSlot.ground.superview, "no ground of the shell's under the bar on a web tab")
+    }
+
+    func test15CoveredIsSaidOncePerCoveringAndNeverBetweenNativeTabs() throws {
+        let r = rig(mode: .native, settings: .native)
+        for tab in ["settings", "coach", "settings", "log"] { r.tap(tab) }
+        XCTAssertEqual(r.covered, [true, false], "Log, Settings, Coach, Settings, Log")
+        XCTAssertEqual(r.events.filter { $0.hasPrefix("covered") || $0.hasPrefix("selected") },
+                       ["covered on", "selected settings 1 tap", "selected coach 2 tap", "selected settings 3 tap", "covered off", "selected log 4 tap"],
+                       "said before the native screen shows and once it has gone")
+        r.clear()
+        r.tap("settings")
+        r.root.setSheets(open: true)
+        r.root.setSheets(open: false)
+        XCTAssertEqual(r.covered, [true, false, true], "a visit uncovers the page")
+        XCTAssertEqual(r.visits, [true, false])
+        r.clear()
+        r.root.setSettingsMode(.web)
+        XCTAssertEqual(r.covered, [false], "WEB under the owner")
+        XCTAssertTrue(r.posts.last === r.webView, "VoiceOver hears the page")
+        r.root.setSettingsMode(.native)
+        XCTAssertEqual(r.covered, [false, true], "and NATIVE again")
+        XCTAssertTrue(r.posts.last === r.list.view, "VoiceOver hears the list")
+        r.clear()
+        r.tap("log")
+        r.clear()
+        r.root.setSettingsMode(.web)
+        r.root.setSettingsMode(.native)
+        XCTAssertTrue(r.events.isEmpty, "not selected: nothing to say")
+        XCTAssertEqual(r.openSections, 0)
+    }
+
+    func test15AVisitShowsThePageOverTheListAndTakesTheBarDownInOneTurn() async throws {
+        let r = rig(settings: .native)
+        dress(r)
+        r.tap("settings")
+        r.root.view.layoutIfNeeded()
+        assertTop(r, list: true, "native")
+        assertClear(r, "native, hidden")
+        XCTAssertTrue(r.posts.last === r.list.view)
+        let kept = r.settings.view.safeAreaInsets.bottom
+        XCTAssertEqual(kept, CGFloat(r.cover()), "the list keeps clear of the bar")
+        let field = UITextField(frame: CGRect(x: 20, y: 120, width: 200, height: 44))
+        r.list.view.addSubview(field)
+        XCTAssertTrue(field.becomeFirstResponder())
+        r.clear()
+        let bar = r.root.setSheets(open: true)
+        XCTAssertTrue(r.root.visit)
+        XCTAssertEqual(bar.h, 0, "the answer's numbers are the hidden bar's")
+        XCTAssertTrue(r.root.isTabBarHidden)
+        assertTop(r, list: false, "in a visit")
+        assertClear(r, "in a visit")
+        XCTAssertTrue(r.settings.view.accessibilityElementsHidden, "VoiceOver leaves the list")
+        XCTAssertFalse(r.settings.view.isHidden, "the list stays drawn")
+        XCTAssertFalse(field.isFirstResponder, "no keys of the list's over the sheet")
+        XCTAssertEqual(r.settings.view.safeAreaInsets.bottom, kept, "the list does not move as the bar goes")
+        XCTAssertEqual(r.events.last, "visit on", "last of all: \(r.events)")
+        checkInWindow(r, "a visit began")
+        XCTAssertEqual(r.settings.view.safeAreaInsets.bottom, kept, "nor later")
+        r.clear()
+        r.root.setSheets(open: false)
+        XCTAssertFalse(r.root.visit)
+        assertTop(r, list: true, "after the visit")
+        XCTAssertFalse(r.settings.view.accessibilityElementsHidden)
+        XCTAssertFalse(r.root.isTabBarHidden)
+        XCTAssertEqual(r.settings.view.safeAreaInsets.bottom, kept, "nor as it comes back")
+        XCTAssertEqual(r.events.first, "covered on")
+        XCTAssertEqual(r.events.last, "visit off")
+        XCTAssertTrue(r.posts.isEmpty, "the list puts VoiceOver back on its row itself")
+        checkInWindow(r, "a visit ended")
+        try await settleSections(r)
+    }
+
+    /// A tab change with the page's sheet open: every web tab has the ordinary page, shown and with its own ground once
+    /// the page has drawn it; back on Settings the visit goes on.
+    func test15LeavingAVisitGivesEveryWebTabTheOrdinaryPage() throws {
+        for coach in [Mode.native, .web] {
+            let r = rig(mode: coach, settings: .native)
+            dress(r)
+            for tab in ["log", "progress", "coach"] {
+                let what = "\(tab), Coach \(coach.rawValue)"
+                r.root.select("settings", source: .page(intent: nil))
+                r.root.setSheets(open: true)
+                r.clear()
+                r.root.select(tab, source: .page(intent: nil))
+                XCTAssertFalse(r.root.visit, what)
+                XCTAssertEqual(r.visits, [false], what)
+                let sel = try XCTUnwrap(r.events.firstIndex { $0.hasPrefix("selected") })
+                XCTAssertLessThan(sel, try XCTUnwrap(r.events.firstIndex(of: "visit off")), "\(what): the tab is left first")
+                assertClear(r, "\(what), the page not yet drawn")
+                r.root.webDrawn(seq: r.root.seq - 1)
+                assertClear(r, "\(what), an older answer")
+                r.root.webDrawn(seq: r.root.seq)
+                assertOwnGround(r, what)
+                let native = tab == "coach" && coach == .native
+                XCTAssertEqual(r.webView.isHidden, native, what)
+                XCTAssertEqual(r.root.isTabBarHidden, !native, "\(what): the page's sheet is still open")
+                XCTAssertEqual(r.covered, native ? [true] : [], what)
+                r.clear()
+                r.root.select("settings", source: .page(intent: nil))
+                XCTAssertTrue(r.root.visit, "\(what): and back")
+                XCTAssertEqual(r.visits, [true], what)
+                assertTop(r, list: false, "\(what): and back")
+                assertClear(r, "\(what): and back")
+                r.root.setSheets(open: false)
+                r.root.view.layoutIfNeeded()
+                XCTAssertEqual(r.settings.view.safeAreaInsets.bottom, CGFloat(r.cover()), what)
+                r.root.select("log", source: .page(intent: nil))
+                r.root.webDrawn(seq: r.root.seq)
+                assertOwnGround(r, "\(what): left again")
+                checkInWindow(r, what)
+            }
+        }
+    }
+
+    func test15ComingBackBeforeThePageHasDrawnKeepsTheWebViewClear() throws {
+        let r = rig(settings: .native)
+        dress(r)
+        r.tap("settings")
+        r.tap("log")
+        let left = r.root.seq
+        r.tap("settings")
+        r.root.webDrawn(seq: left)
+        assertClear(r, "the late answer of the run before")
+        r.tap("progress")
+        r.root.webDrawn(seq: left)
+        assertClear(r, "and it is no answer to the next one")
+        r.root.webDrawn(seq: r.root.seq)
+        assertOwnGround(r, "the page has drawn Progress")
+        let bg = css(TabBarLook.background(r.root.look))
+        for tab in ["log", "progress", "settings"] {
+            XCTAssertEqual(css(r.slot(tab).view.backgroundColor), bg, "\(tab): the room's ground behind a clear page")
+        }
+    }
+
+    /// The clock follows the room while the native Settings is up, in a visit and until the page has drawn the next tab.
+    func test15TheClockIsTheRoomsFromTheListToTheNextTabsPage() throws {
+        for look in [Self.heavy, Self.lime] {
+            let r = rig(mode: .native, settings: .native, look: look)
+            let style: UIStatusBarStyle = look.paper ? .darkContent : .lightContent
+            func own(_ what: String, line: UInt = #line) {
+                XCTAssertTrue(r.statusController() === r.root, what, line: line)
+                XCTAssertEqual(r.root.preferredStatusBarStyle, style, what, line: line)
+            }
+            r.tap("settings")
+            own("the list")
+            r.root.setSheets(open: true)
+            own("a visit")
+            r.root.setSheets(open: false)
+            r.tap("log")
+            own("Log, not drawn yet")
+            r.root.webDrawn(seq: r.root.seq)
+            XCTAssertTrue(r.statusController() === r.web, "Log: the web controller, as ever")
+            r.tap("settings")
+            r.tap("coach")
+            XCTAssertTrue(r.statusController() === r.home, "a native Coach tab: its own stack")
+            r.root.webDrawn(seq: r.root.seq)
+            r.tap("settings")
+            r.root.setSettingsMode(.web)
+            own("WEB, the page not told yet")
+            r.root.webDrawn(seq: r.root.seq)
+            XCTAssertTrue(r.statusController() === r.web, "WEB: the web controller")
+        }
+    }
+
+    /// The scene's fallback takes the native Settings with it, the page's sheet that was open staying in the owner's hands.
+    func test15TheFallbackTakesSettingsToo() throws {
+        for sheet in [false, true] {
+            let what = sheet ? "in a visit" : "on the list"
+            let r = rig(mode: .native, settings: .native)
+            dress(r)
+            r.tap("settings")
+            r.root.setSheets(open: sheet)
+            XCTAssertEqual(r.root.covers, !sheet, "what the bridge reads before it falls back")
+            r.clear()
+            r.root.fallBack(why: .failures, at: Date())
+            XCTAssertEqual(r.root.settingsMode, .web, what)
+            XCTAssertFalse(r.root.covers, what)
+            assertTop(r, list: false, what)
+            XCTAssertTrue(r.settings.view.isHidden, what)
+            XCTAssertNil(r.root.settingsSlot.ground.superview, what)
+            XCTAssertEqual(r.visits, sheet ? [false] : [], what)
+            XCTAssertEqual(r.posts.count, sheet ? 0 : 1, "\(what): VoiceOver hears the page that replaced the list")
+            assertClear(r, "\(what): the page has not drawn its Settings yet")
+            r.root.webDrawn(seq: r.root.seq)
+            assertOwnGround(r, what)
+            r.root.setSettings(content: UIViewController())
+            r.root.setSettingsMode(.native)
+            XCTAssertEqual(r.root.settingsMode, .web, "\(what): for good")
+            checkInWindow(r, what)
+        }
+    }
+
+    /// Capacitor's own turn of `isOpaque` around its first load (WebViewDelegationHandler: false as it begins, what it was
+    /// as it ends), and a later load, with the native Settings up and on Log.
+    func test15APageLoadLeavesTheWebViewAsTheTabNeedsIt() async throws {
+        final class Handler: NSObject, WKNavigationDelegate {
+            var saved: Bool?
+            var loads = 0
+            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+                if let s = saved { webView.isOpaque = s }
+                saved = nil
+                loads += 1
+            }
+        }
+        let h = Handler()
+        let r = rig(settings: .native)
+        dress(r)
+        r.webView.navigationDelegate = h
+        h.saved = r.webView.isOpaque
+        r.webView.isOpaque = false
+        r.webView.loadHTMLString("<p>one</p>", baseURL: nil)
+        r.tap("settings")
+        let first = try await until(20) { h.loads == 1 }
+        XCTAssertTrue(first)
+        let clear = try await until { !r.webView.isOpaque }
+        XCTAssertTrue(clear, "the load ended under the native Settings")
+        r.webView.reload()
+        let second = try await until(20) { h.loads == 2 }
+        XCTAssertTrue(second)
+        _ = outsideOverTurns(r.webView)
+        assertClear(r, "reloaded under the native Settings")
+        r.tap("log")
+        r.root.webDrawn(seq: r.root.seq)
+        assertOwnGround(r, "on Log")
+        r.webView.reload()
+        let third = try await until(20) { h.loads == 3 }
+        XCTAssertTrue(third)
+        _ = outsideOverTurns(r.webView)
+        assertOwnGround(r, "reloaded on Log")
+        r.webView.navigationDelegate = nil
+    }
+
+    /// A document start in a visit: the sheet went with its page, so the list is the owner's again, the bar up.
+    func test15ADocumentStartEndsTheVisit() throws {
+        let r = rig(settings: .native)
+        r.tap("settings")
+        r.root.setSheets(open: true)
+        r.root.resetSheets()
+        XCTAssertEqual(r.visits, [true, false])
+        assertTop(r, list: true, "after a document start")
+        XCTAssertFalse(r.root.isTabBarHidden)
+        let s = try XCTUnwrap(r.root.describe()["settings"] as? [String: Any])
+        XCTAssertEqual(s["mode"] as? String, "native")
+        XCTAssertEqual(s["visit"] as? Bool, false)
+    }
+
+    /// The glass reads a scroll view in the room's ground under the native list (TabBarGroundTests says why).
+    func test15TheListStandsOnTheRoomsGround() throws {
+        let r = rig(settings: .native, look: Self.lime)
+        r.tap("settings")
+        let slot = r.root.settingsSlot
+        XCTAssertTrue(slot.ground.superview === slot.view)
+        XCTAssertEqual(slot.view.subviews, [r.webView, slot.ground, r.settings.view])
+        XCTAssertEqual(css(slot.ground.backgroundColor), css(TabBarLook.background(Self.lime)))
+        XCTAssertEqual(r.settings.overrideUserInterfaceStyle, .dark)
+        r.root.apply(Self.heavy)
+        XCTAssertEqual(css(slot.ground.backgroundColor), css(TabBarLook.background(Self.heavy)))
+        XCTAssertEqual(r.settings.overrideUserInterfaceStyle, .light)
+        XCTAssertEqual(slot.overrideUserInterfaceStyle, .unspecified, "never the slot: the page's traits are the phone's")
     }
 
     // MARK: 99. The class's last word

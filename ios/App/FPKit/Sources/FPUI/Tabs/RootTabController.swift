@@ -33,7 +33,13 @@ import FPCore
 /// - **The room** (contract 6.1, D16): TabBarLook paints the bar and the Coach stack, never the window, this controller or
 ///   a slot; the stack stands on its ground in the room's background (CoachSlotController's `ground`), which iOS 26.x's
 ///   glass bar reads under every Coach screen (H9 fix-1).
-/// - **The fallback** (contract 10.3): the bar hidden for good, the Coach tab WEB where it stands, and every later
+/// - **The Settings tab** (build 65): WEB until its native stack is installed (`setSettings(content:)`) and the mode set.
+///   While it is NATIVE and selected the web view waits behind the list as behind the Coach stack, except in a visit: a
+///   sheet of the page's open there, the web view over the list and clear where the page draws nothing.
+/// - **One rule each** (`Rules`): whether a native screen covers the page, the web view's hiding, the bar's, a visit and
+///   the clear web view are worked out from the selected tab, the two tabs' modes, the sheets and the fallback, and put
+///   on screen by `applyShown()` after every change of those; nothing sets one of them by itself.
+/// - **The fallback** (contract 10.3): the bar hidden for good, the Coach and Settings tabs WEB where they stand, and every later
 ///   selection answered with the current state.
 ///
 /// It sends nothing to the page itself: everything goes out through `hooks`, which ShellBridge fills (H7). The web
@@ -75,10 +81,37 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         case waiting, native, web
     }
 
+    /// The Settings tab's modes, per scene (build 65): WEB until the page asks for the native one.
+    public enum SettingsMode: String, Sendable {
+        case web, native
+    }
+
+    /// What is on screen, worked out from the state and from nothing else. Every question of the kind "is the page
+    /// covered" is asked here; a second copy of a rule would differ from it one day.
+    struct Rules: Equatable {
+        var selected: String
+        var coach: CoachMode
+        var settings: SettingsMode
+        var sheets: Bool
+        var fellBack: Bool
+
+        /// The Coach tab's own stack is on screen (its WAITING ground included).
+        var coachUp: Bool { selected == "coach" && coach != .web }
+        /// The native Settings stack is on screen, whether or not a sheet of the page's lies over it.
+        var settingsUp: Bool { selected == "settings" && settings == .native && !fellBack }
+        /// A sheet of the page's is open over the native Settings.
+        var visit: Bool { settingsUp && sheets }
+        /// A native screen covers the page: the web view is hidden, and the page is told (`shell.covered`).
+        var covers: Bool { coachUp || (settingsUp && !visit) }
+        /// `Fixtures/shell/bar.json`: hidden after the fallback, and while a sheet is open on anything but the Coach stack.
+        var barHidden: Bool { fellBack || (sheets && !coachUp) }
+    }
+
     /// What the root tells the shell (ShellBridge, H7); it sends nothing to the page itself.
     public struct Hooks {
-        /// `shell.covered {on}`: before a move into a WAITING or NATIVE Coach tab, after a move out of one, and when the
-        /// selected Coach tab turns NATIVE or WEB.
+        /// `shell.covered {on}`: before a native screen covers the page (a move into a WAITING or NATIVE Coach tab or a
+        /// NATIVE Settings tab, the selected tab turning NATIVE, a visit's end) and after it no longer does; never from
+        /// one native tab to the other.
         public var covered: (Bool) -> Void = { _ in }
         /// A selection ran: the tab, its seq, the source, and whether it was the owner's re-tap (`again`).
         public var selected: (String, Int, Source, Bool) -> Void = { _, _, _, _ in }
@@ -94,6 +127,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         /// Whether Coach is selected and not WEB, after every selection, mode change and hold that ends by its time
         /// (ScreenHost's `selectionChanged()` follows it: markers, the toast's anchor, ops waiting on the stack).
         public var coachShown: (Bool) -> Void = { _ in }
+        /// A visit began (the page's sheet is on screen over the native Settings, the bar down) or ended. Last in the turn,
+        /// after the bar; when the tab was left, after `selected`.
+        public var visitChanged: (Bool) -> Void = { _ in }
         public init() {}
     }
 
@@ -148,9 +184,11 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// The room the root was built with: the first frame's, before any TabsModel (contract 6.1: SceneDelegate's Debug
     /// `-devTheme`, else the owner's room as the store holds it, else Heavyweight), as the page's room id.
     public let firstRoom: String
-    /// The slots in the bar's order (contract 1.2): three WebSlotControllers and the CoachSlotController.
+    /// The slots in the bar's order (contract 1.2): two WebSlotControllers, the CoachSlotController
+    /// and the SettingsSlotController.
     let slots: [UIViewController]
     let coachSlot: CoachSlotController
+    let settingsSlot = SettingsSlotController()
     /// Where the web view passes through during a selection: full-bleed at index 0 of this controller's view, in the
     /// window for the root's whole life.
     let parking = UIView()
@@ -164,6 +202,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// Set once by `fallBack(why:at:)` (contract 10.3).
     public private(set) var fellBack: (why: FellBackWhy, at: Date)?
     public private(set) var coachMode: CoachMode = .waiting
+    public private(set) var settingsMode: SettingsMode = .web
     /// The newest hub model's `resume` (contract 6.2; H10 sets it, false until then): the hold for any entry.
     public var coachResume = false
     /// The home is kept blank for a push on its way (contract 8.1).
@@ -204,6 +243,16 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private weak var pendingPlace: UIViewController?
     /// The newest moving run into a web destination that VoiceOver has not heard yet (contract 8.1 step 7).
     private var announce: (seq: Int, tab: String)?
+    /// The last visit `hooks.visitChanged` heard of.
+    private var visitTold = false
+    /// The bar's height the last time it was up: the room the native Settings keeps under its list while it is down.
+    private var barUp: CGFloat = 83
+    /// What the web view had before it was made clear; nil while it has it.
+    private var webGround: (view: UIColor?, scroll: UIColor?)?
+    /// The seq of the run (or mode change) that took the native Settings off the screen, until the page has drawn what is
+    /// there now (`webDrawn(seq:)`): the web view stays clear, and the clock the room's.
+    private var clearSince: Int?
+    private var loading: NSKeyValueObservation?
 
     /// The first frame (contract 2.4, 8.1 `initial`): the views load, `first` is selected with the stray guard down and the
     /// web controller placed in its slot (hidden in the Coach slot when `first` is Coach: WAITING), so the first document
@@ -216,7 +265,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         self.hooks = hooks
         let coach = CoachSlotController(background: TabBarLook.background(look), paper: look.paper)
         coachSlot = coach
-        slots = ShellTabs.ids.map { $0 == "coach" ? coach : WebSlotController(tabId: $0) }
+        let settings = settingsSlot
+        slots = ShellTabs.ids.map { $0 == "coach" ? coach : $0 == "settings" ? settings : WebSlotController(tabId: $0) }
         super.init(nibName: nil, bundle: nil)
         for (i, id) in ShellTabs.ids.enumerated() { slots[i].tabBarItem = TabBarLook.item(id, look: look) }
         delegate = self
@@ -229,6 +279,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         coachSlot.loadViewIfNeeded()
         apply(look)
         placeFirst(ShellTabs.isTab(first) ? first : "log")
+        // Capacitor saves `isOpaque` as its first load begins and puts it back as that load ends, a hello or two later
+        loading = webView.observe(\.isLoading) { [weak self] _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.applyWebGround() } }
+        }
     }
 
     @available(*, unavailable)
@@ -247,7 +301,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         paintBarContainer()
         if !inRun, let dest = pendingPlace, dest === super.selectedViewController {
             place(in: dest)
-            applyWebVisibility()
+            applyShown()
         }
         noteBarChange()
     }
@@ -292,9 +346,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         inRun = true
         hooks.section(true)
         endEditing()
-        let leavingStack = from == "coach" && coachMode != .web
-        let enteringStack = tab == "coach" && coachMode != .web
-        if enteringStack { hooks.covered(true) }
+        let before = rules
+        var after = before
+        after.selected = tab
+        if after.covers, !before.covers { hooks.covered(true) }
         if from == "coach" { endHold(post: false) }
         // Park, select, place (delta 14.4): the web view never leaves the window.
         let v = web.view!
@@ -304,9 +359,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         UIView.performWithoutAnimation { super.selectedIndex = i }
         guardDown = false
         place(in: slots[i])
-        applyWebVisibility()
-        if leavingStack { hooks.covered(false) }
-        if enteringStack, coachMode == .native, !chatPushed, holdWanted(source) { startHold() }
+        noteSettings(from: before, to: after, seq: seq + 1)
+        applyShown()
+        if before.covers, !after.covers { hooks.covered(false) }
+        if after.coachUp, coachMode == .native, !chatPushed, holdWanted(source) { startHold() }
         seq += 1
         hooks.selected(tab, seq, source, false)
         let barBefore = barRev
@@ -317,14 +373,15 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         // VoiceOver (step 7): a WAITING or NATIVE Coach tab at once (a held one when its hold runs out); a web destination
         // once the page has drawn it, a page selection's at this run's end, never the first frame's
         let run = seq
-        if enteringStack {
+        if after.covers {
             announce = nil
-            if !held { post(coachSlot.nav.topViewController?.view, run: run, why: "run") }
+            if !held { post(nativeView, run: run, why: "run") }
         } else {
             announce = source == .initial ? nil : (run, tab)
             if case .page = source { announceWeb(seq: run) }
         }
-        hooks.coachShown(tab == "coach" && coachMode != .web)
+        tellVisit()
+        hooks.coachShown(after.coachUp)
         record(FunnelRun(source: source, from: from, to: tab, seq: run, moved: true, t0: t0, t1: Self.now()))
         inRun = false
         hooks.section(false)
@@ -339,7 +396,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         UIView.performWithoutAnimation { super.selectedIndex = i }
         guardDown = false
         place(in: slots[i])
-        applyWebVisibility()
+        applyShown()
         record(FunnelRun(source: .initial, from: nil, to: tab, seq: seq, moved: true, t0: t0, t1: Self.now()))
     }
 
@@ -374,13 +431,81 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         }
     }
 
-    /// Hidden (and hidden from VoiceOver) exactly while Coach is selected and its stack shows (contract 8.2).
-    private func applyWebVisibility() {
-        let hide = selected == "coach" && coachMode != .web
+    // MARK: What is on screen
+
+    var rules: Rules {
+        Rules(selected: selected, coach: coachMode, settings: settingsMode, sheets: sheetsOpen, fellBack: fellBack != nil)
+    }
+
+    /// Whether a native screen covers the page now (`shell.covered`).
+    public var covers: Bool { rules.covers }
+    /// Whether the owner is on a sheet of the page's over the native Settings.
+    public var visit: Bool { rules.visit }
+
+    /// Puts the rules on screen, all but the bar (`applyBar`, `changeBar`): the web view hidden, and from VoiceOver too,
+    /// exactly while a native screen covers it (contract 8.2), the two native stacks, and the web view's ground.
+    private func applyShown() {
+        let r = rules
         let v = web.view!
-        if v.isHidden != hide { v.isHidden = hide }
-        if v.accessibilityElementsHidden != hide { v.accessibilityElementsHidden = hide }
+        if v.isHidden != r.covers { v.isHidden = r.covers }
+        if v.accessibilityElementsHidden != r.covers { v.accessibilityElementsHidden = r.covers }
         coachSlot.showStack(coachMode != .web)
+        let safe = view.window?.safeAreaInsets.bottom ?? view.safeAreaInsets.bottom
+        settingsSlot.show(native: settingsMode == .native && !r.fellBack, visit: r.visit,
+                          inset: r.settingsUp && r.barHidden ? max(0, barUp - safe) : 0)
+        applyWebGround()
+    }
+
+    /// The native screen that covers the page, for VoiceOver.
+    private var nativeView: UIView? {
+        if rules.coachUp { return coachSlot.nav.topViewController?.view }
+        let c = settingsSlot.content
+        return (c as? UINavigationController)?.topViewController?.view ?? c?.view
+    }
+
+    /// From `before` to `after` in the run or change of `seq`: the native Settings leaves the screen, so the page still
+    /// has to draw what comes after it; or it comes back, and nothing is waited for.
+    private func noteSettings(from before: Rules, to after: Rules, seq: Int) {
+        if after.settingsUp { clearSince = nil } else if before.settingsUp { clearSince = seq }
+    }
+
+    /// The web view clear while the native Settings is on screen (a visit shows the list through it) and after it until
+    /// the page has drawn the next tab: the page draws no ground of its own there, and an opaque web view would show its
+    /// plain background in the place of the room's. Then it gets back what it had. Nothing here touches a web view that
+    /// never stood in a native Settings tab.
+    private func applyWebGround() {
+        if rules.settingsUp || clearSince != nil {
+            if webGround == nil {
+                webGround = (webView.backgroundColor, webView.scrollView.backgroundColor)
+                webView.underPageBackgroundColor = .clear
+            }
+            if webView.isOpaque { webView.isOpaque = false }
+            if webView.backgroundColor != .clear { webView.backgroundColor = .clear }
+            if webView.scrollView.backgroundColor != .clear { webView.scrollView.backgroundColor = .clear }
+        } else if let had = webGround {
+            webGround = nil
+            webView.isOpaque = true
+            webView.backgroundColor = had.view
+            webView.scrollView.backgroundColor = had.scroll
+            webView.underPageBackgroundColor = nil
+        }
+    }
+
+    /// The page has drawn the selection of `seq`, or never will (the bridge: that run's `tabs.select` answered or failed,
+    /// the hello that carried it answered, a page selection's own task over, the page told that Settings is its own
+    /// again): what waited for it since the native Settings left the screen is put back.
+    public func webDrawn(seq s: Int) {
+        guard let since = clearSince, s >= since else { return }
+        clearSince = nil
+        applyWebGround()
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
+    private func tellVisit() {
+        let v = rules.visit
+        guard v != visitTold else { return }
+        visitTold = v
+        hooks.visitChanged(v)
     }
 
     private var chatPushed: Bool { coachSlot.nav.viewControllers.count > 1 }
@@ -413,7 +538,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     public func announceWeb(seq s: Int) {
         guard let a = announce, a.seq == s else { return }
         announce = nil
-        guard selected == a.tab, !(a.tab == "coach" && coachMode != .web), webView.window != nil else { return }
+        guard selected == a.tab, !rules.covers, webView.window != nil else { return }
         post(webView, run: s, why: "run")
     }
 
@@ -488,7 +613,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if m == .web { endHold(post: false) }
         if shown, m == .native { hooks.covered(true) }
         coachMode = m
-        applyWebVisibility()
+        applyShown()
         if shown {
             if m == .web { hooks.covered(false) }
             let barBefore = barRev
@@ -520,6 +645,59 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         }
         coachSlot.install(home: home)
         setCoachMode(.native)
+    }
+
+    // MARK: The Settings tab
+
+    /// The Settings tab's native stack, installed once and kept for the scene (build 65); the tab stays WEB until
+    /// `setSettingsMode(.native)`.
+    public func setSettings(content: UIViewController) {
+        guard fellBack == nil else { return }
+        settingsSlot.loadViewIfNeeded()
+        settingsSlot.install(content)
+        content.overrideUserInterfaceStyle = TabBarLook.style(look)
+        applyShown()
+    }
+
+    /// The Settings tab's mode: NATIVE needs its content, and after the fallback the tab stays WEB. On the selected tab, in
+    /// one turn: editing ends, the page is told before the list covers it or after it is gone, the bar follows, and
+    /// VoiceOver hears the new content. A sheet of the page's open at that moment stays on screen: turning NATIVE begins a
+    /// visit, turning WEB ends one with the sheet over the page's own Settings.
+    public func setSettingsMode(_ m: SettingsMode) {
+        guard m != settingsMode, fellBack == nil else { return }
+        guard m != .native || settingsSlot.content != nil else {
+            Self.log.error("tabs: the Settings tab turns NATIVE only on its content (setSettings)")
+            return
+        }
+        let before = rules
+        var after = before
+        after.settings = m
+        let shown = selected == "settings"
+        guard shown else {
+            settingsMode = m
+            applyShown()
+            return
+        }
+        hooks.section(true)
+        if !after.visit, !before.visit { endEditing() }
+        if after.covers, !before.covers { hooks.covered(true) }
+        settingsMode = m
+        noteSettings(from: before, to: after, seq: seq)
+        applyShown()
+        if before.covers, !after.covers { hooks.covered(false) }
+        let barBefore = barRev
+        inBarChange = true
+        applyBar(animated: false)
+        view.layoutIfNeeded()
+        inBarChange = false
+        reportBar(since: barBefore)
+        setNeedsStatusBarAppearanceUpdate()
+        if after.covers || before.covers {
+            announce = nil
+            post(after.covers ? nativeView : webView, run: nil, why: "mode")
+        }
+        tellVisit()
+        hooks.section(false)
     }
 
     // MARK: The hold
@@ -566,17 +744,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     // MARK: The bar
 
-    /// Hidden after the fallback, and while a sheet is open unless the selected tab is a WAITING or NATIVE Coach tab
-    /// (`Fixtures/shell/bar.json`).
-    private var barShouldHide: Bool {
-        if fellBack != nil { return true }
-        return sheetsOpen && !(selected == "coach" && coachMode != .web)
-    }
-
     /// Brings the bar to its state; a show animates only when asked and Reduce Motion is off, a hide never.
     @discardableResult
     private func applyBar(animated: Bool) -> Bool {
-        let hide = barShouldHide
+        let hide = rules.barHidden
         guard hide != isTabBarHidden else { return false }
         setBar(hidden: hide, animated: animated && !hide && !reduceMotion())
         return true
@@ -592,17 +763,36 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// The numbers are measured after a layout pass in the same turn and answered; the page hears them from the answer.
     @discardableResult
     public func setSheets(open: Bool) -> BarMetrics {
-        sheetsOpen = open
-        changeBar(animated: true)
+        sheets(open)
         return barMetrics()
     }
 
     /// Every document start (contract 3.4, P-5): the state back to closed, the bar shown on a web tab.
     @discardableResult
     public func resetSheets() -> BarMetrics {
-        sheetsOpen = false
-        changeBar(animated: true)
+        sheets(false)
         return barMetrics()
+    }
+
+    /// The sheets' state and all that follows it. Over a native Settings a visit begins, the web view shown over the list
+    /// before the bar goes, or ends, the page told before the list covers it again; the caller answers the page after this.
+    private func sheets(_ open: Bool) {
+        let before = rules
+        var after = before
+        after.sheets = open
+        if before.settingsUp, before.visit != after.visit {
+            // the keys of the side that goes behind: a field of the list, or of the page's sheet
+            if after.visit { settingsSlot.content?.view.endEditing(true) } else { endEditing() }
+        }
+        if after.covers, !before.covers { hooks.covered(true) }
+        sheetsOpen = open
+        applyShown()
+        changeBar(animated: true)
+        if before.covers, !after.covers { hooks.covered(false) }
+        if before.visit != after.visit { setNeedsStatusBarAppearanceUpdate() }
+        // VoiceOver goes to the page's sheet; at the visit's end the list puts it back on the row (visitChanged)
+        if after.visit, !before.visit { post(webView, run: nil, why: "visit") }
+        tellVisit()
     }
 
     /// How long an animated show keeps the `tabs` section open at most. UIKit's show is a fade of the bar's opacity, at
@@ -614,7 +804,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     /// A hide or show of the bar inside the `tabs` section, a show until its animation is done (contract 10.2).
     private func changeBar(animated: Bool) {
-        let hide = barShouldHide
+        let hide = rules.barHidden
         guard hide != isTabBarHidden else { return }
         inBarChange = true
         defer { inBarChange = false }
@@ -667,6 +857,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if !isTabBarHidden {
             let f = tabBar.convert(tabBar.bounds, to: webView)
             h = min(max(0, webView.bounds.maxY - f.minY), webView.bounds.height)
+            if h > 0, view.window != nil { barUp = h }
         }
         return BarNumbers(h: Int(h.rounded()), safe: Int(safe.rounded()))
     }
@@ -681,7 +872,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     // MARK: The room
 
     /// The page's TabsModel (contract 6.1): tint, idle, titles and labels on the bar, the style on the bar and the Coach
-    /// stack only, the room's ground under the Coach stack (the slot's view, the stack's ground, the WAITING root).
+    /// stack only, the room's ground under the Coach stack (the slot's view, the stack's ground, the WAITING root), under
+    /// the native Settings and behind the web view on every web tab, where only a clear web view shows it.
     public func apply(_ look: TabsModel) {
         self.look = look
         TabBarLook.paint(tabBar, look: look)
@@ -694,6 +886,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         coachSlot.ground.backgroundColor = bg
         coachSlot.waiting.background = bg
         coachSlot.waiting.paper = look.paper
+        for case let slot as WebSlotController in slots { slot.view.backgroundColor = bg }
+        settingsSlot.view.backgroundColor = bg
+        settingsSlot.ground.backgroundColor = bg
+        settingsSlot.content?.overrideUserInterfaceStyle = TabBarLook.style(look)
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -754,10 +950,15 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         hooks.section(true)
         fellBack = (why, at)
         endHold(post: false)
-        let stackShown = selected == "coach" && coachMode != .web
+        // with fellBack set, `rules` already leaves the native Settings out: what was on screen is read without it
+        var before = rules
+        before.fellBack = false
+        let stackShown = before.covers
         if stackShown { endEditing() }
         coachMode = .web
-        applyWebVisibility()
+        settingsMode = .web
+        noteSettings(from: before, to: rules, seq: seq)
+        applyShown()
         inBarChange = true
         if !isTabBarHidden { setBar(hidden: true, animated: false) }
         view.layoutIfNeeded()
@@ -765,6 +966,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         _ = barMetrics()
         setNeedsStatusBarAppearanceUpdate()
         if stackShown { post(webView, run: nil, why: "fallback") }
+        tellVisit()
         hooks.coachShown(false)
         hooks.section(false)
         Self.log.info("tabs: the tab root fell back (\(why.rawValue, privacy: .public)): the bar is hidden for this scene")
@@ -772,8 +974,18 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     // MARK: Status bar
 
-    public override var childForStatusBarStyle: UIViewController? { selectedViewController }
-    public override var childForStatusBarHidden: UIViewController? { selectedViewController }
+    /// The clock is the root's, in the room's style, while the native Settings is on screen, in a visit too (the page's
+    /// style is its own room's, and a sheet is no reason to change the clock), and after it until the page has drawn the
+    /// web tab that follows. Everywhere else the selected slot decides, as before.
+    private var ownsStatusBar: Bool {
+        let r = rules
+        return r.settingsUp || (clearSince != nil && !r.coachUp)
+    }
+
+    public override var childForStatusBarStyle: UIViewController? { ownsStatusBar ? nil : selectedViewController }
+    public override var childForStatusBarHidden: UIViewController? { ownsStatusBar ? nil : selectedViewController }
+    public override var preferredStatusBarStyle: UIStatusBarStyle { look.paper ? .darkContent : .lightContent }
+    public override var prefersStatusBarHidden: Bool { false }
 
     // MARK: Introspection
 
@@ -832,6 +1044,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
                 "a11yHidden": wv.accessibilityElementsHidden,
                 "frame": Self.rect(wv.convert(wv.bounds, to: nil)),
                 "safeBottom": Double(webView.safeAreaInsets.bottom),
+                "clear": webGround != nil,
             ] as [String: Any],
             "bar": [
                 "hidden": isTabBarHidden,
@@ -852,6 +1065,11 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
                 "depth": nav.viewControllers.count,
                 "interactivePop": popAllowed,
                 "held": held,
+            ] as [String: Any],
+            "settings": [
+                "mode": settingsMode.rawValue,
+                "visit": visit,
+                "inset": Double(settingsSlot.content?.viewIfLoaded?.safeAreaInsets.bottom ?? 0),
             ] as [String: Any],
             "sheetsOpen": sheetsOpen,
             "strays": strays,
