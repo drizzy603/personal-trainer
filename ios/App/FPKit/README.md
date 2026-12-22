@@ -769,7 +769,8 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   hidden from VoiceOver. That room is there before the bar goes and until it is back (`settingsRoom`, `settleBar`): at the
   list's very end any less in between lets UIKit slide it down for good. A page whose process dies in a visit leaves the
   list and the bar at the death, not at the next document's start. A second tap on the tab during a visit goes to the
-  page alone.
+  page alone, and the list takes no press at all while one is on (`SettingsStore.press`): a finger already down on a row
+  when the web view came above it lifts on that row all the same (two rows tapped 0.3 s apart opened both their screens).
 - *The web view is clear* while native Settings is the tab, a visit or not, and after it until the page has drawn the tab
   that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, dismiss or `screens.off` that
   stood in for it); then it gets back what it had. Until then the room's ground stands behind it in every slot and the
