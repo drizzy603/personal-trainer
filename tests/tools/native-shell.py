@@ -27,10 +27,11 @@ the bar's switch back on through TrovoShell if the root comes up classic); `--no
 
 Scenarios (build 60's nine and teardown, under both roots; decision.md section 9, plan tasks C5 and T16):
   smoke    a -fpSmoke launch logs "fp: ping ok v1" (that launch's process); the launch built this pass's root; hello
-           negotiates v1 with the coach on the classic root, the three pieces on the tab root (the flag's bar 83 high
-           over the window's inset, its first tab); bootDone; Settings > About's Native tab bar and Native Coach rows as
+           negotiates v1 with the coach on the classic root, the binary's pieces on the tab root (binary_pieces: from build
+           65 the native Settings among them; the flag's bar 83 high over the window's inset, its first tab); bootDone; Settings > About's Native tab bar and Native Coach rows as
            the root leaves them (the classic root by policy: "Off by the policy file" and "On . the iPhone's own chat
-           screen"); the share hook writes its file into the App Group's container (the page's own reads held off)
+           screen") and, from build 65, the Native Settings row and whose Settings the owner sees (the iPhone's own list on
+           the tab root, the page's own on the classic one); the share hook writes its file into the App Group's container (the page's own reads held off)
   chat     classic: the native chat presented .overFullScreen over the page; tab root: Coach selected, the chat pushed
            on the NATIVE Coach stack (host stack, not modal; the root's coach {mode native, pushed, depth 2}), the web
            view in the Coach slot, in its window, hidden and hidden from VoiceOver, the bar shown; both: the room's
@@ -90,11 +91,14 @@ registers itself under that name before it loads them): shell_probe, state, js, 
 step, shot, sim_lock_held, plant and clear_runner_markers, appearance, drawn_bar, the readers (page, shellst, screens,
 coach, home, root, rcoach, rweb, rbar, stack, fp, shown, replaced, intents, page_events, kb_shown, markers,
 screen_markers, unsettled, marker_state, verdicts), the About steps and readers (about, about_of, about_words) and the
-seed's strings (and, for build 63, stream_feature, section_line, plant_section, STREAM_STATE_JS). A module may export
+seed's strings (and, for build 63, stream_feature, section_line, plant_section, STREAM_STATE_JS; for build 65,
+binary_pieces, rsettings, settings_host, screens_up, coach_presents, native_line, native_row). A module may export
 SELF_TEST(case): --self-test runs it with its own `case`. The context c carries c.sim (Sim, from native-store.py), c.rep
 (check, fact), c.opts, c.page (the page
 build), c.root ('tabs' or 'classic': what this pass's launches build), c.tabs (c.root == 'tabs'), c.os ('27.0'),
-c.os_major and c.shell (the binary's build).
+c.os_major, c.shell (the binary's build), c.binary (the pieces it compiles in), c.pieces (those this root negotiates;
+c.left(...) without some) and c.settings (whether this root's Settings tab is the iPhone's own list, build 65: the web
+Settings then lies under it, hidden, and a sheet of the page opened from it is a visit).
 
 Aggregates (plan T16 item 3), over every state of every launch of a pass: leftWindow and leftWindowAny 0 (but in the
 scenarios that leave), visEvents empty (but in the scenarios that background, and in those that leave once they have
@@ -185,6 +189,26 @@ STREAM_ON_LINE = 'On \u00b7 replies type out as the coach writes them'
 # The short sections' files (contract 10.2; build 63 adds the stream's): the line, a newline, then 1 inside a section
 SECTION_FILES = ('section.tabs.marker', 'section.stream.marker')
 PAUSED_LINE = 'Paused: calls kept failing'
+NEEDS_BAR = 'Off: the native tab bar is off'
+SET_ON = 'On · the iPhone’s own Settings screen'
+CONTRACT = os.path.join(HERE, '..', '..', 'ios', 'App', 'FPKit', 'Sources', 'FPCore', 'Contract.swift')
+
+
+def binary_pieces(shell):
+    """The screens a binary of build `shell` compiles in (FPCore ShellContract.binaryScreens), sorted: build 60 the chat
+    alone, 61 to 64 the chat, the Coach tab's home and the tab bar, from 65 the native Settings too. The build number is
+    bumped only before an archive (release-ios.sh), so a number below 65 says nothing about Settings: this checkout's
+    own list decides there."""
+    if int(shell) < 61:
+        return ['coach']
+    if int(shell) >= 65:
+        return ['coach', 'coachHome', 'settings', 'tabs']
+    try:
+        with open(CONTRACT, encoding='utf-8') as f:
+            m = re.search(r'binaryScreens = \[([^\]]*)\]', f.read())
+        return sorted(re.findall(r'"(\w+)"', m.group(1)))
+    except (OSError, AttributeError):
+        return ['coach', 'coachHome', 'tabs']
 BACK_LINE = 'Back from the next launch'
 
 
@@ -805,6 +829,28 @@ def fp(e):
     return page(e).get('fp') or {}
 
 
+def rsettings(e):
+    """The Settings tab as the root has it (build 65): {mode: web|native, visit, installed}, {} before."""
+    return root(e).get('settings') or {}
+
+
+def settings_host(e):
+    """The native Settings' host as the shell reports it (build 65), {} before."""
+    return shellst(e).get('settings') or {}
+
+
+def screens_up(e):
+    """The native screens up at a state: ScreenHost's (the Coach's) and, from build 65, the native Settings' list while it
+    is what the owner sees (never in a visit, whose sheet is the page's)."""
+    return set(screens(e).get('up') or []) | ({'settings'} if settings_host(e).get('onScreen') else set())
+
+
+def coach_presents(ev, after=None):
+    """The page's present calls for the Coach's screens (from build 65 a tab root's page presents Settings too, on its
+    own: a check that no Coach screen was presented is about these)."""
+    return [x for x in page_events(ev, 'present', after) if x.get('screen') != 'settings']
+
+
 def replaced(e):
     """What a scene's teardown let go of, as a state after it reads it: {by, webView, root, window} (alive), {} before any.
     A scene is torn down by `sceneCycle` (H11's replay of StoreProbe.sceneReplay): UIKit refuses `sceneDestroy` for
@@ -868,25 +914,44 @@ def trip_of(e, piece):
     return (((shellst(e).get('book') or {}).get('screens') or {}).get(piece) or {}).get('trip')
 
 
-# Settings > About: a row scrolled into view, a sheet ('chat': the Native Coach one, 'tabs': the Native tab bar one, '':
-# none), and everything the two rows and an open sheet say once the shell's status is in.
+# Settings > About: a row scrolled into view, a sheet ('chat': the Native Coach one, 'tabs': the Native tab bar one, 'set':
+# the Native Settings one of build 65, '': none), and everything the rows and an open sheet say once the shell's status is
+# in. From build 65 a tab root's Settings is the iPhone's own list (native), and the web Settings lies under it, hidden:
+# opening a sheet is then a visit (the page shown over the list), the web rows are read by their text whether or not they
+# show (textContent: a hidden element has no innerText), a sheet by what it shows (innerText: one that is not on screen
+# reads ''), and `native` is what the page's model has the list draw in the same rows (its value and the line under the
+# title), null while Settings is the page's own.
 ABOUT_JS = r"""
+if (typeof _setGo === 'function') _setGo([], args.sheet === 'tabs' ? 'about.bar' : args.sheet === 'set' ? 'about.set' : 'about.coach');
 switchTab('settings');
 if (typeof closeNativeChatSheet === 'function') closeNativeChatSheet();
 if (typeof closeNativeTabsSheet === 'function') closeNativeTabsSheet();
+if (typeof closeNativeSettingsSheet === 'function') closeNativeSettingsSheet();
 var row = document.getElementById(args.sheet === 'tabs' ? 'fp-tabs-row' : 'fp-chat-row') || document.getElementById('fp-chat-row');
 if (row) row.scrollIntoView({block: 'center'});
 if (args.sheet === 'chat') openNativeChatSheet();
 if (args.sheet === 'tabs' && typeof openNativeTabsSheet === 'function') openNativeTabsSheet();
+if (args.sheet === 'set' && typeof openNativeSettingsSheet === 'function') openNativeSettingsSheet();
 return true;
 """
 ABOUT_READ_JS = r"""
 for (var i = 0; i < 50 && !(window._fpChat && _fpChat.st); i++) await new Promise(function (r) { setTimeout(r, 100); });
 await new Promise(function (r) { setTimeout(r, 400); });
-var t = function (id) { var el = document.getElementById(id); return el ? el.innerText.replace(/\s+/g, ' ').trim() : null; };
-return { row: t('fp-chat-row'), sub: t('fp-chat-sub'), sheet: t('fpChatBody'),
-  tabsRow: t('fp-tabs-row'), tabsSub: t('fp-tabs-sub'), tabsSheet: t('fpTabsBody'),
+var say = function (s) { return s.replace(/\s+/g, ' ').trim(); };
+var t = function (id) { var el = document.getElementById(id); return el ? say(el.textContent) : null; };
+var shows = function (id) { var el = document.getElementById(id); return el ? say(el.innerText) : null; };
+var native = null;
+if (typeof _fpSetUp === 'function' && _fpSetUp()) {
+  try {
+    var m = _settingsModel(0), pick = function (id) { var r = _setRow(m, id); return r ? { value: r.value || '', sub: r.sub || '' } : null; };
+    native = { coach: pick('about.coach'), bar: pick('about.bar'), set: pick('about.set') };
+  } catch (e) { native = { error: String(e && e.message || e) }; }
+}
+return { row: t('fp-chat-row'), sub: t('fp-chat-sub'), sheet: shows('fpChatBody'),
+  tabsRow: t('fp-tabs-row'), tabsSub: t('fp-tabs-sub'), tabsSheet: shows('fpTabsBody'),
+  setRow: t('fp-set-row'), setSub: t('fp-set-sub'), setSheet: shows('fpSetBody'), native: native,
   retry: !!document.getElementById('fp-chat-retry'), tabsRetry: !!document.getElementById('fp-tabs-retry'),
+  setRetry: !!document.getElementById('fp-set-retry'),
   status: (window._fpChat && _fpChat.st) || null, off: (window._fp && _fp.off) || null,
   b61: typeof _fpBinary === 'function' && _fpBinary('coachHome') };
 """
@@ -905,6 +970,23 @@ def about(sheet='chat', label='about'):
 
 def about_of(ev, label='about'):
     return (ev.first('js', label=label) or {}).get('result') or {}
+
+
+def native_line(line, device_off=False):
+    """What the native Settings' row says for a state line of About (the page's rule, _setAbout): On alone while it is on
+    and Off alone while the owner's own switch has it off; else Off or Paused, and the line under the title."""
+    pill = 'On' if line.startswith('On') else 'Paused' if line.startswith('Paused') else 'Off'
+    return {'value': pill, 'sub': '' if pill == 'On' or device_off else line}
+
+
+def native_row(c, s, ab, row, line, what):
+    """Build 65 on the tab root: Settings is the iPhone's own list there, and its About row (`row`: coach, bar) says what
+    the web row under it says (`line`). A pass whose Settings is the page's own has nothing to check."""
+    if not c.settings:
+        return
+    n = ab.get('native') or {}
+    c.rep.check(s, 'the native Settings is up and its %s row says the same (%s)' % (what, ', '.join(x for x in native_line(line).values() if x)),
+                n.get(row) == native_line(line), ab.get('native'))
 
 
 def about_words(ab):
@@ -929,6 +1011,14 @@ class Ctx:
         self.os_major = major
         self.shell = opts.shell
         self.page = None
+        self.binary = binary_pieces(opts.shell)
+        # what hello negotiates on this pass's root, and whether its Settings tab is the iPhone's own (build 65)
+        self.pieces = self.binary if self.tabs else ['coach']
+        self.settings = self.tabs and 'settings' in self.binary
+
+    def left(self, *off):
+        """The pieces left when these are off, in the order the flag and the hello name them (sorted)."""
+        return [x for x in self.pieces if x not in off]
 
 
 def ensure_page(c):
@@ -992,15 +1082,13 @@ def scen_smoke(c):
     c.rep.check(s, 'a -fpSmoke launch logs "fp: ping ok v1" (subsystem app.kt.trainer, that launch\'s process: pid %s)' % ev.pid,
                 bool(ok) and bool(ev.pid), (ok or lines or ['no line'])[-1].strip()[:160])
     p, sh = page(e), shellst(e)
-    # The screens compiled into the binary (FPCore ShellContract.binaryScreens): build 60 the chat alone, build 61 the
-    # chat, the native Coach tab's home and the tab root (20-order 9 item 11). The root decides what is offered and
-    # negotiated: the classic root offers the chat alone, as build 60 did; the tab root all three.
-    binary = ['coach'] if int(c.shell) < 61 else ['coach', 'coachHome', 'tabs']
+    # The screens compiled into the binary (binary_pieces). The root decides what is offered and negotiated: the classic
+    # root offers the chat alone, as build 60 did; the tab root all of them.
     kind = root(e).get('kind')
     c.rep.check(s, 'the launch built the %s root (describe().root.kind)' % c.root, kind == c.root, root(e) if kind != c.root else kind)
     hello = sorted((fp(e).get('hello') or {}).get('screens') or [])
     flag = p.get('flag') or {}
-    want = ['coach', 'coachHome', 'tabs'] if c.tabs else ['coach']
+    want = c.pieces
     c.rep.check(s, 'hello negotiates v1 with %s (the page and the link agree)' % ', '.join(want), fp(e).get('v') == 1
                 and hello == want and sh.get('phase') == 'linked' and sorted(sh.get('negotiated') or []) == want,
                 '%s / %s %s' % (fp(e).get('hello'), sh.get('phase'), sh.get('negotiated')))
@@ -1012,7 +1100,7 @@ def scen_smoke(c):
         fell = root(e).get('fellBack')
         c.rep.check(s, 'the tab root is live (describe().root.fellBack is null)', fell is None, fell)
         offered = sorted(flag.get('screens') or []) == want
-        what = 'the flag offers the three pieces and names the binary\'s screens'
+        what = 'the flag offers the binary\'s %d pieces and names the binary\'s screens' % len(want)
         c.rep.check(s, 'the flag\'s first bar is %d high (delta 14.1: every iPhone the tab root runs on)' % BAR_H, is_num(bar.get('h'), (BAR_H,)), bar)
         c.rep.check(s, 'the flag\'s first bar sits over the window\'s bottom inset (safe 34 or 0)', is_num(bar.get('safe'), BAR_SAFE), bar)
         c.rep.check(s, 'the flag names the first frame\'s tab (tabs.selected: log, progress, coach or settings)', tabs.get('selected') in TAB_IDS, tabs.get('selected'))
@@ -1023,7 +1111,14 @@ def scen_smoke(c):
         what = 'the flag offers the coach (ScreenGate when the web view was set up) and names the binary\'s screens'
         c.rep.check(s, 'the page keeps its own tab bar (no tabs mode, #tabs shown)', not p.get('tabsMode') and not p.get('fpTabsClass')
                     and p.get('tabsDisplay') not in (None, 'none'), {k: p.get(k) for k in ('tabsMode', 'fpTabsClass', 'tabsDisplay')})
-    c.rep.check(s, what, offered and flag.get('v') == 1 and sorted(flag.get('binary') or []) == binary, flag)
+    c.rep.check(s, what, offered and flag.get('v') == 1 and sorted(flag.get('binary') or []) == c.binary, flag)
+    if 'settings' in c.binary:
+        se = flag.get('settings') or {}
+        c.rep.check(s, 'the flag %s' % ('says which kinds of row the native Settings draws' if c.settings else 'leaves the native Settings out: a '
+                    'classic root has none'), ('nav' in (se.get('kinds') or []) and 'web' in (se.get('kinds') or [])) if c.settings else 'settings' not in flag, se)
+        c.rep.check(s, 'the Settings tab is %s' % ('NATIVE from the start: the page presented its list with its model (the root\'s settings mode)'
+                    if c.settings else 'the page\'s own on the classic root'), rsettings(e).get('mode') == 'native' and shown(e).get('settings') is True
+                    if c.settings else not rsettings(e) and not shown(e).get('settings'), {'root': rsettings(e), 'shown': shown(e)})
     c.rep.check(s, 'the page booted with the bridge (bootDone through TrovoShell)', sh.get('bootDones', 0) >= 1, sh.get('bootDones'))
     gc = c.sim.sh('xcrun', 'simctl', 'get_app_container', c.sim.udid, ns.BID, GROUP, check=False).strip()
     c.rep.check(s, 'the build carries the App Group\'s container (signed to run locally, FP_BUILD_SIGN=local: the share hook writes '
@@ -1036,7 +1131,7 @@ def scen_smoke(c):
     # Then the share hook (delta 17.7: T18's share scenarios need this build's App Group container), once the page's own
     # reads of a pending share are held off for the rest of the launch (SHARE_HOLD_JS), so the file is the runner's to read.
     ev = shell_probe(c.sim, 'smoke-about', [[wait(1000), *about(sheet='', label='about'), mark('about'), js('share hold', SHARE_HOLD_JS),
-                                             {'op': 'share', 'comment': ''}, wait(300)]])
+                                             {'op': 'share', 'comment': ''}, wait(300), state('end')]])   # `end`: what clear_runner_markers reads (the list is up, its marker with it)
     ab = about_of(ev)
     if c.tabs:
         want_t, want_c, why = TABS_ON, COACH_TAB_ON, 'the tab root live'
@@ -1048,6 +1143,12 @@ def scen_smoke(c):
                 {'row': ab.get('tabsRow'), 'tabs': ab_screen(ab, 'tabs'), 'fellBack': (ab.get('status') or {}).get('fellBack')})
     c.rep.check(s, 'Settings > About > %s says "%s"' % (about_words(ab)['title'], want_c), ab.get('sub') == want_c
                 and about_words(ab)['title'] in (ab.get('row') or ''), {'row': ab.get('row'), 'coach': ab_screen(ab, 'coach'), 'coachHome': ab_screen(ab, 'coachHome')})
+    native_row(c, s, ab, 'bar', want_t, 'Native tab bar')
+    native_row(c, s, ab, 'coach', want_c, 'Native Coach')
+    if 'settings' in c.binary:
+        want_s = SET_ON if c.settings else TABS_OS if c.os_major and c.os_major < 26 else NEEDS_BAR
+        c.rep.check(s, 'Settings > About > Native Settings says "%s"' % want_s, ab.get('setSub') == want_s, {'row': ab.get('setRow'), 'settings': ab_screen(ab, 'settings')})
+        c.rep.check(s, 'the Settings the owner sees is %s' % ('the iPhone\'s own list' if c.settings else 'the page\'s own'), bool(ab.get('native')) == c.settings, ab.get('native'))
     # The share hook writes build 62's layout into the group's container (stored file: pendingShare.json, then
     # pendingShare.jpg), never the base64 slot; both files go again at once, so no later launch's page picks a share up.
     # A binary before 62 writes the jpg alone, the comment ('', no comment) in the group's defaults.
@@ -1451,7 +1552,7 @@ def clear_runner_markers(c, s, folder):
     last = PASS.last or {}
     st = last.get('state')
     listed = set(markers(st)) if st else set()
-    up = set(screens(st).get('up') or []) if st else set()
+    up = screens_up(st) if st else set()
     who = ('launch %s (%s)' % (last.get('tag'), last.get('scenario'))) if last else 'no launch of this pass yet'
     found = []
     for p in sorted(glob.glob(os.path.join(folder, '*.marker'))):
@@ -1548,7 +1649,7 @@ return { features: (window.__FP_SHELL && window.__FP_SHELL.features) || null,
 STREAM_ABOUT_JS = r"""
 for (var i = 0; i < 50 && !(window._fpChat && _fpChat.st); i++) await new Promise(function (r) { setTimeout(r, 100); });
 await new Promise(function (r) { setTimeout(r, 400); });
-var t = function (id) { var el = document.getElementById(id); return el ? el.innerText.replace(/\s+/g, ' ').trim() : null; };
+var t = function (id) { var el = document.getElementById(id); return el ? el.innerText.replace(/\s+/g, ' ').trim() : null; };   // on its sheet, which shows
 return { row: t('fp-stream-row'), sub: t('fp-stream-sub'), val: t('fp-stream-val'), retry: !!document.getElementById('fp-stream-retry'),
   features: (window._fpChat && _fpChat.st && _fpChat.st.features) || null };
 """
@@ -1633,8 +1734,10 @@ def marker_round(c, s, screen, route):
     if c.tabs:
         st = status_screens(e)
         flag = p.get('flag') or {}
-        c.rep.check(s, '%s verdict turns %s off and %s off by needs (joint): only tabs offered and negotiated' % (who, screen, other),
-                    flag.get('screens') == ['tabs'] and (fp(e).get('hello') or {}).get('screens') == ['tabs'] and shellst(e).get('negotiated') == ['tabs']
+        rest = c.left('coach', 'coachHome')
+        c.rep.check(s, '%s verdict turns %s off and %s off by needs (joint): only %s offered and negotiated' % (who, screen, other, ' and '.join(rest)),
+                    sorted(flag.get('screens') or []) == rest and sorted((fp(e).get('hello') or {}).get('screens') or []) == rest
+                    and sorted(shellst(e).get('negotiated') or []) == rest
                     and (st.get(screen) or {}).get('off') == 'crash' and (st.get(other) or {}).get('off') == 'needs',
                     {'flag': flag.get('screens'), 'hello': fp(e).get('hello'), 'negotiated': shellst(e).get('negotiated'),
                      screen: (st.get(screen) or {}).get('off'), other: (st.get(other) or {}).get('off')})
@@ -1644,12 +1747,12 @@ def marker_round(c, s, screen, route):
                     root(e).get('kind') == 'tabs' and root(e).get('fellBack') is None and rcoach(e).get('mode') == 'web'
                     and rweb(e).get('slot') == 'coach' and rweb(e).get('hidden') is False and rbar(e).get('hidden') is False
                     and p.get('coachMode') == 'web' and web_ok and not p.get('ph') and screens(e).get('up') == []
-                    and not page_events(ev, 'present'),
+                    and not coach_presents(ev),
                     {'coach': rcoach(e), 'web': rweb(e), 'bar': rbar(e).get('hidden')} | {k: p.get(k) for k in ('coachMode', 'webChat', 'ph', 'tab', 'view')})
     else:
         c.rep.check(s, 'the web chat is back: no coach in the flag or the hello, the page draws its own', (p.get('flag') or {}).get('screens') == []
                     and (fp(e).get('hello') or {}).get('screens') == [] and p.get('webChat') and not p.get('ph') and screens(e).get('up') == []
-                    and not page_events(ev, 'present'), {k: p.get(k) for k in ('flag', 'webChat', 'ph', 'tab', 'view')})
+                    and not coach_presents(ev), {k: p.get(k) for k in ('flag', 'webChat', 'ph', 'tab', 'view')})
     c.rep.check(s, 'the marker was read once and removed', not os.path.exists(path), None)
     ab = about_of(ev)
     w = about_words(ab)
@@ -1657,6 +1760,7 @@ def marker_round(c, s, screen, route):
     c.rep.check(s, 'Settings > About keeps the %s row and says why it is off (the app closed with it open)' % w['title'],
                 w['title'] in (ab.get('row') or '') and ab.get('sub') == CRASH_LINE and st.get('off') == 'crash' and st.get('canReset') is True,
                 {'row': ab.get('row'), 'status': st})
+    native_row(c, s, ab, 'coach', CRASH_LINE, w['title'])
     mk = ((ab.get('status') or {}).get('counters') or {}).get('markers') or {}
     c.rep.check(s, 'its sheet offers "%s" and lists the shell\'s counters (this launch\'s marker counted)' % w['retry'],
                 w['retry'] in (ab.get('sheet') or '') and 'Crash markers' in (ab.get('sheet') or '') and 'Left its window while open' in (ab.get('sheet') or '')
@@ -1734,12 +1838,13 @@ def scen_policy(c):
                     {'up': screens(off).get('up'), 'off': off_fp, 'webChat': page(off).get('webChat'), 'screens.off': so})
     ab = about_of(ev, 'policy about')
     w = about_words(ab)
+    native_row(c, s, ab, 'coach', POLICY_LINE, w['title'])
     c.rep.check(s, 'Settings > About says the policy file has it off (nothing to reset)', ab.get('sub') == POLICY_LINE
                 and ab_screen(ab, 'coach').get('off') == 'policy' and w['retry'] not in (ab.get('sheet') or ''),
                 {'row': ab.get('row'), 'coach': ab_screen(ab, 'coach'), 'sheet': (ab.get('sheet') or '')[:200]})
     c.rep.check(s, '"on" again changes nothing in this document', page(on).get('webChat') and screens(on).get('up') == []
                 and (not c.tabs or rcoach(on).get('mode') == 'web'), screens(on).get('up'))
-    want = ['coach', 'coachHome', 'tabs'] if c.tabs else ['coach']
+    want = c.pieces
     c.rep.check(s, 'the next document negotiates %s again' % ', '.join(want), sorted(shellst(nd).get('negotiated') or []) == want
                 and sorted((fp(nd).get('hello') or {}).get('screens') or []) == want and (not c.tabs or rcoach(nd).get('mode') == 'native'),
                 {'negotiated': shellst(nd).get('negotiated'), 'coach': rcoach(nd)})
@@ -1786,15 +1891,16 @@ def scen_breaker(c):
                                               js('retry', RETRY_JS), wait(1500), js('after', ABOUT_READ_JS)]],
                      args=['-devNav', 'coach/chat'])
     e = ev.state('next launch')
-    want = ['tabs'] if c.tabs else []
+    want = c.left('coach', 'coachHome')
     c.rep.check(s, 'the next launch of this page build offers no native chat%s (flag and hello)' % (' and no native Coach tab' if c.tabs else ''),
-                (page(e).get('flag') or {}).get('screens') == want and (fp(e).get('hello') or {}).get('screens') == want and page(e).get('webChat')
+                sorted((page(e).get('flag') or {}).get('screens') or []) == want and sorted((fp(e).get('hello') or {}).get('screens') or []) == want and page(e).get('webChat')
                 and (not c.tabs or rcoach(e).get('mode') == 'web'), {'flag': (page(e).get('flag') or {}).get('screens'), 'coach': rcoach(e)})
     ab = about_of(ev, 'breaker about')
     st = ab_screen(ab, 'coach')
     trips = ((ab.get('status') or {}).get('counters') or {}).get('trips') or {}
     c.rep.check(s, 'Settings > About says it is paused (calls kept failing) and counts the trip', ab.get('sub') == PAUSED_LINE
                 and st.get('off') == 'breaker' and st.get('trip') == 'failures' and (trips.get('total') or 0) >= 1, {'row': ab.get('row'), 'status': st, 'trips': trips})
+    native_row(c, s, ab, 'coach', PAUSED_LINE, 'Native Coach')
     after = about_of(ev, 'after')
     w = about_words(ab)
     resets = [x.get('screen') for x in page_events(ev, 'reset')]
@@ -1920,7 +2026,7 @@ def scen_teardown(c):
     are still alive (`replaced`), and 5 s after it none may be. The teardown's own moves of the web view are no
     leave-window fault (ShellWebView.sceneEnding): this scenario does not leave, so the window aggregate covers it."""
     s = 'teardown'
-    want = ['coach', 'coachHome', 'tabs'] if c.tabs else ['coach']
+    want = c.pieces
     ev = shell_probe(c.sim, 'teardown', [[wait(1200), state('up'), mark('before'), {'op': 'sceneCycle'}],
                                          [wait(1500), state('1.5 s'), wait(3500), state('5 s'), mark('after')]],
                      args=['-devNav', 'coach/chat'], timeout=120)
