@@ -125,6 +125,20 @@ serial('R1: ten weeks at most, ending with the last week that has a run; miles t
   assert((await app.card('Weekly distance')).indexOf('3.11mi · wk of ' + M(wk(-2))) > 0, 'the last week is named: ' + await app.card('Weekly distance'));
 }));
 
+// The lowest place of the chart's line, its curves walked, and the place of 0.
+const lowest = (p, lbl) => p.evaluate((lbl) => {
+  const c = [...document.querySelectorAll('#screen .chart-card .chart-lbl')].find((e) => e.textContent.trim().indexOf(lbl) === 0).closest('.chart-card');
+  const line = c.querySelector('path[fill="none"]'), n = line.getTotalLength(); let y = 0;
+  for (let i = 0; i <= 400; i++) y = Math.max(y, line.getPointAtLength(n * i / 400).y);
+  return [Math.round(y * 10) / 10, Math.max(...[...c.querySelectorAll('circle[onclick]')].map((e) => +e.getAttribute('cy')))];
+}, lbl);
+serial('R1: the line rests on 0 through the empty weeks and never goes under it', async () => {
+  for (const weeks of [[-8, -7, -2, -1, 0], [-9, -5, -4, 0], [-3, 0]]) await using({ seed: plan({ seed: store({ kt_runs: newest(weeks.map((n, i) => jog(add(wk(n), 1), [12, 3, 9, 0.4, 14][i], '55:00'))) }) }) }, async (app, p) => {
+    await app.tab('progress'); await app.seg('Runs');
+    eq(await lowest(p, 'Weekly distance'), [100, 100], 'runs in the weeks ' + weeks);
+  });
+});
+
 // ── R2. The Runs figure is called what it is ─────────────────────────────────
 serial('R2: the distance of all time says so; this week\'s follows it', () => using({ seed: plan({ seed: store({ kt_runs: [jog(TUE, 5, '27:30'), jog(add(wk(-2), 1), 8, '44:00')] }) }) }, async (app, p) => {
   await app.tab('progress'); await app.seg('Runs');
