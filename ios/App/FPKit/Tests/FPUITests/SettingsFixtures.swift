@@ -48,7 +48,8 @@ enum SettingsFixtures {
         var backupValue: String?
         var backupSub = "Backed up today \u{00B7} iCloud \u{2713}"
         var weight = "lb"
-        var on: Set<String> = ["workout.textsize", "workout.reminder", "tabs.run", "tabs.body", "native.switch"]
+        var on: Set<String> = ["workout.textsize", "workout.reminder", "tabs.run", "tabs.body", "native.switch",
+                               "copy.switch", "nativecoach.switch", "bar.switch"]
         var rest = "90"
         var monday = "Push"
         var busy: Set<String> = []
@@ -70,6 +71,16 @@ enum SettingsFixtures {
         ("Sports", [("pickleball", "Pickleball"), ("tennis", "Tennis"), ("basketball", "Basketball"), ("soccer", "Soccer"), ("golf", "Golf")]),
         ("Training", [("crossfit", "CrossFit"), ("boxing", "Boxing"), ("climbing", "Climbing"), ("yoga", "Yoga"), ("other", "Other")]),
     ]
+
+    /// The pages that were the page's own sheets, as the page builds them for the everyday state: long rows are in a
+    /// model only while their page is open.
+    static let sheets = ["copy", "nativecoach", "bar", "health", "errors", "history"]
+    static let sheetPages: [Object] = {
+        let file = dir.appendingPathComponent("everyday.json")
+        // a file that is not there or has another shape is the test's own mistake
+        let all = (try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! Object)["pages"] as! [Object]
+        return sheets.map { id in all.first { $0["id"] as? String == id }! }
+    }()
 
     static func object(_ s: State = State()) -> Object {
         func label(_ type: String) -> String { type == "Push" && !s.pushName.isEmpty ? s.pushName : type }
@@ -106,7 +117,7 @@ enum SettingsFixtures {
                 row("programme.schedule", "nav", "Weekly schedule", ["icon": "calendar", "value": "5 days", "page": "schedule"]),
                 row("programme.routines", "web", "Routines", ["icon": "list.bullet", "value": s.week]),
                 row("programme.new", "action", "New programme", ["icon": "plus", "sub": "Archive current and generate fresh", "tone": "accent"]),
-                row("programme.history", "web", "Programme history", ["icon": "arrow.counterclockwise", "value": "2 archived"]),
+                row("programme.history", "nav", "Programme history", ["icon": "arrow.counterclockwise", "value": "2 archived", "page": "history"]),
                 row("programme.restore", "action", "Restore previous programme", ["icon": "arrow.uturn.backward", "sub": "Swaps back the version before the last change", "tone": "accent"]),
                 row("programme.library", "web", "Exercise library", ["icon": "book.closed", "value": "264 exercises"]),
             ])),
@@ -131,7 +142,7 @@ enum SettingsFixtures {
             section("coach", "AI Coach", dress(coach)),
             section("data", "Data", dress([
                 row("data.export", "action", "Export session log", ["icon": "square.and.arrow.down", "tone": "accent"]),
-                row("data.health", "web", "Apple Health", ["icon": "heart", "value": "On"]),
+                row("data.health", "nav", "Apple Health", ["icon": "heart", "value": "On", "page": "health"]),
                 backup,
                 row("data.backupnow", "action", "Back up now", ["icon": "arrow.clockwise", "tone": "accent"]),
                 row("data.import", "action", "Import backup", ["icon": "square.and.arrow.up", "chevron": true, "picker": "json"]),
@@ -143,14 +154,23 @@ enum SettingsFixtures {
                 row("about.how", "web", "How the app works", ["icon": "info.circle"]),
                 row("about.privacy", "web", "Privacy policy", ["icon": "shield"]),
                 row("about.build", "info", "App build", ["icon": "arrow.clockwise", "sub": "Up to date", "value": "20261222-2"]),
-                row("about.copy", "web", "Native copy", ["icon": "doc.on.doc", "sub": "In step \u{00B7} 38 items \u{00B7} 154 KB"]),
-                row("about.coach", "web", "Native Coach", ["icon": "bubble.left", "value": "On"]),
-                row("about.bar", "web", "Native tab bar", ["icon": "dock.rectangle", "value": "On"]),
+                row("about.copy", "nav", "Native copy", ["icon": "doc.on.doc", "sub": "In step \u{00B7} 24 items \u{00B7} 176 KB", "page": "copy"]),
+                row("about.coach", "nav", "Native Coach", ["icon": "bubble.left", "value": "On", "page": "nativecoach"]),
+                row("about.bar", "nav", "Native tab bar", ["icon": "dock.rectangle", "value": "On", "page": "bar"]),
                 row("about.set", "nav", "Native Settings", ["icon": "slider.horizontal.3", "value": "On", "page": "native"]),
-                row("about.errors", "web", "Error log", ["icon": "exclamationmark.triangle", "value": "None recorded"]),
+                row("about.errors", "nav", "Error log", ["icon": "exclamationmark.triangle", "value": "None recorded", "page": "errors"]),
             ])),
             section("foot", nil, [note("about.foot", "Fitness Programmer \u{00B7} All data stored locally", ["centred": true])]),
         ]
+        let sheets: [Object] = sheetPages.map { page in
+            var page = page
+            page["sections"] = (page["sections"] as! [Object]).map { sec in
+                var sec = sec
+                sec["rows"] = dress(sec["rows"] as! [Object])
+                return sec
+            }
+            return page
+        }
         var pages: [Object] = [
             ["id": "name", "title": "Your name", "sections": [section("name", nil, dress([
                 row("name.first", "text", "First name", ["spoken": "First name", "placeholder": "First name", "value": s.name, "max": 32]),
@@ -175,6 +195,7 @@ enum SettingsFixtures {
                 row("storage.cache", "info", "Page cache", ["value": "1 KB"]),
                 note("storage.note", "154 KB of about 5 MB on this phone."),
             ]))]],
+        ] + sheets + [
             ["id": "native", "title": "Native Settings", "sections": [section("native", nil, dress([
                 row("native.switch", "toggle", "Native Settings"),
                 note("native.note", "This screen, drawn by the iPhone. The web Settings shows whenever it is off."),
