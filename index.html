@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-112"/>
+<meta name="build" content="20261222-113"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -28044,14 +28044,16 @@ function toggleNativeTabs(to){
   if(st.screens && st.screens.tabs && st.screens.tabs.off==='os') return;
   var next=_fpTabsOff(); if(typeof to==='boolean' && to!==next) return;
   _fpChat.sw=true;
-  var done=function(){ _fpChat.sw=false; };
-  try{ return Promise.resolve(P.setSwitch({screen:'tabs', on:next})).then(function(s){
-    done();
+  return _fpCall(function(){ return P.setSwitch({screen:'tabs', on:next}); }, function(s, late){
     if(s && typeof s==='object' && s.screens){ _fpChat.st=s; _fpChat.at=Date.now(); }
     _fpChat.on=next;
-    showToast(next ? 'Native tab bar on from the next launch' : 'Native tab bar off');
+    if(late) _fpChatPaint();
+  }, function(failed, e){
+    _fpChat.sw=false;
+    if(failed) showToast('Couldn\u2019t change it \u2014 '+((e && e.message) || 'try again'), 'err');
+    else showToast(next ? 'Native tab bar on from the next launch' : 'Native tab bar off');
     _fpChatPaint();
-  }, function(e){ done(); showToast('Couldn\u2019t change it \u2014 '+((e && e.message) || 'try again'), 'err'); }); }catch(e){ done(); }
+  });
 }
 // "Try the native tab bar again": the shell clears the bar's verdict, trip or decline (reset), for the next launch.
 function _fpTabsRetry(){
@@ -28197,26 +28199,28 @@ function _fpAgo(ms){
   if(d<3600000) return Math.floor(d/60000)+' min ago';
   return _fpStoreWhen(ms);
 }
-// A check whose answer never comes ends after 60 s on screen as one that failed; its answer, if it comes after all, is
-// taken in without a word and ends nothing (another check may be out by then).
-var _FP_CHECK_MS=60000;
+// A call to the shell whose answer may never come. got(answer, late) takes the answer in whenever it comes; end(failed,
+// error) is called once: with the answer, with its failure, or as a failure after 60 s on screen. An answer after that is
+// late: no word is said, and nothing is ended (another call may be out by then). Answers a promise that ends with end.
+var _FP_CALL_MS=60000;
+function _fpCall(ask, got, end){
+  return new Promise(function(res){
+    var over=false;
+    var fin=function(failed, e){ if(over) return; over=true; end(failed, e); res(); };
+    try{ Promise.resolve(ask()).then(function(v){ got(v, over); fin(false); }, function(e){ fin(true, e); }); }catch(e){ fin(true, e); }
+    _fpSeenFor(_FP_CALL_MS, function(){ return !over; }).then(function(){ fin(true); });
+  });
+}
 function _fpPolicyCheck(){
   var P=_fpPlugin(); if(!P || typeof P.status!=='function' || _fpChat.chk) return;
   _fpChat.chk=true; _fpChatPaint();
-  return new Promise(function(res){
-    var over=false;
-    var end=function(failed){
-      if(over) return;
-      over=true; _fpChat.chk=false;
-      if(failed) showToast('Couldn\u2019t check the switches \u2014 try again', 'err');
-      _fpChatPaint(); res();
-    };
-    var got=function(st){
-      if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
-      if(over) _fpChatPaint(); else end(false);
-    };
-    try{ Promise.resolve(P.status({refresh:true})).then(got, function(){ end(true); }); }catch(e){ end(true); }
-    _fpSeenFor(_FP_CHECK_MS, function(){ return !over; }).then(function(){ end(true); });
+  return _fpCall(function(){ return P.status({refresh:true}); }, function(st, late){
+    if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
+    if(late) _fpChatPaint();
+  }, function(failed){
+    _fpChat.chk=false;
+    if(failed) showToast('Couldn\u2019t check the switches \u2014 try again', 'err');
+    _fpChatPaint();
   });
 }
 // 7-day plan summary — widget + reminders share this.

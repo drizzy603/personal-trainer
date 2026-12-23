@@ -293,6 +293,34 @@ serial('Check the switches now with no answer: 60 s on screen (hidden time apart
   } finally { await app.close(); }
 });
 
+serial('the tab bar\'s switch with no answer: 60 s on screen, then as a change that failed: its toast, the switch as it was and free; an answer after that is taken in with no toast, and ends no later change', async () => {
+  const app = await pageBoot('tabs', { init: 'window.__fpShellStatus = ' + J(withPieces({}, { tabs: piece({ live: true }) })) + ';' });
+  try {
+    await ready(app);
+    await ev(app, () => {
+      switchTab('settings'); openNativeTabsSheet();
+      const P = Capacitor.Plugins.TrovoShell; window.__held = []; window.__toasts = [];
+      P.setSwitch = (a) => new Promise((yes) => { __held.push({ on: a.on, yes: () => P.status().then((st) => yes(Object.assign(st, { switches: { tabs: a.on } }))) }); });
+      const say = window.showToast; window.showToast = function (m, k) { __toasts.push([m, k || '']); return say.apply(this, arguments); };
+    });
+    await app.page.waitForFunction(() => !_fpChat.busy && _fpChat.st);
+    await app.page.clock.install();
+    await app.page.clock.pauseAt(Date.now() + 60000);
+    const run_ = (ms) => app.page.clock.runFor(ms);
+    const press = () => ev(app, () => { document.querySelector('#fpTabsBody #fp-tabs-switch').click(); });
+    const is = async (want, why) => { const g = await ev(app, () => [document.querySelector('#fpTabsBody #fp-tabs-switch').getAttribute('aria-checked'), __toasts.splice(0), __held.map((h) => h.on)]); assert(J(g) === J(want), why + ': ' + J(g) + ' for ' + J(want)); };
+    const FAILED = [['Couldn’t change it — try again', 'err']];
+    await press(); await run_(40000); await press(); await is(['true', [], [false]], '40 s on, and a press while it is out asks nothing');
+    await ev(app, () => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); }); await run_(300000);
+    await ev(app, () => { delete document.visibilityState; }); await run_(18000); await is(['true', [], [false]], 'the app away for 5 minutes, 58 s on screen');
+    await run_(4000); await is(['true', FAILED, [false]], '62 s on screen');
+    await press(); await is(['true', [], [false, false]], 'free: a press asks again');
+    await ev(app, () => __held[0].yes()); await run_(20); await press(); await is(['false', [], [false, false]], 'the first one\'s late answer is taken in and leaves the second out');
+    await ev(app, () => __held[1].yes()); await run_(20); await is(['false', [['Native tab bar off', '']], [false, false]], 'the second answered');
+    await run_(120000); await is(['false', [], [false, false]], 'and nothing of it comes later');
+  } finally { await app.close(); }
+});
+
 // The Native Coach's needs: under a live tab root with the Coach's pieces left out of hello (__fpShellOff), the line of
 // the piece needed.
 serial('a 61 binary, the Native Coach under a live tab root: needs reads the needed piece\'s line; coachHome\'s own policy and page', async () => {
