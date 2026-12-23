@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-40"/>
+<meta name="build" content="20261223-41"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2438,6 +2438,7 @@ var _wake={ lock:null, asking:false, again:false, on:false, at:0 };
 // Calendar state
 var calYear  = new Date().getFullYear();
 var calMonth = new Date().getMonth(); // 0-indexed
+var _calSeen = {y:calYear, m:calMonth};   // the month it was when the card last followed it (_calFollowMonth)
 var calSelectedDate = null;
 // Activity Calendar compare mode: transient, never persisted.
 var cmpOn=false;          // pick-two mode is on
@@ -18072,6 +18073,14 @@ function _calLastMonth(){
   }
   return L;
 }
+// A new month has begun with the app open: the card moves on with it when it stood on the month that was, never from
+// one the owner paged to. An open day keeps its month behind it until it is closed.
+function _calFollowMonth(){
+  var now=new Date(), y=now.getFullYear(), m=now.getMonth();
+  if(y===_calSeen.y && m===_calSeen.m) return;
+  if(calYear===_calSeen.y && calMonth===_calSeen.m){ if(calSelectedDate) return; calYear=y; calMonth=m; }
+  _calSeen={y:y, m:m};
+}
 function calNav(delta){
   var m=calMonth+delta, y=calYear, L=_calLastMonth();
   if(m>11){ m=0; y++; }
@@ -18295,6 +18304,7 @@ function _calBlockBg(k){
 // volume, distance and PRs, and the poster to share. COMPARE turns the space under
 // the legend into its pick list, as before.
 function renderCalendar(sessions,runs,sports){
+  _calFollowMonth();
   var cmpOk=_cmpAvailable(); if(!cmpOk && cmpOn) _cmpExit();
   if(cmpOn && _cmpOkCount(cmpKind,2)<2){ cmpKind=_cmpKindFor(cmpKind==='run'?'runs':'lifts'); cmpPicks=[]; }
   if(cmpOn) _cmpPrune();

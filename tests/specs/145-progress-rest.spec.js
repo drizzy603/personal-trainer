@@ -1,4 +1,4 @@
-// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R10). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R8, R10). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
@@ -7,6 +7,7 @@
 //   only when that day is a training day.
 // - R6: with no programme: no week, no "of" beside the days, no week stepper.
 // - R7: the sentence about the programme knows its first week, its last, its end and one that has not started.
+// - R8: the calendar moves on with the month, unless the owner has paged to another.
 // - R10: the 5k goal is a time; no goal set, none shown.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
@@ -198,6 +199,30 @@ block('its last weeks', { week: 11 }, ['Mid-programme.', 'Week 11', 'of 12.', '9
 block('its last week', { week: 12, seed: { kt_final_since: MON } }, ['Last week.', 'Week 12', 'of 12.', 'It ends Sun, Dec 20. Final stretch — make it count.']);
 block('once it is over', { week: 12, seed: { kt_final_since: wk(-1) } }, ['Programme done.', 'Week 12', 'of 12.', 'It ended Sun, Dec 13. Week 12 repeats until your next 12 weeks start.']);
 block('before it starts', { week: 1, monday: wk(1) }, ['Not started yet.', 'Week 1', 'of 12.', 'It starts Mon, Dec 21. Nothing is due before then.']);
+
+// ── R8. The calendar and a new month ─────────────────────────────────────────
+serial('R8: the calendar moves on with the month while the app is open', () => using({ now: at('2026-11-30', 23, 57), seed: S5(['2026-11-30'], { monday: '2026-11-30' }) }, async (app, p) => {
+  await app.tab('progress');
+  eq(await app.month(), 'NOVEMBER 2026', 'before midnight');
+  await p.clock.runFor('06:00');
+  eq(await app.month(), 'DECEMBER 2026', 'after it');
+  eq(await p.$eval('#screen .cal-day.today', (e) => e.dataset.date), '2026-12-01', 'with today on it');
+}));
+serial('R8: it moves on when the app comes back to another tab first, and an open day waits', () => using({ now: at('2026-12-31', 22), seed: S5(['2026-12-30'], { monday: '2026-12-28' }) }, async (app, p) => {
+  await app.tab('progress'); await app.day('2026-12-30');
+  await p.clock.runFor('03:00:00');
+  eq([await app.month(), await p.$eval('#cdTitle', (e) => e.textContent)], ['DECEMBER 2026', 'Wednesday, Dec 30, 2026'], 'the day sheet keeps its month behind it');
+  await p.click('#cdBody .kt-sheet-x'); await app.tab('log'); await app.tab('progress');
+  eq(await app.month(), 'JANUARY 2027', 'then the new month');
+}));
+serial('R8: a month the owner paged to stays', () => using({ now: at('2026-11-30', 23, 57), seed: S5(['2026-11-30', '2026-10-14'], { monday: '2026-11-30' }) }, async (app, p) => {
+  await app.tab('progress');
+  await p.click('#screen button[aria-label="Previous month"]');
+  await p.clock.runFor('06:00');
+  eq(await app.month(), 'OCTOBER 2026', 'still October');
+  await p.click('#screen button[aria-label="Next month"]'); await p.click('#screen button[aria-label="Next month"]');
+  eq(await app.month(), 'DECEMBER 2026', 'and › goes on to December');
+}));
 
 // ── R10. The 5k goal ─────────────────────────────────────────────────────────
 serial('R10: the 5k goal is a time, and shows none that was not set', () => using({ seed: plan({ seed: store({ kt_runs: [jog(TUE, 5, '26:00'), jog(MON, 5, '30:00')], kt_5k_goal: 'null' }) }) }, async (app, p) => {
