@@ -711,6 +711,12 @@ serial('Native copy, its acts: off asks, on does not; Try again, Export, the tes
     await start('copy.put.7'); await beat(app, 300); await start('copy.switch', 'off'); await answer(LATE); await beat(app, 100);
     assert(await open() === 1 && same(await question(app), Q) && await busy() === 'copy.switch', 'nor takes the place of another row\'s: ' + show([await question(app), await busy()]));
     await reply(app, false); await beat(app, 250); await said(app); await calls();
+    // the copy took the switch and never says how it stands after: the row says what was taken
+    await ev(app, () => { const P = Capacitor.Plugins.TrovoStore; window.__status = P.status; P.status = () => new Promise(() => {}); });
+    await start('copy.switch', 'off'); await reply(app, true); await beat(app); await answer({ on: false }); await beat(app, 300);
+    const took = await ev(app, () => { const r = _setRow(_settingsModel(1), 'copy.switch'); return [!!r.busy, r.on, r.sub]; });
+    assert(same(took, [false, false, 'Off from the next start \u00b7 the app runs on its own storage alone']) && same(await said(app), [['Native copy off from the next start', '']]), 'taken, and no status after: ' + show(took));
+    await ev(app, () => { Capacitor.Plugins.TrovoStore.status = window.__status; });
     await ev(app, () => { _setPage([]); }); await beat(app);
     assert((await act1(app, 'copy.put.7')).error === 'stale', 'the page is closed: its rows are not in the model');
   });

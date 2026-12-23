@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-111"/>
+<meta name="build" content="20261222-112"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24834,7 +24834,9 @@ function toggleNativeCopy(){
   var P=_fpStorePlug(); if(!P || !P.setSwitch) return;
   var next=!(_fpStore.st && _fpStore.st.deviceSwitchOn!==false);
   var go=function(){
+    // taken: the switch shows it at once, whether or not the status after it ever comes
     try{ return Promise.resolve(P.setSwitch({on:next})).then(function(){
+      if(_fpStore.st){ _fpStore.st.deviceSwitchOn=next; _fpStorePaint(); }
       showToast(next ? 'Native copy on from the next start' : 'Native copy off from the next start');
       return _fpStoreReread();
     }, function(e){ showToast('Couldn\u2019t change it \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
