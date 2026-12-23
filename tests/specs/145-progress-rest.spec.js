@@ -117,6 +117,13 @@ serial('R1: a month off stands in Weekly distance as weeks of 0', () => using({ 
   await app.tab('progress'); await app.seg('Runs');
   eq(await app.points('Weekly distance'), [10, 12, 0, 0, 0, 0, 8, 9, 5].map((km, i) => M(wk(i - 8)) + ' · ' + km), 'a point a week');
   assert(/^Weekly distance · km5km this wk/.test(await app.card('Weekly distance')), 'the last week is named as before: ' + await app.card('Weekly distance'));
+  // the line stays between its lowest week and its highest: drawn round, it dipped under 0 between two weeks of 0
+  const out = await app.page.evaluate(() => [...document.querySelectorAll('#screen .chart-card svg')].map((s) => {
+    const line = [...s.querySelectorAll('path')].find((e) => e.getAttribute('fill') === 'none'), ys = [...s.querySelectorAll('circle[onclick]')].map((c) => +c.getAttribute('cy'));
+    let over = 0; for (let i = 0, n = line.getTotalLength(); i <= n; i += .5) { const y = line.getPointAtLength(i).y; over = Math.max(over, y - Math.max(...ys), Math.min(...ys) - y); }
+    return Math.round(over * 10) / 10;
+  }));
+  assert(out.length >= 2 && out.every((o) => o <= .1), 'no line leaves the range of its points: ' + J(out));
 }));
 serial('R1: ten weeks at most, ending with the last week that has a run; miles too', () => using({ seed: plan({ seed: store({ kt_unit_d: 'mi', kt_runs: newest([
   jog(add(wk(-40), 1), 6, '33:00'), jog(add(wk(-11), 1), 6, '33:00'), jog(add(wk(-4), 1), 10, '55:00'), jog(add(wk(-2), 1), 5, '27:30')]) }) }) }, async (app) => {
@@ -128,7 +135,8 @@ serial('R1: ten weeks at most, ending with the last week that has a run; miles t
 // ── R2. The Runs figure is called what it is ─────────────────────────────────
 serial('R2: the distance of all time says so; this week\'s follows it', () => using({ seed: plan({ seed: store({ kt_runs: [jog(TUE, 5, '27:30'), jog(add(wk(-2), 1), 8, '44:00')] }) }) }, async (app, p) => {
   await app.tab('progress'); await app.seg('Runs');
-  eq((await app.band())[1], ['13km', 'all-time · 5 km this wk'], 'the middle figure');
+  eq((await app.band())[1], ['13km', 'all-time 5 km this wk'], 'the middle figure');
+  eq(await p.$eval('#screen .kt-statband > div:nth-child(2) .kt-statband-lbl', (e) => e.innerText.toLowerCase().split(/\n+/).map((x) => x.trim())), ['all-time', '5 km this wk'], 'each on a line of its own');
   await app.day(TUE); await p.click('#cdBody button:text-is("Delete")');
   eq((await app.band())[1], ['8km', 'all-time'], 'with no run this week');
 }));
@@ -285,6 +293,11 @@ serial('R10: the 5k goal is a time, and shows none that was not set', () => usin
   await p.fill('input[aria-label="5k goal time, minutes"]', ''); await p.press('input[aria-label="5k goal time, minutes"]', 'Enter');
   eq([await app.goal('5k Time'), await app.get('kt_5k_goal')], [['26:00 / set a target', '', ''], null], 'emptied');
 }));
+serial('R10: with no 5k yet the line that asks for one stands clear of its field', () => using({ seed: plan({ seed: store({ kt_sessions: [sess(MON)] }) }) }, async (app, p) => {
+  await app.tab('progress');
+  const gap = await p.evaluate(() => { const f = document.querySelector('#screen input[aria-label="5k goal time, minutes"]'), l = f.parentElement.previousElementSibling; return [l.textContent, Math.round(f.getBoundingClientRect().top - l.getBoundingClientRect().bottom)]; });
+  assert(/^5k — log a ~5 km run/.test(gap[0]) && gap[1] >= 4, 'the line and the field: ' + J(gap));
+}));
 serial('R10: the same time in miles, and over an hour', () => using({ seed: plan({ seed: store({ kt_unit_d: 'mi', kt_5k_goal: 3660, kt_runs: [jog(TUE, 5, '1:02:00')] }) }) }, async (app) => {
   await app.tab('progress');
   eq(await app.goal('5k Time'), ['1:02:00 / 1:01:00', '98%', '61'], 'a slow 5k');
@@ -389,21 +402,21 @@ const guard = (name, o, want) => serial('guard: ' + name, async () => {
 const BLOCK = [['Mid-block.', 'Mid-programme.'], ['of build. 50% through the programme. Back half. Push.', 'of 12. 50% through the programme. Plenty of programme left to write.']];   // R7
 guard('the demo seed', { now: at('2026-07-21', 20), days: ['2026-07-21', '2026-07-20'], seed: { kt_streak_seeded: '1' } }, {
   lifts: [['9:30 / 5:00 /km', '47:30 / 25:00']],                                                                                        // R10
-  runs: [['', 'all-time ·'], ['', '</span>'], ['9:30 / 5:00 /km', '47:30 / 25:00']],                                            // R2, R10
+  runs: [['', 'all-time'], ['', '</span>'], ['9:30 / 5:00 /km', '47:30 / 25:00']],                                            // R2, R10
   sports: [['Log rides, WODs, or matches from the + tab —', 'Log rides, WODs, or matches with + on the Log tab —']],                    // R9
   'sentence block': BLOCK,
   records: [['9:30 / 5:00 /km', '47:30 / 25:00']],                                                                                      // R10
 });
 guard('a year in lb and km, on a Sunday', { now: at(SUN, 20), days: [add(MON, 4), SAT, THU], seed: plan({ seed: store(year(SUN)) }) }, {
   lifts: [['5:09 / 5:00 /km', '25:45 / 25:00']],                                                                                        // R10
-  runs: [['', 'all-time ·'], ['', '</span>'], ['5:09 / 5:00 /km', '25:45 / 25:00']],                                          // R2, R10
+  runs: [['', 'all-time'], ['', '</span>'], ['5:09 / 5:00 /km', '25:45 / 25:00']],                                          // R2, R10
   'sentence streak': [['One log today and the streak ticks to 25. Don\'t let it drop.', 'Nothing is due today. Stack tomorrow and you\'re at 25.']],   // R5
   'sentence block': BLOCK,
   records: [['5:09 / 5:00 /km', '25:45 / 25:00']],                                                                                      // R10
 });
 guard('a year in kg and miles', { now: at(WED, 20), days: [WED, TUE, add(wk(-1), 3)], seed: plan({ seed: store(Object.assign(year(WED), { kt_unit_w: 'kg', kt_unit_d: 'mi' })) }) }, {
   lifts: [['8:17 / 8:03 /mi', '25:45 / 25:00']],                                                                                        // R10
-  runs: [['', 'all-time ·'], ['', '</span>'], ['8:17 / 8:03 /mi', '25:45 / 25:00']],                                      // R2, R10
+  runs: [['', 'all-time'], ['', '</span>'], ['8:17 / 8:03 /mi', '25:45 / 25:00']],                                      // R2, R10
   'sentence streak': [['23 days in a row. This is the kind of consistency that compounds.', '23 training days without a miss. This is the kind of consistency that compounds.']],   // R5
   'sentence block': BLOCK,
   'sentence bw': [['81.5 kg ↓ −4.5\u00a0kg total.', '81.6 kg ↓ −4.6\u00a0kg total.']],                                                            // R4

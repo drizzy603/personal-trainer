@@ -2,7 +2,8 @@
 // - L1: the opened Strength curve is in the unit of its row (it was drawn in lb for a kg owner).
 // - L2: `4w` compares the newest point with the newest one 28 to 56 days before it, and with none there no change is
 //   shown (it took any older point, months old too).
-// - L3: a block row's `now` is the heaviest load logged in this round; nothing logged in it: `your load now`, no gain.
+// - L3: a block row's `now` is the heaviest load logged in this round; nothing logged in it: `not logged yet`, no gain, an
+//   empty bar; a lift planned with no load has no start to have gained from.
 // - L4: one count of records, the ledger's (_recordsIn): the month, the week on Today and its poster, the Sunday recap, the
 //   review and what the coach is told, the bars' dots and the day sheet follow an edit, a delete and a move. The finished
 //   workout's own places keep the stamps it was filed with.
@@ -147,7 +148,8 @@ serial('L3: a block row\u2019s now is this round\u2019s heaviest', async () => {
     await app.progress(); eq(await app.block(BP), [BP, '-7.5 lb', '147.5 lb start', '140 lb now'], 'under the start of the block');
   });
   await using(at3([]), {}, async (app) => {
-    await app.progress(); eq(await app.block(BP), [BP, '', '147.5 lb start', 'your load now'], 'nothing logged in this round');
+    await app.progress(); eq(await app.block(BP), [BP, '', '147.5 lb start', 'not logged yet'], 'nothing logged in this round');
+    eq(await app.page.$$eval('#screen .lift-fill', (a) => a.map((e) => e.style.width)), ['0%', '0%', '0%'], 'and an empty bar');
   });
   // a first round: what was logged before week 1 is not of it, whatever the spelling of the lift counts, the old shape too
   await using(base({ week: 2, seed: { kt_sessions: newest([push(-30, 200, 3), work(day(-3), 'Pull', { 'Bench Press (Top Set)': [[152.5, 3]] })]) } }), {}, async (app) => {
@@ -160,7 +162,19 @@ serial('L3: a block row\u2019s now is this round\u2019s heaviest', async () => {
   // a programme that starts next Monday, and a lift that carries only its owner
   await using(base({ week: 1, edit: (r) => { r.weeks.forEach((w) => { w.pull = [{ name: 'Pull-Up', sets: 3, reps: 8, weight: 0, isMain: true }]; }); }, seed: { kt_week_monday: day(5), kt_sessions: newest([push(-2, 200, 3)]) } }), {}, async (app) => {
     await app.progress();
-    eq([await app.block(BP), await app.block('Pull-Up')], [[BP, '', '147.5 lb start', 'your load now'], ['Pull-Up', '', 'BW start', 'BW now']], 'before the programme starts');
+    eq([await app.block(BP), await app.block('Pull-Up')], [[BP, '', '147.5 lb start', 'not logged yet'], ['Pull-Up', '', 'BW start', 'not logged yet']], 'before the programme starts');
+  });
+  // a lift the plan leaves to the owner has no start: what is logged is no gain on nothing; a lift that began at
+  // bodyweight has one; sets saved with no load say so
+  const own = (logs) => base({ week: 2, edit: (r) => { r.weeks.forEach((w) => { w.push.forEach((e) => { if (e.isMain) e.weight = 0; }); w.pull = [{ name: 'Pull-Up', sets: 3, reps: 8, weight: 0, isMain: true }]; }); }, seed: { kt_sessions: newest(logs.concat(work(day(-3), 'Legs', { 'Back Squat': [[200, 5]] }))) } });
+  await using(own([]), {}, async (app) => {
+    await app.progress(); eq([await app.block(BP), await app.block('Pull-Up')], [[BP, '', 'no load planned', 'not logged yet'], ['Pull-Up', '', 'BW start', 'not logged yet']], 'no load planned, nothing logged');
+  });
+  await using(own([push(-2, 135, 5), work(day(-1), 'Pull', { 'Pull-Up': [[25, 5]] })]), {}, async (app) => {
+    await app.progress(); eq([await app.block(BP), await app.block('Pull-Up')], [[BP, '', 'no load planned', '135 lb now'], ['Pull-Up', '+25 lb', 'BW start', '25 lb now']], 'no load planned, then logged');
+  });
+  await using(at3([push(-2, 0, 5), work(day(-1), 'Pull', { 'Pull-Up': [[0, 9]] })]), {}, async (app) => {
+    await app.progress(); eq(await app.block(BP), [BP, '', '147.5 lb start', 'no load logged'], 'sets saved with no load');
   });
 });
 

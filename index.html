@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-60"/>
+<meta name="build" content="20261223-61"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17485,7 +17485,7 @@ function renderProgress() {
   var liftGoals='<div class="chart-card"><h2 style="margin-bottom:14px;">Goals</h2>'+
     goalRow('Bench Press',bestBench,benchGoal,'lb',false,'setBenchGoal')+
     goalRow('Back Squat',bestSquat,squatGoal,'lb',false,'setSquatGoal')+
-    (bestRun5kSec>0?goalBar('5k Time',bestRun5kSec,run5kGoalSec,'',true):'<div style="font-size:13px;color:var(--muted);margin-bottom:4px;font-weight:500;">5k — log a ~'+(_uD()==='mi'?'3.1 mi':'5 km')+' run to track pace</div>')+
+    (bestRun5kSec>0?goalBar('5k Time',bestRun5kSec,run5kGoalSec,'',true):'<div style="font-size:13px;color:var(--muted);margin-bottom:16px;font-weight:500;">5k — log a ~'+(_uD()==='mi'?'3.1 mi':'5 km')+' run to track pace</div>')+
     run5kGoalInp+
     '</div>';
 
@@ -17597,7 +17597,7 @@ function renderProgress() {
   var kmLbl=_runKmWords(weekKm);
   var runStats = '<div class="kt-statband">'+
     '<div><div class="kt-statband-val">'+runs.length+'</div><div class="kt-statband-lbl">Runs</div></div>'+
-    '<div><div class="kt-statband-val">'+dDisp(totalKm)+'<span class="u">'+_uD()+'</span></div><div class="kt-statband-lbl">'+kmLbl[0]+(kmLbl[1]?' · <span style="display:inline-block;">'+kmLbl[1]+'</span>':'')+'</div></div>'+
+    '<div><div class="kt-statband-val">'+dDisp(totalKm)+'<span class="u">'+_uD()+'</span></div><div class="kt-statband-lbl">'+kmLbl[0]+(kmLbl[1]?' <span style="display:block;">'+kmLbl[1]+'</span>':'')+'</div></div>'+
     '<div><div class="kt-statband-val">'+(avgPaceSec>0?fmtPace(avgPaceSec,{bare:true}):'—')+(avgPaceSec>0?'<span class="u">/'+_uD()+'</span>':'')+'</div><div class="kt-statband-lbl">Avg pace</div></div>'+
     '</div>'+_weekDotsRow();
 
@@ -17740,27 +17740,25 @@ function renderProgress() {
     var startW = sameLift ? (parseFloat(startMain.weight)||0) : curW;
     // "now" is what was lifted in this round, not the plan and not an earlier round's best; until
     // the round holds a log of the lift there is no gain to name.
-    var best = _roundBest(nameEx && nameEx.name);
+    var best = _roundBest(nameEx && nameEx.name), bw = _isBodyweightLift((nameEx||{}).name);
     if(best!=null){ curW = best; if(_noBaseline) startW = curW; }   // no baseline: claim nothing
-    var delta = best!=null ? curW - startW : 0;
+    // Nor is there one from a start the plan leaves open ("your load": a first 135 read "+135 lb"), or to sets
+    // saved with no load. A bodyweight lift starts at BW.
+    var delta = best!=null && (bw || (startW>0 && curW>0)) ? curW - startW : 0;
     var maxExpectedGain = 30; // lb per block for display purposes
     // Drive the bar off the gain, not off the starting load: a lift that began
     // at bodyweight and now carries plates still earned its fill.
-    var pct = delta > 0 ? Math.min(100, Math.max(4, Math.round((delta / maxExpectedGain) * 100))) : 4;
-    // _loadLabel handles all three cases — a real load, a bodyweight lift with
-    // none, and anything else with none ("your load"). The old code only
-    // guarded the START, so a slot the current week leaves without a main lift
-    // fell through to fmtW(0) and printed "0 lb now".
-    var startLbl = _loadLabel(((sameLift?startMain:nameEx)||{}).name, startW, true);
-    // Nothing logged reads "your load", not the planned one; BW only where the plan adds nothing either.
-    var wLabel   = _loadLabel(best!=null || !(startW>0) ? (nameEx||{}).name : '', best!=null ? curW : 0, true);
+    var pct = delta > 0 ? Math.min(100, Math.max(4, Math.round((delta / maxExpectedGain) * 100))) : (best!=null ? 4 : 0);
+    // Each end says what it is: a load, BW, or that there is none ("your load now" said nothing).
+    var startLbl = bw || startW>0 ? _loadLabel(nameEx.name, startW, true)+' start' : 'no load planned';
+    var nowLbl   = best==null ? 'not logged yet' : (bw || curW>0 ? _loadLabel(nameEx.name, curW, true)+' now' : 'no load logged');
     liftRows += '<div class="lift-row">'+
       '<div class="lift-head">'+
         '<span class="lift-name">'+_esc(_mainLiftLabel(nameEx, lift.fallback))+'</span>'+
         (delta > 0 ? '<span class="lift-delta">+'+wDisp(delta)+' '+_uW()+'</span>' : (delta < 0 ? '<span class="lift-delta" style="color:var(--orange)">'+wDisp(delta)+' '+_uW()+'</span>' : ''))+
       '</div>'+
       '<div class="lift-bar"><div class="lift-fill" style="width:'+pct+'%"></div></div>'+
-      '<div class="lift-meta"><span>'+startLbl+' start</span><span>'+wLabel+' now</span></div>'+
+      '<div class="lift-meta"><span>'+startLbl+'</span><span>'+nowLbl+'</span></div>'+
     '</div>';
   });
 
@@ -17992,16 +17990,19 @@ function renderProgress() {
     eyebrow('History') + renderBackupNudge() + weekAdjustRow + calHTML;
 }
 
-// Catmull-Rom → cubic bezier, so charts draw as smooth curves not zig-zags.
+// Catmull-Rom → cubic bezier, so charts draw as smooth curves not zig-zags. The curve stays between its lowest point
+// and its highest: rounded off, it went under 0 between two weeks with no run.
 var _svgUid=0;
 function _smoothPath(P){
   if(P.length<2) return '';
   if(P.length===2) return 'M'+P[0].x.toFixed(1)+' '+P[0].y.toFixed(1)+' L'+P[1].x.toFixed(1)+' '+P[1].y.toFixed(1);
+  var ys=P.map(function(p){ return p.y; }), lo=Math.min.apply(null,ys), hi=Math.max.apply(null,ys);
+  function cy(y){ return Math.max(lo,Math.min(hi,y)).toFixed(1); }
   var d='M'+P[0].x.toFixed(1)+' '+P[0].y.toFixed(1);
   for(var i=0;i<P.length-1;i++){
     var p0=P[i-1]||P[i], p1=P[i], p2=P[i+1], p3=P[i+2]||p2;
-    d+='C'+(p1.x+(p2.x-p0.x)/6).toFixed(1)+' '+(p1.y+(p2.y-p0.y)/6).toFixed(1)+' '+
-      (p2.x-(p3.x-p1.x)/6).toFixed(1)+' '+(p2.y-(p3.y-p1.y)/6).toFixed(1)+' '+
+    d+='C'+(p1.x+(p2.x-p0.x)/6).toFixed(1)+' '+cy(p1.y+(p2.y-p0.y)/6)+' '+
+      (p2.x-(p3.x-p1.x)/6).toFixed(1)+' '+cy(p2.y-(p3.y-p1.y)/6)+' '+
       p2.x.toFixed(1)+' '+p2.y.toFixed(1);
   }
   return d;
