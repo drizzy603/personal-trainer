@@ -52,7 +52,7 @@ function plan(theme, exs, more) {
 }
 
 // ── The page ─────────────────────────────────────────────────────────────────
-const INSETS = { 320: [20, 0], 360: [50, 34], 375: [20, 0], 390: [47, 34], 402: [62, 34] };
+const INSETS = { 320: [20, 0], 360: [50, 34], 375: [20, 0], 390: [47, 34], 402: [62, 34], 430: [59, 34] };
 const phone = (w) => (html) => (PAGE || html).replace(/env\(safe-area-inset-top(,\s*0(px)?)?\)/g, INSETS[w][0] + 'px').replace(/env\(safe-area-inset-bottom(,\s*0(px)?)?\)/g, INSETS[w][1] + 'px');
 const R = '#runner-root ', CARD = R + '.kt-r-card[onclick] ';
 async function open(w, h, opts) {
@@ -363,6 +363,21 @@ for (const [w, h, z, face] of [[375, 667, 1, 'REST'], [390, 844, 1.25, 'LOGGING'
   }
   none(bad);
 }));
+// The end of a workout with lifts left out: 'Not done: …' stands over the button, and the date it is filed on stays in sight.
+// A finished card that fits keeps its size.
+const DATE = (p) => p.evaluate(() => { const c = document.querySelector('#runner-root .kt-r-card[onclick]'), s = c.querySelector('.kt-done-scroll'), r = c.querySelector('#runner-date').getBoundingClientRect(), b = s.getBoundingClientRect(); return { seen: Math.round(Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top)) / r.height * 100), left: !!c.querySelector('.kt-done-left'), more: s.scrollHeight - s.clientHeight > 1, mark: Math.round(parseFloat(getComputedStyle(c.querySelector('.kt-done-check')).fontSize)), gap: getComputedStyle(s).rowGap }; });
+for (const theme of ['heavyweight', 'dark']) serial('5: 430 ' + theme + ': the log date of a workout ended with lifts left out is in sight', async () => {
+  const bad = [];
+  for (const [what, exs, n, full] of [['short names', SHORT, 3, true], ['short names', SHORT, 4, false], ['long names', LONG, 4, false]]) {
+    const list = exs().map((e, i) => (i === 2 ? Object.assign(e, { sets: n }) : Object.assign(e, { ss: false })));
+    await using(430, 932, { native: true, shell: 'tabs65', seed: plan(theme, list) }, async (app, p) => {
+      await app.start(); await p.$eval(R + '.kt-r-pill:nth-child(3)', (e) => e.click()); await app.card();
+      await p.click(CARD + '.kt-eng-logall'); await p.click('.kt-close-sheet-btn:text-is("Log all")'); await p.waitForTimeout(300);
+      const o = await DATE(p); if (!o.left || o.seen < 90 || (full && (o.more || o.mark !== 64))) bad.push(what + ', ' + n + ' sets: ' + J(o));
+    });
+  }
+  none(bad);
+});
 // The last set taken away from its open row: the list stays at the sets that are left, not back at set 1.
 for (const [w, h] of [[390, 844], [402, 874]]) serial('4: ' + w + ' dark 1.25 LOGGING: the last of five sets removed, and the one before it is in sight', () => using(w, h, { native: true, shell: 'tabs63', seed: plan('dark', [lift('Bench Press', 6, 8, 185, { isMain: true })]) }, async (app, p) => {
   const L = CARD + '.kt-ledger';

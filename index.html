@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-5"/>
+<meta name="build" content="20261223-6"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1325,6 +1325,8 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-done-scroll{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;gap:16px;}
 .kt-done-scroll>:first-child{margin-top:auto;}
 .kt-done-scroll>:last-child{margin-bottom:auto;}
+/* A finished card that overflows on any other screen gives up the same room (paintRunner): the log date at its end stays in sight. */
+.kt-done-scroll.brief{gap:10px;} .kt-done-scroll.brief .kt-done-check{font-size:40px;}
 .kt-done-foot{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:6px;}
 .kt-done-foot.more{border-top:1px solid var(--border);padding-top:10px;}
 /* Short screens (iPhone SE): the celebration mark gives up room to the ledger, the card's edges and gaps to the rest. */
@@ -11364,6 +11366,7 @@ function paintRunner(){
   // on an iPhone SE with large text) gets a hairline above the pinned action,
   // so the scrollable part reads as one.
   var _ds = _runnerScroller(root);
+  if(_ds && _ds.classList.contains('kt-done-scroll') && _ds.scrollHeight > _ds.clientHeight + 1) _ds.classList.add('brief');   // a smaller mark first
   if(_ds && _ds.scrollHeight > _ds.clientHeight + 1){ var _df = root.querySelector('.kt-done-foot'); if(_df) _df.classList.add('more'); }
   // Same card, same face, same scroll: an EDIT tap or a background render never throws the user back to the top.
   if(_ds && _pidx === runnerExIdx && _pface === _runnerPart(_ds)){ if(_pst) _ds.scrollTop = _pst; }
