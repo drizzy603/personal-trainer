@@ -608,8 +608,10 @@ it through the turn (on the tab root pushed, Coach selected, the bar visible);
 screen in both rooms with its ground drawn in the room, an invalid key refused with
 the page's toast, the probe's key saved on the stand-in and verified, the hub;
 neither key in a probe log; from build 65 also the native Settings' own key field,
-an invalid key refused and the probe's saved and verified; a phone holding a key that is not the probe's fails
-`connect`, which then takes nothing out and types nothing: the tool never reads a
+an invalid key refused and a canary saved and verified, which is then in no probe
+log, console file (`--out`'s `connect-console`), unified-log line, container file
+but WebKit's LocalStorage or stand-in record, the probe's key put back over it; a
+phone holding a key that is not the probe's fails `connect`, which then takes nothing out and types nothing: the tool never reads a
 key's value, only whether there is one and whether it is the probe's, so it could
 not put one back after a crash; remove the key in Settings first, or run on a
 phone that holds the probe's key or none); then, in both rooms x `simctl ui

@@ -215,6 +215,7 @@ struct SettingsTextRowField: UIViewRepresentable {
             let room = range.length + Swift.max(0, max - now.length)
             guard new.utf16.count > room else { return true }
             let fits = SettingsTextRowField.cut(new, to: room)
+            defer { forgetUndo(f) }
             guard !fits.isEmpty else { return false }
             f.text = now.replacingCharacters(in: range, with: fits)
             if let caret = f.position(from: f.beginningOfDocument, offset: range.location + fits.utf16.count) {
@@ -222,6 +223,12 @@ struct SettingsTextRowField: UIViewRepresentable {
             }
             changed(f)
             return false
+        }
+
+        /// UIKit keeps an undo for an edit it was told not to make, at the ranges of what was pasted: taking it back is an
+        /// NSRangeException, the app gone. So once it is done with such an edit its list goes.
+        private func forgetUndo(_ f: UITextField) {
+            DispatchQueue.main.async { [weak f] in f?.undoManager?.removeAllActions() }
         }
 
         @objc func changed(_ f: UITextField) {

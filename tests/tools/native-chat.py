@@ -63,10 +63,12 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            says so, its key check goes to the stand-in and comes back verified, and the Coach tab shows the hub. Both
            screens draw their room's ground; neither key's text is in any probe log of the two launches (contract 5
            K4). From build 65 the native Settings' own key field after that: the key taken out in the page, its row
-           there; an invalid key refused with the page's toast, nothing saved; then the probe's key saved through
-           settings.setKey, checked on the stand-in, and the list offering Remove key in its place; no `settings.press`
-           event says more of either than its length. A phone holding a key that is not the probe's fails this scenario
-           and nothing is touched
+           there; an invalid key refused with the page's toast, nothing saved; then a canary saved through settings.setKey,
+           checked on the stand-in, and the list offering Remove key in its place; no `settings.press` event says more
+           of either than its length. The canary is looked for as typing's are (probe-selftest.py's canary_everywhere: the
+           probe's log, the console, the unified log, every file of the containers but WebKit's LocalStorage, the
+           stand-in's records), and the probe's key is put back over it before the launch ends. A phone holding a key that
+           is not the probe's fails this scenario and nothing is touched
   combos   each room x the phone's appearance (simctl ui appearance light|dark) x its text size (simctl ui content_size
            large|extra-extra-large), on the live turns, four launches by route: coach/chat (the chat native, pushed
            on the NATIVE Coach stack, Coach selected, the bar visible; drawn in its room whatever the phone says; at the
@@ -1415,12 +1417,12 @@ def _cache_text(reqs):
         '; %s%s' % (u, ' (the page\'s own)' if own else '') for _e, u, own in reqs[:6]))
 
 
-def typing_console_dir(out):
-    """Where typing's launches send the app's standard output and error (simctl's --stdout and --stderr): a folder in
-    --out. Never under $TMPDIR: simctl writes nothing into a folder there (measured 25 Nov on iOS 27.0: no file in
+def typing_console_dir(out, name='typing-console'):
+    """Where typing's launches (and connect's in native Settings, `name`) send the app's standard output and error
+    (simctl's --stdout and --stderr): a folder in --out. Never under $TMPDIR: simctl writes nothing into a folder there (measured 25 Nov on iOS 27.0: no file in
     tempfile.mkdtemp()'s folder, both in one under the run's out folder), and an unread console proves nothing. Absolute
     whatever --out was: simctl's launch service refuses a relative console path (Sim.launch)."""
-    return os.path.join(os.path.abspath(out), 'typing-console')
+    return os.path.join(os.path.abspath(out), name)
 
 
 def run_out(p):
@@ -1683,14 +1685,23 @@ def scen_connect(c):
             args=['-devNav', 'coach', '-devTheme', 'dark', '-fpApiBase', stub.base], timeout=150)
         setk = None
         if c.settings:
+            # a canary of its own in the native Settings' key field, so that a leak of it can be told from any other key
+            canary, t0, cdir = ps.new_canary(), time.time(), typing_console_dir(c.opts.out, 'connect-console')
+            os.makedirs(cdir, exist_ok=True)
+            console = [os.path.join(cdir, 'connect-settings.' + x) for x in ('stdout', 'stderr')]
+            for p in console:
+                if os.path.exists(p):
+                    os.remove(p)
+            stub.key_check = canary
             setk = probe(c, 'connect-settings', [[
                 js('up', WAIT_JS, tab='settings', settings=True, ms=10000), wait(900), js('aside', KEY_ASIDE_JS), wait(1200), state('no key'),
                 js('to the field', "_setGo([], 'coach.setkey'); return true;"), wait(900), mark('connect-5-settings-key-field'),
                 {'op': 'settings.press', 'id': 'coach.setkey', 'value': BAD_KEY}, wait_coach('toast', 5000, 'invalid toast'), wait(300),
                 js('kept', SAVED_JS, probeKey=PROBE_KEY), state('refused'), wait(2600),
-                {'op': 'settings.press', 'id': 'coach.setkey', 'value': PROBE_KEY}, wait_coach('toast', 5000, 'saved toast'), wait(2600),
-                js('saved', SAVED_JS, probeKey=PROBE_KEY), state('saved'), js('to the key', "_setGo([], 'coach.key'); return true;"), wait(900), mark('connect-6-settings-after-save')]],
-                args=['-devNav', 'settings', '-devTheme', 'heavyweight', '-fpApiBase', stub.base], timeout=150)
+                {'op': 'settings.press', 'id': 'coach.setkey', 'value': canary}, wait_coach('toast', 5000, 'saved toast'), wait(2600),
+                js('saved', SAVED_JS, probeKey=canary), state('saved'), js('to the key', "_setGo([], 'coach.key'); return true;"), wait(900), mark('connect-6-settings-after-save'),
+                js('key back', ps.KEY_BACK_JS, probeKey=PROBE_KEY), wait(1500), state('key back')]],
+                args=['-devNav', 'settings', '-devTheme', 'heavyweight', '-fpApiBase', stub.base], timeout=150, console=console, drop_steps=True)
     finally:
         stub.stop()
     # Heavyweight: the connect screen, then an invalid key refused with the page's toast
@@ -1748,7 +1759,7 @@ def scen_connect(c):
             and rcoach(sd).get('root') == 'hub' and rcoach(sd).get('mode') == 'native',
             {'saved': sv, 'route': stack(sd).get('homeRoute'), 'keyField': stack(sd).get('keyField'), 'coach': short(rcoach(sd), ('mode', 'root'))})
     if setk:
-        connect_settings(c, s, setk, stub)
+        connect_settings(c, s, setk, stub, canary, t0, [('connect-settings', *console)])
     leaks = []
     for ev in (hw, lime) + ((setk,) if setk else ()):
         try:
@@ -1761,8 +1772,9 @@ def scen_connect(c):
     c.check(s, 'neither key typed into a key field is in the probe logs of these launches (contract 5 K4)', not leaks, leaks)
 
 
-def connect_settings(c, s, ev, stub):
-    """The native Settings' own key field (build 65): the same page rules as the connect screen's, by settings.setKey."""
+def connect_settings(c, s, ev, stub, canary, t0, consoles):
+    """The native Settings' own key field (build 65): the same page rules as the connect screen's, by settings.setKey; the key
+    it saved (`canary`, the launch since `t0`) is then in none of the places typing's are looked for in."""
     def rows(name):
         return {r.get('id'): r.get('kind') for r in ((ev.state(name) or {}).get('settings') or {}).get('rows') or []}
     nk = rows('no key')
@@ -1780,13 +1792,18 @@ def connect_settings(c, s, ev, stub):
     wall = good.get('wall') or 0
     pings = [r for r in stub.requests if r.get('kind') == 'one-shot' and r.get('t', 0) * 1000 >= wall - 50]
     after, sv = rows('saved'), result(ev, 'saved')
-    c.check(s, 'native Settings, the probe\'s key: saved in the page (settings.setKey done), said so, checked on the stand-in, and the '
-               'list offers Remove key where the field was', good.get('length') == len(PROBE_KEY) and len(sk) == 2 and sk[1].get('outcome') == 'done'
-            and KEY_SAVED in said and KEY_VERIFIED in said and bool(wall) and any(r.get('key') and r.get('status') == 200 for r in pings)
+    c.check(s, 'native Settings, a canary as the key: saved in the page (settings.setKey done), said so, checked on the stand-in with '
+               'that key, and the list offers Remove key where the field was', good.get('length') == len(canary) and len(sk) == 2 and sk[1].get('outcome') == 'done'
+            and KEY_SAVED in said and KEY_VERIFIED in said and bool(wall) and any(r.get('keyMatches') is True and r.get('status') == 200 for r in pings)
             and sv.get('saved') is True and sv.get('probe') is True and 'coach.removekey' in after and 'coach.setkey' not in after,
             {'press': good, 'setKey': [short(r, ('outcome', 'ms')) for r in sk], 'toasts': said,
-             'one-shots after the press': [short(r, ('model', 'key', 'status')) for r in pings], 'saved': sv,
+             'one-shots after the press': [short(r, ('model', 'keyMatches', 'status')) for r in pings], 'saved': sv,
              'rows': {k: v for k, v in after.items() if k.startswith('coach.')}})
+    c.check(s, 'the probe\'s key put back over the canary', result(ev, 'key back').get('back') is True, result(ev, 'key back'))
+    log = ps.read_text(c.logs[ev.tag]) or ''
+    c.check(s, 'the probe log of the launch in native Settings was read', bool(log), len(log))
+    ps.canary_everywhere(c.check, s, c.sim, canary, t0, consoles, pids=[ev.pid], what='the key saved in native Settings (a canary)',
+                         extra_texts=[('the launch\'s probe log', log), ('the stand-in\'s records', json.dumps(stub.requests))])
 
 
 def scen_combos(c):
@@ -1900,13 +1917,9 @@ def combo_log(c, s, room, appearance, name, combo):
     no_band(c, s, combo, ev, name, rm)
 
 
-# A visit from the native Settings (build 65): one of the page's own sheets over the list, a low one (the row's id), so
-# that its scrim and not its card lies behind the status bar.
-VISIT_ROW = 'coach.profile'
-
-
+# A visit from the native Settings (build 65) presses nsh.VISIT_ROW.
 SHORT_SHEET_JS = """
-var s = document.querySelector('#profileOverlay .kt-sheet'); if (!s) return { sheet: false };
+var s = document.querySelector('#' + args.sheet + ' .kt-sheet'); if (!s) return { sheet: false };
 s.style.maxHeight = Math.round(document.documentElement.clientHeight * 0.6) + 'px';
 return { sheet: true, top: s.getBoundingClientRect().top };
 """
@@ -1920,7 +1933,7 @@ def combo_settings(c, s, room, appearance, tail, combo):
     if c.settings:
         # the sheet is held to 60% of the screen for its shot: under Larger Text it reaches the top of the screen, and the
         # strip check needs the page's scrim down the status bar and just under it
-        steps += [{'op': 'settings.press', 'id': VISIT_ROW}, wait(1500), state('visit'), js('short sheet', SHORT_SHEET_JS), wait(300), mark(over)]
+        steps += [{'op': 'settings.press', 'id': nsh.VISIT_ROW}, wait(1500), state('visit'), js('short sheet', SHORT_SHEET_JS, sheet=nsh.VISIT_SHEET), wait(300), mark(over)]
     ev = probe(c, name, [steps], args=['-devNav', 'settings', '-devTheme', room])
     e, w, rm = ev.state('settings'), result(ev, 'settings'), result(ev, 'room')
     sees_phone(c, s, combo, ev, appearance)
@@ -2826,6 +2839,48 @@ def typing_self_test(case, ctx, Rep):
     one('a live row in the policy file\'s run', 'no live row', lambda a, b, s_, o: b.append({'ev': 'state', 'label': 'x', 'shell': {'screens': scr(live=L('r1', 5))}}))
     one('another word stored in the policy file\'s run', 'same messages', lambda a, b, s_, o: b[-1]['result']['msgs'][1].update(content='Other words'))
     one('a flag without features in the streamed run', 'the flag offers typing replies', lambda a, b, s_, o: a[2]['result'].update(features=None))
+
+    # connect's launch in native Settings (build 65): the key its own field saved is looked for as widely as typing's
+    def set_good():
+        k = lambda *ids: {'rows': [{'id': i, 'kind': 'secret' if i == 'coach.setkey' else 'action'} for i in ids]}
+        P = lambda n, t: {'ev': 'settings.press', 'id': 'coach.setkey', 'ok': True, 'kind': 'secret', 'length': n, 't': t, 'wall': 1000 * t}
+        T = lambda text, t: {'ev': 'page', 'method': 'toast', 'text': text, 't': t}
+        I = lambda out, t: {'ev': 'intent', 'seq': t, 'name': 'settings.setKey', 'outcome': out, 't': t}
+        return [J('aside', {'had': True}), {'ev': 'state', 'label': 'no key', 'settings': k('coach.setkey')},
+                P(len(BAD_KEY), 10), I('refused invalid', 11), T(KEY_BAD, 12), J('kept', {'saved': False, 'probe': False}),
+                P(28, 20), I('done', 21), T(KEY_SAVED, 22), T(KEY_VERIFIED, 23), J('saved', {'saved': True, 'probe': True}),
+                {'ev': 'state', 'label': 'saved', 'settings': k('coach.key', 'coach.removekey')}, J('key back', {'back': True})]
+
+    def set_judged(mutate=None, matches=True, log='{"ev":"state"}\n'):
+        rows = set_good()
+        if mutate:
+            mutate(rows)
+        ev, c, d, calls = Events(rows), ctx(), tempfile.mkdtemp(prefix='native-chat-connect-test-'), []
+        ev.tag, ev.pid = 'ts', 21
+        c.logs['ts'] = os.path.join(d, 'ts.jsonl')
+        with open(c.logs['ts'], 'w') as f:
+            f.write(log)
+        c.sim = type('S', (), {'terminate': lambda self: None})()
+        real = ps.canary_everywhere
+        ps.canary_everywhere = lambda check, scen, sim, canary, since, consoles=(), **k: calls.append(
+            dict(canary=canary, since=since, consoles=consoles, pids=k.get('pids'), texts=dict(k.get('extra_texts') or [])))
+        try:
+            connect_settings(c, 'connect', ev, StubRecs([{'kind': 'one-shot', 't': 21, 'key': True, 'keyMatches': matches, 'status': 200}]),
+                             'sk-ant-test-' + 16 * 'q', 5, [('connect-settings', 'o', 'e')])
+        finally:
+            ps.canary_everywhere = real
+            shutil.rmtree(d, ignore_errors=True)
+        return c, calls
+    c, calls = set_judged()
+    case('connect: a made-up run of native Settings\' own key field that went right passes', not failing(c), failing(c))
+    case('connect: the key that field saved is looked for everywhere typing\'s are: the canary, since its launch, its process, its console, its '
+         'probe log and the stand-in\'s records', len(calls) == 1 and calls[0]['canary'] == 'sk-ant-test-' + 16 * 'q' and calls[0]['since'] == 5
+         and calls[0]['consoles'] == [('connect-settings', 'o', 'e')] and calls[0]['pids'] == [21] and len(calls[0]['texts']) == 2
+         and '{"ev":"state"}\n' in calls[0]['texts'].values(), calls)
+    for why, kw in (('a key check that came with another key', {'matches': False}), ('a probe log that was not read', {'log': ''}),
+                    ('the probe\'s key not put back', {'mutate': lambda rows: rows[-1]['result'].update(back=False)})):
+        f = failing(set_judged(**kw)[0])
+        case('connect: %s fails one check' % why, len(f) == 1, f)
 
     # the cap pass (round D, F3)
     def cap_one(why, part, mutate, most=1):

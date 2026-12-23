@@ -769,7 +769,8 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   hidden from VoiceOver. That room is there before the bar goes and until it is back (`settingsRoom`, `settleBar`): at the
   list's very end any less in between lets UIKit slide it down for good. A page whose process dies in a visit leaves the
   list and the bar at the death, not at the next document's start. A second tap on the tab during a visit goes to the
-  page alone.
+  page alone, and the list takes no press at all while one is on (`SettingsStore.press`): a finger already down on a row
+  when the web view came above it lifts on that row all the same (two rows tapped 0.3 s apart opened both their screens).
 - *The web view is clear* while native Settings is the tab, a visit or not, and after it until the page has drawn the tab
   that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, dismiss or `screens.off` that
   stood in for it); then it gets back what it had. Until then the room's ground stands behind it in every slot and the
@@ -788,12 +789,16 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   title, not behind it. `scrollTo` goes by the frame of the view that carries the id, which an alignment guide or an
   offset on that very view does not move: the id sits inside a view that is moved (`SettingsScreen.anchor`).
 - *The file picker* takes the room's light or dark look, and goes when Settings turns WEB under it (`setAside`), with
-  nothing picked: the page would answer `off` to what it brought.
+  nothing picked: the page would answer `off` to what it brought. iOS clears a picked copy away a minute after its pick, by
+  its path, whatever stands there by then: the same backup picked twice about a minute apart can find its copy gone
+  (`SettingsImport.Read.gone`, "Import failed — try again"; seen and made to happen on 27.0, 22 Dec).
 
 Tests: `SettingsStoreTests` (each rule above, with a stand-in page and no view), `SettingsViewTests` (the stack and the
 path following each other, a model that comes while a page is open, half swiped away or typed in, what VoiceOver meets on
 every page of every settings fixture, the measures of the look, the longest words at 320 points at both ends of the text
 size read back from the picture; with `TEST_RUNNER_FPUI_SHOTS` every fixture's list and pages as pictures),
+`SettingsFieldTests` (a name's field with the keys on it: a paste that did not fit leaves no undo, which UIKit took back
+with an exception),
 `ShellBridgeSettingsTests` (a real tab root and the app's own web view class over a stand-in page: the refusals, covered,
 a reload, a process that dies in a visit, leaving with a sheet open, the ground given back, the policy, the fallback, the
 marker and its verdict, the key in no report), `ShellOverlayTests` (the pill and the card in ShellOverlay's window) and
@@ -801,8 +806,9 @@ the Settings cases of `RootTabControllerTests`. In CI the new classes run in `re
 model with whatever a case changes, for what no page-built file holds.
 
 **What only the app or a phone shows.** The test host has no window scene: no glass, no keyboard, no system file picker,
+no animated scroll (UIKit's own `setContentOffset(_:animated:)` never moves there on an iPhone; on Mac Catalyst it does),
 and SwiftUI gives it no accessibility elements inside a scroll view, so the walks lay the column out without one. The
-bar's glass over the list, a field clear of the keys, the picker, the swipe under a finger, VoiceOver itself and whether
+bar's glass over the list, a field clear of the keys, the list's way up to the key's row, the picker, the swipe under a finger, VoiceOver itself and whether
 a sheet's opening ever flashes the web Settings are looked at in the running app, the last few on a phone. ShellProbe
 presses a row by its id (`settings.press`), goes back (`settings.back`) and taps the tab again (`settings.retap`); its
 state's `settings` names the mode, the visit, the pages open and the rows, never a value.

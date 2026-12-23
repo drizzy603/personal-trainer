@@ -475,9 +475,10 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(SettingsImport.read(text), .text("{\"a\":\"\u{00E9}\"}"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: text.path), "the copy goes again")
         XCTAssertEqual(SettingsImport.read(try file("b.json", Data([0x7B, 0xFF, 0xFE, 0x7D]))), .unreadable)
-        XCTAssertEqual(SettingsImport.read(dir.appendingPathComponent("none.json")), .unreadable)
+        XCTAssertEqual(SettingsImport.read(dir.appendingPathComponent("none.json")), .gone, "no word on what stood in it")
         XCTAssertEqual(SettingsImport.read(try file("c.json", Data(count: SettingsImport.limit + 1))), .tooLarge)
         for (answer, words) in [(SettingsImport.Read.tooLarge, "Import failed \u{2014} the file is over 20 MB"),
+                                (.gone, "Import failed \u{2014} try again"),
                                 (.unreadable, "Import failed \u{2014} invalid file")] {
             page.toasts = []
             let s = store()
@@ -522,6 +523,13 @@ final class SettingsStoreTests: XCTestCase {
         s.press("programme.library", value: nil)
         XCTAssertEqual(page.acts.count, 1, "answered, its sheet still on its way")
         s.visit(true)
+        // a finger that was on the list when the sheet came up lifts now
+        s.press("programme.history", value: nil)
+        s.press("programme.restore", value: nil)
+        s.press("tabs.golf", value: "on")
+        s.press("programme.schedule", value: nil)
+        XCTAssertEqual(page.acts.count, 1, "nothing under the page's sheet is pressed")
+        XCTAssertEqual(s.path, [])
         s.visit(false)
         XCTAssertEqual(s.focus?.id, "programme.routines", "the row that opened it")
         s.press("programme.history", value: nil)
