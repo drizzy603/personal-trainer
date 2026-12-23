@@ -3,7 +3,8 @@
 // - L2: `4w` compares the newest point with the newest one 28 to 56 days before it, and with none there no change is
 //   shown (it took any older point, months old too).
 // - L3: a block row's `now` is the heaviest load logged in this round; nothing logged in it: `not logged yet`, no gain, an
-//   empty bar; a lift planned with no load has no start to have gained from, and sets saved with no load are no fall.
+//   empty bar; a lift planned with no load has no start to have gained from, and sets saved with no load are no fall. The
+//   gain is the difference of the two figures as shown.
 // - L4: one count of records, the ledger's (_recordsIn): the month, the week on Today and its poster, the Sunday recap, the
 //   review and what the coach is told, the bars' dots and the day sheet follow an edit, a delete and a move. The finished
 //   workout's own places keep the stamps it was filed with.
@@ -188,6 +189,22 @@ serial('L3: a lift saved with no load is no fall', async () => {
   await using(base({ edit: (r) => { r.weeks[4].push.find((e) => e.isMain).name = 'Overhead Press'; }, seed: { kt_sessions: newest([push(-1, 0, 5)]) } }), {}, async (app) => {
     await app.progress(); eq(await app.block(BP), [BP, '', '160 lb start', 'no load logged'], 'no load, and another lift at the start of the block');
   });
+});
+
+serial('L3: a block row\u2019s gain is the difference of the two figures it stands between', async () => {
+  const bar = (p) => p.$eval('#screen .lift-row .lift-fill', (e) => e.style.width);
+  const kg = (plan, logs) => base({ week: 5, edit: (r) => { r.weeks.forEach((w) => { w.push.find((e) => e.isMain).weight = plan; }); }, seed: { kt_unit_w: 'kg', kt_sessions: newest(logs) } });
+  // a workout done in the app, + and - pressed once each: 160 lb goes to 162.6 and to 159.8, all 72.5 kg but the middle one
+  await using(kg(160, []), {}, async (app, p) => {
+    await p.evaluate(() => { openDeckRunner('Push', true); runnerEngaged = true; runnerStepWeight(2.5); runnerStepWeight(-2.5); runnerCompleteSet(); runnerFinishSession(); });
+    eq(await p.evaluate(() => getSessions()[0].exercises[0].weight), 159.8, 'what the steps leave');
+    await p.evaluate(() => { switchTab('progress'); });
+    eq([await app.block(BP), await bar(p)], [[BP, '', '72.5 kg start', '72.5 kg now'], '4%'], 'the same load, as shown');
+  });
+  const rows = [[157.1, 184.6, '+12 kg', '71.5', '83.5'], [184.6, 157.1, '-12 kg', '83.5', '71.5'], [160, 160.8, '+0.5 kg', '72.5', '73']];
+  for (const [plan, w, gain, from, to] of rows) {
+    await using(kg(plan, [push(-1, w, 5)]), {}, async (app) => { await app.progress(); eq(await app.block(BP), [BP, gain, from + ' kg start', to + ' kg now'], plan + ' to ' + w + ' lb'); });
+  }
 });
 
 // ── L4 ───────────────────────────────────────────────────────────────────────
