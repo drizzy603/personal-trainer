@@ -1,17 +1,18 @@
 // 146: Log, Coach and Settings say what is so (rows L1 to L16). Each case is a screen the owner can open, read as it
 // stands there, that said something else than the log, the plan and the clock hold on the page before it (web
 // 20261223-68):
-// - L1: with no programme there is no week: not over Log, on Coach, in the chat, in Settings, nor for the coach.
+// - L1: with no programme there is no week: not over Log, on Coach, in the chat, in Settings, nor for the coach, who
+//   writes a new one from week 1 on.
 // - L2: before week 1's Monday every heading says when it starts; week 1's note is week 1's.
 // - L3: Settings names the week and its block, no share of a programme whose week is still under way.
 // - L4: a finished day has no advice for before it on the coach's card, with a key or without.
 // - L5: a rest day on which something was done says so, on its headline and on the card.
 // - L6: Run says the run logged on a day that planned none.
-// - L7: the next run is read from its own week.
-// - L8: a set round held by a workout under way starts when that is saved, not on a Monday gone by.
+// - L7: the next run is read from its own week, and wears that week's badge.
+// - L8: a set round held by a workout under way starts when that is saved, not on a Monday gone by, on its sheet too.
 // - L9: a card put away stays away until tomorrow.
 // - L10: a strip says what is on the log now.
-// - L11: a body goal starts where it was set.
+// - L11: a body goal starts where it was set, whatever becomes of that weigh-in.
 // - L12: the Health card names Apple Health, and the day when it is not today.
 // - L13: one figure for how long a day takes.
 // - L14: a refusal wears the error look.
@@ -41,6 +42,18 @@ serial('L1: with no programme no line names a week, whatever number was left beh
     const told = await p.evaluate(() => buildSystemPrompt());
     assert(told.indexOf('PROGRAMME WEEK') < 0 && told.indexOf('PROGRAMME: none yet') > 0, 'the coach: ' + (told.match(/^PROGRAMME.*$/m) || [''])[0].slice(0, 200));
   });
+});
+serial('L1: the coach writes a new programme from week 1 on, however many weeks went by without one', async () => {
+  const runs = [jog(TUE, 5, '27:30'), jog(add(MON, -13), 5, '28:00'), jog(add(MON, -20), 5, '28:30')];
+  await using({ seed: none(Object.assign({ kt_week_monday: wk(-3) }, KEY, store({ kt_runs: runs }))) }, async (app, p) => {
+    const t = await p.evaluate(() => buildSystemPrompt());
+    assert(await p.evaluate(() => currentWeek) === 4 && t.indexOf('Build a programme (there is none now) \u2192 one update_routine_weeks call covering every week from 1 on (1 through 12 unless they want another length)') > 0
+      && !/the user is on week|ONLY weeks|Do NOT include weeks|Past weeks|Weeks before the current/.test(t), 'asked for: ' + (t.match(/^.*update_routine_weeks call covering.*$/m) || [''])[0].slice(0, 300));
+    const r = await p.evaluate(() => { const res = executeCoachTool('update_routine_weeks', { weekPlan: ['Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest', 'Rest'], weeks: [1, 2, 3, 4, 5, 6].map((wk) => ({ wk, bName: 'BASE', bColor: '#06b6d4', push: [{ name: 'Bench Press', sets: 3, reps: 8, weight: 135, isMain: true }], pull: [], legs: [] })) }); return [res.ok, res.error || '', (getCustomRoutine() || { weeks: [] }).weeks.length, currentWeek, _weekAnchor()]; });
+    eq(r, [true, '', 6, 1, wk(1)], 'and saved, from the next Monday');
+  });
+  // with one, the weeks gone by stay as they were lived
+  await using({ seed: plan({ week: 6, seed: KEY }) }, async (app, p) => eq(await p.evaluate(() => { const r = executeCoachTool('update_routine_weeks', { weeks: [{ wk: 3, bName: 'BASE', bColor: '#06b6d4', push: [{ name: 'Bench Press', sets: 3, reps: 8, weight: 1 }] }] }); return [r.ok, r.skipped, getCustomRoutine().weeks[2].push.length > 1]; }), [false, [3], true], 'a week gone by'));
 });
 
 // ── L2. Before the start ─────────────────────────────────────────────────────
@@ -155,18 +168,32 @@ serial('L7: a run past Sunday is next week\u2019s own', async () => {
   await using({ now: at(SAT), seed: plan({ days: RUNMON, edit: RUNS }) }, async (app) => eq((await nextRun(app))[0], '15 km', 'nothing logged yet: Monday keeps the week, and its run'));
   await using({ now: at(TUE), seed: plan({ days: ['Run', 'Rest', 'Run', 'Rest', 'Legs', 'Rest', 'Rest'], edit: RUNS }) }, async (app) => eq((await nextRun(app)).slice(0, 2), ['6 km', 'on wednesday.'], 'within the week: as before'));
 });
+serial('L7: none left this week, and none next week', () => using({ now: at(SUN), seed: plan({ days: ['Push', 'Run', 'Pull', 'Rest', 'Legs', 'Rest', 'Rest'], edit: (r) => { r.weeks.forEach((w) => { w.runs = { Tue: { type: 'easy', km: 6 } }; }); r.weeks[6].weekPlan = ['Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest', 'Rest']; r.weeks[6].runs = {}; }, seed: TRAINED }) }, async (app) => {
+  eq(await nextRun(app), ['Run.', 'This week.', 'No more runs this week. Tap below to log one anyway.'], 'this week had one');
+}));
+serial('L7: the badge is of the week the run is in', async () => {
+  const day = (more) => ({ now: at(SAT), seed: plan({ week: 12, days: RUNMON, edit: RUNS, seed: Object.assign({ kt_final_since: MON }, TRAINED, more) }) });
+  const read = async (o) => { let r; await using(o, async (app) => { r = [(await nextRun(app))[0], await app.has('#screen .kt-hero-deload')]; }); return r; };
+  eq(await read(day({})), ['21 km', true], 'the lighter week again');
+  eq(await read(day({ kt_routine_next: J({ startsOn: wk(1), at: FRI, afterEnd: true }) })), ['10 km', false], 'the next round\u2019s week 1');
+});
 
 // ── L8. A round that waits ───────────────────────────────────────────────────
 const DRAFT = { v: 1, savedAt: at(WED, 9, 50).getTime(), session: { type: 'Push', startedAt: at(WED, 9).getTime(), exercises: [{ name: 'Bench Press', sets: 3, reps: '8', weight: 185, logged: [] }] } };
 const nrWords = (p) => p.evaluate(() => { const c = _nextRoundCard(), d = document.createElement('div'); d.innerHTML = c.html + '<i>' + _rtRoundRow(getCustomRoutine()) + '</i>'; return [d.querySelector('.kt-resume-ttl').textContent, d.querySelector('i span').textContent]; });
+const nrSheet = (p) => p.evaluate(() => { openNextRound(); const t = (s) => document.querySelector('#nrSheet ' + s).textContent, r = [t('.kt-rt-chip'), t('#nrGo'), t('.kt-rt-note')]; closeNextRound(); return r; });
 serial('L8: a round held by a workout under way says what it waits for', async () => {
   const set = (startsOn) => ({ kt_final_since: startsOn > MON ? MON : wk(-1), kt_routine_next: J({ startsOn, at: add(MON, -3) }) });
   await using({ seed: plan({ week: 12, seed: Object.assign(set(MON), { kt_runner_draft: J(DRAFT) }) }) }, async (app, p) => {
     eq(await nrWords(p), ['Round 2 starts when the workout under way is saved, built from your best lifts of this round.', 'Round 2 starts when the workout under way is saved'], 'held since Monday');
+    eq(await nrSheet(p), ['After this workout', 'Keep it', 'This programme ended Sun, Dec 13. Week 12 repeats until the next round starts. The next round starts when the workout under way is saved.'], 'its sheet');
     const told = await p.evaluate(() => _nextRoundPrompt());
     assert(told.indexOf('to start when the workout under way is saved') > 0 && told.indexOf(MON) < 0, 'the coach: ' + told);
   });
-  await using({ seed: plan({ week: 12, seed: set(wk(1)) }) }, async (app, p) => eq(await nrWords(p), ['Round 2 starts Mon, Dec 21, built from your best lifts of this round.', 'Round 2 starts Mon, Dec 21'], 'next Monday: as before'));
+  await using({ seed: plan({ week: 12, seed: set(wk(1)) }) }, async (app, p) => {
+    eq(await nrWords(p), ['Round 2 starts Mon, Dec 21, built from your best lifts of this round.', 'Round 2 starts Mon, Dec 21'], 'next Monday: as before');
+    eq(await nrSheet(p), ['Mon, Dec 21', 'Keep it for Mon, Dec 21', 'This is the last week of the programme. It ends Sun, Dec 20. The round is built on the morning it starts, so sessions before then still count.'], 'its sheet, as before');
+  });
 });
 
 // ── L9. The card put away ────────────────────────────────────────────────────
@@ -209,12 +236,36 @@ serial('L11: a goal set to lose what was gained starts at the weight it was set 
   await weigh(app, p, 209); eq([await band(p), (await app.hero())[2].split(' \u00b7 ').pop()], [['220 Start', '209 Now', '210 Goal', 'reached'], 'goal reached.'], 'past it: reached, on both lines');
   await p.fill('#bwGoalInput', '200'); await app.btn('Set'); eq((await band(p))[0], '209 Start', 'another goal starts now');
 }));
-serial('L11: the mark outlives its weigh-in; a goal from before it reads as it did', async () => {
-  await using({ seed: plan({ seed: store({ kt_bw: bw([[TUE, 220, { goal: 210 }], [wk(-4), 212], [wk(-30), 200]]), kt_bw_goal: '210' }) }) }, async (app, p) => {
-    await app.sub('Body'); await weigh(app, p, 216); eq((await band(p))[0], '220 Start', 'marked');
-    await p.click('#screen button[aria-label^="Delete 220 lb"]'); eq((await band(p)).slice(0, 2), ['212 Start', '216 Now'], 'handed to its neighbour, not to the first weigh-in ever');
+const body = (rows, goal) => ({ seed: plan({ seed: Object.assign(store({ kt_bw: bw(rows) }), goal ? { kt_bw_goal: goal } : {}) }) });
+const setGoal = async (app, p, v) => { await p.fill('#bwGoalInput', String(v)); await app.btn('Set'); };
+const toGoal = async (app) => (await app.hero())[2].split(' \u00b7 ').pop();
+serial('L11: a weigh-in deleted, brought back or typed again leaves the goal its start', async () => {
+  await using(body([[TUE, 220]]), async (app, p) => {
+    await app.sub('Body'); await setGoal(app, p, 210); await app.wait(20); await weigh(app, p, 215);
+    await p.click('#screen button[aria-label^="Delete 220 lb"]'); eq((await band(p)).slice(0, 2), ['215 Start', '215 Now'], 'gone');
+    await p.click('#toast button'); eq((await band(p)).slice(0, 2), ['220 Start', '215 Now'], 'and back');
   });
-  await using({ seed: plan({ seed: store({ kt_bw: bw([[TUE, 215], [wk(-30), 200]]), kt_bw_goal: '225' }) }) }, async (app, p) => { await app.sub('Body'); eq(await band(p), ['200 Start', '215 Now', '225 Goal', 'not yet'], 'no mark'); });
+  await using(body([[wk(-30), 200]]), async (app, p) => {
+    await app.sub('Body'); await weigh(app, p, 222); await app.wait(20); await setGoal(app, p, 210); eq((await band(p))[0], '222 Start', 'mistyped');
+    await p.click('#screen button[aria-label^="Delete 222 lb"]'); await app.wait(20); await weigh(app, p, 221);
+    eq([await band(p), await toGoal(app)], [['221 Start', '221 Now', '210 Goal', 'not yet'], '11 lb to goal.'], 'typed again');
+  });
+  await using(body([[TUE, 220], [wk(-2), 212], [wk(-30), 200]]), async (app, p) => {
+    await app.sub('Body'); await setGoal(app, p, 210); await app.wait(20); await weigh(app, p, 216);
+    await p.evaluate(() => { const e = getBodyWeights().filter((x) => x.weight === 220)[0]; executeCoachTool('delete_log', { store: 'bodyweight', id: e.id }); render(); });
+    eq([await band(p), await toGoal(app)], [['212 Start', '216 Now', '210 Goal', 'not yet'], '6 lb to goal.'], 'deleted by the Coach: the one before it');
+  });
+});
+serial('L11: a goal set before the day\u2019s weigh-in starts at that one, not at one of months ago', () => using(body([[wk(-30), 200]]), async (app, p) => {
+  await app.sub('Body'); await setGoal(app, p, 210); await app.wait(20); await weigh(app, p, 220);
+  eq([await band(p), await toGoal(app)], [['220 Start', '220 Now', '210 Goal', 'not yet'], '10 lb to goal.'], 'weighed after');
+}));
+serial('L11: a goal from before this is read as it was; the day it was set goes with a backup and with the goal', async () => {
+  await using(body([[TUE, 215], [wk(-30), 200]], '225'), async (app, p) => {
+    await app.sub('Body'); eq(await band(p), ['200 Start', '215 Now', '225 Goal', 'not yet'], 'the first weigh-in ever');
+    await setGoal(app, p, 205); eq(await p.evaluate(() => [lsGet('kt_bw_goal_set').goal, BACKUP_KEYS.indexOf('kt_bw_goal_set') > 0]), [205, true], 'set');
+    await p.evaluate(() => { setBWGoal(0); render(); }); eq(await p.evaluate(() => [getBWGoal(), localStorage.getItem('kt_bw_goal_set')]), [0, null], 'cleared');
+  });
 });
 
 // ── L12. The Health card ─────────────────────────────────────────────────────

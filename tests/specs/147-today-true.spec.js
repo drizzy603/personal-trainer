@@ -29,9 +29,10 @@ const ahead = (o = {}) => plan(Object.assign({ week: 1, monday: wk(1) }, o));
 const under = (app) => app.words('#screen .kt-rest-cta > .kt-marquee-reps');
 serial('T1: before the start the first lift day has its own date', async () => {
   for (const days of [['Rest', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest'], ['Run', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest']]) await using({ now: at(THU), seed: ahead({ days }) }, async (app) => {
-    eq((await app.hero())[2], 'Your 12-week plan is saved \u2014 3 lift days a week. The first lift day is Push, Tuesday, December 22. Nothing is due before then.', 'after a ' + days[0]);
+    eq((await app.hero())[2], 'Your 12-week plan is saved \u2014 3 lift days a week. The first lift day is Push, Tuesday, December 22. Nothing is due before Monday.', 'after a ' + days[0]);
     eq(await under(app), 'TUESDAY \u00b7 FIRST LIFT \u00b7 PUSH', 'under the buttons');
   });
+  await using({ now: at(SUN), seed: ahead({ days: ['Run', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest'] }) }, async (app) => assert(/December 22\. Nothing is due before tomorrow\.$/.test((await app.hero())[2]), 'on the Sunday: ' + (await app.hero())[2]));
   await using({ now: at(THU), seed: ahead() }, async (app) => {
     eq((await app.hero())[2], 'Your 12-week plan is saved \u2014 3 lift days a week. Day 1 is Push, Monday, December 21. Nothing is due before then.', 'on the Monday: as before');
     eq(await under(app), 'MONDAY \u00b7 DAY 1 \u00b7 PUSH', 'under the buttons, as before');
@@ -77,12 +78,18 @@ serial('T2: in a lighter week the next working week\u2019s load decides', async 
     eq(await slot(p, 'progression'), OFFER, 'it is not');
     await app.btn('Apply +5 lb'); eq((await benchPlan(p)).slice(5, 7), [100, 165], 'the +5 starts there');
   });
+  await using(EARNED((r) => { r.weeks.forEach((w) => { w.push[0].weight = 0; }); light(r, 6, 0); }), async (app, p) => eq(await slot(p, 'progression'), OFFER, 'no load in the plan: this week is lifted at the working weight too'));
   await using(EARNED((r) => load(r, 12, 100), { week: 12 }), async (app, p) => eq((await slots(p)).filter((t) => /PROGRESSION|\+5/.test(t)), [], 'in the last week, a lighter one, there is none to put it in'));
 });
+serial('T2: in kg the two loads are compared as they are shown', () => using(Object.assign(EARNED((r) => load(r, 6, 165)), {}), async (app, p) => {
+  await p.evaluate(() => { localStorage.setItem('kt_unit_w', 'kg'); render(); });   // a plan in lb read in kg: 75 kg is the target already
+  eq([await p.evaluate(() => fmtW(getCustomRoutine().weeks[5].push[0].weight)), (await slots(p)).filter((t) => /PROGRESSION|\+2/.test(t)), await review(app, p)], ['75 kg', [], [false, false]], 'offered nowhere');
+}));
 serial('T3: a week with a planned set left out was not clean', async () => {
   await using(EARNED((r) => load(r, 6, 160), { sets: 3 }), async (app, p) => {
     eq((await slots(p)).filter((t) => /PROGRESSION|\+5/.test(t)), [], '3 of the 4 sets');
     assert(!/clean last week|Today earns/.test((await app.card())[0]), 'the card: ' + (await app.card())[0]);
+    assert(/ \u2014 last time was RPE 7\.$/.test((await app.hero())[2]), 'the headline: ' + (await app.hero())[2]);
   });
   // a top set and its back-offs, two rows of one lift: four sets asked for, four done
   await using(EARNED((r) => { load(r, 6, 160); const d = r.weeks[4].push; d[0].sets = 1; d.splice(1, 0, Object.assign({}, d[0], { sets: 3 })); }), async (app, p) => eq(await slot(p, 'progression'), OFFER, 'a lift listed twice'));
@@ -94,8 +101,14 @@ const STALL = [bench(wk(-1), 160, 8, 8, { week: 5 }), bench(wk(-2), 160, 8, 8, {
 serial('T4: on a lighter week the card leaves the load where it is', async () => {
   const day = (edit, logs) => ({ now: at(MON), seed: plan({ edit, seed: Object.assign({}, QUIET, store({ kt_sessions: logs })) }) });
   const L = (r) => light(r, 6, 100);
-  for (const [what, logs] of [['last week was clean', [bench(wk(-1), 160, 8, 7, { week: 5 })]], ['the lift is stalled', STALL], ['last time was hard', [bench(wk(-1), 160, 8, 9.5, { week: 5 })]], ['nothing logged', []]]) await using(day(L, logs), async (app) => eq((await app.card())[0], LIGHT, what));
-  await using(day((r) => light(r, 6, 0), []), async (app) => eq((await app.card())[0], 'Bench Press is light on purpose this week. Leave it there, even if it feels easy.', 'no load in the plan'));
+  for (const [what, logs] of [['last week was clean', [bench(wk(-1), 160, 8, 7, { week: 5 })]], ['the lift is stalled', STALL], ['last time was hard', [bench(wk(-1), 160, 8, 9.5, { week: 5 })]], ['nothing logged', []]]) await using(day(L, logs), async (app) => eq(await app.card(), [LIGHT, ['Got it']], what));
+  const WEEK = ['This week is light on purpose. Keep it that way, even if it feels easy.', ['Got it']];
+  await using(day((r) => light(r, 6, 0), []), async (app) => eq(await app.card(), WEEK, 'no load in the plan'));
+  await using({ now: at(MON), seed: plan({ edit: (r) => { r.weeks.forEach((w) => { w.push[0].weight = 0; }); light(r, 6, 0); }, seed: Object.assign({}, QUIET, store({ kt_weights: { [BP]: 160 } })) }) }, async (app) => eq(await app.card(), WEEK, 'nor anywhere in it: the working weight is no lighter one'));
+  await using(day((r) => { load(r, 5, 160); light(r, 6, 160); load(r, 7, 160); r.weeks[5].push[0].sets = 2; }, STALL), async (app, p) => {
+    eq(await app.card(), WEEK, 'the same load for fewer sets');
+    eq(await p.evaluate(() => _cardSignals()), 'a lighter (deload) week: its loads are low on purpose, nothing to add or take off', 'what the coach\u2019s morning note is told');
+  });
   await using(day((r) => load(r, 6, 160), [bench(wk(-1), 160, 8, 7, { week: 5 })]), async (app) => eq((await app.card())[0], 'Bench Press was clean last week at 160 lb. Today earns +5 lb \u2014 same reps, same tempo.', 'a working week: as before'));
 });
 
@@ -136,7 +149,7 @@ serial('T12: the review counts what was planned and done, as the wrap beside it 
   await run(Object.assign({ seed: { kt_sessions: [L(2, 'Pull'), L(0, 'Push')], kt_runs: [jog(last(0), 5, '30:00')], kt_sports: [sport(last(2), 'Cycling')] } }, mixed), SHORT, '3 of 4 planned', /3 of them done\./);   // a ride is no yoga
 });
 serial('T13: Sunday\u2019s wrap waits for Sunday\u2019s own session', async () => {
-  const day = (hour, days, logs) => ({ now: at(SUN, hour), seed: plan({ days, seed: store(Object.assign({ kt_last_review_week: 6 }, logs)) }) });
+  const day = (hour, days, logs, edit) => ({ now: at(SUN, hour), seed: plan({ days, edit, seed: store(Object.assign({ kt_last_review_week: 6 }, logs)) }) });
   const LAST = ['Push', 'Rest', 'Pull', 'Rest', 'Rest', 'Rest', 'Legs'], two = [sess(WED, 'Pull', null, { week: 6 }), sess(MON, 'Push', null, { week: 6 })], ran = [jog(SUN, 5, '27:30')];
   const due = async (o) => { let r; await using(o, async (app, p) => { r = await p.evaluate(() => /WRAPPED/.test(document.getElementById('screen').textContent)); }); return r; };
   eq(await due(day(9, LAST, { kt_sessions: two, kt_runs: ran })), false, 'a run is not Sunday\u2019s legs');
@@ -144,6 +157,7 @@ serial('T13: Sunday\u2019s wrap waits for Sunday\u2019s own session', async () =
   eq(await due(day(18, LAST, { kt_sessions: two, kt_runs: ran })), true, 'the evening');
   eq(await due(day(9, undefined, { kt_sessions: two })), true, 'a rest Sunday');
   eq(await due(day(9, LAST.slice(0, 6).concat('Run'), { kt_sessions: two, kt_runs: ran })), true, 'a run Sunday\u2019s run');
+  eq(await due(day(9, LAST.slice(0, 6).concat('Arms'), { kt_sessions: two }, (r) => r.weeks.forEach((w) => { w.arms = []; }))), true, 'a lift day with no lift in it is nothing to wait for');
 });
 
 // ── Loads by the week they are of ────────────────────────────────────────────
@@ -164,6 +178,28 @@ serial('T14: the 10% is named by the weeks it comes off', async () => {
     eq((await benchPlan(p)).slice(10), [160, 95], 'and none does');
   });
 });
+serial('T14: in a lighter week the 10% comes off what the lift stands at, not off a climb it did not follow', async () => {
+  const fix = async (o, name) => { let r; await using(o, async (app, p) => { await slot(p, 'plateau'); await app.btn('Fix it'); r = [(await app.toast())[0].replace(/Undo$/, ''), await p.evaluate((n) => getWeights()[n], name), await benchPlan(p)]; }); return r; };
+  const at160 = (edit) => ({ now: at(MON), seed: plan({ edit, seed: Object.assign({}, QUIET, { kt_last_prog_week: '6' }, store({ kt_sessions: STALL, kt_weights: { [BP]: 160 } })) }) });
+  const UP = [140, 150, 160, 170, 180, 110, 185, 190, 195, 200, 205, 120];
+  let r = await fix(at160((r) => { r.weeks.forEach((w, i) => { w.push[0].weight = UP[i]; }); r.weeks[5].bName = 'DELOAD'; }), BP);
+  eq([r[0], r[1], r[2].slice(4, 8)], ['Bench Press deloaded to 145 lb from next week on', 145, [180, 110, 145, 150]], 'mid-programme');
+  r = await fix(at160((r) => { r.weeks.forEach((w, i) => { w.push[0].weight = UP[i]; }); r.weeks[5].bName = 'BUILD'; r.weeks[5].push[0].weight = 180; }), BP);
+  eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'a working week whose plan has run away from it: 10% off 180 lb was more than it stands at');
+  r = await fix(at160((r) => { r.weeks.forEach((w) => { w.push[0].weight = 0; }); light(r, 6, 0); }), BP);
+  eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'no load in the plan: this week\u2019s changes too');
+  // the app\u2019s own starter plan in its last week, the lift still where week 3 had it
+  await using({ now: at(MON), seed: none(Object.assign({}, QUIET, { kt_last_review_week: '8' })) }, async (app, p) => {
+    const [name, from] = await p.evaluate((days) => {
+      applyStarterRoutine({ goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1 }); _setWeek(8);
+      const W = getCustomRoutine().weeks, n = W[0].push[0].name, w = W[2].push[0].weight, own = getWeights(); own[n] = w; lsSet('kt_weights', own);
+      lsSet('kt_sessions', days.map((d, i) => ({ id: i + 1, date: d, type: 'Push', week: 7 - i, note: '', prs: [], exercises: [{ name: n, isMain: true, sets: 4, reps: Array(4).fill(i === 3 ? 10 : 8), weight: w, weightLog: Array(4).fill(w), rpe: 8 }] })));
+      lsSet('kt_last_prog_week', 8); lsDel('kt_last_plateau_week'); lsSet('kt_round_snooze', todayISO()); render(); return [n, w];
+    }, [wk(-1), wk(-2), wk(-3), wk(-4)]);
+    await slot(p, 'plateau'); await app.btn('Fix it'); const now = await p.evaluate((n) => getWeights()[n], name);
+    assert(now < from && now >= from * 0.85, name + ' came down: ' + from + ' to ' + now);
+  });
+});
 serial('T15: a carry from a lighter week names the week whose load it beats', async () => {
   const day = (now, week, edit, logWeek) => ({ now, seed: plan({ week, monday: week === 7 ? wk(1) : MON, edit, seed: Object.assign({}, { kt_last_weekwrap: '"' + (week === 7 ? MON : wk(-1)) + '"', kt_last_review_week: String(week) }, store({ kt_sessions: [bench(week === 7 ? SUN : MON, 180, 8, 8, { week: 6 })] })) }) });
   const L = (r) => { light(r, 6, 100); load(r, 7, 165); };
@@ -181,6 +217,9 @@ serial('T20: a rest day\u2019s card knows the lift still open, and a day it cann
   });
   await using({ seed: plan({ days: ['Push', 'Rest', 'Sauna', 'Rest', 'Legs', 'Rest', 'Rest'] }) }, async (app) => eq((await app.card())[0], 'I can\u2019t read what today is set to. Choose it above, or train anything below.', 'unreadable'));
 });
+serial('T20: a missed day by its own name, whatever signs are in it', () => using({ now: at(TUE), seed: plan({ edit: (r) => { r.dayNames = { Push: 'Chest <b>& Arms' }; }, seed: store({ kt_sessions: [sess(add(MON, -3), 'Legs', null, { week: 5 })] }) }) }, async (app) => {
+  eq((await app.hero())[2], 'Monday\u2019s chest <b>& arms session wasn\u2019t logged. Do it today, or skip it and stay on plan.', 'as it was typed');
+}));
 serial('T21: with another day still open a skip is not back on plan', () => using({ now: at(WED), seed: plan({ days: ['Push', 'Pull', 'Rest', 'Rest', 'Legs', 'Rest', 'Rest'], seed: store({ kt_sessions: [sess(add(MON, -3), 'Legs', null, { week: 5 })] }) }) }, async (app) => {
   await app.btn('Skip it, stay on plan'); eq([(await app.toast())[0], (await app.hero())[1]], ['Pull skipped', 'Push still open.'], 'one of two');
   await app.btn('Skip it, stay on plan'); eq([(await app.toast())[0], (await app.hero())[1]], ['Push skipped \u2014 back on plan', 'No workout.'], 'both');

@@ -54,6 +54,7 @@ serial('C4: a day of the plan is ticked when it was trained as often as it stand
   const logs = (...a) => store({ kt_sessions: a });
   eq(await tick(plan({ days: PPL2, seed: logs(sess(MON, 'Push')) })), ['PUSH (1 of 2 done):', 'PULL:'], 'once of twice');
   eq(await tick(plan({ days: PPL2, seed: logs(sess(THU, 'Push'), sess(TUE, 'Pull'), sess(MON, 'Push')) })), ['PUSH \u2713:', 'PULL (1 of 2 done):'], 'twice');
+  eq(await tick(plan({ days: PPL2, seed: logs(sess(MON, 'Push'), sess(MON, 'Push')) })), ['PUSH (1 of 2 done):', 'PULL:'], 'two on Monday: Thursday\u2019s is still to do');
   eq(await tick(plan({ seed: logs(sess(MON, 'Push'), sess(add(MON, -2), 'Pull')) })), ['PUSH \u2713:', 'PULL:'], 'once a week, and last week\u2019s does not count');
   eq(await tick(plan({ week: 1, monday: wk(1), seed: logs(sess(WED, 'Push', null, { week: 1 })) })), ['PUSH:', 'PULL:'], 'before the start');
 });
@@ -72,7 +73,7 @@ serial('C5: in week 1 the coach is told nothing of weeks gone by', async () => {
 serial('C6: the coach sends the owner to the stepper that is there', async () => {
   await using({ seed: plan({ seed: store({ kt_sessions: [sess(MON)] }) }) }, async (app, p) => {
     const t = await prompt(p);
-    assert(t.indexOf('They can also change it themselves on the Progress tab, under History: Programme week, \u2212 / + (it shows once something is logged).') > 0 && !/on the Log tab/.test(line(t, /The week counter is/)), 'told: ' + line(t, /The week counter is/).slice(-200));
+    assert(t.indexOf('They can also change it themselves on the Progress tab, under History: Programme week, \u2212 / + (it shows once a workout, run or activity is logged).') > 0 && !/on the Log tab/.test(line(t, /The week counter is/)), 'told: ' + line(t, /The week counter is/).slice(-200));
     await app.tab('progress'); assert(/Programme week/.test(await app.words('#screen')), 'and there it is');
   });
   await using({ seed: none(store({ kt_sessions: [sess(MON)] })) }, async (app, p) => assert(!/change it themselves/.test(await prompt(p)), 'with no programme there is none'));
@@ -105,7 +106,7 @@ serial('C14: the library\u2019s count has the owner\u2019s own exercises', () =>
 
 // ── C9. Where a lift is heading ──────────────────────────────────────────────
 serial('C9: a lift holds only when every working week holds it; else its turn is named too', async () => {
-  const heads = (loads, unit) => (async () => { let r; await using({ seed: plan({ seed: unit ? { kt_unit_w: unit } : {}, edit: (r) => { r.weeks.forEach((w, i) => { w.push[0].weight = loads[Math.max(0, i - 5)]; w.push[0].isMain = true; }); } }) }, async (app, p) => {
+  const heads = (loads, unit, light) => (async () => { let r; await using({ seed: plan({ seed: unit ? { kt_unit_w: unit } : {}, edit: (r) => { r.weeks.forEach((w, i) => { w.push[0].weight = loads[Math.max(0, i - 5)]; w.push[0].isMain = true; }); if (light) r.weeks[light - 1].bName = 'DELOAD'; } }) }, async (app, p) => {
     r = await p.evaluate(() => { const n = getCustomRoutine().weeks[5].push[0].name; openRoutines(); const c = [...document.querySelectorAll('#rt-card-Push .kt-rt-open')].filter((b) => b.dataset.n === n)[0].querySelector('.kt-rt-h'); return [n, c ? c.textContent : '']; });
     const a = line(await prompt(p), /^\s*AHEAD/); assert(a === 'AHEAD ' + r[0] + ': ' + r[1].replace('\u2192 ', 'to '), 'the coach is told the same: ' + a); }); return r[1]; })();
   const D = ' \u00b7 deload wk 12 100 lb';
@@ -113,6 +114,8 @@ serial('C9: a lift holds only when every working week holds it; else its turn is
   eq(await heads([160, 165, 170, 175, 180, 185, 100]), '\u2192 185 lb by wk 11' + D, 'a climb');
   eq(await heads([160, 160, 160, 160, 160, 160, 100]), 'holds through wk 11' + D, 'the same all the way');
   eq(await heads([160, 150, 140, 150, 155, 160, 100]), '\u2192 140 lb by wk 8 \u00b7 160 lb by wk 11' + D, 'down and back');
+  eq(await heads([160, 160, 0, 0, 160, 160, 100]), '\u2192 160 lb by wk 11' + D, 'off for two weeks in between');
+  eq(await heads([160, 160, 100, 160, 160, 160, 100], '', 8), 'holds through wk 11 \u00b7 deload wk 8 100 lb', 'a lighter week in between is no gap');
   eq(await heads([160, 175, 185, 190, 170, 165, 100], 'kg'), '\u2192 86 kg by wk 9 \u00b7 75 kg by wk 11 \u00b7 deload wk 12 45.5 kg', 'in kg');
 });
 
@@ -153,6 +156,21 @@ serial('C12: Restore previous programme shows while there is another one to rest
   await p.click('#toast button'); assert((await app.get('kt_routine_backup')).weeks, 'the copy is still kept'); eq(await there(), [false, false, false], 'taken back');
   await change(); await p.evaluate(() => restoreRoutineBackup()); await yes(p); eq(await there(), [true, true, true], 'restored: the other one waits');
 }));
+const restore = async (p) => { await p.click('#screen .settings-row:has-text("Restore previous programme")'); await yes(p); };
+serial('C12: the same programme on another week is one to go back to', () => using({ seed: plan({ week: 4, edit: (r) => { r.inUseFrom = wk(-3); }, seed: store({ kt_sessions: [sess(MON, 'Push', null, { week: 4 })] }) }) }, async (app, p) => {
+  const there = async () => (await row(p, 'Restore previous programme', 'programme.restore')).map(Boolean), clock = () => p.evaluate(() => [currentWeek, _programmeStarted(), _weekAnchor()]);
+  await p.evaluate(() => startNewProgramme()); await yes(p); await p.evaluate(() => restoreArchivedRoutine(getRoutineArchive()[0].id)); await yes(p);
+  eq([await clock(), await there()], [[1, false, wk(1)], [true, true]], 'brought back from Programme history it begins again');
+  await restore(p); eq([await clock(), await there()], [[4, true, MON], [true, true]], 'one tap: the week it was on');
+  await p.evaluate(() => { _setWeek(1, _nextMonday(todayISO())); render(); }); eq(await there(), [false, false], 'on the week the copy has, there is nothing to change');
+}));
+serial('C12: a working weight alone is one too, until it is what it was', () => using({ seed: plan({ edit: (r) => r.weeks.forEach((w) => { w.push[4].weight = 0; }), seed: Object.assign(store({ kt_weights: { 'Lateral Raise': 15 } }), KEY) }) }, async (app, p) => {
+  const there = async () => (await row(p, 'Restore previous programme', 'programme.restore')).map(Boolean), set = (w) => p.evaluate((w) => { _coachTurnScope = 'turn:' + w; executeCoachTool('set_exercise_weight', { name: getCustomRoutine().weeks[5].push[4].name, weight: w }); _coachTurnScope = null; _routineScope = null; render(); }, w);
+  const name = await p.evaluate(() => getCustomRoutine().weeks[5].push[4].name), now = async () => (await app.get('kt_weights'))[name];
+  eq(name, 'Lateral Raise', 'the demo\u2019s fifth lift'); await set(30); eq([await now(), await there()], [30, [true, true]], 'set by the Coach');
+  await restore(p); eq(await now(), 15, 'and put back');
+  await set(30); await p.evaluate((n) => { const w = getWeights(); w[n] = 40; lsSet('kt_weights', w); render(); }, name); eq(await there(), [false, false], 'moved on since: it would change nothing');
+}));
 
 // ── C13. Building a day ──────────────────────────────────────────────────────
 serial('C13: a day built in the last week goes into that week', async () => {
@@ -175,10 +193,22 @@ serial('C15: Routines speaks of the plan under a starter plan, of the coach unde
       _commitRoutine((cr) => _progCarryLoad(cr, 'push', n[0], 5, 300, { markOwner: true }), { scope: 'routines' });
       _rtResetDay('Push'); const q = [...document.querySelectorAll('.kt-close-sheet')].pop(); o.ask = q.querySelector('.kt-close-sheet-sub').textContent; q.querySelector('[id$="ok"]').click(); o.done = said(); return o;
     }); }).then(() => r); };
-  eq(await read((r) => { r.name = 'Your starter block'; }), { lines: ['Plan: \u2026 lb Use the plan\u2019s', '1 lift of the plan removed \u00b7 Restore'], reset: 'Reset Push to the starter plan', used: '\u2026 back to the starter plan', back: 'Plan lifts restored',
-    ask: 'Your changes to Push from week 6 on go back to the starter plan. Undo stays available for a few seconds.', done: 'Push reset to the starter plan' }, 'a starter plan');
+  eq(await read((r) => { r.name = 'Your starter block'; }), { lines: ['Plan: \u2026 lb Use the plan\u2019s', '1 lift of the plan removed \u00b7 Restore'], reset: 'Reset Push to the plan\u2019s version', used: '\u2026 back to the plan\u2019s version', back: 'Plan lifts restored',
+    ask: 'Your changes to Push from week 6 on go back to the plan\u2019s version. Undo stays available for a few seconds.', done: 'Push reset to the plan\u2019s version' }, 'a starter plan');
   eq(await read(() => {}), { lines: ['Coach: \u2026 lb Use coach\u2019s', '1 coach lift removed \u00b7 Restore'], reset: 'Reset Push to the coach\u2019s version', used: '\u2026 back to the coach\u2019s version', back: 'Coach lifts restored',
     ask: 'Your changes to Push from week 6 on go back to the coach\u2019s version. Undo stays available for a few seconds.', done: 'Push reset to the coach\u2019s version' }, 'the coach\u2019s: as before');
+});
+serial('C15: and so does the coach\u2019s prompt', async () => {
+  const mark = (name) => { let r; return using({ seed: plan({ edit: (r) => { if (name) r.name = name; } }) }, async (app, p) => { await p.evaluate(() => { const n = getCustomRoutine().weeks[5].push[0].name; _commitRoutine((cr) => _progCarryLoad(cr, 'push', n, 5, 300, { markOwner: true }), { scope: 'routines' }); }); r = ((await prompt(p)).match(/\[edited by the user; \S+ \S+/) || [''])[0]; }).then(() => r); };
+  eq([await mark('Your starter block'), await mark()], ['[edited by the user; the plan', '[edited by the user; you had'], 'who had it otherwise');
+});
+
+// ── C10 too. Settings' Routines row ──────────────────────────────────────────
+serial('Settings\u2019 Routines row names no week of a programme that has not begun', async () => {
+  const said = (o) => { let r; return using(o, async (app, p) => { r = (await row(p, 'Routines', 'programme.routines')).map((x) => x[2]); }).then(() => r); };
+  eq(await said({ now: at(THU), seed: plan({ week: 1, monday: wk(1) }) }), ['STARTS MON', 'Starts Mon'], 'before');
+  eq(await said({ now: at(THU), seed: plan({ week: 1 }) }), ['WEEK 1 OF 12', 'Week 1 of 12'], 'begun: as before');
+  eq(await said({ seed: none() }), ['NOT SET', 'Not set'], 'none');
 });
 
 // ── C16. Exchanges ───────────────────────────────────────────────────────────

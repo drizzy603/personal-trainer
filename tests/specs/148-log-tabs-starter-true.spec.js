@@ -91,6 +91,7 @@ serial('Body: the trend is of the last weeks', async () => {
   const JULY = [[add(MON, -150), 190], [add(MON, -155), 192], [add(MON, -160), 193]];
   await using(body([[TUE, 184], [add(MON, -6), 183], [add(MON, -13), 181.5], [add(MON, -20), 180]].concat(JULY)), async (app) => eq(await bodyHero(app), ['184 lb,', 'trending up.', '+1.3 lb a week.', 'not yet'], 'up for three weeks, down since the summer'));
   await using(body([[TUE, 184]].concat(JULY)), async (app) => eq((await bodyHero(app)).slice(0, 2), ['184 lb,', 'on the scale.'], 'one weigh-in in months: no trend'));
+  await using(body([[TUE, 180], [add(TUE, -28), 184], [add(TUE, -56), 188]]), async (app) => eq((await bodyHero(app)).slice(0, 3), ['180 lb,', 'trending down.', '\u22121 lb a week.'], 'once every four weeks'));
 });
 serial('Body: an old weigh-in has its day, and no rate', async () => {
   const JUNE = [['2026-06-17', 178], ['2026-06-10', 180]];
@@ -103,7 +104,7 @@ serial('Body: an old weigh-in has its day, and no rate', async () => {
 const AI = `(function(){ const real = window.fetch; window.fetch = (u, o) => /anthropic/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify(window.__say || {}), { status: window.__status || 200 })) : real(u, o); })();`;
 const answer = (p, status, text) => p.evaluate(([s, t]) => { window.__status = s; window.__say = t === null ? { type: 'error' } : { content: [{ type: 'text', text: t }] }; document.getElementById('toast').textContent = ''; }, [status, text]);
 const REFUSED = 'Your API key was refused. Check it in Settings.', SILENT = 'The AI is not answering. Try again, or fill it in yourself.', NOTHING = 'Nothing found to fill in. Add a duration or a detail.';
-serial('an AI fill says whether it was refused, unanswered or empty', () => using({ init: AI, seed: plan({ seed: Object.assign(TABS('Yoga'), KEY) }) }, async (app, p) => {
+serial('an AI fill says whether it was refused, unanswered or empty', () => using({ init: AI, seed: plan({ seed: Object.assign(TABS('Yoga', 'Cycling'), KEY) }) }, async (app, p) => {
   await app.sub('Yoga'); await p.fill('#spAIDesc', 'an hour of flow');
   const got = [];
   for (const [s, t] of [[401, null], [403, null], [529, null], [200, '{}'], [200, 'null'], [200, '{"duration":"about an hour","date":"last week"}'], [200, '{"duration":60}']]) {
@@ -112,6 +113,15 @@ serial('an AI fill says whether it was refused, unanswered or empty', () => usin
   }
   eq(got, [[REFUSED, true], [REFUSED, true], [SILENT, true], [NOTHING, true], [NOTHING, true], [NOTHING, true], ['Fields filled \u2014 review and log', false]], 'the seven answers');
   eq(await p.evaluate(() => [document.getElementById('spDuration').value, document.getElementById('spDate').value]), ['60', WED], 'the form');
+  // gone before the answer: to another tab, and to another activity's form
+  const CLOSED = ['The form was closed before the AI answered.', true];
+  for (const to of ['Workout', 'Bike']) {
+    await app.sub('Yoga'); await p.fill('#spAIDesc', 'an hour of flow'); await answer(p, 200, '{"duration":60,"notes":"flow"}');
+    await p.evaluate(() => { const f = window.fetch; window.fetch = (u, o) => f(u, o).then((r) => new Promise((go) => { window.__go = () => go(r); })); });
+    await app.btn('Fill fields with AI'); await app.sub(to); await p.evaluate(() => window.__go()); await p.waitForFunction(() => document.getElementById('toast').textContent);
+    eq([await app.toast(), await p.evaluate(() => (document.getElementById('spDuration') || {}).value || '')], [CLOSED, ''], 'gone to ' + to);
+    await p.reload(); await p.waitForSelector('.log-subtab');
+  }
   await p.evaluate(() => { openExLib(); toggleLibAdd(); });
   await p.fill('#exAddName', 'Zercher Squat');
   for (const [s, want] of [[401, REFUSED], [529, SILENT]]) {
@@ -182,15 +192,17 @@ serial('the starter plan with nothing to load: no question about loads and no wo
     for (const t of ['Get stronger', '5 days', 'Not for me', 'Bodyweight']) await pick(p, t);
     const t = await si(app);
     assert(t.indexOf('READY') > 0 && t.indexOf('How long have you trained?') < 0, 'four questions: ' + t.slice(0, 80));
-    assert(t.indexOf('8 weeks \u2014 the sets get harder from week 4.') > 0 && !/loads climb/.test(t), 'the reveal: ' + t.slice(-330));
+    assert(t.indexOf('8 weeks \u2014 the sets get harder from week 4.') > 0 && t.indexOf('Bodyweight-built. Starts easy on purpose.') > 0 && !/loads climb|calibrates/.test(t), 'the reveal: ' + t.slice(-330));
     assert(/Legs BSINGLE-LEG FOCUS/.test(t), 'the second leg day: ' + t);
     await p.click('#starterOverlay button:has-text("Back")'); assert((await si(app)).indexOf('What do you have to lift?') > 0, 'Back: the question before');
     await pick(p, 'Full gym'); assert((await si(app)).indexOf('How long have you trained?') > 0, 'with a gym it is asked');
     await pick(p, 'A year or so'); const f = await si(app); assert(/loads climb from week 4/.test(f) && /Legs BHINGE PATTERN/.test(f), 'and its loads climb: ' + f.slice(-330));
-    plans = [await built(p, { goal: 'muscle', days: 3, runs: 0, equip: 'bw' }), await built(p, { goal: 'lean', days: 3, runs: 0, equip: 'bw' }), await built(p, { goal: 'muscle', days: 3, runs: 0, equip: 'db', exp: 0 })];
+    plans = [await built(p, { goal: 'muscle', days: 3, runs: 0, equip: 'bw' }), await built(p, { goal: 'lean', days: 3, runs: 0, equip: 'bw' }), await built(p, { goal: 'muscle', days: 3, runs: 0, equip: 'db', exp: 0 }), await built(p, { goal: 'strength', days: 3, runs: 0, equip: 'bw' })];
   });
   const note = (r, week) => { let n; return using({ now: at(MON), seed: plan({ week, edit: (x) => { Object.keys(x).forEach((k) => delete x[k]); Object.assign(x, JSON.parse(J(r))); } }) }, async (app) => { n = (await app.hero())[2].replace(/^.*This week: /, ''); }).then(() => n); };
-  eq([await note(plans[0], 4), await note(plans[0], 7)], ['Fewer reps, harder ones. Slow every rep down.', 'Hardest week of the block. Rest long, move sharp.'], 'Today in weeks 4 and 7');
+  eq([await note(plans[0], 4), await note(plans[0], 7)], ['Fewer reps, harder ones. Slow every rep down.', 'Fewer reps, each one clean. Rest long, move sharp.'], 'Today in weeks 4 and 7');
+  eq(await note(plans[3], 7), 'Hardest week of the block. Rest long, move sharp.', 'where week 7 asks for more');
   eq(await note(plans[1], 4), 'Same reps, harder ones. Slow every rep down.', 'where the reps stay');
   eq(await note(plans[2], 4), 'Load climbs each week. Same bar speed, more weight.', 'with dumbbells');
+  eq(await note(plans[2], 7), 'Heaviest week of the block. Rest long, move sharp.', 'and their week 7');
 });
