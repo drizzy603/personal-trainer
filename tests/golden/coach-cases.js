@@ -94,7 +94,9 @@ const TOOLS = [
   ]],
 ];
 
-// The page's wall clock, set before its scripts run: Date starts at CLOCK and keeps running.
+// The page's wall clock, set before its scripts run: Date starts at CLOCK and keeps running. And its line: online whatever
+// this machine's network does, for the chat's header says it (one run whose browser read offline for a moment built four other
+// models); window.__off = true takes the page off line.
 const CLOCK_INIT = `(() => {
   const RealDate = Date, offset = new RealDate(${JSON.stringify(CLOCK)}).getTime() - RealDate.now();
   function FakeDate(...a) {
@@ -106,6 +108,7 @@ const CLOCK_INIT = `(() => {
   FakeDate.now = () => RealDate.now() + offset;
   FakeDate.parse = RealDate.parse; FakeDate.UTC = RealDate.UTC;
   window.Date = FakeDate;
+  Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => !window.__off });
 })();`;
 
 // The cases as ASCII JSON (\u escapes), so half an emoji reaches the page exactly.
