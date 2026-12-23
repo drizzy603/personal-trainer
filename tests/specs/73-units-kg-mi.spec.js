@@ -33,10 +33,14 @@ run('kg + mi: totals, posters, library, runs and sport fields follow the unit se
         lsSet('kt_bw', [{ date: today, weight: 180.2 }, { date: today, weight: 180.1 }]);   // both read 81.7 kg: no line
         r.recapTiny = txt(renderWeekRecap(getSessions(), getRuns()));
         lsDel('kt_last_weekwrap');
+        // the wrap waits for Sunday's own session until the evening: the Push logged today is it
+        const was = localStorage.getItem('kt_routine'), cr = getCustomRoutine();
+        [cr].concat(cr.weeks).forEach((x) => { if (Array.isArray(x.weekPlan)) x.weekPlan[6] = 'Push'; }); lsSet('kt_routine', cr);
         switchTab('log'); switchLogSub('workout');
         promoteTodayItem('weekwrap'); await wait(80);
         const lbl = [...document.querySelectorAll('.kt-statband-lbl')].find(e => /^Volume/.test(e.textContent));
         r.wrap = lbl ? { lbl: lbl.textContent, val: lbl.previousElementSibling.textContent } : null;
+        lsSet('kt_routine', JSON.parse(was));
       } finally { Date.prototype.getDay = realGetDay; }
 
       // ── posters: capture every string drawn ──

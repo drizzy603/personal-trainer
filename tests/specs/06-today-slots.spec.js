@@ -7,7 +7,8 @@ run('slot system packs the Today stack', async () => {
   try {
     const out = await app.page.evaluate(() => {
       lsSet('kt_readiness', { date: todayISO(), score: 64, zone: 'steady', parts: { sleep: 6.1, hrvDelta: -8, rhrDelta: 0 } });
-      lsSet('kt_debrief', { id: 7, date: todayISO(), text: 'Solid session.' });
+      const last = getSessions()[0].id;   // the card stands while the log holds its workout
+      lsSet('kt_debrief', { id: last, date: todayISO(), text: 'Solid session.' });
       // Pin the date-dependent monthly-wrap candidate — it legitimately fires
       // during the first week of any month and would add a third chip.
       lsSet('kt_last_wrap', _wrapMonthKey());
@@ -19,7 +20,7 @@ run('slot system packs the Today stack', async () => {
       promoteTodayItem('debrief');
       const s2 = { banners: q('.kt-resume-banner'), text: banner() };
       lapsePending = null; todayBannerOverride = null;
-      lsSet('kt_debrief_seen', 7); render();
+      lsSet('kt_debrief_seen', last); render();
       const s3 = { chips: q('.kt-util-chip'), banners: q('.kt-resume-banner') };
       // Readiness chip opens the detail sheet (A2 grammar: score + inputs).
       openReadinessSheet();
