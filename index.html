@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-65"/>
+<meta name="build" content="20261223-66"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4397,9 +4397,10 @@ function _blockFact(){
   if(!_programmeStarted()){ f.at='before'; f.day=_weekAnchor(); }
   else if(ri){ f.at=ri.ended ? 'ended' : 'last'; f.day=ri.endISO; }
   else if(currentWeek===1) f.at='first';
-  // A round set to start before this one is through ends it early: its Monday is what comes next.
+  // A round set to start before this one is through ends it early: its Monday is what comes next, while it is ahead (a
+  // workout under way holds a round back past it).
   var nx=(f.at==='first' || f.at==='mid') && _nextRoundSet();
-  if(nx && nx.startsOn<addDays(_weekAnchor(), 7*(total-currentWeek+1))) f.next=nx.startsOn;
+  if(nx && nx.startsOn>todayISO() && nx.startsOn<addDays(_weekAnchor(), 7*(total-currentWeek+1))) f.next=nx.startsOn;
   return f;
 }
 function _blockWords(f){
@@ -4472,15 +4473,20 @@ function calcTrainingDayStreak(){
 // Otherwise the programme answers for its own weeks, and before a round's week 1 the same
 // programme's earlier weeks do; the days between building a programme and its first Monday
 // are 2 ("Nothing is due before then"), a later round's too when it starts on a Monday still ahead (put
-// back from Programme History, or begun on a Sunday): those after the last day written down, as every
-// day lived before it was written when it came in; anything earlier had no plan, so every day counts.
+// back from Programme History, or begun on a Sunday): those after the last day written down, where the
+// freeze that brought it in had written every day before (28 in a row: _seedStreakDays writes single
+// days, and a rest Sunday after one counted); anything earlier had no plan, so every day counts.
 // Judged by week 1, a rest before the start, round 2's first Monday and a new programme each
 // wiped the streak.
 function _streakDueFn(){
   var lived=lsGet('kt_streak_days')||{}, cr=getCustomRoutine();
   if(!cr) return function(iso){ return lived[iso]!=null ? +lived[iso] : 1; };
   var total=cr.weeks.length, cyc=parseInt(cr.cycle,10)||1, start=_mondayKeyOf(_roundStartISO()), gap=addDays(start,-6);
-  if(cyc>1){ var kept=Object.keys(lived).filter(function(d){ return d<start; }).sort().pop(); gap=kept && kept>=addDays(start,-7) ? addDays(kept,1) : start; }
+  if(cyc>1){
+    var kept=addDays(start,-1), back=0; while(back++<6 && lived[kept]==null) kept=addDays(kept,-1);
+    for(var run=0; run<28 && lived[addDays(kept,-run)]!=null; run++);
+    gap=run===28 ? addDays(kept,1) : start;
+  }
   return function(iso){
     if(lived[iso]!=null) return +lived[iso];
     var wk;
@@ -5004,7 +5010,7 @@ function _undoLastRestore(){
     body:'Brings back '+_plural(sess,'session')+' and '+_plural(runs,'run')+' from '+fmtDate(_ymdLocal(new Date(snap.at)))+', replacing what the restore put here.',
     confirmLabel:'Undo restore', confirmStyle:'var(--accent)',
     // The copy goes only once it is back: an undo that ran out of space used to delete it anyway.
-    onConfirm:function(){ if(_applyImportedData(snap.data, {undo:true})===true){ try{ localStorage.removeItem('kt_pre_restore'); }catch(e){} render(); } }});
+    onConfirm:function(){ if(_applyImportedData(snap.data, {undo:true, at:snap.at})===true){ try{ localStorage.removeItem('kt_pre_restore'); }catch(e){} render(); } }});
 }
 // The undo copy lives the week Settings offers it. It used to stay for good (a full copy of the
 // replaced data, about half of the storage) and saves failed near the quota while it sat there.
@@ -5149,14 +5155,15 @@ function checkMilestones(opts){
   return fresh;
 }
 // Milestones whose date stamp is today — they gild the surfaces where their
-// numbers already live (C1·B) for the rest of the day, then stand down.
+// numbers already live (C1·B) for the rest of the day, then stand down; a log
+// taken back takes its milestone along.
 function _milestonesToday(){
   var earned = getMilestones();
   if(!earned) return [];
   var out = [];
   MILESTONE_DEFS.forEach(function(def){
     def.steps.forEach(function(step){
-      if(earned[def.k+'-'+step]===todayISO()) out.push({k:def.k, step:step, label:def.label(step)});
+      if(earned[def.k+'-'+step]===todayISO() && def.value()>=step) out.push({k:def.k, step:step, label:def.label(step)});
     });
   });
   return out;
@@ -5239,13 +5246,17 @@ function _importText(text){
   var sess = (data.kt_sessions || []).length;
   var runs = (data.kt_runs || []).length;
   var m = data._manifest && typeof data._manifest==='object' ? data._manifest : null;
-  // The local day, like the file's name (the UTC day said "Oct 4" for a Saturday evening backup).
-  var exS = m && m.exportedAt ? String(m.exportedAt) : '', exAt = exS.length > 10 ? new Date(exS) : null;
-  var origin = exS ? ' Exported '+fmtDate(exAt && !isNaN(exAt.getTime()) ? _ymdLocal(exAt) : exS.slice(0,10))+(m.build?' · build '+m.build:'')+'.' : '';
+  var exDay = _exportDay(m), origin = exDay ? ' Exported '+fmtDate(exDay)+(m.build?' · build '+m.build:'')+'.' : '';
   _ktConfirm({title:'Restore this backup?',
     body:sess+' sessions and '+runs+' runs will replace the data currently on this phone.'+origin+' You can undo this from Settings for 7 days.',
     confirmLabel:'Restore', confirmStyle:'var(--accent)',
     onConfirm:function(){ _applyImportedData(data); }});
+}
+// The day a backup was made, '' when it does not say: the local day, like the file's name (the UTC day said "Oct 4" for a
+// Saturday evening backup).
+function _exportDay(m){
+  var s=m && m.exportedAt ? String(m.exportedAt) : '', t=s.length>10 ? new Date(s) : null;
+  return t && !isNaN(t.getTime()) ? _ymdLocal(t) : s.slice(0,10);
 }
 // Keys whose value must be an Array / a plain object — a corrupt or
 // hand-edited backup used to be applied verbatim and brick every render
@@ -5376,6 +5387,9 @@ function _applyImportedData(data, opts) {
   invalidateCoachCard();
   loadCoachHistory();
   _unitsPutIn({backup:true});   // in lb, the file's programme and its restore point onto lb plates
+  // A round these data have set and that is due by now: its days since they were last used are its own, whatever the app
+  // showed on them.
+  var _set=_nextRoundSet(); if(_set && _set.startsOn<=todayISO()) _nrNoteShut(_set, opts.undo ? _ymdLocal(new Date(opts.at||0)) : _exportDay(data._manifest));
   var importedTheme = localStorage.getItem('kt_theme');
   applyTheme(THEMES[importedTheme]?importedTheme:'heavyweight');
   render();
@@ -6140,7 +6154,7 @@ function _streakChip(){
   // never the unrelated week count — and a day streak earned on runs or
   // sports alone still gilds even when no gym-week streak exists.
   var goldMs=null, s=calcStreakDays();
-  _milestonesToday().forEach(function(m){ if(m.k==='streak' && s>=m.step) goldMs=m; });   // a log taken back takes it along
+  _milestonesToday().forEach(function(m){ if(m.k==='streak') goldMs=m; });
   if(goldMs){
     return '<span class="kt-streak-chip" style="border-color:color-mix(in srgb,var(--yellow) 45%,transparent);">'+
       '<span class="lbl'+_m10Once('chip-streak-'+goldMs.step)+'" style="color:var(--earned-ink);">◆ '+s+'-DAY STREAK</span></span>';
@@ -6424,18 +6438,18 @@ function _programmeStarted(){ return todayISO() >= _weekAnchor(); }
 // was filed as round 2's week 1. Held then, the week clock moves as it would have.
 // _nrThen: what waits for a held round to start (_roundAfterWorkout).
 var _nrDrainWait=null, _nrHeld=false, _nrThen=[];
-function _nrHold(p){ _nrHeld=true; _nrKeepDays(p, _nrPreviewTrained(p, false)); }
 function _applyNextRoundAfterDrain(){
   var p=_nextRoundSet(); if(!p || todayISO()<p.startsOn) return;
+  _nrNoteShut(p);
   // Never under a workout under way (_roundWaitsForWorkout): its sets are not saved yet.
-  if(_roundWaitsForWorkout()){ _nrHold(p); return; }
+  if(_roundWaitsForWorkout()){ _nrHeld=true; return; }
   _nrHeld=false;
   var TWch=_plug('TrovoWatch');
   if(!TWch || !TWch.getPendingSessions){ _applyNextRound(false); return; }
   if(_nrDrainWait) return;
   var done=false, go=function(){
     if(done) return; done=true; clearTimeout(_nrDrainWait); _nrDrainWait=null;
-    if(_roundWaitsForWorkout()) _nrHold(p);
+    if(_roundWaitsForWorkout()) _nrHeld=true;
     else if(!_applyNextRound(false)){ _nrFlush(); return; }
     autoAdvanceWeek(); render(); _nrFlush();
   };
@@ -8410,7 +8424,8 @@ function openLocalWeekReview(){
   var vol=0; sessions.forEach(function(s){ vol+=calcVolume(s.exercises||[]); });
   var prs=_recordsIn(lw.mon, addDays(lw.mon,6)).map(_recordTxt);
   var pl=_plateauLifts().slice(0,2), pg=_progressionLifts();
-  var verdict = lw.days>=planned ? 'Every planned day done. Keep the loads honest and let the programme add weight.'
+  var verdict = !planned ? 'Nothing was planned last week. What you did still counts.'
+    : lw.days>=planned ? 'Every planned day done. Keep the loads honest and let the programme add weight.'
     : lw.days>=Math.max(1,planned-1) ? 'One short of the plan. Pick up where the week left off — no doubling up.'
     : 'A light week. Restart with the next session as written; do not chase what was missed.';
   var rows=[['DONE', lw.days>planned ? _plural(lw.days,'day')+', '+planned+' planned' : lw.days+' of '+planned+' planned'], ['LIFT VOLUME', Math.round(wDisp(vol)).toLocaleString()+' '+_uW()]];
@@ -13914,7 +13929,7 @@ function _nextRoundSet(){
   var cr=p.afterEnd ? getCustomRoutine() : null, total=(cr && Array.isArray(cr.weeks)) ? cr.weeks.length : 0;
   if(total){
     var end=currentWeek>=total ? addDays(localStorage.getItem('kt_final_since')||_weekAnchor(), 7) : addDays(_weekAnchor(), 7*(total-currentWeek+1));
-    if(end>p.startsOn) return {startsOn:end, at:p.at, afterEnd:true};
+    if(end>p.startsOn) return {startsOn:end, at:p.at, afterEnd:true, shut:p.shut};
   }
   return p;
 }
@@ -13991,19 +14006,32 @@ function _nrPreviewTrained(p, now){
 }
 function _nrLate(p, pv){ return p.startsOn<_mostRecentMonday() && !(pv && addDays(p.startsOn,7)===_mostRecentMonday()); }
 // A set round's Monday and the days since are its own for the streak where the app was shut: the evening before had read
-// them on it already (_trainingDueOn), the swap writes them down as the round before had them, and a rest Monday ended the
-// streak. A day the app was open on (_awayFrom, _visitFrom), or a round set only after it, keeps what the page said there.
-// A training day of the round before that is none in this one asks nothing and still counts a log (2), put in before the
-// swap or after it. Written while a workout holds the round back too: a lock and a return under that workout moved
-// _awayFrom past those days, and the swap then wrote a missed Monday.
-function _nrKeepDays(p, pv){
-  if(!(String(p.at||'')<p.startsOn) || _nrLate(p, pv)) return;
-  var was=_streakDueFn(), lived=lsGet('kt_streak_days'), n=0;
-  if(!lived || typeof lived!=='object' || Array.isArray(lived)) lived={};
-  var seen=_awayFrom>0 ? _ymdLocal(new Date(_awayFrom)) : '', here=_ymdLocal(new Date(_visitFrom));
-  for(var d=p.startsOn; d<here; d=addDays(d,1)) if(d>seen && lived[d]==null){ lived[d]=_trainingDueOn(d) ? 1 : (was(d) ? 2 : 0); n++; }
-  if(n) lsSet('kt_streak_days', lived);
+// them on it already (_trainingDueOn). A day the app was open on (_awayFrom, _visitFrom), or one before the round was set
+// (at), keeps what the page said there. The days the two rounds read differently are noted on the round (shut) as soon as
+// it is due, before a workout or the watch's queue makes it wait (a lock meanwhile moves _awayFrom past them), and the swap
+// writes them (_nrOwnDays): 1 a training day of the new round, 2 one of the round before that is none in this. Until then
+// they ask nothing and a log counts (2), whether the round then comes in, is called off or gives way to another. Not once
+// its start week has gone: a round that starts late leaves that week to the round before. used: the day these data were
+// last used, for data put back (a backup, Undo last restore).
+function _nrNoteShut(p, used){
+  var was=_streakDueFn(), lived=_plainObj(lsGet('kt_streak_days')), shut=_plainObj(p.shut), n=0, open=p.startsOn>=_mostRecentMonday();
+  var here=used!=null ? todayISO() : _ymdLocal(new Date(_visitFrom)), end=addDays(p.startsOn,14), at=String(p.at||'');
+  var seen=used!=null ? used : _awayFrom>0 ? _ymdLocal(new Date(_awayFrom)) : ''; if(at>seen) seen=at;
+  for(var d=p.startsOn; d<here && d<end; d=addDays(d,1)){
+    if(d<=seen || shut[d]!=null) continue;
+    var due=_trainingDueOn(d); if(due===(was(d)===1)) continue;
+    shut[d]=due ? 1 : 2; if(open) lived[d]=2; n++;
+  }
+  if(!n) return;
+  if(open) lsSet('kt_streak_days', lived);
+  var set=_plainObj(lsGet('kt_routine_next')); set.shut=shut; lsSet('kt_routine_next', set);
 }
+function _nrOwnDays(p){
+  var shut=_plainObj(p.shut), days=Object.keys(shut).filter(function(d){ return d>=p.startsOn; }); if(!days.length) return;
+  var lived=_plainObj(lsGet('kt_streak_days')); days.forEach(function(d){ lived[d]=shut[d]; }); lsSet('kt_streak_days', lived);
+}
+// A copy of a stored map, {} for anything else.
+function _plainObj(o){ return (o && typeof o==='object' && !Array.isArray(o)) ? Object.assign({}, o) : {}; }
 // Swaps the set round in on its start morning (autoAdvanceWeek), or now.
 function _applyNextRound(now){
   var p=_nextRoundSet(); if(!p) return null;
@@ -14021,7 +14049,6 @@ function _applyNextRound(now){
   // was the round's week 1 as the wrist showed it: opened in the week after, the round goes on
   // from its Monday (week 2 now); opened later, it starts this week and those sessions stay week 1.
   var late=!now && _nrLate(p, pv);
-  if(!now) _nrKeepDays(p, pv);
   // Logs from before this moment are the previous round's (_roundTest); on its own clock, the round
   // began at its Monday's midnight, so a wrist session trained on its days counts, drained before or after.
   nb.routine.startedAt=(pv && !late) ? new Date(p.startsOn+'T00:00:00').getTime() : Date.now();
@@ -14031,6 +14058,7 @@ function _applyNextRound(now){
   if(!archiveCurrentRoutine()) return null;
   if(!setCustomRoutine(nb.routine)){ lsSet('kt_routine_archive', prevArr); return null; }   // storage full: this round stays, and the next stays set
   _routineReplaced(cr, 'round:'+nb.routine.cycle);
+  if(!now && !late) _nrOwnDays(p);   // over what the freeze above, or one while it waited, wrote
   lsDel('kt_routine_next');
   var start=(now||late) ? (_nrCanToday() ? _mostRecentMonday() : _nextMonday(addDays(todayISO(),1))) : p.startsOn;
   _setWeek(1, start);
@@ -16895,7 +16923,7 @@ function renderBodyEditorial(){
       if(_rateD>0) bits.push((trendH>0?'+':'−')+_rateD+' '+_uW()+' a week');   // never "−0 kg a week"
     }
     if(goalH>0){
-      var toGoal=wDispBW(Math.round(Math.abs(goalH-bws[0].weight)*10)/10);   // converted first: 0.1 lb is 0 kg, 'at your goal'
+      var toGoal=Math.round(Math.abs(wDispBW(goalH)-wDispBW(bws[0].weight))*10)/10;   // between the two as the band shows them
       bits.push(toGoal>0 ? toGoal+' '+_uW()+' to goal' : 'at your goal');
     }
     heroBody = bits.length
@@ -16939,7 +16967,7 @@ function renderBodySection(){
   if(bwGoal>0 && bws.length){
     var cutting=bwGoal<startW, total=Math.abs(bwGoal-startW);
     var covered=cutting?Math.max(0,startW-currentW):Math.max(0,currentW-startW);
-    var met=total>0 && (cutting ? wDispBW(currentW)<=wDispBW(bwGoal) : wDispBW(currentW)>=wDispBW(bwGoal));   // as Now and Goal read
+    var nowD=wDispBW(currentW), goalD=wDispBW(bwGoal), met=nowD===goalD || (total>0 && (cutting ? nowD<goalD : nowD>goalD));   // as Now and Goal read
     var pct=met?100:total>0?Math.min(99,Math.round(covered/total*100)):0;
     goalSection='<div class="kt-statband" style="margin-top:14px;margin-bottom:10px;">'+
       '<div><div class="kt-statband-val" style="font-size:19px;color:var(--muted);">'+wDispBW(startW)+'</div><div class="kt-statband-lbl">Start</div></div>'+
@@ -17172,40 +17200,37 @@ function _liftTops(is, n){
 // The record of a lift under all its names, lb (0: none): the goals' best, as the Records card has it.
 function _liftRecord(is){ return _prLedger().names.reduce(function(m, n){ return is(n) ? Math.max(m, _prHead(n).w) : m; }, 0); }
 function _epley(w, r){ r=Math.min(r||0,10); return r>0 ? w*(1+r/30) : w; }
-// An estimated one-rep max as shown, whole: rounded once from the lb it is kept in (45 kg for 5 is 52, and read 53).
-function _rmDisp(lb){ return Math.round(_uW()==='kg' ? lb/LB_PER_KG : lb); }
+// An estimated one-rep max as shown, whole, rounded once from the load as it was typed (the points' rm): in kg a load is
+// kept to a tenth of a lb, and 75 kg for 5, 87.5, came out as 87. To a thousandth first: a half can sum up to .49999.
+function _rmDisp(lb){ return Math.round(Math.round((_uW()==='kg' ? lb/LB_PER_KG : lb)*1000)/1000); }
+function _asTyped(lb){ if(_uW()!=='kg') return lb; var kg=Math.round(lb/LB_PER_KG*4)/4*LB_PER_KG; return Math.abs(kg-lb)<0.051 ? kg : lb; }
 // Every render of Today and Progress recomputed this from scratch — a full
 // sessions x exercises x sets Epley scan (the proactive-banner predicates
 // call it even on the no-plateau happy path). Memoized on the log version.
-var _e1rmMemo=null, _e1rmMemoV=-1;
+// A point: {date, e1rm: lb to a tenth, for the trends and the coach, rm: unrounded, for _rmDisp, t}.
+var _e1rmMemo=null, _e1rmMemoV='';
 function _e1rmSeries(){
-  if(_e1rmMemo && _e1rmMemoV===_logsVersion) return _e1rmMemo;
+  var v=_logsVersion+_uW(); if(_e1rmMemo && _e1rmMemoV===v) return _e1rmMemo;
   var out={};
   var sessions=getSessions();
   for(var i=sessions.length-1;i>=0;i--){          // stored newest-first
     var s=sessions[i], top={}; if(!s || !s.exercises || !s.date) continue;
     s.exercises.forEach(function(ex){
       if(!ex || !ex.name) return;
-      var best=top[ex.name]||0;                    // a top set and its back-offs may be two entries: one workout, its best set
+      var best=top[ex.name]||{e:0, rm:0};          // a top set and its back-offs may be two entries: one workout, its best set
+      var set=function(w,r){ if(w>0&&r>0){ best.e=Math.max(best.e,_epley(w,r)); best.rm=Math.max(best.rm,_epley(_asTyped(w),r)); } };
       if(Array.isArray(ex.sets)){                  // legacy nested shape
-        ex.sets.forEach(function(st){
-          var w=_effLoad(ex.name, st&&st.weight), r=parseInt(st&&st.reps)||0;
-          if(w>0&&r>0) best=Math.max(best,_epley(w,r));
-        });
+        ex.sets.forEach(function(st){ set(_effLoad(ex.name, st&&st.weight), parseInt(st&&st.reps)||0); });
       } else {
         var reps=Array.isArray(ex.reps)?ex.reps:[ex.reps];
         var wl=(Array.isArray(ex.weightLog)&&ex.weightLog.length)?ex.weightLog:null;
-        for(var k=0;k<reps.length;k++){
-          var w2=_effLoad(ex.name, wl?wl[k]:ex.weight);
-          var r2=parseInt(reps[k])||0;
-          if(w2>0&&r2>0) best=Math.max(best,_epley(w2,r2));
-        }
+        for(var k=0;k<reps.length;k++) set(_effLoad(ex.name, wl?wl[k]:ex.weight), parseInt(reps[k])||0);
       }
-      if(best>0) top[ex.name]=best;
+      if(best.e>0) top[ex.name]=best;
     });
-    Object.keys(top).forEach(function(n){ (out[n]=out[n]||[]).push({date:s.date, e1rm:Math.round(top[n]*10)/10, t:_cmpT(s)}); });
+    Object.keys(top).forEach(function(n){ (out[n]=out[n]||[]).push({date:s.date, e1rm:Math.round(top[n].e*10)/10, rm:top[n].rm, t:_cmpT(s)}); });
   }
-  _e1rmMemo=out; _e1rmMemoV=_logsVersion;
+  _e1rmMemo=out; _e1rmMemoV=v;
   return out;
 }
 // Lifts still being trained whose e1RM peak is 21+ days old.
@@ -17268,7 +17293,7 @@ function _liftChange(pts){
   return null;
 }
 // Its last 30 points in the unit on screen, whole as the row's figure.
-function _liftCurve(pts){ return pts.slice(-30).map(function(p){ return {date:p.date, val:_rmDisp(p.e1rm)}; }); }
+function _liftCurve(pts){ return pts.slice(-30).map(function(p){ return {date:p.date, val:_rmDisp(p.rm)}; }); }
 function renderStrengthTrends(extraHTML){
   var series=_e1rmSeries();
   var names=Object.keys(series).filter(function(n){ return series[n].length>=3; })
@@ -17276,7 +17301,7 @@ function renderStrengthTrends(extraHTML){
   if(!names.length) return '';
   var plateaus={}; _plateauLifts().forEach(function(p){ plateaus[p.name]=p; });
   var rows=names.map(function(n){
-    var pts=series[n], cur=pts[pts.length-1].e1rm;
+    var pts=series[n], cur=pts[pts.length-1].rm;
     var ch=_liftChange(pts), delta=ch?ch.delta:0;
     var deltaStr=delta>0?'<span style="color:var(--green);">↑'+delta+'</span>'
       :delta<0?'<span style="color:var(--red);">↓'+Math.abs(delta)+'</span>'
@@ -17675,7 +17700,7 @@ function renderProgress() {
   // loop disagreed with the Strength card by 10-20 lb for any ascending or
   // top-set session and skipped legacy nested-shape sessions entirely.
   var _rmSer=_e1rmSeries();
-  function _bestRMBy(pred){ var b=0; Object.keys(_rmSer).forEach(function(nm){ if(!pred(nm)) return; (_rmSer[nm]||[]).forEach(function(pt){ if(pt.e1rm>b) b=pt.e1rm; }); }); return b; }
+  function _bestRMBy(pred){ var b=0; Object.keys(_rmSer).forEach(function(nm){ if(!pred(nm)) return; (_rmSer[nm]||[]).forEach(function(pt){ if(pt.rm>b) b=pt.rm; }); }); return b; }
   var bestBenchRM=_bestRMBy(_isBenchLift), bestSquatRM=_bestRMBy(_isSquatLift);
   var rmSection=(bestBenchRM||bestSquatRM)?
     '<div class="chart-card"><div class="chart-head"><div><div class="chart-lbl">Est. 1RM (Epley formula)</div></div></div>'+
@@ -25759,7 +25784,7 @@ function _advanceWeekCheckLapse(){
   } else if(away>=10 && currentWeek>from && hasCustomRoutine()){
     lapsePending={from:from, to:currentWeek, days:away};
   }
-  _stampVisit();
+  if(document.visibilityState!=='hidden') _stampVisit();   // a start in the background is no visit: Monday's read as a day the app was open on
 }
 function _stampVisit(){ try{ localStorage.setItem('kt_last_open', String(Date.now())); }catch(e){} delete _lsCache.kt_last_open; }
 _advanceWeekCheckLapse();
@@ -26387,17 +26412,18 @@ function toggleDailyReminder(done){
 // What the reminders were last set for: they reach further than the widget's seven days, and a round set for next Monday
 // changes only them.
 var _remindedFor='';
+function _remindDays(){ return hasCustomRoutine() ? _nativeSummaryDays(REMINDER_DAYS) : []; }   // with no programme none: those of a programme that was reset stayed for four weeks
 function _remindSig(days){ return JSON.stringify([_reminderHour(), days.map(function(d){ return [d.date, d.type, d.label, d.lifts, !!d.isRest, !!d.done]; })]); }
-function _remindersStale(){ return localStorage.getItem('kt_notif_daily')==='1' && hasCustomRoutine() && !!_plug('LocalNotifications') && _remindSig(_nativeSummaryDays(REMINDER_DAYS))!==_remindedFor; }
+function _remindersStale(){ return localStorage.getItem('kt_notif_daily')==='1' && !!_plug('LocalNotifications') && _remindSig(_remindDays())!==_remindedFor; }
 function _syncReminders(){
   var LN = _plug('LocalNotifications'); if(!LN) return;
   // Never touch the notification center while reminders are off — on a fresh
   // install even cancel() surfaces the iOS permission prompt, so first-run
   // users saw an unexplained notifications dialog seconds after boot.
-  if(localStorage.getItem('kt_notif_daily')!=='1' || !hasCustomRoutine()) return;
+  if(localStorage.getItem('kt_notif_daily')!=='1') return;
   var ids=[]; for(var i=0;i<REMINDER_DAYS;i++) ids.push({id:9101+i});
   LN.cancel({notifications:ids}).catch(function(){});
-  var days=_nativeSummaryDays(REMINDER_DAYS), toSched=[], hour=_fmtHour(_reminderHour());
+  var days=_remindDays(), toSched=[], hour=_fmtHour(_reminderHour());
   _remindedFor=_remindSig(days);
   for(var j=0;j<days.length;j++){
     var d=days[j];

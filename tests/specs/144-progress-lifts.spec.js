@@ -377,14 +377,18 @@ serial('L10: a lift listed twice in one workout is one point of its strength, it
     await app.progress(); eq(await app.lift(BP), null, 'one workout draws no curve');
   });
 });
-serial('L10: an estimate is rounded once: 45 kg for 5 is 52 kg wherever it stands', () => using(base({ seed: { kt_unit_w: 'kg', kt_sessions: newest([push(-15, 99.2, 5), push(-8, 99.2, 5), push(-1, 99.2, 5)]) } }), {}, async (app, p) => {
-  await app.progress();
-  eq((await app.lift(BP))[0], '52 kg', 'the Strength row');
-  eq(await p.$$eval('#screen .stat', (a) => a.map((e) => e.querySelector('.stat-lbl').textContent + ' ' + e.querySelector('.stat-val').textContent)), ['Bench 52'], 'the Est. 1RM card');
-  await p.click('#screen [data-n="' + BP + '"]');
-  await p.$$eval('#screen [data-n="' + BP + '"] + div circle[onclick]', (a) => a[a.length - 1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  assert(/· 52$/.test(await app.toast()), 'the curve: ' + await app.toast());
-}));
+// Typed in kg, a load is kept to a tenth of a lb (45 kg as 99.2): 45 for 5 is 52.5 and 75 for 5 is 87.5, halves that go up.
+// In lb a body weight of 151.1 for 10 is 201.47.
+serial('L10: an estimate is rounded once, from the load as it was typed, wherever it stands', async () => {
+  for (const [unit, lb, reps, want, squat, sq] of [['kg', 99.2, 5, 53, 165.3, 88], ['kg', 165.3, 5, 88, 99.2, 53], ['kg', 159.8, 4, 82, 220.5, 113], ['lb', 151.1, 10, 201, 187.5, 250]]) await using(base({ seed: Object.assign({ kt_sessions: newest([-15, -8, -1].map((n) => work(day(n), 'Push', { [BP]: [[lb, reps]], [SQ]: [[squat, reps]] }))) }, unit === 'kg' ? { kt_unit_w: 'kg' } : {}) }), {}, async (app, p) => {
+    await app.progress();
+    eq([(await app.lift(BP))[0], (await app.lift(SQ))[0]], [want + ' ' + unit, sq + ' ' + unit], 'the Strength rows');
+    eq(await p.$$eval('#screen .stat', (a) => a.map((e) => e.querySelector('.stat-lbl').textContent + ' ' + e.querySelector('.stat-val').textContent)), ['Bench ' + want, 'Squat ' + sq], 'the Est. 1RM card');
+    await p.click('#screen [data-n="' + BP + '"]');
+    await p.$$eval('#screen [data-n="' + BP + '"] + div circle[onclick]', (a) => a[a.length - 1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    assert(new RegExp('· ' + want + '$').test(await app.toast()), 'the curve: ' + await app.toast());
+  });
+});
 serial('L10: a chart\u2019s change is the difference of the two figures it stands between', async () => {
   for (const [a, b, want] of [[135, 165.3, ['75kg', '↑ +14 kg total']], [159.8, 160, ['72.5kg', 'flat over the window']], [160, 135, ['61kg', '↓ −11.5 kg total']]]) {
     await using(base({ seed: { kt_unit_w: 'kg', kt_sessions: newest([push(-8, a, 5), push(-1, b, 5)]) } }), {}, async (app, p) => {
