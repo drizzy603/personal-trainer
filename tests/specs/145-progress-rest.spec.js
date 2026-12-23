@@ -1,4 +1,4 @@
-// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R8, R9, R10). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R8, R9, R10, R11). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
@@ -10,6 +10,7 @@
 // - R8: the calendar moves on with the month, unless the owner has paged to another.
 // - R9: the empty page promises what comes, and when; the empty Sports card names the button.
 // - R10: the 5k goal is a time; no goal set, none shown.
+// - R11: a tie is no loss.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
 const { boot, assert, run, SEED } = require('../lib/harness');
@@ -267,4 +268,15 @@ serial('R10: the 5k goal is a time, and shows none that was not set', () => usin
 serial('R10: the same time in miles, and over an hour', () => using({ seed: plan({ seed: store({ kt_unit_d: 'mi', kt_5k_goal: 3660, kt_runs: [jog(TUE, 5, '1:02:00')] }) }) }, async (app) => {
   await app.tab('progress');
   eq(await app.goal('5k Time'), ['1:02:00 / 1:01:00', '98%', '61'], 'a slow 5k');
+}));
+
+// ── R11. Ties ────────────────────────────────────────────────────────────────
+serial('R11: a tie is neither a win nor a loss', () => using({ seed: plan({ seed: store({ kt_sports: [
+  sport(WED, 'Tennis', { setsWon: 2, setsLost: 1 }), sport(TUE, 'Tennis', { setsWon: 1, setsLost: 1 }), sport(MON, 'Tennis', { setsWon: 0, setsLost: 2 }), sport(wk(-1), 'Tennis', { setsWon: 2 }),
+  sport(WED, 'Pickleball', { setsWon: 1, setsLost: 1 }),
+  sport(WED, 'Basketball', { result: 'Win' }), sport(TUE, 'Basketball', { result: 'Draw' }), sport(MON, 'Basketball', { result: 'Practice' }), sport(wk(-1), 'Basketball', { result: 'Loss' })] }) }) }, async (app) => {
+  await app.tab('progress'); await app.seg('Sports');
+  assert(/2Wwins1Llosses67%win rate/.test(await app.card('Tennis')), 'three of the four were decided: ' + await app.card('Tennis'));
+  assert(/1Wwins1Llosses50%win rate/.test(await app.card('Basketball')), 'a win, a loss, a draw and a practice: ' + await app.card('Basketball'));
+  assert(/0Wwins0Llosses—win rate/.test(await app.card('Pickleball')), 'only a tie: ' + await app.card('Pickleball'));
 }));
