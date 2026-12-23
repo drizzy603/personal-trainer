@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-8"/>
+<meta name="build" content="20261223-20"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17162,6 +17162,19 @@ function _forecastLift(pts){
   if(d.getTime()<Date.now()) return null;
   return {target:target, date:d.toLocaleDateString([],{month:'short',day:'numeric'})};
 }
+// A lift's estimated 1RM now beside the newest one 28 to 56 days before it, as shown; null when
+// nothing was logged there (a point months old, or of last week, is no "4w").
+function _liftChange(pts){
+  var last=pts[pts.length-1], from=addDays(last.date,-56), to=addDays(last.date,-28);
+  for(var i=pts.length-2;i>=0;i--){
+    if(pts[i].date>to) continue;
+    if(pts[i].date<from) return null;
+    return {from:pts[i], to:last, delta:Math.round((wDisp(last.e1rm)-wDisp(pts[i].e1rm))*10)/10, span:'4w'};
+  }
+  return null;
+}
+// Its last 30 points in the unit on screen, whole as the row's figure.
+function _liftCurve(pts){ return pts.slice(-30).map(function(p){ return {date:p.date, val:Math.round(wDisp(p.e1rm))}; }); }
 function renderStrengthTrends(extraHTML){
   var series=_e1rmSeries();
   var names=Object.keys(series).filter(function(n){ return series[n].length>=3; })
@@ -17170,14 +17183,7 @@ function renderStrengthTrends(extraHTML){
   var plateaus={}; _plateauLifts().forEach(function(p){ plateaus[p.name]=p; });
   var rows=names.map(function(n){
     var pts=series[n], cur=pts[pts.length-1].e1rm;
-    var cutoff=Date.now()-28*86400000, base=pts[0].e1rm, hasBase=false;
-    for(var i=pts.length-1;i>=0;i--){
-      if(new Date(pts[i].date+'T00:00:00').getTime() < cutoff){ base=pts[i].e1rm; hasBase=true; break; }
-    }
-    // No point older than four weeks: the delta is "since your first
-    // session", so label it with its real age instead of a made-up 4w.
-    var spanLbl=hasBase?'4w':(Math.max(1,Math.round((Date.now()-new Date(pts[0].date+'T00:00:00').getTime())/86400000))+'d');
-    var delta=Math.round((wDisp(cur)-wDisp(base))*10)/10;
+    var ch=_liftChange(pts), delta=ch?ch.delta:0;
     var deltaStr=delta>0?'<span style="color:var(--green);">↑'+delta+'</span>'
       :delta<0?'<span style="color:var(--red);">↓'+Math.abs(delta)+'</span>'
       :'<span style="color:var(--muted);">—</span>';
@@ -17190,7 +17196,7 @@ function renderStrengthTrends(extraHTML){
     // Tap a row for the full e1RM history drawn by the main chart engine.
     var full = open
       ? '<div style="padding:6px 0 8px;">'+
-          svgChart(pts.slice(-30).map(function(p){ return {date:p.date, val:Math.round(p.e1rm)}; }),'var(--accent)')+
+          svgChart(_liftCurve(pts),'var(--accent)')+
         '</div>'
       : '';
     return '<div style="border-bottom:1px solid var(--border);">'+
@@ -17198,7 +17204,7 @@ function renderStrengthTrends(extraHTML){
         '<div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:'+(open?'var(--accent)':'var(--text)')+';">'+_esc(n)+'</div>'+flag+'</div>'+
         (open?'':_sparklineSVG(pts.slice(-10).map(function(p){ return p.e1rm; }),'var(--accent)'))+
         '<div style="text-align:right;flex-shrink:0;width:74px;"><div style="font-size:15px;font-weight:800;">'+Math.round(wDisp(cur))+'<span style="font-size:10px;color:var(--muted);"> '+_uW()+'</span></div>'+
-        '<div style="font-size:10px;font-weight:700;">'+deltaStr+' <span style="color:var(--muted);">'+spanLbl+'</span></div></div>'+
+        (ch?'<div style="font-size:10px;font-weight:700;">'+deltaStr+' <span style="color:var(--muted);">'+ch.span+'</span></div>':'')+'</div>'+
       '</div>'+
       full+
     '</div>';
