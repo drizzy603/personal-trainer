@@ -623,7 +623,7 @@ serial('12: \u2715 puts that workout away for this launch, and the next one is o
 
 // ── 13. The review names the run's day ───────────────────────────────────────
 serial('13: the review of a backdated run says its day, today\u2019s says Today', () => using({ seed: plan('Rest', { seed: { kt_runs: J([{ id: 1700000000001, date: day(-9), distance: 5, time: '30:00', type: 'easy' }]) } }) }, async (app, p) => {
-  const last = () => p.evaluate(() => { const h = [...document.querySelectorAll('#screen .kt-ledger-hd')].find((e) => /VS RECENT/.test(e.textContent)); return h.parentElement.lastElementChild.firstElementChild.textContent; });
+  const last = () => p.evaluate(() => { const h = [...document.querySelectorAll('#screen .kt-ledger-hd')].find((e) => /VS YOUR/.test(e.textContent)); return h.parentElement.lastElementChild.firstElementChild.textContent; });
   await app.sub('Run'); await app.btn('Log a run'); await p.fill('#kt-rlog-dist', '5'); await p.fill('#kt-rlog-time', '29:00'); await p.fill('#kt-rlog-date', day(-3)); await app.btn('Save run');
   eq(await last(), dayWords(day(-3)), 'a run of three days ago');
   await p.click('#rc-edit'); await p.fill('#re_date', day(0)); await p.click('#runEditOverlay button:has-text("Save changes")');

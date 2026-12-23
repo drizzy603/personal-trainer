@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-70"/>
+<meta name="build" content="20261223-73"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5598,15 +5598,15 @@ function checkRecentHealthRun(sinceOverride){
     if(localStorage.getItem('kt_autolog_runs')==='1'){
       // Auto mode: log every fresh workout without the confirmation card. The
       // entry lands in the run/sport log (editable/deletable there as the undo).
-      var lastRun=null, sportNames=[];
+      var lastRun=null, sportNames=[], runsIn=0;
       fresh.forEach(function(r){
         var sid=_hkSportId(r);
         if(sid){ if(_logHealthSport(r, sid, runs)) sportNames.push(sid); }
-        else lastRun=_logHealthRun(r, runs);
+        else { var in1=_logHealthRun(r, runs); if(in1){ lastRun=in1; runsIn++; } }
       });
-      if(lastRun) showToast('Run logged from Apple Health · '+fmtD(lastRun.distance));
-      else if(sportNames.length===1) showToast(sportNames[0]+' logged from Apple Health');
-      else if(sportNames.length) showToast(sportNames.length+' workouts logged from Apple Health');
+      if(runsIn+sportNames.length>1) showToast((runsIn+sportNames.length)+' workouts logged from Apple Health');
+      else if(lastRun) showToast('Run logged from Apple Health · '+fmtD(lastRun.distance));
+      else if(sportNames.length) showToast(sportNames[0]+' logged from Apple Health');
       haptic('light'); render();
     } else {
       _hkPendingRun = fresh[0]; _hkPendingCtx = runs; render();
@@ -5639,6 +5639,7 @@ function drainPendingHealth(){
 // within 5% (and not itself a Health import) reads as the same run.
 // An imported run keeps its Health identity after an edit: hkOrig is what Health recorded,
 // stamped on the first saved change or date move (the note alone was the marker before).
+var HK_EDIT_NOTE='From Apple Health — edits change this log, not the workout in Health.';   // the run's and the activity's editor
 function _isHealthRun(r){ return !!r && (r.note==='From Apple Health' || !!r.hkOrig); }
 function _hkOrigOf(r){ return {date:String(r.date||''), km:parseFloat(r.distance||r.dist)||0, time:String(r.time||'')}; }
 // While the import ledger exists a Health run matches only a copy of its own workout (by start
@@ -6932,10 +6933,12 @@ var DOW_FROM_NAME = {Mon:0,Tue:1,Wed:2,Thu:3,Fri:4,Sat:5,Sun:6};
 // non-rest day in the given week. Activity types come from weekPlan; the
 // per-day planning data comes from wd.runs (Run slots) or wd.sports
 // (sport slots like Cycling, Pickleball). Falls back to legacy
-// runTue/runSat fields on older saved routines.
-function getScheduledActivities(wd){
+// runTue/runSat fields on older saved routines. The days are the week plan's
+// (this week's unless `plan` names another's): the maps keep what an edited
+// day used to hold.
+function getScheduledActivities(wd, plan){
   if(!wd) return [];
-  var plan=getWeekPlan();
+  plan=plan||getWeekPlan();
   var out=[];
   plan.forEach(function(p,dow){
     if(p.isLift||p.isRest) return;
@@ -6948,7 +6951,7 @@ function getScheduledActivities(wd){
       // the modern read path doesn't show "no plan" cards on those weeks.
       else if(name==='Tue' && wd.runTue) data=wd.runTue;
       else if(name==='Sat' && wd.runSat) data=wd.runSat;
-    } else if(p.isSport && wd.sports && wd.sports[name]) data=wd.sports[name];
+    } else if(p.isSport) data=_sportSlot(wd, name, p.type);
     out.push({dow:dow,name:name,type:p.type,isRun:p.isRun,isSport:p.isSport,data:data});
   });
   // Last-resort legacy fallback: routine saved before weekPlan existed at all.
@@ -6967,8 +6970,13 @@ function getScheduledActivities(wd){
   }
   return out.sort(function(a,b){return a.dow-b.dow;});
 }
-function getActivityForDow(wd,dow){
-  var all=getScheduledActivities(wd);
+// What the week planned for an activity on a day. A slot left behind by another activity is not this one's.
+function _sportSlot(wd, name, type){
+  var slot=wd && wd.sports && wd.sports[name], was=slot && slot.type && _findSport(slot.type);
+  return slot && !(was && was.id!==type) ? slot : null;
+}
+function getActivityForDow(wd,dow,plan){
+  var all=getScheduledActivities(wd,plan);
   for(var i=0;i<all.length;i++) if(all[i].dow===dow) return all[i];
   return null;
 }
@@ -6979,8 +6987,8 @@ function getScheduledRuns(wd){
     .filter(function(a){return a.isRun;})
     .map(function(a){return {dow:a.dow,name:a.name,run:a.data};});
 }
-function getRunForDow(wd,dow){
-  var a=getActivityForDow(wd,dow);
+function getRunForDow(wd,dow,plan){
+  var a=getActivityForDow(wd,dow,plan);
   return (a&&a.isRun)?a.data:null;
 }
 
@@ -7338,10 +7346,7 @@ function _computeTodayActivity(){
     return {type:'lift', dayName:plan.type, weekday:weekday, exercises:exs};
   }
   if(plan.isRun){
-    var wd = getWkData();
-    var runs = (wd && wd.runs) || {};
-    var key = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][todayDow];
-    var run = runs[key] || null;
+    var run = getRunForDow(getWkData(), todayDow);
     // The Coach schema uses { km, type, hr, note }; older seeds and exports
     // sometimes write { distance, paceMin/paceSec, ... } — accept both.
     var kmVal = 0;
@@ -7356,10 +7361,7 @@ function _computeTodayActivity(){
       runType: run && run.type ? run.type : ''};
   }
   // Sport day — Cycling / Pickleball / etc.
-  var wd = getWkData();
-  var sports = (wd && wd.sports) || {};
-  var key = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][todayDow];
-  var slot = sports[key] || null;
+  var slot = _sportSlot(getWkData(), DOW_NAMES[todayDow], plan.type);
   return {type:'sport', dayName:plan.type, weekday:weekday, sportType:plan.type,
     note: slot && slot.note ? slot.note : ''};
 }
@@ -9095,7 +9097,7 @@ function getRunFocus(){
     // Past Sunday it is another week: its days and its run, as the app will show them then (as TOMORROW reads them).
     if(i && d===0){ var nw=_planWeekFor(addDays(todayISO(),i)); weekPlan=nw.plan; wd=nw.cr && nw.cr.weeks[nw.wk-1]; }
     if(!weekPlan[d].isRun) continue;
-    var slot = _runFromSlot(((wd && wd.runs) || {})[DOW_NAMES[d]]);
+    var slot = _runFromSlot(getRunForDow(wd, d, weekPlan));
     return Object.assign({dow:d, isToday:i===0, dayName:_DOW_FULL[d]}, slot);
   }
   return null;
@@ -9105,11 +9107,10 @@ function getThisWeekRuns(){
   var todayDow = (new Date().getDay()+6)%7, started = _programmeStarted();
   var weekPlan = getWeekPlan();
   var wd = getWkData();
-  var runs = (wd && wd.runs) || {};
   var out = [];
   for(var d=0;d<7;d++){
     if(!weekPlan[d].isRun) continue;
-    var slot = _runFromSlot(runs[DOW_NAMES[d]]);
+    var slot = _runFromSlot(getRunForDow(wd, d, weekPlan));
     out.push(Object.assign({
       dow:d, abbrev:DOW_NAMES[d].toUpperCase(), full:_DOW_FULL[d], isToday:started && d===todayDow   // week 1 is ahead: no day of it is today
     }, slot));
@@ -9318,7 +9319,7 @@ function openRunEditor(id){
   overlay.id='runEditOverlay'; overlay.className='kt-sheet-overlay';
   overlay.innerHTML='<div class="kt-sheet" role="dialog" aria-modal="true" aria-labelledby="reTitle">'+
     '<div class="kt-sheet-head"><div class="kt-sheet-title" id="reTitle" tabindex="-1">Edit run · '+_esc(rec.date?fmtDate(rec.date):'—')+'</div><button type="button" class="kt-sheet-x" onclick="closeRunEditor()" aria-label="Close">✕</button></div>'+
-    (health?'<div class="kt-re-src">From Apple Health — edits change this log, not the workout in Health.</div>':'')+
+    (health?'<div class="kt-re-src">'+HK_EDIT_NOTE+'</div>':'')+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">'+
       '<div><label style="'+lbl+'" for="re_dist">Distance ('+_uD()+')</label><input id="re_dist" type="number" inputmode="decimal" step="0.01" min="0" value="'+_esc(pDist)+'" oninput="_rePacePreview()" style="'+inp+'"/></div>'+
       '<div><label style="'+lbl+'" for="re_time">Time</label><input id="re_time" type="text" placeholder="28:30" value="'+_esc(pTime)+'" oninput="_rePacePreview()" style="'+inp+'"/></div>'+
@@ -9532,9 +9533,10 @@ function renderRunSavedStrip(){
 // backfilled one or an evening run after a morning one could not be logged from the tab.
 function _runLogMoreBtn(){ return '<button type="button" class="kt-rlog-more" onclick="openRunLog()">+ Log another run</button>'; }
 // Post-run review (screen C): the goal-pace delta renders as the screen's one
-// lime data chip (only when the goal was actually beaten), then a VS RECENT
+// lime data chip (only when the goal was actually beaten), then a VS YOUR
 // ledger of comparable runs — same ±10% distance, oldest at the top so today
-// reads as the finish line. BEST is lime only when it's true.
+// reads as the finish line. Lengths differ, so pace is compared, never time;
+// the best is the log's best and always one of the rows.
 // A time kept as it was typed (older pages stored '28.30' or '28m30s') reads as _normRunTime reads it.
 function _runSecsOf(t){
   var p=String(_normRunTime(t)||t||'').split(':').map(Number);
@@ -9549,13 +9551,11 @@ function _fmtRunSecs(s){
 function renderRunReview(km, time, excludeId){
   var d=parseFloat(km)||0, secs=_runSecsOf(time);
   if(!(d>0) || !(secs>0)) return '';
-  var paceSec=Math.round(secs/d);
-  var out='';
+  var paceSec=secs/d;
+  var out='', _pf=_uD()==='mi'?KM_PER_MI:1;   // compared in the unit on screen
   var goalStr=(getRunGoal()||'').trim();
   var goalSec=paceToSec(goalStr);
   if(goalSec>0){
-    // Compared in the unit on screen (a mile user used to read seconds per km under 'S/KM').
-    var _pf=_uD()==='mi'?KM_PER_MI:1;
     var dp=Math.round(paceSec*_pf)-Math.round(goalSec*_pf); // negative = faster than goal
     var good=dp<=0;
     out+='<div style="display:inline-flex;align-items:center;height:28px;padding:0 11px;border-radius:14px;margin:12px 0 2px;'+
@@ -9566,37 +9566,36 @@ function renderRunReview(km, time, excludeId){
   }
   var comps=[];
   getRuns().forEach(function(r){
-    if(comps.length>=3) return;
     if(excludeId!=null && r.id===excludeId) return;
     var rd=parseFloat(r.distance||r.dist)||0;
     var rs=_runSecsOf(r.time);
     if(!(rd>0) || !(rs>0)) return;
     if(Math.abs(rd-d)/d>0.1) return;
-    comps.push({date:r.date, secs:rs, health:_isHealthRun(r)});
+    comps.push({date:String(r.date||''), sec:rs/rd, pace:Math.round(rs/rd*_pf), health:_isHealthRun(r)});
   });
   if(comps.length){
-    comps.reverse(); // storage is newest-first; ledger runs oldest → today
-    var best=comps.every(function(c){ return secs<=c.secs; });
-    var bestSecs=Math.min.apply(null,comps.map(function(c){ return c.secs; }));
-    var rows=comps.map(function(c){
-      var dd=c.secs-secs; // + = that run was slower than today
+    comps.sort(function(x,y){ return x.date<y.date?1:x.date>y.date?-1:0; });   // a backdated log is filed first, whatever its day
+    var now=Math.round(paceSec*_pf), fast=comps.reduce(function(m,c){ return c.pace<m.pace?c:m; }), best=Math.min(now, fast.pace);
+    var shown=comps.slice(0,3);
+    if(fast.pace<now && shown.indexOf(fast)<0) shown[2]=fast;
+    // "5:24 /KM · +12 S": the pace and what the best is ahead by, in the figures shown
+    var vs=function(sec, pace){ return fmtPace(sec).toUpperCase()+' · '+(pace===best?'BEST':'+'+(pace-best)+' S'); };
+    var rows=shown.reverse().map(function(c){ // oldest → today
       return '<div style="display:flex;align-items:center;justify-content:space-between;height:42px;border-bottom:1px solid var(--border);">'+
         '<span style="font-size:13.5px;font-weight:600;color:var(--lite);display:inline-flex;align-items:center;gap:8px;">'+fmtDate(c.date)+
           (c.health?'<span class="kt-mono" style="font-size:8px;font-weight:800;letter-spacing:.06em;color:var(--cyan);border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);border-radius:999px;padding:2px 7px;">HEALTH</span>':'')+
         '</span>'+
-        '<span class="kt-mono" style="font-size:11px;color:var(--muted);">'+_fmtRunSecs(c.secs)+' · '+(dd>=0?'+':'−')+Math.abs(dd)+'S</span>'+
+        '<span class="kt-mono" style="font-size:11px;color:var(--muted);">'+vs(c.sec, c.pace)+'</span>'+
       '</div>';
     }).join('');
-    var todayRight=best
-      ? '<span class="kt-mono" style="font-size:11px;font-weight:800;color:var(--accent-ink);">'+_fmtRunSecs(secs)+' · BEST</span>'
-      : '<span class="kt-mono" style="font-size:11px;color:var(--muted);">'+_fmtRunSecs(secs)+' · +'+(secs-bestSecs)+'S VS BEST</span>';
-    // In the owner's unit: a 10 mi run read 'VS RECENT 16KS' among mile figures.
+    var todayRight='<span class="kt-mono" style="font-size:11px;'+(now===best?'font-weight:800;color:var(--accent-ink);':'color:var(--muted);')+'">'+vs(paceSec, now)+'</span>';
+    // In the owner's unit: a 10 mi run read 'VS YOUR 16KS' among mile figures.
     var distLbl=d>=2.5 ? (_uD()==='mi' ? Math.round(dDisp(d))+' mi' : Math.round(d)+'Ks') : 'runs';
     // The run's own day: one logged for an earlier date is not today's.
     var _own=excludeId!=null ? getRuns().find(function(r){ return r.id===excludeId; }) : null;
     var _ownDay=_own && _own.date && _own.date!==todayISO() ? _calDayName(_own.date) : 'Today';
     out+='<div style="margin:14px 0 4px;">'+
-      '<div class="kt-ledger-hd"><span class="l">VS RECENT '+distLbl.toUpperCase()+'</span></div>'+
+      '<div class="kt-ledger-hd"><span class="l">VS YOUR '+distLbl.toUpperCase()+'</span></div>'+
       rows+
       '<div style="display:flex;align-items:center;justify-content:space-between;height:42px;">'+
         '<span style="font-size:13.5px;font-weight:700;">'+_esc(_ownDay)+'</span>'+todayRight+
@@ -14886,10 +14885,11 @@ var STARTER_SCHEME={
   lean:    {BASE:[12,7,3], BUILD:[12,8,3], PEAK:[10,8,3], DELOAD:[10,5,2]},
   moving:  {BASE:[12,6,3], BUILD:[12,7,3], PEAK:[10,7,3], DELOAD:[10,5,2]}
 };
-function _starterBlocks(){return [
+// Without loads (bodyweight) a block gets harder by its reps: fewer where the goal's scheme drops them.
+function _starterBlocks(a){ var bw=!!a && a.equip==='bw', sc=STARTER_SCHEME[a && a.goal]||STARTER_SCHEME.muscle; return [
   {r:[1,3],name:'BASE',color:'#c8ff00',note:'Groove the movements. Leave two reps in the tank every set.'},
-  {r:[4,6],name:'BUILD',color:'#60a5fa',note:'Load climbs each week. Same bar speed, more weight.'},
-  {r:[7,7],name:'PEAK',color:'#f97316',note:'Heaviest week of the block. Rest long, move sharp.'},
+  {r:[4,6],name:'BUILD',color:'#60a5fa',note:bw?(sc.BUILD[0]<sc.BASE[0]?'Fewer':'Same')+' reps, harder ones. Slow every rep down.':'Load climbs each week. Same bar speed, more weight.'},
+  {r:[7,7],name:'PEAK',color:'#f97316',note:(bw?'Hardest':'Heaviest')+' week of the block. Rest long, move sharp.'},
   {r:[8,8],name:'DELOAD',color:'#a78bfa',note:'Light on purpose. Absorb the work — next block starts fresh.'}
 ];}
 function _starterWeekPlan(days,runs){
@@ -14911,7 +14911,7 @@ function buildStarterRoutine(a){
   var used={};
   plan.forEach(function(t){ var k=String(t).toLowerCase(); if(pool[k]) used[k]=true; });
   var weeks=[];
-  _starterBlocks().forEach(function(b,bi){
+  _starterBlocks(a).forEach(function(b,bi){
     for(var wk=b.r[0]; wk<=b.r[1]; wk++){
       var sc=scheme[b.name];
       var w={wk:wk, block:bi+1, bName:b.name, bColor:b.color, wkNote:b.note, runs:{}};
@@ -14948,12 +14948,17 @@ function buildStarterRoutine(a){
   // leaks into greetings or the avatar.
   return {name:'Your starter block', weekPlan:plan, weeks:weeks};
 }
+// "6-10 reps": what the goal's scheme asks for in its working weeks.
+function _starterReps(goal){ var c=STARTER_SCHEME[goal], r=[c.BASE[0],c.BUILD[0],c.PEAK[0]]; return Math.min.apply(null,r)+'-'+Math.max.apply(null,r)+' reps'; }
+// The questions this intake asks: with no loads to start from, how long they have trained changes nothing.
+function _siQs(){ return _si && _si.answers.equip==='bw' ? STARTER_QS.filter(function(q){ return q.k!=='exp'; }) : STARTER_QS; }
+// An option's `s` is its line, or a function that says it as the step is painted (the unit may have changed since).
 var STARTER_QS=[
   {k:'goal', q:'What are you chasing?', sub:'Sets the rep ranges and the pace. Change it any time.', opts:[
-    {v:'muscle', t:'Build muscle', s:'Hypertrophy focus · 8-12 reps'},
-    {v:'strength', t:'Get stronger', s:'Heavier bar · 3-8 reps'},
-    {v:'lean', t:'Lean out', s:'Higher reps, extra conditioning'},
-    {v:'moving', t:'Just get moving', s:'Sustainable, forgiving pace'}]},
+    {v:'muscle', t:'Build muscle', s:'Hypertrophy focus · '+_starterReps('muscle')},
+    {v:'strength', t:'Get stronger', s:'Heavier bar · '+_starterReps('strength')},
+    {v:'lean', t:'Lean out', s:'Longer sets · '+_starterReps('lean')},
+    {v:'moving', t:'Just get moving', s:'Sustainable, forgiving pace · '+_starterReps('moving')}]},
   {k:'days', q:'Lifting days per week?', sub:'The split is built around this.', opts:[
     {v:2, t:'2 days', s:'Push + Pull'},
     {v:3, t:'3 days', s:'Push · Pull · Legs'},
@@ -14961,8 +14966,8 @@ var STARTER_QS=[
     {v:5, t:'5 days', s:'The full split'}]},
   {k:'runs', q:'Running too?', sub:'Runs get their own days in the plan.', opts:[
     {v:0, t:'Not for me', s:'Lifting only'},
-    {v:1, t:'One run a week', s:'Easy 3 km'},
-    {v:2, t:'Two runs', s:'3 km + 5 km, easy pace'}]},
+    {v:1, t:'One run a week', s:function(){ return 'Easy '+fmtD(3); }},
+    {v:2, t:'Two runs', s:function(){ return fmtD(3)+' + '+fmtD(5)+', easy pace'; }}]},
   {k:'equip', q:'What do you have to lift?', sub:'Your programme is built around this. Change it any time.', opts:[
     {v:'full', t:'Full gym', s:'Barbells, machines, cables'},
     {v:'db', t:'Dumbbells', s:'DBs and a bench'},
@@ -14975,7 +14980,7 @@ var STARTER_QS=[
 function openStarterIntake(){ _si={step:0, answers:{}}; _siPaint(); }
 function closeStarterIntake(){ var el=document.getElementById('starterOverlay'); if(el) el.remove(); _si=null; }
 function _siBack(){ if(!_si) return; if(_si.step===0){ closeStarterIntake(); return; } _si.step--; _siPaint(); }
-function _siPick(v){ if(!_si) return; _si.answers[STARTER_QS[_si.step].k]=v; _si.step++; _siPaint(); }
+function _siPick(v){ var q=_si && _siQs()[_si.step]; if(!q) return; _si.answers[q.k]=v; _si.step++; _siPaint(); }
 function applyStarterIntake(){
   if(!_si) return;
   var el=document.getElementById('si-name'); var v=el?String(el.value||'').trim():'';
@@ -15004,7 +15009,7 @@ function _siPaint(){
     el.style.cssText='position:fixed;inset:0;z-index:3000;background:var(--bg);color:var(--text);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top) + 14px) 20px 40px;';
     document.body.appendChild(el);
   }
-  var total=STARTER_QS.length;
+  var qs=_siQs(), total=qs.length;
   var html='<div style="min-height:100%;display:flex;flex-direction:column;">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">'+
     '<button onclick="_siBack()" style="background:none;border:none;color:var(--accent-ink);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;padding:8px 8px 8px 0;-webkit-tap-highlight-color:transparent;">‹ Back</button>'+
@@ -15022,7 +15027,7 @@ function _siPaint(){
   }
   html+='<div style="display:flex;gap:5px;margin-bottom:34px;">'+segs+'</div>';
   if(_si.step<total){
-    var q=STARTER_QS[_si.step];
+    var q=qs[_si.step];
     html+='<div class="kt-mono" style="font-size:10px;color:var(--muted);letter-spacing:.14em;font-weight:700;">QUESTION '+(_si.step+1)+'</div>'+
       '<h1 style="font-size:clamp(32px,10vw,38px);font-weight:800;letter-spacing:-1.7px;line-height:1.04;margin:10px 0 0;">'+q.q+'</h1>'+
       (q.sub?'<div style="font-size:13px;line-height:1.5;color:var(--muted);margin-top:10px;">'+q.sub+'</div>':'')+
@@ -15031,7 +15036,7 @@ function _siPaint(){
         var arg=JSON.stringify(o.v).replace(/"/g,'&quot;');
         return '<button onclick="_siPick('+arg+')" style="display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:17px 18px;margin-bottom:10px;cursor:pointer;font-family:inherit;color:var(--text);-webkit-tap-highlight-color:transparent;">'+
           '<div><div style="font-size:15px;font-weight:700;letter-spacing:-.2px;">'+o.t+'</div>'+
-          '<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+o.s+'</div></div>'+
+          '<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+(typeof o.s==='function'?o.s():o.s)+'</div></div>'+
           '<span style="width:20px;height:20px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--text) 18%,transparent);flex-shrink:0;margin-left:10px;"></span>'+
         '</button>';
       }).join('')+
@@ -15049,7 +15054,7 @@ function _siPaint(){
     var estMin=Math.round(liftsPerDay*8.5/5)*5;
     var splitName=a.days<=2?'Push / pull':a.days===3?'Push / pull / legs':a.days===4?'Four-day split':'Five-day split';
     var equipBit=a.equip==='full'?'Full-gym built':a.equip==='db'?'Dumbbell-built':'Bodyweight-built';
-    var FOCUS={Push:'PRESS FOCUS',Pull:'PULL FOCUS',Legs:'SQUAT PATTERN',Legs2:'HINGE PATTERN',Arms:'ARM FOCUS',Day6:'SESSION SIX',Day7:'SESSION SEVEN',Run:'EASY RUN'};
+    var FOCUS={Push:'PRESS FOCUS',Pull:'PULL FOCUS',Legs:'SQUAT PATTERN',Legs2:a.equip==='full'?'HINGE PATTERN':'SINGLE-LEG FOCUS',Arms:'ARM FOCUS',Day6:'SESSION SIX',Day7:'SESSION SEVEN',Run:'EASY RUN'};
     var weekRows='';
     prev.weekPlan.forEach(function(t,dow){
       if(t==='Rest') return;
@@ -15077,7 +15082,7 @@ function _siPaint(){
       (getUserFirstName()?'':'<div style="margin-top:18px;"><label for="si-name" class="kt-mono" style="display:block;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin-bottom:6px;">YOUR FIRST NAME \u00b7 OPTIONAL</label>'+
         '<input id="si-name" type="text" autocomplete="given-name" autocapitalize="words" placeholder="So the app can say hello" style="width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:16px;font-family:inherit;color:var(--text);"/></div>')+
       weekRows+
-      '<div style="font-size:12.5px;line-height:1.55;color:var(--muted);margin-top:14px;">Base, build, peak, deload over 8 weeks — loads climb from week 4. Everything is editable, and the AI Coach can rebuild it into a custom programme whenever you connect a key.</div>'+
+      '<div style="font-size:12.5px;line-height:1.55;color:var(--muted);margin-top:14px;">Base, build, peak, deload over 8 weeks — '+(a.equip==='bw'?'the sets get harder':'loads climb')+' from week 4. Everything is editable, and the AI Coach can rebuild it into a custom programme whenever you connect a key.</div>'+
     '</div>'+
     '<div style="flex:1;"></div>'+
     '<button class="kt-cta" style="margin-top:24px;" onclick="applyStarterIntake()">'+
@@ -15402,7 +15407,7 @@ function _renderWeekDetail(wd){
         fullHTML = '<div class="wk-day-empty">Run scheduled — distance and pace up to you.</div>';
       }
     } else if(p.isSport){
-      var sd = wd.sports && wd.sports[dayName];
+      var sd = _sportSlot(wd, dayName, p.type);
       summary = _esc(p.type||'Sport');
       if(sd){
         var sParts = [];
@@ -16203,7 +16208,7 @@ function _renderSportFields(sport){
 
 function renderRecentSportLogs(){
   var logs=getSportLogs().slice(0,15);
-  if(!logs.length) return '<div class="empty"><p>No sport sessions logged yet.<br><span style="font-size:12px;">Use the + tab to log an activity.</span></p></div>';
+  if(!logs.length) return '<div class="empty"><p>No activities logged yet.<br><span style="font-size:12px;">Log your first one above.</span></p></div>';
   var sMap={};SPORTS.forEach(function(s){sMap[s.id]=s;});
   return '<div class="card" style="margin-top:8px;">'+
     '<div class="sect-title" style="margin-bottom:4px;">Recent</div>'+
@@ -16325,18 +16330,19 @@ function getSmartSuggestions(){
   if(liftedToday) add('Yoga', 'after lift');
 
   // 3. Rest-day prompt — gentle nudge to a low-effort activity.
-  if(todayPlan && todayPlan.isRest) add('Yoga', 'rest day');
+  //    Only a programme under way has rest days (a day set to something unreadable is not one).
+  if(hasCustomRoutine() && _programmeStarted() && todayPlan && todayPlan.isRest && !todayPlan.isUnknown) add('Yoga', 'rest day');
 
   // 4. Time-of-day fallback — morning yoga, evening walk.
   if(hour < 11) add('Yoga', 'morning');
   else if(hour >= 17) add('Hiking', 'easy');
 
   // 5. Cold-start / thin-context — top up to at least 2 chips with safe
-  //    starter activities the user hasn't already seen above.
+  //    starter activities not named above.
   ['Yoga','Hiking','Climbing','Soccer','Boxing'].some(function(id){
     if(out.length >= 2) return true;
     if(seen[id]) return false;
-    add(id, 'try it');
+    add(id, byType[id] ? 'again' : 'try it');
   });
 
   return out.slice(0, 3);
@@ -16659,17 +16665,8 @@ function renderSportSection(forcedSportId){
   // "Week N Run Targets" card on the Run tab).
   var scheduleCard='';
   if(forcedSportId&&hasCustomRoutine()){
-    var wdS=getWkData();
     var FULL_DAY=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-    var scheduledDays=[];
-    if(wdS&&wdS.sports){
-      Object.keys(wdS.sports).forEach(function(k){
-        var slot=wdS.sports[k];
-        var d=DOW_FROM_NAME[k];
-        if(slot&&slot.type===forcedSportId&&d!=null) scheduledDays.push({day:k,dow:d,data:slot});
-      });
-      scheduledDays.sort(function(a,b){return a.dow-b.dow;});
-    }
+    var scheduledDays=getScheduledActivities(getWkData()).filter(function(a){ return a.type===forcedSportId; });
     var rows;
     if(scheduledDays.length){
       rows=scheduledDays.map(function(s){
@@ -16677,12 +16674,12 @@ function renderSportSection(forcedSportId){
           '<div class="run-dot" style="background:'+sport.color+';"></div>'+
           '<div class="run-card-body">'+
             '<div class="run-card-day">'+FULL_DAY[s.dow]+' · '+sport.id+'</div>'+
-            '<div class="run-card-main">'+_esc(s.data.note||'No specific plan — log whatever you do.')+'</div>'+
+            '<div class="run-card-main">'+_esc((s.data&&s.data.note)||'No specific plan — log whatever you do.')+'</div>'+
           '</div>'+
         '</div>';
       }).join('');
     } else {
-      rows='<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:16px;text-align:center;color:var(--muted);font-size:13px;line-height:1.5;">No '+sport.id+' scheduled this week.<br><span style="color:var(--lite);font-size:12px;">'+(getApiKey()?'Ask the Coach to add it to your routine.':'Add it via Edit split on the Workout tab.')+'</span></div>';
+      rows='<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:16px;text-align:center;color:var(--muted);font-size:13px;line-height:1.5;">No '+sport.id+' scheduled this week.<br><span style="color:var(--lite);font-size:12px;">'+(getApiKey()?'Ask the Coach to add it to your routine.':_schedTypes().indexOf(sport.id)>=0?'Add it via Edit split on the Workout tab.':'Log it below any day.')+'</span></div>';
     }
     scheduleCard='<div class="card"><h2>Week '+currentWeek+' '+sport.id+' Schedule</h2>'+rows+'</div>';
   }
@@ -16728,6 +16725,10 @@ function renderSportSection(forcedSportId){
   return renderSportSavedStrip()+scheduleCard+renderActivityCards()+picker+form+renderRecentSportLogs();
 }
 
+// Why an AI fill has no answer to read. The key is the owner's to put right; the rest is not.
+function _aiFillRefusal(status){
+  return status===401||status===403 ? 'Your API key was refused. Check it in Settings.' : 'The AI is not answering. Try again, or fill it in yourself.';
+}
 function fillSportWithAI(){
   var descEl=document.getElementById('spAIDesc');
   var text=descEl?descEl.value.trim():'';
@@ -16752,18 +16753,24 @@ function fillSportWithAI(){
     method:'POST',
     headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},
     body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:256,messages:[{role:'user',content:prompt}]})
-  }).then(function(r){return r.json();}).then(function(data){
+  }).then(function(r){
+    if(r.ok) return r.json();
+    _refreshSportAIBtn(); showToast(_aiFillRefusal(r.status),'err'); return null;
+  }).then(function(data){
+    if(!data) return;
     var txt=data&&data.content&&data.content[0]?data.content[0].text:'';
     txt=txt.replace(/```json?\s*/gi,'').replace(/```\s*/g,'').trim();
     var parsed;
     try{parsed=JSON.parse(txt);}catch(e){showToast('Could not parse AI response — fill manually','err');_refreshSportAIBtn();return;}
-    if(parsed.duration!=null){var d=document.getElementById('spDuration');if(d)d.value=parsed.duration;}
-    if(parsed.date){var dd=document.getElementById('spDate');if(dd)dd.value=parsed.date;}
-    if(parsed.notes){var nn=document.getElementById('spNotes');if(nn)nn.value=parsed.notes;}
-    getSportFields(sport.id).forEach(function(f){
-      if(parsed[f.id]!=null){var el=document.getElementById('sp_'+f.id);if(el)el.value=parsed[f.id];}
-    });
+    parsed=parsed||{};
+    var set=0, put=function(id,v){   // what the field will not take (a word in a number) leaves it as it was
+      var el=document.getElementById(id); if(!el||v==null||v==='') return;
+      var was=el.value; el.value=v; if(el.value==='') el.value=was; else set++;
+    };
+    put('spDuration',parsed.duration); put('spDate',parsed.date); put('spNotes',parsed.notes);
+    getSportFields(sport.id).forEach(function(f){ put('sp_'+f.id,parsed[f.id]); });
     _refreshSportAIBtn();
+    if(!set){ showToast('Nothing found to fill in. Add a duration or a detail.','err'); return; }
     showToast('Fields filled — review and log');
   }).catch(function(){_refreshSportAIBtn();showToast('Request failed — check your connection','err');});
 }
@@ -16853,9 +16860,12 @@ function deleteMeasurement(idx){
   ms.splice(idx,1); lsSet('kt_measurements',ms); render();
   showUndoToast('Measurement deleted', function(){ var m=getMeasurements(); m.unshift(gone); lsSet('kt_measurements',m); render(); });
 }
+// The rate over the weigh-ins of the 28 days up to the newest one: an older one says nothing of the way it goes now.
 function calcBWTrend(bws){
   if(bws.length<2)return null;
-  var entries=bws.slice(0,8).slice().reverse();
+  var from=addDays(bws[0].date,-28);
+  var entries=bws.slice(0,8).filter(function(e){ return e.date>from; }).reverse();
+  if(entries.length<2)return null;
   var first=entries[0],last=entries[entries.length-1];
   var days=(new Date(last.date+'T00:00:00')-new Date(first.date+'T00:00:00'))/86400000;
   if(days<3)return null;
@@ -17043,10 +17053,12 @@ function renderBodyEditorial(){
   var bws = getBodyWeights();
   var line1, line2, heroBody;
   if(bws.length){
-    var trendH = calcBWTrend(bws);
+    var stale = bws[0].date<=addDays(todayISO(),-28);   // nothing is known of the weeks since: its day, no direction
+    var trendH = stale ? null : calcBWTrend(bws);
     var goalH = getBWGoal();
     line1 = fmtBW(bws[0].weight)+',';
-    line2 = trendH===null ? 'on the scale.'
+    line2 = stale ? 'on '+fmtDate(bws[0].date).replace(', '+new Date().getFullYear(),'')+'.'
+      : trendH===null ? 'on the scale.'
       : trendH<=-0.1 ? 'trending down.'
       : trendH>=0.1 ? 'trending up.'
       : 'holding steady.';
@@ -25421,7 +25433,7 @@ function openSportLogEditor(id){
       '<div class="kt-sheet-title">'+(sport.emoji?sport.emoji+' ':'')+_esc(rec.type)+'</div>'+
       '<button class="kt-sheet-x" onclick="closeSportLogEditor()" aria-label="Close">✕</button>'+
     '</div>'+
-    (fromHealth?'<div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">Imported from Apple Health — the watch data stays; add what it couldn\'t know.</div>':'')+
+    (fromHealth?'<div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">'+HK_EDIT_NOTE+'</div>':'')+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">'+
       '<div><label style="'+lbl+'">Duration (min)</label><input id="sleDuration" type="number" min="0" value="'+_esc(rec.duration||'')+'" style="'+inp+'"/></div>'+
       '<div><label style="'+lbl+'">Date</label><input id="sleDate" type="date" max="'+todayISO()+'" value="'+_esc(rec.date||todayISO())+'" style="'+inp+'"/></div>'+
@@ -25779,7 +25791,11 @@ function fillExWithAI(){
     method:'POST',
     headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},
     body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:512,messages:[{role:'user',content:prompt}]})
-  }).then(function(r){return r.json();}).then(function(data){
+  }).then(function(r){
+    if(r.ok) return r.json();
+    _refreshAIBtn(); showToast(_aiFillRefusal(r.status),'err'); return null;
+  }).then(function(data){
+    if(!data) return;
     var text=data&&data.content&&data.content[0]?data.content[0].text:'';
     text=text.replace(/```json?\s*/gi,'').replace(/```\s*/g,'').trim();
     var ex;

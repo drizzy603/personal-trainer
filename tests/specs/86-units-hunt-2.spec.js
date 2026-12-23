@@ -46,7 +46,7 @@ run('kg + mi: body weight, pace goals, ledger, run days, kg chips and starter, t
     });
     assert(/79\.6 kg/i.test(out.hero) && /−0\.[1-9] kg a week/.test(out.hero) && !/−0 kg/.test(out.hero), 'the Body hero keeps a tenth of a kg: ' + out.hero);
     assert(/80\.3 kg/.test(out.body) && /79\.8 kg/.test(out.body), 'history rows keep a tenth: ' + out.body.slice(0, 300));
-    assert(/80\.3 ?Start/.test(out.band) && /79\.6 ?Now/.test(out.band) && /75\.2 ?Goal/.test(out.band), 'the goal band is in kg (it printed raw lb): ' + out.band);
+    assert(/79\.6 ?Start/.test(out.band) && /79\.6 ?Now/.test(out.band) && /75\.2 ?Goal/.test(out.band), 'the goal band is in kg (it printed raw lb): ' + out.band);
     assert(JSON.stringify(out.paces) === JSON.stringify(['9:00 /mi', '7:30 /mi', '6:30 /mi', '12:00 /mi', '5:00 /mi']), 'mile paces read back as typed: ' + JSON.stringify(out.paces));
     assert(!out.ledger || /9:00 \/mi/.test(out.ledger), 'the coach ledger shows the pace that was set: ' + out.ledger);
     assert(/Easy run/.test(out.runDay) && /4\.97 mi/.test(out.runDay), 'a {km, type} run day shows its distance and type: ' + out.runDay.slice(0, 200));

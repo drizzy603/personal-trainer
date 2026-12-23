@@ -1,6 +1,6 @@
 // Post-run review (Premium spec screen C): the goal-pace delta chip is lime
 // only when the goal was beaten, comparable runs filter to ±10% distance with
-// today at the bottom, and BEST only appears when it's true.
+// today at the bottom, compared by pace, and BEST only appears when it's true (spec 148 has the log's best).
 const { boot, assert, run } = require('../lib/harness');
 
 run('post-run review compares honestly', async () => {
@@ -18,9 +18,10 @@ run('post-run review compares honestly', async () => {
       const beatGoal = html.indexOf('− 8 S/KM'.replace(' ', '')) !== -1 || /−8 S\/KM/.test(html);
       // Slower run: 5 km in 43:20 → 520 s/km → +25 over goal, no lime chip.
       const slow = renderRunReview(5.0, '43:20', null);
-      // Best detection: today's 40:38 beats 40:55 and 41:12.
-      const hasBest = /BEST/.test(html) && !/VS BEST/.test(html);
-      const slowNotBest = /VS BEST/.test(slow);
+      // Best by pace: 5.1 km in 41:12 (8:05) is quicker than today's 40:38 (8:07); 39:50 (7:57) beats both.
+      const hasBest = /8:05 \/KM · BEST/.test(html) && /8:07 \/KM · \+2 S<\/span><\/div><\/div>$/.test(html)
+        && /7:57 \/KM · BEST<\/span><\/div><\/div>$/.test(renderRunReview(5.01, '39:50', null));
+      const slowNotBest = /8:40 \/KM · \+35 S<\/span><\/div><\/div>$/.test(slow) && /8:05 \/KM · BEST/.test(slow);
       return {
         beatGoal,
         limeChip: html.indexOf('var(--accent-dim)') !== -1,
