@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-43"/>
+<meta name="build" content="20261223-44"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -15563,9 +15563,10 @@ function recomputePRs(){
 // of scope), normalizes legacy nested sets[] to the flat shape on save, and
 // recomputes PRs so a bogus record doesn't outlive its session.
 var _sessEditId=null;
+function _hasSetsToEdit(s){ return !!(s && (s.exercises||[]).length); }   // else the editor has nothing to open on
 function openSessionEditor(id){
   var s=getSessions().find(function(x){ return x.id===id; });
-  if(!s || !(s.exercises||[]).length) return;
+  if(!_hasSetsToEdit(s)) return;
   _sessEditId=id;
   var inp='width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:11px 8px;color:var(--text);font-size:16px;font-weight:600;box-sizing:border-box;font-family:inherit;text-align:center;';
   var rows='';
@@ -18255,7 +18256,7 @@ function _calDayHTML(d){
       (x.note && x.note!=='From Apple Watch'?'<div class="kt-cd-note">'+_esc(x.note)+'</div>':'')+
       '<div class="kt-cd-acts">'+
         '<button type="button" class="kt-cd-btn primary" onclick="shareSessionCard('+x.id+')">Share card</button>'+
-        '<button type="button" class="kt-cd-btn" onclick="openSessionEditor('+x.id+')">Edit sets</button>'+
+        (_hasSetsToEdit(x)?'<button type="button" class="kt-cd-btn" onclick="openSessionEditor('+x.id+')">Edit sets</button>':'')+
         _cdDate(x.date, 'moveSession('+x.id+',this.value,this.defaultValue)')+
         '<button type="button" class="kt-cd-btn danger" onclick="deleteSession('+x.id+')">Delete</button>'+
       '</div></div>';

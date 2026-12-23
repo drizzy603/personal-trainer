@@ -1,4 +1,4 @@
-// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R8, R9, R10, R11). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R8, R9, R10, R11, R12). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
@@ -11,6 +11,7 @@
 // - R9: the empty page promises what comes, and when; the empty Sports card names the button.
 // - R10: the 5k goal is a time; no goal set, none shown.
 // - R11: a tie is no loss.
+// - R12: a workout with no lifts offers no Edit sets.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
 const { boot, assert, run, SEED } = require('../lib/harness');
@@ -279,4 +280,14 @@ serial('R11: a tie is neither a win nor a loss', () => using({ seed: plan({ seed
   assert(/2Wwins1Llosses67%win rate/.test(await app.card('Tennis')), 'three of the four were decided: ' + await app.card('Tennis'));
   assert(/1Wwins1Llosses50%win rate/.test(await app.card('Basketball')), 'a win, a loss, a draw and a practice: ' + await app.card('Basketball'));
   assert(/0Wwins0Llosses—win rate/.test(await app.card('Pickleball')), 'only a tie: ' + await app.card('Pickleball'));
+}));
+
+// ── R12. A workout with no lifts ─────────────────────────────────────────────
+serial('R12: a workout with no lifts offers no Edit sets; one with lifts still does', () => using({ seed: plan({ seed: store({ kt_sessions: [sess(TUE, 'Push', {}), sess(MON)] }) }) }, async (app, p) => {
+  const acts = () => p.$$eval('#cdBody .kt-cd-acts button', (a) => a.map((e) => e.textContent));
+  await app.tab('progress'); await app.day(TUE);
+  eq(await acts(), ['Share card', 'Delete'], 'no lifts');
+  await p.click('#cdBody .kt-sheet-x'); await app.day(MON);
+  eq(await acts(), ['Share card', 'Edit sets', 'Delete'], 'lifts');
+  await p.click('#cdBody button:text-is("Edit sets")'); await p.waitForSelector('#se_0_0_r');
 }));
