@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-108"/>
+<meta name="build" content="20261222-109"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -10147,11 +10147,12 @@ function _fpHelloOut(){
   var P=_fpPlugin();
   return !!(P && P.hello) && !_fp.hello && window.__fpTabsAnswered!==true;
 }
-// Resolves once hello is no longer out or the page has left tabs mode, or after ms of visible time (hidden time does
-// not count, and a late tick counts at most 1 s, so the wait only errs late); at once with nothing to wait for.
-function _fpAfterHello(ms){
+// Resolves once hello is no longer out or the page has left tabs mode, or after ms of visible time.
+function _fpAfterHello(ms){ return _fpSeenFor(ms, function(){ return _fpHelloOut() && !_fp.tabs.left; }); }
+// Resolves once out() is false, or after ms of visible time (hidden time does not count, and a late tick counts at most
+// 1 s, so the wait only errs late); at once with nothing to wait for.
+function _fpSeenFor(ms, out){
   return new Promise(function(res){
-    var out=function(){ return _fpHelloOut() && !_fp.tabs.left; };
     if(!out()){ res(); return; }
     var now=function(){ return (window.performance && performance.now) ? performance.now() : Date.now(); };
     var vis=0, last=document.visibilityState==='visible' ? now() : null;
@@ -28192,16 +28193,27 @@ function _fpAgo(ms){
   if(d<3600000) return Math.floor(d/60000)+' min ago';
   return _fpStoreWhen(ms);
 }
+// A check whose answer never comes ends after 60 s on screen as one that failed; its answer, if it comes after all, is
+// taken in without a word and ends nothing (another check may be out by then).
+var _FP_CHECK_MS=60000;
 function _fpPolicyCheck(){
   var P=_fpPlugin(); if(!P || typeof P.status!=='function' || _fpChat.chk) return;
   _fpChat.chk=true; _fpChatPaint();
-  var done=function(st, failed){
-    _fpChat.chk=false;
-    if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
-    if(failed) showToast('Couldn\u2019t check the switches \u2014 try again', 'err');
-    _fpChatPaint();
-  };
-  try{ return Promise.resolve(P.status({refresh:true})).then(function(st){ done(st, false); }, function(){ done(null, true); }); }catch(e){ done(null, true); }
+  return new Promise(function(res){
+    var over=false;
+    var end=function(failed){
+      if(over) return;
+      over=true; _fpChat.chk=false;
+      if(failed) showToast('Couldn\u2019t check the switches \u2014 try again', 'err');
+      _fpChatPaint(); res();
+    };
+    var got=function(st){
+      if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
+      if(over) _fpChatPaint(); else end(false);
+    };
+    try{ Promise.resolve(P.status({refresh:true})).then(got, function(){ end(true); }); }catch(e){ end(true); }
+    _fpSeenFor(_FP_CHECK_MS, function(){ return !over; }).then(function(){ end(true); });
+  });
 }
 // 7-day plan summary — widget + reminders share this.
 // kind: what the day is ('lift' | 'run' | 'sport' | 'rest'), so the widget can tell an empty lift

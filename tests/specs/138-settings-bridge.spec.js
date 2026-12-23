@@ -639,6 +639,27 @@ serial('the Native tab bar\'s page, and the Native Coach\'s: opening it reads th
   } finally { await app.close(); }
 });
 
+serial('the check of the switches, never answered: after 60 s its row on the page is free and says what it said, the toast once; a late answer goes to the iPhone by itself', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoShell, was = P.status;
+      P.status = (a) => (a && a.refresh ? new Promise((r) => { window.__late = () => was().then((s) => r(Object.assign(s, { policy: { at: Date.now(), result: 'applied' } }))); }) : was(a));
+      await __say('settings.page', { path: ['bar'] }); await __w(60);
+    });
+    await app.page.clock.install();
+    await app.page.clock.pauseAt(Date.now() + 60000);
+    const row = async (id) => (await ev(app, (id) => __page('bar')[id], id)).slice(0, 3), toasts = () => ev(app, () => __fpShell.of('toast').map((t) => t.text));
+    const had = (await toasts()).length;
+    assert((await ev(app, () => __say('settings.act', { id: 'bar.check' }))).ok, 'taken'); await app.page.clock.runFor(58000);
+    assert(J(await row('bar.check')) === J([true, null, 'Checking…']) && (await toasts()).length === had, 'at 58 s: ' + J(await row('bar.check')));
+    await app.page.clock.runFor(4000);
+    assert(J(await row('bar.check')) === J([false, null, 'Not checked yet']) && J((await toasts()).slice(had)) === J(['Couldn’t check the switches — try again']), 'at 62 s: ' + J([await row('bar.check'), await toasts()]));
+    await ev(app, () => __late()); await app.page.clock.runFor(200);
+    assert(J(await row('bar.check')) === J([false, null, 'Checked just now · the switches changed']) && (await toasts()).length === had + 1, 'the late answer: ' + J([await row('bar.check'), await toasts()]));
+  } finally { await app.close(); }
+});
+
 serial('the Error log\'s page: its lines go while it is open and leave with it, a new error by itself, Clear empties it; Copy the log opens today\'s sheet over it, and what the page wrote meanwhile is there after', async () => {
   const app = await onSettings('everyday', { init: PAGE });
   try {

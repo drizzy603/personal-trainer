@@ -252,6 +252,47 @@ serial('a 61 binary, through __fpShellStatus: every tab bar line and pill, the N
   } finally { await app.close(); }
 });
 
+// A shell that never answers the check: the row is the owner's again after 60 s of the page being on screen.
+serial('Check the switches now with no answer: 60 s on screen (hidden time apart), then as a check that failed: its toast, the line as it was, the row free; an answer after that is taken in with no toast, and ends no later check', async () => {
+  const app = await pageBoot('tabs', { init: 'window.__fpShellStatus = ' + J(withPieces({}, { tabs: piece({ live: true }) })) + ';' });
+  try {
+    await ready(app);
+    await ev(app, () => {
+      switchTab('settings'); openNativeTabsSheet();
+      const P = Capacitor.Plugins.TrovoShell, was = P.status; window.__held = []; window.__toasts = [];
+      P.status = (a) => (a && a.refresh ? new Promise((yes, no) => { __held.push({ yes: (o) => was().then((st) => yes(Object.assign(st, o))), no: () => no(new Error('late')) }); }) : was(a));
+      const say = window.showToast; window.showToast = function (m, k) { __toasts.push([m, k || '']); return say.apply(this, arguments); };
+    });
+    await app.page.waitForFunction(() => !_fpChat.busy && _fpChat.st);
+    await app.page.clock.install();
+    await app.page.clock.pauseAt(Date.now() + 60000);
+    const run_ = (ms) => app.page.clock.runFor(ms);
+    const press = () => ev(app, () => { document.querySelector('#fpTabsBody #fp-policy-check').click(); });
+    const at = () => ev(app, () => [__txt('#fpTabsBody #fp-policy-check .settings-row-sub'), __toasts.splice(0), __held.length]);
+    const seen = (v) => ev(app, (v) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+    const is = async (want, why) => { const g = await at(); assert(J(g) === J(want), why + ': ' + J(g) + ' for ' + J(want)); };
+    const FAILED = [['Couldn’t check the switches — try again', 'err']], WAITS = 'Checking…', NEVER = 'Not checked yet';
+    await is([NEVER, [], 0], 'before');
+    await press(); await is([WAITS, [], 1], 'pressed');
+    await run_(40000); await is([WAITS, [], 1], '40 s on');
+    await seen('hidden'); await run_(300000); await seen('visible'); await is([WAITS, [], 1], 'the app away for 5 minutes');
+    await run_(18000); await press(); await is([WAITS, [], 1], '58 s on screen, and a press while it is out asks nothing');
+    await run_(4000); await is([NEVER, FAILED, 1], '62 s on screen');
+    await press(); await is([WAITS, [], 2], 'free: a press asks again');
+    await ev(app, () => __held[0].yes({ policy: { at: Date.now(), result: 'applied' } })); await run_(20);
+    await is([WAITS, [], 2], 'the first one\'s late answer leaves the second out');
+    assert(await ev(app, () => _fpChat.st.policy.result) === 'applied', 'and is taken in');
+    await ev(app, () => __held[1].yes({ policy: { at: Date.now(), result: 'unchanged' } })); await run_(20);
+    await is(['Checked just now', [], 2], 'the second answered');
+    await run_(120000); await is(['Checked just now', [], 2], 'and nothing of it comes later');
+    await press(); await run_(61000); await is(['Checked 3 min ago', FAILED, 3], 'the third never answered');
+    await ev(app, () => __held[2].yes({ policy: { at: Date.now(), result: 'applied' } })); await run_(20);
+    await is(['Checked just now · the switches changed', [], 3], 'its late answer, by itself');
+    await press(); await run_(61000); await ev(app, () => __held[3].no()); await run_(20);
+    assert(J((await at())[1]) === J(FAILED), 'one toast for a check that ran out and then failed');
+  } finally { await app.close(); }
+});
+
 // The Native Coach's needs: under a live tab root with the Coach's pieces left out of hello (__fpShellOff), the line of
 // the piece needed.
 serial('a 61 binary, the Native Coach under a live tab root: needs reads the needed piece\'s line; coachHome\'s own policy and page', async () => {
