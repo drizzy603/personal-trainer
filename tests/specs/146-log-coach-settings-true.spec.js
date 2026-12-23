@@ -277,9 +277,12 @@ serial('L11: nor at one of days ago on the other side of it, whatever day the ne
   eq((await said([[wk(-1), 201]], 200, 199)).slice(0, 4), ['201 Start', '199 Now', '200 Goal', 'reached'], 'as far past it as it was short of it');
   eq((await said([[wk(-2), 190]], 180, 177)).slice(0, 4), ['190 Start', '177 Now', '180 Goal', 'reached'], 'most of the way done before it was set');
   // typed weeks after the goal: no word of the weight it was set at, so the old weigh-in still counts, one of two months before it no more
-  const later = async (rows) => { let r; await using(body(rows), async (app, p) => { await app.sub('Body'); await setGoal(app, p, 200); await p.evaluate(() => { const g = lsGet('kt_bw_goal_set'); g.at -= 28 * 864e5; lsSet('kt_bw_goal_set', g); }); await weigh(app, p, 199.5); r = (await band(p)).slice(0, 4); }); return r; };
+  const later = async (rows, ws = 199.5) => { let r; await using(body(rows), async (app, p) => { await app.sub('Body'); await setGoal(app, p, 200); await p.evaluate(() => { const g = lsGet('kt_bw_goal_set'); g.at -= 28 * 864e5; lsSet('kt_bw_goal_set', g); }); for (const w of [].concat(ws)) { await weigh(app, p, w); await app.wait(20); } r = (await band(p)).slice(0, 4); }); return r; };
   eq(await later([[wk(-8), 204], [wk(-12), 208]]), ['204 Start', '199.5 Now', '200 Goal', 'reached'], 'a month between weigh-ins');
   eq(await later([[wk(-14), 204], [wk(-18), 208]]), ['199.5 Start', '199.5 Now', '200 Goal', 'not yet'], 'ten weeks between the last one and the goal');
+  // the goal itself, to the figure, then past it: the old weigh-in tells the way
+  for (const old of [wk(-8), wk(-14)]) eq(await later([[old, 204], [wk(-20), 208]], [200, 199]), ['204 Start', '199 Now', '200 Goal', 'reached'], 'the goal itself first, then a pound past it, after ' + old);
+  eq(await later([[wk(-8), 196]], [200, 198]), ['196 Start', '198 Now', '200 Goal', 'not yet'], 'the goal itself, then back under it');
 });
 // Which way a goal was meant can only be guessed where the next weigh-in lands on the other side of it. 600 people at random
 // whose way is known: on it already, drifted off it or level, some who know what they weigh now, some who go by the last number

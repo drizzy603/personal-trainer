@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-77"/>
+<meta name="build" content="20261223-78"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4222,7 +4222,8 @@ function setBWGoal(v) {
 // other side of the goal and nearer to it than the new one (a goal set just before the day's weigh-in is typed: 178 ten days
 // ago, 180 to get down to, 183 today, is not reached; 201 a week ago, 200 to get down to, 199.5 today, is). A weigh-in typed
 // later says nothing of the weight the goal was set at: one on the other side of the goal has met it (204 a month ago, 200,
-// 199.5 a month on), unless the one before it was two months old. Which way a goal was meant stays a guess in these states:
+// 199.5 a month on), unless the one before it was two months old. One that reads the goal itself tells no way, so the old one
+// does, however old (started at 200, a goal of 200 was "reached" at 200 and "1 lb to goal" at 199). Which way a goal was meant stays a guess in these states:
 // on people at random it is wrong for 1 first weigh-in in 100 (the first weigh-in ever as the start: 15), and no cue tried
 // (the way the weight was going, other distances) did better for all of them. A goal set before this was noted keeps the
 // first weigh-in ever.
@@ -4231,6 +4232,7 @@ function _bwGoalFrom(bws, goal){
   if(!(set && set.goal===goal && set.at>0)) return first;
   var day=_ymdLocal(new Date(set.at)), at=bws.find(function(e){ return e.id===set.from; }), old=!at || at.date<=addDays(day,-28);
   var next=bws.filter(function(e){ return e.id>set.at && e.date>(old ? addDays(day,-28) : at.date); }).pop();
+  if(at && next && wDispBW(next.weight)===wDispBW(goal) && wDispBW(at.weight)!==wDispBW(goal)) return at;
   var past=next && at && (goal-at.weight)*(goal-next.weight)<0 ? Math.abs(goal-next.weight) : 0, soon=next && next.date<=addDays(day,2);
   if(next && (old ? soon || !past || at.date<=addDays(day,-56) : soon && past>Math.abs(goal-at.weight)+0.05 && at.date<=addDays(next.date,-3))) return next;
   return at || bws.find(function(e){ return !(e.id>set.at); }) || first;
@@ -8517,11 +8519,12 @@ function _stalledLb(name){
 // the working weight (the prompt listed it, the next +5 said "already progressed").
 function _writeLoadLocal(name, nw, way, sc){   // way: 1 up, -1 down
   sc=sc||('local:'+Date.now());
+  var from=way>0 ? nw-_progStepLb() : _prescribedLb(name);   // where the lift stands, read before nw is its working weight
   var weights=getWeights(), was=Object.prototype.hasOwnProperty.call(weights,name)?weights[name]:null;
   _snapshotRoutineForUndo(sc);
   weights[name]=nw;
   if(lsSet('kt_weights', weights)) _noteBackupWeight(sc, name, was, nw);
-  _commitRoutine(function(cr){ return _progCarryByName(cr, name, currentWeek-1, nw, {workScale:true, way:way}); }, {noRender:true, scope:sc});
+  _commitRoutine(function(cr){ return _progCarryByName(cr, name, currentWeek-1, nw, {workScale:true, way:way, from:from}); }, {noRender:true, scope:sc});
 }
 function _loadUndoState(){
   var prevW=JSON.stringify(getWeights()), prevR=localStorage.getItem('kt_routine');
@@ -13428,12 +13431,14 @@ function _commitRoutine(mutate, o){
 // By name, every slot that holds the lift, each on its own curve (keyless
 // progression, the plateau reset and the coach's set_exercise_weight). A week that names no
 // load for it is lifted at the working weight: the programme moves from its first week with one
-// (nothing moved, and the +5 was gone the week after). o.way (1 the +5, -1 the 10%): N is the
-// heaviest day's load, and a day that holds the lift lighter keeps its share of it (10% off a
-// 160 lb bench put 145 on the 120 lb day too), read in the first working week that gives both
-// days a load: a programme climbs, so a day whose loads start a week later is not the heavier
-// one for it. The +5 never takes a load down (a week without one before a plan that gives more
-// already).
+// (nothing moved, and the +5 was gone the week after). o.way (1 the +5, -1 the 10%): every day
+// moves by one factor, so a light day keeps its share (10% off a 160 lb bench put 145 on the
+// 120 lb day too): N over the load it takes the place of, the heaviest this week's plan names.
+// Where a day names none this week (it may be the heavy one), that is the load nearest to where
+// the lift stands (o.from) among this week's, last week's, next week's and each day's own next.
+// Shares read off another week were wrong three times over: a plan climbs, dips, and lets its
+// days take the heavy one by turns (spec 147 holds this one to 600 programmes at random). The +5
+// never takes a load down (a week without one before a plan that gives more already).
 function _progCarryByName(cr, name, c, N, o){
   var n=0, low=String(name).toLowerCase(), was=[], days=[], way=(o&&o.way)||0;
   var load=function(k, nm, j){ return _isDeloadWk(cr.weeks[j]) ? 0 : parseFloat((_progRow(cr.weeks[j], k, nm)||{}).weight)||0; };
@@ -13452,14 +13457,11 @@ function _progCarryByName(cr, name, c, N, o){
       }
     });
   });
-  days.forEach(function(d){   // before anything is written
-    d.share=days.reduce(function(m, e){
-      for(var j=c;j<cr.weeks.length;j++){ var a=load(d.k, d.name, j), b=load(e.k, e.name, j); if(a>0 && b>0) return Math.min(m, a/b); }
-      return Math.min(m, d.P/e.P);
-    }, 1);
-  });
+  var j0=Math.min.apply(null, days.map(function(d){ return d.j; })), T=days.reduce(function(m, d){ return d.j===j0 ? Math.max(m, d.P) : m; }, 0);
+  var near=function(x){ if(x>0 && Math.abs(o.from-x)<Math.abs(o.from-T)) T=x; };
+  if(way && days.some(function(d){ return d.j>j0; })) days.forEach(function(d){ near(d.P); near(load(d.k, d.name, c-1)); near(load(d.k, d.name, c+1)); });
   days.forEach(function(d){
-    var v=way ? N*d.share : N;
+    var v=way ? N*(d.P/T) : N;
     if(way!==1 || _snapU(v)>d.P) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, o);
   });
   was.forEach(function(p){
