@@ -253,13 +253,33 @@ serial('L11: a weigh-in deleted, brought back or typed again leaves the goal its
   await using(body([[TUE, 220], [wk(-2), 212], [wk(-30), 200]]), async (app, p) => {
     await app.sub('Body'); await setGoal(app, p, 210); await app.wait(20); await weigh(app, p, 216);
     await p.evaluate(() => { const e = getBodyWeights().filter((x) => x.weight === 220)[0]; executeCoachTool('delete_log', { store: 'bodyweight', id: e.id }); render(); });
-    eq([await band(p), await toGoal(app)], [['212 Start', '216 Now', '210 Goal', 'not yet'], '6 lb to goal.'], 'deleted by the Coach: the one before it');
+    eq([await band(p), await toGoal(app)], [['216 Start', '216 Now', '210 Goal', 'not yet'], '6 lb to goal.'], 'deleted by the Coach: the one typed since');
+  });
+  for (const [day, w] of [[wk(-1), 178], [TUE, 179]]) await using(body([[day, w], [wk(-30), 190]]), async (app, p) => {
+    await app.sub('Body'); await weigh(app, p, 188); await app.wait(20); await setGoal(app, p, 180); eq((await band(p))[0], '188 Start', 'mistyped, over ' + w);
+    await p.click('#screen button[aria-label^="Delete 188 lb"]'); eq((await band(p))[0], w + ' Start', 'gone, with none typed since');
+    await app.wait(20); await weigh(app, p, 183); eq([await band(p), await toGoal(app)], [['183 Start', '183 Now', '180 Goal', 'not yet'], '3 lb to goal.'], 'typed again');
   });
 });
 serial('L11: a goal set before the day\u2019s weigh-in starts at that one, not at one of months ago', () => using(body([[wk(-30), 200]]), async (app, p) => {
   await app.sub('Body'); await setGoal(app, p, 210); await app.wait(20); await weigh(app, p, 220);
   eq([await band(p), await toGoal(app)], [['220 Start', '220 Now', '210 Goal', 'not yet'], '10 lb to goal.'], 'weighed after');
 }));
+serial('L11: nor at one of days ago on the other side of it, whatever day the new one is of', async () => {
+  const said = async (rows, goal, w, date) => { let r; await using(body(rows), async (app, p) => { await app.sub('Body'); await setGoal(app, p, goal); await app.wait(20); if (date) await p.fill('#bwDate', date); await weigh(app, p, w); r = [...await band(p), await toGoal(app)]; }); return r; };
+  eq(await said([[wk(-30), 200]], 210, 220, TUE), ['220 Start', '220 Now', '210 Goal', 'not yet', '10 lb to goal.'], 'yesterday\u2019s, typed after the goal');
+  eq(await said([[wk(-1), 178]], 180, 183), ['183 Start', '183 Now', '180 Goal', 'not yet', '3 lb to goal.'], '178 last week, 180 to get down to');
+  eq(await said([[wk(-1), 178]], 190, 183), ['178 Start', '183 Now', '190 Goal', 'not yet', '7 lb to goal.'], '178 last week, 190 to get up to: on its way');
+  eq((await said([[MON, 178]], 180, 183)).slice(0, 4), ['178 Start', '183 Now', '180 Goal', 'reached'], 'of two days ago: past it');
+});
+serial('L11: the goal that stands, set again, does not start over; a full phone keeps the one it had', async () => {
+  await using(body([[TUE, 190], [wk(-30), 200]], '175'), async (app, p) => {
+    await app.sub('Body'); const was = await band(p); await app.btn('Set'); eq([was[0], await band(p), await app.get('kt_bw_goal_set')], ['200 Start', was, null], 'a goal from before this');
+    await p.evaluate(() => { executeCoachTool('set_bw_goal', { weight: 175 }); render(); }); eq(await band(p), was, 'by the Coach');
+    await p.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'kt_bw_goal_set') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; });
+    await setGoal(app, p, 185); eq([await p.evaluate(() => getBWGoal()), /storage full/.test((await app.toast())[0]), await p.inputValue('#bwGoalInput')], [175, true, '185'], 'full: said so, and the box keeps what was typed');
+  });
+});
 serial('L11: a goal from before this is read as it was; the day it was set goes with a backup and with the goal', async () => {
   await using(body([[TUE, 215], [wk(-30), 200]], '225'), async (app, p) => {
     await app.sub('Body'); eq(await band(p), ['200 Start', '215 Now', '225 Goal', 'not yet'], 'the first weigh-in ever');

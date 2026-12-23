@@ -78,7 +78,7 @@ serial('T2: in a lighter week the next working week\u2019s load decides', async 
     eq(await slot(p, 'progression'), OFFER, 'it is not');
     await app.btn('Apply +5 lb'); eq((await benchPlan(p)).slice(5, 7), [100, 165], 'the +5 starts there');
   });
-  await using(EARNED((r) => { r.weeks.forEach((w) => { w.push[0].weight = 0; }); light(r, 6, 0); }), async (app, p) => eq(await slot(p, 'progression'), OFFER, 'no load in the plan: this week is lifted at the working weight too'));
+  await using(EARNED((r) => { r.weeks.forEach((w) => { w.push[0].weight = 0; }); light(r, 6, 0); }), async (app, p) => eq((await slots(p)).filter((t) => /PROGRESSION|\+5/.test(t)), [], 'no load in the plan: it would go up in the lighter week itself'));
   await using(EARNED((r) => load(r, 12, 100), { week: 12 }), async (app, p) => eq((await slots(p)).filter((t) => /PROGRESSION|\+5/.test(t)), [], 'in the last week, a lighter one, there is none to put it in'));
 });
 serial('T2: in kg the two loads are compared as they are shown', () => using(Object.assign(EARNED((r) => load(r, 6, 165)), {}), async (app, p) => {
@@ -105,6 +105,7 @@ serial('T4: on a lighter week the card leaves the load where it is', async () =>
   const WEEK = ['This week is light on purpose. Keep it that way, even if it feels easy.', ['Got it']];
   await using(day((r) => light(r, 6, 0), []), async (app) => eq(await app.card(), WEEK, 'no load in the plan'));
   await using({ now: at(MON), seed: plan({ edit: (r) => { r.weeks.forEach((w) => { w.push[0].weight = 0; }); light(r, 6, 0); }, seed: Object.assign({}, QUIET, store({ kt_weights: { [BP]: 160 } })) }) }, async (app) => eq(await app.card(), WEEK, 'nor anywhere in it: the working weight is no lighter one'));
+  await using(day((r) => { load(r, 5, 160); light(r, 6, 160); load(r, 7, 165); r.weeks[5].push[0].sets = 2; }, []), async (app) => eq(await app.card(), WEEK, 'last week\u2019s load for fewer sets, in a plan that climbs'));
   await using(day((r) => { load(r, 5, 160); light(r, 6, 160); load(r, 7, 160); r.weeks[5].push[0].sets = 2; }, STALL), async (app, p) => {
     eq(await app.card(), WEEK, 'the same load for fewer sets');
     eq(await p.evaluate(() => _cardSignals()), 'a lighter (deload) week: its loads are low on purpose, nothing to add or take off', 'what the coach\u2019s morning note is told');
@@ -188,6 +189,18 @@ serial('T14: in a lighter week the 10% comes off what the lift stands at, not of
   eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'a working week whose plan has run away from it: 10% off 180 lb was more than it stands at');
   r = await fix(at160((r) => { r.weeks.forEach((w) => { w.push[0].weight = 0; }); light(r, 6, 0); }), BP);
   eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'no load in the plan: this week\u2019s changes too');
+  // The working weight is the newest log\u2019s load. A lighter week\u2019s log, or an easy day\u2019s, says nothing of what the lift stands at.
+  const after = (now, week, top, edit) => ({ now, seed: plan({ week, monday: week === 7 ? wk(1) : MON, edit: (r) => { r.weeks.forEach((w) => { w.push[0].weight = 160; }); edit(r); }, seed: Object.assign({}, QUIET, { kt_last_prog_week: String(week), kt_last_review_week: String(week), kt_last_weekwrap: '"' + (week === 7 ? MON : wk(-1)) + '"' }, store({ kt_sessions: top.concat(STALL), kt_weights: { [BP]: top[0].exercises[0].weight } })) }) });
+  const L6 = (r) => light(r, 6, 95), done6 = [bench(MON, 95, 8, 6, { week: 6 })];
+  r = await fix(after(at(WED), 6, done6, L6), BP);
+  eq([r[0], r[1], r[2].slice(5, 8)], ['Bench Press deloaded to 145 lb from next week on', 145, [95, 145, 145]], 'a lighter week, its workout logged');
+  r = await fix(after(at(wk(1)), 7, done6, L6), BP);
+  eq([r[0], r[1], r[2].slice(5, 8)], ['Bench Press deloaded to 145 lb from this week on', 145, [95, 145, 145]], 'the Monday after it');
+  r = await fix(after(at(WED), 6, [bench(MON, 100, 8, 6, { week: 6 })], () => {}), BP);
+  eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'an easy day');
+  // brought down since the last workout (the coach, Routines): 10% off that, never back up
+  r = await fix({ now: at(MON), seed: plan({ edit: (r) => r.weeks.forEach((w, i) => { w.push[0].weight = i < 5 ? 160 : 140; }), seed: Object.assign({}, QUIET, { kt_last_prog_week: '6' }, store({ kt_sessions: STALL, kt_weights: { [BP]: 140 } })) }) }, BP);
+  eq(r.slice(0, 2), ['Bench Press deloaded to 125 lb from this week on', 125], 'a load brought down since');
   // the app\u2019s own starter plan in its last week, the lift still where week 3 had it
   await using({ now: at(MON), seed: none(Object.assign({}, QUIET, { kt_last_review_week: '8' })) }, async (app, p) => {
     const [name, from] = await p.evaluate((days) => {
@@ -199,6 +212,22 @@ serial('T14: in a lighter week the 10% comes off what the lift stands at, not of
     await slot(p, 'plateau'); await app.btn('Fix it'); const now = await p.evaluate((n) => getWeights()[n], name);
     assert(now < from && now >= from * 0.85, name + ' came down: ' + from + ' to ' + now);
   });
+});
+serial('T14: a week that names no load is lifted at the working weight: the weeks after it move too', async () => {
+  const tap = async (o, id, btn, get) => { let r; await using(o, async (app, p) => { await slot(p, id); await app.btn(btn); r = [(await app.toast())[0].replace(/Undo$/, ''), await p.evaluate((n) => getWeights()[n], BP), await get(p)]; }); return r; };
+  const UP = [140, 150, 160, 160, 160, 0, 160, 165, 170, 175, 180, 120], up = (r) => r.weeks.forEach((w, i) => { w.push[0].weight = UP[i]; });
+  const day = (edit, logs, more) => ({ now: at(MON), seed: plan({ edit, seed: Object.assign({}, QUIET, more, store({ kt_sessions: logs, kt_weights: { [BP]: 160 } })) }) });
+  eq(await tap(day((r) => { up(r); r.weeks[5].bName = 'DELOAD'; }, STALL, { kt_last_prog_week: '6' }), 'plateau', 'Fix it', benchPlan), ['Bench Press deloaded to 145 lb from this week on', 145, [140, 150, 160, 160, 160, 0, 145, 150, 155, 160, 165, 110]], 'the 10%, in a lighter week without a load');
+  const CLEAN = [bench(wk(-1), 160, 8, 7, { week: 5 })];
+  eq((await tap(day(up, CLEAN), 'progression', 'Apply +5 lb', benchPlan)).slice(1), [165, [140, 150, 160, 160, 160, 0, 165, 170, 175, 180, 185, 122.5]], 'the +5, in a working week without one');
+  eq((await tap(day((r) => { up(r); load(r, 7, 170); }, CLEAN), 'progression', 'Apply +5 lb', benchPlan)).slice(1), [165, [140, 150, 160, 160, 160, 0, 170, 165, 170, 175, 180, 120]], 'and a plan that gives more already is left as it is');
+});
+serial('T14: a lift on a heavy and a light day keeps the two apart', async () => {
+  const two = (r) => { r.weeks.forEach((w) => { w.push[0].weight = 160; w.legs.push({ name: BP, sets: 3, reps: 8, rpe: 7, weight: 120 }); }); }, days = (p) => p.evaluate(() => { const w = getCustomRoutine().weeks[6]; return [w.push[0].weight, w.legs[w.legs.length - 1].weight]; });
+  const day = (logs, more) => ({ now: at(MON), seed: plan({ edit: two, seed: Object.assign({}, QUIET, more, store({ kt_sessions: logs, kt_weights: { [BP]: 120 } })) }) });
+  const easy = [sess(wk(-1), 'Legs', { [BP]: [[120, 8], [120, 8], [120, 8]] }, { week: 5 })];
+  await using(day(easy.concat(STALL), { kt_last_prog_week: '6' }), async (app, p) => { await slot(p, 'plateau'); await app.btn('Fix it'); eq([(await app.toast())[0].replace(/Undo$/, ''), await days(p)], ['Bench Press deloaded to 145 lb from this week on', [145, 110]], '10% off each'); });
+  await using(day(easy.concat([bench(wk(-1), 160, 8, 7, { week: 5 })])), async (app, p) => { await slot(p, 'progression'); await app.btn('Apply +5 lb'); eq(await days(p), [165, 125], 'a step on each'); });
 });
 serial('T15: a carry from a lighter week names the week whose load it beats', async () => {
   const day = (now, week, edit, logWeek) => ({ now, seed: plan({ week, monday: week === 7 ? wk(1) : MON, edit, seed: Object.assign({}, { kt_last_weekwrap: '"' + (week === 7 ? MON : wk(-1)) + '"', kt_last_review_week: String(week) }, store({ kt_sessions: [bench(week === 7 ? SUN : MON, 180, 8, 8, { week: 6 })] })) }) });

@@ -164,6 +164,12 @@ serial('C12: the same programme on another week is one to go back to', () => usi
   await restore(p); eq([await clock(), await there()], [[4, true, MON], [true, true]], 'one tap: the week it was on');
   await p.evaluate(() => { _setWeek(1, _nextMonday(todayISO())); render(); }); eq(await there(), [false, false], 'on the week the copy has, there is nothing to change');
 }));
+serial('C12: so is one that had ended, when its last week has only begun', () => using({ seed: plan({ week: 12, edit: (r) => { r.inUseFrom = wk(-13); }, seed: { kt_final_since: wk(-2) } }) }, async (app, p) => {
+  const there = async () => (await row(p, 'Restore previous programme', 'programme.restore')).map(Boolean), ended = () => p.evaluate(() => [currentWeek, _roundInfo().ended]);
+  await p.evaluate(() => startNewProgramme()); await yes(p); await p.evaluate(() => restoreArchivedRoutine(getRoutineArchive()[0].id)); await yes(p);
+  await p.evaluate(() => { _setWeek(12); render(); }); eq([await ended(), await there()], [[12, false], [true, true]], 'back from Programme history and stepped to its last week');
+  await restore(p); eq(await ended(), [12, true], 'as it was');
+}));
 serial('C12: a working weight alone is one too, until it is what it was', () => using({ seed: plan({ edit: (r) => r.weeks.forEach((w) => { w.push[4].weight = 0; }), seed: Object.assign(store({ kt_weights: { 'Lateral Raise': 15 } }), KEY) }) }, async (app, p) => {
   const there = async () => (await row(p, 'Restore previous programme', 'programme.restore')).map(Boolean), set = (w) => p.evaluate((w) => { _coachTurnScope = 'turn:' + w; executeCoachTool('set_exercise_weight', { name: getCustomRoutine().weeks[5].push[4].name, weight: w }); _coachTurnScope = null; _routineScope = null; render(); }, w);
   const name = await p.evaluate(() => getCustomRoutine().weeks[5].push[4].name), now = async () => (await app.get('kt_weights'))[name];

@@ -198,6 +198,7 @@ serial('the starter plan with nothing to load: no question about loads and no wo
     await pick(p, 'Full gym'); assert((await si(app)).indexOf('How long have you trained?') > 0, 'with a gym it is asked');
     await pick(p, 'A year or so'); const f = await si(app); assert(/loads climb from week 4/.test(f) && /Legs BHINGE PATTERN/.test(f), 'and its loads climb: ' + f.slice(-330));
     plans = [await built(p, { goal: 'muscle', days: 3, runs: 0, equip: 'bw' }), await built(p, { goal: 'lean', days: 3, runs: 0, equip: 'bw' }), await built(p, { goal: 'muscle', days: 3, runs: 0, equip: 'db', exp: 0 }), await built(p, { goal: 'strength', days: 3, runs: 0, equip: 'bw' })];
+    eq(await p.evaluate(() => ['muscle', 'strength', 'lean', 'moving'].map((goal) => { const w = buildStarterRoutine({ goal, days: 3, runs: 0, equip: 'full', exp: 1 }).weeks[0]; return w.push[0].rpe + ': ' + /Leave (\w+) reps/.exec(w.wkNote)[1]; })), ['7: three', '7: three', '7: three', '6: four'], 'weeks 1 to 3: the reps left are those of the effort asked for');
   });
   const note = (r, week) => { let n; return using({ now: at(MON), seed: plan({ week, edit: (x) => { Object.keys(x).forEach((k) => delete x[k]); Object.assign(x, JSON.parse(J(r))); } }) }, async (app) => { n = (await app.hero())[2].replace(/^.*This week: /, ''); }).then(() => n); };
   eq([await note(plans[0], 4), await note(plans[0], 7)], ['Fewer reps, harder ones. Slow every rep down.', 'Fewer reps, each one clean. Rest long, move sharp.'], 'Today in weeks 4 and 7');
