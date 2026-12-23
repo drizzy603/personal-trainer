@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-7"/>
+<meta name="build" content="20261223-8"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1325,7 +1325,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-done-scroll{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;gap:16px;}
 .kt-done-scroll>:first-child{margin-top:auto;}
 .kt-done-scroll>:last-child{margin-bottom:auto;}
-/* A finished card that overflows on any other screen gives up the same room (paintRunner): the log date at its end stays in sight. */
+/* A finished card that overflows on any other screen gives up the same room (paintRunner), so more of the log date at its end is in sight. */
 .kt-done-scroll.brief{gap:10px;} .kt-done-scroll.brief .kt-done-check{font-size:40px;}
 .kt-done-foot{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:6px;}
 .kt-done-foot.more{border-top:1px solid var(--border);padding-top:10px;}
@@ -4251,6 +4251,12 @@ function _isBodyweightLift(name){
     /pull.?up|chin.?up|\bdips?\b|push.?up|muscle.?up|pistol squat|inverted row|nordic/.test(n);
   _bwLiftCache[n]=isBW;
   return isBW;
+}
+// A lift the library gives nothing to load (a plank, a hanging leg raise): it takes no number over from another lift.
+function _noLoadLift(name){
+  if(_isBodyweightLift(name)) return true;
+  var n=String(name||'').toLowerCase(), lib=getAllExercises().find(function(e){ return e.name.toLowerCase()===n; });
+  return !!lib && /^(none( or bench)?$|pull up bar|ab wheel)/i.test(String(lib.equip||''));
 }
 function _bwNow(){
   var bws=getBodyWeights();
@@ -12598,7 +12604,7 @@ function runnerExPickExercise(name){
   // The load field follows the lift, unless the owner changed it by hand in this sheet. Sets logged on this card go along,
   // so a lift nothing is known of goes on at the load they stand at (0 would be saved as the rest of the workout).
   var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
-  if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name) || (runnerCompleted[_own]>0 && _rExEditSeed && !_isBodyweightLift(name) ? _rExEditSeed.w : 0);
+  if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name) || (runnerCompleted[_own]>0 && _rExEditSeed && !_noLoadLift(name) ? _rExEditSeed.w : 0);
   _rExEditName=name; _closeRunnerExPicker();
 }
 // Another card in the session (not the one at idx) already holds this name.

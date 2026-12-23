@@ -177,6 +177,8 @@ serial('2: a lift with a load of its own takes it after a set too, a bodyweight 
   await app.start(); await app.log(1); await app.skipRest(); await app.edit();
   const seen = []; for (const n of [HAMMER, 'Dips', 'Face Pull', 'Bench Press']) { await app.pick(n); seen.push(await app.val(app.ew)); }
   eq(seen, ['35', '0', '185', '185'], 'the field after each pick');
+  const none = []; for (const n of ['Plank', 'Hanging Leg Raise', 'Lying Leg Raise', 'Ab Wheel Rollout', 'Russian Twist']) { await app.pick(n); none.push(await app.val(app.ew)); }
+  eq(none, ['0', '0', '0', '0', '185'], 'a lift done with no weight takes none over; one that may hold a plate does');
 }));
 
 // ── 3. Records ───────────────────────────────────────────────────────────────
