@@ -705,7 +705,12 @@ serial('Native copy, its acts: off asks, on does not; Try again, Export, the tes
     await start('copy.put.7'); await answer('no'); s = await over('unreadable'); assert(same(s, [['Couldn’t read the copy — no luck', 'err']]), 'said ' + show(s));
     assert((await act1(app, 'copy.put.8')).error === 'stale' && (await act1(app, 'copy.loss.9')).error === 'stale', 'only what is listed');
     // a preview that never comes, and one that comes after the row was free again
-    await ev(app, () => { window._SET_LONGEST = 100; }); await start('copy.put.7'); await beat(app, 150); assert(await busy() === '', 'free again');
+    const LATE = { items: [{ key: 'kt_sessions', outcome: 'put back', added: 1 }] }, open = () => ev(app, () => Object.keys(_fp.confirms).length);
+    await ev(app, () => { window._SET_LONGEST = 100; }); await start('copy.put.7'); await beat(app, 300); assert(await busy() === '', 'free again');
+    await answer(LATE); await beat(app, 100); assert(await open() === 0 && !(await question(app)), 'its preview opens no question any more: ' + show(await question(app)));
+    await start('copy.put.7'); await beat(app, 300); await start('copy.switch', 'off'); await answer(LATE); await beat(app, 100);
+    assert(await open() === 1 && same(await question(app), Q) && await busy() === 'copy.switch', 'nor takes the place of another row\'s: ' + show([await question(app), await busy()]));
+    await reply(app, false); await beat(app, 250); await said(app); await calls();
     await ev(app, () => { _setPage([]); }); await beat(app);
     assert((await act1(app, 'copy.put.7')).error === 'stale', 'the page is closed: its rows are not in the model');
   });

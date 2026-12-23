@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-109"/>
+<meta name="build" content="20261222-110"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -23379,8 +23379,9 @@ function _setIn(q, f){
   try{ return f(); }
   finally{ _setQ=was; if(q.asked && !q.watched){ q.watched=true; _setWatch(q); } }
 }
-// f for an answer that comes later: run as the work of the row at work now (the question after Put back's preview).
-function _setKeep(f){ var q=_setQ; return q ? function(x){ return _setIn(q, function(){ return f(x); }); } : f; }
+// f for an answer that comes later: run as the work of the row at work now (the question after Put back's preview). Once
+// the row is free again (_SET_LONGEST) the answer is too late: its question would take the place of another row's.
+function _setKeep(f){ var q=_setQ; return q ? function(x){ if(!q.over) return _setIn(q, function(){ return f(x); }); } : f; }
 // Once what a work answered has settled: at once for anything but a promise, and after _SET_LONGEST in any case, so an
 // answer that never comes leaves no row busy for good.
 var _SET_LONGEST=60000;
