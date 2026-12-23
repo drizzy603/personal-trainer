@@ -251,16 +251,24 @@ const promises = (p) => p.$$eval('#screen .kt-empty-contract', (a) => a.map((e) 
 serial('R9: the empty page promises what comes, and when', () => using({ seed: plan() }, async (app, p) => {
   await app.tab('progress');
   eq(await promises(p), [['AFTER SESSION 1', 'This week’s volume appears here, a bar for each week from your second'],
-    ['AFTER 3 SESSIONS OF A LIFT', 'Its estimated one-rep max'], ['AFTER YOUR FIRST PR', 'Records ledger, each one marked PR']], 'three promises');
-  // and they are kept: one session, then a second week, then a third session of the lift
-  const has = async () => { const t = await app.text(); return [(await app.band())[0][0], /2,960/.test((await app.band())[1][0]), /WEEKLY VOLUME/.test(t), /Estimated 1RM from/.test(t), /1 PR · latest Bench Press/.test(t)]; };
+    ['AFTER 3 SESSIONS OF A LIFT', 'Its strength curve, for the four you log most. Bench and squat show an estimated one-rep max from the first'], ['AFTER YOUR FIRST PR', 'Records ledger, each one marked PR']], 'three promises');
+  // and they are kept: one session, then a second week, then a third session of the lift, then six lifts
+  const has = async () => { const t = await app.text(); return [(await app.band())[0][0], /2,960/.test((await app.band())[1][0]), /WEEKLY VOLUME/.test(t), !!(await app.card('Strength')), /1 PR · latest Bench Press/.test(t)]; };
   const log = (a) => p.evaluate((a) => { lsSet('kt_sessions', a); recomputePRs(); render(); }, a);
+  const max = () => app.card('Est. 1RM');
+  await log([sess(TUE, 'Pull', { 'Barbell Row': [[115, 8]] })]);
+  eq(await max(), null, 'a first workout with neither: no one-rep max');
   await log([sess(TUE)]);
   eq(await has(), ['1', true, false, false, true], 'after session 1: the week\'s volume and the first record');
+  eq(await max(), 'Est. 1RM (Epley formula)Bench234lb', 'after the first bench: its one-rep max');
   await log([sess(TUE), sess(wk(-1))]);
   eq(await has(), ['2', true, true, false, true], 'in a second week: the bars');
   await log([sess(TUE), sess(wk(-1)), sess(wk(-2))]);
-  eq(await has(), ['3', true, true, true, true], 'after three of the lift: its one-rep max');
+  eq(await has(), ['3', true, true, true, true], 'after three of the lift: its strength curve');
+  const six = ['Bench Press', 'Overhead Press', 'Incline Press', 'Dips', 'Back Squat', 'Lateral Raise'], some = (n) => Object.fromEntries(six.slice(n).map((l) => [l, [[90, 8]]]));
+  await log([sess(TUE, 'Push', some(0)), sess(MON, 'Push', some(0)), sess(wk(-1), 'Push', some(0)), sess(wk(-2), 'Push', some(2))]);
+  eq((await p.$$eval('#screen [onclick^="toggleStrengthChart"]', (a) => a.map((e) => e.dataset.n))).sort(), six.slice(2).sort(), 'six lifts with three sessions: the four logged most');
+  eq(await max(), 'Est. 1RM (Epley formula)Bench114lbSquat114lb', 'bench and squat keep theirs');
 }));
 serial('R9: the empty Sports card names the button that is there', () => using({ seed: S5([MON]) }, async (app, p) => {
   await app.tab('progress'); await app.seg('Sports');
