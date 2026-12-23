@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-97"/>
+<meta name="build" content="20261222-98"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2361,7 +2361,10 @@ function _otaSyncStaged(){
     if(!s) return;
     var live=String(s.liveBuild||''), note=localStorage.getItem('kt_ota_staged')||'';
     if(s.active){ if(live && live!==note) localStorage.setItem('kt_ota_staged', live); return; }
-    if(!note || !buildNewer(note, APP_BUILD)) return;
+    if(!note) return;
+    // This binary's own page caught up with the staged one (its shell dropped the folder), so the note goes too: kept, an older
+    // binary put back took it for a page that never started and stood on its own page until a newer one was published.
+    if(!buildNewer(note, APP_BUILD)){ localStorage.removeItem('kt_ota_staged'); return; }
     if(!live){
       // Nothing held though a newer build was staged: the breaker threw it out (a binary that caught
       // up would be serving its own page). That build is not staged again; a later one is.

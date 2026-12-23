@@ -483,6 +483,15 @@ run('L51: the staged-page note follows what the shell holds (restore, breaker, n
       // the served page: the note follows the shell
       reset({ liveBuild: X, active: true, staged: true }, ''); await _otaSyncStaged();
       r.served = localStorage.getItem('kt_ota_staged');
+      // a binary whose own page is X comes over it (its shell drops the folder), then the older binary is put back: X never
+      // failed to start, so it is fetched and staged again
+      const own = APP_BUILD; reset({ liveBuild: '', active: false, staged: false }, X); APP_BUILD = X; await check();
+      r.caughtUp = { stages: stages.slice(), note: localStorage.getItem('kt_ota_staged'), rejected: localStorage.getItem('kt_ota_rejected') };
+      APP_BUILD = own; await check();
+      r.putBack = { stages: stages.slice(), note: localStorage.getItem('kt_ota_staged'), rejected: localStorage.getItem('kt_ota_rejected'), about: about() };
+      // a page served from the folder with a note at its own stamp keeps it
+      reset({ liveBuild: X, active: true, staged: true }, X); APP_BUILD = X; await _otaSyncStaged(); APP_BUILD = own;
+      r.servedOwn = localStorage.getItem('kt_ota_staged');
       return Object.assign(r, { X, Y });
     });
     assert(JSON.stringify(out.restoredOld.stages) === JSON.stringify([out.X]) && out.restoredOld.note === out.X, 'a restored phone stages the page again (older shell): ' + JSON.stringify(out.restoredOld));
@@ -493,6 +502,10 @@ run('L51: the staged-page note follows what the shell holds (restore, breaker, n
       'a build the breaker threw out is not fetched or staged again, and About says so: ' + JSON.stringify(out.breaker));
     assert(JSON.stringify(out.newer.stages) === JSON.stringify([out.Y]) && out.newer.note === out.Y, 'a newer build still stages: ' + JSON.stringify(out.newer));
     assert(out.served === out.X, 'a served page syncs the note to it: ' + out.served);
+    assert(out.caughtUp.stages.length === 0 && out.caughtUp.note === null && out.caughtUp.rejected === null, 'a binary that caught up forgets the note: ' + JSON.stringify(out.caughtUp));
+    assert(JSON.stringify(out.putBack.stages) === JSON.stringify([out.X]) && out.putBack.note === out.X && out.putBack.rejected === null && /applies on next launch/.test(out.putBack.about),
+      'and the older binary put back stages it again: ' + JSON.stringify(out.putBack));
+    assert(out.servedOwn === out.X, 'a served page keeps its own note: ' + out.servedOwn);
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
