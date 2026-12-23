@@ -76,6 +76,39 @@ final class SettingsFieldTests: XCTestCase {
         }
     }
 
+    /// The text field scrolls the page itself as the keys come up, to where it alone stands on them (`scrollRectToVisible`,
+    /// animated, from `keyboardDidShow`). On an iPhone SE that scroll won over the one asked for in the same moment and
+    /// left the suggestion behind the keys. Here the page is put where that scroll ends while the other is under way, which
+    /// ends it there every time.
+    func testTheFieldsOwnScrollDoesNotLeaveTheSuggestionBehindTheKeys() throws {
+        FPFonts.register()
+        let size = CGSize(width: 375, height: 667), keys: CGFloat = 260
+        for wait in [0.05, 0.15, 0.25] {
+            let r = SettingsViewTests.Rig(SettingsFixtures.State(), size: size)
+            defer { r.close() }
+            r.push { $0.route = ["path": ["schedule", "day.mon"], "n": 1] }
+            r.wait("the day") { r.stack.last == "day.mon" && r.find(UITextField.self).count == 1 }
+            let field = try XCTUnwrap(r.find(UITextField.self).first)
+            func bottom() -> CGFloat { field.convert(field.bounds, to: nil).maxY + field.bounds.height }
+            field.delegate?.textFieldDidBeginEditing?(field)
+            r.wait("as far as it goes without the keys") { r.store.place == nil }
+            settle(0.6) { false }
+            r.nav.additionalSafeAreaInsets.bottom = keys - r.window.safeAreaInsets.bottom
+            r.settle()
+            let start = r.scroll.contentOffset.y
+            NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil)
+            settle { r.store.place == nil }
+            settle(wait) { false }
+            try XCTSkipIf(r.scroll.contentOffset.y == start, "an iPhone's test host runs no animated scroll: Mac Catalyst does")
+            // the field's bottom on the keys
+            let alone = field.convert(field.bounds, to: r.scroll).maxY + keys - size.height
+            r.scroll.setContentOffset(CGPoint(x: 0, y: alone), animated: false)
+            XCTAssertGreaterThan(bottom(), size.height - keys, "\(wait): behind them for a moment")
+            settle(2) { false }
+            XCTAssertLessThanOrEqual(bottom(), size.height - keys, "\(wait): above the keys")
+        }
+    }
+
     private func field(_ text: String) -> (SettingsTextField, SettingsTextRowField.Coordinator) {
         let look = SettingsFieldLook(font: .systemFont(ofSize: 17), color: .black, placeholderColor: .gray, tint: .blue, inset: 16)
         let c = SettingsTextRowField.Coordinator(parent: SettingsTextRowField(text: text, placeholder: "Push", label: "Name this day", max: 24, enabled: true,

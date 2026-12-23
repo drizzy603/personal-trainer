@@ -767,6 +767,10 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
 - *A row under a text field* (a day's `Use ...`, the only one the page sends) stood behind the keyboard the same way: such
   a field's group goes up under the title as the field takes the keys (`began`), and once more when the keyboard is up
   (`keysAreUp`), since a day's page ends too soon to go that far before. A field with nothing under it stays put.
+  `UITextField` listens to `keyboardDidShow` too and scrolls the page itself (`scrollRectToVisible`, animated) to where the
+  field alone stands on the keys. The scroll asked for in that moment can be lost to it (an iPhone SE, 2 of 9 taps; 10 of
+  10 with some logging in the way), so where the page comes to rest it is asked again (`rested`, from the scroll view's
+  phases) until it rests where it did before, for 1.5 s at most and never once a finger has moved it.
 
 **The slot and what is on screen.** `RootTabController.Rules` works everything out from five facts (the tab selected, the
 Coach tab's mode, the Settings tab's mode, whether a page sheet is open, whether the root fell back): whether a native

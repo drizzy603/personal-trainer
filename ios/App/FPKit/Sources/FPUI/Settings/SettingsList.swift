@@ -43,7 +43,8 @@ struct SettingsScreen: View {
                 } else {
                     ScrollView { column }
                         .modifier(SettingsScroll(list: page == nil, ground: t.color(.bg), gone: $gone,
-                                                 threshold: page == nil ? t.px(44) : 3, bar: page == nil ? bar : 0))
+                                                 threshold: page == nil ? t.px(44) : 3, bar: page == nil ? bar : 0,
+                                                 rested: { store.rested(page, at: $0) }, movedByHand: { store.movedByHand(page) }))
                         .scrollDismissesKeyboard(.interactively)
                 }
             }
@@ -266,12 +267,17 @@ private struct SettingsScroll: ViewModifier {
     let threshold: CGFloat
     /// What of the bar the safe area leaves out (the list's).
     let bar: CGFloat
+    let rested: (CGFloat) -> Void
+    let movedByHand: () -> Void
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > threshold } action: { _, now in
                     gone = now
+                }
+                .onScrollPhaseChange { _, now, context in
+                    if now == .idle { rested(context.geometry.contentOffset.y) } else if now == .interacting { movedByHand() }
                 }
                 .scrollEdgeEffectHidden(true, for: .top)
                 .overlay {

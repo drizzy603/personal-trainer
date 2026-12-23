@@ -623,6 +623,76 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertNil(s.place, "nor under the name's")
     }
 
+    /// The text field's own scroll, which starts as the keys are up, can win over the one asked for then, and it ends with
+    /// the field on the keys and the row under it behind them (an iPhone SE, two real taps of nine). Where a page comes to
+    /// rest it is asked again, until it rests where it did before.
+    func testAPageThatRestsElsewhereIsAskedAgain() {
+        let s = store()
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.mon", value: nil)
+        func asked() -> SettingsStore.Place? {
+            defer { if let p = s.place { s.placed(p) } }
+            return s.place
+        }
+        func up() {
+            s.began("day.mon.name.push")
+            _ = asked()
+        }
+        up()
+        s.rested("day.mon", at: -55.5)
+        XCTAssertNil(asked(), "the keys are not up yet")
+        s.keysAreUp()
+        XCTAssertNotNil(asked())
+        s.rested("schedule", at: 10)
+        XCTAssertNil(asked(), "another page's")
+        s.rested("day.mon", at: 94.5)
+        let again = asked()
+        XCTAssertEqual(again?.at, "day.mon.name")
+        XCTAssertEqual(again?.animated, true)
+        s.rested("day.mon", at: 94.5)
+        XCTAssertNil(asked(), "it goes no further")
+        s.rested("day.mon", at: 172.5)
+        XCTAssertNil(asked(), "and that was the end of it")
+        s.ended("day.mon.name.push")
+
+        up()
+        s.keysAreUp()
+        _ = asked()
+        s.rested("day.mon", at: 94.5)
+        _ = asked()
+        s.rested("day.mon", at: 120)
+        XCTAssertEqual(asked()?.animated, false, "a second time it goes there at once")
+        s.ended("day.mon.name.push")
+
+        // a finger on the page, before the keys are up or after: it stays where the owner put it
+        up()
+        s.movedByHand("day.mon")
+        s.keysAreUp()
+        XCTAssertNil(asked())
+        s.ended("day.mon.name.push")
+        up()
+        s.keysAreUp()
+        _ = asked()
+        s.movedByHand("day.mon")
+        s.rested("day.mon", at: 94.5)
+        XCTAssertNil(asked())
+        s.ended("day.mon.name.push")
+
+        // the field left, the page left, and long after (VoiceOver scrolls to what it reads)
+        up()
+        s.keysAreUp()
+        _ = asked()
+        s.ended("day.mon.name.push")
+        s.rested("day.mon", at: 94.5)
+        XCTAssertNil(asked())
+        s.raiseSeconds = 0
+        up()
+        s.keysAreUp()
+        _ = asked()
+        s.rested("day.mon", at: 94.5)
+        XCTAssertNil(asked())
+    }
+
     /// Two rows tapped almost at once opened one of the page's sheets on top of the other.
     func testOneOfThePagesScreensOpensAtATime() {
         let s = store()

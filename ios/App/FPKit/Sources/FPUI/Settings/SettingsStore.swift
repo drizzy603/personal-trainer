@@ -108,6 +108,9 @@ public final class SettingsStore: ObservableObject {
     var settleSeconds: TimeInterval = 1.5
     /// How long after a question the row that asked may still go with the answer's work, VoiceOver on it.
     var returnSeconds: TimeInterval = 5
+    /// How long after the keys came up a page is brought back to its field's place: later it is VoiceOver that scrolls, to
+    /// what it reads.
+    var raiseSeconds: TimeInterval = 1.5
     /// Reads a picked file, off the main thread (a test's own).
     var readFile: @Sendable (URL) -> SettingsImport.Read = SettingsImport.read
 
@@ -117,8 +120,14 @@ public final class SettingsStore: ObservableObject {
     /// The text handed over last while its field kept the keys (the app went away): refused, it is not sent again.
     private var handed: [String: String] = [:]
     private(set) var editing: String?
-    /// Where the field being typed in went as it took the keys, until they are up.
-    private var raised: Place?
+    /// Where the field being typed in went as it took the keys, and once they are up, until when its page is brought back
+    /// there and where that page last came to rest (`rested`).
+    private struct Raised {
+        let place: Place
+        var until: TimeInterval?
+        var rest: CGFloat?
+    }
+    private var raised: Raised?
     /// A page that left the model while it was open, as it last was: it is drawn so until it has slid away.
     private var gonePages: [String: SettingsModel.Page] = [:]
     /// The last place followed, by document.
@@ -191,6 +200,7 @@ public final class SettingsStore: ObservableObject {
         let there = Array(r.path.prefix { m.page($0) != nil })
         note("route \(r.n): \(Self.word(there))\(r.at.map { " at " + $0 } ?? "")")
         if there != path { go(there, animated: false, tell: false) }
+        raised = nil
         seq += 1
         place = Place(seq: seq, page: there.last, at: r.at, animated: false)
         tellPage()
@@ -543,8 +553,8 @@ public final class SettingsStore: ObservableObject {
         editing = id
         handed[id] = nil
         bases[id] = model?.row(id).map(text) ?? ""
-        raised = placeOverKeys(id)
-        if let raised { place = raised }
+        raised = placeOverKeys(id).map { Raised(place: $0) }
+        if let raised { place = raised.place }
     }
 
     /// Where a field with a row under it goes as it takes the keys: up under the title, its group's heading with it. The
@@ -558,11 +568,31 @@ public final class SettingsStore: ObservableObject {
     /// The keyboard is up. Asked before it was, a short page ended before its field was as high as it goes with the keys'
     /// room under it: it is asked once more.
     func keysAreUp() {
-        guard let p = raised else { return }
-        raised = nil
-        guard editing != nil, p.page == path.last else { return }
+        guard raised != nil, raised?.until == nil else { return }
+        raised?.until = ProcessInfo.processInfo.systemUptime + raiseSeconds
+        raise(animated: true)
+    }
+
+    /// The scroll of `page` came to rest at `y`. The text field scrolls the page too as the keys come up (UIKit's own, to
+    /// where the field alone stands on them), and the scroll asked for in the same moment can be lost to it: the page is
+    /// asked again, at once the second time, until it rests where it did before.
+    func rested(_ page: String?, at y: CGFloat) {
+        guard let r = raised, let until = r.until, page == r.place.page else { return }
+        if let last = r.rest, abs(last - y) < 1 { return raised = nil }
+        guard ProcessInfo.processInfo.systemUptime < until else { return raised = nil }
+        raised?.rest = y
+        raise(animated: r.rest == nil)
+    }
+
+    /// A finger scrolls `page`: it stays where the owner puts it.
+    func movedByHand(_ page: String?) {
+        if raised?.place.page == page { raised = nil }
+    }
+
+    private func raise(animated: Bool) {
+        guard let p = raised?.place, editing != nil, p.page == path.last else { return raised = nil }
         seq += 1
-        place = Place(seq: seq, page: p.page, at: p.at, animated: true)
+        place = Place(seq: seq, page: p.page, at: p.at, animated: animated)
     }
 
     /// What the field holds now.
