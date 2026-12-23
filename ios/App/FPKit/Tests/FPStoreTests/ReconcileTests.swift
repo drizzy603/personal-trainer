@@ -14,10 +14,10 @@ final class ReconcileTests: XCTestCase {
     static let backupKeys: [KTKey] = [
         "kt_sessions", "kt_runs", "kt_sports", "kt_weights", "kt_prs", "kt_week", "kt_bw", "kt_routine",
         "kt_routine_backup", "kt_routine_archive", "kt_measurements", "kt_custom_ex", "kt_skips", "kt_bench_goal",
-        "kt_squat_goal", "kt_5k_goal", "kt_bw_goal", "kt_coach_msgs", "kt_last_export", "kt_backup_snooze",
-        "kt_hk_imported", "kt_last_review_week", "kt_log_tabs", "kt_sport_fields", "kt_cf_moves", "kt_milestones",
-        "kt_ex_notes", "kt_last_plateau_week", "kt_last_prog_week", "kt_last_wrap", "kt_last_weekwrap",
-        "kt_debrief_seen", "kt_profile", "kt_coach_usage", "kt_routine_next", "kt_round_intro", "kt_streak_days",
+        "kt_squat_goal", "kt_5k_goal", "kt_bw_goal", "kt_bw_goal_set", "kt_coach_msgs", "kt_last_export",
+        "kt_backup_snooze", "kt_hk_imported", "kt_last_review_week", "kt_log_tabs", "kt_sport_fields", "kt_cf_moves",
+        "kt_milestones", "kt_ex_notes", "kt_last_plateau_week", "kt_last_prog_week", "kt_last_wrap",
+        "kt_last_weekwrap", "kt_debrief_seen", "kt_profile", "kt_coach_usage", "kt_routine_next", "kt_round_intro", "kt_streak_days",
     ]
 
     /// A device on build 60 that has migrated and launched once more (in step).
