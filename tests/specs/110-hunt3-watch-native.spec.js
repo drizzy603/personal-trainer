@@ -52,6 +52,7 @@
 // Hunt 5 (2026-10-09), regressions and incomplete fixes of the above:
 // - T45: a drained wrist session the owner did nothing in the app after (_wristLive) is the live
 //   finish, as R30 made the runner's: one that ran past midnight sets a lighter working weight.
+//   A last visit stamped later than the clock (it stood ahead, and is right again) is one after it.
 // - T32: R42 when the phone is first opened after the start week: a start week the wrist trained
 //   stays the round's week 1 (opened the week after, the round goes on from its Monday; later, it
 //   starts this week and those sessions stay week 1 with no block), never round 1's week 12 or best.
@@ -776,11 +777,16 @@ run('T45: a wrist workout that ran past midnight sets the working weight when no
     await now('T 06:10'); await app.page.evaluate(() => lsSet('kt_weights', { 'Bench Press': 190 }));
     await now('T 06:30'); await deliver();
     r.lateInApp = await read();
+    // (f) the +5 made with the phone's clock a week ahead; it is right again when the copy drains at 07:00
+    await now('Y 21:00'); await setup('Y 22:00', true); await app.page.evaluate(t => { lsSet('kt_weights', { 'Bench Press': 190 }); localStorage.setItem('kt_last_open', String(new Date(t).getTime() + 7 * 864e5)); }, at('T 06:05'));
+    await now('T 07:00'); await coldBoot(app); await wait(1600);
+    r.clockAhead = await read();
     for (const k of Object.keys(r)) assert(r[k].filed === D.Y, k + ': filed on the day it began: ' + JSON.stringify(r[k]));
     assert(r.atOnce.ww === 165, 'drained at 00:21 with nothing done since: the lighter newest log sets the working weight: ' + JSON.stringify(r));
     assert(r.morning.ww === 165, 'drained on a return the next morning: 165: ' + JSON.stringify(r.morning));
     assert(r.open.ww === 165, 'arriving while the app is open across midnight: 165: ' + JSON.stringify(r.open));
     assert(r.since.ww === 190 && r.lateInApp.ww === 190, 'the owner was in the app after the finish: a +5 made since stands: ' + JSON.stringify([r.since, r.lateInApp]));
+    assert(r.clockAhead.ww === 190, 'and one made while the clock stood a week ahead: ' + JSON.stringify(r.clockAhead));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });

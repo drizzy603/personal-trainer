@@ -446,6 +446,53 @@ serial('R5: a last visit that cannot be tells of no day', async () => {
     });
   }
 });
+// Called off or moved away, and back in the same visit it comes in on: on the days between the page showed the programme in
+// force, and until the round is back they are that programme's.
+serial('R5: a round moved away and back takes none of the days between', async () => {
+  const D = (i, x) => ['Rest', 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest'].map((t, k) => (k === i ? x : t));
+  const seed = (i, neu, old) => plan({ week: 12, days: D(i, old), edit: (r) => { r.weeks[0].weekPlan = D(i, neu); }, seed: Object.assign({ kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) },
+    store({ kt_runs: newest([jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00')].concat(old === 'Rest' ? [] : [jog(add(MON, i), 5, '30:00')])) })) });
+  const ways = { 'called off, and Undo': [(p) => p.evaluate(() => { const s = showUndoToast; showUndoToast = (t, f) => { window.__undo = f; }; cancelNextRound(); showUndoToast = s; }), (p) => p.evaluate(() => __undo())],
+    'two weeks more, and taken back': [(p) => p.evaluate(() => { const r = JSON.parse(JSON.stringify(getCustomRoutine())); r.weeks.push(r.weeks[11], r.weeks[11]); _snapshotRoutineForUndo('msg:1'); setCustomRoutine(r); render(); }), async (p) => { await p.evaluate(() => { restoreRoutineBackup(); }); await p.click('button:text-is("Restore")'); }] };
+  const due = (p) => p.evaluate(() => { const n = _nextRoundSet(); return !!n && n.startsOn <= todayISO(); });
+  for (const [way, [off, back]] of Object.entries(ways)) for (const [neu, old, sun, want] of [['Push', 'Rest', 2, 2], ['Rest', 'Push', 3, 0]]) {
+    const what = way + ', ' + neu + ' for ' + old;
+    await using({ now: at(SUN), seed: seed(2, neu, old) }, async (app, p) => {
+      await p.evaluate(() => openDeckRunner('Pull', true));
+      await away(p, at(SUN, 11), DAY(8, 8));
+      eq([await due(p), await streakNow(p)], [true, [1, sun]], what + ': held on Tuesday'); await off(p);
+      await away(p, DAY(8, 9), DAY(10, 8));
+      eq([await due(p), await streakNow(p)], [false, [1, want]], what + ': on Thursday, still away'); await back(p);
+      eq(await due(p), true, what + ': back'); await p.evaluate(() => discardDeckRunner());
+      eq(await streakNow(p), [2, want], what + ': the round in, Wednesday the programme\'s before it');
+    });
+    if (way === 'called off, and Undo') await using({ now: at(SUN), seed: seed(0, neu, old) }, async (app, p) => {
+      await off(p); await away(p, at(SUN, 22), DAY(8, 23, 50));
+      eq([await due(p), await streakNow(p)], [false, [1, want]], what + ': late on Tuesday, away since Sunday'); await back(p);
+      await p.clock.setSystemTime(DAY(9, 0, 2)); await p.evaluate(() => _dayTick());
+      eq(await streakNow(p), [2, want], what + ': the round in at midnight, Monday the programme\'s before it');
+    });
+  }
+});
+// A day that is today again or still to come has not gone by: the clock stood ahead, or a flight went west past midnight.
+serial('R5: a clock ahead and put right leaves no day to come judged', async () => {
+  const next = (p) => p.evaluate(() => { const s = (k) => JSON.parse(localStorage.getItem(k) || '{}') || {}, t = todayISO(), l = s('kt_streak_days'); return [Object.keys(s('kt_routine_next').shut || {}).filter((d) => d >= t), Object.keys(l).filter((d) => d >= t && l[d] === 2)]; });
+  for (const [neu, old, sun, then, want] of [['Rest', 'Push', 3, () => cancelNextRound(), [1, 0]], ['Push', 'Rest', 2, () => _commitRoutine((r) => { r.weeks[0].weekPlan[0] = 'Rest'; return 1; }, { scope: 'x' }), [2, 2]]]) await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => {
+    await p.evaluate(() => openDeckRunner('Pull', true));
+    await away(p, at(SUN, 11), DAY(10, 8)); await away(p, DAY(10, 9), at(SUN, 12));
+    eq([await next(p), await streakNow(p)], [[[], []], [1, sun]], neu + ' for ' + old + ': Sunday again');
+    await p.evaluate(then); await p.evaluate(() => discardDeckRunner());
+    await away(p, at(SUN, 13), DAY(8, 8));
+    eq(await streakNow(p), want, neu + ' for ' + old + ': on Tuesday');
+  });
+  for (const [neu, old, want] of [['Rest', 'Push', 0], ['Push', 'Rest', 2]]) await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => {
+    await p.evaluate(() => openDeckRunner('Pull', true));
+    await away(p, at(SUN, 11), DAY(8, 0, 30)); await away(p, DAY(8, 0, 35), DAY(7, 18, 30));
+    eq(await next(p), [[], []], neu + ' for ' + old + ': Monday again, west of there');
+    await away(p, DAY(7, 19), DAY(8, 8)); await p.evaluate(() => discardDeckRunner());
+    eq(await streakNow(p), [2, want], neu + ' for ' + old + ': the app was open on that Monday');
+  });
+});
 // Data put back: the days since they were last used are the new round's, what the app showed on them was other data.
 serial('R5: Sunday\'s backup put back on Tuesday knows its Monday', async () => {
   let seed = ROUND(), file, monday;
