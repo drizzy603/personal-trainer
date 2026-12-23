@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-8"/>
+<meta name="build" content="20261223-35"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17269,6 +17269,22 @@ function _fmtLbDelta(d){
   if(d===0) return 'flat over the window';
   return (d>0?'↑ +':'↓ −')+wDisp(Math.abs(d))+' '+_uW()+' total';
 }
+// What the distance of all time on Runs is called, and this week's beside it ('' while there is none).
+function _runKmWords(weekKm){ return ['all-time', weekKm>0 ? dDisp(weekKm)+' '+_uD()+' this wk' : '']; }
+// The weeks of Weekly distance, oldest first: {date: its Monday, val: km}. Every week from the first with a run to
+// the last with one, 0 where none was run (a month off used to vanish), ten at most; [] while fewer than two have a run.
+function _runWeeks(){
+  var km={};
+  getRuns().forEach(function(r){
+    var d=parseFloat(r.distance||r.dist||0);
+    if(!d || !/^\d{4}-\d{2}-\d{2}/.test(String(r.date||''))) return;
+    var wk=_mondayKeyOf(r.date); km[wk]=(km[wk]||0)+d;
+  });
+  var now=getMondayISO(), keys=Object.keys(km).filter(function(k){ return k<=now; }).sort(), out=[];   // a run dated ahead by mistake is no week yet
+  if(keys.length<2) return out;
+  for(var wk=keys[keys.length-1]; wk>=keys[0] && out.length<10; wk=addDays(wk,-7)) out.unshift({date:wk, val:Math.round((km[wk]||0)*10)/10});
+  return out;
+}
 function renderProgress() {
   var sessions=getSessions();
   var runs=getRuns();
@@ -17501,9 +17517,10 @@ function renderProgress() {
     '<div><div class="kt-statband-val">'+dayStreak+'<span class="u">'+(dayStreak===1?'day':'days')+'</span></div><div class="kt-statband-lbl">Streak</div></div>'+
     '</div>'+_weekDotsRow();
 
+  var kmLbl=_runKmWords(weekKm);
   var runStats = '<div class="kt-statband">'+
     '<div><div class="kt-statband-val">'+runs.length+'</div><div class="kt-statband-lbl">Runs</div></div>'+
-    '<div><div class="kt-statband-val">'+dDisp(totalKm)+'<span class="u">'+_uD()+'</span></div><div class="kt-statband-lbl">'+(weekKm>0?dDisp(weekKm)+' '+_uD()+' this wk':'all-time')+'</div></div>'+
+    '<div><div class="kt-statband-val">'+dDisp(totalKm)+'<span class="u">'+_uD()+'</span></div><div class="kt-statband-lbl">'+kmLbl[0]+(kmLbl[1]?' · <span style="display:inline-block;">'+kmLbl[1]+'</span>':'')+'</div></div>'+
     '<div><div class="kt-statband-val">'+(avgPaceSec>0?fmtPace(avgPaceSec,{bare:true}):'—')+(avgPaceSec>0?'<span class="u">/'+_uD()+'</span>':'')+'</div><div class="kt-statband-lbl">Avg pace</div></div>'+
     '</div>'+_weekDotsRow();
 
@@ -17561,20 +17578,7 @@ function renderProgress() {
       '</div></div>'+svgChart(_paceSeries(runData),'var(--accent)',runGoalSec?(_uD()==='mi'?Math.round(runGoalSec*KM_PER_MI):runGoalSec):runGoalSec)+'</div>'
     :'';
 
-  // Weekly distance trend — group runs by ISO calendar week (Mon-based).
-  var _weekBuckets={};
-  runs.forEach(function(r){
-    var dist=parseFloat(r.distance||r.dist||0);
-    if(!dist||!r.date) return;
-    var rd=new Date(r.date+'T00:00:00');
-    var dow=(rd.getDay()+6)%7; // 0=Mon
-    var mon=new Date(rd); mon.setDate(rd.getDate()-dow);
-    var wkey=_ymdLocal(mon);
-    _weekBuckets[wkey]=(_weekBuckets[wkey]||0)+dist;
-  });
-  var weeklyDistData=Object.keys(_weekBuckets).sort().slice(-10).map(function(wk){
-    return {date:wk,val:Math.round(_weekBuckets[wk]*10)/10};
-  });
+  var weeklyDistData=_runWeeks();
   var weeklyDistChart=weeklyDistData.length>=2
     ?'<div class="chart-card"><div class="chart-head"><div>'+
         '<div class="chart-lbl">Weekly distance · '+_uD()+'</div>'+
