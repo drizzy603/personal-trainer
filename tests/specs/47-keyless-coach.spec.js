@@ -14,7 +14,7 @@ run('keyless progression, plateau deload, week review sheet and debrief card', a
   // The week review reads last calendar week only, so its RECORDS row comes from this session
   // (yesterday's is this week's unless today is Monday).
   const clean = { id: 1, date: lastWeekDate(1), week: 1, type: 'Push', prs: ['Bench Press'],
-    exercises: [{ name: 'Bench Press', isMain: true, sets: 3, reps: [12, 12, 12], weight: 185, rpe: 7, rpeLog: [7, 7, 7] }] };
+    exercises: [{ name: 'Bench Press', isMain: true, sets: 4, reps: [12, 12, 12, 12], weight: 185, rpe: 7, rpeLog: [7, 7, 7, 7] }] };   // the four sets its week planned
   const recent = { id: 2, date: daysAgo(1), week: 2, type: 'Pull', prs: ['Barbell Row'],
     exercises: [{ name: 'Barbell Row', isMain: true, sets: 3, reps: [8, 8, 8], weight: 160, rpe: 8 }] };
   const app = await boot({ seed: { kt_sessions: JSON.stringify([recent, clean]), kt_week: '2', kt_apikey: '', kt_coach_msgs: '[]',
@@ -49,6 +49,7 @@ run('keyless progression, plateau deload, week review sheet and debrief card', a
       // debrief card without a key
       const todayRec = Object.assign({}, getSessions()[0], { id: 999, date: todayISO() });   // the Today card only shows today's debrief
       openCompleteSheet({ rec: todayRec, planned: 3, startedAt: Date.now() - 60000 });
+      lsSet('kt_sessions', [todayRec].concat(getSessions()));   // the card goes with its workout
       const d = lsGet('kt_debrief');
       r.debrief = { stored: !!(d && d.text), forToday: d && d.date === todayISO(), card: _renderDebriefCard() };
       closeCompleteSheet();

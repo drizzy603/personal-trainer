@@ -14,7 +14,7 @@
 // - L8: a fall is not drawn as a rise, in both rooms.
 // - L9: the goals' best is the record.
 // - L10: one workout is one estimate, its best set, rounded once; the change over a chart is between the figures shown.
-// - L11: the Monday review counts the days trained, not the logs.
+// - L11: the Monday review counts the days trained, or the planned days done where that is more, not the logs.
 // - same: on a year nobody edited every month, week and day counts the records its workouts were filed with.
 // FP144_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP144_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec. What else a change moves on the tab: tools/page-beside.js.
@@ -400,11 +400,12 @@ serial('L10: a chart\u2019s change is the difference of the two figures it stand
 });
 
 // ── L11 ──────────────────────────────────────────────────────────────────────
-serial('L11: the Monday review counts the days trained, not the logs', async () => {
+serial('L11: the Monday review counts days, not logs: the days trained, or the planned ones done', async () => {
   const edit = (r) => { r.weekPlan = ['Push', 'Rest', 'Pull', 'Rest', 'Rest', 'Rest', 'Rest']; r.weeks.forEach((w) => { delete w.weekPlan; }); };
   const last = (n) => day(n - 9), log = (n, type) => work(last(n), type, { [BP]: [[135, 5]] }), run = (n) => ({ id: at(last(n), '19'), date: last(n), distance: 5, time: '30:00', type: 'easy' });   // n: 0 is last week's Monday
   for (const [what, seed, title, done, msg] of [
-    ['two workouts on one day', { kt_sessions: newest([log(0, 'Push'), Object.assign(log(0, 'Pull'), { id: at(last(0), '18') })]) }, /^WEEK 5 WRAPPEDOne short of the plan\./, 'DONE1 of 2 planned', /Done: 2 lifts \((Pull, Push|Push, Pull)\) on 1 day vs 2 planned activity days\./],
+    ['two workouts on one day', { kt_sessions: newest([log(0, 'Push'), Object.assign(log(0, 'Pull'), { id: at(last(0), '18') })]) }, /^WEEK 5 WRAPPEDEvery planned day done\./, 'DONE2 of 2 planned', /Done: 2 lifts \((Pull, Push|Push, Pull)\) on 1 day vs 2 planned activity days, 2 of them done\./],
+    ['one of them twice on one day', { kt_sessions: newest([log(0, 'Push'), Object.assign(log(0, 'Push'), { id: at(last(0), '18') })]) }, /^WEEK 5 WRAPPEDOne short of the plan\./, 'DONE1 of 2 planned', /Done: 2 lifts \(Push, Push\) on 1 day vs 2 planned activity days\./],
     ['both days', { kt_sessions: newest([log(0, 'Push'), log(2, 'Pull')]) }, /^WEEK 5 WRAPPEDEvery planned day done\./, 'DONE2 of 2 planned', /Done: 2 lifts \(Pull, Push\) on 2 days vs 2 planned/],
     ['more than planned', { kt_sessions: newest([log(0, 'Push'), log(2, 'Pull')]), kt_runs: J([run(3), run(0)]) }, /^WEEK 5 WRAPPEDEvery planned day done\./, 'DONE3 days, 2 planned', /Done: 2 lifts \(Pull, Push\), 2 runs on 3 days vs 2 planned/],
   ]) await using(base({ week: 6, edit, seed }), {}, async (app, p) => {
