@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-75"/>
+<meta name="build" content="20261223-76"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4218,15 +4218,16 @@ function setBWGoal(v) {
   return false;
 }
 // The weigh-in it starts from: the one it was set at. The first one typed since stands in for it where it is gone (mistyped,
-// deleted, typed again), was four weeks old, or was days old and on the other side of the goal (a goal set just before the
-// day's weigh-in is typed: 178 ten days ago, 180 to get down to, 183 today, is not reached). A goal set before this was
-// noted keeps the first weigh-in ever.
+// deleted, typed again), was four weeks old, or was days old, on the other side of the goal and nearer to it than the new one
+// (a goal set just before the day's weigh-in is typed: 178 ten days ago, 180 to get down to, 183 today, is not reached; 201 a
+// week ago, 200 to get down to, 199.5 today, is). A goal set before this was noted keeps the first weigh-in ever.
 function _bwGoalFrom(bws, goal){
   var set=lsGet('kt_bw_goal_set'), first=bws[bws.length-1];
   if(!(set && set.goal===goal && set.at>0)) return first;
   var day=_ymdLocal(new Date(set.at)), at=bws.find(function(e){ return e.id===set.from; }), old=!at || at.date<=addDays(day,-28);
   var next=bws.filter(function(e){ return e.id>set.at && e.date>(old ? addDays(day,-28) : at.date); }).pop();
-  if(next && (old || ((goal-at.weight)*(goal-next.weight)<0 && next.date<=addDays(day,2) && at.date<=addDays(next.date,-3)))) return next;
+  var past=next && !old && (goal-at.weight)*(goal-next.weight)<0 ? Math.abs(goal-next.weight) : 0;
+  if(next && (old || (past>Math.abs(goal-at.weight)+0.05 && next.date<=addDays(day,2) && at.date<=addDays(next.date,-3)))) return next;
   return at || bws.find(function(e){ return !(e.id>set.at); }) || first;
 }
 // {start, reached} of a goal on the weigh-ins, as the band shows its figures.
@@ -8474,8 +8475,10 @@ function _prescribedLb(name){
 // week that has the lift; -1 when the programme has none. A lift the plan gives no load is lifted at its working weight in
 // a lighter week too: this one. And the same in words ('' for none).
 function _loadWk(name){
-  var cr=getCustomRoutine(), W=(cr&&cr.weeks)||[], c=currentWeek-1, has=function(j){ return LIFT_KEYS.some(function(k){ return !!_progRow(W[j], k, name); }); };
-  if(has(c) && !LIFT_KEYS.some(function(k){ return parseFloat((_progRow(W[c], k, name)||{}).weight)>0; })) return c;
+  var cr=getCustomRoutine(), W=(cr&&cr.weeks)||[], c=currentWeek-1, low=String(name).toLowerCase();   // as _progCarryByName finds it
+  var rows=function(j){ return LIFT_KEYS.reduce(function(a, k){ return a.concat(((W[j]&&W[j][k])||[]).filter(function(e){ return e && String(e.name).toLowerCase()===low; })); }, []); };
+  var has=function(j){ return rows(j).length>0; };
+  if(has(c) && !rows(c).some(function(e){ return parseFloat(e.weight)>0; })) return c;
   if(has(c)) for(var j=c;j<W.length;j++) if(!_isDeloadWk(W[j]) && has(j)) return j;
   return -1;
 }
@@ -8486,13 +8489,21 @@ function _loadFrom(name){
 function _progTargetLb(x){ return _snapU(x.weight+_progStepLb()); }   // on the plates of the unit on screen
 function _progEarned(x){ return wDisp(_prescribedLb(x.name))<wDisp(_progTargetLb(x)); }   // as shown: a plan written in lb reads 75 kg at its target too
 // What a stalled lift's 10% comes off: the load the programme has for it, unless 10% off that is still no less than the
-// lift has been trained at (a plan it did not follow: that "deload" went up): then that load. It is the heaviest since the
-// peak, of the last four weeks: the working weight is the newest log's, and a lighter week's or an easy day's would have
-// taken the 10% off a load the lift does not stand at. x: a lift of _plateauLifts().
-function _stalledLb(x){
-  var p=_prescribedLb(x.name), from=addDays(todayISO(), -Math.min(28, x.days));
-  var top=_liftTops(function(n){ return n===x.name; }, 28).reduce(function(m, t){ return t.date>from ? Math.max(m, t.val) : m; }, 0);
-  return top>0 && _snapU(p*0.9)>=top ? top : p;
+// lift is trained at (a plan it did not follow: that "deload" went up): then that load. It is the heaviest of its last three
+// workouts (one easy day, or the first after a break, says nothing), those on its heaviest day of a working week: a lighter
+// week's and a light day's load are low on purpose.
+function _stalledLb(name){
+  var p=_prescribedLb(name), W=(getCustomRoutine()||{}).weeks||[], tops=[];
+  getSessions().some(function(s){
+    if(!s || !s.date) return false;
+    var w=W[weekForDate(s.date)-1], at=function(k){ return parseFloat((_progRow(w, k, name)||{}).weight)||0; }, own=at(String(s.type).toLowerCase());
+    if(_isDeloadWk({bName:_sessBlock(s)}) || (own>0 && LIFT_KEYS.some(function(k){ return at(k)>own; }))) return false;
+    var t=(s.exercises||[]).reduce(function(m, e){ return e && e.name===name ? _prMerge(m, _prTop(e)) : m; }, null);
+    if(t) tops.push(t.w);
+    return tops.length>2;
+  });
+  var top=Math.max.apply(null, tops);
+  return tops.length>1 && _snapU(p*0.9)>=top ? top : p;
 }
 // The new load from this week on, keeping the programme's climb (it used to
 // change this week only, so next week dropped back to the old curve). One undo
@@ -8540,7 +8551,7 @@ function _plateauFixWords(name){
 }
 function applyPlateauFixLocal(){
   var pl=_plateauLifts(); if(!pl.length) return;
-  var x=pl[0], cur=_stalledLb(x);
+  var x=pl[0], cur=_stalledLb(x.name);
   var prevWeek=lsGet('kt_last_plateau_week');   // read before it is stamped, so Undo can put it back
   lsSet('kt_last_plateau_week', currentWeek);
   if(!(cur>0)){ render(); showToast('No working weight on '+x.name+' to deload','err'); return; }
@@ -13412,9 +13423,10 @@ function _commitRoutine(mutate, o){
 // By name, every slot that holds the lift, each on its own curve (keyless
 // progression, the plateau reset and the coach's set_exercise_weight). A week that names no
 // load for it is lifted at the working weight: the programme moves from its first week with one
-// (nothing moved, and the +5 was gone the week after). o.way (1 the +5, -1 the 10%): the load
-// never moves against it, and a day that holds the lift lighter keeps its share of the heaviest
-// day's (10% off a 160 lb bench put 145 on the 120 lb day too).
+// (nothing moved, and the +5 was gone the week after). o.way (1 the +5, -1 the 10%): N is the
+// heaviest day's load, and a day that holds the lift lighter keeps its share of it (10% off a
+// 160 lb bench put 145 on the 120 lb day too); the +5 never takes a load down (a week without
+// one before a plan that gives more already).
 function _progCarryByName(cr, name, c, N, o){
   var n=0, low=String(name).toLowerCase(), was=[], days=[], way=(o&&o.way)||0;
   // o.recFollow (the coach's set_exercise_weight): the load is the programme's version, so a marked
@@ -13432,11 +13444,10 @@ function _progCarryByName(cr, name, c, N, o){
       }
     });
   });
-  var first=Math.min.apply(null, days.map(function(d){ return d.j; }));
-  var top=Math.max.apply(null, days.map(function(d){ return d.j===first ? d.P : 0; }));
+  var top=Math.max.apply(null, days.map(function(d){ return d.P; }));
   days.forEach(function(d){
     var v=way ? N*d.P/top : N;
-    if(!way || (_snapU(v)-d.P)*way>0) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, o);
+    if(way!==1 || _snapU(v)>d.P) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, o);
   });
   was.forEach(function(p){
     var e=p[0]; if(!e.rec || JSON.stringify([e.weight, e.weights||null])===p[1]) return;

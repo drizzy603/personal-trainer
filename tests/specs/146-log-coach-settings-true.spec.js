@@ -271,6 +271,11 @@ serial('L11: nor at one of days ago on the other side of it, whatever day the ne
   eq(await said([[wk(-1), 178]], 180, 183), ['183 Start', '183 Now', '180 Goal', 'not yet', '3 lb to goal.'], '178 last week, 180 to get down to');
   eq(await said([[wk(-1), 178]], 190, 183), ['178 Start', '183 Now', '190 Goal', 'not yet', '7 lb to goal.'], '178 last week, 190 to get up to: on its way');
   eq((await said([[MON, 178]], 180, 183)).slice(0, 4), ['178 Start', '183 Now', '180 Goal', 'reached'], 'of two days ago: past it');
+  // met at the first weigh-in since: no further past it than the last one was short of it
+  eq(await said([[wk(-1), 201]], 200, 199.5), ['201 Start', '199.5 Now', '200 Goal', 'reached', 'goal reached.'], '201 last week, 200 to get down to');
+  eq(await said([[wk(-1), 178]], 180, 180.4), ['178 Start', '180.4 Now', '180 Goal', 'reached', 'goal reached.'], '178 last week, 180 to get up to');
+  eq((await said([[wk(-1), 201]], 200, 199)).slice(0, 4), ['201 Start', '199 Now', '200 Goal', 'reached'], 'as far past it as it was short of it');
+  eq((await said([[wk(-2), 190]], 180, 177)).slice(0, 4), ['190 Start', '177 Now', '180 Goal', 'reached'], 'most of the way done before it was set');
 });
 serial('L11: the goal that stands, set again, does not start over; a full phone keeps the one it had', async () => {
   await using(body([[TUE, 190], [wk(-30), 200]], '175'), async (app, p) => {

@@ -198,6 +198,22 @@ serial('T14: in a lighter week the 10% comes off what the lift stands at, not of
   eq([r[0], r[1], r[2].slice(5, 8)], ['Bench Press deloaded to 145 lb from this week on', 145, [95, 145, 145]], 'the Monday after it');
   r = await fix(after(at(WED), 6, [bench(MON, 100, 8, 6, { week: 6 })], () => {}), BP);
   eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'an easy day');
+  // nor does a lighter week’s alone (the weeks around it missed), or the first easy one after a break
+  const only = (logs, week, edit) => ({ now: at(week === 7 ? wk(1) : MON), seed: plan({ week, monday: week === 7 ? wk(1) : MON, edit: (r) => { r.weeks.forEach((w) => { w.push[0].weight = 160; }); edit(r); }, seed: Object.assign({}, QUIET, { kt_last_prog_week: String(week), kt_last_review_week: String(week), kt_last_weekwrap: '"' + (week === 7 ? MON : wk(-1)) + '"' }, store({ kt_sessions: logs, kt_weights: { [BP]: logs[0].exercises[0].weight } })) }) });
+  const b = (n, w, week) => bench(wk(n), w, 8, 8, { week });
+  r = await fix(only([b(0, 95, 6), b(-2, 160, 4), b(-3, 160, 3), b(-4, 160, 2)], 7, L6), BP);
+  eq([r[0], r[1], r[2].slice(5, 8)], ['Bench Press deloaded to 145 lb from this week on', 145, [95, 145, 145]], 'the lighter week done, the one before it missed');
+  r = await fix(only([b(-1, 100, 5), b(-5, 160, 1), bench(wk(-6), 160, 8, 8), bench(wk(-7), 160, 8, 8)], 6, () => {}), BP);
+  eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'one easy workout after a break');
+  // an older best, heavier than anything since: the plan ran away from what it is trained at now
+  r = await fix(only([b(-1, 160, 5), b(-2, 160, 4), b(-3, 160, 3), bench(wk(-9), 200, 8, 8)], 6, (r) => r.weeks.forEach((w, i) => { w.push[0].weight = 165 + 5 * i; })), BP);
+  eq(r.slice(0, 2), ['Bench Press deloaded to 145 lb from this week on', 145], 'a best of two months ago, heavier than the lift is now');
+  // a plan that goes up and down by the week, followed: this week's load is no climb it did not follow
+  r = await fix(only([b(-1, 145, 5), b(-2, 130, 4), b(-3, 160, 3), b(-4, 145, 2)], 6, (r) => r.weeks.forEach((w, i) => { w.push[0].weight = [130, 145, 160][i % 3]; })), BP);
+  eq([r[0], r[1], r[2].slice(2, 6)], ['Bench Press deloaded to 145 lb from this week on', 145, [160, 130, 145, 145]], 'loads that go up and down by the week');
+  // trained over the plan: it is the plan that takes the new load (a starter plan starts low on purpose)
+  r = await fix(only([b(-1, 200, 5), b(-2, 200, 4), b(-3, 200, 3), bench(wk(-4), 200, 10, 8, { week: 2 })], 6, () => {}), BP);
+  eq([r[0], r[1], r[2].slice(4)], ['Bench Press deloaded to 180 lb from this week on', 180, [160, 180, 180, 180, 180, 180, 180, 180]], 'trained over its plan');
   // brought down since the last workout (the coach, Routines): 10% off that, never back up
   r = await fix({ now: at(MON), seed: plan({ edit: (r) => r.weeks.forEach((w, i) => { w.push[0].weight = i < 5 ? 160 : 140; }), seed: Object.assign({}, QUIET, { kt_last_prog_week: '6' }, store({ kt_sessions: STALL, kt_weights: { [BP]: 140 } })) }) }, BP);
   eq(r.slice(0, 2), ['Bench Press deloaded to 125 lb from this week on', 125], 'a load brought down since');
@@ -229,6 +245,60 @@ serial('T14: a lift on a heavy and a light day keeps the two apart', async () =>
   await using(day(easy.concat(STALL), { kt_last_prog_week: '6' }), async (app, p) => { await slot(p, 'plateau'); await app.btn('Fix it'); eq([(await app.toast())[0].replace(/Undo$/, ''), await days(p)], ['Bench Press deloaded to 145 lb from this week on', [145, 110]], '10% off each'); });
   await using(day(easy.concat([bench(wk(-1), 160, 8, 7, { week: 5 })])), async (app, p) => { await slot(p, 'progression'); await app.btn('Apply +5 lb'); eq(await days(p), [165, 125], 'a step on each'); });
 });
+serial('T14: the heaviest day takes the new load, wherever its own starts; a lighter day never more than its share', async () => {
+  const two = (o) => (r) => { r.weeks.forEach((w, i) => { w.push[0].weight = 160; w.legs.push({ name: BP, sets: 3, reps: 8, rpe: 7, weight: 120 }); if (o[i + 1]) o[i + 1](w); }); };
+  const plans = (p) => p.evaluate((n) => ['push', 'legs'].map((k) => getCustomRoutine().weeks.slice(5, 9).map((w) => (w[k].find((e) => e.name === n) || {}).weight)), BP);
+  const day = (edit, logs, more) => ({ now: at(MON), seed: plan({ edit, seed: Object.assign({}, QUIET, more, store({ kt_sessions: logs, kt_weights: { [BP]: logs[0].exercises[0].weight } })) }) });
+  const CLEAN = [bench(wk(-1), 160, 8, 7, { week: 5 })];
+  const up = async (edit) => { let r; await using(day(edit, CLEAN), async (app, p) => { await slot(p, 'progression'); await app.btn('Apply +5 lb'); r = await plans(p); }); return r; };
+  eq(await up(two({ 6: (w) => { w.push[0].weight = 0; } })), [[0, 165, 165, 165], [125, 125, 125, 125]], 'the +5, the heavy day with no load this week');
+  eq(await up(two({ 6: (w) => { w.bName = 'DELOAD'; w.push[0].weight = 110; w.legs[w.legs.length - 1].weight = 80; }, 7: (w) => { w.push.splice(0, 1); } })), [[110, null, 165, 165], [80, 125, 125, 125]], 'in a lighter week, the heavy day out of the next one');
+  // the heavy Mondays missed, the light Fridays done as planned
+  const fri = (n, week) => sess(add(wk(n), 4), 'Legs', { [BP]: [[120, 8], [120, 8], [120, 8]] }, { week });
+  await using(day(two({}), [fri(-1, 5), fri(-2, 4), bench(wk(-3), 160, 8, 8, { week: 3 }), bench(wk(-4), 160, 8, 8, { week: 2 }), bench(wk(-5), 160, 8, 8, { week: 1 })], { kt_last_prog_week: '6' }), async (app, p) => {
+    await slot(p, 'plateau'); await app.btn('Fix it');
+    eq([(await app.toast())[0].replace(/Undo$/, ''), await plans(p)], ['Bench Press deloaded to 145 lb from this week on', [[145, 145, 145, 145], [110, 110, 110, 110]]], 'the 10%, the light day alone done lately');
+  });
+});
+serial('T14: a lift logged in other letters is the programme\u2019s', () => using({ now: at(MON), seed: plan({ edit: (r) => r.weeks.forEach((w) => { w.push[0].weight = 160; }), seed: Object.assign({}, QUIET, { kt_last_prog_week: '6' }, store({ kt_sessions: STALL.map((s) => Object.assign({}, s, { exercises: s.exercises.map((e) => Object.assign({}, e, { name: 'bench press' })) })), kt_weights: { 'bench press': 160 } })) }) }, async (app, p) => {
+  const card = await slot(p, 'plateau'); await app.btn('Fix it');
+  eq([/ Take 10% off from this week on /.test(card), (await app.toast())[0].replace(/Undo$/, ''), (await benchPlan(p)).slice(4, 8)], [true, 'bench press deloaded to 145 lb from this week on', [160, 145, 145, 145]], 'said and written alike');
+}));
+// Hand-made states missed a fault of these two taps three times over. 600 lifters at random whose level is known: they follow
+// the plan, are stuck at one load, lift under it or over it, on a flat, a climbing or an up-and-down plan with lighter weeks,
+// some with a lighter second day; one workout in ten is an easy one, one in seven missed. The same 600 every time.
+serial('T14: 10% off and +5 lb, for 600 lifters at random', () => using({ now: at(THU), seed: plan({}) }, async (app, p) => {
+  const r = await p.evaluate((BP) => {
+    let s = 11; const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const pick = (a) => a[Math.floor(rnd() * a.length)], J = JSON.stringify, MON = _mostRecentMonday(), today = todayISO(), out = { taps: 0, plus: 0, up: [], deep: [], said: [], early: [], down: [], share: [], undone: [] };
+    let toast = null; render = () => {}; showUndoToast = (m, f) => { toast = [m, f]; }; const offered = _plateauLifts;
+    const loads = () => getCustomRoutine().weeks.map((w) => [w.push[0].weight, w.legs[0] ? w.legs[0].weight : 0]), kept = () => J([localStorage.getItem('kt_routine'), getWeights()]);
+    for (let i = 0; i < 600; i++) {
+      const len = pick([8, 12]), c = 3 + Math.floor(rnd() * (len - 4)), two = rnd() < 0.4, shape = pick(['flat', 'climb', 'climb', 'wave']), base = 100 + 2.5 * Math.floor(rnd() * 40), every = pick([0, 4, 5, 6]);
+      const how = pick(['follows', 'stuck', 'stuck', 'under', 'over']), by = how === 'under' ? 0.75 + rnd() * 0.17 : how === 'over' ? 1.08 + rnd() * 0.3 : 1, share = 0.6 + rnd() * 0.25, from = Math.floor(rnd() * (c - 1));
+      const light = (j) => j === len - 1 || (every && (j + 1) % every === 0), asks = (j) => _snapU(base * (shape === 'wave' ? [0.82, 0.91, 1][j % 3] : 1) + (shape === 'climb' ? 5 * j : 0));
+      const lifts = (j) => how === 'stuck' ? Math.min(asks(j), asks(Math.min(j, from))) : _snapU(asks(j) * by), row = (w) => ({ name: BP, sets: 4, reps: 8, rpe: 7, weight: _snapU(w), isMain: true });
+      const weeks = Array.from({ length: len }, (_, j) => { const w = asks(j) * (light(j) ? 0.65 : 1); return { wk: j + 1, bName: light(j) ? 'DELOAD' : 'BUILD', bColor: '#fff', push: [row(w)], pull: [], legs: two ? [row(w * share)] : [], legs2: [], arms: [] }; });
+      const logs = []; let easy = 0; for (let j = 0; j <= c; j++) for (const [type, off, sh] of two ? [['Push', 0, 1], ['Legs', 2, share]] : [['Push', 0, 1]]) {
+        if (rnd() < 0.15) continue; const e = !light(j) && rnd() < 0.1, w = _snapU(lifts(j) * sh * (light(j) ? 0.65 : 1) * (e ? 0.7 : 1));
+        logs.push({ id: logs.length + 1, date: addDays(MON, 7 * (j - c) + off), type, week: j + 1, note: '', prs: [], full: type === 'Push' && !light(j) && !e ? w : 0, exercises: [{ name: BP, isMain: true, sets: 4, reps: [8, 8, 8, 8], weight: w, weightLog: [w, w, w, w], rpe: 7, rpeLog: [7, 7, 7, 7] }] });
+      }
+      const full = logs.filter((x) => x.full).map((x) => x.full), heavy = logs.filter((x) => x.type === 'Push' && !light(x.week - 1)); let j0 = c; while (j0 < len && light(j0)) j0++;
+      if (full.length < 3 || j0 === len || heavy.slice(-3).filter((x) => !x.full).length > 1) continue;   // a level to know, a working week to come
+      currentWeek = c + 1; localStorage.setItem('kt_week', String(c + 1)); lsSet('kt_routine', { name: 'x', weekPlan: ['Push', 'Rest', 'Legs', 'Rest', 'Rest', 'Rest', 'Rest'], weeks }); lsSet('kt_sessions', logs.slice()); lsSet('kt_weights', { [BP]: logs[logs.length - 1].exercises[0].weight }); _routineScope = null;
+      const was = loads(), before = kept(), who = [i, how, shape, 'week ' + (c + 1), 'plan ' + J(was), 'logs ' + logs.slice(-5).map((x) => x.week + x.type[0] + x.exercises[0].weight).join(' ')].join(', '), plan = was[j0][0], last = Math.max(...full.slice(-3)), low = Math.min(plan, last, how === 'stuck' ? lifts(c) : lifts(j0));
+      const same = (now, k) => { if (k.some((j) => J(now[j]) !== J(was[j]))) out.early.push(who); if (two) now.forEach((w, j) => { if (j >= c && Math.abs(w[1] / w[0] - was[j][1] / was[j][0]) > 0.06) out.share.push(who); }); toast[1](); if (kept() !== before) out.undone.push(who); }, past = was.map((_, j) => j).filter((j) => j < c);
+      _plateauLifts = () => [{ name: BP, days: 28, e1rm: 1 }]; applyPlateauFixLocal(); _plateauLifts = offered; out.taps++;
+      const got = getWeights()[BP], now = loads(), said = parseFloat(toast[0].replace(/^.* to /, '')); if (got >= last) out.up.push(who + ' -> ' + got); if (got < low * 0.9 - 2.6) out.deep.push(who + ' -> ' + got);
+      if (said !== got || now[j0][0] !== got || (toast[0].indexOf(j0 === c ? 'from this week on' : 'from ') < 0)) out.said.push(who + ' -> ' + toast[0] + ' ' + J(now)); same(now, past);
+      _routineScope = null; lsDel('kt_last_prog_week'); const up = _progressionLifts()[0]; if (!up) continue; const to = _progTargetLb(up); applyProgressionLocal(); out.plus++;
+      const then = loads(); if (getWeights()[BP] !== to || then[j0][0] !== to) out.said.push(who + ' +5 -> ' + J(then)); if (then.some((w, j) => w[0] < was[j][0] || w[1] < was[j][1])) out.down.push(who + ' +5 -> ' + J(then)); same(then, past);
+    }
+    return out;
+  }, BP);
+  assert(r.taps > 350 && r.plus > 80, 'enough of them: ' + r.taps + ' and ' + r.plus);
+  for (const [k, what] of [['up', 'the 10% is under what they lift'], ['deep', 'by about 10% of that or of the plan'], ['said', 'what the toast says is written'], ['down', 'the +5 takes no load down'], ['share', 'the light day keeps its share'], ['early', 'no week gone by changes'], ['undone', 'Undo gives everything back']]) assert(!r[k].length, what + ': ' + r[k].length + ' of ' + r.taps + ', as ' + r[k].slice(0, 2).join(' || '));
+}));
 serial('T15: a carry from a lighter week names the week whose load it beats', async () => {
   const day = (now, week, edit, logWeek) => ({ now, seed: plan({ week, monday: week === 7 ? wk(1) : MON, edit, seed: Object.assign({}, { kt_last_weekwrap: '"' + (week === 7 ? MON : wk(-1)) + '"', kt_last_review_week: String(week) }, store({ kt_sessions: [bench(week === 7 ? SUN : MON, 180, 8, 8, { week: 6 })] })) }) });
   const L = (r) => { light(r, 6, 100); load(r, 7, 165); };
