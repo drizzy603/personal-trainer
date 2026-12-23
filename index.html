@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-22"/>
+<meta name="build" content="20261223-23"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17109,6 +17109,19 @@ function _isSquatLift(name){
   var n=String(name||'').toLowerCase();
   return /squat/.test(n) && !/front|goblet|split|bulgarian|hack|box|jump|pistol|belt|sissy|overhead|zercher|\bair\b|wall|leg press|smith|landmine|cossack|sumo/.test(n);
 }
+// The top set of a lift (is: _isBenchLift, _isSquatLift) in the last n workouts that hold it, whatever the day, oldest first.
+function _liftTops(is, n){
+  var out=[];
+  getSessions().some(function(s){
+    var t=null;
+    ((s && s.exercises)||[]).forEach(function(ex){ if(ex && is(ex.name)) t=_prMerge(t, _prTop(ex)); });
+    if(t) out.push({date:s.date, val:t.w});
+    return out.length>=n;
+  });
+  return out.reverse();
+}
+// The record of a lift under all its names, lb (0: none): the goals' best, as the Records card has it.
+function _liftRecord(is){ return _prLedger().names.reduce(function(m, n){ return is(n) ? Math.max(m, _prHead(n).w) : m; }, 0); }
 function _epley(w, r){ r=Math.min(r||0,10); return r>0 ? w*(1+r/30) : w; }
 // Every render of Today and Progress recomputed this from scratch — a full
 // sessions x exercises x sets Epley scan (the proactive-banner predicates
@@ -17343,14 +17356,7 @@ function renderProgress() {
   }
 
   // Dynamic goals — find bests from logged data
-  var bestBench=0, bestSquat=0, bestRun5kSec=0, best10kSec=0;
-  sessions.forEach(function(s){
-    (s.exercises||[]).forEach(function(ex){
-      var w=parseFloat(ex.weight)||0;
-      if(_isBenchLift(ex.name)&&w>bestBench) bestBench=w;
-      if(_isSquatLift(ex.name)&&w>bestSquat) bestSquat=w;
-    });
-  });
+  var bestBench=_liftRecord(_isBenchLift), bestSquat=_liftRecord(_isSquatLift), bestRun5kSec=0, best10kSec=0;
   runs.forEach(function(r){
     var dist=parseFloat(r.distance||r.dist||0);
     var secs=_runSec(r);
@@ -17538,39 +17544,17 @@ function renderProgress() {
 
   var stats = progressTab === 'runs' ? runStats : (progressTab === 'sports' ? '' : liftStats);
 
-  // kt_sessions is newest-first; walk from the front to collect the most
-  // recent entries, then reverse so charts run oldest → newest left-to-right.
-  var benchData=[];
-  for(var i=0;i<sessions.length&&benchData.length<10;i++){
-    var s=sessions[i];
-    if(s.type!=='Push') continue;
-    (s.exercises||[]).forEach(function(ex){
-      if(_isBenchLift(ex.name)&&parseFloat(ex.weight)>0&&benchData.length<10)
-        benchData.push({date:s.date,val:parseFloat(ex.weight)});
-    });
-  }
-  benchData.reverse();
-
-  var squatData=[];
-  for(var i=0;i<sessions.length&&squatData.length<10;i++){
-    var s=sessions[i];
-    if(s.type!=='Legs'&&s.type!=='Legs2') continue;
-    (s.exercises||[]).forEach(function(ex){
-      if(_isSquatLift(ex.name)&&parseFloat(ex.weight)>0&&squatData.length<10)
-        squatData.push({date:s.date,val:parseFloat(ex.weight)});
-    });
-  }
-  squatData.reverse();
+  var benchData=_liftTops(_isBenchLift,10), squatData=_liftTops(_isSquatLift,10);
 
   var benchChart=benchData.length>=2
-    ?'<div class="chart-card"><div class="chart-head"><div><div class="chart-lbl">Bench Press · working weight</div>'+
+    ?'<div class="chart-card"><div class="chart-head"><div><div class="chart-lbl">Bench Press · top set</div>'+
       '<div><span class="chart-val">'+wDisp(benchData[benchData.length-1].val)+'</span><span class="chart-unit">'+_uW()+'</span></div>'+
       (benchData.length>=2?'<div class="chart-delta'+(benchData[benchData.length-1].val>benchData[0].val?'':' plain')+'">'+_fmtLbDelta(benchData[benchData.length-1].val-benchData[0].val)+'</div>':'')+
       '</div></div>'+svgChart(_wSeries(benchData),'var(--accent)')+'</div>'
     :'';
 
   var squatChart=squatData.length>=2
-    ?'<div class="chart-card"><div class="chart-head"><div><div class="chart-lbl">Back Squat · working weight</div>'+
+    ?'<div class="chart-card"><div class="chart-head"><div><div class="chart-lbl">Back Squat · top set</div>'+
       '<div><span class="chart-val">'+wDisp(squatData[squatData.length-1].val)+'</span><span class="chart-unit">'+_uW()+'</span></div>'+
       (squatData.length>=2?'<div class="chart-delta'+(squatData[squatData.length-1].val>squatData[0].val?'':' plain')+'">'+_fmtLbDelta(squatData[squatData.length-1].val-squatData[0].val)+'</div>':'')+
       '</div></div>'+svgChart(_wSeries(squatData),'var(--orange)')+'</div>'
