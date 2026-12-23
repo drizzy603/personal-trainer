@@ -13,6 +13,8 @@
 // - L7: the volume charts wear the days' own names, days 6 and 7 too.
 // - L8: a fall is not drawn as a rise, in both rooms.
 // - L9: the goals' best is the record.
+// - L10: one workout is one estimate, its best set, rounded once; the change over a chart is between the figures shown.
+// - L11: the Monday review counts the days trained, not the logs.
 // - same: on a year nobody edited every month, week and day counts the records its workouts were filed with.
 // FP144_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP144_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec. What else a change moves on the tab: tools/page-beside.js.
@@ -206,6 +208,12 @@ serial('L3: a block row\u2019s gain is the difference of the two figures it stan
 });
 
 // A lighter week is a block of its own in most programmes: against its own light plan every lift read as a big gain.
+serial('L3: a block that opens on a lighter week starts at its first working week', async () => {
+  const light = (r, w) => { r.weeks[w].bName = 'DELOAD'; ['push', 'pull', 'legs'].forEach((k) => r.weeks[w][k].forEach((e) => { e.weight = Math.round(e.weight * 0.6 / 5) * 5; })); };
+  await using(base({ week: 6, edit: (r) => light(r, 4), seed: { kt_sessions: newest([push(-1, 162.5, 5)]) } }), {}, async (app) => {
+    await app.progress(); eq(await app.block(BP), [BP, '+2.5 lb', '160 lb start', '162.5 lb now'], 'week 6 of a block whose week 5 was light');
+  });
+});
 serial('L3: a lighter week shows the working block it ends', async () => {
   const light = (r, w) => { Object.assign(r.weeks[w], { bName: 'DELOAD', block: 9 }); ['push', 'pull', 'legs'].forEach((k) => r.weeks[w][k].forEach((e) => { e.weight = Math.round(e.weight * 0.6 / 5) * 5; })); };
   const label = (app) => app.page.$$eval('#screen .chart-lbl', (a) => (a.map((e) => e.textContent).find((t) => / block · /.test(t)) || '').split(' · ')[0]);
@@ -351,6 +359,51 @@ serial('L9: the goals\u2019 best is the record the Records card names', async ()
       eq([await app.goal(BP), await app.goal(SQ), await p.$eval('#screen .kt-pr-pill[data-ex="' + BP + '"] .w', (e) => e.textContent)], want, unit);
     });
   }
+});
+
+// ── L10 ──────────────────────────────────────────────────────────────────────
+// A top set and its back-offs are two entries when the Coach logs them.
+serial('L10: a lift listed twice in one workout is one point of its strength, its best set', async () => {
+  const two = (n, sets) => work(day(n), 'Push', sets.map((x) => [BP, x]));
+  await using(base({ seed: { kt_sessions: newest([push(-41, 215, 5), push(-29, 220, 5), two(-1, [[[225, 5]], [[185, 8], [185, 8], [185, 8]]])]) } }), {}, async (app) => {
+    await app.progress(); eq(await app.lift(BP), ['263 lb', '↑5.8 4w'], 'three workouts, each stronger than the last');
+  });
+  await using(base({ seed: { kt_sessions: newest([two(-1, [[[225, 5]], [[185, 5]], [[135, 5]]])]) } }), {}, async (app) => {
+    await app.progress(); eq(await app.lift(BP), null, 'one workout draws no curve');
+  });
+});
+serial('L10: an estimate is rounded once: 45 kg for 5 is 52 kg wherever it stands', () => using(base({ seed: { kt_unit_w: 'kg', kt_sessions: newest([push(-15, 99.2, 5), push(-8, 99.2, 5), push(-1, 99.2, 5)]) } }), {}, async (app, p) => {
+  await app.progress();
+  eq((await app.lift(BP))[0], '52 kg', 'the Strength row');
+  eq(await p.$$eval('#screen .stat', (a) => a.map((e) => e.querySelector('.stat-lbl').textContent + ' ' + e.querySelector('.stat-val').textContent)), ['Bench 52'], 'the Est. 1RM card');
+  await p.click('#screen [data-n="' + BP + '"]');
+  await p.$$eval('#screen [data-n="' + BP + '"] + div circle[onclick]', (a) => a[a.length - 1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  assert(/· 52$/.test(await app.toast()), 'the curve: ' + await app.toast());
+}));
+serial('L10: a chart\u2019s change is the difference of the two figures it stands between', async () => {
+  for (const [a, b, want] of [[135, 165.3, ['75kg', '↑ +14 kg total']], [159.8, 160, ['72.5kg', 'flat over the window']], [160, 135, ['61kg', '↓ −11.5 kg total']]]) {
+    await using(base({ seed: { kt_unit_w: 'kg', kt_sessions: newest([push(-8, a, 5), push(-1, b, 5)]) } }), {}, async (app, p) => {
+      await app.progress(); const c = await app.card(BP);
+      eq([c.val, c.delta], want, a + ' and ' + b + ' lb, in kg');
+      eq(await p.$eval('#screen .chart-delta', (e) => e.classList.contains('plain')), !/↑/.test(c.delta), 'drawn as it reads');
+    });
+  }
+});
+
+// ── L11 ──────────────────────────────────────────────────────────────────────
+serial('L11: the Monday review counts the days trained, not the logs', async () => {
+  const edit = (r) => { r.weekPlan = ['Push', 'Rest', 'Pull', 'Rest', 'Rest', 'Rest', 'Rest']; r.weeks.forEach((w) => { delete w.weekPlan; }); };
+  const last = (n) => day(n - 9), log = (n, type) => work(last(n), type, { [BP]: [[135, 5]] }), run = (n) => ({ id: at(last(n), '19'), date: last(n), distance: 5, time: '30:00', type: 'easy' });   // n: 0 is last week's Monday
+  for (const [what, seed, title, done, msg] of [
+    ['two workouts on one day', { kt_sessions: newest([log(0, 'Push'), Object.assign(log(0, 'Pull'), { id: at(last(0), '18') })]) }, /^WEEK 5 WRAPPEDOne short of the plan\./, 'DONE1 of 2 planned', /Done: 2 lifts \((Pull, Push|Push, Pull)\) on 1 day vs 2 planned activity days\./],
+    ['both days', { kt_sessions: newest([log(0, 'Push'), log(2, 'Pull')]) }, /^WEEK 5 WRAPPEDEvery planned day done\./, 'DONE2 of 2 planned', /Done: 2 lifts \(Pull, Push\) on 2 days vs 2 planned/],
+    ['more than planned', { kt_sessions: newest([log(0, 'Push'), log(2, 'Pull')]), kt_runs: J([run(3), run(0)]) }, /^WEEK 5 WRAPPEDEvery planned day done\./, 'DONE3 days, 2 planned', /Done: 2 lifts \(Pull, Push\), 2 runs on 3 days vs 2 planned/],
+  ]) await using(base({ week: 6, edit, seed }), {}, async (app, p) => {
+    eq((await p.evaluate(() => _buildWeekReviewMsg())).match(msg) ? 'as it is' : await p.evaluate(() => _buildWeekReviewMsg()), 'as it is', what + ': what the coach is told');
+    await p.evaluate(() => { startWeeklyReview(); });
+    const t = await app.raw('#weekReviewOverlay');
+    assert(title.test(t) && t.indexOf(done) > 0, what + ': ' + t);
+  });
 });
 
 // ── The rest stays ───────────────────────────────────────────────────────────

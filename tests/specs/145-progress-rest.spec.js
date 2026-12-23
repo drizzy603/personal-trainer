@@ -13,6 +13,8 @@
 // - R10: the 5k goal is a time; no goal set, none shown.
 // - R11: a tie is no loss.
 // - R12: a workout with no lifts offers no Edit sets.
+// - R13: a milestone earned is not the next one too, and the gold streak chip says the streak there is.
+// - R14: the reminders follow a round the moment it is set.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec. What else a change moves on the tab: tools/page-beside.js.
 const { boot, assert, run, SEED } = require('../lib/harness');
@@ -178,6 +180,14 @@ serial('R4: the sentence about body weight keeps its tenth', () => using({ hero:
   assert(/^Body Weight80\.3kg/.test(await app.card('Body Weight')), 'as its card: ' + await app.card('Body Weight'));
 }));
 
+serial('R4: the Sunday recap\'s change is the difference of the two weights shown', async () => {
+  for (const [a, b, want] of [[180, 180.5, 'up 0.3 kg'], [180.6, 180.1, 'down 0.2 kg'], [180.1, 180.2, null]]) await using({ now: at(SUN, 18), seed: plan({ seed: store({ kt_unit_w: 'kg', kt_sessions: [sess(MON)], kt_bw: [{ date: SAT, weight: b }, { date: TUE, weight: a }] }) }) }, async (app) => {
+    await app.tab('progress');
+    const t = (await app.text()).match(/Body weight (up|down) [\d.]+ kg this week/);
+    eq(t ? t[0].slice(12, -10) : null, want, a + ' then ' + b + ' lb');
+  });
+});
+
 // ── R5. The streak ───────────────────────────────────────────────────────────
 const S5 = (dates, o) => plan(Object.assign({}, o, { seed: Object.assign(store({ kt_sessions: newest(dates.map((d) => sess(d))) }), (o && o.seed) || {}) }));
 const body = async (app) => { await app.tab('progress'); const h = await app.hero(); return [h[1], h[3]]; };
@@ -246,6 +256,61 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
     });
   })));
 
+// The round's Monday with the app shut, a rest day in the new round and a training day in the old one: nothing was due.
+const ROUND = (o) => { const wkOf = (mon) => [mon, 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest']; return plan({ week: 12, days: wkOf('Push'), edit: (r) => { r.weeks[0].weekPlan = wkOf('Rest'); }, seed: Object.assign({ kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) },
+  store({ kt_runs: newest([jog(MON, 5, '30:00'), jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00')]) }), o || {}) }); };
+const streakNow = (p) => p.evaluate(() => [getCustomRoutine().cycle || 1, calcStreakDays()]);
+const stored = (p) => p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
+serial('R5: a run of that Monday counts, put in before the round came in or after it', async () => {
+  for (const when of ['before', 'after']) {
+    let seed = ROUND();
+    await using({ now: at(SUN), seed }, async (app, p) => { eq(await streakNow(p), [1, 3], 'on Sunday'); seed = await stored(p); });
+    const run = jog(add(MON, 7), 5, '30:00');
+    if (when === 'before') seed.kt_runs = J([run].concat(JSON.parse(seed.kt_runs)));
+    await using({ now: at(add(MON, 8)), seed }, async (app, p) => {
+      if (when === 'after') { eq(await streakNow(p), [2, 3], 'on Tuesday'); await p.evaluate((r) => { lsSet('kt_runs', [r].concat(getRuns())); render(); }, run); }
+      eq(await streakNow(p), [2, 4], 'with Monday\'s run, put in ' + when);
+    });
+  }
+});
+serial('R5: a workout left open holds the round back, and a phone locked meanwhile changes no day', async () => {
+  for (const locks of [0, 1, 2]) await using({ now: at(SUN), seed: ROUND() }, async (app, p) => {
+    const away = async (from, to) => {   // the phone locked, and opened again
+      const see = (v) => p.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { get: () => v, configurable: true }); Object.defineProperty(document, 'hidden', { get: () => v === 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+      await p.clock.setSystemTime(from); await see('hidden'); await p.clock.setSystemTime(to); await see('visible'); await p.evaluate(() => _dayTick());
+    };
+    await p.evaluate(() => openDeckRunner('Pull', true));
+    await away(at(SUN, 11), at(add(MON, 8), 8));
+    eq(await streakNow(p), [1, 3], 'on Tuesday, held');
+    for (let i = 0; i < locks; i++) await away(at(add(MON, 8), 8, 10 + i), at(add(MON, 8), 8, 20 + i));
+    await p.evaluate(() => discardDeckRunner());
+    eq(await streakNow(p), [2, 3], 'the round in, the phone locked ' + locks + ' times meanwhile');
+  });
+});
+// A later round that starts next Monday, put back on a Tuesday from Programme History: the days before it ask nothing,
+// as before a first round, and as Today and the programme's sentence say.
+serial('R5: before a later round starts nothing is due', async () => {
+  const daily = ['Push', 'Run', 'Pull', 'Run', 'Legs', 'Run', 'Rest'], old = JSON.parse(plan({ days: daily, edit: (r) => { r.cycle = 2; r.startedAt = at(add(MON, -90)).getTime(); r.weekPlan = daily; } }).kt_routine);
+  let seed = plan({ week: 6, days: daily, edit: (r) => { r.cycle = 2; r.weekPlan = daily; r.name = 'now'; }, seed: store({ kt_routine_archive: [{ id: 5, archivedAt: add(MON, -20), routine: old }], kt_runs: newest([jog(MON, 5, '30:00'), jog(add(MON, -2), 5, '30:00'), jog(add(MON, -3), 5, '30:00')]) }) });
+  const said = (p) => p.evaluate(() => [calcStreakDays(), _streakWords(_streakFact()), _blockWords(_blockFact()).body, /KEEP IT/.test(_streakChip())]);
+  const START = 'It starts Mon, Dec 21. Nothing is due before then.';
+  await using({ now: at(TUE), seed }, async (app, p) => {
+    eq((await said(p)).slice(0, 2), [3, 'One log today and the streak ticks to 4. Don\'t let it drop.'], 'a run is due today');
+    await p.evaluate(() => { restoreArchivedRoutine(5); }); await p.click('button:text-is("Restore")');
+    eq(await said(p), [3, 'Nothing is due today or tomorrow. The streak stands.', START, false], 'put back');
+    seed = await stored(p);
+  });
+  await using({ now: at(THU), seed }, async (app, p) => {
+    eq(await said(p), [3, 'Nothing is due today or tomorrow. The streak stands.', START, false], 'on Thursday, nothing done on Wednesday');
+    await p.evaluate((r) => { lsSet('kt_runs', [r].concat(getRuns())); render(); }, jog(WED, 5, '30:00'));
+    eq((await said(p))[0], 4, 'a run on one of those days counts');
+    seed = await stored(p);
+  });
+  await using({ now: at(add(MON, 8)), seed }, async (app, p) => {
+    eq((await said(p))[0], 0, 'on the Tuesday after its Monday was missed');
+  });
+});
+
 // ── R6. No programme ─────────────────────────────────────────────────────────
 const dots = (app) => app.page.evaluate(() => { const l = [...document.querySelectorAll('#screen span')].find((e) => e.textContent === 'THIS WEEK'); return l ? l.nextElementSibling.textContent : null; });
 serial('R6: with no programme there is no week, no "of" and no stepper', () => using({ seed: none(store({ kt_sessions: [sess(TUE)], kt_runs: [jog(MON, 5, '27:30')] })) }, async (app, p) => {
@@ -274,6 +339,9 @@ block('a week of its second half', { week: 9 }, ['Mid-programme.', 'Week 9', 'of
 block('its last weeks', { week: 11 }, ['Mid-programme.', 'Week 11', 'of 12.', '92% through the programme. Final stretch — make it count.']);
 block('its last week', { week: 12, seed: { kt_final_since: MON } }, ['Last week.', 'Week 12', 'of 12.', 'It ends Sun, Dec 20. Final stretch — make it count.']);
 block('once it is over', { week: 12, seed: { kt_final_since: wk(-1) } }, ['Programme done.', 'Week 12', 'of 12.', 'It ended Sun, Dec 13. Week 12 repeats until your next 12 weeks start.']);
+block('ended early by the round set', { week: 6, seed: { kt_routine_next: J({ startsOn: wk(1), at: MON }) } }, ['Mid-programme.', 'Week 6', 'of 12.', 'Your next 12 weeks start Mon, Dec 21.']);
+block('ended early in its first week', { week: 1, seed: { kt_routine_next: J({ startsOn: wk(2), at: MON }) } }, ['First week.', 'Week 1', 'of 12.', 'Your next 12 weeks start Mon, Dec 28.']);
+block('with a round set to follow it', { week: 11, seed: { kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) } }, ['Mid-programme.', 'Week 11', 'of 12.', '92% through the programme. Final stretch — make it count.']);
 block('before it starts', { week: 1, monday: wk(1) }, ['Not started yet.', 'Week 1', 'of 12.', 'It starts Mon, Dec 21. Nothing is due before then.']);
 
 // ── R8. The calendar and a new month ─────────────────────────────────────────
@@ -357,6 +425,23 @@ serial('R10: the same time in miles, and over an hour', () => using({ seed: plan
   eq(await app.goal('5k Time'), ['1:02:00 / 1:01:00', '98%', '61'], 'a slow 5k');
 }));
 
+serial('R10: a goal is reached when its two figures say so', async () => {
+  const line = async (o, seg, name) => { let r; await using({ seed: plan({ seed: Object.assign(store(o), o) }) }, async (app) => { await app.tab('progress'); if (seg) await app.seg(seg); r = (await app.goal(name)).slice(0, 2); }); return r; };
+  const bench = (w) => J([sess(TUE, 'Push', { 'Bench Press': [[w, 1]] })]), run5 = (t) => J([jog(TUE, 5, t)]);
+  eq(await line({ kt_sessions: bench(224.9), kt_bench_goal: '225' }, '', 'Bench Press'), ['224.9 lb / 225 lb', '99%'], 'a tenth of a pound short');
+  eq(await line({ kt_sessions: bench(224.9), kt_bench_goal: '225', kt_unit_w: 'kg' }, '', 'Bench Press'), ['102 kg / 102 kg', '✓ Goal reached'], 'the same in kg, where the two figures are one');
+  eq(await line({ kt_runs: run5('25:05'), kt_5k_goal: '1500' }, 'Runs', '5k Time'), ['25:05 / 25:00', '99%'], '5 seconds short');
+  eq(await line({ kt_runs: run5('25:00'), kt_5k_goal: '1500' }, 'Runs', '5k Time'), ['25:00 / 25:00', '✓ Goal reached'], 'on the second');
+  eq(await line({ kt_runs: run5('25:05'), kt_run_goal: '5:00' }, 'Runs', 'Avg pace'), ['5:01 / 5:00 /km', '99%'], 'the pace, a second short');
+  eq(await line({ kt_runs: run5('25:00'), kt_run_goal: '5:00' }, 'Runs', 'Avg pace'), ['5:00 / 5:00 /km', '✓ Goal hit'], 'the pace, met');
+});
+serial('R10: the body weight goal too', async () => {
+  for (const [now, goal, met] of [[180.1, 180, false], [180, 180, true], [209.9, 210, false], [210, 210, true]]) await using({ seed: plan({ seed: store({ kt_bw_goal: String(goal), kt_bw: [{ date: TUE, weight: now }, { date: wk(-3), weight: 200 }] }) }) }, async (app, p) => {
+    await p.click('.log-subtab:text-is("Body")');
+    eq([/Goal reached/.test(await app.text()), (await app.band()).slice(0, 3).map((x) => x[0])], [met, ['200', String(now), String(goal)]], now + ' for a goal of ' + goal);
+  });
+});
+
 // ── R11. Ties ────────────────────────────────────────────────────────────────
 serial('R11: a tie is neither a win nor a loss', () => using({ seed: plan({ seed: store({ kt_sports: [
   sport(WED, 'Tennis', { setsWon: 2, setsLost: 1 }), sport(TUE, 'Tennis', { setsWon: 1, setsLost: 1 }), sport(MON, 'Tennis', { setsWon: 0, setsLost: 2 }), sport(wk(-1), 'Tennis', { setsWon: 2 }),
@@ -376,4 +461,33 @@ serial('R12: a workout with no lifts offers no Edit sets; one with lifts still d
   await p.click('#cdBody .kt-sheet-x'); await app.day(MON);
   eq(await acts(), ['Share card', 'Edit sets', 'Delete'], 'lifts');
   await p.click('#cdBody button:text-is("Edit sets")'); await p.waitForSelector('#se_0_0_r');
+}));
+
+// ── R13. Milestones ──────────────────────────────────────────────────────────
+serial('R13: a milestone earned is not the next one too', () => using({ seed: plan({ seed: store({ kt_milestones: { 'km-25': 1, 'km-50': add(MON, -40) }, kt_runs: [jog(TUE, 40, '4:00:00')] }) }) }, async (app) => {
+  await app.tab('progress'); await app.seg('Runs');
+  const t = await app.text();
+  assert(/✓\s*50 km run all-time/.test(t) && !/○\s*50 km run/.test(t) && /○\s*100 km run all-time\s*40% THERE/.test(t), 'the shelf: ' + (t.match(/MILESTONES.{0,260}/i) || [t.slice(-600)])[0]);
+}));
+serial('R13: the gold streak chip says the streak there is', () => using({ now: at(WED, 18), seed: S5([MON, wk(-1), add(wk(-1), 2), add(wk(-1), 4), add(wk(-2), 2), add(wk(-2), 4)], { seed: { kt_milestones: '{}' } }) }, async (app, p) => {
+  const chip = () => p.$eval('#screen .kt-streak-chip', (e) => e.textContent), put = (f, x) => p.evaluate(([f, x]) => { lsSet('kt_sessions', f === 'in' ? [x].concat(getSessions()) : getSessions().filter((s) => s.date !== x)); checkMilestones(); render(); }, [f, x]);
+  eq(await chip(), '6-DAY STREAK · TRAIN TODAY TO KEEP IT', 'six, a training day');
+  await put('in', sess(WED)); eq(await chip(), '◆ 7-DAY STREAK', 'the seventh, today');
+  await put('out', add(wk(-1), 4)); eq(await chip(), '2-DAY STREAK', 'last Friday\'s deleted');
+}));
+
+// ── R14. The reminders ───────────────────────────────────────────────────────
+// Set on the Monday of the last week, the round changes nothing in the seven days the widget shows.
+serial('R14: the reminders follow a round the moment it is set', () => using({ native: true, now: at(MON, 8),
+  init: 'window.__rem = []; Capacitor.Plugins.LocalNotifications.schedule = (a) => { window.__rem.push(a.notifications); return Promise.resolve({}); };',
+  seed: plan({ week: 12, edit: (r) => { r.weeks[0].weekPlan = ['Rest', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest']; }, seed: { kt_final_since: MON, kt_notif_daily: '1', kt_notif_hour: '9' } }) }, async (app, p) => {
+  const times = () => p.evaluate(() => window.__rem.length), days = () => p.evaluate(() => window.__rem[window.__rem.length - 1].map((n) => _ymdLocal(new Date(n.schedule.at)) + ' ' + n.title.slice(9, -4)));
+  const sync = () => p.evaluate(() => { render(); clearTimeout(_nativeSyncTimer); _runNativeSync(); });
+  await sync();
+  eq((await days()).slice(0, 6), [MON + ' push', WED + ' pull', add(MON, 4) + ' legs', wk(1) + ' push', add(wk(1), 2) + ' pull', add(wk(1), 4) + ' legs'], 'this round\'s days');
+  const n = await times(); await sync(); eq(await times(), n, 'nothing changed: not set again');
+  await p.evaluate(() => { setNextRound('monday'); }); await sync();
+  eq((await days()).slice(0, 6), [MON + ' push', WED + ' pull', add(MON, 4) + ' legs', add(wk(1), 1) + ' push', add(wk(1), 3) + ' pull', add(wk(1), 5) + ' legs'], 'the new round\'s from next Monday');
+  await p.evaluate(() => { cancelNextRound(); }); await sync();
+  eq((await days())[3], wk(1) + ' push', 'taken back');
 }));
