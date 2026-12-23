@@ -191,17 +191,18 @@ const storagePage = (b, near) => [main('storage', [info('storage.data', 'Trainin
 const NAMEPAGE = (value) => [main('name', [row('name.first', 'text', '', { spoken: 'First name', value, placeholder: 'First name', max: 32 })])];
 const nativePage = (on) => [main('native', [flip('native.switch', 'Native Settings', on), note('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])];
 // The pages of the app's own machinery: the counters the shell keeps, and the check of the switches.
-const NONE = '0 this launch · 0 in all';
 const check = (p, sub) => act(p + '.check', 'Check the switches now', { sub, tone: 'accent' });
+// Each counter: how often in all at the right, 0 while it never happened; this launch's share, once there is one, leads the line under it.
 const safety = (p, o) => {
   o = o || {};
+  const one = (id, title, sub) => info(p + '.safety.' + id, title, { value: (o[id] || ['0'])[0], sub: (o[id] || [])[1] || sub });
   return sect(p + '.safety', 'Safety', [
-    info(p + '.safety.window', 'Left its window while open', { value: o.window || NONE, sub: 'Stays 0: native screens and tab changes never take the app out of its window' }),
-    info(p + '.safety.any', 'Left its window in any state', { value: o.any || NONE, sub: 'Stays 0: not in the background either, nor for a link or a share' }),
-    info(p + '.safety.hidden', 'Hidden while in use', { value: o.hidden || NONE, sub: 'Stays 0: the app keeps showing under native screens and tab changes' }),
-    info(p + '.safety.strays', 'Tab changes outside the funnel', { value: o.strays || NONE, sub: 'Stays 0: every tab change goes one way' }),
-    info(p + '.safety.trips', 'Breaker trips', { value: o.trips || NONE, sub: o.tripsSub || 'No hello in time, or calls failing in a row, pauses a native piece for that version' }),
-    info(p + '.safety.marks', 'Crash markers', { value: o.marks || NONE, sub: o.marksSub || 'The app closing during a native screen or a tab change turns that piece off for that version' })]);
+    one('window', 'Left its window while open', 'Stays 0: native screens and tab changes never take the app out of its window'),
+    one('any', 'Left its window in any state', 'Stays 0: not in the background either, nor for a link or a share'),
+    one('hidden', 'Hidden while in use', 'Stays 0: the app keeps showing under native screens and tab changes'),
+    one('strays', 'Tab changes outside the funnel', 'Stays 0: every tab change goes one way'),
+    one('trips', 'Breaker trips', 'No hello in time, or calls failing in a row, pauses a native piece for that version'),
+    one('marks', 'Crash markers', 'The app closing during a native screen or a tab change turns that piece off for that version')]);
 };
 const unread = (p) => sect(p + '.safety', 'Safety', [note(p + '.safety.wait', 'Reading the counters…')]);
 const barNow = (title, sub) => sect('bar.now', '', [info('bar.state', title, sub ? { sub } : {})]);
@@ -463,10 +464,13 @@ serial('Native tab bar, its page: how the bar stands and why, the switch, Try ag
       ['the policy file', st({ off: 'policy' }), [barNow('Off by the policy file', 'The app’s remote switch has the native tab bar off for now. It comes back from the next launch after the switch does.'), barMain([SW]), safety('bar')]],
       ['a crash', st({ off: 'crash', at, canReset: true }, { verdicts: [{}], counters: { markers: n(1, 2, at), trips: n(0, 1) } }),
         [barNow('Off: the app closed during a tab change', 'The app closed while the tab bar was changing tabs (found ' + WHEN + '), so this version of the app shows its own tab bar. Nothing was lost.'), barMain([SW, BARRETRY]),
-          safety('bar', { marks: '1 this launch · 2 in all · 1 verdict held', marksSub: 'Last: ' + WHEN, trips: '0 this launch · 1 in all' })]],
+          safety('bar', { marks: ['2 in all', '1 this launch · 1 verdict held · Last: ' + WHEN], trips: ['1 in all'] })]],
       ['no hello', st({ off: 'breaker', trip: 'no-hello', at, canReset: true }, { verdicts: [{}, {}], counters: { trips: n(1, 3, at), leftWindow: n(1, 1), leftAny: n(2, 4), hidden: n(0, 5), strays: n(3, 3) } }),
         [barNow('Paused: no hello', 'The page didn’t check in with the tab bar in time (' + WHEN + '), so this version shows the app’s own tab bar.'), barMain([SW, BARRETRY]),
-          safety('bar', { window: '1 this launch · 1 in all', any: '2 this launch · 4 in all', hidden: '0 this launch · 5 in all', strays: '3 this launch · 3 in all', trips: '1 this launch · 3 in all', tripsSub: 'Last: ' + WHEN, marks: NONE + ' · 2 verdicts held' })]],
+          safety('bar', { window: ['1 in all', '1 this launch · Stays 0: native screens and tab changes never take the app out of its window'],
+            any: ['4 in all', '2 this launch · Stays 0: not in the background either, nor for a link or a share'], hidden: ['5 in all'],
+            strays: ['3 in all', '3 this launch · Stays 0: every tab change goes one way'], trips: ['3 in all', '1 this launch · Last: ' + WHEN],
+            marks: ['0', '2 verdicts held · The app closing during a native screen or a tab change turns that piece off for that version'] })]],
       ['calls failing', st({ off: 'breaker', trip: 'failures' }), [barNow('Paused: calls kept failing', 'Calls between the page and the tab bar failed several times in a row, so this version shows the app’s own tab bar.'), barMain([SW]), safety('bar')]],
       ['the page', st({ off: 'page', canReset: true }), [barNow('Off: this version of the page doesn’t use it', 'The page the app is running doesn’t use the iPhone’s tab bar, so the app shows its own. A newer page brings it back.'), barMain([SW, BARRETRY]), safety('bar')]],
       ['back at the next launch', st({ on: true }, { fellBack: { why: 'device' } }), [barNow('Back from the next launch', LAUNCH), barMain([SW]), safety('bar')]],
@@ -550,7 +554,7 @@ serial('Native Coach, its page: how it stands and why, the switch, Try again, ty
     const bad = [], C = [
       ['a crash', pieces({ coachHome: { on: false, off: 'crash', at, canReset: true } }, { verdicts: [{}], counters: { markers: { launch: 1, total: 1, last: at } } }),
         coachPage(coachNow('Off: the app closed with it open', 'The app closed while the native Coach was open (found ' + WHEN + '), so this version of the app shows its web Coach. Nothing was lost.'), [COACH_ON, COACHRETRY], NO_TYPES, '',
-          safety('nativecoach', { marks: '1 this launch · 1 in all · 1 verdict held', marksSub: 'Last: ' + WHEN }))],
+          safety('nativecoach', { marks: ['1 in all', '1 this launch · 1 verdict held · Last: ' + WHEN] }))],
       ['no hello', pieces({ coach: { on: false, off: 'breaker', trip: 'no-hello', canReset: true } }), coachPage(coachNow('Paused: no hello', 'The page didn’t check in with the native Coach in time, so this version shows the web Coach.'), [COACH_ON, COACHRETRY], NO_TYPES)],
       ['the policy file', pieces({ coachHome: { on: false, off: 'policy' } }), coachPage(coachNow('Off by the policy file', 'The app’s remote switch has the native Coach off for now. It comes back by itself when the switch does.'), [COACH_ON], NO_TYPES)],
       ['back at the next launch', pieces({}, {}), coachPage(coachNow('Back from the next launch', 'The native Coach is on again from the next time the app starts.'), [COACH_ON], NO_TYPES)],

@@ -1409,42 +1409,42 @@
        "id": "nativecoach.safety.window",
        "kind": "info",
        "title": "Left its window while open",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: native screens and tab changes never take the app out of its window"
       },
       {
        "id": "nativecoach.safety.any",
        "kind": "info",
        "title": "Left its window in any state",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: not in the background either, nor for a link or a share"
       },
       {
        "id": "nativecoach.safety.hidden",
        "kind": "info",
        "title": "Hidden while in use",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: the app keeps showing under native screens and tab changes"
       },
       {
        "id": "nativecoach.safety.strays",
        "kind": "info",
        "title": "Tab changes outside the funnel",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: every tab change goes one way"
       },
       {
        "id": "nativecoach.safety.trips",
        "kind": "info",
        "title": "Breaker trips",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "No hello in time, or calls failing in a row, pauses a native piece for that version"
       },
       {
        "id": "nativecoach.safety.marks",
        "kind": "info",
        "title": "Crash markers",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "The app closing during a native screen or a tab change turns that piece off for that version"
       }
      ]
@@ -1486,42 +1486,42 @@
        "id": "bar.safety.window",
        "kind": "info",
        "title": "Left its window while open",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: native screens and tab changes never take the app out of its window"
       },
       {
        "id": "bar.safety.any",
        "kind": "info",
        "title": "Left its window in any state",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: not in the background either, nor for a link or a share"
       },
       {
        "id": "bar.safety.hidden",
        "kind": "info",
        "title": "Hidden while in use",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: the app keeps showing under native screens and tab changes"
       },
       {
        "id": "bar.safety.strays",
        "kind": "info",
        "title": "Tab changes outside the funnel",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "Stays 0: every tab change goes one way"
       },
       {
        "id": "bar.safety.trips",
        "kind": "info",
        "title": "Breaker trips",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "No hello in time, or calls failing in a row, pauses a native piece for that version"
       },
       {
        "id": "bar.safety.marks",
        "kind": "info",
        "title": "Crash markers",
-       "value": "0 this launch · 0 in all",
+       "value": "0",
        "sub": "The app closing during a native screen or a tab change turns that piece off for that version"
       }
      ]

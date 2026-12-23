@@ -634,7 +634,7 @@ serial('the Native tab bar\'s page, and the Native Coach\'s: opening it reads th
       out.gone = [_fp.tabs.mode, __web(), Object.keys(_setBusy).length, /fp-under/.test(document.documentElement.className), getComputedStyle(document.querySelector('#screen .settings-group')).visibility];
       return out;
     });
-    assert(J(r) === J({ page: { ok: true }, asked: [null], before: '0 this launch · 0 in all', trips: '4 this launch · 9 in all', models: 1, again: { ok: true }, askedAgain: 0,
+    assert(J(r) === J({ page: { ok: true }, asked: [null], before: '0', trips: '9 in all', models: 1, again: { ok: true }, askedAgain: 0,
       act: { ok: true }, checking: [true, null, 'Checking…'], asked2: [{ refresh: true }], checked: [false, null, 'Checked just now'], coach: { ok: true }, asked3: [null], typing: ['Off by the policy file', 'Off'], off: { ok: true }, gone: [false, true, 0, false, 'visible'] }), J(r));
   } finally { await app.close(); }
 });

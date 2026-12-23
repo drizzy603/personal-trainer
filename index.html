@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-114"/>
+<meta name="build" content="20261223-50"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -23059,10 +23059,14 @@ function _setNow(page, s, own){ return s.pill==='On' || own || !s.line ? null : 
 // A page: its sections, but those with nothing in them.
 function _setPageOf(id, title, secs){ return {id:id, title:title, sections:secs.filter(function(s){ return s && s.rows.length; })}; }
 function _setCheck(page){ return _setLine(page+'.check', 'action', 'Check the switches now', {sub:_fpPolicySub(), tone:'accent'}); }
+// The counters: how often in all at the right, where a phone has room for it; this launch's share and what is held lead
+// the line under the title, each only once there is one.
 function _setSafety(page){
   var st=_fpChat.st, id=page+'.safety';
-  return _setSect(id, 'Safety', st ? _fpSafetyRows(st).map(function(r){ return _setLine(id+'.'+r[0], 'info', r[1], {value:r[2], sub:r[3]}); })
-    : [_setNote(id+'.wait', _FP_COUNTERS_WAIT)]);
+  return _setSect(id, 'Safety', st ? _fpSafetyRows(st).map(function(r){
+      var launch=r[2].launch|0, total=r[2].total|0;
+      return _setLine(id+'.'+r[0], 'info', r[1], {value:total ? total+' in all' : '0', sub:[launch ? launch+' this launch' : '', r[4], r[3]].filter(Boolean).join(' \u00b7 ')});
+    }) : [_setNote(id+'.wait', _FP_COUNTERS_WAIT)]);
 }
 // The native copy: how it stands, its switch, what it kept (a row each, pressed to put it back) and its figures. What it
 // kept is read from the copy as the page opens, and is in the model only while the page is open.
@@ -27902,19 +27906,19 @@ function _fpStreamRetry(){
 function _fpSafetyRows(st){
   var cn=(st && st.counters) || {}, trips=cn.trips||{}, marks=cn.markers||{};
   return [
-    ['window', 'Left its window while open', _fpChatCount(cn.leftWindow), 'Stays 0: native screens and tab changes never take the app out of its window'],
-    ['any', 'Left its window in any state', _fpChatCount(cn.leftAny), 'Stays 0: not in the background either, nor for a link or a share'],
-    ['hidden', 'Hidden while in use', _fpChatCount(cn.hidden), 'Stays 0: the app keeps showing under native screens and tab changes'],
-    ['strays', 'Tab changes outside the funnel', _fpChatCount(cn.strays), 'Stays 0: every tab change goes one way'],
-    ['trips', 'Breaker trips', _fpChatCount(trips), trips.last ? 'Last: '+_fpStoreWhen(trips.last) : 'No hello in time, or calls failing in a row, pauses a native piece for that version'],
-    ['marks', 'Crash markers', _fpChatCount(marks)+(Array.isArray(st.verdicts) && st.verdicts.length ? ' \u00b7 '+_plural(st.verdicts.length, 'verdict')+' held' : ''),
-      marks.last ? 'Last: '+_fpStoreWhen(marks.last) : 'The app closing during a native screen or a tab change turns that piece off for that version']];
+    ['window', 'Left its window while open', cn.leftWindow||{}, 'Stays 0: native screens and tab changes never take the app out of its window'],
+    ['any', 'Left its window in any state', cn.leftAny||{}, 'Stays 0: not in the background either, nor for a link or a share'],
+    ['hidden', 'Hidden while in use', cn.hidden||{}, 'Stays 0: the app keeps showing under native screens and tab changes'],
+    ['strays', 'Tab changes outside the funnel', cn.strays||{}, 'Stays 0: every tab change goes one way'],
+    ['trips', 'Breaker trips', trips, trips.last ? 'Last: '+_fpStoreWhen(trips.last) : 'No hello in time, or calls failing in a row, pauses a native piece for that version'],
+    ['marks', 'Crash markers', marks, marks.last ? 'Last: '+_fpStoreWhen(marks.last) : 'The app closing during a native screen or a tab change turns that piece off for that version',
+      Array.isArray(st.verdicts) && st.verdicts.length ? _plural(st.verdicts.length, 'verdict')+' held' : '']];
 }
 var _FP_COUNTERS_WAIT='Reading the counters\u2026';
 function _fpSafetyHTML(){
   var st=_fpChat.st, out=_fpStoreEyebrow('SAFETY');
   if(!st) return out+'<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);">'+_FP_COUNTERS_WAIT+'</div>';
-  return out+_fpSafetyRows(st).map(function(r){ return _fpStoreStat(r[1], r[2], r[3]); }).join('');
+  return out+_fpSafetyRows(st).map(function(r){ return _fpStoreStat(r[1], _fpChatCount(r[2])+(r[4] ? ' \u00b7 '+r[4] : ''), r[3]); }).join('');
 }
 // "Try the native Coach again": reset coachHome, then coach (contract 3.10), one after the other; the second answer is
 // the status the rows read.
