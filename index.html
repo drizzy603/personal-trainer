@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-25"/>
+<meta name="build" content="20261223-26"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17707,27 +17707,25 @@ function renderProgress() {
     var startW = sameLift ? (parseFloat(startMain.weight)||0) : curW;
     // "now" is what was lifted in this round, not the plan and not an earlier round's best; until
     // the round holds a log of the lift there is no gain to name.
-    var best = _roundBest(nameEx && nameEx.name);
-    if(best!=null){ curW = best; if(_noBaseline) startW = curW; }   // no baseline: claim nothing
-    var delta = best!=null ? curW - startW : 0;
+    var best = _roundBest(nameEx && nameEx.name), bw = _isBodyweightLift((nameEx||{}).name);
+    if(best!=null){ curW = best; if(_noBaseline && (bw || curW>0)) startW = curW; }   // no baseline: claim nothing
+    // Nor is there one from a start the plan leaves open ("your load": a first 135 read "+135 lb"), or to sets
+    // saved with no load. A bodyweight lift starts at BW.
+    var delta = best!=null && (bw || (startW>0 && curW>0)) ? curW - startW : 0;
     var maxExpectedGain = 30; // lb per block for display purposes
     // Drive the bar off the gain, not off the starting load: a lift that began
     // at bodyweight and now carries plates still earned its fill.
-    var pct = delta > 0 ? Math.min(100, Math.max(4, Math.round((delta / maxExpectedGain) * 100))) : 4;
-    // _loadLabel handles all three cases — a real load, a bodyweight lift with
-    // none, and anything else with none ("your load"). The old code only
-    // guarded the START, so a slot the current week leaves without a main lift
-    // fell through to fmtW(0) and printed "0 lb now".
-    var startLbl = _loadLabel(((sameLift?startMain:nameEx)||{}).name, startW, true);
-    // Nothing logged reads "your load", not the planned one; BW only where the plan adds nothing either.
-    var wLabel   = _loadLabel(best!=null || !(startW>0) ? (nameEx||{}).name : '', best!=null ? curW : 0, true);
+    var pct = delta > 0 ? Math.min(100, Math.max(4, Math.round((delta / maxExpectedGain) * 100))) : (best!=null ? 4 : 0);
+    // Each end says what it is: a load, BW, or that there is none ("your load now" said nothing).
+    var startLbl = bw || startW>0 ? _loadLabel(nameEx.name, startW, true)+' start' : 'no load planned';
+    var nowLbl   = best==null ? 'not logged yet' : (bw || curW>0 ? _loadLabel(nameEx.name, curW, true)+' now' : 'no load logged');
     liftRows += '<div class="lift-row">'+
       '<div class="lift-head">'+
         '<span class="lift-name">'+_esc(_mainLiftLabel(nameEx, lift.fallback))+'</span>'+
         (delta > 0 ? '<span class="lift-delta">+'+wDisp(delta)+' '+_uW()+'</span>' : (delta < 0 ? '<span class="lift-delta" style="color:var(--orange)">'+wDisp(delta)+' '+_uW()+'</span>' : ''))+
       '</div>'+
       '<div class="lift-bar"><div class="lift-fill" style="width:'+pct+'%"></div></div>'+
-      '<div class="lift-meta"><span>'+startLbl+' start</span><span>'+wLabel+' now</span></div>'+
+      '<div class="lift-meta"><span>'+startLbl+'</span><span>'+nowLbl+'</span></div>'+
     '</div>';
   });
 
