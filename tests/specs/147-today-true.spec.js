@@ -253,6 +253,13 @@ serial('T14: the heaviest day takes the new load, wherever its own starts; a lig
   const up = async (edit) => { let r; await using(day(edit, CLEAN), async (app, p) => { await slot(p, 'progression'); await app.btn('Apply +5 lb'); r = await plans(p); }); return r; };
   eq(await up(two({ 6: (w) => { w.push[0].weight = 0; } })), [[0, 165, 165, 165], [125, 125, 125, 125]], 'the +5, the heavy day with no load this week');
   eq(await up(two({ 6: (w) => { w.bName = 'DELOAD'; w.push[0].weight = 110; w.legs[w.legs.length - 1].weight = 80; }, 7: (w) => { w.push.splice(0, 1); } })), [[110, null, 165, 165], [80, 125, 125, 125]], 'in a lighter week, the heavy day out of the next one');
+  // two days that climb alike, the second with no load this week: what it lifts next week makes it no heavier day
+  const alike = (r) => r.weeks.forEach((w, i) => { w.push[0].weight = 135 + 5 * i; w.legs.push({ name: BP, sets: 3, reps: 8, rpe: 7, weight: i === 5 ? 0 : 135 + 5 * i }); });
+  eq(await up(alike), [[165, 170, 175, 180], [0, 165, 170, 175]], 'the +5, both days alike, one with no load this week');
+  await using(day(alike, STALL, { kt_last_prog_week: '6' }), async (app, p) => {
+    await slot(p, 'plateau'); await app.btn('Fix it');
+    eq([(await app.toast())[0].replace(/Undo$/, ''), await plans(p)], ['Bench Press deloaded to 145 lb from this week on', [[145, 150, 155, 160], [0, 145, 150, 155]]], 'the 10%, the same two days');
+  });
   // the heavy Mondays missed, the light Fridays done as planned
   const fri = (n, week) => sess(add(wk(n), 4), 'Legs', { [BP]: [[120, 8], [120, 8], [120, 8]] }, { week });
   await using(day(two({}), [fri(-1, 5), fri(-2, 4), bench(wk(-3), 160, 8, 8, { week: 3 }), bench(wk(-4), 160, 8, 8, { week: 2 }), bench(wk(-5), 160, 8, 8, { week: 1 })], { kt_last_prog_week: '6' }), async (app, p) => {

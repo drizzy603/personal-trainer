@@ -276,7 +276,34 @@ serial('L11: nor at one of days ago on the other side of it, whatever day the ne
   eq(await said([[wk(-1), 178]], 180, 180.4), ['178 Start', '180.4 Now', '180 Goal', 'reached', 'goal reached.'], '178 last week, 180 to get up to');
   eq((await said([[wk(-1), 201]], 200, 199)).slice(0, 4), ['201 Start', '199 Now', '200 Goal', 'reached'], 'as far past it as it was short of it');
   eq((await said([[wk(-2), 190]], 180, 177)).slice(0, 4), ['190 Start', '177 Now', '180 Goal', 'reached'], 'most of the way done before it was set');
+  // typed weeks after the goal: no word of the weight it was set at, so the old weigh-in still counts, one of two months before it no more
+  const later = async (rows) => { let r; await using(body(rows), async (app, p) => { await app.sub('Body'); await setGoal(app, p, 200); await p.evaluate(() => { const g = lsGet('kt_bw_goal_set'); g.at -= 28 * 864e5; lsSet('kt_bw_goal_set', g); }); await weigh(app, p, 199.5); r = (await band(p)).slice(0, 4); }); return r; };
+  eq(await later([[wk(-8), 204], [wk(-12), 208]]), ['204 Start', '199.5 Now', '200 Goal', 'reached'], 'a month between weigh-ins');
+  eq(await later([[wk(-14), 204], [wk(-18), 208]]), ['199.5 Start', '199.5 Now', '200 Goal', 'not yet'], 'ten weeks between the last one and the goal');
 });
+// Which way a goal was meant can only be guessed where the next weigh-in lands on the other side of it. 600 people at random
+// whose way is known: on it already, drifted off it or level, some who know what they weigh now, some who go by the last number
+// typed, weighing in from daily to monthly, one in four after a gap. The same 600 every time.
+serial('L11: reached or not yet at the first weigh-in since, for 600 people at random', () => using(body([[TUE, 200]]), async (app, p) => {
+  const r = await p.evaluate(() => {
+    let s = 7; const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const pick = (a) => a[Math.floor(rnd() * a.length)], noise = () => (rnd() + rnd() + rnd() + rnd() - 2) / 0.58, day = (t) => addDays(addDays(todayISO(), -60), t), id = (t, h) => new Date(day(t) + 'T00:00:00').getTime() + h * 3600e3;
+    const out = { people: 0, crossed: 0, wrong: [] };
+    while (out.people < 600) {
+      const w0 = 130 + rnd() * 130, to = rnd() < 0.62 ? -1 : 1, x = rnd(), pace = (0.3 + rnd() * 1.9) / 7, was = x < 0.45 ? to * pace : x < 0.75 ? -to * (0.2 + rnd() * 1.3) / 7 : 0, will = rnd() < 0.75 ? to * pace : 0, sd = w0 * (0.002 + rnd() * 0.003);
+      const w = (t) => Math.round((w0 + (t <= 0 ? was : will) * t + noise() * sd) * 10) / 10, every = pick([1, 2, 3, 7, 7, 7, 14, 30]), gap = rnd() < 0.25 ? Math.floor(rnd() * 45) : 0;
+      const today = rnd() < 0.45, last = today ? 0 : -(1 + Math.floor(rnd() * every)) - gap, byLast = today || rnd() < (last <= -28 ? 0.2 : 0.5), scale = !byLast && rnd() < 0.6, rows = [], now = w(0);
+      for (let t = last - every * Math.ceil((14 + rnd() * 76) / every); t <= last; t += every) rows.push({ id: id(t, 8), date: day(t), weight: w(t) });
+      const at = rows[rows.length - 1], base = byLast ? at.weight : scale ? now : w0 + noise(), goal = Math.round(base + to * (1 + rnd() * rnd() * 24)); if ((goal - base) * to < 0.5) continue;
+      const t1 = scale ? 0 : today ? every : gap ? pick([0, 0, 1, 2, every]) : Math.max(0, last + every), next = { id: id(t1, 14), date: day(t1), weight: scale ? now : w(t1) };
+      lsSet('kt_bw_goal_set', { goal, at: id(0, 12), from: at.id }); lsSet('kt_bw', rows.concat([next])); out.people++; if ((goal - at.weight) * (goal - next.weight) < 0) out.crossed++;
+      const met = next.weight === goal || (next.weight - goal) * to > 0; if (_bwGoalFact(getBodyWeights(), goal).reached !== met) out.wrong.push([to < 0 ? 'to lose' : 'to gain', at.weight + ' ' + -last + ' days ago', 'goal ' + goal, next.weight + ' on day ' + t1, met ? 'met' : 'not met'].join(', '));
+    }
+    return out;
+  });
+  assert(r.people === 600 && r.crossed > 15, 'people with a goal between two weigh-ins: ' + r.crossed);
+  assert(r.wrong.length <= 9, 'wrong for ' + r.wrong.length + ' of 600, as ' + r.wrong.slice(0, 4).join(' | '));
+}));
 serial('L11: the goal that stands, set again, does not start over; a full phone keeps the one it had', async () => {
   await using(body([[TUE, 190], [wk(-30), 200]], '175'), async (app, p) => {
     await app.sub('Body'); const was = await band(p); await app.btn('Set'); eq([was[0], await band(p), await app.get('kt_bw_goal_set')], ['200 Start', was, null], 'a goal from before this');

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-76"/>
+<meta name="build" content="20261223-77"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4217,17 +4217,22 @@ function setBWGoal(v) {
   if(set) lsSet('kt_bw_goal_set', set); else lsDel('kt_bw_goal_set');
   return false;
 }
-// The weigh-in it starts from: the one it was set at. The first one typed since stands in for it where it is gone (mistyped,
-// deleted, typed again), was four weeks old, or was days old, on the other side of the goal and nearer to it than the new one
-// (a goal set just before the day's weigh-in is typed: 178 ten days ago, 180 to get down to, 183 today, is not reached; 201 a
-// week ago, 200 to get down to, 199.5 today, is). A goal set before this was noted keeps the first weigh-in ever.
+// The weigh-in it starts from: the one it was set at. The first one typed since stands in for it where that one is gone
+// (mistyped, deleted, typed again) or was four weeks old; or, typed within two days of the goal, where it was days old, on the
+// other side of the goal and nearer to it than the new one (a goal set just before the day's weigh-in is typed: 178 ten days
+// ago, 180 to get down to, 183 today, is not reached; 201 a week ago, 200 to get down to, 199.5 today, is). A weigh-in typed
+// later says nothing of the weight the goal was set at: one on the other side of the goal has met it (204 a month ago, 200,
+// 199.5 a month on), unless the one before it was two months old. Which way a goal was meant stays a guess in these states:
+// on people at random it is wrong for 1 first weigh-in in 100 (the first weigh-in ever as the start: 15), and no cue tried
+// (the way the weight was going, other distances) did better for all of them. A goal set before this was noted keeps the
+// first weigh-in ever.
 function _bwGoalFrom(bws, goal){
   var set=lsGet('kt_bw_goal_set'), first=bws[bws.length-1];
   if(!(set && set.goal===goal && set.at>0)) return first;
   var day=_ymdLocal(new Date(set.at)), at=bws.find(function(e){ return e.id===set.from; }), old=!at || at.date<=addDays(day,-28);
   var next=bws.filter(function(e){ return e.id>set.at && e.date>(old ? addDays(day,-28) : at.date); }).pop();
-  var past=next && !old && (goal-at.weight)*(goal-next.weight)<0 ? Math.abs(goal-next.weight) : 0;
-  if(next && (old || (past>Math.abs(goal-at.weight)+0.05 && next.date<=addDays(day,2) && at.date<=addDays(next.date,-3)))) return next;
+  var past=next && at && (goal-at.weight)*(goal-next.weight)<0 ? Math.abs(goal-next.weight) : 0, soon=next && next.date<=addDays(day,2);
+  if(next && (old ? soon || !past || at.date<=addDays(day,-56) : soon && past>Math.abs(goal-at.weight)+0.05 && at.date<=addDays(next.date,-3))) return next;
   return at || bws.find(function(e){ return !(e.id>set.at); }) || first;
 }
 // {start, reached} of a goal on the weigh-ins, as the band shows its figures.
@@ -13425,10 +13430,13 @@ function _commitRoutine(mutate, o){
 // load for it is lifted at the working weight: the programme moves from its first week with one
 // (nothing moved, and the +5 was gone the week after). o.way (1 the +5, -1 the 10%): N is the
 // heaviest day's load, and a day that holds the lift lighter keeps its share of it (10% off a
-// 160 lb bench put 145 on the 120 lb day too); the +5 never takes a load down (a week without
-// one before a plan that gives more already).
+// 160 lb bench put 145 on the 120 lb day too), read in the first working week that gives both
+// days a load: a programme climbs, so a day whose loads start a week later is not the heavier
+// one for it. The +5 never takes a load down (a week without one before a plan that gives more
+// already).
 function _progCarryByName(cr, name, c, N, o){
   var n=0, low=String(name).toLowerCase(), was=[], days=[], way=(o&&o.way)||0;
+  var load=function(k, nm, j){ return _isDeloadWk(cr.weeks[j]) ? 0 : parseFloat((_progRow(cr.weeks[j], k, nm)||{}).weight)||0; };
   // o.recFollow (the coach's set_exercise_weight): the load is the programme's version, so a marked
   // row's coach original takes it too. A mark that only moved the main tag read as the owner's edit
   // ("[edited by the user; you had 4x8 @ 160 lb]") once the coach changed the load.
@@ -13439,14 +13447,19 @@ function _progCarryByName(cr, name, c, N, o){
     ((cr.weeks[c]&&cr.weeks[c][k])||[]).forEach(function(e){
       if(!e || String(e.name).toLowerCase()!==low) return;
       for(var j=c;j<cr.weeks.length;j++){
-        var P=_isDeloadWk(cr.weeks[j]) ? 0 : parseFloat((_progRow(cr.weeks[j], k, e.name)||{}).weight)||0;
+        var P=load(k, e.name, j);
         if(P>0){ days.push({k:k, name:e.name, j:j, P:P}); return; }
       }
     });
   });
-  var top=Math.max.apply(null, days.map(function(d){ return d.P; }));
+  days.forEach(function(d){   // before anything is written
+    d.share=days.reduce(function(m, e){
+      for(var j=c;j<cr.weeks.length;j++){ var a=load(d.k, d.name, j), b=load(e.k, e.name, j); if(a>0 && b>0) return Math.min(m, a/b); }
+      return Math.min(m, d.P/e.P);
+    }, 1);
+  });
   days.forEach(function(d){
-    var v=way ? N*d.P/top : N;
+    var v=way ? N*d.share : N;
     if(way!==1 || _snapU(v)>d.P) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, o);
   });
   was.forEach(function(p){
