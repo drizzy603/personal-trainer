@@ -70,8 +70,17 @@ final class SettingsFieldTests: XCTestCase {
                 r.wait("\(what): sent there") { r.store.place == nil }
                 r.settle(15)
                 XCTAssertLessThanOrEqual(bottom(), size.height - keys, "\(what): above the keys")
+                // the heading's top: a line of 20 and a gap of 9 over the field, at the scale of its 54
+                func heading() -> CGFloat { field.convert(field.bounds, to: nil).minY - field.bounds.height * 29 / 54 }
                 let title = r.nav.navigationBar.convert(r.nav.navigationBar.bounds, to: nil).maxY
-                XCTAssertGreaterThan(field.convert(field.bounds, to: nil).minY, title + 20, "\(what): its heading in sight")
+                XCTAssertGreaterThanOrEqual(heading(), title, "\(what): its heading in sight")
+                // these pages end before the group is as high as it was sent: with room to spare it stops at its heading
+                r.nav.additionalSafeAreaInsets.bottom = size.height - title - 160
+                r.settle()
+                r.push { $0.route = ["path": ["schedule", "day.mon"], "at": asked.at ?? "", "n": 3] }
+                r.wait("\(what): sent there with room to spare") { r.store.place == nil }
+                r.settle(15)
+                XCTAssertEqual(heading(), title + 12, accuracy: 1.5, "\(what): the heading right under the title")
             }
         }
     }
