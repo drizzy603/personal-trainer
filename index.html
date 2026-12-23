@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-110"/>
+<meta name="build" content="20261222-111"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -23080,7 +23080,7 @@ function _setCopyPage(){
     _fpStoreCanRetry(st) ? _setLine('copy.retry', 'action', 'Try the copy again', {sub:'Paused after the app closed during a save \u00b7 back from the next launch', tone:'accent'}) : null,
     _setLine('copy.export', 'action', 'Export a copy', {sub:'Every item as one file, to save or send \u00b7 never your API key', tone:'accent'}),
     st.testKill && P && P.testKill ? _setLine('copy.testquit', 'action', 'Test: quit after next save', {sub:_fpTestQuitSub(st), tone:'accent'}) : null,
-    st.testKill && P && P.testKill && st.testQuit ? _setNote('copy.testquit.note', _fpTestQuitLine(st.testQuit)) : null]));
+    st.testKill && P && P.testKill && st.testQuit ? _setNote('copy.testquit.note', _fpTestQuitLine(st.testQuit, 'below')) : null]));
   if(K.wipe) kept('copy.wipe', 'Everything the copy kept', K.wipe, K.can ? 'Put back' : '');
   if(K.staged) rows.push(_setNote('copy.staged', _FP_STAGED));
   K.losses.forEach(function(g){ kept('copy.loss.'+g.boot, g.what, g.sub, K.can ? 'Put back' : ''); });
@@ -24784,11 +24784,12 @@ function _fpStoreSheetHTML(){
   }
   return out;
 }
-function _fpTestQuitLine(tq){
+// at: where Put back stands from the line, above it in the sheet and below it on the native page.
+function _fpTestQuitLine(tq, at){
   var a=tq.after, res;
   if(!a) res='waiting for the next start';
   else if(a.rule===0 || a.rule===5) res='this iPhone had kept the save (in step)';
-  else if(a.rule===6) res=((a.wouldRepair||[]).indexOf(tq.key)>=0 ? 'this iPhone had lost the save; the copy kept it' : 'this iPhone had lost '+_plural((a.wouldRepair||[]).length, 'change')+'; the copy kept them')+' (Put back above)';
+  else if(a.rule===6) res=((a.wouldRepair||[]).indexOf(tq.key)>=0 ? 'this iPhone had lost the save; the copy kept it' : 'this iPhone had lost '+_plural((a.wouldRepair||[]).length, 'change')+'; the copy kept them')+' (Put back '+(at||'above')+')';
   else if(a.rule===-1) res='the copy was off ('+_fpStoreWhy(String(a.label||'').replace(/^off: /, ''))+')';
   else res='the copy found: '+String(a.label||'');
   return 'Last test '+_fpStoreWhen(tq.firedAt)+': quit after saving '+_fpKeyName(tq.key)+' \u00b7 on reopening, '+res+'.';

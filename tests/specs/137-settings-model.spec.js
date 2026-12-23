@@ -642,7 +642,7 @@ serial('Native copy, its page: how it stands, the switch, Try again, Export, the
         copyPage('Off · paused after the app closed during a save', LAST, { retry: true, quit: [quit('Armed · the app quits right after your next saved change (for 10 minutes) · tap to cancel')], f: { trips: '2 · off this launch', tripsSub: 'Last: ' + WHEN, marks: '1 · found at this launch' } })],
       ['a test that ran, the figures', st((x, s) => { x.testKill = true; x.testQuit = { firedAt: at, key: 'kt_sessions', after: { rule: 6, wouldRepair: ['kt_sessions'] } }; x.counters = { prompts: 4, promptMs: 10, promptMaxMs: 12.4 }; x.document.helloMs = 31;
           s.counts = { counts: { olderBuild: 1, lag: 2, wouldRepairKeys: 1, unexplained: 4, full: 1, busy: 2, err: 3 } }; }), [], true,
-        copyPage(IN_STEP, LAST, { quit: [quit(QUIT), note('copy.testquit.note', 'Last test ' + WHEN + ': quit after saving Workouts · on reopening, this iPhone had lost the save; the copy kept it (Put back above).')],
+        copyPage(IN_STEP, LAST, { quit: [quit(QUIT), note('copy.testquit.note', 'Last test ' + WHEN + ': quit after saving Workouts · on reopening, this iPhone had lost the save; the copy kept it (Put back below).')],
           f: { older: '1 time', lost: '2 times · 1 item', unexplained: '4', falls: 'full 1, busy 2, error 3', save: 'save 2.5 ms', times: 'longest 12 ms · facade start 0 ms · start check 31 ms' } })],
       ['not open this launch', st((x) => { x.store = null; }), [], true, copyPage('Off this launch · not open', '')],
       ['odd', { store: { losses: 'x', wipeOffer: 7, lastHello: 0 }, counters: 'x', document: 3, crashVerdicts: 0, facade: 'attached' }, [], true, copyPage('In step · 0 items · 1 KB', '')],

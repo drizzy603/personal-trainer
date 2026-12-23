@@ -229,7 +229,7 @@ serial('the Storage sheet: counts from the status, Put back after a preview, the
     await ev(app, () => { switchTab('settings'); openStorageSheet(); });
     await app.page.waitForFunction(() => /Test: quit after next save/.test((document.getElementById('fpStoreBody') || {}).textContent || ''), null, { timeout: 3000 });
     const text = await ev(app, () => document.getElementById('fpStoreBody').textContent);
-    assert(/quit after saving Workout in progress · on reopening, this iPhone had lost the save; the copy kept it/.test(text), 'the last test says what the reopening found: ' + text);
+    assert(/quit after saving Workout in progress · on reopening, this iPhone had lost the save; the copy kept it \(Put back above\)\./.test(text), 'the last test says what the reopening found: ' + text);
     await ev(app, () => [...document.querySelectorAll('#fpStoreBody .settings-row')].find((r) => /Test: quit after next save/.test(r.textContent)).click());
     await app.page.waitForFunction(() => !!document.querySelector('.kt-close-sheet'), null, { timeout: 3000 });
     const warn = await ev(app, () => document.querySelector('.kt-close-sheet-sub').textContent);
