@@ -76,7 +76,7 @@ run('day zero: Today and Progress promise, never fake', async () => {
       setCustomRoutine(cr);
       switchTab('log');
       const todayTxt = document.getElementById('screen').textContent;
-      const contract = todayTxt.indexOf('THIS SPACE FILLS TONIGHT') > -1;
+      const contract = todayTxt.indexOf('THIS SPACE FILLS WITH YOUR FIRST SESSION') > -1;
       switchTab('progress');
       const progTxt = document.getElementById('screen').textContent;
       const progHonest = progTxt.indexOf('Nothing yet.') > -1
@@ -88,7 +88,7 @@ run('day zero: Today and Progress promise, never fake', async () => {
         exercises: [{ name: 'Bench Press', sets: 3, reps: [8, 8, 8], weight: 100, isMain: true }] }]);
       switchTab('log');
       const after = document.getElementById('screen').textContent;
-      const retired = after.indexOf('THIS SPACE FILLS TONIGHT') === -1;
+      const retired = after.indexOf('THIS SPACE FILLS WITH YOUR FIRST SESSION') === -1;
       return { contract, progHonest, noCta, retired };
     });
     assert(out.contract, 'Today day zero shows the dashed contract');

@@ -23,6 +23,14 @@ First run installs Playwright into `tests/node_modules` (gitignored). Suites:
 - `06-today-slots` — Today slot system: one banner, chip promotion, dismissal drops chips
 - `07-themes-visuals` — theme-room tokens, share-card draw path, editorial empty states
 
+Specs that read a screen on a day of a programme (146 and up) make it with
+`lib/planned.js`: `using({ now, seed: plan({ days, week, edit, seed }) }, fn)`
+opens the page on a set clock in one week of December 2026 with the plan and the
+logs given, and `none()` is a phone with no programme. A page error fails the
+case. `FP146_PAGE=<file>` runs spec 146's cases on another page text, to see them
+fail on the page before a change, and `FP146_ONLY=<regex>` runs some of them:
+either way it exits 1, never a pass (each spec by its own number).
+
 Run these before any commit that touches app logic in `index.html` (verify.sh
 covers syntax; these cover behavior).
 
@@ -547,7 +555,7 @@ own Settings at once, the bar and the Coach untouched, "on" from the next docume
 `set-coach` (the list, the hub, the chat, the list again; the chat's own Open
 Settings; a page left open on the list still open after the chat and its Back),
 `set-twice` (a double tap on Restore previous programme and on Import: one question,
-one swap, one file picker), `set-restore` (Export session log's file read by the
+one swap, one file picker), `set-restore` (Export backup's file read by the
 runner and handed to Import in the picker's place, answered yes, then Undo last
 restore), `set-marker` (`presenting settings@...` left behind: the page's own
 Settings next launch, About's reason, Try native Settings again), `set-breaker`

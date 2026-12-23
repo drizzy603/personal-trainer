@@ -44,6 +44,8 @@ const GROUPS = {
 const RECAPTURED = {
   'homes/hub-cut-emoji': 'the hub rebuilt on _coachHomeModel() cuts its preview in whole characters (contract 6.2), so the half '
     + 'emoji the 65-unit slice left is now the whole one',
+  'homes/connect-starter': 'with no programme the label over the Coach tab names no week (web 20261223-69): it is COACH alone',
+  'homes/hub-programme': 'as homes/connect-starter: no programme, no week',
 };
 
 // The repo over local HTTP, with /index.html answered from pageFile.

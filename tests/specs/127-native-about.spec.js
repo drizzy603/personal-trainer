@@ -3,7 +3,7 @@
 // - Build 60's binary (inert, coach): no Native tab bar row; the chat's row, its sheet, Try again (coach alone) and the
 //   switch's toast are byte for byte the page's before the tabs half (BASE_PAGE(), 91708ae) under the same status, and
 //   neither #fp-chat-switch, #fp-chat-retry nor #fp-policy-check exists; BACKUP_KEYS, RAW_STRING_KEYS and
-//   _FP_KEY_NAMES equal that page's (the tab bar's switch is the shell's: no kt_* key).
+//   _FP_KEY_NAMES equal that page's but for the keys the case names (the tab bar's switch is the shell's: no kt_* key).
 // - A 61 binary, states through window.__fpShellStatus: every Native tab bar line and pill (the OS, this iPhone's
 //   switch by switches or off, the policy file, a crash, the breaker's two trips, the page build by off or by
 //   fellBack's page and refused, the other fellBack words and needs root as "Back from the next launch"); the Native
@@ -133,9 +133,11 @@ serial('build 60\'s binary: no tab bar row; the chat\'s row, sheet, Try again (c
     'the row and sheet say what spec 118\'s C5 reads: ' + J([b.row, b.retry]));
   assert(J(b.reset) === '[{"screen":"coach"}]' && J(a.reset) === J(b.reset), 'Try again resets coach alone, as before: ' + J([a.reset, b.reset]));
   assert(!b.tabsRow && !b.tabsSheet && J(b.ids61) === '[]', 'no tab bar row or sheet and no 61 id under build 60\'s binary: ' + J(b));
-  // build 65's own switch joins the names (as the Native Coach's is there), in no backup list
+  // The keys added since the base page, each with its lists. Build 65's own switch joins the names (as the Native
+  // Coach's is there), in no backup list; the day the body goal was set (web 20261223-74) stands beside the goal in both.
   a.keys.names.push('kt_native_settings_off');
-  assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too but for kt_native_settings_off: ' + J([a.keys, b.keys]));
+  for (const l of [a.keys.backup, a.keys.names]) { assert(l.includes('kt_bw_goal'), 'the goal is in the list'); l.splice(l.indexOf('kt_bw_goal') + 1, 0, 'kt_bw_goal_set'); }
+  assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too, but for the two keys added since: ' + J([a.keys, b.keys]));
   assert(!b.keys.backup.concat(b.keys.raw, b.keys.names).some((k) => /tabs?_?(bar|switch|off|root)|native_tab/.test(k)), 'no tab bar key: ' + J(b.keys));
   // build 60 with the chat on: the row as spec 118 reads it, still no tab bar row and no 61 id
   const chat = await pageBoot('coach');

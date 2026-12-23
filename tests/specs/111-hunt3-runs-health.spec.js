@@ -32,8 +32,8 @@
 // - L29: a pace goal is "m:ss" in the unit on screen or nothing, from Progress › Runs, the Run
 //   tab's goal line and the coach's set_run_goal ('9:00/mi' was stored as typed and read as
 //   9:00 per km); paceToSec reads only a stored pace.
-// - L30: the run review's VS RECENT heading names the distance in miles for a mile owner
-//   (a 10 mi run read 'VS RECENT 16KS').
+// - L30: the run review's VS YOUR heading names the distance in miles for a mile owner
+//   (a 10 mi run read 'VS YOUR 16KS').
 // - L31: with no programme, Log › Run plans no run (no "Easy run today", no coach run card, no
 //   THIS WEEK list) and the widget summary carries no days and hasPlan:false, so the widget
 //   asks to set up a plan instead of showing the hard-coded fallback week.
@@ -612,8 +612,8 @@ run('L30: the run review heading names the distance in the owner\'s unit', async
       localStorage.setItem('kt_unit_d', 'km');
       return r;
     });
-    assert(out.km === 'VS RECENT 16KS', 'km owners read kilometres: ' + out.km);
-    assert(out.mi === 'VS RECENT 10 MI', 'mile owners read miles: ' + out.mi);
+    assert(out.km === 'VS YOUR 16KS', 'km owners read kilometres: ' + out.km);
+    assert(out.mi === 'VS YOUR 10 MI', 'mile owners read miles: ' + out.mi);
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });

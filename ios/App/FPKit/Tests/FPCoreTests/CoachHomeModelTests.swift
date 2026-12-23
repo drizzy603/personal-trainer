@@ -296,8 +296,8 @@ final class CoachHomeModelTests: XCTestCase {
         static let replying = "Coach is replying…"
         static let noMessages = "No messages yet — tap to start"
 
-        /// "1 exchange", "2 exchanges": the hero's body and Open Chat's sub count ceil(messages / 2), up to the page's
-        /// cap: at 60 messages or more (`COACH_KEEP`, the newest messages saveCoachHistory keeps; 61 in memory during a
+        /// "1 exchange", "2 exchanges": the hero's body and Open Chat's sub count the owner's own messages (every other
+        /// one, and the first, in the dump's scenarios), up to the page's cap: at 60 messages or more (`COACH_KEEP`, the newest messages saveCoachHistory keeps; 61 in memory during a
         /// turn) "30+ exchanges", a count no more (build 64, P4).
         static func exchanges(_ messages: Int) -> String {
             if messages >= 60 { return "30+ exchanges" }
@@ -485,8 +485,9 @@ final class CoachHomeModelTests: XCTestCase {
             XCTAssertEqual(m.dynTypeOn, s.dynTypeOn, name)
             XCTAssertEqual(m.route, s.key ? .hub : .connect, "\(name): the connect screen with no key, else the hub")
             XCTAssertEqual(m.resume, s.key && (s.intake || (s.loading && s.chatView)), "\(name): resume")
-            // the meta row: the week (the test seed's 6 of 12) and the programme's block, then the owner's initial
-            XCTAssertEqual(m.meta.label, "COACH · WK 06 / 12" + (s.programme ? " · BUILD" : ""), name)
+            // the meta row: the week (the test seed's 6 of 12) and the programme's block, none of it with no programme
+            // (there is no week then); then the owner's initial
+            XCTAssertEqual(m.meta.label, "COACH" + (s.programme ? " · WK 06 / 12 · BUILD" : ""), name)
             XCTAssertEqual(m.meta.avatar, s.name.map { String($0.prefix(1)).uppercased() } ?? "?", name)
             // the hero, in the web's words
             XCTAssertEqual(m.hero.greet, s.name.map { "Hi \($0)." } ?? "Welcome.", name)

@@ -20,7 +20,7 @@ view shown and see-through, the bar down. The page's own Settings (WEB): the web
   set-twice     a double tap on Restore previous programme and on Import: one question each, a yes swaps the programmes
                 once (twice would bring the first one back), a no leaves every key as it was; Import with no file asks
                 for the file picker once
-  set-restore   a restore round trip through the list's own rows: Export session log writes its file, the data changes,
+  set-restore   a restore round trip through the list's own rows: Export backup writes its file, the data changes,
                 Import reads that file, asks, and puts the old data back; Undo last restore asks and brings the change
                 back. The file is read from the app's Documents folder by the runner and handed to the row in the file
                 picker's place (ShellProbe's `settings.press` value)
@@ -355,7 +355,7 @@ def scen_restore(c):
         whole = json.loads(text)
     except ValueError:
         whole = {}
-    c.rep.check(s, 'Export session log writes one backup file, says so, and leaves the key out of it', len(files) == 1 and whole.get('kt_user_name') == 'Before'
+    c.rep.check(s, 'Export backup writes one backup file, says so, and leaves the key out of it', len(files) == 1 and whole.get('kt_user_name') == 'Before'
                 and shell.API_KEY not in text and any(str(t).startswith('Saved to Files') for t in toasts),
                 {'files': [os.path.basename(p) for p in files], 'bytes': len(text), 'keys': len(whole), 'toasts': toasts})
     if not text:
