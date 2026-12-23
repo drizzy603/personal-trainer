@@ -130,7 +130,7 @@ enum SettingsFixtures {
             ])),
             section("coach", "AI Coach", dress(coach)),
             section("data", "Data", dress([
-                row("data.export", "action", "Export session log", ["icon": "square.and.arrow.down", "tone": "accent"]),
+                row("data.export", "action", "Export backup", ["icon": "square.and.arrow.down", "sub": "Logs, programme, profile and Coach chat", "tone": "accent"]),
                 row("data.health", "web", "Apple Health", ["icon": "heart", "value": "On"]),
                 backup,
                 row("data.backupnow", "action", "Back up now", ["icon": "arrow.clockwise", "tone": "accent"]),
@@ -167,7 +167,7 @@ enum SettingsFixtures {
                                                  "choices": [["id": "heavyweight", "label": "Heavyweight"], ["id": "dark", "label": "Lime"]]]),
             ]))]],
             ["id": "tabs", "title": "Log tabs", "sections": [section("tabs", nil, dress([
-                note("tabs.note", "Pick up to 3. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab."),
+                note("tabs.note", "Pick up to 3. They sit between Workout and + on the Log tab. Other activities stay reachable in the + tab. Run and Body are not in it, so keep the ones you log."),
             ]))] + groups.map { g in section("tabs." + g.0, g.0, dress(g.1.map { row("tabs." + $0.0, "toggle", $0.1) })) }],
             ["id": "storage", "title": "Storage", "sections": [section("storage", nil, dress([
                 row("storage.data", "info", "Training data", ["value": "142 KB"]),

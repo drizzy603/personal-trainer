@@ -344,7 +344,8 @@
     {
      "id": "data.export",
      "kind": "action",
-     "title": "Export session log",
+     "title": "Export backup",
+     "sub": "Logs, programme, profile and Coach chat",
      "tone": "accent",
      "icon": "square.and.arrow.down"
     },
@@ -391,7 +392,7 @@
      "id": "data.storage",
      "kind": "nav",
      "title": "Storage",
-     "sub": "Near the 5 MB limit — clear old chats or export",
+     "sub": "Near the 5 MB limit — clear the Coach chat to free space",
      "value": "4.5 MB",
      "tone": "orange",
      "icon": "cylinder.split.1x2",
@@ -743,7 +744,7 @@
       {
        "id": "day.wed.autoname.push",
        "kind": "action",
-       "title": "Use “Chest”",
+       "title": "Use “Shoulders + Chest”",
        "tone": "accent"
       }
      ]
@@ -1083,7 +1084,7 @@
       {
        "id": "tabs.note",
        "kind": "note",
-       "text": "Pick up to 3. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab."
+       "text": "Pick up to 3. They sit between Workout and + on the Log tab. Other activities stay reachable in the + tab. Run and Body are not in it, so keep the ones you log."
       }
      ]
     },
@@ -1237,7 +1238,7 @@
       {
        "id": "storage.note",
        "kind": "note",
-       "text": "4.5 MB of about 5 MB on this phone.\nNear the 5 MB limit — clear old chats or export"
+       "text": "4.5 MB of about 5 MB on this phone.\nNear the 5 MB limit — clear the Coach chat to free space"
       }
      ]
     }

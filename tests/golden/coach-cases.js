@@ -167,7 +167,7 @@ async function capture(json) {
   ];
   const states = {
     'empty': () => { coachMessages = []; lsDel('kt_routine_backup'); },
-    'empty-backup': () => { coachMessages = []; lsSet('kt_routine_backup', getCustomRoutine()); },
+    'empty-backup': () => { coachMessages = []; lsSet('kt_routine_backup', Object.assign({}, getCustomRoutine(), { name: 'Before' })); },
     'conversation': () => { coachMessages = conversation(); _setBackupScope('coach:golden'); },
     'conversation-undo-taken': () => { coachMessages = conversation(); _setBackupScope('routines'); },
     'newest-loud': () => { coachMessages = conversation().slice(0, 12); },
@@ -216,7 +216,7 @@ async function capture(json) {
     'hub-empty': {},
     'hub-history': { msgs: conversation2().concat([{ role: 'assistant', at: day(0, '07:31'),
       content: '%%type: Week review\nSolid week.\n%%metric: RUNS | 2 | of 3 | -1 | warn\n\nFour sessions and two runs, all done.\n%%takeaway: Keep the deload in week 8.\n%%action: Plan week 7 | Plan my week 7' }]) },
-    'hub-long-preview': { msgs: conversation2().slice(0, 2).concat([{ role: 'assistant', at: day(0, '07:31'),
+    'hub-long-preview': { msgs: conversation2().slice(0, 3).concat([{ role: 'assistant', at: day(0, '07:31'),
       content: 'Your bench has moved from 150 to 170 lb in six weeks: that is steady progress. Keep the runs easy.' }]) },
     'hub-image': { msgs: [{ role: 'user', at: day(0, '07:40'), _preview: 'data:image/jpeg;base64,R0lGODlhAQABAAAAACw=',
       content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'R0lGODlhAQABAAAAACw=' } }] }] },

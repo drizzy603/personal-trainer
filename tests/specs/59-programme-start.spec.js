@@ -74,7 +74,7 @@ run('a new programme starts on Monday; continuing one does not move', async () =
       localStorage.setItem('kt_week_monday', mon);
       // The coach is told, in so many words, that a stated week is a request to set it.
       const sp = buildSystemPrompt();
-      r.promptActs = /call set_current_week with that number in the SAME turn/.test(sp) && /never call it "just a label"/.test(sp) && /stepper under the week number/.test(sp);
+      r.promptActs = /call set_current_week with that number in the SAME turn/.test(sp) && /never call it "just a label"/.test(sp) && /on the Progress tab, under History: Programme week/.test(sp);
       // The dead AI-install path is gone.
       r.deadGone = typeof confirmLoadRoutine === 'undefined';
       return r;

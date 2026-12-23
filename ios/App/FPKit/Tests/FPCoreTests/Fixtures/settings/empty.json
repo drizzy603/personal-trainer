@@ -148,7 +148,7 @@
      "id": "programme.new",
      "kind": "action",
      "title": "New programme",
-     "sub": "Archive current and generate fresh",
+     "sub": "Build a starter plan or one with the Coach",
      "tone": "accent",
      "icon": "plus"
     },
@@ -294,7 +294,8 @@
     {
      "id": "data.export",
      "kind": "action",
-     "title": "Export session log",
+     "title": "Export backup",
+     "sub": "Logs, programme, profile and Coach chat",
      "tone": "accent",
      "icon": "square.and.arrow.down"
     },
@@ -534,7 +535,7 @@
       {
        "id": "tabs.note",
        "kind": "note",
-       "text": "Pick up to 3. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab."
+       "text": "Pick up to 3. They sit between Workout and + on the Log tab. Other activities stay reachable in the + tab. Run and Body are not in it, so keep the ones you log."
       }
      ]
     },

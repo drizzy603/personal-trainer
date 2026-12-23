@@ -2881,7 +2881,7 @@ function _autoDayLabel(slot){
   var lib={}; getAllExercises().forEach(function(e){ lib[String(e.name).toLowerCase()]=e; });
   var GROUP={Push:'Chest',Pull:'Back',Legs:'Legs',Arms:'Arms',Core:'Core'};
   // the library files presses, raises and triceps work alike under Push: the first muscle named says which it is
-  var push=function(e){ var m=String(e.muscles||'').split(',')[0]; return /delt|shoulder/i.test(m) ? 'Shoulders' : /tricep/i.test(m) ? 'Arms' : GROUP.Push; };
+  var push=function(e){ var m=String(e.muscles||'').split(',')[0]; return /delt|shoulder|rotator/i.test(m) ? 'Shoulders' : /tricep/i.test(m) ? 'Arms' : GROUP.Push; };
   var seen={}, order=[];
   exs.forEach(function(ex){
     var e=lib[_liftBaseName(ex.name)]||lib[String(ex.name||'').toLowerCase()];
@@ -23004,7 +23004,7 @@ function _coachHomeScreen(){
   }
   var name=getUserFirstName(), n=coachMessages.length;
   // an exchange is a message of the owner's (the app's notes and a reply cut short are none); at the history's cap older ones are gone
-  var ex=coachMessages.filter(function(m){ return m && m.role==='user'; }).length, exs=!ex ? '' : n>=COACH_KEEP ? ex+'+ exchanges' : _plural(ex,'exchange');
+  var ex=coachMessages.slice(-COACH_KEEP).filter(function(m){ return m && m.role==='user'; }).length, exs=!ex ? '' : n>=COACH_KEEP ? ex+'+ exchanges' : _plural(ex,'exchange');
   var s={route:key ? 'hub' : 'connect', resume:key && (!!intakeMode || (!!coachLoading && coachView==='chat')),
     meta:{label:'COACH'+mark,
       avatar:(_graphemes(String(name||'').trim())[0]||'?').toUpperCase()},

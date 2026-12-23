@@ -51,7 +51,7 @@ async function build(json) {
     coachMessages = []; coachLoading = false; _runningTools = []; intakeMode = false; pendingImage = null; coachView = 'chat'; currentTab = 'coach';
     coachModel = COACH_SONNET; currentTheme = o.room || 'heavyweight';
     try { if (o.dynOff) localStorage.setItem('kt_dyn_type', '0'); else localStorage.removeItem('kt_dyn_type'); } catch (e) {}
-    lsSet('kt_routine_backup', getCustomRoutine()); _setBackupScope(o.undo === false ? 'routines' : 'coach:dump');
+    lsSet('kt_routine_backup', Object.assign({}, getCustomRoutine(), { name: 'Before' })); _setBackupScope(o.undo === false ? 'routines' : 'coach:dump');
     _fp.speech = null; _fp.draft = null;
   };
   const model = (rev, msgs, extra) => {

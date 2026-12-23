@@ -296,8 +296,8 @@ final class CoachHomeModelTests: XCTestCase {
         static let replying = "Coach is replying…"
         static let noMessages = "No messages yet — tap to start"
 
-        /// "1 exchange", "2 exchanges": the hero's body and Open Chat's sub count ceil(messages / 2), up to the page's
-        /// cap: at 60 messages or more (`COACH_KEEP`, the newest messages saveCoachHistory keeps; 61 in memory during a
+        /// "1 exchange", "2 exchanges": the hero's body and Open Chat's sub count the owner's own messages (every other
+        /// one, and the first, in the dump's scenarios), up to the page's cap: at 60 messages or more (`COACH_KEEP`, the newest messages saveCoachHistory keeps; 61 in memory during a
         /// turn) "30+ exchanges", a count no more (build 64, P4).
         static func exchanges(_ messages: Int) -> String {
             if messages >= 60 { return "30+ exchanges" }
