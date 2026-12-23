@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-100"/>
+<meta name="build" content="20261223-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6527,10 +6527,10 @@ function render() {
   // takes the fresh value (a new day's date), and a form that was saved is put
   // back to its painted values first (_formFresh). Elsewhere only where the fresh
   // markup left the field empty.
-  var _formSnap={}, _formFocus=null, _formSel=null, _formLog=currentTab==='log';
+  var _formSnap={}, _formFocus=null, _formEl=null, _formSel=null, _formLog=currentTab==='log';
   screen.querySelectorAll('input[id],textarea[id]'+(_formLog?',select[id]':'')).forEach(function(el){
     if(el.type==='checkbox'||el.type==='radio'||el.type==='hidden'||el.type==='file') return;
-    if(document.activeElement===el && el.id!=='coach-input'){ _formFocus=el.id; try{ _formSel=[el.selectionStart,el.selectionEnd]; }catch(e){} }
+    if(document.activeElement===el && el.id!=='coach-input'){ _formFocus=el.id; _formEl=el; try{ _formSel=[el.selectionStart,el.selectionEnd]; }catch(e){} }
     if(el.id==='coach-input'||el.id.indexOf('kt-rlog-')===0) return;   // already handled
     if((_formLog || el.value!=='') && el.value!==_formPainted(el)) _formSnap[el.id]=el.value;
   });
@@ -6572,6 +6572,9 @@ function render() {
     });
     if(_formFocus && !_fpCovered()){   // under a native screen the page moves no focus (the shell owns it)
       var fe=document.getElementById(_formFocus);
+      // A number field never says where its cursor stands or that a point was typed last: the next digit went in front of what
+      // was there (WebKit: in its place), and 10.5 km was saved as 0.51. The field itself stays.
+      if(fe && fe.type==='number' && _formEl.type==='number' && _formEl.value===fe.value){ fe.replaceWith(_formEl); fe=_formEl; }
       if(fe){ fe.focus(); if(_formSel){ try{ fe.setSelectionRange(_formSel[0],_formSel[1]); }catch(e){} } }
     }
   }
