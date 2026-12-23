@@ -53,8 +53,12 @@ struct SettingsScreen: View {
         }
         .onChange(of: gone) { _, g in titleGone(g) }
         .onChange(of: store.focus) { _, f in
-            guard let f, holds(f.id) else { return }
-            spoken = f.id
+            guard let f else { return }
+            if f.id == SettingsStore.title {
+                if page == nil { spoken = Self.top }
+            } else if holds(f.id) {
+                spoken = f.id
+            }
         }
         .environment(\.roomTheme, t)
         .dynamicTypeSize(ChatType.range(dynTypeOn: store.model?.dynTypeOn ?? true))
@@ -65,7 +69,7 @@ struct SettingsScreen: View {
         let t = theme
         return VStack(alignment: .leading, spacing: 0) {
             if page == nil, let title = store.model?.title {
-                SettingsLargeTitle(text: title).id(Self.top)
+                SettingsLargeTitle(text: title).accessibilityFocused($spoken, equals: Self.top).id(Self.top)
             } else {
                 Color.clear.frame(height: page == nil ? 0 : t.px(14)).id(Self.top)
             }

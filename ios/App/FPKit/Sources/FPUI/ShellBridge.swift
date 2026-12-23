@@ -484,7 +484,12 @@ public final class ShellBridge: NSObject {
         // the shell's toasts and questions ask where they stand (CoachOverlays, SettingsOverlays)
         b.screens.overSettings = { [weak root] in root?.rules.settingsUp ?? false }
         b.screens.barHeight = { [weak root] in root?.barTaken ?? 0 }
-        b.screens.settingsStandDown = { [weak root] on in root?.quietSettings(on) }
+        // the list is read again before VoiceOver is told where to go on it
+        b.screens.settingsStandDown = { [weak root, weak settings = b.settings] on in
+            root?.quietSettings(on)
+            settings?.question(on)
+        }
+        b.screens.settingsReturnsFocus = { [weak settings = b.settings] in settings?.returnsFocus ?? false }
         #if DEBUG
         relayToProbe(root)
         #endif

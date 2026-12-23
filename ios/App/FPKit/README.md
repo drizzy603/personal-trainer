@@ -747,6 +747,10 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
   half-typed key (`left()`); the app covered for a moment (Control Centre, a call, Face ID for a saved password) saves
   what was typed and leaves the key in its field (`away()`); a visit saves what was typed and puts the keyboard down, and
   its end gives VoiceOver the row that opened it.
+- *A question's end* gives VoiceOver the row that asked (`question(_:here:)`: the row pressed last on the screen on top),
+  where the system would read the screen from its start. A row the answer took away (Remove key, or an import's within
+  `returnSeconds`) has the first row of its section stand in for it, else the list's title or the page's. ShellOverlay
+  posts nothing of its own then (`returnsFocus`); over the Coach, and with no row that asked, it does as before.
 - *A text* is sent once, when its field is left whichever way, before anything else of that moment, and only when it
   changed; no model overwrites a field that is typed in, and a text the page refused is not sent again by itself. Left,
   a field shows what its row shows (`ended` publishes); a press on an `action` row ends the typing first, so a name's

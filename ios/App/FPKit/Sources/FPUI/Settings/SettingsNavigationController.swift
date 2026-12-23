@@ -153,6 +153,10 @@ public final class SettingsNavigationController: UINavigationController, UINavig
 
     func endEditing() { viewIfLoaded?.endEditing(true) }
 
+    func readTitle() {
+        if let screen = screens.last, screen !== list { focusScreen(screen.titleLabel) }
+    }
+
     // MARK: A file
 
     func pickFile(for id: String) {

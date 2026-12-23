@@ -34,6 +34,8 @@ final class SettingsStoreTests: XCTestCase {
         func pickFile(for id: String) { picks.append(id) }
         func dropPicker() { drops += 1 }
         func endEditing() { ends += 1 }
+        var titles = 0
+        func readTitle() { titles += 1 }
     }
 
     static let done = PageLink.Outcome.answered(.done(IntentReply(json: try! JSONText.parse("{\"ok\":true}"))))
@@ -511,6 +513,78 @@ final class SettingsStoreTests: XCTestCase {
         s.visit(true)
         s.visit(false)
         XCTAssertEqual(s.focus?.seq, seq, "a sheet the page opened by itself has no row")
+    }
+
+    /// The shell's question over the list goes and VoiceOver is back on the row that asked, or, when the answer's work took
+    /// that row away (Remove key), on the first row of its section, a section gone too on the title.
+    func testAQuestionsEndGivesVoiceOverTheRowThatAsked() {
+        let s = store()
+        s.press("coach.removekey", value: nil)
+        XCTAssertFalse(s.returnsFocus, "no question yet")
+        s.question(true)
+        XCTAssertTrue(s.returnsFocus)
+        XCTAssertNil(s.focus)
+        s.question(false)
+        XCTAssertFalse(s.returnsFocus, "once")
+        XCTAssertEqual(s.focus?.id, "coach.removekey", "answered: the row, whatever the answer")
+        page.answer(Self.done, last: "settings.act")
+        let said = s.focus?.seq
+        s.apply(SettingsFixtures.model { $0.rev = 2 })
+        XCTAssertEqual(s.focus?.seq, said, "a model that keeps the row says nothing again")
+        s.apply(SettingsFixtures.model { $0.rev = 3; $0.key = false })
+        XCTAssertEqual(s.focus?.id, "coach.profile", "the row went with the key: the first of its section")
+        s.apply(SettingsFixtures.model { $0.rev = 4 })
+        s.apply(SettingsFixtures.model { $0.rev = 5; $0.without = ["coach.profile"] })
+        XCTAssertEqual(s.focus?.id, "coach.profile", "that is the end of it")
+
+        // the row gone while its question was open, and its section with it: the title
+        s.press("programme.restore", value: nil)
+        s.question(true)
+        s.apply(SettingsFixtures.model { $0.rev = 6; $0.only = ["name", "data.export"] })
+        XCTAssertTrue(s.returnsFocus)
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, SettingsStore.title)
+        XCTAssertEqual(stage.titles, 0, "the list draws its title itself")
+    }
+
+    /// An import asks once its file is read; a question no row asked for, one whose page was left, and one answered long
+    /// before a row goes move VoiceOver nowhere of the store's.
+    func testOnlyARowThatAskedTakesVoiceOverBack() {
+        let s = store()
+        s.question(true)
+        XCTAssertFalse(s.returnsFocus, "nothing was pressed")
+        s.question(false)
+        XCTAssertNil(s.focus)
+        s.press("data.import", value: "{}")
+        s.question(true)
+        s.question(true)   // another took its place
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, "data.import")
+        let seq = s.focus?.seq
+        s.press("programme.schedule", value: nil)
+        s.question(true)
+        XCTAssertFalse(s.returnsFocus, "the list was left since")
+        s.question(false)
+        s.stackIs([])
+        s.returnSeconds = 0
+        s.press("data.export", value: nil)
+        s.question(true)
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, "data.export")
+        XCTAssertNotEqual(s.focus?.seq, seq)
+        turn()
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.without = ["data.export"] })
+        XCTAssertEqual(s.focus?.id, "data.export", "long after: VoiceOver may be anywhere by now")
+        // on a page the title is the bar's
+        s.returnSeconds = 5
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.mon", value: nil)
+        s.press("day.mon.autoname.push", value: nil)
+        s.question(true)
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, "day.mon.autoname.push")
+        s.apply(SettingsFixtures.model { $0.rev = 3; $0.monday = "Run" })
+        XCTAssertEqual(stage.titles, 1)
     }
 
     /// Two rows tapped almost at once opened one of the page's sheets on top of the other.

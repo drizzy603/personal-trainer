@@ -88,6 +88,12 @@ final class SettingsHost {
         refreshMarker()
     }
 
+    /// The shell's question opened over the native Settings, or went: VoiceOver goes back to the row that asked.
+    func question(_ on: Bool) { store.question(on, here: onScreen) }
+
+    /// A question's end is the store's to say to VoiceOver (`SettingsStore.question`), not the overlay's.
+    var returnsFocus: Bool { onScreen && store.returnsFocus }
+
     /// The app stopped being in use, or is again: what was typed is as good as left, a half-typed key is not yet.
     func appActive(_ on: Bool) {
         away = !on

@@ -23,6 +23,8 @@ protocol SettingsStage: AnyObject {
     func dropPicker()
     /// Whatever field is being typed in lets go of the keys.
     func endEditing()
+    /// VoiceOver goes to the title of the page on top.
+    func readTitle()
 }
 
 /// The page's newest SettingsModel, the pages open over the list, and where the presses go. One per web view binding.
@@ -79,7 +81,7 @@ public final class SettingsStore: ObservableObject {
         let animated: Bool
     }
 
-    /// The row VoiceOver is to go to.
+    /// The row VoiceOver is to go to (`title`: the list's own title).
     struct Focus: Equatable {
         let seq: Int
         let id: String
@@ -104,6 +106,8 @@ public final class SettingsStore: ObservableObject {
     /// How long an answered press waits for the model that decides before the row goes back to the one it has (the page
     /// sends one after every act; this is for a page that does not).
     var settleSeconds: TimeInterval = 1.5
+    /// How long after a question the row that asked may still go with the answer's work, VoiceOver on it.
+    var returnSeconds: TimeInterval = 5
     /// Reads a picked file, off the main thread (a test's own).
     var readFile: @Sendable (URL) -> SettingsImport.Read = SettingsImport.read
 
@@ -119,6 +123,16 @@ public final class SettingsStore: ObservableObject {
     private var followed: (boot: String, n: Int)?
     /// The row that opened the page's own sheet (`settings.open`).
     private var opener: String?
+    /// The row pressed last on the screen on top, and, while a question of the shell's is open, the one that asked it.
+    private struct Asker {
+        let row: String
+        let section: String
+        let page: String?
+    }
+    private var asker: String?
+    private var asking: Asker?
+    /// The row VoiceOver went back to after a question, until when it is followed (`askerWent`).
+    private var back: (Asker, TimeInterval)?
     /// One of the page's own sheets is up over the list (`visit`).
     private var visiting = false
     private var seq = 0
@@ -163,6 +177,7 @@ public final class SettingsStore: ObservableObject {
             note("a page left the model: \(Self.word(there))")
             go(there, animated: true)
         }
+        askerWent()
         return true
     }
 
@@ -216,6 +231,7 @@ public final class SettingsStore: ObservableObject {
         place = nil
         focus = nil
         returning = nil
+        forgetAsker()
         dropKey()
         model = nil
         if !path.isEmpty {
@@ -254,6 +270,7 @@ public final class SettingsStore: ObservableObject {
     private func set(_ next: [String]) {
         saveTexts()
         if path.isEmpty { dropKey() }
+        forgetAsker()
         path = next
     }
 
@@ -263,8 +280,7 @@ public final class SettingsStore: ObservableObject {
     private func focusRow(opening page: String, under: String?) {
         let sections = under.map { self.page($0)?.sections ?? [] } ?? model?.sections ?? []
         guard let row = sections.flatMap(\.rows).first(where: { $0.kind == .nav && $0.page == page }) else { return }
-        seq += 1
-        focus = Focus(seq: seq, id: row.id)
+        focusOn(row.id)
         returning = row.id
     }
 
@@ -273,8 +289,7 @@ public final class SettingsStore: ObservableObject {
     func landed() {
         guard let id = returning else { return }
         returning = nil
-        seq += 1
-        focus = Focus(seq: seq, id: id)
+        focusOn(id)
     }
 
     /// The Settings tab was tapped while it was already selected: back to the list, else to its top.
@@ -311,13 +326,68 @@ public final class SettingsStore: ObservableObject {
         let opened = out.keys.filter { model?.row($0)?.kind == .web }
         for id in opened { out[id] = nil }
         if on {
+            forgetAsker()
             saveTexts()
             stage?.endEditing()
         } else if let id = opener {
             opener = nil
-            seq += 1
-            focus = Focus(seq: seq, id: id)
+            focusOn(id)
         }
+    }
+
+    /// `Focus.id` of the list's title.
+    static let title = ""
+
+    /// The shell's question is open over the native Settings (again, when another takes its place), or gone, answered or
+    /// not. VoiceOver then goes back to the row that asked, where the system would start the screen again; `here`: the
+    /// native Settings is still what the owner has in front of them.
+    func question(_ open: Bool, here: Bool = true) {
+        if open {
+            back = nil
+            asking = asker.flatMap { id in
+                shown.first { $0.rows.contains { $0.id == id } }.map { Asker(row: id, section: $0.id, page: path.last) }
+            }
+            return
+        }
+        guard let a = asking else { return }
+        asking = nil
+        guard here, a.page == path.last else { return }
+        guard shown.contains(where: { $0.rows.contains { $0.id == a.row } }) else { return standIn(for: a) }
+        focusOn(a.row)
+        // the answer's work may take the row away yet
+        back = (a, ProcessInfo.processInfo.systemUptime + returnSeconds)
+    }
+
+    /// A question is open whose end gives VoiceOver back to the row that asked, or to what stands in for it.
+    var returnsFocus: Bool { asking.map { $0.page == path.last } ?? false }
+
+    /// The row that asked is gone: the first of its section, or, with none left there, the screen's title.
+    private func standIn(for a: Asker) {
+        if let row = shown.first(where: { $0.id == a.section })?.rows.first(where: { $0.kind != .note }) { return focusOn(row.id) }
+        if a.page == nil { focusOn(Self.title) } else { stage?.readTitle() }
+    }
+
+    /// A newer model came soon after a question: when it took the row that asked with it, VoiceOver goes on from there.
+    private func askerWent() {
+        guard let (a, until) = back else { return }
+        guard a.page == path.last, ProcessInfo.processInfo.systemUptime < until else { return back = nil }
+        guard !shown.contains(where: { $0.rows.contains { $0.id == a.row } }) else { return }
+        back = nil
+        standIn(for: a)
+    }
+
+    private func forgetAsker() {
+        asker = nil
+        asking = nil
+        back = nil
+    }
+
+    /// The sections of the screen on top.
+    private var shown: [SettingsModel.Section] { path.last.map { page($0)?.sections ?? [] } ?? model?.sections ?? [] }
+
+    private func focusOn(_ id: String) {
+        seq += 1
+        focus = Focus(seq: seq, id: id)
     }
 
     // MARK: What a row shows
@@ -349,6 +419,8 @@ public final class SettingsStore: ObservableObject {
         guard !isBusy(row), !row.disabled else { return note("press \(id): the row is \(row.disabled ? "disabled" : "busy")") }
         if let o = out[id], !o.answered || o.holds { return note("press \(id): one is out") }
         guard picking != id else { return note("press \(id): its picker is up") }
+        asker = id
+        back = nil
         switch row.kind {
         case .nav:
             open(row)
@@ -594,8 +666,7 @@ public final class SettingsStore: ObservableObject {
     /// What the probe reports: ids, kinds and states, never a word typed, the key or the text of a file to import (a
     /// `text` row says only that it is typed in, and the owner's own words stand in no field here).
     public func describe() -> [String: Any] {
-        let sections = path.last.map { page($0)?.sections ?? [] } ?? model?.sections ?? []
-        let rows: [[String: Any]] = sections.flatMap(\.rows).map { row in
+        let rows: [[String: Any]] = shown.flatMap(\.rows).map { row in
             var o: [String: Any] = ["id": row.id, "kind": row.kind.name]
             if row.kind == .toggle { o["on"] = isOn(row) }
             if row.kind == .choice { o["chosen"] = chosen(row) ?? NSNull() }

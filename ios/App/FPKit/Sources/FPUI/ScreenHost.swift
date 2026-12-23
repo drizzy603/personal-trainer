@@ -430,6 +430,11 @@ public final class ScreenHost: NSObject {
         get { overlay.barHeight }
         set { overlay.barHeight = newValue }
     }
+    /// The native Settings takes VoiceOver back to the row that asked when its question goes.
+    var settingsReturnsFocus: () -> Bool {
+        get { overlay.returnsFocus }
+        set { overlay.returnsFocus = newValue }
+    }
     /// The native Settings under a question stands down for VoiceOver, and gives up its keys, until it is answered.
     var settingsStandDown: (Bool) -> Void = { _ in }
 
@@ -1736,6 +1741,10 @@ final class ShellOverlay {
     private(set) var toastStyle = Style.coach
     private(set) var confirmStyle = Style.coach
     var overSettings: () -> Bool = { false }
+    /// What is under a question takes VoiceOver back itself when it goes (the native Settings, to the row that asked).
+    var returnsFocus: () -> Bool = { false }
+    /// Tells VoiceOver of another screen, and where to start on it (nil: at its top). Tests read it.
+    var postScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
     /// The bar's height from the screen's bottom edge, 0 while it is hidden.
     var barHeight: () -> CGFloat = { 0 }
     /// The keyboard's height from the screen's bottom edge, 0 while it is down: a pill stands above it.
@@ -1838,11 +1847,12 @@ final class ShellOverlay {
         if c != nil, was == nil, let window {
             previousKey = beside(window)
             window.makeKey()
-            UIAccessibility.post(notification: .screenChanged, argument: host?.view)
+            postScreen(host?.view)
         } else if c == nil, was != nil {
             previousKey?.makeKey()
             previousKey = nil
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            // said after the row was, it would take VoiceOver from it to the top
+            if confirmStyle != .settings || !returnsFocus() { postScreen(nil) }
         }
     }
 

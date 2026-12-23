@@ -235,6 +235,27 @@ final class ShellOverlayTests: XCTestCase {
         XCTAssertNil(overlay.windowView, "and gone with nothing to show")
     }
 
+    /// Said after the row that asked was, "another screen" would take VoiceOver from it to the top of the list.
+    func testAQuestionsEndLeavesVoiceOverToTheRowThatAsked() throws {
+        var said: [String] = [], returns = true
+        overlay.postScreen = { said.append($0 == nil ? "top" : "question") }
+        overlay.returnsFocus = { returns }
+        overlay.show(confirm: ask())
+        overlay.show(confirm: nil)
+        XCTAssertEqual(said, ["question"], "the native Settings says its row itself")
+        returns = false
+        overlay.show(confirm: ask())
+        overlay.show(confirm: nil)
+        XCTAssertEqual(said, ["question", "question", "top"], "no row asked: the screen from its top")
+        // over the Coach nothing changed, whatever the native Settings would say
+        said = []
+        returns = true
+        over = false
+        overlay.show(confirm: ask())
+        overlay.show(confirm: nil)
+        XCTAssertEqual(said, ["question", "top"])
+    }
+
     /// The pill's own window is whole points wide and high and the pill is not: over a question, in the window that is the
     /// screen, and in its own it stands on the same place to the pixel, whatever its words and the text's size.
     func testThePillStandsOnOnePlaceInBothWindows() async throws {
