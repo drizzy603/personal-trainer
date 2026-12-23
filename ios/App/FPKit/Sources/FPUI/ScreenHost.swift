@@ -630,8 +630,7 @@ public final class ScreenHost: NSObject {
         }
         up.removeAll()
         latched.removeAll()
-        overlay.show(confirm: nil)
-        overlay.show(toast: nil)
+        overlay.close()
         if !stacked { webView?.accessibilityElementsHidden = false }
         coach.tearDown()
         home.tearDown()
@@ -1757,6 +1756,8 @@ final class ShellOverlay {
     /// The screen's bottom safe area (the home indicator's), as the window last read it (build 63): the confirm sheet's
     /// buttons stand clear of it, since the window's hosting controller lays out with no safe area.
     private(set) var bottomInset: CGFloat = 0
+    /// VoiceOver is on (tests say so themselves).
+    var voiceOver: () -> Bool = { UIAccessibility.isVoiceOverRunning }
     var answer: (ConfirmRequest, Bool) -> Void = { _, _ in }
     var undo: (String) -> Void = { _ in }
 
@@ -1770,9 +1771,9 @@ final class ShellOverlay {
     /// The window while it shows something (the probe's presses find the confirm's buttons there).
     var windowView: UIView? { window.flatMap { $0.isHidden ? nil : $0 } }
     private var hideToast: DispatchWorkItem?
-    /// How long the window of a question answered over the native Settings keeps the screen and takes every touch, as the
-    /// system's own does while it goes: the question goes with the press of its button, and the second tap of a double tap
-    /// pressed the row behind it. Not under VoiceOver, which goes on to what stands behind.
+    /// How long the window of a question that went keeps the screen and takes every touch, as the system's own does while
+    /// it goes: the question goes with the press of its button, and the second tap of a double tap pressed what is behind
+    /// it (a row of the native Settings, the chat's Send, a tab). Not under VoiceOver, which goes on to what stands behind.
     var linger: TimeInterval = 0.35
     private var lingers: DispatchWorkItem?
     private weak var previousKey: UIWindow?
@@ -1840,7 +1841,7 @@ final class ShellOverlay {
         if c != nil {
             confirmStyle = overSettings() ? .settings : .coach
             keepScreen(false)
-        } else if was != nil, confirmStyle == .settings, !UIAccessibility.isVoiceOverRunning {
+        } else if was != nil, !voiceOver() {
             keepScreen(true)
         }
         layout()
@@ -1854,6 +1855,13 @@ final class ShellOverlay {
             // said after the row was, it would take VoiceOver from it to the top
             if confirmStyle != .settings || !returnsFocus() { postScreen(nil) }
         }
+    }
+
+    /// The binding is going: nothing stays, an answered question's window neither.
+    func close() {
+        show(confirm: nil)
+        keepScreen(false)
+        show(toast: nil)
     }
 
     /// The window keeps the screen and takes every touch for `linger`, or no longer does.
@@ -2040,6 +2048,9 @@ class OverlayWindow: UIWindow {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         takesAll ? self : super.hitTest(point, with: event)
     }
+
+    /// A touch it takes then does not take the keys from the window under it (the chat's composer).
+    override var canBecomeKey: Bool { !takesAll && super.canBecomeKey }
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()

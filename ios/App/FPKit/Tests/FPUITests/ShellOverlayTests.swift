@@ -235,6 +235,75 @@ final class ShellOverlayTests: XCTestCase {
         XCTAssertNil(overlay.windowView, "and gone with nothing to show")
     }
 
+    /// The Coach's own question (its sheet at the screen's bottom, over the composer and the tab bar) holds the second tap
+    /// off as a card over Settings does: not the answer's toast in its place, not the next question, not the keys of what
+    /// is under it, not VoiceOver, and not a binding that is going.
+    func testTheSecondTapOnTheCoachsOwnQuestionReachesNothingBehindIt() async throws {
+        over = false
+        overlay.answer = { [weak self] _, _ in self?.overlay.show(confirm: nil) }
+        overlay.linger = 60
+        overlay.setAnchor(170)
+        overlay.show(confirm: ask("Restore previous programme?", nil, "Restore"))
+        XCTAssertEqual(overlay.confirmStyle, .coach)
+        let first = try await elements(3, "open"), screen = window.frame
+        let yes = try XCTUnwrap(first.first { $0.label == "Restore" }).frame
+        func taken(_ f: CGRect) -> Bool { window.hitTest(CGPoint(x: f.midX, y: f.midY), with: nil) === window }
+        XCTAssertFalse(taken(yes), "the button's own")
+        XCTAssertTrue(window.canBecomeKey)
+        XCTAssertTrue(overlay.tapConfirm(true))
+        XCTAssertNil(overlay.confirm)
+        XCTAssertTrue(overlay.windowView === window, "its window stays")
+        XCTAssertTrue(taken(yes), "and takes the second tap")
+        XCTAssertFalse(window.canBecomeKey, "without taking the keys from the composer")
+        // a message at once, in its place under the header
+        overlay.show(toast: toast("Previous programme restored", undo: "u1"))
+        XCTAssertEqual(window.frame, screen)
+        XCTAssertTrue(taken(yes))
+        let toastUp = try await elements(1, "the toast meanwhile")
+        let held = try XCTUnwrap(toastUp.first).frame
+        // a second question answers at once
+        overlay.show(confirm: ask("Clear chat history?", nil, "Clear"))
+        let next = try await elements(3, "the next one")
+        XCTAssertFalse(taken(try XCTUnwrap(next.first { $0.label == "Clear" }).frame))
+        XCTAssertTrue(window.canBecomeKey)
+        overlay.linger = 0.05
+        XCTAssertTrue(overlay.tapConfirm(false))
+        for _ in 0 ..< 200 where window.frame.height > 200 { try await Task.sleep(nanoseconds: 50_000_000) }
+        let strip = try await elements(1, "the toast alone")
+        let alone = try XCTUnwrap(strip.first).frame
+        XCTAssertLessThan(window.frame.height, 200, "then the window is the toast's strip")
+        XCTAssertFalse(taken(alone))
+        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.6, "which has not moved")
+        overlay.show(toast: nil)
+        XCTAssertNil(overlay.windowView)
+        overlay.show(confirm: ask())
+        XCTAssertTrue(overlay.tapConfirm(false))
+        XCTAssertNotNil(overlay.windowView)
+        for _ in 0 ..< 200 where overlay.windowView != nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertNil(overlay.windowView, "and gone with nothing to show")
+    }
+
+    /// VoiceOver goes on to what stands behind at once, and a binding that goes leaves no window over the next one's.
+    func testNothingIsHeldForVoiceOverOrOnceTheBindingGoes() {
+        overlay.linger = 60
+        for settings in [true, false] {
+            over = settings
+            overlay.voiceOver = { true }
+            overlay.show(confirm: ask())
+            overlay.show(confirm: nil)
+            XCTAssertNil(overlay.windowView, "VoiceOver, over Settings: \(settings)")
+            overlay.voiceOver = { false }
+            overlay.show(confirm: ask())
+            overlay.close()
+            XCTAssertNil(overlay.windowView, "open at the end, over Settings: \(settings)")
+            overlay.show(confirm: ask())
+            overlay.show(confirm: nil)
+            XCTAssertNotNil(overlay.windowView)
+            overlay.close()
+            XCTAssertNil(overlay.windowView, "just answered, over Settings: \(settings)")
+        }
+    }
+
     /// Said after the row that asked was, "another screen" would take VoiceOver from it to the top of the list.
     func testAQuestionsEndLeavesVoiceOverToTheRowThatAsked() throws {
         var said: [String] = [], returns = true

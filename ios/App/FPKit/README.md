@@ -546,7 +546,11 @@ models and the owner's hands. ScreenHost keeps one per web view binding, so it o
   a reload lost went back in the composer although the page had it.
 - **Toasts and confirms** go through the bridge: the page forwards its own while the chat covers it and ScreenHost's
   window draws them; the store's own (a message not sent) go to the same window. A confirm open when its document goes
-  closes there as stale.
+  closes there as stale. A confirm goes with the press of its button, so its window keeps the screen a third of
+  a second longer and takes every touch (`ShellOverlay.linger`; over native Settings from build 65, over the Coach from
+  66): without it the second tap of a double tap pressed what is behind the button, a row, a tab or Send. It never holds
+  VoiceOver, the keys of the window under it (`OverlayWindow.canBecomeKey`), the next question or a toast's place, and
+  the binding's teardown ends it (`close()`).
 - **The reply being written** (build 63, `live`: `CoachLiveReply`, an ObservableObject of its own, so only the chat's
   live tail redraws as words come). `applyLive` takes the page's coachLive entries by rev within the drawn model's boot
   (an older or equal rev is `stale`, another boot's `otherBoot`); one shows only while the model is loading, names the
@@ -729,7 +733,7 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
 | `Settings/SettingsNavigationController.swift` | The tab's stack under the system's own bar, back button and swipe. The store's `path` and the stack follow each other: a press, a route or a page that leaves the model moves the stack, a back button, a finished swipe or the back button's menu moves the path; a swipe let go halfway changes nothing, and while a move is under way what the path asks waits for its end. Also the titles in the bar and the file picker |
 | `Settings/SettingsList.swift`, `SettingsRows.swift`, `SettingsControls.swift`, `SettingsThemePictures.swift` | The screens. A plain scroll view of cards, not `List` (whose cells would take a field away under the owner's typing); a title and its value stand side by side while they fit on one line, else one under the other, so nothing is cut at 320 points and the largest text; a row at work has its spinner in its icon's place, where it takes no room from the words (beside them it wrapped the line under the title and the rows below hopped); the switch, the segments and the fields are UIKit's own, set back to what the store says after every touch; the two looks as small phones |
 | `Settings/SettingsImport.swift` | A picked backup file as text: read away from the main thread, UTF-8, at most 20 MB, the picker's copy removed afterwards |
-| `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were. A question goes with the press of its button, so its window keeps the screen a third of a second longer and takes every touch (`linger`; not under VoiceOver): without it the second tap of a double tap on Restore opened the row behind it |
+| `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were. What the second tap of a double tap meets is under **Toasts and confirms** above |
 
 **The store's rules.**
 - *Models in order:* within a document only a newer rev replaces the one drawn, a model of another document always does.
