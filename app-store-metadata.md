@@ -46,7 +46,7 @@ WHAT'S INSIDE
 
 PRIVATE BY DESIGN
 
-Every workout, run, weigh-in, and chat is kept on your device, with a backup in your own iCloud Drive. We have no servers and never see any of it. No accounts. No tracking. No ads. No analytics.
+Every workout, run, weigh-in, and chat is kept on your device, with a backup in your own iCloud Drive if you use it. We have no servers and never see any of it. No accounts. No tracking. No ads. No analytics.
 
 The optional AI Coach uses your own Anthropic API key. What it needs to coach you (your messages, recent training, and profile) goes directly from your phone to Anthropic.
 

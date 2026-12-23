@@ -1,14 +1,16 @@
 // What the app tells its owner about itself is so (web 20261223-80): How It Works, the privacy policy (privacy.html and
-// the copy opened from Settings), the lines beside a switch, and the backup reminder on Progress. Numbers, names and
-// paths in those texts are read back from the code that makes them, so a change there fails here until the words follow.
+// the copy opened from Settings), the lines beside a switch, where a backup is said to be, and the backup reminder on
+// Progress. The numbers, examples, names and paths named here are read back from the code that makes them, so a change
+// there fails here until the words follow; the other sentences are held by no case.
 // FP150_PAGE and FP150_ONLY: tests/lib/planned.js.
 const fs = require('fs');
 const path = require('path');
-const { serial, J, eq, assert, at, add, MON, WED, THU, sess, jog, sport, weighed, newest, plan, store, using } = require('../lib/planned');
+const { serial, J, eq, assert, at, add, MON, WED, THU, sess, jog, sport, weighed, newest, plan, none, store, using } = require('../lib/planned');
 const S = require('../lib/settings-states');
 
 const KEY = { kt_apikey: 'sk-ant-api03-test' };
-const POLICY = fs.readFileSync(path.join(__dirname, '..', '..', 'privacy.html'), 'utf8');
+const ROOT = path.join(__dirname, '..', '..'), POLICY = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8'), PLIST = fs.readFileSync(path.join(ROOT, 'ios', 'App', 'App', 'Info.plist'), 'utf8');
+const plist = (k) => PLIST.match(new RegExp('<key>' + k + '</key>\\s*<string>([^<]+)<'))[1];   // the names iOS shows: the app's, its iCloud folder's
 
 // The page's own requests, answered here; __vis is what document.visibilityState says ('hidden': a page nobody sees).
 const NET = (vis) => `(() => {
@@ -42,14 +44,19 @@ serial('A2: woken in the background the next morning, the page waits until it is
   await p.evaluate(() => __see('visible')); await app.wait(300);
   eq([await asked(p), (await app.card())[0]], [2, 'Note 2.'], 'opened');
 }));
-serial('A3: another tab or a day that is done asks for nothing as the page shows', async () => {
-  await using({ init: NET('hidden'), seed: plan({ seed: KEY }) }, async (app, p) => {
+serial('A3: another tab or page, a card put away, a day that is done and a phone with no programme ask for nothing as the page shows', async () => {
+  const shown = async (seed, fn) => using({ init: NET('hidden'), seed }, async (app, p) => { if (fn) await fn(app, p); else { await p.evaluate(() => __see('visible')); await app.wait(300); } return asked(p).then((n) => eq(n, fn ? 1 : 0, 'asked')); });
+  await shown(plan({ seed: KEY }), async (app, p) => {
     await p.evaluate(() => { switchTab('progress'); __see('visible'); }); await app.wait(200); eq(await asked(p), 0, 'on Progress');
     await app.tab('log'); await app.wait(300); eq(await asked(p), 1, 'on Log');
   });
-  await using({ init: NET('hidden'), seed: plan({ seed: Object.assign(store({ kt_sessions: [sess(WED, 'Pull')] }), KEY) }) }, async (app, p) => {
-    await p.evaluate(() => __see('visible')); await app.wait(300); eq(await asked(p), 0, 'the day is done');
+  await shown(plan({ seed: KEY }), async (app, p) => {
+    for (const page of ['Body', '+']) { await app.sub(page); await p.evaluate(() => { __see('hidden'); __see('visible'); }); await app.wait(200); eq(await asked(p), 0, 'on Log\u2019s ' + page); }
+    await app.sub('Workout'); await app.wait(300);
   });
+  await shown(plan({ seed: Object.assign(store({ kt_sessions: [sess(WED, 'Pull')] }), KEY) }));   // the day is done
+  await shown(plan({ seed: Object.assign({ kt_coach_card_off: WED }, KEY) }));                    // the card was put away today
+  await shown(none(KEY));
 });
 serial('A4: with no key a start nobody sees draws the page\u2019s own words, as ever', () => using({ init: NET('hidden'), seed: plan({}) }, async (app, p) => {
   const before = await app.card(); await p.evaluate(() => __see('visible')); await app.wait(200);
@@ -89,26 +96,72 @@ serial('C1: what the texts say the Coach and the notes are sent is what is sent'
     // the note on Today: the last n workouts, whole
     const note = (await p.evaluate(() => __asked[0].messages[0].content)), m = T.web.match(/last (\d+) workouts in full/);
     eq(m && Number(m[1]), logs.kt_sessions.filter((x) => note.includes(String(x.id))).length, 'the logs the note on Today carries');
-    // the chat's own words: the last n messages, the photos of the last k
-    const sent = await p.evaluate(async () => { const r = coachSend('Now what?'); if (r.ok) await r.done; return __asked[__asked.length - 1].messages; });
-    const w = T.web.match(/last (\d+) messages of the chat/); assert(w && Math.abs(Number(w[1]) - sent.length) <= 1, 'the chat\u2019s messages: ' + (w && w[1]) + ' said, ' + sent.length + ' sent');
+    // the chat's own words: the last n messages from the owner's first one on, and the photos of the newest only. Asked twice,
+    // the second time with two replies in a row, so that one message more or fewer than the text says shows in one of them
+    const w = T.web.match(/last (\d+) messages of the chat/), said20 = w && Number(w[1]); assert(said20, 'the text names how many messages');
+    for (const twice of [false, true]) {
+      const [sent, want, photos] = await p.evaluate(async ([twice, n]) => {
+        const pic = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } };
+        const h = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: i % 2 ? 'Message ' + i : [pic, { type: 'text', text: 'Message ' + i }] }));
+        if (twice) h.splice(36, 0, { role: 'assistant', content: 'And this' });
+        coachMessages = h; const r = coachSend('Now what?'); if (r.ok) await r.done;
+        const last = h.slice(0, twice ? 41 : 40).concat({ role: 'user' }).slice(-n); while (last[0].role !== 'user') last.shift();
+        const out = __asked[__asked.length - 1].messages; return [out.length, last.length, out.filter((m) => J(m.content).includes('"image"')).length];
+        function J(x) { return JSON.stringify(x); }
+      }, [twice, said20]);
+      eq([sent, photos], [want, 1], 'the chat\u2019s messages and photos sent' + (twice ? ', two replies in a row' : ''));
+    }
   });
 });
-serial('C2: the numbers on How It Works are the app\u2019s', () => using({ seed: plan({}) }, async (app, p) => {
+serial('C2: the ways in and the blocks on How It Works are the ones the app builds', () => using({ seed: plan({}) }, async (app, p) => {
   const T = await texts(p), one = (re) => { const m = T.how.match(re); assert(m, 'the text no longer says ' + re); return m[1]; };
   const c = await p.evaluate(() => ({ lib: EXERCISE_DB.length, qs: STARTER_QS.length, weeks: buildStarterRoutine({ goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1 }).weeks.length,
     ten: Math.max(...(buildIntakeSystemPrompt().match(/^\d+\. /gm) || []).map(parseFloat)) }));
   const lib = Number(one(/Search (\d+)\+ exercises/)); assert(lib <= c.lib && c.lib < lib + 10, 'the library: ' + lib + '+ said, ' + c.lib);
   eq([Number(one(/build an? (\d+)-week starter plan/)), one(/The starter asks up to (\w+), one tap each/), one(/The Coach asks up to (\w+)/)], [c.weeks, { 5: 'five' }[c.qs], { 10: 'ten' }[c.ten]], 'the two ways in');
-  // the examples in small type are what the runner writes for some load
-  const eg = await p.evaluate(() => { const f = (s) => s.replace(/\u00a0/g, ' ').toUpperCase(), r = { warm: {}, plates: {} };
-    for (let w = 45; w <= 500; w += 2.5) { r.warm[f(_warmupRamp(w, true))] = w; r.plates[f(_plateMath(w))] = w; } return r; });
-  const mono = await p.evaluate(() => [...document.querySelectorAll('#wf-view .mono')].map((e) => e.textContent.replace(/\u00a0/g, ' ').toUpperCase()));
-  assert(mono.some((x) => eg.warm[x]) && mono.some((x) => eg.plates[x]), 'a warm-up and a plate line the runner would write: ' + J(mono.slice(0, 3)));
-  // every week of the starter plan carries one of the four blocks shown
-  const cards = await p.evaluate(() => [...document.querySelectorAll('#wf-view .ed-block-id')].map((e) => e.textContent.toUpperCase()));
-  eq(cards, await p.evaluate(() => _starterBlocks({ goal: 'muscle' }).map((b) => b.name)), 'the starter plan\u2019s blocks');
+  // every week of the starter plan carries one of the four blocks shown, and each card says what its weeks hold
+  const cards = await p.evaluate(() => [...document.querySelectorAll('#wf-view .ed-block')].map((e) => [e.querySelector('.ed-block-id').textContent.toUpperCase(), e.querySelector('.ed-block-desc').textContent]));
+  eq(cards.map((x) => x[0]), await p.evaluate(() => _starterBlocks({ goal: 'muscle' }).map((b) => b.name)), 'the starter plan\u2019s blocks');
+  one(/(The starter gives a load for each day's main lift if you train with weights)/);
+  assert(/^Harder sets than Base\. With weights, the main lifts go up every week\.$/.test(cards[1][1]) && /^Fewer reps than any week before, and the heaviest loads if you train with weights\./.test(cards[2][1]), 'the cards\u2019 words: ' + J(cards));
+  eq(await p.evaluate(() => { const out = [];
+    ['muscle', 'strength', 'lean', 'moving'].forEach((goal) => ['full', 'db', 'bw'].forEach((equip) => {
+      const W = buildStarterRoutine({ goal, equip, days: 5, runs: 0, exp: 1 }).weeks, of = (b) => W.filter((w) => w.bName === b), rows = (w) => LIFT_KEYS.reduce((a, k) => a.concat(w[k] || []), []);
+      const reps = (b) => of(b).reduce((a, w) => a.concat(rows(w).map((e) => e.reps)), []), load = (w) => rows(w).filter((e) => e.isMain).map((e) => e.weight), say = (ok, what) => { if (!ok) out.push(goal + ', ' + equip + ': ' + what); };
+      say(W.every((w) => rows(w).every((e) => (e.weight > 0) === (equip !== 'bw' && !!e.isMain))), 'a load for the main lifts alone, and only with weights');
+      say(of('BUILD').every((w) => rows(w).every((e, i) => e.rpe > rows(W[0])[i].rpe)), 'Build is harder than Base');
+      say(Math.max(...reps('PEAK')) < Math.min(...reps('BASE').concat(reps('BUILD'))), 'Peak has the fewest reps so far');
+      if (equip === 'bw') return;
+      of('BUILD').map(load).forEach((l, i, a) => { if (i) say(l.every((x, j) => x > a[i - 1][j]), 'Build goes up every week'); });
+      say(load(of('PEAK')[0]).every((x, j) => W.every((w) => w.bName === 'PEAK' || load(w)[j] < x)), 'Peak is the heaviest');
+    })); return out; }), [], 'what the starter plan holds');
 }));
+serial('C2b: the examples on How It Works are what the workout writes', async () => {
+  const LIFT = 'Barbell Row', log = (rpe) => plan({ edit: (r) => r.weeks.forEach((w) => { w.pull = [{ name: LIFT, isMain: true, sets: 3, reps: 8, rpe: 7, weight: 185 }]; }),
+    seed: store({ kt_sessions: newest(Array.from({ length: 10 }, (_, i) => { const s = sess(add(WED, -7 * (i + 1)), 'Pull', { [LIFT]: [[185, 8], [185, 8], [185, 8]] }); s.exercises[0].rpe = rpe; return s; })) }) });
+  const say = (s) => s.replace(/\u00a0/g, ' ').toUpperCase().trim();
+  let row; await using({ seed: log(7) }, async (app, p) => {
+    row = await p.evaluate(() => { const o = {}; document.querySelectorAll('#wf-view .ed-row').forEach((e) => { const t = e.querySelector('.ed-row-title'), s = [...e.querySelectorAll('.ed-row-sub')].map((x) => x.textContent); if (t) o[t.textContent] = s; }); return o; });
+    const num = (t, re) => { const m = (row[t] || [''])[0].match(re); assert(m, t + ' no longer says ' + re + ': ' + J(row[t])); return m[1]; };
+    const [warm, plates] = await p.evaluate(([a, b]) => [_warmupRamp(a, true), _plateMath(b)], [Number(num('Warm-up ramp', /For (\d+) lb on a barbell:/)), Number(num('Plate math', /For (\d+) lb:/))]);
+    eq([say(row['Warm-up ramp'][1]), say(row['Plate math'][1])], [say(warm), say(plates)], 'the warm-up and the plates');
+    // the hint, from last week's sets; the effort a set is saved with when it is not tapped
+    eq(num('Progression hints', /at RPE (\d) or under on average/), '7', 'the hint\u2019s limit');
+    await p.evaluate(() => { openDeckRunner('Pull'); runnerEngaged = true; paintRunner(); });
+    eq(say(await p.$eval('#runner-root .kt-overload', (e) => e.textContent)), say(row['Progression hints'][1]), 'the hint');
+    num('Effort per set', /(starts at the planned effort, then stays where you last tapped it)/);
+    eq(await p.evaluate(() => { const go = () => { runnerResting = false; runnerEngaged = true; runnerCompleteSet(); }; go(); runnerSetRpe(10); go(); go(); const l = runnerRpeLog[runnerSession.exercises[0].name]; return l; }), [7, 10, 10], 'the effort saved: no tap, a tap on 10, no tap');
+    // six seconds, and eight weights
+    const secs = await p.evaluate(() => { const st = window.setTimeout; let ms = 0; window.setTimeout = (f, t) => { ms = Math.max(ms, t || 0); return st(f, t); }; showUndoToast('x', () => {}); window.setTimeout = st; return ms / 1000; });
+    eq(num('Nothing is stuck', /undone for (\w+) seconds/), { 6: 'six' }[secs], 'the undo');
+  });
+  await using({ seed: log(7) }, async (app, p) => {
+    const n = await p.evaluate(() => { toggleTodaySparkIdx(0); return ((document.getElementById('screen').textContent.match(/(\d+) sessions/i) || [])[1]); });
+    const said = row['Peek any lift\u2019s trend'] || row["Peek any lift's trend"]; eq([said[0].match(/last (\w+) logged weights/)[1], said[1].match(/(\d+) SESSIONS/)[1]], [{ 8: 'eight' }[n], n], 'the weights a lift\u2019s line shows, of ten logs');
+  });
+  await using({ seed: log(8) }, async (app, p) => { await p.evaluate(() => { openDeckRunner('Pull'); runnerEngaged = true; paintRunner(); }); eq(await app.has('#runner-root .kt-overload'), false, 'a hint at RPE 8'); });
+  eq(row['Daily auto-backup'][1], 'Files \u2192 iCloud Drive \u2192 ' + plist('NSUbiquitousContainerName'), 'the folder in iCloud Drive');
+});
 // Every place the three texts send the owner to: the group and the row are in Settings.
 serial('C3: every path in the texts leads somewhere', async () => {
   const today = new Date(), iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0'), st = S.states(iso).everyday;
@@ -140,31 +193,64 @@ serial('C4: both copies of the policy say where data goes, on one date, and thei
 // Sentences that were untrue, each by what made it so.
 serial('C5: what was untrue is said nowhere any more', () => using({ native: true, seed: plan({ seed: Object.assign({ kt_hk_last_sync: '1', kt_readiness_on: '1', kt_health_write: '1' }, KEY) }) }, async (app, p) => {
   const T = await texts(p), NOT = [/exclusively on your device/, /nothing leaves your device/, /phone home/i, /only when you chat/, /never writes to Health/, /everything stays on-device/, /All data on-device/, /full history/, /automatically\. "?couldn/,
-    /count toward your (activity )?rings/, /only on this phone/, /no questions asked/, /[Uu]ndo any programme change/, /after every set/, /10-question intake/, /single tool call/, /About \u2192 Storage/, /delete or correct any log/, /used solely to send your messages/];
+    /count toward your (activity )?rings/, /only on this phone/, /no questions asked/, /[Uu]ndo any programme change/, /after every set/, /10-question intake/, /single tool call/, /About \u2192 Storage/, /delete or correct any log/, /used solely to send your messages/,
+    /planned effort is saved/, /so your training history survives/, /when the AI Coach is asked/, /loads and effort are written out/, /first time you use a Health feature in Settings/, /neither keeps it nor sends it/, /unedited imports\b/, /workouts sync when you open/, /is in neither file/];
   const sheets = await p.evaluate(() => { openHealthSettings(); const h = document.body.innerText; document.querySelectorAll('.kt-sheet-overlay').forEach((e) => e.remove()); openProfileSheet(); const q = [...document.querySelectorAll('.kt-sheet-overlay')].pop().textContent; return h + ' ' + q; });
   const all = { how: T.how, 'the policy in the app': T.app, 'the policy on the web': T.web, 'the sheets': flat(sheets) };
+  assert(/Kept on this phone and in your backups\./.test(all['the sheets']) && await p.evaluate(() => BACKUP_KEYS.indexOf('kt_profile') >= 0), 'the profile sheet says where the profile goes');
   Object.keys(all).forEach((k) => NOT.forEach((re) => assert(!re.test(all[k]), k + ' still says ' + re)));
 }));
 
 // ── D. The lines beside the Health switches ──────────────────────────────────
-serial('D: saving lifts and the readiness score say what the switch does', async () => {
+serial('D: each Health line says what its switch does', async () => {
   const subs = async (seed) => { let r; await using({ native: true, seed: plan({ seed: Object.assign({ kt_hk_last_sync: '1' }, seed) }) }, async (app, p) => {
-    r = await p.evaluate(() => { openHealthSettings(); const o = {}; document.querySelectorAll('.settings-row').forEach((e) => { const t = e.querySelector('.settings-row-title'), s = e.querySelector('.settings-row-sub'); if (t && s) o[t.textContent] = s.textContent; }); return [o['Save lifts to Apple Health'], o['Readiness score']]; }); }); return r; };
-  const ON = { kt_readiness_on: '1' }, HR = 'Sleep, HRV & resting HR each morning \u00b7 ';
-  eq(await subs({}), ['Off \u2014 lifts you finish on this phone stay out of Health', 'Off \u2014 recovery-aware training'], 'both off');
-  eq(await subs(Object.assign({ kt_health_write: '1' }, ON)), ['Lifts you finish on this phone appear in Health as workouts', HR + 'kept on this phone'], 'both on, no key');
-  eq((await subs(Object.assign({}, ON, KEY)))[1], HR + 'sent to the Coach', 'a key saved');
+    r = await p.evaluate(() => { openHealthSettings(); const o = {}; document.querySelectorAll('.settings-row').forEach((e) => { const t = e.querySelector('.settings-row-title'), s = e.querySelector('.settings-row-sub'); if (t && s) o[t.textContent] = s.textContent; }); return o; }); }); return r; };
+  const LIFTS = 'Save lifts to Apple Health', READY = 'Readiness score', BACK = 'Background Watch sync', ON = { kt_readiness_on: '1' }, HR = 'Sleep, HRV & resting HR each morning \u00b7 ', SCORE = 'Off \u2014 a daily score from your sleep, HRV & resting HR';
+  const off = await subs({}), on = await subs(Object.assign({ kt_health_write: '1', kt_bg_sync: '1' }, ON)), keyed = await subs(Object.assign({}, ON, KEY)), today = { kt_readiness: J({ date: WED, score: 82, zone: 'Primed' }) };
+  eq([off[LIFTS], off[READY], off[BACK]], ['Off \u2014 lifts you finish on this phone stay out of Health', SCORE, 'Off \u2014 new workouts are looked for only while the app is open'], 'all off');
+  eq([on[LIFTS], on[READY], on[BACK]], ['Lifts you finish on this phone appear in Health as workouts', HR + 'kept on this phone', 'iOS wakes the app for new workouts; they are ready when you open it'], 'all on, no key');
+  eq([keyed[READY], (await subs(KEY))[READY]], [HR + 'sent to the Coach', SCORE + ', sent to the Coach'], 'a key saved');
+  eq([(await subs(Object.assign({}, today, ON)))[READY], (await subs(Object.assign({}, today, ON, KEY)))[READY]], ['Today: 82 \u00b7 Primed', 'Today: 82 \u00b7 Primed \u00b7 sent to the Coach'], 'with today\u2019s score');
 });
+serial('D2: resetting the Health import does what its question says', () => using({ native: true, seed: plan({ seed: Object.assign({ kt_hk_last_sync: '1', kt_hk_imported: '["a","b","c"]', kt_autolog_runs: '1', kt_readiness_on: '1', kt_bg_sync: '1' },
+  store({ kt_runs: [jog(MON, 5, '25:00', { note: 'From Apple Health' }), jog(add(MON, -1), 8, '45:00', { note: 'From Apple Health', hkOrig: { km: 7 } })], kt_sports: [sport(add(MON, -2), 'Swimming', { avgHR: 120 }, { notes: 'From Apple Health' })] })) }) }, async (app, p) => {
+  const said = await p.evaluate(() => { openHealthSettings(); const r = [...document.querySelectorAll('.settings-row')].filter((e) => /^Reset Apple Health import/.test(e.querySelector('.settings-row-title').textContent))[0], s = r.querySelector('.settings-row-sub').textContent; r.click(); return [s, document.querySelector('.kt-close-sheet-sub').textContent]; });
+  eq(said[0], 'Clear sync state and unedited imported runs', 'the row');
+  eq(said[1], 'Forgets which workouts were imported and removes unedited Apple Health runs. Runs you edited and imported activities stay in your log. Auto-log, readiness and background sync are switched off.', 'the question');
+  await p.click('.kt-close-sheet-btn:has-text("Reset")');
+  eq(await p.evaluate(() => [getRuns().map((r) => r.distance), getSportLogs().length, ['kt_autolog_runs', 'kt_readiness_on', 'kt_bg_sync'].map((k) => localStorage.getItem(k)), localStorage.getItem('kt_hk_imported')]), [[8], 1, ['0', '0', '0'], null], 'what it left');
+}));
 
 // ── E. The backup reminder on Progress ───────────────────────────────────────
 serial('E: the reminder stands only where there is no recent copy, and says which', async () => {
   const twelve = store({ kt_sessions: newest(Array.from({ length: 12 }, (_, i) => sess(add(MON, -3 * (i + 1)), 'Push'))) }), ago = (n) => String(at(add(WED, -n)).getTime());
   const says = async (native, seed) => { let r; await using({ native, seed: plan({ seed: Object.assign({}, twelve, seed) }) }, async (app, p) => { await app.tab('progress');
     r = await p.evaluate(() => { const b = document.querySelector('#screen [onclick^="snoozeBackupNudge"]'); return b ? b.parentElement.previousElementSibling.lastElementChild.textContent : null; }); }); return r; };
-  eq(await says(false, {}), '12 logs live only in this browser.', 'a browser');
+  eq(await says(false, {}), '12 logs live only on this device.', 'a browser');
   eq(await says(false, { kt_last_export: ago(40) }), 'Last backup Nov 6, 2026.', 'a browser, an old backup');
   eq(await says(false, { kt_last_export: ago(5) }), null, 'a browser, a new backup');
-  eq(await says(true, { kt_icloud_backup: add(WED, -2) }), null, 'an iPhone with its copy in iCloud Drive');
-  eq(await says(true, { kt_icloud_backup: add(WED, -12) }), 'No copy in iCloud Drive since Dec 4, 2026.', 'an iPhone whose copy is old');
+  eq(await says(true, { kt_icloud_backup: add(WED, -7) }), null, 'an iPhone whose copy in iCloud Drive is a week old');
+  eq(await says(true, { kt_icloud_backup: add(WED, -8) }), 'No copy in iCloud Drive since Dec 8, 2026.', 'a day older');
   eq(await says(true, {}), '12 logs, no copy in iCloud Drive from this phone.', 'an iPhone with none');
+  eq([await says(true, { kt_last_export: ago(5) }), await says(true, { kt_backup_snooze: ago(5) })], [null, null], 'an iPhone with none, exported by hand or put off');
 });
+serial('E2: the reminder goes as the copy lands, and stays when none was made', async () => {
+  const twelve = store({ kt_sessions: newest(Array.from({ length: 12 }, (_, i) => sess(add(MON, -3 * (i + 1)), 'Push'))) });
+  const HELD = `(() => { const t = setInterval(() => { const P = window.Capacitor && Capacitor.Plugins; if (!P) return; clearInterval(t);
+    P.Filesystem = { mkdir: async () => {}, writeFile: async () => ({}) }; P.TrovoShare = { saveToICloud: () => new Promise((r) => { (window.__land = window.__land || []).push(r); }) }; }, 1); })();`;
+  for (const saved of [true, false]) await using({ native: true, init: HELD, seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelve) }) }, async (app, p) => {
+    const strip = () => p.evaluate(() => { const b = document.querySelector('#screen [onclick^="snoozeBackupNudge"]'); return b && b.parentElement.previousElementSibling.lastElementChild.textContent === 'No copy in iCloud Drive since Dec 4, 2026.'; });
+    await app.tab('progress'); await p.waitForFunction(() => window.__land && window.__land.length, null, { timeout: 15000 }); eq(await strip(), true, 'before');
+    await p.evaluate((saved) => { window.__land[0]({ saved }); }, saved); await app.wait(100);
+    eq([await strip(), await app.get('kt_icloud_backup')], saved ? [null, WED] : [true, add(WED, -12)], saved ? 'a copy' : 'no copy');
+  });
+});
+// Files shows the app's own folder under the app's name (looked at on iOS 27.0).
+serial('F: an export and a backup made by hand say the folder they are in', () => using({ native: true, seed: plan({ seed: store({ kt_sessions: [sess(MON, 'Push')] }) }),
+  init: `(() => { const t = setInterval(() => { const P = window.Capacitor && Capacitor.Plugins; if (!P) return; clearInterval(t); P.Filesystem = { mkdir: async () => {}, writeFile: async (a) => { (window.__wrote = window.__wrote || []).push(a); return {}; } }; }, 1); })();` }, async (app, p) => {
+  for (const [go, word] of [['exportData', 'Saved'], ['runAutoBackupNow', 'Backed up']]) {
+    const [toast, wrote] = await p.evaluate(async (go) => { window.__wrote = []; await new Promise((r) => window[go](r)); return [document.getElementById('toast').textContent, window.__wrote.map((a) => [a.directory, a.path.split('/')[0]])]; }, go);
+    assert(wrote.length && wrote.every((w) => w[0] === 'DOCUMENTS' && w[1] === wrote[0][1]), go + ' wrote ' + J(wrote));
+    eq(toast.replace(/^(Saved|Backed up) to /, '$1: '), word + ': Files \u203a On My iPhone \u203a ' + plist('CFBundleDisplayName') + ' \u203a ' + wrote[0][1], go);
+  }
+}));

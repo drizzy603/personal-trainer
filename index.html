@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-80"/>
+<meta name="build" content="20261223-81"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5106,7 +5106,7 @@ function exportData(done) {
       .then(function(){ return FS.writeFile({path:'Supero/'+name, data:payload, directory:'DOCUMENTS', encoding:'utf8', recursive:true}); })
       .then(function(){
         lsSet('kt_last_export', Date.now());
-        showToast('Saved to Files \u203a On My iPhone \u203a Supero \u203a '+name);
+        showToast('Saved to Files \u203a On My iPhone \u203a Fitness Programmer \u203a Supero');
         var TS=_plug('TrovoShare');
         if(TS && TS.saveToICloud) Promise.resolve(TS.saveToICloud({name:name, content:_sanitizeForICloud(payload)})).catch(function(){});   // App Review 5.1.3, privacy policy: no Health HR or calories in iCloud
         render();
@@ -5146,9 +5146,9 @@ function renderBackupNudge(){
     var cloud = localStorage.getItem('kt_icloud_backup') || '';   // the day of the last copy (a raw date)
     if(cloud && cloud > addDays(todayISO(), -8)) return '';
     said = cloud ? 'No copy in iCloud Drive since '+fmtDate(cloud)+'.' : total+' logs, no copy in iCloud Drive from this phone.';
-  } else said = last ? 'Last backup '+fmtDate(_ymdLocal(new Date(last)))+'.' : total+' logs live only in this browser.';
+  } else said = last ? 'Last backup '+fmtDate(_ymdLocal(new Date(last)))+'.' : total+' logs live only on this device.';
   var btn='padding:9px 14px;border-radius:12px;border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;';
-  return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px;">'+
+  return '<div id="kt-backup-strip" style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px;">'+
     '<div style="min-width:0;">'+
       '<div style="font-size:13px;font-weight:600;">Backup</div>'+
       '<div style="font-size:12px;color:var(--muted);line-height:1.45;margin-top:2px;">'+said+'</div>'+
@@ -5574,7 +5574,7 @@ function importFromHealth(){
 // entries from kt_runs that the user hasn't edited (still marked "From Apple
 // Health", no hkOrig). Edited runs are kept, as the dialog promises.
 function resetHealthImport(){
-  _ktConfirm({title:'Reset Apple Health import?',body:'Forgets which workouts were imported and removes unedited Apple Health runs. Manually-edited runs are kept.',confirmLabel:'Reset',onConfirm:function(){
+  _ktConfirm({title:'Reset Apple Health import?',body:'Forgets which workouts were imported and removes unedited Apple Health runs. Runs you edited and imported activities stay in your log. Auto-log, readiness and background sync are switched off.',confirmLabel:'Reset',onConfirm:function(){
     var existing=getRuns(); var removed=0;
     var kept=existing.filter(function(r){if(r&&r.note==='From Apple Health'&&!r.hkOrig){removed++;return false;}return true;});
     lsSet('kt_runs',kept);
@@ -25152,7 +25152,7 @@ function _buildHealthRows(){
           '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Readiness score</div><div class="settings-row-sub">'+(localStorage.getItem('kt_readiness_on')==='1'?((lsGet('kt_readiness')&&lsGet('kt_readiness').date===todayISO())?'Today: '+lsGet('kt_readiness').score+' · '+lsGet('kt_readiness').zone:'Sleep, HRV & resting HR each morning \u00b7 '+(getApiKey() ? 'sent to the Coach' : 'kept on this phone')):'Off — recovery-aware training')+'</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Readiness score</div><div class="settings-row-sub">'+(localStorage.getItem('kt_readiness_on')==='1'?((lsGet('kt_readiness')&&lsGet('kt_readiness').date===todayISO())?'Today: '+lsGet('kt_readiness').score+' · '+lsGet('kt_readiness').zone+(getApiKey() ? ' · sent to the Coach' : ''):'Sleep, HRV & resting HR each morning \u00b7 '+(getApiKey() ? 'sent to the Coach' : 'kept on this phone')):'Off — a daily score from your sleep, HRV & resting HR'+(getApiKey() ? ', sent to the Coach' : ''))+'</div></div>'+
       '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_readiness_on')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_readiness_on')==='1'?'On':'Off')+'</span>'+
     '</div>' : '')+
   (localStorage.getItem('kt_hk_last_sync')?
@@ -25162,7 +25162,7 @@ function _buildHealthRows(){
           '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Background Watch sync</div><div class="settings-row-sub">'+(localStorage.getItem('kt_bg_sync')==='1'?'iOS wakes the app for new workouts; they are ready when you open it':'Off — workouts sync when you open Fitness Programmer')+'</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Background Watch sync</div><div class="settings-row-sub">'+(localStorage.getItem('kt_bg_sync')==='1'?'iOS wakes the app for new workouts; they are ready when you open it':'Off — new workouts are looked for only while the app is open')+'</div></div>'+
       '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_bg_sync')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_bg_sync')==='1'?'On':'Off')+'</span>'+
     '</div>' : '')+
   '<div class="settings-row" onclick="toggleHealthWrite()">'+
@@ -25181,7 +25181,7 @@ function _buildHealthRows(){
           '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Reset Apple Health import</div><div class="settings-row-sub">Clear sync state and unedited imports</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Reset Apple Health import</div><div class="settings-row-sub">Clear sync state and unedited imported runs</div></div>'+
       '<span class="settings-row-chev">›</span>'+
     '</div>' : '');
 }
@@ -29219,6 +29219,7 @@ function _backupToICloud(payload, dow){
     .then(function(r){
       if(r && r.saved){
         localStorage.setItem('kt_icloud_backup', todayISO());
+        var strip=document.getElementById('kt-backup-strip'); if(strip) strip.remove();   // the reminder on Progress went on saying there is no copy
         _setSoon();
         return TS.saveToICloud({name:'supero-backup-'+dow+'.json', content:payload});
       }
@@ -29235,7 +29236,7 @@ function runAutoBackupNow(done){
   // of) the write, so a failed write still read 'Backed up'.
   var pr=_autoBackupIfDue();
   if(!pr || typeof pr.then!=='function'){ showToast('Backup failed — use Export backup','err'); end(); return; }
-  pr.then(function(){ showToast('Backed up to Files → Supero'); render(); })
+  pr.then(function(){ showToast('Backed up to Files \u203a On My iPhone \u203a Fitness Programmer \u203a Supero'); render(); })
     .catch(function(){ showToast('Backup failed — use Export backup','err'); render(); })
     .then(end);
 }
@@ -29419,7 +29420,7 @@ _bootDone();
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">02</span><h2>Your programme</h2></div>
-      <p class="ed-lede">Two ways in. A few quick questions build an 8-week starter plan right on your phone, with no account and no key. Or, with your own Anthropic key, the AI Coach writes a fully custom programme after a short interview. Either way it appears in Log, and week 1 starts on a Monday.</p>
+      <p class="ed-lede">Two ways in. A few quick questions build an 8-week starter plan right on your phone, with no account and no key. Or, with your own Anthropic key, the AI Coach writes a fully custom programme after a short interview. Either way it appears in Log. Week 1 starts on a Monday; Log lets you start it today instead.</p>
       <div class="ed-steps">
         <div class="ed-step">
           <div class="ed-step-rail"><div class="ed-step-num">1</div><div class="ed-step-line"></div></div>
@@ -29427,31 +29428,31 @@ _bootDone();
         </div>
         <div class="ed-step">
           <div class="ed-step-rail"><div class="ed-step-num">2</div><div class="ed-step-line"></div></div>
-          <div class="ed-step-body"><h3>Get every week in advance</h3><p>Exercises, sets, reps, loads and effort are written out for each week. Change any of it yourself in Settings → Programme → Routines, or ask the Coach.</p></div>
+          <div class="ed-step-body"><h3>Get every week in advance</h3><p>Exercises, sets, reps and effort are written out for every week. A Coach plan has the loads too. The starter gives a load for each day's main lift if you train with weights; you pick the others the first time, and the app remembers them. Change any of it yourself in Settings → Programme → Routines, or ask the Coach.</p></div>
         </div>
         <div class="ed-step">
           <div class="ed-step-rail"><div class="ed-step-num">3</div><div class="ed-step-line"></div></div>
-          <div class="ed-step-body"><h3>Train</h3><p>Log shows today. Run days, rest days, cadence — all driven by your schedule. When the programme ends, Log offers your next round: the same plan, with loads set from this round's best lifts.</p></div>
+          <div class="ed-step-body"><h3>Train</h3><p>Log shows today. Run days, rest days, cadence — all driven by your schedule. When the programme ends, Log offers your next round: the same plan, with its loads set from this round's best lifts.</p></div>
         </div>
       </div>
-      <p class="ed-lede" style="margin-top:14px;">Programmes are built from training blocks. These four are the starter plan's; the Coach also uses hypertrophy and strength blocks in the middle.</p>
+      <p class="ed-lede" style="margin-top:14px;">Programmes are built from training blocks. These four are the starter plan's. A Coach plan usually has hypertrophy and strength blocks in place of Build.</p>
       <div class="ed-blocks">
-        <div class="ed-block" style="--c:#60a5fa;"><div class="ed-block-id">Base</div><div class="ed-block-name">Foundation</div><div class="ed-block-desc">Moderate loads, technique, consistency.</div></div>
-        <div class="ed-block" style="--c:#c8ff00;"><div class="ed-block-id">Build</div><div class="ed-block-name">Progression</div><div class="ed-block-desc">Load climbs each week, at a higher effort than Base.</div></div>
-        <div class="ed-block" style="--c:#fb923c;"><div class="ed-block-id">Peak</div><div class="ed-block-name">Strength</div><div class="ed-block-desc">The heaviest week, at fewer reps. In a Coach plan, PR attempts.</div></div>
-        <div class="ed-block" style="--c:#a78bfa;"><div class="ed-block-id">Deload</div><div class="ed-block-name">Recovery</div><div class="ed-block-desc">Light loads. Let the work sink in.</div></div>
+        <div class="ed-block" style="--c:#60a5fa;"><div class="ed-block-id">Base</div><div class="ed-block-name">Foundation</div><div class="ed-block-desc">Moderate effort, technique, consistency.</div></div>
+        <div class="ed-block" style="--c:#c8ff00;"><div class="ed-block-id">Build</div><div class="ed-block-name">Progression</div><div class="ed-block-desc">Harder sets than Base. With weights, the main lifts go up every week.</div></div>
+        <div class="ed-block" style="--c:#fb923c;"><div class="ed-block-id">Peak</div><div class="ed-block-name">Strength</div><div class="ed-block-desc">Fewer reps than any week before, and the heaviest loads if you train with weights. In a Coach plan, PR attempts.</div></div>
+        <div class="ed-block" style="--c:#a78bfa;"><div class="ed-block-id">Deload</div><div class="ed-block-name">Recovery</div><div class="ed-block-desc">Light on purpose. Let the work sink in.</div></div>
       </div>
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">03</span><h2>In the gym</h2></div>
       <p class="ed-lede">The runner coaches while you lift. Everything here is computed on your phone — it works offline, with no API key. The examples are in lb; Settings → Workout switches to kg and miles.</p>
       <div class="ed-rows">
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Warm-up ramp</div><div class="ed-row-sub">The main lift opens with a bar-up protocol sized to your working weight.</div><div class="ed-row-sub mono" style="margin-top:5px;">BAR × 10 · 90 × 5 · 135 × 3 · 180 × 1</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Plate math</div><div class="ed-row-sub">Barbell lifts show per-side plates under the weight, updating as you change it.</div><div class="ed-row-sub mono" style="margin-top:5px;">45 + 25 + 2.5 / SIDE</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub">Hit every rep at RPE 7 or under last time? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Rest timer</div><div class="ed-row-sub">Starts itself after a set while that lift has sets left. Trim or extend it without leaving the card.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">Lift your heaviest set yet and the card says so right after the set. The summary names it again when you finish.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. If you don't tap, the planned effort is saved.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Warm-up ramp</div><div class="ed-row-sub">The main lift opens with warm-up sets sized to your working weight. For 225 lb on a barbell:</div><div class="ed-row-sub mono" style="margin-top:5px;">BAR × 10 · 90 × 5 · 135 × 3 · 180 × 1</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Plate math</div><div class="ed-row-sub">Barbell lifts show per-side plates under the weight, updating as you change it. For 190 lb:</div><div class="ed-row-sub mono" style="margin-top:5px;">45 + 25 + 2.5 / SIDE</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub">Hit every rep last time, at RPE 7 or under on average? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Rest timer</div><div class="ed-row-sub">Starts itself after a set while that lift has sets left; in a superset, after the second lift. Trim or extend it without leaving the card.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">Beat your record on a lift and the card marks the set. The summary names it again when you finish.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. It starts at the planned effort, then stays where you last tapped it for that lift.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Nothing is stuck</div><div class="ed-row-sub">Every logged set can be undone for six seconds, a finished exercise takes one more set, and a correction typed during rest survives the clock.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Change the session as you go</div><div class="ed-row-sub">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
       </div>
@@ -29469,7 +29470,7 @@ _bootDone();
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">05</span><h2>Tips &amp; tricks</h2></div>
-      <p class="ed-lede">The Coach sees your last 10 workouts, 6 runs, 10 other activities and 4 weigh-ins, with all your records, your goals, this week's plan and your profile. That goes to Anthropic with each message. These prompts get the most out of it.</p>
+      <p class="ed-lede">The Coach sees your last 10 workouts, 6 runs, 10 other activities and 4 weigh-ins, with all your records, your goals, this week's plan and your profile, and last night's sleep and heart figures if the readiness score is on. All of it goes to Anthropic with each message. These prompts get the most out of it.</p>
       <div class="ed-rows">
         <div class="ed-row">
           <div class="ed-row-body">
@@ -29509,7 +29510,7 @@ _bootDone();
         <div class="ed-row">
           <div class="ed-row-body">
             <div class="ed-row-title">Fix a wrong entry</div>
-            <div class="ed-row-sub">The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run or anything older, tap the day in the calendar on Progress.</div>
+            <div class="ed-row-sub">The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run or an older workout, tap the day in the calendar on Progress. A wrong weigh-in has its × on Log → Body.</div>
             <div class="ed-row-sub mono" style="margin-top:5px;">"last session's bench was 175, not 185"</div>
           </div>
         </div>
@@ -29537,7 +29538,7 @@ _bootDone();
         <div class="ed-row">
           <div class="ed-row-body">
             <div class="ed-row-title">Back up now and then</div>
-            <div class="ed-row-sub">We have no copy of your data. The iPhone app backs itself up on every day you open it; in a browser, export a file now and then. A file restores on any device. Your API key is not in it.</div>
+            <div class="ed-row-sub">We have no copy of your data. With iCloud Drive on, the iPhone app keeps a copy there on every day you open it. Without it, or in a browser, export a file now and then and keep it on another device. A file restores anywhere. Your API key is not in it.</div>
             <div class="ed-row-sub mono" style="margin-top:5px;">Settings → Data → Export backup</div>
           </div>
         </div>
@@ -29553,7 +29554,7 @@ _bootDone();
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Apple Health, both directions</div><div class="ed-row-sub">Watch workouts — runs, rides, swims, pickleball, and more — land in your log with one tap, or by themselves as you open the app with auto-log on. Turn on saving and lifts you finish on the phone appear in Health as workouts.</div><div class="ed-row-sub mono" style="margin-top:5px;">Settings → Data → Apple Health</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Background sync</div><div class="ed-row-sub">With background sync on, iOS wakes the app when a workout reaches Health, so it is ready to log when you open it. If it was the run or activity planned for today, the widget already says done.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Training-day reminders</div><div class="ed-row-sub">An optional nudge on training days, timed about an hour before you usually train. With notifications allowed, rest alerts come through with the phone locked too.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Daily auto-backup</div><div class="ed-row-sub">On every day you open the app, a backup file goes to the Files app, and to iCloud Drive when that is on, so your training history survives a lost phone. In the iCloud copy your logs carry no heart rate or calories from Health.</div><div class="ed-row-sub mono" style="margin-top:5px;">Files → iCloud Drive → Supero</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Daily auto-backup</div><div class="ed-row-sub">On every day you open the app, a backup file goes to the Files app on this phone. With iCloud Drive on, a copy goes there too, and that one survives a lost phone. In the iCloud copy your logs carry no heart rate or calories from Health.</div><div class="ed-row-sub mono" style="margin-top:5px;">Files → iCloud Drive → Supero</div></div></div>
       </div>
     </div>
   </div>
@@ -29587,13 +29588,13 @@ _bootDone();
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">01</span><h2>On your device</h2></div>
-      <p class="ed-body">Every workout, run, weigh-in and chat is kept on your phone, in the app's own storage. Newer versions of the iPhone app keep a second, native copy of the same data beside it, for repairs. We have no server and never receive any of it.</p>
+      <p class="ed-body">Every workout, run, weigh-in and chat is kept on your phone, in the app's own storage. Newer versions of the iPhone app keep a second, native copy of the same data beside it, for repairs. With the Apple Watch app, your plan and the sets you log pass between phone and watch. We have no server and never receive any of it.</p>
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">02</span><h2>Backups</h2></div>
-      <p class="ed-body">On every day you open it, the iPhone app writes a backup to the Files app and, when iCloud Drive is on, to the Supero folder in your iCloud Drive: your logs, body weight, programmes, profile, first name, settings and the Coach chat. In the iCloud copy, heart rate and calories from Apple Health are left out of your logs. The chat goes as it is, so health figures mentioned in it go with it. Your API key is in neither file, and we can open neither.</p>
-      <p class="ed-body">If you back up the iPhone itself, the app's data is part of that backup, as it is for any app.</p>
-      <p class="ed-body">Uninstalling the app deletes everything it kept on the phone, the native copy included (in a browser, clearing its data does the same). Backup files in your iCloud Drive and workouts saved to Apple Health stay until you delete them.</p>
+      <p class="ed-body">On every day you open it, the iPhone app writes a backup to the Files app and, when iCloud Drive is on, to the Supero folder in your iCloud Drive: your logs, body weight, programmes, profile, first name, settings and the Coach chat. It keeps one for each day of the week, so something you delete can stay in an older one until that one is written over. A file you export yourself goes to the same two places and stays until you delete it. In the iCloud copy, heart rate and calories from Apple Health are left out of your logs. The chat goes as it is, so health figures mentioned in it go with it. Your API key is in none of these files, and we can open none of them.</p>
+      <p class="ed-body">If you back up the iPhone itself, the app's data is part of that backup, as it is for any app; this can include your API key.</p>
+      <p class="ed-body">Uninstalling the app deletes everything it kept on the phone, the native copy and the backup files under On My iPhone included (in a browser, clearing its data does the same). Files in your iCloud Drive and workouts saved to Apple Health stay until you delete them.</p>
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">03</span><h2>No accounts</h2></div>
@@ -29603,14 +29604,15 @@ _bootDone();
       <div class="ed-section-hd"><span class="ed-section-num">04</span><h2>The AI Coach</h2></div>
       <p class="ed-body">The Coach is off until you add your own Anthropic API key. The key is kept on this device and sent only to Anthropic. We never see it. With a key saved, your phone sends Anthropic, directly:</p>
       <p class="ed-body"><b>With each chat message:</b> the chat's recent messages and any photo you attach, your first name, profile, programme and goals, your last 10 workouts, 6 runs, 10 other activities and 4 weigh-ins, your records and working weights, and today's readiness with its sleep and heart figures if you turned that on.</p>
-      <p class="ed-body"><b>By itself:</b> a request for the note on Today, about once a day when you open Log, and one after a workout you finish on the phone. These carry your latest workouts, your profile and the readiness score.</p>
+      <p class="ed-body"><b>By itself:</b> a request for the note on Today, about once a day when you open the app and again when that day's plan or your logs have changed, and one after a workout you finish on the phone. These carry your latest workouts, your profile and the readiness score.</p>
+      <p class="ed-body"><b>When you ask for it:</b> an AI fill button sends the exercise name, or the text you typed about an activity. Saving a key sends a one-word test.</p>
       <p class="ed-body">Removing the key (Settings → AI Coach → Remove key) stops all of it. Anthropic handles these requests under its <a href="https://www.anthropic.com/legal/commercial-terms" target="_blank" style="color:var(--accent);">Commercial Terms</a>, and your account with them under its <a href="https://www.anthropic.com/legal/privacy" target="_blank" style="color:var(--accent);">Privacy Policy</a>.</p>
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">05</span><h2>Apple Health</h2></div>
       <p class="ed-body">Opt-in. Fitness Programmer reads your workouts — runs, rides, and sports like swimming, tennis or pickleball: date, distance, duration, calories and average heart rate — and keeps them with your other logs. After the first import it looks for new ones by itself when you open Run or an activity, or as you open the app with auto-log on. With Background Watch sync on, iOS may wake it briefly for a new workout. With the readiness score on, it also reads your sleep, HRV and resting heart rate. iOS asks for all of this in one prompt.</p>
       <p class="ed-body">Imported workouts are training data like any other: they are in your backups, and the Coach is sent the recent ones.</p>
-      <p class="ed-body">Two things can be saved to Health, both as workouts: lifts you finish on the phone, only if you turn on Save lifts to Apple Health, and workouts you do with the Apple Watch app, unless you turn Workout tracking off on the watch. Nothing else is written.</p>
+      <p class="ed-body">Two things can be saved to Health, both as workouts: lifts you finish on the phone (times only), if you turn on Save lifts to Apple Health, and workouts you do with the Apple Watch app, with the heart rate and energy the watch measured, unless you turn Workout tracking off on the watch. Nothing else is written.</p>
       <p class="ed-body">Revoke any time in iOS Settings → Privacy &amp; Security → Health → Fitness Programmer.</p>
     </div>
     <div class="ed-section">
@@ -29619,7 +29621,9 @@ _bootDone();
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">07</span><h2>Analytics</h2></div>
-      <p class="ed-body">None. No tracking SDK, no advertising network, no data broker. Fitness Programmer is not directed at children under 13 and we do not knowingly collect any information from children.</p>
+      <p class="ed-body">None. No tracking SDK, no advertising network, no data broker.</p>
+      <p class="ed-body">Apple may show us crash reports and usage totals if you share analytics with app developers in iOS. If you test the app through TestFlight, Apple shows us how often you open it, its crashes, your device model and iOS version, the feedback and screenshots you send, and your name and email if we invited you by email.</p>
+      <p class="ed-body">Fitness Programmer is not directed at children under 13 and we do not knowingly collect any information from children.</p>
     </div>
     <div class="ed-contact">
       <div class="ed-contact-hd">Contact</div>
