@@ -1,4 +1,4 @@
-// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R8, R10). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R8, R9, R10). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
@@ -8,6 +8,7 @@
 // - R6: with no programme: no week, no "of" beside the days, no week stepper.
 // - R7: the sentence about the programme knows its first week, its last, its end and one that has not started.
 // - R8: the calendar moves on with the month, unless the owner has paged to another.
+// - R9: the empty page promises what comes, and when; the empty Sports card names the button.
 // - R10: the 5k goal is a time; no goal set, none shown.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
@@ -222,6 +223,30 @@ serial('R8: a month the owner paged to stays', () => using({ now: at('2026-11-30
   eq(await app.month(), 'OCTOBER 2026', 'still October');
   await p.click('#screen button[aria-label="Next month"]'); await p.click('#screen button[aria-label="Next month"]');
   eq(await app.month(), 'DECEMBER 2026', 'and › goes on to December');
+}));
+
+// ── R9. The empty page ───────────────────────────────────────────────────────
+const promises = (p) => p.$$eval('#screen .kt-empty-contract', (a) => a.map((e) => [e.children[0].textContent, e.children[1].textContent]));
+serial('R9: the empty page promises what comes, and when', () => using({ seed: plan() }, async (app, p) => {
+  await app.tab('progress');
+  eq(await promises(p), [['AFTER SESSION 1', 'This week’s volume appears here, a bar for each week from your second'],
+    ['AFTER 3 SESSIONS OF A LIFT', 'Its estimated one-rep max'], ['AFTER YOUR FIRST PR', 'Records ledger, each one marked PR']], 'three promises');
+  // and they are kept: one session, then a second week, then a third session of the lift
+  const has = async () => { const t = await app.text(); return [(await app.band())[0][0], /2,960/.test((await app.band())[1][0]), /WEEKLY VOLUME/.test(t), /Estimated 1RM from/.test(t), /1 PR · latest Bench Press/.test(t)]; };
+  const log = (a) => p.evaluate((a) => { lsSet('kt_sessions', a); recomputePRs(); render(); }, a);
+  await log([sess(TUE)]);
+  eq(await has(), ['1', true, false, false, true], 'after session 1: the week\'s volume and the first record');
+  await log([sess(TUE), sess(wk(-1))]);
+  eq(await has(), ['2', true, true, false, true], 'in a second week: the bars');
+  await log([sess(TUE), sess(wk(-1)), sess(wk(-2))]);
+  eq(await has(), ['3', true, true, true, true], 'after three of the lift: its one-rep max');
+}));
+serial('R9: the empty Sports card names the button that is there', () => using({ seed: S5([MON]) }, async (app, p) => {
+  await app.tab('progress'); await app.seg('Sports');
+  assert((await app.text()).indexOf('Log rides, WODs, or matches with + on the Log tab') > 0, 'the card: ' + (await app.text()).match(/No activities yet.{0,120}/));
+  await app.tab('log');
+  eq(await p.$$eval('.log-subtab', (a) => a.map((e) => e.textContent).pop()), '+', 'the button');
+  eq(await p.$eval('.tab[data-tab="log"]', (e) => e.textContent.trim()), 'Log', 'the tab');
 }));
 
 // ── R10. The 5k goal ─────────────────────────────────────────────────────────
