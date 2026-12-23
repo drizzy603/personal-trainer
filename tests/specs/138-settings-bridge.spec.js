@@ -639,7 +639,7 @@ serial('the Native tab bar\'s page, and the Native Coach\'s: opening it reads th
   } finally { await app.close(); }
 });
 
-serial('the check of the switches, never answered: after 60 s its row on the page is free and says what it said, the toast once; a late answer goes to the iPhone by itself', async () => {
+serial('the check of the switches, never answered: its row on the page is busy for the same 60 s on screen as the check, the app away or not, then free and says what it said, the toast once; a late answer goes to the iPhone by itself', async () => {
   const app = await onSettings('everyday', { init: PAGE });
   try {
     await ev(app, async () => {
@@ -653,6 +653,10 @@ serial('the check of the switches, never answered: after 60 s its row on the pag
     const had = (await toasts()).length;
     assert((await ev(app, () => __say('settings.act', { id: 'bar.check' }))).ok, 'taken'); await app.page.clock.runFor(58000);
     assert(J(await row('bar.check')) === J([true, null, 'Checking…']) && (await toasts()).length === had, 'at 58 s: ' + J(await row('bar.check')));
+    await ev(app, () => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); }); await app.page.clock.runFor(120000);
+    await ev(app, () => { delete document.visibilityState; }); await app.page.clock.runFor(200);
+    const back = await ev(app, () => __say('settings.act', { id: 'bar.check' }));
+    assert(back.error === 'busy' && J(await row('bar.check')) === J([true, null, 'Checking…']) && (await toasts()).length === had, 'back after 2 minutes away: ' + J([back, await row('bar.check')]));
     await app.page.clock.runFor(4000);
     assert(J(await row('bar.check')) === J([false, null, 'Not checked yet']) && J((await toasts()).slice(had)) === J(['Couldn’t check the switches — try again']), 'at 62 s: ' + J([await row('bar.check'), await toasts()]));
     await ev(app, () => __late()); await app.page.clock.runFor(200);
