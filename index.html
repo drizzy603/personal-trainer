@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-38"/>
+<meta name="build" content="20261223-39"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4304,11 +4304,8 @@ function _progressHeroVariants(){
   var runs = getRuns();
   var bws = getBodyWeights();
   var prs = getPRs();
-  var totalWks = getTotalWeeks();
-  var wd = getWkData();
-  var bName = wd && wd.bName ? wd.bName : '';
+  var block = _blockFact();
   var streak = _streakFact();
-  var pct = totalWks>0 ? Math.round((currentWeek/totalWks)*100) : 0;
   var thisWeek = sessions.filter(_inThisCalWeek).length + runs.filter(_inThisCalWeek).length;
   var firstName = getUserFirstName();
   var who = firstName || '';
@@ -4335,17 +4332,7 @@ function _progressHeroVariants(){
   }
 
   // 3. Block / programme progress.
-  if(bName && totalWks > 1){
-    var bBody = pct < 50 ? 'Plenty of programme left to write.'
-      : pct < 80 ? 'Back half. Push.'
-      : 'Final stretch — make it count.';
-    out.push({key:'block',
-      greeting:'Mid-block.',
-      line1:'Week '+currentWeek,
-      line2:'of '+bName.toLowerCase()+'.',
-      line2Class:'accent',
-      body:pct+'% through the programme. '+bBody});
-  }
+  if(block && block.name && block.total > 1) out.push(Object.assign({key:'block', line2Class:'accent'}, _blockWords(block)));
 
   // 4. Bodyweight trend (only if there are 2+ weigh-ins).
   if(bws.length >= 2){
@@ -4400,6 +4387,25 @@ function _progressHeroVariants(){
   }
 
   return out;
+}
+// Where the programme stands: {name: this week's block, week, total, at: 'before' | 'first' | 'mid' | 'last' | 'ended',
+// day: the day it starts, ends or ended (none in between)}. null with no programme.
+function _blockFact(){
+  if(!hasCustomRoutine()) return null;
+  var wd=getWkData(), total=getTotalWeeks(), ri=_roundInfo(), f={name:(wd && wd.bName) ? String(wd.bName) : '', week:currentWeek, total:total, at:'mid', day:''};
+  if(!_programmeStarted()){ f.at='before'; f.day=_weekAnchor(); }
+  else if(ri){ f.at=ri.ended ? 'ended' : 'last'; f.day=ri.endISO; }
+  else if(currentWeek===1) f.at='first';
+  return f;
+}
+function _blockWords(f){
+  var pct=Math.round(f.week/f.total*100), w={line1:'Week '+f.week, line2:'of '+f.total+'.'};
+  if(f.at==='before'){ w.greeting='Not started yet.'; w.body='It starts '+_nrDay(f.day)+'. Nothing is due before then.'; }
+  else if(f.at==='first'){ w.greeting='First week.'; w.body=f.total===2 ? 'One more week after this one.' : 'Plenty of programme left to write.'; }
+  else if(f.at==='last'){ w.greeting='Last week.'; w.body='It ends '+_nrDay(f.day)+'. Final stretch — make it count.'; }
+  else if(f.at==='ended'){ w.greeting='Programme done.'; w.body='It ended '+_nrDay(f.day)+'. Week '+f.total+' repeats until your next '+_plural(f.total,'week')+' start.'; }
+  else { w.greeting='Mid-programme.'; w.body=pct+'% through the programme. '+(f.week*2<=f.total ? 'Plenty of programme left to write.' : pct<80 ? 'Back half. Push.' : 'Final stretch — make it count.'); }
+  return w;
 }
 function getProgressHero(){
   var variants = _progressHeroVariants();

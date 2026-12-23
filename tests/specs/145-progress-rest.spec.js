@@ -1,10 +1,11 @@
-// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R10). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R7, R10). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
 // - R4: the sentence about body weight rounds as body weight.
 // - R5: the streak's sentence counts training days under a programme, days in a row without one, and promises a day
 //   only when that day is a training day.
+// - R7: the sentence about the programme knows its first week, its last, its end and one that has not started.
 // - R10: the 5k goal is a time; no goal set, none shown.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
@@ -166,6 +167,20 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
   edit: (r) => { r.weeks[0].weekPlan = ['Rest', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest']; }, seed: { kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: 1, afterEnd: true }) } }) }, async (app) => {
   eq(await body(app), ['3', 'Logged today. Nothing is due tomorrow.'], 'round 2 starts tomorrow with a rest day');
 }));
+
+// ── R7. The programme's own sentence ─────────────────────────────────────────
+const block = (name, o, want) => serial('R7: ' + name, () => using({ hero: 'block', now: o.now, seed: S5([o.log || MON], o) }, async (app) => {
+  await app.tab('progress');
+  eq(await app.hero(), want, name);
+}));
+block('its first week', { week: 1 }, ['First week.', 'Week 1', 'of 12.', 'Plenty of programme left to write.']);
+block('the first week of two', { week: 1, edit: (r) => { r.weeks.length = 2; } }, ['First week.', 'Week 1', 'of 2.', 'One more week after this one.']);
+block('a week of its first half', { week: 6 }, ['Mid-programme.', 'Week 6', 'of 12.', '50% through the programme. Plenty of programme left to write.']);
+block('a week of its second half', { week: 9 }, ['Mid-programme.', 'Week 9', 'of 12.', '75% through the programme. Back half. Push.']);
+block('its last weeks', { week: 11 }, ['Mid-programme.', 'Week 11', 'of 12.', '92% through the programme. Final stretch — make it count.']);
+block('its last week', { week: 12, seed: { kt_final_since: MON } }, ['Last week.', 'Week 12', 'of 12.', 'It ends Sun, Dec 20. Final stretch — make it count.']);
+block('once it is over', { week: 12, seed: { kt_final_since: wk(-1) } }, ['Programme done.', 'Week 12', 'of 12.', 'It ended Sun, Dec 13. Week 12 repeats until your next 12 weeks start.']);
+block('before it starts', { week: 1, monday: wk(1) }, ['Not started yet.', 'Week 1', 'of 12.', 'It starts Mon, Dec 21. Nothing is due before then.']);
 
 // ── R10. The 5k goal ─────────────────────────────────────────────────────────
 serial('R10: the 5k goal is a time, and shows none that was not set', () => using({ seed: plan({ seed: store({ kt_runs: [jog(TUE, 5, '26:00'), jog(MON, 5, '30:00')], kt_5k_goal: 'null' }) }) }, async (app, p) => {
