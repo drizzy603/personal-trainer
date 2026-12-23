@@ -18,7 +18,8 @@ run('week stats are honest; wrapped block renders and dismisses', async () => {
           exercises: [{ name: 'Bench Press', sets: 5, reps: [10, 10, 10, 10, 10], weight: 200, isMain: true }], prs: [] },
       ]);
       const st1 = _weekStats();
-      const honest = st1.count === 1 && st1.prs === 1 && st1.dayVol[dow] > 0 && st1.heaviest === false;
+      // 100 after last week's 200 is no record, whatever the workout was stamped with (_recordsIn).
+      const honest = st1.count === 1 && st1.prs === 0 && st1.dayVol[dow] > 0 && st1.heaviest === false;
       // Make the prior week lighter — now this one is genuinely heaviest.
       // (A first-ever week with NO prior weeks earns nothing by default.)
       lsSet('kt_sessions', [
@@ -28,7 +29,7 @@ run('week stats are honest; wrapped block renders and dismisses', async () => {
           exercises: [{ name: 'Bench Press', sets: 1, reps: [8], weight: 50, isMain: true }], prs: [] },
       ]);
       const st2 = _weekStats();
-      const earned = st2.heaviest === true && st2.volume === 2400;
+      const earned = st2.heaviest === true && st2.volume === 2400 && st2.prs === 1;
       // No prior week at all → the claim is never asserted.
       lsSet('kt_sessions', [{ id: 1, date: todayISO(), type: 'Push', week: 1,
         exercises: [{ name: 'Bench Press', sets: 3, reps: [8, 8, 8], weight: 100, isMain: true }], prs: [] }]);

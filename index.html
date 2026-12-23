@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-21"/>
+<meta name="build" content="20261223-22"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4681,7 +4681,7 @@ function _prMerge(o, t){
   return {w:Math.max(o.w, t.w), r:_prSameLoad(o.w, t.w) ? Math.max(o.r, t.r) : (t.w>o.w ? t.r : o.r)};
 }
 var _prLedgerMemo=null, _prLedgerV=-1, _prLedgerU='';
-// {chains:{'k:'+name:[entry oldest→newest]}, names:[first-seen order], latest:entry|null}
+// {chains:{'k:'+name:[entry oldest→newest]}, names:[first-seen order], latest:entry|null, byLog:{date+' '+id:[entry]}}
 // entry = {name, w (lb), r, date, id, type, label}. Treat as read-only.
 // Keyed on the weight unit too: in kg a record must read heavier (_prBeats).
 function _prLedger(){
@@ -4692,7 +4692,7 @@ function _prLedger(){
     // Same day: by start time (a wrist session drained after a phone one can have started first).
     return (a&&b) ? _cmpT(a)-_cmpT(b) : 0;
   });
-  var chains={}, names=[], latest=null;
+  var chains={}, names=[], latest=null, byLog={};
   asc.forEach(function(s){
     if(!s || !Array.isArray(s.exercises)) return;
     // One top per name per session: a lift logged twice in one session is one entry.
@@ -4712,15 +4712,30 @@ function _prLedger(){
       if(last && !_prBeats(t.w, last.w)) return;
       var e={name:n, w:t.w, r:t.r, date:String(s.date||''), id:s.id, type:String(s.type||''), label:String(s.label||'')};
       c.push(e);
+      var k=e.date+' '+e.id; (byLog[k]=byLog[k]||[]).push(e);
       if(!first) first=e;
     });
     if(first) latest=first;
   });
-  _prLedgerMemo={chains:chains, names:names, latest:latest};
+  _prLedgerMemo={chains:chains, names:names, latest:latest, byLog:byLog};
   _prLedgerV=_logsVersion; _prLedgerU=_uW();
   return _prLedgerMemo;
 }
 function _prChain(name){ return _prLedger().chains['k:'+String(name==null?'':name)]||null; }
+// The records a logged workout set, in its own order, and those of the days from..to (ISO, both in), the newest workout
+// first. The one count of records in a stretch of time: it follows an edit, a delete and a move, where session.prs is
+// what the finish said that day (the COMPLETE sheet, the share card, Today's finished workout and Compare read that).
+function _recordsOf(s){ return (s && _prLedger().byLog[String(s.date||'')+' '+s.id])||[]; }
+function _recordsIn(from, to){
+  var out=[], seen={};
+  getSessions().forEach(function(s){
+    var d=String((s && s.date)||'').slice(0,10), k=d+' '+(s && s.id);
+    if(!d || d<from || d>to || seen[k]) return;
+    seen[k]=1; out=out.concat(_recordsOf(s));
+  });
+  return out;
+}
+function _recordTxt(e){ return e.name+' '+fmtW(e.w); }
 function _prHead(name){ var c=_prChain(name); return c?c[c.length-1]:null; }
 // A FRESH {name: lb} of the current records: callers mutate getPRs() results.
 function _prHeads(){
@@ -8366,8 +8381,7 @@ function openLocalWeekReview(){
   var lw=_lastWeekReview(), sessions=lw.sessions, runs=lw.runs, sports=lw.sports, planned=lw.planned;
   var doneN=sessions.length+runs.length+sports.length;
   var vol=0; sessions.forEach(function(s){ vol+=calcVolume(s.exercises||[]); });
-  var _prBook=getPRs(), prs=[];
-  sessions.forEach(function(s){ (s.prs||[]).forEach(function(p){ if(typeof p==='string') prs.push(p+(_prBook[p]?' '+fmtW(_prBook[p]):'')); }); });
+  var prs=_recordsIn(lw.mon, addDays(lw.mon,6)).map(_recordTxt);
   var pl=_plateauLifts().slice(0,2), pg=_progressionLifts();
   var verdict = planned>0 && doneN>=planned ? 'Every planned day done. Keep the loads honest and let the programme add weight.'
     : doneN>=Math.max(1,planned-1) ? 'One short of the plan. Pick up where the week left off — no doubling up.'
@@ -8431,10 +8445,9 @@ function _monthStats(mk){
   var sessions=getSessions().filter(function(x){ return x.date && x.date.slice(0,7)===mk; });
   var runs=getRuns().filter(function(x){ return x.date && x.date.slice(0,7)===mk; });
   var sports=getSportLogs().filter(function(x){ return x.date && x.date.slice(0,7)===mk; });
-  var vol=0, prs=0, topLift=null;
+  var vol=0, topLift=null;
   sessions.forEach(function(sess){
     vol+=calcVolume(sess.exercises||[]);
-    prs+=(sess.prs||[]).length;
     (sess.exercises||[]).forEach(function(ex){
       var w=parseFloat(ex.weight)||0;
       if(w>0 && (!topLift || w>topLift.weight)) topLift={name:ex.name, weight:w};
@@ -8446,7 +8459,7 @@ function _monthStats(mk){
   // read a 3.14 mi month (5.05 km) as 3.2 mi.
   return { sessions:sessions.length, runs:runs.length, sports:sports.length,
     total:sessions.length+runs.length+sports.length,
-    volume:vol, prs:prs, topLift:topLift, km:km };
+    volume:vol, prs:_recordsIn(mk+'-01', mk+'-31').length, topLift:topLift, km:km };
 }
 function _wrapMonthKey(){
   var now=new Date();
@@ -8478,7 +8491,7 @@ function _wrapDue(){
 function _weekStats(monKey, weekNo){
   var mon=monKey||_mostRecentMonday();
   var wkNo=weekNo||currentWeek;
-  var count=0, volume=0, prs=0, dayVol=[0,0,0,0,0,0,0];
+  var count=0, volume=0, dayVol=[0,0,0,0,0,0,0];
   var byWeek={};
   getSessions().forEach(function(s){
     if(!s.date) return;
@@ -8489,7 +8502,7 @@ function _weekStats(monKey, weekNo){
     var v=calcVolume(s.exercises||[]);
     byWeek[wk]=(byWeek[wk]||0)+v;
     if(wk!==mon) return;
-    count++; volume+=v; prs+=(s.prs||[]).length;
+    count++; volume+=v;
     dayVol[dow]+=v;
   });
   // "Heaviest week yet" needs at least one prior week to beat — a first-ever
@@ -8505,7 +8518,7 @@ function _weekStats(monKey, weekNo){
   if(getCustomRoutine()){
     getWeekPlanForWeek(wkNo).forEach(function(p){ if(p.isLift && !_liftDayEmpty(p.type, wkNo)) planned++; });   // an empty day is not a planned session
   }
-  return {count:count, volume:Math.round(volume), prs:prs, dayVol:dayVol,
+  return {count:count, volume:Math.round(volume), prs:_recordsIn(mon, addDays(mon,6)).length, dayVol:dayVol,
     heaviest:heaviest, planned:planned, monday:mon, weekNo:wkNo};
 }
 function _loggedOn(dateStr){
@@ -17047,7 +17060,7 @@ function renderWeekRecap(sessions,runs){
   // Rounded once, after dDisp, as the Activity card (_monthStats): rounding to 0.1 km first
   // read a 5.05 km week (3.14 mi) as 3.2 mi beside the card's 3.1.
   var dShow=Math.round(dDisp(km)*10)/10;
-  var prCount=0; wkS.forEach(function(s){prCount+=(s.prs||[]).length;});
+  var prCount=_recordsIn(mon, today).length;
   var ps='background:color-mix(in srgb,var(--text) 7%,transparent);border:1px solid var(--border);border-radius:10px;padding:8px 12px;text-align:center;flex:1;min-width:0;';
   function pill(v,l,color){
     return '<div style="'+ps+(color?'border-color:rgba(255,230,0,.35);':'')+'">'+
@@ -17255,13 +17268,7 @@ function _lastWeekReview(){
 function _buildWeekReviewMsg(){
   var lw=_lastWeekReview(), sessions=lw.sessions, runs=lw.runs, sports=lw.sports, planned=lw.planned;
   var vol=0; sessions.forEach(function(s){ vol+=calcVolume(s.exercises||[]); });
-  var _prBook=getPRs();
-  var prs=[]; sessions.forEach(function(s){ (s.prs||[]).forEach(function(p){
-    // Session prs are exercise-name strings (checkAndUpdatePRs); tolerate the
-    // object shape too rather than sending 'undefined undefined×undefined'.
-    if(typeof p==='string') prs.push(p+(_prBook[p]?' '+fmtW(_prBook[p]):''));
-    else if(p&&p.ex) prs.push(p.ex+' '+(p.weight?fmtW(p.weight):'')+(p.reps?'×'+p.reps:''));
-  }); });
+  var prs=_recordsIn(lw.mon, addDays(lw.mon,6)).map(_recordTxt);
   var lines=['Review my last week (week '+lw.wk+', Monday to Sunday) and adjust what comes next if needed.',
     'Done: '+sessions.length+' lifts'+(sessions.length?' ('+sessions.map(function(s){ return s.type; }).join(', ')+')':'')+
     (runs.length?', '+runs.length+' run'+(runs.length>1?'s':''):'')+
@@ -17754,7 +17761,7 @@ function renderProgress() {
 
   // One chart — weekly training volume in the shared bar grammar: neutral
   // fills, current week lime with its value, PR weeks gold-dotted.
-  var _volBuckets={}, _prWeeks={};
+  var _volBuckets={};
   sessions.forEach(function(s){
     if(!s.date) return;
     var v=calcVolume(s.exercises||[]);
@@ -17764,7 +17771,6 @@ function renderProgress() {
     var smon=new Date(sd); smon.setDate(sd.getDate()-sdow);
     var wk=_ymdLocal(smon);
     _volBuckets[wk]=(_volBuckets[wk]||0)+v;
-    if((s.prs||[]).length) _prWeeks[wk]=1;
   });
   // Calendar-anchored window: the last 8 Mondays ending this week, zero-
   // filled. Bucketing only weeks WITH volume made a month off vanish and let
@@ -17776,6 +17782,11 @@ function renderProgress() {
     for(var i=7;i>=0;i--){ var m=new Date(d); m.setDate(d.getDate()-7*i); _volWeeks.push(_ymdLocal(m)); }
   })();
   var _dataWeeks=_volWeeks.filter(function(w){ return _volBuckets[w]>0; });
+  // The weeks that wear a record's dot; this week's bar wears its figure instead.
+  var _prWeeks={};
+  _recordsIn(_volWeeks[0], addDays(_curWkKey,6)).forEach(function(e){
+    var w=_mondayKeyOf(e.date); if(w!==_curWkKey || !(_volBuckets[w]>0)) _prWeeks[w]=1;
+  });
   var weeklyVolCard='';
   if(Object.keys(_volBuckets).length>=2 && _dataWeeks.length>=1){
     var _volMax=0; _volWeeks.forEach(function(w){ if((_volBuckets[w]||0)>_volMax) _volMax=_volBuckets[w]; });
@@ -18217,7 +18228,7 @@ function _calDayHTML(d){
   L.s.forEach(function(x){
     var d0=SESS[x.type]||{}, color=d0.color||'var(--accent)';
     var label=String(x.label||_dayLabel(x.type)||x.type||'Workout');
-    var exs=x.exercises||[], prs=x.prs||[];
+    var exs=x.exercises||[], prs=_recordsOf(x).map(function(e){ return e.name; });
     var vol=Math.round(wDisp(calcVolume(exs))), dur=_cmpDurMs(x), watch=!!(x.wristStartedAt||x.note==='From Apple Watch');
     var sub=[_plural(exs.length,'lift'), vol>0?vol.toLocaleString()+' '+_uW():'', dur?Math.round(dur/60000)+' min':'', watch?'Apple Watch':''].filter(Boolean).join(' · ');
     html+='<div class="kt-cd-item">'+
