@@ -117,6 +117,8 @@ public final class SettingsStore: ObservableObject {
     /// The text handed over last while its field kept the keys (the app went away): refused, it is not sent again.
     private var handed: [String: String] = [:]
     private(set) var editing: String?
+    /// Where the field being typed in went as it took the keys, until they are up.
+    private var raised: Place?
     /// A page that left the model while it was open, as it last was: it is drawn so until it has slid away.
     private var gonePages: [String: SettingsModel.Page] = [:]
     /// The last place followed, by document.
@@ -226,6 +228,7 @@ public final class SettingsStore: ObservableObject {
         bases = [:]
         handed = [:]
         editing = nil
+        raised = nil
         gonePages = [:]
         picking = nil
         place = nil
@@ -540,6 +543,26 @@ public final class SettingsStore: ObservableObject {
         editing = id
         handed[id] = nil
         bases[id] = model?.row(id).map(text) ?? ""
+        raised = placeOverKeys(id)
+        if let raised { place = raised }
+    }
+
+    /// Where a field with a row under it goes as it takes the keys: up under the title, its group's heading with it. The
+    /// system brings the field alone above the keys, and a day's suggestion (`Use ...`) stood behind them.
+    private func placeOverKeys(_ id: String) -> Place? {
+        guard let s = shown.first(where: { $0.rows.contains { $0.id == id } }), s.rows.last?.id != id else { return nil }
+        seq += 1
+        return Place(seq: seq, page: path.last, at: s.head != nil && s.rows.first?.id == id ? s.id : id, animated: true)
+    }
+
+    /// The keyboard is up. Asked before it was, a short page ended before its field was as high as it goes with the keys'
+    /// room under it: it is asked once more.
+    func keysAreUp() {
+        guard let p = raised else { return }
+        raised = nil
+        guard editing != nil, p.page == path.last else { return }
+        seq += 1
+        place = Place(seq: seq, page: p.page, at: p.at, animated: true)
     }
 
     /// What the field holds now.
@@ -551,7 +574,10 @@ public final class SettingsStore: ObservableObject {
     /// The field was left: it shows what its row shows again, whatever it was left with (words the page did not take, a
     /// name whose suggestion was taken meanwhile).
     func ended(_ id: String) {
-        if editing == id { editing = nil }
+        if editing == id {
+            editing = nil
+            raised = nil
+        }
         saveText(id)
         // a text still out has its answer first (`answered`)
         if drafts[id] == nil { handed[id] = nil }

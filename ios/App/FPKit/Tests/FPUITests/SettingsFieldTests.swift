@@ -40,6 +40,42 @@ final class SettingsFieldTests: XCTestCase {
         withExtendedLifetime(delegate) {}
     }
 
+    /// A day's page with the keys on its name: the system brings the field alone above them, and the suggestion under it
+    /// ("Use ...") stood behind them. Sent where the field asks, the group's heading, the field and the suggestion stand
+    /// between the title and the keys, on the smallest and the usual screens, at the usual and the largest text. (The
+    /// keys' room is given by hand: a test host has no keyboard, and none of its animated scrolls move.)
+    func testASuggestionUnderAFieldStandsAboveTheKeys() throws {
+        FPFonts.register()
+        for (size, keys) in [(CGSize(width: 402, height: 874), CGFloat(328)), (CGSize(width: 375, height: 667), 260), (CGSize(width: 320, height: 568), 253)] {
+            for text in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let what = "\(Int(size.width)) \(text.rawValue)"
+                let r = SettingsViewTests.Rig(SettingsFixtures.State(), size: size)
+                defer { r.close() }
+                r.nav.traitOverrides.preferredContentSizeCategory = text
+                r.push { $0.route = ["path": ["schedule", "day.mon"], "n": 1] }
+                r.wait("\(what): the day") { r.stack.last == "day.mon" && r.find(UITextField.self).count == 1 }
+                let field = try XCTUnwrap(r.find(UITextField.self).first)
+                func bottom() -> CGFloat { field.convert(field.bounds, to: nil).maxY + field.bounds.height }   // the suggestion's: a row as tall as the field
+                XCTAssertGreaterThan(bottom(), size.height - keys, "\(what): further down at first")
+                field.delegate?.textFieldDidBeginEditing?(field)
+                let first = try XCTUnwrap(r.store.place, "\(what): the field asks for its place")
+                r.wait("\(what): scrolled there") { r.store.place == nil }
+                r.nav.additionalSafeAreaInsets.bottom = keys - (r.window.safeAreaInsets.bottom)
+                r.settle()
+                NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil)
+                let asked = try XCTUnwrap(r.store.place, "\(what): and again once they are up")
+                XCTAssertNotEqual(asked.seq, first.seq)
+                r.wait("\(what): scrolled again") { r.store.place == nil }
+                r.push { $0.route = ["path": ["schedule", "day.mon"], "at": asked.at ?? "", "n": 2] }
+                r.wait("\(what): sent there") { r.store.place == nil }
+                r.settle(15)
+                XCTAssertLessThanOrEqual(bottom(), size.height - keys, "\(what): above the keys")
+                let title = r.nav.navigationBar.convert(r.nav.navigationBar.bounds, to: nil).maxY
+                XCTAssertGreaterThan(field.convert(field.bounds, to: nil).minY, title + 20, "\(what): its heading in sight")
+            }
+        }
+    }
+
     private func field(_ text: String) -> (SettingsTextField, SettingsTextRowField.Coordinator) {
         let look = SettingsFieldLook(font: .systemFont(ofSize: 17), color: .black, placeholderColor: .gray, tint: .blue, inset: 16)
         let c = SettingsTextRowField.Coordinator(parent: SettingsTextRowField(text: text, placeholder: "Push", label: "Name this day", max: 24, enabled: true,

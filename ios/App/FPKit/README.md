@@ -764,6 +764,9 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
   `keyField`), inside `press` and in the `settings.setKey` intent. The key, a typed text and an import's words are in no
   event, outcome, toast or `describe()`: keep it so for whatever is added there. Its row goes up under the title as the
   field takes the keys (`keyEntered`): the system brings the field alone above the keyboard, and Save Key stood behind it.
+- *A row under a text field* (a day's `Use ...`, the only one the page sends) stood behind the keyboard the same way: such
+  a field's group goes up under the title as the field takes the keys (`began`), and once more when the keyboard is up
+  (`keysAreUp`), since a day's page ends too soon to go that far before. A field with nothing under it stays put.
 
 **The slot and what is on screen.** `RootTabController.Rules` works everything out from five facts (the tab selected, the
 Coach tab's mode, the Settings tab's mode, whether a page sheet is open, whether the root fell back): whether a native

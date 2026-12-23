@@ -587,6 +587,42 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(stage.titles, 1)
     }
 
+    /// A name's field with a row under it goes up, its group's heading with it, as it takes the keys, and once more when
+    /// they are up (before, the page may end too soon to go that far). A field with nothing under it stays where it is.
+    func testAFieldWithARowUnderItGoesUpWhenItTakesTheKeys() {
+        let s = store()
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.mon", value: nil)
+        s.began("day.mon.name.push")
+        let first = s.place
+        XCTAssertEqual(first?.page, "day.mon")
+        XCTAssertEqual(first?.at, "day.mon.name")
+        XCTAssertEqual(first?.animated, true)
+        if let first { s.placed(first) }
+        s.keysAreUp()
+        XCTAssertEqual(s.place?.at, "day.mon.name")
+        XCTAssertNotEqual(s.place?.seq, first?.seq)
+        if let p = s.place { s.placed(p) }
+        s.keysAreUp()
+        XCTAssertNil(s.place, "another keyboard while it is typed in moves nothing")
+        s.ended("day.mon.name.push")
+        s.began("day.mon.name.push")
+        if let p = s.place { s.placed(p) }
+        s.ended("day.mon.name.push")
+        s.keysAreUp()
+        XCTAssertNil(s.place, "left before they were up")
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.without = ["day.mon.autoname.push"] })
+        s.began("day.mon.name.push")
+        s.keysAreUp()
+        XCTAssertNil(s.place, "nothing under it")
+        s.ended("day.mon.name.push")
+        s.stackIs([])
+        s.press("name", value: nil)
+        s.began("name.first")
+        s.keysAreUp()
+        XCTAssertNil(s.place, "nor under the name's")
+    }
+
     /// Two rows tapped almost at once opened one of the page's sheets on top of the other.
     func testOneOfThePagesScreensOpensAtATime() {
         let s = store()

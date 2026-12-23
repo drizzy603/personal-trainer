@@ -49,6 +49,7 @@ public final class SettingsNavigationController: UINavigationController, UINavig
         super.viewDidLoad()
         navigationBar.prefersLargeTitles = false
         dress()
+        NotificationCenter.default.addObserver(self, selector: #selector(keysAreUp), name: UIResponder.keyboardDidShowNotification, object: nil)
     }
 
     public override func viewDidLayoutSubviews() {
@@ -152,6 +153,8 @@ public final class SettingsNavigationController: UINavigationController, UINavig
     }
 
     func endEditing() { viewIfLoaded?.endEditing(true) }
+
+    @objc private func keysAreUp() { store.keysAreUp() }
 
     func readTitle() {
         if let screen = screens.last, screen !== list { focusScreen(screen.titleLabel) }
