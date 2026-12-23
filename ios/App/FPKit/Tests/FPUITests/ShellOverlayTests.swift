@@ -225,8 +225,9 @@ final class ShellOverlayTests: XCTestCase {
         let pill = try await elements(1, "the toast alone")
         let alone = try XCTUnwrap(pill.first).frame
         XCTAssertFalse(taken(alone))
-        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.6, "which has not moved")
-        XCTAssertEqual(window.frame.minX + alone.minX, held.minX, accuracy: 0.6)
+        // its own window is whole points high: on a 3x screen the words stand a pixel higher in it, and the frame, rounded, two
+        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.7, "which has not moved")
+        XCTAssertEqual(window.frame.minX + alone.minX, held.minX, accuracy: 0.7)
         overlay.show(toast: nil)
         XCTAssertNil(overlay.windowView)
         overlay.show(confirm: ask())
