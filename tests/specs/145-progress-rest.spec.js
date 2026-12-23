@@ -1,7 +1,8 @@
-// 145: the Progress tab says what is so (rows R1, R2, R10). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R10). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
+// - R4: the sentence about body weight rounds as body weight.
 // - R10: the 5k goal is a time; no goal set, none shown.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
@@ -117,6 +118,14 @@ serial('R2: the distance of all time says so; this week\'s follows it', () => us
   eq((await app.band())[1], ['13km', 'all-time · 5 km this wk'], 'the middle figure');
   await app.day(TUE); await p.click('#cdBody button:text-is("Delete")');
   eq((await app.band())[1], ['8km', 'all-time'], 'with no run this week');
+}));
+
+// ── R4. Body weight ──────────────────────────────────────────────────────────
+serial('R4: the sentence about body weight keeps its tenth', () => using({ hero: 'bw', seed: plan({ seed: store({ kt_unit_w: 'kg', kt_bw: [{ date: TUE, weight: 177 }, { date: add(MON, -20), weight: 178.6 }] }), }) }, async (app) => {
+  await app.page.evaluate((s) => { lsSet('kt_sessions', [s]); }, sess(MON));
+  await app.tab('progress');
+  eq((await app.hero()).slice(0, 3), ['Body weight.', '80.3 kg', '↓ −0.7\u00a0kg total.'], 'the sentence');
+  assert(/^Body Weight80\.3kg/.test(await app.card('Body Weight')), 'as its card: ' + await app.card('Body Weight'));
 }));
 
 // ── R10. The 5k goal ─────────────────────────────────────────────────────────

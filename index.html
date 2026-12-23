@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-36"/>
+<meta name="build" content="20261223-37"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4361,8 +4361,9 @@ function _progressHeroVariants(){
   if(bws.length >= 2){
     var first = parseFloat(bws[bws.length-1].weight);
     var latest = parseFloat(bws[0].weight);
-    var diff = +(latest - first).toFixed(1);
-    if(!isNaN(diff)){
+    // As body weight reads everywhere (a tenth, in either unit), the change between the two as shown.
+    var diff = Math.round((wDispBW(latest) - wDispBW(first))*10)/10;
+    if(!isNaN(first) && !isNaN(latest)){
       var dir = diff > 0 ? '↑ +' : diff < 0 ? '↓ −' : '→ ';
       var bwBody = diff > 0
         ? 'Up since you started tracking. Keep eating with intent.'
@@ -4371,8 +4372,8 @@ function _progressHeroVariants(){
           : 'Holding. Predictable is good.';
       out.push({key:'bw',
         greeting:'Body weight.',
-        line1:fmtW(latest),
-        line2:dir+wDisp(Math.abs(diff))+'\u00a0'+_uW()+' total.',   // the number and its unit stay on one line
+        line1:fmtBW(latest),
+        line2:dir+Math.abs(diff)+'\u00a0'+_uW()+' total.',   // the number and its unit stay on one line
         line2Class:'accent', body:bwBody});
     }
   }
