@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-1"/>
+<meta name="build" content="20261223-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -7377,7 +7377,7 @@ function coachCardAction(label){
 // Local-only fallback that never blocks the screen.
 function fallbackCoachCard(activity){
   // Under a hero that says the run or activity is done, no advice for doing it.
-  if(_todaysLog(activity)) return {message: (activity.type==='run' ? 'Your run' : activity.dayName)+' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.',
+  if(_todaysLog(activity)) return {done:1, message: (activity.type==='run' ? 'Your run' : activity.dayName)+' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.',
     actions: [{label:'Got it', primary:true}]};
   if(activity.type === 'lift' && !(activity.exercises||[]).length && _liftDayEmpty(activity.dayName)){
     return {message: _dayLabel(activity.dayName)+' has no exercises in your programme yet. Build it from your library in a tap, or train something else today.',
@@ -8806,6 +8806,7 @@ function renderCoachCard(activity){
   // fetched on a cold boot — every user saw the canned sentence.
   var card = coachCard;
   if(card && !getApiKey() && _todaysLog(activity)) card = null;   // written while the run or activity was still to do; back once its log is gone
+  if(card && card.done && !_todaysLog(activity)) card = null;   // the other way round: said while the log was there (deleted or moved since, or a new day)
   if(!card){
     if(coachCardLoading){
       return '<div class="kt-coach-card" style="opacity:.5;"><div class="kt-coach-head">'+

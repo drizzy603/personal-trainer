@@ -372,6 +372,31 @@ serial('4: the keyless card gives no advice for a run or activity already done, 
   });
 });
 
+// Opened with the log already there, the card kept "done for today" after the log was gone, under a headline asking for the run.
+const noteOf = (app) => app.page.$eval('.kt-coach-msg', (e) => e.textContent);
+const EASY = 'Easy aerobic only today. Cap HR at 145 bpm \u2014 if your nose can\'t breathe through it, slow down.', DONE = (who) => who + ' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.';
+const RAN = { id: 1700000000001, date: day(0), distance: 5, time: '29:40', type: 'easy' };
+for (const [how, seed] of [['no key', {}], ['a key, offline', { kt_apikey: 'sk-ant-test' }]]) serial('4: opened with the run already logged, then the run deleted: the card gives the day\u2019s advice again (' + how + ')', () => using({ seed: plan('Run', { run: { km: 5, type: 'easy', hr: 145 }, seed: Object.assign({ kt_runs: J([RAN]) }, seed) }) }, async (app, p) => {
+  eq([(await app.hero())[1], await noteOf(app)], ['done.', DONE('Your run')], 'opened');
+  await app.tab('progress'); await p.click('.cal-day.today'); await p.click('#calDayOverlay .kt-cd-btn.danger'); await app.tab('log');
+  eq([(await app.hero())[1], await noteOf(app)], ['today.', EASY], 'deleted: Workout');
+  await app.sub('Run'); eq(await noteOf(app), EASY, 'deleted: Run');
+  await p.click('#toast .kt-toast-undo'); eq([(await app.hero())[1], await noteOf(app)], ['done.', DONE('Your run')], 'put back');
+}));
+serial('4: opened with the activity already logged, then moved to yesterday: the day\u2019s advice', () => using({ seed: plan('Cycling', { seed: { kt_sports: J([{ id: 1700000000001, date: day(0), type: 'Cycling', duration: 45, data: {}, notes: '' }]) } }) }, async (app, p) => {
+  eq(await noteOf(app), DONE('Cycling'), 'opened');
+  await app.tab('progress'); await p.click('.cal-day.today'); await p.fill('#calDayOverlay input[type=date]', day(-1)); await p.press('#calDayOverlay input[type=date]', 'Enter');
+  await p.waitForFunction((d) => JSON.parse(localStorage.getItem('kt_sports'))[0].date === d, day(-1));
+  await p.click('#calDayOverlay .kt-sheet-x'); await app.tab('log');
+  const now = [(await app.hero())[1], await noteOf(app)];
+  assert(now[0] === 'today.' && !/done for today/.test(now[1]), 'moved: ' + J(now));
+}));
+serial('4: left open past midnight, the next day\u2019s same run has its own advice', () => using({ clock: { time: LATE }, seed: plan('Run', { edit: (r) => { r.weekPlan = Array(7).fill('Run'); r.weeks.forEach((w) => { DOW.forEach((d) => { w.runs[d] = { km: 5, type: 'easy', hr: 145 }; }); }); }, seed: { kt_runs: J([RAN]) } }) }, async (app, p) => {
+  eq(await noteOf(app), DONE('Your run'), 'opened');
+  await over(app, p);
+  eq([(await app.hero())[1], await noteOf(app)], ['today.', EASY], 'the new day');
+}));
+
 // ── 5. A planned run is called what it is ────────────────────────────────────
 serial('5: Run and the keyless card say the planned type', async () => {
   const rows = [
