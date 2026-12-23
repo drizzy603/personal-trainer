@@ -46,6 +46,10 @@ shadow + inert61; classic and shadow in three shards each, the inert modes in tw
 adds the shadow run when the facade, the mock or the harness changed, and the two
 inert runs when the page's bridge to the shell or the harness changed.
 
+A spec that reads the whole storage does it by index (`localStorage.length`, `localStorage.key(i)`), as
+the page does: here `localStorage` is the facade, whose own keys are its methods, so
+`Object.keys(localStorage)` finds no saved key. Run a new spec in this mode before pushing it.
+
 `boot({store: 'shadow'})` turns it on for one boot whatever STORE says
 (`store: 'classic'` turns it off). Specs 119 and 120 drive the mock through
 `window.__ktMock`: `device({shell:false})` is a store-less build from the next

@@ -226,6 +226,10 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
   eq(await body(app), ['3', 'Logged today. Nothing is due tomorrow.'], 'round 2 starts tomorrow with a rest day');
 }));
 
+// Everything the page has saved, read by index: with STORE=shadow `localStorage` is the native copy's facade, whose own
+// keys are its methods, so Object.keys(localStorage) finds none of the saved ones there.
+const stored = (p) => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; });
+
 // The next round is set for Monday and the app stays shut that day: Monday is the new round's day, as the sentence of
 // Sunday said, whatever the old round had on a Monday.
 [['a rest day in the new round only', 'Rest', 'Push', 3, 3, 'Nothing is due today or tomorrow. The streak stands.'], ['a training day in the new round only', 'Push', 'Rest', 2, 0, 'Nothing is due today. Stack tomorrow and you\'re at 3.']].forEach(([name, neu, old, sun, want, said]) =>
@@ -237,7 +241,7 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
       const got = await p.evaluate(() => [getCustomRoutine().cycle || 1, calcStreakDays(), _streakWords(_streakFact())]);
       if (now === SUN) eq(got, [1, sun, said], 'on Sunday');
       else eq(got.slice(0, 2), [2, want], 'on Tuesday');
-      seed = await p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
+      seed = await stored(p);
     });
   }));
 
@@ -270,7 +274,6 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
 const ROUND = (neu = 'Rest', old = 'Push', o = {}) => { const wkOf = (mon) => [mon, 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest']; return plan({ week: 12, days: wkOf(old), edit: (r) => { r.weeks[0].weekPlan = wkOf(neu); }, seed: Object.assign({ kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) },
   store({ kt_runs: newest([jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00')].concat(old === 'Rest' ? [] : [jog(MON, 5, '30:00')])) }), o) }); };
 const streakNow = (p) => p.evaluate(() => [getCustomRoutine().cycle || 1, calcStreakDays()]);
-const stored = (p) => p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
 serial('R5: a run of that Monday counts, put in before the round came in or after it', async () => {
   for (const when of ['before', 'after']) {
     let seed = ROUND();

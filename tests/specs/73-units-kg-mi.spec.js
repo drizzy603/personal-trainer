@@ -30,7 +30,7 @@ run('kg + mi: totals, posters, library, runs and sport fields follow the unit se
       try {
         lsSet('kt_bw', [{ date: today, weight: 184.4 }, { date: today, weight: 180 }]);
         r.recap = txt(renderWeekRecap(getSessions(), getRuns()));
-        lsSet('kt_bw', [{ date: today, weight: 180.1 }, { date: today, weight: 180 }]);   // 0.1 lb is 0 kg: no line
+        lsSet('kt_bw', [{ date: today, weight: 180.2 }, { date: today, weight: 180.1 }]);   // both read 81.7 kg: no line
         r.recapTiny = txt(renderWeekRecap(getSessions(), getRuns()));
         lsDel('kt_last_weekwrap');
         switchTab('log'); switchLogSub('workout');
@@ -94,7 +94,7 @@ run('kg + mi: totals, posters, library, runs and sport fields follow the unit se
     const L = /(^|[^a-z])(lbs?|km|km\/h)(?![a-z])/i;
     assert(/1,089\s*kg volume/i.test(out.recap) && /5\s*mi run/i.test(out.recap) && /up 2 kg/.test(out.recap) && !L.test(out.recap),
       'the Sunday recap is in kg and mi: ' + out.recap);
-    assert(!/Body weight/.test(out.recapTiny), 'a change that rounds to 0 kg writes no body-weight line: ' + out.recapTiny);
+    assert(!/Body weight/.test(out.recapTiny), 'two weights that read the same in kg write no body-weight line: ' + out.recapTiny);
     assert(out.wrap && out.wrap.lbl === 'Volume kg' && /^1\.1k$/.test(out.wrap.val), 'the Today week wrap: ' + JSON.stringify(out.wrap));
     assert(out.week.includes(out.weekVol.kg) && out.week.includes('KG VOLUME') && !out.week.includes(out.weekVol.lb), 'the week poster: ' + JSON.stringify([out.weekVol, out.week]));
     assert(out.month.includes(out.monthVol.kg) && out.month.includes('VOLUME KG') && !out.month.includes(out.monthVol.lb), 'the monthly poster (the lb total was labelled KG): ' + JSON.stringify([out.monthVol, out.month]));
