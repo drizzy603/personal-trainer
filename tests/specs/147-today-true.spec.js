@@ -272,6 +272,10 @@ serial('T14: the heaviest day takes the new load, wherever its own starts; a lig
   eq(await cut(turns(true)), [CUT, [145, 105, 145, 105], [0, 145, 105, 145]], 'the 10%, the same plan');
   eq(await up(turns(false)), [[125, 165, 125, 165], [0, 125, 165, 125]], 'the +5, the heavier one with no load this week');
   eq(await cut(turns(false)), [CUT, [110, 150, 110, 150], [0, 110, 150, 110]], 'the 10%, the same plan');
+  // a lighter week, then the plan a step back and the light day without the lift: the heavy day takes the new load whole
+  const back = two({ 6: (w) => { w.bName = 'DELOAD'; w.push[0].weight = 110; w.legs[w.legs.length - 1].weight = 80; }, 7: (w) => { w.push[0].weight = 150; w.legs.pop(); }, 8: (w) => { w.push[0].weight = 155; } });
+  eq(await up(back), [[110, 165, 170, 175], [80, null, 132.5, 132.5]], 'the +5, a step back after a lighter week');
+  eq(await cut(back), [CUT.replace('this week', 'next week'), [110, 145, 150, 155], [80, null, 115, 115]], 'the 10%, the same plan');
   // the heavy Mondays missed, the light Fridays done as planned
   const fri = (n, week) => sess(add(wk(n), 4), 'Legs', { [BP]: [[120, 8], [120, 8], [120, 8]] }, { week });
   await using(day(two({}), [fri(-1, 5), fri(-2, 4), bench(wk(-3), 160, 8, 8, { week: 3 }), bench(wk(-4), 160, 8, 8, { week: 2 }), bench(wk(-5), 160, 8, 8, { week: 1 })], { kt_last_prog_week: '6' }), async (app, p) => {

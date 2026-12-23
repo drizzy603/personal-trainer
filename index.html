@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-78"/>
+<meta name="build" content="20261223-79"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13435,7 +13435,8 @@ function _commitRoutine(mutate, o){
 // moves by one factor, so a light day keeps its share (10% off a 160 lb bench put 145 on the
 // 120 lb day too): N over the load it takes the place of, the heaviest this week's plan names.
 // Where a day names none this week (it may be the heavy one), that is the load nearest to where
-// the lift stands (o.from) among this week's, last week's, next week's and each day's own next.
+// the lift stands (o.from) among this week's, next week's, each day's own next and what the day
+// without one had last week (a day that names one stands on it: a plan can step back).
 // Shares read off another week were wrong three times over: a plan climbs, dips, and lets its
 // days take the heavy one by turns (spec 147 holds this one to 600 programmes at random). The +5
 // never takes a load down (a week without one before a plan that gives more already).
@@ -13459,7 +13460,7 @@ function _progCarryByName(cr, name, c, N, o){
   });
   var j0=Math.min.apply(null, days.map(function(d){ return d.j; })), T=days.reduce(function(m, d){ return d.j===j0 ? Math.max(m, d.P) : m; }, 0);
   var near=function(x){ if(x>0 && Math.abs(o.from-x)<Math.abs(o.from-T)) T=x; };
-  if(way && days.some(function(d){ return d.j>j0; })) days.forEach(function(d){ near(d.P); near(load(d.k, d.name, c-1)); near(load(d.k, d.name, c+1)); });
+  if(way && days.some(function(d){ return d.j>j0; })) days.forEach(function(d){ near(d.P); near(load(d.k, d.name, c+1)); if(d.j>j0) near(load(d.k, d.name, c-1)); });
   days.forEach(function(d){
     var v=way ? N*(d.P/T) : N;
     if(way!==1 || _snapU(v)>d.P) n+=_progCarryLoad(cr, d.k, d.name, d.j, v, o);
