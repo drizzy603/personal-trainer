@@ -431,6 +431,23 @@ serial('20: no TRY for more in a deload week', () => using({ seed: plan((w) => [
 serial('20: in a working week it is offered as before', () => using({ seed: plan([lift('Bench Press', 2, 8, 180)], { seed: { kt_sessions: EASY() } }) }, async (app) => {
   await app.start(); await app.card(); assert(/^TRY 185 LB/.test(await app.raw('#runner-root .kt-overload')), 'offered');
 }));
+// Every set of last time is asked for the reps today asks of that set, and the offer is the first set's load, one step up.
+serial('20: TRY for more goes by each set\u2019s own reps, and by the first set\u2019s load', async () => {
+  for (const [what, today, last, want] of [
+    ['5, 8, 8 after 5, 5, 5', [180, 180, 180].map((w, i) => [w, [5, 8, 8][i]]), [[180, 5], [180, 5], [180, 5]], null],
+    ['12, 10, 8 after 12, 10, 8', [[180, 12], [180, 10], [180, 8]], [[180, 12], [180, 10], [180, 8]], 'TRY 185 LB \u2192 last 180 \u00d7 8 @ RPE 6'],
+    ['12, 10, 8 after 12, 9, 8', [[180, 12], [180, 10], [180, 8]], [[180, 12], [180, 9], [180, 8]], null],
+    ['8 in each of two after a third set of 7', [[180, 8], [180, 8]], [[180, 8], [180, 8], [180, 7]], null],
+    ['a last set to the max', [[180, 5], [180, 'Max']], [[180, 5], [180, 3]], 'TRY 185 LB \u2192 last 180 \u00d7 3 @ RPE 6'],
+    ['loads that climb', [[140, 12], [160, 10], [180, 8]], [[140, 12], [160, 10], [180, 8]], 'TRY 145 LB \u2192 last 140 \u00d7 12 @ RPE 6'],
+    ['a top set and back-offs', [[200, 5], [160, 8], [160, 8]], [[200, 5], [160, 8], [160, 8]], 'TRY 205 LB \u2192 last 200 \u00d7 5 @ RPE 6'],
+  ]) {
+    const l = lift('Bench Press', today.length, today.map((x) => x[1]), today[0][0]); if (today.some((x) => x[0] !== today[0][0])) l.weights = today.map((x) => x[0]);
+    await using({ seed: plan([l], { seed: { kt_sessions: J([session(-7, { 'Bench Press': last })]).replace(/"rpe":8/g, '"rpe":6') } }) }, async (app) => {
+      await app.start(); await app.card(); eq((await app.has('#runner-root .kt-overload')) ? await app.raw('#runner-root .kt-overload') : null, want, what);
+    });
+  }
+});
 const NOTE = 'Hold every rep two seconds at the chest & keep the last set honest. '.repeat(6).trim();
 serial('22: the sheet before START shows the week\u2019s note, three lines at most', () => using({ page: { viewport: { width: 375, height: 812 } }, seed: plan([BENCH()], { edit: (r) => { r.weeks[5].wkNote = NOTE; r.weeks[6].wkNote = 'next'; } }) }, async (app, p) => {
   await p.click('#screen [onclick*="startTodaySession()"]');

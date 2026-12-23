@@ -114,10 +114,10 @@ serial('C1: what the texts say the Coach and the notes are sent is what is sent'
   });
 });
 serial('C1b: the readiness figures go along with a message only when the app has today\u2019s', async () => {
-  const line = async (seed) => { let r; await using({ native: true, seed: plan({ seed }) }, async (app, p) => { r = await p.evaluate(() => (buildSystemPrompt().match(/READINESS today: .*/) || [''])[0]); }); return r; };
+  const FIGURES = ['82/100', '7.5h sleep', 'HRV +4%', 'resting HR -2%'], sent = async (seed) => { let r; await using({ native: true, seed: plan({ seed }) }, async (app, p) => { r = await p.evaluate(() => buildSystemPrompt()); }); return FIGURES.filter((w) => r.includes(w)); };
   const of = (date) => ({ kt_readiness_on: '1', kt_readiness: J({ date, score: 82, zone: 'Primed', parts: { sleep: 7.5, hrvDelta: 4, rhrDelta: -2 } }) });
-  const l = await line(of(WED)); ['82/100', '7.5h sleep', 'HRV +4%', 'resting HR -2%'].forEach((w) => assert(l.includes(w), 'today\u2019s: ' + l + ' lacks ' + w));
-  eq([await line(of(add(WED, -1))), await line({})], ['', ''], 'yesterday\u2019s, and none');
+  eq(await sent(of(WED)), FIGURES, 'today\u2019s');
+  eq([await sent(of(add(WED, -1))), await sent({})], [[], []], 'yesterday\u2019s, and none');
 });
 serial('C2: the ways in and the blocks on How It Works are the ones the app builds', () => using({ seed: plan({}) }, async (app, p) => {
   const T = await texts(p), one = (re) => { const m = T.how.match(re); assert(m, 'the text no longer says ' + re); return m[1]; };
@@ -169,6 +169,11 @@ serial('C2b: the examples on How It Works are what the workout writes', async ()
   // one set of the last time under today's reps: no hint
   const short = log(7), last = JSON.parse(short.kt_sessions); last[0].exercises[0].reps = [8, 8, 7]; short.kt_sessions = J(last);
   await using({ seed: short }, async (app, p) => { await p.evaluate(() => { openDeckRunner('Pull'); runnerEngaged = true; paintRunner(); }); eq(await app.has('#runner-root .kt-overload'), false, 'a hint after a set that fell short'); });
+  // the mark on the card: a load over the best so far, not the same one again and not the first ever logged
+  assert(/^When a set is heavier than your best so far on that lift, the card marks it\. The summary names it again when you finish\.$/.test(row['PR detection'][0]), 'the record line: ' + row['PR detection'][0]);
+  for (const [seed, load, mark] of [[log(7), 185, false], [log(7), 190, true], [plan({ edit: (r) => r.weeks.forEach((w) => { w.pull = [{ name: LIFT, isMain: true, sets: 3, reps: 8, rpe: 7, weight: 185 }]; }) }), 190, false]]) await using({ seed }, async (app, p) => {
+    eq(await p.evaluate(async (load) => { recomputePRs(); openDeckRunner('Pull'); runnerEngaged = true; runnerWeights['Barbell Row'] = load; paintRunner(); runnerCompleteSet(); await new Promise((r) => setTimeout(r, 150)); return /NEW RECORD/i.test(document.getElementById('runner-root').textContent); }, load), mark, 'a mark at ' + load + ' lb, ' + (seed.kt_sessions && seed.kt_sessions !== '[]' ? 'the best 185' : 'nothing logged before'));
+  });
   await using({ seed: plan({ seed: store({ kt_bw: newest(Array.from({ length: 14 }, (_, i) => weighed(add(WED, -2 * i), 180 + i))) }) }) }, async (app, p) => {
     await app.sub('Body'); const n = await p.evaluate(() => document.querySelectorAll('#screen [onclick^="deleteBodyWeight("]').length);
     eq((row['Fix a wrong entry'][0].match(/Each of your last (\w+) weigh-ins has its \u00d7 on Log \u2192 Body/) || [])[1], { 10: 'ten' }[n], 'the weigh-ins with an \u00d7, of fourteen: ' + n);
@@ -253,7 +258,8 @@ serial('E: the reminder stands only where there is no recent copy, and says whic
   eq(await says(true, {}), '12 logs, no copy in iCloud Drive from this phone.', 'an iPhone with none');
   eq([await says(true, { kt_last_export: ago(5) }), await says(true, { kt_backup_snooze: ago(5) })], [null, null], 'an iPhone with none, exported by hand or put off');
 });
-// Right under the reminder stand the programme's week buttons: gone at once, it let them come up under the finger.
+// Right under the reminder stand the programme's week buttons: gone at once, or at the next paint, it let them come up
+// under the finger. Answered, it stands as tall as it was until the owner has left Progress.
 const PHONES = [[375, 667], [402, 874], [440, 956]], twelveLogs = () => store({ kt_sessions: newest(Array.from({ length: 12 }, (_, i) => sess(add(MON, -3 * (i + 1)), 'Push'))) });
 const HELD = `(() => { const t = setInterval(() => { const P = window.Capacitor && Capacitor.Plugins; if (!P) return; clearInterval(t);
   P.Filesystem = { mkdir: async () => {}, writeFile: async () => ({}) }; P.TrovoShare = { saveToICloud: () => new Promise((r) => { (window.__land = window.__land || []).push(r); }) }; }, 1); })();`;
@@ -261,27 +267,47 @@ const phone = ([width, height]) => ({ viewport: { width, height }, hasTouch: tru
 // the reminder: its sentence and whether its buttons can be pressed (null: not there); the middle of one of the buttons
 const strip = (p) => p.evaluate(() => { const b = document.querySelector('#screen [onclick^="snoozeBackupNudge"]'); return b && [b.parentElement.previousElementSibling.lastElementChild.textContent, getComputedStyle(b).visibility === 'visible']; });
 const mid = (p, what) => p.evaluate((what) => { const b = document.querySelector('#screen [onclick^="' + what + '"]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, what);
-const OLD = ['No copy in iCloud Drive since Dec 4, 2026.', true];
+const OLD = ['No copy in iCloud Drive since Dec 4, 2026.', true], tall = (p) => p.$eval('#kt-backup-strip', (e) => Math.round(e.getBoundingClientRect().height));
+// the answer after the next paints, and after another tab
+const stays = async (app, p, says, was) => {
+  eq(await tall(p), was, 'as tall as the reminder was, at once');
+  await p.evaluate(() => { render(); render(); }); eq([await strip(p), await tall(p)], [[says, false], was], 'after more paints: the same answer, as tall as the reminder was');
+  await app.tab('log'); await app.tab('progress'); eq(await strip(p), null, 'once Progress was left');
+};
 serial('E2: as a copy lands the reminder says so where it stands, and a late tap on it changes nothing', async () => {
   for (const [saved, size] of [[true, PHONES[0]], [true, PHONES[1]], [true, PHONES[2]], [false, PHONES[1]]]) await using({ native: true, init: HELD, page: phone(size), seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelveLogs()) }) }, async (app, p) => {
     await app.tab('progress'); await p.waitForFunction(() => window.__land && window.__land.length, null, { timeout: 15000 }); eq(await strip(p), OLD, 'before');
-    const later = await mid(p, 'snoozeBackupNudge');
+    const later = await mid(p, 'snoozeBackupNudge'), was = await tall(p);
     await p.evaluate((saved) => { window.__land[0]({ saved }); }, saved); await app.wait(100);
     if (!saved) return eq([await strip(p), await app.get('kt_icloud_backup')], [OLD, add(WED, -12)], 'no copy');
     eq([await strip(p), await app.get('kt_icloud_backup')], [['A copy is in iCloud Drive now.', false], WED], 'a copy');
     await p.touchscreen.tap(...later); await app.wait(150);
     eq([await app.get('kt_week'), await app.get('kt_backup_snooze')], [6, null], 'a tap meant for Later, ' + size);
-    await p.evaluate(() => render()); eq(await strip(p), null, 'the next paint');
+    await stays(app, p, 'A copy is in iCloud Drive now.', was);
   });
 });
 serial('E3: two quick taps on Later or Export leave the programme\u2019s week alone', async () => {
-  for (const [what, says, key] of [['snoozeBackupNudge', 'No reminder for 30 days.', 'kt_backup_snooze'], ['exportData', 'Backup saved.', 'kt_last_export']]) for (const size of PHONES)
-    await using({ native: true, init: HELD, page: phone(size), seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelveLogs()) }) }, async (app, p) => {
-      await app.tab('progress'); const b = await mid(p, what);
+  for (const native of [true, false]) for (const [what, says, key] of [['snoozeBackupNudge', 'No reminder for 30 days.', 'kt_backup_snooze'], ['exportData', native ? 'Backup saved.' : 'Backup downloaded.', 'kt_last_export']]) for (const size of PHONES)
+    await using({ native, init: native ? HELD : '', page: phone(size), seed: plan({ seed: Object.assign(native ? { kt_icloud_backup: add(WED, -12) } : {}, twelveLogs()) }) }, async (app, p) => {
+      await app.tab('progress'); const b = await mid(p, what), was = await tall(p);
       await p.touchscreen.tap(...b); await app.wait(120); await p.touchscreen.tap(...b); await app.wait(150);
-      eq([await app.get('kt_week'), await strip(p), (await app.get(key)) > 0], [6, [says, false], true], what + ', ' + size);
-      await p.evaluate(() => render()); eq(await strip(p), null, 'the next paint');
+      eq([await app.get('kt_week'), await strip(p), (await app.get(key)) > 0], [6, [says, false], true], what + ', ' + (native ? 'the app, ' : 'a browser, ') + size);
+      await stays(app, p, says, was);
     });
+});
+serial('E4: what stands under an answered reminder is worked as ever; the keys go on from it', async () => {
+  // Later, then the week back twice, or the calendar back twice: both taps count
+  for (const [sel, want] of [['[onclick="adjustWeek(-1)"]', [4, [2026, 12]]], ['[aria-label="Previous month"]', [6, [2026, 10]]]]) for (const size of PHONES)
+    await using({ native: true, init: HELD, page: phone(size), seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelveLogs()) }) }, async (app, p) => {
+      await app.tab('progress'); await p.touchscreen.tap(...await mid(p, 'snoozeBackupNudge')); await app.wait(150);
+      const b = await p.evaluate((sel) => { const e = document.querySelector('#screen ' + sel); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+      for (let i = 0; i < 2; i++) { await p.touchscreen.tap(...b); await app.wait(300); }
+      eq([await app.get('kt_week'), await p.evaluate(() => [calYear, calMonth + 1])], want, sel + ' twice, ' + size);
+    });
+  await using({ native: true, init: HELD, seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelveLogs()) }) }, async (app, p) => {
+    await app.tab('progress'); await p.focus('#screen [onclick^="snoozeBackupNudge"]'); await p.keyboard.press('Enter');
+    eq([await strip(p), await p.evaluate(() => document.activeElement.id)], [['No reminder for 30 days.', false], 'kt-backup-strip'], 'Enter on Later');
+  });
 });
 // Files shows the app's own folder under the app's name (looked at on iOS 27.0).
 serial('F: an export and a backup made by hand say the folder they are in', () => using({ native: true, seed: plan({ seed: store({ kt_sessions: [sess(MON, 'Push')] }) }),
