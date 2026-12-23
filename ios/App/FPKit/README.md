@@ -770,7 +770,10 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
   `UITextField` listens to `keyboardDidShow` too and scrolls the page itself (`scrollRectToVisible`, animated) to where the
   field alone stands on the keys. The scroll asked for in that moment can be lost to it (an iPhone SE, 2 of 9 taps; 10 of
   10 with some logging in the way), so where the page comes to rest it is asked again (`rested`, from the scroll view's
-  phases) until it rests where it did before, for 1.5 s at most and never once a finger has moved it.
+  phases) until it rests where it did before, for 1.5 s at most and never once a finger has dragged it (one that stops the
+  moving page and lies still for more than 0.05 s first sees it go on under it, that once). `SettingsFieldTests` holds the
+  whole of it on Mac Catalyst alone (an iPhone's test host runs no animated scroll and skips that case), so no gate does:
+  after a change here run that class there, or tap a day's name field ten times over on an iPhone SE simulator.
 
 **The slot and what is on screen.** `RootTabController.Rules` works everything out from five facts (the tab selected, the
 Coach tab's mode, the Settings tab's mode, whether a page sheet is open, whether the root fell back): whether a native

@@ -576,7 +576,8 @@ public final class SettingsStore: ObservableObject {
     /// The scroll of `page` came to rest at `y`. The text field scrolls the page too as the keys come up (UIKit's own, to
     /// where the field alone stands on them), and the scroll asked for in the same moment can be lost to it: the page is
     /// asked again, at once the second time, until it rests where it did before. Asked a moment later: this is told from
-    /// within the scroll view's own update, and a finger that stops a scroll reads as a rest first.
+    /// within the scroll view's own update, and a finger that stops a scroll reads as a rest first. SwiftUI tells of a finger
+    /// only as its drag begins: one that lies still for longer than this sees the page go on under it, that once.
     func rested(_ page: String?, at y: CGFloat) {
         guard let r = raised, let until = r.until, page == r.place.page else { return }
         if let last = r.rest, abs(last - y) < 1 { return raised = nil }
