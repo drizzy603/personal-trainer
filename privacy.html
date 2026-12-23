@@ -169,7 +169,7 @@
 <body>
 
 <nav>
-  <a href="/" class="back-btn">
+  <a href="./" class="back-btn">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="15 18 9 12 15 6"/>
     </svg>
@@ -181,13 +181,13 @@
 <div class="hero">
   <div class="label">Legal</div>
   <h1>Privacy Policy</h1>
-  <p class="updated">Fitness Programmer · Last updated: October 11, 2026</p>
+  <p class="updated">Fitness Programmer · Last updated: December 23, 2026</p>
 </div>
 
 <div class="content">
 
   <div class="highlight">
-    <p><strong style="color:#e8e8f0">The short version:</strong> Fitness Programmer stores all your data on your own device. We don't collect it, we don't sell it, and we don't have access to it. Your training data is yours.</p>
+    <p><strong style="color:#e8e8f0">The short version:</strong> Fitness Programmer keeps your data on your own device. We have no server: we don't collect your data, we don't sell it, and we can't see it. Copies leave the device in backups of your own (iCloud Drive, your iPhone's backup) and, if you add an Anthropic API key, for the AI Coach: with each message you send, and at times by itself (Section 3).</p>
   </div>
 
   <div class="section">
@@ -196,69 +196,84 @@
   </div>
 
   <div class="section">
-    <h2>2. What Data We Collect</h2>
-    <p>Fitness Programmer is a local-first application. The following data is stored exclusively on your device using your browser's localStorage or the app's local storage (newer versions of the iOS app also keep a second, native copy of it on your device as a safety net; see Section 7) — none of it is ever sent to us, and we operate no servers that could receive it:</p>
+    <h2>2. What the App Stores</h2>
+    <p>Fitness Programmer is a local-first application. It keeps the following on your device, in your browser's localStorage or the app's local storage (newer versions of the iOS app also keep a second, native copy of it on the device; see Section 7). None of it is ever sent to us, and we operate no servers that could receive it:</p>
     <ul>
-      <li>Workout sessions (exercises, sets, reps, weight, RPE)</li>
-      <li>Run and sport activity logs</li>
-      <li>Bodyweight entries</li>
-      <li>Personal records (PRs)</li>
-      <li>Your AI-generated training programme</li>
-      <li>AI Coach conversation history</li>
-      <li>App preferences (look, units, text size, goals)</li>
-      <li>Your athlete profile, if you or the Coach fills it in: training goals, experience, available equipment, injuries or exercises to avoid, and preferences</li>
+      <li>Workout sessions (exercises, sets, reps, weight, RPE, notes)</li>
+      <li>Run and sport activity logs, those imported from Apple Health included</li>
+      <li>Body weight and body measurements</li>
+      <li>Personal records (PRs) and goals</li>
+      <li>Your training programme, whether the AI Coach or the built-in starter wrote it, and your earlier programmes</li>
+      <li>AI Coach conversation history. A photo you attach is kept until you send or remove it, and dropped after a day if you do neither; the saved conversation holds no photos</li>
+      <li>App preferences (look, units, text size, reminders)</li>
+      <li>Your first name, if you give one, and your athlete profile, if you or the Coach fills it in: training goals, experience, available equipment, injuries or exercises to avoid, and preferences</li>
       <li>Exercises you add to the library yourself, and any notes you keep against an exercise</li>
-      <li>If you turn on the readiness score: the sleep, heart-rate-variability and resting-heart-rate values it is computed from (see Section 4)</li>
+      <li>If you turn on the readiness score: today's score, the hours you slept, and how far your heart-rate variability and resting heart rate are from your own normal (see Section 4)</li>
+      <li>Your Anthropic API key, if you add one (see Section 3)</li>
+      <li>Technical logs (errors, watch sync). They leave the device only if you copy or share them</li>
     </ul>
-    <p>We do not operate servers that receive, store, or process your personal training data.</p>
-    <p>When the iOS app launches it checks for newer app content by fetching a small version file (and, when that is newer, the app's page) from GitHub Pages, where this site is hosted. Newer versions of the iOS app also fetch a small settings file from the same place, at launch and when you return to the app (at most every 15 minutes), so a misbehaving app feature can be switched off remotely. These requests carry no personal data and no identifier; like any web request, GitHub receives your device's IP address.</p>
-    <p>If you use the AI Coach, the relevant parts of this data (your programme, recent training history, your athlete profile, and your messages) are sent directly from your device to Anthropic to generate the Coach's responses — see Sections 3 and 6. If you never use the Coach, nothing leaves your device.</p>
+    <p>If you use the Apple Watch app, your plan and the sets you log pass between your iPhone and your watch, and the watch keeps its own copy of the plan and of a workout in progress.</p>
+    <p>When the iOS app launches it checks for newer app content by fetching a small version file (and, when that is newer, the app's page) from GitHub Pages, where this site is hosted. Newer versions of the iOS app also fetch a small settings file from the same place, at launch and when you return to the app (at most every 15 minutes), so a misbehaving app feature can be switched off remotely. In a browser, the app itself is loaded from there. These requests carry no personal data and no identifier. As with any web request, GitHub receives your device's IP address.</p>
+    <p>If you add an Anthropic API key, parts of this data are sent from your device to Anthropic; Section 3 says which and when. Without a key, nothing is sent to Anthropic.</p>
   </div>
 
   <div class="section">
-    <h2>3. Anthropic API Key</h2>
-    <p>The AI Coach feature requires an Anthropic API key, which you supply yourself in the app's Settings. This key is stored only on your device and is used solely to send your messages directly to Anthropic's API.</p>
-    <p>We never see, store, or transmit your API key. Your conversations with the AI Coach are sent directly from your device to Anthropic and are subject to <a href="https://www.anthropic.com/privacy" target="_blank">Anthropic's Privacy Policy</a>.</p>
+    <h2>3. The AI Coach and Your Anthropic API Key</h2>
+    <p>The AI Coach needs an Anthropic API key, which you supply yourself, in the app's Settings or on the Coach tab. The key is stored on your device, is in none of the backup files the app writes, and is sent only to Anthropic, with the requests below. We never see, store, or transmit it.</p>
+    <p>With a key saved, the app sends these requests directly from your device to Anthropic:</p>
+    <ul>
+      <li><strong style="color:#e8e8f0">With each chat message:</strong> the last 20 messages of the chat, photos you attached to the newest of them, your first name and athlete profile, your programme and goals, your last 10 workouts, 6 runs, 10 other activities and 4 weigh-ins (with your notes and, where recorded, average heart rate and calories), your records and working weights, and, if you turned on the readiness score, today's score with the sleep, heart-rate-variability and resting-heart-rate figures behind it.</li>
+      <li><strong style="color:#e8e8f0">By itself, for the note on Today:</strong> about once a day when you open the app, and again when that day's plan or your logs have changed. It carries your last 5 workouts in full, the day's plan, signs such as a stalled lift, your athlete profile and the readiness score.</li>
+      <li><strong style="color:#e8e8f0">By itself, after a workout you finish on the phone:</strong> a request for a short review. It carries that workout, the one before it of the same kind, new records, your athlete profile and the readiness score.</li>
+      <li><strong style="color:#e8e8f0">When you tap an AI fill button:</strong> the exercise name, or the text you typed about an activity.</li>
+      <li><strong style="color:#e8e8f0">When you save a key:</strong> a one-word test request.</li>
+    </ul>
+    <p>Removing the key (Settings → AI Coach → Remove key) stops all of these.</p>
+    <p>Because the requests are made with your own API key, Anthropic handles what they contain under its <a href="https://www.anthropic.com/legal/commercial-terms" target="_blank">Commercial Terms</a>; your account with Anthropic is covered by its <a href="https://www.anthropic.com/legal/privacy" target="_blank">Privacy Policy</a>.</p>
   </div>
 
   <div class="section">
     <h2>4. Apple Health (iOS app only)</h2>
-    <p>On the iOS app, you may optionally allow Fitness Programmer to read your workouts from Apple Health — runs, rides, and sports such as swimming, tennis, pickleball, basketball, soccer, rowing, boxing, golf, yoga, hiking, climbing, and cross-training — to save you re-entering them. This is opt-in: you grant permission through iOS's standard Health permission prompt the first time you tap "Import from Apple Health" in Settings, and you can revoke it at any time in iOS Settings → Privacy &amp; Security → Health → Fitness Programmer.</p>
-    <p>When you import, Fitness Programmer reads workout date, duration, distance, calories, and average heart rate for these workout types only — directly from Apple Health on your device. The data is then stored alongside your other Fitness Programmer activity in local storage. It is never sent to us.</p>
-    <p>If you turn on "Background Watch sync" in Settings, iOS can wake Fitness Programmer briefly when a new run or ride is saved to Apple Health so the workout is ready in your log the next time you open the app. This processing happens entirely on your device.</p>
-    <p>Separately, you may turn on "Save lifts to Apple Health" in Settings. When enabled, Fitness Programmer writes the lifting sessions you finish in the app to Apple Health as strength-training workouts (start time, end time, and workout type only), so they count toward your activity rings. This is off by default, uses its own iOS Health permission prompt, and Fitness Programmer only ever writes workouts you logged yourself — nothing else is written to Health.</p>
-    <p>If you turn on the readiness score in Settings, Fitness Programmer also reads last night's sleep duration, heart-rate variability and resting heart rate from Apple Health each morning and computes a 0–100 recovery score on your device. When you chat with the AI Coach, today's score and those three inputs are included in the context sent to Anthropic so it can factor recovery into its advice. Turning readiness off stops both the reading and the sharing.</p>
-    <p>Imported workouts become part of your training data, just like activity you log by hand. This means that if you use the AI Coach, your recent runs and rides — including imported ones and their average heart rate — are included in the context sent directly from your device to Anthropic, as described in Section 3. If you never use the Coach, imported Health data stays on your device.</p>
+    <p>On the iOS app, you may optionally allow Fitness Programmer to read your workouts from Apple Health — runs, rides, and sports such as swimming, tennis, pickleball, basketball, soccer, rowing, boxing, golf, yoga, hiking, climbing, and cross-training — to save you re-entering them. This is opt-in. iOS asks for your permission the first time you connect Apple Health, in Settings or on the Run page, in one prompt that also covers sleep, heart-rate variability and resting heart rate; the app reads those three only while the readiness score is on. You can revoke permission at any time in iOS Settings → Privacy &amp; Security → Health → Fitness Programmer.</p>
+    <p>When you import, Fitness Programmer reads workout date, duration, distance, calories, and average heart rate for these workout types only. The first import takes your whole history. After that, the app looks for new workouts by itself when you open Run or an activity in Log, or each time you open the app if "Auto-log Watch workouts" is on. What it reads is stored with your other logs on your device. It is never sent to us.</p>
+    <p>If you turn on "Background Watch sync" in Settings, iOS can wake Fitness Programmer briefly when a new workout is saved to Apple Health, so that it is ready to log the next time you open the app. This processing happens entirely on your device.</p>
+    <p>Two things can be saved to Apple Health, both as strength-training workouts. "Save lifts to Apple Health" in Settings, off until you turn it on, saves the lifting sessions you finish on the phone (start time, end time, and workout type only). The Apple Watch app saves the workouts you do on your wrist, after its own iOS Health permission prompt, unless you turn off "Workout tracking" in the watch app; such a workout includes the heart rate and active energy the watch measured during it. The watch app also shows your heart rate while you train; Fitness Programmer does not add it to your logs. It writes nothing else to Health.</p>
+    <p>If you turn on the readiness score in Settings, Fitness Programmer also reads last night's sleep duration, heart-rate variability and resting heart rate from Apple Health when you first open it each day, with the last 30 days of the latter two as your normal, and computes a 0–100 recovery score on your device. With an API key saved, that score is sent to Anthropic with the requests described in Section 3, and a chat message also carries the three figures behind it. Turning readiness off stops both the reading and the sharing; figures already mentioned in a chat stay in that chat until you clear it.</p>
+    <p>Imported workouts become part of your training data, just like activity you log by hand: they are in your backups (Section 7) and, with an API key saved, the recent ones are among the logs a chat message carries (Section 3).</p>
   </div>
 
   <div class="section">
     <h2>5. Data We Do Not Collect</h2>
-    <p>We do not collect:</p>
+    <p>The app sends us nothing. From it we do not collect, and never receive:</p>
     <ul>
       <li>Your name, email address, or any account information</li>
+      <li>Your training, health or biometric data</li>
       <li>Location data</li>
-      <li>Health or biometric data beyond what you manually enter or what you opt to import from Apple Health (stored on your device; shared with Anthropic only if you use the AI Coach)</li>
       <li>Device identifiers or advertising IDs</li>
       <li>Usage analytics or behavioural tracking data</li>
-      <li>Crash reports or diagnostic data sent to our servers</li>
     </ul>
+    <p>Apple may show us information of its own. If you have chosen in iOS to share analytics with app developers, that is crash reports and usage totals, such as how often the app is opened. If you test the app through TestFlight, it is how often you open each test version, its crashes, your device model and iOS version, the feedback and screenshots you send, and, if we invited you by email, your name and email address; <a href="https://www.apple.com/legal/privacy/data/en/test-flight/" target="_blank">Apple's page on TestFlight and privacy</a> has the full list.</p>
   </div>
 
   <div class="section">
     <h2>6. Third-Party Services</h2>
-    <p>The app uses the following third-party service:</p>
+    <p>The app uses these services of others:</p>
     <ul>
-      <li><strong style="color:#e8e8f0">Anthropic</strong> — powers the AI Coach when you use that feature with your own API key. Subject to <a href="https://www.anthropic.com/privacy" target="_blank">Anthropic's Privacy Policy</a>.</li>
+      <li><strong style="color:#e8e8f0">Anthropic</strong> — answers the AI Coach's requests, made with your own API key (Section 3).</li>
+      <li><strong style="color:#e8e8f0">GitHub Pages</strong> — hosts this site and the app's updates (Section 2). Subject to <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank">GitHub's Privacy Statement</a>.</li>
+      <li><strong style="color:#e8e8f0">Apple</strong> — iCloud Drive, in your own Apple account, holds your backups if you have it on (Section 7). Apple Health, on your iPhone, gives the app your workouts and takes the ones it saves, if you allow it (Section 4).</li>
     </ul>
     <p>We do not use advertising networks, analytics platforms, or data brokers.</p>
   </div>
 
   <div class="section">
-    <h2>7. Data Storage and Security</h2>
-    <p>All data is stored locally on your device. We have no access to it and therefore cannot recover it if lost. We recommend using the Export feature in Settings to regularly back up your data as a JSON file.</p>
-    <p>Newer versions of the iOS app also keep a second, native copy of your data on your device, beside the app's own storage, so that a change the phone's storage loses can be put back from Settings → About → Storage. The native copy never leaves your device unless you export it, and we cannot access it. Your Anthropic API key is never part of it.</p>
-    <p>On iOS, Fitness Programmer also writes a daily backup file to the Files app on your device and, when iCloud Drive is available, to the Supero folder in your iCloud Drive. That backup lives in your own Apple account and we cannot access it. Heart-rate and calorie values imported from Apple Health are left out of the iCloud copy.</p>
-    <p>Uninstalling the app will permanently delete all locally stored data, the native copy included; in a browser, clearing your browser data does the same.</p>
+    <h2>7. Data Storage, Backups and Security</h2>
+    <p>Your data is stored on your device. We have no access to it and therefore cannot recover it if lost.</p>
+    <p>Newer versions of the iOS app also keep a second, native copy of your data on your device, beside the app's own storage, so that something the app's own storage loses can be put back from Settings → About → Native copy. It keeps its newest seven daily snapshots, and some others for about 30 days, so something you delete can stay in it for a while. The app sends the native copy nowhere, and we cannot access it. Your Anthropic API key is never part of it.</p>
+    <p>On every day you open it, the iOS app also writes a backup file to the Files app on your device and, when iCloud Drive is available, to the Supero folder in your iCloud Drive. It keeps one for each day of the week, so something you delete can stay in an older one until that one is written over. A backup holds your logs, body weight and measurements, records, goals, programmes, athlete profile, first name, settings and the Coach conversation. It does not hold your API key, photos, the readiness score or the technical logs. In the iCloud copy, heart-rate and calorie values imported from Apple Health are left out of your logs; the Coach conversation is copied as it is, so health figures mentioned in it are copied too. The iCloud copy lives in your own Apple account and we cannot access it.</p>
+    <p>Export backup in Settings saves one more such file, named by its date, whenever you like: in a browser as a download, in the iOS app to the same two places. It stays until you delete it; the one in the Files app goes with the app if you uninstall it. Import backup replaces what is on the device with the contents of such a file, and keeps what it replaced for a week, so that you can undo it.</p>
+    <p>If you back up the iPhone itself, to iCloud or to a computer, the app's data is part of that backup, as it is for any app; this can include your API key.</p>
+    <p>Uninstalling the app permanently deletes everything it stored on the device, the native copy and the backup files under On My iPhone included; in a browser, clearing your browser data does the same. Files in your iCloud Drive and workouts saved to Apple Health stay until you delete them yourself.</p>
   </div>
 
   <div class="section">
@@ -280,7 +295,7 @@
 </div>
 
 <footer>
-  © 2026 Supero · <a href="/">Back to the app</a>
+  © 2026 Supero · <a href="./">Back to the app</a>
 </footer>
 
 </body>

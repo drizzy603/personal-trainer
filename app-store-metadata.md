@@ -21,7 +21,7 @@ AI-built training programmes
 **Promotional Text** *(170 char limit, editable any time without review)*
 
 ```
-Start in five taps — no account, no key needed. Your AI coach builds a custom plan, tracks every set, and mirrors your Apple Watch live. Data stays on your phone.
+Start in five taps — no account, no key needed. Your AI coach builds a custom plan, tracks every set, and mirrors your Apple Watch live. We never see your data.
 ```
 
 **Description** *(4000 char limit)*
@@ -38,7 +38,7 @@ WHAT'S INSIDE
 • Log — Workout runner with rest timer on your Lock Screen, plus runs, body tracking, and 14 sports with fully customizable fields
 • Apple Watch — Log sets from your wrist; phone and watch mirror each other set by set, live
 • CrossFit — Build WODs from a 56-movement library and track your repeated benchmarks
-• Apple Health — Watch workouts (runs, rides, swims, pickleball, and more) land in your log automatically; finished lifts can count toward your rings
+• Apple Health — Watch workouts (runs, rides, swims, pickleball, and more) land in your log with one tap or by themselves; finished lifts can be saved to Health
 • Progress — Streaks, strength trends, PRs, weekly volume, activity mix, repeated-WOD bests
 • Widgets — Today's session on your Home Screen and Lock Screen
 • Library — 260+ exercises with your history, PRs, form cues, and per-exercise notes; add your own in two taps
@@ -46,9 +46,9 @@ WHAT'S INSIDE
 
 PRIVATE BY DESIGN
 
-Every workout, run, weigh-in, and chat is stored only on your device. No accounts. No tracking. No ads. No analytics.
+Every workout, run, weigh-in, and chat is kept on your device, with a backup in your own iCloud Drive if you use it. We have no servers and never see any of it. No accounts. No tracking. No ads. No analytics.
 
-The AI Coach uses your own Anthropic API key — your conversations go directly from your phone to Anthropic, never through our servers (because we don't have any).
+The optional AI Coach uses your own Anthropic API key. What it needs to coach you (your messages, recent training, and profile) goes directly from your phone to Anthropic.
 
 WHAT YOU NEED
 
@@ -89,7 +89,7 @@ https://drizzy603.github.io/personal-trainer/privacy.html
 - Primary: Health & Fitness
 - Secondary: Lifestyle
 
-**Age Rating**: 4+ (no objectionable content, no ads, no third-party data sharing)
+**Age Rating**: 4+ (no objectionable content, no ads)
 
 ## App Review Contact
 
@@ -104,7 +104,7 @@ Set in App Store Connect → My Apps → Fitness Programmer → App Information 
 **Beta App Description** *(shown to external testers before install)*
 
 ```
-Fitness Programmer is a private AI-powered training tracker. Beta testers will help shape the AI Coach experience and verify the programme-building flow on real devices. All data is stored locally — no accounts needed.
+Fitness Programmer is a private AI-powered training tracker. Beta testers will help shape the AI Coach experience and verify the programme-building flow on real devices. Your data is kept on your phone — no accounts needed.
 ```
 
 **What to Test** *(shown in TestFlight app)*
@@ -178,7 +178,11 @@ Run top-to-bottom once Apple Developer verification clears.
   - Privacy Policy URL: `https://drizzy603.github.io/personal-trainer/privacy.html`
 - Pricing and Availability: Free, all territories
 - App Privacy: answer **No** to "Do you or your third-party partners collect data from this app?" → label reads **Data Not Collected**. (ASC shows no data-type checkboxes on the "No" path — there is nothing to tick.)
-  - Rationale to keep on file: all data is on-device; the only transmission is the user sending their own training data (including imported Apple Health runs/rides) to Anthropic under their **own** API key and account — not collection by us or our partners. Disclosed in privacy policy sections 2–4 and 6. Health writes (opt-in "Save lifts to Apple Health", added in 1.2) go device → HealthKit only and are likewise not collection; background delivery processes workouts on-device.
+  - Rationale to keep on file: we run no server and receive nothing. What leaves the device goes to the user's own accounts: backups to their iCloud Drive, and training data (imported Apple Health workouts and the readiness score included) to Anthropic under their **own** API key — with each chat message and, once a key is saved, by itself for the note on Today and the review after a workout finished on the phone. GitHub Pages gets the update requests (no personal data, the IP address only). Not collection by us or our partners. Disclosed in privacy policy sections 2–4, 6 and 7. Health writes ("Save lifts to Apple Health" on the phone, off by default; the watch app's own workouts, on by default) go device → HealthKit only and are likewise not collection; background delivery processes workouts on-device.
+  - **To settle before any submission** (found 2026-12-23, spec 150's round):
+    - Guideline 5.1.2(i) wants a clear disclosure and explicit permission before personal data is shared with third-party AI. The key screens say that the key stays on the device and that Anthropic bills for it; decide on a sentence about what is sent, the automatic requests included, with a tap to agree before the first one. The words of those screens are also in the golden models and FPKit's fixtures and tests.
+    - Guideline 5.1.3(ii) forbids personal health information in iCloud. The iCloud copy leaves Health's heart rate and calories out of the logs, but copies the Coach chat whole, and the app's own "Recovery check" message writes HRV, resting heart rate and sleep into it. Decide whether the chat stays out of that copy.
+    - Answer the questionnaire again with the automatic requests to Anthropic in mind.
   - If App Review pushes back on Health data + the AI Coach, the fallback is to redo the questionnaire as: Health & Fitness → collected → App Functionality only → Not linked to identity → No tracking.
 - Age Rating: 4+ (no objectionable content, no tracking, no ads, no UGC)
 - Version 1.0 → paste from sections above:

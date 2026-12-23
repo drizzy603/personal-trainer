@@ -717,9 +717,9 @@ const ACTS = [
     asks: { title: 'Restore previous programme?', body: '', button: 'Restore', danger: false } },
   { id: 'data.undorestore', state: 'undo-and-warnings', web: (app) => press(app, on('_undoLastRestore()')), says: [['Restored 2 data items', '']], some: ['kt_sessions', 'kt_runs', 'kt_pre_restore'],
     asks: { title: 'Undo the last restore?', body: 'Brings back 3 sessions and 1 run from ' + SAY(D(-1)) + ', replacing what the restore put here.', button: 'Undo restore', danger: false } },
-  { id: 'data.export', state: 'everyday', more: FS(), web: (app) => press(app, on('exportData()')), says: [['Saved to Files › On My iPhone › Supero › supero-backup-' + TODAY + '.json', '']], some: ['kt_last_export'], files: 1 },
+  { id: 'data.export', state: 'everyday', more: FS(), web: (app) => press(app, on('exportData()')), says: [['Saved to Files › On My iPhone › Fitness Programmer › Supero', '']], some: ['kt_last_export'], files: 1 },
   { id: 'data.export', state: 'everyday', more: FS('fail'), web: (app) => press(app, on('exportData()')), says: [['Export failed — disk full', 'err']], keys: {} },
-  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS(), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backed up to Files → Supero', '']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: TODAY }, files: 2 },
+  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS(), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backed up to Files › On My iPhone › Fitness Programmer › Supero', '']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: TODAY }, files: 2 },
   { id: 'data.backupnow', state: 'undo-and-warnings', more: FS('fail'), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backup failed — use Export backup', 'err']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: null } },
   { id: 'rest.pick', value: '180', state: 'everyday', web: (app) => press(app, on('event.stopPropagation();setRestDefault(180);render();')), says: [], keys: { kt_rest_default: '180' } },
   { id: 'theme.pick', value: 'dark', state: 'everyday', web: (app) => ev(app, () => { openThemeSheet(); document.querySelector('[onclick="applyTheme(\'dark\')"]').click(); }), says: [], keys: { kt_theme: 'dark' } },
@@ -930,7 +930,7 @@ serial('slow rows: busy from the answer to the end, the model sent at both; the 
     assert((await act1(app, 'data.export')).ok, 'export'); await beat(app);
     assert((await take())[0]['data.export'][0] === true, 'export is busy');
     await ev(app, () => { __fail({}); }); await idle(app);
-    assert(same(await said(app), [['Backed up to Files → Supero', ''], ['Export failed — could not write the file', 'err']]) && (await take()).pop()['data.export'][0] === false, 'export ended');
+    assert(same(await said(app), [['Backed up to Files › On My iPhone › Fitness Programmer › Supero', ''], ['Export failed — could not write the file', 'err']]) && (await take()).pop()['data.export'][0] === false, 'export ended');
     await act1(app, 'coach.usage.reset'); await beat(app);
     s = await take();
     assert(s.length === 1 && s[0]['coach.usage'] === null, 'a quick row sends the model once, after its work: ' + show(s));
