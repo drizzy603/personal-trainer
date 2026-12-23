@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-81"/>
+<meta name="build" content="20261223-82"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5109,7 +5109,7 @@ function exportData(done) {
         showToast('Saved to Files \u203a On My iPhone \u203a Fitness Programmer \u203a Supero');
         var TS=_plug('TrovoShare');
         if(TS && TS.saveToICloud) Promise.resolve(TS.saveToICloud({name:name, content:_sanitizeForICloud(payload)})).catch(function(){});   // App Review 5.1.3, privacy policy: no Health HR or calories in iCloud
-        render();
+        if(!_backupSays('Backup saved.')) render();
       })
       .catch(function(e){ showToast('Export failed \u2014 '+((e&&e.message)||'could not write the file'),'err'); })
       .then(function(){ if(typeof done==='function') done(); });
@@ -5123,7 +5123,7 @@ function exportData(done) {
   document.body.removeChild(a); URL.revokeObjectURL(url);
   lsSet('kt_last_export', Date.now());
   showToast('Backup downloaded');
-  render();
+  if(!_backupSays('Backup downloaded.')) render();
   if(typeof done==='function') done();
 }
 
@@ -5133,7 +5133,16 @@ function exportData(done) {
 // itself, where that is on (_backupToICloud). Once there's meaningful data, no
 // copy there in the last week and no export (or snooze) in the last 30 days, a
 // slim strip on Progress says which copy is missing and offers a one-tap backup.
-function snoozeBackupNudge(){ lsSet('kt_backup_snooze', Date.now()); render(); }
+// Later, Export and a copy that lands answer the reminder where it stands, its buttons gone, until the next paint: taken
+// away at once, it let the programme's week buttons come up under the finger, and the second tap of two moved the week.
+function _backupSays(t){
+  var s=document.getElementById('kt-backup-strip'); if(!s) return false;
+  var had=s.contains(document.activeElement);
+  s.firstChild.lastChild.textContent=t; s.lastChild.style.visibility='hidden';
+  if(had){ s.tabIndex=-1; s.focus({preventScroll:true}); }
+  return true;
+}
+function snoozeBackupNudge(){ if(lsSet('kt_backup_snooze', Date.now())) _backupSays('No reminder for 30 days.'); }
 function renderBackupNudge(){
   var total = getSessions().length + getRuns().length + getSportLogs().length;
   if(total < 10) return '';
@@ -5574,7 +5583,7 @@ function importFromHealth(){
 // entries from kt_runs that the user hasn't edited (still marked "From Apple
 // Health", no hkOrig). Edited runs are kept, as the dialog promises.
 function resetHealthImport(){
-  _ktConfirm({title:'Reset Apple Health import?',body:'Forgets which workouts were imported and removes unedited Apple Health runs. Runs you edited and imported activities stay in your log. Auto-log, readiness and background sync are switched off.',confirmLabel:'Reset',onConfirm:function(){
+  _ktConfirm({title:'Reset Apple Health import?',body:'Forgets which workouts were imported or deleted, so the next import can bring them back, and removes unedited Apple Health runs. Runs you edited and imported activities stay in your log. Auto-log, readiness and background sync are switched off.',confirmLabel:'Reset',onConfirm:function(){
     var existing=getRuns(); var removed=0;
     var kept=existing.filter(function(r){if(r&&r.note==='From Apple Health'&&!r.hkOrig){removed++;return false;}return true;});
     lsSet('kt_runs',kept);
@@ -29219,7 +29228,7 @@ function _backupToICloud(payload, dow){
     .then(function(r){
       if(r && r.saved){
         localStorage.setItem('kt_icloud_backup', todayISO());
-        var strip=document.getElementById('kt-backup-strip'); if(strip) strip.remove();   // the reminder on Progress went on saying there is no copy
+        _backupSays('A copy is in iCloud Drive now.');   // the reminder on Progress went on saying there is none
         _setSoon();
         return TS.saveToICloud({name:'supero-backup-'+dow+'.json', content:payload});
       }
@@ -29449,9 +29458,9 @@ _bootDone();
       <div class="ed-rows">
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Warm-up ramp</div><div class="ed-row-sub">The main lift opens with warm-up sets sized to your working weight. For 225 lb on a barbell:</div><div class="ed-row-sub mono" style="margin-top:5px;">BAR × 10 · 90 × 5 · 135 × 3 · 180 × 1</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Plate math</div><div class="ed-row-sub">Barbell lifts show per-side plates under the weight, updating as you change it. For 190 lb:</div><div class="ed-row-sub mono" style="margin-top:5px;">45 + 25 + 2.5 / SIDE</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub">Hit every rep last time, at RPE 7 or under on average? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub">Hit today's reps in every set last time, at about RPE 7 or less? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Rest timer</div><div class="ed-row-sub">Starts itself after a set while that lift has sets left; in a superset, after the second lift. Trim or extend it without leaving the card.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">Beat your record on a lift and the card marks the set. The summary names it again when you finish.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">When a set is your heaviest yet on that lift, the card marks it. The summary names it again when you finish.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. It starts at the planned effort, then stays where you last tapped it for that lift.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Nothing is stuck</div><div class="ed-row-sub">Every logged set can be undone for six seconds, a finished exercise takes one more set, and a correction typed during rest survives the clock.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Change the session as you go</div><div class="ed-row-sub">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
@@ -29510,7 +29519,7 @@ _bootDone();
         <div class="ed-row">
           <div class="ed-row-body">
             <div class="ed-row-title">Fix a wrong entry</div>
-            <div class="ed-row-sub">The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run or an older workout, tap the day in the calendar on Progress. A wrong weigh-in has its × on Log → Body.</div>
+            <div class="ed-row-sub">The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run, another activity or an older workout, tap the day in the calendar on Progress. Each of your last ten weigh-ins has its × on Log → Body.</div>
             <div class="ed-row-sub mono" style="margin-top:5px;">"last session's bench was 175, not 185"</div>
           </div>
         </div>
@@ -29588,11 +29597,11 @@ _bootDone();
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">01</span><h2>On your device</h2></div>
-      <p class="ed-body">Every workout, run, weigh-in and chat is kept on your phone, in the app's own storage. Newer versions of the iPhone app keep a second, native copy of the same data beside it, for repairs. With the Apple Watch app, your plan and the sets you log pass between phone and watch. We have no server and never receive any of it.</p>
+      <p class="ed-body">Every workout, run, weigh-in and chat is kept on your phone, in the app's own storage. Newer versions of the iPhone app keep a second, native copy of the same data beside it, for repairs, with daily snapshots, so something you delete can stay in it for a while. With the Apple Watch app, your plan and the sets you log pass between phone and watch, and the watch keeps a copy of the plan and of a workout in progress. We have no server and never receive any of it.</p>
     </div>
     <div class="ed-section">
       <div class="ed-section-hd"><span class="ed-section-num">02</span><h2>Backups</h2></div>
-      <p class="ed-body">On every day you open it, the iPhone app writes a backup to the Files app and, when iCloud Drive is on, to the Supero folder in your iCloud Drive: your logs, body weight, programmes, profile, first name, settings and the Coach chat. It keeps one for each day of the week, so something you delete can stay in an older one until that one is written over. A file you export yourself goes to the same two places and stays until you delete it. In the iCloud copy, heart rate and calories from Apple Health are left out of your logs. The chat goes as it is, so health figures mentioned in it go with it. Your API key is in none of these files, and we can open none of them.</p>
+      <p class="ed-body">On every day you open it, the iPhone app writes a backup to the Files app and, when iCloud Drive is on, to the Supero folder in your iCloud Drive: your logs, body weight, programmes, profile, first name, settings and the Coach chat. It keeps one for each day of the week, so something you delete can stay in an older one until that one is written over. A file you export yourself goes to the same two places and stays until you delete it; the one in Files goes with the app if you uninstall it. In the iCloud copy, heart rate and calories from Apple Health are left out of your logs. The chat goes as it is, so health figures mentioned in it go with it. Your API key is in none of these files, and we can open none of them.</p>
       <p class="ed-body">If you back up the iPhone itself, the app's data is part of that backup, as it is for any app; this can include your API key.</p>
       <p class="ed-body">Uninstalling the app deletes everything it kept on the phone, the native copy and the backup files under On My iPhone included (in a browser, clearing its data does the same). Files in your iCloud Drive and workouts saved to Apple Health stay until you delete them.</p>
     </div>

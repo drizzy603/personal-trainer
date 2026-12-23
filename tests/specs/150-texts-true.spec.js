@@ -1,7 +1,7 @@
 // What the app tells its owner about itself is so (web 20261223-80): How It Works, the privacy policy (privacy.html and
 // the copy opened from Settings), the lines beside a switch, where a backup is said to be, and the backup reminder on
-// Progress. The numbers, examples, names and paths named here are read back from the code that makes them, so a change
-// there fails here until the words follow; the other sentences are held by no case.
+// Progress. What a case below names is read back from the code that makes it, so a change there fails here until the words
+// follow; the other numbers and sentences are held by no case.
 // FP150_PAGE and FP150_ONLY: tests/lib/planned.js.
 const fs = require('fs');
 const path = require('path');
@@ -113,6 +113,12 @@ serial('C1: what the texts say the Coach and the notes are sent is what is sent'
     }
   });
 });
+serial('C1b: the readiness figures go along with a message only when the app has today\u2019s', async () => {
+  const line = async (seed) => { let r; await using({ native: true, seed: plan({ seed }) }, async (app, p) => { r = await p.evaluate(() => (buildSystemPrompt().match(/READINESS today: .*/) || [''])[0]); }); return r; };
+  const of = (date) => ({ kt_readiness_on: '1', kt_readiness: J({ date, score: 82, zone: 'Primed', parts: { sleep: 7.5, hrvDelta: 4, rhrDelta: -2 } }) });
+  const l = await line(of(WED)); ['82/100', '7.5h sleep', 'HRV +4%', 'resting HR -2%'].forEach((w) => assert(l.includes(w), 'today\u2019s: ' + l + ' lacks ' + w));
+  eq([await line(of(add(WED, -1))), await line({})], ['', ''], 'yesterday\u2019s, and none');
+});
 serial('C2: the ways in and the blocks on How It Works are the ones the app builds', () => using({ seed: plan({}) }, async (app, p) => {
   const T = await texts(p), one = (re) => { const m = T.how.match(re); assert(m, 'the text no longer says ' + re); return m[1]; };
   const c = await p.evaluate(() => ({ lib: EXERCISE_DB.length, qs: STARTER_QS.length, weeks: buildStarterRoutine({ goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1 }).weeks.length,
@@ -146,7 +152,7 @@ serial('C2b: the examples on How It Works are what the workout writes', async ()
     const [warm, plates] = await p.evaluate(([a, b]) => [_warmupRamp(a, true), _plateMath(b)], [Number(num('Warm-up ramp', /For (\d+) lb on a barbell:/)), Number(num('Plate math', /For (\d+) lb:/))]);
     eq([say(row['Warm-up ramp'][1]), say(row['Plate math'][1])], [say(warm), say(plates)], 'the warm-up and the plates');
     // the hint, from last week's sets; the effort a set is saved with when it is not tapped
-    eq(num('Progression hints', /at RPE (\d) or under on average/), '7', 'the hint\u2019s limit');
+    eq(num('Progression hints', /in every set last time, at about RPE (\d) or less/), '7', 'the hint\u2019s limit');
     await p.evaluate(() => { openDeckRunner('Pull'); runnerEngaged = true; paintRunner(); });
     eq(say(await p.$eval('#runner-root .kt-overload', (e) => e.textContent)), say(row['Progression hints'][1]), 'the hint');
     num('Effort per set', /(starts at the planned effort, then stays where you last tapped it)/);
@@ -160,6 +166,13 @@ serial('C2b: the examples on How It Works are what the workout writes', async ()
     const said = row['Peek any lift\u2019s trend'] || row["Peek any lift's trend"]; eq([said[0].match(/last (\w+) logged weights/)[1], said[1].match(/(\d+) SESSIONS/)[1]], [{ 8: 'eight' }[n], n], 'the weights a lift\u2019s line shows, of ten logs');
   });
   await using({ seed: log(8) }, async (app, p) => { await p.evaluate(() => { openDeckRunner('Pull'); runnerEngaged = true; paintRunner(); }); eq(await app.has('#runner-root .kt-overload'), false, 'a hint at RPE 8'); });
+  // one set of the last time under today's reps: no hint
+  const short = log(7), last = JSON.parse(short.kt_sessions); last[0].exercises[0].reps = [8, 8, 7]; short.kt_sessions = J(last);
+  await using({ seed: short }, async (app, p) => { await p.evaluate(() => { openDeckRunner('Pull'); runnerEngaged = true; paintRunner(); }); eq(await app.has('#runner-root .kt-overload'), false, 'a hint after a set that fell short'); });
+  await using({ seed: plan({ seed: store({ kt_bw: newest(Array.from({ length: 14 }, (_, i) => weighed(add(WED, -2 * i), 180 + i))) }) }) }, async (app, p) => {
+    await app.sub('Body'); const n = await p.evaluate(() => document.querySelectorAll('#screen [onclick^="deleteBodyWeight("]').length);
+    eq((row['Fix a wrong entry'][0].match(/Each of your last (\w+) weigh-ins has its \u00d7 on Log \u2192 Body/) || [])[1], { 10: 'ten' }[n], 'the weigh-ins with an \u00d7, of fourteen: ' + n);
+  });
   eq(row['Daily auto-backup'][1], 'Files \u2192 iCloud Drive \u2192 ' + plist('NSUbiquitousContainerName'), 'the folder in iCloud Drive');
 });
 // Every place the three texts send the owner to: the group and the row are in Settings.
@@ -177,6 +190,12 @@ serial('C3: every path in the texts leads somewhere', async () => {
         const after = rest.slice(g[0].split(' \u00b7 ')[0].length);
         if (after.startsWith(' \u2192 ')) { const r = g[1].filter((t) => t && after.slice(3).startsWith(t))[0]; assert(r, k + ': no such row in ' + g[0] + ': ' + after.slice(3, 50)); seen.push(r); }
       } });
+    const subs = await p.evaluate(() => { _switchTabLocal('log'); return [...document.querySelectorAll('#screen .log-subtab')].map((b) => b.textContent.trim()); }); let logs = 0;
+    Object.keys(T).forEach((k) => [...T[k].matchAll(/Log \u2192 (\w+)/g)].forEach((m) => { logs++; assert(subs.indexOf(m[1]) >= 0, k + ': Log has no ' + m[1] + ' (' + subs + ')'); })); assert(logs, 'no path into Log');
+    // the card a reply of the Coach's leaves, whose button takes the change back
+    const card = await p.evaluate(() => { localStorage.setItem('kt_routine_backup_scope', 'x'); coachMessages = [{ role: 'assistant', content: 'Done.', _undo: 'x' }];
+      const m = _planChangeModel([{ name: 'set_exercise_weight', input: { name: 'Bench Press', weight: 190 }, result: { ok: true } }], 0); return [m.head.split(' \u00b7 ')[0], m.actions[0].label]; });
+    assert(T.how.includes(card.join(' \u2192 ')), 'the card reads ' + card);
     ['Routines', 'Restore previous programme', 'Export backup', 'Apple Health', 'Native copy', 'Remove key'].forEach((r) => assert(seen.indexOf(r) >= 0, 'named in none: ' + r + ' (' + seen + ')'));
   } finally { await app.close(); }
 });
@@ -194,7 +213,7 @@ serial('C4: both copies of the policy say where data goes, on one date, and thei
 serial('C5: what was untrue is said nowhere any more', () => using({ native: true, seed: plan({ seed: Object.assign({ kt_hk_last_sync: '1', kt_readiness_on: '1', kt_health_write: '1' }, KEY) }) }, async (app, p) => {
   const T = await texts(p), NOT = [/exclusively on your device/, /nothing leaves your device/, /phone home/i, /only when you chat/, /never writes to Health/, /everything stays on-device/, /All data on-device/, /full history/, /automatically\. "?couldn/,
     /count toward your (activity )?rings/, /only on this phone/, /no questions asked/, /[Uu]ndo any programme change/, /after every set/, /10-question intake/, /single tool call/, /About \u2192 Storage/, /delete or correct any log/, /used solely to send your messages/,
-    /planned effort is saved/, /so your training history survives/, /when the AI Coach is asked/, /loads and effort are written out/, /first time you use a Health feature in Settings/, /neither keeps it nor sends it/, /unedited imports\b/, /workouts sync when you open/, /is in neither file/];
+    /planned effort is saved/, /so your training history survives/, /when the AI Coach is asked/, /loads and effort are written out/, /first time you use a Health feature in Settings/, /neither keeps it nor sends it/, /unedited imports\b/, /Beat your record on a lift/, /or send it to the phone/, /A wrong weigh-in has its/, /workouts sync when you open/, /is in neither file/];
   const sheets = await p.evaluate(() => { openHealthSettings(); const h = document.body.innerText; document.querySelectorAll('.kt-sheet-overlay').forEach((e) => e.remove()); openProfileSheet(); const q = [...document.querySelectorAll('.kt-sheet-overlay')].pop().textContent; return h + ' ' + q; });
   const all = { how: T.how, 'the policy in the app': T.app, 'the policy on the web': T.web, 'the sheets': flat(sheets) };
   assert(/Kept on this phone and in your backups\./.test(all['the sheets']) && await p.evaluate(() => BACKUP_KEYS.indexOf('kt_profile') >= 0), 'the profile sheet says where the profile goes');
@@ -212,13 +231,13 @@ serial('D: each Health line says what its switch does', async () => {
   eq([keyed[READY], (await subs(KEY))[READY]], [HR + 'sent to the Coach', SCORE + ', sent to the Coach'], 'a key saved');
   eq([(await subs(Object.assign({}, today, ON)))[READY], (await subs(Object.assign({}, today, ON, KEY)))[READY]], ['Today: 82 \u00b7 Primed', 'Today: 82 \u00b7 Primed \u00b7 sent to the Coach'], 'with today\u2019s score');
 });
-serial('D2: resetting the Health import does what its question says', () => using({ native: true, seed: plan({ seed: Object.assign({ kt_hk_last_sync: '1', kt_hk_imported: '["a","b","c"]', kt_autolog_runs: '1', kt_readiness_on: '1', kt_bg_sync: '1' },
+serial('D2: resetting the Health import does what its question says', () => using({ native: true, seed: plan({ seed: Object.assign({ kt_hk_last_sync: '1', kt_hk_imported: '["a","b","c"]', kt_hk_gone: '[{"id":"d"}]', kt_autolog_runs: '1', kt_readiness_on: '1', kt_bg_sync: '1' },
   store({ kt_runs: [jog(MON, 5, '25:00', { note: 'From Apple Health' }), jog(add(MON, -1), 8, '45:00', { note: 'From Apple Health', hkOrig: { km: 7 } })], kt_sports: [sport(add(MON, -2), 'Swimming', { avgHR: 120 }, { notes: 'From Apple Health' })] })) }) }, async (app, p) => {
   const said = await p.evaluate(() => { openHealthSettings(); const r = [...document.querySelectorAll('.settings-row')].filter((e) => /^Reset Apple Health import/.test(e.querySelector('.settings-row-title').textContent))[0], s = r.querySelector('.settings-row-sub').textContent; r.click(); return [s, document.querySelector('.kt-close-sheet-sub').textContent]; });
   eq(said[0], 'Clear sync state and unedited imported runs', 'the row');
-  eq(said[1], 'Forgets which workouts were imported and removes unedited Apple Health runs. Runs you edited and imported activities stay in your log. Auto-log, readiness and background sync are switched off.', 'the question');
+  eq(said[1], 'Forgets which workouts were imported or deleted, so the next import can bring them back, and removes unedited Apple Health runs. Runs you edited and imported activities stay in your log. Auto-log, readiness and background sync are switched off.', 'the question');
   await p.click('.kt-close-sheet-btn:has-text("Reset")');
-  eq(await p.evaluate(() => [getRuns().map((r) => r.distance), getSportLogs().length, ['kt_autolog_runs', 'kt_readiness_on', 'kt_bg_sync'].map((k) => localStorage.getItem(k)), localStorage.getItem('kt_hk_imported')]), [[8], 1, ['0', '0', '0'], null], 'what it left');
+  eq(await p.evaluate(() => [getRuns().map((r) => r.distance), getSportLogs().length, ['kt_autolog_runs', 'kt_readiness_on', 'kt_bg_sync'].map((k) => localStorage.getItem(k)), localStorage.getItem('kt_hk_imported'), localStorage.getItem('kt_hk_gone')]), [[8], 1, ['0', '0', '0'], null, null], 'what it left');
 }));
 
 // ── E. The backup reminder on Progress ───────────────────────────────────────
@@ -234,16 +253,35 @@ serial('E: the reminder stands only where there is no recent copy, and says whic
   eq(await says(true, {}), '12 logs, no copy in iCloud Drive from this phone.', 'an iPhone with none');
   eq([await says(true, { kt_last_export: ago(5) }), await says(true, { kt_backup_snooze: ago(5) })], [null, null], 'an iPhone with none, exported by hand or put off');
 });
-serial('E2: the reminder goes as the copy lands, and stays when none was made', async () => {
-  const twelve = store({ kt_sessions: newest(Array.from({ length: 12 }, (_, i) => sess(add(MON, -3 * (i + 1)), 'Push'))) });
-  const HELD = `(() => { const t = setInterval(() => { const P = window.Capacitor && Capacitor.Plugins; if (!P) return; clearInterval(t);
-    P.Filesystem = { mkdir: async () => {}, writeFile: async () => ({}) }; P.TrovoShare = { saveToICloud: () => new Promise((r) => { (window.__land = window.__land || []).push(r); }) }; }, 1); })();`;
-  for (const saved of [true, false]) await using({ native: true, init: HELD, seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelve) }) }, async (app, p) => {
-    const strip = () => p.evaluate(() => { const b = document.querySelector('#screen [onclick^="snoozeBackupNudge"]'); return b && b.parentElement.previousElementSibling.lastElementChild.textContent === 'No copy in iCloud Drive since Dec 4, 2026.'; });
-    await app.tab('progress'); await p.waitForFunction(() => window.__land && window.__land.length, null, { timeout: 15000 }); eq(await strip(), true, 'before');
+// Right under the reminder stand the programme's week buttons: gone at once, it let them come up under the finger.
+const PHONES = [[375, 667], [402, 874], [440, 956]], twelveLogs = () => store({ kt_sessions: newest(Array.from({ length: 12 }, (_, i) => sess(add(MON, -3 * (i + 1)), 'Push'))) });
+const HELD = `(() => { const t = setInterval(() => { const P = window.Capacitor && Capacitor.Plugins; if (!P) return; clearInterval(t);
+  P.Filesystem = { mkdir: async () => {}, writeFile: async () => ({}) }; P.TrovoShare = { saveToICloud: () => new Promise((r) => { (window.__land = window.__land || []).push(r); }) }; }, 1); })();`;
+const phone = ([width, height]) => ({ viewport: { width, height }, hasTouch: true, isMobile: true });
+// the reminder: its sentence and whether its buttons can be pressed (null: not there); the middle of one of the buttons
+const strip = (p) => p.evaluate(() => { const b = document.querySelector('#screen [onclick^="snoozeBackupNudge"]'); return b && [b.parentElement.previousElementSibling.lastElementChild.textContent, getComputedStyle(b).visibility === 'visible']; });
+const mid = (p, what) => p.evaluate((what) => { const b = document.querySelector('#screen [onclick^="' + what + '"]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, what);
+const OLD = ['No copy in iCloud Drive since Dec 4, 2026.', true];
+serial('E2: as a copy lands the reminder says so where it stands, and a late tap on it changes nothing', async () => {
+  for (const [saved, size] of [[true, PHONES[0]], [true, PHONES[1]], [true, PHONES[2]], [false, PHONES[1]]]) await using({ native: true, init: HELD, page: phone(size), seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelveLogs()) }) }, async (app, p) => {
+    await app.tab('progress'); await p.waitForFunction(() => window.__land && window.__land.length, null, { timeout: 15000 }); eq(await strip(p), OLD, 'before');
+    const later = await mid(p, 'snoozeBackupNudge');
     await p.evaluate((saved) => { window.__land[0]({ saved }); }, saved); await app.wait(100);
-    eq([await strip(), await app.get('kt_icloud_backup')], saved ? [null, WED] : [true, add(WED, -12)], saved ? 'a copy' : 'no copy');
+    if (!saved) return eq([await strip(p), await app.get('kt_icloud_backup')], [OLD, add(WED, -12)], 'no copy');
+    eq([await strip(p), await app.get('kt_icloud_backup')], [['A copy is in iCloud Drive now.', false], WED], 'a copy');
+    await p.touchscreen.tap(...later); await app.wait(150);
+    eq([await app.get('kt_week'), await app.get('kt_backup_snooze')], [6, null], 'a tap meant for Later, ' + size);
+    await p.evaluate(() => render()); eq(await strip(p), null, 'the next paint');
   });
+});
+serial('E3: two quick taps on Later or Export leave the programme\u2019s week alone', async () => {
+  for (const [what, says, key] of [['snoozeBackupNudge', 'No reminder for 30 days.', 'kt_backup_snooze'], ['exportData', 'Backup saved.', 'kt_last_export']]) for (const size of PHONES)
+    await using({ native: true, init: HELD, page: phone(size), seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelveLogs()) }) }, async (app, p) => {
+      await app.tab('progress'); const b = await mid(p, what);
+      await p.touchscreen.tap(...b); await app.wait(120); await p.touchscreen.tap(...b); await app.wait(150);
+      eq([await app.get('kt_week'), await strip(p), (await app.get(key)) > 0], [6, [says, false], true], what + ', ' + size);
+      await p.evaluate(() => render()); eq(await strip(p), null, 'the next paint');
+    });
 });
 // Files shows the app's own folder under the app's name (looked at on iOS 27.0).
 serial('F: an export and a backup made by hand say the folder they are in', () => using({ native: true, seed: plan({ seed: store({ kt_sessions: [sess(MON, 'Push')] }) }),
@@ -253,4 +291,12 @@ serial('F: an export and a backup made by hand say the folder they are in', () =
     assert(wrote.length && wrote.every((w) => w[0] === 'DOCUMENTS' && w[1] === wrote[0][1]), go + ' wrote ' + J(wrote));
     eq(toast.replace(/^(Saved|Backed up) to /, '$1: '), word + ': Files \u203a On My iPhone \u203a ' + plist('CFBundleDisplayName') + ' \u203a ' + wrote[0][1], go);
   }
+}));
+serial('F2: the app keeps one backup for each day of the week, in Files and in iCloud Drive, as both policies say', () => using({ native: true, seed: plan({ seed: store({ kt_sessions: [sess(MON, 'Push')] }) }),
+  init: `(() => { const t = setInterval(() => { const P = window.Capacitor && Capacitor.Plugins; if (!P) return; clearInterval(t); window.__wrote = window.__wrote || [];
+    P.Filesystem = { mkdir: async () => {}, writeFile: async (a) => { window.__wrote.push(a.path); return {}; } }; P.TrovoShare = { saveToICloud: async (a) => { window.__wrote.push('cloud/' + a.name); return { saved: true }; } }; }, 1); })();` }, async (app, p) => {
+  const T = await texts(p); assert(/keeps one for each day of the week/.test(T.app) && /keeps one for each day of the week/.test(T.web), 'both policies say it');
+  const files = async (iso) => { await p.clock.setFixedTime(at(iso, 9)); await p.evaluate(async () => { window.__wrote = []; await new Promise((r) => runAutoBackupNow(r)); }); await app.wait(50); return p.evaluate(() => [...new Set(window.__wrote)].sort()); };
+  const want = (d) => ['Supero/auto-backup-' + d + '.json', 'Supero/auto-backup-latest.json', 'cloud/supero-backup-' + d + '.json', 'cloud/supero-backup-latest.json'].sort();
+  const days = ['wed', 'thu', 'fri', 'sat', 'sun', 'mon', 'tue', 'wed']; for (let i = 0; i < 8; i++) eq(await files(add(WED, i)), want(days[i]), 'day ' + i);
 }));

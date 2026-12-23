@@ -552,7 +552,7 @@ serial('the privacy copy is true with or without a native copy', async () => {
   try {
     const text = await ev(app, () => { openPrivacy(); return document.getElementById('pp-view').textContent; });
     assert(/second, native copy of the same data beside it/.test(text) && /If you back up the iPhone itself, the app's data is part of that backup/.test(text), 'the native copy is described');
-    assert(/Uninstalling the app deletes everything it kept on the phone, the native copy included/.test(text), 'uninstalling deletes both copies');
+    assert(/Uninstalling the app deletes everything it kept on the phone, the native copy and the backup files under On My iPhone included/.test(text), 'uninstalling deletes both copies');
     assert(!/lives in localStorage on your phone\. We do not/.test(text), 'the old single-copy sentence is gone');
   } finally { await app.close(); }
 });
