@@ -570,7 +570,12 @@ promotion when diagnostics are clean; `meta.minReader = F`; repair on; witness a
 of the five log keys; `wkExcluded`; a breaker trip boots without the facade and reconciles as after a
 downgrade; the 'native' marker that makes a store-aware page show the banner when it runs without the flag.
 Preconditions: 4+ weeks in step with zero unexplained mismatches; pre-60 TestFlight builds expired or lapsed;
-the banner live by OTA two weeks earlier (it reaches 59 and 1.2); `kt_measurements` ids shipped. Done when:
+the banner live by OTA two weeks earlier (it reaches 59 and 1.2); `kt_measurements` ids shipped; rule 4's
+premise looked at again: from web 20261223-68 a page started in the background, which nobody saw, leaves
+`kt_last_open` as it was (it is the last visit), so what such a run of an older or facade-less build writes
+stands in WebKit under a witness the store knows and falls to rules 6 and 7, not 4. In observe mode all three
+adopt it; with repair on, 6 and 7 must not put the store's older values back over it (a stamp of its own,
+written at every start and never read as a visit, would give the premise back). Done when:
 the suite passes in native store mode including the 12 full-disk specs; transient failures on
 `lsDel('kt_runner_draft')` and on `kt_coach_msgs` lose nothing after a reload; automated downgrade drills
 70 -> 69 -> 70 and 70 -> 59 -> 70 on real simulator builds keep every log (id-less measurements and colliding

@@ -285,7 +285,7 @@ runInTurn('the week review is about last calendar week, against its own plan (M5
     }, [CLOCK, LOGS]);
     assert(out.monday.due && /WEEK 6 WRAPPED/.test(out.monday.banner), 'Monday offers week 6\'s review: ' + JSON.stringify(out.monday));
     assert(/WEEK 6 WRAPPED/.test(out.monday.sheet) && /DONE 6 of 6 planned/.test(out.monday.sheet), 'week 6 done as planned, today\'s ride left out: ' + out.monday.sheet);
-    assert(/week 6/.test(out.monday.msg) && /Done: 3 lifts \(.*\), 1 run, 2 sport sessions vs 6 planned activity days/.test(out.monday.msg), 'the coach is sent the same week: ' + out.monday.msg);
+    assert(/week 6/.test(out.monday.msg) && /Done: 3 lifts \(.*\), 1 run, 2 sport sessions on 6 days vs 6 planned activity days/.test(out.monday.msg), 'the coach is sent the same week: ' + out.monday.msg);
     assert(out.emptyDay === 6, 'an empty lift day is not planned: ' + out.emptyDay);
     assert(!out.thursday.due && /DONE 0 of 6 planned/.test(out.thursday.sheet), 'this week\'s lifts are not last week\'s: ' + JSON.stringify(out.thursday));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
