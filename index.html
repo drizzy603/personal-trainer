@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-3"/>
+<meta name="build" content="20261223-4"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -9923,9 +9923,9 @@ function confirmCloseRunner(){
 }
 function skipRunnerExercise(){
   if(!runnerSession) return;
-  var total = runnerSession.exercises.length;
-  if(runnerExIdx < total - 1){
-    runnerGoTo(runnerExIdx + 1);
+  var total = runnerSession.exercises.length, to = _runnerNextTodo();
+  if(to >= 0 || runnerExIdx < total - 1){
+    runnerGoTo(to >= 0 ? to : runnerExIdx + 1);   // the lift NEXT UP names; none left after this one: the next card
   } else {
     // Last exercise — skipping it ends the session, and there is no undo.
     var _lx=_runnerEx(), _any=_runnerLoggedSets()>0;   // nothing logged, nothing is saved: it only leaves

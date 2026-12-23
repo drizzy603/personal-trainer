@@ -718,6 +718,21 @@ serial('39: NEXT UP names the lift the button goes to', () => using({ seed: plan
   await app.pill(2); await app.log(2); await app.pill(1); eq([await app.face(), await up()], [['READY', 'Bench Press'], 'Lateral Raise'], 'the next one is done');
   await app.pill(3); await app.log(2); await app.pill(1); eq(await up(), null, 'nothing after it is left');
 }));
+serial('39: Skip opens the lift that NEXT UP names, past the finished ones', () => using({ seed: plan([...LIFT3(), lift('Face Pull', 1, 12, 30)]) }, async (app) => {
+  const up = () => app.page.evaluate(() => { const e = document.querySelector('#runner-root .kt-r-card-next-name'); return e ? e.textContent : null; });
+  const skip = async () => { const said = await up(); await app.btn('Skip \u2192'); return [said, await app.face()]; };
+  await app.start(); eq(await skip(), ['Incline Press', ['READY', 'Incline Press']], 'nothing done: card by card');
+  await app.log(2); await app.pill(1); eq(await skip(), ['Lateral Raise', ['READY', 'Lateral Raise']], 'the next one is done');
+  await app.log(2); await app.pill(1); eq(await skip(), ['Face Pull', ['READY', 'Face Pull']], 'the next two are done');
+  await app.btn('Skip \u2192'); eq((await app.ask()).t, 'Skip Face Pull and finish?', 'the last card asks'); await app.answer('Cancel');
+  await app.log(1); await app.pill(1); eq(await skip(), [null, ['DONE', 'Incline Press']], 'nothing after it is left: the next card, no question');
+}));
+serial('39: in a superset whose second half is done, Skip goes past it as NEXT UP says', () => using({ seed: plan([lift('Bench Press', 2, 8, 185, { ss: true }), lift('Barbell Row', 1, 10, 135), RAISE()]) }, async (app) => {
+  await app.start(); await app.pill(2); await app.log(1); await app.pill(1);
+  if (await app.logging()) await app.card();
+  eq(await app.raw('#runner-root .kt-r-card-next-name'), 'Lateral Raise', 'NEXT UP');
+  await app.btn('Skip \u2192'); eq(await app.face(), ['READY', 'Lateral Raise'], 'Skip');
+}));
 serial('40: on the smallest phone with Larger Text a finished card keeps room for its sets', () => using({ page: SMALL(320, 568), seed: plan([lift('Bulgarian Split Squat With Dumbbells', 2, 10, 50), lift('Single Arm Cable Lateral Raise', 2, 12, 20), BENCH()]) }, async (app, p) => {
   await LARGER(app); await app.start(); await app.pill(3); await app.log(2);
   const m = await p.evaluate(() => { const q = (s) => document.querySelector('#runner-root ' + s), l = q('.kt-done-left span'); return { left: !!l, lines: Math.round(l.getBoundingClientRect().height / (parseFloat(getComputedStyle(l).lineHeight) * 1.25)), room: q('.kt-done-scroll').clientHeight, sees: q('.kt-done-scroll').scrollHeight }; });
