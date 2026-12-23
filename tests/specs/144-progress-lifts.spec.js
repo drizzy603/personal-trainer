@@ -340,9 +340,10 @@ serial('same: on a year nobody edited every month and week counts the records it
 
 // Everything the tab, Today, the posters' models and the coach's words say, with the figures the rows name cut out.
 function dumpPage(demo) {
-  const out = {}, tidy = (h) => String(h).replace(/cg\d+/g, 'cg');
+  const out = {}, tidy = (h) => String(h).replace(/([cs]g)\d+/g, '$1');   // the drawings' own numbers
   const cut = () => {   // what may differ, row by row
     const el = document.getElementById('screen').cloneNode(true), all = (s) => [...el.querySelectorAll(s)];
+    if (_uW() === 'kg') all('[data-n] + div').forEach((c) => c.remove());   // L1
     all('[data-n]').forEach((r) => { const c = r.lastElementChild; if (c.children[1]) c.children[1].remove(); });   // L2
     all('.lift-row').forEach((r) => { const d = r.querySelector('.lift-delta'); if (d) d.remove(); r.querySelector('.lift-fill').removeAttribute('style'); r.querySelector('.lift-meta').innerHTML = ''; });   // L3
     all('span').forEach((s) => { if (s.textContent === '● PR WEEK') s.remove(); });   // L5
@@ -351,7 +352,7 @@ function dumpPage(demo) {
     if (demo) {   // the demo's workouts are in the old shape: its bench and squat are read at last (L6, L9), and its one stamp gives way to the ledger (L4)
       all('.chart-card').forEach((c) => { const l = c.querySelector('.chart-lbl'); if (l && /top set$/.test(l.textContent)) c.remove(); });
       all('.chart-card h2').forEach((h) => { if (h.textContent === 'Goals') [...h.parentNode.children].slice(1, 5).forEach((x) => x.remove()); });
-      all('.kt-cal-stat:last-child').forEach((x) => x.remove());
+      all('.kt-cal-stat:last-child,.pr-dot').forEach((x) => x.remove());
     }
     return tidy(el.innerHTML);
   };
@@ -369,10 +370,12 @@ function dumpPage(demo) {
   getSessions().slice(0, 12).forEach((s) => { out['share ' + s.id] = JSON.stringify(_shareCardModel(s)); });
   out.hero = JSON.stringify(_progressHeroVariants());
   out.recap = renderWeekRecap(getSessions(), getRuns());
-  out.msg = _buildWeekReviewMsg();
+  out.msg = _buildWeekReviewMsg(); if (demo) out.msg = out.msg.replace(/\nPRs: .*/, '');
   out.prompt = buildSystemPrompt();
-  out.hub = JSON.stringify(_coachHomeModel(1));
-  openLocalWeekReview(); out.review = document.getElementById('weekReviewOverlay').innerHTML; closeLocalWeekReview();
+  out.hub = JSON.stringify(_coachHomeModel(1)).replace(/\d{13}/g, 'now');
+  openLocalWeekReview();
+  if (demo) document.querySelectorAll('#weekReviewOverlay .kt-mono').forEach((x) => { if (x.textContent === 'RECORDS') x.parentNode.remove(); });
+  out.review = document.getElementById('weekReviewOverlay').innerHTML; closeLocalWeekReview();
   return out;
 }
 if (BEFORE) serial('same: beside the page before, only the rows\u2019 own figures differ', async () => {
