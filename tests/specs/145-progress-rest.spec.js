@@ -206,6 +206,21 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
   eq(await body(app), ['3', 'Logged today. Nothing is due tomorrow.'], 'round 2 starts tomorrow with a rest day');
 }));
 
+// The next round is set for Monday and the app stays shut that day: Monday is the new round's day, as the sentence of
+// Sunday said, whatever the old round had on a Monday.
+[['a rest day in the new round only', 'Rest', 'Push', 3, 3, 'Nothing is due today or tomorrow. The streak stands.'], ['a training day in the new round only', 'Push', 'Rest', 2, 0, 'Nothing is due today. Stack tomorrow and you\'re at 3.']].forEach(([name, neu, old, sun, want, said]) =>
+  serial('R5: a round that started on a Monday nobody opened, ' + name, async () => {
+    const wkOf = (mon) => [mon, 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest'];
+    let seed = plan({ week: 12, days: wkOf(old), edit: (r) => { r.weeks[0].weekPlan = wkOf(neu); }, seed: Object.assign({ kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) },
+      store({ kt_runs: newest([jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00'), jog(MON, 5, '30:00')]) })) });
+    for (const now of [SUN, add(MON, 8)]) await using({ now: at(now), seed }, async (app, p) => {
+      const got = await p.evaluate(() => [getCustomRoutine().cycle || 1, calcStreakDays(), _streakWords(_streakFact())]);
+      if (now === SUN) eq(got, [1, sun, said], 'on Sunday');
+      else eq(got.slice(0, 2), [2, want], 'on Tuesday');
+      seed = await p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
+    });
+  }));
+
 // ── R6. No programme ─────────────────────────────────────────────────────────
 const dots = (app) => app.page.evaluate(() => { const l = [...document.querySelectorAll('#screen span')].find((e) => e.textContent === 'THIS WEEK'); return l ? l.nextElementSibling.textContent : null; });
 serial('R6: with no programme there is no week, no "of" and no stepper', () => using({ seed: none(store({ kt_sessions: [sess(TUE)], kt_runs: [jog(MON, 5, '27:30')] })) }, async (app, p) => {

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-46"/>
+<meta name="build" content="20261223-47"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13971,6 +13971,11 @@ function _applyNextRound(now){
   // was the round's week 1 as the wrist showed it: opened in the week after, the round goes on
   // from its Monday (week 2 now); opened later, it starts this week and those sessions stay week 1.
   var late=!now && p.startsOn<_mostRecentMonday() && !(pv && addDays(p.startsOn,7)===_mostRecentMonday());
+  // Its Monday and the days since, gone with the app shut, are the round's own for the streak, as the day before said
+  // (_trainingDueOn, while the round is still set): the swap below froze them as the round before had them, and a
+  // rest Monday ended the streak. A workout done then still counts where it did.
+  var own={}, was=_streakDueFn(), had=lsGet('kt_streak_days')||{};
+  if(!now && !late) for(var od=p.startsOn; od<todayISO(); od=addDays(od,1)) if(had[od]==null) own[od]=_trainingDueOn(od) ? 1 : (was(od) && _loggedOn(od) ? 2 : 0);
   // Logs from before this moment are the previous round's (_roundTest); on its own clock, the round
   // began at its Monday's midnight, so a wrist session trained on its days counts, drained before or after.
   nb.routine.startedAt=(pv && !late) ? new Date(p.startsOn+'T00:00:00').getTime() : Date.now();
@@ -13979,6 +13984,11 @@ function _applyNextRound(now){
   var prevArr=getRoutineArchive().slice();
   if(!archiveCurrentRoutine()) return null;
   if(!setCustomRoutine(nb.routine)){ lsSet('kt_routine_archive', prevArr); return null; }   // storage full: this round stays, and the next stays set
+  if(Object.keys(own).length){
+    var lived=lsGet('kt_streak_days')||{};
+    Object.keys(own).forEach(function(d){ lived[d]=own[d]; });
+    lsSet('kt_streak_days', lived);
+  }
   _routineReplaced(cr, 'round:'+nb.routine.cycle);
   lsDel('kt_routine_next');
   var start=(now||late) ? (_nrCanToday() ? _mostRecentMonday() : _nextMonday(addDays(todayISO(),1))) : p.startsOn;
