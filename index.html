@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-62"/>
+<meta name="build" content="20261223-63"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12081,7 +12081,6 @@ function paceStore(str){
   var p=mi?Math.round(sec*10)/10:Math.round(sec), m=Math.floor(p/60), ss=Math.round((p-m*60)*10)/10;
   return m+':'+(ss<10?'0':'')+(ss%1?ss.toFixed(1):String(ss));
 }
-function _dSeries(arr){ return (arr||[]).map(function(d){ return {date:d.date, val:dDisp(d.val)}; }); }
 function _paceSeries(arr){ return (arr||[]).map(function(d){ return {date:d.date, val:_uD()==='mi'?Math.round(d.val*KM_PER_MI):d.val}; }); }
 // Weight step for steppers: 2.5 lb or 1.25 kg, expressed in lb for storage.
 function wStepLb(){ return _uW()==='kg'?1.25*LB_PER_KG:2.5; }
@@ -14000,6 +13999,15 @@ function _applyNextRound(now){
   // was the round's week 1 as the wrist showed it: opened in the week after, the round goes on
   // from its Monday (week 2 now); opened later, it starts this week and those sessions stay week 1.
   var late=!now && p.startsOn<_mostRecentMonday() && !(pv && addDays(p.startsOn,7)===_mostRecentMonday());
+  // Its Monday and the days since are the round's own for the streak where the app was shut: the day before had read them
+  // on the round already set (_trainingDueOn), the swap below freezes them as the round before had them, and a rest Monday
+  // ended the streak. A day the app was open on (_awayFrom, _visitFrom), or a round set only after it, keeps what the page
+  // said there. A workout done then still counts where it did.
+  var own={}, was=_streakDueFn(), had=lsGet('kt_streak_days')||{};
+  if(!now && !late && String(p.at||'')<p.startsOn){
+    var seen=_awayFrom>0 ? _ymdLocal(new Date(_awayFrom)) : '', here=_ymdLocal(new Date(_visitFrom));
+    for(var od=p.startsOn; od<here; od=addDays(od,1)) if(od>seen && had[od]==null) own[od]=_trainingDueOn(od) ? 1 : (was(od) && _loggedOn(od) ? 2 : 0);
+  }
   // Logs from before this moment are the previous round's (_roundTest); on its own clock, the round
   // began at its Monday's midnight, so a wrist session trained on its days counts, drained before or after.
   nb.routine.startedAt=(pv && !late) ? new Date(p.startsOn+'T00:00:00').getTime() : Date.now();
@@ -14008,6 +14016,11 @@ function _applyNextRound(now){
   var prevArr=getRoutineArchive().slice();
   if(!archiveCurrentRoutine()) return null;
   if(!setCustomRoutine(nb.routine)){ lsSet('kt_routine_archive', prevArr); return null; }   // storage full: this round stays, and the next stays set
+  if(Object.keys(own).length){
+    var lived=lsGet('kt_streak_days')||{};
+    Object.keys(own).forEach(function(d){ lived[d]=own[d]; });
+    lsSet('kt_streak_days', lived);
+  }
   _routineReplaced(cr, 'round:'+nb.routine.cycle);
   lsDel('kt_routine_next');
   var start=(now||late) ? (_nrCanToday() ? _mostRecentMonday() : _nextMonday(addDays(todayISO(),1))) : p.startsOn;
@@ -17353,7 +17366,7 @@ function _fmtLbDelta(d){
 }
 // What the distance of all time on Runs is called, and this week's beside it ('' while there is none).
 function _runKmWords(weekKm){ return ['all-time', weekKm>0 ? dDisp(weekKm)+' '+_uD()+' this wk' : '']; }
-// The weeks of Weekly distance, oldest first: {date: its Monday, val: km}. Every week from the first with a run to
+// The weeks of Weekly distance, oldest first: {date: its Monday, val: to a tenth, in the unit on screen}. Every week from the first with a run to
 // the last with one, 0 where none was run (a month off used to vanish), ten at most; [] while fewer than two have a run.
 function _runWeeks(){
   var km={};
@@ -17362,9 +17375,9 @@ function _runWeeks(){
     if(!d || !/^\d{4}-\d{2}-\d{2}/.test(String(r.date||''))) return;
     var wk=_mondayKeyOf(r.date); km[wk]=(km[wk]||0)+d;
   });
-  var now=getMondayISO(), keys=Object.keys(km).filter(function(k){ return k<=now; }).sort(), out=[];   // a run dated ahead by mistake is no week yet
+  var unit=_uD()==='mi' ? KM_PER_MI : 1, now=getMondayISO(), keys=Object.keys(km).filter(function(k){ return k<=now; }).sort(), out=[];   // a run dated ahead by mistake is no week yet
   if(keys.length<2) return out;
-  for(var wk=keys[keys.length-1]; wk>=keys[0] && out.length<10; wk=addDays(wk,-7)) out.unshift({date:wk, val:Math.round((km[wk]||0)*10)/10});
+  for(var wk=keys[keys.length-1]; wk>=keys[0] && out.length<10; wk=addDays(wk,-7)) out.unshift({date:wk, val:Math.round((km[wk]||0)/unit*10)/10});
   return out;
 }
 function renderProgress() {
@@ -17398,7 +17411,7 @@ function renderProgress() {
       '</div>'+
       '<div class="kt-empty-contract">'+
         '<div class="kt-empty-contract-lbl">AFTER 3 SESSIONS OF A LIFT</div>'+
-        '<div class="kt-empty-contract-body"><b>Its estimated one-rep max</b></div>'+
+        '<div class="kt-empty-contract-body"><b>Its strength curve</b>, for the four you log most. Bench and squat show an estimated one-rep max from the first</div>'+
       '</div>'+
       '<div class="kt-empty-contract">'+
         '<div class="kt-empty-contract-lbl">AFTER YOUR FIRST PR</div>'+
@@ -17637,9 +17650,9 @@ function renderProgress() {
   var weeklyDistChart=weeklyDistData.length>=2
     ?'<div class="chart-card"><div class="chart-head"><div>'+
         '<div class="chart-lbl">Weekly distance · '+_uD()+'</div>'+
-        '<div><span class="chart-val">'+dDisp(weeklyDistData[weeklyDistData.length-1].val)+'</span><span class="chart-unit">'+
+        '<div><span class="chart-val">'+weeklyDistData[weeklyDistData.length-1].val+'</span><span class="chart-unit">'+
           (weeklyDistData[weeklyDistData.length-1].date===getMondayISO()?_uD()+' this wk':_uD()+' · wk of '+_esc(fmtDate(weeklyDistData[weeklyDistData.length-1].date)))+'</span></div>'+
-      '</div></div>'+svgChart(_dSeries(weeklyDistData),'var(--cyan)')+'</div>'
+      '</div></div>'+svgChart(weeklyDistData,'var(--cyan)')+'</div>'
     :'';
 
   // 1RM calculator (Epley)
@@ -17703,10 +17716,13 @@ function renderProgress() {
 
   // ── Lifts this block ──────────────────────────────────────────────────────
   var wd2b = getWkData();
-  var blockNum = wd2b ? wd2b.block : 1;
-  // Find first week of current block — from the user's routine if any.
   var cr2 = getCustomRoutine();
   var allWeeks = cr2 && cr2.weeks ? cr2.weeks : [];
+  // A lighter week is no block to progress in, though most programmes give it one of its own: against its light plan
+  // every lift read as a big gain. The rows stay those of the working block it ends.
+  if(_isDeloadWk(wd2b)) for(var wb=Math.min(currentWeek, allWeeks.length)-2; wb>=0; wb--){ if(!_isDeloadWk(allWeeks[wb])){ wd2b=allWeeks[wb]; break; } }
+  var blockNum = wd2b ? wd2b.block : 1;
+  // Find first week of current block — from the user's routine if any.
   var wdStart = null;
   for (var bw = 0; bw < allWeeks.length; bw++) {
     if (allWeeks[bw] && allWeeks[bw].block === blockNum) { wdStart = allWeeks[bw]; break; }
@@ -17992,18 +18008,19 @@ function renderProgress() {
 }
 
 // Catmull-Rom → cubic bezier, so charts draw as smooth curves not zig-zags. The curve stays between its lowest point
-// and its highest: rounded off, it went under 0 between two weeks with no run.
+// and its highest, and passes them level: rounded off, it went under 0 between two weeks with no run.
 var _svgUid=0;
 function _smoothPath(P){
   if(P.length<2) return '';
   if(P.length===2) return 'M'+P[0].x.toFixed(1)+' '+P[0].y.toFixed(1)+' L'+P[1].x.toFixed(1)+' '+P[1].y.toFixed(1);
-  var ys=P.map(function(p){ return p.y; }), lo=Math.min.apply(null,ys), hi=Math.max.apply(null,ys);
+  var ys=P.map(function(p){ return p.y; }), lo=Math.min.apply(null,ys), hi=Math.max.apply(null,ys), n=P.length-1;
+  function lean(i){ return i>0 && i<n && (ys[i]===lo || ys[i]===hi) ? 0 : (ys[Math.min(n,i+1)]-ys[Math.max(0,i-1)])/6; }
   function cy(y){ return Math.max(lo,Math.min(hi,y)).toFixed(1); }
   var d='M'+P[0].x.toFixed(1)+' '+P[0].y.toFixed(1);
-  for(var i=0;i<P.length-1;i++){
+  for(var i=0;i<n;i++){
     var p0=P[i-1]||P[i], p1=P[i], p2=P[i+1], p3=P[i+2]||p2;
-    d+='C'+(p1.x+(p2.x-p0.x)/6).toFixed(1)+' '+cy(p1.y+(p2.y-p0.y)/6)+' '+
-      (p2.x-(p3.x-p1.x)/6).toFixed(1)+' '+cy(p2.y-(p3.y-p1.y)/6)+' '+
+    d+='C'+(p1.x+(p2.x-p0.x)/6).toFixed(1)+' '+cy(p1.y+lean(i))+' '+
+      (p2.x-(p3.x-p1.x)/6).toFixed(1)+' '+cy(p2.y-lean(i+1))+' '+
       p2.x.toFixed(1)+' '+p2.y.toFixed(1);
   }
   return d;
@@ -18027,8 +18044,8 @@ function svgChart(data,color,goalVal) {
   function px(i){return PL+(i/(data.length-1))*iW;}
   function py(v){return PT+iH-((v-mn)/rng)*iH;}
   var P=data.map(function(d,i){return {x:px(i),y:py(d.val)};});
-  var line=_smoothPath(P);
   var base=PT+iH;
+  var line=_smoothPath(P);
   var area=line+' L'+P[P.length-1].x.toFixed(1)+' '+base+' L'+P[0].x.toFixed(1)+' '+base+' Z';
   var gid='cg'+(_svgUid++);
   // Subtle dashed gridlines instead of hard axis strokes; all chrome uses

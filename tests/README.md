@@ -251,6 +251,16 @@ does the same for one boot (the store's scripts first, then the seed and the nat
 (`window.FPScreens.call`); spec 122 holds the harness's own cases; `tests/golden/check.sh` holds the
 chat's HTML, the page's coach models and FPCore's fixtures together.
 
+## Two pages side by side
+
+`node tests/tools/page-beside.js <before> [after]` (each a page file or a commit; without `after`, this
+checkout's page) reads both pages on the same three logs at the same minute (the demo seed, a year nobody
+edited in lb and km, one in kg and miles): Progress on its three segments, every lift's curve, every
+month, week and day sheet, Today, Compare, the posters' and the share card's models, the Sunday recap, the
+Monday review and what the coach is told. It prints what differs, before => after, and only counts what
+moved in a drawing. A few seconds; exit 1 when anything differs. It is for reading after a change to a
+function several places share, never a gate: a change that means to move a figure moves it here too.
+
 ## Native Settings (build 65)
 
 The page builds the list the iPhone draws (`_settingsModel`) and does what each row asks; CLAUDE.md's native Settings

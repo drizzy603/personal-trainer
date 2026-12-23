@@ -13,15 +13,13 @@
 // - L7: the volume charts wear the days' own names, days 6 and 7 too.
 // - L8: a fall is not drawn as a rise, in both rooms.
 // - L9: the goals' best is the record.
-// - same: on the demo log and on a year nobody edited, everything else reads as on the page before.
+// - same: on a year nobody edited every month, week and day counts the records its workouts were filed with.
 // FP144_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP144_ONLY=<regex> runs
-// some of them: neither is ever a pass of the spec. FP144_BEFORE=<file> (the page of web 20261223-8) adds the
-// comparison of the whole tab with that page; it is only for a page that differs from it by these rows alone.
+// some of them: neither is ever a pass of the spec. What else a change moves on the tab: tools/page-beside.js.
 const { boot, assert, run, SEED } = require('../lib/harness');
 
 const PAGE = process.env.FP144_PAGE ? require('fs').readFileSync(process.env.FP144_PAGE, 'utf8') : null;
 const ONLY = process.env.FP144_ONLY ? new RegExp(process.env.FP144_ONLY) : null;
-const BEFORE = process.env.FP144_BEFORE ? require('fs').readFileSync(process.env.FP144_BEFORE, 'utf8') : null;
 if (PAGE || ONLY) { process.exitCode = 1; process.on('exit', () => console.error('  FP144_PAGE or FP144_ONLY is set: not a pass of spec 144')); }
 
 // One case at a time: each starts its own browser.
@@ -207,6 +205,21 @@ serial('L3: a block row\u2019s gain is the difference of the two figures it stan
   }
 });
 
+// A lighter week is a block of its own in most programmes: against its own light plan every lift read as a big gain.
+serial('L3: a lighter week shows the working block it ends', async () => {
+  const light = (r, w) => { Object.assign(r.weeks[w], { bName: 'DELOAD', block: 9 }); ['push', 'pull', 'legs'].forEach((k) => r.weeks[w][k].forEach((e) => { e.weight = Math.round(e.weight * 0.6 / 5) * 5; })); };
+  const label = (app) => app.page.$$eval('#screen .chart-lbl', (a) => (a.map((e) => e.textContent).find((t) => / block · /.test(t)) || '').split(' · ')[0]);
+  await using(base({ week: 12, edit: (r) => light(r, 11), seed: { kt_final_since: monday(), kt_sessions: newest([push(-9, 175, 5), push(-2, 105, 5)]) } }), {}, async (app) => {
+    await app.progress(); eq([await label(app), await app.block(BP)], ['PEAK block', [BP, '+7.5 lb', '167.5 lb start', '175 lb now']], 'the last week');
+  });
+  await using(base({ week: 5, edit: (r) => { light(r, 3); light(r, 4); }, seed: { kt_sessions: newest([push(-16, 150, 5), push(-2, 90, 5)]) } }), {}, async (app) => {
+    await app.progress(); eq([await label(app), await app.block(BP)], ['BASE block', [BP, '+2.5 lb', '147.5 lb start', '150 lb now']], 'the second lighter week in a row');
+  });
+  await using(base({ week: 1, edit: (r) => light(r, 0), seed: { kt_sessions: newest([push(-1, 90, 5)]) } }), {}, async (app) => {
+    await app.progress(); eq([await label(app), await app.block(BP)], ['DELOAD block', [BP, '', '90 lb start', '90 lb now']], 'with no working week before it, its own');
+  });
+});
+
 // ── L4 ───────────────────────────────────────────────────────────────────────
 // Bench 195 and squat 245 three weeks ago; Tuesday was typed wrong (315 and 405) and took both records' stamps, so
 // Thursday's real bench record of 205 was filed without one. Row is a record of Thursday's that was stamped.
@@ -378,69 +391,5 @@ serial('same: on a year nobody edited every month and week counts the records it
       });
       assert(!out.bad.length && out.all > 40 && out.months > 11 && out.weeks > 45, unit + ': ' + J(out));
     });
-  }
-});
-
-// Everything the tab, Today, the posters' models and the coach's words say, with the figures the rows name cut out.
-function dumpPage(demo) {
-  const out = {}, tidy = (h) => String(h).replace(/([cs]g)\d+/g, '$1');   // the drawings' own numbers
-  const cut = () => {   // what may differ, row by row
-    const el = document.getElementById('screen').cloneNode(true), all = (s) => [...el.querySelectorAll(s)];
-    if (_uW() === 'kg') all('[data-n] + div').forEach((c) => c.remove());   // L1
-    all('[data-n]').forEach((r) => { const c = r.lastElementChild; if (c.children[1]) c.children[1].remove(); });   // L2
-    all('.lift-row').forEach((r) => { const d = r.querySelector('.lift-delta'); if (d) d.remove(); r.querySelector('.lift-fill').removeAttribute('style'); r.querySelector('.lift-meta').innerHTML = ''; });   // L3
-    all('span').forEach((s) => { if (s.textContent === '● PR WEEK') s.remove(); });   // L5
-    all('.chart-lbl').forEach((l) => { l.textContent = l.textContent.replace(/ · working weight$/, ' · top set'); });   // L6
-    all('.chart-card svg').forEach((s) => { const t = s.previousElementSibling; if (t && !t.children.length && s.parentNode.closest('.chart-card') !== s.parentNode) { if (t.textContent === 'Legs A') t.textContent = 'Legs'; s.parentNode.removeAttribute('style'); } });   // L7
-    if (demo) {   // the demo's workouts are in the old shape: its bench and squat are read at last (L6, L9), and its one stamp gives way to the ledger (L4)
-      all('.chart-card').forEach((c) => { const l = c.querySelector('.chart-lbl'); if (l && /top set$/.test(l.textContent)) c.remove(); });
-      all('.chart-card h2').forEach((h) => { if (h.textContent === 'Goals') [...h.parentNode.children].slice(1, 5).forEach((x) => x.remove()); });
-      all('.kt-cal-stat:last-child,.pr-dot').forEach((x) => x.remove());
-    }
-    return tidy(el.innerHTML);
-  };
-  const noPr = (o) => { if (demo) delete o.prs; return o; };
-  const sheet = (d) => { const e = document.createElement('div'); e.innerHTML = _calDayHTML(d); if (demo) { e.querySelectorAll('.kt-cd-pr,.hist-ex-name span').forEach((x) => x.remove()); e.querySelectorAll('.hist-ex-name').forEach((x) => { x.textContent = x.textContent.trim(); }); } return e.innerHTML; };
-  out.today = tidy(document.getElementById('screen').innerHTML);
-  switchTab('progress');
-  ['runs', 'sports', 'lifts'].forEach((t) => { setProgressTab(t); out[t] = cut(); });
-  showAllPRs = true; render(); out.records = cut(); showAllPRs = false;
-  [...document.querySelectorAll('#screen [data-n]')].map((e) => e.dataset.n).forEach((n) => { toggleStrengthChart(n); out['curve ' + n] = cut(); toggleStrengthChart(n); });
-  const days = _calActiveDays(), months = [...new Set(days.map((d) => d.slice(0, 7)))], weeks = [...new Set(days.map(_mondayKeyOf))];
-  months.forEach((m) => { calYear = +m.slice(0, 4); calMonth = +m.slice(5) - 1; render(); const c = document.querySelector('#screen .kt-cal-card'); out['month ' + m] = demo ? c.innerHTML.replace(/<div class="kt-cal-foot">.*$/, '') : c.innerHTML; out['model ' + m] = JSON.stringify(noPr(_monthStats(m))); });
-  weeks.forEach((w) => { out['week ' + w] = JSON.stringify(noPr(_weekStats(w, 3))); });
-  days.forEach((d) => { out['day ' + d] = sheet(d); });
-  getSessions().slice(0, 12).forEach((s) => { out['share ' + s.id] = JSON.stringify(_shareCardModel(s)); });
-  out.hero = JSON.stringify(_progressHeroVariants());
-  out.recap = renderWeekRecap(getSessions(), getRuns());
-  out.msg = _buildWeekReviewMsg(); if (demo) out.msg = out.msg.replace(/\nPRs: .*/, '');
-  out.prompt = buildSystemPrompt();
-  out.hub = JSON.stringify(_coachHomeModel(1)).replace(/\d{13}/g, 'now');
-  openLocalWeekReview();
-  if (demo) document.querySelectorAll('#weekReviewOverlay .kt-mono').forEach((x) => { if (x.textContent === 'RECORDS') x.parentNode.remove(); });
-  out.review = document.getElementById('weekReviewOverlay').innerHTML; closeLocalWeekReview();
-  return out;
-}
-if (BEFORE) serial('same: beside the page before, only the rows\u2019 own figures differ', async () => {
-  const mi = (o) => Object.assign(o, { kt_unit_d: 'mi' });
-  const states = [
-    ['the demo log', { }, WED, true], ['the demo log on its last day', {}, new Date(2026, 6, 22, 12), true],
-    ['a year, lb and km, a Wednesday', base({ seed: year(WED, 'lb') }), WED], ['a year, kg and miles, a Sunday', base({ from: SUN, seed: mi(year(SUN, 'kg')) }), SUN],
-    ['a year, lb and miles, a Monday', base({ from: MON, seed: mi(year(MON, 'lb')) }), MON],
-  ];
-  for (const [what, seed, now, demo] of states) {
-    const got = [];
-    for (const html of [BEFORE, PAGE]) {
-      const app = await boot(Object.assign(html ? { html } : {}, { seed, clock: { time: now }, init: 'Math.random = function () { return 0.3; };' }));
-      try { await app.page.waitForFunction(() => !coachCardLoading); got.push(await app.page.evaluate(dumpPage, !!demo)); assert(!app.errors.length, 'no page error: ' + app.errors.join(' | ')); } finally { await app.close(); }
-    }
-    const [a, b] = got, bad = [];
-    [...new Set(Object.keys(a).concat(Object.keys(b)))].forEach((k) => {
-      if (a[k] === b[k]) return;
-      const cutUp = (h) => String(h || '').split(/(?=<)|(?=")/), x = cutUp(a[k]), y = cutUp(b[k]); let i = 0; while (i < x.length && x[i] === y[i]) i++;
-      bad.push(k + ': ' + x.slice(i, i + 6).join('').slice(0, 160) + '  =>  ' + y.slice(i, i + 6).join('').slice(0, 160));
-    });
-    assert(Object.keys(a).length > 30 && !bad.length, what + ' (' + Object.keys(a).length + ' parts, ' + bad.length + ' differ):\n    ' + bad.slice(0, 8).join('\n    '));
-    console.log('    ' + what + ': ' + Object.keys(a).length + ' parts the same');
   }
 });

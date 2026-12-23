@@ -13,12 +13,8 @@
 // - R10: the 5k goal is a time; no goal set, none shown.
 // - R11: a tie is no loss.
 // - R12: a workout with no lifts offers no Edit sets.
-// - guard: beside those, every figure and word of Progress, of Today, of the posters' models, of the Monday review and
-//   of what the coach is told is as on the page before (e0b135f), on the demo seed and on a year of logs in lb/km and
-//   kg/mi: each difference is named.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
-// some of them: neither is ever a pass of the spec.
-const { execFileSync } = require('child_process');
+// some of them: neither is ever a pass of the spec. What else a change moves on the tab: tools/page-beside.js.
 const { boot, assert, run, SEED } = require('../lib/harness');
 
 const PAGE = process.env.FP145_PAGE ? require('fs').readFileSync(process.env.FP145_PAGE, 'utf8') : null;
@@ -129,8 +125,27 @@ serial('R1: ten weeks at most, ending with the last week that has a run; miles t
   jog(add(wk(-40), 1), 6, '33:00'), jog(add(wk(-11), 1), 6, '33:00'), jog(add(wk(-4), 1), 10, '55:00'), jog(add(wk(-2), 1), 5, '27:30')]) }) }) }, async (app) => {
   await app.tab('progress'); await app.seg('Runs');
   eq(await app.points('Weekly distance'), [3.7, 0, 0, 0, 0, 0, 0, 6.2, 0, 3.1].map((mi, i) => M(wk(i - 11)) + ' · ' + mi), 'ten weeks');
-  assert((await app.card('Weekly distance')).indexOf('3.11mi · wk of ' + M(wk(-2))) > 0, 'the last week is named: ' + await app.card('Weekly distance'));
+  assert((await app.card('Weekly distance')).indexOf('3.1mi · wk of ' + M(wk(-2))) > 0, 'the last week is named: ' + await app.card('Weekly distance'));
 }));
+
+// The lowest place of the chart's line, its curves walked, and the place of 0.
+const lowest = (p, lbl) => p.evaluate((lbl) => {
+  const c = [...document.querySelectorAll('#screen .chart-card .chart-lbl')].find((e) => e.textContent.trim().indexOf(lbl) === 0).closest('.chart-card');
+  const line = c.querySelector('path[fill="none"]'), n = line.getTotalLength(); let y = 0;
+  for (let i = 0; i <= 400; i++) y = Math.max(y, line.getPointAtLength(n * i / 400).y);
+  return [Math.round(y * 10) / 10, Math.max(...[...c.querySelectorAll('circle[onclick]')].map((e) => +e.getAttribute('cy')))];
+}, lbl);
+serial('R1: a week in miles is rounded once', () => using({ seed: plan({ seed: store({ kt_unit_d: 'mi', kt_runs: newest([jog(add(wk(-2), 1), 18.1, '99:00'), jog(add(wk(-1), 1), 14.4, '80:00'), jog(TUE, 14.36, '80:00')]) }) }) }, async (app) => {
+  await app.tab('progress'); await app.seg('Runs');
+  eq(await app.points('Weekly distance'), [11.2, 8.9, 8.9].map((mi, i) => M(wk(i - 2)) + ' · ' + mi), 'from the kilometres run');
+  assert(/^Weekly distance · mi8\.9mi this wk/.test(await app.card('Weekly distance')), 'its figure too: ' + await app.card('Weekly distance'));
+}));
+serial('R1: the line rests on 0 through the empty weeks and never goes under it', async () => {
+  for (const weeks of [[-8, -7, -2, -1, 0], [-9, -5, -4, 0], [-3, 0]]) await using({ seed: plan({ seed: store({ kt_runs: newest(weeks.map((n, i) => jog(add(wk(n), 1), [12, 3, 9, 0.4, 14][i], '55:00'))) }) }) }, async (app, p) => {
+    await app.tab('progress'); await app.seg('Runs');
+    eq(await lowest(p, 'Weekly distance'), [100, 100], 'runs in the weeks ' + weeks);
+  });
+});
 
 // ── R2. The Runs figure is called what it is ─────────────────────────────────
 serial('R2: the distance of all time says so; this week\'s follows it', () => using({ seed: plan({ seed: store({ kt_runs: [jog(TUE, 5, '27:30'), jog(add(wk(-2), 1), 8, '44:00')] }) }) }, async (app, p) => {
@@ -200,6 +215,37 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
   eq(await body(app), ['3', 'Logged today. Nothing is due tomorrow.'], 'round 2 starts tomorrow with a rest day');
 }));
 
+// The next round is set for Monday and the app stays shut that day: Monday is the new round's day, as the sentence of
+// Sunday said, whatever the old round had on a Monday.
+[['a rest day in the new round only', 'Rest', 'Push', 3, 3, 'Nothing is due today or tomorrow. The streak stands.'], ['a training day in the new round only', 'Push', 'Rest', 2, 0, 'Nothing is due today. Stack tomorrow and you\'re at 3.']].forEach(([name, neu, old, sun, want, said]) =>
+  serial('R5: a round that started on a Monday nobody opened, ' + name, async () => {
+    const wkOf = (mon) => [mon, 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest'];
+    let seed = plan({ week: 12, days: wkOf(old), edit: (r) => { r.weeks[0].weekPlan = wkOf(neu); }, seed: Object.assign({ kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) },
+      store({ kt_runs: newest([jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00'), jog(MON, 5, '30:00')]) })) });
+    for (const now of [SUN, add(MON, 8)]) await using({ now: at(now), seed }, async (app, p) => {
+      const got = await p.evaluate(() => [getCustomRoutine().cycle || 1, calcStreakDays(), _streakWords(_streakFact())]);
+      if (now === SUN) eq(got, [1, sun, said], 'on Sunday');
+      else eq(got.slice(0, 2), [2, want], 'on Tuesday');
+      seed = await p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
+    });
+  }));
+
+// A Monday the app was open on keeps what it said there: the round was set only on the Tuesday, on a sheet left up since
+// Sunday, or was held back by a workout left open.
+[['a training day in the new round only', 'Push', 'Rest', 2], ['a rest day in the new round only', 'Rest', 'Push', 0]].forEach(([name, neu, old, want]) => ['set on the Tuesday', 'held by a workout'].forEach((how) =>
+  serial('R5: a Monday the app was open on stays the old round\'s, ' + how + ', ' + name, async () => {
+    const wkOf = (mon) => [mon, 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest'], held = how !== 'set on the Tuesday';
+    const seed = plan({ week: 12, days: wkOf(old), edit: (r) => { r.weeks[0].weekPlan = wkOf(neu); }, seed: Object.assign({ kt_final_since: MON }, held ? { kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) } : {},
+      store({ kt_runs: newest([jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00')].concat(old === 'Rest' ? [] : [jog(MON, 5, '30:00')])) })) });
+    const now = (p) => p.evaluate(() => [getCustomRoutine().cycle || 1, calcStreakDays()]);
+    await using({ now: at(SUN), seed }, async (app, p) => {
+      await p.evaluate((held) => (held ? openDeckRunner('Pull', true) : openNextRound()), held);
+      for (const d of [add(MON, 7), add(MON, 8)]) { await p.clock.setSystemTime(at(d)); await p.evaluate(() => _dayTick()); eq((await now(p))[0], 1, 'the old round on ' + d); }
+      if (held) await p.evaluate(() => discardDeckRunner()); else await p.click('#nrGo');
+      eq(await now(p), [2, want], 'on Tuesday, as the round comes in');
+    });
+  })));
+
 // ── R6. No programme ─────────────────────────────────────────────────────────
 const dots = (app) => app.page.evaluate(() => { const l = [...document.querySelectorAll('#screen span')].find((e) => e.textContent === 'THIS WEEK'); return l ? l.nextElementSibling.textContent : null; });
 serial('R6: with no programme there is no week, no "of" and no stepper', () => using({ seed: none(store({ kt_sessions: [sess(TUE)], kt_runs: [jog(MON, 5, '27:30')] })) }, async (app, p) => {
@@ -259,16 +305,24 @@ const promises = (p) => p.$$eval('#screen .kt-empty-contract', (a) => a.map((e) 
 serial('R9: the empty page promises what comes, and when', () => using({ seed: plan() }, async (app, p) => {
   await app.tab('progress');
   eq(await promises(p), [['AFTER SESSION 1', 'This week’s volume appears here, a bar for each week from your second'],
-    ['AFTER 3 SESSIONS OF A LIFT', 'Its estimated one-rep max'], ['AFTER YOUR FIRST PR', 'Records ledger, each one marked PR']], 'three promises');
-  // and they are kept: one session, then a second week, then a third session of the lift
-  const has = async () => { const t = await app.text(); return [(await app.band())[0][0], /2,960/.test((await app.band())[1][0]), /WEEKLY VOLUME/.test(t), /Estimated 1RM from/.test(t), /1 PR · latest Bench Press/.test(t)]; };
+    ['AFTER 3 SESSIONS OF A LIFT', 'Its strength curve, for the four you log most. Bench and squat show an estimated one-rep max from the first'], ['AFTER YOUR FIRST PR', 'Records ledger, each one marked PR']], 'three promises');
+  // and they are kept: one session, then a second week, then a third session of the lift, then six lifts
+  const has = async () => { const t = await app.text(); return [(await app.band())[0][0], /2,960/.test((await app.band())[1][0]), /WEEKLY VOLUME/.test(t), !!(await app.card('Strength')), /1 PR · latest Bench Press/.test(t)]; };
   const log = (a) => p.evaluate((a) => { lsSet('kt_sessions', a); recomputePRs(); render(); }, a);
+  const max = () => app.card('Est. 1RM');
+  await log([sess(TUE, 'Pull', { 'Barbell Row': [[115, 8]] })]);
+  eq(await max(), null, 'a first workout with neither: no one-rep max');
   await log([sess(TUE)]);
   eq(await has(), ['1', true, false, false, true], 'after session 1: the week\'s volume and the first record');
+  eq(await max(), 'Est. 1RM (Epley formula)Bench234lb', 'after the first bench: its one-rep max');
   await log([sess(TUE), sess(wk(-1))]);
   eq(await has(), ['2', true, true, false, true], 'in a second week: the bars');
   await log([sess(TUE), sess(wk(-1)), sess(wk(-2))]);
-  eq(await has(), ['3', true, true, true, true], 'after three of the lift: its one-rep max');
+  eq(await has(), ['3', true, true, true, true], 'after three of the lift: its strength curve');
+  const six = ['Bench Press', 'Overhead Press', 'Incline Press', 'Dips', 'Back Squat', 'Lateral Raise'], some = (n) => Object.fromEntries(six.slice(n).map((l) => [l, [[90, 8]]]));
+  await log([sess(TUE, 'Push', some(0)), sess(MON, 'Push', some(0)), sess(wk(-1), 'Push', some(0)), sess(wk(-2), 'Push', some(2))]);
+  eq((await p.$$eval('#screen [onclick^="toggleStrengthChart"]', (a) => a.map((e) => e.dataset.n))).sort(), six.slice(2).sort(), 'six lifts with three sessions: the four logged most');
+  eq(await max(), 'Est. 1RM (Epley formula)Bench114lbSquat114lb', 'bench and squat keep theirs');
 }));
 serial('R9: the empty Sports card names the button that is there', () => using({ seed: S5([MON]) }, async (app, p) => {
   await app.tab('progress'); await app.seg('Sports');
@@ -323,102 +377,3 @@ serial('R12: a workout with no lifts offers no Edit sets; one with lifts still d
   eq(await acts(), ['Share card', 'Edit sets', 'Delete'], 'lifts');
   await p.click('#cdBody button:text-is("Edit sets")'); await p.waitForSelector('#se_0_0_r');
 }));
-
-// ── guard. Everything else says what it said ─────────────────────────────────
-// The page before the rows above (web 20261223-8), beside this one, on the same log at the same minute: the whole tab on
-// its three segments, the seven sentences, Today, the day sheets, Compare, the posters' models, the Monday review and the
-// coach's prompt. What differs is listed here as [before, now]; a change to come that means to move a figure adds its own.
-const BEFORE = 'e0b135f';
-let _before = null;
-const before = () => _before || (_before = execFileSync('git', ['show', BEFORE + ':index.html'], { cwd: require('path').resolve(__dirname, '..', '..'), encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }));
-// A year nobody edited: three lifts days, two runs and an activity a week, a weigh-in a week, loads that climb.
-function year(end) {
-  const S = [], R = [], P = [], B = [], best = {};
-  for (let w = 51; w >= 0; w--) {
-    const m = add(MON, -7 * w), up = Math.floor((51 - w) / 4) * 5;
-    const day = (n, type, lifts) => {
-      const d = add(m, n); if (d > end) return;
-      const s = sess(d, type, lifts, { week: Math.max(1, 6 - w), startedAt: at(d, 17).getTime() });
-      s.exercises.forEach((e) => { if (!(best[e.name] >= e.weight)) { best[e.name] = e.weight; s.prs.push(e.name); } });
-      S.push(s);
-    };
-    day(0, 'Push', { 'Bench Press': [[135 + up, 8], [135 + up, 8], [135 + up, 7]], 'Overhead Press': [[75 + up, 8], [75 + up, 8]] });
-    day(2, 'Pull', { 'Barbell Row': [[115 + up, 10], [115 + up, 10]], 'Pull Up': [[0, 8], [0, 6]] });
-    day(4, 'Legs', { 'Back Squat': [[185 + up, 5], [185 + up, 5]], 'Romanian Deadlift': [[155 + up, 8]] });
-    const run = (n, km, sec) => { const d = add(m, n), t = Math.round(km * (sec - (51 - w))); if (d <= end) R.push(jog(d, km, Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), { hr: 140 + (w % 9) })); };
-    run(1, 5, 360); run(5, 8 + (w % 5), 390);
-    const sp = add(m, 3); if (sp <= end) P.push(w % 3 === 0 ? sport(sp, 'Tennis', { setsWon: w % 2 ? 2 : 0, setsLost: 1 }) : w % 3 === 1 ? sport(sp, 'Cycling', { distance: 20 + (w % 7) }) : sport(sp, 'Basketball', { result: w % 2 ? 'Win' : 'Loss' }));
-    B.push({ id: at(m, 6).getTime(), date: m, weight: Math.round((190 - (51 - w) * 0.2) * 10) / 10 });
-  }
-  return { kt_sessions: S.reverse(), kt_runs: R.reverse(), kt_sports: P.reverse(), kt_bw: B.reverse(), kt_prs: best, kt_bench_goal: 225, kt_squat_goal: 315, kt_bw_goal: 175, kt_5k_goal: 1500 };
-}
-// Everything there is to read, as {place: [tokens]}.
-const READ = async (days) => {
-  const out = {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const html = (el) => el.innerHTML.replace(/\bcg\d+/g, 'cg').split(/(?=<)|(?<=>)/).map((x) => x.trim()).filter(Boolean);
-  const lines = (s) => String(s).split('\n');
-  switchTab('log'); out.today = html(document.getElementById('screen'));
-  progressTab = 'lifts'; switchTab('progress'); await wait(30);
-  ['lifts', 'runs', 'sports'].forEach((t) => { setProgressTab(t); out[t] = html(document.getElementById('screen')); });
-  _progressHeroVariants().forEach((v) => { out['sentence ' + v.key] = [v.greeting, v.line1, v.line2, v.body]; });
-  setProgressTab('lifts'); showAllPRs = true; render(); out.records = html(document.getElementById('screen')); showAllPRs = false; render();
-  days.forEach((d) => { openCalDay(d); out['day ' + d] = html(document.getElementById('cdBody')); closeCalDay(); });
-  ['lift', 'run'].forEach((k) => { cmpOn = true; cmpKind = k; const L = k === 'run' ? getRuns() : getSessions(); cmpPicks = [String(L[0].id), String(L[3].id)]; render(); out['compare ' + k] = html(document.getElementById('cal-detail')).concat(html(document.getElementById('cmp-tray'))); openCompareSheet();
-    const sh = [...document.querySelectorAll('.kt-sheet-overlay')].pop(); out['compare sheet ' + k] = html(sh); sh.remove(); _cmpExit(); });
-  const mon = getMondayISO();
-  out.posters = [0, -1, -5, -30].map((n) => JSON.stringify(_weekStats(addDays(mon, 7 * n), 6))).concat([mon, addDays(mon, -40), addDays(mon, -200)].map((d) => JSON.stringify(_monthStats(d.slice(0, 7)))), getSessions().slice(0, 4).map((s) => JSON.stringify(_shareCardModel(s))));
-  out.review = lines(_buildWeekReviewMsg());
-  openLocalWeekReview(); const rv = [...document.querySelectorAll('.kt-sheet-overlay')].pop(); out['review sheet'] = rv ? html(rv) : ['none']; if (rv) rv.remove();
-  out.coach = lines(buildSystemPrompt());
-  out.stored = Object.keys(localStorage).sort().filter((k) => k !== 'kt_last_open' && k !== 'kt_wch_log');
-  return out;
-};
-// The runs of tokens that differ, as [before, now] in words (or as markup when the words are the same).
-function hunks(a, b) {
-  const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)), out = [];
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  let i = 0, j = 0, x = [], y = [];
-  const put = () => {
-    if (!x.length && !y.length) return;
-    const w = (t) => t.filter((s) => s[0] !== '<').join(' ');
-    out.push(w(x) !== w(y) ? [w(x), w(y)] : [x.join(''), y.join('')]); x = []; y = [];
-  };
-  while (i < n || j < m) {
-    if (i < n && j < m && a[i] === b[j]) { put(); i++; j++; } else if (j >= m || (i < n && L[i + 1][j] >= L[i][j + 1])) x.push(a[i++]); else y.push(b[j++]);
-  }
-  put();
-  return out;
-}
-const guard = (name, o, want) => serial('guard: ' + name, async () => {
-  const got = [];
-  for (const html of [before(), PAGE]) {
-    const app = await open(Object.assign({ hero: 'total' }, o, html ? { html } : {}));
-    try { got.push(await app.page.evaluate(READ, o.days)); assert(!app.errors.length, 'no page error: ' + app.errors.join(' | ')); } finally { await app.close(); }
-  }
-  const diff = {};
-  Object.keys(Object.assign({}, got[0], got[1])).forEach((k) => { const h = hunks(got[0][k] || [], got[1][k] || []); if (h.length) diff[k] = h; });
-  eq(diff, want, name);
-});
-const BLOCK = [['Mid-block.', 'Mid-programme.'], ['of build. 50% through the programme. Back half. Push.', 'of 12. 50% through the programme. Plenty of programme left to write.']];   // R7
-guard('the demo seed', { now: at('2026-07-21', 20), days: ['2026-07-21', '2026-07-20'], seed: { kt_streak_seeded: '1' } }, {
-  lifts: [['9:30 / 5:00 /km', '47:30 / 25:00']],                                                                                        // R10
-  runs: [['', 'all-time'], ['', '</span>'], ['9:30 / 5:00 /km', '47:30 / 25:00']],                                            // R2, R10
-  sports: [['Log rides, WODs, or matches from the + tab —', 'Log rides, WODs, or matches with + on the Log tab —']],                    // R9
-  'sentence block': BLOCK,
-  records: [['9:30 / 5:00 /km', '47:30 / 25:00']],                                                                                      // R10
-});
-guard('a year in lb and km, on a Sunday', { now: at(SUN, 20), days: [add(MON, 4), SAT, THU], seed: plan({ seed: store(year(SUN)) }) }, {
-  lifts: [['5:09 / 5:00 /km', '25:45 / 25:00']],                                                                                        // R10
-  runs: [['', 'all-time'], ['', '</span>'], ['5:09 / 5:00 /km', '25:45 / 25:00']],                                          // R2, R10
-  'sentence streak': [['One log today and the streak ticks to 25. Don\'t let it drop.', 'Nothing is due today. Stack tomorrow and you\'re at 25.']],   // R5
-  'sentence block': BLOCK,
-  records: [['5:09 / 5:00 /km', '25:45 / 25:00']],                                                                                      // R10
-});
-guard('a year in kg and miles', { now: at(WED, 20), days: [WED, TUE, add(wk(-1), 3)], seed: plan({ seed: store(Object.assign(year(WED), { kt_unit_w: 'kg', kt_unit_d: 'mi' })) }) }, {
-  lifts: [['8:17 / 8:03 /mi', '25:45 / 25:00']],                                                                                        // R10
-  runs: [['', 'all-time'], ['', '</span>'], ['8:17 / 8:03 /mi', '25:45 / 25:00']],                                      // R2, R10
-  'sentence streak': [['23 days in a row. This is the kind of consistency that compounds.', '23 training days without a miss. This is the kind of consistency that compounds.']],   // R5
-  'sentence block': BLOCK,
-  'sentence bw': [['81.5 kg ↓ −4.5\u00a0kg total.', '81.6 kg ↓ −4.6\u00a0kg total.']],                                                            // R4
-  records: [['8:17 / 8:03 /mi', '25:45 / 25:00']],                                                                                      // R10
-});
