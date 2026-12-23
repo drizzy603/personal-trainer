@@ -172,8 +172,10 @@ struct SettingsTextRowField: UIViewRepresentable {
         if !f.isEditing, f.text != text { f.text = text }
     }
 
-    /// A field that is taken away with the keys on it was left.
+    /// A field that is taken away with the keys on it was left. Told once SwiftUI is done with it: what that publishes
+    /// while a whole screen goes is a fatal access conflict on iOS 26.5, the app gone.
     static func dismantleUIView(_ f: SettingsTextField, coordinator: Coordinator) {
+        coordinator.going = true
         if f.isEditing { f.resignFirstResponder() }
         coordinator.leave()
     }
@@ -196,6 +198,8 @@ struct SettingsTextRowField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: SettingsTextRowField
         private var inside = false
+        /// SwiftUI is taking the field away.
+        fileprivate var going = false
         /// Whether anything was typed since the field was entered, and the length of its text after the last edit.
         private var edited = false
         private var length = 0
@@ -263,7 +267,8 @@ struct SettingsTextRowField: UIViewRepresentable {
         func leave() {
             guard inside else { return }
             inside = false
-            parent.ended()
+            let ended = parent.ended
+            if going { DispatchQueue.main.async { ended() } } else { ended() }
         }
     }
 }
