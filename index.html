@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-2"/>
+<meta name="build" content="20261223-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12590,9 +12590,10 @@ function runnerExPickExercise(name){
   // Swapping onto a lift another card holds merged the two: its sets were overwritten and the
   // session saved the same sets twice (the add path below already refuses it).
   if(_runnerNameTaken(name, runnerExEditIdx)){ showToast(name+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return; }
-  // The load field follows the lift, unless the owner changed it by hand in this sheet.
+  // The load field follows the lift, unless the owner changed it by hand in this sheet. Sets logged on this card go along,
+  // so a lift nothing is known of goes on at the load they stand at (0 would be saved as the rest of the workout).
   var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
-  if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name);
+  if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name) || (runnerCompleted[_own]>0 && _rExEditSeed && !_isBodyweightLift(name) ? _rExEditSeed.w : 0);
   _rExEditName=name; _closeRunnerExPicker();
 }
 // Another card in the session (not the one at idx) already holds this name.

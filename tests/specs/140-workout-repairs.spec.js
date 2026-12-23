@@ -156,6 +156,29 @@ serial('2: with nothing logged the sheet says nothing', () => using({ seed: plan
   assert(!/will count for/.test(await app.sheetText()), 'nothing to say');
 }));
 
+// The logged sets go along, so a load for the new lift is known: the one just lifted. It fell to 0, and the rest was logged as nothing.
+const savedLift = async (app, name) => { const s = (await app.get('kt_sessions')).find((x) => x.date === day(0)), e = s.exercises.find((x) => x.name === name); return [e.reps, e.weightLog]; };
+for (const [what, unit, was, field] of [['', 'lb', 60, '60'], [' (kg)', 'kg', 60.6271, '27.5']]) serial('2: a wrong pick put right after the first set keeps the load just lifted when nothing is known of the new lift' + what, () => using({ native: true, init: NATIVE_TIMER, seed: plan([lift('Dumbbell Bench Press', 3, 8, was, { isMain: true })], { seed: { kt_unit_w: unit } }) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.edit(); await app.pick('Incline Dumbbell Press');
+  eq(await app.val(app.ew), field, 'the sheet'); await app.save();
+  if (!(await app.logging())) await app.card();
+  eq(await app.weight(), field, 'the card'); await app.log(1);
+  eq((await next(p)).lock, ['Incline Dumbbell Press', 3, 3, field + ' ' + unit + ' \u00d7 8'], 'the Lock Screen');
+  await app.log(1); eq(await app.rows(), Array(3).fill(field + ' \u00d7 8'), 'the sets'); await app.btn('Finish session'); await app.wait(300);
+  const [reps, loads] = await savedLift(app, 'Incline Dumbbell Press');
+  assert(J(reps) === '[8,8,8]' && loads.every((w) => Math.abs(w - was) < 0.1), 'saved: ' + J([reps, loads]));
+}));
+serial('2: with a load per set it is the next set\u2019s; the programme gets the lift with no load, as it did', () => using({ seed: plan([lift('Bench Press', 3, [3, 8, 8], 225, { weights: [225, 185, 185] }), INCLINE()]) }, async (app) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.edit(); await app.pick('Face Pull'); await app.programme();
+  eq(await app.val(app.ew), '185', 'the sheet'); await app.save(); await app.log(1); eq(await app.rows(), ['225 \u00d7 3', '185 \u00d7 8'], 'the sets');
+  eq((await app.week(6)).map((r) => [r.name, r.weight]), [['Face Pull', 0], ['Incline Press', 60]], 'the programme');
+}));
+serial('2: a lift with a load of its own takes it after a set too, a bodyweight lift stays bodyweight, and one known then one unknown', () => using({ seed: plan([lift('Bench Press', 3, 8, 185), INCLINE()], { seed: { kt_sessions: OLD() } }) }, async (app) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.edit();
+  const seen = []; for (const n of [HAMMER, 'Dips', 'Face Pull', 'Bench Press']) { await app.pick(n); seen.push(await app.val(app.ew)); }
+  eq(seen, ['35', '0', '185', '185'], 'the field after each pick');
+}));
+
 // ── 3. Records ───────────────────────────────────────────────────────────────
 const RECORD = '#runner-root .kt-pr-eyebrow';
 const BUZZ = `window.__buzz = []; navigator.vibrate = (x) => { window.__buzz.push(x); return true; };`;
