@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-24"/>
+<meta name="build" content="20261223-25"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -419,6 +419,7 @@ select option{background:var(--bg);}
 .chart-val{font-size:26px;font-weight:700;letter-spacing:-.8px;margin-top:4px;}
 .chart-unit{font-size:14px;color:var(--muted);font-weight:500;margin-left:3px;}
 .chart-delta{font-size:12px;color:var(--accent-ink);font-weight:600;margin-top:2px;}
+.chart-delta.plain{color:var(--lite);}   /* only a rise wears the action's colour */
 
 /* ── Lift rows ───────────────────────────────────────────────────────────── */
 .lift-row{padding:14px 0;border-bottom:1px solid var(--border);}
@@ -1889,7 +1890,6 @@ html[data-room="dark"] .kt-actcard-log{background:var(--card)!important;color:va
 html[data-room="dark"] button[onclick="saveSportLog()"],html[data-room="dark"] button[onclick^="saveSportLogEdit("]{background:var(--accent)!important;color:var(--on-accent)!important;}
 html[data-room="dark"] .kt-act-logcard{background-image:none!important;}
 html[data-room="dark"] .kt-act-chip-badge,html[data-room="dark"] .kt-sport-chip-row{background:var(--card2)!important;color:var(--lite)!important;box-shadow:inset 0 0 0 1px var(--border);}
-html[data-room="dark"] .chart-delta.plain{color:var(--lite);}
 html[data-room="dark"] .kt-marquee-idx.main{color:var(--text);}
 html[data-room="dark"] .kt-rlog-face.on{background:var(--sel);border-color:var(--lite);}
 html[data-room="dark"] .kt-rlog-pill.off{background:transparent;box-shadow:inset 0 0 0 1px var(--border);}
