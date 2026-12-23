@@ -123,7 +123,7 @@ Object.assign(STATES, {
   'connect-intake': { key: null, intake: true },
   'connect-noname': { key: null, name: null, routine: { name: 'Custom Plan' } },   // a placeholder first word: no name
   'hub-noname': { name: null, routine: { name: 'Custom Plan' } },
-  'hub-long-preview': { msgs: [CHAT[0], { role: 'assistant', content: 'Four sessions logged.', at: [-1, '18:01'] }, { role: 'assistant', content: LONG, at: [0, '07:31'] }] },
+  'hub-long-preview': { msgs: [CHAT[0], { role: 'assistant', content: 'Four sessions logged.', at: [-1, '18:01'] }, CHAT[2], { role: 'assistant', content: LONG, at: [0, '07:31'] }] },
   'hub-one-exchange': { msgs: CHAT.slice(0, 2) },
   'hub-odd': { msgs: CHAT },
   'hub-programme-empty': { routine: null },
@@ -347,13 +347,13 @@ serial('tokens.type is the chat\'s plus the home* table, in a copy; whole-charac
       const em = __home(0);
       r.emoji = { before: before.length, sub: em.groups[0].rows[0].sub, json: _nativeJSON(em), text: __read().groups[0].rows[0].sub, html: _coachHomeHTML(em), screen: document.getElementById('screen').innerHTML };
       const ascii = 'Your bench has moved from 150 to 170 lb in six weeks: that is steady progress. Keep the runs easy.';
-      __state({ msgs: [{ role: 'assistant', content: ascii }] });
+      __state({ msgs: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: ascii }] });
       r.ascii = { sub: __home(0).groups[0].rows[0].sub, want: '1 exchange · ' + ascii.slice(0, 65) + '…' };
       // a name and a block name with a quote, & and markup (the first word is the name: the markup is joined to it)
       const block = __routineWithBlock('Strength & <b>Power</b>');
       r.esc = {};
       for (const [k, o] of [['hub', {}], ['connect', { key: null }]]) {
-        __state(Object.assign({ name: 'O\'Brien<b>x</b> Smith', routine: block, msgs: [{ role: 'assistant', content: 'Bench & <i>squat</i>, "done"' }] }, o));
+        __state(Object.assign({ name: 'O\'Brien<b>x</b> Smith', routine: block, msgs: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Bench & <i>squat</i>, "done"' }] }, o));
         const m = __home(0);
         r.esc[k] = { m, d: __read(), html: _coachHomeHTML(m) };
       }

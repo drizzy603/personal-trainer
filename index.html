@@ -2880,10 +2880,12 @@ function _autoDayLabel(slot){
   if(!exs.length) return '';
   var lib={}; getAllExercises().forEach(function(e){ lib[String(e.name).toLowerCase()]=e; });
   var GROUP={Push:'Chest',Pull:'Back',Legs:'Legs',Arms:'Arms',Core:'Core'};
+  // the library files presses, raises and triceps work alike under Push: the first muscle named says which it is
+  var push=function(e){ var m=String(e.muscles||'').split(',')[0]; return /delt|shoulder|rotator/i.test(m) ? 'Shoulders' : /tricep/i.test(m) ? 'Arms' : GROUP.Push; };
   var seen={}, order=[];
   exs.forEach(function(ex){
     var e=lib[_liftBaseName(ex.name)]||lib[String(ex.name||'').toLowerCase()];
-    var g=e?GROUP[e.cat]:null; if(!g||seen[g]) return; seen[g]=1; order.push(g);
+    var g=!e ? null : e.cat==='Push' ? push(e) : GROUP[e.cat]; if(!g||seen[g]) return; seen[g]=1; order.push(g);
   });
   var out=order.slice(0,3).join(' + ');
   return _dayNameCollision(slot, out) ? '' : out;   // never suggest another day's name
@@ -4069,7 +4071,7 @@ function openRoutineArchiveModal(){
         '<div style="font-size:17px;font-weight:800;">Programme History</div>'+
         '<button class="ex-modal-close" onclick="closeRoutineArchiveModal()" aria-label="Close">✕</button>'+
       '</div>'+
-      '<p style="font-size:13px;color:var(--muted);margin:-10px 0 16px;line-height:1.5;">Previous programmes. Restoring one will archive your current first.</p>'+
+      '<p style="font-size:13px;color:var(--muted);margin:-10px 0 16px;line-height:1.5;">Previous programmes.'+(getCustomRoutine()?' Restoring one will archive your current first.':'')+'</p>'+
       rows+
     '</div>';
   document.body.appendChild(overlay);
@@ -4081,7 +4083,7 @@ function restoreArchivedRoutine(id){
   var arr=getRoutineArchive();
   var entry=arr.find(function(e){return e.id===id;});
   if(!entry){showToast('Programme not found','err');return;}
-  _ktConfirm({title:'Restore this programme?',body:'Your current one will be archived.',confirmLabel:'Restore',confirmStyle:'var(--accent)',onConfirm:function(){
+  _ktConfirm({title:'Restore this programme?',body:getCustomRoutine()?'Your current one will be archived.':'',confirmLabel:'Restore',confirmStyle:'var(--accent)',onConfirm:function(){
     // The restored programme is written before its entry leaves the archive, and a failure
     // puts the archive back: the current one is never left archived nowhere. The current one
     // goes in on top of every entry (six for a moment) and only the restored one leaves:
@@ -4104,10 +4106,13 @@ function deleteArchivedRoutine(id){
     openRoutineArchiveModal(); render();
   }});
 }
+// The line under New programme, on either Settings: with none there is nothing to archive.
+function _newProgSub(){ return getCustomRoutine() ? 'Archive current and generate fresh' : 'Build a starter plan or one with the Coach'; }
 function startNewProgramme(){
-  var body=(getCustomRoutine() ? 'Your current one will be archived and your' : 'Your')+' chat with the Coach will be cleared for good. '+
+  var had=!!getCustomRoutine();
+  var body=(had ? 'Your current one will be archived and your' : 'Your')+' chat with the Coach will be cleared for good. '+
     (getApiKey() ? 'The Coach will build your new one.' : 'Then build a starter plan or connect the Coach.');
-  _ktConfirm({title:'Start a new programme?',body:body,confirmLabel:'Archive & start fresh',onConfirm:function(){
+  _ktConfirm({title:'Start a new programme?',body:body,confirmLabel:had?'Archive & start fresh':'Start fresh',onConfirm:function(){
     var cur=getCustomRoutine();
     if(!archiveCurrentRoutine()){ showToast('Couldn\u2019t save your programme to Programme History \u2014 the phone is out of space. Nothing was changed. Export a backup and free some space.','err'); return; }
     clearCustomRoutine();
@@ -4117,7 +4122,7 @@ function startNewProgramme(){
     _setIntakeMode(false);
     clearCoachHistory();
     switchTab('coach'); render();
-    showToast(getApiKey() ? 'Programme archived. Ask the Coach to build your new one' : 'Programme archived. Build a starter plan or connect the Coach');
+    showToast((cur ? 'Programme archived. ' : '')+(!getApiKey() ? 'Build a starter plan or connect the Coach' : cur ? 'Ask the Coach to build your new one' : 'Ask the Coach to build your programme'));
   }});
 }
 function getWkData(){
@@ -13465,6 +13470,8 @@ function openBuildDay(slot){
   var t=document.getElementById('bdTitle'); if(t){ try{ t.focus({preventScroll:true}); }catch(e){} }
 }
 function closeBuildDay(){ var el=document.getElementById('buildDayOverlay'); if(el) el.remove(); _bdSlot=null; }
+// "week 6 and every week after<more>.", and in the last week no week that is not there.
+function _weekOnWords(c, more){ var n=getTotalWeeks(); return 'week '+(c+1)+(c+1<n ? ' and every week after'+more+'.' : ', the last of the programme.'); }
 function _bdLoadTxt(r){ return r.weight>0 ? fmtW(r.weight) : (_isBodyweightLift(r.name)?'bodyweight':'your load'); }
 function _paintBuildDay(){
   var sh=document.getElementById('bdSheet'); if(!sh || !_bdSlot) return;
@@ -13491,7 +13498,7 @@ function _paintBuildDay(){
     '<div class="kt-sheet-head"><div><div class="screen-eyebrow" style="color:var(--muted);">NOTHING PLANNED YET</div>'+
       '<div class="kt-sheet-title" id="bdTitle" tabindex="-1">Build your '+_esc(lbl)+' day</div></div>'+
       '<button type="button" class="kt-sheet-x" aria-label="Close" onclick="closeBuildDay()">✕</button></div>'+
-    '<div class="kt-bd-sub">Picked from your library at loads you have used. It goes into week '+(c+1)+' and every week after, and climbs with the programme.</div>'+
+    '<div class="kt-bd-sub">Picked from your library, at the loads you have used where there are any. It goes into '+_weekOnWords(c,', and climbs with the programme')+'</div>'+
     '<div class="kt-bd-list">'+rows+'</div>'+
     (_bdAdding ? picker : '<button type="button" class="btn btn-ghost btn-full kt-bd-more" onclick="_bdAdding=true;_paintBuildDay();var s=document.getElementById(\'bdSearch\');if(s)s.focus();">+ Add another</button>')+
     '<button type="button" class="btn btn-primary btn-full" id="bdGo" style="padding:14px;font-size:15px;margin-top:12px;"'+(n?'':' disabled')+' onclick="_bdCommit()">'+(n?'Use these '+n:'Pick at least one')+'</button>'+
@@ -13668,18 +13675,24 @@ function openRoutines(slot){
 function closeRoutines(){ var el=document.getElementById('routinesOverlay'); if(el) el.remove(); _rtEdit=null; _rtAdd=null; }
 function _rtLoadTxt(name, w){ return w>0 ? fmtW(w) : (_isBodyweightLift(name)?'bodyweight':'your load'); }
 function _rtScheme(r){ return (parseInt(r.sets)||0)+'×'+(Array.isArray(r.reps)?r.reps.join('/'):r.reps); }
-// Where a row is heading: its last working week and the deload after it.
+// Where a row is heading: its last working week and the deload after it, and on the way there the week it is furthest
+// past both ends of that line (a peak, else a dip). It holds only while every working week shows the load of this one.
 function _rtHeading(cr, slot, name, c){
-  var W=cr.weeks, cur=_progRow(W[c],slot,name), lastW=0, lastWk=0, dl='';
+  var W=cr.weeks, cur=_progRow(W[c],slot,name), way=[], dl='';
   if(!cur || !(parseFloat(cur.weight)>0)) return '';
   for(var j=c+1;j<W.length;j++){
-    var r=_progRow(W[j],slot,name); if(!r) continue;
-    if(_isDeloadWk(W[j])){ if(!dl && parseFloat(r.weight)>0) dl='deload wk '+(j+1)+' '+fmtW(r.weight); continue; }
-    if(parseFloat(r.weight)>0){ lastW=parseFloat(r.weight); lastWk=j+1; }
+    var r=_progRow(W[j],slot,name), w=r ? parseFloat(r.weight)||0 : 0; if(!(w>0)) continue;
+    if(_isDeloadWk(W[j])){ if(!dl) dl='deload wk '+(j+1)+' '+fmtW(w); continue; }
+    way.push({w:w, d:wDisp(w), wk:j+1});
   }
-  var bits=[];
-  if(lastWk && Math.abs(lastW-parseFloat(cur.weight))>0.05) bits.push('→ '+fmtW(lastW)+' by wk '+lastWk);
-  else if(lastWk) bits.push('holds through wk '+lastWk);
+  var bits=[], now=wDisp(parseFloat(cur.weight)), last=way[way.length-1];
+  if(last){
+    var hi=Math.max(now, last.d), lo=Math.min(now, last.d), peak=null, dip=null;
+    way.forEach(function(x){ if(x.d>(peak ? peak.d : hi)) peak=x; if(x.d<(dip ? dip.d : lo)) dip=x; });
+    var turn=peak||dip;
+    if(turn) bits.push('→ '+fmtW(turn.w)+' by wk '+turn.wk, fmtW(last.w)+' by wk '+last.wk);
+    else bits.push(last.d!==now ? '→ '+fmtW(last.w)+' by wk '+last.wk : 'holds through wk '+last.wk);
+  }
   if(dl) bits.push(dl);
   return bits.join(' · ');
 }
@@ -13699,12 +13712,16 @@ function _rtChanges(cr, c){
   LIFT_KEYS.forEach(function(k){ ((w[k])||[]).forEach(function(r){ if(r && r.rec!==undefined) n++; }); n+=_progOut(w, k).length; });
   return n;
 }
+// No coach had a part in a starter plan: its sheet speaks of the plan.
+function _rtIsStarter(cr){ return !!(cr && (cr.starter || cr.name==='Your starter block')); }
+function _rtBackTo(){ return _rtIsStarter(getCustomRoutine()) ? 'the starter plan' : 'the coach\u2019s version'; }
+function _rtRemovedTxt(n, starter){ return starter ? _plural(n,'lift')+' of the plan removed' : _plural(n,'coach lift')+' removed'; }
 function _paintRoutines(){
   var sh=document.getElementById('rtSheet'); if(!sh) return;
   var cr=getCustomRoutine(); if(!cr){ closeRoutines(); return; }
   var c=currentWeek-1, total=getTotalWeeks();
   if(_rtEdit){ sh.innerHTML=_rtEditHTML(cr, c); _a11yPass(); return; }
-  var starter=!!cr.starter || cr.name==='Your starter block';
+  var starter=_rtIsStarter(cr);
   var nCh=_rtChanges(cr, c);
   var cards=_rtDays(cr, c).map(function(d){
     var key=d.slot.toLowerCase(), lbl=_dayLabel(d.slot), rows=(cr.weeks[c][key]||[]);
@@ -13714,9 +13731,9 @@ function _paintRoutines(){
       // Every lift removed: the coach's day is still one tap away (only Build was offered).
       var roE=_progOut(cr.weeks[c], key);
       body='<div class="kt-rt-empty">Nothing here yet.</div>'+
-        (roE.length?'<div class="kt-rt-coach">'+_plural(roE.length,'coach lift')+' removed · <button type="button" class="kt-rt-link" onclick="_rtRestoreRemoved(\''+d.slot+'\')">Restore</button></div>':'')+
+        (roE.length?'<div class="kt-rt-coach">'+_rtRemovedTxt(roE.length, starter)+' · <button type="button" class="kt-rt-link" onclick="_rtRestoreRemoved(\''+d.slot+'\')">Restore</button></div>':'')+
         '<button type="button" class="btn btn-primary btn-full" style="padding:12px;font-size:14px;" onclick="openBuildDay(\''+d.slot+'\')">Build your '+_esc(lbl)+' day</button>'+
-        (roE.length?'<button type="button" class="kt-rt-reset" onclick="_rtResetDay(\''+d.slot+'\')">Reset '+_esc(lbl)+' to the coach\u2019s version</button>':'');
+        (roE.length?'<button type="button" class="kt-rt-reset" onclick="_rtResetDay(\''+d.slot+'\')">Reset '+_esc(lbl)+' to '+_rtBackTo()+'</button>':'');
     } else {
       body=rows.map(function(r){
         var tag=r.isMain?'<span class="kt-rt-tag">MAIN</span>':'';
@@ -13725,8 +13742,8 @@ function _paintRoutines(){
         if(r.rec){
           // the main tag and a superset count too (a removed main hands its tag on)
           var tagDiff=(!!r.rec.isMain!==!!r.isMain?(r.rec.isMain?' · main lift':' · not main'):'')+(!!r.rec.ss!==!!r.ss?(r.rec.ss?' · superset':' · no superset'):'');
-          coach='<div class="kt-rt-coach">Coach: '+_esc((r.rec.name!==r.name?r.rec.name+' ':'')+_rtScheme(r.rec)+' · '+_rtLoadTxt(r.rec.name, parseFloat(r.rec.weight)||0)+tagDiff)+
-            ' <button type="button" class="kt-rt-link" data-s="'+d.slot+'" data-n="'+_esc(r.name)+'" onclick="_rtUseCoach(this.dataset.s,this.dataset.n)">Use coach\u2019s</button></div>';
+          coach='<div class="kt-rt-coach">'+(starter?'Plan':'Coach')+': '+_esc((r.rec.name!==r.name?r.rec.name+' ':'')+_rtScheme(r.rec)+' · '+_rtLoadTxt(r.rec.name, parseFloat(r.rec.weight)||0)+tagDiff)+
+            ' <button type="button" class="kt-rt-link" data-s="'+d.slot+'" data-n="'+_esc(r.name)+'" onclick="_rtUseCoach(this.dataset.s,this.dataset.n)">'+(starter?'Use the plan\u2019s':'Use coach\u2019s')+'</button></div>';
         }
         var head=_rtHeading(cr, key, r.name, c);
         return '<div class="kt-rt-row">'+
@@ -13738,7 +13755,7 @@ function _paintRoutines(){
           '</button>'+coach+'</div>';
       }).join('');
       var ro=(cr.weeks[c].recOut&&cr.weeks[c].recOut[key])||[], roIn=_progOut(cr.weeks[c], key);
-      if(roIn.length) body+='<div class="kt-rt-coach">'+_plural(roIn.length,'coach lift')+' removed · <button type="button" class="kt-rt-link" onclick="_rtRestoreRemoved(\''+d.slot+'\')">Restore</button></div>';
+      if(roIn.length) body+='<div class="kt-rt-coach">'+_rtRemovedTxt(roIn.length, starter)+' · <button type="button" class="kt-rt-link" onclick="_rtRestoreRemoved(\''+d.slot+'\')">Restore</button></div>';
       if(_rtAdd===d.slot){
         var q=_rtQuery.trim().toLowerCase(), have={}; rows.forEach(function(r){ have[r.name]=1; });
         var hits=getAllExercises().filter(function(e){ return !have[e.name] && (!q || e.name.toLowerCase().indexOf(q)>=0 || String(e.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,10);
@@ -13747,7 +13764,7 @@ function _paintRoutines(){
       } else {
         body+='<button type="button" class="kt-rt-add" onclick="_rtAdd=\''+d.slot+'\';_rtQuery=\'\';_paintRoutines();var s=document.getElementById(\'rtSearch\');if(s)s.focus();">+ Add exercise</button>';
       }
-      if(rows.some(function(r){ return r.rec!==undefined; }) || ro.length) body+='<button type="button" class="kt-rt-reset" onclick="_rtResetDay(\''+d.slot+'\')">Reset '+_esc(lbl)+' to the coach\u2019s version</button>';
+      if(rows.some(function(r){ return r.rec!==undefined; }) || ro.length) body+='<button type="button" class="kt-rt-reset" onclick="_rtResetDay(\''+d.slot+'\')">Reset '+_esc(lbl)+' to '+_rtBackTo()+'</button>';
     }
     return '<div class="kt-rt-card" id="rt-card-'+d.slot+'"><div class="kt-rt-card-hd"><span class="kt-rt-day">'+_esc(lbl)+'</span><span class="kt-rt-when">'+_esc(d.empty?when+' · EMPTY':when)+'</span></div>'+body+'</div>';
   }).join('');
@@ -13756,7 +13773,7 @@ function _paintRoutines(){
       '<div class="kt-sheet-title" id="rtTitle" tabindex="-1">Your days</div></div>'+
       '<button type="button" class="kt-sheet-x" aria-label="Close" onclick="closeRoutines()">✕</button></div>'+
     '<div class="kt-rt-sub">'+((parseInt(cr.cycle,10)||1)>1?'Round '+parseInt(cr.cycle,10)+' of your programme':starter?'Your starter plan':'Built by your coach')+(nCh?' · '+_plural(nCh,'change')+' by you':'')+
-      '. A change here goes into week '+(c+1)+' and every week after, and keeps the programme\u2019s climb.</div>'+
+      '. A change here goes into '+_weekOnWords(c,', and keeps the programme\u2019s climb')+'</div>'+
     (runnerSession||runnerOpen?'<div class="kt-rt-note">Today\u2019s session keeps the plan it started with; changes apply from your next session.</div>':'')+
     cards+
     _rtRoundRow(cr)+
@@ -13765,19 +13782,19 @@ function _paintRoutines(){
 }
 function _rtUseCoach(slot, name){
   var cr0=getCustomRoutine(), r=(cr0&&cr0.weeks)?_progRow(cr0.weeks[currentWeek-1], slot.toLowerCase(), name):null;
-  var res=_commitRoutine(function(cr){ return _progUseCoach(cr, slot.toLowerCase(), name, currentWeek-1); }, {undoLabel:name+' back to the coach\u2019s version', scope:'routines'});
+  var res=_commitRoutine(function(cr){ return _progUseCoach(cr, slot.toLowerCase(), name, currentWeek-1); }, {undoLabel:name+' back to '+_rtBackTo(), scope:'routines'});
   if(res===-1) showToast(((r&&r.rec&&r.rec.name)||name)+' is already on '+_dayLabel(slot)+' \u2014 change that one first','err');
 }
 function _rtRestoreRemoved(slot){
   _commitRoutine(function(cr){
     var c=currentWeek-1, key=slot.toLowerCase(), names=_progOut(cr.weeks[c], key).map(function(e){ return e.row.name; });
     return _progRestoreOut(cr, key, function(e){ return names.indexOf(e.row.name)>=0; }, c);
-  }, {undoLabel:'Coach lifts restored', scope:'routines'});
+  }, {undoLabel:_rtIsStarter(getCustomRoutine())?'Plan lifts restored':'Coach lifts restored', scope:'routines'});
 }
 function _rtResetDay(slot){
-  var lbl=_dayLabel(slot);
-  _ktConfirm({title:'Reset '+lbl+'?', body:'Your changes to '+lbl+' from week '+currentWeek+' on go back to the coach\u2019s version. Undo stays available for a few seconds.', confirmLabel:'Reset', confirmStyle:'var(--red)', onConfirm:function(){
-    _commitRoutine(function(cr){ return _progResetSlot(cr, slot.toLowerCase(), currentWeek-1); }, {undoLabel:lbl+' reset to the coach\u2019s version', scope:'routines'});
+  var lbl=_dayLabel(slot), to=_rtBackTo();
+  _ktConfirm({title:'Reset '+lbl+'?', body:'Your changes to '+lbl+' from week '+currentWeek+' on go back to '+to+'. Undo stays available for a few seconds.', confirmLabel:'Reset', confirmStyle:'var(--red)', onConfirm:function(){
+    _commitRoutine(function(cr){ return _progResetSlot(cr, slot.toLowerCase(), currentWeek-1); }, {undoLabel:lbl+' reset to '+to, scope:'routines'});
   }});
 }
 function _rtAddPick(slot, name){
@@ -13882,7 +13899,7 @@ function _rtEditHTML(cr, c){
     stepper('RPE','rpe',e.rpe,'')+
     '<div class="kt-rt-lbl">APPLIES</div>'+chips([['from','From week '+(c+1)+' on'],['only','Week '+(c+1)+' only']], e.scope, 'scope')+
     (schemeChanged && e.scope==='from'?'<div class="kt-rt-lbl">SETS AND REPS</div>'+chips([['same','Weeks with the same scheme'],['every','Every week']], e.every?'every':'same', 'every'):'')+
-    (flat && wChanged && e.scope==='from'?'<div class="kt-rt-lbl">THE COACH HELD THIS FLAT</div>'+chips([['climb','Climb like my other lifts'],['hold','Hold at this weight']], e.climb, 'climb'):'')+
+    (flat && wChanged && e.scope==='from'?'<div class="kt-rt-lbl">THE '+(_rtIsStarter(cr)?'PLAN':'COACH')+' HELD THIS FLAT</div>'+chips([['climb','Climb like my other lifts'],['hold','Hold at this weight']], e.climb, 'climb'):'')+
     '<div class="kt-rt-lbl">HOW IT CLIMBS</div><div class="kt-rt-cells">'+pv.html+'</div>'+
     (pv.refused?'<div class="kt-re-err">That lift is already on this day.</div>':'')+
     (e.picking?picker:'<button type="button" class="btn btn-ghost btn-full" style="margin-top:10px;padding:11px;font-size:13px;" onclick="_rtEdit.picking=true;_rtEdit.q=\'\';_paintRoutines();var s=document.getElementById(\'rtSwapSearch\');if(s)s.focus();">Change exercise ›</button>')+
@@ -14287,7 +14304,8 @@ function _paintNextRound(){
     }).join('');
   }).join('');
   var left=total-currentWeek;
-  var ctx=ri ? (ri.ended ? 'This programme ended '+_nrDay(ri.endISO)+'. Week '+total+' repeats until the next round starts.' : 'This is the last week of the programme. It ends '+_nrDay(ri.endISO)+'.')
+  var ctx=!_programmeStarted() ? 'This programme starts '+_nrDay(_weekAnchor())+' and has '+_plural(total,'week')+'. '+(p && p.afterEnd && _nrWhen==='monday' ? 'The next round starts after them.' : 'Starting the next round replaces it.')
+             : ri ? (ri.ended ? 'This programme ended '+_nrDay(ri.endISO)+'. Week '+total+' repeats until the next round starts.' : 'This is the last week of the programme. It ends '+_nrDay(ri.endISO)+'.')
              : (left>0 ? 'This programme has '+_plural(left,'week')+' left after this one. '+(p && p.afterEnd && _nrWhen==='monday' ? 'The next round starts after them.' : 'Starting the next round ends it early.') : '');
   if(_nrWhen==='monday') ctx+=(ctx?' ':'')+'The round is built on the morning it starts, so sessions before then still count.';
   var keep=!!(p && _nrWhen==='monday' && p.startsOn===mon);
@@ -19173,8 +19191,7 @@ function _buildHistExRows(exercises, prs, supersets){
       };
     }
     var repsArr=Array.isArray(ex.reps)?ex.reps:[];
-    var allRepsSame=repsArr.length&&repsArr.every(function(r){return r===repsArr[0];});
-    var repsDisplay=repsArr.length?(allRepsSame?String(repsArr[0]):'('+repsArr.join('/')+')'):String(ex.reps||'—');
+    var repsDisplay=repsArr.length?_repsWords(repsArr):String(ex.reps||'—');
     var wStr=parseFloat(ex.weight)>0?fmtW(ex.weight):'BW';
     var wLog=Array.isArray(ex.weightLog)?ex.weightLog:[];
     var allWeightsSame=!wLog.length||wLog.every(function(w){return w===wLog[0];});
@@ -21931,6 +21948,13 @@ function _toolCallLabel(tc){
   return n;
 }
 
+// Restore previous programme is offered while it would change the programme: an edit taken back leaves the kept copy equal
+// to it. What a copy carries beside the programme (_w, _clock) is left out, and the weeks away, as in Programme History.
+function _backupDiffers(){
+  var b=lsGet('kt_routine_backup'); if(!(b && b.weeks)) return false;
+  var k=JSON.parse(JSON.stringify(b)); delete k._w; delete k._clock;
+  return !_archivedAlready({routine:k}, getCustomRoutine());
+}
 function hasRoutineBackup(){ var b=lsGet('kt_routine_backup'); return !!(b&&b.weeks); }
 // Which change took kt_routine_backup (a coach reply's scope, 'routines', a carry…): a reply's
 // Undo is offered only while the snapshot is still the one it took. Undo used to restore
@@ -22308,8 +22332,8 @@ function buildSystemPrompt(){
   if(_pdk.length) p+='\nDay names (slot id -> what the user calls it; use their names when you talk about their days, use the slot id in tool calls): '+_pdk.map(function(k){ return k+' = "'+_cleanDayLabel(_pdn[k])+'"'; }).join(', ')+'.';
   // The counter is the user's. The coach once answered "it's week 1 now" with a
   // paragraph about numbering being "just a label" and changed nothing.
-  p+='\nHow the counter works: it advances by one every Monday from the week that was set (by the user, the week stepper, or your set_current_week). It is NOT derived from logged sessions. Weeks before the current one are locked against rewriting.';
-  p+='\nThe week counter is the user\'s to set. If they state the week or ask to change it ("it\'s week 1 now", "put me on week 3"), call set_current_week with that number in the SAME turn. Never explain the numbering instead, never call it "just a label", never suggest waiting. They can also change it themselves with the \u2212 / + stepper under the week number on the Log tab.';
+  p+='\nHow the counter works: it advances by one every Monday from the week that was set (by the user, the week stepper, or your set_current_week). It is NOT derived from logged sessions.'+(currentWeek>1 ? ' Weeks before the current one are locked against rewriting.' : '');
+  p+='\nThe week counter is the user\'s to set. If they state the week or ask to change it ("it\'s week 1 now", "put me on week 3"), call set_current_week with that number in the SAME turn. Never explain the numbering instead, never call it "just a label", never suggest waiting.'+(cr ? ' They can also change it themselves on the Progress tab, under History: Programme week, \u2212 / + (it shows once something is logged).' : '');
   if(!_programmeStarted()) p+=' — NOT STARTED YET: week 1 day 1 is Monday '+_weekAnchor()+'. Nothing is scheduled before then; do not tell them they are mid-week.';
   try{ p+=_nextRoundPrompt(); }catch(e){}
   if(cr&&cr.name)p+=' ('+cr.name+')';
@@ -22317,18 +22341,22 @@ function buildSystemPrompt(){
   p+=_profilePrompt();
 
   if(wd){
-    p+='BLOCK: '+wd.bName+' — '+wd.wkNote+'\n';
+    p+='BLOCK: '+[wd.bName, wd.wkNote].filter(Boolean).join(' — ')+'\n';
     p+='WEEKLY CADENCE: '+DOW_NAMES.map(function(n,i){return n+'='+getWeekPlan()[i].type;}).join(', ')+'\n\n';
-    var thisWeekSessions=sessions.filter(_inThisCalWeek);
-    var doneTypes=thisWeekSessions.map(function(s){return s.type.toLowerCase();});
+    // A day's tick: trained as often as it stands in this week. Before the start nothing of the plan can be done yet.
+    var _wkDays=getWeekPlan(), _wkOn=_programmeStarted();
+    var _ticked=function(k){
+      var n=!_wkOn ? 0 : sessions.filter(function(s){ return _inThisCalWeek(s) && String(s.date).slice(0,10)<=today && String(s.type).toLowerCase()===k; }).length;
+      var due=_wkDays.filter(function(d){ return d.isLift && d.type.toLowerCase()===k; }).length;
+      return !n ? '' : n>=due ? ' ✓' : ' ('+n+' of '+due+' done)';
+    };
     p+='THIS WEEK\'S PLAN (lifts marked "edited by the user", "added by the user" or "main lift chosen by the user" are the user\'s deliberate choices: keep them unless the user asks; to change one exercise use edit_programme_exercise (make_main:true moves the main lift to it), and update_routine_weeks only to rebuild whole weeks):\n';
     // A row's load: each set's when a top set and back-offs differ, else the one load.
     var _rowLoad=_rowLoadText;
     LIFT_KEYS.forEach(function(sess){
       if(wd[sess]&&wd[sess].length){
-        var done=doneTypes.indexOf(sess)!==-1?' ✓':'';
         var label=sess==='legs2'?'LEGS B':sess.toUpperCase();
-        p+=label+done+':\n';
+        p+=label+_ticked(sess)+':\n';
         var _chM=_progMainChosen(wd[sess]);
         wd[sess].forEach(function(ex){
           var _mk=(ex.rec===null?' [added by the user]':(ex.rec && !_progTagOnly(ex)?' [edited by the user; you had '+(ex.rec.name!==ex.name?ex.rec.name+' ':'')+ex.rec.sets+'×'+ex.rec.reps+' @ '+_rowLoad(ex.rec, 'their load')+']':''))+(ex===_chM?' [main lift chosen by the user]':'');
@@ -22455,8 +22483,8 @@ function buildSystemPrompt(){
   p+='  - Tweak one week of the plan → one update_routine_weeks call with a 1-element weeks array.\n';
   p+='  - Change which weekdays are lift/rest/run/sport → include weekPlan (7 entries Mon→Sun) on an update_routine_weeks call. Valid values: Push, Pull, Legs, Legs2, Arms, Day6, Day7, Rest, Run, Cycling, CrossFit, Pickleball, Swimming, Tennis, Basketball, Yoga, Hiking, Climbing, Soccer, Rowing, Boxing, Golf, Other. Use Legs2 when there are two distinct leg sessions per week — populate legs (Legs A) and legs2 (Legs B) separately in each week. Use Arms for a dedicated biceps/triceps/abs day — populate the arms array. Omit weekPlan when only editing exercises so the existing cadence is kept.\n';
   p+='  - Swap two days quickly (e.g. user says "do push tomorrow, run today") → call swap_cadence_days with dayA/dayB. Defaults to current-week-only via a per-week override; pass scope:"global" to shift every week.\n';
-  p+='  - Rewrite / regenerate the full programme → one update_routine_weeks call covering ONLY weeks '+currentWeek+' through '+totalWks+' (the user is on week '+currentWeek+' of '+totalWks+'; earlier weeks are already completed and will be rejected). Do NOT include weeks 1..'+Math.max(1,currentWeek-1)+' in the array. Do NOT split across multiple calls — multiple calls compound input tokens and hit the 30k/min rate limit. Keep exercise notes and week notes short. The app backs up the previous routine before the first write so the user can roll back.\n';
-  p+='  - Past weeks (1..'+Math.max(0,currentWeek-1)+') are HISTORY. Never try to modify them. If the user asks to change an earlier week, explain that past weeks are locked — the app drops any attempt to rewrite them.\n';
+  p+='  - Rewrite / regenerate the full programme → one update_routine_weeks call covering ONLY weeks '+currentWeek+' through '+totalWks+(cr ? ' (the user is on week '+currentWeek+' of '+totalWks+(currentWeek>1 ? '; earlier weeks are already completed and will be rejected' : '')+')' : '')+'.'+(currentWeek>1 ? ' Do NOT include weeks 1..'+(currentWeek-1)+' in the array.' : '')+' Do NOT split across multiple calls — multiple calls compound input tokens and hit the 30k/min rate limit. Keep exercise notes and week notes short. The app backs up the previous routine before the first write so the user can roll back.\n';
+  if(currentWeek>1) p+='  - Past weeks (1..'+(currentWeek-1)+') are HISTORY. Never try to modify them. If the user asks to change an earlier week, explain that past weeks are locked — the app drops any attempt to rewrite them.\n';
   p+='When building a programme, follow this block structure (scale the durations to the chosen length, defaults shown for a 12-week template):\n';
   p+='  - BASE #06b6d4 (volume + technique) — open with ~3 weeks\n';
   p+='  - DELOAD #22c55e at the end of each block (sets to 2-3, weight ~60-65%)\n';
@@ -23027,13 +23055,15 @@ function _coachHomeScreen(){
     wk=Math.min(currentWeek, cr.weeks.length); wd=cr.weeks[Math.max(0, wk-1)]||cr.weeks[0];
     mark=_programmeStarted() ? ' · WK '+String(wk).padStart(2,'0')+' / '+getTotalWeeks()+(wd && wd.bName ? ' · '+String(wd.bName).toUpperCase() : '') : ' · '+_weekMark();
   }
-  var name=getUserFirstName(), n=coachMessages.length, ex=Math.ceil(n/2), exs=n>=COACH_KEEP ? Math.floor(COACH_KEEP/2)+'+ exchanges' : ex+' exchange'+(ex===1?'':'s');
+  var name=getUserFirstName(), n=coachMessages.length;
+  // an exchange is a message of the owner's (the app's notes and a reply cut short are none); at the history's cap older ones are gone
+  var ex=coachMessages.slice(-COACH_KEEP).filter(function(m){ return m && m.role==='user'; }).length, exs=!ex ? '' : n>=COACH_KEEP ? ex+'+ exchanges' : _plural(ex,'exchange');
   var s={route:key ? 'hub' : 'connect', resume:key && (!!intakeMode || (!!coachLoading && coachView==='chat')),
     meta:{label:'COACH'+mark,
       avatar:(_graphemes(String(name||'').trim())[0]||'?').toUpperCase()},
     hero:{greet:name ? 'Hi '+name+'.' : 'Welcome.', title:key ? 'Coach' : 'Connect', accent:key ? 'ready.' : 'your coach.',
       body:!key ? 'Plug in your Claude API key and the coach can talk through sessions, build a custom programme, and react to what you log.'
-        : n ? exs+' so far. Pick up where you left off, or start a new thread.'
+        : n ? (exs ? exs+' so far. ' : '')+'Pick up where you left off, or start a new thread.'
         : 'Your coach is wired in. Ask about today\'s session, your form, your programme — anything from your data is fair game.'},
     connect:null, groups:[]};
   if(!key){
@@ -23044,7 +23074,7 @@ function _coachHomeScreen(){
     return s;
   }
   s.groups.push({head:'Conversation', rows:[{'do':'openChat', title:'Open Chat',
-    sub:coachLoading ? 'Coach is replying…' : n ? exs+' · '+_coachHomePreview(coachMessages[n-1]) : 'No messages yet — tap to start', icon:'chat'}]});
+    sub:coachLoading ? 'Coach is replying…' : n ? (exs ? exs+' · ' : '')+_coachHomePreview(coachMessages[n-1]) : 'No messages yet — tap to start', icon:'chat'}]});
   if(!cr) s.groups.push({head:'Programme', rows:[{'do':'startIntake', title:'Build My Programme', sub:'Generate a custom training plan', icon:'programme'}]});
   s.groups.push({head:'Account', rows:(n ? [{'do':'clearChat', title:'Clear Chat History', sub:null, icon:'trash'}] : [])
     .concat([{'do':'disconnect', title:'Disconnect', sub:null, icon:'disconnect'}])});
@@ -23198,10 +23228,10 @@ function _setProgramme(cr){
     out.push(_setLine('programme.schedule', 'nav', 'Weekly schedule', {value:_plural(n,'day'), icon:'calendar', page:'schedule'}));
   }
   out.push(_setLine('programme.routines', 'web', 'Routines', {value:cr ? 'Week '+currentWeek+' of '+_setTry(getTotalWeeks, 0) : 'Not set', icon:'list.bullet'}));
-  out.push(_setLine('programme.new', 'action', 'New programme', {sub:'Archive current and generate fresh', tone:'accent', icon:'plus'}));
+  out.push(_setLine('programme.new', 'action', 'New programme', {sub:_setTry(_newProgSub, ''), tone:'accent', icon:'plus'}));
   if(arch) out.push(_setLine('programme.history', 'web', 'Programme history', {value:arch+' archived', icon:'arrow.counterclockwise'}));
-  if(_setTry(hasRoutineBackup, false)) out.push(_setLine('programme.restore', 'action', 'Restore previous programme', {sub:'Swaps back the version before the last change', tone:'accent', icon:'arrow.uturn.backward'}));
-  out.push(_setLine('programme.library', 'web', 'Exercise library', {value:EXERCISE_DB.length+' exercises', icon:'book.closed'}));
+  if(_setTry(_backupDiffers, false)) out.push(_setLine('programme.restore', 'action', 'Restore previous programme', {sub:'Swaps back the version before the last change', tone:'accent', icon:'arrow.uturn.backward'}));
+  out.push(_setLine('programme.library', 'web', 'Exercise library', {value:_setTry(getAllExercises, EXERCISE_DB).length+' exercises', icon:'book.closed'}));
   return out;
 }
 function _setWorkout(){
@@ -23251,11 +23281,12 @@ function _setBackupLine(){
   }
   return o;
 }
-var _SET_FULL=4*1048576, _SET_NEAR='Near the 5 MB limit \u2014 clear old chats or export';
+var _SET_FULL=4*1048576, _SET_NEAR='Near the 5 MB limit \u2014 clear the Coach chat to free space';
+var _SET_EXPORT=['Export backup', 'Logs, programme, profile and Coach chat'];   // the row and what the file holds, on either Settings
 function _setData(bytes){
   var hk=!!_setGet('kt_hk_last_sync'), near=bytes.total>_SET_FULL, at=_setTry(_preRestoreAt, 0), bk=_setBusy['data.backupnow'], line=(bk && bk.row) || _setTry(_setBackupLine, {});
   return [
-    _setLine('data.export', 'action', 'Export session log', {tone:'accent', icon:'square.and.arrow.down'}),
+    _setLine('data.export', 'action', _SET_EXPORT[0], {sub:_SET_EXPORT[1], tone:'accent', icon:'square.and.arrow.down'}),
     _setLine('data.health', 'web', 'Apple Health', {sub:hk ? '' : 'Connect to import Watch workouts', value:hk ? 'On' : 'Off', icon:'heart'}),
     _setLine('data.backup', 'info', 'Auto-backup', {sub:line.sub, value:line.value, tone:line.tone, icon:'arrow.down.to.line'}),
     _setLine('data.backupnow', 'action', 'Back up now', {tone:'accent', icon:'arrow.clockwise'}),
@@ -23333,7 +23364,7 @@ function _setPages(cr, bytes){
   out.push({id:'theme', title:'Theme', sections:[_setSect('theme.main', '', [
     _setLine('theme.pick', 'choice', '', {spoken:'Theme', style:'pictures', choices:['heavyweight','dark'].map(function(t){ return {id:t, label:THEMES[t].name}; }), chosen:THEMES[currentTheme] ? currentTheme : null})])]});
   out.push({id:'tabs', title:'Log tabs', sections:[_setSect('tabs.main', '', [
-    _setNote('tabs.note', 'Pick up to '+LOG_TAB_MAX+'. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab.')])].concat(
+    _setNote('tabs.note', 'Pick up to '+LOG_TAB_MAX+'. They sit between Workout and + on the Log tab. '+_LOG_TABS_REST)])].concat(
     _LOG_TAB_GROUPS.map(function(g){ return _setSect('tabs.'+g.id, g.name, g.tabs.map(function(id){
       return _setLine('tabs.'+id.toLowerCase(), 'toggle', id==='run' ? 'Run' : id==='body' ? 'Body' : id, {on:tabs.indexOf(id)>=0}); })); }))});
   out.push({id:'storage', title:'Storage', sections:[_setSect('storage.main', '', [
@@ -23618,7 +23649,7 @@ function renderCoach(){
       '<div class="kt-chat-prog">'+
         '<div class="kt-cmb-eyebrow">Custom programme active</div>'+
         '<div class="kt-chat-prog-acts">'+
-          (hasRoutineBackup()?'<button class="kt-chat-prog-btn" onclick="restoreRoutineBackup()">Restore previous</button>':'')+
+          (_backupDiffers()?'<button class="kt-chat-prog-btn" onclick="restoreRoutineBackup()">Restore previous</button>':'')+
           '<button class="kt-chat-prog-btn" onclick="resetCustomRoutine()">Reset programme</button>'+
         '</div>'+
       '</div>'
@@ -24086,7 +24117,7 @@ function _buildStatus(){
   var stg=localStorage.getItem('kt_ota_staged')||'', rej=localStorage.getItem('kt_ota_rejected')||'';
   if(buildNewer(cached,APP_BUILD) || buildNewer(stg,APP_BUILD)) return 'Latest content ready \u00b7 applies on next launch';
   if(rej && rej===live && buildNewer(rej,APP_BUILD)) return 'Latest content couldn\u2019t start \u2014 this build stays until the next one';
-  if(buildNewer(live,APP_BUILD)) return localStorage.getItem('kt_cached_err') ? 'Latest content couldn\u2019t be stored \u2014 free space (export, clear chat) and reopen' : 'Fetching latest content\u2026';
+  if(buildNewer(live,APP_BUILD)) return localStorage.getItem('kt_cached_err') ? 'Latest content couldn\u2019t be stored \u2014 free space (clear the Coach chat) and reopen' : 'Fetching latest content\u2026';
   return live ? 'Up to date' : 'Checking for new content\u2026';
 }
 function renderSettings() {
@@ -24203,7 +24234,7 @@ function renderSettings() {
           '</div>'+
           '<div class="settings-row-body">'+
             '<div class="settings-row-title">New programme</div>'+
-            '<div class="settings-row-sub">Archive current and generate fresh</div>'+
+            '<div class="settings-row-sub">'+_newProgSub()+'</div>'+
           '</div>'+
           '<span class="settings-row-chev">›</span>'+
         '</div>'+
@@ -24222,7 +24253,7 @@ function renderSettings() {
         '</div>':'')+
         // Restore Previous was reachable only from an empty coach chat (never without a key),
         // while How It Works and the runner pointed here.
-        (hasRoutineBackup()?
+        (_backupDiffers()?
         '<div class="settings-row" onclick="restoreRoutineBackup()">'+
           '<div class="settings-row-ic">'+
             '<svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
@@ -24244,7 +24275,7 @@ function renderSettings() {
           '<div class="settings-row-body">'+
             '<div class="settings-row-title">Exercise library</div>'+
           '</div>'+
-          '<span class="settings-row-val">'+EXERCISE_DB.length+' · TIPS & CUES</span>'+
+          '<span class="settings-row-val">'+getAllExercises().length+' · TIPS & CUES</span>'+
           '<span class="settings-row-chev">›</span>'+
         '</div>'+
       '</div>';
@@ -24333,7 +24364,7 @@ function renderSettings() {
           '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Export session log</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">'+_SET_EXPORT[0]+'</div><div class="settings-row-sub">'+_SET_EXPORT[1]+'</div></div>'+
       '<span class="settings-row-chev">›</span>'+
     '</div>'+
     (isNativeIOS()?
@@ -24396,7 +24427,7 @@ function renderSettings() {
             '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'+
           '</svg>'+
         '</div>'+
-        '<div class="settings-row-body"><div class="settings-row-title">Storage</div><div class="settings-row-sub">'+(warn?'Near the 5 MB limit \u2014 clear old chats or export':'Of about 5 MB on this phone \u00b7 tap for a breakdown')+'</div></div>'+
+        '<div class="settings-row-body"><div class="settings-row-title">Storage</div><div class="settings-row-sub">'+(warn?_SET_NEAR:'Of about 5 MB on this phone \u00b7 tap for a breakdown')+'</div></div>'+
         '<span class="settings-row-val"'+(warn?' style="color:var(--orange);"':'')+'>'+_esc(_fmtMB(st.total).toUpperCase())+'</span>'+
       '</div>';
     })()+
@@ -25100,6 +25131,8 @@ function closeHealthSettings(){
 }
 
 // ── Log-tabs editor (customize which tabs sit next to Workout and +) ─────────
+// Under both lists of tabs, the sheet's and native Settings'.
+var _LOG_TABS_REST='Other activities stay reachable in the + tab. Run and Body are not in it, so keep the ones you log.';
 var _LOG_TAB_GROUPS=[
   {id:'core', name:'Core', tabs:['run','body']},
   {id:'cardio', name:'Cardio', tabs:['Cycling','Swimming','Rowing','Hiking']},
@@ -25133,7 +25166,7 @@ function _buildLogTabsRows(){
     }).join('');
   }
   return '<div style="font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5;">'+
-      tabs.length+' of '+LOG_TAB_MAX+' pinned — these sit between Workout and +. Everything else stays reachable in the + tab.</div>'+
+      tabs.length+' of '+LOG_TAB_MAX+' pinned — these sit between Workout and +. '+_LOG_TABS_REST+'</div>'+
     _LOG_TAB_GROUPS.map(function(g){
       return row(g.name.toUpperCase(), g.id==='core' ? chip('run','Run','🏃','#4ade80')+chip('body','Body','⚖️','#60a5fa') : sportChips(g.tabs));
     }).join('');
@@ -25547,27 +25580,28 @@ function _updateExLibList(){
     if(back){ try{ back.focus({preventScroll:true}); }catch(e){} }
   }
 }
-// Per-exercise session history, newest first: date · session type · sets ×
-// first-set reps · weight · RPE. Handles both the flat runner shape and the
-// legacy nested sets[] shape. Powers the library rows and the detail ledger.
+// A lift's last n workouts, newest first, one entry a workout (a top set and its back-offs may be two rows of it): the
+// reps of every set, the top set as every other screen reads it (_prTop), and the effort of the row that holds it.
+// Powers the library rows and the detail ledger.
 function _exSessionHistory(name, n){
   var out=[];
-  var sessions=getSessions();
-  for(var i=0;i<sessions.length && out.length<n;i++){
-    var s=sessions[i];
-    (s.exercises||[]).forEach(function(ex){
-      if(ex.name!==name || out.length>=n) return;
-      var w=parseFloat(ex.weight);
-      var setsN=Array.isArray(ex.sets)?ex.sets.length:(parseInt(ex.sets)||0);
-      var reps=Array.isArray(ex.reps)?ex.reps[0]:ex.reps;
-      if(!(w>0) && Array.isArray(ex.sets) && ex.sets[0]){
-        w=parseFloat(ex.sets[0].weight); reps=ex.sets[0].reps;
-      }
-      out.push({date:s.date, type:s.type, label:s.label, sets:setsN, reps:reps, w:(w>0?w:0), rpe:ex.rpe});
+  getSessions().some(function(s){
+    var h=null, t=null;
+    ((s && s.exercises)||[]).forEach(function(ex){
+      if(!ex || ex.name!==name) return;
+      var ps=_exPairs(ex), top=_prTop(ex);
+      if(!h) h={date:s.date, type:s.type, label:s.label, reps:[], w:0, top:0, rpe:ex.rpe};
+      ps.forEach(function(p){ h.reps.push(p[0]); if(!top && !t && p[1]>h.w) h.w=p[1]; });   // no reps on record: the load alone
+      if(top && (!t || top.w>t.w)) h.rpe=ex.rpe;
+      t=_prMerge(t, top);
     });
-  }
+    if(h){ if(t){ h.w=t.w; h.top=t.r; } h.sets=h.reps.length; out.push(h); }
+    return out.length>=n;
+  });
   return out;
 }
+// The reps of a lift's sets: one figure while they are the same, else each: (12/8/5).
+function _repsWords(a){ return a.every(function(r){ return r===a[0]; }) ? String(a[0]) : '('+a.join('/')+')'; }
 function _renderExLibList(){
   var q=_libSearch.trim().toLowerCase();
   var all=getAllExercises();
@@ -25654,7 +25688,7 @@ function _exDetailHTML(ex, hist, isCustom){
       '<div>'+
         '<div class="kt-mono" style="font-size:9.5px;font-weight:700;letter-spacing:.1em;color:var(--muted);margin-bottom:4px;">TOP SET · LAST LOGGED</div>'+
         '<div style="display:flex;align-items:baseline;gap:6px;"><span style="font-size:34px;font-weight:800;letter-spacing:-1.4px;line-height:1;">'+wDisp(latest.w)+'</span>'+
-        '<span style="font-size:13px;font-weight:600;color:var(--muted);">'+_uW()+(latest.reps?' × '+_esc(String(latest.reps)):'')+'</span></div>'+
+        '<span style="font-size:13px;font-weight:600;color:var(--muted);">'+_uW()+(latest.top?' × '+latest.top:'')+'</span></div>'+
       '</div>'+
       (delta!==0 && weighted.length>=2
         ?'<span class="kt-mono" style="font-size:9px;font-weight:800;letter-spacing:.06em;padding:5px 10px;border-radius:12px;'+
@@ -25697,9 +25731,9 @@ function _exDetailHTML(ex, hist, isCustom){
     html+='<div class="kt-ledger-hd" style="margin-top:12px;"><span class="l">HISTORY</span><span class="r">SETS · TOP</span></div>';
     hist.forEach(function(h,i){
       var lbl=h.label||_dayLabel(h.type)||'';
-      html+='<div style="display:flex;align-items:center;justify-content:space-between;height:40px;'+(i<hist.length-1?'border-bottom:1px solid var(--border);':'')+'">'+
+      html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;'+(i<hist.length-1?'border-bottom:1px solid var(--border);':'')+'">'+
         '<span style="font-size:13px;font-weight:600;color:var(--lite);">'+fmtDate(h.date)+(lbl?' · '+_esc(lbl):'')+'</span>'+
-        '<span class="kt-mono" style="font-size:10.5px;color:var(--muted);">'+h.sets+'×'+_esc(String(h.reps||'?'))+' · '+(h.w>0?fmtW(h.w).toUpperCase():'BW')+(h.rpe?' @ RPE '+fmtRpe(h.rpe):'')+'</span>'+
+        '<span class="kt-mono" style="font-size:10.5px;color:var(--muted);text-align:right;">'+h.sets+'×'+(h.reps.some(Boolean) ? _repsWords(h.reps) : '?')+' · '+(h.w>0?fmtW(h.w).toUpperCase():'BW')+(h.rpe?' @ RPE '+fmtRpe(h.rpe):'')+'</span>'+
       '</div>';
     });
   }
@@ -27348,7 +27382,7 @@ function _coachModel(){
   var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', empty=null;
   if(!coachMessages.length && !intakeMode){
     empty={title:'Ask anything', sub:'Your training, recovery, and goals',
-      programme:hasCustomRoutine() ? {label:'Custom programme active', actions:(hasRoutineBackup() ? [{'do':'restorePrevious', label:'Restore previous', tone:'plain'}] : []).concat([{'do':'regenerate', label:'Reset programme', tone:'plain'}])} : null,
+      programme:hasCustomRoutine() ? {label:'Custom programme active', actions:(_backupDiffers() ? [{'do':'restorePrevious', label:'Restore previous', tone:'plain'}] : []).concat([{'do':'regenerate', label:'Reset programme', tone:'plain'}])} : null,
       chips:getCoachChips()};
   }
   var dyn=true; try{ dyn=localStorage.getItem('kt_dyn_type')!=='0'; }catch(e){}
@@ -29098,9 +29132,9 @@ function runAutoBackupNow(done){
   // Toast on the RESULT — the old success toast fired before (and regardless
   // of) the write, so a failed write still read 'Backed up'.
   var pr=_autoBackupIfDue();
-  if(!pr || typeof pr.then!=='function'){ showToast('Backup failed — use Export session log','err'); end(); return; }
+  if(!pr || typeof pr.then!=='function'){ showToast('Backup failed — use Export backup','err'); end(); return; }
   pr.then(function(){ showToast('Backed up to Files → Supero'); render(); })
-    .catch(function(){ showToast('Backup failed — use Export session log','err'); render(); })
+    .catch(function(){ showToast('Backup failed — use Export backup','err'); render(); })
     .then(end);
 }
 
@@ -29402,7 +29436,7 @@ _bootDone();
           <div class="ed-row-body">
             <div class="ed-row-title">Back up now and then</div>
             <div class="ed-row-sub">Your data lives only on this phone — there is no server copy. Export downloads a file you can restore anytime, on any device.</div>
-            <div class="ed-row-sub mono" style="margin-top:5px;">Settings → Data → Export session log</div>
+            <div class="ed-row-sub mono" style="margin-top:5px;">Settings → Data → Export backup</div>
           </div>
         </div>
       </div>

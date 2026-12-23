@@ -319,7 +319,8 @@
     {
      "id": "data.export",
      "kind": "action",
-     "title": "Export session log",
+     "title": "Export backup",
+     "sub": "Logs, programme, profile and Coach chat",
      "tone": "accent",
      "icon": "square.and.arrow.down"
     },
@@ -707,7 +708,7 @@
       {
        "id": "day.wed.autoname.push",
        "kind": "action",
-       "title": "Use “Chest”",
+       "title": "Use “Shoulders + Chest”",
        "tone": "accent"
       }
      ]
@@ -1046,7 +1047,7 @@
       {
        "id": "tabs.note",
        "kind": "note",
-       "text": "Pick up to 3. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab."
+       "text": "Pick up to 3. They sit between Workout and + on the Log tab. Other activities stay reachable in the + tab. Run and Body are not in it, so keep the ones you log."
       }
      ]
     },

@@ -95,6 +95,7 @@ const KEYED = [info('coach.key', 'API key', { value: 'Connected', icon: 'key' })
   note('coach.key.note', 'Your key is stored only on this device. Anthropic bills usage to you, typically a few cents per chat.')];
 const usage = (text) => note('coach.usage', text, { act: { id: 'coach.usage.reset', label: 'Reset' } });
 const NEW = act('programme.new', 'New programme', { sub: 'Archive current and generate fresh', tone: 'accent', icon: 'plus' });
+const NEW_NONE = act('programme.new', 'New programme', { sub: 'Build a starter plan or one with the Coach', tone: 'accent', icon: 'plus' });
 const RESTORE = act('programme.restore', 'Restore previous programme', { sub: 'Swaps back the version before the last change', tone: 'accent', icon: 'arrow.uturn.backward' });
 const LIBRARY = web('programme.library', 'Exercise library', { value: '264 exercises', icon: 'book.closed' });
 const routines = (value) => web('programme.routines', 'Routines', { value, icon: 'list.bullet' });
@@ -112,7 +113,7 @@ const tabs = (value) => nav('workout.tabs', 'Log tabs', 'tabs', { value, icon: '
 const REMIND_ON = flip('workout.reminder', 'Training-day reminder', true, { sub: '19:00 on training days', icon: 'bell' });
 const REMIND_OFF = flip('workout.reminder', 'Training-day reminder', false, { sub: 'Off, rest timer alerts always on', icon: 'bell' });
 const REMIND_NOTE = note('workout.reminder.note', 'Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer.');
-const EXPORT = act('data.export', 'Export session log', { tone: 'accent', icon: 'square.and.arrow.down' });
+const EXPORT = act('data.export', 'Export backup', { sub: 'Logs, programme, profile and Coach chat', tone: 'accent', icon: 'square.and.arrow.down' });
 const HEALTH_ON = web('data.health', 'Apple Health', { value: 'On', icon: 'heart' });
 const HEALTH_OFF = web('data.health', 'Apple Health', { sub: 'Connect to import Watch workouts', value: 'Off', icon: 'heart' });
 const backup = (o) => info('data.backup', 'Auto-backup', Object.assign({ icon: 'arrow.down.to.line' }, o));
@@ -176,14 +177,14 @@ const restPage = (chosen) => [main('rest', [
 const themePage = (chosen) => [main('theme', [row('theme.pick', 'choice', '', { spoken: 'Theme', style: 'pictures', choices: opts(['heavyweight', 'Heavyweight'], ['dark', 'Lime']), chosen })])];
 const tabsPage = (on) => {
   const t = (id, title) => flip('tabs.' + id, title, on.indexOf(id) >= 0);
-  return [main('tabs', [note('tabs.note', 'Pick up to 3. They sit between Workout and + on the Log tab. Everything else stays reachable in the + tab.')]),
+  return [main('tabs', [note('tabs.note', 'Pick up to 3. They sit between Workout and + on the Log tab. Other activities stay reachable in the + tab. Run and Body are not in it, so keep the ones you log.')]),
     sect('tabs.core', 'Core', [t('run', 'Run'), t('body', 'Body')]),
     sect('tabs.cardio', 'Cardio', [t('cycling', 'Cycling'), t('swimming', 'Swimming'), t('rowing', 'Rowing'), t('hiking', 'Hiking')]),
     sect('tabs.sports', 'Sports', [t('pickleball', 'Pickleball'), t('tennis', 'Tennis'), t('basketball', 'Basketball'), t('soccer', 'Soccer'), t('golf', 'Golf')]),
     sect('tabs.training', 'Training', [t('crossfit', 'CrossFit'), t('boxing', 'Boxing'), t('climbing', 'Climbing'), t('yoga', 'Yoga'), t('other', 'Other')])];
 };
 const storagePage = (b, near) => [main('storage', [info('storage.data', 'Training data', { value: b.data }), info('storage.chat', 'Chat', { value: b.chat }), info('storage.cache', 'Page cache', { value: b.cache }),
-  note('storage.note', b.total + ' of about 5 MB on this phone.' + (near ? '\nNear the 5 MB limit — clear old chats or export' : ''))])];
+  note('storage.note', b.total + ' of about 5 MB on this phone.' + (near ? '\nNear the 5 MB limit — clear the Coach chat to free space' : ''))])];
 const NAMEPAGE = (value) => [main('name', [row('name.first', 'text', '', { spoken: 'First name', value, placeholder: 'First name', max: 32 })])];
 const nativePage = (on) => [main('native', [flip('native.switch', 'Native Settings', on), note('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])];
 const schedulePage = (values) => [main('schedule', DAYS.map((d, i) => nav('schedule.' + d[0], d[1], 'day.' + d[0], { value: values[i] }))
@@ -201,7 +202,7 @@ serial('everyday: every page behind the list', async () => {
       schedule: ['Weekly schedule', schedulePage(['Cycling', 'Run', 'Push', 'Pull', 'Rest', 'Cycling', 'Legs'])],
       'day.mon': ['Monday', [main('day.mon', [pick('mon', types, 'Cycling'), line('mon', 'Cycling')])]],
       'day.tue': ['Tuesday', [main('day.tue', [pick('tue', types, 'Run'), line('tue', 'Run day')])]],
-      'day.wed': ['Wednesday', [main('day.wed', [pick('wed', types, 'Push'), line('wed', '~43 min · 5 exercises')]), naming('wed', 'push', '', 'Push', 'Chest')]],
+      'day.wed': ['Wednesday', [main('day.wed', [pick('wed', types, 'Push'), line('wed', '~43 min · 5 exercises')]), naming('wed', 'push', '', 'Push', 'Shoulders + Chest')]],
       'day.thu': ['Thursday', [main('day.thu', [pick('thu', types, 'Pull'), line('thu', '~43 min · 5 exercises')]), naming('thu', 'pull', '', 'Pull', 'Back')]],
       'day.fri': ['Friday', [main('day.fri', [pick('fri', types, 'Rest'), line('fri', 'Rest — nothing scheduled')])]],
       'day.sat': ['Saturday', [main('day.sat', [pick('sat', types, 'Cycling'), line('sat', 'Cycling')])]],
@@ -231,8 +232,8 @@ serial('empty: no programme, no key, no name, nothing backed up; with a kept pro
     assert(m.pages.map((p) => p.id).join(' ') === 'name rest theme tabs storage native', 'no schedule and no day pages: ' + m.pages.map((p) => p.id).join(' '));
     pagesAre('empty', m, { name: ['Your name', NAMEPAGE('')], tabs: ['Log tabs', tabsPage(['run', 'body'])] });
   };
-  await withState('empty', (app) => want(app, [routines('Not set'), NEW, LIBRARY]));
-  await withState('empty-backup', (app) => want(app, [routines('Not set'), NEW, RESTORE, LIBRARY]));
+  await withState('empty', (app) => want(app, [routines('Not set'), NEW_NONE, LIBRARY]));
+  await withState('empty-backup', (app) => want(app, [routines('Not set'), NEW_NONE, RESTORE, LIBRARY]));
 });
 
 serial('kg, miles and Lime: every off line, no tab pinned, a rest the list does not hold; the starter\'s own programme name', async () => {
@@ -265,7 +266,7 @@ serial('undo and warnings: a restore to undo, an old backup, storage near full, 
       rest('1 min 30 s'), units('lb', 'km'), sect('workout', '', [TEXT_ON, tabs('Run, Body'), REMIND_ON, REMIND_NOTE]),
       sect('coach', 'AI Coach', [PROFILE, ...KEYED, usage('Your key so far: 42 turns · 310k tokens in (78% from cache) · 24k out · since ' + SAY(D(-22)) + '.'), HINT]),
       sect('data', 'Data', [EXPORT, HEALTH_ON, backup({ sub: 'Daily to Files & iCloud Drive', value: 'Last · ' + SAY(D(-5)), tone: 'orange' }), BACKUP_NOW, IMPORT, undo(SAY(D(-1))),
-        storage(b.total, { sub: 'Near the 5 MB limit — clear old chats or export', tone: 'orange' }), DATA_NOTE]),
+        storage(b.total, { sub: 'Near the 5 MB limit — clear the Coach chat to free space', tone: 'orange' }), DATA_NOTE]),
       sect('about', 'About', [theme('Heavyweight'), HOW, PRIVACY, build(v, 'Fetching latest content…'), copy(IN_STEP), coach('On'), bar('On'), set('On'), errors('3 recorded')]),
       FOOT,
     ]);
@@ -291,7 +292,7 @@ serial('schedule: seven kinds of day, names, an empty day, an unknown word; one 
     pagesAre('schedule', m, {
       name: ['Your name', NAMEPAGE('Mary Ann')],
       schedule: ['Weekly schedule', schedulePage(['Chest + Back', 'Legs B', 'Arms', 'Cycling', 'Run', 'Rest', 'Zumba'])],
-      'day.mon': ['Monday', [main('day.mon', [pick('mon', types, 'Push'), line('mon', '~43 min · 5 exercises')]), naming('mon', 'push', 'Chest + Back', 'Push', 'Chest')]],
+      'day.mon': ['Monday', [main('day.mon', [pick('mon', types, 'Push'), line('mon', '~43 min · 5 exercises')]), naming('mon', 'push', 'Chest + Back', 'Push', 'Shoulders + Chest')]],
       'day.tue': ['Tuesday', [main('day.tue', [pick('tue', types, 'Legs2'), line('tue', '~34 min · 4 exercises')]), naming('tue', 'legs2', '', 'Legs B')]],
       'day.wed': ['Wednesday', [main('day.wed', [pick('wed', types, 'Arms'), web('day.wed.build.arms', 'Build it', { sub: 'No exercises yet' })]), naming('wed', 'arms', '', 'Arms')]],
       'day.thu': ['Thursday', [main('day.thu', [pick('thu', types, 'Cycling'), line('thu', 'Cycling')])]],
@@ -324,7 +325,7 @@ serial('about, faults: each line of App build, Native copy, Native Coach and Nat
       ['a page staged for the next launch', { kt_ota_staged: '20991231-1' }, 'Latest content ready · applies on next launch'],
       ['a page kept the old way', { kt_cached_build: '20991231-1' }, 'Latest content ready · applies on next launch'],
       ['a page that could not start', { kt_ota_rejected: '20991231-1', kt_last_seen_build: '20991231-1' }, 'Latest content couldn’t start — this build stays until the next one'],
-      ['a page that did not fit', { kt_last_seen_build: '20991231-1', kt_cached_err: 'quota' }, 'Latest content couldn’t be stored — free space (export, clear chat) and reopen'],
+      ['a page that did not fit', { kt_last_seen_build: '20991231-1', kt_cached_err: 'quota' }, 'Latest content couldn’t be stored — free space (clear the Coach chat) and reopen'],
       ['a page on its way', { kt_last_seen_build: '20991231-1' }, 'Fetching latest content…'],
       ['none seen yet', { kt_last_seen_build: null }, 'Checking for new content…'],
     ];
@@ -571,7 +572,7 @@ const ADDED = ['about.set', 'native.switch'];   // the piece's own row and switc
 // Today's words behind each note (a stretch of them that the web screen or its sheet still shows).
 const NOTES = { 'workout.rest.note': 'Used when your programme does not specify a rest period.', 'rest.note': 'Adjust per set with −15s / +30s during a workout.', 'workout.units.note': 'Your log stays in lb and km underneath. Going from kg to lb also moves your programme’s loads onto lb plates; going back to kg restores the loads you have not changed since.',
   'workout.reminder.note': 'next 4 weeks, refreshed each time you open Fitness Programmer', 'coach.key.note': 'typically a few cents per chat.', 'coach.hint': 'If the Coach starts hanging on every prompt',
-  'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Everything else stays reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null };
+  'data.note': 'lives on this phone', 'about.foot': 'Fitness Programmer · All data stored locally', 'schedule.note': 'Tap a day, then pick what it holds.', 'tabs.note': 'Other activities stay reachable in the + tab.', 'storage.note': 'about 5 MB on this phone', 'native.note': null };
 // In the page: every handler on the web Settings, each day's editor, the Log tabs and Theme sheets, with what is marked.
 function walkWeb() {
   const out = [], words = [], screen = document.getElementById('screen');
@@ -719,7 +720,7 @@ const ACTS = [
   { id: 'data.export', state: 'everyday', more: FS(), web: (app) => press(app, on('exportData()')), says: [['Saved to Files › On My iPhone › Supero › supero-backup-' + TODAY + '.json', '']], some: ['kt_last_export'], files: 1 },
   { id: 'data.export', state: 'everyday', more: FS('fail'), web: (app) => press(app, on('exportData()')), says: [['Export failed — disk full', 'err']], keys: {} },
   { id: 'data.backupnow', state: 'undo-and-warnings', more: FS(), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backed up to Files → Supero', '']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: TODAY }, files: 2 },
-  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS('fail'), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backup failed — use Export session log', 'err']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: null } },
+  { id: 'data.backupnow', state: 'undo-and-warnings', more: FS('fail'), web: (app) => press(app, on('runAutoBackupNow()')), says: [['Backup failed — use Export backup', 'err']], some: ['kt_last_autobackup'], wrote: { kt_last_autobackup: null } },
   { id: 'rest.pick', value: '180', state: 'everyday', web: (app) => press(app, on('event.stopPropagation();setRestDefault(180);render();')), says: [], keys: { kt_rest_default: '180' } },
   { id: 'theme.pick', value: 'dark', state: 'everyday', web: (app) => ev(app, () => { openThemeSheet(); document.querySelector('[onclick="applyTheme(\'dark\')"]').click(); }), says: [], keys: { kt_theme: 'dark' } },
   { id: 'tabs.golf', value: 'on', state: 'everyday', web: (app) => ev(app, () => { openLogTabsEditor(); document.querySelector('[onclick="toggleLogTab(\'Golf\')"]').click(); }), says: [], keys: { kt_log_tabs: '["run","body","Golf"]' } },
@@ -871,7 +872,7 @@ serial('a question ended by no, by another tab, by another question or by the sh
     });
   }
   await withState('schedule', async (app) => {   // nothing to restore: said, not asked, not busy
-    await ev(app, () => { lsSet('kt_routine_backup', lsGet('kt_routine')); });
+    await ev(app, () => { lsSet('kt_routine_backup', Object.assign({}, lsGet('kt_routine'), { name: 'Before' })); });
     const r = await ev(app, () => { const x = _setAct('programme.restore'); lsDel('kt_routine_backup'); return x; }); await beat(app);
     assert(r.ok && same(await said(app), [['No previous programme saved', 'err']]) && await ev(app, () => !Object.keys(_setBusy).length), 'the backup went in between');
   });
