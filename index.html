@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-107"/>
+<meta name="build" content="20261222-108"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -22906,15 +22906,18 @@ function _setSect(id, head, rows){ var s={id:id}; if(head) s.head=head; s.rows=r
 // "1 min 30 s": the rest length in words.
 function _restWords(s){ s=Math.max(0, parseInt(s,10)||0); var m=Math.floor(s/60), r=s%60; return (m ? m+' min' : '')+(m && r ? ' ' : '')+(r || !m ? r+' s' : ''); }
 function _setWeekLine(cr){ var t=cr ? _setTry(getTotalWeeks, 0) : 0; return 'Week '+currentWeek+(t ? ' of '+t : ''); }
-// Today's web screen or sheet behind a row, or null.
+// Today's web screen or sheet behind a row, or null. A row with a page of its own names its sheet too, for a binary that
+// draws no pages (_setFit).
 function _setOpener(id){
   var b=/^day\.[a-z]{3}\.build\.([a-z0-9]+)$/.exec(id), slot=b ? LIFT_TYPES[LIFT_KEYS.indexOf(b[1])] : null;
   if(slot) return function(){ openBuildDay(slot); };
   switch(id){
     case 'programme.routines': return function(){ openRoutines(); };
+    case 'programme.history': return function(){ openRoutineArchiveModal(); };
     case 'programme.library': return function(){ openExLib(); };
     case 'workout.tabs': return function(){ openLogTabsEditor(); };
     case 'coach.profile': return function(){ openProfileSheet(); };
+    case 'data.health': return function(){ openHealthSettings(); };
     case 'about.theme': return function(){ openThemeSheet(); };
     case 'about.how': return function(){ openWorkflow(); };
     case 'about.privacy': return function(){ openPrivacy(); };

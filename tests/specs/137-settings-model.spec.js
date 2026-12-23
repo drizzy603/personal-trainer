@@ -928,6 +928,12 @@ serial('kinds the binary lacks: a web row where there is one, else a plain line;
     });
     assert(same(r['workout.tabs'], web('workout.tabs', 'Log tabs', { value: 'Run, Body', icon: 'rectangle.split.2x1' })), 'Log tabs: ' + show(r['workout.tabs']));
     assert(same(r['about.theme'], web('about.theme', 'Theme', { value: 'Heavyweight', icon: 'sun.max' })), 'Theme: ' + show(r['about.theme']));
+    // the rows whose sheet is a page of the list here: without pages each opens its sheet
+    const SHEETS = [web('programme.history', 'Programme history', { value: '2 archived', icon: 'arrow.counterclockwise' }), web('data.health', 'Apple Health', { value: 'On', icon: 'heart' }),
+      web('about.copy', 'Native copy', { sub: IN_STEP, icon: 'doc.on.doc' }), web('about.coach', 'Native Coach', { value: 'On', icon: 'bubble.left' }),
+      web('about.bar', 'Native tab bar', { value: 'On', icon: 'dock.rectangle' }), web('about.errors', 'Error log', { value: 'None recorded', icon: 'exclamationmark.triangle' })];
+    const odd = SHEETS.filter((x) => !same(r[x.id], x)).map((x) => show(r[x.id]) + ' for ' + show(x));
+    assert(!odd.length, 'the six sheets: ' + odd.join('; '));
     assert(same(r['workout.textsize'], info('workout.textsize', 'Follow iOS text size', { value: 'On', sub: 'Up to 125%', icon: 'textformat.size' })), 'a switch: ' + show(r['workout.textsize']));
     assert(same(r['rest.pick'], info('rest.pick', 'Default rest', { value: '1 min 30 s' })), 'a choice: ' + show(r['rest.pick']));
     assert(same(r['name.first'], info('name.first', 'First name', { value: 'Alex' })), 'a field: ' + show(r['name.first']));
@@ -1569,14 +1575,21 @@ serial('a visit: each web row opens the screen it opens today', async () => {
     return up.sort().join();
   });
   const clear = (app) => ev(app, () => { ['wf-view', 'pp-view'].forEach((id) => { document.getElementById(id).style.display = 'none'; }); [...document.body.children].forEach((e) => { if (e.id && /overlay|modal|sheet/i.test(e.id + ' ' + e.className) && !/wf-view|pp-view/.test(e.id)) e.remove(); }); document.body.style.overflow = ''; });
+  // and on a shell that draws no pages, the six sheets that are pages of the list elsewhere
+  const NOPAGES = [['programme.history', 'openRoutineArchiveModal()'], ['data.health', 'openHealthSettings()'], ['about.copy', 'openStorageSheet()'], ['about.coach', 'openNativeChatSheet()'],
+    ['about.bar', 'openNativeTabsSheet()'], ['about.errors', 'openErrorLogSheet()']];
   const got = {}, want = {};
   await withState('everyday', async (app) => {
     const base = await over(app); assert(base === '', 'nothing over the page at first: ' + base);
+    await ev(app, () => { __FP_SHELL.settings = { kinds: ['action', 'choice', 'info', 'note', 'secret', 'text', 'toggle', 'web'] }; });
+    for (const [id] of NOPAGES) { const r = await ev(app, (id) => _setOpen(id), id); assert(r.ok, id + ' without pages: ' + show(r)); await beat(app); got[id] = await over(app); await clear(app); }
+    await ev(app, () => { delete __FP_SHELL.settings; });
+    for (const [id] of NOPAGES) { const r = await ev(app, (id) => _setOpen(id), id); assert(r.error === 'stale', id + ' is a page here: ' + show(r)); }
     for (const [id] of OPENS) { const r = await ev(app, (id) => { if (id === 'errors.copy') { _trapErr('one'); _setPath = ['errors']; } return _setOpen(id); }, id); assert(r.ok, id + ': ' + show(r)); await beat(app); got[id] = await over(app); await clear(app); }
   });
   const app = await open('everyday', { shell: WEBSHELL });
-  try { for (const [id, h] of OPENS) { await press(app, on(h)); await beat(app); want[id] = await over(app); await clear(app); } } finally { await app.close(); }
-  OPENS.forEach(([id]) => assert(got[id] && got[id] === want[id], id + ' opens ' + got[id] + ', the web ' + want[id]));
+  try { for (const [id, h] of OPENS.concat(NOPAGES)) { await press(app, on(h)); await beat(app); want[id] = await over(app); await clear(app); } } finally { await app.close(); }
+  OPENS.concat(NOPAGES).forEach(([id]) => assert(got[id] && got[id] === want[id], id + ' opens ' + got[id] + ', the web ' + want[id]));
   await withState('schedule', async (app) => {
     assert((await ev(app, () => _setOpen('day.wed.build.arms'))).ok, 'Build it'); await beat(app);
     assert(await over(app) === 'buildDayOverlay', 'Build it opens ' + await over(app));
