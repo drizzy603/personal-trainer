@@ -13,7 +13,7 @@
 // - 7, 8: the deload badge on Run speaks of no loads; one function says the week on every sub-tab.
 // - 9: an activity day names the tab its button leads to.
 // - 10: a deleted activity takes its strip along; undoing one refreshes the coach card as undoing a run does.
-// - 11: the coach's note is drawn on Run too when it arrives.
+// - 11: the coach's note is drawn on Run too when it arrives; a number half typed then goes on where it was.
 // - 12: ✕ on the Apple Health card puts away that workout, not the next ones.
 // - 13: the review of a backdated run names its day.
 // - 14: the body goal's toast says the number that was saved.
@@ -372,6 +372,31 @@ serial('4: the keyless card gives no advice for a run or activity already done, 
   });
 });
 
+// Opened with the log already there, the card kept "done for today" after the log was gone, under a headline asking for the run.
+const noteOf = (app) => app.page.$eval('.kt-coach-msg', (e) => e.textContent);
+const EASY = 'Easy aerobic only today. Cap HR at 145 bpm \u2014 if your nose can\'t breathe through it, slow down.', DONE = (who) => who + ' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.';
+const RAN = { id: 1700000000001, date: day(0), distance: 5, time: '29:40', type: 'easy' };
+for (const [how, seed] of [['no key', {}], ['a key, offline', { kt_apikey: 'sk-ant-test' }]]) serial('4: opened with the run already logged, then the run deleted: the card gives the day\u2019s advice again (' + how + ')', () => using({ seed: plan('Run', { run: { km: 5, type: 'easy', hr: 145 }, seed: Object.assign({ kt_runs: J([RAN]) }, seed) }) }, async (app, p) => {
+  eq([(await app.hero())[1], await noteOf(app)], ['done.', DONE('Your run')], 'opened');
+  await app.tab('progress'); await p.click('.cal-day.today'); await p.click('#calDayOverlay .kt-cd-btn.danger'); await app.tab('log');
+  eq([(await app.hero())[1], await noteOf(app)], ['today.', EASY], 'deleted: Workout');
+  await app.sub('Run'); eq(await noteOf(app), EASY, 'deleted: Run');
+  await p.click('#toast .kt-toast-undo'); eq([(await app.hero())[1], await noteOf(app)], ['done.', DONE('Your run')], 'put back');
+}));
+serial('4: opened with the activity already logged, then moved to yesterday: the day\u2019s advice', () => using({ seed: plan('Cycling', { seed: { kt_sports: J([{ id: 1700000000001, date: day(0), type: 'Cycling', duration: 45, data: {}, notes: '' }]) } }) }, async (app, p) => {
+  eq(await noteOf(app), DONE('Cycling'), 'opened');
+  await app.tab('progress'); await p.click('.cal-day.today'); await p.fill('#calDayOverlay input[type=date]', day(-1)); await p.press('#calDayOverlay input[type=date]', 'Enter');
+  await p.waitForFunction((d) => JSON.parse(localStorage.getItem('kt_sports'))[0].date === d, day(-1));
+  await p.click('#calDayOverlay .kt-sheet-x'); await app.tab('log');
+  const now = [(await app.hero())[1], await noteOf(app)];
+  assert(now[0] === 'today.' && !/done for today/.test(now[1]), 'moved: ' + J(now));
+}));
+serial('4: left open past midnight, the next day\u2019s same run has its own advice', () => using({ clock: { time: LATE }, seed: plan('Run', { edit: (r) => { r.weekPlan = Array(7).fill('Run'); r.weeks.forEach((w) => { DOW.forEach((d) => { w.runs[d] = { km: 5, type: 'easy', hr: 145 }; }); }); }, seed: { kt_runs: J([RAN]) } }) }, async (app, p) => {
+  eq(await noteOf(app), DONE('Your run'), 'opened');
+  await over(app, p);
+  eq([(await app.hero())[1], await noteOf(app)], ['today.', EASY], 'the new day');
+}));
+
 // ── 5. A planned run is called what it is ────────────────────────────────────
 serial('5: Run and the keyless card say the planned type', async () => {
   const rows = [
@@ -531,6 +556,49 @@ serial('11: a note that comes after the 8 s stand-in is drawn on Run too', () =>
   assert(/^Easy aerobic only today/.test(await p.$eval('.kt-coach-msg', (e) => e.textContent)), 'the stand-in after 8 s: ' + await app.text('.kt-coach-card'));
   await p.evaluate((c) => window.__card(c), AI_CARD); await app.wait(80);
   eq(await p.$eval('.kt-coach-msg', (e) => e.textContent), 'From Haiku.', 'the note');
+}));
+
+// A number field tells nobody where its cursor stands: painted anew, the next digit went in front of what was there
+// (WebKit: in its place), and 10.5 km was saved as 0.51. A point typed last is not in the field's value either.
+serial('11: a number half typed when the note arrives goes on where it was, and that number is saved', async () => {
+  const bad = [];
+  for (const [id, x, y, box] of [['dist', '1', '0.5', '10.5'], ['dist', '10.', '5', '10.5'], ['dist', '10', '.5', '10.5'], ['hr', '14', '8', '148'], ['time', '55', ':30', '55:30'], ['dist', '', '10.5', '10.5']]) {
+    await using({ init: CARD_API, settle: false, seed: plan('Run', { run: RUN5, seed: { kt_apikey: 'sk-ant-test' } }) }, async (app, p) => {
+      await p.waitForFunction(() => window.__asked === 1);
+      await app.sub('Run'); await app.btn('Start run'); await app.wait(150);
+      await p.click('#kt-rlog-' + id); await p.keyboard.type(x);
+      await p.evaluate((c) => window.__card(c), AI_CARD); await p.waitForFunction(() => /From Haiku/.test(document.querySelector('.kt-coach-msg').textContent));
+      await p.keyboard.type(y);
+      const got = await app.val('kt-rlog-' + id);
+      if (id !== 'dist') { await p.click('#kt-rlog-dist'); await p.keyboard.type('5'); }
+      if (id !== 'time') { await p.click('#kt-rlog-time'); await p.keyboard.type('55:00'); }
+      await app.btn('Save run');
+      const r = (await app.get('kt_runs'))[0] || {}, saved = String(id === 'dist' ? r.distance : r[id]);
+      if (got !== box || saved !== box) bad.push(id + ' ' + J(x) + ' then ' + J(y) + ': the box ' + got + ', saved ' + saved);
+    });
+  }
+  assert(!bad.length, bad.join('\n        '));
+});
+serial('11: and when Apple Health answers: the distance, a weigh-in with its point typed, a digit put in the middle', () => using({ native: true, init: HEALTH, seed: plan('Rest', { seed: HK_ON }) }, async (app, p) => {
+  await p.evaluate((r) => { window.__hk = [r]; window.__hkLag = 1500; }, hkRun('r1', 90, 5));
+  await app.sub('Run'); await app.btn('Log a run'); await app.wait(150);
+  await p.click('#kt-rlog-dist'); await p.keyboard.type('1');
+  await p.evaluate(() => { document.querySelector('.kt-rlog-ttl').__before = 1; });
+  await p.waitForFunction(() => !document.querySelector('.kt-rlog-ttl').__before);   // the answer is here: Run is painted again
+  await p.keyboard.type('0.5');
+  eq(await app.val('kt-rlog-dist'), '10.5', 'the distance');
+  const redraw = () => p.evaluate(() => { render(); });   // what Health, the watch and the coach do when they land
+  await app.sub('Body'); await p.click('#bwVal'); await p.keyboard.type('181.'); await redraw(); await p.keyboard.type('4');
+  eq(await app.val('bwVal'), '181.4', 'the weigh-in');
+  await p.fill('#msWaist', ''); await p.click('#msWaist'); await p.keyboard.type('31'); await p.keyboard.press('ArrowLeft'); await redraw(); await p.keyboard.type('2');
+  eq(await app.val('msWaist'), '321', 'a digit in the middle');
+}));
+serial('11: a goal set with the cursor left in its box is the painted one: a goal changed elsewhere shows', () => using({ seed: plan('Rest') }, async (app, p) => {
+  await app.sub('Body'); await app.wait(50); await p.fill('#bwGoalInput', ''); await p.click('#bwGoalInput'); await p.keyboard.type('170');
+  await p.$eval('#screen button:text-is("Set")', (b) => b.click());   // a finger on the button leaves the cursor where it is
+  eq([await app.val('bwGoalInput'), await p.evaluate(() => document.activeElement.id)], ['170', 'bwGoalInput'], 'once set');
+  await p.evaluate(() => { lsSet('kt_bw_goal', 165); render(); });
+  eq(await app.val('bwGoalInput'), '165', 'changed elsewhere');
 }));
 
 // ── 12. The Apple Health card put away ───────────────────────────────────────

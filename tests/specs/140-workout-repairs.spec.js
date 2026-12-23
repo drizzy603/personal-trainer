@@ -156,6 +156,31 @@ serial('2: with nothing logged the sheet says nothing', () => using({ seed: plan
   assert(!/will count for/.test(await app.sheetText()), 'nothing to say');
 }));
 
+// The logged sets go along, so a load for the new lift is known: the one just lifted. It fell to 0, and the rest was logged as nothing.
+const savedLift = async (app, name) => { const s = (await app.get('kt_sessions')).find((x) => x.date === day(0)), e = s.exercises.find((x) => x.name === name); return [e.reps, e.weightLog]; };
+for (const [what, unit, was, field] of [['', 'lb', 60, '60'], [' (kg)', 'kg', 60.6271, '27.5']]) serial('2: a wrong pick put right after the first set keeps the load just lifted when nothing is known of the new lift' + what, () => using({ native: true, init: NATIVE_TIMER, seed: plan([lift('Dumbbell Bench Press', 3, 8, was, { isMain: true })], { seed: { kt_unit_w: unit } }) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.edit(); await app.pick('Incline Dumbbell Press');
+  eq(await app.val(app.ew), field, 'the sheet'); await app.save();
+  if (!(await app.logging())) await app.card();
+  eq(await app.weight(), field, 'the card'); await app.log(1);
+  eq((await next(p)).lock, ['Incline Dumbbell Press', 3, 3, field + ' ' + unit + ' \u00d7 8'], 'the Lock Screen');
+  await app.log(1); eq(await app.rows(), Array(3).fill(field + ' \u00d7 8'), 'the sets'); await app.btn('Finish session'); await app.wait(300);
+  const [reps, loads] = await savedLift(app, 'Incline Dumbbell Press');
+  assert(J(reps) === '[8,8,8]' && loads.every((w) => Math.abs(w - was) < 0.1), 'saved: ' + J([reps, loads]));
+}));
+serial('2: with a load per set it is the next set\u2019s; the programme gets the lift with no load, as it did', () => using({ seed: plan([lift('Bench Press', 3, [3, 8, 8], 225, { weights: [225, 185, 185] }), INCLINE()]) }, async (app) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.edit(); await app.pick('Face Pull'); await app.programme();
+  eq(await app.val(app.ew), '185', 'the sheet'); await app.save(); await app.log(1); eq(await app.rows(), ['225 \u00d7 3', '185 \u00d7 8'], 'the sets');
+  eq((await app.week(6)).map((r) => [r.name, r.weight]), [['Face Pull', 0], ['Incline Press', 60]], 'the programme');
+}));
+serial('2: a lift with a load of its own takes it after a set too, a bodyweight lift stays bodyweight, and one known then one unknown', () => using({ seed: plan([lift('Bench Press', 3, 8, 185), INCLINE()], { seed: { kt_sessions: OLD() } }) }, async (app) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.edit();
+  const seen = []; for (const n of [HAMMER, 'Dips', 'Face Pull', 'Bench Press']) { await app.pick(n); seen.push(await app.val(app.ew)); }
+  eq(seen, ['35', '0', '185', '185'], 'the field after each pick');
+  const none = []; for (const n of ['Plank', 'Hanging Leg Raise', 'Lying Leg Raise', 'Ab Wheel Rollout', 'Russian Twist']) { await app.pick(n); none.push(await app.val(app.ew)); }
+  eq(none, ['0', '0', '0', '0', '185'], 'a lift done with no weight takes none over; one that may hold a plate does');
+}));
+
 // ── 3. Records ───────────────────────────────────────────────────────────────
 const RECORD = '#runner-root .kt-pr-eyebrow';
 const BUZZ = `window.__buzz = []; navigator.vibrate = (x) => { window.__buzz.push(x); return true; };`;
@@ -695,10 +720,34 @@ serial('39: NEXT UP names the lift the button goes to', () => using({ seed: plan
   await app.pill(2); await app.log(2); await app.pill(1); eq([await app.face(), await up()], [['READY', 'Bench Press'], 'Lateral Raise'], 'the next one is done');
   await app.pill(3); await app.log(2); await app.pill(1); eq(await up(), null, 'nothing after it is left');
 }));
+serial('39: Skip opens the lift that NEXT UP names, past the finished ones', () => using({ seed: plan([...LIFT3(), lift('Face Pull', 1, 12, 30)]) }, async (app) => {
+  const up = () => app.page.evaluate(() => { const e = document.querySelector('#runner-root .kt-r-card-next-name'); return e ? e.textContent : null; });
+  const skip = async () => { const said = await up(); await app.btn('Skip \u2192'); return [said, await app.face()]; };
+  await app.start(); eq(await skip(), ['Incline Press', ['READY', 'Incline Press']], 'nothing done: card by card');
+  await app.log(2); await app.pill(1); eq(await skip(), ['Lateral Raise', ['READY', 'Lateral Raise']], 'the next one is done');
+  await app.log(2); await app.pill(1); eq(await skip(), ['Face Pull', ['READY', 'Face Pull']], 'the next two are done');
+  await app.btn('Skip \u2192'); eq((await app.ask()).t, 'Skip Face Pull and finish?', 'the last card asks'); await app.answer('Cancel');
+  await app.log(1); await app.pill(1); eq(await skip(), [null, ['DONE', 'Incline Press']], 'nothing after it is left: the next card, no question');
+}));
+serial('39: in a superset whose second half is done, Skip goes past it as NEXT UP says', () => using({ seed: plan([lift('Bench Press', 2, 8, 185, { ss: true }), lift('Barbell Row', 1, 10, 135), RAISE()]) }, async (app) => {
+  await app.start(); await app.pill(2); await app.log(1); await app.pill(1);
+  if (await app.logging()) await app.card();
+  eq(await app.raw('#runner-root .kt-r-card-next-name'), 'Lateral Raise', 'NEXT UP');
+  await app.btn('Skip \u2192'); eq(await app.face(), ['READY', 'Lateral Raise'], 'Skip');
+}));
 serial('40: on the smallest phone with Larger Text a finished card keeps room for its sets', () => using({ page: SMALL(320, 568), seed: plan([lift('Bulgarian Split Squat With Dumbbells', 2, 10, 50), lift('Single Arm Cable Lateral Raise', 2, 12, 20), BENCH()]) }, async (app, p) => {
   await LARGER(app); await app.start(); await app.pill(3); await app.log(2);
   const m = await p.evaluate(() => { const q = (s) => document.querySelector('#runner-root ' + s), l = q('.kt-done-left span'); return { left: !!l, lines: Math.round(l.getBoundingClientRect().height / (parseFloat(getComputedStyle(l).lineHeight) * 1.25)), room: q('.kt-done-scroll').clientHeight, sees: q('.kt-done-scroll').scrollHeight }; });
-  assert(m.left && m.lines === 1 && m.room >= 24, 'one line, and the sets can be scrolled to: ' + J(m));
+  assert(m.left && m.lines <= 2 && m.room >= 24, 'two lines at most, and the sets can be scrolled to: ' + J(m));
+}));
+for (const theme of ['heavyweight', 'dark']) serial('40: on the smallest phone the line of what is not done names a lift, and takes no room for it: ' + theme, () => using({ page: SMALL(320, 568), seed: plan(LIFT3(), { seed: { kt_theme: theme } }) }, async (app, p) => {
+  await app.start(); await app.pill(3); await app.log(2);
+  const m = await p.evaluate(() => {
+    const q = (s) => document.querySelector('#runner-root .kt-r-card[onclick] ' + s), l = q('.kt-done-left span'), b = l.getBoundingClientRect(), t = l.firstChild, at = t.data.indexOf('Bench'), g = document.createRange();
+    g.setStart(t, at); g.setEnd(t, at + 5); const w = g.getBoundingClientRect(), k = q('.kt-done-btn').getBoundingClientRect(), f = q('.kt-done-foot');
+    return { text: t.data, named: w.top >= b.top - 1 && w.bottom <= b.bottom + 1 && w.right <= b.right + 1, line: Math.round(b.height), button: Math.round(k.height), beside: b.right <= k.left };
+  });
+  assert(m.named && m.beside && m.line <= m.button, 'the first name begins in sight, beside the button and no higher: ' + J(m));
 }));
 serial('41: a long name never pushes the next load off the resting card', () => using({ page: SMALL(402, 874), seed: plan([lift('Bulgarian Split Squat With Dumbbells', 2, 10, 50, { ss: true }), lift('Bench Press', 2, 8, 185, { isMain: true })]) }, async (app, p) => {
   await LARGER(app); await app.start(); await app.log(1); await p.click('#runner-root .kt-eng-done');
@@ -710,6 +759,23 @@ serial('41: a long name never pushes the next load off the resting card', () => 
   });
   eq([m.text, m.load], ['UP NEXT \u00b7 Bulgarian Split Squat With Dumbbells \u00b7 SET 2', '50 lb \u00d7 10'], 'what it says');
   assert(m.under < 0 && m.high < 24 && m.out < 0, 'on one line, all of it inside the card: ' + J(m));
+}));
+// How a text reads on its card: the contrast after every opacity over it, and its face.
+const reads = (p, sel) => p.$eval(sel, (e) => {
+  const c = e.closest('.kt-r-card'), g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = (v) => { g.clearRect(0, 0, 1, 1); g.fillStyle = v; g.fillRect(0, 0, 1, 1); return Array.from(g.getImageData(0, 0, 1, 1).data); };
+  const bg = rgb(getComputedStyle(c).backgroundColor), ink = rgb(getComputedStyle(e).color);
+  let a = ink[3] / 255; for (let x = e; x !== c; x = x.parentElement) a *= parseFloat(getComputedStyle(x).opacity);
+  const lum = (v) => v.map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))).reduce((t, x, i) => t + x * [0.2126, 0.7152, 0.0722][i], 0);
+  const l = [lum(bg.slice(0, 3)), lum([0, 1, 2].map((i) => ink[i] * a + bg[i] * (1 - a)))].sort((x, y) => y - x);
+  return { contrast: Math.round((l[0] + 0.05) / (l[1] + 0.05) * 10) / 10, solid: bg[3] === 255, face: getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, ''), weight: getComputedStyle(e).fontWeight };
+});
+for (const [theme, face, weight] of [['heavyweight', 'Archivo', '700'], ['dark', 'JetBrains Mono', '400']]) serial('41: the line of the rest that says what comes next can be read, alone and in a superset: ' + theme, () => using({ page: SMALL(430, 932), seed: plan([lift('Bench Press', 2, 8, 185, { ss: true }), INCLINE(), lift('Face Pull', 2, 12, 30)], { seed: { kt_theme: theme } }) }, async (app, p) => {
+  const L = '#runner-root .kt-r-card[onclick] .kt-rest-next .lbl', bad = [];
+  const look = async (want) => { const text = await app.raw(L), r = await reads(p, L); if (text !== want || !r.solid || r.contrast < 4.5 || r.face !== face || r.weight !== weight) bad.push(text + ': ' + J(r)); };
+  await app.start(); await app.log(2); await look('UP NEXT \u00b7 Bench Press \u00b7 SET 2');
+  await app.skipRest(); await app.pill(3); await app.log(1); await look('UP NEXT \u00b7 SET 2');
+  assert(!bad.length, bad.join('\n        '));
 }));
 serial('42: a change to a lift the programme does not have that day says so', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
   await app.start(); await app.edit(); await app.pick('Dips'); await app.type(app.ew, '50'); await app.save(); const was = J(await app.get('kt_routine'));

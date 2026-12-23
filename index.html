@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-100"/>
+<meta name="build" content="20261223-8"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1325,6 +1325,8 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-done-scroll{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;gap:16px;}
 .kt-done-scroll>:first-child{margin-top:auto;}
 .kt-done-scroll>:last-child{margin-bottom:auto;}
+/* A finished card that overflows on any other screen gives up the same room (paintRunner), so more of the log date at its end is in sight. */
+.kt-done-scroll.brief{gap:10px;} .kt-done-scroll.brief .kt-done-check{font-size:40px;}
 .kt-done-foot{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:6px;}
 .kt-done-foot.more{border-top:1px solid var(--border);padding-top:10px;}
 /* Short screens (iPhone SE): the celebration mark gives up room to the ledger, the card's edges and gaps to the rest. */
@@ -1476,7 +1478,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-done-name{font-size:18px;font-weight:600;opacity:.85;text-align:center;}
 .kt-done-meta{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;opacity:.6;letter-spacing:.1em;}
 /* A long lift name gives way, never the set or its load. */
-.kt-rest-next .lbl{display:flex;white-space:pre;font-family:'JetBrains Mono',monospace;font-size:calc(9px*var(--r-small,1));letter-spacing:.1em;opacity:.4;}
+.kt-rest-next .lbl{display:flex;white-space:pre;font-size:calc(9px*var(--r-small,1));letter-spacing:.1em;}
 .kt-rest-next .lbl .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .kt-done-left{background:none;border:none;padding:6px 8px 0;max-width:100%;color:var(--lite);font:inherit;font-size:13px;line-height:1.4;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-done-left span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:underline;text-underline-offset:3px;}
@@ -1485,6 +1487,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 @media (max-height:600px){
   .kt-done-foot.left{flex-direction:row;gap:10px;}
   .kt-done-foot.left .kt-done-left{flex:1 1 0;min-width:0;align-self:stretch;padding:0;text-align:left;}
+  .kt-done-foot.left .kt-done-left span{-webkit-line-clamp:2;}   /* as high as the button: one line named no lift */
   .kt-done-foot.left .kt-done-btn{margin-top:0;padding:14px 16px;}
 }
 .kt-done-btn{margin-top:8px;padding:14px 24px;border-radius:14px;border:none;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
@@ -4249,6 +4252,12 @@ function _isBodyweightLift(name){
   _bwLiftCache[n]=isBW;
   return isBW;
 }
+// A lift the library gives nothing to load (a plank, a hanging leg raise): it takes no number over from another lift.
+function _noLoadLift(name){
+  if(_isBodyweightLift(name)) return true;
+  var n=String(name||'').toLowerCase(), lib=getAllExercises().find(function(e){ return e.name.toLowerCase()===n; });
+  return !!lib && /^(none( or bench)?$|pull up bar|ab wheel)/i.test(String(lib.equip||''));
+}
 function _bwNow(){
   var bws=getBodyWeights();
   return bws.length?(parseFloat(bws[0].weight)||0):0;
@@ -6527,10 +6536,10 @@ function render() {
   // takes the fresh value (a new day's date), and a form that was saved is put
   // back to its painted values first (_formFresh). Elsewhere only where the fresh
   // markup left the field empty.
-  var _formSnap={}, _formFocus=null, _formSel=null, _formLog=currentTab==='log';
+  var _formSnap={}, _formFocus=null, _formEl=null, _formSel=null, _formLog=currentTab==='log';
   screen.querySelectorAll('input[id],textarea[id]'+(_formLog?',select[id]':'')).forEach(function(el){
     if(el.type==='checkbox'||el.type==='radio'||el.type==='hidden'||el.type==='file') return;
-    if(document.activeElement===el && el.id!=='coach-input'){ _formFocus=el.id; try{ _formSel=[el.selectionStart,el.selectionEnd]; }catch(e){} }
+    if(document.activeElement===el && el.id!=='coach-input'){ _formFocus=el.id; _formEl=el; try{ _formSel=[el.selectionStart,el.selectionEnd]; }catch(e){} }
     if(el.id==='coach-input'||el.id.indexOf('kt-rlog-')===0) return;   // already handled
     if((_formLog || el.value!=='') && el.value!==_formPainted(el)) _formSnap[el.id]=el.value;
   });
@@ -6572,6 +6581,9 @@ function render() {
     });
     if(_formFocus && !_fpCovered()){   // under a native screen the page moves no focus (the shell owns it)
       var fe=document.getElementById(_formFocus);
+      // A number field never says where its cursor stands or that a point was typed last: the next digit went in front of what
+      // was there (WebKit: in its place), and 10.5 km was saved as 0.51. The field itself stays.
+      if(fe && fe.type==='number' && _formEl.type==='number' && _formEl.value===fe.value){ fe.replaceWith(_formEl); fe=_formEl; }
       if(fe){ fe.focus(); if(_formSel){ try{ fe.setSelectionRange(_formSel[0],_formSel[1]); }catch(e){} } }
     }
   }
@@ -7374,7 +7386,7 @@ function coachCardAction(label){
 // Local-only fallback that never blocks the screen.
 function fallbackCoachCard(activity){
   // Under a hero that says the run or activity is done, no advice for doing it.
-  if(_todaysLog(activity)) return {message: (activity.type==='run' ? 'Your run' : activity.dayName)+' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.',
+  if(_todaysLog(activity)) return {done:1, message: (activity.type==='run' ? 'Your run' : activity.dayName)+' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.',
     actions: [{label:'Got it', primary:true}]};
   if(activity.type === 'lift' && !(activity.exercises||[]).length && _liftDayEmpty(activity.dayName)){
     return {message: _dayLabel(activity.dayName)+' has no exercises in your programme yet. Build it from your library in a tap, or train something else today.',
@@ -8803,6 +8815,7 @@ function renderCoachCard(activity){
   // fetched on a cold boot — every user saw the canned sentence.
   var card = coachCard;
   if(card && !getApiKey() && _todaysLog(activity)) card = null;   // written while the run or activity was still to do; back once its log is gone
+  if(card && card.done && !_todaysLog(activity)) card = null;   // the other way round: said while the log was there (deleted or moved since, or a new day)
   if(!card){
     if(coachCardLoading){
       return '<div class="kt-coach-card" style="opacity:.5;"><div class="kt-coach-head">'+
@@ -9919,9 +9932,9 @@ function confirmCloseRunner(){
 }
 function skipRunnerExercise(){
   if(!runnerSession) return;
-  var total = runnerSession.exercises.length;
-  if(runnerExIdx < total - 1){
-    runnerGoTo(runnerExIdx + 1);
+  var total = runnerSession.exercises.length, to = _runnerNextTodo();
+  if(to >= 0 || runnerExIdx < total - 1){
+    runnerGoTo(to >= 0 ? to : runnerExIdx + 1);   // the lift NEXT UP names; none left after this one: the next card
   } else {
     // Last exercise — skipping it ends the session, and there is no undo.
     var _lx=_runnerEx(), _any=_runnerLoggedSets()>0;   // nothing logged, nothing is saved: it only leaves
@@ -11360,6 +11373,7 @@ function paintRunner(){
   // on an iPhone SE with large text) gets a hairline above the pinned action,
   // so the scrollable part reads as one.
   var _ds = _runnerScroller(root);
+  if(_ds && _ds.classList.contains('kt-done-scroll') && _ds.scrollHeight > _ds.clientHeight + 1) _ds.classList.add('brief');   // a smaller mark first
   if(_ds && _ds.scrollHeight > _ds.clientHeight + 1){ var _df = root.querySelector('.kt-done-foot'); if(_df) _df.classList.add('more'); }
   // Same card, same face, same scroll: an EDIT tap or a background render never throws the user back to the top.
   if(_ds && _pidx === runnerExIdx && _pface === _runnerPart(_ds)){ if(_pst) _ds.scrollTop = _pst; }
@@ -12286,7 +12300,8 @@ function _renderRunnerRestingBody(ex, done){
   }
   var foot = '<div class="kt-r-low" style="flex:1;"></div>'+
     '<div class="kt-rest-next kt-r-low">'+
-      '<div class="lbl">'+upL+'</div>'+
+      // face and opacity stand here, not in the class: the rooms' rules that make small print readable look for them in a style
+      '<div class="lbl" style="font-family:\'JetBrains Mono\',monospace;opacity:.4;">'+upL+'</div>'+
       '<div style="font-size:calc(13px*var(--r-small,1));font-weight:700;opacity:.7;margin-top:3px;">'+_esc(upV)+'</div>'+
     '</div>';
   // C1·A — the PR beat owns the display slot during the rest that follows
@@ -12586,9 +12601,10 @@ function runnerExPickExercise(name){
   // Swapping onto a lift another card holds merged the two: its sets were overwritten and the
   // session saved the same sets twice (the add path below already refuses it).
   if(_runnerNameTaken(name, runnerExEditIdx)){ showToast(name+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return; }
-  // The load field follows the lift, unless the owner changed it by hand in this sheet.
+  // The load field follows the lift, unless the owner changed it by hand in this sheet. Sets logged on this card go along,
+  // so a lift nothing is known of goes on at the load they stand at (0 would be saved as the rest of the workout).
   var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
-  if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name);
+  if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name) || (runnerCompleted[_own]>0 && _rExEditSeed && !_noLoadLift(name) ? _rExEditSeed.w : 0);
   _rExEditName=name; _closeRunnerExPicker();
 }
 // Another card in the session (not the one at idx) already holds this name.
