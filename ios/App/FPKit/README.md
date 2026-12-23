@@ -806,8 +806,9 @@ the Settings cases of `RootTabControllerTests`. In CI the new classes run in `re
 model with whatever a case changes, for what no page-built file holds.
 
 **What only the app or a phone shows.** The test host has no window scene: no glass, no keyboard, no system file picker,
+no animated scroll (UIKit's own `setContentOffset(_:animated:)` never moves there on an iPhone; on Mac Catalyst it does),
 and SwiftUI gives it no accessibility elements inside a scroll view, so the walks lay the column out without one. The
-bar's glass over the list, a field clear of the keys, the picker, the swipe under a finger, VoiceOver itself and whether
+bar's glass over the list, a field clear of the keys, the list's way up to the key's row, the picker, the swipe under a finger, VoiceOver itself and whether
 a sheet's opening ever flashes the web Settings are looked at in the running app, the last few on a phone. ShellProbe
 presses a row by its id (`settings.press`), goes back (`settings.back`) and taps the tab again (`settings.retap`); its
 state's `settings` names the mode, the visit, the pages open and the rows, never a value.

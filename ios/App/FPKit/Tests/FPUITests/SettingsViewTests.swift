@@ -472,17 +472,26 @@ final class SettingsViewTests: XCTestCase {
     }
 
     /// The keys and the bar of passwords over them take the lowest 328 points of an 874 point screen (read on iOS 27.0).
+    /// No animated scroll moves in an iPhone's test host, UIKit's own `setContentOffset(_:animated:)` included (iOS 27.2
+    /// and 27.3, watched for 3 s): this holds what the field asks for, and where the list stands once it is sent there. The
+    /// move itself is seen by real taps in the app (iOS 26.5, 27.0 and 27.3).
     func testTheKeysButtonStandsAboveTheKeys() throws {
         let r = rig { $0.key = false }
         let field = try XCTUnwrap(r.find(UITextField.self).first)
         func button() -> CGFloat { field.convert(field.bounds, to: nil).maxY + 10 + 48 }
         XCTAssertGreaterThan(button(), 874 - 328, "further down at first")
         field.delegate?.textFieldDidBeginEditing?(field)
+        let asked = try XCTUnwrap(r.store.place, "the field asks for its row")
+        XCTAssertNil(asked.page)
+        XCTAssertEqual(asked.at, "coach.setkey")
+        XCTAssertTrue(asked.animated)
+        rest(r)
+        XCTAssertNil(r.store.place, "asked for once")
+        r.push { $0.route = ["path": [], "at": "coach.setkey", "n": 1] }
         rest(r)
         XCTAssertLessThan(button(), 874 - 328, "above the keys")
         // the row's name stands over the field in a row of 54
         XCTAssertEqual(field.convert(field.bounds, to: nil).minY - 54, underTheTitle(r), accuracy: 1, "its name is in sight")
-        XCTAssertNil(r.store.place, "asked for once")
     }
 
     /// Sent to a group, the list comes to rest with the group's heading 12 under the title, not behind it.
