@@ -1,8 +1,10 @@
-// 145: the Progress tab says what is so (rows R1, R2, R4, R10). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R10). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
 // - R4: the sentence about body weight rounds as body weight.
+// - R5: the streak's sentence counts training days under a programme, days in a row without one, and promises a day
+//   only when that day is a training day.
 // - R10: the 5k goal is a time; no goal set, none shown.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
@@ -126,6 +128,43 @@ serial('R4: the sentence about body weight keeps its tenth', () => using({ hero:
   await app.tab('progress');
   eq((await app.hero()).slice(0, 3), ['Body weight.', '80.3 kg', '↓ −0.7\u00a0kg total.'], 'the sentence');
   assert(/^Body Weight80\.3kg/.test(await app.card('Body Weight')), 'as its card: ' + await app.card('Body Weight'));
+}));
+
+// ── R5. The streak ───────────────────────────────────────────────────────────
+const S5 = (dates, o) => plan(Object.assign({}, o, { seed: Object.assign(store({ kt_sessions: newest(dates.map((d) => sess(d))) }), (o && o.seed) || {}) }));
+const body = async (app) => { await app.tab('progress'); const h = await app.hero(); return [h[1], h[3]]; };
+serial('R5: a training day still to do: the promise stands', () => using({ hero: 'streak', seed: S5([MON]) }, async (app) => {
+  eq(await body(app), ['1', 'One log today and the streak ticks to 2. Don\'t let it drop.'], 'Wednesday, a lift day');
+}));
+serial('R5: a rest day promises nothing for today, and tomorrow only when it is a training day', () => using({ hero: 'streak', now: at(THU), seed: S5([MON, WED]) }, async (app, p) => {
+  eq(await body(app), ['2', 'Nothing is due today. Stack tomorrow and you\'re at 3.'], 'Thursday, Legs on Friday');
+  await p.evaluate((r) => { lsSet('kt_runs', [r]); render(); }, jog(THU, 5, '27:30'));
+  eq(await body(app), ['2', 'Logged today. Stack tomorrow and you\'re at 3.'], 'a run on the rest day');
+}));
+serial('R5: logged today, a rest day tomorrow', () => using({ hero: 'streak', seed: S5([MON, WED]) }, async (app) => {
+  eq(await body(app), ['2', 'Logged today. Nothing is due tomorrow.'], 'Wednesday');
+}));
+serial('R5: nothing due today or tomorrow', () => using({ hero: 'streak', now: at(SAT), seed: S5([MON, WED, add(MON, 4)]) }, async (app) => {
+  eq(await body(app), ['3', 'Nothing is due today or tomorrow. The streak stands.'], 'Saturday');
+}));
+serial('R5: seven and more under a programme are training days without a miss', () => using({ hero: 'streak',
+  seed: S5([MON, WED, wk(-1), add(wk(-1), 2), add(wk(-1), 4), wk(-2), add(wk(-2), 2), add(wk(-2), 4)]) }, async (app) => {
+  eq(await body(app), ['8', '8 training days without a miss. This is the kind of consistency that compounds.'], 'eight over seventeen days');
+}));
+serial('R5: with no programme seven days are days in a row, and every day counts', () => using({ hero: 'streak', seed: none(store({ kt_sessions: newest([0, 1, 2, 3, 4, 5, 6].map((n) => sess(add(WED, -n)))) })) }, async (app, p) => {
+  eq(await body(app), ['7', '7 days in a row. This is the kind of consistency that compounds.'], 'no programme');
+  await p.evaluate(() => { lsSet('kt_sessions', getSessions().slice(1)); render(); });
+  eq(await body(app), ['6', 'One log today and the streak ticks to 7. Don\'t let it drop.'], 'not yet logged today');
+}));
+serial('R5: with no programme now, a streak over an old programme\'s rest days is no row of days', () => {
+  const lived = {}; for (let n = 0; n < 40; n++) { const d = add(WED, -n), w = (at(d).getDay() + 6) % 7; lived[d] = [1, 0, 1, 0, 1, 0, 0][w]; }
+  return using({ hero: 'streak', seed: none(store({ kt_streak_days: lived, kt_sessions: newest([MON, WED, wk(-1), add(wk(-1), 2), add(wk(-1), 4), wk(-2), add(wk(-2), 2), add(wk(-2), 4)].map((d) => sess(d))) })) }, async (app) => {
+    eq(await body(app), ['8', '8 training days without a miss. This is the kind of consistency that compounds.'], 'eight over seventeen days');
+  });
+});
+serial('R5: tomorrow is read on the round that starts then', () => using({ hero: 'streak', now: at(SUN), seed: S5([MON, WED, add(MON, 4), SUN], { week: 12,
+  edit: (r) => { r.weeks[0].weekPlan = ['Rest', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest']; }, seed: { kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: 1, afterEnd: true }) } }) }, async (app) => {
+  eq(await body(app), ['3', 'Logged today. Nothing is due tomorrow.'], 'round 2 starts tomorrow with a rest day');
 }));
 
 // ── R10. The 5k goal ─────────────────────────────────────────────────────────

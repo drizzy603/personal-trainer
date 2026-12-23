@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-37"/>
+<meta name="build" content="20261223-38"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4302,17 +4302,12 @@ function setProgressTab(t){ progressTab = t; if(cmpOn && !cmpPicks.length) cmpKi
 function _progressHeroVariants(){
   var sessions = getSessions();
   var runs = getRuns();
-  var sports = getSportLogs();
   var bws = getBodyWeights();
   var prs = getPRs();
   var totalWks = getTotalWeeks();
   var wd = getWkData();
   var bName = wd && wd.bName ? wd.bName : '';
-  var todayStr = todayISO();
-  var loggedToday = sessions.some(function(s){return s.date===todayStr;})
-    || runs.some(function(r){return r.date===todayStr;})
-    || sports.some(function(s){return s.date===todayStr;});
-  var dayStreak = calcStreakDays();
+  var streak = _streakFact();
   var pct = totalWks>0 ? Math.round((currentWeek/totalWks)*100) : 0;
   var thisWeek = sessions.filter(_inThisCalWeek).length + runs.filter(_inThisCalWeek).length;
   var firstName = getUserFirstName();
@@ -4321,17 +4316,12 @@ function _progressHeroVariants(){
   var out = [];
 
   // 1. Day streak — strongest motivator when there's a non-zero streak.
-  if(dayStreak >= 1){
-    var streakBody = loggedToday
-      ? (dayStreak >= 7
-          ? dayStreak+' days in a row. This is the kind of consistency that compounds.'
-          : 'Logged today. Stack tomorrow and you\'re at '+(dayStreak+1)+'.')
-      : 'One log today and the streak ticks to '+(dayStreak+1)+'. Don\'t let it drop.';
+  if(streak.n >= 1){
     out.push({key:'streak',
       greeting:'You\'re on a streak.',
-      line1:String(dayStreak),
-      line2:dayStreak===1?'day strong.':'days strong.',
-      line2Class:'accent', body:streakBody});
+      line1:String(streak.n),
+      line2:streak.n===1?'day strong.':'days strong.',
+      line2Class:'accent', body:_streakWords(streak)});
   }
 
   // 2. Sessions logged this programme-week.
@@ -4621,6 +4611,28 @@ function _streakUpgrade(){
 // (rest days skipped, not broken on); calendar days when there is no plan.
 // Today counts once logged and never ends the streak before the day is over.
 function calcStreakDays(){ return calcTrainingDayStreak(); }
+// The streak and what the days around it ask: {n, inRow, logged, dueToday, dueTomorrow}. inRow: no programme and every
+// one of the n is a calendar day after the other (under a programme the rest days between them are skipped).
+function _streakFact(){
+  var today=todayISO(), n=calcStreakDays(), logged=_loggedOn(today), inRow=!getCustomRoutine();
+  for(var i=0;inRow && i<n;i++) inRow=_loggedOn(addDays(today, -i-(logged?0:1)));
+  return {n:n, inRow:inRow, logged:logged, dueToday:_streakDueFn()(today)===1, dueTomorrow:_trainingDueOn(addDays(today,1))};
+}
+// Whether a coming day is a training day, read on the round that owns it (a set round's first Monday is its own).
+function _trainingDueOn(iso){
+  var pv=_nextRoundPreview();
+  if(!pv || iso<pv.startsOn) return _streakDueFn()(iso)===1;
+  var w=_planWeekFor(iso), p=w.plan[(new Date(iso+'T00:00:00').getDay()+6)%7]||{};
+  return !(p.isRest || (p.isLift && !_weekLiftCount(w.wk, p.type, w.cr)));
+}
+// What the streak's sentence says: a day is promised only when that day is a training day.
+function _streakWords(f){
+  var next=f.n+1;
+  if(f.logged && f.n>=7) return (f.inRow ? f.n+' days in a row.' : f.n+' training days without a miss.')+' This is the kind of consistency that compounds.';
+  if(f.logged) return 'Logged today. '+(f.dueTomorrow ? 'Stack tomorrow and you\'re at '+next+'.' : 'Nothing is due tomorrow.');
+  if(f.dueToday) return 'One log today and the streak ticks to '+next+'. Don\'t let it drop.';
+  return f.dueTomorrow ? 'Nothing is due today. Stack tomorrow and you\'re at '+next+'.' : 'Nothing is due today or tomorrow. The streak stands.';
+}
 function calcStreak(sessions) {
   // Weeks are keyed by their Monday's local date (same grammar as the
   // volume buckets). The old year+week-number key split the week spanning
