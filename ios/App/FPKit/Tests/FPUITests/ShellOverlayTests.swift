@@ -209,7 +209,7 @@ final class ShellOverlayTests: XCTestCase {
         XCTAssertNil(overlay.confirm)
         XCTAssertTrue(overlay.windowView === window, "its window stays")
         XCTAssertTrue(taken(yes), "and takes the second tap")
-        overlay.show(toast: toast("Previous programme restored"))
+        overlay.show(toast: toast("Previous programme restored", undo: "u1"))   // with Undo it stays 6 s, longer than a slow machine needs here
         XCTAssertEqual(window.frame, screen, "under the answer's toast too")
         XCTAssertTrue(taken(yes))
         let meanwhile = try await elements(1, "the toast meanwhile")
@@ -253,6 +253,7 @@ final class ShellOverlayTests: XCTestCase {
                 overlay.linger = 0.05
                 overlay.show(confirm: ask())
                 overlay.show(confirm: nil)
+                overlay.show(toast: toast(words, undo: undo))   // its time anew
                 for _ in 0 ..< 200 where window.frame.height == screen.height { try await Task.sleep(nanoseconds: 50_000_000) }
                 XCTAssertLessThan(window.frame.height, 200, "\(what): its own window")
                 let alone = try await elements(1, "\(what): alone").map { $0.frame.offsetBy(dx: self.window.frame.minX, dy: self.window.frame.minY) }
@@ -323,6 +324,38 @@ final class ShellOverlayTests: XCTestCase {
         XCTAssertLessThanOrEqual(s.width, 320 - 48)
         XCTAssertEqual((s.height - 24).truncatingRemainder(dividingBy: 20), 0, accuracy: 1, "whole lines: \(s)")
         XCTAssertGreaterThan(s.height, 60)
+    }
+
+    /// A toast of the Coach's kind with no header to hang from stands 8 px under the status bar, on whatever phone: alone,
+    /// over an open question (whose window is the key one then) and in the moment after its answer.
+    func testACoachToastStandsUnderTheStatusBarInEveryWindow() async throws {
+        let app = PhoneWindow(frame: CGRect(x: 0, y: 0, width: 430, height: 932))
+        app.insets = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)   // a 14 Pro Max; the fallback with no window is 47
+        var keyed = false   // the overlay's window is the key one, as from a question's coming until after its answer
+        overlay.beside = { _ in keyed ? nil : app }
+        over = false
+        overlay.show(toast: toast("Disconnected"))
+        func top(_ what: String) async throws -> CGFloat {
+            let e = try await elements(1, what)
+            return window.frame.minY + (try XCTUnwrap(e.first { $0.label.contains("Disconnected") }, "\(what): \(e)")).frame.minY
+        }
+        XCTAssertEqual(window.frame.minY, 67, accuracy: 0.1)
+        let alone = try await top("alone")
+        over = true
+        overlay.linger = 60
+        overlay.show(confirm: ask())
+        keyed = true
+        overlay.setRoom(RoomTheme.defaults(.lime))
+        XCTAssertEqual(overlay.topInset, 59, "under an open question")
+        overlay.setRoom(RoomTheme.defaults(.heavyweight))
+        overlay.show(confirm: nil)
+        keyed = false
+        var y = try await top("after its answer")
+        XCTAssertEqual(y, alone, accuracy: 0.1, "after its answer")
+        over = false
+        overlay.show(toast: toast("Disconnected", undo: "u1"))
+        y = try await top("one that comes then")
+        XCTAssertEqual(y, alone, accuracy: 0.1, "one that comes then")
     }
 
     // MARK: Whose look
