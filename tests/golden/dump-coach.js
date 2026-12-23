@@ -128,9 +128,9 @@ async function pageModels(shell) {
     // errors runs offline (the header says so); the rest online
     const json = asciiJSON(TEXTS);
     models = await app.page.evaluate(build, json);
-    await app.page.context().setOffline(true);
+    await app.page.context().setOffline(true); await app.page.evaluate(() => { window.__off = true; });
     const offline = await app.page.evaluate(build, json);
-    await app.page.context().setOffline(false);
+    await app.page.context().setOffline(false); await app.page.evaluate(() => { window.__off = false; });
     models.errors = offline.errors;
     if (app.errors.length) throw new Error('page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
