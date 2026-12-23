@@ -225,15 +225,45 @@ final class ShellOverlayTests: XCTestCase {
         let pill = try await elements(1, "the toast alone")
         let alone = try XCTUnwrap(pill.first).frame
         XCTAssertFalse(taken(alone))
-        // its own window is whole points high: on a 3x screen the words stand a pixel higher in it, and the frame, rounded, two
-        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.7, "which has not moved")
-        XCTAssertEqual(window.frame.minX + alone.minX, held.minX, accuracy: 0.7)
+        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.6, "which has not moved")
+        XCTAssertEqual(window.frame.minX + alone.minX, held.minX, accuracy: 0.6)
         overlay.show(toast: nil)
         XCTAssertNil(overlay.windowView)
         overlay.show(confirm: ask())
         XCTAssertTrue(overlay.tapConfirm(false))
         for _ in 0 ..< 200 where overlay.windowView != nil { try await Task.sleep(nanoseconds: 50_000_000) }
         XCTAssertNil(overlay.windowView, "and gone with nothing to show")
+    }
+
+    /// The pill's own window is whole points wide and high and the pill is not: over a question, in the window that is the
+    /// screen, and in its own it stands on the same place to the pixel, whatever its words and the text's size.
+    func testThePillStandsOnOnePlaceInBothWindows() async throws {
+        for room in Self.rooms {
+            for (size, words, undo) in [(TextSize.large, "Previous programme restored", nil), (.large, "Name saved", "u1"), (.xLarge, "Chat history cleared", nil),
+                                        (.xxLarge, "Programme reset", "u1"), (.xxLarge, String(repeating: "That did not go through. ", count: 5), nil)] {
+                make(room: room)
+                overlay.setRoom(RoomTheme.defaults(room, textSize: size))
+                let what = "\(room) \(size) \(words)"
+                overlay.linger = 60
+                overlay.show(confirm: ask())
+                overlay.show(confirm: nil)
+                overlay.show(toast: toast(words, undo: undo))
+                let screen = window.frame
+                let held = try await elements(1, "\(what): over the question's window").map(\.frame)
+                overlay.linger = 0.05
+                overlay.show(confirm: ask())
+                overlay.show(confirm: nil)
+                for _ in 0 ..< 200 where window.frame.height == screen.height { try await Task.sleep(nanoseconds: 50_000_000) }
+                XCTAssertLessThan(window.frame.height, 200, "\(what): its own window")
+                let alone = try await elements(1, "\(what): alone").map { $0.frame.offsetBy(dx: self.window.frame.minX, dy: self.window.frame.minY) }
+                XCTAssertEqual(alone.count, held.count, what)
+                for (a, h) in zip(alone, held) {
+                    XCTAssertEqual(a.minX, h.minX, accuracy: 0.05, "\(what): x")
+                    XCTAssertEqual(a.minY, h.minY, accuracy: 0.05, "\(what): y")
+                }
+                overlay.show(toast: nil)
+            }
+        }
     }
 
     // MARK: The toast

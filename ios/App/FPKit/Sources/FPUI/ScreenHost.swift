@@ -1950,8 +1950,10 @@ final class ShellOverlay {
         if confirm != nil || lingers != nil { return screen }
         if let toast, toastStyle == .settings {
             let s = pillSize(toast, width: screen.width)
-            return CGRect(x: screen.minX + ((screen.width - s.width) / 2).rounded(), y: screen.maxY - pillBottom(bottomInset) - s.height,
-                          width: s.width, height: s.height)
+            // as much on both sides, in whole points: its middle is the screen's, where a question's window has it
+            let side = ((screen.width - s.width) / 2).rounded(.down)
+            return CGRect(x: screen.minX + side, y: screen.maxY - pillBottom(bottomInset) - s.height,
+                          width: screen.width - 2 * side, height: s.height)
         }
         let top = anchor ?? statusBottom()
         let height = toast.map { stripHeight($0, width: screen.width) } ?? 0
@@ -2069,12 +2071,13 @@ struct OverlayRoot: View {
                 }
             }
             if let toast, toastStyle == .settings {
-                // alone, the window is the pill; over a question the window is the screen
+                // alone, the window is the pill rounded up to whole points; over a question the window is the screen. In
+                // both it stands on its bottom edge, or it would move by a pixel as the one takes the other's place
                 SettingsToastView(toast: toast) { undo(toast) }
                     .id(serial)
                     .padding(.horizontal, full ? SettingsToastView.side : 0)
                     .padding(.bottom, full ? pillBottom : 0)
-                    .frame(maxHeight: full ? .infinity : nil, alignment: .bottom)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
             } else if let toast {
                 CoachToastView(toast: toast) { undo(toast) }
                     .padding(.horizontal, t.px(20))
