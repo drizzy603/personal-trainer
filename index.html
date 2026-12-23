@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-39"/>
+<meta name="build" content="20261223-40"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17498,10 +17498,11 @@ function renderProgress() {
     sessions.forEach(function(s){ if(s.date) trained[s.date]=1; });
     runs.forEach(function(r){ if(r.date) trained[r.date]=1; });
     getSportLogs().forEach(function(l){ if(l.date) trained[l.date]=1; });
-    var plan=getWeekPlan();
+    // No programme plans nothing: every day is open and there is no "of" (it counted against a stock week of five).
+    var hasPlan=hasCustomRoutine(), plan=hasPlan ? getWeekPlan() : [{},{},{},{},{},{},{}];
     // An empty lift day asks for nothing (as Today's count): planned with it, the row never met.
     var off=function(p){ return !p || p.isRest || (p.isLift && _liftDayEmpty(p.type)); };
-    var planned=plan.filter(function(p){return !off(p);}).length;
+    var planned=hasPlan ? plan.filter(function(p){return !off(p);}).length : 0;
     var m=new Date(mon+'T00:00:00');
     var done=0, dots='';
     for(var i=0;i<7;i++){
@@ -17519,7 +17520,7 @@ function renderProgress() {
     return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">'+
       '<span class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);">THIS WEEK</span>'+
       '<div style="display:flex;align-items:center;gap:5px;">'+dots+
-        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:'+(met?'var(--green)':'var(--muted)')+';margin-left:4px;">'+done+' / '+planned+' DAYS</span>'+
+        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:'+(met?'var(--green)':'var(--muted)')+';margin-left:4px;">'+(hasPlan ? done+' / '+planned+' DAYS' : done+(done===1?' DAY':' DAYS'))+'</span>'+
       '</div>'+
     '</div>';
   }
@@ -17655,9 +17656,9 @@ function renderProgress() {
   var avSeed = firstNameP || '?';
   var avInitial = _initialOf(avSeed);
   var progressHeader = '<div class="kt-meta-row">'+
-    '<div class="kt-meta-label">PROGRESS · WEEK '+
-      String(currentWeek).padStart(2,'0')+' / '+totalWksP+
-      (wd2 && wd2.bName ? ' · '+_esc(String(wd2.bName).toUpperCase()) : '')+
+    '<div class="kt-meta-label">PROGRESS'+
+      (crP ? ' · WEEK '+String(currentWeek).padStart(2,'0')+' / '+totalWksP+
+        (wd2 && wd2.bName ? ' · '+_esc(String(wd2.bName).toUpperCase()) : '') : '')+
     '</div>'+
     '<div class="kt-meta-ava">'+avInitial+'</div>'+
     '</div>';
@@ -17940,7 +17941,7 @@ function renderProgress() {
 
   // Slim programme-week stepper — utility, so it lives down by the calendar
   // instead of eating a stat slot at the top.
-  var weekAdjustRow = '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;'+
+  var weekAdjustRow = !crP ? '' : '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;'+
     'background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px 16px;margin-bottom:12px;">'+
     '<div style="min-width:0;">'+
       '<div style="font-size:13px;font-weight:700;">Programme week</div>'+

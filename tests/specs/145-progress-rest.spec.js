@@ -1,10 +1,11 @@
-// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R7, R10). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R4, R5, R6, R7, R10). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
 // - R4: the sentence about body weight rounds as body weight.
 // - R5: the streak's sentence counts training days under a programme, days in a row without one, and promises a day
 //   only when that day is a training day.
+// - R6: with no programme: no week, no "of" beside the days, no week stepper.
 // - R7: the sentence about the programme knows its first week, its last, its end and one that has not started.
 // - R10: the 5k goal is a time; no goal set, none shown.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
@@ -166,6 +167,22 @@ serial('R5: with no programme now, a streak over an old programme\'s rest days i
 serial('R5: tomorrow is read on the round that starts then', () => using({ hero: 'streak', now: at(SUN), seed: S5([MON, WED, add(MON, 4), SUN], { week: 12,
   edit: (r) => { r.weeks[0].weekPlan = ['Rest', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest']; }, seed: { kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: 1, afterEnd: true }) } }) }, async (app) => {
   eq(await body(app), ['3', 'Logged today. Nothing is due tomorrow.'], 'round 2 starts tomorrow with a rest day');
+}));
+
+// ── R6. No programme ─────────────────────────────────────────────────────────
+const dots = (app) => app.page.evaluate(() => { const l = [...document.querySelectorAll('#screen span')].find((e) => e.textContent === 'THIS WEEK'); return l ? l.nextElementSibling.textContent : null; });
+serial('R6: with no programme there is no week, no "of" and no stepper', () => using({ seed: none(store({ kt_sessions: [sess(TUE)], kt_runs: [jog(MON, 5, '27:30')] })) }, async (app, p) => {
+  await app.tab('progress');
+  eq([await app.head(), await dots(app)], ['PROGRESS', '2 DAYS'], 'the head and the week');
+  assert((await app.text()).indexOf('Programme week') < 0, 'no Programme week stepper');
+  await app.seg('Runs'); eq(await dots(app), '2 DAYS', 'on Runs');
+  await p.evaluate(() => { lsSet('kt_runs', []); render(); }); eq(await dots(app), '1 DAY', 'one day');
+}));
+serial('R6: with one, all three stand', () => using({ seed: S5([MON]) }, async (app, p) => {
+  await app.tab('progress');
+  eq([await app.head(), await dots(app)], ['PROGRESS · WEEK 06 / 12 · BUILD', '1 / 3 DAYS'], 'the head and the week');
+  await p.click('#screen button[aria-label="Next week"]');
+  eq(await app.head(), 'PROGRESS · WEEK 07 / 12 · BUILD', 'the stepper steps');
 }));
 
 // ── R7. The programme's own sentence ─────────────────────────────────────────
