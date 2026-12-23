@@ -44,7 +44,7 @@ run('save safety and provenance leftovers', async () => {
       // D. an edited Health sport log stays Health
       openSportLogEditor(801); await wait(30);
       r.notesPrefill = document.getElementById('sleNotes').value;
-      r.banner = /Imported from Apple Health/.test(document.getElementById('sportLogEditOverlay').textContent);
+      r.banner = /From Apple Health/.test(document.getElementById('sportLogEditOverlay').textContent);
       // the toast moves above the open sheet in Heavyweight
       showToast('Probe');
       await wait(50);

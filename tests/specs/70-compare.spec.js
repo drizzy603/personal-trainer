@@ -254,7 +254,7 @@ run('compare two: a run whose time was kept as typed reads as it does everywhere
       return { time, beside: Array.from(d.querySelectorAll('.kt-mono')).map(txt).filter(t => / · [+−]/.test(t)), kept: getRuns().map(r => r.time).join('|') };
     });
     assert(JSON.stringify(out.time) === JSON.stringify({ '28.30': '28:30', '28 30': '28:30', '28m30s': '28:30', '1h02m': '1:02:00' }), 'then: ' + JSON.stringify(out.time));
-    assert(out.beside.length === 3 && out.beside.every(t => /^(28:30 · \+30S|1:02:00 · )/.test(t)), 'beside the new run: ' + JSON.stringify(out.beside));
+    assert(out.beside.length === 3 && out.beside.every(t => /^(5:42 \/KM · \+6 S|12:24 \/KM · \+408 S)$/.test(t)), 'beside the new run: ' + JSON.stringify(out.beside));
     assert(out.kept === '28:00|1h02m|28m30s|28 30|28.30', 'nothing stored is rewritten: ' + out.kept);
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
