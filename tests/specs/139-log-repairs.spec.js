@@ -363,12 +363,14 @@ serial('4: the keyless card gives no advice for a run or activity already done, 
   await using({ seed: plan('Cycling', { seed: { kt_sports: J([{ id: 1700000000001, date: day(0), type: 'Cycling', duration: 60, data: {}, notes: '' }]) } }) }, async (app) => {
     eq([await card(app), await buttons(app)], [done('Cycling'), ['Got it']], 'an activity');
   });
-  // with a key the coach's own note stays: it was written for this morning
+  // with a key too: the coach's note was written for the run still to do; it is back once the run's log is gone, and nothing is asked for meanwhile
   await using({ init: CARD_API, seed: plan('Run', { run: RUN5, seed: { kt_apikey: 'sk-ant-test' } }), settle: false }, async (app, p) => {
     await p.waitForFunction(() => window.__asked === 1);
     await p.evaluate(() => window.__card({ message: 'From the coach.', actions: [{ label: 'Got it', primary: true }] })); await p.waitForFunction(() => !coachCardLoading);
     await app.sub('Run'); await app.btn('Start run'); await p.fill('#kt-rlog-dist', '5'); await p.fill('#kt-rlog-time', '30:00'); await app.btn('Save run');
-    eq([(await app.hero())[1], await card(app)], ['done.', 'From the coach.'], 'the coach\u2019s note');
+    eq([(await app.hero())[1], await card(app)], ['done.', done('Your run')], 'the coach\u2019s note: the run logged');
+    await p.click('#rc-edit'); await p.click('#runEditOverlay button:has-text("Delete run")');
+    eq([(await app.hero())[1], await card(app), await p.evaluate(() => window.__asked)], ['today.', 'From the coach.', 1], 'the coach\u2019s note: the run deleted');
   });
 });
 
@@ -508,7 +510,7 @@ serial('8: the week reads the same on Workout, Run, Body and +', async () => {
   const all = (w) => [w, w, w, w];
   await using({ seed }, async (app) => eq(await labels(app), all(D + ' \u00b7 WK 06 / 12'), 'under way'));
   await using({ seed: Object.assign({}, seed, { kt_week: '1', kt_week_monday: day(7 - dowOf()) }) }, async (app) => eq(await labels(app), all(D + ' \u00b7 STARTS MON'), 'before week 1'));
-  await using({ seed: Object.assign({}, seed, { kt_routine: 'null', kt_week: '1' }) }, async (app) => eq(await labels(app), all(D + ' \u00b7 WK 01'), 'no programme'));
+  await using({ seed: Object.assign({}, seed, { kt_routine: 'null', kt_week: '1' }) }, async (app) => eq(await labels(app), all(D + ' \u00b7 ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase()), 'no programme'));
 });
 
 // ── 9. The text names the button's place ─────────────────────────────────────

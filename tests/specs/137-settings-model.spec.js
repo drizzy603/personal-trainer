@@ -221,7 +221,7 @@ serial('empty: no programme, no key, no name, nothing backed up; with a kept pro
   const want = async (app, programme) => {
     const m = await model(app), b = await stored(app), v = await stamp(app);
     compare('empty', m.sections, [
-      me('Set your name', 'Week 1 · tap to set name', '?'), sect('programme', 'Programme', programme),
+      me('Set your name', 'No programme yet · tap to set name', '?'), sect('programme', 'Programme', programme),
       rest('1 min 30 s'), units('lb', 'km'), sect('workout', '', [TEXT_ON, tabs('Run, Body'), REMIND_OFF, REMIND_NOTE]),
       sect('coach', 'AI Coach', [PROFILE, ...NOKEY]),
       sect('data', 'Data', [EXPORT, HEALTH_OFF, backup({ sub: 'Daily to Files & iCloud Drive', value: 'Never', tone: 'orange' }), BACKUP_NOW, IMPORT, storage(b.total), DATA_NOTE]),
@@ -700,9 +700,9 @@ const ACTS = [
   { id: 'workout.textsize', value: 'on', state: 'kg-miles-lime', web: (app) => press(app, on('toggleDynType()')), says: [], keys: { kt_dyn_type: '1' } },
   { id: 'workout.reminder', value: 'off', state: 'everyday', web: (app) => press(app, on('toggleDailyReminder()')), says: [], keys: { kt_notif_daily: '0' } },
   { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Reminders on — 18:00 on training days', '']], keys: { kt_notif_daily: '1' } },
-  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Rest alerts are off — allow notifications for Fitness Programmer in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', '']], keys: {} },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Rest alerts are off — allow notifications for Fitness Programmer in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', 'err']], keys: {} },
   { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', seed: { kt_notif_hour: '18' }, more: LN('prompt', 'granted'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Reminders on — 18:00 on training days', '']], keys: { kt_notif_daily: '1', kt_notif_asked: '1' } },
-  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('prompt', 'denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Rest alerts stay off — change it any time in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', '']], keys: { kt_notif_asked: '1' } },
+  { id: 'workout.reminder', value: 'on', state: 'kg-miles-lime', more: LN('prompt', 'denied'), web: (app) => press(app, on('toggleDailyReminder()')), says: [['Fitness Programmer will ask to notify you when a rest ends', ''], ['Rest alerts stay off — change it any time in iOS Settings', ''], ['Enable notifications for Fitness Programmer in iOS Settings', 'err']], keys: { kt_notif_asked: '1' } },
   { id: 'coach.usage.reset', state: 'everyday', web: (app) => press(app, on('resetCoachUsage()')), says: [], keys: { kt_coach_usage: null } },
   { id: 'coach.removekey', state: 'everyday', web: (app) => press(app, on('clearApiKeyFromSettings()')), says: [['Key removed', '']], keys: { kt_apikey: null },
     asks: { title: 'Disconnect API key?', body: "You'll need to re-enter it to use the Coach again. Chat history and logged data are kept.", button: 'Disconnect', danger: true } },
@@ -873,7 +873,7 @@ serial('a question ended by no, by another tab, by another question or by the sh
   await withState('schedule', async (app) => {   // nothing to restore: said, not asked, not busy
     await ev(app, () => { lsSet('kt_routine_backup', lsGet('kt_routine')); });
     const r = await ev(app, () => { const x = _setAct('programme.restore'); lsDel('kt_routine_backup'); return x; }); await beat(app);
-    assert(r.ok && same(await said(app), [['No previous programme saved', '']]) && await ev(app, () => !Object.keys(_setBusy).length), 'the backup went in between');
+    assert(r.ok && same(await said(app), [['No previous programme saved', 'err']]) && await ev(app, () => !Object.keys(_setBusy).length), 'the backup went in between');
   });
 });
 
@@ -1047,7 +1047,7 @@ serial('a row whose work throws: the row is free, the model goes, the log names 
       const m = _nativeJSON(_settingsModel(1)); out.leak = m.indexOf('CANARY') >= 0 || String(out.log).indexOf('CANARY') >= 0;
       return out;
     }, canary);
-    assert(r.empty.error === 'invalid' && r.bad.error === 'invalid' && same(r.said, [['Enter a key first', ''], ['Invalid key — Anthropic keys start with sk-ant-', 'err']]), 'refused with a word: ' + show([r.empty, r.bad, r.said]));
+    assert(r.empty.error === 'invalid' && r.bad.error === 'invalid' && same(r.said, [['Enter a key first', 'err'], ['Invalid key — Anthropic keys start with sk-ant-', 'err']]), 'refused with a word: ' + show([r.empty, r.bad, r.said]));
     assert(r.key.ok && r.twice.error === 'stale' && r.saved && r.again.error === 'stale' && same(r.said2, [['API key saved', '']]), 'saved once: ' + show(r));
     assert(/settings: coach\.setkey failed \(Error\)/.test(r.log) && !r.leak && !r.busy.length && r.n >= 1, 'the throw: ' + show(r));
     await ev(app, () => { localStorage.removeItem('kt_err_log'); const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k) { if (k === 'kt_unit_d') { const e = new Error('full of ' + 'words'); e.name = 'QuotaExceededError'; throw e; } return set.apply(this, arguments); }; });
