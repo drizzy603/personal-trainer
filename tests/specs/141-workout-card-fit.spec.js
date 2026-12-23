@@ -7,7 +7,7 @@
 // some of them; FP141_ENGINE=webkit runs them in Playwright's WebKit: none of these is ever a pass of the spec.
 // FP141_SHOTS=<folder> keeps a picture of every face looked at.
 const ENGINE = process.env.FP141_ENGINE || '';
-if (ENGINE) { const pw = require('playwright'); pw.chromium.launch = (o) => pw[ENGINE].launch(o); }
+if (ENGINE && ENGINE !== 'chromium') { const pw = require('playwright'); pw.chromium.launch = (o) => pw[ENGINE].launch(o); }
 const { boot, assert, run, SEED } = require('../lib/harness');
 
 const PAGE = process.env.FP141_PAGE ? require('fs').readFileSync(process.env.FP141_PAGE, 'utf8') : null;
@@ -358,6 +358,15 @@ for (const [w, h, z, face] of [[375, 667, 1, 'REST'], [390, 844, 1.25, 'LOGGING'
     const o = await row(); if (!o.own || !o.seen || (how === 'Save' && !/180/.test(o.text))) bad.push('after ' + how + ': ' + J(o));
   }
   none(bad);
+}));
+// The last set taken away from its open row: the list stays at the sets that are left, not back at set 1.
+for (const [w, h] of [[390, 844], [402, 874]]) serial('4: ' + w + ' dark 1.25 LOGGING: the last of five sets removed, and the one before it is in sight', () => using(w, h, { native: true, shell: 'tabs63', seed: plan('dark', [lift('Bench Press', 6, 8, 185, { isMain: true })]) }, async (app, p) => {
+  const L = CARD + '.kt-ledger';
+  await app.zoom(1.25); await app.start(); await app.card(); for (let n = 1; n <= 5; n++) { await app.log(); await app.skip(); }
+  await p.$eval(L, (e) => { e.scrollTop = 999; });
+  await app.tap(L + ' .kt-lr:last-child .kt-lr-act'); assert(await app.rowWhole(), 'the row opened stands whole'); await app.tap(L + ' button[aria-label^="Remove"]');
+  const o = await p.$eval(L, (l) => { const e = l.lastElementChild, r = e.getBoundingClientRect(), on = (y) => e.contains(document.elementFromPoint(r.left + 12, y)); return { sets: l.children.length, more: l.scrollHeight - l.clientHeight, at: Math.round(l.scrollTop), seen: on(r.top + 4) && on(r.bottom - 4) }; });
+  assert(o.sets === 4 && o.more > 1 && o.seen, J(o));
 }));
 // One set, one shape: a load stepped past the offer to try more takes the offer's line away, and + stays under the finger
 // (it stood 34px lower after the second tap: the third one fell on the card and closed it).

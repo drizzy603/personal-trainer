@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261222-84"/>
+<meta name="build" content="20261222-85"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -11293,9 +11293,10 @@ function paintRunner(){
   if(_ds && _ds.scrollHeight > _ds.clientHeight + 1){ var _df = root.querySelector('.kt-done-foot'); if(_df) _df.classList.add('more'); }
   // Same card, same face, same scroll: an EDIT tap or a background render never throws the user back to the top.
   if(_ds && _pidx === runnerExIdx && _pface === _runnerPart(_ds)){ if(_pst) _ds.scrollTop = _pst; }
-  // A row that made the whole card scroll is saved or closed, and the small list is back: at that row, not at its top.
+  // A row that made the whole card scroll is saved, closed or removed, and the small list is back: at that row (the last one
+  // when the last was removed), not at its top.
   else if(_prow >= 0 && _pidx === runnerExIdx && !document.getElementById('kt-edit-w')){
-    var _row = root.querySelectorAll('.kt-ledger>.kt-lr')[_prow]; if(_row) _row.scrollIntoView({block:'nearest'});
+    var _rows = root.querySelectorAll('.kt-ledger>.kt-lr'), _row = _rows[Math.min(_prow, _rows.length-1)]; if(_row) _row.scrollIntoView({block:'nearest'});
   }
   // M-07 card-advance: the incoming card rises from the peek position when
   // the deck actually moved (never on same-card state repaints).
