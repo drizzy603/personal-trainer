@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-66"/>
+<meta name="build" content="20261223-67"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14006,28 +14006,36 @@ function _nrPreviewTrained(p, now){
 }
 function _nrLate(p, pv){ return p.startsOn<_mostRecentMonday() && !(pv && addDays(p.startsOn,7)===_mostRecentMonday()); }
 // A set round's Monday and the days since are its own for the streak where the app was shut: the evening before had read
-// them on it already (_trainingDueOn). A day the app was open on (_awayFrom, _visitFrom), or one before the round was set
-// (at), keeps what the page said there. The days the two rounds read differently are noted on the round (shut) as soon as
-// it is due, before a workout or the watch's queue makes it wait (a lock meanwhile moves _awayFrom past them), and the swap
-// writes them (_nrOwnDays): 1 a training day of the new round, 2 one of the round before that is none in this. Until then
-// they ask nothing and a log counts (2), whether the round then comes in, is called off or gives way to another. Not once
+// them on it already (_trainingDueOn). A day the app was open on, or one before the round was set (at), keeps what the
+// page said there. Each day gone by gets one verdict (shut, on the round), as soon as the round is due, before a workout
+// or the watch's queue makes it wait: a lock meanwhile moves the last visit, and a weekday changed meanwhile says nothing
+// of a day gone by. 1 a training day of the new round, 2 one of the round before that is none in this, 0 nothing to change.
+// The swap judges what a wait slept through has let pass and writes the 1s and 2s (_nrOwnDays); until then those days
+// ask nothing and a log counts (2), whether the round comes in, is called off or gives way to another. Not once
 // its start week has gone: a round that starts late leaves that week to the round before. used: the day these data were
-// last used, for data put back (a backup, Undo last restore).
+// last used, for data put back (a backup, Undo last restore). The note is saved first, so no day stands at 2 without one,
+// and days that did not fit are written at the next call.
 function _nrNoteShut(p, used){
-  var was=_streakDueFn(), lived=_plainObj(lsGet('kt_streak_days')), shut=_plainObj(p.shut), n=0, open=p.startsOn>=_mostRecentMonday();
-  var here=used!=null ? todayISO() : _ymdLocal(new Date(_visitFrom)), end=addDays(p.startsOn,14), at=String(p.at||'');
-  var seen=used!=null ? used : _awayFrom>0 ? _ymdLocal(new Date(_awayFrom)) : ''; if(at>seen) seen=at;
+  var was=_streakDueFn(), shut=_plainObj(p.shut), n=0;
+  // This visit's first day and the last one before it. While nobody sees the page there is no visit: up to today, since it was left.
+  var off=document.visibilityState==='hidden', left=off ? _lastVisit() : _awayFrom;
+  var here=off || used!=null ? todayISO() : _ymdLocal(new Date(_visitFrom)), end=addDays(p.startsOn,14), at=String(p.at||'');
+  var seen=used!=null ? used : left>0 ? _ymdLocal(new Date(left)) : ''; if(at>seen) seen=at;
   for(var d=p.startsOn; d<here && d<end; d=addDays(d,1)){
-    if(d<=seen || shut[d]!=null) continue;
-    var due=_trainingDueOn(d); if(due===(was(d)===1)) continue;
-    shut[d]=due ? 1 : 2; if(open) lived[d]=2; n++;
+    if(shut[d]!=null) continue;
+    var due=_trainingDueOn(d); shut[d]=(d<=seen || due===(was(d)===1)) ? 0 : due ? 1 : 2; n++;
   }
-  if(!n) return;
-  if(open) lsSet('kt_streak_days', lived);
-  var set=_plainObj(lsGet('kt_routine_next')); set.shut=shut; lsSet('kt_routine_next', set);
+  if(n){
+    p.shut=shut;   // the swap that called has it, saved or not
+    var set=_plainObj(lsGet('kt_routine_next')); set.shut=shut; if(!lsSet('kt_routine_next', set)) return;
+  }
+  if(p.startsOn<_mostRecentMonday()) return;
+  var lived=_plainObj(lsGet('kt_streak_days')), add=0;
+  Object.keys(shut).forEach(function(d){ if(shut[d] && d>=p.startsOn && lived[d]!==2){ lived[d]=2; add++; } });
+  if(add) lsSet('kt_streak_days', lived);
 }
 function _nrOwnDays(p){
-  var shut=_plainObj(p.shut), days=Object.keys(shut).filter(function(d){ return d>=p.startsOn; }); if(!days.length) return;
+  var shut=_plainObj(p.shut), days=Object.keys(shut).filter(function(d){ return d>=p.startsOn && shut[d]; }); if(!days.length) return;
   var lived=_plainObj(lsGet('kt_streak_days')); days.forEach(function(d){ lived[d]=shut[d]; }); lsSet('kt_streak_days', lived);
 }
 // A copy of a stored map, {} for anything else.
@@ -14037,6 +14045,7 @@ function _applyNextRound(now){
   var p=_nextRoundSet(); if(!p) return null;
   if(!now && todayISO()<p.startsOn) return null;
   var cr=getCustomRoutine(); if(!cr){ lsDel('kt_routine_next'); return null; }
+  if(!now) _nrNoteShut(p);
   // A wrist workout under way as the round comes in ("Start round 2 today" with LIVE ON WATCH up) keeps
   // the week it began in and that week's block, as a phone finish does: its copy drained under the new
   // clock as week 1 with that week's block, outside the round. Stamped while the old clock stands.
@@ -25765,8 +25774,11 @@ _streakUpgrade();   // before the week clock moves or a set round swaps in (its 
 _dateOldArchive();   // an older page's Programme History entry, while the backup still holds its clock (a set round swapping in replaces it)
 // When this visit began, and the last time the owner was here before it (kt_last_open as the
 // visit found it, read before the visit stamps it): see _wristLive. _arrive() runs on a return.
-var _visitFrom=Date.now(), _awayFrom=parseFloat(localStorage.getItem('kt_last_open'))||0;
-function _arrive(){ _awayFrom=parseFloat(localStorage.getItem('kt_last_open'))||0; _visitFrom=Date.now(); }
+// _seen: the owner has had this page before them; one started in the background is no visit, and its end no departure.
+var _visitFrom=Date.now(), _awayFrom=_lastVisit(), _seen=document.visibilityState!=='hidden';
+function _arrive(){ _awayFrom=_lastVisit(); _visitFrom=Date.now(); _seen=true; }
+// 0: none to go by (missing, no time at all, or on a day still to come: the clock has been put back since).
+function _lastVisit(){ var t=parseFloat(localStorage.getItem('kt_last_open'))||0; return t>0 && _ymdLocal(new Date(t))<=todayISO() ? t : 0; }
 // Welcome-back check — if the user was away 10+ days and the calendar
 // auto-advanced the programme, offer a rewind instead of silently skipping
 // weeks they never trained. kt_last_open is deliberately NOT exported:
@@ -26174,7 +26186,7 @@ document.addEventListener('visibilitychange', function(){
     setTimeout(_autoBackupIfDue, 1500);
     if(localStorage.getItem('kt_autolog_runs')==='1' || (currentTab==='log' && logSubTab!=='workout' && logSubTab!=='body')) setTimeout(checkRecentHealthRun, 900);
   } else {
-    _stampVisit();   // leaving: the last time the owner was here
+    if(_seen) _stampVisit();   // leaving: the last time the owner was here
     // the handed-over words follow what the owner left in the box (render's capture may not come before a kill)
     _fpHandoverFollow(document.getElementById('coach-input'), _coachDraft ? _coachDraft.v : '');
   }

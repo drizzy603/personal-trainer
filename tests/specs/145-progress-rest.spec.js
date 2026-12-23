@@ -242,8 +242,10 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
   }));
 
 // A Monday the app was open on keeps what it said there: the round was set only on the Tuesday, on a sheet left up since
-// Sunday, or was held back by a workout left open, on a page left up or a phone locked each evening.
-[['a training day in the new round only', 'Push', 'Rest', 2], ['a rest day in the new round only', 'Rest', 'Push', 0]].forEach(([name, neu, old, want]) => ['set on the Tuesday', 'held by a workout', 'held by a workout and locked each evening'].forEach((how) =>
+// Sunday, or was held back by a workout left open, on a page left up or a phone locked each evening; let go before the page
+// is seen again (the workout ended on the wrist), or on a phone whose clock went back a minute that morning, or that has lost
+// the last visit since.
+[['a training day in the new round only', 'Push', 'Rest', 2], ['a rest day in the new round only', 'Rest', 'Push', 0]].forEach(([name, neu, old, want]) => ['set on the Tuesday', 'held by a workout', 'held by a workout and locked each evening', 'held by a workout, locked each evening and let go unseen', 'held by a workout, locked each evening, the clock put back a minute', 'held by a workout, locked each evening, the last visit lost'].forEach((how) =>
   serial('R5: a Monday the app was open on stays the old round\'s, ' + how + ', ' + name, async () => {
     const wkOf = (mon) => [mon, 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest'], held = how !== 'set on the Tuesday';
     const seed = plan({ week: 12, days: wkOf(old), edit: (r) => { r.weeks[0].weekPlan = wkOf(neu); }, seed: Object.assign({ kt_final_since: MON }, held ? { kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) } : {},
@@ -252,9 +254,12 @@ serial('R5: tomorrow is read on the round that starts then', () => using({ hero:
     await using({ now: at(SUN), seed }, async (app, p) => {
       await p.evaluate((held) => (held ? openDeckRunner('Pull', true) : openNextRound()), held);
       for (const d of [add(MON, 7), add(MON, 8)]) {
-        if (/locked/.test(how)) await away(p, at(add(d, -1), 22), at(d, 8)); else { await p.clock.setSystemTime(at(d)); await p.evaluate(() => _dayTick()); }
+        if (/unseen/.test(how) && d > add(MON, 7)) { await p.clock.setSystemTime(DAY(7, 22)); await see(p, 'hidden'); await p.clock.setSystemTime(DAY(8, 5)); }
+        else if (/locked/.test(how)) await away(p, at(add(d, -1), 22), at(d, 8)); else { await p.clock.setSystemTime(at(d)); await p.evaluate(() => _dayTick()); }
         eq((await now(p))[0], 1, 'the old round on ' + d);
       }
+      if (/minute/.test(how)) await away(p, DAY(8, 8, 5), DAY(8, 8, 4));
+      if (/lost/.test(how)) { await see(p, 'hidden'); await p.evaluate(() => localStorage.removeItem('kt_last_open')); await see(p, 'visible'); }
       if (held) await p.evaluate(() => discardDeckRunner()); else await p.click('#nrGo');
       eq(await now(p), [2, want], 'on Tuesday, as the round comes in');
     });
@@ -281,6 +286,7 @@ serial('R5: a run of that Monday counts, put in before the round came in or afte
 const see = (p, v) => p.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { get: () => v, configurable: true }); Object.defineProperty(document, 'hidden', { get: () => v === 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
 const away = async (p, from, to) => { await p.clock.setSystemTime(from); await see(p, 'hidden'); await p.clock.setSystemTime(to); await see(p, 'visible'); await p.evaluate(() => _dayTick()); };   // the phone locked, and opened again
 const DAY = (n, h, m) => at(add(MON, n), h, m);
+const UNSEEN = "Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }); Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });";   // init: a page started in the background
 serial('R5: a workout left open holds the round back, and a phone locked meanwhile changes no day', async () => {
   for (const [neu, old, sun, want] of [['Rest', 'Push', 3, 3], ['Push', 'Rest', 2, 0]]) for (const locks of [0, 1, 2]) await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => {
     await p.evaluate(() => openDeckRunner('Pull', true));
@@ -348,14 +354,97 @@ serial('R5: the phone locked while the swap waits for the watch changes no day',
 serial('R5: a start nobody saw is no visit', async () => {
   let seed = ROUND(), last;
   await using({ now: at(SUN, 23), seed }, async (app, p) => { await p.evaluate(() => { openDeckRunner('Pull', true); _flushRunnerDraft(); }); await see(p, 'hidden'); seed = await stored(p); last = seed.kt_last_open; });
-  await using({ now: DAY(7, 5), seed, init: "Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }); Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });" }, async (app, p) => {
+  await using({ now: DAY(7, 5), seed, init: UNSEEN }, async (app, p) => {
     eq([(await streakNow(p))[0], await p.evaluate(() => localStorage.getItem('kt_last_open'))], [1, last], 'at five on Monday, in the background, held by the draft: Sunday was the last visit');
+    await see(p, 'hidden'); eq(await p.evaluate(() => localStorage.getItem('kt_last_open')), last, 'and still when that page ends');
     seed = await stored(p);
   });
   await using({ now: DAY(8, 8), seed }, async (app, p) => {
     eq(await streakNow(p), [2, 3], 'on Tuesday, a rest Monday behind it');
     assert(await p.evaluate(() => +localStorage.getItem('kt_last_open')) >= DAY(8, 8).getTime(), 'a start that is seen is one');
   });
+  await using({ now: DAY(8, 5), seed, init: UNSEEN }, async (app, p) => {
+    await p.clock.setSystemTime(DAY(8, 8)); await see(p, 'visible'); await p.clock.setSystemTime(DAY(8, 8, 30)); await see(p, 'hidden');
+    assert(await p.evaluate(() => +localStorage.getItem('kt_last_open')) >= DAY(8, 8, 30).getTime(), 'started in the background, then seen: leaving it is a departure');
+  });
+});
+// A day gone by is judged once, on the programme it passed under: what the owner makes of a Monday on the Tuesday, with the
+// round still held by a workout, says nothing of the Monday before.
+serial('R5: a weekday changed while the round waits changes no day gone by', async () => {
+  const both = (mon) => plan({ week: 12, days: [mon, 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest'], seed: Object.assign({ kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) },
+    store({ kt_runs: newest([jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00')].concat(mon === 'Rest' ? [] : [jog(MON, 5, '30:00')])) })) });
+  for (const [what, seed, sun, held, to, want] of [['a rest day in both rounds, made a training day', both('Rest'), 2, 2, 'Push', 2], ['a training day in both, missed, made a rest day', both('Push'), 3, 0, 'Rest', 0],
+    ['the old round\'s alone, made a training day', ROUND('Rest', 'Push'), 3, 3, 'Run', 3], ['the new round\'s alone, made a rest day', ROUND('Push', 'Rest'), 2, 2, 'Rest', 0]]) for (const leftUp of [0, 1]) await using({ now: at(SUN), seed }, async (app, p) => {
+    eq(await streakNow(p), [1, sun], what + ': on Sunday');
+    await p.evaluate(() => openDeckRunner('Pull', true));
+    await away(p, at(SUN, 11), DAY(8, 8));
+    eq(await streakNow(p), [1, held], what + ': on Tuesday, held');
+    await p.evaluate((to) => setWeekPlanDay(0, to), to);
+    eq([await p.evaluate(() => getWeekPlanForWeek(currentWeek)[0].type), await streakNow(p)], [to, [1, held]], what + ': Monday changed');
+    if (leftUp) { await p.clock.setSystemTime(DAY(9, 8)); await p.evaluate(() => _dayTick()); }
+    await p.evaluate(() => discardDeckRunner());
+    eq(await streakNow(p), [2, want], what + ': the round in' + (leftUp ? ', the page left up till Wednesday' : ''));
+  });
+});
+// The phone suspended while the swap waits for the watch: the timer long due may fire before the page is told it is seen.
+serial('R5: a wait for the watch slept through knows the days that passed', async () => {
+  const deaf = 'Capacitor.Plugins.TrovoWatch.getPendingSessions = () => new Promise(() => {});';
+  const tue = plan({ week: 12, days: ['Rest', 'Push', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest'], edit: (r) => { r.weeks[0].weekPlan = ['Rest', 'Rest', 'Rest', 'Pull', 'Legs', 'Rest', 'Rest']; }, seed: Object.assign({ kt_final_since: MON, kt_routine_next: J({ startsOn: wk(1), at: MON, afterEnd: true }) },
+    store({ kt_runs: newest([jog(TUE, 5, '30:00'), jog(THU, 5, '30:00'), jog(add(MON, 4), 5, '30:00')]) })) });
+  for (const [what, from, init, first, back] of [['started unseen on Monday, opened on Tuesday', ROUND(), deaf + UNSEEN, DAY(7, 5), DAY(8, 8)], ['opened on Monday, then on Wednesday', tue, deaf, DAY(7, 8), DAY(9, 8)]]) {
+    let seed = from;
+    await using({ now: at(SUN), seed }, async (app, p) => { eq(await streakNow(p), [1, 3], what + ': on Sunday'); seed = await stored(p); });
+    await using({ native: true, now: first, seed, init }, async (app, p) => {
+      eq(await streakNow(p), [1, 3], what + ': the watch not heard yet');
+      await see(p, 'hidden'); await p.clock.setSystemTime(back); await p.clock.runFor(8000);
+      eq(await streakNow(p), [2, 3], what + ': the timer first');
+      await see(p, 'visible'); await p.evaluate(() => _dayTick()); await p.clock.runFor(8000);
+      eq(await streakNow(p), [2, 3], what + ': and seen');
+    });
+  }
+});
+// A phone with no room left: a day and its note are written together or not at all, and what did not fit is written later.
+serial('R5: a save that fails leaves no day half judged', async () => {
+  const full = (p, key, word) => p.evaluate(([key, word]) => { const set = Storage.prototype.setItem; window.__room = () => { Storage.prototype.setItem = set; };
+    Storage.prototype.setItem = function (k, v) { if (k === key && String(v).includes(word)) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; }, [key, word]);
+  const next = (p) => p.evaluate((d) => { const s = (k) => JSON.parse(localStorage.getItem(k) || '{}') || {}; return [(s('kt_routine_next').shut || {})[d] || 0, s('kt_streak_days')[d] === 2]; }, wk(1));
+  for (const [neu, old, sun, want, mark] of [['Rest', 'Push', 3, 3, 2], ['Push', 'Rest', 2, 0, 1]]) {
+    const held = async (p, key, word) => { await p.evaluate(() => { openDeckRunner('Pull', true); _flushRunnerDraft(); }); await full(p, key, word); await away(p, at(SUN, 11), DAY(8, 8)); };
+    await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => {
+      await held(p, 'kt_routine_next', '"shut"');
+      eq(await next(p), [0, false], neu + ' for ' + old + ': no note, no day');
+      await p.evaluate(() => discardDeckRunner());
+      eq(await streakNow(p), [2, want], neu + ' for ' + old + ': the round in, the note never saved');
+    });
+    let seed;
+    await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => {
+      await held(p, 'kt_streak_days', '');
+      eq(await next(p), [mark, false], neu + ' for ' + old + ': the note alone');
+      await p.evaluate(() => { __room(); _flushRunnerDraft(); }); seed = await stored(p);
+    });
+    await using({ now: DAY(8, 14), seed }, async (app, p) => {
+      eq([await next(p), await streakNow(p)], [[mark, true], [1, sun]], neu + ' for ' + old + ': opened again that afternoon, still held');
+      await p.evaluate(() => cancelNextRound());
+      eq(await streakNow(p), [1, sun], neu + ' for ' + old + ': and called off');
+    });
+  }
+});
+// A last visit that is missing, no time at all or later than the clock tells of no day the app was open on.
+serial('R5: a last visit that cannot be tells of no day', async () => {
+  const ahead = String(DAY(12, 8).getTime());
+  for (const [neu, old, want] of [['Rest', 'Push', 3], ['Push', 'Rest', 0]]) {
+    let sunday;
+    await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => { sunday = await stored(p); });
+    for (const v of [null, '0', 'soon', ahead]) {
+      const seed = Object.assign({}, sunday, { kt_last_open: v }); if (v === null) delete seed.kt_last_open;
+      await using({ now: DAY(8, 8), seed }, async (app, p) => eq(await streakNow(p), [2, want], neu + ' for ' + old + ', last visit ' + v));
+    }
+    await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => {
+      await see(p, 'hidden'); await p.evaluate((v) => localStorage.setItem('kt_last_open', v), ahead);
+      await p.clock.setSystemTime(DAY(8, 8)); await see(p, 'visible');
+      eq(await streakNow(p), [2, want], neu + ' for ' + old + ', a page left up, last visit ' + ahead);
+    });
+  }
 });
 // Data put back: the days since they were last used are the new round's, what the app showed on them was other data.
 serial('R5: Sunday\'s backup put back on Tuesday knows its Monday', async () => {
@@ -369,6 +458,19 @@ serial('R5: Sunday\'s backup put back on Tuesday knows its Monday', async () => 
       eq(await streakNow(p), [1, want], 'restored on Tuesday, ' + name); seed = await stored(p);
     });
     await using({ now: DAY(8, 9), seed }, async (app, p) => eq(await streakNow(p), [2, want], 'opened again, the round in, ' + name));
+  }
+});
+serial('R5: a backup from a Monday the app was open on keeps that Monday, on a phone shut since Sunday that a workout holds back', async () => {
+  for (const [neu, old, want] of [['Rest', 'Push', 0], ['Push', 'Rest', 2]]) {
+    const held = async (p, to) => { await p.evaluate(() => openDeckRunner('Pull', true)); await away(p, at(SUN, 11), to); };
+    let file;
+    await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => { await held(p, DAY(7, 8)); await p.clock.setSystemTime(DAY(7, 20)); file = await p.evaluate(() => buildBackupJSON()); });
+    await using({ now: at(SUN), seed: ROUND(neu, old) }, async (app, p) => {
+      await held(p, DAY(8, 8));
+      assert(await p.evaluate((f) => _applyImportedData(f), file), 'restored on Tuesday');
+      await p.evaluate(() => discardDeckRunner());
+      eq(await streakNow(p), [2, want], neu + ' for ' + old + ': the round in');
+    });
   }
 });
 serial('R5: and so do the data Undo last restore puts back', async () => {
