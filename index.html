@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-23"/>
+<meta name="build" content="20261223-24"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17301,7 +17301,20 @@ function startWeeklyReview(){
 }
 function dismissWeeklyReview(){ lsSet('kt_last_review_week', currentWeek); render(); }
 
-// Sign-aware total delta for the working-weight charts ('↑ -10 lb' read as
+// The volume of the last n workouts of each lift day under the day's own name, oldest first, in the unit on screen; a
+// day with fewer than two has no line to draw.
+function _volumeByDay(n){
+  return LIFT_TYPES.map(function(t){
+    var data=[];
+    getSessions().some(function(s){
+      var v=s && s.type===t ? calcVolume(s.exercises||[]) : 0;
+      if(v>0) data.push({date:s.date, val:wDisp(v)});
+      return data.length>=n;
+    });
+    return {slot:t, label:_dayLabel(t), data:data.reverse()};
+  }).filter(function(d){ return d.data.length>=2; });
+}
+// Sign-aware total delta for the top-set charts ('↑ -10 lb' read as
 // a gain; a deload block is a drop and says so).
 // '1 set', '2 sets' — the app is full of singular edge cases (AMRAP
 // finishers, top singles, one-session backups).
@@ -17611,28 +17624,14 @@ function renderProgress() {
     (bestSquatRM?'<div class="stat" style="margin:0;"><div class="stat-lbl">Squat</div><div class="stat-val" style="color:var(--orange)">'+Math.round(wDisp(bestSquatRM))+'</div><div style="font-size:12px;color:var(--muted)">'+_uW()+'</div></div>':'')+
     '</div></div>':'';
 
-  // Volume trend
-  function getVolTrend(type){
-    var data=[];
-    for(var i=0;i<sessions.length&&data.length<8;i++){
-      var s=sessions[i]; if(s.type!==type) continue;
-      var vol=calcVolume(s.exercises||[]);
-      if(vol>0) data.push({date:s.date,val:wDisp(vol)});
-    }
-    return data.reverse();
+  // Volume trend, a line for each day that has two workouts with volume
+  var volDays=_volumeByDay(8), volCharts='';
+  if(volDays.length){
+    volCharts='<div class="chart-card"><div class="chart-lbl" style="margin-bottom:14px;">Volume · total '+_uW()+' per session</div>'+
+      volDays.map(function(d, i){
+        return '<div style="margin-bottom:'+(i<volDays.length-1?'16px':'4px')+';"><div style="font-size:12px;font-weight:600;color:var(--lite);margin-bottom:6px;">'+_esc(d.label)+'</div>'+svgChart(d.data,'var(--accent)')+'</div>';
+      }).join('')+'</div>';
   }
-  var pushVol=getVolTrend('Push'), pullVol=getVolTrend('Pull'), legsVol=getVolTrend('Legs'), legs2Vol=getVolTrend('Legs2'), armsVol=getVolTrend('Arms');
-  var volCharts='';
-  if(pushVol.length>=2||pullVol.length>=2||legsVol.length>=2||legs2Vol.length>=2||armsVol.length>=2){
-    volCharts='<div class="chart-card"><div class="chart-lbl" style="margin-bottom:14px;">Volume · total '+_uW()+' per session</div>';
-    if(pushVol.length>=2) volCharts+='<div style="margin-bottom:16px;"><div style="font-size:12px;font-weight:600;color:var(--lite);margin-bottom:6px;">Push</div>'+svgChart(pushVol,'var(--accent)')+'</div>';
-    if(pullVol.length>=2) volCharts+='<div style="margin-bottom:16px;"><div style="font-size:12px;font-weight:600;color:var(--lite);margin-bottom:6px;">Pull</div>'+svgChart(pullVol,'var(--accent)')+'</div>';
-    if(legsVol.length>=2) volCharts+='<div style="margin-bottom:'+(legs2Vol.length>=2||armsVol.length>=2?'16px':'4px')+';"><div style="font-size:12px;font-weight:600;color:var(--lite);margin-bottom:6px;">Legs A</div>'+svgChart(legsVol,'var(--accent)')+'</div>';
-    if(legs2Vol.length>=2) volCharts+='<div style="margin-bottom:'+(armsVol.length>=2?'16px':'4px')+';"><div style="font-size:12px;font-weight:600;color:var(--lite);margin-bottom:6px;">Legs B</div>'+svgChart(legs2Vol,'var(--accent)')+'</div>';
-    if(armsVol.length>=2) volCharts+='<div style="margin-bottom:4px;"><div style="font-size:12px;font-weight:600;color:var(--lite);margin-bottom:6px;">Arms</div>'+svgChart(armsVol,'var(--accent)')+'</div>';
-    volCharts+='</div>';
-  }
-
 
   var calHTML=renderCalendar(sessions,runs,getSportLogs());
 
