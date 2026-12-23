@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-25"/>
+<meta name="build" content="20261223-60"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2438,6 +2438,7 @@ var _wake={ lock:null, asking:false, again:false, on:false, at:0 };
 // Calendar state
 var calYear  = new Date().getFullYear();
 var calMonth = new Date().getMonth(); // 0-indexed
+var _calSeen = {y:calYear, m:calMonth};   // the month it was when the card last followed it (_calFollowMonth)
 var calSelectedDate = null;
 // Activity Calendar compare mode: transient, never persisted.
 var cmpOn=false;          // pick-two mode is on
@@ -4302,18 +4303,10 @@ function setProgressTab(t){ progressTab = t; if(cmpOn && !cmpPicks.length) cmpKi
 function _progressHeroVariants(){
   var sessions = getSessions();
   var runs = getRuns();
-  var sports = getSportLogs();
   var bws = getBodyWeights();
   var prs = getPRs();
-  var totalWks = getTotalWeeks();
-  var wd = getWkData();
-  var bName = wd && wd.bName ? wd.bName : '';
-  var todayStr = todayISO();
-  var loggedToday = sessions.some(function(s){return s.date===todayStr;})
-    || runs.some(function(r){return r.date===todayStr;})
-    || sports.some(function(s){return s.date===todayStr;});
-  var dayStreak = calcStreakDays();
-  var pct = totalWks>0 ? Math.round((currentWeek/totalWks)*100) : 0;
+  var block = _blockFact();
+  var streak = _streakFact();
   var thisWeek = sessions.filter(_inThisCalWeek).length + runs.filter(_inThisCalWeek).length;
   var firstName = getUserFirstName();
   var who = firstName || '';
@@ -4321,17 +4314,12 @@ function _progressHeroVariants(){
   var out = [];
 
   // 1. Day streak — strongest motivator when there's a non-zero streak.
-  if(dayStreak >= 1){
-    var streakBody = loggedToday
-      ? (dayStreak >= 7
-          ? dayStreak+' days in a row. This is the kind of consistency that compounds.'
-          : 'Logged today. Stack tomorrow and you\'re at '+(dayStreak+1)+'.')
-      : 'One log today and the streak ticks to '+(dayStreak+1)+'. Don\'t let it drop.';
+  if(streak.n >= 1){
     out.push({key:'streak',
       greeting:'You\'re on a streak.',
-      line1:String(dayStreak),
-      line2:dayStreak===1?'day strong.':'days strong.',
-      line2Class:'accent', body:streakBody});
+      line1:String(streak.n),
+      line2:streak.n===1?'day strong.':'days strong.',
+      line2Class:'accent', body:_streakWords(streak)});
   }
 
   // 2. Sessions logged this programme-week.
@@ -4345,24 +4333,15 @@ function _progressHeroVariants(){
   }
 
   // 3. Block / programme progress.
-  if(bName && totalWks > 1){
-    var bBody = pct < 50 ? 'Plenty of programme left to write.'
-      : pct < 80 ? 'Back half. Push.'
-      : 'Final stretch — make it count.';
-    out.push({key:'block',
-      greeting:'Mid-block.',
-      line1:'Week '+currentWeek,
-      line2:'of '+bName.toLowerCase()+'.',
-      line2Class:'accent',
-      body:pct+'% through the programme. '+bBody});
-  }
+  if(block && block.name && block.total > 1) out.push(Object.assign({key:'block', line2Class:'accent'}, _blockWords(block)));
 
   // 4. Bodyweight trend (only if there are 2+ weigh-ins).
   if(bws.length >= 2){
     var first = parseFloat(bws[bws.length-1].weight);
     var latest = parseFloat(bws[0].weight);
-    var diff = +(latest - first).toFixed(1);
-    if(!isNaN(diff)){
+    // As body weight reads everywhere (a tenth, in either unit), the change between the two as shown.
+    var diff = Math.round((wDispBW(latest) - wDispBW(first))*10)/10;
+    if(!isNaN(first) && !isNaN(latest)){
       var dir = diff > 0 ? '↑ +' : diff < 0 ? '↓ −' : '→ ';
       var bwBody = diff > 0
         ? 'Up since you started tracking. Keep eating with intent.'
@@ -4371,8 +4350,8 @@ function _progressHeroVariants(){
           : 'Holding. Predictable is good.';
       out.push({key:'bw',
         greeting:'Body weight.',
-        line1:fmtW(latest),
-        line2:dir+wDisp(Math.abs(diff))+'\u00a0'+_uW()+' total.',   // the number and its unit stay on one line
+        line1:fmtBW(latest),
+        line2:dir+Math.abs(diff)+'\u00a0'+_uW()+' total.',   // the number and its unit stay on one line
         line2Class:'accent', body:bwBody});
     }
   }
@@ -4409,6 +4388,25 @@ function _progressHeroVariants(){
   }
 
   return out;
+}
+// Where the programme stands: {name: this week's block, week, total, at: 'before' | 'first' | 'mid' | 'last' | 'ended',
+// day: the day it starts, ends or ended (none in between)}. null with no programme.
+function _blockFact(){
+  if(!hasCustomRoutine()) return null;
+  var wd=getWkData(), total=getTotalWeeks(), ri=_roundInfo(), f={name:(wd && wd.bName) ? String(wd.bName) : '', week:currentWeek, total:total, at:'mid', day:''};
+  if(!_programmeStarted()){ f.at='before'; f.day=_weekAnchor(); }
+  else if(ri){ f.at=ri.ended ? 'ended' : 'last'; f.day=ri.endISO; }
+  else if(currentWeek===1) f.at='first';
+  return f;
+}
+function _blockWords(f){
+  var pct=Math.round(f.week/f.total*100), w={line1:'Week '+f.week, line2:'of '+f.total+'.'};
+  if(f.at==='before'){ w.greeting='Not started yet.'; w.body='It starts '+_nrDay(f.day)+'. Nothing is due before then.'; }
+  else if(f.at==='first'){ w.greeting='First week.'; w.body=f.total===2 ? 'One more week after this one.' : 'Plenty of programme left to write.'; }
+  else if(f.at==='last'){ w.greeting='Last week.'; w.body='It ends '+_nrDay(f.day)+'. Final stretch — make it count.'; }
+  else if(f.at==='ended'){ w.greeting='Programme done.'; w.body='It ended '+_nrDay(f.day)+'. Week '+f.total+' repeats until your next '+_plural(f.total,'week')+' start.'; }
+  else { w.greeting='Mid-programme.'; w.body=pct+'% through the programme. '+(f.week*2<=f.total ? 'Plenty of programme left to write.' : pct<80 ? 'Back half. Push.' : 'Final stretch — make it count.'); }
+  return w;
 }
 function getProgressHero(){
   var variants = _progressHeroVariants();
@@ -4620,6 +4618,28 @@ function _streakUpgrade(){
 // (rest days skipped, not broken on); calendar days when there is no plan.
 // Today counts once logged and never ends the streak before the day is over.
 function calcStreakDays(){ return calcTrainingDayStreak(); }
+// The streak and what the days around it ask: {n, inRow, logged, dueToday, dueTomorrow}. inRow: no programme and every
+// one of the n is a calendar day after the other (under a programme the rest days between them are skipped).
+function _streakFact(){
+  var today=todayISO(), n=calcStreakDays(), logged=_loggedOn(today), inRow=!getCustomRoutine();
+  for(var i=0;inRow && i<n;i++) inRow=_loggedOn(addDays(today, -i-(logged?0:1)));
+  return {n:n, inRow:inRow, logged:logged, dueToday:_streakDueFn()(today)===1, dueTomorrow:_trainingDueOn(addDays(today,1))};
+}
+// Whether a coming day is a training day, read on the round that owns it (a set round's first Monday is its own).
+function _trainingDueOn(iso){
+  var pv=_nextRoundPreview();
+  if(!pv || iso<pv.startsOn) return _streakDueFn()(iso)===1;
+  var w=_planWeekFor(iso), p=w.plan[(new Date(iso+'T00:00:00').getDay()+6)%7]||{};
+  return !(p.isRest || (p.isLift && !_weekLiftCount(w.wk, p.type, w.cr)));
+}
+// What the streak's sentence says: a day is promised only when that day is a training day.
+function _streakWords(f){
+  var next=f.n+1;
+  if(f.logged && f.n>=7) return (f.inRow ? f.n+' days in a row.' : f.n+' training days without a miss.')+' This is the kind of consistency that compounds.';
+  if(f.logged) return 'Logged today. '+(f.dueTomorrow ? 'Stack tomorrow and you\'re at '+next+'.' : 'Nothing is due tomorrow.');
+  if(f.dueToday) return 'One log today and the streak ticks to '+next+'. Don\'t let it drop.';
+  return f.dueTomorrow ? 'Nothing is due today. Stack tomorrow and you\'re at '+next+'.' : 'Nothing is due today or tomorrow. The streak stands.';
+}
 function calcStreak(sessions) {
   // Weeks are keyed by their Monday's local date (same grammar as the
   // volume buckets). The old year+week-number key split the week spanning
@@ -15572,9 +15592,10 @@ function recomputePRs(){
 // of scope), normalizes legacy nested sets[] to the flat shape on save, and
 // recomputes PRs so a bogus record doesn't outlive its session.
 var _sessEditId=null;
+function _hasSetsToEdit(s){ return !!(s && (s.exercises||[]).length); }   // else the editor has nothing to open on
 function openSessionEditor(id){
   var s=getSessions().find(function(x){ return x.id===id; });
-  if(!s || !(s.exercises||[]).length) return;
+  if(!_hasSetsToEdit(s)) return;
   _sessEditId=id;
   var inp='width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:11px 8px;color:var(--text);font-size:16px;font-weight:600;box-sizing:border-box;font-family:inherit;text-align:center;';
   var rows='';
@@ -16736,6 +16757,24 @@ function renderWODRepeats(){
   if(!rows) return '';
   return '<div class="chart-card"><div class="chart-head"><div><div class="chart-lbl">Repeated WODs · last vs best</div></div></div>'+rows+'</div>';
 }
+// Matches won and lost, {w, l, ties, pct}: basketball by its result (a practice is no match), the others by their sets.
+// pct is of the matches decided, null while none was: a tie or a draw is no loss.
+function _matchRecord(logs){
+  var o={w:0, l:0, ties:0, pct:null};
+  (logs||[]).forEach(function(x){
+    var d=(x && x.data)||{}, by=0;
+    if(x && x.type==='Basketball'){
+      if(!d.result || d.result==='Practice') return;
+      by=d.result==='Win' ? 1 : d.result==='Draw' ? 0 : -1;
+    } else {
+      if(d.setsWon==null && d.setsLost==null) return;
+      by=(parseFloat(d.setsWon)||0)-(parseFloat(d.setsLost)||0);
+    }
+    if(by>0) o.w++; else if(by<0) o.l++; else o.ties++;
+  });
+  if(o.w+o.l) o.pct=Math.round(o.w/(o.w+o.l)*100);
+  return o;
+}
 function renderSportProgress(){
   var logs=getSportLogs();
   if(!logs.length) return '';
@@ -16777,25 +16816,13 @@ function renderSportProgress(){
           html+=svgChart(cd,s.color);
         }
       }
-    } else if(type==='Pickleball'||type==='Tennis'){
-      var scored=tl.filter(function(l){return l.data&&(l.data.setsWon!=null||l.data.setsLost!=null);});
-      if(scored.length){
-        var w=scored.filter(function(l){return (l.data.setsWon||0)>(l.data.setsLost||0);}).length;
-        var pct=Math.round(w/scored.length*100);
+    } else if(type==='Pickleball'||type==='Tennis'||type==='Basketball'){
+      var rec=_matchRecord(tl);
+      if(rec.w+rec.l+rec.ties){
         html+='<div style="display:flex;gap:20px;margin:12px 0 4px;">'+
-          statBlock(w+'W','','wins')+
-          statBlock((scored.length-w)+'L','','losses')+
-          statBlock(pct+'%','','win rate')+
-        '</div>';
-      }
-    } else if(type==='Basketball'){
-      var resultLogs=tl.filter(function(l){return l.data&&l.data.result&&l.data.result!=='Practice';});
-      if(resultLogs.length){
-        var bw=resultLogs.filter(function(l){return l.data.result==='Win';}).length;
-        var bl=resultLogs.length-bw;
-        var bpct=Math.round(bw/resultLogs.length*100);
-        html+='<div style="display:flex;gap:20px;margin:12px 0 4px;">'+
-          statBlock(bw+'W','','wins')+statBlock(bl+'L','','losses')+statBlock(bpct+'%','','win rate')+
+          statBlock(rec.w+'W','','wins')+
+          statBlock(rec.l+'L','','losses')+
+          statBlock(rec.pct==null?'—':rec.pct+'%','','win rate')+
         '</div>';
       }
     } else if(type==='CrossFit'){
@@ -17324,6 +17351,22 @@ function _fmtLbDelta(d){
   if(d===0) return 'flat over the window';
   return (d>0?'↑ +':'↓ −')+wDisp(Math.abs(d))+' '+_uW()+' total';
 }
+// What the distance of all time on Runs is called, and this week's beside it ('' while there is none).
+function _runKmWords(weekKm){ return ['all-time', weekKm>0 ? dDisp(weekKm)+' '+_uD()+' this wk' : '']; }
+// The weeks of Weekly distance, oldest first: {date: its Monday, val: km}. Every week from the first with a run to
+// the last with one, 0 where none was run (a month off used to vanish), ten at most; [] while fewer than two have a run.
+function _runWeeks(){
+  var km={};
+  getRuns().forEach(function(r){
+    var d=parseFloat(r.distance||r.dist||0);
+    if(!d || !/^\d{4}-\d{2}-\d{2}/.test(String(r.date||''))) return;
+    var wk=_mondayKeyOf(r.date); km[wk]=(km[wk]||0)+d;
+  });
+  var now=getMondayISO(), keys=Object.keys(km).filter(function(k){ return k<=now; }).sort(), out=[];   // a run dated ahead by mistake is no week yet
+  if(keys.length<2) return out;
+  for(var wk=keys[keys.length-1]; wk>=keys[0] && out.length<10; wk=addDays(wk,-7)) out.unshift({date:wk, val:Math.round((km[wk]||0)*10)/10});
+  return out;
+}
 function renderProgress() {
   var sessions=getSessions();
   var runs=getRuns();
@@ -17350,12 +17393,12 @@ function renderProgress() {
       '</div>'+
       '<div class="kt-empty-contract" style="margin-top:0;">'+
         '<div class="kt-empty-contract-lbl">AFTER SESSION 1</div>'+
-        '<div class="kt-empty-contract-body"><b>Volume by day appears here</b></div>'+
+        '<div class="kt-empty-contract-body"><b>This week\u2019s volume appears here</b>, a bar for each week from your second</div>'+
         ghostBars+
       '</div>'+
       '<div class="kt-empty-contract">'+
-        '<div class="kt-empty-contract-lbl">AFTER WEEK 1</div>'+
-        '<div class="kt-empty-contract-body"><b>Estimated one-rep maxes per main lift</b></div>'+
+        '<div class="kt-empty-contract-lbl">AFTER 3 SESSIONS OF A LIFT</div>'+
+        '<div class="kt-empty-contract-body"><b>Its estimated one-rep max</b></div>'+
       '</div>'+
       '<div class="kt-empty-contract">'+
         '<div class="kt-empty-contract-lbl">AFTER YOUR FIRST PR</div>'+
@@ -17384,16 +17427,17 @@ function renderProgress() {
     }
   });
 
+  // lowerBetter: the 5k, two times in seconds. Runs has no field for its goal, so it asks for none there.
   function goalBar(label,current,target,unit,lowerBetter){
     var pct=target>0?Math.min(100,Math.round((current/target)*100)):0;
     if(lowerBetter&&target>0) pct=current>0?Math.min(100,Math.round((target/current)*100)):0;
     var color=pct>=100?'var(--green)':pct>=70?'var(--accent)':'var(--earned-ink)';
-    var currentStr=current>0?(lowerBetter?fmtPace(current/5,{bare:true}):(unit==='lb'?fmtW(current):current+' '+unit)):'—';
-    var targetStr=target>0?(lowerBetter?fmtPace(target/5):(unit==='lb'?fmtW(target):target+' '+unit)):'set a target';
+    var currentStr=current>0?(lowerBetter?_fmtRunSecs(current):(unit==='lb'?fmtW(current):current+' '+unit)):'—';
+    var targetStr=target>0?(lowerBetter?_fmtRunSecs(target):(unit==='lb'?fmtW(target):target+' '+unit)):'set a target';
     return '<div style="margin-bottom:16px;">'+
       '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">'+
         '<div style="font-size:13px;font-weight:800;">'+label+'</div>'+
-        '<div style="font-size:11px;color:var(--muted);font-weight:700;">'+currentStr+' / '+targetStr+'</div>'+
+        '<div style="font-size:11px;color:var(--muted);font-weight:700;">'+currentStr+(target>0||!lowerBetter||progressTab!=='runs' ? ' / '+targetStr : '')+'</div>'+
       '</div>'+
       '<div style="background:var(--card2);border-radius:4px;height:7px;overflow:hidden;">'+
         '<div style="height:7px;border-radius:4px;background:'+color+';width:'+pct+'%;transition:width .4s;"></div>'+
@@ -17418,7 +17462,7 @@ function renderProgress() {
   var avgPaceSec = totDist>0 ? Math.round(totSec/totDist) : 0;
   // (hoisted above the goal cards: the pace bar read avgPaceSec before its
   // declaration and never rendered)
-  var run5kGoalSec=get5kGoal()||40*60;
+  var run5kGoalSec=get5kGoal();   // 0: none set
   var benchGoal=getBenchGoal(), squatGoal=getSquatGoal();
   var goalInpStyle='width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:13px;font-weight:700;font-family:inherit;text-align:center;';
   function goalRow(label,current,target,unit,lowerBetter,setFn){
@@ -17434,7 +17478,7 @@ function renderProgress() {
   // Lift-mode goals: bench, squat, plus a 5k goal (always settable).
   var run5kGoalInp='<div style="display:flex;align-items:center;gap:6px;margin-top:-8px;margin-bottom:14px;">'+
     '<span style="font-size:11px;color:var(--muted);font-weight:600;">Target:</span>'+
-    '<input type="number" aria-label="5k goal time, minutes" value="'+(run5kGoalSec/60||40)+'" min="1" step="0.5" style="'+goalInpStyle+'"'+
+    '<input type="number" aria-label="5k goal time, minutes" value="'+(run5kGoalSec/60||'')+'" min="1" step="0.5" style="'+goalInpStyle+'"'+
       ' onchange="set5kGoal(parseFloat(this.value)*60||0);render();" />'+
     '<span style="font-size:11px;color:var(--muted);">min</span>'+
   '</div>';
@@ -17510,10 +17554,11 @@ function renderProgress() {
     sessions.forEach(function(s){ if(s.date) trained[s.date]=1; });
     runs.forEach(function(r){ if(r.date) trained[r.date]=1; });
     getSportLogs().forEach(function(l){ if(l.date) trained[l.date]=1; });
-    var plan=getWeekPlan();
+    // No programme plans nothing: every day is open and there is no "of" (it counted against a stock week of five).
+    var hasPlan=hasCustomRoutine(), plan=hasPlan ? getWeekPlan() : [{},{},{},{},{},{},{}];
     // An empty lift day asks for nothing (as Today's count): planned with it, the row never met.
     var off=function(p){ return !p || p.isRest || (p.isLift && _liftDayEmpty(p.type)); };
-    var planned=plan.filter(function(p){return !off(p);}).length;
+    var planned=hasPlan ? plan.filter(function(p){return !off(p);}).length : 0;
     var m=new Date(mon+'T00:00:00');
     var done=0, dots='';
     for(var i=0;i<7;i++){
@@ -17531,7 +17576,7 @@ function renderProgress() {
     return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">'+
       '<span class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);">THIS WEEK</span>'+
       '<div style="display:flex;align-items:center;gap:5px;">'+dots+
-        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:'+(met?'var(--green)':'var(--muted)')+';margin-left:4px;">'+done+' / '+planned+' DAYS</span>'+
+        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:'+(met?'var(--green)':'var(--muted)')+';margin-left:4px;">'+(hasPlan ? done+' / '+planned+' DAYS' : done+(done===1?' DAY':' DAYS'))+'</span>'+
       '</div>'+
     '</div>';
   }
@@ -17549,9 +17594,10 @@ function renderProgress() {
     '<div><div class="kt-statband-val">'+dayStreak+'<span class="u">'+(dayStreak===1?'day':'days')+'</span></div><div class="kt-statband-lbl">Streak</div></div>'+
     '</div>'+_weekDotsRow();
 
+  var kmLbl=_runKmWords(weekKm);
   var runStats = '<div class="kt-statband">'+
     '<div><div class="kt-statband-val">'+runs.length+'</div><div class="kt-statband-lbl">Runs</div></div>'+
-    '<div><div class="kt-statband-val">'+dDisp(totalKm)+'<span class="u">'+_uD()+'</span></div><div class="kt-statband-lbl">'+(weekKm>0?dDisp(weekKm)+' '+_uD()+' this wk':'all-time')+'</div></div>'+
+    '<div><div class="kt-statband-val">'+dDisp(totalKm)+'<span class="u">'+_uD()+'</span></div><div class="kt-statband-lbl">'+kmLbl[0]+(kmLbl[1]?' · <span style="display:inline-block;">'+kmLbl[1]+'</span>':'')+'</div></div>'+
     '<div><div class="kt-statband-val">'+(avgPaceSec>0?fmtPace(avgPaceSec,{bare:true}):'—')+(avgPaceSec>0?'<span class="u">/'+_uD()+'</span>':'')+'</div><div class="kt-statband-lbl">Avg pace</div></div>'+
     '</div>'+_weekDotsRow();
 
@@ -17587,20 +17633,7 @@ function renderProgress() {
       '</div></div>'+svgChart(_paceSeries(runData),'var(--accent)',runGoalSec?(_uD()==='mi'?Math.round(runGoalSec*KM_PER_MI):runGoalSec):runGoalSec)+'</div>'
     :'';
 
-  // Weekly distance trend — group runs by ISO calendar week (Mon-based).
-  var _weekBuckets={};
-  runs.forEach(function(r){
-    var dist=parseFloat(r.distance||r.dist||0);
-    if(!dist||!r.date) return;
-    var rd=new Date(r.date+'T00:00:00');
-    var dow=(rd.getDay()+6)%7; // 0=Mon
-    var mon=new Date(rd); mon.setDate(rd.getDate()-dow);
-    var wkey=_ymdLocal(mon);
-    _weekBuckets[wkey]=(_weekBuckets[wkey]||0)+dist;
-  });
-  var weeklyDistData=Object.keys(_weekBuckets).sort().slice(-10).map(function(wk){
-    return {date:wk,val:Math.round(_weekBuckets[wk]*10)/10};
-  });
+  var weeklyDistData=_runWeeks();
   var weeklyDistChart=weeklyDistData.length>=2
     ?'<div class="chart-card"><div class="chart-head"><div>'+
         '<div class="chart-lbl">Weekly distance · '+_uD()+'</div>'+
@@ -17643,9 +17676,9 @@ function renderProgress() {
   var avSeed = firstNameP || '?';
   var avInitial = _initialOf(avSeed);
   var progressHeader = '<div class="kt-meta-row">'+
-    '<div class="kt-meta-label">PROGRESS · WEEK '+
-      String(currentWeek).padStart(2,'0')+' / '+totalWksP+
-      (wd2 && wd2.bName ? ' · '+_esc(String(wd2.bName).toUpperCase()) : '')+
+    '<div class="kt-meta-label">PROGRESS'+
+      (crP ? ' · WEEK '+String(currentWeek).padStart(2,'0')+' / '+totalWksP+
+        (wd2 && wd2.bName ? ' · '+_esc(String(wd2.bName).toUpperCase()) : '') : '')+
     '</div>'+
     '<div class="kt-meta-ava">'+avInitial+'</div>'+
     '</div>';
@@ -17894,7 +17927,7 @@ function renderProgress() {
       detailCharts = '<div class="chart-card" style="text-align:center;padding:28px 20px;">'+
         '<div style="font-size:22px;margin-bottom:8px;">🏓 🚴 🏊</div>'+
         '<div style="font-size:14px;font-weight:700;margin-bottom:4px;">No activities yet</div>'+
-        '<div style="font-size:12px;color:var(--muted);line-height:1.5;">Log rides, WODs, or matches from the + tab —<br>your mix and trends build here.</div>'+
+        '<div style="font-size:12px;color:var(--muted);line-height:1.5;">Log rides, WODs, or matches with + on the Log tab —<br>your mix and trends build here.</div>'+
       '</div>';
     }
     liftOnly = '';
@@ -17923,7 +17956,7 @@ function renderProgress() {
 
   // Slim programme-week stepper — utility, so it lives down by the calendar
   // instead of eating a stat slot at the top.
-  var weekAdjustRow = '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;'+
+  var weekAdjustRow = !crP ? '' : '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;'+
     'background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px 16px;margin-bottom:12px;">'+
     '<div style="min-width:0;">'+
       '<div style="font-size:13px;font-weight:700;">Programme week</div>'+
@@ -18053,6 +18086,14 @@ function _calLastMonth(){
     break;
   }
   return L;
+}
+// A new month has begun with the app open: the card moves on with it when it stood on the month that was, never from
+// one the owner paged to. An open day keeps its month behind it until it is closed.
+function _calFollowMonth(){
+  var now=new Date(), y=now.getFullYear(), m=now.getMonth();
+  if(y===_calSeen.y && m===_calSeen.m) return;
+  if(calYear===_calSeen.y && calMonth===_calSeen.m){ if(calSelectedDate) return; calYear=y; calMonth=m; }
+  _calSeen={y:y, m:m};
 }
 function calNav(delta){
   var m=calMonth+delta, y=calYear, L=_calLastMonth();
@@ -18222,7 +18263,7 @@ function _calDayHTML(d){
       (x.note && x.note!=='From Apple Watch'?'<div class="kt-cd-note">'+_esc(x.note)+'</div>':'')+
       '<div class="kt-cd-acts">'+
         '<button type="button" class="kt-cd-btn primary" onclick="shareSessionCard('+x.id+')">Share card</button>'+
-        '<button type="button" class="kt-cd-btn" onclick="openSessionEditor('+x.id+')">Edit sets</button>'+
+        (_hasSetsToEdit(x)?'<button type="button" class="kt-cd-btn" onclick="openSessionEditor('+x.id+')">Edit sets</button>':'')+
         _cdDate(x.date, 'moveSession('+x.id+',this.value,this.defaultValue)')+
         '<button type="button" class="kt-cd-btn danger" onclick="deleteSession('+x.id+')">Delete</button>'+
       '</div></div>';
@@ -18277,6 +18318,7 @@ function _calBlockBg(k){
 // volume, distance and PRs, and the poster to share. COMPARE turns the space under
 // the legend into its pick list, as before.
 function renderCalendar(sessions,runs,sports){
+  _calFollowMonth();
   var cmpOk=_cmpAvailable(); if(!cmpOk && cmpOn) _cmpExit();
   if(cmpOn && _cmpOkCount(cmpKind,2)<2){ cmpKind=_cmpKindFor(cmpKind==='run'?'runs':'lifts'); cmpPicks=[]; }
   if(cmpOn) _cmpPrune();

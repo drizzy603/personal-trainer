@@ -80,7 +80,7 @@ run('day zero: Today and Progress promise, never fake', async () => {
       switchTab('progress');
       const progTxt = document.getElementById('screen').textContent;
       const progHonest = progTxt.indexOf('Nothing yet.') > -1
-        && progTxt.indexOf('AFTER WEEK 1') > -1;
+        && progTxt.indexOf('AFTER 3 SESSIONS OF A LIFT') > -1;
       // With a plan, day-zero Progress earns no CTA.
       const noCta = progTxt.indexOf('Build a plan') === -1;
       // Once a session exists the contract retires.
