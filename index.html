@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-82"/>
+<meta name="build" content="20261223-83"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5133,36 +5133,40 @@ function exportData(done) {
 // itself, where that is on (_backupToICloud). Once there's meaningful data, no
 // copy there in the last week and no export (or snooze) in the last 30 days, a
 // slim strip on Progress says which copy is missing and offers a one-tap backup.
-// Later, Export and a copy that lands answer the reminder where it stands, its buttons gone, until the next paint: taken
-// away at once, it let the programme's week buttons come up under the finger, and the second tap of two moved the week.
+// Later, Export and a copy that lands answer the reminder where it stands: its buttons go, its height stays, and it goes
+// once the owner has left Progress. Taken away at once, or at the next paint, it let the programme's week buttons come up
+// under the finger: the second tap of two on Later moved the week, the second of two on + missed.
+var _backupSaid=null;   // {t, h}: the answer, and the height the reminder had
 function _backupSays(t){
   var s=document.getElementById('kt-backup-strip'); if(!s) return false;
   var had=s.contains(document.activeElement);
-  s.firstChild.lastChild.textContent=t; s.lastChild.style.visibility='hidden';
+  _backupSaid={t:t, h:_backupSaid?_backupSaid.h:s.offsetHeight};
+  s.style.minHeight=_backupSaid.h+'px'; s.firstChild.lastChild.textContent=t; s.lastChild.style.visibility='hidden';
   if(had){ s.tabIndex=-1; s.focus({preventScroll:true}); }
   return true;
 }
 function snoozeBackupNudge(){ if(lsSet('kt_backup_snooze', Date.now())) _backupSays('No reminder for 30 days.'); }
-function renderBackupNudge(){
+function _backupLine(){   // what the reminder says; '' = nothing to remind of
   var total = getSessions().length + getRuns().length + getSportLogs().length;
   if(total < 10) return '';
   var THIRTY = 30*86400000;
   var last = lsGet('kt_last_export') || 0;
   var snooze = lsGet('kt_backup_snooze') || 0;
   if(Date.now()-last < THIRTY || Date.now()-snooze < THIRTY) return '';
-  var said;
-  if(isNativeIOS()){
-    var cloud = localStorage.getItem('kt_icloud_backup') || '';   // the day of the last copy (a raw date)
-    if(cloud && cloud > addDays(todayISO(), -8)) return '';
-    said = cloud ? 'No copy in iCloud Drive since '+fmtDate(cloud)+'.' : total+' logs, no copy in iCloud Drive from this phone.';
-  } else said = last ? 'Last backup '+fmtDate(_ymdLocal(new Date(last)))+'.' : total+' logs live only on this device.';
+  if(!isNativeIOS()) return last ? 'Last backup '+fmtDate(_ymdLocal(new Date(last)))+'.' : total+' logs live only on this device.';
+  var cloud = localStorage.getItem('kt_icloud_backup') || '';   // the day of the last copy (a raw date)
+  if(cloud && cloud > addDays(todayISO(), -8)) return '';
+  return cloud ? 'No copy in iCloud Drive since '+fmtDate(cloud)+'.' : total+' logs, no copy in iCloud Drive from this phone.';
+}
+function renderBackupNudge(){
+  var said=_backupSaid?_backupSaid.t:_backupLine(); if(!said) return '';
   var btn='padding:9px 14px;border-radius:12px;border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;';
-  return '<div id="kt-backup-strip" style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px;">'+
+  return '<div id="kt-backup-strip" style="'+(_backupSaid?'min-height:'+_backupSaid.h+'px;':'')+'display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px;">'+
     '<div style="min-width:0;">'+
       '<div style="font-size:13px;font-weight:600;">Backup</div>'+
       '<div style="font-size:12px;color:var(--muted);line-height:1.45;margin-top:2px;">'+said+'</div>'+
     '</div>'+
-    '<div style="display:flex;gap:8px;">'+
+    '<div style="display:flex;gap:8px;'+(_backupSaid?'visibility:hidden;':'')+'">'+
       '<button onclick="snoozeBackupNudge()" style="'+btn+'background:var(--card2);color:var(--lite);">Later</button>'+
       '<button onclick="exportData()" style="'+btn+'background:var(--accent);color:var(--on-accent);">Export</button>'+
     '</div>'+
@@ -6671,6 +6675,7 @@ function render() {
   // preserve scroll position so the user doesn't snap to the top mid-task.
   var route = currentTab + (currentTab==='log' ? '/'+logSubTab : '') + (currentTab==='coach' ? '/'+coachView : '');
   var routeChanged = route !== _lastRenderedRoute;
+  if(routeChanged) _backupSaid=null;
   var prevScroll = screen.scrollTop;
   if (currentTab==='log')        screen.innerHTML = renderLog();
   else if (currentTab==='progress')  screen.innerHTML = renderProgress();
@@ -12383,21 +12388,24 @@ function _snap25(w){
   if(!(w>0)) return w;
   return Math.round(Math.round(w/2.5)*2.5*10)/10;
 }
-// Deterministic progression hint — works offline, no API key. If the last
-// logged session of this exercise hit the target reps on every set at
-// RPE ≤ 7, the weight was too easy: suggest a small bump (+5 bar / +2.5
-// other). Returns null when there's nothing to say.
+// Deterministic progression hint — works offline, no API key. If every set of
+// the last logged session of this exercise hit the reps today asks of that set
+// (a set past today's last: the last one's) at RPE ≤ 7, the weight was too easy:
+// suggest a small bump on the first set's load, the one the card stands at
+// (+5 bar / +2.5 other). Returns null when there's nothing to say.
 function _overloadSuggestion(ex){
   var last=getLastSessionData(ex.name); if(!last) return null;
-  var lastW=parseFloat(last.weight)||0; if(!(lastW>0)) return null;
   var rpe=parseInt(last.rpe); if(!(rpe>0) || rpe>7) return null;
-  var targetLow=parseInt(String(Array.isArray(ex.reps)?ex.reps[0]:ex.reps).match(/\d+/)||0);
-  if(!(targetLow>0)) return null;
+  var target=(Array.isArray(ex.reps)?ex.reps:[ex.reps]).map(function(x){ return parseInt(String(x).match(/\d+/)||0)||0; });   // 0: Max
+  if(!(target[0]>0)) return null;
   var reps=(Array.isArray(last.reps)?last.reps:[last.reps]).map(function(x){return parseInt(x)||0;});
-  if(!reps.length || Math.min.apply(null,reps)<targetLow) return null;
+  if(!reps.length || reps.some(function(r,i){ return r<target[Math.min(i,target.length-1)]; })) return null;
+  var loads=Array.isArray(last.weightLog) && last.weightLog.length===reps.length ? last.weightLog.map(function(x){ return parseFloat(x)||0; }) : null;
+  var lastW=loads?loads[0]:parseFloat(last.weight)||0; if(!(lastW>0)) return null;
+  var varied=loads && loads.some(function(x){ return x!==loads[0]; });
   // In the unit on screen, on its plates: kg users were offered "TRY 102 KG" (+5 lb).
   var inc=_isBarbellLift(ex.name)?_plateBarDisp():_plateStepDisp();
-  return {to:_coachLoadIn(wDisp(lastW)+inc), from:lastW, reps:Math.min.apply(null,reps), rpe:rpe};
+  return {to:_coachLoadIn(wDisp(lastW)+inc), from:lastW, reps:varied?reps[0]:Math.min.apply(null,reps), rpe:rpe};
 }
 function runnerApplySuggestion(w){
   var ex=_runnerEx(); if(!ex) return;
@@ -29460,7 +29468,7 @@ _bootDone();
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Plate math</div><div class="ed-row-sub">Barbell lifts show per-side plates under the weight, updating as you change it. For 190 lb:</div><div class="ed-row-sub mono" style="margin-top:5px;">45 + 25 + 2.5 / SIDE</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub">Hit today's reps in every set last time, at about RPE 7 or less? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Rest timer</div><div class="ed-row-sub">Starts itself after a set while that lift has sets left; in a superset, after the second lift. Trim or extend it without leaving the card.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">When a set is your heaviest yet on that lift, the card marks it. The summary names it again when you finish.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">When a set is heavier than your best so far on that lift, the card marks it. The summary names it again when you finish.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. It starts at the planned effort, then stays where you last tapped it for that lift.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Nothing is stuck</div><div class="ed-row-sub">Every logged set can be undone for six seconds, a finished exercise takes one more set, and a correction typed during rest survives the clock.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Change the session as you go</div><div class="ed-row-sub">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
