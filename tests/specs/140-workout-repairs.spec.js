@@ -749,6 +749,23 @@ serial('41: a long name never pushes the next load off the resting card', () => 
   eq([m.text, m.load], ['UP NEXT \u00b7 Bulgarian Split Squat With Dumbbells \u00b7 SET 2', '50 lb \u00d7 10'], 'what it says');
   assert(m.under < 0 && m.high < 24 && m.out < 0, 'on one line, all of it inside the card: ' + J(m));
 }));
+// How a text reads on its card: the contrast after every opacity over it, and its face.
+const reads = (p, sel) => p.$eval(sel, (e) => {
+  const c = e.closest('.kt-r-card'), g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = (v) => { g.clearRect(0, 0, 1, 1); g.fillStyle = v; g.fillRect(0, 0, 1, 1); return Array.from(g.getImageData(0, 0, 1, 1).data); };
+  const bg = rgb(getComputedStyle(c).backgroundColor), ink = rgb(getComputedStyle(e).color);
+  let a = ink[3] / 255; for (let x = e; x !== c; x = x.parentElement) a *= parseFloat(getComputedStyle(x).opacity);
+  const lum = (v) => v.map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))).reduce((t, x, i) => t + x * [0.2126, 0.7152, 0.0722][i], 0);
+  const l = [lum(bg.slice(0, 3)), lum([0, 1, 2].map((i) => ink[i] * a + bg[i] * (1 - a)))].sort((x, y) => y - x);
+  return { contrast: Math.round((l[0] + 0.05) / (l[1] + 0.05) * 10) / 10, solid: bg[3] === 255, face: getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, ''), weight: getComputedStyle(e).fontWeight };
+});
+for (const [theme, face, weight] of [['heavyweight', 'Archivo', '700'], ['dark', 'JetBrains Mono', '400']]) serial('41: the line of the rest that says what comes next can be read, alone and in a superset: ' + theme, () => using({ page: SMALL(430, 932), seed: plan([lift('Bench Press', 2, 8, 185, { ss: true }), INCLINE(), lift('Face Pull', 2, 12, 30)], { seed: { kt_theme: theme } }) }, async (app, p) => {
+  const L = '#runner-root .kt-r-card[onclick] .kt-rest-next .lbl', bad = [];
+  const look = async (want) => { const text = await app.raw(L), r = await reads(p, L); if (text !== want || !r.solid || r.contrast < 4.5 || r.face !== face || r.weight !== weight) bad.push(text + ': ' + J(r)); };
+  await app.start(); await app.log(2); await look('UP NEXT \u00b7 Bench Press \u00b7 SET 2');
+  await app.skipRest(); await app.pill(3); await app.log(1); await look('UP NEXT \u00b7 SET 2');
+  assert(!bad.length, bad.join('\n        '));
+}));
 serial('42: a change to a lift the programme does not have that day says so', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app) => {
   await app.start(); await app.edit(); await app.pick('Dips'); await app.type(app.ew, '50'); await app.save(); const was = J(await app.get('kt_routine'));
   await app.edit(); await app.programme(); await app.type(app.ew, '60'); await app.save();
