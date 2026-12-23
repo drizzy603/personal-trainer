@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-20"/>
+<meta name="build" content="20261223-21"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13849,6 +13849,22 @@ function _roundTest(cr){
     return !(d===day && t>0 && t<at);
   };
 }
+// The heaviest load logged for a lift in this round, on any day and under any set variant of its name; 0 when it was
+// done with nothing added, null when this round holds no set of it.
+function _roundBest(name){
+  var cr=getCustomRoutine(), base=_liftBaseName(name), best=null;
+  if(!cr || !base) return null;
+  var inRound=_roundTest(cr);
+  getSessions().forEach(function(s){
+    if(!s || !inRound(s.date, _cmpT(s))) return;
+    (s.exercises||[]).forEach(function(ex){
+      if(!ex || _liftBaseName(ex.name)!==base) return;
+      var t=_prTop(ex);
+      if(t || _exPairs(ex).some(function(p){ return p[0]>0; })) best=Math.max(best||0, t?t.w:0);
+    });
+  });
+  return best;
+}
 // A round set to follow the programme (on its last week or after it ended: afterEnd) starts
 // the Monday after the final week as the programme stands, never before the date it was set
 // for: weeks the coach adds, or a week stepped back, are trained first instead of skipped.
@@ -17691,8 +17707,7 @@ function renderProgress() {
     if (curArr)   { for (var li=0;li<curArr.length;li++){if(curArr[li].isMain){curMain=curArr[li];break;}}   }
     if (!startMain && !curMain) return;
     var nameEx = curMain || startMain;
-    // An owner's edit to the plan is not progress: an edited row counts at what the coach planned
-    // (lifting it still counts, through the logged-weight boost below).
+    // An owner's edit to the plan is not progress: an edited row counts at what the coach planned.
     var curW   = curMain ? (parseFloat((curMain.rec && curMain.rec.weight!=null) ? curMain.rec.weight : curMain.weight)||0) : (parseFloat(startMain.weight)||0);
     // A gain is only a gain against the SAME lift at the block start. With no
     // main lift there, startW was 0 and a 230 lb bench read as "+230 lb"; with
@@ -17700,20 +17715,11 @@ function renderProgress() {
     var sameLift = !!(startMain && curMain && _liftBaseName(startMain.name)===_liftBaseName(curMain.name));
     var _noBaseline = !!curMain && !sameLift;
     var startW = sameLift ? (parseFloat(startMain.weight)||0) : curW;
-    var baseName = _liftBaseName(nameEx && nameEx.name);
-    // Best logged weight for the same lift, whatever day it was logged on and
-    // whichever set variant it was named after. Matching on the session TYPE
-    // (as this did) loses the lift entirely once a day combines two splits.
-    if(baseName){
-      sessions.forEach(function(s) {
-        (s.exercises||[]).forEach(function(ex) {
-          if(_liftBaseName(ex.name) !== baseName) return;
-          var w=parseFloat(ex.weight)||0; if(w>curW) curW=w;
-        });
-      });
-    }
-    if(_noBaseline) startW = curW;              // after the logged-weight boost: claim nothing
-    var delta = curW - startW;
+    // "now" is what was lifted in this round, not the plan and not an earlier round's best; until
+    // the round holds a log of the lift there is no gain to name.
+    var best = _roundBest(nameEx && nameEx.name);
+    if(best!=null){ curW = best; if(_noBaseline) startW = curW; }   // no baseline: claim nothing
+    var delta = best!=null ? curW - startW : 0;
     var maxExpectedGain = 30; // lb per block for display purposes
     // Drive the bar off the gain, not off the starting load: a lift that began
     // at bodyweight and now carries plates still earned its fill.
@@ -17723,7 +17729,8 @@ function renderProgress() {
     // guarded the START, so a slot the current week leaves without a main lift
     // fell through to fmtW(0) and printed "0 lb now".
     var startLbl = _loadLabel(((sameLift?startMain:nameEx)||{}).name, startW, true);
-    var wLabel   = _loadLabel((nameEx||{}).name, curW, true);
+    // Nothing logged reads "your load", not the planned one; BW only where the plan adds nothing either.
+    var wLabel   = _loadLabel(best!=null || !(startW>0) ? (nameEx||{}).name : '', best!=null ? curW : 0, true);
     liftRows += '<div class="lift-row">'+
       '<div class="lift-head">'+
         '<span class="lift-name">'+_esc(_mainLiftLabel(nameEx, lift.fallback))+'</span>'+
