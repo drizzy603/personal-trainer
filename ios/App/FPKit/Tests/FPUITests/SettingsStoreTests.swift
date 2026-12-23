@@ -634,37 +634,37 @@ final class SettingsStoreTests: XCTestCase {
             defer { if let p = s.place { s.placed(p) } }
             return s.place
         }
+        /// The page comes to rest and nothing touches it for a moment.
+        func rests(_ page: String, _ y: CGFloat) -> SettingsStore.Place? {
+            s.rested(page, at: y)
+            XCTAssertNil(s.place, "never within the scroll view's own update")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            return asked()
+        }
         func up() {
             s.began("day.mon.name.push")
             _ = asked()
         }
         up()
-        s.rested("day.mon", at: -55.5)
-        XCTAssertNil(asked(), "the keys are not up yet")
+        XCTAssertNil(rests("day.mon", -55.5), "the keys are not up yet")
         s.keysAreUp()
         XCTAssertNotNil(asked())
-        s.rested("schedule", at: 10)
-        XCTAssertNil(asked(), "another page's")
-        s.rested("day.mon", at: 94.5)
-        let again = asked()
+        XCTAssertNil(rests("schedule", 10), "another page's")
+        let again = rests("day.mon", 94.5)
         XCTAssertEqual(again?.at, "day.mon.name")
         XCTAssertEqual(again?.animated, true)
-        s.rested("day.mon", at: 94.5)
-        XCTAssertNil(asked(), "it goes no further")
-        s.rested("day.mon", at: 172.5)
-        XCTAssertNil(asked(), "and that was the end of it")
+        XCTAssertNil(rests("day.mon", 94.5), "it goes no further")
+        XCTAssertNil(rests("day.mon", 172.5), "and that was the end of it")
         s.ended("day.mon.name.push")
 
         up()
         s.keysAreUp()
         _ = asked()
-        s.rested("day.mon", at: 94.5)
-        _ = asked()
-        s.rested("day.mon", at: 120)
-        XCTAssertEqual(asked()?.animated, false, "a second time it goes there at once")
+        _ = rests("day.mon", 94.5)
+        XCTAssertEqual(rests("day.mon", 120)?.animated, false, "a second time it goes there at once")
         s.ended("day.mon.name.push")
 
-        // a finger on the page, before the keys are up or after: it stays where the owner put it
+        // a finger on the page, before the keys are up or after: it stays where the owner puts it
         up()
         s.movedByHand("day.mon")
         s.keysAreUp()
@@ -673,24 +673,27 @@ final class SettingsStoreTests: XCTestCase {
         up()
         s.keysAreUp()
         _ = asked()
+        s.rested("day.mon", at: 17)
         s.movedByHand("day.mon")
-        s.rested("day.mon", at: 94.5)
-        XCTAssertNil(asked())
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertNil(asked(), "a finger that stops a scroll is a rest first")
+        XCTAssertNil(rests("day.mon", 94.5))
         s.ended("day.mon.name.push")
 
-        // the field left, the page left, and long after (VoiceOver scrolls to what it reads)
+        // the field left, and long after (VoiceOver scrolls to what it reads)
         up()
         s.keysAreUp()
         _ = asked()
-        s.ended("day.mon.name.push")
         s.rested("day.mon", at: 94.5)
+        s.ended("day.mon.name.push")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
         XCTAssertNil(asked())
+        XCTAssertNil(rests("day.mon", 120))
         s.raiseSeconds = 0
         up()
         s.keysAreUp()
         _ = asked()
-        s.rested("day.mon", at: 94.5)
-        XCTAssertNil(asked())
+        XCTAssertNil(rests("day.mon", 94.5))
     }
 
     /// Two rows tapped almost at once opened one of the page's sheets on top of the other.

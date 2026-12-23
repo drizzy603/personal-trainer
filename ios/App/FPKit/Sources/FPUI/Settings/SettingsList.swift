@@ -277,7 +277,8 @@ private struct SettingsScroll: ViewModifier {
                     gone = now
                 }
                 .onScrollPhaseChange { _, now, context in
-                    if now == .idle { rested(context.geometry.contentOffset.y) } else if now == .interacting { movedByHand() }
+                    if now == .idle { rested(context.geometry.contentOffset.y) }
+                    if now == .tracking || now == .interacting { movedByHand() }
                 }
                 .scrollEdgeEffectHidden(true, for: .top)
                 .overlay {

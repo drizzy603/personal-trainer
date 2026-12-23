@@ -575,16 +575,20 @@ public final class SettingsStore: ObservableObject {
 
     /// The scroll of `page` came to rest at `y`. The text field scrolls the page too as the keys come up (UIKit's own, to
     /// where the field alone stands on them), and the scroll asked for in the same moment can be lost to it: the page is
-    /// asked again, at once the second time, until it rests where it did before.
+    /// asked again, at once the second time, until it rests where it did before. Asked a moment later: this is told from
+    /// within the scroll view's own update, and a finger that stops a scroll reads as a rest first.
     func rested(_ page: String?, at y: CGFloat) {
         guard let r = raised, let until = r.until, page == r.place.page else { return }
         if let last = r.rest, abs(last - y) < 1 { return raised = nil }
         guard ProcessInfo.processInfo.systemUptime < until else { return raised = nil }
         raised?.rest = y
-        raise(animated: r.rest == nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, let now = self.raised, now.place == r.place, now.rest == y else { return }
+            self.raise(animated: r.rest == nil)
+        }
     }
 
-    /// A finger scrolls `page`: it stays where the owner puts it.
+    /// A finger is on `page`: it stays where the owner puts it.
     func movedByHand(_ page: String?) {
         if raised?.place.page == page { raised = nil }
     }
