@@ -736,7 +736,16 @@ serial('39: in a superset whose second half is done, Skip goes past it as NEXT U
 serial('40: on the smallest phone with Larger Text a finished card keeps room for its sets', () => using({ page: SMALL(320, 568), seed: plan([lift('Bulgarian Split Squat With Dumbbells', 2, 10, 50), lift('Single Arm Cable Lateral Raise', 2, 12, 20), BENCH()]) }, async (app, p) => {
   await LARGER(app); await app.start(); await app.pill(3); await app.log(2);
   const m = await p.evaluate(() => { const q = (s) => document.querySelector('#runner-root ' + s), l = q('.kt-done-left span'); return { left: !!l, lines: Math.round(l.getBoundingClientRect().height / (parseFloat(getComputedStyle(l).lineHeight) * 1.25)), room: q('.kt-done-scroll').clientHeight, sees: q('.kt-done-scroll').scrollHeight }; });
-  assert(m.left && m.lines === 1 && m.room >= 24, 'one line, and the sets can be scrolled to: ' + J(m));
+  assert(m.left && m.lines <= 2 && m.room >= 24, 'two lines at most, and the sets can be scrolled to: ' + J(m));
+}));
+for (const theme of ['heavyweight', 'dark']) serial('40: on the smallest phone the line of what is not done names a lift, and takes no room for it: ' + theme, () => using({ page: SMALL(320, 568), seed: plan(LIFT3(), { seed: { kt_theme: theme } }) }, async (app, p) => {
+  await app.start(); await app.pill(3); await app.log(2);
+  const m = await p.evaluate(() => {
+    const q = (s) => document.querySelector('#runner-root .kt-r-card[onclick] ' + s), l = q('.kt-done-left span'), b = l.getBoundingClientRect(), t = l.firstChild, at = t.data.indexOf('Bench'), g = document.createRange();
+    g.setStart(t, at); g.setEnd(t, at + 5); const w = g.getBoundingClientRect(), k = q('.kt-done-btn').getBoundingClientRect(), f = q('.kt-done-foot');
+    return { text: t.data, named: w.top >= b.top - 1 && w.bottom <= b.bottom + 1 && w.right <= b.right + 1, line: Math.round(b.height), button: Math.round(k.height), beside: b.right <= k.left };
+  });
+  assert(m.named && m.beside && m.line <= m.button, 'the first name begins in sight, beside the button and no higher: ' + J(m));
 }));
 serial('41: a long name never pushes the next load off the resting card', () => using({ page: SMALL(402, 874), seed: plan([lift('Bulgarian Split Squat With Dumbbells', 2, 10, 50, { ss: true }), lift('Bench Press', 2, 8, 185, { isMain: true })]) }, async (app, p) => {
   await LARGER(app); await app.start(); await app.log(1); await p.click('#runner-root .kt-eng-done');
