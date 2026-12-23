@@ -213,6 +213,11 @@ serial('L3: a block that opens on a lighter week starts at its first working wee
   await using(base({ week: 6, edit: (r) => light(r, 4), seed: { kt_sessions: newest([push(-1, 162.5, 5)]) } }), {}, async (app) => {
     await app.progress(); eq(await app.block(BP), [BP, '+2.5 lb', '160 lb start', '162.5 lb now'], 'week 6 of a block whose week 5 was light');
   });
+  // a programme that opens on a light week: that week's own load is the start, not a later week's
+  const first = JSON.parse(base({ week: 1, edit: (r) => light(r, 0) }).kt_routine).weeks[0].push[0].weight;
+  await using(base({ week: 1, monday: MON, edit: (r) => light(r, 0), seed: { kt_sessions: newest([push(-1, first, 5, { week: 1 })]) } }), {}, async (app) => {
+    await app.progress(); eq((await app.block(BP)).slice(0, 4), [BP, '', first + ' lb start', first + ' lb now'], 'week 1, itself light');
+  });
 });
 serial('L3: a lighter week shows the working block it ends', async () => {
   const light = (r, w) => { Object.assign(r.weeks[w], { bName: 'DELOAD', block: 9 }); ['push', 'pull', 'legs'].forEach((k) => r.weeks[w][k].forEach((e) => { e.weight = Math.round(e.weight * 0.6 / 5) * 5; })); };

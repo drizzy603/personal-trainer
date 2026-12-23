@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-64"/>
+<meta name="build" content="20261223-65"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17736,12 +17736,11 @@ function renderProgress() {
   // every lift read as a big gain. The rows stay those of the working block it ends.
   if(_isDeloadWk(wd2b)) for(var wb=Math.min(currentWeek, allWeeks.length)-2; wb>=0; wb--){ if(!_isDeloadWk(allWeeks[wb])){ wd2b=allWeeks[wb]; break; } }
   var blockNum = wd2b ? wd2b.block : 1;
-  // The first working week of the block, from the user's routine if any; a block all lighter starts at its first.
+  // The first working week of the block, from the user's routine if any. A programme still in the lighter week it opens
+  // with has only that week to start from.
   var wdStart = null;
   for (var bw = 0; bw < allWeeks.length; bw++) {
-    if (!allWeeks[bw] || allWeeks[bw].block !== blockNum) continue;
-    if (!wdStart) wdStart = allWeeks[bw];
-    if (!_isDeloadWk(allWeeks[bw])) { wdStart = allWeeks[bw]; break; }
+    if (allWeeks[bw] && allWeeks[bw].block === blockNum && (_isDeloadWk(wd2b) || !_isDeloadWk(allWeeks[bw]))) { wdStart = allWeeks[bw]; break; }
   }
 
   // The bar is named after the lift ACTUALLY programmed in the slot. These
