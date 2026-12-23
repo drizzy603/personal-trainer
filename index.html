@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-35"/>
+<meta name="build" content="20261223-36"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17352,16 +17352,17 @@ function renderProgress() {
     }
   });
 
+  // lowerBetter: the 5k, two times in seconds. Runs has no field for its goal, so it asks for none there.
   function goalBar(label,current,target,unit,lowerBetter){
     var pct=target>0?Math.min(100,Math.round((current/target)*100)):0;
     if(lowerBetter&&target>0) pct=current>0?Math.min(100,Math.round((target/current)*100)):0;
     var color=pct>=100?'var(--green)':pct>=70?'var(--accent)':'var(--earned-ink)';
-    var currentStr=current>0?(lowerBetter?fmtPace(current/5,{bare:true}):(unit==='lb'?fmtW(current):current+' '+unit)):'—';
-    var targetStr=target>0?(lowerBetter?fmtPace(target/5):(unit==='lb'?fmtW(target):target+' '+unit)):'set a target';
+    var currentStr=current>0?(lowerBetter?_fmtRunSecs(current):(unit==='lb'?fmtW(current):current+' '+unit)):'—';
+    var targetStr=target>0?(lowerBetter?_fmtRunSecs(target):(unit==='lb'?fmtW(target):target+' '+unit)):'set a target';
     return '<div style="margin-bottom:16px;">'+
       '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">'+
         '<div style="font-size:13px;font-weight:800;">'+label+'</div>'+
-        '<div style="font-size:11px;color:var(--muted);font-weight:700;">'+currentStr+' / '+targetStr+'</div>'+
+        '<div style="font-size:11px;color:var(--muted);font-weight:700;">'+currentStr+(target>0||!lowerBetter||progressTab!=='runs' ? ' / '+targetStr : '')+'</div>'+
       '</div>'+
       '<div style="background:var(--card2);border-radius:4px;height:7px;overflow:hidden;">'+
         '<div style="height:7px;border-radius:4px;background:'+color+';width:'+pct+'%;transition:width .4s;"></div>'+
@@ -17386,7 +17387,7 @@ function renderProgress() {
   var avgPaceSec = totDist>0 ? Math.round(totSec/totDist) : 0;
   // (hoisted above the goal cards: the pace bar read avgPaceSec before its
   // declaration and never rendered)
-  var run5kGoalSec=get5kGoal()||40*60;
+  var run5kGoalSec=get5kGoal();   // 0: none set
   var benchGoal=getBenchGoal(), squatGoal=getSquatGoal();
   var goalInpStyle='width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:13px;font-weight:700;font-family:inherit;text-align:center;';
   function goalRow(label,current,target,unit,lowerBetter,setFn){
@@ -17402,7 +17403,7 @@ function renderProgress() {
   // Lift-mode goals: bench, squat, plus a 5k goal (always settable).
   var run5kGoalInp='<div style="display:flex;align-items:center;gap:6px;margin-top:-8px;margin-bottom:14px;">'+
     '<span style="font-size:11px;color:var(--muted);font-weight:600;">Target:</span>'+
-    '<input type="number" aria-label="5k goal time, minutes" value="'+(run5kGoalSec/60||40)+'" min="1" step="0.5" style="'+goalInpStyle+'"'+
+    '<input type="number" aria-label="5k goal time, minutes" value="'+(run5kGoalSec/60||'')+'" min="1" step="0.5" style="'+goalInpStyle+'"'+
       ' onchange="set5kGoal(parseFloat(this.value)*60||0);render();" />'+
     '<span style="font-size:11px;color:var(--muted);">min</span>'+
   '</div>';

@@ -1,7 +1,8 @@
-// 145: the Progress tab says what is so (rows R1, R2). Each case is a screen the owner can open, read as it stands
+// 145: the Progress tab says what is so (rows R1, R2, R10). Each case is a screen the owner can open, read as it stands
 // there, that said something else than it counts on the page before it (web 20261223-8):
 // - R1: Weekly distance has every week of its span, 0 where none was run, ten at most.
 // - R2: the distance on Runs is called all-time; this week's follows it.
+// - R10: the 5k goal is a time; no goal set, none shown.
 // FP145_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP145_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
 const { boot, assert, run, SEED } = require('../lib/harness');
@@ -116,4 +117,24 @@ serial('R2: the distance of all time says so; this week\'s follows it', () => us
   eq((await app.band())[1], ['13km', 'all-time · 5 km this wk'], 'the middle figure');
   await app.day(TUE); await p.click('#cdBody button:text-is("Delete")');
   eq((await app.band())[1], ['8km', 'all-time'], 'with no run this week');
+}));
+
+// ── R10. The 5k goal ─────────────────────────────────────────────────────────
+serial('R10: the 5k goal is a time, and shows none that was not set', () => using({ seed: plan({ seed: store({ kt_runs: [jog(TUE, 5, '26:00'), jog(MON, 5, '30:00')], kt_5k_goal: 'null' }) }) }, async (app, p) => {
+  await app.tab('progress');
+  eq(await app.goal('5k Time'), ['26:00 / set a target', '', ''], 'no goal: as Bench Press');
+  await app.seg('Runs'); eq((await app.goal('5k Time')).slice(0, 2), ['26:00', ''], 'on Runs, which has no field for it');
+  await app.seg('Lifts');
+  await p.fill('input[aria-label="5k goal time, minutes"]', '24.5'); await p.press('input[aria-label="5k goal time, minutes"]', 'Enter');
+  eq([await app.goal('5k Time'), await app.get('kt_5k_goal')], [['26:00 / 24:30', '94%', '24.5'], 1470], 'a goal typed');
+  await app.seg('Runs'); eq((await app.goal('5k Time')).slice(0, 2), ['26:00 / 24:30', '94%'], 'on Runs');
+  await app.seg('Lifts');
+  await p.fill('input[aria-label="5k goal time, minutes"]', '27'); await p.press('input[aria-label="5k goal time, minutes"]', 'Enter');
+  eq(await app.goal('5k Time'), ['26:00 / 27:00', '✓ Goal reached', '27'], 'reached');
+  await p.fill('input[aria-label="5k goal time, minutes"]', ''); await p.press('input[aria-label="5k goal time, minutes"]', 'Enter');
+  eq([await app.goal('5k Time'), await app.get('kt_5k_goal')], [['26:00 / set a target', '', ''], null], 'emptied');
+}));
+serial('R10: the same time in miles, and over an hour', () => using({ seed: plan({ seed: store({ kt_unit_d: 'mi', kt_5k_goal: 3660, kt_runs: [jog(TUE, 5, '1:02:00')] }) }) }, async (app) => {
+  await app.tab('progress');
+  eq(await app.goal('5k Time'), ['1:02:00 / 1:01:00', '98%', '61'], 'a slow 5k');
 }));
