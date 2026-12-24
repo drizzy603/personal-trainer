@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-16"/>
+<meta name="build" content="20261224-17"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -23602,7 +23602,7 @@ function _setCopyPage(){
   var st=_fpStore.st, P=_fpStorePlug(), h=st && st.store && st.store.lastHello;
   var secs=[_setSect('copy.now', '', [_setLine('copy.state', 'info', _fpStoreLine(st), {sub:h ? _fpStoreLast(h) : ''}), _setNote('copy.note', _FP_COPY_ABOUT)])];
   if(!st) return _setPageOf('copy', 'Native copy', secs);
-  var on=_setOn('copy.switch', st.deviceSwitchOn!==false), K=_fpStoreKept(st), rows=[], had={};
+  var on=_setOn('copy.switch', st.deviceSwitchOn!==false), K=_fpStoreKept(st, _setIsOpen('copy')), rows=[], had={};
   var kept=function(id, title, sub, act){
     if(had[id]) return; had[id]=1;
     rows.push(act ? _setLine(id, 'action', title, {sub:sub, value:act, tone:act==='Remove' ? 'red' : 'accent'}) : _setLine(id, 'info', title, {sub:sub}));
@@ -25268,7 +25268,7 @@ function _fpStoreStat(label, value, note){
   '</div>';
 }
 function _fpStoreEyebrow(t){ return '<div class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);padding:16px 20px 8px;">'+t+'</div>'; }
-function _fpMs(v){ v=Number(v); return (v>=0 && isFinite(v)) ? (v<10 ? Math.round(v*10)/10 : Math.round(v))+' ms' : '\u2014'; }
+function _fpMs(v){ v=v==null ? NaN : Number(v); return (v>=0 && isFinite(v)) ? (v<10 ? Math.round(v*10)/10 : Math.round(v))+' ms' : '\u2014'; }
 // Its sheet and its native page say these alike. The figures: [group, heading, [[name, words, figures, note], ...]], ...
 function _fpStoreStats(st){
   var s=st.store||null, c=(s && s.counts && s.counts.counts) || {}, cn=st.counters||{}, doc=st.document||{};
@@ -25296,7 +25296,8 @@ function _fpStoreStats(st){
 // copy kept as "no value" (the key did not exist then) goes back as a removal, and says so; a log kept as none has
 // nothing to put back. line and left: what is said in the list's place and after it.
 var _FP_KEPT_WAIT='Reading what the copy kept\u2026', _FP_STAGED='A Put back is waiting for the next start.';
-function _fpStoreKept(st){
+// open: is the place that lists the values open? Worded for a closed page, up to forty of them cost every model of Settings four times its own time.
+function _fpStoreKept(st, open){
   var s=st.store||null, w=(s && s.wipeOffer && s.wipeOffer.snap) ? s.wipeOffer : null, can=!!(s && s.state==='ready' && st.deviceSwitchOn!==false);
   var all=_fpStore.rows, mine=all && all.filter(function(r){ return r && !_fpBookkeeping(r.key); }), books=all ? all.length-mine.length : 0;
   return {can:can, staged:!!(s && s.putBackStaged),
@@ -25305,7 +25306,7 @@ function _fpStoreKept(st){
       var when=_fpStoreWhen(g.at);
       return {boot:Math.floor(Number(g.boot))||0, what:(g.why==='wiped' ? 'Everything the wipe took' : 'Everything this start lost')+' ('+g.items.length+')', sub:_fpItemNames(g.items)+(when ? ' \u00b7 '+when : '')};
     }),
-    rows:mine && mine.slice(0, 40).map(function(r){
+    rows:open && mine && mine.slice(0, 40).map(function(r){
       var none=r.units==null;
       return {id:Math.floor(Number(r.id))||0, name:_fpKeyName(r.key), sub:_fpConflictWhy(r), act:can && !(none && FP_LOG_KEYS[r.key]) ? (none ? 'Remove' : 'Put back') : ''};
     }),
@@ -25322,7 +25323,7 @@ var _FP_COPY_ABOUT='A native copy of your data, kept on this iPhone beside the a
 function _fpStoreSheetHTML(){
   var st=_fpStore.st;
   if(!st) return '<div style="padding:4px 20px 20px;font-size:13px;color:var(--muted);">Checking the native copy\u2026</div>';
-  var h=st.store && st.store.lastHello, P=_fpStorePlug(), K=_fpStoreKept(st);
+  var h=st.store && st.store.lastHello, P=_fpStorePlug(), K=_fpStoreKept(st, true);
   var btn='flex-shrink:0;min-height:40px;padding:8px 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--accent);font-size:13px;font-weight:800;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;';
   var out='<div style="margin:0 20px 6px;padding:14px 16px;border-radius:14px;background:var(--card2);border:1px solid var(--border);">'+
     '<div class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin-bottom:6px;">NATIVE COPY</div>'+
@@ -25459,7 +25460,7 @@ function _fpStoreTestQuit(){
   }
   // The quit lands inside WebKit's lost-write window and build 60 repairs nothing by itself: the save can stay missing
   // until it is put back, and a Resume or a new log first would rewrite what Put back brings back.
-  _ktConfirm({title:'Quit after the next save?', body:'The app quits the moment your next change is saved: a set, a workout, a run, a weigh-in. This iPhone may lose that save, so when you open the app again, come straight back here before you resume or log anything: Storage says whether it kept the save, and puts it back if not.',
+  _ktConfirm({title:'Quit after the next save?', body:'The app quits the moment your next change is saved: a set, a workout, a run, a weigh-in. This iPhone may lose that save, so when you open the app again, come straight back here before you resume or log anything: this page says whether the save was kept, and puts it back if not.',
     confirmLabel:'Arm the test', confirmStyle:'var(--accent)', onConfirm:function(){
       try{ return Promise.resolve(P.testKill({arm:true, keys:FP_QUIT_KEYS.slice()})).then(function(r){
         if(r && r.armed) showToast('Armed \u00b7 the app quits after your next save'); else showToast('Couldn\u2019t arm it \u2014 the native copy is off', 'err');

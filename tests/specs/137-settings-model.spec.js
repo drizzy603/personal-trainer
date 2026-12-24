@@ -590,11 +590,12 @@ serial('Native Coach, its acts: Try again resets both pieces, typing replies one
   });
 });
 
-// The native copy's page while the copy's status is st and the kept values rows (null: not read yet), open or not.
-const copyAs = (app, st, rows, open) => ev(app, (a) => {
-  const was = [_fpStore.st, _fpStore.rows, _setPath]; _fpStore.st = a.st; _fpStore.rows = a.rows; _setPath = a.open ? ['copy'] : [];
-  try { return JSON.parse(_nativeJSON(_settingsModel(1))).pages.find((p) => p.id === 'copy').sections; } finally { _fpStore.st = was[0]; _fpStore.rows = was[1]; _setPath = was[2]; }
-}, { st, rows: rows === undefined ? null : rows, open: open !== false });
+// The native copy's page while the copy's status is st and the kept values rows (null: not read yet), open or not; bare: no
+// facade in this document, so nothing of its own to count.
+const copyAs = (app, st, rows, open, bare) => ev(app, (a) => {
+  const was = [_fpStore.st, _fpStore.rows, _setPath, window.__ktStoreState]; if (a.bare) window.__ktStoreState = null; _fpStore.st = a.st; _fpStore.rows = a.rows; _setPath = a.open ? ['copy'] : [];
+  try { return JSON.parse(_nativeJSON(_settingsModel(1))).pages.find((p) => p.id === 'copy').sections; } finally { _fpStore.st = was[0]; _fpStore.rows = was[1]; _setPath = was[2]; window.__ktStoreState = was[3]; }
+}, { st, rows: rows === undefined ? null : rows, open: open !== false, bare });
 const COPYNOTE = note('copy.note', 'A native copy of your data, kept on this iPhone beside the app’s own storage. It follows every save, is sent nowhere and never changes your data by itself.');
 const COPYEXPORT = act('copy.export', 'Export a copy', { sub: 'Every item as one file, to save or send · never your API key', tone: 'accent' });
 const COPYRETRY = act('copy.retry', 'Try the copy again', { sub: 'Paused after the app closed during a save · back from the next launch', tone: 'accent' });
@@ -605,7 +606,7 @@ const says = (text) => note('copy.back.line', text);
 const WAITS = says('Reading what the copy kept…'), NOTHING = says('Nothing to put back: the copy has given nothing up in the last 30 days.');
 const copyPage = (title, sub, o) => {
   o = o || {};
-  const f = Object.assign({ older: '0 times', lost: '0 times · 0 items', unexplained: '0', fall: '—', falls: 'full 0, busy 0, error 0', save: 'save 0 ms', times: 'longest — · facade start 0 ms · start check —', trips: '0', tripsSub: 'A start that never finished turns the copy off once', marks: '0' }, o.f);
+  const f = Object.assign({ older: '0 times', lost: '0 times · 0 items', unexplained: '0', fall: '0 this start', falls: 'full 0, busy 0, error 0', save: 'save —', times: 'longest — · facade start 2 ms · start check —', trips: '0', tripsSub: 'A start that never finished turns the copy off once', marks: '0' }, o.f);
   return [sect('copy.now', '', [info('copy.state', title, sub ? { sub } : {}), COPYNOTE]),
     main('copy', [o.off ? flip('copy.switch', 'Native copy', false, { sub: 'Off from the next start · the app runs on its own storage alone' }) : flip('copy.switch', 'Native copy', true, { sub: 'Follows every save · changes nothing by itself' })]
       .concat(o.retry ? [COPYRETRY] : [], [COPYEXPORT], o.quit || [])),
@@ -648,13 +649,14 @@ serial('Native copy, its page: how it stands, the switch, Try again, Export, the
       ['a test that ran, the figures', st((x, s) => { x.testKill = true; x.testQuit = { firedAt: at, key: 'kt_sessions', after: { rule: 6, wouldRepair: ['kt_sessions'] } }; x.counters = { prompts: 4, promptMs: 10, promptMaxMs: 12.4 }; x.document.helloMs = 31;
           s.counts = { counts: { olderBuild: 1, lag: 2, wouldRepairKeys: 1, unexplained: 4, full: 1, busy: 2, err: 3 } }; }), [], true,
         copyPage(IN_STEP, LAST, { quit: [quit(QUIT), note('copy.testquit.note', 'Last test ' + WHEN + ': quit after saving Workouts · on reopening, this iPhone had lost the save; the copy kept it (Put back below).')],
-          f: { older: '1 time', lost: '2 times · 1 item', unexplained: '4', falls: 'full 1, busy 2, error 3', save: 'save 2.5 ms', times: 'longest 12 ms · facade start 0 ms · start check 31 ms' } })],
+          f: { older: '1 time', lost: '2 times · 1 item', unexplained: '4', falls: 'full 1, busy 2, error 3', save: 'save 2.5 ms', times: 'longest 12 ms · facade start 2 ms · start check 31 ms' } })],
       ['not open this launch', st((x) => { x.store = null; }), [], true, copyPage('Off this launch · not open', '')],
+      ['no facade in this document', st(), [], true, copyPage(IN_STEP, LAST, { f: { fall: '—', times: 'longest — · facade start — · start check —' } }), true],
       ['odd', { store: { losses: 'x', wipeOffer: 7, lastHello: 0 }, counters: 'x', document: 3, crashVerdicts: 0, facade: 'attached' }, [], true, copyPage('In step · 0 items · 1 KB', '')],
     ];
     await ev(app, () => { _fpStorePlug().testKill = () => Promise.resolve({}); });
     const bad = [];
-    for (const [what, s, rows, open, want] of C) { const got = await copyAs(app, s, rows, open); try { compare('copy, ' + what, got, want); } catch (e) { bad.push(e.message); } }
+    for (const [what, s, rows, open, want, bare] of C) { const got = await copyAs(app, s, rows, open, bare); try { compare('copy, ' + what, got, want); } catch (e) { bad.push(e.message); } }
     assert(!bad.length, bad.join('\n  '));
   }, {});
 });

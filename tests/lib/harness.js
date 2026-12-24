@@ -519,7 +519,7 @@ function MOCK_RULES() {
 //   with {timeout: true} (15 s for settings.restore). __fpShell.call(name, args) stays the spec's direct call.
 // - Refusals are worded '<code>: <words>' as the plugin rejects them; __fpShell.refuse[name] still rejects any method
 //   with a spec's own message.
-// Knobs (window, set in opts.init): __fpShellHelloSilent, __fpShellHelloDelay (ms), __fpShellPre {selected, seq},
+// Knobs (window, set in opts.init): __fpShellHelloSilent, __fpShellHelloDelay (ms), __fpShellHelloHold (until __fpShellHelloGo()), __fpShellPre {selected, seq},
 // __fpShellHelloTabs (the reply's tabs replaced; null leaves it out), __fpShellOff (pieces off before this hello),
 // __fpShellBar {h, safe}, __fpShellThrow (method names that throw synchronously), __fpShellUp, __fpShellStatus,
 // __fpShellCross ('<tab>': a tap crosses the next selectTab), __fpShellSheetsDelay (ms, default 16),
@@ -760,6 +760,7 @@ function shellMock(arg) {
     if (knob('__fpShellHelloSilent')) return new Promise(() => {});
     const d = knob('__fpShellHelloDelay');
     const go = () => { const reply = hello61(a); afterHello(reply); return reply; };
+    if (knob('__fpShellHelloHold')) return new Promise((res) => { window.__fpShellHelloGo = () => res(go()); });
     return typeof d === 'number' && d > 0 ? new Promise((res) => setTimeout(() => res(go()), d)) : Promise.resolve(go());
   }
 
