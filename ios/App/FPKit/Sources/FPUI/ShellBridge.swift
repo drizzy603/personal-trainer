@@ -414,6 +414,14 @@ public final class ShellBridge: NSObject {
         ucc.removeScriptMessageHandler(forName: Self.handlerName)
         ucc.add(handler, name: Self.handlerName)
         ucc.addUserScript(WKUserScript(source: Self.documentStartScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // build 66: the page's own line to the shell (PageLine); the App adds `lineScript` once TrovoShell is registered
+        let line = PageLine { [weak self] method, options, from, done in
+            guard let self else { return done(.failure(Refusal.notThisPage)) }
+            if method == "hello" { Self.log.info("shell: hello came by the page's own line") }
+            self.pageMessage(method, options: options, webView: from, done: done)
+        }
+        ucc.removeScriptMessageHandler(forName: PageLine.name, contentWorld: .page)
+        ucc.addScriptMessageHandler(line, contentWorld: .page, name: PageLine.name)
         #if DEBUG
         for s in ShellProbe.shared?.documentStartScripts ?? [] {
             ucc.addUserScript(WKUserScript(source: s, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -635,6 +643,7 @@ public final class ShellBridge: NSObject {
         b.selectRestates = 0
         b.barRestates = 0
         b.webView?.configuration.userContentController.removeScriptMessageHandler(forName: Self.handlerName)
+        b.webView?.configuration.userContentController.removeScriptMessageHandler(forName: PageLine.name, contentWorld: .page)
         storedBook = b.link.book
         if binding === b { binding = nil }
         Self.log.info("shell: detached from a web view (\(why, privacy: .public))")
@@ -680,6 +689,11 @@ public final class ShellBridge: NSObject {
     }
 
     // MARK: Documents
+
+    /// The page's TrovoShell calls on the shell's own line, never behind another plugin (build 66, PageLine): the App adds
+    /// it at document start AFTER it registered the TrovoShell plugin, whose own script makes the methods this one points
+    /// at the line. Without it everything goes the plugin's way, as in build 65.
+    nonisolated public static let lineScript = PageLine.script
 
     /// Runs at every main-frame document start, before the page's own scripts.
     static let documentStartScript = "(function () { try { window.webkit.messageHandlers.\(handlerName).postMessage({ doc: 'start' }); } catch (e) {} })();"
