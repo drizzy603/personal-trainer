@@ -1120,7 +1120,7 @@ final class ShellProbe {
             return failed("no tab root (the scene's root is classic)")
         }
         if let why = Self.settingsCheck(root, confirmOpen: b.screens.openConfirm != nil) { return failed(why) }
-        let store = b.settings.store
+        guard let store = b.settings?.store else { return failed("no host of Settings") }
         switch op {
         case "settings.press":
             let id = step["id"] as? String ?? ""
@@ -1151,8 +1151,9 @@ final class ShellProbe {
 
     /// The state report's `settings`.
     private func settingsReport() -> Any {
-        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController else { return NSNull() }
-        return Self.settingsReport(root, b.settings.store)
+        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController,
+              let store = b.settings?.store else { return NSNull() }
+        return Self.settingsReport(root, store)
     }
 
     @available(iOS 26.0, *)

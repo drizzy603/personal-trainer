@@ -51,7 +51,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         }
         var deaths = 0
 
-        var host: SettingsHost { bridge.binding!.settings }
+        var host: SettingsHost { bridge.binding!.settings! }
         var clear: Bool { !webView.isOpaque && webView.backgroundColor == .clear && webView.scrollView.backgroundColor == .clear }
         var ownGround: Bool { webView.isOpaque && webView.backgroundColor == .brown && webView.scrollView.backgroundColor == .brown }
     }
@@ -85,8 +85,8 @@ final class ShellBridgeSettingsTests: XCTestCase {
     // MARK: Helpers
 
     /// A bridge of build 65 on the case's folder: a second one is the next launch.
-    private func makeBridge() -> ShellBridge {
-        let b = ShellBridge(defaults: UserDefaults(suiteName: suite)!, folder: base, shellBuild: "65", binary: ShellContract.binaryScreens,
+    private func makeBridge(binary: [String] = ShellContract.binaryScreens) -> ShellBridge {
+        let b = ShellBridge(defaults: UserDefaults(suiteName: suite)!, folder: base, shellBuild: "65", binary: binary,
                             linkConfig: ShellBridgeTests.patient)
         b.osMajor = { 27 }
         b.coachNetSeconds = 60 * Self.slack
@@ -94,14 +94,14 @@ final class ShellBridgeSettingsTests: XCTestCase {
     }
 
     private func scene(first: String = "log", tabs: Bool = true, hello screens: [String]? = ShellBridgeSettingsTests.all,
-                       bridge: ShellBridge? = nil) async throws -> Scene {
+                       bridge: ShellBridge? = nil, native: [String] = RootTabController.nativeTabs) async throws -> Scene {
         let s = Scene(bridge: bridge ?? makeBridge())
         s.bridge.appActive = { [weak s] in s?.inUse ?? false }
         scenes.append(s)
         s.installed = s.bridge.install(webView: s.webView, presenter: s.web, pageBuild: "P1",
                                        launch: ShellLaunch(tabRootAllowed: tabs, first: first, barGuess: (83, 34)))
         if s.installed.tabsRoot {
-            let root = RootTabController(web: s.web, webView: s.webView, first: first, look: TabsModel.defaults(for: .heavyweight))
+            let root = RootTabController(web: s.web, webView: s.webView, first: first, look: TabsModel.defaults(for: .heavyweight), native: native)
             root.postScreenChanged = { [weak s] in s?.posts.append($0 as? UIView) }
             s.root = root
             s.bridge.adopt(root: root)
@@ -260,8 +260,8 @@ final class ShellBridgeSettingsTests: XCTestCase {
             assertSees(x, list: false, bar: true, "refused")
             XCTAssertTrue(x.ownGround, "nothing of the page's view changed")
         }
-        XCTAssertEqual(ShellBridge.Refusal.settingsOff.code, "off")
-        XCTAssertEqual(ShellBridge.Refusal.settingsNoModel.code, "no-model")
+        XCTAssertEqual(ShellBridge.Refusal.tabOff("settings").code, "off")
+        XCTAssertEqual(ShellBridge.Refusal.tabNoModel("settings").code, "no-model")
         XCTAssertNil(ShellBridge.Refusal.notLive("coach").code, "build 60's words stay as they were")
         try push(s, rev: 1)
         try say(s, "present", ["screen": "settings"])
@@ -590,9 +590,9 @@ final class ShellBridgeSettingsTests: XCTestCase {
         XCTAssertEqual(s.bridge.binding?.screens.shownToast?.text, "Not saved")
         let b = try XCTUnwrap(s.bridge.binding)
         s.bridge.sceneDisconnected(webView: s.webView)
-        XCTAssertNil(b.settings.store.model)
+        XCTAssertNil(b.settings!.store.model)
         var after: PageLink.Outcome?
-        b.settings.store.hooks.ask(.settingsSnapshot) { after = $0 }
+        b.settings!.store.hooks.ask(.settingsSnapshot) { after = $0 }
         guard case .notLinked? = after else { return XCTFail("a store that outlives its binding asks nobody") }
     }
 
@@ -605,7 +605,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         let b = try XCTUnwrap(s.bridge.binding)
         let list = try XCTUnwrap(s.root.native["settings"]?.slot.content?.view)
         try say(s, "confirm", ["id": "c1", "title": "Disconnect API key?", "body": "Your chat history stays.", "confirm": "Disconnect"])
-        XCTAssertEqual(b.screens.overlay.confirmStyle, .settings)
+        XCTAssertEqual(b.screens.overlay.confirmStyle, .tab)
         XCTAssertTrue(list.accessibilityElementsHidden, "VoiceOver reads the question alone")
         XCTAssertTrue(b.screens.overlay.tapConfirm(true))
         XCTAssertFalse(list.accessibilityElementsHidden)
@@ -614,7 +614,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         try say(s, "confirm", ["id": "c2", "title": "Reset?"])
         try say(s, "selectTab", ["tab": "log"])
         XCTAssertEqual(b.screens.openConfirm, "c2")
-        XCTAssertEqual(b.screens.overlay.confirmStyle, .settings)
+        XCTAssertEqual(b.screens.overlay.confirmStyle, .tab)
         await how(s, "confirm", "refuse:stale")
         XCTAssertTrue(b.screens.overlay.tapConfirm(true))
         try await idle(s)
@@ -637,7 +637,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
     func test20AQuestionsEndTakesVoiceOverToTheRowThatAsked() async throws {
         let s = try await native()
         let b = try XCTUnwrap(s.bridge.binding)
-        let store = b.settings.store, overlay = b.screens.overlay
+        let store = b.settings!.store, overlay = b.screens.overlay
         var tops = 0   // "another screen, from its top"
         overlay.postScreen = { if $0 == nil { tops += 1 } }
         let row = "about.storage"
@@ -671,7 +671,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         defer { pill.isHidden = true }
         o.makeWindow = { pill }
         try say(s, "toast", ["text": "Reminders on"])
-        XCTAssertEqual(o.toastStyle, .settings)
+        XCTAssertEqual(o.toastStyle, .tab)
         XCTAssertFalse(pill.isHidden)
         let screen = pill.windowScene?.screen.bounds ?? UIScreen.main.bounds
         func bottom() -> CGFloat { screen.maxY - pill.frame.maxY }   // where it stands, so a bar that moved has to have told it
@@ -681,7 +681,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         XCTAssertEqual(s.root.barTaken, 0)
         XCTAssertGreaterThan(s.window.safeAreaInsets.bottom, 20)
         XCTAssertEqual(bottom(), s.window.safeAreaInsets.bottom + 16, accuracy: 0.6, "in the visit: over the home indicator")
-        XCTAssertEqual(o.toastStyle, .settings, "the page's toasts over its sheet are the shell's while Settings is native")
+        XCTAssertEqual(o.toastStyle, .tab, "the page's toasts over its sheet are the shell's while Settings is native")
         try say(s, "sheets", ["open": false])
         XCTAssertEqual(bottom(), s.root.barTaken + 16, accuracy: 0.6)
         XCTAssertEqual(o.theme.interfaceStyle, .light)
@@ -712,6 +712,157 @@ final class ShellBridgeSettingsTests: XCTestCase {
             scenes = []
         }
         try await expect("the root, the stack and the store freed", within: 10) { root == nil && content == nil && store == nil }
+    }
+
+    // MARK: Two native tabs
+
+    /// The second native tab of these cases, over Progress' slot: a plain stack, and what it was told. Its model is read as
+    /// a Settings model is, for its rev and boot alone.
+    @MainActor
+    final class StandInHost: NativeTabHost {
+        typealias Model = SettingsModel
+        var pageBuild: String?
+        var snapshot: Intent { .progressSnapshot }
+        var ask: ((Intent, @escaping (PageLink.Outcome) -> Void) -> Void)?
+        var model: SettingsModel?
+        var told: [String] = []
+        let stack = UINavigationController(rootViewController: UITableViewController())
+        private weak var root: UIViewController?
+
+        func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) { self.ask = ask }
+        func update(_ m: SettingsModel) -> Bool {
+            model = m
+            return true
+        }
+        func forgetModels(keep: Bool) { told.append(keep ? "gone keep" : "gone") }
+        func linked() { told.append("linked") }
+        @available(iOS 26.0, *)
+        func present(in root: RootTabController) -> Bool {
+            guard model != nil else { return false }
+            self.root = root
+            root.install(stack, for: two)
+            root.setMode(.native, for: two)
+            return root.mode(of: two) == .native
+        }
+        func dismiss() {
+            told.append("dismiss")
+            if #available(iOS 26.0, *), let root = root as? RootTabController { root.setMode(.web, for: two) }
+        }
+        func retap() { told.append("retap") }
+        func shown(_ on: Bool) { told.append(on ? "shown" : "left") }
+        func visit(_ on: Bool) { told.append(on ? "visit on" : "visit off") }
+        func question(_ on: Bool) { told.append(on ? "question on" : "question off") }
+        var returnsFocus: Bool { false }
+        func appActive(_ on: Bool) { told.append(on ? "active" : "away") }
+        func appLeft() { told.append("app left") }
+        func tearDown() { told.append("torn down") }
+        func describe() -> [String: Any] { ["told": told] }
+        private let two = ShellBridgeSettingsTests.two
+    }
+
+    nonisolated static let two = "progress"
+
+    /// A binary and a root that know two native tabs, both NATIVE, `tab` selected and the page's record empty.
+    private func bothNative(_ tab: String, policy: (() -> Policy)? = nil) async throws -> (Scene, StandInHost) {
+        let bridge = makeBridge(binary: ShellPieces.all), other = StandInHost()
+        let own = bridge.tabHosts
+        bridge.tabHosts = { own($0, $1, $2, $3).merging([Self.two: other]) { a, _ in a } }
+        if let policy { bridge.environment.policy = policy }
+        let s = try await scene(first: tab, hello: Self.all + [Self.two], bridge: bridge, native: [Self.two, "settings"])
+        XCTAssertEqual(refusal(s, "present", ["screen": Self.two]), "no-model: no progress model to open on")
+        for id in [Self.two, "settings"] {
+            try say(s, "model", ["screen": id, "rev": 1, "json": modelJSON(rev: 1, title: id)])
+            try say(s, "present", ["screen": id])
+            XCTAssertEqual(s.root.mode(of: id), .native, id)
+        }
+        XCTAssertEqual(other.model?.title, Self.two)
+        XCTAssertEqual(s.host.store.model?.title, "settings", "each model to its own store")
+        try await idle(s)
+        await forget(s)
+        other.told = []
+        return (s, other)
+    }
+
+    func test21TheAppMakesAHostForEveryRowOfItsTable() async throws {
+        let s = try await scene()
+        let b = try XCTUnwrap(s.bridge.binding)
+        XCTAssertEqual(Set(b.tabs.keys), Set(RootTabController.nativeTabs))
+        XCTAssertEqual(Set(b.tabs.keys), Set(ShellTabs.overPage).intersection(ShellContract.binaryScreens))
+    }
+
+    func test22EachTabsHostHearsItsOwnAndThePageStaysCovered() async throws {
+        let (s, other) = try await bothNative("log")
+        for tab in [Self.two, Self.two, "settings", Self.two] { tap(s, tab) }
+        XCTAssertEqual(other.told, ["shown", "retap", "left", "shown"])
+        XCTAssertEqual(s.host.told, ["left"])
+        try await idle(s)
+        XCTAssertTrue(s.clear, "the page's answers give no ground back between two native tabs")
+        XCTAssertTrue(s.webView.isHidden)
+        let h = await heard(s, ["shell.covered"])
+        XCTAssertEqual(h, ["shell.covered true"], "once, at the first")
+        other.told = []
+        s.host.told = []
+        try say(s, "sheets", ["open": true])
+        try say(s, "confirm", ["id": "c1", "title": "Reset?"])
+        XCTAssertEqual(other.told, ["visit on", "question on"])
+        XCTAssertEqual(s.root.native[Self.two]?.quiet, true)
+        try say(s, "sheets", ["open": false])
+        try say(s, "selectTab", ["tab": "settings"])
+        XCTAssertEqual(s.root.native["settings"]?.quiet, false, "the question was the other tab's")
+        XCTAssertTrue(try XCTUnwrap(s.bridge.binding).screens.overlay.tapConfirm(false))
+        XCTAssertEqual(other.told, ["visit on", "question on", "visit off", "left", "question off"])
+        XCTAssertEqual(s.root.native[Self.two]?.quiet, false)
+        XCTAssertEqual(s.host.told, [])
+    }
+
+    func test23OneOffLeavesTheOtherNative() async throws {
+        for (off, stays) in [(Self.two, "settings"), ("settings", Self.two)] {
+            for up in [off, stays] {
+                let what = "\(off) off, \(up) on screen"
+                base = base.appendingPathComponent("\(off)-\(up)", isDirectory: true)   // a phone of its own each
+                var gone = false
+                let (s, _) = try await bothNative(up) { Policy(screens: gone ? [off: .off] : [:]) }
+                gone = true
+                s.bridge.policyChanged(screens: [off])
+                XCTAssertEqual(s.root.mode(of: off), .web, what)
+                XCTAssertEqual(s.root.mode(of: stays), .native, what)
+                XCTAssertNil(s.root.fellBack, what)
+                XCTAssertEqual(s.webView.isHidden, up == stays, what)
+                try await idle(s)
+                let h = await heard(s, ["screens.off", "shell.covered"])
+                XCTAssertEqual(h, (up == off ? ["shell.covered false"] : []) + ["screens.off \(off) withdrawn"], what)
+                if up == off { try await expect("the page's own ground back") { s.ownGround } } else { XCTAssertTrue(s.clear, what) }
+                tap(s, stays)
+                XCTAssertTrue(s.webView.isHidden, "\(what): the other as before")
+                XCTAssertEqual(refusal(s, "present", ["screen": off]), "off: \(off) is not on for this document", what)
+            }
+        }
+    }
+
+    func test24TheNextDocumentTakesBothOver() async throws {
+        let (s, other) = try await bothNative(Self.two)
+        try await reload(s)
+        XCTAssertEqual(other.told, ["gone keep"])
+        for id in [Self.two, "settings"] {
+            let json = try modelJSON(boot: "b2", rev: 1, title: id)
+            _ = await js(s, "window.__json['\(id).snapshot'] = \(String(decoding: try JSONSerialization.data(withJSONObject: [json]), as: UTF8.self))[0]; 0")
+        }
+        let r = try await hello(s, Self.all + [Self.two], boot: "b2")
+        XCTAssertEqual(r["up"] as? [String], [Self.two, "settings"])
+        try await expect("each its own model of the new document") {
+            other.told.last == "linked" && other.model?.boot == "b2" && s.host.store.model?.boot == "b2"
+        }
+        XCTAssertEqual(other.model?.title, Self.two)
+        XCTAssertEqual(s.host.store.model?.title, "settings")
+        assertSees(s, list: true, bar: true, "taken over")
+
+        // and one that names Settings alone gives the other back
+        try await reload(s)
+        let next = try await hello(s, boot: "b3")
+        XCTAssertEqual(next["up"] as? [String], ["settings"])
+        XCTAssertEqual(s.root.mode(of: Self.two), .web)
+        XCTAssertEqual(s.root.mode(of: "settings"), .native)
+        assertSees(s, list: false, bar: true, "the page's own Progress")
     }
 }
 #endif

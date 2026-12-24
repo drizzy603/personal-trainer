@@ -124,7 +124,7 @@ public struct StackState {
 ///   one outlives the screen it was shown over. A toast sits under the chat's header while the chat is up (in the stack:
 ///   on top of the selected Coach tab, not held), under the hub's meta row while the home is on top of it instead (its
 ///   last report kept: the root reports it once per hub), else under the status bar; the window draws in the room of the
-///   newest model, the chat's, the hub's or Settings'. Over the native Settings (`overSettings`) they are Settings' own:
+///   newest model, the chat's, the hub's or a native tab's. Over a native tab (`overNativeTab`) they are those tabs' own:
 ///   a pill above the bar and a card in the middle of the screen (SettingsOverlays.swift).
 @MainActor
 public final class ScreenHost: NSObject {
@@ -415,28 +415,29 @@ public final class ScreenHost: NSObject {
         stack?.state.setResume(model.resume)
     }
 
-    /// A Settings model the bridge decoded: its store is SettingsHost's; the overlay takes its room, as from a hub model.
-    func room(of m: SettingsModel) {
+    /// A native tab's model the bridge decoded: its store is that tab's host's; the overlay takes its room, as from a hub
+    /// model.
+    func room(of m: some NativeTabModel) {
         setOverlayRoom { RoomTheme(tokens: m.tokens, paper: m.paper, textSize: ChatType.clamp($0, dynTypeOn: m.dynTypeOn).size) }
     }
 
     /// Where a toast or question shown now belongs, and the height the bar takes at the screen's bottom: asked when one is
     /// shown and at each layout (the bridge answers from the root).
-    var overSettings: () -> Bool {
-        get { overlay.overSettings }
-        set { overlay.overSettings = newValue }
+    var overNativeTab: () -> Bool {
+        get { overlay.overNativeTab }
+        set { overlay.overNativeTab = newValue }
     }
     var barHeight: () -> CGFloat {
         get { overlay.barHeight }
         set { overlay.barHeight = newValue }
     }
-    /// The native Settings takes VoiceOver back to the row that asked when its question goes.
-    var settingsReturnsFocus: () -> Bool {
+    /// A native tab takes VoiceOver back to the row that asked when its question goes.
+    var tabReturnsFocus: () -> Bool {
         get { overlay.returnsFocus }
         set { overlay.returnsFocus = newValue }
     }
-    /// The native Settings under a question stands down for VoiceOver, and gives up its keys, until it is answered.
-    var settingsStandDown: (Bool) -> Void = { _ in }
+    /// The native tab under a question stands down for VoiceOver, and gives up its keys, until it is answered.
+    var tabStandsDown: (Bool) -> Void = { _ in }
 
     /// The bar came, went or changed its height: a pill up moves with it.
     func barMoved() { overlay.barMoved() }
@@ -542,7 +543,7 @@ public final class ScreenHost: NSObject {
 
     /// A confirm the page forwarded while covered: over everything; the screen under it ends editing and stands down
     /// for VoiceOver until it is answered. In the stack, the stack's views do (the pushed chat, the hub): a confirm is
-    /// forwarded only while a native tab covers the page, so it is the stack or the native Settings under it.
+    /// forwarded only while a native tab covers the page, so it is the stack or a native tab under it.
     public func confirm(_ c: ConfirmRequest) {
         for u in up.values where u.kind == .overlay {
             u.host.view.endEditing(true)
@@ -554,7 +555,7 @@ public final class ScreenHost: NSObject {
             stackStoodDown = true
         }
         overlay.show(confirm: c)
-        if overlay.confirmStyle == .settings { settingsStandDown(true) }
+        if overlay.confirmStyle == .tab { tabStandsDown(true) }
     }
 
     /// The document the open confirm came from is gone: it closes unanswered (the page would answer stale).
@@ -582,7 +583,7 @@ public final class ScreenHost: NSObject {
             stack?.nav?.view.accessibilityElementsHidden = false
             stackStoodDown = false
         }
-        settingsStandDown(false)
+        tabStandsDown(false)
     }
 
     /// The owner's Back (the header's button): the screen goes now, latched until the page has heard it.
@@ -1731,16 +1732,16 @@ struct ScreenMarkers {
 /// outside cancels), and the window is key while it is open, so VoiceOver and the keyboard stay with it.
 @MainActor
 final class ShellOverlay {
-    /// Which look a toast or question has: the Coach's (and any screen's before build 65), or the native Settings'. It is
-    /// taken when one is shown and stays with it, whatever tab comes under it.
-    enum Style { case coach, settings }
+    /// Which look a toast or question has: the Coach's (and any screen's before build 65), or a native tab's. It is
+    /// taken when one is shown and stays with it, whatever tab comes under it. A report says build 65's word for it.
+    enum Style: String { case coach, tab = "settings" }
 
     private(set) var toast: ToastRequest?
     private(set) var confirm: ConfirmRequest?
     private(set) var toastStyle = Style.coach
     private(set) var confirmStyle = Style.coach
-    var overSettings: () -> Bool = { false }
-    /// What is under a question takes VoiceOver back itself when it goes (the native Settings, to the row that asked).
+    var overNativeTab: () -> Bool = { false }
+    /// What is under a question takes VoiceOver back itself when it goes (a native tab, to the row that asked).
     var returnsFocus: () -> Bool = { false }
     /// Tells VoiceOver of another screen, and where to start on it (nil: at its top). Tests read it.
     var postScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
@@ -1773,7 +1774,7 @@ final class ShellOverlay {
     private var hideToast: DispatchWorkItem?
     /// How long the window of a question that went keeps the screen and takes every touch, as the system's own does while
     /// it goes: the question goes with the press of its button, and the second tap of a double tap pressed what is behind
-    /// it (a row of the native Settings, the chat's Send, a tab). Not under VoiceOver, which goes on to what stands behind.
+    /// it (a row of a native tab, the chat's Send, a tab). Not under VoiceOver, which goes on to what stands behind.
     var linger: TimeInterval = 0.35
     private var lingers: DispatchWorkItem?
     private weak var previousKey: UIWindow?
@@ -1801,7 +1802,7 @@ final class ShellOverlay {
     }
 
     func barMoved() {
-        if toast != nil, toastStyle == .settings { layout() }
+        if toast != nil, toastStyle == .tab { layout() }
     }
 
     func setRoom(_ t: RoomTheme) {
@@ -1821,7 +1822,7 @@ final class ShellOverlay {
         hideToast = nil
         toast = t
         if let t {
-            toastStyle = overSettings() ? .settings : .coach
+            toastStyle = overNativeTab() ? .tab : .coach
             serial += 1
             if UIAccessibility.isVoiceOverRunning {
                 UIAccessibility.post(notification: .announcement, argument: t.text)
@@ -1839,7 +1840,7 @@ final class ShellOverlay {
         let was = confirm
         confirm = c
         if c != nil {
-            confirmStyle = overSettings() ? .settings : .coach
+            confirmStyle = overNativeTab() ? .tab : .coach
             keepScreen(false)
         } else if was != nil, !voiceOver() {
             keepScreen(true)
@@ -1853,7 +1854,7 @@ final class ShellOverlay {
             previousKey?.makeKey()
             previousKey = nil
             // said after the row was, it would take VoiceOver from it to the top
-            if confirmStyle != .settings || !returnsFocus() { postScreen(nil) }
+            if confirmStyle != .tab || !returnsFocus() { postScreen(nil) }
         }
     }
 
@@ -1921,7 +1922,7 @@ final class ShellOverlay {
         guard let window, let host else { return }
         window.overrideUserInterfaceStyle = theme.interfaceStyle
         host.overrideUserInterfaceStyle = theme.interfaceStyle
-        if toastStyle == .settings || confirmStyle == .settings { bottomInset = Self.homeInset(of: window) }
+        if toastStyle == .tab || confirmStyle == .tab { bottomInset = Self.homeInset(of: window) }
         topInset = statusBottom(beside: window)
         window.frame = frame(screen: window.windowScene?.screen.bounds ?? UIScreen.main.bounds, statusBottom: topInset)
         window.isHidden = false
@@ -1966,7 +1967,7 @@ final class ShellOverlay {
     /// per toast, room and width (`stripHeight`): the strip only moves as the hub's meta row does.
     func frame(screen: CGRect, statusBottom: @autoclosure () -> CGFloat) -> CGRect {
         if confirm != nil || lingers != nil { return screen }
-        if let toast, toastStyle == .settings {
+        if let toast, toastStyle == .tab {
             let s = pillSize(toast, width: screen.width)
             // as much on both sides, in whole points: its middle is the screen's, where a question's window has it
             let side = ((screen.width - s.width) / 2).rounded(.down)
@@ -2018,7 +2019,7 @@ final class ShellOverlay {
             "interfaceStyle": window?.overrideUserInterfaceStyle.rawValue ?? NSNull(), "visible": window.map { !$0.isHidden } ?? false,
             "key": window?.isKeyWindow ?? false, "frame": window.map { NSCoder.string(for: $0.frame) } ?? NSNull(),
             "anchor": anchor.map { Double($0) } ?? NSNull(), "bottomInset": Double(bottomInset),
-            "style": (confirm != nil ? confirmStyle : toast != nil ? toastStyle : nil).map { "\($0)" } ?? NSNull(),
+            "style": (confirm != nil ? confirmStyle : toast != nil ? toastStyle : nil).map(\.rawValue) ?? NSNull(),
         ]
     }
 
@@ -2085,13 +2086,13 @@ struct OverlayRoot: View {
         let t = theme
         ZStack(alignment: .top) {
             if let c = confirm {
-                if confirmStyle == .settings {
+                if confirmStyle == .tab {
                     SettingsQuestionView(confirm: c, edge: max(topInset, bottomInset)) { yes in answer(c, yes) }.id(c.id)
                 } else {
                     CoachConfirmSheet(confirm: c, bottomInset: bottomInset) { yes in answer(c, yes) }
                 }
             }
-            if let toast, toastStyle == .settings {
+            if let toast, toastStyle == .tab {
                 // alone, the window is the pill rounded up to whole points; over a question the window is the screen. In
                 // both it stands on its bottom edge, or it would move by a pixel as the one takes the other's place
                 SettingsToastView(toast: toast) { undo(toast) }

@@ -43,7 +43,7 @@ final class ShellOverlayTests: XCTestCase {
         window = nil
         overlay = ShellOverlay()
         overlay.setRoom(RoomTheme.defaults(room))
-        overlay.overSettings = { [weak self] in self?.over ?? false }
+        overlay.overNativeTab = { [weak self] in self?.over ?? false }
         overlay.barHeight = { [weak self] in self?.bar ?? 0 }
         overlay.answer = { [weak self] c, yes in self?.answers.append("\(c.id) \(yes)") }
         overlay.undo = { [weak self] id in self?.answers.append("undo \(id)") }
@@ -105,7 +105,7 @@ final class ShellOverlayTests: XCTestCase {
                 make(room: room)
                 let what = "\(room) \(tone)"
                 overlay.show(confirm: ask(tone: tone))
-                XCTAssertEqual(overlay.confirmStyle, .settings)
+                XCTAssertEqual(overlay.confirmStyle, .tab)
                 let screen = CGRect(x: 0, y: 0, width: window.bounds.width, height: window.bounds.height)
                 let els = try await elements(4, what)
                 XCTAssertEqual(els.map(\.label), ["Disconnect API key?", "Your chat history stays.", "Cancel", "Disconnect"], what)
@@ -365,7 +365,7 @@ final class ShellOverlayTests: XCTestCase {
         for room in Self.rooms {
             make(room: room)
             overlay.show(toast: toast("Chat history cleared"))
-            XCTAssertEqual(overlay.toastStyle, .settings)
+            XCTAssertEqual(overlay.toastStyle, .tab)
             let screen = window.windowScene?.screen.bounds ?? UIScreen.main.bounds
             var f = window.frame
             XCTAssertEqual(f.height, 44, accuracy: 1, "\(room): 20 and 12 above and below")
@@ -461,11 +461,11 @@ final class ShellOverlayTests: XCTestCase {
         overlay.barMoved()
         XCTAssertEqual(overlay.toastStyle, .coach)
         overlay.show(confirm: ask())
-        XCTAssertEqual(overlay.confirmStyle, .settings)
+        XCTAssertEqual(overlay.confirmStyle, .tab)
         XCTAssertEqual(overlay.toastStyle, .coach, "each its own")
         over = false
         overlay.setAnchor(120)
-        XCTAssertEqual(overlay.confirmStyle, .settings)
+        XCTAssertEqual(overlay.confirmStyle, .tab)
         XCTAssertEqual(overlay.describe()["style"] as? String, "settings")
     }
 }

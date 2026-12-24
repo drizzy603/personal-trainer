@@ -4,11 +4,18 @@ import UIKit
 import os.log
 import FPCore
 
+extension SettingsModel: NativeTabModel {}
+
+extension ShellBridge.Binding {
+    /// The host of the native Settings, for the probe's steps and report.
+    var settings: SettingsHost? { tabs["settings"] as? SettingsHost }
+}
+
 /// The native Settings of one binding (build 65): its store, its stack, made at the first present and kept for the scene,
 /// and its crash marker. ShellBridge owns it beside ScreenHost and hands it the page's models and the owner's coming and
 /// going; the tab root decides what is on screen, and this asks the root (`onScreen`) and keeps no copy of the answer.
 @MainActor
-final class SettingsHost {
+final class SettingsHost: NativeTabHost {
     let store = SettingsStore()
     /// The page build a marker names (the linked document's).
     var pageBuild: String? { didSet { if pageBuild != oldValue { refreshMarker() } } }
@@ -33,6 +40,13 @@ final class SettingsHost {
         self.pageBuild = pageBuild
         self.isActive = isActive
         markers = ScreenMarkers(folder: folder)
+    }
+
+    var snapshot: Intent { .settingsSnapshot }
+
+    func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) {
+        store.hooks.ask = ask
+        store.hooks.toast = toast
     }
 
     /// The page's model (its verdict the link's, its decode the bridge's), drawn whether or not Settings is on screen.
