@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-83"/>
+<meta name="build" content="20261223-84"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1556,6 +1556,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-sched-build{background:none;border:none;padding:0;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;}
 #bdTitle:focus{outline:none;}
 .kt-rt-sheet{max-height:calc(92vh / var(--dt-z,1));}
+#rtSheet{min-height:calc(92vh / var(--dt-z,1));}   /* one height: what a change adds under a lift's steppers pushed them up, and the next tap on Sets was one on Weight */
 #rtTitle:focus,#rtEditTitle:focus,#nrTitle:focus{outline:none;}
 .kt-rt-sub{font-size:13px;color:var(--muted);line-height:1.5;margin:-2px 0 14px;}
 .kt-rt-note{font-size:12px;color:var(--muted);background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:9px 12px;margin:-4px 0 14px;}
@@ -6475,7 +6476,11 @@ function adjustWeek(delta) {
   if(next === currentWeek) return;
   _setWeek(next);
   invalidateCoachCard();
+  // The words above say the new week, now and then on a line more or less: the button stays under the finger all the same.
+  var at=function(){ var b=document.querySelector('#screen [onclick^="adjustWeek("]'); return b ? b.getBoundingClientRect().top : 0; }, was=at();
   render();
+  var sc=document.getElementById('screen'), z=sc.getBoundingClientRect().height/sc.offsetHeight||1;   // under Larger Text a place is in px of the glass, a scroll is not
+  sc.scrollTop+=(at()-was)/z;
 }
 function _mostRecentMonday(){
   var d=new Date(todayISO()+'T00:00:00');
@@ -12479,7 +12484,7 @@ function _renderRunnerEngagedBody(ex, done){
   rpeHint = '<div class="kt-rpe-row kt-r-low" role="group" aria-label="Effort, RPE"><span class="kt-rpe-lbl">RPE</span>'+
     [6,7,8,9,10].map(function(n){ return '<button class="kt-rpe-chip'+(n===curRpe?' on':'')+'" aria-pressed="'+(n===curRpe)+'" onclick="event.stopPropagation();runnerSetRpe('+n+');paintRunner()">'+n+'</button>'; }).join('')+
     '</div>'+rpeHint;
-  var doneBtn = '<div class="kt-r-foot" style="display:flex;flex-direction:column;"><button class="kt-eng-done" onclick="event.stopPropagation();runnerCompleteSet()">Log set '+(done+1)+'</button></div>';
+  var doneBtn = '<div class="kt-r-foot" style="display:flex;flex-direction:column;"><button class="kt-eng-done" data-set="'+runnerExIdx+'.'+(done+1)+'" onclick="event.stopPropagation();runnerCompleteSet()">Log set '+(done+1)+'</button></div>';
   var logAllBtn = '';
   if(done === 0 && _logAllOk(ex)){
     var logAllAction = '_confirmRunnerLogAll()';
@@ -17786,7 +17791,7 @@ function renderProgress() {
   // declaration and never rendered)
   var run5kGoalSec=get5kGoal();   // 0: none set
   var benchGoal=getBenchGoal(), squatGoal=getSquatGoal();
-  var goalInpStyle='width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:13px;font-weight:700;font-family:inherit;text-align:center;';
+  var goalInpStyle='width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:16px;font-weight:700;font-family:inherit;text-align:center;';
   function goalRow(label,current,target,unit,lowerBetter,setFn){
     var bar=goalBar(label,current,target,unit,lowerBetter);
     var inp='<div style="display:flex;align-items:center;gap:6px;margin-top:-8px;margin-bottom:14px;">'+
@@ -17841,7 +17846,7 @@ function renderProgress() {
   }
   var runPaceInput = '<div style="display:flex;align-items:center;gap:6px;margin-top:-4px;margin-bottom:14px;">'+
     '<span style="font-size:11px;color:var(--muted);font-weight:600;">Target:</span>'+
-    '<input type="text" placeholder="6:00" value="'+_esc(runGoalPaceStr?fmtPaceStr(runGoalPaceStr,{bare:true}):'')+'" style="width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:13px;font-weight:700;font-family:inherit;text-align:center;"'+
+    '<input type="text" placeholder="6:00" value="'+_esc(runGoalPaceStr?fmtPaceStr(runGoalPaceStr,{bare:true}):'')+'" style="width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:16px;font-weight:700;font-family:inherit;text-align:center;"'+
       ' onchange="setRunGoalTyped(this.value);render();" />'+
     '<span style="font-size:11px;color:var(--muted);">/'+_uD()+'</span>'+
     '</div>';
@@ -18575,8 +18580,8 @@ function _calDayHTML(d){
       '<div class="kt-sheet-title" id="cdTitle" tabindex="-1">'+_esc(_calDayName(d, true))+'</div></div>'+
       '<button type="button" class="kt-sheet-x" aria-label="Close" onclick="closeCalDay()">✕</button></div>'+
     '<div class="kt-cd-nav">'+
-      '<button type="button" '+(prevD?'aria-label="Previous day with a log, '+_esc(_calDayName(prevD))+'" onclick="_calDayGo(\''+prevD+'\')"':'disabled aria-label="No earlier log"')+'>‹'+(prevD?' '+_esc(_calDayName(prevD)):'')+'</button>'+
-      '<button type="button" '+(nextD?'aria-label="Next day with a log, '+_esc(_calDayName(nextD))+'" onclick="_calDayGo(\''+nextD+'\')"':'disabled aria-label="No later log"')+'>'+(nextD?_esc(_calDayName(nextD))+' ':'')+'›</button>'+
+      '<button type="button" data-tap="day-prev" '+(prevD?'aria-label="Previous day with a log, '+_esc(_calDayName(prevD))+'" onclick="_calDayGo(\''+prevD+'\')"':'disabled aria-label="No earlier log"')+'>‹'+(prevD?' '+_esc(_calDayName(prevD)):'')+'</button>'+
+      '<button type="button" data-tap="day-next" '+(nextD?'aria-label="Next day with a log, '+_esc(_calDayName(nextD))+'" onclick="_calDayGo(\''+nextD+'\')"':'disabled aria-label="No later log"')+'>'+(nextD?_esc(_calDayName(nextD))+' ':'')+'›</button>'+
     '</div>';
   L.s.forEach(function(x){
     var d0=SESS[x.type]||{}, color=d0.color||'var(--accent)';
@@ -23694,7 +23699,7 @@ function _setOpen(id){
   if(!r || r.kind!=='web' || r.disabled || !open || currentTab!=='settings') return _setNo('stale');
   if(_setBusy[id] || _setOpening) return _setNo('busy');
   _setOpening=true;
-  _setRun(id, function(){ _setOpening=false; open(); return false; }, null);
+  _setRun(id, function(){ _setOpening=false; open(); _tapRest(); return false; }, null);
   return {ok:true};
 }
 function _setKey(secret){
@@ -24045,6 +24050,41 @@ if(window.MutationObserver) new MutationObserver(function(muts){
   if(_fpCovered()) return;   // under a native screen the page moves no focus (the shell owns it)
   try{ t.focus({preventScroll:true}); }catch(err){}
 }).observe(document.body, {childList:true});
+// ── Two quick taps, one thing ────────────────────────────────────────────────
+// A tap can put something else under the finger: the question its button asks, the next row of a list, the tab bar behind a
+// closed sheet. The second of two quick taps then pressed that, unread: it deleted another log, said yes to "Archive & start
+// fresh", logged the other lift of a superset. So for TAP_REST after the screen has changed, a press on the spot of the tap
+// that changed it goes only to what that tap pressed: a stepper counts every tap, anything new lies still. Spec 151.
+var TAP_REST=350, TAP_NEAR=30;
+var _taps=[];       // the presses whose click has not come yet (WebKit can send both clicks after the second press): {x, y, t, mouse, ok: whether it counts}
+var _tapWas=null;   // the last tap that pressed something: {x, y, on: what (_tapOn), till: when anything else may be pressed; 0: its work goes on, all: it was on no place of the page's}
+// What a tap on this element presses, in words that stay the same when the same control is painted again and differ for
+// another record's: its handler, its data and its label. data-tap names one whose own words change with every tap.
+function _tapOn(t){
+  var e=t && t.closest && t.closest('[onclick],button,a[href],input,select,textarea,label,summary');
+  if(!e) return t && t.matches && t.matches(_FP_COVER_SEL) ? 'around '+t.id : '';
+  return e.getAttribute('data-tap') || [e.tagName, e.id, e.getAttribute('onclick'), JSON.stringify(Object.assign({}, e.dataset)), e.getAttribute('aria-label')].join('|');
+}
+function _tapDone(){ if(_tapWas && !_tapWas.till) _tapWas.till=performance.now()+TAP_REST; }
+function _tapRest(){ _tapWas={all:true, on:'', till:0}; setTimeout(_tapDone, 0); }   // a native row's tap put one of the page's screens under the finger
+document.addEventListener('pointerdown', function(e){
+  _tapDone();   // first in line, before the timer below: the work is done now
+  var n=performance.now(), t=e.timeStamp;   // when the finger came down, not when a busy page heard of it
+  if(!(t>0 && t<=n && n-t<1000)) t=n;
+  _taps=_taps.filter(function(p){ return t-p.t<1000; });   // the click of a press that was held, slid or scrolled never comes
+  _taps.push({x:e.clientX, y:e.clientY, t:t, mouse:e.pointerType==='mouse'});
+}, {capture:true, passive:true});
+['mousedown', 'click'].forEach(function(k){ document.addEventListener(k, function(e){
+  if(!e.detail) return;   // a key, a script's click
+  var w=_tapWas, near=function(p){ return Math.abs(p.x-e.clientX)<=TAP_NEAR && Math.abs(p.y-e.clientY)<=TAP_NEAR; }, p=_taps.filter(near).pop(), on=_tapOn(e.target);
+  if(!p) return;   // no press of its own: VoiceOver's, a label's click handed to its field
+  if(p.ok===undefined) p.ok=!w || !(w.all || near(w)) || !(p.mouse ? e.detail>1 : !w.till || p.t<w.till) || on===w.on;
+  if(!p.ok){ e.preventDefault(); e.stopImmediatePropagation(); }   // mousedown too: it would put a field's keys up
+  if(k==='click'){
+    _taps.splice(_taps.indexOf(p), 1);
+    if(p.ok && on){ _tapWas={x:p.x, y:p.y, on:on, till:0}; setTimeout(_tapDone, 0); }
+  }
+}, true); });
 // ── Overlays announced (build 61, shell contract v1 3.4): sheets {open} ──────────────────────────────────────────────
 // Under the native tab bar (tabs mode) the shell hides its bar while an overlay that covers the page's own #tabs in
 // classic mode is up, and shows it again once the last one has gone: every _SHEETS_SEL sheet, #starterOverlay,
