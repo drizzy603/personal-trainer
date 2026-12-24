@@ -40,7 +40,7 @@ import Foundation
 //   door) or one the host starts (`fallBack(_:pageAsked:)`: `dismiss tabs`, the device switch). Every
 //   fallback's effects open with `fellBack(why)`, so the host hides the bar, shows the web view, pops the
 //   chat and drops the native Coach tab before anything else; then every piece negotiated under the tab
-//   root's rule goes off for the document (`coach`, `coachHome` and `settings` with `needs`, `tabs` with the fallback's
+//   root's rule goes off for the document (`coach`, `coachHome` and the tabs over the page with `needs`, `tabs` with the fallback's
 //   own word unless the page knows already: it asked, or a hello's answer tells it). Later documents of the
 //   scene negotiate on the classic rule. The page build's declines go in the book (a hello's, `dismiss tabs`).
 // - Held timeouts (D41): a timeout of `tabs.select`, `tabs.bar` or `shell.covered` (sent on every tap and
@@ -70,7 +70,7 @@ public enum LinkEffect: Equatable, Sendable {
     /// The live tab root fell back (contract 10.3), once per scene: the rule is the classic one from now on. It comes
     /// first among its event's effects, so the host runs the fallback in one turn inside the `tabs` section before
     /// anything else: the bar hidden for the rest of the scene, the web view shown, the chat popped without animation,
-    /// the native Coach tab dropped. The `screenOff`s that follow (`coach`, `coachHome` and `settings` with `needs`, then `tabs`
+    /// the native Coach tab dropped. The `screenOff`s that follow (`coach`, `coachHome` and the tabs over the page with `needs`, then `tabs`
     /// with the fallback's word unless the page knows already) find nothing native left to take down and only tell the
     /// page, in contract 10.3's order. `why`: `page`, `refused` or `policy` at a hello (nothing live yet; the hello is
     /// negotiated on the classic rule), `no-hello`, `failures`, `policy` (a `withdraw` of `tabs`), or the word the host
@@ -256,7 +256,7 @@ public struct LinkState: Equatable, Sendable {
     /// `tabs`, D32, as a hello without `tabs` does), the device switch (`.switch`) or the policy file (`.policy`, as
     /// `withdraw(["tabs"])`). Only under a live tab root, once per scene; anything else returns nothing. The effects
     /// open with `fellBack(why)`; then, for the rest of the document, every piece negotiated under the tab root's rule
-    /// goes off: `coach`, `coachHome` and `settings` with `needs` (coach's stack is gone, though the classic rule alone would keep
+    /// goes off: `coach`, `coachHome` and the tabs over the page with `needs` (coach's stack is gone, though the classic rule alone would keep
     /// the chat), then `tabs` with `why` unless the page asked. Before a link only the rule changes (and `fellBack`
     /// says so): later documents of the scene negotiate on the classic rule.
     public mutating func fallBack(_ why: FellBackWhy, pageAsked: Bool = false) -> [LinkEffect] {
@@ -410,7 +410,7 @@ public struct LinkState: Equatable, Sendable {
     // MARK: Intents and models
 
     /// An intent sent under `boot` finished. A piece's own intents count for that piece (`Intent.screen`: `coach.*`,
-    /// `coachHome.*`, `settings.*`, `tabs.*`); the shell's (ping, covered, confirm, toast, screens.off) for every live piece, `tabs`
+    /// `coachHome.*`, `progress.*`, `settings.*`, `tabs.*`); the shell's (ping, covered, confirm, toast, screens.off) for every live piece, `tabs`
     /// included. A timeout of `heldOnTimeout`'s intents is held until an answer or the ping's failure (contract 4.4).
     public mutating func intentFinished(_ intent: Intent, boot: String, outcome: IntentOutcome, at now: Date) -> [LinkEffect] {
         guard let l = link, l.boot == boot else { return [] }
@@ -567,8 +567,8 @@ public struct LinkState: Equatable, Sendable {
     }
 
     /// The root is no longer a live tab root, for good in this scene (`fellBackWhy` latched): every piece still live that
-    /// was negotiated under its rule goes off for the document, `coachHome`, `settings` and `coach` with what they needed under that
-    /// rule (`coachHome` and `settings` need `tabs`, `coach` needs `coachHome`), never by the classic rule, which would keep the chat
+    /// was negotiated under its rule goes off for the document, `coachHome`, the tabs over the page and `coach` with what they needed under that
+    /// rule (`coachHome` and the tabs over the page need `tabs`, `coach` needs `coachHome`), never by the classic rule, which would keep the chat
     /// (contract 2.2, 10.3), and `tabs` with the fallback's word when the page has to be told (`tellTabs`).
     private mutating func rootChange(_ why: FellBackWhy, tellTabs: Bool) -> [String: ScreenOffReason] {
         tabsRoot = false

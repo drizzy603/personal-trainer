@@ -47,7 +47,12 @@
     {"name": "settings.open", "args": {"id": "string"}, "timeout": 2, "does": "Open the page's own sheet behind a web row, over the native list; off, stale, busy"},
     {"name": "settings.page", "args": {"path": "[string]"}, "timeout": 2, "does": "The native pages now open, outermost first ([] on the list itself); off, stale (a page the model does not have)"},
     {"name": "settings.setKey", "args": {"secret": "string"}, "timeout": 2, "does": "The key typed into the secret row (saveApiKey's rule without the DOM, answered before any network); with coachHome.setKey the only carrier of the key, never printed or recorded; off, stale (a key is saved), invalid (empty or not sk-ant-, its toast shown)"},
-    {"name": "settings.restore", "args": {"text": "string"}, "timeout": 15, "does": "The text of the file the owner picked to import (the page asks before it restores anything); never printed or recorded; off, busy"}
+    {"name": "settings.restore", "args": {"text": "string"}, "timeout": 15, "does": "The text of the file the owner picked to import (the page asks before it restores anything); never printed or recorded; off, busy"},
+    {"name": "progress.snapshot", "args": {}, "timeout": 5, "answers": "{ok, json}", "does": "The native Progress model now, as _nativeJSON(model); off"},
+    {"name": "progress.read", "args": {"what": "string", "key": "string"}, "timeout": 5, "answers": "{ok, json}, a picture {ok, mediaType, data}", "does": "One thing the model leaves out (what: day, lift or picture): a day's logs, a lift's own page, a picture progress.share asked for; off, stale, bad-args"},
+    {"name": "progress.act", "args": {"id": "string", "value": "string?"}, "timeout": 2, "does": "What a control does: value is what the owner wants (the week, a new date, a goal, empty to remove it), none for an action (delete); answered first, done on the next task, then the model is sent whatever happened; off, stale, busy, invalid, bad-args"},
+    {"name": "progress.open", "args": {"id": "string", "args": "{string}?"}, "timeout": 2, "does": "Open the page's own screen over native Progress (edit:<kind>:<id>, compare with args {kind, a, b}); off, stale, busy, bad-args"},
+    {"name": "progress.share", "args": {"what": "string", "key": "string"}, "timeout": 2, "does": "Draw a picture to share (what: month or workout); answered first, the model says when progress.read can fetch it; off, stale, busy, bad-args"}
   ],
   "answers": {
     "ok": "{ok: true, ...}",

@@ -407,19 +407,20 @@ function BASE_PAGE() {
 // The shell's rules, written once (contract 2.2, 3.2, 3.4, 8.1, 10.3): a self-contained function with no page or Node
 // globals. The page's mock runs it (shellMock evaluates its source) and Node gets it from the exports, so a shared
 // table (Fixtures/shell/negotiation.json, plan task P13) can drive the very rules the page specs boot under.
-// MOCK_RULES() returns {TAB_IDS, depend, hello, barH, covers, funnel, fallBack}.
+// MOCK_RULES() returns {TAB_IDS, OVER_PAGE, depend, hello, barH, covers, funnel, fallBack}.
 function MOCK_RULES() {
   var TAB_IDS = ['log', 'progress', 'coach', 'settings'];
+  var OVER_PAGE = ['progress', 'settings'];   // the tabs a native screen can take over the page (FPCore ShellTabs.overPage)
   var has = function (l, x) { return Array.isArray(l) && l.indexOf(x) >= 0; };
   // The dependency rule: which of `base` stay on under the root (live: a tab root that has not fallen back). tabs iff
-  // a live tab root; coachHome iff tabs and coach; coach under a live tab root iff coachHome, else alone; settings
-  // (build 65) iff tabs, and nothing needs it. Other names (a spec's own screens) pass through.
+  // a live tab root; coachHome iff tabs and coach; coach under a live tab root iff coachHome, else alone; a
+  // tab over the page (settings, build 65; progress, build 66) iff tabs, and nothing needs one. Other names (a spec's own screens) pass through.
   function depend(base, live) {
     base = Array.isArray(base) ? base : [];
     var on = { tabs: has(base, 'tabs') && !!live };
     on.coachHome = has(base, 'coachHome') && on.tabs && has(base, 'coach');
     on.coach = live ? has(base, 'coach') && on.coachHome : has(base, 'coach');
-    on.settings = has(base, 'settings') && on.tabs;
+    OVER_PAGE.forEach(function (t) { on[t] = has(base, t) && on.tabs; });
     return base.filter(function (p) { return Object.prototype.hasOwnProperty.call(on, p) ? on[p] : true; });
   }
   // hello: flag (this document's), req (the page's {v, page, screens}), o {live, off}: whether the scene's root is a
@@ -483,7 +484,7 @@ function MOCK_RULES() {
     return { moved: true, seq: seq, msgs: msgs };
   }
   // The fallback's messages (10.3), in order: screens.off for a live chat (with the composer's draft) and a live Coach
-  // tab, then a live native Settings (each why 'needs'), then screens.off tabs with the fallback's why unless the page asked (dismiss tabs), then
+  // tab, then each live tab over the page (each why 'needs'), then screens.off tabs with the fallback's why unless the page asked (dismiss tabs), then
   // shell.covered off when it was on. s {why, live: [pieces live under the tab root], pageAsked, covered, draft,
   // linked}: a document that has not said hello (linked false) hears none of them, only the rule changes (FPCore's
   // LinkState.fallBack; its hello's reply tells it, negotiated on the classic rule).
@@ -494,12 +495,12 @@ function MOCK_RULES() {
       out.push(['screens.off', typeof s.draft === 'string' && s.draft ? { screen: 'coach', why: 'needs', draft: s.draft } : { screen: 'coach', why: 'needs' }]);
     }
     if (has(s.live, 'coachHome')) out.push(['screens.off', { screen: 'coachHome', why: 'needs' }]);
-    if (has(s.live, 'settings')) out.push(['screens.off', { screen: 'settings', why: 'needs' }]);
+    OVER_PAGE.forEach(function (t) { if (has(s.live, t)) out.push(['screens.off', { screen: t, why: 'needs' }]); });
     if (!s.pageAsked) out.push(['screens.off', { screen: 'tabs', why: s.why }]);
     if (s.covered) out.push(['shell.covered', { on: false }]);
     return out;
   }
-  return { TAB_IDS: TAB_IDS, depend: depend, hello: hello, barH: barH, covers: covers, funnel: funnel, fallBack: fallBack };
+  return { TAB_IDS: TAB_IDS, OVER_PAGE: OVER_PAGE, depend: depend, hello: hello, barH: barH, covers: covers, funnel: funnel, fallBack: fallBack };
 }
 
 // Runs in the page before its scripts: the flag the shell injects at document start, and TrovoShell with the
@@ -669,12 +670,12 @@ function shellMock(arg) {
   }
   function fallBackNow(why, o) {
     o = o || {};
-    const livePieces = (doc.negotiated || []).filter((p) => (p === 'coach' || p === 'coachHome' || p === 'settings') && doc.off.indexOf(p) < 0);
+    const livePieces = (doc.negotiated || []).filter((p) => (p === 'coach' || p === 'coachHome' || R.OVER_PAGE.indexOf(p) >= 0) && doc.off.indexOf(p) < 0);
     const msgs = R.fallBack({ why, live: livePieces, pageAsked: !!o.pageAsked, covered: doc.covered,
       draft: window.__fpShell.composer, linked: doc.negotiated !== null });
     scene.fellBack = { why, at: Date.now() };
     scene.coach = 'web'; scene.settings = 'web'; scene.pushed = false;
-    (doc.negotiated || []).forEach((p) => { if (p === 'tabs' || p === 'coach' || p === 'coachHome' || p === 'settings') doc.off.push(p); });
+    (doc.negotiated || []).forEach((p) => { if (p === 'tabs' || p === 'coach' || p === 'coachHome' || R.OVER_PAGE.indexOf(p) >= 0) doc.off.push(p); });
     save();
     return sendAll(msgs);
   }
@@ -783,7 +784,7 @@ function shellMock(arg) {
     // Each piece's own reason first; a piece whose own checks pass is off only for another, with what it needs, as
     // FPCore's Pieces.resolve has it (negotiation.json's resolve rows): tabs needs the root under any root that is not
     // a live tab root (a classic one, or a tab root that fell back); coachHome needs tabs on and coach's own checks
-    // passing, naming each it lacks; coach under a live tab root needs coachHome on; settings needs tabs on.
+    // passing, naming each it lacks; coach under a live tab root needs coachHome on; a tab over the page needs tabs on.
     const why = {};
     if (typeof ios === 'number' && ios < 26) why.tabs = { off: 'os' };
     else if (!scene.switches.tabs) why.tabs = { off: 'device' };
@@ -797,8 +798,10 @@ function shellMock(arg) {
         why[s] = { off: 'needs', needs: [why.tabs && 'tabs', own('coach') && 'coach'].filter(Boolean) };
       } else if (s === 'coach' && live() && why.coachHome) why[s] = { off: 'needs', needs: ['coachHome'] };
     });
-    if (own('settings')) why.settings = { off: own('settings') };
-    else if (why.tabs) why.settings = { off: 'needs', needs: ['tabs'] };
+    R.OVER_PAGE.forEach((s) => {
+      if (own(s)) why[s] = { off: own(s) };
+      else if (why.tabs) why[s] = { off: 'needs', needs: ['tabs'] };
+    });
     Object.keys(st.screens).forEach((s) => {
       const w = why[s] || null;
       const negotiated = !!(doc.negotiated && doc.negotiated.indexOf(s) >= 0 && doc.off.indexOf(s) < 0);

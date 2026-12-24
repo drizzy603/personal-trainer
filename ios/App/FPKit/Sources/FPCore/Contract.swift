@@ -41,13 +41,17 @@ public struct ShellContract: Equatable, Sendable {
     public static let current = 1
     /// The native pieces compiled into this binary: the chat, the native Coach tab, the native Settings tab (build 65)
     /// and the native tab bar root. Builds 61 to 64 had no `settings`, build 60 only `["coach"]` (their tests pass
-    /// `screens:`).
+    /// `screens:`). `progress`, which every rule knows, joins when its screen is drawn: until then no flag offers it.
     public static let binaryScreens = ["coach", "coachHome", "settings", "tabs"]
 }
 
 /// The tab ids (contract 1.2): exactly the page's `currentTab` values, in the bar's order.
 public enum ShellTabs {
     public static let ids = ["log", "progress", "coach", "settings"]
+
+    /// The tabs a native screen can take over the page, each a piece of its own that needs `tabs` alone (ShellPieces). The
+    /// Coach tab is none of them: it has its own stack, and its two pieces go together.
+    public static let overPage = ["progress", "settings"]
 
     public static func isTab(_ id: String) -> Bool { ids.contains(id) }
 

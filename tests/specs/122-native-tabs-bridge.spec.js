@@ -104,6 +104,7 @@ const STUB = '<!doctype html><meta charset="utf-8"><title>stub</title><script>'
 const stub = (shell, extra) => boot(Object.assign({ native: true, shell, html: STUB }, extra || {}));
 const ALL = ['coachHome', 'coach', 'tabs'];
 const ALL_65 = ['coachHome', 'coach', 'settings', 'tabs'];   // with build 65's piece
+const ALL_66 = ['coachHome', 'coach', 'progress', 'settings', 'tabs'];   // with build 66's, which no page names yet
 const hello = (app, screens, v) => ev(app, (a) => window.Capacitor.Plugins.TrovoShell.hello({ v: a.v, page: '20261014-1', screens: a.screens, boot: 'b' }), { screens, v: v === undefined ? 1 : v });
 const state = (app) => ev(app, () => window.__fpShell.state());
 const settle = (app, ms) => app.page.waitForTimeout(ms || 60);
@@ -1427,7 +1428,7 @@ const swiftBlock = (code, i) => {
   return null;
 };
 
-serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod list in order, each with its @objc func forwarding its own name and its return type (coachFetch a callback, the rest promises), and SHELL_METHODS[63], whose first 14 are SHELL_METHODS[61], whose first 11 are SHELL_METHODS[60]; every intent intents.json lists has a page handler', async () => {
+serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod list in order, each with its @objc func forwarding its own name and its return type (coachFetch a callback, the rest promises), and SHELL_METHODS[63], whose first 14 are SHELL_METHODS[61], whose first 11 are SHELL_METHODS[60]; every intent intents.json lists has a page handler, but build 66\'s five, which index.html does not answer yet', async () => {
   const contract = fpcore('intents.json');
   const messages = contract.messages.map((m) => m.name);
   // the plugin's pluginMethods array and only it, its commented-out entries left out, in order
@@ -1471,15 +1472,18 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
   try {
     const handlers = await ev(app, () => Object.keys(_FP_INTENTS));
     const missing = contract.intents.map((i) => i.name).filter((n) => handlers.indexOf(n) < 0);
-    assert(contract.intents.length >= 37 && missing.length === 0, 'every intent intents.json lists has a page handler: ' + J(missing));
+    // native Progress: the shell's half has the names before the page answers one. The page's half empties this list
+    // (the assert below fails from the first handler on).
+    const notYet = ['progress.snapshot', 'progress.read', 'progress.act', 'progress.open', 'progress.share'];
+    assert(contract.intents.length >= 42 && J(missing) === J(notYet), 'every intent intents.json lists has a page handler, but the five the page does not answer yet: ' + J(missing));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });
 
 // The shared tables (D42), every row through the mock's rules in Node (MOCK_RULES) and through the page's mock, the
 // very rules the page specs boot under, on a fresh scene per row of the stand-in page (which records what the shell
-// sends it). A row runs under build 65's binary with every piece offered at document start (the tabs65 flag, or the
-// same without tabs for a classic root); the pieces the row's base leaves out are off before its hello
+// sends it). A row runs under a binary with every piece of the table offered at document start (the tabs65 flag with
+// progress beside it, or the same without tabs for a classic root); the pieces the row's base leaves out are off before its hello
 // (__fpShellOff, the mock's word for a piece whose own checks fail), and an OS below 26 is __fpShellIOS. About's needs
 // is the mock's status. A screens.off carries {screen, why, draft?} (contract 4.2), so a row's off entries are compared
 // without their needs, which are About's. Objects compare whatever their key order (the Swift readers compare
@@ -1491,8 +1495,8 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
 // keeps no breaker and withdraws no piece mid-document, so a row whose event takes coach or coachHome on its own
 // (their trip or withdrawal, three failed shell intents while they are live: each carries the event's word, not
 // needs) has no door: it is named on every run and pinned in NO_DOOR, so a new row the mock cannot bring fails until
-// the mock gets a door for it or the row is added there. Build 65's settings is one more such piece (its own trip or
-// withdrawal).
+// the mock gets a door for it or the row is added there. Build 65's settings and build 66's progress are such pieces too (their
+// own trip or withdrawal).
 const NEGOTIATION = fpcore('Fixtures', 'shell', 'negotiation.json');
 const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object'
   ? Object.keys(x).sort().reduce((o, k) => { o[k] = canon(x[k]); return o; }, {}) : x);
@@ -1504,13 +1508,16 @@ const NO_DOOR = [
   'tabs [coach,coachHome,settings,tabs] {"trip":"settings"}', 'tabs [coach,coachHome,settings,tabs] {"withdraw":"settings"}',
   'tabs [coach,coachHome,settings,tabs] {"trip":"coach"}', 'tabs [coach,coachHome,settings,tabs] {"withdraw":"coachHome"}',
   'tabs [coach,coachHome,settings,tabs] {"tripShell":true}', 'tabs [settings,tabs] {"trip":"settings"}',
+  'tabs [coach,coachHome,progress,settings,tabs] {"trip":"progress"}', 'tabs [coach,coachHome,progress,settings,tabs] {"withdraw":"progress"}',
+  'tabs [coach,coachHome,progress,settings,tabs] {"withdraw":"settings"}',
   'classic [coach] {"trip":"coach"}', 'classic [coach] {"withdraw":"coach"}', 'classic [coach] {"tripShell":true}',
 ];
 const BARS = fpcore('Fixtures', 'shell', 'bar.json');
 const PIECES = NEGOTIATION.pieces;
 const inPieces = (l) => PIECES.filter((p) => (l || []).indexOf(p) >= 0);
 const offOf = (base) => PIECES.filter((p) => base.indexOf(p) < 0);
-const ROOT_FLAGS = { tabs: JSON.parse(CONTRACT_FLAGS_65.tabs65), classic: JSON.parse(CONTRACT_FLAGS_65.tabs65) };
+const rootFlag = () => Object.assign(JSON.parse(CONTRACT_FLAGS_65.tabs65), { binary: PIECES, screens: PIECES });
+const ROOT_FLAGS = { tabs: rootFlag(), classic: rootFlag() };
 delete ROOT_FLAGS.classic.tabs;
 const offsOf = (msgs) => msgs.filter((m) => m[0] === 'screens.off').map((m) => ({ screen: m[1].screen, why: m[1].why }));
 const offsWant = (list) => list.map((o) => ({ screen: o.screen, why: o.why }));
@@ -1591,7 +1598,8 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
     if (b === null && p.preHello) notes.push(tag + ': ' + piece + ' declined for no page build (the mock learns it at the hello; FPCore records P1)');
     else bad.push(tag + ' (page): ' + piece + ' declined for ' + J(b) + ', not P1');
   });
-  assert(J(PIECES) === J(SHELLS.tabs65.binary), 'the table\'s pieces are the 65 binary\'s, in order: ' + J(PIECES));
+  assert(J(PIECES.filter((p) => p !== 'progress')) === J(SHELLS.tabs65.binary) && PIECES.indexOf('progress') === 2,
+    'the table\'s pieces are the 65 binary\'s and progress, in order: ' + J(PIECES));
   const n = { resolve: 0, hello: 0, cascade: 0, noDoor: 0, rootChange: 0 };
   const apps = { tabs: await stub(ROOT_FLAGS.tabs), classic: await stub(ROOT_FLAGS.classic) };
   try {
@@ -1651,7 +1659,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       }
       const app = apps[r.root];
       await freshScene(app);
-      const p = await onPage(app, { off: offOf(r.live), hello: { v: 1, screens: ALL_65 }, act: word });
+      const p = await onPage(app, { off: offOf(r.live), hello: { v: 1, screens: ALL_66 }, act: word });
       want(tag + ' (page: the document)', p.reply.screens, r.live);
       want(tag + ' (page: the hello turned nothing off)', p.helloOff, []);
       if (tabsRoot) want(tag + ' (page: the door answered)', p.act, 'ok');
@@ -1659,7 +1667,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       n.cascade++;
     }
     n.noDoor = noDoor.length;
-    noDoor.forEach((r) => notes.push('cascade "' + r.case + '": not through the page\'s mock, which has no door for an event that takes coach, coachHome or settings on its own (held in Node, and on index.html by the next case)'));
+    noDoor.forEach((r) => notes.push('cascade "' + r.case + '": not through the page\'s mock, which has no door for an event that takes coach, coachHome, progress or settings on its own (held in Node, and on index.html by the next case)'));
     want('the cascade rows the mock has no door for (NO_DOOR)', noDoor.map(shape).sort(), NO_DOOR.slice().sort());
     // rootChange: the host's fallback (the policy, the device switch, the page's dismiss tabs), linked or not
     for (const r of NEGOTIATION.rootChange) {
@@ -1669,13 +1677,13 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       if (r.root === 'tabs') {
         const msgs = R.fallBack({ why: r.why, live: r.linked ? r.live.filter((p) => p !== 'tabs') : [], pageAsked: r.pageAsked, covered: false, linked: r.linked });
         want(tag + ' (Node)', offsOf(msgs), offsWant(r.want.off));
-        want(tag + ' (Node: the same document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_65 }, { live: false, off: r.linked ? off.concat(r.live) : off }).screens,
+        want(tag + ' (Node: the same document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_66 }, { live: false, off: r.linked ? off.concat(r.live) : off }).screens,
           r.want.sameDocument);
-        want(tag + ' (Node: the next document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_65 }, { live: false, off }).screens, r.want.nextDocument);
+        want(tag + ' (Node: the next document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_66 }, { live: false, off }).screens, r.want.nextDocument);
       }
       const app = apps[r.root];
       await freshScene(app);
-      const p = await onPage(app, { off, hello: r.linked ? { v: 1, screens: ALL_65 } : null, act, again: ALL_65 });
+      const p = await onPage(app, { off, hello: r.linked ? { v: 1, screens: ALL_66 } : null, act, again: ALL_66 });
       if (r.linked) {
         want(tag + ' (page: the document)', p.reply.screens, r.live);
         want(tag + ' (page: the hello turned nothing off)', p.helloOff, []);
@@ -1688,7 +1696,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       want(tag + ' (page: the same document\'s hello turned nothing off)', p.againOff, []);
       forP1(tag, p);
       await app.reload();
-      const next = await onPage(app, { off, hello: { v: 1, screens: ALL_65 } });
+      const next = await onPage(app, { off, hello: { v: 1, screens: ALL_66 } });
       want(tag + ' (page: the next document)', next.reply.screens, r.want.nextDocument);
       want(tag + ' (page: the next document\'s hello turned nothing off)', next.helloOff, []);
       n.rootChange++;
@@ -1715,12 +1723,16 @@ serial('P13: the cascades the mock has no door for, on the page: each row\'s scr
   assert(rows.length === NO_DOOR.length, 'every NO_DOOR row is in negotiation.json: ' + rows.length);
   const bad = [];
   const has65 = (r) => r.live.indexOf('settings') >= 0;
+  // the rows with progress live wait for a page that names it: this fails the day one does, and they run here from then
+  const page66 = (r) => r.live.indexOf('progress') >= 0;
+  assert(rows.some(page66), 'rows with progress live are in the table');
   const FLAG_65 = Object.assign(JSON.parse(CONTRACT_FLAGS_65.tabs65), { tabs: { bar: BAR, selected: 'coach' } });
   for (const [root, with65] of [['tabs', false], ['classic', false], ['tabs', true]]) {
     const app = await pageBoot(with65 ? FLAG_65 : root === 'tabs' ? TABS({ bar: BAR, selected: 'coach' }) : 'coach61', { seed: { kt_apikey: 'sk-ant-test', kt_coach_msgs: '[]' },
       init: 'window.__fpShellOff = JSON.parse(sessionStorage.getItem("__spec122off") || "[]");' });
     try {
-      const mine = rows.filter((x) => x.root === root && has65(x) === with65);
+      assert(await ev(app, () => FP_SCREENS.indexOf('progress')) < 0, 'the page names progress now: run its rows here');
+      const mine = rows.filter((x) => x.root === root && has65(x) === with65 && !page66(x));
       for (const r of mine) {
         const tag = 'cascade "' + r.case + '" on the page';
         await ev(app, (off) => sessionStorage.setItem('__spec122off', JSON.stringify(off)), offOf(r.live));   // read by the boot's init
