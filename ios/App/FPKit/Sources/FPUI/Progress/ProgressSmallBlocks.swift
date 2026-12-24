@@ -1,0 +1,152 @@
+#if os(iOS)
+import SwiftUI
+import FPCore
+
+// The blocks of one figure or a few words.
+
+/// One or two figures side by side, the week's days as dots under the first.
+struct ProgressTilesView: View {
+    let block: ProgressTiles
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        let font = t.uiFont(.body, 28, 660)
+        let each = ForEach(Array(block.tiles.enumerated()), id: \.offset) { _, tile in
+            self.tile(tile).layoutValue(key: ProgressColumns.Need.self, value: max(ProgressWords.width(tile.big, font), t.px(82)) + 2 * t.px(16))
+        }
+        ViewThatFits(in: .horizontal) {
+            ProgressColumns(shares: block.tiles.map { _ in 1 }, gap: t.px(12), level: true) { each }
+            VStack(spacing: t.px(12)) { each }
+        }
+        .padding(.horizontal, t.px(16))
+    }
+
+    private func tile(_ tile: ProgressTiles.Tile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: t.px(26), style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: tile.big).settingsText(28, line: 34, weight: 660, em: -0.03, t).foregroundStyle(t.color(.text))
+            Text(verbatim: tile.words).settingsText(14, line: 19, weight: 400, em: -0.006, t).foregroundStyle(t.color(.muted))
+            if let dots = tile.dots { self.dots(dots).padding(.top, t.px(11)) }
+            if let note = tile.note {
+                Text(verbatim: note).settingsText(13.5, line: 18, weight: 400, em: -0.012, t).foregroundStyle(t.color(.muted)).padding(.top, t.px(9))
+            }
+        }
+        .padding(EdgeInsets(top: t.px(15), leading: t.px(16), bottom: t.px(16), trailing: t.px(16)))
+        .frame(maxWidth: .infinity, minHeight: t.px(112), maxHeight: .infinity, alignment: .topLeading)
+        .background(shape.fill(t.color(.card)))
+        .overlay(shape.stroke(t.color(.border), lineWidth: 0.5))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: ["\(tile.big) \(tile.words)", tile.note].compactMap { $0 }.joined(separator: ", ")))
+    }
+
+    private func dots(_ dots: [ProgressTiles.Dot]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(dots.enumerated()), id: \.offset) { i, dot in
+                if i > 0 { Spacer(minLength: 2) }
+                Group {
+                    switch dot {
+                    case .none: Circle().fill(ProgressPaint(t).quiet)
+                    case .planned: Circle().strokeBorder(t.color(.muted), lineWidth: 1.5)
+                    case .done(let kind): Circle().fill(ProgressPaint.kind(kind, t))
+                    }
+                }
+                .frame(width: t.px(10), height: t.px(10))
+            }
+        }
+        .frame(maxWidth: t.px(118))
+    }
+}
+
+/// The giant number without a chart.
+struct ProgressBigView: View {
+    let block: ProgressBig
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        let paper = t.flavor == .paper
+        let font = FPFonts.uiFont(family: t.family(.display), weight: paper ? 400 : 700, size: t.px(paper ? 56 : 44))
+        let number = Text(verbatim: block.num).font(Font(font)).tracking(paper ? 0 : t.px(-1.76)).cssLineHeight(t.px(paper ? 62 : 50), font: font)
+            .foregroundStyle(t.color(.text)).lineLimit(1)
+        let unit = Text(verbatim: block.unit).settingsText(20, line: 26, weight: 400, em: -0.01, t).foregroundStyle(t.color(.muted))
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: t.px(7)) { number.fixedSize(); unit.lineLimit(1).fixedSize() }
+                    VStack(alignment: .leading, spacing: 0) { number.minimumScaleFactor(0.4); unit }
+                }
+                if let words = block.words {
+                    Text(verbatim: words).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.lite)).padding(.top, t.px(4))
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let part = block.part { ProgressPart(part: part).padding(.top, t.px(14)) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(EdgeInsets(top: t.px(4), leading: t.px(20), bottom: t.px(18), trailing: t.px(20)))
+    }
+}
+
+/// A figure with a step down and a step up.
+struct ProgressStepperView: View {
+    let block: ProgressStepper
+    let actions: ProgressActions
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProgressCard {
+                HStack(spacing: t.px(10)) {
+                    side(block.down, "minus", "Less")
+                    VStack(spacing: 0) {
+                        Text(verbatim: block.big).multilineTextAlignment(.center).settingsText(34, line: 40, weight: 680, em: -0.035, t).foregroundStyle(t.color(.text))
+                        Text(verbatim: block.words).multilineTextAlignment(.center).settingsText(15, line: 20, weight: 400, em: -0.008, t).foregroundStyle(t.color(.muted))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
+                    side(block.up, "plus", "More")
+                }
+                .padding(t.px(16))
+            }
+            if let foot = block.foot { ProgressFoot(text: foot).padding(.top, t.px(9)) }
+        }
+    }
+
+    private func side(_ side: ProgressStepper.Side?, _ symbol: String, _ word: String) -> some View {
+        ProgressRoundButton(symbol: symbol, spoken: side?.spoken ?? word, circle: 52, glyph: 18, enabled: side != nil) {
+            if let side { actions.press(side.tap) }
+        }
+    }
+}
+
+/// What stands where nothing is logged yet.
+struct ProgressEmptyView: View {
+    let block: ProgressEmpty
+    let actions: ProgressActions
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        ProgressCard {
+            VStack(spacing: 0) {
+                Text(verbatim: block.title).multilineTextAlignment(.center).settingsText(22, line: 28, weight: 600, em: -0.02, t).foregroundStyle(t.color(.text))
+                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: block.text).multilineTextAlignment(.center).settingsText(15, line: 20, weight: 400, em: -0.008, t).foregroundStyle(t.color(.muted)).padding(.top, t.px(6))
+                if let button = block.button {
+                    Button { actions.press(button.tap) } label: {
+                        Text(verbatim: button.text)
+                            .settingsText(17, line: 22, weight: 600, em: t.rowTracking, t)
+                            .foregroundStyle(t.color(.onAccent))
+                            .padding(.horizontal, t.px(16))
+                            .frame(maxWidth: .infinity, minHeight: t.px(48))
+                            .background(Capsule().fill(t.color(.accent)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressDim(opacity: 0.6))
+                    .padding(.top, t.px(20))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(EdgeInsets(top: t.px(28), leading: t.px(16), bottom: t.px(16), trailing: t.px(16)))
+        }
+    }
+}
+#endif
