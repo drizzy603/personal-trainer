@@ -87,6 +87,43 @@ for (const [what, exs, plan, deload, want] of [
   want.forEach((w, i) => assert(r[i].includes(w), (i ? 'the headline\u2019s line' : 'the card') + ' lacks ' + JSON.stringify(w) + ': ' + (i ? (r[i].match(/.{0,60}Bench Press.{0,160}/) || [r[i].slice(0, 300)])[0] : r[i])));
 }));
 
+// The effort and the offer to try more are the last time's too: its best set's row, in the workout that was done last.
+const eff = (name, sets, rpe) => Object.assign(entry(name, sets), { rpe, rpeLog: sets.map(() => rpe) });
+const evening = (rpe) => Object.assign(sess(TUE, 'Pull', {}), { id: at(TUE, 19).getTime(), startedAt: at(TUE, 18).getTime(), exercises: [eff(ROW, [[150, 5], [150, 5]], rpe)] });
+const morning = (rpe) => Object.assign(sess(TUE, 'Pull', {}), { id: at(TUE, 21).getTime(), wristStartedAt: at(TUE, 7).toISOString(), exercises: [eff(ROW, [[130, 8], [130, 8]], rpe)] });
+const one = (day, exercises) => Object.assign(sess(day, 'Pull', {}), { exercises });
+for (const [what, logs, lift, card, line, last, chip] of [
+  ['back-offs at RPE 7 filed before a top set at RPE 9', [one(LAST, [eff(BP, [[160, 8], [160, 8]], 7), eff(BP, [[200, 3]], 9)])], [BP, 160], 'ran to RPE 9 last time. Hold 160 lb', 'last time hit RPE 9', 'LAST 200 \u00d7 3', null],
+  ['a top set at RPE 7 and back-offs that ran to RPE 9', [one(LAST, [eff(BP, [[200, 5]], 7), eff(BP, [[160, 8], [160, 8]], 9)])], [BP, 200], 'ran to RPE 9 last time. Hold 200 lb', 'last time was RPE 7.', 'LAST 200 \u00d7 5', 'TRY 205 LB \u2192 last 200 \u00d7 5 @ RPE 7'],
+  ['an evening at RPE 9, the watch\u2019s morning at RPE 6 filed after it', [evening(9), morning(6)], [ROW, 150], 'ran to RPE 9 last time. Hold 150 lb', 'last time hit RPE 9', 'LAST 150 \u00d7 5', null],
+  ['an evening at RPE 6, the watch\u2019s morning at RPE 9 filed after it', [evening(6), morning(9)], [ROW, 155], 'drop the working set to 150 \u00d7 5.', 'last time was RPE 6.', 'LAST 150 \u00d7 5', 'TRY 155 LB \u2192 last 150 \u00d7 5 @ RPE 6'],
+  ['a newest log with no rep of it done', [one(BEFORE, [eff(ROW, [[150, 5]], 9)]), one(LAST, [eff(ROW, [[150, 0]], 6), eff(FP, [[30, 15]], 8)])], [ROW, 150], 'ran to RPE 9 last time. Hold 150 lb', 'last time hit RPE 9', 'LAST 150 \u00d7 5', null],
+  ['an old log that keeps the effort with each set', [one(LAST, [{ name: ROW, sets: [{ reps: 8, weight: 135, rpe: 6 }, { reps: 5, weight: 185, rpe: 9 }] }])], [ROW, 185], 'Barbell Row', 'last time hit RPE 9', 'LAST 185 \u00d7 5', null],
+]) serial('B: the effort of ' + what, () => using({ now: at(WED), seed: seeded(logs) }, async (app, p) => {
+  const r = await p.evaluate(([n, w]) => {
+    const text = (q) => { const e = document.querySelector(q); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
+    const act = { type: 'lift', dayName: 'Pull', exercises: [{ name: n, isMain: true, sets: 3, reps: 5, rpe: 8, weight: w }] }, was = getTodayActivity;
+    window.getTodayActivity = () => act; currentTab = 'log'; logSubTab = 'workout'; render(); const said = [fallbackCoachCard(act).message, text('#screen .kt-hero-body')]; window.getTodayActivity = was;
+    openDeckRunner('Pull'); runnerSession.exercises = [{ name: n, sets: 3, reps: 5, weight: w, rpe: 8 }]; runnerExIdx = 0; runnerWeights[n] = w - 25; runnerEngaged = true; paintRunner();
+    return said.concat([text('.kt-eng-target').replace(/^.* \u00b7 LAST/, 'LAST'), text('.kt-overload')]);
+  }, lift);
+  assert(r[0].includes(card), 'the card on Today: ' + r[0]); assert(r[1].includes(line), 'the line under the headline: ' + r[1]);
+  eq(r.slice(2), [last, chip], 'the line while logging, the offer to try more');
+}));
+
+// A day that lists a lift twice, or loads each set, is held against last time's best set by its heaviest one.
+for (const [what, rows, want] of [
+  ['the same again, lighter sets first', [[2, 8, 160], [1, 3, 200]], 'LAST \u00b7 200 \u00d7 3'],
+  ['5 lb more on the last set', [[2, 8, 160], [1, 3, 205]], 'LAST \u00b7 200 \u00d7 3 \u21915'],
+  ['the top set first, 5 lb less', [[1, 3, 195], [2, 8, 160]], 'LAST \u00b7 200 \u00d7 3 \u21935'],
+]) serial('A: the arrow of a plan with ' + what, () => using({ now: at(WED), seed: plan({ days: ['Pull', 'Rest', 'Push', 'Rest', 'Legs', 'Rest', 'Rest'], edit: (r) => r.weeks.forEach((w) => { w.push = rows.map((x, i) => ({ name: BP, sets: x[0], reps: x[1], weight: x[2], rpe: 8, isMain: !i })); }), seed: store({ kt_sessions: newest([one(LAST, [entry(BP, [[160, 8], [160, 8]]), entry(BP, [[200, 3]])])]) }) }) }, async (app, p) => {
+  eq(await p.evaluate(() => { openDeckRunner('Push'); runnerExIdx = 0; runnerEngaged = false; paintRunner(); return [runnerSession.exercises.length, document.querySelector('.kt-r-card-last').textContent.replace(/\s+/g, ' ').trim()]; }), [1, want], 'one card, its first line');
+}));
+serial('A: the library calls the evening\u2019s workout the last one, though the morning\u2019s was filed after it', () => using({ now: at(WED), seed: seeded([evening(8), morning(8)]) }, async (app, p) => {
+  const r = await p.evaluate((n) => { const h = _exSessionHistory(n, 6), d = document.createElement('div'); d.innerHTML = _exDetailHTML({ name: n, tips: [], equip: '', muscles: '' }, h, false); return [h.map((x) => x.w), d.textContent.replace(/\s+/g, ' ')]; }, ROW);
+  eq(r[0], [150, 130], 'newest first'); assert(/LAST LOGGED\s*150\s*lb/.test(r[1]) && /\+20 LB/.test(r[1]), 'the detail: ' + r[1].slice(0, 200));
+}));
+
 // ── The card's record mark ───────────────────────────────────────────────────
 // Sets logged on the card, one after the other: what the card says of the last one, and which rows are gold.
 const log = (p, name, loads) => p.evaluate(async ([name, loads]) => {
@@ -126,6 +163,21 @@ for (const [what, cards, sets, said, gold, prs] of [
   }, [cards, sets]);
   eq(r, [said, gold, prs], 'said, the gold rows, the records filed');
 }));
+// Loads that read apart but lie closer than a record needs (kg on lb plates): the mark stays on the set the finish files.
+for (const [what, unit, best, sets, gold] of [
+  ['kg', 'kg', 154.3, [[0, 162.6], [1, 162.5]], [[true], [false]]],
+  ['lb', 'lb', 150, [[0, 160.1], [1, 160]], [[true], [false]]],
+  ['lb, the heavier one on the second card', 'lb', 150, [[0, 160], [1, 160.1]], [[true], [false]]],
+]) serial('C: two cards of one lift a hair apart in ' + what + ' keep one mark', () => using({ now: at(WED), seed: seeded([sess(LAST, 'Push', { [BP]: [[best, 5]] }, { prs: [BP] })], { kt_unit_w: unit }) }, async (app, p) => {
+  const r = await p.evaluate((sets) => {
+    openDeckRunner('Pull'); const names = ['Bench Press (Top Set)', 'Bench Press (Backoff)'];
+    runnerSession.exercises = names.map((n) => ({ name: n, sets: 1, reps: 5, weight: 160, rpe: 8 }));
+    sets.forEach(([c, w]) => { runnerCompleted[names[c]] = 1; runnerRepsLog[names[c]] = [5]; runnerWeightsLog[names[c]] = [w]; });
+    const gold = names.map((n) => runnerWeightsLog[n].map((w, i) => _setRecord(n, i) != null));
+    runnerFinishSession(); return [gold, _recNames(getSessions()[0]).length];
+  }, sets);
+  eq(r, [gold, 1], 'the gold rows, the records filed');
+}));
 for (const [what, name, logs] of [['a lift never done', PU, []], ['a loaded lift saved without its load', FLY, [sess(LAST, 'Pull', { [FLY]: [[0, 15]] })]], ['a loaded lift\u2019s first log', ROW, []]])
   serial('D: no mark for ' + what, () => using({ now: at(WED), seed: seeded(logs) }, async (app, p) => {
     await start(p, [[name, 10], [FP, 30, 15]]);
@@ -149,6 +201,14 @@ serial('F: a set name changes nothing about what a lift moves', () => using({ no
   // a lift of the owner's own by that very name does not hide the library's
   await p.evaluate(() => saveCustomExercise({ name: 'Walking Lunge (Heavy)', cat: 'Legs', muscles: '', equip: 'Not specified', custom: true }));
   eq(await p.evaluate(() => getSessions()[0].exercises.map((e) => calcVolume([e], getSessions()[0].date))), [2000, 2000], 'typed into the picker as new');
+}));
+serial('F: a backup without a list of the owner\u2019s own lifts takes what the list said along', () => using({ now: at(WED), seed: seeded([sess(LAST, 'Pull', { 'Sled Crawl': [[0, 10]] }), sess(TUE, 'Pull', { 'Sled Crawl': [[25, 10]] })], { kt_bw: [{ id: 1, date: BEFORE, weight: 180 }] }) }, async (app, p) => {
+  const r = await p.evaluate(() => {
+    const read = () => [_prCount(), getSessions().map((s) => _volOf(s))], a = read(), file = JSON.parse(JSON.stringify(buildBackupJSON()));
+    saveCustomExercise({ name: 'Sled Crawl', cat: 'Legs', muscles: '', equip: 'Bodyweight', custom: true }); const b = read();
+    const ok = _applyImportedData(file.data || file); return [a, b, ok, read(), 'kt_custom_ex' in (file.data || file)];
+  });
+  eq(r, [[0, [250, 0]], [1, [2050, 1800]], true, [0, [250, 0]], false], 'before the lift is listed, with it, the restore, after it, a list in the file');
 }));
 serial('F: a lift of the owner\u2019s own counts by what its list says of it, at once', () => using({ now: at(WED), seed: seeded([sess(LAST, 'Pull', { 'Wall Sit': [[0, 45]] }), sess(TUE, 'Pull', { 'Wall Sit': [[25, 40]] })], { kt_custom_ex: [{ name: 'Wall Sit', cat: 'Legs', muscles: '', equip: 'None', custom: true }] }) }, async (app, p) => {
   eq(await p.evaluate(() => { const a = _prCount(); deleteCustomExercise('Wall Sit'); const b = _prCount(); saveCustomExercise({ name: 'Wall Sit', cat: 'Legs', muscles: '', equip: 'None', custom: true }); return [a, b, _prCount()]; }), [1, 0, 1], 'with it, without it, with it again');
