@@ -181,9 +181,9 @@ run('compare two: flow, maths, deltas, units, matching, state, rooms, a11y', asy
     assert(out.a8 && out.a8.a === '12,808' && out.a8.b === '12,986' && /lb/.test(out.a8.u) && out.a8.chip === '+178 lb · +1%' && out.a8.up, '8 volume: ' + JSON.stringify(out.a8));
     assert(out.a9.sets && out.a9.sets.a === '17' && out.a9.sets.b === '17' && out.a9.sets.eq && out.a9.reps.eq && !out.a9.reps.up, '9 sets/reps: ' + JSON.stringify(out.a9));
     assert(out.a9.rpe && out.a9.rpe.a === '7.2' && out.a9.rpe.b === '8.2' && out.a9.rpe.chip === '+1' && !out.a9.rpe.up, '9 RPE: ' + JSON.stringify(out.a9.rpe));
-    assert(out.a9.prs && out.a9.prs.a === '0' && out.a9.prs.b === '1' && !out.a9.prs.chip && !out.a9.dur, '9 PRs, no duration: ' + JSON.stringify([out.a9.prs, out.a9.dur]));
+    assert(out.a9.prs && out.a9.prs.a === '4' && out.a9.prs.b === '4' && !out.a9.prs.chip && !out.a9.dur, '9 PRs, no duration: ' + JSON.stringify([out.a9.prs, out.a9.dur]));
     assert(out.a10.hds.some(h => /LIFTS IN COMMON · 5/.test(h)) && !out.a10.hds.some(h => /ONLY ON/.test(h)), '10 headers: ' + JSON.stringify(out.a10.hds));
-    assert(out.a10.bench && /157\.5 lb × 8/.test(out.a10.bench.a) && /160 lb × 8/.test(out.a10.bench.b) && out.a10.bench.chip === '+2.5 lb' && out.a10.bench.up && out.a10.prMarks === 1 && out.a10.prOnNow,
+    assert(out.a10.bench && /157\.5 lb × 8/.test(out.a10.bench.a) && /160 lb × 8/.test(out.a10.bench.b) && out.a10.bench.chip === '+2.5 lb' && out.a10.bench.up && out.a10.prMarks === 2 && out.a10.prOnNow,
       '10 bench row: ' + JSON.stringify(out.a10));
     assert(out.a10.lateral && out.a10.lateral.eq, '10 lateral raise =: ' + JSON.stringify(out.a10.lateral));
     assert(out.a11.hds.some(h => /LIFTS IN COMMON · 0/.test(h)) && out.a11.empty && out.a11.only === 10 && out.a11.hds.filter(h => /ONLY ON/.test(h)).length === 2 && out.a11.vol && !out.a11.vol.up,

@@ -45,7 +45,7 @@ run('restore replaces, rejects corrupt shapes, keeps device opt-ins', async () =
         sessions: getSessions().length,
         // Corrupt value → never applied; the device's own sane array stays.
         runsSane: Array.isArray(getRuns()) && getRuns().length === runsBefore,
-        milestonesGone: getMilestones() === null,
+        milestonesGone: !(getMilestones() || {})['sess-10'],   // the backup's own are noted in silence (from web 20261224-12)
         readinessKept: localStorage.getItem('kt_readiness_on') === '1',
         nameGone: !localStorage.getItem('kt_user_name'),
       };

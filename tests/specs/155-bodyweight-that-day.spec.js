@@ -3,7 +3,7 @@
 // weigh-in up to that day; a day before the first one takes that first one; with none on file the added load alone counts,
 // as before. The estimated max stays on one body weight for all its points: there a pound up or down on the scale is
 // neither a gain nor a stall. So does a change of volume between two workouts (_volChange, the newer one's day): the same
-// sets by a lighter body are the same work, not a lighter workout. FP155_PAGE=<file> runs the cases on another page text; FP155_ONLY=<regex> runs some of them.
+// sets by a lighter body are the same work, not a lighter workout, and a heavier body alone makes no week the heaviest yet. FP155_PAGE=<file> runs the cases on another page text; FP155_ONLY=<regex> runs some of them.
 const { serial, eq, assert, at, add, MON, TUE, WED, wk, sess, weighed, newest, plan, store, using } = require('../lib/planned');
 
 const PU = 'Pull Up', BP = 'Bench Press';
@@ -75,4 +75,8 @@ for (const [name, was, is] of [['lighter', 200, 188], ['heavier', 180, 192]]) se
 serial('H: more work by a lighter body is more', () => using({ ...boot, now: at(WED), seed: seeded({ kt_sessions: newest([pulls(add(WED, -7), 0, [10]), pulls(TUE, 0, [11])]), kt_bw: newest([weighed(add(WED, -8), 200), weighed(TUE, 180)]) }) }, async (app, p) => {
   eq(await p.evaluate(() => getSessions().map((s) => __vol(s))), [1980, 2000], 'fewer pounds in all');
   eq(await p.evaluate(() => _shareCardModel(getSessions()[0]).vsLast), 10, 'and a tenth more work');
+}));
+// A week is called the heaviest yet for its training: more pounds in all, and more work with every week on one body weight.
+for (const [what, was, reps, want] of [['the same sets by a heavier body', 190, [10, 10], false], ['less work by a heavier body, more pounds in all', 180, [10, 9], false], ['one more rep', 190, [10, 11], true], ['more work by a lighter body, fewer pounds in all', 212, [10, 11], false], ['the scale never moved, one more rep', 200, [10, 11], true]]) serial('I: heaviest week yet: ' + what, () => using({ ...boot, now: at(WED), seed: seeded({ kt_sessions: newest([pulls(add(WED, -7), 0, [10, 10]), pulls(TUE, 0, reps)]), kt_bw: newest([weighed(add(WED, -8), was), weighed(TUE, 200)]) }) }, async (app, p) => {
+  eq(await p.evaluate(() => _weekStats().heaviest), want, 'the week');
 }));

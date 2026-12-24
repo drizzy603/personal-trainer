@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-11"/>
+<meta name="build" content="20261224-12"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -8795,7 +8795,7 @@ function _weekStats(monKey, weekNo){
   var mon=monKey||_mostRecentMonday();
   var wkNo=weekNo||currentWeek;
   var count=0, volume=0, dayVol=[0,0,0,0,0,0,0];
-  var byWeek={};
+  var byWeek={}, work={}, sun=addDays(mon,6);
   getSessions().forEach(function(s){
     if(!s.date) return;
     var d=new Date(s.date+'T00:00:00');
@@ -8804,15 +8804,17 @@ function _weekStats(monKey, weekNo){
     var wk=_ymdLocal(wkMon);
     var v=_volOf(s);
     byWeek[wk]=(byWeek[wk]||0)+v;
+    work[wk]=(work[wk]||0)+calcVolume(s.exercises||[], sun);
     if(wk!==mon) return;
     count++; volume+=v;
     dayVol[dow]+=v;
   });
   // "Heaviest week yet" needs at least one prior week to beat — a first-ever
-  // week earns nothing by default.
+  // week earns nothing by default — and beats it by the training too (work: every
+  // week on one body weight, this one's), not by a heavier body alone.
   var heaviest=volume>0, hasPrior=false;
   Object.keys(byWeek).forEach(function(wk){
-    if(wk!==mon){ hasPrior=true; if(byWeek[wk]>=volume) heaviest=false; }
+    if(wk!==mon){ hasPrior=true; if(byWeek[wk]>=volume || work[wk]>=work[mon]-0.5) heaviest=false; }
   });
   heaviest=heaviest && hasPrior;
   // Planned days come from the RESOLVED week plan (per-week cadence

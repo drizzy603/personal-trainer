@@ -6,8 +6,9 @@
 //   empty bar; a lift planned with no load has no start to have gained from, and sets saved with no load are no fall. The
 //   gain is the difference of the two figures as shown.
 // - L4: one count of records, the ledger's (_recordsIn): the month, the week on Today and its poster, the Sunday recap, the
-//   review and what the coach is told, the bars' dots and the day sheet follow an edit, a delete and a move. The finished
-//   workout's own places keep the stamps it was filed with.
+//   review and what the coach is told, the bars' dots and the day sheet follow an edit, a delete and a move; the finished
+//   workout's share card and Compare too (from web 20261224-12: they went on praising a typing error put right). The
+//   stamps it was filed with are left alone.
 // - L5: `● PR WEEK` only with a dot in sight.
 // - L6: the bench and squat charts read every workout that holds the lift, one point a workout, and say `top set`.
 // - L7: the volume charts wear the days' own names, days 6 and 7 too.
@@ -286,10 +287,11 @@ serial('L4: the review and what the coach is told name the records there are, ea
   await p.evaluate(() => { startWeeklyReview(); });
   assert(/RECORDS ?Bench Press 205 lb, Barbell Row 150 lb/.test(await app.raw('#weekReviewOverlay')), 'the sheet: ' + await app.raw('#weekReviewOverlay'));
 }));
-serial('L4: the finished workout, its share card and Compare keep what was so that day', () => using(typoSeed(), { now: SUN }, async (app, p) => {
+serial('L4: the share card and Compare of a workout put right have its records no more', () => using(typoSeed(), { now: SUN }, async (app, p) => {
   await putRight(app, p); await app.shut();
   eq(await p.evaluate((d) => getSessions().filter((s) => s.date === d)[0].prs, TUE), [BP, SQ], 'the stamps are left alone');
-  eq(await p.evaluate((d) => { const s = getSessions().filter((x) => x.date === d)[0]; return [_cmpLiftStats(s).prN]; }, TUE), [2], 'Compare');
+  const said = (d) => p.evaluate((x) => { const s = getSessions().filter((y) => y.date === x)[0]; return [_cmpLiftStats(s).prN, _shareCardModel(s).records.map((r) => r.name)]; }, d);
+  eq([await said(TUE), await said(THU)], [[0, []], [2, [BP, 'Barbell Row']]], 'Compare and the share card, Tuesday and Thursday');
 }));
 serial('L4: the dots stand over the weeks with a record', () => using(typoSeed({ kt_sessions: newest([
   work(day(-90), 'Push', { [BP]: [[185, 5]] }, { prs: [BP] }), work(day(-30), 'Push', { [BP]: [[195, 5]] }, { prs: [BP] }), work(day(-16), 'Push', { [BP]: [[190, 5]] }, { prs: [BP] }), work(day(-9), 'Push', { [BP]: [[200, 5]] })]) }), { now: WED }, async (app) => {

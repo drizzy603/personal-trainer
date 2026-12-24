@@ -15,9 +15,12 @@ run('keyless progression, plateau deload, week review sheet and debrief card', a
   // (yesterday's is this week's unless today is Monday).
   const clean = { id: 1, date: lastWeekDate(1), week: 1, type: 'Push', prs: ['Bench Press'],
     exercises: [{ name: 'Bench Press', isMain: true, sets: 4, reps: [12, 12, 12, 12], weight: 185, rpe: 7, rpeLog: [7, 7, 7, 7] }] };   // the four sets its week planned
+  // The one it beats: a lift's first log is no record.
+  const first = { id: 3, date: lastWeekDate(-6), week: 1, type: 'Push', prs: [],
+    exercises: [{ name: 'Bench Press', isMain: true, sets: 4, reps: [12, 12, 12, 12], weight: 180, rpe: 7, rpeLog: [7, 7, 7, 7] }] };
   const recent = { id: 2, date: daysAgo(1), week: 2, type: 'Pull', prs: ['Barbell Row'],
     exercises: [{ name: 'Barbell Row', isMain: true, sets: 3, reps: [8, 8, 8], weight: 160, rpe: 8 }] };
-  const app = await boot({ seed: { kt_sessions: JSON.stringify([recent, clean]), kt_week: '2', kt_apikey: '', kt_coach_msgs: '[]',
+  const app = await boot({ seed: { kt_sessions: JSON.stringify([recent, clean, first]), kt_week: '2', kt_apikey: '', kt_coach_msgs: '[]',
     kt_weights: JSON.stringify({ 'Bench Press': 185, 'Barbell Row': 160 }) } });
   try {
     const out = await app.page.evaluate(() => {
