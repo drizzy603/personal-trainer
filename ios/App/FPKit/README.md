@@ -546,7 +546,11 @@ models and the owner's hands. ScreenHost keeps one per web view binding, so it o
   a reload lost went back in the composer although the page had it.
 - **Toasts and confirms** go through the bridge: the page forwards its own while the chat covers it and ScreenHost's
   window draws them; the store's own (a message not sent) go to the same window. A confirm open when its document goes
-  closes there as stale.
+  closes there as stale. A confirm goes with the press of its button, so its window keeps the screen a third of
+  a second longer and takes every touch (`ShellOverlay.linger`; over native Settings from build 65, over the Coach from
+  66): without it the second tap of a double tap pressed what is behind the button, a row, a tab or Send. It never holds
+  VoiceOver, the keys of the window under it (`OverlayWindow.canBecomeKey`), the next question or a toast's place, and
+  the binding's teardown ends it (`close()`).
 - **The reply being written** (build 63, `live`: `CoachLiveReply`, an ObservableObject of its own, so only the chat's
   live tail redraws as words come). `applyLive` takes the page's coachLive entries by rev within the drawn model's boot
   (an older or equal rev is `stale`, another boot's `otherBoot`); one shows only while the model is loading, names the
@@ -700,7 +704,7 @@ the Coach stack's root through `RootTabController.setHome(_:)`, so the Coach tab
 
 | File | Holds |
 |---|---|
-| `Coach/CoachHomeView.swift` | The native Coach tab's root as the web draws its Coach tab (build 61, N7; contract 6.2, 8.3): FPCore's CoachHomeModel as the hub (its groups of rows) or the connect screen (the key field, CONNECT, the starter link), in the model's room at the chat's clamped text size, every string the page's. It sends `CoachHomeAction`s to a `CoachHomeHost`, never intents. The key lives only in the connect block's `@State` and leaves the view only inside `.connect(secret:)`, whose printed forms show it as ••• |
+| `Coach/CoachHomeView.swift` | The native Coach tab's root as the web draws its Coach tab (build 61, N7; contract 6.2, 8.3): FPCore's CoachHomeModel as the hub (its groups of rows) or the connect screen (the key field, CONNECT, the starter link), in the model's room at the chat's clamped text size (the headline alone keeps its size with Larger Text, as the page's does over `--dt-z`), every string the page's. It sends `CoachHomeAction`s to a `CoachHomeHost`, never intents. The key lives only in the connect block's `@State` and leaves the view only inside `.connect(secret:)`, whose printed forms show it as ••• |
 | `Coach/CoachHomeStore.swift` | The Coach tab's store and root (build 61, N8; contract 15.2): `CoachHomeStore` holds the page's newest model (CoachStore's rev rule; a document that goes takes the model with it unless the tab is NATIVE) and sends the presses as `coachHome.*` intents through its hooks (CONNECT's `coachHome.setKey {secret}` once, nothing more until the page answers; the key in no property, event, outcome, toast, `describe()` or log line); `CoachHomeRoot` draws the first frame's ground until a model, then the hub, fading in (0.2 s, at once under Reduce Motion) |
 
 Tests (FPUITests): `CoachHomeViewTests` (every coachHome fixture laid out in both rooms, VoiceOver's order and traits,
@@ -731,7 +735,7 @@ policy...) open over the list: a **visit**.
 | `Settings/SettingsNavigationController.swift` | The tab's stack under the system's own bar, back button and swipe. The store's `path` and the stack follow each other: a press, a route or a page that leaves the model moves the stack, a back button, a finished swipe or the back button's menu moves the path; a swipe let go halfway changes nothing, and while a move is under way what the path asks waits for its end. Also the titles in the bar and the file picker |
 | `Settings/SettingsList.swift`, `SettingsRows.swift`, `SettingsControls.swift`, `SettingsThemePictures.swift` | The screens. A plain scroll view of cards, not `List` (whose cells would take a field away under the owner's typing); a title and its value stand side by side while they fit on one line, else one under the other, so nothing is cut at 320 points and the largest text; a row at work has its spinner in its icon's place, where it takes no room from the words (beside them it wrapped the line under the title and the rows below hopped); the switch, the segments and the fields are UIKit's own, set back to what the store says after every touch; the two looks as small phones |
 | `Settings/SettingsImport.swift` | A picked backup file as text: read away from the main thread, UTF-8, at most 20 MB, the picker's copy removed afterwards |
-| `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were. A question goes with the press of its button, so its window keeps the screen a third of a second longer and takes every touch (`linger`; not under VoiceOver): without it the second tap of a double tap on Restore opened the row behind it |
+| `SettingsOverlays.swift` | The page's toast as a pill 16 points above the bar (above the home indicator while the bar is down, above the keyboard while that is up) and its question as a card in the middle of the dimmed screen, whose words scroll when they are too long, so the buttons always stand. ShellOverlay (ScreenHost.swift) takes the look when one is shown (`overSettings`) and keeps it whatever tab comes under it; over the Coach both are what they were. What the second tap of a double tap meets is under **Toasts and confirms** above |
 
 **The store's rules.**
 - *Models in order:* within a document only a newer rev replaces the one drawn, a model of another document always does.
@@ -750,6 +754,10 @@ policy...) open over the list: a **visit**.
   half-typed key (`left()`); the app covered for a moment (Control Centre, a call, Face ID for a saved password) saves
   what was typed and leaves the key in its field (`away()`); a visit saves what was typed and puts the keyboard down, and
   its end gives VoiceOver the row that opened it.
+- *A question's end* gives VoiceOver the row that asked (`question(_:here:)`: the row pressed last on the screen on top),
+  where the system would read the screen from its start. A row the answer took away (Remove key, or an import's within
+  `returnSeconds`) has the first row of its section stand in for it, else the list's title or the page's. ShellOverlay
+  posts nothing of its own then (`returnsFocus`); over the Coach, and with no row that asked, it does as before.
 - *A text* is sent once, when its field is left whichever way, before anything else of that moment, and only when it
   changed; no model overwrites a field that is typed in, and a text the page refused is not sent again by itself. Left,
   a field shows what its row shows (`ended` publishes); a press on an `action` row ends the typing first, so a name's
@@ -759,6 +767,16 @@ policy...) open over the list: a **visit**.
   `keyField`), inside `press` and in the `settings.setKey` intent. The key, a typed text and an import's words are in no
   event, outcome, toast or `describe()`: keep it so for whatever is added there. Its row goes up under the title as the
   field takes the keys (`keyEntered`): the system brings the field alone above the keyboard, and Save Key stood behind it.
+- *A row under a text field* (a day's `Use ...`, the only one the page sends) stood behind the keyboard the same way: such
+  a field's group goes up under the title as the field takes the keys (`began`), and once more when the keyboard is up
+  (`keysAreUp`), since a day's page ends too soon to go that far before. A field with nothing under it stays put.
+  `UITextField` listens to `keyboardDidShow` too and scrolls the page itself (`scrollRectToVisible`, animated) to where the
+  field alone stands on the keys. The scroll asked for in that moment can be lost to it (an iPhone SE, 2 of 9 taps; 10 of
+  10 with some logging in the way), so where the page comes to rest it is asked again (`rested`, from the scroll view's
+  phases) until it rests where it did before, for 1.5 s at most and never once a finger has dragged it (one that stops the
+  moving page and lies still for more than 0.05 s first sees it go on under it, that once). `SettingsFieldTests` holds the
+  whole of it on Mac Catalyst alone (an iPhone's test host runs no animated scroll and skips that case), so no gate does:
+  after a change here run that class there, or tap a day's name field ten times over on an iPhone SE simulator.
 
 **The slot and what is on screen.** `RootTabController.Rules` works everything out from five facts (the tab selected, the
 Coach tab's mode, the Settings tab's mode, whether a page sheet is open, whether the root fell back): whether a native

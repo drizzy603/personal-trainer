@@ -34,6 +34,8 @@ final class SettingsStoreTests: XCTestCase {
         func pickFile(for id: String) { picks.append(id) }
         func dropPicker() { drops += 1 }
         func endEditing() { ends += 1 }
+        var titles = 0
+        func readTitle() { titles += 1 }
     }
 
     static let done = PageLink.Outcome.answered(.done(IntentReply(json: try! JSONText.parse("{\"ok\":true}"))))
@@ -526,6 +528,187 @@ final class SettingsStoreTests: XCTestCase {
         s.visit(true)
         s.visit(false)
         XCTAssertEqual(s.focus?.seq, seq, "a sheet the page opened by itself has no row")
+    }
+
+    /// The shell's question over the list goes and VoiceOver is back on the row that asked, or, when the answer's work took
+    /// that row away (Remove key), on the first row of its section, a section gone too on the title.
+    func testAQuestionsEndGivesVoiceOverTheRowThatAsked() {
+        let s = store()
+        s.press("coach.removekey", value: nil)
+        XCTAssertFalse(s.returnsFocus, "no question yet")
+        s.question(true)
+        XCTAssertTrue(s.returnsFocus)
+        XCTAssertNil(s.focus)
+        s.question(false)
+        XCTAssertFalse(s.returnsFocus, "once")
+        XCTAssertEqual(s.focus?.id, "coach.removekey", "answered: the row, whatever the answer")
+        page.answer(Self.done, last: "settings.act")
+        let said = s.focus?.seq
+        s.apply(SettingsFixtures.model { $0.rev = 2 })
+        XCTAssertEqual(s.focus?.seq, said, "a model that keeps the row says nothing again")
+        s.apply(SettingsFixtures.model { $0.rev = 3; $0.key = false })
+        XCTAssertEqual(s.focus?.id, "coach.profile", "the row went with the key: the first of its section")
+        s.apply(SettingsFixtures.model { $0.rev = 4 })
+        s.apply(SettingsFixtures.model { $0.rev = 5; $0.without = ["coach.profile"] })
+        XCTAssertEqual(s.focus?.id, "coach.profile", "that is the end of it")
+
+        // the row gone while its question was open, and its section with it: the title
+        s.press("programme.restore", value: nil)
+        s.question(true)
+        s.apply(SettingsFixtures.model { $0.rev = 6; $0.only = ["name", "data.export"] })
+        XCTAssertTrue(s.returnsFocus)
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, SettingsStore.title)
+        XCTAssertEqual(stage.titles, 0, "the list draws its title itself")
+    }
+
+    /// An import asks once its file is read; a question no row asked for, one whose page was left, and one answered long
+    /// before a row goes move VoiceOver nowhere of the store's.
+    func testOnlyARowThatAskedTakesVoiceOverBack() {
+        let s = store()
+        s.question(true)
+        XCTAssertFalse(s.returnsFocus, "nothing was pressed")
+        s.question(false)
+        XCTAssertNil(s.focus)
+        s.press("data.import", value: "{}")
+        s.question(true)
+        s.question(true)   // another took its place
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, "data.import")
+        let seq = s.focus?.seq
+        s.press("programme.schedule", value: nil)
+        s.question(true)
+        XCTAssertFalse(s.returnsFocus, "the list was left since")
+        s.question(false)
+        s.stackIs([])
+        s.returnSeconds = 0
+        s.press("data.export", value: nil)
+        s.question(true)
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, "data.export")
+        XCTAssertNotEqual(s.focus?.seq, seq)
+        turn()
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.without = ["data.export"] })
+        XCTAssertEqual(s.focus?.id, "data.export", "long after: VoiceOver may be anywhere by now")
+        // on a page the title is the bar's
+        s.returnSeconds = 5
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.mon", value: nil)
+        s.press("day.mon.autoname.push", value: nil)
+        s.question(true)
+        s.question(false)
+        XCTAssertEqual(s.focus?.id, "day.mon.autoname.push")
+        s.apply(SettingsFixtures.model { $0.rev = 3; $0.monday = "Run" })
+        XCTAssertEqual(stage.titles, 1)
+    }
+
+    /// A name's field with a row under it goes up, its group's heading with it, as it takes the keys, and once more when
+    /// they are up (before, the page may end too soon to go that far). A field with nothing under it stays where it is.
+    func testAFieldWithARowUnderItGoesUpWhenItTakesTheKeys() {
+        let s = store()
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.mon", value: nil)
+        s.began("day.mon.name.push")
+        let first = s.place
+        XCTAssertEqual(first?.page, "day.mon")
+        XCTAssertEqual(first?.at, "day.mon.name")
+        XCTAssertEqual(first?.animated, true)
+        if let first { s.placed(first) }
+        s.keysAreUp()
+        XCTAssertEqual(s.place?.at, "day.mon.name")
+        XCTAssertNotEqual(s.place?.seq, first?.seq)
+        if let p = s.place { s.placed(p) }
+        s.keysAreUp()
+        XCTAssertNil(s.place, "another keyboard while it is typed in moves nothing")
+        s.ended("day.mon.name.push")
+        s.began("day.mon.name.push")
+        if let p = s.place { s.placed(p) }
+        s.ended("day.mon.name.push")
+        s.keysAreUp()
+        XCTAssertNil(s.place, "left before they were up")
+        s.apply(SettingsFixtures.model { $0.rev = 2; $0.without = ["day.mon.autoname.push"] })
+        s.began("day.mon.name.push")
+        s.keysAreUp()
+        XCTAssertNil(s.place, "nothing under it")
+        s.ended("day.mon.name.push")
+        s.stackIs([])
+        s.press("name", value: nil)
+        s.began("name.first")
+        s.keysAreUp()
+        XCTAssertNil(s.place, "nor under the name's")
+    }
+
+    /// The text field's own scroll, which starts as the keys are up, can win over the one asked for then, and it ends with
+    /// the field on the keys and the row under it behind them (an iPhone SE, two real taps of nine). Where a page comes to
+    /// rest it is asked again, until it rests where it did before.
+    func testAPageThatRestsElsewhereIsAskedAgain() {
+        let s = store()
+        s.press("programme.schedule", value: nil)
+        s.press("schedule.mon", value: nil)
+        func asked() -> SettingsStore.Place? {
+            defer { if let p = s.place { s.placed(p) } }
+            return s.place
+        }
+        /// The page comes to rest and nothing touches it for a moment.
+        func rests(_ page: String, _ y: CGFloat) -> SettingsStore.Place? {
+            s.rested(page, at: y)
+            XCTAssertNil(s.place, "never within the scroll view's own update")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            return asked()
+        }
+        func up() {
+            s.began("day.mon.name.push")
+            _ = asked()
+        }
+        up()
+        XCTAssertNil(rests("day.mon", -55.5), "the keys are not up yet")
+        s.keysAreUp()
+        XCTAssertNotNil(asked())
+        XCTAssertNil(rests("schedule", 10), "another page's")
+        let again = rests("day.mon", 94.5)
+        XCTAssertEqual(again?.at, "day.mon.name")
+        XCTAssertEqual(again?.animated, true)
+        XCTAssertNil(rests("day.mon", 94.5), "it goes no further")
+        XCTAssertNil(rests("day.mon", 172.5), "and that was the end of it")
+        s.ended("day.mon.name.push")
+
+        up()
+        s.keysAreUp()
+        _ = asked()
+        _ = rests("day.mon", 94.5)
+        XCTAssertEqual(rests("day.mon", 120)?.animated, false, "a second time it goes there at once")
+        s.ended("day.mon.name.push")
+
+        // a finger on the page, before the keys are up or after: it stays where the owner puts it
+        up()
+        s.movedByHand("day.mon")
+        s.keysAreUp()
+        XCTAssertNil(asked())
+        s.ended("day.mon.name.push")
+        up()
+        s.keysAreUp()
+        _ = asked()
+        s.rested("day.mon", at: 17)
+        s.movedByHand("day.mon")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertNil(asked(), "a finger that stops a scroll is a rest first")
+        XCTAssertNil(rests("day.mon", 94.5))
+        s.ended("day.mon.name.push")
+
+        // the field left, and long after (VoiceOver scrolls to what it reads)
+        up()
+        s.keysAreUp()
+        _ = asked()
+        s.rested("day.mon", at: 94.5)
+        s.ended("day.mon.name.push")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertNil(asked())
+        XCTAssertNil(rests("day.mon", 120))
+        s.raiseSeconds = 0
+        up()
+        s.keysAreUp()
+        _ = asked()
+        XCTAssertNil(rests("day.mon", 94.5))
     }
 
     /// Two rows tapped almost at once opened one of the page's sheets on top of the other.

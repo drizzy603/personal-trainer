@@ -144,7 +144,7 @@ public enum KTReconcile {
         let witness = KTProtocol.witnessKey
 
         // Rule 3: WebKit wiped. Absence of the witness is the evidence: no page code erases localStorage, and
-        // every installable page stamps kt_last_open at boot.
+        // every installable page stamps kt_last_open at a start its owner sees (see KTProtocol.witnessKey).
         let liveStore = S.values.filter { $0 != absent }.count
         if W[witness] == nil && W.count <= wipedMaxWebKitKeys && liveStore >= wipedMinStoreKeys {
             return KTReconcilePlan(rule: 3, label: "wiped", attach: false)

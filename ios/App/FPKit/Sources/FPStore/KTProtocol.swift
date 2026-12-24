@@ -46,9 +46,10 @@ public enum KTProtocol {
     /// What the facade puts before every head.
     public static let promptPrefix = "\u{1}KT1 "
 
-    /// The witness: stamped with `String(Date.now())` at every boot, return and departure by every installable
-    /// page (index.html `_stampVisit`), and in no backup. A value the store has never seen means an older or
-    /// facade-less build ran.
+    /// The witness: stamped with `String(Date.now())` at every start, return and departure its owner sees by every
+    /// installable page (index.html `_stampVisit`), and in no backup. A value the store has never seen means an older
+    /// or facade-less build ran. A known one is no proof that none did: from web 20261223-68 a page started in the
+    /// background leaves it alone (docs/native-plan.md, build 70).
     public static let witnessKey: KTKey = "kt_last_open"
 
     /// The facade's gap note.

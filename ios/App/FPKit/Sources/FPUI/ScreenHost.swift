@@ -430,6 +430,11 @@ public final class ScreenHost: NSObject {
         get { overlay.barHeight }
         set { overlay.barHeight = newValue }
     }
+    /// The native Settings takes VoiceOver back to the row that asked when its question goes.
+    var settingsReturnsFocus: () -> Bool {
+        get { overlay.returnsFocus }
+        set { overlay.returnsFocus = newValue }
+    }
     /// The native Settings under a question stands down for VoiceOver, and gives up its keys, until it is answered.
     var settingsStandDown: (Bool) -> Void = { _ in }
 
@@ -625,8 +630,7 @@ public final class ScreenHost: NSObject {
         }
         up.removeAll()
         latched.removeAll()
-        overlay.show(confirm: nil)
-        overlay.show(toast: nil)
+        overlay.close()
         if !stacked { webView?.accessibilityElementsHidden = false }
         coach.tearDown()
         home.tearDown()
@@ -1736,6 +1740,10 @@ final class ShellOverlay {
     private(set) var toastStyle = Style.coach
     private(set) var confirmStyle = Style.coach
     var overSettings: () -> Bool = { false }
+    /// What is under a question takes VoiceOver back itself when it goes (the native Settings, to the row that asked).
+    var returnsFocus: () -> Bool = { false }
+    /// Tells VoiceOver of another screen, and where to start on it (nil: at its top). Tests read it.
+    var postScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
     /// The bar's height from the screen's bottom edge, 0 while it is hidden.
     var barHeight: () -> CGFloat = { 0 }
     /// The keyboard's height from the screen's bottom edge, 0 while it is down: a pill stands above it.
@@ -1748,6 +1756,8 @@ final class ShellOverlay {
     /// The screen's bottom safe area (the home indicator's), as the window last read it (build 63): the confirm sheet's
     /// buttons stand clear of it, since the window's hosting controller lays out with no safe area.
     private(set) var bottomInset: CGFloat = 0
+    /// VoiceOver is on (tests say so themselves).
+    var voiceOver: () -> Bool = { UIAccessibility.isVoiceOverRunning }
     var answer: (ConfirmRequest, Bool) -> Void = { _, _ in }
     var undo: (String) -> Void = { _ in }
 
@@ -1756,12 +1766,14 @@ final class ShellOverlay {
     /// Makes the window: in the foreground scene (nil with no scene). Tests make one of their own (the test host has no
     /// window scene), and so reach the confirm sheet through this same path.
     var makeWindow: () -> OverlayWindow? = { ShellOverlay.sceneWindow() }
+    /// The scene's key window beside the overlay's own (nil while that is the key one, or with no scene). Tests hand one in.
+    var beside: (UIWindow) -> UIWindow? = { w in w.windowScene?.windows.first { $0.isKeyWindow && $0 !== w } }
     /// The window while it shows something (the probe's presses find the confirm's buttons there).
     var windowView: UIView? { window.flatMap { $0.isHidden ? nil : $0 } }
     private var hideToast: DispatchWorkItem?
-    /// How long the window of a question answered over the native Settings keeps the screen and takes every touch, as the
-    /// system's own does while it goes: the question goes with the press of its button, and the second tap of a double tap
-    /// pressed the row behind it. Not under VoiceOver, which goes on to what stands behind.
+    /// How long the window of a question that went keeps the screen and takes every touch, as the system's own does while
+    /// it goes: the question goes with the press of its button, and the second tap of a double tap pressed what is behind
+    /// it (a row of the native Settings, the chat's Send, a tab). Not under VoiceOver, which goes on to what stands behind.
     var linger: TimeInterval = 0.35
     private var lingers: DispatchWorkItem?
     private weak var previousKey: UIWindow?
@@ -1829,19 +1841,27 @@ final class ShellOverlay {
         if c != nil {
             confirmStyle = overSettings() ? .settings : .coach
             keepScreen(false)
-        } else if was != nil, confirmStyle == .settings, !UIAccessibility.isVoiceOverRunning {
+        } else if was != nil, !voiceOver() {
             keepScreen(true)
         }
         layout()
         if c != nil, was == nil, let window {
-            previousKey = window.windowScene?.windows.first { $0.isKeyWindow && $0 !== window }
+            previousKey = beside(window)
             window.makeKey()
-            UIAccessibility.post(notification: .screenChanged, argument: host?.view)
+            postScreen(host?.view)
         } else if c == nil, was != nil {
             previousKey?.makeKey()
             previousKey = nil
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            // said after the row was, it would take VoiceOver from it to the top
+            if confirmStyle != .settings || !returnsFocus() { postScreen(nil) }
         }
+    }
+
+    /// The binding is going: nothing stays, an answered question's window neither.
+    func close() {
+        show(confirm: nil)
+        keepScreen(false)
+        show(toast: nil)
     }
 
     /// The window keeps the screen and takes every touch for `linger`, or no longer does.
@@ -1901,19 +1921,16 @@ final class ShellOverlay {
         guard let window, let host else { return }
         window.overrideUserInterfaceStyle = theme.interfaceStyle
         host.overrideUserInterfaceStyle = theme.interfaceStyle
-        if toastStyle == .settings || confirmStyle == .settings {
-            bottomInset = Self.homeInset(of: window)
-            topInset = Self.statusBottom(beside: window)
-        }
-        window.frame = frame(screen: window.windowScene?.screen.bounds ?? UIScreen.main.bounds,
-                             statusBottom: Self.statusBottom(beside: window))
+        if toastStyle == .settings || confirmStyle == .settings { bottomInset = Self.homeInset(of: window) }
+        topInset = statusBottom(beside: window)
+        window.frame = frame(screen: window.windowScene?.screen.bounds ?? UIScreen.main.bounds, statusBottom: topInset)
         window.isHidden = false
         bottomInset = Self.homeInset(of: window)
         host.rootView = content(toast: toast, confirm: confirm)
     }
 
-    /// The status bar's bottom, as Settings' question last read it.
-    private var topInset: CGFloat = 47
+    /// The status bar's bottom, as `layout()` last read it.
+    private(set) var topInset: CGFloat = 47
 
     /// How far above the screen's bottom a pill's own bottom is: 16 above the bar, the keyboard or the home indicator,
     /// whichever is highest.
@@ -1937,9 +1954,10 @@ final class ShellOverlay {
         return window.windowScene?.windows.first { $0 !== window && !$0.isHidden && $0.bounds.height >= screen - 1 }?.safeAreaInsets.bottom ?? 0
     }
 
-    /// The status bar's bottom in the key window beside the overlay's own (its safe area's top; 47 with none).
-    private static func statusBottom(beside window: UIWindow) -> CGFloat {
-        window.windowScene?.windows.first { $0.isKeyWindow && $0 !== window }?.safeAreaInsets.top ?? 47
+    /// The status bar's bottom: the safe area's top of the key window beside the overlay's own, or, while a question's is
+    /// the key one, of the one that was before it (47 with none).
+    private func statusBottom(beside window: UIWindow) -> CGFloat {
+        (beside(window) ?? previousKey)?.safeAreaInsets.top ?? 47
     }
 
     /// The window's frame for what it shows (`layout()` sets it; a test reads it with no window scene): the whole screen
@@ -1950,8 +1968,10 @@ final class ShellOverlay {
         if confirm != nil || lingers != nil { return screen }
         if let toast, toastStyle == .settings {
             let s = pillSize(toast, width: screen.width)
-            return CGRect(x: screen.minX + ((screen.width - s.width) / 2).rounded(), y: screen.maxY - pillBottom(bottomInset) - s.height,
-                          width: s.width, height: s.height)
+            // as much on both sides, in whole points: its middle is the screen's, where a question's window has it
+            let side = ((screen.width - s.width) / 2).rounded(.down)
+            return CGRect(x: screen.minX + side, y: screen.maxY - pillBottom(bottomInset) - s.height,
+                          width: screen.width - 2 * side, height: s.height)
         }
         let top = anchor ?? statusBottom()
         let height = toast.map { stripHeight($0, width: screen.width) } ?? 0
@@ -1987,8 +2007,7 @@ final class ShellOverlay {
     /// (a hosting controller reused across toasts measured the one before it: a strip of no height once drew a toast
     /// centred on its top edge, over the chat's header).
     static func toastHeight(_ toast: ToastRequest, theme: RoomTheme, width: CGFloat) -> CGFloat {
-        let root = OverlayRoot(toast: toast, confirm: nil, theme: theme, anchor: nil, bottomInset: 0, answer: { _, _ in }, undo: { _ in })
-        let measure = UIHostingController(rootView: root)
+        let measure = UIHostingController(rootView: CoachToastView(toast: toast) {}.padding(.horizontal, theme.px(20)).environment(\.roomTheme, theme))
         measure.safeAreaRegions = []
         return ceil(measure.sizeThatFits(in: CGSize(width: width, height: 2000)).height)
     }
@@ -2030,6 +2049,9 @@ class OverlayWindow: UIWindow {
         takesAll ? self : super.hitTest(point, with: event)
     }
 
+    /// A touch it takes then does not take the keys from the window under it (the chat's composer).
+    override var canBecomeKey: Bool { !takesAll && super.canBecomeKey }
+
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         insetsChanged?()
@@ -2048,6 +2070,7 @@ struct OverlayRoot: View {
     var toastStyle = ShellOverlay.Style.coach
     var confirmStyle = ShellOverlay.Style.coach
     var serial = 0
+    /// The status bar's bottom: a toast over a question with no header to hang from stands under it, as it does alone.
     var topInset: CGFloat = 47
     /// How far above the screen's bottom a pill over a question ends.
     var pillBottom: CGFloat = 0
@@ -2069,16 +2092,18 @@ struct OverlayRoot: View {
                 }
             }
             if let toast, toastStyle == .settings {
-                // alone, the window is the pill; over a question the window is the screen
+                // alone, the window is the pill rounded up to whole points; over a question the window is the screen. In
+                // both it stands on its bottom edge, or it would move by a pixel as the one takes the other's place
                 SettingsToastView(toast: toast) { undo(toast) }
                     .id(serial)
                     .padding(.horizontal, full ? SettingsToastView.side : 0)
                     .padding(.bottom, full ? pillBottom : 0)
-                    .frame(maxHeight: full ? .infinity : nil, alignment: .bottom)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
             } else if let toast {
                 CoachToastView(toast: toast) { undo(toast) }
                     .padding(.horizontal, t.px(20))
-                    .padding(.top, full ? (anchor ?? 47) + t.px(8) : 0)
+                    .padding(.top, full ? (anchor ?? topInset) + t.px(8) : 0)
+                    .frame(maxHeight: .infinity, alignment: .top)   // at the top of its own window too, whole points high
             }
         }
         .frame(maxWidth: .infinity, maxHeight: full ? .infinity : nil, alignment: .top)

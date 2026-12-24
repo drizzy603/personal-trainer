@@ -906,21 +906,22 @@ final class CoachHomeViewTests: XCTestCase {
     }
 
     /// A headline part that wraps keeps the web's line pitch: every line of the h1 sits on its .9 (Heavyweight) or .92
-    /// (Lime) line box, so the connect screen's "YOUR COACH.", which wraps at Larger Text, draws as three lines on that
-    /// pitch under the greet, never two parts spaced at the face's own line (Anton's is about 1.5 em). The element's
+    /// (Lime) line box, so an accent too long for the column draws as three lines on that pitch under the greet, never two
+    /// parts spaced at the face's own line (Anton's is about 1.5 em); and with Larger Text the connect screen's own accent
+    /// stays on one line. The element's
     /// frame is its lines' own boxes: the greet, its gap, n line boxes, and the last line's face reaching half its
     /// (negative) leading below its box.
     func testAWrappedHeadlineKeepsTheCSSLinePitch() throws {
         let long = "your own new coach."   // a Lime accent wide enough to wrap at any size
         let cases: [(Room, CGFloat, DynamicTypeSize, String?, [String])] = [
             (.heavyweight, 390, .large, nil, ["CONNECT", "YOUR COACH."]),
-            (.heavyweight, 390, .xLarge, nil, ["CONNECT", "YOUR", "COACH."]),
-            (.heavyweight, 390, .xxLarge, nil, ["CONNECT", "YOUR", "COACH."]),
-            (.heavyweight, 375, .xxLarge, nil, ["CONNECT", "YOUR", "COACH."]),
-            (.heavyweight, 320, .xLarge, nil, ["CONNECT", "YOUR", "COACH."]),
+            (.heavyweight, 390, .xxLarge, nil, ["CONNECT", "YOUR COACH."]),
+            (.heavyweight, 390, .large, long, ["CONNECT", "YOUR OWN", "NEW COACH."]),
+            (.heavyweight, 390, .xxLarge, long, ["CONNECT", "YOUR OWN", "NEW COACH."]),
             (.lime, 390, .large, nil, ["Connect", "your coach."]),
-            (.lime, 390, .xxLarge, nil, ["Connect", "your", "coach."]),
-            (.lime, 390, .xxLarge, long, ["Connect", "your own", "new coach."]),
+            (.lime, 390, .xxLarge, nil, ["Connect", "your coach."]),
+            (.lime, 390, .large, long, ["Connect", "your own new", "coach."]),
+            (.lime, 390, .xxLarge, long, ["Connect", "your own new", "coach."]),
             (.lime, 320, .large, long, ["Connect", "your own new", "coach."]),
         ]
         for (room, width, size, accent, lines) in cases {
@@ -947,6 +948,49 @@ final class CoachHomeViewTests: XCTestCase {
             XCTAssertEqual(headline.frame.height, height, accuracy: 1, "\(what): \(lines.count) lines on the \(paper ? ".9" : ".92") pitch")
             XCTAssertEqual(headline.frame.minX, CoachHomeView.gutter(t, width: width), accuracy: 0.5, "\(what): at the gutter")
             XCTAssertLessThanOrEqual(headline.frame.maxX, width - CoachHomeView.gutter(t, width: width) + 1, "\(what): inside the column")
+        }
+    }
+
+    /// Larger Text leaves the headline its size, as the page does (grown, its longer words broke in two): size, tracking and
+    /// line pitch are those of the large size at every text size, whole words on the page's two lines, while the greet, the
+    /// gap under it, the body and the gutter grow. The numbers are the page's own `.kt-hero-headline`, drawn by renderCoach
+    /// at the root zoom of each size (its computed size and tracking times the zoom, and its box's height): the hub's and
+    /// the connect screen's are the same element.
+    func testLargerTextLeavesTheHeadlineItsSize() throws {
+        let page: [(Room, CGFloat, size: CGFloat, tracking: CGFloat, box: CGFloat)] = [
+            (.heavyweight, 320, 54.4, 0, 97.91), (.heavyweight, 390, 66.3, 0, 119.31), (.heavyweight, 430, 73.1, 0, 131.56),
+            (.lime, 320, 41, -2.1, 75.44), (.lime, 390, 51.68, -2.6, 95.06), (.lime, 430, 56, -2.6, 103.03),
+        ]
+        for (room, width, size, tracking, box) in page {
+            let paper = room == .heavyweight
+            for (route, m, lines) in [("connect", try Self.model(Self.connectJSON(room: room)), paper ? ["CONNECT", "YOUR COACH."] : ["Connect", "your coach."]),
+                                      ("hub", try CoachHomeFixtures.model(try CoachHomeFixtures.json("hub-empty"), in: room), paper ? ["COACH", "READY."] : ["Coach", "ready."])] {
+                var grown: [CGFloat] = []
+                for text in [DynamicTypeSize.large, .xLarge, .xxLarge, .accessibility5] {
+                    let what = "\(room.id) \(route) at \(Int(width)) pt, \(text)"
+                    let t = RoomTheme(home: m, system: text)
+                    let css = CoachHomeView.headlineSize(t, width: width), kern = CoachHomeView.headlineTracking(t, width: width)
+                    XCTAssertEqual(t.px(css), size, accuracy: 0.01, "\(what): the size drawn")
+                    XCTAssertEqual(t.px(kern), tracking, accuracy: 0.01, "\(what): the tracking drawn")
+                    let face = t.uiFont(.display, css, paper ? 400 : 800)
+                    XCTAssertEqual(face.pointSize, size, accuracy: 0.01, what)
+                    let hosted = Hosted(Phone(model: m, host: Recorder().host(), size: text, unscrolledWidth: width), size: CGSize(width: width, height: 844))
+                    let headline = try XCTUnwrap(hosted.elements.first { $0.traits.contains(.header) }, what)
+                    let body = try XCTUnwrap(hosted.elements.first { $0.label == CoachHomeSpeech.body(m.hero) }, what)
+                    hosted.close()
+                    let column = width - 2 * CoachHomeView.gutter(t, width: width)
+                    XCTAssertEqual([m.hero.title, m.hero.accent].flatMap {
+                        CoachHomeView.headlineLines(paper ? $0.uppercased() : $0, font: face, tracking: t.px(kern), width: column)
+                    }, lines, "\(what): whole words, on the page's lines")
+                    // the greet and its gap, the page's box, and the last line's face reaching half its leading below it
+                    let above = t.uiFont(.body, t.home(.homeGreet), 500).lineHeight + t.px(paper ? 10 : 15)
+                    XCTAssertEqual(headline.frame.height, above + box + (face.lineHeight - box / 2) / 2, accuracy: 1, "\(what): laid out")
+                    XCTAssertEqual(headline.frame.minX, t.px(width <= 360 ? 16 : 20), accuracy: 0.5, "\(what): at the gutter")
+                    grown.append(body.frame.height)
+                }
+                XCTAssertGreaterThan(grown[2], grown[0] + 5, "\(room.id) \(route) at \(width): the body grows")
+                XCTAssertEqual(grown[3], grown[2], accuracy: 0.5, "\(room.id) \(route) at \(width): and stops at .xxLarge")
+            }
         }
     }
 
@@ -1300,7 +1344,8 @@ final class CoachHomeViewTests: XCTestCase {
     /// The app's Larger Text toggle (`dynTypeOn`, the web's zoom): off, the hub draws at the large size whatever the
     /// system's size, as the page does without its zoom; on, at the system's size kept within large...xxLarge (the web
     /// zoom's 1, 1.12, 1.24). The theme `RoomTheme(home:system:)` makes, then the connect screen laid out at .xxLarge
-    /// with the toggle off: its headline and its key field as at the large size, and larger with it on.
+    /// with the toggle off: its headline block (the greet over the headline) and its key field as at the large size; with
+    /// it on the field is larger, and of the headline block the greet and its gap alone.
     func testLargerTextOffDrawsAtTheLargeSizeWhateverTheSystemsSize() throws {
         for (roomName, room) in Self.rooms {
             let on = try Self.model(Self.connectJSON(room: room))
@@ -1331,7 +1376,9 @@ final class CoachHomeViewTests: XCTestCase {
             XCTAssertEqual(offBig.headline, large.headline, accuracy: 0.5, "\(roomName), off: .xxLarge draws the headline as large does")
             XCTAssertEqual(offBig.field, 16, accuracy: 0.01, "\(roomName), off: the key field's face at the large size")
             let onBig = try laid(on, .xxLarge)
-            XCTAssertGreaterThan(onBig.headline, large.headline + 10, "\(roomName), on: .xxLarge draws a larger headline")
+            let greet = { (t: RoomTheme) in t.uiFont(.body, t.home(.homeGreet), 500).lineHeight + t.px(t.flavor == .paper ? 10 : 15) }
+            XCTAssertEqual(onBig.headline - large.headline, greet(RoomTheme(home: on, system: .xxLarge)) - greet(RoomTheme(home: on, system: .large)),
+                           accuracy: 1, "\(roomName), on: .xxLarge draws a larger greet over the same headline")
             XCTAssertEqual(onBig.field, 16 * 1.24, accuracy: 0.01, "\(roomName), on: the key field's face at .xxLarge")
         }
     }

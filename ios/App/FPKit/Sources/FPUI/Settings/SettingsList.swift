@@ -43,7 +43,8 @@ struct SettingsScreen: View {
                 } else {
                     ScrollView { column }
                         .modifier(SettingsScroll(list: page == nil, ground: t.color(.bg), gone: $gone,
-                                                 threshold: page == nil ? t.px(44) : 3, bar: page == nil ? bar : 0))
+                                                 threshold: page == nil ? t.px(44) : 3, bar: page == nil ? bar : 0,
+                                                 rested: { store.rested(page, at: $0) }, movedByHand: { store.movedByHand(page) }))
                         .scrollDismissesKeyboard(.interactively)
                 }
             }
@@ -53,8 +54,12 @@ struct SettingsScreen: View {
         }
         .onChange(of: gone) { _, g in titleGone(g) }
         .onChange(of: store.focus) { _, f in
-            guard let f, holds(f.id) else { return }
-            spoken = f.id
+            guard let f else { return }
+            if f.id == SettingsStore.title {
+                if page == nil { spoken = Self.top }
+            } else if holds(f.id) {
+                spoken = f.id
+            }
         }
         .environment(\.roomTheme, t)
         .dynamicTypeSize(ChatType.range(dynTypeOn: store.model?.dynTypeOn ?? true))
@@ -65,7 +70,7 @@ struct SettingsScreen: View {
         let t = theme
         return VStack(alignment: .leading, spacing: 0) {
             if page == nil, let title = store.model?.title {
-                SettingsLargeTitle(text: title).id(Self.top)
+                SettingsLargeTitle(text: title).accessibilityFocused($spoken, equals: Self.top).id(Self.top)
             } else {
                 Color.clear.frame(height: page == nil ? 0 : t.px(14)).id(Self.top)
             }
@@ -262,12 +267,18 @@ private struct SettingsScroll: ViewModifier {
     let threshold: CGFloat
     /// What of the bar the safe area leaves out (the list's).
     let bar: CGFloat
+    let rested: (CGFloat) -> Void
+    let movedByHand: () -> Void
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > threshold } action: { _, now in
                     gone = now
+                }
+                .onScrollPhaseChange { _, now, context in
+                    if now == .idle { rested(context.geometry.contentOffset.y) }
+                    if now == .tracking || now == .interacting { movedByHand() }
                 }
                 .scrollEdgeEffectHidden(true, for: .top)
                 .overlay {

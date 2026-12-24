@@ -632,6 +632,33 @@ final class ShellBridgeSettingsTests: XCTestCase {
         XCTAssertFalse(list.accessibilityElementsHidden, "and the list is read again")
     }
 
+    /// The question a row of the list asked gives VoiceOver back to that row, after the list is read again; one over the
+    /// page's own tab, or answered once Settings was left, is the overlay's to say, as before.
+    func test20AQuestionsEndTakesVoiceOverToTheRowThatAsked() async throws {
+        let s = try await native()
+        let b = try XCTUnwrap(s.bridge.binding)
+        let store = b.settings.store, overlay = b.screens.overlay
+        var tops = 0   // "another screen, from its top"
+        overlay.postScreen = { if $0 == nil { tops += 1 } }
+        let row = "about.storage"
+        store.press(row, value: nil)
+        try say(s, "confirm", ["id": "c1", "title": "Sure?"])
+        XCTAssertTrue(store.returnsFocus)
+        XCTAssertTrue(overlay.tapConfirm(false))
+        XCTAssertEqual(store.focus?.id, row)
+        XCTAssertEqual(tops, 0)
+        let seq = store.focus?.seq
+        try say(s, "confirm", ["id": "c2", "title": "Sure?"])
+        try say(s, "selectTab", ["tab": "log"])
+        XCTAssertTrue(overlay.tapConfirm(false))
+        XCTAssertEqual(store.focus?.seq, seq, "Settings was left: its row is not on screen")
+        XCTAssertFalse(store.returnsFocus)
+        XCTAssertEqual(tops, 1)
+        try say(s, "confirm", ["id": "c3", "title": "Sure?"])
+        XCTAssertTrue(overlay.tapConfirm(false))
+        XCTAssertEqual(tops, 2)
+    }
+
     /// A toast stands 16 above the bar, moves to the home indicator while a sheet of the page's has the screen, and is
     /// back above the bar after it; the overlay wears the newest model's room, Settings' too.
     func test19AToastFollowsTheBarAndTheRoomTheNewestModel() async throws {
