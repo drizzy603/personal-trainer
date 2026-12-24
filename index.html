@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-18"/>
+<meta name="build" content="20261224-19"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -104,9 +104,9 @@ window.addEventListener('unhandledrejection', function(e){
 // shell the web screens again, by OTA); FP_TABS: the native tab bar alone; FP_STREAM: typing replies alone (build 63:
 // the native chat's turns streamed by the shell, _fpStreamOn; false gives every shell the one-piece reply again, by
 // OTA); FP_SETTINGS: the native Settings alone (build 65; false gives every shell the web Settings again, by OTA: hello
-// then leaves it out). Without the shell's flag (the browser, the PWA, shells up to 59) or with build 60's TrovoShell (no selectTab or
-// sheets) nothing below does anything.
-var FP_NATIVE=true, FP_TABS=true, FP_STREAM=true, FP_SETTINGS=true, FP_TAB_IDS=['log','progress','coach','settings'];
+// then leaves it out); FP_PROGRESS: the native Progress alone, in the same way (build 66). Without the shell's flag (the
+// browser, the PWA, shells up to 59) or with build 60's TrovoShell (no selectTab or sheets) nothing below does anything.
+var FP_NATIVE=true, FP_TABS=true, FP_STREAM=true, FP_SETTINGS=true, FP_PROGRESS=true, FP_TAB_IDS=['log','progress','coach','settings'];
 // The flag's tabs object when this document runs in tabs mode, else null (any throw is null).
 function _fpTabsTest(){
   try{
@@ -1116,9 +1116,9 @@ html[data-room="dark"] .kt-chat-prog-btn{color:var(--lite);text-decoration:under
    start. */
 html.fp-tabs .fp-hold{opacity:0!important;pointer-events:none!important;}
 html.fp-tabs .fp-hold,html.fp-tabs .fp-hold *{animation-play-state:paused!important;}
-/* Build 65: Settings is the tab and the iPhone draws it (_fpUnderSync): the page is see-through, so an overlay shows
-   over the native list and nothing of the web Settings ever does. Everything in <body> but the overlays _fpSheetsNodes
-   names (_FP_COVER_SEL and the two static pages) is unseen by visibility, never display: the web Settings keeps its
+/* Build 65: the tab is one the iPhone draws (_fpUnderSync): the page is see-through, so an overlay shows over the
+   native list and nothing of the web tab ever does. Everything in <body> but the overlays _fpSheetsNodes
+   names (_FP_COVER_SEL and the two static pages) is unseen by visibility, never display: the web tab keeps its
    layout and its scroll and is the page again the moment the class goes. No transition may hold it back. */
 html.fp-under,html.fp-under body,html.fp-under #app{background:transparent!important;}
 html.fp-under body::before{display:none!important;}
@@ -2464,9 +2464,9 @@ var _midSeq=0, _midTag=(Math.random().toString(36).slice(2,6)||'m0');
 // Nothing here acts without the shell's flag (window.__FP_SHELL) and its TrovoShell plugin: the
 // browser, the PWA and every shell before 60 run the page exactly as before. FP_SCREENS is what
 // hello names in tabs mode (whatever kt_native_off says, contract 3.2), in the order _fpSync declares
-// them: the native Coach tab before the chat it hosts, build 65's Settings, the bar never presented; classic mode
+// them: the native Coach tab before the chat it hosts, build 66's Progress, build 65's Settings, the bar never presented; classic mode
 // names ['coach'] alone, as build 60's page did.
-var FP_CONTRACT=1, FP_SCREENS=['coachHome','coach','settings','tabs'];
+var FP_CONTRACT=1, FP_SCREENS=['coachHome','coach','progress','settings','tabs'].filter(function(s){ return s!=='progress' || _fpBinary(s); });   // Progress only to a binary that has it: an older one hears the hello it knows
 var _fpBoot='b'+Date.now()+'-'+_midTag;   // this document: a reload is a new boot, and its ids and confirms are new
 // declared: the page's last word on coachHome and each native tab ('present' | 'dismiss'); sig: the last models pushed by signature,
 // at rev 0 (a model goes again only when it changed); modelsT: their deferred check; ho: the handed-over words offered
@@ -2481,11 +2481,15 @@ var _fp={hello:null, v:0, off:{}, shown:{}, covered:false, rev:0, pushT:null, co
   tabs:{mode:false, left:false, told:false, why:'', seq:0, rev:0, bar:null, up:0, req:0, pend:0, asked:false}};
 // The tabs the iPhone draws over the page, a row a tab, in the order the page declares them. title: its word; on: the
 // page's own switch, by OTA; key: this iPhone's switch ('1' is off); mark: the scene's mark that it is up (sessionStorage);
-// model: what the iPhone draws, at a rev. #screen meanwhile holds the web tab itself, unseen under it (_fpUnderSync).
+// model: what the iPhone draws, at a rev; sum: everything it reads, in one text (while that stands, none is built); sent:
+// what follows once one went. #screen meanwhile holds the web tab itself, unseen under it (_fpUnderSync), or with bare
+// only a stand-in, so that nothing is drawn twice (_fpBare). id: what its About row and sheet are named by.
 var _FP_OVER={
-  settings:{title:'Settings', on:function(){ return FP_SETTINGS; }, key:'kt_native_settings_off', mark:'fp_set', model:function(rev){ return _settingsModel(rev); }}
+  progress:{title:'Progress', id:'prg', on:function(){ return FP_PROGRESS; }, key:'kt_native_progress_off', mark:'fp_prg', bare:true,
+    model:function(rev){ return _progressModel(rev); }, sum:function(){ return _prgSum(); }, sent:function(m){ _prgSent(m); }},
+  settings:{title:'Settings', id:'set', on:function(){ return FP_SETTINGS; }, key:'kt_native_settings_off', mark:'fp_set', model:function(rev){ return _settingsModel(rev); }}
 };
-for(var _ovk in _FP_OVER) _fp.over[_ovk]={up:false, wait:'', n:0, mark:null};
+for(var _ovk in _FP_OVER) _fp.over[_ovk]={up:false, wait:'', n:0, mark:null, sum:'', html:null};
 _fp.set=_fp.over.settings;
 // Settings > About's Native Coach row (_fpAboutRow): its status, here ahead of the first render, which in tabs mode can be
 // Settings (the boot tab, contract 2.4): declared beside the row, it was still undefined there and the boot stopped.
@@ -3873,7 +3877,7 @@ function lsGet(k) {
   _lsCache[k] = v;
   return v;
 }
-function lsDel(k) { if(k==='kt_sessions'||k==='kt_bw'||k==='kt_custom_ex') _logsVersion++; if(k==='kt_custom_ex') _bwLiftCache={}; _todayActMemo=null; delete _lsCache[k]; try{ localStorage.removeItem(k); }catch(e){} }
+function lsDel(k) { _histMoved(k); if(k==='kt_sessions'||k==='kt_bw'||k==='kt_custom_ex') _logsVersion++; if(k==='kt_custom_ex') _bwLiftCache={}; _todayActMemo=null; delete _lsCache[k]; try{ localStorage.removeItem(k); }catch(e){} }
 // R4 — surface localStorage quota / serialization failures. The previous
 // silent catch meant the user would see "Session logged" even when nothing
 // was saved. We now route real save failures to a toast so the user knows
@@ -3894,6 +3898,9 @@ var _DATE_SORTED_KEYS = { kt_sessions:1, kt_runs:1, kt_sports:1, kt_bw:1, kt_mea
 // followed by lsSet keep the same array reference, so reference identity
 // alone can't detect change.
 var _logsVersion = 0;
+// Moves with every change of the owner's data (all that a backup holds), so native Progress knows what it read is old.
+var _histVersion = 0;
+function _histMoved(k){ if(BACKUP_KEYS && (BACKUP_KEYS.indexOf(k)>=0 || RAW_STRING_KEYS.indexOf(k)>=0)) _histVersion++; }
 var _lsFailCount=0;   // saves of user data that failed (storage full); coach tools check it
 function lsSet(k,v) {
   if(_DATE_SORTED_KEYS[k] && Array.isArray(v)){
@@ -3904,6 +3911,7 @@ function lsSet(k,v) {
     });
   }
   if(k==='kt_sessions' || k==='kt_bw' || k==='kt_custom_ex') _logsVersion++;
+  _histMoved(k);
   if(k==='kt_custom_ex') _bwLiftCache={};   // a lift of the owner's own says what it takes to load it
   var _hadPrev=(k in _lsCache), _prev=_lsCache[k];
   _lsCache[k] = v;
@@ -4277,7 +4285,7 @@ function setSquatGoal(v) { if(v>0) lsSet('kt_squat_goal',v); else lsDel('kt_squa
 function getRunGoal() { return localStorage.getItem('kt_run_goal')||''; } // format "mm:ss" per km
 function get5kGoal() { return parseInt(localStorage.getItem('kt_5k_goal'))||0; } // total seconds
 function set5kGoal(secs) { if(secs>0) lsSet('kt_5k_goal',secs); else lsDel('kt_5k_goal'); }
-function setRunGoal(v) { if(v) localStorage.setItem('kt_run_goal',v); else localStorage.removeItem('kt_run_goal'); }
+function setRunGoal(v) { _histMoved('kt_run_goal'); if(v) localStorage.setItem('kt_run_goal',v); else localStorage.removeItem('kt_run_goal'); }
 function paceToSec(p){ return _paceStrToSec(p); }   // a stored "m:ss" (per km) only: '9:00/mi' read as 9:00 /km
 function secToPace(s){ var sec=Math.round(s); return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); }
 
@@ -5521,7 +5529,7 @@ function _applyImportedData(data, opts) {
     // Everything is back: so is the earlier restore's undo copy (or this one's goes). If not,
     // the copy this restore took holds what was here, and Undo last restore brings it back.
     if(!bad.length && _snapRaw){ try{ if(_prevSnap==null) localStorage.removeItem('kt_pre_restore'); else localStorage.setItem('kt_pre_restore', _prevSnap); }catch(e){} }
-    _logsVersion++; _todayActMemo=null; _bwLiftCache={};
+    _logsVersion++; _histVersion++; _todayActMemo=null; _bwLiftCache={};
     currentWeek=parseInt(localStorage.getItem('kt_week'))||currentWeek;
     if(_damaged){ loadCoachHistory(); if(currentTheme!==_theme) applyTheme(_theme); }
     var what=opts.undo?'Undo':'Restore';
@@ -6834,7 +6842,8 @@ function render() {
   var routeChanged = route !== _lastRenderedRoute;
   if(routeChanged) _backupSaid=null;
   var prevScroll = screen.scrollTop;
-  if (currentTab==='log')        screen.innerHTML = renderLog();
+  if (_fpBare(currentTab))       screen.innerHTML = _fpPlaceholder(currentTab);
+  else if (currentTab==='log')   screen.innerHTML = renderLog();
   else if (currentTab==='progress')  screen.innerHTML = renderProgress();
   else if (currentTab==='settings')  screen.innerHTML = renderSettings();
   else if (currentTab==='coach')     {
@@ -23560,17 +23569,24 @@ function _setAbout(){
     out.push(_setLine('about.bar', 'nav', 'Native tab bar', {sub:(s.pill==='On' || s.device) ? '' : s.line, value:s.pill, icon:'dock.rectangle', page:'bar'}));
   }
   if(_fpBinary('settings')) out.push(_setLine('about.set', 'nav', 'Native Settings', {value:_fpSettingsOff() ? 'Off' : 'On', icon:'slider.horizontal.3', page:'native'}));
+  if(_fpBinary('progress')){
+    s=_setTry(function(){ return _fpSetState('progress'); }, {line:'', pill:'Off'});
+    out.push(_setLine('about.progress', 'nav', 'Native Progress', {sub:(s.pill==='On' || _fpDeviceOff('progress')) ? '' : s.line, value:s.pill, icon:'chart.bar', page:'nativeprogress'}));
+  }
   var log=_setTry(function(){ return JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }, []), n=Array.isArray(log) ? log.length : 0;
   out.push(_setLine('about.errors', 'nav', 'Error log', {value:n ? n+' recorded' : 'None recorded', icon:'exclamationmark.triangle', page:'errors'}));
   return out;
 }
 // The owner's device switch for native Settings: the page's own key, on this iPhone only.
-function _fpSettingsOff(){ return _setGet('kt_native_settings_off')==='1'; }
-function _fpSettingsSwitch(on){
-  if(on) localStorage.removeItem('kt_native_settings_off'); else localStorage.setItem('kt_native_settings_off', '1');
+function _fpSettingsOff(){ return _fpDeviceOff('settings'); }
+// This iPhone's switch of a native tab: at once, both ways.
+function _fpTabSwitch(s, on){
+  var r=_FP_OVER[s];
+  if(on) localStorage.removeItem(r.key); else localStorage.setItem(r.key, '1');
   render();
-  showToast(on ? 'Native Settings on' : 'Native Settings off');
+  showToast('Native '+r.title+(on ? ' on' : ' off'));
 }
+function _fpSettingsSwitch(on){ _fpTabSwitch('settings', on); }
 function _setDayKey(dow){ return DOW_NAMES[dow].toLowerCase(); }
 // What a day holds, as text (a broken programme can hold anything: that day reads as Rest).
 function _setType(entry){ var t=String((entry && entry.type)||'Rest'); return /^\[object /.test(t) ? 'Rest' : t; }
@@ -23664,6 +23680,16 @@ function _setBarPage(){
       _setCheck('bar')]),
     _setSafety('bar')]);
 }
+function _setProgressPage(){
+  var s=_fpSetState('progress'), on=!_fpDeviceOff('progress'), st=_fpChat.st, p=(st && st.screens && st.screens.progress) || null;
+  return _setPageOf('nativeprogress', 'Native Progress', [
+    _setNow('nativeprogress', s, !on),
+    _setSect('nativeprogress.main', '', [
+      s.os ? null : _setLine('nativeprogress.switch', 'toggle', 'Native Progress', {on:on}),
+      !s.os && p && p.canReset ? _setLine('nativeprogress.retry', 'action', 'Try native Progress again', {sub:'Back from the next launch', tone:'accent'}) : null,
+      _setNote('nativeprogress.note', 'Progress, drawn by the iPhone. The web Progress shows whenever it is off.'),
+      _setCheck('nativeprogress')])]);
+}
 // Apple Health: what is on, as stored; opening the page asks iOS for the truth (_setOpened).
 function _setHealthPage(){
   var h=_healthState(), says=_healthSays(h), sw=function(id, title, icon){
@@ -23750,6 +23776,7 @@ function _setPages(cr, bytes){
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
     _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
     _setNote('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])]});
+  if(_fpBinary('progress')) out.push(_setProgressPage());
   return out;
 }
 // A kind this binary cannot draw goes as the web row it stands for, else as a plain line.
@@ -23823,7 +23850,7 @@ function _setPage(path){
 }
 // A page that has just come up reads again what its sheet reads as it opens; the answer sends the model by itself.
 function _setOpened(page){
-  if(page==='bar' || page==='nativecoach') _fpChatRefresh(true);
+  if(page==='bar' || page==='nativecoach' || page==='nativeprogress') _fpChatRefresh(true);
   if(page==='health') _reconcileHealthState();
   if(page==='copy'){ _fpStoreRefresh(true); _fpStoreLoadRows(); }
 }
@@ -23874,6 +23901,9 @@ function _setDo(id, v){
     case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
     case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
     case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+    case 'nativeprogress.switch': return {same:function(){ return !_fpDeviceOff('progress')===(v==='on'); }, run:function(){ _fpTabSwitch('progress', v==='on'); }};
+    case 'nativeprogress.retry': return {waits:1, run:function(){ return _fpPrgRetry(); }};
+    case 'nativeprogress.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
     case 'health.import': return {waits:1, run:function(){ return importFromHealth(); }};
     case 'health.auto': return {same:function(){ return _healthState().auto===(v==='on'); }, run:function(){ toggleAutoLogRuns(); }};
     case 'health.readiness': return {waits:v==='on', same:function(){ return _healthState().readiness===(v==='on'); }, run:function(){ return toggleReadiness(); }};
@@ -23936,9 +23966,9 @@ function _setWhen(q, p, end){
   _fpSeenFor(_SET_LONGEST, function(){ return !over; }).then(done);
 }
 // The log names the row and the kind of error, never its message: that could quote a key, a name or a backup.
-function _setFailed(id, e){
+function _setFailed(id, e, tab){
   var kind=(e && e.name) || 'error';
-  _trapErr('settings: '+id+' failed ('+kind+')');
+  _trapErr((tab||'settings')+': '+id+' failed ('+kind+')');
   if(/quota/i.test(kind)) showToast('Couldn\'t save \u2014 storage full. Export your data.','err');
 }
 // _ktConfirm passes its options through here. For a row of native Settings the end of what the yes does also ends the
@@ -23999,17 +24029,17 @@ function _setAct(id, value){
   }, b);
   return {ok:true};
 }
-// Today's web sheet or screen behind a row: one a turn, so a second row pressed before the first one's screen stands
-// opens nothing on top of it.
-var _setOpening=false;
+// Today's web sheet or screen behind a row: one a turn, on whichever native tab, so a second row pressed before the
+// first one's screen stands opens nothing on top of it.
+var _tabOpening=false;
 function _setOpen(id){
   if(!_fpStr(id)) return _setNo('bad-args');
   if(!_fp.shown.settings) return _setNo('off');
   var r=_setRow(_settingsModel(0), id), open=_setOpener(id);
   if(!r || r.kind!=='web' || r.disabled || !open || currentTab!=='settings') return _setNo('stale');
-  if(_setBusy[id] || _setOpening) return _setNo('busy');
-  _setOpening=true;
-  _setRun(id, function(){ _setOpening=false; open(); _tapRest(); }, null);
+  if(_setBusy[id] || _tabOpening) return _setNo('busy');
+  _tabOpening=true;
+  _setRun(id, function(){ _tabOpening=false; open(); _tapRest(); }, null);
   return {ok:true};
 }
 function _setKey(secret){
@@ -24027,6 +24057,97 @@ function _setRestore(text){
   if(!_fp.shown.settings) return _setNo('off');
   if(_setAsking()) return _setNo('busy');
   _setRun('data.import', function(){ _importText(text); }, {ask:true});
+  return {ok:true};
+}
+// ── Native Progress (build 66): what the iPhone's own Progress screen shows, and what a tap on it does ──
+// _progressModel(rev) is the main screen alone: a title and a list of blocks, each with its words and figures as the owner
+// reads them, in the unit on screen. What lies behind a tap is a page, built when the iPhone asks for it (_prgPage by its
+// key: progress.read). Nothing here writes, reads an element or throws on odd data, as for Settings, whose tools it uses.
+var _prgRoute=null, _prgRouteN=0;   // the place the page asks the iPhone to show, until its last page was read (none: until it went once)
+var _PRG_KINDS={run:{list:getRuns, edit:openRunEditor, word:'Edit this run'},
+  session:{list:getSessions, edit:openSessionEditor, word:'Edit this workout', can:_hasSetsToEdit},
+  sport:{list:getSportLogs, edit:openSportLogEditor, word:'Edit this activity'}};
+function _prgList(kind){ var l=_setTry(_PRG_KINDS[kind].list, []); return Array.isArray(l) ? l.filter(function(x){ return x && typeof x==='object'; }) : []; }
+function _prgDay(x){ return String(x.date||'').slice(0,10); }
+// A log a tap can open: it has an id, a day and something to edit.
+function _prgCan(kind, x){ return x.id!=null && /^\d{4}-\d\d-\d\d$/.test(_prgDay(x)) && (!_PRG_KINDS[kind].can || _setTry(function(){ return _PRG_KINDS[kind].can(x); }, false)); }
+function _progressModel(rev){
+  var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', kinds=Object.keys(_PRG_KINDS), blocks=[], i, x;
+  if(!kinds.some(function(k){ return _prgList(k).length; })) blocks.push({kind:'empty', id:'empty', title:'Nothing here yet', text:'Your first workout, run or activity starts this page.',
+    button:_setTry(hasCustomRoutine, false) ? {title:'Go to Log', tap:{tab:'log'}} : {title:'Build a plan', tap:{open:'start'}}});
+  else for(i=0;i<kinds.length;i++){
+    // for now the newest run alone, or with no run the newest workout or activity
+    x=_prgList(kinds[i]).filter(_prgCan.bind(null, kinds[i]))[0];
+    if(!x) continue;
+    blocks.push({kind:'rows', id:'newest', rows:[{id:'newest.'+kinds[i], title:_PRG_KINDS[kinds[i]].word, sub:_calDayName(_prgDay(x), true),
+      tap:{open:'edit:'+kinds[i]+':'+x.id+':'+_prgDay(x)}}]});
+    break;
+  }
+  var m={v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room),
+    today:todayISO(), logs:_histVersion, title:'Progress', blocks:blocks};
+  if(_prgRoute){
+    // the pages of the path that are there now, up to the first that is not
+    var path=[];
+    for(i=0;i<_prgRoute.path.length && _setTry(function(){ return _prgPage(_prgRoute.path[i]); }, null);i++) path.push(_prgRoute.path[i]);
+    m.route={path:path, n:_prgRoute.n}; if(_prgRoute.at) m.route.at=_prgRoute.at;
+  }
+  return m;
+}
+// Everything the model reads, in one text: while it stands no model is built (_fpPushModel). The owner's data by their
+// counter, and the values written past lsSet (units, room, text size, the week's Monday) as they are.
+function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme].concat(RAW_STRING_KEYS.map(_setGet)).join('|'); }
+// The page behind a key, {key, title, blocks, card?, prev?, next?}, or null when there is none now.
+function _prgPage(key){ return null; }
+// Asks the iPhone to show a place, as Settings' (_setRouteTo, _setGo): path the pages to open, at a block to scroll to.
+function _prgRouteTo(path, at){ _prgRoute={path:Array.isArray(path) ? path.slice() : [], at:at||'', n:++_prgRouteN}; if(_fp.shown.progress) _fpPushModel('progress', true); }
+function _prgGo(path, at){ if(_fpTabWanted('progress')) _prgRouteTo(path, at); }
+// A model went. A route with no page to read is done with that: the next model has none. Else it is done with the last
+// page that was sent.
+function _prgSent(m){ if(m.route){ if(m.route.path.length) _prgRoute.path=m.route.path; else _prgRoute=null; } }
+function _prgSoon(){ if(_fp.shown.progress && currentTab==='progress') _fpModelsSoon(); }
+function _prgNo(why){ if(why==='stale') _prgSoon(); return {ok:false, error:why}; }
+// The page of that key as it stands now. Swift closes one that is stale. The last page of a route read: the place is reached.
+function _prgRead(what, key){
+  if((what!=='page' && what!=='picture') || !_fpStr(key)) return _prgNo('bad-args');
+  if(!_fp.shown.progress) return _prgNo('off');
+  if(what==='picture') return _prgNo('stale');   // no picture is drawn yet
+  var p=null;
+  try{ p=_prgPage(key); }catch(e){ _setFailed('page '+key.split(':')[0], e, 'progress'); return _prgNo('failed'); }
+  if(!p) return _prgNo('stale');
+  if(_prgRoute && _prgRoute.path[_prgRoute.path.length-1]===key) _prgRoute=null;
+  return {ok:true, page:p};
+}
+function _prgAct(id, value){
+  if(!_fpStr(id) || (value!=null && !_fpStr(value))) return _prgNo('bad-args');
+  if(!_fp.shown.progress) return _prgNo('off');
+  return _prgNo('stale');   // no row acts yet
+}
+function _prgShare(what, key){
+  if((what!=='month' && what!=='workout') || !_fpStr(key)) return _prgNo('bad-args');
+  if(!_fp.shown.progress) return _prgNo('off');
+  return _prgNo('stale');   // nothing to share yet
+}
+// Today's web screen behind a tap, or null: a log's editor (edit:<kind>:<id>:<its day>), or Log and the starter's questions.
+function _prgOpener(id){
+  var m=/^edit:(run|session|sport):(.+):(\d{4}-\d\d-\d\d)$/.exec(id), x;
+  if(m){
+    x=_prgList(m[1]).filter(function(l){ return String(l.id)===m[2] && _prgDay(l)===m[3] && _prgCan(m[1], l); })[0];
+    return x ? function(){ _PRG_KINDS[m[1]].edit(x.id); } : null;
+  }
+  return id==='start' && !_setTry(hasCustomRoutine, false) ? function(){ _photoAsked++; switchTab('log'); openStarterIntake(); } : null;
+}
+function _prgOpen(id, args){
+  if(!_fpStr(id) || (args!=null && (typeof args!=='object' || Array.isArray(args)))) return _prgNo('bad-args');
+  if(!_fp.shown.progress) return _prgNo('off');
+  var open=_prgOpener(id);
+  if(!open || currentTab!=='progress') return _prgNo('stale');
+  if(_tabOpening) return _prgNo('busy');
+  _tabOpening=true;
+  setTimeout(function(){
+    _tabOpening=false;
+    try{ open(); _tapRest(); }catch(e){ _setFailed('open '+id.split(':')[0], e, 'progress'); }
+    _prgSoon();
+  }, 0);
   return {ok:true};
 }
 function renderCoach(){
@@ -24980,7 +25101,8 @@ function renderSettings() {
     _fpStoreRowHTML()+
     _fpAboutRow()+
     _fpTabsAboutRow()+
-    _fpSetAboutRow()+
+    _fpSetAboutRow('settings')+
+    _fpSetAboutRow('progress')+
     (function(){
       var n=0; try{ n=(JSON.parse(localStorage.getItem('kt_err_log')||'[]')).length; }catch(e){}
       return '<div class="settings-row" onclick="openErrorLogSheet()">'+
@@ -25139,7 +25261,7 @@ var _FP_KEY_NAMES={kt_sessions:'Workouts', kt_runs:'Runs', kt_sports:'Activities
   kt_skips:'Skipped days', kt_milestones:'Milestones', kt_user_name:'Your name', kt_log_tabs:'Log tabs', kt_theme:'Look',
   kt_unit_w:'Weight unit', kt_unit_d:'Distance unit', kt_bench_goal:'Bench goal', kt_squat_goal:'Squat goal', kt_5k_goal:'5K goal',
   kt_bw_goal:'Body-weight goal', kt_bw_goal_set:'Body-weight goal start', kt_run_goal:'Run goal', kt_hk_imported:'Apple Health imports', kt_hk_gone:'Apple Health deletions',
-  kt_native_off:'Native Coach chat switch', kt_native_settings_off:'Native Settings switch'};
+  kt_native_off:'Native Coach chat switch', kt_native_settings_off:'Native Settings switch', kt_native_progress_off:'Native Progress switch'};
 function _fpKeyName(k){ return Object.prototype.hasOwnProperty.call(_FP_KEY_NAMES, k) ? _FP_KEY_NAMES[k] : String(k||'?'); }
 // A list of Put back items in the owner's words: their data by name (fmt), then the rest (the app's own settings
 // and bookkeeping, which have no name here) counted, so a whole start's Put back reads as what it brings back.
@@ -27309,11 +27431,11 @@ function _fpCovered(){
 function _fpDown(s){
   _fp.shown[s]=false;
   var S=_fp.over[s];
-  if(S){ S.up=false; S.wait=''; S.n++; _fpUnderSync(); setTimeout(_fpSetPaint, 0); }
+  if(S){ S.up=false; S.wait=''; S.n++; _fpUnderSync(); setTimeout(function(){ if(_fpHollow()) render(); _fpSetPaint(); }, 0); }
   if(s==='coach') _fp.speech=null;   // a presentation never opens on words spoken before it
   if(!_fp.tabs.mode && !FP_SCREENS.some(function(x){ return _fp.shown[x]; })) _fp.covered=false;
 }
-// ── A native tab over the page (build 65's Settings; the rows of _FP_OVER) ──
+// ── A native tab over the page (build 65's Settings, build 66's Progress; the rows of _FP_OVER) ──
 // Four questions, each worked out from the state as it stands, never set by an event:
 // - _fpUp(tab): is it on screen in its tab? Once the shell has taken this document's present, or shows it from the
 //   document before (the scene's mark until hello says). _fpTabUp: is it, for the tab that is on now?
@@ -27342,9 +27464,13 @@ function _fpUnderSync(){
   }
   if(_fp.q.length && !_fpWaits()){ var q=_fp.q; _fp.q=[]; setTimeout(function(){ q.forEach(function(f){ f(); }); }, 0); }
 }
+// #screen holds no more than a stand-in under this tab: its web form is not drawn while the native one stands. Once it
+// does not, the web tab is due, whoever took the native one away (_fpHollow: the stand-in is there with nothing over it).
+function _fpBare(s){ return !!(_FP_OVER[s] && _FP_OVER[s].bare && _fpUp(s) && _fpTabWanted(s)); }
+function _fpHollow(){ var p=document.querySelector('#screen>.kt-fp-ph'), s=p && p.getAttribute('data-fp-screen'); return !!(s && _FP_OVER[s] && !_fpBare(s)); }
 // An answer the shell takes as "the page has drawn it". It then gives the web view its plain ground back, Heavyweight's paper in
 // every room; a page that was whole again in the document only, not yet on the glass, left the screen all paper for three
-// frames: in Lime a white flash on every way from native Settings to Log or Progress. So an answer to what made the page whole
+// frames: in Lime a white flash on every way from a native tab to a web one. So an answer to what made the page whole
 // (`was`: see-through before it) goes with the page's third frame, .15 s later at most (a page nobody sees draws none).
 function _fpIsUnder(){ return document.documentElement.classList.contains('fp-under'); }
 function _fpDrawn(was, a){
@@ -27548,7 +27674,7 @@ function _fpHello(){
       } else if(up.length) _fpTakeOver(up);
       for(var s in _fp.over) if(_fp.over[s].wait==='hello') _fp.over[s].wait='';   // the reply has said which native tab is still up
       _fpUnderSync();
-      if(left || _fpWantAny()) render(); else _fpSync();   // the chat already on screen goes native
+      if(left || _fpWantAny() || _fpHollow()) render(); else _fpSync();   // the chat already on screen goes native
     }).catch(function(e){ answered(); _fp.hello={v:0, screens:[], why:'error'}; _fpTabsLeave('hello-failed', true); });
   }catch(e){ answered(); _fpTabsLeave('hello-failed', true); }
 }
@@ -27656,6 +27782,7 @@ function _fpTaken(s, n){
   if(n!==S.n || !_fp.shown[s]) return;
   S.wait=''; S.up=true;
   _fpUnderSync();
+  if(s===currentTab && _FP_OVER[s].bare) render();   // the web tab it stood on gives way to the stand-in
   _fpSetPaint();
 }
 // The native chat up or not, kept in the scene's sessionStorage (fp_chat) beside fp_tab, so the next document's hello
@@ -27694,13 +27821,24 @@ function _fpPushNow(s){
 // model at rev 0; a changed one takes the boot's next rev, one counter for every model of the boot. False when the page
 // could not build it (the screen is off: _fpBroken).
 function _fpPushModel(s, force){
-  var P=_fpPlugin(), m=null, sig='';
-  if(!P || !P.model) return true;
+  var P=_fpPlugin(), m=null, sig='', r=_FP_OVER[s]||{}, S=_fp.over[s], sum=r.sum ? r.sum() : '';
+  if(!P || !P.model || (!force && sum && sum===S.sum)) return true;
   try{ m=_fpModel(s, 0); sig=_nativeJSON(m); }catch(e){ _fpBroken(s, e); return false; }
+  if(sum) S.sum=sum;
   if(!m || (!force && sig===_fp.sig[s])) return true;
   _fp.sig[s]=sig; m.rev=++_fp.rev;
   try{ Promise.resolve(P.model({screen:s, rev:m.rev, json:_nativeJSON(m)})).catch(function(){}); }catch(e){}
+  if(r.sent) r.sent(m);
   return true;
+}
+// A native tab's model asked for by the shell: it counts as its push, as coachHome's.
+function _fpSnapshot(s){
+  if(!_fp.shown[s]) return {ok:false, error:'off'};
+  var r=_FP_OVER[s], m=r.model(0);
+  _fp.sig[s]=_nativeJSON(m); m.rev=++_fp.rev;
+  if(r.sum) _fp.over[s].sum=r.sum();
+  if(r.sent) r.sent(m);
+  return {ok:true, json:_nativeJSON(m)};
 }
 // One deferred check per task, from _fpSync: the bar's model while tabs mode is live, the Coach tab's while the page
 // has handed it to the shell (whether or not Coach shows, so a tap opens on a current hub), a native tab's only while
@@ -28229,17 +28367,18 @@ var _FP_INTENTS={
   // Argument checks first, then off whenever the page has not handed Settings to the shell in this document, then each
   // one's reasons (_setAct and the others, beside the model). Actions: never resent. The key and an import's text come
   // in as arguments, so those two answer an error themselves: the wrapper below logs its message.
-  'settings.snapshot':function(){
-    if(!_fp.shown.settings) return {ok:false, error:'off'};
-    var m=_settingsModel(0);
-    _fp.sig.settings=_nativeJSON(m); m.rev=++_fp.rev;   // counts as its push, as coachHome's
-    return {ok:true, json:_nativeJSON(m)};
-  },
+  'settings.snapshot':function(){ return _fpSnapshot('settings'); },
   'settings.act':function(a){ return _setAct(a.id, a.value); },
   'settings.open':function(a){ return _setOpen(a.id); },
   'settings.page':function(a){ return _setPage(a.path); },
   'settings.setKey':function(a){ try{ return _setKey(a.secret); }catch(e){ _fpLog('settings.setKey failed', 'error'); return {ok:false, error:'exception'}; } },
-  'settings.restore':function(a){ try{ return _setRestore(a.text); }catch(e){ _fpLog('settings.restore failed', 'error'); return {ok:false, error:'exception'}; } }
+  'settings.restore':function(a){ try{ return _setRestore(a.text); }catch(e){ _fpLog('settings.restore failed', 'error'); return {ok:false, error:'exception'}; } },
+  // ── The native Progress (build 66) ── the same order of checks (_prgRead and the others, beside its model)
+  'progress.snapshot':function(){ return _fpSnapshot('progress'); },
+  'progress.read':function(a){ return _prgRead(a.what, a.key); },
+  'progress.act':function(a){ return _prgAct(a.id, a.value); },
+  'progress.open':function(a){ return _prgOpen(a.id, a.args); },
+  'progress.share':function(a){ return _prgShare(a.what, a.key); }
 };
 // The flag and TrovoShell both (_fpPlugin): build 60's store half injects the flag with no TrovoShell yet (plan
 // task C5 brings it), and there the bridge stays out, as the comment above says: no FPScreens, no hello.
@@ -28739,108 +28878,120 @@ function _fpTabsRetry(){
     _fpChatPaint();
   }, function(e){ showToast('Couldn\u2019t turn it back on \u2014 '+((e && e.message) || 'try again'), 'err'); }); }catch(e){}
 }
-// ── Settings > About > Native Settings (65) ──
-// In the web Settings, whenever the binary has the piece: how it stands, why it is off, and the way back. The switch is
-// the page's own (kt_native_settings_off, _fpSettingsSwitch) and acts at once both ways: switched on from this sheet,
-// the native list comes up behind it and the sheet goes on as any page sheet over it.
-function _fpSetAboutOffered(){ return !!(_fpPlugin() && _fpBinary('settings')); }
+// ── Settings > About > Native Settings (65) and Native Progress (66) ──
+// In the web Settings, whenever the binary has the piece: how it stands, why it is off, and the way back. One row, one
+// sheet and one set of words for both (tab: the one they speak of). The switch is the page's own (the row's key,
+// _fpTabSwitch) and acts at once both ways: switched on from its sheet, the native list comes up behind it and the sheet
+// goes on as any page sheet over it.
+function _fpSetAboutOffered(tab){ return !!(_fpPlugin() && _fpBinary(tab)); }
 // The reasons that hold whatever the page does come first (the OS, this iPhone's switch, the policy file, a crash
 // verdict, the breaker, the page's own switch, the tab bar), then how it stands in this document.
-function _fpSetState(){
-  var st=_fpChat.st, sc=(st && st.screens) || {}, s=sc.settings || null, d=_fp.off.settings, when=s && s.at ? _fpStoreWhen(s.at) : '';
+function _fpSetState(tab){
+  var T=_FP_OVER[tab].title, st=_fpChat.st, sc=(st && st.screens) || {}, s=sc[tab] || null, d=_fp.off[tab], when=s && s.at ? _fpStoreWhen(s.at) : '';
   if(sc.tabs && sc.tabs.off==='os') return {line:'Off: needs iOS 26 or later', pill:'Off', os:true,
-    note:'Native Settings needs the iPhone\u2019s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web Settings.'};
-  if(_fpSettingsOff()) return {line:'Off on this iPhone', pill:'Off', note:'Switched off on this iPhone. Turn it on to use the iPhone\u2019s own Settings screen again.'};
-  if(s && s.off==='policy') return {line:'Off by the policy file', pill:'Off', note:'The app\u2019s remote switch has native Settings off for now. It comes back from the next launch after the switch does.'};
+    note:'Native '+T+' needs the iPhone\u2019s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web '+T+'.'};
+  if(_fpDeviceOff(tab)) return {line:'Off on this iPhone', pill:'Off', note:'Switched off on this iPhone. Turn it on to use the iPhone\u2019s own '+T+' screen again.'};
+  if(s && s.off==='policy') return {line:'Off by the policy file', pill:'Off', note:'The app\u2019s remote switch has native '+T+' off for now. It comes back from the next launch after the switch does.'};
   if(s && s.off==='crash') return {line:'Off: the app closed with it open', pill:'Off',
-    note:'The app closed while native Settings was open'+(when ? ' (found '+when+')' : '')+', so this version of the app shows its web Settings. Nothing was lost.'};
+    note:'The app closed while native '+T+' was open'+(when ? ' (found '+when+')' : '')+', so this version of the app shows its web '+T+'. Nothing was lost.'};
   if(s && s.off==='breaker') return s.trip==='no-hello'
-    ? {line:'Paused: no hello', pill:'Paused', note:'The page didn\u2019t check in with native Settings in time'+(when ? ' ('+when+')' : '')+', so this version shows the web Settings.'}
-    : {line:'Paused: calls kept failing', pill:'Paused', note:'Calls between the page and native Settings failed several times in a row'+(when ? ' ('+when+')' : '')+', so this version shows the web Settings.'};
-  if(!FP_NATIVE || !FP_SETTINGS || (s && s.off==='page')) return {line:'Off: this version of the page doesn\u2019t use it', pill:'Off',
-    note:'The page the app is running leaves native Settings out, so the app shows its web Settings. A newer page brings it back.'};
-  if(!_fp.tabs.mode || (s && s.off==='needs')) return {line:'Off: the native tab bar is off', pill:'Off', note:'Native Settings needs the iPhone\u2019s own tab bar. It comes back with it.'};
-  if(_fp.shown.settings) return {line:'On \u00b7 the iPhone\u2019s own Settings screen', pill:'On', note:'The iPhone draws Settings and its pages.'};
-  if(d==='present') return {line:'Paused: it couldn\u2019t open \u00b7 back from the next launch', pill:'Paused', note:'The iPhone didn\u2019t open native Settings this time, so the app shows its web Settings until it starts again.'};
-  if(d==='model') return {line:'Paused: it couldn\u2019t be drawn \u00b7 back from the next launch', pill:'Paused', note:'Settings couldn\u2019t be drawn natively this time, so the app shows its web Settings until it starts again.'};
+    ? {line:'Paused: no hello', pill:'Paused', note:'The page didn\u2019t check in with native '+T+' in time'+(when ? ' ('+when+')' : '')+', so this version shows the web '+T+'.'}
+    : {line:'Paused: calls kept failing', pill:'Paused', note:'Calls between the page and native '+T+' failed several times in a row'+(when ? ' ('+when+')' : '')+', so this version shows the web '+T+'.'};
+  if(!FP_NATIVE || !_FP_OVER[tab].on() || (s && s.off==='page')) return {line:'Off: this version of the page doesn\u2019t use it', pill:'Off',
+    note:'The page the app is running leaves native '+T+' out, so the app shows its web '+T+'. A newer page brings it back.'};
+  if(!_fp.tabs.mode || (s && s.off==='needs')) return {line:'Off: the native tab bar is off', pill:'Off', note:'Native '+T+' needs the iPhone\u2019s own tab bar. It comes back with it.'};
+  if(_fp.shown[tab]) return {line:'On \u00b7 the iPhone\u2019s own '+T+' screen', pill:'On', note:'The iPhone draws '+T+' and its pages.'};
+  if(d==='present') return {line:'Paused: it couldn\u2019t open \u00b7 back from the next launch', pill:'Paused', note:'The iPhone didn\u2019t open native '+T+' this time, so the app shows its web '+T+' until it starts again.'};
+  if(d==='model') return {line:'Paused: it couldn\u2019t be drawn \u00b7 back from the next launch', pill:'Paused', note:T+' couldn\u2019t be drawn natively this time, so the app shows its web '+T+' until it starts again.'};
   if(!_fp.hello) return {line:'Starting\u2026', pill:'Off', note:''};
-  if(!st) return {line:'Checking native Settings\u2026', pill:'Off', note:''};
-  if(s && s.on) return {line:'Back from the next launch', pill:'Off', note:'Native Settings is on again from the next time the app starts.'};
-  return {line:'Not available now \u00b7 the app shows its web Settings', pill:'Off', note:''};
+  if(!st) return {line:'Checking native '+T+'\u2026', pill:'Off', note:''};
+  if(s && s.on) return {line:'Back from the next launch', pill:'Off', note:'Native '+T+' is on again from the next time the app starts.'};
+  return {line:'Not available now \u00b7 the app shows its web '+T, pill:'Off', note:''};
 }
-function _fpSetPill(p){ return _fpTabsPill(p).replace('fp-tabs-pill', 'fp-set-pill'); }
-function _fpSetAboutRow(){
-  if(!_fpSetAboutOffered()) return '';
+function _fpSetPill(tab, p){ return _fpTabsPill(p).replace('fp-tabs-pill', 'fp-'+_FP_OVER[tab].id+'-pill'); }
+function _fpSetAboutRow(tab){
+  if(!_fpSetAboutOffered(tab)) return '';
   setTimeout(function(){ _fpChatRefresh(false); }, 0);
-  var s=_fpSetState();
-  return '<div class="settings-row" id="fp-set-row" onclick="openNativeSettingsSheet()">'+
+  var s=_fpSetState(tab), T=_FP_OVER[tab].title, id='fp-'+_FP_OVER[tab].id;
+  return '<div class="settings-row" id="'+id+'-row" onclick="openNative'+T+'Sheet()">'+
     '<div class="settings-row-ic" style="background:var(--card2);">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
-        '<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>'+
+        (tab==='progress' ? '<path d="M5 20v-7M12 20V5M19 20v-10"/>' : '<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>')+
       '</svg>'+
     '</div>'+
-    '<div class="settings-row-body"><div class="settings-row-title">Native Settings</div><div class="settings-row-sub" id="fp-set-sub">'+_esc(s.line)+'</div></div>'+
-    _fpSetPill(s.pill)+
+    '<div class="settings-row-body"><div class="settings-row-title">Native '+T+'</div><div class="settings-row-sub" id="'+id+'-sub">'+_esc(s.line)+'</div></div>'+
+    _fpSetPill(tab, s.pill)+
   '</div>';
 }
-function _fpSetPaint(){
-  var sub=document.getElementById('fp-set-sub'), pill=document.getElementById('fp-set-pill'), body=document.getElementById('fpSetBody');
+function _fpSetPaint(){ for(var tab in _FP_OVER) _fpSetPaintOne(tab); }
+function _fpSetPaintOne(tab){
+  var id='fp-'+_FP_OVER[tab].id, sub=document.getElementById(id+'-sub'), pill=document.getElementById(id+'-pill'), body=document.getElementById(_fpSetName(tab)+'Body');
   if(!sub && !pill && !body) return;
-  var s=_fpSetState();
+  var s=_fpSetState(tab);
   if(sub) sub.textContent=s.line;
-  if(pill) pill.outerHTML=_fpSetPill(s.pill);
+  if(pill) pill.outerHTML=_fpSetPill(tab, s.pill);
   if(!body) return;
-  var h=_fpSetSheetHTML(); if(h===_fpChat.shtml) return;
-  _fpChat.shtml=h; body.innerHTML=h; _a11yPass();
+  var h=_fpSetSheetHTML(tab); if(h===_fp.over[tab].html) return;
+  _fp.over[tab].html=h; body.innerHTML=h; _a11yPass();
 }
-// The sheet, as the Native tab bar's: its state, the switch (#fp-set-switch) and Try again (#fp-set-retry, while the
+// The sheet, as the Native tab bar's: its state, the switch (#fp-set-switch, #fp-prg-switch) and Try again (while the
 // shell holds something it can clear), neither below iOS 26; "Check the switches now"; the shell-wide counters.
-function _fpSetSheetHTML(){
-  var st=_fpChat.st, s=_fpSetState(), p=(st && st.screens && st.screens.settings) || null, on=!_fpSettingsOff();
-  var out=_fpStateCard('NATIVE SETTINGS', 'fpSetHead', s);
+// Its elements are fpSetOverlay, fpSetTitle, fpSetBody and fpSetHead, or fpPrg's.
+function _fpSetName(tab){ return tab==='progress' ? 'fpPrg' : 'fpSet'; }
+function _fpSetSheetHTML(tab){
+  var T=_FP_OVER[tab].title, id='fp-'+_FP_OVER[tab].id, st=_fpChat.st, s=_fpSetState(tab), p=(st && st.screens && st.screens[tab]) || null, on=!_fpDeviceOff(tab);
+  var out=_fpStateCard('NATIVE '+T.toUpperCase(), _fpSetName(tab)+'Head', s);
   if(!s.os) out+='<div style="height:10px;"></div>'+
-    '<div class="settings-row" id="fp-set-switch" onclick="toggleNativeSettings()">'+
-      '<div class="settings-row-body"><div class="settings-row-title">Native Settings</div><div class="settings-row-sub">'+
-        (on ? 'Uses the iPhone\u2019s own Settings screen whenever it can' : 'Off on this iPhone \u00b7 the app shows its web Settings')+'</div></div>'+
+    '<div class="settings-row" id="'+id+'-switch" onclick="toggleNative'+T+'()">'+
+      '<div class="settings-row-body"><div class="settings-row-title">Native '+T+'</div><div class="settings-row-sub">'+
+        (on ? 'Uses the iPhone\u2019s own '+T+' screen whenever it can' : 'Off on this iPhone \u00b7 the app shows its web '+T)+'</div></div>'+
       _fpSwitchPill(on)+
     '</div>'+
     (p && p.canReset ?
-    '<div class="settings-row" id="fp-set-retry" onclick="_fpSetRetry()">'+
-      '<div class="settings-row-body"><div class="settings-row-title">Try native Settings again</div><div class="settings-row-sub">Back from the next launch</div></div>'+
+    '<div class="settings-row" id="'+id+'-retry" onclick="_'+_fpSetName(tab)+'Retry()">'+
+      '<div class="settings-row-body"><div class="settings-row-title">Try native '+T+' again</div><div class="settings-row-sub">Back from the next launch</div></div>'+
       '<span class="settings-row-chev">\u203a</span>'+
     '</div>' : '');
   return out+_fpPolicyRowHTML()+_fpSafetyHTML();
 }
-function openNativeSettingsSheet(){
-  if(!_fpSetAboutOffered()) return;
-  var existing=document.getElementById('fpSetOverlay'); if(existing) existing.remove();
+function openNativeSettingsSheet(){ _fpSetOpen('settings'); }
+function openNativeProgressSheet(){ _fpSetOpen('progress'); }
+function closeNativeSettingsSheet(){ _fpSetClose('settings'); }
+function closeNativeProgressSheet(){ _fpSetClose('progress'); }
+function _fpSetOpen(tab){
+  if(!_fpSetAboutOffered(tab)) return;
+  _fpSetClose(tab);
+  var T=_FP_OVER[tab].title, N=_fpSetName(tab), S=_fp.over[tab], close=function(){ _fpSetClose(tab); };
   var overlay=document.createElement('div');
-  overlay.id='fpSetOverlay';
+  overlay.id=N+'Overlay';
   overlay.className='kt-sheet-overlay';
-  _fpChat.shtml=_fpSetSheetHTML();
-  overlay.innerHTML='<div class="kt-sheet"'+_fpAboutDialog(true, 'fpSetTitle')+' style="padding-top:0;padding-left:0;padding-right:0;">'+
+  S.html=_fpSetSheetHTML(tab);
+  overlay.innerHTML='<div class="kt-sheet"'+_fpAboutDialog(true, N+'Title')+' style="padding-top:0;padding-left:0;padding-right:0;">'+
     '<div class="kt-sheet-head" style="padding:20px 20px 12px;margin-bottom:0;">'+
-      '<div class="kt-sheet-title" id="fpSetTitle" tabindex="-1">Native Settings</div>'+
-      '<button class="kt-sheet-x" onclick="closeNativeSettingsSheet()" aria-label="Close">\u2715</button>'+
+      '<div class="kt-sheet-title" id="'+N+'Title" tabindex="-1">Native '+T+'</div>'+
+      '<button class="kt-sheet-x" onclick="closeNative'+T+'Sheet()" aria-label="Close">\u2715</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">Settings drawn by the iPhone. The app works the same either way: its web Settings shows whenever the native one is off.</div>'+
-    '<div id="fpSetBody">'+_fpChat.shtml+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">'+T+' drawn by the iPhone. The app works the same either way: its web '+T+' shows whenever the native one is off.</div>'+
+    '<div id="'+N+'Body">'+S.html+'</div>'+
   '</div>';
   document.body.appendChild(overlay);
-  _sheetDrag(overlay, closeNativeSettingsSheet);
-  overlay.addEventListener('click', function(e){ if(e.target===overlay) closeNativeSettingsSheet(); });
+  _sheetDrag(overlay, close);
+  overlay.addEventListener('click', function(e){ if(e.target===overlay) close(); });
   _a11yPass();
-  _fpAboutFocus(true, 'fpSetTitle');
+  _fpAboutFocus(true, N+'Title');
   _fpChatRefresh(true);
 }
-function closeNativeSettingsSheet(){ var el=document.getElementById('fpSetOverlay'); if(el) el.remove(); }
-function toggleNativeSettings(){ _fpSettingsSwitch(_fpSettingsOff()); _fpSetPaint(); }
+function _fpSetClose(tab){ var el=document.getElementById(_fpSetName(tab)+'Overlay'); if(el) el.remove(); }
+function toggleNativeSettings(){ _fpTabSwitch('settings', _fpDeviceOff('settings')); _fpSetPaint(); }
+function toggleNativeProgress(){ _fpTabSwitch('progress', _fpDeviceOff('progress')); _fpSetPaint(); }
 // "Try native Settings again": the shell clears its verdict, trip or decline (reset), for the next launch.
-function _fpSetRetry(){
+function _fpSetRetry(){ return _fpSetReset('settings'); }
+function _fpPrgRetry(){ return _fpSetReset('progress'); }
+function _fpSetReset(tab){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
-  try{ Promise.resolve(P.reset({screen:'settings'})).then(function(st){
+  try{ return Promise.resolve(P.reset({screen:tab})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
-    showToast('Native Settings is back from the next launch');
+    showToast('Native '+_FP_OVER[tab].title+' is back from the next launch');
     _fpChatPaint();
   }, function(e){ showToast('Couldn\u2019t turn it back on \u2014 '+((e && e.message) || 'try again'), 'err'); }); }catch(e){}
 }

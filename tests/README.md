@@ -116,9 +116,18 @@ tabs65    {"binary":["coach","coachHome","settings","tabs"],"features":["stream"
 tabs65web {"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
 ```
 
+Build 66's (native Progress), `CANONICAL_66`: `'tabs66'` (`tabs65` with the piece `progress` on, and
+`progress.kinds`, the block kinds the binary draws) and `'tabs66web'` (the same binary with `progress` off by the
+policy file, and so no `progress` key):
+
+```
+tabs66    {"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["bars","big","curve","empty","log","month","note","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+tabs66web {"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+```
+
 A flag object works too. `SHELL_METHODS` (exported) is what each binary registers on TrovoShell:
 `'60'` the 11 of today, `'61'` contract 3.1's 14 (its first 11 are 60's), `'63'` 61's 14 then
-`coachFetch`, `coachCancel` and `coachLive` (62, 64 and 65 added none; `'65'` is 63's list). The rule (`boot`, `is63` and `is61`): a flag
+`coachFetch`, `coachCancel` and `coachLive` (62, 64, 65 and 66 added none; `'65'` and `'66'` are 63's list). The rule (`boot`, `is63` and `is61`): a flag
 that lists `features` (empty or not) or names a shell of 63 or later gets the 63 list; else one whose
 `binary` names `tabs` the 61 list; any other the 60 list. `opts.shellMethods` overrides it (a 60
 TrovoShell under a 61 flag, 61's under a 63 flag). `FP_SHELL_INERT=1` stays `'inert61'` (61 and 62
@@ -302,7 +311,11 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   Playwright's clock; its web sheet is spec 127's), and the key and a backup's text in no answer, model, log or call.
   `html.fp-under` is sampled just before every painted frame of every case and must be on exactly while Settings is the
   tab and native Settings is up.
-- Both are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>` / `FP138_ONLY=<regex>` to run some
+- **Spec 143**, the bridge of build 66's native Progress, as 138 is for Settings: the declaration beside Settings', each
+  way the one goes while the other stays, a reload and a silent hello under it, the stand-in in `#screen`, the see-through
+  from one native tab to the other, a log's editor as a visit, when a model is built at all, the route, what its taps
+  refuse.
+- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY` or `FP143_ONLY` to run some
   (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
   and the six intents' first refusals spec 122's.
 - **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and
