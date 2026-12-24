@@ -40,11 +40,51 @@ for (const [what, logs, lift, want] of [
   ['its own name first, though the bare name is newer', [[BEFORE, { [ROW + ' (Top Set)']: [[150, 3]] }], [LAST, { [ROW]: [[135, 8]] }]], [ROW + ' (Top Set)', 150], 'LAST \u00b7 150 \u00d7 3'],
   ['a lift done before in another form', [[LAST, { [BP]: [[185, 5]] }]], [BP + ' (Paused)', 155], null],
   ['a log whose sets have no reps', [[LAST, { [PU]: [[0, 0]] }]], [PU, 0], 'FIRST TIME LOGGING'],
+  ['a load saved with no rep done', [[LAST, { [ROW]: [[140, 0]] }]], [ROW, 140], 'FIRST TIME LOGGING'],
   ['a lift no workout holds', [[LAST, { [BP]: [[185, 5]] }]], [ROW, 135], 'FIRST TIME LOGGING'],
+  ['a set that was missed', [[LAST, { [ROW]: [[185, 0], [155, 8]] }]], [ROW, 155], 'LAST \u00b7 155 \u00d7 8'],
+  ['a plan that names no load', [[LAST, { [ROW]: [[145, 5]] }]], [ROW, 0], 'LAST \u00b7 145 \u00d7 5'],
+  ['a pull-up without its load again', [[LAST, { [PU]: [[25, 5]] }]], [PU, 0], 'LAST \u00b7 25 \u00d7 5 \u219325'],
 ]) serial('A: the card over ' + what, () => using({ now: at(WED), seed: seeded(logs.map((l) => sess(l[0], 'Pull', l[1]))) }, async (app, p) => {
   await start(p, [lift, [FP, 30, 15]]);
   eq(await p.evaluate(() => { const e = document.querySelector('#runner-root .kt-r-card-last'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }), want, 'its first line');
   assert((await app.words('#runner-root')).includes(lift[0].toUpperCase()) || (await app.words('#runner-root')).includes(lift[0]), 'the card is this lift\u2019s');
+}));
+
+// The last time is one reading for the card before the first set, the one while logging, and the watch's mirror.
+const entry = (name, sets) => ({ name, sets: sets.length, reps: sets.map((x) => x[1]), weight: Math.max(...sets.map((x) => x[0])), weightLog: sets.map((x) => x[0]), rpe: 8 });
+const lines = (p, lift) => p.evaluate((lift) => {
+  openDeckRunner('Pull'); runnerSession.exercises = [{ name: lift[0], sets: 3, reps: 8, weight: lift[1], rpe: 8 }]; runnerExIdx = 0; runnerEngaged = false; paintRunner();
+  const a = document.querySelector('#runner-root .kt-r-card-last').textContent.replace(/\s+/g, ' ').trim();
+  runnerEngaged = true; paintRunner(); const b = document.querySelector('#runner-root .kt-eng-target').textContent;
+  const d = document.createElement('div'); d.innerHTML = _renderRunnerMirrorBody(runnerSession.exercises[0], 0);
+  return [a, b.replace(/^.* \u00b7 LAST/, 'LAST'), d.querySelector('.kt-eng-target').textContent.replace(/^.* \u00b7 LAST/, 'LAST')];
+}, lift);
+for (const [what, exs, lift, want] of [
+  ['a lift filed as two entries, the back-offs first', [entry(BP, [[160, 8], [160, 8]]), entry(BP, [[200, 5]])], [BP, 205], ['LAST \u00b7 200 \u00d7 5 \u21915', 'LAST 200 \u00d7 5']],
+  ['a pull-up filed as body alone and loaded', [entry(PU, [[0, 12]]), entry(PU, [[25, 5]])], [PU, 25], ['LAST \u00b7 25 \u00d7 5', 'LAST 25 \u00d7 5']],
+  ['its two sets by name, read by the bare one', [entry(PU + ' (Backoff)', [[10, 9]]), entry(PU + ' (Top Set)', [[25, 5]])], [PU, 25], ['LAST \u00b7 25 \u00d7 5', 'LAST 25 \u00d7 5']],
+  ['an old log that keeps its sets nested', [{ name: ROW, sets: [{ reps: 8, weight: 135, rpe: 7 }, { reps: 5, weight: 185, rpe: 9 }] }], [ROW, 185], ['LAST \u00b7 185 \u00d7 5', 'LAST 185 \u00d7 5']],
+]) serial('A: the last time of ' + what, () => using({ now: at(WED), seed: seeded([Object.assign(sess(LAST, 'Pull', {}), { exercises: exs })]) }, async (app, p) => {
+  eq(await lines(p, lift), [want[0], want[1], want[1]], 'before the first set, while logging, on the mirror');
+}));
+serial('A: the evening\u2019s workout is the last one, though the watch brought the morning\u2019s after it', () => using({ now: at(WED), seed: seeded([Object.assign(sess(TUE, 'Pull', { [ROW]: [[150, 5]] }), { id: at(TUE, 19).getTime(), startedAt: at(TUE, 18).getTime() }), Object.assign(sess(TUE, 'Pull', { [ROW]: [[130, 8]] }), { id: at(TUE, 21).getTime(), wristStartedAt: at(TUE, 7).toISOString() })]) }, async (app, p) => {
+  eq(await lines(p, [ROW, 150]), ['LAST \u00b7 150 \u00d7 5', 'LAST 150 \u00d7 5', 'LAST 150 \u00d7 5'], 'the evening\u2019s');
+}));
+
+// Today reads the same last time: its card and the line under its headline.
+for (const [what, exs, plan, deload, want] of [
+  ['a build-up', [entry(BP, [[135, 8], [155, 6], [175, 3]])], 180, false, ['drop the working set to 175 \u00d7 3.', 'Bench Press is up at 180 lb \u2014 last time hit RPE 8, so no grinding.']],
+  ['back-offs filed before the top set', [entry(BP, [[160, 8], [160, 8]]), entry(BP, [[200, 5]])], 195, false, ['Target 195 lb at RPE 8', 'Bench Press at 195 lb \u2014 last time hit RPE 8, so no grinding.']],
+  ['the same, in a deload week', [entry(BP, [[160, 8], [160, 8]]), entry(BP, [[200, 5]])], 120, true, ['', '(60% of your last 200)']],
+]) serial('B: Today over ' + what, () => using({ now: at(WED), seed: seeded([Object.assign(sess(TUE, 'Push', {}), { exercises: exs })]) }, async (app, p) => {
+  const r = await p.evaluate(([plan, deload]) => {
+    if (deload) window._isDeloadWk = window.isDeloadWeek = () => true;
+    const act = { type: 'lift', dayName: 'Push', exercises: [{ name: 'Bench Press', isMain: true, sets: 3, reps: 5, rpe: 8, weight: plan }] };
+    window.getTodayActivity = () => act; currentTab = 'log'; logSubTab = 'workout'; render();
+    return [fallbackCoachCard(act).message, document.getElementById('screen').textContent.replace(/\s+/g, ' ')];
+  }, [plan, deload]);
+  want.forEach((w, i) => assert(r[i].includes(w), (i ? 'the headline\u2019s line' : 'the card') + ' lacks ' + JSON.stringify(w) + ': ' + (i ? (r[i].match(/.{0,60}Bench Press.{0,160}/) || [r[i].slice(0, 300)])[0] : r[i])));
 }));
 
 // ── The card's record mark ───────────────────────────────────────────────────
@@ -71,6 +111,21 @@ serial('C: a second load is judged against the first, in lb and in kg', () => us
   await start(p, [[PU, 10], [FP, 30, 15]]);
   eq(await log(p, PU, [10, 15]), [['', 'NEW RECORD \u00b7 BEST WAS +10 LB'], [false, true]], 'the same load, then more');
 }));
+// One lift on two cards: what each set logged is called, and which rows are gold in the end.
+for (const [what, cards, sets, said, gold, prs] of [
+  ['the back-off after a heavier top set', [' (Top Set)', ' (Backoff)'], [[0, 200], [1, 190], [1, 190]], ['NEW RECORD \u00b7 BEST WAS 185 LB', '', ''], [[true], [false, false]], 1],
+  ['the top set after its back-off', [' (Backoff)', ' (Top Set)'], [[0, 190], [1, 200]], ['NEW RECORD \u00b7 BEST WAS 185 LB', 'NEW RECORD \u00b7 BEST WAS 190 LB'], [[false], [true]], 1],
+  ['the same load on both', [' (Top Set)', ' (Backoff)'], [[0, 200], [1, 200]], ['NEW RECORD \u00b7 BEST WAS 185 LB', ''], [[true], [false]], 1],
+]) serial('C: ' + what + ' is judged as one lift', () => using({ now: at(WED), seed: seeded([sess(LAST, 'Push', { [BP]: [[185, 5]] }, { prs: [BP] })]) }, async (app, p) => {
+  const r = await p.evaluate(async ([cards, sets]) => {
+    openDeckRunner('Pull'); const names = cards.map((c) => 'Bench Press' + c), said = [];
+    runnerSession.exercises = names.map((n) => ({ name: n, sets: 3, reps: 5, weight: 200, rpe: 8 }));
+    for (const [c, w] of sets) { runnerGoTo(c); runnerEngaged = true; runnerWeights[names[c]] = w; runnerReps[names[c]] = 5; runnerCompleteSet(); const e = document.querySelector('#runner-root .kt-pr-eyebrow'); said.push(e ? e.textContent.replace(/^\u25c6 /, '') : ''); if (runnerResting) runnerSkipRest(); }
+    const gold = names.map((n) => runnerWeightsLog[n].map((w, i) => _setRecord(n, i) != null));
+    runnerFinishSession(); return [said, gold, _recNames(getSessions()[0]).length];
+  }, [cards, sets]);
+  eq(r, [said, gold, prs], 'said, the gold rows, the records filed');
+}));
 for (const [what, name, logs] of [['a lift never done', PU, []], ['a loaded lift saved without its load', FLY, [sess(LAST, 'Pull', { [FLY]: [[0, 15]] })]], ['a loaded lift\u2019s first log', ROW, []]])
   serial('D: no mark for ' + what, () => using({ now: at(WED), seed: seeded(logs) }, async (app, p) => {
     await start(p, [[name, 10], [FP, 30, 15]]);
@@ -78,7 +133,7 @@ for (const [what, name, logs] of [['a lift never done', PU, []], ['a loaded lift
   }));
 
 // ── A lift that takes no load gets one ───────────────────────────────────────
-for (const [name, set] of [[HLR, '10 lb \u00d7 10'], ['Plank', '10 lb \u00d7 10'], ['Walking Lunge (Top Set)', '+10 lb \u00d7 10'], ['Sit Up', '+10 lb \u00d7 10']])
+for (const [name, set] of [[HLR, '10 lb \u00d7 10'], ['Plank', '10 lb \u00d7 10'], ['Walking Lunge (Top Set)', '+10 lb \u00d7 10'], ['Sit Up', '+10 lb \u00d7 10'], ['Decline Sit Up', '10 lb \u00d7 10'], ['Back Extension', '10 lb \u00d7 10'], ['Ring Row', '10 lb \u00d7 10']])
   serial('E: the first load on ' + name + ' is a record, and its list opens with the body', () => using({ now: at(WED), seed: seeded([sess(BEFORE, 'Pull', { [name]: [[0, 12]] }), sess(LAST, 'Pull', { [name]: [[0, 12]] })]) }, async (app, p) => {
     const f = await finish(p, { [name]: [[10, 10]] });
     eq([f.toast, f.rows], ['PR \u00b7 ' + name + ' ' + set.replace(/ \u00d7.*/, ''), [[name + set, 'PR']]], 'the finish');
@@ -90,16 +145,27 @@ for (const [name, set] of [[HLR, '10 lb \u00d7 10'], ['Plank', '10 lb \u00d7 10'
 serial('F: a set name changes nothing about what a lift moves', () => using({ now: at(WED), seed: seeded([sess(TUE, 'Pull', { 'Walking Lunge (Heavy)': [[0, 10]], 'Walking Lunge': [[0, 10]] })], { kt_bw: [{ id: 1, date: LAST, weight: 200 }] }) }, async (app, p) => {
   eq(await p.evaluate(() => getSessions()[0].exercises.map((e) => calcVolume([e], getSessions()[0].date))), [2000, 2000], 'the body counts in both');
   eq(await p.evaluate((n) => ['Bench Press (Heavy)', n, n + ' (Heavy)', 'Cable Fly (Light)'].map((x) => [_isBodyweightLift(x), _noLoadLift(x)]), HLR), [[false, false], [false, true], [false, true], [false, false]], 'no other lift changes');
+  eq(await p.evaluate(() => ['Russian Twist', 'Standing Calf Raise', 'Step Up', 'Decline DB Press', 'Box Squat', 'Trap Bar Deadlift'].filter((n) => _noLoadLift(n))), [], 'a lift with something to load keeps its silence');
+  // a lift of the owner's own by that very name does not hide the library's
+  await p.evaluate(() => saveCustomExercise({ name: 'Walking Lunge (Heavy)', cat: 'Legs', muscles: '', equip: 'Not specified', custom: true }));
+  eq(await p.evaluate(() => getSessions()[0].exercises.map((e) => calcVolume([e], getSessions()[0].date))), [2000, 2000], 'typed into the picker as new');
+}));
+serial('F: a lift of the owner\u2019s own counts by what its list says of it, at once', () => using({ now: at(WED), seed: seeded([sess(LAST, 'Pull', { 'Wall Sit': [[0, 45]] }), sess(TUE, 'Pull', { 'Wall Sit': [[25, 40]] })], { kt_custom_ex: [{ name: 'Wall Sit', cat: 'Legs', muscles: '', equip: 'None', custom: true }] }) }, async (app, p) => {
+  eq(await p.evaluate(() => { const a = _prCount(); deleteCustomExercise('Wall Sit'); const b = _prCount(); saveCustomExercise({ name: 'Wall Sit', cat: 'Legs', muscles: '', equip: 'None', custom: true }); return [a, b, _prCount()]; }), [1, 0, 1], 'with it, without it, with it again');
 }));
 
 // ── One lift filed as two entries ────────────────────────────────────────────
-const entry = (name, sets) => ({ name, sets: sets.length, reps: sets.map((s) => s[1]), weight: Math.max(...sets.map((s) => s[0])), weightLog: sets.map((s) => s[0]), rpe: 8 });
 const doubled = () => Object.assign(sess(TUE, 'Push', {}), { exercises: [entry(BP, [[160, 8], [160, 8]]), entry(BP, [[200, 5]]), entry('Dips', [[0, 12]]), entry('Dips', [[20, 8]])], prs: [BP, 'Dips'] });
 serial('G: PR stands on the entry with the record, FIRST once', () => using({ now: at(WED), seed: seeded([sess(LAST, 'Push', { [BP]: [[185, 5]] }, { prs: [BP] }), doubled()]) }, async (app, p) => {
   await app.tab('progress'); await p.evaluate((d) => openCalDay(d), TUE);
   eq(await p.$$eval('#calDayOverlay .hist-ex-name', (a) => a.map((e) => e.textContent.replace(/\s+/g, ' ').trim())), [BP, BP + ' PR', 'Dips', 'Dips FIRST'], 'the day\u2019s sheet');
   const m = await p.evaluate(() => { const m = _shareCardModel(getSessions()[0]); return [m.rows.map((r) => [r.name, r.pr, r.delta]), m.records.length, m.firsts]; });
-  eq(m, [[[BP, false, '\u221225 lb'], [BP, true, '+15 lb'], ['Dips', false, ''], ['Dips', false, 'first time']], 1, 1], 'the share image');
+  eq(m, [[[BP, false, ''], [BP, true, '+15 lb'], ['Dips', false, ''], ['Dips', false, 'first time']], 1, 1], 'the share image');
+}));
+serial('G: with no load it is the entry with the most reps, never one that was not done', () => using({ now: at(WED), seed: seeded([Object.assign(sess(TUE, 'Pull', {}), { exercises: [entry('Plank', [[0, 0]]), entry('Plank', [[0, 40]]), entry(PU, [[0, 5]]), entry(PU, [[0, 12]])] })]) }, async (app, p) => {
+  await app.tab('progress'); await p.evaluate((d) => openCalDay(d), TUE);
+  eq(await p.$$eval('#calDayOverlay .hist-ex-name', (a) => a.map((e) => e.textContent.replace(/\s+/g, ' ').trim())), ['Plank', 'Plank FIRST', PU, PU + ' FIRST'], 'the day\u2019s sheet');
+  eq(await p.evaluate(() => _shareCardModel(getSessions()[0]).rows.map((r) => r.delta)), ['', 'first time', '', 'first time'], 'the share image');
 }));
 serial('H: a first time is named for its heaviest entry, the one to beat', () => using({ now: at(WED), seed: seeded([]) }, async (app, p) => {
   const f = await finish(p, { [BP + ' (Backoff)']: [[155, 8]], [BP + ' (Top Set)']: [[200, 5]] });
@@ -109,6 +175,14 @@ serial('H: a first time is named for its heaviest entry, the one to beat', () =>
 // ── The share image looks back as the ledger does ────────────────────────────
 serial('I: a log without reps is no last time', () => using({ now: at(WED), seed: seeded([sess(LAST, 'Pull', { Plank: [[0, 0]], [ROW]: [[100, 8]] }), sess(TUE, 'Pull', { Plank: [[0, 40]], [ROW]: [[100, 8]] })]) }, async (app, p) => {
   eq(await p.evaluate(() => { const m = _shareCardModel(getSessions()[0]); return [m.firsts, m.rows.map((r) => r.delta)]; }), [1, ['first time', 'same as last']], 'the plank');
+}));
+for (const [what, was, is, want] of [
+  ['against the best of last time\u2019s two entries', [entry(BP, [[160, 8], [160, 8]]), entry(BP, [[200, 5]])], [entry(BP, [[205, 5]])], [['+5 lb'], ['+5 lb']]],
+  ['against a log that never kept its set count', [{ name: ROW, reps: [8, 8], weight: 140 }], [entry(ROW, [[145, 8]])], [['+5 lb'], ['+5 lb']]],
+  ['is said once, on the row of the best set', [entry(BP, [[200, 5]]), entry(BP, [[160, 8], [160, 8]])], [entry(BP, [[205, 5]]), entry(BP, [[160, 8], [160, 8]])], [['+5 lb'], ['+5 lb', '']]],
+  ['of a plank\u2019s first load', [entry('Plank', [[0, 40]])], [entry('Plank', [[25, 40]])], [['+25 lb'], ['+25 lb']]],
+]) serial('I: the change ' + what, () => using({ now: at(WED), seed: seeded([Object.assign(sess(LAST, 'Pull', {}), { exercises: was }), Object.assign(sess(TUE, 'Pull', {}), { exercises: is })]) }, async (app, p) => {
+  eq(await p.evaluate(() => { const m = _shareCardModel(getSessions()[0]); return [m.records.map((r) => r.gain), m.rows.map((r) => r.delta)]; }), want, 'the record\u2019s gain and the row beside it');
 }));
 serial('J: two workouts of one day stand in the order they were done, not filed', () => using({ now: at(WED, 20), seed: seeded([sess(LAST, 'Pull', { [ROW]: [[140, 8]] }, { prs: [ROW] })]) }, async (app, p) => {
   await p.evaluate(([morning, evening]) => {   // the evening's filed first, the morning's came from the watch at night
@@ -133,6 +207,12 @@ serial('K: a load corrected takes its record out of the debrief', () => using({ 
   await correct(p, 150);
   assert(/^A record on Barbell Row\./.test(await card(p)), 'corrected to 150: a record again');
 }));
+serial('K: moved to another day, it is no debrief of today', () => using({ now: at(WED), seed: seeded(hist()) }, async (app, p) => {
+  await finish(p, { [ROW]: [[155, 8]] });
+  const id = await p.evaluate(() => getSessions()[0].id), move = (to, from) => p.evaluate(([id, to, from]) => moveSession(id, to, from), [id, to, from]);
+  await move(add(LAST, 3), WED); eq(await card(p), '', 'moved to last week');
+  await move(WED, add(LAST, 3)); assert(/^A record on Barbell Row\./.test(await card(p)), 'and back: ' + await card(p));
+}));
 serial('L: a first time renamed to a lift on file is no first time', () => using({ now: at(WED), seed: seeded(hist()) }, async (app, p) => {
   await finish(p, { 'Bent Over Row': [[150, 8]] });
   eq(await card(p), 'First time on Bent Over Row: that is the one to beat.', 'as finished');
@@ -151,6 +231,9 @@ serial('N: the Coach\u2019s own words go when what they speak of is no longer so
   eq(await card(p), 'That row was a big one.', 'as it came');
   await correct(p, 152.5);
   eq(await card(p), 'That row was a big one.', 'still a record: its words stand');
+  await p.evaluate(() => { const all = getSessions(), s = all[0]; _mergeWristExercises(s, [{ name: 'Face Pull', sets: 1, reps: [15], weight: 30, weightLog: [30], rpe: 8 }]); lsSet('kt_sessions', all); recomputePRs(); });
+  eq(await p.evaluate(() => _firstsOf(getSessions()[0]).length), 1, 'the watch brought a first time');
+  eq(await card(p), 'That row was a big one.', 'nothing it spoke of is lost');
   await correct(p, 145);
   eq(await card(p), '', 'no record any more: the card goes');
 }));

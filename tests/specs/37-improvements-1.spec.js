@@ -8,9 +8,9 @@ run('Epley caps reps; LAST pairs the heaviest set with its own reps', async () =
   try {
     const out = await app.page.evaluate(() => ({
       e20: _epley(100, 20), e10: _epley(100, 10), e5: _epley(100, 5),
-      top: _lastPair({ weight: 175, reps: [8, 6, 3], weightLog: [135, 155, 175] }),
-      flat: _lastPair({ weight: 160, reps: [8, 8, 7] }),
-      legacy: _lastPair({ weight: 100, reps: 5 }),
+      top: _prTop({ weight: 175, reps: [8, 6, 3], weightLog: [135, 155, 175] }),
+      flat: _prTop({ weight: 160, reps: [8, 8, 7] }),
+      legacy: _prTop({ weight: 100, reps: 5 }),
     }));
     assert(out.e20 === out.e10, 'a 20-rep set scores like a 10-rep set, got ' + out.e20 + ' vs ' + out.e10);
     assert(Math.abs(out.e5 - 100 * (1 + 5 / 30)) < 1e-9, 'Epley intact under the cap');
