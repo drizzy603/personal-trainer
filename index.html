@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-7"/>
+<meta name="build" content="20261224-8"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1122,6 +1122,8 @@ html.fp-tabs .fp-hold,html.fp-tabs .fp-hold *{animation-play-state:paused!import
    layout and its scroll and is the page again the moment the class goes. No transition may hold it back. */
 html.fp-under,html.fp-under body,html.fp-under #app{background:transparent!important;}
 html.fp-under body::before{display:none!important;}
+/* The keys are up over a sheet that runs off the top of the glass: the strip behind the clock stands over it (apply(), "Chat on the visual viewport"). */
+html.kb-over[data-room] body::before{z-index:9999;background:var(--kb-over);display:block!important;}
 html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view){visibility:hidden!important;}
 html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view),
 html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view) *{transition:none!important;}
@@ -24099,7 +24101,7 @@ function _paintIn(ms){
 }
 document.addEventListener('click', function(){ if(_owed) _paintIn(0); }, true);
 document.addEventListener('focusout', function(e){   // comes after the change and the blur, and knows where the keys go
-  if(!_owed) return;
+  if(!_owed || e.target===document.activeElement) return;   // the window lost the keys, not the field
   if(_pressOn()) _paintIn(400); else if(e.relatedTarget) _paintIn(0); else render();
 }, true);
 ['mousedown', 'click'].forEach(function(k){ document.addEventListener(k, function(e){
@@ -26283,7 +26285,7 @@ try{ window.addEventListener('online', function(){ if(currentTab==='coach') rend
 (function(){
   var vv=window.visualViewport, root=document.documentElement;
   if(!vv) return;
-  var raf=0, on=false, last='', full0=0, panned=0;
+  var raf=0, on=false, last='', full0=0, panned='0';
   // While the keys are up the page has the keyboard's height to pan by: a drag on the header or on
   // a conversation too short to scroll is not handed to it (the conversation itself is
   // overscroll-behavior: contain), so the column does not chase a pan it cannot lead. Attached
@@ -26313,8 +26315,19 @@ try{ window.addEventListener('online', function(){ if(currentTab==='coach') rend
     // On every other screen the page stays as it is and only the strip behind the clock (body::before) follows the pan: it went
     // up with the page, and a headline or a chart lay over the clock while the keys were up.
     // Only while a field has the keys, so no missed event can leave it standing in the page; never below the glass's edge.
-    var pan=!kb && editing && sc<1.05 ? Math.floor(Math.max(0, vv.offsetTop||0)/z) : 0;
-    if(pan!==panned){ panned=pan; if(pan) root.style.setProperty('--kb-pan', pan+'px'); else root.style.removeProperty('--kb-pan'); }
+    var pan=!kb && editing && sc<1.05 ? Math.floor(Math.max(0, vv.offsetTop||0)/z) : 0, over='', e=pan ? ae : null, c;
+    // A sheet lies over the strip: while one runs off the top of the glass the strip goes over it, in the sheet's own colour.
+    for(; e && e!==document.body && e.id!=='app'; e=e.parentElement){
+      c=getComputedStyle(e).backgroundColor;
+      if(/^rgb\(/.test(c) && e.getBoundingClientRect().top<=vv.offsetTop) over=c;
+    }
+    if(e && e.id==='app') over='';
+    if(pan+over!==panned){
+      panned=pan+over;
+      if(pan) root.style.setProperty('--kb-pan', pan+'px'); else root.style.removeProperty('--kb-pan');
+      if(over) root.style.setProperty('--kb-over', over); else root.style.removeProperty('--kb-over');
+      root.classList.toggle('kb-over', !!over);
+    }
     var key=kb ? h+'|'+t : '';
     if(key===last) return;
     last=key;
