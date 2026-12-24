@@ -196,7 +196,7 @@ serial('R: a lift under the names of its sets is one lift', () => using({ now: a
   eq([c.heads, c.rows, c.toast], [['PERSONAL RECORDS'], [[BP, 'PR']], 'PR \u00b7 Bench Press 210 lb'], 'the bare name beats the top set');
   eq(await p.evaluate(() => [_prLedger().names, _prCount(), _shareCardModel(getSessions()[0]).records]), [[BP], 1, [{ name: BP, set: '210 lb \u00d7 5', gain: '+10 lb' }]], 'its list, under the name of the record');
   // the next best of the workout, the runner's own test
-  eq(await p.evaluate(() => { runnerWeightsLog['Bench Press (Top Set)'] = [205, 212.5]; const r = [_setRecord('Bench Press (Top Set)', 0), _setRecord('Bench Press (Top Set)', 1) > 0]; delete runnerWeightsLog['Bench Press (Top Set)']; return r; }), [0, true], 'BEST WAS is the lift\u2019s');
+  eq(await p.evaluate(() => { runnerWeightsLog['Bench Press (Top Set)'] = [205, 212.5]; const r = [_setRecord('Bench Press (Top Set)', 0), _setRecord('Bench Press (Top Set)', 1) > 0]; delete runnerWeightsLog['Bench Press (Top Set)']; return r; }), [null, true], 'BEST WAS is the lift\u2019s');
 }));
 serial('S: another kind of the lift keeps its own list, and opens it without a cheer', () => using({ now: at(WED), seed: seeded([one(NOV, { [BP]: 185 })]) }, async (app, p) => {
   const c = await finish(p, { 'Bench Press (Paused)': 165 });
