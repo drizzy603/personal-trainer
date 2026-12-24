@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-17"/>
+<meta name="build" content="20261224-18"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2468,16 +2468,25 @@ var _midSeq=0, _midTag=(Math.random().toString(36).slice(2,6)||'m0');
 // names ['coach'] alone, as build 60's page did.
 var FP_CONTRACT=1, FP_SCREENS=['coachHome','coach','settings','tabs'];
 var _fpBoot='b'+Date.now()+'-'+_midTag;   // this document: a reload is a new boot, and its ids and confirms are new
-// declared: the page's last word on coachHome and settings ('present' | 'dismiss'); sig: the last models pushed by signature,
+// declared: the page's last word on coachHome and each native tab ('present' | 'dismiss'); sig: the last models pushed by signature,
 // at rev 0 (a model goes again only when it changed); modelsT: their deferred check; ho: the handed-over words offered
 // to the native composer as the page's draft ({nonce, text}), whose coach.draftTaken lets kt_coach_handover go.
-// set: native Settings (_fpSetUp): up once the shell has it on screen (it took the present, or shows it from the
-// document before); wait what is still out ('hello': the scene's mark fp_set says the shell shows it, and hello has not
-// answered; 'present': the present's answer); n counts the page's words, so an answer to an older one changes nothing;
-// q the toasts and questions raised meanwhile (_fpSetWaits); mark the scene's mark as this document last wrote it.
+// over: a native tab's own state, one a row of _FP_OVER (_fpUp): up once the shell has it on screen (it took the present,
+// or shows it from the document before); wait what is still out ('hello': the scene's mark says the shell shows it, and
+// hello has not answered; 'present': the present's answer); n counts the page's words, so an answer to an older one
+// changes nothing; mark the scene's mark as this document last wrote it. q: the toasts and questions raised while the tab
+// on screen waits (_fpWaits), one list for the document.
 var _fp={hello:null, v:0, off:{}, shown:{}, covered:false, rev:0, pushT:null, confirms:{}, undos:{}, seq:0, speech:null, draft:null, taking:false,
-  declared:{}, sig:{}, modelsT:null, ho:null, set:{up:false, wait:'', n:0, q:[], mark:null},
+  declared:{}, sig:{}, modelsT:null, ho:null, over:Object.create(null), q:[],
   tabs:{mode:false, left:false, told:false, why:'', seq:0, rev:0, bar:null, up:0, req:0, pend:0, asked:false}};
+// The tabs the iPhone draws over the page, a row a tab, in the order the page declares them. title: its word; on: the
+// page's own switch, by OTA; key: this iPhone's switch ('1' is off); mark: the scene's mark that it is up (sessionStorage);
+// model: what the iPhone draws, at a rev. #screen meanwhile holds the web tab itself, unseen under it (_fpUnderSync).
+var _FP_OVER={
+  settings:{title:'Settings', on:function(){ return FP_SETTINGS; }, key:'kt_native_settings_off', mark:'fp_set', model:function(rev){ return _settingsModel(rev); }}
+};
+for(var _ovk in _FP_OVER) _fp.over[_ovk]={up:false, wait:'', n:0, mark:null};
+_fp.set=_fp.over.settings;
 // Settings > About's Native Coach row (_fpAboutRow): its status, here ahead of the first render, which in tabs mode can be
 // Settings (the boot tab, contract 2.4): declared beside the row, it was still undefined there and the boot stopped.
 // Build 61's Native tab bar row reads the same status: thtml is its open sheet's last HTML, chk a "Check the switches
@@ -2505,7 +2514,7 @@ try{
     if(!t){
       if(root.classList.contains('fp-tabs')){ root.classList.remove('fp-tabs'); _fpBarVars(null); }
       _fpFailStop();
-      if(_fpShellFlag()) _fpUnderSync();   // no native Settings here: the scene's mark goes
+      if(_fpShellFlag()) _fpUnderSync();   // no native tab here: the scene's marks go
       return;
     }
     var T=_fp.tabs, saved=null;
@@ -2522,11 +2531,13 @@ try{
     T.up=T.bar.h>0 ? T.bar.h : FP_BAR_UP;
     root.classList.add('fp-tabs'); _fpBarApply();   // as the head set them before the first paint
     if(currentTab!==t.selected) T.seq=-1;
-    // the document before had native Settings up (fp_set) and the shell keeps it drawn over a reload: the page is
+    // the document before had a native tab up (its mark) and the shell keeps it drawn over a reload: the page is
     // see-through under it before its first paint, until hello says whether it is still there
-    var mark=null, f=_fpShellFlag();
-    try{ mark=sessionStorage.getItem('fp_set'); }catch(e){}
-    if(mark==='1' && f && Array.isArray(f.screens) && f.screens.indexOf('settings')>=0) _fp.set.wait='hello';
+    var f=_fpShellFlag(), s, mark;
+    for(s in _FP_OVER){
+      mark=null; try{ mark=sessionStorage.getItem(_FP_OVER[s].mark); }catch(e){}
+      if(mark==='1' && f && Array.isArray(f.screens) && f.screens.indexOf(s)>=0) _fp.over[s].wait='hello';
+    }
     _fpUnderSync();
     _syncTabButtons(currentTab);
   })();
@@ -23792,7 +23803,7 @@ function _setRow(m, id){
 function _setRouteTo(path, at){ _setRoute={path:Array.isArray(path) ? path.slice() : [], at:at||'', n:++_setRouteN}; _setPush(); }
 // The page's own ways to a place, called before Settings is selected so the list comes up on it; nothing when the web
 // Settings are what will show.
-function _setGo(path, at){ if(_fpSetWanted()) _setRouteTo(path, at); }
+function _setGo(path, at){ if(_fpTabWanted('settings')) _setRouteTo(path, at); }
 function _setPush(){ if(_fp.shown.settings) _fpPushModel('settings', true); }
 // Something the rows show changed without a render (an answer that came late, a backup done, a new error).
 function _setSoon(){ if(_fp.shown.settings && currentTab==='settings') _fpModelsSoon(); }
@@ -27246,11 +27257,11 @@ function _nativeJSON(v){
 // Inert without both the injected flag (window.__FP_SHELL, document start) and the plugin: no hello,
 // no FPScreens, no forwarding, and renderCoach() draws the web chat. Never keyed on a build stamp: an
 // older shell serves a newer staged page. Off switches: FP_NATIVE (by OTA), kt_native_off (this
-// device: Settings > About, never in a backup; native Settings has its own, kt_native_settings_off, and FP_SETTINGS), the shell's screens.off (its breaker, the policy file
+// device: Settings > About, never in a backup; a native tab has its own of both, _FP_OVER), the shell's screens.off (its breaker, the policy file
 // or its own switch: for this document), and a present the shell refuses. The flag is read by
 // _fpShellFlag (beside lsSet), the one test every native piece shares; TrovoShell by _fpPlugin.
 function _fpPlugin(){ return _fpShellFlag() ? _plug('TrovoShell') : null; }
-function _fpDeviceOff(s){ if(s==='settings') return _fpSettingsOff(); try{ return localStorage.getItem('kt_native_off')==='1'; }catch(e){ return false; } }
+function _fpDeviceOff(s){ try{ return localStorage.getItem(_FP_OVER[s] ? _FP_OVER[s].key : 'kt_native_off')==='1'; }catch(e){ return false; } }
 // The shell agreed to show this screen this document (hello), and nothing has turned it off since.
 function _fpNegotiated(s){ return !!(_fp.hello && _fp.v>=1 && _fp.hello.screens.indexOf(s)>=0); }
 function _fpLive(s){ return FP_NATIVE && _fpNegotiated(s) && !_fp.off[s] && !_fpDeviceOff(s) && !!_fpPlugin(); }
@@ -27258,32 +27269,32 @@ function _fpLive(s){ return FP_NATIVE && _fpNegotiated(s) && !_fp.off[s] && !_fp
 // coachHome (tabs mode): the native Coach tab, for the whole document whichever tab shows (contract 3.6), and only
 // with the chat it hosts: the two are on together or off together (D3, I12), so a chat off for the document (a refused
 // present, a broken model, screens.off) gives the Coach tab back to the page too. coach: 60's rule, and in tabs mode
-// only on a Coach tab the page has handed to the shell (the chat's one host is its stack). settings (build 65): for the
-// whole document whichever tab shows, on its own beside the Coach. tabs: never presented.
+// only on a Coach tab the page has handed to the shell (the chat's one host is its stack). A native tab (_FP_OVER): for
+// the whole document whichever tab shows, on its own beside the Coach. tabs: never presented.
 function _fpWant(s){
   if(!_fpLive(s)) return false;
   if(s==='coachHome') return _fpTabsLive() && _fpLive('coach');
-  if(s==='settings') return FP_SETTINGS && _fpTabsLive();
+  if(_FP_OVER[s]) return _FP_OVER[s].on() && _fpTabsLive();
   if(s==='coach') return currentTab==='coach' && !!getApiKey() && (coachView==='chat' || !!intakeMode) && (!_fp.tabs.mode || !!_fp.shown.coachHome);
   return false;
 }
-// Will Settings be the iPhone's when it is selected now? Before hello, by what this document's flag offers.
-function _fpSetWanted(){
-  if(!_fp.tabs.mode || !FP_SETTINGS || _fp.off.settings || _fpDeviceOff('settings')) return false;
-  if(_fp.hello) return _fpWant('settings');
-  var f=_fpShellFlag(); return !!(f && Array.isArray(f.screens) && f.screens.indexOf('settings')>=0);
+// Will this tab be the iPhone's when it is selected now? Before hello, by what this document's flag offers.
+function _fpTabWanted(s){
+  if(!_fp.tabs.mode || !_FP_OVER[s].on() || _fp.off[s] || _fpDeviceOff(s)) return false;
+  if(_fp.hello) return _fpWant(s);
+  var f=_fpShellFlag(); return !!(f && Array.isArray(f.screens) && f.screens.indexOf(s)>=0);
 }
 function _fpWantAny(){ return FP_SCREENS.some(_fpWant); }
 // A native screen covers the page (the shell says so, or the page has one up): the page moves no
 // focus by script (render's refocus, the sheet observer, the chat's draft) and its toasts and
 // confirms show natively. In tabs mode exactly while Coach is the tab and the Coach tab is native or
-// still waiting for the page's word (contract 8.4), or Settings is the tab, native, with no page sheet over it (a
-// visit, build 65): Log and Progress are always the web's. A shell.covered still on over a web Coach is Settings' own
-// while that is up (its off is on the way), so it says nothing about the Coach.
+// still waiting for the page's word (contract 8.4), or a native tab (_FP_OVER) is the tab, with no page sheet over it (a
+// visit, build 65): Log is always the web's. A shell.covered still on over a web Coach is a native tab's own while one is
+// up (its off is on the way), so it says nothing about the Coach.
 function _fpCovered(){
   if(_fp.tabs.mode){
-    if(currentTab==='settings') return _fpSetUp() && !_fpVisit();
-    return currentTab==='coach' && (_fpCoachMode()!=='web' || (_fp.covered && !_fpSetUp()));
+    if(_FP_OVER[currentTab]) return _fpTabUp() && !_fpVisit();
+    return currentTab==='coach' && (_fpCoachMode()!=='web' || (_fp.covered && !Object.keys(_FP_OVER).some(_fpUp)));
   }
   if(_fp.covered) return true;
   for(var k in _fp.shown) if(_fp.shown[k]) return true;
@@ -27297,34 +27308,39 @@ function _fpCovered(){
 // tabs mode: a chat popped off the Coach tab leaves the native hub over the page (contract 8.4).
 function _fpDown(s){
   _fp.shown[s]=false;
-  if(s==='settings'){ _fp.set.up=false; _fp.set.wait=''; _fp.set.n++; _fpUnderSync(); setTimeout(_fpSetPaint, 0); }
+  var S=_fp.over[s];
+  if(S){ S.up=false; S.wait=''; S.n++; _fpUnderSync(); setTimeout(_fpSetPaint, 0); }
   if(s==='coach') _fp.speech=null;   // a presentation never opens on words spoken before it
   if(!_fp.tabs.mode && !FP_SCREENS.some(function(x){ return _fp.shown[x]; })) _fp.covered=false;
 }
-// ── Native Settings in its tab (build 65) ──
+// ── A native tab over the page (build 65's Settings; the rows of _FP_OVER) ──
 // Four questions, each worked out from the state as it stands, never set by an event:
-// - _fpSetUp: is it on screen in its tab? Once the shell has taken this document's present, or shows it from the
-//   document before (the scene's mark fp_set until hello says).
+// - _fpUp(tab): is it on screen in its tab? Once the shell has taken this document's present, or shows it from the
+//   document before (the scene's mark until hello says). _fpTabUp: is it, for the tab that is on now?
 // - _fpVisit: does a page sheet stand over it? The shell works the same out from its own side and shows the web view
 //   above the native list; sheets {open} is the only message that says so.
 // - _fpCovered (above): does a native screen cover the page?
-// - _fpToShell: whose toasts are they? The shell's while Settings is the tab and native, a visit or not; a question
+// - _fpToShell: whose toasts are they? The shell's while the tab that is on is native, a visit or not; a question
 //   raised in a visit is the page's own sheet.
-function _fpSetUp(){ return !!(_fp.tabs.mode && (_fp.set.up || _fp.set.wait==='hello')); }
-function _fpVisit(){ return currentTab==='settings' && _fpSetUp() && _fpSheetsOpen(); }
-function _fpToShell(){ return _fpCovered() || (currentTab==='settings' && _fpSetUp()); }
-// Over Settings, while hello or the present is unanswered, nobody knows yet whose a toast or a question is: it waits
-// (_fp.set.q) and goes where it belongs at the answer, so none is lost under a native list or spoken to no one.
-function _fpSetWaits(){ return !!(_fp.tabs.mode && _fp.set.wait && currentTab==='settings'); }
-// The one function that acts on the answers, called in the same task as every change of the tab, of native Settings and
-// of tabs mode, before anything paints. The page is see-through (html.fp-under, CSS beside the hold) exactly while
-// Settings is the tab and native Settings is up: a sheet then opens over the native list with nothing to set first,
-// and on any other tab the page is the ordinary one. The scene's mark follows, and what waited goes.
+function _fpUp(s){ var S=_fp.over[s]; return !!(S && _fp.tabs.mode && (S.up || S.wait==='hello')); }
+function _fpSetUp(){ return _fpUp('settings'); }
+function _fpTabUp(){ return _fpUp(currentTab); }
+function _fpVisit(){ return _fpTabUp() && _fpSheetsOpen(); }
+function _fpToShell(){ return _fpCovered() || _fpTabUp(); }
+// On such a tab, while hello or its present is unanswered, nobody knows yet whose a toast or a question is: it waits
+// (_fp.q) and goes where it belongs at the answer, so none is lost under a native list or spoken to no one.
+function _fpWaits(){ var S=_fp.over[currentTab]; return !!(S && _fp.tabs.mode && S.wait); }
+// The one function that acts on the answers, called in the same task as every change of the tab, of a native tab and
+// of tabs mode, before anything paints. The page is see-through (html.fp-under, CSS beside the hold) exactly while the
+// tab that is on is native and up: a sheet then opens over the native list with nothing to set first, and on any other
+// tab the page is the ordinary one. The scene's marks follow, and what waited goes.
 function _fpUnderSync(){
-  var S=_fp.set, up=_fpSetUp();
-  document.documentElement.classList.toggle('fp-under', up && currentTab==='settings');
-  if(S.mark!==up){ S.mark=up; try{ if(up) sessionStorage.setItem('fp_set', '1'); else sessionStorage.removeItem('fp_set'); }catch(e){} }
-  if(S.q.length && !_fpSetWaits()){ var q=S.q; S.q=[]; setTimeout(function(){ q.forEach(function(f){ f(); }); }, 0); }
+  document.documentElement.classList.toggle('fp-under', _fpTabUp());
+  for(var s in _FP_OVER){
+    var S=_fp.over[s], up=_fpUp(s), mark=_FP_OVER[s].mark;
+    if(S.mark!==up){ S.mark=up; try{ if(up) sessionStorage.setItem(mark, '1'); else sessionStorage.removeItem(mark); }catch(e){} }
+  }
+  if(_fp.q.length && !_fpWaits()){ var q=_fp.q; _fp.q=[]; setTimeout(function(){ q.forEach(function(f){ f(); }); }, 0); }
 }
 // An answer the shell takes as "the page has drawn it". It then gives the web view its plain ground back, Heavyweight's paper in
 // every room; a page that was whole again in the document only, not yet on the glass, left the screen all paper for three
@@ -27447,9 +27463,8 @@ function _fpTabsLeave(why, tell, later){
   }
   // the Coach tab is the web's for the document, with no message: the shell has fallen back, is about to, or never linked
   _fp.off.coachHome='tabs'; _fpDown('coachHome'); _fp.declared.coachHome='dismiss';
-  // native Settings stands on the shell's bar and goes with it (a word the shell sent first stands)
-  if(!_fp.off.settings) _fp.off.settings='tabs';
-  _fpDown('settings'); _fp.declared.settings='dismiss';
+  // a native tab stands on the shell's bar and goes with it (a word the shell sent first stands)
+  for(var s in _FP_OVER){ if(!_fp.off[s]) _fp.off[s]='tabs'; _fpDown(s); _fp.declared[s]='dismiss'; }
   if(!FP_SCREENS.some(function(x){ return _fp.shown[x]; })) _fp.covered=false;
   _syncTabButtons(currentTab);
   _fpLog('tabs off: '+T.why, tell ? 'error' : 'info');
@@ -27477,7 +27492,7 @@ function _fpLog(text, level){
 // booted blind: it adopts hello's tab without counting a place asked for, and says so once in the logs.
 function _fpHello(){
   var P=_fpPlugin(); if(!P || !P.hello) return;
-  var T=_fp.tabs, screens=!FP_NATIVE ? [] : T.mode ? FP_SCREENS.filter(function(s){ return s!=='settings' || FP_SETTINGS; }) : ['coach'];
+  var T=_fp.tabs, screens=!FP_NATIVE ? [] : T.mode ? FP_SCREENS.filter(function(s){ return !_FP_OVER[s] || _FP_OVER[s].on(); }) : ['coach'];
   var answered=function(){ window.__fpTabsAnswered=true; _fpFailStop(); };
   // from here the shell may negotiate under the tab root's rule, so a way out on the page's own takes the chat off
   if(screens.indexOf('tabs')>=0) T.asked=true;
@@ -27531,7 +27546,7 @@ function _fpHello(){
           if(up.length) _fpTakeOver(up);
         }finally{ _fp.taking=false; }
       } else if(up.length) _fpTakeOver(up);
-      if(_fp.set.wait==='hello') _fp.set.wait='';   // the reply has said whether native Settings is still up
+      for(var s in _fp.over) if(_fp.over[s].wait==='hello') _fp.over[s].wait='';   // the reply has said which native tab is still up
       _fpUnderSync();
       if(left || _fpWantAny()) render(); else _fpSync();   // the chat already on screen goes native
     }).catch(function(e){ answered(); _fp.hello={v:0, screens:[], why:'error'}; _fpTabsLeave('hello-failed', true); });
@@ -27547,7 +27562,7 @@ function _fpHello(){
 // and declared with no present: this document's declaration, so the shell's NATIVE tab waits on no timer; its model
 // goes at the next pass), else dismissed. Then the chat, only on the Coach tab the shell shows, over a Coach tab this
 // page has taken, with a key: the page adopts the view the shell shows (a new document starts on the hub), else it is
-// dismissed (the shell pops it without animation). settings by coachHome's rule. tabs is never up (the root is not presented), and a dismiss of it
+// dismissed (the shell pops it without animation). A native tab by coachHome's rule. tabs is never up (the root is not presented), and a dismiss of it
 // would say this document left tabs mode, so the page never sends one from here.
 function _fpTakeOver(up){
   var P=_fpPlugin();
@@ -27560,12 +27575,13 @@ function _fpTakeOver(up){
       if(_fpWant('coachHome')){ _fp.shown.coachHome=true; _fp.declared.coachHome='present'; _fpLog('coachHome taken over from the document before'); }
       else { _fp.declared.coachHome='dismiss'; drop('coachHome'); }
     }
-    if(up.indexOf('settings')>=0){
-      if(_fpWant('settings')){ _fp.shown.settings=true; _fp.set.up=true; _fp.set.wait=''; _fp.declared.settings='present'; _fpLog('settings taken over from the document before'); }
-      else { _fp.declared.settings='dismiss'; drop('settings'); }
-    }
+    Object.keys(_FP_OVER).forEach(function(s){
+      if(up.indexOf(s)<0) return;
+      if(_fpWant(s)){ _fp.shown[s]=true; _fp.over[s].up=true; _fp.over[s].wait=''; _fp.declared[s]='present'; _fpLog(s+' taken over from the document before'); }
+      else { _fp.declared[s]='dismiss'; drop(s); }
+    });
     up.forEach(function(s){
-      if(s==='coachHome' || s==='settings' || s==='tabs') return;
+      if(s==='coachHome' || _fp.over[s] || s==='tabs') return;
       if(s==='coach' && currentTab==='coach' && _fp.shown.coachHome && _fpLive(s) && !!getApiKey()){
         if(!intakeMode) coachView='chat';
         _fp.shown[s]=true;
@@ -27594,8 +27610,8 @@ function _fpTakeOver(up){
 // In FP_SCREENS order, so the chat is presented only after the Coach tab that hosts it, and goes in the same pass as
 // it. coachHome follows the declaration rule (contract 3.6, D17): once hello has negotiated it, exactly one present
 // (its model first) or dismiss, then one each time the wish changes; a dismiss even when nothing was shown, so a shell
-// still WAITING after a refusal or a broken model turns WEB at once, not at its 3 s net. settings follows the same rule
-// (its slot is never WAITING) and is up once the shell has answered its present (_fpSetTaken). tabs is the root, never
+// still WAITING after a refusal or a broken model turns WEB at once, not at its 3 s net. A native tab follows the same rule
+// (its slot is never WAITING) and is up once the shell has answered its present (_fpTaken). tabs is the root, never
 // presented. Then the models that go by signature, when they changed (_fpModelsSoon).
 function _fpSync(){
   if(!_fp.hello || _fp.taking) return;
@@ -27603,15 +27619,15 @@ function _fpSync(){
     var P=_fpPlugin();
     FP_SCREENS.forEach(function(s){
       if(s==='tabs') return;
-      var want=_fpWant(s);
-      if(s==='coachHome' || s==='settings'){
+      var want=_fpWant(s), S=_fp.over[s];
+      if(s==='coachHome' || S){
         if(!_fpNegotiated(s) || (want ? 'present' : 'dismiss')===_fp.declared[s]) return;
         if(want){
           if(!_fpPushModel(s, true)) return;   // a model the page cannot build: off, and the next pass dismisses
           _fp.shown[s]=true; _fp.declared[s]='present';
           var n=0, taken=null;
-          if(s==='settings'){ n=++_fp.set.n; _fp.set.wait='present'; taken=function(){ _fpSetTaken(n); }; }
-          var no=function(e){ if(s!=='settings' || n===_fp.set.n) _fpRefused(s, e); };   // of a present taken back meanwhile: the newer word stands
+          if(S){ n=++S.n; S.wait='present'; taken=function(){ _fpTaken(s, n); }; }
+          var no=function(e){ if(!S || n===S.n) _fpRefused(s, e); };   // of a present taken back meanwhile: the newer word stands
           try{ Promise.resolve(P.present({screen:s})).then(taken, no); }catch(e){ setTimeout(function(){ no(e); }, 0); }
         } else {
           _fpDown(s); _fp.declared[s]='dismiss';
@@ -27634,10 +27650,11 @@ function _fpSync(){
     _fpModelsSoon();
   }catch(e){ _fpLog('sync: '+((e && e.message) || e), 'error'); }   // never in render's way
 }
-// The shell took Settings' present number n; an answer the page's newer word has overtaken says nothing.
-function _fpSetTaken(n){
-  if(n!==_fp.set.n || !_fp.shown.settings) return;
-  _fp.set.wait=''; _fp.set.up=true;
+// The shell took a native tab's present number n; an answer the page's newer word has overtaken says nothing.
+function _fpTaken(s, n){
+  var S=_fp.over[s];
+  if(n!==S.n || !_fp.shown[s]) return;
+  S.wait=''; S.up=true;
   _fpUnderSync();
   _fpSetPaint();
 }
@@ -27655,15 +27672,15 @@ function _fpChatMarkSync(){
 // The shell would not present it: the page draws its own for the rest of the document. Whatever its code (contract
 // 3.1): build 60's words, not-presentable (no live tab root for coachHome) and not-native (the chat over a Coach tab
 // the shell does not show as native, which the joint rule never sends). A coachHome refusal is followed by its dismiss
-// declaration at the render's pass, and so is one of Settings; a refused chat takes the Coach tab with it (_fpWant).
+// declaration at the render's pass, and so is one of a native tab; a refused chat takes the Coach tab with it (_fpWant).
 function _fpRefused(s, e){
   _fpDown(s); _fp.off[s]='present';
   _fpLog(s+' not presented: '+((e && e.message) || e), 'error');
   render();
 }
-// A screen's model (contract 3.7): the chat's takes the next rev itself, the Coach tab's, Settings' and the bar's take
+// A screen's model (contract 3.7): the chat's takes the next rev itself, the Coach tab's, a native tab's and the bar's take
 // the caller's.
-function _fpModel(s, rev){ return s==='coach' ? _coachModel() : s==='coachHome' ? _coachHomeModel(rev) : s==='settings' ? _settingsModel(rev) : s==='tabs' ? _tabsModel(rev) : null; }
+function _fpModel(s, rev){ return s==='coach' ? _coachModel() : s==='coachHome' ? _coachHomeModel(rev) : _FP_OVER[s] ? _FP_OVER[s].model(rev) : s==='tabs' ? _tabsModel(rev) : null; }
 // Pushes the chat's model; false when the page could not build it (then the screen is off).
 function _fpPushNow(s){
   var P=_fpPlugin(), m=null;
@@ -27686,8 +27703,8 @@ function _fpPushModel(s, force){
   return true;
 }
 // One deferred check per task, from _fpSync: the bar's model while tabs mode is live, the Coach tab's while the page
-// has handed it to the shell (whether or not Coach shows, so a tap opens on a current hub), Settings' only while
-// Settings is the tab (its model reads far more; what a painter that answers late changes comes here too). Deferred so a task's
+// has handed it to the shell (whether or not Coach shows, so a tap opens on a current hub), a native tab's only while
+// it is the tab (its model reads far more; what a painter that answers late changes comes here too). Deferred so a task's
 // renders make one check, after all the task changes (a render can come before the value it shows is set, as
 // applyTheme's did until 20261113-5). No timer when neither can go (classic mode: build 60's chat and 61's classic
 // root run as before).
@@ -27698,19 +27715,19 @@ function _fpModelsSoon(){
     try{
       if(_fpTabsLive() && !_fp.off.tabs) _fpPushModel('tabs');
       if(_fp.shown.coachHome) _fpPushModel('coachHome');
-      if(_fp.shown.settings && currentTab==='settings') _fpPushModel('settings');
+      if(_FP_OVER[currentTab] && _fp.shown[currentTab]) _fpPushModel(currentTab);
     }catch(e){ _fpLog('models: '+((e && e.message) || e), 'error'); }
   }, 0);
 }
 // The page could not build a screen's model (a page bug): the web screen for the rest of the document. The Coach
-// tab's dismiss and Settings' are their declarations, sent by the render's pass (shown or not); a broken bar model leaves the bar to the
+// tab's dismiss and a native tab's are their declarations, sent by the render's pass (shown or not); a broken bar model leaves the bar to the
 // shell's own values.
 function _fpBroken(s, e){
   _fpLog(s+' model failed: '+((e && e.message) || e), 'error');
   _fp.off[s]='model';
   var was=!!_fp.shown[s];
   _fpDown(s);
-  if(was && s!=='coachHome' && s!=='settings'){ var P=_fpPlugin(); if(P && P.dismiss){ try{ Promise.resolve(P.dismiss({screen:s})).catch(function(){}); }catch(e2){} } }
+  if(was && s!=='coachHome' && !_FP_OVER[s]){ var P=_fpPlugin(); if(P && P.dismiss){ try{ Promise.resolve(P.dismiss({screen:s})).catch(function(){}); }catch(e2){} } }
   setTimeout(render, 0);
 }
 // The chat's model at the next tick (the Coach tab's and the bar's go by signature, _fpModelsSoon).
@@ -27804,7 +27821,7 @@ function _fpTakeDraft(words){
 // Toasts and confirms while a native screen is up show natively: the web ones would be under it.
 // An Undo toast keeps its function for toast.undo; one at a time, as on the web.
 function _fpToast(msg, style, onUndo){
-  if(_fpSetWaits()){ _fp.set.q.push(function(){ if(onUndo) showUndoToast(msg, onUndo); else showToast(msg, style); }); return true; }
+  if(_fpWaits()){ _fp.q.push(function(){ if(onUndo) showUndoToast(msg, onUndo); else showToast(msg, style); }); return true; }
   if(!_fpToShell()) return false;
   var P=_fpPlugin(); if(!P || !P.toast) return false;
   var o={text:_fpText(msg), style:(style==='pr' || style==='err') ? style : 'ok'};
@@ -27817,7 +27834,7 @@ function _fpToast(msg, style, onUndo){
   return true;
 }
 function _fpConfirm(opts){
-  if(opts && _fpSetWaits()){ _fp.set.q.push(function(){ _ktConfirm(opts); }); return true; }
+  if(opts && _fpWaits()){ _fp.q.push(function(){ _ktConfirm(opts); }); return true; }
   if(!opts || !_fpCovered()) return false;
   var P=_fpPlugin(); if(!P || !P.confirm) return false;
   var id='c'+(++_fp.seq)+'.'+_fpBoot, st=String(opts.confirmStyle||'');
@@ -28122,7 +28139,7 @@ var _FP_INTENTS={
   },
   // The shell took a screen away (its breaker, the policy, a fallback, a piece this one needs): the web screen for the
   // rest of the document, and nothing sent back. why may be needs beside LinkState's words; for tabs it is the
-  // fallback's word (the page leaves tabs mode). coachHome and settings: the tab is the web's (declared dismiss: the
+  // fallback's word (the page leaves tabs mode). coachHome and a native tab: the tab is the web's (declared dismiss: the
   // shell took it down). coach with draft: the native composer's unsent words, stored before the answer, which says took
   // only once they are (the shell then drops its copy); a draft on any other screen is ignored.
   'screens.off':function(a){
@@ -28132,7 +28149,7 @@ var _FP_INTENTS={
     if(!_fp.off[a.screen]) _fp.off[a.screen]=a.why || 'off';
     var was=_fpIsUnder();
     if(a.screen==='tabs'){ _fpTabsLeave(a.why || 'off'); return _fpDrawn(was, {ok:true}); }   // the shell has fallen back: nothing back
-    if(a.screen==='coachHome' || a.screen==='settings') _fp.declared[a.screen]='dismiss';
+    if(a.screen==='coachHome' || _fp.over[a.screen]) _fp.declared[a.screen]='dismiss';
     _fpDown(a.screen);   // the shell has taken it down: no dismiss; uncovered once nothing native is up
     var took=a.screen==='coach' && a.draft!=null && _fpTakeDraft(a.draft);
     _fpLog(a.screen+' off: '+(a.why || 'off')+(a.screen==='coach' && a.draft!=null ? (took ? ', its words taken' : ', its words left native') : ''), 'error');
