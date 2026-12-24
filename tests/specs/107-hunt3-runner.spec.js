@@ -582,11 +582,11 @@ run('L15 the PR toast at finish names the record\'s load', async () => {
   const bench = { name: 'Bench Press', sets: 2, reps: 5, weight: 180, rpe: 8 };
   const a = await prToast('{"Bench Press":160}', bench);
   assert(a.workingBefore === 160 && a.workingAfter === 160 && a.record === 180, 'a backdated record leaves the working weight: ' + JSON.stringify(a));
-  assert(a.toast === 'PR · Bench Press 180 lb', 'the toast names the record\'s load, not the working weight: ' + JSON.stringify(a));
+  assert(a.toast === 'First time · Bench Press 180 lb', 'the toast names the lift\'s own load, not the working weight: ' + JSON.stringify(a));
   const b = await prToast('{}', bench);
-  assert(b.toast === 'PR · Bench Press 180 lb', 'with no working weight the toast still names the load: ' + JSON.stringify(b));
+  assert(b.toast === 'First time · Bench Press 180 lb', 'with no working weight the toast still names the load: ' + JSON.stringify(b));
   const c = await prToast('{}', { name: 'Pull Up', sets: 2, reps: 6, weight: 25, rpe: 8 });
-  assert(c.toast === 'PR · Pull Up +25 lb', 'a bodyweight lift names its added load: ' + JSON.stringify(c));
+  assert(c.toast === 'First time · Pull Up +25 lb', 'a bodyweight lift names its added load: ' + JSON.stringify(c));
   assert(!a.errors.length && !b.errors.length && !c.errors.length, 'no page errors: ' + a.errors.concat(b.errors, c.errors).join('|'));
 });
 
@@ -731,14 +731,14 @@ run('R28 a swap drops the old lift’s per-set loads', async () => {
       closeCompleteSheet();
       r.filed = (getSessions()[0].exercises.find(e => e.name === M) || {}).weightLog;
       r.record = getPRs()[M];
-      r.prToast = toasts.filter(t => /^PR/.test(t) && t.indexOf(M) >= 0);
+      r.prToast = toasts.filter(t => /^(PR|First time)/.test(t) && t.indexOf(M) >= 0);
       window.showToast = ot;
       return r;
     });
     assert(JSON.stringify(out.swapped) === JSON.stringify(['Machine Chest Press', [3, 8, 8], null]), 'the swap keeps the per-set reps, not the bench loads: ' + JSON.stringify(out.swapped));
     assert(JSON.stringify(out.wrist) === JSON.stringify([[3, 8, 8], null]), 'the wrist gets the reps and no bench loads: ' + JSON.stringify(out.wrist));
     assert(out.afterSet === 100 && out.afterUndo === 100, 'the stepper stays on the machine’s load after a set and after Undo: ' + JSON.stringify([out.afterSet, out.afterUndo]));
-    assert(JSON.stringify(out.filed) === '[100,100,100]' && out.record === 100 && JSON.stringify(out.prToast) === JSON.stringify(['PR · Machine Chest Press 100 lb']),
+    assert(JSON.stringify(out.filed) === '[100,100,100]' && out.record === 100 && JSON.stringify(out.prToast) === JSON.stringify(['First time · Machine Chest Press 100 lb']),
       'filed and recorded at the machine’s load: ' + JSON.stringify(out));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }

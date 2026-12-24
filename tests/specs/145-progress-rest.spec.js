@@ -641,11 +641,14 @@ serial('R9: the empty page promises what comes, and when', () => using({ seed: p
   await log([sess(TUE, 'Pull', { 'Barbell Row': [[115, 8]] })]);
   eq(await max(), null, 'a first workout with neither: no one-rep max');
   await log([sess(TUE)]);
-  eq(await has(), ['1', true, false, false, true], 'after session 1: the week\'s volume and the first record');
+  eq(await has(), ['1', true, false, false, false], 'after session 1: the week\'s volume; the first time is no record');
   eq(await max(), 'Est. 1RM (Epley formula)Bench234lb', 'after the first bench: its one-rep max');
+  const lighter = (d) => sess(d, 'Push', { 'Bench Press': [[180, 8]] });
   await log([sess(TUE), sess(wk(-1))]);
-  eq(await has(), ['2', true, true, false, true], 'in a second week: the bars');
-  await log([sess(TUE), sess(wk(-1)), sess(wk(-2))]);
+  eq(await has(), ['2', true, true, false, false], 'in a second week: the bars; the same load is no record');
+  await log([sess(TUE), lighter(wk(-1))]);
+  eq(await has(), ['2', true, true, false, true], 'the first record');
+  await log([sess(TUE), sess(wk(-1)), lighter(wk(-2))]);
   eq(await has(), ['3', true, true, true, true], 'after three of the lift: its strength curve');
   const six = ['Bench Press', 'Overhead Press', 'Incline Press', 'Dips', 'Back Squat', 'Lateral Raise'], some = (n) => Object.fromEntries(six.slice(n).map((l) => [l, [[90, 8]]]));
   await log([sess(TUE, 'Push', some(0)), sess(MON, 'Push', some(0)), sess(wk(-1), 'Push', some(0)), sess(wk(-2), 'Push', some(2))]);

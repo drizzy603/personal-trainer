@@ -101,6 +101,7 @@ run('compare two: flow, maths, deltas, units, matching, state, rooms, a11y', asy
 
       // 17. matching with flat-shape sessions (base-name pass, BW, ONLY ON)
       const S = getSessions();
+      S.push({ id: 7000, date: '2026-06-29', type: 'Push', week: 4, prs: ['Bench Press (Top Set)'], exercises: [{ name: 'Bench Press (Top Set)', sets: 1, reps: [5], weight: 180, weightLog: [180] }] });   // a first, so the 185 is a record
       S.push({ id: 7001, date: '2026-08-03', type: 'Push', week: 9, prs: ['Bench Press (Top Set)'], exercises: [
         { name: 'Bench Press (Top Set)', sets: 1, reps: [5], weight: 185, weightLog: [185] },
         { name: 'Bench Press (Backoff)', sets: 3, reps: [8, 8, 8], weight: 155, weightLog: [155, 155, 155] },

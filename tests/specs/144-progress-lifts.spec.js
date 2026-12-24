@@ -84,7 +84,7 @@ async function open(seed, o = {}) {
   // a day's sheet opened from its block: [the badge of each workout, the lifts that wear PR]
   app.day = async (iso) => {
     await p.click('#screen .cal-day[data-date="' + iso + '"]');
-    const r = await p.$eval('#calDayOverlay', (o) => [[...o.querySelectorAll('.kt-cd-pr')].map((e) => e.textContent), [...o.querySelectorAll('.hist-ex-name')].filter((e) => e.querySelector('span')).map((e) => e.firstChild.textContent.trim())]);
+    const r = await p.$eval('#calDayOverlay', (o) => [[...o.querySelectorAll('.kt-cd-pr')].map((e) => e.textContent), [...o.querySelectorAll('.hist-ex-name')].filter((e) => e.querySelector('span:not(.kt-first)')).map((e) => e.firstChild.textContent.trim())]);
     return r;
   };
   app.shut = () => p.click('#calDayOverlay .kt-sheet-x');
@@ -238,7 +238,7 @@ serial('L3: a lighter week shows the working block it ends', async () => {
 // Thursday's real bench record of 205 was filed without one. Row is a record of Thursday's that was stamped.
 const TUE = '2026-11-17', THU = '2026-11-19', FIRST = '2026-10-27', SQ = 'Back Squat';
 const typo = () => [
-  work(FIRST, 'Push', { [BP]: [[195, 5]], [SQ]: [[245, 5]] }, { prs: [BP, SQ] }),
+  work(FIRST, 'Push', { [BP]: [[195, 5]], [SQ]: [[245, 5]], 'Barbell Row': [[140, 5]] }, { prs: [BP, SQ, 'Barbell Row'] }),   // the first of each: no record (spec 154)
   work(TUE, 'Push', { [BP]: [[315, 5]], [SQ]: [[405, 5]] }, { prs: [BP, SQ], week: 6 }),
   work(THU, 'Pull', { [BP]: [[205, 5]], 'Barbell Row': [[150, 5]] }, { prs: ['Barbell Row'], week: 6 }),
 ];
@@ -266,7 +266,7 @@ serial('L4: after a correction the month, the week, the recap and the day sheet 
   await p.click('.tab[data-tab="log"]');
   const wk = () => p.$$eval('#screen .kt-statband > div', (a) => a.map((e) => e.textContent.trim()).filter((t) => /New PR/.test(t)));
   eq(await wk(), ['2New PRs'], 'the week on Today');
-  eq(await p.evaluate(() => [_weekStats().prs, _monthStats('2026-11').prs, _monthStats('2026-10').prs]), [2, 2, 2], 'the posters\u2019 models');
+  eq(await p.evaluate(() => [_weekStats().prs, _monthStats('2026-11').prs, _monthStats('2026-10').prs]), [2, 2, 0], 'the posters\u2019 models');
   // Thursday deleted, then Undo; then moved into October
   await app.progress(); await app.day(THU);
   await p.click('#calDayOverlay button:text-is("Delete")');
@@ -275,7 +275,7 @@ serial('L4: after a correction the month, the week, the recap and the day sheet 
   eq((await app.month())[2], '2 PRS', 'Undo');
   await app.day(THU);
   await p.fill('#calDayOverlay .kt-cd-date input', '2026-10-30'); await p.press('#calDayOverlay .kt-cd-date input', 'Enter');
-  eq(await p.evaluate(() => [_weekStats().prs, _monthStats('2026-11').prs, _monthStats('2026-10').prs]), [0, 0, 4], 'moved to October');
+  eq(await p.evaluate(() => [_weekStats().prs, _monthStats('2026-11').prs, _monthStats('2026-10').prs]), [0, 0, 2], 'moved to October');
 }));
 serial('L4: the review and what the coach is told name the records there are, each at its own load', () => using(typoSeed(), { now: MON }, async (app, p) => {
   await putRight(app, p); await app.shut();
@@ -292,7 +292,7 @@ serial('L4: the finished workout, its share card and Compare keep what was so th
   eq(await p.evaluate((d) => { const s = getSessions().filter((x) => x.date === d)[0]; return [_cmpLiftStats(s).prN]; }, TUE), [2], 'Compare');
 }));
 serial('L4: the dots stand over the weeks with a record', () => using(typoSeed({ kt_sessions: newest([
-  work(day(-30), 'Push', { [BP]: [[195, 5]] }, { prs: [BP] }), work(day(-16), 'Push', { [BP]: [[190, 5]] }, { prs: [BP] }), work(day(-9), 'Push', { [BP]: [[200, 5]] })]) }), { now: WED }, async (app) => {
+  work(day(-90), 'Push', { [BP]: [[185, 5]] }, { prs: [BP] }), work(day(-30), 'Push', { [BP]: [[195, 5]] }, { prs: [BP] }), work(day(-16), 'Push', { [BP]: [[190, 5]] }, { prs: [BP] }), work(day(-9), 'Push', { [BP]: [[200, 5]] })]) }), { now: WED }, async (app) => {
   await app.progress();
   // today is a Wednesday, the last bar this week's: 30 days ago is bar 3 (from 0), 16 days ago 5, 9 days ago 6
   eq(await app.dots(), { dots: [3, 6], says: true }, 'the weeks of the two records, not of the stamp that is none');
@@ -445,11 +445,14 @@ serial('same: on a year nobody edited every month and week counts the records it
   for (const unit of ['lb', 'kg']) {
     await using(base({ from: SUN, seed: year(SUN, unit) }), { now: SUN }, async (app, p) => {
       const out = await p.evaluate(() => {
-        const S = getSessions(), n = (f) => S.filter(f).reduce((a, s) => a + s.prs.length, 0), bad = [];
+        // the stamps, less the first time of each lift: that is no record
+        const seen = {}, filed = {}, S = getSessions();
+        S.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id)).forEach((s) => { filed[s.id] = s.prs.filter((x) => seen[x]); s.prs.forEach((x) => { seen[x] = 1; }); });
+        const n = (f) => S.filter(f).reduce((a, s) => a + filed[s.id].length, 0), bad = [];
         const months = [...new Set(S.map((s) => s.date.slice(0, 7)))], weeks = [...new Set(S.map((s) => _mondayKeyOf(s.date)))];
         months.forEach((m) => { if (_monthStats(m).prs !== n((s) => s.date.slice(0, 7) === m)) bad.push([m, _monthStats(m).prs]); });
         weeks.forEach((w) => { if (_weekStats(w, 1).prs !== n((s) => _mondayKeyOf(s.date) === w)) bad.push([w, _weekStats(w, 1).prs]); });
-        S.forEach((s) => { const d = document.createElement('div'); d.innerHTML = _calDayHTML(s.date); const got = [...d.querySelectorAll('.hist-ex-name')].filter((e) => e.querySelector('span')).map((e) => e.firstChild.textContent.trim()); if (JSON.stringify(got) !== JSON.stringify(s.prs)) bad.push([s.date, got, s.prs]); });
+        S.forEach((s) => { const d = document.createElement('div'); d.innerHTML = _calDayHTML(s.date); const got = [...d.querySelectorAll('.hist-ex-name')].filter((e) => e.querySelector('span:not(.kt-first)')).map((e) => e.firstChild.textContent.trim()); if (JSON.stringify(got) !== JSON.stringify(filed[s.id])) bad.push([s.date, got, filed[s.id]]); });
         return { bad: bad.slice(0, 5), all: n(() => true), months: months.length, weeks: weeks.length };
       });
       assert(!out.bad.length && out.all > 40 && out.months > 11 && out.weeks > 45, unit + ': ' + J(out));

@@ -14,11 +14,13 @@ run('activity card: real days as coloured blocks, one card, opens a day, exports
       // With no logs at all Progress shows its empty state, not the card.
       switchTab('progress'); await wait(30);
       r.none = !document.querySelector('.kt-cal-card');
-      // Two sessions + a run on one of those days + another run + an activity, last month.
+      // Two sessions + a run on one of those days + another run + an activity, last month. Both lifts were done
+      // lighter the year before: the first time a lift is done is no record.
       const mk = _wrapMonthKey();
       lsSet('kt_sessions', [
         { id: 1, date: mk + '-03', type: 'Push', week: 1, exercises: [{ name: 'Bench Press', sets: 3, reps: [8, 8, 8], weight: 100, isMain: true }], prs: ['Bench Press'] },
         { id: 2, date: mk + '-10', type: 'Pull', week: 2, exercises: [{ name: 'Barbell Row', sets: 3, reps: [8, 8, 8], weight: 90, isMain: true }], prs: ['Barbell Row'] },
+        { id: 0, date: (+mk.slice(0, 4) - 1) + '-01-05', type: 'Push', week: 1, exercises: [{ name: 'Bench Press', sets: 1, reps: [8], weight: 95 }, { name: 'Barbell Row', sets: 1, reps: [8], weight: 85 }], prs: ['Bench Press', 'Barbell Row'] },
       ]);
       lsSet('kt_runs', [
         { id: 3, date: mk + '-03', distance: 5, time: '30:00', note: '' },
