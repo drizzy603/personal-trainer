@@ -250,7 +250,7 @@ final class RootTabControllerTests: XCTestCase {
 
     /// A new rig in `mode` (NATIVE through `setHome`, WEB through `setCoachMode`), its setup's hooks forgotten. The
     /// windows of earlier rigs are hidden (their views stay in them).
-    private func rig(first: String = "log", mode: Mode = .waiting, settings: RootTabController.SettingsMode = .web,
+    private func rig(first: String = "log", mode: Mode = .waiting, settings: RootTabController.NativeMode = .web,
                      look: TabsModel = RootTabControllerTests.heavy) -> RootRig {
         for r in Self.kept { r.window.isHidden = true }
         let r = RootRig(first: first, look: look)
@@ -330,7 +330,7 @@ final class RootTabControllerTests: XCTestCase {
     private struct BarRow {
         let selected: String
         let coach: Mode
-        let settings: RootTabController.SettingsMode
+        let settings: RootTabController.NativeMode
         let sheets: Bool
         let fellBack: Bool
         let hidden: Bool
@@ -350,7 +350,7 @@ final class RootTabControllerTests: XCTestCase {
                   let sheets = row["sheets"] as? Bool, let fell = row["fellBack"] as? Bool, let hidden = row["hidden"] as? Bool
             else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSDebugDescriptionErrorKey: "bar.json row \(i) does not read"]) }
             let settings = try (row["settings"] as? String).map { w in
-                guard let mode = RootTabController.SettingsMode(rawValue: w) else { throw CocoaError(.fileReadCorruptFile) }
+                guard let mode = RootTabController.NativeMode(rawValue: w) else { throw CocoaError(.fileReadCorruptFile) }
                 return mode
             } ?? .web
             return BarRow(selected: s, coach: m, settings: settings, sheets: sheets, fellBack: fell, hidden: hidden)

@@ -81,8 +81,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         case waiting, native, web
     }
 
-    /// The Settings tab's modes, per scene (build 65): WEB until the page asks for the native one.
-    public enum SettingsMode: String, Sendable {
+    /// The modes of a tab that is the page's or a native stack over it (Settings, build 65), per scene: WEB until the
+    /// page asks for the native one.
+    public enum NativeMode: String, Sendable {
         case web, native
     }
 
@@ -91,7 +92,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     struct Rules: Equatable {
         var selected: String
         var coach: CoachMode
-        var settings: SettingsMode
+        var settings: NativeMode
         var sheets: Bool
         var fellBack: Bool
 
@@ -188,10 +189,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// `-devTheme`, else the owner's room as the store holds it, else Heavyweight), as the page's room id.
     public let firstRoom: String
     /// The slots in the bar's order (contract 1.2): two WebSlotControllers, the CoachSlotController
-    /// and the SettingsSlotController.
+    /// and the NativeSlotController.
     let slots: [UIViewController]
     let coachSlot: CoachSlotController
-    let settingsSlot = SettingsSlotController()
+    let settingsSlot = NativeSlotController()
     /// Where the web view passes through during a selection: full-bleed at index 0 of this controller's view, in the
     /// window for the root's whole life.
     let parking = UIView()
@@ -205,7 +206,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// Set once by `fallBack(why:at:)` (contract 10.3).
     public private(set) var fellBack: (why: FellBackWhy, at: Date)?
     public private(set) var coachMode: CoachMode = .waiting
-    public private(set) var settingsMode: SettingsMode = .web
+    public private(set) var settingsMode: NativeMode = .web
     /// The newest hub model's `resume` (contract 6.2; H10 sets it, false until then): the hold for any entry.
     public var coachResume = false
     /// The home is kept blank for a push on its way (contract 8.1).
@@ -710,7 +711,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// one turn: editing ends, the page is told before the list covers it or after it is gone, the bar follows, and
     /// VoiceOver hears the new content. A sheet of the page's open at that moment stays on screen: turning NATIVE begins a
     /// visit, turning WEB ends one with the sheet over the page's own Settings.
-    public func setSettingsMode(_ m: SettingsMode) {
+    public func setSettingsMode(_ m: NativeMode) {
         guard m != settingsMode, fellBack == nil else { return }
         guard m != .native || settingsSlot.content != nil else {
             Self.log.error("tabs: the Settings tab turns NATIVE only on its content (setSettings)")

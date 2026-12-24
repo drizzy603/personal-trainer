@@ -33,12 +33,12 @@ final class WebSlotController: UIViewController {
     override var childForStatusBarHidden: UIViewController? { children.first }
 }
 
-/// The Settings tab's slot (build 65): the web view straight in the slot's view while the tab is WEB, as in any web tab's
-/// slot; while it is NATIVE, `ground` and the native stack over the web view, which waits hidden behind them. In a visit
-/// to one of the page's own sheets the web view lies on top, clear where the page draws nothing, so the sheet stands
-/// over the list and takes every touch. The mode, and when there is a visit, are the root's (RootTabController's rules);
-/// the slot only puts its views in that order.
-final class SettingsSlotController: UIViewController {
+/// The slot of a tab that is the page's or native (Settings, build 65): the web view straight in the slot's view while
+/// the tab is WEB, as in any web tab's slot; while it is NATIVE, `ground` and the native stack over the web view, which
+/// waits hidden behind them. In a visit to one of the page's own sheets the web view lies on top, clear where the page
+/// draws nothing, so the sheet stands over the list and takes every touch. The mode, and when there is a visit, are the
+/// root's (RootTabController's rules); the slot only puts its views in that order.
+final class NativeSlotController: UIViewController {
     /// The ground iOS 26.x's glass bar reads under the native stack (StackGround), in the tree only while that shows.
     let ground = StackGround()
     /// The native stack (`RootTabController.setSettings(content:)`), installed once.
