@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-10"/>
+<meta name="build" content="20261224-11"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4279,6 +4279,10 @@ var _bwLiftCache={};
 function _liftBaseName(n){
   return String(n||'').replace(/\s*\([^)]*\)\s*$/,'').trim().toLowerCase();
 }
+// The lift a record is kept for: 'Bench Press (Top Set)', '(Backoff)' and the bare 'Bench Press' are one. Anything else in
+// brackets (a grip, a machine, a pause) may be another lift, so it keeps a list of its own.
+var _SET_NAME=/\s*\(\s*(?:top|back[\s-]?offs?|working|heavy|light|volume|amrap)(?:\s+(?:sets?|singles?|doubles?|triples?))?\s*\)\s*$/i;
+function _liftKey(n){ return String(n==null?'':n).replace(_SET_NAME,'').replace(/\s+/g,' ').trim().toLowerCase(); }
 // What to call the lift in a block bar: its own name minus the set-variant
 // suffix, falling back to the slot when the week programmes nothing there.
 function _mainLiftLabel(ex, fallback){
@@ -4336,6 +4340,12 @@ function _effLoad(name, added, iso){
 }
 // A logged workout's volume, on its own day.
 function _volOf(s){ return calcVolume((s && s.exercises)||[], s && s.date); }
+// Its change in lb against an earlier workout's, and in percent (null with nothing to compare), both with the body
+// weight of its own day: the same sets by a lighter body are the same work, no 'lighter than last time'.
+function _volChange(s, prev){
+  var a=calcVolume((prev && prev.exercises)||[], s && s.date), b=_volOf(s);
+  return {lb:b-a, pct:a>0 ? Math.round((b-a)/a*100) : null};
+}
 function calcVolume(exercises, iso) {
   var vol=0;
   exercises.forEach(function(ex){
@@ -4749,7 +4759,7 @@ function calcStreak(sessions) {
 // A record is the heaviest logged load for one exact exercise name (added load
 // on bodyweight lifts; 0 is never a record), strictly heavier than every
 // earlier session's, sessions in date order (id breaks same-day ties). Same
-// load for more reps is NOT a record — checkAndUpdatePRs uses > too. Memoized
+// load for more reps is NOT a record (_pendingPRs too). Memoized
 // on _logsVersion, so edits, renames, deletes and restores follow for free.
 // _prTop: one logged exercise's heaviest load (recomputePRs's max over weight,
 // weightLog and legacy sets[]) and the most reps done at that load as it shows.
@@ -4781,9 +4791,14 @@ function _prMerge(o, t){
   return {w:Math.max(o.w, t.w), r:_prSameLoad(o.w, t.w) ? Math.max(o.r, t.r) : (t.w>o.w ? t.r : o.r)};
 }
 var _prLedgerMemo=null, _prLedgerV=-1, _prLedgerU='';
-// {chains:{'k:'+name:[entry oldest→newest]}, names:[first-seen order], latest:the newest record|null, byLog:{date+' '+id:[entry]}}
-// entry = {name, w (lb), r, date, id, type, label, first}. Treat as read-only. first: the lift's first log, the one to
-// beat. It opens the lift's list and is no record: no count holds it (_recordsOf, _prCount).
+// {chains:{lift key:[entry oldest→newest]}, names:[one name a lift, first seen first], latest:the newest record|null,
+//  byLog:{date+' '+id:[entry]}, firsts:{date+' '+id:[name]}, spelled:{name as logged with a load: lift key}}
+// entry = {name, w (lb), r, date, id, type, label, first, bare}. Treat as read-only. One list a lift, whatever its sets are
+// called (_liftKey). first: the entry that opens the list, the one to beat. It is no record, and no count holds it
+// (_recordsOf, _prCount). A lift done with the body alone opens with that (w 0) once a load is added to it, so the
+// first added load is a record; a loaded lift saved without its load before has bare on its first one.
+// firsts: the lifts a workout held for the first time ever, load or not: no earlier one has them under any name
+// (_liftBaseName). A record of a kind that is never counted, and what the end of a workout cheers.
 // Keyed on the weight unit too: in kg a record must read heavier (_prBeats).
 function _prLedger(){
   if(_prLedgerMemo && _prLedgerV===_logsVersion && _prLedgerU===_uW()) return _prLedgerMemo;
@@ -4793,43 +4808,54 @@ function _prLedger(){
     // Same day: by start time (a wrist session drained after a phone one can have started first).
     return (a&&b) ? _cmpT(a)-_cmpT(b) : 0;
   });
-  var chains={}, names=[], latest=null, byLog={};
+  var chains={}, keys=[], latest=null, byLog={}, firsts={}, spelled={}, done={}, bare={};
   asc.forEach(function(s){
     if(!s || !Array.isArray(s.exercises)) return;
-    // One top per name per session: a lift logged twice in one session is one entry.
-    var tops={}, order=[];
+    // One top per lift per session: a lift logged twice in one session is one entry, under the name of its heavier one.
+    var tops={}, order=[], here={}, plain={}, lk=String(s.date||'')+' '+s.id;
     s.exercises.forEach(function(ex){
       if(!ex || !ex.name) return;
-      var t=_prTop(ex); if(!t) return;
-      var n=String(ex.name);
-      if(!tops['k:'+n]) order.push(n);
-      tops['k:'+n]=_prMerge(tops['k:'+n], t);
+      var n=String(ex.name), k='k:'+_liftKey(n), t=_prTop(ex), r=0;
+      if(!t){ _exPairs(ex).forEach(function(p){ if(p[0]>r) r=p[0]; }); if(!r) return; }   // no set of it was done
+      var base='b:'+_liftBaseName(n);
+      if(!done[base] && !here[base]) (firsts[lk]=firsts[lk]||[]).push(n);
+      here[base]=1;
+      if(!t){ if(!plain[k] || r>plain[k].r) plain[k]={name:n, w:0, r:r, date:String(s.date||''), id:s.id, type:String(s.type||''), label:String(s.label||''), first:true}; return; }
+      spelled[n]=k;
+      if(!tops[k]) order.push(k);
+      var o=tops[k], m=_prMerge(o, t);
+      tops[k]={w:m.w, r:m.r, name:(o && !(t.w>o.w)) ? o.name : n};
     });
     var rec=null;
-    order.forEach(function(n){
-      var t=tops['k:'+n], c=chains['k:'+n];
-      if(!c){ c=chains['k:'+n]=[]; names.push(n); }
+    order.forEach(function(k){
+      var t=tops[k], c=chains[k];
+      if(!c){ c=chains[k]=[]; keys.push(k); if(bare[k] && _isBodyweightLift(bare[k].name)) c.push(bare[k]); }
       var last=c[c.length-1];
       if(last && !_prBeats(t.w, last.w)) return;
-      var e={name:n, w:t.w, r:t.r, date:String(s.date||''), id:s.id, type:String(s.type||''), label:String(s.label||''), first:!last};
+      var e={name:t.name, w:t.w, r:t.r, date:String(s.date||''), id:s.id, type:String(s.type||''), label:String(s.label||''), first:!last};
+      if(!last && bare[k]) e.bare=true;
       c.push(e);
-      var k=e.date+' '+e.id; (byLog[k]=byLog[k]||[]).push(e);
+      (byLog[lk]=byLog[lk]||[]).push(e);
       if(!e.first && !rec) rec=e;
     });
     if(rec) latest=rec;
+    Object.keys(here).forEach(function(b){ done[b]=1; });
+    Object.keys(plain).forEach(function(k){ if(!bare[k]) bare[k]=plain[k]; });
   });
-  _prLedgerMemo={chains:chains, names:names, latest:latest, byLog:byLog};
+  _prLedgerMemo={chains:chains, names:keys.filter(function(k){ return chains[k].length; }).map(function(k){ var c=chains[k]; return c[c.length-1].name; }),
+    latest:latest, byLog:byLog, firsts:firsts, spelled:spelled};
   _prLedgerV=_logsVersion; _prLedgerU=_uW();
   return _prLedgerMemo;
 }
-function _prChain(name){ return _prLedger().chains['k:'+String(name==null?'':name)]||null; }
+function _prChain(name){ return _prLedger().chains['k:'+_liftKey(name)]||null; }
 // The records a logged workout set, in its own order, and those of the days from..to (ISO, both in), the newest workout
-// first. The one count of records in a stretch of time: it follows an edit, a delete and a move, where session.prs is
-// what the finish said that day (the COMPLETE sheet, the share card, Today's finished workout and Compare read that,
-// through _filedPRs). A record beats an earlier best, so the first time a lift is done is none (the owner's choice).
-function _topsOf(s){ return (s && _prLedger().byLog[String(s.date||'')+' '+s.id])||[]; }
-function _recordsOf(s){ return _topsOf(s).filter(function(e){ return !e.first; }); }
-function _firstsOf(s){ return _topsOf(s).filter(function(e){ return e.first; }).map(function(e){ return e.name; }); }
+// first; and the lifts it held for the first time. The one reading of both for every screen: it follows an edit, a delete
+// and a move, so no two of them differ. session.prs is what the finish filed; only what is said at that moment asks it
+// (_newIn). A record beats an earlier best, so the first time a lift is done is none (the owner's choice).
+function _logKey(s){ return String((s && s.date)||'')+' '+(s && s.id); }
+function _recordsOf(s){ return ((s && _prLedger().byLog[_logKey(s)])||[]).filter(function(e){ return !e.first; }); }
+function _recNames(s){ return _recordsOf(s).map(function(e){ return e.name; }); }
+function _firstsOf(s){ return ((s && _prLedger().firsts[_logKey(s)])||[]).slice(); }
 function _recordsIn(from, to){
   var out=[], seen={};
   getSessions().forEach(function(s){
@@ -4839,36 +4865,42 @@ function _recordsIn(from, to){
   });
   return out;
 }
-function _recordTxt(e){ return e.name+' '+fmtW(e.w); }
+function _recordTxt(e){ return e.name+' '+_prLoadTxt(e.name, e.w); }
 // The PRs on file: the lifts whose first log has been beaten.
-function _prCount(){ var L=_prLedger(); return L.names.filter(function(n){ return L.chains['k:'+n].length>1; }).length; }
-// What a finished workout was filed with (session.prs: every lift that beat what was on file, or had nothing on file),
-// as names: the records it set, and the lifts it held for the first time.
-function _filedPRs(s){
-  var firsts=_firstsOf(s), out={recs:[], firsts:[]};
-  ((s && s.prs)||[]).forEach(function(p){
-    var n=typeof p==='string' ? p : (p && (p.ex||p.name))||'';
-    if(n) out[firsts.indexOf(n)>=0 ? 'firsts' : 'recs'].push(n);
-  });
-  return out;
+function _prCount(){ return _prLedger().names.filter(function(n){ return _prChain(n).length>1; }).length; }
+// What is new in a workout as it is filed, as names: the records it set and the lifts it held for the first time. Filed for
+// a day gone by it can hold a record of that day which a later one has beaten since, or a lift done since: no news now.
+// Of these lifts alone when names are given.
+function _newIn(s, names){
+  var filed=((s && s.prs)||[]).map(function(p){ return typeof p==='string' ? p : (p && (p.ex||p.name))||''; }), of=function(n){ return !names || names.indexOf(n)>=0; };
+  var held=function(n){ var b=_liftBaseName(n); return getSessions().some(function(x){ return x && x.id!==s.id && (x.exercises||[]).some(function(e){ return e && _liftBaseName(e.name)===b && _exPairs(e).some(function(p){ return p[0]>0; }); }); }); };
+  return {recs:_recNames(s).filter(function(n){ return of(n) && filed.indexOf(n)>=0; }), firsts:_firstsOf(s).filter(function(n){ return of(n) && !held(n); })};
 }
-// Of these names a saved workout was filed with, how many are records and how many a first: ', 1 PR, 2 lifts for the first time'.
-function _prsSaid(s, names){
-  var f=_filedPRs(s), n=function(a){ return a.filter(function(x){ return names.indexOf(x)>=0; }).length; }, r=n(f.recs), t=n(f.firsts);
+// The same for a log the chat saved: ', 1 PR, 2 lifts for the first time'.
+function _newSaid(s, names){
+  var f=_newIn(s, names), r=f.recs.length, t=f.firsts.length;
   return (r?', '+_plural(r,'PR'):'')+(t?', '+_plural(t,'lift')+' for the first time':'');
+}
+// A lift's best set in a workout: its record set, 'BW × 10' for a body alone, '15 reps' with no load on file.
+function _topSetTxt(s, name){
+  var t=null, r=0;
+  ((s && s.exercises)||[]).forEach(function(e){ if(e && e.name===name){ t=_prMerge(t, _prTop(e)); _exPairs(e).forEach(function(p){ if(p[0]>r) r=p[0]; }); } });
+  return t ? _prSetTxt(name, t) : r>0 ? (_isBodyweightLift(name) ? 'BW × '+r : _plural(r,'rep')) : '';
 }
 // The best loads as the coach is told them, at most max of them: [the PRs, the first logs nothing has beaten yet].
 function _bestLoads(max){
   var L=_prLedger(), recs=[], firsts=[];
-  L.names.forEach(function(n){ var c=L.chains['k:'+n]; (c.length>1 ? recs : firsts).push(n+' '+fmtW(c[c.length-1].w)); });
+  L.names.forEach(function(n){ var c=_prChain(n); (c.length>1 ? recs : firsts).push(_recordTxt(c[c.length-1])); });
   if(max){ recs=recs.slice(0, max); firsts=firsts.slice(0, max-recs.length); }
   return [recs.join(', '), firsts.join(', ')];
 }
 function _prHead(name){ var c=_prChain(name); return c?c[c.length-1]:null; }
-// A FRESH {name: lb} of the current records: callers mutate getPRs() results.
+// The load a set has to beat, 0 with none on file: kt_prs, or the lift's own best under another of its names.
+function _prBest(name){ var p=parseFloat(getPRs()[name])||0, h=p>0 ? null : _prHead(name); return p>0 ? p : h ? h.w : 0; }
+// A FRESH {name: lb} of the current records, under every name the logs use: callers mutate getPRs() results.
 function _prHeads(){
   var L=_prLedger(), o={};
-  L.names.forEach(function(n){ var c=L.chains['k:'+n]; o[n]=c[c.length-1].w; });
+  Object.keys(L.spelled).forEach(function(n){ var c=L.chains[L.spelled[n]]; o[n]=c[c.length-1].w; });
   return o;
 }
 // kt_prs is a cache of the heads (the runner's BEST WAS, the finish-time PR
@@ -4892,7 +4924,7 @@ function _prMeta(name, weight){
   return null;
 }
 // Display: bodyweight lifts record the ADDED load, so it reads "+25 lb".
-function _prLoadTxt(name, w){ return (_isBodyweightLift(name)?'+':'')+fmtW(w); }
+function _prLoadTxt(name, w){ return !(w>0) ? 'BW' : (_isBodyweightLift(name)?'+':'')+fmtW(w); }
 function _prSetTxt(name, e){ return _prLoadTxt(name, e.w)+(e.r>0?' × '+e.r:''); }
 function _prWhen(e){ return e && e.date ? fmtDate(e.date) : 'Undated'; }
 function _prWhere(e){ var l=e.label||_dayLabel(e.type)||''; return _prWhen(e)+(l?' · '+l:''); }
@@ -5057,21 +5089,6 @@ function _workingWeightsPut(prev){
 // A new record id: Date.now(), never equal to one already in the list. Several log calls in
 // one coach reply ran in the same millisecond, and delete_log then removed all of them.
 function _freshId(list){ var id=Date.now(); (list||[]).forEach(function(x){ var v=x ? Number(x.id) : 0; if(v>=id) id=v+1; }); return id; }
-function checkAndUpdatePRs(exercises) {
-  var prs = getPRs();
-  var newPRs = [];
-  exercises.forEach(function(ex) {
-    var t = _prTop(ex), w = t ? t.w : 0;   // the heaviest set with reps, not the summary weight
-    if (!(w > 0)) return; // bodyweight or missing weight — NaN <= 0 is false, so use positive guard
-    if (!prs[ex.name] || _prBeats(w, prs[ex.name])) {
-      prs[ex.name] = w;
-      newPRs.push(ex.name);
-    }
-  });
-  lsSet('kt_prs', prs);
-  return newPRs;
-}
-
 // Export all app data as JSON file download
 // Keys stored as raw strings (not JSON) — lsGet can't read them because
 // JSON.parse chokes on e.g. "6:00". Round-trip them via raw localStorage.
@@ -5236,7 +5253,9 @@ var MILESTONE_DEFS = [
    value:function(){var t=0;getRuns().forEach(function(r){t+=parseFloat(r.distance||r.dist)||0;});return t;}},
   {k:'streak', label:function(v){return v+'-day streak';},             steps:[7,14,30,60],
    value:function(){return calcStreakDays();}},
-  {k:'pr',     label:function(v){return v+' PRs on file';},            steps:[5,10,25,50],
+  // 'beat', where pages before web 20261224-10 wrote 'pr-5': they counted a lift's first log, and their steps say nothing
+  // of this count. An older page put back leaves these alone.
+  {k:'beat',   label:function(v){return v+' PRs on file';},            steps:[5,10,25,50],
    value:_prCount}
 ];
 function getMilestones(){ return lsGet('kt_milestones')||null; }
@@ -5247,12 +5266,6 @@ function checkMilestones(opts){
   var earned = getMilestones();
   var firstRun = earned===null;
   if(firstRun) earned = {};
-  // Earned once stays earned, but for the one time a count changed its rule (web 20261224-10: a lift's first log is no PR,
-  // a bodyweight lift counts the weight of its day): a step the new count does not reach goes, so the shelf never names more than there are.
-  if(earned.rule!==2){
-    MILESTONE_DEFS.forEach(function(def){ if(def.k==='pr' || def.k==='vol'){ var n=def.value(); def.steps.forEach(function(step){ if(n<step) delete earned[def.k+'-'+step]; }); } });
-    earned.rule=2;
-  }
   var fresh = [];
   MILESTONE_DEFS.forEach(function(def){
     var v = def.value();
@@ -5505,6 +5518,7 @@ function _applyImportedData(data, opts) {
   // well. Undo last restore puts back this phone's own data as it was.
   var _bkM=(data._manifest && typeof data._manifest==='object') ? String(data._manifest.build||'') : '';
   _seedStreakDays(!opts.undo && (!_bkM || _bkM.slice(0,8)<'20261006'));
+  checkMilestones({quiet:true});   // what the restored logs had reached is no news at the next one
   invalidateCoachCard();
   loadCoachHistory();
   _unitsPutIn({backup:true});   // in lb, the file's programme and its restore point onto lb plates
@@ -7867,7 +7881,7 @@ function _logSaid(type, log){
     if(parseInt(log.duration)>0) return parseInt(log.duration)+' min logged';
   } else {
     var sets=(log.exercises||[]).reduce(function(n,ex){ return n+(Array.isArray(ex.sets)?ex.sets.length:(parseInt(ex.sets)||0)); },0);
-    var vol=Math.round(_volOf(log)), prs=_filedPRs(log).recs.length;
+    var vol=Math.round(_volOf(log)), prs=_recordsOf(log).length;
     return sets ? _plural(sets,'set')+' logged'+(vol>0?' \u00b7 '+Math.round(wDisp(vol)).toLocaleString()+' '+_uW():'')+(prs?' \u00b7 '+_plural(prs,'PR'):'') : 'Session logged';
   }
   return 'Logged';
@@ -8069,7 +8083,7 @@ function renderTodayEditorial(){
     // Same formula as history/Progress (per-set weightLog, bodyweight
     // effective load) — the tile used to disagree with the ledger row.
     var _vol=_volOf(_ts);
-    var _filed=_filedPRs(_ts), _prc=_filed.recs.length;
+    var _recs=_recNames(_ts), _prc=_recs.length;
     var _sl=_ts.label||_dayLabel(_ts.type);
     // Completion summary as a hairline stat band (screen 09) — the PR cell
     // is the only colored number, and only when one actually happened.
@@ -8111,7 +8125,7 @@ function renderTodayEditorial(){
       _pills+
       _mstHTML+
       '<div style="border-top:1px solid var(--border);padding-top:12px;">'+
-        _buildHistExRows(_ts.exercises,_filed.recs,_ts.supersets,_filed.firsts)+
+        _buildHistExRows(_ts.exercises,_recs,_ts.supersets,_firstsOf(_ts))+
       '</div>'+
     '</div>';
   } else if(act.type === 'lift' && act.exercises && act.exercises.length){
@@ -9063,7 +9077,7 @@ function _debriefPrompt(sess){
   try{ var pts=(_e1rmSeries()[main.name]||[]); if(pts.length>=2){ var a=pts[pts.length-2].e1rm, b=pts[pts.length-1].e1rm; trend='\n'+main.name+' est. 1RM: '+fmtW(b)+' ('+(b>=a?'+':'\u2212')+wDisp(Math.abs(b-a))+' '+_uW()+' vs previous)'; } }catch(e){}
   var rd=lsGet('kt_readiness'); var rdLine=(rd&&rd.date===todayISO())?'\nReadiness today: '+rd.score+'/100':'';
   var pl=_profileLines(); var profLine=pl.length?'\nAthlete: '+pl.join('; '):'';
-  var filed=_filedPRs(sess);
+  var filed=_newIn(sess);
   return 'You are a terse, sharp strength coach. In AT MOST 2 short sentences, give one specific observation '+
     'and one cue for next time about this just-finished '+_dayLabel(sess.type)+' session. Compare with the previous session when it says something. No greetings, no fluff. '+
     _coachUnitsNote()+'Any weight you suggest must be a multiple of '+_plateStepDisp()+' '+_uW()+'.\n'+
@@ -10954,7 +10968,7 @@ function _trovoTimerEnd(){
 // workout logged before it, whichever is more. 0 when it beats neither, or nothing is stored (a
 // first-ever lift stays quiet). Read from the logs, so a correction moves it.
 function _setRecord(name, i){
-  var best=parseFloat(getPRs()[name])||0, l=runnerWeightsLog[name]||[]; if(!(best>0)) return 0;
+  var best=_prBest(name), l=runnerWeightsLog[name]||[]; if(!(best>0)) return 0;
   for(var k=0;k<i;k++) best=Math.max(best, parseFloat(l[k])||0);
   return _prBeats(l[i], best) ? best : 0;
 }
@@ -11398,7 +11412,7 @@ function runnerFinishSession(){
   }
   // Persist working weights so subsequent prescriptions update.
   _setWorkingWeights(exsOut, _sessionDate, _newRec, {live:_sessionDate===_startISO});   // a backdated finish used to lower today's working weights
-  checkAndUpdatePRs(exsOut);
+  _syncPRCache();
   invalidateCoachCard();
   // The wrist's own Health workout (live heart rate) is the richer record;
   // writing a second one here doubled the day's exercise credit.
@@ -11419,9 +11433,9 @@ function runnerFinishSession(){
   // PR moment — gold toast naming the lift(s), heavier buzz. One-shot; the
   // Today card and history keep the yellow PR pills as the durable record.
   // With no record in it, the lifts done for the first time are the moment.
-  if(newPRs.length){
+  var _new=_newIn(_newRec), _isRec=_new.recs.length>0, _names=_isRec?_new.recs:_new.firsts;
+  if(_names.length){
     if(navigator.vibrate) navigator.vibrate([60,40,60,40,140]);
-    var _fl=_filedPRs(_newRec), _isRec=_fl.recs.length>0, _names=_isRec?_fl.recs:_fl.firsts;
     // The lift's own load: the working weight was another number after a backdated finish
     // (or none at all), and a bodyweight lift records its added load.
     var _prEx=_newRec.exercises.find(function(e){ return e && e.name===_names[0]; }), _prT=_prEx?_prTop(_prEx):null;
@@ -11432,7 +11446,7 @@ function runnerFinishSession(){
     showToast('Session logged');
   }
   // Milestones fire after the PR / session toast has had its moment.
-  checkMilestones({delayToast: newPRs.length ? 3800 : 2500});
+  checkMilestones({delayToast: _names.length ? 3800 : 2500});
   // The day's training reaches disk tonight, not tomorrow — the backup gate
   // is content-aware, so this rewrites Files/iCloud with the new session.
   setTimeout(_autoBackupIfDue, 2500);
@@ -11517,9 +11531,9 @@ function _fmtDur(ms){
 function _completeInsight(rec, pct, label){
   var d=lsGet('kt_debrief');
   if(d && d.text && String(d.id)===String(rec.id)) return d.text;
-  var filed=_filedPRs(rec), prs=filed.recs, firsts=filed.firsts;
+  var filed=_newIn(rec), prs=filed.recs, firsts=filed.firsts;
   if(prs.length) return 'A record on '+prs.join(' and ')+'. Keep the next session honest \u2014 recovery is where it lands.';
-  if(firsts.length) return 'First time on '+(firsts.length>2 ? firsts.length+' lifts' : firsts.join(' and '))+(firsts.length>1 ? ': these are the loads to beat.' : ': that is the load to beat.');
+  if(firsts.length) return 'First time on '+(firsts.length>2 ? firsts.length+' lifts' : firsts.join(' and '))+(firsts.length>1 ? ': these are the ones to beat.' : ': that is the one to beat.');
   if(pct!=null && pct>=3) return 'Volume up '+pct+'% on your last '+label+'. Hold this pace and add weight when the last set stays clean.';
   if(pct!=null && pct<=-3) return 'Lighter than last time by '+Math.abs(pct)+'% \u2014 fine if it was planned. If not, sleep and food come first.';
   return 'Steady session. Same loads next time, one more rep on the last set.';
@@ -11590,8 +11604,7 @@ function openCompleteSheet(c){
     if(!(xd<rd || (xd===rd && Number(x.id)<Number(rec.id)))) return;
     if(!prev || xd>String(prev.date||'') || (xd===String(prev.date||'') && Number(x.id)>Number(prev.id))) prev=x;
   });
-  var prevVol=prev?Math.round(_volOf(prev)):0;
-  var pct=(prevVol>0)?Math.round((vol-prevVol)/prevVol*100):null;
+  var pct=prev?_volChange(rec, prev).pct:null;
   var ws=_weekStats();
   // This week's count is this week's alone: a workout filed in an earlier one has none. More than planned is no '5 of 4'.
   var title=_esc(label)+' done'+(ws.planned>0 && _mondayKeyOf(rd)===_mostRecentMonday()
@@ -11599,12 +11612,11 @@ function openCompleteSheet(c){
   var dur=_cmpDurMs(rec);   // the share image's rule: a workout left open for a day has no length
   var done=(rec.exercises||[]).length, planned=c.planned||done;
   // The records, then the lifts done for the first time: each under its own heading, none when there is none.
-  var filed=_filedPRs(rec), prRows=function(head, names, badge){
+  var filed=_newIn(rec), prRows=function(head, names, badge){
     return !names.length ? '' : '<div class="kt-cmp-hd">'+head+'</div><div class="kt-cmp-prs">'+names.map(function(n){
-      var ex=(rec.exercises||[]).find(function(e){ return e.name===n; });
-      var top=ex?_prTop(ex):null;
+      var top=_topSetTxt(rec, n);
       return '<div class="kt-cmp-pr"><div><div style="font-size:15px;font-weight:700;">'+_esc(n)+'</div>'+
-        (top?'<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+_esc(_prSetTxt(n, top))+'</div>':'')+
+        (top?'<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+_esc(top)+'</div>':'')+
         '</div><span class="kt-cmp-badge">'+badge+'</span></div>';
     }).join('')+'</div>';
   };
@@ -15953,8 +15965,7 @@ function deleteSession(id){
   });
   return true;
 }
-// Rebuild kt_prs from the full session log. checkAndUpdatePRs only ever
-// raises records, so a fat-fingered 1,850 lb set used to be a PERMANENT PR
+// Rebuild kt_prs from the full session log. It was only ever raised, so a fat-fingered 1,850 lb set used to be a PERMANENT PR
 // — editing or deleting the session now recomputes the truth. Handles both
 // the flat runner shape and the legacy nested sets[] shape. Per-session
 // prs arrays stay as written: they record what was a PR at the time.
@@ -18650,7 +18661,7 @@ function _calDayHTML(d){
   L.s.forEach(function(x){
     var d0=SESS[x.type]||{}, color=d0.color||'var(--accent)';
     var label=String(x.label||_dayLabel(x.type)||x.type||'Workout');
-    var exs=x.exercises||[], prs=_recordsOf(x).map(function(e){ return e.name; });
+    var exs=x.exercises||[], prs=_recNames(x);
     var vol=Math.round(wDisp(_volOf(x))), dur=_cmpDurMs(x), watch=!!(x.wristStartedAt||x.note==='From Apple Watch');
     var sub=[_plural(exs.length,'lift'), vol>0?vol.toLocaleString()+' '+_uW():'', dur?Math.round(dur/60000)+' min':'', watch?'Apple Watch':''].filter(Boolean).join(' · ');
     html+='<div class="kt-cd-item">'+
@@ -19107,7 +19118,7 @@ function _cmpDurMs(s){
 }
 function _cmpPrSet(s){
   var o={};
-  _filedPRs(s).recs.forEach(function(n){ o['k:'+n.trim().toLowerCase()]=true; });
+  _recNames(s).forEach(function(n){ o['k:'+n.trim().toLowerCase()]=true; });
   return o;
 }
 function _cmpLiftStats(s){
@@ -19178,6 +19189,7 @@ function _cmpLiftBody(T, N){
   var comparable=m.rows.length>=1 && m.rows.length*2>=Math.min(a.groups.length, b.groups.length);
   var vT=Math.round(wDisp(a.vol)), vN=Math.round(wDisp(b.vol)), dv=vN-vT;
   var pct=vT>0?Math.round(dv/vT*100):0;
+  if(!(_volChange(N, T).lb*dv>0)) comparable=false;   // more lb for the body alone is no better work
   html+=_cmpRow('VOLUME', vT.toLocaleString(), vN.toLocaleString(), _uW(),
     _cmpDelta(dv, Math.abs(dv).toLocaleString()+' '+_uW()+(pct?' \u00b7 '+_cmpSign(pct)+Math.abs(pct)+'%':''), comparable?1:0));
   var cnt=function(label, x, y){ var d=y-x; html+=_cmpRow(label, x, y, '', _cmpDelta(d, String(Math.abs(d)), 0)); };
@@ -19293,12 +19305,12 @@ function _cmpDevOpen(){
 var _prhReturnFocus=null;
 function openPRHistory(name){
   var c=_prChain(name); if(!c || !c.length) return;
-  name=c[0].name;
+  name=c[c.length-1].name;   // the pill's
   var old=document.getElementById('prHistOverlay');
   if(old) old.remove(); else _prhReturnFocus=document.activeElement;
   var n=c.length, cur=c[n-1], curGain=_prGain(c, n-1);
   // The first log opens the list and is no record: n entries are n-1 records.
-  var meta=(n>1 ? _plural(n-1,'record')+(c[0].date?' since '+_prWhen(c[0]):'') : c[0].date ? 'First logged '+_prWhen(c[0]) : 'Logged once')+(_isBodyweightLift(name)?' · added load':'');
+  var meta=(n>1 ? _plural(n-1,'record')+(c[0].date?' since '+_prWhen(c[0]):'') : c[0].date ? (c[0].bare ? 'First load saved ' : 'First logged ')+_prWhen(c[0]) : 'Logged once')+(_isBodyweightLift(name)?' · added load':'');
   var rows='';
   for(var i=n-2;i>=0;i--){
     rows+='<div class="kt-prh-row"><div class="kt-prh-main">'+
@@ -19473,7 +19485,7 @@ function _shareCardModel(s){
   var U=_uW(), all=getSessions();
   var exs=(s.exercises||[]).filter(function(e){ return e && e.name; });
   var label=String(s.label||_dayLabel(s.type)||s.type||'Session');
-  var filed=_filedPRs(s), prs=filed.recs;
+  var prs=_recNames(s), firsts=_firstsOf(s);
   var sd=String(s.date||todayISO());
   function before(o){ var od=String(o.date||''); return o.id!==s.id && (od<sd || (od===sd && Number(o.id)<Number(s.id))); }
   function later(o, b){ return !b || String(o.date)>String(b.date) || (String(o.date)===String(b.date) && Number(o.id)>Number(b.id)); }
@@ -19490,7 +19502,7 @@ function _shareCardModel(s){
   var vol=calcVolume(exs, s.date), prevDay=null;
   all.forEach(function(o){ if(o && o.type===s.type && before(o) && (o.exercises||[]).length && later(o, prevDay)) prevDay=o; });
   var pct=null;
-  if(prevDay){ var pv=_volOf(prevDay); if(pv>0) pct=Math.round((vol-pv)/pv*100); }
+  if(prevDay) pct=_volChange(s, prevDay).pct;
   var dur=_cmpDurMs(s), rpe=_cmpAvgRpe(s);
   // Whole minutes first, then the hours: 1:59:40 read "1 h 60 min".
   var durMin=dur ? Math.round(dur/60000) : 0;
@@ -19522,7 +19534,7 @@ function _shareCardModel(s){
     var pe=null, pSess=null;
     all.forEach(function(o){ if(!o || !before(o)) return; (o.exercises||[]).forEach(function(e){ if(e && e.name===ex.name && later(o, pSess)){ pe=e; pSess=o; } }); });
     var delta='', up=false;
-    if(!pe) delta='first time';
+    if(!pe) delta=firsts.indexOf(ex.name)>=0 ? 'first time' : '';   // under another name before
     else {
       var pt=topOf([pe]);
       if(top && pt){
@@ -19533,6 +19545,8 @@ function _shareCardModel(s){
       } else if(!top && !pt){
         var dm=mr-maxReps(pe);
         if(dm){ delta=repsTxt(dm); up=dm>0; } else delta='same as last';
+      } else if(bw){   // a load added to the body, or taken off again
+        delta=(top?'+':'−')+wDisp((top||pt).w)+' '+U; up=!!top;
       }
     }
     return {name:ex.name, pr:prs.indexOf(ex.name)>=0, scheme:scheme, top:topTxt, delta:delta, up:up};
@@ -19541,7 +19555,7 @@ function _shareCardModel(s){
   return {
     date:dateTxt, week:wk, phase:_sessBlock(s).toUpperCase(), label:label, duration:durTxt, rpe:rpe,
     lifts:exs.length, sets:sets, reps:reps, volume:Math.round(wDisp(vol)), unit:U,
-    vsLast:pct, records:records, firsts:filed.firsts.length, rows:rows
+    vsLast:pct, records:records, firsts:firsts.length, rows:rows
   };
 }
 function _paintShareCard(m, P){
@@ -21083,7 +21097,7 @@ function _executeCoachToolRaw(name,input){
     if(name==='log_session'){
       // The one loggable thing the coach previously had to refuse: a lift
       // session done off-app. Mirrors runnerFinishSession's record shape —
-      // reps as a per-set array, prs as names from checkAndUpdatePRs, and
+      // reps as a per-set array, prs as names from _pendingPRs, and
       // the working-weight cache follows real work. Logged weights are the
       // user's truth: no plate snapping here.
       var gtype=String(input.type||'').trim();
@@ -21135,14 +21149,14 @@ function _executeCoachToolRaw(name,input){
         var gaPRs=_pendingPRs(gadd), gp0=Array.isArray(gto.prs)?gto.prs:[];
         var gnew=Object.assign({}, gto, {exercises:gto.exercises.concat(gadd), prs:gp0.concat(gaPRs.filter(function(p){ return gp0.indexOf(p)<0; }))});
         if(!lsSet('kt_sessions', gall.map(function(x){ return x===gto ? gnew : x; }))) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-        checkAndUpdatePRs(gadd);
+        _syncPRCache();
         _setWorkingWeights(gadd, gtd, gnew.wSet ? gnew : null);   // a log from before the stamp stays unstamped
         invalidateCoachCard();
         checkMilestones({quiet:false, delayToast:600});
         render();
         var gan=[]; gadd.forEach(function(e){ if(gan.indexOf(e.name)<0) gan.push(e.name); });
         return {ok:true, added:gan, into:gto.id, type:gto.type, date:gtd,
-          message:'Added '+gan.join(', ')+' to the '+gtl+' session of '+gtd+' [id:'+gto.id+'], now '+gnew.exercises.length+' exercises'+_prsSaid(gnew, gaPRs)+(gkept.length?'. Already in it, left as saved: '+gkept.join(', ')+' (to correct a number there, use edit_session)':'')};
+          message:'Added '+gan.join(', ')+' to the '+gtl+' session of '+gtd+' [id:'+gto.id+'], now '+gnew.exercises.length+' exercises'+_newSaid(gnew, gan)+(gkept.length?'. Already in it, left as saved: '+gkept.join(', ')+' (to correct a number there, use edit_session)':'')};
       }
       // As log_run and log_sport: RECENT SESSIONS lists only the newest, and an older session the
       // user mentioned was saved a second time (its volume counted twice). The coach is shown
@@ -21168,12 +21182,12 @@ function _executeCoachToolRaw(name,input){
       var grec=gsessions[0];   // the save date-sorts the list: a backdated log leaves [0]
       _stampBlock(grec);
       if(!lsSet('kt_sessions',gsessions)) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-      checkAndUpdatePRs(gclean);
+      _syncPRCache();
       _setWorkingWeights(gclean, gdate, grec);
       invalidateCoachCard();
       checkMilestones({quiet:false, delayToast:600});
       render();
-      return {ok:true,message:gtype+' session logged for '+gdate+' — '+gclean.length+' exercise'+(gclean.length===1?'':'s')+_prsSaid(grec, gPRs)};
+      return {ok:true,message:gtype+' session logged for '+gdate+' — '+gclean.length+' exercise'+(gclean.length===1?'':'s')+_newSaid(grec)};
     }
     if(name==='save_profile'){
       var _pch=saveProfile(input);
@@ -28764,11 +28778,11 @@ function _mergeWristExercises(rec, wristExs){
   return n;
 }
 // Names that would become PRs — without writing kt_prs. The record is saved
-// first, then checkAndUpdatePRs commits: writing PRs before a save that then
+// first, then _syncPRCache follows: writing PRs before a save that then
 // failed (storage full) left the retry with no PR to award.
 function _pendingPRs(exercises){
-  var prs=getPRs(), out=[];
-  (exercises||[]).forEach(function(ex){ var t=_prTop(ex), w=t?t.w:0; if(w>0 && (!prs[ex.name] || _prBeats(w, prs[ex.name])) && out.indexOf(ex.name)<0) out.push(ex.name); });
+  var out=[];
+  (exercises||[]).forEach(function(ex){ var t=_prTop(ex), w=t?t.w:0; if(w>0 && _prBeats(w, _prBest(ex.name)) && out.indexOf(ex.name)<0) out.push(ex.name); });
   return out;
 }
 // Has this wrist session already been filed? Identity, not just date+slot:
@@ -29274,7 +29288,7 @@ function drainWatchSessions(){
       // lighter wrist session never set it. A new record drained with nothing done here since
       // its finish is live (_wristLive); a merge keeps its own rule above.
       _setWorkingWeights(_wwExs, _rec.date, _rec, _prior ? null : {live:_wristLive(s)});
-      checkAndUpdatePRs(_rec.exercises);
+      _syncPRCache();
       if(_draftHere){
         localStorage.removeItem('kt_runner_draft');
         runnerResumePending=false;

@@ -2,7 +2,8 @@
 // old pull-up workout used to change its total and its month's with every new weigh-in. The day's weight is the newest
 // weigh-in up to that day; a day before the first one takes that first one; with none on file the added load alone counts,
 // as before. The estimated max stays on one body weight for all its points: there a pound up or down on the scale is
-// neither a gain nor a stall. FP155_PAGE=<file> runs the cases on another page text; FP155_ONLY=<regex> runs some of them.
+// neither a gain nor a stall. So does a change of volume between two workouts (_volChange, the newer one's day): the same
+// sets by a lighter body are the same work, not a lighter workout. FP155_PAGE=<file> runs the cases on another page text; FP155_ONLY=<regex> runs some of them.
 const { serial, eq, assert, at, add, MON, TUE, WED, wk, sess, weighed, newest, plan, store, using } = require('../lib/planned');
 
 const PU = 'Pull Up', BP = 'Bench Press';
@@ -35,7 +36,7 @@ serial('C: one figure everywhere: Today, the day\u2019s sheet, Compare, the shar
   }, NOV);
   eq(r, [2000, 2000, 2000, true, '1 set logged \u00b7 2,000 lb'], 'November\u2019s workout');
   assert(/Lift volume: 2,000 lb\./.test(await p.evaluate(() => _buildWeekReviewMsg())), 'last week\u2019s review');
-  eq(await p.evaluate(() => _shareCardModel(getSessions()[0]).vsLast), 0, '200 for ten against 190 + 10 for ten: no more, no less');
+  eq(await p.evaluate(() => _shareCardModel(getSessions()[0]).vsLast), -5, 'ten at 200 against ten at 200 + 10 in November: the 10 lb are the change, though both totals say 2,000');
 }));
 serial('D: a lighter body with the same reps is no stall, a heavier one no gain', () => using({ ...boot, now: at(WED), seed: seeded({ kt_sessions: newest([-40, -33, -26, -19, -12, -5].map((n) => pulls(add(WED, n), 0, [10]))), kt_bw: newest([-41, -34, -27, -20, -13, -6].map((n, i) => weighed(add(WED, n), [200, 196, 197, 194, 193, 190][i]))) }) }, async (app, p) => {
   eq(await p.evaluate(() => _plateauLifts()), [], 'no stall');
@@ -52,4 +53,26 @@ serial('E: with no weigh-in the added load alone, and a barbell lift never chang
 serial('F: the order the weigh-ins are kept in does not matter, nor a second one that day', () => using({ ...boot, now: at(WED), seed: seeded({ kt_bw: [weighed('2026-11-01', 190), weighed(MON, 205), weighed(MON, 200), weighed('2026-10-01', 180)] }) }, async (app, p) => {
   eq(await months(p), [1800, 1800, 2000, 2050], 'the newest entry of a day is the day\u2019s');
   eq(await p.evaluate((d) => [_bwOn(d), _bwOn(addDays(d, -1)), _bwOn('')], MON), [205, 190, 205], 'on the day, the day before, with no date the newest there is');
+}));
+// The same sets as last time by a body that weighs something else: no more work and no less, wherever the two are compared.
+for (const [name, was, is] of [['lighter', 200, 188], ['heavier', 180, 192]]) serial('G: the same sets by a ' + name + ' body are the same work', () => using({ ...boot, now: at(WED), seed: seeded({ kt_sessions: newest([pulls(add(WED, -7), 0, [10, 10], { prs: [] })]), kt_bw: newest([weighed(add(WED, -8), was), weighed(TUE, is)]) }) }, async (app, p) => {
+  await p.evaluate(async () => {
+    openDeckRunner('Pull');
+    runnerSession.exercises = [{ name: 'Pull Up', sets: 2, reps: 10, weight: 0, rpe: 8 }];
+    runnerCompleted['Pull Up'] = 2; runnerRepsLog['Pull Up'] = [10, 10]; runnerWeightsLog['Pull Up'] = [0, 0]; runnerWeights['Pull Up'] = 0;
+    runnerFinishSession();
+  });
+  await p.waitForSelector('#completeSheetOverlay');
+  const t = await app.words('#completeSheetOverlay');
+  assert(/VS LAST ?(\u00b1?0%|=|SAME|same|\u2014)/i.test(t) || !/VS LAST ?[+\u2212-]\d/i.test(t), 'the summary: ' + t.slice(0, 300));
+  assert(!/ighter than last time|up \d+% on last|heavier/i.test(await p.evaluate(() => document.getElementById('kt-complete-insight').textContent)), 'its words: ' + await p.evaluate(() => document.getElementById('kt-complete-insight').textContent));
+  eq(await p.evaluate(() => _shareCardModel(getSessions()[0]).vsLast), 0, 'the share card');
+  eq(await p.evaluate(() => getSessions().map((s) => __vol(s))), [is * 20, was * 20], 'the totals stay each day\u2019s');
+  // Compare shows the two totals and their difference, and praises neither
+  const c = await p.evaluate(() => { const a = getSessions(), d = document.createElement('div'); d.innerHTML = _cmpLiftBody(a[1], a[0]); const r = [...d.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent.trim() === 'VOLUME'); let row = r; while (row && !/lb/.test(row.textContent)) row = row.parentElement; return [row.textContent.replace(/\s+/g, ' ').trim(), [...row.querySelectorAll('[class]')].map((e) => e.className).join(' ')]; });
+  assert(!/\bup\b/.test(c[1]), 'Compare: ' + c.join(' | '));
+}));
+serial('H: more work by a lighter body is more', () => using({ ...boot, now: at(WED), seed: seeded({ kt_sessions: newest([pulls(add(WED, -7), 0, [10]), pulls(TUE, 0, [11])]), kt_bw: newest([weighed(add(WED, -8), 200), weighed(TUE, 180)]) }) }, async (app, p) => {
+  eq(await p.evaluate(() => getSessions().map((s) => __vol(s))), [1980, 2000], 'fewer pounds in all');
+  eq(await p.evaluate(() => _shareCardModel(getSessions()[0]).vsLast), 10, 'and a tenth more work');
 }));

@@ -15,7 +15,7 @@ run('edit corrects sets and PRs recompute both ways', async () => {
       sessions.push({ id: 12, date: '2026-08-10', type: 'Push', week: 1,
         exercises: [{ name: 'Overhead Press', sets: [{reps:8,weight:95,rpe:7},{reps:8,weight:95,rpe:7}] }] });
       lsSet('kt_sessions', sessions);
-      checkAndUpdatePRs(sessions[0].exercises);
+      recomputePRs();
       const prBefore = getPRs()['Barbell Bench Press'];
 
       switchTab('progress'); render();
