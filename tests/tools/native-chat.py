@@ -1917,13 +1917,9 @@ def combo_log(c, s, room, appearance, name, combo):
     no_band(c, s, combo, ev, name, rm)
 
 
-# A visit from the native Settings (build 65): one of the page's own sheets over the list, a low one (the row's id), so
-# that its scrim and not its card lies behind the status bar.
-VISIT_ROW = 'about.bar'
-
-
+# A visit from the native Settings (build 65) presses nsh.VISIT_ROW.
 SHORT_SHEET_JS = """
-var s = document.querySelector('#fpTabsOverlay .kt-sheet'); if (!s) return { sheet: false };
+var s = document.querySelector('#' + args.sheet + ' .kt-sheet'); if (!s) return { sheet: false };
 s.style.maxHeight = Math.round(document.documentElement.clientHeight * 0.6) + 'px';
 return { sheet: true, top: s.getBoundingClientRect().top };
 """
@@ -1937,7 +1933,7 @@ def combo_settings(c, s, room, appearance, tail, combo):
     if c.settings:
         # the sheet is held to 60% of the screen for its shot: under Larger Text it reaches the top of the screen, and the
         # strip check needs the page's scrim down the status bar and just under it
-        steps += [{'op': 'settings.press', 'id': VISIT_ROW}, wait(1500), state('visit'), js('short sheet', SHORT_SHEET_JS), wait(300), mark(over)]
+        steps += [{'op': 'settings.press', 'id': nsh.VISIT_ROW}, wait(1500), state('visit'), js('short sheet', SHORT_SHEET_JS, sheet=nsh.VISIT_SHEET), wait(300), mark(over)]
     ev = probe(c, name, [steps], args=['-devNav', 'settings', '-devTheme', room])
     e, w, rm = ev.state('settings'), result(ev, 'settings'), result(ev, 'room')
     sees_phone(c, s, combo, ev, appearance)

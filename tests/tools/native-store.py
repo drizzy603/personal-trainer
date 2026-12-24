@@ -29,6 +29,11 @@ import tempfile
 import time
 
 BID = 'app.kt.trainer'
+# The row of the native Settings (build 65) every tool presses for a visit, one of the page's own sheets over the list, and
+# that sheet's element. It has to be a row of kind web: the sheets About, Programme history and Apple Health once opened
+# are pages of the list. A low sheet, so its scrim and not its card lies behind the status bar; it asks the page for
+# nothing and closes with nothing typed. native-shell.py --self-test holds it to the page's own list.
+VISIT_ROW, VISIT_SHEET = 'coach.profile', 'profileOverlay'
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 RESERVED = ('kt_apikey',)
 API_KEY = 'sk-ant-probe-not-a-key'

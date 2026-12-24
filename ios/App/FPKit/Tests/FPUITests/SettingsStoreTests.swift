@@ -205,6 +205,21 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(s.focus?.id, "schedule.wed", "VoiceOver goes back to the row that opened the page")
     }
 
+    /// Six of the page's sheets are pages of the list: their rows open a page, never a sheet, and the page is told which,
+    /// since it builds a page's long rows only while that page is open.
+    func testTheRowsWhoseSheetsBecamePagesOpenThem() {
+        let rows = ["programme.history": "history", "data.health": "health", "about.copy": "copy",
+                    "about.coach": "nativecoach", "about.bar": "bar", "about.errors": "errors"]
+        XCTAssertEqual(rows.values.sorted(), SettingsFixtures.sheets.sorted())
+        for (row, opens) in rows {
+            let s = store()
+            page.asked = []
+            s.press(row, value: nil)
+            XCTAssertEqual(s.path, [opens], row)
+            XCTAssertEqual(page.intents, [.settingsPage(path: [opens])], row)
+        }
+    }
+
     func testAPageThatLeavesTheModelGoesBackToTheLastOneThatIsThere() {
         let s = store()
         s.press("programme.schedule", value: nil)
@@ -517,14 +532,14 @@ final class SettingsStoreTests: XCTestCase {
     func testOneOfThePagesScreensOpensAtATime() {
         let s = store()
         s.press("programme.routines", value: nil)
-        s.press("programme.history", value: nil)
+        s.press("coach.profile", value: nil)
         XCTAssertEqual(page.acts, [.settingsOpen(id: "programme.routines")])
         page.answer(Self.done, last: "settings.open")
         s.press("programme.library", value: nil)
         XCTAssertEqual(page.acts.count, 1, "answered, its sheet still on its way")
         s.visit(true)
         // a finger that was on the list when the sheet came up lifts now
-        s.press("programme.history", value: nil)
+        s.press("coach.profile", value: nil)
         s.press("programme.restore", value: nil)
         s.press("tabs.golf", value: "on")
         s.press("programme.schedule", value: nil)
@@ -532,8 +547,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(s.path, [])
         s.visit(false)
         XCTAssertEqual(s.focus?.id, "programme.routines", "the row that opened it")
-        s.press("programme.history", value: nil)
-        XCTAssertEqual(page.acts.last, .settingsOpen(id: "programme.history"))
+        s.press("coach.profile", value: nil)
+        XCTAssertEqual(page.acts.last, .settingsOpen(id: "coach.profile"))
         page.answer(Self.refused("busy"), last: "settings.open")
         s.press("programme.library", value: nil)
         XCTAssertEqual(page.acts.last, .settingsOpen(id: "programme.library"), "one the page refused stands in nobody's way")
