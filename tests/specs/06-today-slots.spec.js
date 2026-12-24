@@ -7,7 +7,8 @@ run('slot system packs the Today stack', async () => {
   try {
     const out = await app.page.evaluate(() => {
       lsSet('kt_readiness', { date: todayISO(), score: 64, zone: 'steady', parts: { sleep: 6.1, hrvDelta: -8, rhrDelta: 0 } });
-      const last = getSessions()[0].id;   // the card stands while the log holds its workout
+      const all = getSessions(), last = all[0].id;   // the card stands while the log holds its workout on its day
+      all[0].date = todayISO(); lsSet('kt_sessions', all);
       lsSet('kt_debrief', { id: last, date: todayISO(), text: 'Solid session.' });
       // Pin the date-dependent monthly-wrap candidate — it legitimately fires
       // during the first week of any month and would add a third chip.
