@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261223-84"/>
+<meta name="build" content="20261224-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12093,7 +12093,7 @@ function _renderRunnerIdleBody(ex, next){
     '<div class="kt-r-card-foot kt-r-foot">'+
       '<div class="kt-r-card-go">'+
         '<div class="kt-r-card-hint">Tap to log →</div>'+
-        '<button class="kt-r-skip-ex" onclick="event.stopPropagation();skipRunnerExercise()">Skip →</button>'+
+        '<button class="kt-r-skip-ex" data-ex="'+runnerExIdx+'" onclick="event.stopPropagation();skipRunnerExercise()">Skip →</button>'+
       '</div>'+
       nextBlock+
     '</div>'+
@@ -12603,7 +12603,7 @@ function _renderRunnerMirrorBody(ex, done){
     '<div style="font-size:12.5px;line-height:1.55;opacity:.55;">Logging on the wrist. This screen mirrors — take over any time and the steppers wake.</div></div>'+
     '<div class="kt-r-foot" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">'+
       '<button onclick="event.stopPropagation();_takeOverPhone()" style="background:none;border:none;padding:8px 0;font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--lite);cursor:pointer;-webkit-tap-highlight-color:transparent;">TAKE OVER ON PHONE</button>'+
-      '<button class="kt-r-skip-ex" onclick="event.stopPropagation();skipRunnerExercise()">Skip →</button>'+
+      '<button class="kt-r-skip-ex" data-ex="'+runnerExIdx+'" onclick="event.stopPropagation();skipRunnerExercise()">Skip →</button>'+
     '</div>'+
     '</div>';
 }
@@ -17259,7 +17259,7 @@ function renderBodySection(){
       '<span style="font-size:13px;color:var(--muted);font-weight:500;">'+fmtDate(e.date)+'</span>'+
       '<div style="display:flex;align-items:center;gap:12px;">'+
         '<span style="font-size:14px;font-weight:700;">'+fmtBW(e.weight)+'</span>'+
-        '<button onclick="deleteBodyWeight('+i+')" aria-label="Delete '+fmtBW(e.weight)+' on '+fmtDate(e.date)+'" style="background:none;border:none;color:var(--muted);font-size:16px;padding:10px 8px;margin:-10px -6px;cursor:pointer;line-height:1;-webkit-tap-highlight-color:transparent;">×</button>'+
+        '<button data-n="'+bws.length+'" onclick="deleteBodyWeight('+i+')" aria-label="Delete '+fmtBW(e.weight)+' on '+fmtDate(e.date)+'" style="background:none;border:none;color:var(--muted);font-size:16px;padding:10px 8px;margin:-10px -6px;cursor:pointer;line-height:1;-webkit-tap-highlight-color:transparent;">×</button>'+
       '</div></div>';
   });
 
@@ -17327,7 +17327,7 @@ function renderBodySection(){
     msItems+='<div style="padding:9px 0;border-bottom:1px solid var(--border);">'+
       '<div style="display:flex;justify-content:space-between;align-items:center;">'+
         '<span style="font-size:11px;color:var(--muted);font-weight:600;">'+fmtDate(e.date)+'</span>'+
-        '<button onclick="deleteMeasurement('+i+')" aria-label="Delete the measurements of '+fmtDate(e.date)+'" style="background:none;border:none;color:var(--muted);font-size:16px;padding:10px 8px;margin:-10px -6px;cursor:pointer;line-height:1;-webkit-tap-highlight-color:transparent;">×</button>'+
+        '<button data-n="'+ms.length+'" onclick="deleteMeasurement('+i+')" aria-label="Delete the measurements of '+fmtDate(e.date)+'" style="background:none;border:none;color:var(--muted);font-size:16px;padding:10px 8px;margin:-10px -6px;cursor:pointer;line-height:1;-webkit-tap-highlight-color:transparent;">×</button>'+
       '</div>'+
       '<div style="font-size:13px;font-weight:600;color:var(--lite);margin-top:3px;line-height:1.6;">'+parts.join(' · ')+'</div>'+
     '</div>';
@@ -23754,7 +23754,7 @@ function renderCoach(){
         :'')+
       (intakeMode
         ?''
-        :'<button class="kt-hit" onclick="setCoachModel(\''+modelNext+'\')" aria-label="'+_esc(modelSwitch)+'" title="'+_esc(modelSwitch)+'" style="background:var(--card2);border:1px solid var(--border);border-radius:999px;color:var(--lite);font-size:11px;font-weight:500;cursor:pointer;padding:4px 10px;font-family:inherit;white-space:nowrap;">'+_esc(modelLabel.replace(/ [\d.]+$/,''))+'<span class="kt-model-ver">'+_esc((modelLabel.match(/ [\d.]+$/)||[''])[0])+'</span></button>'
+        :'<button class="kt-hit" data-tap="model" onclick="setCoachModel(\''+modelNext+'\')" aria-label="'+_esc(modelSwitch)+'" title="'+_esc(modelSwitch)+'" style="background:var(--card2);border:1px solid var(--border);border-radius:999px;color:var(--lite);font-size:11px;font-weight:500;cursor:pointer;padding:4px 10px;font-family:inherit;white-space:nowrap;">'+_esc(modelLabel.replace(/ [\d.]+$/,''))+'<span class="kt-model-ver">'+_esc((modelLabel.match(/ [\d.]+$/)||[''])[0])+'</span></button>'
       )+
     '</div>'+
   '</div>';
@@ -24054,10 +24054,11 @@ if(window.MutationObserver) new MutationObserver(function(muts){
 // A tap can put something else under the finger: the question its button asks, the next row of a list, the tab bar behind a
 // closed sheet. The second of two quick taps then pressed that, unread: it deleted another log, said yes to "Archive & start
 // fresh", logged the other lift of a superset. So for TAP_REST after the screen has changed, a press on the spot of the tap
-// that changed it goes only to what that tap pressed: a stepper counts every tap, anything new lies still. Spec 151.
+// that changed it goes only to what that tap pressed: a stepper counts every tap, anything new lies still. A third and a
+// fourth quick tap are the same burst: each keeps the rest up, to twice TAP_REST at most. Spec 151.
 var TAP_REST=350, TAP_NEAR=30;
 var _taps=[];       // the presses whose click has not come yet (WebKit can send both clicks after the second press): {x, y, t, mouse, ok: whether it counts}
-var _tapWas=null;   // the last tap that pressed something: {x, y, on: what (_tapOn), till: when anything else may be pressed; 0: its work goes on, all: it was on no place of the page's}
+var _tapWas=null;   // the last tap that pressed something: {x, y, on: what (_tapOn), till: when anything else may be pressed; 0: its work goes on, end: the latest that can be, all: it was on no place of the page's}
 // What a tap on this element presses, in words that stay the same when the same control is painted again and differ for
 // another record's: its handler, its data and its label. data-tap names one whose own words change with every tap.
 function _tapOn(t){
@@ -24065,8 +24066,8 @@ function _tapOn(t){
   if(!e) return t && t.matches && t.matches(_FP_COVER_SEL) ? 'around '+t.id : '';
   return e.getAttribute('data-tap') || [e.tagName, e.id, e.getAttribute('onclick'), JSON.stringify(Object.assign({}, e.dataset)), e.getAttribute('aria-label')].join('|');
 }
-function _tapDone(){ if(_tapWas && !_tapWas.till) _tapWas.till=performance.now()+TAP_REST; }
-function _tapRest(){ _tapWas={all:true, on:'', till:0}; setTimeout(_tapDone, 0); }   // a native row's tap put one of the page's screens under the finger
+function _tapDone(){ var w=_tapWas; if(w && !w.till){ w.till=performance.now()+TAP_REST; w.end=w.till+TAP_REST; } }
+function _tapRest(){ _tapWas={all:true, on:'', till:0}; setTimeout(_tapDone, 0); }   // a tap on something native put the page under the finger
 document.addEventListener('pointerdown', function(e){
   _tapDone();   // first in line, before the timer below: the work is done now
   var n=performance.now(), t=e.timeStamp;   // when the finger came down, not when a busy page heard of it
@@ -24079,7 +24080,10 @@ document.addEventListener('pointerdown', function(e){
   var w=_tapWas, near=function(p){ return Math.abs(p.x-e.clientX)<=TAP_NEAR && Math.abs(p.y-e.clientY)<=TAP_NEAR; }, p=_taps.filter(near).pop(), on=_tapOn(e.target);
   if(!p) return;   // no press of its own: VoiceOver's, a label's click handed to its field
   if(p.ok===undefined) p.ok=!w || !(w.all || near(w)) || !(p.mouse ? e.detail>1 : !w.till || p.t<w.till) || on===w.on;
-  if(!p.ok){ e.preventDefault(); e.stopImmediatePropagation(); }   // mousedown too: it would put a field's keys up
+  if(!p.ok){
+    e.preventDefault(); e.stopImmediatePropagation();   // mousedown too: it would put a field's keys up
+    if(w.till) w.till=Math.min(w.end, Math.max(w.till, p.t+TAP_REST));
+  }
   if(k==='click'){
     _taps.splice(_taps.indexOf(p), 1);
     if(p.ok && on){ _tapWas={x:p.x, y:p.y, on:on, till:0}; setTimeout(_tapDone, 0); }
@@ -25486,7 +25490,7 @@ function _renderCFMovesBlock(){
         'oninput="cfDraftMoves['+i+'].reps=this.value" style="'+inpStyle+'"/>'+
       '<input type="number" inputmode="decimal" placeholder="'+_uW()+'" value="'+_esc(m.weight||'')+'" '+
         'oninput="cfDraftMoves['+i+'].weight=this.value" style="'+inpStyle+'"/>'+
-      '<button onclick="cfDraftMoves.splice('+i+',1);render()" aria-label="Remove '+_esc(m.name)+'" style="background:none;border:none;color:var(--muted);'+
+      '<button data-n="'+cfDraftMoves.length+'" onclick="cfDraftMoves.splice('+i+',1);render()" aria-label="Remove '+_esc(m.name)+'" style="background:none;border:none;color:var(--muted);'+
         'font-size:15px;cursor:pointer;padding:12px 8px;margin:-8px -4px;flex-shrink:0;'+
         'font-family:inherit;-webkit-tap-highlight-color:transparent;">✕</button>'+
     '</div>';
@@ -27669,11 +27673,11 @@ var _FP_INTENTS={
     if(a.model!==COACH_SONNET && a.model!=='claude-haiku-4-5-20251001') return {ok:false, error:'unknown-model'};
     setCoachModel(a.model); return {ok:true};
   },
-  'coach.back':function(){ if(intakeMode) return {ok:false, error:'intake'}; _photoAsked++; coachView='home'; render(); return {ok:true}; },
+  'coach.back':function(){ if(intakeMode) return {ok:false, error:'intake'}; _photoAsked++; coachView='home'; render(); _tapRest(); return {ok:true}; },
   'coach.cancelIntake':function(){ if(!intakeMode) return {ok:false, error:'not-intake'}; _confirmCancelIntake(); return {ok:true}; },
   'coach.restorePrevious':function(){ restoreRoutineBackup(); return {ok:true}; },
   'coach.regenerate':function(){ resetCustomRoutine(); return {ok:true}; },
-  'coach.openSettings':function(){ _photoAsked++; switchTab('settings'); return {ok:true}; },
+  'coach.openSettings':function(){ _photoAsked++; switchTab('settings'); _tapRest(); return {ok:true}; },
   'coach.image':function(a){
     if(!_fpStr(a.key)) return _FP_BAD;
     if(!pendingImage || _fpImgKey()!==a.key) return {ok:false, error:'gone'};
@@ -27796,7 +27800,7 @@ var _FP_INTENTS={
     if(hasCustomRoutine()) return {ok:false, error:'has-programme'};
     _photoAsked++;   // the starter on Log is where the owner asked to go (a kept share's chat stays shut)
     switchTab('log');
-    openStarterIntake();
+    openStarterIntake(); _tapRest();
     return {ok:true};
   },
   // ── The native Settings (build 65) ──

@@ -10,9 +10,11 @@ if (ENGINE) { process.exitCode = 1; process.on('exit', () => console.error('  FP
 const { serial, J, eq, assert, add, MON, WED, sess, sport, weighed, newest, plan, none, store, using } = require('../lib/planned');
 
 const phone = (w, h) => ({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
-// What lay under each click, before the page's own say (window hears it first), and one number for every random thing drawn.
+// What lay under each click, before the page's own say (window hears it first): the control, and of how many records or which
+// lift it was one. And the same number for every random thing drawn.
 const INIT = `(() => { window.__under = []; let n = 7; Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
-  window.addEventListener('click', (e) => { const c = e.target.closest('[onclick],button,input'); window.__under.push(c ? [c.getAttribute('onclick') || c.id, c.getAttribute('aria-label') || c.textContent.trim().slice(0, 30), window.runnerExIdx].join(' ') : 'nothing'); }, true); })();`;
+  const about = () => ['kt_bw', 'kt_measurements', 'kt_sports'].map((k) => (JSON.parse(localStorage.getItem(k) || '[]') || []).length).concat(cfDraftMoves.length, runnerExIdx).join('.');
+  window.addEventListener('click', (e) => { const c = e.target.closest('[onclick],button,input'); window.__under.push(c ? [c.getAttribute('onclick') || c.id, c.getAttribute('aria-label') || c.textContent.trim().slice(0, 30), about()].join(' ') : 'nothing'); }, true); })();`;
 const boot = (seed, size, more) => Object.assign({ page: phone(...(size || [430, 932])), init: INIT, seed }, more || {});
 const top = (p, sel) => p.$eval(sel, (e) => Math.round(e.getBoundingClientRect().top));
 // the middle of a button, once a sheet has come to rest
@@ -31,6 +33,7 @@ const stands = (p) => p.evaluate(() => {
 
 // ── A. Two quick taps end where one ends ─────────────────────────────────────
 const bw = store({ kt_bw: newest([0, 1, 2, 3, 4, 5, 6, 7].map((i) => weighed(add(MON, -7 * i), 180 + i))) });
+const CHAT = store({ kt_apikey: 'sk-ant-api03-test', kt_coach_msgs: [{ role: 'user', content: 'Hi', at: 1 }] });
 const SS = (r) => r.weeks.forEach((w) => { w.pull.forEach((x) => { delete x.ss; }); w.pull[0].ss = true; });
 const lift = async (app, p, day) => { await p.evaluate((d) => { openDeckRunner(d); runnerEngaged = true; paintRunner(); }, day || 'Pull'); await app.wait(200); };
 // a sheet stands over the page, and this lies behind its scrim: where the finger goes
@@ -38,6 +41,10 @@ const beside = (sel) => async (app, p) => { await p.evaluate((sel) => { const r 
 const FLOWS = {
   'a weigh-in is deleted: the next one lies under the finger': [boot(plan({ seed: bw })), (app) => app.sub('Body'), '#screen [onclick^="deleteBodyWeight("]', (s) => eq(JSON.parse(s.kt_bw).map((x) => x.weight), [181, 182, 183, 184, 185, 186, 187], 'the weigh-ins left')],
   'an activity is deleted: the next one': [boot(plan({ seed: store({ kt_sports: newest([0, 1, 2].map((i) => sport(add(MON, -7 * i), 'Swimming'))) }) })), (app) => app.sub('+'), '#screen [onclick^="deleteSportLog("]', (s) => eq(JSON.parse(s.kt_sports).length, 2, 'the activities left')],
+  'a weigh-in filed twice goes: its twin': [boot(plan({ seed: store({ kt_bw: [weighed(MON, 180), weighed(MON, 180), weighed(add(MON, -7), 181)] }) })), (app) => app.sub('Body'), '#screen [onclick^="deleteBodyWeight("]', (s) => eq(JSON.parse(s.kt_bw).map((x) => x.weight), [180, 181], 'the weigh-ins left')],
+  'the measurements of a day go: those taken later that day': [boot(plan({ seed: store({ kt_measurements: [{ date: MON, arms: 14 }, { date: MON, waist: 33 }].concat([1, 2, 3, 4].map((i) => ({ date: add(MON, -7 * i), waist: 33 + i }))) }) })), (app) => app.sub('Body'), '#screen [onclick^="deleteMeasurement("]', (s) => eq(JSON.parse(s.kt_measurements).slice(0, 2).map((x) => x.waist), [33, 34], 'the measurements left')],
+  'a move of a WOD goes: the same move further on': [boot(plan()), async (app, p) => { await p.evaluate(() => { logSubTab = 'sport'; render(); pickSport('CrossFit'); ['Thrusters', 'Thrusters', 'Pull-ups'].forEach((n) => addCFMove(n)); render(); }); await app.wait(200); }, '#screen [onclick^="cfDraftMoves.splice("]', (s, p) => p.evaluate(() => cfDraftMoves.map((m) => m.name)).then((m) => eq(m, ['Thrusters', 'Pull-ups'], 'the moves left'))],
+  'a lift is skipped: the next one\u2019s Skip': [boot(plan()), async (app, p) => { await p.evaluate(() => openDeckRunner('Pull')); await app.wait(300); }, '#runner-root .kt-r-skip-ex', (s) => eq(s.at[4], 1, 'the lift on the card')],
   'a sheet asks: its answer': [boot(plan({ week: 12 })), async (app, p) => { await p.evaluate(() => openNextRound()); await app.wait(300); }, '#nrSheet [onclick^="closeNextRound();startNewProgramme"]', (s) => assert(/Start a new programme\?/.test(s.on.join()) && s.kt_routine !== 'null' && !/"at"/.test(s.kt_routine_archive || ''), 'the question stands, nothing is archived: ' + J(s.on))],
   'a lift is taken off its day: the question\u2019s Remove': [boot(plan()), async (app, p) => { await p.evaluate(() => { openRoutines(); const b = [...document.querySelectorAll('#rtSheet .kt-rt-open')][1]; _rtOpenEdit(b.dataset.s, b.dataset.n); }); await app.wait(300); }, '#rtSheet [onclick^="_rtRemove("]', (s) => assert(/Remove Overhead Press\?/.test(s.on.join()) && !/recOut/.test(s.kt_routine), 'the question stands, the lift is on its day: ' + J(s.on))],
   'a set is logged: +30 s of its rest': [boot(plan(), [375, 667]), lift, '#runner-root .kt-eng-done', (s) => eq([s.at[3], s.at[5]], ['{"Barbell Row":1}', true], 'one set, resting')],
@@ -53,9 +60,9 @@ Object.keys(FLOWS).forEach((name) => serial('A: ' + name, async () => {
     await app.wait(100); await go(app, p);
     const at = sel ? await spot(p, sel) : await p.evaluate(() => window.__beside);
     await tap(app, at, times, 120); await app.wait(500);
-    got.push(await stands(p)); const u = await under(p); eq(u.length, times, 'taps heard'); if (times === 2) assert(u[0] !== u[1], 'the case is one no more: the same thing lay under both taps, ' + J(u));
+    got.push(await stands(p)); await one(got[got.length - 1], p, times); const u = await under(p); eq(u.length, times, 'taps heard'); if (times === 2) assert(u[0] !== u[1], 'the case is one no more: the same thing lay under both taps, ' + J(u));
   });
-  one(got[0]); eq(got[1], got[0], 'two taps end where one ends');
+  eq(got[1], got[0], 'two taps end where one ends');
 }));
 
 // ── B. What is pressed again counts again, and stays under the finger ────────
@@ -76,6 +83,7 @@ again('the day before, on a day\u2019s sheet', boot(plan({ seed: logs })), async
 again('a lift\u2019s sets in Routines', boot(plan()), edit, '#rtSheet [aria-label="Less Sets"]', () => _rtEdit.sets, [4, 3, 2, 1]);
 again('its reps', boot(plan(), [390, 844]), edit, '#rtSheet [aria-label="More Reps"]', () => _rtEdit.reps, [8, 9, 10, 11]);
 again('the open set\u2019s reps', boot(plan(), [375, 667]), lift, '#runner-root [aria-label="Fewer reps"]', () => runnerReps['Barbell Row'], [8, 7, 6, 5]);
+again('the Coach\u2019s model', boot(plan({ seed: CHAT })), async (app, p) => { await app.tab('coach'); await p.evaluate(() => { coachView = 'chat'; render(); }); await app.wait(200); }, '#screen [onclick^="setCoachModel("]', () => _coachModelName(coachModel), ['Sonnet 5.5', 'Haiku 4.5', 'Sonnet 5.5', 'Haiku 4.5']);
 again('a longer rest', boot(plan()), async (app, p) => { await lift(app, p); await p.evaluate(() => runnerCompleteSet()); await app.wait(600); }, '#runner-root [aria-label="Add 30 seconds"]', () => Math.round(runnerRestTotal / 10) * 10, [90, 120, 150, 180]);
 
 // ── C. The taps as iOS hands them on ─────────────────────────────────────────
@@ -85,7 +93,7 @@ again('a longer rest', boot(plan()), async (app, p) => { await lift(app, p); awa
 const HAND = `window.__hand = (at, steps) => { const o = (d) => ({ bubbles: true, cancelable: true, clientX: at[0], clientY: at[1], detail: d, view: window }), t = () => document.elementFromPoint(at[0], at[1]);
   let id = 40; steps.forEach((s) => { const P = (k) => { const e = new PointerEvent(k, Object.assign(o(0), { pointerId: id, pointerType: 'touch' })); if (s.late) Object.defineProperty(e, 'timeStamp', { value: performance.now() - s.late }); t().dispatchEvent(e); };
     if (s === 'down' || s.late) { id++; P('pointerdown'); P('pointerup'); } else if (s === 'scroll') { id++; P('pointerdown'); P('pointercancel'); } else ['mousedown', 'mouseup', 'click'].forEach((k) => t().dispatchEvent(new MouseEvent(k, o(s)))); }); };`;
-const body = (fn) => using(boot(plan({ seed: bw }), null, { init: INIT + HAND }), async (app, p) => { await app.wait(100); await app.sub('Body'); await fn(app, p, await spot(p, '#screen [onclick^="deleteBodyWeight("]'), async () => (await app.get('kt_bw')).length); });
+const body = (fn, more = '') => using(boot(plan({ seed: bw }), null, { init: INIT + HAND + more }), async (app, p) => { await app.wait(100); await app.sub('Body'); await fn(app, p, await spot(p, '#screen [onclick^="deleteBodyWeight("]'), async () => (await app.get('kt_bw')).length); });
 serial('C1: both clicks after the second press: one weigh-in goes, a stepper counts two', async () => {
   for (const steps of [['down', 'down', 2, 1], ['down', 'down', 1, 1], ['down', 1, 'down', 2]]) await body(async (app, p, at, left) => { await p.evaluate(([at, s]) => __hand(at, s), [at, steps]); eq(await left(), 7, 'left after ' + J(steps)); });
   await using(boot(plan({ week: 6, seed: logs }), null, { init: INIT + HAND }), async (app, p) => { await progress(app); await p.evaluate(([at, s]) => __hand(at, s), [await spot(p, '#screen [aria-label="Next week"]'), ['down', 'down', 2, 1]]); eq(await p.evaluate(() => currentWeek), 8, 'the week'); });
@@ -108,7 +116,7 @@ serial('D2: keys, a script\u2019s click and a click with no press of its own (Vo
   await p.evaluate((at) => __hand(at, ['down', 0]), at); eq(await left(), 5, 'a key\u2019s, a finger resting there');
   await app.wait(1100); await p.touchscreen.tap(...at); eq(await left(), 4, 'a tap'); await p.evaluate((at) => __hand(at, [1]), at); eq(await left(), 3, 'VoiceOver\u2019s, at once');
 }));
-serial('D3: Enter answers a question at once', () => using(boot(plan({ seed: store({ kt_coach_msgs: [{ role: 'user', content: 'Hi', at: 1 }], kt_apikey: 'sk-ant-api03-test' }) })), async (app, p) => {
+serial('D3: Enter answers a question at once', () => using(boot(plan({ seed: CHAT })), async (app, p) => {
   await app.tab('coach'); await tap(app, await spot(p, '#screen [onclick^="_confirmClearChat("]'), 1);
   const yes = await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-close-sheet button')].filter((x) => /^Clear/.test(x.textContent.trim()))[0]; b.focus(); return !!b; }); assert(yes, 'the question is up');
   await p.keyboard.press('Enter'); await app.wait(80); eq(await app.has('.kt-close-sheet'), false, 'answered');
@@ -117,11 +125,18 @@ serial('D4: a mouse: click after click is as ever, its double click is one', asy
   const mouse = (fn) => using({ seed: plan({ seed: bw }), init: INIT }, async (app, p) => { await app.sub('Body'); await fn(app, p, await spot(p, '#screen [onclick^="deleteBodyWeight("]')); });
   await mouse(async (app, p, at) => { await p.mouse.click(...at); await p.mouse.click(...at); eq((await app.get('kt_bw')).length, 6, 'two clicks'); });
   await mouse(async (app, p, at) => { await p.mouse.dblclick(...at); eq((await app.get('kt_bw')).length, 7, 'a double click'); });
+  await mouse(async (app, p, at) => { await p.mouse.click(...at, { clickCount: 3, delay: 20 }); eq((await app.get('kt_bw')).length, 7, 'a triple click'); });
 });
 serial('D5: a tap on a field\u2019s label goes to the field, twice too', () => using(boot(plan({ seed: store({ kt_apikey: 'sk-ant-api03-test' }) })), async (app, p) => {
   await p.evaluate(() => openProfileSheet()); await app.wait(300); const at = await spot(p, 'label[for="pf-injuries"]');
   await tap(app, at, 2, 120); eq(await p.evaluate(() => document.activeElement.id), 'pf-injuries', 'the field has the focus');
 }));
+
+serial('D6: a row that differs from the next in its spoken name alone is another row', async () => {
+  // every list today marks its rows; one that is forgotten still has its name
+  const bare = `new MutationObserver(() => document.querySelectorAll('[data-n]').forEach((e) => e.removeAttribute('data-n'))).observe(document, { subtree: true, childList: true });`;
+  await body(async (app, p, at, left) => { eq(await p.evaluate(() => document.querySelectorAll('[data-n]').length), 0, 'marks'); await tap(app, at, 2, 120); await app.wait(150); eq(await left(), 7, 'left after two quick taps'); }, bare);
+});
 
 // ── E. A page at work ────────────────────────────────────────────────────────
 serial('E: a tap made while the first one\u2019s work goes on is a second tap, however long that takes', () => body(async (app, p, at, left) => {
@@ -135,13 +150,28 @@ serial('E2: a tap counts from when the finger came down, not from when a page bu
   await app.wait(400); await p.evaluate((at) => __hand(at, [{ late: 300 }, 1]), at); eq(await left(), 6, 'down .6 s after it');
 }));
 
-// ── F. A row of the iPhone's own Settings opens one of the page's screens ────
-serial('F: a second tap on a native row presses nothing on the sheet that came up under it', async () => {
-  const opened = (gap) => using(boot(plan(), null, { native: true, shell: 'tabs65' }), async (app, p) => {
-    await p.waitForFunction(() => window._fp && _fp.set.up); await p.evaluate(() => switchTab('settings')); await app.wait(100);
-    eq(await p.evaluate(() => FPScreens.call('settings.open', { id: 'about.errors' })), { ok: true }, 'it opens'); await app.wait(gap);
-    const at = await p.evaluate(() => { const r = document.querySelector('.kt-sheet-x').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
-    await p.touchscreen.tap(...at); await app.wait(200); eq(await app.has('.kt-sheet-x'), gap < 350, 'the sheet still stands, ' + gap + ' ms on');
+// ── F. A burst of taps ───────────────────────────────────────────────────────
+serial('F: a burst of quick taps is one; who goes on tapping at a steady pace gets through', async () => {
+  for (const [times, want] of [[[0, 200, 400], 7], [[0, 150, 300, 450], 7], [[0, 130, 260, 390, 520], 7], [[0, 300, 600, 900], 6]]) await body(async (app, p, at, left) => {
+    await p.evaluate(([at, times]) => Promise.all(times.map((t) => new Promise((r) => setTimeout(() => { __hand(at, ['down', 1]); r(); }, t)))), [at, times]); eq(await left(), want, 'left after taps at ' + times.join(', ') + ' ms');
   });
-  await opened(100); await opened(450);
+  // the question a burst put up is not answered by its end
+  await using(boot(plan({ week: 12 }), null, { init: INIT + HAND }), async (app, p) => {
+    await p.evaluate(() => openNextRound()); const at = await spot(p, '#nrSheet [onclick^="closeNextRound();startNewProgramme"]');
+    await p.evaluate((at) => Promise.all([0, 200, 400].map((t) => new Promise((r) => setTimeout(() => { __hand(at, ['down', 1]); r(); }, t)))), at); await app.wait(300);
+    assert(await app.has('.kt-close-sheet') && (await app.get('kt_routine')) && !((await app.get('kt_routine_archive')) || []).length, 'the question stands, nothing is archived');
+  });
+});
+
+// ── G. A tap on something of the iPhone's own that brings the page ───────────
+serial('G: the second tap on a native control presses nothing of the page that came up under it', async () => {
+  const came = async (o, shell, up, intent, args, sel, read, was, then) => { for (const gap of [100, 450]) await using(boot(o, null, { native: true, shell }), async (app, p) => {
+    await p.waitForFunction(up); eq(await p.evaluate(([i, a]) => FPScreens.call(i, a), [intent, args]), { ok: true }, intent); await app.wait(gap);
+    const at = await p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) throw new Error('not on the screen: ' + sel); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+    await p.touchscreen.tap(...at); await app.wait(200); eq(await p.evaluate(read), gap < 350 ? was : then, intent + ', a tap ' + gap + ' ms on');
+  }); };
+  await came(plan(), 'tabs65', () => { if (!window._fp || !_fp.set.up) return false; switchTab('settings'); return true; }, 'settings.open', { id: 'about.errors' }, '.kt-sheet-x', () => !!document.querySelector('.kt-sheet-x'), true, false);
+  await came(none(), 'tabs65', () => { if (!window._fp || !_fp.shown.coachHome) return false; switchTab('coach'); return true; }, 'coachHome.openStarter', {}, '#starterOverlay [onclick^="_siPick("]', () => document.getElementById('starterOverlay').innerText.match(/QUESTION \d/)[0], 'QUESTION 1', 'QUESTION 2');
+  await came(plan({ seed: store({ kt_apikey: 'sk-ant-api03-test' }) }), 'tabs65web', () => window._fp && _fp.tabs.mode && _fp.shown.coachHome, 'coach.openSettings', {}, '#screen [onclick="toggleDynType()"]', () => localStorage.getItem('kt_dyn_type'), null, '0');
+  await came(plan({ seed: CHAT }), 'coach61', () => { if (!window._fp || typeof FPScreens === 'undefined') return false; switchTab('coach'); coachView = 'chat'; render(); return true; }, 'coach.back', {}, '#screen [onclick^="_confirmClearChat("]', () => !!document.querySelector('.kt-close-sheet'), false, true);
 });
