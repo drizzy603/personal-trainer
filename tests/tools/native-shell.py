@@ -155,6 +155,7 @@ if __name__ in sys.modules:
     sys.modules.setdefault('native_shell', sys.modules[__name__])
 
 Sim, Events, read_log, Report = ns.Sim, ns.Events, ns.read_log, ns.Report
+VISIT_ROW, VISIT_SHEET = ns.VISIT_ROW, ns.VISIT_SHEET   # the native Settings' row a visit is made from
 SCEN_DIR = os.path.join(HERE, 'shellscen')
 API_KEY = 'sk-ant-probe-not-a-key'
 OVER_FULL_SCREEN = 5          # UIModalPresentationStyle.overFullScreen

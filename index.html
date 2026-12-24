@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-15"/>
+<meta name="build" content="20261224-17"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4047,23 +4047,28 @@ function _dateOldArchive(){
     localStorage.setItem('kt_routine_archive', JSON.stringify(cp)); delete _lsCache['kt_routine_archive'];
   }catch(x){}
 }
+var _ARCHIVE_NONE='No archived programmes yet.';
+function _archiveAbout(){ return 'Previous programmes.'+(getCustomRoutine() ? ' Restoring one will archive your current first.' : ''); }
+// An archived programme's name and the line under it, as the sheet and the native page say them.
+function _archiveLines(entry){
+  var r=entry.routine, wks=r.weeks?r.weeks.length:0, ds=entry.archivedAt?fmtDate(entry.archivedAt):'';
+  return {name:(r.blockName||r.name||'Programme')+((parseInt(r.cycle,10)||1)>1?' \u00b7 round '+parseInt(r.cycle,10):''),
+    line:wks+' week'+(wks!==1?'s':'')+(ds?' \u00b7 archived '+ds:'')};
+}
 function openRoutineArchiveModal(){
   closeRoutineArchiveModal();
   var arr=getRoutineArchive();
   var rows='';
   if(!arr.length){
-    rows='<div style="text-align:center;padding:24px;color:var(--muted);font-size:14px;">No archived programmes yet.</div>';
+    rows='<div style="text-align:center;padding:24px;color:var(--muted);font-size:14px;">'+_ARCHIVE_NONE+'</div>';
   } else {
     rows=arr.map(function(entry){
-      var r=entry.routine;
-      var name=(r.blockName||r.name||'Programme')+((parseInt(r.cycle,10)||1)>1?' \u00b7 round '+parseInt(r.cycle,10):'');
-      var wks=r.weeks?r.weeks.length:0;
-      var ds=entry.archivedAt?fmtDate(entry.archivedAt):'';
+      var L=_archiveLines(entry);
       return '<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:10px;">'+
         '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">'+
           '<div>'+
-            '<div style="font-size:15px;font-weight:700;">'+_esc(name)+'</div>'+
-            '<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+wks+' week'+(wks!==1?'s':'')+(ds?' · archived '+ds:'')+'</div>'+
+            '<div style="font-size:15px;font-weight:700;">'+_esc(L.name)+'</div>'+
+            '<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+_esc(L.line)+'</div>'+
           '</div>'+
           '<button onclick="deleteArchivedRoutine('+entry.id+')" style="padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;">Delete</button>'+
         '</div>'+
@@ -4081,7 +4086,7 @@ function openRoutineArchiveModal(){
         '<div style="font-size:17px;font-weight:800;">Programme History</div>'+
         '<button class="ex-modal-close" onclick="closeRoutineArchiveModal()" aria-label="Close">✕</button>'+
       '</div>'+
-      '<p style="font-size:13px;color:var(--muted);margin:-10px 0 16px;line-height:1.5;">Previous programmes.'+(getCustomRoutine()?' Restoring one will archive your current first.':'')+'</p>'+
+      '<p style="font-size:13px;color:var(--muted);margin:-10px 0 16px;line-height:1.5;">'+_archiveAbout()+'</p>'+
       rows+
     '</div>';
   document.body.appendChild(overlay);
@@ -4113,7 +4118,8 @@ function restoreArchivedRoutine(id){
 function deleteArchivedRoutine(id){
   _ktConfirm({title:'Delete this programme?',body:'This cannot be undone.',confirmLabel:'Delete',onConfirm:function(){
     setRoutineArchive(getRoutineArchive().filter(function(e){return e.id!==id;}));
-    openRoutineArchiveModal(); render();
+    if(document.getElementById('routine-archive-modal')) openRoutineArchiveModal();   // drawn again; not over the native page
+    render();
   }});
 }
 // The line under New programme, on either Settings: with none there is nothing to archive.
@@ -5617,7 +5623,7 @@ function _secsToMMSS(secs){
 function importFromHealth(){
   var TH = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoHealth;
   if(!TH){ showToast('Available in the iOS app only','err'); return; }
-  Promise.resolve(TH.isAvailable()).then(function(r){
+  return Promise.resolve(TH.isAvailable()).then(function(r){
     if(!r||!r.available){ showToast('Apple Health not available on this device','err'); return null; }
     return TH.requestAuth();
   }).then(function(authRes){
@@ -6262,7 +6268,7 @@ function toggleReadiness(){
   }
   var TH=window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoHealth;
   if(!TH || !TH.getReadiness){ showToast('Update Fitness Programmer from TestFlight first','err'); return; }
-  TH.requestAuth().then(function(){
+  return TH.requestAuth().then(function(){
     localStorage.setItem('kt_readiness_on','1');
     showToast('Readiness on — score appears each morning');
     refreshReadiness();
@@ -6407,7 +6413,7 @@ function toggleHealthWrite(){
   }
   var TH = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoHealth;
   if(!TH || !TH.requestWriteAuth){ showToast('Update Fitness Programmer from TestFlight first','err'); return; }
-  TH.requestWriteAuth().then(function(r){
+  return TH.requestWriteAuth().then(function(r){
     // Older shells resolve with no granted flag (the sheet was shown, that's
     // all they knew); newer ones report the real sharing status.
     if(r && r.granted===false){
@@ -6433,7 +6439,7 @@ function toggleBgSync(){
     return;
   }
   if(!TH || !TH.setBackgroundSync){ showToast('Update Fitness Programmer from TestFlight first','err'); return; }
-  TH.setBackgroundSync({enabled:true}).then(function(){
+  return TH.setBackgroundSync({enabled:true}).then(function(){
     localStorage.setItem('kt_bg_sync','1');
     showToast('Watch workouts now sync in the background');
     render();
@@ -10502,11 +10508,12 @@ function _fpHelloOut(){
   var P=_fpPlugin();
   return !!(P && P.hello) && !_fp.hello && window.__fpTabsAnswered!==true;
 }
-// Resolves once hello is no longer out or the page has left tabs mode, or after ms of visible time (hidden time does
-// not count, and a late tick counts at most 1 s, so the wait only errs late); at once with nothing to wait for.
-function _fpAfterHello(ms){
+// Resolves once hello is no longer out or the page has left tabs mode, or after ms of visible time.
+function _fpAfterHello(ms){ return _fpSeenFor(ms, function(){ return _fpHelloOut() && !_fp.tabs.left; }); }
+// Resolves once out() is false, or after ms of visible time (hidden time does not count, and a late tick counts at most
+// 1 s, so the wait only errs late); at once with nothing to wait for.
+function _fpSeenFor(ms, out){
   return new Promise(function(res){
-    var out=function(){ return _fpHelloOut() && !_fp.tabs.left; };
     if(!out()){ res(); return; }
     var now=function(){ return (window.performance && performance.now) ? performance.now() : Date.now(); };
     var vis=0, last=document.visibilityState==='visible' ? now() : null;
@@ -23397,6 +23404,9 @@ function _tabsModel(rev){
 // An act (_setAct, _setOpen, _setKey, _setRestore) checks against the model as it stands now, answers, does its work on
 // the next task through the very function the web row calls, and then sends the model whatever happened, so a control
 // the page refused goes back. A value equal to the stored one writes nothing: no toast, no undo point.
+// The sheets About, Programme history and Apple Health open in the web Settings are pages here: the same words, buttons
+// and rules through the same functions. What such a page reads or lists that is long goes in only while it is open
+// (_setIsOpen), and what it needs to ask for is asked for as it opens (_setOpened).
 var _SET_KINDS=['action','choice','info','log','nav','note','secret','text','toggle','web'];
 var _SET_DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 var _SET_REST=[60,90,120,180,240,300];
@@ -23404,6 +23414,7 @@ var _UNITS_NOTE='Your log stays in lb and km underneath. Going from kg to lb als
 var _setBusy={};                  // rows at work, by id: {ask: a question is open, on: the value a switch was asked for, row: the line kept meanwhile}
 var _setRoute=null, _setRouteN=0; // the place the page asks the iPhone to show, until it says where it stands
 var _setPath=[];                  // the pages open on the iPhone's Settings, as it last said
+function _setIsOpen(page){ return _setPath.indexOf(page)>=0; }
 function _setTry(fn, d){ try{ var v=fn(); return v===undefined ? d : v; }catch(e){ return d; } }
 function _setGet(k){ return _setTry(function(){ return localStorage.getItem(k); }, null); }
 // A row: its fields that have a value (an unset one is left out; a text field's value always goes, empty too).
@@ -23418,10 +23429,13 @@ function _setLine(id, kind, title, o){
   return r;
 }
 function _setNote(id, text, o){ o=o||{}; o.text=text; return _setLine(id, 'note', '', o); }
+// A switch while its row is at work shows what was asked for, not what is stored.
+function _setOn(id, stored){ var b=_setBusy[id]; return b && typeof b.on==='boolean' ? b.on : !!stored; }
 function _setSect(id, head, rows){ var s={id:id}; if(head) s.head=head; s.rows=rows.filter(Boolean); return s; }
 // "1 min 30 s": the rest length in words.
 function _restWords(s){ s=Math.max(0, parseInt(s,10)||0); var m=Math.floor(s/60), r=s%60; return (m ? m+' min' : '')+(m && r ? ' ' : '')+(r || !m ? r+' s' : ''); }
-// Today's web screen or sheet behind a row, or null.
+// Today's web screen or sheet behind a row, or null. A row with a page of its own names its sheet too, for a binary that
+// draws no pages (_setFit).
 function _setOpener(id){
   var b=/^day\.[a-z]{3}\.build\.([a-z0-9]+)$/.exec(id), slot=b ? LIFT_TYPES[LIFT_KEYS.indexOf(b[1])] : null;
   if(slot) return function(){ openBuildDay(slot); };
@@ -23438,7 +23452,7 @@ function _setOpener(id){
     case 'about.copy': return function(){ openStorageSheet(); };
     case 'about.coach': return function(){ openNativeChatSheet(); };
     case 'about.bar': return function(){ openNativeTabsSheet(); };
-    case 'about.errors': return function(){ openErrorLogSheet(); };
+    case 'about.errors': case 'errors.copy': return function(){ openErrorLogSheet(); };
   }
   return null;
 }
@@ -23450,7 +23464,7 @@ function _setProgramme(cr){
   }
   out.push(_setLine('programme.routines', 'web', 'Routines', {value:!cr ? 'Not set' : _setTry(_programmeStarted, true) ? 'Week '+currentWeek+' of '+_setTry(getTotalWeeks, 0) : 'Starts Mon', icon:'list.bullet'}));
   out.push(_setLine('programme.new', 'action', 'New programme', {sub:_setTry(_newProgSub, ''), tone:'accent', icon:'plus'}));
-  if(arch) out.push(_setLine('programme.history', 'web', 'Programme history', {value:arch+' archived', icon:'arrow.counterclockwise'}));
+  if(arch) out.push(_setLine('programme.history', 'nav', 'Programme history', {value:arch+' archived', icon:'arrow.counterclockwise', page:'history'}));
   if(_setTry(_backupDiffers, false)) out.push(_setLine('programme.restore', 'action', 'Restore previous programme', {sub:'Swaps back the version before the last change', tone:'accent', icon:'arrow.uturn.backward'}));
   out.push(_setLine('programme.library', 'web', 'Exercise library', {value:_setTry(getAllExercises, EXERCISE_DB).length+' exercises', icon:'book.closed'}));
   return out;
@@ -23508,7 +23522,7 @@ function _setData(bytes){
   var hk=!!_setGet('kt_hk_last_sync'), near=bytes.total>_SET_FULL, at=_setTry(_preRestoreAt, 0), bk=_setBusy['data.backupnow'], line=(bk && bk.row) || _setTry(_setBackupLine, {});
   return [
     _setLine('data.export', 'action', _SET_EXPORT[0], {sub:_SET_EXPORT[1], tone:'accent', icon:'square.and.arrow.down'}),
-    _setLine('data.health', 'web', 'Apple Health', {sub:hk ? '' : 'Connect to import Watch workouts', value:hk ? 'On' : 'Off', icon:'heart'}),
+    _setLine('data.health', 'nav', 'Apple Health', {sub:hk ? '' : 'Connect to import Watch workouts', value:hk ? 'On' : 'Off', icon:'heart', page:'health'}),
     _setLine('data.backup', 'info', 'Auto-backup', {sub:line.sub, value:line.value, tone:line.tone, icon:'arrow.down.to.line'}),
     _setLine('data.backupnow', 'action', 'Back up now', {tone:'accent', icon:'arrow.clockwise'}),
     _setLine('data.import', 'action', 'Import backup', {chevron:true, picker:'json', icon:'square.and.arrow.up'}),
@@ -23525,18 +23539,18 @@ function _setAbout(){
     _setLine('about.how', 'web', 'How the app works', {icon:'info.circle'}),
     _setLine('about.privacy', 'web', 'Privacy policy', {icon:'shield'}),
     _setLine('about.build', 'info', 'App build', {sub:_setTry(_buildStatus, ''), value:APP_BUILD, icon:'arrow.clockwise'})], s;
-  if(_setTry(_fpStorePlug, null)) out.push(_setLine('about.copy', 'web', 'Native copy', {sub:_setTry(function(){ return _fpStoreLine(_fpStore.st); }, ''), icon:'doc.on.doc'}));
+  if(_setTry(_fpStorePlug, null)) out.push(_setLine('about.copy', 'nav', 'Native copy', {sub:_setTry(function(){ return _fpStoreLine(_fpStore.st); }, ''), icon:'doc.on.doc', page:'copy'}));
   if(_setTry(_fpChatOffered, false)){
     s=_setTry(_fpChatState, {line:'', pill:'Off'});
-    out.push(_setLine('about.coach', 'web', 'Native Coach', {sub:(s.pill==='On' || _fpDeviceOff()) ? '' : s.line, value:s.pill, icon:'bubble.left'}));
+    out.push(_setLine('about.coach', 'nav', 'Native Coach', {sub:(s.pill==='On' || _fpDeviceOff()) ? '' : s.line, value:s.pill, icon:'bubble.left', page:'nativecoach'}));
   }
   if(_setTry(_fpTabsAboutOffered, false)){
     s=_setTry(_fpTabsState, {line:'', pill:'Off'});
-    out.push(_setLine('about.bar', 'web', 'Native tab bar', {sub:(s.pill==='On' || s.device) ? '' : s.line, value:s.pill, icon:'dock.rectangle'}));
+    out.push(_setLine('about.bar', 'nav', 'Native tab bar', {sub:(s.pill==='On' || s.device) ? '' : s.line, value:s.pill, icon:'dock.rectangle', page:'bar'}));
   }
   if(_fpBinary('settings')) out.push(_setLine('about.set', 'nav', 'Native Settings', {value:_fpSettingsOff() ? 'Off' : 'On', icon:'slider.horizontal.3', page:'native'}));
   var log=_setTry(function(){ return JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }, []), n=Array.isArray(log) ? log.length : 0;
-  out.push(_setLine('about.errors', 'web', 'Error log', {value:n ? n+' recorded' : 'None recorded', icon:'exclamationmark.triangle'}));
+  out.push(_setLine('about.errors', 'nav', 'Error log', {value:n ? n+' recorded' : 'None recorded', icon:'exclamationmark.triangle', page:'errors'}));
   return out;
 }
 // The owner's device switch for native Settings: the page's own key, on this iPhone only.
@@ -23567,6 +23581,127 @@ function _setDay(dow, entry, types){
   }
   return {id:d, title:_SET_DAYS[dow], sections:secs};
 }
+// ── The pages of the sheets behind About ──
+// How a native piece stands, where its switch does not say it all: never while it is on, nor when the owner switched it off.
+function _setNow(page, s, own){ return s.pill==='On' || own || !s.line ? null : _setSect(page+'.now', '', [_setLine(page+'.state', 'info', s.line, {sub:s.note})]); }
+// A page: its sections, but those with nothing in them.
+function _setPageOf(id, title, secs){ return {id:id, title:title, sections:secs.filter(function(s){ return s && s.rows.length; })}; }
+function _setCheck(page){ return _setLine(page+'.check', 'action', 'Check the switches now', {sub:_fpPolicySub(), tone:'accent'}); }
+// The counters: how often in all at the right, where a phone has room for it; this launch's share and what is held lead
+// the line under the title, each only once there is one.
+function _setSafety(page){
+  var st=_fpChat.st, id=page+'.safety';
+  return _setSect(id, 'Safety', st ? _fpSafetyRows(st).map(function(r){
+      var launch=r[2].launch|0, total=r[2].total|0;
+      return _setLine(id+'.'+r[0], 'info', r[1], {value:total ? total+' in all' : '0', sub:[launch ? launch+' this launch' : '', r[4], r[3]].filter(Boolean).join(' \u00b7 ')});
+    }) : [_setNote(id+'.wait', _FP_COUNTERS_WAIT)]);
+}
+// The native copy: how it stands, its switch, what it kept (a row each, pressed to put it back) and its figures. What it
+// kept is read from the copy as the page opens, and is in the model only while the page is open.
+function _setCopyPage(){
+  var st=_fpStore.st, P=_fpStorePlug(), h=st && st.store && st.store.lastHello;
+  var secs=[_setSect('copy.now', '', [_setLine('copy.state', 'info', _fpStoreLine(st), {sub:h ? _fpStoreLast(h) : ''}), _setNote('copy.note', _FP_COPY_ABOUT)])];
+  if(!st) return _setPageOf('copy', 'Native copy', secs);
+  var on=_setOn('copy.switch', st.deviceSwitchOn!==false), K=_fpStoreKept(st, _setIsOpen('copy')), rows=[], had={};
+  var kept=function(id, title, sub, act){
+    if(had[id]) return; had[id]=1;
+    rows.push(act ? _setLine(id, 'action', title, {sub:sub, value:act, tone:act==='Remove' ? 'red' : 'accent'}) : _setLine(id, 'info', title, {sub:sub}));
+  };
+  secs.push(_setSect('copy.main', '', [
+    _setLine('copy.switch', 'toggle', 'Native copy', {on:on, sub:_fpCopySub(on)}),
+    _fpStoreCanRetry(st) ? _setLine('copy.retry', 'action', 'Try the copy again', {sub:'Paused after the app closed during a save \u00b7 back from the next launch', tone:'accent'}) : null,
+    _setLine('copy.export', 'action', 'Export a copy', {sub:'Every item as one file, to save or send \u00b7 never your API key', tone:'accent'}),
+    st.testKill && P && P.testKill ? _setLine('copy.testquit', 'action', 'Test: quit after next save', {sub:_fpTestQuitSub(st), tone:'accent'}) : null,
+    st.testKill && P && P.testKill && st.testQuit ? _setNote('copy.testquit.note', _fpTestQuitLine(st.testQuit, 'below')) : null]));
+  if(K.wipe) kept('copy.wipe', 'Everything the copy kept', K.wipe, K.can ? 'Put back' : '');
+  if(K.staged) rows.push(_setNote('copy.staged', _FP_STAGED));
+  K.losses.forEach(function(g){ kept('copy.loss.'+g.boot, g.what, g.sub, K.can ? 'Put back' : ''); });
+  if(_setIsOpen('copy')){
+    if(K.line) rows.push(_setNote('copy.back.line', K.line));
+    (K.rows||[]).forEach(function(r){ kept('copy.put.'+r.id, r.name, r.sub, r.act); });
+    if(K.left) rows.push(_setNote('copy.back.left', K.left));
+  } else rows.push(_setNote('copy.back.line', _FP_KEPT_WAIT));
+  secs.push(_setSect('copy.back', 'Put back', rows));
+  _fpStoreStats(st).forEach(function(g){
+    var id='copy.'+g[0]; secs.push(_setSect(id, g[1], g[2].map(function(r){ return _setLine(id+'.'+r[0], 'info', r[1], {value:r[2], sub:r[3]}); })));
+  });
+  return _setPageOf('copy', 'Native copy', secs);
+}
+function _setCoachPage(){
+  var s=_fpChatState(), on=!_fpDeviceOff(), t=_fpStreamState();
+  return _setPageOf('nativecoach', 'Native Coach', [
+    _setNow('nativecoach', s, !on),
+    _setSect('nativecoach.main', '', [
+      _setLine('nativecoach.switch', 'toggle', 'Native Coach', {on:on, sub:on ? '' : 'Off on this iPhone \u00b7 the app shows its web Coach'}),
+      _fpCoachCanReset() ? _setLine('nativecoach.retry', 'action', 'Try the native Coach again', {sub:'Back from the next launch', tone:'accent'}) : null,
+      _setNote('nativecoach.note', 'The Coach tab drawn by the iPhone: its home, the connect screen and the chat. The app keeps the conversation either way.')]),
+    _setSect('nativecoach.more', '', [
+      t ? _setLine('nativecoach.typing', 'info', 'Typing replies', {value:t.on ? 'On' : 'Off', sub:t.on || t.coach || t.line==='Off' ? '' : t.line}) : null,
+      t && t.reset ? _setLine('nativecoach.typing.retry', 'action', 'Try typing replies again', {sub:'Back from the next launch', tone:'accent'}) : null,
+      t && (t.on || t.coach) ? _setNote('nativecoach.typing.note', t.on ? 'Replies type out as the Coach writes them.' : 'Typing replies need the native Coach.') : null,
+      _fpTabsAboutOffered() ? _setCheck('nativecoach') : null]),
+    _setSafety('nativecoach')]);
+}
+function _setBarPage(){
+  var s=_fpTabsState(), on=_setOn('bar.switch', !_fpTabsOff()), st=_fpChat.st, t=(st && st.screens && st.screens.tabs) || null;
+  return _setPageOf('bar', 'Native tab bar', [
+    _setNow('bar', s, s.device),
+    _setSect('bar.main', '', [
+      s.os ? null : _setLine('bar.switch', 'toggle', 'Native tab bar', {on:on, sub:on ? '' : 'Off on this iPhone \u00b7 on again from the next launch'}),
+      !s.os && t && t.canReset ? _setLine('bar.retry', 'action', 'Try the native tab bar again', {sub:'Back from the next launch', tone:'accent'}) : null,
+      _setNote('bar.note', _FP_TABS_ABOUT),
+      _setCheck('bar')]),
+    _setSafety('bar')]);
+}
+// Apple Health: what is on, as stored; opening the page asks iOS for the truth (_setOpened).
+function _setHealthPage(){
+  var h=_healthState(), says=_healthSays(h), sw=function(id, title, icon){
+    var v=_setOn('health.'+id, h[id]); return _setLine('health.'+id, 'toggle', title, {on:v, sub:v ? says[id][0] : 'Off, '+says[id][1], icon:icon});
+  };
+  return _setPageOf('health', 'Apple Health', [
+    _setSect('health.main', '', [
+      _setLine('health.import', 'action', 'Import from Apple Health', {sub:'Pull workouts from your watch: runs, rides, sports', tone:'accent', icon:'heart'})]),
+    _setSect('health.switches', '', [
+      h.connected ? sw('auto', 'Auto-log Watch workouts', 'checkmark') : null,
+      h.connected ? sw('readiness', 'Readiness score', 'waveform.path.ecg') : null,
+      h.connected ? sw('background', 'Background Watch sync', 'arrow.triangle.2.circlepath') : null,
+      sw('write', 'Save lifts to Apple Health', 'heart'),
+      _setNote('health.note', 'Read and write access is controlled by iOS. Revoke it any time in Settings \u203a Privacy & Security \u203a Health.')]),
+    _setSect('health.end', '', [h.imported ? _setLine('health.reset', 'action', 'Reset Apple Health import', {tone:'red', icon:'arrow.counterclockwise'}) : null])]);
+}
+// Programme history: a card a programme, with its two buttons as rows; in the model only while the page is open. The page
+// itself is always there, so the one open as the last programme goes says so and stays.
+function _setHistoryPage(){
+  var secs=[_setSect('history.now', '', [_setNote('history.note', _archiveAbout())])], had={};
+  if(_setIsOpen('history')){
+    var arr=getRoutineArchive(), n=0; arr=Array.isArray(arr) ? arr.filter(function(e){ return e && e.routine; }) : [];
+    if(!arr.length) secs[0].rows.push(_setNote('history.none', _ARCHIVE_NONE));
+    arr.forEach(function(e){
+      // a number of its own is what the two buttons know it by
+      var L=_archiveLines(e), own=typeof e.id==='number' && e.id>=0 && Math.floor(e.id)===e.id && !had[e.id], id='history.'+(own ? e.id : 'x'+(++n));
+      if(own) had[e.id]=1;
+      secs.push(_setSect(id, '', [_setLine(id+'.name', 'info', L.name, {sub:L.line}),
+        own ? _setLine(id+'.restore', 'action', 'Restore this programme', {tone:'accent'}) : null,
+        own ? _setLine(id+'.delete', 'action', 'Delete', {tone:'red'}) : null]));
+    });
+  }
+  return _setPageOf('history', 'Programme history', secs);
+}
+// The error log: the lines the sheet lists, in the model only while the page is open. A key an error may have quoted stays
+// out of it. No row can put text on the pasteboard: copying is the sheet's, opened over the list.
+function _setErrorsPage(){
+  var secs=[_setSect('errors.now', '', [_setNote('errors.note', _ERRLOG_ABOUT)])];
+  if(_setIsOpen('errors')){
+    var L=_errLogs(), key=getApiKey(), clean=function(t){ t=String(t); if(key) t=t.split(key).join('\u2022\u2022\u2022'); return _wellFormed(t.replace(/sk-ant-[\w-]+/g, '\u2022\u2022\u2022')); };
+    secs.push(_setSect('errors.log', '', [L.log.length
+      ? _setLine('errors.lines', 'log', L.log.length+' recorded', {lines:L.log.map(function(e){ return (e.when==='Invalid Date' ? '' : e.when+'\n')+clean(e.text); })})
+      : _setNote('errors.none', _ERRLOG_NONE)]));
+    secs.push(_setSect('errors.sync', '', [L.watch.length ? _setLine('errors.watch', 'log', 'Watch sync', {lines:L.watch.map(clean)}) : null]));
+    if(L.log.length || L.watch.length) secs.push(_setSect('errors.end', '', [
+      _setLine('errors.clear', 'action', 'Clear', {tone:'red'}), _setLine('errors.copy', 'web', 'Copy the log')]));
+  }
+  return _setPageOf('errors', 'Error log', secs);
+}
 function _setPages(cr, bytes){
   var out=[{id:'name', title:'Your name', sections:[_setSect('name.main', '', [
     _setLine('name.first', 'text', '', {spoken:'First name', value:(_setGet('kt_user_name')||'').trim(), placeholder:'First name', max:32})])]}];
@@ -23593,6 +23728,14 @@ function _setPages(cr, bytes){
     _setLine('storage.chat', 'info', 'Chat', {value:_fmtMB(bytes.chat)}),
     _setLine('storage.cache', 'info', 'Page cache', {value:_fmtMB(bytes.cache)}),
     _setNote('storage.note', _fmtMB(bytes.total)+' of about 5 MB on this phone.'+(bytes.total>_SET_FULL ? '\n'+_SET_NEAR : ''))])]});
+  // one that cannot be worked out stands empty: its row on the list opens a page that is there
+  var add=function(id, title, fn){ out.push(_setTry(fn, null) || {id:id, title:title, sections:[]}); };
+  if(_setTry(_fpStorePlug, null)) add('copy', 'Native copy', _setCopyPage);
+  if(_setTry(_fpChatOffered, false)) add('nativecoach', 'Native Coach', _setCoachPage);
+  if(_setTry(_fpTabsAboutOffered, false)) add('bar', 'Native tab bar', _setBarPage);
+  add('health', 'Apple Health', _setHealthPage);
+  add('errors', 'Error log', _setErrorsPage);
+  add('history', 'Programme history', _setHistoryPage);
   if(_fpBinary('settings')) out.push({id:'native', title:'Native Settings', sections:[_setSect('native.main', '', [
     _setLine('native.switch', 'toggle', 'Native Settings', {on:!_fpSettingsOff()}),
     _setNote('native.note', 'This screen, drawn by the iPhone. The web Settings shows whenever it is off.')])]});
@@ -23662,15 +23805,28 @@ function _setPage(path){
   if(!_fp.shown.settings) return _setNo('off');
   var has={}; _settingsModel(0).pages.forEach(function(p){ has[p.id]=1; });
   if(!path.every(function(p){ return has[p]===1; })) return _setNo('stale');
+  var fresh=path.filter(function(p){ return !_setIsOpen(p); });
   _setPath=path.slice(); _setRoute=null;
+  if(fresh.length) setTimeout(function(){ fresh.forEach(function(p){ if(_setIsOpen(p)) _setTry(function(){ _setOpened(p); }); }); _setSoon(); }, 0);
   return {ok:true};
+}
+// A page that has just come up reads again what its sheet reads as it opens; the answer sends the model by itself.
+function _setOpened(page){
+  if(page==='bar' || page==='nativecoach') _fpChatRefresh(true);
+  if(page==='health') _reconcileHealthState();
+  if(page==='copy'){ _fpStoreRefresh(true); _fpStoreLoadRows(); }
 }
 // ── What a tap does ──
 // The rows that ask first. The shell shows one question at a time and a second takes the first's place without a word to
 // the page, so while one is open the others are busy too.
-var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1};
+var _SET_ASKS={'programme.new':1, 'programme.restore':1, 'coach.removekey':1, 'coach.clearchat':1, 'data.import':1, 'data.undorestore':1, 'copy.wipe':1, 'health.reset':1};
+function _setAsks(id, v){
+  return !!_SET_ASKS[id] || /^copy\.(put|loss)\.\d+$|^history\.\d+\.(restore|delete)$/.test(id) || (id==='copy.switch' && v==='off') ||
+    (id==='copy.testquit' && !(_fpStore.st && _fpStore.st.testQuitArmed));
+}
 function _setAsking(){ for(var k in _setBusy) if(_setBusy[k].ask) return true; return false; }
-// {same: the value is already stored, run: the work (done: called at the end of a slow row's), slow: 1}, or null.
+// {same: the value is already stored, run: the work, slow: it takes a while and calls the done it is given at its end,
+// waits: it takes a while and run answers a promise that ends with it}, or null.
 function _setDo(id, v){
   var m, d;
   if((m=/^tabs\.([a-z]+)$/.exec(id))){
@@ -23687,6 +23843,8 @@ function _setDo(id, v){
       return m[2]==='autoname' && !clean || (_isStockName(slot, clean) ? !had : clean===had);
     }, run:function(){ setDayName(slot, name()); }};
   }
+  if((m=/^copy\.(put|loss)\.(\d+)$/.exec(id))) return {run:function(){ return m[1]==='put' ? _fpStorePutBack(m[2]) : _fpStorePutBackLoss(m[2]); }};
+  if((m=/^history\.(\d+)\.(restore|delete)$/.exec(id))) return {run:function(){ if(m[2]==='restore') restoreArchivedRoutine(+m[1]); else deleteArchivedRoutine(+m[1]); }};
   switch(id){
     case 'name.first': d=_graphemes(String(v).trim()).slice(0,32).join('').trim();
       return {same:function(){ return d===(localStorage.getItem('kt_user_name')||'').trim(); }, run:function(){ _saveUserName(d); }};
@@ -23705,40 +23863,83 @@ function _setDo(id, v){
     case 'rest.pick': return {same:function(){ return String(getRestDefault())===v; }, run:function(){ setRestDefault(v); render(); }};
     case 'theme.pick': return {same:function(){ return currentTheme===v; }, run:function(){ applyTheme(v); }};
     case 'native.switch': return {same:function(){ return !_fpSettingsOff()===(v==='on'); }, run:function(){ _fpSettingsSwitch(v==='on'); }};
+    case 'health.import': return {waits:1, run:function(){ return importFromHealth(); }};
+    case 'health.auto': return {same:function(){ return _healthState().auto===(v==='on'); }, run:function(){ toggleAutoLogRuns(); }};
+    case 'health.readiness': return {waits:v==='on', same:function(){ return _healthState().readiness===(v==='on'); }, run:function(){ return toggleReadiness(); }};
+    case 'health.background': return {waits:v==='on', same:function(){ return _healthState().background===(v==='on'); }, run:function(){ return toggleBgSync(); }};
+    case 'health.write': return {waits:v==='on', same:function(){ return _healthState().write===(v==='on'); }, run:function(){ return toggleHealthWrite(); }};
+    case 'health.reset': return {run:function(){ resetHealthImport(); }};
+    case 'errors.clear': return {run:function(){ clearErrorLog(); }};
+    case 'copy.switch': return {waits:1, same:function(){ return !!_fpStore.st && (_fpStore.st.deviceSwitchOn!==false)===(v==='on'); }, run:function(){ return toggleNativeCopy(); }};
+    case 'copy.retry': return {waits:1, run:function(){ return _fpStoreRetry(); }};
+    case 'copy.export': return {waits:1, run:function(){ return _fpStoreExport(); }};
+    case 'copy.testquit': return {waits:1, run:function(){ return _fpStoreTestQuit(); }};
+    case 'copy.wipe': return {run:function(){ return _fpStorePutBackWipe(); }};
+    case 'nativecoach.switch': return {same:function(){ return !_fpDeviceOff()===(v==='on'); }, run:function(){ toggleNativeChat(); }};
+    case 'nativecoach.retry': return {waits:1, run:function(){ return _fpChatRetry(); }};
+    case 'nativecoach.typing.retry': return {waits:1, run:function(){ return _fpStreamRetry(); }};
+    case 'nativecoach.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
+    case 'bar.switch': return {waits:1, same:function(){ return !!_fpChat.st && !_fpTabsOff()===(v==='on'); }, run:function(){ return toggleNativeTabs(v==='on'); }};
+    case 'bar.retry': return {waits:1, run:function(){ return _fpTabsRetry(); }};
+    case 'bar.check': return {waits:1, run:function(){ return _fpPolicyCheck(); }};
   }
   return null;
 }
 var _setQ=null;   // the row whose work runs now: a question it asks is its own (_setAsked)
 // A row's work, on the next task: the model first when the row is busy, the work, and the model at the end whatever
-// happened. A row that asked is at work until its question is answered yes and done, answered no, or gone.
+// happened. A row that asked is at work until its question is answered yes and done, answered no, or gone. run answers
+// nothing (done), true (it ends the row itself, _setEnd(q)) or a promise (the row is at work until it settles).
 function _setRun(id, run, b){
+  var q={id:id, b:b};   // over: the row is free again, asked: a question of its own came up, yes: answered so
   if(b) _setBusy[id]=b;
   setTimeout(function(){
-    var q={id:id, asked:false, opts:null}, wait=false;
+    var r;
     if(b) _setPush();
-    _setQ=q;
-    try{ wait=run()===true; }
-    catch(e){ wait=false; _setFailed(id, e); }
-    _setQ=null;
-    if(q.asked) _setWatch(q);
-    else if(!wait) _setEnd(id);
+    try{ r=_setIn(q, function(){ return run(q); }); }
+    catch(e){ r=null; _setFailed(id, e); }
+    if(r!==true) _setWhen(q, r, function(){ if(!q.asked) _setEnd(q); });
   }, 0);
 }
-function _setEnd(id){ delete _setBusy[id]; try{ _setPush(); }catch(e){} }
+function _setEnd(q){
+  if(q.over) return;
+  q.over=true; if(q.b && _setBusy[q.id]===q.b) delete _setBusy[q.id];
+  try{ _setPush(); }catch(e){}
+}
+// f as the row's own work: a question it asks is the row's, and is watched from then on.
+function _setIn(q, f){
+  var was=_setQ; _setQ=q;
+  try{ return f(); }
+  finally{ _setQ=was; if(q.asked && !q.watched){ q.watched=true; _setWatch(q); } }
+}
+// f for an answer that comes later: run as the work of the row at work now (the question after Put back's preview). Once
+// the row is free again (_SET_LONGEST) the answer is too late: its question would take the place of another row's.
+function _setKeep(f){ var q=_setQ; return q ? function(x){ if(!q.over) return _setIn(q, function(){ return f(x); }); } : f; }
+// Once what a work answered has settled: at once for anything but a promise, and after _SET_LONGEST on screen in any case,
+// so an answer that never comes leaves no row busy for good. Visible time, as the calls' own limit (_fpCall): by the
+// clock a row was free while the check behind it was still out, and a press on it did nothing.
+var _SET_LONGEST=60000;
+function _setWhen(q, p, end){
+  var over=false, done=function(){ if(over) return; over=true; end(); };
+  if(!p || typeof p.then!=='function'){ done(); return; }
+  p.then(done, function(e){ if(!over) _setFailed(q.id, e); done(); });
+  _fpSeenFor(_SET_LONGEST, function(){ return !over; }).then(done);
+}
 // The log names the row and the kind of error, never its message: that could quote a key, a name or a backup.
 function _setFailed(id, e){
   var kind=(e && e.name) || 'error';
   _trapErr('settings: '+id+' failed ('+kind+')');
   if(/quota/i.test(kind)) showToast('Couldn\'t save \u2014 storage full. Export your data.','err');
 }
-// _ktConfirm passes its options through here. For a row of native Settings the yes also ends the row's wait.
+// _ktConfirm passes its options through here. For a row of native Settings the end of what the yes does also ends the
+// row's wait.
 function _setAsked(opts){
-  var q=_setQ, o={}, k; if(!q || !opts) return opts;
+  var q=_setQ, o={}, k; if(!q || q.over || !opts) return opts;
   for(k in opts) o[k]=opts[k];
   o.onConfirm=function(){
-    try{ if(opts.onConfirm) opts.onConfirm(); }
+    var r; q.yes=true;
+    try{ if(opts.onConfirm) r=opts.onConfirm(); }
     catch(e){ _setFailed(q.id, e); }
-    finally{ q.over=true; _setEnd(q.id); }
+    _setWhen(q, r, function(){ _setEnd(q); });
   };
   q.asked=true; q.opts=o;
   return o;
@@ -23749,11 +23950,11 @@ function _setWatch(q){
   var el=null, all=document.querySelectorAll('.kt-close-sheet'), gone=0, t;
   if(!_setConfirmId(q.opts)) el=all[all.length-1]||null;
   t=setInterval(function(){
-    if(q.over){ clearInterval(t); return; }
+    if(q.over || q.yes){ clearInterval(t); return; }
     var open=el ? document.body.contains(el) : currentTab==='settings' && !!_fp.shown.settings && _setConfirmId(q.opts, true);
     gone=open ? 0 : gone+1;
     if(gone<2) return;
-    clearInterval(t); q.over=true; _setEnd(q.id);
+    clearInterval(t); _setEnd(q);
   }, 60);
 }
 // The shell's question holding these options, or ''; last: only while it is the newest (the one on screen).
@@ -23771,18 +23972,18 @@ function _setAct(id, value){
   if(currentTab!=='settings' && kind!=='text') return _setNo('stale');
   if(kind==='toggle' ? value!=='on' && value!=='off' : kind!=='action' && value==null) return _setNo('bad-args');
   if(kind==='choice' && !r.choices.some(function(c){ return c.id===value; })) return _setNo('stale');
-  var ask=!!_SET_ASKS[id], d=_setDo(id, value);
+  var ask=_setAsks(id, value), d=_setDo(id, value);
   if(!d) return _setNo('stale');
   if(_setBusy[id] || (ask && _setAsking())) return _setNo('busy');
-  var b=ask ? {ask:true} : d.slow && !(d.same && d.same()) ? {on:value==='on'} : null;
+  var long=d.slow || d.waits, b=ask ? {ask:true} : long && !(d.same && d.same()) ? {on:value==='on'} : null;
   if(b && id==='data.backupnow') b.row=_setTry(_setBackupLine, null);
-  _setRun(id, function(){
-    if(d.same && d.same()) return false;
-    if(ask || !d.slow){ d.run(); return false; }
+  _setRun(id, function(q){
+    if(d.same && d.same()) return null;
+    if(ask || !long) return d.run();
     // off and on again before the first was done: only now is it known that this one takes a while
-    if(!b){ if(_setBusy[id]) return true; b=_setBusy[id]={on:value==='on'}; _setPush(); }
-    var over=false;
-    d.run(function(){ if(over) return; over=true; _setEnd(id); });
+    if(!q.b){ if(_setBusy[id]) return true; q.b=_setBusy[id]={on:value==='on'}; _setPush(); }
+    if(d.waits) return d.run();
+    d.run(function(){ _setEnd(q); });
     return true;
   }, b);
   return {ok:true};
@@ -23797,7 +23998,7 @@ function _setOpen(id){
   if(!r || r.kind!=='web' || r.disabled || !open || currentTab!=='settings') return _setNo('stale');
   if(_setBusy[id] || _setOpening) return _setNo('busy');
   _setOpening=true;
-  _setRun(id, function(){ _setOpening=false; open(); _tapRest(); return false; }, null);
+  _setRun(id, function(){ _setOpening=false; open(); _tapRest(); }, null);
   return {ok:true};
 }
 function _setKey(secret){
@@ -23806,7 +24007,7 @@ function _setKey(secret){
   if(getApiKey() || _setBusy['coach.setkey']) return _setNo('stale');
   var k=secret.trim();
   if(_keyRefused(k)) return _setNo('invalid');
-  _setRun('coach.setkey', function(){ _keyTake(k); return false; }, {});
+  _setRun('coach.setkey', function(){ _keyTake(k); }, {});
   return {ok:true};
 }
 // A backup file's text, picked on the iPhone: read and asked about as the web's own picker does.
@@ -23814,7 +24015,7 @@ function _setRestore(text){
   if(!_fpStr(text)) return _setNo('bad-args');
   if(!_fp.shown.settings) return _setNo('off');
   if(_setAsking()) return _setNo('busy');
-  _setRun('data.import', function(){ _importText(text); return false; }, {ask:true});
+  _setRun('data.import', function(){ _importText(text); }, {ask:true});
   return {ok:true};
 }
 function renderCoach(){
@@ -24799,18 +25000,23 @@ function renderSettings() {
 
     '<div style="text-align:center;font-size:11px;color:var(--muted);padding:16px 0 32px;font-weight:500;">Fitness Programmer · All data stored locally</div>';
 }
+var _ERRLOG_ABOUT='Device-local diagnostics \u2014 never sent anywhere. Copy and share when reporting a bug.', _ERRLOG_NONE='No errors recorded \u2014 all clear.';
+// The errors (each its time and its words) and the watch bridge's breadcrumbs (every hop: push, live, drain), as the sheet
+// and the native page list them. A log that cannot be read is an empty one.
+function _errLogs(){
+  var list=function(k){ var l=[]; try{ l=JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){} return Array.isArray(l) ? l.filter(function(x){ return x!=null; }) : []; };
+  return {log:list('kt_err_log').map(function(en){ return {when:new Date(en.t).toLocaleString(), text:en.m==null ? '' : en.m}; }), watch:list('kt_wch_log')};
+}
 function openErrorLogSheet(){
   var existing=document.getElementById('errLogOverlay');
   if(existing)existing.remove();
-  var log=[]; try{ log=JSON.parse(localStorage.getItem('kt_err_log')||'[]'); }catch(e){}
+  var L=_errLogs(), log=L.log, wch=L.watch;
   var rows=log.length?log.map(function(en){
     return '<div style="padding:12px 0;border-bottom:1px solid var(--border);">'+
-      '<div style="font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;color:var(--muted);margin-bottom:4px;">'+new Date(en.t).toLocaleString()+'</div>'+
-      '<div style="font-size:12px;line-height:1.5;color:var(--text);word-break:break-word;">'+_esc(en.m)+'</div>'+
+      '<div style="font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;color:var(--muted);margin-bottom:4px;">'+en.when+'</div>'+
+      '<div style="font-size:12px;line-height:1.5;color:var(--text);word-break:break-word;">'+_esc(en.text)+'</div>'+
     '</div>';
-  }).join(''):'<div style="padding:24px 0;color:var(--muted);font-size:13px;text-align:center;">No errors recorded — all clear.</div>';
-  // Watch-sync trace — breadcrumbs from every bridge hop (push/live/drain).
-  var wch=[]; try{ wch=JSON.parse(localStorage.getItem('kt_wch_log')||'[]'); }catch(e){}
+  }).join(''):'<div style="padding:24px 0;color:var(--muted);font-size:13px;text-align:center;">'+_ERRLOG_NONE+'</div>';
   var wchRows=wch.length?
     '<div style="font-family:\'JetBrains Mono\',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin:18px 0 4px;">WATCH SYNC</div>'+
     wch.map(function(m){
@@ -24824,7 +25030,7 @@ function openErrorLogSheet(){
       '<div class="kt-sheet-title">Error log</div>'+
       '<button class="kt-sheet-x" onclick="closeErrorLogSheet()" aria-label="Close">✕</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug.</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">'+_ERRLOG_ABOUT+'</div>'+
     rows+wchRows+
     ((log.length||wch.length)?'<div style="display:flex;gap:10px;margin-top:14px;">'+
       '<button onclick="clearErrorLog()" style="flex:1;padding:14px;border-radius:14px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;">Clear</button>'+
@@ -25062,13 +25268,62 @@ function _fpStoreStat(label, value, note){
   '</div>';
 }
 function _fpStoreEyebrow(t){ return '<div class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);padding:16px 20px 8px;">'+t+'</div>'; }
-function _fpMs(v){ v=Number(v); return (v>=0 && isFinite(v)) ? (v<10 ? Math.round(v*10)/10 : Math.round(v))+' ms' : '\u2014'; }
+function _fpMs(v){ v=v==null ? NaN : Number(v); return (v>=0 && isFinite(v)) ? (v<10 ? Math.round(v*10)/10 : Math.round(v))+' ms' : '\u2014'; }
+// Its sheet and its native page say these alike. The figures: [group, heading, [[name, words, figures, note], ...]], ...
+function _fpStoreStats(st){
+  var s=st.store||null, c=(s && s.counts && s.counts.counts) || {}, cn=st.counters||{}, doc=st.document||{};
+  var k=window.__ktStoreState; if(!k || typeof k!=='object') k=null;
+  return [
+    ['found', 'Found at starts', [
+      ['older', 'Changes made without the copy', _plural(c.olderBuild||0, 'time'), 'An older build, or a start with the copy off: taken over, deletions included'],
+      ['lost', 'Changes this iPhone lost', _plural(c.lag||0, 'time')+' \u00b7 '+_plural(c.wouldRepairKeys||0, 'item'), 'Would repair: the copy kept them for Put back'],
+      ['unexplained', 'Unexplained differences', String(c.unexplained||0)]]],
+    ['saves', 'Saves', [
+      ['fallbacks', 'Fallbacks', k ? String(k.fallbacks|0)+' this start' : '\u2014',
+        'Saves the copy missed, taken at the next start \u00b7 native answers: full '+(c.full|0)+', busy '+(c.busy|0)+', error '+(c.err|0)],
+      ['timings', 'Timings', 'save '+_fpMs(cn.prompts ? cn.promptMs/cn.prompts : null),
+        'Average save to the copy \u00b7 longest '+_fpMs(cn.promptMaxMs)+' \u00b7 facade start '+_fpMs(k && k.bootMs)+' \u00b7 start check '+_fpMs(doc.helloMs)]]],
+    ['safety', 'Safety', [
+      ['trips', 'Breaker trips', String(st.breakerTrips|0)+(st.skippingThisLaunch ? ' \u00b7 off this launch' : ''),
+        st.breakerLastTrip ? 'Last: '+_fpStoreWhen(st.breakerLastTrip) : 'A start that never finished turns the copy off once'],
+      ['marks', 'Crash markers', String((st.crashVerdicts||[]).length)+(st.markerFoundAtLaunch ? ' \u00b7 found at this launch' : ''),
+        'The app closing during a save pauses the copy for that build']]]];
+}
+// What can be put back. wipe: the line of the offer after a wipe ('': none). losses: what each start lost, while any of it
+// can still go back: one Put back for all of it, one intent (the kept values of a lost finish went back one key at a time,
+// each its own reload, and a workout put back without its draft's removal could be resumed and filed twice); a wipe's
+// follow-up has the offer itself. rows: the kept values, null until they are read, act the button a row has: a value the
+// copy kept as "no value" (the key did not exist then) goes back as a removal, and says so; a log kept as none has
+// nothing to put back. line and left: what is said in the list's place and after it.
+var _FP_KEPT_WAIT='Reading what the copy kept\u2026', _FP_STAGED='A Put back is waiting for the next start.';
+// open: is the place that lists the values open? Worded for a closed page, up to forty of them cost every model of Settings four times its own time.
+function _fpStoreKept(st, open){
+  var s=st.store||null, w=(s && s.wipeOffer && s.wipeOffer.snap) ? s.wipeOffer : null, can=!!(s && s.state==='ready' && st.deviceSwitchOn!==false);
+  var all=_fpStore.rows, mine=all && all.filter(function(r){ return r && !_fpBookkeeping(r.key); }), books=all ? all.length-mine.length : 0;
+  return {can:can, staged:!!(s && s.putBackStaged),
+    wipe:w ? 'This iPhone\u2019s data was wiped '+_fpStoreWhen(w.at)+' \u00b7 '+_plural(w.keys, 'item') : '',
+    losses:_fpLosses(s).list.filter(function(g){ return !(g.why==='wiped' && w); }).map(function(g){
+      var when=_fpStoreWhen(g.at);
+      return {boot:Math.floor(Number(g.boot))||0, what:(g.why==='wiped' ? 'Everything the wipe took' : 'Everything this start lost')+' ('+g.items.length+')', sub:_fpItemNames(g.items)+(when ? ' \u00b7 '+when : '')};
+    }),
+    rows:open && mine && mine.slice(0, 40).map(function(r){
+      var none=r.units==null;
+      return {id:Math.floor(Number(r.id))||0, name:_fpKeyName(r.key), sub:_fpConflictWhy(r), act:can && !(none && FP_LOG_KEYS[r.key]) ? (none ? 'Remove' : 'Put back') : ''};
+    }),
+    line:all==null ? _FP_KEPT_WAIT : mine.length ? '' : books ? 'Nothing to put back: the copy gave up only the app\u2019s own bookkeeping (visits, logs, caches) in the last 30 days.' : 'Nothing to put back: the copy has given nothing up in the last 30 days.',
+    left:mine && mine.length && books ? 'Not listed: '+_plural(books, 'value')+' of the app\u2019s own bookkeeping (visits, logs, caches), which never need putting back.' : ''};
+}
+function _fpStoreCanRetry(st){ return (st.crashVerdicts||[]).length>0 && st.deviceSwitchOn!==false; }
+function _fpCopySub(on){ return on ? 'Follows every save \u00b7 changes nothing by itself' : 'Off from the next start \u00b7 the app runs on its own storage alone'; }
+function _fpTestQuitSub(st){
+  return st.testQuitArmed ? 'Armed \u00b7 the app quits right after your next saved change (for 10 minutes) \u00b7 tap to cancel'
+    : 'TestFlight only \u00b7 the app quits right after your next saved change; open it again and come back here';
+}
+var _FP_COPY_ABOUT='A native copy of your data, kept on this iPhone beside the app\u2019s own storage. It follows every save, is sent nowhere and never changes your data by itself.';
 function _fpStoreSheetHTML(){
   var st=_fpStore.st;
   if(!st) return '<div style="padding:4px 20px 20px;font-size:13px;color:var(--muted);">Checking the native copy\u2026</div>';
-  var s=st.store||null, c=(s && s.counts && s.counts.counts) || {}, h=s && s.lastHello, cn=st.counters||{}, doc=st.document||{};
-  var k=window.__ktStoreState; if(!k || typeof k!=='object') k=null;
-  var P=_fpStorePlug(), canPut=!!(s && s.state==='ready' && st.deviceSwitchOn!==false);
+  var h=st.store && st.store.lastHello, P=_fpStorePlug(), K=_fpStoreKept(st, true);
   var btn='flex-shrink:0;min-height:40px;padding:8px 14px;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--accent);font-size:13px;font-weight:800;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;';
   var out='<div style="margin:0 20px 6px;padding:14px 16px;border-radius:14px;background:var(--card2);border:1px solid var(--border);">'+
     '<div class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin-bottom:6px;">NATIVE COPY</div>'+
@@ -25076,70 +25331,40 @@ function _fpStoreSheetHTML(){
     (h ? '<div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;">'+_esc(_fpStoreLast(h))+'</div>' : '')+
   '</div>';
 
-  out+=_fpStoreEyebrow('FOUND AT STARTS');
-  out+=_fpStoreStat('Changes made without the copy', _plural(c.olderBuild||0, 'time'), 'An older build, or a start with the copy off: taken over, deletions included');
-  out+=_fpStoreStat('Changes this iPhone lost', _plural(c.lag||0, 'time')+' \u00b7 '+_plural(c.wouldRepairKeys||0, 'item'), 'Would repair: the copy kept them for Put back');
-  out+=_fpStoreStat('Unexplained differences', String(c.unexplained||0));
-  out+=_fpStoreEyebrow('SAVES');
-  out+=_fpStoreStat('Fallbacks', k ? String(k.fallbacks|0)+' this start' : '\u2014',
-    'Saves the copy missed, taken at the next start \u00b7 native answers: full '+(c.full|0)+', busy '+(c.busy|0)+', error '+(c.err|0));
-  out+=_fpStoreStat('Timings', 'save '+_fpMs(cn.prompts ? cn.promptMs/cn.prompts : null),
-    'Average save to the copy \u00b7 longest '+_fpMs(cn.promptMaxMs)+' \u00b7 facade start '+_fpMs(k && k.bootMs)+' \u00b7 start check '+_fpMs(doc.helloMs));
-  out+=_fpStoreEyebrow('SAFETY');
-  out+=_fpStoreStat('Breaker trips', String(st.breakerTrips|0)+(st.skippingThisLaunch ? ' \u00b7 off this launch' : ''),
-    st.breakerLastTrip ? 'Last: '+_fpStoreWhen(st.breakerLastTrip) : 'A start that never finished turns the copy off once');
-  out+=_fpStoreStat('Crash markers', String((st.crashVerdicts||[]).length)+(st.markerFoundAtLaunch ? ' \u00b7 found at this launch' : ''),
-    'The app closing during a save pauses the copy for that build');
+  _fpStoreStats(st).forEach(function(g){ out+=_fpStoreEyebrow(g[1].toUpperCase())+g[2].map(function(r){ return _fpStoreStat(r[1], r[2], r[3]); }).join(''); });
 
   out+=_fpStoreEyebrow('PUT BACK');
-  if(s && s.wipeOffer && s.wipeOffer.snap){
-    out+='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);">'+
-      '<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;color:var(--text);">Everything the copy kept</div>'+
-      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">This iPhone\u2019s data was wiped '+_esc(_fpStoreWhen(s.wipeOffer.at))+' \u00b7 '+_plural(s.wipeOffer.keys, 'item')+'</div></div>'+
-      (canPut ? '<button type="button" onclick="_fpStorePutBackWipe()" style="'+btn+'">Put back</button>' : '')+
+  var open='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);"><div style="flex:1;min-width:0;">';
+  if(K.wipe){
+    out+=open+'<div style="font-size:14px;font-weight:700;color:var(--text);">Everything the copy kept</div>'+
+      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">'+_esc(K.wipe)+'</div></div>'+
+      (K.can ? '<button type="button" onclick="_fpStorePutBackWipe()" style="'+btn+'">Put back</button>' : '')+
     '</div>';
   }
-  if(s && s.putBackStaged) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">A Put back is waiting for the next start.</div>';
-  // What each start lost, while any of it can still go back: one Put back for all of it, one intent (the kept values
-  // of a lost finish went back one key at a time, each its own reload, and a workout put back without its draft's
-  // removal could be resumed and filed twice). A wipe's follow-up has the offer above.
-  _fpLosses(s).list.forEach(function(g){
-    if(g.why==='wiped' && s.wipeOffer && s.wipeOffer.snap) return;
-    var n=g.items.length, what=(g.why==='wiped' ? 'Everything the wipe took' : 'Everything this start lost')+' ('+n+')', when=_fpStoreWhen(g.at);
-    out+='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);">'+
-      '<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;color:var(--text);">'+_esc(what)+'</div>'+
-      '<div style="font-size:12px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere;">'+_esc(_fpItemNames(g.items)+(when ? ' \u00b7 '+when : ''))+'</div></div>'+
-      (canPut ? '<button type="button" data-boot="'+(Math.floor(Number(g.boot))||0)+'" onclick="_fpStorePutBackLoss(this)" style="'+btn+'" aria-label="'+_esc('Put back '+what.charAt(0).toLowerCase()+what.slice(1))+'">Put back</button>' : '')+
+  if(K.staged) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">'+_FP_STAGED+'</div>';
+  K.losses.forEach(function(g){
+    out+=open+'<div style="font-size:14px;font-weight:700;color:var(--text);">'+_esc(g.what)+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere;">'+_esc(g.sub)+'</div></div>'+
+      (K.can ? '<button type="button" data-boot="'+g.boot+'" onclick="_fpStorePutBackLoss(this)" style="'+btn+'" aria-label="'+_esc('Put back '+g.what.charAt(0).toLowerCase()+g.what.slice(1))+'">Put back</button>' : '')+
     '</div>';
   });
-  var rows=_fpStore.rows, mine=rows && rows.filter(function(r){ return r && !_fpBookkeeping(r.key); }), books=rows ? rows.length-mine.length : 0;
-  if(rows==null) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);">Reading what the copy kept\u2026</div>';
-  else if(!mine.length) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);line-height:1.5;">'+
-    (books ? 'Nothing to put back: the copy gave up only the app\u2019s own bookkeeping (visits, logs, caches) in the last 30 days.' : 'Nothing to put back: the copy has given nothing up in the last 30 days.')+'</div>';
-  else mine.slice(0, 40).forEach(function(r){
-    // A value the copy kept as "no value" (the key did not exist then) goes back as a removal, and says so; a log
-    // kept as none has nothing to put back.
-    var none=r.units==null, name=_fpKeyName(r.key), act='';
-    if(canPut && !(none && FP_LOG_KEYS[r.key])){
-      act='<button type="button" data-id="'+(Math.floor(Number(r.id))||0)+'" onclick="_fpStorePutBack(this)" style="'+btn+'" aria-label="'+
-        _esc(none ? 'Remove '+name+' (it had no value before)' : 'Put back '+name)+'">'+(none ? 'Remove' : 'Put back')+'</button>';
-    }
-    out+='<div style="display:flex;align-items:center;gap:12px;padding:10px 20px;border-top:1px solid var(--border);">'+
-      '<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;color:var(--text);overflow-wrap:anywhere;">'+_esc(name)+'</div>'+
-      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">'+_esc(_fpConflictWhy(r))+'</div></div>'+act+
+  if(K.line) out+='<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);'+(K.rows ? 'line-height:1.5;' : '')+'">'+K.line+'</div>';
+  (K.rows||[]).forEach(function(r){
+    var act=r.act && '<button type="button" data-id="'+r.id+'" onclick="_fpStorePutBack(this)" style="'+btn+'" aria-label="'+
+      _esc(r.act==='Remove' ? 'Remove '+r.name+' (it had no value before)' : 'Put back '+r.name)+'">'+r.act+'</button>';
+    out+=open+'<div style="font-size:14px;font-weight:700;color:var(--text);overflow-wrap:anywhere;">'+_esc(r.name)+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);line-height:1.45;">'+_esc(r.sub)+'</div></div>'+act+
     '</div>';
   });
-  if(mine && mine.length && books) out+='<div style="padding:8px 20px 4px;font-size:12px;color:var(--muted);line-height:1.5;">Not listed: '+
-    _plural(books, 'value')+' of the app\u2019s own bookkeeping (visits, logs, caches), which never need putting back.</div>';
+  if(K.left) out+='<div style="padding:8px 20px 4px;font-size:12px;color:var(--muted);line-height:1.5;">'+K.left+'</div>';
 
   var on=st.deviceSwitchOn!==false, pill=function(v){ return '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(v?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(v?'On':'Off')+'</span>'; };
   out+='<div style="height:10px;"></div>'+
     '<div class="settings-row" onclick="toggleNativeCopy()">'+
-      '<div class="settings-row-body"><div class="settings-row-title">Native copy</div><div class="settings-row-sub">'+
-        (on ? 'Follows every save \u00b7 changes nothing by itself' : 'Off from the next start \u00b7 the app runs on its own storage alone')+'</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Native copy</div><div class="settings-row-sub">'+_fpCopySub(on)+'</div></div>'+
       pill(on)+
     '</div>'+
-    ((st.crashVerdicts||[]).length && on ?
+    (_fpStoreCanRetry(st) ?
     '<div class="settings-row" onclick="_fpStoreRetry()">'+
       '<div class="settings-row-body"><div class="settings-row-title">Try the copy again</div><div class="settings-row-sub">Paused after the app closed during a save \u00b7 back from the next launch</div></div>'+
       '<span class="settings-row-chev">›</span>'+
@@ -25149,22 +25374,21 @@ function _fpStoreSheetHTML(){
       '<span class="settings-row-chev">›</span>'+
     '</div>';
   if(st.testKill && P && P.testKill){
-    var tq=st.testQuit, armed=!!st.testQuitArmed;
+    var tq=st.testQuit;
     out+='<div class="settings-row" onclick="_fpStoreTestQuit()">'+
-      '<div class="settings-row-body"><div class="settings-row-title">Test: quit after next save</div><div class="settings-row-sub">'+
-        (armed ? 'Armed \u00b7 the app quits right after your next saved change (for 10 minutes) \u00b7 tap to cancel'
-               : 'TestFlight only \u00b7 the app quits right after your next saved change; open it again and come back here')+'</div></div>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Test: quit after next save</div><div class="settings-row-sub">'+_fpTestQuitSub(st)+'</div></div>'+
       '<span class="settings-row-chev">›</span>'+
     '</div>'+
     (tq ? '<div style="padding:8px 20px 4px;font-size:12px;color:var(--muted);line-height:1.5;">'+_esc(_fpTestQuitLine(tq))+'</div>' : '');
   }
   return out;
 }
-function _fpTestQuitLine(tq){
+// at: where Put back stands from the line, above it in the sheet and below it on the native page.
+function _fpTestQuitLine(tq, at){
   var a=tq.after, res;
   if(!a) res='waiting for the next start';
   else if(a.rule===0 || a.rule===5) res='this iPhone had kept the save (in step)';
-  else if(a.rule===6) res=((a.wouldRepair||[]).indexOf(tq.key)>=0 ? 'this iPhone had lost the save; the copy kept it' : 'this iPhone had lost '+_plural((a.wouldRepair||[]).length, 'change')+'; the copy kept them')+' (Put back above)';
+  else if(a.rule===6) res=((a.wouldRepair||[]).indexOf(tq.key)>=0 ? 'this iPhone had lost the save; the copy kept it' : 'this iPhone had lost '+_plural((a.wouldRepair||[]).length, 'change')+'; the copy kept them')+' (Put back '+(at||'above')+')';
   else if(a.rule===-1) res='the copy was off ('+_fpStoreWhy(String(a.label||'').replace(/^off: /, ''))+')';
   else res='the copy found: '+String(a.label||'');
   return 'Last test '+_fpStoreWhen(tq.firedAt)+': quit after saving '+_fpKeyName(tq.key)+' \u00b7 on reopening, '+res+'.';
@@ -25183,7 +25407,7 @@ function openStorageSheet(){
       '<div class="kt-sheet-title" id="fpStoreTitle" tabindex="-1">'+(b61 ? 'Native copy' : 'Storage')+'</div>'+
       '<button class="kt-sheet-x" onclick="closeStorageSheet()" aria-label="Close">✕</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">A native copy of your data, kept on this iPhone beside the app\u2019s own storage. It follows every save, is sent nowhere and never changes your data by itself.</div>'+
+    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">'+_FP_COPY_ABOUT+'</div>'+
     '<div id="fpStoreBody">'+_fpStore.html+'</div>'+
   '</div>';
   document.body.appendChild(overlay);
@@ -25198,58 +25422,65 @@ function closeStorageSheet(){ var el=document.getElementById('fpStoreOverlay'); 
 function _fpStoreLoadRows(){
   var P=_fpStorePlug(); if(!P || !P.conflicts) return;
   // 200: the bookkeeping left out of the list must not crowd an older kept value out of its first 40.
-  try{ Promise.resolve(P.conflicts({limit:200})).then(function(r){ _fpStore.rows=(r && Array.isArray(r.rows)) ? r.rows : []; _fpStorePaint(); }, function(){ _fpStore.rows=[]; _fpStorePaint(); }); }catch(e){}
+  try{ return Promise.resolve(P.conflicts({limit:200})).then(function(r){ _fpStore.rows=(r && Array.isArray(r.rows)) ? r.rows : []; _fpStorePaint(); }, function(){ _fpStore.rows=[]; _fpStorePaint(); }); }catch(e){}
 }
+// The status read anew, for a promise that ends with it: after a change, never one asked for before it.
+function _fpStoreReread(){
+  return new Promise(function(r){ if(_fpStore.busy) _fpStoreRefresh(true, function(){ _fpStoreRefresh(true, r); }); else _fpStoreRefresh(true, r); });
+}
+// Each of these answers a promise that ends once the copy has answered (and its status is read), or nothing.
 function toggleNativeCopy(){
   var P=_fpStorePlug(); if(!P || !P.setSwitch) return;
   var next=!(_fpStore.st && _fpStore.st.deviceSwitchOn!==false);
   var go=function(){
-    try{ Promise.resolve(P.setSwitch({on:next})).then(function(){
+    // taken: the switch shows it at once, whether or not the status after it ever comes
+    try{ return Promise.resolve(P.setSwitch({on:next})).then(function(){
+      if(_fpStore.st){ _fpStore.st.deviceSwitchOn=next; _fpStorePaint(); }
       showToast(next ? 'Native copy on from the next start' : 'Native copy off from the next start');
-      _fpStoreRefresh(true);
+      return _fpStoreReread();
     }, function(e){ showToast('Couldn\u2019t change it \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
   };
-  if(next){ go(); return; }
+  if(next) return go();
   _ktConfirm({title:'Turn the native copy off?', body:'From the next start the app runs on its own storage alone, as it did before. Nothing is deleted; turn it back on any time.', confirmLabel:'Turn off', onConfirm:go});
 }
 function _fpStoreRetry(){
   var P=_fpStorePlug(); if(!P || !P.setSwitch) return;
-  try{ Promise.resolve(P.setSwitch({on:true})).then(function(){ showToast('The native copy is back from the next launch'); _fpStoreRefresh(true); }, function(){}); }catch(e){}
+  try{ return Promise.resolve(P.setSwitch({on:true})).then(function(){ showToast('The native copy is back from the next launch'); return _fpStoreReread(); }, function(){}); }catch(e){}
 }
 function _fpStoreExport(){
   var P=_fpStorePlug(); if(!P || !P.exportCopy) return;
-  try{ Promise.resolve(P.exportCopy()).then(function(r){ if(r && r.shared) showToast('Native copy exported \u00b7 '+_plural(r.keys||0, 'item')); },
+  try{ return Promise.resolve(P.exportCopy()).then(function(r){ if(r && r.shared) showToast('Native copy exported \u00b7 '+_plural(r.keys||0, 'item')); },
     function(e){ showToast('Export failed \u2014 '+((e&&e.message)||'the native copy is off'), 'err'); }); }catch(e){}
 }
 function _fpStoreTestQuit(){
   var P=_fpStorePlug(); if(!P || !P.testKill) return;
   if(_fpStore.st && _fpStore.st.testQuitArmed){
-    try{ Promise.resolve(P.testKill({arm:false})).then(function(){ showToast('Test cancelled'); _fpStoreRefresh(true); }, function(){}); }catch(e){}
+    try{ return Promise.resolve(P.testKill({arm:false})).then(function(){ showToast('Test cancelled'); return _fpStoreReread(); }, function(){}); }catch(e){}
     return;
   }
   // The quit lands inside WebKit's lost-write window and build 60 repairs nothing by itself: the save can stay missing
   // until it is put back, and a Resume or a new log first would rewrite what Put back brings back.
-  _ktConfirm({title:'Quit after the next save?', body:'The app quits the moment your next change is saved: a set, a workout, a run, a weigh-in. This iPhone may lose that save, so when you open the app again, come straight back here before you resume or log anything: Storage says whether it kept the save, and puts it back if not.',
+  _ktConfirm({title:'Quit after the next save?', body:'The app quits the moment your next change is saved: a set, a workout, a run, a weigh-in. This iPhone may lose that save, so when you open the app again, come straight back here before you resume or log anything: this page says whether the save was kept, and puts it back if not.',
     confirmLabel:'Arm the test', confirmStyle:'var(--accent)', onConfirm:function(){
-      try{ Promise.resolve(P.testKill({arm:true, keys:FP_QUIT_KEYS.slice()})).then(function(r){
+      try{ return Promise.resolve(P.testKill({arm:true, keys:FP_QUIT_KEYS.slice()})).then(function(r){
         if(r && r.armed) showToast('Armed \u00b7 the app quits after your next save'); else showToast('Couldn\u2019t arm it \u2014 the native copy is off', 'err');
-        _fpStoreRefresh(true);
+        return _fpStoreReread();
       }, function(e){ showToast('Couldn\u2019t arm it \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
     }});
 }
 function _fpStorePutBack(el){
   var id=Math.floor(Number(el && el.dataset ? el.dataset.id : el)); if(!(id>0)) return;
   var row=(_fpStore.rows||[]).filter(function(r){ return Math.floor(Number(r.id))===id; })[0];
-  _fpStorePutBackGo({conflicts:[id]}, row ? _fpKeyName(row.key) : 'it');
+  return _fpStorePutBackGo({conflicts:[id]}, row ? _fpKeyName(row.key) : 'it');
 }
-function _fpStorePutBackWipe(){ _fpStorePutBackGo({wipe:true}, 'everything the copy kept'); }
+function _fpStorePutBackWipe(){ return _fpStorePutBackGo({wipe:true}, 'everything the copy kept'); }
 // One start's loss (store.losses): every id it gave up, in one Put back.
 function _fpStorePutBackLoss(el){
   var boot=Math.floor(Number(el && el.dataset ? el.dataset.boot : el));
   var g=_fpLosses(_fpStore.st && _fpStore.st.store).list.filter(function(x){ return Math.floor(Number(x.boot))===boot; })[0];
   var ids=g ? g.ids.map(function(i){ return Math.floor(Number(i)); }).filter(function(i){ return i>0; }) : [];
   if(!ids.length) return;
-  _fpStorePutBackGo({conflicts:ids}, g.why==='wiped' ? 'everything the wipe took' : 'everything this start lost');
+  return _fpStorePutBackGo({conflicts:ids}, g.why==='wiped' ? 'everything the wipe took' : 'everything this start lost');
 }
 function _fpPutBackNone(items){
   var o=(items && items[0] && items[0].outcome) || '';
@@ -25296,21 +25527,40 @@ function _fpRecordName(x, key){
 // stages it and the shell reloads the page, so the facade writes it into WebKit before the page's first script.
 function _fpStorePutBackGo(what, label){
   var P=_fpStorePlug(); if(!P || !P.putBack) return;
-  try{ Promise.resolve(P.putBack(Object.assign({}, what, {preview:true}))).then(function(plan){
+  try{ return Promise.resolve(P.putBack(Object.assign({}, what, {preview:true}))).then(_setKeep(function(plan){
     var items=(plan && plan.items) || [], back=items.filter(function(it){ return it && it.outcome==='put back'; });
     if(!back.length){ showToast(_fpPutBackNone(items)); return; }
     var ask=_fpPutBackAsk(back, label);
     _ktConfirm({title:ask.title, body:ask.body, confirmLabel:ask.ok, confirmStyle:'var(--accent)', onConfirm:function(){
-        try{ Promise.resolve(P.putBack(what)).then(function(r){
+        try{ return Promise.resolve(P.putBack(what)).then(function(r){
           if(r && r.staged){ closeStorageSheet(); showToast((ask.ok==='Remove' ? 'Removing it' : 'Putting it back')+' \u2014 the app reloads'); }
           else showToast(_fpPutBackNone(r && r.items));
         }, function(e){ showToast('Couldn\u2019t put it back \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
       }});
-  }, function(e){ showToast('Couldn\u2019t read the copy \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
+  }), function(e){ showToast('Couldn\u2019t read the copy \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
 }
 
 // ── Apple Health sheet (Settings → Data → Apple Health) ──────────────────────
+// What its sheet and its native page show: connected (a first import was made: the switches that need one), each switch as
+// stored, today's score, whether anything was imported.
+function _healthState(){
+  var is=function(k){ return localStorage.getItem(k)==='1'; }, r=is('kt_readiness_on') ? lsGet('kt_readiness') : null;
+  return {connected:!!localStorage.getItem('kt_hk_last_sync'), auto:is('kt_autolog_runs'), readiness:is('kt_readiness_on'), background:is('kt_bg_sync'), write:is('kt_health_write'),
+    today:r && r.date===todayISO() ? 'Today: '+r.score+' \u00b7 '+r.zone : '', imported:(lsGet('kt_hk_imported')||[]).length>0};
+}
+// What each switch says, on and off, on the sheet and on the native page: what it does, and where a score goes.
+function _healthSays(h){
+  var key=!!getApiKey();
+  return {
+    auto:['New Watch workouts log when you open Fitness Programmer', 'confirm each workout with a tap'],
+    readiness:[h.today ? h.today+(key ? ' \u00b7 sent to the Coach' : '') : 'Sleep, HRV & resting HR each morning \u00b7 '+(key ? 'sent to the Coach' : 'kept on this phone'),
+      'a daily score from your sleep, HRV & resting HR'+(key ? ', sent to the Coach' : '')],
+    background:['iOS wakes the app for new workouts; they are ready when you open it', 'new workouts are looked for only while the app is open'],
+    write:['Lifts you finish on this phone appear in Health as workouts', 'lifts you finish on this phone stay out of Health']
+  };
+}
 function _buildHealthRows(){
+  var h=_healthState(), says=_healthSays(h);
   return '<div class="settings-row" onclick="importFromHealth()" style="border-top:none;">'+
     '<div class="settings-row-ic" style="background:#2a0d14;">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
@@ -25320,35 +25570,35 @@ function _buildHealthRows(){
     '<div class="settings-row-body"><div class="settings-row-title">Import from Apple Health</div><div class="settings-row-sub">Pull workouts from your watch — runs, rides, sports</div></div>'+
     '<span class="settings-row-chev">›</span>'+
   '</div>'+
-  (localStorage.getItem('kt_hk_last_sync')?
+  (h.connected?
     '<div class="settings-row" onclick="toggleAutoLogRuns()">'+
       '<div class="settings-row-ic" style="background:#132a1a;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
           '<polyline points="20 6 9 17 4 12"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Auto-log Watch workouts</div><div class="settings-row-sub">'+(localStorage.getItem('kt_autolog_runs')==='1'?'New Watch workouts log when you open Fitness Programmer':'Off — confirm each workout with a tap')+'</div></div>'+
-      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_autolog_runs')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_autolog_runs')==='1'?'On':'Off')+'</span>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Auto-log Watch workouts</div><div class="settings-row-sub">'+(h.auto?says.auto[0]:'Off — '+says.auto[1])+'</div></div>'+
+      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.auto?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.auto?'On':'Off')+'</span>'+
     '</div>' : '')+
-  (localStorage.getItem('kt_hk_last_sync')?
+  (h.connected?
     '<div class="settings-row" onclick="toggleReadiness()">'+
       '<div class="settings-row-ic" style="background:#0d2a26;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
           '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Readiness score</div><div class="settings-row-sub">'+(localStorage.getItem('kt_readiness_on')==='1'?((lsGet('kt_readiness')&&lsGet('kt_readiness').date===todayISO())?'Today: '+lsGet('kt_readiness').score+' · '+lsGet('kt_readiness').zone+(getApiKey() ? ' · sent to the Coach' : ''):'Sleep, HRV & resting HR each morning \u00b7 '+(getApiKey() ? 'sent to the Coach' : 'kept on this phone')):'Off — a daily score from your sleep, HRV & resting HR'+(getApiKey() ? ', sent to the Coach' : ''))+'</div></div>'+
-      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_readiness_on')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_readiness_on')==='1'?'On':'Off')+'</span>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Readiness score</div><div class="settings-row-sub">'+(h.readiness?says.readiness[0]:'Off — '+says.readiness[1])+'</div></div>'+
+      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.readiness?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.readiness?'On':'Off')+'</span>'+
     '</div>' : '')+
-  (localStorage.getItem('kt_hk_last_sync')?
+  (h.connected?
     '<div class="settings-row" onclick="toggleBgSync()">'+
       '<div class="settings-row-ic" style="background:#1a132a;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
           '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>'+
         '</svg>'+
       '</div>'+
-      '<div class="settings-row-body"><div class="settings-row-title">Background Watch sync</div><div class="settings-row-sub">'+(localStorage.getItem('kt_bg_sync')==='1'?'iOS wakes the app for new workouts; they are ready when you open it':'Off — new workouts are looked for only while the app is open')+'</div></div>'+
-      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_bg_sync')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_bg_sync')==='1'?'On':'Off')+'</span>'+
+      '<div class="settings-row-body"><div class="settings-row-title">Background Watch sync</div><div class="settings-row-sub">'+(h.background?says.background[0]:'Off — '+says.background[1])+'</div></div>'+
+      '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.background?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.background?'On':'Off')+'</span>'+
     '</div>' : '')+
   '<div class="settings-row" onclick="toggleHealthWrite()">'+
     '<div class="settings-row-ic" style="background:#2a0d14;">'+
@@ -25356,10 +25606,10 @@ function _buildHealthRows(){
         '<path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="9" y1="12" x2="15" y2="12"/>'+
       '</svg>'+
     '</div>'+
-    '<div class="settings-row-body"><div class="settings-row-title">Save lifts to Apple Health</div><div class="settings-row-sub">'+(localStorage.getItem('kt_health_write')==='1'?'Lifts you finish on this phone appear in Health as workouts':'Off — lifts you finish on this phone stay out of Health')+'</div></div>'+
-    '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(localStorage.getItem('kt_health_write')==='1'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(localStorage.getItem('kt_health_write')==='1'?'On':'Off')+'</span>'+
+    '<div class="settings-row-body"><div class="settings-row-title">Save lifts to Apple Health</div><div class="settings-row-sub">'+(h.write?says.write[0]:'Off — '+says.write[1])+'</div></div>'+
+    '<span style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(h.write?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+(h.write?'On':'Off')+'</span>'+
   '</div>'+
-  ((lsGet('kt_hk_imported')||[]).length?
+  (h.imported?
     '<div class="settings-row" onclick="resetHealthImport()">'+
       '<div class="settings-row-ic" style="background:var(--card2);">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
@@ -28145,8 +28395,8 @@ function closeNativeChatSheet(){ var el=document.getElementById('fpChatOverlay')
 // again" resets both pieces the row covers (_fpCoachRetry).
 function _fpChatRetry(){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
-  if(_fpBinary('coachHome')){ _fpCoachRetry(P); return; }
-  try{ Promise.resolve(P.reset({screen:'coach'})).then(function(st){
+  if(_fpBinary('coachHome')) return _fpCoachRetry(P);
+  try{ return Promise.resolve(P.reset({screen:'coach'})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
     showToast('The native chat is back from the next launch');
     _fpChatPaint();
@@ -28234,16 +28484,19 @@ function _fpSwitchPill(on){
 // The Native Coach sheet under a 61 binary: its state, the switch (#fp-chat-switch, kt_native_off: both ways at once),
 // "Try the native Coach again" (#fp-chat-retry) while either piece holds a verdict, a trip or a decline, "Check the
 // switches now" where the Native tab bar row shows, and the shell-wide counters.
+function _fpCoachCanReset(){
+  var st=_fpChat.st, x=(st && st.screens) || {};
+  return !_fpDeviceOff() && !!((x.coachHome && x.coachHome.canReset) || (x.coach && x.coach.canReset));
+}
 function _fpCoachSheetHTML(){
-  var st=_fpChat.st, s=_fpChatState(), x=(st && st.screens) || {}, off=_fpDeviceOff();
-  var retry=!off && ((x.coachHome && x.coachHome.canReset) || (x.coach && x.coach.canReset));
+  var s=_fpChatState(), off=_fpDeviceOff();
   var out=_fpStateCard('NATIVE COACH', 'fpChatHead', s)+'<div style="height:10px;"></div>'+
     '<div class="settings-row" id="fp-chat-switch" onclick="toggleNativeChat()">'+
       '<div class="settings-row-body"><div class="settings-row-title">Native Coach</div><div class="settings-row-sub">'+
         (off ? 'Off on this iPhone \u00b7 the app shows its web Coach' : 'Uses the iPhone\u2019s own Coach screens whenever it can')+'</div></div>'+
       _fpSwitchPill(!off)+
     '</div>'+
-    (retry ?
+    (_fpCoachCanReset() ?
     '<div class="settings-row" id="fp-chat-retry" onclick="_fpChatRetry()">'+
       '<div class="settings-row-body"><div class="settings-row-title">Try the native Coach again</div><div class="settings-row-sub">Back from the next launch</div></div>'+
       '<span class="settings-row-chev">\u203a</span>'+
@@ -28271,7 +28524,7 @@ function _fpStreamState(){
   if(x.on!==true && x.why==='os') return {line:'Off: needs iOS 18 or later', on:false, reset:false};
   if(!FP_STREAM) return off('Off: this version of the page doesn\u2019t use it');
   if(_fpStream.latch) return off('Off for now: replies come in one piece');
-  if(_fpChatState().pill!=='On') return off('Off: the native Coach is off');
+  if(_fpChatState().pill!=='On'){ var c=off('Off: the native Coach is off'); c.coach=true; return c; }
   if(x.on!==true) return off(x.why==='policy' ? 'Off by the policy file' : x.why==='crashes' ? 'Off: the app closed while a reply was typing out' : 'Off');
   if(!_fpStreamOn()) return off('Back from the next launch');
   return {line:'On \u00b7 replies type out as the coach writes them', on:true, reset:false};
@@ -28293,27 +28546,32 @@ function _fpStreamRowsHTML(){
 }
 function _fpStreamRetry(){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
-  try{ Promise.resolve(P.reset({screen:'stream'})).then(function(st){
+  try{ return Promise.resolve(P.reset({screen:'stream'})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
     showToast('Typing replies are back from the next launch');
     _fpChatPaint();
   }, function(e){ showToast('Couldn\u2019t turn it back on \u2014 '+((e&&e.message)||'try again'), 'err'); }); }catch(e){}
 }
-// The shell's counters (contract 10.5), shell-wide, in both 61 sheets: each "stays 0" but the trips and the markers.
+// The shell's counters (contract 10.5), shell-wide, in both 61 sheets and their native pages, each [name, words, figures,
+// note]: each "stays 0" but the trips and the markers.
 // leftAny (delta 17.1) counts the web view's moves out of its window in any app state, so it sees what leftWindow
 // (active only) cannot: warm deep links, shares and background launches; a status without it reads 0.
+function _fpSafetyRows(st){
+  var cn=(st && st.counters) || {}, trips=cn.trips||{}, marks=cn.markers||{};
+  return [
+    ['window', 'Left its window while open', cn.leftWindow||{}, 'Stays 0: native screens and tab changes never take the app out of its window'],
+    ['any', 'Left its window in any state', cn.leftAny||{}, 'Stays 0: not in the background either, nor for a link or a share'],
+    ['hidden', 'Hidden while in use', cn.hidden||{}, 'Stays 0: the app keeps showing under native screens and tab changes'],
+    ['strays', 'Tab changes outside the funnel', cn.strays||{}, 'Stays 0: every tab change goes one way'],
+    ['trips', 'Breaker trips', trips, trips.last ? 'Last: '+_fpStoreWhen(trips.last) : 'No hello in time, or calls failing in a row, pauses a native piece for that version'],
+    ['marks', 'Crash markers', marks, marks.last ? 'Last: '+_fpStoreWhen(marks.last) : 'The app closing during a native screen or a tab change turns that piece off for that version',
+      Array.isArray(st.verdicts) && st.verdicts.length ? _plural(st.verdicts.length, 'verdict')+' held' : '']];
+}
+var _FP_COUNTERS_WAIT='Reading the counters\u2026';
 function _fpSafetyHTML(){
-  var st=_fpChat.st, cn=(st && st.counters) || {}, out=_fpStoreEyebrow('SAFETY');
-  if(!st) return out+'<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);">Reading the counters\u2026</div>';
-  var trips=cn.trips||{}, marks=cn.markers||{};
-  out+=_fpStoreStat('Left its window while open', _fpChatCount(cn.leftWindow), 'Stays 0: native screens and tab changes never take the app out of its window');
-  out+=_fpStoreStat('Left its window in any state', _fpChatCount(cn.leftAny), 'Stays 0: not in the background either, nor for a link or a share');
-  out+=_fpStoreStat('Hidden while in use', _fpChatCount(cn.hidden), 'Stays 0: the app keeps showing under native screens and tab changes');
-  out+=_fpStoreStat('Tab changes outside the funnel', _fpChatCount(cn.strays), 'Stays 0: every tab change goes one way');
-  out+=_fpStoreStat('Breaker trips', _fpChatCount(trips), trips.last ? 'Last: '+_fpStoreWhen(trips.last) : 'No hello in time, or calls failing in a row, pauses a native piece for that version');
-  out+=_fpStoreStat('Crash markers', _fpChatCount(marks)+(Array.isArray(st.verdicts) && st.verdicts.length ? ' \u00b7 '+_plural(st.verdicts.length, 'verdict')+' held' : ''),
-    marks.last ? 'Last: '+_fpStoreWhen(marks.last) : 'The app closing during a native screen or a tab change turns that piece off for that version');
-  return out;
+  var st=_fpChat.st, out=_fpStoreEyebrow('SAFETY');
+  if(!st) return out+'<div style="padding:10px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);">'+_FP_COUNTERS_WAIT+'</div>';
+  return out+_fpSafetyRows(st).map(function(r){ return _fpStoreStat(r[1], _fpChatCount(r[2])+(r[4] ? ' \u00b7 '+r[4] : ''), r[3]); }).join('');
 }
 // "Try the native Coach again": reset coachHome, then coach (contract 3.10), one after the other; the second answer is
 // the status the rows read.
@@ -28324,7 +28582,7 @@ function _fpCoachRetry(P){
     try{ return Promise.resolve(P.reset({screen:s})).then(take, function(e){ if(!fail) fail=e || new Error('try again'); }); }
     catch(e){ if(!fail) fail=e; return Promise.resolve(); }
   };
-  one('coachHome').then(function(){ return one('coach'); }).then(function(){
+  return one('coachHome').then(function(){ return one('coach'); }).then(function(){
     if(fail) showToast('Couldn\u2019t turn it back on \u2014 '+((fail && fail.message) || 'try again'), 'err');
     else showToast('The native Coach is back from the next launch');
     _fpChatPaint();
@@ -28359,6 +28617,8 @@ function _fpTabsState(){
   if(!st) return {line:'Checking the tab bar\u2026', pill:'Off', note:''};
   return {line:'Not available now \u00b7 the app shows its own tab bar', pill:'Off', note:''};
 }
+// The switch as the shell last said it: off only when it said so.
+function _fpTabsOff(){ var st=_fpChat.st; return !!(st && st.switches && st.switches.tabs===false); }
 function _fpTabsPill(p){
   return '<span id="fp-tabs-pill" style="flex-shrink:0;padding:7px 14px;border-radius:12px;font-size:12px;font-weight:700;'+(p==='On'?'background:var(--accent);color:var(--on-accent);':'background:var(--card2);color:var(--lite);border:1px solid var(--border);')+'">'+_esc(p)+'</span>';
 }
@@ -28390,7 +28650,7 @@ function _fpTabsPaint(){
 // The sheet: its state, the switch (#fp-tabs-switch) and Try again (#fp-tabs-retry, while a verdict, a trip or a
 // decline holds), neither on iOS 17 or 18; "Check the switches now"; the shell-wide counters.
 function _fpTabsSheetHTML(){
-  var st=_fpChat.st, s=_fpTabsState(), t=(st && st.screens && st.screens.tabs) || null, on=!(st && st.switches && st.switches.tabs===false);
+  var st=_fpChat.st, s=_fpTabsState(), t=(st && st.screens && st.screens.tabs) || null, on=!_fpTabsOff();
   var out=_fpStateCard('NATIVE TAB BAR', 'fpTabsHead', s);
   if(!s.os) out+='<div style="height:10px;"></div>'+
     '<div class="settings-row" id="fp-tabs-switch" onclick="toggleNativeTabs()">'+
@@ -28405,6 +28665,7 @@ function _fpTabsSheetHTML(){
     '</div>' : '');
   return out+_fpPolicyRowHTML()+_fpSafetyHTML();
 }
+var _FP_TABS_ABOUT='The iPhone\u2019s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.';
 // The sheet's bottom padding is .kt-sheet's own (max(env(), 16px) + 8px, as the chat's sheet writes inline), which the
 // NATIVE TAB BAR block replaces in tabs mode: the inline style takes only the top and the sides.
 function openNativeTabsSheet(){
@@ -28419,7 +28680,7 @@ function openNativeTabsSheet(){
       '<div class="kt-sheet-title" id="fpTabsTitle" tabindex="-1">Native tab bar</div>'+
       '<button class="kt-sheet-x" onclick="closeNativeTabsSheet()" aria-label="Close">✕</button>'+
     '</div>'+
-    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">The iPhone\u2019s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off.</div>'+
+    '<div style="font-size:12px;color:var(--muted);padding:0 20px 12px;line-height:1.5;">'+_FP_TABS_ABOUT+'</div>'+
     '<div id="fpTabsBody">'+_fpChat.thtml+'</div>'+
   '</div>';
   document.body.appendChild(overlay);
@@ -28432,27 +28693,30 @@ function openNativeTabsSheet(){
 function closeNativeTabsSheet(){ var el=document.getElementById('fpTabsOverlay'); if(el) el.remove(); }
 // The switch: setSwitch {screen:'tabs', on} from the state the status gives (read first when there is none yet); one
 // call at a time. Its answer is the status after: off has the shell fall back now (the page then leaves tabs mode on
-// the shell's screens.off), on reads "Back from the next launch".
-function toggleNativeTabs(){
+// the shell's screens.off), on reads "Back from the next launch". to: the side wanted (native Settings; none: the other
+// one). Answers a promise that ends with the call, as the other calls of these sheets do.
+function toggleNativeTabs(to){
   var P=_fpPlugin(); if(!P || typeof P.setSwitch!=='function' || _fpChat.sw) return;
   var st=_fpChat.st;
-  if(!st){ _fpChatRefresh(true, function(s){ if(s) toggleNativeTabs(); }); return; }
+  if(!st) return new Promise(function(r){ _fpChatRefresh(true, function(s){ r(s ? toggleNativeTabs(to) : null); }); });
   if(st.screens && st.screens.tabs && st.screens.tabs.off==='os') return;
-  var next=!!(st.switches && st.switches.tabs===false);
+  var next=_fpTabsOff(); if(typeof to==='boolean' && to!==next) return;
   _fpChat.sw=true;
-  var done=function(){ _fpChat.sw=false; };
-  try{ Promise.resolve(P.setSwitch({screen:'tabs', on:next})).then(function(s){
-    done();
+  return _fpCall(function(){ return P.setSwitch({screen:'tabs', on:next}); }, function(s, late){
     if(s && typeof s==='object' && s.screens){ _fpChat.st=s; _fpChat.at=Date.now(); }
     _fpChat.on=next;
-    showToast(next ? 'Native tab bar on from the next launch' : 'Native tab bar off');
+    if(late) _fpChatPaint();
+  }, function(failed, e){
+    _fpChat.sw=false;
+    if(failed) showToast('Couldn\u2019t change it \u2014 '+((e && e.message) || 'try again'), 'err');
+    else showToast(next ? 'Native tab bar on from the next launch' : 'Native tab bar off');
     _fpChatPaint();
-  }, function(e){ done(); showToast('Couldn\u2019t change it \u2014 '+((e && e.message) || 'try again'), 'err'); }); }catch(e){ done(); }
+  });
 }
 // "Try the native tab bar again": the shell clears the bar's verdict, trip or decline (reset), for the next launch.
 function _fpTabsRetry(){
   var P=_fpPlugin(); if(!P || typeof P.reset!=='function') return;
-  try{ Promise.resolve(P.reset({screen:'tabs'})).then(function(st){
+  try{ return Promise.resolve(P.reset({screen:'tabs'})).then(function(st){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
     showToast('The native tab bar is back from the next launch');
     _fpChatPaint();
@@ -28566,14 +28830,13 @@ function _fpSetRetry(){
 // "Check the switches now" (#fp-policy-check, D43): status {refresh: true} has the shell fetch the policy file now (at
 // most once a minute; it answers once the fetch has ended, or after 10 s), so a flip is picked up at once instead of
 // at the fetch's next turn (15 minutes). Its line says when the switches were last checked (status.policy).
+function _fpPolicySub(){
+  var st=_fpChat.st, p=(st && st.policy) || null;
+  return _fpChat.chk ? 'Checking\u2026' : !st ? 'Reading the switches\u2026' : p && p.at>0 ? 'Checked '+_fpAgo(p.at)+_fpPolicyWord(p.result) : 'Not checked yet';
+}
 function _fpPolicyRowHTML(){
-  var st=_fpChat.st, p=(st && st.policy) || null, sub;
-  if(_fpChat.chk) sub='Checking\u2026';
-  else if(!st) sub='Reading the switches\u2026';
-  else if(p && p.at>0) sub='Checked '+_fpAgo(p.at)+_fpPolicyWord(p.result);
-  else sub='Not checked yet';
   return '<div class="settings-row" id="fp-policy-check" onclick="_fpPolicyCheck()">'+
-    '<div class="settings-row-body"><div class="settings-row-title">Check the switches now</div><div class="settings-row-sub">'+_esc(sub)+'</div></div>'+
+    '<div class="settings-row-body"><div class="settings-row-title">Check the switches now</div><div class="settings-row-sub">'+_esc(_fpPolicySub())+'</div></div>'+
     '<span class="settings-row-chev">\u203a</span>'+
   '</div>';
 }
@@ -28594,16 +28857,29 @@ function _fpAgo(ms){
   if(d<3600000) return Math.floor(d/60000)+' min ago';
   return _fpStoreWhen(ms);
 }
+// A call to the shell whose answer may never come. got(answer, late) takes the answer in whenever it comes; end(failed,
+// error) is called once: with the answer, with its failure, or as a failure after 60 s on screen. An answer after that is
+// late: no word is said, and nothing is ended (another call may be out by then). Answers a promise that ends with end.
+var _FP_CALL_MS=60000;
+function _fpCall(ask, got, end){
+  return new Promise(function(res){
+    var over=false;
+    var fin=function(failed, e){ if(over) return; over=true; end(failed, e); res(); };
+    try{ Promise.resolve(ask()).then(function(v){ got(v, over); fin(false); }, function(e){ fin(true, e); }); }catch(e){ fin(true, e); }
+    _fpSeenFor(_FP_CALL_MS, function(){ return !over; }).then(function(){ fin(true); });
+  });
+}
 function _fpPolicyCheck(){
   var P=_fpPlugin(); if(!P || typeof P.status!=='function' || _fpChat.chk) return;
   _fpChat.chk=true; _fpChatPaint();
-  var done=function(st, failed){
-    _fpChat.chk=false;
+  return _fpCall(function(){ return P.status({refresh:true}); }, function(st, late){
     if(st && typeof st==='object' && st.screens){ _fpChat.st=st; _fpChat.at=Date.now(); }
+    if(late) _fpChatPaint();
+  }, function(failed){
+    _fpChat.chk=false;
     if(failed) showToast('Couldn\u2019t check the switches \u2014 try again', 'err');
     _fpChatPaint();
-  };
-  try{ Promise.resolve(P.status({refresh:true})).then(function(st){ done(st, false); }, function(){ done(null, true); }); }catch(e){ done(null, true); }
+  });
 }
 // 7-day plan summary — widget + reminders share this.
 // kind: what the day is ('lift' | 'run' | 'sport' | 'rest'), so the widget can tell an empty lift

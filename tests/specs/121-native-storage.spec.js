@@ -220,6 +220,24 @@ serial('the Storage sheet: counts from the status, Put back after a preview, the
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 
+  // The switch turned while an earlier status is still out: that one was asked for before the change, so another is.
+  app = await boot({ native: true, shell: 'none', init: init({ status: inStep(), flag: FLAG }) });
+  try {
+    await ev(app, () => { switchTab('settings'); openStorageSheet(); });
+    await app.page.waitForFunction(() => _fpStore.st && !_fpStore.busy && _fpStore.rows, null, { timeout: 3000 });
+    const out = await ev(app, async () => {
+      const w = (ms) => new Promise((r) => setTimeout(r, ms)), P = Capacitor.Plugins.TrovoStore, was = P.status, before = JSON.parse(JSON.stringify(__ts.status));
+      const sw = () => [...document.querySelectorAll('#fpStoreBody .settings-row')].find((r) => /^Native copy/.test(r.querySelector('.settings-row-title').textContent)).getAttribute('aria-checked');
+      let give = null; P.status = () => { __ts.calls.push(['status']); return new Promise((r) => { give = () => r(before); }); };
+      _fpStoreRefresh(true); P.status = was; __ts.calls.length = 0;
+      toggleNativeCopy(); await w(20); document.querySelector('.kt-close-sheet [id$="ok"]').click(); await w(60);
+      const held = [__ts.calls.map((c) => c[0]).join(), sw()]; give(); await w(60);
+      return { held, after: [__ts.calls.map((c) => c[0]).join(), sw()] };
+    });
+    assert(JSON.stringify(out) === JSON.stringify({ held: ['setSwitch', 'false'], after: ['setSwitch,status', 'false'] }), 'the switch while a status is out: ' + JSON.stringify(out));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
+  } finally { await app.close(); }
+
   // TestFlight: the shell offers the test (status.testKill and the method).
   const st = inStep(); st.testKill = true;
   st.testQuit = { armedAt: NOW - 120000, firedAt: NOW - 60000, key: 'kt_runner_draft', op: 'w', shell: '60', page: '20261010-3',
@@ -229,7 +247,7 @@ serial('the Storage sheet: counts from the status, Put back after a preview, the
     await ev(app, () => { switchTab('settings'); openStorageSheet(); });
     await app.page.waitForFunction(() => /Test: quit after next save/.test((document.getElementById('fpStoreBody') || {}).textContent || ''), null, { timeout: 3000 });
     const text = await ev(app, () => document.getElementById('fpStoreBody').textContent);
-    assert(/quit after saving Workout in progress · on reopening, this iPhone had lost the save; the copy kept it/.test(text), 'the last test says what the reopening found: ' + text);
+    assert(/quit after saving Workout in progress · on reopening, this iPhone had lost the save; the copy kept it \(Put back above\)\./.test(text), 'the last test says what the reopening found: ' + text);
     await ev(app, () => [...document.querySelectorAll('#fpStoreBody .settings-row')].find((r) => /Test: quit after next save/.test(r.textContent)).click());
     await app.page.waitForFunction(() => !!document.querySelector('.kt-close-sheet'), null, { timeout: 3000 });
     const warn = await ev(app, () => document.querySelector('.kt-close-sheet-sub').textContent);

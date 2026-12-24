@@ -2,6 +2,7 @@
 // states(today) builds them around a day ('YYYY-MM-DD'), so the spec runs on today and the dump on its fixed clock. Each:
 //   seed    localStorage at boot (strings), over tests/seed-dump.json; bare: no kt_* key at all but the seed's own
 //   after   a script run once the page is up, for what a boot drops or rewrites (it draws nothing)
+// The native copy's own figures of this document are fixed too (init): under STORE=shadow the real facade measures its start.
 // Only data: what each state's rows must read is typed out in the spec.
 const fs = require('fs');
 const path = require('path');
@@ -68,6 +69,7 @@ function init(o) {
     ' window.__store = ' + JSON.stringify(inStep(o.now || Date.now())) + ';' +
     ' P.TrovoStore = { status: function () { return window.__store ? Promise.resolve(JSON.parse(JSON.stringify(window.__store))) : new Promise(function () {}); },' +
     '  conflicts: function () { return Promise.resolve({ rows: [] }); }, setSwitch: function (a) { return Promise.resolve({ on: !!a.on }); } };' +
+    ' (window.__ktStoreState || (window.__ktStoreState = { fallbacks: 0 })).bootMs = 2;' +
     '}' + (o.more || '') + '})();';
 }
 // StoreAttach.status(): attached, the last start in step, 24 items in 176 KB.

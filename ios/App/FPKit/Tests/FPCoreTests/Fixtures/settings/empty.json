@@ -301,11 +301,12 @@
     },
     {
      "id": "data.health",
-     "kind": "web",
+     "kind": "nav",
      "title": "Apple Health",
      "sub": "Connect to import Watch workouts",
      "value": "Off",
-     "icon": "heart"
+     "icon": "heart",
+     "page": "health"
     },
     {
      "id": "data.backup",
@@ -380,24 +381,27 @@
     },
     {
      "id": "about.copy",
-     "kind": "web",
+     "kind": "nav",
      "title": "Native copy",
      "sub": "In step · 24 items · 176 KB",
-     "icon": "doc.on.doc"
+     "icon": "doc.on.doc",
+     "page": "copy"
     },
     {
      "id": "about.coach",
-     "kind": "web",
+     "kind": "nav",
      "title": "Native Coach",
      "value": "On",
-     "icon": "bubble.left"
+     "icon": "bubble.left",
+     "page": "nativecoach"
     },
     {
      "id": "about.bar",
-     "kind": "web",
+     "kind": "nav",
      "title": "Native tab bar",
      "value": "On",
-     "icon": "dock.rectangle"
+     "icon": "dock.rectangle",
+     "page": "bar"
     },
     {
      "id": "about.set",
@@ -409,10 +413,11 @@
     },
     {
      "id": "about.errors",
-     "kind": "web",
+     "kind": "nav",
      "title": "Error log",
      "value": "None recorded",
-     "icon": "exclamationmark.triangle"
+     "icon": "exclamationmark.triangle",
+     "page": "errors"
     }
    ]
   },
@@ -690,6 +695,363 @@
        "id": "storage.note",
        "kind": "note",
        "text": "3 KB of about 5 MB on this phone."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "copy",
+   "title": "Native copy",
+   "sections": [
+    {
+     "id": "copy.now",
+     "rows": [
+      {
+       "id": "copy.state",
+       "kind": "info",
+       "title": "In step · 24 items · 176 KB",
+       "sub": "Last start today 9:30 AM: in step"
+      },
+      {
+       "id": "copy.note",
+       "kind": "note",
+       "text": "A native copy of your data, kept on this iPhone beside the app’s own storage. It follows every save, is sent nowhere and never changes your data by itself."
+      }
+     ]
+    },
+    {
+     "id": "copy.main",
+     "rows": [
+      {
+       "id": "copy.switch",
+       "kind": "toggle",
+       "title": "Native copy",
+       "on": true,
+       "sub": "Follows every save · changes nothing by itself"
+      },
+      {
+       "id": "copy.export",
+       "kind": "action",
+       "title": "Export a copy",
+       "sub": "Every item as one file, to save or send · never your API key",
+       "tone": "accent"
+      }
+     ]
+    },
+    {
+     "id": "copy.back",
+     "head": "Put back",
+     "rows": [
+      {
+       "id": "copy.back.line",
+       "kind": "note",
+       "text": "Reading what the copy kept…"
+      }
+     ]
+    },
+    {
+     "id": "copy.found",
+     "head": "Found at starts",
+     "rows": [
+      {
+       "id": "copy.found.older",
+       "kind": "info",
+       "title": "Changes made without the copy",
+       "value": "0 times",
+       "sub": "An older build, or a start with the copy off: taken over, deletions included"
+      },
+      {
+       "id": "copy.found.lost",
+       "kind": "info",
+       "title": "Changes this iPhone lost",
+       "value": "0 times · 0 items",
+       "sub": "Would repair: the copy kept them for Put back"
+      },
+      {
+       "id": "copy.found.unexplained",
+       "kind": "info",
+       "title": "Unexplained differences",
+       "value": "0"
+      }
+     ]
+    },
+    {
+     "id": "copy.saves",
+     "head": "Saves",
+     "rows": [
+      {
+       "id": "copy.saves.fallbacks",
+       "kind": "info",
+       "title": "Fallbacks",
+       "value": "0 this start",
+       "sub": "Saves the copy missed, taken at the next start · native answers: full 0, busy 0, error 0"
+      },
+      {
+       "id": "copy.saves.timings",
+       "kind": "info",
+       "title": "Timings",
+       "value": "save —",
+       "sub": "Average save to the copy · longest — · facade start 2 ms · start check —"
+      }
+     ]
+    },
+    {
+     "id": "copy.safety",
+     "head": "Safety",
+     "rows": [
+      {
+       "id": "copy.safety.trips",
+       "kind": "info",
+       "title": "Breaker trips",
+       "value": "0",
+       "sub": "A start that never finished turns the copy off once"
+      },
+      {
+       "id": "copy.safety.marks",
+       "kind": "info",
+       "title": "Crash markers",
+       "value": "0",
+       "sub": "The app closing during a save pauses the copy for that build"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nativecoach",
+   "title": "Native Coach",
+   "sections": [
+    {
+     "id": "nativecoach.main",
+     "rows": [
+      {
+       "id": "nativecoach.switch",
+       "kind": "toggle",
+       "title": "Native Coach",
+       "on": true
+      },
+      {
+       "id": "nativecoach.note",
+       "kind": "note",
+       "text": "The Coach tab drawn by the iPhone: its home, the connect screen and the chat. The app keeps the conversation either way."
+      }
+     ]
+    },
+    {
+     "id": "nativecoach.more",
+     "rows": [
+      {
+       "id": "nativecoach.typing",
+       "kind": "info",
+       "title": "Typing replies",
+       "value": "On"
+      },
+      {
+       "id": "nativecoach.typing.note",
+       "kind": "note",
+       "text": "Replies type out as the Coach writes them."
+      },
+      {
+       "id": "nativecoach.check",
+       "kind": "action",
+       "title": "Check the switches now",
+       "sub": "Not checked yet",
+       "tone": "accent"
+      }
+     ]
+    },
+    {
+     "id": "nativecoach.safety",
+     "head": "Safety",
+     "rows": [
+      {
+       "id": "nativecoach.safety.window",
+       "kind": "info",
+       "title": "Left its window while open",
+       "value": "0",
+       "sub": "Stays 0: native screens and tab changes never take the app out of its window"
+      },
+      {
+       "id": "nativecoach.safety.any",
+       "kind": "info",
+       "title": "Left its window in any state",
+       "value": "0",
+       "sub": "Stays 0: not in the background either, nor for a link or a share"
+      },
+      {
+       "id": "nativecoach.safety.hidden",
+       "kind": "info",
+       "title": "Hidden while in use",
+       "value": "0",
+       "sub": "Stays 0: the app keeps showing under native screens and tab changes"
+      },
+      {
+       "id": "nativecoach.safety.strays",
+       "kind": "info",
+       "title": "Tab changes outside the funnel",
+       "value": "0",
+       "sub": "Stays 0: every tab change goes one way"
+      },
+      {
+       "id": "nativecoach.safety.trips",
+       "kind": "info",
+       "title": "Breaker trips",
+       "value": "0",
+       "sub": "No hello in time, or calls failing in a row, pauses a native piece for that version"
+      },
+      {
+       "id": "nativecoach.safety.marks",
+       "kind": "info",
+       "title": "Crash markers",
+       "value": "0",
+       "sub": "The app closing during a native screen or a tab change turns that piece off for that version"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bar",
+   "title": "Native tab bar",
+   "sections": [
+    {
+     "id": "bar.main",
+     "rows": [
+      {
+       "id": "bar.switch",
+       "kind": "toggle",
+       "title": "Native tab bar",
+       "on": true
+      },
+      {
+       "id": "bar.note",
+       "kind": "note",
+       "text": "The iPhone’s own tab bar under Log, Progress, Coach and Settings. The app works the same either way: its own tab bar shows whenever the native one is off."
+      },
+      {
+       "id": "bar.check",
+       "kind": "action",
+       "title": "Check the switches now",
+       "sub": "Not checked yet",
+       "tone": "accent"
+      }
+     ]
+    },
+    {
+     "id": "bar.safety",
+     "head": "Safety",
+     "rows": [
+      {
+       "id": "bar.safety.window",
+       "kind": "info",
+       "title": "Left its window while open",
+       "value": "0",
+       "sub": "Stays 0: native screens and tab changes never take the app out of its window"
+      },
+      {
+       "id": "bar.safety.any",
+       "kind": "info",
+       "title": "Left its window in any state",
+       "value": "0",
+       "sub": "Stays 0: not in the background either, nor for a link or a share"
+      },
+      {
+       "id": "bar.safety.hidden",
+       "kind": "info",
+       "title": "Hidden while in use",
+       "value": "0",
+       "sub": "Stays 0: the app keeps showing under native screens and tab changes"
+      },
+      {
+       "id": "bar.safety.strays",
+       "kind": "info",
+       "title": "Tab changes outside the funnel",
+       "value": "0",
+       "sub": "Stays 0: every tab change goes one way"
+      },
+      {
+       "id": "bar.safety.trips",
+       "kind": "info",
+       "title": "Breaker trips",
+       "value": "0",
+       "sub": "No hello in time, or calls failing in a row, pauses a native piece for that version"
+      },
+      {
+       "id": "bar.safety.marks",
+       "kind": "info",
+       "title": "Crash markers",
+       "value": "0",
+       "sub": "The app closing during a native screen or a tab change turns that piece off for that version"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "health",
+   "title": "Apple Health",
+   "sections": [
+    {
+     "id": "health.main",
+     "rows": [
+      {
+       "id": "health.import",
+       "kind": "action",
+       "title": "Import from Apple Health",
+       "sub": "Pull workouts from your watch: runs, rides, sports",
+       "tone": "accent",
+       "icon": "heart"
+      }
+     ]
+    },
+    {
+     "id": "health.switches",
+     "rows": [
+      {
+       "id": "health.write",
+       "kind": "toggle",
+       "title": "Save lifts to Apple Health",
+       "on": false,
+       "sub": "Off, lifts you finish on this phone stay out of Health",
+       "icon": "heart"
+      },
+      {
+       "id": "health.note",
+       "kind": "note",
+       "text": "Read and write access is controlled by iOS. Revoke it any time in Settings › Privacy & Security › Health."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "errors",
+   "title": "Error log",
+   "sections": [
+    {
+     "id": "errors.now",
+     "rows": [
+      {
+       "id": "errors.note",
+       "kind": "note",
+       "text": "Device-local diagnostics — never sent anywhere. Copy and share when reporting a bug."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "history",
+   "title": "Programme history",
+   "sections": [
+    {
+     "id": "history.now",
+     "rows": [
+      {
+       "id": "history.note",
+       "kind": "note",
+       "text": "Previous programmes."
       }
      ]
     }

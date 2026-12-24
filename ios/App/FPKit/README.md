@@ -720,7 +720,9 @@ growth and cap, the column's exact end, and every string the model shows read ba
 
 Build 65's Settings tab. The page says what stands in the list, in which order and with which words; nothing here decides
 a rule of the page's, holds a copy of one or writes the owner's data. A new row of a kind this build draws needs no
-Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) open over the list: a **visit**.
+Swift, and neither does a new page: Apple Health, Programme history, Native copy, Native Coach, Native tab bar and the
+Error log became pages of the list by a page update. The page's own sheets (Routines, the athlete profile, the privacy
+policy...) open over the list: a **visit**.
 
 | File | Holds |
 |---|---|
@@ -742,7 +744,8 @@ Swift. The page's own sheets (Routines, Apple Health, the privacy policy...) ope
   1.5 s have gone by, no other `web` row takes a press (two tapped almost at once opened two sheets, one on the other).
 - *The pages open are the store's* (`path`), and the page is told each change (`settings.page`), and again by the next
   document's `linked()`. A page that leaves the model takes the pages over it along. A `route` is followed once per
-  document and number, without animation.
+  document and number, without animation. The page sends what is long on a page (the logs' lines, the archive, the kept
+  values) only while it is told that page is open, so a page can come up short and grow at the next model.
 - *Leaving and visits:* a tab, the app (gone to the background) or native Settings left saves what was typed and drops a
   half-typed key (`left()`); the app covered for a moment (Control Centre, a call, Face ID for a saved password) saves
   what was typed and leaves the key in its field (`away()`); a visit saves what was typed and puts the keyboard down, and

@@ -517,7 +517,7 @@ def run_settings(sim, rep, opts, room, look, only, results, cells):
         # the bar), and a shot on a loaded Mac took over 1.8 s once (22 Dec 2026)
         return [state(st)] + ([dict(mark(st), hold=4000)] if st in only else [])
     steps = [wait(2500), *shot('settings'), {'op': 'settings.press', 'id': 'about.theme'}, wait(1200), *shot('settingspage'),
-             {'op': 'settings.back'}, wait(1200), {'op': 'settings.press', 'id': 'about.bar'}, wait(1500), state('visit'),
+             {'op': 'settings.back'}, wait(1200), {'op': 'settings.press', 'id': ns.VISIT_ROW}, wait(1500), state('visit'),
              js('close', "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;"), wait(1500),
              *shot('settingsafter')]
     ev = probe(sim, '%s-%s-settings' % (room, look), [steps], ['-devNav', 'settings', '-devTheme', theme],

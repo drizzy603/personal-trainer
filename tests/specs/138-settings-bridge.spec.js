@@ -257,9 +257,9 @@ serial('the scene\'s mark: there while native Settings is up whichever tab shows
     await ev(app, () => __fpShell.fallBack('policy')); await settle(app);
     assert(await mark(app) === null, 'the tab bar gone');
   });
-  // hello answers 700 ms late, and the boot's own question and toast come before it
+  // hello is held until the boot's own question and toast have come (a set delay was over before a busy Mac had looked)
   const late = async (how, then) => {
-    const app = await pageBoot('tabs65', { init: 'if (sessionStorage.getItem("__late")) window.__fpShellHelloDelay = 700;' });
+    const app = await pageBoot('tabs65', { init: 'if (sessionStorage.getItem("__late")) window.__fpShellHelloHold = true;' });
     try {
       await ready(app);
       await ev(app, () => { switchTab('settings'); }); await settle(app);
@@ -270,6 +270,8 @@ serial('the scene\'s mark: there while native Settings is up whichever tab shows
         showToast('boot toast'); showUndoToast('boot undo', () => { window.__undone = 1; }); _ktConfirm({ title: 'boot?', onConfirm: () => { window.__yes = 'boot'; } });
         o.early = [__fpShell.of('toast').length, __fpShell.of('confirm').length, __toast(), document.querySelectorAll('.kt-close-sheet').length];
         if (how === 'log') switchTab('log');
+        for (let i = 0; i < 500 && !window.__fpShellHelloGo; i++) await __w(20);
+        __fpShellHelloGo();
         for (let i = 0; i < 200 && !_fp.hello; i++) await __w(20);
         await __w(120);
         return Object.assign(o, { toasts: __fpShell.of('toast').map((t) => t.text), asks: __fpShell.of('confirm').map((c) => c.title), webToast: __toast(), webAsk: [...document.querySelectorAll('.kt-close-sheet-ttl')].map((e) => e.textContent), after: see(), tab: currentTab });
@@ -316,6 +318,13 @@ const openRow = async (app, id) => {
   await app.page.waitForFunction((n) => __fpShell.sheetsLog.length > n && !document.querySelector('.fp-hold'), n, { timeout: 5000 });
   return n;
 };
+// A sheet the native list opens no more (its row is a page of its own there), as a visit all the same.
+const openSheet = async (app, fn) => {
+  const n = await logged(app);
+  await ev(app, (fn) => { window[fn](); }, fn);
+  await app.page.waitForFunction((n) => __fpShell.sheetsLog.length > n && !document.querySelector('.fp-hold'), n, { timeout: 5000 });
+  return n;
+};
 const press = (app, words) => ev(app, (words) => {
   const top = _fpSheetsNodes().pop(), b = [...top.querySelectorAll('button,[onclick]')].filter((e) => e.textContent.trim().indexOf(words) === 0 || e.getAttribute('aria-label') === words)[0];
   if (!b) throw new Error('no button ' + words + ' in ' + (top.id || top.className));
@@ -348,7 +357,7 @@ serial('every row that opens a web screen over native Settings: the page is see-
       }
     } finally { await app.close(); }
   }
-  const all = ['programme.routines', 'programme.history', 'programme.library', 'day.build', 'coach.profile', 'data.health', 'about.how', 'about.privacy', 'about.copy', 'about.coach', 'about.bar', 'about.errors'];
+  const all = ['programme.routines', 'programme.library', 'day.build', 'coach.profile', 'about.how', 'about.privacy'];
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
@@ -416,7 +425,7 @@ serial('leaving a visit by the sheet\'s own buttons: Build it to the Coach, Rout
   } finally { await app.close(); }
   app = await onSettings('everyday');
   try {
-    let n = await openRow(app, 'programme.history');
+    let n = await openSheet(app, 'openRoutineArchiveModal');
     await press(app, 'Restore this programme'); await settle(app);
     assert(J(await ev(app, () => [...document.querySelectorAll('.kt-close-sheet-ttl')].map((e) => e.textContent))) === '["Restore this programme?"]', 'its question is the page\'s own');
     await press(app, 'Restore');
@@ -439,7 +448,7 @@ serial('leaving a visit by the sheet\'s own buttons: Build it to the Coach, Rout
 serial('the switches and a restart: the tab bar switched off from its sheet in a visit gives the ordinary page with that sheet still usable; native Settings off and on under an open sheet; a reload is see-through from its first frame with the mark and never without; the web Settings under it keeps its layout; both rooms', async () => {
   let app = await onSettings('everyday');
   try {
-    await openRow(app, 'about.bar');
+    await openSheet(app, 'openNativeTabsSheet');
     await press(app, 'Native tab bar');
     await settle(app, 150);
     let r = await ev(app, () => ({ n: __bad.length, bad: __bad.slice(0, 3), cls: document.documentElement.className, tab: currentTab, tabs: _fp.tabs.mode, web: getComputedStyle(document.querySelector('#screen .settings-group')).visibility, left: _fpSheetsNodes().map((e) => e.id), mark: sessionStorage.getItem('fp_set') }));
@@ -520,7 +529,7 @@ serial('Copy in the Error log: the log is what is selected as it is copied, over
       _trapErr('one to copy'); switchTab('settings'); await __w(80);
       const out = { clip: [] };
       document.addEventListener('copy', () => { const a = document.activeElement; out.clip.push(a && a.tagName === 'TEXTAREA' ? a.value.slice(a.selectionStart, a.selectionEnd) : 'nothing (' + (a && a.tagName) + ')'); });
-      if (native) await FPScreens.call('settings.open', { id: 'about.errors' }); else openErrorLogSheet();
+      if (native) { await FPScreens.call('settings.page', { path: ['errors'] }); await FPScreens.call('settings.open', { id: 'errors.copy' }); } else openErrorLogSheet();
       await __w(120); out.under = document.documentElement.classList.contains('fp-under');
       document.querySelector('#errLogOverlay [onclick*="copyErrorLog"]').click(); await __w(40);
       out.left = document.querySelectorAll('textarea[readonly]').length;
@@ -621,12 +630,136 @@ serial('the places the page asks for: Schedule on a day and Edit split carry the
   });
   await dev('settings', {});
   await dev('settings/storage', { route: { path: [], at: 'about.copy' } });
-  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule']) await dev('settings/' + p, { route: { path: [p], at: '' } });
+  for (const p of ['name', 'rest', 'theme', 'tabs', 'native', 'schedule', 'copy', 'nativecoach', 'bar', 'errors', 'history', 'health']) await dev('settings/' + p, { route: { path: [p], at: '' } });
   await dev('settings/schedule/wed', { route: { path: ['schedule', 'day.wed'], at: '' } });
   await dev('settings/storage-page', { route: { path: ['storage'], at: '' } });
   await dev('settings/tabs-sheet', { left: ['fpTabsOverlay'], visit: true });
   await dev('settings/chat-sheet', { left: ['fpChatOverlay'], visit: true });
   await dev('settings/native-sheet', { left: ['fpSetOverlay'], visit: true });
+});
+
+// ── The pages of the sheets behind About ──
+// What the iPhone shows of a page: the last model it was sent, its rows as id, busy, on, sub (or the note's text), value.
+const PAGE = `window.__page = (id) => { const l = __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings'), m = JSON.parse(l[l.length - 1][1].json), p = m.pages.find((x) => x.id === id);
+    const o = {}; if (p) p.sections.forEach((s) => s.rows.forEach((r) => { o[r.id] = [!!r.busy, r.on, r.sub || r.text || '', r.value || '']; })); return p ? o : null; };
+  window.__say = (n, a) => FPScreens.call(n, a);`;
+serial('the Native tab bar\'s page, and the Native Coach\'s: opening it reads the shell again, once, and the answer goes by itself when it comes; the check shows Checking… until its answer; the switch off gives the ordinary page and leaves nothing busy', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoShell, was = P.status, out = {}; let give = null, asked = [];
+      P.status = (a) => { asked.push(a || null); return new Promise((r) => { give = (o) => was().then((s) => r(Object.assign(s, o))); }); };
+      out.page = await __say('settings.page', { path: ['bar'] }); await __w(60); out.asked = asked.splice(0); out.before = __page('bar')['bar.safety.trips'][3];
+      let n = __n(); give({ counters: { trips: { launch: 4, total: 9 } } }); await __w(80);
+      out.trips = __page('bar')['bar.safety.trips'][3]; out.models = __msgs(n).length;
+      out.again = await __say('settings.page', { path: ['bar'] }); await __w(60); out.askedAgain = asked.length;
+      out.act = await __say('settings.act', { id: 'bar.check' }); await __w(60); out.checking = __page('bar')['bar.check'].slice(0, 3); out.asked2 = asked.splice(0);
+      give({ policy: { at: Date.now(), result: 'unchanged' } }); await __w(80); out.checked = __page('bar')['bar.check'].slice(0, 3);
+      out.coach = await __say('settings.page', { path: ['nativecoach'] }); await __w(60); out.asked3 = asked.splice(0); give({ features: [{ name: 'stream', on: false, why: 'policy' }] }); await __w(80); out.typing = __page('nativecoach')['nativecoach.typing'].slice(2);
+      P.status = was;
+      out.off = await __say('settings.act', { id: 'bar.switch', value: 'off' }); await __w(200);
+      out.gone = [_fp.tabs.mode, __web(), Object.keys(_setBusy).length, /fp-under/.test(document.documentElement.className), getComputedStyle(document.querySelector('#screen .settings-group')).visibility];
+      return out;
+    });
+    assert(J(r) === J({ page: { ok: true }, asked: [null], before: '0', trips: '9 in all', models: 1, again: { ok: true }, askedAgain: 0,
+      act: { ok: true }, checking: [true, null, 'Checking…'], asked2: [{ refresh: true }], checked: [false, null, 'Checked just now'], coach: { ok: true }, asked3: [null], typing: ['Off by the policy file', 'Off'], off: { ok: true }, gone: [false, true, 0, false, 'visible'] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('the check of the switches, never answered: its row on the page is busy for the same 60 s on screen as the check, the app away or not, then free and says what it said, the toast once; a late answer goes to the iPhone by itself', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoShell, was = P.status;
+      P.status = (a) => (a && a.refresh ? new Promise((r) => { window.__late = () => was().then((s) => r(Object.assign(s, { policy: { at: Date.now(), result: 'applied' } }))); }) : was(a));
+      await __say('settings.page', { path: ['bar'] }); await __w(60);
+    });
+    await app.page.clock.install();
+    await app.page.clock.pauseAt(Date.now() + 60000);
+    const row = async (id) => (await ev(app, (id) => __page('bar')[id], id)).slice(0, 3), toasts = () => ev(app, () => __fpShell.of('toast').map((t) => t.text));
+    const had = (await toasts()).length;
+    assert((await ev(app, () => __say('settings.act', { id: 'bar.check' }))).ok, 'taken'); await app.page.clock.runFor(58000);
+    assert(J(await row('bar.check')) === J([true, null, 'Checking…']) && (await toasts()).length === had, 'at 58 s: ' + J(await row('bar.check')));
+    await ev(app, () => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); }); await app.page.clock.runFor(120000);
+    await ev(app, () => { delete document.visibilityState; }); await app.page.clock.runFor(200);
+    const back = await ev(app, () => __say('settings.act', { id: 'bar.check' }));
+    assert(back.error === 'busy' && J(await row('bar.check')) === J([true, null, 'Checking…']) && (await toasts()).length === had, 'back after 2 minutes away: ' + J([back, await row('bar.check')]));
+    await app.page.clock.runFor(4000);
+    assert(J(await row('bar.check')) === J([false, null, 'Not checked yet']) && J((await toasts()).slice(had)) === J(['Couldn’t check the switches — try again']), 'at 62 s: ' + J([await row('bar.check'), await toasts()]));
+    await ev(app, () => __late()); await app.page.clock.runFor(200);
+    assert(J(await row('bar.check')) === J([false, null, 'Checked just now · the switches changed']) && (await toasts()).length === had + 1, 'the late answer: ' + J([await row('bar.check'), await toasts()]));
+  } finally { await app.close(); }
+});
+
+serial('the Error log\'s page: its lines go while it is open and leave with it, a new error by itself, Clear empties it; Copy the log opens today\'s sheet over it, and what the page wrote meanwhile is there after', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const out = {}, of = () => { const p = __page('errors'); return Object.keys(p).join(); }, lines = () => { const l = __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings'), m = l[l.length - 1][1].json; return [/first of all/.test(m), /second of all/.test(m)]; };
+      localStorage.removeItem('kt_wch_log'); _trapErr('first of all'); await __w(60); out.shut = [of(), lines()];
+      out.page = await __say('settings.page', { path: ['errors'] }); await __w(60); out.open = [of(), lines()];
+      _trapErr('second of all'); await __w(60); out.more = lines();
+      const n = __n(); out.act = await __say('settings.open', { id: 'errors.copy' }); await __w(120); out.visit = !!document.getElementById('errLogOverlay'); closeErrorLogSheet(); await __w(120);
+      out.sheets = __fpShell.of('sheets').slice(-2).map((a) => a.open);
+      out.clear = await __say('settings.act', { id: 'errors.clear' }); await __w(80); out.empty = [of(), lines()];
+      out.gone = (await __say('settings.act', { id: 'errors.clear' })).error;
+      _trapErr('first of all'); await __say('settings.page', { path: [] }); _trapErr('second of all'); await __w(60); out.left = [of(), lines()];
+      return out;
+    });
+    assert(J(r) === J({ shut: ['errors.note', [false, false]], page: { ok: true }, open: ['errors.note,errors.lines,errors.clear,errors.copy', [true, false]], more: [true, true], act: { ok: true }, visit: true, sheets: [true, false],
+      clear: { ok: true }, empty: ['errors.note,errors.none', [false, false]], gone: 'stale', left: ['errors.note', [false, false]] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('Programme history\'s page: its programmes go while it is open; a restore from it says so by the shell\'s toast, with no sheet of the page\'s and nothing covered, and the page shows what it swapped', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const out = {}, of = () => Object.keys(__page('history')).filter((k) => /name$/.test(k)).map((k) => __page('history')[k][2]).length;
+      _trapErr('a model'); await __w(60); out.shut = of(); out.page = await __say('settings.page', { path: ['history'] }); await __w(60); out.open = of();
+      out.act = await __say('settings.act', { id: 'history.1.restore' }); await __w(80);
+      const id = Object.keys(_fp.confirms).pop(); out.asked = [_fp.confirms[id].title, __page('history')['history.1.restore'][0]]; const n = __fpShell.of('sheets').length;
+      await __say('confirm', { id, yes: true }); await __w(200);
+      out.said = __fpShell.of('toast').map((t) => t.text).pop(); out.now = [of(), __page('history')['history.1.name'] === undefined, __fpShell.of('sheets').length - n, Object.keys(_setBusy).length, _fpCovered()];
+      return out;
+    });
+    assert(J(r) === J({ shut: 0, page: { ok: true }, open: 2, act: { ok: true }, asked: ['Restore this programme?', true], said: 'Programme restored', now: [2, true, 0, 0, true] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('Apple Health\'s page: opening it asks iOS once for what is really on; a switch iOS has off goes by itself when the answer comes, said once, and an answer that never comes changes nothing', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const T = Capacitor.Plugins.TrovoHealth = {}, out = {}, of = () => { const p = __page('health'); return [p['health.background'], p['health.write']].map((x) => x[1]); }; let give = null, asked = 0;
+      T.getState = () => { asked++; return new Promise((r) => { give = r; }); };
+      ['kt_bg_sync', 'kt_health_write'].forEach((k) => localStorage.setItem(k, '1')); render(); await __w(60); out.before = of(); out.shut = asked;
+      out.page = await __say('settings.page', { path: ['health'] }); await __w(80); out.asked = asked; out.waiting = [of(), Object.keys(_setBusy).length];
+      const n = __fpShell.of('toast').length; give({ backgroundSync: false, writeAuthorized: false }); await __w(120); out.after = of(); out.said = __fpShell.of('toast').slice(n).map((t) => t.text);
+      return out;
+    });
+    assert(J(r) === J({ before: [true, true], shut: 0, page: { ok: true }, asked: 1, waiting: [[true, true], 0], after: [false, false], said: ['Health settings refreshed from iOS'] }), J(r));
+  } finally { await app.close(); }
+});
+
+serial('the Native copy\'s page: opening it reads the copy\'s status and what it kept, once; the list says it is being read until it comes and then goes by itself; it leaves with the page and is read again at the next opening, the old one standing meanwhile; a copy that never answers leaves a line and nothing busy', async () => {
+  const app = await onSettings('everyday', { init: PAGE });
+  try {
+    const r = await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoStore, was = P.status, out = {}, asked = [], kept = (id) => ({ rows: [{ id, key: 'kt_weights', why: 'lag', units: 9, at: 0 }] }), of = (re) => Object.keys(__page('copy')).filter((k) => re.test(k));
+      let give = null; P.status = () => { asked.push('status'); return was(); }; P.conflicts = (a) => { asked.push(a); return new Promise((r) => { give = r; }); };
+      out.page = await __say('settings.page', { path: ['copy'] }); await __w(80); out.asked = asked.splice(0); out.before = __page('copy')['copy.back.line'];
+      const n = __n(); give(kept(7)); await __w(80); out.list = of(/^copy\.(back|put)/); out.models = __msgs(n).length;
+      out.again = await __say('settings.page', { path: ['copy'] }); await __w(60); out.askedAgain = asked.length;
+      out.closed = await __say('settings.page', { path: [] }); _trapErr('a model'); await __w(60); out.shut = of(/^copy\.(back|put)/);
+      out.open2 = await __say('settings.page', { path: ['copy'] }); await __w(60); out.asked2 = asked.splice(0); out.old = of(/^copy\.(back|put)/); give(kept(8)); await __w(80); out.new = of(/^copy\.(back|put)/);
+      out.busy = Object.keys(_setBusy).length;
+      return out;
+    });
+    const READ = ['status', { limit: 200 }];
+    assert(J(r) === J({ page: { ok: true }, asked: READ, before: [false, null, 'Reading what the copy kept…', ''], list: ['copy.put.7'], models: 1, again: { ok: true }, askedAgain: 0, closed: { ok: true }, shut: ['copy.back.line'],
+      open2: { ok: true }, asked2: READ, old: ['copy.put.7'], new: ['copy.put.8'], busy: 0 }), J(r));
+  } finally { await app.close(); }
 });
 
 // ── The web Settings' own words ──

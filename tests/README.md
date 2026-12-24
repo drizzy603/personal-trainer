@@ -286,16 +286,20 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   a bare state's keys out at every load and stands in for TrovoStore (`window.__store`, `inStep()` by default;
   `store: false` leaves it out). What a state's rows must read is never written there.
 - **Spec 137**, the model and the acts. Every row of every state (id, kind, title, sub, value, tone, icon, place) against
-  a table typed out by hand in the spec, never computed with the page's own helpers. Parity: every control the web
-  Settings draws, its day editor, its Log tabs and Theme sheets has its native place, and every native row its web one
-  (but those the spec names in `ADDED`), so a row added to one side alone fails. Each act runs on one page and the web's own press on another in the same state:
-  what is stored, said and asked must be the same. Then equal values, the refusals, questions and how they end, the slow
+  a table typed out by hand in the spec, never computed with the page's own helpers. Parity: every control of the web
+  Settings, its day editor, its Log tabs and Theme sheets, and the six sheets that are pages of the native list (Native
+  tab bar, Native Coach, Native copy, Error log, Programme history, Apple Health) has its native place, and every native
+  row its web one (but those the spec names in `ADDED`), so a row added to one side alone fails. Each act runs on one page
+  and the web's own press on another in the same state: what is stored, said and asked must be the same. A binary that
+  draws fewer kinds gets each of those six rows as a `web` row that opens its sheet. Then equal values, the refusals, questions and how they end, the slow
   rows, a row whose work throws, and the fixtures (`dump-settings.js`'s `drift()`). A case that writes files runs the
   page's daily backup to its end first (`ownBackup`): that backup starts by itself some 800 ms after a paint.
 - **Spec 138**, the bridge: what the page declares and when, every way native Settings goes for the document, a reload
   under it, whose a toast and a question are on each tab and in a visit, the scene's mark `fp_set`, each web row opened
   and closed over the list, each way out of a sheet to another tab, the hold (400 ms there, 50 elsewhere), what changes
-  without a render, the routes and dev routes, and the key and a backup's text in no answer, model, log or call.
+  without a render, the routes and dev routes, what a page reads again as it opens and which rows are there only while it
+  is open (Native copy's kept values, the logs' lines, the archive), a check of the switches never answered (on
+  Playwright's clock; its web sheet is spec 127's), and the key and a backup's text in no answer, model, log or call.
   `html.fp-under` is sampled just before every painted frame of every case and must be on exactly while Settings is the
   tab and native Settings is up.
 - Both are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>` / `FP138_ONLY=<regex>` to run some
@@ -304,8 +308,12 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
 - **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and
   FPUI's view tests read (seven models, under `tabs65`, UTC, with the golden clock and the boot id, build and storage
   sizes fixed); `--check` exits 1 naming the files the page would write otherwise, and any file no state writes but
-  `kinds.json`, which is written by hand. `golden/check.sh` and spec 137 run the check. After a change to a row's words or
-  fields run it without `--check`, read the diff and commit the files with the page.
+  `kinds.json`, which is written by hand; `undo-and-warnings` has the pages open whose rows are there only then.
+  `golden/check.sh` and spec 137 run the check. After a change to a row's words or fields run it without `--check`, read
+  the diff and commit the files with the page.
+- **The tools' visits** (a page sheet over the list) all press one row, `VISIT_ROW` in `tools/native-store.py`: the
+  combos of `native-chat.py`, `tab-glass.py` and the `set-*` drills. It must be a row of kind `web`, which
+  `native-shell.py --self-test` checks in `Fixtures/settings/everyday.json`.
 
 ## The native store on a simulator
 
@@ -548,8 +556,8 @@ there on a build before the fix). Every process it stopped is let go in a `final
 `shellscen/d_settings.py` (build 65's native Settings; the tab root but the last):
 `set-wckill` (the WebContent killed during a visit: the list still up on the new
 document, the bar back, the next taps working), `set-nobar` (the native bar switched
-off from inside, by About's own switch in a visit: the classic root at once with the
-page's own Settings, back at the launch after the switch is on again), `set-policy`
+off from inside, by its own switch while a sheet is up in a visit: the classic root at
+once with the page's own Settings, back at the launch after the switch is on again), `set-policy`
 (the policy file's `screens.settings` "off" with a page of the list open: the page's
 own Settings at once, the bar and the Coach untouched, "on" from the next document),
 `set-coach` (the list, the hub, the chat, the list again; the chat's own Open

@@ -221,6 +221,10 @@ serial('C5: what was untrue is said nowhere any more', () => using({ native: tru
     /planned effort is saved/, /so your training history survives/, /when the AI Coach is asked/, /loads and effort are written out/, /first time you use a Health feature in Settings/, /neither keeps it nor sends it/, /unedited imports\b/, /Beat your record on a lift/, /or send it to the phone/, /A wrong weigh-in has its/, /workouts sync when you open/, /is in neither file/];
   const sheets = await p.evaluate(() => { openHealthSettings(); const h = document.body.innerText; document.querySelectorAll('.kt-sheet-overlay').forEach((e) => e.remove()); openProfileSheet(); const q = [...document.querySelectorAll('.kt-sheet-overlay')].pop().textContent; return h + ' ' + q; });
   const all = { how: T.how, 'the policy in the app': T.app, 'the policy on the web': T.web, 'the sheets': flat(sheets) };
+  // the pages of native Settings, as the files FPCore reads hold them (spec 137: they are what the page builds)
+  const FX = path.join(__dirname, '..', '..', 'ios/App/FPKit/Tests/FPCoreTests/Fixtures/settings');
+  fs.readdirSync(FX).filter((f) => /\.json$/.test(f)).forEach((f) => { all['native Settings, ' + f] = fs.readFileSync(path.join(FX, f), 'utf8'); });
+  assert(Object.keys(all).length > 8 && /Auto-log Watch workouts/.test(all['native Settings, everyday.json']), 'the native pages are read too');
   assert(/Kept on this phone and in your backups\./.test(all['the sheets']) && await p.evaluate(() => BACKUP_KEYS.indexOf('kt_profile') >= 0), 'the profile sheet says where the profile goes');
   Object.keys(all).forEach((k) => NOT.forEach((re) => assert(!re.test(all[k]), k + ' still says ' + re)));
 }));
