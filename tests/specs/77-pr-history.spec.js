@@ -1,6 +1,7 @@
 // PR history: every record shows its reps and the day it was set, plus the records it
 // replaced — derived from kt_sessions (no stored ledger), so edits, renames, deletes and
-// restores follow on their own. Pins the judged spec (pr-history): record rule (top load,
+// restores follow on their own. A lift's first log opens its list as FIRST and is no record
+// (spec 154 has the rule). Pins the judged spec (pr-history): record rule (top load,
 // strict >, same load + more reps is not a record, date order), bodyweight added load,
 // the kt_prs cache reconcile, Records pills + header, the exercise-detail PR row, the
 // RECORD HISTORY sheet, units (incl. the library path to it), both rooms, a11y,
@@ -160,21 +161,21 @@ run('PR history: derived records, pills, sheet, detail row, units, rooms, edits'
       '2 chain = strictly heavier sessions in date order; reps are the most done at the top load; legacy nested counts: ' + JSON.stringify([out.a2, out.a2ids]));
     assert(!out.a2.some(e => /2026-05-11/.test(e)), '3 same load for more reps is not a record');
     assert(eq(out.a4, ['140x8@2026-05-01', '150x5@2026-05-20']), '4 date order, not log order: ' + JSON.stringify(out.a4));
-    assert(eq(out.a5.pu, ['25x6@2026-06-08']) && out.a5.push === null && out.a5.inf === null, '5 bodyweight: added load only, 0 never a record: ' + JSON.stringify(out.a5));
+    assert(eq(out.a5.pu, ['0x10@2026-06-02', '25x6@2026-06-08']) && out.a5.push === null && out.a5.inf === null, '5 bodyweight: a lift done with the body alone opens with that once a load is added, and never otherwise: ' + JSON.stringify(out.a5));
     assert(eq(out.a6.hit, { date: '2026-05-18', reps: 4 }) && out.a6.miss === null, '6 _prMeta returns the entry that set the load: ' + JSON.stringify(out.a6));
     assert(out.a7.same && out.a7.head === 130, '7 recomputePRs writes the heads; mutating getPRs() leaves the ledger intact: ' + JSON.stringify(out.a7));
     assert(out.a19.same && out.a19.rebuilt, '19 memoized on the log version: ' + JSON.stringify(out.a19));
     assert(out.a8.n === out.a8.names && out.a8.n === 7 && !out.a8.push, '8 one pill button per derived record: ' + JSON.stringify(out.a8));
     assert(out.a8.bbp === 'Barbell Bench Press 130 lb ×1 · JUN 1, 2026' && out.a8.pu === 'Pull Up +25 lb ×6 · JUN 8, 2026', '8 pills: load through fmtW, reps, set date: ' + JSON.stringify(out.a8));
-    assert(/7 PRs · latest Pull Up \+25 lb/.test(out.a8.head) && /JUN 8, 2026 · ×6/.test(out.a8.head) && !/155/.test(out.a8.head), '8 header: latest record from the ledger, never s.prs: ' + out.a8.head);
+    assert(/5 PRs · latest Pull Up \+25 lb/.test(out.a8.head) && /JUN 8, 2026 · ×6/.test(out.a8.head) && !/155/.test(out.a8.head), '8 header: latest record from the ledger, never s.prs: ' + out.a8.head);
     assert(out.a9.open && out.a9.over && out.a9.role === 'dialog' && out.a9.modal === 'true' && out.a9.lbl === 'prHistTitle' && out.a9.focus === 'prHistTitle', '9 dialog: ' + JSON.stringify(out.a9));
-    assert(out.a9.title === BBP && out.a9.meta === '4 records since May 4, 2026' && out.a9.cur === '130 lb × 1' && out.a9.curS === 'Jun 1, 2026 · Chest Day' && out.a9.gain === '+5 lb',
+    assert(out.a9.title === BBP && out.a9.meta === '3 records since May 4, 2026' && out.a9.cur === '130 lb × 1' && out.a9.curS === 'Jun 1, 2026 · Chest Day' && out.a9.gain === '+5 lb',
       '9 current record: load × reps, set date, the session it came from, gain: ' + JSON.stringify(out.a9));
     assert(out.a9.hd === 'REPLACED · 3' && eq(out.a9.rows, ['125 lb × 2', '120 lb × 4', '100 lb × 5']) && eq(out.a9.chips, ['+5 lb', '+20 lb', 'FIRST']) &&
       eq(out.a9.subs, ['Jun 1, 2026 · ' + out.a9.day, 'May 18, 2026 · ' + out.a9.day, 'May 4, 2026 · ' + out.a9.day]), '9 replaced records newest first: ' + JSON.stringify(out.a9));
     assert(out.a10.closed && out.a10.back === BBP && out.a10.one === 1 && out.a10.backdrop, '10 escape / focus back / one overlay / backdrop: ' + JSON.stringify(out.a10));
-    assert(out.a11.emptyTxt === 'Nothing replaced yet — this is the first record for this lift.' && out.a11.meta === '1 record' && out.a11.rows.length === 0 && out.a11.empty && !out.a11.anyGain && out.a11.cur === '20 lb × 15', '11 a lone record: ' + JSON.stringify(out.a11));
-    assert(out.a12b.title === "Farmer's Walk" && out.a12b.meta === '2 records since May 5, 2026' && out.a12b.cur === '100 lb × 1' && eq(out.a12b.rows, ['90 lb × 2']) && eq(out.a12b.chips, ['FIRST']),
+    assert(out.a11.emptyTxt === 'No record yet: the next heavier set is the first one.' && out.a11.meta === 'First logged May 2, 2026' && out.a11.rows.length === 0 && out.a11.empty && !out.a11.anyGain && out.a11.cur === '20 lb × 15', '11 a lone first: ' + JSON.stringify(out.a11));
+    assert(out.a12b.title === "Farmer's Walk" && out.a12b.meta === '1 record since May 5, 2026' && out.a12b.cur === '100 lb × 1' && eq(out.a12b.rows, ['90 lb × 2']) && eq(out.a12b.chips, ['FIRST']),
       '12b an apostrophe in the name survives the pill tap: ' + JSON.stringify(out.a12b));
     assert(/added load/.test(out.a12.meta) && out.a12.cur === '+25 lb × 6' && out.a12.none, '12 bodyweight sheet; no sheet without a record: ' + JSON.stringify(out.a12));
     assert(out.a13.tag === 'BUTTON' && /PR · 130 lb × 1/.test(out.a13.text) && /JUN 1, 2026/.test(out.a13.text) && out.a13.z && out.a13.z[0] > out.a13.z[1] && out.a13.title === BBP && out.a13.libOpen,
@@ -184,7 +185,7 @@ run('PR history: derived records, pills, sheet, detail row, units, rooms, edits'
       '14 kg sheet, gains on the displayed numbers: ' + JSON.stringify(out.a14.s));
     // A load that reads the same kg is not a new record (hunt 3, M33): one line, never a "+0" or a
     // second '71.5 kg × 10' row under it.
-    assert(out.a14.curl.cur === '71.5 kg × 10' && out.a14.curl.gain === null && out.a14.curl.meta === '1 record' && out.a14.curl.rows.length === 0 && out.a14.curl.empty,
+    assert(out.a14.curl.cur === '71.5 kg × 10' && out.a14.curl.gain === null && out.a14.curl.meta === 'First logged May 3, 2026' && out.a14.curl.rows.length === 0 && out.a14.curl.empty,
       '14 a load that rounds to the same kg is not a new record: ' + JSON.stringify(out.a14.curl));
     assert(/PR · 59 kg × 1/.test(out.a14.detail), '14 kg detail row: ' + out.a14.detail);
     assert(/LAST LOGGED ?59 ?kg × 1/.test(out.a14.card) && /[+\u2212][\d.]+ KG · \d+ SESSIONS/.test(out.a14.card) && !/\blb\b|\bLB\b/.test(out.a14.card),
@@ -208,7 +209,7 @@ run('PR history: demo seed reconcile, restore, dev nav', async () => {
     const out = await app.page.evaluate(() => {
       const r = {};
       const ms = lsGet('kt_milestones') || {};
-      r.boot = { prs: getPRs(), heads: _prHeads(), ms: Object.keys(ms).filter(k => /^pr-/.test(k)).map(k => k + '=' + ms[k]) };
+      r.boot = { prs: getPRs(), heads: _prHeads(), ms: Object.keys(ms).filter(k => /^(pr|beat)-/.test(k)).map(k => k + '=' + ms[k]) };
       // a legacy array-shaped kt_prs is rewritten as the {name: lb} map
       lsSet('kt_prs', [{ ex: 'Bench Press', weight: 155 }]);
       r.arr = { wrote: _syncPRCache(), map: !Array.isArray(lsGet('kt_prs')) && lsGet('kt_prs')['Bench Press'] === 160, again: _syncPRCache() };
@@ -219,7 +220,7 @@ run('PR history: demo seed reconcile, restore, dev nav', async () => {
     });
     assert(JSON.stringify(out.boot.prs) === JSON.stringify(out.boot.heads) && out.boot.prs['Bench Press'] === 160 && out.boot.prs['Back Squat'] === 230 && Object.keys(out.boot.prs).length === 15,
       '22 the demo seed\'s stale kt_prs is reconciled at boot: ' + JSON.stringify(out.boot.prs));
-    assert(out.boot.ms.slice().sort().join() === 'pr-10=1,pr-5=1', '22 the PR milestone baseline stays silent: ' + JSON.stringify(out.boot.ms));
+    assert(out.boot.ms.slice().sort().join() === 'beat-10=1,beat-5=1', '22 the PR milestone baseline stays silent: ' + JSON.stringify(out.boot.ms));
     assert(out.arr.wrote && out.arr.map && out.arr.again === false, '22b a legacy array kt_prs is rewritten once as the map: ' + JSON.stringify(out.arr));
     assert(JSON.stringify(out.restore) === JSON.stringify({ 'Bench Press': 100 }), '23 a restore reconciles the cache: ' + JSON.stringify(out.restore));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));

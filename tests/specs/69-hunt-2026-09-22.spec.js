@@ -89,7 +89,7 @@ run('bug hunt 2026-09-22: page-side pins', async () => {
       // ── E. finishing: PRs judged on the merged record, committed after the save ──
       lsSet('kt_prs', {}); lsSet('kt_weights', {});
       const s0 = getSessions();
-      s0.unshift({ id: Date.now() - 1000, date: today, type: 'Push', label: pushName, week: currentWeek, note: 'From Apple Watch', prs: [], wristStartedAt: isoOf(runnerSession.startedAt),
+      s0.unshift({ id: Date.now() - 1000, date: today, type: 'Push', label: pushName, week: currentWeek, note: 'From Apple Watch', prs: ['Wrist Curl'], wristStartedAt: isoOf(runnerSession.startedAt),   // stamped as the drain does
         exercises: [{ name: 'Wrist Curl', sets: 2, reps: [12, 12], weight: 30, weightLog: [30, 30] }] });
       lsSet('kt_sessions', s0);
       runnerFinishSession(); await wait(150);

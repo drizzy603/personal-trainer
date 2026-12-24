@@ -24,6 +24,7 @@
 //   a typed correction on a plain card still survives the rest's end.
 // - L15 the PR toast at finish names the record's load (it showed the working weight, which a
 //   backdated finish leaves alone, or nothing without one); a bodyweight lift shows its added load.
+//   Filed before every other log of the lift it is the first of them and was done since: no news.
 // - L16 after '+1 set' the rest Live Activity and the rest alert name what the runner names: the
 //   next lift with sets to do (never set 6 of a 4-set plan), and +30s resends it.
 // Review of those fixes (2026-10-06):
@@ -547,14 +548,14 @@ run('L14 a correction typed on a superset partner stays with that set', async ()
   } finally { await app.close(); }
 });
 
-const prToast = async (weights, lift) => {
+const prToast = async (weights, lift, after) => {
   const app = await boot({ native: true, seed: { kt_weights: weights } });
   try {
-    const out = await app.page.evaluate(async (lift) => {
+    const out = await app.page.evaluate(async ([lift, after]) => {
       const wait = ms => new Promise(res => setTimeout(res, ms));
       const r = {};
       const benchDates = getSessions().filter(s => (s.exercises || []).some(e => e.name === 'Bench Press')).map(s => s.date).sort();
-      const date = addDays(benchDates[0], -3);   // before every Bench log: the working weight stays
+      const date = addDays(benchDates[0], after);   // behind the newest Bench log: the working weight stays
       r.workingBefore = getWeights()['Bench Press'] || null;
       switchTab('log'); switchLogSub('workout'); await wait(20);
       openDeckRunner('Push'); await wait(20);
@@ -572,7 +573,7 @@ const prToast = async (weights, lift) => {
       r.record = getPRs()[lift.name];
       r.workingAfter = getWeights()['Bench Press'] || null;
       return r;
-    }, lift);
+    }, [lift, after]);
     out.errors = app.errors.slice();
     return out;
   } finally { await app.close(); }
@@ -580,14 +581,16 @@ const prToast = async (weights, lift) => {
 
 run('L15 the PR toast at finish names the record\'s load', async () => {
   const bench = { name: 'Bench Press', sets: 2, reps: 5, weight: 180, rpe: 8 };
-  const a = await prToast('{"Bench Press":160}', bench);
+  const a = await prToast('{"Bench Press":160}', bench, 1);   // the day after the first of them
   assert(a.workingBefore === 160 && a.workingAfter === 160 && a.record === 180, 'a backdated record leaves the working weight: ' + JSON.stringify(a));
   assert(a.toast === 'PR · Bench Press 180 lb', 'the toast names the record\'s load, not the working weight: ' + JSON.stringify(a));
-  const b = await prToast('{}', bench);
+  const b = await prToast('{}', bench, 1);
   assert(b.toast === 'PR · Bench Press 180 lb', 'with no working weight the toast still names the load: ' + JSON.stringify(b));
-  const c = await prToast('{}', { name: 'Pull Up', sets: 2, reps: 6, weight: 25, rpe: 8 });
-  assert(c.toast === 'PR · Pull Up +25 lb', 'a bodyweight lift names its added load: ' + JSON.stringify(c));
-  assert(!a.errors.length && !b.errors.length && !c.errors.length, 'no page errors: ' + a.errors.concat(b.errors, c.errors).join('|'));
+  const d = await prToast('{"Bench Press":160}', bench, -3);
+  assert(d.toast === 'Session logged' && d.record === 180, 'before every other bench log: the best on file, and nothing new to say: ' + JSON.stringify(d));
+  const c = await prToast('{}', { name: 'Pull Up', sets: 2, reps: 6, weight: 25, rpe: 8 }, -3);
+  assert(c.toast === 'First time · Pull Up +25 lb', 'a bodyweight lift names its added load: ' + JSON.stringify(c));
+  assert(!a.errors.length && !b.errors.length && !c.errors.length && !d.errors.length, 'no page errors: ' + a.errors.concat(b.errors, c.errors, d.errors).join('|'));
 });
 
 run('L16 after +1 set the Live Activity and the alert name the next lift, not a set past the plan', async () => {
@@ -731,14 +734,14 @@ run('R28 a swap drops the old lift’s per-set loads', async () => {
       closeCompleteSheet();
       r.filed = (getSessions()[0].exercises.find(e => e.name === M) || {}).weightLog;
       r.record = getPRs()[M];
-      r.prToast = toasts.filter(t => /^PR/.test(t) && t.indexOf(M) >= 0);
+      r.prToast = toasts.filter(t => /^(PR|First time)/.test(t) && t.indexOf(M) >= 0);
       window.showToast = ot;
       return r;
     });
     assert(JSON.stringify(out.swapped) === JSON.stringify(['Machine Chest Press', [3, 8, 8], null]), 'the swap keeps the per-set reps, not the bench loads: ' + JSON.stringify(out.swapped));
     assert(JSON.stringify(out.wrist) === JSON.stringify([[3, 8, 8], null]), 'the wrist gets the reps and no bench loads: ' + JSON.stringify(out.wrist));
     assert(out.afterSet === 100 && out.afterUndo === 100, 'the stepper stays on the machine’s load after a set and after Undo: ' + JSON.stringify([out.afterSet, out.afterUndo]));
-    assert(JSON.stringify(out.filed) === '[100,100,100]' && out.record === 100 && JSON.stringify(out.prToast) === JSON.stringify(['PR · Machine Chest Press 100 lb']),
+    assert(JSON.stringify(out.filed) === '[100,100,100]' && out.record === 100 && JSON.stringify(out.prToast) === JSON.stringify(['First time · Machine Chest Press 100 lb']),
       'filed and recorded at the machine’s load: ' + JSON.stringify(out));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }

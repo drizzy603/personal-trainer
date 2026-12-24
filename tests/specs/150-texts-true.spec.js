@@ -170,7 +170,7 @@ serial('C2b: the examples on How It Works are what the workout writes', async ()
   const short = log(7), last = JSON.parse(short.kt_sessions); last[0].exercises[0].reps = [8, 8, 7]; short.kt_sessions = J(last);
   await using({ seed: short }, async (app, p) => { await p.evaluate(() => { openDeckRunner('Pull'); runnerEngaged = true; paintRunner(); }); eq(await app.has('#runner-root .kt-overload'), false, 'a hint after a set that fell short'); });
   // the mark on the card: a load over the best so far, not the same one again and not the first ever logged
-  assert(/^When a set is heavier than your best so far on that lift, the card marks it\. The summary names it again when you finish\.$/.test(row['PR detection'][0]), 'the record line: ' + row['PR detection'][0]);
+  assert(/^When a set is heavier than your best so far on that lift, the card marks it\. The summary names it again when you finish\. The first time you do a lift is the one to beat, not a record\.$/.test(row['PR detection'][0]), 'the record line: ' + row['PR detection'][0]);
   for (const [seed, load, mark] of [[log(7), 185, false], [log(7), 190, true], [plan({ edit: (r) => r.weeks.forEach((w) => { w.pull = [{ name: LIFT, isMain: true, sets: 3, reps: 8, rpe: 7, weight: 185 }]; }) }), 190, false]]) await using({ seed }, async (app, p) => {
     eq(await p.evaluate(async (load) => { recomputePRs(); openDeckRunner('Pull'); runnerEngaged = true; runnerWeights['Barbell Row'] = load; paintRunner(); runnerCompleteSet(); await new Promise((r) => setTimeout(r, 150)); return /NEW RECORD/i.test(document.getElementById('runner-root').textContent); }, load), mark, 'a mark at ' + load + ' lb, ' + (seed.kt_sessions && seed.kt_sessions !== '[]' ? 'the best 185' : 'nothing logged before'));
   });

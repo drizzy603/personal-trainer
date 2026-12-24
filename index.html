@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-9"/>
+<meta name="build" content="20261224-13"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1448,6 +1448,9 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-pr-pill .n{font-size:12px;font-weight:700;min-width:0;overflow-wrap:anywhere;}
 .kt-pr-pill .w{font-size:12px;font-weight:800;color:var(--earned-ink);white-space:nowrap;}
 .kt-pr-pill .m{font-size:9.5px;color:var(--muted);white-space:nowrap;}
+/* A lift's first log is no record: it wears no earned colour. */
+.kt-pr-pill.first{background:var(--card2);border-color:var(--border);}
+.kt-pr-pill.first .w{color:var(--text);}
 .kt-ex-pr{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;box-sizing:border-box;margin-bottom:12px;padding:11px 14px;background:var(--card);border:1px solid color-mix(in srgb,var(--yellow) 28%,transparent);border-radius:14px;color:var(--text);font-family:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-ex-pr .l{font-size:13px;font-weight:700;min-width:0;overflow-wrap:anywhere;}
 .kt-ex-pr .dot{color:var(--earned-ink);}
@@ -1456,6 +1459,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-prh-meta{font-size:12px;color:var(--muted);margin-top:4px;}
 .kt-prh-cur{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin:4px 0 6px;}
 .kt-prh-k{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--earned-ink);}
+.kt-prh-k.first{color:var(--muted);}
 .kt-prh-cur-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:4px;}
 .kt-prh-cur-v{font-size:28px;font-weight:800;letter-spacing:-.8px;line-height:1.1;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere;}
 .kt-prh-s{font-size:12px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums;}
@@ -4275,6 +4279,10 @@ var _bwLiftCache={};
 function _liftBaseName(n){
   return String(n||'').replace(/\s*\([^)]*\)\s*$/,'').trim().toLowerCase();
 }
+// The lift a record is kept for: 'Bench Press (Top Set)', '(Backoff)' and the bare 'Bench Press' are one. Anything else in
+// brackets (a grip, a machine, a pause) may be another lift, so it keeps a list of its own.
+var _SET_NAME=/\s*\(\s*(?:top|back[\s-]?offs?|working|heavy|light|volume|amrap)(?:\s+(?:sets?|singles?|doubles?|triples?))?\s*\)\s*$/i;
+function _liftKey(n){ return String(n==null?'':n).replace(_SET_NAME,'').replace(/\s+/g,' ').trim().toLowerCase(); }
 // What to call the lift in a block bar: its own name minus the set-variant
 // suffix, falling back to the slot when the week programmes nothing there.
 function _mainLiftLabel(ex, fallback){
@@ -4292,10 +4300,15 @@ function _loggedLoad(name, w, unit){
   if(!(parseFloat(w)>0) && _isBodyweightLift(name)) return 'BW';
   return unit ? fmtW(w) : wDisp(w);
 }
+// The library's own entry for a lift, whatever its sets are called: 'Walking Lunge (Top Set)' is its Walking Lunge.
+function _libLift(name){
+  var n=String(name||'').toLowerCase(), k=_liftKey(name), all=getAllExercises(), is=function(x){ return function(e){ return e.name.toLowerCase()===x; }; };
+  return all.find(is(n)) || all.find(is(k));
+}
 function _isBodyweightLift(name){
   var n=String(name||'').toLowerCase();
   if(_bwLiftCache[n]!==undefined) return _bwLiftCache[n];
-  var lib=getAllExercises().find(function(e){ return e.name.toLowerCase()===n; });
+  var lib=_libLift(name);
   var isBW=(lib && /bodyweight/i.test(String(lib.equip||''))) ||
     /pull.?up|chin.?up|\bdips?\b|push.?up|muscle.?up|pistol squat|inverted row|nordic/.test(n);
   _bwLiftCache[n]=isBW;
@@ -4304,36 +4317,57 @@ function _isBodyweightLift(name){
 // A lift the library gives nothing to load (a plank, a hanging leg raise): it takes no number over from another lift.
 function _noLoadLift(name){
   if(_isBodyweightLift(name)) return true;
-  var n=String(name||'').toLowerCase(), lib=getAllExercises().find(function(e){ return e.name.toLowerCase()===n; });
+  var lib=_libLift(name);
   return !!lib && /^(none( or bench)?$|pull up bar|ab wheel)/i.test(String(lib.equip||''));
 }
-function _bwNow(){
-  var bws=getBodyWeights();
-  return bws.length?(parseFloat(bws[0].weight)||0):0;
+// What the body weighed on a day, lb: the newest weigh-in up to it, the first one there is for a day before that, 0 with
+// none. With no date (a workout under way) the newest of all.
+var _bwOnMemo={}, _bwOnV=-1;
+function _bwOn(iso){
+  if(_bwOnV!==_logsVersion){ _bwOnMemo={}; _bwOnV=_logsVersion; }
+  iso=String(iso||'').slice(0,10);
+  if(Object.prototype.hasOwnProperty.call(_bwOnMemo, iso)) return _bwOnMemo[iso];
+  var on=null, first=null;
+  getBodyWeights().forEach(function(b){
+    var w=parseFloat(b && b.weight), d=String((b && b.date)||'').slice(0,10);
+    if(!(w>0)) return;
+    if(!first || d<first.d) first={d:d, w:w};
+    if((!iso || d<=iso) && (!on || d>on.d)) on={d:d, w:w};   // two on one day: the one Body lists first
+  });
+  return _bwOnMemo[iso]=(on||first||{w:0}).w;
 }
-function _effLoad(name, added){
+// A set's load with the body it moved. A volume counts the weight of its day (iso): taken from the newest weigh-in, every
+// old workout and month changed its total with each new one. A strength estimate passes no day, so all its points stand
+// on one body weight: on each day's own, a pound up or down on the scale read as a gain or a stall.
+function _effLoad(name, added, iso){
   added=parseFloat(added)||0;
-  if(!_isBodyweightLift(name)) return added;
-  var bw=_bwNow();
-  return bw>0 ? bw+added : added;
+  return _isBodyweightLift(name) ? _bwOn(iso)+added : added;
 }
-function calcVolume(exercises) {
+// A logged workout's volume, on its own day.
+function _volOf(s){ return calcVolume((s && s.exercises)||[], s && s.date); }
+// Its change in lb against an earlier workout's, and in percent (null with nothing to compare), both with the body
+// weight of its own day: the same sets by a lighter body are the same work, no 'lighter than last time'.
+function _volChange(s, prev){
+  var a=calcVolume((prev && prev.exercises)||[], s && s.date), b=_volOf(s);
+  return {lb:b-a, pct:a>0 ? Math.round((b-a)/a*100) : null};
+}
+function calcVolume(exercises, iso) {
   var vol=0;
   exercises.forEach(function(ex){
     // Legacy nested shape {sets:[{reps,weight}…]} — pre-runner imports and
     // old backups. Same normalization as _buildHistExRows / the session card.
     if(Array.isArray(ex.sets)){
       ex.sets.forEach(function(st){
-        vol += _effLoad(ex.name, st&&st.weight) * (parseInt(st&&st.reps)||0);
+        vol += _effLoad(ex.name, st&&st.weight, iso) * (parseInt(st&&st.reps)||0);
       });
       return;
     }
     var repsArr = Array.isArray(ex.reps) ? ex.reps : [];
     var wLog = Array.isArray(ex.weightLog) ? ex.weightLog : [];
     if(wLog.length && repsArr.length){
-      for(var i=0;i<repsArr.length;i++) vol += _effLoad(ex.name, wLog[i]) * (parseInt(repsArr[i])||0);
+      for(var i=0;i<repsArr.length;i++) vol += _effLoad(ex.name, wLog[i], iso) * (parseInt(repsArr[i])||0);
     } else {
-      var w=_effLoad(ex.name, ex.weight); if(w<=0) return;
+      var w=_effLoad(ex.name, ex.weight, iso); if(w<=0) return;
       // parseInt: string reps ('8') from hand-edited or imported data used to concatenate ('0888').
       var reps=repsArr.length?repsArr.reduce(function(a,b){return a+(parseInt(b)||0);},0):(parseInt(ex.reps)||0)*(parseInt(ex.sets)||1);
       vol+=w*reps;
@@ -4352,7 +4386,6 @@ function _progressHeroVariants(){
   var sessions = getSessions();
   var runs = getRuns();
   var bws = getBodyWeights();
-  var prs = getPRs();
   var block = _blockFact();
   var streak = _streakFact();
   var thisWeek = sessions.filter(_inThisCalWeek).length + runs.filter(_inThisCalWeek).length;
@@ -4415,7 +4448,7 @@ function _progressHeroVariants(){
   }
 
   // 6. PRs on file.
-  var prCount = Object.keys(prs||{}).length;
+  var prCount = _prCount();
   if(prCount >= 1){
     out.push({key:'prs',
       greeting:'Personal records.',
@@ -4731,7 +4764,7 @@ function calcStreak(sessions) {
 // A record is the heaviest logged load for one exact exercise name (added load
 // on bodyweight lifts; 0 is never a record), strictly heavier than every
 // earlier session's, sessions in date order (id breaks same-day ties). Same
-// load for more reps is NOT a record — checkAndUpdatePRs uses > too. Memoized
+// load for more reps is NOT a record (_pendingPRs too). Memoized
 // on _logsVersion, so edits, renames, deletes and restores follow for free.
 // _prTop: one logged exercise's heaviest load (recomputePRs's max over weight,
 // weightLog and legacy sets[]) and the most reps done at that load as it shows.
@@ -4763,8 +4796,16 @@ function _prMerge(o, t){
   return {w:Math.max(o.w, t.w), r:_prSameLoad(o.w, t.w) ? Math.max(o.r, t.r) : (t.w>o.w ? t.r : o.r)};
 }
 var _prLedgerMemo=null, _prLedgerV=-1, _prLedgerU='';
-// {chains:{'k:'+name:[entry oldest→newest]}, names:[first-seen order], latest:entry|null, byLog:{date+' '+id:[entry]}}
-// entry = {name, w (lb), r, date, id, type, label}. Treat as read-only.
+// {chains:{lift key:[entry oldest→newest]}, names:[one name a lift, first seen first], latest:the newest record|null,
+//  byLog:{date+' '+id:[entry]}, firsts:{date+' '+id:[name]}, spelled:{name as logged with a load: lift key},
+//  bare:{lift key: the first log of a lift that had no load, as an entry with w 0}}
+// entry = {name, w (lb), r, date, id, type, label, first, bare}. Treat as read-only. One list a lift, whatever its sets are
+// called (_liftKey). first: the entry that opens the list, the one to beat. It is no record, and no count holds it
+// (_recordsOf, _prCount). A lift that needs no load (a pull-up, a plank: _noLoadLift) opens with the body alone (w 0) once a
+// load is added to it, so the first added load is a record; a loaded lift saved without its load before has bare on its first one.
+// firsts: the lifts a workout held for the first time ever, load or not: no earlier one has them under any name
+// (_liftBaseName), each called as its heaviest entry is, the one to beat. A record of a kind that is never counted, and
+// what the end of a workout cheers.
 // Keyed on the weight unit too: in kg a record must read heavier (_prBeats).
 function _prLedger(){
   if(_prLedgerMemo && _prLedgerV===_logsVersion && _prLedgerU===_uW()) return _prLedgerMemo;
@@ -4774,40 +4815,54 @@ function _prLedger(){
     // Same day: by start time (a wrist session drained after a phone one can have started first).
     return (a&&b) ? _cmpT(a)-_cmpT(b) : 0;
   });
-  var chains={}, names=[], latest=null, byLog={};
+  var chains={}, keys=[], latest=null, byLog={}, firsts={}, spelled={}, done={}, bare={};
   asc.forEach(function(s){
     if(!s || !Array.isArray(s.exercises)) return;
-    // One top per name per session: a lift logged twice in one session is one entry.
-    var tops={}, order=[];
+    // One top per lift per session: a lift logged twice in one session is one entry, under the name of its heavier one.
+    var tops={}, order=[], here={}, plain={}, lk=String(s.date||'')+' '+s.id;
     s.exercises.forEach(function(ex){
       if(!ex || !ex.name) return;
-      var t=_prTop(ex); if(!t) return;
-      var n=String(ex.name);
-      if(!tops['k:'+n]) order.push(n);
-      tops['k:'+n]=_prMerge(tops['k:'+n], t);
+      var n=String(ex.name), k='k:'+_liftKey(n), t=_prTop(ex), r=0;
+      if(!t){ _exPairs(ex).forEach(function(p){ if(p[0]>r) r=p[0]; }); if(!r) return; }   // no set of it was done
+      var base='b:'+_liftBaseName(n), h=here[base], hw=t ? t.w : 0;
+      if(!h){ h=here[base]={at:-1, w:hw}; if(!done[base]) h.at=(firsts[lk]=firsts[lk]||[]).push(n)-1; }
+      else if(hw>h.w){ h.w=hw; if(h.at>=0) firsts[lk][h.at]=n; }
+      if(!t){ if(!plain[k] || r>plain[k].r) plain[k]={name:n, w:0, r:r, date:String(s.date||''), id:s.id, type:String(s.type||''), label:String(s.label||''), first:true}; return; }
+      spelled[n]=k;
+      if(!tops[k]) order.push(k);
+      var o=tops[k], m=_prMerge(o, t);
+      tops[k]={w:m.w, r:m.r, name:(o && !(t.w>o.w)) ? o.name : n};
     });
-    var first=null;
-    order.forEach(function(n){
-      var t=tops['k:'+n], c=chains['k:'+n];
-      if(!c){ c=chains['k:'+n]=[]; names.push(n); }
+    var rec=null;
+    order.forEach(function(k){
+      var t=tops[k], c=chains[k];
+      if(!c){ c=chains[k]=[]; keys.push(k); if(bare[k] && _noLoadLift(bare[k].name)) c.push(bare[k]); }
       var last=c[c.length-1];
       if(last && !_prBeats(t.w, last.w)) return;
-      var e={name:n, w:t.w, r:t.r, date:String(s.date||''), id:s.id, type:String(s.type||''), label:String(s.label||'')};
+      var e={name:t.name, w:t.w, r:t.r, date:String(s.date||''), id:s.id, type:String(s.type||''), label:String(s.label||''), first:!last};
+      if(!last && bare[k]) e.bare=true;
       c.push(e);
-      var k=e.date+' '+e.id; (byLog[k]=byLog[k]||[]).push(e);
-      if(!first) first=e;
+      (byLog[lk]=byLog[lk]||[]).push(e);
+      if(!e.first && !rec) rec=e;
     });
-    if(first) latest=first;
+    if(rec) latest=rec;
+    Object.keys(here).forEach(function(b){ done[b]=1; });
+    Object.keys(plain).forEach(function(k){ if(!bare[k]) bare[k]=plain[k]; });
   });
-  _prLedgerMemo={chains:chains, names:names, latest:latest, byLog:byLog};
+  _prLedgerMemo={chains:chains, names:keys.filter(function(k){ return chains[k].length; }).map(function(k){ var c=chains[k]; return c[c.length-1].name; }),
+    latest:latest, byLog:byLog, firsts:firsts, spelled:spelled, bare:bare};
   _prLedgerV=_logsVersion; _prLedgerU=_uW();
   return _prLedgerMemo;
 }
-function _prChain(name){ return _prLedger().chains['k:'+String(name==null?'':name)]||null; }
+function _prChain(name){ return _prLedger().chains['k:'+_liftKey(name)]||null; }
 // The records a logged workout set, in its own order, and those of the days from..to (ISO, both in), the newest workout
-// first. The one count of records in a stretch of time: it follows an edit, a delete and a move, where session.prs is
-// what the finish said that day (the COMPLETE sheet, the share card, Today's finished workout and Compare read that).
-function _recordsOf(s){ return (s && _prLedger().byLog[String(s.date||'')+' '+s.id])||[]; }
+// first; and the lifts it held for the first time. The one reading of both for every screen: it follows an edit, a delete
+// and a move, so no two of them differ. session.prs is what the finish filed; only what is said at that moment asks it
+// (_newIn). A record beats an earlier best, so the first time a lift is done is none (the owner's choice).
+function _logKey(s){ return String((s && s.date)||'')+' '+(s && s.id); }
+function _recordsOf(s){ return ((s && _prLedger().byLog[_logKey(s)])||[]).filter(function(e){ return !e.first; }); }
+function _recNames(s){ return _recordsOf(s).map(function(e){ return e.name; }); }
+function _firstsOf(s){ return ((s && _prLedger().firsts[_logKey(s)])||[]).slice(); }
 function _recordsIn(from, to){
   var out=[], seen={};
   getSessions().forEach(function(s){
@@ -4817,12 +4872,79 @@ function _recordsIn(from, to){
   });
   return out;
 }
-function _recordTxt(e){ return e.name+' '+fmtW(e.w); }
+function _recordTxt(e){ return e.name+' '+_prLoadTxt(e.name, e.w); }
+// The PRs on file: the lifts whose first log has been beaten.
+function _prCount(){ return _prLedger().names.filter(function(n){ return _prChain(n).length>1; }).length; }
+// What is new in a workout as it is filed, as names: the records it set and the lifts it held for the first time. Filed for
+// a day gone by it can hold a record of that day which a later one has beaten since, or a lift done since: no news now.
+// Of these lifts alone when names are given.
+// Does a workout on file hold a lift with a set done, under any name (the ledger's question)? but: the id of one left out.
+function _liftHeld(name, but){
+  var b=_liftBaseName(name);
+  return getSessions().some(function(x){ return x && (but===undefined || x.id!==but) && (x.exercises||[]).some(function(e){ return e && _liftBaseName(e.name)===b && _exPairs(e).some(function(p){ return p[0]>0; }); }); });
+}
+// A lift's newest log with a set done: under its own name, else under another name for its sets (the bare one, (Top Set)).
+function _lastLog(name){
+  var k=_liftKey(name), own=null, kin=null;
+  getSessions().some(function(s){ return ((s && s.exercises)||[]).some(function(e){
+    if(!e || !e.name || (e.name!==name && (kin || _liftKey(e.name)!==k)) || !_exPairs(e).some(function(p){ return p[0]>0; })) return false;
+    if(e.name===name) own=e; else kin=e;
+    return !!own;
+  }); });
+  return own||kin;
+}
+// The row of a workout that wears its lift's mark when it is filed as several entries of one name (a top set and its
+// back-offs, as the chat files them): the one with the best set. PR on each of them called the lighter one a record too.
+function _markRow(exs, name){
+  var at=-1, b=null;
+  (exs||[]).forEach(function(e, i){
+    if(!e || e.name!==name) return;
+    var t=_prTop(e) || {w:0, r:0};
+    if(at<0 || (_prSameLoad(t.w, b.w) ? t.r>b.r : t.w>b.w)){ at=i; b=t; }
+  });
+  return at;
+}
+// Was workout o done before s: by its day, then its start, as the ledger orders them. By the id, the morning's workout the
+// watch brought at night stood after the evening's, and its share image wore a PR beside '-5 lb'.
+function _doneBefore(o, s){ var a=String((o && o.date)||''), b=String((s && s.date)||''); return a!==b ? a<b : _cmpT(o)<_cmpT(s); }
+// The workout of the same day done last before this one, null with none: what the summary, the share image and the debrief
+// set it against.
+function _prevSameDay(s){
+  var prev=null;
+  getSessions().forEach(function(x){
+    if(x && x.id!==s.id && x.type===s.type && (x.exercises||[]).length && _doneBefore(x, s) && (!prev || _doneBefore(prev, x))) prev=x;
+  });
+  return prev;
+}
+function _newIn(s, names){
+  var filed=((s && s.prs)||[]).map(function(p){ return typeof p==='string' ? p : (p && (p.ex||p.name))||''; }), of=function(n){ return !names || names.indexOf(n)>=0; };
+  return {recs:_recNames(s).filter(function(n){ return of(n) && filed.indexOf(n)>=0; }), firsts:_firstsOf(s).filter(function(n){ return of(n) && !_liftHeld(n, s.id); })};
+}
+// The same for a log the chat saved: ', 1 PR, 2 lifts for the first time'.
+function _newSaid(s, names){
+  var f=_newIn(s, names), r=f.recs.length, t=f.firsts.length;
+  return (r?', '+_plural(r,'PR'):'')+(t?', '+_plural(t,'lift')+' for the first time':'');
+}
+// A lift's best set in a workout: its record set, 'BW × 10' for a body alone, '15 reps' with no load on file.
+function _topSetTxt(s, name){
+  var t=null, r=0;
+  ((s && s.exercises)||[]).forEach(function(e){ if(e && e.name===name){ t=_prMerge(t, _prTop(e)); _exPairs(e).forEach(function(p){ if(p[0]>r) r=p[0]; }); } });
+  return t ? _prSetTxt(name, t) : r>0 ? (_isBodyweightLift(name) ? 'BW × '+r : _plural(r,'rep')) : '';
+}
+// The best loads as the coach is told them, at most max of them: [the PRs, the first logs nothing has beaten yet].
+function _bestLoads(max){
+  var L=_prLedger(), recs=[], firsts=[];
+  L.names.forEach(function(n){ var c=_prChain(n); (c.length>1 ? recs : firsts).push(_recordTxt(c[c.length-1])); });
+  if(max){ recs=recs.slice(0, max); firsts=firsts.slice(0, max-recs.length); }
+  return [recs.join(', '), firsts.join(', ')];
+}
 function _prHead(name){ var c=_prChain(name); return c?c[c.length-1]:null; }
-// A FRESH {name: lb} of the current records: callers mutate getPRs() results.
+// The load a set has to beat, 0 with none on file: kt_prs, or the lift's own best under another of its names.
+function _prBest(name){ var p=parseFloat(getPRs()[name])||0, h=p>0 ? null : _prHead(name); return p>0 ? p : h ? h.w : 0; }
+// A FRESH {name: lb} of the current records, under every name the logs use: callers mutate getPRs() results.
 function _prHeads(){
   var L=_prLedger(), o={};
-  L.names.forEach(function(n){ var c=L.chains['k:'+n]; o[n]=c[c.length-1].w; });
+  Object.keys(L.spelled).forEach(function(n){ var c=L.chains[L.spelled[n]]; o[n]=c[c.length-1].w; });
   return o;
 }
 // kt_prs is a cache of the heads (the runner's BEST WAS, the finish-time PR
@@ -4846,7 +4968,7 @@ function _prMeta(name, weight){
   return null;
 }
 // Display: bodyweight lifts record the ADDED load, so it reads "+25 lb".
-function _prLoadTxt(name, w){ return (_isBodyweightLift(name)?'+':'')+fmtW(w); }
+function _prLoadTxt(name, w){ return !(w>0) ? 'BW' : (_isBodyweightLift(name)?'+':'')+fmtW(w); }
 function _prSetTxt(name, e){ return _prLoadTxt(name, e.w)+(e.r>0?' × '+e.r:''); }
 function _prWhen(e){ return e && e.date ? fmtDate(e.date) : 'Undated'; }
 function _prWhere(e){ var l=e.label||_dayLabel(e.type)||''; return _prWhen(e)+(l?' · '+l:''); }
@@ -5011,21 +5133,6 @@ function _workingWeightsPut(prev){
 // A new record id: Date.now(), never equal to one already in the list. Several log calls in
 // one coach reply ran in the same millisecond, and delete_log then removed all of them.
 function _freshId(list){ var id=Date.now(); (list||[]).forEach(function(x){ var v=x ? Number(x.id) : 0; if(v>=id) id=v+1; }); return id; }
-function checkAndUpdatePRs(exercises) {
-  var prs = getPRs();
-  var newPRs = [];
-  exercises.forEach(function(ex) {
-    var t = _prTop(ex), w = t ? t.w : 0;   // the heaviest set with reps, not the summary weight
-    if (!(w > 0)) return; // bodyweight or missing weight — NaN <= 0 is false, so use positive guard
-    if (!prs[ex.name] || _prBeats(w, prs[ex.name])) {
-      prs[ex.name] = w;
-      newPRs.push(ex.name);
-    }
-  });
-  lsSet('kt_prs', prs);
-  return newPRs;
-}
-
 // Export all app data as JSON file download
 // Keys stored as raw strings (not JSON) — lsGet can't read them because
 // JSON.parse chokes on e.g. "6:00". Round-trip them via raw localStorage.
@@ -5185,13 +5292,15 @@ var MILESTONE_DEFS = [
   {k:'sess',   label:function(v){return v+' sessions logged';},        steps:[10,25,50,100,200,365],
    value:function(){return getSessions().length;}},
   {k:'vol',    label:function(v){return (Math.round(wDisp(v)/100)/10)+'k '+_uW()+' lifted all-time';}, steps:[50000,100000,250000,500000,1000000],
-   value:function(){var t=0;getSessions().forEach(function(s){t+=calcVolume(s.exercises||[]);});return t;}},
+   value:function(){var t=0;getSessions().forEach(function(s){t+=_volOf(s);});return t;}},
   {k:'km',     label:function(v){return fmtD(v)+' run all-time';},        steps:[25,50,100,250,500],
    value:function(){var t=0;getRuns().forEach(function(r){t+=parseFloat(r.distance||r.dist)||0;});return t;}},
   {k:'streak', label:function(v){return v+'-day streak';},             steps:[7,14,30,60],
    value:function(){return calcStreakDays();}},
-  {k:'pr',     label:function(v){return v+' PRs on file';},            steps:[5,10,25,50],
-   value:function(){return Object.keys(getPRs()).length;}}
+  // 'beat', where pages before web 20261224-10 wrote 'pr-5': they counted a lift's first log, and their steps say nothing
+  // of this count. An older page put back leaves these alone.
+  {k:'beat',   label:function(v){return v+' PRs on file';},            steps:[5,10,25,50],
+   value:_prCount}
 ];
 function getMilestones(){ return lsGet('kt_milestones')||null; }
 // opts.quiet — record without celebrating (boot baseline).
@@ -5453,6 +5562,7 @@ function _applyImportedData(data, opts) {
   // well. Undo last restore puts back this phone's own data as it was.
   var _bkM=(data._manifest && typeof data._manifest==='object') ? String(data._manifest.build||'') : '';
   _seedStreakDays(!opts.undo && (!_bkM || _bkM.slice(0,8)<'20261006'));
+  checkMilestones({quiet:true});   // what the restored logs had reached is no news at the next one
   invalidateCoachCard();
   loadCoachHistory();
   _unitsPutIn({backup:true});   // in lb, the file's programme and its restore point onto lb plates
@@ -7815,7 +7925,7 @@ function _logSaid(type, log){
     if(parseInt(log.duration)>0) return parseInt(log.duration)+' min logged';
   } else {
     var sets=(log.exercises||[]).reduce(function(n,ex){ return n+(Array.isArray(ex.sets)?ex.sets.length:(parseInt(ex.sets)||0)); },0);
-    var vol=Math.round(calcVolume(log.exercises||[])), prs=(log.prs||[]).length;
+    var vol=Math.round(_volOf(log)), prs=_recordsOf(log).length;
     return sets ? _plural(sets,'set')+' logged'+(vol>0?' \u00b7 '+Math.round(wDisp(vol)).toLocaleString()+' '+_uW():'')+(prs?' \u00b7 '+_plural(prs,'PR'):'') : 'Session logged';
   }
   return 'Logged';
@@ -8016,8 +8126,8 @@ function renderTodayEditorial(){
     },0);
     // Same formula as history/Progress (per-set weightLog, bodyweight
     // effective load) — the tile used to disagree with the ledger row.
-    var _vol=calcVolume(_ts.exercises||[]);
-    var _prc=(_ts.prs||[]).length;
+    var _vol=_volOf(_ts);
+    var _recs=_recNames(_ts), _prc=_recs.length;
     var _sl=_ts.label||_dayLabel(_ts.type);
     // Completion summary as a hairline stat band (screen 09) — the PR cell
     // is the only colored number, and only when one actually happened.
@@ -8059,7 +8169,7 @@ function renderTodayEditorial(){
       _pills+
       _mstHTML+
       '<div style="border-top:1px solid var(--border);padding-top:12px;">'+
-        _buildHistExRows(_ts.exercises,_ts.prs,_ts.supersets)+
+        _buildHistExRows(_ts.exercises,_recs,_ts.supersets,_firstsOf(_ts))+
       '</div>'+
     '</div>';
   } else if(act.type === 'lift' && act.exercises && act.exercises.length){
@@ -8615,7 +8725,7 @@ function applyPlateauFixLocal(){
 function openLocalWeekReview(){
   lsSet('kt_last_review_week', currentWeek);
   var lw=_lastWeekReview(), sessions=lw.sessions, runs=lw.runs, sports=lw.sports, planned=lw.planned;
-  var vol=0; sessions.forEach(function(s){ vol+=calcVolume(s.exercises||[]); });
+  var vol=0; sessions.forEach(function(s){ vol+=_volOf(s); });
   var prs=_recordsIn(lw.mon, addDays(lw.mon,6)).map(_recordTxt);
   var pl=_plateauLifts().slice(0,2), pg=_progressionLifts();
   var verdict = !planned ? 'Nothing was planned last week. What you did still counts.'
@@ -8684,7 +8794,7 @@ function _monthStats(mk){
   var sports=getSportLogs().filter(function(x){ return x.date && x.date.slice(0,7)===mk; });
   var vol=0, topLift=null;
   sessions.forEach(function(sess){
-    vol+=calcVolume(sess.exercises||[]);
+    vol+=_volOf(sess);
     (sess.exercises||[]).forEach(function(ex){
       var w=parseFloat(ex.weight)||0;
       if(w>0 && (!topLift || w>topLift.weight)) topLift={name:ex.name, weight:w};
@@ -8729,24 +8839,26 @@ function _weekStats(monKey, weekNo){
   var mon=monKey||_mostRecentMonday();
   var wkNo=weekNo||currentWeek;
   var count=0, volume=0, dayVol=[0,0,0,0,0,0,0];
-  var byWeek={};
+  var byWeek={}, work={}, sun=addDays(mon,6);
   getSessions().forEach(function(s){
     if(!s.date) return;
     var d=new Date(s.date+'T00:00:00');
     var dow=(d.getDay()+6)%7;
     var wkMon=new Date(d); wkMon.setDate(wkMon.getDate()-dow);
     var wk=_ymdLocal(wkMon);
-    var v=calcVolume(s.exercises||[]);
+    var v=_volOf(s);
     byWeek[wk]=(byWeek[wk]||0)+v;
+    work[wk]=(work[wk]||0)+calcVolume(s.exercises||[], sun);
     if(wk!==mon) return;
     count++; volume+=v;
     dayVol[dow]+=v;
   });
   // "Heaviest week yet" needs at least one prior week to beat — a first-ever
-  // week earns nothing by default.
+  // week earns nothing by default — and beats it by the training too (work: every
+  // week on one body weight, this one's), not by a heavier body alone.
   var heaviest=volume>0, hasPrior=false;
   Object.keys(byWeek).forEach(function(wk){
-    if(wk!==mon){ hasPrior=true; if(byWeek[wk]>=volume) heaviest=false; }
+    if(wk!==mon){ hasPrior=true; if(byWeek[wk]>=volume || work[wk]>=work[mon]-0.5) heaviest=false; }
   });
   heaviest=heaviest && hasPrior;
   // Planned days come from the RESOLVED week plan (per-week cadence
@@ -9011,15 +9123,18 @@ function _debriefPrompt(sess){
   try{ var pts=(_e1rmSeries()[main.name]||[]); if(pts.length>=2){ var a=pts[pts.length-2].e1rm, b=pts[pts.length-1].e1rm; trend='\n'+main.name+' est. 1RM: '+fmtW(b)+' ('+(b>=a?'+':'\u2212')+wDisp(Math.abs(b-a))+' '+_uW()+' vs previous)'; } }catch(e){}
   var rd=lsGet('kt_readiness'); var rdLine=(rd&&rd.date===todayISO())?'\nReadiness today: '+rd.score+'/100':'';
   var pl=_profileLines(); var profLine=pl.length?'\nAthlete: '+pl.join('; '):'';
+  var filed=_newIn(sess);
   return 'You are a terse, sharp strength coach. In AT MOST 2 short sentences, give one specific observation '+
     'and one cue for next time about this just-finished '+_dayLabel(sess.type)+' session. Compare with the previous session when it says something. No greetings, no fluff. '+
     _coachUnitsNote()+'Any weight you suggest must be a multiple of '+_plateStepDisp()+' '+_uW()+'.\n'+
-    'Session: '+lines+(sess.prs&&sess.prs.length?'\nNew PRs: '+sess.prs.join(', '):'')+prevLine+trend+rdLine+profLine;
+    'Session: '+lines+(filed.recs.length?'\nNew PRs: '+filed.recs.join(', '):'')+(filed.firsts.length?'\nFirst time doing: '+filed.firsts.join(', '):'')+prevLine+trend+rdLine+profLine;
 }
+// What a workout is praised for, as one string: its records and its first times.
+function _praiseOf(s){ return _recNames(s).join('|')+'/'+_firstsOf(s).join('|'); }
 function _requestDebrief(sess){
   var key=getApiKey();
   if(!key || !sess || !(sess.exercises||[]).length) return;
-  var prompt=_debriefPrompt(sess);
+  var prompt=_debriefPrompt(sess), praise=_praiseOf(sess);
   fetch(_coachApiURL(),{
     method:'POST',
     headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},
@@ -9027,7 +9142,7 @@ function _requestDebrief(sess){
   }).then(function(r){return r.json();}).then(function(data){
     var txt=data&&data.content&&data.content[0]?String(data.content[0].text||'').trim():'';
     if(!txt) return;
-    lsSet('kt_debrief', {id:sess.id, date:sess.date, text:txt});
+    lsSet('kt_debrief', {id:sess.id, date:sess.date, text:txt, praise:praise});
     var _ci=document.getElementById('kt-complete-insight'); if(_ci) _ci.textContent=txt;
     render();
   }).catch(function(){});
@@ -9036,10 +9151,16 @@ function _renderDebriefCard(){
   var d=lsGet('kt_debrief');
   if(!d || !d.text || d.date!==todayISO()) return '';
   if(String(lsGet('kt_debrief_seen'))===String(d.id)) return '';
-  if(!getSessions().some(function(s){ return s && String(s.id)===String(d.id); })) return '';   // its workout was deleted (an Undo brings both back)
+  var s=getSessions().find(function(x){ return x && String(x.id)===String(d.id); }), txt=d.text;
+  if(!s) return '';   // its workout was deleted (an Undo brings both back)
+  // It follows the workout: a load typed as 1550, set right to 145, left 'A record on Barbell Row' standing under a Today
+  // that counted none. The page's own line is written again at each paint; the Coach's words go when the records or the
+  // first times they were written about are not the workout's any more.
+  if(d.own){ var was=_prevSameDay(s); txt=_completeInsight(s, was ? _volChange(s, was).pct : null, s.label||_dayLabel(s.type)||'Session', true); }
+  else if(d.praise!=null && d.praise!==_praiseOf(s)) return '';
   return '<div class="kt-resume-banner" style="align-items:flex-start;">'+
-    '<div style="flex:1;min-width:0;"><div class="kt-resume-eyebrow">'+(getApiKey()?'COACH \u00b7 ':'')+'SESSION DEBRIEF</div>'+
-    '<div class="kt-resume-ttl" style="font-weight:600;">'+_esc(d.text)+'</div></div>'+
+    '<div style="flex:1;min-width:0;"><div class="kt-resume-eyebrow">'+(getApiKey() && !d.own?'COACH \u00b7 ':'')+'SESSION DEBRIEF</div>'+
+    '<div class="kt-resume-ttl" style="font-weight:600;">'+_esc(txt)+'</div></div>'+
     '<button onclick="lsSet(\'kt_debrief_seen\','+d.id+');render()" aria-label="Dismiss" style="background:none;border:none;color:var(--muted);font-size:15px;cursor:pointer;padding:6px;flex-shrink:0;font-family:inherit;-webkit-tap-highlight-color:transparent;">✕</button>'+
   '</div>';
 }
@@ -10897,13 +11018,16 @@ function _trovoTimerEnd(){
   if(!TT) return;
   TT.endTimer().catch(function(){});
 }
-// What the logged set i of a lift beats as a record: the stored record or the heaviest set of this
-// workout logged before it, whichever is more. 0 when it beats neither, or nothing is stored (a
-// first-ever lift stays quiet). Read from the logs, so a correction moves it.
+// The load the logged set i of a lift beats as a record: the best on file or the heaviest set of this
+// workout logged before it, whichever is more. null when it beats neither, or when there is nothing to
+// beat on file (a first-ever lift stays quiet). 0 is the body alone: a pull-up or a plank done without a
+// load before has that to beat, as in the ledger, so the card marks the first load added to it, which the
+// finish calls a record. Read from the logs, so a correction moves it.
 function _setRecord(name, i){
-  var best=parseFloat(getPRs()[name])||0, l=runnerWeightsLog[name]||[]; if(!(best>0)) return 0;
+  var best=_prBest(name), l=runnerWeightsLog[name]||[], alone=_prLedger().bare['k:'+_liftKey(name)];
+  if(!(best>0) && !(alone && _noLoadLift(alone.name))) return null;
   for(var k=0;k<i;k++) best=Math.max(best, parseFloat(l[k])||0);
-  return _prBeats(l[i], best) ? best : 0;
+  return _prBeats(l[i], best) ? best : null;
 }
 // The steppers for the set after `done`: per-set arrays make top-set/back-off schemes real, [3,8,8] reps
 // with [225,185,185] loads.
@@ -10945,7 +11069,7 @@ function runnerCompleteSet(){
   runnerSession.lastSetAt = Date.now();   // the wrist judges freshness by the last set, not the runner's open time
   showUndoToast('Set '+done+' logged \u00b7 '+_loggedLoad(ex.name, w, true)+' \u00d7 '+r, (function(name, idx){ return function(){ runnerUndoSet(name, idx); }; })(ex.name, done-1));
   // PR beat (_setRecord): one heavy haptic; the gold surfaces render from state.
-  var _best = _setRecord(ex.name, done-1), _isBeat = _best > 0;
+  var _best = _setRecord(ex.name, done-1), _isBeat = _best != null;
   if(_isBeat){
     _runnerPrBeat = {ex: ex.name, setIdx: done-1, w: w,
       r: runnerRepsLog[ex.name][done-1], best: _best, at: Date.now()};
@@ -11345,7 +11469,7 @@ function runnerFinishSession(){
   }
   // Persist working weights so subsequent prescriptions update.
   _setWorkingWeights(exsOut, _sessionDate, _newRec, {live:_sessionDate===_startISO});   // a backdated finish used to lower today's working weights
-  checkAndUpdatePRs(exsOut);
+  _syncPRCache();
   invalidateCoachCard();
   // The wrist's own Health workout (live heart rate) is the richer record;
   // writing a second one here doubled the day's exercise credit.
@@ -11365,19 +11489,21 @@ function runnerFinishSession(){
   _wristClosedNote(runnerSession.dayName);   // and the shell's cached copy of it stops counting
   // PR moment — gold toast naming the lift(s), heavier buzz. One-shot; the
   // Today card and history keep the yellow PR pills as the durable record.
-  if(newPRs.length){
+  // With no record in it, the lifts done for the first time are the moment.
+  var _new=_newIn(_newRec), _isRec=_new.recs.length>0, _names=_isRec?_new.recs:_new.firsts;
+  if(_names.length){
     if(navigator.vibrate) navigator.vibrate([60,40,60,40,140]);
-    // The record's own load: the working weight was another number after a backdated finish
+    // The lift's own load: the working weight was another number after a backdated finish
     // (or none at all), and a bodyweight lift records its added load.
-    var _prEx=_newRec.exercises.find(function(e){ return e && e.name===newPRs[0]; }), _prT=_prEx?_prTop(_prEx):null;
-    showToast(newPRs.length===1
-      ? 'PR · '+newPRs[0]+(_prT?' '+_prLoadTxt(newPRs[0], _prT.w):'')
-      : newPRs.length+' PRs · '+newPRs.join(' · '), 'pr');
+    var _prEx=_newRec.exercises[_markRow(_newRec.exercises, _names[0])], _prT=_prEx?_prTop(_prEx):null;
+    showToast(_names.length===1
+      ? (_isRec?'PR':'First time')+' · '+_names[0]+(_prT?' '+_prLoadTxt(_names[0], _prT.w):'')
+      : _isRec ? _names.length+' PRs · '+_names.join(' · ') : 'First time · '+_names.length+' lifts', 'pr');
   } else {
     showToast('Session logged');
   }
   // Milestones fire after the PR / session toast has had its moment.
-  checkMilestones({delayToast: newPRs.length ? 3800 : 2500});
+  checkMilestones({delayToast: _names.length ? 3800 : 2500});
   // The day's training reaches disk tonight, not tomorrow — the backup gate
   // is content-aware, so this rewrites Files/iCloud with the new session.
   setTimeout(_autoBackupIfDue, 2500);
@@ -11411,7 +11537,7 @@ function _renderWeekStrip(){
 // Weekly lift volume for the last n calendar weeks (oldest first), zero-filled.
 function _weeklyVolumeSeries(n){
   var buckets={};
-  getSessions().forEach(function(s){ if(!s.date) return; var k=_mondayKeyOf(s.date); buckets[k]=(buckets[k]||0)+calcVolume(s.exercises||[]); });
+  getSessions().forEach(function(s){ if(!s.date) return; var k=_mondayKeyOf(s.date); buckets[k]=(buckets[k]||0)+_volOf(s); });
   var out=[], d=new Date(_mostRecentMonday()+'T00:00:00');
   for(var i=n-1;i>=0;i--){ var m=new Date(d); m.setDate(d.getDate()-7*i); out.push(Math.round(buckets[_ymdLocal(m)]||0)); }
   return out;
@@ -11459,11 +11585,13 @@ function _fmtDur(ms){
   var pad=function(n){ return (n<10?'0':'')+n; };
   return h>0 ? h+':'+pad(m)+':'+pad(sec) : m+':'+pad(sec);
 }
-function _completeInsight(rec, pct, label){
-  var d=lsGet('kt_debrief');
-  if(d && d.text && String(d.id)===String(rec.id)) return d.text;
-  var prs=rec.prs||[];
+// The one line under a finished workout. later: read again for the card on Today, by the ledger alone, as Today's marks are.
+function _completeInsight(rec, pct, label, later){
+  var d=later ? null : lsGet('kt_debrief');
+  if(d && d.text && !d.own && String(d.id)===String(rec.id)) return d.text;
+  var filed=later ? {recs:_recNames(rec), firsts:_firstsOf(rec)} : _newIn(rec), prs=filed.recs, firsts=filed.firsts;
   if(prs.length) return 'A record on '+prs.join(' and ')+'. Keep the next session honest \u2014 recovery is where it lands.';
+  if(firsts.length) return 'First time on '+(firsts.length>2 ? firsts.length+' lifts' : firsts.join(' and '))+(firsts.length>1 ? ': these are the ones to beat.' : ': that is the one to beat.');
   if(pct!=null && pct>=3) return 'Volume up '+pct+'% on your last '+label+'. Hold this pace and add weight when the last set stays clean.';
   if(pct!=null && pct<=-3) return 'Lighter than last time by '+Math.abs(pct)+'% \u2014 fine if it was planned. If not, sleep and food come first.';
   return 'Steady session. Same loads next time, one more rep on the last set.';
@@ -11524,34 +11652,29 @@ function openCompleteSheet(c){
   closeCompleteSheet();
   var rec=c&&c.rec; if(!rec) return;
   var label=rec.label||_dayLabel(rec.type)||'Session';
-  var vol=Math.round(calcVolume(rec.exercises||[]));
-  // The same day logged before this one, the share card's rule: a backdated workout was
-  // compared with the newest one, logged after it ('-67%' with no earlier day at all).
-  var rd=String(rec.date||''), prev=null;
-  getSessions().forEach(function(x){
-    if(!x || x.id===rec.id || x.type!==rec.type || !(x.exercises||[]).length) return;
-    var xd=String(x.date||'');
-    if(!(xd<rd || (xd===rd && Number(x.id)<Number(rec.id)))) return;
-    if(!prev || xd>String(prev.date||'') || (xd===String(prev.date||'') && Number(x.id)>Number(prev.id))) prev=x;
-  });
-  var prevVol=prev?Math.round(calcVolume(prev.exercises||[])):0;
-  var pct=(prevVol>0)?Math.round((vol-prevVol)/prevVol*100):null;
+  var vol=Math.round(_volOf(rec));
+  // Set against the same day done before this one: a backdated workout was compared with the
+  // newest one, logged after it ('-67%' with no earlier day at all).
+  var rd=String(rec.date||''), prev=_prevSameDay(rec);
+  var pct=prev?_volChange(rec, prev).pct:null;
   var ws=_weekStats();
   // This week's count is this week's alone: a workout filed in an earlier one has none. More than planned is no '5 of 4'.
   var title=_esc(label)+' done'+(ws.planned>0 && _mondayKeyOf(rd)===_mostRecentMonday()
     ? ' \u2014 '+ws.count+(ws.count>ws.planned?'':' of '+ws.planned)+' this week.' : '.');
   var dur=_cmpDurMs(rec);   // the share image's rule: a workout left open for a day has no length
   var done=(rec.exercises||[]).length, planned=c.planned||done;
-  var prRows=(rec.prs||[]).map(function(n){
-    var ex=(rec.exercises||[]).find(function(e){ return e.name===n; });
-    var top=ex?_prTop(ex):null;
-    return '<div class="kt-cmp-pr"><div><div style="font-size:15px;font-weight:700;">'+_esc(n)+'</div>'+
-      (top?'<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+_esc(_prSetTxt(n, top))+'</div>':'')+
-      '</div><span class="kt-cmp-badge">PR</span></div>';
-  }).join('');
+  // The records, then the lifts done for the first time: each under its own heading, none when there is none.
+  var filed=_newIn(rec), prRows=function(head, names, badge){
+    return !names.length ? '' : '<div class="kt-cmp-hd">'+head+'</div><div class="kt-cmp-prs">'+names.map(function(n){
+      var top=_topSetTxt(rec, n);
+      return '<div class="kt-cmp-pr"><div><div style="font-size:15px;font-weight:700;">'+_esc(n)+'</div>'+
+        (top?'<div style="font-size:12px;color:var(--muted);margin-top:2px;">'+_esc(top)+'</div>':'')+
+        '</div><span class="kt-cmp-badge">'+badge+'</span></div>';
+    }).join('')+'</div>';
+  };
   var tile=function(lbl,val,unit){ return '<div class="kt-cmp-tile"><div class="kt-cmp-lbl">'+lbl+'</div><div class="kt-cmp-val">'+val+(unit?'<span class="u">'+unit+'</span>':'')+'</div></div>'; };
   var _ins=_completeInsight(rec,pct,label);
-  if(!getApiKey()) lsSet('kt_debrief', {id:rec.id, date:rec.date, text:_ins});
+  if(!getApiKey()) lsSet('kt_debrief', {id:rec.id, date:rec.date, text:_ins, own:1});   // the page's own line: the card writes it again
   var overlay=document.createElement('div');
   overlay.id='completeSheetOverlay';
   overlay.className='kt-sheet-overlay';
@@ -11568,7 +11691,7 @@ function openCompleteSheet(c){
       tile('Exercises', done+'<span class="u">/'+planned+'</span>', '')+
       tile('Vs last '+_esc(label), pct==null?'\u2014':((pct>0?'+':pct<0?'\u2212':'')+Math.abs(pct)+'%'), '')+
     '</div>'+
-    (prRows?'<div class="kt-cmp-hd">PERSONAL RECORDS</div><div class="kt-cmp-prs">'+prRows+'</div>':'')+
+    prRows('PERSONAL RECORDS', filed.recs, 'PR')+prRows('FIRST TIME', filed.firsts, 'FIRST')+
     (function(){ var cc=_carryCandidates(rec); return cc.length ? '<div class="kt-cmp-hd">ABOVE THE PLAN</div>'+_carryButtons(cc, rec.id) : ''; })()+
     '<div class="kt-cmp-hd">COACH INSIGHT</div>'+
     '<div class="kt-cmp-insight" id="kt-complete-insight">'+_esc(_ins)+'</div>'+
@@ -11964,7 +12087,7 @@ function runnerSaveEditSet(){
   // load corrected down, or an earlier set's up), or track the corrected numbers.
   if(_runnerPrBeat && _runnerPrBeat.ex===ex.name){
     var _bi=_runnerPrBeat.setIdx, _bb=_setRecord(ex.name, _bi);
-    if(!_bb) _runnerPrBeat=null;
+    if(_bb==null) _runnerPrBeat=null;
     else { _runnerPrBeat.best=_bb; _runnerPrBeat.w=(runnerWeightsLog[ex.name]||[])[_bi]; _runnerPrBeat.r=(runnerRepsLog[ex.name]||[])[_bi]; }
   }
   _markPhoneEdit(ex.name, runnerCompleted[ex.name]||0);
@@ -11998,7 +12121,7 @@ function _renderCompletedSets(ex){
     } else {
       var _washed=_justLoggedSet && _justLoggedSet.ex===ex.name && i===_justLoggedSet.idx
         && (Date.now()-_justLoggedSet.at) < 900;
-      var _gold=_setRecord(ex.name, i)>0;
+      var _gold=_setRecord(ex.name, i)!=null;
       // Wrist-arrived rows carry a ⌚ stamp in the action slot; tapping it
       // still opens the same edit.
       var _stamp=(_wristStamps[ex.name]||{})[i];
@@ -12018,6 +12141,10 @@ function _renderCompletedSets(ex){
 function _renderRunnerIdleBody(ex, next){
   var lastW = ex.lastWeight != null ? ex.lastWeight : (function(){ var l=getLastSessionData(ex.name); return l ? parseFloat(l.weight)||0 : 0; })();
   var lastReps = ex.lastReps != null ? ex.lastReps : (function(){ var l=getLastSessionData(ex.name); return l ? _lastPair(l).r : ex.reps; })();
+  // No load last time, or no log under this very name: its newest one, whatever its sets are called there.
+  var was = lastW > 0 ? null : _lastLog(ex.name), wasTop = was && _prTop(was), wasReps = 0;
+  if(wasTop){ lastW = wasTop.w; lastReps = wasTop.r; }
+  else if(was) _exPairs(was).forEach(function(p){ if(p[0]>wasReps) wasReps=p[0]; });
   var curW = parseFloat(ex.weight) || 0;
   var delta = Math.round((wDisp(curW) - wDisp(lastW))*100)/100;
   var deltaStr = '';
@@ -12026,7 +12153,10 @@ function _renderRunnerIdleBody(ex, next){
   }
   var lastBlock = lastW > 0
     ? '<div class="kt-r-card-last">'+_esc('LAST · '+wDisp(lastW)+' × '+lastReps)+' '+deltaStr+'</div>'
-    : '<div class="kt-r-card-last">FIRST TIME LOGGING</div>';
+    // Said only of a lift no workout holds under any name: over a pull-up done with the body alone it stood every week. One
+    // done before in another form alone (a pause, a grip) has no last time of its own, and no first: no line.
+    : was ? '<div class="kt-r-card-last">'+_esc('LAST · '+(_isBodyweightLift(ex.name) ? 'BW × '+wasReps : _plural(wasReps,'rep').toUpperCase()))+'</div>'
+    : _liftHeld(ex.name) ? '' : '<div class="kt-r-card-last">FIRST TIME LOGGING</div>';
   var up = runnerSession.exercises[_runnerNextTodo()];   // where the button goes; none after this one: no line
   var nextBlock = up
     ? '<div class="kt-r-card-next">'+
@@ -12568,7 +12698,7 @@ function _renderRunnerRestingBody(ex, done){
   if(beat){
     return '<div class="kt-rest"><div class="kt-r-scroll">'+
       '<div class="kt-eng-name">'+_esc(ex.name)+'</div>'+
-      '<div class="kt-pr-eyebrow">◆ NEW RECORD · BEST WAS '+fmtW(_runnerPrBeat.best).toUpperCase()+'</div>'+
+      '<div class="kt-pr-eyebrow">◆ NEW RECORD · BEST WAS '+_prLoadTxt(ex.name, _runnerPrBeat.best).toUpperCase()+'</div>'+
       '<div class="kt-pr-hero">'+wDisp(_runnerPrBeat.w)+' × '+_runnerPrBeat.r+'</div>'+
       '<div class="kt-pr-sub">Rest is running. Nothing to tap — go breathe.</div>'+
       '<div class="kt-rest-mini">'+
@@ -12649,7 +12779,7 @@ function _renderRunnerDoneBody(ex){
   var beatHTML='';
   if(_runnerPrBeat && _runnerPrBeat.ex===ex.name){
     beatHTML='<div style="text-align:center;">'+
-      '<div class="kt-pr-eyebrow" style="margin-top:0;">◆ NEW RECORD · BEST WAS '+fmtW(_runnerPrBeat.best).toUpperCase()+'</div>'+
+      '<div class="kt-pr-eyebrow" style="margin-top:0;">◆ NEW RECORD · BEST WAS '+_prLoadTxt(ex.name, _runnerPrBeat.best).toUpperCase()+'</div>'+
       '<div class="kt-pr-hero" style="font-size:clamp(36px,13vw,48px);">'+wDisp(_runnerPrBeat.w)+' × '+_runnerPrBeat.r+'</div>'+
     '</div>';
   }
@@ -14877,7 +15007,7 @@ function _rExEditCommit(){
     if(_oldLen>0) _markPhoneEdit(oldName, _oldLen);
     if(_runnerPrBeat && _runnerPrBeat.ex===oldName){
       var _nb=_setRecord(newName, _runnerPrBeat.setIdx);
-      if(_nb>0){ _runnerPrBeat.ex=newName; _runnerPrBeat.best=_nb; }
+      if(_nb!=null){ _runnerPrBeat.ex=newName; _runnerPrBeat.best=_nb; }
       else _runnerPrBeat=null;   // it does not beat the renamed lift's record (or there is none to beat)
     }
   }
@@ -15894,8 +16024,7 @@ function deleteSession(id){
   });
   return true;
 }
-// Rebuild kt_prs from the full session log. checkAndUpdatePRs only ever
-// raises records, so a fat-fingered 1,850 lb set used to be a PERMANENT PR
+// Rebuild kt_prs from the full session log. It was only ever raised, so a fat-fingered 1,850 lb set used to be a PERMANENT PR
 // — editing or deleting the session now recomputes the truth. Handles both
 // the flat runner shape and the legacy nested sets[] shape. Per-session
 // prs arrays stay as written: they record what was a PR at the time.
@@ -17408,7 +17537,7 @@ function renderWeekRecap(sessions,runs){
   var wkR=runs.filter(function(r){return r.date>=mon&&r.date<=today;});
   var wkSp=getSportLogs().filter(function(l){return l.date&&l.date>=mon&&l.date<=today;});
   if(!wkS.length&&!wkR.length&&!wkSp.length) return '';
-  var vol=0; wkS.forEach(function(s){vol+=calcVolume(s.exercises||[]);});
+  var vol=0; wkS.forEach(function(s){vol+=_volOf(s);});
   var km=0; wkR.forEach(function(r){km+=parseFloat(r.distance||r.dist)||0;});
   // Rounded once, after dDisp, as the Activity card (_monthStats): rounding to 0.1 km first
   // read a 5.05 km week (3.14 mi) as 3.2 mi beside the card's 3.1.
@@ -17637,7 +17766,7 @@ function _lastWeekReview(){
 }
 function _buildWeekReviewMsg(){
   var lw=_lastWeekReview(), sessions=lw.sessions, runs=lw.runs, sports=lw.sports, planned=lw.planned;
-  var vol=0; sessions.forEach(function(s){ vol+=calcVolume(s.exercises||[]); });
+  var vol=0; sessions.forEach(function(s){ vol+=_volOf(s); });
   var prs=_recordsIn(lw.mon, addDays(lw.mon,6)).map(_recordTxt);
   var lines=['Review my last week (week '+lw.wk+', Monday to Sunday) and adjust what comes next if needed.',
     'Done: '+sessions.length+' lifts'+(sessions.length?' ('+sessions.map(function(s){ return s.type; }).join(', ')+')':'')+
@@ -17664,7 +17793,7 @@ function _volumeByDay(n){
   return LIFT_TYPES.map(function(t){
     var data=[];
     getSessions().some(function(s){
-      var v=s && s.type===t ? calcVolume(s.exercises||[]) : 0;
+      var v=s && s.type===t ? _volOf(s) : 0;
       if(v>0) data.push({date:s.date, val:wDisp(v)});
       return data.length>=n;
     });
@@ -17864,7 +17993,7 @@ function renderProgress() {
   // exist to fold into the Strength card.
   var goals = progressTab === 'runs' ? runGoals : '';
 
-  var lastVol=sessions.length?calcVolume(sessions[0].exercises||[]):0;
+  var lastVol=sessions.length?_volOf(sessions[0]):0;
   var bws=getBodyWeights();
   var latestBW = bws.length ? bws[0].weight : null;
   var prevBW = bws.length > 1 ? bws[1].weight : null;
@@ -17916,7 +18045,7 @@ function renderProgress() {
   // The PR count moves to the gold Records card below; numbers stay in the
   // default text color so the screen keeps one emphasis.
   var weekVol=0;
-  sessions.forEach(function(s){ if(_inThisCalWeek(s)) weekVol+=calcVolume(s.exercises||[]); });
+  sessions.forEach(function(s){ if(_inThisCalWeek(s)) weekVol+=_volOf(s); });
   var dayStreak=calcStreakDays();   // THE streak, as the hero and the Today chip read it
 
   var liftStats = '<div class="kt-statband">'+
@@ -18113,7 +18242,7 @@ function renderProgress() {
   var _volBuckets={};
   sessions.forEach(function(s){
     if(!s.date) return;
-    var v=calcVolume(s.exercises||[]);
+    var v=_volOf(s);
     if(!(v>0)) return;
     var sd=new Date(s.date+'T00:00:00');
     var sdow=(sd.getDay()+6)%7;
@@ -18193,29 +18322,31 @@ function renderProgress() {
   var prNames = _prL.names.slice().sort(function(a,b){ return _prHead(b).w-_prHead(a).w; });
   var prCard = '';
   if(prNames.length){
-    var _prLat=_prL.latest;
-    var latestLine = 'latest '+_esc(_prLat.name)+' '+_esc(_prLoadTxt(_prLat.name, _prLat.w));
-    var latestSub = _esc(_prWhen(_prLat).toUpperCase())+(_prLat.r>0?' · ×'+_prLat.r:'');
+    // Every lift's best stands behind ALL →; the count and the latest are the records', a lift's first log being none.
+    var _prLat=_prL.latest, _prN=_prCount();
+    var latestLine = _prLat ? _prN+' PR'+(_prN>1?'s':'')+' · latest '+_esc(_prLat.name)+' '+_esc(_prLoadTxt(_prLat.name, _prLat.w)) : 'No records yet';
+    var latestSub = _prLat ? _esc(_prWhen(_prLat).toUpperCase())+(_prLat.r>0?' · ×'+_prLat.r:'') : 'BEAT A FIRST LOG TO SET ONE';
     var prPills = prNames.map(function(n){
       var h=_prHead(n);
-      return '<button type="button" class="kt-pr-pill" data-ex="'+_esc(n)+'" onclick="openPRHistory(this.dataset.ex)">'+
+      return '<button type="button" class="kt-pr-pill'+(h.first?' first':'')+'" data-ex="'+_esc(n)+'" onclick="openPRHistory(this.dataset.ex)">'+
         '<span class="n">'+_esc(n)+'</span> '+
         '<span class="w">'+_esc(_prLoadTxt(n, h.w))+'</span> '+
-        '<span class="m kt-mono">'+(h.r>0?'×'+h.r+' · ':'')+_esc(_prWhen(h).toUpperCase())+'</span>'+
+        '<span class="m kt-mono">'+(h.r>0?'×'+h.r+' · ':'')+(h.first?'FIRST · ':'')+_esc(_prWhen(h).toUpperCase())+'</span>'+
       '</button>';
     }).join('');
+    var _prInk=_prLat?'var(--yellow)':'var(--muted)';   // gold is for a record that was set
     prCard = '<div onclick="showAllPRs='+(!showAllPRs)+';render()" style="background:var(--card);'+
-      'border:1px solid color-mix(in srgb,var(--yellow) 28%,transparent);border-radius:16px;'+
+      'border:1px solid '+(_prLat?'color-mix(in srgb,var(--yellow) 28%,transparent)':'var(--border)')+';border-radius:16px;'+
       'padding:13px 16px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;'+
       'cursor:pointer;-webkit-tap-highlight-color:transparent;">'+
       '<div style="display:flex;align-items:center;gap:10px;min-width:0;">'+
-        '<span style="width:8px;height:8px;border-radius:50%;background:var(--yellow);flex-shrink:0;"></span>'+
+        '<span style="width:8px;height:8px;border-radius:50%;background:'+_prInk+';flex-shrink:0;"></span>'+
         '<div style="min-width:0;">'+
-          '<div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+prNames.length+' PR'+(prNames.length>1?'s':'')+' · '+latestLine+'</div>'+
+          '<div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+latestLine+'</div>'+
           '<div class="kt-mono" style="font-size:9.5px;color:var(--muted);margin-top:2px;">'+latestSub+'</div>'+
         '</div>'+
       '</div>'+
-      '<span class="kt-mono" style="font-size:10px;font-weight:700;color:var(--yellow);flex-shrink:0;margin-left:10px;">'+(showAllPRs?'HIDE ↑':'ALL →')+'</span>'+
+      '<span class="kt-mono" style="font-size:10px;font-weight:700;color:'+_prInk+';flex-shrink:0;margin-left:10px;">'+(showAllPRs?'HIDE ↑':'ALL →')+'</span>'+
     '</div>'+
     (showAllPRs
       ? '<div class="chart-card"><div style="display:flex;flex-wrap:wrap;gap:8px;">'+prPills+'</div></div>'
@@ -18589,14 +18720,14 @@ function _calDayHTML(d){
   L.s.forEach(function(x){
     var d0=SESS[x.type]||{}, color=d0.color||'var(--accent)';
     var label=String(x.label||_dayLabel(x.type)||x.type||'Workout');
-    var exs=x.exercises||[], prs=_recordsOf(x).map(function(e){ return e.name; });
-    var vol=Math.round(wDisp(calcVolume(exs))), dur=_cmpDurMs(x), watch=!!(x.wristStartedAt||x.note==='From Apple Watch');
+    var exs=x.exercises||[], prs=_recNames(x);
+    var vol=Math.round(wDisp(_volOf(x))), dur=_cmpDurMs(x), watch=!!(x.wristStartedAt||x.note==='From Apple Watch');
     var sub=[_plural(exs.length,'lift'), vol>0?vol.toLocaleString()+' '+_uW():'', dur?Math.round(dur/60000)+' min':'', watch?'Apple Watch':''].filter(Boolean).join(' · ');
     html+='<div class="kt-cd-item">'+
       '<div class="kt-cd-hd"><div class="kt-cd-badge" style="background:color-mix(in srgb,'+color+' 14%,transparent);color:'+color+';">'+_esc(label.slice(0,2).toUpperCase())+'</div>'+
         '<div style="flex:1;min-width:0;"><div class="kt-cd-ttl">'+_esc(label)+(x.week?' <span class="kt-cd-wk">· Wk '+x.week+'</span>':'')+'</div><div class="kt-cd-sub">'+_esc(sub)+'</div></div>'+
         (prs.length?'<div class="kt-cd-pr">'+prs.length+' PR'+(prs.length>1?'s':'')+'</div>':'')+'</div>'+
-      _buildHistExRows(exs, prs, x.supersets)+
+      _buildHistExRows(exs, prs, x.supersets, _firstsOf(x))+
       (x.note && x.note!=='From Apple Watch'?'<div class="kt-cd-note">'+_esc(x.note)+'</div>':'')+
       '<div class="kt-cd-acts">'+
         '<button type="button" class="kt-cd-btn primary" onclick="shareSessionCard('+x.id+')">Share card</button>'+
@@ -18913,7 +19044,7 @@ function _cmpRowHTML(rec){
       .filter(function(x){ return !!x; }).join(' \u00b7 ');
   } else {
     name=_esc(rec.label||_dayLabel(rec.type))+(rec.week?' \u00b7 Wk '+_esc(rec.week):'');
-    meta=_plural(_cmpGroups(rec).length,'lift')+' \u00b7 '+Math.round(wDisp(calcVolume(rec.exercises||[]))).toLocaleString()+' '+_uW();
+    meta=_plural(_cmpGroups(rec).length,'lift')+' \u00b7 '+Math.round(wDisp(_volOf(rec))).toLocaleString()+' '+_uW();
   }
   if(!ok) meta='Nothing logged';
   return '<button type="button" class="kt-vs-pick'+(on?' on':'')+'" id="cmp-r-'+sid+'" aria-pressed="'+on+'"'+
@@ -19046,16 +19177,13 @@ function _cmpDurMs(s){
 }
 function _cmpPrSet(s){
   var o={};
-  ((s && s.prs)||[]).forEach(function(p){
-    var n=typeof p==='string'?p:(p && (p.ex||p.name));
-    if(n) o['k:'+String(n).trim().toLowerCase()]=true;
-  });
+  _recNames(s).forEach(function(n){ o['k:'+n.trim().toLowerCase()]=true; });
   return o;
 }
 function _cmpLiftStats(s){
   var groups=_cmpGroups(s), sets=0, reps=0, prs=_cmpPrSet(s);
   groups.forEach(function(g){ sets+=g.pairs.length; g.pairs.forEach(function(p){ reps+=p[0]; }); });
-  return {vol:calcVolume(s.exercises||[]), sets:sets, reps:reps, lifts:groups.length, rpe:_cmpAvgRpe(s),
+  return {vol:_volOf(s), sets:sets, reps:reps, lifts:groups.length, rpe:_cmpAvgRpe(s),
     dur:_cmpDurMs(s), prs:prs, prN:Object.keys(prs).length, groups:groups};
 }
 function _cmpExStats(name, pairs){
@@ -19120,6 +19248,7 @@ function _cmpLiftBody(T, N){
   var comparable=m.rows.length>=1 && m.rows.length*2>=Math.min(a.groups.length, b.groups.length);
   var vT=Math.round(wDisp(a.vol)), vN=Math.round(wDisp(b.vol)), dv=vN-vT;
   var pct=vT>0?Math.round(dv/vT*100):0;
+  if(!(_volChange(N, T).lb*dv>0)) comparable=false;   // more lb for the body alone is no better work
   html+=_cmpRow('VOLUME', vT.toLocaleString(), vN.toLocaleString(), _uW(),
     _cmpDelta(dv, Math.abs(dv).toLocaleString()+' '+_uW()+(pct?' \u00b7 '+_cmpSign(pct)+Math.abs(pct)+'%':''), comparable?1:0));
   var cnt=function(label, x, y){ var d=y-x; html+=_cmpRow(label, x, y, '', _cmpDelta(d, String(Math.abs(d)), 0)); };
@@ -19235,11 +19364,12 @@ function _cmpDevOpen(){
 var _prhReturnFocus=null;
 function openPRHistory(name){
   var c=_prChain(name); if(!c || !c.length) return;
-  name=c[0].name;
+  name=c[c.length-1].name;   // the pill's
   var old=document.getElementById('prHistOverlay');
   if(old) old.remove(); else _prhReturnFocus=document.activeElement;
   var n=c.length, cur=c[n-1], curGain=_prGain(c, n-1);
-  var meta=(n>1?_plural(n,'record')+(c[0].date?' since '+_prWhen(c[0]):''):'1 record')+(_isBodyweightLift(name)?' · added load':'');
+  // The first log opens the list and is no record: n entries are n-1 records.
+  var meta=(n>1 ? _plural(n-1,'record')+(c[0].date?' since '+_prWhen(c[0]):'') : c[0].date ? (c[0].bare ? 'First load saved ' : 'First logged ')+_prWhen(c[0]) : 'Logged once')+(_isBodyweightLift(name)?' · added load':'');
   var rows='';
   for(var i=n-2;i>=0;i--){
     rows+='<div class="kt-prh-row"><div class="kt-prh-main">'+
@@ -19258,14 +19388,14 @@ function openPRHistory(name){
       '<button type="button" class="kt-sheet-x" onclick="closePRHistory()" aria-label="Close">✕</button>'+
     '</div>'+
     '<div class="kt-prh-cur">'+
-      '<div class="kt-prh-k">CURRENT RECORD</div>'+
+      (n>1 ? '<div class="kt-prh-k">CURRENT RECORD</div>' : '<div class="kt-prh-k first">THE FIRST</div>')+
       '<div class="kt-prh-cur-row"><div class="kt-prh-cur-v">'+_esc(_prSetTxt(name, cur))+'</div>'+
         (curGain?'<span class="kt-prh-d up">'+_esc(curGain)+'</span>':'')+'</div>'+
       '<div class="kt-prh-s">'+_esc(_prWhere(cur))+'</div>'+
     '</div>'+
     (rows
       ? '<div class="kt-ledger-hd kt-prh-hd"><span class="l">REPLACED · '+(n-1)+'</span><span class="r">GAIN</span></div><div class="kt-prh-list">'+rows+'</div>'
-      : '<div class="kt-prh-empty">Nothing replaced yet — this is the first record for this lift.</div>')+
+      : '<div class="kt-prh-empty">No record yet: the next heavier set is the first one.</div>')+
   '</div>';
   document.body.appendChild(overlay);
   _sheetDrag(overlay, closePRHistory);
@@ -19284,7 +19414,7 @@ function closePRHistory(noFocus){
 }
 
 // ── HISTORY ───────────────────────────────────────────────────────────────────
-function _buildHistExRows(exercises, prs, supersets){
+function _buildHistExRows(exercises, prs, supersets, firsts){
   var ssSet={};(supersets||[]).forEach(function(i){ssSet[i]=true;});
   var rows='';
   (exercises||[]).forEach(function(ex,idx){
@@ -19309,7 +19439,7 @@ function _buildHistExRows(exercises, prs, supersets){
     var wLog=Array.isArray(ex.weightLog)?ex.weightLog:[];
     var allWeightsSame=!wLog.length||wLog.every(function(w){return w===wLog[0];});
     var wDetail=allWeightsSame?'':' &nbsp;·&nbsp; '+wLog.map(wDisp).join('/')+' '+_uW();
-    var isPR=(prs||[]).indexOf(ex.name)>-1;
+    var mark=_markRow(exercises, ex.name)===idx, isPR=mark && (prs||[]).indexOf(ex.name)>-1, isFirst=mark && !isPR && (firsts||[]).indexOf(ex.name)>-1;
     var isSSSecond=ssSet[idx-1];
     rows+=(isSSSecond
       ?'<div style="display:flex;align-items:center;gap:6px;padding:2px 0 4px;margin-top:-4px;">'+
@@ -19319,7 +19449,7 @@ function _buildHistExRows(exercises, prs, supersets){
       :'')+
       '<div class="hist-ex-row">'+
         '<div class="hist-ex-top">'+
-          '<span class="hist-ex-name">'+_esc(ex.name)+(isPR?' <span style="color:var(--earned-ink);font-size:9px;font-weight:800;">PR</span>':'')+'</span>'+
+          '<span class="hist-ex-name">'+_esc(ex.name)+(isPR?' <span style="color:var(--earned-ink);font-size:9px;font-weight:800;">PR</span>':isFirst?' <span class="kt-first" style="color:var(--muted);font-size:9px;font-weight:800;">FIRST</span>':'')+'</span>'+
           '<span class="hist-ex-weight">'+wStr+'</span>'+
         '</div>'+
         '<div class="hist-ex-detail">'+ex.sets+'×'+repsDisplay+wDetail+' &nbsp;·&nbsp; RPE '+fmtRpe(ex.rpe)+'</div>'+
@@ -19414,10 +19544,8 @@ function _shareCardModel(s){
   var U=_uW(), all=getSessions();
   var exs=(s.exercises||[]).filter(function(e){ return e && e.name; });
   var label=String(s.label||_dayLabel(s.type)||s.type||'Session');
-  var prs=(s.prs||[]).map(function(p){ return typeof p==='string'?p:(p&&(p.ex||p.name))||''; }).filter(Boolean);
+  var prs=_recNames(s), firsts=_firstsOf(s);
   var sd=String(s.date||todayISO());
-  function before(o){ var od=String(o.date||''); return o.id!==s.id && (od<sd || (od===sd && Number(o.id)<Number(s.id))); }
-  function later(o, b){ return !b || String(o.date)>String(b.date) || (String(o.date)===String(b.date) && Number(o.id)>Number(b.id)); }
   function maxReps(ex){ var m=0; _exSetPairs(ex).forEach(function(p){ if(p[0]>m) m=p[0]; }); return m; }
   function num(d){ return Math.round(d*100)/100; }
   function repsTxt(d){ return (d>0?'+':'−')+Math.abs(d)+' rep'+(Math.abs(d)===1?'':'s'); }
@@ -19428,10 +19556,8 @@ function _shareCardModel(s){
   function topOf(list){ var t=null; list.forEach(function(e){ t=_prMerge(t, e && _prTop(e)); }); return t; }
   var sets=0, reps=0;
   exs.forEach(function(ex){ _exSetPairs(ex).forEach(function(p){ if(p[0]>0){ sets++; reps+=p[0]; } }); });
-  var vol=calcVolume(exs), prevDay=null;
-  all.forEach(function(o){ if(o && o.type===s.type && before(o) && (o.exercises||[]).length && later(o, prevDay)) prevDay=o; });
-  var pct=null;
-  if(prevDay){ var pv=calcVolume(prevDay.exercises||[]); if(pv>0) pct=Math.round((vol-pv)/pv*100); }
+  var vol=calcVolume(exs, s.date), prevDay=_prevSameDay(s);
+  var pct=prevDay ? _volChange(s, prevDay).pct : null;
   var dur=_cmpDurMs(s), rpe=_cmpAvgRpe(s);
   // Whole minutes first, then the hours: 1:59:40 read "1 h 60 min".
   var durMin=dur ? Math.round(dur/60000) : 0;
@@ -19444,11 +19570,11 @@ function _shareCardModel(s){
     // This session's own top at the record's load (the ledger's entry for it, read on the shown grid).
     var top=topOf(exs.filter(function(e){ return e.name===n; }));
     var e=top || (i>=0 ? ch[i] : null);
-    return {name:n, set:e ? _prSetTxt(n, e) : '', gain:i>=0 ? (_prGain(ch, i) || (i===0?'first record':'')) : ''};
+    return {name:n, set:e ? _prSetTxt(n, e) : '', gain:i>=0 ? _prGain(ch, i) : ''};
   });
-  var rows=exs.map(function(ex){
+  var rows=exs.map(function(ex, at){
     var ps=_exSetPairs(ex).filter(function(p){ return p[0]>0; });
-    var bw=_isBodyweightLift(ex.name);
+    var bw=_isBodyweightLift(ex.name), mark=_markRow(exs, ex.name)===at;
     var load=function(w){ return w>0 ? _prLoadTxt(ex.name, w) : (bw?'bodyweight':''); };
     var scheme='';
     if(ps.length){
@@ -19461,9 +19587,9 @@ function _shareCardModel(s){
     var top=topOf([ex]), mr=maxReps(ex);
     var topTxt=top ? _prSetTxt(ex.name, top) : (mr>0 ? mr+(mr===1?' rep':' reps') : '');
     var pe=null, pSess=null;
-    all.forEach(function(o){ if(!o || !before(o)) return; (o.exercises||[]).forEach(function(e){ if(e && e.name===ex.name && later(o, pSess)){ pe=e; pSess=o; } }); });
+    all.forEach(function(o){ if(!o || o.id===s.id || !_doneBefore(o, s)) return; (o.exercises||[]).forEach(function(e){ if(e && e.name===ex.name && (!pSess || _doneBefore(pSess, o)) && maxReps(e)>0){ pe=e; pSess=o; } }); });
     var delta='', up=false;
-    if(!pe) delta='first time';
+    if(!pe) delta=mark && firsts.indexOf(ex.name)>=0 ? 'first time' : '';   // under another name before
     else {
       var pt=topOf([pe]);
       if(top && pt){
@@ -19474,15 +19600,17 @@ function _shareCardModel(s){
       } else if(!top && !pt){
         var dm=mr-maxReps(pe);
         if(dm){ delta=repsTxt(dm); up=dm>0; } else delta='same as last';
+      } else if(bw){   // a load added to the body, or taken off again
+        delta=(top?'+':'−')+wDisp((top||pt).w)+' '+U; up=!!top;
       }
     }
-    return {name:ex.name, pr:prs.indexOf(ex.name)>=0, scheme:scheme, top:topTxt, delta:delta, up:up};
+    return {name:ex.name, pr:mark && prs.indexOf(ex.name)>=0, scheme:scheme, top:topTxt, delta:delta, up:up};
   });
   var wk=parseInt(s.week,10)||0;
   return {
     date:dateTxt, week:wk, phase:_sessBlock(s).toUpperCase(), label:label, duration:durTxt, rpe:rpe,
     lifts:exs.length, sets:sets, reps:reps, volume:Math.round(wDisp(vol)), unit:U,
-    vsLast:pct, records:records, rows:rows
+    vsLast:pct, records:records, firsts:firsts.length, rows:rows
   };
 }
 function _paintShareCard(m, P){
@@ -19543,6 +19671,7 @@ function _paintShareCard(m, P){
     ['REPS', String(m.reps), '', P.ink],
     m.vsLast!=null
       ? [vsLbl, (m.vsLast>0?'+':m.vsLast<0?'−':'')+Math.abs(m.vsLast)+'%', '', m.vsLast>0?P.up:P.ink]
+      : m.firsts && !m.records.length ? ['FIRST TIME', String(m.firsts), m.firsts===1?'lift':'lifts', P.up]
       : ['RECORDS', String(m.records.length), '', m.records.length?P.up:P.ink]
   ];
   tiles.forEach(function(t, i){
@@ -20032,8 +20161,9 @@ function _intakeKnownBlock(){
   }
   var w=getWeights(), wk=Object.keys(w).filter(function(k){ return parseFloat(w[k])>0; }).sort(function(a,b){ return parseFloat(w[b])-parseFloat(w[a]); }).slice(0,6);
   if(wk.length) lines.push('Working weights: '+wk.map(function(k){ return k+' '+fmtW(w[k]); }).join(', '));
-  var prs=getPRs(), pk=Object.keys(prs).slice(0,6);
-  if(pk.length) lines.push('PRs: '+pk.map(function(k){ return k+' '+fmtW(prs[k]); }).join(', '));
+  var bl=_bestLoads(6);
+  if(bl[0]) lines.push('PRs: '+bl[0]);
+  if(bl[1]) lines.push('First logs (no PR yet): '+bl[1]);
   var runs=getRuns();
   if(runs.length){ var r4=runs.filter(function(r){ return r.date>=addDays(todayISO(),-28); }).length; lines.push('Runs: '+runs.length+' logged, '+r4+' in the last 4 weeks, last '+fmtD(runs[0].distance)+' in '+runs[0].time); }
   var sp=getSportLogs();
@@ -21022,7 +21152,7 @@ function _executeCoachToolRaw(name,input){
     if(name==='log_session'){
       // The one loggable thing the coach previously had to refuse: a lift
       // session done off-app. Mirrors runnerFinishSession's record shape —
-      // reps as a per-set array, prs as names from checkAndUpdatePRs, and
+      // reps as a per-set array, prs as names from _pendingPRs, and
       // the working-weight cache follows real work. Logged weights are the
       // user's truth: no plate snapping here.
       var gtype=String(input.type||'').trim();
@@ -21074,14 +21204,14 @@ function _executeCoachToolRaw(name,input){
         var gaPRs=_pendingPRs(gadd), gp0=Array.isArray(gto.prs)?gto.prs:[];
         var gnew=Object.assign({}, gto, {exercises:gto.exercises.concat(gadd), prs:gp0.concat(gaPRs.filter(function(p){ return gp0.indexOf(p)<0; }))});
         if(!lsSet('kt_sessions', gall.map(function(x){ return x===gto ? gnew : x; }))) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-        checkAndUpdatePRs(gadd);
+        _syncPRCache();
         _setWorkingWeights(gadd, gtd, gnew.wSet ? gnew : null);   // a log from before the stamp stays unstamped
         invalidateCoachCard();
         checkMilestones({quiet:false, delayToast:600});
         render();
         var gan=[]; gadd.forEach(function(e){ if(gan.indexOf(e.name)<0) gan.push(e.name); });
         return {ok:true, added:gan, into:gto.id, type:gto.type, date:gtd,
-          message:'Added '+gan.join(', ')+' to the '+gtl+' session of '+gtd+' [id:'+gto.id+'], now '+gnew.exercises.length+' exercises'+(gaPRs.length?', '+gaPRs.length+' PR'+(gaPRs.length===1?'':'s'):'')+(gkept.length?'. Already in it, left as saved: '+gkept.join(', ')+' (to correct a number there, use edit_session)':'')};
+          message:'Added '+gan.join(', ')+' to the '+gtl+' session of '+gtd+' [id:'+gto.id+'], now '+gnew.exercises.length+' exercises'+_newSaid(gnew, gan)+(gkept.length?'. Already in it, left as saved: '+gkept.join(', ')+' (to correct a number there, use edit_session)':'')};
       }
       // As log_run and log_sport: RECENT SESSIONS lists only the newest, and an older session the
       // user mentioned was saved a second time (its volume counted twice). The coach is shown
@@ -21107,12 +21237,12 @@ function _executeCoachToolRaw(name,input){
       var grec=gsessions[0];   // the save date-sorts the list: a backdated log leaves [0]
       _stampBlock(grec);
       if(!lsSet('kt_sessions',gsessions)) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-      checkAndUpdatePRs(gclean);
+      _syncPRCache();
       _setWorkingWeights(gclean, gdate, grec);
       invalidateCoachCard();
       checkMilestones({quiet:false, delayToast:600});
       render();
-      return {ok:true,message:gtype+' session logged for '+gdate+' — '+gclean.length+' exercise'+(gclean.length===1?'':'s')+(gPRs.length?', '+gPRs.length+' PR'+(gPRs.length===1?'':'s'):'')};
+      return {ok:true,message:gtype+' session logged for '+gdate+' — '+gclean.length+' exercise'+(gclean.length===1?'':'s')+_newSaid(grec)};
     }
     if(name==='save_profile'){
       var _pch=saveProfile(input);
@@ -22421,7 +22551,6 @@ function buildSystemPrompt(){
   var wd=getWkData();
   var _sl=_promptLog(getSessions(),10), sessions=_sl.shown;
   var _rl=_promptLog(getRuns(),6), runs=_rl.shown;
-  var prs=getPRs();
   var bws=getBodyWeights().slice(0,4);
   var cr=getCustomRoutine();
   var userName=getUserFirstName()||'there';
@@ -22575,10 +22704,9 @@ function buildSystemPrompt(){
     p+='LOGGED SPORT SESSIONS: none yet. If the user mentions a sport/activity session, it is not saved — call log_sport to save it.\n\n';
   }
 
-  var prKeys=Object.keys(prs);
-  if(prKeys.length){
-    p+='PRs: '+prKeys.map(function(k){return k+' '+fmtW(prs[k]);}).join(', ')+'\n';
-  }
+  var bl=_bestLoads();
+  if(bl[0]) p+='PRs: '+bl[0]+'\n';
+  if(bl[1]) p+='FIRST LOGS (nothing beaten yet, not PRs): '+bl[1]+'\n';
   if(bws.length){
     p+='\nBODY WEIGHT: '+bws.slice(0,8).map(function(b){return fmtBW(b.weight)+' ('+b.date+(b.id?',id:'+b.id:'')+')';}).join(' → ')+'\n';
   }
@@ -25904,7 +26032,7 @@ function _exDetailHTML(ex, hist, isCustom){
   var prH=_prHead(ex.name);
   if(prH){
     html+='<button type="button" class="kt-ex-pr" data-ex="'+_esc(ex.name)+'" onclick="openPRHistory(this.dataset.ex)">'+
-      '<span class="l"><span class="dot" aria-hidden="true">●</span>&nbsp; PR · '+_esc(_prSetTxt(ex.name, prH))+'</span> '+
+      '<span class="l"><span class="dot" aria-hidden="true">●</span>&nbsp; '+(prH.first?'FIRST':'PR')+' · '+_esc(_prSetTxt(ex.name, prH))+'</span> '+
       '<span class="r kt-mono">'+_esc(_prWhen(prH).toUpperCase())+' <span aria-hidden="true">→</span></span>'+
     '</button>';
   }
@@ -28705,11 +28833,11 @@ function _mergeWristExercises(rec, wristExs){
   return n;
 }
 // Names that would become PRs — without writing kt_prs. The record is saved
-// first, then checkAndUpdatePRs commits: writing PRs before a save that then
+// first, then _syncPRCache follows: writing PRs before a save that then
 // failed (storage full) left the retry with no PR to award.
 function _pendingPRs(exercises){
-  var prs=getPRs(), out=[];
-  (exercises||[]).forEach(function(ex){ var t=_prTop(ex), w=t?t.w:0; if(w>0 && (!prs[ex.name] || _prBeats(w, prs[ex.name])) && out.indexOf(ex.name)<0) out.push(ex.name); });
+  var out=[];
+  (exercises||[]).forEach(function(ex){ var t=_prTop(ex), w=t?t.w:0; if(w>0 && _prBeats(w, _prBest(ex.name)) && out.indexOf(ex.name)<0) out.push(ex.name); });
   return out;
 }
 // Has this wrist session already been filed? Identity, not just date+slot:
@@ -29215,7 +29343,7 @@ function drainWatchSessions(){
       // lighter wrist session never set it. A new record drained with nothing done here since
       // its finish is live (_wristLive); a merge keeps its own rule above.
       _setWorkingWeights(_wwExs, _rec.date, _rec, _prior ? null : {live:_wristLive(s)});
-      checkAndUpdatePRs(_rec.exercises);
+      _syncPRCache();
       if(_draftHere){
         localStorage.removeItem('kt_runner_draft');
         runnerResumePending=false;
@@ -29572,7 +29700,7 @@ _bootDone();
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Plate math</div><div class="ed-row-sub">Barbell lifts show per-side plates under the weight, updating as you change it. For 190 lb:</div><div class="ed-row-sub mono" style="margin-top:5px;">45 + 25 + 2.5 / SIDE</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub">Hit today's reps in every set last time, at about RPE 7 or less? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Rest timer</div><div class="ed-row-sub">Starts itself after a set while that lift has sets left; in a superset, after the second lift. Trim or extend it without leaving the card.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">When a set is heavier than your best so far on that lift, the card marks it. The summary names it again when you finish.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">When a set is heavier than your best so far on that lift, the card marks it. The summary names it again when you finish. The first time you do a lift is the one to beat, not a record.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. It starts at the planned effort, then stays where you last tapped it for that lift.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Nothing is stuck</div><div class="ed-row-sub">Every logged set can be undone for six seconds, a finished exercise takes one more set, and a correction typed during rest survives the clock.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Change the session as you go</div><div class="ed-row-sub">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
