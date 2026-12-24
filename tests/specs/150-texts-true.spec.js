@@ -299,7 +299,7 @@ serial('E4: what stands under an answered reminder is worked as ever; the keys g
   // Later, then the week back twice, or the calendar back twice: both taps count
   for (const [sel, want] of [['[onclick="adjustWeek(-1)"]', [4, [2026, 12]]], ['[aria-label="Previous month"]', [6, [2026, 10]]]]) for (const size of PHONES)
     await using({ native: true, init: HELD, page: phone(size), seed: plan({ seed: Object.assign({ kt_icloud_backup: add(WED, -12) }, twelveLogs()) }) }, async (app, p) => {
-      await app.tab('progress'); await p.touchscreen.tap(...await mid(p, 'snoozeBackupNudge')); await app.wait(150);
+      await app.tab('progress'); await p.touchscreen.tap(...await mid(p, 'snoozeBackupNudge')); await app.wait(450);   // a third of a second on: the screen has moved, and a quicker tap on this spot would be the first one's second (spec 151)
       const b = await p.evaluate((sel) => { const e = document.querySelector('#screen ' + sel); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
       for (let i = 0; i < 2; i++) { await p.touchscreen.tap(...b); await app.wait(300); }
       eq([await app.get('kt_week'), await p.evaluate(() => [calYear, calMonth + 1])], want, sel + ' twice, ' + size);
