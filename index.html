@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-8"/>
+<meta name="build" content="20261224-9"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1229,7 +1229,7 @@ button:active{transform:scale(.97);}
    eyebrow's own padding keeps it clear of Skip. */
 .kt-r-card-foot{display:flex;justify-content:space-between;align-items:baseline;}
 .kt-r-card-go{display:flex;align-items:center;justify-content:space-between;flex:1 0 auto;white-space:nowrap;}
-.kt-r-card-hint{font-size:calc(13.5px*var(--r-small,1));font-weight:700;color:var(--accent-ink);}
+.kt-r-card-hint{margin:0;padding:0;border:0;background:none;font-family:inherit;line-height:inherit;letter-spacing:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;font-size:calc(13.5px*var(--r-small,1));font-weight:700;color:var(--accent-ink);}
 .kt-r-card-next{font-size:calc(11px*var(--r-small,1));opacity:.5;text-align:right;max-width:140px;min-width:0;}
 .kt-r-card-next-lbl{padding-left:10px;font-family:'JetBrains Mono',ui-monospace,monospace;letter-spacing:.1em;white-space:nowrap;}
 .kt-r-card-next-name{font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -12095,7 +12095,7 @@ function _renderRunnerIdleBody(ex, next){
     '</div>'+
     '<div class="kt-r-card-foot kt-r-foot">'+
       '<div class="kt-r-card-go">'+
-        '<div class="kt-r-card-hint">Tap to log →</div>'+
+        '<button type="button" class="kt-r-card-hint">Tap to log →</button>'+   // the card's own handler takes it
         '<button class="kt-r-skip-ex" data-ex="'+runnerExIdx+'" onclick="event.stopPropagation();skipRunnerExercise()">Skip →</button>'+
       '</div>'+
       nextBlock+
@@ -26668,6 +26668,8 @@ function _a11yPass(){
       var _pill=el.querySelector('span:last-child'), _on=/^on$/i.test(((_pill&&_pill.textContent)||'').trim());
       el.setAttribute('role','switch'); el.setAttribute('aria-checked', _on?'true':'false');
     }
+    // To a screen reader a button has nothing inside it: what holds controls of its own (the open workout's card) is none.
+    if(el.querySelector('button,input,select,textarea,a[href]')) continue;
     if(!el.hasAttribute('role')) el.setAttribute('role','button');
     if(!el.hasAttribute('tabindex')) el.setAttribute('tabindex','0');
   }
