@@ -352,6 +352,31 @@ serial('every row that opens a web screen over native Settings: the page is see-
   assert(all.every((x) => seen.indexOf(x) >= 0), 'each web row was opened: ' + J(all.filter((x) => seen.indexOf(x) < 0)));
 });
 
+serial('a move off native Settings is answered once the page is on the glass: with its third frame after it is whole again, by the bar, a link and the policy\'s off; at once on every other move, and within .15 s on a page that draws no frames', async () => {
+  await withPage('tabs65', {}, async (app) => {
+    const out = await ev(app, async () => {
+      const html = document.documentElement, r = {};
+      let gone = null;
+      new MutationObserver(() => { if (gone === null && !html.classList.contains('fp-under')) gone = __frames; }).observe(html, { attributes: true, attributeFilter: ['class'] });
+      const settings = async () => { await __fpShell.tap('settings'); await __w(80); };
+      // how many frames were painted between the page being whole again and the shell's answer, and how long the answer took
+      const go = async (f) => { gone = null; const n = __frames, t = performance.now(), a = await f(); return { a: JSON.stringify(a), n: gone === null ? null : __frames - gone, all: __frames - n, ms: Math.round(performance.now() - t) }; };
+      await settings(); r.log = await go(() => __fpShell.tap('log'));
+      await settings(); r.progress = await go(() => __fpShell.tap('progress'));
+      await settings(); r.link = await go(() => __fpShell.select('log', 'deepLink'));
+      r.other = await go(() => __fpShell.tap('progress')); r.into = await go(() => __fpShell.tap('settings')); await __w(80);
+      const raf = window.requestAnimationFrame; window.requestAnimationFrame = (f) => (f.name === 'frame' ? raf(f) : 0);   // a page nobody sees (this spec's own count goes on)
+      r.unseen = await go(() => __fpShell.tap('log')); window.requestAnimationFrame = raf;
+      await settings(); r.off = await go(() => FPScreens.call('screens.off', { screen: 'settings', why: 'policy' })); r.web = __web();
+      return r;
+    });
+    for (const [k, tab] of [['log', 'log'], ['progress', 'progress'], ['link', 'log']]) assert(out[k].n >= 3 && out[k].a === J({ ok: true, tab }), k + ': the answer waits for the third frame: ' + J(out));
+    assert(out.other.n === null && out.into.n === null && out.other.all <= 1 && out.into.all <= 1, 'no wait on a move that uncovers nothing: ' + J(out));
+    assert(out.unseen.a === '{"ok":true,"tab":"log"}' && out.unseen.ms >= 140 && out.unseen.ms < 1000, 'a page that draws nothing answers all the same: ' + J(out));
+    assert(out.off.n >= 3 && out.off.a === '{"ok":true}' && out.web === true, 'the policy\'s off waits as well: ' + J(out));
+  });
+});
+
 serial('leaving a visit by the sheet\'s own buttons: Build it to the Coach, Routines without a programme to Log and its starter, a restore from Programme history, Week by week; and by the bar or a link with the sheet left open: the new tab is the ordinary page at once, one sheets false for each visit, nothing left behind', async () => {
   let app = await onSettings('schedule');
   try {

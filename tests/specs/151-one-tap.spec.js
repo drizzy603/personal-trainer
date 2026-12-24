@@ -3,6 +3,8 @@
 // behind a closed sheet) it presses nothing, so two quick taps end where one ends; a stepper counts both, and its buttons
 // stay under the finger. On iOS this was a second weigh-in deleted (real taps, .3 s apart). Keys, VoiceOver, a mouse's single
 // clicks, another place and a tap made after the screen has stood for a third of a second are as ever.
+// And one tap, one thing where a field is left for a button or another field (H, web 20261224-5): the field saves, the button acts
+// and the other field has the keys.
 // FP151_PAGE and FP151_ONLY: tests/lib/planned.js. FP151_ENGINE=webkit runs the cases in Playwright's WebKit: never a pass of the spec.
 const pw = require('playwright'), ENGINE = process.env.FP151_ENGINE, launch = pw.chromium.launch.bind(pw.chromium);
 pw.chromium.launch = (o) => (ENGINE ? pw[ENGINE].launch(o) : launch(o));
@@ -174,4 +176,107 @@ serial('G: the second tap on a native control presses nothing of the page that c
   await came(none(), 'tabs65', () => { if (!window._fp || !_fp.shown.coachHome) return false; switchTab('coach'); return true; }, 'coachHome.openStarter', {}, '#starterOverlay [onclick^="_siPick("]', () => document.getElementById('starterOverlay').innerText.match(/QUESTION \d/)[0], 'QUESTION 1', 'QUESTION 2');
   await came(plan({ seed: store({ kt_apikey: 'sk-ant-api03-test' }) }), 'tabs65web', () => window._fp && _fp.tabs.mode && _fp.shown.coachHome, 'coach.openSettings', {}, '#screen [onclick="toggleDynType()"]', () => localStorage.getItem('kt_dyn_type'), null, '0');
   await came(plan({ seed: CHAT }), 'coach61', () => { if (!window._fp || typeof FPScreens === 'undefined') return false; switchTab('coach'); coachView = 'chat'; render(); return true; }, 'coach.back', {}, '#screen [onclick^="_confirmClearChat("]', () => !!document.querySelector('.kt-close-sheet'), false, true);
+});
+
+// ── H. A field is left for a button or another field: one tap saves the one and presses the other ─────────
+// The field saves as the finger comes down on the next thing; the paint that followed took that thing away before it had its
+// click or the keys. Each flow: seed, the way there, the field, the words typed (never what it held: no change, no paint), what
+// is pressed next, and what is then so: the value saved and shown, and the thing pressed at work.
+const KEY = store({ kt_apikey: 'sk-ant-api03-test' });
+const day = (dow) => async (app, p) => { await app.tab('settings'); await p.evaluate((d) => { _schedEditDow = d; render(); }, dow); };
+const paceForm = async (app, p) => { await app.sub('Run'); await p.evaluate(() => { openRunLog(); toggleRunGoalEdit(); }); };
+const LEAVE = {
+  'the pace goal on Progress, then the week\u2019s +': [plan({ seed: logs }), async (app, p) => { await progress(app); await p.evaluate(() => setProgressTab('runs')); }, '#screen [placeholder="6:00"]', '5:40', '#screen [onclick="adjustWeek(1)"]', () => [getRunGoal(), currentWeek], ['5:40', 7], null],
+  'a goal, then a bar of the volume chart, whose tap paints nothing itself': [plan({ seed: logs }), (app) => progress(app), '[aria-label^="Bench Press goal"]', '240', '#screen [onclick^="showToast(\'Week of Dec 14"]', () => [getBenchGoal(), document.getElementById('toast').textContent], [240, 'Week of Dec 14, 2026 \u00b7 2,960 lb'], /\/ 240 lb/],
+  'the pace goal on Run, then Log a run': [plan(), async (app, p) => { await app.sub('Run'); await p.evaluate(() => toggleRunGoalEdit()); }, '#kt-run-goal-input', '5:40', '#screen [onclick="openRunLog()"]', () => [getRunGoal(), runLogOpen], ['5:40', true], /5:40/],
+  'the name, then a day': [plan(), async (app, p) => { await app.tab('settings'); await p.evaluate(() => openUserNameEdit()); }, '#kt-name-input', 'Sam', '#screen .kt-day-chip:nth-child(4)', () => [localStorage.getItem('kt_user_name'), _schedEditDow], ['Sam', 3], /Sam/],
+  'a day\u2019s name, then another day': [plan(), day(0), '#kt-dayname-input', 'Chest', '#screen .kt-day-chip:nth-child(3)', () => [_dayLabel('Push'), _schedEditDow], ['Chest', 2], null],
+};
+const FIELDS = {
+  'a goal, then the next goal\u2019s': [plan({ seed: logs }), (app) => progress(app), '[aria-label^="Bench Press goal"]', '240', '[aria-label^="Back Squat goal"]', '335', () => [getBenchGoal(), getSquatGoal()], [240, 335], /\/ 240 lb[^]*\/ 335 lb/],
+  'the pace goal, then the run form\u2019s distance': [plan({ seed: KEY }), paceForm, '#kt-run-goal-input', '5:40', '#kt-rlog-dist', '7', () => [getRunGoal(), document.getElementById('kt-rlog-dist').value], ['5:40', '7'], /5:40/],
+  'a day\u2019s name, then the key\u2019s': [plan(), day(0), '#kt-dayname-input', 'Chest', '#settingsApiKeyInput', 'sk', () => [_dayLabel('Push'), document.getElementById('settingsApiKeyInput').value], ['Chest', 'sk'], null],
+};
+const shown = (p) => p.evaluate(() => document.getElementById('screen').innerText);
+const counted = (p) => p.evaluate(() => { const r = render; window.__paints = 0; render = function () { window.__paints++; return r.apply(this, arguments); }; });
+const typed = async (app, p, [, go, field, words, sel]) => {
+  await app.wait(100); await go(app, p); await app.wait(100);
+  const f = p.locator(field).first(); await f.scrollIntoViewIfNeeded(); await f.tap();
+  if (await f.inputValue() === words) throw new Error('the field held these words already');
+  await f.fill(words);
+  const at = sel ? await p.locator(sel).first().evaluate((e) => { const s = document.getElementById('screen'), y = e.getBoundingClientRect(); if (y.bottom > innerHeight - 100) s.scrollTop += y.bottom - innerHeight + 200; else if (y.top < 120) s.scrollTop += y.top - 200; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }) : null;
+  await app.wait(400); await counted(p); return at;
+};
+Object.keys(LEAVE).forEach((name) => serial('H: ' + name, () => using(boot(LEAVE[name][0]), async (app, p) => {
+  const at = await typed(app, p, LEAVE[name]);
+  await p.touchscreen.tap(at[0], at[1]); await app.wait(150);
+  eq(await p.evaluate(LEAVE[name][5]), LEAVE[name][6], 'after one tap');
+  if (LEAVE[name][7]) assert(LEAVE[name][7].test(await shown(p)), 'the screen says it');
+  const n = await p.evaluate(() => window.__paints); assert(n > 0, 'and it is painted'); await app.wait(600);
+  eq(await p.evaluate(() => window.__paints), n, 'nothing is painted again later');
+})));
+Object.keys(FIELDS).forEach((name) => ['a tap', 'the keyboard\u2019s way on (Tab)'].forEach((how) => {
+  const F = FIELDS[name], tabs = /Tab/.test(how);
+  if (tabs && !/goal\u2019s$/.test(name)) return;   // the other two have buttons between the fields
+  serial('H: ' + name + ' field, by ' + how + ': the keys go on there, the paint waits until it is left', () => using(boot(F[0]), async (app, p) => {
+    const at = await typed(app, p, F);
+    if (tabs) await p.keyboard.press('Tab'); else await p.touchscreen.tap(at[0], at[1]);
+    await app.wait(600);
+    eq(await p.evaluate((sel) => [document.activeElement === document.querySelector(sel), window.__paints], F[4]), [true, 0], 'the second field has the keys, nothing was painted under them');
+    await p.evaluate(() => document.activeElement.select()); await p.keyboard.type(F[5]);
+    await p.evaluate(() => document.activeElement.blur()); await app.wait(60);
+    eq(await p.evaluate(F[6]), F[7], 'both are there');
+    if (F[8]) assert(F[8].test(await shown(p)), 'and the screen says so: ' + (await shown(p)).slice(0, 900));
+    const n = await p.evaluate(() => window.__paints); assert(n >= 1 && n <= 2, 'painted once it was left: ' + n);
+    await p.touchscreen.tap(5, 300); await app.wait(600); eq(await p.evaluate(() => window.__paints), n, 'and not again');
+  }));
+}));
+serial('H: the second field left as it was: the paint comes with the keyboard\u2019s Done, or with the button it is left for', () => using(boot(FIELDS['a goal, then the next goal\u2019s'][0]), async (app, p) => {
+  const F = FIELDS['a goal, then the next goal\u2019s']; let at = await typed(app, p, F);
+  await p.touchscreen.tap(at[0], at[1]); await app.wait(600); eq(await p.evaluate(() => window.__paints), 0, 'the second field has the keys');
+  await p.evaluate(() => document.activeElement.blur()); await app.wait(60); assert(/\/ 240 lb/.test(await shown(p)), 'Done');
+  await p.locator(F[2]).first().tap(); await p.locator(F[2]).first().fill('245'); at = await p.locator(F[4]).first().evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await app.wait(400); await p.touchscreen.tap(at[0], at[1]); await app.wait(600);
+  const b = await p.locator('#screen [onclick="adjustWeek(1)"]').first().evaluate((e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await app.wait(100); await p.touchscreen.tap(...b); await app.wait(150);
+  eq(await p.evaluate(() => [getBenchGoal(), currentWeek]), [245, 7], 'after one tap each');
+  assert(/\/ 245 lb/.test(await shown(p)), 'the screen says it');
+}));
+serial('H: what shows at once: Enter in the field, the keyboard\u2019s Done, a script\u2019s change, a name taken by a tap right after a scroll', async () => {
+  const G = FIELDS['a goal, then the next goal\u2019s'], says = (n) => new RegExp('/ ' + n + ' lb');
+  await using(boot(G[0]), async (app, p) => {
+    await typed(app, p, G); await p.keyboard.press('Enter');
+    assert(says(240).test(await shown(p)), 'Enter');
+    const f = p.locator(G[2]).first(); await f.tap(); await f.fill('245'); await app.wait(1100);   // the tap into it is not on its way any more
+    assert(await p.evaluate(([sel, re]) => new Promise((ok) => { document.querySelector(sel).blur(); setTimeout(() => ok(new RegExp(re).test(document.getElementById('screen').innerText)), 5); }), [G[2], '/ 245 lb']), 'Done');
+    await f.tap(); await f.fill('247'); await app.wait(400);   // a scroll takes its press away: Done right after it waits for nothing
+    assert(await p.evaluate(([sel, re]) => new Promise((ok) => { ['pointerdown', 'pointercancel'].forEach((k) => document.getElementById('screen').dispatchEvent(new PointerEvent(k, { bubbles: true, pointerId: 77, clientX: 20, clientY: 500, pointerType: 'touch' })));
+      document.querySelector(sel).blur(); setTimeout(() => ok(new RegExp(re).test(document.getElementById('screen').innerText)), 5); }), [G[2], '/ 247 lb']), 'Done right after a scroll');
+    assert(await p.evaluate(([sel, re]) => { const e = document.querySelector(sel); e.value = '250'; e.dispatchEvent(new Event('change')); return new RegExp(re).test(document.getElementById('screen').innerText); }, [G[2], '/ 250 lb']), 'a script');
+  });
+  await using(boot(plan()), async (app, p) => {
+    await day(0)(app, p); await app.wait(100);
+    const sel = '#screen [onclick*="setDayName("]'; assert(await p.locator(sel).count(), 'a name is offered');
+    const at = await p.locator(sel).first().evaluate((e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await app.wait(400); await counted(p);
+    await p.evaluate((sel) => document.querySelector(sel).addEventListener('mousedown', (e) => e.preventDefault()), sel);   // as on the iPhone, a tap gives a button no focus
+    // a press that moved off: it never gets a click
+    await p.evaluate(() => document.getElementById('screen').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 500, pointerType: 'touch' })));
+    await p.touchscreen.tap(...at);
+    eq(await p.evaluate(() => window.__paints), 1, 'painted in the tap itself');
+  });
+});
+serial('H: a press that never clicks holds the paint up for less than half a second; a paint that comes first has paid it', async () => {
+  const G = FIELDS['a goal, then the next goal\u2019s'];
+  await using(boot(G[0]), async (app, p) => {
+    await typed(app, p, G); const b = await p.locator('#screen [onclick="adjustWeek(1)"]').first().evaluate((e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await app.wait(100); await p.mouse.move(...b); await p.mouse.down(); await app.wait(100);
+    eq(await p.evaluate(() => [getBenchGoal(), window.__paints]), [240, 0], 'saved, and the button still there');
+    await app.wait(450); eq(await p.evaluate(() => window.__paints), 1, 'painted all the same'); await p.mouse.up();
+  });
+  await using(boot(G[0]), async (app, p) => {
+    const at = await typed(app, p, G); await p.touchscreen.tap(at[0], at[1]); await app.wait(100);
+    await p.evaluate(() => { switchTab('log'); }); await app.wait(100); const n = await p.evaluate(() => window.__paints);
+    await p.touchscreen.tap(5, 300); await app.wait(600); eq(await p.evaluate(() => window.__paints), n, 'gone to Log: nothing is owed any more');
+  });
 });
