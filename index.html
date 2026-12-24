@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-4"/>
+<meta name="build" content="20261224-5"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2864,7 +2864,7 @@ function setDayName(slot, name){
   if(!getCustomRoutine()) return;
   var clean=_cleanDayLabel(name);
   var why=_dayNameCollision(slot, clean);
-  if(why){ showToast('Can\u2019t call it that \u2014 '+why,'err'); _paintAtClick(); return; }
+  if(why){ showToast('Can\u2019t call it that \u2014 '+why,'err'); _paintSoon(); return; }
   // Through the programme's one write door, as its own undo point: a coach reply's Undo (kept
   // across a relaunch) restored its snapshot from before the reply and dropped a rename made since.
   _commitRoutine(function(cr){
@@ -2874,7 +2874,7 @@ function setDayName(slot, name){
     return JSON.stringify(cr.dayNames||null)!==was ? 1 : 0;   // the name it already has changes nothing
   }, {noRender:true, scope:'name:'+slot});   // one restore point a day's name a visit (switchTab closes it): a name saved half typed, then whole, is one change
   if(typeof _scheduleNativeSync==='function') _scheduleNativeSync();   // the wrist and widget show the name
-  _paintAtClick();
+  _paintSoon();
 }
 // A name proposed from what the slot actually holds this week — the muscle
 // groups of its exercises, e.g. "Chest + Back". '' when there is nothing to say.
@@ -6641,6 +6641,7 @@ function _formFresh(ids){
 }
 function render() {
   _todayActMemo=null;
+  if(_owed){ clearTimeout(_owed); _owed=0; }   // the paint a saved field owed is this one
   _photoWatch();   // a kept photo's chat on screen, or left (its marker's left: no chat of its own at the next launch)
   // Leaving the chat: #screen scrolls again, and the keyboard binding lets #app go.
   if(currentTab!=='coach' && document.documentElement.classList.contains('kt-chat')){ document.documentElement.classList.remove('kt-chat'); if(window._vvChatSync) _vvChatSync(); }
@@ -7280,7 +7281,7 @@ function _saveUserName(v){
   else localStorage.removeItem('kt_user_name');
   settingsNameEdit = false;
   showToast(v ? 'Name updated' : 'Name cleared');
-  _paintAtClick();
+  _paintSoon();
 }
 function cancelUserNameEdit(){
   settingsNameEdit = false;
@@ -9699,7 +9700,7 @@ function commitRunGoal(ev){
   var el = ev && ev.target;
   setRunGoalTyped(el ? el.value : '');
   runLogGoalEdit = false;
-  _paintAtClick();
+  _paintSoon();
 }
 // A pace goal typed in the unit on screen: "m:ss" or nothing. The Progress › Runs target and
 // the coach stored any text ('9:00/mi' read back as 9:00 per km; 'abc' reached the coach).
@@ -17797,7 +17798,7 @@ function renderProgress() {
     var inp='<div style="display:flex;align-items:center;gap:6px;margin-top:-8px;margin-bottom:14px;">'+
       '<span style="font-size:11px;color:var(--muted);font-weight:600;">Target:</span>'+
       '<input type="number" aria-label="'+_esc(label)+' goal target, '+_esc(unit==='lb'?_uW():unit)+'" value="'+(unit==='lb'?(target?wDisp(target):''):target)+'" min="0" style="'+goalInpStyle+'"'+
-        ' onchange="'+setFn+'('+(unit==='lb'?'wStore(this.value)':'parseFloat(this.value)')+'||0);_paintAtClick();" />'+
+        ' onchange="'+setFn+'('+(unit==='lb'?'wStore(this.value)':'parseFloat(this.value)')+'||0);_paintSoon();" />'+
       '<span style="font-size:11px;color:var(--muted);">'+(unit==='lb'?_uW():unit)+'</span>'+
     '</div>';
     return bar+inp;
@@ -17806,7 +17807,7 @@ function renderProgress() {
   var run5kGoalInp='<div style="display:flex;align-items:center;gap:6px;margin-top:-8px;margin-bottom:14px;">'+
     '<span style="font-size:11px;color:var(--muted);font-weight:600;">Target:</span>'+
     '<input type="number" aria-label="5k goal time, minutes" value="'+(run5kGoalSec/60||'')+'" min="1" step="0.5" style="'+goalInpStyle+'"'+
-      ' onchange="set5kGoal(parseFloat(this.value)*60||0);_paintAtClick();" />'+
+      ' onchange="set5kGoal(parseFloat(this.value)*60||0);_paintSoon();" />'+
     '<span style="font-size:11px;color:var(--muted);">min</span>'+
   '</div>';
   var liftGoals='<div class="chart-card"><h2 style="margin-bottom:14px;">Goals</h2>'+
@@ -17847,7 +17848,7 @@ function renderProgress() {
   var runPaceInput = '<div style="display:flex;align-items:center;gap:6px;margin-top:-4px;margin-bottom:14px;">'+
     '<span style="font-size:11px;color:var(--muted);font-weight:600;">Target:</span>'+
     '<input type="text" placeholder="6:00" value="'+_esc(runGoalPaceStr?fmtPaceStr(runGoalPaceStr,{bare:true}):'')+'" style="width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:16px;font-weight:700;font-family:inherit;text-align:center;"'+
-      ' onchange="setRunGoalTyped(this.value);_paintAtClick();" />'+
+      ' onchange="setRunGoalTyped(this.value);_paintSoon();" />'+
     '<span style="font-size:11px;color:var(--muted);">/'+_uD()+'</span>'+
     '</div>';
   var runGoals='<div class="chart-card"><h2 style="margin-bottom:14px;">Run goals</h2>'+
@@ -24057,7 +24058,7 @@ if(window.MutationObserver) new MutationObserver(function(muts){
 // that changed it goes only to what that tap pressed: a stepper counts every tap, anything new lies still. A third and a
 // fourth quick tap are the same burst: each keeps the rest up, to twice TAP_REST at most. Spec 151.
 var TAP_REST=350, TAP_NEAR=30;
-var _taps=[];       // the presses whose click has not come yet (WebKit can send both clicks after the second press): {x, y, t, mouse, field: whether it is on one, ok: whether it counts}
+var _taps=[];       // the presses whose click has not come yet (WebKit can send both clicks after the second press): {x, y, t, mouse, id: its pointer's, ok: whether it counts}
 var _tapWas=null;   // the last tap that pressed something: {x, y, on: what (_tapOn), till: when anything else may be pressed; 0: its work goes on, end: the latest that can be, all: it was on no place of the page's}
 // What a tap on this element presses, in words that stay the same when the same control is painted again and differ for
 // another record's: its handler, its data and its label. data-tap names one whose own words change with every tap.
@@ -24073,20 +24074,30 @@ document.addEventListener('pointerdown', function(e){
   var n=performance.now(), t=e.timeStamp;   // when the finger came down, not when a busy page heard of it
   if(!(t>0 && t<=n && n-t<1000)) t=n;
   _taps=_taps.filter(function(p){ return t-p.t<1000; });   // the click of a press that was held, slid or scrolled never comes
-  _taps.push({x:e.clientX, y:e.clientY, t:t, mouse:e.pointerType==='mouse', field:!!(e.target.closest && e.target.closest('input,select,textarea'))});
+  _taps.push({x:e.clientX, y:e.clientY, t:t, mouse:e.pointerType==='mouse', id:e.pointerId});
 }, {capture:true, passive:true});
-// A field saves as the finger leaves it for a button, at that press's mousedown: the paint that followed took the pressed button
-// away before its click, and the tap did nothing. The value is saved at once; its paint comes with the click, before the button's
-// own say, or .4 s later when no click comes. It is painted at once with no press on its way (Enter, the keyboard's Done), and
-// for a press on another field: that one takes the keys as it always did.
-var _held=0;
-function _paintAtClick(){
-  var p=_taps[_taps.length-1];
-  if(!p || p.field || performance.now()-p.t>=1000) render();
-  else if(!_held) _held=setTimeout(_paintHeld, 400);
+document.addEventListener('pointercancel', function(e){ _taps=_taps.filter(function(p){ return p.id!==e.pointerId; }); }, true);   // it scrolls: no click will come
+// A field saves as it is left, while the next thing is only being pressed (or reached: Tab, the keyboard's arrows). The paint that
+// followed took that thing away before it had its click or the keys, and the tap did nothing. So the value is saved at once and
+// its paint is owed: it comes right after the click of the press on its way, the button's own work done on the screen it was
+// pressed on, or .4 s later when no click comes; and while another field of the screen has the keys, once that one is left.
+// Enter in the field, a tap's own change and a script's are painted at once. Whatever paints first has paid (render).
+var _owed=0;   // the timer of the paint a saved field owes; 0: none is owed
+function _paintSoon(){
+  var e=window.event;
+  if(!e || !e.isTrusted || e.type==='click' || e.target===document.activeElement) render();
+  else _paintIn();
 }
-function _paintHeld(){ if(_held){ clearTimeout(_held); _held=0; render(); } }
-document.addEventListener('click', _paintHeld, true);
+function _paintIn(ms){
+  var p=_taps[_taps.length-1];
+  clearTimeout(_owed);
+  _owed=setTimeout(function(){
+    var a=document.activeElement;
+    if(!(a && a.matches('#screen input,#screen select,#screen textarea'))) render();   // else still owed
+  }, ms!=null ? ms : p && performance.now()-p.t<1000 ? 400 : 0);   // the press on its way; without one, the next field's turn to take the keys
+}
+document.addEventListener('click', function(){ if(_owed) _paintIn(0); }, true);
+document.addEventListener('focusout', function(){ if(_owed) _paintIn(); }, true);
 ['mousedown', 'click'].forEach(function(k){ document.addEventListener(k, function(e){
   if(!e.detail) return;   // a key, a script's click
   var w=_tapWas, near=function(p){ return Math.abs(p.x-e.clientX)<=TAP_NEAR && Math.abs(p.y-e.clientY)<=TAP_NEAR; }, p=_taps.filter(near).pop(), on=_tapOn(e.target);
