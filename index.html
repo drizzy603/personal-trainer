@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-3"/>
+<meta name="build" content="20261224-4"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26946,6 +26946,18 @@ function _fpUnderSync(){
   if(S.mark!==up){ S.mark=up; try{ if(up) sessionStorage.setItem('fp_set', '1'); else sessionStorage.removeItem('fp_set'); }catch(e){} }
   if(S.q.length && !_fpSetWaits()){ var q=S.q; S.q=[]; setTimeout(function(){ q.forEach(function(f){ f(); }); }, 0); }
 }
+// An answer the shell takes as "the page has drawn it". It then gives the web view its plain ground back, Heavyweight's paper in
+// every room; a page that was whole again in the document only, not yet on the glass, left the screen all paper for three
+// frames: in Lime a white flash on every way from native Settings to Log or Progress. So an answer to what made the page whole
+// (`was`: see-through before it) goes with the page's third frame, .15 s later at most (a page nobody sees draws none).
+function _fpIsUnder(){ return document.documentElement.classList.contains('fp-under'); }
+function _fpDrawn(was, a){
+  if(!was || _fpIsUnder()) return a;
+  return new Promise(function(ok){
+    var n=0, t=setTimeout(function(){ ok(a); }, 150);
+    (function f(){ if(n++<3) requestAnimationFrame(f); else { clearTimeout(t); ok(a); } })();
+  });
+}
 // What stands in #screen under a native screen: an element, so the resume check (a #screen with no
 // element child reloads the page) never fires while it is up.
 function _fpPlaceholder(s){ return '<div class="kt-fp-ph" data-fp-screen="'+s+'" aria-hidden="true"></div>'; }
@@ -27624,10 +27636,10 @@ var _FP_INTENTS={
   // (Coach goes back to the hub unless setup or a reply is in flight). An older one changes nothing.
   'tabs.select':function(a){
     if(FP_TAB_IDS.indexOf(a.tab)<0 || !_fpUint(a.seq) || (a.again!=null && typeof a.again!=='boolean')) return _FP_BAD;
-    var T=_fp.tabs;
+    var T=_fp.tabs, was=_fpIsUnder();
     if(!T.mode) return {ok:false, error:'off'};
     if(a.seq>T.seq){ T.seq=a.seq; _photoAsked++; if(a.tab!==currentTab || a.again===true) _switchTabLocal(a.tab); _wakeSync(true); }   // a tap or a link's place; the page is sent no touch for it
-    return {ok:true, tab:currentTab};
+    return _fpDrawn(was, {ok:true, tab:currentTab});
   },
   // A geometry change the shell made on its own (a trait change; a return to a web tab with a sheet open): newer only.
   'tabs.bar':function(a){
@@ -27738,13 +27750,14 @@ var _FP_INTENTS={
     // the first reason stands for the document: the cascade after the page's own way out (dismiss tabs) or refusal
     // does not overwrite why the screen went off
     if(!_fp.off[a.screen]) _fp.off[a.screen]=a.why || 'off';
-    if(a.screen==='tabs'){ _fpTabsLeave(a.why || 'off'); return {ok:true}; }   // the shell has fallen back: nothing back
+    var was=_fpIsUnder();
+    if(a.screen==='tabs'){ _fpTabsLeave(a.why || 'off'); return _fpDrawn(was, {ok:true}); }   // the shell has fallen back: nothing back
     if(a.screen==='coachHome' || a.screen==='settings') _fp.declared[a.screen]='dismiss';
     _fpDown(a.screen);   // the shell has taken it down: no dismiss; uncovered once nothing native is up
     var took=a.screen==='coach' && a.draft!=null && _fpTakeDraft(a.draft);
     _fpLog(a.screen+' off: '+(a.why || 'off')+(a.screen==='coach' && a.draft!=null ? (took ? ', its words taken' : ', its words left native') : ''), 'error');
     render();   // the web screen again, for the rest of the document
-    return took ? {ok:true, took:true} : {ok:true};
+    return took ? {ok:true, took:true} : _fpDrawn(was, {ok:true});
   },
   // ── The native Coach tab's rows and connect screen (contract 4.1, 5) ──
   // Argument checks first, then off whenever the page has not handed the Coach tab to the shell in this document, then
