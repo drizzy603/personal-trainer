@@ -279,4 +279,9 @@ serial('H: a press that never clicks holds the paint up for less than half a sec
     await p.evaluate(() => { switchTab('log'); }); await app.wait(100); const n = await p.evaluate(() => window.__paints);
     await p.touchscreen.tap(5, 300); await app.wait(600); eq(await p.evaluate(() => window.__paints), n, 'gone to Log: nothing is owed any more');
   });
+  // the window itself loses the keys (Chromium says focusout, the field stays the active one): what is typed there stays
+  await using(boot(G[0]), async (app, p) => {
+    const at = await typed(app, p, G); await p.touchscreen.tap(at[0], at[1]); await app.wait(700); await p.keyboard.press('ControlOrMeta+a'); await p.keyboard.type('33');
+    eq(await p.evaluate(() => { const e = document.activeElement; e.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); return [window.__paints, e.isConnected, e.value]; }), [0, true, '33'], 'the window left');
+  });
 });
