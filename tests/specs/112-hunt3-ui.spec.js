@@ -415,7 +415,7 @@ run("Today's hero quotes a never-logged main lift's coach-written target RPE as 
         weeks: [{ wk: currentWeek, bName: wk.bName || 'Block', bColor: wk.bColor || '#0a43f5', wkNote: '',
           push: [{ name: 'Landmine Press', sets: 4, reps: '8', weight: 60, rpe: RPE, isMain: true }, { name: 'Dumbbell Fly', sets: 3, reps: '12', weight: 25, rpe: 7 }] }],
       });
-      const r = { ok: res && res.ok, today: getTodayActivity().dayName, logged: !!getLastSessionData('Landmine Press'), deload: isDeloadWeek() };
+      const r = { ok: res && res.ok, today: getTodayActivity().dayName, logged: !!_lastDone('Landmine Press'), deload: isDeloadWeek() };
       switchTab('log'); switchLogSub('workout'); await wait(60);
       const body = () => (document.querySelector('#screen .kt-hero-body') || {}).textContent || '';
       r.hero = body();
