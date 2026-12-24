@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-5"/>
+<meta name="build" content="20261224-6"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24080,24 +24080,28 @@ document.addEventListener('pointercancel', function(e){ _taps=_taps.filter(funct
 // A field saves as it is left, while the next thing is only being pressed (or reached: Tab, the keyboard's arrows). The paint that
 // followed took that thing away before it had its click or the keys, and the tap did nothing. So the value is saved at once and
 // its paint is owed: it comes right after the click of the press on its way, the button's own work done on the screen it was
-// pressed on, or .4 s later when no click comes; and while another field of the screen has the keys, once that one is left.
-// Enter in the field, a tap's own change and a script's are painted at once. Whatever paints first has paid (render).
+// pressed on, or .4 s later when no click comes; and while another field of the screen has the keys, once that one is left. With
+// nothing on its way (Enter, the keyboard's Done, a tap's own change, a script's) it is painted at once. Whatever paints first
+// has paid (render).
 var _owed=0;   // the timer of the paint a saved field owes; 0: none is owed
+function _pressOn(){ var p=_taps[_taps.length-1]; return !!p && performance.now()-p.t<1000; }
 function _paintSoon(){
   var e=window.event;
   if(!e || !e.isTrusted || e.type==='click' || e.target===document.activeElement) render();
-  else _paintIn();
+  else _paintIn(_pressOn() ? 400 : 0);
 }
 function _paintIn(ms){
-  var p=_taps[_taps.length-1];
   clearTimeout(_owed);
   _owed=setTimeout(function(){
     var a=document.activeElement;
     if(!(a && a.matches('#screen input,#screen select,#screen textarea'))) render();   // else still owed
-  }, ms!=null ? ms : p && performance.now()-p.t<1000 ? 400 : 0);   // the press on its way; without one, the next field's turn to take the keys
+  }, ms);
 }
 document.addEventListener('click', function(){ if(_owed) _paintIn(0); }, true);
-document.addEventListener('focusout', function(){ if(_owed) _paintIn(); }, true);
+document.addEventListener('focusout', function(e){   // comes after the change and the blur, and knows where the keys go
+  if(!_owed) return;
+  if(_pressOn()) _paintIn(400); else if(e.relatedTarget) _paintIn(0); else render();
+}, true);
 ['mousedown', 'click'].forEach(function(k){ document.addEventListener(k, function(e){
   if(!e.detail) return;   // a key, a script's click
   var w=_tapWas, near=function(p){ return Math.abs(p.x-e.clientX)<=TAP_NEAR && Math.abs(p.y-e.clientY)<=TAP_NEAR; }, p=_taps.filter(near).pop(), on=_tapOn(e.target);

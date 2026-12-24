@@ -3,7 +3,7 @@
 // behind a closed sheet) it presses nothing, so two quick taps end where one ends; a stepper counts both, and its buttons
 // stay under the finger. On iOS this was a second weigh-in deleted (real taps, .3 s apart). Keys, VoiceOver, a mouse's single
 // clicks, another place and a tap made after the screen has stood for a third of a second are as ever.
-// And one tap, one thing where a field is left for a button or another field (H, web 20261224-5): the field saves, the button acts
+// And one tap, one thing where a field is left for a button or another field (H, web 20261224-6): the field saves, the button acts
 // and the other field has the keys.
 // FP151_PAGE and FP151_ONLY: tests/lib/planned.js. FP151_ENGINE=webkit runs the cases in Playwright's WebKit: never a pass of the spec.
 const pw = require('playwright'), ENGINE = process.env.FP151_ENGINE, launch = pw.chromium.launch.bind(pw.chromium);
@@ -248,10 +248,10 @@ serial('H: what shows at once: Enter in the field, the keyboard\u2019s Done, a s
     await typed(app, p, G); await p.keyboard.press('Enter');
     assert(says(240).test(await shown(p)), 'Enter');
     const f = p.locator(G[2]).first(); await f.tap(); await f.fill('245'); await app.wait(1100);   // the tap into it is not on its way any more
-    assert(await p.evaluate(([sel, re]) => new Promise((ok) => { document.querySelector(sel).blur(); setTimeout(() => ok(new RegExp(re).test(document.getElementById('screen').innerText)), 5); }), [G[2], '/ 245 lb']), 'Done');
+    assert(await p.evaluate(([sel, re]) => { document.querySelector(sel).blur(); return new RegExp(re).test(document.getElementById('screen').innerText); }, [G[2], '/ 245 lb']), 'Done');
     await f.tap(); await f.fill('247'); await app.wait(400);   // a scroll takes its press away: Done right after it waits for nothing
-    assert(await p.evaluate(([sel, re]) => new Promise((ok) => { ['pointerdown', 'pointercancel'].forEach((k) => document.getElementById('screen').dispatchEvent(new PointerEvent(k, { bubbles: true, pointerId: 77, clientX: 20, clientY: 500, pointerType: 'touch' })));
-      document.querySelector(sel).blur(); setTimeout(() => ok(new RegExp(re).test(document.getElementById('screen').innerText)), 5); }), [G[2], '/ 247 lb']), 'Done right after a scroll');
+    assert(await p.evaluate(([sel, re]) => { ['pointerdown', 'pointercancel'].forEach((k) => document.getElementById('screen').dispatchEvent(new PointerEvent(k, { bubbles: true, pointerId: 77, clientX: 20, clientY: 500, pointerType: 'touch' })));
+      document.querySelector(sel).blur(); return new RegExp(re).test(document.getElementById('screen').innerText); }, [G[2], '/ 247 lb']), 'Done right after a scroll');
     assert(await p.evaluate(([sel, re]) => { const e = document.querySelector(sel); e.value = '250'; e.dispatchEvent(new Event('change')); return new RegExp(re).test(document.getElementById('screen').innerText); }, [G[2], '/ 250 lb']), 'a script');
   });
   await using(boot(plan()), async (app, p) => {
