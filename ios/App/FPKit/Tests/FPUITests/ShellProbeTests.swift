@@ -202,8 +202,8 @@ final class ShellProbeTests: XCTestCase {
         let store = SettingsStore()
         func check(_ asking: Bool = false) -> String? { ShellProbe.settingsCheck(r.root, confirmOpen: asking) }
         XCTAssertEqual(check(), "no native Settings: the tab is the page's")
-        r.root.setSettings(content: r.settings)
-        r.root.setSettingsMode(.native)
+        r.root.install(r.settings, for: "settings")
+        r.root.setMode(.native, for: "settings")
         XCTAssertEqual(check(), "Settings is not on screen: log is selected")
         r.tap("settings")
         XCTAssertNil(check())

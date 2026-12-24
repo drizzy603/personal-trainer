@@ -47,15 +47,15 @@ final class SettingsHost {
         self.root = root
         let stack = nav ?? SettingsNavigationController(store: store, room: root.look.room, paper: root.look.paper)
         nav = stack
-        root.setSettings(content: stack)
-        root.setSettingsMode(.native)
-        return root.settingsMode == .native
+        root.install(stack, for: Self.screen)
+        root.setMode(.native, for: Self.screen)
+        return root.mode(of: Self.screen) == .native
     }
 
     /// Settings is the page's own again. The stack and the document's model stay for the next present.
     func dismiss() {
         store.setAside()
-        if #available(iOS 26.0, *), let root = root as? RootTabController { root.setSettingsMode(.web) }
+        if #available(iOS 26.0, *), let root = root as? RootTabController { root.setMode(.web, for: Self.screen) }
     }
 
     /// The page's document went; `keep` while Settings is native: the next document takes it over.
@@ -79,7 +79,7 @@ final class SettingsHost {
     func shown(_ on: Bool) {
         if !on { tell("left") { store.left() } }
         // the fallback turns it WEB by itself
-        if #available(iOS 26.0, *), !on, (root as? RootTabController)?.settingsMode != .native { store.setAside() }
+        if #available(iOS 26.0, *), !on, (root as? RootTabController)?.mode(of: Self.screen) != .native { store.setAside() }
         refreshMarker()
     }
 
@@ -116,7 +116,7 @@ final class SettingsHost {
     /// The native list is what the owner sees and touches: never in a visit, where the page is.
     private var onScreen: Bool {
         guard #available(iOS 26.0, *), let root = root as? RootTabController else { return false }
-        return root.selected == Self.screen && root.settingsMode == .native && root.covers
+        return root.selected == Self.screen && root.mode(of: Self.screen) == .native && root.covers
     }
 
     /// `presenting.settings.marker` while the native list covers the page and the app is in use: a death then turns

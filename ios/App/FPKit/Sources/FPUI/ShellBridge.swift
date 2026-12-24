@@ -482,11 +482,11 @@ public final class ShellBridge: NSObject {
         root.homeRoute = { [weak screens = b.screens] in screens?.homeRoute ?? "home" }
         root.hooks = rootHooks(b, root)
         // the shell's toasts and questions ask where they stand (CoachOverlays, SettingsOverlays)
-        b.screens.overSettings = { [weak root] in root?.rules.settingsUp ?? false }
+        b.screens.overSettings = { [weak root] in root?.rules.nativeUp != nil }
         b.screens.barHeight = { [weak root] in root?.barTaken ?? 0 }
         // the list is read again before VoiceOver is told where to go on it
         b.screens.settingsStandDown = { [weak root, weak settings = b.settings] on in
-            root?.quietSettings(on)
+            root?.quiet(on, for: "settings")
             settings?.question(on)
         }
         b.screens.settingsReturnsFocus = { [weak settings = b.settings] in settings?.returnsFocus ?? false }
@@ -564,7 +564,7 @@ public final class ShellBridge: NSObject {
                     root?.webDrawn(seq: seq)
                 }
                 // a second tap on the native Settings; in a visit the page's sheet is the owner's, as on any web tab
-                if again, let root, root.selected == "settings", root.settingsMode == .native, !root.visit { b.settings.retap() }
+                if again, let root, root.selected == "settings", root.mode(of: tab) == .native, !root.visit { b.settings.retap() }
             case .page, .initial, .fallback:
                 break   // no echo (contract 4.3, I3): the page asked, or nothing is linked yet
             }
@@ -577,8 +577,8 @@ public final class ShellBridge: NSObject {
         }
         h.section = { [weak self] entering in self?.section("tabs", entering: entering) }
         h.coachShown = { [weak b] _ in b?.screens.selectionChanged() }
-        h.settingsShown = { [weak b] on in b?.settings.shown(on) }
-        h.visitChanged = { [weak b] on in
+        h.nativeShown = { [weak b] _, on in b?.settings.shown(on) }
+        h.visitChanged = { [weak b] _, on in
             b?.settings.visit(on)
             b?.screens.barMoved()   // the bar goes for the page's sheet, and is back after it
         }
@@ -1176,7 +1176,7 @@ public final class ShellBridge: NSObject {
         var shown = Set(b.screens.shown)
         if #available(iOS 26.0, *), let root = liveRoot(b) {
             if root.coachMode == .native { shown.insert("coachHome") }
-            if root.settingsMode == .native { shown.insert("settings") }
+            if root.mode(of: "settings") == .native { shown.insert("settings") }
         }
         return shell.screens.filter(shown.contains) + shown.subtracting(shell.screens).sorted()
     }
@@ -1232,7 +1232,7 @@ public final class ShellBridge: NSObject {
                 self.apply(fx, b)
                 Self.log.info("shell: settings resynced on boot \(boot ?? "?", privacy: .public) (\(String(describing: verdict), privacy: .public))")
             }
-            if #available(iOS 26.0, *), self.liveRoot(b)?.settingsMode == .native { b.settings.linked() }
+            if #available(iOS 26.0, *), self.liveRoot(b)?.mode(of: "settings") == .native { b.settings.linked() }
         }
     }
 
@@ -1758,14 +1758,14 @@ public final class ShellBridge: NSObject {
     /// The Settings tab turns WEB (build 65): the page's own Settings shows, its open sheet too, and the page is uncovered
     /// if the list covered it. Nothing under a classic or fallen-back root, or when the tab is WEB already.
     private func settingsTurnsWeb(_ b: Binding, why: String) {
-        guard #available(iOS 26.0, *), let root = liveRoot(b), root.settingsMode != .web else { return }
+        guard #available(iOS 26.0, *), let root = liveRoot(b), root.mode(of: "settings") != .web else { return }
         Self.log.info("shell: the Settings tab turns WEB (\(why, privacy: .public))")
         b.settings.dismiss()
         if b.pageLink.boot == nil { root.webDrawn(seq: root.seq) }   // no page to wait for
     }
 
     private func settingsNative(_ b: Binding) -> Bool {
-        if #available(iOS 26.0, *), let root = liveRoot(b) { return root.settingsMode == .native }
+        if #available(iOS 26.0, *), let root = liveRoot(b) { return root.mode(of: "settings") == .native }
         return false
     }
 

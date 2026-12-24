@@ -189,7 +189,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         let s = try await scene(first: tab, bridge: bridge)
         try push(s, rev: 1)
         try say(s, "present", ["screen": "settings"])
-        XCTAssertEqual(s.root.settingsMode, .native)
+        XCTAssertEqual(s.root.mode(of: "settings"), .native)
         try await idle(s)
         await forget(s)
         return s
@@ -256,7 +256,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         let s = try await scene(first: "settings")
         XCTAssertEqual(refusal(s, "present", ["screen": "settings"]), "no-model: no settings model to open on")
         for x in [old, s] {
-            XCTAssertEqual(x.root.settingsMode, .web)
+            XCTAssertEqual(x.root.mode(of: "settings"), .web)
             assertSees(x, list: false, bar: true, "refused")
             XCTAssertTrue(x.ownGround, "nothing of the page's view changed")
         }
@@ -265,7 +265,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         XCTAssertNil(ShellBridge.Refusal.notLive("coach").code, "build 60's words stay as they were")
         try push(s, rev: 1)
         try say(s, "present", ["screen": "settings"])
-        XCTAssertEqual(s.root.settingsMode, .native)
+        XCTAssertEqual(s.root.mode(of: "settings"), .native)
     }
 
     func test02PresentCoversThePageWhenItsTabIsUpAndDismissUncoversIt() async throws {
@@ -305,7 +305,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         try push(s, rev: 2)
         XCTAssertEqual(s.host.store.model?.rev, 3, "an older one is dropped")
         for rev in 4...6 { try push(s, rev: rev, json: "{\"v\":9}") }
-        XCTAssertEqual(s.root.settingsMode, .web)
+        XCTAssertEqual(s.root.mode(of: "settings"), .web)
         assertSees(s, list: false, bar: true, "tripped")
         XCTAssertNil(s.root.fellBack, "the bar stays")
         XCTAssertEqual(s.bridge.binding?.link.isLive("coach"), true, "and the Coach")
@@ -322,7 +322,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         let s = try await native()
         s.webView.reload()
         try await expect("the next document") { s.host.told.contains("gone keep") }
-        XCTAssertEqual(s.root.settingsMode, .native)
+        XCTAssertEqual(s.root.mode(of: "settings"), .native)
         assertSees(s, list: true, bar: true, "between two documents")
         XCTAssertEqual(s.host.store.model?.boot, "b1", "the list stays drawn")
         try await pageUp(s)
@@ -344,7 +344,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         try await reload(s)
         let r = try await hello(s, ["coachHome", "coach", "tabs"], boot: "b2")
         XCTAssertEqual(r["up"] as? [String] ?? [], [])
-        XCTAssertEqual(s.root.settingsMode, .web)
+        XCTAssertEqual(s.root.mode(of: "settings"), .web)
         assertSees(s, list: false, bar: true, "an older page")
         try await expect("the page's own ground back") { s.ownGround }
         XCTAssertNil(s.root.fellBack)
@@ -486,7 +486,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         await forget(s)
         off = true
         bridge.policyChanged(screens: ["settings"])
-        XCTAssertEqual(s.root.settingsMode, .web)
+        XCTAssertEqual(s.root.mode(of: "settings"), .web)
         assertSees(s, list: false, bar: false, "the sheet that is open stays the owner's")
         XCTAssertEqual(s.host.told, ["left", "visit off"])
         XCTAssertTrue(s.clear, "until the page has heard it")
@@ -512,7 +512,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
             await forget(s)
             try say(s, "setSwitch", ["screen": "tabs", "on": false])
             XCTAssertNotNil(s.root.fellBack)
-            XCTAssertEqual(s.root.settingsMode, .web)
+            XCTAssertEqual(s.root.mode(of: "settings"), .web)
             assertSees(s, list: false, bar: false, "fallen back")
             try await expect("the page's own ground back") { s.ownGround }
             try await idle(s)
@@ -603,7 +603,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
     func test18AQuestionOverSettingsStandsTheListDownAndItsAnswerReachesThePage() async throws {
         let s = try await native()
         let b = try XCTUnwrap(s.bridge.binding)
-        let list = try XCTUnwrap(s.root.settingsSlot.content?.view)
+        let list = try XCTUnwrap(s.root.native["settings"]?.slot.content?.view)
         try say(s, "confirm", ["id": "c1", "title": "Disconnect API key?", "body": "Your chat history stays.", "confirm": "Disconnect"])
         XCTAssertEqual(b.screens.overlay.confirmStyle, .settings)
         XCTAssertTrue(list.accessibilityElementsHidden, "VoiceOver reads the question alone")
@@ -702,7 +702,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
         do {
             let s = try await native()
             root = s.root
-            content = s.root.settingsSlot.content
+            content = s.root.native["settings"]?.slot.content
             store = s.host.store
             XCTAssertNotNil(content)
             s.bridge.sceneDisconnected(webView: s.webView)

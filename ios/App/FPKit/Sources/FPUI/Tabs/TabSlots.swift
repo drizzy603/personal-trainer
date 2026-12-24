@@ -1,8 +1,8 @@
 #if os(iOS)
 import UIKit
 
-// The tab root's slots (build 61, 11-shell.md H4; contract 1.2-1.4, 6.3, 7.4, 8.2): two plain containers the web
-// view moves between (Log, Progress), the Settings slot, which is one more of them until the tab is native (build 65),
+// The tab root's slots (build 61, 11-shell.md H4; contract 1.2-1.4, 6.3, 7.4, 8.2): plain containers the web
+// view moves between (Log, Progress), the slot of a tab that can be native (Settings, build 65), one more of them until it is,
 // and the Coach slot, which holds the web view's waiting place and the Coach tab's own navigation stack above it, on the
 // stack's ground (H9 fix-1). Every container gives the web view its
 // whole bounds and pins nothing to the safe area (contract 7.4: pinning resized the page on every hide and show of the
@@ -41,7 +41,7 @@ final class WebSlotController: UIViewController {
 final class NativeSlotController: UIViewController {
     /// The ground iOS 26.x's glass bar reads under the native stack (StackGround), in the tree only while that shows.
     let ground = StackGround()
-    /// The native stack (`RootTabController.setSettings(content:)`), installed once.
+    /// The native stack (`RootTabController.install(_:for:)`), installed once.
     private(set) var content: UIViewController?
     private(set) var showsContent = false
 
