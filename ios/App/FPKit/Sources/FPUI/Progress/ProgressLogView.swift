@@ -256,6 +256,8 @@ struct ProgressMoveView: View {
     private static func calendar(_ zone: TimeZone) -> Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = zone
+        // as the month card's weeks
+        c.firstWeekday = 2
         return c
     }
 
@@ -307,6 +309,7 @@ struct ProgressMoveView: View {
             .tint(t.color(.accent))
             .environment(\.colorScheme, t.colorScheme)
             .environment(\.locale, Locale(identifier: "en_US"))
+            .environment(\.calendar, Self.calendar(.current))
     }
 
     private func button(_ word: String, _ weight: Int, _ ink: Color, _ fill: Color, _ act: @escaping () -> Void) -> some View {
