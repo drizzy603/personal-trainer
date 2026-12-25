@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-19"/>
+<meta name="build" content="20261224-20"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5393,27 +5393,26 @@ function _milestonesToday(){
   });
   return out;
 }
-function renderMilestones(){
+// The milestones, or null with none earned: {earned: [{k, step, label, when: its day, '' for one from before they were
+// counted}], the newest first, next: the nearest one still to come {k, step, label, now: where it stands, pct}, or null}.
+function _milestoneFacts(){
   var earned = getMilestones();
-  if(!earned) return '';
+  if(!earned) return null;
   var rows = [];
   MILESTONE_DEFS.forEach(function(def){
     def.steps.forEach(function(step){
       var key = def.k+'-'+step;
       if(!earned[key]) return;
       var when = earned[key]===1 ? '' : earned[key];
-      rows.push({label:def.label(step), when:when});
+      rows.push({k:def.k, step:step, label:def.label(step), when:when});
     });
   });
-  if(!rows.length) return '';
+  if(!rows.length) return null;
   // Newest earned first; baselined (dateless) entries sink to the end.
   rows.sort(function(a,b){
     if(!!a.when !== !!b.when) return a.when ? -1 : 1;
     return a.when > b.when ? -1 : a.when < b.when ? 1 : 0;
   });
-  var shown = rows.slice(0,5);
-  // The single nearest unearned milestone renders as an honest ○ row with
-  // its distance — the shelf points forward, not only back.
   var next=null;
   MILESTONE_DEFS.forEach(function(def){
     var v=def.value();
@@ -5421,10 +5420,18 @@ function renderMilestones(){
       var step=def.steps[i];
       if(v>=step || earned[def.k+'-'+step]) continue;   // earned once stays earned: never the next one too
       var pct=Math.min(99,Math.round(v/step*100));
-      if(!next || pct>next.pct) next={label:def.label(step), pct:pct};
+      if(!next || pct>next.pct) next={k:def.k, step:step, label:def.label(step), now:v, pct:pct};
       break;
     }
   });
+  return {earned:rows, next:next};
+}
+function renderMilestones(){
+  var f = _milestoneFacts();
+  if(!f) return '';
+  var rows = f.earned, next = f.next, shown = rows.slice(0,5);
+  // The single nearest unearned milestone renders as an honest ○ row with
+  // its distance — the shelf points forward, not only back.
   var html = shown.map(function(p){
     return '<div style="display:flex;align-items:center;justify-content:space-between;height:42px;border-bottom:1px solid var(--border);">'+
       '<span style="font-size:13.5px;font-weight:600;"><span style="color:var(--accent-ink);">✓</span>&nbsp; '+_esc(p.label)+'</span>'+
@@ -17128,36 +17135,37 @@ function calcBWTrend(bws){
 }
 
 
+// The activities of the last four weeks: {total, hours, types: [{type, n}], the most done first}.
+function _activityMix(){
+  var cut=addDays(todayISO(),-28), by=Object.create(null), mins=0, total=0;
+  getSportLogs().forEach(function(l){
+    if(!l.date||l.date<cut) return;
+    by[l.type]=(by[l.type]||0)+1; total++;
+    mins+=parseFloat(l.duration)||0;
+  });
+  return {total:total, hours:Math.round(mins/6)/10,
+    types:Object.keys(by).sort(function(a,b){ return by[b]-by[a]; }).map(function(k){ return {type:k, n:by[k]}; })};
+}
 // Sports mode: last-4-weeks activity mix — one bar per activity, emoji + count.
 function renderActivityMix(){
-  var logs=getSportLogs();
-  var cutoff=new Date(); cutoff.setDate(cutoff.getDate()-28);
-  var cutISO=cutoff.getFullYear()+'-'+String(cutoff.getMonth()+1).padStart(2,'0')+'-'+String(cutoff.getDate()).padStart(2,'0');
-  var counts={}, mins=0, total=0;
-  logs.forEach(function(l){
-    if(!l.date||l.date<cutISO) return;
-    counts[l.type]=(counts[l.type]||0)+1; total++;
-    mins+=l.duration||0;
-  });
-  if(!total) return '';
+  var mix=_activityMix();
+  if(!mix.total) return '';
   var sMap={};SPORTS.forEach(function(s){sMap[s.id]=s;});
-  var types=Object.keys(counts).sort(function(a,b){return counts[b]-counts[a];});
-  var max=counts[types[0]];
-  var rows=types.map(function(t){
-    var s=sMap[t]||{color:'#888',emoji:''};
-    var pct=Math.max(8,Math.round(counts[t]/max*100));
+  var max=mix.types[0].n;
+  var rows=mix.types.map(function(a){
+    var s=sMap[a.type]||{color:'#888',emoji:''};
+    var pct=Math.max(8,Math.round(a.n/max*100));
     return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:9px;">'+
       '<span style="font-size:15px;width:22px;text-align:center;flex-shrink:0;">'+(s.emoji||'')+'</span>'+
-      '<div style="width:76px;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0;">'+_esc(t)+'</div>'+
+      '<div style="width:76px;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0;">'+_esc(a.type)+'</div>'+
       '<div style="flex:1;height:9px;border-radius:5px;background:var(--card2);overflow:hidden;">'+
         '<div style="width:'+pct+'%;height:100%;border-radius:5px;background:'+s.color+';"></div></div>'+
-      '<div style="width:22px;text-align:right;font-size:12px;font-weight:800;flex-shrink:0;">'+counts[t]+'</div>'+
+      '<div style="width:22px;text-align:right;font-size:12px;font-weight:800;flex-shrink:0;">'+a.n+'</div>'+
     '</div>';
   }).join('');
-  var hours=Math.round(mins/6)/10;
   return '<div class="chart-card"><div class="chart-head"><div>'+
     '<div class="chart-lbl">Activity mix · last 4 weeks</div>'+
-    '<div><span class="chart-val">'+total+'</span><span class="chart-unit">sessions'+(hours?' · '+hours+'h':'')+'</span></div>'+
+    '<div><span class="chart-val">'+mix.total+'</span><span class="chart-unit">sessions'+(mix.hours?' · '+mix.hours+'h':'')+'</span></div>'+
     '</div></div>'+rows+'</div>';
 }
 // Repeated WODs: same name logged 2+ times → last score vs all-time best.
@@ -17170,14 +17178,15 @@ function _parseWodScore(s){
   if(/^[\d.]+$/.test(s)){ var n=parseFloat(s); if(!isNaN(n)) return {v:n, lowerBetter:false}; }
   return null;
 }
-function renderWODRepeats(){
+// Each named one done twice or more: {name, n, last: its last score, best: the best one ('' with none to read), way: 1 the
+// last one beat the one before, -1 fell short of it, 0 the same, null not to be told}.
+function _wodRepeats(){
   var cf=getSportLogs().filter(function(l){return l.type==='CrossFit'&&l.data&&l.data.wodName&&l.data.score;});
-  var by={};
+  var by=Object.create(null), out=[];
   cf.forEach(function(l){
     var k=String(l.data.wodName).trim().toLowerCase();
     (by[k]=by[k]||[]).push(l);
   });
-  var rows='';
   Object.keys(by).forEach(function(k){
     var list=by[k];               // newest-first, matching kt_sports order
     if(list.length<2) return;
@@ -17189,17 +17198,23 @@ function renderWODRepeats(){
       if(!sc.p) return;
       if(!best || (sc.p.lowerBetter ? sc.p.v<best.p.v : sc.p.v>best.p.v)) best=sc;
     });
-    var trend='';
-    if(latestP&&prevP&&latestP.lowerBetter===prevP.lowerBetter){
-      trend=latestP.v===prevP.v?'<span style="color:var(--muted);font-weight:700;">=</span>'
-        :(latestP.lowerBetter?latestP.v<prevP.v:latestP.v>prevP.v)
-          ?'<span style="color:var(--green);font-weight:800;">▲</span>'
-          :'<span style="color:var(--orange);font-weight:800;">▼</span>';
-    }
+    var way=null;
+    if(latestP&&prevP&&latestP.lowerBetter===prevP.lowerBetter)
+      way=latestP.v===prevP.v ? 0 : (latestP.lowerBetter?latestP.v<prevP.v:latestP.v>prevP.v) ? 1 : -1;
+    out.push({name:latest.data.wodName, n:list.length, last:latest.data.score, best:best?best.raw:'', way:way});
+  });
+  return out;
+}
+function renderWODRepeats(){
+  var rows='';
+  _wodRepeats().forEach(function(w){
+    var trend=w.way===null ? '' : w.way===0 ? '<span style="color:var(--muted);font-weight:700;">=</span>'
+      : w.way>0 ? '<span style="color:var(--green);font-weight:800;">▲</span>'
+      : '<span style="color:var(--orange);font-weight:800;">▼</span>';
     rows+='<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);">'+
-      '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:800;">'+_esc(latest.data.wodName)+'</div>'+
-      '<div style="font-size:11px;color:var(--muted);margin-top:1px;">'+list.length+'× · best '+_esc(best?best.raw:'—')+'</div></div>'+
-      '<div style="font-size:14px;font-weight:800;">'+_esc(latest.data.score)+'</div>'+trend+
+      '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:800;">'+_esc(w.name)+'</div>'+
+      '<div style="font-size:11px;color:var(--muted);margin-top:1px;">'+w.n+'× · best '+_esc(w.best||'—')+'</div></div>'+
+      '<div style="font-size:14px;font-weight:800;">'+_esc(w.last)+'</div>'+trend+
     '</div>';
   });
   if(!rows) return '';
@@ -17223,21 +17238,36 @@ function _matchRecord(logs){
   if(o.w+o.l) o.pct=Math.round(o.w/(o.w+o.l)*100);
   return o;
 }
+// Each activity ever logged, the newest logged first: {type, logs, avgMin (0: no log says how long)}, and for the two with a
+// distance dist: {logs: those that have one, unit, total, avg, longest, of: a log's own}, all as shown; none with none.
+function _sportStats(){
+  var map=Object.create(null), num=function(l){ return parseFloat(l.data && l.data.distance)||0; };
+  getSportLogs().forEach(function(l){ (map[l.type]=map[l.type]||[]).push(l); });
+  return Object.keys(map).map(function(type){
+    var logs=map[type], o={type:type, logs:logs, avgMin:0}, long=logs.filter(function(l){ return l.duration>0; });
+    if(long.length) o.avgMin=Math.round(long.reduce(function(a,l){ return a+parseFloat(l.duration); }, 0)/long.length);
+    var far=type==='Cycling'||type==='Swimming' ? logs.filter(function(l){ return num(l)>0; }) : [];
+    if(far.length){
+      // Cycling is stored in km: show it in the unit the label names. Swimming stays in metres.
+      var cv=function(v){ return type==='Cycling' ? dDisp(v) : v; }, total=cv(far.reduce(function(a,l){ return a+num(l); }, 0));
+      o.dist={logs:far, unit:type==='Cycling'?_uD():'m', total:Math.round(total), avg:Math.round(total/far.length*10)/10,
+        longest:Math.round(cv(Math.max.apply(null, far.map(num)))*10)/10, of:function(l){ return cv(num(l)); }};
+    }
+    return o;
+  });
+}
 function renderSportProgress(){
-  var logs=getSportLogs();
-  if(!logs.length) return '';
+  var stats=_sportStats();
+  if(!stats.length) return '';
   var sMap={};SPORTS.forEach(function(s){sMap[s.id]=s;});
-  var map={};
-  logs.forEach(function(log){if(!map[log.type])map[log.type]=[];map[log.type].push(log);});
-  var types=Object.keys(map);
   var lbl='font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em;';
   var statBlock=function(val,unit,sub){
     return '<div><div style="font-size:18px;font-weight:900;letter-spacing:-.5px;">'+val+
       (unit?'<span style="font-size:11px;font-weight:600;color:var(--muted);">'+unit+'</span>':'')+
       '</div><div style="'+lbl+'">'+sub+'</div></div>';
   };
-  var sections=types.map(function(type){
-    var tl=map[type], s=sMap[type]||{icon:'+',color:'#888'}, n=tl.length;
+  var sections=stats.map(function(st){
+    var type=st.type, tl=st.logs, s=sMap[type]||{icon:'+',color:'#888'}, n=tl.length;
     var html='<div class="chart-card" style="margin-bottom:12px;">'+
       '<div class="chart-head"><div style="display:flex;align-items:center;gap:10px;">'+
         sportChip(s,32)+
@@ -17246,23 +17276,13 @@ function renderSportProgress(){
       '</div></div>';
 
     if(type==='Cycling'||type==='Swimming'){
-      var unit=type==='Cycling'?_uD():'m';
-      var withDist=tl.filter(function(l){return l.data&&l.data.distance>0;});
-      if(withDist.length){
-        // Cycling is stored in km: show it in the unit the label names. Swimming stays in metres.
-        var _cv=function(v){ return type==='Cycling' ? dDisp(v) : v; };
-        var total=_cv(withDist.reduce(function(a,l){return a+(l.data.distance||0);},0));
-        var avg=Math.round(total/withDist.length*10)/10;
-        var maxD=0; withDist.forEach(function(l){ if(l.data.distance>maxD) maxD=l.data.distance; }); maxD=_cv(maxD);
+      if(st.dist){
         html+='<div style="display:flex;gap:20px;margin:12px 0 8px;">'+
-          statBlock(Math.round(total),unit,'total')+
-          statBlock(avg,unit,'avg / session')+
-          statBlock(Math.round(maxD*10)/10,unit,'longest')+
+          statBlock(st.dist.total,st.dist.unit,'total')+
+          statBlock(st.dist.avg,st.dist.unit,'avg / session')+
+          statBlock(st.dist.longest,st.dist.unit,'longest')+
         '</div>';
-        if(withDist.length>=2){
-          var cd=withDist.slice(0,10).reverse().map(function(l){return{date:l.date,val:_cv(l.data.distance)};});
-          html+=svgChart(cd,s.color);
-        }
+        if(st.dist.logs.length>=2) html+=svgChart(st.dist.logs.slice(0,10).reverse().map(function(l){ return {date:l.date, val:st.dist.of(l)}; }),s.color);
       }
     } else if(type==='Pickleball'||type==='Tennis'||type==='Basketball'){
       var rec=_matchRecord(tl);
@@ -17281,10 +17301,8 @@ function renderSportProgress(){
       html+='</div>';
     }
 
-    var durLogs=tl.filter(function(l){return l.duration>0;});
-    if(durLogs.length&&type!=='Cycling'&&type!=='Swimming'){
-      var avgDur=Math.round(durLogs.reduce(function(a,l){return a+l.duration;},0)/durLogs.length);
-      html+='<div style="font-size:12px;color:var(--muted);margin-top:8px;">Avg duration: <span style="color:var(--text);font-weight:700;">'+avgDur+' min</span></div>';
+    if(st.avgMin&&type!=='Cycling'&&type!=='Swimming'){
+      html+='<div style="font-size:12px;color:var(--muted);margin-top:8px;">Avg duration: <span style="color:var(--text);font-weight:700;">'+st.avgMin+' min</span></div>';
     }
     return html+'</div>';
   }).join('');
@@ -17492,8 +17510,9 @@ function renderBodySection(){
 
 // "Four weeks ago" — small retrospective on the Progress tab. Finds a session
 // logged 26–30 days back and compares its top lift with today's working
-// weight. Renders nothing until the log is old enough — no setup, no setting.
-function renderRetroCard(sessions){
+// weight. Nothing (null) until the log is old enough — no setup, no setting.
+// {s: that workout, day: its day's name, name: the lift, was, now: lb (0: none)}
+function _retroFact(sessions){
   var today=new Date(todayISO()+'T00:00:00');
   var hit=null;
   for(var i=0;i<sessions.length;i++){
@@ -17502,42 +17521,55 @@ function renderRetroCard(sessions){
     var days=Math.round((today-new Date(s.date+'T00:00:00'))/86400000);
     if(days>=26&&days<=30){ hit=s; break; }
   }
-  if(!hit) return '';
+  if(!hit) return null;
   var main=null;
   for(var j=0;j<hit.exercises.length;j++){
     var ex=hit.exercises[j];
     if(parseFloat(ex.weight)>0&&(ex.isMain||!main)) main=ex;
     if(main&&main.isMain) break;
   }
-  if(!main) return '';
-  var thenW=parseFloat(main.weight)||0;
-  var nowW=parseFloat(getWeights()[main.name])||0;
-  var body;
-  if(nowW>thenW) body=_esc(main.name)+' was '+fmtW(thenW)+' that day. You work at '+fmtW(nowW)+' now — up '+Math.round((wDisp(nowW)-wDisp(thenW))*100)/100+' '+_uW()+' in four weeks.';
-  else if(nowW>0&&nowW<thenW) body=_esc(main.name)+' was '+fmtW(thenW)+' that day. You\'re at '+fmtW(nowW)+' now — trust the block, the load comes back.';
-  else body=_esc(main.name)+' at '+fmtW(thenW)+'. Four weeks of showing up since.';
-  var lbl=hit.label||_dayLabel(hit.type)||'Session';
+  if(!main) return null;
+  return {s:hit, day:hit.label||_dayLabel(hit.type)||'', name:main.name, was:parseFloat(main.weight)||0, now:parseFloat(getWeights()[main.name])||0};
+}
+function _retroWords(f, name){
+  var was=fmtW(f.was);
+  if(f.now>f.was) return name+' was '+was+' that day. You work at '+fmtW(f.now)+' now — up '+Math.round((wDisp(f.now)-wDisp(f.was))*100)/100+' '+_uW()+' in four weeks.';
+  if(f.now>0&&f.now<f.was) return name+' was '+was+' that day. You\'re at '+fmtW(f.now)+' now — trust the block, the load comes back.';
+  return name+' at '+was+'. Four weeks of showing up since.';
+}
+function renderRetroCard(sessions){
+  var f=_retroFact(sessions); if(!f) return '';
   return '<div class="chart-card">'+
-    '<div class="chart-lbl">Four weeks ago · '+_esc(lbl)+' · '+fmtDate(hit.date)+'</div>'+
-    '<div style="font-size:14px;line-height:1.5;margin-top:8px;letter-spacing:-.1px;">'+body+'</div>'+
+    '<div class="chart-lbl">Four weeks ago · '+_esc(f.day||'Session')+' · '+fmtDate(f.s.date)+'</div>'+
+    '<div style="font-size:14px;line-height:1.5;margin-top:8px;letter-spacing:-.1px;">'+_retroWords(f, _esc(f.name))+'</div>'+
   '</div>';
 }
 
+// The week so far, Monday through today, or null when nothing was logged in it: {workouts, runs, sports: how many, vol: lb,
+// dist: as shown, records: the ledger's, bw: how the body weight moved between its first weigh-in and its last, as shown (0: not)}.
+function _weekSoFar(){
+  var mon=getMondayISO(), today=todayISO(), is=function(x){ return x.date && x.date>=mon && x.date<=today; };
+  var S=getSessions().filter(is), R=getRuns().filter(is), P=getSportLogs().filter(is), vol=0, km=0;
+  if(!S.length&&!R.length&&!P.length) return null;
+  S.forEach(function(s){ vol+=_volOf(s); });
+  R.forEach(function(r){ km+=parseFloat(r.distance||r.dist)||0; });
+  var o={workouts:S.length, runs:R.length, sports:P.length, vol:vol, records:_recordsIn(mon, today), bw:0,
+    // Rounded once, after dDisp, as the Activity card (_monthStats): rounding to 0.1 km first
+    // read a 5.05 km week (3.14 mi) as 3.2 mi beside the card's 3.1.
+    dist:Math.round(dDisp(km)*10)/10};
+  var bws=getBodyWeights().filter(is);
+  if(bws.length>=2){
+    var a=parseFloat(bws[bws.length-1].weight), b=parseFloat(bws[0].weight);
+    if(a>0 && b>0) o.bw=Math.round((wDispBW(b)-wDispBW(a))*10)/10;   // of the two weights as shown
+  }
+  return o;
+}
+function _bwMoved(d){ return 'Body weight '+(d>0?'up ':'down ')+Math.abs(d)+' '+_uW()+' this week.'; }
 // Sunday recap — shows only on Sundays, only when the week has activity.
 // Sessions / volume / km / PRs / bodyweight delta, Monday through today.
-function renderWeekRecap(sessions,runs){
-  if(new Date().getDay()!==0) return '';
-  var mon=getMondayISO(), today=todayISO();
-  var wkS=sessions.filter(function(s){return s.date>=mon&&s.date<=today;});
-  var wkR=runs.filter(function(r){return r.date>=mon&&r.date<=today;});
-  var wkSp=getSportLogs().filter(function(l){return l.date&&l.date>=mon&&l.date<=today;});
-  if(!wkS.length&&!wkR.length&&!wkSp.length) return '';
-  var vol=0; wkS.forEach(function(s){vol+=_volOf(s);});
-  var km=0; wkR.forEach(function(r){km+=parseFloat(r.distance||r.dist)||0;});
-  // Rounded once, after dDisp, as the Activity card (_monthStats): rounding to 0.1 km first
-  // read a 5.05 km week (3.14 mi) as 3.2 mi beside the card's 3.1.
-  var dShow=Math.round(dDisp(km)*10)/10;
-  var prCount=_recordsIn(mon, today).length;
+function renderWeekRecap(){
+  var w=new Date().getDay()===0 ? _weekSoFar() : null;
+  if(!w) return '';
   var ps='background:color-mix(in srgb,var(--text) 7%,transparent);border:1px solid var(--border);border-radius:10px;padding:8px 12px;text-align:center;flex:1;min-width:0;';
   function pill(v,l,color){
     return '<div style="'+ps+(color?'border-color:rgba(255,230,0,.35);':'')+'">'+
@@ -17545,18 +17577,12 @@ function renderWeekRecap(sessions,runs){
       '<div style="font-size:10px;color:var(--muted);font-weight:600;margin-top:2px;text-transform:uppercase;letter-spacing:.04em;">'+l+'</div></div>';
   }
   var pills='';
-  var actCount=wkS.length+wkSp.length;
+  var actCount=w.workouts+w.sports, prCount=w.records.length;
   if(actCount) pills+=pill(actCount,'session'+(actCount>1?'s':''));
-  if(vol>0) pills+=pill(Math.round(wDisp(vol)).toLocaleString(), _uW()+' volume');
-  if(dShow>0) pills+=pill(dShow, _uD()+' run');
+  if(w.vol>0) pills+=pill(Math.round(wDisp(w.vol)).toLocaleString(), _uW()+' volume');
+  if(w.dist>0) pills+=pill(w.dist, _uD()+' run');
   if(prCount) pills+=pill(prCount,'PR'+(prCount>1?'s':''),true);
-  var bwLine='';
-  var wkBws=getBodyWeights().filter(function(b){return b.date>=mon&&b.date<=today;});
-  if(wkBws.length>=2){
-    var bwA=parseFloat(wkBws[wkBws.length-1].weight), bwB=parseFloat(wkBws[0].weight);
-    var dd=bwA>0 && bwB>0 ? Math.round((wDispBW(bwB)-wDispBW(bwA))*10)/10 : 0;   // of the two weights as shown
-    if(dd) bwLine='<div style="font-size:12px;color:var(--lite);margin-top:10px;">Body weight '+(dd>0?'up ':'down ')+Math.abs(dd)+' '+_uW()+' this week.</div>';
-  }
+  var bwLine=w.bw ? '<div style="font-size:12px;color:var(--lite);margin-top:10px;">'+_bwMoved(w.bw)+'</div>' : '';
   return '<div class="chart-card" style="border-left:2px solid var(--accent);">'+
     '<div class="chart-lbl">Sunday · this week, wrapped</div>'+
     '<div style="display:flex;gap:8px;margin-top:10px;">'+pills+'</div>'+
@@ -17610,10 +17636,10 @@ function _asTyped(lb){ if(_uW()!=='kg') return lb; var kg=Math.round(lb/LB_PER_K
 var _e1rmMemo=null, _e1rmMemoV='';
 function _e1rmSeries(){
   var v=_logsVersion+_uW(); if(_e1rmMemo && _e1rmMemoV===v) return _e1rmMemo;
-  var out={};
+  var out=Object.create(null);   // keyed by names somebody typed: 'constructor' is one like any other
   var sessions=getSessions();
   for(var i=sessions.length-1;i>=0;i--){          // stored newest-first
-    var s=sessions[i], top={}; if(!s || !s.exercises || !s.date) continue;
+    var s=sessions[i], top=Object.create(null); if(!s || !s.exercises || !s.date) continue;
     s.exercises.forEach(function(ex){
       if(!ex || !ex.name) return;
       var best=top[ex.name]||{e:0, rm:0};          // a top set and its back-offs may be two entries: one workout, its best set
@@ -17820,6 +17846,113 @@ function _runWeeks(){
   for(var wk=keys[keys.length-1]; wk>=keys[0] && out.length<10; wk=addDays(wk,-7)) out.unshift({date:wk, val:Math.round((km[wk]||0)/unit*10)/10});
   return out;
 }
+// ── The facts of Progress ─────────────────────────────────────────────────────
+// Each worked out in one place, for this tab and for the iPhone's own.
+function _runKm(r){ return parseFloat(r.distance||r.dist)||0; }
+// A legacy time ('25.50', '30') is read as the day sheet and the run editor read it: a
+// time with no colon counted as hours, so one old run put the average at 155:30 /km.
+function _runSec(r){ return _runSecsOf(_normRunTime(r.time)||r.time); }
+// The runs with a distance, {km, weekKm: this week's, pace: all time over all distance, sec per km, 0 with no time to go by,
+// longest: that run, fast: {pace, run}, 2 km and more, big: {km, monday}, the week with the most, b5 and b10: {sec, run}},
+// each null with none. A best over 5 km is any run within a tenth of it, its time brought to 5 km (as the run review).
+function _runFacts(){
+  var o={km:0, weekKm:0, pace:0, longest:null, fast:null, big:null, b5:null, b10:null}, sec=0, dist=0, sums={}, most=0;
+  var near=function(k, of, r, d, s){
+    if(Math.abs(d-of)/of>0.1) return;
+    var t=Math.round(s/d*of); if(!o[k] || t<o[k].sec) o[k]={sec:t, run:r};
+  };
+  getRuns().forEach(function(r){
+    var d=_runKm(r), s; if(!(d>0)) return;
+    o.km+=d; if(_inThisCalWeek(r)) o.weekKm+=d;
+    if(d>most){ most=d; o.longest=r; }
+    if(r.date){ var w=_mondayKeyOf(r.date); sums[w]=(sums[w]||0)+d; }
+    s=_runSec(r); if(!(s>0)) return;
+    sec+=s; dist+=d; near('b5', 5, r, d, s); near('b10', 10, r, d, s);
+    if(d>=2 && (!o.fast || s/d<o.fast.pace)) o.fast={pace:s/d, run:r};
+  });
+  if(dist>0) o.pace=Math.round(sec/dist);
+  Object.keys(sums).forEach(function(w){ if(!o.big || sums[w]>o.big.km) o.big={km:sums[w], monday:w}; });
+  return o;
+}
+// How far to a goal in whole percent, 0 with nothing to go by. Reached is what the two figures say, as they are shown
+// (25:05 for a goal of 25:00 rounded to 100), and short of it the share stops at 99. how: 'load', or 'time' and 'pace',
+// where less is better.
+function _goalPct(now, goal, how){
+  if(!(now>0) || !(goal>0)) return 0;
+  var k=how==='pace' && _uD()==='mi' ? KM_PER_MI : 1;
+  if(how==='load' ? wDisp(now)>=wDisp(goal) : Math.round(now*k)<=Math.round(goal*k)) return 100;
+  return Math.min(99, Math.round((how==='load' ? now/goal : goal/now)*100));
+}
+// This week day by day, Monday first: {days: [{date, done: anything trained, off: nothing planned, today}], done, planned: how
+// many, hasPlan}. Calendar-based so it always agrees with the Sunday recap card, unlike the old programme-week session count.
+// No programme plans nothing: every day is open and there is no "of" (it counted against a stock week of five). An empty
+// lift day asks for nothing (as Today's count): planned with it, the row never met.
+function _weekDays(){
+  var mon=getMondayISO(), today=todayISO(), seen={}, hasPlan=hasCustomRoutine(), plan=hasPlan ? getWeekPlan() : [];
+  getSessions().concat(getRuns(), getSportLogs()).forEach(function(x){ if(x && x.date) seen[x.date]=1; });
+  var o={days:[], done:0, planned:0, hasPlan:hasPlan};
+  for(var i=0;i<7;i++){
+    var p=plan[i], d={date:addDays(mon, i), off:hasPlan && (!p || !!p.isRest || !!(p.isLift && _liftDayEmpty(p.type)))};
+    d.done=!!seen[d.date]; d.today=d.date===today;
+    if(d.done) o.done++;
+    if(hasPlan && !d.off) o.planned++;
+    o.days.push(d);
+  }
+  return o;
+}
+// The volume of every week with any, {vol: {monday: lb}, weeks: the last eight Mondays, this week's last (a week off is one
+// of them, else "+5%" read as momentum weeks after the last session), records: {monday: 1}, those of the eight with a record;
+// this week only while it has no volume: its bar wears its figure instead}.
+function _volWeeks(){
+  var cur=getMondayISO(), o={vol:{}, weeks:[], records:{}};
+  getSessions().forEach(function(s){
+    if(!s || !s.date) return;
+    var v=_volOf(s), w; if(!(v>0)) return;
+    w=_mondayKeyOf(s.date); o.vol[w]=(o.vol[w]||0)+v;
+  });
+  for(var i=7;i>=0;i--) o.weeks.push(addDays(cur, -7*i));
+  _recordsIn(o.weeks[0], addDays(cur,6)).forEach(function(e){
+    var w=_mondayKeyOf(e.date); if(w!==cur || !(o.vol[w]>0)) o.records[w]=1;
+  });
+  return o;
+}
+// The main lifts of the block the programme is in: {week: the week the block is read on (null with none), rows: [{slot, ex: the
+// planned row, bw: a bodyweight lift, start: lb at the block's first working week, now: lb, best: the heaviest of this round,
+// null while it holds no log of the lift, gain: between start and now as shown}]}.
+function _blockFacts(){
+  var wd=getWkData(), cr=getCustomRoutine(), weeks=cr && cr.weeks ? cr.weeks : [], i, wdStart=null, rows=[];
+  // A lighter week is no block to progress in, though most programmes give it one of its own: against its light plan
+  // every lift read as a big gain. The rows stay those of the working block it ends.
+  if(_isDeloadWk(wd)) for(i=Math.min(currentWeek, weeks.length)-2; i>=0; i--){ if(!_isDeloadWk(weeks[i])){ wd=weeks[i]; break; } }
+  var block=wd ? wd.block : 1;
+  // The first working week of the block, from the user's routine if any. A programme still in the lighter week it opens
+  // with has only that week to start from.
+  for(i=0;i<weeks.length;i++) if(weeks[i] && weeks[i].block===block && (_isDeloadWk(wd) || !_isDeloadWk(weeks[i]))){ wdStart=weeks[i]; break; }
+  var mainOf=function(w, slot){ return ((w && w[slot.toLowerCase()])||[]).filter(function(e){ return e.isMain; })[0]||null; };
+  // Every lift slot the app knows, in the order the runner walks them; a row only for one that programmes a main lift, named
+  // after the lift ACTUALLY programmed there (a pull day holding a bench press rendered as "Pull-ups" charting a 220 lb bench).
+  LIFT_TYPES.forEach(function(slot){
+    var startMain=mainOf(wdStart, slot), curMain=mainOf(wd, slot), ex=curMain || startMain; if(!ex) return;
+    // An owner's edit to the plan is not progress: an edited row counts at what the coach planned.
+    var curW=curMain ? (parseFloat((curMain.rec && curMain.rec.weight!=null) ? curMain.rec.weight : curMain.weight)||0) : (parseFloat(startMain.weight)||0);
+    // A gain is only a gain against the SAME lift at the block start. With no
+    // main lift there, startW was 0 and a 230 lb bench read as "+230 lb"; with
+    // a different lift there, two exercises were compared as one.
+    var sameLift=!!(startMain && curMain && _liftBaseName(startMain.name)===_liftBaseName(curMain.name));
+    var startW=sameLift ? (parseFloat(startMain.weight)||0) : curW;
+    // "now" is what was lifted in this round, not the plan and not an earlier round's best; until
+    // the round holds a log of the lift there is no gain to name.
+    var best=_roundBest(ex.name), bw=_isBodyweightLift(ex.name);
+    if(best!=null){ curW=best; if(curMain && !sameLift && (bw || curW>0)) startW=curW; }   // no baseline: claim nothing
+    // Nor is there one from a start the plan leaves open ("your load": a first 135 read "+135 lb"), or to sets
+    // saved with no load. A bodyweight lift starts at BW. Counted from the two figures as shown: 160 and 159.8 lb
+    // are both 72.5 kg, and that is no fall.
+    rows.push({slot:slot, ex:ex, bw:bw, start:startW, now:curW, best:best,
+      gain:best!=null && (bw || (startW>0 && curW>0)) ? Math.round((wDisp(curW) - wDisp(startW))*100)/100 : 0});
+  });
+  return {week:wd, rows:rows};
+}
+
 function renderProgress() {
   var sessions=getSessions();
   var runs=getRuns();
@@ -17865,26 +17998,12 @@ function renderProgress() {
   }
 
   // Dynamic goals — find bests from logged data
-  var bestBench=_liftRecord(_isBenchLift), bestSquat=_liftRecord(_isSquatLift), bestRun5kSec=0, best10kSec=0;
-  runs.forEach(function(r){
-    var dist=parseFloat(r.distance||r.dist||0);
-    var secs=_runSec(r);
-    if(!(secs>0) || !(dist>0)) return;
-    if(Math.abs(dist-5)/5<=0.1){            // ~5k (±10%, same window as the run review)
-      var s5=Math.round(secs/dist*5);       // normalise a 4.6-5.4 km effort to 5 km
-      if(bestRun5kSec===0||s5<bestRun5kSec) bestRun5kSec=s5;
-    }
-    if(Math.abs(dist-10)/10<=0.1){          // ~10k
-      var s10=Math.round(secs/dist*10);
-      if(best10kSec===0||s10<best10kSec) best10kSec=s10;
-    }
-  });
+  var bestBench=_liftRecord(_isBenchLift), bestSquat=_liftRecord(_isSquatLift);
+  var runF=_runFacts(), bestRun5kSec=runF.b5 ? runF.b5.sec : 0, best10kSec=runF.b10 ? runF.b10.sec : 0;
 
   // lowerBetter: the 5k, two times in seconds. Runs has no field for its goal, so it asks for none there.
   function goalBar(label,current,target,unit,lowerBetter){
-    // Reached is what the two figures say: 25:05 for a goal of 25:00 rounded to 100%.
-    var met=target>0 && current>0 && (lowerBetter ? Math.round(current)<=Math.round(target) : unit==='lb' ? wDisp(current)>=wDisp(target) : current>=target);
-    var pct=met ? 100 : target>0 && current>0 ? Math.min(99,Math.round((lowerBetter ? target/current : current/target)*100)) : 0;
+    var pct=_goalPct(current, target, lowerBetter ? 'time' : 'load');
     var color=pct>=100?'var(--green)':pct>=70?'var(--accent)':'var(--earned-ink)';
     var currentStr=current>0?(lowerBetter?_fmtRunSecs(current):(unit==='lb'?fmtW(current):current+' '+unit)):'—';
     var targetStr=target>0?(lowerBetter?_fmtRunSecs(target):(unit==='lb'?fmtW(target):target+' '+unit)):'set a target';
@@ -17901,21 +18020,7 @@ function renderProgress() {
   }
 
   // Run-mode stats — total distance, this-week km, avg pace.
-  // A legacy time ('25.50', '30') is read as the day sheet and the run editor read it: a
-  // time with no colon counted as hours, so one old run put the average at 155:30 /km.
-  function _runSec(r){ return _runSecsOf(_normRunTime(r.time)||r.time); }
-  var totalKm=0, weekKm=0, totSec=0, totDist=0;
-  runs.forEach(function(r){
-    var d=parseFloat(r.distance||r.dist)||0;
-    if(d<=0) return;
-    totalKm+=d;
-    if(_inThisCalWeek(r)) weekKm+=d;
-    var s=_runSec(r);
-    if(s>0){ totSec+=s; totDist+=d; }
-  });
-  var avgPaceSec = totDist>0 ? Math.round(totSec/totDist) : 0;
-  // (hoisted above the goal cards: the pace bar read avgPaceSec before its
-  // declaration and never rendered)
+  var totalKm=runF.km, weekKm=runF.weekKm, avgPaceSec=runF.pace;
   var run5kGoalSec=get5kGoal();   // 0: none set
   var benchGoal=getBenchGoal(), squatGoal=getSquatGoal();
   var goalInpStyle='width:64px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;color:var(--text);font-size:16px;font-weight:700;font-family:inherit;text-align:center;';
@@ -17950,8 +18055,7 @@ function renderProgress() {
   var runGoalPaceSec = paceToSec(runGoalPaceStr);
   var runPaceBar = '';
   if(avgPaceSec > 0 && runGoalPaceSec > 0){
-    var _pk = _uD()==='mi' ? KM_PER_MI : 1;
-    var pct = Math.round(avgPaceSec*_pk)<=Math.round(runGoalPaceSec*_pk) ? 100 : Math.min(99, Math.round((runGoalPaceSec / avgPaceSec) * 100));   // hit as the two paces read
+    var pct = _goalPct(avgPaceSec, runGoalPaceSec, 'pace');
     var color = pct>=100?'var(--green)':pct>=70?'var(--accent)':'var(--earned-ink)';
     runPaceBar = '<div style="margin-bottom:8px;">'+
       '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">'+
@@ -18001,37 +18105,20 @@ function renderProgress() {
 
   // "This week" as a slim calendar-week dot row under the summary band —
   // one dot per day Mon→Sun, filled when anything was trained (lift, run,
-  // or sport), today ringed. Calendar-based so it always agrees with the
-  // Sunday recap card, unlike the old programme-week session count.
+  // or sport), today ringed.
   function _weekDotsRow(){
-    var mon=getMondayISO(), todayS=todayISO();
-    var trained={};
-    sessions.forEach(function(s){ if(s.date) trained[s.date]=1; });
-    runs.forEach(function(r){ if(r.date) trained[r.date]=1; });
-    getSportLogs().forEach(function(l){ if(l.date) trained[l.date]=1; });
-    // No programme plans nothing: every day is open and there is no "of" (it counted against a stock week of five).
-    var hasPlan=hasCustomRoutine(), plan=hasPlan ? getWeekPlan() : [{},{},{},{},{},{},{}];
-    // An empty lift day asks for nothing (as Today's count): planned with it, the row never met.
-    var off=function(p){ return !p || p.isRest || (p.isLift && _liftDayEmpty(p.type)); };
-    var planned=hasPlan ? plan.filter(function(p){return !off(p);}).length : 0;
-    var m=new Date(mon+'T00:00:00');
-    var done=0, dots='';
-    for(var i=0;i<7;i++){
-      var d=new Date(m); d.setDate(m.getDate()+i);
-      var iso=_ymdLocal(d);
-      var isDone=!!trained[iso]; if(isDone) done++;
-      var isToday=iso===todayS;
-      var isRest=off(plan[i]);
-      dots+='<span style="width:8px;height:8px;border-radius:50%;box-sizing:border-box;flex-shrink:0;'+
-        'background:'+(isDone?'var(--accent)':'transparent')+';'+
-        (isDone?'':'border:1.5px solid '+(isToday?'var(--lite)':(isRest?'var(--border)':'var(--muted)'))+';')+
+    var f=_weekDays(), done=f.done, planned=f.planned;
+    var dots=f.days.map(function(d){
+      return '<span style="width:8px;height:8px;border-radius:50%;box-sizing:border-box;flex-shrink:0;'+
+        'background:'+(d.done?'var(--accent)':'transparent')+';'+
+        (d.done?'':'border:1.5px solid '+(d.today?'var(--lite)':(d.off?'var(--border)':'var(--muted)'))+';')+
       '"></span>';
-    }
+    }).join('');
     var met=planned>0&&done>=planned;
     return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">'+
       '<span class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);">THIS WEEK</span>'+
       '<div style="display:flex;align-items:center;gap:5px;">'+dots+
-        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:'+(met?'var(--green)':'var(--muted)')+';margin-left:4px;">'+(hasPlan ? done+' / '+planned+' DAYS' : done+(done===1?' DAY':' DAYS'))+'</span>'+
+        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:'+(met?'var(--green)':'var(--muted)')+';margin-left:4px;">'+(f.hasPlan ? done+' / '+planned+' DAYS' : done+(done===1?' DAY':' DAYS'))+'</span>'+
       '</div>'+
     '</div>';
   }
@@ -18076,8 +18163,7 @@ function renderProgress() {
 
   var runData=[];
   runs.slice().reverse().slice(-10).forEach(function(run){
-    var dist=parseFloat(run.distance||run.dist||0);
-    var secs=_runSec(run);
+    var dist=_runKm(run), secs=_runSec(run);
     if(secs&&dist) runData.push({date:run.date,val:Math.round(secs/dist)});
   });
 
@@ -18156,54 +18242,9 @@ function renderProgress() {
     '</div>';
 
   // ── Lifts this block ──────────────────────────────────────────────────────
-  var wd2b = getWkData();
-  var cr2 = getCustomRoutine();
-  var allWeeks = cr2 && cr2.weeks ? cr2.weeks : [];
-  // A lighter week is no block to progress in, though most programmes give it one of its own: against its light plan
-  // every lift read as a big gain. The rows stay those of the working block it ends.
-  if(_isDeloadWk(wd2b)) for(var wb=Math.min(currentWeek, allWeeks.length)-2; wb>=0; wb--){ if(!_isDeloadWk(allWeeks[wb])){ wd2b=allWeeks[wb]; break; } }
-  var blockNum = wd2b ? wd2b.block : 1;
-  // The first working week of the block, from the user's routine if any. A programme still in the lighter week it opens
-  // with has only that week to start from.
-  var wdStart = null;
-  for (var bw = 0; bw < allWeeks.length; bw++) {
-    if (allWeeks[bw] && allWeeks[bw].block === blockNum && (_isDeloadWk(wd2b) || !_isDeloadWk(allWeeks[bw]))) { wdStart = allWeeks[bw]; break; }
-  }
-
-  // The bar is named after the lift ACTUALLY programmed in the slot. These
-  // labels used to be hardcoded next to a hardcoded exercise name, so a pull
-  // slot holding a bench press — which is exactly what a combined chest-and-back
-  // day produces — rendered as "Pull-ups" charting a 220 lb bench.
-  // Every lift slot the app knows, in the order the runner walks them. Rows
-  // only render for slots that actually programme a main lift, so an Arms day
-  // with no isMain adds nothing and a Legs B day with one now shows up.
-  var liftDefs = LIFT_TYPES.map(function(t){ return { sessKey:t.toLowerCase(), fallback:_sessLabel(t)+' day' }; });
-
-  var liftRows = '';
-  liftDefs.forEach(function(lift) {
-    var startArr = wdStart ? wdStart[lift.sessKey] : null;
-    var curArr   = wd2b   ? wd2b[lift.sessKey]    : null;
-    var startMain = null, curMain = null;
-    if (startArr) { for (var li=0;li<startArr.length;li++){if(startArr[li].isMain){startMain=startArr[li];break;}} }
-    if (curArr)   { for (var li=0;li<curArr.length;li++){if(curArr[li].isMain){curMain=curArr[li];break;}}   }
-    if (!startMain && !curMain) return;
-    var nameEx = curMain || startMain;
-    // An owner's edit to the plan is not progress: an edited row counts at what the coach planned.
-    var curW   = curMain ? (parseFloat((curMain.rec && curMain.rec.weight!=null) ? curMain.rec.weight : curMain.weight)||0) : (parseFloat(startMain.weight)||0);
-    // A gain is only a gain against the SAME lift at the block start. With no
-    // main lift there, startW was 0 and a 230 lb bench read as "+230 lb"; with
-    // a different lift there, two exercises were compared as one.
-    var sameLift = !!(startMain && curMain && _liftBaseName(startMain.name)===_liftBaseName(curMain.name));
-    var _noBaseline = !!curMain && !sameLift;
-    var startW = sameLift ? (parseFloat(startMain.weight)||0) : curW;
-    // "now" is what was lifted in this round, not the plan and not an earlier round's best; until
-    // the round holds a log of the lift there is no gain to name.
-    var best = _roundBest(nameEx && nameEx.name), bw = _isBodyweightLift((nameEx||{}).name);
-    if(best!=null){ curW = best; if(_noBaseline && (bw || curW>0)) startW = curW; }   // no baseline: claim nothing
-    // Nor is there one from a start the plan leaves open ("your load": a first 135 read "+135 lb"), or to sets
-    // saved with no load. A bodyweight lift starts at BW. Counted from the two figures as shown: 160 and 159.8 lb
-    // are both 72.5 kg, and that is no fall.
-    var delta = best!=null && (bw || (startW>0 && curW>0)) ? Math.round((wDisp(curW) - wDisp(startW))*100)/100 : 0;
+  var liftRows = '', blockF = _blockFacts();
+  blockF.rows.forEach(function(b) {
+    var nameEx = b.ex, best = b.best, bw = b.bw, startW = b.start, curW = b.now, delta = b.gain;
     var maxExpectedGain = wDisp(30); // 30 lb per block for display purposes
     // Drive the bar off the gain, not off the starting load: a lift that began
     // at bodyweight and now carries plates still earned its fill.
@@ -18213,7 +18254,7 @@ function renderProgress() {
     var nowLbl   = best==null ? 'not logged yet' : (bw || curW>0 ? _loadLabel(nameEx.name, curW, true)+' now' : 'no load logged');
     liftRows += '<div class="lift-row">'+
       '<div class="lift-head">'+
-        '<span class="lift-name">'+_esc(_mainLiftLabel(nameEx, lift.fallback))+'</span>'+
+        '<span class="lift-name">'+_esc(_mainLiftLabel(nameEx, _sessLabel(b.slot)+' day'))+'</span>'+
         (delta > 0 ? '<span class="lift-delta">+'+delta+' '+_uW()+'</span>' : (delta < 0 ? '<span class="lift-delta" style="color:var(--orange)">'+delta+' '+_uW()+'</span>' : ''))+
       '</div>'+
       '<div class="lift-bar"><div class="lift-fill" style="width:'+pct+'%"></div></div>'+
@@ -18223,7 +18264,7 @@ function renderProgress() {
 
   // Block-progression rows fold into the Strength card when it exists;
   // standalone card only as a fallback (no e1RM data yet).
-  var blockLabel = (wd2b?_esc(wd2b.bName)+' block':'Current block');
+  var blockLabel = (blockF.week?_esc(blockF.week.bName)+' block':'Current block');
   var blockInner = liftRows
     ? '<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px;">'+
         '<div class="chart-lbl" style="margin-bottom:10px;">'+blockLabel+' · main lifts</div>'+liftRows+'</div>'
@@ -18234,36 +18275,12 @@ function renderProgress() {
 
   // One chart — weekly training volume in the shared bar grammar: neutral
   // fills, current week lime with its value, PR weeks gold-dotted.
-  var _volBuckets={};
-  sessions.forEach(function(s){
-    if(!s.date) return;
-    var v=_volOf(s);
-    if(!(v>0)) return;
-    var sd=new Date(s.date+'T00:00:00');
-    var sdow=(sd.getDay()+6)%7;
-    var smon=new Date(sd); smon.setDate(sd.getDate()-sdow);
-    var wk=_ymdLocal(smon);
-    _volBuckets[wk]=(_volBuckets[wk]||0)+v;
-  });
-  // Calendar-anchored window: the last 8 Mondays ending this week, zero-
-  // filled. Bucketing only weeks WITH volume made a month off vanish and let
-  // "+5%" read as current momentum weeks after the last session.
-  var _curWkKey=getMondayISO();
-  var _volWeeks=[];
-  (function(){
-    var d=new Date(_curWkKey+'T00:00:00');
-    for(var i=7;i>=0;i--){ var m=new Date(d); m.setDate(d.getDate()-7*i); _volWeeks.push(_ymdLocal(m)); }
-  })();
-  var _dataWeeks=_volWeeks.filter(function(w){ return _volBuckets[w]>0; });
-  // The weeks that wear a record's dot; this week's bar wears its figure instead.
-  var _prWeeks={};
-  _recordsIn(_volWeeks[0], addDays(_curWkKey,6)).forEach(function(e){
-    var w=_mondayKeyOf(e.date); if(w!==_curWkKey || !(_volBuckets[w]>0)) _prWeeks[w]=1;
-  });
+  var volF=_volWeeks(), _volBuckets=volF.vol, _volWks=volF.weeks, _prWeeks=volF.records, _curWkKey=_volWks[7];
+  var _dataWeeks=_volWks.filter(function(w){ return _volBuckets[w]>0; });
   var weeklyVolCard='';
   if(Object.keys(_volBuckets).length>=2 && _dataWeeks.length>=1){
-    var _volMax=0; _volWeeks.forEach(function(w){ if((_volBuckets[w]||0)>_volMax) _volMax=_volBuckets[w]; });
-    var _volBars=_volWeeks.map(function(w){
+    var _volMax=0; _volWks.forEach(function(w){ if((_volBuckets[w]||0)>_volMax) _volMax=_volBuckets[w]; });
+    var _volBars=_volWks.map(function(w){
       var v=_volBuckets[w]||0;
       var h=v>0?Math.max(4,Math.round(v/_volMax*100)):0;
       var isCur=w===_curWkKey;
@@ -18356,15 +18373,7 @@ function renderProgress() {
     // Bests — longest run, best 5k pace, fastest pace, biggest week.
     var bestsCard='';
     if(runs.length){
-      var _longest=0,_bestPace=0,_weekSums={};
-      runs.forEach(function(r){
-        var d=parseFloat(r.distance||r.dist)||0; if(d<=0) return;
-        if(d>_longest) _longest=d;
-        var s=_runSec(r);
-        if(s>0 && d>=2){ var p=s/d; if(!_bestPace||p<_bestPace) _bestPace=p; }
-        if(r.date){ var _wkk=_mondayKeyOf(r.date); _weekSums[_wkk]=(_weekSums[_wkk]||0)+d; }
-      });
-      var _bigWeek=0; Object.keys(_weekSums).forEach(function(w){ if(_weekSums[w]>_bigWeek) _bigWeek=_weekSums[w]; });
+      var _longest=runF.longest ? _runKm(runF.longest) : 0, _bestPace=runF.fast ? runF.fast.pace : 0, _bigWeek=runF.big ? runF.big.km : 0;
       var bb=function(v,l){ return '<div><div style="font-size:18px;font-weight:900;letter-spacing:-.5px;">'+v+'</div>'+
         '<div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:2px;">'+l+'</div></div>'; };
       if(_longest>0){
@@ -18445,7 +18454,7 @@ function renderProgress() {
       eyebrow('Goals') + liftGoals +
       (liftOnly ? eyebrow('Records') + liftOnly : '');
   }
-  return progressHeader + streakHero + renderWeekRecap(sessions,runs) +
+  return progressHeader + streakHero + renderWeekRecap() +
     eyebrow('Overview') + toggle + stats +
     midGroups + renderMilestones() + renderRetroCard(sessions) +
     eyebrow('History') + renderBackupNudge() + weekAdjustRow + calHTML;
