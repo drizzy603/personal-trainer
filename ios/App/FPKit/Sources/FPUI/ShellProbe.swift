@@ -1274,7 +1274,7 @@ final class ShellProbe {
         let rows = sections.flatMap(\.rows).map { row in
             ["id": row.id, "kind": row.kind.name, "title": row.avatar == nil ? row.title : "(the name card)"]
         }
-        return ["mode": root.mode(of: "settings").rawValue, "visit": root.visit, "path": store.path, "rows": rows, "rev": m?.rev ?? NSNull()]
+        return ["mode": root.mode(of: "settings").rawValue, "visit": root.visit && root.selected == "settings", "path": store.path, "rows": rows, "rev": m?.rev ?? NSNull()]
     }
 
     /// Kinds, counts and names without what they carry of the owner (`told`): no word, no figure, no day.
