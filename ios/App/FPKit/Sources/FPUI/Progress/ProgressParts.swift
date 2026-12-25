@@ -317,7 +317,8 @@ struct ProgressFigure: View {
         HStack(alignment: .firstTextBaseline, spacing: t.px(gap)) {
             Text(verbatim: number).settingsText(size, line: line, weight: weight, em: em, t).foregroundStyle(t.color(.text))
             if let unit, !unit.isEmpty {
-                Text(verbatim: unit).settingsText(small, line: line, weight: 500, em: -0.01, t).foregroundStyle(t.color(.muted))
+                // in a line of its own size: in the number's it would push the words under it down
+                Text(verbatim: unit).settingsText(small, line: small * 1.25, weight: 500, em: -0.01, t).foregroundStyle(t.color(.muted))
             }
         }
         .lineLimit(1)

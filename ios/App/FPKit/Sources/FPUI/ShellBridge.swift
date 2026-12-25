@@ -98,6 +98,8 @@ public final class ShellBridge: NSObject {
         public var fetchPolicy: (_ done: @escaping () -> Void) -> Void = { done in done() }
         /// The page's bootDone, for the store breaker (FPHost StoreAttach).
         public var bootDone: (_ page: String, _ webView: WKWebView?) -> Void = { _, _ in }
+        /// The room of a TabsModel the tab root has drawn (FPHost StoreAttach keeps it for a later start's first frame).
+        public var roomShown: (_ room: String) -> Void = { _ in }
         /// The native stream transport (build 63, typing replies): the default sends nothing, so the flag offers no
         /// `features` and every coachFetch is refused `off` (fail closed); the App installs `URLStreamTransport`.
         public var coachTransport: CoachTransport = NoTransport()
@@ -418,7 +420,7 @@ public final class ShellBridge: NSObject {
         // build 66: the page's own line to the shell (PageLine); the App adds `lineScript` once TrovoShell is registered
         let line = PageLine { [weak self] method, options, from, done in
             guard let self else { return done(.failure(Refusal.notThisPage)) }
-            if method == "hello" { Self.log.info("shell: hello came by the page's own line") }
+            if method == "hello" { Self.log.notice("shell: hello came by the page's own line") }
             self.pageMessage(method, options: options, webView: from, done: done)
         }
         ucc.removeScriptMessageHandler(forName: PageLine.name, contentWorld: .page)
@@ -1177,18 +1179,19 @@ public final class ShellBridge: NSObject {
 
     /// VoiceOver for a move into a web tab whose `tabs.select` no document answered (contract 8.1 step 7, I17, D45): sent
     /// before this hello linked its document, it ended unlinked (a tap at a cold launch or during a reload) or gone with
-    /// its document. This hello's answer carries the selection, and the page draws that tab as it runs the answer, which
-    /// Capacitor hands to the page on a later turn of the main queue: a script sent after that turn runs after it, so its
-    /// completion is when the page has drawn the tab. A newer move by then is heard on its own (`announceWeb(seq:)` posts
-    /// only for the newest).
+    /// its document. This hello's answer carries the selection, and the page draws that tab as it runs the answer
+    /// (`afterPageTurn` says when it has). A newer move by then is heard on its own (`announceWeb(seq:)` posts only for
+    /// the newest).
     @available(iOS 26.0, *)
     private func announceAfterHello(_ b: Binding) {
         guard let root = liveRoot(b), let seq = root.pendingWebAnnounce, let wv = b.webView else { return }
         afterPageTurn(wv) { [weak root] in root?.announceWeb(seq: seq) }
     }
 
-    /// `then` once the page has run what the shell handed it last (an answer goes on a later turn of the main queue, a
-    /// script sent after that turn runs after it), or once it is known that it never will.
+    /// `then` once the page has run what the shell handed it last, or once it is known that it never will. An answer goes
+    /// to the page at once, as its message's reply (PageLine), or a turn later by the plugin's way. A script sent after
+    /// that turn can start before the page's own handler does, but its COMPLETION comes when the handler has run (300 of
+    /// 300 on iOS 26.5 and on 27.0, 24 Dec 2026): rely on nothing earlier.
     private func afterPageTurn(_ wv: WKWebView, _ then: @escaping @MainActor () -> Void) {
         DispatchQueue.main.async { [weak wv] in
             MainActor.assumeIsolated {
@@ -1372,7 +1375,10 @@ public final class ShellBridge: NSObject {
                 if let r = decoded.rejected.first {
                     Self.log.info("shell: tabs model rev \(push.rev): \(decoded.rejected.count) part(s) left out or replaced, first \(r, privacy: .public)")
                 }
-                if #available(iOS 26.0, *), let root = liveRoot(b) { root.apply(decoded) }
+                if #available(iOS 26.0, *), let root = liveRoot(b) {
+                    root.apply(decoded)
+                    environment.roomShown(decoded.room.id)
+                }
             }
             return fx
         }
@@ -2260,15 +2266,16 @@ public final class ShellWebView: WKWebView {
     /// reaches under the status bar a top effect (iOS 26.5 keeps the same view at no size), and on a dark phone the
     /// effect replays the scroll view's background over the content through a fading mask. Capacitor sets that
     /// background to capacitor.config.json's `backgroundColor`, Heavyweight's paper, in every room
-    /// (CAPBridgeViewController), so on a dark phone Lime's web tabs wore a grey band behind the clock (112 of 255 on a
-    /// ground of 11, gone by 57 pt; builds 60 and 61, both roots) and Heavyweight a light one wherever a sheet's scrim
+    /// (CAPBridgeViewController; from build 66 the tab root gives it the room's, a classic root keeps it), so on a dark
+    /// phone Lime's web tabs wore a grey band behind the clock (112 of 255 on a ground of 11, gone by 57 pt; builds 60
+    /// and 61, both roots) and Heavyweight a light one wherever a sheet's scrim
     /// reached the status bar, the clock black on it. The page masks the status bar itself (`body::before`), and
     /// nothing it draws or declares reaches the effect, so the web view has none: hidden as the view is made, through
     /// UIKit's own switch, which holds through documents, a WebContent restart and the phone's appearance changing.
-    /// No colour is given and no style set: the web view's traits, and with them the page's prefers-color-scheme and
-    /// its keyboards, stay the phone's (contract 6.1). A colour would not do: one cannot serve two rooms (Lime's
-    /// ground as the scroll background draws a dark band in Heavyweight), and a room's own leaves the band under a
-    /// sheet. The bottom effect is the tab root's to hide (RootTabController: it lies under the glass bar).
+    /// No style is set: the web view's traits, and with them the page's prefers-color-scheme and its keyboards, stay
+    /// the phone's (contract 6.1). A colour would not do instead: one cannot serve two rooms (Lime's ground as the
+    /// scroll background draws a dark band in Heavyweight), and a room's own (`RootTabController.applyWebGround`)
+    /// leaves the band under a sheet. The bottom effect is the tab root's to hide (it lies under the glass bar).
     private func hideTopEdgeEffect() {
         if #available(iOS 26.0, *) { scrollView.topEdgeEffect.isHidden = true }
     }

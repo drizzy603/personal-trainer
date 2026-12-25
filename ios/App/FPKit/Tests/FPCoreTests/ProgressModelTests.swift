@@ -45,6 +45,26 @@ final class ProgressModelTests: XCTestCase {
         }
     }
 
+    /// The page's own files, as `_progressModel` and `_prgRead` build them: nothing in one is left out, but in the one that
+    /// stands for logs nobody can read.
+    func testEveryFileOfThePagesIsReadWithNothingLeftOut() throws {
+        let files = FixtureFiles.files(in: "progress").filter { $0.pathExtension == "json" }
+        XCTAssertGreaterThanOrEqual(files.count, 30)
+        for url in files {
+            let json = try JSONText.parse(utf8: Data(contentsOf: url)), name = url.lastPathComponent
+            if json["ok"] != nil || json["page"] != nil || json["key"] != nil {
+                let p = try ProgressPage(answer: json["page"] == nil ? .object(["ok": true, "page": json]) : json)
+                XCTAssertEqual(p.skipped, [], name)
+                XCTAssertFalse(p.blocks.isEmpty, name)
+            } else {
+                let m = try ProgressModel(json: json)
+                XCTAssertEqual(m.skipped, [], name)
+                XCTAssertEqual(m.tokens.rejected, [], name)
+                XCTAssertFalse(m.blocks.isEmpty, name)
+            }
+        }
+    }
+
     /// Between them the files hold a block of every kind this build draws, and the flag's list is those.
     func testTheFilesHoldEveryKind() throws {
         XCTAssertEqual(ProgressModel.kinds, ["bars", "big", "curve", "empty", "log", "month", "note", "rows", "stepper", "tiles"])

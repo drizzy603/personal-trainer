@@ -379,7 +379,10 @@ as found through the daemon (the line says whether that held), so [ota],
 the room round's `-fpStoreSwitch on` launch its own check reads the switch
 through the daemon, not from the app's report: it must be false or absent. A
 failure on its value is evidence that the app's write never reached cfprefsd
-(store-diag's H7); a read that fails is named in the line. `--ota-build` defaults to the bundled
+(store-diag's H7); a read that fails is named in the line. The room round also
+takes the room last drawn (`fp.room.last`) out before a launch whose first frame
+must be the store's, or Heavyweight for want of any: every launch writes it
+again. `--ota-build` defaults to the bundled
 page's date with suffix 99, and the seed's round dates count from today. The
 [boot] check (facade boot under 50 ms in every attached launch) is
 load-sensitive: run the tool with nothing else on the simulators.

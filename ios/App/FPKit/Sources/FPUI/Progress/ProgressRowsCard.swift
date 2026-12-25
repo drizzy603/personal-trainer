@@ -59,14 +59,20 @@ struct ProgressPlainRow: View {
     let row: ProgressRow.Plain
     @Environment(\.roomTheme) private var t
 
+    /// A press does something here and opens nothing: the action's colour and no chevron, as in Settings.
+    var acts: Bool {
+        if case .act = row.tap { return true }
+        return false
+    }
+
     var body: some View {
-        SettingsRowFrame(icon: row.won ? nil : row.icon, chevron: row.tap != nil, two: row.sub != nil) {
+        SettingsRowFrame(icon: row.won ? nil : row.icon, chevron: row.tap != nil && !acts, two: row.sub != nil) {
             HStack(spacing: t.px(14)) {
                 if row.won { won }
                 SettingsRowLayout(gap: t.px(14), line: t.px(1)) {
                     Text(verbatim: row.title)
                         .settingsText(17, line: 22, weight: t.rowWeight, em: t.rowTracking, t)
-                        .foregroundStyle(t.color(.text))
+                        .foregroundStyle(t.color(acts ? .accent : .text))
                         .layoutValue(key: SettingsRowLayout.PartKey.self, value: .title)
                     if let sub = row.sub {
                         Text(verbatim: sub)
@@ -327,13 +333,19 @@ struct ProgressGoalField: UIViewRepresentable {
         var insets = UIEdgeInsets.zero { didSet { if insets != oldValue { setNeedsLayout() } } }
         override func textRect(forBounds b: CGRect) -> CGRect { b.inset(by: insets) }
         override func editingRect(forBounds b: CGRect) -> CGRect { b.inset(by: insets) }
+
+        /// UIKit draws a text smaller well before it is too wide: only one that is may shrink.
+        override func layoutSubviews() {
+            let wide = ((text ?? "") as NSString).size(withAttributes: font.map { [.font: $0] }).width > textRect(forBounds: bounds).width
+            if adjustsFontSizeToFitWidth != wide { adjustsFontSizeToFitWidth = wide }
+            super.layoutSubviews()
+        }
     }
 
     func makeUIView(context: Context) -> Field {
         let f = Field()
         f.delegate = context.coordinator
         f.textAlignment = .right
-        f.adjustsFontSizeToFitWidth = true
         f.minimumFontSize = 12
         f.autocorrectionType = .no
         f.spellCheckingType = .no

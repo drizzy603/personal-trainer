@@ -1038,6 +1038,9 @@ final class ShellBridgeTabsTests: XCTestCase {
         let s = try await scene(first: "log")
         let root = try XCTUnwrap(s.root)
         let b = try XCTUnwrap(s.binding)
+        final class Rooms { var drawn: [String] = [] }
+        let rooms = Rooms()
+        s.bridge.environment.roomShown = { rooms.drawn.append($0) }
         let titles = ["log": "Journal", "progress": "Stats", "coach": "Trainer", "settings": "Setup"]
         let model = tabsModelJSON(rev: 2, room: "heavyweight", paper: true, tint: "#ff3b30", idle: "#34c759", titles: titles)
         _ = try await message(s, "model", ["screen": "tabs", "rev": 2, "json": model]).get()
@@ -1073,6 +1076,7 @@ final class ShellBridgeTabsTests: XCTestCase {
         XCTAssertEqual(root.fellBack?.why, .failures, "and the root with it")
         XCTAssertTrue(root.isTabBarHidden)
         XCTAssertEqual(css(root.tabBar.tintColor), "#f4f4f1", "nothing undecodable applied")
+        XCTAssertEqual(rooms.drawn, ["heavyweight", "dark"], "what was drawn is told, for a later start's first frame")
     }
 
     // MARK: 7. Deep links

@@ -37,6 +37,8 @@ final class ShellBridgeProgressTests: TabBridgeCase {
         return s
     }
 
+    private func deck(_ s: Scene) throws -> ProgressDeck { try XCTUnwrap(s.root.native["progress"]?.slot.content as? ProgressDeck) }
+
     private var marker: String? {
         (try? String(contentsOf: base.appendingPathComponent("presenting.progress.marker"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -211,7 +213,7 @@ final class ShellBridgeProgressTests: TabBridgeCase {
         let key = "lift:Bench Press"
         host.store.press(.page(key), on: nil)
         try await expect("the page read") { host.store.opened(key)?.page != nil }
-        let nav = try XCTUnwrap(s.root.native["progress"]?.slot.content as? ProgressNavigationController)
+        let nav = try deck(s).nav
         try await expect("on the stack") { nav.viewControllers.count == 2 && nav.transitionCoordinator == nil }
         XCTAssertEqual((nav.topViewController as? any TabScreen)?.titleLabel.text, "Bench Press")
         let h = await heard(s, ["progress.read"])
@@ -258,6 +260,92 @@ final class ShellBridgeProgressTests: TabBridgeCase {
         try await idle(s)
         let after = await heard(s, ["progress.read"])
         XCTAssertEqual(after.count, 1, "the page's own again: it is asked nothing")
+    }
+
+    // MARK: The day's card
+
+    private func hit(_ s: Scene, y: CGFloat = 400) -> UIView? { s.root.view.hitTest(CGPoint(x: 195, y: y), with: nil) }
+
+    /// A day comes up over the list with the bar down, one of the page's editors comes over it and goes back to it, the day is
+    /// read again then, and when it goes nothing behind it takes a touch for a moment.
+    func test11ADayIsACardOverTheListAndAnEditorComesOverIt() async throws {
+        let s = try await native()
+        let host = try progress(s), deck = try deck(s), day = "day:2026-12-17"
+        try await answers(s, "page-day")
+        s.root.rest = 0.5
+        assertSees(s, list: true, bar: true, "the list")
+        XCTAssertTrue(deck.layer.view.isHidden, "nothing over the list until a day is open")
+        host.store.press(.page(day), on: nil)
+        try await expect("the card") { host.store.card?.page != nil }
+        XCTAssertEqual(host.store.path, [])
+        XCTAssertFalse(deck.layer.view.isHidden)
+        XCTAssertTrue(s.root.isTabBarHidden)
+        XCTAssertTrue(hit(s) is RestView)
+        try await expect("the card's touch") { self.hit(s)?.isDescendant(of: deck.layer.view) == true }
+        XCTAssertTrue(hit(s, y: 100)?.isDescendant(of: deck.layer.view) == true, "and the dimmed list is the card's")
+        XCTAssertTrue(deck.front === deck.layer.view)
+        await forget(s)
+        try say(s, "sheets", ["open": true])
+        assertSees(s, list: false, bar: false, "the editor over it")
+        try say(s, "sheets", ["open": false])
+        XCTAssertTrue(s.root.isTabBarHidden, "the card is still up")
+        XCTAssertTrue(s.webView.isHidden)
+        try await expect("read again") { await self.heard(s, ["progress.read"]) == ["progress.read"] }
+        host.store.closeCard()
+        XCTAssertFalse(s.root.isTabBarHidden)
+        XCTAssertTrue(hit(s) is RestView, "the second of two quick taps on the cross")
+        XCTAssertTrue(s.root.view.hitTest(CGPoint(x: 150, y: s.root.view.bounds.maxY - 50), with: nil) is RestView, "nor the bar")
+        try await expect("the list's again") { deck.layer.view.isHidden && self.hit(s)?.isDescendant(of: deck.nav.view) == true }
+        host.store.press(.page(day), on: nil)
+        try await expect("up again") { host.store.card != nil }
+        tap(s, "log")
+        XCTAssertNil(host.store.card, "it goes with its tab")
+        assertSees(s, list: false, bar: true, "Log")
+    }
+
+    /// The button that leads into another tab: the funnel's own way there, and for a moment nothing on that tab takes a touch.
+    func test12AButtonThatLeadsToAnotherTab() async throws {
+        let s = try await native()
+        s.root.rest = 0.3
+        try progress(s).store.press(.tab("log"), on: nil)
+        XCTAssertEqual(s.root.selected, "log")
+        XCTAssertTrue(hit(s) is RestView)
+        try await expect("the page is told") { await self.heard(s, ["tabs.select"]) == ["tabs.select log"] }
+        try await expect("Log's touch") { self.hit(s)?.isDescendant(of: s.webView) == true }
+    }
+
+    /// A picture goes to the iPhone's share sheet as a file under the page's name, and the file goes with the sheet.
+    func test13APictureGoesToTheShareSheetUnderThePagesName() async throws {
+        let s = try await native()
+        let host = try progress(s), deck = try deck(s)
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        _ = await js(s, """
+            (function () {
+              var call = window.FPScreens.call;
+              window.FPScreens.call = function (name, args) {
+                var plain = call.call(window.FPScreens, name, args);
+                return name === 'progress.read' && args.what === 'picture' ? {ok: true, png: '\(png.base64EncodedString())', name: 'a/b.png'} : plain;
+              };
+            })(); 0
+            """)
+        host.store.press(.share(what: .month, key: "2026-12"), on: nil)
+        try await expect("asked for") { await self.heard(s, ["progress.share"]).count == 1 }
+        try await idle(s)
+        try push(s, rev: 2, json: ProgressStoreTests.json(rev: 2) { $0["picture"] = .object(["what": "month", "key": "2026-12", "state": "ready"]) }.jsonText)
+        try await expect("the share sheet", within: 20) { deck.presentedViewController is UIActivityViewController }
+        let shared = FileManager.default.temporaryDirectory
+        func files() -> [String] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: shared.path)) ?? []).filter { $0.hasPrefix("share-") }
+                .flatMap { (try? FileManager.default.contentsOfDirectory(atPath: shared.appendingPathComponent($0).path)) ?? [] }
+        }
+        XCTAssertEqual(files(), ["a-b.png"])
+        let sheet = try XCTUnwrap(deck.presentedViewController as? UIActivityViewController)
+        sheet.completionWithItemsHandler?(nil, false, nil, nil)
+        XCTAssertEqual(files(), [])
+        // no completion is waited for: with no app around the test, UIKit may keep the sheet's own way up for good
+        deck.dismiss(animated: false)
+        XCTAssertEqual(ProgressDeck.fileName(".."), "progress.png")
+        XCTAssertEqual(ProgressDeck.fileName("../x:y.png").contains("/"), false)
     }
 }
 #endif

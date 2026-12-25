@@ -98,6 +98,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var mode: NativeMode = .web
         /// The shell's question is open over it: the list has given up its keys and VoiceOver leaves it.
         var quiet = false
+        /// The tab's own card lies over its list (Progress' day): the bar is down as under a sheet of the page's.
+        var card = false
     }
 
     /// What is on screen, worked out from the state and from nothing else. Every question of the kind "is the page
@@ -109,6 +111,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var native: Set<String>
         var sheets: Bool
         var fellBack: Bool
+        /// The native tabs with a card of their own up.
+        var cards: Set<String> = []
 
         /// The Coach tab's own stack is on screen (its WAITING ground included).
         var coachUp: Bool { selected == "coach" && coach != .web }
@@ -118,8 +122,11 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var visit: Bool { nativeUp != nil && sheets }
         /// A native screen covers the page: the web view is hidden, and the page is told (`shell.covered`).
         var covers: Bool { coachUp || (nativeUp != nil && !visit) }
-        /// `Fixtures/shell/bar.json`: hidden after the fallback, and while a sheet is open on anything but the Coach stack.
-        var barHidden: Bool { fellBack || (sheets && !coachUp) }
+        /// `Fixtures/shell/bar.json`: hidden after the fallback, and while a sheet is open on anything but the Coach stack; and
+        /// under a native tab's own card.
+        var barHidden: Bool { fellBack || (sheets && !coachUp) || nativeUp.map(cards.contains) == true }
+        /// The change to `after` puts what a sheet of the page's covered back under the finger: the bar, or a native list.
+        func uncovers(_ after: Rules) -> Bool { (visit && !after.visit) || (barHidden && !after.barHidden) }
     }
 
     /// What the root tells the shell (ShellBridge, H7); it sends nothing to the page itself.
@@ -201,7 +208,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     public var hooks: Hooks
     public private(set) var look: TabsModel
     /// The room the root was built with: the first frame's, before any TabsModel (contract 6.1: SceneDelegate's Debug
-    /// `-devTheme`, else the owner's room as the store holds it, else Heavyweight), as the page's room id.
+    /// `-devTheme`, else the owner's room as the store holds it or, where it cannot say, as it was last drawn, else
+    /// Heavyweight), as the page's room id.
     public let firstRoom: String
     /// The slots in the bar's order (contract 1.2): the CoachSlotController, a NativeSlotController for every row of the
     /// table and a WebSlotController for every other tab.
@@ -244,6 +252,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     /// The hold's budget (tests shorten it).
     var holdBudget: TimeInterval = 0.5
+    /// How long what a sheet of the page's covered takes no touch once the sheet is gone (`beginRest`): as long as the
+    /// page's own guard of two quick taps and ShellOverlay's `linger`. 0 is none (tests that ask by a touch what is in front).
+    var rest: TimeInterval = 0.35
     /// VoiceOver's screen change (tests record it).
     var postScreenChanged: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
     /// Reduce Motion (tests inject it).
@@ -267,8 +278,11 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private var visitTold: String?
     /// The bar's height the last time it was up: the room a native tab keeps under its list while it is down.
     private var barUp: CGFloat = 83
-    /// What the web view had before it was made clear; nil while it has it.
-    private var webGround: (view: UIColor?, scroll: UIColor?)?
+    /// The web view was made clear, and has not got the room's ground back yet (`applyWebGround`).
+    private var webClear = false
+    /// Over everything while a rest runs (`beginRest`), else out of the tree.
+    private let restView = RestView()
+    private var restWork: DispatchWorkItem?
     /// The seq of the run (or mode change) that took the native tabs off the screen, until the page has drawn what is
     /// there now (`webDrawn(seq:)`): the web view stays clear, and the clock the room's.
     private var clearSince: Int?
@@ -395,6 +409,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         let barBefore = barRev
         applyBar(animated: false)
         settleBar()
+        // a sheet's button that leads into the native Coach: the page selects the tab first, its sheet's call comes after
+        if before.uncovers(after) { beginRest() }
         reportBar(since: barBefore)
         setNeedsStatusBarAppearanceUpdate()
         // VoiceOver (step 7): a WAITING or NATIVE Coach tab at once (a held one when its hold runs out); a web destination
@@ -462,7 +478,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     var rules: Rules {
         Rules(selected: selected, coach: coachMode, native: Set(native.filter { $0.value.mode == .native }.keys), sheets: sheetsOpen,
-              fellBack: fellBack != nil)
+              fellBack: fellBack != nil, cards: Set(native.filter(\.value.card).keys))
     }
 
     /// Whether a native screen covers the page now (`shell.covered`).
@@ -506,6 +522,20 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         applyShown()
     }
 
+    /// The card of the native tab `id` came up over its list, or went. The list keeps its room for the bar, and for a
+    /// moment nothing takes a touch (`beginRest`): the second of two quick taps on a day would press the dimmed list, on the
+    /// card's cross what comes back under it.
+    func setCard(_ on: Bool, for id: String) {
+        guard let tab = native[id], on != tab.card else { return }
+        native[id]?.card = on
+        guard rules.nativeUp == id else { return }
+        applyShown()
+        let barBefore = barRev
+        changeBar(animated: true)
+        reportBar(since: barBefore)
+        if !rules.visit { beginRest() }
+    }
+
     /// The native stack over the page that is on screen.
     private var contentUp: UIViewController? { rules.nativeUp.flatMap { native[$0]?.slot.content } }
 
@@ -513,7 +543,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private var nativeView: UIView? {
         if rules.coachUp { return coachSlot.nav.topViewController?.view }
         let c = contentUp
-        return (c as? UINavigationController)?.topViewController?.view ?? c?.view
+        return (c as? any NativeTabFront)?.front ?? (c as? UINavigationController)?.topViewController?.view ?? c?.view
     }
 
     /// From `before` to `after` in the run or change of `seq`: the native tab leaves the screen, so the page still has to
@@ -522,26 +552,24 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if after.nativeUp != nil { clearSince = nil } else if before.nativeUp != nil { clearSince = seq }
     }
 
-    /// The web view clear while a native tab over the page is on screen (a visit shows the list through it) and after it until
-    /// the page has drawn the next tab: the page draws no ground of its own there, and an opaque web view would show its
-    /// plain background in the place of the room's. Then it gets back what it had. Nothing here touches a web view that
-    /// never stood in a native tab.
+    /// The web view's own ground: what shows of it wherever the page has drawn nothing (a cold start, a reload, the next
+    /// tab after a native one, and behind the keys once the page has moved up for them).
+    /// - Clear while a native tab over the page is on screen (a visit shows the list through it) and after it until the page
+    ///   has drawn the next tab: the page draws no ground of its own there.
+    /// - Else the room's (build 66), from the first frame on. Capacitor gives it capacitor.config.json's one colour,
+    ///   Heavyweight's paper, in every room, and Lime flashed that at every start and on every way out of native Settings.
+    /// `isOpaque` is touched only for the clear web view: Capacitor turns it itself around its first load.
     private func applyWebGround() {
-        if rules.nativeUp != nil || clearSince != nil {
-            if webGround == nil {
-                webGround = (webView.backgroundColor, webView.scrollView.backgroundColor)
-                webView.underPageBackgroundColor = .clear
-            }
-            if webView.isOpaque { webView.isOpaque = false }
-            if webView.backgroundColor != .clear { webView.backgroundColor = .clear }
-            if webView.scrollView.backgroundColor != .clear { webView.scrollView.backgroundColor = .clear }
-        } else if let had = webGround {
-            webGround = nil
-            webView.isOpaque = true
-            webView.backgroundColor = had.view
-            webView.scrollView.backgroundColor = had.scroll
-            webView.underPageBackgroundColor = nil
+        let clear = rules.nativeUp != nil || clearSince != nil
+        if clear != webClear {
+            webClear = clear
+            webView.underPageBackgroundColor = clear ? .clear : nil
+            if !clear { webView.isOpaque = true }
         }
+        if clear, webView.isOpaque { webView.isOpaque = false }
+        let ground = clear ? UIColor.clear : TabBarLook.background(look)
+        if webView.backgroundColor != ground { webView.backgroundColor = ground }
+        if webView.scrollView.backgroundColor != ground { webView.scrollView.backgroundColor = ground }
     }
 
     /// The page has drawn the selection of `seq`, or never will (the bridge: that run's `tabs.select` answered or failed,
@@ -880,11 +908,40 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         sheetsOpen = open
         applyShown()
         changeBar(animated: true)
+        if before.uncovers(after) { beginRest() } else if open { endRest() }
         if before.covers, !after.covers { hooks.covered(false) }
         if before.visit != after.visit { setNeedsStatusBarAppearanceUpdate() }
         // VoiceOver goes to the page's sheet; at the visit's end the list puts it back on the row (visitChanged)
         if after.visit, !before.visit { post(webView, run: nil, why: "visit") }
         tellNative()
+    }
+
+    /// A sheet of the page's has gone, or a selection has left it behind (`Rules.uncovers`), and what it covered is back
+    /// under the finger: the bar, and where a native screen covers the page the whole of it. For `rest` seconds they take no
+    /// touch. The second of two quick taps on the sheet's own button pressed them up to build 65 ("Begin workout" tapped
+    /// twice opened Progress over the workout). A touch that begins in the rest is lost
+    /// as a whole; what the page draws it guards itself; the page's next sheet ends the rest. A native tab's own card asks for
+    /// one as it comes and as it goes (`setCard`).
+    /// `whole`: a button of a native tab's has brought another tab under the finger, so nothing on the screen takes one.
+    func beginRest(whole: Bool = false) {
+        endRest()
+        guard rest > 0 else { return }
+        restView.takes = { [weak self] p in
+            guard let self else { return false }
+            if whole || self.rules.covers { return true }
+            return !self.isTabBarHidden && self.tabBar.convert(self.tabBar.bounds, to: self.restView).contains(p)
+        }
+        restView.frame = view.bounds
+        view.addSubview(restView)
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.endRest() } }
+        restWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: work)
+    }
+
+    private func endRest() {
+        restWork?.cancel()
+        restWork = nil
+        restView.removeFromSuperview()
     }
 
     /// How long an animated show keeps the `tabs` section open at most. UIKit's show is a fade of the bar's opacity, at
@@ -965,7 +1022,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     /// The page's TabsModel (contract 6.1): tint, idle, titles and labels on the bar, the style on the bar and the Coach
     /// stack only, the room's ground under the Coach stack (the slot's view, the stack's ground, the WAITING root), under
-    /// the native tabs over the page and behind the web view on every web tab, where only a clear web view shows it.
+    /// the native tabs over the page and behind the web view on every web tab, where only a clear web view shows it, and
+    /// the web view's own (`applyWebGround`).
     public func apply(_ look: TabsModel) {
         self.look = look
         TabBarLook.paint(tabBar, look: look)
@@ -984,6 +1042,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
             tab.slot.ground.backgroundColor = bg
             tab.slot.content?.overrideUserInterfaceStyle = TabBarLook.style(look)
         }
+        applyWebGround()
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -1139,7 +1198,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
                 "a11yHidden": wv.accessibilityElementsHidden,
                 "frame": Self.rect(wv.convert(wv.bounds, to: nil)),
                 "safeBottom": Double(webView.safeAreaInsets.bottom),
-                "clear": webGround != nil,
+                "clear": webClear,
             ] as [String: Any],
             "bar": [
                 "hidden": isTabBarHidden,

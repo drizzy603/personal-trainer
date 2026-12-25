@@ -67,7 +67,7 @@ struct ProgressBlocksView: View {
         // the giant number ends in its own room
         case (.note, .big): return 0
         case (.note, _): return 9
-        case (_, .big): return headed ? 8 : 0
+        case (_, .big): return headed ? 26 : 0
         case (_, .curve): return 26
         case _ where headed: return 26
         default: return 22

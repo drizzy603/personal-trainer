@@ -12,6 +12,9 @@ final class ProgressStoreTests: XCTestCase {
     final class Page {
         var asked: [(intent: Intent, done: (PageLink.Outcome) -> Void)] = []
         var toasts: [ToastRequest] = []
+        var raised: [Bool] = []
+        var shared: [(Data, String)] = []
+        var tabs: [String] = []
         /// Answers the newest question, or the newest about `key`.
         func answer(_ outcome: PageLink.Outcome, of key: String? = nil) {
             guard let last = asked.last(where: { key == nil || $0.intent == .progressRead(what: "page", key: key!) }) else {
@@ -56,6 +59,9 @@ final class ProgressStoreTests: XCTestCase {
         let s = ProgressStore()
         s.hooks.ask = { [page] in page.asked.append(($0, $1)) }
         s.hooks.toast = { [page] in page.toasts.append($0) }
+        s.hooks.raised = { [page] in page.raised.append($0) }
+        s.hooks.share = { [page] in page.shared.append(($0, $1)) }
+        s.hooks.tab = { [page] in page.tabs.append($0) }
         s.stage = stage
         s.native(true)
         if let m { s.apply(m) }
@@ -181,6 +187,9 @@ final class ProgressStoreTests: XCTestCase {
         return n.text
     }
 
+    /// Everything open: the stack's pages, then the card over them.
+    private func open(_ s: ProgressStore) -> [String] { s.path + [s.card].compactMap { $0?.key } }
+
     private func turn(until what: String, line: UInt = #line, _ ok: () -> Bool) {
         let end = Date().addingTimeInterval(10)
         while !ok(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
@@ -228,8 +237,9 @@ final class ProgressStoreTests: XCTestCase {
         s.press(.page("day:2026-12-12"), on: "pace")
         turn(until: "the day") { s.card != nil }
         XCTAssertEqual(s.card?.title, "Saturday, December 12", "a day by its date, never \u{201C}Longest run\u{201D}")
-        XCTAssertEqual(s.pages.map(\.key), ["pace"], "over the page it was opened on")
-        XCTAssertEqual(s.path, ["pace", "day:2026-12-12"])
+        XCTAssertEqual(s.path, ["pace"], "over the page it was opened on, and no screen of the stack")
+        XCTAssertEqual(stage.paths, [true])
+        XCTAssertEqual(page.raised, [true])
     }
 
     func testAPageThatCannotBeHadDoesNotComeUpOrGoesAgain() {
@@ -285,9 +295,8 @@ final class ProgressStoreTests: XCTestCase {
             s.press(.page(k), on: i > 0 ? keys[i - 1] : nil)
             page.answer(Self.answer(k))
         }
-        XCTAssertEqual(s.path, keys)
-        page.asked = []
-        stage.paths = []
+        XCTAssertEqual(open(s), keys)
+        (page.asked, page.raised, stage.paths) = ([], [], [])
     }
 
     func testEveryPageOpenIsReadAgainAtANewModel() {
@@ -309,13 +318,14 @@ final class ProgressStoreTests: XCTestCase {
         page.answer(.answered(.refused("failed")), of: "pace")
         page.answer(.answered(.failed(.timeout)), of: "day:2026-12-12")
         XCTAssertEqual(words(s, "pace"), "two")
-        XCTAssertEqual(s.path, ["pace", "day:2026-12-12"])
+        XCTAssertEqual(open(s), ["pace", "day:2026-12-12"])
         // a day with nothing on it any more closes, the page under it stays
         s.apply(Self.model(rev: 4))
         page.answer(.answered(.refused("stale")), of: "day:2026-12-12")
         XCTAssertEqual(s.path, ["pace"])
         XCTAssertNil(s.card)
-        XCTAssertEqual(stage.paths, [true])
+        XCTAssertEqual(stage.paths, [], "the stack has nothing to do with it")
+        XCTAssertEqual(page.raised, [false])
         XCTAssertTrue(page.toasts.isEmpty, "the page has said what happened")
     }
 
@@ -404,13 +414,14 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertEqual(page.reads, ["day:2026-12-14", "pace"])
         XCTAssertEqual(s.card?.key, "day:2026-12-12")
         page.answer(Self.answer("day:2026-12-14"), of: "day:2026-12-14")
-        XCTAssertEqual(s.path, ["pace", "day:2026-12-14"])
-        XCTAssertEqual(stage.paths, [false])
+        XCTAssertEqual(open(s), ["pace", "day:2026-12-14"])
+        XCTAssertEqual(page.raised, [], "it never went down")
         // with no card up the path is the whole of it
         s.retap()
         s.apply(Self.model(rev: 3) { $0["route"] = Self.route(["day:2026-12-14"], n: 2) })
         page.answer(Self.answer("day:2026-12-14"), of: "day:2026-12-14")
-        XCTAssertEqual(s.path, ["day:2026-12-14"])
+        XCTAssertEqual(open(s), ["day:2026-12-14"])
+        XCTAssertNil(s.place, "nothing to scroll")
     }
 
     /// A route goes as far as there are pages, and says nothing.
@@ -438,13 +449,254 @@ final class ProgressStoreTests: XCTestCase {
         let s = store()
         opened(["pace", "day:2026-12-12"], in: s)
         s.retap()
-        XCTAssertEqual(s.path, ["pace"])
+        XCTAssertEqual(open(s), ["pace"])
         s.retap()
         XCTAssertEqual(s.path, [])
         XCTAssertNil(s.place)
         s.retap()
         XCTAssertEqual(s.place?.animated, true)
-        XCTAssertEqual(stage.paths, [true, true])
+        XCTAssertEqual(stage.paths, [true])
+    }
+
+    // MARK: The card
+
+    private let day = "day:2026-12-12"
+
+    /// ‹ and › put the neighbour in the card's place with its answer, and the month behind goes along; a page behind a row of
+    /// the card takes its place on the stack.
+    func testTheCardGoesFromDayToDayAndGivesWayToAPage() {
+        let s = store()
+        opened([day], in: s)
+        s.press(.page("day:2026-11-28"), on: day)
+        XCTAssertEqual(open(s), [day], "until the answer")
+        page.answer(Self.answer("day:2026-11-28"))
+        XCTAssertEqual(open(s), ["day:2026-11-28"])
+        XCTAssertEqual(s.kept(on: nil).months, ["month": "2026-11"])
+        XCTAssertEqual(page.raised, [], "one card all along")
+        s.press(.page("day:2026-12-01"), on: "day:2026-11-28")
+        page.answer(Self.answer("day:2026-12-01"))
+        XCTAssertEqual(s.kept(on: nil).months, [:], "the newest month follows the calendar again")
+        s.press(.page(bench), on: "day:2026-12-01")
+        page.answer(Self.answer(bench))
+        XCTAssertEqual(open(s), [bench])
+        XCTAssertEqual(page.raised, [false])
+        XCTAssertEqual(stage.paths, [true])
+    }
+
+    func testTheCardClosesAloneAndAPressOnTheListUnderItIsNothing() {
+        let s = store()
+        opened(["pace", day], in: s)
+        s.press(.page("goals"), on: "pace")
+        XCTAssertEqual(page.reads, [])
+        s.press(.page("day:2026-12-11"), on: day)
+        s.closeCard()
+        page.answer(Self.answer("day:2026-12-11"))
+        XCTAssertEqual(open(s), ["pace"], "nor does the neighbour come up after it")
+        XCTAssertEqual(page.raised, [false])
+        s.closeCard()
+        XCTAssertEqual(page.raised, [false])
+    }
+
+    /// What one of the page's editors has changed is read when it closes, whether or not a model comes with it.
+    func testWhatIsOpenIsReadAgainWhenAVisitEnds() {
+        let s = store()
+        opened(["pace", day], in: s)
+        s.visit(true)
+        XCTAssertEqual(page.reads, [])
+        XCTAssertEqual(open(s), ["pace", day], "it stands behind the editor")
+        s.visit(false)
+        XCTAssertEqual(page.reads, ["pace", day])
+        s.apply(Self.model(rev: 2))
+        XCTAssertEqual(page.reads, ["pace", day])
+        page.answer(Self.answer(day, text: "old"), of: day)
+        page.answer(Self.answer(day, text: "new"), of: day)
+        XCTAssertEqual(words(s, day), "new", "the model that came meanwhile has it read once more")
+    }
+
+    // MARK: What the views tell
+
+    private var sent: [Intent] { page.asked.map(\.intent) }
+    private let done = PageLink.Outcome.answered(.done(IntentReply(json: .object(["ok": true]))))
+    private func no(_ why: String) -> PageLink.Outcome { .answered(.refused(why)) }
+
+    /// An act is sent once until the page's word: a refusal, or the model after its answer.
+    func testAnActIsSentOnceUntilItIsSettled() {
+        let s = store()
+        let a = s.actions(on: nil)
+        a.press(.act("week", value: "7"))
+        a.press(.act("week", value: "7"))
+        a.press(.act("backup.later", value: nil))
+        XCTAssertEqual(sent, [.progressAct(id: "week", value: "7"), .progressAct(id: "backup.later", value: nil)], "each its own")
+        page.asked[0].done(done)
+        a.press(.act("week", value: "7"))
+        XCTAssertEqual(sent.count, 2, "answered: the model is on its way")
+        s.apply(Self.model(rev: 2))
+        a.press(.act("week", value: "8"))
+        XCTAssertEqual(sent.last, .progressAct(id: "week", value: "8"))
+        page.answer(no("stale"))
+        XCTAssertTrue(page.toasts.isEmpty, "the page says why itself")
+        a.press(.act("week", value: "8"))
+        XCTAssertEqual(sent.count, 4)
+        page.answer(.answered(.failed(.timeout)))
+        XCTAssertEqual(page.toasts.map(\.text), [SettingsStore.notThrough])
+        // no model follows what changed nothing
+        s.settleSeconds = 0.01
+        a.press(.act("week", value: "8"))
+        page.answer(done)
+        turn(until: "settled") { a.press(.act("week", value: "9")); return self.sent.last == .progressAct(id: "week", value: "9") }
+    }
+
+    func testALogIsMovedAndDeletedByItsOwnAct() {
+        let s = store()
+        opened([day], in: s)
+        let a = s.actions(on: day)
+        a.move("move:run:7:2026-12-12", ProgressDay("2026-12-10")!)
+        a.remove("delete:run:7:2026-12-12")
+        XCTAssertEqual(sent, [.progressAct(id: "move:run:7:2026-12-12", value: "2026-12-10"), .progressAct(id: "delete:run:7:2026-12-12", value: nil)])
+        XCTAssertFalse(String(describing: s.describe()).contains(":7:"))
+    }
+
+    /// What was typed stands in its row until the page's word: gone at once with a refusal or a lost answer, and with one that
+    /// has no model after it, because the goal was that already. What is typed again meanwhile goes after it.
+    func testATypedGoalStandsUntilThePagesWord() {
+        for end in [no("invalid"), .answered(.failed(.timeout)), done] {
+            let s = store()
+            page.asked = []
+            opened(["goals"], in: s)
+            s.apply(Self.model(rev: 2))
+            let row: JSONValue = .object(["kind": "goal", "id": "row.bench", "act": "goal.bench", "title": "Bench", "value": "225", "unit": "lb",
+                                          "keys": "decimal", "spoken": "Bench goal", "set": "Set a goal"])
+            let rows: JSONValue = .object(["kind": "rows", "id": "g", "rows": .array([row])])
+            page.answer(.answered(.done(IntentReply(json: .object(["ok": true, "page": .object(["key": "goals", "title": "Goals", "blocks": .array([rows])])])))))
+            var k = s.kept(on: "goals")
+            k.typed = ["row.bench": "225.0"]
+            s.keep(k, on: "goals")
+            s.typedSeconds = 0.03
+            s.actions(on: "goals").goal("goal.bench", "225.0")
+            XCTAssertEqual(sent.last, .progressAct(id: "goal.bench", value: "225.0"))
+            XCTAssertEqual(s.kept(on: "goals").typed, ["row.bench": "225.0"])
+            page.answer(end)
+            if end != done { XCTAssertEqual(s.kept(on: "goals").typed, [:]) }
+            turn(until: "the page's own words again") { s.kept(on: "goals").typed.isEmpty }
+        }
+        let s = store()
+        page.asked = []
+        s.actions(on: nil).goal("goal.bench", "1")
+        s.visit(true)
+        s.actions(on: nil).goal("goal.bench", "2")
+        s.actions(on: nil).goal("goal.bench", "3")
+        XCTAssertEqual(sent, [.progressAct(id: "goal.bench", value: "1")])
+        page.answer(done)
+        XCTAssertEqual(sent.last, .progressAct(id: "goal.bench", value: "3"), "the last one typed, a sheet of the page's over it or not")
+    }
+
+    /// One of the page's screens at a time, and nothing else is pressed until it is up.
+    func testOneOfThePagesScreensAtATime() {
+        let s = store()
+        opened([day], in: s)
+        s.press(.open("edit:run:7:2026-12-12", args: nil), on: day)
+        s.press(.open("edit:run:8:2026-12-12", args: nil), on: day)
+        s.press(.page("day:2026-12-11"), on: day)
+        XCTAssertEqual(sent, [.progressOpen(id: "edit:run:7:2026-12-12", args: nil)])
+        page.answer(done)
+        s.press(.page("day:2026-12-11"), on: day)
+        XCTAssertEqual(sent.count, 1, "it is on its way up")
+        s.visit(true)
+        s.visit(false)
+        s.press(.open("edit:run:8:2026-12-12", args: nil), on: day)
+        XCTAssertEqual(sent.last, .progressOpen(id: "edit:run:8:2026-12-12", args: nil))
+        page.answer(no("stale"))
+        XCTAssertEqual(page.toasts.map(\.text), ["Could not open it"])
+        s.press(.open("edit:run:8:2026-12-12", args: nil), on: day)
+        page.answer(no("busy"))
+        XCTAssertEqual(page.toasts.count, 1)
+        s.settleSeconds = 0.01
+        s.press(.open("start", args: nil), on: day)
+        page.answer(done)
+        turn(until: "none came: the list is the owner's again") { s.press(.page("day:2026-12-11"), on: self.day); return self.page.reads.contains("day:2026-12-11") }
+    }
+
+    /// The two days picked go to the page, the earlier first, and stay picked until its screen has closed.
+    func testComparedDaysStayPickedUntilTheVisitEnds() {
+        let a = ProgressDay("2026-12-10")!, b = ProgressDay("2026-12-12")!
+        let s = store()
+        func pick() {
+            var k = s.kept(on: nil)
+            k.picks = [b, a]
+            s.keep(k, on: nil)
+            s.actions(on: nil).compare(a, b)
+        }
+        pick()
+        XCTAssertEqual(sent, [.progressOpen(id: "compare", args: ["a": "2026-12-10", "b": "2026-12-12"])])
+        page.answer(no("invalid"))
+        XCTAssertEqual(s.kept(on: nil).picks, [b, a], "another second day can be picked")
+        XCTAssertTrue(page.toasts.isEmpty, "the page has said it")
+        s.visit(true)
+        s.visit(false)
+        XCTAssertEqual(s.kept(on: nil).picks, [b, a], "a visit to something else")
+        pick()
+        // the page's sheet can be on screen before its answer is here
+        s.visit(true)
+        page.answer(done, of: nil)
+        XCTAssertEqual(s.kept(on: nil).picks, [b, a])
+        s.visit(false)
+        XCTAssertNil(s.kept(on: nil).picks)
+    }
+
+    // MARK: A picture
+
+    private func picture(_ key: String, _ state: String) -> (inout [String: JSONValue]) -> Void {
+        { $0["picture"] = .object(["what": "month", "key": .string(key), "state": .string(state)]) }
+    }
+
+    /// Asked for, waited for in the models, read once and handed to the share sheet under the page's name.
+    func testAPictureIsAskedForWaitedForAndReadOnce() {
+        let s = store(Self.model(picture("2026-12", "ready")))
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        XCTAssertEqual(sent, [.progressShare(what: "month", key: "2026-12")])
+        page.answer(done)
+        s.apply(Self.model(rev: 2))
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        XCTAssertEqual(sent.count, 1, "it is being drawn")
+        s.apply(Self.model(rev: 3, picture("2026-11", "ready")))
+        XCTAssertEqual(sent.count, 1, "another month's")
+        s.apply(Self.model(rev: 4, picture("2026-12", "ready")))
+        XCTAssertEqual(sent.last, .progressRead(what: "picture", key: "month:2026-12"))
+        s.apply(Self.model(rev: 5, picture("2026-12", "ready")))
+        XCTAssertEqual(sent.count, 2, "once")
+        page.answer(.answered(.done(IntentReply(json: .object(["ok": true, "png": .string(Data([1, 2, 3]).base64EncodedString()), "name": "december.png"])))))
+        XCTAssertEqual(page.shared.map(\.0), [Data([1, 2, 3])])
+        XCTAssertEqual(page.shared.map(\.1), ["december.png"])
+        XCTAssertTrue(page.toasts.isEmpty)
+    }
+
+    /// One the page could not make, one whose tab was left, one that never comes: nothing is shared, and nothing is waited for.
+    func testAPictureThatDoesNotComeIsLetGoOf() {
+        let ends: [(String, (ProgressStore) -> Void)] = [
+            ("failed", { s in s.apply(Self.model(rev: 2, self.picture("2026-12", "failed"))) }),
+            ("left", { s in s.left() }),
+            ("its document went", { s in s.documentGone(keep: true) }),
+            ("never", { _ in RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }),
+        ]
+        for (name, end) in ends {
+            let s = store()
+            page.asked = []
+            s.drawSeconds = name == "never" ? 0.02 : 60
+            s.press(.share(what: .month, key: "2026-12"), on: nil)
+            page.answer(done)
+            end(s)
+            s.apply(Self.model(rev: 3, picture("2026-12", "ready")))
+            XCTAssertEqual(sent, [.progressShare(what: "month", key: "2026-12")], name)
+            XCTAssertTrue(page.toasts.isEmpty, "\(name): the page says it")
+        }
+        XCTAssertTrue(page.shared.isEmpty)
+    }
+
+    func testATabIsAskedOfTheRoot() {
+        let s = store()
+        s.press(.tab("log"), on: nil)
+        XCTAssertEqual(page.tabs, ["log"])
+        XCTAssertTrue(sent.isEmpty)
     }
 
     func testUIKitsOwnWayBackIsThePath() {

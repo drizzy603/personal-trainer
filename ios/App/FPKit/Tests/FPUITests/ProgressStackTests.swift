@@ -13,6 +13,7 @@ import FPCore
 final class ProgressStackTests: XCTestCase {
     private var window: UIWindow!
     private var store: ProgressStore!
+    private var deck: ProgressDeck!
     private var nav: ProgressNavigationController!
     private var owed: [(PageLink.Outcome) -> Void] = []
 
@@ -25,9 +26,11 @@ final class ProgressStackTests: XCTestCase {
         store = ProgressStore()
         store.hooks.ask = { [unowned self] _, done in owed.append(done) }
         store.native(true)
-        nav = ProgressNavigationController(store: store, room: Room(id: "heavyweight"), paper: true)
+        deck = ProgressDeck(store: store, room: Room(id: "heavyweight"), paper: true)
+        nav = deck.nav
+        store.hooks.raised = { [unowned self] in deck.raised($0) }
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = nav
+        window.rootViewController = deck
         window.isHidden = false
         store.apply(ProgressStoreTests.model())
         settle()
@@ -37,7 +40,7 @@ final class ProgressStackTests: XCTestCase {
         store?.tearDown()
         window?.isHidden = true
         window?.rootViewController = nil
-        (window, store, nav) = (nil, nil, nil)
+        (window, store, nav, deck) = (nil, nil, nil, nil)
         try await super.tearDown()
     }
 
@@ -46,6 +49,8 @@ final class ProgressStackTests: XCTestCase {
             window.layoutIfNeeded()
             nav.topViewController?.view.setNeedsLayout()
             nav.topViewController?.view.layoutIfNeeded()
+            deck.layer.view.setNeedsLayout()
+            deck.layer.view.layoutIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
     }
@@ -76,6 +81,51 @@ final class ProgressStackTests: XCTestCase {
         wait("back") { self.store.path == [] && self.still && self.nav.viewControllers.count == 1 }
         settle()
         XCTAssertNil(store.opened("pace"))
+    }
+
+    // MARK: The card
+
+    /// The card's scroll view, in the window.
+    private var card: CGRect? {
+        find(UIScrollView.self, in: deck.layer.view).map { $0.convert($0.bounds, to: nil) }
+    }
+
+    private func day(_ n: Int, _ lines: Int) -> PageLink.Outcome {
+        let notes = (0..<lines).map { JSONValue.object(["kind": "note", "id": .string("n\($0)"), "text": "A line"]) }
+        return .answered(.done(IntentReply(json: .object(["ok": true, "page": .object([
+            "key": .string("day:2026-12-\(n)"), "title": "Day", "card": true, "prev": "day:2026-12-10", "next": "day:2026-12-12", "blocks": .array(notes)])]))))
+    }
+
+    /// As tall as the day, 7 points from the glass' edges, and at most 88 % of it; from a long day to a short one it keeps its
+    /// height, so that the arrows stay under the finger.
+    func testTheCardIsAsTallAsItsDayAndNeverMoreThanMostOfTheScreen() throws {
+        XCTAssertTrue(deck.layer.view.isHidden)
+        store.press(.page("day:2026-12-10"), on: nil)
+        owed.removeFirst()(day(10, 4))
+        wait("up") { (self.card?.height ?? 0) > 60 }
+        settle(30)
+        let small = try XCTUnwrap(card)
+        XCTAssertEqual(small.maxY, 874 - 7, accuracy: 0.5)
+        XCTAssertEqual(small.minX, 7, accuracy: 0.5)
+        XCTAssertEqual(small.width, 402 - 14, accuracy: 0.5)
+        XCTAssertLessThan(small.height, 220)
+        store.press(.page("day:2026-12-11"), on: "day:2026-12-10")
+        owed.removeFirst()(day(11, 80))
+        settle(30)
+        let tall = try XCTUnwrap(card)
+        XCTAssertEqual(tall.maxY, 874 - 7, accuracy: 0.5)
+        XCTAssertEqual(tall.minY - 71, 874 - 7 - (874 * 0.88).rounded(.down), accuracy: 2, "the head over it is 71 high")
+        store.press(.page("day:2026-12-12"), on: "day:2026-12-11")
+        owed.removeFirst()(day(12, 4))
+        settle(30)
+        XCTAssertEqual(store.card?.key, "day:2026-12-12")
+        XCTAssertEqual(try XCTUnwrap(card).minY, tall.minY, accuracy: 1)
+        store.closeCard()
+        wait("out of the way") { self.deck.layer.view.isHidden }
+        store.press(.page("day:2026-12-10"), on: nil)
+        owed.removeFirst()(day(10, 4))
+        settle(30)
+        XCTAssertEqual(try XCTUnwrap(card).height, small.height, accuracy: 1, "a card that comes up anew is its own height")
     }
 
     /// Sent to a block, the screen comes to rest with it 12 points under the bar.
