@@ -100,6 +100,22 @@ function states() {
     'far-days': { now: FRI, seed: base(Object.assign({}, NONE, { kt_runs: J([run('2062-12-18', 5, '30:00'), run('2026-12-17', 5, '30:00'), run('1926-12-17', 5, '30:00')]) })) },
   };
 }
+// Logs that are rare and still somebody's, of the Friday too: spec 142 holds a line or two of each.
+function rare() {
+  const now = '2026-12-18T10:00:00', none = (o) => ({ now, seed: base(Object.assign({}, NONE, o)) }), up = ['2026-11-13', '2026-11-20', '2026-11-27', '2026-12-04', '2026-12-11', '2026-12-18'];
+  return {
+    // two workouts eight weeks apart, the last of them four weeks ago, and nothing since
+    sparse: none({ kt_sessions: J(newest([lift('2026-09-25', 'Push', { 'Bench Press': two(150) }), lift('2026-11-20', 'Push', { 'Bench Press': two(160) })])) }),
+    // a week of nothing but a plank before the first loads, both of them on one day; a hair under 100 km; a draw
+    edges: none({
+      kt_sessions: J(newest([lift('2026-12-10', 'Legs', { Plank: [[0, 45], [0, 60]] }), lift('2026-12-18', 'Push', { 'Bench Press': [[95, 5]] }), lift('2026-12-18', 'Push', { 'Bench Press': [[100, 5]] }, { id: at('2026-12-18', 19) })])),
+      kt_runs: J(newest([run('2026-12-01', 9.96, ''), run('2026-12-09', 10, '', { id: at('2026-12-09', 20) })].concat([2, 3, 4, 5, 6, 7, 8, 9].map((d) => run('2026-12-0' + d, 10, ''))))),
+      kt_sports: J(newest([play('2026-12-17', 'Basketball', 45, { result: 'Win' }), play('2026-12-16', 'Basketball', 45, { result: 'Draw' }), play('2026-12-15', 'Pickleball', 60, { setsWon: 3, setsLost: 1 })])), kt_milestones: J({ 'km-25': 1, 'km-50': 1 }) }),
+    // the same pull-ups by a body twenty pounds lighter, beside a bench that climbs
+    lighter: none({ kt_bw: J([weigh('2026-12-17', 180), weigh('2026-12-01', 200)]),
+      kt_sessions: J(newest([lift('2026-12-01', 'Pull', { 'Pull Up': [[0, 8], [0, 8], [0, 8]] }), lift('2026-12-17', 'Pull', { 'Pull Up': [[0, 8], [0, 8], [0, 8]] })].concat(up.map((d, i) => lift(d, 'Push', { 'Bench Press': [[175 + 3 * i, 5]] }))))) }),
+  };
+}
 // Forty weeks of training to the Friday of week 9, for native Progress beside the web's (lib/progress-parity.js): the bench
 // stands under its best of November, the last workout has a load that climbs through its sets and a lift with no set done.
 function year() {
@@ -116,4 +132,4 @@ function year() {
   S.push(lift(day(39 * 7 + 4), 'Legs', [{ name: 'Back Squat', sets: 2, reps: [6, 6], weight: 200, weightLog: [200, 270], rpe: 8 }, { name: 'Leg Curl', sets: 2, reps: [0, 0], weight: 60 }], { supersets: [0] }));
   return { now: '2026-12-18T20:00:00', seed: base(Object.assign(planned(9, '2026-12-14'), { kt_sessions: J(newest(S)), kt_runs: J(newest(R)), kt_sports: J(newest(P)), kt_bw: J(newest(B)), kt_bench_goal: '225', kt_5k_goal: '1500' })) };
 }
-module.exports = { states, year, lift, run, play, weigh, two, programme, base, planned, newest, at, NONE };
+module.exports = { states, rare, year, lift, run, play, weigh, two, programme, base, planned, newest, at, NONE };

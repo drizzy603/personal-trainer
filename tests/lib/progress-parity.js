@@ -60,6 +60,11 @@ function parity() {
     const last = ser[all[0]][ser[all[0]].length - 1], day = ser[all[0]].filter((p) => p.date === last.date);
     same('estimate ' + r.title, _rmDisp(Math.max(...day.map((p) => p.rm))), +r.num, all.length > 1 && 'several spellings are one lift');
   });
+  // Where a lift is heading: the load, the same on both.
+  box(renderStrengthTrends()).querySelectorAll('[data-n]').forEach((r) => {
+    const all = names[_liftKey(r.dataset.n)], web = /([\d.]+ (?:lb|kg)) \u2248/.exec(txt(r)), row = ((((_prgPage('lift:' + r.dataset.n) || {}).blocks || []).filter((b) => b.id === 'lift.block')[0] || {}).rows || []).filter((x) => x.id === 'lift.pace')[0];
+    if (web && all.length === 1) same('pace ' + r.dataset.n, web[1].replace(/^.*days/, ''), row && row.value);
+  });
   // The records of a lift, as RECORD HISTORY has them.
   _prgLifts().slice(0, 6).forEach((L) => { const c = _prChain(L.name), p = _prgPage('records:' + L.name); same('records ' + L.name, c ? c.map((e) => [e.date, e.w > 0 ? _prLoadTxt(e.name, e.w) + ' \u00d7 ' + e.r : e.r]) : null,
     p && p.blocks[0].rows.slice().reverse().map((r, i) => [c[i].date, c[i].w > 0 ? r.title : parseInt(r.title, 10)])); });

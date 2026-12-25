@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-28"/>
+<meta name="build" content="20261224-29"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5143,6 +5143,7 @@ function _workingWeightsFollow(before, moved){
   if(!any) return null;
   if(!lsSet('kt_weights', w)) return null;
   if(took) lsSet('kt_sessions', ss);
+  Object.keys(prev).forEach(function(n){ prev[n]=[prev[n], w[n]]; });
   return prev;
 }
 // A log from before the stamp met the plan: the programme prescribed this load for the lift in
@@ -5173,10 +5174,15 @@ function _loggedLive(s){
   var t=Number(s && s.id);
   return !(t>1e12) || String((s && s.date)||'').slice(0,10)>=_ymdLocal(new Date(t));
 }
+// prev {lift: [its load before the change, the one the change left]}, null for none: a lift that no longer stands at the
+// second has a load something newer set, and keeps it.
 function _workingWeightsPut(prev){
   if(!prev) return;
   var w=getWeights();
-  Object.keys(prev).forEach(function(n){ if(prev[n]==null) delete w[n]; else w[n]=prev[n]; });
+  Object.keys(prev).forEach(function(n){
+    var was=prev[n][0], left=prev[n][1]; if(Math.abs((parseFloat(w[n])||0)-(parseFloat(left)||0))>0.01) return;
+    if(was==null) delete w[n]; else w[n]=was;
+  });
   lsSet('kt_weights', w);
 }
 // A new record id: Date.now(), never equal to one already in the list. Several log calls in
@@ -6586,6 +6592,7 @@ function _switchTabLocal(tab) {
   // The day sheet belongs to Progress: the widget's Start (trovo://start) opened the Log tab and
   // the runner under it, with its Delete buttons mid-screen.
   if(tab!=='progress' && document.getElementById('calDayOverlay')) closeCalDay();
+  if(tab!=='progress') _prgPic=_prgAsk=null;   // a picture asked for there and walked away from is nobody's any more
   if(tab !== 'log'){ runLogConfirmed=null; sportLogConfirmed=null; bwLogConfirmed=null; todaySparkEx=null; }
   // Each Settings visit is its own undo point for the schedule editor, as each Routines visit is
   // (openRoutines): Restore previous programme undid two visits' schedule changes as one.
@@ -8864,7 +8871,7 @@ function _weekStats(monKey, weekNo){
   // week on one body weight, this one's), not by a heavier body alone.
   var heaviest=volume>0, hasPrior=false;
   Object.keys(byWeek).forEach(function(wk){
-    if(wk!==mon){ hasPrior=true; if(byWeek[wk]>=volume || work[wk]>=work[mon]-0.5) heaviest=false; }
+    if(wk!==mon && byWeek[wk]>0){ hasPrior=true; if(byWeek[wk]>=volume || work[wk]>=work[mon]-0.5) heaviest=false; }
   });
   heaviest=heaviest && hasPrior;
   // Planned days come from the RESOLVED week plan (per-week cadence
@@ -17529,7 +17536,8 @@ function renderBodySection(){
 // "Four weeks ago" — small retrospective on the Progress tab. Finds a session
 // logged 26–30 days back and compares its top lift with today's working
 // weight. Nothing (null) until the log is old enough — no setup, no setting.
-// {s: that workout, day: its day's name, name: the lift, was, now: lb (0: none)}
+// {s: that workout, day: its day's name, name: the lift, was, now: lb (0: none), kept: no more than a week went by since
+// without a log}
 function _retroFact(sessions){
   var today=new Date(todayISO()+'T00:00:00');
   var hit=null;
@@ -17547,13 +17555,15 @@ function _retroFact(sessions){
     if(main&&main.isMain) break;
   }
   if(!main) return null;
-  return {s:hit, day:hit.label||_dayLabel(hit.type)||'', name:main.name, was:parseFloat(main.weight)||0, now:parseFloat(getWeights()[main.name])||0};
+  var at=hit.date, kept=true;
+  _calActiveDays().filter(function(d){ return d>hit.date && d<todayISO(); }).concat(todayISO()).forEach(function(d){ if(d>addDays(at,7)) kept=false; at=d; });
+  return {s:hit, kept:kept, day:hit.label||_dayLabel(hit.type)||'', name:main.name, was:parseFloat(main.weight)||0, now:parseFloat(getWeights()[main.name])||0};
 }
 function _retroWords(f, name){
   var was=fmtW(f.was);
   if(f.now>f.was) return name+' was '+was+' that day. You work at '+fmtW(f.now)+' now — up '+Math.round((wDisp(f.now)-wDisp(f.was))*100)/100+' '+_uW()+' in four weeks.';
   if(f.now>0&&f.now<f.was) return name+' was '+was+' that day. You\'re at '+fmtW(f.now)+' now — trust the block, the load comes back.';
-  return name+' at '+was+'. Four weeks of showing up since.';
+  return name+' at '+was+'.'+(f.kept ? ' Four weeks of showing up since.' : '');
 }
 function renderRetroCard(sessions){
   var f=_retroFact(sessions); if(!f) return '';
@@ -17835,7 +17845,7 @@ function _volumeByDay(n){
     var data=[];
     getSessions().some(function(s){
       var v=s && s.type===t ? _volOf(s) : 0;
-      if(v>0) data.push({date:s.date, val:wDisp(v)});
+      if(v>0) data.push({date:s.date, val:wDisp(v), s:s});
       return data.length>=n;
     });
     return {slot:t, label:_dayLabel(t), data:data.reverse()};
@@ -24113,8 +24123,8 @@ function _prgAnd(list){ return list.length<2 ? list.join('') : list.slice(0,-1).
 function _prgKm(km){ return Math.round(dDisp(km)*10)/10; }          // a sum of runs; one run is told as it was typed (fmtD)
 function _prgPace(sec){ return fmtPace(sec,{bare:true})+' per '+_uD(); }
 function _prgPaceNum(sec){ return Math.round(_uD()==='mi' ? sec*KM_PER_MI : sec); }
-// A set in words: '185 lb × 5', '+25 lb × 5' on a pull-up, '9 reps' with no load.
-function _prgSet(name, w, r){ return w>0 ? _prLoadTxt(name, w)+(r>0 ? ' \u00d7 '+r : '') : _prgMany(r, 'rep'); }
+// A set in words: '185 lb × 5', '+25 lb × 5' on a pull-up; with no load '9 reps', of a plank or a hang '60 s'.
+function _prgSet(name, w, r){ return w>0 ? _prLoadTxt(name, w)+(r>0 ? ' \u00d7 '+r : '') : _heldLift(name) ? r+' s' : _prgMany(r, 'rep'); }
 function _prgUp(d, tenths){ return d>0 || d<0 ? (d>0 ? 'Up ' : 'Down ')+_prgNum(Math.abs(d), tenths)+' '+_uW() : 'No change'; }
 function _prgToDay(d){ d=_prgIso(d); return d ? {page:'day:'+d} : undefined; }
 function _prgRow(id, title, value, o){ o=o||{}; o.id=id; o.title=title; o.value=value; return o; }
@@ -24126,8 +24136,9 @@ function _prgBlocks(list){
   }).filter(Boolean);
 }
 
-// Lifts done for time or distance: Epley on a plank's seconds is no strength.
-function _timedLift(name){ return /\b(planks?|holds?|hangs?|carry|carries|(l|wall)[\s-]?sits?|farmer\S* walks?)$/i.test(_liftBaseName(name)); }
+// Lifts held for a time, and those done for time or distance: Epley on a plank's seconds is no strength.
+function _heldLift(name){ return /\b(planks?|holds?|hangs?|(l|wall)[\s-]?sits?)$/i.test(_liftBaseName(name)); }
+function _timedLift(name){ return _heldLift(name) || /\b(carry|carries|farmer\S* walks?)$/i.test(_liftBaseName(name)); }
 // Every lift with an estimate, one for all the names it was logged under (_liftKey), called as it was last: a point a day,
 // that day's best. {key, name, pts:[{date, e1rm, rm, t}]}
 var _prgLiftsMemo=[], _prgLiftsOf=null;
@@ -24159,25 +24170,26 @@ function _prgLead(all){
   return all.slice().sort(function(a,b){ return at(a)-at(b) || b.pts.length-a.pts.length; }).slice(0,4);
 }
 function _prgRm(p){ return _rmDisp(p.rm); }
-// How far the estimate moved over four weeks, counted from the two figures as they are shown; null when the lift was not
-// done in the last four, or not before them.
+// How far the estimate moved from the workout _fourWeeksBack names to the last one, counted from the two figures as they
+// are shown; null when the lift was not done in the last four weeks, or not that long before. The two can lie eight weeks
+// apart and the last be four weeks old: only where the older one is four weeks back from today is it the last 4 weeks (four).
 function _prgMoved(pts){
-  var last=pts[pts.length-1], was=last.date>=addDays(todayISO(),-28) ? _fourWeeksBack(pts) : null;
-  return was && {from:was, words:_prgUp(_prgRm(last)-_prgRm(was))};
+  var last=pts[pts.length-1], today=todayISO(), was=last.date>=addDays(today,-28) ? _fourWeeksBack(pts) : null;
+  return was && {from:was, words:_prgUp(_prgRm(last)-_prgRm(was)), four:was.date>=addDays(today,-35)};
 }
 function _prgLastTxt(name){ var l=_lastDone(name, null, 'lift'); return l ? _prgSet(name, l.top ? l.top.w : 0, l.top ? l.top.r : l.reps) : ''; }
 function _prgStrength(){
   var all=_prgLifts(), stuck=Object.create(null), ser=Object.create(null), rows; if(!all.length) return null;
   var four=_prgLead(all); four.forEach(function(L){ ser[L.key]=L.pts; });
   _plateauLifts(ser).forEach(function(p){ stuck[p.name]=p.days; });
+  var moved=0, far=0;
   rows=four.map(function(L){
-    var ch=_prgMoved(L.pts), last=_prgLastTxt(L.name), spark=L.pts.slice(-10).map(_prgRm);
+    var ch=_prgMoved(L.pts), last=_prgLastTxt(L.name), spark=L.pts.slice(-10).map(_prgRm); if(ch){ moved++; if(!ch.four) far++; }
     return {id:'lift:'+L.name, kind:'lift', title:L.name, sub:stuck[L.key] ? 'No new best in '+_prgMany(stuck[L.key],'day') : last ? last+' last time' : undefined,
       spark:spark.length>1 ? spark : undefined, num:String(_prgRm(L.pts[L.pts.length-1])), unit:_uW(), change:ch ? ch.words : undefined, tap:{page:'lift:'+L.name}};
   });
-  var moved=rows.some(function(r){ return r.change; });
   rows.push(_prgRow('lifts', 'All lifts', String(all.length), {tap:{page:'lifts'}}));
-  return {kind:'rows', id:'strength', head:'Strength', sub:'What you could lift once', rows:rows, foot:moved ? 'Each change is over the last 4 weeks.' : undefined};
+  return {kind:'rows', id:'strength', head:'Strength', sub:'What you could lift once', rows:rows, foot:!moved ? undefined : far ? 'Each change is against a workout 4 to 8 weeks before the last one.' : 'Each change is over the last 4 weeks.'};
 }
 
 // The kinds of a day's logs as one digit: 1 a workout, 2 a run, 4 an activity, added up.
@@ -24304,7 +24316,7 @@ function _progressModel(rev){
     return {kind:'empty', id:'empty', title:any ? 'Nothing to show yet' : 'Nothing here yet', text:any ? 'None of the logs here has a day and a lift this page can read.' : 'Your first workout, run or activity starts this page.',
       button:hasCustomRoutine() ? {title:'Go to Log', tap:{tab:'log'}} : {title:'Build a plan', tap:{open:'start'}}}; }], ['more',function(){ return _prgMore(false); }]]);
   var m={v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room),
-    today:todayISO(), logs:_histVersion, title:'Progress', pill:_setTry(_prgPill), picture:_prgPic ? {what:_prgPic.what, key:_prgPic.key, state:_prgPic.state} : undefined, blocks:blocks};
+    today:todayISO(), logs:_histVersion, title:'Progress', pill:_setTry(_prgPill), picture:_prgPicNow() ? {what:_prgPic.what, key:_prgPic.key, state:_prgPic.state} : undefined, blocks:blocks};
   if(_prgRoute){
     // the pages of the path that are there now, up to the first that is not
     var path=[];
@@ -24397,7 +24409,7 @@ function _prgPageLift(name){
   var blocks=_prgCurve({num:String(_prgRm(last)), unit:_uW()+' estimated'+(!bw ? '' : _bwOn(last.date)>0 ? ', with your body weight' : ', the added load alone'), words:'What you could lift once '+(stale ? 'on '+_prgDate(last.date) : 'today'),
       least:kg ? 6 : 13, mark:marked ? 'Record' : undefined, goal:goal>0 ? {v:wDisp(goal), text:'Goal '+fmtW(goal)} : undefined}, L.pts,
     function(p){ var v=_prgRm(p), a=[p.date, v, String(v), _prgDate(p.date, true)]; if(on[p.date]) a.push(1); return a; },
-    {say:function(a, b){ return _prgUp(_prgRm(b)-_prgRm(a)); }, four:four && {from:four.from, words:four.words+' in 4 weeks'}, join:true, stale:stale}, 'The line starts with your second workout of it.');
+    {say:function(a, b){ return _prgUp(_prgRm(b)-_prgRm(a)); }, four:four && four.four && {from:four.from, words:four.words+' in 4 weeks'}, join:true, stale:stale}, 'The line starts on the second day you do it.');
   if(done) rows.push(_prgRow('lift.last', 'Last time', _prgLastTxt(L.name), {sub:_prgDate(done.log.date, true)||undefined, tap:_prgToDay(done.log.date)}));
   if(head && head.w>0) rows.push(_prgRow('lift.record', head.first ? 'Heaviest so far' : 'Record', _prgSet(head.name, head.w, head.r), {sub:[_prgDate(head.date), bw ? 'added load' : ''].filter(Boolean).join(', ')||undefined, tap:{page:'records:'+L.name}}));
   if(_isBenchLift(L.name) || _isSquatLift(L.name)){
@@ -24409,7 +24421,7 @@ function _prgPageLift(name){
   var f=_programmeStarted() ? _blockFacts() : {rows:[]}, b=f.rows.filter(function(r){ return _liftKey(r.ex.name)===L.key; })[0], to=_forecastLift(L.pts), more=[], bName;
   if(b && b.same && (b.start>0 || b.bw)) more.push(_prgRow('lift.start', 'Planned at the start', b.start>0 ? _prLoadTxt(L.name, b.start) : 'Body weight'));
   if(b && b.best>0) more.push(_prgRow('lift.best', 'Best this programme', _prLoadTxt(L.name, b.best), {sub:b.same && _prgLoadDiff(b.gain) || undefined}));
-  if(to) more.push(_prgRow('lift.pace', 'At this pace', _rmDisp(to.target)+' '+_uW(), {sub:'Estimated, around '+_prgDate(to.day)}));
+  if(to) more.push(_prgRow('lift.pace', 'At this pace', fmtW(to.target), {sub:'Estimated, around '+_prgDate(to.day)}));
   if(b && more.length){ bName=String((f.week && f.week.bName)||'').trim(); bName=!bName ? 'This block' : /block$/i.test(bName) ? bName : bName+' block'; }
   if(more.length) blocks.push({kind:'rows', id:'lift.block', head:bName, rows:more});
   return {title:L.name, blocks:blocks};
@@ -24453,7 +24465,7 @@ function _prgPageWeight(){
   left=g>0 ? _prgBwLeft() : '';
   var blocks=_prgCurve({num:String(wDispBW(last.w)), unit:_uW(), words:last.date===todayISO() ? 'Weighed today' : 'Weighed on '+_prgDate(last.date), least:_uW()==='kg' ? 1.5 : 3, goal:g>0 ? {v:wDispBW(g), text:'Goal '+fmtBW(g)} : undefined}, pts,
     function(p){ return [p.date, wDispBW(p.w), String(wDispBW(p.w)), _prgDate(p.date, true)]; },
-    {say:function(a, b){ return _prgUp(wDispBW(b.w)-wDispBW(a.w), 1); }, stale:last.date<addDays(todayISO(),-28)}, 'The line starts with your second weigh-in.');
+    {say:function(a, b){ return _prgUp(wDispBW(b.w)-wDispBW(a.w), 1); }, stale:last.date<addDays(todayISO(),-28)}, 'The line starts on the second day you weigh yourself.');
   blocks.push({kind:'rows', id:'weight.goal', rows:[_prgRow('goal', 'Goal', g>0 ? fmtBW(g) : 'Not set', {sub:g>0 ? (left ? left+' to go' : 'Reached') : undefined, tap:{page:'goals'}})], foot:'Weigh-ins are logged on the Log tab, under Body.'});
   return {title:'Body weight', blocks:blocks};
 }
@@ -24482,7 +24494,8 @@ function _prgPageMilestones(){
   var fig=function(k, v){ return k==='vol' ? Math.round(wDisp(v)/100)*100 : k==='km' ? _prgKm(v) : Math.round(v); }, words={sess:'workouts', vol:_uW()+' lifted', km:_uD()+' run', streak:'day streak', beat:'lifts with a record'};
   var txt=function(k, v){ return _prgNum(v, k==='km')+(k==='streak' ? '-' : ' ')+words[k]; }, n=f.next, blocks=[], now, to;
   if(n){ to=fig(n.k, n.step); now=n.k==='vol' ? Math.floor(wDisp(n.now)) : fig(n.k, n.now);
-    blocks.push({kind:'big', id:'next', num:_prgNum(now, 1), unit:now===1 ? words[n.k].replace(/^(workout|lift)s/,'$1') : words[n.k], words:_prgNum(Math.max(to-now,0), 1)+' to go until '+_prgNum(to, 1), part:n.pct/100}); }
+    if(n.k==='km' && now>=to){ now=Math.floor(dDisp(n.now)*10)/10; if(now>=to) to=Math.ceil(dDisp(n.step)*10)/10; }   // a hair short is not there: no '0 to go'
+    blocks.push({kind:'big', id:'next', num:_prgNum(now, 1), unit:now===1 ? words[n.k].replace(/^(workout|lift)s/,'$1') : words[n.k], words:_prgNum(to-now, 1)+' to go until '+_prgNum(to, 1), part:n.pct/100}); }
   if(f.earned.length) blocks.push({kind:'rows', id:'earned', head:'Earned', rows:f.earned.map(function(e){ return {id:'m.'+e.k+'-'+e.step, title:txt(e.k, fig(e.k, e.step)), sub:_prgDate(e.when)||undefined, won:true}; })});
   return {title:'Milestones', blocks:blocks};
 }
@@ -24507,10 +24520,12 @@ function _prgPageTotals(){
   var e=_avgRpe(28), r=f.fast && f.fast.run;
   add('avg', 'Averages', [e>0 && _prgRow('avg.effort','Effort',e+' of 10',{sub:'Over the last 4 weeks'}), f.pace>0 && _prgRow('avg.pace','Pace of every run',_prgPace(f.pace)),
     r && _prgRow('avg.fastest','Fastest run',_prgPace(f.fast.pace),{sub:[fmtD(_runKm(r)), _prgDate(r.date)].filter(Boolean).join(', '), tap:_prgToDay(r.date)}), f.big && _prgRow('avg.week','Biggest running week',_prgNum(_prgKm(f.big.km),1)+' '+_uD(),{sub:_prgDate(f.big.monday) ? 'Week of '+_prgDate(f.big.monday) : undefined})]);
-  add('lifted', 'Lifted per workout', _volumeByDay(8).map(function(d){ var v=d.data.map(function(p){ return Math.round(p.val); }), last=v[v.length-1];
-    return {id:'vol.'+d.slot, kind:'lift', title:d.label, sub:'The last '+v.length+' workouts', spark:v, num:_prgNum(last), unit:_uW(), change:_prgUp(last-v[0])}; }), {foot:'Each change is from the first to the last of them.'});
+  var one=false;   // a change of volume counts the body the same in both (_volChange): said where the two figures alone say another
+  add('lifted', 'Lifted per workout', _volumeByDay(8).map(function(d){ var v=d.data.map(function(p){ return Math.round(p.val); }), last=v[v.length-1], b=d.data[v.length-1].s;
+    var was=Math.round(wDisp(_volOf(b)-_volChange(b, d.data[0].s).lb)); if(was!==v[0]) one=true;
+    return {id:'vol.'+d.slot, kind:'lift', title:d.label, sub:'The last '+v.length+' workouts', spark:v, num:_prgNum(last), unit:_uW(), change:_prgUp(last-was)}; }), {foot:'Each change is from the first to the last of them'+(one ? ', with your body weight the same in both.' : '.')});
   add('each', 'Each activity', _sportStats().map(function(o){ var m=_matchRecord(o.logs), won=[m.w && 'won '+m.w, m.l && 'lost '+m.l, m.ties && 'drew '+m.ties].filter(Boolean), d=o.dist;
-    var sub=won.concat(won.length && m.pct!=null ? m.pct+'% won' : [], d ? (d.logs.length>1 ? [_prgNum(d.total)+' '+d.unit+' in all', 'longest '+_prgNum(d.longest,1)+' '+d.unit, 'average '+_prgNum(d.avg,1)+' '+d.unit] : _prgNum(d.longest,1)+' '+d.unit) : [], o.avgMin ? o.avgMin+' min'+(o.logs.length>1 ? ' on average' : '') : []).join(', ');
+    var sub=won.concat(m.w+m.l>1 && !m.ties ? m.pct+'% won' : [], d ? (d.logs.length>1 ? [_prgNum(d.total)+' '+d.unit+' in all', 'longest '+_prgNum(d.longest,1)+' '+d.unit, 'average '+_prgNum(d.avg,1)+' '+d.unit] : _prgNum(d.longest,1)+' '+d.unit) : [], o.avgMin ? o.avgMin+' min'+(o.logs.length>1 ? ' on average' : '') : []).join(', ');
     return _prgRow('each.'+o.type, String(o.type==='undefined' ? 'Activity' : o.type), _prgMany(o.logs.length,'time'), {sub:sub ? sub.charAt(0).toUpperCase()+sub.slice(1) : undefined}); }));
   add('again', 'Done more than once', _wodRepeats().map(function(w, i){ return _prgRow('again.'+i, String(w.name), String(w.last), {sub:_prgMany(w.n,'time')+(w.best ? ', best '+w.best : '')+(w.way>0 ? ', better than the time before' : w.way<0 ? ', behind the time before' : w.way===0 ? ', the same as the time before' : '')}); }));
   var back=_retroFact(S); if(back) blocks.push({kind:'note', id:'retro', text:'Four weeks ago, '+[_prgDate(back.s.date), back.day].filter(Boolean).join(', ')+': '+_retroWords(back, back.name)});
@@ -24557,7 +24572,7 @@ function _prgRead(what, key){
   if((what!=='page' && what!=='picture') || !_fpStr(key)) return _prgNo('bad-args');
   if(!_fp.shown.progress) return _prgNo('off');
   if(what==='picture'){
-    var pic=_prgPic; if(!pic || pic.state!=='ready' || pic.what+':'+pic.key!==key) return _prgNo('stale');
+    var pic=_prgPicNow(); if(!pic || pic.state!=='ready' || pic.what+':'+pic.key!==key) return _prgNo('stale');
     _prgPic=null; _prgSoon();   // handed over once
     return {ok:true, png:pic.png, name:pic.name};
   }
@@ -24640,7 +24655,7 @@ function _prgGoal(id, v){
   if(v==null) return {bad:1};
   v=v.trim(); if(/^0{1,2}(:00)?$/.test(v)) v='';
   if(L){
-    if(v && !/^\d{1,5}([.,]\d{1,2})?$/.test(v)) return {no:'A weight reads like '+(_uW()==='kg' ? '100 kg' : '225 lb')};
+    if(v && !/^\d{1,5}([.,]\d{0,2})?$/.test(v)) return {no:'A weight reads like '+(_uW()==='kg' ? '100 kg' : '225 lb')};
     n=parseFloat(v.replace(',','.'))||0; w=L[0]();
     return n===(w>0 ? L[2](w) : 0) ? {same:1} : {run:function(){ L[1](n>0 ? wStore(n) : 0); render(); }};
   }
@@ -24655,18 +24670,21 @@ function _prgGoal(id, v){
 function _prgShare(what, key){
   if((what!=='month' && what!=='workout') || !_fpStr(key)) return _prgNo('bad-args');
   if(!_fp.shown.progress) return _prgNo('off');
-  var x=what==='workout' ? _prgList('session').filter(function(s){ return String(s.id)===key; })[0] : _calActiveDays().some(function(d){ return _prgIso(d).slice(0,7)===key; });
+  var x=_prgShared(what, key);
   if(!x || currentTab!=='progress') return _prgNo('stale');
   if(_prgBusy.share) return _prgNo('busy');
-  _prgPic=null;
-  _prgRun('share', function(){ return _prgDraw(what, key, x); });
+  var ask=_prgAsk={}; _prgPic=null;
+  _prgRun('share', function(){ return _prgDraw(what, key, x, ask); });
   return {ok:true};
 }
-// The picture last asked for, till it was read: {what, key, state: ready or failed, png in base64, name}. The model says
+// What a picture shows: that workout, or whether anything was logged that month; nothing when it is not there (any more).
+function _prgShared(what, key){ return what==='workout' ? _prgList('session').filter(function(s){ return String(s.id)===key; })[0] : _calActiveDays().some(function(d){ return _prgIso(d).slice(0,7)===key; }); }
+// The picture last asked for (_prgAsk), till it was read, its log went or the tab was left: {what, key, state: ready or failed, png in base64, name}. The model says
 // how it stands. One that is not there after ten seconds on screen (a face that never loads) is given up.
-var _prgPic=null;
-function _prgDraw(what, key, x){
-  var over=false, end=function(p){ over=true; p.what=what; p.key=key; _prgPic=p; if(p.state==='failed') showToast('Could not make the picture','err'); };
+var _prgPic=null, _prgAsk=null;
+function _prgPicNow(){ return _prgPic && _prgShared(_prgPic.what, _prgPic.key) ? _prgPic : null; }
+function _prgDraw(what, key, x, ask){
+  var over=false, end=function(p){ over=true; if(ask!==_prgAsk) return; p.what=what; p.key=key; _prgPic=p; if(p.state==='failed') showToast('Could not make the picture','err'); };
   var made=Promise.resolve().then(function(){ return what==='month' ? _monthPicture(key) : _workoutPicture(x); }).then(function(p){
     var u=over ? '' : p.c.toDataURL('image/png'); if(over) return;
     if(u.indexOf('data:image/png;base64,')) throw new Error('no picture');
@@ -24708,6 +24726,9 @@ function _prgOpen(id, args){
   if(id==='compare' && !(args && args.a && args.b && _prgIso(args.a)===args.a && _prgIso(args.b)===args.b)) return _prgNo('bad-args');
   if(!_fp.shown.progress) return _prgNo('off');
   var open=_prgOpener(id, args);
+  if(!open && id==='compare' && currentTab==='progress' && args.a!==args.b && _calDayHas(args.a) && _calDayHas(args.b)){
+    showToast('Nothing to compare on these two days', 'err'); return _prgNo('invalid');   // a workout with no set done, a run with no distance
+  }
   if(!open || currentTab!=='progress') return _prgNo('stale');
   if(_tabOpening) return _prgNo('busy');
   _tabOpening=true;

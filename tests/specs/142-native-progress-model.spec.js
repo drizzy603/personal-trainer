@@ -4,7 +4,7 @@
 //   hand from the logs of each state and never reckoned with the page's own helpers: a wrong rule in the page fails.
 // - What its taps do (progress.act): each beside the web's own way on a second copy of the same log, and its Undo.
 const { boot, assert, run } = require('../lib/harness');
-const { states, year, at } = require('../lib/progress-states');
+const { states, rare, year, at } = require('../lib/progress-states');
 const { parity } = require('../lib/progress-parity');
 
 let _chain = Promise.resolve();
@@ -17,7 +17,7 @@ function serial(name, fn) {
   run(name, async () => { await prev; try { await fn(); } finally { done(); } });
 }
 const J = (x) => JSON.stringify(x);
-const STATES = Object.assign(states(), { year: year() });
+const STATES = Object.assign(states(), rare(), { year: year() });
 async function using(name, fn, o) {
   const st = STATES[name];
   const app = await boot(Object.assign({ native: true, shell: 'tabs66', clock: { time: new Date(st.now) } }, o || {}, { seed: Object.assign({}, st.seed, (o || {}).seed) }));
@@ -178,6 +178,13 @@ const SCREENS = {
     week: ['6 | days this week | 1210121 | -'],   // one more than planned: no "6 of 5"
     light: ['Week of November 16, a lighter week'], last: ['10110 | 10,110 | This week so far, the biggest yet *', '11 | 11 | This week so far'],
   },
+  // its change is of eight weeks, not four, and the foot says of which
+  sparse: {
+    pill: null, order: ['month', 'tiles', 'strength', 'weeks', 'more'],
+    strength: ['Strength | What you could lift once', 'lift:Bench Press | Bench Press | 160 lb × 6 last time | 192 lb | Up 12 lb | 180 192 > page:lift:Bench Press', 'lifts | All lifts | - | 1 > page:lifts',
+      'foot: Each change is against a workout 4 to 8 weeks before the last one.'],
+  },
+  edges: { pill: null, order: ['month', 'tiles', 'strength', 'weeks', 'running', 'more', 'backup'], last: ['975 | 975 | This week so far *', '0 | 0 | This week so far'] },
   'old-shapes': {
     pill: 'Week 9 of 12', order: ['month', 'tiles', 'strength', 'weeks', 'running', 'more', 'backup'],
     month: [month('2026-12', 'December', 31, { 10: 2, 11: 4, 12: 4, 13: 2, 14: 1, 15: 1 }, '6 active days', '3,000 lb lifted | 8 km run | -'), COMPARE],
@@ -254,7 +261,7 @@ const PAGES = {
     'day:2026-12-16': { title: 'Wednesday, December 16', ends: ['day:2026-12-15', undefined], ['session:' + id('2026-12-16', 18) + ':2026-12-16']: ['1 | Pull | 2 lifts, 2,430 lb, Apple Watch | -',
       'Barbell Row | Record | Best of 2 sets, effort 8 | 155 lb × 6 | 155 lb × 6 / 155 lb × 6 | -', 'Pull Up | Record | 1 set, effort 8 | +10 lb × 3 | - | -'].concat(taps('session', 'workout', '2026-12-16', id('2026-12-16', 18))) },
     'day:2026-12-11': { title: 'Friday, December 11', ends: ['day:2026-12-09', 'day:2026-12-12'], ['session:' + id('2026-12-11', 18) + ':2026-12-11']: ['1 | Legs | 2 lifts, 2,400 lb | Knees fine.',
-      'Back Squat | - | Best of 2 sets, first time, effort 8 | 200 lb × 6 | 200 lb × 6 / 200 lb × 6 | -', 'Plank | - | 1 set, first time, effort 8 | 60 reps | - | -'].concat(taps('session', 'workout', '2026-12-11', id('2026-12-11', 18))) },
+      'Back Squat | - | Best of 2 sets, first time, effort 8 | 200 lb × 6 | 200 lb × 6 / 200 lb × 6 | -', 'Plank | - | 1 set, first time, effort 8 | 60 s | - | -'].concat(taps('session', 'workout', '2026-12-11', id('2026-12-11', 18))) },
     'day:2026-12-12': { title: 'Saturday, December 12', ends: ['day:2026-12-11', 'day:2026-12-13'], ['run:' + id('2026-12-12', 7) + ':2026-12-12']: ['2 | Long run | Apple Health | -',
       '10 km = distance', '55:00 = time', '5:30 per km = pace', '148 = heart rate'].concat(taps('run', 'run', '2026-12-12', id('2026-12-12', 7))) },
     'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', 'day:2026-12-16'], ['run:' + id('2026-12-15', 7) + ':2026-12-15']: ['2 | Easy run | - | Wind from the sea.', '5 km = distance', '26:00 = time', '5:12 per km = pace'].concat(taps('run', 'run', '2026-12-15', id('2026-12-15', 7))) },
@@ -268,7 +275,7 @@ const PAGES = {
     'lift:Pull Up': { title: 'Pull Up', curve: ['208 | lb estimated, with your body weight | What you could lift once today | least 13 | - | Record | -', '2026-12-09 | 209 | 209 | Wednesday, December 9', '2026-12-16 | 208 | 208 | Wednesday, December 16 *',
         '4w | 4 weeks | 2026-11-20 | Down 1 lb since December 9', '3m | 3 months | 2026-09-18 | Down 1 lb since December 9', '6m | 6 months | 2026-06-18 | Down 1 lb since December 9', 'all | All | 2026-12-09 | Down 1 lb since December 9', 'opens on 6m'],
       'lift.now': ['lift.last | Last time | Wednesday, December 16 | +10 lb × 3 > page:day:2026-12-16', 'lift.record | Record | December 16, added load | +10 lb × 3 > page:records:Pull Up', 'foot: ' + LIME] },
-    'lift:Back Squat': { title: 'Back Squat', num: ['240 | lb estimated | What you could lift once today | -'], soon: ['The line starts with your second workout of it.'],
+    'lift:Back Squat': { title: 'Back Squat', num: ['240 | lb estimated | What you could lift once today | -'], soon: ['The line starts on the second day you do it.'],
       'lift.now': ['lift.last | Last time | Friday, December 11 | 200 lb × 6 > page:day:2026-12-11', 'lift.record | Heaviest so far | December 11 | 200 lb × 6 > page:records:Back Squat', 'lift.goal | Goal | Heaviest so far 200 lb | Not set > page:goals'],
       'lift.block': ['PEAK block | -', 'lift.start | Planned at the start | - | 250 lb', 'lift.best | Best this programme | 50 lb less | 200 lb'] },
     'records:Bench Press': { title: 'Bench Press records', records: ['record.5 | 170 lb × 6 | December 14 | 5 lb more > page:day:2026-12-14', 'record.4 | 165 lb × 6 | November 30 | 5 lb more > page:day:2026-11-30', 'record.3 | 160 lb × 6 | November 9 | 5 lb more > page:day:2026-11-09',
@@ -300,7 +307,7 @@ const PAGES = {
         '2026-11-30 | 90 | 90 | Monday, November 30 *', '2026-12-07 | 90 | 90 | Monday, December 7', '2026-12-14 | 93 | 93 | Monday, December 14 *',
         '4w | 4 weeks | 2026-11-16 | Up 11 kg in 4 weeks', '3m | 3 months | 2026-09-18 | Up 11 kg in 4 weeks, up 11 kg since October 26', '6m | 6 months | 2026-06-18 | Up 11 kg in 4 weeks, up 11 kg since October 26', 'all | All | 2026-10-26 | Up 11 kg in 4 weeks, up 11 kg since October 26', 'opens on 6m'],
       'lift.now': ['lift.last | Last time | Monday, December 14 | 77 kg × 6 > page:day:2026-12-14', 'lift.record | Record | December 14 | 77 kg × 6 > page:records:Bench Press', 'lift.goal | Goal | Heaviest so far 77 kg | 102 kg > page:goals', 'foot: ' + LIME.replace('A lime dot', 'A ring')],
-      'lift.block': ['PEAK block | -', 'lift.start | Planned at the start | - | 76 kg', 'lift.best | Best this programme | 1 kg more | 77 kg', 'lift.pace | At this pace | Estimated, around December 26 | 95 kg'] },
+      'lift.block': ['PEAK block | -', 'lift.start | Planned at the start | - | 76 kg', 'lift.best | Best this programme | 1 kg more | 77 kg', 'lift.pace | At this pace | Estimated, around December 26 | 95.5 kg'] },
     pace: { title: 'Pace', curve: ['8:45 | per mi | The average of your last 4 weeks | least 15, flipped | Faster is higher | - | -',
         '2026-11-09 | 531 | 8:51 | 4 weeks to November 15', '2026-11-16 | 531 | 8:51 | 4 weeks to November 22', '2026-11-23 | 531 | 8:51 | 4 weeks to November 29', '2026-11-30 | 531 | 8:51 | 4 weeks to December 6', '2026-12-07 | 531 | 8:51 | 4 weeks to December 13', '2026-12-14 | 525 | 8:45 | 4 weeks to December 18',
         '4w | 4 weeks | 2026-11-16 | 6 s faster than 4 weeks ago', '3m | 3 months | 2026-09-18 | 6 s faster since November 9', '6m | 6 months | 2026-06-18 | 6 s faster since November 9', 'all | All | 2026-11-09 | 6 s faster since November 9', 'opens on 6m'],
@@ -331,7 +338,7 @@ const PAGES = {
         'week.record.3 | Bench Press (Top Set) | Monday, December 14 | 170 lb × 6 > page:day:2026-12-14'] },
     totals: { title: 'Totals and averages', only: 'retro', retro: ['Four weeks ago, November 23, Push: Bench Press at 160 lb. Four weeks of showing up since.'] } },
   'old-shapes': {
-    'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', undefined], 'session:5:2026-12-15': ['1 | Push | 2 lifts, 1,800 lb | -', 'Bench Press | - | Best of 2 sets, first time | 150 lb × 6 | 150 lb × 6, effort 8 / 150 lb × 6, effort 9 | -', 'RKC Plank | - | 1 set, first time | 45 reps | - | -'].concat(taps('session', 'workout', '2026-12-15', 5)) },
+    'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', undefined], 'session:5:2026-12-15': ['1 | Push | 2 lifts, 1,800 lb | -', 'Bench Press | - | Best of 2 sets, first time | 150 lb × 6 | 150 lb × 6, effort 8 / 150 lb × 6, effort 9 | -', 'RKC Plank | - | 1 set, first time | 45 s | - | -'].concat(taps('session', 'workout', '2026-12-15', 5)) },
     // logged with no id: the page gave it one at boot, its day's noon
     'day:2026-12-14': { title: 'Monday, December 14', ends: ['day:2026-12-13', 'day:2026-12-15'], ['session:' + NOON + ':2026-12-14']: ['1 | Pull | 2 lifts, 1,200 lb | -', '__proto__ | - | 1 set, first time | 100 lb × 6 | - | -', 'constructor | - | Best of 2 sets, first time | 50 lb × 6 | 50 lb × 6 / 50 lb × 6 | -'].concat(taps('session', 'workout', '2026-12-14', NOON)) },
     'day:2026-12-10': { title: 'Thursday, December 10', ends: [undefined, 'day:2026-12-11'], 'run:12:2026-12-10': ['2 | Run | - | -', '3 km = distance', 'quick = time'].concat(taps('run', 'run', '2026-12-10', 12)) },
@@ -340,6 +347,21 @@ const PAGES = {
     totals: { title: 'Totals and averages', only: 'again', again: ['Done more than once | -', 'again.0 | Fran | 2 times, best 4:30, better than the time before | 4:30'] },
   },
 };
+Object.assign(PAGES, {
+  sparse: {
+    'lift:Bench Press': { title: 'Bench Press', only: 'curve', curve: ['192 | lb estimated | What you could lift once today | least 13 | - | Record | -', '2026-09-25 | 180 | 180 | Friday, September 25', '2026-11-20 | 192 | 192 | Friday, November 20 *',
+      '3m | 3 months | 2026-09-18 | Up 12 lb since September 25', '6m | 6 months | 2026-06-18 | Up 12 lb since September 25', 'all | All | 2026-09-25 | Up 12 lb since September 25', 'opens on 6m'] },
+    totals: { title: 'Totals and averages', only: 'retro', retro: ['Four weeks ago, November 20, Push: Bench Press at 160 lb.'] },
+  },
+  edges: {
+    'day:2026-12-10': { title: 'Thursday, December 10', ends: ['day:2026-12-09', 'day:2026-12-15'], ['session:' + id('2026-12-10', 18) + ':2026-12-10']: ['1 | Legs | 1 lift | -', 'Plank | - | Best of 2 sets, first time, effort 8 | 60 s | 45 s / 60 s | -'].concat(taps('session', 'workout', '2026-12-10', id('2026-12-10', 18))) },
+    'lift:Bench Press': { title: 'Bench Press', only: 'soon', soon: ['The line starts on the second day you do it.'] },
+    milestones: { title: 'Milestones', only: 'next', next: ['99.9 | km run | 0.1 to go until 100 | 0.99'] },
+    totals: { title: 'Totals and averages', only: 'each', each: ['Each activity | -', 'each.Basketball | Basketball | Won 1, drew 1, 45 min on average | 2 times', 'each.Pickleball | Pickleball | Won 1, 60 min | 1 time'] },
+  },
+  lighter: { totals: { title: 'Totals and averages', only: 'lifted', lifted: ['Lifted per workout | -', 'vol.Push | Push | The last 6 workouts | 950 lb | Up 75 lb | 875 890 905 920 935 950', 'vol.Pull | Pull | The last 2 workouts | 4,320 lb | No change | 4800 4320',
+    'foot: Each change is from the first to the last of them, with your body weight the same in both.'] } },
+});
 // what has no page in a state (the web has nothing there either), and no key that is only a property's name
 const NOWHERE = {
   everyday: ['day:2026-12-10', 'day:', 'day', 'day:yesterday', 'lift:Nothing', 'lift:Plank', 'lift', 'records:Plank', 'records:', 'goals:x', 'recap', 'constructor', '__proto__', 'toString', ''],
@@ -372,6 +394,44 @@ serial('the recap says no thing twice: a line under the number only where it add
     });
     assert(J(r) === J({ streak: ['8 training days without a miss', ''], weekTally: ['6 workouts and runs / This week so far', ''], block: ['Week 9 of 12', '75% through the programme. Back half. Push.'],
       bw: ['179 lb / Down 3 lb since your first weigh-in', ''], total: ['13 workouts logged', ''], prs: ['4 lifts with a record', ''], 'due tomorrow': ['8 training days without a miss', 'Nothing is due today. Stack tomorrow and you\'re at 9.'] }), J(r));
+  });
+});
+
+// Two workouts of a lift, the last 0 to 28 days ago and the other 26 to 58 days before it: "4 weeks" is said of the two only
+// where the older one is 28 to 35 days back, and no range called 4 weeks starts earlier than that.
+serial('four weeks are said of four weeks, whenever the two workouts were', async () => {
+  await using('empty-no-programme', async (app, page) => {
+    const r = await page.evaluate(() => {
+      const T = todayISO(), bad = [], n = { four: 0, since: 0, none: 0 }, back = (d) => Math.round((new Date(T + 'T12:00:00') - new Date(d + 'T12:00:00')) / 864e5), W = (d, w) => ({ id: new Date(d + 'T18:00:00').getTime(), date: d, type: 'Push', week: 1, exercises: [{ name: 'Bench Press', sets: 1, reps: [6], weight: w, weightLog: [w] }] });
+      for (let last = 0; last <= 28; last += 2) for (let gap = 26; gap <= 58; gap++) {
+        const was = addDays(T, -last - gap), day = _prgDate(was); lsSet('kt_sessions', [W(addDays(T, -last), 160), W(was, 150)]);
+        const S = _progressModel(1).blocks.filter((b) => b.id === 'strength')[0], curve = _prgPage('lift:Bench Press').blocks[0], all = curve.ranges[curve.ranges.length - 1], age = last + gap, in4 = age >= 28 && age <= 35;
+        const want = in4 && gap >= 28 ? 'Up 12 lb in 4 weeks' : 'Up 12 lb since ' + day, change = gap >= 28 && gap <= 56, foot = !change ? undefined : in4 ? 'Each change is over the last 4 weeks.' : 'Each change is against a workout 4 to 8 weeks before the last one.';
+        n[!change ? 'none' : in4 ? 'four' : 'since']++;
+        if (all.words !== want || S.foot !== foot || S.rows[0].change !== (change ? 'Up 12 lb' : undefined) || curve.ranges.some((x) => x.id === '4w' && back(x.from) > 35)) bad.push([last, gap, all.words, S.foot, S.rows[0].change, curve.ranges.map((x) => x.id + ' ' + x.from)]);
+      }
+      return { bad: bad.slice(0, 4), many: bad.length, n };
+    });
+    assert(!r.many && r.n.four >= 20 && r.n.since > 300 && r.n.none > 50, J(r));
+  });
+});
+
+serial('a hair under 100 km is not there yet, in kilometres and in miles', async () => {
+  await using('edges', async (app, page) => {
+    const r = await page.evaluate(() => [99.96, 99.94, 99.4].map((km) => { lsSet('kt_runs', [{ id: 1, date: todayISO(), distance: km, time: '', type: 'easy' }]); return ['km', 'mi'].map((u) => { setUnitD(u); const b = _prgPage('milestones').blocks[0]; return [b.num, b.unit, b.words].join(' '); }); }));
+    assert(J(r) === J([['99.9 km run 0.1 to go until 100', '62.1 mi run 0.1 to go until 62.2'], ['99.9 km run 0.1 to go until 100', '62.1 mi run 0.1 to go until 62.2'], ['99.4 km run 0.6 to go until 100', '61.8 mi run 0.3 to go until 62.1']]), J(r));
+  });
+});
+
+serial('the words of four weeks ago praise only four weeks without a gap of more than one', async () => {
+  await using('empty-no-programme', async (app, page) => {
+    const r = await page.evaluate(() => [[21, 14, 7], [21, 14, 7, 0], [21], [21, 14], [20, 12, 5], [28, 20, 13, 6], []].map((on) => {
+      const T = todayISO(); lsSet('kt_sessions', [{ id: 1, date: addDays(T, -28), type: 'Push', week: 1, exercises: [{ name: 'Dips', sets: 1, reps: [6], weight: 10, weightLog: [10] }] }]);
+      lsSet('kt_runs', on.map((n) => ({ id: 100 + n, date: addDays(T, -n), distance: 5, time: '30:00', type: 'easy' })));
+      const box = document.createElement('div'); box.innerHTML = renderRetroCard(getSessions()); const web = box.textContent, note = _prgPage('totals').blocks.filter((b) => b.id === 'retro')[0].text;
+      return [/Four weeks of showing up since\.$/.test(web), /: Dips at 10 lb\.( Four weeks of showing up since\.)?$/.exec(note)[1] !== undefined];
+    }));
+    assert(J(r) === J([[true, true], [true, true], [false, false], [false, false], [false, false], [false, false], [false, false]]), J(r));
   });
 });
 
@@ -473,7 +533,7 @@ const SET = (a) => { ({ bench: setBenchGoal, squat: setSquatGoal, weight: setBWG
 serial('a goal typed is stored as the web stores it, in both units; an empty one takes it away; the backup and its Not now answer the reminder', async () => {
   const goal = (id, typed, web, keys) => ['goal.' + id + ' ' + J(typed), ['goal.' + id, typed], web, '', keys, false];
   await besideWeb([
-    goal('bench', '230', [SET, ['bench', 230]], ['kt_bench_goal']), goal('squat', ' 315,5 ', [SET, ['squat', 315.5]], ['kt_squat_goal']), goal('bench', '', [SET, ['bench', 0]], ['kt_bench_goal']),
+    goal('bench', '230', [SET, ['bench', 230]], ['kt_bench_goal']), goal('squat', ' 315,5 ', [SET, ['squat', 315.5]], ['kt_squat_goal']), goal('squat', '320.', [SET, ['squat', 320]], ['kt_squat_goal']), goal('bench', '', [SET, ['bench', 0]], ['kt_bench_goal']),
     goal('5k', '24:30', [SET, ['5k', 1470]], ['kt_5k_goal']), goal('5k', '26', [SET, ['5k', 1560]], ['kt_5k_goal']), goal('5k', '1:02:03', [SET, ['5k', 3723]], ['kt_5k_goal']), goal('5k', '', [SET, ['5k', 0]], ['kt_5k_goal']),
     goal('weight', '172.4', [SET, ['weight', 172.4]], ['kt_bw_goal', 'kt_bw_goal_set']), goal('weight', '0', [SET, ['weight', 0]], ['kt_bw_goal', 'kt_bw_goal_set']),
     goal('pace', '5:05', [(v) => { setRunGoalTyped(v); render(); }, '5:05'], ['kt_run_goal']), goal('pace', '0:00', [(v) => { setRunGoalTyped(v); render(); }, ''], ['kt_run_goal']),
@@ -514,6 +574,18 @@ serial('what is so already is answered ok and does nothing; what cannot be is re
   }, { init: LOG_INIT });
 });
 
+serial('an Undo leaves alone a working weight that something newer has set since: after a move, and after a delete', async () => {
+  for (const act of ['move', 'delete']) await using('everyday', async (app, page) => {
+    const r = await page.evaluate(async (a) => {
+      const w = () => getWeights()['Barbell Row'], o = [w()]; switchTab('progress'); await __wait();
+      await FPScreens.call('progress.act', a.act === 'move' ? { id: 'move:' + a.row, value: '2026-12-08' } : { id: 'delete:' + a.row }); await __wait(90); o.push(w()); const t = __fpShell.of('toast').pop().undo;
+      executeCoachTool('log_session', { type: 'Pull', separate: true, exercises: [{ name: 'Barbell Row', sets: 1, reps: [6], weight: 180 }] }); render(); await __wait(); o.push(w());
+      const u = await FPScreens.call('toast.undo', { id: t }); await __wait(90); return o.concat(w(), u.ok, getSessions().filter((s) => s.date === '2026-12-16').length);
+    }, { act, row: of(ROW) });
+    assert(J(r) === '[155,150,180,180,true,1]', act + ': ' + J(r));
+  }, { init: LOG_INIT, seed: ACTS });
+});
+
 serial('after a move the screen is asked to show the log\'s new day; an Undo that comes after something else moved the same thing leaves it; a storage that is full changes nothing', async () => {
   await using('everyday', async (app, page) => {
     const r = await page.evaluate(async (a) => {
@@ -549,5 +621,5 @@ serial('native Progress says what the web says, figure by figure, in every state
   const app = await boot({ native: true, shell: 'tabs66' });
   try { await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 }); await beside('the demo log', app.page); } finally { await app.close(); }
   assert(Object.keys(may).every((k) => may[k] > 0), 'on the list and never met: ' + J(may));
-  assert(n.day > 1500 && n.sums > 40 && n.records > 40 && n.still > 20, 'compared: ' + J(n));
+  assert(n.day > 1500 && n.sums > 40 && n.records > 40 && n.still > 20 && n.pace > 3, 'compared: ' + J(n));
 });
