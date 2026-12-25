@@ -617,6 +617,23 @@ final class ProgressStoreTests: XCTestCase {
     }
 
     /// The two days picked go to the page, the earlier first, and stay picked until its screen has closed.
+    /// The buttons stand under the days: pressed with the days gone above the screen, they come back in sight.
+    func testToPickDaysTheMonthComesInSight() throws {
+        let s = store()
+        var k = s.kept(on: nil)
+        k.months["month"] = "2026-11"
+        s.keep(k, on: nil)
+        XCTAssertNil(s.place)
+        k.picks = []
+        s.keep(k, on: nil)
+        let p = try XCTUnwrap(s.place)
+        XCTAssertEqual(p, ProgressStore.Place(seq: p.seq, page: nil, at: "month", animated: true, near: true))
+        s.placed(p)
+        k.picks = [ProgressDay("2026-12-10")!]
+        s.keep(k, on: nil)
+        XCTAssertNil(s.place, "once")
+    }
+
     func testComparedDaysStayPickedUntilTheVisitEnds() {
         let a = ProgressDay("2026-12-10")!, b = ProgressDay("2026-12-12")!
         let s = store()

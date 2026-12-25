@@ -15,6 +15,7 @@ final class ProgressNavigationController: TabStackController {
             }
         }
         store.stage = self
+        barLetsThrough = true
         modelChanged()
         if !store.path.isEmpty { pathChanged(animated: false) }
     }
@@ -95,9 +96,10 @@ struct ProgressScreen: TabScreenContent {
             guard let i = blocks.firstIndex(where: { $0.id == at }) else { return store.placed(p) }
             target = ProgressBlocksView.anchor(ProgressBlocksView.names(blocks)[i])
         }
+        let anchor: UnitPoint? = p.near ? nil : .top
         let go = {
-            if p.animated { withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(target, anchor: .top) } }
-            else { scroller.scrollTo(target, anchor: .top) }
+            if p.animated { withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(target, anchor: anchor) } }
+            else { scroller.scrollTo(target, anchor: anchor) }
         }
         // a screen that has just come has no layout yet
         DispatchQueue.main.async {

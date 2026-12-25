@@ -48,6 +48,8 @@ protocol TabScreen: UIViewController {
     var page: String? { get }
     /// Its title in the bar.
     var titleLabel: UILabel { get }
+    /// It is in sight there.
+    var titleShown: Bool { get }
     /// The title's words and colour, from the newest model.
     func titled()
     /// The first screen begins at the status bar's edge, `bar` points higher than UIKit's safe area for it.
@@ -70,6 +72,9 @@ class TabStackController: UINavigationController, UINavigationControllerDelegate
     private var behind = false
     /// A move this side asked for is under way: UIKit may still answer the stack before it, which says nothing.
     private var following = false
+    /// The first screen has a control of its own beside its large title (Progress' week). It stands under the empty bar, which
+    /// swallowed every touch on it: the bar takes none until the title is in it, or a page is open.
+    var barLetsThrough = false { didSet { letThrough() } }
     /// VoiceOver goes to this once a page is there (a test's own).
     var focusScreen: (UIView) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
 
@@ -97,6 +102,12 @@ class TabStackController: UINavigationController, UINavigationControllerDelegate
         super.viewDidLayoutSubviews()
         // the first screen's own title stands beside the clock's edge, where the empty bar would be
         first.standUnder(bar: navigationBar.frame.maxY - view.safeAreaInsets.top)
+        letThrough()
+    }
+
+    fileprivate func letThrough() {
+        guard barLetsThrough else { return }
+        navigationBar.isUserInteractionEnabled = topViewController !== first || transitionCoordinator != nil || first.titleShown
     }
 
     /// The tab was left, or something covers the stack: no field keeps the keys.
@@ -153,6 +164,7 @@ class TabStackController: UINavigationController, UINavigationControllerDelegate
     }
 
     func navigationController(_ nc: UINavigationController, willShow vc: UIViewController, animated: Bool) {
+        letThrough()
         guard let move = transitionCoordinator else { return stackMoved() }
         // the stack read here may be the old one or the new one: what it will be ends in the screen that comes
         let coming = viewControllers.firstIndex(of: vc).map { names(in: viewControllers[...$0]) }
@@ -190,6 +202,7 @@ class TabStackController: UINavigationController, UINavigationControllerDelegate
     private func moveEnded() {
         guard transitionCoordinator == nil else { return }
         following = false
+        letThrough()
         if behind { return pathChanged(animated: true) }
         stackMoved()
         pages.landed()
@@ -220,7 +233,7 @@ final class TabScreenController<Content: TabScreenContent>: UIHostingController<
     let titleLabel = UILabel()
     private let titleBox = TabTitleBox()
     private let words: () -> (title: String?, tokens: Tokens)
-    private var titleShown: Bool
+    private(set) var titleShown: Bool
 
     /// `words`: the title and the room of the newest model; no title keeps the one there is.
     init(page: String?, content: Content, words: @escaping () -> (title: String?, tokens: Tokens)) {
@@ -266,6 +279,7 @@ final class TabScreenController<Content: TabScreenContent>: UIHostingController<
     private func showTitle(_ on: Bool) {
         guard on != titleShown else { return }
         titleShown = on
+        (navigationController as? TabStackController)?.letThrough()
         UIView.animate(withDuration: 0.2) { self.placeTitle() }
     }
 
