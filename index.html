@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-22"/>
+<meta name="build" content="20261224-23"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24083,8 +24083,8 @@ function _setRestore(text){
 // key: progress.read). Nothing here writes, reads an element or throws on odd data, as for Settings, whose tools it uses.
 var _prgRoute=null, _prgRouteN=0;   // the place the page asks the iPhone to show, until its last page was read (none: until it went once)
 var _PRG_KINDS={run:{list:getRuns, edit:openRunEditor, word:'run'},
-  session:{list:getSessions, edit:openSessionEditor, word:'Edit this workout', can:_hasSetsToEdit},
-  sport:{list:getSportLogs, edit:openSportLogEditor, word:'Edit this activity'}};
+  session:{list:getSessions, edit:openSessionEditor, word:'workout', can:_hasSetsToEdit},
+  sport:{list:getSportLogs, edit:openSportLogEditor, word:'activity'}};
 function _prgList(kind){ var l=_setTry(_PRG_KINDS[kind].list, []); return Array.isArray(l) ? l.filter(function(x){ return x && typeof x==='object'; }) : []; }
 function _prgDay(x){ return String(x.date||'').slice(0,10); }
 // A log a tap can open: it has an id, a day and something to edit.
@@ -24336,8 +24336,8 @@ function _prgCurve(b, pts, point, o, soon){
 function _prgPageDay(day){
   var days=_calActiveDays().filter(_prgIso), at=days.indexOf(day), blocks=[], L; if(at<0) return null;
   L=_calDayLogs(day);
-  var log=function(kind, mark, name, x, b){
-    var id=kind+':'+x.id+':'+day; b.kind='log'; b.id=id; b.mark=mark;
+  var log=function(kind, mark, x, b){
+    var id=kind+':'+x.id+':'+day, name=_PRG_KINDS[kind].word; b.kind='log'; b.id=id; b.mark=mark;
     if(_prgCan(kind, x)) b.edit={open:'edit:'+id};
     b.move={act:'move:'+id, day:day, max:todayISO()};
     b.remove={act:'delete:'+id, title:'Delete '+name, ask:'Delete this '+name+'?', text:'It leaves your log. You can undo it right after.', yes:'Delete'};
@@ -24345,18 +24345,18 @@ function _prgPageDay(day){
   };
   L.s.forEach(function(x){
     var exs=x.exercises||[], vol=Math.round(wDisp(_volOf(x))), dur=_cmpDurMs(x), watch=!!(x.wristStartedAt||x.note==='From Apple Watch');
-    log('session', 1, 'workout', x, {title:String(x.label||_dayLabel(x.type)||x.type||'Workout'),
+    log('session', 1, x, {title:String(x.label||_dayLabel(x.type)||x.type||'Workout'),
       sub:[_prgMany(exs.length,'lift'), vol>0 ? _prgNum(vol)+' '+_uW() : '', dur ? Math.round(dur/60000)+' min' : '', watch ? 'Apple Watch' : ''].filter(Boolean).join(', '),
       lines:_prgLines(x), note:x.note && x.note!=='From Apple Watch' ? String(x.note) : undefined, share:{share:{what:'workout', key:String(x.id)}}});
   });
   L.r.forEach(function(r){
     var km=_runKm(r), sec=_runSec(r), time=_normRunTime(r.time)||(sec>0 ? _fmtRunSecs(sec) : r.time);
-    log('run', 2, 'run', r, {title:_runTypeLabel(r.type), sub:_isHealthRun(r) ? 'Apple Health' : undefined,
+    log('run', 2, r, {title:_runTypeLabel(r.type), sub:_isHealthRun(r) ? 'Apple Health' : undefined,
       facts:[km>0 && [fmtD(km),'distance'], time && [String(time),'time'], km>0 && sec>0 && [_prgPace(sec/km),'pace'], r.hr && [String(r.hr),'heart rate']].filter(Boolean),
       note:r.note && r.note!=='From Apple Health' ? String(r.note) : undefined});
   });
   L.p.forEach(function(p){
-    log('sport', 4, 'activity', p, {title:String(p.type||'Activity'), sub:[p.duration ? p.duration+' min' : ''].concat(_sportParts(p, true)).filter(Boolean).join(', ')||undefined,
+    log('sport', 4, p, {title:String(p.type||'Activity'), sub:[p.duration ? p.duration+' min' : ''].concat(_sportParts(p, true)).filter(Boolean).join(', ')||undefined,
       note:p.notes && p.notes!=='From Apple Health' ? String(p.notes) : undefined});
   });
   return {title:_prgDate(day, true), card:true, prev:at>0 ? 'day:'+days[at-1] : undefined, next:at<days.length-1 ? 'day:'+days[at+1] : undefined, blocks:blocks};
