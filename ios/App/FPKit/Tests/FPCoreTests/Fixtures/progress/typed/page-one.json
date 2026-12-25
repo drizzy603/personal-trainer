@@ -1,0 +1,42 @@
+{
+ "ok": true,
+ "page": {
+  "key": "lift:Incline Dumbbell Bench Press",
+  "title": "Incline Dumbbell Bench Press",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "num",
+    "num": "84",
+    "unit": "lb estimated",
+    "words": "What you could lift once today"
+   },
+   {
+    "kind": "note",
+    "id": "soon",
+    "text": "The line starts with your second workout of it."
+   },
+   {
+    "kind": "rows",
+    "id": "lift.now",
+    "rows": [
+     {
+      "id": "lift.last",
+      "title": "Last time",
+      "sub": "Thursday, December 17",
+      "value": "72.5 lb × 5",
+      "tap": {
+       "page": "day:2026-12-17"
+      }
+     }
+    ]
+   },
+   {
+    "kind": "note",
+    "id": "end",
+    "text": "Made on this iPhone.",
+    "centred": true
+   }
+  ]
+ }
+}

@@ -1,0 +1,604 @@
+{
+ "v": 1,
+ "rev": 7,
+ "boot": "b1791561600000-c3",
+ "room": "heavyweight",
+ "paper": true,
+ "dynTypeOn": true,
+ "tokens": {
+  "color": {
+   "bg": "#f7f5ef",
+   "card": "#ffffff",
+   "card2": "#efece4",
+   "border": "rgba(15,15,15,.10)",
+   "accent": "#0a43f5",
+   "accentSoft": "rgba(10,67,245,.10)",
+   "accentDim": "rgba(10,67,245,.06)",
+   "onAccent": "#ffffff",
+   "accentInk": "#0a43f5",
+   "earned": "#b7f000",
+   "earnedInk": "#4f7000",
+   "satAccent": "#4d7cff",
+   "green": "#4f7000",
+   "yellow": "#4f7000",
+   "red": "#dc2626",
+   "orange": "#ea580c",
+   "cyan": "#0a43f5",
+   "text": "#0f0f0f",
+   "muted": "#6b6b66",
+   "lite": "#3f3f3a",
+   "purple": "#0a43f5",
+   "blkLift": "#0a43f5",
+   "blkRun": "#0b7f58",
+   "blkSport": "#c2410c",
+   "sel": "rgba(10,67,245,.10)",
+   "eyebrow": "#0a43f5",
+   "headDot": "#0a43f5",
+   "userBubble": "#0a43f5",
+   "onUserBubble": "#ffffff",
+   "chipPrimary": "#0a43f5",
+   "chipPrimaryText": "#ffffff",
+   "chipPrimaryBorder": "#0a43f5",
+   "pill": "#ffffff",
+   "pillIcon": "#4f7000",
+   "takeEyebrow": "#0a43f5",
+   "ledgerHead": "#0a43f5",
+   "deltaGood": "#4f7000",
+   "deltaWarn": "color-mix(in srgb, #ea580c 80%, #0f0f0f)",
+   "progAction": "#0a43f5",
+   "composerFocus": "#0a43f5"
+  },
+  "type": {
+   "title": 22,
+   "headEyebrow": 10,
+   "headMeta": 10,
+   "model": 11,
+   "body": 15,
+   "bubble": 15,
+   "heading": 16,
+   "eyebrow": 9,
+   "metricLabel": 10,
+   "metricValue": 13,
+   "metricRef": 12,
+   "take": 14,
+   "chip": 13,
+   "pill": 12,
+   "note": 13,
+   "day": 10,
+   "ledgerHead": 9,
+   "ledgerRow": 13,
+   "ledgerNote": 11,
+   "button": 13,
+   "table": 13,
+   "tableHead": 10,
+   "composer": 16,
+   "thinking": 13,
+   "emptyTitle": 22,
+   "emptySub": 14
+  },
+  "space": {
+   "gutter": 20,
+   "messageGap": 8,
+   "turnGap": 20,
+   "blockGap": 10,
+   "sectionGap": 12,
+   "paragraphGap": 10,
+   "listItemGap": 6,
+   "cardPadH": 14,
+   "cardPadV": 12,
+   "metricPadV": 10,
+   "bubblePadH": 16,
+   "bubblePadV": 12,
+   "chipPadH": 16,
+   "chipPadV": 10,
+   "chipGap": 8,
+   "pillGap": 6,
+   "pillPadH": 10,
+   "pillPadV": 5,
+   "composerPad": 6,
+   "hit": 44
+  },
+  "radius": {
+   "card": 14,
+   "bubble": 16,
+   "bubbleTail": 5,
+   "chip": 22,
+   "pill": 12,
+   "composer": 16,
+   "send": 12,
+   "button": 12,
+   "code": 5,
+   "photo": 10,
+   "table": 14
+  },
+  "font": {
+   "body": "Archivo",
+   "eyebrow": "Archivo",
+   "display": "Anton",
+   "mono": "Archivo"
+  }
+ },
+ "today": "2026-12-18",
+ "logs": 412,
+ "title": "Progress",
+ "pill": {
+  "text": "Week 9 of 12",
+  "tap": {
+   "page": "week"
+  }
+ },
+ "blocks": [
+  {
+   "kind": "month",
+   "id": "month",
+   "months": [
+    {
+     "id": "2026-10",
+     "name": "October",
+     "year": "2026",
+     "days": "0000000000000000000000000121102",
+     "big": "5",
+     "words": "active days",
+     "facts": [
+      [
+       "26,900 lb",
+       "lifted"
+      ],
+      [
+       "11.4 km",
+       "run"
+      ],
+      [
+       "2",
+       "records"
+      ]
+     ],
+     "share": {
+      "share": {
+       "what": "month",
+       "key": "2026-10"
+      }
+     }
+    },
+    {
+     "id": "2026-11",
+     "name": "November",
+     "year": "2026",
+     "days": "012110241211020121002012110241",
+     "big": "22",
+     "words": "active days",
+     "facts": [
+      [
+       "103,400 lb",
+       "lifted"
+      ],
+      [
+       "48.2 km",
+       "run"
+      ],
+      [
+       "4",
+       "records"
+      ]
+     ],
+     "share": {
+      "share": {
+       "what": "month",
+       "key": "2026-11"
+      }
+     }
+    },
+    {
+     "id": "2026-12",
+     "name": "December",
+     "year": "2026",
+     "days": "2110241211060121100000000000000",
+     "big": "14",
+     "words": "active days",
+     "facts": [
+      [
+       "76,200 lb",
+       "lifted"
+      ],
+      [
+       "37.8 km",
+       "run"
+      ],
+      [
+       "3",
+       "records"
+      ]
+     ],
+     "share": {
+      "share": {
+       "what": "month",
+       "key": "2026-12"
+      }
+     }
+    }
+   ],
+   "legend": [
+    [
+     1,
+     "Workout"
+    ],
+    [
+     2,
+     "Run"
+    ],
+    [
+     4,
+     "Activity"
+    ]
+   ],
+   "empty": "Nothing logged on",
+   "compare": {
+    "title": "Compare days",
+    "first": "Pick two days",
+    "second": "Pick one more",
+    "cancel": "Cancel"
+   },
+   "shareTitle": "Share month"
+  },
+  {
+   "kind": "tiles",
+   "id": "tiles",
+   "tiles": [
+    {
+     "big": "4 of 5",
+     "words": "days this week",
+     "dots": "1211080",
+     "note": "Saturday’s run to come"
+    },
+    {
+     "big": "23",
+     "words": "training days without a miss"
+    }
+   ]
+  },
+  {
+   "kind": "rows",
+   "id": "strength",
+   "head": "Strength",
+   "sub": "What you could lift once",
+   "foot": "Each change is over the last 4 weeks.",
+   "rows": [
+    {
+     "id": "lift:Bench Press",
+     "kind": "lift",
+     "title": "Bench Press",
+     "sub": "185 lb × 5 last time",
+     "spark": [
+      207,
+      208,
+      210,
+      211,
+      212,
+      214,
+      210,
+      211,
+      214,
+      216
+     ],
+     "num": "216",
+     "unit": "lb",
+     "change": "Up 6 lb",
+     "tap": {
+      "page": "lift:Bench Press"
+     }
+    },
+    {
+     "id": "lift:Back Squat",
+     "kind": "lift",
+     "title": "Back Squat",
+     "sub": "275 lb × 5 last time",
+     "spark": [
+      298,
+      300,
+      303,
+      306,
+      309,
+      311,
+      306,
+      311,
+      316,
+      321
+     ],
+     "num": "321",
+     "unit": "lb",
+     "change": "Up 15 lb",
+     "tap": {
+      "page": "lift:Back Squat"
+     }
+    },
+    {
+     "id": "lift:Deadlift",
+     "kind": "lift",
+     "title": "Deadlift",
+     "sub": "315 lb × 5 last time",
+     "spark": [
+      348,
+      350,
+      353,
+      358,
+      362,
+      350,
+      356,
+      360,
+      364,
+      368
+     ],
+     "num": "368",
+     "unit": "lb",
+     "change": "Up 12 lb",
+     "tap": {
+      "page": "lift:Deadlift"
+     }
+    },
+    {
+     "id": "lift:Overhead Press",
+     "kind": "lift",
+     "title": "Overhead Press",
+     "sub": "No new best in 25 days",
+     "spark": [
+      131,
+      131,
+      132,
+      133,
+      132,
+      135,
+      134,
+      133,
+      134,
+      134
+     ],
+     "num": "134",
+     "unit": "lb",
+     "change": "No change",
+     "tap": {
+      "page": "lift:Overhead Press"
+     }
+    },
+    {
+     "id": "lifts",
+     "title": "All lifts",
+     "value": "12",
+     "tap": {
+      "page": "lifts"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "bars",
+   "id": "weeks",
+   "head": "Each week",
+   "tabs": [
+    {
+     "id": "lifted",
+     "title": "Lifting",
+     "unit": "lb lifted",
+     "foot": "A lime dot marks a week with a record.",
+     "ends": [
+      "Oct 26",
+      "Dec 14"
+     ],
+     "bars": [
+      {
+       "v": 22400,
+       "text": "22,400",
+       "words": "Week of October 26"
+      },
+      {
+       "v": 24100,
+       "text": "24,100",
+       "words": "Week of November 2"
+      },
+      {
+       "v": 25000,
+       "text": "25,000",
+       "words": "Week of November 9",
+       "mark": true
+      },
+      {
+       "v": 13800,
+       "text": "13,800",
+       "words": "Week of November 16, a lighter week"
+      },
+      {
+       "v": 26300,
+       "text": "26,300",
+       "words": "Week of November 23",
+       "mark": true
+      },
+      {
+       "v": 27100,
+       "text": "27,100",
+       "words": "Week of November 30"
+      },
+      {
+       "v": 28300,
+       "text": "28,300",
+       "words": "Week of December 7",
+       "mark": true
+      },
+      {
+       "v": 29100,
+       "text": "29,100",
+       "words": "This week so far, the biggest yet",
+       "mark": true
+      }
+     ]
+    },
+    {
+     "id": "run",
+     "title": "Running",
+     "unit": "km run",
+     "foot": "Every run from Monday to Sunday, added up.",
+     "ends": [
+      "Oct 26",
+      "Dec 14"
+     ],
+     "bars": [
+      {
+       "v": 11.4,
+       "text": "11.4",
+       "words": "Week of October 26"
+      },
+      {
+       "v": 13.0,
+       "text": "13",
+       "words": "Week of November 2"
+      },
+      {
+       "v": 13.8,
+       "text": "13.8",
+       "words": "Week of November 9"
+      },
+      {
+       "v": 7.6,
+       "text": "7.6",
+       "words": "Week of November 16, a lighter week"
+      },
+      {
+       "v": 14.3,
+       "text": "14.3",
+       "words": "Week of November 23"
+      },
+      {
+       "v": 14.7,
+       "text": "14.7",
+       "words": "Week of November 30"
+      },
+      {
+       "v": 15.7,
+       "text": "15.7",
+       "words": "Week of December 7"
+      },
+      {
+       "v": 5.6,
+       "text": "5.6",
+       "words": "This week so far"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "rows",
+   "id": "running",
+   "head": "Running",
+   "rows": [
+    {
+     "id": "pace",
+     "title": "Average pace",
+     "sub": "11 s faster than 4 weeks ago",
+     "value": "5:41 per km",
+     "tap": {
+      "page": "pace"
+     }
+    },
+    {
+     "id": "run.longest",
+     "title": "Longest run",
+     "sub": "December 12",
+     "value": "11.2 km",
+     "tap": {
+      "page": "day:2026-12-12"
+     }
+    },
+    {
+     "id": "run.5k",
+     "title": "Best 5 km",
+     "sub": "December 15, goal 25:00",
+     "value": "26:10",
+     "tap": {
+      "page": "day:2026-12-15"
+     }
+    },
+    {
+     "id": "run.10k",
+     "title": "Best 10 km",
+     "sub": "December 12",
+     "value": "56:40",
+     "tap": {
+      "page": "day:2026-12-12"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "rows",
+   "id": "more",
+   "head": "More",
+   "rows": [
+    {
+     "id": "weight",
+     "title": "Body weight",
+     "value": "180.4 lb",
+     "icon": "scalemass",
+     "tap": {
+      "page": "weight"
+     }
+    },
+    {
+     "id": "activities",
+     "title": "Activities",
+     "value": "5 in 4 weeks",
+     "icon": "figure.pickleball",
+     "tap": {
+      "page": "activities"
+     }
+    },
+    {
+     "id": "goals",
+     "title": "Goals",
+     "value": "4 set",
+     "icon": "target",
+     "tap": {
+      "page": "goals"
+     }
+    },
+    {
+     "id": "milestones",
+     "title": "Milestones",
+     "value": "4 earned",
+     "icon": "medal",
+     "tap": {
+      "page": "milestones"
+     }
+    },
+    {
+     "id": "totals",
+     "title": "Totals and averages",
+     "icon": "sum",
+     "tap": {
+      "page": "totals"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "rows",
+   "id": "backup",
+   "head": "Backup",
+   "foot": "166 logs, no copy in iCloud Drive from this phone.",
+   "rows": [
+    {
+     "id": "backup.now",
+     "title": "Save a copy now",
+     "tap": {
+      "act": "backup"
+     }
+    },
+    {
+     "id": "backup.later",
+     "title": "Not now",
+     "tap": {
+      "act": "backup.later"
+     }
+    }
+   ]
+  }
+ ]
+}

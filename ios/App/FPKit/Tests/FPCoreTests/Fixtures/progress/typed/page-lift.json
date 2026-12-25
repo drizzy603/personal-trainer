@@ -1,0 +1,280 @@
+{
+ "ok": true,
+ "page": {
+  "key": "lift:Bench Press",
+  "title": "Bench Press",
+  "blocks": [
+   {
+    "kind": "curve",
+    "id": "curve",
+    "num": "216",
+    "unit": "lb estimated",
+    "words": "What you could lift once today",
+    "pts": [
+     [
+      "2026-06-08",
+      198,
+      "198",
+      "Monday, June 8"
+     ],
+     [
+      "2026-06-15",
+      199,
+      "199",
+      "Monday, June 15"
+     ],
+     [
+      "2026-06-22",
+      200,
+      "200",
+      "Monday, June 22"
+     ],
+     [
+      "2026-06-29",
+      201,
+      "201",
+      "Monday, June 29"
+     ],
+     [
+      "2026-07-06",
+      199,
+      "199",
+      "Monday, July 6"
+     ],
+     [
+      "2026-07-13",
+      198,
+      "198",
+      "Monday, July 13"
+     ],
+     [
+      "2026-07-20",
+      199,
+      "199",
+      "Monday, July 20"
+     ],
+     [
+      "2026-07-27",
+      199,
+      "199",
+      "Monday, July 27"
+     ],
+     [
+      "2026-08-03",
+      200,
+      "200",
+      "Monday, August 3"
+     ],
+     [
+      "2026-08-10",
+      201,
+      "201",
+      "Monday, August 10"
+     ],
+     [
+      "2026-08-17",
+      201,
+      "201",
+      "Monday, August 17"
+     ],
+     [
+      "2026-08-24",
+      202,
+      "202",
+      "Monday, August 24"
+     ],
+     [
+      "2026-08-31",
+      203,
+      "203",
+      "Monday, August 31"
+     ],
+     [
+      "2026-09-07",
+      204,
+      "204",
+      "Monday, September 7"
+     ],
+     [
+      "2026-09-14",
+      203,
+      "203",
+      "Monday, September 14"
+     ],
+     [
+      "2026-09-21",
+      204,
+      "204",
+      "Monday, September 21",
+      1
+     ],
+     [
+      "2026-09-28",
+      206,
+      "206",
+      "Monday, September 28"
+     ],
+     [
+      "2026-10-05",
+      207,
+      "207",
+      "Monday, October 5"
+     ],
+     [
+      "2026-10-12",
+      207,
+      "207",
+      "Monday, October 12"
+     ],
+     [
+      "2026-10-19",
+      208,
+      "208",
+      "Monday, October 19",
+      1
+     ],
+     [
+      "2026-10-26",
+      210,
+      "210",
+      "Monday, October 26"
+     ],
+     [
+      "2026-11-02",
+      211,
+      "211",
+      "Monday, November 2"
+     ],
+     [
+      "2026-11-09",
+      212,
+      "212",
+      "Monday, November 9"
+     ],
+     [
+      "2026-11-16",
+      214,
+      "214",
+      "Monday, November 16"
+     ],
+     [
+      "2026-11-23",
+      210,
+      "210",
+      "Monday, November 23"
+     ],
+     [
+      "2026-11-30",
+      212,
+      "212",
+      "Monday, November 30"
+     ],
+     [
+      "2026-12-07",
+      214,
+      "214",
+      "Monday, December 7",
+      1
+     ],
+     [
+      "2026-12-14",
+      216,
+      "216",
+      "Monday, December 14"
+     ]
+    ],
+    "least": 13,
+    "mark": "Record",
+    "goal": {
+     "v": 225,
+     "text": "Goal 225 lb"
+    },
+    "ranges": [
+     {
+      "id": "4w",
+      "title": "4 weeks",
+      "from": "2026-11-16",
+      "words": "Up 6 lb in 4 weeks"
+     },
+     {
+      "id": "3m",
+      "title": "3 months",
+      "from": "2026-09-18",
+      "words": "Up 6 lb in 4 weeks, up 12 lb in 3 months"
+     },
+     {
+      "id": "6m",
+      "title": "6 months",
+      "from": "2026-06-18",
+      "words": "Up 6 lb in 4 weeks, up 18 lb in 6 months"
+     },
+     {
+      "id": "all",
+      "title": "All",
+      "from": "2026-06-08",
+      "words": "Up 6 lb in 4 weeks, up 18 lb since June 8"
+     }
+    ],
+    "range": "6m"
+   },
+   {
+    "kind": "rows",
+    "id": "lift.now",
+    "foot": "A lime dot marks a record, the heaviest weight really lifted.",
+    "rows": [
+     {
+      "id": "lift.last",
+      "title": "Last time",
+      "sub": "Monday, December 14",
+      "value": "185 lb × 5",
+      "tap": {
+       "page": "day:2026-12-14"
+      }
+     },
+     {
+      "id": "lift.record",
+      "title": "Record",
+      "sub": "December 7",
+      "value": "190 lb × 3",
+      "tap": {
+       "page": "records:Bench Press"
+      }
+     },
+     {
+      "id": "lift.goal",
+      "title": "Goal",
+      "sub": "Heaviest so far 190 lb",
+      "value": "225 lb",
+      "tap": {
+       "page": "goals"
+      }
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "lift.block",
+    "head": "Peak block",
+    "rows": [
+     {
+      "id": "lift.start",
+      "title": "Planned at the start",
+      "value": "175 lb"
+     },
+     {
+      "id": "lift.best",
+      "title": "Best since",
+      "sub": "15 lb more",
+      "value": "190 lb"
+     },
+     {
+      "id": "lift.pace",
+      "title": "At this pace",
+      "sub": "around January 12",
+      "value": "220 lb"
+     }
+    ]
+   }
+  ]
+ }
+}

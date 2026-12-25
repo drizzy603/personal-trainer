@@ -1,0 +1,91 @@
+{
+ "ok": true,
+ "page": {
+  "key": "day:2026-12-17",
+  "title": "Thursday, December 17",
+  "card": true,
+  "prev": "day:2026-12-16",
+  "blocks": [
+   {
+    "kind": "log",
+    "id": "session:1766000000001:2026-12-17",
+    "mark": 1,
+    "title": "Legs",
+    "sub": "5 lifts, 11,200 lb, 62 min",
+    "lines": [
+     {
+      "title": "Back Squat",
+      "tag": "Record",
+      "sub": "Best of 4 sets",
+      "value": "275 lb × 5",
+      "sets": [
+       "275 lb × 5, effort 8",
+       "275 lb × 5, effort 8",
+       "275 lb × 5, effort 9",
+       "275 lb × 4, effort 10"
+      ]
+     },
+     {
+      "title": "Romanian Deadlift",
+      "sub": "Best of 2 sets",
+      "value": "155 lb × 8",
+      "sets": [
+       "155 lb × 8, effort 7",
+       "155 lb × 8, effort 8"
+      ]
+     },
+     {
+      "title": "Leg Curl",
+      "sub": "Best of 3 sets, superset",
+      "value": "60 lb × 10",
+      "sets": [
+       "60 lb × 10",
+       "60 lb × 10",
+       "60 lb × 9"
+      ]
+     },
+     {
+      "title": "Leg Extension",
+      "sub": "Best of 2 sets, superset",
+      "value": "60 lb × 10",
+      "sets": [
+       "60 lb × 10",
+       "60 lb × 10"
+      ],
+      "note": "Slow on the way down."
+     },
+     {
+      "title": "Calf Raise",
+      "sub": "Best of 2 sets",
+      "value": "45 lb × 12",
+      "sets": [
+       "45 lb × 12",
+       "45 lb × 12"
+      ]
+     }
+    ],
+    "share": {
+     "share": {
+      "what": "workout",
+      "key": "1766000000001"
+     }
+    },
+    "edit": {
+     "open": "edit:session:1766000000001:2026-12-17"
+    },
+    "move": {
+     "act": "move:session:1766000000001:2026-12-17",
+     "day": "2026-12-17",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:session:1766000000001:2026-12-17",
+     "title": "Delete workout",
+     "ask": "Delete this workout?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ]
+ }
+}

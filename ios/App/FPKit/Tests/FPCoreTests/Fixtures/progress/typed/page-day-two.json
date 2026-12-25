@@ -1,0 +1,75 @@
+{
+ "ok": true,
+ "page": {
+  "key": "day:2026-12-12",
+  "title": "Saturday, December 12",
+  "card": true,
+  "prev": "day:2026-12-10",
+  "next": "day:2026-12-14",
+  "blocks": [
+   {
+    "kind": "log",
+    "id": "run:1765550000001:2026-12-12",
+    "mark": 2,
+    "title": "Long run",
+    "sub": "Apple Health",
+    "facts": [
+     [
+      "11.2 km",
+      "distance"
+     ],
+     [
+      "1:03:40",
+      "time"
+     ],
+     [
+      "5:41 per km",
+      "pace"
+     ],
+     [
+      "148",
+      "heart rate"
+     ]
+    ],
+    "note": "Wind from the sea all the way back.",
+    "edit": {
+     "open": "edit:run:1765550000001:2026-12-12"
+    },
+    "move": {
+     "act": "move:run:1765550000001:2026-12-12",
+     "day": "2026-12-12",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:run:1765550000001:2026-12-12",
+     "title": "Delete run",
+     "ask": "Delete this run?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   },
+   {
+    "kind": "log",
+    "id": "sport:1765560000001:2026-12-12",
+    "mark": 4,
+    "title": "Pickleball",
+    "sub": "90 min, won 3 sets to 1",
+    "edit": {
+     "open": "edit:sport:1765560000001:2026-12-12"
+    },
+    "move": {
+     "act": "move:sport:1765560000001:2026-12-12",
+     "day": "2026-12-12",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:sport:1765560000001:2026-12-12",
+     "title": "Delete activity",
+     "ask": "Delete this activity?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ]
+ }
+}

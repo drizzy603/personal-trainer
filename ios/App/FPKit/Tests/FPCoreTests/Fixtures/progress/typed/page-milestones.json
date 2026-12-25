@@ -1,0 +1,42 @@
+{
+ "ok": true,
+ "page": {
+  "key": "milestones",
+  "title": "Milestones",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "next",
+    "num": "166",
+    "unit": "workouts",
+    "words": "34 to go until 200",
+    "part": 0.83
+   },
+   {
+    "kind": "rows",
+    "id": "earned",
+    "head": "Earned",
+    "rows": [
+     {
+      "id": "m.sessions-100",
+      "title": "100 workouts",
+      "sub": "October 2",
+      "won": true
+     },
+     {
+      "id": "m.beat-25",
+      "title": "25 records beaten",
+      "sub": "August 14",
+      "won": true
+     },
+     {
+      "id": "m.streak-30",
+      "title": "30 days without a miss",
+      "sub": "July 3",
+      "won": true
+     }
+    ]
+   }
+  ]
+ }
+}

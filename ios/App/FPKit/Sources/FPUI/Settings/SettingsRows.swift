@@ -158,7 +158,7 @@ struct SettingsRowWords<Trail: View>: View {
 }
 
 extension View {
-    fileprivate func settingsText(_ size: CGFloat, line: CGFloat, weight: Int, em: CGFloat, _ t: RoomTheme) -> some View {
+    func settingsText(_ size: CGFloat, line: CGFloat, weight: Int, em: CGFloat, _ t: RoomTheme) -> some View {
         let font = t.uiFont(.body, size, weight)
         return self.font(Font(font))
             .tracking(t.tracking(em: em, of: size))
