@@ -175,7 +175,7 @@ const SCREENS = {
     light: ['Week of November 16, a lighter week'], last: ['10110 | 10,110 | This week so far, the biggest yet *', '11 | 11 | This week so far'],
   },
   'old-shapes': {
-    pill: 'Week 9 of 12', order: ['month', 'tiles', 'strength', 'weeks', 'running', 'more'],
+    pill: 'Week 9 of 12', order: ['month', 'tiles', 'strength', 'weeks', 'running', 'more', 'backup'],
     month: [month('2026-12', 'December', 31, { 10: 2, 11: 4, 12: 4, 13: 2, 14: 1, 15: 1 }, '6 active days', '3,000 lb lifted | 8 km run | -'), COMPARE],
     strength: ['Strength | What you could lift once', 'lift:Bench Press | Bench Press | 150 lb × 6 last time | 180 lb | - | - > page:lift:Bench Press',
       'lift:__proto__ | __proto__ | 100 lb × 6 last time | 120 lb | - | - > page:lift:__proto__', 'lift:constructor | constructor | 50 lb × 6 last time | 60 lb | - | - > page:lift:constructor', 'lifts | All lifts | - | 3 > page:lifts'],
