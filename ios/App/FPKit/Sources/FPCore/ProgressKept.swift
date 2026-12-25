@@ -57,6 +57,14 @@ public struct ProgressKept: Equatable, Sendable {
         return id
     }
 
+    /// The month of this day comes on screen, wherever there is one.
+    public mutating func show(_ day: ProgressDay, in blocks: [ProgressBlock]) {
+        for case .month(let b) in blocks {
+            guard let i = b.months.firstIndex(where: { $0.first.year == day.year && $0.first.month == day.month }) else { continue }
+            months[b.id] = i == b.months.count - 1 ? nil : b.months[i].id
+        }
+    }
+
     // MARK: Compare
 
     public var picking: Bool { picks != nil }

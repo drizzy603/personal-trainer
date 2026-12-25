@@ -41,6 +41,17 @@ final class ProgressKeptTests: XCTestCase {
         XCTAssertNil(k.page(try months(now), by: -1), "none before the first")
     }
 
+    /// The month of a day comes on screen (the day's card goes to its neighbour); the newest one is left to the calendar.
+    func testTheMonthOfADayComesOnScreen() throws {
+        var k = ProgressKept()
+        k.show(day("2026-11-28"), in: try main())
+        XCTAssertEqual(k.month(in: try months(try main())), 1)
+        k.show(day("2020-01-01"), in: try main())
+        XCTAssertEqual(k.month(in: try months(try main())), 1, "no such month: it stays")
+        k.show(day("2026-12-01"), in: try main())
+        XCTAssertEqual(k, ProgressKept())
+    }
+
     /// Two days that share a workout or a run. December 12 has a run and an activity, December 6 an activity alone.
     func testPicking() throws {
         let m = try months(main())
