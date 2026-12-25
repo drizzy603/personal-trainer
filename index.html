@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-3"/>
+<meta name="build" content="20261225-4"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17687,7 +17687,8 @@ function _e1rmSeries(){
   _e1rmMemo=out; _e1rmMemoV=v;
   return out;
 }
-// Lifts still being trained whose e1RM peak is 21+ days old.
+// Lifts still being trained that last reached their e1RM peak 21+ days ago. `days` is since the peak was set: done again
+// it is no new one, though a lift that still reaches it does not stand still.
 function _plateauLifts(series){
   var res=[], now=Date.now(); series=series||_e1rmSeries();
   // A new round starts every lift on purpose under the last round's peak: it is judged by its
@@ -17697,11 +17698,10 @@ function _plateauLifts(series){
     var pts=series[name];
     if(inRound) pts=pts.filter(function(p){ return inRound(p.date, p.t); });
     if(pts.length<4) return;
-    var peak=0, peakDate=null;
-    pts.forEach(function(p){ if(p.e1rm>=peak){ peak=p.e1rm; peakDate=p.date; } });
-    var days=Math.floor((now-new Date(peakDate+'T00:00:00'))/86400000);
-    var sinceLast=(now-new Date(pts[pts.length-1].date+'T00:00:00'))/86400000;
-    if(days>=21 && sinceLast<=14) res.push({name:name, days:days, e1rm:peak});
+    var peak=0, set=null, again=null;
+    pts.forEach(function(p){ if(p.e1rm>peak){ peak=p.e1rm; set=p.date; } if(p.e1rm>=peak) again=p.date; });
+    var ago=function(iso){ return (now-new Date(iso+'T00:00:00'))/86400000; };
+    if(ago(again)>=21 && ago(pts[pts.length-1].date)<=14) res.push({name:name, days:Math.floor(ago(set)), e1rm:peak});
   });
   return res;
 }

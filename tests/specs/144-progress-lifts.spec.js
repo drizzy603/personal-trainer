@@ -16,6 +16,8 @@
 // - L9: the goals' best is the record.
 // - L10: one workout is one estimate, its best set, rounded once; the change over a chart is between the figures shown.
 // - L11: the Monday review counts the days trained, or the planned days done where that is more, not the logs.
+// - L12: a lift stands still since the day its best was set (web 20261225-4: it was counted from the last day that best was
+//   done again, so a best of 67 days ago read "No new peak in 39 days").
 // - same: on a year nobody edited every month, week and day counts the records its workouts were filed with.
 // FP144_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP144_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec. What else a change moves on the tab: tools/page-beside.js.
@@ -415,6 +417,32 @@ serial('L11: the Monday review counts days, not logs: the days trained, or the p
     await p.evaluate(() => { startWeeklyReview(); });
     const t = await app.raw('#weekReviewOverlay');
     assert(title.test(t) && t.indexOf(done) > 0, what + ': ' + t);
+  });
+});
+
+// ── L12 ──────────────────────────────────────────────────────────────────────
+// A best done again is no new one: 165 for 6 is set 67 days ago, and done again until 39 days ago.
+serial('L12: a lift stands still since the day its best was set, wherever the days are said', async () => {
+  const said = (p) => p.evaluate(() => {
+    const n = (re, t) => { const m = re.exec(t); return m ? +m[1] : null; }, words = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+    promoteTodayItem('plateau'); const today = document.getElementById('screen').textContent;
+    openLocalWeekReview(); const sheet = document.getElementById('weekReviewOverlay').textContent; closeLocalWeekReview();
+    let asked = ''; const ask = _coachAsk, key = getApiKey; _coachAsk = (m) => { asked = m; }; getApiKey = () => 'sk-ant-test';
+    try { startPlateauFix(); } finally { _coachAsk = ask; getApiKey = key; }
+    return {
+      'the Strength row': n(/No new peak in (\d+) days/, words(renderStrengthTrends())), 'the same row on native Progress': n(/No new best in (\d+) days/, JSON.stringify(_prgStrength())),
+      'the card on Today': n(/Bench Press has stalled for (\d+) days\./, today), 'the coach\u2019s card': n(/has not set a new peak in (\d+) days\./, fallbackCoachCard({ type: 'lift', dayName: 'Push', exercises: getWkData().push }).message),
+      'the week\u2019s review': n(/Bench Press \((\d+) d\)/, sheet), 'the review the Coach is asked for': n(/Bench Press \(no new peak in (\d+) days\)/, _buildWeekReviewMsg()),
+      'the question to the Coach': n(/Bench Press at ~198 lb for (\d+) days/, asked), 'what the Coach is told': n(/Bench Press stuck at ~198 lb for (\d+) days/, buildSystemPrompt()), 'the morning note': n(/stalled: Bench Press (\d+)d/, _cardSignals()),
+    };
+  });
+  for (const [what, logs, days] of [
+    ['its best done again twice', [[-88, 160], [-67, 165], [-53, 165], [-39, 165], [-25, 155], [-11, 155], [-4, 155]], 67],
+    ['its best done once', [[-88, 160], [-67, 160], [-53, 155], [-39, 165], [-25, 155], [-11, 155], [-4, 155]], 39],
+    ['its best done again 18 days ago: it does not stand still', [[-88, 160], [-67, 165], [-53, 165], [-18, 165], [-4, 155]], null],
+  ]) await using(base({ seed: { kt_sessions: newest(logs.map(([n, w]) => push(n, w, 6))) } }), {}, async (app, p) => {
+    const got = await said(p); eq(Object.keys(got).length, 9, 'the places');
+    if (days) eq(got, Object.fromEntries(Object.keys(got).map((k) => [k, days])), what); else eq(Object.values(got).filter((x) => x != null && x !== 0), [], what);
   });
 });
 
