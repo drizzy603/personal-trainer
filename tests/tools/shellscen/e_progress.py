@@ -75,14 +75,16 @@ return { data: o, runs: (lsGet('kt_runs') || []).length };
 OWN_JS = r"""
 return { under: document.documentElement.classList.contains('fp-under'), hollow: !!document.querySelector('#screen>.kt-fp-ph') };
 """
-# The page's own frames from now on: an entry whenever what stands in #screen changes, and one more once a second frame
-# was drawn with it (n 1: what the frame before drew is on its way to the glass).
+# The page's own frames from now on: an entry whenever what stands in #screen changes, one more once that frame is drawn
+# (`through`: a timer's task, which runs after the frame's own layout and paint) and one at the second frame (n 1). A busy
+# page draws its second frame late (25 Dec, a loaded Mac: 371 ms after the first), and its answer does not wait for it.
 FRAMES_JS = r"""
 var all = window.__prgFrames = [], last = '', n = 0;
 var look = function () {
   var now = { tab: currentTab, under: document.documentElement.classList.contains('fp-under'), hollow: !!document.querySelector('#screen>.kt-fp-ph') };
   var key = JSON.stringify(now); n = key === last ? n + 1 : 0; last = key;
   if (n < 2) { now.n = n; now.wall = Date.now(); all.push(now); }
+  if (!n) setTimeout(function () { if (key === last && window.__prgFrames === all) all.push(Object.assign({}, now, { through: true, wall: Date.now() })); }, 0);
   if (window.__prgFrames === all) requestAnimationFrame(look);
 };
 look(); return true;
@@ -287,7 +289,7 @@ def scen_policy(c):
 
 def too_soon(events, frames, tab):
     """The moments the web view had its plain ground (`events`: the root's, frame by frame) with the page not yet drawn as
-    its own `tab`: no second frame of it before that moment (`frames`: the page's). None when the ground never came back."""
+    its own `tab`: no frame of it through before that moment (`frames`: the page's). None when the ground never came back."""
     came, was = [], False
     for e in events:
         if e.get('ground') and not was:
@@ -299,7 +301,7 @@ def too_soon(events, frames, tab):
     for e in came:
         so_far = [f for f in frames if f.get('wall', 9e15) <= e.get('wall', 0)]
         now = so_far[-1] if so_far else {}
-        if e.get('tab') != tab or now.get('tab') != tab or now.get('under') is not False or now.get('hollow') is not False or not now.get('n'):
+        if e.get('tab') != tab or now.get('tab') != tab or now.get('under') is not False or now.get('hollow') is not False or not (now.get('n') or now.get('through')):
             bad.append({'root': {k: e.get(k) for k in ('tab', 'native', 'page', 'ground', 'bar', 'wall')}, 'page then': now})
     return bad
 
@@ -599,7 +601,9 @@ def SELF_TEST(case):
     under = {'tab': 'progress', 'under': True, 'hollow': True, 'n': 1, 'wall': 1000}
     drawn = [{'tab': 'progress', 'under': False, 'hollow': False, 'n': n, 'wall': 1050 + 16 * n} for n in (0, 1)]
     case('%s: the ground back after the page\'s second frame of its own tab is right' % S_BOTH, too_soon(root, [under, *drawn], 'progress') == [], too_soon(root, [under, *drawn], 'progress'))
-    for what, ev, frames in (('before any frame of it', root, [under]), ('after one frame alone', root, [under, drawn[0]]),
+    case('%s: and after its first one, once that is through' % S_BOTH, too_soon(root, [under, drawn[0], dict(drawn[0], through=True, wall=1090)], 'progress') == [])
+    for what, ev, frames in (('before any frame of it', root, [under]), ('after one frame that is not through', root, [under, drawn[0]]),
+                             ('with that frame through later', root, [under, drawn[0], dict(drawn[0], through=True, wall=1101)]),
                              ('with the frame drawn later', root, [under, drawn[0], dict(drawn[1], wall=1101)]),
                              ('while the page still held its stand-in', root, [under, *[dict(x, hollow=True) for x in drawn]]),
                              ('while the page was still see-through', root, [under, *[dict(x, under=True) for x in drawn]]),
