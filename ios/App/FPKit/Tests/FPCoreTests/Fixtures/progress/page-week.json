@@ -1,0 +1,26 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Programme week",
+  "blocks": [
+   {
+    "kind": "stepper",
+    "id": "week",
+    "big": "Week 9",
+    "words": "of 12",
+    "down": {
+     "act": "week",
+     "value": "8",
+     "spoken": "One week back"
+    },
+    "up": {
+     "act": "week",
+     "value": "10",
+     "spoken": "One week on"
+    },
+    "foot": "Moves your programme to another week. Use it after a pause."
+   }
+  ],
+  "key": "week"
+ }
+}

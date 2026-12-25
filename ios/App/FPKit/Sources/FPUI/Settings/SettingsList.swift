@@ -42,8 +42,9 @@ struct SettingsScreen: View {
                     column
                 } else {
                     ScrollView { column }
-                        .modifier(SettingsScroll(list: page == nil, ground: t.color(.bg), gone: $gone,
-                                                 threshold: page == nil ? t.px(44) : 3, bar: page == nil ? bar : 0))
+                        .modifier(TabScroll(first: page == nil, ground: t.color(.bg), gone: $gone,
+                                                 threshold: page == nil ? t.px(44) : 3, bar: page == nil ? bar : 0,
+                                                 rested: { store.rested(page, at: $0) }, movedByHand: { store.movedByHand(page) }))
                         .scrollDismissesKeyboard(.interactively)
                 }
             }
@@ -53,8 +54,12 @@ struct SettingsScreen: View {
         }
         .onChange(of: gone) { _, g in titleGone(g) }
         .onChange(of: store.focus) { _, f in
-            guard let f, holds(f.id) else { return }
-            spoken = f.id
+            guard let f else { return }
+            if f.id == SettingsStore.title {
+                if page == nil { spoken = Self.top }
+            } else if holds(f.id) {
+                spoken = f.id
+            }
         }
         .environment(\.roomTheme, t)
         .dynamicTypeSize(ChatType.range(dynTypeOn: store.model?.dynTypeOn ?? true))
@@ -65,7 +70,7 @@ struct SettingsScreen: View {
         let t = theme
         return VStack(alignment: .leading, spacing: 0) {
             if page == nil, let title = store.model?.title {
-                SettingsLargeTitle(text: title).id(Self.top)
+                SettingsLargeTitle(text: title).accessibilityFocused($spoken, equals: Self.top).id(Self.top)
             } else {
                 Color.clear.frame(height: page == nil ? 0 : t.px(14)).id(Self.top)
             }
@@ -131,16 +136,10 @@ struct SettingsScreen: View {
         }
     }
 
-    /// Where a scroll to this block ends: above it, by the bar's height on the list (whose content starts beside the
-    /// clock, not under the bar). `scrollTo` goes by the frame of the view that carries the id. An alignment guide or an
-    /// offset on that very view does not move it (the block then stopped behind the bar): it stands in one that is moved.
+    /// Where a scroll to this block ends: by the bar's height above it on the list, whose content starts beside the clock,
+    /// not under the bar.
     @ViewBuilder private func anchor(_ id: String?) -> some View {
-        if let id {
-            GeometryReader { _ in Color.clear.frame(width: 1, height: 1).id(id) }
-                .frame(width: 1, height: 1)
-                .offset(y: -((page == nil ? bar : 0) + 12))
-                .accessibilityHidden(true)
-        }
+        if let id { TabAnchor(id: id, over: (page == nil ? bar : 0) + 12) }
     }
 }
 
@@ -246,55 +245,6 @@ struct SettingsBlock: Identifiable, Equatable {
         case (.note(let r), _) where r.centred: return 30
         case (.note, .note): return 8
         case (.note, _): return 9
-        }
-    }
-}
-
-/// A screen's scroll view: whether its first words have gone under the bar, and what its content passes under. The
-/// system's own soft edge is off at the top: under a bar with no ground of its own it draws a pale band with a hard end,
-/// in no colour of the room. The room's ground stands there instead, solid behind the clock and the title and gone 16
-/// points under the bar, once something has scrolled under it; until then the list's large title slides away sharp under
-/// the clock. At the bottom the content fades towards the ground under the glass tab bar.
-private struct SettingsScroll: ViewModifier {
-    let list: Bool
-    let ground: Color
-    @Binding var gone: Bool
-    let threshold: CGFloat
-    /// What of the bar the safe area leaves out (the list's).
-    let bar: CGFloat
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > threshold } action: { _, now in
-                    gone = now
-                }
-                .scrollEdgeEffectHidden(true, for: .top)
-                .overlay {
-                    GeometryReader { geo in
-                        let height = geo.safeAreaInsets.top + bar + 16
-                        let solid = max(0, (height - 32) / height), edge = max(0, (height - 16) / height)
-                        ZStack(alignment: .top) {
-                            if list { ground.frame(height: geo.safeAreaInsets.top) }
-                            LinearGradient(stops: [.init(color: ground, location: solid), .init(color: ground.opacity(0.84), location: edge),
-                                                   .init(color: ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                                .frame(height: height)
-                                .opacity(gone ? 1 : 0)
-                                .animation(.easeInOut(duration: 0.2), value: gone)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .ignoresSafeArea()
-                        LinearGradient(colors: [ground.opacity(0), ground], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 96)
-                            .opacity(0.75)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                            .ignoresSafeArea()
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-        } else {
-            content
         }
     }
 }

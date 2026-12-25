@@ -131,6 +131,16 @@ final class PageLinkTests: XCTestCase {
         }
     }
 
+    /// Progress' keys and ids carry the owner's own words after their first colon (a lift's name): a record, which the
+    /// probe writes out, holds what stands before it.
+    func testARecordOfAProgressIntentHoldsNoneOfTheOwnersWords() async throws {
+        _ = await send(.progressRead(what: "page", key: "lift:Bench Press"))
+        XCTAssertEqual(link.records.last?.key, "lift")
+        XCTAssertEqual(PageLink.key(.progressOpen(id: "edit:session:17:2026-12-17", args: nil)), "edit")
+        XCTAssertEqual(PageLink.key(.progressAct(id: "week", value: "3")), "week")
+        XCTAssertEqual(PageLink.key(.settingsAct(id: "theme:x", value: nil)), "theme:x", "no other intent's changes")
+    }
+
     func testAnswersAreClassifiedAsTheBreakerCountsThem() async throws {
         let refused = await send(.coachRetry)
         XCTAssertEqual(refused, .answered(.refused("stale")), "the page's own refusal is an answer")

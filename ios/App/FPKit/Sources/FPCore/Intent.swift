@@ -101,6 +101,17 @@ public enum Intent: Equatable, Sendable {
     case settingsSetKey(secret: String)
     /// The text of the file the owner picked to import: a whole backup. Printed as `•••`.
     case settingsRestore(text: String)
+    /// The native Progress tab's model now (answers {ok, json}; build 66).
+    case progressSnapshot
+    /// One thing the model leaves out (`what`): `page`, what stands behind a row or a day, by its key ("lift:Bench Press",
+    /// "day:2026-12-17"; answers {ok, page}), or `picture`, the one `progressShare` asked for (answers {ok, png, name}).
+    case progressRead(what: String, key: String)
+    /// What a control does, by `settingsAct`'s rule: `value` is the wanted value, none for an action (a delete).
+    case progressAct(id: String, value: String?)
+    /// Open the page's own screen for this (an editor, `edit:run:<id>:<day>`; Compare's result), with what it opens on.
+    case progressOpen(id: String, args: [String: String]?)
+    /// Draw this picture (`what`: month or workout); the model says when `progressRead` can fetch it.
+    case progressShare(what: String, key: String)
 
     /// The name `FPScreens.call` receives.
     public var name: String {
@@ -142,6 +153,11 @@ public enum Intent: Equatable, Sendable {
         case .settingsPage: return "settings.page"
         case .settingsSetKey: return "settings.setKey"
         case .settingsRestore: return "settings.restore"
+        case .progressSnapshot: return "progress.snapshot"
+        case .progressRead: return "progress.read"
+        case .progressAct: return "progress.act"
+        case .progressOpen: return "progress.open"
+        case .progressShare: return "progress.share"
         }
     }
 
@@ -151,7 +167,7 @@ public enum Intent: Equatable, Sendable {
         case .ping, .coachSnapshot, .coachStop, .coachRetry, .coachBack, .coachCancelIntake,
              .coachRestorePrevious, .coachRegenerate, .coachOpenSettings, .coachClearImage,
              .coachHomeSnapshot, .coachHomeOpenChat, .coachHomeDisconnect, .coachHomeClearChat, .coachHomeStartIntake,
-             .coachHomeOpenStarter, .settingsSnapshot:
+             .coachHomeOpenStarter, .settingsSnapshot, .progressSnapshot:
             return [:]
         case .shellCovered(let on): return ["on": .bool(on)]
         case .coachSend(let text, let image, let usePending, let nonce):
@@ -178,13 +194,18 @@ public enum Intent: Equatable, Sendable {
             return a
         case .tabsBar(let bar): return ["h": .number(Double(bar.h)), "safe": .number(Double(bar.safe)), "rev": .number(Double(bar.rev))]
         case .coachHomeSetKey(let secret), .settingsSetKey(let secret): return ["secret": .string(secret)]
-        case .settingsAct(let id, let value):
+        case .settingsAct(let id, let value), .progressAct(let id, let value):
             var a: [String: JSONValue] = ["id": .string(id)]
             if let value { a["value"] = .string(value) }
             return a
         case .settingsOpen(let id): return ["id": .string(id)]
         case .settingsPage(let path): return ["path": .array(path.map(JSONValue.string))]
         case .settingsRestore(let text): return ["text": .string(text)]
+        case .progressRead(let what, let key), .progressShare(let what, let key): return ["what": .string(what), "key": .string(key)]
+        case .progressOpen(let id, let args):
+            var a: [String: JSONValue] = ["id": .string(id)]
+            if let args { a["args"] = .object(args.mapValues(JSONValue.string)) }
+            return a
         }
     }
 
@@ -200,12 +221,12 @@ public enum Intent: Equatable, Sendable {
     public var timeout: TimeInterval { IntentSignature.named(name)?.timeout ?? 2 }
 
     /// The native piece it belongs to, for the breaker (contract 4.4): the name's part before the first `.` when it is a
-    /// binary piece (`coach.*`, `coachHome.*`, `settings.*`, `tabs.*`); nil for the shell's own (ping, shell.covered, confirm,
+    /// piece (`coach.*`, `coachHome.*`, `progress.*`, `settings.*`, `tabs.*`); nil for the shell's own (ping, shell.covered, confirm,
     /// toast.undo, screens.off), which count against every live piece.
     public var screen: String? {
         guard let dot = name.firstIndex(of: ".") else { return nil }
         let head = String(name[..<dot])
-        return ShellContract.binaryScreens.contains(head) ? head : nil
+        return ShellPieces.all.contains(head) ? head : nil
     }
 
     /// A fresh nonce for a send.
@@ -248,6 +269,11 @@ public enum Intent: Equatable, Sendable {
             guard let v = a[k] else { throw ParseError.missing(k) }
             guard let l = v.array, case let s = l.compactMap(\.string), s.count == l.count else { throw ParseError.wrongType(k) }
             return s
+        }
+        func optionalTexts(_ k: String) throws -> [String: String]? {
+            guard let v = a[k], !v.isNull else { return nil }
+            guard let o = v.object, case let t = o.compactMapValues(\.string), t.count == o.count else { throw ParseError.wrongType(k) }
+            return t
         }
         switch name {
         case "ping": self = .ping
@@ -293,6 +319,11 @@ public enum Intent: Equatable, Sendable {
         case "settings.page": self = .settingsPage(path: try strings("path"))
         case "settings.setKey": self = .settingsSetKey(secret: try str("secret"))
         case "settings.restore": self = .settingsRestore(text: try str("text"))
+        case "progress.snapshot": self = .progressSnapshot
+        case "progress.read": self = .progressRead(what: try str("what"), key: try str("key"))
+        case "progress.act": self = .progressAct(id: try str("id"), value: try optionalStr("value"))
+        case "progress.open": self = .progressOpen(id: try str("id"), args: try optionalTexts("args"))
+        case "progress.share": self = .progressShare(what: try str("what"), key: try str("key"))
         default: throw ParseError.unknownName(name)
         }
     }
@@ -338,7 +369,7 @@ public struct IntentSignature: Equatable, Sendable {
     public enum ArgType: String, Equatable, Sendable {
         case string, bool, int, image
         case strings = "[string]"
-        /// An object whose values are strings (build 63: coachFetch's headers).
+        /// An object whose values are strings (coachFetch's headers, what progress.open opens on).
         case stringMap = "{string}"
     }
 
@@ -420,6 +451,11 @@ public struct IntentSignature: Equatable, Sendable {
         .init("settings.page", ["path": "[string]"]),
         .init("settings.setKey", ["secret": "string"]),
         .init("settings.restore", ["text": "string"], timeout: 15),
+        .init("progress.snapshot", timeout: 5),
+        .init("progress.read", ["what": "string", "key": "string"], timeout: 5),
+        .init("progress.act", ["id": "string", "value": "string?"]),
+        .init("progress.open", ["id": "string", "args": "{string}?"]),
+        .init("progress.share", ["what": "string", "key": "string"]),
     ]
 
     public static func named(_ name: String) -> IntentSignature? { all.first { $0.name == name } }

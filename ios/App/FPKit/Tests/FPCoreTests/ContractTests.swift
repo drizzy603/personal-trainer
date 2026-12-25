@@ -5,7 +5,8 @@ import FPCore
 final class ContractTests: XCTestCase {
     private let shell60 = ShellContract(shell: "60", screens: ["coach"])
     private let shell61 = ShellContract(shell: "61", screens: NegotiationTable.build61)
-    private let shell65 = ShellContract(shell: "65")
+    private let shell65 = ShellContract(shell: "65", screens: NegotiationTable.build65)
+    private let shell66 = ShellContract(shell: "66")
     private let t0 = Date(timeIntervalSince1970: 1_791_500_000)
 
     func testBuild60SpeaksContractV1WithTheCoach() {
@@ -35,8 +36,7 @@ final class ContractTests: XCTestCase {
     /// Build 65's pieces, and its flag: `settings: {kinds}` exactly when `settings` is among the screens. The harness's
     /// tabs65 and tabs65web, and spec 122, hold the same strings.
     func testBuild65FlagsNameTheRowKindsWithThePiece() {
-        XCTAssertEqual(ShellContract.binaryScreens, ["coach", "coachHome", "settings", "tabs"])
-        XCTAssertEqual(shell65.screens, ShellContract.binaryScreens)
+        XCTAssertEqual(shell65.screens, ["coach", "coachHome", "settings", "tabs"])
         XCTAssertEqual(shell65.v, 1, "an addition within v1")
         let bar = TabsFlag(selected: "log", h: 83, safe: 34)
         XCTAssertEqual(ShellFlag(contract: shell65, screens: ["coach", "coachHome", "settings", "tabs"], tabs: bar, features: ["stream"]).script,
@@ -48,6 +48,25 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(reply.json, ["v": 1, "screens": ["coach", "coachHome", "settings", "tabs"], "up": ["coachHome", "settings"]])
         XCTAssertEqual(HelloReply(v: 1, screens: ["coach", "coachHome", "tabs"]).takingOver(["coachHome", "settings"]).up, ["coachHome"],
                        "a page that does not name settings does not take it over")
+    }
+
+    /// Build 66's pieces, and its flag: `progress: {kinds}`, the block kinds this binary draws, exactly when `progress` is
+    /// among the screens. The harness's tabs66 and tabs66web hold the same strings.
+    func testBuild66FlagsNameTheBlockKindsWithThePiece() {
+        XCTAssertEqual(ShellContract.binaryScreens, ["coach", "coachHome", "progress", "settings", "tabs"])
+        XCTAssertEqual(shell66.screens, ShellContract.binaryScreens)
+        XCTAssertEqual(shell66.v, 1, "an addition within v1")
+        XCTAssertEqual(ProgressModel.kinds, ["bars", "big", "curve", "empty", "log", "month", "note", "rows", "stepper", "tiles"])
+        let bar = TabsFlag(selected: "log", h: 83, safe: 34)
+        XCTAssertEqual(ShellFlag(contract: shell66, screens: ["coach", "coachHome", "progress", "settings", "tabs"], tabs: bar, features: ["stream"]).script,
+                       #"window.__FP_SHELL = {"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["bars","big","curve","empty","log","month","note","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1};"#)
+        XCTAssertEqual(ShellFlag(contract: shell66, screens: ["coach", "coachHome", "settings", "tabs"], tabs: bar, features: ["stream"]).script,
+                       #"window.__FP_SHELL = {"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1};"#)
+        // the page's names in a hello, and a reload that finds both tabs still up
+        let reply = HelloReply(v: 1, screens: ["coach", "coachHome", "progress", "settings", "tabs"]).takingOver(["coachHome", "progress", "settings"])
+        XCTAssertEqual(reply.up, ["coachHome", "progress", "settings"])
+        XCTAssertEqual(HelloReply(v: 1, screens: ["coach", "coachHome", "settings", "tabs"]).takingOver(["coachHome", "progress", "settings"]).up,
+                       ["coachHome", "settings"], "a page from before native Progress does not take it over")
     }
 
     /// hello's `tabs` (contract 3.2): only when set, and the takeover keeps it.
@@ -402,6 +421,31 @@ final class ContractTests: XCTestCase {
         }
         let trip = try XCTUnwrap(book.trip(screen: "settings", pageBuild: "P1", reason: .failures, detail: "3 in a row", at: t0))
         XCTAssertEqual(gate().off, ["settings": .breaker(trip)])
+    }
+
+    /// Progress in the gate (build 66), as Settings is: its own reasons first, `needs ["tabs"]` with the bar, and neither of
+    /// the two tabs takes the other along.
+    func testTheGateTurnsProgressOffForItsOwnReasonsAndForTheBars() throws {
+        let all = ShellContract.binaryScreens
+        var book = BreakerBook()
+        func gate(_ os: Int = 27, policy: Policy = .defaults, tabsRoot: Bool = true) -> (on: [String], off: [String: ScreenGate.Off]) {
+            ScreenGate.evaluate(binary: all, deviceOff: [], policy: policy, book: book, shellBuild: "66", pageBuild: "P1", tabsRoot: tabsRoot, os: os)
+        }
+        XCTAssertEqual(gate().on, all)
+        XCTAssertEqual(gate(policy: Policy(screens: ["progress": .off])).off, ["progress": .policy], "nothing goes with it")
+        XCTAssertEqual(gate(policy: Policy(screens: ["settings": .off])).off, ["settings": .policy], "nor it with Settings")
+        for off in [gate(policy: Policy(screens: ["tabs": .off])), gate(18), gate(tabsRoot: false)] {
+            XCTAssertEqual(off.off["progress"], .needs(["tabs"]))
+        }
+        XCTAssertNil(gate(policy: Policy(screens: ["coach": .off])).off["progress"], "the Coach off leaves it on")
+        for piece in [CrashMarker.Piece.screen("progress"), .model("progress")] {
+            let pair = try XCTUnwrap(book.recordStaleMarkers([CrashMarker(piece: piece, pageBuild: "P1", shellBuild: "66")], at: t0).first)
+            XCTAssertEqual(gate().off, ["progress": .crashMarker(pair)])
+            XCTAssertTrue(book.turnBackOn(screen: "progress"))
+            XCTAssertEqual(gate().on, all)
+        }
+        let trip = try XCTUnwrap(book.trip(screen: "progress", pageBuild: "P1", reason: .failures, detail: "3 in a row", at: t0))
+        XCTAssertEqual(gate().off, ["progress": .breaker(trip)])
     }
 
     func testStoreGate() {

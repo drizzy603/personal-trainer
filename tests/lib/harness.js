@@ -46,6 +46,9 @@
 // draws, shell '65') and tabs65web (the same binary with settings off by the policy file). SHELL_METHODS['65'] is 63's:
 // the piece added intents, no message. is61 and is63 are true for both, so their checks at close() hold there too.
 //
+// Build 66 (native Progress): two more, tabs66 (tabs65 with the piece progress and the block kinds its binary draws,
+// shell '66') and tabs66web (the same binary with progress off by the policy file). No message was added.
+//
 // Usage in a spec:
 //   const { boot, assert, run } = require('../lib/harness');
 //   run('my suite', async () => {
@@ -138,7 +141,7 @@ function startServer(html) {
 //                    'classic' or false: none, whatever STORE says. Default: process.env.STORE.
 // opts.storeCheck  — false skips the drift check at close (a spec that leaves a difference on purpose)
 // opts.shell       — the shell contract: 'none', 'inert', 'coach', 'inert61', 'coach61', 'tabs', 'tabsWeb', 'coach63',
-//                    'tabs63', 'off63', 'tabs65', 'tabs65web' or a flag object (SHELLS, shellFlag below). Default for a native boot:
+//                    'tabs63', 'off63', 'tabs65', 'tabs65web', 'tabs66', 'tabs66web' or a flag object (SHELLS, shellFlag below). Default for a native boot:
 //                    FP_SHELL_INERT=1 'inert61', FP_SHELL_INERT=60 'inert', else 'none'. Combines with opts.store.
 // opts.shellMethods — the TrovoShell methods the mock registers (default SHELL_METHODS['63'] for a flag that lists
 //                    features or names a shell of 63 or later, SHELL_METHODS['61'] for one whose binary names tabs,
@@ -212,7 +215,7 @@ async function boot(opts = {}) {
   }, { seed, native: !!opts.native, watchPending: opts.watchPending || [] });
   if (opts.init) await page.addInitScript(opts.init);
   if (shell) {
-    const methods = opts.shellMethods || SHELL_METHODS[is65(shell) ? '65' : is63(shell) ? '63' : is61(shell) ? '61' : '60'];
+    const methods = opts.shellMethods || SHELL_METHODS[is66(shell) ? '66' : is65(shell) ? '65' : is63(shell) ? '63' : is61(shell) ? '61' : '60'];
     await page.addInitScript(shellMock, { flag: shell, methods, rules: MOCK_RULES.toString(), args: messageArgs(), timeouts: intentTimeouts() });
   }
   if (opts.clock) await page.clock.install(opts.clock.time !== undefined ? { time: opts.clock.time } : {});
@@ -281,7 +284,10 @@ function run(name, fn) {
 //   'tabs65'   build 65, tab root, everything on: tabs63 and the native Settings (its flag's settings.kinds names the
 //              row kinds the binary draws);
 //   'tabs65web' build 65's binary with native Settings off (the policy file): tabs63's screens under shell '65';
-//   or a flag object {v, min, shell, screens, binary?, tabs?, features?, settings?}.
+//   'tabs66'   build 66, tab root, everything on: tabs65 and the native Progress (its flag's progress.kinds names the
+//              block kinds the binary draws);
+//   'tabs66web' build 66's binary with native Progress off (the policy file): tabs65's screens under shell '66';
+//   or a flag object {v, min, shell, screens, binary?, tabs?, features?, settings?, progress?}.
 // The four 61 flags are JSON.parse of contract 2.1's canonical strings, kept verbatim (FPCore's ContractTests hold
 // the same strings). FP_SHELL_INERT=1 (tests/run.sh passes it) runs every native boot that names no shell as
 // 'inert61', FP_SHELL_INERT=60 as build 60's 'inert'.
@@ -310,6 +316,12 @@ const CANONICAL_65 = {
   tabs65: '{"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
   tabs65web: '{"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
 };
+// Build 66's flags (native Progress): `progress` names the block kinds the binary draws exactly when the piece is among
+// the screens.
+const CANONICAL_66 = {
+  tabs66: '{"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["bars","big","curve","empty","log","month","note","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+  tabs66web: '{"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+};
 const SHELLS = {
   none: null,
   inert: { v: 1, min: 1, shell: '60', screens: [], binary: ['coach'] },
@@ -323,9 +335,11 @@ const SHELLS = {
   off63: JSON.parse(CANONICAL_63.off63),
   tabs65: JSON.parse(CANONICAL_65.tabs65),
   tabs65web: JSON.parse(CANONICAL_65.tabs65web),
+  tabs66: JSON.parse(CANONICAL_66.tabs66),
+  tabs66web: JSON.parse(CANONICAL_66.tabs66web),
 };
 // The TrovoShell methods each binary registers (CapApp/TrovoShellPlugin.swift pluginMethods; contract 3.1). v1 grows
-// by additions: the first 11 of 61's are 60's, the first 14 of 63's are 61's (62, 64 and 65 added none).
+// by additions: the first 11 of 61's are 60's, the first 14 of 63's are 61's (62, 64, 65 and 66 added none).
 const SHELL_METHODS = {
   '60': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility'],
   '61': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility',
@@ -334,12 +348,15 @@ const SHELL_METHODS = {
     'selectTab', 'sheets', 'setSwitch', 'coachFetch', 'coachCancel', 'coachLive'],
 };
 SHELL_METHODS['65'] = SHELL_METHODS['63'].slice();
+SHELL_METHODS['66'] = SHELL_METHODS['63'].slice();
 // A build 61 flag: its binary names tabs.
 function is61(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('tabs') >= 0); }
 // A build 63 binary's flag: it lists features (['stream'], or none on), or its shell is 63 or later (the stream off).
 function is63(flag) { return !!(flag && (Array.isArray(flag.features) || Number(flag.shell) >= 63)); }
 // A build 65 binary's flag: its binary names settings (on or off).
 function is65(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('settings') >= 0); }
+// A build 66 binary's flag: its binary names progress (on or off).
+function is66(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('progress') >= 0); }
 // intents.json's page-to-shell messages and their args, which the mock checks every call's options against.
 const INTENTS_JSON = path.join(ROOT, 'ios', 'App', 'FPKit', 'Tests', 'FPCoreTests', 'intents.json');
 let _messageArgs = null;
@@ -407,19 +424,20 @@ function BASE_PAGE() {
 // The shell's rules, written once (contract 2.2, 3.2, 3.4, 8.1, 10.3): a self-contained function with no page or Node
 // globals. The page's mock runs it (shellMock evaluates its source) and Node gets it from the exports, so a shared
 // table (Fixtures/shell/negotiation.json, plan task P13) can drive the very rules the page specs boot under.
-// MOCK_RULES() returns {TAB_IDS, depend, hello, barH, covers, funnel, fallBack}.
+// MOCK_RULES() returns {TAB_IDS, OVER_PAGE, depend, hello, barH, covers, funnel, fallBack}.
 function MOCK_RULES() {
   var TAB_IDS = ['log', 'progress', 'coach', 'settings'];
+  var OVER_PAGE = ['progress', 'settings'];   // the tabs a native screen can take over the page (FPCore ShellTabs.overPage)
   var has = function (l, x) { return Array.isArray(l) && l.indexOf(x) >= 0; };
   // The dependency rule: which of `base` stay on under the root (live: a tab root that has not fallen back). tabs iff
-  // a live tab root; coachHome iff tabs and coach; coach under a live tab root iff coachHome, else alone; settings
-  // (build 65) iff tabs, and nothing needs it. Other names (a spec's own screens) pass through.
+  // a live tab root; coachHome iff tabs and coach; coach under a live tab root iff coachHome, else alone; a
+  // tab over the page (settings, build 65; progress, build 66) iff tabs, and nothing needs one. Other names (a spec's own screens) pass through.
   function depend(base, live) {
     base = Array.isArray(base) ? base : [];
     var on = { tabs: has(base, 'tabs') && !!live };
     on.coachHome = has(base, 'coachHome') && on.tabs && has(base, 'coach');
     on.coach = live ? has(base, 'coach') && on.coachHome : has(base, 'coach');
-    on.settings = has(base, 'settings') && on.tabs;
+    OVER_PAGE.forEach(function (t) { on[t] = has(base, t) && on.tabs; });
     return base.filter(function (p) { return Object.prototype.hasOwnProperty.call(on, p) ? on[p] : true; });
   }
   // hello: flag (this document's), req (the page's {v, page, screens}), o {live, off}: whether the scene's root is a
@@ -462,15 +480,15 @@ function MOCK_RULES() {
     if (s.sheetsOpen && (s.selected !== 'coach' || s.coach === 'web')) return 0;
     return s.h;
   }
-  // Whether a native screen covers the page with `tab` selected: a Coach tab that is not WEB, or (build 65) a NATIVE
-  // Settings with no page sheet open over it (a visit: the page is what shows). s {coach, settings, sheetsOpen}.
+  // Whether a native screen covers the page with `tab` selected: a Coach tab that is not WEB, or a NATIVE tab over the
+  // page with no page sheet open over it (a visit: the page is what shows). s {coach, settings, progress, sheetsOpen}.
   function covers(s, tab) {
-    return tab === 'coach' ? s.coach !== 'web' : tab === 'settings' && s.settings === 'native' && !s.sheetsOpen;
+    return tab === 'coach' ? s.coach !== 'web' : OVER_PAGE.indexOf(tab) >= 0 && s[tab] === 'native' && !s.sheetsOpen;
   }
   // The funnel (8.1) for a selection of `tab` from `source` ('tap', 'page', 'deepLink', 'stray') on s {selected, seq,
-  // coach, settings, sheetsOpen}: whether it moves, the seq after, and the messages to the page in order (shell.covered
+  // coach, settings, progress, sheetsOpen}: whether it moves, the seq after, and the messages to the page in order (shell.covered
   // on before a native screen covers the page, off after the last one went, nothing between two that both cover it, the
-  // Coach tab and Settings; tabs.select for tap, deepLink and stray).
+  // Coach tab and the tabs over the page; tabs.select for tap, deepLink and stray).
   // A re-tap takes the next seq and sends again:true; a page or deepLink selection of the selected tab does nothing.
   function funnel(s, tab, source) {
     if (tab === s.selected) {
@@ -483,7 +501,7 @@ function MOCK_RULES() {
     return { moved: true, seq: seq, msgs: msgs };
   }
   // The fallback's messages (10.3), in order: screens.off for a live chat (with the composer's draft) and a live Coach
-  // tab, then a live native Settings (each why 'needs'), then screens.off tabs with the fallback's why unless the page asked (dismiss tabs), then
+  // tab, then each live tab over the page (each why 'needs'), then screens.off tabs with the fallback's why unless the page asked (dismiss tabs), then
   // shell.covered off when it was on. s {why, live: [pieces live under the tab root], pageAsked, covered, draft,
   // linked}: a document that has not said hello (linked false) hears none of them, only the rule changes (FPCore's
   // LinkState.fallBack; its hello's reply tells it, negotiated on the classic rule).
@@ -494,12 +512,12 @@ function MOCK_RULES() {
       out.push(['screens.off', typeof s.draft === 'string' && s.draft ? { screen: 'coach', why: 'needs', draft: s.draft } : { screen: 'coach', why: 'needs' }]);
     }
     if (has(s.live, 'coachHome')) out.push(['screens.off', { screen: 'coachHome', why: 'needs' }]);
-    if (has(s.live, 'settings')) out.push(['screens.off', { screen: 'settings', why: 'needs' }]);
+    OVER_PAGE.forEach(function (t) { if (has(s.live, t)) out.push(['screens.off', { screen: t, why: 'needs' }]); });
     if (!s.pageAsked) out.push(['screens.off', { screen: 'tabs', why: s.why }]);
     if (s.covered) out.push(['shell.covered', { on: false }]);
     return out;
   }
-  return { TAB_IDS: TAB_IDS, depend: depend, hello: hello, barH: barH, covers: covers, funnel: funnel, fallBack: fallBack };
+  return { TAB_IDS: TAB_IDS, OVER_PAGE: OVER_PAGE, depend: depend, hello: hello, barH: barH, covers: covers, funnel: funnel, fallBack: fallBack };
 }
 
 // Runs in the page before its scripts: the flag the shell injects at document start, and TrovoShell with the
@@ -509,9 +527,10 @@ function MOCK_RULES() {
 // up only from window.__fpShellUp, no scene. Build 61 flags model the shell (contract 2-4, 8, 10.3, 15.3):
 // - The scene outlives the document (sessionStorage __fpShellMock; a new browser is a new scene): root ('tabs' iff
 //   the scene's first flag has tabs), fellBack ({why, at} or null), selected, seq, rev, bar {h, safe} (the flag's
-//   prediction until a measurement), coach ('waiting' | 'native' | 'web', per scene), settings (build 65: 'web' until a
-//   present is accepted, then 'native' until a dismiss, an off or a hello that leaves it out; there is no waiting and no
-//   net), pushed (the chat), home (the last coachHome model), settingsModel (the last settings model), switches {tabs}, declined {piece: page build}, strays, policy {at, result}. A document
+//   prediction until a measurement), coach ('waiting' | 'native' | 'web', per scene), settings and progress (builds 65
+//   and 66: 'web' until a present is accepted, then 'native' until a dismiss, an off or a hello that leaves it out; there
+//   is no waiting and no net), pushed (the chat), home (the last coachHome model), settingsModel and progressModel (the
+//   last ones), switches {tabs}, declined {piece: page build}, strays, policy {at, result}. A document
 //   start in a fallen-back scene deletes window.__FP_SHELL.tabs before the page runs.
 // - Per document: sheetsOpen (closed at every document start), the negotiated set, covered.
 // - Shell-to-page messages go through one FIFO queue, one at a time, never resent (PageLink), each recorded in
@@ -606,8 +625,8 @@ function shellMock(arg) {
       const t = flag.tabs && typeof flag.tabs === 'object' ? flag.tabs : null;
       const b = t && t.bar && typeof t.bar === 'object' ? t.bar : {};
       scene = { root: t ? 'tabs' : 'classic', fellBack: null, selected: (t && t.selected) || 'log', seq: 0, rev: 0,
-        bar: { h: (b.h | 0) || 0, safe: (b.safe | 0) || 0 }, coach: t ? 'waiting' : 'web', settings: 'web', pushed: false,
-        home: null, settingsModel: null,
+        bar: { h: (b.h | 0) || 0, safe: (b.safe | 0) || 0 }, coach: t ? 'waiting' : 'web', settings: 'web', progress: 'web', pushed: false,
+        home: null, settingsModel: null, progressModel: null,
         switches: { tabs: true }, declined: {}, strays: 0, policy: { at: null, result: null }, docs: 0, said: 0 };
     }
     scene.docs++;
@@ -615,7 +634,7 @@ function shellMock(arg) {
     save();
   }
   const live = () => !!(scene && scene.root === 'tabs' && !scene.fellBack);
-  const doc = { sheetsOpen: false, negotiated: null, off: [], covered: false, homeModel: false, settingsModel: false, declared: false,
+  const doc = { sheetsOpen: false, negotiated: null, off: [], covered: false, homeModel: false, settingsModel: false, progressModel: false, declared: false,
     page: null, helloAt: null };
   const shownBar = () => ({ h: R.barH({ fellBack: scene.fellBack, selected: scene.selected, coach: scene.coach,
     sheetsOpen: doc.sheetsOpen, h: scene.bar.h }), safe: scene.bar.safe, rev: scene.rev });
@@ -653,12 +672,14 @@ function shellMock(arg) {
   }));
 
   // ---- the funnel and the fallback (61) ----
-  const coversNow = () => R.covers({ coach: scene.coach, settings: scene.settings, sheetsOpen: doc.sheetsOpen }, scene.selected);
-  // Settings (65): shell.covered after its slot turned native or web, or a visit began or ended, only when it changed.
+  const over = (s) => R.OVER_PAGE.indexOf(s) >= 0;
+  const overWeb = () => R.OVER_PAGE.forEach((s) => { scene[s] = 'web'; });
+  const slots = () => ({ coach: scene.coach, settings: scene.settings, progress: scene.progress, sheetsOpen: doc.sheetsOpen });
+  const coversNow = () => R.covers(slots(), scene.selected);
+  // A tab over the page (65, 66): shell.covered after its slot turned native or web, or a visit began or ended, only when it changed.
   const syncCovered = () => { const on = coversNow(); if (on !== doc.covered) sendAll([['shell.covered', { on }]]); };
   function runFunnel(tab, source) {
-    const f = R.funnel({ selected: scene.selected, seq: scene.seq, coach: scene.coach, settings: scene.settings,
-      sheetsOpen: doc.sheetsOpen }, tab, source);
+    const f = R.funnel(Object.assign({ selected: scene.selected, seq: scene.seq }, slots()), tab, source);
     if (f.moved) scene.selected = tab;
     scene.seq = f.seq;
     if (source === 'stray') scene.strays++;
@@ -669,12 +690,12 @@ function shellMock(arg) {
   }
   function fallBackNow(why, o) {
     o = o || {};
-    const livePieces = (doc.negotiated || []).filter((p) => (p === 'coach' || p === 'coachHome' || p === 'settings') && doc.off.indexOf(p) < 0);
+    const livePieces = (doc.negotiated || []).filter((p) => (p === 'coach' || p === 'coachHome' || over(p)) && doc.off.indexOf(p) < 0);
     const msgs = R.fallBack({ why, live: livePieces, pageAsked: !!o.pageAsked, covered: doc.covered,
       draft: window.__fpShell.composer, linked: doc.negotiated !== null });
     scene.fellBack = { why, at: Date.now() };
-    scene.coach = 'web'; scene.settings = 'web'; scene.pushed = false;
-    (doc.negotiated || []).forEach((p) => { if (p === 'tabs' || p === 'coach' || p === 'coachHome' || p === 'settings') doc.off.push(p); });
+    scene.coach = 'web'; overWeb(); scene.pushed = false;
+    (doc.negotiated || []).forEach((p) => { if (p === 'tabs' || p === 'coach' || p === 'coachHome' || over(p)) doc.off.push(p); });
     save();
     return sendAll(msgs);
   }
@@ -706,7 +727,7 @@ function shellMock(arg) {
     if (!doc.said) { doc.said = true; scene.said = (scene.said | 0) + 1; }   // this document said hello: counted once
     doc.page = (a && a.page) || null;
     r.declined.forEach((p) => { scene.declined[p] = doc.page; });
-    if (r.fellBack) { scene.fellBack = { why: r.fellBack, at: Date.now() }; scene.coach = 'web'; scene.settings = 'web'; scene.pushed = false; }
+    if (r.fellBack) { scene.fellBack = { why: r.fellBack, at: Date.now() }; scene.coach = 'web'; overWeb(); scene.pushed = false; }
     doc.negotiated = r.screens.slice();
     const reply = r.why ? { v: 0, screens: [], why: r.why } : { v: r.v, screens: r.screens.slice() };
     const has = (s) => reply.screens.indexOf(s) >= 0;
@@ -716,7 +737,7 @@ function shellMock(arg) {
       up = [];
       if (live() && scene.coach === 'native' && has('coachHome')) up.push('coachHome');
       if (scene.pushed && has('coach')) up.push('coach');
-      if (live() && scene.settings === 'native' && has('settings')) up.push('settings');
+      R.OVER_PAGE.forEach((s) => { if (live() && scene[s] === 'native' && has(s)) up.push(s); });
     }
     if (up.length) reply.up = up;
     if (has('tabs')) reply.tabs = { selected: scene.selected, seq: scene.seq, bar: shownBar() };
@@ -728,7 +749,7 @@ function shellMock(arg) {
     // the Coach tab (1.4): WEB at once on a reply without coachHome; a screen up that the reply leaves out goes down
     if (live() && !has('coachHome')) scene.coach = 'web';
     if (scene.pushed && !has('coach')) scene.pushed = false;
-    if (!has('settings')) scene.settings = 'web';
+    R.OVER_PAGE.forEach((s) => { if (!has(s)) scene[s] = 'web'; });
     save();
     return reply;
   }
@@ -741,7 +762,7 @@ function shellMock(arg) {
       msgs.push(['shell.covered', { on: coversNow() }]);
       if (up.indexOf('coachHome') >= 0) msgs.push(['coachHome.snapshot', {}]);
       if (up.indexOf('coach') >= 0) msgs.push(['coach.snapshot', {}]);
-      if (up.indexOf('settings') >= 0) msgs.push(['settings.snapshot', {}]);
+      R.OVER_PAGE.forEach((s) => { if (up.indexOf(s) >= 0) msgs.push([s + '.snapshot', {}]); });
       if (scene.coach === 'waiting' && reply.screens.indexOf('coachHome') >= 0 && up.indexOf('coachHome') < 0) {
         setTimeout(() => {
           if (!live() || scene.coach !== 'waiting' || doc.declared) return;
@@ -784,7 +805,7 @@ function shellMock(arg) {
     // Each piece's own reason first; a piece whose own checks pass is off only for another, with what it needs, as
     // FPCore's Pieces.resolve has it (negotiation.json's resolve rows): tabs needs the root under any root that is not
     // a live tab root (a classic one, or a tab root that fell back); coachHome needs tabs on and coach's own checks
-    // passing, naming each it lacks; coach under a live tab root needs coachHome on; settings needs tabs on.
+    // passing, naming each it lacks; coach under a live tab root needs coachHome on; a tab over the page needs tabs on.
     const why = {};
     if (typeof ios === 'number' && ios < 26) why.tabs = { off: 'os' };
     else if (!scene.switches.tabs) why.tabs = { off: 'device' };
@@ -798,8 +819,10 @@ function shellMock(arg) {
         why[s] = { off: 'needs', needs: [why.tabs && 'tabs', own('coach') && 'coach'].filter(Boolean) };
       } else if (s === 'coach' && live() && why.coachHome) why[s] = { off: 'needs', needs: ['coachHome'] };
     });
-    if (own('settings')) why.settings = { off: own('settings') };
-    else if (why.tabs) why.settings = { off: 'needs', needs: ['tabs'] };
+    R.OVER_PAGE.forEach((s) => {
+      if (own(s)) why[s] = { off: own(s) };
+      else if (why.tabs) why[s] = { off: 'needs', needs: ['tabs'] };
+    });
     Object.keys(st.screens).forEach((s) => {
       const w = why[s] || null;
       const negotiated = !!(doc.negotiated && doc.negotiated.indexOf(s) >= 0 && doc.off.indexOf(s) < 0);
@@ -867,13 +890,13 @@ function shellMock(arg) {
       if (live() && scene.coach !== 'native') return refusal('not-native: the Coach tab is not native');
       scene.pushed = true; save();
     }
-    if (s === 'settings') {   // 65: WEB until this is accepted
-      if (!live()) return refusal('not-presentable: settings needs a live tab root');
-      if ((doc.negotiated || []).indexOf('settings') < 0 || doc.off.indexOf('settings') >= 0) {
-        return refusal('off: settings is not on for this document');
+    if (over(s)) {   // 65, 66: WEB until this is accepted
+      if (!live()) return refusal('not-presentable: ' + s + ' needs a live tab root');
+      if ((doc.negotiated || []).indexOf(s) < 0 || doc.off.indexOf(s) >= 0) {
+        return refusal('off: ' + s + ' is not on for this document');
       }
-      if (!doc.settingsModel) return refusal('no-model: no settings model to open on');
-      scene.settings = 'native'; save();
+      if (!doc[s + 'Model']) return refusal('no-model: no ' + s + ' model to open on');
+      scene[s] = 'native'; save();
       syncCovered();
     }
     return Promise.resolve({});
@@ -890,7 +913,7 @@ function shellMock(arg) {
       if (scene.selected === 'coach' && doc.covered) sendAll([['shell.covered', { on: false }]]);
     }
     if (s === 'coach') { scene.pushed = false; save(); }
-    if (s === 'settings' && live()) { scene.settings = 'web'; save(); syncCovered(); }
+    if (over(s) && live()) { scene[s] = 'web'; save(); syncCovered(); }
     return Promise.resolve({});
   }
   function model(a) {
@@ -899,9 +922,10 @@ function shellMock(arg) {
       try { scene.home = JSON.parse(a.json); } catch (e) { scene.home = null; }
       save();
     }
-    if (v61 && a && a.screen === 'settings') {
-      doc.settingsModel = true;
-      try { scene.settingsModel = JSON.parse(a.json); } catch (e) { scene.settingsModel = null; }
+    if (v61 && a && over(a.screen)) {
+      const k = a.screen + 'Model';
+      doc[k] = true;
+      try { scene[k] = JSON.parse(a.json); } catch (e) { scene[k] = null; }
       save();
     }
     return Promise.resolve({});
@@ -920,7 +944,7 @@ function shellMock(arg) {
     doc.sheetsOpen = !!(a && a.open);
     sheetsLog.push([performance.now(), doc.sheetsOpen]);
     scene.rev++; save();
-    if (scene.selected === 'settings' && scene.settings === 'native') syncCovered();   // a visit began or ended
+    if (over(scene.selected) && scene[scene.selected] === 'native') syncCovered();   // a visit began or ended
     const bar = shownBar();
     if (knob('__fpShellSheetsSilent')) return new Promise(() => {});
     const d = knob('__fpShellSheetsDelay');
@@ -1207,4 +1231,4 @@ function shellMock(arg) {
   (arg.methods || []).forEach((n) => { window.Capacitor.Plugins.TrovoShell[n] = n === 'coachFetch' ? methodCb(n) : method(n); });
 }
 
-module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs, intentTimeouts };
+module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, CANONICAL_66, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs, intentTimeouts };

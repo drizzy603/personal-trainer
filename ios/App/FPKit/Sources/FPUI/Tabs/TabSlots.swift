@@ -1,8 +1,8 @@
 #if os(iOS)
 import UIKit
 
-// The tab root's slots (build 61, 11-shell.md H4; contract 1.2-1.4, 6.3, 7.4, 8.2): two plain containers the web
-// view moves between (Log, Progress), the Settings slot, which is one more of them until the tab is native (build 65),
+// The tab root's slots (build 61, 11-shell.md H4; contract 1.2-1.4, 6.3, 7.4, 8.2): plain containers the web
+// view moves between (Log, Progress), the slot of a tab that can be native (Settings, build 65), one more of them until it is,
 // and the Coach slot, which holds the web view's waiting place and the Coach tab's own navigation stack above it, on the
 // stack's ground (H9 fix-1). Every container gives the web view its
 // whole bounds and pins nothing to the safe area (contract 7.4: pinning resized the page on every hide and show of the
@@ -33,15 +33,15 @@ final class WebSlotController: UIViewController {
     override var childForStatusBarHidden: UIViewController? { children.first }
 }
 
-/// The Settings tab's slot (build 65): the web view straight in the slot's view while the tab is WEB, as in any web tab's
-/// slot; while it is NATIVE, `ground` and the native stack over the web view, which waits hidden behind them. In a visit
-/// to one of the page's own sheets the web view lies on top, clear where the page draws nothing, so the sheet stands
-/// over the list and takes every touch. The mode, and when there is a visit, are the root's (RootTabController's rules);
-/// the slot only puts its views in that order.
-final class SettingsSlotController: UIViewController {
+/// The slot of a tab that is the page's or native (Settings, build 65): the web view straight in the slot's view while
+/// the tab is WEB, as in any web tab's slot; while it is NATIVE, `ground` and the native stack over the web view, which
+/// waits hidden behind them. In a visit to one of the page's own sheets the web view lies on top, clear where the page
+/// draws nothing, so the sheet stands over the list and takes every touch. The mode, and when there is a visit, are the
+/// root's (RootTabController's rules); the slot only puts its views in that order.
+final class NativeSlotController: UIViewController {
     /// The ground iOS 26.x's glass bar reads under the native stack (StackGround), in the tree only while that shows.
     let ground = StackGround()
-    /// The native stack (`RootTabController.setSettings(content:)`), installed once.
+    /// The native stack (`RootTabController.install(_:for:)`), installed once.
     private(set) var content: UIViewController?
     private(set) var showsContent = false
 
@@ -98,6 +98,14 @@ final class SettingsSlotController: UIViewController {
     /// WEB: the web controller's style. While the native stack is up the root answers for it (RootTabController).
     override var childForStatusBarStyle: UIViewController? { showsContent ? nil : webChild }
     override var childForStatusBarHidden: UIViewController? { showsContent ? nil : webChild }
+}
+
+/// Takes the touches that a rest keeps from what is under it (RootTabController's `beginRest`), and draws nothing.
+final class RestView: UIView {
+    /// Whether it takes a touch that begins at this point of its own.
+    var takes: (CGPoint) -> Bool = { _ in false }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { takes(point) }
 }
 
 /// The Coach tab's navigation controller (contract 6.3): its system bar hidden (the chat and the hub draw their own

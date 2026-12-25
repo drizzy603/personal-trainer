@@ -784,13 +784,15 @@ final class ScreenHostTests: XCTestCase {
     }
 
     /// In a window scene: the toast 8 px under the header, its strip its own height after a confirm, its Undo to the page.
-    func testTheToastWindowSitsUnderTheHeaderAndUndoGoesToThePage() throws {
+    func testTheToastWindowSitsUnderTheHeaderAndUndoGoesToThePage() async throws {
         try XCTSkipIf(UIApplication.shared.connectedScenes.isEmpty, "the toast window needs a window scene (tests/native-shell.sh checks it in the app)")
         host.update("coach", model: try model())
         host.confirm(ConfirmRequest(id: "c1", title: "Sure?", body: nil, confirm: nil, cancel: nil, tone: nil))
         host.overlay.setAnchor(170)
         XCTAssertTrue(host.overlay.tapConfirm(false))
         host.toast(ToastRequest(text: "Removed", style: nil, undo: "t1"))
+        // the question's window keeps the screen a moment (`linger`)
+        for _ in 0 ..< 60 where (host.overlay.windowView?.frame.minY ?? 0) == 0 { try await Task.sleep(nanoseconds: 50_000_000) }
         let r = NSCoder.cgRect(for: try XCTUnwrap(host.overlay.describe()["frame"] as? String))
         XCTAssertEqual(r.minY, 178, accuracy: 0.5, "8 px under the header")
         XCTAssertGreaterThan(r.height, 40)
@@ -2883,7 +2885,7 @@ final class ScreenHostTests: XCTestCase {
             XCTAssertEqual(overlay.bottomInset, 10)
             lowest = try await lowestButton("inset 10")
             XCTAssertEqual(lowest.frame.maxY, screen.maxY - (16 + 8), accuracy: 1, "\(room): inset 10: 16 + 8 above the edge: \(lowest)")
-            overlay.show(confirm: nil)
+            overlay.close()
             XCTAssertNil(overlay.windowView, "\(room): closed")
         }
     }

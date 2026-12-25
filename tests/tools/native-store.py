@@ -836,6 +836,9 @@ def _prefs_path(sim):
 # SWITCH is Storage's Native copy switch (StoreAttach's device switch, a bool: absent or false = on), which _scene_room
 # turns off and on again (-fpStoreSwitch): ShellAside reads it with the shell's copies and puts it back as found.
 SWITCH = 'fp.store.off'
+# The room of the last TabsModel the app drew (StoreAttach.roomKey), which the first frame wears where the store cannot
+# say. Every launch writes it, so a check of the store's own answer takes it out first (_forget_room).
+ROOM = 'fp.room.last'
 
 
 def _prefs_defaults(sim, *args):
@@ -908,6 +911,16 @@ def _put_switch(sim, v):
     else:
         _prefs_defaults(sim, 'write', BID, SWITCH, '-bool', 'true' if v else 'false')
     return _read_prefs(sim, (SWITCH,)).get(SWITCH) == v
+
+
+def _forget_room(sim):
+    """The room last drawn (ROOM) out of the app's preferences through the daemon, the app ended, as on a phone that has
+    drawn none yet."""
+    if _read_prefs(sim, (ROOM,)).get(ROOM) is None:
+        return
+    _prefs_defaults(sim, 'delete', BID, ROOM)
+    if _read_prefs(sim, (ROOM,)).get(ROOM) is not None:
+        raise RuntimeError('%s was deleted through cfprefsd and still reads' % ROOM)
 
 
 class ShellAside:
@@ -1134,8 +1147,9 @@ def _scene_classic(c, s):
 
 def _scene_room(c, s):
     """Delta 16.4: the first frame's room (`describe().root.firstRoom`) is the owner's room as the store holds it, read at
-    the scene's connection (no -devTheme); with Storage's Native copy switch off the store may lag WebKit, so the first
-    frame is Heavyweight while the page itself paints the room WebKit holds."""
+    the scene's connection (no -devTheme). With Storage's Native copy switch off the store may lag WebKit and is not asked:
+    the first frame is then the room last drawn (build 66), and Heavyweight where none was, while the page itself paints
+    the room WebKit holds. The room last drawn is taken out before each launch that must show another answer than it."""
     if not tab_root_os(c.rt):
         c.rep.fact(s, 'the first frame\'s room is a tab root\'s: none on %s' % c.rt)
         return
@@ -1146,17 +1160,23 @@ def _scene_room(c, s):
                 and r.get('mode') == 'shadow', r)
     c.in_step(s, 'lime stored', ev)
     look = [[state('room'), js('room', ROOM_JS)]]
+    _forget_room(c.sim)
     ev = probe(c.sim, 'room-dark', look, shell=[[{'op': 'state', 'label': 'first room'}]])
     root, page = shell_root(ev, 'first room'), (ev.first('js', label='room') or {}).get('result') or {}
-    c.rep.check(s, 'kt_theme "dark" in the store and no -devTheme: the tab root\'s first frame is Lime (describe().root.firstRoom "dark")',
+    c.rep.check(s, 'kt_theme "dark" in the store, no room last drawn and no -devTheme: the tab root\'s first frame is Lime (describe().root.firstRoom "dark")',
                 root.get('kind') == 'tabs' and root.get('firstRoom') == 'dark' and page.get('room') == 'dark',
                 {'kind': root.get('kind'), 'firstRoom': root.get('firstRoom'), 'page': page.get('room')})
-    ev = probe(c.sim, 'room-switch-off', look, args=['-fpStoreSwitch', 'off'], shell=[[{'op': 'state', 'label': 'first room'}]])
-    root, page = shell_root(ev, 'first room'), (ev.first('js', label='room') or {}).get('result') or {}
-    st = ((ev.state('room') or {}).get('js') or {}).get('st') or {}
-    c.rep.check(s, 'with Storage\'s Native copy switch off (-fpStoreSwitch off) the first frame is Heavyweight while the page itself stays Lime',
-                root.get('kind') == 'tabs' and root.get('firstRoom') == 'heavyweight' and page.get('room') == 'dark' and st.get('mode') == 'off',
-                {'kind': root.get('kind'), 'firstRoom': root.get('firstRoom'), 'page': page.get('room'), 'facade': st.get('mode')})
+    for name, first, says in (('room-switch-off', 'dark', 'the first frame is the room last drawn, Lime'),
+                              ('room-never-drawn', 'heavyweight', 'and no room last drawn the first frame is Heavyweight while the page itself stays Lime')):
+        if name == 'room-never-drawn':
+            _forget_room(c.sim)
+        ev = probe(c.sim, name, look, args=['-fpStoreSwitch', 'off'], shell=[[{'op': 'state', 'label': 'first room'}]])
+        root, page = shell_root(ev, 'first room'), (ev.first('js', label='room') or {}).get('result') or {}
+        st = ((ev.state('room') or {}).get('js') or {}).get('st') or {}
+        c.rep.check(s, 'with Storage\'s Native copy switch off (-fpStoreSwitch off) %s' % says,
+                    root.get('kind') == 'tabs' and root.get('firstRoom') == first and page.get('room') == 'dark' and st.get('mode') == 'off',
+                    {'kind': root.get('kind'), 'firstRoom': root.get('firstRoom'), 'page': page.get('room'), 'facade': st.get('mode')})
+    _forget_room(c.sim)
     ev = probe(c.sim, 'room-back', [[js('back', THEME_JS, theme=was), state('room back')]], args=['-fpStoreSwitch', 'on'],
                shell=[[{'op': 'state', 'label': 'first room'}]])
     r = (ev.first('js', label='back') or {}).get('result') or {}

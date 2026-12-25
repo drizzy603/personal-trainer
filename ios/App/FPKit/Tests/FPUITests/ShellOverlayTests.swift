@@ -43,7 +43,7 @@ final class ShellOverlayTests: XCTestCase {
         window = nil
         overlay = ShellOverlay()
         overlay.setRoom(RoomTheme.defaults(room))
-        overlay.overSettings = { [weak self] in self?.over ?? false }
+        overlay.overNativeTab = { [weak self] in self?.over ?? false }
         overlay.barHeight = { [weak self] in self?.bar ?? 0 }
         overlay.answer = { [weak self] c, yes in self?.answers.append("\(c.id) \(yes)") }
         overlay.undo = { [weak self] id in self?.answers.append("undo \(id)") }
@@ -105,7 +105,7 @@ final class ShellOverlayTests: XCTestCase {
                 make(room: room)
                 let what = "\(room) \(tone)"
                 overlay.show(confirm: ask(tone: tone))
-                XCTAssertEqual(overlay.confirmStyle, .settings)
+                XCTAssertEqual(overlay.confirmStyle, .tab)
                 let screen = CGRect(x: 0, y: 0, width: window.bounds.width, height: window.bounds.height)
                 let els = try await elements(4, what)
                 XCTAssertEqual(els.map(\.label), ["Disconnect API key?", "Your chat history stays.", "Cancel", "Disconnect"], what)
@@ -209,7 +209,7 @@ final class ShellOverlayTests: XCTestCase {
         XCTAssertNil(overlay.confirm)
         XCTAssertTrue(overlay.windowView === window, "its window stays")
         XCTAssertTrue(taken(yes), "and takes the second tap")
-        overlay.show(toast: toast("Previous programme restored"))
+        overlay.show(toast: toast("Previous programme restored", undo: "u1"))   // with Undo it stays 6 s, longer than a slow machine needs here
         XCTAssertEqual(window.frame, screen, "under the answer's toast too")
         XCTAssertTrue(taken(yes))
         let meanwhile = try await elements(1, "the toast meanwhile")
@@ -225,15 +225,136 @@ final class ShellOverlayTests: XCTestCase {
         let pill = try await elements(1, "the toast alone")
         let alone = try XCTUnwrap(pill.first).frame
         XCTAssertFalse(taken(alone))
-        // its own window is whole points high: on a 3x screen the words stand a pixel higher in it, and the frame, rounded, two
-        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.7, "which has not moved")
-        XCTAssertEqual(window.frame.minX + alone.minX, held.minX, accuracy: 0.7)
+        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.6, "which has not moved")
+        XCTAssertEqual(window.frame.minX + alone.minX, held.minX, accuracy: 0.6)
         overlay.show(toast: nil)
         XCTAssertNil(overlay.windowView)
         overlay.show(confirm: ask())
         XCTAssertTrue(overlay.tapConfirm(false))
         for _ in 0 ..< 200 where overlay.windowView != nil { try await Task.sleep(nanoseconds: 50_000_000) }
         XCTAssertNil(overlay.windowView, "and gone with nothing to show")
+    }
+
+    /// The Coach's own question (its sheet at the screen's bottom, over the composer and the tab bar) holds the second tap
+    /// off as a card over Settings does: not the answer's toast in its place, not the next question, not the keys of what
+    /// is under it, not VoiceOver, and not a binding that is going.
+    func testTheSecondTapOnTheCoachsOwnQuestionReachesNothingBehindIt() async throws {
+        over = false
+        overlay.answer = { [weak self] _, _ in self?.overlay.show(confirm: nil) }
+        overlay.linger = 60
+        overlay.setAnchor(170)
+        overlay.show(confirm: ask("Restore previous programme?", nil, "Restore"))
+        XCTAssertEqual(overlay.confirmStyle, .coach)
+        let first = try await elements(3, "open"), screen = window.frame
+        let yes = try XCTUnwrap(first.first { $0.label == "Restore" }).frame
+        func taken(_ f: CGRect) -> Bool { window.hitTest(CGPoint(x: f.midX, y: f.midY), with: nil) === window }
+        XCTAssertFalse(taken(yes), "the button's own")
+        XCTAssertTrue(window.canBecomeKey)
+        XCTAssertTrue(overlay.tapConfirm(true))
+        XCTAssertNil(overlay.confirm)
+        XCTAssertTrue(overlay.windowView === window, "its window stays")
+        XCTAssertTrue(taken(yes), "and takes the second tap")
+        XCTAssertFalse(window.canBecomeKey, "without taking the keys from the composer")
+        // a message at once, in its place under the header
+        overlay.show(toast: toast("Previous programme restored", undo: "u1"))
+        XCTAssertEqual(window.frame, screen)
+        XCTAssertTrue(taken(yes))
+        let toastUp = try await elements(1, "the toast meanwhile")
+        let held = try XCTUnwrap(toastUp.first).frame
+        // a second question answers at once
+        overlay.show(confirm: ask("Clear chat history?", nil, "Clear"))
+        let next = try await elements(3, "the next one")
+        XCTAssertFalse(taken(try XCTUnwrap(next.first { $0.label == "Clear" }).frame))
+        XCTAssertTrue(window.canBecomeKey)
+        overlay.linger = 0.05
+        XCTAssertTrue(overlay.tapConfirm(false))
+        for _ in 0 ..< 200 where window.frame.height > 200 { try await Task.sleep(nanoseconds: 50_000_000) }
+        let strip = try await elements(1, "the toast alone")
+        let alone = try XCTUnwrap(strip.first).frame
+        XCTAssertLessThan(window.frame.height, 200, "then the window is the toast's strip")
+        XCTAssertFalse(taken(alone))
+        XCTAssertEqual(window.frame.minY + alone.minY, held.minY, accuracy: 0.6, "which has not moved")
+        overlay.show(toast: nil)
+        XCTAssertNil(overlay.windowView)
+        overlay.show(confirm: ask())
+        XCTAssertTrue(overlay.tapConfirm(false))
+        XCTAssertNotNil(overlay.windowView)
+        for _ in 0 ..< 200 where overlay.windowView != nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertNil(overlay.windowView, "and gone with nothing to show")
+    }
+
+    /// VoiceOver goes on to what stands behind at once, and a binding that goes leaves no window over the next one's.
+    func testNothingIsHeldForVoiceOverOrOnceTheBindingGoes() {
+        overlay.linger = 60
+        for settings in [true, false] {
+            over = settings
+            overlay.voiceOver = { true }
+            overlay.show(confirm: ask())
+            overlay.show(confirm: nil)
+            XCTAssertNil(overlay.windowView, "VoiceOver, over Settings: \(settings)")
+            overlay.voiceOver = { false }
+            overlay.show(confirm: ask())
+            overlay.close()
+            XCTAssertNil(overlay.windowView, "open at the end, over Settings: \(settings)")
+            overlay.show(confirm: ask())
+            overlay.show(confirm: nil)
+            XCTAssertNotNil(overlay.windowView)
+            overlay.close()
+            XCTAssertNil(overlay.windowView, "just answered, over Settings: \(settings)")
+        }
+    }
+
+    /// Said after the row that asked was, "another screen" would take VoiceOver from it to the top of the list.
+    func testAQuestionsEndLeavesVoiceOverToTheRowThatAsked() throws {
+        var said: [String] = [], returns = true
+        overlay.postScreen = { said.append($0 == nil ? "top" : "question") }
+        overlay.returnsFocus = { returns }
+        overlay.show(confirm: ask())
+        overlay.show(confirm: nil)
+        XCTAssertEqual(said, ["question"], "the native Settings says its row itself")
+        returns = false
+        overlay.show(confirm: ask())
+        overlay.show(confirm: nil)
+        XCTAssertEqual(said, ["question", "question", "top"], "no row asked: the screen from its top")
+        // over the Coach nothing changed, whatever the native Settings would say
+        said = []
+        returns = true
+        over = false
+        overlay.show(confirm: ask())
+        overlay.show(confirm: nil)
+        XCTAssertEqual(said, ["question", "top"])
+    }
+
+    /// The pill's own window is whole points wide and high and the pill is not: over a question, in the window that is the
+    /// screen, and in its own it stands on the same place to the pixel, whatever its words and the text's size.
+    func testThePillStandsOnOnePlaceInBothWindows() async throws {
+        for room in Self.rooms {
+            for (size, words, undo) in [(TextSize.large, "Previous programme restored", nil), (.large, "Name saved", "u1"), (.xLarge, "Chat history cleared", nil),
+                                        (.xxLarge, "Programme reset", "u1"), (.xxLarge, String(repeating: "That did not go through. ", count: 5), nil)] {
+                make(room: room)
+                overlay.setRoom(RoomTheme.defaults(room, textSize: size))
+                let what = "\(room) \(size) \(words)"
+                overlay.linger = 60
+                overlay.show(confirm: ask())
+                overlay.show(confirm: nil)
+                overlay.show(toast: toast(words, undo: undo))
+                let screen = window.frame
+                let held = try await elements(1, "\(what): over the question's window").map(\.frame)
+                overlay.linger = 0.05
+                overlay.show(confirm: ask())
+                overlay.show(confirm: nil)
+                overlay.show(toast: toast(words, undo: undo))   // its time anew
+                for _ in 0 ..< 200 where window.frame.height == screen.height { try await Task.sleep(nanoseconds: 50_000_000) }
+                XCTAssertLessThan(window.frame.height, 200, "\(what): its own window")
+                let alone = try await elements(1, "\(what): alone").map { $0.frame.offsetBy(dx: self.window.frame.minX, dy: self.window.frame.minY) }
+                XCTAssertEqual(alone.count, held.count, what)
+                for (a, h) in zip(alone, held) {
+                    XCTAssertEqual(a.minX, h.minX, accuracy: 0.05, "\(what): x")
+                    XCTAssertEqual(a.minY, h.minY, accuracy: 0.05, "\(what): y")
+                }
+                overlay.show(toast: nil)
+            }
+        }
     }
 
     // MARK: The toast
@@ -244,7 +365,7 @@ final class ShellOverlayTests: XCTestCase {
         for room in Self.rooms {
             make(room: room)
             overlay.show(toast: toast("Chat history cleared"))
-            XCTAssertEqual(overlay.toastStyle, .settings)
+            XCTAssertEqual(overlay.toastStyle, .tab)
             let screen = window.windowScene?.screen.bounds ?? UIScreen.main.bounds
             var f = window.frame
             XCTAssertEqual(f.height, 44, accuracy: 1, "\(room): 20 and 12 above and below")
@@ -295,6 +416,38 @@ final class ShellOverlayTests: XCTestCase {
         XCTAssertGreaterThan(s.height, 60)
     }
 
+    /// A toast of the Coach's kind with no header to hang from stands 8 px under the status bar, on whatever phone: alone,
+    /// over an open question (whose window is the key one then) and in the moment after its answer.
+    func testACoachToastStandsUnderTheStatusBarInEveryWindow() async throws {
+        let app = PhoneWindow(frame: CGRect(x: 0, y: 0, width: 430, height: 932))
+        app.insets = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)   // a 14 Pro Max; the fallback with no window is 47
+        var keyed = false   // the overlay's window is the key one, as from a question's coming until after its answer
+        overlay.beside = { _ in keyed ? nil : app }
+        over = false
+        overlay.show(toast: toast("Disconnected", undo: "u0"))   // with Undo it stays 6 s: a slow machine is not back here before a plain one's 2.2 s are up
+        func top(_ what: String) async throws -> CGFloat {
+            let e = try await elements(1, what)
+            return window.frame.minY + (try XCTUnwrap(e.first { $0.label.contains("Disconnected") }, "\(what): \(e)")).frame.minY
+        }
+        XCTAssertEqual(window.frame.minY, 67, accuracy: 0.1)
+        let alone = try await top("alone")
+        over = true
+        overlay.linger = 60
+        overlay.show(confirm: ask())
+        keyed = true
+        overlay.setRoom(RoomTheme.defaults(.lime))
+        XCTAssertEqual(overlay.topInset, 59, "under an open question")
+        overlay.setRoom(RoomTheme.defaults(.heavyweight))
+        overlay.show(confirm: nil)
+        keyed = false
+        var y = try await top("after its answer")
+        XCTAssertEqual(y, alone, accuracy: 0.1, "after its answer")
+        over = false
+        overlay.show(toast: toast("Disconnected", undo: "u1"))
+        y = try await top("one that comes then")
+        XCTAssertEqual(y, alone, accuracy: 0.1, "one that comes then")
+    }
+
     // MARK: Whose look
 
     /// Over the Coach both are as they were; one shown over Settings keeps its look when the tab changes under it, and one
@@ -308,11 +461,11 @@ final class ShellOverlayTests: XCTestCase {
         overlay.barMoved()
         XCTAssertEqual(overlay.toastStyle, .coach)
         overlay.show(confirm: ask())
-        XCTAssertEqual(overlay.confirmStyle, .settings)
+        XCTAssertEqual(overlay.confirmStyle, .tab)
         XCTAssertEqual(overlay.toastStyle, .coach, "each its own")
         over = false
         overlay.setAnchor(120)
-        XCTAssertEqual(overlay.confirmStyle, .settings)
+        XCTAssertEqual(overlay.confirmStyle, .tab)
         XCTAssertEqual(overlay.describe()["style"] as? String, "settings")
     }
 }

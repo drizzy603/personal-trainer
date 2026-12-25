@@ -1074,7 +1074,7 @@ def scen_smoke(c):
     e = ev.state('smoke')
     c.page = shellst(e).get('pageBuild') or c.page
     # this launch's process only: a pass on the other root on the same phone (or an earlier run) logs the same line
-    pred = 'subsystem == "app.kt.trainer" AND eventMessage CONTAINS "fp: ping"'
+    pred = 'subsystem == "app.kt.trainer" AND (eventMessage CONTAINS "fp: ping" OR eventMessage CONTAINS "own line")'
     if ev.pid:
         pred += ' AND processID == %d' % ev.pid
     out = c.sim.sh('xcrun', 'simctl', 'spawn', c.sim.udid, 'log', 'show', '--last', '%dm' % (int((time.time() - t0) / 60) + 2),
@@ -1083,6 +1083,11 @@ def scen_smoke(c):
     ok = [l for l in out.splitlines() if 'fp: ping ok v1' in l and 'app.kt.trainer:shell' in l]
     c.rep.check(s, 'a -fpSmoke launch logs "fp: ping ok v1" (subsystem app.kt.trainer, that launch\'s process: pid %s)' % ev.pid,
                 bool(ok) and bool(ev.pid), (ok or lines or ['no line'])[-1].strip()[:160])
+    # build 66 (FPUI's PageLine): the page's messages to the shell never wait behind another plugin's call on Capacitor's
+    # one queue. The App adds the line's script after the TrovoShell plugin's: only a launch shows that order
+    lined = [l for l in out.splitlines() if "hello came by the page's own line" in l and 'app.kt.trainer:shell' in l]
+    c.rep.check(s, 'the page\'s hello came by the shell\'s own message line, not Capacitor\'s queue (that launch\'s log)',
+                bool(lined) and bool(ev.pid), (lined or ['no line'])[-1].strip()[:160])
     p, sh = page(e), shellst(e)
     # The screens compiled into the binary (binary_pieces). The root decides what is offered and negotiated: the classic
     # root offers the chat alone, as build 60 did; the tab root all of them.

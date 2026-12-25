@@ -217,23 +217,27 @@ public struct CoachHomeView: View {
         .onChange(of: Self.connectKey(model)) { old, _ in if old != nil { host.fieldTyped(false) } }
     }
 
-    // MARK: Geometry (the web's media queries read the screen's own width; the lengths they pick scale with the text)
+    // MARK: Geometry (the web's media queries read the screen's own width; the lengths they pick scale with the text, the
+    // headline's apart)
 
     /// The column's side gutter in points: 20 px, 16 px at widths of 360 pt or less (`index.html:1580-1581`).
     static func gutter(_ t: RoomTheme, width: CGFloat) -> CGFloat { t.px(width <= 360 ? 16 : 20) }
 
-    /// The headline's size in CSS px (scaled with the text like every length): Heavyweight clamp(homeTitleMin, 17vw,
-    /// homeTitle) (`1905`); Lime clamp(homeTitleMin, 13.25vw, homeTitle), 41 px at widths of 360 pt or less (`1516`,
-    /// `1585`). The viewport factors and the narrow size are view geometry, not tokens (contract 6.2).
+    /// The headline's size in CSS px: Heavyweight clamp(homeTitleMin, 17vw, homeTitle); Lime clamp(homeTitleMin, 13.25vw,
+    /// homeTitle), 41 px at widths of 360 pt or less (`.kt-hero-headline`). The viewport factors and the narrow size are
+    /// view geometry, not tokens (contract 6.2). Over the text's scale, as the web's is over `--dt-z`: with Larger Text the
+    /// headline is drawn at the size it has without it, since grown its longer words broke in two. Its line pitch is a
+    /// share of its size, so it keeps that too; the greet, the gaps, the body and the gutter grow.
     static func headlineSize(_ t: RoomTheme, width: CGFloat) -> CGFloat {
-        if t.flavor == .studio, width <= 360 { return 41 }
+        if t.flavor == .studio, width <= 360 { return 41 / t.scale }
         let vw = (t.flavor == .paper ? 0.17 : 0.1325) * width
-        return min(max(t.home(.homeTitleMin), vw), t.home(.homeTitle))
+        return min(max(t.home(.homeTitleMin), vw), t.home(.homeTitle)) / t.scale
     }
 
-    /// The headline's tracking in CSS px: Anton's 0 (Heavyweight), Lime's -2.6 px, -2.1 px at widths of 360 pt or less.
+    /// The headline's tracking in CSS px, over the text's scale as its size is: Anton's 0 (Heavyweight), Lime's -2.6 px,
+    /// -2.1 px at widths of 360 pt or less.
     static func headlineTracking(_ t: RoomTheme, width: CGFloat) -> CGFloat {
-        t.flavor == .paper ? 0 : (width <= 360 ? -2.1 : -2.6)
+        t.flavor == .paper ? 0 : (width <= 360 ? -2.1 : -2.6) / t.scale
     }
 
     /// A headline part as the browser lays out the h1's lines (`white-space: normal`, `overflow-wrap: break-word`,

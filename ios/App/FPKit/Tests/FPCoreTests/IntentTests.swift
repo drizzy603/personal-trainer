@@ -47,6 +47,11 @@ final class IntentTests: XCTestCase {
         .settingsPage(path: ["schedule", "day.wed"]),
         .settingsSetKey(secret: "sk-ant-test-abcdefghijklmnopqrstuvwx"),
         .settingsRestore(text: #"{"kt_sessions":[]}"#),
+        .progressSnapshot,
+        .progressRead(what: "page", key: "day:2026-12-24"),
+        .progressAct(id: "goal.bench", value: "102.5"),
+        .progressOpen(id: "compare", args: ["kind": "session", "a": "1734", "b": "1741"]),
+        .progressShare(what: "month", key: "2026-12"),
     ]
 
     /// Build 61's nine, after `screens.off`, in contract 4.1's order.
@@ -56,19 +61,26 @@ final class IntentTests: XCTestCase {
     /// Build 65's six, after them.
     static let build65 = ["settings.snapshot", "settings.act", "settings.open", "settings.page", "settings.setKey", "settings.restore"]
 
+    /// Build 66's five, after them.
+    static let build66 = ["progress.snapshot", "progress.read", "progress.act", "progress.open", "progress.share"]
+
     /// The acceptance check of C4: intent names and arguments equal intents.json.
     func testIntentNamesAndArgumentsEqualIntentsJSON() throws {
         let file = try Self.contractFile()
         XCTAssertEqual(file["contract"]?.int, 1, "contract v1")
         let listed = try XCTUnwrap(file["intents"]?.array)
         XCTAssertEqual(listed.compactMap { $0["name"]?.string }, IntentSignature.all.map(\.name), "names, in the same order")
-        XCTAssertEqual(IntentSignature.all.count, 37)
-        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(16)), ["screens.off"] + Self.build61 + Self.build65)
+        XCTAssertEqual(IntentSignature.all.count, 42)
+        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(21)), ["screens.off"] + Self.build61 + Self.build65 + Self.build66)
         XCTAssertEqual(Self.build65.map { IntentSignature.named($0)?.timeout }, [5, 2, 2, 2, 2, 15])
         XCTAssertEqual(IntentSignature.named("settings.act")?.args.map(\.spec), ["string", "string?"])
         XCTAssertEqual(IntentSignature.named("settings.page")?.args.map(\.spec), ["[string]"])
         XCTAssertEqual(IntentSignature.named("settings.setKey")?.args.map(\.name), ["secret"], "never key, id or nonce, which PageLink records")
         XCTAssertEqual(IntentSignature.named("settings.restore")?.args.map(\.name), ["text"])
+        XCTAssertEqual(Self.build66.map { IntentSignature.named($0)?.timeout }, [5, 5, 2, 2, 2], "a picture is read, and drawn by the page meanwhile")
+        XCTAssertEqual(Self.build66.map { IntentSignature.named($0)?.args.map(\.name) }, [[], ["what", "key"], ["id", "value"], ["id", "args"], ["what", "key"]])
+        XCTAssertEqual(IntentSignature.named("progress.act")?.args.map(\.spec), ["string", "string?"])
+        XCTAssertEqual(IntentSignature.named("progress.open")?.args.map(\.spec), ["string", "{string}?"])
         XCTAssertEqual(IntentSignature.named("coachHome.snapshot")?.timeout, 5)
         for n in Self.build61 where n != "coachHome.snapshot" { XCTAssertEqual(IntentSignature.named(n)?.timeout, 2, n) }
         XCTAssertEqual(IntentSignature.named("tabs.select")?.args.map(\.spec), ["string", "int", "bool?"])
@@ -110,6 +122,9 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Intent.settingsAct(id: "data.export", value: nil).arguments, ["id": "data.export"])
         XCTAssertEqual(Intent.settingsAct(id: "name.first", value: "").arguments, ["id": "name.first", "value": ""], "an emptied field is a value")
         XCTAssertEqual(Intent.settingsPage(path: []).arguments, ["path": []], "back on the list")
+        XCTAssertEqual(Intent.progressAct(id: "delete:run:17", value: nil).arguments, ["id": "delete:run:17"])
+        XCTAssertEqual(Intent.progressAct(id: "goal.bench", value: "").arguments, ["id": "goal.bench", "value": ""], "an emptied goal is a value")
+        XCTAssertEqual(Intent.progressOpen(id: "edit:run:17", args: nil).arguments, ["id": "edit:run:17"])
         XCTAssertEqual(Intent.callSource, "return await window.FPScreens.call(name, args);")
     }
 
@@ -135,6 +150,11 @@ final class IntentTests: XCTestCase {
         XCTAssertThrowsError(try Intent(name: "settings.page", arguments: ["path": ["schedule", 3]])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("path")) }
         XCTAssertThrowsError(try Intent(name: "settings.act", arguments: ["id": "workout.reminder", "value": true])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("value")) }
         XCTAssertThrowsError(try Intent(name: "settings.setKey", arguments: ["key": "sk-ant-test-x"])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("secret")) }
+        // build 66's: open's args hold texts only
+        XCTAssertThrowsError(try Intent(name: "progress.open", arguments: ["id": "compare", "args": ["a": 1734]])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("args")) }
+        XCTAssertThrowsError(try Intent(name: "progress.open", arguments: ["id": "compare", "args": "a"])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("args")) }
+        XCTAssertThrowsError(try Intent(name: "progress.read", arguments: ["what": "day"])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("key")) }
+        XCTAssertThrowsError(try Intent(name: "progress.act", arguments: ["id": "week", "value": 5])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("value")) }
         let sig = IntentSignature.named("coach.action")!
         XCTAssertEqual(sig.problems(with: ["id": 3, "extra": true]), ["coach.action: id is not string", "coach.action: missing text", "coach.action: extra extra"])
     }
@@ -152,7 +172,8 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Intent.coachHomeSetKey(secret: "s").screen, "coachHome")
         XCTAssertEqual(Intent.tabsSelect(tab: "log", seq: 1, again: nil).screen, "tabs")
         XCTAssertEqual(Intent.tabsBar(BarMetrics(h: 49, safe: 0, rev: 1)).screen, "tabs")
-        for i in Self.samples.suffix(6) { XCTAssertEqual(i.screen, "settings", "\(i.name) counts for settings alone") }
+        for i in Self.samples.dropLast(5).suffix(6) { XCTAssertEqual(i.screen, "settings", "\(i.name) counts for settings alone") }
+        for i in Self.samples.suffix(5) { XCTAssertEqual(i.screen, "progress", "\(i.name) counts for progress alone") }
         XCTAssertNil(Intent.shellCovered(on: true).screen)
         XCTAssertNil(Intent.screensOff(screen: "coach", why: nil).screen)
         XCTAssertNil(Intent.screensOff(screen: "tabs", why: "policy").screen)

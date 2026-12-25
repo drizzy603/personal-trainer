@@ -101,7 +101,7 @@ final class ShellStatusTests: XCTestCase {
 
     /// Build 65's row: `settings` is one more piece with the same fields, and off `needs ["tabs"]` wherever the bar is off.
     func testBuild65sSettingsRow() {
-        let all = ShellPieces.all
+        let all = NegotiationTable.build65
         func status(_ gate: (on: [String], off: [String: ScreenGate.Off]), live: [String], book: BreakerBook = BreakerBook()) -> JSONValue {
             ScreenStatus.json(shell: "65", page: "P1", binary: all, gate: gate, live: live, book: book, counters: ShellCounters(),
                               launch: LaunchCounts(), root: .tabs, fellBack: nil, switches: [:], policy: nil)

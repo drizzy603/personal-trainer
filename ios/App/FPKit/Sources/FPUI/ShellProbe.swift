@@ -1120,7 +1120,7 @@ final class ShellProbe {
             return failed("no tab root (the scene's root is classic)")
         }
         if let why = Self.settingsCheck(root, confirmOpen: b.screens.openConfirm != nil) { return failed(why) }
-        let store = b.settings.store
+        guard let store = b.settings?.store else { return failed("no host of Settings") }
         switch op {
         case "settings.press":
             let id = step["id"] as? String ?? ""
@@ -1129,7 +1129,7 @@ final class ShellProbe {
             store.press(id, value: value)
             done(["ok": true, "id": id, "kind": row.kind.name, "length": value?.utf16.count ?? NSNull()])
         case "settings.back":
-            guard let nav = root.settingsSlot.content as? UINavigationController, nav.viewControllers.count > 1 else { return failed("no page open") }
+            guard let nav = root.native["settings"]?.slot.content as? UINavigationController, nav.viewControllers.count > 1 else { return failed("no page open") }
             let depth = nav.viewControllers.count
             nav.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
             done(["ok": true, "depthBefore": depth])
@@ -1142,7 +1142,7 @@ final class ShellProbe {
     @available(iOS 26.0, *)
     static func settingsCheck(_ root: RootTabController, confirmOpen: Bool) -> String? {
         if root.fellBack != nil { return "no native Settings: the tab root fell back" }
-        if root.settingsMode != .native { return "no native Settings: the tab is the page's" }
+        if root.mode(of: "settings") != .native { return "no native Settings: the tab is the page's" }
         if root.selected != "settings" { return "Settings is not on screen: \(root.selected) is selected" }
         if root.visit { return "Settings is covered: a sheet of the page is open" }
         if confirmOpen { return "Settings is covered: the shell's question is open" }
@@ -1151,8 +1151,9 @@ final class ShellProbe {
 
     /// The state report's `settings`.
     private func settingsReport() -> Any {
-        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController else { return NSNull() }
-        return Self.settingsReport(root, b.settings.store)
+        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController,
+              let store = b.settings?.store else { return NSNull() }
+        return Self.settingsReport(root, store)
     }
 
     @available(iOS 26.0, *)
@@ -1162,7 +1163,7 @@ final class ShellProbe {
         let rows = sections.flatMap(\.rows).map { row in
             ["id": row.id, "kind": row.kind.name, "title": row.avatar == nil ? row.title : "(the name card)"]
         }
-        return ["mode": root.settingsMode.rawValue, "visit": root.visit, "path": store.path, "rows": rows, "rev": m?.rev ?? NSNull()]
+        return ["mode": root.mode(of: "settings").rawValue, "visit": root.visit && root.selected == "settings", "path": store.path, "rows": rows, "rev": m?.rev ?? NSNull()]
     }
 
     private static var accessibilityOn = false

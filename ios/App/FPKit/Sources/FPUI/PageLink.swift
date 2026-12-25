@@ -264,9 +264,11 @@ public final class PageLink {
         onRecord?(records[i])
     }
 
-    /// The nonce or message id an intent carries (what a resend would repeat).
+    /// The nonce or message id an intent carries (what a resend would repeat). Progress' ids and keys hold the owner's own
+    /// words after their first colon ("lift:Bench Press"): of those only what stands before it.
     static func key(_ intent: Intent) -> String? {
         let a = intent.arguments
+        if intent.name.hasPrefix("progress.") { return (a["id"]?.string ?? a["key"]?.string).map(ProgressStore.word) }
         return a["nonce"]?.string ?? a["id"]?.string ?? a["key"]?.string
     }
 }

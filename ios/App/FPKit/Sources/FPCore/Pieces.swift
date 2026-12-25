@@ -9,7 +9,8 @@ import Foundation
 // - `coachHome` (the native Coach tab) is on iff its own checks pass, `tabs` is on and `coach`'s own checks pass.
 // - `coach` (the native chat) under a live tab root is on iff its own checks pass and `coachHome` is on (joint: there
 //   the chat's only host is the Coach tab's stack); under a classic root iff its own checks pass (build 60's overlay).
-// - `settings` (the native Settings tab, build 65) is on iff its own checks pass and `tabs` is on; nothing needs it.
+// - A tab over the page (`ShellTabs.overPage`: `settings`, build 65's native Settings, and `progress`, build 66's native
+//   Progress) is on iff its own checks pass and `tabs` is on; nothing needs one, and none needs another.
 // - A piece off for its own reason never reports `needs`. A name the rule does not know (a later build's screen) passes
 //   through untouched.
 // - A hello under a live tab root whose answer leaves `tabs` out falls the scene back first and is then negotiated on
@@ -17,15 +18,15 @@ import Foundation
 //   page build declines `tabs`), a version refusal (`refused`, a decline too), or `tabs` no longer passing its own
 //   checks since the root was built (`policy`: the policy file turned it off before this hello; no decline). A hello
 //   that names `tabs` but leaves `coachHome` out while it was on offer declines `coachHome`. A hello that leaves
-//   `settings` out declines nothing: every page before build 65's leaves it out, and the web Settings stays.
+//   a tab over the page out declines nothing: every page before that tab's build leaves it out, and the web tab stays.
 //
 // One rule serves the gate at scene connect, every hello (before and after negotiation), every cascade inside a
 // document and the status Settings > About shows, so it cannot drift between them. Tests/FPCoreTests/Fixtures/shell/
 // negotiation.json holds it as a table, which PiecesTests and LinkStateTests read and the page's mock is held to.
 
 public enum ShellPieces {
-    /// Every piece this rule knows, in the binary's order (contract 1.1).
-    public static let all = ["coach", "coachHome", "settings", "tabs"]
+    /// Every piece this rule knows, in the binary's order (contract 1.1). A binary's own are `ShellContract.binaryScreens`.
+    public static let all = ["coach", "coachHome", "progress", "settings", "tabs"]
 
     /// What `needs` names for `tabs` whose own checks pass under a root that is not a live tab root.
     public static let root = "root"
@@ -47,9 +48,9 @@ public enum ShellPieces {
             if !base.contains("coach") { missing.append("coach") }
             if missing.isEmpty { on.insert("coachHome") } else { needs["coachHome"] = missing }
         }
-        // settings: tabs on
-        if base.contains("settings") {
-            if on.contains("tabs") { on.insert("settings") } else { needs["settings"] = ["tabs"] }
+        // each tab over the page: tabs on
+        for tab in ShellTabs.overPage where base.contains(tab) {
+            if on.contains("tabs") { on.insert(tab) } else { needs[tab] = ["tabs"] }
         }
         // coach: joint with coachHome under a live tab root, alone otherwise
         if base.contains("coach") {

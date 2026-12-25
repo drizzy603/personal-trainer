@@ -1,0 +1,72 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Back Squat",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "num",
+    "num": "240",
+    "unit": "lb estimated",
+    "words": "What you could lift once today"
+   },
+   {
+    "kind": "note",
+    "id": "soon",
+    "text": "The line starts on the second day you do it."
+   },
+   {
+    "kind": "rows",
+    "id": "lift.now",
+    "rows": [
+     {
+      "sub": "Friday, December 11",
+      "tap": {
+       "page": "day:2026-12-11"
+      },
+      "id": "lift.last",
+      "title": "Last time",
+      "value": "200 lb × 6"
+     },
+     {
+      "sub": "December 11",
+      "tap": {
+       "page": "records:Back Squat"
+      },
+      "id": "lift.record",
+      "title": "Heaviest so far",
+      "value": "200 lb × 6"
+     },
+     {
+      "sub": "Heaviest so far 200 lb",
+      "tap": {
+       "page": "goals"
+      },
+      "id": "lift.goal",
+      "title": "Goal",
+      "value": "Not set"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "lift.block",
+    "head": "PEAK block",
+    "rows": [
+     {
+      "id": "lift.start",
+      "title": "Planned at the start",
+      "value": "250 lb"
+     },
+     {
+      "sub": "50 lb less",
+      "id": "lift.best",
+      "title": "Best this programme",
+      "value": "200 lb"
+     }
+    ]
+   }
+  ],
+  "key": "lift:Back Squat"
+ }
+}

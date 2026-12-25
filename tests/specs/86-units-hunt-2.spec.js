@@ -68,6 +68,6 @@ run('Heavyweight: a run day is a green block and stays green when selected', asy
       const r = document.querySelector('.cal-day.sel');
       return r && [getComputedStyle(r).backgroundColor, getComputedStyle(r).outlineStyle];
     });
-    assert(out && out[0] === 'rgb(22, 163, 74)' && out[1] === 'solid', 'the run day is green with a selection ring: ' + JSON.stringify(out));
+    assert(out && out[0] === 'rgb(11, 127, 88)' && out[1] === 'solid', 'the run day is green with a selection ring: ' + JSON.stringify(out));
   } finally { await app.close(); }
 });

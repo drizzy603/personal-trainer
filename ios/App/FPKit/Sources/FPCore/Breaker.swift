@@ -96,7 +96,7 @@ public struct ScreenBreaker: Codable, Equatable, Sendable {
 
 /// A piece turned off by a crash marker, for one (shell build, page build) pair.
 public struct DisabledPair: Codable, Equatable, Sendable {
-    /// "coach", "store", "tabs", "coachHome", "settings", "stream" (`CrashMarker.Piece.name`).
+    /// "coach", "store", "tabs", "coachHome", "progress", "settings", "stream" (`CrashMarker.Piece.name`).
     public var piece: String
     public var shell: String
     public var page: String

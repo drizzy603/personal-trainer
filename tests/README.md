@@ -116,9 +116,18 @@ tabs65    {"binary":["coach","coachHome","settings","tabs"],"features":["stream"
 tabs65web {"binary":["coach","coachHome","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","tabs"],"shell":"65","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
 ```
 
+Build 66's (native Progress), `CANONICAL_66`: `'tabs66'` (`tabs65` with the piece `progress` on, and
+`progress.kinds`, the block kinds the binary draws) and `'tabs66web'` (the same binary with `progress` off by the
+policy file, and so no `progress` key):
+
+```
+tabs66    {"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["bars","big","curve","empty","log","month","note","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+tabs66web {"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+```
+
 A flag object works too. `SHELL_METHODS` (exported) is what each binary registers on TrovoShell:
 `'60'` the 11 of today, `'61'` contract 3.1's 14 (its first 11 are 60's), `'63'` 61's 14 then
-`coachFetch`, `coachCancel` and `coachLive` (62, 64 and 65 added none; `'65'` is 63's list). The rule (`boot`, `is63` and `is61`): a flag
+`coachFetch`, `coachCancel` and `coachLive` (62, 64, 65 and 66 added none; `'65'` and `'66'` are 63's list). The rule (`boot`, `is63` and `is61`): a flag
 that lists `features` (empty or not) or names a shell of 63 or later gets the 63 list; else one whose
 `binary` names `tabs` the 61 list; any other the 60 list. `opts.shellMethods` overrides it (a 60
 TrovoShell under a 61 flag, 61's under a 63 flag). `FP_SHELL_INERT=1` stays `'inert61'` (61 and 62
@@ -302,8 +311,20 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   Playwright's clock; its web sheet is spec 127's), and the key and a backup's text in no answer, model, log or call.
   `html.fp-under` is sampled just before every painted frame of every case and must be on exactly while Settings is the
   tab and native Settings is up.
-- Both are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>` / `FP138_ONLY=<regex>` to run some
-  (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
+- **Spec 142**, what build 66's native Progress says and does (`_progressModel`, `_prgPage`, `progress.act`). Every line of
+  the states in `lib/progress-states.js` (`states()`, whose models are FPCore's fixtures too, and the odd logs of `rare()`)
+  against a table typed out by hand; "4 weeks" for a lift's last two workouts at every distance from each other and from today; every page a tap leads to is there;
+  `lib/progress-parity.js` reads each figure from both Progress tabs, and what may differ is on its list. Each act (a
+  delete, a move, the week, a goal, the backup) runs on one page and the web's own way on another with the same log: what
+  is stored must be the same, and Undo gives it back to the byte, but for the order of the loads in `kt_weights` and
+  `kt_prs`. `golden/dump-progress.js` writes the page-built files of `Fixtures/progress` (`--check` as `dump-settings.js`'s).
+- **Spec 143**, the bridge of build 66's native Progress, as 138 is for Settings: the declaration beside Settings', each
+  way the one goes while the other stays, a reload and a silent hello under it, the stand-in in `#screen`, the see-through
+  from one native tab to the other, a log's editor as a visit (also when native Progress goes under it), when a model is
+  built at all, the route, a picture to share (the web's own, handed over once), two days to compare, the ways in, what its
+  taps refuse.
+- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY` or `FP143_ONLY`
+  to run some (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
   and the six intents' first refusals spec 122's.
 - **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and
   FPUI's view tests read (seven models, under `tabs65`, UTC, with the golden clock and the boot id, build and storage
@@ -358,7 +379,10 @@ as found through the daemon (the line says whether that held), so [ota],
 the room round's `-fpStoreSwitch on` launch its own check reads the switch
 through the daemon, not from the app's report: it must be false or absent. A
 failure on its value is evidence that the app's write never reached cfprefsd
-(store-diag's H7); a read that fails is named in the line. `--ota-build` defaults to the bundled
+(store-diag's H7); a read that fails is named in the line. The room round also
+takes the room last drawn (`fp.room.last`) out before a launch whose first frame
+must be the store's, or Heavyweight for want of any: every launch writes it
+again. `--ota-build` defaults to the bundled
 page's date with suffix 99, and the seed's round dates count from today. The
 [boot] check (facade boot under 50 ms in every attached launch) is
 load-sensitive: run the tool with nothing else on the simulators.
