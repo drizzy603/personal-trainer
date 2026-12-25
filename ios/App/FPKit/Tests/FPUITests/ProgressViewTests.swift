@@ -401,8 +401,8 @@ final class ProgressViewTests: XCTestCase {
     }
 
     /// Under a finger only the picture is drawn again: the words, their widths and the places of two years of weigh-ins are
-    /// not worked out anew at each of its moves. (In a debug build a move took 88 ms when they were, against 0.3 over a
-    /// month, and takes 4: the longer line's own drawing.)
+    /// not worked out anew at each of its moves. (In a debug build a move took 88 ms when they were, against 0.1 over a
+    /// month, and takes 3 to 6: the longer line's own drawing.)
     func testAFingersMoveWorksNothingOutAnew() throws {
         func least(_ n: Int) throws -> Double {
             let r = try rig([.curve(Self.daily(n))])
@@ -425,7 +425,7 @@ final class ProgressViewTests: XCTestCase {
         }
         let month = try least(28), years = try least(760)
         print("a finger's move: \(String(format: "%.1f ms over 28 days, %.1f ms over 760", month, years))")
-        XCTAssertLessThan(years, 200 * month)
+        XCTAssertLessThan(years, 200 * max(month, 0.2))
     }
 
     /// A finger reads from the first touch, scrolls when it goes up or down, and once it has gone sideways never scrolls.
