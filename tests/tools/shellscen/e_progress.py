@@ -1,17 +1,20 @@
 """Native Progress' drills (build 66): what the owner is left with when something ends, turns off or is pressed twice while
 the Progress tab is the iPhone's own screen, and Settings beside it. All on the tab root but the last, on the bundled page,
 offline; the logs are the drill's own (SEED_JS: four workouts, one of them 40 days back so that there is a month to go
-back to, two runs, week 3 of the seed's programme).
+back to, each with the working weight it set, two runs, week 3 of the seed's programme). What is stored comes back as a
+sum and a length for each key (DATA_JS), so no lift, figure or log stands in a probe log.
 
 Three words the checks use, as Settings' drills do (d_settings.py). The SCREEN in front: Progress selected and native, no
 visit, the iPhone's screen drawn with the pages the drill opened (by kind: `lift`, `week`), the web view hidden under it,
-the bar shown (down while a day's card is up). A VISIT: one of the page's own sheets over it (a log's editor), the web view
+the bar shown (down while a day's card is up); `drawn` counts the blocks the store holds for it, so what they look like is
+for progress-routes.py's shots and for whoever looks at the drill's. A VISIT: one of the page's own sheets over it (a log's editor), the web view
 shown and see-through, the bar down. The page's own Progress (WEB): the web view shown and nothing see-through any more
 (html.fp-under), and #screen holding the web tab itself, not the stand-in that lies under the native one (`hollow`).
 
   prg-wckill    the WebContent killed with a lift's page open, and again during a visit from an editor: the page of the
-                screen and its place stay on the glass, the bar comes back, no state since either kill shows the web's
-                Progress, and the next taps work (Back, another page, a visit that opens and closes)
+                screen and its place stay on the glass at every frame from the kill until the next document has taken over
+                (`watchTabs`), the bar comes back, no state since either kill shows the web's Progress, and the next taps
+                work (Back, another page, a visit that opens and closes)
   prg-policy    the policy file's screens.progress "off" with a page open: WEB at once, Settings, the bar and the Coach
                 untouched, About says the policy file did it (nothing to reset); "on" again counts from the next document
   prg-both      both native tabs taken away at once, by the policy file and by the bar's own switch, once with Progress
@@ -21,10 +24,13 @@ shown and see-through, the bar down. The page's own Progress (WEB): the web view
   prg-tabs      Progress with a page open and scrolled, Settings, Log, the Coach, the chat and its Back, and Progress again:
                 the page, its place and the month under it kept, each tab the one asked for, one funnel run a tap, no
                 question to the page failed
-  prg-twice     a day pressed twice: one card. Delete pressed twice: one question; its yes pressed twice: one log gone; Undo
-                brings it back as it was stored
-  prg-data      a log deleted, a log moved (the card follows it), the programme's week: each with its Undo, the stored
-                keys equal to before; a goal typed, refused when it is no weight, and typed back
+  prg-twice     a day pressed twice: one card. Delete pressed twice: its question is up and nothing is gone; its yes pressed
+                twice, both taken to the app: it takes the first alone, one act, one log gone; Undo brings it back as it was
+                stored
+  prg-data      a run and a workout deleted, each moved (the card follows it), the programme's week: each with its Undo,
+                every stored key equal to before but those the app moves by itself (OWN_KEYS); the workout is the newest of
+                its lift and set its working weight, so its Undo has that to give back, and the record; a goal typed, refused
+                when it is no weight, and typed back
   prg-marker    a crash marker of the screen left behind (presenting progress@...): the next launch shows the page's own
                 Progress under the native bar, Settings and the Coach still native, About says why, once; Try native
                 Progress again brings it back at the launch after
@@ -51,25 +57,31 @@ BAR_FLIP_JS = "toggleNativeTabs(); return true;"
 # The drill's own logs, days counted back from args.today (the host's day, which is the simulator's): every id is fixed.
 SEED_JS = r"""
 var d = function (n) { return addDays(args.today, -n); };
-var lift = function (id, n, type, name, w) { return { id: id, date: d(n), type: type, week: 3, note: '', prs: [],
-  exercises: [{ name: name, sets: 2, reps: [6, 6], weight: w, weightLog: [w, w], rpe: 8 }] }; };
+var lift = function (id, n, type, name, w, was) { var set = {}; set[name] = [was, w]; return { id: id, date: d(n), type: type, week: 3, note: '', prs: [],
+  exercises: [{ name: name, sets: 2, reps: [6, 6], weight: w, weightLog: [w, w], rpe: 8 }], wSet: set }; };
 var run = function (id, n, km, time) { return { id: id, date: d(n), distance: km, time: time, type: 'easy', note: '' }; };
 var wd = (new Date(args.today + 'T12:00:00').getDay() + 6) % 7;
 localStorage.setItem('kt_week_monday', d(wd)); lsSet('kt_week', 3); currentWeek = 3;
-var ok = lsSet('kt_sessions', [lift(1700000000003, 2, 'Push', 'Bench Press', 160), lift(1700000000002, 9, 'Legs', 'Back Squat', 200),
-  lift(1700000000001, 16, 'Push', 'Bench Press', 150), lift(1700000000000, 40, 'Legs', 'Back Squat', 190)]) !== false && lsSet('kt_runs', [run(1700000000005, 1, 5.2, '27:30'), run(1700000000004, 4, 8, '44:00')]) !== false;
+var ok = lsSet('kt_sessions', [lift(1700000000003, 2, 'Push', 'Bench Press', 160, 150), lift(1700000000002, 9, 'Legs', 'Back Squat', 200, 190),
+  lift(1700000000001, 16, 'Push', 'Bench Press', 150, null), lift(1700000000000, 40, 'Legs', 'Back Squat', 190, null)]) !== false && lsSet('kt_runs', [run(1700000000005, 1, 5.2, '27:30'), run(1700000000004, 4, 8, '44:00')]) !== false;
 ['kt_sports', 'kt_bw'].forEach(function (k) { lsSet(k, []); });
-lsSet('kt_bench_goal', 185);
+lsSet('kt_bench_goal', 185); lsSet('kt_weights', { 'Bench Press': 160, 'Back Squat': 200 });
 if (typeof recomputePRs === 'function') recomputePRs();
 render();
 return { ok: ok, week: currentWeek, started: _programmeStarted() };
 """
 EDIT = 'edit:run:1700000000005:%s'
-# What a press on Progress can change, as it is stored (the values stay in the probe's own log).
+# Every value the page has stored, each as its length and a sum of it: equal or not is all the judging asks. OWN_KEYS are
+# left out, which the app moves by itself, in its own time, whatever is pressed (the visit, the bridge's log, what the last
+# automatic backup held), and the key, which is not read at all.
+OWN_KEYS = ['kt_apikey', 'kt_last_open', 'kt_wch_log', 'kt_last_autobackup', 'kt_last_autobackup_hash']
 DATA_JS = r"""
 var o = {};
-['kt_sessions', 'kt_runs', 'kt_sports', 'kt_weights', 'kt_prs', 'kt_bench_goal', 'kt_week', 'kt_week_monday', 'kt_final_since', 'kt_streak_days', 'kt_routine']
-  .forEach(function (k) { o[k] = localStorage.getItem(k); });
+var sum = function (s) { for (var h = 5381, i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return s.length + ':' + h.toString(16); };
+for (var i = 0; i < localStorage.length; i++) {
+  var k = localStorage.key(i);
+  if (args.own.indexOf(k) < 0 && k.indexOf('kt__store') !== 0) o[k] = sum(localStorage.getItem(k));
+}
 return { data: o, runs: (lsGet('kt_runs') || []).length };
 """
 OWN_JS = r"""
@@ -152,8 +164,18 @@ def seed():
 
 def seeded(c, s, ev):
     r = result(ev, 'seed')
-    return c.rep.check(s, 'the drill\'s own logs are in place (three workouts, two runs, week 3 of the programme)',
+    return c.rep.check(s, 'the drill\'s own logs are in place (four workouts, two runs, week 3 of the programme)',
                        r.get('ok') is True and r.get('week') == 3 and r.get('started') is True, r)
+
+
+def data(label):
+    return js(label, DATA_JS, own=OWN_KEYS)
+
+
+def to_month(n):
+    """From the month of today to the one with the day `n` days back: a press in the first days of a month, else nothing."""
+    today = datetime.date.today()
+    return [] if (today - datetime.timedelta(days=n)).month == today.month else press('month.back')
 
 
 def press(what, path=None, value=None, ms=400):
@@ -170,7 +192,7 @@ def visit():
 
 def from_card():
     """The same editor as the owner gets it: the run's day, and Edit on its card."""
-    return [*press('day:#last', ['day'], ms=600), step('progress.press', id='edit:run:#1'), wait(1800)]
+    return [*to_month(1), *press('day:#last', ['day'], ms=600), step('progress.press', id='edit:run:#1'), wait(1800)]
 
 
 def steps_of(ev):
@@ -211,12 +233,30 @@ def others_native(e):
 
 # ── the page's process killed, with a page open and during a visit ───────────────────────────────────────────────────
 
+def bared(events, visit):
+    """The frames from a kill on in which the owner saw anything but the native screen (`events`: the root's, `watchTabs`,
+    its first look among them): the page where no `visit` was on, or the web view on its plain ground. None when nobody
+    looked."""
+    if not events:
+        return None
+    return [{k: e.get(k) for k in ('tab', 'native', 'page', 'ground', 't')} for e in events
+            if e.get('tab') != 'progress' or e.get('native') is not True or e.get('ground') is not False or (e.get('page') is not False and not visit)]
+
+
+def around(ev, kill, until):
+    """The root's frames from the watch before the `kill`th kill to the state `until`."""
+    looks, end = ev.all('watchTabs'), (ev.state(until) or {}).get('t', 0)
+    t0 = looks[kill].get('t', 9e9) if len(looks) > kill else 9e9
+    return [e for e in ev.all('tabs') if t0 <= e.get('t', -1) <= end]
+
+
 def scen_kill(c):
     s = S_KILL
+    watch = step('watchTabs', ms=20000)
     ev = shell.shell_probe(c.sim, 'prg-wckill', [
-        [wait(1500), *seed(), state('screen'), *press('lift:#1', ['lift']), step('progress.scroll', to='end'), wait(400), state('page'), mark('page'), step('killWebContent')],
+        [wait(1500), *seed(), state('screen'), *press('lift:#1', ['lift']), step('progress.scroll', to='end'), wait(400), state('page'), mark('page'), watch, step('killWebContent')],
         [state('start'), wait(2500), state('after'), mark('after-kill'), step('progress.back'), step('progress.wait', path=[], ms=8000), wait(300), state('back'),
-         *press('week', ['week']), state('other page'), *visit(), state('visit'), mark('visit'), step('killWebContent')],
+         *press('week', ['week']), state('other page'), *visit(), state('visit'), mark('visit'), watch, step('killWebContent')],
         [state('start 2'), wait(2500), state('after 2'), mark('after-kill-2'), step('progress.back'), step('progress.wait', path=[], ms=8000), *press('lift:#2', ['lift']), state('page 2'),
          step('progress.retap'), step('progress.wait', path=[], ms=8000), wait(300), *from_card(), state('visit 2'), mark('visit-over-card'), js('close', CLOSE_JS), wait(1500), state('closed'), mark('card-again'),
          step('progress.close'), step('progress.wait', path=[], ms=8000), wait(400), state('put away')]],
@@ -234,6 +274,9 @@ def scen_kill(c):
     c.rep.check(s, 'killed with a page open: the page and its place stay on the glass, at the new document\'s start and once it is up',
                 f['start']['path'] == ['lift'] and is_screen(f['after'], ['lift']) and place(ev.state('after')) == place(ev.state('page')) and not gone,
                 {'start': f['start'], 'after': f['after'], 'place': [place(ev.state(n)) for n in ('page', 'start', 'after')], 'not native': gone})
+    bare = {n: bared(around(ev, i, u), i == 1) for i, (n, u) in enumerate((('with a page open', 'after'), ('during a visit', 'after 2')))}
+    c.rep.check(s, 'at every frame from each kill until the next document has taken over: the native screen, never the page\'s own Progress nor the plain ground',
+                all(x == [] for x in bare.values()), {'bared': bare, 'frames': [len(around(ev, 0, 'after')), len(around(ev, 1, 'after 2'))]})
     c.rep.check(s, 'the next taps work: Back to the screen, and the programme\'s week from its pill', is_screen(f['back']) and is_screen(f['other page'], ['week']),
                 {'back': f['back'], 'week': f['other page'], 'steps': steps_of(ev)})
     c.rep.check(s, 'killed during a visit (a run\'s editor over that page): the visit ends with the page, the bar is back, the same page in front',
@@ -281,7 +324,7 @@ def scen_policy(c):
     c.rep.check(s, 'About > Native Progress says "%s", with nothing to reset' % shell.POLICY_LINE, a['sub'] == shell.POLICY_LINE and a['retry'] is False
                 and a['status'].get('off') == 'policy', a)
     c.rep.check(s, '"on" again changes nothing in this document; the next one has the native screen again', is_web(f['on again'])
-                and is_screen(f['next document'], f['next document']['path'] or []) and offered(ev.state('next document')) == [c.pieces] * 3,
+                and is_screen(f['next document']) and offered(ev.state('next document')) == [c.pieces] * 3,
                 {'on again': f['on again'], 'next': f['next document'], 'pieces': offered(ev.state('next document'))})
 
 
@@ -393,8 +436,9 @@ def twice_checks(d):
     """The judging of prg-twice, on what its launch gave (`d`): [(what, ok, detail)]."""
     return [
         ('a day pressed twice brings up one card, read once', d['card'] == 'day' and d['reads'] == 1 and d['closed'] is None, {k: d[k] for k in ('card', 'reads', 'closed')}),
-        ('Delete pressed twice asks one question, and nothing is gone yet', d['ask'] == 'delete' and d['runsAsked'] == d['runs'], {k: d[k] for k in ('ask', 'runs', 'runsAsked')}),
-        ('its yes pressed twice takes one log away', d['runsGone'] == d['runs'] - 1 and d['acts'] == 1, {k: d[k] for k in ('runs', 'runsGone', 'acts')}),
+        ('Delete pressed twice: its question is up, and nothing is gone yet', d['ask'] == 'delete' and d['runsAsked'] == d['runs'], {k: d[k] for k in ('ask', 'runs', 'runsAsked')}),
+        ('its yes pressed twice, and the app takes the first alone: one act, one log gone', d['answers'] == [True, False] and d['runsGone'] == d['runs'] - 1 and d['acts'] == 1,
+         {k: d[k] for k in ('answers', 'runs', 'runsGone', 'acts')}),
         ('Undo brings it back as it was stored', bool(d['before']) and not differ(d['before'], d['undone']), {'differ': differ(d['before'], d['undone'])}),
     ]
 
@@ -404,36 +448,39 @@ def scen_twice(c):
     day, delete = [step('progress.press', id='day:#last')] * 2, step('progress.press', id='delete:run:#1')
     yes = step('progress.press', id='delete:run:#1', value='yes')
     ev = shell.shell_probe(c.sim, 'prg-twice', [[
-        wait(1500), *seed(), js('before', DATA_JS), *day, step('progress.wait', path=['day'], ms=8000), wait(600), state('card'), mark('one-card'), step('progress.close'), wait(900), state('closed'),
-        step('progress.press', id='day:#last'), step('progress.wait', path=['day'], ms=8000), delete, delete, wait(600), state('asked'), js('asked', DATA_JS), mark('one-question'),
-        yes, yes, wait(1500), js('gone', DATA_JS), state('gone'), step('undo'), wait(1500), js('undone', DATA_JS), state('undone')]], args=ON_PROGRESS, timeout=150)
+        wait(1500), *seed(), *to_month(1), data('before'), *day, step('progress.wait', path=['day'], ms=8000), wait(600), state('card'), mark('one-card'), step('progress.close'), wait(900), state('closed'),
+        step('progress.press', id='day:#last'), step('progress.wait', path=['day'], ms=8000), delete, delete, wait(600), state('asked'), data('asked'), mark('one-question'),
+        yes, yes, wait(1500), data('gone'), state('gone'), step('undo'), wait(1500), data('undone'), state('undone')]], args=ON_PROGRESS, timeout=150)
     seeded(c, s, ev)
     card = ev.state('card') or {}
     reads = [r for r in shell.intents(ev, 'progress.read') if r.get('asked', 9e9) <= card.get('t', 0)]
     acts = shell.intents(ev, 'progress.act')
     d = {'card': (card.get('progress') or {}).get('card'), 'reads': len(reads), 'closed': ((ev.state('closed') or {}).get('progress') or {}).get('card'),
-         'ask': ((ev.state('asked') or {}).get('progress') or {}).get('ask'), 'acts': len(acts), 'before': result(ev, 'before').get('data'), 'undone': result(ev, 'undone').get('data'),
+         'ask': ((ev.state('asked') or {}).get('progress') or {}).get('ask'), 'acts': len(acts),
+         'answers': [x.get('ok') for x in ev.all('progress.press') if x.get('kind') == 'answer'], 'before': result(ev, 'before').get('data'), 'undone': result(ev, 'undone').get('data'),
          'runs': result(ev, 'before').get('runs') or 0, 'runsAsked': result(ev, 'asked').get('runs'), 'runsGone': result(ev, 'gone').get('runs')}
     for what, ok, detail in twice_checks(d):
         c.rep.check(s, what, ok, detail | {'steps': steps_of(ev)})
     f = {n: face(ev.state(n)) for n in ('card', 'closed', 'undone')}
     c.rep.check(s, 'the bar is down under the card and back once it is gone, the screen in front', is_screen(f['card'], card='day') and is_screen(f['closed'])
-                and is_screen(f['undone'], card=f['undone']['card']) and not failures(ev), f | {'failed': failures(ev)})
+                and is_screen(f['undone']) and not failures(ev), f | {'failed': failures(ev)})
 
 
 # ── what a press writes, and its Undo ────────────────────────────────────────────────────────────────────────────────
 
-MOVES = (('delete', ['kt_runs']), ('move', ['kt_runs']), ('week', ['kt_week']))
+MOVES = (('delete run', 'run before', ['kt_runs']), ('move run', 'run before', ['kt_runs']), ('delete workout', 'workout before', ['kt_sessions', 'kt_weights', 'kt_prs']),
+         ('move workout', 'workout before', ['kt_sessions', 'kt_weights']), ('week', 'goal before', ['kt_week']))
 
 
 def data_checks(d):
-    """The judging of prg-data on the readings (`before`, then each act's `<act>` and `<act> undone`): [(what, ok, detail)]."""
+    """The judging of prg-data on the readings (`before` of each launch, then each act's `<act>` and `<act> undone`):
+    [(what, ok, detail)]."""
     out = []
-    for act, keys in MOVES:
-        did, back = differ(d['before'], d[act]), differ(d['before'], d[act + ' undone'])
-        out.append(('%s: written (%s), and its Undo leaves every stored key as it was before' % (act, ', '.join(keys)), bool(d[act]) and set(keys) <= set(did) and bool(d[act + ' undone']) and not back,
-                    {'changed': did, 'after Undo': back}))
-    typed, wrong, back = differ(d['before'], d['goal']), differ(d['goal'], d['goal refused']), differ(d['before'], d['goal back'])
+    for act, first, keys in MOVES:
+        did, back = differ(d[first], d[act]), differ(d[first], d[act + ' undone'])
+        out.append(('%s: written (%s), and its Undo leaves every stored key as it was before' % (act, ', '.join(keys)),
+                    bool(d[first]) and bool(d[act]) and set(keys) <= set(did) and bool(d[act + ' undone']) and not back, {'changed': did, 'after Undo': back, 'compared': len(d[first] or {})}))
+    typed, wrong, back = differ(d['goal before'], d['goal']), differ(d['goal'], d['goal refused']), differ(d['goal before'], d['goal back'])
     out.append(('goal: a weight typed is written alone, words that are none change nothing, and the old one typed again is as before',
                 bool(d['goal']) and typed == ['kt_bench_goal'] and bool(d['goal refused']) and not wrong and bool(d['goal back']) and not back, {'typed': typed, 'refused': wrong, 'back': back}))
     return out
@@ -441,35 +488,41 @@ def data_checks(d):
 
 def scen_data(c):
     s = S_DATA
-    new = (datetime.date.today() - datetime.timedelta(days=5)).isoformat()
+    today = datetime.date.today()
+
+    def back(n):
+        return (today - datetime.timedelta(days=n)).isoformat()
 
     def reads(label, *steps):
-        return [*steps, wait(1500), js(label, DATA_JS), state(label)]
-    card = [step('progress.press', id='day:#last'), step('progress.wait', path=['day'], ms=8000), wait(300)]
-    ev = shell.shell_probe(c.sim, 'prg-data', [[
-        wait(1500), *seed(), js('before', DATA_JS),
-        *card, step('progress.press', id='delete:run:#1'), wait(300), *reads('delete', step('progress.press', id='delete:run:#1', value='yes')), *reads('delete undone', step('undo')),
-        *card, step('progress.press', id='move:run:#1'), wait(300), *reads('move', step('progress.press', id='move:run:#1', value=new)), mark('moved'), *reads('move undone', step('undo'))],
-        ], args=ON_PROGRESS, timeout=150)
-    seeded(c, s, ev)
-    ev2 = shell.shell_probe(c.sim, 'prg-data-2', [[
-        wait(1500), step('progress.wait', path=[], ms=8000), *press('goals', ['goals']), *reads('goal', step('progress.press', id='goal.bench', value='205')),
+        return [*steps, wait(1500), data(label), state(label)]
+
+    def log(name, kind, n, to):
+        """The log of `kind` on the day `n` days back: deleted, put back, moved to the day `to` back, put back."""
+        def ask(what):
+            return [step('progress.press', id='day:' + back(n)), step('progress.wait', path=['day'], ms=8000), wait(300), step('progress.press', id='%s:%s:#1' % (what, kind)), wait(300)]
+        return [*to_month(n), data(name + ' before'),
+                *ask('delete'), *reads('delete ' + name, step('progress.press', id='delete:%s:#1' % kind, value='yes')), *reads('delete %s undone' % name, step('undo')),
+                *ask('move'), *reads('move ' + name, step('progress.press', id='move:%s:#1' % kind, value=back(to))), mark('moved-' + name), *reads('move %s undone' % name, step('undo'))]
+    runs = shell.shell_probe(c.sim, 'prg-data', [[wait(1500), *seed(), *log('run', 'run', 1, 5)]], args=ON_PROGRESS, timeout=150)
+    seeded(c, s, runs)
+    # behind the lift's workout of 16 days ago, which then gives the working weight
+    lifts = shell.shell_probe(c.sim, 'prg-data-2', [[wait(1500), step('progress.wait', path=[], ms=8000), *log('workout', 'session', 2, 20)]], args=ON_PROGRESS, timeout=150)
+    rest = shell.shell_probe(c.sim, 'prg-data-3', [[
+        wait(1500), step('progress.wait', path=[], ms=8000), data('goal before'), *press('goals', ['goals']), *reads('goal', step('progress.press', id='goal.bench', value='205')),
         *reads('goal refused', step('progress.press', id='goal.bench', value='heavy')), *reads('goal back', step('progress.press', id='goal.bench', value='185')), step('progress.back'),
         step('progress.wait', path=[], ms=8000), *press('week', ['week']), *reads('week', step('progress.press', id='week', value='4')), mark('week'), *reads('week undone', step('undo'))]],
         args=ON_PROGRESS, timeout=150)
-    d = {'before': result(ev, 'before').get('data')}
-    for label in ('delete', 'delete undone', 'move', 'move undone'):
-        d[label] = result(ev, label).get('data')
-    for label in ('goal', 'goal refused', 'goal back', 'week', 'week undone'):
-        d[label] = result(ev2, label).get('data')
+    every = (runs, lifts, rest)
+    d = {x.get('label'): x['result'].get('data') for ev in every for x in ev.all('js') if isinstance(x.get('result'), dict) and 'data' in x['result']}
+    d = {k: d.get(k) for k in [x for act, first, _ in MOVES for x in (first, act, act + ' undone')] + ['goal', 'goal refused', 'goal back']}
     for what, ok, detail in data_checks(d):
         c.rep.check(s, what, ok, detail)
-    m = face(ev.state('move'))
-    c.rep.check(s, 'the card follows the log it moved, to its new day', is_screen(m, card='day'), m)
-    empty = {n: face(ev.state(n)) for n in ('delete', 'move undone')}
+    moved = {'run': face(runs.state('move run')), 'workout': face(lifts.state('move workout'))}
+    c.rep.check(s, 'the card follows the log it moved, to its new day', all(is_screen(f, card='day') for f in moved.values()), moved)
+    empty = {n: face(ev.state(n)) for ev, name in ((runs, 'run'), (lifts, 'workout')) for n in ('delete ' + name, 'move %s undone' % name)}
     c.rep.check(s, 'a day left with nothing on it takes its card down (its one log deleted; the moved one put back)', all(is_screen(f) for f in empty.values()), empty)
-    c.rep.check(s, 'every press found its control, and no question to the page failed', not [x for x in steps_of(ev) + steps_of(ev2) if x.get('ok') is not True] and not failures(ev) and not failures(ev2),
-                {'steps': steps_of(ev) + steps_of(ev2), 'failed': failures(ev) + failures(ev2)})
+    c.rep.check(s, 'every press found its control, and no question to the page failed', not [x for ev in every for x in steps_of(ev) if x.get('ok') is not True] and not [x for ev in every for x in failures(ev)],
+                {'steps': [x for ev in every for x in steps_of(ev)], 'failed': [x for ev in every for x in failures(ev)]})
 
 
 # ── off after a crash, or after three questions with no answer ───────────────────────────────────────────────────────
@@ -618,14 +671,32 @@ def SELF_TEST(case):
         for k, v, i in faults:
             got = [ok for _, ok, _ in fn(dict(good, **{k: v}))]
             case('%s: %s = %r fails its own check alone' % (name, k, v), got == [n != i for n in range(len(got))], got)
-    old, less = {'kt_runs': '[1,2]', 'kt_week': '3', 'kt_bench_goal': '185', 'kt_streak_days': None}, {'kt_runs': '[2]', 'kt_week': '3', 'kt_bench_goal': '185', 'kt_streak_days': None}
-    judge(S_TWICE, twice_checks, {'card': 'day', 'reads': 1, 'closed': None, 'ask': 'delete', 'runs': 2, 'runsAsked': 2, 'runsGone': 1, 'acts': 1, 'before': old, 'undone': dict(old)},
-          (('card', None, 0), ('reads', 2, 0), ('closed', 'day', 0), ('ask', None, 1), ('runsAsked', 1, 1), ('runsGone', 0, 2), ('runsGone', 2, 2), ('acts', 2, 2), ('undone', less, 3), ('undone', None, 3)))
-    good = {'before': old, 'delete': less, 'delete undone': dict(old), 'move': dict(old, kt_runs='[1,3]'), 'move undone': dict(old), 'week': dict(old, kt_week='4'), 'week undone': dict(old),
-            'goal': dict(old, kt_bench_goal='205'), 'goal refused': dict(old, kt_bench_goal='205'), 'goal back': dict(old)}
-    judge(S_DATA, data_checks, good, (('delete', old, 0), ('delete undone', less, 0), ('delete undone', None, 0), ('move', None, 1), ('move undone', dict(old, kt_streak_days='{}'), 1), ('week', old, 2),
-                                      ('week undone', dict(old, kt_week='4'), 2), ('goal', old, 3), ('goal', dict(old, kt_bench_goal='205', kt_week='4'), 3), ('goal refused', dict(old, kt_bench_goal='0'), 3),
-                                      ('goal back', dict(old, kt_bench_goal='205'), 3)))
+    old = {'kt_runs': '5:a', 'kt_sessions': '9:b', 'kt_weights': '7:c', 'kt_prs': '6:d', 'kt_week': '1:3', 'kt_bench_goal': '3:e'}
+
+    def but(**kw):
+        return dict(old, **kw)
+    less = but(kt_runs='3:f')
+    judge(S_TWICE, twice_checks, {'card': 'day', 'reads': 1, 'closed': None, 'ask': 'delete', 'runs': 2, 'runsAsked': 2, 'runsGone': 1, 'answers': [True, False], 'acts': 1, 'before': old, 'undone': but()},
+          (('card', None, 0), ('reads', 2, 0), ('closed', 'day', 0), ('ask', None, 1), ('runsAsked', 1, 1), ('runsGone', 0, 2), ('runsGone', 2, 2), ('acts', 2, 2), ('answers', [True, True], 2),
+           ('answers', [True], 2), ('undone', less, 3), ('undone', None, 3)))
+    good = {'run before': old, 'delete run': less, 'delete run undone': but(), 'move run': but(kt_runs='5:g'), 'move run undone': but(),
+            'workout before': old, 'delete workout': but(kt_sessions='4:h', kt_weights='7:i', kt_prs='6:j'), 'delete workout undone': but(),
+            'move workout': but(kt_sessions='9:k', kt_weights='7:i'), 'move workout undone': but(), 'goal before': old, 'week': but(kt_week='1:4'), 'week undone': but(),
+            'goal': but(kt_bench_goal='3:l'), 'goal refused': but(kt_bench_goal='3:l'), 'goal back': but()}
+    judge(S_DATA, data_checks, good, (('delete run', old, 0), ('delete run undone', less, 0), ('delete run undone', None, 0), ('delete run undone', but(kt_skips='9:m'), 0), ('move run', None, 1),
+                                      ('move run undone', but(kt_streak_days='2:n'), 1), ('delete workout', but(kt_sessions='4:h', kt_prs='6:j'), 2), ('delete workout undone', but(kt_prs='6:j'), 2),
+                                      ('move workout undone', but(kt_weights='7:i'), 3), ('week', old, 4), ('week undone', but(kt_week='1:4'), 4), ('goal', old, 5),
+                                      ('goal', but(kt_bench_goal='3:l', kt_week='1:4'), 5), ('goal refused', but(kt_bench_goal='1:o'), 5), ('goal back', but(kt_bench_goal='3:l'), 5)))
+
+    # prg-wckill: the frames from a kill on
+    on = {'tab': 'progress', 'native': True, 'page': False, 'ground': False}
+    over = dict(on, page=True)
+    case('%s: the native screen from the kill on is right, and so is a visit that ends with its page' % S_KILL, bared([on], False) == [] and bared([over, on], True) == [])
+    for what, frames, visit in (('the page in between', [on, dict(on, native=False, page=True, ground=True), on], False), ('the page over the list with no visit', [on, over], False),
+                                ('its plain ground at the end of a visit', [over, dict(over, ground=True), on], True), ('the web tab after a visit', [over, dict(on, native=False, page=True)], True),
+                                ('another tab', [dict(on, tab='log')], False)):
+        case('%s: %s is found' % (S_KILL, what), len(bared(frames, visit) or []) == 1, bared(frames, visit))
+    case('%s: with no frame seen nothing is right' % S_KILL, bared([], False) is None)
 
 
 SCENARIOS = [
