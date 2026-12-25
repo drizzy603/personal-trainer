@@ -185,5 +185,79 @@ final class ShellBridgeProgressTests: TabBridgeCase {
         }
         try await expect("the stack and the store freed", within: 10) { content == nil && store == nil }
     }
+
+    // MARK: The pages behind it
+
+    private func answers(_ s: Scene, _ name: String) async throws {
+        let file = try ProgressViewTests.json(name).jsonText
+        _ = await js(s, """
+            (function () {
+              var call = window.FPScreens.call, page = \(file);
+              window.FPScreens.call = function (name, args) {
+                var plain = call.call(window.FPScreens, name, args);
+                return name === 'progress.read' && plain && typeof plain.then === 'function' && !window.__no ? plain.then(function (r) {
+                  return r && r.ok ? page : r; }) : plain;
+              };
+            })(); 0
+            """)
+    }
+
+    /// The whole way: a press asks the page over the link, its answer comes up in the stack, the tab goes back, and no
+    /// record of the link holds the lift's name.
+    func test08APageIsReadFromThePageAndComesUpInTheStack() async throws {
+        let s = try await native()
+        let host = try progress(s)
+        try await answers(s, "page-lift")
+        let key = "lift:Bench Press"
+        host.store.press(.page(key), on: nil)
+        try await expect("the page read") { host.store.opened(key)?.page != nil }
+        let nav = try XCTUnwrap(s.root.native["progress"]?.slot.content as? ProgressNavigationController)
+        try await expect("on the stack") { nav.viewControllers.count == 2 && nav.transitionCoordinator == nil }
+        XCTAssertEqual((nav.topViewController as? any TabScreen)?.titleLabel.text, "Bench Press")
+        let h = await heard(s, ["progress.read"])
+        XCTAssertEqual(h.count, 1)
+        let record = try XCTUnwrap(s.bridge.binding?.pageLink.records.last { $0.name == "progress.read" })
+        XCTAssertEqual(record.key, "lift", "its kind, never the owner's words after it")
+        try push(s, rev: 2)
+        try await expect("read again at the new model") { await self.heard(s, ["progress.read"]).count == 2 }
+        tap(s, "progress")
+        try await expect("back at the main screen") { nav.viewControllers.count == 1 }
+        XCTAssertEqual(host.store.path, [])
+    }
+
+    func test09APageRefusedDoesNotComeUpAndALostTabTakesTheOneOnItsWay() async throws {
+        let s = try await native()
+        let host = try progress(s)
+        host.store.pushSeconds = 60
+        await how(s, "progress.read", "refuse:stale")
+        host.store.press(.page("lift:Gone"), on: nil)
+        try await expect("said") { host.store.toasts == ["Could not open it"] }
+        XCTAssertEqual(host.store.path, [])
+        host.store.pushSeconds = 0.05
+        await how(s, "progress.read", "never")
+        host.store.press(.page("goals"), on: nil)
+        tap(s, "log")
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(host.store.path, [], "nothing comes up behind the owner's back")
+    }
+
+    /// A route in the model that comes before `present`: the page answers no read until it has asked for the native screen.
+    func test10APlaceInTheFirstModelIsReadOnceItIsNative() async throws {
+        let s = try await scene(first: "progress", hello: Self.names, bridge: bridge())
+        try await answers(s, "page-goals")
+        try push(s, rev: 1, route: ProgressStoreTests.route(["goals"], n: 1))
+        try await idle(s)
+        let before = await heard(s, ["progress.read"])
+        XCTAssertEqual(before, [])
+        try say(s, "present", ["screen": "progress"])
+        let host = try progress(s)
+        try await expect("the place") { host.store.opened("goals")?.page != nil }
+        XCTAssertEqual(host.store.path, ["goals"])
+        try say(s, "dismiss", ["screen": "progress"])
+        try push(s, rev: 2)
+        try await idle(s)
+        let after = await heard(s, ["progress.read"])
+        XCTAssertEqual(after.count, 1, "the page's own again: it is asked nothing")
+    }
 }
 #endif

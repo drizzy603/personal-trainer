@@ -49,7 +49,10 @@ final class ProgressHost: NativeTabHost {
         store.hooks.toast = toast
     }
 
-    func update(_ m: ProgressModel) -> Bool { store.apply(m) }
+    func update(_ m: ProgressModel) -> Bool {
+        settle()
+        return store.apply(m)
+    }
 
     /// The stack is made here, in the room the root wears, so its first frame is right before the model is read.
     @available(iOS 26.0, *)
@@ -60,12 +63,14 @@ final class ProgressHost: NativeTabHost {
         nav = stack
         root.install(stack, for: Self.screen)
         root.setMode(.native, for: Self.screen)
-        return root.mode(of: Self.screen) == .native
+        settle()
+        return native
     }
 
     /// The stack and the document's model stay for the next present.
     func dismiss() {
         if #available(iOS 26.0, *), let root = root as? RootTabController { root.setMode(.web, for: Self.screen) }
+        settle()
     }
 
     func forgetModels(keep: Bool) {
@@ -83,6 +88,7 @@ final class ProgressHost: NativeTabHost {
     }
 
     func shown(_ on: Bool) {
+        settle()
         if !on { tell("left") { store.left() } }
         refreshMarker()
     }
@@ -114,8 +120,16 @@ final class ProgressHost: NativeTabHost {
     /// The native Progress is what the owner sees and touches: never in a visit, where the page is.
     private var onScreen: Bool {
         guard #available(iOS 26.0, *), let root = root as? RootTabController else { return false }
-        return root.selected == Self.screen && root.mode(of: Self.screen) == .native && root.covers
+        return root.selected == Self.screen && native && root.covers
     }
+
+    private var native: Bool {
+        guard #available(iOS 26.0, *), let root = root as? RootTabController else { return false }
+        return root.mode(of: Self.screen) == .native
+    }
+
+    /// The page answers a read only while Progress is native.
+    private func settle() { store.native(native) }
 
     /// `presenting.progress.marker` while the native Progress covers the page and the app is in use: a death then turns
     /// Progress off for this shell and page build at the next launch.

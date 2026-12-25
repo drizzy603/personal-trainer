@@ -1,0 +1,105 @@
+#if os(iOS)
+import SwiftUI
+import UIKit
+import XCTest
+import FPCore
+@testable import FPUI
+
+/// The native Progress' stack in a window (build 66): pages of the store come and go as screens, titled from their row
+/// until their answer, and a block the store is sent to ends under the bar. What the stack itself does with a swipe, a move
+/// under way or VoiceOver is SettingsViewTests' to hold: it is the same class.
+@available(iOS 26.0, *)
+@MainActor
+final class ProgressStackTests: XCTestCase {
+    private var window: UIWindow!
+    private var store: ProgressStore!
+    private var nav: ProgressNavigationController!
+    private var owed: [(PageLink.Outcome) -> Void] = []
+
+    override func setUp() async throws {
+        try await super.setUp()
+        try XCTSkipUnless(ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)),
+                          "native Progress needs the tab root, iOS 26")
+        FPFonts.register()
+        owed = []
+        store = ProgressStore()
+        store.hooks.ask = { [unowned self] _, done in owed.append(done) }
+        store.native(true)
+        nav = ProgressNavigationController(store: store, room: Room(id: "heavyweight"), paper: true)
+        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = nav
+        window.isHidden = false
+        store.apply(ProgressStoreTests.model())
+        settle()
+    }
+
+    override func tearDown() async throws {
+        store?.tearDown()
+        window?.isHidden = true
+        window?.rootViewController = nil
+        (window, store, nav) = (nil, nil, nil)
+        try await super.tearDown()
+    }
+
+    private func settle(_ turns: Int = 5) {
+        for _ in 0..<turns {
+            window.layoutIfNeeded()
+            nav.topViewController?.view.setNeedsLayout()
+            nav.topViewController?.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    private func wait(_ what: String, line: UInt = #line, _ ok: () -> Bool) {
+        let end = Date().addingTimeInterval(10)
+        while !ok(), Date() < end { settle(1) }
+        XCTAssertTrue(ok(), what, line: line)
+    }
+
+    private var titles: [String?] { nav.viewControllers.map { ($0 as? any TabScreen)?.titleLabel.text } }
+    private var still: Bool { nav.transitionCoordinator == nil }
+
+    private func fixture(_ name: String) throws -> PageLink.Outcome {
+        .answered(.done(IntentReply(json: try ProgressViewTests.json(name))))
+    }
+
+    func testAPageComesUpUnderItsRowsNameAndTheBackButtonTakesItAway() throws {
+        XCTAssertEqual(titles, ["Progress"])
+        store.pushSeconds = 0.02
+        store.press(.page("pace"), on: nil)
+        wait("up without its answer") { self.nav.viewControllers.count == 2 && self.still }
+        XCTAssertEqual(titles.last, "Average pace")
+        owed.removeFirst()(try fixture("page-pace"))
+        let title = try ProgressPage(answer: ProgressViewTests.json("page-pace")).title
+        XCTAssertEqual(titles.last, title, "its own name, in the bar at once")
+        nav.popViewController(animated: true)
+        wait("back") { self.store.path == [] && self.still && self.nav.viewControllers.count == 1 }
+        settle()
+        XCTAssertNil(store.opened("pace"))
+    }
+
+    /// Sent to a block, the screen comes to rest with it 12 points under the bar.
+    func testTheBlockItIsSentToIsInSight() throws {
+        let scroll = try XCTUnwrap(find(UIScrollView.self, in: nav.topViewController!.view))
+        let top = scroll.contentOffset.y
+        store.apply(ProgressStoreTests.model(rev: 8) { $0["route"] = ProgressStoreTests.route([], at: "weeks", n: 1) })
+        wait("gone there") { self.store.place == nil && scroll.contentOffset.y > top + 100 }
+        settle(10)
+        let bar = nav.navigationBar.convert(nav.navigationBar.bounds, to: nil).maxY
+        // the block's switch stands under its heading
+        let sides = try XCTUnwrap(find(UISegmentedControl.self, in: nav.topViewController!.view))
+        let y = sides.convert(sides.bounds, to: nil).minY
+        XCTAssertGreaterThan(y, bar + 12 + 16, "its heading is not behind the bar")
+        XCTAssertLessThan(y, bar + 100, "at the top of what shows")
+        // the test host never moves an animated scroll: that the tap is taken is all there is to see here
+        store.retap()
+        wait("the way to the top is taken") { self.store.place == nil }
+    }
+
+    private func find<T: UIView>(_ type: T.Type, in root: UIView) -> T? {
+        if let t = root as? T { return t }
+        for v in root.subviews { if let t = find(type, in: v) { return t } }
+        return nil
+    }
+}
+#endif

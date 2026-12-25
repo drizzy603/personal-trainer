@@ -850,9 +850,24 @@ and its neighbours draw them, and no figure is worked out here.
 | `Progress/ProgressStore.swift` | The page's newest model, the pages open over it and what only the glass knows of each screen (`ProgressKept`, one a screen: the month, a switch's side, a range, the folds, the picks); a new model or a new document changes none of that but what it no longer has. A lift's name, a title and a typed goal are the owner's words: the log, the events and `describe()` name a key by its kind, what stands before its first colon (`word`) |
 | `Progress/ProgressScreen.swift` | The stack and one screen of it |
 
-Tests: `ProgressStoreTests` (each rule, with a stand-in page and no view) and `ShellBridgeProgressTests` (the piece, its
-own ways out beside native Settings, the marker, a reload, the teardown, through the bridge; it and
-ShellBridgeSettingsTests stand on `TabBridgeCase`).
+- *A page behind the screen* is read when it is pressed (`progress.read`, over the link) and comes up with its answer;
+  with none after 0.15 s (`pushSeconds`) it comes up with its row's title (a day with its date) and fills in. One that is
+  `stale`, fails or is lost does not come up, or goes again, with "Could not open it". One press at a time, and only from
+  the screen on top; leaving the tab, a visit or a tap on the tab lets go of one on its way.
+- *Read again*: every page open, at every new model and once after Progress turns native again, one read a page at a time;
+  a model that comes meanwhile has it read once more, and only the answer still waited for counts. `stale` then closes the
+  page and those over it (the card lies over whatever is there and stays); a read that fails leaves the page as it is. The
+  page answers no read while Progress is its own, so nothing is asked then (`native(_:)`).
+- *A place* (`route`: pages, a block) is followed once per document and number, once Progress is native, without sliding,
+  as far as there are pages. A day alone while the card is up is the card's next day (its log was moved).
+- *The tab tapped again*: the card closes, else back to the main screen, else to its top.
+- A *new document* leaves the pages open on the glass until its first model reads them again.
+
+Tests: `ProgressStoreTests` (each rule, with a stand-in page and no view), `ProgressStackTests` (the screens in a window:
+titles, the way back, where a scroll to a block ends) and `ShellBridgeProgressTests` (the piece, its own ways out beside
+native Settings, the marker, a reload, the teardown, a page read over the link, through the bridge; it and
+ShellBridgeSettingsTests stand on `TabBridgeCase`). A key in the link's records and the probe's log is cut to its kind
+(`PageLink.key`).
 
 ## FPStore: the native store
 
