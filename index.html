@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-27"/>
+<meta name="build" content="20261224-28"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1381,14 +1381,15 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-cal-share{width:100%;margin-top:16px;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:12px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;}
 .kt-vs-btn{background:none;border:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-ink);min-height:44px;padding:0 8px;margin:-10px -8px -10px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-vs-btn[aria-pressed="true"]{color:var(--text);}
-/* A day is a block: workouts blue, runs green, activities purple (the room's --blk-*
+/* A day is a block: workouts blue, runs green, activities orange (the room's --blk-*
    tokens), two kinds on one day split on the diagonal, rest days blank. Selection and
    COMPARE picks are rings in --text, so a block always keeps its colour. */
 .cal-day{-webkit-appearance:none;appearance:none;position:relative;display:block;aspect-ratio:1;width:100%;border:none;border-radius:6px;background:color-mix(in srgb,var(--text) 7%,transparent);padding:0;margin:0;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;transition:transform .12s ease;}
 .cal-day:not([data-act]){cursor:default;}
 .cal-day.future{opacity:.4;}
 .cal-n{position:absolute;top:4px;left:5px;font-size:10px;font-weight:700;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;}
-.cal-day[data-act] .cal-n{color:#fff;}
+.cal-day[data-act] .cal-n{color:#fff;}   /* 4.5:1 on every block: Lime's lighter ones take dark numbers, as _shareCardPalette's onBlk */
+html[data-room="dark"] .cal-day[data-act] .cal-n{color:#0b0b0c;}
 .cal-day.today{box-shadow:inset 0 -3px 0 var(--text);}
 .cal-day.today .cal-n{font-weight:900;}
 .cal-day.today:not([data-act]) .cal-n{color:var(--text);}
@@ -9081,7 +9082,7 @@ function _drawWrapCard(mk, st, P){
       cols.forEach(function(col, ci){ fill.addColorStop(ci/cols.length, col); fill.addColorStop((ci+1)/cols.length, col); });
     }
     box(bx, by, size, size, rad); x.fillStyle=fill; x.fill();
-    txt(String(d), Math.max(16, Math.round(size*0.2)), by+Math.round(size*0.3), {x:bx+Math.round(size*0.13), w:'700', color:cols.length?'#ffffff':P.muted});
+    txt(String(d), Math.max(16, Math.round(size*0.2)), by+Math.round(size*0.3), {x:bx+Math.round(size*0.13), w:'700', color:cols.length?P.onBlk:P.muted});
   }
   // Legend
   var ly=gy+rows*(size+gap)+26, lx=gx;
@@ -19518,7 +19519,7 @@ function _shareCardPalette(){
     rule:paper?'rgba(15,15,15,.12)':'rgba(255,255,255,.10)',
     accent:t.accent, earned:t.earned||t.accent, onEarned:t.earned?'#0f0f0f':(t['on-accent']||'#0b0b0c'),
     up:t['earned-ink']||t['accent-ink']||t.accent,
-    lift:t['blk-lift']||t.accent, run:t['blk-run']||'#0b7f58', sport:t['blk-sport']||'#c2410c', rest:paper?'rgba(15,15,15,.07)':'rgba(255,255,255,.07)',
+    lift:t['blk-lift']||t.accent, run:t['blk-run']||'#0b7f58', sport:t['blk-sport']||'#c2410c', onBlk:paper?'#ffffff':'#0b0b0c', rest:paper?'rgba(15,15,15,.07)':'rgba(255,255,255,.07)',
     display:hw?'Anton':'Inter', dispW:hw?'400':'900', body:hw?'Archivo':'Inter'
   };
 }

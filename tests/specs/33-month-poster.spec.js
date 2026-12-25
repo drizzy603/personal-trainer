@@ -87,3 +87,45 @@ run('activity card: real days as coloured blocks, one card, opens a day, exports
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   } finally { await app.close(); }
 });
+
+// The number on a day's block can be read in both rooms, on the card and on the poster: 4.5:1 on each kind's colour
+// (white on Lime's green of web 20261224-26 was 2.61:1; the drawing has dark numbers there).
+run('activity card and poster: the day numbers can be read on every colour, in both rooms', async () => {
+  const app = await boot({ native: true, seed: { kt_sessions: '[]', kt_runs: '[]', kt_sports: '[]' } });
+  try {
+    const out = await app.page.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), mk = _wrapMonthKey();
+      const lift = (id, d) => ({ id, date: mk + '-' + d, type: 'Push', week: 1, exercises: [{ name: 'Bench Press', sets: 1, reps: [8], weight: 100, isMain: true }], prs: [] });
+      lsSet('kt_sessions', [lift(1, '08'), lift(2, '18')]);
+      lsSet('kt_runs', [{ id: 3, date: mk + '-10', distance: 5, time: '30:00', note: '' }, { id: 4, date: mk + '-18', distance: 3, time: '18:00', note: '' }]);
+      lsSet('kt_sports', [{ id: 5, date: mk + '-20', type: 'Yoga', duration: 30 }]);
+      const rgb = s => { const m = /^#(..)(..)(..)$/.exec(s); return m ? m.slice(1).map(h => parseInt(h, 16)) : s.match(/[\d.]+/g).slice(0, 3).map(Number); };
+      const lum = c => { const f = c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return Math.round((Math.max(x, y) + .05) / (Math.min(x, y) + .05) * 100) / 100; };
+      await document.fonts.ready;
+      const r = {};
+      for (const room of ['heavyweight', 'dark']) {
+        applyTheme(room); switchTab('progress'); calYear = +mk.slice(0, 4); calMonth = +mk.slice(5, 7) - 1; render(); await wait(40);
+        const tok = n => rgb(getComputedStyle(document.documentElement).getPropertyValue('--blk-' + n).trim()), kinds = { lift: tok('lift'), run: tok('run'), sport: tok('sport') };
+        const P = _shareCardPalette(), c = _drawWrapCard(mk, _monthStats(mk), P), x = c.getContext('2d'), W = c.width;
+        const seen = r[room] = {};
+        for (const [d, k] of [['08', 'lift'], ['10', 'run'], ['20', 'sport'], ['18', 'lift']]) {
+          const n = document.querySelector('.cal-day[data-date="' + mk + '-' + d + '"] .cal-n');
+          seen['card ' + d] = ratio(rgb(getComputedStyle(n).color), kinds[k]);
+          // the poster: where the number stands (its own geometry), the pixel furthest from the block's colour
+          const first = new Date(mk + '-01T00:00:00'), dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate(), lead = (first.getDay() + 6) % 7;
+          const rows = Math.ceil((lead + dim) / 7), gap = 12, size = Math.floor(Math.min((W - 144 - 6 * gap) / 7, (1080 - 452 - 36 - (rows - 1) * gap) / rows));
+          const gx = 72 + Math.round((W - 144 - (7 * size + 6 * gap)) / 2), gy = 452 + 36, i = lead + +d - 1, bx = gx + (i % 7) * (size + gap), by = gy + Math.floor(i / 7) * (size + gap);
+          const px = x.getImageData(bx + Math.round(size * .12), by + Math.round(size * .08), Math.round(size * .34), Math.round(size * .26)).data; let best = 1;
+          for (let j = 0; j < px.length; j += 4) best = Math.max(best, ratio([px[j], px[j + 1], px[j + 2]], kinds[k]));
+          seen['poster ' + d] = best;
+        }
+      }
+      return r;
+    });
+    const low = [];
+    for (const room in out) for (const at in out[room]) if (!(out[room][at] >= 4.5)) low.push(room + ' ' + at + ' ' + out[room][at] + ':1');
+    assert(Object.keys(out.dark).length === 8 && !low.length, 'every number 4.5:1 or more: ' + (low.join(', ') || JSON.stringify(out)));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  } finally { await app.close(); }
+});
