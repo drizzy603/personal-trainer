@@ -98,13 +98,17 @@ final class ProgressViewTests: XCTestCase {
         let theme: RoomTheme
         var raised = false
         var title: ProgressTitle?
+        /// As high as its window, not as its blocks.
+        var fills = true
         var body: some View {
             VStack(spacing: 0) {
                 title
                 ProgressBlocksView(blocks: stage.blocks, kept: $stage.kept, today: ProgressDay("2026-12-18"), actions: stage.actions)
-                Spacer(minLength: 0)
+                if fills { Spacer(minLength: 0) }
             }
             .padding(.vertical, 12)
+            // as in a scroll view: a height given makes SwiftUI squeeze what would have room
+            .fixedSize(horizontal: false, vertical: !fills)
             .background(theme.color(.bg))
             .overlay { ProgressAskView(kept: $stage.kept, actions: stage.actions) }
             .environment(\.roomTheme, theme)
@@ -488,11 +492,57 @@ final class ProgressViewTests: XCTestCase {
         XCTAssertGreaterThan(try height(280, .xxLarge), 74 * 1.24 + 20)
     }
 
+    private func height<V: View>(_ view: V, _ width: CGFloat, _ size: TextSize = .large, room: CGFloat = 2000) throws -> CGFloat {
+        let host = UIHostingController(rootView: view.environment(\.roomTheme, try Self.theme(false, size)))
+        host.safeAreaRegions = []
+        return host.sizeThatFits(in: CGSize(width: width, height: room)).height
+    }
+
+    /// The words under three figures stand on one line, a unit beside the figure or not.
+    func testAFigureIsAsHighWithoutItsUnit() throws {
+        for size in [TextSize.large, .xxLarge] {
+            let with = try height(ProgressFactView(fact: ProgressFact(value: "37.8 km", words: "run"), quietUnit: true), 200, size)
+            XCTAssertEqual(try height(ProgressFactView(fact: ProgressFact(value: "3", words: "run"), quietUnit: true), 200, size), with, accuracy: 0.01)
+        }
+    }
+
+    /// One under the other the tiles are as high as their words, whatever room there is.
+    func testTilesUnderEachOther() throws {
+        guard case .tiles(let tiles) = try Self.blocks("main")[1] else { return XCTFail("the tiles") }
+        XCTAssertLessThan(try height(ProgressTilesView(block: tiles), 320, .xxLarge, room: 5000), 420)
+        XCTAssertGreaterThan(try height(ProgressTilesView(block: tiles), 320, .xxLarge, room: 5000), 250)
+    }
+
+    /// The week stands on one line, over its two buttons where it would not fit between them; the buttons stay where they
+    /// are from week 9 to week 10, whatever the width.
+    func testTheWeekIsNeverBroken() throws {
+        func stepper(_ big: String) throws -> ProgressStepperView {
+            guard case .stepper(let week) = try Self.typed("{\"kind\":\"stepper\",\"id\":\"w\",\"big\":\"\(big)\",\"words\":\"of 12\"}")[0] else { throw CocoaError(.coderInvalidValue) }
+            return ProgressStepperView(block: week, actions: ProgressActions())
+        }
+        let view = try stepper("Week 12")
+        XCTAssertEqual(try height(view, 402), 16 + 40 + 20 + 16, accuracy: 1)
+        XCTAssertEqual(try height(view, 320), 16 + 40 + 20 + 16, accuracy: 1)
+        XCTAssertEqual(try height(view, 320, .xxLarge), try Self.theme(false, .xxLarge).px(16 + 40 + 20 + 8 + 52 + 16), accuracy: 2)
+        for width in stride(from: CGFloat(320), through: 440, by: 5) {
+            XCTAssertEqual(try height(stepper("Week 9"), width, .xxLarge), try height(stepper("Week 10"), width, .xxLarge), accuracy: 0.1, "\(width)")
+        }
+    }
+
+    /// A row that does something here is drawn as Settings draws an action; one that opens something has its chevron.
+    func testARowThatActs() throws {
+        let rows = try Self.blocks("main").compactMap { if case .rows(let r) = $0 { return r.rows } else { return nil } }.joined()
+        let acts = rows.compactMap { if case .plain(let r) = $0, ProgressPlainRow(row: r).acts { return r.title } else { return nil } }
+        XCTAssertEqual(acts, ["Save a copy now", "Not now"])
+    }
+
     func testTheRoomBetweenBlocks() throws {
         let main = try Self.blocks("main")
         XCTAssertEqual(main.indices.map { ProgressBlocksView.gap(main[$0], after: $0 > 0 ? main[$0 - 1] : nil) }, [0, 12, 26, 26, 26, 26, 26])
         let lift = try Self.blocks("page-lift")
         XCTAssertEqual(lift.indices.map { ProgressBlocksView.gap(lift[$0], after: $0 > 0 ? lift[$0 - 1] : nil) }, [0, 26, 26])
+        let miles = try Self.blocks("page-milestones")
+        XCTAssertEqual(miles.indices.map { ProgressBlocksView.gap(miles[$0], after: $0 > 0 ? miles[$0 - 1] : nil) }, [0, 26])
         XCTAssertEqual(ProgressBlocksView.names(try Self.typed("{\"kind\":\"note\",\"id\":\"n\",\"text\":\"a\"},{\"kind\":\"note\",\"id\":\"n\",\"text\":\"b\"}")), ["n#1", "n#2"])
     }
 
@@ -507,7 +557,10 @@ final class ProgressViewTests: XCTestCase {
     private func shoot<V: View>(_ view: V, _ name: String, lime: Bool, width: CGFloat, size: CGSize? = nil) throws {
         let dir = try XCTUnwrap(Self.shots)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let image = CoachRenderTests.render(view, size: size, phone: lime ? .dark : .light, width: width, passes: 8)
+        let image = CoachRenderTests.render(view, size: size, phone: lime ? .dark : .light, width: width, passes: 8) { _ in
+            // a question fades in
+            if size != nil { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
+        }
         try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(lime ? "lime" : "heavyweight")-\(name).png"))
     }
 
@@ -522,7 +575,7 @@ final class ProgressViewTests: XCTestCase {
                     let t = try Self.theme(lime, size), stage = Stage(try Self.blocks(name))
                     if name == "page-day" { stage.kept.open = Set([0, 3].compactMap { i in if case .log(let l) = stage.blocks[0] { return ProgressKept.fold(l, i) }; return nil }) }
                     let day = name.hasPrefix("page-day")
-                    try shoot(Screen(stage: stage, theme: t, raised: day, title: name.hasPrefix("main") ? Self.title : nil), "\(name)-\(tag)", lime: lime, width: width)
+                    try shoot(Screen(stage: stage, theme: t, raised: day, title: name.hasPrefix("main") ? Self.title : nil, fills: false), "\(name)-\(tag)", lime: lime, width: width)
                 }
             }
         }
@@ -536,7 +589,7 @@ final class ProgressViewTests: XCTestCase {
             func main(_ name: String, _ change: (inout ProgressKept) -> Void) throws {
                 let stage = Stage(Array(try Self.blocks("main").prefix(4)))
                 change(&stage.kept)
-                try shoot(Screen(stage: stage, theme: t, title: Self.title), name, lime: lime, width: 402)
+                try shoot(Screen(stage: stage, theme: t, title: Self.title, fills: false), name, lime: lime, width: 402)
             }
             try main("pick-one") { $0.picks = [ProgressDay("2026-12-07")!] }
             try main("november") { $0.months = ["month": "2026-11"] }

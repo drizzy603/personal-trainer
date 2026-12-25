@@ -247,9 +247,27 @@ struct ProgressDayLook: View {
     @Environment(\.roomTheme) private var t
 
     var body: some View {
+        let high = t.px(46)
+        // seven columns on a narrow phone with large text are thinner than the drawn corners and number
+        GeometryReader { g in look(g.size.width, high) }
+            .frame(height: high)
+            // the gap round a day is the day's
+            .contentShape(Rectangle().inset(by: -3))
+    }
+
+    /// The number of a day with two kinds: in the corner over the diagonal, as large as there is room.
+    private func corner(_ width: CGFloat, _ high: CGFloat) -> (size: CGFloat, lead: CGFloat) {
+        let size = t.px(t.flavor == .paper ? 14 : 13)
+        // two digits are 1.15 of their size wide and end 1.05 of it under their top
+        func most(_ lead: CGFloat) -> CGFloat { (width * (1 - 3 / high) - lead) / (1.15 + 1.05 * width / high) }
+        return size <= most(t.px(6)) ? (size, t.px(6)) : (min(size, most(3)), 3)
+    }
+
+    private func look(_ width: CGFloat, _ high: CGFloat) -> some View {
         let p = ProgressPaint(t), each = kinds.each, split = each.count > 1
-        let shape = RoundedRectangle(cornerRadius: t.px(13), style: .continuous)
-        ZStack(alignment: split ? .topLeading : .center) {
+        let shape = RoundedRectangle(cornerRadius: min(t.px(13), width * 0.32), style: .continuous)
+        let mark = corner(width, high)
+        return ZStack(alignment: split ? .topLeading : .center) {
             if split {
                 p.card
                 ProgressHalf(upper: true).fill(ProgressPaint.kind(each[0], t))
@@ -260,15 +278,14 @@ struct ProgressDayLook: View {
                 p.rest
             }
             Text(verbatim: String(day))
-                .font(Font(t.uiFont(.body, split ? (t.flavor == .paper ? 14 : 13) : 15, today ? 700 : each.isEmpty ? 500 : 600, tabular: true)))
+                .font(Font(t.uiFont(.body, split ? mark.size / t.scale : 15, today ? 700 : each.isEmpty ? 500 : 600, tabular: true)))
                 .tracking(t.tracking(em: split ? -0.03 : -0.01, of: 15))
                 .foregroundStyle(each.isEmpty ? t.color(today || ahead ? .text : .muted) : p.onKind)
                 .opacity(ahead ? 0.45 : 1)
                 .lineLimit(1).fixedSize()
-                .padding(split ? EdgeInsets(top: t.px(4), leading: t.px(6), bottom: 0, trailing: 0) : EdgeInsets())
+                .padding(split ? EdgeInsets(top: mark.lead * 2 / 3, leading: mark.lead, bottom: 0, trailing: 0) : EdgeInsets())
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: t.px(46))
+        .frame(width: width, height: high)
         .clipShape(shape)
         .overlay {
             if picked {
@@ -278,8 +295,6 @@ struct ProgressDayLook: View {
                 shape.inset(by: 1).stroke(t.color(.text), lineWidth: 2)
             }
         }
-        // the gap round a day is the day's
-        .contentShape(Rectangle().inset(by: -3))
     }
 }
 
