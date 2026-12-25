@@ -2069,6 +2069,43 @@ final class RootTabControllerTests: XCTestCase {
         XCTAssertTrue(c.root.view.hitTest(bar, with: nil)?.isDescendant(of: c.root.tabBar) == true, "the Coach tab kept its bar all along")
     }
 
+    /// The sheet's button leads into the native Coach tab (Build day's "Ask the coach to build it"): the page selects the tab
+    /// first and its sheet's `sheets {open: false}` comes after, so the selection is what brings the bar back under the
+    /// finger, and the Coach's own stack with it. Both rest, whatever the sheet's own call says after it, from a web tab
+    /// and out of a visit alike; and the stack rests too where the sheet's call came first. The owner's own tap on the tab
+    /// uncovers nothing.
+    func test15ASheetsButtonIntoTheNativeCoachRestsToo() async throws {
+        for from in ["log", "settings"] {
+            let r = rig(mode: .native, settings: .native, rest: nil)
+            r.root.rest = 0.6
+            r.root.view.layoutIfNeeded()
+            let bar = CGPoint(x: 150, y: r.root.view.bounds.maxY - 50), middle = CGPoint(x: 195, y: 400)
+            func at(_ p: CGPoint) -> String {
+                guard let hit = r.root.view.hitTest(p, with: nil) else { return "nothing" }
+                for (name, v) in [("the bar", r.root.tabBar), ("the page", r.webView), ("the Coach", r.nav.view!)] as [(String, UIView)] where hit.isDescendant(of: v) { return name }
+                return "\(type(of: hit))"
+            }
+            r.tap(from)
+            r.root.setSheets(open: true)
+            XCTAssertEqual([at(middle), at(bar)], ["the page", "the page"], "\(from): the sheet")
+            r.root.select("coach", source: .page(intent: "chat"))
+            XCTAssertEqual([at(middle), at(bar)], ["RestView", "RestView"], "\(from): the Coach and the bar rest")
+            r.root.setSheets(open: false)
+            XCTAssertEqual([at(middle), at(bar)], ["RestView", "RestView"], "\(from): the sheet's own call ends no rest")
+            let up = try await until { at(middle) == "the Coach" && at(bar) == "the bar" }
+            XCTAssertTrue(up, "\(from): and then they are the owner's again")
+            r.tap("log")
+            r.tap("coach")
+            XCTAssertEqual([at(middle), at(bar)], ["the Coach", "the bar"], "\(from): no rest after a tap on the tab")
+            r.tap("log")
+            r.root.setSheets(open: true)
+            r.root.setSheets(open: false)
+            r.root.select("coach", source: .page(intent: nil))
+            XCTAssertEqual([at(middle), at(bar)], ["RestView", "RestView"], "\(from): the sheet's call first, then the tab")
+            checkInWindow(r, "\(from): after it")
+        }
+    }
+
     /// The glass reads a scroll view in the room's ground under the native list (TabBarGroundTests says why).
     func test15TheListStandsOnTheRoomsGround() throws {
         let r = rig(settings: .native, look: Self.lime)

@@ -120,6 +120,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var covers: Bool { coachUp || (nativeUp != nil && !visit) }
         /// `Fixtures/shell/bar.json`: hidden after the fallback, and while a sheet is open on anything but the Coach stack.
         var barHidden: Bool { fellBack || (sheets && !coachUp) }
+        /// The change to `after` puts what a sheet of the page's covered back under the finger: the bar, or a native list.
+        func uncovers(_ after: Rules) -> Bool { (visit && !after.visit) || (barHidden && !after.barHidden) }
     }
 
     /// What the root tells the shell (ShellBridge, H7); it sends nothing to the page itself.
@@ -201,7 +203,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     public var hooks: Hooks
     public private(set) var look: TabsModel
     /// The room the root was built with: the first frame's, before any TabsModel (contract 6.1: SceneDelegate's Debug
-    /// `-devTheme`, else the owner's room as the store holds it, else Heavyweight), as the page's room id.
+    /// `-devTheme`, else the owner's room as the store holds it or, where it cannot say, as it was last drawn, else
+    /// Heavyweight), as the page's room id.
     public let firstRoom: String
     /// The slots in the bar's order (contract 1.2): the CoachSlotController, a NativeSlotController for every row of the
     /// table and a WebSlotController for every other tab.
@@ -401,6 +404,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         let barBefore = barRev
         applyBar(animated: false)
         settleBar()
+        // a sheet's button that leads into the native Coach: the page selects the tab first, its sheet's call comes after
+        if before.uncovers(after) { beginRest() }
         reportBar(since: barBefore)
         setNeedsStatusBarAppearanceUpdate()
         // VoiceOver (step 7): a WAITING or NATIVE Coach tab at once (a held one when its hold runs out); a web destination
@@ -884,7 +889,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         sheetsOpen = open
         applyShown()
         changeBar(animated: true)
-        if before.visit && !after.visit || before.barHidden && !after.barHidden { beginRest() } else if open { endRest() }
+        if before.uncovers(after) { beginRest() } else if open { endRest() }
         if before.covers, !after.covers { hooks.covered(false) }
         if before.visit != after.visit { setNeedsStatusBarAppearanceUpdate() }
         // VoiceOver goes to the page's sheet; at the visit's end the list puts it back on the row (visitChanged)
@@ -892,17 +897,17 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         tellNative()
     }
 
-    /// A sheet of the page's has gone, and what it covered is back under the finger: the bar, and over a native tab the
-    /// list. For `rest` seconds they take no touch. The second of two quick taps on the sheet's own button pressed them up
-    /// to build 65 ("Begin workout" tapped twice opened Progress over the workout). A touch that begins in the rest is lost
-    /// as a whole; what the page draws it guards itself; the page's next sheet ends the rest. A native screen that lay over
-    /// a tab and goes at a press of its own calls it too.
+    /// A sheet of the page's has gone, or a selection has left it behind (`Rules.uncovers`), and what it covered is back
+    /// under the finger: the bar, and where a native screen covers the page the whole of it. For `rest` seconds they take no
+    /// touch. The second of two quick taps on the sheet's own button pressed them up to build 65 ("Begin workout" tapped
+    /// twice opened Progress over the workout). A touch that begins in the rest is lost
+    /// as a whole; what the page draws it guards itself; the page's next sheet ends the rest.
     func beginRest() {
         endRest()
         guard rest > 0 else { return }
         restView.takes = { [weak self] p in
             guard let self else { return false }
-            if self.rules.nativeUp != nil { return true }
+            if self.rules.covers { return true }
             return !self.isTabBarHidden && self.tabBar.convert(self.tabBar.bounds, to: self.restView).contains(p)
         }
         restView.frame = view.bounds

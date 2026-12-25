@@ -797,15 +797,20 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, dismiss or `screens.off` that
   stood in for it); then it is opaque again. Until then the room's ground stands behind it in every slot and the
   root answers for the clock in the room's style. Never remove the `isLoading` observation: Capacitor makes the web view
-  opaque again as its first load ends, after the hello. Never give the ground back at the tap: the web view's own plain
-  background would show for a frame or two, and in Lime on a light phone a black clock on black.
+  opaque again as its first load ends, after the hello. Never give the ground back at the tap: the web view's own ground
+  would show for a frame or two with the page's next tab not drawn on it, and in Lime on a light phone a black clock on black.
 - *The web view's own ground is the room's* (build 66, `applyWebGround`, at the root's init and at every `apply`). It shows
   wherever the page has drawn nothing: at a cold start, through a reload, on the way out of a native tab, and behind the
   keys once the page has moved up for them. Capacitor gives it capacitor.config.json's one colour, Heavyweight's paper,
   in every room; up to build 65 Lime flashed it for 70 to 190 ms at every start (3 of 3) and for 17 to 220 ms on the way
   out of native Settings (4 of 4). A classic root keeps Capacitor's: nothing tells it of a room that changes.
-- *The rest* (build 66, `beginRest`): once a sheet of the page's has gone, what it covered takes no touch for 0.35 s: the
-  bar on a web tab, the bar and the whole list on a native one. The second of two quick taps on the sheet's own button
+  Nor is a root that has fallen back told: until the scene ends it keeps the ground it had, and `fp.room.last` the room
+  drawn before.
+- *The rest* (build 66, `beginRest`): once a sheet of the page's has gone, or a selection has left it behind, what it
+  covered takes no touch for 0.35 s: the bar on a web tab, the bar and the whole native screen on another (the list, the
+  Coach's stack). A sheet's button that leads into the native Coach selects the tab first and closes its sheet after
+  (Build day's "Ask the coach to build it"), so the rest begins at the selection (`Rules.uncovers`). The second of two
+  quick taps on the sheet's own button
   pressed them ("Begin workout" tapped twice opened Progress over the workout). `RestView` lies over the root's view for
   that time and takes the touches; the page guards what it draws itself (its `TAP_REST`), ShellOverlay an answered
   question's (`linger`). The page's next sheet ends it at once.
