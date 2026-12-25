@@ -591,11 +591,29 @@ Settings next launch, About's reason, Try native Settings again), `set-breaker`
 (three `settings.*` questions with no answer: a fact says everything that went off,
 a check that it is the list alone) and `set-classic` (the classic root: no native
 Settings, the probe's steps errors, About saying why).
+`shellscen/e_progress.py` (build 66's native Progress, with four workouts and two runs
+of its own; the tab root but the last): `prg-wckill` (the WebContent killed with a
+lift's page open and again under a log's editor: the page stays on the glass, no state
+after either kill shows the web's Progress, the next taps work), `prg-policy` (the
+policy file's `screens.progress` "off" with a page open: the web's Progress at once,
+Settings, the bar and the Coach untouched, "on" from the next document), `prg-both`
+(both native tabs taken away at once, by the policy file and by the bar's own switch,
+with Progress and with Settings in front: `watchTabs` writes down the root at every
+frame and the page its own frames, and the web view may have its plain ground only once
+the page has drawn the tab), `prg-tabs` (a page left open and scrolled is there after
+Settings, Log, the Coach, the chat and its Back), `prg-twice` (a day, Delete and its
+yes, each pressed twice: one card, one question, one log gone, and Undo), `prg-data` (a
+log deleted, one moved, the programme's week, a goal: what is stored after each Undo is
+what was stored before), `prg-marker` (`presenting progress@...` left behind),
+`prg-breaker` (three `progress.*` questions with no answer: native Progress alone goes
+off) and `prg-classic` (the classic root: no native Progress, the steps errors, About
+saying why).
 A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
 (b_stream's: its judging on a made-up launch, then one fault at a time; c_stall's:
 the hold on a made-up process table, then the judging, today's close at 9.6 s
-among the faults; d_settings': a made-up state for each thing the owner can see of
-Settings, then one field wrong at a time).
+among the faults; d_settings' and e_progress': a made-up state for each thing the owner
+can see of the tab, then one field wrong at a time; e_progress' also judges `prg-both`'s
+frames, a double tap's and a write's facts that way).
 
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out
@@ -616,6 +634,17 @@ that launch (a fact when that launch timed out). Shots land in
 `screenshots/out/native-shell/` as
 `<runtime>-<root>-<scenario>-<launch>-<label>.png`, a scenario's older shots of
 the same runtime and root removed first: read every one.
+
+## The native Progress in test-native.sh
+
+After its routes `../test-native.sh` runs `tools/progress-routes.py` (build 66): native
+Progress with nothing logged, with logs, and each page behind it by its own dev route
+(`progress/week`, `progress/lift:Bench Press`), in each room. A shot is taken when the
+app says that screen is drawn (ShellProbe's `progress.wait`), never after a set time, and
+a route that ends somewhere else, or on an empty page, fails the run, as do a page of
+the web's `_PRG_PAGES` that is not on the tool's list and a kind of block the binary
+draws that no shot shows. The logs are the tool's own and what the phone held is put
+back. `--self-test` holds its judging with no simulator.
 
 ## The live native chat in test-native.sh
 
@@ -833,12 +862,14 @@ the tab root (`tapTab`, `retapTab`, `stray`, `waitTab`, `press {where: hub}`,
 `navPop`, `back`, `edgeBack`, `waitCoach`, `type` and `nativeFocus` into the
 composer and the key field, the App's `openURL`, `openURLOnActive`, `share` and
 `sceneCycle` hooks, `-fpOpenURL`, `sceneDestroy`, `blockPage` with its confirming
-`ping`), each event's fields and types and each step's error form (a tab that is not
+`ping`, native Settings' `settings.press`, `.back` and `.retap`, native Progress'
+`progress.press`, `.back`, `.retap`, `.scroll` and `.wait`, and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
 one, a bar a sheet hides, the shell's confirm over the bar and the hub); setup's
 chat (Cancel, no control named Back); the classic root a device switch pins
 ({kind: classic}, every tab-root step an error); every state's reports
 (`shell.root`, each screen's `host`, `leftWindowAny`, `input`, `replaced`, a key
-window, the page's tabs-mode fields) and every event kind's fields (`funnel`,
+window, the page's tabs-mode fields, `settings` and `progress`: ids and kinds, for
+Progress never a lift's name, a log's number or a day) and every event kind's fields (`funnel`,
 `screenChanged` in contract 8.1's words, page messages with their receipt time,
 `intent` records with no argument, `type`, `draft` and `share` with no field
 beyond their own (lengths, never the words), `trovoOpen`, `ping`, `fellBack` in
@@ -946,15 +977,16 @@ DD=$(tests/tools/fp-build.sh glass)       # the Debug app, built as 61 at least
 python3 tests/tools/tab-glass.py --phone <an iPhone 17 Pro or Pro Max simulator, iOS 26 or 27> --app "$DD"/Build/Products/Debug-iphonesimulator/App.app
 ```
 
-`tools/tab-glass.py` reads the selected Coach or Settings tab under the native glass bar from
+`tools/tab-glass.py` reads the selected Coach, Settings or Progress tab under the native glass bar from
 screenshots of the real app (plan task H9 fix-1, contract 6.1): the Coach tab's
 WAITING ground (held for a launch by a staged page that never says hello), the
 connect screen, the hub, the pushed chat with and without the page's toast, Coach
 WEB (a policy file turning `screens.coachHome` off), and a round trip inside one
 scene (the owner's Native Coach switch off and on again, as the page flips it):
 Coach WEB over the hidden stack that still holds the hub, the hub again and the
-chat pushed over it; and the native Settings (build 65: its list, its Theme page
-over it, and the list again after a visit); all of it in each room and each phone
+chat pushed over it; the native Settings (build 65: its list, its Theme page
+over it, and the list again after a visit); and the native Progress (build 66: its
+main screen, Programme week over it, and the main screen again after a visit); all of it in each room and each phone
 appearance, 100 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
@@ -979,7 +1011,7 @@ is bad arguments, an OS below 26, a bar with no numbers, another app under
 `--no-install`, or no Pillow. The simulator gate (`tests/tools/sim-gate.sh`, The
 gates) runs it on iOS 26.5 and 27.0: run that gate, or this tool on an iOS 26.5 and
 an iOS 27.0 simulator, after a change to the tab root, the Coach stack, the native
-Settings or the bar's look, and on the merged tree before an archive.
+Settings, the native Progress or the bar's look, and on the merged tree before an archive.
 
 ## The gates
 
@@ -1047,7 +1079,7 @@ spec that differs.
 the native shell or the native chat. It runs twelve steps in this order whatever
 order `STEPS` names them in (`STEPS` takes their tokens; an unknown one exits 2):
 `native-shell` (`./tests/native-shell.sh --root both`, token `shell`; its modules,
-native Settings' drills `set-*` among them, run inside it), `probe-26.5`
+native Settings' drills `set-*` and native Progress' `prg-*` among them, run inside it), `probe-26.5`
 and `probe-27.0` (probe-selftest.py; `probe265`, `probe270`), `test-native`
 (`./test-native.sh`; `native`), `glass-26.5` and `glass-27.0` (tab-glass.py;
 `glass265`, `glass270`), `chat-27.0-tabs`, `chat-27.0-classic` and `chat-27.2-tabs`
