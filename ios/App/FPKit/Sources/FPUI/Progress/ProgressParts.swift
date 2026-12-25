@@ -268,6 +268,21 @@ struct ProgressColumns: Layout {
     }
 }
 
+// MARK: - Once
+
+/// What was worked out last, kept until what it was worked out from is another: a view's body runs again at every move of a
+/// finger over it.
+final class ProgressOnce<From: Equatable, Made> {
+    private var last: (from: From, made: Made)?
+
+    func callAsFunction(_ from: From, _ make: () -> Made) -> Made {
+        if let last, last.from == from { return last.made }
+        let made = make()
+        last = (from, made)
+        return made
+    }
+}
+
 // MARK: - Words
 
 enum ProgressWords {

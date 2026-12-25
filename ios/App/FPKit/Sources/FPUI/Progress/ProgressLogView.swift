@@ -286,10 +286,12 @@ struct ProgressMoveView: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 10).padding(.bottom, t.px(4))
             ViewThatFits(in: .vertical) {
-                // as high as six square weeks under its head, whatever the month: left to itself it changes its height at
-                // the first tap, and Move goes from under the finger
-                if !narrow { picker.datePickerStyle(.graphical).frame(height: 94 + 6 * max(0, days) / 7, alignment: .top) }
-                picker.datePickerStyle(.wheel).frame(maxWidth: .infinity)
+                if !narrow { picker(.inline, max(0, days)) }
+                // the wheel is as wide as it is: on a narrower card it stands smaller
+                let k = min(1, max(0, days) / ProgressDayPicker.wheel.width)
+                picker(.wheels, ProgressDayPicker.wheel.width)
+                    .scaleEffect(k)
+                    .frame(width: days, height: ProgressDayPicker.wheel.height * k)
             }
             HStack(spacing: 8) {
                 button("Cancel", 500, t.color(.text), Color(rgba: p.quiet)) { answer(nil) }
@@ -307,13 +309,8 @@ struct ProgressMoveView: View {
         .accessibilityAction(.escape) { answer(nil) }
     }
 
-    private var picker: some View {
-        DatePicker("", selection: $date, in: ...Self.date(move.max), displayedComponents: .date)
-            .labelsHidden()
-            .tint(t.color(.accent))
-            .environment(\.colorScheme, t.colorScheme)
-            .environment(\.locale, Locale(identifier: "en_US"))
-            .environment(\.calendar, Self.calendar(.current))
+    private func picker(_ style: UIDatePickerStyle, _ width: CGFloat) -> some View {
+        ProgressDayPicker(date: $date, last: Self.date(move.max), calendar: Self.calendar(.current), style: style, width: width)
     }
 
     private func button(_ word: String, _ weight: Int, _ ink: Color, _ fill: Color, _ act: @escaping () -> Void) -> some View {
@@ -323,6 +320,56 @@ struct ProgressMoveView: View {
                 .background(Capsule().fill(fill)).contentShape(Capsule())
         }
         .buttonStyle(PressDim())
+    }
+}
+
+/// UIKit's date picker, `width` wide and as high as it asks to be. SwiftUI's own gives the calendar more: its weeks then stand
+/// further apart until the first tap on a day, which brings them back to their own height, and the day under the finger is
+/// another one.
+struct ProgressDayPicker: UIViewRepresentable {
+    @Binding var date: Date
+    let last: Date
+    let calendar: Calendar
+    let style: UIDatePickerStyle
+    let width: CGFloat
+    @Environment(\.roomTheme) private var t
+
+    /// The wheel's own size.
+    static let wheel = CGSize(width: 320, height: 216)
+
+    func makeUIView(context: Context) -> UIDatePicker {
+        let p = UIDatePicker()
+        p.datePickerMode = .date
+        p.preferredDatePickerStyle = style
+        p.calendar = calendar
+        p.timeZone = calendar.timeZone
+        p.locale = Locale(identifier: "en_US")
+        p.maximumDate = last
+        p.date = date
+        p.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return p
+    }
+
+    func updateUIView(_ p: UIDatePicker, context: Context) {
+        context.coordinator.parent = self
+        if p.overrideUserInterfaceStyle != t.interfaceStyle { p.overrideUserInterfaceStyle = t.interfaceStyle }
+        p.tintColor = t.uiColor(.accent)
+        if p.date != date { p.date = date }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView p: UIDatePicker, context: Context) -> CGSize? {
+        guard style == .inline else { return Self.wheel }
+        return CGSize(width: width, height: p.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required,
+                                                                     verticalFittingPriority: .fittingSizeLevel).height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var parent: ProgressDayPicker
+        init(parent: ProgressDayPicker) { self.parent = parent }
+        @objc func changed(_ p: UIDatePicker) { parent.date = p.date }
     }
 }
 #endif

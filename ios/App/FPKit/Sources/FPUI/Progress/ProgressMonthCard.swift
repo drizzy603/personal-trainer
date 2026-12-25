@@ -278,7 +278,8 @@ struct ProgressDayLook: View {
         // seven columns on a narrow phone with large text are thinner than the drawn corners and number
         GeometryReader { g in look(g.size.width, high) }
             .frame(height: high)
-            // the gap round a day is the day's
+            // the gap round a day is the day's: the targets meet. Seven of 44 points stand side by side from 366 on; at 320
+            // a day takes a touch 37 wide and 52 high
             .contentShape(Rectangle().inset(by: -3))
     }
 
