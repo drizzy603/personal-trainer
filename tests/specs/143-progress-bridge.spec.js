@@ -410,7 +410,7 @@ serial('what the taps refuse: off, bad-args, stale, busy, failed; an edit needs 
     r = await say(app, [['read', { what: 'page' }], ['read', { what: 'song', key: 'goals' }], ['read', { what: 'page', key: 'nowhere' }], ['read', { what: 'picture', key: 'month:2026-12' }],
       ['act', {}], ['act', { id: 'week', value: 3 }], ['act', { id: 'week', value: '3' }], ['share', { what: 'x', key: 'a' }], ['share', { what: 'month', key: '2026-12' }],
       ['open', {}], ['open', { id: 'x', args: [] }], ['open', { id: 'edit:run:' + x.id + ':2001-01-01' }], ['open', { id: 'edit:session:' + x.id + ':' + x.day }], ['open', { id: 'edit:run:' + x.id }], ['open', { id: 'start' }]]);
-    assert(J(r) === J(['bad-args', 'bad-args', 'stale', 'stale', 'bad-args', 'bad-args', 'stale', 'bad-args', 'stale', 'bad-args', 'bad-args', 'stale', 'stale', 'stale', 'stale']), 'refusals: ' + J(r));
+    assert(J(r) === J(['bad-args', 'bad-args', 'stale', 'stale', 'bad-args', 'bad-args', 'ok', 'bad-args', 'stale', 'bad-args', 'bad-args', 'stale', 'stale', 'stale', 'stale']), 'refusals: ' + J(r));
     r = await say(app, [['open', { id }], ['open', { id }]]); await settle(app, 120);
     assert(J(r) === '["ok","busy"]' || J(r) === '["ok","ok"]', 'two in a row: ' + J(r));
     assert(await ev(app, () => _fpSheetsNodes().length) === 1, 'one editor');

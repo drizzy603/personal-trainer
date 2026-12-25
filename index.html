@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-24"/>
+<meta name="build" content="20261224-25"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -16021,7 +16021,8 @@ function deleteSession(id){
   invalidateCoachCard();
   if(!document.getElementById('calDayOverlay')) calSelectedDate=null;
   render();
-  showUndoToast(gone.length>1 ? gone.length+' sessions deleted' : 'Session deleted', function(){
+  var word=currentTab==='progress' && _fpUp('progress') ? 'orkout' : 'ession', big=word==='orkout' ? 'W' : 'S';   // native Progress calls it a workout
+  showUndoToast(gone.length>1 ? gone.length+' '+big.toLowerCase()+word+'s deleted' : big+word+' deleted', function(){
     if(getSessions().some(function(s){ return s && s.id===id; })) return;
     if(lsSet('kt_sessions', gone.concat(getSessions()))){ _workingWeightsPut(wPrev); recomputePRs(); invalidateCoachCard(); render(); }
   });
@@ -16276,6 +16277,8 @@ function _movedWeek(rec, newDate, into){
   var mon=function(d){ var x=new Date(d+'T12:00:00'); x.setDate(x.getDate()-(x.getDay()+6)%7); return _ymdLocal(x); };
   return mon(newDate)===mon(old) ? rec.week : weekForDate(newDate);
 }
+// Each of the three answers what it did, for native Progress' Undo (_prgMove): {rec: the log as it was, now: as it stands,
+// w: the working weights it changed}, nothing when it did nothing.
 function moveSession(id,newDate,fromDate){
   if(!newDate||!/^\d{4}-\d{2}-\d{2}$/.test(newDate)){showToast('Invalid date','err');return;}
   if(_cdMoveAhead(newDate)) return;
@@ -16285,9 +16288,10 @@ function moveSession(id,newDate,fromDate){
   c.date=newDate; c.week=_movedWeek(rec, newDate, c);
   // A failed save (lsSet has toasted) stays on its day: following the date closed the sheet.
   if(!lsSet('kt_sessions', sessions.map(function(s){ return s===rec?c:s; }))){ _cdPainted=''; render(); return; }
-  _workingWeightsFollow(loads, c);   // moved behind a later log, or back in front of it
+  var w=_workingWeightsFollow(loads, c);   // moved behind a later log, or back in front of it
   invalidateCoachCard();
   _calNavToDate(newDate); render();
+  return {rec:rec, now:c, w:w};
 }
 function moveRun(id,newDate,fromDate){
   if(!newDate||!/^\d{4}-\d{2}-\d{2}$/.test(newDate)){showToast('Invalid date','err');return;}
@@ -16303,6 +16307,7 @@ function moveRun(id,newDate,fromDate){
   if(!lsSet('kt_runs', runs.map(function(r){ return r===rec?c:r; }))){ _cdPainted=''; render(); return; }
   invalidateCoachCard();
   _calNavToDate(newDate); render();
+  return {rec:rec, now:c};
 }
 function moveSport(id,newDate,fromDate){
   if(!newDate||!/^\d{4}-\d{2}-\d{2}$/.test(newDate)){showToast('Invalid date','err');return;}
@@ -16317,6 +16322,7 @@ function moveSport(id,newDate,fromDate){
   if(!lsSet('kt_sports', sports.map(function(sp){ return sp===rec?c:sp; }))){ _cdPainted=''; render(); return; }   // as moveRun
   invalidateCoachCard();
   _calNavToDate(newDate); render();
+  return {rec:rec, now:c};
 }
 // The day sheet's date field binds only its picker to today (max): a typed date passed, and
 // a log moved ahead. Refused as a run logged ahead is; the repaint puts the stored date back.
@@ -23980,7 +23986,7 @@ var _SET_LONGEST=60000;
 function _setWhen(q, p, end){
   var over=false, done=function(){ if(over) return; over=true; end(); };
   if(!p || typeof p.then!=='function'){ done(); return; }
-  p.then(done, function(e){ if(!over) _setFailed(q.id, e); done(); });
+  p.then(done, function(e){ if(!over) _setFailed(q.id, e, q.tab); done(); });
   _fpSeenFor(_SET_LONGEST, function(){ return !over; }).then(done);
 }
 // The log names the row and the kind of error, never its message: that could quote a key, a name or a backup.
@@ -24082,11 +24088,12 @@ function _setRestore(text){
 // reads them, in the unit on screen. What lies behind a tap is a page, built when the iPhone asks for it (_prgPage by its
 // key: progress.read). Nothing here writes, reads an element or throws on odd data, as for Settings, whose tools it uses.
 var _prgRoute=null, _prgRouteN=0;   // the place the page asks the iPhone to show, until its last page was read (none: until it went once)
-var _PRG_KINDS={run:{list:getRuns, edit:openRunEditor, word:'run'},
-  session:{list:getSessions, edit:openSessionEditor, word:'workout', can:_hasSetsToEdit},
-  sport:{list:getSportLogs, edit:openSportLogEditor, word:'activity'}};
+var _PRG_KINDS={run:{key:'kt_runs', list:getRuns, edit:openRunEditor, move:moveRun, remove:deleteRun, word:'run'},
+  session:{key:'kt_sessions', list:getSessions, edit:openSessionEditor, move:moveSession, remove:deleteSession, word:'workout', can:_hasSetsToEdit},
+  sport:{key:'kt_sports', list:getSportLogs, edit:openSportLogEditor, move:moveSport, remove:deleteSportLog, word:'activity'}};
 function _prgList(kind){ var l=_setTry(_PRG_KINDS[kind].list, []); return Array.isArray(l) ? l.filter(function(x){ return x && typeof x==='object'; }) : []; }
 function _prgDay(x){ return String(x.date||'').slice(0,10); }
+function _prgLog(kind, id, day){ return _prgList(kind).filter(function(x){ return String(x.id)===id && _prgDay(x)===day; })[0]; }
 // A log a tap can open: it has an id, a day and something to edit.
 function _prgCan(kind, x){ return x.id!=null && /^\d{4}-\d\d-\d\d$/.test(_prgDay(x)) && (!_PRG_KINDS[kind].can || _setTry(function(){ return _PRG_KINDS[kind].can(x); }, false)); }
 // Its words: en-US dates put together by hand, for a model holds hundreds and toLocaleDateString is slow; the year only
@@ -24554,10 +24561,90 @@ function _prgRead(what, key){
   if(_prgRoute && _prgRoute.path[_prgRoute.path.length-1]===key) _prgRoute=null;
   return {ok:true, page:JSON.parse(_nativeJSON(p))};   // what is not there leaves no key behind
 }
+// ── What its taps do ── value is what the owner wants: a week, a day, a goal as typed ('' takes it away), none for an action.
+var _prgBusy={};
+// The work of a tap, on the next task; the model goes after it whatever came of it, so that a control the page refused
+// goes back. f may answer a promise: the tap is at work until it settles.
+function _prgRun(id, f){
+  _prgBusy[id]=1;
+  setTimeout(function(){
+    var q={id:id.split(':')[0], tab:'progress'}, p=null;
+    try{ p=f(); }catch(e){ _setFailed(q.id, e, 'progress'); }
+    _setWhen(q, p, function(){ delete _prgBusy[id]; if(_fp.shown.progress && currentTab==='progress') _fpPushModel('progress', true); });
+  }, 0);
+}
 function _prgAct(id, value){
   if(!_fpStr(id) || (value!=null && !_fpStr(value))) return _prgNo('bad-args');
   if(!_fp.shown.progress) return _prgNo('off');
-  return _prgNo('stale');   // no row acts yet
+  var d=currentTab==='progress' || /^goal\./.test(id) ? _prgDo(id, value) : null;   // a goal typed lands also when the tab has changed since
+  if(!d) return _prgNo('stale');
+  if(d.bad) return _prgNo('bad-args');
+  if(d.same) return {ok:true};
+  if(_prgBusy[id]) return _prgNo('busy');
+  _prgRun(id, d.run||function(){ showToast(d.no, 'err'); });
+  return d.no ? _prgNo('invalid') : {ok:true};
+}
+// What an act comes to: {run}, {same:1} (it stands so already), {no: why it is refused, in words}, {bad:1}, or null: there
+// is no such thing now.
+function _prgDo(id, v){
+  var m=/^(move|delete):(run|session|sport):(.+):(\d{4}-\d\d-\d\d)$/.exec(id), x, n;
+  if(m){
+    x=_prgLog(m[2], m[3], m[4]);
+    if(m[1]==='delete') return x ? {run:function(){ _PRG_KINDS[m[2]].remove(x.id); }} : null;
+    if(!v || _prgIso(v)!==v) return {bad:1};
+    return !x ? null : v===m[4] ? {same:1} : v>todayISO() ? {no:'Pick today or an earlier date'} : {run:function(){ _prgMove(m[2], x, v); }};
+  }
+  if(id==='week'){
+    if(!/^\d{1,3}$/.test(v||'')) return {bad:1};
+    n=parseInt(v,10); if(!hasCustomRoutine() || !_programmeStarted() || n<1 || n>getTotalWeeks()) return null;
+    return n===currentWeek ? {same:1} : {run:function(){ _prgToWeek(n); }};
+  }
+  if(/^goal\./.test(id)) return _prgGoal(id.slice(5), v);
+  if((id==='backup' || id==='backup.later') && _backupLine()) return {run:id==='backup' ? function(){ return new Promise(function(done){ exportData(done); }); }
+    : function(){ snoozeBackupNudge(); if(!_backupLine()) showToast('No reminder for 30 days.'); }};
+  return null;
+}
+// A log to another day, as the day sheet's date does it. The screen follows it there; Undo puts the very log back.
+function _prgMove(kind, x, day){
+  var k=_PRG_KINDS[kind], did=k.move(x.id, day, _prgDay(x)); if(!did) return;
+  if(!document.getElementById('calDayOverlay')) calSelectedDate=null;
+  _prgRoute={path:['day:'+day], at:'', n:++_prgRouteN};   // goes with the model that follows
+  showUndoToast(k.word.charAt(0).toUpperCase()+k.word.slice(1)+' moved to '+_prgDate(day), function(){
+    var list=k.list(); if(list.indexOf(did.now)<0) return;   // edited or deleted since
+    if(!lsSet(k.key, list.map(function(l){ return l===did.now ? did.rec : l; }))) return;
+    _workingWeightsPut(did.w); invalidateCoachCard(); render();
+  });
+}
+// The programme to a week. Undo puts back what is written (a last week's Monday, the days the streak has lived), not the
+// week alone: _setWeek would begin that one anew.
+function _prgToWeek(n){
+  var was=['kt_week','kt_week_monday','kt_final_since','kt_streak_days'].map(function(k){ return [k, _setGet(k)]; }), wk=currentWeek, mon;
+  if(!_setWeek(n)) return;
+  mon=_setGet('kt_week_monday'); invalidateCoachCard(); render();
+  showUndoToast('Programme moved to week '+n, function(){
+    if(currentWeek!==n || _setGet('kt_week_monday')!==mon) return;   // it has moved on since
+    was.forEach(function(k){ if(k[1]==null) lsDel(k[0]); else if(RAW_STRING_KEYS.indexOf(k[0])<0) lsSet(k[0], JSON.parse(k[1])); else{ _histMoved(k[0]); try{ localStorage.setItem(k[0], k[1]); }catch(e){} } });
+    currentWeek=wk; invalidateCoachCard(); render();
+  });
+}
+var _PRG_LOADS={bench:[getBenchGoal, setBenchGoal, wDisp], squat:[getSquatGoal, setSquatGoal, wDisp], weight:[getBWGoal, setBWGoal, wDispBW]};
+function _prgGoal(id, v){
+  var L=Object.prototype.hasOwnProperty.call(_PRG_LOADS, id) ? _PRG_LOADS[id] : null, n, w, t;
+  if(!L && id!=='5k' && id!=='pace') return null;
+  if(v==null) return {bad:1};
+  v=v.trim(); if(/^0{1,2}(:00)?$/.test(v)) v='';
+  if(L){
+    if(v && !/^\d{1,5}([.,]\d{1,2})?$/.test(v)) return {no:'A weight reads like '+(_uW()==='kg' ? '100 kg' : '225 lb')};
+    n=parseFloat(v.replace(',','.'))||0; w=L[0]();
+    return n===(w>0 ? L[2](w) : 0) ? {same:1} : {run:function(){ L[1](n>0 ? wStore(n) : 0); render(); }};
+  }
+  if(id==='5k'){
+    t=v ? _normRunTime(v) : ''; if(t===null) return {no:'A time reads like 25:00'};
+    n=t ? _runSecsOf(t) : 0;
+    return n===get5kGoal() ? {same:1} : {run:function(){ set5kGoal(n); render(); }};
+  }
+  if(v && !/^\d{1,2}:[0-5]\d$/.test(v)) return {no:'Pace reads like 5:30 (per '+_uD()+')'};
+  return v===(getRunGoal() ? fmtPace(paceToSec(getRunGoal()),{bare:true}) : '') ? {same:1} : {run:function(){ setRunGoalTyped(v); render(); }};
 }
 function _prgShare(what, key){
   if((what!=='month' && what!=='workout') || !_fpStr(key)) return _prgNo('bad-args');
@@ -24568,8 +24655,8 @@ function _prgShare(what, key){
 function _prgOpener(id){
   var m=/^edit:(run|session|sport):(.+):(\d{4}-\d\d-\d\d)$/.exec(id), x;
   if(m){
-    x=_prgList(m[1]).filter(function(l){ return String(l.id)===m[2] && _prgDay(l)===m[3] && _prgCan(m[1], l); })[0];
-    return x ? function(){ _PRG_KINDS[m[1]].edit(x.id); } : null;
+    x=_prgLog(m[1], m[2], m[3]);
+    return x && _prgCan(m[1], x) ? function(){ _PRG_KINDS[m[1]].edit(x.id); } : null;
   }
   return id==='start' && !_setTry(hasCustomRoutine, false) ? function(){ _photoAsked++; switchTab('log'); openStarterIntake(); } : null;
 }

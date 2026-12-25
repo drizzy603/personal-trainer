@@ -397,6 +397,139 @@ serial('every page a tap leads to is there, in every state and in the demo log, 
   assert(n.everyday > 25 && n.demo > 25 && n.empty === 2, 'pages walked: ' + J(n));
 });
 
+// ── What its taps do ── Each beside the web's own way on a second copy of the same log: afterwards both have stored the
+// same, and Undo gives a log back as it was to the byte (but for the order a list of loads stands in).
+const ROW = { id: at('2026-12-16', 18), kind: 'session', day: '2026-12-16' }, JOG = { id: at('2026-12-15', 7), kind: 'run', day: '2026-12-15' }, HEALTH = { id: at('2026-12-12', 7), kind: 'run', day: '2026-12-12' }, GAME = { id: at('2026-12-13', 12), kind: 'sport', day: '2026-12-13' };
+const of = (x) => x.kind + ':' + x.id + ':' + x.day;
+// The everyday log, its last Pull workout the one that set the row's working weight (150 before it).
+const ACTS = (() => {
+  const s = JSON.parse(STATES.everyday.seed.kt_sessions);
+  s.filter((x) => x.id === ROW.id)[0].wSet = { 'Barbell Row': [150, 155] };
+  return { kt_sessions: J(s), kt_weights: J({ 'Back Squat': 200, 'Barbell Row': 155, 'Bench Press': 170 }), kt_run_goal: '5:20', kt_last_export: '0', kt_backup_snooze: '0' };
+})();
+const LOG_INIT = `(() => {
+  // what is stored, less the app's own bookkeeping; the moment something was pressed is masked
+  window.__kept = () => { const o = {}; Object.keys(localStorage).sort().forEach((k) => {
+    if (!/^kt_/.test(k) || /^kt_(wch_log|err_log|last_open|coach_card_|cached|ota_|last_seen|debrief|native_|progress_hero|last_autobackup)/.test(k)) return;
+    let v = localStorage.getItem(k);
+    if (/^kt_(weights|prs)$/.test(k)) { const w = JSON.parse(v) || {}; v = JSON.stringify(Object.keys(w).sort().map((n) => [n, w[n]])); }
+    if (k === 'kt_hk_gone' && v === '[]') return;   // the list of deleted Health logs, empty again after an Undo: as none
+    if (k === 'kt_bw_goal_set') v = v.replace(/"at":\\d+/, '"at":0');
+    if (/^kt_(last_export|backup_snooze)$/.test(k) && +v > 0) v = 'now';
+    o[k] = v; }); return o; };
+  if (window.Capacitor && Capacitor.Plugins) Capacitor.Plugins.Filesystem = { mkdir: async () => ({}), writeFile: async () => ({ uri: 'x' }) };
+  window.__wait = (ms) => new Promise((r) => setTimeout(r, ms || 60));
+})();`;
+const changed = (a, b) => Object.keys(Object.assign({}, a, b)).filter((k) => a[k] !== b[k]);
+// steps: [what, the native act [id, value], the web's way (a function in the page and its argument), the toast, the keys
+// it must change, and undo: true where the toast has an Undo]
+async function besideWeb(steps, seed) {
+  const o = { init: LOG_INIT, seed: Object.assign({}, ACTS, seed) };
+  await using('everyday', async (app, page) => {
+    await using('everyday', async (web, wpage) => {
+      await page.evaluate(async () => { switchTab('progress'); await __wait(); }); await wpage.evaluate(async () => { switchTab('progress'); await __wait(); });
+      for (const [what, act, [fn, arg], toast, keys, undo] of steps) {
+        const before = await page.evaluate(() => __kept()), was = await wpage.evaluate(() => __kept());
+        assert(!changed(before, was).length, what + ': the two copies start alike: ' + J(changed(before, was).map((k) => [k, before[k], was[k]])));
+        const n = await page.evaluate(() => __fpShell.calls.length);
+        const r = await page.evaluate(async (a) => { const x = await FPScreens.call('progress.act', { id: a[0], value: a[1] }); await __wait(120); return x; }, act);
+        const said = await page.evaluate((n) => { const c = __fpShell.calls.slice(n); return { toasts: c.filter((x) => x[0] === 'toast').map((x) => x[1]), models: c.filter((x) => x[0] === 'model' && x[1].screen === 'progress').length }; }, n);
+        assert(r.ok === true && said.models === 1, what + ': taken, one model: ' + J([r, said]));
+        assert(J(said.toasts.map((t) => t.text)) === J(toast ? [toast] : []) && !!(said.toasts[0] || {}).undo === !!undo, what + ': its words: ' + J(said.toasts));
+        await wpage.evaluate(async (a) => { await (0, eval)('(' + a.fn + ')')(a.arg); await __wait(120); }, { fn: String(fn), arg });
+        const now = await page.evaluate(() => __kept()), theirs = await wpage.evaluate(() => __kept());
+        assert(J(changed(before, now).sort()) === J(keys.slice().sort()), what + ' changes: ' + J(changed(before, now).map((k) => [k, before[k], now[k]])).slice(0, 1500));
+        assert(!changed(now, theirs).length, what + ', beside the web\'s: ' + J(changed(now, theirs).map((k) => [k, now[k], theirs[k]])).slice(0, 1500));
+        if (undo) {
+          const u = await page.evaluate(async (id) => { const x = await FPScreens.call('toast.undo', { id }); await __wait(120); return [x.ok, __kept()]; }, said.toasts[0].undo);
+          assert(u[0] === true && !changed(before, u[1]).length, what + ', undone: ' + J(changed(before, u[1]).map((k) => [k, before[k], u[1][k]])).slice(0, 1500));
+          await wpage.evaluate((a) => { Object.keys(localStorage).forEach((k) => { if (/^kt_/.test(k) && !(k in a)) lsDel(k); }); }, was);
+          // the web's copy starts again from its own log
+          await wpage.evaluate(async (was) => { for (const k of Object.keys(was)) { if (/^kt_(weights|prs)$/.test(k)) lsSet(k, Object.fromEntries(JSON.parse(was[k]))); else if (localStorage.getItem(k) !== was[k] && was[k] !== 'now') { localStorage.setItem(k, was[k]); delete _lsCache[k]; _logsVersion++; } } currentWeek = lsGet('kt_week'); render(); await __wait(); }, was);
+        }
+      }
+    }, Object.assign({}, o, { shell: 'tabs66web' }));
+  }, o);
+}
+const DELETE = async (x) => { openCalDay(x.day); await __wait(); const b = [...document.querySelectorAll('.kt-cd-btn.danger')].filter((e) => e.getAttribute('onclick').indexOf('(' + x.id + ')') > 0)[0]; b.click(); await __wait(); if (document.getElementById('calDayOverlay')) closeCalDay(); };
+const MOVE = async (x) => { openCalDay(x.day); await __wait(); ({ run: moveRun, session: moveSession, sport: moveSport })[x.kind](x.id, x.to, x.day); await __wait(); closeCalDay(); };
+serial('delete, move and the week do what the web does to the same log, say so, and Undo gives it back: a workout with the working weight it set, a run from Health with what Health recorded, an activity', async () => {
+  const del = (x, words, keys) => ['delete ' + of(x), ['delete:' + of(x)], [DELETE, x], words, keys, true];
+  const move = (x, to, words, keys) => ['move ' + of(x) + ' to ' + to, ['move:' + of(x), to], [MOVE, Object.assign({ to }, x)], words, keys, true];
+  const week = (by, words, keys) => ['week by ' + by, ['week', String(9 + by)], [(d) => adjustWeek(d), by], words, keys, true];
+  await besideWeb([
+    del(ROW, 'Workout deleted', ['kt_sessions', 'kt_weights', 'kt_prs']), del(JOG, 'Run deleted', ['kt_runs']), del(GAME, 'Pickleball deleted', ['kt_sports']), del(HEALTH, 'Run deleted', ['kt_runs', 'kt_hk_gone']),
+    move(ROW, '2026-12-08', 'Workout moved to December 8', ['kt_sessions', 'kt_weights']), move(ROW, '2026-12-17', 'Workout moved to December 17', ['kt_sessions']),
+    move(HEALTH, '2026-11-02', 'Run moved to November 2', ['kt_runs']), move(GAME, '2025-12-31', 'Activity moved to December 31, 2025', ['kt_sports']),
+    week(-1, 'Programme moved to week 8', ['kt_week', 'kt_streak_days']), week(3, 'Programme moved to week 12', ['kt_week', 'kt_streak_days', 'kt_final_since']),
+  ]);
+});
+
+const FIELD = async (a) => { const e = document.querySelector('#screen input[aria-label*="' + a[0] + '"]'); if (!e) throw new Error('no field ' + a[0]); e.value = a[1]; e.dispatchEvent(new Event('change', { bubbles: true })); await __wait(); };
+const SET = (a) => { ({ bench: setBenchGoal, squat: setSquatGoal, weight: setBWGoal, '5k': set5kGoal })[a[0]](a[0] === '5k' ? a[1] : wStore(a[1])); render(); };
+serial('a goal typed is stored as the web stores it, in both units; an empty one takes it away; the backup and its Not now answer the reminder', async () => {
+  const goal = (id, typed, web, keys) => ['goal.' + id + ' ' + J(typed), ['goal.' + id, typed], web, '', keys, false];
+  await besideWeb([
+    goal('bench', '230', [SET, ['bench', 230]], ['kt_bench_goal']), goal('squat', ' 315,5 ', [SET, ['squat', 315.5]], ['kt_squat_goal']), goal('bench', '', [SET, ['bench', 0]], ['kt_bench_goal']),
+    goal('5k', '24:30', [SET, ['5k', 1470]], ['kt_5k_goal']), goal('5k', '26', [SET, ['5k', 1560]], ['kt_5k_goal']), goal('5k', '1:02:03', [SET, ['5k', 3723]], ['kt_5k_goal']), goal('5k', '', [SET, ['5k', 0]], ['kt_5k_goal']),
+    goal('weight', '172.4', [SET, ['weight', 172.4]], ['kt_bw_goal', 'kt_bw_goal_set']), goal('weight', '0', [SET, ['weight', 0]], ['kt_bw_goal', 'kt_bw_goal_set']),
+    goal('pace', '5:05', [(v) => { setRunGoalTyped(v); render(); }, '5:05'], ['kt_run_goal']), goal('pace', '0:00', [(v) => { setRunGoalTyped(v); render(); }, ''], ['kt_run_goal']),
+    ['Not now', ['backup.later'], [() => { document.querySelector('#kt-backup-strip button').click(); }], 'No reminder for 30 days.', ['kt_backup_snooze'], false],
+  ]);
+  await besideWeb([goal('bench', '102.5', [SET, ['bench', 102.5]], ['kt_bench_goal']), goal('weight', '80.3', [SET, ['weight', 80.3]], ['kt_bw_goal', 'kt_bw_goal_set']), goal('pace', '8:45', [(v) => { setRunGoalTyped(v); render(); }, '8:45'], ['kt_run_goal'])],
+    { kt_unit_w: 'kg', kt_unit_d: 'mi' });
+  await besideWeb([['a copy', ['backup'], [() => { exportData(); }], 'Saved to Files \u203a On My iPhone \u203a Fitness Programmer \u203a Supero', ['kt_last_export'], false]]);
+});
+
+serial('what is so already is answered ok and does nothing; what cannot be is refused, with words where the owner typed them, and the control goes back', async () => {
+  await using('everyday', async (app, page) => {
+    const say = (list) => page.evaluate(async (list) => { const out = []; for (const a of list) {
+      const n = __fpShell.calls.length, was = JSON.stringify(__kept()), r = await FPScreens.call('progress.act', { id: a[0], value: a[1] }); await __wait(90);
+      const c = __fpShell.calls.slice(n); out.push([a.join(' '), r.ok ? 'ok' : r.error, c.filter((x) => x[0] === 'toast').map((x) => x[1].text).join(), c.filter((x) => x[0] === 'model' && x[1].screen === 'progress').length, JSON.stringify(__kept()) === was]); } return out; }, list);
+    await page.evaluate(async () => { switchTab('progress'); await __wait(); });
+    const table = async (rows) => { const got = await say(rows.map((r) => r[0])); rows.forEach((r, i) => assert(J(got[i].slice(1)) === J([r[1], r[2] || '', r[1] === 'invalid' ? 1 : 0, true]), J(r) + ' not ' + J(got[i]))); };
+    const M = 'move:' + of(JOG), AHEAD = 'Pick today or an earlier date', LOAD = 'A weight reads like 225 lb', TIME = 'A time reads like 25:00';
+    await table([
+      [['week', '9'], 'ok'], [['week', '009'], 'ok'], [[M, JOG.day], 'ok'], [['goal.bench', '225'], 'ok'], [['goal.bench', '225.0'], 'ok'], [['goal.5k', '25'], 'ok'], [['goal.squat', ''], 'ok'], [['goal.weight', '175'], 'ok'], [['goal.pace', '5:20'], 'ok'],
+      [['week', '0'], 'stale'], [['week', '13'], 'stale'], [['week', 'next'], 'bad-args'], [['week'], 'bad-args'], [[M], 'bad-args'], [[M, 'soon'], 'bad-args'], [[M, '2026-02-30'], 'bad-args'], [['goal.bench'], 'bad-args'],
+      [[M, '2026-12-19'], 'invalid', AHEAD], [['goal.bench', 'heavy'], 'invalid', LOAD], [['goal.weight', '-5'], 'invalid', LOAD], [['goal.squat', '123456'], 'invalid', LOAD], [['goal.5k', '25:75'], 'invalid', TIME], [['goal.5k', 'fast'], 'invalid', TIME],
+      [['goal.pace', '5.3'], 'invalid', 'Pace reads like 5:30 (per km)'],
+      [['move:run:' + JOG.id + ':2026-12-14', '2026-12-01'], 'stale'], [['delete:run:7:2026-12-15'], 'stale'], [['delete:song:7:2026-12-15'], 'stale'], [['delete:session:' + JOG.id + ':' + JOG.day], 'stale'], [['goal.row', '5'], 'stale'], [['nothing'], 'stale'],
+    ]);
+    // the reminder answered: neither of its two is there any more
+    await page.evaluate(async () => { lsSet('kt_backup_snooze', Date.now()); render(); await __wait(); });
+    await table([[['backup'], 'stale'], [['backup.later'], 'stale']]);
+    const two = await page.evaluate(async (id) => { const a = FPScreens.call('progress.act', { id }), b = FPScreens.call('progress.act', { id }), r = [await a, await b].map((x) => x.ok ? 'ok' : x.error); await __wait(90); return [r, (await FPScreens.call('progress.act', { id })).error, getRuns().length]; }, 'delete:' + of(JOG));
+    assert(J(two) === J([['ok', 'busy'], 'stale', 3]), 'pressed twice, done once: ' + J(two));
+    // off its tab a typed goal still lands, nothing else does
+    const away = await page.evaluate(async (id) => { switchTab('log'); await __wait(); const r = []; for (const a of [['goal.bench', '240'], ['week', '8'], [id]]) { const x = await FPScreens.call('progress.act', { id: a[0], value: a[1] }); r.push(x.ok ? 'ok' : x.error); } await __wait(90); return [r, getBenchGoal(), currentWeek]; }, 'delete:' + of(GAME));
+    assert(J(away) === J([['ok', 'stale', 'stale'], 240, 9]), 'off its tab: ' + J(away));
+  }, { init: LOG_INIT, seed: Object.assign({}, ACTS) });
+  for (const name of ['no-programme', 'before-start']) await using(name, async (app, page) => {
+    const r = await page.evaluate(async () => { switchTab('progress'); await __wait(); return (await FPScreens.call('progress.act', { id: 'week', value: '2' })).error; });
+    assert(r === 'stale', name + ' has no week to move: ' + r);
+  }, { init: LOG_INIT });
+});
+
+serial('after a move the screen is asked to show the log\'s new day; an Undo that comes after something else moved the same thing leaves it; a storage that is full changes nothing', async () => {
+  await using('everyday', async (app, page) => {
+    const r = await page.evaluate(async (a) => {
+      const last = () => __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'progress').map((c) => JSON.parse(c[1].json)).pop(), act = async (id, value) => { const x = await FPScreens.call('progress.act', { id, value }); await __wait(90); return x.ok; };
+      const undo = async () => { await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(90); }, o = {};
+      switchTab('progress'); await __wait();
+      await act('move:' + a.jog, '2026-12-10'); o.route = last().route; o.sel = calSelectedDate; const page = await FPScreens.call('progress.read', { what: 'page', key: 'day:2026-12-10' }); o.there = page.page.blocks.length; await undo(); o.after = last().route || null;
+      await act('week', '8'); const t = __fpShell.of('toast').pop().undo; await act('week', '7'); o.old = (await FPScreens.call('toast.undo', { id: t })).error; adjustWeek(3); await undo(); o.week = [currentWeek, lsGet('kt_week')];
+      const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (/^kt_(runs|bench_goal|week)$/.test(k)) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return put.call(this, k, v); };
+      const was = JSON.stringify(__kept()), n = __fpShell.calls.length; o.full = [await act('delete:' + a.jog), await act('move:' + a.jog, '2026-12-09'), await act('goal.bench', '300'), await act('week', '4')];
+      Storage.prototype.setItem = put; o.same = JSON.stringify(__kept()) === was && currentWeek === 10 && getRuns().length === 4; o.said = __fpShell.calls.slice(n).filter((c) => c[0] === 'toast').map((c) => c[1].text);
+      return o;
+    }, { jog: of(JOG) });
+    assert(J(r.route) === '{"path":["day:2026-12-10"],"n":1}' && r.sel === null && r.there === 1 && r.after === null, 'the card follows: ' + J(r));
+    assert(r.old === 'stale' && J(r.week) === '[10,10]', 'moved on since: ' + J(r));
+    assert(J(r.full) === '[true,true,true,true]' && r.same && r.said.length === 4 && r.said.every((t) => /storage full/.test(t)), 'a full phone: ' + J(r));
+  }, { init: LOG_INIT, seed: ACTS });
+});
+
 // Both Progress tabs beside each other: lib/progress-parity.js reads each figure from both and names what may differ.
 serial('native Progress says what the web says, figure by figure, in every state, the demo log and forty weeks, in both units; what differs is on the list, and all of the list happens', async () => {
   const may = {}, n = {}, add = (to, from) => Object.keys(from).forEach((k) => { to[k] = (to[k] || 0) + from[k]; });
