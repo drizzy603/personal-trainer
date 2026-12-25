@@ -257,9 +257,9 @@ serial('the scene\'s mark: there while native Settings is up whichever tab shows
     await ev(app, () => __fpShell.fallBack('policy')); await settle(app);
     assert(await mark(app) === null, 'the tab bar gone');
   });
-  // hello answers 700 ms late, and the boot's own question and toast come before it
+  // hello is held until the boot's own question and toast have come (a set delay was over before a busy Mac had looked)
   const late = async (how, then) => {
-    const app = await pageBoot('tabs65', { init: 'if (sessionStorage.getItem("__late")) window.__fpShellHelloDelay = 700;' });
+    const app = await pageBoot('tabs65', { init: 'if (sessionStorage.getItem("__late")) window.__fpShellHelloHold = true;' });
     try {
       await ready(app);
       await ev(app, () => { switchTab('settings'); }); await settle(app);
@@ -270,6 +270,8 @@ serial('the scene\'s mark: there while native Settings is up whichever tab shows
         showToast('boot toast'); showUndoToast('boot undo', () => { window.__undone = 1; }); _ktConfirm({ title: 'boot?', onConfirm: () => { window.__yes = 'boot'; } });
         o.early = [__fpShell.of('toast').length, __fpShell.of('confirm').length, __toast(), document.querySelectorAll('.kt-close-sheet').length];
         if (how === 'log') switchTab('log');
+        for (let i = 0; i < 500 && !window.__fpShellHelloGo; i++) await __w(20);
+        __fpShellHelloGo();
         for (let i = 0; i < 200 && !_fp.hello; i++) await __w(20);
         await __w(120);
         return Object.assign(o, { toasts: __fpShell.of('toast').map((t) => t.text), asks: __fpShell.of('confirm').map((c) => c.title), webToast: __toast(), webAsk: [...document.querySelectorAll('.kt-close-sheet-ttl')].map((e) => e.textContent), after: see(), tab: currentTab });
