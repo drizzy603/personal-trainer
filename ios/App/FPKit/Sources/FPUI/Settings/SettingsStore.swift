@@ -12,19 +12,11 @@ import FPCore
 /// What the store asks of the screens that draw it (SettingsNavigationController). Every call comes on the main thread,
 /// after the store has changed.
 @MainActor
-protocol SettingsStage: AnyObject {
-    /// `path` changed: the stack follows it.
-    func pathChanged(animated: Bool)
-    /// A newer model, or none: the room, the titles.
-    func modelChanged()
+protocol SettingsStage: TabStage {
     /// The row's file is to be picked: `picked(_:_:)` answers.
     func pickFile(for id: String)
     /// The file picker goes, if it is still up.
     func dropPicker()
-    /// Whatever field is being typed in lets go of the keys.
-    func endEditing()
-    /// VoiceOver goes to the title of the page on top.
-    func readTitle()
 }
 
 /// The page's newest SettingsModel, the pages open over the list, and where the presses go. One per web view binding.

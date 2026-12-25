@@ -33,7 +33,7 @@ import FPCore
 /// - **The room** (contract 6.1, D16): TabBarLook paints the bar and the Coach stack, never the window, this controller or
 ///   a slot; the stack stands on its ground in the room's background (CoachSlotController's `ground`), which iOS 26.x's
 ///   glass bar reads under every Coach screen (H9 fix-1).
-/// - **The native tabs over the page** (build 65): a table, one row a tab (`nativeTabs`: Settings), each with its slot, its
+/// - **The native tabs over the page** (build 65): a table, one row a tab (`nativeTabs`: Progress, Settings), each with its slot, its
 ///   mode and its quiet state. Such a tab is WEB until its native stack is installed (`install(_:for:)`) and its mode set.
 ///   While it is NATIVE and selected the web view waits behind the stack as behind the Coach's, except in a visit: a
 ///   sheet of the page's open there, the web view over the stack and clear where the page draws nothing.
@@ -82,14 +82,14 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         case waiting, native, web
     }
 
-    /// The modes of a tab that is the page's or a native stack over it (Settings, build 65), per scene: WEB until the
+    /// The modes of a tab that is the page's or a native stack over it (Settings, build 65; Progress, build 66), per scene: WEB until the
     /// page asks for the native one.
     public enum NativeMode: String, Sendable {
         case web, native
     }
 
     /// The tabs the app makes native over the page: the table's rows.
-    nonisolated static let nativeTabs = ["settings"]
+    nonisolated static let nativeTabs = ["progress", "settings"]
 
     /// One row of the table: a tab that is the page's or a native stack over it.
     @MainActor

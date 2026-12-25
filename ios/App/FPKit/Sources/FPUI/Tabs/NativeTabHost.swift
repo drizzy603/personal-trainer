@@ -7,7 +7,7 @@ protocol NativeTabModel {
     var rev: Int { get }
     var boot: String { get }
     /// The entries left out because this build does not read them.
-    var skipped: Int { get }
+    var leftOut: Int { get }
     /// The room: the shell's own toasts and questions take it from the newest model.
     var tokens: Tokens { get }
     var paper: Bool { get }

@@ -255,7 +255,8 @@ public final class ShellBridge: NSObject {
     /// The hosts of a binding's native tabs, one for every row of the tab root's table: the one place that makes them (tests
     /// add their own).
     var tabHosts: (_ shellBuild: String, _ pageBuild: String?, _ folder: URL, _ isActive: @escaping () -> Bool) -> [String: any NativeTabHost] = {
-        ["settings": SettingsHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3)]
+        ["progress": ProgressHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3),
+         "settings": SettingsHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3)]
     }
     /// The system's major version, for the gate's iOS 26 floor of `tabs` (contract 2.2, D39; tests set their own).
     var osMajor: () -> Int = { ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
@@ -1281,7 +1282,7 @@ public final class ShellBridge: NSObject {
         let (verdict, fx) = b.link.modelReceived(screen: id, rev: rev ?? decoded?.rev ?? 0, boot: decoded?.boot,
                                                  decoded: decoded != nil, at: now)
         if verdict == .apply, let decoded {
-            if decoded.skipped > 0 { Self.log.info("shell: \(id, privacy: .public) model rev \(rev ?? decoded.rev): \(decoded.skipped) entries left out") }
+            if decoded.leftOut > 0 { Self.log.info("shell: \(id, privacy: .public) model rev \(rev ?? decoded.rev): \(decoded.leftOut) entries left out") }
             if tab.update(decoded) { b.screens.room(of: decoded) }
         }
         return (decoded?.boot, verdict, fx)

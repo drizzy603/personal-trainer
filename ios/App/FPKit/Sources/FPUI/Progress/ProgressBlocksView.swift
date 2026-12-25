@@ -11,14 +11,17 @@ struct ProgressBlocksView: View {
     var today: ProgressDay?
     /// A curve's height without the names under it.
     var chart: CGFloat = 220
+    /// How far above a block a scroll to it ends (`anchor`).
+    var lead: CGFloat = 12
     let actions: ProgressActions
     @Environment(\.roomTheme) private var t
 
     var body: some View {
         let logs = blocks.filter { $0.kind == "log" }.count
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(zip(Self.names(blocks), blocks.indices)), id: \.0) { _, i in
-                view(blocks[i], many: logs > 1).padding(.top, t.px(Self.gap(blocks[i], after: i > 0 ? blocks[i - 1] : nil)))
+            ForEach(Array(zip(Self.names(blocks), blocks.indices)), id: \.0) { name, i in
+                view(blocks[i], many: logs > 1).background(alignment: .top) { TabAnchor(id: Self.anchor(name), over: lead) }
+                    .padding(.top, t.px(Self.gap(blocks[i], after: i > 0 ? blocks[i - 1] : nil)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -27,6 +30,9 @@ struct ProgressBlocksView: View {
     /// The blocks' names in this list, to keep each one's place through a new model and to scroll to one: the first of an
     /// id is "id#1".
     static func names(_ blocks: [ProgressBlock]) -> [String] { ProgressWords.keys(blocks.map(\.id)) }
+
+    /// What a scroll to the block of this name goes to.
+    static func anchor(_ name: String) -> String { "at:" + name }
 
     @ViewBuilder private func view(_ block: ProgressBlock, many: Bool) -> some View {
         switch block {

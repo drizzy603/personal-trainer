@@ -4,7 +4,9 @@ import UIKit
 import os.log
 import FPCore
 
-extension SettingsModel: NativeTabModel {}
+extension SettingsModel: NativeTabModel {
+    var leftOut: Int { skipped }
+}
 
 extension ShellBridge.Binding {
     /// The host of the native Settings, for the probe's steps and report.
