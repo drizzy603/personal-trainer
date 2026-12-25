@@ -253,7 +253,7 @@ def scen_coach(c):
     s = S_COACH
     open_chat = [step('press', label='Open Chat', where='hub'), step('waitCoach', label='chat up', until='up', ms=8000), wait(1500)]
     ev = shell.shell_probe(c.sim, 'set-coach', [[
-        wait(1800), state('list'), step('tapTab', tab='coach'), wait(1500), state('hub'), *open_chat, state('chat'), step('tapTab', tab='settings'), wait(1500), state('list 2'), mark('list-over-chat'),
+        wait(1800), *shell.awake(), state('list'), step('tapTab', tab='coach'), wait(1500), state('hub'), *open_chat, state('chat'), step('tapTab', tab='settings'), wait(1500), state('list 2'), mark('list-over-chat'),
         step('tapTab', tab='coach'), wait(1500), state('hub 2'), *open_chat, state('chat 2'), intent('open settings', 'coach.openSettings'), wait(1800), state('list 3'),
         *press(PAGE_ROW), state('page'), step('tapTab', tab='coach'), wait(1500), *open_chat, state('chat 3'), step('back'),
         step('waitCoach', label='down', until='down', ms=5000), wait(900), state('hub 3'), step('tapTab', tab='settings'), wait(1200), state('page again')]],

@@ -502,6 +502,14 @@ def mark(label, hold=MARK_HOLD, cap=SHOT_CAP, transient=False):
     return {'op': 'mark', 'label': label, 'hold': hold, 'cap': cap, 'transient': transient}
 
 
+def awake():
+    """Steps before a drill's first press by a name where a question to the page follows: the first such press turns
+    accessibility on in the app, and the page's process then builds its own and answers nothing for up to 2.7 s, past a
+    question's 2 s (25 Dec 2026, both chat drills: 1071 ms for coachHome.openChat behind a press, 9 ms without one). On
+    ahead of time it costs a wait instead of a question."""
+    return [{'op': 'state', 'label': 'awake', 'a11y': True}, wait(3500)]
+
+
 def intent(label, name, **args):
     return {'op': 'intent', 'label': label, 'name': name, 'args': args}
 

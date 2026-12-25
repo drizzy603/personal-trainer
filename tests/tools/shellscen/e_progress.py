@@ -346,11 +346,9 @@ def scen_both(c):
 
 def scen_tabs(c):
     s = S_TABS
-    # the hub's own intent, as its Open Chat sends it: the probe's press by the button's name wakes accessibility in the
-    # WebContent, which then answers nothing for up to 2.7 s (25 Dec: 1071 ms so, 9 ms with the intent alone)
-    open_chat = [intent('open chat', 'coachHome.openChat'), step('waitCoach', label='chat up', until='up', ms=8000), wait(1200)]
+    open_chat = [step('press', label='Open Chat', where='hub'), step('waitCoach', label='chat up', until='up', ms=8000), wait(1200)]
     ev = shell.shell_probe(c.sim, 'prg-tabs', [[
-        wait(1500), *seed(), *press('month.back'), step('progress.scroll', to='end'), wait(300), state('screen'), *press('lift:#1', ['lift']), step('progress.scroll', to='end'), wait(300),
+        wait(1500), *seed(), *shell.awake(), *press('month.back'), step('progress.scroll', to='end'), wait(300), state('screen'), *press('lift:#1', ['lift']), step('progress.scroll', to='end'), wait(300),
         state('page'), step('tapTab', tab='settings'), step('settings.wait', ms=8000), wait(400), state('settings'), step('tapTab', tab='log'), wait(1200), *own('log'),
         step('tapTab', tab='coach'), wait(1500), state('hub'), *open_chat, state('chat'), step('back'), step('waitCoach', label='down', until='down', ms=5000), wait(900), state('hub 2'),
         step('tapTab', tab='progress'), step('progress.wait', ms=8000), wait(400), state('page again'), mark('page-again'), step('progress.back'), step('progress.wait', path=[], ms=8000), wait(400),
