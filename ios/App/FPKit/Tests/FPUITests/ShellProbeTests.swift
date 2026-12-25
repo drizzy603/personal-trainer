@@ -197,7 +197,7 @@ final class ShellProbeTests: XCTestCase {
     /// never by a value or the owner's name.
     func testTheSettingsStepsAndTheirReport() throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
-        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight), native: ["progress", "settings"])
         defer { r.letGo() }
         let store = SettingsStore()
         func check(_ asking: Bool = false) -> String? { ShellProbe.settingsCheck(r.root, confirmOpen: asking) }
@@ -212,6 +212,14 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(check(), "Settings is covered: a sheet of the page is open")
         XCTAssertEqual(ShellProbe.settingsReport(r.root, store)["visit"] as? Bool, true)
         r.root.setSheets(open: false)
+        r.root.install(r.other, for: "progress")
+        r.root.setMode(.native, for: "progress")
+        r.tap("progress")
+        r.root.setSheets(open: true)
+        XCTAssertTrue(r.root.visit)
+        XCTAssertEqual(ShellProbe.settingsReport(r.root, store)["visit"] as? Bool, false, "the visit is over another tab")
+        r.root.setSheets(open: false)
+        r.tap("settings")
 
         store.apply(try SettingsModel.decode(json: #"{"v":1,"rev":3,"boot":"b","sections":[{"id":"a","rows":[{"id":"name","kind":"nav","title":"Roberta Canary","avatar":"R","sub":"Canary","page":"name"},{"id":"about.build","kind":"info","title":"Build","value":"Canary"}]}]}"#))
         let report = ShellProbe.settingsReport(r.root, store)
