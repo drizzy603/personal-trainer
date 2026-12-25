@@ -10,18 +10,22 @@ struct ProgressTilesView: View {
     @Environment(\.roomTheme) private var t
 
     var body: some View {
-        let font = t.uiFont(.body, 28, 660)
-        let each = ForEach(Array(block.tiles.enumerated()), id: \.offset) { _, tile in
-            self.tile(tile).layoutValue(key: ProgressColumns.Need.self, value: max(ProgressWords.width(tile.big, font), t.px(82)) + 2 * t.px(16))
-        }
         ViewThatFits(in: .horizontal) {
-            ProgressColumns(shares: block.tiles.map { _ in 1 }, gap: t.px(12), level: true) { each }
-            VStack(spacing: t.px(12)) { each }
+            ProgressColumns(shares: block.tiles.map { _ in 1 }, gap: t.px(12), level: true) { each(true) }
+            VStack(spacing: t.px(12)) { each(false) }
         }
         .padding(.horizontal, t.px(16))
     }
 
-    private func tile(_ tile: ProgressTiles.Tile) -> some View {
+    private func each(_ level: Bool) -> some View {
+        let font = t.uiFont(.body, 28, 660)
+        return ForEach(Array(block.tiles.enumerated()), id: \.offset) { _, tile in
+            self.tile(tile, level: level).layoutValue(key: ProgressColumns.Need.self, value: max(ProgressWords.width(tile.big, font), t.px(82)) + 2 * t.px(16))
+        }
+    }
+
+    /// `level`: as high as the one beside it.
+    private func tile(_ tile: ProgressTiles.Tile, level: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: t.px(26), style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: tile.big).settingsText(28, line: 34, weight: 660, em: -0.03, t).foregroundStyle(t.color(.text))
@@ -32,7 +36,7 @@ struct ProgressTilesView: View {
             }
         }
         .padding(EdgeInsets(top: t.px(15), leading: t.px(16), bottom: t.px(16), trailing: t.px(16)))
-        .frame(maxWidth: .infinity, minHeight: t.px(112), maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: t.px(112), maxHeight: level ? .infinity : nil, alignment: .topLeading)
         .background(shape.fill(t.color(.card)))
         .overlay(shape.stroke(t.color(.border), lineWidth: 0.5))
         .accessibilityElement(children: .ignore)
