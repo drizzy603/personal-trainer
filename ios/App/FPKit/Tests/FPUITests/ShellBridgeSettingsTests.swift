@@ -85,7 +85,7 @@ final class ShellBridgeSettingsTests: XCTestCase {
     // MARK: Helpers
 
     /// A bridge of build 65 on the case's folder: a second one is the next launch.
-    private func makeBridge(binary: [String] = ShellContract.binaryScreens) -> ShellBridge {
+    private func makeBridge(binary: [String] = ["coach", "coachHome", "settings", "tabs"]) -> ShellBridge {
         let b = ShellBridge(defaults: UserDefaults(suiteName: suite)!, folder: base, shellBuild: "65", binary: binary,
                             linkConfig: ShellBridgeTests.patient)
         b.osMajor = { 27 }

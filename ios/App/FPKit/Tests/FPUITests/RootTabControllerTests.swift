@@ -1679,7 +1679,7 @@ final class RootTabControllerTests: XCTestCase {
             XCTAssertEqual(found.map(\.line), under ? [] : ["presenting settings@P1 shell 65"], what)
             var book = BreakerBook()
             book.recordStaleMarkers(found, at: Date())
-            let next = ScreenGate.evaluate(binary: ShellContract.binaryScreens, deviceOff: [], policy: Policy(), book: book, shellBuild: "65", pageBuild: "P1",
+            let next = ScreenGate.evaluate(binary: ["coach", "coachHome", "settings", "tabs"], deviceOff: [], policy: Policy(), book: book, shellBuild: "65", pageBuild: "P1",
                                            tabsRoot: book.disabled(piece: "tabs", shell: "65", page: "P1") == nil, os: 27)
             XCTAssertEqual(next.on.sorted(), under ? ["coach", "coachHome", "settings", "tabs"] : ["coach", "coachHome", "tabs"], what)
             r.tap("log")

@@ -1748,11 +1748,13 @@ final class ShellBridgeTabsTests: XCTestCase {
 
     // MARK: Build 65's piece
 
-    /// This binary (build 65) before a page names `settings`: the install puts it among the screens and the flag says
+    private static let build65 = ["coach", "coachHome", "settings", "tabs"]
+
+    /// Build 65's binary before a page names `settings`: the install puts it among the screens and the flag says
     /// which row kinds the binary draws; the answer to a page that names build 61's three is build 61's, the root and the
     /// Coach tab as there; the status has its row; and a page that names it gets the name back, nothing else added.
-    func testThisBinaryOffersSettingsAndAPageThatDoesNotNameItGetsBuild61sAnswer() async throws {
-        let s = try await scene(first: "log", hello: nil, bridge: makeBridge(binary: ShellContract.binaryScreens), flag: true)
+    func testBuild65sBinaryOffersSettingsAndAPageThatDoesNotNameItGetsBuild61sAnswer() async throws {
+        let s = try await scene(first: "log", hello: nil, bridge: makeBridge(binary: Self.build65), flag: true)
         XCTAssertEqual(s.installed, ShellInstall(screens: ["coach", "coachHome", "settings", "tabs"], tabsRoot: true))
         let kinds = await js(s, "JSON.stringify(window.__FP_SHELL.settings)") as? String
         XCTAssertEqual(kinds, #"{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]}"#)
@@ -1765,7 +1767,7 @@ final class ShellBridgeTabsTests: XCTestCase {
         XCTAssertEqual(row["on"] as? Bool, true)
         XCTAssertEqual(row["live"] as? Bool, false, "this document does not have it")
 
-        let n = try await scene(first: "log", hello: nil, bridge: makeBridge(binary: ShellContract.binaryScreens))
+        let n = try await scene(first: "log", hello: nil, bridge: makeBridge(binary: Self.build65))
         let named = try await hello(n, Self.all + ["settings"])
         XCTAssertEqual(named["screens"] as? [String], ["coach", "coachHome", "settings", "tabs"])
         XCTAssertEqual(Set(named.keys), Set(h.keys), "the reply gains nothing but the name")

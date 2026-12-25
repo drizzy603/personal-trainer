@@ -107,7 +107,7 @@ final class PiecesTests: XCTestCase {
         XCTAssertEqual(ShellPieces.resolve(["atlas", "coach", "coachHome", "tabs"], tabsRoot: true).on, ["atlas", "coach", "coachHome", "tabs"])
         XCTAssertEqual(ShellPieces.resolve(["atlas", "coach"], tabsRoot: true).on, ["atlas"])
         XCTAssertEqual(ShellPieces.resolve(["tabs", "coach", "coachHome", "coach"], tabsRoot: true).on, ["tabs", "coach", "coachHome"])
-        XCTAssertEqual(ShellPieces.all.filter { $0 != "progress" }, ShellContract.binaryScreens, "the rule knows this binary's pieces, and progress, which no binary offers before its screen is drawn")
+        XCTAssertEqual(ShellPieces.all, ShellContract.binaryScreens, "the rule knows this binary's pieces")
     }
 
     /// Build 65's piece, in its own sentences: settings needs tabs, nothing needs settings, and the Coach's two never do.

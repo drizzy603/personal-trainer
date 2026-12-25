@@ -103,12 +103,12 @@ public enum Intent: Equatable, Sendable {
     case settingsRestore(text: String)
     /// The native Progress tab's model now (answers {ok, json}; build 66).
     case progressSnapshot
-    /// One thing the model leaves out: a day's logs, a lift's own page, a picture `progressShare` asked for (`what`: day,
-    /// lift or picture).
+    /// One thing the model leaves out (`what`): `page`, what stands behind a row or a day, by its key ("lift:Bench Press",
+    /// "day:2026-12-17"; answers {ok, page}), or `picture`, the one `progressShare` asked for (answers {ok, png, name}).
     case progressRead(what: String, key: String)
     /// What a control does, by `settingsAct`'s rule: `value` is the wanted value, none for an action (a delete).
     case progressAct(id: String, value: String?)
-    /// Open the page's own screen for this (an editor, Compare's result), with what it opens on.
+    /// Open the page's own screen for this (an editor, `edit:run:<id>:<day>`; Compare's result), with what it opens on.
     case progressOpen(id: String, args: [String: String]?)
     /// Draw this picture (`what`: month or workout); the model says when `progressRead` can fetch it.
     case progressShare(what: String, key: String)

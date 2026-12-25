@@ -48,7 +48,7 @@ final class IntentTests: XCTestCase {
         .settingsSetKey(secret: "sk-ant-test-abcdefghijklmnopqrstuvwx"),
         .settingsRestore(text: #"{"kt_sessions":[]}"#),
         .progressSnapshot,
-        .progressRead(what: "day", key: "2026-12-24"),
+        .progressRead(what: "page", key: "day:2026-12-24"),
         .progressAct(id: "goal.bench", value: "102.5"),
         .progressOpen(id: "compare", args: ["kind": "session", "a": "1734", "b": "1741"]),
         .progressShare(what: "month", key: "2026-12"),
