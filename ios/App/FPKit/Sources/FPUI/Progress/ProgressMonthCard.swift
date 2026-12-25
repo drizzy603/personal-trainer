@@ -10,8 +10,6 @@ struct ProgressMonthCard: View {
     let today: ProgressDay?
     let actions: ProgressActions
     @Environment(\.roomTheme) private var t
-    /// A finger is dragging across the days: lifting it is no press.
-    @State private var swiping = false
 
     private var at: Int { kept.month(in: block) }
     private var month: ProgressMonths.Month { block.months[at] }
@@ -27,7 +25,7 @@ struct ProgressMonthCard: View {
                     days(m).id(m.id).transition(.opacity)
                 }
                 .contentShape(Rectangle())
-                .simultaneousGesture(swipe)
+                .modifier(ProgressMonthPages(go: go))
                 legend.padding(.top, t.px(14))
                 facts(m)
                 if !kept.picking { buttons(m) }
@@ -41,17 +39,6 @@ struct ProgressMonthCard: View {
         guard let id = k.page(block, by: step) else { return }
         withAnimation(.easeOut(duration: 0.15)) { kept = k }
         actions.page(id)
-    }
-
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { g in if abs(g.translation.width) > abs(g.translation.height) { swiping = true } }
-            .onEnded { g in
-                // the day under the finger hears of the lift first
-                DispatchQueue.main.async { swiping = false }
-                let x = g.translation.width
-                if abs(x) > 44, abs(x) > 2 * abs(g.translation.height) { go(x < 0 ? 1 : -1) }
-            }
     }
 
     // MARK: Over the days
@@ -151,7 +138,6 @@ struct ProgressMonthCard: View {
     }
 
     private func press(_ day: ProgressDay, _ kinds: ProgressKinds) {
-        guard !swiping else { return }
         if kept.picking {
             var k = kept
             let pair = k.pick(day, in: block)
@@ -218,6 +204,47 @@ struct ProgressMonthCard: View {
     }
 }
 
+/// The native Progress runs on iOS 26 and later; below 18 the package's month has its arrows alone.
+private struct ProgressMonthPages: ViewModifier {
+    let go: (Int) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) { content.gesture(ProgressMonthPan(go: go)) } else { content }
+    }
+}
+
+/// A finger that goes to the side over the days: to the other month. UIKit's pan, which can say no before it begins: a
+/// drag that goes up or down is the list's, over the days as over the rows. (SwiftUI's own drag took the finger after a
+/// few points, whichever way they went, and the list then stood still.) Once it has begun the day under it is no press.
+@available(iOS 18.0, *)
+struct ProgressMonthPan: UIGestureRecognizerRepresentable {
+    let go: (Int) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> ProgressMonthSwipe { ProgressMonthSwipe() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let g = UIPanGestureRecognizer()
+        g.maximumNumberOfTouches = 1
+        g.delegate = context.coordinator
+        return g
+    }
+
+    func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
+        if g.state == .ended, let step = ProgressMonthSwipe.step(g.translation(in: g.view)) { go(step) }
+    }
+}
+
+/// Which drags are the month's, and where they go.
+final class ProgressMonthSwipe: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let v = (g as? UIPanGestureRecognizer)?.velocity(in: g.view) else { return false }
+        return abs(v.x) > 1.5 * abs(v.y)
+    }
+
+    /// The months to go, for a finger that has moved this far: nil after a nudge, and for one that turned up or down.
+    static func step(_ d: CGPoint) -> Int? { abs(d.x) > 44 && abs(d.x) > abs(d.y) ? (d.x < 0 ? 1 : -1) : nil }
+}
+
 /// Quiet buttons side by side, or one under the other when a word would not stand on one line.
 struct ProgressButtons: View {
     let titles: [String]
@@ -269,6 +296,7 @@ struct ProgressDayLook: View {
         let mark = corner(width, high)
         return ZStack(alignment: split ? .topLeading : .center) {
             if split {
+                // two at the most, as drawn: a third is in the day's words and on its card
                 p.card
                 ProgressHalf(upper: true).fill(ProgressPaint.kind(each[0], t))
                 ProgressHalf(upper: false).fill(ProgressPaint.kind(each[1], t))

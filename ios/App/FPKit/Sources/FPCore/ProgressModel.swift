@@ -136,7 +136,10 @@ public enum ProgressTap: Equatable, Hashable, Sendable {
         guard let id = progressText(o[names[0]]) else { return nil }
         switch names[0] {
         case "page": self = .page(id)
-        case "act": self = .act(id, value: o["value"]?.string)
+        case "act":
+            // a value that is no text would go to the page as none
+            if let v = o["value"], !v.isNull, v.string == nil { return nil }
+            self = .act(id, value: o["value"]?.string)
         case "open": self = .open(id, args: o["args"])
         default:
             guard ShellTabs.isTab(id) else { return nil }
@@ -649,6 +652,7 @@ public enum ProgressRow: Equatable, Sendable {
             self = .lift(Lift(id: id, title: title, sub: sub, spark: spark, num: num, unit: json["unit"]?.string ?? "", change: progressText(json["change"]), tap: out.tap(json["tap"])))
         case "goal":
             let act = try need(json, "act")
+            if let v = json["value"], !v.isNull, v.string == nil { out.add("value is no text") }
             self = .goal(Goal(id: id, title: title, sub: sub, unit: json["unit"]?.string ?? "", value: json["value"]?.string ?? "",
                               keys: json["keys"]?.string.flatMap(Goal.Keys.init(rawValue:)) ?? .decimal, spoken: progressText(json["spoken"]) ?? title,
                               set: progressText(json["set"]) ?? "Set a goal", part: part(json["part"]), act: act))
@@ -863,7 +867,7 @@ public struct ProgressLog: Equatable, Sendable {
         var move: Move?, remove: Remove?
         if let m = json["move"], !m.isNull {
             if let act = progressText(m["act"]), let day = m["day"]?.string.flatMap(ProgressDay.init(_:)), let last = m["max"]?.string.flatMap(ProgressDay.init(_:)) {
-                move = Move(act: act, day: day, max: Swift.max(day, last))
+                move = Move(act: act, day: day, max: last)
             } else {
                 out.add(progressText(m["act"]) == nil ? "move has no act" : "move has no day")
             }

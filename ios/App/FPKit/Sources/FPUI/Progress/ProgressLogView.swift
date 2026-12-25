@@ -240,7 +240,8 @@ struct ProgressMoveView: View {
         self.move = move
         self.edge = edge
         self.answer = answer
-        _date = State(initialValue: Self.date(move.day))
+        // a log dated ahead begins on the last day it may go to: the calendar offers every day up to the one it stands on
+        _date = State(initialValue: Self.date(min(move.day, move.max)))
     }
 
     /// A day's noon where the iPhone is, and back.
@@ -264,10 +265,11 @@ struct ProgressMoveView: View {
     var body: some View {
         let p = OverlayPaint(t.flavor), chosen = Self.day(date)
         GeometryReader { g in
+            let wide = min(t.px(360), g.size.width - 32)
             ZStack {
                 Color(rgba: p.dim).accessibilityHidden(true)
-                card(p, narrow: g.size.width < 360, chosen)
-                    .frame(width: min(t.px(360), g.size.width - 32))
+                card(p, narrow: g.size.width < 360, days: wide - 32, chosen)
+                    .frame(width: wide)
                     .frame(maxHeight: max(0, g.size.height - 2 * (edge + 16)))
                     .scaleEffect(shown || still ? 1 : 1.12)
             }
@@ -277,14 +279,16 @@ struct ProgressMoveView: View {
         .onAppear { withAnimation(.easeOut(duration: 0.25)) { shown = true } }
     }
 
-    private func card(_ p: OverlayPaint, narrow: Bool, _ chosen: ProgressDay) -> some View {
+    private func card(_ p: OverlayPaint, narrow: Bool, days: CGFloat, _ chosen: ProgressDay) -> some View {
         let shape = RoundedRectangle(cornerRadius: t.px(34), style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: "Move to another day").settingsText(17, line: 22, weight: 600, em: -0.012, t).foregroundStyle(t.color(.text))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 10).padding(.bottom, t.px(4))
             ViewThatFits(in: .vertical) {
-                if !narrow { picker.datePickerStyle(.graphical) }
+                // as high as six square weeks under its head, whatever the month: left to itself it changes its height at
+                // the first tap, and Move goes from under the finger
+                if !narrow { picker.datePickerStyle(.graphical).frame(height: 94 + 6 * max(0, days) / 7, alignment: .top) }
                 picker.datePickerStyle(.wheel).frame(maxWidth: .infinity)
             }
             HStack(spacing: 8) {
