@@ -166,6 +166,14 @@ final class ProgressModelTests: XCTestCase {
         XCTAssertNil(try part("0.5"))
     }
 
+    /// A log dated ahead may go to `max` and no later.
+    func testALogDatedAhead() throws {
+        let p = try ProgressPage(json: ["key": "day:2026-12-28", "blocks": [["kind": "log", "id": "l", "mark": 1, "title": "Legs", "move": ["act": "m", "day": "2026-12-28", "max": "2026-12-18"]]]])
+        guard case .log(let l)? = p.blocks.first else { return XCTFail("a log") }
+        XCTAssertEqual(l.move?.day.iso, "2026-12-28")
+        XCTAssertEqual(l.move?.max.iso, "2026-12-18")
+    }
+
     /// A goal that is no text is not "no goal yet" without a word in the log.
     func testAGoalThatIsNoText() throws {
         let r = try rows(["id": "g", "kind": "goal", "title": "G", "act": "goal.g", "value": 225], ["id": "h", "kind": "goal", "title": "H", "act": "goal.h"])

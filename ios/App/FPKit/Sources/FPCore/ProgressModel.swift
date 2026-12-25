@@ -867,7 +867,7 @@ public struct ProgressLog: Equatable, Sendable {
         var move: Move?, remove: Remove?
         if let m = json["move"], !m.isNull {
             if let act = progressText(m["act"]), let day = m["day"]?.string.flatMap(ProgressDay.init(_:)), let last = m["max"]?.string.flatMap(ProgressDay.init(_:)) {
-                move = Move(act: act, day: day, max: Swift.max(day, last))
+                move = Move(act: act, day: day, max: last)
             } else {
                 out.add(progressText(m["act"]) == nil ? "move has no act" : "move has no day")
             }
