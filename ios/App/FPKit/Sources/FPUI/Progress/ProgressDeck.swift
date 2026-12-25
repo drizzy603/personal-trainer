@@ -39,7 +39,6 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     override func viewDidLoad() {
         super.viewDidLoad()
         layer.view.backgroundColor = .clear
-        layer.view.accessibilityViewIsModal = true
         for c in [nav, layer] as [UIViewController] {
             addChild(c)
             c.view.frame = view.bounds
@@ -47,6 +46,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
             view.addSubview(c.view)
             c.didMove(toParent: self)
         }
+        reach(layer: store.card != nil)
         layer.view.isHidden = store.card == nil
     }
 
@@ -61,10 +61,17 @@ final class ProgressDeck: UIViewController, NativeTabFront {
 
     var front: UIView? { store.card == nil ? nav.topViewController?.view : layer.view }
 
+    /// Which of the two VoiceOver has: the layer alone, or, from the moment the card goes, what is behind it.
+    private func reach(layer on: Bool) {
+        layer.view.accessibilityViewIsModal = on
+        layer.view.accessibilityElementsHidden = !on
+    }
+
     /// The day's card came up, or went.
     func raised(_ on: Bool) {
         loadViewIfNeeded()
         turn += 1
+        reach(layer: on)
         if on {
             before = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
             layer.view.isHidden = false
@@ -93,6 +100,8 @@ final class ProgressDeck: UIViewController, NativeTabFront {
             return store.hooks.toast(ToastRequest(text: ProgressStore.noPicture, style: "err", undo: nil))
         }
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        // the room's look, whatever the phone's
+        if let m = store.model { sheet.overrideUserInterfaceStyle = m.paper ? .light : .dark }
         sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: folder) }
         // iOS 26 grows the sheet out of its source: the edge it rises from
         sheet.popoverPresentationController?.sourceView = view
