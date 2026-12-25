@@ -730,39 +730,201 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertEqual(sent.last, .progressRead(what: "picture", key: "month:2026-12"))
     }
 
-    /// Under one of the page's editors, or with the app left, a picture waits for the end of it: however long that takes, and
-    /// wherever it was on its way.
+    /// With the app left a picture waits for the end of it: however long that takes, and wherever it was on its way.
     func testAPictureWaitsForTheOwnerToBeBack() {
-        let ways: [(String, (ProgressStore) -> Void, (ProgressStore) -> Void)] = [
-            ("an editor", { $0.visit(true) }, { $0.visit(false) }),
-            ("the app left", { $0.appLeft() }, { $0.appBack() }),
-        ]
-        for (name, goes, comes) in ways {
-            for step in ["not ready", "ready meanwhile", "being read"] {
-                let s = store(), what = "\(name), \(step)"
-                page.asked = []
-                page.shared = []
-                s.drawSeconds = 0.05
-                s.press(.share(what: .month, key: "2026-12"), on: nil)
-                page.answer(done)
-                if step == "being read" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
-                goes(s)
-                if step == "ready meanwhile" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
-                if step == "being read" { page.answer(png([1])) }
-                RunLoop.main.run(until: Date().addingTimeInterval(0.12))
-                XCTAssertTrue(page.shared.isEmpty, "\(what): nothing comes up over it")
-                XCTAssertEqual(sent.count, step == "being read" ? 2 : 1, what)
-                comes(s)
-                if step == "not ready" { s.apply(Self.model(rev: 3, picture("2026-12", "ready"))) }
-                if step != "being read" {
-                    XCTAssertEqual(sent.last, .progressRead(what: "picture", key: "month:2026-12"), what)
-                    page.answer(png([1]))
-                }
-                XCTAssertEqual(page.shared.map(\.0), [Data([1])], what)
-                comes(s)
-                XCTAssertEqual(page.shared.count, 1, "\(what): once")
+        for step in ["not ready", "ready meanwhile", "being read"] {
+            let s = store()
+            page.asked = []
+            page.shared = []
+            s.drawSeconds = 0.05
+            s.press(.share(what: .month, key: "2026-12"), on: nil)
+            page.answer(done)
+            if step == "being read" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
+            s.appLeft()
+            if step == "ready meanwhile" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
+            if step == "being read" { page.answer(png([1])) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+            XCTAssertTrue(page.shared.isEmpty, "\(step): nothing comes up over it")
+            XCTAssertEqual(sent.count, step == "being read" ? 2 : 1, step)
+            s.appBack()
+            if step == "not ready" { s.apply(Self.model(rev: 3, picture("2026-12", "ready"))) }
+            if step != "being read" {
+                XCTAssertEqual(sent.last, .progressRead(what: "picture", key: "month:2026-12"), step)
+                page.answer(png([1]))
             }
+            XCTAssertEqual(page.shared.map(\.0), [Data([1])], step)
+            s.appBack()
+            XCTAssertEqual(page.shared.count, 1, "\(step): once")
         }
+    }
+
+    /// Share, then Edit at once: the log may have been corrected in the page's editor, so nothing drawn before that is shared,
+    /// read already or not. The picture is asked for anew when the editor has closed, and comes up once.
+    func testAPictureIsAskedForAnewAfterOneOfThePagesScreens() {
+        let share = Intent.progressShare(what: "month", key: "2026-12")
+        for step in ["not ready", "ready meanwhile", "being read"] {
+            let s = store()
+            page.asked = []
+            page.shared = []
+            s.drawSeconds = 0.05
+            s.press(.share(what: .month, key: "2026-12"), on: nil)
+            page.answer(done)
+            if step == "being read" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
+            s.visit(true)
+            if step == "ready meanwhile" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
+            if step == "being read" { page.answer(png([1])) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+            let n = step == "being read" ? 2 : 1
+            XCTAssertEqual(sent.count, n, step)
+            s.visit(false)
+            XCTAssertEqual(Array(sent.dropFirst(n)), [share], "\(step): asked for anew")
+            // the save's own model: the page's word on the first one, from before it heard of the second
+            s.apply(Self.model(rev: 3, picture("2026-12", "ready")))
+            XCTAssertEqual(sent.count, n + 1, "\(step): the one from before is not read")
+            page.answer(done)
+            s.apply(Self.model(rev: 4))
+            XCTAssertTrue(page.shared.isEmpty, "\(step): nor shared")
+            s.apply(Self.model(rev: 5, picture("2026-12", "ready")))
+            XCTAssertEqual(sent.last, .progressRead(what: "picture", key: "month:2026-12"), step)
+            page.answer(png([2]))
+            XCTAssertEqual(page.shared.map(\.0), [Data([2])], step)
+            s.visit(true)
+            s.visit(false)
+            XCTAssertEqual(page.shared.count, 1, "\(step): once")
+            XCTAssertEqual(sent.count, n + 2, "\(step): nobody waits for one any more")
+        }
+        XCTAssertTrue(page.toasts.isEmpty)
+    }
+
+    /// The editor closed before the page was done with the first one (`busy`): that one is of the log as it was too, and the
+    /// new one is asked for as soon as the page is done with it. Nothing is asked for twice at once.
+    func testAPictureStillBeingDrawnWhenThePagesScreenClosesIsAskedForAnewAfterIt() {
+        let share = Intent.progressShare(what: "month", key: "2026-12")
+        let s = store()
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        page.answer(done)
+        s.visit(true)
+        s.visit(false)
+        XCTAssertEqual(sent, [share, share])
+        s.apply(Self.model(rev: 2, picture("2026-12", "ready")))
+        XCTAssertEqual(sent, [share, share], "the page has not answered yet")
+        page.answer(no("busy"))
+        s.apply(Self.model(rev: 3, picture("2026-12", "ready")))
+        XCTAssertEqual(sent, [share, share, share])
+        page.answer(done)
+        s.apply(Self.model(rev: 4))
+        s.apply(Self.model(rev: 5, picture("2026-12", "ready")))
+        XCTAssertEqual(sent, [share, share, share, .progressRead(what: "picture", key: "month:2026-12")])
+        page.answer(png([3]))
+        XCTAssertEqual(page.shared.map(\.0), [Data([3])])
+        XCTAssertTrue(page.toasts.isEmpty)
+    }
+
+    /// Two of the page's screens one after the other: what was asked for after the first is out of date again after the second.
+    func testAPictureIsAskedForAnewAfterEveryOneOfThePagesScreens() {
+        let share = Intent.progressShare(what: "month", key: "2026-12")
+        let s = store()
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        for n in 1...3 {
+            XCTAssertEqual(sent, Array(repeating: share, count: n))
+            page.answer(done)
+            s.apply(Self.model(rev: n + 1))
+            s.visit(true)
+            s.visit(false)
+        }
+        page.answer(done)
+        s.apply(Self.model(rev: 5, picture("2026-12", "ready")))
+        page.answer(png([4]))
+        XCTAssertEqual(page.shared.map(\.0), [Data([4])])
+    }
+
+    /// Its log went on the page's screen: there is no picture of it any more, and nothing to say.
+    func testAPictureWhoseLogWentOnThePagesScreenIsLetGoOf() {
+        let s = store()
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        page.answer(done)
+        s.visit(true)
+        s.visit(false)
+        page.answer(no("stale"))
+        s.apply(Self.model(rev: 2, picture("2026-12", "ready")))
+        s.visit(true)
+        s.visit(false)
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertTrue(page.shared.isEmpty)
+        XCTAssertTrue(page.toasts.isEmpty)
+    }
+
+    /// Being read as the editor comes up, and its answer comes after the editor has closed: it is the old one all the same.
+    func testAReadThatComesAfterThePagesScreenIsNobodys() {
+        let share = Intent.progressShare(what: "month", key: "2026-12")
+        let s = store()
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        page.answer(done)
+        s.apply(Self.model(rev: 2, picture("2026-12", "ready")))
+        let read = page.asked.removeLast()
+        s.visit(true)
+        s.visit(false)
+        XCTAssertEqual(sent, [share, share])
+        read.done(png([1]))
+        XCTAssertTrue(page.shared.isEmpty)
+        page.answer(done)
+        read.done(png([1]))
+        XCTAssertTrue(page.shared.isEmpty)
+        s.apply(Self.model(rev: 3, picture("2026-12", "ready")))
+        page.answer(png([2]))
+        XCTAssertEqual(page.shared.map(\.0), [Data([2])])
+    }
+
+    /// Share again as the first one gets ready: the page has let go of that one, and a read of it would take the second away.
+    func testAPictureIsNotReadWhileAnotherIsAskedFor() {
+        let share = Intent.progressShare(what: "month", key: "2026-12")
+        let s = store()
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        page.answer(done)
+        s.apply(Self.model(rev: 2))
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        s.apply(Self.model(rev: 3, picture("2026-12", "ready")))
+        XCTAssertEqual(sent, [share, share])
+        page.answer(done)
+        s.apply(Self.model(rev: 4))
+        s.apply(Self.model(rev: 5, picture("2026-12", "ready")))
+        page.answer(png([2]))
+        XCTAssertEqual(page.shared.map(\.0), [Data([2])])
+    }
+
+    /// The page has nothing ready at a read (`stale`): the last model's word was on another one. The next model's is waited for.
+    func testAPictureThatWasNotReadyAfterAllIsWaitedFor() {
+        let s = store()
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        page.answer(done)
+        s.apply(Self.model(rev: 2, picture("2026-12", "ready")))
+        page.answer(no("stale"))
+        s.apply(Self.model(rev: 3))
+        s.apply(Self.model(rev: 4, picture("2026-12", "ready")))
+        page.answer(png([2]))
+        XCTAssertEqual(page.shared.map(\.0), [Data([2])])
+        XCTAssertTrue(page.toasts.isEmpty)
+    }
+
+    /// The tab was left, or Progress became the page's own again, before the page had answered: its word comes too late to be
+    /// waited for, or the share sheet would come up at some later time.
+    func testAPictureAskedForAsTheTabIsLeftIsNobodys() {
+        for (name, goes, comes) in [("the tab", { (s: ProgressStore) in s.left() }, { (_: ProgressStore) in }),
+                                    ("native Progress", { s in s.native(false) }, { s in s.native(true) })] {
+            let s = store()
+            page.asked = []
+            s.press(.share(what: .month, key: "2026-12"), on: nil)
+            let share = page.asked.removeLast()
+            goes(s)
+            share.done(done)
+            comes(s)
+            page.asked = []
+            s.visit(true)
+            s.visit(false)
+            s.apply(Self.model(rev: 2, picture("2026-12", "ready")))
+            XCTAssertFalse(sent.contains { $0.name.hasPrefix("progress.share") || $0 == .progressRead(what: "picture", key: "month:2026-12") }, name)
+        }
+        XCTAssertTrue(page.shared.isEmpty)
     }
 
     /// What was asked for on a tab that was left comes up nowhere, not after the editor over it either.

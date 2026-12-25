@@ -895,8 +895,9 @@ and its neighbours draw them, and no figure is worked out here.
 - *A picture*: asked for, waited for in the models (`picture`, 15 s at most, and not past the tab), read once, written as
   a file under the page's name for as long as the share sheet is up, which wears the room. The newest Share is the one
   waited for (the page refuses one while it draws: `busy`). Under one of the page's sheets, and while the app is in the
-  background, the share sheet waits and the 15 s stand still. `Info.plist`'s NSPhotoLibraryAddUsageDescription is
-  for that sheet's Save Image.
+  background, the share sheet waits and the 15 s stand still. After one of the page's sheets the picture is asked for anew,
+  however far it was (`Wanted.old`): its log may have been corrected there. `Info.plist`'s NSPhotoLibraryAddUsageDescription
+  is for the share sheet's Save Image.
 - *A finger on a curve* brings a view's body up again at every move: the points, their words, the widest figure and the plot
   are worked out once for what they come from (`ProgressOnce`), whatever the log's length.
 - *Move's calendar* is UIKit's own picker at the height it asks for (`ProgressDayPicker`): SwiftUI's stands higher until

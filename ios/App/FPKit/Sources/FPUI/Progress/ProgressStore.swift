@@ -111,13 +111,22 @@ final class ProgressStore: ObservableObject {
     var settleSeconds: TimeInterval = 1.5
     /// A goal typed again while its last text was on its way.
     private var again: [String: String] = [:]
-    /// The picture the page is drawing for the share sheet, once it has said so.
-    private var drawing: ProgressModel.Picture? { didSet { drawSeq += 1 } }
-    private var drawSeq = 0
+    /// The picture asked for, from the page's word that it draws it until the share sheet has it.
+    private struct Wanted {
+        let picture: ProgressModel.Picture
+        /// Its number: a timer or a read begun for an earlier one is ignored.
+        let seq: Int
+        /// One of the page's screens was up since it was asked for, and its log may have been corrected there: it is asked
+        /// for anew, however far it was.
+        var old = false
+        /// It was ready, and is read: once.
+        var read = false
+        /// It came while the owner was elsewhere, with its file's name.
+        var held: (png: Data, name: String)?
+    }
+    private var wanted: Wanted?
     /// The page gives a picture up after ten seconds on screen, and says so itself.
     var drawSeconds: TimeInterval = 15
-    /// One that was read while the owner was elsewhere, and its file's name.
-    private var held: (png: Data, name: String)?
     /// The app is in the background, or not yet in use again.
     private var away = false
     /// One of the page's sheets is over Progress, or the app was left: the share sheet waits for the end of it, and the time
@@ -164,7 +173,7 @@ final class ProgressStore: ObservableObject {
         for (id, o) in out where o.answered && id != Self.screen { out[id] = nil }
         stage?.modelChanged()
         if let p = m.picture, isWaitedFor(p) {
-            if !p.ready { drawn() } else if !covered { fetch(p) }
+            if !p.ready { wanted = nil } else { stepPicture() }
         }
         if up { catchUp(m) }
         return true
@@ -174,6 +183,7 @@ final class ProgressStore: ObservableObject {
     func native(_ on: Bool) {
         guard on != up else { return }
         up = on
+        if !on { dropPicture() }
         if on, let model { catchUp(model) } else { forgetReads() }
     }
 
@@ -201,7 +211,7 @@ final class ProgressStore: ObservableObject {
     func documentGone(keep: Bool) {
         if opening?.pressed == true { toast(Self.notOpened) }
         forgetReads()
-        drawn()
+        wanted = nil
         note(keep ? "the page's document went: its model stays drawn" : "the page's document went: its model goes with it")
         if !keep { clear() }
     }
@@ -213,7 +223,7 @@ final class ProgressStore: ObservableObject {
     func tearDown() {
         era += 1
         forgetReads()
-        drawn()
+        wanted = nil
         (out, again) = ([:], [:])
         clear()
         note("torn down")
@@ -357,52 +367,76 @@ final class ProgressStore: ObservableObject {
 
     static let noPicture = "Could not make the picture"
 
-    private func waitFor(_ p: ProgressModel.Picture) {
-        drawing = p
-        let n = drawSeq
+    /// The page has not answered the last Share yet.
+    private var asking: Bool { out[Self.picture]?.answered == false }
+
+    /// No picture is waited for any more, nor the page's answer to a Share.
+    private func dropPicture() {
+        wanted = nil
+        out[Self.picture] = nil
+    }
+
+    /// The page draws it: its models say when it is there.
+    private func waitFor(_ p: ProgressModel.Picture, old: Bool = false) {
+        seq += 1
+        let n = seq
+        wanted = Wanted(picture: p, seq: n, old: old)
         DispatchQueue.main.asyncAfter(deadline: .now() + drawSeconds) { [weak self] in
             // covered: it is waited for anew at the end of that
-            guard let self, self.drawSeq == n, !self.covered else { return }
+            guard let self, let w = self.wanted, w.seq == n, !w.read, !self.covered else { return }
             self.note("no picture came")
-            self.drawn()
+            self.wanted = nil
         }
+    }
+
+    private func isWaitedFor(_ p: ProgressModel.Picture) -> Bool {
+        guard let w = wanted, !w.read else { return false }
+        return p.what == w.picture.what && p.key == w.picture.key
+    }
+
+    /// On with the picture from where it stands, unless something is over Progress: that is waited for.
+    private func stepPicture() {
+        guard !covered, let w = wanted else { return }
+        if w.old { return askAnew(w) }
+        if let (png, name) = w.held {
+            wanted = nil
+            return hooks.share(png, name)
+        }
+        guard !w.read else { return }
+        // with a Share on its way the page lets go of the one that is ready
+        if let p = model?.picture, isWaitedFor(p), p.ready, !asking { fetch(w) } else { waitFor(w.picture) }
     }
 
     /// It is ready: read it, once, and hand it to the share sheet.
-    private func fetch(_ p: ProgressModel.Picture) {
-        drawn()
-        ask(.progressRead(what: "picture", key: p.what.rawValue + ":" + p.key), of: p.what.rawValue) { [weak self] outcome in
-            guard let self, self.up else { return }
+    private func fetch(_ w: Wanted) {
+        wanted?.read = true
+        let what = w.picture.what.rawValue
+        ask(.progressRead(what: "picture", key: what + ":" + w.picture.key), of: what) { [weak self] outcome in
+            guard let self, self.up, self.wanted?.seq == w.seq else { return }
             if case .answered(.done(let reply)) = outcome, let png = reply.value["png"]?.string.flatMap({ Data(base64Encoded: $0) }), !png.isEmpty {
-                self.held = (png, reply.value["name"]?.string ?? "progress.png")
-                return self.showPicture()
+                self.wanted?.held = (png, reply.value["name"]?.string ?? "progress.png")
+                return self.stepPicture()
             }
             self.note("the picture: \(outcome.word)")
-            if !outcome.isStale { self.toast(Self.noPicture) }
+            // none is ready: the last model spoke of one that is gone, and the next will say when this one is there
+            if outcome.isStale { return self.waitFor(w.picture, old: self.wanted?.old == true) }
+            self.wanted = nil
+            self.toast(Self.noPicture)
         }
     }
 
-    private func isWaitedFor(_ p: ProgressModel.Picture) -> Bool { p.what == drawing?.what && p.key == drawing?.key }
-
-    /// To the share sheet with it, unless the owner is elsewhere.
-    private func showPicture() {
-        guard !covered, let (png, name) = held else { return }
-        held = nil
-        hooks.share(png, name)
-    }
-
-    /// The owner is back at Progress: with what came meanwhile, or the wait for it begins anew.
-    private func uncovered() {
-        guard !covered else { return }
-        showPicture()
-        guard let drawing else { return }
-        if let p = model?.picture, isWaitedFor(p), p.ready { fetch(p) } else { waitFor(drawing) }
-    }
-
-    /// No picture is waited for any more.
-    private func drawn() {
-        drawing = nil
-        held = nil
+    /// The same picture again, of its log as it stands now.
+    private func askAnew(_ w: Wanted) {
+        guard !asking else { return }
+        out[Self.picture] = nil
+        let p = w.picture
+        note("the picture: asked for anew")
+        send(.progressShare(what: p.what.rawValue, key: p.key), as: Self.picture, of: p.what.rawValue) { [weak self] outcome in
+            guard let self, self.wanted?.seq == w.seq else { return }
+            if outcome.isDone { return self.waitFor(p) }
+            // busy: the page is still at the one from before, and is asked again after it
+            if outcome.isBusy { self.waitFor(p, old: true) } else { self.wanted = nil }
+        }
     }
 
     // MARK: Pages
@@ -604,7 +638,7 @@ final class ProgressStore: ObservableObject {
     func left() {
         opening = nil
         // the page has let go of the picture with its tab
-        drawn()
+        dropPicture()
         stage?.endEditing()
     }
 
@@ -619,7 +653,7 @@ final class ProgressStore: ObservableObject {
     func appBack() {
         guard away else { return }
         away = false
-        uncovered()
+        stepPicture()
     }
 
     /// A visit to one of the page's own sheets began (the page is on screen: no field keeps the keys) or ended.
@@ -631,7 +665,8 @@ final class ProgressStore: ObservableObject {
             comparing = false
             // what the sheet has changed is in the next model; what is open is read whether or not one comes
             if up { open.forEach(read) }
-            return uncovered()
+            wanted?.old = true
+            return stepPicture()
         }
         opening = nil
         stage?.endEditing()
@@ -675,7 +710,7 @@ final class ProgressStore: ObservableObject {
         return [
             "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "main": screen(model?.blocks ?? [], kept), "pages": pages.map(page),
             "card": card.map(page) ?? NSNull(), "opening": opening.map { $0.path.map(Self.word) } ?? NSNull(), "reads": reads.count, "visiting": visiting,
-            "out": out.keys.map(Self.word).sorted(), "drawing": drawing?.what.rawValue ?? NSNull(),
+            "out": out.keys.map(Self.word).sorted(), "drawing": wanted?.picture.what.rawValue ?? NSNull(),
             "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)),
         ]
     }
@@ -702,6 +737,7 @@ private extension PageLink.Outcome {
         if case .answered(.refused("stale")) = self { return true }
         return false
     }
+    var isBusy: Bool { if case .answered(.refused("busy")) = self { return true } else { return false } }
     var isRefusal: Bool { if case .answered(.refused) = self { return true } else { return false } }
     var isDone: Bool { if case .answered(.done) = self { return true } else { return false } }
 }

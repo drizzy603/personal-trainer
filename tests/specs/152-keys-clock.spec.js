@@ -5,9 +5,14 @@
 // FP152_PAGE and FP152_ONLY: tests/lib/planned.js.
 const { serial, eq, assert, add, MON, WED, sess, newest, plan, store, using } = require('../lib/planned');
 
-// A visual viewport to order, as spec 117's.
+// A visual viewport to order, as spec 117's. __ios(true): the page is scrolled as far as the glass is panned, and a rect counts
+// from the glass, as on an iPhone with its keys up (measured on iOS 27.0, a set typed in Edit sets: offsetTop and pageTop 290.7,
+// scrollY 291, the sheet's top at 367 before and 76 then); without it a rect counts from the page, as here.
 const INIT = `(() => {
-  const et = new EventTarget(), st = { h: innerHeight, top: 0, scale: 1 };
+  const et = new EventTarget(), st = { h: innerHeight, top: 0, scale: 1, ios: false }, rect = Element.prototype.getBoundingClientRect;
+  window.__ios = (on) => { st.ios = on; };
+  Element.prototype.getBoundingClientRect = function(){ const r = rect.call(this); return st.ios ? new DOMRect(r.x, r.y - st.top, r.width, r.height) : r; };
+  Object.defineProperty(window, 'scrollY', { configurable: true, get(){ return st.ios ? Math.round(st.top) : 0; } });
   const fake = { get width(){ return innerWidth; }, get height(){ return st.h; }, get offsetTop(){ return st.top; }, get offsetLeft(){ return 0; }, get pageTop(){ return st.top; }, get pageLeft(){ return 0; }, get scale(){ return st.scale; },
     addEventListener: et.addEventListener.bind(et), removeEventListener: et.removeEventListener.bind(et), dispatchEvent: et.dispatchEvent.bind(et) };
   Object.defineProperty(window, 'visualViewport', { configurable: true, get(){ return fake; } });
@@ -43,6 +48,28 @@ serial('a pinched page is left alone, and so is one nobody types in; the chat ke
   await p.evaluate(() => { switchTab('coach'); coachView = 'chat'; render(); }); await app.wait(150); await p.evaluate(() => document.getElementById('coach-input').focus());
   const c = await p.evaluate(async () => { const up = await __keys(300); const r = [document.documentElement.classList.contains('kb-open'), up, document.documentElement.style.getPropertyValue('--kb-pan')]; document.getElementById('coach-input').blur(); await __keys(0, true); return r.concat(__strip(), document.documentElement.classList.contains('kb-open')); });
   eq(c, [true, 300, '', 0, false], 'the chat');
+}));
+serial('where a sheet starts is asked of the glass, however the phone counts: behind the clock the strip goes over it, lower down the scrim is behind the clock', () => using({ page: phone, init: INIT, seed: plan({ seed: LONG }) }, async (app, p) => {
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, left: 0, right: 0, bottom: 34 } });
+  await p.evaluate(() => { switchTab('progress'); openSessionEditor(getSessions()[0].id); }); await app.wait(400);
+  for (const zoom of ['', '1.25']) {
+    await p.evaluate((z) => { const r = document.documentElement; r.style.zoom = z; if (z) r.style.setProperty('--dt-z', z); else r.style.removeProperty('--dt-z'); }, zoom);
+    for (const ios of [true, false]) for (const visit of [false, true]) {
+      // the sheet's top at so many points on the glass: the strip over it, in its colour
+      const got = await p.evaluate(async ([ios, visit]) => {
+        const o = document.querySelector(_SHEETS_SEL), sheet = o.firstElementChild, r = document.documentElement, out = [];
+        __ios(ios); await __keys(0, true); [...o.querySelectorAll('input')].pop().focus(); r.classList.toggle('fp-under', visit);
+        const top = sheet.getBoundingClientRect().top;
+        for (const at of [120, 62, 40, 4, -80]) {
+          await __keys(top - at); const s = getComputedStyle(document.body, '::before');
+          out.push([at, r.classList.contains('kb-over'), s.zIndex === '9999' && s.display === 'block' && s.backgroundColor === getComputedStyle(sheet).backgroundColor]);
+        }
+        r.classList.remove('fp-under'); return out;
+      }, [ios, visit]);
+      eq(got, [[120, false, false], [62, false, false], [40, true, true], [4, true, true], [-80, true, true]], (ios ? 'an iPhone' : 'a rect from the page') + (visit ? ', a visit' : '') + (zoom ? ', at 125%' : ''));
+    }
+  }
 }));
 serial('an open sheet that reaches the edge of the glass: the strip goes over it in the sheet\u2019s own colour, and only while it does', () => using({ page: phone, init: INIT, seed: plan({ seed: LONG }) }, async (app, p) => {
   // over the sheet's layer; in the sheet's colour; where on the glass

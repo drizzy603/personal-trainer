@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-2"/>
+<meta name="build" content="20261225-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1122,7 +1122,7 @@ html.fp-tabs .fp-hold,html.fp-tabs .fp-hold *{animation-play-state:paused!import
    layout and its scroll and is the page again the moment the class goes. No transition may hold it back. */
 html.fp-under,html.fp-under body,html.fp-under #app{background:transparent!important;}
 html.fp-under body::before{display:none!important;}
-/* The keys are up over a sheet that runs off the top of the glass: the strip behind the clock stands over it (apply(), "Chat on the visual viewport"). */
+/* The keys are up over a sheet whose top is behind the clock or off the glass: the strip behind the clock stands over it (apply(), "Chat on the visual viewport"). */
 html.kb-over[data-room] body::before{z-index:9999;background:var(--kb-over);display:block!important;}
 html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view){visibility:hidden!important;}
 html.fp-under body>*:not(.kt-sheet-overlay):not(.kt-close-sheet):not(.ex-modal-bg):not(#runner-ex-edit-modal):not(#starterOverlay):not(.kt-manual-copy):not(#wf-view):not(#pp-view),
@@ -27383,10 +27383,13 @@ try{ window.addEventListener('online', function(){ if(currentTab==='coach') rend
     // up with the page, and a headline or a chart lay over the clock while the keys were up.
     // Only while a field has the keys, so no missed event can leave it standing in the page; never below the glass's edge.
     var pan=!kb && editing && sc<1.05 ? Math.floor(Math.max(0, vv.offsetTop||0)/z) : 0, over='', e=pan ? ae : null, c;
-    // A sheet lies over the strip: while one runs off the top of the glass the strip goes over it, in the sheet's own colour.
+    // A sheet lies over the strip: while its top is behind the clock, or off the glass, the strip goes over it, in the sheet's
+    // own colour. One that starts lower keeps the scrim there. edge: where the strip ends, as a rect counts: an iPhone has
+    // scrolled the page as far as it panned the glass (scrollY), and its rects count from the glass already.
+    var edge=e ? vv.pageTop-window.scrollY+(parseFloat(getComputedStyle(document.body,'::before').height)||0)*z : 0;
     for(; e && e!==document.body && e.id!=='app'; e=e.parentElement){
       c=getComputedStyle(e).backgroundColor;
-      if(/^rgb\(/.test(c) && e.getBoundingClientRect().top<=vv.offsetTop) over=c;
+      if(/^rgb\(/.test(c) && e.getBoundingClientRect().top<edge) over=c;
     }
     if(e && e.id==='app') over='';
     if(pan+over!==panned){
