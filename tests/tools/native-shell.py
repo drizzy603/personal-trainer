@@ -202,17 +202,22 @@ def binary_pieces(shell):
     """The screens a binary of build `shell` compiles in (FPCore ShellContract.binaryScreens), sorted: build 60 the chat
     alone, 61 to 64 the chat, the Coach tab's home and the tab bar, 65 the native Settings too, from 66 the native
     Progress. The build number is bumped only before an archive (release-ios.sh), so a number below 66 says nothing about
-    the newest pieces: this checkout's own list decides there."""
+    the newest pieces: from 65 it has every piece build 65 has, whatever the checkout says, and what this checkout's own
+    list adds to them; a list that cannot be read ends the run (RuntimeError), and never shortens what is expected."""
     if int(shell) < 61:
         return ['coach']
     if int(shell) >= 66:
         return ['coach', 'coachHome', 'progress', 'settings', 'tabs']
+    own = ['coach', 'coachHome', 'tabs'] + (['settings'] if int(shell) >= 65 else [])
     try:
         with open(CONTRACT, encoding='utf-8') as f:
             m = re.search(r'binaryScreens = \[([^\]]*)\]', f.read())
-        return sorted(re.findall(r'"(\w+)"', m.group(1)))
-    except (OSError, AttributeError):
-        return ['coach', 'coachHome', 'tabs']
+    except OSError as e:
+        raise RuntimeError('the binary\'s screens could not be read: %s' % e)
+    named = re.findall(r'"(\w+)"', m.group(1)) if m else []
+    if not named:
+        raise RuntimeError('the binary\'s screens could not be read: no binaryScreens in %s' % CONTRACT)
+    return sorted(set(own) | set(named))
 BACK_LINE = 'Back from the next launch'
 
 
@@ -2274,7 +2279,7 @@ def self_test():
     """No simulator: the loader on scratch modules (ALL's order, the rows' marks, the roots, --only, every refusal), a
     mark's shot and go file and how a shot is judged, the aggregates on a pass's records, what the runner's leftovers
     give before a verdict launch, and the drawn bar's luminance read from a PNG (sips)."""
-    global PASS
+    global PASS, CONTRACT
     bad, n = [], [0]
 
     def case(what, ok, detail=''):
@@ -2289,6 +2294,27 @@ def self_test():
 
     base = [b[0] for b in BASE]
     both = frozenset(ROOTS)
+
+    def pieces(shell, text):
+        """binary_pieces with a Contract.swift that holds `text` (None: no file)."""
+        global CONTRACT
+        was = CONTRACT
+        with tempfile.TemporaryDirectory() as d:
+            CONTRACT = os.path.join(d, 'Contract.swift')
+            if text is not None:
+                write(d, 'Contract.swift', text)
+            try:
+                return binary_pieces(shell)
+            except RuntimeError as e:
+                return 'stopped: %s' % str(e).split(':')[0]
+            finally:
+                CONTRACT = was
+    lost, now = ('binaryScreens = [%s]' % ', '.join('"%s"' % x for x in l) for l in (['coach', 'coachHome', 'tabs'], ['coach', 'coachHome', 'settings', 'progress', 'tabs']))
+    case('the pieces of a binary: build 65 has Settings though the checkout\'s list lost it, and Progress once the list names it; 66 has both, 60 the chat alone',
+         [pieces(n, t) for n, t in (('65', lost), ('65', now), ('66', lost), ('60', None))]
+         == [['coach', 'coachHome', 'settings', 'tabs'], ['coach', 'coachHome', 'progress', 'settings', 'tabs'], ['coach', 'coachHome', 'progress', 'settings', 'tabs'], ['coach']])
+    case('and a list that is not there, or not to be read, stops the run', [pieces('65', t) for t in (None, 'let other = 1', 'binaryScreens = []')]
+         == ['stopped: the binary\'s screens could not be read'] * 3, [pieces('65', t) for t in (None, 'let other = 1', 'binaryScreens = []')])
     with tempfile.TemporaryDirectory() as d:
         entries, errors = registry(d)
         case('an empty folder: ALL is the base ten in order (build 60\'s nine, teardown), each under both roots',
