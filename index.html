@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-6"/>
+<meta name="build" content="20261225-7"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -265,6 +265,8 @@ html,body{-webkit-text-size-adjust:calc(100%*var(--dt-z,1));}
 .kt-r-idle .kt-main-tag{-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-small,1));}
 }
 input,textarea,button,select{font-family:inherit;-webkit-appearance:none;appearance:none;outline:none;}
+/* A hint in the room's own muted colour, as the native screens draw theirs: an engine's own grey was 2:1 on paper. */
+::placeholder{color:var(--muted);opacity:1;}
 /* Universal pressed feedback — the tap highlight is suppressed app-wide, so a
    tappable without a pressed state feels dead on iOS. Class-level :active
    rules (.btn, .log-subtab, …) override this via specificity where they set
@@ -1547,7 +1549,7 @@ html[data-room="dark"] .cal-day[data-act] .cal-n{color:#0b0b0c;}
 .kt-sheet{background:var(--card);border-radius:24px 24px 0 0;border-top:1px solid var(--border);max-height:calc(85vh / var(--dt-z,1));overflow-y:auto;padding:20px 20px 24px;padding-bottom:calc(max(env(safe-area-inset-bottom),16px) + 8px);}
 .kt-sheet-grab{display:flex;justify-content:center;padding:2px 0 10px;margin-top:-8px;touch-action:none;}
 .kt-sheet-grab div{width:36px;height:5px;border-radius:3px;background:var(--border);}
-.kt-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.kt-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
 .kt-sheet-title{font-size:19px;font-weight:800;letter-spacing:-.5px;color:var(--text);}
 .kt-sheet-x{background:var(--card2);border:1px solid var(--border);color:var(--lite);font-size:15px;cursor:pointer;border-radius:50%;width:34px;height:34px;line-height:1;font-family:inherit;-webkit-tap-highlight-color:transparent;flex-shrink:0;}
 .kt-re-src{font-size:12px;color:var(--muted);line-height:1.5;margin:-4px 0 12px;}
@@ -1954,7 +1956,6 @@ html[data-room="dark"] #exlibAddSection div[style*="color:var(--accent);margin-b
 html[data-room="dark"] #exlibList [style*="var(--accent-soft)"]{background:transparent!important;border-color:var(--border)!important;}
 html[data-room="dark"] #exlibList [style*="display:inline-block;font-size:9px"]{color:var(--lite)!important;}
 html[data-room="dark"] .kt-ex-pr{border-color:var(--border);}
-html[data-room="dark"] #exlibList .kt-mono[style*="opacity:.6"],html[data-room="dark"] #exlibList .kt-mono[style*="opacity:.45"]{opacity:1!important;}
 /* Coach */
 html[data-room="dark"] .coach-bubble.user{background:var(--sel);color:var(--text);}
 html[data-room="dark"] .kt-cmb-chip.primary{border-color:var(--border);color:var(--text);}
@@ -13949,7 +13950,7 @@ function _rtHeading(cr, slot, name, c){
   for(var j=c+1;j<W.length;j++){
     var r=_progRow(W[j],slot,name), w=r ? parseFloat(r.weight)||0 : 0;
     if(!(w>0)){ if(!_isDeloadWk(W[j])) off=true; continue; }
-    if(_isDeloadWk(W[j])){ if(!dl) dl='deload wk '+(j+1)+' '+fmtW(w); continue; }
+    if(_isDeloadWk(W[j])){ if(!dl) dl=fmtW(w)+' in deload wk '+(j+1); continue; }
     gap=off; way.push({w:w, d:wDisp(w), wk:j+1});
   }
   var bits=[], now=wDisp(parseFloat(cur.weight)), last=way[way.length-1];
@@ -20224,13 +20225,16 @@ function _cardSignals(){
   var rd=lsGet('kt_readiness'); if(rd && rd.date===todayISO()) out.push('readiness '+rd.score+'/100');
   return out.length?out.join(' \u00b7 '):'none';
 }
+// A field for a few lines is as tall as its text (a one-line one cut a longer goal at its edge), and Return ends the typing.
+function _growField(el){ el.style.height='auto'; el.style.height=(el.scrollHeight+el.offsetHeight-el.clientHeight)+'px'; }
+function _fieldDone(ev){ if(ev.key==='Enter' && !ev.isComposing){ ev.preventDefault(); ev.target.blur(); } }
 // Settings sheet for the profile.
 function openProfileSheet(){
   closeProfileSheet();
   var p=getProfile();
   var fields=PROFILE_FIELDS.map(function(f){
     return '<label for="pf-'+f[0]+'" class="kt-mono" style="display:block;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin:12px 0 6px;">'+f[1].toUpperCase()+'</label>'+
-      '<input id="pf-'+f[0]+'" type="text" value="'+_esc(p[f[0]]||'')+'" placeholder="'+(f[0]==='injuries'?'e.g. left shoulder \u2014 no dips':f[0]==='equipment'?'e.g. home gym, dumbbells to 50':'\u2014')+'" style="width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:11px 13px;font-size:15px;font-family:inherit;color:var(--text);"/>';
+      '<textarea id="pf-'+f[0]+'" rows="1" maxlength="300" enterkeyhint="done" oninput="_growField(this)" onkeydown="_fieldDone(event)" placeholder="'+(f[0]==='injuries'?'e.g. left shoulder \u2014 no dips':f[0]==='equipment'?'e.g. home gym, dumbbells to 50':'\u2014')+'" style="display:block;width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:10px 13px;font-size:16px;line-height:1.35;color:var(--text);resize:none;overflow:hidden;">'+_esc(p[f[0]]||'')+'</textarea>';
   }).join('');
   var overlay=document.createElement('div'); overlay.id='profileOverlay'; overlay.className='kt-sheet-overlay';
   overlay.innerHTML='<div class="kt-sheet">'+
@@ -20244,12 +20248,13 @@ function openProfileSheet(){
     '<button class="btn btn-primary btn-full" style="padding:14px;font-size:15px;margin-top:14px;" onclick="saveProfileSheet()">Save</button>'+
   '</div>';
   document.body.appendChild(overlay);
+  overlay.querySelectorAll('textarea').forEach(_growField);
   _sheetDrag(overlay, closeProfileSheet);
   overlay.addEventListener('click',function(e){ if(e.target===overlay) closeProfileSheet(); });
 }
 function saveProfileSheet(){
   var patch={};
-  PROFILE_FIELDS.forEach(function(f){ var el=document.getElementById('pf-'+f[0]); if(el) patch[f[0]]=el.value; });
+  PROFILE_FIELDS.forEach(function(f){ var el=document.getElementById('pf-'+f[0]); if(el) patch[f[0]]=el.value.replace(/\s*\n\s*/g,' '); });
   var ch=saveProfile(patch);
   closeProfileSheet();
   showToast(ch.length?'Profile saved':'No changes');
@@ -26888,18 +26893,18 @@ function _renderExLibList(){
     var expanded=_libExpanded===ex.name;
     var isCustom=!!ex._custom;
     var hist=_exSessionHistory(ex.name, 6);
-    // Right column: last-used + load in mono; stale goes dimmer (no load).
+    // Right column: last-used + load in mono; three weeks old and more, the weeks alone.
     var right;
     if(hist.length){
       var age=Math.round((todayD-new Date(hist[0].date+'T00:00:00'))/86400000);
       if(age>=21){
-        right='<span class="kt-mono" style="font-size:10.5px;color:var(--muted);opacity:.6;">'+Math.round(age/7)+' WKS AGO</span>';
+        right='<span class="kt-mono" style="font-size:10.5px;color:var(--muted);">'+Math.round(age/7)+' WKS AGO</span>';
       } else {
         var when=age===0?'TODAY':fmtDate(hist[0].date).toUpperCase();
         right='<span class="kt-mono" style="font-size:10.5px;color:var(--muted);">'+when+(hist[0].w>0?' · '+fmtW(hist[0].w).toUpperCase():'')+'</span>';
       }
     } else {
-      right='<span class="kt-mono" style="font-size:10.5px;color:var(--muted);opacity:.45;">—</span>';
+      right='<span class="kt-mono" style="font-size:10.5px;color:var(--muted);">—</span>';
     }
     // The header line is the row's control (_a11yPass makes it a button); the ✕ and the open
     // detail sit beside it, never inside: a button's content is one flat label to VoiceOver, so

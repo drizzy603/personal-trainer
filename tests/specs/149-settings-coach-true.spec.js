@@ -109,14 +109,14 @@ serial('C9: a lift holds only when every working week holds it; else its turn is
   const heads = (loads, unit, light) => (async () => { let r; await using({ seed: plan({ seed: unit ? { kt_unit_w: unit } : {}, edit: (r) => { r.weeks.forEach((w, i) => { w.push[0].weight = loads[Math.max(0, i - 5)]; w.push[0].isMain = true; }); if (light) r.weeks[light - 1].bName = 'DELOAD'; } }) }, async (app, p) => {
     r = await p.evaluate(() => { const n = getCustomRoutine().weeks[5].push[0].name; openRoutines(); const c = [...document.querySelectorAll('#rt-card-Push .kt-rt-open')].filter((b) => b.dataset.n === n)[0].querySelector('.kt-rt-h'); return [n, c ? c.textContent : '']; });
     const a = line(await prompt(p), /^\s*AHEAD/); assert(a === 'AHEAD ' + r[0] + ': ' + r[1].replace('\u2192 ', 'to '), 'the coach is told the same: ' + a); }); return r[1]; })();
-  const D = ' \u00b7 deload wk 12 100 lb';
+  const D = ' \u00b7 100 lb in deload wk 12';
   eq(await heads([160, 175, 185, 190, 170, 160, 100]), '\u2192 190 lb by wk 9 \u00b7 160 lb by wk 11' + D, 'up and back');
   eq(await heads([160, 165, 170, 175, 180, 185, 100]), '\u2192 185 lb by wk 11' + D, 'a climb');
   eq(await heads([160, 160, 160, 160, 160, 160, 100]), 'holds through wk 11' + D, 'the same all the way');
   eq(await heads([160, 150, 140, 150, 155, 160, 100]), '\u2192 140 lb by wk 8 \u00b7 160 lb by wk 11' + D, 'down and back');
   eq(await heads([160, 160, 0, 0, 160, 160, 100]), '\u2192 160 lb by wk 11' + D, 'off for two weeks in between');
-  eq(await heads([160, 160, 100, 160, 160, 160, 100], '', 8), 'holds through wk 11 \u00b7 deload wk 8 100 lb', 'a lighter week in between is no gap');
-  eq(await heads([160, 175, 185, 190, 170, 165, 100], 'kg'), '\u2192 86 kg by wk 9 \u00b7 75 kg by wk 11 \u00b7 deload wk 12 45.5 kg', 'in kg');
+  eq(await heads([160, 160, 100, 160, 160, 160, 100], '', 8), 'holds through wk 11 \u00b7 100 lb in deload wk 8', 'a lighter week in between is no gap');
+  eq(await heads([160, 175, 185, 190, 170, 165, 100], 'kg'), '\u2192 86 kg by wk 9 \u00b7 75 kg by wk 11 \u00b7 45.5 kg in deload wk 12', 'in kg');
 });
 
 // ── C10. The next round before this one ──────────────────────────────────────
