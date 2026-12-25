@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-26"/>
+<meta name="build" content="20261224-27"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -16026,8 +16026,8 @@ function deleteSession(id){
   invalidateCoachCard();
   if(!document.getElementById('calDayOverlay')) calSelectedDate=null;
   render();
-  var word=currentTab==='progress' && _fpUp('progress') ? 'orkout' : 'ession', big=word==='orkout' ? 'W' : 'S';   // native Progress calls it a workout
-  showUndoToast(gone.length>1 ? gone.length+' '+big.toLowerCase()+word+'s deleted' : big+word+' deleted', function(){
+  var word=currentTab==='progress' && _fpUp('progress') ? 'Workout' : 'Session';   // native Progress calls it a workout
+  showUndoToast(gone.length>1 ? gone.length+' '+word.toLowerCase()+'s deleted' : word+' deleted', function(){
     if(getSessions().some(function(s){ return s && s.id===id; })) return;
     if(lsSet('kt_sessions', gone.concat(getSessions()))){ _workingWeightsPut(wPrev); recomputePRs(); invalidateCoachCard(); render(); }
   });

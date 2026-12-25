@@ -2,6 +2,7 @@
 // 142: native Progress, what it says (build 66): the page's half of the screen, as 137 is for Settings.
 // - _progressModel(rev) in the states of tests/lib/progress-states.js: every block, row, figure and word, typed out here by
 //   hand from the logs of each state and never reckoned with the page's own helpers: a wrong rule in the page fails.
+// - What its taps do (progress.act): each beside the web's own way on a second copy of the same log, and its Undo.
 const { boot, assert, run } = require('../lib/harness');
 const { states, year, at } = require('../lib/progress-states');
 const { parity } = require('../lib/progress-parity');

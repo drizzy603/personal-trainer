@@ -8,7 +8,8 @@
 //   sampled as it is painted) exactly while one of the two is up and the tab, also from one to the other.
 // - The model goes by signature and only on its tab, and is not even built while nothing it reads has changed; the place
 //   the page asks for is sent until it was reached.
-// - A log's editor as a visit; what its taps refuse; whose toasts and questions are. (About's row and sheet: spec 127.)
+// - A log's editor as a visit, also when native Progress goes under it; pictures to share, two days to compare and the
+//   ways in; what its taps refuse; whose toasts and questions are. (About's row and sheet: spec 127.)
 const { boot, assert, run } = require('../lib/harness');
 
 let _chain = Promise.resolve();
@@ -475,7 +476,8 @@ serial('a picture to share: asked for, the model says it is ready once it is dra
         const k = shared.length; web(); await until(() => shared.length > k); x.web = [shared[k].name, shared[k].type, (await b64(shared[k])) === p.png];
       }
       o.wrap = localStorage.getItem('kt_last_wrap'); const wm = _wrapMonthKey(); localStorage.removeItem('kt_last_wrap'); delete _lsCache.kt_last_wrap;
-      if (_calActiveDays().some((d) => d.slice(0, 7) === wm)) { await call('share', { what: 'month', key: wm }); await until(() => last().picture); o.seen = lsGet('kt_last_wrap') === wm; }
+      lsSet('kt_runs', getRuns().concat([{ id: 77, date: wm + '-05', distance: 5, time: '25:00', type: 'easy' }]));
+      await call('share', { what: 'month', key: wm }); await until(() => last().picture); o.seen = lsGet('kt_last_wrap') === wm;
       o.no = []; for (const a of [{ what: 'month', key: '2001-01' }, { what: 'month', key: 'all' }, { what: 'workout', key: '7' }]) o.no.push((await call('share', a)).error);
       const draw = window._drawWrapCard; window._drawWrapCard = () => { throw new Error('no canvas'); };
       let n = __n(); await call('share', { what: 'month', key: mk }); await until(() => (last().picture || {}).state === 'failed'); o.failed = [last().picture, toasts(n), (await call('read', { what: 'picture', key: 'month:' + mk })).error];
@@ -489,7 +491,7 @@ serial('a picture to share: asked for, the model says it is ready once it is dra
       assert(x.other === 'stale' && x.kinds === 'ok,png,name' && x.after === null && x.again === 'stale', what + ' handed over once: ' + J(x));
       assert(J(x.web) === J([x.name, 'image/png', true]) && /^fitness-programmer-\d{4}-\d\d(-\d\d|-wrapped)\.png$/.test(x.name), what + ', the web\'s own picture: ' + J(x));
     }
-    assert(r.none === null && r.seen !== false && J(r.no) === '["stale","stale","stale"]' && r.away === 'stale', J(r));
+    assert(r.none === null && r.seen === true && J(r.no) === '["stale","stale","stale"]' && r.away === 'stale', J(r));
     assert(r.failed[0].state === 'failed' && J(r.failed[1]) === '["Could not make the picture"]' && r.failed[2] === 'stale' && r.healed.state === 'ready', 'not drawn: ' + J([r.failed, r.healed]));
   });
 });
@@ -508,13 +510,13 @@ serial('a picture whose faces never load is given up after ten seconds on screen
 serial('Compare opens the web\'s sheet on the two days it was given: workouts of one day of the plan first, else the two that share most lifts, else runs; the day sheet and the record history open too', async () => {
   const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), ex = (n) => ({ name: n, sets: 1, reps: [5], weight: 100, weightLog: [100], rpe: 8 });
   const S = (id, n, type, lifts) => ({ id, date: day(n), type, week: 1, exercises: lifts.map(ex) }), R = (id, n, km) => ({ id, date: day(n), distance: km, time: '25:00', type: 'easy' });
-  const seed = { kt_sports: '[]', kt_sessions: J([S(6, 2, 'Arms', ['Curl', 'Bench Press']), S(5, 2, 'Legs', ['Back Squat', 'Leg Curl']), S(4, 5, 'Pull', ['Barbell Row']), S(3, 9, 'Push', ['Bench Press', 'Curl']), S(2, 9, 'Legs', ['Back Squat']), S(1, 12, 'Push', ['Curl', 'Bench Press'])]), kt_runs: J([R(12, 3, 5), R(11, 5, 6)]) };
+  const seed = { kt_sports: '[]', kt_sessions: J([S(6, 2, 'Arms', ['Curl', 'Bench Press']), S(5, 2, 'Legs', ['Back Squat', 'Leg Curl']), S(4, 5, 'Pull', ['Barbell Row']), S(3, 9, 'Push', ['Bench Press', 'Curl']), S(2, 9, 'Legs', ['Back Squat']), S(1, 12, 'Push', ['Curl', 'Bench Press'])]), kt_runs: J([R(13, 2, 4), R(12, 3, 5), R(11, 5, 6), R(10, 9, 4)]) };
   await withPage('tabs66', { seed }, async (app) => {
     const r = await ev(app, async (d) => {
       const o = {}, open = async (id, args) => { const a = await FPScreens.call('progress.open', { id, args }); await __w(150); const s = [...document.querySelectorAll('.kt-sheet-overlay')].map((e) => e.id + ' ' + (e.querySelector('[tabindex="-1"]') || {}).textContent); _fpSheetsNodes().forEach((e) => e.remove()); await __w(150); return a.ok ? s.join(' / ') : a.error; };
       switchTab('progress'); await __w(60);
       const c = async (a, b) => { const x = await open('compare', { a, b }); return x.indexOf('cmp') === 0 ? [cmpKind, cmpPicks.join(), x] : x; };
-      o.slot = await c(d[9], d[2]); o.lifts = await c(d[12], d[2]); o.runs = await c(d[5], d[3]); o.none = await c(d[4], d[2]); o.mixed = await c(d[3], d[2]); o.same = await c(d[2], d[2]);
+      o.slot = await c(d[9], d[2]); o.lifts = await c(d[12], d[2]); o.runs = await c(d[5], d[3]); o.none = await c(d[4], d[2]); o.mixed = await c(d[12], d[3]); o.same = await c(d[2], d[2]);
       o.bad = [await open('compare'), await open('compare', { a: d[2] }), await open('compare', { a: d[2], b: 'soon' })];
       o.day = await open('day:' + d[5]); o.empty = await open('day:' + d[4]); o.rec = await open('records:Curl'); o.norec = await open('records:Nothing'); o.form = [__form(), cmpOn];
       return o;

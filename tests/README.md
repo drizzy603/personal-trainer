@@ -311,12 +311,19 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   Playwright's clock; its web sheet is spec 127's), and the key and a backup's text in no answer, model, log or call.
   `html.fp-under` is sampled just before every painted frame of every case and must be on exactly while Settings is the
   tab and native Settings is up.
+- **Spec 142**, what build 66's native Progress says and does (`_progressModel`, `_prgPage`, `progress.act`). Every line of
+  the states in `lib/progress-states.js` against a table typed out by hand; every page a tap leads to is there;
+  `lib/progress-parity.js` reads each figure from both Progress tabs, and what may differ is on its list. Each act (a
+  delete, a move, the week, a goal, the backup) runs on one page and the web's own way on another with the same log: what
+  is stored must be the same, and Undo gives it back to the byte, but for the order of the loads in `kt_weights` and
+  `kt_prs`. `golden/dump-progress.js` writes the page-built files of `Fixtures/progress` (`--check` as `dump-settings.js`'s).
 - **Spec 143**, the bridge of build 66's native Progress, as 138 is for Settings: the declaration beside Settings', each
   way the one goes while the other stays, a reload and a silent hello under it, the stand-in in `#screen`, the see-through
-  from one native tab to the other, a log's editor as a visit, when a model is built at all, the route, what its taps
-  refuse.
-- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY` or `FP143_ONLY` to run some
-  (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
+  from one native tab to the other, a log's editor as a visit (also when native Progress goes under it), when a model is
+  built at all, the route, a picture to share (the web's own, handed over once), two days to compare, the ways in, what its
+  taps refuse.
+- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY` or `FP143_ONLY`
+  to run some (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
   and the six intents' first refusals spec 122's.
 - **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and
   FPUI's view tests read (seven models, under `tabs65`, UTC, with the golden clock and the boot id, build and storage
