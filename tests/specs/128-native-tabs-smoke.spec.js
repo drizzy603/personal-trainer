@@ -49,12 +49,13 @@ function serial(name, fn) {
 const ev = (app, fn, arg) => app.page.evaluate(fn, arg);
 const J = (x) => JSON.stringify(x);
 
-const SHELLS = ['none', 'coach', 'coach61', 'coach63', 'tabs', 'tabsWeb', 'tabs63', 'tabs65'];
-const ROOT = { tabs: true, tabsWeb: true, tabs63: true, tabs65: true };   // the tab root: the native bar is the tabs
-const NATIVE_CHAT = { coach: true, coach61: true, coach63: true, tabs: true, tabs63: true, tabs65: true };   // the question goes through the native chat's intents
-const NATIVE_HUB = { tabs: true, tabs63: true, tabs65: true };   // the native Coach tab
-const STREAM = { coach63: true, tabs63: true, tabs65: true };   // the native chat's turns go through coachFetch (build 63)
-const NATIVE_SET = { tabs65: true };   // Settings drawn by the iPhone (build 65): the rows are tapped through settings.act and settings.open
+const SHELLS = ['none', 'coach', 'coach61', 'coach63', 'tabs', 'tabsWeb', 'tabs63', 'tabs65', 'tabs66'];
+const ROOT = { tabs: true, tabsWeb: true, tabs63: true, tabs65: true, tabs66: true };   // the tab root: the native bar is the tabs
+const NATIVE_CHAT = { coach: true, coach61: true, coach63: true, tabs: true, tabs63: true, tabs65: true, tabs66: true };   // the question goes through the native chat's intents
+const NATIVE_HUB = { tabs: true, tabs63: true, tabs65: true, tabs66: true };   // the native Coach tab
+const STREAM = { coach63: true, tabs63: true, tabs65: true, tabs66: true };   // the native chat's turns go through coachFetch (build 63)
+const NATIVE_SET = { tabs65: true, tabs66: true };   // Settings drawn by the iPhone (build 65): the rows are tapped through settings.act and settings.open
+const NATIVE_PRG = { tabs66: true };   // Progress drawn by the iPhone (build 66): the run's editor opens through progress.open
 const FLOWS = ['log', 'progress', 'settings', 'coach', 'start'];
 const LEFT_OUT = { kt_last_open: true, kt_wch_log: true };
 const KEY = 'sk-ant-test';
@@ -285,6 +286,15 @@ const FLOW = {
   // (2) Progress: today's day sheet, its run moved a day back in the run editor, and the toast's Undo.
   progress: async (t, o) => {
     await t.tab('progress');
+    if (NATIVE_PRG[o.shell]) {
+      await t.ev('open run', (id) => __fpShell.call('progress.open', { id }), 'edit:run:' + RUN_ID + ':' + o.dates.today);
+      await t.fill('#re_date', o.dates.yesterday);
+      await t.click('#runEditOverlay button:has-text("Save changes")');
+      await t.fact('moved', (id) => ({ date: (getRuns().find((r) => r.id === id) || {}).date }), RUN_ID);
+      await t.ev('undo run', () => __fpShell.call('toast.undo', { id: __fpShell.of('toast').pop().undo }));
+      await t.fact('back', (id) => ({ date: (getRuns().find((r) => r.id === id) || {}).date }), RUN_ID);
+      return;
+    }
     await t.click('.cal-day[data-date="' + o.dates.today + '"]');
     await t.click('#calDayOverlay #cal-edit-' + RUN_ID);   // Edit run
     await t.fill('#re_date', o.dates.yesterday);
@@ -370,7 +380,9 @@ for (const shell of SHELLS) {
     // the flows did what they say
     assert(f.log.date === d.today && f.log.type === 'Push' && J(f.log.sets) === J([['Bench Press', 3]]) && !f.log.runner && f.log.overlays === 0,
       tag + 'Log: a Push session today with three sets of its first lift, the runner and every sheet closed: ' + J(f.log));
-    assert(f.moved.date === d.yesterday && f.moved.sheet === d.yesterday && f.back.date === d.today && f.back.sheet === d.today,
+    if (NATIVE_PRG[shell]) assert(f['open run'].ok === true && f['undo run'].ok === true && f.moved.date === d.yesterday && f.back.date === d.today,
+      tag + 'Progress: the run moved a day back in its editor over the native screen, and back by the shell\'s Undo: ' + J([f['open run'], f['undo run'], f.moved, f.back]));
+    else assert(f.moved.date === d.yesterday && f.moved.sheet === d.yesterday && f.back.date === d.today && f.back.sheet === d.today,
       tag + 'Progress: the run moved a day back with the day sheet, and back on today by Undo: ' + J([f.moved, f.back]));
     assert(J(f.lime) === J({ theme: 'dark', room: 'dark' }) && J(f.heavyweight) === J({ theme: 'heavyweight', room: 'heavyweight' }),
       tag + 'Theme: Lime, then Heavyweight: ' + J([f.lime, f.heavyweight]));
@@ -422,7 +434,8 @@ for (const shell of SHELLS) {
       if (fl !== 'coach' && fl !== 'start') assert(h.sheets.length >= 2, tag + fl + ': its overlays announced: ' + J(h.sheets));
       const web = h.toasts.filter((x) => x.tab !== 'coach');
       if (fl === 'log' || fl === 'progress' || fl === 'settings') assert(web.length >= 1, tag + fl + ': its toasts recorded: ' + J(h.toasts));
-      if (NATIVE_SET[shell] && fl === 'settings') {
+      if (NATIVE_PRG[shell] && fl === 'progress') assert(web.every((x) => !x.drawn && x.fwd === 1), tag + fl + ': the toasts over native Progress are the shell\'s, once each: ' + J(web));
+      else if (NATIVE_SET[shell] && fl === 'settings') {
         assert(web.every((x) => !x.drawn && x.fwd === 1), tag + fl + ': the toasts over native Settings are the shell\'s, once each: ' + J(web));
         assert(['theme dark', 'theme heavyweight', 'open routines'].every((k) => f[k] && f[k].ok === true), tag + 'the rows answered: ' + J([f['theme dark'], f['theme heavyweight'], f['open routines']]));
       } else assert(web.every((x) => x.drawn && x.fwd === 0), tag + fl + ': the toasts on the web tabs drawn by the page, never forwarded: ' + J(web));
@@ -442,14 +455,17 @@ for (const shell of SHELLS) {
   });
 }
 
-serial('every kt_* key equal after each flow under coach, coach61, coach63, tabs, tabsWeb, tabs63 and tabs65 as under none (timestamps and ids masked)', async () => {
+serial('every kt_* key equal after each flow under coach, coach61, coach63, tabs, tabsWeb, tabs63, tabs65 and tabs66 as under none (timestamps and ids masked)', async () => {
   const bad = [];
   for (const fl of FLOWS) {
     if (!RUNS.none || !RUNS.none.snaps[fl]) { bad.push('none did not finish ' + fl); continue; }
     const base = masked(RUNS.none.snaps[fl]);
     for (const s of SHELLS.slice(1)) {
       if (!RUNS[s] || !RUNS[s].snaps[fl]) { bad.push(s + ' did not finish ' + fl); continue; }
-      const d = diff(base, masked(RUNS[s].snaps[fl]));
+      const mine = masked(RUNS[s].snaps[fl]);
+      // the web Progress keeps the day's opening sentence it drew (kt_progress_hero); the native screen has none yet
+      if (NATIVE_PRG[s] && base.kt_progress_hero && !mine.kt_progress_hero) mine.kt_progress_hero = base.kt_progress_hero;
+      const d = diff(base, mine);
       if (d.length) bad.push(s + ' after ' + fl + ': ' + d.join(' || '));
     }
   }

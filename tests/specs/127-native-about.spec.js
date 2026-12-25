@@ -29,6 +29,8 @@
 //   bar's; every state's line, pill and note, with the switch and Try again where the state has them; the real ways it
 //   goes (this iPhone's switch both ways at once, with its sheet open too; a refused present, a broken model, the tab
 //   bar gone, FP_SETTINGS false, no hello); Try again resets settings alone; no other sheet or row changes for it.
+// - Build 66's Native Progress: the same row and sheet with its own name, right after Native Settings', and its row and
+//   page in native Settings.
 // Every boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
 const { boot, assert, run, CANONICAL_61, SHELL_METHODS, BASE_PAGE } = require('../lib/harness');
 
@@ -133,11 +135,11 @@ serial('build 60\'s binary: no tab bar row; the chat\'s row, sheet, Try again (c
     'the row and sheet say what spec 118\'s C5 reads: ' + J([b.row, b.retry]));
   assert(J(b.reset) === '[{"screen":"coach"}]' && J(a.reset) === J(b.reset), 'Try again resets coach alone, as before: ' + J([a.reset, b.reset]));
   assert(!b.tabsRow && !b.tabsSheet && J(b.ids61) === '[]', 'no tab bar row or sheet and no 61 id under build 60\'s binary: ' + J(b));
-  // The keys added since the base page, each with its lists. Build 65's own switch joins the names (as the Native
-  // Coach's is there), in no backup list; the day the body goal was set (web 20261223-74) stands beside the goal in both.
-  a.keys.names.push('kt_native_settings_off');
+  // The keys added since the base page, each with its lists. Build 65's own switch and build 66's join the names (as the
+  // Native Coach's is there), in no backup list; the day the body goal was set (web 20261223-74) stands beside the goal in both.
+  a.keys.names.push('kt_native_settings_off', 'kt_native_progress_off');
   for (const l of [a.keys.backup, a.keys.names]) { assert(l.includes('kt_bw_goal'), 'the goal is in the list'); l.splice(l.indexOf('kt_bw_goal') + 1, 0, 'kt_bw_goal_set'); }
-  assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too, but for the two keys added since: ' + J([a.keys, b.keys]));
+  assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too, but for the keys added since: ' + J([a.keys, b.keys]));
   assert(!b.keys.backup.concat(b.keys.raw, b.keys.names).some((k) => /tabs?_?(bar|switch|off|root)|native_tab/.test(k)), 'no tab bar key: ' + J(b.keys));
   // build 60 with the chat on: the row as spec 118 reads it, still no tab bar row and no 61 id
   const chat = await pageBoot('coach');
@@ -838,4 +840,81 @@ serial('build 65: the switch acts at once both ways, with its web sheet open too
     const s = await ev(app, async () => { Capacitor.Plugins.TrovoShell.status = () => new Promise(() => {}); _fpChat.st = null; switchTab('settings'); await __w(40); return __set().row; });
     assert(J(s) === '["Checking native Settings…","Off"]', 'no status: ' + J(s));
   } finally { await app.close(); }
+});
+
+// ── Build 66: Native Progress ──────────────────────────────────────────────────────────────────────────────────────
+// The same row and sheet with Progress' name and words; the states are Settings' (above), each word of it about Progress.
+const ST66 = (progress, more, tabs) => { const s = ST65(null, more, tabs); s.shell = '66'; s.screens.progress = progress || piece({ live: true }); return s; };
+const PRG_LINES = [
+  ['iOS below 26, whatever else', ST66(OFF('needs', { needs: ['tabs'], canReset: true }), { root: 'classic' }, OFF('os')), 'Off: needs iOS 26 or later', 'Off',
+    ['Native Progress needs the iPhone’s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web Progress.'], false, false],
+  ['the policy file', ST66(OFF('policy')), 'Off by the policy file', 'Off',
+    ['The app’s remote switch has native Progress off for now. It comes back from the next launch after the switch does.'], true, false],
+  ['a crash', ST66(OFF('crash', { why: 'progress marker', at: AT, canReset: true })), 'Off: the app closed with it open', 'Off',
+    ['The app closed while native Progress was open (found today ', '), so this version of the app shows its web Progress. Nothing was lost.'], true, true],
+  ['no hello', ST66(OFF('breaker', { trip: 'no-hello', at: AT, canReset: true })), 'Paused: no hello', 'Paused',
+    ['The page didn’t check in with native Progress in time (today ', '), so this version shows the web Progress.'], true, true],
+  ['failures', ST66(OFF('breaker', { trip: 'failures', at: AT, canReset: true })), 'Paused: calls kept failing', 'Paused',
+    ['Calls between the page and native Progress failed several times in a row (today ', '), so this version shows the web Progress.'], true, true],
+  ['this page build', ST66(OFF('page', { canReset: true })), 'Off: this version of the page doesn’t use it', 'Off',
+    ['The page the app is running leaves native Progress out, so the app shows its web Progress. A newer page brings it back.'], true, true],
+  ['the tab bar off', ST66(OFF('needs', { needs: ['tabs'] }), {}, OFF('policy')), 'Off: the native tab bar is off', 'Off',
+    ['Native Progress needs the iPhone’s own tab bar. It comes back with it.'], true, false],
+  ['on again, not yet up', ST66(piece()), 'Back from the next launch', 'Off', ['Native Progress is on again from the next time the app starts.'], true, false],
+  ['nothing fits', ST66(OFF('gone')), 'Not available now · the app shows its web Progress', 'Off', null, true, false],
+];
+const PRG_READ = SET_READ.replace(/fp-set-/g, 'fp-prg-').replace(/fpSetHead/g, 'fpPrgHead').replace('openNativeSettingsSheet', 'openNativeProgressSheet');
+const PRG_ON = 'Native Progress Uses the iPhone’s own Progress screen whenever it can On', PRG_OFF = 'Native Progress Off on this iPhone · the app shows its web Progress Off';
+
+serial('build 66: the Native Progress row right after Native Settings\', only under a binary with the piece; every state\'s line, pill, note, switch and Try again (progress alone) in the web sheet, and the same line and value in native Settings with its own page', async () => {
+  const app = await pageBoot('tabs66web', { init: PRG_READ });
+  try {
+    await ready(app);
+    const out = await ev(app, async (LINES) => {
+      const r = { lines: [] };
+      for (const [name, st] of LINES) { await __again(st); const s = await __open(); closeNativeProgressSheet(); r.lines.push([name, s]); }
+      const rows = [...document.querySelectorAll('.settings-row')], i = rows.findIndex((x) => x.id === 'fp-prg-row');
+      r.around = [rows[i - 1].id, rows[i].querySelector('.settings-row-title').textContent, rows[i + 1].querySelector('.settings-row-title').textContent];
+      return r;
+    }, PRG_LINES);
+    PRG_LINES.forEach(([name, , line, pill, note, sw, retry], i) => {
+      const g = out.lines[i][1];
+      assert(J(g.row) === J([line, pill]) && g.head === line && near(g.note, note), name + ': ' + J(g));
+      assert(g.sw === (sw ? PRG_ON : null) && g.retry === (retry ? 'Try native Progress again Back from the next launch ›' : null), name + ', the switch and Try again: ' + J(g));
+    });
+    assert(J(out.around) === J(['fp-set-row', 'Native Progress', 'Error log']), 'its place: ' + J(out.around));
+    const again = await ev(app, async (st) => {
+      await __again(st); await __open(); const n = __fpShell.of('reset').length; document.getElementById('fp-prg-retry').click(); await __w(60);
+      const o = document.getElementById('fpPrgOverlay'), d = o.querySelector('.kt-sheet');
+      return { toast: __fpShell.of('toast').map((x) => x.text).pop(), reset: __fpShell.of('reset').slice(n), title: __txt('#fpPrgTitle'), role: d.getAttribute('role'), by: d.getAttribute('aria-labelledby'), focus: document.activeElement.id, text: o.innerText.replace(/\s+/g, ' ') };
+    }, PRG_LINES[2][1]);
+    assert(again.toast === 'Native Progress is back from the next launch' && J(again.reset) === '[{"screen":"progress"}]', 'Try again: ' + J(again));
+    assert(again.title === 'Native Progress' && again.role === 'dialog' && again.by === 'fpPrgTitle' && again.focus === 'fpPrgTitle'
+      && again.text.indexOf('Progress drawn by the iPhone. The app works the same either way: its web Progress shows whenever the native one is off. NATIVE PROGRESS') > 0, 'the sheet: ' + J(again));
+  } finally { await app.close(); }
+  const live = await pageBoot('tabs66', { init: PRG_READ });
+  try {
+    await ready(live);
+    await ev(live, () => { switchTab('settings'); }); await live.page.waitForTimeout(80);
+    const row = () => ev(live, () => { const m = _settingsModel(0), x = m.sections.reduce((a, s) => a.concat(s.rows), []), i = x.findIndex((r) => r.id === 'about.progress'), p = m.pages.filter((q) => q.id === 'nativeprogress')[0];
+      return { after: x[i - 1].id, title: x[i].title, sub: x[i].sub || '', value: x[i].value, page: x[i].page, rows: p.sections.reduce((a, s) => a.concat(s.rows), []).map((r) => r.id), on: _fpUp('progress'), web: document.getElementById('fp-prg-sub').textContent }; });
+    let r = await row();
+    assert(J(r) === J({ after: 'about.set', title: 'Native Progress', sub: '', value: 'On', page: 'nativeprogress', rows: r.rows, on: true, web: 'On · the iPhone’s own Progress screen' })
+      && ['nativeprogress.switch', 'nativeprogress.note', 'nativeprogress.check'].every((x) => r.rows.indexOf(x) >= 0) && r.rows.indexOf('nativeprogress.retry') < 0, 'in native Settings: ' + J(r));
+    const act = (value) => ev(live, async (value) => { const n = __fpShell.calls.length, a = await FPScreens.call('settings.act', { id: 'nativeprogress.switch', value }); await __w(80); return [a, localStorage.getItem('kt_native_progress_off'), __fpShell.calls.slice(n).filter((c) => /^(present|dismiss)$/.test(c[0])).map((c) => c[0] + ' ' + c[1].screen), __fpShell.of('toast').map((t) => t.text).pop()]; }, value);
+    r = await act('off'); assert(J(r) === '[{"ok":true},"1",["dismiss progress"],"Native Progress off"]', 'off there: ' + J(r));
+    r = await row(); assert(r.value === 'Off' && r.sub === '' && !r.on && r.web === 'Off on this iPhone', 'its row then: ' + J(r));
+    r = await act('on'); assert(J(r) === '[{"ok":true},null,["present progress"],"Native Progress on"]', 'and on: ' + J(r));
+    r = await ev(live, () => __open()); assert(r.head === 'On · the iPhone’s own Progress screen' && r.sw === PRG_ON && r.note === 'The iPhone draws Progress and its pages.', 'the web sheet, live: ' + J(r));
+    r = await ev(live, async () => { document.getElementById('fp-prg-switch').click(); await __w(60); return [__set().head, __set().sw, _fpUp('progress'), _fpUp('settings')]; });
+    assert(J(r) === J(['Off on this iPhone', PRG_OFF, false, true]), 'its switch: ' + J(r));
+  } finally { await live.close(); }
+  for (const shell of ['tabs65', 'tabs63', 'inert']) {
+    const old = await pageBoot(shell);
+    try {
+      await ready(old);
+      const r = await ev(old, async () => { await __again(); openNativeProgressSheet(); return [!!document.getElementById('fp-prg-row'), !!document.getElementById('fpPrgOverlay'), /Native Progress/.test(document.getElementById('screen').textContent), /nativeprogress|about\.progress/.test(JSON.stringify(_settingsModel(0)))]; });
+      assert(J(r) === '[false,false,false,false]', shell + ': nothing of it: ' + J(r));
+    } finally { await old.close(); }
+  }
 });

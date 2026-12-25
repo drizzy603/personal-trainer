@@ -1,0 +1,57 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Wednesday, December 16",
+  "card": true,
+  "prev": "day:2026-12-15",
+  "blocks": [
+   {
+    "title": "Pull",
+    "sub": "2 lifts, 2,430 lb, Apple Watch",
+    "lines": [
+     {
+      "title": "Barbell Row",
+      "tag": "Record",
+      "sub": "Best of 2 sets, effort 8",
+      "value": "155 lb × 6",
+      "sets": [
+       "155 lb × 6",
+       "155 lb × 6"
+      ]
+     },
+     {
+      "title": "Pull Up",
+      "tag": "Record",
+      "sub": "1 set, effort 8",
+      "value": "+10 lb × 3"
+     }
+    ],
+    "share": {
+     "share": {
+      "what": "workout",
+      "key": "1797444000000"
+     }
+    },
+    "kind": "log",
+    "id": "session:1797444000000:2026-12-16",
+    "mark": 1,
+    "edit": {
+     "open": "edit:session:1797444000000:2026-12-16"
+    },
+    "move": {
+     "act": "move:session:1797444000000:2026-12-16",
+     "day": "2026-12-16",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:session:1797444000000:2026-12-16",
+     "title": "Delete workout",
+     "ask": "Delete this workout?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ],
+  "key": "day:2026-12-16"
+ }
+}
