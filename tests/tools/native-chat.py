@@ -1852,7 +1852,7 @@ return { zoom: z, words: wide('') / wide('zoom:' + 1 / z + ';-webkit-text-size-a
 
 def words_grow(c, s, combo, ev, size):
     """The page's words follow the phone's text size, as its boxes do: an iPhone's WebKit leaves the page's zoom out of every
-    word but by `-webkit-text-size-adjust`, which neither engine of tests/specs takes notice of (spec 157)."""
+    word, and rules it alone reads put it back (-webkit-text-size-adjust): no engine of tests/specs can show it (spec 157)."""
     w = result(ev, 'words')
     zoom, words = w.get('zoom') or 0, w.get('words') or 0
     c.check(s, '%s: the page\'s words are as much larger as its boxes' % combo, (zoom == 1 if size == 'large' else zoom > 1.15)
