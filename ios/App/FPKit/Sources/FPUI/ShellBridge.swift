@@ -417,7 +417,7 @@ public final class ShellBridge: NSObject {
         // build 66: the page's own line to the shell (PageLine); the App adds `lineScript` once TrovoShell is registered
         let line = PageLine { [weak self] method, options, from, done in
             guard let self else { return done(.failure(Refusal.notThisPage)) }
-            if method == "hello" { Self.log.info("shell: hello came by the page's own line") }
+            if method == "hello" { Self.log.notice("shell: hello came by the page's own line") }
             self.pageMessage(method, options: options, webView: from, done: done)
         }
         ucc.removeScriptMessageHandler(forName: PageLine.name, contentWorld: .page)
@@ -1172,18 +1172,19 @@ public final class ShellBridge: NSObject {
 
     /// VoiceOver for a move into a web tab whose `tabs.select` no document answered (contract 8.1 step 7, I17, D45): sent
     /// before this hello linked its document, it ended unlinked (a tap at a cold launch or during a reload) or gone with
-    /// its document. This hello's answer carries the selection, and the page draws that tab as it runs the answer, which
-    /// Capacitor hands to the page on a later turn of the main queue: a script sent after that turn runs after it, so its
-    /// completion is when the page has drawn the tab. A newer move by then is heard on its own (`announceWeb(seq:)` posts
-    /// only for the newest).
+    /// its document. This hello's answer carries the selection, and the page draws that tab as it runs the answer
+    /// (`afterPageTurn` says when it has). A newer move by then is heard on its own (`announceWeb(seq:)` posts only for
+    /// the newest).
     @available(iOS 26.0, *)
     private func announceAfterHello(_ b: Binding) {
         guard let root = liveRoot(b), let seq = root.pendingWebAnnounce, let wv = b.webView else { return }
         afterPageTurn(wv) { [weak root] in root?.announceWeb(seq: seq) }
     }
 
-    /// `then` once the page has run what the shell handed it last (an answer goes on a later turn of the main queue, a
-    /// script sent after that turn runs after it), or once it is known that it never will.
+    /// `then` once the page has run what the shell handed it last, or once it is known that it never will. An answer goes
+    /// to the page at once, as its message's reply (PageLine), or a turn later by the plugin's way. A script sent after
+    /// that turn can start before the page's own handler does, but its COMPLETION comes when the handler has run (300 of
+    /// 300 on iOS 26.5 and on 27.0, 24 Dec 2026): rely on nothing earlier.
     private func afterPageTurn(_ wv: WKWebView, _ then: @escaping @MainActor () -> Void) {
         DispatchQueue.main.async { [weak wv] in
             MainActor.assumeIsolated {
