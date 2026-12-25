@@ -107,6 +107,8 @@ final class ProgressViewTests: XCTestCase {
                 if fills { Spacer(minLength: 0) }
             }
             .padding(.vertical, 12)
+            // as in a scroll view: a height given makes SwiftUI squeeze what would have room
+            .fixedSize(horizontal: false, vertical: !fills)
             .background(theme.color(.bg))
             .overlay { ProgressAskView(kept: $stage.kept, actions: stage.actions) }
             .environment(\.roomTheme, theme)
@@ -509,6 +511,22 @@ final class ProgressViewTests: XCTestCase {
         guard case .tiles(let tiles) = try Self.blocks("main")[1] else { return XCTFail("the tiles") }
         XCTAssertLessThan(try height(ProgressTilesView(block: tiles), 320, .xxLarge, room: 5000), 420)
         XCTAssertGreaterThan(try height(ProgressTilesView(block: tiles), 320, .xxLarge, room: 5000), 250)
+    }
+
+    /// The week stands on one line, over its two buttons where it would not fit between them; the buttons stay where they
+    /// are from week 9 to week 10, whatever the width.
+    func testTheWeekIsNeverBroken() throws {
+        func stepper(_ big: String) throws -> ProgressStepperView {
+            guard case .stepper(let week) = try Self.typed("{\"kind\":\"stepper\",\"id\":\"w\",\"big\":\"\(big)\",\"words\":\"of 12\"}")[0] else { throw CocoaError(.coderInvalidValue) }
+            return ProgressStepperView(block: week, actions: ProgressActions())
+        }
+        let view = try stepper("Week 12")
+        XCTAssertEqual(try height(view, 402), 16 + 40 + 20 + 16, accuracy: 1)
+        XCTAssertEqual(try height(view, 320), 16 + 40 + 20 + 16, accuracy: 1)
+        XCTAssertEqual(try height(view, 320, .xxLarge), try Self.theme(false, .xxLarge).px(16 + 40 + 20 + 8 + 52 + 16), accuracy: 2)
+        for width in stride(from: CGFloat(320), through: 440, by: 5) {
+            XCTAssertEqual(try height(stepper("Week 9"), width, .xxLarge), try height(stepper("Week 10"), width, .xxLarge), accuracy: 0.1, "\(width)")
+        }
     }
 
     /// A row that does something here is drawn as Settings draws an action; one that opens something has its chevron.

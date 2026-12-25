@@ -99,20 +99,36 @@ struct ProgressStepperView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ProgressCard {
-                HStack(spacing: t.px(10)) {
-                    side(block.down, "minus", "Less")
-                    VStack(spacing: 0) {
-                        Text(verbatim: block.big).multilineTextAlignment(.center).settingsText(34, line: 40, weight: 680, em: -0.035, t).foregroundStyle(t.color(.text))
-                        Text(verbatim: block.words).multilineTextAlignment(.center).settingsText(15, line: 20, weight: 400, em: -0.008, t).foregroundStyle(t.color(.muted))
+                // the words over the buttons where they would not stand between them on one line
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: t.px(10)) {
+                        side(block.down, "minus", "Less")
+                        figure.fixedSize().frame(idealWidth: widest, maxWidth: .infinity)
+                        side(block.up, "plus", "More")
                     }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityElement(children: .combine)
-                    side(block.up, "plus", "More")
+                    VStack(spacing: t.px(8)) {
+                        figure.frame(maxWidth: .infinity)
+                        HStack(spacing: t.px(10)) { side(block.down, "minus", "Less"); Spacer(minLength: 0); side(block.up, "plus", "More") }
+                    }
                 }
                 .padding(t.px(16))
             }
             if let foot = block.foot { ProgressFoot(text: foot).padding(.top, t.px(9)) }
         }
+    }
+
+    /// With any number of two digits: the buttons do not move from under the finger between week 9 and week 10.
+    private var widest: CGFloat {
+        let big = block.big.replacingOccurrences(of: "[0-9]+", with: "00", options: .regularExpression)
+        return max(ProgressWords.width(big, t.uiFont(.body, 34, 680), tracking: t.tracking(em: -0.035, of: 34)), ProgressWords.width(block.words, t.uiFont(.body, 15, 400)))
+    }
+
+    private var figure: some View {
+        VStack(spacing: 0) {
+            Text(verbatim: block.big).multilineTextAlignment(.center).settingsText(34, line: 40, weight: 680, em: -0.035, t).foregroundStyle(t.color(.text))
+            Text(verbatim: block.words).multilineTextAlignment(.center).settingsText(15, line: 20, weight: 400, em: -0.008, t).foregroundStyle(t.color(.muted))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func side(_ side: ProgressStepper.Side?, _ symbol: String, _ word: String) -> some View {
