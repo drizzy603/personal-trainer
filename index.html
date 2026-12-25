@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-4"/>
+<meta name="build" content="20261225-5"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -252,10 +252,12 @@ function _fpBarVars(bar, up, z){
    screen at 125%), as everything tied to the screen does (the note at #app). */
 html[data-dyn-type]:not([data-dyn-type="1"]){--tab-h:calc(64px/var(--dt-z,1));--tab-bottom-clear:calc(14px/var(--dt-z,1));}
 html{touch-action:manipulation;}
+/* An iPhone sizes every text by this percentage of its written size and leaves the zoom out of it: at a plain 100% Larger
+   Text made each box larger and no word. So it is the zoom's own (what zooms by itself, on the workout's card, says both). */
 html,body{background:var(--bg);color:var(--text);
   font-family:'Inter',-apple-system,system-ui,sans-serif;
   -webkit-font-smoothing:antialiased;
-  -webkit-text-size-adjust:100%;height:100%;overflow:hidden;letter-spacing:-.011em;}
+  -webkit-text-size-adjust:calc(100%*var(--dt-z,1));height:100%;overflow:hidden;letter-spacing:-.011em;}
 input,textarea,button,select{font-family:inherit;-webkit-appearance:none;appearance:none;outline:none;}
 /* Universal pressed feedback — the tap highlight is suppressed app-wide, so a
    tappable without a pressed state feels dead on iOS. Class-level :active
@@ -1221,7 +1223,7 @@ button:active{transform:scale(.97);}
 .kt-r-card-last-delta{font-weight:700;opacity:.85;color:var(--accent-ink);}
 .kt-r-card-name{font-size:clamp(32px,10.5vw,40px);font-weight:800;letter-spacing:-1.9px;line-height:1.02;overflow-wrap:break-word;}
 .kt-r-target-lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:700;letter-spacing:.12em;opacity:.55;margin-top:calc(20px*var(--r-big,1));}
-.kt-r-target{zoom:var(--r-big,1);font-size:clamp(44px,16vw,54px);font-weight:800;letter-spacing:-2.4px;line-height:1;margin-top:6px;}
+.kt-r-target{font-size:clamp(44px,16vw,54px);font-weight:800;letter-spacing:-2.4px;line-height:1;margin-top:6px;}
 .kt-r-target .u{font-size:20px;font-weight:600;letter-spacing:0;opacity:.55;margin-left:5px;}
 .kt-r-target-sets{font-size:calc(14px*var(--r-small,1));font-weight:600;opacity:.7;margin-top:calc(8px*var(--r-big,1));}
 .kt-r-target-plate{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));letter-spacing:.06em;opacity:.55;margin-top:calc(5px*var(--r-big,1));text-transform:uppercase;}
@@ -1259,8 +1261,8 @@ button:active{transform:scale(.97);}
 .kt-r-low,.kt-rest .kt-ledger{order:2;}
 .over>.kt-r-scroll{display:flex;flex-direction:column;gap:inherit;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;}
 .over>.kt-r-scroll>*{flex-shrink:0;}
-.kt-r-scroll>.kt-r-card-name,.kt-r-idle .kt-r-card-name{zoom:var(--r-big,1);}
-.kt-r-idle .kt-main-tag{zoom:var(--r-small,1);}
+.kt-r-scroll>.kt-r-card-name,.kt-r-idle .kt-r-card-name,.kt-r-target,.kt-eng-name,.kt-step-row,.kt-rest-time,.kt-pr-hero{zoom:var(--r-big,1);-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-big,1));}
+.kt-r-idle .kt-main-tag{zoom:var(--r-small,1);-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-small,1));}
 /* .deep: the sets done (or the warm-up line) would push the steppers or the effort chips off the card: they go under them. */
 .over.deep>.kt-r-scroll>.kt-ledger,.over.deep>.kt-r-scroll>.kt-warmup{order:3;}
 .tight .kt-rpe-row{margin-top:calc(5px*var(--r-big,1));}
@@ -1273,7 +1275,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
    wells are the −/+ buttons (56px, --card2 on --card) and the numeral sits
    naked between them at statement scale. */
 .kt-eng{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:flex-start;padding-top:calc(12px*var(--r-big,1));gap:calc(8px*var(--r-big,1));}
-.kt-eng-name{zoom:var(--r-big,1);font-size:26px;font-weight:800;letter-spacing:-1.1px;line-height:1;}
+.kt-eng-name{font-size:26px;font-weight:800;letter-spacing:-1.1px;line-height:1;}
 .kt-eng-target{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10.5px*var(--r-small,1));letter-spacing:.06em;opacity:.55;}
 .kt-eng-row{display:flex;flex-direction:column;gap:calc(6px*var(--r-big,1));}
 .kt-step{padding:0;}
@@ -1283,7 +1285,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
 .kt-rpe-chip{width:calc(36px*var(--r-big,1));padding:calc(7px*var(--r-big,1)) 0;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);background:transparent;color:inherit;font-size:calc(12px*var(--r-small,1));font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .kt-rpe-chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent);}
 .kt-done-more{margin-top:10px;background:transparent;border:1px solid color-mix(in srgb,currentColor 28%,transparent);color:inherit;border-radius:999px;padding:7px 16px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-.kt-step-row{zoom:var(--r-big,1);display:flex;align-items:center;gap:10px;}
+.kt-step-row{display:flex;align-items:center;gap:10px;}
 .kt-step-val{font-size:clamp(38px,14vw,56px);font-weight:800;letter-spacing:-2.5px;line-height:1;color:inherit;flex:1;min-width:0;text-align:center;}
 .kt-step.reps .kt-step-val{font-size:38px;letter-spacing:-1.6px;}
 .kt-step-input{background:none;border:none;outline:none;padding:0;margin:0;width:auto;-webkit-appearance:none;appearance:none;font-family:inherit;caret-color:var(--accent);}
@@ -1302,7 +1304,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
    and ±15s / +30s / Skip as three equal token wells. */
 .kt-rest{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex:1;min-height:0;text-align:left;padding-top:calc(8px*var(--r-big,1));}
 .kt-rest-hd{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:700;opacity:.6;letter-spacing:.12em;}
-.kt-rest-time{font-family:'JetBrains Mono',ui-monospace,monospace;zoom:var(--r-big,1);font-size:clamp(60px,23vw,88px);font-weight:250;letter-spacing:-3px;line-height:1;font-variant-numeric:tabular-nums;margin-top:4px;}
+.kt-rest-time{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:clamp(60px,23vw,88px);font-weight:250;letter-spacing:-3px;line-height:1;font-variant-numeric:tabular-nums;margin-top:4px;}
 .kt-rest-bar{height:3px;border-radius:2px;overflow:hidden;margin-top:calc(14px*var(--r-big,1));background:color-mix(in srgb,var(--text) 10%,transparent);}
 .kt-r-card.lime .kt-rest-bar{background:rgba(0,0,0,.15);}
 .kt-rest-bar-fill{height:100%;background:var(--accent);transition:width 1s linear;}
@@ -1317,7 +1319,7 @@ html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;
    in gold, the eyebrow names what was beaten, and the clock compresses to a
    side line but keeps running. Gold is the moment; lime stays on the bar. */
 .kt-pr-eyebrow{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:calc(10px*var(--r-small,1));font-weight:800;letter-spacing:.16em;color:var(--yellow);margin-top:calc(22px*var(--r-big,1));animation:ktFadeIn 900ms var(--ease-settle);}
-.kt-pr-hero{font-family:'JetBrains Mono',ui-monospace,monospace;zoom:var(--r-big,1);font-size:clamp(44px,17vw,64px);font-weight:300;letter-spacing:-2px;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums;margin-top:8px;}
+.kt-pr-hero{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:clamp(44px,17vw,64px);font-weight:300;letter-spacing:-2px;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums;margin-top:8px;}
 .kt-pr-sub{font-size:calc(13px*var(--r-small,1));font-weight:600;opacity:.7;margin-top:calc(10px*var(--r-big,1));}
 .kt-rest-mini{display:flex;align-items:center;gap:10px;margin-top:calc(18px*var(--r-big,1));}
 .kt-rest-mini .kt-rest-time{font-size:34px;font-weight:250;letter-spacing:-1px;margin-top:0;flex-shrink:0;}

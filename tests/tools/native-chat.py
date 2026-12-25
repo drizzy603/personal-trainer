@@ -73,7 +73,7 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            large|extra-extra-large), on the live turns, four launches by route: coach/chat (the chat native, pushed
            on the NATIVE Coach stack, Coach selected, the bar visible; drawn in its room whatever the phone says; at the
            phone's text size), coach (the native hub at the stack's root, its ground drawn in its room) and log/workout
-           (a web tab under the glass bar, the page in its room), and settings (from build 65 the native Settings on
+           (a web tab under the glass bar, the page in its room, its words as much larger as its boxes), and settings (from build 65 the native Settings on
            the tab root: the list in its room's ground whatever the phone says, its bar drawn in the room's look; then a
            visit, one of the page's sheets over it, the bar down; the page's own Settings on the classic root and under
            an older binary); on each the bar asks for the room's look, and over
@@ -1818,7 +1818,7 @@ def scen_combos(c):
             combo = '%s, phone %s, %s' % (room_name(room), appearance, size)
             combo_chat(c, s, room, style, category, appearance, 'coach-chat-' + tail, combo + ', coach/chat')
             combo_hub(c, s, room, appearance, 'coach-home-' + tail, combo + ', coach')
-            combo_log(c, s, room, appearance, 'tabs-log-' + tail, combo + ', log/workout')
+            combo_log(c, s, room, appearance, size, 'tabs-log-' + tail, combo + ', log/workout')
             combo_settings(c, s, room, appearance, tail, combo + ', settings')
     finally:
         try:
@@ -1838,6 +1838,25 @@ def sees_phone(c, s, combo, ev, appearance):
         detail['why'] = ('simctl stored the setting and the app did not get it, as on a phone whose cfprefsd was stopped since '
                          'its boot: restart SpringBoard (simctl spawn <udid> launchctl stop com.apple.SpringBoard) or reboot it')
     c.check(s, '%s: the app sees the phone %s (the page\'s prefers-color-scheme)' % (combo, appearance), got == appearance, detail)
+
+
+# A word of the page's at 16px, against the same word with every zoom taken out: how much larger Larger Text makes it.
+WORDS_JS = """
+var z = parseFloat(document.documentElement.style.zoom) || 1, wide = function (css) {
+  var s = document.createElement('span'); s.textContent = 'Good evening';
+  s.style.cssText = 'position:fixed;left:0;top:0;white-space:nowrap;font-size:16px;' + css;
+  document.body.appendChild(s); var w = s.getBoundingClientRect().width; s.remove(); return w; };
+return { zoom: z, words: wide('') / wide('zoom:' + 1 / z + ';-webkit-text-size-adjust:100%') };
+"""
+
+
+def words_grow(c, s, combo, ev, size):
+    """The page's words follow the phone's text size, as its boxes do: an iPhone's WebKit leaves the page's zoom out of every
+    word but by `-webkit-text-size-adjust`, which neither engine of tests/specs takes notice of (spec 157)."""
+    w = result(ev, 'words')
+    zoom, words = w.get('zoom') or 0, w.get('words') or 0
+    c.check(s, '%s: the page\'s words are as much larger as its boxes' % combo, (zoom == 1 if size == 'large' else zoom > 1.15)
+            and abs(words - zoom) < 0.03, w)
 
 
 def combo_chat(c, s, room, style, category, appearance, name, combo):
@@ -1894,11 +1913,12 @@ def combo_hub(c, s, room, appearance, name, combo):
     c.check(s, '%s: the page paints its room (data-room %s)' % (combo, room), rm.get('room') == room, rm)
 
 
-def combo_log(c, s, room, appearance, name, combo):
+def combo_log(c, s, room, appearance, size, name, combo):
     ev = probe(c, name, [[js('log', WAIT_JS, tab='log', ms=10000), wait(900), state('log'), js('room', ROOM_JS),
-                          js('scheme', nsh.SCHEME_JS), mark(name)]], args=['-devNav', 'log/workout', '-devTheme', room])
+                          js('scheme', nsh.SCHEME_JS), js('words', WORDS_JS), mark(name)]], args=['-devNav', 'log/workout', '-devTheme', room])
     e, w, rm = ev.state('log'), result(ev, 'log'), result(ev, 'room')
     sees_phone(c, s, combo, ev, appearance)
+    words_grow(c, s, combo, ev, size)
     p = page(e)
     if c.tabs:
         rw, rb = rweb(e), rbar(e)
@@ -2322,6 +2342,16 @@ def self_test():
     case('a launch whose page sees dark on a combo that names light fails', seen(True, 'light', 'light')[0] is False)
     v, d = seen(None, 'dark', 'dark')
     case('a launch whose page did not answer fails, with no guess at why', v is False and 'why' not in d, d)
+
+    # the page's words at the phone's text size
+    def grown(size, **got):
+        c = ctx()
+        words_grow(c, 'combos', 'x', Events([{'ev': 'js', 'label': 'words', 'result': got or None}]), size)
+        return verdict(c, 'as much larger as its boxes')
+    case('words that grow with the page\'s zoom pass, and at the standard size words and zoom at 1',
+         grown('extra-extra-large', zoom=1.24, words=1.241) is True and grown('large', zoom=1, words=1) is True)
+    case('words that stay as they are in larger boxes fail, as no zoom at a larger size and no answer do',
+         grown('extra-extra-large', zoom=1.24, words=1.0) is False and grown('extra-extra-large', zoom=1, words=1) is False and grown('large') is False)
 
     # the strip behind the status bar, read in made-up shots (through sips, as a run's)
     with tempfile.TemporaryDirectory() as d:
