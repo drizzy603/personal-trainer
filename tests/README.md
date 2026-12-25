@@ -987,7 +987,7 @@ Coach WEB over the hidden stack that still holds the hub, the hub again and the
 chat pushed over it; the native Settings (build 65: its list, its Theme page
 over it, and the list again after a visit); and the native Progress (build 66: its
 main screen, Programme week over it, and the main screen again after a visit); all of it in each room and each phone
-appearance, 100 checks. The selected
+appearance, 124 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
 claims. iOS 26.x draws the glass from what a scroll view under the bar shows and in
