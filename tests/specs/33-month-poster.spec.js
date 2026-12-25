@@ -78,7 +78,7 @@ run('activity card: real days as coloured blocks, one card, opens a day, exports
     const c = out.card;
     assert(c.num === '4' && c.lbl === 'ACTIVE DAYS' && c.blocks === c.dim && c.acts === 4, 'distinct real days, one block per day of the month: ' + JSON.stringify(c));
     assert(c.split, 'a day with a workout and a run is split on the diagonal');
-    assert(c.lift === 'rgb(10, 67, 245)' && c.run === 'rgb(22, 163, 74)' && c.sport === 'rgb(124, 58, 237)' && c.rest === null, 'workouts blue, runs green, activities purple, rest days blank: ' + JSON.stringify(c));
+    assert(c.lift === 'rgb(10, 67, 245)' && c.run === 'rgb(11, 127, 88)' && c.sport === 'rgb(194, 65, 12)' && c.rest === null, 'workouts blue, runs green, activities orange, rest days blank: ' + JSON.stringify(c));
     assert(JSON.stringify(c.foot) === JSON.stringify(['4.6k|VOLUME LB', '8|KM RUN', '2|PRS']) && /Share the poster/.test(c.share || '') && /Workout/.test(c.legend) && /Run/.test(c.legend), 'footer, legend and share: ' + JSON.stringify(c));
     assert(out.sheet, 'a block opens its day sheet');
     assert(out.nextOff && out.stayed && out.today && out.future, 'no stepping past this month; today and the days ahead are marked: ' + JSON.stringify([out.nextOff, out.stayed, out.today, out.future]));
