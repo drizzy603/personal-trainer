@@ -217,6 +217,28 @@ final class ProgressViewTests: XCTestCase {
         XCTAssertEqual(r.stage.kept, ProgressKept())
     }
 
+    /// A drag that goes up or down belongs to the list the month stands in: the month's own pan begins only for one that
+    /// goes to the side. (SwiftUI's drag took the finger at its first 12 points, whichever way they went; it attaches a
+    /// recogniser only under a real touch, so the drags themselves are seen on a phone or in a UI test.)
+    func testADragUpOrDownIsTheLists() {
+        final class Going: UIPanGestureRecognizer {
+            var way = CGPoint.zero
+            override func velocity(in view: UIView?) -> CGPoint { way }
+        }
+        let going = Going(), swipe = ProgressMonthSwipe()
+        func begins(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            going.way = CGPoint(x: x, y: y)
+            return swipe.gestureRecognizerShouldBegin(going)
+        }
+        for (x, y) in [(0, -300), (0, 1500), (60, -200), (-300, 300), (100, -90)] as [(CGFloat, CGFloat)] { XCTAssertEqual(begins(x, y), false, "\(x) \(y)") }
+        for (x, y) in [(300, 0), (-1500, 40), (200, -100), (-200, 120)] as [(CGFloat, CGFloat)] { XCTAssertEqual(begins(x, y), true, "\(x) \(y)") }
+        // and where it goes, once it has begun: to the older month as the finger goes right
+        XCTAssertEqual(ProgressMonthSwipe.step(CGPoint(x: 60, y: 20)), -1)
+        XCTAssertEqual(ProgressMonthSwipe.step(CGPoint(x: -60, y: -39)), 1)
+        XCTAssertNil(ProgressMonthSwipe.step(CGPoint(x: 40, y: 0)), "a nudge")
+        XCTAssertNil(ProgressMonthSwipe.step(CGPoint(x: 60, y: -70)), "it turned up")
+    }
+
     func testPickingTwoDays() throws {
         let r = try rig("main")
         r.press("Compare days")
@@ -419,6 +441,40 @@ final class ProgressViewTests: XCTestCase {
         }
     }
 
+    /// The calendar and the buttons under it stay where they are when a day is picked.
+    func testTheCalendarKeepsItsHeight() throws {
+        let r = try rig("page-day")
+        r.press("Move")
+        r.settle(20)
+        let picker = try XCTUnwrap(r.all(UIDatePicker.self).first)
+        func places() -> [CGFloat] { [picker.convert(picker.bounds, to: nil).minY, r.element("Cancel")?.frame.minY ?? 0] }
+        let before = places()
+        picker.date = ProgressMoveView.date(try XCTUnwrap(ProgressDay("2026-12-16")))
+        picker.sendActions(for: .valueChanged)
+        for target in picker.allTargets.compactMap({ $0 as? NSObject }) {
+            for act in picker.actions(forTarget: target, forControlEvent: .valueChanged) ?? [] { target.perform(NSSelectorFromString(act), with: picker) }
+        }
+        r.settle(20)
+        XCTAssertFalse(r.element("Move")?.traits.contains(.notEnabled) ?? true, "the day is picked")
+        XCTAssertEqual(places(), before)
+    }
+
+    /// A log dated after the last day it may go to starts the calendar on that day: none after it can be picked.
+    func testMovingALogDatedAhead() throws {
+        let r = try rig(Self.typed("""
+        {"kind":"log","id":"g","mark":1,"title":"Push","move":{"act":"m","day":"2026-12-28","max":"2026-12-18"}}
+        """))
+        r.press("Move")
+        r.settle(20)
+        let picker = try XCTUnwrap(r.all(UIDatePicker.self).first)
+        XCTAssertEqual(ProgressMoveView.day(picker.date).iso, "2026-12-18")
+        XCTAssertEqual(picker.maximumDate.map { ProgressMoveView.day($0).iso }, "2026-12-18")
+        // the first Move opened the calendar; the calendar's own is the last
+        try XCTUnwrap(r.elements.last { $0.label == "Move" }).object.accessibilityActivate()
+        r.settle()
+        XCTAssertEqual(r.told(), ["move m 2026-12-18"])
+    }
+
     func testADayWithTwoLogs() throws {
         let r = try rig("page-day-two")
         XCTAssertNil(r.element("Delete workout"))
@@ -610,6 +666,11 @@ final class ProgressViewTests: XCTestCase {
             try alone(ProgressCurveView(block: lift, kept: .constant(ProgressKept()), held: 999), "lift-held-last")
             try alone(ProgressCurveView(block: pace, kept: .constant(ProgressKept()), held: 2), "pace-held")
             try alone(ProgressBarsCard(block: bars, kept: .constant(ProgressKept()), held: 3), "bars-held")
+            guard case .bars(let new) = try Self.typed("""
+            {"kind":"bars","id":"b","head":"Each week","tabs":[{"id":"t","title":"Lifting","unit":"lb lifted","bars":[
+              {"v":24000,"text":"24,000","words":"Week of November 30"},{"v":0,"text":"0","words":"Week of December 7"},{"v":0,"text":"0","words":"This week so far"}]}]}
+            """)[0] else { return XCTFail("the bars") }
+            try alone(ProgressBarsCard(block: new, kept: .constant(ProgressKept())), "bars-nothing-yet")
             let phone = CGSize(width: 402, height: 874)
             for ask in ["delete", "move"] {
                 let stage = Stage(try Self.blocks("page-day"))
