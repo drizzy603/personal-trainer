@@ -289,8 +289,11 @@ final class CoachHomeRenderTests: XCTestCase {
     /// the model shows is one the source holds, so what is drawn is the page's own words and never a default of the
     /// decoder or the view. The avatar, a lone letter that the recognizer reads in Lime and seldom on Heavyweight's
     /// blue disc, is held by its tile instead (`checkAvatar`). The meta label is held by its pixels as well
-    /// (`checkMetaLabel`), on every runtime. The view's own marks (the
-    /// meta row's disc, a row's chevron, CONNECT's arrow, the icons) are no letters or digits and are not text.
+    /// (`checkMetaLabel`), on every runtime, and at .xxLarge on the 320 pt phone by its pixels alone: it stands there on
+    /// two lines beside the avatar, which iOS 26.5's recognizer reads as one line of neither's letters ("BUACD") on some
+    /// column heights, drawn right. Its words are read at the large size. The view's own marks (the
+    /// meta row's disc, a row's chevron, CONNECT's arrow, the icons) are no letters or digits and are not text: what a
+    /// recognizer makes of an icon (iOS 27.3's "TuT" of the bin) lies in its row's tile and is left out.
     func testEveryStringARenderDrawsIsTheFixtures() throws {
         var lines = 0, strings = 0, avatars = 0, labels = 0
         for (name, json) in try Self.sources() {
@@ -303,10 +306,16 @@ final class CoachHomeRenderTests: XCTestCase {
                     let image = CoachRenderTests.render(Phone(model: model, size: size, screen: screen, unscrolled: true), size: nil,
                                                         phone: .light, width: screen.size.width)
                     let all = try DrawnText.read(image)
-                    let words = Self.shown(model, avatar: false), read = all
-                    if try checkMetaLabel(of: json, in: room, model: model, drawn: image, screen: screen, size: size, what) != nil {
+                    var words = Self.shown(model, avatar: false), read = all
+                    if let box = try checkMetaLabel(of: json, in: room, model: model, drawn: image, screen: screen, size: size, what) {
                         labels += 1
+                        if screen.size.width == Self.zoomed.size.width {
+                            XCTAssertEqual(words.removeFirst(), model.meta.label, what)
+                            read.removeAll { box.contains(CGPoint(x: $0.box.midX, y: $0.box.midY)) }
+                        }
                     }
+                    let t = RoomTheme(home: model, system: size), tile = CoachHomeView.gutter(t, width: screen.size.width) + 1 + t.px(18)
+                    read.removeAll { $0.box.minX >= tile && $0.box.maxX <= tile + t.px(34) }
                     let match = DrawnText.match(lines: read.map(\.text), strings: words)
                     for (i, line) in read.enumerated() {
                         let count = DrawnText.normalize(line.text).count
