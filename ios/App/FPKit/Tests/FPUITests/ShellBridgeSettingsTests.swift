@@ -568,7 +568,8 @@ final class ShellBridgeSettingsTests: TabBridgeCase {
     private func bothNative(_ tab: String, policy: (() -> Policy)? = nil) async throws -> (Scene, StandInHost) {
         let bridge = makeBridge(binary: ShellPieces.all), other = StandInHost()
         let own = bridge.tabHosts
-        bridge.tabHosts = { own($0, $1, $2, $3).merging([Self.two: other]) { a, _ in a } }
+        // in the place of the app's own host of that tab
+        bridge.tabHosts = { own($0, $1, $2, $3).merging([Self.two: other]) { _, standIn in standIn } }
         if let policy { bridge.environment.policy = policy }
         let s = try await scene(first: tab, hello: Self.all + [Self.two], bridge: bridge, native: [Self.two, "settings"])
         XCTAssertEqual(refusal(s, "present", ["screen": Self.two]), "no-model: no progress model to open on")
