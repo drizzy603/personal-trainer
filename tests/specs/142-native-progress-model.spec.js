@@ -410,7 +410,9 @@ const ACTS = (() => {
 })();
 const LOG_INIT = `(() => {
   // what is stored, less the app's own bookkeeping; the moment something was pressed is masked
-  window.__kept = () => { const o = {}; Object.keys(localStorage).sort().forEach((k) => {
+  // by index: under STORE=shadow the facade's own keys are its methods
+  window.__keys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+  window.__kept = () => { const o = {}; __keys().sort().forEach((k) => {
     if (!/^kt_/.test(k) || /^kt_(wch_log|err_log|last_open|coach_card_|cached|ota_|last_seen|debrief|native_|progress_hero|last_autobackup)/.test(k)) return;
     let v = localStorage.getItem(k);
     if (/^kt_(weights|prs)$/.test(k)) { const w = JSON.parse(v) || {}; v = JSON.stringify(Object.keys(w).sort().map((n) => [n, w[n]])); }
@@ -444,7 +446,7 @@ async function besideWeb(steps, seed) {
         if (undo) {
           const u = await page.evaluate(async (id) => { const x = await FPScreens.call('toast.undo', { id }); await __wait(120); return [x.ok, __kept()]; }, said.toasts[0].undo);
           assert(u[0] === true && !changed(before, u[1]).length, what + ', undone: ' + J(changed(before, u[1]).map((k) => [k, before[k], u[1][k]])).slice(0, 1500));
-          await wpage.evaluate((a) => { Object.keys(localStorage).forEach((k) => { if (/^kt_/.test(k) && !(k in a)) lsDel(k); }); }, was);
+          await wpage.evaluate((a) => { __keys().forEach((k) => { if (/^kt_/.test(k) && !(k in a)) lsDel(k); }); }, was);
           // the web's copy starts again from its own log
           await wpage.evaluate(async (was) => { for (const k of Object.keys(was)) { if (/^kt_(weights|prs)$/.test(k)) lsSet(k, Object.fromEntries(JSON.parse(was[k]))); else if (localStorage.getItem(k) !== was[k] && was[k] !== 'now') { localStorage.setItem(k, was[k]); delete _lsCache[k]; _logsVersion++; } } currentWeek = lsGet('kt_week'); render(); await __wait(); }, was);
         }
