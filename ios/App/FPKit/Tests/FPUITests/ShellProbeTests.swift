@@ -200,7 +200,7 @@ final class ShellProbeTests: XCTestCase {
         let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight), native: ["progress", "settings"])
         defer { r.letGo() }
         let store = SettingsStore()
-        func check(_ asking: Bool = false) -> String? { ShellProbe.settingsCheck(r.root, confirmOpen: asking) }
+        func check(_ asking: Bool = false) -> String? { ShellProbe.nativeCheck(r.root, "settings", confirmOpen: asking) }
         XCTAssertEqual(check(), "no native Settings: the tab is the page's")
         r.root.install(r.settings, for: "settings")
         r.root.setMode(.native, for: "settings")
@@ -231,6 +231,191 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertFalse(String(describing: report).contains("Canary"))
         r.root.fallBack(why: .page, at: Date())
         XCTAssertEqual(check(), "no native Settings: the tab root fell back")
+    }
+
+    // MARK: Progress
+
+    private func progress() throws -> (store: ProgressStore, asked: () -> [Intent]) {
+        final class Asked { var all: [Intent] = [] }
+        let store = ProgressStore(), asked = Asked()
+        store.hooks.ask = { i, done in
+            asked.all.append(i)
+            guard case .progressRead(_, let key) = i else { return done(.notLinked) }
+            let log = #"{"kind":"log","id":"session:1734:2026-12-17","mark":1,"title":"Canary legs","share":{"share":{"what":"workout","key":"1734"}},"edit":{"open":"edit:session:1734:2026-12-17"},"move":{"act":"move:session:1734:2026-12-17","day":"2026-12-17","max":"2026-12-24"},"remove":{"act":"delete:session:1734:2026-12-17","title":"Delete workout","yes":"Delete"}}"#
+            let blocks = key.hasPrefix("day:") ? log : key == "week"
+                ? #"{"kind":"stepper","id":"week","big":"Week 9","down":{"act":"week","value":"8"},"up":{"act":"week","value":"10"}}"#
+                : #"{"kind":"rows","id":"goals","rows":[{"id":"g","kind":"goal","title":"Canary","value":"","act":"goal.bench"}]}"#
+            done(.answered(.done(IntentReply(json: try! JSONText.parse(#"{"ok":true,"page":{"key":"\#(key)","title":"Canary","card":\#(key.hasPrefix("day:")),"blocks":[\#(blocks)]}}"#)))))
+        }
+        store.apply(try ProgressModel.decode(json: #"{"v":1,"rev":3,"boot":"b","today":"2026-12-24","title":"Progress","pill":{"text":"Canary 9","tap":{"page":"week"}},"blocks":[{"kind":"month","id":"month","empty":"Nothing on","compare":{"title":"C","first":"F","second":"S","cancel":"X"},"months":[{"id":"2026-11","name":"November","days":"100000000000000000000000000000","big":"1"},{"id":"2026-12","name":"December","days":"1200000000000000100000000000000","big":"3","share":{"share":{"what":"month","key":"2026-12"}}}]},{"kind":"rows","id":"strength","rows":[{"id":"a","kind":"lift","title":"Canary Press","num":"216","tap":{"page":"lift:Canary Press"}},{"id":"b","kind":"lift","title":"Canary Row","num":"99","tap":{"page":"lift:Canary Row"}},{"id":"c","title":"Goals","tap":{"page":"goals"}}]},{"kind":"bars","id":"weeks","tabs":[{"id":"lifted","bars":[{"v":1}]},{"id":"run","bars":[{"v":2}]}]}]}"#))
+        store.native(true)
+        return (store, { asked.all })
+    }
+
+    /// Everything a finger can press on the screen on top is a control, named by what it sends; the report tells one that
+    /// carries the owner's words or days by its kind and its place alone.
+    func testProgressControlsAndTheirNames() throws {
+        let (store, _) = try progress()
+        let ids = ShellProbe.progressControls(store).map(\.id)
+        XCTAssertEqual(ids, ["week", "month.back", "day:2026-12-01", "day:2026-12-02", "day:2026-12-17", "month.compare", "share:month:2026-12",
+                             "lift:Canary Press", "lift:Canary Row", "goals", "weeks.lifted", "weeks.run"])
+        XCTAssertEqual(ShellProbe.told(ids), ["week", "month.back", "day:#1", "day:#2", "day:#3", "month.compare", "share:month:#1",
+                                              "lift:#1", "lift:#2", "goals", "weeks.lifted", "weeks.run"])
+        XCTAssertEqual(ShellProbe.told(["edit:run:1:2026-12-01", "edit:run:2:2026-12-01", "edit:run:1:2026-12-01"]), ["edit:run:#1", "edit:run:#2", "edit:run:#1"])
+
+        XCTAssertEqual(ShellProbe.pressProgress(store, "month.back", nil)["ok"] as? Bool, true)
+        XCTAssertEqual(ShellProbe.progressControls(store).map(\.id).prefix(4), ["week", "month.on", "day:2026-11-01", "month.compare"], "November, with no picture to share")
+    }
+
+    /// A press goes through the store as its control's does, whichever way it is named; one for what is not there does
+    /// nothing and says so without the name it was given.
+    func testProgressPressesByWhatTheControlSends() throws {
+        let (store, asked) = try progress()
+        let no = ShellProbe.pressProgress(store, "lift:Canary Curl", nil)
+        XCTAssertEqual(no["ok"] as? Bool, false)
+        XCTAssertFalse(String(describing: no).contains("Canary"))
+        XCTAssertEqual(asked().count, 0)
+
+        XCTAssertEqual(ShellProbe.pressProgress(store, "lift:#2", nil)["id"] as? String, "lift:#2")
+        XCTAssertEqual(asked(), [.progressRead(what: "page", key: "lift:Canary Row")])
+        store.retap()
+        XCTAssertEqual(ShellProbe.pressProgress(store, "day:#last", nil)["id"] as? String, "day:#3")
+        XCTAssertEqual(store.card?.key, "day:2026-12-17")
+        XCTAssertEqual(ShellProbe.told(ShellProbe.progressControls(store).map(\.id)), ["share:workout:#1", "edit:session:#1", "move:session:#1", "delete:session:#1"])
+
+        // two that send the same act are told apart by its value
+        store.retap()
+        _ = ShellProbe.pressProgress(store, "week", nil)
+        XCTAssertEqual(ShellProbe.progressControls(store).map(\.id), ["week", "week"])
+        XCTAssertEqual(ShellProbe.pressProgress(store, "week", "10")["ok"] as? Bool, true)
+        XCTAssertEqual(ShellProbe.pressProgress(store, "week", "11")["ok"] as? Bool, false)
+    }
+
+    /// A log's question: its button opens it, twice in a moment is one question, nothing under it can be pressed, one answer
+    /// closes it and a second one finds none. A goal's field wants a text.
+    func testProgressQuestionsAndGoals() throws {
+        let (store, asked) = try progress()
+        func press(_ id: String, _ value: String? = nil) -> String {
+            let o = ShellProbe.pressProgress(store, id, value)
+            return o["ok"] as? Bool == true ? "ok" : o["error"] as? String ?? "?"
+        }
+        XCTAssertEqual(press("day:#1"), "ok")
+        XCTAssertEqual(press("delete:session:#1", "yes"), "no question is open")
+        XCTAssertEqual(press("delete:session:#1"), "ok")
+        XCTAssertEqual(press("delete:session:#1"), "ok")
+        XCTAssertEqual(press("edit:session:#1"), "a log's question is open over it")
+        XCTAssertEqual(press("delete:session:#1", "no"), "ok")
+        XCTAssertNil(store.kept(on: store.card?.key).ask)
+        XCTAssertEqual(press("delete:session:#1", "no"), "no question is open")
+        XCTAssertEqual(press("move:session:#1"), "ok")
+        XCTAssertEqual(press("move:session:#1", "2026-12-25"), "no day it can go to")
+        XCTAssertNotNil(store.kept(on: store.card?.key).ask)
+        XCTAssertEqual(press("move:session:#1", "2026-12-20"), "ok")
+        // the second of two quick answers reaches the app, which takes the first alone
+        let acts = asked().filter { $0.name == "progress.act" }.count
+        XCTAssertEqual(acts, 1)
+        XCTAssertEqual(press("delete:session:#1"), "ok")
+        XCTAssertEqual(press("delete:session:#1", "yes"), "ok")
+        let again = ShellProbe.pressProgress(store, "delete:session:#1", "yes")
+        XCTAssertEqual([again["ok"] as? Bool, again["kind"] as? String == "answer"], [false, true], "\(again)")
+        XCTAssertEqual(asked().filter { $0.name == "progress.act" }.count, acts + 1)
+
+        store.retap()
+        XCTAssertEqual(press("goals"), "ok")
+        XCTAssertEqual(press("goal.bench"), "a goal's field wants a text")
+        XCTAssertEqual(press("goal.bench", "225"), "ok")
+    }
+
+    /// Compare's picking, as the fingers do it: its button, a day, the days that share no kind with it out of reach, a second.
+    func testProgressPicksTwoDays() throws {
+        let (store, _) = try progress()
+        _ = ShellProbe.pressProgress(store, "month.compare", nil)
+        XCTAssertEqual(Array(ShellProbe.progressControls(store).map(\.id).prefix(6)), ["week", "month.back", "month.cancel", "day:2026-12-01", "day:2026-12-02", "day:2026-12-17"])
+        _ = ShellProbe.pressProgress(store, "day:#1", nil)
+        XCTAssertEqual(ShellProbe.progressControls(store).map(\.id).filter { $0.hasPrefix("day:") }, ["day:2026-12-01", "day:2026-12-17"], "a run is no match for a workout")
+        _ = ShellProbe.pressProgress(store, "day:#last", nil)
+        XCTAssertEqual(store.kept(on: nil).picks?.count, 2)
+    }
+
+    /// What `watchTabs` logs: whose the tab in front is, and whether the page shows on its plain ground, see-through or
+    /// not at all.
+    func testWhatIsInFrontInFiveWords() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        defer { r.letGo() }
+        func seen() -> NSDictionary { ShellProbe.tabsSeen(r.root) as NSDictionary }
+        XCTAssertEqual(seen(), ["tab": "log", "native": false, "page": true, "ground": true, "bar": true])
+        r.root.install(r.other, for: "progress")
+        r.root.setMode(.native, for: "progress")
+        r.tap("progress")
+        XCTAssertEqual(seen(), ["tab": "progress", "native": true, "page": false, "ground": false, "bar": true])
+        _ = r.root.setSheets(open: true)
+        XCTAssertEqual(seen(), ["tab": "progress", "native": true, "page": true, "ground": false, "bar": false], "a visit")
+    }
+
+    /// The steps act only where the owner sees the native Progress, and the report says what is there without a word, a
+    /// figure or a day of theirs.
+    func testTheProgressReport() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        defer { r.letGo() }
+        func check() -> String? { ShellProbe.nativeCheck(r.root, "progress", confirmOpen: false) }
+        XCTAssertEqual(check(), "no native Progress: the tab is the page's")
+        r.root.install(r.other, for: "progress")
+        r.root.setMode(.native, for: "progress")
+        XCTAssertEqual(check(), "Progress is not on screen: log is selected")
+        r.tap("progress")
+        XCTAssertNil(check())
+        XCTAssertEqual(ShellProbe.nativeCheck(r.root, "settings", confirmOpen: false), "no native Settings: the tab is the page's")
+
+        let (store, _) = try progress()
+        _ = ShellProbe.pressProgress(store, "month.back", nil)
+        var o = ShellProbe.progressReport(r.root, store)
+        XCTAssertEqual(o["mode"] as? String, "native")
+        XCTAssertEqual(o["blocks"] as? [String], ["month", "rows", "bars"])
+        XCTAssertEqual(o["path"] as? [String], [])
+        XCTAssertTrue(o["card"] is NSNull)
+        XCTAssertEqual(o["month"] as? Int, -1, "a month back")
+        _ = ShellProbe.pressProgress(store, "lift:#1", nil)
+        XCTAssertEqual(ShellProbe.progressReport(r.root, store)["path"] as? [String], ["lift"])
+        store.retap()
+        _ = ShellProbe.pressProgress(store, "day:#1", nil)
+        _ = ShellProbe.pressProgress(store, "delete:session:#1", nil)
+        o = ShellProbe.progressReport(r.root, store)
+        XCTAssertEqual(o["card"] as? String, "day")
+        XCTAssertEqual(o["ask"] as? String, "delete")
+        XCTAssertEqual(o["blocks"] as? [String], ["log"])
+        for word in ["Canary", "2026", "1734", "216"] { XCTAssertFalse(String(describing: o).contains(word), word) }
+        XCTAssertEqual(o["visit"] as? Bool, false)
+        _ = r.root.setSheets(open: true)
+        XCTAssertEqual(ShellProbe.progressReport(r.root, store)["visit"] as? Bool, true)
+        _ = r.root.setSheets(open: false)
+    }
+
+    /// Progress' stack stands under the layer of the day's card: the steps find the one, and what scrolls is on whichever
+    /// the owner sees.
+    func testTheCardIsOnTopOfTheStack() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        defer { r.letGo() }
+        let (store, _) = try progress()
+        let deck = ProgressDeck(store: store, room: Room(id: "heavyweight"), paper: true)
+        store.hooks.raised = { [weak deck] in deck?.raised($0) }
+        r.root.install(deck, for: "progress")
+        r.root.setMode(.native, for: "progress")
+        r.tap("progress")
+        settle(r)
+        XCTAssertTrue(ShellProbe.stack(r.root, "progress") === deck.nav)
+        func on(_ v: UIView) -> Bool { ShellProbe.scroller(r.root, "progress")?.isDescendant(of: v) == true }
+        XCTAssertTrue(on(deck.nav.view))
+        _ = ShellProbe.pressProgress(store, "day:#1", nil)
+        settle(r)
+        XCTAssertEqual(ShellProbe.progressReport(r.root, store)["card"] as? String, "day")
+        XCTAssertTrue(on(deck.layer.view), "the card's own")
+        store.closeCard()
+        settle(r, 0.7)
+        XCTAssertTrue(on(deck.nav.view), "the list again")
+        store.tearDown()
     }
 
     /// `press {where: hub}` presses only a hub the owner sees (the H11 review, uikit lens): the Coach tab NATIVE and

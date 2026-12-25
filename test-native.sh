@@ -36,6 +36,11 @@
 #      Every launch takes -fpIgnoreMarker: ending the app with simctl terminate
 #      while the native chat is up leaves a crash marker, which must not turn
 #      the chat off for the rest of the run (tests/native-shell.sh tests markers).
+#      Then the native Progress (tests/tools/progress-routes.py): its main screen
+#      empty and with logs, and every page behind it by its own dev route
+#      (progress/week, progress/goals ...), each shot when the app says it is
+#      drawn and checked to be the page asked for; the logs are the run's own,
+#      and what the phone held is put back.
 #   5. The native Coach chat, live (tests/tools/native-chat.py; plan task C7):
 #      -fpSmoke logs "fp: ping ok v1"; the keyboard sequences the simulator can
 #      drive (its software keyboard on for them); a real coach turn from the
@@ -129,6 +134,10 @@ for room in $ROOMS; do
   done
 done
 
+echo "── The native Progress: its main screen and every page behind it (build 66), each shot once it is drawn"
+PRG_RC=0
+python3 tests/tools/progress-routes.py --phone "$PHONE" --rooms "$ROOMS" --out "$OUT" || PRG_RC=1
+
 echo "── The native Coach chat, live (coach/chat in both rooms x appearance x text size, keys, a stand-in coach turn)"
 CHAT_RC=0
 python3 tests/tools/native-chat.py --phone "$PHONE" --shell "$SHELL_BUILD" --out "$OUT" || CHAT_RC=1
@@ -210,10 +219,13 @@ xcrun simctl io "$WATCH" screenshot "$OUT/watch.png" >/dev/null 2>&1
 echo "  shot: $OUT/watch.png"
 
 echo
+if [ "$PRG_RC" != 0 ]; then
+  echo "FAIL: the native Progress checks failed (the FAIL lines under \"The native Progress\" above)"
+fi
 if [ "$CHAT_RC" != 0 ]; then
   echo "FAIL: the native Coach chat checks failed (the FAIL lines under \"The native Coach chat, live\" above)"
-  exit 1
 fi
+[ "$PRG_RC$CHAT_RC" = 00 ] || exit 1
 echo "DONE — inspect every PNG in $OUT/ (watch.png showing today's plan"
 echo "proves the WCSession bridge; coach-chat-*, keys-* and live-* are the native"
 echo "chat; a blank frame anywhere is a failure)."

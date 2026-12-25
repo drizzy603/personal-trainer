@@ -28,8 +28,8 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  Try again, and launched once more. The shell's folder (Application Support/FPShell) and its UserDefaults
                  copies (fp.shell.switches, fp.shell.breakers, fp.shell.counters: read when the folder's file does not)
                  are kept first
-  tapTab         taps on two bar items (each one tap run, its screen change under its own run, the page hearing it),
-                 a tab that is not a tab (an error, no run); the first frame's run logged once at the root's adoption
+  tapTab         taps on three bar items, Log among them, which is always the page's (each one tap run, its screen change under
+                 its own run, the page hearing it), a tab that is not a tab (an error, no run); the first frame's run logged once at the root's adoption
   retapTab       the selected tab again: one run, `again`
   stray          `selectedIndex` set behind the funnel: counted and redirected (a stray run); a tab that is not a tab
   waitTab        met for the selected tab, not met (in its time) for another
@@ -81,6 +81,13 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  the name card opens its page and `settings.back` closes it, a row no model has is an error, a row of the
                  page's opens its sheet as a visit (the bar down, the web view above the list, the steps errors under it)
                  and its close ends it, and `settings.retap` from an open page is back at the list
+  progress       the Progress tab's steps (build 66), with two workouts of the run's own. From another tab, or while the tab
+                 is the page's, each is an error event that does nothing; `watchTabs` says what is in front at each
+                 change. While it is native: an id no control sends is an error that names none of the owner's words,
+                 `progress.scroll` moves the screen on top and its place is kept under a page, a row opens its page,
+                 `progress.back` closes it, `progress.retap` is back at the main screen, `progress.wait` ends only when the
+                 pages it was given are drawn, a day's card comes up over it all with the bar down, `progress.back` cannot
+                 reach under it, and `progress.close` puts it away
   typeKey        the connect screen (the probe's key taken away inside the page): with the programme set aside the same
                  way, the starter link pressed (coachHome.openStarter: the starter over Log, announced) and the programme
                  put back; then `type` before the field holds the keys (an error event, nothing typed), `nativeFocus`,
@@ -109,6 +116,7 @@ import json
 import math
 import os
 import plistlib
+import re
 import secrets
 import shutil
 import sqlite3
@@ -303,6 +311,29 @@ def settings_rows_ok(v):
 
 
 SETTINGS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': ['str'], 'rows': settings_rows_ok, 'rev': 'int|null'}
+# the native Progress (build 66): kinds, counts and names without what they carry of the owner ("lift:#1"), in every state
+def told_ok(v):
+    """Ids as they may be told: a word of the page's own, or a kind and its place (`#n`), whatever the kind is."""
+    if type(v) is not list or any(type(x) is not str for x in v):
+        return 'list of ids expected'
+    bad = [x.split(':')[0] + ':...' for x in v if ':' in x and not re.search(r':#\d+$', x)]
+    return 'an id said with what it carries: %s' % ', '.join(sorted(set(bad))) if bad else None
+
+
+def words_ok(v):
+    """Kinds of pages and blocks: one plain word each, never what a key carries after it."""
+    if type(v) is not list or any(type(x) is not str for x in v):
+        return 'list of words expected'
+    bad = [x for x in v if not re.match(r'[a-z0-9]+\Z', x)]
+    return '%d of its words say more than a kind' % len(bad) if bad else None
+
+
+def word_ok(v):
+    return None if v is None else words_ok([v])
+
+
+PROGRESS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': words_ok, 'card': word_ok, 'blocks': words_ok, 'controls': told_ok,
+            'month': 'int|null', 'ask': oneof(None, 'move', 'delete'), 'picks': 'int|null', 'rev': 'int|null', 'y': 'num|null'}
 PAGE = {
     'vis': 'str', 'visEvents': 'list|null', 'flag': 'dict|null', 'active': 'str|null', 'scrollY': 'num', 'innerHeight': 'num',
     'fp': {'hello': 'dict|null', 'shown': 'dict|null', 'covered': 'bool', 'v': 'int', 'boot': 'str|null'},
@@ -315,7 +346,7 @@ PAGE = {
 # the pids of the page's WebContent and Networking processes (SPI getters; null for none)
 PROCS = {'web': 'int|null', 'net': 'int|null'}
 STATE = {'label': 'any', 'page': PAGE, 'shell': SHELL, 'keyboard': 'list', 'firstResponder': 'str', 'webResponder': 'bool',
-         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
+         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
          'keyWindow': 'str', 'procs': PROCS}
 
 
@@ -366,6 +397,7 @@ def screen_changed_ok(e):
 
 
 TAPPED = {'tab': 'str', 'activated': 'bool', 'copies': 'int', 'selected': TAB, 'seq': 'int', 'runs': [run_ok], 'strays': 'int'}
+WAITED = _alt({'ok': oneof(True), 'ms': 'int'}, {'ok': oneof(False), 'ms': 'int', 'error': 'str'}, ok=lambda e: e.get('ok') is True)
 EVENTS = {
     'probe': {'steps': 'str', 'phases': 'int', 'pid': 'int', 'args': ['str']},
     'launch': {'shell': 'str', 'markersFound': 'list', 'ignored': 'bool', 'book': 'dict'},
@@ -410,6 +442,18 @@ EVENTS = {
                            _only('ok', 'id', 'kind', 'length', 'error')),      # a value's length, never the value
     'settings.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
     'settings.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
+    'settings.wait': WAITED, 'progress.wait': WAITED,
+    'progress.press': _all(_alt({'ok': oneof(True), 'id': 'str', 'kind': oneof('tap', 'goal', 'ask', 'answer', 'glass', 'pick'), 'length': 'int|null'},
+                                {'ok': oneof(False), 'error': 'str'}),
+                           lambda e: told_ok([str(e.get('id') or '')] if e.get('ok') else (e.get('controls') or [])),
+                           _only('ok', 'id', 'kind', 'length', 'error', 'controls')),      # a value's length, never the value
+    'progress.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
+    'progress.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
+    'progress.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
+    'progress.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
+    'watchTabs': _alt({'ok': oneof(True), 'ms': 'num'}, {'ok': oneof(False), 'error': 'str'}),
+    'tabs': _all(lambda e: '; '.join(shape(e, {'tab': TAB, 'native': 'bool', 'page': 'bool', 'ground': 'bool', 'bar': 'bool'})) or None,
+                 _only('tab', 'native', 'page', 'ground', 'bar')),
     'openURL': _alt({'ran': oneof(True), 'url': 'str', 'opened': 'bool'}, {'ran': 'bool', 'error': 'str'}),
     'openURLOnActive': _alt({'url': 'str', 'fired': oneof(True), 'opened': 'bool'}, {'ran': 'bool', 'url': 'str', 'armed': oneof(True)},
                             ok=lambda e: 'fired' in e),
@@ -826,12 +870,13 @@ def scen_tapTab(c):
     # a pause after each tap: a web tab's screen change is posted once the page has drawn it, and a newer run before that
     # takes the announcement over (VoiceOver hears the tab it ends on)
     ev = c.launch(s, 'tapTab', [[wait(800), state('start'), step('tapTab', tab='settings'), step('waitTab', tab='settings', ms=3000),
-                                 wait(900), step('tapTab', tab='progress'), step('waitTab', tab='progress', ms=3000), wait(700), state('after'),
+                                 wait(900), step('tapTab', tab='log'), step('waitTab', tab='log', ms=3000), wait(900),
+                                 step('tapTab', tab='progress'), step('waitTab', tab='progress', ms=3000), wait(700), state('after'),
                                  step('tapTab', tab='nope'), wait(600), state('after nope'), DONE]])
     taps = ev.all('tapTab')
-    good = [t for t in taps if t.get('tab') in ('settings', 'progress')]
-    c.check(s, 'tapTab on two bar items: each activated by one tap run (UIKit\'s path: a finger on the item\'s control)',
-            len(good) == 2 and all(t.get('activated') is True and len(t.get('runs') or []) == 1 and t['runs'][0].get('source') == 'tap'
+    good = [t for t in taps if t.get('tab') in ('settings', 'log', 'progress')]
+    c.check(s, 'tapTab on three bar items: each activated by one tap run (UIKit\'s path: a finger on the item\'s control)',
+            len(good) == 3 and all(t.get('activated') is True and len(t.get('runs') or []) == 1 and t['runs'][0].get('source') == 'tap'
                                    and t['runs'][0].get('to') == t.get('tab') and t.get('selected') == t.get('tab') and t.get('copies', 0) >= 1
                                    for t in good), [short(t, ('tab', 'activated', 'selected', 'copies', 'runs', 'error')) for t in good])
     c.check(s, 'tapTab moves the selection when it names another tab (again false), and the run carries seq, t0 and t1',
@@ -850,12 +895,14 @@ def scen_tapTab(c):
             == sorted(t['runs'][0].get('seq') for t in good if t.get('runs')), {'funnel': [short(e, ('seq', 'to')) for e in fun]})
     moved = [t['runs'][0]['seq'] for t in good if t.get('runs') and t['runs'][0].get('moved')]
     sc = [e for e in ev.all('screenChanged') if e.get('by') == 'root' and e.get('seq') in moved]
-    # VoiceOver's target on Settings is the list where the tab is the iPhone's own (build 65), else the page
-    on_set = 'native' if (root(ev.state('start')).get('settings') or {}).get('mode') == 'native' else 'web'
-    c.check(s, 'each tap that moved posts its screen change under its own run (screenChanged by root, why run: Progress the web view, Settings %s)'
-            % ('the native list' if on_set == 'native' else 'the web view'),
+    # VoiceOver's target on Settings (build 65) and on Progress (build 66) is the iPhone's own screen where the tab is that,
+    # else the page; on Log always the page
+    start = root(ev.state('start'))
+    aim = {t: 'native' if (start.get(t) or {}).get('mode') == 'native' else 'web' for t in ('settings', 'log', 'progress')}
+    c.check(s, 'each tap that moved posts its screen change under its own run (screenChanged by root, why run: %s)'
+            % ', '.join('%s the %s' % (t.capitalize(), {'native': 'native screen', 'web': 'web view'}[aim[t]]) for t in aim),
             moved and {e.get('seq') for e in sc} == set(moved)
-            and all(e.get('why') == 'run' and e.get('target') == (on_set if e.get('selected') == 'settings' else 'web') for e in sc),
+            and all(e.get('why') == 'run' and e.get('target') == aim.get(e.get('selected')) for e in sc),
             [short(e, ('seq', 'why', 'target', 'selected')) for e in ev.all('screenChanged')])
     sel = intents(ev, 'tabs.select')
     c.check(s, 'the page hears each run once (one tabs.select a tap, done)', len(sel) == len(good) and all(r.get('outcome') == 'done' for r in sel),
@@ -943,7 +990,9 @@ def scen_pressHub(c):
     s = 'pressHub'
     # Disconnect asks first: the page forwards its confirm, which fills the screen from the shell's window over the bar and
     # the hub (delta 17.4, 17.13): neither a tap on the bar nor a press on the hub gets through it; Cancel keeps the key
-    ev = c.launch(s, 'pressHub', [[wait(1500), state('hub'), step('press', label='No Such Control', where='hub'),
+    # (the first press by a name wakes accessibility in the page's process, which then answers nothing for up to 2.7 s:
+    # waited out before the press that asks it something)
+    ev = c.launch(s, 'pressHub', [[wait(1500), state('hub'), step('press', label='No Such Control', where='hub'), wait(3500),
                                    step('press', label='Disconnect', where='hub'), step('waitCoach', label='confirm', until='confirm', ms=5000),
                                    wait(500), state('confirm'), step('tapTab', tab='log'), step('press', label='Open Chat', where='hub'),
                                    wait(300), state('under the confirm'), step('press', label='Cancel', where='overlay'), wait(1200),
@@ -994,6 +1043,22 @@ def scen_pressHub(c):
             {'openChat': oc, 'chat': short(chat(ch), ('host', 'presented')), 'coach': root(ch).get('coach')})
 
 
+def tab_wrong(offered, tab, native):
+    """Why a tab is not whose it should be ('' when it is): the binary's flag offers it (`offered`, None when no flag was
+    read), so it is the iPhone's own; else the page's."""
+    if not isinstance(offered, list):
+        return 'the flag was not read'
+    return '' if (tab in offered) == native else 'offered, and the tab is the page\'s' if tab in offered else 'native, and not offered'
+
+
+def whose_tab(c, s, st, tab, native):
+    """The tab is native exactly when the flag offers it (the checks that follow need it native)."""
+    offered = (page(st).get('flag') or {}).get('screens')
+    c.check(s, 'the %s tab is the iPhone\'s own where the binary offers it' % tab.capitalize(), tab_wrong(offered, tab, native) == '',
+            {'why': tab_wrong(offered, tab, native), 'offered': offered})
+    return native
+
+
 def scen_settings(c):
     s = 'settings'
     steps = [step('settings.press', id='name'), step('settings.back'), step('settings.retap')]
@@ -1011,7 +1076,7 @@ def scen_settings(c):
             and not [r for r in intents(ev) if str(r.get('name', '')).startswith('settings.') and r.get('name') != 'settings.snapshot'], errs)
     c.check(s, 'the state says whose the tab is, as the root does, with no visit and no page open',
             se.get('mode') == (root(st).get('settings') or {}).get('mode') and se.get('visit') is False and se.get('path') == [], se)
-    if not native:
+    if not whose_tab(c, s, st, 'settings', native):
         return
     c.check(s, 'the native list has the name card and rows of the page\'s own (kind web)',
             {'nav', 'web'} <= {r.get('kind') for r in se.get('rows') or []}, se.get('rows'))
@@ -1042,6 +1107,74 @@ def scen_settings(c):
     c.check(s, 'the sheet closed: the visit over, the bar back, the page hidden again', se_('closed').get('visit') is False
             and (d.get('bar') or {}).get('hidden') is False and (d.get('web') or {}).get('hidden') is True,
             {'settings': short(se_('closed'), ('mode', 'visit')), 'bar': (d.get('bar') or {}).get('hidden'), 'web': d.get('web')})
+
+
+# Progress' own logs, two and nine days back (put back at the end with everything else): a lift with a page, a day with a card.
+PROGRESS_JS = r"""
+var d = function (n) { return addDays(todayISO(), -n); };
+var lift = function (id, n) { return { id: id, date: d(n), type: 'Push', week: 1, note: '', prs: [],
+  exercises: [{ name: 'Bench Press', sets: 2, reps: [6, 6], weight: 140 + n, weightLog: [140 + n, 140 + n], rpe: 8 }] }; };
+var ok = lsSet('kt_sessions', [lift(1700000000002, 2), lift(1700000000001, 9)]) !== false;
+if (typeof recomputePRs === 'function') recomputePRs();
+render(); return { ok: ok };
+"""
+
+
+def scen_progress(c):
+    s = 'progress'
+    steps = [step('progress.press', id='week'), step('progress.scroll', to='end'), step('progress.back'), step('progress.retap'),
+             step('progress.close'), step('progress.wait', ms=300)]
+    names = [x['op'] for x in steps]
+    ev = c.launch(s, 'progress', [[wait(1200), js('logs', PROGRESS_JS), step('tapTab', tab='log'), step('waitTab', tab='log', ms=3000), wait(400), *steps,
+                                   step('watchTabs', ms=1500), step('tapTab', tab='progress'), step('progress.wait', ms=5000), wait(1500), state('main'), DONE]])
+    st = ev.state('main')
+    pr = (st or {}).get('progress') or {}
+    native = pr.get('mode') == 'native'
+    c.rep.fact(s, 'the Progress tab is %s, %d blocks, %d controls' % ('native' if native else "the page's", len(pr.get('blocks') or []), len(pr.get('controls') or [])))
+    want = 'Progress is not on screen: log' if native else 'no native Progress'
+    errs = [first(ev, n) for n in names]
+    c.check(s, 'the six steps while the owner sees no native Progress (%s): error events, nothing done' % want,
+            all(e.get('ok') is False and str(e.get('error', '')).startswith(want) for e in errs)
+            and not [r for r in intents(ev) if str(r.get('name', '')).startswith('progress.') and r.get('name') not in ('progress.snapshot', 'progress.read')], errs)
+    c.check(s, 'the state says whose the tab is, as the root does, with no visit, page or card open',
+            pr.get('mode') == (root(st).get('progress') or {}).get('mode') and (pr.get('visit'), pr.get('path'), pr.get('card')) == (False, [], None), pr)
+    seen = [short(e, ('tab', 'native', 'page', 'ground', 'bar')) for e in ev.all('tabs')]
+    c.check(s, 'watchTabs says what is in front at each change: Log the page on its ground, then Progress %s, the bar up all along'
+            % ('native, the page gone' if native else 'the page on its ground'), len(seen) >= 2
+            and seen[0] == {'tab': 'log', 'native': False, 'page': True, 'ground': True, 'bar': True}
+            and seen[-1] == {'tab': 'progress', 'native': native, 'page': not native, 'ground': not native, 'bar': True} and all(x['bar'] for x in seen), seen)
+    if not whose_tab(c, s, st, 'progress', native):
+        return
+    c.check(s, 'progress.wait ends once the screen is drawn; the main screen has its month, and rows that open pages',
+            ev.all('progress.wait')[-1].get('ok') is True and 'month' in pr.get('blocks', []) and {'lift:#1', 'week', 'day:#1'} <= set(pr.get('controls') or []),
+            {'wait': ev.all('progress.wait')[-1:], 'blocks': pr.get('blocks'), 'controls': pr.get('controls')})
+    ev = c.launch(s, 'progressNative', [[wait(1200), step('tapTab', tab='progress'), step('progress.wait', ms=5000),
+                                         step('progress.press', id='lift:No Such Lift'), step('progress.back'),
+                                         step('progress.scroll', to='end'), wait(300), state('end'),
+                                         step('progress.press', id='week'), step('progress.wait', path=['week'], ms=5000), wait(300), state('page'),
+                                         step('progress.wait', path=[], ms=300), step('progress.back'), step('progress.wait', path=[], ms=5000), state('back'),
+                                         step('progress.press', id='lift:#1'), step('progress.wait', path=['lift'], ms=5000), step('progress.retap'),
+                                         step('progress.wait', path=[], ms=5000), state('retapped'), step('progress.close'),
+                                         step('progress.press', id='day:#1'), step('progress.wait', path=['day'], ms=5000), wait(500), state('card'),
+                                         step('progress.back'), step('progress.close'), step('progress.wait', path=[], ms=5000), wait(300), state('put away'), DONE]])
+    def pr_(n):
+        return (ev.state(n) or {}).get('progress') or {}
+    pressed, backs, waits = ev.all('progress.press'), ev.all('progress.back'), ev.all('progress.wait')
+    c.check(s, 'an id nothing on the screen sends: an error event with what could be pressed, the name it carried left out',
+            pressed[:1] and pressed[0].get('ok') is False and pressed[0].get('id') == 'lift:' and 'week' in (pressed[0].get('controls') or []), pressed[:1])
+    c.check(s, 'progress.back with no page open: an error event', backs[:1] and str(backs[0].get('error', '')).startswith('no page open'), backs[:1])
+    c.check(s, 'progress.scroll moves the screen on top, and its place is kept under a page', (pr_('end').get('y') or 0) > 50
+            and first(ev, 'progress.scroll').get('y') == pr_('end').get('y') == pr_('back').get('y'), [first(ev, 'progress.scroll').get('y'), pr_('end').get('y'), pr_('back').get('y')])
+    c.check(s, 'progress.press opens the page its row names; progress.wait with the pages open ends then, and with others not',
+            [w.get('ok') for w in waits] == [True, True, False, True, True, True, True, True] and pr_('page').get('path') == ['week'] and pr_('back').get('path') == [],
+            {'waits': waits, 'path': [pr_('page').get('path'), pr_('back').get('path')]})
+    c.check(s, 'progress.retap from an open page: back at the main screen, the tab tapped once', pr_('retapped').get('path') == []
+            and first(ev, 'progress.retap').get('ok') is True and len(first(ev, 'progress.retap').get('runs') or []) == 1, [pr_('retapped').get('path'), first(ev, 'progress.retap')])
+    closes, bars = ev.all('progress.close'), [(root(ev.state(n)).get('bar') or {}).get('hidden') for n in ('retapped', 'card', 'put away')]
+    c.check(s, 'a day: its card over the main screen with the bar down, nothing under it to press back; progress.close puts it away, and with none up is an error',
+            pr_('card').get('card') == 'day' and pr_('card').get('path') == [] and 'log' in pr_('card').get('blocks', []) and bars == [False, True, False]
+            and str(backs[-1].get('error', '')).startswith('a card is over it') and pr_('put away').get('card') is None and [x.get('ok') for x in closes] == [False, True],
+            {'card': pr_('card'), 'bar hidden': bars, 'back': backs[-1:], 'closes': closes})
 
 
 def scen_navPop(c):
@@ -1718,7 +1851,7 @@ def scen_restore(c):
 
 
 ORDER = ['tapTab', 'retapTab', 'stray', 'waitTab', 'pageEvents', 'pressHub', 'navPop', 'back', 'setup', 'edgeBack', 'waitCoach', 'typeComposer',
-         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'typeKey']
+         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'progress', 'typeKey']
 
 
 # ── the run's own checks ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -2295,6 +2428,23 @@ def self_test():
     can = new_canary()
     rand = can[len(CANARY_PREFIX):]
     case('a canary: sk-ant-test- and 16 letters and digits', can.startswith(CANARY_PREFIX) and len(rand) == 16 and all(ch in ALNUM for ch in rand), can)
+    # the native Progress' report and events say kinds and numbers, never what an id carries of the owner
+    right = {'mode': 'native', 'visit': False, 'path': ['lift'], 'card': None, 'blocks': ['month', 'rows'], 'controls': ['mon.back', 'day:#1', 'delete:session:#1', 'goal.bench'],
+             'month': 0, 'ask': None, 'picks': None, 'rev': 4, 'y': 0.0}
+    case('the native Progress\' report: right as it is, and null with no tab root', shape(right, PROGRESS) == [] and maybe(PROGRESS)(None) is None, shape(right, PROGRESS))
+    for what, change in (('a lift named', {'controls': ['lift:Bench Press']}), ('a log\'s number and day', {'controls': ['edit:run:1700000000005:2026-12-23']}),
+                         ('a lift named by another kind', {'controls': ['records:Bench Press']}), ('a page with the lift it is of', {'path': ['lift:Bench Press']}),
+                         ('a card with its day', {'card': 'day:2026-12-23'}), ('a block with a name', {'blocks': ['rows', 'Bench Press']}),
+                         ('a question no log has', {'ask': 'rename'}), ('no place', {'y': 'top'})):
+        case('and each fault is found: ' + what, len(shape(dict(right, **change), PROGRESS)) == 1, shape(dict(right, **change), PROGRESS))
+    press = dict({'ev': 'progress.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='goal.bench', kind='goal', length=3)
+    judge = EVENTS['progress.press']
+    case('a press says its control and its value\'s length; the value itself, or a lift\'s name in an error\'s list, is a fault',
+         judge(press) is None and judge(dict(press, value='185')) and judge(dict(press, id='lift:Bench Press'))
+         and judge({**press, 'ok': False, 'error': 'nothing', 'id': 'lift:', 'controls': ['lift:Bench Press']}) and True, judge(press))
+    case('a tab the binary offers and the page draws is a fault, and so is one nobody offered or no flag read',
+         [tab_wrong(*x) for x in ((['tabs', 'progress'], 'progress', True), (['tabs'], 'progress', False))] == ['', '']
+         and all(tab_wrong(*x) for x in ((['tabs', 'progress'], 'progress', False), (['tabs'], 'progress', True), (None, 'progress', False), (None, 'progress', True))))
     ps8, ps12 = canary_pieces(can), canary_pieces(can, BYTES_WINDOW)
     case('its pieces: the whole canary and 9 windows of 8 (text), 5 of 12 (files)', ps8[0] == can and len(ps8) == 10 and len(ps12) == 6
          and all(len(p) == 8 for p in ps8[1:]) and all(len(p) == 12 for p in ps12[1:]), (len(ps8), len(ps12)))

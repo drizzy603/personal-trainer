@@ -207,21 +207,26 @@ struct ProgressAskView: View {
         switch kept.ask {
         case .remove(let r):
             SettingsQuestionView(confirm: ConfirmRequest(id: r.act, title: r.ask, body: r.text, confirm: r.yes, cancel: "Cancel", tone: "danger"), edge: edge) { yes in
-                // the second of two quick taps finds no question any more
-                guard kept.ask != nil else { return }
-                kept.ask = nil
-                if yes { actions.remove(r.act) }
+                Self.answer($kept) { if yes { actions.remove(r.act) } }
             }
             .id(r.act)
         case .move(let m):
             ProgressMoveView(move: m, edge: edge) { day in
-                guard kept.ask != nil else { return }
-                kept.ask = nil
-                if let day { actions.move(m.act, day) }
+                Self.answer($kept) { if let day { actions.move(m.act, day) } }
             }
             .id(m.act)
         case nil: EmptyView()
         }
+    }
+
+    /// An answer to the open question: it goes, and what was asked for is done. The second of two quick taps finds no
+    /// question any more (false: nothing was done).
+    @discardableResult
+    static func answer(_ kept: Binding<ProgressKept>, _ act: () -> Void) -> Bool {
+        guard kept.wrappedValue.ask != nil else { return false }
+        kept.wrappedValue.ask = nil
+        act()
+        return true
     }
 }
 

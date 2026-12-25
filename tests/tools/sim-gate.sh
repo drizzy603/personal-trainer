@@ -18,7 +18,9 @@
 #
 # Native Settings (build 65) is in five of them: shell runs its drills (shellscen/d_settings.py, the set-* scenarios) and
 # the base scenarios read About through it, the probe steps prove its three steps, native shoots its pages, glass reads
-# the Settings item over its list, and chat270t and chat272t draw it in every combo.
+# the Settings item over its list, and chat270t and chat272t draw it in every combo. Native Progress (build 66) is in the
+# first four the same way: its drills (shellscen/e_progress.py, the prg-* scenarios), its probe steps, its pages
+# (progress-routes.py, inside native) and the Progress item over its screens.
 #
 # The phones are gate-read.py sim's (an iPhone 17 Pro of that runtime that no watch is paired with). The selftest app
 # (FP_BUILD_SIGN=local tests/tools/fp-build.sh selftest) is built once before the first probe step, the native app
