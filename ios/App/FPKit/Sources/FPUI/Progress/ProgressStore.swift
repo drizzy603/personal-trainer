@@ -32,6 +32,12 @@ final class ProgressStore: ObservableObject {
         var ask: (Intent, @escaping (PageLink.Outcome) -> Void) -> Void = { _, done in done(.notLinked) }
         /// A toast of the store's own, shown where the page's forwarded ones are.
         var toast: (ToastRequest) -> Void = { _ in }
+        /// The card came up, or went.
+        var raised: (Bool) -> Void = { _ in }
+        /// A picture for the iPhone's share sheet, and its file's name.
+        var share: (Data, String) -> Void = { _, _ in }
+        /// Another tab is wanted.
+        var tab: (String) -> Void = { _ in }
     }
 
     /// A page that is open.
@@ -88,6 +94,25 @@ final class ProgressStore: ObservableObject {
         var again = false
     }
     private var reads: [String: Read] = [:]
+
+    /// What was sent for a press and is not settled, by the act's id; one of the page's screens or a picture by its own
+    /// word. Until then the same press again is nothing: the page's word is the next model, or `settleSeconds`.
+    private struct Out {
+        let seq: Int
+        var answered = false
+    }
+    private var out: [String: Out] = [:]
+    private static let screen = "a screen", picture = "a picture"
+    var settleSeconds: TimeInterval = 1.5
+    /// A goal typed again while its last text was on its way.
+    private var again: [String: String] = [:]
+    /// The picture the page is drawing for the share sheet, once it has said so.
+    private var drawing: ProgressModel.Picture? { didSet { drawSeq += 1 } }
+    private var drawSeq = 0
+    /// The page gives a picture up after ten seconds on screen, and says so itself.
+    var drawSeconds: TimeInterval = 15
+    /// The two days picked are on the page's screen now.
+    private var comparing = false
     /// Progress is native: until then the page answers no read.
     private var up = false
 
@@ -124,7 +149,9 @@ final class ProgressStore: ObservableObject {
         kept.settle(m.blocks)
         note("model rev \(m.rev)")
         said(m.skipped)
+        for (id, o) in out where o.answered && id != Self.screen { out[id] = nil }
         stage?.modelChanged()
+        if let p = m.picture, p.what == drawing?.what, p.key == drawing?.key { p.ready ? fetch(p) : drawn() }
         if up { catchUp(m) }
         return true
     }
@@ -141,7 +168,7 @@ final class ProgressStore: ObservableObject {
     private func catchUp(_ m: ProgressModel) {
         let out = Set(reads.keys)
         follow(m)
-        for key in opening?.path ?? path where now(key) != nil || out.contains(key) { read(key) }
+        for key in opening?.path ?? open where now(key) != nil || out.contains(key) { read(key) }
     }
 
     /// The place the page asks for, once per document and number.
@@ -160,6 +187,7 @@ final class ProgressStore: ObservableObject {
     func documentGone(keep: Bool) {
         if opening?.pressed == true { toast(Self.notOpened) }
         forgetReads()
+        drawn()
         note(keep ? "the page's document went: its model stays drawn" : "the page's document went: its model goes with it")
         if !keep { clear() }
     }
@@ -171,19 +199,18 @@ final class ProgressStore: ObservableObject {
     func tearDown() {
         era += 1
         forgetReads()
+        drawn()
+        (out, again) = ([:], [:])
         clear()
         note("torn down")
     }
 
     private func clear() {
-        gone = [:]
         kept = ProgressKept()
         place = nil
         model = nil
-        if !path.isEmpty {
-            (pages, card) = ([], nil)
-            stage?.pathChanged(animated: false)
-        }
+        set([], animated: false)
+        gone = [:]
         stage?.modelChanged()
     }
 
@@ -216,28 +243,136 @@ final class ProgressStore: ObservableObject {
     func actions(on page: String?) -> ProgressActions {
         var a = ProgressActions()
         a.press = { [weak self] tap in self?.press(tap, on: page) }
+        a.goal = { [weak self] act, text in self?.goal(act, text) }
+        a.move = { [weak self] act, day in self?.press(.act(act, value: day.iso), on: page) }
+        a.remove = { [weak self] act in self?.press(.act(act, value: nil), on: page) }
+        a.compare = { [weak self] x, y in self?.press(.open(Self.compare, args: .object(["a": .string(x.iso), "b": .string(y.iso)])), on: page) }
         a.say = { [weak self] text in self?.hooks.toast(ToastRequest(text: text, style: nil, undo: nil)) }
         return a
     }
 
+    private static let compare = "compare"
+
     /// Something was pressed on a screen (nil: the main one).
     func press(_ tap: ProgressTap, on page: String?) {
-        guard !visiting else { return note("press: one of the page's screens is up") }
+        // a finger that was on the list when the page's sheet came up lifts on its row all the same
+        guard !visiting, out[Self.screen] == nil else { return note("press: one of the page's screens is up, or on its way") }
         switch tap {
         case .page(let key): open(key, on: page)
-        case .act, .open, .share, .tab: note("press: nothing answers this yet")
+        case .act(let id, let value): send(.progressAct(id: id, value: value), as: id)
+        case .open(let id, let args):
+            comparing = id == Self.compare
+            send(.progressOpen(id: id, args: args?.object?.compactMapValues(\.string)), as: Self.screen, of: id) { [weak self] outcome in
+                guard let self else { return }
+                if !outcome.isDone { self.comparing = false }
+                // anything else the page has said itself
+                if outcome.isStale { self.toast(Self.notOpened) }
+            }
+        case .share(let what, let key):
+            guard drawing == nil else { return note("share: one is being drawn") }
+            send(.progressShare(what: what.rawValue, key: key), as: Self.picture, of: what.rawValue) { [weak self] outcome in
+                guard let self else { return }
+                if outcome.isDone { self.waitFor(ProgressModel.Picture(what: what, key: key, ready: false)) }
+                if outcome.isStale { self.toast(Self.noPicture) }
+            }
+        case .tab(let id): hooks.tab(id)
         }
     }
 
+    /// A goal's field was left with another text: it goes to the page whatever is on screen by then. What was typed stands in
+    /// the row until the page has said what is saved now, in a model, or with none when that has not changed.
+    private func goal(_ act: String, _ text: String) {
+        if out[act]?.answered == false { return again[act] = text }
+        out[act] = nil
+        send(.progressAct(id: act, value: text), as: act) { [weak self] outcome in
+            guard let self else { return }
+            if let next = self.again.removeValue(forKey: act) {
+                self.out[act] = nil
+                return self.goal(act, next)
+            }
+            guard outcome.isDone, let n = self.out[act]?.seq else { return self.untype(act) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.typedSeconds) { [weak self] in
+                if let self, (self.out[act]?.seq ?? n) == n { self.untype(act) }
+            }
+        }
+    }
+
+    /// How long a goal that was taken stands as it was typed when no model follows: the next one is a task of the page's away.
+    var typedSeconds: TimeInterval = 0.4
+
+    private func untype(_ act: String) {
+        func rows(_ blocks: [ProgressBlock]) -> [String] {
+            blocks.flatMap { b -> [ProgressRow] in if case .rows(let r) = b { return r.rows } else { return [] } }
+                .compactMap { if case .goal(let g) = $0, g.act == act { return g.id } else { return nil } }
+        }
+        for id in rows(model?.blocks ?? []) where kept.typed[id] != nil { kept.typed[id] = nil }
+        for p in pages { for id in rows(p.page?.blocks ?? []) where p.kept.typed[id] != nil { change(p.key) { $0.kept.typed[id] = nil } } }
+    }
+
+    /// Sends what a press asks for, once until it is settled.
+    private func send(_ intent: Intent, as name: String, of key: String? = nil, then: @escaping (PageLink.Outcome) -> Void = { _ in }) {
+        guard out[name] == nil else { return note("\(intent.name) \(Self.word(key ?? name)): one is out") }
+        seq += 1
+        let n = seq
+        out[name] = Out(seq: n)
+        ask(intent, of: key ?? name) { [weak self] outcome in
+            guard let self, self.out[name]?.seq == n else { return }
+            if outcome.isDone {
+                self.out[name]?.answered = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + self.settleSeconds) { [weak self] in
+                    if self?.out[name]?.seq == n { self?.out[name] = nil }
+                }
+            } else {
+                // refused: the page has said why itself, where there was something to say
+                self.out[name] = nil
+                if !outcome.isRefusal { self.toast(SettingsStore.notThrough) }
+            }
+            then(outcome)
+        }
+    }
+
+    // MARK: The picture
+
+    static let noPicture = "Could not make the picture"
+
+    private func waitFor(_ p: ProgressModel.Picture) {
+        drawing = p
+        let n = drawSeq
+        DispatchQueue.main.asyncAfter(deadline: .now() + drawSeconds) { [weak self] in
+            guard let self, self.drawSeq == n else { return }
+            self.note("no picture came")
+            self.drawn()
+        }
+    }
+
+    /// It is ready: read it, once, and hand it to the share sheet.
+    private func fetch(_ p: ProgressModel.Picture) {
+        drawn()
+        ask(.progressRead(what: "picture", key: p.what.rawValue + ":" + p.key), of: p.what.rawValue) { [weak self] outcome in
+            guard let self, self.up else { return }
+            if case .answered(.done(let reply)) = outcome, let png = reply.value["png"]?.string.flatMap({ Data(base64Encoded: $0) }), !png.isEmpty {
+                return self.hooks.share(png, reply.value["name"]?.string ?? "progress.png")
+            }
+            self.note("the picture: \(outcome.word)")
+            if !outcome.isStale { self.toast(Self.noPicture) }
+        }
+    }
+
+    /// No picture is waited for any more.
+    private func drawn() { drawing = nil }
+
     // MARK: Pages
+
+    /// Everything open, the card last.
+    private var open: [String] { pages.map(\.key) + [card].compactMap { $0?.key } }
 
     /// Opens a page from the screen `page`: over it, or, when it is open under it, back to it.
     private func open(_ key: String, on page: String?) {
         // the screen it was pressed on may be on its way out, or another page on its way in
-        guard opening == nil, page == path.last else { return note("press \(Self.word(key)): another move is under way") }
-        var next = pages.map(\.key)
-        if let i = path.firstIndex(of: key) { next = Array(path[...i]) } else { next.append(key) }
-        start(next, at: nil, pressed: true)
+        guard opening == nil, page == open.last else { return note("press \(Self.word(key)): another move is under way") }
+        // over the card nothing is opened: a neighbour or a page takes its place
+        let under = pages.map(\.key)
+        start(under.firstIndex(of: key).map { Array(under[...$0]) } ?? under + [key], at: nil, pressed: true)
     }
 
     /// Reads what is not open yet of `path` and goes there: with the answers, or after `pushSeconds` without them.
@@ -262,13 +397,13 @@ final class ProgressStore: ObservableObject {
         guard let o = opening else { return }
         opening = nil
         set(o.path.compactMap { now($0) ?? o.new[$0] }, animated: o.pressed)
-        if !o.pressed { go(to: o.at, on: path.last, animated: false) }
+        if !o.pressed, card == nil { go(to: o.at, on: path.last, animated: false) }
     }
 
     /// What a page is called before its answer: a day by its date, any other by the row that opens it.
     private func title(for key: String) -> String {
-        if Self.isDay(key), let day = ProgressDay(String(key.dropFirst(4))) { return day.words(today: model?.today) }
-        let screens = [path.last.flatMap { now($0)?.page?.blocks } ?? [], model?.blocks ?? []]
+        if let day = Self.day(key) { return day.words(today: model?.today) }
+        let screens = [open.last.flatMap { now($0)?.page?.blocks } ?? [], model?.blocks ?? []]
         for case .rows(let block) in screens.joined() {
             for row in block.rows {
                 switch row {
@@ -282,17 +417,27 @@ final class ProgressStore: ObservableObject {
     }
 
     private static func isDay(_ key: String) -> Bool { key.hasPrefix("day:") }
+    private static func day(_ key: String) -> ProgressDay? { isDay(key) ? ProgressDay(String(key.dropFirst(4))) : nil }
 
     /// The pages open are these: the last one as the card when it is one. The stack follows, unless it went first.
     private func set(_ next: [Opened], animated: Bool, tell: Bool = true) {
-        let was = path
-        for p in pages + [card].compactMap({ $0 }) where !next.contains(where: { $0.key == p.key }) { gone[p.key] = p }
+        let was = path, day = card?.key
+        for p in pages where !next.contains(where: { $0.key == p.key }) { gone[p.key] = p }
         if let last = next.last, last.page?.card ?? Self.isDay(last.key) {
             (pages, card) = (next.dropLast(), last)
         } else {
             (pages, card) = (next, nil)
         }
         if tell, path != was { stage?.pathChanged(animated: animated) }
+        if pages.isEmpty, let key = card?.key, key != day, let iso = Self.day(key) { kept.show(iso, in: model?.blocks ?? []) }
+        if (day == nil) != (card == nil) { hooks.raised(card != nil) }
+    }
+
+    /// The card goes: at its cross, by a drag, at the dimmed list, by VoiceOver's escape, or with the tab.
+    func closeCard() {
+        guard card != nil else { return }
+        opening = nil
+        set(pages, animated: true)
     }
 
     /// A page goes, wherever it stands; those over it with it, but for the card, which lies over whatever is there.
@@ -350,7 +495,7 @@ final class ProgressStore: ObservableObject {
         } else {
             change(key, fill)
             // the answer says whether it is a card
-            if path.last == key { set(pages + [card].compactMap { $0 }, animated: false) }
+            if open.last == key { set(pages + [card].compactMap { $0 }, animated: false) }
             stage?.modelChanged()
         }
     }
@@ -395,7 +540,7 @@ final class ProgressStore: ObservableObject {
     /// top.
     func retap() {
         opening = nil
-        if card != nil { set(pages, animated: true) } else if !pages.isEmpty { set([], animated: true) } else { go(to: nil, on: nil, animated: true) }
+        if card != nil { closeCard() } else if !pages.isEmpty { set([], animated: true) } else { go(to: nil, on: nil, animated: true) }
     }
 
     private func go(to at: String?, on page: String?, animated: Bool) {
@@ -413,13 +558,22 @@ final class ProgressStore: ObservableObject {
     /// The tab, the app or native Progress was left: a page that was on its way in does not come up behind the owner's back.
     func left() {
         opening = nil
+        // the page has let go of the picture with its tab
+        drawn()
         stage?.endEditing()
     }
 
     /// A visit to one of the page's own sheets began (the page is on screen: no field keeps the keys) or ended.
     func visit(_ on: Bool) {
         visiting = on
-        guard on else { return }
+        out[Self.screen] = nil
+        guard on else {
+            if comparing { kept.picks = nil }
+            comparing = false
+            // what the sheet has changed is in the next model; what is open is read whether or not one comes
+            if up { open.forEach(read) }
+            return
+        }
         opening = nil
         stage?.endEditing()
     }
@@ -462,6 +616,7 @@ final class ProgressStore: ObservableObject {
         return [
             "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "main": screen(model?.blocks ?? [], kept), "pages": pages.map(page),
             "card": card.map(page) ?? NSNull(), "opening": opening.map { $0.path.map(Self.word) } ?? NSNull(), "reads": reads.count, "visiting": visiting,
+            "out": out.keys.map(Self.word).sorted(), "drawing": drawing?.what.rawValue ?? NSNull(),
             "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)),
         ]
     }
@@ -469,14 +624,14 @@ final class ProgressStore: ObservableObject {
 
 extension ProgressStore: TabPages {
     var look: (any NativeTabModel)? { model }
-    /// The pages pushed, and the card over them: a screen of the stack like any other until it has a view of its own.
-    var path: [String] { pages.map(\.key) + [card].compactMap { $0?.key } }
+    /// The pages pushed: the card is no screen of the stack, it lies over whatever is on top (`ProgressDeck`).
+    var path: [String] { pages.map(\.key) }
 
     func stackIs(_ now: [String]) {
         guard now != path else { return }
         opening = nil
         note("back to \(Self.word(now))")
-        set((pages + [card].compactMap { $0 }).filter { now.contains($0.key) }, animated: false, tell: false)
+        set(pages.filter { now.contains($0.key) }, animated: false, tell: false)
     }
 
     func landed() { gone = [:] }
@@ -488,5 +643,7 @@ private extension PageLink.Outcome {
         if case .answered(.refused("stale")) = self { return true }
         return false
     }
+    var isRefusal: Bool { if case .answered(.refused) = self { return true } else { return false } }
+    var isDone: Bool { if case .answered(.done) = self { return true } else { return false } }
 }
 #endif

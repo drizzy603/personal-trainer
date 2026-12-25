@@ -26,7 +26,7 @@ final class ProgressHost: NativeTabHost {
     /// Whether the app is in use (a death while it is not says nothing about this screen).
     private let isActive: () -> Bool
     private var away = false
-    private var nav: ProgressNavigationController?
+    private var deck: ProgressDeck?
     private weak var root: UIViewController?
     /// The page build the marker on disk names; nil while there is none.
     private var marked: String?
@@ -47,6 +47,17 @@ final class ProgressHost: NativeTabHost {
     func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) {
         store.hooks.ask = ask
         store.hooks.toast = toast
+        store.hooks.raised = { [weak self] on in
+            guard #available(iOS 26.0, *), let self, let root = self.root as? RootTabController else { return }
+            self.deck?.raised(on)
+            root.setCard(on, for: Self.screen)
+        }
+        store.hooks.share = { [weak self] png, name in self?.deck?.share(png, as: name) }
+        store.hooks.tab = { [weak self] id in
+            guard #available(iOS 26.0, *), let root = self?.root as? RootTabController else { return }
+            root.select(id, source: .tap)
+            root.beginRest(whole: true)
+        }
     }
 
     func update(_ m: ProgressModel) -> Bool {
@@ -59,9 +70,10 @@ final class ProgressHost: NativeTabHost {
     func present(in root: RootTabController) -> Bool {
         guard store.model != nil else { return false }
         self.root = root
-        let stack = nav ?? ProgressNavigationController(store: store, room: root.look.room, paper: root.look.paper)
-        nav = stack
+        let stack = deck ?? ProgressDeck(store: store, room: root.look.room, paper: root.look.paper)
+        deck = stack
         root.install(stack, for: Self.screen)
+        root.setCard(store.card != nil, for: Self.screen)
         root.setMode(.native, for: Self.screen)
         settle()
         return native
@@ -89,7 +101,11 @@ final class ProgressHost: NativeTabHost {
 
     func shown(_ on: Bool) {
         settle()
-        if !on { tell("left") { store.left() } }
+        if !on {
+            tell("left") { store.left() }
+            // as the page's own day sheet, which does not outlive its tab
+            store.closeCard()
+        }
         refreshMarker()
     }
 
@@ -114,7 +130,7 @@ final class ProgressHost: NativeTabHost {
         refreshMarker()
         store.tearDown()
         store.hooks = ProgressStore.Hooks()
-        nav = nil
+        deck = nil
     }
 
     /// The native Progress is what the owner sees and touches: never in a visit, where the page is.
@@ -142,7 +158,7 @@ final class ProgressHost: NativeTabHost {
 
     /// For the state report (the store's own rule: never a word of the owner's).
     func describe() -> [String: Any] {
-        ["made": nav != nil, "onScreen": onScreen, "marker": marked ?? NSNull(), "told": told, "store": store.describe()]
+        ["made": deck != nil, "onScreen": onScreen, "marker": marked ?? NSNull(), "told": told, "store": store.describe()]
     }
 }
 #endif

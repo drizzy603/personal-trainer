@@ -98,6 +98,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var mode: NativeMode = .web
         /// The shell's question is open over it: the list has given up its keys and VoiceOver leaves it.
         var quiet = false
+        /// The tab's own card lies over its list (Progress' day): the bar is down as under a sheet of the page's.
+        var card = false
     }
 
     /// What is on screen, worked out from the state and from nothing else. Every question of the kind "is the page
@@ -109,6 +111,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var native: Set<String>
         var sheets: Bool
         var fellBack: Bool
+        /// The native tabs with a card of their own up.
+        var cards: Set<String> = []
 
         /// The Coach tab's own stack is on screen (its WAITING ground included).
         var coachUp: Bool { selected == "coach" && coach != .web }
@@ -118,8 +122,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var visit: Bool { nativeUp != nil && sheets }
         /// A native screen covers the page: the web view is hidden, and the page is told (`shell.covered`).
         var covers: Bool { coachUp || (nativeUp != nil && !visit) }
-        /// `Fixtures/shell/bar.json`: hidden after the fallback, and while a sheet is open on anything but the Coach stack.
-        var barHidden: Bool { fellBack || (sheets && !coachUp) }
+        /// `Fixtures/shell/bar.json`: hidden after the fallback, and while a sheet is open on anything but the Coach stack; and
+        /// under a native tab's own card.
+        var barHidden: Bool { fellBack || (sheets && !coachUp) || nativeUp.map(cards.contains) == true }
         /// The change to `after` puts what a sheet of the page's covered back under the finger: the bar, or a native list.
         func uncovers(_ after: Rules) -> Bool { (visit && !after.visit) || (barHidden && !after.barHidden) }
     }
@@ -473,7 +478,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     var rules: Rules {
         Rules(selected: selected, coach: coachMode, native: Set(native.filter { $0.value.mode == .native }.keys), sheets: sheetsOpen,
-              fellBack: fellBack != nil)
+              fellBack: fellBack != nil, cards: Set(native.filter(\.value.card).keys))
     }
 
     /// Whether a native screen covers the page now (`shell.covered`).
@@ -517,6 +522,20 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         applyShown()
     }
 
+    /// The card of the native tab `id` came up over its list, or went. The list keeps its room for the bar, and for a
+    /// moment nothing takes a touch (`beginRest`): the second of two quick taps on a day would press the dimmed list, on the
+    /// card's cross what comes back under it.
+    func setCard(_ on: Bool, for id: String) {
+        guard let tab = native[id], on != tab.card else { return }
+        native[id]?.card = on
+        guard rules.nativeUp == id else { return }
+        applyShown()
+        let barBefore = barRev
+        changeBar(animated: true)
+        reportBar(since: barBefore)
+        if !rules.visit { beginRest() }
+    }
+
     /// The native stack over the page that is on screen.
     private var contentUp: UIViewController? { rules.nativeUp.flatMap { native[$0]?.slot.content } }
 
@@ -524,7 +543,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private var nativeView: UIView? {
         if rules.coachUp { return coachSlot.nav.topViewController?.view }
         let c = contentUp
-        return (c as? UINavigationController)?.topViewController?.view ?? c?.view
+        return (c as? any NativeTabFront)?.front ?? (c as? UINavigationController)?.topViewController?.view ?? c?.view
     }
 
     /// From `before` to `after` in the run or change of `seq`: the native tab leaves the screen, so the page still has to
@@ -901,13 +920,15 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// under the finger: the bar, and where a native screen covers the page the whole of it. For `rest` seconds they take no
     /// touch. The second of two quick taps on the sheet's own button pressed them up to build 65 ("Begin workout" tapped
     /// twice opened Progress over the workout). A touch that begins in the rest is lost
-    /// as a whole; what the page draws it guards itself; the page's next sheet ends the rest.
-    func beginRest() {
+    /// as a whole; what the page draws it guards itself; the page's next sheet ends the rest. A native tab's own card asks for
+    /// one as it comes and as it goes (`setCard`).
+    /// `whole`: a button of a native tab's has brought another tab under the finger, so nothing on the screen takes one.
+    func beginRest(whole: Bool = false) {
         endRest()
         guard rest > 0 else { return }
         restView.takes = { [weak self] p in
             guard let self else { return false }
-            if self.rules.covers { return true }
+            if whole || self.rules.covers { return true }
             return !self.isTabBarHidden && self.tabBar.convert(self.tabBar.bounds, to: self.restView).contains(p)
         }
         restView.frame = view.bounds

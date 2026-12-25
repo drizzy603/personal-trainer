@@ -817,7 +817,8 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   quick taps on the sheet's own button
   pressed them ("Begin workout" tapped twice opened Progress over the workout). `RestView` lies over the root's view for
   that time and takes the touches; the page guards what it draws itself (its `TAP_REST`), ShellOverlay an answered
-  question's (`linger`). The page's next sheet ends it at once.
+  question's (`linger`). The page's next sheet ends it at once. A native tab's own card asks for one too, and a button of
+  Progress' that leads to another tab for one over the whole screen.
 - *The crash marker* stands only while the list covers the page and the app is in use: a visit is the page's, and a kill
   in the background says nothing about this screen. A model's decode and apply are inside `model.settings.marker`.
   The list draws for the first time inside the change that shows it (a tap on the tab, or the tab turning NATIVE while it
@@ -865,6 +866,7 @@ and its neighbours draw them, and no figure is worked out here.
 | `Progress/ProgressHost.swift` | One per binding, as SettingsHost: the store, the stack and `presenting.progress.marker` |
 | `Progress/ProgressStore.swift` | The page's newest model, the pages open over it and what only the glass knows of each screen (`ProgressKept`, one a screen: the month, a switch's side, a range, the folds, the picks); a new model or a new document changes none of that but what it no longer has. A lift's name, a title and a typed goal are the owner's words: the log, the events and `describe()` name a key by its kind, what stands before its first colon (`word`) |
 | `Progress/ProgressScreen.swift` | The stack and one screen of it |
+| `Progress/ProgressDeck.swift` | What stands in the tab's slot: the stack, and over it, in the tree only while a day is open, the layer with the dimmed list, the day's card and a log's question; and the iPhone's share sheet |
 
 - *A page behind the screen* is read when it is pressed (`progress.read`, over the link) and comes up with its answer;
   with none after 0.15 s (`pushSeconds`) it comes up with its row's title (a day with its date) and fills in. One that is
@@ -876,11 +878,25 @@ and its neighbours draw them, and no figure is worked out here.
   page answers no read while Progress is its own, so nothing is asked then (`native(_:)`).
 - *A place* (`route`: pages, a block) is followed once per document and number, once Progress is native, without sliding,
   as far as there are pages. A day alone while the card is up is the card's next day (its log was moved).
+- *The day's card* lies over the stack in the slot, never a UIKit sheet: an editor of the page's has to come up over it,
+  and the web view it comes in lies over the slot's content in a visit. It is no screen of the stack (`path`). As tall as
+  its day and at most 88 % of the screen, then it scrolls; from a long day to a short one it keeps its height, so ‹ and ›
+  stay under the finger, and the month behind goes along. ✕, a tap on the dimmed list, a drag down on its head,
+  VoiceOver's escape, the tab tapped again and leaving the tab close it. While it is up the bar is down
+  (`RootTabController.setCard`, a rule beside the page's `sheets`), and a rest begins as it comes and as it goes.
+- *What a press sends* (`progress.act`, `.open`, `.share`, a tab): the same act once until it is settled, by the next model
+  after its answer or 1.5 s without one; one of the page's screens at a time, and nothing else is pressed until it is up;
+  a refusal is silent, since the page has said why (but `stale` of a screen: "Could not open it"), a lost answer is
+  "That didn't go through". A goal typed stands in its row until the page's word, a model or, when nothing changed, the
+  answer alone. When a visit ends every page open is read again.
+- *A picture*: asked for, waited for in the models (`picture`, 15 s at most, and not past the tab), read once, written as
+  a file under the page's name for as long as the share sheet is up. `Info.plist`'s NSPhotoLibraryAddUsageDescription is
+  for that sheet's Save Image.
 - *The tab tapped again*: the card closes, else back to the main screen, else to its top.
 - A *new document* leaves the pages open on the glass until its first model reads them again.
 
 Tests: `ProgressStoreTests` (each rule, with a stand-in page and no view), `ProgressStackTests` (the screens in a window:
-titles, the way back, where a scroll to a block ends) and `ShellBridgeProgressTests` (the piece, its own ways out beside
+titles, the way back, where a scroll to a block ends, the card's size) and `ShellBridgeProgressTests` (the piece, its own ways out beside
 native Settings, the marker, a reload, the teardown, a page read over the link, through the bridge; it and
 ShellBridgeSettingsTests stand on `TabBridgeCase`). A key in the link's records and the probe's log is cut to its kind
 (`PageLink.key`).

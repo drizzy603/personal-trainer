@@ -2106,6 +2106,49 @@ final class RootTabControllerTests: XCTestCase {
         }
     }
 
+    /// A native tab's own card (Progress' day) takes the bar down as a sheet of the page's does: the list keeps its room, the
+    /// page is told the numbers and nothing else, a visit begins and ends over it with the bar down throughout, and what
+    /// comes up or comes back rests. The card of a tab that is not on screen is nothing until it is.
+    func test15ATabsOwnCardTakesTheBarDownAndRestsAsItComesAndGoes() async throws {
+        let r = rig(settings: .native, rest: nil)
+        r.root.rest = 0.6
+        r.tap("settings")
+        r.root.view.layoutIfNeeded()
+        let middle = CGPoint(x: 195, y: 400), room = r.settings.view.safeAreaInsets.bottom
+        func rests() -> Bool { r.root.view.hitTest(middle, with: nil) is RestView }
+        r.clear()
+        XCTAssertFalse(rests())
+        r.root.setCard(true, for: "settings")
+        XCTAssertTrue(r.root.isTabBarHidden)
+        XCTAssertEqual(r.root.barTaken, 0)
+        XCTAssertTrue(r.root.covers, "the list and its card still cover the page")
+        XCTAssertFalse(r.root.visit)
+        XCTAssertEqual(r.settings.view.safeAreaInsets.bottom, room, accuracy: 0.5, "the list stands still")
+        XCTAssertTrue(rests(), "the second of two quick taps on a day")
+        XCTAssertEqual(r.bars.map(\.h), [0])
+        let over = try await until { !rests() }
+        XCTAssertTrue(over)
+        r.root.setSheets(open: true)
+        XCTAssertTrue(r.root.visit)
+        XCTAssertFalse(rests())
+        r.root.setSheets(open: false)
+        XCTAssertTrue(r.root.isTabBarHidden, "back at the card")
+        XCTAssertTrue(rests())
+        let again = try await until { !rests() }
+        XCTAssertTrue(again)
+        r.root.setCard(false, for: "settings")
+        XCTAssertFalse(r.root.isTabBarHidden)
+        XCTAssertTrue(rests(), "the second of two quick taps on the cross")
+        XCTAssertEqual(r.bars.last?.h, 83)
+        r.root.setCard(true, for: "settings")
+        r.tap("log")
+        XCTAssertFalse(r.root.isTabBarHidden, "the card is its tab's")
+        r.root.setCard(false, for: "settings")
+        r.root.setCard(true, for: "settings")
+        XCTAssertFalse(r.root.isTabBarHidden)
+        checkInWindow(r, "after the cards")
+    }
+
     /// The glass reads a scroll view in the room's ground under the native list (TabBarGroundTests says why).
     func test15TheListStandsOnTheRoomsGround() throws {
         let r = rig(settings: .native, look: Self.lime)
