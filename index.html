@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-29"/>
+<meta name="build" content="20261225-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -28057,9 +28057,10 @@ function _fpUnderSync(){
 // does not, the web tab is due, whoever took the native one away (_fpHollow: the stand-in is there with nothing over it).
 function _fpBare(s){ return !!(_FP_OVER[s] && _FP_OVER[s].bare && _fpUp(s) && _fpTabWanted(s)); }
 function _fpHollow(){ var p=document.querySelector('#screen>.kt-fp-ph'), s=p && p.getAttribute('data-fp-screen'); return !!(s && _FP_OVER[s] && !_fpBare(s)); }
-// An answer the shell takes as "the page has drawn it". It then gives the web view its plain ground back, Heavyweight's paper in
-// every room; a page that was whole again in the document only, not yet on the glass, left the screen all paper for three
-// frames: in Lime a white flash on every way from a native tab to a web one. So an answer to what made the page whole
+// An answer the shell takes as "the page has drawn it". It then gives the web view its plain ground back (the room's own from
+// build 66, Heavyweight's paper in every room before); a page that was whole again in the document only, not yet on the glass,
+// left the screen all ground for three frames: in Lime a flash on every way from a native tab to a web one (a white one up to
+// build 65). So an answer to what made the page whole
 // (`was`: see-through before it) goes with the page's third frame, .15 s later at most (a page nobody sees draws none).
 function _fpIsUnder(){ return document.documentElement.classList.contains('fp-under'); }
 function _fpDrawn(was, a){
