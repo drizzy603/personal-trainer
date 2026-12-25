@@ -312,7 +312,8 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   `html.fp-under` is sampled just before every painted frame of every case and must be on exactly while Settings is the
   tab and native Settings is up.
 - **Spec 142**, what build 66's native Progress says and does (`_progressModel`, `_prgPage`, `progress.act`). Every line of
-  the states in `lib/progress-states.js` against a table typed out by hand; every page a tap leads to is there;
+  the states in `lib/progress-states.js` (`states()`, whose models are FPCore's fixtures too, and the odd logs of `rare()`)
+  against a table typed out by hand; "4 weeks" for a lift's last two workouts at every distance from each other and from today; every page a tap leads to is there;
   `lib/progress-parity.js` reads each figure from both Progress tabs, and what may differ is on its list. Each act (a
   delete, a move, the week, a goal, the backup) runs on one page and the web's own way on another with the same log: what
   is stored must be the same, and Undo gives it back to the byte, but for the order of the loads in `kt_weights` and
