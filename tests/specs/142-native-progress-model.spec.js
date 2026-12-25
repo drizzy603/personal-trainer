@@ -126,6 +126,8 @@ const SCREENS = {
   },
   empty: { pill: 'Week 9 of 12', order: ['empty', 'more'], empty: [EMPTY_TEXT + 'Go to Log > tab:log'], more: ['More | -', goalsRow('None yet')] },
   'empty-no-programme': { pill: null, order: ['empty', 'more'], empty: [EMPTY_TEXT + 'Build a plan > open:start'], more: ['More | -', 'weight | Body weight | - | 179.4 lb | scalemass > page:weight', goalsRow('1 set')] },
+  // logs, but none with a day: the screen says that, and not that a first one would start it
+  unreadable: { pill: 'Week 9 of 12', order: ['empty', 'more'], empty: ['Nothing to show yet | None of the logs here has a day and a lift this page can read. | Go to Log > tab:log'], more: ['More | -', goalsRow('None yet')] },
   'one-workout': {
     pill: null, order: ['month', 'tiles', 'strength', 'weeks', 'more'],
     month: [month('2026-12', 'December', 31, { 18: 1 }, '1 active day', '1,800 lb lifted | - | -')],
@@ -251,7 +253,7 @@ const PAGES = {
     'day:2026-12-16': { title: 'Wednesday, December 16', ends: ['day:2026-12-15', undefined], ['session:' + id('2026-12-16', 18) + ':2026-12-16']: ['1 | Pull | 2 lifts, 2,430 lb, Apple Watch | -',
       'Barbell Row | Record | Best of 2 sets, effort 8 | 155 lb × 6 | 155 lb × 6 / 155 lb × 6 | -', 'Pull Up | Record | 1 set, effort 8 | +10 lb × 3 | - | -'].concat(taps('session', 'workout', '2026-12-16', id('2026-12-16', 18))) },
     'day:2026-12-11': { title: 'Friday, December 11', ends: ['day:2026-12-09', 'day:2026-12-12'], ['session:' + id('2026-12-11', 18) + ':2026-12-11']: ['1 | Legs | 2 lifts, 2,400 lb | Knees fine.',
-      'Back Squat | - | Best of 2 sets, first time, effort 8 | 200 lb × 6 | 200 lb × 6 / 200 lb × 6 | -', 'Plank | - | 1 set, first time, effort 8 | 60 | - | -'].concat(taps('session', 'workout', '2026-12-11', id('2026-12-11', 18))) },
+      'Back Squat | - | Best of 2 sets, first time, effort 8 | 200 lb × 6 | 200 lb × 6 / 200 lb × 6 | -', 'Plank | - | 1 set, first time, effort 8 | 60 reps | - | -'].concat(taps('session', 'workout', '2026-12-11', id('2026-12-11', 18))) },
     'day:2026-12-12': { title: 'Saturday, December 12', ends: ['day:2026-12-11', 'day:2026-12-13'], ['run:' + id('2026-12-12', 7) + ':2026-12-12']: ['2 | Long run | Apple Health | -',
       '10 km = distance', '55:00 = time', '5:30 per km = pace', '148 = heart rate'].concat(taps('run', 'run', '2026-12-12', id('2026-12-12', 7))) },
     'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', 'day:2026-12-16'], ['run:' + id('2026-12-15', 7) + ':2026-12-15']: ['2 | Easy run | - | Wind from the sea.', '5 km = distance', '26:00 = time', '5:12 per km = pace'].concat(taps('run', 'run', '2026-12-15', id('2026-12-15', 7))) },
@@ -322,13 +324,13 @@ const PAGES = {
     totals: { title: 'Totals and averages', all: ['Since your first log | October 2', 'all.activities | Activities | - | 1'], each: ['Each activity | -', 'each.Yoga | Yoga | 45 min | 1 time'] } },
   'before-start': { week: { title: 'Programme week', week: ['Week 1 | of 12 | It starts Monday, December 21.', 'down', 'up'] } },
   'last-week': { week: { title: 'Programme week', week: ['Week 12 | of 12 | ' + MOVES, 'down > act:week value:11 spoken:One week back', 'up'] } },
-  sunday: { recap: { title: 'Your week', hero: ['8 | training days without a miss | - | -'], body: ['8 training days without a miss. This is the kind of consistency that compounds.'],
+  sunday: { recap: { title: 'Your week', hero: ['8 | training days without a miss | - | -'],
       'recap.week': ['week.workouts | Workouts | - | 4', 'week.lifted | Lifted | - | 10,110 lb', 'week.runs | Runs | 11 km | 2', 'week.weight | Body weight | - | Down 0.4 lb > page:weight'],
       'recap.records': ['4 records | -', 'week.record.0 | Back Squat | Friday, December 18 | 210 lb × 6 > page:day:2026-12-18', 'week.record.1 | Barbell Row | Wednesday, December 16 | 155 lb × 6 > page:day:2026-12-16', 'week.record.2 | Pull Up | Wednesday, December 16 | +10 lb × 3 > page:day:2026-12-16',
         'week.record.3 | Bench Press (Top Set) | Monday, December 14 | 170 lb × 6 > page:day:2026-12-14'] },
     totals: { title: 'Totals and averages', only: 'retro', retro: ['Four weeks ago, November 23, Push: Bench Press at 160 lb. Four weeks of showing up since.'] } },
   'old-shapes': {
-    'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', undefined], 'session:5:2026-12-15': ['1 | Push | 2 lifts, 1,800 lb | -', 'Bench Press | - | Best of 2 sets, first time | 150 lb × 6 | 150 lb × 6, effort 8 / 150 lb × 6, effort 9 | -', 'RKC Plank | - | 1 set, first time | 45 | - | -'].concat(taps('session', 'workout', '2026-12-15', 5)) },
+    'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', undefined], 'session:5:2026-12-15': ['1 | Push | 2 lifts, 1,800 lb | -', 'Bench Press | - | Best of 2 sets, first time | 150 lb × 6 | 150 lb × 6, effort 8 / 150 lb × 6, effort 9 | -', 'RKC Plank | - | 1 set, first time | 45 reps | - | -'].concat(taps('session', 'workout', '2026-12-15', 5)) },
     // logged with no id: the page gave it one at boot, its day's noon
     'day:2026-12-14': { title: 'Monday, December 14', ends: ['day:2026-12-13', 'day:2026-12-15'], ['session:' + NOON + ':2026-12-14']: ['1 | Pull | 2 lifts, 1,200 lb | -', '__proto__ | - | 1 set, first time | 100 lb × 6 | - | -', 'constructor | - | Best of 2 sets, first time | 50 lb × 6 | 50 lb × 6 / 50 lb × 6 | -'].concat(taps('session', 'workout', '2026-12-14', NOON)) },
     'day:2026-12-10': { title: 'Thursday, December 10', ends: [undefined, 'day:2026-12-11'], 'run:12:2026-12-10': ['2 | Run | - | -', '3 km = distance', 'quick = time'].concat(taps('run', 'run', '2026-12-10', 12)) },
@@ -355,6 +357,20 @@ const NOWHERE = {
       const none = await page.evaluate((keys) => keys.filter((k) => _prgPage(k)), NOWHERE[name] || []); if (none.length) bad.push('there is a page behind ' + J(none));
       assert(!bad.length, bad.join('\n    '));
     });
+  });
+});
+
+// Sunday's opening sentence, by what it can be about: the line under it says something the number above does not, or is not there.
+serial('the recap says no thing twice: a line under the number only where it adds to it', async () => {
+  await using('sunday', async (app, page) => {
+    const r = await page.evaluate(() => {
+      const o = {}, say = (k) => { const p = _prgPage('recap').blocks; o[k] = [p[0].num + ' ' + p[0].unit + (p[0].words ? ' / ' + p[0].words : ''), p[1].kind === 'note' ? p[1].text : '']; };
+      _progressHeroVariants().forEach((v) => { localStorage.setItem('kt_progress_hero', JSON.stringify({ date: todayISO(), pick: v.key })); say(v.key); });
+      localStorage.setItem('kt_progress_hero', JSON.stringify({ date: todayISO(), pick: 'streak' })); lsSet('kt_sessions', getSessions().filter((s) => s.date !== todayISO())); say('due tomorrow');
+      return o;
+    });
+    assert(J(r) === J({ streak: ['8 training days without a miss', ''], weekTally: ['6 workouts and runs / This week so far', ''], block: ['Week 9 of 12', '75% through the programme. Back half. Push.'],
+      bw: ['179 lb / Down 3 lb since your first weigh-in', ''], total: ['13 workouts logged', ''], prs: ['4 lifts with a record', ''], 'due tomorrow': ['8 training days without a miss', 'Nothing is due today. Stack tomorrow and you\'re at 9.'] }), J(r));
   });
 });
 

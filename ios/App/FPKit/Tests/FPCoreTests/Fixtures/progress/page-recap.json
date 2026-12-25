@@ -10,11 +10,6 @@
     "unit": "training days without a miss"
    },
    {
-    "kind": "note",
-    "id": "body",
-    "text": "8 training days without a miss. This is the kind of consistency that compounds."
-   },
-   {
     "kind": "rows",
     "id": "recap.week",
     "rows": [

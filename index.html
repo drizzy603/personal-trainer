@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-23"/>
+<meta name="build" content="20261224-24"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24104,8 +24104,8 @@ function _prgAnd(list){ return list.length<2 ? list.join('') : list.slice(0,-1).
 function _prgKm(km){ return Math.round(dDisp(km)*10)/10; }          // a sum of runs; one run is told as it was typed (fmtD)
 function _prgPace(sec){ return fmtPace(sec,{bare:true})+' per '+_uD(); }
 function _prgPaceNum(sec){ return Math.round(_uD()==='mi' ? sec*KM_PER_MI : sec); }
-// A set in words: '185 lb × 5', '+25 lb × 5' on a pull-up, '9 reps' with no load. A plank's number is no count of reps.
-function _prgSet(name, w, r){ return w>0 ? _prLoadTxt(name, w)+(r>0 ? ' \u00d7 '+r : '') : _timedLift(name) ? String(r) : _prgMany(r, 'rep'); }
+// A set in words: '185 lb × 5', '+25 lb × 5' on a pull-up, '9 reps' with no load.
+function _prgSet(name, w, r){ return w>0 ? _prLoadTxt(name, w)+(r>0 ? ' \u00d7 '+r : '') : _prgMany(r, 'rep'); }
 function _prgUp(d, tenths){ return d>0 || d<0 ? (d>0 ? 'Up ' : 'Down ')+_prgNum(Math.abs(d), tenths)+' '+_uW() : 'No change'; }
 function _prgToDay(d){ d=_prgIso(d); return d ? {page:'day:'+d} : undefined; }
 function _prgRow(id, title, value, o){ o=o||{}; o.id=id; o.title=title; o.value=value; return o; }
@@ -24289,10 +24289,11 @@ function _prgPill(){
 }
 function _progressModel(rev){
   var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', any=Object.keys(_PRG_KINDS).some(function(k){ return _prgList(k).length; }), i;
-  var blocks=_prgBlocks(any
-    ? [['month',_prgMonth], ['recap',_prgWrap], ['tiles',_prgTiles], ['strength',_prgStrength], ['weeks',_prgWeeks], ['running',_prgRunning], ['more',function(){ return _prgMore(true); }], ['backup',_prgBackup]]
-    : [['empty',function(){ return {kind:'empty', id:'empty', title:'Nothing here yet', text:'Your first workout, run or activity starts this page.',
-        button:hasCustomRoutine() ? {title:'Go to Log', tap:{tab:'log'}} : {title:'Build a plan', tap:{open:'start'}}}; }], ['more',function(){ return _prgMore(false); }]]);
+  var blocks=any ? _prgBlocks([['month',_prgMonth], ['recap',_prgWrap], ['tiles',_prgTiles], ['strength',_prgStrength], ['weeks',_prgWeeks], ['running',_prgRunning], ['more',function(){ return _prgMore(true); }], ['backup',_prgBackup]]) : [];
+  // never a title over nothing: nothing logged, or only logs of which no block can show anything
+  if(!blocks.some(function(b){ return /^(month|strength|weeks|running)$/.test(b.id); })) blocks=_prgBlocks([['empty',function(){
+    return {kind:'empty', id:'empty', title:any ? 'Nothing to show yet' : 'Nothing here yet', text:any ? 'None of the logs here has a day and a lift this page can read.' : 'Your first workout, run or activity starts this page.',
+      button:hasCustomRoutine() ? {title:'Go to Log', tap:{tab:'log'}} : {title:'Build a plan', tap:{open:'start'}}}; }], ['more',function(){ return _prgMore(false); }]]);
   var m={v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room),
     today:todayISO(), logs:_histVersion, title:'Progress', pill:_setTry(_prgPill), blocks:blocks};
   if(_prgRoute){
@@ -24304,8 +24305,8 @@ function _progressModel(rev){
   return m;
 }
 // Everything the model reads, in one text: while it stands no model is built (_fpPushModel). The owner's data by their
-// counter, and the values written past lsSet (units, room, text size, the week's Monday) as they are.
-function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme].concat(RAW_STRING_KEYS.map(_setGet), _setTry(_backupLine,'')).join('|'); }
+// counter, and the values written past lsSet (units, room, text size, the week's Monday, the last iCloud copy) as they are.
+function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme, _setGet('kt_icloud_backup')].concat(RAW_STRING_KEYS.map(_setGet), _setTry(_backupLine,'')).join('|'); }
 // ── Its pages, each built as it is asked for (progress.read) ──
 function _prgLoadDiff(d){ d=Math.round(d*100)/100; return d ? Math.abs(d)+' '+_uW()+(d>0 ? ' more' : ' less') : ''; }   // of two loads as shown
 // The stretches a curve is looked at in, each with what changed in it. o: say(a,b) names a change; four {from, words} is
@@ -24506,12 +24507,13 @@ function _prgPageTotals(){
   var back=_retroFact(S); if(back) blocks.push({kind:'note', id:'retro', text:'Four weeks ago, '+[_prgDate(back.s.date), back.day].filter(Boolean).join(', ')+': '+_retroWords(back, back.name)});
   return {title:'Totals and averages', blocks:blocks};
 }
-// Today's opening sentence as the web's Progress has it, in this tab's words: [the giant number, its words, a line more].
+// Today's opening sentence as the web's Progress has it, in this tab's words: [the giant number, its words, a line more,
+// and a note]. The web's own line under it only where it adds to the number: no praise, and not the number again.
 function _prgHero(v, w){
-  var n=parseInt(v.line1,10), b=getBodyWeights();
-  if(v.key==='streak') return [v.line1, _prgStreakWords(_streakFact())];
+  var n=parseInt(v.line1,10), b=getBodyWeights(), f=_streakFact();
+  if(v.key==='streak') return [v.line1, _prgStreakWords(f), undefined, f.logged && f.n>=7 ? '' : v.body];
   if(v.key==='weekTally') return [v.line1, w.runs ? (w.workouts ? (n===1 ? 'workout or run' : 'workouts and runs') : n===1 ? 'run' : 'runs') : n===1 ? 'workout' : 'workouts', 'This week so far'];
-  if(v.key==='block') return [v.line1, v.line2.replace(/\.$/,'')];
+  if(v.key==='block') return [v.line1, v.line2.replace(/\.$/,''), undefined, v.body];
   if(v.key==='bw') return [String(wDispBW(b[0].weight)), _uW(), _prgUp(wDispBW(b[0].weight)-wDispBW(b[b.length-1].weight), 1)+' since your first weigh-in'];
   if(v.key==='total') return [v.line1, 'workouts logged'];
   if(v.key==='prs') return [v.line1, n===1 ? 'lift with a record' : 'lifts with a record'];
@@ -24519,7 +24521,8 @@ function _prgHero(v, w){
 }
 function _prgPageRecap(){
   var w=new Date().getDay()===0 ? _weekSoFar() : null; if(!w) return null;
-  var V=_progressHeroVariants(), v=_heroPicked(V)||V[0], h=_prgHero(v, w), blocks=h ? [{kind:'big', id:'hero', num:h[0], unit:h[1], words:h[2]}, {kind:'note', id:'body', text:v.body}] : [], vol=Math.round(wDisp(w.vol));
+  var V=_progressHeroVariants(), v=_heroPicked(V)||V[0], h=_prgHero(v, w), blocks=h ? [{kind:'big', id:'hero', num:h[0], unit:h[1], words:h[2]}] : [], vol=Math.round(wDisp(w.vol));
+  if(h && h[3]) blocks.push({kind:'note', id:'body', text:h[3]});
   blocks.push({kind:'rows', id:'recap.week', rows:[w.workouts && _prgRow('week.workouts','Workouts',String(w.workouts)), vol>0 && _prgRow('week.lifted','Lifted',_prgNum(vol)+' '+_uW()), w.runs && _prgRow('week.runs','Runs',String(w.runs),{sub:w.dist>0 ? _prgNum(w.dist,1)+' '+_uD() : undefined}),
     w.sports && _prgRow('week.activities','Activities',String(w.sports)), w.bw && _prgRow('week.weight','Body weight',_prgUp(w.bw,1),{tap:{page:'weight'}})].filter(Boolean)});
   if(w.records.length) blocks.push({kind:'rows', id:'recap.records', head:_prgMany(w.records.length,'record'), rows:w.records.map(function(e, i){ return _prgRow('week.record.'+i, e.name, _prgSet(e.name, e.w, e.r), {sub:_prgDate(e.date, true)||undefined, tap:_prgToDay(e.date)}); })});
@@ -30314,7 +30317,7 @@ function _backupToICloud(payload, dow){
       if(r && r.saved){
         localStorage.setItem('kt_icloud_backup', todayISO());
         _backupSays('A copy is in iCloud Drive now.');   // the reminder on Progress went on saying there is none
-        _setSoon();
+        _setSoon(); _prgSoon();
         return TS.saveToICloud({name:'supero-backup-'+dow+'.json', content:payload});
       }
     }).catch(function(){});
@@ -30390,7 +30393,8 @@ var _linkDone=Promise.resolve();
 //   "settings/chat-sheet" (About › Native Coach chat open: how it stands, why it is off, the shell's counters; build
 //   61's About › Native Coach) | "settings/tabs-sheet" (build 61: About › Native tab bar open, its switch and the
 //   counters; nothing opens under a binary without the bar) | "settings/native-sheet" (build 65: About › Native
-//   Settings' web sheet) | "settings/<page>" (build 65: a page of native Settings, _setDevRoute)
+//   Settings' web sheet) | "settings/progress-sheet" (build 66: About › Native Progress' one) | "settings/<page>"
+//   (build 65: a page of native Settings, _setDevRoute)
 //   "coach" (home) | "coach/chat"
 //   "modal/programme" | "modal/build" | "modal/routines" | "modal/nextround"
 //   "overlay/how" | "overlay/privacy"
@@ -30430,6 +30434,7 @@ function _devNavOnce(route){
         if(head==='settings' && sub==='chat-sheet'){ openNativeChatSheet(); }
         if(head==='settings' && sub==='tabs-sheet'){ openNativeTabsSheet(); }
         if(head==='settings' && sub==='native-sheet'){ openNativeSettingsSheet(); }
+        if(head==='settings' && sub==='progress-sheet'){ openNativeProgressSheet(); }
         if(head==='progress' && sub==='compare'){ _cmpDevOpen(); }
         if(head==='progress' && sub==='calendar'){ var _cc=document.querySelector('.kt-cal-card'); if(_cc) _cc.scrollIntoView({block:'start'}); }
         if(head==='progress' && sub==='day'){ var _ad=_calActiveDays(); if(_ad.length){ _calNavToDate(_ad[_ad.length-1]); render(); openCalDay(_ad[_ad.length-1]); } }

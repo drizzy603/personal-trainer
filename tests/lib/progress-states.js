@@ -73,6 +73,8 @@ function states() {
     'kg-miles-lime': { now: FRI, seed: Object.assign({}, EVERYDAY, { kt_unit_w: 'kg', kt_unit_d: 'mi', kt_theme: 'dark' }) },
     empty: { now: FRI, seed: base(planned(9, '2026-12-14')) },
     'empty-no-programme': { now: FRI, seed: base(Object.assign({}, NONE, { kt_bw: J([weigh('2026-12-17', 179.4)]), kt_bw_goal: '175' })) },
+    // logs of which none can be placed on a day
+    unreadable: { now: FRI, seed: base(Object.assign(planned(9, '2026-12-14'), { kt_sessions: J([{ id: 2, date: 'yesterday', type: 'Legs', exercises: [] }]), kt_sports: J([{ id: 21, type: 'Tennis' }]) })) },
     'one-workout': { now: FRI, seed: base(Object.assign({}, NONE, { kt_sessions: J([lift('2026-12-18', 'Push', { 'Bench Press': two(150) })]) })) },
     'only-runs': { now: FRI, seed: base(Object.assign({}, NONE, { kt_runs: J(newest([run('2026-11-03', 5, '30:00'), run('2026-11-05', 3, '')])) })) },
     'only-activities': { now: FRI, seed: base(Object.assign({}, NONE, { kt_sports: J([play('2026-10-02', 'Yoga', 45)]) })) },

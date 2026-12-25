@@ -301,6 +301,45 @@ serial('a toast and a question on native Progress are the shell\'s, in a visit t
 });
 
 // ── The model, its route and its taps ──
+serial('odd logs still give a screen with something on it: what can be shown of them, else the empty one', async () => {
+  await withPage('tabs66', { seed: { kt_sessions: '[]', kt_runs: '[]', kt_sports: '[]' } }, async (app) => {
+    const r = await ev(app, async () => {
+      const day = addDays(todayISO(), -1), o = {};
+      for (const [what, k, l] of [['a workout with no sets', 'kt_sessions', [{ id: 5, date: day, type: 'Push', wk: 6, exercises: [] }]], ['a run with no day', 'kt_runs', [{ id: 6, date: 'soon', distance: 5 }]], ['an activity with no id', 'kt_sports', [{ date: day, type: 'Tennis' }]], ['a workout with neither', 'kt_sessions', [{ id: 7, date: 'soon', type: 'Push', exercises: [] }]]]) {
+        lsSet(k, l); switchTab('progress'); render(); await __w(60);
+        o[what] = __models().pop().blocks.map((b) => b.id); lsSet(k, []); switchTab('log'); await __w(30);
+      }
+      return o;
+    });
+    // the workout without sets and the activity stand on their day; the run has none, and is a longest run all the same
+    assert(J(r) === J({ 'a workout with no sets': ['month', 'tiles', 'more'], 'a run with no day': ['tiles', 'running', 'more'], 'an activity with no id': ['month', 'tiles', 'more'], 'a workout with neither': ['empty', 'more'] }), J(r));
+  });
+});
+
+serial('a copy that lands in iCloud Drive while Progress is up makes a new model by itself: what the backup reminder says is in it', async () => {
+  await withPage('tabs66', {}, async (app) => {
+    const r = await ev(app, async () => {
+      Capacitor.Plugins.TrovoShare = { saveToICloud: async () => ({ saved: true }) };
+      localStorage.removeItem('kt_icloud_backup'); lsSet('kt_last_export', 0); lsSet('kt_backup_snooze', 0);
+      switchTab('progress'); await __w(60);
+      const said = () => (__models().pop().blocks.filter((b) => b.id === 'backup')[0] || {}).foot || '', o = { before: said() }, n = __n();
+      _backupToICloud('{}', 'mon'); await __w(80);
+      return Object.assign(o, { after: said(), msgs: __msgs(n), day: localStorage.getItem('kt_icloud_backup') === todayISO() });
+    });
+    assert(/no copy in iCloud Drive/.test(r.before) && r.day && r.after === '' && J(r.msgs) === '["model"]', J(r));
+  });
+});
+
+serial('the route to About\'s Native Progress sheet opens it, and nothing under a binary without the piece', async () => {
+  for (const [shell, want] of [['tabs66', ['fpPrgOverlay']], ['tabs65', []]]) {
+    await withPage(shell, { seed: { kt_dev_nav: 'settings/progress-sheet' } }, async (app) => {
+      await settle(app, 250);
+      const r = await ev(app, () => [_fpSheetsNodes().map((e) => e.id), currentTab]);
+      assert(J(r) === J([want, 'settings']), shell + ': ' + J(r));
+    });
+  }
+});
+
 serial('the model is built only on its tab and only when something it reads has changed: a log, a restore, the unit, the room; bookkeeping moves nothing; the snapshot counts as its push', async () => {
   await withPage('tabs66', {}, async (app) => {
     const r = await ev(app, async () => {

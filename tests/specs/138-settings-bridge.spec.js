@@ -696,7 +696,8 @@ serial('the Error log\'s page: its lines go while it is open and leave with it, 
   try {
     const r = await ev(app, async () => {
       const out = {}, of = () => { const p = __page('errors'); return Object.keys(p).join(); }, lines = () => { const l = __fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'settings'), m = l[l.length - 1][1].json; return [/first of all/.test(m), /second of all/.test(m)]; };
-      localStorage.removeItem('kt_wch_log'); _trapErr('first of all'); await __w(60); out.shut = [of(), lines()];
+      // the start's own push to the watch writes its line up to a second late, more on a busy machine: this case writes every line itself
+      _wchLog = () => {}; localStorage.removeItem('kt_wch_log'); _trapErr('first of all'); await __w(60); out.shut = [of(), lines()];
       out.page = await __say('settings.page', { path: ['errors'] }); await __w(60); out.open = [of(), lines()];
       _trapErr('second of all'); await __w(60); out.more = lines();
       const n = __n(); out.act = await __say('settings.open', { id: 'errors.copy' }); await __w(120); out.visit = !!document.getElementById('errLogOverlay'); closeErrorLogSheet(); await __w(120);
