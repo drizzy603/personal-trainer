@@ -53,7 +53,7 @@ return o;
 KEY = 'other'
 NOTHING_JS = """
 ['kt_sessions', 'kt_runs', 'kt_sports', 'kt_bw', 'kt_prs', 'kt_weights', 'kt_routine', 'kt_week', 'kt_week_monday', 'kt_final_since',
- 'kt_bench_goal', 'kt_squat_goal', 'kt_5k_goal', 'kt_run_goal', 'kt_bw_goal', 'kt_bw_goal_set'].forEach(function (k) { localStorage.removeItem(k); });
+ 'kt_bench_goal', 'kt_squat_goal', 'kt_5k_goal', 'kt_run_goal', 'kt_bw_goal', 'kt_bw_goal_set', 'kt_milestones'].forEach(function (k) { localStorage.removeItem(k); });
 return true;
 """
 LOGS_JS = r"""
@@ -66,7 +66,8 @@ localStorage.setItem('kt_week_monday', d(wd)); lsSet('kt_week', 3);
 lsSet('kt_sessions', [lift(1700000000004, 2, 'Push', 'Bench Press', 165), lift(1700000000003, 6, 'Legs', 'Back Squat', 215),
   lift(1700000000002, 9, 'Push', 'Bench Press', 160), lift(1700000000001, 16, 'Push', 'Bench Press', 150), lift(1700000000000, 20, 'Legs', 'Back Squat', 200)]);
 lsSet('kt_runs', [{ id: 1700000000006, date: d(1), distance: 5.2, time: '27:30', type: 'easy', note: '' },
-  { id: 1700000000005, date: d(11), distance: 8, time: '44:00', type: 'easy', note: '' }]);
+  { id: 1700000000005, date: d(11), distance: 21.1, time: '1:58:00', type: 'long', note: '' }]);
+lsSet('kt_milestones', { 'km-25': d(11) });        // Milestones is a page once one is earned
 lsSet('kt_sports', [{ id: 1700000000007, date: d(40), type: 'Tennis', duration: 60, notes: '' }]);
 lsSet('kt_bw', [{ id: 1700000000010, date: d(1), weight: 182 }, { id: 1700000000009, date: d(8), weight: 183.4 }, { id: 1700000000008, date: d(15), weight: 184 }]);
 lsSet('kt_bench_goal', 185);
@@ -96,7 +97,7 @@ def judge(name, path, ev):
         return 'open: %s' % (' > '.join(here) or 'the main screen')
     if not own.get('blocks'):
         return 'nothing drawn'
-    return '' if (own['blocks'] == ['empty']) == (name == 'progress-empty') else 'blocks: %s' % ', '.join(own['blocks'])
+    return '' if ('empty' in own['blocks']) == (name == 'progress-empty') else 'blocks: %s' % ', '.join(own['blocks'])
 
 
 def self_test():
@@ -117,7 +118,7 @@ def self_test():
     cases = [
         ('a page drawn', 'p', ['week'], made(right), ''),
         ('a day drawn as a card', 'p', ['day'], made(with_(1, progress=dict(own, path=[], card='day', blocks=['log']))), ''),
-        ('the main screen with nothing logged', 'progress-empty', [], made(with_(1, progress=dict(own, path=[], blocks=['empty']))), ''),
+        ('the main screen with nothing logged', 'progress-empty', [], made(with_(1, progress=dict(own, path=[], blocks=['empty', 'rows']))), ''),
         ('a launch that never ended', 'p', ['week'], made(right, late=True), 'the launch never ended'),
         ('a page that never came', 'p', ['week'], made(with_(0, ok=False, error='open: the main screen')), 'never drawn: open: the main screen'),
         ('another page', 'p', ['week'], made(with_(1, progress=dict(own, path=['goals']))), 'open: goals'),
