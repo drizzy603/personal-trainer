@@ -346,6 +346,22 @@ serial('the place the page asks for goes with the model once when it names no pa
   });
 });
 
+serial('a page read through the bridge is the page as it stands: after an edit the next read has it, one that has gone is stale and sends the screen again; nothing undefined goes', async () => {
+  await withPage('tabs66', {}, async (app) => {
+    const r = await ev(app, async () => {
+      switchTab('progress'); await __w(60);
+      const o = {}, run = getRuns()[0], day = 'day:' + run.date.slice(0, 10), read = (key) => FPScreens.call('progress.read', { what: 'page', key });
+      const bare = (x) => (x && typeof x === 'object' ? Object.values(x).some(bare) : x === undefined), facts = (a) => a.page.blocks.filter((b) => b.mark === 2)[0].facts[0][0];
+      const all = await Promise.all([day, 'goals', 'week', 'lifts', 'totals', 'pace', 'weight'].map(read));
+      o.ok = all.every((a) => a.ok && a.page.title && a.page.blocks.length && !bare(a)); o.was = facts(all[0]);
+      lsSet('kt_runs', getRuns().map((x, i) => (i ? x : Object.assign({}, x, { distance: 12.3 })))); render(); await __w(60); o.now = facts(await read(day));
+      const n = __n(); ['kt_runs', 'kt_sessions', 'kt_sports'].forEach((k) => lsSet(k, [])); o.gone = await read(day); await __w(60); o.msgs = __msgs(n);
+      return o;
+    });
+    assert(r.ok && r.was !== r.now && r.now === '12.3 km' && J(r.gone) === '{"ok":false,"error":"stale"}' && J(r.msgs) === '["model"]', J(r));
+  });
+});
+
 serial('what the taps refuse: off, bad-args, stale, busy, failed; an edit needs the log\'s id and its day both; with nothing logged the empty screen and its way to the starter', async () => {
   const say = (app, list) => ev(app, async (list) => { const o = []; for (const [n, a] of list) { const r = await FPScreens.call('progress.' + n, a); o.push(r.ok ? 'ok' : r.error); } return o; }, list);
   await withPage('tabs66', {}, async (app) => {

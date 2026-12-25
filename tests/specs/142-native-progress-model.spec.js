@@ -3,7 +3,7 @@
 // - _progressModel(rev) in the states of tests/lib/progress-states.js: every block, row, figure and word, typed out here by
 //   hand from the logs of each state and never reckoned with the page's own helpers: a wrong rule in the page fails.
 const { boot, assert, run } = require('../lib/harness');
-const { states } = require('../lib/progress-states');
+const { states, at } = require('../lib/progress-states');
 
 let _chain = Promise.resolve();
 const only = process.env.FP142_ONLY ? new RegExp(process.env.FP142_ONLY) : null;
@@ -233,4 +233,149 @@ serial('a block that cannot be made is left out, said once in the log without a 
     });
     assert(J(r) === J({ a: ['month', 'tiles', 'strength', 'running', 'more', 'backup'], same: true, n: 1, words: false }), J(r));
   });
+});
+
+// ── The pages ── by state and key: the title, then the blocks as above; `ends` a card's days before and after.
+const id = at, NOON = new Date('2026-12-14T12:00:00').getTime();
+const taps = (kind, name, day, i) => [kind === 'session' ? 'share:workout/' + i : '', kind === 'session' || kind === 'run' || kind === 'sport' ? 'open:edit:' + kind + ':' + i + ':' + day : '',
+  'move | move:' + kind + ':' + i + ':' + day + ' | ' + day + ' | 2026-12-18',
+  'remove | delete:' + kind + ':' + i + ':' + day + ' | Delete ' + name + ' | Delete this ' + name + '? | It leaves your log. You can undo it right after. | Delete'].filter(Boolean);
+const LIME = 'A lime dot marks a record, the heaviest weight really lifted.', RECORDS = 'foot: Each one was the heaviest weight lifted up to that day.', EMPTY_GOAL = 'foot: Empty a goal to take it away.', AT_LOG = 'foot: Weigh-ins are logged on the Log tab, under Body.';
+const MOVES = 'Moves your programme to another week. Use it after a pause.';
+const PAGES = {
+  everyday: {
+    'day:2026-12-14': { title: 'Monday, December 14', ends: ['day:2026-12-13', 'day:2026-12-15'], ['session:' + id('2026-12-14', 18, 2) + ':2026-12-14']: ['1 | Push | 3 lifts, 3,120 lb, 62 min | -',
+      'Bench Press (Top Set) | Record | 1 set, effort 9 | 170 lb × 6 | - | -', 'Bench Press (Back-off) | - | 1 set, superset, effort 7 | 150 lb × 6 | - | -',
+      'Overhead Press | - | Best of 2 sets, superset, first time, effort 8 | 100 lb × 6 | 100 lb × 6 / 100 lb × 6 | Slow on the way down.'].concat(taps('session', 'workout', '2026-12-14', id('2026-12-14', 18, 2))) },
+    'day:2026-12-16': { title: 'Wednesday, December 16', ends: ['day:2026-12-15', undefined], ['session:' + id('2026-12-16', 18) + ':2026-12-16']: ['1 | Pull | 2 lifts, 2,430 lb, Apple Watch | -',
+      'Barbell Row | Record | Best of 2 sets, effort 8 | 155 lb × 6 | 155 lb × 6 / 155 lb × 6 | -', 'Pull Up | Record | 1 set, effort 8 | +10 lb × 3 | - | -'].concat(taps('session', 'workout', '2026-12-16', id('2026-12-16', 18))) },
+    'day:2026-12-11': { title: 'Friday, December 11', ends: ['day:2026-12-09', 'day:2026-12-12'], ['session:' + id('2026-12-11', 18) + ':2026-12-11']: ['1 | Legs | 2 lifts, 2,400 lb | Knees fine.',
+      'Back Squat | - | Best of 2 sets, first time, effort 8 | 200 lb × 6 | 200 lb × 6 / 200 lb × 6 | -', 'Plank | - | 1 set, first time, effort 8 | 60 | - | -'].concat(taps('session', 'workout', '2026-12-11', id('2026-12-11', 18))) },
+    'day:2026-12-12': { title: 'Saturday, December 12', ends: ['day:2026-12-11', 'day:2026-12-13'], ['run:' + id('2026-12-12', 7) + ':2026-12-12']: ['2 | Long run | Apple Health | -',
+      '10 km = distance', '55:00 = time', '5:30 per km = pace', '148 = heart rate'].concat(taps('run', 'run', '2026-12-12', id('2026-12-12', 7))) },
+    'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', 'day:2026-12-16'], ['run:' + id('2026-12-15', 7) + ':2026-12-15']: ['2 | Easy run | - | Wind from the sea.', '5 km = distance', '26:00 = time', '5:12 per km = pace'].concat(taps('run', 'run', '2026-12-15', id('2026-12-15', 7))) },
+    'day:2026-12-13': { title: 'Sunday, December 13', ends: ['day:2026-12-12', 'day:2026-12-14'], ['sport:' + id('2026-12-13', 12) + ':2026-12-13']: ['4 | Pickleball | 90 min, won 3 sets to 1, vs Sam | -'].concat(taps('sport', 'activity', '2026-12-13', id('2026-12-13', 12))) },
+    'lift:Bench Press': { title: 'Bench Press', curve: ['204 | lb estimated | What you could lift once today | least 13 | - | Record | 225 Goal 225 lb',
+        '2026-10-26 | 180 | 180 | Monday, October 26', '2026-11-02 | 186 | 186 | Monday, November 2 *', '2026-11-09 | 192 | 192 | Monday, November 9 *', '2026-11-16 | 180 | 180 | Monday, November 16', '2026-11-23 | 192 | 192 | Monday, November 23',
+        '2026-11-30 | 198 | 198 | Monday, November 30 *', '2026-12-07 | 198 | 198 | Monday, December 7', '2026-12-14 | 204 | 204 | Monday, December 14 *',
+        '4w | 4 weeks | 2026-11-16 | Up 24 lb in 4 weeks', '3m | 3 months | 2026-09-18 | Up 24 lb in 4 weeks, up 24 lb since October 26', '6m | 6 months | 2026-06-18 | Up 24 lb in 4 weeks, up 24 lb since October 26', 'all | All | 2026-10-26 | Up 24 lb in 4 weeks, up 24 lb since October 26', 'opens on 6m'],
+      'lift.now': ['lift.last | Last time | Monday, December 14 | 170 lb × 6 > page:day:2026-12-14', 'lift.record | Record | December 14 | 170 lb × 6 > page:records:Bench Press', 'lift.goal | Goal | Heaviest so far 170 lb | 225 lb > page:goals', 'foot: ' + LIME],
+      'lift.block': ['PEAK block | -', 'lift.start | Planned at the start | - | 167.5 lb', 'lift.best | Best this programme | 2.5 lb more | 170 lb', 'lift.pace | At this pace | Estimated, around December 26 | 210 lb'] },
+    'lift:Pull Up': { title: 'Pull Up', curve: ['208 | lb estimated, with your body weight | What you could lift once today | least 13 | - | Record | -', '2026-12-09 | 209 | 209 | Wednesday, December 9', '2026-12-16 | 208 | 208 | Wednesday, December 16 *',
+        '4w | 4 weeks | 2026-11-20 | Down 1 lb since December 9', '3m | 3 months | 2026-09-18 | Down 1 lb since December 9', '6m | 6 months | 2026-06-18 | Down 1 lb since December 9', 'all | All | 2026-12-09 | Down 1 lb since December 9', 'opens on 6m'],
+      'lift.now': ['lift.last | Last time | Wednesday, December 16 | +10 lb × 3 > page:day:2026-12-16', 'lift.record | Record | December 16, added load | +10 lb × 3 > page:records:Pull Up', 'foot: ' + LIME] },
+    'lift:Back Squat': { title: 'Back Squat', num: ['240 | lb estimated | What you could lift once today | -'], soon: ['The line starts with your second workout of it.'],
+      'lift.now': ['lift.last | Last time | Friday, December 11 | 200 lb × 6 > page:day:2026-12-11', 'lift.record | Heaviest so far | December 11 | 200 lb × 6 > page:records:Back Squat', 'lift.goal | Goal | Heaviest so far 200 lb | Not set > page:goals'],
+      'lift.block': ['PEAK block | -', 'lift.start | Planned at the start | - | 250 lb', 'lift.best | Best this programme | 50 lb less | 200 lb'] },
+    'records:Bench Press': { title: 'Bench Press records', records: ['record.5 | 170 lb × 6 | December 14 | 5 lb more > page:day:2026-12-14', 'record.4 | 165 lb × 6 | November 30 | 5 lb more > page:day:2026-11-30', 'record.3 | 160 lb × 6 | November 9 | 5 lb more > page:day:2026-11-09',
+      'record.2 | 155 lb × 6 | November 2 | 5 lb more > page:day:2026-11-02', 'record.1 | 150 lb × 6 | October 26 | The first > page:day:2026-10-26', RECORDS] },
+    'records:Pull Up': { title: 'Pull Up records', records: ['record.2 | +10 lb × 3 | December 16 | 10 lb more > page:day:2026-12-16', 'record.1 | 5 reps | December 9 | The first > page:day:2026-12-09', 'foot: Each one was the most weight added up to that day.'] },
+    lifts: { title: 'All lifts', lifts: ['5 lifts | What you could lift once', 'lift:Back Squat | Back Squat | Heaviest so far 200 lb × 6, December 11 | 240 lb | - | - > page:lift:Back Squat', 'lift:Pull Up | Pull Up | Record +10 lb × 3, December 16 | 208 lb | - | - > page:lift:Pull Up',
+      'lift:Bench Press | Bench Press | Record 170 lb × 6, December 14 | 204 lb | - | - > page:lift:Bench Press', 'lift:Barbell Row | Barbell Row | Record 155 lb × 6, December 16 | 186 lb | - | - > page:lift:Barbell Row',
+      'lift:Overhead Press | Overhead Press | Heaviest so far 100 lb × 6, December 14 | 120 lb | - | - > page:lift:Overhead Press'] },
+    week: { title: 'Programme week', week: ['Week 9 | of 12 | ' + MOVES, 'down > act:week value:8 spoken:One week back', 'up > act:week value:10 spoken:One week on'] },
+    pace: { title: 'Pace', curve: ['5:26 | per km | The average of your last 4 weeks | least 15, flipped | Faster is higher | - | -',
+        '2026-11-09 | 330 | 5:30 | 4 weeks to November 15', '2026-11-16 | 330 | 5:30 | 4 weeks to November 22', '2026-11-23 | 330 | 5:30 | 4 weeks to November 29', '2026-11-30 | 330 | 5:30 | 4 weeks to December 6', '2026-12-07 | 330 | 5:30 | 4 weeks to December 13', '2026-12-14 | 326 | 5:26 | 4 weeks to December 18',
+        '4w | 4 weeks | 2026-11-16 | 4 s faster than 4 weeks ago', '3m | 3 months | 2026-09-18 | 4 s faster since November 9', '6m | 6 months | 2026-06-18 | 4 s faster since November 9', 'all | All | 2026-11-09 | 4 s faster since November 9', 'opens on 6m'],
+      'pace.rows': ['run.5k | Best 5 km | December 15 | 26:00 > page:day:2026-12-15', 'run.10k | Best 10 km | December 12 | 55:00 > page:day:2026-12-12', 'run.goal | 5 km goal | 1:00 to go | 25:00 > page:goals', 'foot: Minutes per km. Each point is the average of 4 weeks.'] },
+    weight: { title: 'Body weight', curve: ['179.4 | lb | Weighed on December 17 | least 3 | - | - | 175 Goal 175 lb', '2026-11-10 | 182 | 182 | Tuesday, November 10', '2026-12-08 | 180 | 180 | Tuesday, December 8', '2026-12-17 | 179.4 | 179.4 | Thursday, December 17',
+        '4w | 4 weeks | 2026-11-20 | Down 0.6 lb since December 8', '3m | 3 months | 2026-09-18 | Down 2.6 lb since November 10', '6m | 6 months | 2026-06-18 | Down 2.6 lb since November 10', 'all | All | 2026-11-10 | Down 2.6 lb since November 10', 'opens on 6m'],
+      'weight.goal': ['goal | Goal | 4.4 lb to go | 175 lb > page:goals', AT_LOG] },
+    goals: { title: 'Goals', 'goals.set': ['goal.bench | Bench press | Heaviest so far 170 lb, 55 lb to go | 225 | lb | decimal | Bench press goal in lb | 0.76 | goal.bench', 'goal.5k | 5 km run | Best so far 26:00, 1:00 to go | 25:00 | min | clock | 5 km goal in minutes and seconds | 0.96 | goal.5k',
+        'goal.weight | Body weight | Now 179.4 lb, 4.4 lb to go | 175 | lb | decimal | Body weight goal in lb | 0.37 | goal.weight'],
+      'goals.none': ['No goal yet | -', 'goal.squat | Back squat | Heaviest so far 200 lb | - | lb | decimal | Back squat goal in lb | - | goal.squat', EMPTY_GOAL] },
+    milestones: { title: 'Milestones', next: ['6 | day streak | 1 to go until 7 | 0.86'], earned: ['Earned | -', 'm.sess-10 | 10 workouts | December 14 | - | won', 'm.km-25 | 25 km run | - | - | won'] },
+    activities: { title: 'Activities', hours: ['2.5 | hours | In the last 4 weeks | -'], types: ['type.Pickleball | Pickleball | 2 times | 2.5 hours'], when: ['act.last | Last time | Sunday, December 13 | Pickleball > page:day:2026-12-13', 'act.long | Longest | Cycling, July 4 | 120 min > page:day:2026-07-04'] },
+    totals: { title: 'Totals and averages', all: ['Since your first log | July 4', 'all.workouts | Workouts | - | 11', 'all.lifted | Lifted | - | 24,810 lb', 'all.runs | Runs | - | 4', 'all.distance | Distance run | - | 28.2 km', 'all.activities | Activities | - | 3', 'all.records | Records | - | 6'],
+      avg: ['Averages | -', 'avg.effort | Effort | Over the last 4 weeks | 8 of 10', 'avg.pace | Pace of every run | - | 5:27 per km', 'avg.fastest | Fastest run | 5 km, December 15 | 5:12 per km > page:day:2026-12-15', 'avg.week | Biggest running week | Week of December 7 | 10 km'],
+      lifted: ['Lifted per workout | -', 'vol.Push | Push | The last 8 workouts | 3,120 lb | Up 1,320 lb | 1800 1860 1920 1800 1920 1980 1980 3120', 'vol.Pull | Pull | The last 2 workouts | 2,430 lb | Down 1,170 lb | 3600 2430', 'foot: Each change is from the first to the last of them.'],
+      each: ['Each activity | -', 'each.Pickleball | Pickleball | Won 1, lost 1, 50% won, 75 min on average | 2 times', 'each.Cycling | Cycling | 40 km, 120 min | 1 time'] },
+  },
+  'kg-miles-lime': {
+    'lift:Bench Press': { title: 'Bench Press', curve: ['93 | kg estimated | What you could lift once today | least 6 | - | Record | 102 Goal 102 kg', '2026-10-26 | 82 | 82 | Monday, October 26', '2026-11-02 | 84 | 84 | Monday, November 2 *', '2026-11-09 | 87 | 87 | Monday, November 9 *', '2026-11-16 | 82 | 82 | Monday, November 16', '2026-11-23 | 87 | 87 | Monday, November 23',
+        '2026-11-30 | 90 | 90 | Monday, November 30 *', '2026-12-07 | 90 | 90 | Monday, December 7', '2026-12-14 | 93 | 93 | Monday, December 14 *',
+        '4w | 4 weeks | 2026-11-16 | Up 11 kg in 4 weeks', '3m | 3 months | 2026-09-18 | Up 11 kg in 4 weeks, up 11 kg since October 26', '6m | 6 months | 2026-06-18 | Up 11 kg in 4 weeks, up 11 kg since October 26', 'all | All | 2026-10-26 | Up 11 kg in 4 weeks, up 11 kg since October 26', 'opens on 6m'],
+      'lift.now': ['lift.last | Last time | Monday, December 14 | 77 kg × 6 > page:day:2026-12-14', 'lift.record | Record | December 14 | 77 kg × 6 > page:records:Bench Press', 'lift.goal | Goal | Heaviest so far 77 kg | 102 kg > page:goals', 'foot: ' + LIME.replace('A lime dot', 'A ring')],
+      'lift.block': ['PEAK block | -', 'lift.start | Planned at the start | - | 76 kg', 'lift.best | Best this programme | 1 kg more | 77 kg', 'lift.pace | At this pace | Estimated, around December 26 | 95 kg'] },
+    pace: { title: 'Pace', curve: ['8:45 | per mi | The average of your last 4 weeks | least 15, flipped | Faster is higher | - | -',
+        '2026-11-09 | 531 | 8:51 | 4 weeks to November 15', '2026-11-16 | 531 | 8:51 | 4 weeks to November 22', '2026-11-23 | 531 | 8:51 | 4 weeks to November 29', '2026-11-30 | 531 | 8:51 | 4 weeks to December 6', '2026-12-07 | 531 | 8:51 | 4 weeks to December 13', '2026-12-14 | 525 | 8:45 | 4 weeks to December 18',
+        '4w | 4 weeks | 2026-11-16 | 6 s faster than 4 weeks ago', '3m | 3 months | 2026-09-18 | 6 s faster since November 9', '6m | 6 months | 2026-06-18 | 6 s faster since November 9', 'all | All | 2026-11-09 | 6 s faster since November 9', 'opens on 6m'],
+      'pace.rows': ['run.5k | Best 5 km | December 15 | 26:00 > page:day:2026-12-15', 'run.10k | Best 10 km | December 12 | 55:00 > page:day:2026-12-12', 'run.goal | 5 km goal | 1:00 to go | 25:00 > page:goals', 'foot: Minutes per mi. Each point is the average of 4 weeks.'] },
+    weight: { title: 'Body weight', curve: ['81.4 | kg | Weighed on December 17 | least 1.5 | - | - | 79.4 Goal 79.4 kg', '2026-11-10 | 82.6 | 82.6 | Tuesday, November 10', '2026-12-08 | 81.6 | 81.6 | Tuesday, December 8', '2026-12-17 | 81.4 | 81.4 | Thursday, December 17',
+        '4w | 4 weeks | 2026-11-20 | Down 0.2 kg since December 8', '3m | 3 months | 2026-09-18 | Down 1.2 kg since November 10', '6m | 6 months | 2026-06-18 | Down 1.2 kg since November 10', 'all | All | 2026-11-10 | Down 1.2 kg since November 10', 'opens on 6m'],
+      'weight.goal': ['goal | Goal | 2 kg to go | 79.4 kg > page:goals', AT_LOG] },
+    goals: { title: 'Goals', 'goals.set': ['goal.bench | Bench press | Heaviest so far 77 kg, 25 kg to go | 102 | kg | decimal | Bench press goal in kg | 0.76 | goal.bench', 'goal.5k | 5 km run | Best so far 26:00, 1:00 to go | 25:00 | min | clock | 5 km goal in minutes and seconds | 0.96 | goal.5k',
+        'goal.weight | Body weight | Now 81.4 kg, 2 kg to go | 79.4 | kg | decimal | Body weight goal in kg | 0.37 | goal.weight'],
+      'goals.none': ['No goal yet | -', 'goal.squat | Back squat | Heaviest so far 90.5 kg | - | kg | decimal | Back squat goal in kg | - | goal.squat', EMPTY_GOAL] },
+  },
+  empty: { goals: { title: 'Goals', 'goals.none': ['No goal yet | -', 'goal.bench | Bench press | Nothing lifted yet | - | lb | decimal | Bench press goal in lb | - | goal.bench', 'goal.squat | Back squat | Nothing lifted yet | - | lb | decimal | Back squat goal in lb | - | goal.squat',
+    'goal.5k | 5 km run | No 5 km run yet | - | min | clock | 5 km goal in minutes and seconds | - | goal.5k', 'goal.weight | Body weight | No weigh-in yet | - | lb | decimal | Body weight goal in lb | - | goal.weight'] } },
+  'one-workout': { 'records:Bench Press': { title: 'Bench Press records', records: ['record.1 | 150 lb × 6 | December 18 | The first > page:day:2026-12-18', RECORDS] } },
+  // the last run weeks ago: no "last 4 weeks", and a change with both its ends
+  'only-runs': { pace: { title: 'Pace', curve: ['6:00 | per km | The average of the 4 weeks to November 29 | least 15, flipped | Faster is higher | - | -',
+        '2026-11-02 | 360 | 6:00 | 4 weeks to November 8', '2026-11-09 | 360 | 6:00 | 4 weeks to November 15', '2026-11-16 | 360 | 6:00 | 4 weeks to November 22', '2026-11-23 | 360 | 6:00 | 4 weeks to November 29',
+        '3m | 3 months | 2026-09-18 | No change from November 2 to November 23', '6m | 6 months | 2026-06-18 | No change from November 2 to November 23', 'all | All | 2026-11-02 | No change from November 2 to November 23', 'opens on 6m'],
+      'pace.rows': ['run.5k | Best 5 km | November 3 | 30:00 > page:day:2026-11-03', 'run.goal | 5 km goal | - | Not set > page:goals', 'foot: Minutes per km. Each point is the average of 4 weeks.'] } },
+  'only-activities': {
+    activities: { title: 'Activities', none: ['None in the last 4 weeks.'], when: ['act.last | Last time | Friday, October 2 | Yoga > page:day:2026-10-02', 'act.long | Longest | Yoga, October 2 | 45 min > page:day:2026-10-02'] },
+    totals: { title: 'Totals and averages', all: ['Since your first log | October 2', 'all.activities | Activities | - | 1'], each: ['Each activity | -', 'each.Yoga | Yoga | 45 min | 1 time'] } },
+  'before-start': { week: { title: 'Programme week', week: ['Week 1 | of 12 | It starts Monday, December 21.', 'down', 'up'] } },
+  'last-week': { week: { title: 'Programme week', week: ['Week 12 | of 12 | ' + MOVES, 'down > act:week value:11 spoken:One week back', 'up'] } },
+  sunday: { recap: { title: 'Your week', hero: ['8 | training days without a miss | - | -'], body: ['8 training days without a miss. This is the kind of consistency that compounds.'],
+      'recap.week': ['week.workouts | Workouts | - | 4', 'week.lifted | Lifted | - | 10,110 lb', 'week.runs | Runs | 11 km | 2', 'week.weight | Body weight | - | Down 0.4 lb > page:weight'],
+      'recap.records': ['4 records | -', 'week.record.0 | Back Squat | Friday, December 18 | 210 lb × 6 > page:day:2026-12-18', 'week.record.1 | Barbell Row | Wednesday, December 16 | 155 lb × 6 > page:day:2026-12-16', 'week.record.2 | Pull Up | Wednesday, December 16 | +10 lb × 3 > page:day:2026-12-16',
+        'week.record.3 | Bench Press (Top Set) | Monday, December 14 | 170 lb × 6 > page:day:2026-12-14'] },
+    totals: { title: 'Totals and averages', only: 'retro', retro: ['Four weeks ago, November 23, Push: Bench Press at 160 lb. Four weeks of showing up since.'] } },
+  'old-shapes': {
+    'day:2026-12-15': { title: 'Tuesday, December 15', ends: ['day:2026-12-14', undefined], 'session:5:2026-12-15': ['1 | Push | 2 lifts, 1,800 lb | -', 'Bench Press | - | Best of 2 sets, first time | 150 lb × 6 | 150 lb × 6, effort 8 / 150 lb × 6, effort 9 | -', 'RKC Plank | - | 1 set, first time | 45 | - | -'].concat(taps('session', 'workout', '2026-12-15', 5)) },
+    // logged with no id: the page gave it one at boot, its day's noon
+    'day:2026-12-14': { title: 'Monday, December 14', ends: ['day:2026-12-13', 'day:2026-12-15'], ['session:' + NOON + ':2026-12-14']: ['1 | Pull | 2 lifts, 1,200 lb | -', '__proto__ | - | 1 set, first time | 100 lb × 6 | - | -', 'constructor | - | Best of 2 sets, first time | 50 lb × 6 | 50 lb × 6 / 50 lb × 6 | -'].concat(taps('session', 'workout', '2026-12-14', NOON)) },
+    'day:2026-12-10': { title: 'Thursday, December 10', ends: [undefined, 'day:2026-12-11'], 'run:12:2026-12-10': ['2 | Run | - | -', '3 km = distance', 'quick = time'].concat(taps('run', 'run', '2026-12-10', 12)) },
+    'day:2026-12-11': { title: 'Friday, December 11', ends: ['day:2026-12-10', 'day:2026-12-12'], 'sport:22:2026-12-11': ['4 | CrossFit | Fran, 4:50 | -'].concat(taps('sport', 'activity', '2026-12-11', 22)), 'sport:23:2026-12-11': ['4 | CrossFit | Fran, 4:30 | -'].concat(taps('sport', 'activity', '2026-12-11', 23)) },
+    'lift:__proto__': { title: '__proto__', only: 'num', num: ['120 | lb estimated | What you could lift once today | -'] },
+    totals: { title: 'Totals and averages', only: 'again', again: ['Done more than once | -', 'again.0 | Fran | 2 times, best 4:30, better than the time before | 4:30'] },
+  },
+};
+// what has no page in a state (the web has nothing there either), and no key that is only a property's name
+const NOWHERE = {
+  everyday: ['day:2026-12-10', 'day:', 'day', 'day:yesterday', 'lift:Nothing', 'lift:Plank', 'lift', 'records:Plank', 'records:', 'goals:x', 'recap', 'constructor', '__proto__', 'toString', ''],
+  'no-programme': ['week'], 'one-workout': ['week', 'milestones', 'activities', 'pace', 'weight'], empty: ['lifts', 'totals', 'pace', 'weight', 'activities', 'milestones'], 'old-shapes': ['day:2026-12-09', 'lift:Back Squat (Top Set) x'],
+};
+[...new Set(Object.keys(PAGES).concat(Object.keys(NOWHERE)))].forEach((name) => {
+  serial('the pages, ' + name + ': every block and word as typed, and none where there is nothing', async () => {
+    await using(name, async (app, page) => {
+      const want = PAGES[name] || {}, bad = [], got = await page.evaluate((keys) => keys.map((k) => { const p = _prgPage(k); return p && JSON.parse(_nativeJSON(p)); }), Object.keys(want));
+      Object.keys(want).forEach((key, i) => {
+        const p = got[i], { title, ends, only, ...blocks } = want[key]; if (!p) { bad.push(key + ' is not there'); return; }
+        if (p.key !== key || p.title !== title || !!p.card !== /^day:/.test(key) || J([p.prev, p.next]) !== J(ends || [undefined, undefined])) bad.push(key + ': ' + J([p.key, p.title, p.card, p.prev, p.next]));
+        const ids = p.blocks.map((b) => b.id); if (!only && J(ids) !== J(Object.keys(blocks))) bad.push(key + ' blocks: ' + J(ids));
+        bad.push(...differ(lines(p.blocks), blocks).map((x) => key + ' ' + x));
+      });
+      const none = await page.evaluate((keys) => keys.filter((k) => _prgPage(k)), NOWHERE[name] || []); if (none.length) bad.push('there is a page behind ' + J(none));
+      assert(!bad.length, bad.join('\n    '));
+    });
+  });
+});
+
+// Every page a tap leads to is there, whatever the logs: from the screen on, page by page. No word of the app's is one this
+// tab does not use, nothing reads undefined, and no two things on a page share a name (Swift tells them apart by it).
+const crawl = (page) => page.evaluate(() => {
+  const seen = {}, bad = [], look = (what, blocks) => {
+    const ids = {}, one = (id) => { if (ids[id]) bad.push(what + ': twice ' + id); ids[id] = 1; }, go = [];
+    blocks.forEach((b) => { one(b.id); (b.rows || []).forEach((r) => one(b.id + '/' + r.id)); });
+    JSON.stringify(blocks, (k, v) => { if (k === 'page' && typeof v === 'string') go.push(v);
+      if (typeof v === 'string' && !/^(id|act|open|key|page|note)$/.test(k) && /\bsessions?\b|\bPRs?\b|undefined|NaN|null|\[object|\u2014 |^\u2014|^$/i.test(v) && !(k === 'value' && v === '')) bad.push(what + ' ' + k + ': ' + v); return v; });
+    return go;
+  };
+  let todo = look('screen', _progressModel(1).blocks).concat(hasCustomRoutine() ? 'week' : []);
+  while (todo.length) { const k = todo.pop(); if (seen[k]) continue; seen[k] = 1; const p = _prgPage(k); if (!p) { bad.push('no page: ' + k); continue; }
+    todo = todo.concat(look(k, JSON.parse(_nativeJSON(p)).blocks), p.prev || [], p.next || []); }
+  return { bad, n: Object.keys(seen).length };
+});
+serial('every page a tap leads to is there, in every state and in the demo log, each thing on it with a name of its own', async () => {
+  const n = {};
+  for (const name of Object.keys(STATES)) await using(name, async (app, page) => { const r = await crawl(page); n[name] = r.n; assert(!r.bad.length, name + ': ' + r.bad.slice(0, 8).join('\n    ')); });
+  const app = await boot({ native: true, shell: 'tabs66' });
+  try { await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 }); const r = await crawl(app.page); n.demo = r.n; assert(!r.bad.length, 'demo: ' + r.bad.slice(0, 8).join('\n    ')); } finally { await app.close(); }
+  assert(n.everyday > 25 && n.demo > 25 && n.empty === 2, 'pages walked: ' + J(n));
 });
