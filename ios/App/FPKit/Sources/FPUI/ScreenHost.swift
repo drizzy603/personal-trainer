@@ -1771,7 +1771,7 @@ final class ShellOverlay {
     var beside: (UIWindow) -> UIWindow? = { w in w.windowScene?.windows.first { $0.isKeyWindow && $0 !== w } }
     /// The window while it shows something (the probe's presses find the confirm's buttons there).
     var windowView: UIView? { window.flatMap { $0.isHidden ? nil : $0 } }
-    private var hideToast: DispatchWorkItem?
+    private(set) var hideToast: DispatchWorkItem?
     /// How long the window of a question that went keeps the screen and takes every touch, as the system's own does while
     /// it goes: the question goes with the press of its button, and the second tap of a double tap pressed what is behind
     /// it (a row of a native tab, the chat's Send, a tab). Not under VoiceOver, which goes on to what stands behind.

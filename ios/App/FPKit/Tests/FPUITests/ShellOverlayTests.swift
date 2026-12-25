@@ -424,7 +424,8 @@ final class ShellOverlayTests: XCTestCase {
         var keyed = false   // the overlay's window is the key one, as from a question's coming until after its answer
         overlay.beside = { _ in keyed ? nil : app }
         over = false
-        overlay.show(toast: toast("Disconnected", undo: "u0"))   // with Undo it stays 6 s: a slow machine is not back here before a plain one's 2.2 s are up
+        overlay.show(toast: toast("Disconnected", undo: "u0"))
+        overlay.hideToast?.cancel()   // it stays: a slow machine takes longer over what follows than any toast stands
         func top(_ what: String) async throws -> CGFloat {
             let e = try await elements(1, what)
             return window.frame.minY + (try XCTUnwrap(e.first { $0.label.contains("Disconnected") }, "\(what): \(e)")).frame.minY
