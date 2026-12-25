@@ -1,0 +1,161 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Bench Press",
+  "blocks": [
+   {
+    "num": "204",
+    "unit": "lb estimated",
+    "words": "What you could lift once today",
+    "least": 13,
+    "mark": "Record",
+    "goal": {
+     "v": 225,
+     "text": "Goal 225 lb"
+    },
+    "kind": "curve",
+    "id": "curve",
+    "pts": [
+     [
+      "2026-10-26",
+      180,
+      "180",
+      "Monday, October 26"
+     ],
+     [
+      "2026-11-02",
+      186,
+      "186",
+      "Monday, November 2",
+      1
+     ],
+     [
+      "2026-11-09",
+      192,
+      "192",
+      "Monday, November 9",
+      1
+     ],
+     [
+      "2026-11-16",
+      180,
+      "180",
+      "Monday, November 16"
+     ],
+     [
+      "2026-11-23",
+      192,
+      "192",
+      "Monday, November 23"
+     ],
+     [
+      "2026-11-30",
+      198,
+      "198",
+      "Monday, November 30",
+      1
+     ],
+     [
+      "2026-12-07",
+      198,
+      "198",
+      "Monday, December 7"
+     ],
+     [
+      "2026-12-14",
+      204,
+      "204",
+      "Monday, December 14",
+      1
+     ]
+    ],
+    "ranges": [
+     {
+      "id": "4w",
+      "title": "4 weeks",
+      "from": "2026-11-16",
+      "words": "Up 24 lb in 4 weeks"
+     },
+     {
+      "id": "3m",
+      "title": "3 months",
+      "from": "2026-09-18",
+      "words": "Up 24 lb in 4 weeks, up 24 lb since October 26"
+     },
+     {
+      "id": "6m",
+      "title": "6 months",
+      "from": "2026-06-18",
+      "words": "Up 24 lb in 4 weeks, up 24 lb since October 26"
+     },
+     {
+      "id": "all",
+      "title": "All",
+      "from": "2026-10-26",
+      "words": "Up 24 lb in 4 weeks, up 24 lb since October 26"
+     }
+    ],
+    "range": "6m"
+   },
+   {
+    "kind": "rows",
+    "id": "lift.now",
+    "rows": [
+     {
+      "sub": "Monday, December 14",
+      "tap": {
+       "page": "day:2026-12-14"
+      },
+      "id": "lift.last",
+      "title": "Last time",
+      "value": "170 lb × 6"
+     },
+     {
+      "sub": "December 14",
+      "tap": {
+       "page": "records:Bench Press"
+      },
+      "id": "lift.record",
+      "title": "Record",
+      "value": "170 lb × 6"
+     },
+     {
+      "sub": "Heaviest so far 170 lb",
+      "tap": {
+       "page": "goals"
+      },
+      "id": "lift.goal",
+      "title": "Goal",
+      "value": "225 lb"
+     }
+    ],
+    "foot": "A lime dot marks a record, the heaviest weight really lifted."
+   },
+   {
+    "kind": "rows",
+    "id": "lift.block",
+    "head": "PEAK block",
+    "rows": [
+     {
+      "id": "lift.start",
+      "title": "Planned at the start",
+      "value": "167.5 lb"
+     },
+     {
+      "sub": "2.5 lb more",
+      "id": "lift.best",
+      "title": "Best this programme",
+      "value": "170 lb"
+     },
+     {
+      "sub": "Estimated, around December 26",
+      "id": "lift.pace",
+      "title": "At this pace",
+      "value": "210 lb"
+     }
+    ]
+   }
+  ],
+  "key": "lift:Bench Press"
+ }
+}

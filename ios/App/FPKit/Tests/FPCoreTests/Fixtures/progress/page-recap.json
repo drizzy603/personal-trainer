@@ -1,0 +1,93 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Your week",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "hero",
+    "num": "8",
+    "unit": "training days without a miss"
+   },
+   {
+    "kind": "note",
+    "id": "body",
+    "text": "8 training days without a miss. This is the kind of consistency that compounds."
+   },
+   {
+    "kind": "rows",
+    "id": "recap.week",
+    "rows": [
+     {
+      "id": "week.workouts",
+      "title": "Workouts",
+      "value": "4"
+     },
+     {
+      "id": "week.lifted",
+      "title": "Lifted",
+      "value": "10,110 lb"
+     },
+     {
+      "sub": "11 km",
+      "id": "week.runs",
+      "title": "Runs",
+      "value": "2"
+     },
+     {
+      "tap": {
+       "page": "weight"
+      },
+      "id": "week.weight",
+      "title": "Body weight",
+      "value": "Down 0.4 lb"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "recap.records",
+    "head": "4 records",
+    "rows": [
+     {
+      "sub": "Friday, December 18",
+      "tap": {
+       "page": "day:2026-12-18"
+      },
+      "id": "week.record.0",
+      "title": "Back Squat",
+      "value": "210 lb × 6"
+     },
+     {
+      "sub": "Wednesday, December 16",
+      "tap": {
+       "page": "day:2026-12-16"
+      },
+      "id": "week.record.1",
+      "title": "Barbell Row",
+      "value": "155 lb × 6"
+     },
+     {
+      "sub": "Wednesday, December 16",
+      "tap": {
+       "page": "day:2026-12-16"
+      },
+      "id": "week.record.2",
+      "title": "Pull Up",
+      "value": "+10 lb × 3"
+     },
+     {
+      "sub": "Monday, December 14",
+      "tap": {
+       "page": "day:2026-12-14"
+      },
+      "id": "week.record.3",
+      "title": "Bench Press (Top Set)",
+      "value": "170 lb × 6"
+     }
+    ]
+   }
+  ],
+  "key": "recap"
+ }
+}

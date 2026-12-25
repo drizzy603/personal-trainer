@@ -98,4 +98,20 @@ function states() {
     'far-days': { now: FRI, seed: base(Object.assign({}, NONE, { kt_runs: J([run('2062-12-18', 5, '30:00'), run('2026-12-17', 5, '30:00'), run('1926-12-17', 5, '30:00')]) })) },
   };
 }
-module.exports = { states, lift, run, play, weigh, two, programme, base, planned, newest, at, NONE };
+// Forty weeks of training to the Friday of week 9, for native Progress beside the web's (lib/progress-parity.js): the bench
+// stands under its best of November, the last workout has a load that climbs through its sets and a lift with no set done.
+function year() {
+  const S = [], R = [], P = [], B = [], day = (i) => new Date(at('2026-03-16', 12) + i * 86400000).toISOString().slice(0, 10), climb = (w, a, step, top) => Math.min(top, a + step * Math.floor(w / 3));
+  for (let w = 0; w < 40; w++) {
+    const d = (i) => day(w * 7 + i);
+    S.push(lift(d(0), 'Push', { 'Bench Press': two(w > 34 ? 155 : climb(w, 115, 5, 165)), 'Overhead Press': two(climb(w, 65, 5, 120)) }), lift(d(2), 'Pull', { 'Barbell Row': two(climb(w, 95, 5, 300)), 'Pull Up': [[climb(w, 0, 2.5, 25), 6]] }));
+    if (w < 39) S.push(lift(d(4), 'Legs', { 'Back Squat': two(climb(w, 135, 10, 300)) }, { note: w % 5 ? '' : 'Slept badly.' }));
+    R.push(run(d(1), 5 + (w % 4), 28 + w % 7 + ':0' + (w % 10), { type: w % 2 ? 'easy' : 'tempo' }));
+    if (w % 3 === 0) R.push(run(d(5), 10, '1:0' + (w % 9) + ':30', { type: 'long', hr: 150 }));
+    if (w % 2) P.push(play(d(6), w % 4 === 1 ? 'Tennis' : 'Cycling', 60 + w, w % 4 === 1 ? { setsWon: w % 3, setsLost: 1 } : { distance: 20 + w }));
+    B.push(weigh(d(3), 190 - w / 4));
+  }
+  S.push(lift(day(39 * 7 + 4), 'Legs', [{ name: 'Back Squat', sets: 2, reps: [6, 6], weight: 200, weightLog: [200, 270], rpe: 8 }, { name: 'Leg Curl', sets: 2, reps: [0, 0], weight: 60 }], { supersets: [0] }));
+  return { now: '2026-12-18T20:00:00', seed: base(Object.assign(planned(9, '2026-12-14'), { kt_sessions: J(newest(S)), kt_runs: J(newest(R)), kt_sports: J(newest(P)), kt_bw: J(newest(B)), kt_bench_goal: '225', kt_5k_goal: '1500' })) };
+}
+module.exports = { states, year, lift, run, play, weigh, two, programme, base, planned, newest, at, NONE };

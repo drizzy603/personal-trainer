@@ -1,0 +1,139 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Totals and averages",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "all",
+    "head": "Since your first log",
+    "rows": [
+     {
+      "id": "all.workouts",
+      "title": "Workouts",
+      "value": "11"
+     },
+     {
+      "id": "all.lifted",
+      "title": "Lifted",
+      "value": "24,810 lb"
+     },
+     {
+      "id": "all.runs",
+      "title": "Runs",
+      "value": "4"
+     },
+     {
+      "id": "all.distance",
+      "title": "Distance run",
+      "value": "28.2 km"
+     },
+     {
+      "id": "all.activities",
+      "title": "Activities",
+      "value": "3"
+     },
+     {
+      "id": "all.records",
+      "title": "Records",
+      "value": "6"
+     }
+    ],
+    "sub": "July 4"
+   },
+   {
+    "kind": "rows",
+    "id": "avg",
+    "head": "Averages",
+    "rows": [
+     {
+      "sub": "Over the last 4 weeks",
+      "id": "avg.effort",
+      "title": "Effort",
+      "value": "8 of 10"
+     },
+     {
+      "id": "avg.pace",
+      "title": "Pace of every run",
+      "value": "5:27 per km"
+     },
+     {
+      "sub": "5 km, December 15",
+      "tap": {
+       "page": "day:2026-12-15"
+      },
+      "id": "avg.fastest",
+      "title": "Fastest run",
+      "value": "5:12 per km"
+     },
+     {
+      "sub": "Week of December 7",
+      "id": "avg.week",
+      "title": "Biggest running week",
+      "value": "10 km"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "lifted",
+    "head": "Lifted per workout",
+    "rows": [
+     {
+      "id": "vol.Push",
+      "kind": "lift",
+      "title": "Push",
+      "sub": "The last 8 workouts",
+      "spark": [
+       1800,
+       1860,
+       1920,
+       1800,
+       1920,
+       1980,
+       1980,
+       3120
+      ],
+      "num": "3,120",
+      "unit": "lb",
+      "change": "Up 1,320 lb"
+     },
+     {
+      "id": "vol.Pull",
+      "kind": "lift",
+      "title": "Pull",
+      "sub": "The last 2 workouts",
+      "spark": [
+       3600,
+       2430
+      ],
+      "num": "2,430",
+      "unit": "lb",
+      "change": "Down 1,170 lb"
+     }
+    ],
+    "foot": "Each change is from the first to the last of them."
+   },
+   {
+    "kind": "rows",
+    "id": "each",
+    "head": "Each activity",
+    "rows": [
+     {
+      "sub": "Won 1, lost 1, 50% won, 75 min on average",
+      "id": "each.Pickleball",
+      "title": "Pickleball",
+      "value": "2 times"
+     },
+     {
+      "sub": "40 km, 120 min",
+      "id": "each.Cycling",
+      "title": "Cycling",
+      "value": "1 time"
+     }
+    ]
+   }
+  ],
+  "key": "totals"
+ }
+}

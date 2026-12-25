@@ -1,0 +1,52 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Activities",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "hours",
+    "num": "2.5",
+    "unit": "hours",
+    "words": "In the last 4 weeks"
+   },
+   {
+    "kind": "rows",
+    "id": "types",
+    "rows": [
+     {
+      "sub": "2 times",
+      "id": "type.Pickleball",
+      "title": "Pickleball",
+      "value": "2.5 hours"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "when",
+    "rows": [
+     {
+      "sub": "Sunday, December 13",
+      "tap": {
+       "page": "day:2026-12-13"
+      },
+      "id": "act.last",
+      "title": "Last time",
+      "value": "Pickleball"
+     },
+     {
+      "sub": "Cycling, July 4",
+      "tap": {
+       "page": "day:2026-07-04"
+      },
+      "id": "act.long",
+      "title": "Longest",
+      "value": "120 min"
+     }
+    ]
+   }
+  ],
+  "key": "activities"
+ }
+}

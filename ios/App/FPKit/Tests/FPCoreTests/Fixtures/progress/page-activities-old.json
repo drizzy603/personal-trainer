@@ -1,0 +1,38 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Activities",
+  "blocks": [
+   {
+    "kind": "note",
+    "id": "none",
+    "text": "None in the last 4 weeks."
+   },
+   {
+    "kind": "rows",
+    "id": "when",
+    "rows": [
+     {
+      "sub": "Friday, October 2",
+      "tap": {
+       "page": "day:2026-10-02"
+      },
+      "id": "act.last",
+      "title": "Last time",
+      "value": "Yoga"
+     },
+     {
+      "sub": "Yoga, October 2",
+      "tap": {
+       "page": "day:2026-10-02"
+      },
+      "id": "act.long",
+      "title": "Longest",
+      "value": "45 min"
+     }
+    ]
+   }
+  ],
+  "key": "activities"
+ }
+}

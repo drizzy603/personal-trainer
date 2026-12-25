@@ -3,7 +3,8 @@
 // - _progressModel(rev) in the states of tests/lib/progress-states.js: every block, row, figure and word, typed out here by
 //   hand from the logs of each state and never reckoned with the page's own helpers: a wrong rule in the page fails.
 const { boot, assert, run } = require('../lib/harness');
-const { states, at } = require('../lib/progress-states');
+const { states, year, at } = require('../lib/progress-states');
+const { parity } = require('../lib/progress-parity');
 
 let _chain = Promise.resolve();
 const only = process.env.FP142_ONLY ? new RegExp(process.env.FP142_ONLY) : null;
@@ -15,7 +16,7 @@ function serial(name, fn) {
   run(name, async () => { await prev; try { await fn(); } finally { done(); } });
 }
 const J = (x) => JSON.stringify(x);
-const STATES = states();
+const STATES = Object.assign(states(), { year: year() });
 async function using(name, fn, o) {
   const st = STATES[name];
   const app = await boot(Object.assign({ native: true, shell: 'tabs66', clock: { time: new Date(st.now) } }, o || {}, { seed: Object.assign({}, st.seed, (o || {}).seed) }));
@@ -364,7 +365,7 @@ const crawl = (page) => page.evaluate(() => {
     const ids = {}, one = (id) => { if (ids[id]) bad.push(what + ': twice ' + id); ids[id] = 1; }, go = [];
     blocks.forEach((b) => { one(b.id); (b.rows || []).forEach((r) => one(b.id + '/' + r.id)); });
     JSON.stringify(blocks, (k, v) => { if (k === 'page' && typeof v === 'string') go.push(v);
-      if (typeof v === 'string' && !/^(id|act|open|key|page|note)$/.test(k) && /\bsessions?\b|\bPRs?\b|undefined|NaN|null|\[object|\u2014 |^\u2014|^$/i.test(v) && !(k === 'value' && v === '')) bad.push(what + ' ' + k + ': ' + v); return v; });
+      if (typeof v === 'string' && !/^(id|act|open|key|page|note)$/.test(k) && /\bsessions?\b|\bPRs?\b|undefined|NaN|null|\[object|^\u2014|\u2014$|^$/i.test(v) && !(k === 'value' && v === '')) bad.push(what + ' ' + k + ': ' + v); return v; });
     return go;
   };
   let todo = look('screen', _progressModel(1).blocks).concat(hasCustomRoutine() ? 'week' : []);
@@ -378,4 +379,23 @@ serial('every page a tap leads to is there, in every state and in the demo log, 
   const app = await boot({ native: true, shell: 'tabs66' });
   try { await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 }); const r = await crawl(app.page); n.demo = r.n; assert(!r.bad.length, 'demo: ' + r.bad.slice(0, 8).join('\n    ')); } finally { await app.close(); }
   assert(n.everyday > 25 && n.demo > 25 && n.empty === 2, 'pages walked: ' + J(n));
+});
+
+// Both Progress tabs beside each other: lib/progress-parity.js reads each figure from both and names what may differ.
+serial('native Progress says what the web says, figure by figure, in every state, the demo log and forty weeks, in both units; what differs is on the list, and all of the list happens', async () => {
+  const may = {}, n = {}, add = (to, from) => Object.keys(from).forEach((k) => { to[k] = (to[k] || 0) + from[k]; });
+  const beside = async (what, page) => {
+    for (const kg of [false, true]) {
+      const r = await page.evaluate((a) => { if (a.kg) { setUnitW('kg'); setUnitD('mi'); } return (0, eval)('(' + a.fn + ')')(); }, { kg, fn: String(parity) });
+      assert(!r.bad.length, what + (kg ? ' in kg' : '') + ': ' + r.bad.join('\n    ')); add(may, r.may); add(n, r.n);
+    }
+  };
+  for (const name of Object.keys(STATES)) await using(name, async (app, page) => {
+    await beside(name, page);
+    if (name === 'year') { const still = await page.evaluate(() => _progressModel(1).blocks.filter((b) => b.id === 'strength')[0].rows.map((r) => r.sub).filter((s) => /^No new best/.test(s))); assert(still.length, 'the bench stands still in the forty weeks: ' + J(still)); }
+  });
+  const app = await boot({ native: true, shell: 'tabs66' });
+  try { await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 }); await beside('the demo log', app.page); } finally { await app.close(); }
+  assert(Object.keys(may).every((k) => may[k] > 0), 'on the list and never met: ' + J(may));
+  assert(n.day > 1500 && n.sums > 40 && n.records > 40 && n.still > 20, 'compared: ' + J(n));
 });

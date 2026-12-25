@@ -1,0 +1,16 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Programme week",
+  "blocks": [
+   {
+    "kind": "stepper",
+    "id": "week",
+    "big": "Week 1",
+    "words": "of 12",
+    "foot": "It starts Monday, December 21."
+   }
+  ],
+  "key": "week"
+ }
+}

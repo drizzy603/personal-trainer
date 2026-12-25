@@ -1,0 +1,74 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Goals",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "goals.set",
+    "rows": [
+     {
+      "id": "goal.bench",
+      "kind": "goal",
+      "title": "Bench press",
+      "unit": "lb",
+      "value": "225",
+      "keys": "decimal",
+      "spoken": "Bench press goal in lb",
+      "set": "Set a goal",
+      "act": "goal.bench",
+      "sub": "Heaviest so far 170 lb, 55 lb to go",
+      "part": 0.76
+     },
+     {
+      "id": "goal.5k",
+      "kind": "goal",
+      "title": "5 km run",
+      "unit": "min",
+      "value": "25:00",
+      "keys": "clock",
+      "spoken": "5 km goal in minutes and seconds",
+      "set": "Set a goal",
+      "act": "goal.5k",
+      "sub": "Best so far 26:00, 1:00 to go",
+      "part": 0.96
+     },
+     {
+      "id": "goal.weight",
+      "kind": "goal",
+      "title": "Body weight",
+      "unit": "lb",
+      "value": "175",
+      "keys": "decimal",
+      "spoken": "Body weight goal in lb",
+      "set": "Set a goal",
+      "act": "goal.weight",
+      "sub": "Now 179.4 lb, 4.4 lb to go",
+      "part": 0.37
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "goals.none",
+    "head": "No goal yet",
+    "rows": [
+     {
+      "id": "goal.squat",
+      "kind": "goal",
+      "title": "Back squat",
+      "unit": "lb",
+      "value": "",
+      "keys": "decimal",
+      "spoken": "Back squat goal in lb",
+      "set": "Set a goal",
+      "act": "goal.squat",
+      "sub": "Heaviest so far 200 lb"
+     }
+    ],
+    "foot": "Empty a goal to take it away."
+   }
+  ],
+  "key": "goals"
+ }
+}

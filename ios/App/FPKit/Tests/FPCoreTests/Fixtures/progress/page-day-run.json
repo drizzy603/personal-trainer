@@ -1,0 +1,52 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Saturday, December 12",
+  "card": true,
+  "prev": "day:2026-12-11",
+  "next": "day:2026-12-13",
+  "blocks": [
+   {
+    "title": "Long run",
+    "sub": "Apple Health",
+    "facts": [
+     [
+      "10 km",
+      "distance"
+     ],
+     [
+      "55:00",
+      "time"
+     ],
+     [
+      "5:30 per km",
+      "pace"
+     ],
+     [
+      "148",
+      "heart rate"
+     ]
+    ],
+    "kind": "log",
+    "id": "run:1797058800000:2026-12-12",
+    "mark": 2,
+    "edit": {
+     "open": "edit:run:1797058800000:2026-12-12"
+    },
+    "move": {
+     "act": "move:run:1797058800000:2026-12-12",
+     "day": "2026-12-12",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:run:1797058800000:2026-12-12",
+     "title": "Delete run",
+     "ask": "Delete this run?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ],
+  "key": "day:2026-12-12"
+ }
+}

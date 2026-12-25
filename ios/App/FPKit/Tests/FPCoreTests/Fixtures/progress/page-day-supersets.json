@@ -1,0 +1,63 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Monday, December 14",
+  "card": true,
+  "prev": "day:2026-12-13",
+  "next": "day:2026-12-15",
+  "blocks": [
+   {
+    "title": "Push",
+    "sub": "3 lifts, 3,120 lb, 62 min",
+    "lines": [
+     {
+      "title": "Bench Press (Top Set)",
+      "tag": "Record",
+      "sub": "1 set, effort 9",
+      "value": "170 lb × 6"
+     },
+     {
+      "title": "Bench Press (Back-off)",
+      "sub": "1 set, superset, effort 7",
+      "value": "150 lb × 6"
+     },
+     {
+      "title": "Overhead Press",
+      "sub": "Best of 2 sets, superset, first time, effort 8",
+      "value": "100 lb × 6",
+      "sets": [
+       "100 lb × 6",
+       "100 lb × 6"
+      ],
+      "note": "Slow on the way down."
+     }
+    ],
+    "share": {
+     "share": {
+      "what": "workout",
+      "key": "1797271320000"
+     }
+    },
+    "kind": "log",
+    "id": "session:1797271320000:2026-12-14",
+    "mark": 1,
+    "edit": {
+     "open": "edit:session:1797271320000:2026-12-14"
+    },
+    "move": {
+     "act": "move:session:1797271320000:2026-12-14",
+     "day": "2026-12-14",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:session:1797271320000:2026-12-14",
+     "title": "Delete workout",
+     "ask": "Delete this workout?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ],
+  "key": "day:2026-12-14"
+ }
+}
