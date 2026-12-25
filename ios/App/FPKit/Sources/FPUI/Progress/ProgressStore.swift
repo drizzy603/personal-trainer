@@ -65,6 +65,9 @@ final class ProgressStore: ObservableObject {
     @Published private(set) var pages: [Opened] = []
     /// The page that lies over the screen on top as a card (a day).
     @Published private(set) var card: Opened?
+    /// Counts the cards that came up over the screen: each is drawn anew, its height and its place, whatever is left of the
+    /// one before.
+    private(set) var cards = 0
     /// What only the glass knows of the main screen.
     @Published private(set) var kept = ProgressKept()
     @Published private(set) var place: Place?
@@ -428,6 +431,7 @@ final class ProgressStore: ObservableObject {
         } else {
             (pages, card) = (next, nil)
         }
+        if day == nil, card != nil { cards += 1 }
         if tell, path != was { stage?.pathChanged(animated: animated) }
         if pages.isEmpty, let key = card?.key, key != day, let iso = Self.day(key) { kept.show(iso, in: model?.blocks ?? []) }
         if (day == nil) != (card == nil) { hooks.raised(card != nil) }
