@@ -83,6 +83,41 @@ final class ProgressStackTests: XCTestCase {
         XCTAssertNil(store.opened("pace"))
     }
 
+    /// In sight in the bar: as wide as its words, and nothing from it up to the bar hidden or faded out.
+    private func seen(_ label: UILabel) -> Bool {
+        let bar = nav.navigationBar
+        guard label.isDescendant(of: bar), label.bounds.width > 0, label.bounds.width + 0.5 >= label.intrinsicContentSize.width else { return false }
+        var view: UIView = label
+        while view !== bar, let over = view.superview {
+            if view.isHidden || view.alpha < 0.99 { return false }
+            view = over
+        }
+        return bar.bounds.contains(label.convert(label.bounds, to: bar))
+    }
+
+    /// The week's button and a route name no row: such a page has no name until its answer. iOS 26 leaves a title of no size out
+    /// of the bar, and the words that came with the answer were never seen.
+    func testATitleThatComesWithTheAnswerIsSeenInTheBar() throws {
+        store.pushSeconds = 0.02
+        store.press(.page("week"), on: nil)
+        wait("up without its answer") { self.nav.viewControllers.count == 2 && self.still }
+        XCTAssertEqual(titles.last, "")
+        settle(30)
+        owed.removeFirst()(try fixture("page-week"))
+        let label = try XCTUnwrap((nav.topViewController as? any TabScreen)?.titleLabel)
+        XCTAssertEqual(label.text, try ProgressPage(answer: ProgressViewTests.json("page-week")).title)
+        wait("in the bar") { self.seen(label) }
+        // a route: nothing slides
+        store.retap()
+        wait("back") { self.nav.viewControllers.count == 1 && self.still }
+        store.apply(ProgressStoreTests.model(rev: 2) { $0["route"] = ProgressStoreTests.route(["week"], n: 1) })
+        wait("there without its answer") { self.nav.viewControllers.count == 2 && self.still }
+        settle(30)
+        owed.removeLast()(try fixture("page-week"))
+        let again = try XCTUnwrap((nav.topViewController as? any TabScreen)?.titleLabel)
+        wait("in the bar") { self.seen(again) }
+    }
+
     /// The week stands beside the large title, under the empty bar: every point of it is the screen's own.
     func testTheBarTakesNoTouchOfTheWeeksButtonBesideTheTitle() throws {
         let screen = try XCTUnwrap(nav.topViewController?.view)

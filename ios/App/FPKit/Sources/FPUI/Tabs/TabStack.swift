@@ -213,10 +213,12 @@ class TabStackController: UINavigationController, UINavigationControllerDelegate
     }
 }
 
-/// What the bar centres: as large as the one label in it, which it lets fade and slide on its own.
+/// What the bar centres: as large as the one label in it, which it lets fade and slide on its own. Never of no size, as a
+/// label without words is (a page before its answer): iOS 26 leaves such a title out of the bar, and leaves it out for good.
 private final class TabTitleBox: UIView {
-    override var intrinsicContentSize: CGSize { subviews.first?.intrinsicContentSize ?? .zero }
-    override func sizeThatFits(_ size: CGSize) -> CGSize { subviews.first?.sizeThatFits(size) ?? .zero }
+    override var intrinsicContentSize: CGSize { some(subviews.first?.intrinsicContentSize) }
+    override func sizeThatFits(_ size: CGSize) -> CGSize { some(subviews.first?.sizeThatFits(size)) }
+    private func some(_ size: CGSize?) -> CGSize { CGSize(width: max(1, size?.width ?? 0), height: max(1, size?.height ?? 0)) }
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let label = subviews.first else { return }
