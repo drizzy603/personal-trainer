@@ -294,7 +294,7 @@ final class ShellProbeTests: XCTestCase {
     /// A log's question: its button opens it, twice in a moment is one question, nothing under it can be pressed, one answer
     /// closes it and a second one finds none. A goal's field wants a text.
     func testProgressQuestionsAndGoals() throws {
-        let (store, _) = try progress()
+        let (store, asked) = try progress()
         func press(_ id: String, _ value: String? = nil) -> String {
             let o = ShellProbe.pressProgress(store, id, value)
             return o["ok"] as? Bool == true ? "ok" : o["error"] as? String ?? "?"
@@ -311,6 +311,14 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(press("move:session:#1", "2026-12-25"), "no day it can go to")
         XCTAssertNotNil(store.kept(on: store.card?.key).ask)
         XCTAssertEqual(press("move:session:#1", "2026-12-20"), "ok")
+        // the second of two quick answers reaches the app, which takes the first alone
+        let acts = asked().filter { $0.name == "progress.act" }.count
+        XCTAssertEqual(acts, 1)
+        XCTAssertEqual(press("delete:session:#1"), "ok")
+        XCTAssertEqual(press("delete:session:#1", "yes"), "ok")
+        let again = ShellProbe.pressProgress(store, "delete:session:#1", "yes")
+        XCTAssertEqual([again["ok"] as? Bool, again["kind"] as? String == "answer"], [false, true], "\(again)")
+        XCTAssertEqual(asked().filter { $0.name == "progress.act" }.count, acts + 1)
 
         store.retap()
         XCTAssertEqual(press("goals"), "ok")

@@ -1,6 +1,7 @@
 #if os(iOS) && DEBUG
 import Foundation
 import UIKit
+import SwiftUI
 import WebKit
 import FPCore
 
@@ -619,6 +620,7 @@ final class ShellProbe {
             }
             let ms = (step["ms"] as? NSNumber)?.doubleValue ?? 3000
             watch?.stop()
+            seen = [:]
             event(op, ["ok": true, "ms": ms])
             watch = Watch(for: ms / 1000) { [weak self, weak root] in
                 guard let self, let root = root as? RootTabController else { return }
@@ -1418,7 +1420,8 @@ final class ShellProbe {
 
     /// `progress.press {id, value?}`: `id` as `progressControls` has it, or as the report tells it ("lift:#1"; "day:#last"
     /// the last of its kind). `value`: which of two that send the same act (the week's), a goal's text, or the answer to a
-    /// log's open question ("yes", a day to move to, "no").
+    /// log's open question ("yes", a day to move to, "no"), which the app takes or not: an answer it did not take is an error
+    /// with the kind `answer` (an error of the probe's own has none).
     static func pressProgress(_ store: ProgressStore, _ id: String, _ value: String?) -> [String: Any] {
         let all = progressControls(store), names = told(all.map(\.id)), page = progressTop(store).key
         let last = id.hasSuffix(":#last") ? String(id.dropLast(4)) : nil
@@ -1454,19 +1457,18 @@ final class ShellProbe {
                 break
             }
             kind = "answer"
-            guard kept.ask != nil else { return failed("no question is open") }
-            kept.ask = nil
+            var act: () -> Void = {}
             switch ask {
-            case .remove(let r) where value == "yes":
-                store.keep(kept, on: page)
-                actions.remove(r.act)
+            case .remove(let r) where value == "yes": act = { actions.remove(r.act) }
             case .move(let m) where value != "no":
                 guard let day = ProgressDay(value), day <= m.max, day != m.day else { return failed("no day it can go to") }
-                store.keep(kept, on: page)
-                actions.move(m.act, day)
+                act = { actions.move(m.act, day) }
             default:
                 guard value == "no" else { return failed("no answer to it") }
-                store.keep(kept, on: page)
+            }
+            // the app says whether it takes the answer, as it does for a tap on the question's button: never the probe
+            guard ProgressAskView.answer(Binding { store.kept(on: page) } set: { store.keep($0, on: page) }, act) else {
+                return failed("no question is open").merging(["kind": kind]) { a, _ in a }
             }
         case .glass(let change):
             kind = "glass"
