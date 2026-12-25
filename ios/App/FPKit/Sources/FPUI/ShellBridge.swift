@@ -970,7 +970,9 @@ public final class ShellBridge: NSObject {
             case let tab where b.tabs[tab] != nil:
                 tabTurnsWeb(tab, b, why: "the page dismissed \(tab)")
                 done(.success([:]))
-                pageDrew(b)   // it draws its own tab as it runs this answer
+                // it draws its own tab as it runs this answer; of a tab that is not on screen it draws nothing, and a ground
+                // that waits is for another tab, whose own answer gives it back
+                if selected(b) == tab { pageDrew(b) }
                 return
             default:
                 b.screens.dismiss(s)
@@ -1143,7 +1145,9 @@ public final class ShellBridge: NSObject {
                 if self.covers(b) { self.send(.shellCovered(on: true), b) }
                 if up.contains("coachHome") { self.resync("coachHome", b, covered: false) }
                 if up.contains("coach") { self.resync("coach", b, covered: false) }
-                for id in up { if let tab = b.tabs[id] { self.resyncTab(id, tab, b) } }
+                // the tab on screen first: the page answers one at a time, and a silence about another must not hold it up
+                let front = self.selected(b)
+                for id in up.filter({ $0 == front }) + up.filter({ $0 != front }) { if let tab = b.tabs[id] { self.resyncTab(id, tab, b) } }
                 if #available(iOS 26.0, *) { self.announceAfterHello(b) }
             } else {
                 for s in up { self.resync(s, b) }
@@ -1679,8 +1683,9 @@ public final class ShellBridge: NSObject {
     /// (`kt_coach_handover`, G18), and the native copy (`fpDraft.coach`) outlives a relaunch while the web composer does
     /// not. An answer without `took`, a refusal, an error or a timeout leaves them for the next native chat.
     private func sendOff(_ screen: String, why: String, _ b: Binding) {
-        if b.tabs[screen] != nil, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController {
-            // the page draws its own tab as it runs this
+        if b.tabs[screen] != nil, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, root.selected == screen {
+            // the page draws its own tab as it runs this; hearing of a tab that is not on screen it draws nothing, and is still
+            // see-through if the one on screen is going too and it has not heard so yet
             let seq = root.seq
             return send(.screensOff(screen: screen, why: why), b) { [weak root] outcome in
                 if case .answered = outcome { root?.webDrawn(seq: seq) }
@@ -1781,6 +1786,12 @@ public final class ShellBridge: NSObject {
         Self.log.info("shell: the \(id.capitalized, privacy: .public) tab turns WEB (\(why, privacy: .public))")
         b.tabs[id]?.dismiss()
         if b.pageLink.boot == nil { root.webDrawn(seq: root.seq) }   // no page to wait for
+    }
+
+    /// The tab the tab root shows, fallen back or not; nil under the classic root.
+    private func selected(_ b: Binding) -> String? {
+        if #available(iOS 26.0, *) { return (b.tabRoot as? RootTabController)?.selected }
+        return nil
     }
 
     /// Whether this tab is NATIVE under the live tab root.

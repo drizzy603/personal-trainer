@@ -794,9 +794,10 @@ on for this document), `no-model`. There is no waiting state. A reload keeps the
   page alone, and the list takes no press at all while one is on (`SettingsStore.press`): a finger already down on a row
   when the web view came above it lifts on that row all the same (two rows tapped 0.3 s apart opened both their screens).
 - *The web view is clear* while native Settings is the tab, a visit or not, and after it until the page has drawn the tab
-  that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, dismiss or `screens.off` that
-  stood in for it); then it gets back what it had. Until then the room's ground stands behind it in every slot and the
-  root answers for the clock in the room's style. Never remove the `isLoading` observation: Capacitor makes the web view
+  that follows (`webDrawn(seq:)`: that run's `tabs.select` answered or failed, or the hello, or the dismiss or
+  `screens.off` of the tab on screen, that stood in for it; one of another tab gives nothing back); then it gets back
+  what it had. Until then the room's ground stands behind it in every slot and the root answers for the clock in the
+  room's style. Never remove the `isLoading` observation: Capacitor makes the web view
   opaque again as its first load ends, after the hello. Never give the ground back at the tap: the web view's own plain
   background would show for a frame or two, and in Lime on a light phone a black clock on black.
 - *The crash marker* stands only while the list covers the page and the app is in use: a visit is the page's, and a kill

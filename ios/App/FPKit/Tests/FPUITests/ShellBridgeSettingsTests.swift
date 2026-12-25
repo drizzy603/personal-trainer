@@ -864,5 +864,56 @@ final class ShellBridgeSettingsTests: XCTestCase {
         XCTAssertEqual(s.root.mode(of: "settings"), .native)
         assertSees(s, list: false, bar: true, "the page's own Progress")
     }
+
+    /// Both turned off at once: the page hears of one after the other, and while it has not drawn the tab on screen it is
+    /// still see-through, whichever of the two it answers first.
+    func test25BothOffTheGroundWaitsForTheOneOnScreen() async throws {
+        for up in [Self.two, "settings"] {
+            for bar in [true, false] {
+                let what = "\(bar ? "the bar" : "the policy") off on \(up)"
+                base = base.appendingPathComponent("\(bar)-\(up)", isDirectory: true)   // a phone of its own each
+                UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+                var gone = false
+                let (s, _) = try await bothNative(up) { Policy(screens: gone ? [Self.two: .off, "settings": .off] : [:]) }
+                let before = (bar ? ["coach needs", "coachHome needs"] : []) + (up == "settings" ? [Self.two + (bar ? " needs" : " withdrawn")] : [])
+                _ = await js(s, "window.__how['screens.off'] = \(before.map { _ in "ok" } + ["held"]); 0")
+                gone = !bar
+                if bar { try say(s, "setSwitch", ["screen": "tabs", "on": false]) } else { s.bridge.policyChanged(screens: [Self.two, "settings"]) }
+                try await expect("\(what): in the page") { await self.js(s, "(window.__held['screens.off'] || []).length") as? Int == 1 }
+                let h = await heard(s, ["screens.off"])
+                XCTAssertEqual(h, before.map { "screens.off \($0)" } + ["screens.off \(up) \(bar ? "needs" : "withdrawn")"], what)
+                XCTAssertTrue(s.clear, "\(what): the page has not drawn it yet")
+                _ = await js(s, "window.__release('screens.off'); 0")
+                try await expect("\(what): the page's own ground back") { s.ownGround }
+            }
+        }
+    }
+
+    /// Settings left for Log, which the page has not drawn yet, and the page gives the other tab back meanwhile.
+    func test26ADismissOfTheOtherLeavesTheGroundToTheTabThatIsBeingDrawn() async throws {
+        let (s, _) = try await bothNative("settings")
+        await how(s, "tabs.select", "held")
+        tap(s, "log")
+        try await expect("the tap in the page") { await self.js(s, "(window.__held['tabs.select'] || []).length") as? Int == 1 }
+        try say(s, "dismiss", ["screen": Self.two])
+        XCTAssertEqual(s.root.mode(of: Self.two), .web)
+        for _ in 0..<10 { _ = await js(s, "0") }   // the page has run the dismiss's answer, and what the shell may have sent after it
+        XCTAssertTrue(s.clear, "Log is not drawn yet")
+        _ = await js(s, "window.__release('tabs.select'); 0")
+        try await expect("the page's own ground back") { s.ownGround }
+    }
+
+    /// The page answers one intent at a time: the tab on screen is asked for first, so a silence about the other holds up nothing.
+    func test27TheNextDocumentIsAskedForTheTabOnScreenFirst() async throws {
+        let (s, _) = try await bothNative("settings")
+        try await reload(s)
+        let json = try modelJSON(boot: "b2", rev: 1)
+        _ = await js(s, "window.__json['settings.snapshot'] = \(String(decoding: try JSONSerialization.data(withJSONObject: [json]), as: UTF8.self))[0]; window.__how['progress.snapshot'] = 'never'; 0")
+        try await hello(s, Self.all + [Self.two], boot: "b2")
+        try await expect("Settings' new model", within: 12) { s.host.store.model?.boot == "b2" }
+        try await expect("both asked", within: 12) { await self.heard(s, ["settings.snapshot", "progress.snapshot"]).count == 2 }
+        let h = await heard(s, ["settings.snapshot", "progress.snapshot"])
+        XCTAssertEqual(h, ["settings.snapshot", "progress.snapshot"])
+    }
 }
 #endif
