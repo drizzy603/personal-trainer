@@ -52,7 +52,11 @@ class TabBridgeCase: XCTestCase {
         var deaths = 0
 
         var clear: Bool { !webView.isOpaque && webView.backgroundColor == .clear && webView.scrollView.backgroundColor == .clear }
-        var ownGround: Bool { webView.isOpaque && webView.backgroundColor == .brown && webView.scrollView.backgroundColor == .brown }
+        /// Opaque, and in the room's ground (the root's to give: Capacitor's brown here is gone from the first frame).
+        var ownGround: Bool {
+            let ground = TabBarLook.background(root.look)
+            return webView.isOpaque && webView.backgroundColor == ground && webView.scrollView.backgroundColor == ground
+        }
     }
 
     struct WaitRanOut: Error {}

@@ -339,6 +339,52 @@ final class StoreAttachTests: XCTestCase {
         XCTAssertNil(closed.attach.firstFrameRoom())
     }
 
+    /// Where the store cannot say, the first frame wears the room last drawn (build 66): after a start that was cut short,
+    /// with the native copy's switch or the policy's facade off, with the store closed by a verdict, before a page is bound.
+    /// A store that can say wins, and nothing but the two rooms is kept. The next launch reads what this one drew.
+    func testTheFirstFrameRoomIsTheLastDrawnWhereTheStoreCannotSay() throws {
+        var unfinished = BreakerBook()
+        unfinished.store.documentStart(pageBuild: "P1", at: Date())
+        let boot = try Launch(theme: "dark", book: unfinished)
+        defer { boot.end() }
+        try boot.bind(page: "P1")
+        XCTAssertNil(boot.attach.firstFrameRoom(), "nothing was drawn yet")
+        for odd in ["", "lime", "Dark", "\"dark\""] { boot.attach.roomShown(odd) }
+        XCTAssertNil(boot.defaults.string(forKey: StoreAttach.roomKey), "no room of this binary's")
+        XCTAssertNil(boot.attach.firstFrameRoom())
+        boot.attach.roomShown("dark")
+        XCTAssertEqual(boot.attach.firstFrameRoom(), "dark", "after a start that was cut short")
+        boot.attach.roomShown("heavyweight")
+        XCTAssertEqual(boot.attach.firstFrameRoom(), "heavyweight", "the last one drawn")
+        boot.attach.roomShown("nothing like it")
+        XCTAssertEqual(boot.attach.firstFrameRoom(), "heavyweight", "and it stays")
+
+        let on = try Launch(theme: "heavyweight")
+        defer { on.end() }
+        on.attach.roomShown("dark")
+        XCTAssertEqual(on.attach.firstFrameRoom(), "dark", "no store open yet")
+        try on.bind(page: "P1")
+        XCTAssertEqual(on.attach.firstFrameRoom(), "heavyweight", "the store can say")
+        on.defaults.set(true, forKey: StoreAttach.deviceSwitchKey)
+        XCTAssertEqual(on.attach.firstFrameRoom(), "dark", "the native copy's switch off")
+        on.attach.setDeviceSwitch(on: true)
+        on.policy = Policy(facade: .off)
+        XCTAssertEqual(on.attach.firstFrameRoom(), "dark", "the policy's facade off")
+        on.policy = .defaults
+        XCTAssertEqual(on.attach.firstFrameRoom(), "heavyweight")
+        let later = StoreAttach(defaults: on.defaults, directory: on.dir.appendingPathComponent("later", isDirectory: true), shellBuild: "61")
+        XCTAssertEqual(later.firstFrameRoom(), "dark", "the next launch")
+
+        var verdict = BreakerBook()
+        verdict.recordStaleMarkers([CrashMarker(piece: .store, pageBuild: "P1", shellBuild: "61")], at: Date())
+        let closed = try Launch(theme: "heavyweight", book: verdict)
+        defer { closed.end() }
+        closed.attach.roomShown("dark")
+        try closed.bind(page: "P1")
+        XCTAssertNil(closed.attach.store)
+        XCTAssertEqual(closed.attach.firstFrameRoom(), "dark", "the store closed by a verdict")
+    }
+
     /// The facade the shell injects is in the app's FPStore bundle, and its flag is protocol 1 for this shell.
     func testTheFacadeAndItsFlag() throws {
         let src = try XCTUnwrap(KTFacade.source())

@@ -35,11 +35,9 @@ public final class HealthKitReader {
         return s
     }
 
-    private var shareTypes: Set<HKSampleType> {
-        var s: Set<HKSampleType> = [HKObjectType.workoutType()]
-        if let kcal = HKObjectType.quantityType(forIdentifier: .activeEnergyBurned) { s.insert(kcal) }
-        return s
-    }
+    // The page saves a lift's times and no energy, so the permission asks for workouts alone (from build 66;
+    // before, the sheet listed Active Energy too).
+    private var shareTypes: Set<HKSampleType> { [HKObjectType.workoutType()] }
 
     // Watch activity types Supero can register, mapped to the web app's ids.
     // "run"/"ride" are legacy names the JS side already understands; the rest
@@ -299,6 +297,7 @@ public final class HealthKitReader {
 
     // MARK: - Writing (lifting sessions)
 
+    /// `kcal` is nil from every page: writing energy would need `shareTypes` to ask for it.
     public func saveLift(start: Date, end: Date, kcal: Double?, completion: @escaping (Bool, Error?) -> Void) {
         guard HKHealthStore.isHealthDataAvailable(), end > start else {
             completion(false, nil)

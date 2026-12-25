@@ -771,14 +771,25 @@ public final class StoreAttach: NSObject {
 
     /// The room the tab bar wears in the first frame, before any TabsModel (SceneDelegate, after the web view's
     /// `loadViewIfNeeded`, so the store has opened and the page being served is bound): the owner's `kt_theme` as the
-    /// store holds it, read once inside the store's marker. Nothing is written. Nil (the caller draws Heavyweight) when
-    /// the store is closed or not ready, when no page is bound, or when StoreGate is off for the page being served (the
-    /// device switch, the policy's facade, a crash verdict, an unfinished boot): the store may lag WebKit then.
+    /// store holds it, read once inside the store's marker. Nothing is written. When the store cannot say (closed or not
+    /// ready, no page bound, or StoreGate off for the page being served: the device switch, the policy's facade, a crash
+    /// verdict, an unfinished boot; the store may lag WebKit then), the room last drawn (`roomShown`, build 66). Nil (the
+    /// caller draws Heavyweight) when there is none either.
     public func firstFrameRoom() -> String? {
         let marker = self.marker
         return Self.firstFrameRoom(store: store, bound: binding != nil, gateOff: gate(page: binding?.pageBuild) != nil) { store in
             marker.around { store.value("kt_theme") }
-        }
+        } ?? Self.room(fromTheme: defaults.string(forKey: Self.roomKey).map { Array($0.utf16) })
+    }
+
+    /// UserDefaults: the room of the last TabsModel drawn.
+    static let roomKey = "fp.room.last"
+
+    /// The room of a TabsModel the tab root has drawn (ShellBridge's `environment.roomShown`), kept for a start whose store
+    /// cannot say. Without it Lime opened on Heavyweight's paper, with its bar, after every start that was cut short.
+    public func roomShown(_ id: String) {
+        guard Self.room(fromTheme: Array(id.utf16)) != nil, defaults.string(forKey: Self.roomKey) != id else { return }
+        defaults.set(id, forKey: Self.roomKey)
     }
 
     /// `firstFrameRoom()`'s rule with what it reads passed in (tests): a ready store, a bound page and the gate on (asked
