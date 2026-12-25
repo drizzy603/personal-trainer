@@ -356,6 +356,10 @@ struct ProgressBarsCard: View {
             }
         }
         ctx.line(CGPoint(x: plot.x0, y: H + 0.5), CGPoint(x: plot.x1, y: H + 0.5), paint.line, 1)
+        // a week of nothing has no bar to colour: its place on the line says which one is read
+        if let b = plot.bars.indices.contains(on) ? plot.bars[on] : nil, b.top >= H {
+            ctx.line(CGPoint(x: b.x - w / 2, y: H - 0.5), CGPoint(x: b.x + w / 2, y: H - 0.5), t.color(.accent), 3)
+        }
         if let ends = tab.ends {
             let y = Double(H) + 4 + 16 * Double(t.scale)
             ctx.draw(.init(text: ends.first, x: plot.edges.left, y: y, anchor: .start), type.axis, t.color(.muted))

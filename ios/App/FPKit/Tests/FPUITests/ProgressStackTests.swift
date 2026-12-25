@@ -83,6 +83,33 @@ final class ProgressStackTests: XCTestCase {
         XCTAssertNil(store.opened("pace"))
     }
 
+    /// The week stands beside the large title, under the empty bar: every point of it is the screen's own.
+    func testTheBarTakesNoTouchOfTheWeeksButtonBesideTheTitle() throws {
+        let screen = try XCTUnwrap(nav.topViewController?.view)
+        func bar(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            let hit = window.hitTest(CGPoint(x: x, y: y), with: nil)
+            return hit.map { !$0.isDescendant(of: screen) } ?? false
+        }
+        let under = nav.navigationBar.convert(nav.navigationBar.bounds, to: nil)
+        XCTAssertGreaterThan(under.height, 40)
+        nav.barLetsThrough = false
+        nav.navigationBar.isUserInteractionEnabled = true
+        XCTAssertTrue(bar(322, under.midY), "it does lie there")
+        nav.barLetsThrough = true
+        XCTAssertEqual(stride(from: under.minY + 1, to: under.maxY + 14, by: 6).filter { bar(322, $0) }, [], "the bar over the button")
+        store.press(.page("pace"), on: nil)
+        owed.removeFirst()(try fixture("page-pace"))
+        wait("a page") { self.nav.viewControllers.count == 2 && self.still }
+        settle()
+        XCTAssertTrue(nav.navigationBar.isUserInteractionEnabled, "its back button")
+        nav.popViewController(animated: true)
+        wait("back") { self.nav.viewControllers.count == 1 && self.still }
+        settle()
+        XCTAssertFalse(bar(322, under.midY))
+        (nav.topViewController as? TabScreenController<ProgressScreen>)?.rootView.titleGone(true)
+        XCTAssertTrue(nav.navigationBar.isUserInteractionEnabled, "with the title in it the rows behind it take no touch")
+    }
+
     // MARK: The card
 
     /// The card's scroll view, in the window.

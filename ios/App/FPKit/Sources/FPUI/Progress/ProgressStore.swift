@@ -57,6 +57,8 @@ final class ProgressStore: ObservableObject {
         let page: String?
         let at: String?
         let animated: Bool
+        /// Only as far as it takes to have its top in sight.
+        var near = false
     }
 
     /// The page's newest model (nil before the first).
@@ -236,7 +238,15 @@ final class ProgressStore: ObservableObject {
     }
 
     func keep(_ k: ProgressKept, on page: String?) {
-        guard let page else { return kept = k }
+        guard let page else {
+            let picking = kept.picks == nil && k.picks != nil
+            kept = k
+            // the days to pick from, and the words that ask for them, may be above what is on screen
+            if picking, let month = model?.blocks.first(where: { if case .month = $0 { return true } else { return false } }) {
+                go(to: month.id, on: nil, animated: true, near: true)
+            }
+            return
+        }
         change(page) { $0.kept = k }
     }
 
@@ -547,9 +557,9 @@ final class ProgressStore: ObservableObject {
         if card != nil { closeCard() } else if !pages.isEmpty { set([], animated: true) } else { go(to: nil, on: nil, animated: true) }
     }
 
-    private func go(to at: String?, on page: String?, animated: Bool) {
+    private func go(to at: String?, on page: String?, animated: Bool, near: Bool = false) {
         seq += 1
-        place = Place(seq: seq, page: page, at: at, animated: animated)
+        place = Place(seq: seq, page: page, at: at, animated: animated, near: near)
     }
 
     /// A screen has scrolled where it was asked to.

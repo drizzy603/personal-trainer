@@ -186,6 +186,21 @@ final class ProgressModelTests: XCTestCase {
         XCTAssertNil(try part("0.5"))
     }
 
+    /// A log dated ahead may go to `max` and no later.
+    func testALogDatedAhead() throws {
+        let p = try ProgressPage(json: ["key": "day:2026-12-28", "blocks": [["kind": "log", "id": "l", "mark": 1, "title": "Legs", "move": ["act": "m", "day": "2026-12-28", "max": "2026-12-18"]]]])
+        guard case .log(let l)? = p.blocks.first else { return XCTFail("a log") }
+        XCTAssertEqual(l.move?.day.iso, "2026-12-28")
+        XCTAssertEqual(l.move?.max.iso, "2026-12-18")
+    }
+
+    /// A goal that is no text is not "no goal yet" without a word in the log.
+    func testAGoalThatIsNoText() throws {
+        let r = try rows(["id": "g", "kind": "goal", "title": "G", "act": "goal.g", "value": 225], ["id": "h", "kind": "goal", "title": "H", "act": "goal.h"])
+        XCTAssertEqual(r.rows.map(\.id), ["g", "h"])
+        XCTAssertEqual(r.skipped, ["blocks[0] rows: rows[0] value is no text"])
+    }
+
     func testTaps() throws {
         func tap(_ t: JSONValue) throws -> (ProgressTap?, [String]) {
             let r = try rows(["id": "a", "title": "A", "tap": t])
@@ -199,7 +214,7 @@ final class ProgressModelTests: XCTestCase {
         XCTAssertEqual(try tap(["tab": "log"]).0, .tab("log"))
         // the row stands and takes no press
         for bad: JSONValue in [["page": "a", "act": "b"], ["fly": "a"], ["tab": "attic"], ["share": ["what": "dog", "key": "1"]],
-                               ["share": "month"], ["page": ""], ["page": 3], "goals", [:]] {
+                               ["share": "month"], ["page": ""], ["page": 3], "goals", [:], ["act": "week", "value": 10]] {
             let (t, skipped) = try tap(bad)
             XCTAssertNil(t, bad.jsonText)
             XCTAssertEqual(skipped, ["blocks[0] rows: rows[0] unknown tap"], bad.jsonText)
