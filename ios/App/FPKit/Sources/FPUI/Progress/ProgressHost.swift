@@ -121,9 +121,10 @@ final class ProgressHost: NativeTabHost {
     func appActive(_ on: Bool) {
         away = !on
         refreshMarker()
+        if on { store.appBack() }
     }
 
-    func appLeft() { tell("left") { store.left() } }
+    func appLeft() { tell("left") { store.appLeft() } }
 
     func tearDown() {
         root = nil

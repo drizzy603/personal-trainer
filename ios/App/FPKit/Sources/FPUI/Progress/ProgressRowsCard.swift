@@ -371,6 +371,10 @@ struct ProgressGoalField: UIViewRepresentable {
         if f.tintColor != tint { f.tintColor = tint }
         if f.overrideUserInterfaceStyle != style { f.overrideUserInterfaceStyle = style }
         f.keyboardAppearance = style == .dark ? .dark : .light
+        if let bar = f.inputAccessoryView {
+            if bar.tintColor != tint { bar.tintColor = tint }
+            if bar.overrideUserInterfaceStyle != style { bar.overrideUserInterfaceStyle = style }
+        }
         f.insets = UIEdgeInsets(top: 0, left: before, bottom: 0, right: after)
         let keys: UIKeyboardType = clock ? .numbersAndPunctuation : .decimalPad
         if f.keyboardType != keys { f.keyboardType = keys }

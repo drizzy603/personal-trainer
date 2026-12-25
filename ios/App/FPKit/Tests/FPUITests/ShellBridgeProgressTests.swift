@@ -303,6 +303,75 @@ final class ShellBridgeProgressTests: TabBridgeCase {
         assertSees(s, list: false, bar: true, "Log")
     }
 
+    /// A day is drawn before the bar's own section begins, at the first card, at a later one and while the bar still fades in
+    /// after the last: a death in there is Progress' alone at the next launch, and the bar, the Coach and Settings stay
+    /// native.
+    func test14ADeathWhileADayIsDrawnTurnsOnlyProgressOff() async throws {
+        let s = try await native()
+        let host = try progress(s), deck = try deck(s), day = "day:2026-12-17", fm = FileManager.default
+        try await answers(s, "page-day")
+        func scroll(_ v: UIView) -> UIScrollView? { (v as? UIScrollView) ?? v.subviews.lazy.compactMap(scroll).first }
+        /// The card's height on the glass: nil before it is drawn.
+        func drawn() -> CGFloat? { scroll(deck.layer.view).map { $0.bounds.height } }
+        let plain = s.root.hooks.section
+        var seen: [(on: Bool, height: CGFloat?)] = []
+        s.root.hooks.section = { seen.append(($0, drawn())); plain($0) }
+        defer { s.root.hooks.section = plain }
+        for round in ["the first", "a later one"] {
+            seen = []
+            host.store.press(.page(day), on: nil)
+            try await expect("the card") { host.store.card?.page != nil }
+            // a bar still fading in after the last card ends its own section first
+            seen = Array(seen.drop { !$0.on })
+            XCTAssertEqual(seen.map(\.on), [true, false], round)
+            XCTAssertGreaterThan(seen.first?.height ?? 0, 100, "\(round): drawn before the bar's section")
+            XCTAssertEqual(seen.first?.height, seen.last?.height, "\(round): and not again in it")
+            XCTAssertNotNil(marker, "Progress' own")
+            host.store.closeCard()
+            try await expect("out of the way") { drawn() == nil && deck.layer.view.isHidden }
+        }
+        // the folder as a death in the drawing leaves it
+        let then = base.appendingPathExtension("then"), now = base
+        defer { base = now; try? fm.removeItem(at: then) }
+        s.root.hooks.section = { on in
+            if on, drawn() == nil { try? plain(on); try? fm.copyItem(at: now!, to: then) } else { if on { try? fm.copyItem(at: now!, to: then) }; plain(on) }
+        }
+        host.store.press(.page(day), on: nil)
+        try await expect("the folder kept") { fm.fileExists(atPath: then.path) }
+        base = then
+        let next = try await scene(first: "progress", hello: nil, bridge: bridge())
+        XCTAssertTrue(next.installed.tabsRoot)
+        XCTAssertEqual(next.installed.screens, ["coach", "coachHome", "settings", "tabs"])
+    }
+
+    /// The app left while a picture is drawn, for longer than one is waited for: the sheet comes up once it is back.
+    func test15APictureAskedForBeforeTheAppWasLeft() async throws {
+        let s = try await native()
+        let host = try progress(s)
+        var shared: [String] = []
+        host.store.hooks.share = { _, name in shared.append(name) }
+        host.store.drawSeconds = 0.3
+        _ = await js(s, """
+            (function () {
+              var call = window.FPScreens.call;
+              window.FPScreens.call = function (name, args) {
+                var plain = call.call(window.FPScreens, name, args);
+                return name === 'progress.read' && args.what === 'picture' ? {ok: true, png: 'AQID', name: 'a.png'} : plain;
+              };
+            })(); 0
+            """)
+        host.store.press(.share(what: .month, key: "2026-12"), on: nil)
+        try await expect("asked for") { await self.heard(s, ["progress.share"]).count == 1 }
+        try await idle(s)
+        host.appActive(false)
+        host.appLeft()
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try push(s, rev: 2, json: ProgressStoreTests.json(rev: 2) { $0["picture"] = .object(["what": "month", "key": "2026-12", "state": "ready"]) }.jsonText)
+        XCTAssertEqual(shared, [])
+        host.appActive(true)
+        try await expect("the picture") { shared == ["a.png"] }
+    }
+
     /// The button that leads into another tab: the funnel's own way there, and for a moment nothing on that tab takes a touch.
     func test12AButtonThatLeadsToAnotherTab() async throws {
         let s = try await native()

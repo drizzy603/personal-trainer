@@ -196,6 +196,53 @@ final class ProgressViewTests: XCTestCase {
         XCTAssertEqual(r.told().count, 1)
     }
 
+    /// A day shows the colour of every kind that was logged on it, three as well.
+    func testADayShowsEveryKindInIt() throws {
+        // how much of the day lies before each line
+        let before = ProgressSlice.lines(3).map { $0 < 1 ? $0 * $0 / 2 : 1 - (2 - $0) * (2 - $0) / 2 }
+        XCTAssertEqual(before.count, 2)
+        for (i, share) in before.enumerated() { XCTAssertEqual(share, CGFloat(i + 1) / 3, accuracy: 1e-9) }
+        for lime in [false, true] {
+            let t = try Self.theme(lime)
+            func day(_ kinds: ProgressKinds) -> UIImage {
+                CoachRenderTests.render(ProgressDayLook(day: 25, kinds: kinds, ahead: false, today: false, picked: false).environment(\.roomTheme, t),
+                                        size: nil, phone: lime ? .dark : .light, width: 43)
+            }
+            // beside the first line, on the diagonal, past the last line; no day's number stands there
+            let at = [CGPoint(x: 5, y: 29), CGPoint(x: 36.5, y: 7), CGPoint(x: 38, y: 33)]
+            let each: [ProgressKinds] = [.workout, .run, .activity], all = day([.workout, .run, .activity])
+            for (i, p) in at.enumerated() {
+                let shown = CoachHomeStoreTests.pixel(all, p)
+                for (k, kind) in each.enumerated() {
+                    XCTAssertEqual(shown == CoachHomeStoreTests.pixel(day(kind), p), k == i, "lime \(lime), place \(i): \(shown) against kind \(k)")
+                }
+            }
+            let two = day([.workout, .activity])
+            XCTAssertTrue(CoachHomeStoreTests.pixel(two, at[0]) == CoachHomeStoreTests.pixel(all, at[0]))
+            XCTAssertTrue(CoachHomeStoreTests.pixel(two, at[2]) == CoachHomeStoreTests.pixel(all, at[2]))
+        }
+    }
+
+    /// The ring of a day picked to compare lies over the day: the number in its corner stands inside it at every width a
+    /// phone gives a day, and is still a number.
+    func testADaysNumberIsNeverUnderItsRing() throws {
+        for lime in [false, true] {
+            for size in [TextSize.large, .xxLarge] {
+                let t = try Self.theme(lime, size), high = t.px(46)
+                for width in stride(from: CGFloat(31), through: 50, by: 1) {
+                    for kinds in [2, 3] {
+                        for (today, picked) in [(false, false), (true, false), (false, true), (true, true)] {
+                            let ring = ProgressDayLook.ring(today: today, picked: picked)
+                            let at = ProgressDayLook.corner(width, high, kinds: kinds, ring: ring, t)
+                            XCTAssertGreaterThanOrEqual(at.lead, ring, "\(kinds) kinds, \(width) wide, lime \(lime)")
+                            XCTAssertGreaterThanOrEqual(at.size, 9.5, "\(kinds) kinds, \(width) wide, lime \(lime)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func testPagingTheMonths() throws {
         let r = try rig("main")
         r.press("Previous month")
@@ -339,6 +386,48 @@ final class ProgressViewTests: XCTestCase {
         XCTAssertEqual(r.stage.kept.tabs, ["weeks": "run"])
     }
 
+    /// Weighed every day for `n` days.
+    static func daily(_ n: Int) throws -> ProgressCurve {
+        let today = ProgressDay("2026-12-18")!
+        let pts = (0..<n).map { i -> String in
+            let d = ProgressDay(number: today.number - n + 1 + i), v = String(format: "%.1f", 180 + 6 * sin(Double(i) / 40) + Double(i * 7919 % 13) / 10)
+            return "[\"\(d.iso)\",\(v),\"\(v)\",\"\(d.words(today: today))\"]"
+        }.joined(separator: ",")
+        guard case .curve(let c) = try typed("""
+        {"kind":"curve","id":"curve","num":"180.4","unit":"lb","words":"Weighed today","pts":[\(pts)],"least":3,"goal":{"v":180,"text":"Goal 180 lb"},
+         "ranges":[{"id":"4w","title":"4 weeks","from":"2026-11-20","words":"Down 1 lb in 4 weeks"},{"id":"all","title":"All","from":"2020-01-01"}],"range":"all"}
+        """)[0] else { throw XCTSkip("a curve") }
+        return c
+    }
+
+    /// Under a finger only the picture is drawn again: the words, their widths and the places of two years of weigh-ins are
+    /// not worked out anew at each of its moves. (In a debug build a move took 88 ms when they were, against 0.1 over a
+    /// month, and takes 3 to 6: the longer line's own drawing.)
+    func testAFingersMoveWorksNothingOutAnew() throws {
+        func least(_ n: Int) throws -> Double {
+            let r = try rig([.curve(Self.daily(n))])
+            r.settle()
+            func finger(_ v: UIView) -> ProgressFinger.Coordinator? {
+                for g in v.gestureRecognizers ?? [] { if let c = g.delegate as? ProgressFinger.Coordinator { return c } }
+                return v.subviews.lazy.compactMap(finger).first
+            }
+            let f = try XCTUnwrap(finger(r.host.view))
+            return (0..<30).map { i in
+                let from = CACurrentMediaTime()
+                f.parent.at(CGFloat(30 + i * 9))
+                r.host.view.setNeedsLayout()
+                r.host.view.layoutIfNeeded()
+                CATransaction.flush()
+                let took = CACurrentMediaTime() - from
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+                return took * 1000
+            }.min()!
+        }
+        let month = try least(28), years = try least(760)
+        print("a finger's move: \(String(format: "%.1f ms over 28 days, %.1f ms over 760", month, years))")
+        XCTAssertLessThan(years, 200 * max(month, 0.2))
+    }
+
     /// A finger reads from the first touch, scrolls when it goes up or down, and once it has gone sideways never scrolls.
     func testAFingerOnAChart() {
         var h = ProgressHold()
@@ -457,6 +546,56 @@ final class ProgressViewTests: XCTestCase {
         r.settle(20)
         XCTAssertFalse(r.element("Move")?.traits.contains(.notEnabled) ?? true, "the day is picked")
         XCTAssertEqual(places(), before)
+    }
+
+    /// The questions of a log over a phone's whole glass.
+    private func asked(_ width: CGFloat, _ height: CGFloat, _ size: TextSize = .large, lime: Bool = false, edge: CGFloat = 20) throws -> (window: UIWindow, picker: UIDatePicker, words: [CoachHomeViewTests.AXElement]) {
+        guard case .log(let l) = try Self.blocks("page-day")[0], let move = l.move else { throw XCTSkip("the fixture's log moves") }
+        let host = UIHostingController(rootView: ProgressMoveView(move: move, edge: edge) { _ in }.environment(\.roomTheme, try Self.theme(lime, size)))
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
+        window.rootViewController = host
+        window.isHidden = false
+        for _ in 0..<15 {
+            window.layoutIfNeeded()
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        func walk(_ v: UIView) -> [UIDatePicker] { (v as? UIDatePicker).map { [$0] } ?? v.subviews.flatMap(walk) }
+        return (window, try XCTUnwrap(walk(host.view).first), CoachHomeViewTests.walk(host.view))
+    }
+
+    /// The calendar has the height it asks for from the start. Given more it draws its weeks further apart, until the first
+    /// tap on a day: then it goes back to its own height, and the second of two taps on a spot chose the week after. (A day
+    /// set by code does not bring that about; it is seen under a finger only.)
+    func testTheCalendarIsAsHighAsItAsks() throws {
+        for (width, height) in [(402, 874), (375, 667), (440, 956)] as [(CGFloat, CGFloat)] {
+            let a = try asked(width, height, edge: 59)
+            defer { a.window.isHidden = true; a.window.rootViewController = nil }
+            XCTAssertEqual(a.picker.datePickerStyle, .inline)
+            let asks = a.picker.systemLayoutSizeFitting(CGSize(width: a.picker.bounds.width, height: 0), withHorizontalFittingPriority: .required,
+                                                        verticalFittingPriority: .fittingSizeLevel).height
+            XCTAssertEqual(a.picker.bounds.height, asks, accuracy: 1, "\(width)")
+        }
+    }
+
+    /// On a narrow phone, and on a low one, the wheel stands on the card, and the card 16 points from the glass' sides.
+    func testTheWheelKeepsToItsCard() throws {
+        for (width, height, size) in [(320, 568, .large), (320, 568, .xxLarge), (375, 500, .large)] as [(CGFloat, CGFloat, TextSize)] {
+            let a = try asked(width, height, size), what = "\(width) x \(height)"
+            defer { a.window.isHidden = true; a.window.rootViewController = nil }
+            XCTAssertEqual(a.picker.datePickerStyle, .wheels, what)
+            let wheel = a.picker.convert(a.picker.bounds, to: nil)
+            XCTAssertGreaterThanOrEqual(wheel.minX, 31, what)
+            XCTAssertLessThanOrEqual(wheel.maxX, width - 31, what)
+            let cancel = try XCTUnwrap(a.words.first { $0.label == "Cancel" }).frame, move = try XCTUnwrap(a.words.last { $0.label == "Move" }).frame
+            XCTAssertEqual(cancel.minX, 32, accuracy: 1, what)
+            XCTAssertEqual(move.maxX, width - 32, accuracy: 1, what)
+            XCTAssertLessThanOrEqual(wheel.maxY, cancel.minY, what)
+            XCTAssertLessThanOrEqual(cancel.maxY, height - 20, what)
+            XCTAssertGreaterThanOrEqual(cancel.height, 44, what)
+        }
     }
 
     /// A log dated after the last day it may go to starts the calendar on that day: none after it can be picked.
@@ -666,6 +805,11 @@ final class ProgressViewTests: XCTestCase {
             try alone(ProgressCurveView(block: lift, kept: .constant(ProgressKept()), held: 999), "lift-held-last")
             try alone(ProgressCurveView(block: pace, kept: .constant(ProgressKept()), held: 2), "pace-held")
             try alone(ProgressBarsCard(block: bars, kept: .constant(ProgressKept()), held: 3), "bars-held")
+            try alone(ProgressCurveView(block: try Self.daily(760), kept: .constant(ProgressKept())), "goal-on-the-curve")
+            guard case .log(let day) = try Self.blocks("page-day")[0], let move = day.move else { return XCTFail("the day moves") }
+            for (width, height, size, tag) in [(320, 568, .large, "320"), (320, 568, .xxLarge, "320xl"), (375, 667, .large, "375"), (375, 667, .xxLarge, "375xl")] as [(CGFloat, CGFloat, TextSize, String)] {
+                try shoot(ProgressMoveView(move: move, edge: 20) { _ in }.environment(\.roomTheme, try Self.theme(lime, size)), "move-\(tag)", lime: lime, width: width, size: CGSize(width: width, height: height))
+            }
             guard case .bars(let new) = try Self.typed("""
             {"kind":"bars","id":"b","head":"Each week","tabs":[{"id":"t","title":"Lifting","unit":"lb lifted","bars":[
               {"v":24000,"text":"24,000","words":"Week of November 30"},{"v":0,"text":"0","words":"Week of December 7"},{"v":0,"text":"0","words":"This week so far"}]}]}

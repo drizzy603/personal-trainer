@@ -161,6 +161,39 @@ final class ProgressStackTests: XCTestCase {
         }
     }
 
+    /// As the card goes VoiceOver is sent to what was behind it, which it can reach only once the layer is no modal any more.
+    func testVoiceOverCanReachTheListAsTheCardGoes() {
+        var sent: [(modal: Bool, hidden: Bool)] = []
+        deck.focusScreen = { [unowned self] _ in sent.append((deck.layer.view.accessibilityViewIsModal, deck.layer.view.accessibilityElementsHidden)) }
+        for _ in 0..<2 {
+            sent = []
+            store.press(.page("day:2026-12-10"), on: nil)
+            owed.removeFirst()(day(10, 4))
+            XCTAssertEqual(sent.map(\.modal), [true])
+            XCTAssertEqual(sent.map(\.hidden), [false])
+            store.closeCard()
+            XCTAssertEqual(sent.map(\.modal), [true, false], "while it slides away")
+            XCTAssertEqual(sent.map(\.hidden), [false, true])
+        }
+    }
+
+    /// The iPhone's own sheet wears the room, not the phone.
+    func testTheShareSheetWearsHeavyweight() throws { try shareSheet("main", .light) }
+    func testTheShareSheetWearsLime() throws { try shareSheet("main-lime", .dark) }
+
+    private func shareSheet(_ model: String, _ style: UIUserInterfaceStyle) throws {
+        var json = try XCTUnwrap(ProgressViewTests.json(model).object)
+        json["rev"] = 50
+        XCTAssertTrue(store.apply(try ProgressModel(json: .object(json))))
+        deck.share(Data([1]), as: "a.png")
+        wait("up") { self.deck.presentedViewController is UIActivityViewController }
+        let sheet = try XCTUnwrap(deck.presentedViewController as? UIActivityViewController)
+        XCTAssertEqual(sheet.overrideUserInterfaceStyle, style)
+        // its file goes with it
+        sheet.completionWithItemsHandler?(nil, false, nil, nil)
+        deck.dismiss(animated: false)
+    }
+
     /// Sent to a block, the screen comes to rest with it 12 points under the bar.
     func testTheBlockItIsSentToIsInSight() throws {
         let scroll = try XCTUnwrap(find(UIScrollView.self, in: nav.topViewController!.view))

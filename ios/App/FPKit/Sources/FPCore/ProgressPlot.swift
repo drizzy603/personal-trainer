@@ -69,6 +69,8 @@ public struct ProgressPlot: Equatable, Sendable {
     public let goalWords: Word?
     /// The goal's words give way to a finger near them.
     public let goalFades: Bool
+    /// They found no place where nothing else is: they stand on the curve.
+    public let goalOnCurve: Bool
     /// What a mark is, beside a small drawing of one (which begins at `keyLeft`).
     public let key: Word?
     public let tip: Word?
@@ -182,7 +184,7 @@ public struct ProgressPlot: Equatable, Sendable {
         self.marks = marks
 
         // the goal's line and its words, where no curve, dot or other word is
-        var goalY: Double?, goalWords = farWords, fades = farWords != nil && !above
+        var goalY: Double?, goalWords = farWords, fades = farWords != nil && !above, crowded = false
         var hold = tip != nil || key != nil || goal != nil ? 24 * scale + (second ? lineHeight : 0) : 6.0
         var highY = y(hi) + 4.5 * scale
         if fits, let goal, let g = curve.goal {
@@ -208,11 +210,13 @@ public struct ProgressPlot: Equatable, Sendable {
             }
             let chosen = free ?? words[0]
             goalWords = chosen
+            crowded = free == nil
             fades = !(aboveAll && chosen.y < line)
         }
         self.goalY = goalY
         self.goalWords = goalWords
         goalFades = fades
+        goalOnCurve = crowded
         holdTop = hold
         self.key = key
         self.tip = tip

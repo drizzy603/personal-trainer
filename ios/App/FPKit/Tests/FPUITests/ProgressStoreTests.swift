@@ -674,7 +674,9 @@ final class ProgressStoreTests: XCTestCase {
         page.answer(done)
         s.apply(Self.model(rev: 2))
         s.press(.share(what: .month, key: "2026-12"), on: nil)
-        XCTAssertEqual(sent.count, 1, "it is being drawn")
+        XCTAssertEqual(sent.count, 2, "whether it is being drawn is the page's to say")
+        page.answer(no("busy"))
+        page.asked.removeLast()
         s.apply(Self.model(rev: 3, picture("2026-11", "ready")))
         XCTAssertEqual(sent.count, 1, "another month's")
         s.apply(Self.model(rev: 4, picture("2026-12", "ready")))
@@ -706,6 +708,73 @@ final class ProgressStoreTests: XCTestCase {
             XCTAssertEqual(sent, [.progressShare(what: "month", key: "2026-12")], name)
             XCTAssertTrue(page.toasts.isEmpty, "\(name): the page says it")
         }
+        XCTAssertTrue(page.shared.isEmpty)
+    }
+
+    private func png(_ bytes: [UInt8]) -> PageLink.Outcome {
+        .answered(.done(IntentReply(json: .object(["ok": true, "png": .string(Data(bytes).base64EncodedString()), "name": "a.png"]))))
+    }
+
+    /// One whose log went is in no model any more: the next Share is asked for all the same, and is the one waited for.
+    func testAnotherPictureTakesThePlaceOfOneThatDoesNotCome() {
+        let s = store()
+        s.press(.share(what: .month, key: "2026-11"), on: nil)
+        page.answer(done)
+        s.apply(Self.model(rev: 2))
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        XCTAssertEqual(sent, [.progressShare(what: "month", key: "2026-11"), .progressShare(what: "month", key: "2026-12")])
+        page.answer(done)
+        s.apply(Self.model(rev: 3, picture("2026-11", "ready")))
+        XCTAssertEqual(sent.count, 2, "the first one is nobody's now")
+        s.apply(Self.model(rev: 4, picture("2026-12", "ready")))
+        XCTAssertEqual(sent.last, .progressRead(what: "picture", key: "month:2026-12"))
+    }
+
+    /// Under one of the page's editors, or with the app left, a picture waits for the end of it: however long that takes, and
+    /// wherever it was on its way.
+    func testAPictureWaitsForTheOwnerToBeBack() {
+        let ways: [(String, (ProgressStore) -> Void, (ProgressStore) -> Void)] = [
+            ("an editor", { $0.visit(true) }, { $0.visit(false) }),
+            ("the app left", { $0.appLeft() }, { $0.appBack() }),
+        ]
+        for (name, goes, comes) in ways {
+            for step in ["not ready", "ready meanwhile", "being read"] {
+                let s = store(), what = "\(name), \(step)"
+                page.asked = []
+                page.shared = []
+                s.drawSeconds = 0.05
+                s.press(.share(what: .month, key: "2026-12"), on: nil)
+                page.answer(done)
+                if step == "being read" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
+                goes(s)
+                if step == "ready meanwhile" { s.apply(Self.model(rev: 2, picture("2026-12", "ready"))) }
+                if step == "being read" { page.answer(png([1])) }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+                XCTAssertTrue(page.shared.isEmpty, "\(what): nothing comes up over it")
+                XCTAssertEqual(sent.count, step == "being read" ? 2 : 1, what)
+                comes(s)
+                if step == "not ready" { s.apply(Self.model(rev: 3, picture("2026-12", "ready"))) }
+                if step != "being read" {
+                    XCTAssertEqual(sent.last, .progressRead(what: "picture", key: "month:2026-12"), what)
+                    page.answer(png([1]))
+                }
+                XCTAssertEqual(page.shared.map(\.0), [Data([1])], what)
+                comes(s)
+                XCTAssertEqual(page.shared.count, 1, "\(what): once")
+            }
+        }
+    }
+
+    /// What was asked for on a tab that was left comes up nowhere, not after the editor over it either.
+    func testAPictureThatWaitsGoesWithItsTab() {
+        let s = store()
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        page.answer(done)
+        s.apply(Self.model(rev: 2, picture("2026-12", "ready")))
+        s.visit(true)
+        page.answer(png([1]))
+        s.left()
+        s.visit(false)
         XCTAssertTrue(page.shared.isEmpty)
     }
 

@@ -278,28 +278,33 @@ struct ProgressDayLook: View {
         // seven columns on a narrow phone with large text are thinner than the drawn corners and number
         GeometryReader { g in look(g.size.width, high) }
             .frame(height: high)
-            // the gap round a day is the day's
+            // the gap round a day is the day's: the targets meet. Seven of 44 points stand side by side from 366 on; at 320
+            // a day takes a touch 37 wide and 52 high
             .contentShape(Rectangle().inset(by: -3))
     }
 
-    /// The number of a day with two kinds: in the corner over the diagonal, as large as there is room.
-    private func corner(_ width: CGFloat, _ high: CGFloat) -> (size: CGFloat, lead: CGFloat) {
-        let size = t.px(t.flavor == .paper ? 14 : 13)
+    /// How far a day's ring reaches in: today's, and the one of a day picked to compare with the gap inside it.
+    static func ring(today: Bool, picked: Bool) -> CGFloat { picked ? 5 : today ? 2 : 0 }
+
+    /// The number of a day with several kinds: in the corner over the first line, never under the day's ring, as large as
+    /// there is room.
+    static func corner(_ width: CGFloat, _ high: CGFloat, kinds: Int, ring: CGFloat, _ t: RoomTheme) -> (size: CGFloat, lead: CGFloat) {
+        let size = t.px(t.flavor == .paper ? 14 : 13), line = ProgressSlice.lines(kinds).first ?? 1, least = max(3, ring)
         // two digits are 1.15 of their size wide and end 1.05 of it under their top
-        func most(_ lead: CGFloat) -> CGFloat { (width * (1 - 3 / high) - lead) / (1.15 + 1.05 * width / high) }
-        return size <= most(t.px(6)) ? (size, t.px(6)) : (min(size, most(3)), 3)
+        func most(_ lead: CGFloat) -> CGFloat { (width * (line - 3 / high) - lead) / (1.15 + 1.05 * width / high) }
+        return size <= most(t.px(6)) ? (size, t.px(6)) : (min(size, most(least)), least)
     }
 
     private func look(_ width: CGFloat, _ high: CGFloat) -> some View {
-        let p = ProgressPaint(t), each = kinds.each, split = each.count > 1
+        let p = ProgressPaint(t), each = kinds.each, split = each.count > 1, lines = ProgressSlice.lines(each.count)
         let shape = RoundedRectangle(cornerRadius: min(t.px(13), width * 0.32), style: .continuous)
-        let mark = corner(width, high)
+        let mark = Self.corner(width, high, kinds: each.count, ring: Self.ring(today: today, picked: picked), t)
         return ZStack(alignment: split ? .topLeading : .center) {
             if split {
-                // two at the most, as drawn: a third is in the day's words and on its card
                 p.card
-                ProgressHalf(upper: true).fill(ProgressPaint.kind(each[0], t))
-                ProgressHalf(upper: false).fill(ProgressPaint.kind(each[1], t))
+                ForEach(each.indices, id: \.self) { i in
+                    ProgressSlice(from: i > 0 ? lines[i - 1] : 0, to: i < lines.count ? lines[i] : 2).fill(ProgressPaint.kind(each[i], t))
+                }
             } else if let k = each.first {
                 ProgressPaint.kind(k, t)
             } else if !ahead {
@@ -326,23 +331,33 @@ struct ProgressDayLook: View {
     }
 }
 
-/// One side of a day with two kinds, up to a hair of the card's colour along its diagonal.
-private struct ProgressHalf: Shape {
-    let upper: Bool
+/// One kind's part of a day with several: what lies between two lines that run as the diagonal from the lower left corner
+/// to the upper right one, up to a hair of the card's colour along each. A line's place is 0 at the upper left corner, 1 on
+/// the diagonal and 2 at the lower right corner.
+struct ProgressSlice: Shape {
+    let from: CGFloat
+    let to: CGFloat
+
+    /// The lines between the kinds of a day: each kind has the same share of it.
+    static func lines(_ kinds: Int) -> [CGFloat] {
+        let third = (2.0 / 3).squareRoot()
+        return kinds == 2 ? [1] : kinds == 3 ? [third, 2 - third] : []
+    }
 
     func path(in r: CGRect) -> Path {
-        // the diagonal from the lower left corner to the upper right one, each half 0.65 short of it
-        let d = 0.65 * hypot(r.width, r.height), x = d / r.height, y = d / r.width
+        // each part ends 0.65 short of its lines
+        let hair = 0.65 * hypot(r.width, r.height) / (r.width * r.height)
+        let a = from > 0 ? from + hair : 0, b = to < 2 ? to - hair : 2
+        /// Where a line meets the upper or the right edge, and where the left or the lower one.
+        func upper(_ c: CGFloat) -> CGPoint { CGPoint(x: r.minX + min(c, 1) * r.width, y: r.minY + max(c - 1, 0) * r.height) }
+        func lower(_ c: CGFloat) -> CGPoint { CGPoint(x: r.minX + max(c - 1, 0) * r.width, y: r.minY + min(c, 1) * r.height) }
         return Path { p in
-            if upper {
-                p.move(to: CGPoint(x: r.minX, y: r.minY))
-                p.addLine(to: CGPoint(x: r.maxX - x, y: r.minY))
-                p.addLine(to: CGPoint(x: r.minX, y: r.maxY - y))
-            } else {
-                p.move(to: CGPoint(x: r.maxX, y: r.maxY))
-                p.addLine(to: CGPoint(x: r.minX + x, y: r.maxY))
-                p.addLine(to: CGPoint(x: r.maxX, y: r.minY + y))
-            }
+            p.move(to: upper(a))
+            if a < 1, b > 1 { p.addLine(to: CGPoint(x: r.maxX, y: r.minY)) }
+            p.addLine(to: upper(b))
+            p.addLine(to: lower(b))
+            if a < 1, b > 1 { p.addLine(to: CGPoint(x: r.minX, y: r.maxY)) }
+            p.addLine(to: lower(a))
             p.closeSubpath()
         }
     }

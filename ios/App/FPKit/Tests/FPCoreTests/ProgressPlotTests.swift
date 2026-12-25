@@ -157,6 +157,18 @@ final class ProgressPlotTests: XCTestCase {
 
     // MARK: The points
 
+    /// A curve that goes back and forth over its goal leaves its words no free place: then they are said to stand on it.
+    func testTheGoalsWordsOnTheCurve() throws {
+        let days = (1...28).map { String(format: "2026-11-%02d", $0) }
+        let across = plot(try curve(days.enumerated().map { ($0.element, $0.offset % 2 == 0 ? 170 : 180) }, goal: 175))
+        XCTAssertNotNil(across.goalWords)
+        XCTAssertTrue(across.goalOnCurve)
+        let up = plot(try curve(days.enumerated().map { ($0.element, 170 + Double($0.offset)) }, goal: 185))
+        XCTAssertFalse(up.goalOnCurve)
+        XCTAssertFalse(plot(try curve(days.map { ($0, 170) })).goalOnCurve, "no goal")
+        XCTAssertFalse(plot(try curve(days.map { ($0, 170) }, goal: 400)).goalOnCurve, "one far off has a place of its own")
+    }
+
     func testTwoPointsAndTwoOnOneDay() throws {
         let two = plot(try curve([("2026-12-01", 5), ("2026-12-20", 9)]))
         XCTAssertEqual(two.spots.map(\.x), [12, 342])

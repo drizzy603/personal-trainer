@@ -883,15 +883,24 @@ and its neighbours draw them, and no figure is worked out here.
   its day and at most 88 % of the screen, then it scrolls; from a long day to a short one it keeps its height, so ‹ and ›
   stay under the finger, and the month behind goes along. ✕, a tap on the dimmed list, a drag down on its head,
   VoiceOver's escape, the tab tapped again and leaving the tab close it. While it is up the bar is down
-  (`RootTabController.setCard`, a rule beside the page's `sheets`), and a rest begins as it comes and as it goes.
+  (`RootTabController.setCard`, a rule beside the page's `sheets`), and a rest begins as it comes and as it goes. The card is
+  laid out, so drawn, before the bar's own `tabs` section begins, and a bar still fading in after the last card ends its
+  section first: a death in a day's drawing turns Progress off and leaves the bar, the Coach and Settings native. VoiceOver has the layer alone while the card is up, and what is behind it from
+  the moment the card goes.
 - *What a press sends* (`progress.act`, `.open`, `.share`, a tab): the same act once until it is settled, by the next model
   after its answer or 1.5 s without one; one of the page's screens at a time, and nothing else is pressed until it is up;
   a refusal is silent, since the page has said why (but `stale` of a screen: "Could not open it"), a lost answer is
   "That didn't go through". A goal typed stands in its row until the page's word, a model or, when nothing changed, the
   answer alone. When a visit ends every page open is read again.
 - *A picture*: asked for, waited for in the models (`picture`, 15 s at most, and not past the tab), read once, written as
-  a file under the page's name for as long as the share sheet is up. `Info.plist`'s NSPhotoLibraryAddUsageDescription is
+  a file under the page's name for as long as the share sheet is up, which wears the room. The newest Share is the one
+  waited for (the page refuses one while it draws: `busy`). Under one of the page's sheets, and while the app is in the
+  background, the share sheet waits and the 15 s stand still. `Info.plist`'s NSPhotoLibraryAddUsageDescription is
   for that sheet's Save Image.
+- *A finger on a curve* brings a view's body up again at every move: the points, their words, the widest figure and the plot
+  are worked out once for what they come from (`ProgressOnce`), whatever the log's length.
+- *Move's calendar* is UIKit's own picker at the height it asks for (`ProgressDayPicker`): SwiftUI's stands higher until
+  the first tap on a day, which moved the days from under the finger. The narrow phones' wheel is scaled to its card.
 - *The tab tapped again*: the card closes, else back to the main screen, else to its top.
 - A *new document* leaves the pages open on the glass until its first model reads them again.
 
