@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-25"/>
+<meta name="build" content="20261224-26"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -9011,12 +9011,21 @@ function dismissWrap(){ lsSet('kt_last_wrap', _wrapMonthKey()); render(); }
 // The month poster. The Today "wrapped" card shares last month (and is stamped
 // seen); the Activity card shares the month it shows.
 function shareMonthlyCard(mk){
-  var wrap=_wrapMonthKey();
-  if(typeof mk!=='string' || !/^\d{4}-\d{2}$/.test(mk)) mk=wrap;
-  if(mk===wrap) lsSet('kt_last_wrap', mk);
-  var st=_monthStats(mk), P=_shareCardPalette();
-  _shareCardFonts(P).then(function(){ _drawWrapCard(mk, st, P); });
+  if(typeof mk!=='string' || !/^\d{4}-\d{2}$/.test(mk)) mk=_wrapMonthKey();
+  _monthPicture(mk).then(_sharePicture);
   render();
+}
+// The poster drawn, not yet shared: {c: the canvas, name}, as _workoutPicture; native Progress hands it to the iPhone.
+function _monthPicture(mk){
+  if(mk===_wrapMonthKey()) lsSet('kt_last_wrap', mk);
+  var st=_monthStats(mk), P=_shareCardPalette();
+  return _shareCardFonts(P).then(function(){ return {c:_drawWrapCard(mk, st, P), name:'fitness-programmer-'+mk+'-wrapped.png'}; });
+}
+function _sharePicture(p){
+  p.c.toBlob(function(blob){
+    if(!blob){ showToast('Could not build card','err'); return; }
+    _shareFile(new File([blob], p.name, {type:'image/png'}));
+  }, 'image/png');
 }
 // Drawn like the Activity card: the month, its active days and what they were, every
 // day as a block in its colour (two kinds split on the diagonal, rest days blank), a
@@ -9094,10 +9103,6 @@ function _drawWrapCard(mk, st, P){
   x.fillStyle=P.accent; x.fillRect(M, 1296, 18, 18);
   txt('FITNESS PROGRAMMER', 30, 1316, {x:M+32, font:fD(30), ls:'1px'});
   txt('AI TRAINER', 20, 1314, {x:R, align:'right', color:P.muted, ls:'2.5px'});
-  c.toBlob(function(blob){
-    if(!blob){ showToast('Could not build card','err'); return; }
-    _shareFile(new File([blob], 'fitness-programmer-'+mk+'-wrapped.png', {type:'image/png'}));
-  }, 'image/png');
   return c;
 }
 
@@ -11572,7 +11577,7 @@ function _renderGlance(){
   var series=_weeklyVolumeSeries(8), vol=series[series.length-1];
   return '<div class="kt-glance">'+
     '<div class="kt-glance-tile">'+ring+'<div class="kt-glance-lbl">Sessions<br>this week</div></div>'+
-    '<div class="kt-glance-tile" onclick="switchTab(\'progress\')" role="button" tabindex="0">'+
+    '<div class="kt-glance-tile" onclick="_prgGo([],\'weeks\');switchTab(\'progress\')" role="button" tabindex="0">'+
       '<div class="kt-glance-val">'+Math.round(wDisp(vol)).toLocaleString()+'<span class="u"> '+_uW()+'</span></div>'+
       '<div class="kt-glance-spark">'+_sparklineSVG(series,'var(--earned)')+'</div>'+
       '<div class="kt-glance-lbl">Volume<br>this week</div>'+
@@ -19487,15 +19492,11 @@ function _buildHistExRows(exercises, prs, supersets, firsts){
 // _paintShareCard only draws it.
 function shareSessionCard(id){
   var sess=getSessions().find(function(x){ return x.id===id; });
-  if(!sess) return;
+  if(sess) _workoutPicture(sess).then(_sharePicture);
+}
+function _workoutPicture(sess){
   var P=_shareCardPalette();
-  _shareCardFonts(P).then(function(){
-    var c=_paintShareCard(_shareCardModel(sess), P);
-    c.toBlob(function(blob){
-      if(!blob){ showToast('Could not build card','err'); return; }
-      _shareFile(new File([blob], 'fitness-programmer-'+(sess.date||todayISO())+'.png', {type:'image/png'}));
-    }, 'image/png');
-  });
+  return _shareCardFonts(P).then(function(){ return {c:_paintShareCard(_shareCardModel(sess), P), name:'fitness-programmer-'+(sess.date||todayISO())+'.png'}; });
 }
 // A canvas only draws a face the page has loaded; Anton is on screen only in the
 // hero, so ask for every face the card uses before drawing. load() fetches only the
@@ -19517,7 +19518,7 @@ function _shareCardPalette(){
     rule:paper?'rgba(15,15,15,.12)':'rgba(255,255,255,.10)',
     accent:t.accent, earned:t.earned||t.accent, onEarned:t.earned?'#0f0f0f':(t['on-accent']||'#0b0b0c'),
     up:t['earned-ink']||t['accent-ink']||t.accent,
-    lift:t['blk-lift']||t.accent, run:t['blk-run']||'#16a34a', sport:t['blk-sport']||'#7c3aed', rest:paper?'rgba(15,15,15,.07)':'rgba(255,255,255,.07)',
+    lift:t['blk-lift']||t.accent, run:t['blk-run']||'#0b7f58', sport:t['blk-sport']||'#c2410c', rest:paper?'rgba(15,15,15,.07)':'rgba(255,255,255,.07)',
     display:hw?'Anton':'Inter', dispW:hw?'400':'900', body:hw?'Archivo':'Inter'
   };
 }
@@ -24302,7 +24303,7 @@ function _progressModel(rev){
     return {kind:'empty', id:'empty', title:any ? 'Nothing to show yet' : 'Nothing here yet', text:any ? 'None of the logs here has a day and a lift this page can read.' : 'Your first workout, run or activity starts this page.',
       button:hasCustomRoutine() ? {title:'Go to Log', tap:{tab:'log'}} : {title:'Build a plan', tap:{open:'start'}}}; }], ['more',function(){ return _prgMore(false); }]]);
   var m={v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room),
-    today:todayISO(), logs:_histVersion, title:'Progress', pill:_setTry(_prgPill), blocks:blocks};
+    today:todayISO(), logs:_histVersion, title:'Progress', pill:_setTry(_prgPill), picture:_prgPic ? {what:_prgPic.what, key:_prgPic.key, state:_prgPic.state} : undefined, blocks:blocks};
   if(_prgRoute){
     // the pages of the path that are there now, up to the first that is not
     var path=[];
@@ -24313,7 +24314,7 @@ function _progressModel(rev){
 }
 // Everything the model reads, in one text: while it stands no model is built (_fpPushModel). The owner's data by their
 // counter, and the values written past lsSet (units, room, text size, the week's Monday, the last iCloud copy) as they are.
-function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme, _setGet('kt_icloud_backup')].concat(RAW_STRING_KEYS.map(_setGet), _setTry(_backupLine,'')).join('|'); }
+function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme, _setGet('kt_icloud_backup'), _prgPic ? _prgPic.what+_prgPic.key+_prgPic.state : ''].concat(RAW_STRING_KEYS.map(_setGet), _setTry(_backupLine,'')).join('|'); }
 // ── Its pages, each built as it is asked for (progress.read) ──
 function _prgLoadDiff(d){ d=Math.round(d*100)/100; return d ? Math.abs(d)+' '+_uW()+(d>0 ? ' more' : ' less') : ''; }   // of two loads as shown
 // The stretches a curve is looked at in, each with what changed in it. o: say(a,b) names a change; four {from, words} is
@@ -24554,7 +24555,11 @@ function _prgNo(why){ if(why==='stale') _prgSoon(); return {ok:false, error:why}
 function _prgRead(what, key){
   if((what!=='page' && what!=='picture') || !_fpStr(key)) return _prgNo('bad-args');
   if(!_fp.shown.progress) return _prgNo('off');
-  if(what==='picture') return _prgNo('stale');   // no picture is drawn yet
+  if(what==='picture'){
+    var pic=_prgPic; if(!pic || pic.state!=='ready' || pic.what+':'+pic.key!==key) return _prgNo('stale');
+    _prgPic=null; _prgSoon();   // handed over once
+    return {ok:true, png:pic.png, name:pic.name};
+  }
   var p=null;
   try{ p=_prgPage(key); }catch(e){ _setFailed('page '+key.split(':')[0], e, 'progress'); return _prgNo('failed'); }
   if(!p) return _prgNo('stale');
@@ -24649,21 +24654,59 @@ function _prgGoal(id, v){
 function _prgShare(what, key){
   if((what!=='month' && what!=='workout') || !_fpStr(key)) return _prgNo('bad-args');
   if(!_fp.shown.progress) return _prgNo('off');
-  return _prgNo('stale');   // nothing to share yet
+  var x=what==='workout' ? _prgList('session').filter(function(s){ return String(s.id)===key; })[0] : _calActiveDays().some(function(d){ return _prgIso(d).slice(0,7)===key; });
+  if(!x || currentTab!=='progress') return _prgNo('stale');
+  if(_prgBusy.share) return _prgNo('busy');
+  _prgPic=null;
+  _prgRun('share', function(){ return _prgDraw(what, key, x); });
+  return {ok:true};
 }
-// Today's web screen behind a tap, or null: a log's editor (edit:<kind>:<id>:<its day>), or Log and the starter's questions.
-function _prgOpener(id){
+// The picture last asked for, till it was read: {what, key, state: ready or failed, png in base64, name}. The model says
+// how it stands. One that is not there after ten seconds on screen (a face that never loads) is given up.
+var _prgPic=null;
+function _prgDraw(what, key, x){
+  var over=false, end=function(p){ over=true; p.what=what; p.key=key; _prgPic=p; if(p.state==='failed') showToast('Could not make the picture','err'); };
+  var made=Promise.resolve().then(function(){ return what==='month' ? _monthPicture(key) : _workoutPicture(x); }).then(function(p){
+    var u=over ? '' : p.c.toDataURL('image/png'); if(over) return;
+    if(u.indexOf('data:image/png;base64,')) throw new Error('no picture');
+    end({state:'ready', png:u.slice(22), name:p.name});
+  }).catch(function(e){ if(!over){ _setFailed('share '+what, e, 'progress'); end({state:'failed'}); } });
+  return Promise.race([made, _fpSeenFor(10000, function(){ return !over; }).then(function(){ if(!over) end({state:'failed'}); })]);
+}
+// The two logs a comparison of two days means, as [kind, one, other], or null: two workouts of one day of the plan, else
+// the two that share most lifts, else two runs. Swift gives the earlier day first.
+function _prgPair(a, b){
+  var A=_calDayLogs(a), B=_calDayLogs(b), best=null, most=-1;
+  var names=function(s){ return (s.exercises||[]).map(function(e){ return e ? _liftKey(e.name) : ''; }); };
+  [['lift', A.s, B.s, _cmpLiftOk], ['run', A.r, B.r, _cmpRunOk]].forEach(function(k){
+    if(!best) k[1].filter(k[3]).forEach(function(x){ k[2].filter(k[3]).forEach(function(y){
+      var has=k[0]==='lift' ? names(y) : [], n=(x.type && x.type===y.type ? 1000 : 0)+(k[0]==='lift' ? names(x).filter(function(l, i, all){ return l && all.indexOf(l)===i && has.indexOf(l)>=0; }).length : 0);
+      if(n>most){ most=n; best=[k[0], x, y]; }
+    }); });
+  });
+  return best;
+}
+// Today's web screen behind a tap, or null: a log's editor (edit:<kind>:<id>:<its day>), Log and the starter's questions,
+// the comparison of two days, a day's own sheet and a lift's record history.
+function _prgOpener(id, args){
   var m=/^edit:(run|session|sport):(.+):(\d{4}-\d\d-\d\d)$/.exec(id), x;
   if(m){
     x=_prgLog(m[1], m[2], m[3]);
     return x && _prgCan(m[1], x) ? function(){ _PRG_KINDS[m[1]].edit(x.id); } : null;
   }
+  if(id==='compare'){
+    x=args.a!==args.b && _prgPair(args.a, args.b);
+    return x ? function(){ cmpKind=x[0]; cmpPicks=[_cmpIdStr(x[1].id), _cmpIdStr(x[2].id)]; openCompareSheet(); } : null;
+  }
+  if(!id.indexOf('day:')){ x=id.slice(4); return _prgIso(x)===x && _calDayHas(x) ? function(){ _calNavToDate(x); openCalDay(x); } : null; }
+  if(!id.indexOf('records:')){ x=id.slice(8); return (_prChain(x)||[]).length ? function(){ openPRHistory(x); } : null; }
   return id==='start' && !_setTry(hasCustomRoutine, false) ? function(){ _photoAsked++; switchTab('log'); openStarterIntake(); } : null;
 }
 function _prgOpen(id, args){
   if(!_fpStr(id) || (args!=null && (typeof args!=='object' || Array.isArray(args)))) return _prgNo('bad-args');
+  if(id==='compare' && !(args && args.a && args.b && _prgIso(args.a)===args.a && _prgIso(args.b)===args.b)) return _prgNo('bad-args');
   if(!_fp.shown.progress) return _prgNo('off');
-  var open=_prgOpener(id);
+  var open=_prgOpener(id, args);
   if(!open || currentTab!=='progress') return _prgNo('stale');
   if(_tabOpening) return _prgNo('busy');
   _tabOpening=true;
@@ -24866,8 +24909,8 @@ function renderCoach(){
 var THEMES = {
   // Neutral blacks and greys: the only green in the room is the lime. The
   // green-tinted greys and lime hairlines made every surface glow faintly.
-  dark:     {name:'Lime',     room:'Green & black',    textColor:'#f4f4f1',bg:'#0b0b0c',card:'#151517',card2:'#1e1e21',border:'rgba(255,255,255,.08)',accent:'#d8ff63','accent-soft':'rgba(216,255,99,.12)','accent-dim':'rgba(216,255,99,.06)','on-accent':'#0b0b0c','accent-ink':'#d8ff63',green:'#d8ff63',yellow:'#ffd65a',red:'#ff5d55',orange:'#ff9d5c',cyan:'#69cfff',text:'#f4f4f1',muted:'#8c8c91',lite:'#b9b9be',purple:'#ad92ff','blk-lift':'#4d7cff','blk-run':'#22a55a','blk-sport':'#8b5cf6'},
-  heavyweight:{name:'Heavyweight',room:'Paper \u00b7 Blue',paper:true,textColor:'#0f0f0f',bg:'#f7f5ef',card:'#ffffff',card2:'#efece4',border:'rgba(15,15,15,.10)',accent:'#0a43f5','accent-soft':'rgba(10,67,245,.10)','accent-dim':'rgba(10,67,245,.06)','on-accent':'#ffffff','accent-ink':'#0a43f5',earned:'#b7f000','earned-ink':'#4f7000','sat-accent':'#4d7cff',green:'#4f7000',yellow:'#4f7000',red:'#dc2626',orange:'#ea580c',cyan:'#0a43f5',text:'#0f0f0f',muted:'#6b6b66',lite:'#3f3f3a',purple:'#0a43f5','blk-lift':'#0a43f5','blk-run':'#16a34a','blk-sport':'#7c3aed'},
+  dark:     {name:'Lime',     room:'Green & black',    textColor:'#f4f4f1',bg:'#0b0b0c',card:'#151517',card2:'#1e1e21',border:'rgba(255,255,255,.08)',accent:'#d8ff63','accent-soft':'rgba(216,255,99,.12)','accent-dim':'rgba(216,255,99,.06)','on-accent':'#0b0b0c','accent-ink':'#d8ff63',green:'#d8ff63',yellow:'#ffd65a',red:'#ff5d55',orange:'#ff9d5c',cyan:'#69cfff',text:'#f4f4f1',muted:'#8c8c91',lite:'#b9b9be',purple:'#ad92ff','blk-lift':'#4d7cff','blk-run':'#2bb673','blk-sport':'#e0601a'},
+  heavyweight:{name:'Heavyweight',room:'Paper \u00b7 Blue',paper:true,textColor:'#0f0f0f',bg:'#f7f5ef',card:'#ffffff',card2:'#efece4',border:'rgba(15,15,15,.10)',accent:'#0a43f5','accent-soft':'rgba(10,67,245,.10)','accent-dim':'rgba(10,67,245,.06)','on-accent':'#ffffff','accent-ink':'#0a43f5',earned:'#b7f000','earned-ink':'#4f7000','sat-accent':'#4d7cff',green:'#4f7000',yellow:'#4f7000',red:'#dc2626',orange:'#ea580c',cyan:'#0a43f5',text:'#0f0f0f',muted:'#6b6b66',lite:'#3f3f3a',purple:'#0a43f5','blk-lift':'#0a43f5','blk-run':'#0b7f58','blk-sport':'#c2410c'},
 };
 
 // Painting and persisting are separate: Auto paints the system room but must
@@ -30476,6 +30519,7 @@ var _linkDone=Promise.resolve();
 // launch (a reload of the page does not route again). Routes:
 //   "log/workout" | "log/run" | "log/body" | "log/sport"
 //   "progress" | "progress/compare" | "progress/records" | "progress/day" | "progress/calendar" | "settings"
+//   "progress/<page>" (build 66: a page of native Progress by its key, "progress/goals", "progress/lift:Bench Press")
 //   "settings/storage" (Settings at its About › Storage row) | "settings/storage-sheet" (the Storage sheet open)
 //   "settings/chat-sheet" (About › Native Coach chat open: how it stands, why it is off, the shell's counters; build
 //   61's About › Native Coach) | "settings/tabs-sheet" (build 61: About › Native tab bar open, its switch and the
@@ -30495,6 +30539,13 @@ function _setDevRoute(p){
   else if(p[0]==='storage-page') _setGo(['storage']);
   else if(p[0] && !/-sheet$/.test(p[0])) _setGo(p[0]==='schedule' && p[1] ? ['schedule', 'day.'+p[1]] : [p[0]]);
 }
+// Native Progress' own: its place for a route of the web's, or a page by its key.
+function _prgDevRoute(sub){
+  if(sub==='calendar') _prgGo([], 'month');
+  else if(sub==='day') _prgGo(['day:'+(_calActiveDays().filter(_prgIso).pop()||'')]);
+  else if(sub==='records') _prgGo(['records:'+((_prLedger().latest||{}).name||'')]);
+  else if(sub && sub!=='compare') _prgGo([sub]);
+}
 function _devNavOnce(route){
   try{ if(sessionStorage.getItem('fp_dev_nav_taken')===route) return false; sessionStorage.setItem('fp_dev_nav_taken', route); }catch(e){}
   return true;
@@ -30509,9 +30560,10 @@ function _devNavOnce(route){
     setTimeout(function(){
       try {
         var parts = String(nav).split('/');
-        var head = parts[0], sub = parts[1];
+        var head = parts[0], sub = parts[1], prg = head==='progress' && _fpTabWanted('progress');
         if(head==='log' || head==='progress' || head==='coach' || head==='settings'){
           if(head==='settings') _setDevRoute(parts.slice(1));
+          if(prg){ _prgDevRoute(parts.slice(1).join('/')); if(sub!=='compare') sub=''; }
           switchTab(head);
         }
         if(head==='log' && sub){ switchLogSub(sub); }

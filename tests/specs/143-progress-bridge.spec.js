@@ -300,6 +300,63 @@ serial('a toast and a question on native Progress are the shell\'s, in a visit t
   }
 });
 
+// A press at the middle of the newest logged day of the web Progress, with a real pointer.
+const pressDay = async (app) => {
+  const at = await ev(app, () => { const l = _calActiveDays(); _calNavToDate(l[l.length - 1]); calSelectedDate = null; render(); const d = document.querySelector('#screen .cal-day[data-date="' + l[l.length - 1] + '"]'); d.scrollIntoView({ block: 'center' }); const b = d.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+  await settle(app, 450); await app.page.mouse.click(at[0], at[1]); await settle(app, 100);
+  return ev(app, () => !!document.getElementById('calDayOverlay'));
+};
+serial('a present that is never answered leaves the web Progress, seen and pressable; a toast said meanwhile is not lost', async () => {
+  await withPage('tabs66', { seed: { kt_native_progress_off: '1' } }, async (app) => {
+    const r = await ev(app, async () => {
+      const P = Capacitor.Plugins.TrovoShell, was = P.present; P.present = (a) => (a.screen === 'progress' ? new Promise(() => {}) : was(a));
+      localStorage.removeItem('kt_native_progress_off'); switchTab('progress'); render(); await __w(120);
+      return { form: __form(), under: document.documentElement.classList.contains('fp-under'), up: _fpUp('progress'), covered: _fpCovered() };
+    });
+    assert(J(r) === '{"form":"web","under":false,"up":false,"covered":false}', 'the web Progress: ' + J(r));
+    assert(await pressDay(app), 'a day pressed opens');
+    const t = await ev(app, async () => { closeCalDay(); await __w(30); showToast('kept words'); const now = __toast(), shell = __fpShell.of('toast').length; switchTab('log'); await __w(80); return [now || __toast(), shell]; });
+    assert(J(t) === '["kept words",0]', 'its words: ' + J(t));
+  });
+});
+
+serial('native Progress goes while a log\'s editor is open over it, by the policy, this iPhone\'s switch, a model that breaks and the tab bar: the editor stays and saves, and the web Progress under it is seen and takes the next press', async () => {
+  for (const way of ['policy', 'switch', 'model', 'bar']) await withPage('tabs66', {}, async (app) => {
+    await ev(app, () => { lsSet('kt_runs', getRuns()); switchTab('progress'); }); await settle(app);
+    await openLog(app, await ev(app, () => 'edit:run:' + getRuns()[0].id + ':' + getRuns()[0].date.slice(0, 10)));
+    await ev(app, async (way) => {
+      if (way === 'policy') await FPScreens.call('screens.off', { screen: 'progress', why: 'policy' });
+      if (way === 'switch') { localStorage.setItem('kt_native_progress_off', '1'); render(); }
+      if (way === 'model') { window._progressModel = () => { throw new Error('broken'); }; lsSet('kt_runs', getRuns()); render(); }
+      if (way === 'bar') await __fpShell.fallBack('policy');
+    }, way); await settle(app, 150);
+    let r = await ev(app, () => [_fpSheetsNodes().map((e) => e.id), _fpUp('progress'), document.documentElement.classList.contains('fp-under'), _fpCovered(), __form()]);
+    assert(J(r) === '[["runEditOverlay"],false,false,false,"web"]', way + ', the editor over the web Progress: ' + J(r));
+    r = await ev(app, async () => {
+      const id = getRuns()[0].id, n = __fpShell.of('toast').length, e = document.getElementById('re_dist'); e.value = '6.66'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }));
+      [...document.querySelectorAll('#runEditOverlay button')].filter((b) => /^save/i.test(b.textContent.trim()))[0].click(); await __w(120);
+      return [+getRuns().filter((x) => x.id === id)[0].distance, _fpSheetsNodes().length, __fpShell.of('toast').length - n, !!__toast()];
+    });
+    assert(J(r) === '[6.66,0,0,true]', way + ', saved, its toast the page\'s: ' + J(r));
+    assert(await pressDay(app), way + ': the next press opens its day');
+  });
+});
+
+serial('a run deleted in its editor over native Progress leaves the screen with one model, its Undo the shell\'s; Undo brings the run back and the screen as it was', async () => {
+  await withPage('tabs66', {}, async (app) => {
+    await ev(app, () => { lsSet('kt_runs', getRuns()); switchTab('progress'); }); await settle(app);   // in the order every write puts them in
+    const was = await ev(app, () => ({ runs: localStorage.getItem('kt_runs'), blocks: JSON.stringify(__models().pop().blocks), n: getRuns().length }));
+    await openLog(app, await ev(app, () => 'edit:run:' + getRuns()[0].id + ':' + getRuns()[0].date.slice(0, 10)));
+    const n = await ev(app, () => __n());
+    await app.page.click('#runEditOverlay button:has-text("Delete run")'); await settle(app, 200);
+    if (await ev(app, () => !!document.querySelector('.kt-close-sheet button'))) { await settle(app, 400); await app.page.locator('.kt-close-sheet button', { hasText: /delete/i }).first().click(); await settle(app, 200); }
+    let r = await ev(app, (n) => ({ left: _fpSheetsNodes().length, covered: _fpCovered(), runs: getRuns().length, msgs: __msgs(n), toast: __fpShell.calls.slice(n).filter((c) => c[0] === 'toast').map((c) => [c[1].text, !!c[1].undo]), blocks: JSON.stringify(__models().pop().blocks) }), n);
+    assert(r.left === 0 && r.covered && r.runs === was.n - 1 && J(r.msgs) === '["model"]' && J(r.toast) === '[["Run deleted",true]]' && r.blocks !== was.blocks, 'deleted: ' + J(Object.assign({}, r, { blocks: 0 })));
+    r = await ev(app, async () => { const a = await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __w(80); return { a, runs: localStorage.getItem('kt_runs'), blocks: JSON.stringify(__models().pop().blocks) }; });
+    assert(r.a.ok && r.runs === was.runs && r.blocks === was.blocks, 'undone: ' + J([r.a, r.runs === was.runs, r.blocks === was.blocks]));
+  });
+});
+
 // ── The model, its route and its taps ──
 serial('odd logs still give a screen with something on it: what can be shown of them, else the empty one', async () => {
   await withPage('tabs66', { seed: { kt_sessions: '[]', kt_runs: '[]', kt_sports: '[]' } }, async (app) => {
@@ -398,6 +455,97 @@ serial('a page read through the bridge is the page as it stands: after an edit t
       return o;
     });
     assert(r.ok && r.was !== r.now && r.now === '12.3 km' && J(r.gone) === '{"ok":false,"error":"stale"}' && J(r.msgs) === '["model"]', J(r));
+  });
+});
+
+serial('a picture to share: asked for, the model says it is ready once it is drawn, one read hands it over and forgets it; the same picture the web shares; one that cannot be drawn says so', async () => {
+  await withPage('tabs66', {}, async (app) => {
+    const r = await ev(app, async () => {
+      const o = {}, call = (n, a) => FPScreens.call('progress.' + n, a), last = () => __models().pop(), until = async (f) => { for (let i = 0; i < 300 && !f(); i++) await __w(20); return f(); };
+      const shared = []; window._shareFile = (f) => { shared.push(f); }; const toasts = (n) => __fpShell.calls.slice(n).filter((c) => c[0] === 'toast').map((c) => c[1].text);
+      const b64 = async (f) => { const b = new Uint8Array(await f.arrayBuffer()); let s = ''; b.forEach((x) => { s += String.fromCharCode(x); }); return btoa(s); };
+      switchTab('progress'); await __w(60);
+      const mk = getSessions()[0].date.slice(0, 7), w = getSessions()[0]; o.none = last().picture || null;
+      for (const [what, key, web] of [['month', mk, () => shareMonthlyCard(mk)], ['workout', String(w.id), () => shareSessionCard(w.id)]]) {
+        const n = __n(), id = what + ':' + key, x = o[what] = {};
+        x.ask = await call('share', { what, key }); x.busy = (await call('share', { what: 'month', key: mk })).error; x.early = (await call('read', { what: 'picture', key: id })).error;
+        await until(() => last().picture); x.said = last().picture; x.models = __msgs(n).length; x.toasts = toasts(n);
+        x.other = (await call('read', { what: 'picture', key: 'month:2001-01' })).error;
+        const p = await call('read', { what: 'picture', key: id }); await __w(60); x.name = p.name; x.kinds = Object.keys(p).join(); x.after = last().picture || null; x.again = (await call('read', { what: 'picture', key: id })).error;
+        const k = shared.length; web(); await until(() => shared.length > k); x.web = [shared[k].name, shared[k].type, (await b64(shared[k])) === p.png];
+      }
+      o.wrap = localStorage.getItem('kt_last_wrap'); const wm = _wrapMonthKey(); localStorage.removeItem('kt_last_wrap'); delete _lsCache.kt_last_wrap;
+      if (_calActiveDays().some((d) => d.slice(0, 7) === wm)) { await call('share', { what: 'month', key: wm }); await until(() => last().picture); o.seen = lsGet('kt_last_wrap') === wm; }
+      o.no = []; for (const a of [{ what: 'month', key: '2001-01' }, { what: 'month', key: 'all' }, { what: 'workout', key: '7' }]) o.no.push((await call('share', a)).error);
+      const draw = window._drawWrapCard; window._drawWrapCard = () => { throw new Error('no canvas'); };
+      let n = __n(); await call('share', { what: 'month', key: mk }); await until(() => (last().picture || {}).state === 'failed'); o.failed = [last().picture, toasts(n), (await call('read', { what: 'picture', key: 'month:' + mk })).error];
+      window._drawWrapCard = draw; n = __n(); await call('share', { what: 'month', key: mk }); await until(() => __msgs(n).length); o.healed = last().picture;
+      switchTab('log'); await __w(40); o.away = (await call('share', { what: 'month', key: mk })).error;
+      return o;
+    });
+    for (const what of ['month', 'workout']) {
+      const x = r[what];
+      assert(x.ask.ok && x.busy === 'busy' && x.early === 'stale' && x.said.state === 'ready' && x.said.what === what && Object.keys(x.said).join() === 'what,key,state' && x.models === 1 && !x.toasts.length, what + ' asked for: ' + J(x));
+      assert(x.other === 'stale' && x.kinds === 'ok,png,name' && x.after === null && x.again === 'stale', what + ' handed over once: ' + J(x));
+      assert(J(x.web) === J([x.name, 'image/png', true]) && /^fitness-programmer-\d{4}-\d\d(-\d\d|-wrapped)\.png$/.test(x.name), what + ', the web\'s own picture: ' + J(x));
+    }
+    assert(r.none === null && r.seen !== false && J(r.no) === '["stale","stale","stale"]' && r.away === 'stale', J(r));
+    assert(r.failed[0].state === 'failed' && J(r.failed[1]) === '["Could not make the picture"]' && r.failed[2] === 'stale' && r.healed.state === 'ready', 'not drawn: ' + J([r.failed, r.healed]));
+  });
+});
+
+serial('a picture whose faces never load is given up after ten seconds on screen, and the next can be asked for', async () => {
+  await withPage('tabs66', { clock: { time: new Date() } }, async (app) => {
+    const mk = await ev(app, async () => { switchTab('progress'); await __w(60); window.__fonts = window._shareCardFonts; window._shareCardFonts = () => new Promise(() => {}); const k = getSessions()[0].date.slice(0, 7); await FPScreens.call('progress.share', { what: 'month', key: k }); return k; });
+    const st = () => ev(app, () => (__models().pop().picture || {}).state || '');
+    await app.page.clock.runFor(8000); assert(await st() === '', 'still at it');
+    await app.page.clock.runFor(4000); assert(await st() === 'failed', 'given up: ' + await st());
+    const r = await ev(app, async (key) => { window._shareCardFonts = window.__fonts; return (await FPScreens.call('progress.share', { what: 'month', key })).ok; }, mk);
+    assert(r === true, 'asked again');
+  });
+});
+
+serial('Compare opens the web\'s sheet on the two days it was given: workouts of one day of the plan first, else the two that share most lifts, else runs; the day sheet and the record history open too', async () => {
+  const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), ex = (n) => ({ name: n, sets: 1, reps: [5], weight: 100, weightLog: [100], rpe: 8 });
+  const S = (id, n, type, lifts) => ({ id, date: day(n), type, week: 1, exercises: lifts.map(ex) }), R = (id, n, km) => ({ id, date: day(n), distance: km, time: '25:00', type: 'easy' });
+  const seed = { kt_sports: '[]', kt_sessions: J([S(6, 2, 'Arms', ['Curl', 'Bench Press']), S(5, 2, 'Legs', ['Back Squat', 'Leg Curl']), S(4, 5, 'Pull', ['Barbell Row']), S(3, 9, 'Push', ['Bench Press', 'Curl']), S(2, 9, 'Legs', ['Back Squat']), S(1, 12, 'Push', ['Curl', 'Bench Press'])]), kt_runs: J([R(12, 3, 5), R(11, 5, 6)]) };
+  await withPage('tabs66', { seed }, async (app) => {
+    const r = await ev(app, async (d) => {
+      const o = {}, open = async (id, args) => { const a = await FPScreens.call('progress.open', { id, args }); await __w(150); const s = [...document.querySelectorAll('.kt-sheet-overlay')].map((e) => e.id + ' ' + (e.querySelector('[tabindex="-1"]') || {}).textContent); _fpSheetsNodes().forEach((e) => e.remove()); await __w(150); return a.ok ? s.join(' / ') : a.error; };
+      switchTab('progress'); await __w(60);
+      const c = async (a, b) => { const x = await open('compare', { a, b }); return x.indexOf('cmp') === 0 ? [cmpKind, cmpPicks.join(), x] : x; };
+      o.slot = await c(d[9], d[2]); o.lifts = await c(d[12], d[2]); o.runs = await c(d[5], d[3]); o.none = await c(d[4], d[2]); o.mixed = await c(d[3], d[2]); o.same = await c(d[2], d[2]);
+      o.bad = [await open('compare'), await open('compare', { a: d[2] }), await open('compare', { a: d[2], b: 'soon' })];
+      o.day = await open('day:' + d[5]); o.empty = await open('day:' + d[4]); o.rec = await open('records:Curl'); o.norec = await open('records:Nothing'); o.form = [__form(), cmpOn];
+      return o;
+    }, Array.from({ length: 13 }, (_, n) => day(n)));
+    assert(J(r.slot.slice(0, 2)) === '["lift","2,5"]' && J(r.lifts.slice(0, 2)) === '["lift","1,6"]' && J(r.runs.slice(0, 2)) === '["run","11,12"]' && /^cmpSheetOverlay Legs$/.test(r.slot[2]), 'the pair: ' + J(r));
+    assert(r.none === 'stale' && r.mixed === 'stale' && r.same === 'stale' && J(r.bad) === '["bad-args","bad-args","bad-args"]', 'no pair: ' + J(r));
+    assert(/^calDayOverlay /.test(r.day) && r.empty === 'stale' && r.rec === 'prHistOverlay Curl' && r.norec === 'stale' && J(r.form) === '["native",false]', 'the web\'s sheets: ' + J(r));
+  });
+});
+
+serial('the ways in: Today\'s volume opens the bars of the weeks, a dev route its place or its page; with the web Progress each does what it did', async () => {
+  for (const [nav, want] of [['progress', null], ['progress/calendar', { path: [], at: 'month' }], ['progress/day', 'day'], ['progress/records', 'records'], ['progress/goals', { path: ['goals'] }], ['progress/lift:Bench Press', { path: ['lift:Bench Press'] }], ['progress/nowhere', { path: [] }], ['progress/compare', 'compare']]) {
+    await withPage('tabs66', { seed: { kt_dev_nav: nav } }, async (app) => {
+      await settle(app, 250);
+      const r = await ev(app, () => { const m = __models().filter((x) => x.route)[0], l = _prLedger().latest; return { tab: currentTab, form: __form(), route: m ? m.route : null, day: 'day:' + _calActiveDays().pop(), rec: 'records:' + l.name, open: _fpSheetsNodes().map((e) => e.id) }; });
+      const path = want === 'day' ? [r.day] : want === 'records' ? [r.rec] : null, route = r.route && (delete r.route.n, r.route);
+      assert(r.tab === 'progress' && r.form === 'native' && J(r.open) === J(want === 'compare' ? ['cmpSheetOverlay'] : []) && J(route) === J(want === 'compare' ? null : path ? { path } : want), nav + ': ' + J(r));
+    });
+  }
+  const tile = () => { [...document.querySelectorAll('.kt-glance-tile')].filter((e) => /Volume/.test(e.textContent))[0].click(); return __w(80); };
+  await withPage('tabs66', {}, async (app) => {
+    await ev(app, tile); const r = await ev(app, () => [currentTab, __form(), __models().pop().route]);
+    assert(J(r) === '["progress","native",{"path":[],"n":1,"at":"weeks"}]', 'Today\'s volume: ' + J(r));
+  });
+  await withPage('tabs66web', {}, async (app) => {
+    await ev(app, tile); const r = await ev(app, () => [currentTab, __form(), _prgRoute]);
+    assert(J(r) === '["progress","web",null]', 'the web Progress: ' + J(r));
+  });
+  for (const [nav, open] of [['progress/day', 'calDayOverlay'], ['progress/records', 'prHistOverlay'], ['progress/compare', 'cmpSheetOverlay']]) await withPage('tabs66web', { seed: { kt_dev_nav: nav } }, async (app) => {
+    await settle(app, 250); const r = await ev(app, () => [__form(), _fpSheetsNodes().map((e) => e.id)]);
+    assert(J(r) === J(['web', [open]]), nav + ' on the web Progress: ' + J(r));
   });
 });
 
