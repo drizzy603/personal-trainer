@@ -65,7 +65,8 @@ import FPCore
 /// does nothing while the owner does not see the list (Settings not selected or the page's own, a page sheet or the
 /// shell's question over it), the press also for an id no row has. The native Progress (build 66) has the same three,
 /// `progress.press {id, value?}` by what the control sends (`progressControls`; a goal's text, or the answer to a log's
-/// question, is its `value`) and `progress.scroll {to: top|end}` (the screen on top, whose place the report has as `y`),
+/// question, is its `value`), `progress.close` (the day's card put away, as by its cross) and `progress.scroll {to:
+/// top|end}` (the screen on top, whose place the report has as `y`),
 /// and both have `<tab>.wait {path?, ms}`, which ends when the tab's screen is drawn.
 /// `watchTabs {ms}` looks at the root at every frame for that long while the steps after it run, and logs a `tabs`
 /// event whenever what it sees changes (`tabsSeen`): whose the selected tab is, whether the page shows, on its plain
@@ -649,7 +650,7 @@ final class ShellProbe {
                 next()
             }
         case "settings.press", "settings.back", "settings.retap", "settings.wait",
-             "progress.press", "progress.back", "progress.retap", "progress.wait", "progress.scroll":
+             "progress.press", "progress.back", "progress.retap", "progress.wait", "progress.scroll", "progress.close":
             nativeStep(op, step, b) { [weak self] fields in
                 self?.event(op, fields)
                 next()
@@ -1203,8 +1204,14 @@ final class ShellProbe {
             let top = -view.adjustedContentInset.top, end = max(top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
             view.setContentOffset(CGPoint(x: view.contentOffset.x, y: step["to"] as? String == "top" ? top : end), animated: false)
             done(["ok": true, "y": Double((view.contentOffset.y - top).rounded())])
+        case "close":
+            guard let store = (host as? ProgressHost)?.store, store.card != nil else { return failed("no card is up") }
+            store.closeCard()
+            done(["ok": true])
         case "back":
-            guard let nav = root.native[tab]?.slot.content as? UINavigationController, nav.viewControllers.count > 1 else { return failed("no page open") }
+            // under a card the back button cannot be reached
+            if (host as? ProgressHost)?.store.card != nil { return failed("a card is over it") }
+            guard let nav = Self.stack(root, tab), nav.viewControllers.count > 1 else { return failed("no page open") }
             let depth = nav.viewControllers.count
             nav.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
             done(["ok": true, "depthBefore": depth])
@@ -1243,7 +1250,7 @@ final class ShellProbe {
     private func notDrawn(_ tab: String, _ path: [String]?) -> String? {
         guard let b = bridge.binding, let root = b.tabRoot as? RootTabController, let host = b.tabs[tab] else { return "no tab root" }
         if let why = Self.nativeCheck(root, tab, confirmOpen: b.screens.openConfirm != nil) { return why }
-        guard let nav = root.native[tab]?.slot.content as? UINavigationController, nav.viewIfLoaded?.window != nil else { return "its stack is not on screen" }
+        guard let nav = Self.stack(root, tab), nav.viewIfLoaded?.window != nil else { return "its stack is not on screen" }
         if nav.transitionCoordinator != nil { return "its stack is moving" }
         var open: [String] = []
         if let store = (host as? SettingsHost)?.store {
@@ -1255,6 +1262,7 @@ final class ShellProbe {
             let pages = store.pages + [store.card].compactMap { $0 }
             if pages.last.map({ $0.page == nil }) ?? false { return "its page has no answer yet" }
             open = pages.map { ProgressStore.word($0.key) }
+            if let deck = root.native[tab]?.slot.content as? ProgressDeck, deck.layer.view.isHidden != (store.card == nil) { return "its card is moving" }
         }
         return path.map { $0 == open } ?? true ? nil : "open: \(open.isEmpty ? "the main screen" : open.joined(separator: " > "))"
     }
@@ -1295,11 +1303,19 @@ final class ShellProbe {
                 "y": scroller(root, "progress").map { Double(($0.contentOffset.y + $0.adjustedContentInset.top).rounded()) } ?? NSNull()]
     }
 
+    /// A native tab's stack: its own content, or, on Progress, the one under the layer of the day's card.
+    @available(iOS 26.0, *)
+    static func stack(_ root: RootTabController, _ tab: String) -> UINavigationController? {
+        let content = root.native[tab]?.slot.content
+        return (content as? ProgressDeck)?.nav ?? content as? UINavigationController
+    }
+
     /// What scrolls on the screen on top of a native tab's stack: the largest scroll view in it.
     @available(iOS 26.0, *)
-    private static func scroller(_ root: RootTabController, _ tab: String) -> UIScrollView? {
+    static func scroller(_ root: RootTabController, _ tab: String) -> UIScrollView? {
         func all(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        guard let top = (root.native[tab]?.slot.content as? UINavigationController)?.topViewController?.viewIfLoaded else { return nil }
+        let deck = root.native[tab]?.slot.content as? ProgressDeck, card = deck?.layer.viewIfLoaded
+        guard let top = card?.isHidden == false ? card : stack(root, tab)?.topViewController?.viewIfLoaded else { return nil }
         return all(top).max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
     }
 

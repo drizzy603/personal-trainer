@@ -166,6 +166,11 @@ def visit():
     return [intent('edit', 'progress.open', id=EDIT % day), wait(1800)]
 
 
+def from_card():
+    """The same editor as the owner gets it: the run's day, and Edit on its card."""
+    return [*press('day:#last', ['day'], ms=600), step('progress.press', id='edit:run:#1'), wait(1800)]
+
+
 def steps_of(ev):
     return [{k: x.get(k) for k in ('ev', 'id', 'kind', 'ok', 'ms', 'error') if k in x} for x in ev if str(x.get('ev')).startswith('progress.')]
 
@@ -211,9 +216,10 @@ def scen_kill(c):
         [state('start'), wait(2500), state('after'), mark('after-kill'), step('progress.back'), step('progress.wait', path=[], ms=8000), wait(300), state('back'),
          *press('week', ['week']), state('other page'), *visit(), state('visit'), mark('visit'), step('killWebContent')],
         [state('start 2'), wait(2500), state('after 2'), mark('after-kill-2'), step('progress.back'), step('progress.wait', path=[], ms=8000), *press('lift:#2', ['lift']), state('page 2'),
-         step('progress.retap'), step('progress.wait', path=[], ms=8000), wait(300), *visit(), state('visit 2'), js('close', CLOSE_JS), wait(1500), state('closed')]],
+         step('progress.retap'), step('progress.wait', path=[], ms=8000), wait(300), *from_card(), state('visit 2'), mark('visit-over-card'), js('close', CLOSE_JS), wait(1500), state('closed'), mark('card-again'),
+         step('progress.close'), step('progress.wait', path=[], ms=8000), wait(400), state('put away')]],
         args=ON_PROGRESS, timeout=200)
-    names = ('screen', 'page', 'start', 'after', 'back', 'other page', 'visit', 'start 2', 'after 2', 'page 2', 'visit 2', 'closed')
+    names = ('screen', 'page', 'start', 'after', 'back', 'other page', 'visit', 'start 2', 'after 2', 'page 2', 'visit 2', 'closed', 'put away')
     f = {n: face(ev.state(n)) for n in names}
     seeded(c, s, ev)
     c.rep.check(s, 'before the first kill: the native screen, then a lift\'s page over it, scrolled to its end', is_screen(f['screen']) and is_screen(f['page'], ['lift']),
@@ -230,8 +236,9 @@ def scen_kill(c):
                 {'back': f['back'], 'week': f['other page'], 'steps': steps_of(ev)})
     c.rep.check(s, 'killed during a visit (a run\'s editor over that page): the visit ends with the page, the bar is back, the same page in front',
                 is_visit(f['visit']) and f['start 2']['mode'] == 'native' and is_screen(f['after 2'], ['week']), {n: f[n] for n in ('visit', 'start 2', 'after 2')})
-    c.rep.check(s, 'the next taps work: another lift, the screen again by the tab, and a visit that opens and closes', is_screen(f['page 2'], ['lift'])
-                and is_visit(f['visit 2']) and is_screen(f['closed']), {n: f[n] for n in ('page 2', 'visit 2', 'closed')} | {'steps': steps_of(ev)})
+    c.rep.check(s, 'the next taps work: another lift, the screen again by the tab, and a visit from a day\'s card that ends on the card', is_screen(f['page 2'], ['lift'])
+                and is_visit(f['visit 2']) and f['visit 2']['card'] == 'day' and is_screen(f['closed'], card='day') and is_screen(f['put away']),
+                {n: f[n] for n in ('page 2', 'visit 2', 'closed', 'put away')} | {'steps': steps_of(ev)})
     book = (shell.shellst(ev.state('closed')).get('book') or {}).get('screens')
     c.rep.check(s, 'nothing counted as a failure of the new documents', not failures(ev) and not book, {'failed': failures(ev), 'book': book})
 
@@ -440,9 +447,7 @@ def scen_data(c):
     ev = shell.shell_probe(c.sim, 'prg-data', [[
         wait(1500), *seed(), js('before', DATA_JS),
         *card, step('progress.press', id='delete:run:#1'), wait(300), *reads('delete', step('progress.press', id='delete:run:#1', value='yes')), *reads('delete undone', step('undo')),
-        step('progress.close'), wait(900),
-        *card, step('progress.press', id='move:run:#1'), wait(300), *reads('move', step('progress.press', id='move:run:#1', value=new)), mark('moved'), *reads('move undone', step('undo')),
-        step('progress.close'), wait(900), step('progress.retap'), wait(900)],
+        *card, step('progress.press', id='move:run:#1'), wait(300), *reads('move', step('progress.press', id='move:run:#1', value=new)), mark('moved'), *reads('move undone', step('undo'))],
         ], args=ON_PROGRESS, timeout=150)
     seeded(c, s, ev)
     ev2 = shell.shell_probe(c.sim, 'prg-data-2', [[
@@ -459,6 +464,8 @@ def scen_data(c):
         c.rep.check(s, what, ok, detail)
     m = face(ev.state('move'))
     c.rep.check(s, 'the card follows the log it moved, to its new day', is_screen(m, card='day'), m)
+    empty = {n: face(ev.state(n)) for n in ('delete', 'move undone')}
+    c.rep.check(s, 'a day left with nothing on it takes its card down (its one log deleted; the moved one put back)', all(is_screen(f) for f in empty.values()), empty)
     c.rep.check(s, 'every press found its control, and no question to the page failed', not [x for x in steps_of(ev) + steps_of(ev2) if x.get('ok') is not True] and not failures(ev) and not failures(ev2),
                 {'steps': steps_of(ev) + steps_of(ev2), 'failed': failures(ev) + failures(ev2)})
 

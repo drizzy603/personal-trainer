@@ -85,8 +85,9 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  is the page's, each is an error event that does nothing; `watchTabs` says what is in front at each
                  change. While it is native: an id no control sends is an error that names none of the owner's words,
                  `progress.scroll` moves the screen on top and its place is kept under a page, a row opens its page,
-                 `progress.back` closes it, `progress.retap` is back at the main screen, and `progress.wait` ends only when
-                 the pages it was given are drawn
+                 `progress.back` closes it, `progress.retap` is back at the main screen, `progress.wait` ends only when the
+                 pages it was given are drawn, a day's card comes up over it all with the bar down, `progress.back` cannot
+                 reach under it, and `progress.close` puts it away
   typeKey        the connect screen (the probe's key taken away inside the page): with the programme set aside the same
                  way, the starter link pressed (coachHome.openStarter: the starter over Log, announced) and the programme
                  put back; then `type` before the field holds the keys (an error event, nothing typed), `nativeFocus`,
@@ -437,6 +438,7 @@ EVENTS = {
                            _only('ok', 'id', 'kind', 'length', 'error', 'controls')),      # a value's length, never the value
     'progress.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
     'progress.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
+    'progress.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
     'progress.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'watchTabs': _alt({'ok': oneof(True), 'ms': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'tabs': _all(lambda e: '; '.join(shape(e, {'tab': TAB, 'native': 'bool', 'page': 'bool', 'ground': 'bool', 'bar': 'bool'})) or None,
@@ -1092,7 +1094,7 @@ render(); return { ok: ok };
 def scen_progress(c):
     s = 'progress'
     steps = [step('progress.press', id='week'), step('progress.scroll', to='end'), step('progress.back'), step('progress.retap'),
-             step('progress.wait', ms=300)]
+             step('progress.close'), step('progress.wait', ms=300)]
     names = [x['op'] for x in steps]
     ev = c.launch(s, 'progress', [[wait(1200), js('logs', PROGRESS_JS), step('tapTab', tab='log'), step('waitTab', tab='log', ms=3000), wait(400), *steps,
                                    step('watchTabs', ms=1500), step('tapTab', tab='progress'), step('progress.wait', ms=5000), wait(1500), state('main'), DONE]])
@@ -1102,7 +1104,7 @@ def scen_progress(c):
     c.rep.fact(s, 'the Progress tab is %s, %d blocks, %d controls' % ('native' if native else "the page's", len(pr.get('blocks') or []), len(pr.get('controls') or [])))
     want = 'Progress is not on screen: log' if native else 'no native Progress'
     errs = [first(ev, n) for n in names]
-    c.check(s, 'the five steps while the owner sees no native Progress (%s): error events, nothing done' % want,
+    c.check(s, 'the six steps while the owner sees no native Progress (%s): error events, nothing done' % want,
             all(e.get('ok') is False and str(e.get('error', '')).startswith(want) for e in errs)
             and not [r for r in intents(ev) if str(r.get('name', '')).startswith('progress.') and r.get('name') not in ('progress.snapshot', 'progress.read')], errs)
     c.check(s, 'the state says whose the tab is, as the root does, with no visit, page or card open',
@@ -1123,7 +1125,9 @@ def scen_progress(c):
                                          step('progress.press', id='week'), step('progress.wait', path=['week'], ms=5000), wait(300), state('page'),
                                          step('progress.wait', path=[], ms=300), step('progress.back'), step('progress.wait', path=[], ms=5000), state('back'),
                                          step('progress.press', id='lift:#1'), step('progress.wait', path=['lift'], ms=5000), step('progress.retap'),
-                                         step('progress.wait', path=[], ms=5000), state('retapped'), DONE]])
+                                         step('progress.wait', path=[], ms=5000), state('retapped'), step('progress.close'),
+                                         step('progress.press', id='day:#1'), step('progress.wait', path=['day'], ms=5000), wait(500), state('card'),
+                                         step('progress.back'), step('progress.close'), step('progress.wait', path=[], ms=5000), wait(300), state('put away'), DONE]])
     def pr_(n):
         return (ev.state(n) or {}).get('progress') or {}
     pressed, backs, waits = ev.all('progress.press'), ev.all('progress.back'), ev.all('progress.wait')
@@ -1133,10 +1137,15 @@ def scen_progress(c):
     c.check(s, 'progress.scroll moves the screen on top, and its place is kept under a page', (pr_('end').get('y') or 0) > 50
             and first(ev, 'progress.scroll').get('y') == pr_('end').get('y') == pr_('back').get('y'), [first(ev, 'progress.scroll').get('y'), pr_('end').get('y'), pr_('back').get('y')])
     c.check(s, 'progress.press opens the page its row names; progress.wait with the pages open ends then, and with others not',
-            [w.get('ok') for w in waits] == [True, True, False, True, True, True] and pr_('page').get('path') == ['week'] and pr_('back').get('path') == [],
+            [w.get('ok') for w in waits] == [True, True, False, True, True, True, True, True] and pr_('page').get('path') == ['week'] and pr_('back').get('path') == [],
             {'waits': waits, 'path': [pr_('page').get('path'), pr_('back').get('path')]})
     c.check(s, 'progress.retap from an open page: back at the main screen, the tab tapped once', pr_('retapped').get('path') == []
             and first(ev, 'progress.retap').get('ok') is True and len(first(ev, 'progress.retap').get('runs') or []) == 1, [pr_('retapped').get('path'), first(ev, 'progress.retap')])
+    closes, bars = ev.all('progress.close'), [(root(ev.state(n)).get('bar') or {}).get('hidden') for n in ('retapped', 'card', 'put away')]
+    c.check(s, 'a day: its card over the main screen with the bar down, nothing under it to press back; progress.close puts it away, and with none up is an error',
+            pr_('card').get('card') == 'day' and pr_('card').get('path') == [] and 'log' in pr_('card').get('blocks', []) and bars == [False, True, False]
+            and str(backs[-1].get('error', '')).startswith('a card is over it') and pr_('put away').get('card') is None and [x.get('ok') for x in closes] == [False, True],
+            {'card': pr_('card'), 'bar hidden': bars, 'back': backs[-1:], 'closes': closes})
 
 
 def scen_navPop(c):

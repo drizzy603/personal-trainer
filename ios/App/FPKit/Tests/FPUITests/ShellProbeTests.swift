@@ -384,6 +384,32 @@ final class ShellProbeTests: XCTestCase {
         _ = r.root.setSheets(open: false)
     }
 
+    /// Progress' stack stands under the layer of the day's card: the steps find the one, and what scrolls is on whichever
+    /// the owner sees.
+    func testTheCardIsOnTopOfTheStack() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        defer { r.letGo() }
+        let (store, _) = try progress()
+        let deck = ProgressDeck(store: store, room: Room(id: "heavyweight"), paper: true)
+        store.hooks.raised = { [weak deck] in deck?.raised($0) }
+        r.root.install(deck, for: "progress")
+        r.root.setMode(.native, for: "progress")
+        r.tap("progress")
+        settle(r)
+        XCTAssertTrue(ShellProbe.stack(r.root, "progress") === deck.nav)
+        func on(_ v: UIView) -> Bool { ShellProbe.scroller(r.root, "progress")?.isDescendant(of: v) == true }
+        XCTAssertTrue(on(deck.nav.view))
+        _ = ShellProbe.pressProgress(store, "day:#1", nil)
+        settle(r)
+        XCTAssertEqual(ShellProbe.progressReport(r.root, store)["card"] as? String, "day")
+        XCTAssertTrue(on(deck.layer.view), "the card's own")
+        store.closeCard()
+        settle(r, 0.7)
+        XCTAssertTrue(on(deck.nav.view), "the list again")
+        store.tearDown()
+    }
+
     /// `press {where: hub}` presses only a hub the owner sees (the H11 review, uikit lens): the Coach tab NATIVE and
     /// selected, not held blank, the hub the stack's top (not under the pushed chat), shown. Each other case says why.
     func testTheHubIsPressedOnlyWhileTheOwnerSeesIt() throws {
