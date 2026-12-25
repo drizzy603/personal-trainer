@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Bench Press records",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "records",
+    "rows": [
+     {
+      "sub": "December 14",
+      "tap": {
+       "page": "day:2026-12-14"
+      },
+      "id": "record.5",
+      "title": "170 lb × 6",
+      "value": "5 lb more"
+     },
+     {
+      "sub": "November 30",
+      "tap": {
+       "page": "day:2026-11-30"
+      },
+      "id": "record.4",
+      "title": "165 lb × 6",
+      "value": "5 lb more"
+     },
+     {
+      "sub": "November 9",
+      "tap": {
+       "page": "day:2026-11-09"
+      },
+      "id": "record.3",
+      "title": "160 lb × 6",
+      "value": "5 lb more"
+     },
+     {
+      "sub": "November 2",
+      "tap": {
+       "page": "day:2026-11-02"
+      },
+      "id": "record.2",
+      "title": "155 lb × 6",
+      "value": "5 lb more"
+     },
+     {
+      "sub": "October 26",
+      "tap": {
+       "page": "day:2026-10-26"
+      },
+      "id": "record.1",
+      "title": "150 lb × 6",
+      "value": "The first"
+     }
+    ],
+    "foot": "Each one was the heaviest weight lifted up to that day."
+   }
+  ],
+  "key": "records:Bench Press"
+ }
+}

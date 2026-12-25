@@ -1,0 +1,90 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Pace",
+  "blocks": [
+   {
+    "num": "6:00",
+    "unit": "per km",
+    "words": "The average of the 4 weeks to November 29",
+    "least": 15,
+    "flip": true,
+    "tip": "Faster is higher",
+    "kind": "curve",
+    "id": "curve",
+    "pts": [
+     [
+      "2026-11-02",
+      360,
+      "6:00",
+      "4 weeks to November 8"
+     ],
+     [
+      "2026-11-09",
+      360,
+      "6:00",
+      "4 weeks to November 15"
+     ],
+     [
+      "2026-11-16",
+      360,
+      "6:00",
+      "4 weeks to November 22"
+     ],
+     [
+      "2026-11-23",
+      360,
+      "6:00",
+      "4 weeks to November 29"
+     ]
+    ],
+    "ranges": [
+     {
+      "id": "3m",
+      "title": "3 months",
+      "from": "2026-09-18",
+      "words": "No change from November 2 to November 23"
+     },
+     {
+      "id": "6m",
+      "title": "6 months",
+      "from": "2026-06-18",
+      "words": "No change from November 2 to November 23"
+     },
+     {
+      "id": "all",
+      "title": "All",
+      "from": "2026-11-02",
+      "words": "No change from November 2 to November 23"
+     }
+    ],
+    "range": "6m"
+   },
+   {
+    "kind": "rows",
+    "id": "pace.rows",
+    "rows": [
+     {
+      "sub": "November 3",
+      "tap": {
+       "page": "day:2026-11-03"
+      },
+      "id": "run.5k",
+      "title": "Best 5 km",
+      "value": "30:00"
+     },
+     {
+      "tap": {
+       "page": "goals"
+      },
+      "id": "run.goal",
+      "title": "5 km goal",
+      "value": "Not set"
+     }
+    ],
+    "foot": "Minutes per km. Each point is the average of 4 weeks."
+   }
+  ],
+  "key": "pace"
+ }
+}

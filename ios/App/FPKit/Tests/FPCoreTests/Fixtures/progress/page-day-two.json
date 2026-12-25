@@ -1,0 +1,56 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Friday, December 11",
+  "card": true,
+  "prev": "day:2026-12-10",
+  "next": "day:2026-12-12",
+  "blocks": [
+   {
+    "title": "CrossFit",
+    "sub": "Fran, 4:50",
+    "kind": "log",
+    "id": "sport:22:2026-12-11",
+    "mark": 4,
+    "edit": {
+     "open": "edit:sport:22:2026-12-11"
+    },
+    "move": {
+     "act": "move:sport:22:2026-12-11",
+     "day": "2026-12-11",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:sport:22:2026-12-11",
+     "title": "Delete activity",
+     "ask": "Delete this activity?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   },
+   {
+    "title": "CrossFit",
+    "sub": "Fran, 4:30",
+    "kind": "log",
+    "id": "sport:23:2026-12-11",
+    "mark": 4,
+    "edit": {
+     "open": "edit:sport:23:2026-12-11"
+    },
+    "move": {
+     "act": "move:sport:23:2026-12-11",
+     "day": "2026-12-11",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:sport:23:2026-12-11",
+     "title": "Delete activity",
+     "ask": "Delete this activity?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ],
+  "key": "day:2026-12-11"
+ }
+}

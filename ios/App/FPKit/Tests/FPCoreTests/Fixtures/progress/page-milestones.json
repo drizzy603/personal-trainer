@@ -1,0 +1,35 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Milestones",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "next",
+    "num": "6",
+    "unit": "day streak",
+    "words": "1 to go until 7",
+    "part": 0.86
+   },
+   {
+    "kind": "rows",
+    "id": "earned",
+    "head": "Earned",
+    "rows": [
+     {
+      "id": "m.sess-10",
+      "title": "10 workouts",
+      "sub": "December 14",
+      "won": true
+     },
+     {
+      "id": "m.km-25",
+      "title": "25 km run",
+      "won": true
+     }
+    ]
+   }
+  ],
+  "key": "milestones"
+ }
+}

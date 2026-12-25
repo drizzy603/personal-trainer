@@ -1,0 +1,55 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Tuesday, December 15",
+  "card": true,
+  "prev": "day:2026-12-14",
+  "blocks": [
+   {
+    "title": "Push",
+    "sub": "2 lifts, 1,800 lb",
+    "lines": [
+     {
+      "title": "Bench Press",
+      "sub": "Best of 2 sets, first time",
+      "value": "150 lb × 6",
+      "sets": [
+       "150 lb × 6, effort 8",
+       "150 lb × 6, effort 9"
+      ]
+     },
+     {
+      "title": "RKC Plank",
+      "sub": "1 set, first time",
+      "value": "45 s"
+     }
+    ],
+    "share": {
+     "share": {
+      "what": "workout",
+      "key": "5"
+     }
+    },
+    "kind": "log",
+    "id": "session:5:2026-12-15",
+    "mark": 1,
+    "edit": {
+     "open": "edit:session:5:2026-12-15"
+    },
+    "move": {
+     "act": "move:session:5:2026-12-15",
+     "day": "2026-12-15",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:session:5:2026-12-15",
+     "title": "Delete workout",
+     "ask": "Delete this workout?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ],
+  "key": "day:2026-12-15"
+ }
+}

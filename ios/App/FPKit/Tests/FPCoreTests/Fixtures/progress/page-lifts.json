@@ -1,0 +1,72 @@
+{
+ "ok": true,
+ "page": {
+  "title": "All lifts",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "lifts",
+    "head": "5 lifts",
+    "sub": "What you could lift once",
+    "rows": [
+     {
+      "id": "lift:Back Squat",
+      "kind": "lift",
+      "title": "Back Squat",
+      "num": "240",
+      "unit": "lb",
+      "tap": {
+       "page": "lift:Back Squat"
+      },
+      "sub": "Heaviest so far 200 lb × 6, December 11"
+     },
+     {
+      "id": "lift:Pull Up",
+      "kind": "lift",
+      "title": "Pull Up",
+      "num": "208",
+      "unit": "lb",
+      "tap": {
+       "page": "lift:Pull Up"
+      },
+      "sub": "Record +10 lb × 3, December 16"
+     },
+     {
+      "id": "lift:Bench Press",
+      "kind": "lift",
+      "title": "Bench Press",
+      "num": "204",
+      "unit": "lb",
+      "tap": {
+       "page": "lift:Bench Press"
+      },
+      "sub": "Record 170 lb × 6, December 14"
+     },
+     {
+      "id": "lift:Barbell Row",
+      "kind": "lift",
+      "title": "Barbell Row",
+      "num": "186",
+      "unit": "lb",
+      "tap": {
+       "page": "lift:Barbell Row"
+      },
+      "sub": "Record 155 lb × 6, December 16"
+     },
+     {
+      "id": "lift:Overhead Press",
+      "kind": "lift",
+      "title": "Overhead Press",
+      "num": "120",
+      "unit": "lb",
+      "tap": {
+       "page": "lift:Overhead Press"
+      },
+      "sub": "Heaviest so far 100 lb × 6, December 14"
+     }
+    ]
+   }
+  ],
+  "key": "lifts"
+ }
+}

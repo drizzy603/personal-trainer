@@ -1,0 +1,118 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Pace",
+  "blocks": [
+   {
+    "num": "8:45",
+    "unit": "per mi",
+    "words": "The average of your last 4 weeks",
+    "least": 15,
+    "flip": true,
+    "tip": "Faster is higher",
+    "kind": "curve",
+    "id": "curve",
+    "pts": [
+     [
+      "2026-11-09",
+      531,
+      "8:51",
+      "4 weeks to November 15"
+     ],
+     [
+      "2026-11-16",
+      531,
+      "8:51",
+      "4 weeks to November 22"
+     ],
+     [
+      "2026-11-23",
+      531,
+      "8:51",
+      "4 weeks to November 29"
+     ],
+     [
+      "2026-11-30",
+      531,
+      "8:51",
+      "4 weeks to December 6"
+     ],
+     [
+      "2026-12-07",
+      531,
+      "8:51",
+      "4 weeks to December 13"
+     ],
+     [
+      "2026-12-14",
+      525,
+      "8:45",
+      "4 weeks to December 18"
+     ]
+    ],
+    "ranges": [
+     {
+      "id": "4w",
+      "title": "4 weeks",
+      "from": "2026-11-16",
+      "words": "6 s faster than 4 weeks ago"
+     },
+     {
+      "id": "3m",
+      "title": "3 months",
+      "from": "2026-09-18",
+      "words": "6 s faster since November 9"
+     },
+     {
+      "id": "6m",
+      "title": "6 months",
+      "from": "2026-06-18",
+      "words": "6 s faster since November 9"
+     },
+     {
+      "id": "all",
+      "title": "All",
+      "from": "2026-11-09",
+      "words": "6 s faster since November 9"
+     }
+    ],
+    "range": "6m"
+   },
+   {
+    "kind": "rows",
+    "id": "pace.rows",
+    "rows": [
+     {
+      "sub": "December 15",
+      "tap": {
+       "page": "day:2026-12-15"
+      },
+      "id": "run.5k",
+      "title": "Best 5 km",
+      "value": "26:00"
+     },
+     {
+      "sub": "December 12",
+      "tap": {
+       "page": "day:2026-12-12"
+      },
+      "id": "run.10k",
+      "title": "Best 10 km",
+      "value": "55:00"
+     },
+     {
+      "sub": "1:00 to go",
+      "tap": {
+       "page": "goals"
+      },
+      "id": "run.goal",
+      "title": "5 km goal",
+      "value": "25:00"
+     }
+    ],
+    "foot": "Minutes per mi. Each point is the average of 4 weeks."
+   }
+  ],
+  "key": "pace"
+ }
+}

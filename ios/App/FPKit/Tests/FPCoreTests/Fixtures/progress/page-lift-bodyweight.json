@@ -1,0 +1,85 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Pull Up",
+  "blocks": [
+   {
+    "num": "208",
+    "unit": "lb estimated, with your body weight",
+    "words": "What you could lift once today",
+    "least": 13,
+    "mark": "Record",
+    "kind": "curve",
+    "id": "curve",
+    "pts": [
+     [
+      "2026-12-09",
+      209,
+      "209",
+      "Wednesday, December 9"
+     ],
+     [
+      "2026-12-16",
+      208,
+      "208",
+      "Wednesday, December 16",
+      1
+     ]
+    ],
+    "ranges": [
+     {
+      "id": "4w",
+      "title": "4 weeks",
+      "from": "2026-11-20",
+      "words": "Down 1 lb since December 9"
+     },
+     {
+      "id": "3m",
+      "title": "3 months",
+      "from": "2026-09-18",
+      "words": "Down 1 lb since December 9"
+     },
+     {
+      "id": "6m",
+      "title": "6 months",
+      "from": "2026-06-18",
+      "words": "Down 1 lb since December 9"
+     },
+     {
+      "id": "all",
+      "title": "All",
+      "from": "2026-12-09",
+      "words": "Down 1 lb since December 9"
+     }
+    ],
+    "range": "6m"
+   },
+   {
+    "kind": "rows",
+    "id": "lift.now",
+    "rows": [
+     {
+      "sub": "Wednesday, December 16",
+      "tap": {
+       "page": "day:2026-12-16"
+      },
+      "id": "lift.last",
+      "title": "Last time",
+      "value": "+10 lb × 3"
+     },
+     {
+      "sub": "December 16, added load",
+      "tap": {
+       "page": "records:Pull Up"
+      },
+      "id": "lift.record",
+      "title": "Record",
+      "value": "+10 lb × 3"
+     }
+    ],
+    "foot": "A lime dot marks a record, the heaviest weight really lifted."
+   }
+  ],
+  "key": "lift:Pull Up"
+ }
+}

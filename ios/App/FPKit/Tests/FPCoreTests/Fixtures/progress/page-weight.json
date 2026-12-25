@@ -1,0 +1,84 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Body weight",
+  "blocks": [
+   {
+    "num": "179.4",
+    "unit": "lb",
+    "words": "Weighed on December 17",
+    "least": 3,
+    "goal": {
+     "v": 175,
+     "text": "Goal 175 lb"
+    },
+    "kind": "curve",
+    "id": "curve",
+    "pts": [
+     [
+      "2026-11-10",
+      182,
+      "182",
+      "Tuesday, November 10"
+     ],
+     [
+      "2026-12-08",
+      180,
+      "180",
+      "Tuesday, December 8"
+     ],
+     [
+      "2026-12-17",
+      179.4,
+      "179.4",
+      "Thursday, December 17"
+     ]
+    ],
+    "ranges": [
+     {
+      "id": "4w",
+      "title": "4 weeks",
+      "from": "2026-11-20",
+      "words": "Down 0.6 lb since December 8"
+     },
+     {
+      "id": "3m",
+      "title": "3 months",
+      "from": "2026-09-18",
+      "words": "Down 2.6 lb since November 10"
+     },
+     {
+      "id": "6m",
+      "title": "6 months",
+      "from": "2026-06-18",
+      "words": "Down 2.6 lb since November 10"
+     },
+     {
+      "id": "all",
+      "title": "All",
+      "from": "2026-11-10",
+      "words": "Down 2.6 lb since November 10"
+     }
+    ],
+    "range": "6m"
+   },
+   {
+    "kind": "rows",
+    "id": "weight.goal",
+    "rows": [
+     {
+      "sub": "4.4 lb to go",
+      "tap": {
+       "page": "goals"
+      },
+      "id": "goal",
+      "title": "Goal",
+      "value": "175 lb"
+     }
+    ],
+    "foot": "Weigh-ins are logged on the Log tab, under Body."
+   }
+  ],
+  "key": "weight"
+ }
+}

@@ -1,0 +1,64 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Goals",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "goals.none",
+    "head": "No goal yet",
+    "rows": [
+     {
+      "id": "goal.bench",
+      "kind": "goal",
+      "title": "Bench press",
+      "unit": "lb",
+      "value": "",
+      "keys": "decimal",
+      "spoken": "Bench press goal in lb",
+      "set": "Set a goal",
+      "act": "goal.bench",
+      "sub": "Nothing lifted yet"
+     },
+     {
+      "id": "goal.squat",
+      "kind": "goal",
+      "title": "Back squat",
+      "unit": "lb",
+      "value": "",
+      "keys": "decimal",
+      "spoken": "Back squat goal in lb",
+      "set": "Set a goal",
+      "act": "goal.squat",
+      "sub": "Nothing lifted yet"
+     },
+     {
+      "id": "goal.5k",
+      "kind": "goal",
+      "title": "5 km run",
+      "unit": "min",
+      "value": "",
+      "keys": "clock",
+      "spoken": "5 km goal in minutes and seconds",
+      "set": "Set a goal",
+      "act": "goal.5k",
+      "sub": "No 5 km run yet"
+     },
+     {
+      "id": "goal.weight",
+      "kind": "goal",
+      "title": "Body weight",
+      "unit": "lb",
+      "value": "",
+      "keys": "decimal",
+      "spoken": "Body weight goal in lb",
+      "set": "Set a goal",
+      "act": "goal.weight",
+      "sub": "No weigh-in yet"
+     }
+    ]
+   }
+  ],
+  "key": "goals"
+ }
+}

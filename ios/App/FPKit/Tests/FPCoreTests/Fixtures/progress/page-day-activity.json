@@ -1,0 +1,34 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Sunday, December 13",
+  "card": true,
+  "prev": "day:2026-12-12",
+  "next": "day:2026-12-14",
+  "blocks": [
+   {
+    "title": "Pickleball",
+    "sub": "90 min, won 3 sets to 1, vs Sam",
+    "kind": "log",
+    "id": "sport:1797163200000:2026-12-13",
+    "mark": 4,
+    "edit": {
+     "open": "edit:sport:1797163200000:2026-12-13"
+    },
+    "move": {
+     "act": "move:sport:1797163200000:2026-12-13",
+     "day": "2026-12-13",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:sport:1797163200000:2026-12-13",
+     "title": "Delete activity",
+     "ask": "Delete this activity?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ],
+  "key": "day:2026-12-13"
+ }
+}
