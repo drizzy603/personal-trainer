@@ -40,9 +40,9 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Fitness Programmer imports your workouts (runs, rides, sports) and — if you enable the readiness score — reads sleep, heart-rate variability, and resting heart rate to gauge recovery. Everything is stored on your device; if you use the AI Coach with your own key, recent workouts and today’s readiness are included in what your phone sends to Anthropic.</string>
+	<string>Fitness Programmer reads your workouts (runs, rides and sports, with their distance, calories and average heart rate), so you need not type them in. If you turn on the readiness score, it also reads your sleep, heart-rate variability and resting heart rate. What it reads stays on your phone; your logs are in your own backups too, the one in iCloud Drive without heart rate and calories. If you use the AI Coach with your own key, recent workouts and today’s readiness are part of what your phone sends to Anthropic.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>If you turn on saving in Settings, Fitness Programmer adds your finished lifting sessions to Apple Health so they count toward your activity. It only writes workouts you logged yourself.</string>
+	<string>If you turn on Save lifts to Apple Health in Settings, Fitness Programmer adds the lifting sessions you finish on your phone to Apple Health as strength-training workouts, with their start and end times.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSUbiquitousContainers</key>
