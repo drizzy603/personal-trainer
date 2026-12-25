@@ -1,10 +1,11 @@
 #!/bin/bash
 # The FPKit gate (tests/README.md, The gates): CI's three fast steps (ios-build.yml's fpkit-ios job: the CI scripts' own
 # tests, the WebKit warm-up lint, the split's check), then FPKit built for testing once and the whole suite run on iOS
-# 26.5, 27.0 and 27.2 (the owner's phone), one runtime at a time, under CI's allowances and TEST_RUNNER_CI=true.
+# 26.5, 27.0, 27.2 and 27.3 (the nearest to the owner's phone, on 27.4 in December), one runtime at a time, under CI's
+# allowances and TEST_RUNNER_CI=true.
 #
 #   tests/tools/fpkit-gate.sh [--dry-run]
-#   RUNTIMES="27.2"   the runtimes to run (MAJOR.MINOR words; default "26.5 27.0 27.2"; "none": the fast steps only)
+#   RUNTIMES="27.2"   the runtimes to run (MAJOR.MINOR words; default "26.5 27.0 27.2 27.3"; "none": the fast steps only)
 #   ONLY="-only-testing:FPUITests/ShellBridgeTabsTests"   extra xcodebuild words for each test run (a rerun of a part)
 #   GATE_OUT=<dir>    the output folder (default ~/Library/Caches/FPKit/<checkout>/gates/fpkit)
 #
@@ -23,7 +24,7 @@ case "${1:-}" in
   '') ;;
   *) echo "usage: tests/tools/fpkit-gate.sh [--dry-run]" >&2; exit 2 ;;
 esac
-RUNTIMES=${RUNTIMES:-26.5 27.0 27.2}
+RUNTIMES=${RUNTIMES:-26.5 27.0 27.2 27.3}
 rts=()
 for rt in $RUNTIMES; do
   case "$rt" in

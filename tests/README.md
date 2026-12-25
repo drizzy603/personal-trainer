@@ -1028,7 +1028,7 @@ Settings, the native Progress or the bar's look, and on the merged tree before a
 ## The gates
 
 ```sh
-tests/tools/fpkit-gate.sh                     # fast steps, then iOS 26.5, 27.0 and 27.2
+tests/tools/fpkit-gate.sh                     # fast steps, then iOS 26.5, 27.0, 27.2 and 27.3
 RUNTIMES=27.2 tests/tools/fpkit-gate.sh       # one runtime (none: the fast steps only)
 tests/tools/fpkit-gate.sh --dry-run           # the phones, and what it would run
 tests/tools/web-gate.sh                       # five modes and UTC, golden, the comparison
@@ -1044,7 +1044,7 @@ three fast steps in the fpkit-ios job's order (each `.github/scripts/*-test.sh`,
 `fpkit-lint.sh`, `fpkit-parts.sh check`; a failure fails the gate and the later steps
 still run), builds FPKit for testing once (into
 `~/Library/Caches/FPKit/<checkout>/dd-fpkit`), then runs the whole suite on an iPhone
-17 Pro of iOS 26.5, 27.0 and 27.2, one runtime at a time, as CI does
+17 Pro of iOS 26.5, 27.0, 27.2 and 27.3, one runtime at a time, as CI does
 (`TEST_RUNNER_CI=true`, no parallel testing, 15 minutes a case, up to 20 when a case
 asks). Before each runtime it shuts every simulator down and waits while the 1-minute
 load is 8 or more (at most 15 minutes, then it says `NOT SETTLED` and starts anyway),
