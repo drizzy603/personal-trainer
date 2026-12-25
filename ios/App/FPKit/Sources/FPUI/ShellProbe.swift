@@ -63,7 +63,14 @@ import FPCore
 /// row's id, as its control sends it), `settings.back` (the top page off the stack, as the system's back button takes
 /// it), `settings.retap` (a finger's tap on the tab, already selected: `retapTab`'s own path); each an error event that
 /// does nothing while the owner does not see the list (Settings not selected or the page's own, a page sheet or the
-/// shell's question over it), the press also for an id no row has. `back`, `edgeBack` and `waitCoach` act on the pushed chat in the Coach tab's stack as on 60's overlay.
+/// shell's question over it), the press also for an id no row has. The native Progress (build 66) has the same three,
+/// `progress.press {id, value?}` by what the control sends (`progressControls`; a goal's text, or the answer to a log's
+/// question, is its `value`) and `progress.scroll {to: top|end}` (the screen on top, whose place the report has as `y`),
+/// and both have `<tab>.wait {path?, ms}`, which ends when the tab's screen is drawn.
+/// `watchTabs {ms}` looks at the root at every frame for that long while the steps after it run, and logs a `tabs`
+/// event whenever what it sees changes (`tabsSeen`): whose the selected tab is, whether the page shows, on its plain
+/// ground or see-through, and the bar. `back`, `edgeBack` and `waitCoach` act on the pushed chat in the Coach tab's
+/// stack as on 60's overlay.
 ///
 /// Reports: every event carries `t` (ms since the probe started), `wall` (epoch ms) and `appState`. `state` holds the
 /// page's own (`pageStateJS`: the tabs-mode fields 10-page.md section 8 names among them), the shell's (`ShellBridge
@@ -72,7 +79,9 @@ import FPCore
 /// and Networking processes, null for none), and `input`: the top screen's first text input as
 /// `{kind: composer|key, focused, hasText, inWindow, a11yOn, a11yLabel}`, never its text; `settings`: the native
 /// Settings' mode, whether a visit is on, the pages open and the rows of the one on top (each one's id, kind and title;
-/// never a value, nor the name card's title, both the owner's words), null with no live tab root; `a11yLabel` is the label
+/// never a value, nor the name card's title, both the owner's words), null with no live tab root; `progress`: the native
+/// Progress' the same way, its pages, blocks and controls by kind and number (`told`), never a word, a figure or a day of
+/// the owner's; `a11yLabel` is the label
 /// VoiceOver reads (delta 14.10), read while the accessibility runtime is on (`a11yOn`: after a press or a `state
 /// {a11y: true}`) with UIKit's and SwiftUI's accessibility bundles loaded (only they name a SwiftUI text field), else
 /// null. After a `sceneCycle`, or a `sceneDestroy` UIKit did not refuse, every state says whether the web view, the root
@@ -602,6 +611,21 @@ final class ShellProbe {
         case "stray":
             event("stray", stray(step["tab"] as? String ?? ""))
             next()
+        case "watchTabs":
+            guard let root = b?.tabRoot, #available(iOS 26.0, *) else {
+                event(op, ["ok": false, "error": "no tab root"])
+                return next()
+            }
+            let ms = (step["ms"] as? NSNumber)?.doubleValue ?? 3000
+            watch?.stop()
+            event(op, ["ok": true, "ms": ms])
+            watch = Watch(for: ms / 1000) { [weak self, weak root] in
+                guard let self, let root = root as? RootTabController else { return }
+                let now = Self.tabsSeen(root)
+                if !NSDictionary(dictionary: now).isEqual(to: self.seen) { self.event("tabs", now) }
+                self.seen = now
+            }
+            next()
         case "waitTab":
             let tab = step["tab"] as? String ?? ""
             let ms = (step["ms"] as? NSNumber)?.doubleValue ?? 3000
@@ -624,8 +648,9 @@ final class ShellProbe {
                 self?.event("navPop", o)
                 next()
             }
-        case "settings.press", "settings.back", "settings.retap":
-            settingsStep(op, step, b) { [weak self] fields in
+        case "settings.press", "settings.back", "settings.retap", "settings.wait",
+             "progress.press", "progress.back", "progress.retap", "progress.wait", "progress.scroll":
+            nativeStep(op, step, b) { [weak self] fields in
                 self?.event(op, fields)
                 next()
             }
@@ -1112,24 +1137,74 @@ final class ShellProbe {
         return (hub, nil)
     }
 
-    // MARK: The native Settings (build 65)
+    // MARK: The tabs, frame by frame
 
-    private func settingsStep(_ op: String, _ step: [String: Any], _ b: ShellBridge.Binding?, done: @escaping ([String: Any]) -> Void) {
+    /// A display link that looks at every frame until its time is up.
+    @MainActor
+    private final class Watch: NSObject {
+        private var link: CADisplayLink?
+        private let look: () -> Void, end: Date
+        init(for time: TimeInterval, _ look: @escaping () -> Void) {
+            self.look = look
+            end = Date().addingTimeInterval(time)
+            super.init()
+            link = CADisplayLink(target: self, selector: #selector(frame))
+            link?.add(to: .main, forMode: .common)
+            look()
+        }
+        func stop() { link?.invalidate(); link = nil }
+        @objc private func frame() {
+            look()
+            if Date() >= end { stop() }
+        }
+    }
+    private var watch: Watch?
+    private var seen: [String: Any] = [:]
+
+    /// What is in front, in five words: the selected tab, `native` when it is the iPhone's own, `page` when the web view
+    /// shows, `ground` when it does on its plain ground (else see-through), `bar` when the bar is up.
+    @available(iOS 26.0, *)
+    static func tabsSeen(_ root: RootTabController) -> [String: Any] {
+        let o = root.describe(), web = o["web"] as? [String: Any] ?? [:], bar = o["bar"] as? [String: Any] ?? [:]
+        let page = web["hidden"] as? Bool == false
+        return ["tab": root.selected, "native": root.mode(of: root.selected) == .native && root.fellBack == nil, "page": page,
+                "ground": page && web["clear"] as? Bool == false, "bar": bar["hidden"] as? Bool == false]
+    }
+
+    // MARK: The native tabs (Settings, build 65; Progress, build 66)
+
+    /// `<tab>.<verb>` for a tab of the root's table. What a finger could not do now is an error that does nothing.
+    private func nativeStep(_ op: String, _ step: [String: Any], _ b: ShellBridge.Binding?, done: @escaping ([String: Any]) -> Void) {
         func failed(_ words: String, _ more: [String: Any] = [:]) { done(more.merging(["ok": false, "error": words]) { a, _ in a }) }
+        let parts = op.split(separator: ".").map(String.init), tab = parts[0], verb = parts[1]
         guard let b, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController else {
             return failed("no tab root (the scene's root is classic)")
         }
-        if let why = Self.settingsCheck(root, confirmOpen: b.screens.openConfirm != nil) { return failed(why) }
-        guard let store = b.settings?.store else { return failed("no host of Settings") }
-        switch op {
-        case "settings.press":
-            let id = step["id"] as? String ?? ""
-            guard let row = store.model?.row(id) else { return failed("no row \(id)", ["id": id]) }
-            let value = step["value"] as? String
-            store.press(id, value: value)
-            done(["ok": true, "id": id, "kind": row.kind.name, "length": value?.utf16.count ?? NSNull()])
-        case "settings.back":
-            guard let nav = root.native["settings"]?.slot.content as? UINavigationController, nav.viewControllers.count > 1 else { return failed("no page open") }
+        if verb == "wait" {
+            let ms = (step["ms"] as? NSNumber)?.doubleValue ?? 8000
+            return waitDrawn(tab, step["path"] as? [String], deadline: Date().addingTimeInterval(ms / 1000), started: Date()) { why, waited in
+                done(["ok": why == nil, "ms": waited].merging(why.map { ["error": $0] } ?? [:]) { a, _ in a })
+            }
+        }
+        if let why = Self.nativeCheck(root, tab, confirmOpen: b.screens.openConfirm != nil) { return failed(why) }
+        guard let host = b.tabs[tab] else { return failed("no host of \(Self.word(tab))") }
+        switch verb {
+        case "press":
+            let id = step["id"] as? String ?? "", value = step["value"] as? String
+            if let store = (host as? SettingsHost)?.store {
+                guard let row = store.model?.row(id) else { return failed("no row \(id)", ["id": id]) }
+                store.press(id, value: value)
+                done(["ok": true, "id": id, "kind": row.kind.name, "length": value?.utf16.count ?? NSNull()])
+            } else if let store = (host as? ProgressHost)?.store {
+                done(Self.pressProgress(store, id, value).merging(["length": value?.utf16.count ?? NSNull()]) { a, _ in a })
+            }
+        case "scroll":
+            guard let view = Self.scroller(root, tab) else { return failed("nothing scrolls there") }
+            let top = -view.adjustedContentInset.top, end = max(top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
+            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: step["to"] as? String == "top" ? top : end), animated: false)
+            done(["ok": true, "y": Double((view.contentOffset.y - top).rounded())])
+        case "back":
+            guard let nav = root.native[tab]?.slot.content as? UINavigationController, nav.viewControllers.count > 1 else { return failed("no page open") }
             let depth = nav.viewControllers.count
             nav.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
             done(["ok": true, "depthBefore": depth])
@@ -1138,22 +1213,58 @@ final class ShellProbe {
         }
     }
 
-    /// Why the owner does not see the native Settings' list now, or nil: a step anywhere else would do what no finger can.
+    private static func word(_ tab: String) -> String { tab.prefix(1).uppercased() + tab.dropFirst() }
+
+    /// Why the owner does not see the native tab now, or nil: a step anywhere else would do what no finger can.
     @available(iOS 26.0, *)
-    static func settingsCheck(_ root: RootTabController, confirmOpen: Bool) -> String? {
-        if root.fellBack != nil { return "no native Settings: the tab root fell back" }
-        if root.mode(of: "settings") != .native { return "no native Settings: the tab is the page's" }
-        if root.selected != "settings" { return "Settings is not on screen: \(root.selected) is selected" }
-        if root.visit { return "Settings is covered: a sheet of the page is open" }
-        if confirmOpen { return "Settings is covered: the shell's question is open" }
+    static func nativeCheck(_ root: RootTabController, _ tab: String, confirmOpen: Bool) -> String? {
+        let name = word(tab)
+        if root.fellBack != nil { return "no native \(name): the tab root fell back" }
+        if root.mode(of: tab) != .native { return "no native \(name): the tab is the page's" }
+        if root.selected != tab { return "\(name) is not on screen: \(root.selected) is selected" }
+        if root.visit { return "\(name) is covered: a sheet of the page is open" }
+        if confirmOpen { return "\(name) is covered: the shell's question is open" }
         return nil
     }
 
-    /// The state report's `settings`.
-    private func settingsReport() -> Any {
-        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController,
-              let store = b.settings?.store else { return NSNull() }
-        return Self.settingsReport(root, store)
+    /// `<tab>.wait {path?, ms}`: polls every 50 ms until the native tab is in front with a screen that is drawn (its
+    /// content there, no page on its way in, the stack at rest) and, with `path`, these pages open; the reason when the
+    /// deadline came first.
+    @available(iOS 26.0, *)
+    private func waitDrawn(_ tab: String, _ path: [String]?, deadline: Date, started: Date, _ done: @escaping (String?, Int) -> Void) {
+        let why = notDrawn(tab, path), waited = Int(Date().timeIntervalSince(started) * 1000)
+        if why == nil || Date() >= deadline { return done(why, waited) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            MainActor.assumeIsolated { self.waitDrawn(tab, path, deadline: deadline, started: started, done) }
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func notDrawn(_ tab: String, _ path: [String]?) -> String? {
+        guard let b = bridge.binding, let root = b.tabRoot as? RootTabController, let host = b.tabs[tab] else { return "no tab root" }
+        if let why = Self.nativeCheck(root, tab, confirmOpen: b.screens.openConfirm != nil) { return why }
+        guard let nav = root.native[tab]?.slot.content as? UINavigationController, nav.viewIfLoaded?.window != nil else { return "its stack is not on screen" }
+        if nav.transitionCoordinator != nil { return "its stack is moving" }
+        var open: [String] = []
+        if let store = (host as? SettingsHost)?.store {
+            guard store.model != nil else { return "no model" }
+            open = store.path
+        } else if let store = (host as? ProgressHost)?.store {
+            guard store.model != nil else { return "no model" }
+            if !(store.describe()["opening"] is NSNull) { return "a page is on its way in" }
+            let pages = store.pages + [store.card].compactMap { $0 }
+            if pages.last.map({ $0.page == nil }) ?? false { return "its page has no answer yet" }
+            open = pages.map { ProgressStore.word($0.key) }
+        }
+        return path.map { $0 == open } ?? true ? nil : "open: \(open.isEmpty ? "the main screen" : open.joined(separator: " > "))"
+    }
+
+    /// The state report of a native tab: its mode, whether a visit is on, and what its own screen holds.
+    private func nativeReport(_ tab: String) -> Any {
+        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, let host = b.tabs[tab] else { return NSNull() }
+        if let store = (host as? SettingsHost)?.store { return Self.settingsReport(root, store) }
+        if let store = (host as? ProgressHost)?.store { return Self.progressReport(root, store) }
+        return NSNull()
     }
 
     @available(iOS 26.0, *)
@@ -1164,6 +1275,194 @@ final class ShellProbe {
             ["id": row.id, "kind": row.kind.name, "title": row.avatar == nil ? row.title : "(the name card)"]
         }
         return ["mode": root.mode(of: "settings").rawValue, "visit": root.visit, "path": store.path, "rows": rows, "rev": m?.rev ?? NSNull()]
+    }
+
+    /// Kinds, counts and names without what they carry of the owner (`told`): no word, no figure, no day.
+    @available(iOS 26.0, *)
+    static func progressReport(_ root: RootTabController, _ store: ProgressStore) -> [String: Any] {
+        let (key, blocks) = progressTop(store), kept = store.kept(on: key), controls = progressControls(store)
+        var ask: Any = NSNull()
+        switch kept.ask {
+        case .move: ask = "move"
+        case .remove: ask = "delete"
+        case nil: break
+        }
+        var month: Any = NSNull()
+        for case .month(let b) in blocks { month = kept.month(in: b) - (b.months.count - 1) }
+        return ["mode": root.mode(of: "progress").rawValue, "visit": root.visit && root.selected == "progress", "path": store.pages.map { ProgressStore.word($0.key) },
+                "card": store.card.map { ProgressStore.word($0.key) } ?? NSNull(), "blocks": blocks.map(\.kind),
+                "controls": told(controls.map(\.id)), "month": month, "ask": ask, "picks": kept.picks?.count ?? NSNull(), "rev": store.model?.rev ?? NSNull(),
+                "y": scroller(root, "progress").map { Double(($0.contentOffset.y + $0.adjustedContentInset.top).rounded()) } ?? NSNull()]
+    }
+
+    /// What scrolls on the screen on top of a native tab's stack: the largest scroll view in it.
+    @available(iOS 26.0, *)
+    private static func scroller(_ root: RootTabController, _ tab: String) -> UIScrollView? {
+        func all(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        guard let top = (root.native[tab]?.slot.content as? UINavigationController)?.topViewController?.viewIfLoaded else { return nil }
+        return all(top).max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+    }
+
+    // MARK: What can be pressed on Progress
+
+    /// Something on the screen on top that a finger presses, and what its control does with it.
+    enum ProgressControl {
+        /// A row, a button, a pill, a step, a day with a log: what it sends.
+        case tap(ProgressTap)
+        /// A goal's field: left with `value` in it.
+        case goal(ProgressRow.Goal)
+        /// A log's Move or Delete: opens its question, which `value` answers.
+        case ask(ProgressKept.Ask)
+        /// What only the glass knows: another month, a switch's side, a range, Compare's buttons.
+        case glass((inout ProgressKept) -> Void)
+        /// A day while two are picked to compare.
+        case pick(ProgressDay, ProgressMonths)
+    }
+
+    /// The screen on top: the card, else the last page pushed, else the main screen (nil).
+    static func progressTop(_ store: ProgressStore) -> (key: String?, blocks: [ProgressBlock]) {
+        guard let top = store.card ?? store.pages.last else { return (nil, store.model?.blocks ?? []) }
+        return (top.key, top.page?.blocks ?? [])
+    }
+
+    /// Every control of the screen on top, top to bottom, by what it sends: a tap's own id (a share's with `share:` before
+    /// it), a goal's, a move's or a deletion's act; one that only the glass knows by its block's id and its own.
+    static func progressControls(_ store: ProgressStore) -> [(id: String, control: ProgressControl)] {
+        var all: [(id: String, control: ProgressControl)] = []
+        func add(_ tap: ProgressTap?) {
+            switch tap {
+            case .page(let id), .open(let id, _), .act(let id, _): all.append((id, .tap(tap!)))
+            case .share(let what, let key): all.append(("share:\(what.rawValue):\(key)", .tap(tap!)))
+            case .tab(let id): all.append(("tab.\(id)", .tap(tap!)))
+            case nil: break
+            }
+        }
+        func glass(_ id: String, _ change: @escaping (inout ProgressKept) -> Void) { all.append((id, .glass(change))) }
+        let (key, blocks) = progressTop(store), kept = store.kept(on: key)
+        if key == nil { add(store.model?.pill?.tap) }
+        for block in blocks {
+            switch block {
+            case .month(let b):
+                let at = kept.month(in: b), m = b.months[at]
+                if at > 0 { glass(b.id + ".back") { $0.page(b, by: -1) } }
+                if at < b.months.count - 1 { glass(b.id + ".on") { $0.page(b, by: 1) } }
+                if kept.picking { glass(b.id + ".cancel") { $0.picks = nil } }
+                for (i, kinds) in m.days.enumerated() where !kinds.isEmpty {
+                    let day = m.day(i)
+                    if !kept.picking { add(.page("day:" + day.iso)) } else if kept.canPick(day, in: b) { all.append(("day:" + day.iso, .pick(day, b))) }
+                }
+                if !kept.picking {
+                    if b.compare != nil { glass(b.id + ".compare") { $0.picks = [] } }
+                    add(m.share)
+                }
+            case .rows(let b):
+                for row in b.rows {
+                    switch row {
+                    case .plain(let r): add(r.tap)
+                    case .lift(let r): add(r.tap)
+                    case .goal(let r): all.append((r.act, .goal(r)))
+                    }
+                }
+            case .bars(let b) where b.tabs.count > 1:
+                for tab in b.tabs { glass("\(b.id).\(tab.id)") { $0.tabs[b.id] = tab.id } }
+            case .curve(let b) where b.ranges.count > 1:
+                for range in b.ranges { glass("\(b.id).\(range.id)") { $0.ranges[b.id] = range.id } }
+            case .log(let b):
+                add(b.share)
+                add(b.edit)
+                if let m = b.move { all.append((m.act, .ask(.move(m)))) }
+                if let r = b.remove { all.append((r.act, .ask(.remove(r)))) }
+            case .stepper(let b):
+                add(b.down?.tap)
+                add(b.up?.tap)
+            case .empty(let b): add(b.button?.tap)
+            case .bars, .curve, .big, .tiles, .note: break
+            }
+        }
+        return all
+    }
+
+    /// What may be said of an id: all of it when it is the page's own word ("weeks.run", "goal.bench"), else its kind and
+    /// which one of that kind it is on this screen ("lift:#1", "delete:session:#2").
+    static func told(_ ids: [String]) -> [String] {
+        var seen: [String: [String]] = [:]
+        return ids.map { id in
+            guard let kind = kind(id) else { return id }
+            if seen[kind]?.contains(id) != true { seen[kind, default: []].append(id) }
+            return "\(kind):#\(seen[kind]!.firstIndex(of: id)! + 1)"
+        }
+    }
+
+    /// "lift" of "lift:Bench Press", "edit:run" of "edit:run:17…:2026-12-15"; nil for a word of the page's own.
+    private static func kind(_ id: String) -> String? {
+        let parts = id.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count > 1 else { return nil }
+        return ["edit", "move", "delete", "share"].contains(parts[0]) && parts.count > 2 ? parts[0] + ":" + parts[1] : parts[0]
+    }
+
+    /// `progress.press {id, value?}`: `id` as `progressControls` has it, or as the report tells it ("lift:#1"; "day:#last"
+    /// the last of its kind). `value`: which of two that send the same act (the week's), a goal's text, or the answer to a
+    /// log's open question ("yes", a day to move to, "no").
+    static func pressProgress(_ store: ProgressStore, _ id: String, _ value: String?) -> [String: Any] {
+        let all = progressControls(store), names = told(all.map(\.id)), page = progressTop(store).key
+        let last = id.hasSuffix(":#last") ? String(id.dropLast(4)) : nil
+        func sends(_ c: ProgressControl) -> Bool {
+            if let value, case .tap(.act(_, let own)) = c { return own == value }
+            return true
+        }
+        let hits = all.indices.filter { (all[$0].id == id || names[$0] == id || last.map(names[$0].hasPrefix) ?? false) && sends(all[$0].control) }
+        guard let i = last == nil ? hits.first : hits.last else {
+            return ["ok": false, "id": kind(id).map { $0 + ":" } ?? id, "error": "nothing on this screen sends it", "controls": names]
+        }
+        func failed(_ words: String) -> [String: Any] { ["ok": false, "id": names[i], "error": words] }
+        let actions = store.actions(on: page)
+        var kept = store.kept(on: page)
+        if let open = kept.ask {
+            // a second quick tap on the button that asked comes before its question is drawn
+            guard case .ask(let own) = all[i].control, own == open else { return failed("a log's question is open over it") }
+        }
+        var kind = "tap"
+        switch all[i].control {
+        case .tap(let tap): actions.press(tap)
+        case .goal(let row):
+            kind = "goal"
+            guard let value else { return failed("a goal's field wants a text") }
+            kept.typed[row.id] = value
+            store.keep(kept, on: page)
+            actions.goal(row.act, value)
+        case .ask(let ask):
+            guard let value else {
+                kind = "ask"
+                kept.ask = ask
+                store.keep(kept, on: page)
+                break
+            }
+            kind = "answer"
+            guard kept.ask != nil else { return failed("no question is open") }
+            kept.ask = nil
+            switch ask {
+            case .remove(let r) where value == "yes":
+                store.keep(kept, on: page)
+                actions.remove(r.act)
+            case .move(let m) where value != "no":
+                guard let day = ProgressDay(value), day <= m.max, day != m.day else { return failed("no day it can go to") }
+                store.keep(kept, on: page)
+                actions.move(m.act, day)
+            default:
+                guard value == "no" else { return failed("no answer to it") }
+                store.keep(kept, on: page)
+            }
+        case .glass(let change):
+            kind = "glass"
+            change(&kept)
+            store.keep(kept, on: page)
+        case .pick(let day, let block):
+            kind = "pick"
+            let pair = kept.pick(day, in: block)
+            store.keep(kept, on: page)
+            if let pair { actions.compare(pair.a, pair.b) }
+        }
+        return ["ok": true, "id": names[i], "kind": kind]
     }
 
     private static var accessibilityOn = false
@@ -1376,7 +1675,8 @@ final class ShellProbe {
             let input = Self.inputReport(field, spoken: Self.accessibilityOn)
             self.event("state", ["label": label, "page": page, "shell": self.bridge.describe(), "keyboard": self.keyboard,
                                  "firstResponder": responder, "webResponder": Self.contentView(wv)?.isFirstResponder ?? false,
-                                 "webScrollY": Double((wv?.scrollView.contentOffset.y ?? 0) + inset), "input": input, "settings": self.settingsReport(),
+                                 "webScrollY": Double((wv?.scrollView.contentOffset.y ?? 0) + inset), "input": input, "settings": self.nativeReport("settings"),
+                                 "progress": self.nativeReport("progress"),
                                  "replaced": self.replaced?.report ?? NSNull(), "procs": Self.procs(wv),
                                  "keyWindow": String(describing: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first.map { type(of: $0) })])
             done()
