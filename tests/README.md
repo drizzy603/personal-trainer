@@ -596,8 +596,8 @@ a check that it is the list alone) and `set-classic` (the classic root: no nativ
 Settings, the probe's steps errors, About saying why).
 `shellscen/e_progress.py` (build 66's native Progress, with four workouts and two runs
 of its own; the tab root but the last): `prg-wckill` (the WebContent killed with a
-lift's page open and again under a log's editor: the page stays on the glass, no state
-after either kill shows the web's Progress, the next taps work, an editor opened from
+lift's page open and again under a log's editor: the page stays on the glass, no frame
+between either kill and the next document's take-over shows the web's Progress, the next taps work, an editor opened from
 a day's card closes back onto the card), `prg-policy` (the policy file's `screens.progress` "off" with a page open: the web's Progress at once,
 Settings, the bar and the Coach untouched, "on" from the next document), `prg-both`
 (both native tabs taken away at once, by the policy file and by the bar's own switch,
@@ -605,9 +605,12 @@ with Progress and with Settings in front: `watchTabs` writes down the root at ev
 frame and the page its own frames, and the web view may have its plain ground only once
 the page has drawn the tab), `prg-tabs` (a page left open and scrolled is there after
 Settings, Log, the Coach, the chat and its Back), `prg-twice` (a day, Delete and its
-yes, each pressed twice: one card, one question, one log gone, and Undo), `prg-data` (a
-log deleted, one moved, the programme's week, a goal: what is stored after each Undo is
-what was stored before; the card follows the moved log and leaves a day with nothing on
+yes, each pressed twice: one card, a question and nothing gone, the second yes taken to the app
+and refused by it, one log gone, and Undo), `prg-data` (a
+run and a workout deleted, each moved, the programme's week, a goal: after each Undo every
+stored key is as it was but those the app moves by itself, the working weight the
+workout had set and the record among them; the probe log holds a sum of each, never the
+value; the card follows the moved log and leaves a day with nothing on
 it), `prg-marker` (`presenting progress@...` left behind),
 `prg-breaker` (three `progress.*` questions with no answer: native Progress alone goes
 off) and `prg-classic` (the classic root: no native Progress, the steps errors, About
@@ -645,10 +648,15 @@ After its routes `../test-native.sh` runs `tools/progress-routes.py` (build 66):
 Progress with nothing logged, with logs, and each page behind it by its own dev route
 (`progress/week`, `progress/lift:Bench Press`), in each room. A shot is taken when the
 app says that screen is drawn (ShellProbe's `progress.wait`), never after a set time, and
-a route that ends somewhere else, or on an empty page, fails the run, as do a page of
+a route that ends somewhere else, or whose shot is blank between the title and the tab
+bar, fails the run (what is drawn there, and a day's card over the dimmed month, is for
+whoever looks at the shots), as do a tab that is the page's though the binary offers the
+native one, a page of
 the web's `_PRG_PAGES` that is not on the tool's list and a kind of block the binary
 draws that no shot shows. The logs are the tool's own and what the phone held is put
-back. `--self-test` holds its judging with no simulator.
+back: a run that was cut off leaves them in `progress-routes-kept.json` beside the shots,
+and the next one on that phone puts them back first. `--self-test` holds its judging with
+no simulator.
 
 ## The live native chat in test-native.sh
 

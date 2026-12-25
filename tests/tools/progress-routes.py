@@ -8,17 +8,22 @@ logs, and each page behind it, one launch on its dev route each, shot once the a
 The app is the one the phone holds. A route is `-devNav progress` or `-devNav progress/<page>`, which the page hands to the
 native tab as a place to go to. The shot waits for ShellProbe's `progress.wait {path}` (the screen's content there, its
 pages open, its stack at rest), not for a set time: a route that never gets there fails the run, and its shot is of
-whatever stood there instead. A launch passes with the pages it asked for open and something drawn in them; the run also
+whatever stood there instead. A launch passes with the pages it asked for open and something drawn in them: blocks in the
+store, and in the shot, between the title and the tab bar, more than INK of the pixels ink (a day's card lies
+over the main screen, dimmed: whether the card itself is blank only a look at its shot says). The run also
 wants every kind of block this binary draws (the flag's `progress.kinds`) on one screen at least, and every page the
 bundled page has (`_PRG_PAGES`) on the list below, so a new one is not left out in silence.
 
-Your week is there on Sundays alone: on another day it is said and not shot. Where the Progress tab is the page's own (iOS
-below 26, a binary before 66, the screen switched off) there is nothing to shoot here: said, exit 0, and test-native.sh's
-own progress routes show the page's screens.
+Your week is there on Sundays alone: on another day it is said and not shot. Where the binary does not offer the native
+Progress (iOS below 26, a binary before 66, the screen switched off: the flag names no `progress.kinds`) there is nothing to
+shoot here: said, exit 0, and test-native.sh's own progress routes show the page's screens. Where it offers it and the tab
+is the page's all the same (its model failed, the present was refused, the root fell back), or the app gave no answer, the
+run fails.
 
 The logs on the phone are the run's own while it lasts (three weeks of lifts, two runs, an old activity, weigh-ins, goals)
 and are put back at the end, read back in a launch of their own; what the first launch kept is also in --out's
-progress-routes-kept.json until then, so a run cut off half way loses nothing. The caller holds the simulators' lock
+progress-routes-kept.json until then (readable by this user alone), so a run cut off half way loses nothing: the next one on
+the same phone puts it back first. A kept file of another phone, or one that cannot be read, stops the run. The caller holds the simulators' lock
 (test-native.sh does). Exit 0 when every check passes, 1 when one fails.
 """
 import argparse
@@ -27,6 +32,7 @@ import importlib.util
 import json
 import os
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -39,6 +45,7 @@ def _load(name):
 
 
 glass = _load('tab-glass')           # its probe (one launch, a shot at every mark), its steps and native-store.py's Sim
+chat = _load('native-chat')          # a shot's pixels, through macOS's own sips
 pst = _load('probe-selftest')        # how a run keeps what the phone holds and puts it back
 state, js, wait, mark = glass.state, glass.js, glass.wait, glass.mark
 
@@ -83,6 +90,61 @@ def routes(today):
     pages = ['day', 'lift', 'records', 'lifts', 'week', 'pace', 'weight', 'goals', 'milestones', 'activities', 'totals', 'recap']
     out = [('progress-empty', 'progress', []), ('progress-native', 'progress', [])]
     return out + [('progress-page-' + p, 'progress/' + named.get(p, p), [p]) for p in pages if p != 'recap' or today.weekday() == 6]
+
+
+INK = 0.003          # a page's shot: more of it than this is ink (a blank one 0, the emptiest page 0.008)
+
+
+def share(w, h, rgb, step=6):
+    """How much of a shot, between the title and the tab bar, is ink (0 to 1): far from its commonest colour, as words, lines
+    and marks are and an empty card is not."""
+    seen = [rgb(x, y) for y in range(round(h * 0.132), round(h * 0.891), step) for x in range(0, w, step)]
+    ground = max(set(seen), key=seen.count)
+    return sum(1 for p in seen if max(abs(a - b) for a, b in zip(p, ground)) > 40) / len(seen)
+
+
+def blank(path):
+    """What is wrong with a shot, '' when something is drawn on it."""
+    px = chat.bmp_px(chat.nsh.png_bmp(path)) if os.path.isfile(path) else None
+    if not px:
+        return 'no shot' if not os.path.isfile(path) else 'the shot could not be read'
+    n = share(*px)
+    return '' if n > INK else 'a blank page: %.1f%% of it is ink' % (100 * n)
+
+
+def shoots(ask, at):
+    """Whether there is a native Progress to shoot: (True, ''), (False, '') where the binary offers none, or (False, why)
+    where it offers one that is not there, or nothing was read."""
+    if not isinstance(ask, dict) or 'kinds' not in ask or not isinstance(at, dict):
+        return False, 'the app gave no answer: whose the Progress tab is was not read'
+    mode = (at.get('progress') or {}).get('mode')
+    if mode == 'native':
+        return True, ''
+    return False, 'the binary offers the native Progress, and the tab is %s' % ('the page\'s' if mode else 'on no tab root') if ask['kinds'] else ''
+
+
+def kept_before(path, phone):
+    """The values a run cut off half way left in `path`: (values or None, '' or why the run must stop)."""
+    if not os.path.exists(path):
+        return None, ''
+    try:
+        with open(path) as f:
+            o = json.load(f)
+        if o['phone'] != phone:
+            return None, '%s holds what phone %s held before a run that was cut off: run it there, or put the file away' % (path, o['phone'])
+        if not o['kept'] or not isinstance(o['kept'], dict):
+            raise ValueError('no values')
+        return o['kept'], ''
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return None, '%s, of a run that was cut off, cannot be read (%s): look at it, or put it away' % (path, type(e).__name__)
+
+
+def keep_file(path, phone, kept):
+    """Written whole or not at all, for this user alone."""
+    fd = os.open(path + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        json.dump({'phone': phone, 'kept': kept}, f)
+    os.replace(path + '.new', path)
 
 
 def judge(name, path, ev):
@@ -132,6 +194,33 @@ def self_test():
         print('%s  %s%s' % ('ok  ' if got == want else 'FAIL', what, '' if got == want else ' -- %r' % got))
         if got != want:
             bad.append(what)
+    def case(what, ok, detail=''):
+        nonlocal n
+        n += 1
+        print('%s  %s%s' % ('ok  ' if ok else 'FAIL', what, '' if ok else ' -- %r' % (detail,)))
+        if not ok:
+            bad.append(what)
+    offers, none = {'pages': ['week'], 'kinds': ['month']}, {'pages': ['week'], 'kinds': None}
+    case('the native tab is shot', shoots(offers, {'progress': {'mode': 'native'}}) == (True, ''))
+    case('a binary that offers none is no fault, on the tab root or the classic one', [shoots(none, x) for x in ({'progress': {'mode': 'web'}}, {'progress': None})] == [(False, '')] * 2)
+    for what, a, at in (('offered, and the tab is the page\'s', offers, {'progress': {'mode': 'web'}}), ('offered, and no tab root', offers, {'progress': None}),
+                        ('no state', offers, None), ('no answer of the page', {}, {'progress': {'mode': 'web'}}), ('neither', {}, None)):
+        case('a run fails where: ' + what, shoots(a, at)[0] is False and bool(shoots(a, at)[1]), shoots(a, at))
+    paper, white, ink = (247, 245, 239), (255, 255, 255), (20, 20, 20)
+    for what, rgb, want in (('a page with a line of words', lambda x, y: ink if 400 < y < 440 and x < 900 and (x // 9) % 2 else paper, False),
+                            ('a title and a tab bar alone', lambda x, y: ink if y < 330 or y > 2370 else paper, True),
+                            ('an empty card', lambda x, y: white if 400 < y < 700 and 50 < x < 1150 else paper, True)):
+        case('%s: %s' % (what, 'blank' if want else 'drawn'), (share(1206, 2622, rgb) <= INK) == want, share(1206, 2622, rgb))
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, 'kept.json')
+        case('no kept file: nothing to put back', kept_before(p, 'A') == (None, ''))
+        keep_file(p, 'A', {'a': 'b'})
+        case('a kept file of this phone is put back first; one of another phone stops the run', kept_before(p, 'A') == ({'a': 'b'}, '') and kept_before(p, 'B')[0] is None and bool(kept_before(p, 'B')[1])
+             and os.stat(p).st_mode & 0o777 == 0o600, (kept_before(p, 'A'), kept_before(p, 'B')))
+        for text in ('{"phone": "A", "ke', '[]', '{"phone": "A", "kept": {}}'):
+            with open(p, 'w') as f:
+                f.write(text)
+            case('a kept file that cannot be read stops the run: %s' % text, kept_before(p, 'A')[0] is None and bool(kept_before(p, 'A')[1]), kept_before(p, 'A'))
     sunday, thursday = [len(routes(datetime.date(2026, 12, d))) for d in (27, 24)]
     n += 1
     if (sunday, thursday) != (14, 13):
@@ -160,19 +249,36 @@ def main():
         print('  %s  %s%s' % ('FAIL' if why else 'ok  ', what, ': ' + why if why else ''), flush=True)
         if why:
             bad.append(what)
+
+    def put_back(kept):
+        """The values put back, and read in a launch of their own: what differs then."""
+        glass.probe(sim, 'put', [[wait(800), js('put', pst.RESTORE_JS, snap=kept, keyKind=KEY, probeKey=pst.PROBE_KEY), wait(2500)]], [], None)
+        ev = glass.probe(sim, 'same', [[wait(800), js('same', pst.SAME_JS, snap=kept, probeKey=pst.PROBE_KEY)]], [], None)
+        now = (ev.first('js', label='same') or {}).get('result') or {}
+        other = now.get('diff') if isinstance(now.get('diff'), list) else ['not read']
+        said('what the phone held is back (%s values)' % now.get('compared'), ', '.join(other) + ' (kept in %s)' % kept_at if other else '')
+        if not other:
+            os.remove(kept_at)
+    kept_at = os.path.join(out, 'progress-routes-kept.json')
+    before, why = kept_before(kept_at, opts.phone)
+    if before:
+        print('  a run before this one was cut off: what the phone held then goes back first')
+        put_back(before)
+        why = 'it is not all back' if bad else ''
+    if why:
+        print('  FAIL  ' + why)
+        sys.exit(1)
     ev = glass.probe(sim, 'keep', [[wait(1000), js('kept', KEEP_JS), js('ask', ASK_JS), {'op': 'progress.wait', 'path': [], 'ms': 8000}, state('at')]],
                      ['-devNav', 'progress'], None)
     kept, ask = (ev.first('js', label='kept') or {}).get('result'), (ev.first('js', label='ask') or {}).get('result') or {}
-    mode = ((ev.state('at') or {}).get('progress') or {}).get('mode')
-    if mode != 'native':
-        print('  the Progress tab is the page\'s here (%s): no native screens to shoot' % (mode or 'no tab root'))
-        sys.exit(1 if ev.timedOut else 0)
+    here, why = shoots(ask, ev.state('at'))
+    if why or not here:
+        print('  FAIL  ' + why if why else '  this binary offers no native Progress here: no native screens to shoot')
+        sys.exit(1 if why or ev.timedOut else 0)
     if not isinstance(kept, dict) or not kept:
         print('  FAIL  what the phone holds could not be read: nothing was changed')
         sys.exit(1)
-    kept_at = os.path.join(out, 'progress-routes-kept.json')
-    with open(kept_at, 'w') as f:
-        json.dump(kept, f)
+    keep_file(kept_at, opts.phone, kept)
     todo = routes(datetime.date.today())
     here = {p[0] for _n, _r, p in todo if p} | {'recap'}
     said('every page the web has is on the list', ', '.join(sorted(set(ask.get('pages') or ['none read']) ^ here)))
@@ -193,16 +299,10 @@ def main():
                                  ['-devNav', route, *theme], lambda _l: shot)
                 why = judge(name, path, ev)
                 kinds |= set(((ev.state('at') or {}).get('progress') or {}).get('blocks') or [])
-                said(os.path.basename(shot), why or ('' if os.path.exists(shot) else 'no shot'))
+                said(os.path.basename(shot), why or blank(shot))
         said('every kind of block this binary draws is on one of them', ', '.join(sorted(set(ask.get('kinds') or ['none read']) - kinds)))
     finally:
-        glass.probe(sim, 'put', [[wait(800), js('put', pst.RESTORE_JS, snap=kept, keyKind=KEY, probeKey=pst.PROBE_KEY), wait(2500)]], [], None)
-        ev = glass.probe(sim, 'same', [[wait(800), js('same', pst.SAME_JS, snap=kept, probeKey=pst.PROBE_KEY)]], [], None)
-        now = (ev.first('js', label='same') or {}).get('result') or {}
-        other = now.get('diff') if isinstance(now.get('diff'), list) else ['not read']
-        said('what the phone held is back (%s values)' % now.get('compared'), ', '.join(other) + ' (kept in %s)' % kept_at if other else '')
-        if not other:
-            os.remove(kept_at)
+        put_back(kept)
     print('  %s' % ('FAIL: %d of the native Progress checks' % len(bad) if bad else 'the native Progress: every screen drawn; look at the shots'))
     sys.exit(1 if bad else 0)
 
