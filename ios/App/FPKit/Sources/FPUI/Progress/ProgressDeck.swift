@@ -137,6 +137,7 @@ struct ProgressLayer: View {
                         .accessibilityHidden(true)
                         .transition(.opacity.animation(.easeInOut(duration: 0.25)))
                     ProgressDayCard(store: store, card: card, most: (g.size.height * 0.88).rounded(.down))
+                        .id(store.cards)
                         .padding([.horizontal, .bottom], ProgressDayCard.margin)
                         .accessibilityHidden(card.kept.ask != nil)
                         .transition(still ? .opacity : .move(edge: .bottom))
@@ -199,7 +200,7 @@ struct ProgressDayCard: View {
         .offset(y: pull)
         .onChange(of: card.key) { least = room }
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
+        // no modal trait of its own (the layer is modal): with it VoiceOver would not get at the question over the card
         .accessibilityAction(.escape) { store.closeCard() }
     }
 

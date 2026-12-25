@@ -120,12 +120,18 @@ final class ProgressStackTests: XCTestCase {
         settle(30)
         XCTAssertEqual(store.card?.key, "day:2026-12-12")
         XCTAssertEqual(try XCTUnwrap(card).minY, tall.minY, accuracy: 1)
-        store.closeCard()
-        wait("out of the way") { self.deck.layer.view.isHidden }
-        store.press(.page("day:2026-12-10"), on: nil)
-        owed.removeFirst()(day(10, 4))
-        settle(30)
-        XCTAssertEqual(try XCTUnwrap(card).height, small.height, accuracy: 1, "a card that comes up anew is its own height")
+        // once it has gone, and while it is still on its way down
+        for gone in [true, false] {
+            store.closeCard()
+            if gone { wait("out of the way") { self.deck.layer.view.isHidden } } else { settle(5) }
+            store.press(.page("day:2026-12-10"), on: nil)
+            owed.removeFirst()(day(10, 4))
+            settle(30)
+            XCTAssertEqual(try XCTUnwrap(card).height, small.height, accuracy: 1, "a card that comes up anew is its own height (gone: \(gone))")
+            store.press(.page("day:2026-12-11"), on: "day:2026-12-10")
+            owed.removeFirst()(day(11, 80))
+            settle(30)
+        }
     }
 
     /// Sent to a block, the screen comes to rest with it 12 points under the bar.
