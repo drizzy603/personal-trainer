@@ -979,7 +979,9 @@ def scen_pressHub(c):
     s = 'pressHub'
     # Disconnect asks first: the page forwards its confirm, which fills the screen from the shell's window over the bar and
     # the hub (delta 17.4, 17.13): neither a tap on the bar nor a press on the hub gets through it; Cancel keeps the key
-    ev = c.launch(s, 'pressHub', [[wait(1500), state('hub'), step('press', label='No Such Control', where='hub'),
+    # (the first press by a name wakes accessibility in the page's process, which then answers nothing for up to 2.7 s:
+    # waited out before the press that asks it something)
+    ev = c.launch(s, 'pressHub', [[wait(1500), state('hub'), step('press', label='No Such Control', where='hub'), wait(3500),
                                    step('press', label='Disconnect', where='hub'), step('waitCoach', label='confirm', until='confirm', ms=5000),
                                    wait(500), state('confirm'), step('tapTab', tab='log'), step('press', label='Open Chat', where='hub'),
                                    wait(300), state('under the confirm'), step('press', label='Cancel', where='overlay'), wait(1200),
