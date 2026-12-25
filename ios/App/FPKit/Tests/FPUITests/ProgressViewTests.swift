@@ -196,6 +196,53 @@ final class ProgressViewTests: XCTestCase {
         XCTAssertEqual(r.told().count, 1)
     }
 
+    /// A day shows the colour of every kind that was logged on it, three as well.
+    func testADayShowsEveryKindInIt() throws {
+        // how much of the day lies before each line
+        let before = ProgressSlice.lines(3).map { $0 < 1 ? $0 * $0 / 2 : 1 - (2 - $0) * (2 - $0) / 2 }
+        XCTAssertEqual(before.count, 2)
+        for (i, share) in before.enumerated() { XCTAssertEqual(share, CGFloat(i + 1) / 3, accuracy: 1e-9) }
+        for lime in [false, true] {
+            let t = try Self.theme(lime)
+            func day(_ kinds: ProgressKinds) -> UIImage {
+                CoachRenderTests.render(ProgressDayLook(day: 25, kinds: kinds, ahead: false, today: false, picked: false).environment(\.roomTheme, t),
+                                        size: nil, phone: lime ? .dark : .light, width: 43)
+            }
+            // beside the first line, on the diagonal, past the last line; no day's number stands there
+            let at = [CGPoint(x: 5, y: 29), CGPoint(x: 36.5, y: 7), CGPoint(x: 38, y: 33)]
+            let each: [ProgressKinds] = [.workout, .run, .activity], all = day([.workout, .run, .activity])
+            for (i, p) in at.enumerated() {
+                let shown = CoachHomeStoreTests.pixel(all, p)
+                for (k, kind) in each.enumerated() {
+                    XCTAssertEqual(shown == CoachHomeStoreTests.pixel(day(kind), p), k == i, "lime \(lime), place \(i): \(shown) against kind \(k)")
+                }
+            }
+            let two = day([.workout, .activity])
+            XCTAssertTrue(CoachHomeStoreTests.pixel(two, at[0]) == CoachHomeStoreTests.pixel(all, at[0]))
+            XCTAssertTrue(CoachHomeStoreTests.pixel(two, at[2]) == CoachHomeStoreTests.pixel(all, at[2]))
+        }
+    }
+
+    /// The ring of a day picked to compare lies over the day: the number in its corner stands inside it at every width a
+    /// phone gives a day, and is still a number.
+    func testADaysNumberIsNeverUnderItsRing() throws {
+        for lime in [false, true] {
+            for size in [TextSize.large, .xxLarge] {
+                let t = try Self.theme(lime, size), high = t.px(46)
+                for width in stride(from: CGFloat(31), through: 50, by: 1) {
+                    for kinds in [2, 3] {
+                        for (today, picked) in [(false, false), (true, false), (false, true), (true, true)] {
+                            let ring = ProgressDayLook.ring(today: today, picked: picked)
+                            let at = ProgressDayLook.corner(width, high, kinds: kinds, ring: ring, t)
+                            XCTAssertGreaterThanOrEqual(at.lead, ring, "\(kinds) kinds, \(width) wide, lime \(lime)")
+                            XCTAssertGreaterThanOrEqual(at.size, 9.5, "\(kinds) kinds, \(width) wide, lime \(lime)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func testPagingTheMonths() throws {
         let r = try rig("main")
         r.press("Previous month")
