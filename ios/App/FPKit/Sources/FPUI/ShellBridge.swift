@@ -98,6 +98,8 @@ public final class ShellBridge: NSObject {
         public var fetchPolicy: (_ done: @escaping () -> Void) -> Void = { done in done() }
         /// The page's bootDone, for the store breaker (FPHost StoreAttach).
         public var bootDone: (_ page: String, _ webView: WKWebView?) -> Void = { _, _ in }
+        /// The room of a TabsModel the tab root has drawn (FPHost StoreAttach keeps it for a later start's first frame).
+        public var roomShown: (_ room: String) -> Void = { _ in }
         /// The native stream transport (build 63, typing replies): the default sends nothing, so the flag offers no
         /// `features` and every coachFetch is refused `off` (fail closed); the App installs `URLStreamTransport`.
         public var coachTransport: CoachTransport = NoTransport()
@@ -1353,7 +1355,10 @@ public final class ShellBridge: NSObject {
                 if let r = decoded.rejected.first {
                     Self.log.info("shell: tabs model rev \(push.rev): \(decoded.rejected.count) part(s) left out or replaced, first \(r, privacy: .public)")
                 }
-                if #available(iOS 26.0, *), let root = liveRoot(b) { root.apply(decoded) }
+                if #available(iOS 26.0, *), let root = liveRoot(b) {
+                    root.apply(decoded)
+                    environment.roomShown(decoded.room.id)
+                }
             }
             return fx
         }

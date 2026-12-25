@@ -100,6 +100,14 @@ final class NativeSlotController: UIViewController {
     override var childForStatusBarHidden: UIViewController? { showsContent ? nil : webChild }
 }
 
+/// Takes the touches that a rest keeps from what is under it (RootTabController's `beginRest`), and draws nothing.
+final class RestView: UIView {
+    /// Whether it takes a touch that begins at this point of its own.
+    var takes: (CGPoint) -> Bool = { _ in false }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { takes(point) }
+}
+
 /// The Coach tab's navigation controller (contract 6.3): its system bar hidden (the chat and the hub draw their own
 /// headers), never presenting, never modal, so the tab bar stays reachable over every screen it shows (D9). ScreenHost
 /// becomes its navigation delegate and its interactive pop's delegate while the stack is attached (H5) and gives them

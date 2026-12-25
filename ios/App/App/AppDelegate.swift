@@ -365,6 +365,7 @@ class SuperoViewController: CAPBridgeViewController {
             shell.environment.policyState = { FPPolicy.shared.state }
             shell.environment.fetchPolicy = { done in FPPolicy.shared.fetchIfDue(force: true, done: done) }
             shell.environment.bootDone = { page, from in StoreAttach.shared.bootDone(page: page, webView: from) }
+            shell.environment.roomShown = { StoreAttach.shared.roomShown($0) }
             // typing replies (build 63): the native stream transport, one for the process; with it installed the flag
             // offers `features: ['stream']` (policy and verdicts permitting)
             shell.environment.coachTransport = URLStreamTransport.shared
@@ -551,8 +552,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let web = SuperoViewController()
         web.shellLaunch = ShellLaunch(tabRootAllowed: true, first: first, barGuess: guess)
         web.loadViewIfNeeded()
-        // 6. The first frame's room (contract 6.1): the Debug -devTheme, else the owner's room as the store holds it,
-        //    else Heavyweight.
+        // 6. The first frame's room (contract 6.1): the Debug -devTheme, else the owner's room as the store holds it or,
+        //    where it cannot say, as it was last drawn, else Heavyweight.
         var devRoom: String?
         #if DEBUG
         devRoom = Self.devTheme()
