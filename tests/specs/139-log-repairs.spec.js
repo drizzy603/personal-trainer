@@ -522,7 +522,7 @@ serial('9: an activity day names the tab its button opens', () => using({ seed: 
 
 // ── 10. A deleted activity ───────────────────────────────────────────────────
 const AI_CARD = { message: 'From Haiku.', actions: [{ label: 'Got it', primary: true }] };
-const cards = (app) => app.page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('kt_coach_card_') === 0).length);
+const cards = (app) => app.page.evaluate(() => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k) => k.indexOf('kt_coach_card_') === 0).length);
 serial('10: a deleted activity takes its strip along (another one\u2019s stays)', () => using({ seed: plan('Rest', { seed: { kt_log_tabs: '["Cycling"]', kt_sports: J([{ id: 1700000000001, date: day(-1), type: 'Yoga', duration: 20, data: {}, notes: '' }]) } }) }, async (app, p) => {
   await app.sub('Bike'); await p.fill('#spDuration', '45'); await app.btn('Log Cycling');
   eq(await app.has('.kt-sport-confirm'), true, 'the strip');

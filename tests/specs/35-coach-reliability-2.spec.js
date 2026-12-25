@@ -158,7 +158,7 @@ run('cold boot fetches the coach card instead of freezing the fallback', async (
       window.fetchCoachCard = async () => { fetched++; return { message: 'From Haiku.', actions: [{ label: 'Got it', primary: true }] }; };
       coachCard = null; coachCardLoading = false; coachCardDismissed = false;
       // Drop any cached card for today so the lifecycle must fetch.
-      Object.keys(localStorage).filter(k => k.indexOf('kt_coach_card_') === 0).forEach(k => localStorage.removeItem(k));
+      Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(k => k.indexOf('kt_coach_card_') === 0).forEach(k => localStorage.removeItem(k));
       switchTab('log');
       const globalUntouchedByPaint = coachCard === null || coachCardLoading === true || (coachCard && coachCard.message === 'From Haiku.');
       await new Promise(r => setTimeout(r, 300));

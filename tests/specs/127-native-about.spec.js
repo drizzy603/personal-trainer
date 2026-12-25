@@ -498,7 +498,7 @@ serial('the tab bar\'s switch under the tab root: one setSwitch {screen:\'tabs\'
   try {
     await ready(app);
     await ev(app, () => __again());
-    const keys0 = await ev(app, () => Object.keys(localStorage).filter((k) => /^kt_/.test(k)).sort());
+    const keys0 = await ev(app, () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k) => /^kt_/.test(k)).sort());
     await app.page.click('#fp-tabs-row');
     await ev(app, () => __until(() => document.getElementById('fpTabsOverlay') && !_fpChat.busy));
     const before = await ev(app, () => ({ sub: __txt('#fpTabsBody #fp-policy-check .settings-row-sub'), head: __txt('#fpTabsHead'), mode: _fp.tabs.mode }));
@@ -517,7 +517,7 @@ serial('the tab bar\'s switch under the tab root: one setSwitch {screen:\'tabs\'
     await ev(app, () => __until(() => __fpShell.of('setSwitch').length === 2 && /Back from the next launch/.test(__txt('#fp-tabs-sub') || '')));
     const on = await ev(app, () => ({ calls: __fpShell.of('setSwitch'), rows: __rows(), toast: __toast(),
       sw: [__txt('#fp-tabs-switch'), document.getElementById('fp-tabs-switch').getAttribute('aria-checked')] }));
-    const keys1 = await ev(app, () => Object.keys(localStorage).filter((k) => /^kt_/.test(k)).sort());
+    const keys1 = await ev(app, () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k) => /^kt_/.test(k)).sort());
     assert(before.mode && before.head === 'On · the iPhone’s own tab bar' && before.sub === 'Not checked yet', 'the sheet before: ' + J(before));
     assert(during === 'Checking…' && checked.sub === 'Checked just now' && J(checked.calls) === '[{"refresh":true}]',
       'Check the switches now: Checking..., then when it checked: ' + J([during, checked]));

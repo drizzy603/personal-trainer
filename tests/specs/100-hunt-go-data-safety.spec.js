@@ -57,7 +57,7 @@ run('a damaged backup: broken entries are left out and named; one the app cannot
   const app = await boot({ native: true });
   try {
     const out = await app.page.evaluate(async () => {
-      const all = () => { const o = {}; Object.keys(localStorage).sort().forEach((k) => { if (!/^(kt_err_log|kt_wch_log|kt_last_open|fp_)/.test(k)) o[k] = localStorage.getItem(k); }); return o; };
+      const all = () => { const o = {}; Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).sort().forEach((k) => { if (!/^(kt_err_log|kt_wch_log|kt_last_open|fp_)/.test(k)) o[k] = localStorage.getItem(k); }); return o; };
       const diff = (a, b) => Object.keys(Object.assign({}, a, b)).filter((k) => a[k] !== b[k]);
       const copy = (x) => JSON.parse(JSON.stringify(x)), toast = () => (document.getElementById('toast') || {}).textContent, r = {};
       const good = buildBackupJSON(), room = currentTheme;

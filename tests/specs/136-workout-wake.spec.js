@@ -115,7 +115,7 @@ kase('W1: a workout started on Log, the tab the app opens on, holds one lock; it
   await touch(app); await app.page.keyboard.press('Shift');
   const s = await holds(app, 1, 'a set, paints, a tick, a touch and a key later');
   assert(s.req === 1, 'asked once: ' + J(s));
-  const w6 = await ev(app, () => ({ keys: Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => /wake|awake/i.test(k)),
+  const w6 = await ev(app, () => ({ keys: Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).concat(Object.keys(sessionStorage)).filter((k) => /wake|awake/i.test(k)),
     calls: window.__fpShell ? __fpShell.calls.filter((c) => /wake|idle/i.test(JSON.stringify(c))).length : 0 }));
   assert(w6.keys.length === 0 && w6.calls === 0, 'W6: nothing stored, nothing sent to the shell: ' + J(w6));
 });
