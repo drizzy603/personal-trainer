@@ -529,7 +529,11 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         guard let tab = native[id], on != tab.card else { return }
         native[id]?.card = on
         guard rules.nativeUp == id else { return }
+        // the card draws here, under its tab's own marker, before the bar's section begins and with none left open by a bar
+        // still fading in: a death in it would be the bar's
+        showEnd?.fire()
         applyShown()
+        view.layoutIfNeeded()
         let barBefore = barRev
         changeBar(animated: true)
         reportBar(since: barBefore)
@@ -950,6 +954,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// infinite duration to it. A section must never stay open past its window (any later crash would be blamed on the
     /// bar), so it ends at the transaction's completion or after this, whichever comes first.
     static let showSection: TimeInterval = 0.5
+    /// The end of the last show's section, while something still waits to say it.
+    private weak var showEnd: SectionEnd?
 
     /// A hide or show of the bar inside the `tabs` section, a show until its animation is done (contract 10.2).
     private func changeBar(animated: Bool) {
@@ -961,6 +967,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         hooks.section(true)
         if animate {
             let end = SectionEnd(hooks)
+            showEnd = end
             CATransaction.begin()
             CATransaction.setCompletionBlock { MainActor.assumeIsolated { end.fire() } }
             setBar(hidden: false, animated: true)

@@ -47,10 +47,15 @@ struct ProgressSteady: View {
     let ink: ColorToken
     var em: CGFloat = -0.008
     @Environment(\.roomTheme) private var t
+    @State private var once = ProgressOnce<Of, String?>()
+
+    private struct Of: Equatable { let all: [String], size: CGFloat, theme: RoomTheme }
 
     var body: some View {
-        let font = t.uiFont(.body, size, 400)
-        let longest = all.max { ProgressWords.width($0, font) < ProgressWords.width($1, font) } ?? text
+        let longest = once(Of(all: all, size: size, theme: t)) {
+            let font = t.uiFont(.body, size, 400)
+            return all.map { ($0, ProgressWords.width($0, font)) }.max { $0.1 < $1.1 }?.0
+        } ?? text
         ZStack(alignment: .topLeading) {
             Text(verbatim: longest.isEmpty ? " " : longest).settingsText(size, line: line, weight: 400, em: em, t).hidden().accessibilityHidden(true)
             Text(verbatim: text.isEmpty ? " " : text).settingsText(size, line: line, weight: 400, em: em, t).foregroundStyle(t.color(ink))
@@ -71,6 +76,13 @@ struct ProgressCurveView: View {
     /// The point VoiceOver has gone to.
     @State private var read: Int?
     @Environment(\.roomTheme) private var t
+    @State private var shown = ProgressOnce<Shown, (points: [ProgressCurve.Point], words: [String])>()
+    @State private var widest = ProgressOnce<Shown, [CGFloat]>()
+    @State private var plotted = ProgressOnce<Laid, ProgressPlot>()
+
+    /// What the points, their words and the number's room come from, and where on the glass the plot stands.
+    private struct Shown: Equatable { let block: ProgressCurve, range: String?, theme: RoomTheme? }
+    private struct Laid: Equatable { let of: Shown, width: CGFloat, height: CGFloat }
 
     init(block: ProgressCurve, kept: Binding<ProgressKept>, height: CGFloat = 220, held: Int? = nil) {
         self.block = block
@@ -80,15 +92,17 @@ struct ProgressCurveView: View {
     }
 
     private var range: ProgressCurve.Range? { let id = kept.range(of: block); return block.ranges.first { $0.id == id } }
-    /// The range's points, as the plot has them.
-    private var points: [ProgressCurve.Point] { range.map { r in block.pts.filter { $0.day >= r.from } } ?? block.pts }
-
     var body: some View {
-        let points = self.points, on = held.flatMap { points.indices.contains($0) ? points[$0] : nil }
+        // the range's points, as the plot has them, and every word a finger can bring up
+        let (points, words) = shown(Shown(block: block, range: range?.id, theme: nil)) {
+            let points = range.map { r in block.pts.filter { $0.day >= r.from } } ?? block.pts
+            return (points, [block.words] + points.map(\.words))
+        }
+        let on = held.flatMap { points.indices.contains($0) ? points[$0] : nil }
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 number(on?.text ?? block.num)
-                ProgressSteady(text: on?.words ?? block.words, all: [block.words] + points.map(\.words), size: 17, line: 22, ink: .text, em: t.rowTracking)
+                ProgressSteady(text: on?.words ?? block.words, all: words, size: 17, line: 22, ink: .text, em: t.rowTracking)
                     .padding(.top, t.px(7))
                 if block.ranges.contains(where: { $0.words != nil }) {
                     ProgressSteady(text: on == nil ? range?.words ?? "" : "", all: block.ranges.compactMap(\.words), size: 15, line: 20, ink: .muted)
@@ -99,7 +113,7 @@ struct ProgressCurveView: View {
             // the words as they are at rest: a finger's own are the chart's value
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: ["\(block.num) \(block.unit)", block.words, range?.words].compactMap { $0 }.joined(separator: ", ")))
-            chart.padding(.top, t.px(8))
+            chart(points).padding(.top, t.px(8))
             if block.ranges.count > 1 {
                 ProgressSegments(choices: block.ranges.map { .init(id: $0.id, title: $0.title) }, chosen: range?.id, label: "Range") { id in
                     held = nil
@@ -117,13 +131,18 @@ struct ProgressCurveView: View {
     /// Its own size at every text size: it is large already. Smaller, or its unit under it, only where the widest figure
     /// of this curve would not fit, so it does not change under a finger.
     private func number(_ text: String) -> some View {
-        let all = [block.num] + block.pts.map(\.text), paper = t.flavor == .paper
+        let paper = t.flavor == .paper
         func font(_ k: CGFloat) -> UIFont { FPFonts.uiFont(family: t.family(.display), weight: paper ? 400 : 830, size: (paper ? 92 : 80) * k) }
         func tracking(_ k: CGFloat) -> CGFloat { (paper ? -0.46 : -4.2) * k }
-        let unit = t.uiFont(.body, 22, 500)
-        func figure(_ k: CGFloat, under: Bool) -> some View {
-            let f = font(k), line = (paper ? 92 : 82) * k
-            let widest = all.map { ProgressWords.width($0, f, tracking: tracking(k)) }.max() ?? 0, word = ProgressWords.width(block.unit, unit)
+        let word = ProgressWords.width(block.unit, t.uiFont(.body, 22, 500)), sizes: [CGFloat] = [1, 0.85, 0.75, 0.5]
+        let widths = widest(Shown(block: block, range: nil, theme: t)) {
+            sizes.map { k in
+                let f = font(k)
+                return ([block.num] + block.pts.map(\.text)).map { ProgressWords.width($0, f, tracking: tracking(k)) }.max() ?? 0
+            }
+        }
+        func figure(_ size: Int, under: Bool) -> some View {
+            let k = sizes[size], f = font(k), line = (paper ? 92 : 82) * k, widest = widths[size]
             let digits = Text(verbatim: text).font(Font(f)).tracking(tracking(k)).cssLineHeight(line, font: f).foregroundStyle(t.color(.text)).lineLimit(1).fixedSize()
             let quiet = Text(verbatim: block.unit).settingsText(22, line: 28, weight: 500, em: -0.02, t).foregroundStyle(t.color(.muted))
             return Group {
@@ -136,20 +155,22 @@ struct ProgressCurveView: View {
             .frame(idealWidth: under ? widest : widest + 11 + word, maxWidth: .infinity, alignment: .leading)
         }
         return ViewThatFits(in: .horizontal) {
+            figure(0, under: false)
             figure(1, under: false)
-            figure(0.85, under: false)
-            figure(1, under: true)
-            figure(0.75, under: true)
-            figure(0.5, under: true)
+            figure(0, under: true)
+            figure(2, under: true)
+            figure(3, under: true)
         }
     }
 
     // MARK: The chart
 
-    private var chart: some View {
-        let type = ProgressChartType(t), scale = Double(t.scale), points = self.points
+    private func chart(_ points: [ProgressCurve.Point]) -> some View {
+        let type = ProgressChartType(t)
         return GeometryReader { g in
-            let plot = ProgressPlot(block, range: range?.id, width: Double(g.size.width), height: Double(height), scale: scale, measure: type.measure)
+            let plot = plotted(Laid(of: Shown(block: block, range: range?.id, theme: t), width: g.size.width, height: height)) {
+                ProgressPlot(block, range: range?.id, width: Double(g.size.width), height: Double(height), scale: Double(t.scale), measure: type.measure)
+            }
             Canvas { ctx, _ in draw(plot, type, &ctx) }
                 .overlay { ProgressFinger(edge: 24) { x in held = x.map { plot.nearest(Double($0)) } } }
         }
@@ -204,10 +225,15 @@ struct ProgressCurveView: View {
 
         // the goal
         if let y = plot.goalY { ctx.line(CGPoint(x: 0, y: y), CGPoint(x: W, y: y), muted, 1.5, dash: [6, 5]) }
-        if let w = plot.goalWords {
+        func goal(_ w: ProgressPlot.Word) {
             let box = plot.box(w), near = on.map { plot.spots[$0].x > box.left - 10 && plot.spots[$0].x < box.right + 10 } ?? false
-            if !(plot.goalFades && near) { ctx.draw(w, type.word, muted) }
+            guard !(plot.goalFades && near) else { return }
+            if plot.goalOnCurve {
+                ctx.fill(Path(roundedRect: CGRect(x: box.left - 5, y: box.top - 3, width: box.right - box.left + 10, height: box.bottom - box.top + 6), cornerRadius: 5), with: .color(ground))
+            }
+            ctx.draw(w, type.word, muted)
         }
+        if let w = plot.goalWords, !plot.goalOnCurve { goal(w) }
         if let w = plot.tip { ctx.draw(w, type.word, muted) }
         func mark(_ c: CGPoint, _ r: CGFloat) {
             // in Lime the line itself is lime: a record is a ring there
@@ -222,6 +248,8 @@ struct ProgressCurveView: View {
         }
         ctx.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
         for i in plot.marks { mark(CGPoint(plot.spots[i]), plot.markRadius) }
+        // with no free place they are read over the curve, on the screen's own ground
+        if let w = plot.goalWords, plot.goalOnCurve { goal(w) }
 
         // the last point; small and faint while a finger reads another
         if on == nil {
