@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""The selected Coach or Settings tab under the glass bar, read from the app's own pixels (plan 11-shell.md H9 fix-1, What (3);
+"""The selected Coach, Settings or Progress tab under the glass bar, read from the app's own pixels (plan 11-shell.md H9 fix-1, What (3);
 contract 6.1, delta 16.1 and 16.3).
 
 iOS 26.x draws the glass tab bar's platter and items in the style it reads from what lies under the bar, iOS 27 in its
 container's (FPUI TabBarLook). FPKit's test host draws no window (it has no window scene), so TabBarGroundTests checks
 what 26.x reads there and this reads what it draws: the real app on an iOS 26+ simulator, every Coach screen the shell
-owns, the Coach tab WEB over the page and the native Settings (build 65), in each room and each phone appearance. The
-selected item (its glyph and its title: Coach on the Coach's screens, Settings on Settings') must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
+owns, the Coach tab WEB over the page, the native Settings (build 65) and the native Progress (build 66), in each room
+and each phone appearance. The selected item (its glyph and its title: Coach on the Coach's screens, Settings on Settings',
+Progress on Progress') must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
 capsule it sits on and against the platter.
 
   tab-glass.py --phone UDID --app App.app [--no-install] [--rooms lime,heavyweight] [--looks light,dark]
-               [--only waiting,connect,hub,chat,toast,web,webafter,hubagain,chatagain,settings,settingspage,settingsafter]
+               [--only waiting,connect,hub,chat,toast,web,webafter,hubagain,chatagain,settings,settingspage,settingsafter,
+                       progress,progresspage,progressafter]
                [--out DIR] [--min 3]
 
-Five launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
+Six launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
 -fpIgnoreMarker, -devNav coach, -devTheme; the page's coach calls go to a closed loopback port, -fpApiBase):
   waiting  the Coach tab's WAITING ground (contract 1.4: from the scene's start until the page declares coachHome, at
            most 3 s after its hello's answer), held for a launch of its own: the first launch stages a page that never
@@ -45,11 +47,16 @@ The fifth is the native Settings' (build 65; -devNav settings), whose list, not 
   settingspage   a page of its own pushed over it (Theme: short, so the ground alone lies under the bar)
   settingsafter  the list again, back from that page and from a visit (one of the page's sheets over the list, the bar
                  down meanwhile; closed)
+The sixth is the native Progress' (build 66; -devNav progress), with a programme, a workout and a run put in first:
+  progress       the main screen, its cards under the bar
+  progresspage   a page pushed over it (Programme week: short, so the ground alone lies under the bar)
+  progressafter  the main screen again, back from that page and from a visit (the run's editor, a sheet of the page)
 Each shot is read only for the state it claims: the probe's state just before it must show Coach selected (Settings in
-the fifth launch), the bar shown, the tab's mode (NATIVE or WEB), its root (connect or hub), the chat pushed or not and the toast up. The fourth
+the fifth launch, Progress in the sixth), the bar shown, the tab's mode (NATIVE or WEB), its root (connect or hub), the chat pushed or not and the toast up. The fourth
 launch's shots also need the hub NATIVE before the switch went off, the tab WEB while it was off, and the switch off
 and back as the page answers; the fifth's the list NATIVE with no visit, Theme alone open under `settingspage` and no page
-open under the other two, and the visit seen to have come and gone before `settingsafter`.
+open under the other two, and the visit seen to have come and gone before `settingsafter`; the sixth's the same way, its main screen drawn with its
+month, Programme week alone open under `progresspage` and the visit gone before `progressafter`.
 
 The reading: the bar's frame from the root's describe() (points; the shot's scale from its width), the platter inside it
 by PLATTERS (21 pt in from each side and 62 pt tall from the bar's top: the iPhone 17 Pro's 402 x 83 pt bar, run on iOS
@@ -74,6 +81,7 @@ Exit 0 when every check passes; 1 when any fails, each failure saying what; 2 on
 bar PLATTERS has no numbers for, an app that is not --app's under --no-install, or no Pillow.
 """
 import argparse
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -94,7 +102,8 @@ ROOMS = {'lime': ('dark', (0x0b, 0x0b, 0x0c)), 'heavyweight': ('heavyweight', (0
 LOOKS = ('light', 'dark')
 AGAIN = ('webafter', 'hubagain', 'chatagain')        # the fourth launch's states, in its order
 SETTINGS = ('settings', 'settingspage', 'settingsafter')   # the fifth launch's (build 65)
-STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS
+PROGRESS = ('progress', 'progresspage', 'progressafter')   # the sixth launch's (build 66)
+STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS + PROGRESS
 # The bar's size -> the platter's inset from each side and its height, points: the iPhone 17 Pro's bar and the Pro Max's
 # (iPhone 17 Pro Max, iPhone 18 Pro Max), each measured from the platter's edges in a frame over Lime's dark ground.
 PLATTERS = {(402, 83): (21.0, 62.0), (440, 83): (21.0, 62.0)}
@@ -119,6 +128,15 @@ STAGE_JS = ("var p = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.
 # Coach tab out of the shell's hands or back in them at once (the tab root and its bar stay either way).
 SWITCH_JS = ("toggleNativeChat(); return { off: localStorage.getItem('kt_native_off') !== null, "
              "tabs: document.documentElement.classList.contains('fp-tabs') };")
+# What Progress' screen needs to have its cards: the starter programme, a workout of two days ago, yesterday's run.
+LOGS_JS = r"""
+var d = function (n) { return addDays(todayISO(), -n); };
+if (!getCustomRoutine()) { setCustomRoutine(buildStarterRoutine({goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1})); _startProgramme(); }
+lsSet('kt_sessions', [{ id: 1700000000001, date: d(2), type: 'Push', week: 1, note: '', prs: [],
+  exercises: [{ name: 'Bench Press', sets: 2, reps: [6, 6], weight: 160, weightLog: [160, 160], rpe: 8 }] }]);
+lsSet('kt_runs', [{ id: 1700000000002, date: d(1), distance: 5.2, time: '27:30', type: 'easy', note: '' }]);
+render(); return true;
+"""
 SWITCH_MS = 4500                                    # past the switch's own toast and the tab's change of hands
 
 
@@ -445,6 +463,8 @@ def run_combo(sim, rep, opts, room, look, only, results, cells):
         run_again(sim, rep, opts, room, look, only, results, cells)
     if set(SETTINGS) & set(only):
         run_settings(sim, rep, opts, room, look, only, results, cells)
+    if set(PROGRESS) & set(only):
+        run_progress(sim, rep, opts, room, look, only, results, cells)
 
 
 def run_again(sim, rep, opts, room, look, only, results, cells):
@@ -505,51 +525,76 @@ def run_again(sim, rep, opts, room, look, only, results, cells):
         cells.append((st, p, ok))
 
 
+CLOSE_JS = "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;"
+
+
 def run_settings(sim, rep, opts, room, look, only, results, cells):
     """The fifth launch: the native Settings' list under the bar, a page of its own over it, and the list again after
     that page and a visit. Every step runs whatever `only` asks for; only the asked states are shot."""
+    steps = [wait(2500), *held_shot('settings', only), {'op': 'settings.press', 'id': 'about.theme'}, wait(1200), *held_shot('settingspage', only),
+             {'op': 'settings.back'}, wait(1200), {'op': 'settings.press', 'id': ns.VISIT_ROW}, wait(1500), state('visit'),
+             js('close', CLOSE_JS), wait(1500), *held_shot('settingsafter', only)]
+    native_tab(sim, rep, opts, room, look, only, results, cells, 'settings', SETTINGS, [steps], {
+        'settings': ([], 'the native list, no page open', 'settings (the native list)'),
+        'settingspage': (['theme'], 'its Theme page open', 'settingspage (the Theme page over the list)'),
+        'settingsafter': ([], 'the list again after a page and a visit, the bar down during the visit', 'settingsafter (the list after a visit)')})
+
+
+def run_progress(sim, rep, opts, room, look, only, results, cells):
+    """The sixth launch: the native Progress' main screen under the bar, a short page over it, and the main screen again
+    after that page and a visit from it."""
+    drawn = lambda path: {'op': 'progress.wait', 'path': path, 'ms': 8000}
+    edit = {'op': 'intent', 'label': 'edit', 'name': 'progress.open', 'args': {'id': 'edit:run:1700000000002:' + yesterday()}}
+    steps = [wait(1500), js('logs', LOGS_JS), wait(1000), drawn([]), *held_shot('progress', only), {'op': 'progress.press', 'id': 'week'}, drawn(['week']), wait(400),
+             *held_shot('progresspage', only), {'op': 'progress.back'}, drawn([]), edit, wait(1500), state('visit'), js('close', CLOSE_JS), wait(1500),
+             drawn([]), *held_shot('progressafter', only)]
+    native_tab(sim, rep, opts, room, look, only, results, cells, 'progress', PROGRESS, [steps], {
+        'progress': ([], 'the native main screen, no page open', 'progress (the native main screen)'),
+        'progresspage': (['week'], 'its Programme week page open', 'progresspage (Programme week over the main screen)'),
+        'progressafter': ([], 'the main screen again after a page and a visit, the bar down during the visit', 'progressafter (the main screen after a visit)')})
+
+
+def yesterday():
+    return (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+
+
+def held_shot(st, only):
+    """A state and its shot, when it is asked for. A longer hold than the other launches': the step after a shot is what
+    the next state is not (a page, a sheet over the bar), and a shot on a loaded Mac took over 1.8 s once (22 Dec 2026)."""
+    return [state(st)] + ([dict(mark(st), hold=4000)] if st in only else [])
+
+
+def native_tab(sim, rep, opts, room, look, only, results, cells, tab, states, phases, expect):
+    """One launch on a native tab: each of its states as `expect` has it (the pages open, the check's words, the
+    reading's name), the one whose name ends in `after` only when the visit before it was seen, then its item read."""
     theme, _ = ROOMS[room]
     scen = '%s/%s' % (room, look)
     pre = os.path.join(opts.out, '%s-%s' % (room, look))
-
-    def shot(st):
-        # a longer hold than the other launches': the step after a shot is what the next state is not (a page, a sheet over
-        # the bar), and a shot on a loaded Mac took over 1.8 s once (22 Dec 2026)
-        return [state(st)] + ([dict(mark(st), hold=4000)] if st in only else [])
-    steps = [wait(2500), *shot('settings'), {'op': 'settings.press', 'id': 'about.theme'}, wait(1200), *shot('settingspage'),
-             {'op': 'settings.back'}, wait(1200), {'op': 'settings.press', 'id': ns.VISIT_ROW}, wait(1500), state('visit'),
-             js('close', "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;"), wait(1500),
-             *shot('settingsafter')]
-    ev = probe(sim, '%s-%s-settings' % (room, look), [steps], ['-devNav', 'settings', '-devTheme', theme],
+    ev = probe(sim, '%s-%s-%s' % (room, look, tab), phases, ['-devNav', tab, '-devTheme', theme],
                lambda label: '%s-%s.png' % (pre, label))
 
     def native(e, path):
-        r, se = root_of(e), (e or {}).get('settings') or {}
-        return r.get('selected') == 'settings' and (r.get('settings') or {}).get('mode') == 'native' and se.get('visit') is False \
-            and se.get('path') == path and (r.get('bar') or {}).get('hidden') is False
+        r, own = root_of(e), (e or {}).get(tab) or {}
+        return r.get('selected') == tab and (r.get(tab) or {}).get('mode') == 'native' and own.get('visit') is False \
+            and own.get('path') == path and bool(own.get('rows') or own.get('blocks')) and (r.get('bar') or {}).get('hidden') is False
     v = root_of(ev.state('visit'))
-    visited = (v.get('settings') or {}).get('visit') is True and (v.get('bar') or {}).get('hidden') is True
-    expect = {
-        'settings': (lambda e: native(e, []), 'the native list, no page open', 'settings (the native list)'),
-        'settingspage': (lambda e: native(e, ['theme']), 'its Theme page open', 'settingspage (the Theme page over the list)'),
-        'settingsafter': (lambda e: visited and native(e, []), 'the list again after a page and a visit, the bar down during the visit',
-                          'settingsafter (the list after a visit)'),
-    }
-    for st in SETTINGS:
+    visited = (v.get(tab) or {}).get('visit') is True and (v.get('bar') or {}).get('hidden') is True
+    for st in states:
         if st not in only:
             continue
         e = ev.state(st)
         r = root_of(e)
         p = '%s-%s.png' % (pre, st)
-        holds, says, what = expect[st]
-        if not rep.check(scen, '%s: the shot\'s state (Settings selected, the bar shown, %s)' % (st, says), holds(e) and os.path.exists(p),
-                         {'selected': r.get('selected'), 'bar': (r.get('bar') or {}).get('hidden'), 'root': r.get('settings'),
-                          'path': ((e or {}).get('settings') or {}).get('path'), 'visited': visited,
-                          'steps': [{k: x.get(k) for k in ('ev', 'id', 'ok', 'error')} for x in ev if str(x.get('ev')).startswith('settings.')],
+        path, says, what = expect[st]
+        if not rep.check(scen, '%s: the shot\'s state (%s selected, the bar shown, %s)' % (st, tab.capitalize(), says),
+                         native(e, path) and (visited or not st.endswith('after')) and os.path.exists(p),
+                         {'selected': r.get('selected'), 'bar': (r.get('bar') or {}).get('hidden'), 'root': r.get(tab),
+                          'path': ((e or {}).get(tab) or {}).get('path'), 'visited': visited,
+                          'steps': [{k: x.get(k) for k in ('ev', 'id', 'ok', 'error')} for x in ev if str(x.get('ev')).startswith(tab + '.')],
                           'fellBack': r.get('fellBack'), 'timedOut': ev.timedOut, 'shot': os.path.exists(p)}):
             cells.append((st, p if os.path.exists(p) else None, False))
             continue
-        ok = judge(rep, scen, what, p, r['bar']['frame'], opts.min, results, '%s/%s' % (scen, st), tab='settings')
+        ok = judge(rep, scen, what, p, r['bar']['frame'], opts.min, results, '%s/%s' % (scen, st), tab=tab)
         cells.append((st, p, ok))
 
 
@@ -565,7 +610,7 @@ def hold_sim_lock():
 
 
 def main():
-    ap = argparse.ArgumentParser(description='The selected Coach or Settings tab under the glass bar, from the app\'s pixels (H9 fix-1).')
+    ap = argparse.ArgumentParser(description='The selected Coach, Settings or Progress tab under the glass bar, from the app\'s pixels (H9 fix-1).')
     ap.add_argument('--phone', required=True, help='the simulator\'s UDID (an iPhone of an iOS 26+ runtime)')
     ap.add_argument('--app', required=True, help='the Debug App.app (tests/tools/fp-build.sh glass builds one)')
     ap.add_argument('--no-install', action='store_true', help='run the app the phone holds: it must be --app\'s')
