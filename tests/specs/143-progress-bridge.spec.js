@@ -73,7 +73,7 @@ serial('under tabs66 hello names the five pieces, then Progress\' model and one 
   await withPage('tabs66', {}, async (app) => {
     const out = await ev(app, async () => {
       const r = { hello: __fpShell.of('hello').map((h) => h.screens), first: __fpShell.calls.filter((c) => (c[0] === 'model' || c[0] === 'present') && /^(progress|settings)$/.test(c[1].screen)).map((c) => c[0] + ' ' + c[1].screen) };
-      r.model = __models()[0]; r.run = getRuns()[0];
+      r.model = __models()[0];
       switchTab('progress'); await __w(40);
       let n = __n(); for (let i = 0; i < 5; i++) { render(); await __w(10); } await __w(30); r.quiet = __msgs(n); r.form = __form();
       const both = async (f) => { n = __n(); f(); render(); await __w(60); return [__msgs(n), __msgs(n, 'settings').filter((m) => m !== 'model'), __msgs(n, 'coachHome').filter((m) => m !== 'model'), __form()]; };
@@ -86,9 +86,8 @@ serial('under tabs66 hello names the five pieces, then Progress\' model and one 
     });
     assert(J(out.hello) === J([NAMES]), 'hello: ' + J(out.hello));
     assert(J(out.first) === J(['model progress', 'present progress', 'model settings', 'present settings']), 'the models first, one present each: ' + J(out.first));
-    const m = out.model, day = out.run.date.slice(0, 10);
-    assert(m.v === 1 && m.title === 'Progress' && m.today && m.logs >= 0 && m.tokens && !('pill' in m) && !('route' in m) && m.blocks.length === 1 && m.blocks[0].kind === 'rows'
-      && m.blocks[0].rows.length === 1 && m.blocks[0].rows[0].title === 'Edit this run' && J(m.blocks[0].rows[0].tap) === J({ open: 'edit:run:' + out.run.id + ':' + day }), 'the first plain screen: ' + J([m.blocks, m.title, m.today, m.logs]));
+    const m = out.model;
+    assert(m.v === 1 && m.title === 'Progress' && m.today && m.logs >= 0 && m.tokens && m.pill && !('route' in m) && m.blocks[0].kind === 'month' && m.blocks.some((b) => b.id === 'more'), 'the screen (what it says: 142): ' + J([Object.keys(m), m.blocks.map((b) => b.id)]));
     assert(!out.quiet.length && out.form === 'native', 'five renders: nothing more, the stand-in: ' + J([out.quiet, out.form]));
     assert(J(out.off) === J([['dismiss'], [], [], 'web']) && J(out.on) === J([['model', 'present'], [], [], 'native']), 'its switch: ' + J([out.off, out.on]));
     assert(J(out.setOff) === J([[], ['dismiss'], [], 'native']) && J(out.setOn) === J([[], ['present'], [], 'native']) && !out.chat.length, 'the others\' switches: ' + J([out.setOff, out.setOn, out.chat]));
@@ -311,7 +310,7 @@ serial('the model is built only on its tab and only when something it reads has 
       o.log = await go(() => lsSet('kt_runs', getRuns().map((x, i) => (i ? x : Object.assign({}, x, { feel: 2 })))));
       o.there = await go(() => switchTab('progress'));
       o.none = await go(() => {}); o.own = await go(() => lsSet('kt_wch_log', [])); o.theme = await go(() => applyTheme('dark'));
-      o.unit = await go(() => setUnitD('mi')); o.del = await go(() => lsSet('kt_runs', getRuns().slice(1)));
+      o.unit = await go(() => setUnitD('mi')); o.rest = await go(() => localStorage.setItem('kt_rest_default', '95')); o.del = await go(() => lsSet('kt_runs', getRuns().slice(1)));
       const v = () => _histVersion, moved = (f) => { const was = v(); f(); return v() - was; };
       o.moves = [moved(() => lsSet('kt_wch_log', [])), moved(() => lsSet('kt_bw', getBodyWeights())), moved(() => lsDel('kt_run_goal')), moved(() => setRunGoal('5')), moved(() => lsSet('kt_apikey', 'sk-ant-api03-test'))];
       render(); await __w(60);
@@ -320,7 +319,7 @@ serial('the model is built only on its tab and only when something it reads has 
     });
     assert(J(r.log) === '[0,[]]' && J(r.there) === '[1,["model"]]', 'off its tab nothing is built, on it once: ' + J(r));
     assert(J(r.none) === '[0,[]]' && J(r.own) === '[0,[]]', 'nothing new, nothing built: ' + J(r));
-    assert(J([r.theme, r.del]) === '[[1,["model"]],[1,["model"]]]' && J(r.unit) === '[1,[]]', 'the room and a log change it; the unit builds one, and the same words are not sent again: ' + J(r));
+    assert(J([r.theme, r.unit, r.del]) === '[[1,["model"]],[1,["model"]],[1,["model"]]]' && J(r.rest) === '[1,[]]', 'the room, the unit and a log change it; the rest\'s length builds one, and the same words are not sent again: ' + J(r));
     assert(J(r.moves) === '[0,1,1,1,0]', 'the counter moves with what a backup holds, not with bookkeeping or the key: ' + J(r.moves));
     assert(J(r.snap) === '[true,"Progress"]' && J(r.after) === '[0,[]]', 'the snapshot is its push: ' + J(r));
   });
@@ -376,7 +375,7 @@ serial('what the taps refuse: off, bad-args, stale, busy, failed; an edit needs 
     await withPage('tabs66', { seed: Object.assign({}, none, plan ? {} : { kt_routine: 'null' }) }, async (app) => {
       await ev(app, () => switchTab('progress')); await settle(app);
       const b = await ev(app, () => __models().pop().blocks);
-      assert(b.length === 1 && b[0].kind === 'empty' && b[0].title === 'Nothing here yet' && b[0].text === 'Your first workout, run or activity starts this page.'
+      assert(J(b.map((x) => x.id)) === '["empty","more"]' && b[0].kind === 'empty' && b[0].title === 'Nothing here yet' && b[0].text === 'Your first workout, run or activity starts this page.'
         && J(b[0].button) === J(plan ? { title: 'Go to Log', tap: { tab: 'log' } } : { title: 'Build a plan', tap: { open: 'start' } }), 'nothing logged: ' + J(b));
       const r = await say(app, [['open', { id: 'start' }]]); await settle(app, 150);
       const s = await ev(app, () => [currentTab, !!document.getElementById('starterOverlay')]);
