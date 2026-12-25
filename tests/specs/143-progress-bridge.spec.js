@@ -73,7 +73,7 @@ serial('under tabs66 hello names the five pieces, then Progress\' model and one 
   await withPage('tabs66', {}, async (app) => {
     const out = await ev(app, async () => {
       const r = { hello: __fpShell.of('hello').map((h) => h.screens), first: __fpShell.calls.filter((c) => (c[0] === 'model' || c[0] === 'present') && /^(progress|settings)$/.test(c[1].screen)).map((c) => c[0] + ' ' + c[1].screen) };
-      r.model = __models()[0]; r.run = getRuns()[0];
+      r.model = __models()[0]; r.run = getRuns().slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0]; r.first0 = getRuns()[0].date;   // the seed's list is not in the order of its days
       switchTab('progress'); await __w(40);
       let n = __n(); for (let i = 0; i < 5; i++) { render(); await __w(10); } await __w(30); r.quiet = __msgs(n); r.form = __form();
       const both = async (f) => { n = __n(); f(); render(); await __w(60); return [__msgs(n), __msgs(n, 'settings').filter((m) => m !== 'model'), __msgs(n, 'coachHome').filter((m) => m !== 'model'), __form()]; };
@@ -87,6 +87,7 @@ serial('under tabs66 hello names the five pieces, then Progress\' model and one 
     assert(J(out.hello) === J([NAMES]), 'hello: ' + J(out.hello));
     assert(J(out.first) === J(['model progress', 'present progress', 'model settings', 'present settings']), 'the models first, one present each: ' + J(out.first));
     const m = out.model, day = out.run.date.slice(0, 10);
+    assert(out.first0.slice(0, 10) < day, 'the newest run is not the first of the list: ' + J([out.first0, day]));
     assert(m.v === 1 && m.title === 'Progress' && m.today && m.logs >= 0 && m.tokens && !('pill' in m) && !('route' in m) && m.blocks.length === 1 && m.blocks[0].kind === 'rows'
       && m.blocks[0].rows.length === 1 && m.blocks[0].rows[0].title === 'Edit this run' && J(m.blocks[0].rows[0].tap) === J({ open: 'edit:run:' + out.run.id + ':' + day }), 'the first plain screen: ' + J([m.blocks, m.title, m.today, m.logs]));
     assert(!out.quiet.length && out.form === 'native', 'five renders: nothing more, the stand-in: ' + J([out.quiet, out.form]));
@@ -302,6 +303,46 @@ serial('a toast and a question on native Progress are the shell\'s, in a visit t
 });
 
 // ── The model, its route and its taps ──
+serial('logs of which none can be opened still give a screen with something on it: the empty one', async () => {
+  await withPage('tabs66', { seed: { kt_sessions: '[]', kt_runs: '[]', kt_sports: '[]' } }, async (app) => {
+    const r = await ev(app, async () => {
+      const day = addDays(todayISO(), -1), o = {};
+      for (const [what, k, l] of [['a workout with no sets', 'kt_sessions', [{ id: 5, date: day, type: 'Push', wk: 6, exercises: [] }]], ['a run with no day', 'kt_runs', [{ id: 6, date: 'soon', distance: 5 }]], ['an activity with no id', 'kt_sports', [{ date: day, type: 'Tennis' }]]]) {
+        lsSet(k, l); switchTab('progress'); render(); await __w(60);
+        o[what] = __models().pop().blocks.map((b) => [b.kind, b.title]); lsSet(k, []); switchTab('log'); await __w(30);
+      }
+      return o;
+    });
+    for (const k in r) assert(J(r[k]) === '[["empty","Nothing here yet"]]', k + ': ' + J(r));
+  });
+});
+
+serial('a copy that lands in iCloud Drive while Progress is up makes a new model by itself: what the backup reminder says is in it', async () => {
+  await withPage('tabs66', {}, async (app) => {
+    const r = await ev(app, async () => {
+      const was = window._progressModel;   // a screen with the reminder on it
+      window._progressModel = (v) => { const m = was(v); m.blocks.push({ kind: 'note', id: 'backup', text: _backupLine() }); return m; };
+      Capacitor.Plugins.TrovoShare = { saveToICloud: async () => ({ saved: true }) };
+      localStorage.removeItem('kt_icloud_backup'); lsSet('kt_last_export', 0); lsSet('kt_backup_snooze', 0);
+      switchTab('progress'); await __w(60);
+      const said = () => __models().pop().blocks.pop().text, o = { before: said() }, n = __n();
+      _backupToICloud('{}', 'mon'); await __w(80);
+      return Object.assign(o, { after: said(), msgs: __msgs(n), day: localStorage.getItem('kt_icloud_backup') === todayISO() });
+    });
+    assert(/no copy in iCloud Drive/.test(r.before) && r.day && r.after === '' && J(r.msgs) === '["model"]', J(r));
+  });
+});
+
+serial('the route to About\'s Native Progress sheet opens it, and nothing under a binary without the piece', async () => {
+  for (const [shell, want] of [['tabs66', ['fpPrgOverlay']], ['tabs65', []]]) {
+    await withPage(shell, { seed: { kt_dev_nav: 'settings/progress-sheet' } }, async (app) => {
+      await settle(app, 250);
+      const r = await ev(app, () => [_fpSheetsNodes().map((e) => e.id), currentTab]);
+      assert(J(r) === J([want, 'settings']), shell + ': ' + J(r));
+    });
+  }
+});
+
 serial('the model is built only on its tab and only when something it reads has changed: a log, a restore, the unit, the room; bookkeeping moves nothing; the snapshot counts as its push', async () => {
   await withPage('tabs66', {}, async (app) => {
     const r = await ev(app, async () => {

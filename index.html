@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261224-19"/>
+<meta name="build" content="20261224-22"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24073,16 +24073,17 @@ function _prgDay(x){ return String(x.date||'').slice(0,10); }
 function _prgCan(kind, x){ return x.id!=null && /^\d{4}-\d\d-\d\d$/.test(_prgDay(x)) && (!_PRG_KINDS[kind].can || _setTry(function(){ return _PRG_KINDS[kind].can(x); }, false)); }
 function _progressModel(rev){
   var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', kinds=Object.keys(_PRG_KINDS), blocks=[], i, x;
-  if(!kinds.some(function(k){ return _prgList(k).length; })) blocks.push({kind:'empty', id:'empty', title:'Nothing here yet', text:'Your first workout, run or activity starts this page.',
-    button:_setTry(hasCustomRoutine, false) ? {title:'Go to Log', tap:{tab:'log'}} : {title:'Build a plan', tap:{open:'start'}}});
-  else for(i=0;i<kinds.length;i++){
-    // for now the newest run alone, or with no run the newest workout or activity
-    x=_prgList(kinds[i]).filter(_prgCan.bind(null, kinds[i]))[0];
+  for(i=0;i<kinds.length;i++){
+    // for now the newest run alone, or with no run the newest workout or activity (by its day: a list can be out of order)
+    x=_prgList(kinds[i]).filter(_prgCan.bind(null, kinds[i])).reduce(function(a, b){ return a && _prgDay(a)>=_prgDay(b) ? a : b; }, null);
     if(!x) continue;
     blocks.push({kind:'rows', id:'newest', rows:[{id:'newest.'+kinds[i], title:_PRG_KINDS[kinds[i]].word, sub:_calDayName(_prgDay(x), true),
       tap:{open:'edit:'+kinds[i]+':'+x.id+':'+_prgDay(x)}}]});
     break;
   }
+  // never a title over nothing: nothing logged, or only logs that nothing can be shown of
+  if(!blocks.length) blocks.push({kind:'empty', id:'empty', title:'Nothing here yet', text:'Your first workout, run or activity starts this page.',
+    button:_setTry(hasCustomRoutine, false) ? {title:'Go to Log', tap:{tab:'log'}} : {title:'Build a plan', tap:{open:'start'}}});
   var m={v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room),
     today:todayISO(), logs:_histVersion, title:'Progress', blocks:blocks};
   if(_prgRoute){
@@ -24094,8 +24095,8 @@ function _progressModel(rev){
   return m;
 }
 // Everything the model reads, in one text: while it stands no model is built (_fpPushModel). The owner's data by their
-// counter, and the values written past lsSet (units, room, text size, the week's Monday) as they are.
-function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme].concat(RAW_STRING_KEYS.map(_setGet)).join('|'); }
+// counter, and the values written past lsSet (units, room, text size, the week's Monday, the last iCloud copy) as they are.
+function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme, _setGet('kt_icloud_backup')].concat(RAW_STRING_KEYS.map(_setGet)).join('|'); }
 // The page behind a key, {key, title, blocks, card?, prev?, next?}, or null when there is none now.
 function _prgPage(key){ return null; }
 // Asks the iPhone to show a place, as Settings' (_setRouteTo, _setGo): path the pages to open, at a block to scroll to.
@@ -29880,7 +29881,7 @@ function _backupToICloud(payload, dow){
       if(r && r.saved){
         localStorage.setItem('kt_icloud_backup', todayISO());
         _backupSays('A copy is in iCloud Drive now.');   // the reminder on Progress went on saying there is none
-        _setSoon();
+        _setSoon(); _prgSoon();
         return TS.saveToICloud({name:'supero-backup-'+dow+'.json', content:payload});
       }
     }).catch(function(){});
@@ -29956,7 +29957,8 @@ var _linkDone=Promise.resolve();
 //   "settings/chat-sheet" (About › Native Coach chat open: how it stands, why it is off, the shell's counters; build
 //   61's About › Native Coach) | "settings/tabs-sheet" (build 61: About › Native tab bar open, its switch and the
 //   counters; nothing opens under a binary without the bar) | "settings/native-sheet" (build 65: About › Native
-//   Settings' web sheet) | "settings/<page>" (build 65: a page of native Settings, _setDevRoute)
+//   Settings' web sheet) | "settings/progress-sheet" (build 66: About › Native Progress' one) | "settings/<page>"
+//   (build 65: a page of native Settings, _setDevRoute)
 //   "coach" (home) | "coach/chat"
 //   "modal/programme" | "modal/build" | "modal/routines" | "modal/nextround"
 //   "overlay/how" | "overlay/privacy"
@@ -29996,6 +29998,7 @@ function _devNavOnce(route){
         if(head==='settings' && sub==='chat-sheet'){ openNativeChatSheet(); }
         if(head==='settings' && sub==='tabs-sheet'){ openNativeTabsSheet(); }
         if(head==='settings' && sub==='native-sheet'){ openNativeSettingsSheet(); }
+        if(head==='settings' && sub==='progress-sheet'){ openNativeProgressSheet(); }
         if(head==='progress' && sub==='compare'){ _cmpDevOpen(); }
         if(head==='progress' && sub==='calendar'){ var _cc=document.querySelector('.kt-cal-card'); if(_cc) _cc.scrollIntoView({block:'start'}); }
         if(head==='progress' && sub==='day'){ var _ad=_calActiveDays(); if(_ad.length){ _calNavToDate(_ad[_ad.length-1]); render(); openCalDay(_ad[_ad.length-1]); } }
