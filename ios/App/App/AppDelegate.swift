@@ -414,6 +414,11 @@ class SuperoViewController: CAPBridgeViewController {
         let shellPlugin = TrovoShellPlugin()
         shellPlugin.host = ShellHostAdapter()
         bridge?.registerPluginInstance(shellPlugin)
+        // Right after TrovoShell's own script: the page's messages to the shell
+        // take a line of their own (FPUI's PageLine), so another plugin that
+        // waits for a system service never holds the native screens up.
+        webView?.configuration.userContentController.addUserScript(WKUserScript(
+            source: ShellBridge.lineScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         hideKeyboardAccessoryBar()
         // WebKit can create its content view after this callback; try once more.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.hideKeyboardAccessoryBar() }
