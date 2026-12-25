@@ -597,8 +597,8 @@ Settings, the probe's steps errors, About saying why).
 `shellscen/e_progress.py` (build 66's native Progress, with four workouts and two runs
 of its own; the tab root but the last): `prg-wckill` (the WebContent killed with a
 lift's page open and again under a log's editor: the page stays on the glass, no state
-after either kill shows the web's Progress, the next taps work), `prg-policy` (the
-policy file's `screens.progress` "off" with a page open: the web's Progress at once,
+after either kill shows the web's Progress, the next taps work, an editor opened from
+a day's card closes back onto the card), `prg-policy` (the policy file's `screens.progress` "off" with a page open: the web's Progress at once,
 Settings, the bar and the Coach untouched, "on" from the next document), `prg-both`
 (both native tabs taken away at once, by the policy file and by the bar's own switch,
 with Progress and with Settings in front: `watchTabs` writes down the root at every
@@ -607,7 +607,8 @@ the page has drawn the tab), `prg-tabs` (a page left open and scrolled is there 
 Settings, Log, the Coach, the chat and its Back), `prg-twice` (a day, Delete and its
 yes, each pressed twice: one card, one question, one log gone, and Undo), `prg-data` (a
 log deleted, one moved, the programme's week, a goal: what is stored after each Undo is
-what was stored before), `prg-marker` (`presenting progress@...` left behind),
+what was stored before; the card follows the moved log and leaves a day with nothing on
+it), `prg-marker` (`presenting progress@...` left behind),
 `prg-breaker` (three `progress.*` questions with no answer: native Progress alone goes
 off) and `prg-classic` (the classic root: no native Progress, the steps errors, About
 saying why).
@@ -866,7 +867,7 @@ the tab root (`tapTab`, `retapTab`, `stray`, `waitTab`, `press {where: hub}`,
 composer and the key field, the App's `openURL`, `openURLOnActive`, `share` and
 `sceneCycle` hooks, `-fpOpenURL`, `sceneDestroy`, `blockPage` with its confirming
 `ping`, native Settings' `settings.press`, `.back` and `.retap`, native Progress'
-`progress.press`, `.back`, `.retap`, `.scroll` and `.wait`, and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
+`progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
 one, a bar a sheet hides, the shell's confirm over the bar and the hub); setup's
 chat (Cancel, no control named Back); the classic root a device switch pins
 ({kind: classic}, every tab-root step an error); every state's reports
