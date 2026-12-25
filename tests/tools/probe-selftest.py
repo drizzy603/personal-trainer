@@ -116,6 +116,7 @@ import json
 import math
 import os
 import plistlib
+import re
 import secrets
 import shutil
 import sqlite3
@@ -311,17 +312,27 @@ def settings_rows_ok(v):
 
 SETTINGS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': ['str'], 'rows': settings_rows_ok, 'rev': 'int|null'}
 # the native Progress (build 66): kinds, counts and names without what they carry of the owner ("lift:#1"), in every state
-CARRIES = ('day', 'lift', 'edit', 'move', 'delete', 'share')      # an id of these kinds has a name, a number or a day after it
-
-
 def told_ok(v):
+    """Ids as they may be told: a word of the page's own, or a kind and its place (`#n`), whatever the kind is."""
     if type(v) is not list or any(type(x) is not str for x in v):
         return 'list of ids expected'
-    bad = [x.split(':')[0] + ':...' for x in v if x.split(':')[0] in CARRIES and x.rsplit(':', 1)[-1][:1] != '#']
+    bad = [x.split(':')[0] + ':...' for x in v if ':' in x and not re.search(r':#\d+$', x)]
     return 'an id said with what it carries: %s' % ', '.join(sorted(set(bad))) if bad else None
 
 
-PROGRESS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': ['str'], 'card': 'str|null', 'blocks': ['str'], 'controls': told_ok,
+def words_ok(v):
+    """Kinds of pages and blocks: one plain word each, never what a key carries after it."""
+    if type(v) is not list or any(type(x) is not str for x in v):
+        return 'list of words expected'
+    bad = [x for x in v if not re.match(r'[a-z0-9]+\Z', x)]
+    return '%d of its words say more than a kind' % len(bad) if bad else None
+
+
+def word_ok(v):
+    return None if v is None else words_ok([v])
+
+
+PROGRESS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': words_ok, 'card': word_ok, 'blocks': words_ok, 'controls': told_ok,
             'month': 'int|null', 'ask': oneof(None, 'move', 'delete'), 'picks': 'int|null', 'rev': 'int|null', 'y': 'num|null'}
 PAGE = {
     'vis': 'str', 'visEvents': 'list|null', 'flag': 'dict|null', 'active': 'str|null', 'scrollY': 'num', 'innerHeight': 'num',
@@ -1032,6 +1043,22 @@ def scen_pressHub(c):
             {'openChat': oc, 'chat': short(chat(ch), ('host', 'presented')), 'coach': root(ch).get('coach')})
 
 
+def tab_wrong(offered, tab, native):
+    """Why a tab is not whose it should be ('' when it is): the binary's flag offers it (`offered`, None when no flag was
+    read), so it is the iPhone's own; else the page's."""
+    if not isinstance(offered, list):
+        return 'the flag was not read'
+    return '' if (tab in offered) == native else 'offered, and the tab is the page\'s' if tab in offered else 'native, and not offered'
+
+
+def whose_tab(c, s, st, tab, native):
+    """The tab is native exactly when the flag offers it (the checks that follow need it native)."""
+    offered = (page(st).get('flag') or {}).get('screens')
+    c.check(s, 'the %s tab is the iPhone\'s own where the binary offers it' % tab.capitalize(), tab_wrong(offered, tab, native) == '',
+            {'why': tab_wrong(offered, tab, native), 'offered': offered})
+    return native
+
+
 def scen_settings(c):
     s = 'settings'
     steps = [step('settings.press', id='name'), step('settings.back'), step('settings.retap')]
@@ -1049,7 +1076,7 @@ def scen_settings(c):
             and not [r for r in intents(ev) if str(r.get('name', '')).startswith('settings.') and r.get('name') != 'settings.snapshot'], errs)
     c.check(s, 'the state says whose the tab is, as the root does, with no visit and no page open',
             se.get('mode') == (root(st).get('settings') or {}).get('mode') and se.get('visit') is False and se.get('path') == [], se)
-    if not native:
+    if not whose_tab(c, s, st, 'settings', native):
         return
     c.check(s, 'the native list has the name card and rows of the page\'s own (kind web)',
             {'nav', 'web'} <= {r.get('kind') for r in se.get('rows') or []}, se.get('rows'))
@@ -1116,7 +1143,7 @@ def scen_progress(c):
             % ('native, the page gone' if native else 'the page on its ground'), len(seen) >= 2
             and seen[0] == {'tab': 'log', 'native': False, 'page': True, 'ground': True, 'bar': True}
             and seen[-1] == {'tab': 'progress', 'native': native, 'page': not native, 'ground': not native, 'bar': True} and all(x['bar'] for x in seen), seen)
-    if not native:
+    if not whose_tab(c, s, st, 'progress', native):
         return
     c.check(s, 'progress.wait ends once the screen is drawn; the main screen has its month, and rows that open pages',
             ev.all('progress.wait')[-1].get('ok') is True and 'month' in pr.get('blocks', []) and {'lift:#1', 'week', 'day:#1'} <= set(pr.get('controls') or []),
@@ -2406,6 +2433,8 @@ def self_test():
              'month': 0, 'ask': None, 'picks': None, 'rev': 4, 'y': 0.0}
     case('the native Progress\' report: right as it is, and null with no tab root', shape(right, PROGRESS) == [] and maybe(PROGRESS)(None) is None, shape(right, PROGRESS))
     for what, change in (('a lift named', {'controls': ['lift:Bench Press']}), ('a log\'s number and day', {'controls': ['edit:run:1700000000005:2026-12-23']}),
+                         ('a lift named by another kind', {'controls': ['records:Bench Press']}), ('a page with the lift it is of', {'path': ['lift:Bench Press']}),
+                         ('a card with its day', {'card': 'day:2026-12-23'}), ('a block with a name', {'blocks': ['rows', 'Bench Press']}),
                          ('a question no log has', {'ask': 'rename'}), ('no place', {'y': 'top'})):
         case('and each fault is found: ' + what, len(shape(dict(right, **change), PROGRESS)) == 1, shape(dict(right, **change), PROGRESS))
     press = dict({'ev': 'progress.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='goal.bench', kind='goal', length=3)
@@ -2413,6 +2442,9 @@ def self_test():
     case('a press says its control and its value\'s length; the value itself, or a lift\'s name in an error\'s list, is a fault',
          judge(press) is None and judge(dict(press, value='185')) and judge(dict(press, id='lift:Bench Press'))
          and judge({**press, 'ok': False, 'error': 'nothing', 'id': 'lift:', 'controls': ['lift:Bench Press']}) and True, judge(press))
+    case('a tab the binary offers and the page draws is a fault, and so is one nobody offered or no flag read',
+         [tab_wrong(*x) for x in ((['tabs', 'progress'], 'progress', True), (['tabs'], 'progress', False))] == ['', '']
+         and all(tab_wrong(*x) for x in ((['tabs', 'progress'], 'progress', False), (['tabs'], 'progress', True), (None, 'progress', False), (None, 'progress', True))))
     ps8, ps12 = canary_pieces(can), canary_pieces(can, BYTES_WINDOW)
     case('its pieces: the whole canary and 9 windows of 8 (text), 5 of 12 (files)', ps8[0] == can and len(ps8) == 10 and len(ps12) == 6
          and all(len(p) == 8 for p in ps8[1:]) and all(len(p) == 12 for p in ps12[1:]), (len(ps8), len(ps12)))
