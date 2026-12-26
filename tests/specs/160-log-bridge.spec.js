@@ -331,3 +331,83 @@ serial('a workout resumed before hello has answered, by a link: it is on the gla
     await ev(app, () => { closeDeckRunner(); }); await settle(app, OPEN); r = await seen(app); assert(J(r) === '["ground runner native","native"]', 'closed: ' + J(r));
   } finally { await app.close(); }
 });
+
+// ── Places, links, midnight ──
+const route = (app) => ev(app, () => (__models().pop() || {}).route || null);
+serial('a path of the page into a place of Log goes with the model as route, its number rising, again with every model until the iPhone says where it stands; where it stands moves the page\'s sub-tab, looks for a workout in Health as the web\'s switch does and asks for nothing back; an unpinned activity shown for the visit; what it refuses', async () => {
+  await withDay(LIFT, {}, async (app) => {
+    const r = await ev(app, async () => {
+      const o = { ways: [] }; let asked = 0; window.checkRecentHealthRun = () => { asked++; }; const last = () => __models().pop();
+      for (const s of ['run', 'body', 'Tennis', 'sport', 'workout']) { asked = 0; switchLogSub(s); await __w(560); const m = last(); o.ways.push([s, m.route, m.places.some((p) => p.id === m.route.place), asked]); }
+      lsSet('kt_bw', [{ id: 5, date: todayISO(), weight: 181 }].concat(getBodyWeights())); render(); await __w(130); o.again = last().route;
+      let n = __n(); o.at = await FPScreens.call('log.at', { place: 'workout', day: todayISO() }); await __w(130); o.quiet = [__msgs(n), logSubTab];
+      lsSet('kt_bw', getBodyWeights().slice(1)); render(); await __w(130); o.none = last().route || null;
+      asked = 0; n = __n(); o.moved = [await FPScreens.call('log.at', { place: 'run' }), logSubTab, last().route || null]; await __w(560); o.health = asked;
+      o.other = [await FPScreens.call('log.at', { place: 'sport:Tennis', path: ['goals'], form: 'run' }), logSubTab]; o.body = [await FPScreens.call('log.at', { place: 'body' }), logSubTab];
+      o.bad = []; for (const a of [{}, { place: 'nowhere' }, { place: 'sport:Nowhere' }, { place: 'run', day: 'monday' }, { place: 'run', path: 'goals' }, { place: 'run', path: [1] }, { place: 'run', form: 2 }]) o.bad.push((await FPScreens.call('log.at', a)).error);
+      o.still = logSubTab; switchTab('progress'); await __w(130); switchLogSub('run'); o.away = [logSubTab, currentTab]; await __w(130); switchTab('log'); await __w(130); o.back = last().route;
+      return o;
+    });
+    const want = [['run', 'run', 1], ['body', 'body', 0], ['Tennis', 'sport:Tennis', 1], ['sport', 'plus', 1], ['workout', 'workout', 0]].map(([s, place, h], i) => [s, { path: [], n: i + 1, place }, true, h]);
+    assert(J(r.ways) === J(want) && J(r.again) === J(want[4][1]), 'the ways: ' + J([r.ways, r.again]));
+    assert(r.at.ok && J(r.quiet) === '[[],"workout"]' && r.none === null, 'where it stands ends it: ' + J([r.at, r.quiet, r.none]));
+    assert(J(r.moved) === '[{"ok":true},"run",null]' && r.health === 1 && J([r.other, r.body]) === '[[{"ok":true},"Tennis"],[{"ok":true},"body"]]', 'the sub-tab follows: ' + J([r.moved, r.health, r.other, r.body]));
+    assert(J(r.bad) === J(Array(7).fill('bad-args')) && r.still === 'body', 'refused: ' + J([r.bad, r.still]));
+    assert(J(r.away) === '["run","progress"]' && r.back.place === 'run' && r.back.n === 6, 'asked for under another tab: ' + J([r.away, r.back]));
+  });
+});
+
+serial('trovo://start on each kind of day, on the native Log and at a cold start: a lift day\'s overview, a run day its form, an activity\'s place and form, an empty day the build sheet, a rest day, before the start and no programme today\'s page with no red words, a day that is done lands there', async () => {
+  const today = () => { const d = new Date(); return isoOf(d); };
+  const soon = () => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + 8 - (d.getDay() || 7)); return isoOf(d); };
+  const lift = { id: 77, date: today(), type: 'Push', week: 6, note: '', prs: [], exercises: [{ name: 'Bench Press', sets: 1, reps: [8], weight: 185, weightLog: [185], rpe: 8 }] };
+  const days = [
+    ['lift', LIFT, 'workout', undefined, 'sessionOverviewOverlay'],
+    ['lift, done', every('Push', { seed: { kt_sessions: J([lift]) } }), 'workout', undefined, ''],
+    ['run', every('Run'), 'run', 'run', ''],
+    ['an activity', every('Tennis'), 'sport:Tennis', 'sport:Tennis', ''],
+    ['empty', every('Arms', { edit: (r) => r.weeks.forEach((w) => { w.arms = []; }) }), 'workout', undefined, 'buildDayOverlay'],
+    ['rest', every('Rest'), 'workout', undefined, ''],
+    ['before the start', every('Push', { week: 1, monday: soon() }), 'workout', undefined, ''],
+    ['no programme', Object.assign(every('Push', { week: 1 }), { kt_routine: 'null' }), 'workout', undefined, ''],
+  ];
+  for (const cold of [false, true]) for (const [what, seed, place, form, sheet] of days) {
+    const app = await pageBoot('tabs67', { seed, init: WALK + (cold ? 'window.__fpShellHelloDelay = 250;' : '') });
+    try {
+      if (!cold) { await native(app); await ev(app, () => { switchTab('settings'); }); await settle(app); await ev(app, () => { __fpShell.select('log', 'deepLink'); }); }
+      await ev(app, () => { _handleDeepLink('trovo://start'); }); await native(app); await settle(app, 350);
+      const r = await ev(app, () => ({ route: (__models().pop() || {}).route, sheets: _fpSheetsNodes().map((e) => e.id), toasts: __fpShell.of('toast').map((t) => t.text), web: __toast(), forms: [...new Set(__forms)].join(' '), log: runLogOpen, tab: currentTab })), g = (await seen(app))[0];
+      const ok = r.route && r.route.place === place && r.route.form === form && !r.route.path.length;
+      assert(ok && J([r.sheets, r.toasts, r.web, r.log, r.tab]) === J([sheet ? [sheet] : [], [], '', false, 'log']) && !/web/.test(r.forms) && !/web|over/.test(g.replace(/^native /, '')), (cold ? 'cold, ' : '') + what + ': ' + J([r, g]));
+    } finally { await app.close(); }
+  }
+});
+
+serial('the tools\' routes: a sub-tab, a day, a page and a form of native Log, each in the first model that goes; on the web Log a sub-tab as before and nothing for the rest', async () => {
+  const day = isoOf(new Date());
+  for (const [nav, want, sub] of [['log/workout', { place: 'workout' }, 'workout'], ['log/run', { place: 'run' }, 'run'], ['log/body', { place: 'body' }, 'body'], ['log/sport', { place: 'plus' }, 'sport'],
+    ['log/day/' + day, { place: 'workout', day }, 'workout'], ['log/thisweek', { path: ['thisweek'], place: 'workout' }, 'workout'], ['log/lift:Bench Press', { path: ['lift:Bench Press'], place: 'workout' }, 'workout'], ['log/nothere', { place: 'workout' }, 'workout'],
+    ['log/form/run', { place: 'run', form: 'run' }, 'run'], ['log/form/weight', { place: 'body', form: 'weight' }, 'body'], ['log/form/sport:Tennis', { place: 'sport:Tennis', form: 'sport:Tennis' }, 'Tennis'], ['log/form/plus', { place: 'plus', form: 'plus' }, 'sport']]) {
+    await withPage('tabs67', { seed: Object.assign({}, LIFT, { kt_dev_nav: nav, kt_sessions: J([{ id: 9, date: isoOf(new Date(Date.now() - 4 * 864e5)), type: 'Push', week: 5, note: '', prs: [], exercises: [{ name: 'Bench Press', sets: 1, reps: [8], weight: 185, weightLog: [185], rpe: 8 }] }]) }) }, async (app) => {
+      await settle(app, 200); const r = await route(app), s = await ev(app, () => [logSubTab, currentTab, __form()]);
+      if (r) delete r.n; assert(J(r) === J(Object.assign({ path: [] }, want)) && J(s) === J([sub, 'log', 'native']), nav + ': ' + J([r, s]));
+    });
+  }
+  for (const [nav, sub] of [['log/body', 'body'], ['log/form/run', 'workout'], ['log/thisweek', 'workout']]) await withPage('tabs67web', { seed: { kt_dev_nav: nav } }, async (app) => { await settle(app, 200); assert(J(await ev(app, () => [logSubTab, __form(), __toast()])) === J([sub, 'web', '']), nav + ' on the web'); });
+});
+
+serial('midnight and a workout\'s minutes change the model and ask for no place; with nothing under way a minute sends nothing; a tap on Log\'s own tab says nothing back; an activity taken off Log\'s tabs while it shows goes to +', async () => {
+  await withDay(LIFT, { clock: { time: new Date(new Date().setHours(23, 57, 0, 0)) } }, async (app) => {
+    let r = await ev(app, async () => { const n = __n(); _dayTick(); await __w(40); const a = await __fpShell.tap('log'); await __w(40); return [__msgs(n), a, __models().pop().route || null]; });
+    assert(J(r[0]) === '[]' && r[1] && r[1].ok && r[2] === null, 'a quiet minute and a tap: ' + J(r));
+    await ev(app, () => { openDeckRunner('Push'); }); await settle(app, OPEN); await ev(app, () => { runnerOpen = false; runnerResumePending = true; paintRunner(); }); await settle(app, OPEN);
+    const said = () => ev(app, () => (/Started (\d+) minutes? ago/.exec(JSON.stringify(__models().pop())) || [])[1]);
+    const a = await said(); await app.page.clock.fastForward(61000); await settle(app, 80); const b = await said(); assert(+b === +a + 1, 'the minutes: ' + J([a, b]));
+    r = await ev(app, () => __models().pop().today); await app.page.clock.fastForward(180000); await settle(app, 150);
+    const t = await ev(app, () => [__models().pop().today, todayISO(), __models().pop().route || null, logSubTab]); assert(t[0] === t[1] && t[0] !== r && t[2] === null && t[3] === 'workout', 'midnight: ' + J([r, t]));
+  });
+  await withDay(LIFT, { seed: Object.assign({}, LIFT, { kt_log_tabs: '["run","Tennis"]' }) }, async (app) => {
+    const r = await ev(app, async () => { await FPScreens.call('log.at', { place: 'sport:Tennis' }); toggleLogTab('Tennis'); await __w(40); const m = __models().pop(); return [logSubTab, m.route && m.route.place, m.places.map((p) => p.id)]; });
+    assert(J(r) === '["sport","plus",["workout","run","plus"]]', 'taken off: ' + J(r));
+  });
+});

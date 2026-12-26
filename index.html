@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-53"/>
+<meta name="build" content="20261226-54"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -15313,7 +15313,7 @@ function applyStarterRoutine(a){
   _routineReplaced(cur, 'starter:'+Date.now());
   _startProgramme();
   closeStarterIntake();
-  logSubTab='workout'; switchTab('log');
+  logSubTab='workout'; _lgGo('workout'); switchTab('log');
   showToast(_programmeStarted() ? 'Starter block ready — week 1 starts today' : 'Starter block ready — week 1 starts Monday');
   haptic('success');
 }
@@ -15453,10 +15453,17 @@ function toggleLogTab(id){
   }
   lsSet('kt_log_tabs', tabs);
   // If the active sub-tab just got unpinned, fall back to the + tab.
-  if(logSubTab!=='workout' && logSubTab!=='sport' && tabs.indexOf(logSubTab)<0) logSubTab='sport';
+  if(logSubTab!=='workout' && logSubTab!=='sport' && tabs.indexOf(logSubTab)<0){ logSubTab='sport'; _lgGo('plus'); }
   render();
 }
 function switchLogSub(sub) {
+  _logSubTo(sub);
+  _lgGo(_lgPlace(sub));   // the iPhone's Log goes there too
+  render();
+  _logHealthSoon();
+}
+function _logHealthSoon(){ if(logSubTab==='run' || logSubTab==='sport' || _isSportTab(logSubTab)) setTimeout(checkRecentHealthRun, 400); }
+function _logSubTo(sub){
   // Close the inline run-log form on segment switch (addendum 0e: don't
   // preserve open state across mode switches). Drop confirmation strip too.
   if(sub !== 'run' && (runLogOpen || runLogConfirmed)){
@@ -15470,8 +15477,6 @@ function switchLogSub(sub) {
   // are kept — only a date chosen on an earlier visit goes).
   if(sub === 'sport' && logSubTab !== 'sport'){ sportLogDraft.date = ''; sportTabPicked = false; }
   logSubTab = sub;
-  render();
-  if(sub==='run' || sub==='sport' || _isSportTab(sub)) setTimeout(checkRecentHealthRun, 400);
 }
 
 
@@ -24810,6 +24815,20 @@ function _lgSub(place){
 }
 // The place the page asks the iPhone to show (_lgGo): it goes with every model until the iPhone says where it stands (log.at).
 var _lgRoute=null, _lgRouteN=0;
+// To a place of Log, a day of the workout's, a page behind it (path) or a form over it; false where Log is the page's own.
+function _lgGo(place, o){
+  if(!_fpTabWanted('log')) return false;
+  o=o||{}; _lgRoute={place:_lgSub(place) ? place : 'plus', day:o.day||'', path:o.path||[], form:o.form||'', at:o.at||'', n:++_lgRouteN};
+  if(_fp.shown.log && !_fpAway('log')) _fpPushModel('log', true);
+  return true;
+}
+// A tool's route: log/day/<iso>, log/form/<form>, log/<page>; a sub-tab's name is switchLogSub's (false).
+function _lgDevRoute(to){
+  if(!to || _lgSub(_lgPlace(to))) return false;
+  var m=/^(day|form)\/(.*)$/.exec(to), f=m && m[1]==='form' ? m[2] : '', place=f==='run' || f==='plus' || /^sport:/.test(f) ? f : f ? 'body' : 'workout';
+  _logSubTo(_lgSub(place)||'sport');
+  return _lgGo(place, {day:m && !f ? m[2] : '', form:f, path:m ? [] : [to]});
+}
 // The model with that place: of its pages those that are there now, up to the first that is not.
 function _lgScreen(rev){
   var m=_lgModel(rev), R=_lgRoute, r={path:[], n:R && R.n}, i; if(!R) return m;
@@ -24823,12 +24842,13 @@ function _lgPicture(key){
   if(!_fp.shown.log) return _prgNo('off');
   return _prgTake(key) || _prgNo('stale');
 }
-// Where the glass is.
+// Where the glass is: the page keeps its sub-tab with it, and looks for a workout in Health as its own switch does.
 function _lgAt(place, day, path, form){
   var sub=_lgSub(place);
   if(!sub || (day!=null && (!_fpStr(day) || _prgIso(day)!==day)) || (path!=null && !(Array.isArray(path) && path.every(_fpStr))) || (form!=null && !_fpStr(form))) return _prgNo('bad-args');
   if(!_fp.shown.log) return _prgNo('off');
   _lgRoute=null;
+  if(sub!==logSubTab){ _logSubTo(sub); if(currentTab==='log') render(); _logHealthSoon(); }
   return {ok:true};
 }
 // What a press does, by its id: {run}, or null where there is nothing of the kind now.
@@ -27902,7 +27922,7 @@ function _resumeDayAndRest(){
 // A screen kept on across midnight (the runner's wake lock, a phone on a stand) never
 // leaves the foreground, so no return rolls the day: Monday showed last week's loads and
 // pushed the watch last week's plan. A minute clock rolls it as a return would.
-function _dayTick(){ if(document.visibilityState!=='visible') return; _wakeSync(); if(todayISO()!==_lastSeenDay) _resumeDayAndRest(); else _roundAfterWorkout(); }
+function _dayTick(){ if(document.visibilityState!=='visible') return; _wakeSync(); if(todayISO()!==_lastSeenDay) _resumeDayAndRest(); else _roundAfterWorkout(); if(currentTab==='log') _prgSoon(); }   // native Log says how long ago a workout was started
 setInterval(_dayTick, 60000);
 
 // ── Keyboard / assistive-tech access for clickable divs ──────────────────────
@@ -30756,11 +30776,12 @@ function _handleDeepLink(url){
     var _inProgress=_runnerInProgress();
     try{ var _dl=JSON.parse(localStorage.getItem('kt_runner_draft')||'null'); if(_dl&&_dl.session&&(Date.now()-(_dl.savedAt||0))<8*3600*1000) _inProgress=true; }catch(e){}
     switchTab('log');
-    if(!_inProgress && _act && _act.type==='run'){ logSubTab='run'; render(); setTimeout(function(){ try{ openRunLog(); }catch(e){} }, 150); return true; }
-    if(!_inProgress && _act && _act.type==='sport'){ logSubTab=String(_act.sportType||'sport'); render(); return true; }
-    logSubTab='workout'; render();
+    if(!_inProgress && _act && _act.type==='run'){ logSubTab='run'; if(_lgGo('run', {form:'run'})){ render(); return true; } render(); setTimeout(function(){ try{ openRunLog(); }catch(e){} }, 150); return true; }
+    if(!_inProgress && _act && _act.type==='sport'){ logSubTab=String(_act.sportType||'sport'); var _spl=_lgSub(_lgPlace(logSubTab)) ? _lgPlace(logSubTab) : 'plus'; _lgGo(_spl, {form:_spl}); render(); return true; }
+    logSubTab='workout'; var _nat=_lgGo('workout'); render();
     // A lift day whose workout is on the log has no START on its card either: the link lands there.
     if(!_inProgress && _act && _act.type==='lift' && getSessions().some(function(s){ return s.date===_todayKey() && s.type===_act.dayName; })) return true;
+    if(_nat && !_inProgress && _act && _act.type!=='lift') return true;   // nothing to start: today's page says so, with no red words over it
     setTimeout(function(){ try{ if(hasCustomRoutine()) startTodaySession(); }catch(e){} }, 150);
     return true;
   }
@@ -30784,6 +30805,7 @@ var _linkDone=Promise.resolve();
 // tool writes WebKit's file behind the native copy; it is taken once per
 // launch (a reload of the page does not route again). Routes:
 //   "log/workout" | "log/run" | "log/body" | "log/sport"
+//   "log/day/<iso>" | "log/form/<form>" ("run", "weight", "measure", "sport:Tennis", "plus") | "log/<page>" (build 67: native Log's, a page by its key)
 //   "progress" | "progress/compare" | "progress/records" | "progress/day" | "progress/calendar" | "settings"
 //   "progress/<page>" (build 66: a page of native Progress by its key, "progress/goals", "progress/lift:Bench Press")
 //   "settings/storage" (Settings at its About › Storage row) | "settings/storage-sheet" (the Storage sheet open)
@@ -30829,10 +30851,11 @@ function _devNavOnce(route){
         var head = parts[0], sub = parts[1], prg = head==='progress' && _fpTabWanted('progress');
         if(head==='log' || head==='progress' || head==='coach' || head==='settings'){
           if(head==='settings') _setDevRoute(parts.slice(1));
+          if(head==='log' && _fpTabWanted('log') && _lgDevRoute(parts.slice(1).join('/'))) sub='';
           if(prg){ _prgDevRoute(parts.slice(1).join('/')); if(sub!=='compare') sub=''; }
           switchTab(head);
         }
-        if(head==='log' && sub){ switchLogSub(sub); }
+        if(head==='log' && _lgSub(_lgPlace(sub))){ switchLogSub(sub); }
         if(head==='coach' && sub==='chat'){ coachView='chat'; render(); }
         if(head==='settings' && sub==='storage'){ var _sr=document.getElementById('fp-store-row'); if(_sr) _sr.scrollIntoView({block:'center'}); }
         if(head==='settings' && sub==='storage-sheet'){ openStorageSheet(); }
