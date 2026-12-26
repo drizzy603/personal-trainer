@@ -1,0 +1,51 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Tempo run",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "run",
+    "words": [
+     "Wednesday, December 16"
+    ],
+    "tick": true,
+    "num": "6.2",
+    "unit": "km"
+   },
+   {
+    "kind": "facts",
+    "id": "facts",
+    "facts": [
+     [
+      "31:00",
+      "time"
+     ],
+     [
+      "5:00",
+      "per km"
+     ]
+    ]
+   },
+   {
+    "kind": "line",
+    "id": "goal",
+    "text": "30 s per km faster than your goal"
+   },
+   {
+    "kind": "rows",
+    "id": "log",
+    "rows": [
+     {
+      "tap": {
+       "page": "day:2026-12-16"
+      },
+      "id": "log",
+      "title": "Share or edit"
+     }
+    ]
+   }
+  ],
+  "key": "run:1797404400000:2026-12-16"
+ }
+}

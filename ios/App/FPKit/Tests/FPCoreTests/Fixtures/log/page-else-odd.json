@@ -1,0 +1,117 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Another workout",
+  "blocks": [
+   {
+    "kind": "note",
+    "id": "say",
+    "text": "Every workout of your programme, any day you like."
+   },
+   {
+    "kind": "rows",
+    "id": "lifts",
+    "rows": [
+     {
+      "sub": "Bench Press 100 kg and 1 more",
+      "tag": "Today’s",
+      "button": {
+       "title": "Start",
+       "tap": {
+        "act": "start",
+        "value": "Push"
+       }
+      },
+      "tap": {
+       "page": "workout:Push"
+      },
+      "id": "w:Push",
+      "title": "Chest + Back"
+     },
+     {
+      "sub": "Leg Curl 27 kg",
+      "button": {
+       "title": "Start",
+       "tap": {
+        "act": "start",
+        "value": "Legs2"
+       }
+      },
+      "tap": {
+       "page": "workout:Legs2"
+      },
+      "id": "w:Legs2",
+      "title": "Legs B"
+     },
+     {
+      "sub": "Farmer Carry 32 kg",
+      "button": {
+       "title": "Start",
+       "tap": {
+        "act": "start",
+        "value": "Day6"
+       }
+      },
+      "tap": {
+       "page": "workout:Day6"
+      },
+      "id": "w:Day6",
+      "title": "Heavy <Singles>"
+     },
+     {
+      "sub": "Barbell Row 75 kg and 3 more, not in this week",
+      "button": {
+       "title": "Start",
+       "tap": {
+        "act": "start",
+        "value": "Pull"
+       }
+      },
+      "tap": {
+       "page": "workout:Pull"
+      },
+      "id": "w:Pull",
+      "title": "Pull"
+     },
+     {
+      "sub": "Back Squat 120 kg and 2 more, not in this week",
+      "button": {
+       "title": "Start",
+       "tap": {
+        "act": "start",
+        "value": "Legs"
+       }
+      },
+      "tap": {
+       "page": "workout:Legs"
+      },
+      "id": "w:Legs",
+      "title": "Legs"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "not",
+    "head": "Not lifting?",
+    "rows": [
+     {
+      "tap": {
+       "form": "run"
+      },
+      "id": "run",
+      "title": "A run"
+     },
+     {
+      "tap": {
+       "form": "activity"
+      },
+      "id": "act",
+      "title": "An activity"
+     }
+    ]
+   }
+  ],
+  "key": "else"
+ }
+}

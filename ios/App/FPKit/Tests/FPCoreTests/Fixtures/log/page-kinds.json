@@ -1,0 +1,155 @@
+{
+ "ok": true,
+ "page": {
+  "title": "All activities",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "g:Cardio",
+    "head": "Cardio",
+    "rows": [
+     {
+      "icon": "figure.outdoor.cycle",
+      "tap": {
+       "form": "activity:Cycling"
+      },
+      "id": "k:Cycling",
+      "title": "Cycling"
+     },
+     {
+      "icon": "figure.pool.swim",
+      "tap": {
+       "form": "activity:Swimming"
+      },
+      "id": "k:Swimming",
+      "title": "Swimming"
+     },
+     {
+      "icon": "figure.rower",
+      "tap": {
+       "form": "activity:Rowing"
+      },
+      "id": "k:Rowing",
+      "title": "Rowing"
+     },
+     {
+      "icon": "figure.hiking",
+      "tap": {
+       "form": "activity:Hiking"
+      },
+      "id": "k:Hiking",
+      "title": "Hiking"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "g:Sports",
+    "head": "Sports",
+    "rows": [
+     {
+      "icon": "figure.pickleball",
+      "tap": {
+       "form": "activity:Pickleball"
+      },
+      "id": "k:Pickleball",
+      "title": "Pickleball"
+     },
+     {
+      "icon": "figure.tennis",
+      "tap": {
+       "form": "activity:Tennis"
+      },
+      "id": "k:Tennis",
+      "title": "Tennis"
+     },
+     {
+      "icon": "figure.basketball",
+      "tap": {
+       "form": "activity:Basketball"
+      },
+      "id": "k:Basketball",
+      "title": "Basketball"
+     },
+     {
+      "icon": "figure.soccer",
+      "tap": {
+       "form": "activity:Soccer"
+      },
+      "id": "k:Soccer",
+      "title": "Soccer"
+     },
+     {
+      "icon": "figure.golf",
+      "tap": {
+       "form": "activity:Golf"
+      },
+      "id": "k:Golf",
+      "title": "Golf"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "g:Training",
+    "head": "Training",
+    "rows": [
+     {
+      "icon": "figure.cross.training",
+      "tap": {
+       "form": "activity:CrossFit"
+      },
+      "id": "k:CrossFit",
+      "title": "CrossFit"
+     },
+     {
+      "icon": "figure.boxing",
+      "tap": {
+       "form": "activity:Boxing"
+      },
+      "id": "k:Boxing",
+      "title": "Boxing"
+     },
+     {
+      "icon": "figure.climbing",
+      "tap": {
+       "form": "activity:Climbing"
+      },
+      "id": "k:Climbing",
+      "title": "Climbing"
+     },
+     {
+      "icon": "figure.yoga",
+      "tap": {
+       "form": "activity:Yoga"
+      },
+      "id": "k:Yoga",
+      "title": "Yoga"
+     },
+     {
+      "icon": "figure.mixed.cardio",
+      "tap": {
+       "form": "activity:Other"
+      },
+      "id": "k:Other",
+      "title": "Other"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "tabs",
+    "rows": [
+     {
+      "tap": {
+       "open": "tabs"
+      },
+      "id": "tabs",
+      "title": "Choose the tabs of Log"
+     }
+    ]
+   }
+  ],
+  "key": "kinds"
+ }
+}

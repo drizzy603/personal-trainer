@@ -48,6 +48,8 @@
 //
 // Build 66 (native Progress): two more, tabs66 (tabs65 with the piece progress and the block kinds its binary draws,
 // shell '66') and tabs66web (the same binary with progress off by the policy file). No message was added.
+// Build 67 (native Log): two more, tabs67 (tabs66 with the piece log, its block kinds and form fields, shell '67') and
+// tabs67web (the same binary with log off by the policy file). No message was added.
 //
 // Usage in a spec:
 //   const { boot, assert, run } = require('../lib/harness');
@@ -141,7 +143,7 @@ function startServer(html) {
 //                    'classic' or false: none, whatever STORE says. Default: process.env.STORE.
 // opts.storeCheck  — false skips the drift check at close (a spec that leaves a difference on purpose)
 // opts.shell       — the shell contract: 'none', 'inert', 'coach', 'inert61', 'coach61', 'tabs', 'tabsWeb', 'coach63',
-//                    'tabs63', 'off63', 'tabs65', 'tabs65web', 'tabs66', 'tabs66web' or a flag object (SHELLS, shellFlag below). Default for a native boot:
+//                    'tabs63', 'off63', 'tabs65', 'tabs65web', 'tabs66', 'tabs66web', 'tabs67', 'tabs67web' or a flag object (SHELLS, shellFlag below). Default for a native boot:
 //                    FP_SHELL_INERT=1 'inert61', FP_SHELL_INERT=60 'inert', else 'none'. Combines with opts.store.
 // opts.shellMethods — the TrovoShell methods the mock registers (default SHELL_METHODS['63'] for a flag that lists
 //                    features or names a shell of 63 or later, SHELL_METHODS['61'] for one whose binary names tabs,
@@ -215,7 +217,7 @@ async function boot(opts = {}) {
   }, { seed, native: !!opts.native, watchPending: opts.watchPending || [] });
   if (opts.init) await page.addInitScript(opts.init);
   if (shell) {
-    const methods = opts.shellMethods || SHELL_METHODS[is66(shell) ? '66' : is65(shell) ? '65' : is63(shell) ? '63' : is61(shell) ? '61' : '60'];
+    const methods = opts.shellMethods || SHELL_METHODS[is67(shell) ? '67' : is66(shell) ? '66' : is65(shell) ? '65' : is63(shell) ? '63' : is61(shell) ? '61' : '60'];
     await page.addInitScript(shellMock, { flag: shell, methods, rules: MOCK_RULES.toString(), args: messageArgs(), timeouts: intentTimeouts() });
   }
   if (opts.clock) await page.clock.install(opts.clock.time !== undefined ? { time: opts.clock.time } : {});
@@ -287,7 +289,10 @@ function run(name, fn) {
 //   'tabs66'   build 66, tab root, everything on: tabs65 and the native Progress (its flag's progress.kinds names the
 //              block kinds the binary draws);
 //   'tabs66web' build 66's binary with native Progress off (the policy file): tabs65's screens under shell '66';
-//   or a flag object {v, min, shell, screens, binary?, tabs?, features?, settings?, progress?}.
+//   'tabs67'   build 67, tab root, everything on: tabs66 and the native Log (its flag's log.kinds and log.fields name
+//              the block kinds and the form fields the binary draws);
+//   'tabs67web' build 67's binary with native Log off (the policy file): tabs66's screens under shell '67';
+//   or a flag object {v, min, shell, screens, binary?, tabs?, features?, settings?, progress?, log?}.
 // The four 61 flags are JSON.parse of contract 2.1's canonical strings, kept verbatim (FPCore's ContractTests hold
 // the same strings). FP_SHELL_INERT=1 (tests/run.sh passes it) runs every native boot that names no shell as
 // 'inert61', FP_SHELL_INERT=60 as build 60's 'inert'.
@@ -322,6 +327,12 @@ const CANONICAL_66 = {
   tabs66: '{"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["bars","big","curve","empty","log","month","note","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
   tabs66web: '{"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
 };
+// Build 67's flags (native Log): `log` names the block kinds and the form fields the binary draws exactly when the piece
+// is among the screens; both tabs draw all kinds, so progress.kinds is the same list.
+const CANONICAL_67 = {
+  tabs67: '{"binary":["coach","coachHome","log","progress","settings","tabs"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"67","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+  tabs67web: '{"binary":["coach","coachHome","log","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"67","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+};
 const SHELLS = {
   none: null,
   inert: { v: 1, min: 1, shell: '60', screens: [], binary: ['coach'] },
@@ -337,9 +348,11 @@ const SHELLS = {
   tabs65web: JSON.parse(CANONICAL_65.tabs65web),
   tabs66: JSON.parse(CANONICAL_66.tabs66),
   tabs66web: JSON.parse(CANONICAL_66.tabs66web),
+  tabs67: JSON.parse(CANONICAL_67.tabs67),
+  tabs67web: JSON.parse(CANONICAL_67.tabs67web),
 };
 // The TrovoShell methods each binary registers (CapApp/TrovoShellPlugin.swift pluginMethods; contract 3.1). v1 grows
-// by additions: the first 11 of 61's are 60's, the first 14 of 63's are 61's (62, 64, 65 and 66 added none).
+// by additions: the first 11 of 61's are 60's, the first 14 of 63's are 61's (62 and 64 to 67 added none).
 const SHELL_METHODS = {
   '60': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility'],
   '61': ['hello', 'bootDone', 'present', 'dismiss', 'model', 'toast', 'confirm', 'log', 'status', 'reset', 'visibility',
@@ -349,6 +362,7 @@ const SHELL_METHODS = {
 };
 SHELL_METHODS['65'] = SHELL_METHODS['63'].slice();
 SHELL_METHODS['66'] = SHELL_METHODS['63'].slice();
+SHELL_METHODS['67'] = SHELL_METHODS['63'].slice();
 // A build 61 flag: its binary names tabs.
 function is61(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('tabs') >= 0); }
 // A build 63 binary's flag: it lists features (['stream'], or none on), or its shell is 63 or later (the stream off).
@@ -357,6 +371,8 @@ function is63(flag) { return !!(flag && (Array.isArray(flag.features) || Number(
 function is65(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('settings') >= 0); }
 // A build 66 binary's flag: its binary names progress (on or off).
 function is66(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('progress') >= 0); }
+// A build 67 binary's flag: its binary names log (on or off).
+function is67(flag) { return !!(flag && Array.isArray(flag.binary) && flag.binary.indexOf('log') >= 0); }
 // intents.json's page-to-shell messages and their args, which the mock checks every call's options against.
 const INTENTS_JSON = path.join(ROOT, 'ios', 'App', 'FPKit', 'Tests', 'FPCoreTests', 'intents.json');
 let _messageArgs = null;
@@ -427,11 +443,11 @@ function BASE_PAGE() {
 // MOCK_RULES() returns {TAB_IDS, OVER_PAGE, depend, hello, barH, covers, funnel, fallBack}.
 function MOCK_RULES() {
   var TAB_IDS = ['log', 'progress', 'coach', 'settings'];
-  var OVER_PAGE = ['progress', 'settings'];   // the tabs a native screen can take over the page (FPCore ShellTabs.overPage)
+  var OVER_PAGE = ['log', 'progress', 'settings'];   // the tabs a native screen can take over the page (FPCore ShellTabs.overPage)
   var has = function (l, x) { return Array.isArray(l) && l.indexOf(x) >= 0; };
   // The dependency rule: which of `base` stay on under the root (live: a tab root that has not fallen back). tabs iff
   // a live tab root; coachHome iff tabs and coach; coach under a live tab root iff coachHome, else alone; a
-  // tab over the page (settings, build 65; progress, build 66) iff tabs, and nothing needs one. Other names (a spec's own screens) pass through.
+  // tab over the page (settings, build 65; progress, build 66; log, build 67) iff tabs, and nothing needs one. Other names (a spec's own screens) pass through.
   function depend(base, live) {
     base = Array.isArray(base) ? base : [];
     var on = { tabs: has(base, 'tabs') && !!live };
@@ -481,12 +497,12 @@ function MOCK_RULES() {
     return s.h;
   }
   // Whether a native screen covers the page with `tab` selected: a Coach tab that is not WEB, or a NATIVE tab over the
-  // page with no page sheet open over it (a visit: the page is what shows). s {coach, settings, progress, sheetsOpen}.
+  // page with no page sheet open over it (a visit: the page is what shows). s {coach, settings, progress, log, sheetsOpen}.
   function covers(s, tab) {
     return tab === 'coach' ? s.coach !== 'web' : OVER_PAGE.indexOf(tab) >= 0 && s[tab] === 'native' && !s.sheetsOpen;
   }
   // The funnel (8.1) for a selection of `tab` from `source` ('tap', 'page', 'deepLink', 'stray') on s {selected, seq,
-  // coach, settings, progress, sheetsOpen}: whether it moves, the seq after, and the messages to the page in order (shell.covered
+  // coach, settings, progress, log, sheetsOpen}: whether it moves, the seq after, and the messages to the page in order (shell.covered
   // on before a native screen covers the page, off after the last one went, nothing between two that both cover it, the
   // Coach tab and the tabs over the page; tabs.select for tap, deepLink and stray).
   // A re-tap takes the next seq and sends again:true; a page or deepLink selection of the selected tab does nothing.
@@ -625,8 +641,8 @@ function shellMock(arg) {
       const t = flag.tabs && typeof flag.tabs === 'object' ? flag.tabs : null;
       const b = t && t.bar && typeof t.bar === 'object' ? t.bar : {};
       scene = { root: t ? 'tabs' : 'classic', fellBack: null, selected: (t && t.selected) || 'log', seq: 0, rev: 0,
-        bar: { h: (b.h | 0) || 0, safe: (b.safe | 0) || 0 }, coach: t ? 'waiting' : 'web', settings: 'web', progress: 'web', pushed: false,
-        home: null, settingsModel: null, progressModel: null,
+        bar: { h: (b.h | 0) || 0, safe: (b.safe | 0) || 0 }, coach: t ? 'waiting' : 'web', settings: 'web', progress: 'web', log: 'web', pushed: false,
+        home: null, settingsModel: null, progressModel: null, logModel: null,
         switches: { tabs: true }, declined: {}, strays: 0, policy: { at: null, result: null }, docs: 0, said: 0 };
     }
     scene.docs++;
@@ -634,7 +650,7 @@ function shellMock(arg) {
     save();
   }
   const live = () => !!(scene && scene.root === 'tabs' && !scene.fellBack);
-  const doc = { sheetsOpen: false, negotiated: null, off: [], covered: false, homeModel: false, settingsModel: false, progressModel: false, declared: false,
+  const doc = { sheetsOpen: false, negotiated: null, off: [], covered: false, homeModel: false, settingsModel: false, progressModel: false, logModel: false, declared: false,
     page: null, helloAt: null };
   const shownBar = () => ({ h: R.barH({ fellBack: scene.fellBack, selected: scene.selected, coach: scene.coach,
     sheetsOpen: doc.sheetsOpen, h: scene.bar.h }), safe: scene.bar.safe, rev: scene.rev });
@@ -674,7 +690,7 @@ function shellMock(arg) {
   // ---- the funnel and the fallback (61) ----
   const over = (s) => R.OVER_PAGE.indexOf(s) >= 0;
   const overWeb = () => R.OVER_PAGE.forEach((s) => { scene[s] = 'web'; });
-  const slots = () => ({ coach: scene.coach, settings: scene.settings, progress: scene.progress, sheetsOpen: doc.sheetsOpen });
+  const slots = () => ({ coach: scene.coach, settings: scene.settings, progress: scene.progress, log: scene.log, sheetsOpen: doc.sheetsOpen });
   const coversNow = () => R.covers(slots(), scene.selected);
   // A tab over the page (65, 66): shell.covered after its slot turned native or web, or a visit began or ended, only when it changed.
   const syncCovered = () => { const on = coversNow(); if (on !== doc.covered) sendAll([['shell.covered', { on }]]); };
@@ -1231,4 +1247,4 @@ function shellMock(arg) {
   (arg.methods || []).forEach((n) => { window.Capacitor.Plugins.TrovoShell[n] = n === 'coachFetch' ? methodCb(n) : method(n); });
 }
 
-module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, CANONICAL_66, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs, intentTimeouts };
+module.exports = { boot, assert, run, SEED, SHELLS, SHELL_METHODS, CANONICAL_61, CANONICAL_63, CANONICAL_65, CANONICAL_66, CANONICAL_67, MOCK_RULES, BASE_PAGE, shellFlag, is63, messageArgs, intentTimeouts };

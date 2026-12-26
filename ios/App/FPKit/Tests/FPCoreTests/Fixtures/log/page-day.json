@@ -1,0 +1,86 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Friday, December 18",
+  "card": true,
+  "prev": "day:2026-12-17",
+  "blocks": [
+   {
+    "title": "Legs",
+    "sub": "1 lift, 5,500 lb",
+    "lines": [
+     {
+      "title": "Back Squat",
+      "sub": "Best of 3 sets, effort 8",
+      "value": "250 lb × 8",
+      "sets": [
+       "250 lb × 8",
+       "250 lb × 8",
+       "250 lb × 6"
+      ]
+     }
+    ],
+    "share": {
+     "share": {
+      "what": "workout",
+      "key": "1797616800000"
+     }
+    },
+    "kind": "log",
+    "id": "session:1797616800000:2026-12-18",
+    "mark": 1,
+    "edit": {
+     "open": "edit:session:1797616800000:2026-12-18"
+    },
+    "move": {
+     "act": "move:session:1797616800000:2026-12-18",
+     "day": "2026-12-18",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:session:1797616800000:2026-12-18",
+     "title": "Delete workout",
+     "ask": "Delete this workout?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   },
+   {
+    "title": "Easy run",
+    "facts": [
+     [
+      "3 km",
+      "distance"
+     ],
+     [
+      "18:00",
+      "time"
+     ],
+     [
+      "6:00 per km",
+      "pace"
+     ]
+    ],
+    "kind": "log",
+    "id": "run:1797577200000:2026-12-18",
+    "mark": 2,
+    "edit": {
+     "open": "edit:run:1797577200000:2026-12-18"
+    },
+    "move": {
+     "act": "move:run:1797577200000:2026-12-18",
+     "day": "2026-12-18",
+     "max": "2026-12-18"
+    },
+    "remove": {
+     "act": "delete:run:1797577200000:2026-12-18",
+     "title": "Delete run",
+     "ask": "Delete this run?",
+     "text": "It leaves your log. You can undo it right after.",
+     "yes": "Delete"
+    }
+   }
+  ],
+  "key": "day:2026-12-18"
+ }
+}

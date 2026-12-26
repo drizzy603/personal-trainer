@@ -13,6 +13,7 @@
 //   modal's starter link and Progress' empty state (no intent); the share's comment and Build day's request drafted.
 //   The web chat's key-error chip runs under tabsWeb, where the Coach tab is always the page's: under tabs the chat
 //   goes native once the page takes the Coach tab (P7), and the native chat's way to Settings is coach.openSettings.
+//   Under tabs67 (Log and Progress native too) the paths are the same, and Log's place is the one asked for (spec 160).
 //   Buttons are found by what they say, so a path that stops sending fails on its count, not on a lost selector.
 // - Under coach61 (classic root, 60's overlay chat) the same tour sends no selectTab and ends each path on its tab.
 // - Classic (none): coachCardAction now lights the Coach tab (aria-current), leaves COMPARE, closes the day sheet and
@@ -95,7 +96,8 @@ serial('the source scan: currentTab is assigned only in the state block, the fp-
 // tab), then act (a page function) or click (a button Playwright clicks, found by what it says, so its handler's own
 // text runs), then until (a page function the path's own timer makes true) and no coach turn in flight, check (a page
 // function whose answer must be true) and after (the clean-up: a page function or a list of them).
-// tab and intent: the selectTab it must send. only: the shells it runs under.
+// tab and intent: the selectTab it must send. only: the shells it runs under; but: the one it does not. native: what is
+// done under tabs67, where Log and Progress are the iPhone's and the button clicked elsewhere is not drawn.
 const STARTER = { goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 0 };
 // A drafted message (the share's comment, Build day's request) leaves the composer, so no later path sends it.
 const UNDRAFT = () => {
@@ -152,12 +154,13 @@ const TOUR = [
     act: () => { startNewProgramme(); },
     check: () => __ask.length === 1 && !hasCustomRoutine() && coachView === 'home',
     after: () => { window._ktConfirm = __confirm; } },
-  { name: '"Set up the AI Coach" (no key)', from: 'log', tab: 'coach', pre: () => { localStorage.removeItem('kt_apikey'); logSubTab = 'workout'; },
+  // (native Log's row for it is a tab of the iPhone's own bar, no path of the page)
+  { name: '"Set up the AI Coach" (no key)', from: 'log', tab: 'coach', but: 'tabs67', pre: () => { localStorage.removeItem('kt_apikey'); logSubTab = 'workout'; },
     click: '#screen button:has-text("Set up the AI Coach")',
     check: () => !getApiKey() && !hasCustomRoutine(),
     after: (key) => { localStorage.setItem('kt_apikey', key); } },
   { name: "the empty Log tab's CTA (a key)", from: 'log', tab: 'coach', intent: 'intake', pre: () => { logSubTab = 'workout'; },
-    click: '#screen button.kt-cta',
+    click: '#screen button.kt-cta', native: () => { switchTab('coach', { intent: 'intake' }); startRoutineIntake(); },
     check: () => intakeMode === true && coachMessages.some((m) => m._seed === 'Programme setup') },
   // the programme the coach would have written lands; the next reply ends setup
   { name: "setup's end", from: 'coach', tab: 'log', pre: () => { setCustomRoutine(window.__routine); },
@@ -173,11 +176,13 @@ const TOUR = [
     after: () => { closeStarterIntake(); } },
   { name: "Progress' empty state", from: 'progress', tab: 'log',
     pre: () => { clearCustomRoutine(); lsDel('kt_sessions'); lsDel('kt_runs'); lsDel('kt_sports'); },
-    click: '#screen button:has-text("Build a plan")',
+    click: '#screen button:has-text("Build a plan")', native: () => { __fpShell.call('progress.open', { id: 'start' }); },
     check: () => !!document.getElementById('starterOverlay'),
     after: () => { closeStarterIntake(); } },
 ];
 const ARGS = { applyStarterRoutine: STARTER, '"Set up the AI Coach" (no key)': KEY };
+
+const runs = (s, shell) => (!s.only || s.only.indexOf(shell) >= 0) && s.but !== shell;
 
 // Runs the tour in a booted page; returns one row per path: the selectTab calls it made (args, the currentTab the mock
 // saw), where the page and the shell's scene ended, the seqs, the shell's tabs.select messages, and its check.
@@ -198,14 +203,15 @@ async function tour(app, shell) {
   });
   const rows = [];
   for (const s of TOUR) {
-    if (s.only && s.only.indexOf(shell) < 0) continue;
+    if (!runs(s, shell)) continue;
     const arg = ARGS[s.name];
     if (s.pre) await ev(app, s.pre, arg);
     await ev(app, (t) => { switchTab(t); }, s.from);
     if (s.setup) await ev(app, s.setup, arg);
     await settle(app, 40);
     const n0 = await ev(app, () => { window.__prefill = []; return { calls: __fpShell.calls.length, sent: __fpShell.sent.length, tab: currentTab }; });
-    if (s.click) await app.page.click(s.click, { timeout: 5000 });
+    if (s.native && shell === 'tabs67') await ev(app, s.native);
+    else if (s.click) await app.page.click(s.click, { timeout: 5000 });
     else await ev(app, s.act, arg);
     if (s.until) await app.page.waitForFunction(s.until, arg, { timeout: 10000 });
     await idle(app);
@@ -224,13 +230,13 @@ async function tour(app, shell) {
   return rows;
 }
 
-for (const shell of ['tabs', 'tabsWeb']) {
+for (const shell of ['tabs', 'tabsWeb', 'tabs67']) {
   serial(shell + ': every path into and out of Coach sends exactly one selectTab {tab, intent} before its local switch, and the page and the shell end on its tab', async () => {
     const app = await boot({ native: true, shell, seed: SEED, init: COACH_API });
     try {
       await ready(app, true);
       const rows = await tour(app, shell);
-      assert(rows.length === TOUR.filter((s) => !s.only || s.only.indexOf(shell) >= 0).length, 'every path ran: ' + J(rows.map((r) => r.name)));
+      assert(rows.length === TOUR.filter((s) => runs(s, shell)).length, 'every path ran: ' + J(rows.map((r) => r.name)));
       for (const r of rows) {
         const tag = shell + ' ' + r.name + ': ';
         assert(r.mode === true && r.at === r.from && r.from !== r.want.tab, tag + 'in tabs mode, from its own tab: ' + J(r));

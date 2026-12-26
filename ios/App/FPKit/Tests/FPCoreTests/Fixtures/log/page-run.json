@@ -1,0 +1,100 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Easy run",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "run",
+    "words": [
+     "Tuesday, December 15"
+    ],
+    "tick": true,
+    "num": "5",
+    "unit": "km"
+   },
+   {
+    "kind": "facts",
+    "id": "facts",
+    "facts": [
+     [
+      "27:20",
+      "time"
+     ],
+     [
+      "5:28",
+      "per km"
+     ],
+     [
+      "Okay",
+      "how it felt"
+     ],
+     [
+      "148",
+      "heart rate"
+     ]
+    ]
+   },
+   {
+    "kind": "line",
+    "id": "goal",
+    "text": "2 s per km faster than your goal"
+   },
+   {
+    "kind": "rows",
+    "id": "like",
+    "head": "Runs like it",
+    "rows": [
+     {
+      "sub": "This run, 5 km",
+      "id": "like:1797318000000",
+      "title": "Tuesday, December 15",
+      "value": "5:28 per km"
+     },
+     {
+      "sub": "5.2 km",
+      "tap": {
+       "page": "run:1796713200000:2026-12-08"
+      },
+      "id": "like:1796713200000",
+      "title": "Tuesday, December 8",
+      "value": "5:30 per km"
+     },
+     {
+      "sub": "4.5 km",
+      "tap": {
+       "page": "run:1796108400000:2026-12-01"
+      },
+      "id": "like:1796108400000",
+      "title": "Tuesday, December 1",
+      "value": "5:30 per km"
+     },
+     {
+      "sub": "5 km",
+      "tag": "Best",
+      "tap": {
+       "page": "run:1794294000000:2026-11-10"
+      },
+      "id": "like:1794294000000",
+      "title": "Tuesday, November 10",
+      "value": "5:00 per km"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "log",
+    "rows": [
+     {
+      "tap": {
+       "page": "day:2026-12-15"
+      },
+      "id": "log",
+      "title": "Share or edit"
+     }
+    ]
+   }
+  ],
+  "key": "run:1797318000000:2026-12-15"
+ }
+}

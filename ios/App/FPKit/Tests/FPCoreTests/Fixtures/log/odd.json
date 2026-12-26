@@ -1,0 +1,767 @@
+{
+ "v": 1,
+ "rev": 10,
+ "boot": "b1791561600000-c3",
+ "room": "heavyweight",
+ "paper": true,
+ "dynTypeOn": true,
+ "tokens": {
+  "color": {
+   "bg": "#f7f5ef",
+   "card": "#ffffff",
+   "card2": "#efece4",
+   "border": "rgba(15,15,15,.10)",
+   "accent": "#0a43f5",
+   "accentSoft": "rgba(10,67,245,.10)",
+   "accentDim": "rgba(10,67,245,.06)",
+   "onAccent": "#ffffff",
+   "accentInk": "#0a43f5",
+   "earned": "#b7f000",
+   "earnedInk": "#4f7000",
+   "satAccent": "#4d7cff",
+   "green": "#4f7000",
+   "yellow": "#4f7000",
+   "red": "#dc2626",
+   "orange": "#ea580c",
+   "cyan": "#0a43f5",
+   "text": "#0f0f0f",
+   "muted": "#6b6b66",
+   "lite": "#3f3f3a",
+   "purple": "#0a43f5",
+   "blkLift": "#0a43f5",
+   "blkRun": "#0b7f58",
+   "blkSport": "#c2410c",
+   "sel": "rgba(10,67,245,.10)",
+   "eyebrow": "#0a43f5",
+   "headDot": "#0a43f5",
+   "userBubble": "#0a43f5",
+   "onUserBubble": "#ffffff",
+   "chipPrimary": "#0a43f5",
+   "chipPrimaryText": "#ffffff",
+   "chipPrimaryBorder": "#0a43f5",
+   "pill": "#ffffff",
+   "pillIcon": "#4f7000",
+   "takeEyebrow": "#0a43f5",
+   "ledgerHead": "#0a43f5",
+   "deltaGood": "#4f7000",
+   "deltaWarn": "color-mix(in srgb, #ea580c 80%, #0f0f0f)",
+   "progAction": "#0a43f5",
+   "composerFocus": "#0a43f5"
+  },
+  "type": {
+   "title": 22,
+   "headEyebrow": 10,
+   "headMeta": 10,
+   "model": 11,
+   "body": 15,
+   "bubble": 15,
+   "heading": 16,
+   "eyebrow": 9,
+   "metricLabel": 10,
+   "metricValue": 13,
+   "metricRef": 12,
+   "take": 14,
+   "chip": 13,
+   "pill": 12,
+   "note": 13,
+   "day": 10,
+   "ledgerHead": 9,
+   "ledgerRow": 13,
+   "ledgerNote": 11,
+   "button": 13,
+   "table": 13,
+   "tableHead": 10,
+   "composer": 16,
+   "thinking": 13,
+   "emptyTitle": 22,
+   "emptySub": 14
+  },
+  "space": {
+   "gutter": 20,
+   "messageGap": 8,
+   "turnGap": 20,
+   "blockGap": 10,
+   "sectionGap": 12,
+   "paragraphGap": 10,
+   "listItemGap": 6,
+   "cardPadH": 14,
+   "cardPadV": 12,
+   "metricPadV": 10,
+   "bubblePadH": 16,
+   "bubblePadV": 12,
+   "chipPadH": 16,
+   "chipPadV": 10,
+   "chipGap": 8,
+   "pillGap": 6,
+   "pillPadH": 10,
+   "pillPadV": 5,
+   "composerPad": 6,
+   "hit": 44
+  },
+  "radius": {
+   "card": 14,
+   "bubble": 16,
+   "bubbleTail": 5,
+   "chip": 22,
+   "pill": 12,
+   "composer": 16,
+   "send": 12,
+   "button": 12,
+   "code": 5,
+   "photo": 10,
+   "table": 14
+  },
+  "font": {
+   "body": "Archivo",
+   "eyebrow": "Archivo",
+   "display": "Anton",
+   "mono": "Archivo"
+  }
+ },
+ "today": "2026-12-14",
+ "logs": 41,
+ "places": [
+  {
+   "id": "workout",
+   "name": "Workout",
+   "first": "2026-12-14",
+   "strip": [
+    {
+     "id": "2026-12-14",
+     "dow": "Mon",
+     "num": "14",
+     "word": "C+B",
+     "today": true,
+     "spoken": "Monday, December 14, Chest + Back, today"
+    },
+    {
+     "id": "2026-12-15",
+     "dow": "Tue",
+     "num": "15",
+     "word": "Run",
+     "spoken": "Tuesday, December 15, Run"
+    },
+    {
+     "id": "2026-12-16",
+     "dow": "Wed",
+     "num": "16",
+     "word": "Arms",
+     "spoken": "Wednesday, December 16, Arms"
+    },
+    {
+     "id": "2026-12-17",
+     "dow": "Thu",
+     "num": "17",
+     "word": "zerche",
+     "spoken": "Thursday, December 17, zercher yoga"
+    },
+    {
+     "id": "2026-12-18",
+     "dow": "Fri",
+     "num": "18",
+     "word": "Legs B",
+     "spoken": "Friday, December 18, Legs B"
+    },
+    {
+     "id": "2026-12-19",
+     "dow": "Sat",
+     "num": "19",
+     "word": "Heavy",
+     "spoken": "Saturday, December 19, Heavy <Singles>"
+    },
+    {
+     "id": "2026-12-20",
+     "dow": "Sun",
+     "num": "20",
+     "word": "Run",
+     "spoken": "Sunday, December 20, Run"
+    }
+   ],
+   "pages": [
+    {
+     "id": "2026-12-14",
+     "title": "Chest + Back",
+     "line": {
+      "text": "Monday, December 14",
+      "short": "Mon, Dec 14",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "blocks": [
+      {
+       "kind": "exercises",
+       "id": "list",
+       "rows": [
+        {
+         "id": "ex:Bench Press",
+         "title": "Bench Press",
+         "num": "100",
+         "unit": "kg",
+         "sets": "3 sets: 1, 5, 5 at 100 to 85 kg",
+         "sub": "First time"
+        },
+        {
+         "id": "ex:Pull Up",
+         "title": "Pull Up",
+         "num": "+11.5",
+         "unit": "kg",
+         "sets": "3 sets to the limit",
+         "sub": "First time"
+        }
+       ]
+      },
+      {
+       "kind": "line",
+       "id": "sets",
+       "text": "6 sets, about 15 minutes"
+      },
+      {
+       "kind": "note",
+       "id": "first",
+       "text": "After your first workout this page shows what you did."
+      },
+      {
+       "kind": "rows",
+       "id": "else",
+       "rows": [
+        {
+         "tap": {
+          "page": "else"
+         },
+         "id": "else",
+         "title": "Another workout"
+        }
+       ],
+       "bare": true
+      },
+      {
+       "kind": "coach",
+       "id": "coach",
+       "head": "Coach",
+       "ask": {
+        "title": "Ask the Coach",
+        "tap": {
+         "tab": "coach",
+         "chat": true
+        }
+       },
+       "text": "Bench Press is the main lift. Target 100 kg at RPE 7 — stop one rep shy if speed drops.",
+       "hide": {
+        "act": "coach.hide"
+       }
+      },
+      {
+       "kind": "tiles",
+       "id": "figures",
+       "bare": true,
+       "tiles": [
+        {
+         "id": "week",
+         "big": "0 of 5",
+         "words": "days this week",
+         "tap": {
+          "tab": "progress"
+         }
+        }
+       ]
+      },
+      {
+       "kind": "buttons",
+       "id": "more",
+       "buttons": [
+        {
+         "title": "Move Chest + Back to another day",
+         "tap": {
+          "page": "move:2026-12-14"
+         }
+        },
+        {
+         "title": "Change the week",
+         "tap": {
+          "open": "schedule"
+         }
+        }
+       ]
+      }
+     ],
+     "float": {
+      "title": "Start Chest + Back",
+      "tap": {
+       "act": "start",
+       "value": "Push"
+      }
+     }
+    },
+    {
+     "id": "2026-12-15",
+     "title": "Run day",
+     "line": {
+      "text": "Tuesday, December 15",
+      "short": "Tue, Dec 15",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "back": "Back to today",
+     "blocks": [
+      {
+       "kind": "ask",
+       "id": "run",
+       "text": "Tempo run, as far as you like."
+      },
+      {
+       "kind": "buttons",
+       "id": "more",
+       "buttons": [
+        {
+         "title": "Move the run to another day",
+         "tap": {
+          "page": "move:2026-12-15"
+         }
+        }
+       ]
+      }
+     ],
+     "float": {
+      "title": "Log this run today",
+      "tap": {
+       "form": "run"
+      }
+     }
+    },
+    {
+     "id": "2026-12-16",
+     "title": "Arms day",
+     "line": {
+      "text": "Wednesday, December 16",
+      "short": "Wed, Dec 16",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "back": "Back to today",
+     "blocks": [
+      {
+       "kind": "ask",
+       "id": "empty",
+       "text": "No exercises in Arms yet.",
+       "note": "Build it from the library, at loads you have used."
+      }
+     ],
+     "float": {
+      "title": "Build Arms day",
+      "tap": {
+       "open": "build:Arms"
+      }
+     }
+    },
+    {
+     "id": "2026-12-17",
+     "title": "“zercher yoga”",
+     "line": {
+      "text": "Thursday, December 17",
+      "short": "Thu, Dec 17",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "back": "Back to today",
+     "blocks": [
+      {
+       "kind": "ask",
+       "id": "unread",
+       "text": "This version cannot read what this day is set to.",
+       "note": "It is kept exactly as it is written.",
+       "first": {
+        "title": "Choose the day",
+        "tap": {
+         "open": "schedule:thu"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "2026-12-18",
+     "title": "Legs B day",
+     "line": {
+      "text": "Friday, December 18",
+      "short": "Fri, Dec 18",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "back": "Back to today",
+     "blocks": [
+      {
+       "kind": "exercises",
+       "id": "list",
+       "rows": [
+        {
+         "id": "ex:Leg Curl",
+         "title": "Leg Curl",
+         "num": "27",
+         "unit": "kg",
+         "sets": "3 sets of 12 each",
+         "sub": "First time"
+        }
+       ]
+      },
+      {
+       "kind": "line",
+       "id": "sets",
+       "text": "3 sets, about 10 minutes"
+      },
+      {
+       "kind": "buttons",
+       "id": "more",
+       "buttons": [
+        {
+         "title": "Move Legs B to another day",
+         "tap": {
+          "page": "move:2026-12-18"
+         }
+        }
+       ]
+      }
+     ],
+     "float": {
+      "title": "Start Legs B today",
+      "tap": {
+       "act": "start",
+       "value": "Legs2"
+      }
+     }
+    },
+    {
+     "id": "2026-12-19",
+     "title": "Heavy <Singles>",
+     "line": {
+      "text": "Saturday, December 19",
+      "short": "Sat, Dec 19",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "back": "Back to today",
+     "blocks": [
+      {
+       "kind": "exercises",
+       "id": "list",
+       "rows": [
+        {
+         "id": "ex:Farmer Carry",
+         "title": "Farmer Carry",
+         "num": "32",
+         "unit": "kg",
+         "sets": "4 sets of 40 m",
+         "sub": "First time"
+        }
+       ]
+      },
+      {
+       "kind": "line",
+       "id": "sets",
+       "text": "4 sets, about 10 minutes"
+      },
+      {
+       "kind": "buttons",
+       "id": "more",
+       "buttons": [
+        {
+         "title": "Move Heavy <Singles> to another day",
+         "tap": {
+          "page": "move:2026-12-19"
+         }
+        }
+       ]
+      }
+     ],
+     "float": {
+      "title": "Start Heavy <Singles> today",
+      "tap": {
+       "act": "start",
+       "value": "Day6"
+      }
+     }
+    },
+    {
+     "id": "2026-12-20",
+     "title": "Run day",
+     "line": {
+      "text": "Sunday, December 20",
+      "short": "Sun, Dec 20",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "back": "Back to today",
+     "blocks": [
+      {
+       "kind": "big",
+       "id": "run",
+       "num": "4.97",
+       "unit": "mi run",
+       "words": [
+        "4 x 800 m",
+        "Heart rate 140 to 150"
+       ]
+      },
+      {
+       "kind": "buttons",
+       "id": "more",
+       "buttons": [
+        {
+         "title": "Move the run to another day",
+         "tap": {
+          "page": "move:2026-12-20"
+         }
+        }
+       ]
+      }
+     ],
+     "float": {
+      "title": "Log this run today",
+      "tap": {
+       "form": "run"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "run",
+   "name": "Run",
+   "first": "run",
+   "pages": [
+    {
+     "id": "run",
+     "title": "Run",
+     "line": {
+      "text": "Monday, December 14",
+      "short": "Mon, Dec 14",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "blocks": [
+      {
+       "kind": "ask",
+       "id": "run",
+       "text": "Tempo run, as far as you like.",
+       "note": "Tomorrow"
+      },
+      {
+       "head": "This week",
+       "kind": "rows",
+       "id": "week",
+       "rows": [
+        {
+         "sub": "Tempo run",
+         "id": "week:2026-12-15",
+         "title": "Tuesday"
+        },
+        {
+         "sub": "4 x 800 m",
+         "id": "week:2026-12-20",
+         "title": "Sunday",
+         "value": "4.97 mi"
+        }
+       ],
+       "bare": true
+      },
+      {
+       "kind": "rows",
+       "id": "goal",
+       "rows": [
+        {
+         "tap": {
+          "page": "goals"
+         },
+         "id": "goal",
+         "title": "Goal pace",
+         "value": "Not set"
+        },
+        {
+         "sub": "The runs of your watch are then offered here.",
+         "tap": {
+          "act": "health.connect"
+         },
+         "id": "health",
+         "title": "Connect Apple Health"
+        }
+       ],
+       "bare": true
+      }
+     ],
+     "float": {
+      "title": "Log a run",
+      "tap": {
+       "form": "run"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "body",
+   "name": "Body",
+   "first": "body",
+   "pages": [
+    {
+     "id": "body",
+     "title": "Body",
+     "line": {
+      "text": "Monday, December 14",
+      "short": "Mon, Dec 14",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "blocks": [
+      {
+       "kind": "big",
+       "id": "num",
+       "num": "81.6",
+       "unit": "kg",
+       "words": "Sunday, December 13"
+      },
+      {
+       "kind": "rows",
+       "id": "goal",
+       "rows": [
+        {
+         "tap": {
+          "page": "goals"
+         },
+         "id": "goal",
+         "title": "Goal weight",
+         "value": "Not set"
+        },
+        {
+         "tap": {
+          "page": "weighins"
+         },
+         "id": "all",
+         "title": "All weigh-ins",
+         "value": "1"
+        }
+       ],
+       "bare": true
+      },
+      {
+       "kind": "rows",
+       "id": "parts",
+       "rows": [
+        {
+         "tap": {
+          "form": "measures"
+         },
+         "id": "measure",
+         "title": "Log measurements"
+        }
+       ],
+       "bare": true
+      }
+     ],
+     "float": {
+      "title": "Log my weight",
+      "tap": {
+       "form": "weight"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "plus",
+   "name": "+",
+   "spoken": "Activities",
+   "first": "plus",
+   "pages": [
+    {
+     "id": "plus",
+     "title": "Activities",
+     "line": {
+      "text": "Monday, December 14",
+      "short": "Mon, Dec 14",
+      "more": {
+       "text": "Week 9 of 12",
+       "tap": {
+        "page": "thisweek"
+       }
+      }
+     },
+     "blocks": [
+      {
+       "head": "Suggestions",
+       "large": true,
+       "kind": "rows",
+       "id": "ideas",
+       "rows": [
+        {
+         "sub": "For the morning",
+         "tap": {
+          "form": "activity:Yoga"
+         },
+         "id": "do:Yoga",
+         "title": "Yoga"
+        },
+        {
+         "sub": "Something new",
+         "tap": {
+          "form": "activity:Hiking"
+         },
+         "id": "do:Hiking",
+         "title": "Hiking"
+        },
+        {
+         "tap": {
+          "page": "kinds"
+         },
+         "id": "kinds",
+         "title": "All activities"
+        }
+       ],
+       "bare": true
+      }
+     ],
+     "float": {
+      "title": "Log an activity",
+      "tap": {
+       "form": "activity"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

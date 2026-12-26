@@ -1,0 +1,144 @@
+{
+ "ok": true,
+ "page": {
+  "title": "For you",
+  "blocks": [
+   {
+    "kind": "notice",
+    "id": "notice",
+    "notices": [
+     {
+      "id": "weekwrap",
+      "facts": [
+       [
+        "3 of 3",
+        "workouts"
+       ],
+       [
+        "17,445 lb",
+        "lifted"
+       ]
+      ],
+      "title": "Week 8 in numbers",
+      "text": "Your heaviest week yet.",
+      "first": {
+       "title": "Share",
+       "tap": {
+        "act": "notice:weekwrap.first"
+       }
+      },
+      "quiet": {
+       "title": "Done",
+       "tap": {
+        "act": "notice:weekwrap.quiet"
+       }
+      }
+     },
+     {
+      "id": "review",
+      "title": "Look back at week 8",
+      "text": "Your Coach goes through it and tunes what comes next.",
+      "first": {
+       "title": "See it",
+       "tap": {
+        "act": "notice:review.first"
+       }
+      },
+      "quiet": {
+       "title": "Not now",
+       "tap": {
+        "act": "notice:review.quiet"
+       }
+      }
+     },
+     {
+      "id": "plateau",
+      "title": "Bench Press has stood still for 35 days",
+      "text": "Your Coach changes one thing and writes it into your plan.",
+      "first": {
+       "title": "Fix it",
+       "tap": {
+        "act": "notice:plateau.first"
+       }
+      },
+      "quiet": {
+       "title": "Not now",
+       "tap": {
+        "act": "notice:plateau.quiet"
+       }
+      }
+     },
+     {
+      "id": "recovery",
+      "title": "A rough night, readiness 42",
+      "text": "Your Coach can make today lighter or move the workout.",
+      "first": {
+       "title": "Adjust today",
+       "tap": {
+        "act": "notice:recovery.first"
+       }
+      },
+      "quiet": {
+       "title": "Train as planned",
+       "tap": {
+        "act": "notice:recovery.quiet"
+       }
+      }
+     },
+     {
+      "id": "progression",
+      "title": "Back Squat and 1 more are ready for 5 lb more",
+      "text": "You did every set last week.",
+      "first": {
+       "title": "Add 5 lb",
+       "tap": {
+        "act": "notice:progression.first"
+       }
+      },
+      "quiet": {
+       "title": "Not now",
+       "tap": {
+        "act": "notice:progression.quiet"
+       }
+      }
+     },
+     {
+      "id": "carry",
+      "title": "You lifted more than the plan",
+      "text": "Romanian Deadlift went 225 lb, the plan said 205 lb.",
+      "first": {
+       "title": "Carry it on",
+       "tap": {
+        "act": "notice:carry.first"
+       }
+      },
+      "quiet": {
+       "title": "Not now",
+       "tap": {
+        "act": "notice:carry.quiet"
+       }
+      }
+     },
+     {
+      "id": "month",
+      "title": "November in one picture",
+      "text": "10 workouts and runs",
+      "first": {
+       "title": "Share it",
+       "tap": {
+        "act": "notice:month.first"
+       }
+      },
+      "quiet": {
+       "title": "Not now",
+       "tap": {
+        "act": "notice:month.quiet"
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "key": "notices"
+ }
+}

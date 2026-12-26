@@ -1,0 +1,94 @@
+{
+ "ok": true,
+ "form": {
+  "key": "run",
+  "title": "Log a run",
+  "fields": [
+   {
+    "id": "km",
+    "kind": "number",
+    "label": "Distance",
+    "value": "5",
+    "unit": "km",
+    "keys": "decimal",
+    "big": true,
+    "hint": "0"
+   },
+   {
+    "id": "time",
+    "kind": "time",
+    "label": "Time",
+    "value": "",
+    "big": true,
+    "hint": "Minutes and seconds"
+   },
+   {
+    "id": "feel",
+    "kind": "faces",
+    "label": "How it felt",
+    "value": "",
+    "names": [
+     "Rough",
+     "Hard",
+     "Okay",
+     "Good",
+     "Great"
+    ]
+   },
+   {
+    "id": "date",
+    "kind": "date",
+    "label": "Date",
+    "value": "2026-12-15",
+    "max": "2026-12-15",
+    "words": "Today"
+   },
+   {
+    "id": "type",
+    "kind": "choice",
+    "label": "Kind of run",
+    "value": "easy",
+    "options": [
+     [
+      "easy",
+      "Easy"
+     ],
+     [
+      "tempo",
+      "Tempo"
+     ],
+     [
+      "long",
+      "Long"
+     ],
+     [
+      "intervals",
+      "Intervals"
+     ],
+     [
+      "race",
+      "Race"
+     ]
+    ]
+   },
+   {
+    "id": "notes",
+    "kind": "text",
+    "label": "Notes",
+    "value": "",
+    "long": true,
+    "hint": "Route, weather, how it went"
+   },
+   {
+    "id": "hr",
+    "kind": "number",
+    "label": "Heart rate",
+    "value": "",
+    "unit": "per minute",
+    "keys": "number",
+    "more": true
+   }
+  ],
+  "save": "Save run"
+ }
+}
