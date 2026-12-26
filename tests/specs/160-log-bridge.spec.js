@@ -8,6 +8,7 @@
 // (the web Log or another web tab, whole), 'runner' (the open workout), 'visit' (a page sheet over the native list),
 // 'ground' (nothing at all) or 'over' (a whole page over a native list).
 const { boot, assert, run } = require('../lib/harness');
+const { plan, isoOf } = require('../lib/planned');
 
 let _chain = Promise.resolve();
 const only = process.env.FP160_ONLY ? new RegExp(process.env.FP160_ONLY) : null;
@@ -29,12 +30,15 @@ const INIT = `(() => {
   window.fetch = async (url, o) => { if (String(url).includes('anthropic')) { window.__asked = (window.__asked || 0) + 1; await new Promise((r) => setTimeout(r, window.__noteMs || 0));
     return new Response(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', content: [{ type: 'text', text: '{"message":"A note from the coach","actions":[]}' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } }); }
     return new Response('', { status: 404 }); };
-  const real = {}; let last = 0;
+  const real = {}, line = []; let last = 0;
   if (window.Capacitor) Object.defineProperty(Capacitor.Plugins, 'TrovoShell', { configurable: true, get: () => px, set: (v) => Object.assign(real, v) });
   const px = new Proxy(real, { get: (t, k) => typeof t[k] !== 'function' || !window.__lag ? t[k] : (a, b) => {
     const ms = window.__lag(k, a || {}); if (ms === null || ms === undefined) return t[k](a, b);
     const due = last = Math.max(last, performance.now() + (ms === 'lost' ? 0 : ms));
-    return new Promise((ok, no) => setTimeout(() => { let r; try { r = Promise.resolve(t[k](a, b)); } catch (e) { r = Promise.reject(e); } if (ms !== 'lost') r.then(ok, no); }, due - performance.now()));
+    return new Promise((ok, no) => {
+      const job = () => { let r; try { r = Promise.resolve(t[k](a, b)); } catch (e) { r = Promise.reject(e); } if (ms !== 'lost') r.then(ok, no); };
+      line.push(job); setTimeout(() => { while (line.indexOf(job) >= 0) line.shift()(); }, due - performance.now());   // two timers can come in the other order
+    });
   } });
   window.__w = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__n = () => __fpShell.calls.length;
@@ -202,4 +206,128 @@ serial('under the stand-in a look at Log sets going what the web\'s does: the co
     });
     assert(J(r) === '{"other":0,"asked":1,"draws":1,"card":true,"form":"native","week":true}', 'the note: ' + J(r));
   });
+});
+
+// ── The long visit: a workout open on the phone ──
+// A programme whose every day is of one kind, so that today is, whatever day the spec runs on.
+const every = (type, o) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return plan(Object.assign({ days: Array(7).fill(type), week: 6, monday: isoOf(d) }, o || {})); };
+const LIFT = every('Push', { seed: { kt_apikey: 'sk-ant-api03-test' } });
+const WALK = LAG + 'window.__lag = ((f) => (k, a) => window.__lagTo && window.__lagTo(k, a) !== undefined ? window.__lagTo(k, a) : f(k, a))(window.__lag);';
+// what was on the glass since frame n (what stood there first included), and the calls since call i
+const since = (app, m) => ev(app, (m) => ({ glass: __seen.filter((x, i) => x[0] !== 'moving' && (x[1] > m.f || !__seen[i + 1] || __seen[i + 1][1] > m.f)).map((x) => x[0]).filter((g, i, a) => g !== a[i - 1]).join(' '), msgs: __msgs(m.n).filter((x) => x !== 'model').join(' '), forms: __forms.slice(m.k).join(' ') }), m);
+const mark = (app) => ev(app, () => ({ f: __frames, n: __n(), k: __forms.length }));
+const press = (app, text) => ev(app, (text) => { const b = [...document.querySelectorAll('button')].filter((x) => x.offsetParent !== null && x.textContent.trim().startsWith(text)).pop(); if (!b) throw new Error('no button ' + text); b.click(); }, text);
+const act = (app, id, value) => ev(app, (a) => FPScreens.call('log.act', a), value === undefined ? { id } : { id, value });
+const native = (app) => app.page.waitForFunction(() => _fp.over.log.up && _fpUp('log'), null, { timeout: 15000 }).then(() => settle(app, 80));
+const withDay = async (seed, o, fn) => { const app = await pageBoot('tabs67', Object.assign({ seed: Object.assign({}, seed, { kt_theme: (o && o.theme) || 'heavyweight' }) }, o || {}, { init: WALK + ((o && o.init) || '') })); try { await native(app); await fn(app); } finally { await app.close(); } };
+const OPEN = 200;   // longer than three frames and the shell's 40 ms
+
+serial('START from the native list: its overview is a visit; Begin workout goes over it with the page in front, dismiss before sheets false; finished, the present goes first, the last frame stands dead to touches until its answer, and COMPLETE is a visit over the native list: never the web Log, never the ground', async () => {
+  for (const theme of ['heavyweight', 'dark']) await withDay(LIFT, { theme }, async (app) => {
+    let m = await mark(app), r = await act(app, 'start', 'Push');
+    assert(J(r) === '{"ok":true}', 'start: ' + J(r)); await settle(app, OPEN);
+    r = await since(app, m); assert(r.glass === 'native visit' && r.msgs === 'sheets true' && !r.forms, 'the overview: ' + J(r));
+    m = await mark(app); await press(app, 'Begin workout'); await settle(app, OPEN);
+    r = await since(app, m); let s = await how(app);
+    assert(r.glass === 'visit runner' && r.msgs === 'dismiss sheets false' && !r.forms && J(s.l) === J(DOWN('')) && s.form === 'native', 'Begin workout: ' + J([r, s]));
+    assert(J(await act(app, 'resume')) === '{"ok":false,"error":"off"}' && await ev(app, () => !_fpCovered() && !_fpToShell() && !document.getElementById('runner-root').inert), 'the page has Log to itself');
+    // finished
+    await ev(app, () => { runnerToggleEngaged(); runnerCompleteSet(); }); await settle(app, 100); m = await mark(app);
+    r = await ev(app, async () => { runnerFinishSession(); const el = document.getElementById('runner-root'); return [el.style.display, el.inert, document.getElementById('runner-seal').inert, __form()]; });
+    assert(J(r) === '["block",true,true,"native"]', 'the last frame stands: ' + J(r)); await settle(app, 700);
+    r = await since(app, m); s = await how(app);
+    assert(r.glass === 'runner native visit' && r.msgs === 'present sheets true' && !r.forms && J(s.l) === J(UP), 'finished: ' + J([r, s]));
+    m = await mark(app); await ev(app, () => closeCompleteSheet()); await settle(app, 400); r = await since(app, m);
+    assert(r.glass === 'visit native' && r.msgs === 'sheets false' && await ev(app, () => { const e = document.getElementById('runner-root'); return e.style.display === 'none' && !e.inert && __models().pop().logs > __models()[0].logs; }), 'COMPLETE closed: ' + J(r));
+  });
+});
+
+serial('a workout opened with no sheet: the page draws it behind the native list and the list goes with the third frame; closed again before that, nothing is said; left with nothing logged, by its Discard sheet, by the watch, and for another day\'s workout; opened from another tab the native list is not seen', async () => {
+  await withDay(LIFT, {}, async (app) => {
+    const open = async (f, arg) => { const m = await mark(app); await ev(app, f, arg); await settle(app, OPEN); return since(app, m); };
+    let r = await ev(app, async () => { const n = __n(), f = __frames; let at = null; const iv = setInterval(() => { if (at === null && __msgs(n).indexOf('dismiss') >= 0) at = __frames - f; }, 1); openDeckRunner('Pull'); const now = [__msgs(n).length, __runs()]; await __w(200); clearInterval(iv); return [now, at]; });
+    assert(J(r[0]) === '[0,true]' && r[1] >= 3, 'the third frame: ' + J(r));
+    r = await open(() => { confirmCloseRunner(); }); assert(r.glass === 'runner native' && r.msgs === 'present' && !r.forms, 'left: ' + J(r));
+    r = await open(() => { openDeckRunner('Pull'); closeDeckRunner(); }); assert(r.glass === 'native' && r.msgs === '' && !r.forms, 'in one task: ' + J(r));
+    r = await open(async () => { openDeckRunner('Pull'); await new Promise((ok) => requestAnimationFrame(ok)); closeDeckRunner(); }); assert(r.glass === 'native' && r.msgs === '' && !r.forms, 'after a frame: ' + J(r));
+    r = await open(() => FPScreens.call('log.act', { id: 'start', value: 'Pull' })); assert(r.glass === 'native runner' && r.msgs === 'dismiss', 'another day by its act: ' + J(r));
+    await ev(app, () => { runnerToggleEngaged(); runnerCompleteSet(); });
+    r = await open(() => { confirmCloseRunner(); }); assert(r.glass === 'runner' && r.msgs === 'sheets true', 'its sheet: ' + J(r));
+    let m = await mark(app); await press(app, 'Discard'); await settle(app, OPEN); r = await since(app, m); assert(r.glass === 'runner native' && r.msgs === 'present sheets false' && !r.forms, 'discarded: ' + J(r));
+    // another day over one with nothing logged, and the watch's end
+    await open(() => { openDeckRunner('Pull'); }); r = await open(() => { openDeckRunner('Legs'); }); assert(r.glass === 'runner' && r.msgs === '' && await ev(app, () => runnerSession.type) === 'Legs', 'another day: ' + J(r));
+    r = await open(() => { closeDeckRunner(); setTimeout(drainWatchSessions, 60); }); assert(r.glass === 'runner native' && r.msgs === 'present', 'the watch ends it: ' + J(r));
+    // from another tab
+    for (const t of ['progress', 'settings', 'coach']) {
+      await open(() => { openDeckRunner('Pull'); }); await ev(app, () => { runnerToggleEngaged(); runnerCompleteSet(); }); await ev(app, () => { runnerOpen = false; runnerResumePending = true; paintRunner(); }); await settle(app, OPEN);
+      await ev(app, (t) => { switchTab(t); }, t); await settle(app, OPEN);
+      r = await open(() => { openDeckRunner(); }); assert(/^(native|visit) runner$/.test(r.glass) && r.msgs === 'dismiss' && await ev(app, () => __fpShell.calls.filter((c) => c[0] === 'dismiss' || c[0] === 'selectTab').pop()[0]) === 'selectTab', t + ', the dismiss before the tab: ' + J(r));
+      await ev(app, () => { closeDeckRunner(); }); await settle(app, OPEN);
+    }
+  });
+});
+
+serial('Log left and entered with a workout open, by the bar and by the page: the workout there, the others native, one present in all once it closes, also closed while another tab is on; a reload in the middle starts cold on the native list with Resume; Discard asks the shell\'s way', async () => {
+  await withDay(LIFT, {}, async (app) => {
+    await ev(app, () => { openDeckRunner('Push'); runnerToggleEngaged(); runnerCompleteSet(); }); await settle(app, OPEN);
+    let m = await mark(app), r;
+    for (const how2 of ['bar', 'page']) for (const t of ['progress', 'log', 'settings', 'log', 'coach', 'log']) { await ev(app, ([w, t]) => (w === 'bar' ? __fpShell.tap(t) : void switchTab(t)), [how2, t]); await settle(app, 160); }
+    r = await since(app, m); assert(r.glass === 'runner native runner native runner native runner native runner native runner native runner' && r.msgs === '', 'to and fro: ' + J(r));
+    await ev(app, () => __fpShell.tap('settings')); await settle(app, OPEN); m = await mark(app);
+    await ev(app, () => { closeDeckRunner(); }); await settle(app, OPEN); await ev(app, () => __fpShell.tap('log')); await settle(app, OPEN);
+    r = await since(app, m); assert(r.glass === 'native' && r.msgs === 'present', 'closed under Settings: ' + J(r));
+    await ev(app, () => { openDeckRunner('Push'); runnerToggleEngaged(); runnerCompleteSet(); _flushRunnerDraft(); }); await settle(app, OPEN);
+    await app.reload(); await native(app); r = await seen(app); let s = await how(app);
+    assert(J(r) === '["ground native","native"]' && J(s.l) === J(UP) && await ev(app, () => runnerResumePending && !runnerOpen), 'a reload: ' + J([r, s]));
+    m = await mark(app); r = await act(app, 'resume'); await settle(app, OPEN); r = [r, await since(app, m)];
+    assert(r[0].ok && r[1].glass === 'native runner' && r[1].msgs === 'dismiss' && await ev(app, () => _runnerLoggedSets()) === 1, 'Resume: ' + J(r));
+    await ev(app, () => _flushRunnerDraft()); await app.reload(); await native(app); r = await act(app, 'discard'); await settle(app);
+    const c = await ev(app, () => __fpShell.of('confirm')); assert(r.ok && c.length === 1 && c[0].title === 'Discard workout?' && c[0].confirm === 'Discard workout' && c[0].tone === 'danger', 'it asks: ' + J([r, c]));
+    m = await mark(app); r = await ev(app, async (id) => { const a = await FPScreens.call('confirm', { id, yes: true }); await __w(200); return [a.ok, _runnerInProgress(), localStorage.getItem('kt_runner_draft'), JSON.stringify(__models().pop()).indexOf('Resume')]; }, c[0].id);
+    assert(J(r) === '[true,false,null,-1]' && (await since(app, m)).glass === 'native', 'gone: ' + J(r));
+    r = [await act(app, 'resume'), await act(app, 'discard'), await act(app, 'start', 'Yoga'), await act(app, 'start'), await act(app, 'start', 5)];
+    assert(J(r) === J([1, 2, 3, 4].map(() => ({ ok: false, error: 'stale' })).concat({ ok: false, error: 'bad-args' })), 'nothing there: ' + J(r));
+  });
+});
+
+serial('the shell\'s answers to a closed workout: late, the last frame goes after .4 s and the web Log is there whole, then the native one; refused and a model that throws, the web Log at once and for good; never, the web Log answers taps; the switch turned off meanwhile', async () => {
+  const go = async (o, fn) => withDay(LIFT, o, async (app) => { await ev(app, () => { openDeckRunner('Push'); }); await settle(app, OPEN); await fn(app); });
+  const close = async (app, wait) => { const m = await mark(app); await ev(app, () => { closeDeckRunner(); }); await settle(app, wait); return since(app, m); };
+  await go({}, async (app) => {
+    await ev(app, () => { window.__lagTo = (k) => (k === 'present' ? 900 : undefined); });
+    const m = await mark(app); await ev(app, () => { closeDeckRunner(); showToast('left'); }); await settle(app, 250);
+    let r = await ev(app, () => [__glass(), document.getElementById('runner-root').inert, __toast()]); assert(J(r) === '["runner",true,""]', 'standing: ' + J(r));
+    await settle(app, 350); r = await ev(app, () => [__glass(), __form(), !!document.querySelector('#screen .kt-hero'), __toast(), document.getElementById('runner-root').style.display]); assert(J(r) === '["web","web",true,"left","none"]', 'then the web Log: ' + J(r));
+    await settle(app, 700); r = await since(app, m); const s = await how(app); assert(r.glass === 'runner web native' && r.msgs === 'present' && J(s.l) === J(UP), 'then the native one: ' + J([r, s]));
+  });
+  await go({}, async (app) => {
+    await ev(app, () => { __fpShell.refuse.present = 'off: refused by the spec'; });
+    const r = await close(app, OPEN), s = await how(app); assert(r.glass === 'runner web' && r.msgs === 'present dismiss' && J(s.l) === J(DOWN('present')) && s.form === 'web', 'refused: ' + J([r, s]));
+  });
+  await go({}, async (app) => {
+    await ev(app, () => { window._lgModel = () => { throw new Error('broken'); }; });
+    const r = await close(app, OPEN), s = await how(app); assert(r.glass === 'runner web' && r.msgs === '' && s.l.off === 'model' && s.form === 'web', 'a broken model: ' + J([r, s]));
+  });
+  await go({}, async (app) => {
+    await ev(app, () => { window.__lagTo = (k) => (k === 'present' ? 'lost' : undefined); }); await close(app, 600);
+    const r = await ev(app, () => { [...document.querySelectorAll('#screen .log-subtab')].filter((b) => b.textContent === 'Body')[0].click(); return [logSubTab, __form(), _fpWaits(), document.documentElement.classList.contains('fp-under')]; });
+    assert(J(r) === '["body","web",false,false]', 'never answered: ' + J(r));
+  });
+  await go({}, async (app) => {
+    await ev(app, () => { localStorage.setItem('kt_native_log_off', '1'); });
+    const r = await close(app, OPEN), s = await how(app); assert(r.glass === 'runner web' && r.msgs === '' && s.form === 'web' && J(s.l) === J(DOWN('')), 'switched off: ' + J([r, s]));
+  });
+});
+
+serial('a workout resumed before hello has answered, by a link: it is on the glass by itself, Log is declared the page\'s, and closing it brings the native Log', async () => {
+  const app = await pageBoot('tabs67', { seed: LIFT, init: WALK });
+  try {
+    await native(app); await ev(app, () => { openDeckRunner('Push'); runnerToggleEngaged(); runnerCompleteSet(); _flushRunnerDraft(); sessionStorage.setItem('__late', '1'); }); await settle(app, OPEN);
+    await app.page.addInitScript('if (sessionStorage.getItem("__late")) window.__fpShellHelloHold = true;');
+    await app.reload(); await ev(app, async () => { _handleDeepLink('trovo://start'); await __w(300); });
+    let r = await seen(app); assert(J(r) === '["ground runner","native"]', 'resumed: ' + J(r));
+    await ev(app, () => { __fpShellHelloGo(); }); await settle(app, OPEN);
+    r = [await seen(app), await ev(app, () => __msgs().filter((m) => !/sheets/.test(m)))]; assert(J(r) === '[["ground runner","native"],["dismiss"]]', 'hello: ' + J(r));
+    await ev(app, () => { closeDeckRunner(); }); await settle(app, OPEN); r = await seen(app); assert(J(r) === '["ground runner native","native"]', 'closed: ' + J(r));
+  } finally { await app.close(); }
 });
