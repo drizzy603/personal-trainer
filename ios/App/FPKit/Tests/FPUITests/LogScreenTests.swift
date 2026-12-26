@@ -67,12 +67,14 @@ final class LogScreenTests: XCTestCase {
         /// `whole`: the column as high as it is. (In a test a scroll view gives its elements to nobody.)
         init(_ model: LogModel, size: DynamicTypeSize, _ glass: CGSize, whole: Bool) {
             stage = Stage(model)
-            host = UIHostingController(rootView: AnyView(Host(stage: stage, unscrolled: whole).environment(\.dynamicTypeSize, size)))
-            // a bar under it, as the tab root gives it
-            host.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: 83, right: 0)
+            let view = Host(stage: stage, unscrolled: whole).environment(\.dynamicTypeSize, size)
+            // the column stands at the top of its window, however high its page is
+            host = UIHostingController(rootView: whole ? AnyView(view.frame(maxHeight: .infinity, alignment: .top)) : AnyView(view))
             window = UIWindow(frame: CGRect(origin: .zero, size: glass))
             window.rootViewController = host
             window.makeKeyAndVisible()
+            // a bar under it, as the tab root gives it: 83 with the home bar's own
+            host.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: 83 - window.safeAreaInsets.bottom, right: 0)
             settle(10)
         }
 
@@ -135,12 +137,12 @@ final class LogScreenTests: XCTestCase {
     }
 
     /// A typed model with something of it changed: words of its text, or its room and places.
-    func changed(_ name: String, words: [(String, String)] = [], lime: Bool? = nil, _ change: (inout [String: Any]) -> Void = { _ in }) throws -> LogModel {
+    func changed(_ name: String, words: [(String, String)] = [], lime: Bool? = nil, typed: Bool = true, _ change: (inout [String: Any]) -> Void = { _ in }) throws -> LogModel {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("FPCoreTests/Fixtures")
         func read(_ path: String) throws -> [String: Any] {
             try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent(path))) as? [String: Any])
         }
-        var o = try read("log/typed/\(name).json")
+        var o = try read("log/\(typed ? "typed/" : "")\(name).json")
         if let lime {
             let look = try read(lime ? "progress/typed/main-lime.json" : "log/typed/work.json")
             for key in ["room", "paper", "tokens"] { o[key] = look[key] }
@@ -236,6 +238,8 @@ final class LogScreenTests: XCTestCase {
         func does(_ change: () -> Void, _ y: CGFloat, _ what: String, line: UInt = #line) {
             change()
             r.settle()
+            // the way up takes its time on a busy machine
+            for _ in 0..<20 where abs(r.offset - y) > 1 { r.settle(5) }
             XCTAssertEqual(r.offset, y, accuracy: 1, what, line: line)
         }
         r.scroll(to: 260)
@@ -251,6 +255,17 @@ final class LogScreenTests: XCTestCase {
         r.settle()
         XCTAssertGreaterThan(r.offset, 40, "a block asked for")
         does({ r.stage.spot = LogSpot(at: nil, n: 2) }, 0, "the top asked for")
+    }
+
+    /// Each place comes to rest under a bar the safe area names: a page that is laid out without end never gets here.
+    func testEveryPlaceComesToRest() throws {
+        let m = try LogViewTests.model("work")
+        for p in m.places {
+            let stage = Stage(m)
+            stage.kept.go(p.id, in: m)
+            let image = CoachRenderTests.render(Host(stage: stage).safeAreaPadding(EdgeInsets(top: 59, leading: 0, bottom: 83, trailing: 0)), size: CGSize(width: 402, height: 874), phone: .light, width: 402, passes: 3)
+            XCTAssertEqual(image.size.height, 874, p.id)
+        }
     }
 
     func testTheTitleGoesToTheBar() throws {
@@ -365,6 +380,39 @@ final class LogScreenTests: XCTestCase {
         }
     }
 
+    /// The page's own models: every place, as it opens.
+    func testThePagesOwnModelsFit() throws {
+        for name in LogViewTests.models {
+            let m = try LogViewTests.real(name)
+            for (width, size) in [(402, .large), (320, .xxLarge)] as [(CGFloat, DynamicTypeSize)] {
+                let r = rig(m, size: size, width)
+                for p in m.places {
+                    if p.id != m.places[0].id { r.stage.kept.go(p.id, in: m); r.settle(5) }
+                    for el in r.elements where !el.isField {
+                        let at = "\(name) \(p.id) \(width) \(size): \(el.label) \(el.frame)"
+                        XCTAssertFalse(el.label.isEmpty, at)
+                        XCTAssertGreaterThanOrEqual(el.frame.minX, -0.5, at)
+                        XCTAssertLessThanOrEqual(el.frame.maxX, width + 0.5, at)
+                        if el.traits.contains(.button) { XCTAssertGreaterThanOrEqual(el.frame.height, 43.5, at) }
+                    }
+                }
+                r.close()
+            }
+        }
+    }
+
+    /// The words can be read on what they stand on, in both rooms (4.5 to 1).
+    func testItCanBeRead() throws {
+        for lime in [false, true] {
+            let t = try ProgressViewTests.theme(lime), p = ProgressPaint(t), bg = t.color(.bg), seg = ProgressPaint.seg(t)
+            for (name, ink, ground) in [("title", t.color(.text), bg), ("date", t.color(.muted), bg), ("week", t.color(.lite), bg), ("place", t.color(.muted), seg.ground), ("chosen place", t.color(.text), seg.thumb),
+                                        ("row's button", t.color(.accent), p.button), ("quiet button", t.color(.text), p.button), ("float", t.color(.text), ProgressPaint.soft(t)), ("start", t.color(.onAccent), t.color(.accent)),
+                                        ("discard", p.red, bg), ("coach's field", ProgressPaint.hint(t), p.rest), ("mark", p.tagInk, p.tag), ("today", t.color(lime ? .bg : .onAccent), t.color(lime ? .text : .accent))] as [(String, Color, Color)] {
+                XCTAssertGreaterThanOrEqual(LogFormViewTests.contrast(ink, on: ground, bg), 4.5, "\(lime ? "lime" : "heavyweight") \(name)")
+            }
+        }
+    }
+
     // MARK: Pictures
 
     /// Every typed state in both rooms: the glass of a phone, and the whole column (only with FPUI_SHOTS).
@@ -372,7 +420,7 @@ final class LogScreenTests: XCTestCase {
         guard LogViewTests.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
         for lime in [false, true] {
             func shoot(_ m: LogModel, _ name: String, day: String? = nil, place: String? = nil) throws {
-                for (width, height, size, tag) in [(402, 874, .large, "402"), (375, 667, .large, "375"), (320, 568, .large, "320"), (320, 568, .xxLarge, "320xl")] as [(CGFloat, CGFloat, DynamicTypeSize, String)] {
+                for (width, height, size, tag) in [(402, 874, .large, "402"), (430, 932, .large, "430"), (375, 667, .large, "375"), (320, 568, .large, "320"), (320, 568, .xxLarge, "320xl")] as [(CGFloat, CGFloat, DynamicTypeSize, String)] {
                     let stage = Stage(m)
                     if let place { stage.kept.go(place, in: m) }
                     if let day { stage.kept.turn(day, in: m) }
@@ -390,6 +438,12 @@ final class LogScreenTests: XCTestCase {
             try shoot(work, "work-pull", day: "2026-12-23")
             for place in ["run", "body", "plus"] { try shoot(work, "work-\(place)", place: place) }
             try shoot(six(lime: lime), "six")
+            // the page's own, each place once
+            for name in LogViewTests.models {
+                let m = try changed(name, lime: lime, typed: false)
+                try shoot(m, "real-" + name)
+                if ["monday", "none", "runs-done", "places", "odd"].contains(name) { for p in m.places.dropFirst() { try shoot(m, "real-\(name)-\(p.id.replacingOccurrences(of: ":", with: "-"))", place: p.id) } }
+            }
         }
     }
 }

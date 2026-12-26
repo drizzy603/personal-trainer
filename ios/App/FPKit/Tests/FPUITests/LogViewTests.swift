@@ -37,11 +37,20 @@ final class LogViewTests: XCTestCase {
 
     // MARK: Fixtures
 
-    nonisolated static func json(_ name: String) throws -> JSONValue {
+    nonisolated static func json(_ name: String, typed: Bool = true) throws -> JSONValue {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("FPCoreTests/Fixtures/log/typed/\(name).json")
+            .appendingPathComponent("FPCoreTests/Fixtures/log/\(typed ? "typed/" : "")\(name).json")
         return try JSONText.parse(utf8: Data(contentsOf: file))
     }
+
+    /// What the page itself built (tests/golden/dump-log.js): its models, and its answers for the pages over the Log.
+    nonisolated static let models = ["back", "before", "friday", "light", "monday", "none", "notices", "notices-done", "odd", "pages", "places", "places-lime", "rest", "round-held", "round-new", "round-over",
+                                     "run-day", "runs-done", "under-way", "under-way-rest", "watch"]
+    nonisolated static let answers = ["day", "else", "else-odd", "kinds", "lift", "measured", "move", "move-done", "notices", "readiness", "run", "run-tempo", "week", "week-named", "week-odd", "weighins",
+                                      "workout", "workout-plan", "workout-under"].map { "page-\($0)" }
+
+    nonisolated static func real(_ name: String) throws -> LogModel { try LogModel(json: json(name, typed: false)) }
+    nonisolated static func answer(_ name: String) throws -> [ProgressBlock] { try ProgressPage(json: XCTUnwrap(json(name, typed: false)["page"])).blocks }
 
     nonisolated static func model(_ name: String) throws -> LogModel { try LogModel(json: json(name)) }
 
@@ -268,6 +277,7 @@ final class LogViewTests: XCTestCase {
     func testEverythingFitsAndCanBePressed() throws {
         var all: [(String, [ProgressBlock], Bool)] = try ["work", "done", "under", "rest", "run", "before", "nothing"].flatMap { try Self.every($0) }.map { ($0.0, $0.1, true) }
         all += try Self.pages.map { ($0, try Self.page($0), false) }
+        all += try Self.answers.map { ("the page's \($0)", try Self.answer($0), false) }
         for (name, blocks, main) in all where !blocks.isEmpty {
             // the days of a week are drawn alike
             if name.contains("/2026"), !name.contains("-21"), !name.contains("-22") { continue }
@@ -322,7 +332,7 @@ final class LogViewTests: XCTestCase {
     func testPictures() throws {
         guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
         for lime in [false, true] {
-            for (name, blocks) in try Self.pages.map({ ($0, try Self.page($0)) }) + [("superset", try ProgressViewTests.typed(Self.superset))] {
+            for (name, blocks) in try Self.pages.map({ ($0, try Self.page($0)) }) + Self.answers.map({ ("real-" + $0, try Self.answer($0)) }) + [("superset", try ProgressViewTests.typed(Self.superset))] {
                 for (width, size, tag) in [(402, TextSize.large, "402"), (320, .xxLarge, "320xl")] as [(CGFloat, TextSize, String)] {
                     let t = try ProgressViewTests.theme(lime, size), stage = ProgressViewTests.Stage(blocks)
                     let image = CoachRenderTests.render(ProgressViewTests.Screen(stage: stage, theme: t, main: name == "superset", fills: false), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)

@@ -625,11 +625,11 @@ struct LogFormMoves: View {
     private func small(_ i: Int, _ part: String, _ label: String, _ text: String, _ typing: LogFigureField.Typing, _ unit: String, _ name: String) -> some View {
         let id = id(i, part), k = own(i, part == "reps" ? \.reps : \.load)
         return HStack(spacing: t.px(5)) {
-            Text(verbatim: label).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(ProgressPaint.hint(t)).accessibilityHidden(true)
+            Text(verbatim: label).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(t.color(.lite)).accessibilityHidden(true)
             LogFigureField(text: text, typing: typing, label: "\(label) of \(name)" + (unit.isEmpty ? "" : ", \(unit)"), look: LogFieldLook(t, t.uiFont(.body, 17, 560)),
                            take: k.take(id), began: { k.began(id) }, typed: { k.type($0, id) }, ended: { k.ended(id) })
                 .frame(height: max(44, t.px(44)))
-            if !unit.isEmpty { Text(verbatim: unit).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(ProgressPaint.hint(t)).lineLimit(1).accessibilityHidden(true) }
+            if !unit.isEmpty { Text(verbatim: unit).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(t.color(.lite)).lineLimit(1).accessibilityHidden(true) }
         }
         .padding(.horizontal, t.px(12))
         .background(RoundedRectangle(cornerRadius: t.px(14), style: .continuous).fill(ProgressPaint(t).rest))
