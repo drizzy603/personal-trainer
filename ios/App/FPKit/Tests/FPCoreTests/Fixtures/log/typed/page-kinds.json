@@ -1,0 +1,65 @@
+{
+ "key": "kinds",
+ "title": "All activities",
+ "blocks": [
+  {
+   "kind": "rows",
+   "id": "g:Racket",
+   "rows": [
+    {
+     "id": "k:Pickleball",
+     "title": "Pickleball",
+     "icon": "figure.pickleball",
+     "tap": {
+      "form": "activity:Pickleball"
+     }
+    },
+    {
+     "id": "k:Tennis",
+     "title": "Tennis",
+     "icon": "figure.tennis",
+     "tap": {
+      "form": "activity:Tennis"
+     }
+    }
+   ],
+   "head": "Racket"
+  },
+  {
+   "kind": "rows",
+   "id": "g:Outdoor",
+   "rows": [
+    {
+     "id": "k:Hiking",
+     "title": "Hiking",
+     "icon": "figure.hiking",
+     "tap": {
+      "form": "activity:Hiking"
+     }
+    },
+    {
+     "id": "k:Cycling",
+     "title": "Cycling",
+     "icon": "figure.outdoor.cycle",
+     "tap": {
+      "form": "activity:Cycling"
+     }
+    }
+   ],
+   "head": "Outdoor"
+  },
+  {
+   "kind": "rows",
+   "id": "tabs",
+   "rows": [
+    {
+     "id": "tabs",
+     "title": "Choose the tabs of Log",
+     "tap": {
+      "open": "tabs"
+     }
+    }
+   ]
+  }
+ ]
+}

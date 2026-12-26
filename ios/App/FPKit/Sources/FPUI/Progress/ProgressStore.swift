@@ -314,6 +314,8 @@ final class ProgressStore: ObservableObject {
                 if outcome.isStale { self.toast(Self.noPicture) }
             }
         case .tab(let id): hooks.tab(id)
+        case .chat: hooks.tab("coach")
+        case .day, .place, .form: note("press: only the Log has a place for this")
         }
     }
 

@@ -1,0 +1,115 @@
+{
+ "key": "activity:CrossFit",
+ "title": "Log an activity",
+ "save": "Save activity",
+ "fields": [
+  {
+   "id": "type",
+   "kind": "choice",
+   "label": "What it was",
+   "value": "CrossFit",
+   "options": [
+    [
+     "Pickleball",
+     "Pickleball"
+    ],
+    [
+     "Yoga",
+     "Yoga"
+    ],
+    [
+     "Hiking",
+     "Hiking"
+    ],
+    [
+     "Cycling",
+     "Cycling"
+    ],
+    [
+     "CrossFit",
+     "CrossFit"
+    ],
+    [
+     "Other",
+     "Other"
+    ]
+   ],
+   "chips": true
+  },
+  {
+   "id": "minutes",
+   "kind": "stepper",
+   "label": "Minutes",
+   "value": "45",
+   "unit": "minutes",
+   "step": "5",
+   "least": "1",
+   "most": "600",
+   "keys": "number"
+  },
+  {
+   "id": "describe",
+   "kind": "describe",
+   "label": "Describe it",
+   "value": "",
+   "hint": "Fran in 6:40, 75 lb",
+   "button": "Fill it in"
+  },
+  {
+   "id": "f:Workout",
+   "kind": "text",
+   "label": "Workout",
+   "value": ""
+  },
+  {
+   "id": "moves",
+   "kind": "moves",
+   "label": "Movements",
+   "value": [
+    {
+     "name": "Thruster",
+     "reps": "21-15-9",
+     "load": "75"
+    },
+    {
+     "name": "Pull-up",
+     "reps": "21-15-9",
+     "load": ""
+    }
+   ],
+   "names": [
+    "Thruster",
+    "Pull-up",
+    "Burpee",
+    "Box jump",
+    "Wall ball"
+   ],
+   "unit": "lb"
+  },
+  {
+   "id": "date",
+   "kind": "date",
+   "label": "Date",
+   "value": "2026-12-21",
+   "max": "2026-12-21",
+   "words": "Today"
+  },
+  {
+   "id": "notes",
+   "kind": "text",
+   "label": "Notes",
+   "value": "",
+   "long": true
+  },
+  {
+   "id": "fields",
+   "kind": "link",
+   "label": "Change these fields",
+   "value": "",
+   "more": true,
+   "tap": {
+    "open": "fields:CrossFit"
+   }
+  }
+ ]
+}

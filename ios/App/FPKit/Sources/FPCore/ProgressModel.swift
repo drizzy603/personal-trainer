@@ -122,11 +122,19 @@ public enum ProgressTap: Equatable, Hashable, Sendable {
     case share(what: ProgressPicture, key: String)
     /// `{tab: id}`: select that tab.
     case tab(String)
+    /// `{tab: 'coach', chat: true}`: the Coach's chat.
+    case chat
+    /// `{day: iso}`: the native Log turns to that day.
+    case day(String)
+    /// `{place: id}`: the native Log goes to that place.
+    case place(String)
+    /// `{form: key}`: that form of the native Log.
+    case form(String)
 
     /// Nil for a tap this build does not know, and for one that names two things or none.
     init?(json: JSONValue?) {
         guard let o = json?.object else { return nil }
-        let names = ["page", "act", "open", "share", "tab"].filter { o[$0] != nil }
+        let names = ["page", "act", "open", "share", "tab", "day", "place", "form"].filter { o[$0] != nil }
         guard names.count == 1 else { return nil }
         if names[0] == "share" {
             guard let what = o["share"]?["what"]?.string.flatMap(ProgressPicture.init(rawValue:)), let key = progressText(o["share"]?["key"]) else { return nil }
@@ -141,16 +149,21 @@ public enum ProgressTap: Equatable, Hashable, Sendable {
             if let v = o["value"], !v.isNull, v.string == nil { return nil }
             self = .act(id, value: o["value"]?.string)
         case "open": self = .open(id, args: o["args"])
+        case "day":
+            guard ProgressDay(id) != nil else { return nil }
+            self = .day(id)
+        case "place": self = .place(id)
+        case "form": self = .form(id)
         default:
             guard ShellTabs.isTab(id) else { return nil }
-            self = .tab(id)
+            self = id == "coach" && o["chat"]?.bool == true ? .chat : .tab(id)
         }
     }
 }
 
 /// A picture the page can draw for the share sheet.
 public enum ProgressPicture: String, Equatable, Hashable, Sendable {
-    case month, workout
+    case month, week, workout
 }
 
 /// A word that can be pressed: the week beside the title, the button under an empty screen.
@@ -158,6 +171,25 @@ public struct ProgressPill: Equatable, Sendable {
     public let text: String
     public let tap: ProgressTap
     public init(text: String, tap: ProgressTap) { self.text = text; self.tap = tap }
+}
+
+/// A button of its own on the screen: under the list, beside a question, over the tab bar.
+public struct ProgressButton: Equatable, Sendable {
+    public let title: String
+    /// Said after the title, quieter: ", 7 of 16 sets".
+    public let note: String?
+    public let tap: ProgressTap
+    /// Not the first thing to press here.
+    public let quiet: Bool
+
+    /// One without words or without a tap this build knows has nothing to do.
+    init(json: JSONValue) throws {
+        title = try need(try object(json), "title")
+        guard let tap = ProgressTap(json: json["tap"]) else { throw Missing("unknown tap") }
+        self.tap = tap
+        note = progressText(json["note"])
+        quiet = json["quiet"]?.bool ?? false
+    }
 }
 
 /// A figure and its word: "37.8 km", "run".
@@ -176,8 +208,9 @@ public struct ProgressFact: Equatable, Sendable {
 
 public struct ProgressModel: Equatable, Sendable {
     public static let version = 1
-    /// The kinds of block this build draws, sorted: the flag's `progress.kinds`.
-    public static let kinds: [String] = ProgressBlock.readers.keys.sorted()
+    /// The kinds of block Progress' own screens are made of, sorted (build 66's `progress.kinds`). A build with the native
+    /// Log draws all of `ProgressBlock.kinds` on either tab.
+    public static let kinds = ["bars", "big", "curve", "empty", "log", "month", "note", "rows", "stepper", "tiles"]
 
     public let v: Int
     /// Rises with every model the page builds in one boot: an older rev never replaces a newer one.
@@ -209,6 +242,12 @@ public struct ProgressModel: Equatable, Sendable {
         /// Ready to be read; else drawing it failed.
         public let ready: Bool
         public init(what: ProgressPicture, key: String, ready: Bool) { self.what = what; self.key = key; self.ready = ready }
+
+        init?(json: JSONValue) {
+            guard let what = json["what"]?.string.flatMap(ProgressPicture.init(rawValue:)), let key = progressText(json["key"]), let state = json["state"]?.string,
+                  ["ready", "failed"].contains(state) else { return nil }
+            self.init(what: what, key: key, ready: state == "ready")
+        }
     }
 
     /// A place the page asks the shell to show: `path` the pages to open, outermost first, `at` a block to scroll to,
@@ -218,6 +257,12 @@ public struct ProgressModel: Equatable, Sendable {
         public let at: String?
         public let n: Int
         public init(path: [String], at: String?, n: Int) { self.path = path; self.at = at; self.n = n }
+
+        /// A path with an entry that is no text is no path: dropping the entry would name another place.
+        static func path(_ json: JSONValue?) -> [String] {
+            let ids = json?.array ?? [], path = ids.compactMap(\.string)
+            return path.count == ids.count ? path : []
+        }
     }
 
     public enum DecodeError: Error, Equatable, CustomStringConvertible {
@@ -254,24 +299,18 @@ public struct ProgressModel: Equatable, Sendable {
         title = progressText(json["title"]) ?? "Progress"
         pill = ProgressPill(json: json["pill"], words: "text", at: "pill", out: &out)
         blocks = ProgressBlock.list(json["blocks"], out: &out)
-        picture = json["picture"].flatMap { p in
-            guard let what = p["what"]?.string.flatMap(ProgressPicture.init(rawValue:)), let key = progressText(p["key"]), let state = p["state"]?.string,
-                  ["ready", "failed"].contains(state) else { return nil }
-            return Picture(what: what, key: key, ready: state == "ready")
-        }
+        picture = json["picture"].flatMap(Picture.init(json:))
         route = json["route"].flatMap { r in
             guard r.object != nil else { return nil }
-            // a path with an entry that is no text is no path: dropping the entry would name another place
-            let ids = r["path"]?.array ?? [], path = ids.compactMap(\.string)
-            return Route(path: path.count == ids.count ? path : [], at: progressText(r["at"]), n: r["n"]?.int ?? 0)
+            return Route(path: Route.path(r["path"]), at: progressText(r["at"]), n: r["n"]?.int ?? 0)
         }
         skipped = out
     }
 }
 
-/// A page behind the main screen: the answer to a read.
+/// A page: one behind the main screen (the answer to a read), or a place or a day of the native Log (in its model).
 public struct ProgressPage: Equatable, Sendable {
-    /// What it was read by: "lift:Bench Press", "day:2026-12-17".
+    /// What it was read by: "lift:Bench Press", "day:2026-12-17"; a page of the Log's model by its `id`.
     public let key: String
     public let title: String
     /// It comes up as the card over the main screen; every other page is pushed.
@@ -279,8 +318,22 @@ public struct ProgressPage: Equatable, Sendable {
     /// The neighbours' keys (a day's), nil at the ends.
     public let prev: String?
     public let next: String?
+    /// The words under the Log's title.
+    public let line: Line?
+    /// A day of the Log that is not today's: the way back, beside its title.
+    public let back: String?
     public let blocks: [ProgressBlock]
+    /// The one thing to do here, over the tab bar.
+    public let float: ProgressButton?
     public let skipped: [String]
+
+    /// "Monday, December 21", and after it "Week 10 of 12", which opens its page.
+    public struct Line: Equatable, Sendable {
+        public let text: String
+        /// Where the long one has no room: "Mon, Dec 21".
+        public let short: String
+        public let more: ProgressPill?
+    }
 
     public enum DecodeError: Error, Equatable, CustomStringConvertible {
         case notAPage
@@ -292,14 +345,23 @@ public struct ProgressPage: Equatable, Sendable {
 
     /// From the page itself.
     public init(json: JSONValue) throws {
-        guard let key = progressText(json["key"]) else { throw DecodeError.notAPage }
+        guard let key = progressText(json["key"]) ?? progressText(json["id"]) else { throw DecodeError.notAPage }
         var out: [String] = []
         self.key = key
         title = json["title"]?.string ?? ""
         card = json["card"]?.bool ?? false
         prev = progressText(json["prev"])
         next = progressText(json["next"])
+        back = progressText(json["back"])
+        if let l = json["line"], let text = progressText(l["text"]) {
+            line = Line(text: text, short: progressText(l["short"]) ?? text, more: ProgressPill(json: l["more"], words: "text", at: "line", out: &out))
+        } else {
+            line = nil
+        }
         blocks = ProgressBlock.list(json["blocks"], out: &out)
+        var skips = Skips(at: "float")
+        float = skips.button(json["float"])
+        out += skips.lines
         skipped = out
     }
 }
@@ -317,6 +379,13 @@ public enum ProgressBlock: Equatable, Sendable {
     case stepper(ProgressStepper)
     case note(ProgressNote)
     case empty(ProgressEmpty)
+    case exercises(ProgressExercises)
+    case facts(ProgressFacts)
+    case line(ProgressLine)
+    case ask(ProgressAsk)
+    case coach(ProgressCoach)
+    case notice(ProgressNotices)
+    case buttons(ProgressButtonList)
 
     public var id: String {
         switch self {
@@ -330,6 +399,13 @@ public enum ProgressBlock: Equatable, Sendable {
         case .stepper(let b): return b.id
         case .note(let b): return b.id
         case .empty(let b): return b.id
+        case .exercises(let b): return b.id
+        case .facts(let b): return b.id
+        case .line(let b): return b.id
+        case .ask(let b): return b.id
+        case .coach(let b): return b.id
+        case .notice(let b): return b.id
+        case .buttons(let b): return b.id
         }
     }
 
@@ -346,8 +422,18 @@ public enum ProgressBlock: Equatable, Sendable {
         case .stepper: return "stepper"
         case .note: return "note"
         case .empty: return "empty"
+        case .exercises: return "exercises"
+        case .facts: return "facts"
+        case .line: return "line"
+        case .ask: return "ask"
+        case .coach: return "coach"
+        case .notice: return "notice"
+        case .buttons: return "buttons"
         }
     }
+
+    /// Every kind this build draws, sorted.
+    public static let kinds: [String] = readers.keys.sorted()
 
     typealias Reader = @Sendable (String, JSONValue, inout Skips) throws -> ProgressBlock
 
@@ -358,6 +444,13 @@ public enum ProgressBlock: Equatable, Sendable {
         "bars": { .bars(try ProgressBars(id: $0, json: $1, out: &$2)) },
         "curve": { .curve(try ProgressCurve(id: $0, json: $1, out: &$2)) },
         "big": { id, json, _ in .big(try ProgressBig(id: id, json: json)) },
+        "exercises": { .exercises(try ProgressExercises(id: $0, json: $1, out: &$2)) },
+        "facts": { .facts(try ProgressFacts(id: $0, json: $1, out: &$2)) },
+        "line": { .line(try ProgressLine(id: $0, json: $1, out: &$2)) },
+        "ask": { .ask(try ProgressAsk(id: $0, json: $1, out: &$2)) },
+        "coach": { .coach(try ProgressCoach(id: $0, json: $1, out: &$2)) },
+        "notice": { .notice(try ProgressNotices(id: $0, json: $1, out: &$2)) },
+        "buttons": { .buttons(try ProgressButtonList(id: $0, json: $1, out: &$2)) },
         "log": { .log(try ProgressLog(id: $0, json: $1, out: &$2)) },
         "stepper": { .stepper(try ProgressStepper(id: $0, json: $1, out: &$2)) },
         "note": { id, json, _ in .note(try ProgressNote(id: id, json: json)) },
@@ -415,17 +508,39 @@ struct Skips {
         if tap == nil { add("unknown tap") }
         return tap
     }
+
+    /// A button that need not be there; one that is there and cannot be read is named.
+    mutating func button(_ json: JSONValue?, _ name: String? = nil) -> ProgressButton? {
+        guard let json, !json.isNull else { return nil }
+        do { return try ProgressButton(json: json) } catch { add([name, (error as? Missing)?.what ?? "\(error)"].compactMap { $0 }.joined(separator: " ")); return nil }
+    }
+
+    /// The same of a word that can be pressed.
+    mutating func pill(_ json: JSONValue?, _ name: String) -> ProgressPill? {
+        var lines: [String] = []
+        let pill = ProgressPill(json: json, words: "title", at: name, out: &lines)
+        lines.forEach { add($0) }
+        return pill
+    }
+
+    /// Figures with their words.
+    mutating func facts(_ json: JSONValue?) -> [ProgressFact] {
+        list(json, "facts") { f, _ in
+            guard let fact = ProgressFact(json: f) else { throw Missing("no figure") }
+            return fact
+        }
+    }
 }
 
 /// A text that says something: an empty one is as unset.
 func progressText(_ json: JSONValue?) -> String? { json?.string.flatMap { $0.isEmpty ? nil : $0 } }
 
-private func need(_ json: JSONValue, _ key: String, _ what: String? = nil) throws -> String {
+func need(_ json: JSONValue, _ key: String, _ what: String? = nil) throws -> String {
     guard let s = progressText(json[key]) else { throw Missing(what ?? "no \(key)") }
     return s
 }
 
-private func object(_ json: JSONValue) throws -> JSONValue {
+func object(_ json: JSONValue) throws -> JSONValue {
     guard json.object != nil else { throw Missing("not an object") }
     return json
 }
@@ -433,7 +548,7 @@ private func object(_ json: JSONValue) throws -> JSONValue {
 /// How far to a goal: 0 to 1.
 private func part(_ json: JSONValue?) -> Double? { json?.double.map { min(1, max(0, $0)) } }
 
-private extension ProgressPill {
+extension ProgressPill {
     init?(json: JSONValue?, words: String, at: String, out: inout [String]) {
         guard let json, !json.isNull else { return nil }
         guard let text = progressText(json[words]), let tap = ProgressTap(json: json["tap"]) else { out.append("\(at): no words or unknown tap"); return nil }
@@ -515,9 +630,11 @@ public struct ProgressMonths: Equatable, Sendable {
     }
 }
 
-/// `tiles`: one or two figures side by side.
+/// `tiles`: one to three figures side by side.
 public struct ProgressTiles: Equatable, Sendable {
     public let id: String
+    /// On the ground, without a card.
+    public let bare: Bool
     public let tiles: [Tile]
 
     public struct Tile: Equatable, Sendable {
@@ -526,6 +643,8 @@ public struct ProgressTiles: Equatable, Sendable {
         /// Monday to Sunday.
         public let dots: [Dot]?
         public let note: String?
+        public let id: String?
+        public let tap: ProgressTap?
     }
 
     public enum Dot: Equatable, Sendable {
@@ -537,6 +656,7 @@ public struct ProgressTiles: Equatable, Sendable {
 
     init(id: String, json: JSONValue, out: inout Skips) throws {
         self.id = id
+        bare = json["bare"]?.bool ?? false
         tiles = out.list(json["tiles"], "tiles") { t, out in
             let big = try need(try object(t), "big", "no figure")
             var dots: [Dot]?
@@ -552,7 +672,7 @@ public struct ProgressTiles: Equatable, Sendable {
                 }
                 if read.count == 7, s.count == 7 { dots = read } else { out.add("dots are not seven") }
             }
-            return Tile(big: big, words: t["words"]?.string ?? "", dots: dots, note: progressText(t["note"]))
+            return Tile(big: big, words: t["words"]?.string ?? "", dots: dots, note: progressText(t["note"]), id: progressText(t["id"]), tap: out.tap(t["tap"]))
         }
         guard !tiles.isEmpty else { throw Missing("no tiles") }
     }
@@ -565,12 +685,18 @@ public struct ProgressRows: Equatable, Sendable {
     public let sub: String?
     public let rows: [ProgressRow]
     public let foot: String?
+    /// On the ground, without a card: hairlines between.
+    public let bare: Bool
+    /// The large rows of a free day.
+    public let large: Bool
 
     init(id: String, json: JSONValue, out: inout Skips) throws {
         self.id = id
         head = progressText(json["head"])
         sub = progressText(json["sub"])
         foot = progressText(json["foot"])
+        bare = json["bare"]?.bool ?? false
+        large = json["large"]?.bool ?? false
         rows = out.list(json["rows"], "rows") { r, out in try ProgressRow(json: try object(r), out: &out) }
         guard !rows.isEmpty else { throw Missing("no rows") }
     }
@@ -599,6 +725,16 @@ public enum ProgressRow: Equatable, Sendable {
         /// Earned: the tile with the earned colour.
         public let won: Bool
         public let tap: ProgressTap?
+        /// Done.
+        public let tick: Bool
+        /// A quiet word after its name.
+        public let tag: String?
+        /// A second, quiet line under its value.
+        public let under: String?
+        /// A small button at its right.
+        public let button: ProgressPill?
+        /// What deleting it asks for (`act`): it asks nothing first, the toast has Undo.
+        public let remove: String?
     }
 
     /// A lift: its name, a small curve and what it stands at.
@@ -640,7 +776,10 @@ public enum ProgressRow: Equatable, Sendable {
         switch json["kind"]?.string {
         case nil:
             self = .plain(Plain(id: id, title: title, sub: sub, value: progressText(json["value"]), icon: progressText(json["icon"]),
-                                won: json["won"]?.bool ?? false, tap: out.tap(json["tap"])))
+                                won: json["won"]?.bool ?? false, tap: out.tap(json["tap"]), tick: json["tick"]?.bool ?? false,
+                                tag: progressText(json["tag"]), under: progressText(json["under"]), button: out.pill(json["button"], "button"),
+                                remove: progressText(json["remove"]?["act"])))
+            if let r = json["remove"], !r.isNull, progressText(r["act"]) == nil { out.add("remove has no act") }
         case "lift":
             let num = try need(json, "num")
             var spark: [Double]?
@@ -795,14 +934,20 @@ public struct ProgressBig: Equatable, Sendable {
     public let num: String
     public let unit: String
     public let words: String?
+    /// The same as lines of their own, the first the plainer to read (then `words` is nil).
+    public let lines: [String]
     public let part: Double?
+    /// Done: a tick across from the figure.
+    public let tick: Bool
 
     init(id: String, json: JSONValue) throws {
         self.id = id
         num = try need(json, "num")
         unit = json["unit"]?.string ?? ""
         words = progressText(json["words"])
+        lines = (json["words"]?.array ?? []).compactMap(progressText)
         part = FPCore.part(json["part"])
+        tick = json["tick"]?.bool ?? false
     }
 }
 
@@ -857,10 +1002,7 @@ public struct ProgressLog: Equatable, Sendable {
             Line(title: try need(try object(l), "title"), tag: progressText(l["tag"]), sub: progressText(l["sub"]), value: progressText(l["value"]),
                  sets: (l["sets"]?.array ?? []).compactMap(\.string), note: progressText(l["note"]))
         }
-        facts = out.list(json["facts"], "facts") { f, _ in
-            guard let fact = ProgressFact(json: f) else { throw Missing("no figure") }
-            return fact
-        }
+        facts = out.facts(json["facts"])
         note = progressText(json["note"])
         share = out.tap(json["share"])
         edit = out.tap(json["edit"])
@@ -941,8 +1083,182 @@ public struct ProgressEmpty: Equatable, Sendable {
         title = json["title"]?.string ?? ""
         text = json["text"]?.string ?? ""
         guard !(title.isEmpty && text.isEmpty) else { throw Missing("no words") }
-        var lines: [String] = []
-        button = ProgressPill(json: json["button"], words: "title", at: "button", out: &lines)
-        lines.forEach { out.add($0) }
+        button = out.pill(json["button"], "button")
+    }
+}
+
+// MARK: - The kinds that joined with the native Log (build 67)
+
+/// `exercises`: a day's lifts, each with its load large.
+public struct ProgressExercises: Equatable, Sendable {
+    public let id: String
+    public let rows: [Row]
+
+    public struct Row: Equatable, Sendable {
+        public let id: String
+        public let title: String
+        /// "Main lift".
+        public let tag: String?
+        public let figure: Figure?
+        /// "4 sets of 4", under the figure.
+        public let sets: String?
+        public let sub: String?
+        /// Said after `sub`: "up 10 lb".
+        public let up: String?
+        /// `up` is a gain.
+        public let gain: Bool
+        public let state: State?
+        /// "Record".
+        public let mark: String?
+        /// The second half of a superset.
+        public let joined: Bool
+        /// Its sets as they were done.
+        public let lines: [String]
+        public let note: String?
+        /// The last thing in the fold: "All of Bench Press".
+        public let more: ProgressPill?
+        public let tap: ProgressTap?
+        /// It folds open; any other opens its `tap`.
+        public var folds: Bool { !lines.isEmpty }
+    }
+
+    public enum Figure: Equatable, Sendable {
+        case number(String, unit: String)
+        /// "Body weight".
+        case word(String)
+    }
+
+    /// Of a workout that is under way.
+    public enum State: String, Equatable, Sendable { case next, done }
+
+    /// The first half of a superset: the next row is joined to it.
+    public func leads(_ i: Int) -> Bool { !rows[i].joined && i + 1 < rows.count && rows[i + 1].joined }
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        var before = false
+        rows = out.list(json["rows"], "rows") { r, out in
+            let above = before
+            before = false
+            let id = try need(try object(r), "id"), title = try need(r, "title")
+            before = true
+            let state = progressText(r["state"])
+            if let state, State(rawValue: state) == nil { out.add("unknown state") }
+            return Row(id: id, title: title, tag: progressText(r["tag"]),
+                       figure: progressText(r["num"]).map { .number($0, unit: r["unit"]?.string ?? "") } ?? progressText(r["word"]).map { .word($0) },
+                       sets: progressText(r["sets"]), sub: progressText(r["sub"]), up: progressText(r["up"]), gain: r["gain"]?.bool ?? false,
+                       state: state.flatMap(State.init(rawValue:)), mark: progressText(r["mark"]),
+                       // only to a row that stands above it
+                       joined: above && r["joined"]?.bool ?? false,
+                       lines: (r["lines"]?.array ?? []).compactMap(progressText), note: progressText(r["note"]), more: out.pill(r["more"], "more"), tap: out.tap(r["tap"]))
+        }
+        guard !rows.isEmpty else { throw Missing("no rows") }
+    }
+}
+
+/// `facts`: two to four figures in a row, each with its word.
+public struct ProgressFacts: Equatable, Sendable {
+    public let id: String
+    public let facts: [ProgressFact]
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        let read = out.facts(json["facts"])
+        guard !read.isEmpty else { throw Missing("no facts") }
+        if read.count > 4 { out.add("more than four facts") }
+        facts = Array(read.prefix(4))
+    }
+}
+
+/// `line`: one line of words, done with a tick, or with a small thing to press at its end.
+public struct ProgressLine: Equatable, Sendable {
+    public let id: String
+    public let text: String
+    public let tick: Bool
+    public let action: ProgressButton?
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        text = try need(json, "text")
+        tick = json["tick"]?.bool ?? false
+        action = out.button(json["action"], "action")
+    }
+}
+
+/// `ask`: a sentence set large, and what can be answered.
+public struct ProgressAsk: Equatable, Sendable {
+    public let id: String
+    public let text: String
+    public let note: String?
+    /// The strong one, at the right.
+    public let first: ProgressButton?
+    public let quiet: ProgressButton?
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        text = try need(json, "text")
+        note = progressText(json["note"])
+        first = out.button(json["first"], "first")
+        quiet = out.button(json["quiet"], "quiet")
+    }
+}
+
+/// `coach`: what the Coach says today, and the way to ask.
+public struct ProgressCoach: Equatable, Sendable {
+    public let id: String
+    public let head: String
+    public let text: String?
+    /// Its words are on their way.
+    public let busy: Bool
+    public let hide: ProgressTap?
+    public let ask: ProgressPill?
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        head = json["head"]?.string ?? ""
+        text = progressText(json["text"])
+        busy = json["busy"]?.bool ?? false
+        hide = out.tap(json["hide"])
+        ask = out.pill(json["ask"], "ask")
+        guard text != nil || busy || ask != nil else { throw Missing("no words") }
+    }
+}
+
+/// `notice`: what the app has to say today; on a main screen the first of them, on their own page all.
+public struct ProgressNotices: Equatable, Sendable {
+    public let id: String
+    public let notices: [Notice]
+    /// "2 more for you".
+    public let more: ProgressPill?
+
+    public struct Notice: Equatable, Sendable {
+        public let id: String
+        public let title: String
+        public let text: String?
+        public let facts: [ProgressFact]
+        public let first: ProgressButton?
+        public let quiet: ProgressButton?
+    }
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        notices = out.list(json["notices"], "notices") { n, out in
+            Notice(id: try need(try object(n), "id"), title: try need(n, "title"), text: progressText(n["text"]), facts: out.facts(n["facts"]),
+                   first: out.button(n["first"], "first"), quiet: out.button(n["quiet"], "quiet"))
+        }
+        more = out.pill(json["more"], "more")
+        guard !notices.isEmpty else { throw Missing("no notices") }
+    }
+}
+
+/// `buttons`: quiet ones, one under the other.
+public struct ProgressButtonList: Equatable, Sendable {
+    public let id: String
+    public let buttons: [ProgressButton]
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        buttons = out.list(json["buttons"], "buttons") { b, _ in try ProgressButton(json: b) }
+        guard !buttons.isEmpty else { throw Missing("no buttons") }
     }
 }

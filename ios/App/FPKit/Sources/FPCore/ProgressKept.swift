@@ -111,6 +111,12 @@ public struct ProgressKept: Equatable, Sendable {
         return "\(log.id)/\(title)/\(log.lines[..<i].filter { $0.title == title }.count)"
     }
 
+    /// The same of an exercise, by its id.
+    public static func fold(_ list: ProgressExercises, _ i: Int) -> String {
+        let id = list.rows[i].id
+        return "\(list.id)/\(id)/\(list.rows[..<i].filter { $0.id == id }.count)"
+    }
+
     // MARK: A new model
 
     /// The screen's blocks came anew: what is saved now stands in them, so nothing typed waits any more; a pick, a paged

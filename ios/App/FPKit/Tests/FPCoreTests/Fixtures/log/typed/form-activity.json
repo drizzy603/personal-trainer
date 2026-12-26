@@ -1,0 +1,113 @@
+{
+ "key": "activity:Pickleball",
+ "title": "Log an activity",
+ "save": "Save activity",
+ "fields": [
+  {
+   "id": "type",
+   "kind": "choice",
+   "label": "What it was",
+   "value": "Pickleball",
+   "options": [
+    [
+     "Pickleball",
+     "Pickleball"
+    ],
+    [
+     "Yoga",
+     "Yoga"
+    ],
+    [
+     "Hiking",
+     "Hiking"
+    ],
+    [
+     "Cycling",
+     "Cycling"
+    ],
+    [
+     "CrossFit",
+     "CrossFit"
+    ],
+    [
+     "Other",
+     "Other"
+    ]
+   ],
+   "chips": true
+  },
+  {
+   "id": "minutes",
+   "kind": "stepper",
+   "label": "Minutes",
+   "value": "80",
+   "unit": "minutes",
+   "step": "5",
+   "least": "1",
+   "most": "600",
+   "keys": "number"
+  },
+  {
+   "id": "f:Sets Won",
+   "kind": "number",
+   "label": "Sets won",
+   "value": "",
+   "keys": "number"
+  },
+  {
+   "id": "f:Sets Lost",
+   "kind": "number",
+   "label": "Sets lost",
+   "value": "",
+   "keys": "number"
+  },
+  {
+   "id": "f:Partner",
+   "kind": "text",
+   "label": "Partner",
+   "value": ""
+  },
+  {
+   "id": "f:Court",
+   "kind": "choice",
+   "label": "Court",
+   "value": "",
+   "options": [
+    [
+     "Indoor",
+     "Indoor"
+    ],
+    [
+     "Outdoor",
+     "Outdoor"
+    ]
+   ],
+   "none": true
+  },
+  {
+   "id": "date",
+   "kind": "date",
+   "label": "Date",
+   "value": "2026-12-21",
+   "max": "2026-12-21",
+   "words": "Today"
+  },
+  {
+   "id": "notes",
+   "kind": "text",
+   "label": "Notes",
+   "value": "",
+   "long": true
+  },
+  {
+   "id": "fields",
+   "kind": "link",
+   "label": "Change these fields",
+   "value": "",
+   "more": true,
+   "tap": {
+    "open": "fields:Pickleball"
+   }
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "key": "readiness",
+ "title": "Readiness",
+ "blocks": [
+  {
+   "kind": "big",
+   "id": "score",
+   "num": "82",
+   "unit": "of 100",
+   "words": [
+    "Steady"
+   ]
+  },
+  {
+   "kind": "rows",
+   "id": "parts",
+   "rows": [
+    {
+     "id": "sleep",
+     "title": "Sleep",
+     "value": "7 h 20 min",
+     "sub": "Your 30 days: 7 h 05 min"
+    },
+    {
+     "id": "hrv",
+     "title": "Heart rate variability",
+     "value": "58 ms",
+     "sub": "Your 30 days: 54 ms"
+    },
+    {
+     "id": "rhr",
+     "title": "Resting heart rate",
+     "value": "52",
+     "sub": "Your 30 days: 53"
+    }
+   ],
+   "foot": "Worked out on this iPhone from Apple Health, new each morning."
+  },
+  {
+   "kind": "note",
+   "id": "do",
+   "text": "Train as planned."
+  }
+ ]
+}

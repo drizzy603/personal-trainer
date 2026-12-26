@@ -1,0 +1,116 @@
+{
+ "key": "notices",
+ "title": "For you",
+ "blocks": [
+  {
+   "kind": "notice",
+   "id": "notice",
+   "notices": [
+    {
+     "id": "progression",
+     "title": "Back Squat and Deadlift are ready for 5 lb more",
+     "text": "You did every set last week.",
+     "first": {
+      "title": "Add 5 lb",
+      "tap": {
+       "act": "notice:progression.first"
+      }
+     },
+     "quiet": {
+      "title": "Not now",
+      "tap": {
+       "act": "notice:progression.quiet"
+      }
+     }
+    },
+    {
+     "id": "weekwrap",
+     "title": "Week 9 in numbers",
+     "text": "Your heaviest week yet.",
+     "facts": [
+      [
+       "5 of 5",
+       "days"
+      ],
+      [
+       "29,100 lb",
+       "lifted"
+      ],
+      [
+       "3",
+       "records"
+      ]
+     ],
+     "first": {
+      "title": "Share",
+      "tap": {
+       "act": "notice:weekwrap.first"
+      }
+     },
+     "quiet": {
+      "title": "Done",
+      "tap": {
+       "act": "notice:weekwrap.quiet"
+      }
+     }
+    },
+    {
+     "id": "health",
+     "title": "Apple Health has a run from Saturday",
+     "text": "8 km, 45:20, 5:40 per km",
+     "first": {
+      "title": "Log it",
+      "tap": {
+       "act": "notice:health.first"
+      }
+     },
+     "quiet": {
+      "title": "Not now",
+      "tap": {
+       "act": "notice:health.quiet"
+      }
+     }
+    },
+    {
+     "id": "carry",
+     "title": "You lifted more than the plan",
+     "text": "Bench Press went 195 lb, the plan said 185 lb.",
+     "first": {
+      "title": "Carry it on",
+      "tap": {
+       "act": "notice:carry.first"
+      }
+     },
+     "quiet": {
+      "title": "Not now",
+      "tap": {
+       "act": "notice:carry.quiet"
+      }
+     }
+    },
+    {
+     "id": "roundset",
+     "title": "Your next 12 weeks are set",
+     "text": "Round 2 starts on Monday, December 28, built from your best lifts of this round.",
+     "first": {
+      "title": "See it",
+      "tap": {
+       "act": "notice:roundset.first"
+      }
+     }
+    },
+    {
+     "id": "milestone",
+     "title": "50 workouts logged",
+     "text": "Since March 2026.",
+     "quiet": {
+      "title": "Done",
+      "tap": {
+       "act": "notice:milestone.quiet"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

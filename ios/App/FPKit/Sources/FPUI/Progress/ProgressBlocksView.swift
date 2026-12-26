@@ -46,6 +46,7 @@ struct ProgressBlocksView: View {
         case .stepper(let b): ProgressStepperView(block: b, actions: actions)
         case .note(let b): ProgressFoot(text: b.text, centred: b.centred)
         case .empty(let b): ProgressEmptyView(block: b, actions: actions)
+        case .exercises, .facts, .line, .ask, .coach, .notice, .buttons: EmptyView()
         }
     }
 
