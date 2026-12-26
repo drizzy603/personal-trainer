@@ -1,0 +1,131 @@
+{
+ "ok": true,
+ "form": {
+  "key": "activity:Tennis",
+  "title": "Log an activity",
+  "fields": [
+   {
+    "id": "type",
+    "kind": "choice",
+    "label": "What it was",
+    "value": "Tennis",
+    "options": [
+     [
+      "Tennis",
+      "Tennis"
+     ],
+     [
+      "Yoga",
+      "Yoga"
+     ],
+     [
+      "Hiking",
+      "Hiking"
+     ],
+     [
+      "Cycling",
+      "Cycling"
+     ],
+     [
+      "CrossFit",
+      "CrossFit"
+     ],
+     [
+      "Pickleball",
+      "Pickleball"
+     ],
+     [
+      "Swimming",
+      "Swimming"
+     ],
+     [
+      "Basketball",
+      "Basketball"
+     ],
+     [
+      "Climbing",
+      "Climbing"
+     ],
+     [
+      "Soccer",
+      "Soccer"
+     ],
+     [
+      "Rowing",
+      "Rowing"
+     ],
+     [
+      "Boxing",
+      "Boxing"
+     ],
+     [
+      "Golf",
+      "Golf"
+     ],
+     [
+      "Other",
+      "Other"
+     ]
+    ],
+    "chips": true
+   },
+   {
+    "id": "minutes",
+    "kind": "stepper",
+    "label": "Minutes",
+    "value": "60",
+    "unit": "minutes",
+    "step": "5",
+    "least": "1",
+    "most": "600",
+    "keys": "number"
+   },
+   {
+    "id": "f:setsWon",
+    "kind": "number",
+    "label": "Sets won",
+    "value": "",
+    "keys": "number"
+   },
+   {
+    "id": "f:setsLost",
+    "kind": "number",
+    "label": "Sets lost",
+    "value": "",
+    "keys": "number"
+   },
+   {
+    "id": "f:opponent",
+    "kind": "text",
+    "label": "Opponent",
+    "value": ""
+   },
+   {
+    "id": "date",
+    "kind": "date",
+    "label": "Date",
+    "value": "2026-12-18",
+    "max": "2026-12-18",
+    "words": "Today"
+   },
+   {
+    "id": "notes",
+    "kind": "text",
+    "label": "Notes",
+    "value": "",
+    "long": true
+   },
+   {
+    "id": "fields",
+    "kind": "link",
+    "label": "Change these fields",
+    "value": "",
+    "more": true,
+    "tap": {
+     "open": "fields:Tennis"
+    }
+   }
+  ],
+  "save": "Save activity"
+ }
+}

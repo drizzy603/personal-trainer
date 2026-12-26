@@ -1,0 +1,62 @@
+{
+ "ok": true,
+ "form": {
+  "key": "measures",
+  "title": "Log measurements",
+  "fields": [
+   {
+    "id": "waist",
+    "kind": "number",
+    "label": "Waist",
+    "value": "",
+    "unit": "in",
+    "keys": "decimal",
+    "hint": "33.5"
+   },
+   {
+    "id": "chest",
+    "kind": "number",
+    "label": "Chest",
+    "value": "",
+    "unit": "in",
+    "keys": "decimal",
+    "hint": "41"
+   },
+   {
+    "id": "arms",
+    "kind": "number",
+    "label": "Arms",
+    "value": "",
+    "unit": "in",
+    "keys": "decimal"
+   },
+   {
+    "id": "hips",
+    "kind": "number",
+    "label": "Hips",
+    "value": "",
+    "unit": "in",
+    "keys": "decimal",
+    "hint": "40"
+   },
+   {
+    "id": "thighs",
+    "kind": "number",
+    "label": "Thighs",
+    "value": "",
+    "unit": "in",
+    "keys": "decimal",
+    "hint": "23"
+   },
+   {
+    "id": "date",
+    "kind": "date",
+    "label": "Date",
+    "value": "2026-12-18",
+    "max": "2026-12-18",
+    "words": "Today"
+   }
+  ],
+  "save": "Save measurements"
+ }
+}

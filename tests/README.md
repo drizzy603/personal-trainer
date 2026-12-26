@@ -318,6 +318,12 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   delete, a move, the week, a goal, the backup) runs on one page and the web's own way on another with the same log: what
   is stored must be the same, and Undo gives it back to the byte, but for the order of the loads in `kt_weights` and
   `kt_prs`. `golden/dump-progress.js` writes the page-built files of `Fixtures/progress` (`--check` as `dump-settings.js`'s).
+- **Spec 159**, what build 67's native Log says (`_lgModel`, `_lgPage`, `_lgForm`): every line of the states in
+  `lib/log-states.js` (a strip and its days, the notices, the other places, the pages behind them, the forms with the line
+  under their figures and what each refuses) against a table typed out by hand. `lib/log-parity.js` reads each figure from
+  the native model, the web's Log, Progress and what the widget is told, and what may differ is on its list.
+  `golden/dump-log.js` writes the page-built files of `Fixtures/log` (`--check` as `dump-settings.js`'s).
+  `FP159_ONLY=<regex>` runs some cases and then always exits 1.
 - **Spec 143**, the bridge of build 66's native Progress, as 138 is for Settings: the declaration beside Settings', each
   way the one goes while the other stays, a reload and a silent hello under it, the stand-in in `#screen`, the see-through
   from one native tab to the other, a log's editor as a visit (also when native Progress goes under it), when a model is

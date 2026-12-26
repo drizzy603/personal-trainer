@@ -1,0 +1,82 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Another workout",
+  "blocks": [
+   {
+    "kind": "note",
+    "id": "say",
+    "text": "Every workout of your programme, any day you like."
+   },
+   {
+    "kind": "rows",
+    "id": "lifts",
+    "rows": [
+     {
+      "sub": "Bench Press 195 lb and 4 more",
+      "tick": true,
+      "button": {
+       "title": "Start",
+       "tap": {
+        "act": "start",
+        "value": "Push"
+       }
+      },
+      "tap": {
+       "page": "workout:Push"
+      },
+      "id": "w:Push",
+      "title": "Push"
+     },
+     {
+      "sub": "Barbell Row 165 lb and 3 more",
+      "button": {
+       "title": "Start",
+       "tap": {
+        "act": "start",
+        "value": "Pull"
+       }
+      },
+      "tap": {
+       "page": "workout:Pull"
+      },
+      "id": "w:Pull",
+      "title": "Pull"
+     },
+     {
+      "sub": "Back Squat 265 lb and 2 more",
+      "tag": "Today’s",
+      "tick": true,
+      "tap": {
+       "page": "workout:Legs"
+      },
+      "id": "w:Legs",
+      "title": "Legs"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "not",
+    "head": "Not lifting?",
+    "rows": [
+     {
+      "tap": {
+       "form": "run"
+      },
+      "id": "run",
+      "title": "A run"
+     },
+     {
+      "tap": {
+       "form": "activity"
+      },
+      "id": "act",
+      "title": "An activity"
+     }
+    ]
+   }
+  ],
+  "key": "else"
+ }
+}

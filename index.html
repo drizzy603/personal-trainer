@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-5"/>
+<meta name="build" content="20261226-6"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -16677,7 +16677,7 @@ function getSmartSuggestions(){
     var sport = SPORTS.find(function(s){return s.id===sportId;});
     if(!sport) return;
     seen[sportId] = true;
-    out.push({sport:sport, context:context, last:byType[sportId] ? byType[sportId][0].date : ''});
+    out.push({sport:sport, context:context, last:(byType[sportId]||[]).reduce(function(m, l){ return l.date>m ? l.date : m; }, '')});
   }
 
   // 1. Long-gap surface — activities the user has logged ≥2 times but not in
@@ -25239,7 +25239,7 @@ function _lgRunRow(id, title, name, r){
     under:km>0 && time ? time : undefined, tick:name ? true : undefined, tap:_prgCan('run', r) ? {page:'run:'+r.id+':'+day} : undefined});
 }
 function _lgRun(week){
-  var act={type:'run'}, now=_todaysLog(act), next=getRunFocus(), done=now ? _lgRunDone({log:now}) : null, sec=_lgGoalSec(), plan=getThisWeekRuns(), last=getRuns().find(function(r){ return r && _prgIso(r.date) && _prgDay(r)<todayISO(); });
+  var act={type:'run'}, now=_todaysLog(act), next=getRunFocus(), done=now ? _lgRunDone({log:now}) : null, sec=_lgGoalSec(), plan=getThisWeekRuns(), last=_lgLogs('run').find(function(r){ return _prgIso(r.date) && _prgDay(r)<todayISO(); });
   var ahead=hasCustomRoutine() && !_programmeStarted();
   return {go:{title:now ? 'Log another run' : next && next.isToday ? 'Log this run' : 'Log a run', tap:{form:'run'}}, blocks:[
     ['run', function(){
@@ -25270,6 +25270,8 @@ function _lgBody(){
     }).concat(_prgRow('measure', 'Log measurements', undefined, {tap:{form:'measures'}}), parts.length ? _prgRow('measured', 'All measurements', undefined, {tap:{page:'measured'}}) : null),
       parts.length ? {head:'Measurements', foot:'Last on '+_prgDate(newest)+'.'} : {}); }]]};
 }
+// The logs of a kind, the newest day first: a store no page has written since can hold them in the order they were typed.
+function _lgLogs(kind){ return _prgList(kind).sort(function(a, b){ return _prgDay(a)<_prgDay(b) ? 1 : _prgDay(a)>_prgDay(b) ? -1 : 0; }); }
 // The newest activities, each to the page of its day.
 function _lgRecent(logs, n){
   return ['recent', function(){
@@ -25285,10 +25287,10 @@ function _lgPlus(tabs){
     ['ideas', function(){ return _lgRows('ideas', getSmartSuggestions().filter(function(x){ return tabs.indexOf(x.sport.id)<0; }).map(function(x){
       return _prgRow('do:'+x.sport.id, x.sport.id, undefined, {sub:why[x.context] || 'Last on '+_prgDate(x.last), tap:{form:'activity:'+x.sport.id}});
     }).concat(_prgRow('kinds', 'All activities', undefined, {tap:{page:'kinds'}})), {head:'Suggestions', large:true}); }],
-    _lgRecent(_prgList('sport'), 5)]};
+    _lgRecent(_lgLogs('sport'), 5)]};
 }
 function _lgSport(sport, week){
-  var logs=_prgList('sport').filter(function(l){ return l.type===sport; }), days=week.filter(function(d){ return d.act.type==='sport' && d.act.sportType===sport; });
+  var logs=_lgLogs('sport').filter(function(l){ return l.type===sport; }), days=week.filter(function(d){ return d.act.type==='sport' && d.act.sportType===sport; });
   return {go:{title:'Log '+sport, tap:{form:'activity:'+sport}}, blocks:[
     ['week', function(){ return _lgRows('week', days.map(function(d){
       var x=d.logs.find(function(l){ return l.type==='sport' && l.log.type===sport; }), min=x ? parseInt(x.log.duration)||0 : 0;
@@ -25434,7 +25436,7 @@ function _lgFormMeasures(){
 }
 // Every activity, what fits the hour first, then what was done, the newest first; the order is the same whichever is chosen.
 function _lgKinds(){
-  var all=SPORTS.map(function(s){ return s.id; }), first=getSmartSuggestions().map(function(x){ return x.sport.id; }).concat(_prgList('sport').map(function(l){ return l.type; }), all);
+  var all=SPORTS.map(function(s){ return s.id; }), first=getSmartSuggestions().map(function(x){ return x.sport.id; }).concat(_lgLogs('sport').map(function(l){ return l.type; }), all);
   return first.filter(function(t, i){ return all.indexOf(t)>=0 && first.indexOf(t)===i; });
 }
 function _lgHintOf(type){
@@ -25453,7 +25455,7 @@ function _lgOwnField(f, own){
 }
 function _lgFormActivity(type){
   var kinds=_lgKinds(), last, own; if(type==null) type=kinds[0]; else if(kinds.indexOf(type)<0) return null;
-  last=_prgList('sport').find(function(l){ return l.type===type && parseInt(l.duration)>0; }); own=isSportFieldsCustomized(type);
+  last=_lgLogs('sport').find(function(l){ return l.type===type && parseInt(l.duration)>0; }); own=isSportFieldsCustomized(type);
   return {title:'Log an activity', save:'Save activity', fields:[
     _lgField('type', 'choice', 'What it was', type, {options:kinds.map(function(t){ return [t, t]; }), chips:true}),
     _lgField('minutes', 'stepper', 'Minutes', last ? parseInt(last.duration) : '', {unit:'minutes', step:'5', least:'1', most:'600', keys:'number'})

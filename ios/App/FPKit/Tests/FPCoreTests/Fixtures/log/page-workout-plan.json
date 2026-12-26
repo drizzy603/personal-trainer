@@ -1,0 +1,70 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Pull day",
+  "blocks": [
+   {
+    "kind": "exercises",
+    "id": "list",
+    "rows": [
+     {
+      "id": "ex:Barbell Row",
+      "title": "Barbell Row",
+      "tag": "Main lift",
+      "num": "165",
+      "unit": "lb",
+      "sets": "4 sets of 8 to 10",
+      "sub": "160 lb × 8 last time",
+      "up": "up 5 lb",
+      "gain": true,
+      "tap": {
+       "page": "lift:Barbell Row"
+      }
+     },
+     {
+      "id": "ex:Pull Up",
+      "title": "Pull Up",
+      "word": "Body weight",
+      "sets": "3 sets of 8",
+      "sub": "7 reps last time",
+      "up": "one more rep",
+      "gain": true,
+      "tap": {
+       "page": "lift:Pull Up"
+      }
+     },
+     {
+      "id": "ex:Plank",
+      "title": "Plank",
+      "word": "Body weight",
+      "sets": "2 sets of 45 s",
+      "sub": "40 s last time",
+      "up": "5 s longer",
+      "gain": true,
+      "joined": true
+     },
+     {
+      "id": "ex:Face Pull",
+      "title": "Face Pull",
+      "word": "Your load",
+      "sets": "2 sets of 15",
+      "sub": "First time"
+     }
+    ]
+   },
+   {
+    "kind": "line",
+    "id": "sets",
+    "text": "11 sets, about 35 minutes"
+   }
+  ],
+  "float": {
+   "title": "Start Pull",
+   "tap": {
+    "act": "start",
+    "value": "Pull"
+   }
+  },
+  "key": "workout:Pull"
+ }
+}

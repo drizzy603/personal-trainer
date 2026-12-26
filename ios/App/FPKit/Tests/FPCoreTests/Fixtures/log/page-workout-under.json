@@ -1,0 +1,91 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Push day",
+  "blocks": [
+   {
+    "action": {
+     "title": "Discard",
+     "tap": {
+      "act": "discard"
+     }
+    },
+    "kind": "line",
+    "id": "since",
+    "text": "Started 18 minutes ago"
+   },
+   {
+    "kind": "exercises",
+    "id": "list",
+    "rows": [
+     {
+      "id": "ex:Bench Press",
+      "title": "Bench Press",
+      "tag": "Main lift",
+      "num": "195",
+      "unit": "lb",
+      "sets": "4 sets of 4",
+      "sub": "All 4 sets done",
+      "state": "done",
+      "tap": {
+       "page": "lift:Bench Press"
+      }
+     },
+     {
+      "id": "ex:Overhead Press",
+      "title": "Overhead Press",
+      "num": "115",
+      "unit": "lb",
+      "sets": "3 sets of 6",
+      "sub": "2 of 3 sets done",
+      "state": "next",
+      "tap": {
+       "page": "lift:Overhead Press"
+      }
+     },
+     {
+      "id": "ex:Incline Dumbbell Press",
+      "title": "Incline Dumbbell Press",
+      "num": "60",
+      "unit": "lb",
+      "sets": "3 sets of 10",
+      "sub": "55 lb × 10 last time",
+      "up": "up 5 lb",
+      "gain": true,
+      "tap": {
+       "page": "lift:Incline Dumbbell Press"
+      }
+     },
+     {
+      "id": "ex:Cable Fly",
+      "title": "Cable Fly",
+      "num": "35",
+      "unit": "lb",
+      "sets": "3 sets of 12",
+      "sub": "35 lb × 12 last time",
+      "up": "same again",
+      "tap": {
+       "page": "lift:Cable Fly"
+      }
+     },
+     {
+      "id": "ex:Triceps Pushdown",
+      "title": "Triceps Pushdown",
+      "num": "55",
+      "unit": "lb",
+      "sets": "3 sets of 12",
+      "sub": "First time"
+     }
+    ]
+   }
+  ],
+  "float": {
+   "title": "Resume",
+   "note": ", 6 of 16 sets",
+   "tap": {
+    "act": "resume"
+   }
+  },
+  "key": "workout:Push"
+ }
+}

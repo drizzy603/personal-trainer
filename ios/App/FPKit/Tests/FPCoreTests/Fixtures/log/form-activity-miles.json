@@ -1,0 +1,168 @@
+{
+ "ok": true,
+ "form": {
+  "key": "activity:Cycling",
+  "title": "Log an activity",
+  "fields": [
+   {
+    "id": "type",
+    "kind": "choice",
+    "label": "What it was",
+    "value": "Cycling",
+    "options": [
+     [
+      "Yoga",
+      "Yoga"
+     ],
+     [
+      "Hiking",
+      "Hiking"
+     ],
+     [
+      "Cycling",
+      "Cycling"
+     ],
+     [
+      "CrossFit",
+      "CrossFit"
+     ],
+     [
+      "Pickleball",
+      "Pickleball"
+     ],
+     [
+      "Swimming",
+      "Swimming"
+     ],
+     [
+      "Tennis",
+      "Tennis"
+     ],
+     [
+      "Basketball",
+      "Basketball"
+     ],
+     [
+      "Climbing",
+      "Climbing"
+     ],
+     [
+      "Soccer",
+      "Soccer"
+     ],
+     [
+      "Rowing",
+      "Rowing"
+     ],
+     [
+      "Boxing",
+      "Boxing"
+     ],
+     [
+      "Golf",
+      "Golf"
+     ],
+     [
+      "Other",
+      "Other"
+     ]
+    ],
+    "chips": true
+   },
+   {
+    "id": "minutes",
+    "kind": "stepper",
+    "label": "Minutes",
+    "value": "",
+    "unit": "minutes",
+    "step": "5",
+    "least": "1",
+    "most": "600",
+    "keys": "number"
+   },
+   {
+    "id": "f:distance",
+    "kind": "number",
+    "label": "Distance",
+    "value": "",
+    "unit": "mi",
+    "keys": "decimal"
+   },
+   {
+    "id": "f:avgSpeed",
+    "kind": "number",
+    "label": "Avg speed",
+    "value": "",
+    "unit": "mph",
+    "keys": "decimal"
+   },
+   {
+    "id": "f:avgHR",
+    "kind": "number",
+    "label": "Avg HR",
+    "value": "",
+    "unit": "bpm",
+    "keys": "number"
+   },
+   {
+    "id": "f:elevation",
+    "kind": "number",
+    "label": "Elevation",
+    "value": "",
+    "unit": "m",
+    "keys": "number"
+   },
+   {
+    "id": "f:bikeType",
+    "kind": "choice",
+    "label": "Type",
+    "value": "",
+    "options": [
+     [
+      "Road",
+      "Road"
+     ],
+     [
+      "Indoor",
+      "Indoor"
+     ],
+     [
+      "Mountain",
+      "Mountain"
+     ],
+     [
+      "Gravel",
+      "Gravel"
+     ]
+    ],
+    "none": true
+   },
+   {
+    "id": "date",
+    "kind": "date",
+    "label": "Date",
+    "value": "2026-12-14",
+    "max": "2026-12-14",
+    "words": "Today"
+   },
+   {
+    "id": "notes",
+    "kind": "text",
+    "label": "Notes",
+    "value": "",
+    "long": true
+   },
+   {
+    "id": "fields",
+    "kind": "link",
+    "label": "Change these fields",
+    "value": "",
+    "more": true,
+    "tap": {
+     "open": "fields:Cycling"
+    }
+   }
+  ],
+  "save": "Save activity"
+ }
+}

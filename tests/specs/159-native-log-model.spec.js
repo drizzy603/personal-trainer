@@ -5,6 +5,7 @@
 const { boot, assert, run } = require('../lib/harness');
 const { states } = require('../lib/log-states');
 const { at } = require('../lib/progress-states');
+const { parity } = require('../lib/log-parity');
 
 let _chain = Promise.resolve();
 const only = process.env.FP159_ONLY ? new RegExp(process.env.FP159_ONLY) : null;
@@ -482,6 +483,18 @@ serial('the form of a planned run by its kind, of a workout by movements, and of
     assert(J(got) === J(['f:x1 | number | Room <heat> | - | \u00b0C; decimal', 'f:x2 | choice | Class | - | Flow, Yin; or none', DATE('2026-12-14')]), J(got));
   }, { seed: { kt_sport_fields: J({ Yoga: [{ id: 'x1', label: 'Room <heat>', type: 'number', unit: '\u00b0C' }, { id: 'x2', label: 'Class', type: 'select', opts: ['Flow', 'Yin', '', 'Flow'] }, { id: 'x3', label: 'Empty', type: 'select', opts: [] }] }) } });
 });
+serial('a log of an older day that stands first in the store is shown at its day, and is not what was done last', async () => {
+  const st = STATES.places, had = JSON.parse(st.seed.kt_sports), of = (type) => had.filter((x) => x.type === type)[0];
+  const late = (type, date, duration, id) => Object.assign({}, of(type), { id, date, duration, data: {} });
+  await using('places', async (app, page) => {
+    const m = await model(page), at1 = (id) => m.places.filter((p) => p.id === id)[0].pages[0].blocks, r = (id, b) => at1(id).filter((x) => x.id === b)[0].rows.map((x) => x.title + ' ' + (x.value || '-') + ' ' + x.sub);
+    assert(J(r('plus', 'recent')) === J(['Yoga 30 min December 17', 'Cycling 45 min December 15, 22 km', 'Yoga - December 9, intensity 3 of 10', 'Tennis 60 min December 2, won 2 sets to 1', 'Cycling 80 min November 25']), J(r('plus', 'recent')));
+    assert(J(r('sport:Cycling', 'recent')) === J(['Cycling 45 min December 15, 22 km', 'Cycling 80 min November 25', 'Cycling 90 min November 1']), J(r('sport:Cycling', 'recent')));
+    assert(r('plus', 'ideas')[0] === 'Tennis - Last on December 2', J(r('plus', 'ideas')));
+    const f = await formAt(page, 'activity:Cycling'); assert(f.fields[1].value === '45', J(f.fields[1]));
+    const last = m.places.filter((p) => p.id === 'run')[0].pages[0].blocks.filter((x) => x.id === 'last')[0].rows[0].title; assert(last === 'Wednesday, December 16', last);
+  }, { seed: { kt_sports: J([late('Tennis', '2026-11-22', 25, 6), late('Cycling', '2026-11-25', 80, 5)].concat(had)), kt_log_tabs: J(['Cycling', 'run']), kt_runs: J([Object.assign({}, JSON.parse(st.seed.kt_runs)[0], { id: 9, date: '2026-11-20' })].concat(JSON.parse(st.seed.kt_runs))) } });
+});
 serial('the line under the figures while they are typed', async () => {
   const LIVE = {
     'run-eve': { run: [[{ km: '5', time: '27:30' }, '5:30 per km, your goal pace'], [{ km: '5', time: '25:00' }, '5:00 per km, 30 s faster than your goal'], [{ km: '5,2', time: '28:30' }, '5:29 per km, 1 s faster than your goal'], [{ km: '5', time: '28' }, '5:36 per km, 6 s slower than your goal'],
@@ -529,6 +542,23 @@ serial('what a form refuses, the first thing wrong in its own order, and what it
     if (J(v) !== J([4.83, 179.9, { distance: 32.19, avgHR: 140 }])) bad.push(J(v));
     assert(!bad.length, bad.join('\n    '));
   });
+});
+// The native Log beside the web's, Progress and the widget: lib/log-parity.js reads each figure from all of them and names what may differ.
+serial('the native Log says what the web\u2019s, Progress and the widget say, figure by figure, in every state and the demo log, in both units; what differs is on the list, and all of the list happens', async () => {
+  const may = {}, n = {}, add = (to, from) => Object.keys(from).forEach((k) => { to[k] = (to[k] || 0) + from[k]; });
+  const beside = async (what, page) => {
+    for (const kg of [false, true]) {
+      const r = await page.evaluate((a) => { if (a.kg) { setUnitW('kg'); setUnitD('mi'); } return (0, eval)('(' + a.fn + ')')(); }, { kg, fn: String(parity) });
+      assert(!r.bad.length, what + (kg ? ' in kg' : '') + ': ' + r.bad.join('\n    ')); add(may, r.may); add(n, r.n);
+    }
+  };
+  for (const name of Object.keys(STATES)) await using(name, async (app, page) => beside(name, page));
+  const logs = JSON.parse(STATES.places.seed.kt_sports);
+  await using('places', async (app, page) => beside('out of order', page), { seed: { kt_sports: J([Object.assign({}, logs[0], { id: 5, date: '2026-11-25' })].concat(logs)) } });
+  const app = await boot({ native: true, shell: 'tabs66' });
+  try { await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 }); await beside('the demo log', app.page); } finally { await app.close(); }
+  assert(Object.keys(may).every((k) => may[k] > 0), 'on the list and never met: ' + J(may));
+  assert(n.strip > 300 && n.load > 80 && n.result > 40 && n.review > 25 && n.like > 10 && n.widget > 200 && n.week > 30 && n.form > 2000 && n.recent > 10 && n.streak > 10 && n.part > 5, 'compared: ' + J(n));
 });
 serial('the sum by which the page knows that the Log reads another thing', async () => {
   await using('places', async (app, page) => {

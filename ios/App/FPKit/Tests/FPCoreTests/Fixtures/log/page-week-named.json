@@ -1,0 +1,41 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Week 9 of 12",
+  "blocks": [
+   {
+    "kind": "note",
+    "id": "block",
+    "text": "Peak block. Take the last set of each main lift close to the limit."
+   },
+   {
+    "kind": "rows",
+    "id": "go",
+    "rows": [
+     {
+      "tap": {
+       "open": "programme"
+      },
+      "id": "programme",
+      "title": "The whole programme"
+     },
+     {
+      "tap": {
+       "open": "schedule"
+      },
+      "id": "schedule",
+      "title": "Change the week"
+     },
+     {
+      "tap": {
+       "page": "week"
+      },
+      "id": "week",
+      "title": "Move to another week"
+     }
+    ]
+   }
+  ],
+  "key": "thisweek"
+ }
+}

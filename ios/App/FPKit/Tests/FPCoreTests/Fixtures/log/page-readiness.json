@@ -1,0 +1,47 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Readiness",
+  "blocks": [
+   {
+    "kind": "big",
+    "id": "score",
+    "num": "82",
+    "unit": "of 100",
+    "words": [
+     "Primed"
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "parts",
+    "rows": [
+     {
+      "id": "sleep",
+      "title": "Sleep",
+      "value": "7 h 20 min"
+     },
+     {
+      "sub": "than over your last 30 days",
+      "id": "hrv",
+      "title": "Heart rate variability",
+      "value": "7 % higher"
+     },
+     {
+      "sub": "than over your last 30 days",
+      "id": "rhr",
+      "title": "Resting heart rate",
+      "value": "2 % lower"
+     }
+    ],
+    "foot": "Worked out on this iPhone from Apple Health, new each morning."
+   },
+   {
+    "kind": "note",
+    "id": "do",
+    "text": "Train as planned."
+   }
+  ],
+  "key": "readiness"
+ }
+}

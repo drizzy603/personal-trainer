@@ -1,0 +1,71 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Move Push to",
+  "card": true,
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "days",
+    "foot": "Only this week changes.",
+    "rows": [
+     {
+      "sub": "The run goes to Monday",
+      "tap": {
+       "act": "move:2026-12-14",
+       "value": "2026-12-15"
+      },
+      "id": "to:2026-12-15",
+      "title": "Tuesday"
+     },
+     {
+      "sub": "Pull goes to Monday",
+      "tap": {
+       "act": "move:2026-12-14",
+       "value": "2026-12-16"
+      },
+      "id": "to:2026-12-16",
+      "title": "Wednesday"
+     },
+     {
+      "sub": "Nothing planned",
+      "tap": {
+       "act": "move:2026-12-14",
+       "value": "2026-12-17"
+      },
+      "id": "to:2026-12-17",
+      "title": "Thursday"
+     },
+     {
+      "sub": "Legs goes to Monday",
+      "tap": {
+       "act": "move:2026-12-14",
+       "value": "2026-12-18"
+      },
+      "id": "to:2026-12-18",
+      "title": "Friday"
+     },
+     {
+      "sub": "Cycling goes to Monday",
+      "tap": {
+       "act": "move:2026-12-14",
+       "value": "2026-12-19"
+      },
+      "id": "to:2026-12-19",
+      "title": "Saturday"
+     },
+     {
+      "sub": "Nothing planned",
+      "tap": {
+       "act": "move:2026-12-14",
+       "value": "2026-12-20"
+      },
+      "id": "to:2026-12-20",
+      "title": "Sunday"
+     }
+    ]
+   }
+  ],
+  "key": "move:2026-12-14"
+ }
+}
