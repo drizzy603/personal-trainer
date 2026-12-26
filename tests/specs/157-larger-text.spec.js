@@ -75,7 +75,8 @@ serial('an engine whose words grow by themselves is asked for nothing: they woul
   const at = (z) => p.evaluate((z) => { applyDynamicType(z); const s = document.createElement('span'); s.textContent = 'Good evening'; s.style.cssText = 'position:fixed;left:0;top:0;white-space:nowrap;font-size:16px;'; document.body.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return [w, document.documentElement.classList.contains('kt-tsa'), getComputedStyle(document.body).webkitTextSizeAdjust]; }, z);
   const one = await at(1), more = await at(1.25);
   eq([one.slice(1), more.slice(1)], [[false, '100%'], [false, '100%']], 'what the page asks for');
-  assert(Math.abs(more[0] / one[0] - 1.25) < 0.03, 'a word at 125%: ' + J([one[0], more[0]]));
+  // once, not twice (1.56) nor at all: Linux gives each letter a whole number of pixels, 97 and 125 for these
+  assert(Math.abs(more[0] / one[0] - 1.25) < 0.1, 'a word at 125%: ' + J([one[0], more[0]]));
 }));
 
 // The question itself: a word's width under the root's zoom against its width with that zoom taken back, put once a document.
