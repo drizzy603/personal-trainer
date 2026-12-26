@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-7"/>
+<meta name="build" content="20261225-8"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -23590,11 +23590,11 @@ var _SET_EXPORT=['Export backup', 'Logs, programme, profile and Coach chat'];   
 function _setData(bytes){
   var hk=!!_setGet('kt_hk_last_sync'), near=bytes.total>_SET_FULL, at=_setTry(_preRestoreAt, 0), bk=_setBusy['data.backupnow'], line=(bk && bk.row) || _setTry(_setBackupLine, {});
   return [
-    _setLine('data.export', 'action', _SET_EXPORT[0], {sub:_SET_EXPORT[1], tone:'accent', icon:'square.and.arrow.down'}),
+    _setLine('data.export', 'action', _SET_EXPORT[0], {sub:_SET_EXPORT[1], tone:'accent', icon:'square.and.arrow.up'}),
     _setLine('data.health', 'nav', 'Apple Health', {sub:hk ? '' : 'Connect to import Watch workouts', value:hk ? 'On' : 'Off', icon:'heart', page:'health'}),
     _setLine('data.backup', 'info', 'Auto-backup', {sub:line.sub, value:line.value, tone:line.tone, icon:'arrow.down.to.line'}),
     _setLine('data.backupnow', 'action', 'Back up now', {tone:'accent', icon:'arrow.clockwise'}),
-    _setLine('data.import', 'action', 'Import backup', {chevron:true, picker:'json', icon:'square.and.arrow.up'}),
+    _setLine('data.import', 'action', 'Import backup', {chevron:true, picker:'json', icon:'square.and.arrow.down'}),
     at ? _setLine('data.undorestore', 'action', 'Undo last restore', {sub:'Brings back what was here on '+fmtDate(_ymdLocal(new Date(at))), tone:'accent', icon:'arrow.counterclockwise'}) : null,
     _setLine('data.storage', 'nav', 'Storage', {sub:near ? _SET_NEAR : '', value:_fmtMB(bytes.total), tone:near ? 'orange' : '', icon:'cylinder.split.1x2', page:'storage'}),
     _setNote('data.note', 'Your data lives on this phone.')
@@ -25582,7 +25582,7 @@ function renderSettings() {
     '<div class="settings-row" onclick="exportData()">'+
       '<div class="settings-row-ic" style="background:#0d1e2e;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
-          '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'+
+          '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>'+
         '</svg>'+
       '</div>'+
       '<div class="settings-row-body"><div class="settings-row-title">'+_SET_EXPORT[0]+'</div><div class="settings-row-sub">'+_SET_EXPORT[1]+'</div></div>'+
@@ -25621,7 +25621,7 @@ function renderSettings() {
     '<div class="settings-row" onclick="importData()">'+
       '<div class="settings-row-ic" style="background:#2a1a0d;">'+
         '<svg viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">'+
-          '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>'+
+          '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'+
         '</svg>'+
       '</div>'+
       '<div class="settings-row-body"><div class="settings-row-title">Import backup</div></div>'+

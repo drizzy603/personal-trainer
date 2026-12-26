@@ -348,7 +348,7 @@
      "title": "Export backup",
      "sub": "Logs, programme, profile and Coach chat",
      "tone": "accent",
-     "icon": "square.and.arrow.down"
+     "icon": "square.and.arrow.up"
     },
     {
      "id": "data.health",
@@ -378,7 +378,7 @@
      "title": "Import backup",
      "chevron": true,
      "picker": "json",
-     "icon": "square.and.arrow.up"
+     "icon": "square.and.arrow.down"
     },
     {
      "id": "data.storage",

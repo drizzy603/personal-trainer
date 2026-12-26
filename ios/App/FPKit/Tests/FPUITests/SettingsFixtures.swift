@@ -141,11 +141,11 @@ enum SettingsFixtures {
             ])),
             section("coach", "AI Coach", dress(coach)),
             section("data", "Data", dress([
-                row("data.export", "action", "Export backup", ["icon": "square.and.arrow.down", "sub": "Logs, programme, profile and Coach chat", "tone": "accent"]),
+                row("data.export", "action", "Export backup", ["icon": "square.and.arrow.up", "sub": "Logs, programme, profile and Coach chat", "tone": "accent"]),
                 row("data.health", "nav", "Apple Health", ["icon": "heart", "value": "On", "page": "health"]),
                 backup,
                 row("data.backupnow", "action", "Back up now", ["icon": "arrow.clockwise", "tone": "accent"]),
-                row("data.import", "action", "Import backup", ["icon": "square.and.arrow.up", "chevron": true, "picker": "json"]),
+                row("data.import", "action", "Import backup", ["icon": "square.and.arrow.down", "chevron": true, "picker": "json"]),
                 row("data.storage", "nav", "Storage", ["icon": "cylinder.split.1x2", "value": "154 KB", "page": "storage"]),
                 note("data.note", "Your data lives on this phone."),
             ])),

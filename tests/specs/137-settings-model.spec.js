@@ -117,12 +117,12 @@ const tabs = (value) => nav('workout.tabs', 'Log tabs', 'tabs', { value, icon: '
 const REMIND_ON = flip('workout.reminder', 'Training-day reminder', true, { sub: '19:00 on training days', icon: 'bell' });
 const REMIND_OFF = flip('workout.reminder', 'Training-day reminder', false, { sub: 'Off, rest timer alerts always on', icon: 'bell' });
 const REMIND_NOTE = note('workout.reminder.note', 'Reminders cover the next 4 weeks and refresh each time you open Fitness Programmer.');
-const EXPORT = act('data.export', 'Export backup', { sub: 'Logs, programme, profile and Coach chat', tone: 'accent', icon: 'square.and.arrow.down' });
+const EXPORT = act('data.export', 'Export backup', { sub: 'Logs, programme, profile and Coach chat', tone: 'accent', icon: 'square.and.arrow.up' });
 const HEALTH_ON = nav('data.health', 'Apple Health', 'health', { value: 'On', icon: 'heart' });
 const HEALTH_OFF = nav('data.health', 'Apple Health', 'health', { sub: 'Connect to import Watch workouts', value: 'Off', icon: 'heart' });
 const backup = (o) => info('data.backup', 'Auto-backup', Object.assign({ icon: 'arrow.down.to.line' }, o));
 const BACKUP_NOW = act('data.backupnow', 'Back up now', { tone: 'accent', icon: 'arrow.clockwise' });
-const IMPORT = act('data.import', 'Import backup', { chevron: true, picker: 'json', icon: 'square.and.arrow.up' });
+const IMPORT = act('data.import', 'Import backup', { chevron: true, picker: 'json', icon: 'square.and.arrow.down' });
 const undo = (when) => act('data.undorestore', 'Undo last restore', { sub: 'Brings back what was here on ' + when, tone: 'accent', icon: 'arrow.counterclockwise' });
 const storage = (value, o) => nav('data.storage', 'Storage', 'storage', Object.assign({ value, icon: 'cylinder.split.1x2' }, o));
 const DATA_NOTE = note('data.note', 'Your data lives on this phone.');
