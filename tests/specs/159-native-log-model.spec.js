@@ -2,6 +2,7 @@
 // 159: native Log, what it says (build 67): the page's half of the screen, as 142 is for Progress.
 // - _lgModel(rev) in the states of tests/lib/log-states.js: its places, the week's strip and every page with its blocks,
 //   typed out here by hand from the plan and the logs of each state and never reckoned with the page's own helpers.
+// - What its taps do: each form saved beside the web's own way, its refusals, its check and the Coach's filling in.
 const { boot, assert, run } = require('../lib/harness');
 const { states } = require('../lib/log-states');
 const { at } = require('../lib/progress-states');
@@ -575,6 +576,69 @@ serial('the sum by which the page knows that the Log reads another thing', async
   });
 });
 
+// ── What is saved ── log.save, the form's check and the Coach's filling in, over the native Log.
+const FULL = 'There is no room left to save this. Export your data in Settings, then try again.';
+const native = (name, fn, o) => using(name, async (app, page) => {
+  await page.waitForFunction(() => _fp.shown.log && _fp.over.log.up, null, { timeout: 10000 });
+  await page.evaluate(() => {
+    window.__ask = (name, a) => FPScreens.call('log.' + name, a); window.__wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    window.__all = () => { const o = {}; Object.keys(localStorage).filter((k) => /^kt_/.test(k) && !/^kt_(wch_log|err_log|last_open|coach_card_\d)/.test(k)).sort().forEach((k) => { o[k] = localStorage.getItem(k); }); return o; };
+    window.__moved = (a, b) => Object.keys(Object.assign({}, a, b)).filter((k) => a[k] !== b[k]);
+    window.__said = () => __fpShell.of('toast').map((t) => t.text + (t.style === 'ok' ? '' : ' (' + t.style + ')') + (t.undo ? ' [Undo]' : ''));
+    window.__undo = async () => { const t = __fpShell.of('toast').filter((x) => x.undo).pop(), r = await FPScreens.call('toast.undo', { id: t.undo }); await __wait(30); return r; };
+  });
+  await fn(app, page);
+}, Object.assign({ shell: 'tabs67' }, o || {}));
+const save = (page, key, fields, nonce) => page.evaluate((a) => __ask('save', a), { key, fields, nonce: nonce || 'n1' });
+
+// each log typed in a form, beside the web's own way to file it: [state, form, what is typed, the web's way, its store, the
+// record by hand without its id, the toast]
+const SAVES = [
+  ['streak', 'run', { km: '20', time: '1:50:00', feel: '4', date: '2026-12-15', type: 'long', notes: ' Wind. ', hr: '151' },
+    "switchLogSub('run'); openRunLog(); put('kt-rlog-dist', '20'); put('kt-rlog-time', '1:50:00'); put('kt-rlog-hr', '151'); put('kt-rlog-date', '2026-12-15'); put('kt-rlog-note', ' Wind. '); runLogPendingType = 'long'; runLogDraft.feel = 4; press('Save run')",
+    'kt_runs', { distance: 20, time: '1:50:00', date: '2026-12-15', week: 9, note: 'Wind.', hr: 151, type: 'long', feel: 4 }, 'Run saved, 20 km in 1:50:00'],
+  ['odd', 'run', { km: '3', time: '24:00', type: 'easy', feel: '' }, "switchLogSub('run'); openRunLog(); put('kt-rlog-dist', '3'); put('kt-rlog-time', '24:00'); press('Save run')",
+    'kt_runs', { distance: 4.83, time: '24:00', date: '2026-12-14', week: 9, note: '', hr: 0, type: 'easy', feel: 0 }, 'Run saved, 3 mi in 24:00'],
+  ['streak', 'weight', { weight: '181.2' }, "switchLogSub('body'); put('bwVal', '181.2'); press('Log')", 'kt_bw', { date: '2026-12-16', weight: 181.2 }, 'Weight saved, 181.2 lb'],
+  ['odd', 'weight', { weight: '81.6', date: '2026-12-10' }, "switchLogSub('body'); put('bwVal', '81.6'); put('bwDate', '2026-12-10'); press('Log')", 'kt_bw', { date: '2026-12-10', weight: 179.9 }, 'Weight saved, 81.6 kg'],
+  ['places', 'measures', { waist: '33.25', chest: '', hips: '39.5' }, "switchLogSub('body'); put('msWaist', '33.25'); put('msHips', '39.5'); press('Save Measurements')", 'kt_measurements', { date: '2026-12-18', waist: 33.25, hips: 39.5 }, 'Measurements saved'],
+  ['places', 'activity:Cycling', { type: 'Cycling', minutes: '50', 'f:distance': '21.5', 'f:bikeType': 'Road', 'f:avgHR': '', notes: 'Flat.' },
+    "switchLogSub('Cycling'); put('spDuration', '50'); put('sp_distance', '21.5'); put('sp_bikeType', 'Road'); put('spNotes', 'Flat.'); press('Log Cycling')",
+    'kt_sports', { date: '2026-12-18', type: 'Cycling', duration: 50, data: { distance: 21.5, bikeType: 'Road' }, notes: 'Flat.' }, 'Cycling saved, 50 minutes'],
+  ['streak', 'activity', { type: 'CrossFit', minutes: '12', 'f:wodName': 'Fran', moves: [{ name: 'Thruster', reps: '21', load: '75' }, { name: 'Pull-up', reps: '21', load: '' }], date: '2026-12-14' },
+    "switchLogSub('sport'); pickSport('CrossFit'); sportLogDraft.duration = '12'; sportLogDraft.date = '2026-12-14'; sportLogDraft.f.wodName = 'Fran'; cfDraftMoves = [{ name: 'Thruster', reps: '21', weight: '75' }, { name: 'Pull-up', reps: '21', weight: '' }]; press('Save CrossFit')",
+    'kt_sports', { date: '2026-12-14', type: 'CrossFit', duration: 12, data: { wodName: 'Fran', movements: [{ name: 'Thruster', reps: 21, weight: 75 }, { name: 'Pull-up', reps: 21 }] }, notes: '' }, 'CrossFit saved, 12 minutes'],
+  ['odd', 'activity', { type: 'Other', minutes: '1' }, "switchLogSub('sport'); pickSport('Other'); sportLogDraft.duration = '1'; press('Save Other')", 'kt_sports', { date: '2026-12-14', type: 'Other', duration: 1, data: {}, notes: '' }, 'Activity saved, 1 minute'],
+];
+serial('a form of the native Log files what the web\u2019s own form files, to the byte, with a toast; Undo puts every byte back', async () => {
+  for (const [name, key, fields, web, store, rec, said] of SAVES) {
+    const what = name + ' ' + key, T = Date.parse(STATES[name].now) + 5000, freeze = (page) => page.evaluate((t) => { Date.now = () => t; }, T); let theirs;
+    await using(name, async (app, page) => {
+      await freeze(page);
+      theirs = await page.evaluate(async (web) => {
+        const all = () => { const o = {}; Object.keys(localStorage).filter((k) => /^kt_/.test(k) && !/^kt_(wch_log|err_log|last_open|coach_card_\d)/.test(k)).sort().forEach((k) => { o[k] = localStorage.getItem(k); }); return o; };
+        const put = (id, v) => { const e = document.getElementById(id); e.value = v; if (e.value !== v) throw new Error(id + ' does not take ' + v); }, press = (t) => { const b = [...document.querySelectorAll('#screen button')].filter((x) => x.textContent.trim().startsWith(t)); if (!b.length) throw new Error('no ' + t); b[0].click(); };
+        const was = all(); (0, eval)('(function(put, press){' + web + '})')(put, press); await new Promise((r) => setTimeout(r, 60)); const now = all(), o = {}; Object.keys(now).forEach((k) => { if (was[k] !== now[k]) o[k] = now[k]; }); return o;
+      }, web);
+    });
+    await native(name, async (app, page) => {
+      await freeze(page);
+      const r = await page.evaluate(async (a) => {
+        const was = __all(), o = {}, n = __fpShell.of('toast').length; localStorage.setItem('kt_coach_card_2026-12-01', '{}');
+        o.ans = await __ask('save', { key: a.key, fields: a.fields, nonce: 'n1' }); const at = __all(); await __wait(60); const now = __all();
+        o.mine = {}; __moved(was, now).forEach((k) => { o.mine[k] = now[k]; }); o.once = __moved(at, now).filter((k) => k !== 'kt_milestones'); o.said = __said().slice(n); o.card = localStorage.getItem('kt_coach_card_2026-12-01') === null;
+        o.rec = JSON.parse(now[a.store]).filter((x) => (JSON.parse(was[a.store] || '[]')).every((y) => JSON.stringify(x) !== JSON.stringify(y)));
+        o.logs = [_histVersion, JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).logs];
+        o.undo = await __undo(); o.back = __moved(was, __all()); return o;
+      }, { key, fields, store });
+      assert(J(r.ans) === '{"ok":true}' && J(r.said) === J([said + ' [Undo]']), what + ' says ' + J([r.ans, r.said]) + ', not ' + said);
+      assert(r.rec.length === 1 && J(Object.assign({}, r.rec[0], { id: undefined })) === J(rec) && !!r.rec[0].id === (store !== 'kt_measurements'), what + ' files ' + J(r.rec) + '\n  not ' + J(rec));
+      assert(J(r.mine) === J(theirs) && !r.once.length, what + ', beside the web: ' + J(Object.keys(r.mine)) + ' ' + J(r.mine).slice(0, 400) + '\n  not ' + J(Object.keys(theirs)) + ' ' + J(theirs).slice(0, 400));
+      assert(r.card === /runs|sports/.test(store) && r.logs[0] === r.logs[1], what + ': the coach\u2019s card, the model after it: ' + J([r.card, r.logs]));
+      assert(J(r.undo) === '{"ok":true}' && !r.back.length, what + ' taken back leaves other bytes in ' + J(r.back));
+    });
+  }
+});
 serial('a log is filed by one function a kind, which reads no element and answers null when it does not fit', async () => {
   await using('streak', async (app, page) => {
     const r = await page.evaluate(() => {
@@ -591,4 +655,99 @@ serial('a log is filed by one function a kind, which reads no element and answer
     assert([0, 1, 3].every((i) => r.twin[i] > r.recs[i].id) && last(r.twin[2]) === undefined, 'in the same moment another id: ' + J(r.twin));
     assert(J(r.full) === '[null,null,null,null]' && r.same, 'storage full: ' + J([r.full, r.same]));
   });
+});
+serial('what log.save refuses: the first wrong field with its words, and nothing is written or said; the same press goes once it is right; one nonce files once, of the last twenty', async () => {
+  await native('streak', async (app, page) => {
+    const T = [['run', {}, 'km: How far was it?'], ['run', { km: '5', time: '2:75', hr: '9' }, 'time: Type the time as minutes and seconds, like 28:30.'], ['run', { km: '50', time: '20:00' }, 'time: Nobody runs that fast. Check the distance and the time.'], ['run', { km: '5', time: '27:30', date: '2026-12-17', hr: '9' }, 'date: Pick today or an earlier day.'],
+      ['run', { km: '5', time: '27:30', hr: '9' }, 'hr: A heart rate is between 30 and 240. Leave it empty if you have none.'], ['weight', { weight: '18' }, 'weight: A body weight is between 50 and 700 lb.'], ['measures', { waist: '', arms: '0' }, 'waist: Measure one part at least.'], ['activity', { type: 'Yoga', minutes: '601' }, 'minutes: That is over 600 minutes. Check it.'],
+      ['activity:Tennis', { minutes: '60', 'f:setsWon': 'two' }, 'f:setsWon: Type a number.']];
+    const r = await page.evaluate(async (T) => {
+      const was = __all(), n = __fpShell.of('toast').length, out = [];
+      for (const t of T) { const a = await __ask('save', { key: t[0], fields: t[1], nonce: 'x' }); out.push(a.ok + ' ' + a.error + ' ' + a.field + ': ' + a.text); }
+      await __wait(40); return { out, moved: __moved(was, __all()), said: __said().slice(n) };
+    }, T);
+    T.forEach((t, i) => assert(r.out[i] === 'false invalid ' + t[2], J(t) + ': ' + r.out[i])); assert(!r.moved.length && !r.said.length, 'written or said: ' + J([r.moved, r.said]));
+    const q = await page.evaluate(async () => {
+      const F = { km: '5', time: '27:30' }, n = () => getRuns().length, o = { n0: n() }, go = async (nonce, key) => (await __ask('save', { key: key || 'run', fields: key ? { weight: '180' } : F, nonce })).ok;
+      o.a = [await go('x'), n(), await go('x'), n(), await go('x', 'weight'), getBodyWeights().length]; const two = await Promise.all([go('y'), go('y')]); o.b = [two, n()];
+      for (let i = 0; i < 19; i++) await go('z' + i, 'weight'); o.c = [await go('y'), n(), await go('x'), n()]; await __wait(30); return o;
+    });
+    assert(J(q) === J({ n0: 1, a: [true, 2, true, 2, true, 1], b: [[true, true], 3], c: [true, 3, true, 4] }), 'by its nonce: ' + J(q));
+    const bad = await page.evaluate(async () => { const o = []; for (const a of [{ key: 'run', fields: {}, nonce: '' }, { key: 'run', fields: [], nonce: 'q' }, { key: 'run', nonce: 'q' }, { fields: {}, nonce: 'q' }, { key: 'swim', fields: {}, nonce: 'q' }, { key: 'run:1', fields: {}, nonce: 'q' }]) o.push((await __ask('save', a)).error); await FPScreens.call('screens.off', { screen: 'log', why: 'policy' }); o.push((await __ask('save', { key: 'run', fields: { km: '5', time: '27:30' }, nonce: 'w' })).error); return o; });
+    assert(J(bad) === J(['bad-args', 'bad-args', 'bad-args', 'bad-args', 'bad-args', 'bad-args', 'off']), 'asked wrongly: ' + J(bad));
+  });
+});
+serial('saved after midnight: a day nobody chose is today\u2019s, one that was chosen stays; a phone with no room says so in the answer alone, and the same press goes once there is room', async () => {
+  await native('streak', async (app, page) => {
+    await page.evaluate(() => __ask('read', { what: 'form', key: 'run' })); await page.clock.setFixedTime(new Date('2026-12-17T00:20:00'));
+    const r = await page.evaluate(async () => { const o = []; for (const [n, f] of [['a', { km: '5', time: '27:30' }], ['b', { km: '6', time: '33:00', date: '' }], ['c', { km: '7', time: '40:00', date: '2026-12-16' }]]) { await __ask('save', { key: 'run', fields: f, nonce: n }); } return getRuns().map((x) => x.distance + ' ' + x.date).slice(0, 3); });
+    assert(J(r) === J(['6 2026-12-17', '5 2026-12-17', '7 2026-12-16']), 'the days: ' + J(r));
+  });
+  await native('streak', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const set = Storage.prototype.setItem, was = __all(), n = __fpShell.of('toast').length, a = { key: 'run', fields: { km: '5', time: '27:30' }, nonce: 'n' }, o = {};
+      Storage.prototype.setItem = function (k, v) { if (k === 'kt_runs') { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return set.call(this, k, v); };
+      o.full = await __ask('save', a); await __wait(40); o.moved = __moved(was, __all()); o.said = __said().slice(n); o.runs = getRuns().length; lsSet('kt_runs', [{ id: 1 }]); o.other = __said().slice(n); Storage.prototype.setItem = set;
+      o.then = await __ask('save', a); o.now = getRuns().length; return o;
+    });
+    assert(J(r) === J({ full: { ok: false, error: 'failed', text: FULL }, moved: [], said: [], runs: 1, other: ['Couldn\'t save \u2014 storage full. Export your data. (err)'], then: { ok: true }, now: 2 }), 'no room: ' + J(r));
+  });
+});
+serial('Undo of a save takes that log alone where another came since, and does nothing twice; a milestone waits until the Undo has gone, and goes with it', async () => {
+  const LONG = { key: 'run', fields: { km: '20', time: '1:50:00' }, nonce: 'm' };
+  await native('streak', async (app, page) => {
+    const r = await page.evaluate(async (a) => {
+      const o = {}, was = __all(); await __ask('save', a); await __wait(30); o.earned = JSON.parse(localStorage.getItem('kt_milestones'))['km-25']; _runAdd({ km: 3, time: '18:00', date: '2026-12-16', note: '', type: 'easy' });
+      const t = __fpShell.of('toast').pop(); o.a = await __undo(); o.runs = getRuns().map((x) => x.distance); o.b = await FPScreens.call('toast.undo', { id: t.undo }); o.miles = localStorage.getItem('kt_milestones') === was.kt_milestones;
+      const P = { waist: '33' }; await __ask('save', { key: 'measures', fields: P, nonce: 'p' }); await __wait(30); _measureAdd({ parts: { waist: 33 }, date: '2026-12-16' }); await __undo(); o.parts = getMeasurements(); return o;
+    }, LONG);
+    assert(J(r) === J({ earned: '2026-12-16', a: { ok: true }, runs: [3, 5], b: { ok: false, error: 'stale' }, miles: true, parts: [{ date: '2026-12-16', waist: 33 }] }), 'another since: ' + J(r));
+  });
+  for (const back of [false, true]) await native('streak', async (app, page) => {
+    const r = await page.evaluate(async (a) => { const n = __fpShell.of('toast').length; await __ask('save', a.LONG); await __wait(1500); const at = __said().slice(n); if (a.back) await __undo(); await __wait(6500); return [at, __said().slice(n + 1), JSON.parse(localStorage.getItem('kt_milestones'))['km-25'] || '']; }, { LONG, back });
+    assert(J(r) === J([['Run saved, 20 km in 1:50:00 [Undo]'], back ? [] : ['Milestone \u00b7 25 km run all-time (pr)'], back ? '' : '2026-12-16']), 'the milestone' + (back ? ' of a run taken back' : '') + ': ' + J(r));
+  });
+  // the wait ends in the very moment Undo is pressed: its work is still on its way
+  await native('streak', async (app, page) => {
+    const r = await page.evaluate(async (a) => { let ended; _afterToast = (f) => { ended = f; }; await __ask('save', a); await __wait(30); const n = __fpShell.of('toast').length, u = __undo(); await 0; const open = Object.keys(_fp.undos).length; ended(); await u; await __wait(60); return [open, __said().slice(n)]; }, LONG);
+    assert(J(r) === J([0, []]), 'the milestone as Undo is pressed: ' + J(r));
+  });
+});
+serial('log.read check: the line under the figures as they are typed, and nothing is kept', async () => {
+  await native('streak', async (app, page) => {
+    const r = await page.evaluate(async () => { const was = __all(), o = [], ask = (key, fields) => __ask('read', { what: 'check', key, fields }); for (const [k, f] of [['run', { km: '5', time: '25:00' }], ['run', { km: '5' }], ['weight', { weight: '179.6' }], ['measures', { waist: '33' }], ['run'], ['swim', {}], ['run', ['5']]]) o.push(await ask(k, f)); o.push(__moved(was, __all())); return o; });
+    assert(J(r) === J([{ ok: true, live: '5:00 per km, 30 s faster than your goal' }, { ok: true, live: '' }, { ok: true, live: '0.4 lb less than on Sunday' }, { ok: true, live: '' }, { ok: false, error: 'bad-args' }, { ok: false, error: 'stale' }, { ok: false, error: 'bad-args' }, []]), 'checked: ' + J(r));
+  });
+});
+// The Coach's filling in: window.fetch stands for the API; __ai is what it answers.
+const AI = `window.__calls = []; window.__ai = [200, '{}']; window.fetch = (url, o) => { if (!String(url).includes('anthropic')) return Promise.resolve(new Response('', { status: 404 })); const b = JSON.parse(o.body); if (!/Parse this/.test(b.messages[0].content)) return new Promise(() => {});
+  window.__calls.push({ url: String(url), method: o.method, headers: o.headers, body: o.body }); const a = window.__ai; if (a === 'net') return Promise.reject(new TypeError('no connection')); if (a === 'never') return new Promise(() => {});
+  return Promise.resolve(new Response(a[0] === 200 ? JSON.stringify({ content: [{ type: 'text', text: a[1] }] }) : a[1], { status: a[0], headers: { 'content-type': 'application/json' } })); };`;
+const KEY = { seed: { kt_apikey: 'sk-ant-api03-test' }, init: AI };
+serial('log.read fill: the request the web\u2019s own button sends, its answer field by field as the form takes it, nothing saved; one that is not to be had says why', async () => {
+  const text = 'an hour of "tennis", won 2 to 1 against Sam'; let web;
+  await using('streak', async (app, page) => {
+    await page.evaluate(async (text) => { switchLogSub('sport'); lsSet('kt_log_tabs', ['Tennis']); switchLogSub('Tennis'); document.getElementById('spAIDesc').value = text; fillSportWithAI(); await new Promise((r) => setTimeout(r, 50)); }, text);
+    web = await page.evaluate(() => __calls);
+  }, KEY);
+  await native('streak', async (app, page) => {
+    const ask = (key, ai, o) => page.evaluate(async (a) => { __ai = a.ai; const was = __all(), n = __fpShell.of('toast').length, r = await __ask('read', Object.assign({ what: 'fill', key: a.key, text: a.text }, a.o)); await __wait(20); return [r, __moved(was, __all()).length + __fpShell.of('toast').length - n]; }, { key, ai, text, o: o || {} });
+    let r = await ask('activity:Tennis', [200, '```json\n{"duration":60.4,"setsWon":2,"setsLost":"1","opponent":" Sam ","notes":"Close.","date":"2026-12-15","chess":4}\n```']);
+    assert(J(r) === J([{ ok: true, fields: { minutes: '60', date: '2026-12-15', notes: 'Close.', 'f:setsWon': '2', 'f:setsLost': '1', 'f:opponent': 'Sam' } }, 0]), 'read: ' + J(r));
+    const mine = await page.evaluate(() => __calls); assert(web.length === 1 && J(mine) === J(web), 'the request: ' + J(mine) + '\n  not ' + J(web));
+    // what a field would not take is left out: a day ahead, a word for a number, a choice that is none
+    r = await ask('activity', [200, '{"duration":"long","distance":"22 km","avgHR":-4,"bikeType":"Track","elevation":310,"date":"2026-12-24","notes":{"a":1}}'], { fields: { type: 'Cycling' } });
+    assert(J(r) === J([{ ok: true, fields: { 'f:elevation': '310' } }, 0]), 'what does not fit: ' + J(r));
+    r = await ask('activity:Cycling', [200, '{"bikeType":"Road","duration":700}']); assert(J(r) === J([{ ok: true, fields: { 'f:bikeType': 'Road' } }, 0]), 'a choice: ' + J(r));
+    const no = (t) => J([{ ok: false, error: 'failed', text: t }, 0]), out = 'The AI is not answering. Try again, or fill it in yourself.';
+    for (const [ai, want] of [[[401, '{}'], 'Your API key was refused. Check it in Settings.'], [[403, '{}'], 'Your API key was refused. Check it in Settings.'], [[529, '{}'], out], ['net', out], [[200, 'I cannot'], out], [[200, '{}'], 'Nothing found to fill in. Add a duration or a detail.'], [[200, 'null'], 'Nothing found to fill in. Add a duration or a detail.']]) { r = await ask('activity:Yoga', ai); assert(J(r) === no(want), J(ai) + ': ' + J(r)); }
+    r = await ask('activity:Yoga', [200, '{}'], { text: '  ' }); assert(J(r) === no('Say in a few words what you did.'), 'no words: ' + J(r));
+    r = await page.evaluate(async () => { const n = __calls.length, o = []; __ai = [200, '{"duration":30}']; const a = { what: 'fill', key: 'activity:Yoga', text: 'half an hour' }, two = await Promise.all([__ask('read', a), __ask('read', a)]); o.push(two.map((x) => x.fields.minutes), __calls.length - n); for (const b of [{ what: 'fill', key: 'run', text: 'x' }, { what: 'fill', key: 'activity:Chess', text: 'x' }, { what: 'fill', key: 'activity' }]) o.push((await __ask('read', b)).error); localStorage.removeItem('kt_apikey'); o.push((await __ask('read', a)).error, __calls.length - n); return o; });
+    assert(J(r) === J([['30', '30'], 1, 'stale', 'stale', 'bad-args', 'stale', 1]), 'two presses are one request; no form, no words, no key: ' + J(r));
+  }, KEY);
+  await native('streak', async (app, page) => {
+    const p = page.evaluate(() => { __ai = 'never'; const t = performance.now(); return __ask('read', { what: 'fill', key: 'activity:Yoga', text: 'an hour' }).then((r) => [r.error, r.text, Math.round((performance.now() - t) / 1000)]); });
+    await page.waitForTimeout(100); await page.clock.runFor(36000); const r = await p;
+    assert(r[0] === 'failed' && r[1] === 'The AI is not answering. Try again, or fill it in yourself.' && r[2] >= 35 && r[2] < 37, 'an answer that never comes: ' + J(r));
+  }, KEY);
 });
