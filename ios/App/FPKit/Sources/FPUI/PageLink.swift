@@ -19,7 +19,8 @@ import FPCore
 ///   meanwhile (a new document started, a reload is under way) it ends as `documentGone`.
 /// - With no document linked, an intent ends at once as `notLinked`, unsent.
 /// - Only one intent is in the page at a time, so each timeout measures the page's own answer, never the queue in
-///   front of it.
+///   front of it. The one that takes as long as the Coach does (`Intent.waits`) goes beside the queue: it holds nothing
+///   back, and `pending` leaves it out.
 ///
 /// The outcome goes back to the caller (ShellBridge), which hands every answered one to LinkState: a timeout, a script
 /// error, an answer without `ok` or a failure code counts toward the 3-failure breaker; the page's own refusals do not.
@@ -79,6 +80,8 @@ public final class PageLink {
     public private(set) var boot: String?
     private var queue: [Item] = []
     private var inFlight: Item?
+    /// The intents beside the queue, each with its own timer.
+    private var aside: [Int: (item: Item, timer: DispatchWorkItem)] = [:]
     /// Answered with an error that a page whose process just died also gives: held for `documentGrace` to see whether
     /// their document went (a new document's start, a reload under way) before they count as failures.
     private var suspects: [(item: Item, error: Error)] = []
@@ -130,6 +133,11 @@ public final class PageLink {
             timer = nil
             gone.append(item)
         }
+        for (seq, a) in aside.sorted(by: { $0.key < $1.key }) where a.item.boot != newBoot {
+            a.timer.cancel()
+            aside[seq] = nil
+            gone.append(a.item)
+        }
         gone += queue.filter { $0.boot != newBoot }
         queue.removeAll { $0.boot != newBoot }
         gone += suspects.filter { $0.item.boot != newBoot }.map(\.item)
@@ -147,9 +155,14 @@ public final class PageLink {
             DispatchQueue.main.async { done(.notLinked) }
             return
         }
-        let item = Item(seq: seq, intent: intent, boot: boot, done: done)
-        queue.append(item)
+        var item = Item(seq: seq, intent: intent, boot: boot, done: done)
         note(Record(seq: item.seq, name: intent.name, boot: boot, key: Self.key(intent), sent: false))
+        guard !intent.waits else {
+            item.sentAt = Date()
+            aside[item.seq] = (item, call(item))
+            return
+        }
+        queue.append(item)
         pump()
     }
 
@@ -157,32 +170,47 @@ public final class PageLink {
         // `inFlight` is checked each turn: an outcome told below may have asked again and sent its intent already.
         while inFlight == nil, !queue.isEmpty {
             var item = queue.removeFirst()
-            guard item.boot == boot, let wv = webView else {
+            guard item.boot == boot, webView != nil else {
                 finish(item, .documentGone)
                 continue
             }
             item.sentAt = Date()
             inFlight = item
-            update(item.seq) { $0.sent = true }
-            let seq = item.seq
-            wv.callAsyncJavaScript(source, arguments: item.intent.callArguments, in: nil, in: .page) { [weak self] result in
-                MainActor.assumeIsolated { self?.answered(seq: seq, result: result) }
-            }
-            let t = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.timedOut(seq: seq) } }
-            timer = t
-            DispatchQueue.main.asyncAfter(deadline: .now() + item.intent.timeout * timeoutScale, execute: t)
+            timer = call(item)
             return
         }
     }
 
-    private func answered(seq: Int, result: Result<Any, Error>) {
-        guard let item = inFlight, item.seq == seq else {
-            Self.log.info("link: a late answer to intent #\(seq) dropped")
-            return
+    /// Sends it into the page and starts its clock.
+    private func call(_ item: Item) -> DispatchWorkItem {
+        update(item.seq) { $0.sent = true }
+        let seq = item.seq
+        webView?.callAsyncJavaScript(source, arguments: item.intent.callArguments, in: nil, in: .page) { [weak self] result in
+            MainActor.assumeIsolated { self?.answered(seq: seq, result: result) }
         }
+        let t = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.timedOut(seq: seq) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + item.intent.timeout * timeoutScale, execute: t)
+        return t
+    }
+
+    /// The intent of that number out of the page, its clock stopped; nil when its end was told before.
+    private func take(_ seq: Int) -> Item? {
+        if let a = aside.removeValue(forKey: seq) {
+            a.timer.cancel()
+            return a.item
+        }
+        guard let item = inFlight, item.seq == seq else { return nil }
         timer?.cancel()
         timer = nil
         inFlight = nil
+        return item
+    }
+
+    private func answered(seq: Int, result: Result<Any, Error>) {
+        guard let item = take(seq) else {
+            Self.log.info("link: a late answer to intent #\(seq) dropped")
+            return
+        }
         switch result {
         case .success(let value):
             finish(item, .answered(IntentOutcome.classify(result: value, error: nil)))
@@ -213,9 +241,7 @@ public final class PageLink {
     }
 
     private func timedOut(seq: Int) {
-        guard let item = inFlight, item.seq == seq else { return }
-        timer = nil
-        inFlight = nil
+        guard let item = take(seq) else { return }
         // WebKit never answers a call whose document a navigation replaced: one under way now took it
         finish(item, webView?.isLoading == true ? .documentGone : .answered(.failed(.timeout)))
         pump()
@@ -264,12 +290,12 @@ public final class PageLink {
         onRecord?(records[i])
     }
 
-    /// The nonce or message id an intent carries (what a resend would repeat). Progress' ids and keys hold the owner's own
-    /// words after their first colon ("lift:Bench Press"): of those only what stands before it.
+    /// The nonce or message id an intent carries (what a resend would repeat). Progress' and the Log's ids and keys hold the
+    /// owner's own words after their first colon ("lift:Bench Press"): of those only what stands before it.
     static func key(_ intent: Intent) -> String? {
         let a = intent.arguments
-        if intent.name.hasPrefix("progress.") { return (a["id"]?.string ?? a["key"]?.string).map(ProgressStore.word) }
-        return a["nonce"]?.string ?? a["id"]?.string ?? a["key"]?.string
+        let own = intent.screen == "progress" || intent.screen == "log"
+        return a["nonce"]?.string ?? (a["id"]?.string ?? a["key"]?.string).map { own ? ProgressStore.word($0) : $0 }
     }
 }
 #endif

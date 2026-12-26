@@ -52,6 +52,13 @@ final class IntentTests: XCTestCase {
         .progressAct(id: "goal.bench", value: "102.5"),
         .progressOpen(id: "compare", args: ["kind": "session", "a": "1734", "b": "1741"]),
         .progressShare(what: "month", key: "2026-12"),
+        .logSnapshot,
+        .logAt(place: "workout", day: "2026-12-26", path: ["lift:Bench Press"], form: "run"),
+        .logRead(what: "check", key: "activity:CrossFit", fields: ["minutes": "45", "moves": [["name": "Thruster", "reps": "21-15-9", "load": "75"]]], text: "Fran in 6:40"),
+        .logAct(id: "start", value: "Push"),
+        .logSave(key: "run", fields: ["km": "5.2", "time": "28:30"], nonce: "n5"),
+        .logOpen(id: "build:Arms", args: ["at": "top"]),
+        .logShare(what: "week", key: "2026-12-21"),
     ]
 
     /// Build 61's nine, after `screens.off`, in contract 4.1's order.
@@ -64,14 +71,17 @@ final class IntentTests: XCTestCase {
     /// Build 66's five, after them.
     static let build66 = ["progress.snapshot", "progress.read", "progress.act", "progress.open", "progress.share"]
 
+    /// Build 67's seven, after them.
+    static let build67 = ["log.snapshot", "log.at", "log.read", "log.act", "log.save", "log.open", "log.share"]
+
     /// The acceptance check of C4: intent names and arguments equal intents.json.
     func testIntentNamesAndArgumentsEqualIntentsJSON() throws {
         let file = try Self.contractFile()
         XCTAssertEqual(file["contract"]?.int, 1, "contract v1")
         let listed = try XCTUnwrap(file["intents"]?.array)
         XCTAssertEqual(listed.compactMap { $0["name"]?.string }, IntentSignature.all.map(\.name), "names, in the same order")
-        XCTAssertEqual(IntentSignature.all.count, 42)
-        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(21)), ["screens.off"] + Self.build61 + Self.build65 + Self.build66)
+        XCTAssertEqual(IntentSignature.all.count, 49)
+        XCTAssertEqual(Array(IntentSignature.all.map(\.name).suffix(28)), ["screens.off"] + Self.build61 + Self.build65 + Self.build66 + Self.build67)
         XCTAssertEqual(Self.build65.map { IntentSignature.named($0)?.timeout }, [5, 2, 2, 2, 2, 15])
         XCTAssertEqual(IntentSignature.named("settings.act")?.args.map(\.spec), ["string", "string?"])
         XCTAssertEqual(IntentSignature.named("settings.page")?.args.map(\.spec), ["[string]"])
@@ -81,6 +91,10 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Self.build66.map { IntentSignature.named($0)?.args.map(\.name) }, [[], ["what", "key"], ["id", "value"], ["id", "args"], ["what", "key"]])
         XCTAssertEqual(IntentSignature.named("progress.act")?.args.map(\.spec), ["string", "string?"])
         XCTAssertEqual(IntentSignature.named("progress.open")?.args.map(\.spec), ["string", "{string}?"])
+        XCTAssertEqual(Self.build67.map { IntentSignature.named($0)?.timeout }, [5, 2, 5, 2, 5, 2, 2], "a save is checked and written before it is answered")
+        XCTAssertEqual(Self.build67.map { IntentSignature.named($0)?.args.map { $0.name + " " + $0.spec } },
+                       [[], ["place string", "day string?", "path [string]?", "form string?"], ["what string", "key string", "fields {field}?", "text string?"],
+                        ["id string", "value string?"], ["key string", "fields {field}", "nonce string"], ["id string", "args {string}?"], ["what string", "key string"]])
         XCTAssertEqual(IntentSignature.named("coachHome.snapshot")?.timeout, 5)
         for n in Self.build61 where n != "coachHome.snapshot" { XCTAssertEqual(IntentSignature.named(n)?.timeout, 2, n) }
         XCTAssertEqual(IntentSignature.named("tabs.select")?.args.map(\.spec), ["string", "int", "bool?"])
@@ -125,6 +139,9 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Intent.progressAct(id: "delete:run:17", value: nil).arguments, ["id": "delete:run:17"])
         XCTAssertEqual(Intent.progressAct(id: "goal.bench", value: "").arguments, ["id": "goal.bench", "value": ""], "an emptied goal is a value")
         XCTAssertEqual(Intent.progressOpen(id: "edit:run:17", args: nil).arguments, ["id": "edit:run:17"])
+        XCTAssertEqual(Intent.logAt(place: "run", day: nil, path: nil, form: nil).arguments, ["place": "run"])
+        XCTAssertEqual(Intent.logRead(what: "page", key: "else", fields: nil, text: nil).arguments, ["what": "page", "key": "else"])
+        XCTAssertEqual(Intent.logSave(key: "weight", fields: [:], nonce: "n").arguments, ["key": "weight", "fields": [:], "nonce": "n"])
         XCTAssertEqual(Intent.callSource, "return await window.FPScreens.call(name, args);")
     }
 
@@ -155,6 +172,16 @@ final class IntentTests: XCTestCase {
         XCTAssertThrowsError(try Intent(name: "progress.open", arguments: ["id": "compare", "args": "a"])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("args")) }
         XCTAssertThrowsError(try Intent(name: "progress.read", arguments: ["what": "day"])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("key")) }
         XCTAssertThrowsError(try Intent(name: "progress.act", arguments: ["id": "week", "value": 5])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("value")) }
+        // build 67's: a path of texts, a form's fields as texts or rows of texts
+        XCTAssertThrowsError(try Intent(name: "log.at", arguments: [:])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("place")) }
+        XCTAssertThrowsError(try Intent(name: "log.at", arguments: ["place": "run", "path": "week"])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("path")) }
+        XCTAssertThrowsError(try Intent(name: "log.save", arguments: ["key": "run", "nonce": "n"])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("fields")) }
+        XCTAssertThrowsError(try Intent(name: "log.save", arguments: ["key": "run", "fields": ["km"], "nonce": "n"])) { XCTAssertEqual($0 as? Intent.ParseError, .wrongType("fields")) }
+        XCTAssertThrowsError(try Intent(name: "log.save", arguments: ["key": "run", "fields": [:]])) { XCTAssertEqual($0 as? Intent.ParseError, .missing("nonce")) }
+        XCTAssertEqual(IntentSignature.named("log.save")!.problems(with: ["key": "run", "fields": "km", "nonce": "n"]), ["log.save: fields is not {field}"])
+        let moves: JSONValue = .array([["name": "Row", "reps": "8", "load": ""]])
+        XCTAssertEqual(IntentSignature.named("log.save")!.problems(with: ["key": "workout", "fields": ["name": "Gym", "moves": moves], "nonce": "n"]), [])
+        XCTAssertEqual(IntentSignature.named("log.save")!.problems(with: ["key": "run", "fields": ["km": 5], "nonce": "n"]), ["log.save: fields is not {field}"], "a figure goes as it was typed")
         let sig = IntentSignature.named("coach.action")!
         XCTAssertEqual(sig.problems(with: ["id": 3, "extra": true]), ["coach.action: id is not string", "coach.action: missing text", "coach.action: extra extra"])
     }
@@ -172,8 +199,14 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Intent.coachHomeSetKey(secret: "s").screen, "coachHome")
         XCTAssertEqual(Intent.tabsSelect(tab: "log", seq: 1, again: nil).screen, "tabs")
         XCTAssertEqual(Intent.tabsBar(BarMetrics(h: 49, safe: 0, rev: 1)).screen, "tabs")
-        for i in Self.samples.dropLast(5).suffix(6) { XCTAssertEqual(i.screen, "settings", "\(i.name) counts for settings alone") }
-        for i in Self.samples.suffix(5) { XCTAssertEqual(i.screen, "progress", "\(i.name) counts for progress alone") }
+        for i in Self.samples.dropLast(12).suffix(6) { XCTAssertEqual(i.screen, "settings", "\(i.name) counts for settings alone") }
+        for i in Self.samples.dropLast(7).suffix(5) { XCTAssertEqual(i.screen, "progress", "\(i.name) counts for progress alone") }
+        for i in Self.samples.suffix(7) { XCTAssertEqual(i.screen, "log", "\(i.name) counts for the log alone") }
+        // the one intent that takes as long as the Coach does; every other waits its turn
+        for i in Self.samples { XCTAssertFalse(i.waits, i.name) }
+        let fill = Intent.logRead(what: "fill", key: "activity:CrossFit", fields: nil, text: "Fran in 6:40")
+        XCTAssertTrue(fill.waits)
+        XCTAssertEqual(fill.timeout, 40, "the page gives up after 35 s and says so")
         XCTAssertNil(Intent.shellCovered(on: true).screen)
         XCTAssertNil(Intent.screensOff(screen: "coach", why: nil).screen)
         XCTAssertNil(Intent.screensOff(screen: "tabs", why: "policy").screen)
@@ -221,6 +254,14 @@ final class IntentTests: XCTestCase {
         XCTAssertEqual(Intent.settingsAct(id: "workout.weight", value: "kg").description, #"settings.act {"id":"workout.weight","value":"kg"}"#)
         // `text` is held back for the import alone
         XCTAssertEqual(Intent.coachAction(id: "m1", text: "Swap it").description, #"coach.action {"id":"m1","text":"Swap it"}"#)
+    }
+
+    /// What is typed in a form (build 67): its fields, and the words the Coach is to read.
+    func testTheFormsWordsAreNeverPrinted() {
+        assertNeverPrinted("log.read", "text") { .logRead(what: "fill", key: "activity:CrossFit", fields: nil, text: $0) }
+        let save = Intent.logSave(key: "run", fields: ["notes": "knee again"], nonce: "n1")
+        XCTAssertEqual(save.description, #"log.save {"fields":"•••","key":"run","nonce":"n1"}"#)
+        XCTAssertEqual(save.arguments["fields"], ["notes": "knee again"])
     }
 
     /// An intent built on a canary prints no 6-character piece of it, in any printed form, and hands it to the page whole.

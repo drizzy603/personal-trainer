@@ -112,6 +112,22 @@ public enum Intent: Equatable, Sendable {
     case progressOpen(id: String, args: [String: String]?)
     /// Draw this picture (`what`: month or workout); the model says when `progressRead` can fetch it.
     case progressShare(what: String, key: String)
+    /// The native Log's model now (answers {ok, json}; build 67).
+    case logSnapshot
+    /// Where the glass is: the place, its day, the pages open over it and the form, so the page keeps its own place with it.
+    case logAt(place: String, day: String?, path: [String]?, form: String?)
+    /// What the model leaves out: `page` and `picture` as `progressRead`'s; `form` (answers {ok, form}); `check`, the line
+    /// under a form's figures for `fields` as typed (answers {ok, live}); `fill`, what the Coach reads out of `text` for a
+    /// form (answers {ok, fields}, after up to 35 s: `waits`). A field's value is text, a list of rows for `moves`.
+    case logRead(what: String, key: String, fields: [String: JSONValue]?, text: String?)
+    /// What a control does, by `progressAct`'s rule.
+    case logAct(id: String, value: String?)
+    /// Save a form as it is typed. Idempotent by nonce, as `coachSend`; refused `invalid` with the field and why.
+    case logSave(key: String, fields: [String: JSONValue], nonce: String)
+    /// Open the page's own screen for this, or a place in Settings.
+    case logOpen(id: String, args: [String: String]?)
+    /// Draw this picture (`what`: month, week or workout), as `progressShare`.
+    case logShare(what: String, key: String)
 
     /// The name `FPScreens.call` receives.
     public var name: String {
@@ -158,6 +174,13 @@ public enum Intent: Equatable, Sendable {
         case .progressAct: return "progress.act"
         case .progressOpen: return "progress.open"
         case .progressShare: return "progress.share"
+        case .logSnapshot: return "log.snapshot"
+        case .logAt: return "log.at"
+        case .logRead: return "log.read"
+        case .logAct: return "log.act"
+        case .logSave: return "log.save"
+        case .logOpen: return "log.open"
+        case .logShare: return "log.share"
         }
     }
 
@@ -167,7 +190,7 @@ public enum Intent: Equatable, Sendable {
         case .ping, .coachSnapshot, .coachStop, .coachRetry, .coachBack, .coachCancelIntake,
              .coachRestorePrevious, .coachRegenerate, .coachOpenSettings, .coachClearImage,
              .coachHomeSnapshot, .coachHomeOpenChat, .coachHomeDisconnect, .coachHomeClearChat, .coachHomeStartIntake,
-             .coachHomeOpenStarter, .settingsSnapshot, .progressSnapshot:
+             .coachHomeOpenStarter, .settingsSnapshot, .progressSnapshot, .logSnapshot:
             return [:]
         case .shellCovered(let on): return ["on": .bool(on)]
         case .coachSend(let text, let image, let usePending, let nonce):
@@ -194,15 +217,28 @@ public enum Intent: Equatable, Sendable {
             return a
         case .tabsBar(let bar): return ["h": .number(Double(bar.h)), "safe": .number(Double(bar.safe)), "rev": .number(Double(bar.rev))]
         case .coachHomeSetKey(let secret), .settingsSetKey(let secret): return ["secret": .string(secret)]
-        case .settingsAct(let id, let value), .progressAct(let id, let value):
+        case .settingsAct(let id, let value), .progressAct(let id, let value), .logAct(let id, let value):
             var a: [String: JSONValue] = ["id": .string(id)]
             if let value { a["value"] = .string(value) }
             return a
         case .settingsOpen(let id): return ["id": .string(id)]
         case .settingsPage(let path): return ["path": .array(path.map(JSONValue.string))]
         case .settingsRestore(let text): return ["text": .string(text)]
-        case .progressRead(let what, let key), .progressShare(let what, let key): return ["what": .string(what), "key": .string(key)]
-        case .progressOpen(let id, let args):
+        case .progressRead(let what, let key), .progressShare(let what, let key), .logShare(let what, let key):
+            return ["what": .string(what), "key": .string(key)]
+        case .logAt(let place, let day, let path, let form):
+            var a: [String: JSONValue] = ["place": .string(place)]
+            if let day { a["day"] = .string(day) }
+            if let path { a["path"] = .array(path.map(JSONValue.string)) }
+            if let form { a["form"] = .string(form) }
+            return a
+        case .logRead(let what, let key, let fields, let text):
+            var a: [String: JSONValue] = ["what": .string(what), "key": .string(key)]
+            if let fields { a["fields"] = .object(fields) }
+            if let text { a["text"] = .string(text) }
+            return a
+        case .logSave(let key, let fields, let nonce): return ["key": .string(key), "fields": .object(fields), "nonce": .string(nonce)]
+        case .progressOpen(let id, let args), .logOpen(let id, let args):
             var a: [String: JSONValue] = ["id": .string(id)]
             if let args { a["args"] = .object(args.mapValues(JSONValue.string)) }
             return a
@@ -217,11 +253,18 @@ public enum Intent: Equatable, Sendable {
     /// The source `callAsyncJavaScript` runs with `callArguments`.
     public static let callSource = "return await window.FPScreens.call(name, args);"
 
-    /// How long PageLink waits for the answer.
-    public var timeout: TimeInterval { IntentSignature.named(name)?.timeout ?? 2 }
+    /// The page works on it for as long as a request to the Coach takes: PageLink sends it beside its queue, where it
+    /// holds back nothing asked for after it.
+    public var waits: Bool {
+        if case .logRead(what: "fill", _, _, _) = self { return true }
+        return false
+    }
+
+    /// How long PageLink waits for the answer. The page ends its own wait first (35 s).
+    public var timeout: TimeInterval { waits ? 40 : IntentSignature.named(name)?.timeout ?? 2 }
 
     /// The native piece it belongs to, for the breaker (contract 4.4): the name's part before the first `.` when it is a
-    /// piece (`coach.*`, `coachHome.*`, `progress.*`, `settings.*`, `tabs.*`); nil for the shell's own (ping, shell.covered, confirm,
+    /// piece (`coach.*`, `coachHome.*`, `log.*`, `progress.*`, `settings.*`, `tabs.*`); nil for the shell's own (ping, shell.covered, confirm,
     /// toast.undo, screens.off), which count against every live piece.
     public var screen: String? {
         guard let dot = name.firstIndex(of: ".") else { return nil }
@@ -275,6 +318,15 @@ public enum Intent: Equatable, Sendable {
             guard let o = v.object, case let t = o.compactMapValues(\.string), t.count == o.count else { throw ParseError.wrongType(k) }
             return t
         }
+        func object(_ k: String) throws -> [String: JSONValue] {
+            guard let v = a[k] else { throw ParseError.missing(k) }
+            guard let o = v.object else { throw ParseError.wrongType(k) }
+            return o
+        }
+        func optional<T>(_ k: String, _ read: (String) throws -> T) throws -> T? {
+            guard let v = a[k], !v.isNull else { return nil }
+            return try read(k)
+        }
         switch name {
         case "ping": self = .ping
         case "shell.covered": self = .shellCovered(on: try flag("on"))
@@ -324,6 +376,13 @@ public enum Intent: Equatable, Sendable {
         case "progress.act": self = .progressAct(id: try str("id"), value: try optionalStr("value"))
         case "progress.open": self = .progressOpen(id: try str("id"), args: try optionalTexts("args"))
         case "progress.share": self = .progressShare(what: try str("what"), key: try str("key"))
+        case "log.snapshot": self = .logSnapshot
+        case "log.at": self = .logAt(place: try str("place"), day: try optionalStr("day"), path: try optional("path", strings), form: try optionalStr("form"))
+        case "log.read": self = .logRead(what: try str("what"), key: try str("key"), fields: try optional("fields", object), text: try optionalStr("text"))
+        case "log.act": self = .logAct(id: try str("id"), value: try optionalStr("value"))
+        case "log.save": self = .logSave(key: try str("key"), fields: try object("fields"), nonce: try str("nonce"))
+        case "log.open": self = .logOpen(id: try str("id"), args: try optionalTexts("args"))
+        case "log.share": self = .logShare(what: try str("what"), key: try str("key"))
         default: throw ParseError.unknownName(name)
         }
     }
@@ -331,16 +390,19 @@ public enum Intent: Equatable, Sendable {
 
 // MARK: Printed forms (contract 5 K4)
 
-/// An intent prints as its name and arguments, with `secret` (the owner's API key) and `settings.restore`'s `text` (a
-/// whole backup) shown as `•••`: no log line, string interpolation, `dump` or XCTest failure message can print either,
+/// An intent prints as its name and arguments, with `secret` (the owner's API key), `settings.restore`'s `text` (a
+/// whole backup) and what is typed in a form of the Log's (`fields`, `text`) shown as `•••`: no log line, string interpolation, `dump` or XCTest failure message can print either,
 /// even by mistake.
 extension Intent: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The arguments that are never printed, whichever intent carries them.
     public static let secretArguments: Set<String> = ["secret"]
     /// The arguments of this intent that are never printed.
     var unprinted: Set<String> {
-        if case .settingsRestore = self { return Self.secretArguments.union(["text"]) }
-        return Self.secretArguments
+        switch self {
+        case .settingsRestore: return Self.secretArguments.union(["text"])
+        case .logRead, .logSave: return Self.secretArguments.union(["fields", "text"])
+        default: return Self.secretArguments
+        }
     }
     static let redacted = "•••"
 
@@ -371,6 +433,8 @@ public struct IntentSignature: Equatable, Sendable {
         case strings = "[string]"
         /// An object whose values are strings (coachFetch's headers, what progress.open opens on).
         case stringMap = "{string}"
+        /// A form's words by field id: a text each, or a list of rows whose values are texts (the kind `moves`).
+        case fields = "{field}"
     }
 
     public struct Arg: Equatable, Sendable {
@@ -398,6 +462,10 @@ public struct IntentSignature: Equatable, Sendable {
             case .image: return CoachImage(json: v) != nil
             case .strings: return v.array?.allSatisfy { $0.string != nil } ?? false
             case .stringMap: return v.object?.values.allSatisfy { $0.string != nil } ?? false
+            case .fields:
+                return v.object?.values.allSatisfy { f in
+                    f.string != nil || f.array?.allSatisfy { $0.object?.values.allSatisfy { $0.string != nil } ?? false } ?? false
+                } ?? false
             }
         }
     }
@@ -456,6 +524,13 @@ public struct IntentSignature: Equatable, Sendable {
         .init("progress.act", ["id": "string", "value": "string?"]),
         .init("progress.open", ["id": "string", "args": "{string}?"]),
         .init("progress.share", ["what": "string", "key": "string"]),
+        .init("log.snapshot", timeout: 5),
+        .init("log.at", ["place": "string", "day": "string?", "path": "[string]?", "form": "string?"]),
+        .init("log.read", ["what": "string", "key": "string", "fields": "{field}?", "text": "string?"], timeout: 5),
+        .init("log.act", ["id": "string", "value": "string?"]),
+        .init("log.save", ["key": "string", "fields": "{field}", "nonce": "string"], timeout: 5),
+        .init("log.open", ["id": "string", "args": "{string}?"]),
+        .init("log.share", ["what": "string", "key": "string"]),
     ]
 
     public static func named(_ name: String) -> IntentSignature? { all.first { $0.name == name } }

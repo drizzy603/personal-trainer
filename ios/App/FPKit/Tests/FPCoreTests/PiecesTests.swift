@@ -11,6 +11,8 @@ enum NegotiationTable {
     static let build61 = ["coach", "coachHome", "tabs"]
     /// Build 65's, which had no native Progress.
     static let build65 = ["coach", "coachHome", "settings", "tabs"]
+    /// Build 66's, which had no native Log.
+    static let build66 = ["coach", "coachHome", "progress", "settings", "tabs"]
 
     static func rows(_ section: String) throws -> [JSONValue] {
         let table = try FixtureFiles.json("shell/negotiation.json")
@@ -52,11 +54,11 @@ enum NegotiationTable {
 final class PiecesTests: XCTestCase {
     private let all = ShellPieces.all
     /// A binary with every piece the rule knows.
-    private let shell66 = ShellContract(shell: "66", screens: ShellPieces.all)
+    private let shell67 = ShellContract(shell: "67", screens: ShellPieces.all)
 
     // MARK: The rule
 
-    /// Every subset of the five pieces with a live tab root and without (64 rows), from the table: the pieces on and
+    /// Every subset of the six pieces with a live tab root and without (128 rows), from the table: the pieces on and
     /// the `needs` of each piece off only because of another, `["root"]` included.
     func testEverySubsetWithAndWithoutATabRoot() throws {
         let rows = try NegotiationTable.rows("resolve")
@@ -80,7 +82,7 @@ final class PiecesTests: XCTestCase {
         var subsets: [[String]] = [[]]
         for p in all { subsets += subsets.map { $0 + [p] } }
         XCTAssertEqual(seen, Set(subsets.flatMap { s in [true, false].map { "\(s) tabsRoot \($0)" } }))
-        XCTAssertEqual(rows.count, 64)
+        XCTAssertEqual(rows.count, 128)
     }
 
     /// The contract's own sentences, written out beside the table (a second oracle for it).
@@ -107,7 +109,7 @@ final class PiecesTests: XCTestCase {
         XCTAssertEqual(ShellPieces.resolve(["atlas", "coach", "coachHome", "tabs"], tabsRoot: true).on, ["atlas", "coach", "coachHome", "tabs"])
         XCTAssertEqual(ShellPieces.resolve(["atlas", "coach"], tabsRoot: true).on, ["atlas"])
         XCTAssertEqual(ShellPieces.resolve(["tabs", "coach", "coachHome", "coach"], tabsRoot: true).on, ["tabs", "coach", "coachHome"])
-        XCTAssertEqual(ShellPieces.all, ShellContract.binaryScreens, "the rule knows this binary's pieces")
+        XCTAssertEqual(ShellPieces.all.filter { $0 != "log" }, ShellContract.binaryScreens, "the rule knows this binary's pieces, and log, which no binary offers before its screen is drawn")
     }
 
     /// Build 65's piece, in its own sentences: settings needs tabs, nothing needs settings, and the Coach's two never do.
@@ -128,7 +130,6 @@ final class PiecesTests: XCTestCase {
 
     /// Build 66's second tab over the page: progress needs tabs, nothing needs it, and it and settings leave each other alone.
     func testProgressNeedsTheBarAndNothingNeedsProgress() {
-        XCTAssertEqual(ShellPieces.all, ["coach", "coachHome", "progress", "settings", "tabs"])
         XCTAssertEqual(ShellPieces.resolve(["progress", "tabs"], tabsRoot: true).on, ["progress", "tabs"])
         XCTAssertEqual(ShellPieces.resolve(["progress"], tabsRoot: true).needs, ["progress": ["tabs"]])
         XCTAssertEqual(ShellPieces.resolve(["progress", "tabs"], tabsRoot: false).needs, ["progress": ["tabs"], "tabs": ["root"]])
@@ -137,6 +138,21 @@ final class PiecesTests: XCTestCase {
                 let without = ShellPieces.resolve(base, tabsRoot: root), with = ShellPieces.resolve(base + ["progress"], tabsRoot: root)
                 XCTAssertEqual(with.on.filter { $0 != "progress" }, without.on, "\(base) \(root)")
                 XCTAssertEqual(with.needs.filter { $0.key != "progress" }, without.needs, "\(base) \(root)")
+            }
+        }
+    }
+
+    /// Build 67's third: log needs tabs, nothing needs it, and it leaves the other two alone.
+    func testLogNeedsTheBarAndNothingNeedsLog() {
+        XCTAssertEqual(ShellPieces.all, ["coach", "coachHome", "log", "progress", "settings", "tabs"])
+        XCTAssertEqual(ShellPieces.resolve(["log", "tabs"], tabsRoot: true).on, ["log", "tabs"])
+        XCTAssertEqual(ShellPieces.resolve(["log"], tabsRoot: true).needs, ["log": ["tabs"]])
+        XCTAssertEqual(ShellPieces.resolve(["log", "tabs"], tabsRoot: false).needs, ["log": ["tabs"], "tabs": ["root"]])
+        for root in [true, false] {
+            for base in [["coach"], ["progress", "tabs"], ["settings"], NegotiationTable.build61, NegotiationTable.build65, NegotiationTable.build66] {
+                let without = ShellPieces.resolve(base, tabsRoot: root), with = ShellPieces.resolve(base + ["log"], tabsRoot: root)
+                XCTAssertEqual(with.on.filter { $0 != "log" }, without.on, "\(base) \(root)")
+                XCTAssertEqual(with.needs.filter { $0.key != "log" }, without.needs, "\(base) \(root)")
             }
         }
     }
@@ -160,11 +176,11 @@ final class PiecesTests: XCTestCase {
                                      screens: NegotiationTable.strings(row["hello"]?["screens"]))
             // the pieces outside `base` fail their own checks (the device switch stands for any own reason here)
             let deviceOff = Set(all).subtracting(base)
-            let gate = ScreenGate.base(binary: all, deviceOff: deviceOff, policy: .defaults, book: BreakerBook(), shellBuild: "66",
+            let gate = ScreenGate.base(binary: all, deviceOff: deviceOff, policy: .defaults, book: BreakerBook(), shellBuild: "67",
                                        pageBuild: NegotiationTable.page, os: os)
             if os < ScreenGate.tabsMinOS { XCTAssertEqual(gate.off["tabs"], .os, tag) }
             let live = root == "tabs"
-            let o = ShellPieces.hello(hello, shell: shell66, available: gate.on, tabsRoot: live)
+            let o = ShellPieces.hello(hello, shell: shell67, available: gate.on, tabsRoot: live)
             let reply = HelloReply(o.negotiation)
             XCTAssertEqual(reply.v, want["v"]?.int, "\(tag): v")
             XCTAssertEqual(reply.why, want["why"]?.string, "\(tag): why")
@@ -176,7 +192,7 @@ final class PiecesTests: XCTestCase {
             // the gate after the hello: its declines recorded, the classic rule once fallen back
             var book = BreakerBook()
             for p in o.declined { book.decline(piece: p, page: NegotiationTable.page) }
-            let after = ScreenGate.evaluate(binary: all, deviceOff: deviceOff, policy: .defaults, book: book, shellBuild: "66",
+            let after = ScreenGate.evaluate(binary: all, deviceOff: deviceOff, policy: .defaults, book: book, shellBuild: "67",
                                             pageBuild: NegotiationTable.page, tabsRoot: live && o.fellBack == nil, os: os)
             XCTAssertEqual(NegotiationTable.needs(of: after.off), NegotiationTable.needs(want["needs"]), "\(tag): needs")
             for p in o.declined { XCTAssertEqual(after.off[p], .declined(page: NegotiationTable.page), "\(tag): \(p) off page") }

@@ -15,7 +15,7 @@ final class PageLinkTests: XCTestCase {
 
     /// The stand-in page. Each intent name does one thing: ping answers, coach.keep answers after `id` ms, coach.stop
     /// never answers, coach.retry refuses, coach.back throws, coach.openSettings answers with no object, coach.model
-    /// answers a failure code. `window.__got` lists what reached the page, `window.__busy`/`__peak` how many were in it.
+    /// answers a failure code, log.read's fill answers when `window.__fill()` says so. `window.__got` lists what reached the page, `window.__busy`/`__peak` how many were in it.
     static let page = """
         <!doctype html><meta charset="utf-8"><title>fp</title><script>
         window.__got = []; window.__busy = 0; window.__peak = 0; window.__pending = [];
@@ -30,6 +30,7 @@ final class PageLinkTests: XCTestCase {
           if (name === 'coach.back') { window.__busy--; throw new Error('boom'); }
           if (name === 'coach.openSettings') return Promise.resolve(done(42));
           if (name === 'coach.model') return Promise.resolve(done({ ok: false, error: 'bad-args' }));
+          if (name === 'log.read' && args.what === 'fill') return new Promise(function (r) { window.__fill = function () { r(done({ ok: true, fields: {} })); }; });
           return Promise.resolve(done({ ok: true }));
         } };
         </script>
@@ -139,6 +140,46 @@ final class PageLinkTests: XCTestCase {
         XCTAssertEqual(PageLink.key(.progressOpen(id: "edit:session:17:2026-12-17", args: nil)), "edit")
         XCTAssertEqual(PageLink.key(.progressAct(id: "week", value: "3")), "week")
         XCTAssertEqual(PageLink.key(.settingsAct(id: "theme:x", value: nil)), "theme:x", "no other intent's changes")
+        // the Log's by the same rule; a save keeps the nonce a resend would repeat
+        XCTAssertEqual(PageLink.key(.logRead(what: "page", key: "lift:Bench Press", fields: nil, text: nil)), "lift")
+        XCTAssertEqual(PageLink.key(.logOpen(id: "build:Chest + Back", args: nil)), "build")
+        XCTAssertEqual(PageLink.key(.logSave(key: "activity:Padel", fields: ["notes": "x"], nonce: "n7")), "n7")
+        XCTAssertNil(PageLink.key(.logAt(place: "sport:Padel", day: nil, path: nil, form: nil)))
+    }
+
+    /// The Coach takes up to 35 s to read a described activity: that intent goes beside the queue, so what is asked for
+    /// after it is answered meanwhile; it still ends with its document.
+    func testAnIntentThatWaitsHoldsNothingBack() async throws {
+        let fill = Intent.logRead(what: "fill", key: "activity:Padel", fields: nil, text: "x")
+        var order: [String] = []
+        func ends(_ n: Int) async throws {
+            let deadline = Date().addingTimeInterval(20)
+            while order.count < n, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        }
+        link.send(fill) { order.append("fill " + $0.word) }
+        link.send(.coachKeep(id: "50")) { _ in order.append("keep") }
+        XCTAssertEqual(link.pending, 1, "the queue is the keep's")
+        try await ends(1)
+        XCTAssertEqual(order, ["keep"])
+        XCTAssertEqual(link.records.map(\.sent), [true, true])
+        _ = try await webView.evaluateJavaScript("window.__fill(); 0")
+        try await ends(2)
+        XCTAssertEqual(order, ["keep", "fill done"])
+        // its document gone, it is over, and an answer that still comes is dropped
+        order = []
+        link.send(fill) { order.append("fill " + $0.word) }
+        link.setBoot("b2")
+        XCTAssertEqual(order, ["fill gone"])
+        _ = await send(.ping)
+        _ = try await webView.evaluateJavaScript("window.__fill(); 0")
+        _ = await send(.ping)
+        XCTAssertEqual(order, ["fill gone"])
+        // and it has a time of its own
+        order = []
+        link.timeoutScale = 0.01   // 40 s -> 0.4 s
+        link.send(fill) { order.append("fill " + $0.word) }
+        try await ends(1)
+        XCTAssertEqual(order, ["fill failed timeout"])
     }
 
     func testAnswersAreClassifiedAsTheBreakerCountsThem() async throws {

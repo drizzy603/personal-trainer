@@ -410,7 +410,7 @@ public struct LinkState: Equatable, Sendable {
     // MARK: Intents and models
 
     /// An intent sent under `boot` finished. A piece's own intents count for that piece (`Intent.screen`: `coach.*`,
-    /// `coachHome.*`, `progress.*`, `settings.*`, `tabs.*`); the shell's (ping, covered, confirm, toast, screens.off) for every live piece, `tabs`
+    /// `coachHome.*`, `log.*`, `progress.*`, `settings.*`, `tabs.*`); the shell's (ping, covered, confirm, toast, screens.off) for every live piece, `tabs`
     /// included. A timeout of `heldOnTimeout`'s intents is held until an answer or the ping's failure (contract 4.4).
     public mutating func intentFinished(_ intent: Intent, boot: String, outcome: IntentOutcome, at now: Date) -> [LinkEffect] {
         guard let l = link, l.boot == boot else { return [] }

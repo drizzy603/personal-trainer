@@ -51,7 +51,7 @@ public enum ShellTabs {
 
     /// The tabs a native screen can take over the page, each a piece of its own that needs `tabs` alone (ShellPieces). The
     /// Coach tab is none of them: it has its own stack, and its two pieces go together.
-    public static let overPage = ["progress", "settings"]
+    public static let overPage = ["log", "progress", "settings"]
 
     public static func isTab(_ id: String) -> Bool { ids.contains(id) }
 

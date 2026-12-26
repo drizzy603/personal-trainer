@@ -9,8 +9,8 @@ import Foundation
 // - `coachHome` (the native Coach tab) is on iff its own checks pass, `tabs` is on and `coach`'s own checks pass.
 // - `coach` (the native chat) under a live tab root is on iff its own checks pass and `coachHome` is on (joint: there
 //   the chat's only host is the Coach tab's stack); under a classic root iff its own checks pass (build 60's overlay).
-// - A tab over the page (`ShellTabs.overPage`: `settings`, build 65's native Settings, and `progress`, build 66's native
-//   Progress) is on iff its own checks pass and `tabs` is on; nothing needs one, and none needs another.
+// - A tab over the page (`ShellTabs.overPage`: `settings`, build 65's native Settings, `progress`, build 66's native
+//   Progress, and `log`, build 67's native Log) is on iff its own checks pass and `tabs` is on; nothing needs one, and none needs another.
 // - A piece off for its own reason never reports `needs`. A name the rule does not know (a later build's screen) passes
 //   through untouched.
 // - A hello under a live tab root whose answer leaves `tabs` out falls the scene back first and is then negotiated on
@@ -26,7 +26,7 @@ import Foundation
 
 public enum ShellPieces {
     /// Every piece this rule knows, in the binary's order (contract 1.1). A binary's own are `ShellContract.binaryScreens`.
-    public static let all = ["coach", "coachHome", "progress", "settings", "tabs"]
+    public static let all = ["coach", "coachHome", "log", "progress", "settings", "tabs"]
 
     /// What `needs` names for `tabs` whose own checks pass under a root that is not a live tab root.
     public static let root = "root"
