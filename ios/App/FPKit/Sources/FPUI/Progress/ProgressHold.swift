@@ -134,7 +134,8 @@ struct ProgressSegments: UIViewRepresentable {
     @Environment(\.roomTheme) private var t
 
     func makeUIView(context: Context) -> UISegmentedControl {
-        let c = UISegmentedControl()
+        let c = Control()
+        c.laid = { [weak coordinator = context.coordinator] c in coordinator?.parent.dress(c, coordinator) }
         c.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
         c.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return c
@@ -149,17 +150,29 @@ struct ProgressSegments: UIViewRepresentable {
         }
         if c.overrideUserInterfaceStyle != t.interfaceStyle { c.overrideUserInterfaceStyle = t.interfaceStyle }
         c.accessibilityLabel = label
-        dress(c, width: c.bounds.width, context)
+        dress(c, context.coordinator)
         let i = choices.firstIndex { $0.id == chosen } ?? UISegmentedControl.noSegment
         if c.selectedSegmentIndex != i { c.selectedSegmentIndex = i }
     }
 
-    /// The titles as large as the room's text size, or as a segment can hold. Set only when they change: a control whose
-    /// titles are set asks to be laid out again, and from `sizeThatFits` a page could then be laid out without end.
-    private func dress(_ c: UISegmentedControl, width: CGFloat, _ context: Context) {
-        let size = Self.size(choices.map(\.title), width: width, theme: t), wears = Coordinator.Dress(size: size, theme: t)
-        guard context.coordinator.wears != wears else { return }
-        context.coordinator.wears = wears
+    /// The control, telling when it has got another width.
+    private final class Control: UISegmentedControl {
+        var laid: (UISegmentedControl) -> Void = { _ in }
+        private var width: CGFloat = 0
+
+        override func layoutSubviews() {
+            if bounds.width != width { width = bounds.width; laid(self) }
+            super.layoutSubviews()
+        }
+    }
+
+    /// The titles as large as the room's text size, or as a segment can hold. Set only when they change, and for the width
+    /// the control has, never for one it is only measured at: setting them asks for another layout, and a page that measures
+    /// at two widths in turn was laid out without end.
+    private func dress(_ c: UISegmentedControl, _ coordinator: Coordinator?) {
+        let size = Self.size(choices.map(\.title), width: c.bounds.width, theme: t), wears = Coordinator.Dress(size: size, theme: t)
+        guard let coordinator, coordinator.wears != wears else { return }
+        coordinator.wears = wears
         // titles too long even so share the width by their length
         c.apportionsSegmentWidthsByContent = size <= Self.least
         c.setTitleTextAttributes([.font: t.uiFont(.body, size / t.scale, 500), .foregroundColor: t.uiColor(.lite)], for: .normal)
@@ -176,9 +189,7 @@ struct ProgressSegments: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
-        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 320
-        dress(uiView, width: width, context)
-        return CGSize(width: width, height: max(44, t.px(40)))
+        CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 320, height: max(44, t.px(40)))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }

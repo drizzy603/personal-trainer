@@ -400,6 +400,32 @@ final class ProgressViewTests: XCTestCase {
         XCTAssertFalse(c.layer.needsLayout())
     }
 
+    /// Nor where the titles are smaller at the one width than at the other: a page asks at both in turn.
+    func testMeasuringATightSwitchChangesNothing() throws {
+        let choices = ["4 weeks", "12 weeks", "6 months", "One year", "All of it"].map { ProgressSegments.Choice(id: $0, title: $0) }
+        let host = UIHostingController(rootView: ProgressSegments(choices: choices, chosen: nil, label: "Range") { _ in })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        func find(_ v: UIView) -> UISegmentedControl? { (v as? UISegmentedControl) ?? v.subviews.lazy.compactMap(find).first }
+        for _ in 0..<5 { host.view.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.03)) }
+        let c = try XCTUnwrap(find(host.view))
+        func size() -> CGFloat? { (c.titleTextAttributes(for: .normal)?[.font] as? UIFont)?.pointSize }
+        c.layoutIfNeeded()
+        let was = size()
+        XCTAssertNotNil(was)
+        for width in [320, 400, 300, 400] as [CGFloat] {
+            _ = host.sizeThatFits(in: CGSize(width: width, height: 200))
+            XCTAssertEqual(size(), was, "\(width)")
+            XCTAssertFalse(c.layer.needsLayout(), "\(width)")
+        }
+        // laid out narrower, it does take smaller titles
+        window.frame.size.width = 300
+        for _ in 0..<5 { host.view.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.03)) }
+        XCTAssertLessThan(try XCTUnwrap(size()), try XCTUnwrap(was))
+    }
+
     func testTheBarsAreOneElement() throws {
         let r = try rig("main")
         let chart = try XCTUnwrap(r.elements.first { $0.label == "Each week, Lifting" })

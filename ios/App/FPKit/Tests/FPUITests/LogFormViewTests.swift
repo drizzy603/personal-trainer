@@ -583,8 +583,8 @@ final class LogFormViewTests: XCTestCase {
             let sheet = ProgressPaint.sheet(t), card = p.card
             for (name, ink, ground) in [("name", t.color(.text), card), ("value", t.color(.lite), card), ("hint", t.color(.muted), card), ("head", t.color(.muted), sheet), ("face", t.color(.lite), sheet),
                                         ("word", t.color(.accent), card), ("cancel", t.color(.accent), sheet), ("fault", p.red, sheet), ("fault in a card", p.red, card),
-                                        ("chosen", t.color(.bg), t.color(.text)), ("save", t.color(.onAccent), t.color(.accent)), ("move", ProgressPaint.hint(t), ProgressPaint(t).rest)] as [(String, Color, Color)] {
-                XCTAssertGreaterThanOrEqual(Self.contrast(ink, on: ground, sheet), 4.5, "\(lime ? "lime" : "heavyweight") \(name)")
+                                        ("chosen", t.color(.bg), t.color(.text)), ("save", t.color(.onAccent), t.color(.accent)), ("move", t.color(.lite), ProgressPaint(t).rest)] as [(String, Color, Color)] {
+                XCTAssertGreaterThanOrEqual(Self.contrast(ink, on: ground, name == "move" ? card : sheet), 4.5, "\(lime ? "lime" : "heavyweight") \(name)")
             }
         }
     }
