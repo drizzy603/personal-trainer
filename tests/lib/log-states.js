@@ -119,6 +119,11 @@ function states() {
       kt_measurements: J([{ date: '2026-12-13', waist: 33.5, chest: 41, thighs: 23 }, { date: '2026-11-29', waist: 34, chest: 40.75, thighs: 23 }, { date: '2026-11-03', hips: 40 }]) }) },
     // the runs of the week done and none to come, a tab for Run, a goal weight reached
     'runs-done': { now: '2026-12-18T10:00:00', seed: seed({ edit: (r) => { r.weeks[9].weekPlan = ['Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest', 'Rest']; } }, BEFORE, { kt_runs: J([TUESDAY]), kt_bw_goal: '180', kt_log_tabs: J(['run', 'body']) }) },
+    // Friday of a week with a name and a word of the coach's, a workout that no day of it holds, how the night was, and
+    // Tuesday's run beside five of about its length and one that is none, the fastest of them the oldest
+    pages: { now: FRI, seed: seed({ edit: (r) => { const w = r.weeks[8]; w.bName = 'PEAK'; w.wkNote = 'Take the last set of each main lift close to the limit.'; w.arms = [{ name: 'Barbell Curl', sets: 3, reps: 10, weight: 75, isMain: true }, { name: 'Dips', sets: 3, reps: 'Max', weight: 0 }]; } },
+      BEFORE.concat([MONDAY]), { kt_readiness: J({ date: '2026-12-18', score: 82, zone: 'primed', parts: { sleep: 7.34, hrvDelta: 7, rhrDelta: -2 } }),
+        kt_runs: J([TUESDAY, run('2026-12-08', 5.2, '28:36', { note: 'From Apple Health' }), run('2026-12-03', 7, '35:00'), run('2026-12-01', 4.5, '24:45'), run('2026-11-24', 5, '28:25'), run('2026-11-10', 5, '25:00', { type: 'race' }), run('2026-11-02', 0, '30:00', { type: 'long' })]) }) },
     // a run planned for the day, its goal pace not set; and the day before it
     'run-day': { now: '2026-12-15T07:00:00', seed: seed(null, BEFORE, { kt_run_goal: '' }) },
     'run-eve': { now: '2026-12-14T10:00:00', seed: seed({ edit: (r) => { r.weeks[8].runs = { Tue: { km: 0, type: '4 x 800 m', hr: 160 } }; } }, BEFORE) },
