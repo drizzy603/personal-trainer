@@ -582,7 +582,7 @@ const native = (name, fn, o) => using(name, async (app, page) => {
   await page.waitForFunction(() => _fp.shown.log && _fp.over.log.up, null, { timeout: 10000 });
   await page.evaluate(() => {
     window.__ask = (name, a) => FPScreens.call('log.' + name, a); window.__wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    window.__all = () => { const o = {}; Object.keys(localStorage).filter((k) => /^kt_/.test(k) && !/^kt_(wch_log|err_log|last_open|coach_card_\d)/.test(k)).sort().forEach((k) => { o[k] = localStorage.getItem(k); }); return o; };
+    window.__all = () => { const o = {}; Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k) => /^kt_/.test(k) && !/^kt_(wch_log|err_log|last_open|coach_card_\d)/.test(k)).sort().forEach((k) => { o[k] = localStorage.getItem(k); }); return o; };
     window.__moved = (a, b) => Object.keys(Object.assign({}, a, b)).filter((k) => a[k] !== b[k]);
     window.__said = () => __fpShell.of('toast').map((t) => t.text + (t.style === 'ok' ? '' : ' (' + t.style + ')') + (t.undo ? ' [Undo]' : ''));
     window.__undo = async () => { const t = __fpShell.of('toast').filter((x) => x.undo).pop(), r = await FPScreens.call('toast.undo', { id: t.undo }); await __wait(30); return r; };
@@ -616,7 +616,7 @@ serial('a form of the native Log files what the web\u2019s own form files, to th
     await using(name, async (app, page) => {
       await freeze(page);
       theirs = await page.evaluate(async (web) => {
-        const all = () => { const o = {}; Object.keys(localStorage).filter((k) => /^kt_/.test(k) && !/^kt_(wch_log|err_log|last_open|coach_card_\d)/.test(k)).sort().forEach((k) => { o[k] = localStorage.getItem(k); }); return o; };
+        const all = () => { const o = {}; Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k) => /^kt_/.test(k) && !/^kt_(wch_log|err_log|last_open|coach_card_\d)/.test(k)).sort().forEach((k) => { o[k] = localStorage.getItem(k); }); return o; };
         const put = (id, v) => { const e = document.getElementById(id); e.value = v; if (e.value !== v) throw new Error(id + ' does not take ' + v); }, press = (t) => { const b = [...document.querySelectorAll('#screen button')].filter((x) => x.textContent.trim().startsWith(t)); if (!b.length) throw new Error('no ' + t); b[0].click(); };
         const was = all(); (0, eval)('(function(put, press){' + web + '})')(put, press); await new Promise((r) => setTimeout(r, 60)); const now = all(), o = {}; Object.keys(now).forEach((k) => { if (was[k] !== now[k]) o[k] = now[k]; }); return o;
       }, web);
