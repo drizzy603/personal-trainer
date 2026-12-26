@@ -911,6 +911,21 @@ native Settings, the marker, a reload, the teardown, a page read over the link, 
 ShellBridgeSettingsTests stand on `TabBridgeCase`). A key in the link's records and the probe's log is cut to its kind
 (`PageLink.key`).
 
+## The native Log: what it draws
+
+Build 67's Log tab. Its pages are Progress' blocks and are drawn by `ProgressBlocksView`; the kinds that joined with it
+and the main screen round them are here. A view takes its block or its model, the room and closures, never a store.
+
+| File | Holds |
+|---|---|
+| `Log/LogScreen.swift` | The main screen: the head, the places and the week over the page they choose, and the page's button over the bar. A press on a day or a place goes to its own closure, any other to `ProgressActions`; into `LogKept` it writes a fold, a chart's range and where a page came to rest |
+| `Log/LogHead.swift` | The title with its line, the places' control, the week. The title keeps the height of the highest page of its place, so a turned day moves nothing under it |
+| `Log/LogExercises.swift`, `LogBlocks.swift`, `LogRows.swift` | The blocks: on the ground where the environment says `logMain`, else on cards |
+| `Log/LogParts.swift` | What they share: the tick, the record's mark, the two buttons, words in several inks |
+
+`LogScreenTests` reads and presses the whole column and scrolls a phone's glass; with `FPUI_SHOTS` it and `LogViewTests`
+draw every typed state in both rooms at four sizes.
+
 ## FPStore: the native store
 
 A native copy of every `kt_*` value WebKit's `localStorage` holds, in the page's exact UTF-16 code units,
