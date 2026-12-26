@@ -105,7 +105,8 @@ serial('under tabs67 hello names the six pieces, then Log\'s model and one prese
       return r;
     });
     assert(J(out.hello) === J([NAMES]), 'hello: ' + J(out.hello));
-    assert(J(out.first) === J(['model log', 'present log', 'model progress', 'present progress', 'model settings', 'present settings']), 'the models first, one present each: ' + J(out.first));
+    // a later model of Log's own (its card or its Health read landed since) is no part of the declarations
+    assert(/^\["model log","present log","model progress","present progress","model settings","present settings"(,"model log")*\]$/.test(J(out.first)), 'the models first, one present each: ' + J(out.first));
     const m = out.model;
     assert(m.v === 1 && m.rev > 0 && m.boot && m.today && m.logs >= 0 && m.tokens && m.places.length > 1 && m.places[0].id === 'workout' && m.places[0].pages.length === 7 && !('route' in m), 'the screen: ' + J(Object.keys(m)));
     assert(!out.quiet.length && out.form === 'native', 'five renders: nothing more, the stand-in: ' + J([out.quiet, out.form]));
@@ -417,8 +418,8 @@ serial('midnight and a workout\'s minutes change the model and ask for no place;
     let r = await ev(app, async () => { const n = __n(); _dayTick(); await __w(40); const a = await __fpShell.tap('log'); await __w(40); return [__msgs(n), a, __models().pop().route || null]; });
     assert(J(r[0]) === '[]' && r[1] && r[1].ok && r[2] === null, 'a quiet minute and a tap: ' + J(r));
     await ev(app, () => { openDeckRunner('Push'); }); await settle(app, OPEN); await ev(app, () => { runnerOpen = false; runnerResumePending = true; paintRunner(); }); await settle(app, OPEN);
-    const said = () => ev(app, () => (/Started (\d+) minutes? ago/.exec(JSON.stringify(__models().pop())) || [])[1]);
-    const a = await said(); await app.page.clock.fastForward(61000); await settle(app, 80); const b = await said(); assert(+b === +a + 1, 'the minutes: ' + J([a, b]));
+    const said = () => ev(app, () => { const m = /Started (?:(\d+) minutes? ago|just now)/.exec(JSON.stringify(__models().pop())); return m && +(m[1] || 0); });
+    const a = await said(); await app.page.clock.fastForward(61000); await settle(app, 80); const b = await said(); assert(a !== null && b === a + 1, 'the minutes: ' + J([a, b]));
     r = await ev(app, () => __models().pop().today); await app.page.clock.fastForward(180000); await settle(app, 150);
     const t = await ev(app, () => [__models().pop().today, todayISO(), __models().pop().route || null, logSubTab]); assert(t[0] === t[1] && t[0] !== r && t[2] === null && t[3] === 'workout', 'midnight: ' + J([r, t]));
   });
