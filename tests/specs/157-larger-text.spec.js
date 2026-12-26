@@ -145,7 +145,7 @@ for (const [width, z, line] of [[320, 1.25, 'SET 1 OF 4'], [430, 1, '01 / 05 · 
   await p.evaluate((z) => { applyDynamicType(z); render(); openDeckRunner('Legs'); }, z);
   const CARD = '#runner-root .kt-r-card[onclick]';
   await p.evaluate((c) => document.querySelector(c).click(), CARD); await p.waitForSelector(CARD + ' .kt-eng-done');
-  const look = () => p.evaluate((c) => { const e = document.querySelector(c + ' .kt-r-card-top>.kt-r-card-meta'), g = document.createRange(); g.selectNodeContents(e); return [e.innerText, g.getBoundingClientRect().width <= e.getBoundingClientRect().width + 0.05, Math.round(document.querySelector(c + ' .kt-step-row').getBoundingClientRect().top)]; }, CARD);
+  const look = () => p.evaluate((c) => { document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) {} }); const e = document.querySelector(c + ' .kt-r-card-top>.kt-r-card-meta'), g = document.createRange(); g.selectNodeContents(e); return [e.innerText, g.getBoundingClientRect().width <= e.getBoundingClientRect().width + 0.05, Math.round(document.querySelector(c + ' .kt-step-row').getBoundingClientRect().top)]; }, CARD);
   const was = await look(); eq(was.slice(0, 2), [line, true], 'the line, and whether it is whole');
   for (let i = 0; i < 3; i++) await p.$eval(CARD + ' .kt-step-row button:last-of-type', (b) => b.click());
   const now = await look(); eq(now.slice(0, 2), was.slice(0, 2), 'after three steps'); assert(Math.abs(now[2] - was[2]) <= 2, 'the steppers stay: ' + J([was[2], now[2]]));

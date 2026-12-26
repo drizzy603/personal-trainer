@@ -37,7 +37,8 @@ serial('the sheet stands still while a long field is typed in, and a saved text 
     openProfileSheet();
   });
   await app.wait(60);
-  const at = () => p.evaluate(() => { const s = document.querySelector('#profileOverlay .kt-sheet'); return [Math.round(s.scrollTop), Math.round(document.getElementById('pf-notes').getBoundingClientRect().top)]; });
+  const at = () => p.evaluate(() => { document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) {} }); const s = document.querySelector('#profileOverlay .kt-sheet');   // it comes up from below
+    return [Math.round(s.scrollTop), Math.round(document.getElementById('pf-notes').getBoundingClientRect().top)]; });
   const put = (v) => p.evaluate((v) => { const n = document.getElementById('pf-notes'); n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })); }, v);
   await p.evaluate(() => { document.querySelector('#profileOverlay .kt-sheet').scrollTop = 9999; });
   const was = await at(); assert(was[0] > 60, 'scrolled to its end: ' + J(was));
