@@ -944,6 +944,9 @@ two others, with one difference: a launch begins on it, before the page has sent
 - *`log.read` of a `fill`* (a form filled in from words, through the Coach) takes up to 35 s: it goes beside PageLink's queue,
   which it would hold up, and waits 40 s (`Intent.waits`).
 
+ShellProbe presses it with `log.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, as Progress; its state's `log` adds
+the place on the glass by its kind and whether the day is today's.
+
 Tests: `LogStoreTests` (what the store asks and shows when it is the Log's, where the glass is and what the page hears of it)
 and `ShellBridgeLogTests` (the piece, the first frame at every way in and out, that it falls alone, the marker, a reload, a
 workout in and out, the toast over the button). What shows on the glass in the first frame only the
@@ -957,6 +960,7 @@ and the main screen round them are here. A view takes its block or its model, th
 | File | Holds |
 |---|---|
 | `Log/LogScreen.swift` | The main screen: the head, the places and the week over the page they choose, and the page's button over the bar. A press on a day or a place goes to its own closure, any other to `ProgressActions`; into `LogKept` it writes a fold, a chart's range and where a page came to rest |
+| `Log/LogMain.swift` | `LogScreen` as the first screen of the stack, on the store; and a page's button over the bar |
 | `Log/LogHead.swift` | The title with its line, the places' control, the week. The title keeps the height of the highest page of its place, so a turned day moves nothing under it |
 | `Log/LogExercises.swift`, `LogBlocks.swift`, `LogRows.swift` | The blocks: on the ground where the environment says `logMain`, else on cards |
 | `Log/LogParts.swift` | What they share: the tick, the record's mark, the two buttons, words in several inks |
