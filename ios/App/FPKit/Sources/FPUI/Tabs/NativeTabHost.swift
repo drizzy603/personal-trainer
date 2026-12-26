@@ -43,6 +43,9 @@ protocol NativeTabHost: AnyObject {
     /// The tab is the page's own again.
     func dismiss()
 
+    /// How far a button of its own stands up over the tab bar: the shell's toast goes above it.
+    var over: CGFloat { get }
+
     /// A second tap on the tab.
     func retap()
     /// The native tab came on screen or left it (another tab, WEB, the fallback).
@@ -59,5 +62,9 @@ protocol NativeTabHost: AnyObject {
     func tearDown()
     /// For the state report: ids, counts and states, never a word typed.
     func describe() -> [String: Any]
+}
+
+extension NativeTabHost {
+    var over: CGFloat { 0 }
 }
 #endif

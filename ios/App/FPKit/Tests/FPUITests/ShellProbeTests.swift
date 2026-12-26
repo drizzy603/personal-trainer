@@ -233,6 +233,8 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(check(), "no native Settings: the tab root fell back")
     }
 
+    private var asked: [Intent] = []
+
     // MARK: Progress
 
     private func progress() throws -> (store: ProgressStore, asked: () -> [Intent]) {
@@ -390,6 +392,81 @@ final class ShellProbeTests: XCTestCase {
         _ = r.root.setSheets(open: true)
         XCTAssertEqual(ShellProbe.progressReport(r.root, store)["visit"] as? Bool, true)
         _ = r.root.setSheets(open: false)
+    }
+
+    // MARK: The Log
+
+    /// The Log's controls are its places, its days and the page they choose, what a fold shows only while it is open; the
+    /// report has none of the owner's words, days or figures.
+    func testTheLogsControlsAndTheirNames() throws {
+        let store = try log()
+        func told() -> [String] { ShellProbe.told(ShellProbe.progressControls(store).map(\.id)) }
+        let head = ["thisweek", "place:#1", "place:#2", "place:#3", "place:#4"] + (1...7).map { "strip:#\($0)" }
+        let work = told()
+        XCTAssertEqual(Array(work.prefix(12)), head)
+        XCTAssertEqual(work.suffix(10), ["else", "coach.hide", "tab.coach.chat", "notice:#1", "notice:#2", "notices", "tab.progress", "move:#1", "schedule", "start"])
+        XCTAssertEqual(ShellProbe.pressProgress(store, "strip:#2", nil)["ok"] as? Bool, true)
+        XCTAssertEqual(told(), ["today"] + head + ["move:#1", "form:#1"], "a run day, and the way back")
+        XCTAssertEqual(ShellProbe.pressProgress(store, "today", nil)["ok"] as? Bool, true)
+        XCTAssertEqual(told(), work)
+        _ = ShellProbe.pressProgress(store, "place:#4", nil)
+        let plus = told()
+        XCTAssertFalse(plus.contains { $0.hasPrefix("strip:") }, "only the workout has a week over it")
+        XCTAssertEqual(plus.last, "form:#4", "the button of the place")
+        for word in ["Bench", "Push", "Pickleball", "2026", "195"] { XCTAssertFalse(String(describing: work + plus).contains(word), word) }
+    }
+
+    /// A page of the Log's, with its folds, what takes a line away, and its button over the bar.
+    func testAPageOfTheLogsIsPressedToo() throws {
+        let store = try log()
+        XCTAssertEqual(ShellProbe.pressProgress(store, "thisweek", nil)["ok"] as? Bool, true)
+        XCTAssertEqual(store.path, ["thisweek"])
+        func ids() -> [String] { ShellProbe.progressControls(store).map(\.id) }
+        XCTAssertEqual(ids(), ["fold:Canary Press", "remove:canary", "start"])
+        XCTAssertEqual(ShellProbe.pressProgress(store, "fold:#1", nil)["kind"] as? String, "glass")
+        XCTAssertEqual(ids(), ["fold:Canary Press", "lift:Canary Press", "remove:canary", "start"])
+        XCTAssertEqual(ShellProbe.pressProgress(store, "remove:#1", nil)["ok"] as? Bool, true)
+        XCTAssertEqual(ShellProbe.pressProgress(store, "start", nil)["ok"] as? Bool, true)
+        XCTAssertEqual(asked.filter { if case .logRead = $0 { false } else { true } }.suffix(2),
+                       [.logAct(id: "remove:canary", value: nil), .logAct(id: "start", value: "Push")])
+    }
+
+    func testTheLogsReport() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        defer { r.letGo() }
+        XCTAssertEqual(ShellProbe.nativeCheck(r.root, "log", confirmOpen: false), "no native Log: the tab is the page's")
+        r.root.install(r.other, for: "log")
+        r.root.setMode(.native, for: "log")
+        XCTAssertNil(ShellProbe.nativeCheck(r.root, "log", confirmOpen: false))
+        let store = try log()
+        func report(_ key: String) -> String? { ShellProbe.progressReport(r.root, store)[key] as? String }
+        XCTAssertEqual(report("mode"), "native")
+        XCTAssertEqual(report("place"), "workout")
+        XCTAssertEqual(report("day"), "today")
+        _ = ShellProbe.pressProgress(store, "strip:#3", nil)
+        XCTAssertEqual(report("day"), "another")
+        for word in ["2026", "Deadlift", "325", "Pull"] { XCTAssertFalse(String(describing: ShellProbe.progressReport(r.root, store)).contains(word), word) }
+        _ = ShellProbe.pressProgress(store, "place:#2", nil)
+        XCTAssertEqual(report("place"), "run")
+        XCTAssertEqual(report("day"), "none")
+        _ = r.root.setSheets(open: true)
+        XCTAssertEqual(ShellProbe.progressReport(r.root, store)["visit"] as? Bool, true)
+        _ = r.root.setSheets(open: false)
+    }
+
+    private func log() throws -> ProgressStore {
+        let store = ProgressStore(tab: .log)
+        asked = []
+        store.hooks.ask = { [weak self] i, done in
+            self?.asked.append(i)
+            guard case .logRead(_, let key, _, _) = i else { return done(.answered(.done(IntentReply(json: ["ok": true])))) }
+            done(.answered(.done(IntentReply(json: try! JSONText.parse(#"{"ok":true,"page":{"key":"\#(key)","title":"Canary","float":{"title":"Start","tap":{"act":"start","value":"Push"}},"blocks":[{"kind":"exercises","id":"list","rows":[{"id":"Canary Press","title":"Canary Press","num":"195","unit":"lb","more":{"text":"More","tap":{"page":"lift:Canary Press"}},"lines":["195 x 5"]}]},{"kind":"rows","id":"r","rows":[{"id":"a","title":"Canary","remove":"remove:canary"}]}]}}"#)))))
+        }
+        store.restSeconds = 0
+        store.native(true)
+        store.apply(try LogModel(json: LogStoreTests.json()))
+        return store
     }
 
     /// Progress' stack stands under the layer of the day's card: the steps find the one, and what scrolls is on whichever

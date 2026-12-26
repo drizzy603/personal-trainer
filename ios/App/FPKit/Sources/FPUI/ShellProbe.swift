@@ -67,8 +67,8 @@ import FPCore
 /// shell's question over it), the press also for an id no row has. The native Progress (build 66) has the same three,
 /// `progress.press {id, value?}` by what the control sends (`progressControls`; a goal's text, or the answer to a log's
 /// question, is its `value`), `progress.close` (the day's card put away, as by its cross) and `progress.scroll {to:
-/// top|end}` (the screen on top, whose place the report has as `y`),
-/// and both have `<tab>.wait {path?, ms}`, which ends when the tab's screen is drawn.
+/// top|end}` (the screen on top, whose place the report has as `y`). The native Log (build 67) has them all as `log.*`: its
+/// places, the days of its strip and the way back to today are controls too ("place:#2", "strip:#3", "today"). All three have `<tab>.wait {path?, ms}`, which ends when the tab's screen is drawn.
 /// `watchTabs {ms}` looks at the root at every frame for that long while the steps after it run, and logs a `tabs`
 /// event whenever what it sees changes (`tabsSeen`): whose the selected tab is, whether the page shows, on its plain
 /// ground or see-through, and the bar. `back`, `edgeBack` and `waitCoach` act on the pushed chat in the Coach tab's
@@ -81,8 +81,8 @@ import FPCore
 /// and Networking processes, null for none), and `input`: the top screen's first text input as
 /// `{kind: composer|key, focused, hasText, inWindow, a11yOn, a11yLabel}`, never its text; `settings`: the native
 /// Settings' mode, whether a visit is on, the pages open and the rows of the one on top (each one's id, kind and title;
-/// never a value, nor the name card's title, both the owner's words), null with no live tab root; `progress`: the native
-/// Progress' the same way, its pages, blocks and controls by kind and number (`told`), never a word, a figure or a day of
+/// never a value, nor the name card's title, both the owner's words), null with no live tab root; `progress` and `log`: the native
+/// Progress' and Log's the same way, its pages, blocks and controls by kind and number (`told`), never a word, a figure or a day of
 /// the owner's; `a11yLabel` is the label
 /// VoiceOver reads (delta 14.10), read while the accessibility runtime is on (`a11yOn`: after a press or a `state
 /// {a11y: true}`) with UIKit's and SwiftUI's accessibility bundles loaded (only they name a SwiftUI text field), else
@@ -652,7 +652,8 @@ final class ShellProbe {
                 next()
             }
         case "settings.press", "settings.back", "settings.retap", "settings.wait",
-             "progress.press", "progress.back", "progress.retap", "progress.wait", "progress.scroll", "progress.close":
+             "progress.press", "progress.back", "progress.retap", "progress.wait", "progress.scroll", "progress.close",
+             "log.press", "log.back", "log.retap", "log.wait", "log.scroll", "log.close":
             nativeStep(op, step, b) { [weak self] fields in
                 self?.event(op, fields)
                 next()
@@ -1198,7 +1199,7 @@ final class ShellProbe {
                 guard let row = store.model?.row(id) else { return failed("no row \(id)", ["id": id]) }
                 store.press(id, value: value)
                 done(["ok": true, "id": id, "kind": row.kind.name, "length": value?.utf16.count ?? NSNull()])
-            } else if let store = (host as? ProgressHost)?.store {
+            } else if let store = Self.blocks(host) {
                 done(Self.pressProgress(store, id, value).merging(["length": value?.utf16.count ?? NSNull()]) { a, _ in a })
             }
         case "scroll":
@@ -1207,12 +1208,12 @@ final class ShellProbe {
             view.setContentOffset(CGPoint(x: view.contentOffset.x, y: step["to"] as? String == "top" ? top : end), animated: false)
             done(["ok": true, "y": Double((view.contentOffset.y - top).rounded())])
         case "close":
-            guard let store = (host as? ProgressHost)?.store, store.card != nil else { return failed("no card is up") }
+            guard let store = Self.blocks(host), store.card != nil else { return failed("no card is up") }
             store.closeCard()
             done(["ok": true])
         case "back":
             // under a card the back button cannot be reached
-            if (host as? ProgressHost)?.store.card != nil { return failed("a card is over it") }
+            if Self.blocks(host)?.card != nil { return failed("a card is over it") }
             guard let nav = Self.stack(root, tab), nav.viewControllers.count > 1 else { return failed("no page open") }
             let depth = nav.viewControllers.count
             nav.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
@@ -1258,7 +1259,7 @@ final class ShellProbe {
         if let store = (host as? SettingsHost)?.store {
             guard store.model != nil else { return "no model" }
             open = store.path
-        } else if let store = (host as? ProgressHost)?.store {
+        } else if let store = Self.blocks(host) {
             guard store.model != nil else { return "no model" }
             if !(store.describe()["opening"] is NSNull) { return "a page is on its way in" }
             let pages = store.pages + [store.card].compactMap { $0 }
@@ -1273,9 +1274,12 @@ final class ShellProbe {
     private func nativeReport(_ tab: String) -> Any {
         guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, let host = b.tabs[tab] else { return NSNull() }
         if let store = (host as? SettingsHost)?.store { return Self.settingsReport(root, store) }
-        if let store = (host as? ProgressHost)?.store { return Self.progressReport(root, store) }
+        if let store = Self.blocks(host) { return Self.progressReport(root, store) }
         return NSNull()
     }
+
+    /// The store of a tab drawn from blocks.
+    private static func blocks(_ host: any NativeTabHost) -> ProgressStore? { (host as? ProgressHost)?.store ?? (host as? LogHost)?.store }
 
     @available(iOS 26.0, *)
     static func settingsReport(_ root: RootTabController, _ store: SettingsStore) -> [String: Any] {
@@ -1299,13 +1303,15 @@ final class ShellProbe {
         }
         var month: Any = NSNull()
         for case .month(let b) in blocks { month = kept.month(in: b) - (b.months.count - 1) }
-        return ["mode": root.mode(of: "progress").rawValue, "visit": root.visit && root.selected == "progress", "path": store.pages.map { ProgressStore.word($0.key) },
+        let tab = store.tab.id
+        return ["mode": root.mode(of: tab).rawValue, "visit": root.visit && root.selected == tab, "path": store.pages.map { ProgressStore.word($0.key) },
                 "card": store.card.map { ProgressStore.word($0.key) } ?? NSNull(), "blocks": blocks.map(\.kind),
                 "controls": told(controls.map(\.id)), "month": month, "ask": ask, "picks": kept.picks?.count ?? NSNull(), "rev": store.model?.rev ?? NSNull(),
-                "y": scroller(root, "progress").map { Double(($0.contentOffset.y + $0.adjustedContentInset.top).rounded()) } ?? NSNull()]
+                "y": scroller(root, tab).map { Double(($0.contentOffset.y + $0.adjustedContentInset.top).rounded()) } ?? NSNull()]
+            .merging(store.describeGlass()) { a, _ in a }
     }
 
-    /// A native tab's stack: its own content, or, on Progress, the one under the layer of the day's card.
+    /// A native tab's stack: its own content, or, on Progress and the Log, the one under the layer of the day's card.
     @available(iOS 26.0, *)
     static func stack(_ root: RootTabController, _ tab: String) -> UINavigationController? {
         let content = root.native[tab]?.slot.content
@@ -1321,12 +1327,14 @@ final class ShellProbe {
         return all(top).max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
     }
 
-    // MARK: What can be pressed on Progress
+    // MARK: What can be pressed on Progress and the Log
 
     /// Something on the screen on top that a finger presses, and what its control does with it.
     enum ProgressControl {
         /// A row, a button, a pill, a step, a day with a log: what it sends.
         case tap(ProgressTap)
+        /// A place or a day of the Log, over its page.
+        case head(ProgressTap)
         /// A goal's field: left with `value` in it.
         case goal(ProgressRow.Goal)
         /// A log's Move or Delete: opens its question, which `value` answers.
@@ -1339,7 +1347,7 @@ final class ShellProbe {
 
     /// The screen on top: the card, else the last page pushed, else the main screen (nil).
     static func progressTop(_ store: ProgressStore) -> (key: String?, blocks: [ProgressBlock]) {
-        guard let top = store.card ?? store.pages.last else { return (nil, store.model?.blocks ?? []) }
+        guard let top = store.card ?? store.pages.last else { return (nil, store.blocks) }
         return (top.key, top.page?.blocks ?? [])
     }
 
@@ -1353,7 +1361,7 @@ final class ShellProbe {
             case .share(let what, let key): all.append(("share:\(what.rawValue):\(key)", .tap(tap!)))
             case .tab(let id): all.append(("tab.\(id)", .tap(tap!)))
             case .chat: all.append(("tab.coach.chat", .tap(tap!)))
-            case .day(let id): all.append(("day:" + id, .tap(tap!)))
+            case .day(let id): all.append(("strip:" + id, .tap(tap!)))
             case .place(let id): all.append(("place:" + id, .tap(tap!)))
             case .form(let key): all.append(("form:" + key, .tap(tap!)))
             case nil: break
@@ -1362,6 +1370,14 @@ final class ShellProbe {
         func glass(_ id: String, _ change: @escaping (inout ProgressKept) -> Void) { all.append((id, .glass(change))) }
         let (key, blocks) = progressTop(store), kept = store.kept(on: key)
         if key == nil { add(store.model?.pill?.tap) }
+        let log = key == nil ? store.model as? LogModel : nil
+        if let log {
+            let place = store.glass.place(in: log), page = store.glass.page(in: log)
+            if page.back != nil { all.append(("today", .head(.day(place.first)))) }
+            add(page.line?.more?.tap)
+            if log.places.count > 1 { for p in log.places { all.append(("place:" + p.id, .head(.place(p.id)))) } }
+            for d in place.strip ?? [] { all.append(("strip:" + d.id, .head(.day(d.id)))) }
+        }
         for block in blocks {
             switch block {
             case .month(let b):
@@ -1380,7 +1396,10 @@ final class ShellProbe {
             case .rows(let b):
                 for row in b.rows {
                     switch row {
-                    case .plain(let r): add(r.tap)
+                    case .plain(let r):
+                        add(r.tap)
+                        add(r.button?.tap)
+                        if let act = r.remove { all.append((act, .tap(.act(act, value: nil)))) }
                     case .lift(let r): add(r.tap)
                     case .goal(let r): all.append((r.act, .goal(r)))
                     }
@@ -1398,10 +1417,32 @@ final class ShellProbe {
                 add(b.down?.tap)
                 add(b.up?.tap)
             case .empty(let b): add(b.button?.tap)
-            case .bars, .curve, .big, .tiles, .note: break
-            case .exercises, .facts, .line, .ask, .coach, .notice, .buttons: break
+            case .exercises(let b):
+                for (i, r) in b.rows.enumerated() {
+                    guard r.folds else { add(r.tap); continue }
+                    let name = ProgressKept.fold(b, i)
+                    glass("fold:" + r.id) { $0.open.formSymmetricDifference([name]) }
+                    if kept.open.contains(name) { add(r.more?.tap) }
+                }
+            case .line(let b): add(b.action?.tap)
+            case .ask(let b):
+                add(b.quiet?.tap)
+                add(b.first?.tap)
+            case .coach(let b):
+                add(b.hide)
+                add(b.ask?.tap)
+            case .notice(let b):
+                for n in b.notices {
+                    add(n.quiet?.tap)
+                    add(n.first?.tap)
+                }
+                add(b.more?.tap)
+            case .buttons(let b): for button in b.buttons { add(button.tap) }
+            case .tiles(let b): for tile in b.tiles { add(tile.tap) }
+            case .bars, .curve, .big, .note, .facts: break
             }
         }
+        add(log.map { store.glass.page(in: $0).float?.tap } ?? key.flatMap { store.opened($0)?.page?.float?.tap })
         return all
     }
 
@@ -1448,6 +1489,7 @@ final class ShellProbe {
         var kind = "tap"
         switch all[i].control {
         case .tap(let tap): actions.press(tap)
+        case .head(let tap): store.head(tap)
         case .goal(let row):
             kind = "goal"
             guard let value else { return failed("a goal's field wants a text") }
@@ -1699,7 +1741,7 @@ final class ShellProbe {
             self.event("state", ["label": label, "page": page, "shell": self.bridge.describe(), "keyboard": self.keyboard,
                                  "firstResponder": responder, "webResponder": Self.contentView(wv)?.isFirstResponder ?? false,
                                  "webScrollY": Double((wv?.scrollView.contentOffset.y ?? 0) + inset), "input": input, "settings": self.nativeReport("settings"),
-                                 "progress": self.nativeReport("progress"),
+                                 "progress": self.nativeReport("progress"), "log": self.nativeReport("log"),
                                  "replaced": self.replaced?.report ?? NSNull(), "procs": Self.procs(wv),
                                  "keyWindow": String(describing: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first.map { type(of: $0) })])
             done()

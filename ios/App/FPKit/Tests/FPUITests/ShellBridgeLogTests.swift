@@ -219,8 +219,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
         host.store.press(.page("move:Chest + Back"), on: nil)
         try await expect("the page read") { host.store.opened("move:Chest + Back")?.page?.title == "Move it" }
         XCTAssertEqual(host.store.path, ["move:Chest + Back"])
-        let h = await heard(s)
-        XCTAssertEqual(h, ["log.read"], "and nothing of Progress' own")
+        try await expect("and nothing of Progress' own") { await self.heard(s) == ["log.read", "log.at"] }
         XCTAssertEqual(try XCTUnwrap(s.bridge.binding?.pageLink.records.last { $0.name == "log.read" }).key, "move")
         tap(s, "log")
         XCTAssertEqual(host.store.path, [], "a second tap on the tab goes back")
@@ -255,6 +254,186 @@ final class ShellBridgeLogTests: TabBridgeCase {
         XCTAssertEqual(r["up"] as? [String], ["log"])
         try await expect("the new document's model") { host.store.model?.boot == "b2" && host.told.last == "linked" }
         assertSees(s, list: true, bar: true, "taken over")
+    }
+
+    // MARK: Its places, and the button over the bar
+
+    private func pill(_ s: Scene) -> CGFloat { s.bridge.binding!.screens.barHeight() }
+
+    /// The page hears of a place and a day pressed, and the bar shows the title of what is on the glass.
+    func test13APlaceAndADay() async throws {
+        let s = try await native()
+        let store = try log(s).store
+        store.head(.day("2026-12-23"))
+        store.head(.place("run"))
+        try await expect("told") { await self.heard(s, ["log.at"]).count == 2 }
+        let args = await js(s, "JSON.stringify(window.__got.filter(function (c) { return c.name === 'log.at'; }).map(function (c) { return c.args; }))") as? String
+        let list = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(XCTUnwrap(args).utf8)) as? [[String: Any]])
+        XCTAssertEqual(list.map { $0["place"] as? String }, ["workout", "run"])
+        XCTAssertEqual(list.map { $0["day"] as? String }, ["2026-12-23", nil])
+        let nav = try XCTUnwrap(s.root.native["log"]?.slot.content as? ProgressDeck).nav
+        XCTAssertEqual((nav.viewControllers.first as? any TabScreen)?.titleLabel.text, "Run")
+        XCTAssertTrue(nav.viewControllers.first is TabScreenController<LogMain>)
+        XCTAssertEqual(try XCTUnwrap(s.bridge.binding?.pageLink.records.last { $0.name == "log.at" }).key ?? "", "", "no record names a place or a day")
+    }
+
+    /// The shell's toast stands above the button, wherever that is, and over the bar alone where there is none.
+    func test14TheToastStandsAboveTheButton() async throws {
+        let s = try await native()
+        let store = try log(s).store
+        try await expect("the button on the glass") { store.over > 0 }
+        XCTAssertEqual(store.over, 70, accuracy: 1, "58 high, 12 over the bar")
+        XCTAssertEqual(pill(s), s.root.barTaken + store.over)
+        try say(s, "sheets", ["open": true])
+        XCTAssertEqual(pill(s), 0, "over the page's sheet it is where it ever was")
+        try say(s, "sheets", ["open": false])
+        store.press(.page("weighins"), on: nil)
+        store.apply(try LogModel(json: LogStoreTests.json(rev: 9) { $0["places"] = [["id": "run", "name": "Run", "pages": [["id": "run", "title": "Run", "blocks": []]]]] }))
+        store.retap()
+        try await expect("no button") { self.pill(s) == s.root.barTaken }
+    }
+
+    /// "Ask the Coach" opens the chat, not the hub: the tab first, then its chat, and nothing takes a touch meanwhile.
+    func test15TheCoachsChat() async throws {
+        let s = try await native()
+        s.root.rest = 0.3
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("FPCoreTests/Fixtures/coachHome/hub-history.json")
+        var home = try XCTUnwrap(JSONText.parse(utf8: Data(contentsOf: file)).object)
+        (home["boot"], home["rev"]) = ("b1", 2)
+        try say(s, "model", ["screen": "coachHome", "rev": 2, "json": JSONValue.object(home).jsonText])
+        try say(s, "present", ["screen": "coachHome"])
+        try log(s).store.press(.chat, on: nil)
+        XCTAssertEqual(s.root.selected, "coach")
+        XCTAssertTrue(s.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil) is RestView)
+        try await expect("the tab, then the chat") { await self.heard(s, ["tabs.select", "coachHome.openChat"]) == ["tabs.select coach", "coachHome.openChat"] }
+    }
+
+    // MARK: An open workout, the page's
+
+    /// The bar's hides and shows since the last look.
+    private func bars(_ s: Scene, from n: Int) -> [Bool] { s.root.barCalls[n...].map(\.hidden) }
+
+    /// Behind the native list the page has drawn the workout: the list goes, and the bar never moves. At its end the native Log
+    /// is there at once, and COMPLETE comes over it as any sheet of the page's.
+    func test16AWorkoutTakesTheTabAndGivesItBack() async throws {
+        let s = try await native()
+        let host = try log(s)
+        host.store.head(.day("2026-12-23"))
+        try await idle(s)
+        await forget(s)
+        host.told = []
+        let n = s.root.barCalls.count
+        try say(s, "dismiss", ["screen": "log"])
+        assertSees(s, list: false, bar: true, "the workout")
+        XCTAssertTrue(s.clear, "no ground of the web view's before the page has run the answer")
+        XCTAssertNil(marker(), "no crash of the page's is the Log's")
+        XCTAssertEqual(host.told, ["left"])
+        try await expect("the page's own ground") { s.ownGround }
+        XCTAssertFalse(s.webView.accessibilityElementsHidden)
+        // a toast meanwhile stands over the bar alone
+        XCTAssertEqual(pill(s), s.root.barTaken)
+        // off to another tab and back: the workout there
+        tap(s, "progress")
+        tap(s, "log")
+        assertSees(s, list: false, bar: true, "back in the workout")
+        // its end
+        try push(s, rev: 2)
+        try say(s, "present", ["screen": "log"])
+        assertSees(s, list: true, bar: true, "the native Log")
+        XCTAssertTrue(s.webView.accessibilityElementsHidden)
+        XCTAssertNotNil(marker())
+        XCTAssertEqual(bars(s, from: n).filter { $0 }, [], "the bar never went")
+        XCTAssertEqual(host.store.title, "Push day", "today's page")
+        try say(s, "sheets", ["open": true])
+        assertSees(s, list: false, bar: false, "COMPLETE")
+        XCTAssertTrue(s.clear, "over the native list")
+        try say(s, "sheets", ["open": false])
+        assertSees(s, list: true, bar: true, "closed")
+        try await idle(s)
+        let h = await heard(s, ["shell.covered"])
+        XCTAssertEqual(h, ["shell.covered false", "shell.covered true", "shell.covered false", "shell.covered true"])
+    }
+
+    /// Out of its overview, a sheet of the page's: the native list never shows between the two, and the bar comes up once.
+    func test17OutOfAVisit() async throws {
+        let s = try await native()
+        let host = try log(s)
+        try say(s, "sheets", ["open": true])
+        let n = s.root.barCalls.count
+        try say(s, "dismiss", ["screen": "log"])
+        assertSees(s, list: false, bar: false, "the overview still over the workout")
+        XCTAssertTrue(s.root.native["log"]!.slot.content!.view.isHidden, "nothing native behind it any more")
+        try say(s, "sheets", ["open": false])
+        assertSees(s, list: false, bar: true, "the workout")
+        XCTAssertEqual(bars(s, from: n), [false], "up once")
+        try await expect("the page's own ground") { s.ownGround }
+        XCTAssertFalse(host.store.visiting)
+        // discarded by the page's own sheet: the present comes before that sheet has gone
+        try say(s, "sheets", ["open": true])
+        try say(s, "present", ["screen": "log"])
+        assertSees(s, list: false, bar: false, "a visit now")
+        XCTAssertTrue(s.clear)
+        XCTAssertTrue(host.store.visiting)
+        try say(s, "sheets", ["open": false])
+        assertSees(s, list: true, bar: true, "the native Log")
+        XCTAssertFalse(host.store.visiting)
+    }
+
+    /// Opened from a page or a card over the main screen, or while another tab is on: the bar is up in the workout, and
+    /// neither is there any more when the Log comes back, on a tab that is somewhere else.
+    func test18WhatLayOverTheMainScreenIsGone() async throws {
+        let s = try await native()
+        let host = try log(s)
+        _ = await js(s, """
+            (function () {
+              var call = window.FPScreens.call;
+              window.FPScreens.call = function (name, args) {
+                call.call(window.FPScreens, name, args);
+                return name === 'log.read' ? {ok: true, page: {key: args.key, title: 'A page', card: args.key.indexOf('day:') === 0, blocks: []}} : {ok: true};
+              };
+            })(); 0
+            """)
+        host.store.press(.page("workout:Pull"), on: nil)
+        try await expect("a page") { host.store.path == ["workout:Pull"] }
+        host.store.press(.page("day:2026-12-22"), on: "workout:Pull")
+        try await expect("a card over it") { host.store.card?.page != nil }
+        XCTAssertTrue(s.root.isTabBarHidden)
+        try say(s, "dismiss", ["screen": "log"])
+        assertSees(s, list: false, bar: true, "the workout")
+        XCTAssertNil(host.store.card)
+        XCTAssertEqual(host.store.path, [])
+        tap(s, "settings")
+        try push(s, rev: 2)
+        try say(s, "present", ["screen": "log"])
+        assertSees(s, list: false, bar: true, "Settings, the page's")
+        XCTAssertNil(marker())
+        try await expect("its ground") { s.ownGround }
+        tap(s, "log")
+        assertSees(s, list: true, bar: true, "the native Log")
+        try await expect("the stack too") { (s.root.native["log"]?.slot.content as? ProgressDeck)?.nav.viewControllers.count == 1 }
+        // and from another tab: the page takes the Log back before it selects it
+        tap(s, "settings")
+        try say(s, "dismiss", ["screen": "log"])
+        assertSees(s, list: false, bar: true, "still Settings")
+        try say(s, "selectTab", ["tab": "log"])
+        assertSees(s, list: false, bar: true, "the workout")
+        XCTAssertFalse(s.root.covers)
+    }
+
+    /// The page replaced with a workout open: the bare ground, never a stale list, until the next document hands the Log over.
+    func test19AReloadInTheMiddle() async throws {
+        let s = try await native()
+        try say(s, "dismiss", ["screen": "log"])
+        try await expect("the page's own ground") { s.ownGround }
+        try await reload(s)
+        assertSees(s, list: false, bar: true, "the next document")
+        let r = try await hello(s, Self.names, boot: "b2")
+        XCTAssertEqual(r["up"] as? [String] ?? [], [], "nothing to take over")
+        try push(s, boot: "b2", rev: 1)
+        try say(s, "present", ["screen": "log"])
+        assertSees(s, list: true, bar: true, "the native Log")
+        XCTAssertEqual(try log(s).store.model?.boot, "b2")
     }
 
     /// The page's process gone before the native Log had come: the ground stays bare through the next document too.

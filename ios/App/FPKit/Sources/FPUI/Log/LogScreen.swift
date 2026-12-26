@@ -22,6 +22,8 @@ struct LogScreen: View {
     let day: (String) -> Void
     let place: (String) -> Void
     var spot: LogSpot?
+    /// How far its button stands up over the tab bar; 0: there is none.
+    var floated: (CGFloat) -> Void = { _ in }
     var titleGone: (Bool) -> Void = { _ in }
     var bar: CGFloat = 0
     /// The whole column, not in a scroll view (a test's pictures and elements).
@@ -131,8 +133,24 @@ struct LogScreen: View {
 
     // MARK: The button over the bar
 
-    @ViewBuilder private func float(_ page: ProgressPage) -> some View {
-        if let b = page.float { LogFloat(button: b, ground: theme.color(.bg)) { press(b.tap) } }
+    private func float(_ page: ProgressPage) -> some View {
+        LogFloatBar(button: page.float, ground: theme.color(.bg), floated: floated, press: press)
+    }
+}
+
+/// The button's place at the bottom of a page, whether or not it has one.
+struct LogFloatBar: View {
+    let button: ProgressButton?
+    let ground: Color
+    let floated: (CGFloat) -> Void
+    let press: (ProgressTap) -> Void
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let b = button { LogFloat(button: b, ground: ground) { press(b.tap) } }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { floated(max(0, $0 - LogFloat.fade(t))) }
     }
 }
 
@@ -143,6 +161,9 @@ struct LogFloat: View {
     let ground: Color
     let act: () -> Void
     @Environment(\.roomTheme) private var t
+
+    /// The ground's fade above the button.
+    static func fade(_ t: RoomTheme) -> CGFloat { t.px(19) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: t.px(29), style: .circular)
@@ -157,7 +178,7 @@ struct LogFloat: View {
         }
         .buttonStyle(PressDim(opacity: 0.8))
         .accessibilityLabel(Text(verbatim: button.title + (button.note ?? "")))
-        .padding(.horizontal, t.px(16)).padding(.top, t.px(19)).padding(.bottom, 12)
+        .padding(.horizontal, t.px(16)).padding(.top, Self.fade(t)).padding(.bottom, 12)
         .background {
             VStack(spacing: 0) {
                 LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.86), location: 0.7), .init(color: ground, location: 1)],

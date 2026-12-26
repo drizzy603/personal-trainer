@@ -508,7 +508,11 @@ public final class ShellBridge: NSObject {
         if b.standIn == root.selected { root.awaitNative() }
         // the shell's toasts and questions ask where they stand (CoachOverlays, SettingsOverlays)
         b.screens.overNativeTab = { [weak root] in root?.rules.nativeUp != nil }
-        b.screens.barHeight = { [weak root] in root?.barTaken ?? 0 }
+        b.screens.barHeight = { [weak root, weak b] in
+            guard let root else { return 0 }
+            return root.barTaken + (root.visit ? 0 : root.rules.nativeUp.flatMap { b?.tabs[$0]?.over } ?? 0)
+        }
+        b.log?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
         // a question stays the tab's it was asked over, whatever tab comes under it; its list is read again before
         // VoiceOver is told where to go on it
         var asked: String?

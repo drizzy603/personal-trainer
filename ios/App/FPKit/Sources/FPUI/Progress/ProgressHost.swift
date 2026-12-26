@@ -43,6 +43,7 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
     }
 
     var snapshot: Intent { store.tab.snapshot }
+    var over: CGFloat { store.over }
 
     func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) {
         store.hooks.ask = ask
@@ -53,11 +54,20 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
             root.setCard(on, for: screen)
         }
         store.hooks.share = { [weak self] png, name in self?.deck?.share(png, as: name) }
-        store.hooks.tab = { [weak self] id in
-            guard #available(iOS 26.0, *), let root = self?.root as? RootTabController else { return }
-            root.select(id, source: .tap)
-            root.beginRest(whole: true)
+        store.hooks.tab = { [weak self] id in self?.select(id) }
+        store.hooks.chat = { [weak self] in
+            // the page opens it over its native hub; a web Coach stands as it was left
+            if self?.select("coach") == true { ask(.coachHomeOpenChat) { _ in } }
         }
+    }
+
+    /// Another tab, from a button here. Whether the Coach's is native, for the button that wants its chat.
+    @discardableResult
+    private func select(_ id: String) -> Bool {
+        guard #available(iOS 26.0, *), let root = root as? RootTabController else { return false }
+        root.select(id, source: .tap)
+        root.beginRest(whole: true)
+        return root.coachMode == .native
     }
 
     func update(_ m: Model) -> Bool {
@@ -79,10 +89,12 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
         return native
     }
 
-    /// The stack and the document's model stay for the next present.
+    /// The stack and the document's model stay for the next present. The Log goes for a workout (or to its switch) and comes
+    /// back after it on today's page: the ones that were open over it led there.
     func dismiss() {
         if #available(iOS 26.0, *), let root = root as? RootTabController { root.setMode(.web, for: screen) }
         settle()
+        store.takenBack()
     }
 
     func forgetModels(keep: Bool) {

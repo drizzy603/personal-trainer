@@ -10,9 +10,11 @@ final class ProgressNavigationController: TabStackController {
     init(store: ProgressStore, room: Room, paper: Bool) {
         let firstTokens = Tokens.defaults(for: room, paper: paper)
         super.init(pages: store, room: room, paper: paper) { page in
-            TabScreenController(page: page, content: ProgressScreen(store: store, page: page, room: room, paper: paper)) {
-                (page.map { store.opened($0)?.title } ?? store.model?.title, store.model?.tokens ?? firstTokens)
+            let words = { (page.map { store.opened($0)?.title } ?? store.title, store.model?.tokens ?? firstTokens) }
+            if page == nil, store.tab.at != nil {
+                return TabScreenController(page: nil, content: LogMain(store: store, room: room, paper: paper), words: words)
             }
+            return TabScreenController(page: page, content: ProgressScreen(store: store, page: page, room: room, paper: paper), words: words)
         }
         store.stage = self
         barLetsThrough = true
@@ -59,6 +61,7 @@ struct ProgressScreen: TabScreenContent {
                     ScrollView { column }
                         .modifier(TabScroll(first: page == nil, ground: t.color(.bg), gone: $gone, threshold: page == nil ? t.px(44) : 3,
                                             bar: page == nil ? bar : 0))
+                        .modifier(LogPageFloat(store: store, page: page, ground: t.color(.bg)))
                         .scrollDismissesKeyboard(.interactively)
                 }
             }

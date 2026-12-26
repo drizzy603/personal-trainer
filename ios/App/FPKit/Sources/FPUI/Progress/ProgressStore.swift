@@ -20,6 +20,8 @@ import FPCore
 /// - **Every page open is read again at a new model**, one read a page at a time: an answer that is no longer the one
 ///   waited for changes nothing. A page the owner's data no longer has goes; one that cannot be had now stays as it was.
 /// - **The place the page asks for** (`route`) is followed once per document and number, while the tab is native.
+/// - **The Log's main screen is several**, its places and their days: `glass` says which one is on it. The page hears of
+///   every move, and so that a route has been followed (`tellWhere`).
 /// - A key holds the owner's own words after its first colon ("lift:Bench Press"), and so do titles and typed goals: no
 ///   event, outcome, toast or `describe()` holds more of it than its kind (`word`).
 @MainActor
@@ -39,6 +41,10 @@ final class ProgressStore: ObservableObject {
         var share: (Data, String) -> Void = { _, _ in }
         /// Another tab is wanted.
         var tab: (String) -> Void = { _ in }
+        /// The Coach's chat is wanted.
+        var chat: () -> Void = {}
+        /// The button over the tab bar came, went or changed its height (`over`).
+        var floated: () -> Void = {}
     }
 
     /// A page that is open.
@@ -73,6 +79,8 @@ final class ProgressStore: ObservableObject {
     private(set) var cards = 0
     /// What only the glass knows of the main screen.
     @Published private(set) var kept = ProgressKept()
+    /// The same of the Log, which has a main screen for each of its places and days, and which of them is on the glass.
+    @Published private(set) var glass = LogKept()
     @Published private(set) var place: Place?
     var hooks = Hooks()
     weak var stage: (any TabStage)?
@@ -88,6 +96,8 @@ final class ProgressStore: ObservableObject {
         let at: String?
         /// The owner pressed for it: it slides in, and says so when it cannot be had.
         let pressed: Bool
+        /// The Log's: the place and the day the page asks for under them.
+        let route: LogModel.Route?
         /// Those that were not open: what is known of each, and which of them have no answer yet.
         var new: [String: Opened]
         var waits: Set<String>
@@ -135,6 +145,16 @@ final class ProgressStore: ObservableObject {
     private var covered: Bool { visiting || away }
     /// The two days picked are on the page's screen now.
     private var comparing = false
+    /// Where the page last heard the glass is, by document; and that a route waits to hear it has been followed.
+    private var heard: (boot: String, at: Intent)?
+    private var owesPlace = false
+    /// The last press on what a screen of the Log draws, and when that press, or what came of it, last changed what can be
+    /// pressed. For `restSeconds` nothing else is pressed: the second of two quick taps would hit what came under it.
+    private var pressed: (tap: ProgressTap, at: Date)?
+    private var changedAt: Date?
+    var restSeconds: TimeInterval = 0.35
+    /// How far the button over the tab bar reaches above it, on the screens that have one (nil: the main one).
+    private var floats: [String?: CGFloat] = [:]
     /// The tab is native: until then the page answers no read.
     private var up = false
 
@@ -172,8 +192,10 @@ final class ProgressStore: ObservableObject {
             note("model rev \(m.rev) ignored: not newer than rev \(cur.rev)")
             return false
         }
+        let was = blocks
         model = m
-        kept.settle(m.blocks)
+        if let m = m as? LogModel { glass.settle(m) } else { kept.settle(m.blocks) }
+        if blocks != was { changed() }
         note("model rev \(m.rev)")
         said(m.skipped)
         for (id, o) in out where o.answered && id != Self.screen { out[id] = nil }
@@ -190,6 +212,7 @@ final class ProgressStore: ObservableObject {
         guard on != up else { return }
         up = on
         if !on { dropPicture() }
+        heard = nil
         if on, let model { catchUp(model) } else { forgetReads() }
     }
 
@@ -199,6 +222,7 @@ final class ProgressStore: ObservableObject {
         let out = Set(reads.keys)
         follow(m)
         for key in opening?.path ?? open where now(key) != nil || out.contains(key) { read(key) }
+        if opening == nil { tellWhere() }
     }
 
     /// The place the page asks for, once per document and number.
@@ -206,10 +230,11 @@ final class ProgressStore: ObservableObject {
         guard let r = m.pageRoute else { return }
         if let f = followed, f.boot == m.boot, r.n <= f.n { return }
         followed = (m.boot, r.n)
+        owesPlace = true
         note("route \(r.n): \(Self.word(r.path))\(r.at.map { " at " + $0 } ?? "")")
         // a day alone while a card is up is the card's next one (its log was moved there): the pages under it stay
         let next = card != nil && r.path.count == 1 && Self.isDay(r.path[0]) ? pages.map(\.key) + r.path : r.path
-        start(next, at: r.at, pressed: false)
+        start(next, at: r.at, pressed: false, route: (m as? LogModel)?.route)
     }
 
     /// The page's document went (a reload, a WebContent restart). `keep` (the tab is native): the model and the pages open
@@ -231,6 +256,7 @@ final class ProgressStore: ObservableObject {
         forgetReads()
         wanted = nil
         (out, again) = ([:], [:])
+        glass = LogKept()
         clear()
         note("torn down")
     }
@@ -246,6 +272,10 @@ final class ProgressStore: ObservableObject {
 
     // MARK: What a screen draws
 
+    /// The main screen's blocks and title: the Log's by the place and the day on the glass.
+    var blocks: [ProgressBlock] { (model as? LogModel).map { glass.page(in: $0).blocks } ?? model?.blocks ?? [] }
+    var title: String? { (model as? LogModel).map { glass.page(in: $0).title } ?? model?.title }
+
     /// A page to draw: the open one, or, while it slides away, the one that went.
     func opened(_ key: String) -> Opened? { now(key) ?? gone[key] }
 
@@ -258,12 +288,13 @@ final class ProgressStore: ObservableObject {
 
     /// What only the glass knows of a screen (nil: the main one).
     func kept(on page: String?) -> ProgressKept {
-        guard let page else { return kept }
+        guard let page else { return (model as? LogModel).map { glass.pages[glass.name(in: $0)] ?? ProgressKept() } ?? kept }
         return opened(page)?.kept ?? ProgressKept()
     }
 
     func keep(_ k: ProgressKept, on page: String?) {
         guard let page else {
+            if let m = model as? LogModel { return glass.pages[glass.name(in: m)] = k }
             let picking = kept.picks == nil && k.picks != nil
             kept = k
             // the days to pick from, and the words that ask for them, may be above what is on screen
@@ -274,6 +305,19 @@ final class ProgressStore: ObservableObject {
         }
         change(page) { $0.kept = k }
     }
+
+    /// The Log's screen folded something, or came to rest.
+    func keep(_ k: LogKept) { glass = k }
+
+    /// A screen's button over the tab bar is this high above it (0: it has none).
+    func floated(_ height: CGFloat, on page: String?) {
+        guard floats[page] ?? 0 != height else { return }
+        floats[page] = height > 0 ? height : nil
+        hooks.floated()
+    }
+
+    /// What of the screen on top stands over the tab bar.
+    var over: CGFloat { card == nil ? floats[pages.last?.key] ?? 0 : 0 }
 
     // MARK: Presses
 
@@ -295,6 +339,12 @@ final class ProgressStore: ObservableObject {
     func press(_ tap: ProgressTap, on page: String?) {
         // a finger that was on the list when the page's sheet came up lifts on its row all the same
         guard !visiting, out[Self.screen] == nil else { return note("press: one of the page's screens is up, or on its way") }
+        if tab.at != nil {
+            if let changedAt, let pressed, tap != pressed.tap, Date().timeIntervalSince(changedAt) < restSeconds {
+                return note("press: what was under the finger has just changed")
+            }
+            (pressed, changedAt) = ((tap, Date()), nil)
+        }
         switch tap {
         case .page(let key): open(key, on: page)
         case .act(let id, let value): send(tab.act(id, value), as: id)
@@ -314,8 +364,56 @@ final class ProgressStore: ObservableObject {
                 if outcome.isStale { self.toast(Self.noPicture) }
             }
         case .tab(let id): hooks.tab(id)
-        case .chat: hooks.tab("coach")
-        case .day, .place, .form: note("press: only the Log has a place for this")
+        case .chat: hooks.chat()
+        case .day, .place: move(tap, on: page)
+        case .form: note("press: only the Log has a place for this")
+        }
+    }
+
+    /// A day or a place was pressed above the main screen's blocks, where quick taps on one after the other each count.
+    func head(_ tap: ProgressTap) {
+        guard !visiting, out[Self.screen] == nil else { return note("press: one of the page's screens is up, or on its way") }
+        move(tap, on: nil)
+    }
+
+    /// To a day or a place of the Log's main screen, from there or from a page over it, which closes.
+    private func move(_ tap: ProgressTap, on page: String?) {
+        guard let m = model as? LogModel, opening == nil, page == open.last else { return note("press: no way to it from here") }
+        var next = glass
+        switch tap {
+        case .place(let id): next.go(id, in: m)
+        case .day(let id):
+            if !next.turn(id, in: m), let p = m.places.first(where: { $0.page(id) != nil }) {
+                next.go(p.id, in: m)
+                next.turn(id, in: m)
+            }
+        default: return
+        }
+        glass = next
+        if !open.isEmpty { set([], animated: true) }
+        moved()
+    }
+
+    /// Another page of the Log's main screen is on the glass.
+    private func moved() {
+        changed()
+        stage?.modelChanged()
+        tellWhere()
+    }
+
+    private func changed() { if let pressed, Date().timeIntervalSince(pressed.at) < restSeconds { changedAt = Date() } }
+
+    /// Tells the page where the glass is: the place, the day, the pages over it. Once for each move and each document, and
+    /// after a route in any case: until then it goes with every model.
+    private func tellWhere() {
+        guard up, let at = tab.at, let m = model as? LogModel else { return }
+        let page = glass.page(in: m).key, intent = at(glass.place(in: m).id, ProgressDay(page) == nil ? nil : page, open.isEmpty ? nil : open)
+        guard owesPlace || heard?.boot != m.boot || heard?.at != intent else { return }
+        owesPlace = false
+        heard = (m.boot, intent)
+        ask(intent, of: glass.place(in: m).id) { [weak self] outcome in
+            // it may not have heard: it is told again at the next move or model
+            if let self, !outcome.isDone, self.heard?.at == intent { self.heard = nil }
         }
     }
 
@@ -462,12 +560,12 @@ final class ProgressStore: ObservableObject {
     }
 
     /// Reads what is not open yet of `path` and goes there: with the answers, or after `pushSeconds` without them.
-    private func start(_ path: [String], at: String?, pressed: Bool) {
+    private func start(_ path: [String], at: String?, pressed: Bool, route: LogModel.Route? = nil) {
         seq += 1
         let n = seq
         var new: [String: Opened] = [:]
         for key in path where now(key) == nil { new[key] = Opened(key: key, title: title(for: key)) }
-        opening = Opening(seq: n, path: path, at: at, pressed: pressed, new: new, waits: Set(new.keys))
+        opening = Opening(seq: n, path: path, at: at, pressed: pressed, route: route, new: new, waits: Set(new.keys))
         guard !new.isEmpty else { return land() }
         for key in path where new[key] != nil && opening?.seq == n && reads[key] == nil { read(key) }
         guard opening?.seq == n else { return }
@@ -482,15 +580,26 @@ final class ProgressStore: ObservableObject {
     private func land() {
         guard let o = opening else { return }
         opening = nil
+        if let r = o.route, let id = r.place, let m = model as? LogModel {
+            var next = glass
+            next.go(id, in: m)
+            // a day the week no longer has is today
+            if r.day.map({ next.turn($0, in: m) }) != true { next.turn(next.place(in: m).first, in: m) }
+            glass = next
+            stage?.modelChanged()
+        }
         set(o.path.compactMap { now($0) ?? o.new[$0] }, animated: o.pressed)
         if !o.pressed, card == nil { go(to: o.at, on: path.last, animated: false) }
+        tellWhere()
     }
 
     /// What a page is called before its answer: a day by its date, any other by the row that opens it.
     private func title(for key: String) -> String {
         if let day = Self.day(key) { return day.words(today: model?.today) }
-        let screens = [open.last.flatMap { now($0)?.page?.blocks } ?? [], model?.blocks ?? []]
-        for case .rows(let block) in screens.joined() {
+        let screens = [open.last.flatMap { now($0)?.page?.blocks } ?? [], blocks]
+        for block in screens.joined() {
+            if case .exercises(let b) = block, let r = b.rows.first(where: { $0.tap == .page(key) }) { return r.title }
+            guard case .rows(let block) = block else { continue }
             for row in block.rows {
                 switch row {
                 case .plain(let r) where r.tap == .page(key): return r.title
@@ -503,13 +612,15 @@ final class ProgressStore: ObservableObject {
     }
 
     private static func isDay(_ key: String) -> Bool { key.hasPrefix("day:") }
+    /// The pages that are cards, before their answer says so.
+    private static func isCard(_ key: String) -> Bool { isDay(key) || key.hasPrefix("move:") }
     private static func day(_ key: String) -> ProgressDay? { isDay(key) ? ProgressDay(String(key.dropFirst(4))) : nil }
 
     /// The pages open are these: the last one as the card when it is one. The stack follows, unless it went first.
     private func set(_ next: [Opened], animated: Bool, tell: Bool = true) {
-        let was = path, day = card?.key
+        let was = path, day = card?.key, all = open
         for p in pages where !next.contains(where: { $0.key == p.key }) { gone[p.key] = p }
-        if let last = next.last, last.page?.card ?? Self.isDay(last.key) {
+        if let last = next.last, last.page?.card ?? Self.isCard(last.key) {
             (pages, card) = (next.dropLast(), last)
         } else {
             (pages, card) = (next, nil)
@@ -518,6 +629,10 @@ final class ProgressStore: ObservableObject {
         if tell, path != was { stage?.pathChanged(animated: animated) }
         if pages.isEmpty, let key = card?.key, key != day, let iso = Self.day(key) { kept.show(iso, in: model?.blocks ?? []) }
         if (day == nil) != (card == nil) { hooks.raised(card != nil) }
+        guard tab.at != nil, open != all else { return }
+        changed()
+        hooks.floated()
+        tellWhere()
     }
 
     /// The card goes: at its cross, by a drag, at the dimmed list, by VoiceOver's escape, or with the tab.
@@ -624,10 +739,16 @@ final class ProgressStore: ObservableObject {
     // MARK: Moving
 
     /// The tab was tapped while it was already selected: the card closes, else back to the main screen, else to its
-    /// top.
+    /// top, the Log's to today's.
     func retap() {
         opening = nil
-        if card != nil { closeCard() } else if !pages.isEmpty { set([], animated: true) } else { go(to: nil, on: nil, animated: true) }
+        if card != nil { return closeCard() }
+        if !pages.isEmpty { return set([], animated: true) }
+        if let m = model as? LogModel {
+            glass.home(in: m)
+            moved()
+        }
+        go(to: nil, on: nil, animated: true)
     }
 
     private func go(to at: String?, on page: String?, animated: Bool, near: Bool = false) {
@@ -648,6 +769,15 @@ final class ProgressStore: ObservableObject {
         // the page has let go of the picture with its tab
         dropPicture()
         stage?.endEditing()
+    }
+
+    /// The page has the tab again. The Log's next time begins on today's page of its place, at its top, with nothing over it.
+    func takenBack() {
+        guard let m = model as? LogModel else { return }
+        opening = nil
+        set([], animated: false)
+        glass.turn(glass.place(in: m).first, in: m)
+        stage?.modelChanged()
     }
 
     /// The app went to the background: as at a tab left, but the page still has the picture.
@@ -716,11 +846,22 @@ final class ProgressStore: ObservableObject {
             screen(p.page?.blocks ?? [], p.kept).merging(["kind": Self.word(p.key), "read": p.page != nil]) { a, _ in a }
         }
         return [
-            "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "main": screen(model?.blocks ?? [], kept), "pages": pages.map(page),
+            "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "main": screen(blocks, kept(on: nil)).merging(describeGlass()) { a, _ in a },
+            "pages": pages.map(page),
             "card": card.map(page) ?? NSNull(), "opening": opening.map { $0.path.map(Self.word) } ?? NSNull(), "reads": reads.count, "visiting": visiting,
             "out": out.keys.map(Self.word).sorted(), "drawing": wanted?.picture.what.rawValue ?? NSNull(),
             "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)),
         ]
+    }
+}
+
+extension ProgressStore {
+    /// Which of the Log's main screens is on the glass, for a report: a sport of the owner's by its kind, a day only as today's
+    /// or another. Nothing for any other tab.
+    func describeGlass() -> [String: Any] {
+        guard let m = model as? LogModel else { return [:] }
+        let p = glass.place(in: m)
+        return ["place": Self.word(p.id), "day": p.strip == nil ? "none" : glass.page(in: m).key == p.first ? "today" : "another"]
     }
 }
 

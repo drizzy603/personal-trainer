@@ -13,13 +13,15 @@ struct BlockTab: Sendable {
     let act: @Sendable (_ id: String, _ value: String?) -> Intent
     let open: @Sendable (_ id: String, _ args: [String: String]?) -> Intent
     let share: @Sendable (_ what: String, _ key: String) -> Intent
+    /// Where the glass is, for the tab whose main screen is several.
+    var at: (@Sendable (_ place: String, _ day: String?, _ path: [String]?) -> Intent)?
 
     static let progress = BlockTab(id: "progress", snapshot: .progressSnapshot, read: { .progressRead(what: $0, key: $1) },
                                    act: { .progressAct(id: $0, value: $1) }, open: { .progressOpen(id: $0, args: $1) },
                                    share: { .progressShare(what: $0, key: $1) })
     static let log = BlockTab(id: "log", snapshot: .logSnapshot, read: { .logRead(what: $0, key: $1, fields: nil, text: nil) },
                               act: { .logAct(id: $0, value: $1) }, open: { .logOpen(id: $0, args: $1) },
-                              share: { .logShare(what: $0, key: $1) })
+                              share: { .logShare(what: $0, key: $1) }, at: { .logAt(place: $0, day: $1, path: $2, form: nil) })
 }
 
 /// What the store and the screens read of such a tab's model.
@@ -45,7 +47,7 @@ extension ProgressModel: BlockTabModel {
     var pageRoute: Route? { route }
 }
 
-/// The Log's first screen is the page its first place opens on.
+/// The Log's first screen is the page its first place opens on; from there on the store knows which is on the glass.
 extension LogModel: BlockTabModel {
     static var tab: BlockTab { .log }
     private var page: ProgressPage { places[0].page(places[0].first) ?? places[0].pages[0] }

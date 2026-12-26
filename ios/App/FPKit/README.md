@@ -925,11 +925,28 @@ two others, with one difference: a launch begins on it, before the page has sent
   the tab out, at its `screens.off` and at the fallback, and the page gets its ground once it has run that answer. Another
   tab tapped meanwhile is the page's as ever, and back on the Log the ground is bare again. A document that goes before it
   came changes nothing.
+- *Its main screen is several*: a page for each place and each day of its week. `ProgressStore.glass` (`LogKept`) says which
+  one is on the glass and keeps a scroll, folds and ranges for each; it outlives a reload, as the pages open do. `LogMain`
+  draws it with `LogScreen`; the title behind the glass and the bar's way back follow the day.
+- *Where the glass is* (`log.at`: place, day, the pages over it) goes to the page once for each move and each document, and
+  once in any case after a `route`, which the page sends with every model until it hears so. One that did not arrive goes
+  again at the next move or model. A route's place and day come with its last page, without sliding; a day the week no
+  longer has is today.
+- *The button over the bar* is each screen's own and lies under a card; the shell's toast stands above it
+  (`NativeTabHost.over`, read by the bridge's `barHeight`; not during a visit, whose screen is the page's).
+- *Of two quick taps the second presses only what the first one did* (`restSeconds`, the page's own rule, 0.35 s): what
+  came under the finger with the first, another day's button or a new model's row, is not pressed. The days and the places
+  are free of it: quick taps along the week each count.
+- *The tab tapped again*: a card or the pages close, else today's page of the place, at its top.
+- *A workout* is the page's, so the Log goes (`dismiss`) while it is open and is presented again when it closes, and the web
+  view is clear again before that `present` is answered. It comes back on today's page of its place, at the top, nothing over
+  it (`takenBack`). A link's workout may take the tab while another one is in front.
 - *`log.read` of a `fill`* (a form filled in from words, through the Coach) takes up to 35 s: it goes beside PageLink's queue,
   which it would hold up, and waits 40 s (`Intent.waits`).
 
-Tests: `LogStoreTests` (what the store asks and shows when it is the Log's) and `ShellBridgeLogTests` (the piece, the first
-frame at every way in and out, that it falls alone, the marker, a reload). What shows on the glass in the first frame only the
+Tests: `LogStoreTests` (what the store asks and shows when it is the Log's, where the glass is and what the page hears of it)
+and `ShellBridgeLogTests` (the piece, the first frame at every way in and out, that it falls alone, the marker, a reload, a
+workout in and out, the toast over the button). What shows on the glass in the first frame only the
 app can say: the test host draws no pixels.
 
 ## The native Log: what it draws

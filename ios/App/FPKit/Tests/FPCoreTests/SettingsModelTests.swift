@@ -184,7 +184,7 @@ final class SettingsModelTests: XCTestCase {
     // MARK: The page-built fixtures
 
     /// The files `tests/golden/dump-settings.js` writes, one for each state it names; kinds.json is written by hand.
-    private static let pageStates: Set<String> = ["busy", "coach-off", "empty", "everyday", "kg-miles-lime", "schedule", "undo-and-warnings"]
+    private static let pageStates: Set<String> = ["busy", "coach-off", "empty", "everyday", "kg-miles-lime", "native-tabs", "schedule", "undo-and-warnings"]
 
     /// What each object of the model may hold, and as what: a key the page sends that is not here, or of another type, is
     /// one the decoder would leave out without a word.
