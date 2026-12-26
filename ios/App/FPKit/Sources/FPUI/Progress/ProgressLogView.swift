@@ -259,7 +259,7 @@ struct ProgressMoveView: View {
         return ProgressDay(String(format: "%04d-%02d-%02d", c.year ?? 1970, c.month ?? 1, c.day ?? 1)) ?? ProgressDay(number: 0)
     }
 
-    private static func calendar(_ zone: TimeZone) -> Calendar {
+    static func calendar(_ zone: TimeZone) -> Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = zone
         // as the month card's weeks

@@ -360,6 +360,14 @@ struct ProgressGoalField: UIViewRepresentable {
         }
     }
 
+    /// The bar over the keys: the number pad has no key that ends the typing.
+    static func done(_ f: UITextField) -> UIToolbar {
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        bar.items = [UIBarButtonItem(systemItem: .flexibleSpace),
+                     UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak f] _ in f?.resignFirstResponder() })]
+        return bar
+    }
+
     func makeUIView(context: Context) -> Field {
         let f = Field()
         f.delegate = context.coordinator
@@ -369,11 +377,7 @@ struct ProgressGoalField: UIViewRepresentable {
         f.spellCheckingType = .no
         f.returnKeyType = .done
         f.text = text
-        // the number pad has no key that ends the typing
-        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        bar.items = [UIBarButtonItem(systemItem: .flexibleSpace),
-                     UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak f] _ in f?.resignFirstResponder() })]
-        f.inputAccessoryView = bar
+        f.inputAccessoryView = Self.done(f)
         f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         if takeKeys {
             // once it stands in the window

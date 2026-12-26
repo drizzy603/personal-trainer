@@ -32,7 +32,7 @@ struct LogHead: View {
                 // on a narrow phone, or in large text, its one word that says where to
                 if page.back != nil { beside(page, "Today") }
                 VStack(alignment: .leading, spacing: 0) {
-                    SettingsLargeTitle(text: page.title)
+                    LogTitle(text: page.title)
                     today(page, page.back).padding(.horizontal, t.px(20)).padding(.bottom, t.px(16))
                 }
             }
@@ -86,6 +86,30 @@ struct LogHead: View {
             .accessibilityLabel(Text(verbatim: more.text))
             .padding(.vertical, (t.px(21) - max(44, t.px(44))) / 2)
         }
+    }
+}
+
+/// A title of more lines than one: they stand as close as the page's own headline (.94 of its size), which no line of
+/// text here allows, both faces' lines being taller than that. So it is laid out word by word.
+struct LogTitle: View {
+    let text: String
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        let paper = t.flavor == .paper, size = t.px(paper ? 44 : 37), kern = paper ? 0 : t.px(-1.6)
+        let font = FPFonts.uiFont(family: t.family(.display), weight: paper ? 400 : 800, size: size)
+        FlowLayout(spacing: ProgressWords.width(" ", font, tracking: kern), lineSpacing: size * 0.94 - font.lineHeight) {
+            ForEach(Array((paper ? text.uppercased() : text).split(separator: " ").enumerated()), id: \.offset) { _, word in
+                Text(verbatim: String(word)).font(Font(font)).tracking(kern).lineLimit(1).minimumScaleFactor(0.5)
+            }
+        }
+        .foregroundStyle(t.color(.text))
+        // one line stands where the settings' title does
+        .padding(.vertical, (t.px(46) - font.lineHeight) / 2)
+        .padding(EdgeInsets(top: t.px(18), leading: t.px(20), bottom: t.px(16), trailing: t.px(20)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: text))
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

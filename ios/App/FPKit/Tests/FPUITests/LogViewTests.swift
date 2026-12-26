@@ -189,6 +189,20 @@ final class LogViewTests: XCTestCase {
         XCTAssertNotNil(all.element("See it"))
     }
 
+    /// A number and its unit never part at a line's end, and VoiceOver reads what the page wrote.
+    func testANumberKeepsItsUnit() throws {
+        let nb = "\u{00a0}"
+        XCTAssertEqual(LogSentence.glued("Your Bench Press is ready for 5 lb more, 4 sets of 4 in 12 min"), "Your Bench Press is ready for 5\(nb)lb more, 4\(nb)sets of 4 in 12\(nb)min")
+        XCTAssertEqual(LogSentence.glued("7.5 km, 3 mi, 82.5 kg, 1 set"), "7.5\(nb)km, 3\(nb)mi, 82.5\(nb)kg, 1\(nb)set")
+        XCTAssertEqual(LogSentence.glued("5 minutes, 2 setbacks, 10 kmh, a lb"), "5 minutes, 2 setbacks, 10 kmh, a lb")
+        let r = try rig(ProgressViewTests.typed("""
+        {"kind":"ask","id":"a","text":"Ready for 5 lb more?","note":"4 sets of 4"},{"kind":"coach","id":"c","head":"Coach","text":"Run 5 km easy"},{"kind":"note","id":"n","text":"Up 5 lb"},
+        {"kind":"notice","id":"n","notices":[{"id":"a","title":"Up 10 lb","text":"In 3 sets","quiet":{"title":"Later","tap":{"act":"a"}}}]}
+        """))
+        XCTAssertFalse(r.labels.contains { $0.contains(nb) }, "\(r.labels)")
+        XCTAssertTrue(r.labels.contains("Ready for 5 lb more?"), "\(r.labels)")
+    }
+
     func testButtonsAndTiles() throws {
         let r = try rig(Self.day("work"))
         r.press("Move Push to another day")

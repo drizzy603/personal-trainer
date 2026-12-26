@@ -100,7 +100,7 @@ struct LogNote: View {
     @Environment(\.roomTheme) private var t
 
     var body: some View {
-        Text(verbatim: text).settingsText(16, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted))
+        LogSentence(text).settingsText(16, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, t.px(20))
     }
@@ -114,10 +114,10 @@ struct LogAskView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: block.text).settingsText(24, line: 30, weight: 660, em: -0.025, t).foregroundStyle(t.color(.text))
+            LogSentence(block.text).settingsText(24, line: 30, weight: 660, em: -0.025, t).foregroundStyle(t.color(.text))
                 .accessibilityAddTraits(.isHeader)
             if let note = block.note {
-                Text(verbatim: note).settingsText(17, line: 23, weight: 400, em: -0.016, t).foregroundStyle(t.color(.lite)).padding(.top, t.px(6))
+                LogSentence(note).settingsText(17, line: 23, weight: 400, em: -0.016, t).foregroundStyle(t.color(.lite)).padding(.top, t.px(6))
             }
             if block.first != nil || block.quiet != nil {
                 LogPair(first: block.first, quiet: block.quiet, press: actions.press).padding(.top, t.px(14))
@@ -151,7 +151,7 @@ struct LogCoachView: View {
                 }
             }
             if let text = block.text {
-                Text(verbatim: text).settingsText(19, line: 26, weight: 400, em: -0.016, t).foregroundStyle(t.color(.text)).padding(.top, t.px(3))
+                LogSentence(text).settingsText(19, line: 26, weight: 400, em: -0.016, t).foregroundStyle(t.color(.text)).padding(.top, t.px(3))
             } else if block.busy {
                 HStack(spacing: t.px(10)) {
                     ProgressView().controlSize(.small).tint(t.color(.muted))
@@ -221,8 +221,8 @@ struct LogNoticesView: View {
     private func notice(_ n: ProgressNotices.Notice, _ edge: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: t.px(3)) {
-                Text(verbatim: n.title).settingsText(18, line: 24, weight: 600, em: -0.018, t).foregroundStyle(t.color(.text)).accessibilityAddTraits(.isHeader)
-                if let text = n.text { Text(verbatim: text).settingsText(15, line: 21, weight: 400, em: -0.008, t).foregroundStyle(t.color(.muted)) }
+                LogSentence(n.title).settingsText(18, line: 24, weight: 600, em: -0.018, t).foregroundStyle(t.color(.text)).accessibilityAddTraits(.isHeader)
+                if let text = n.text { LogSentence(text).settingsText(15, line: 21, weight: 400, em: -0.008, t).foregroundStyle(t.color(.muted)) }
             }
             .accessibilityElement(children: .combine)
             if !n.facts.isEmpty { LogFactsView(facts: n.facts, size: 22, line: 28, weight: 660).padding(.top, t.px(12)) }
