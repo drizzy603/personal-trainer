@@ -23,6 +23,9 @@ extension ProgressPaint {
         t.flavor == .paper ? (hex("#efece4"), hex("#ffffff")) : (hex("#222226"), hex("#48484d"))
     }
 
+    /// A form's own ground: Lime's lies a step over the room's.
+    static func sheet(_ t: RoomTheme) -> Color { t.flavor == .paper ? t.color(.bg) : hex("#17171a") }
+
     /// The quiet button that floats: the bar's own glass colour, nearly solid.
     static func soft(_ t: RoomTheme) -> Color { hex(t.flavor == .paper ? "rgba(231,228,219,.93)" : "rgba(50,50,54,.93)") }
 
@@ -157,6 +160,19 @@ struct LogWords: View {
             .cssLineHeight(t.px(line), font: t.uiFont(.body, size, parts.first?.weight ?? 400))
             .multilineTextAlignment(centred ? .center : .leading)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A sentence in which a number and its unit stay on one line. VoiceOver reads it as it came.
+struct LogSentence: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View { Text(verbatim: Self.glued(text)).accessibilityLabel(Text(verbatim: text)) }
+
+    static func glued(_ s: String) -> String {
+        s.replacingOccurrences(of: #"(\d) (?=(?:lb|kg|km|mi|min|sets?)\b)"#, with: "$1\u{00a0}", options: .regularExpression)
     }
 }
 

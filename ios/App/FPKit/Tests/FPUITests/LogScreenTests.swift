@@ -169,6 +169,22 @@ final class LogScreenTests: XCTestCase {
         XCTAssertEqual(r.told(), ["press page(\"thisweek\")", "press act(\"start\", value: Optional(\"Push\"))"])
     }
 
+    /// Two lines of a title belong together: .94 of its size apart, as the page's; one line is as high as Settings' own.
+    func testATitleOnTwoLines() throws {
+        for lime in [false, true] {
+            let t = try ProgressViewTests.theme(lime)
+            func high<V: View>(_ v: V, _ width: CGFloat = 402) -> CGFloat {
+                let host = UIHostingController(rootView: v.environment(\.roomTheme, t))
+                host.safeAreaRegions = []
+                return host.sizeThatFits(in: CGSize(width: width, height: 2000)).height
+            }
+            XCTAssertEqual(high(LogTitle(text: "Push day")), high(SettingsLargeTitle(text: "Push day")), accuracy: 1)
+            let step = (lime ? 37 : 44) * 0.94, more = (high(LogTitle(text: "Let’s build your programme"), 320) - high(LogTitle(text: "Let’s"), 320)) / step
+            XCTAssertGreaterThanOrEqual(more, 0.99)
+            XCTAssertEqual(more, more.rounded(), accuracy: 0.03, "\(lime)")
+        }
+    }
+
     func testTurningADay() throws {
         let r = try rig("work"), wednesday = "Wednesday, December 23, Pull"
         let fixed = ["Workout", "Monday, December 21, Push, today", wednesday]
