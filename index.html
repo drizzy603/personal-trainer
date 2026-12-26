@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-60"/>
+<meta name="build" content="20261226-62"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -3911,7 +3911,14 @@ function lsGet(k) {
   _lsCache[k] = v;
   return v;
 }
-function lsDel(k) { _histMoved(k); if(k==='kt_sessions'||k==='kt_bw'||k==='kt_custom_ex') _logsVersion++; if(k==='kt_custom_ex') _bwLiftCache=Object.create(null); _todayActMemo=null; delete _lsCache[k]; try{ localStorage.removeItem(k); }catch(e){} }
+// What was read of a key is let go: it is written past lsSet.
+function _lsForget(k) { _histMoved(k); if(k==='kt_sessions'||k==='kt_bw'||k==='kt_custom_ex') _logsVersion++; if(k==='kt_custom_ex') _bwLiftCache=Object.create(null); _todayActMemo=null; delete _lsCache[k]; }
+function lsDel(k) { _lsForget(k); try{ localStorage.removeItem(k); }catch(e){} }
+// An Undo's way: a key's stored text as it was, to the byte (null: there was none). False: it did not go in.
+function _lsPut(k, text) {
+  try{ if(text==null) localStorage.removeItem(k); else localStorage.setItem(k, text); }catch(e){ return false; }
+  _lsForget(k); _backupDirty=true; return true;
+}
 // R4 — surface localStorage quota / serialization failures. The previous
 // silent catch meant the user would see "Session logged" even when nothing
 // was saved. We now route real save failures to a toast so the user knows
@@ -3935,6 +3942,7 @@ var _logsVersion = 0;
 // Moves with every change of the owner's data (all that a backup holds), so native Progress knows what it read is old.
 var _histVersion = 0;
 function _histMoved(k){ if(BACKUP_KEYS && (BACKUP_KEYS.indexOf(k)>=0 || RAW_STRING_KEYS.indexOf(k)>=0)) _histVersion++; }
+var _lsHush=false;      // the caller says itself that there was no room
 var _lsFailCount=0;   // saves of user data that failed (storage full); coach tools check it
 function lsSet(k,v) {
   if(_DATE_SORTED_KEYS[k] && Array.isArray(v)){
@@ -3974,7 +3982,7 @@ function lsSet(k,v) {
     }catch(_r){ if(_hadPrev) _lsCache[k]=_prev; else delete _lsCache[k]; }
     if(!_LS_SILENT_KEYS[k]){
       _lsFailCount++;
-      if(typeof showToast==='function'){ try{ showToast('Couldn\'t save — storage full. Export your data.','err'); }catch(_){} }
+      if(!_lsHush && typeof showToast==='function'){ try{ showToast('Couldn\'t save — storage full. Export your data.','err'); }catch(_){} }
     }
     return false;
   }
@@ -5393,6 +5401,7 @@ var MILESTONE_DEFS = [
 function getMilestones(){ return lsGet('kt_milestones')||null; }
 // opts.quiet — record without celebrating (boot baseline).
 // opts.delayToast — ms to hold the toast (so a PR toast finishes first).
+// opts.still — the toast waits until the one on screen has gone, and is said only if still() then.
 function checkMilestones(opts){
   opts = opts||{};
   var earned = getMilestones();
@@ -5416,7 +5425,8 @@ function checkMilestones(opts){
       haptic('heavy');   // C1·B: one heavy haptic — the celebration grammar
       showToast(msg, 'pr');
     };
-    if(opts.delayToast) setTimeout(fire, opts.delayToast); else fire();
+    if(opts.still) _afterToast(function(){ setTimeout(function(){ if(opts.still()) fire(); }, 0); });   // an Undo just pressed works on the next task
+    else if(opts.delayToast) setTimeout(fire, opts.delayToast); else fire();
   }
   return fresh;
 }
@@ -9532,6 +9542,23 @@ function _sportBad(v, only){
     ['long', 'minutes', min && v.minutes>600, 'That is over 600 minutes. Check it.']]
     .concat(Object.keys(v.data||{}).map(function(k){ return ['number', 'f:'+k, v.data[k]!==v.data[k], 'Type a number.']; }), _dayBad(v)), only);
 }
+// ── Filing a log ── one way a kind, for the web's forms, the iPhone's and the Coach's tools: what was checked goes in (in the
+// log's own units, as _lgVals answers it), the record as it was filed comes out; null: it did not fit, and lsSet has said so.
+// No form is read here: what stands in one is its caller's.
+function _fileLog(key, rec){ return lsSet(key, [rec].concat(lsGet(key)||[])) ? rec : null; }   // a new array: one that does not fit leaves the old one as it was
+function _runAdd(v){
+  var rec={id:_freshId(getRuns()), distance:v.km, time:v.time, date:v.date, week:weekForDate(v.date), note:v.note, hr:v.hr||0, type:v.type};
+  if(v.feel!=null) rec.feel=v.feel;
+  if(!_fileLog('kt_runs', rec)) return null;
+  invalidateCoachCard(); return rec;
+}
+function _bwAdd(v){ return _fileLog('kt_bw', {id:_freshId(getBodyWeights()), date:v.date, weight:v.lb}); }
+function _measureAdd(v){ return _fileLog('kt_measurements', Object.assign({date:v.date}, v.parts)); }
+function _sportAdd(v){
+  var rec=_fileLog('kt_sports', {id:_freshId(getSportLogs()), date:v.date, type:v.type, duration:v.minutes, data:v.data||{}, notes:v.notes});
+  if(rec) invalidateCoachCard();
+  return rec;
+}
 function _rlogPaceText(dist, time){
   var d=parseFloat(dist), norm=_normRunTime(time);
   if(!(d>0) || !norm) return '';
@@ -9561,22 +9588,8 @@ function saveInlineRun(){
   var hr = parseInt(runLogDraft.hr) || 0;
   var date = (runLogDraft.date||'').trim() || (document.getElementById('kt-rlog-date')||{}).value || todayISO();   // the day the form shows
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }
-  var note = (runLogDraft.note||'').trim();
-  var rec = {
-    id: Date.now(),
-    distance: dStore(dist),
-    time: time,
-    date: date,
-    week: weekForDate(date),
-    note: note,
-    hr: hr,
-    type: runLogPendingType,
-    feel: runLogDraft.feel||0
-  };
-  // A new array; on storage full the form stays open with what was typed (lsSet has said so).
-  var runs = [rec].concat(getRuns());
-  if(!lsSet('kt_runs', runs)) return;
-  invalidateCoachCard();
+  var rec = _runAdd({km:dStore(dist), time:time, date:date, note:(runLogDraft.note||'').trim(), hr:hr, type:runLogPendingType, feel:runLogDraft.feel||0});
+  if(!rec) return;   // storage full: the form stays open with what was typed
   runLogOpen = false;
   runLogConfirmed = {id: rec.id, km: rec.distance, time: rec.time};
   checkMilestones({delayToast:600});
@@ -16473,10 +16486,8 @@ function saveSportLog(){
     return;
   }
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }   // as runs: never filed ahead
-  var rec={id:Date.now(),date:date,type:logSportType,duration:dur,data:data,notes:notes};
-  var logs=[rec].concat(getSportLogs());
-  if(!lsSet('kt_sports',logs)) return;   // storage full: the form keeps what was typed
-  invalidateCoachCard();
+  var rec=_sportAdd({type:logSportType, minutes:dur, data:data, date:date, notes:notes});
+  if(!rec) return;   // storage full: the form keeps what was typed
   // The form starts over: render() keeps typed values, so a second tap filed the log again.
   _formFresh(['spDate','spDuration','spNotes','spAIDesc'].concat(getSportFields(sport.id).map(function(f){ return 'sp_'+f.id; })));
   cfDraftMoves=[];
@@ -16943,17 +16954,8 @@ function saveSportEditorial(){
     var mv = _cfMovesForSave();
     if(mv) data.movements = mv;
   }
-  var rec = {
-    id: Date.now(),
-    date: date,
-    type: logSportType,
-    duration: dur,
-    data: data,
-    notes: notes
-  };
-  var logs = [rec].concat(getSportLogs());
-  if(!lsSet('kt_sports', logs)) return;   // storage full: the draft is kept
-  invalidateCoachCard();
+  var rec = _sportAdd({type:logSportType, minutes:dur, data:data, date:date, notes:notes});
+  if(!rec) return;   // storage full: the draft is kept
   // Reset draft for next entry.
   sportLogDraft = {duration:'', notes:'', date:'', f:{}};
   cfDraftMoves = [];
@@ -17121,47 +17123,51 @@ function fillSportWithAI(){
   var descEl=document.getElementById('spAIDesc');
   var text=descEl?descEl.value.trim():'';
   if(!text){showToast('Describe your session first','err');return;}
-  var key=getApiKey();
-  if(!key){showToast('Add your API key in Settings first','err');return;}
+  if(!getApiKey()){showToast('Add your API key in Settings first','err');return;}
   var btn=document.getElementById('spAIBtn');
   if(btn){btn.disabled=true;btn.textContent='Analysing…';}
   var sport=SPORTS.find(function(s){return s.id===logSportType;})||SPORTS[0], _on=logSportType;
-  var fieldDesc='duration (minutes, integer)\n';
-  getSportFields(sport.id).forEach(function(f){
-    if(f.type==='select') fieldDesc+=f.id+' (one of: '+f.opts.join(', ')+')\n';
-    else fieldDesc+=f.id+(f.unit?' ('+_spUnit(f.unit)+', number)':' (string or number as appropriate)')+'\n';
-  });
-  fieldDesc+='notes (any extra context worth recording)\n';
-  fieldDesc+='date (YYYY-MM-DD, only if a specific date is mentioned)\n';
-  var prompt='Parse this '+sport.id+' session and return ONLY raw JSON — no markdown, no explanation.\n'+
-    'Include only fields you can confidently extract. Use numbers (not strings) for numeric values.\n\n'+
-    'Possible fields:\n'+fieldDesc+'\n'+
-    'Session description: "'+text+'"';
-  fetch(_coachApiURL(),{
-    method:'POST',
-    headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},
-    body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:256,messages:[{role:'user',content:prompt}]})
-  }).then(function(r){
-    if(r.ok) return r.json();
-    _refreshSportAIBtn(); showToast(_aiFillRefusal(r.status),'err'); return null;
-  }).then(function(data){
-    if(!data) return;
-    var txt=data&&data.content&&data.content[0]?data.content[0].text:'';
-    txt=txt.replace(/```json?\s*/gi,'').replace(/```\s*/g,'').trim();
-    var parsed;
-    try{parsed=JSON.parse(txt);}catch(e){showToast('Could not parse AI response — fill manually','err');_refreshSportAIBtn();return;}
-    parsed=parsed||{};
-    if(!document.getElementById('spDuration') || logSportType!==_on){ _refreshSportAIBtn(); showToast('The form was closed before the AI answered.','err'); return; }
+  _sportAsk(sport.id, text).then(function(a){
+    _refreshSportAIBtn();
+    if(a.why){ showToast(a.why==='read' ? 'Could not parse AI response — fill manually' : a.why==='net' ? 'Request failed — check your connection' : _aiFillRefusal(a.why),'err'); return; }
+    var parsed=a.said;
+    if(!document.getElementById('spDuration') || logSportType!==_on){ showToast('The form was closed before the AI answered.','err'); return; }
     var set=0, put=function(id,v){   // what the field will not take (a word in a number) leaves it as it was
       var el=document.getElementById(id); if(!el||v==null||v==='') return;
       var was=el.value; el.value=v; if(el.value==='') el.value=was; else set++;
     };
     put('spDuration',parsed.duration); put('spDate',parsed.date); put('spNotes',parsed.notes);
     getSportFields(sport.id).forEach(function(f){ put('sp_'+f.id,parsed[f.id]); });
-    _refreshSportAIBtn();
     if(!set){ showToast('Nothing found to fill in. Add a duration or a detail.','err'); return; }
     showToast('Fields filled — review and log');
-  }).catch(function(){_refreshSportAIBtn();showToast('Request failed — check your connection','err');});
+  });
+}
+// An activity in the owner's own words, read by the AI: {said: what it found, by field} or {why: the HTTP status, 'net'
+// (no answer) or 'read' (one that is no list of fields)}.
+function _sportAsk(type, text){
+  var fieldDesc='duration (minutes, integer)\n';
+  getSportFields(type).forEach(function(f){
+    if(f.type==='select') fieldDesc+=f.id+' (one of: '+f.opts.join(', ')+')\n';
+    else fieldDesc+=f.id+(f.unit?' ('+_spUnit(f.unit)+', number)':' (string or number as appropriate)')+'\n';
+  });
+  fieldDesc+='notes (any extra context worth recording)\n';
+  fieldDesc+='date (YYYY-MM-DD, only if a specific date is mentioned)\n';
+  var prompt='Parse this '+type+' session and return ONLY raw JSON — no markdown, no explanation.\n'+
+    'Include only fields you can confidently extract. Use numbers (not strings) for numeric values.\n\n'+
+    'Possible fields:\n'+fieldDesc+'\n'+
+    'Session description: "'+text+'"';
+  return fetch(_coachApiURL(),{
+    method:'POST',
+    headers:{'x-api-key':getApiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},
+    body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:256,messages:[{role:'user',content:prompt}]})
+  }).then(function(r){
+    if(!r.ok) return {why:r.status};
+    return r.json().then(function(data){
+      var txt=data&&data.content&&data.content[0]?data.content[0].text:'';
+      txt=txt.replace(/```json?\s*/gi,'').replace(/```\s*/g,'').trim();
+      try{ return {said:JSON.parse(txt)||{}}; }catch(e){ return {why:'read'}; }
+    });
+  }).catch(function(){ return {why:'net'}; });
 }
 function _refreshSportAIBtn(){
   var btn=document.getElementById('spAIBtn');
@@ -17188,13 +17194,10 @@ function saveBodyWeight(){
   var d=(document.getElementById('bwDate')||{}).value||todayISO();
   if(!v){showToast('Enter a weight','err');return;}
   if(d>todayISO()){showToast('Pick today or an earlier date','err');return;}   // a weigh-in ahead read as the current body weight
-  v=wStore(v);   // typed in the display unit, stored in lb
-  var rec={id:Date.now(),date:d,weight:v};
-  var bws=getBodyWeights().concat([rec]);
-  bws.sort(function(a,b){return b.date<a.date?-1:b.date>a.date?1:0;});
-  // A new array; on storage full nothing reads as logged and the field keeps what was typed
+  var rec=_bwAdd({lb:wStore(v), date:d});   // typed in the display unit, stored in lb
+  // On storage full nothing reads as logged and the field keeps what was typed
   // (lsSet has said so; "✓ logged · UNDO" used to show over a save that never happened).
-  if(!lsSet('kt_bw',bws)) return;
+  if(!rec) return;
   bwLogConfirmed={id:rec.id};
   _formFresh(['bwVal','bwDate']);   // render() keeps typed values: a second tap filed the weigh-in again
   render();
@@ -17232,14 +17235,14 @@ function saveMeasurement(){
   var d=(document.getElementById('msDate')||{}).value||todayISO();
   if(d>todayISO()){showToast('Pick today or an earlier date','err');return;}   // as weigh-ins
   var fields=[['msWaist','waist'],['msChest','chest'],['msArms','arms'],['msHips','hips'],['msThighs','thighs']];
-  var entry={date:d};var hasAny=false;
+  var parts={};var hasAny=false;
   fields.forEach(function(f){
     var el=document.getElementById(f[0]);var v=el?parseFloat(el.value):0;
-    if(v>0){entry[f[1]]=v;hasAny=true;}
+    if(v>0){parts[f[1]]=v;hasAny=true;}
   });
   if(!hasAny){showToast('Enter at least one measurement','err');return;}
   // Storage full: lsSet's error stands ("Measurements saved" used to replace it) and the fields keep what was typed.
-  if(!lsSet('kt_measurements',[entry].concat(getMeasurements()))) return;
+  if(!_measureAdd({parts:parts, date:d})) return;
   _formFresh(['msDate'].concat(fields.map(function(f){ return f[0]; })));   // as a weigh-in's
   showToast('Measurements saved');render();
 }
@@ -19877,9 +19880,10 @@ function showUndoToast(msg, onUndo){
 }
 // A toast that can wait: never in place of one on screen (the first set's Undo went with it, and a refusal
 // was gone before it was read), it comes after.
-function _toastAfter(msg, style){
-  if(_toastTimer || Object.keys(_fp.undos||{}).length){ setTimeout(function(){ _toastAfter(msg, style); }, 500); return; }
-  showToast(msg, style);
+function _toastAfter(msg, style){ _afterToast(function(){ showToast(msg, style); }); }
+function _afterToast(f){
+  if(_toastTimer || Object.keys(_fp.undos||{}).length){ setTimeout(function(){ _afterToast(f); }, 500); return; }
+  f();
 }
 function _toastUndo(){
   var fn=_toastUndoFn; _toastUndoFn=null;
@@ -21244,11 +21248,8 @@ function _executeCoachToolRaw(name,input){
       var bwDate=String(input.date||'').trim();
       if(!/^\d{4}-\d{2}-\d{2}$/.test(bwDate)) bwDate=todayISO();
       if(bwDate>todayISO()) return {ok:false,error:'date '+bwDate+' is in the future; log body weight on or before today ('+todayISO()+'). Nothing was saved.'};
-      var bws=getBodyWeights();
       bwVal=wStore(bwVal);
-      bws.push({id:_freshId(bws),date:bwDate,weight:bwVal});
-      bws.sort(function(a,b){return b.date<a.date?-1:b.date>a.date?1:0;});
-      lsSet('kt_bw',bws);
+      _bwAdd({lb:bwVal, date:bwDate});
       render();
       return {ok:true,message:'logged '+fmtBW(bwVal)+' on '+bwDate};
     }
@@ -21268,10 +21269,7 @@ function _executeCoachToolRaw(name,input){
       var rnote=String(input.note||'').trim();
       var _rtw=(input.separate===true||input.separate==='true')?null:_coachRunTwin(rdate, rkm, rtime);
       if(_rtw) return {ok:false,duplicate:_rtw.id,error:'Already saved: [id:'+_rtw.id+'] '+_rtw.date+' · '+fmtD(parseFloat(_rtw.distance||_rtw.dist)||0)+' · '+_rtw.time+'. Nothing was saved. Tell the user it is already logged; only if they say it was a second, separate run that day, call log_run again with separate:true.'};
-      var rruns=[{id:_freshId(getRuns()),distance:Math.round(rkm*100)/100,time:rtime,
-        date:rdate,week:weekForDate(rdate),note:rnote,hr:rhr,type:rtype}].concat(getRuns());
-      if(!lsSet('kt_runs',rruns)) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-      invalidateCoachCard();
+      if(!_runAdd({km:Math.round(rkm*100)/100, time:rtime, date:rdate, note:rnote, hr:rhr, type:rtype})) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
       render();
       return {ok:true,message:'Run logged: '+fmtD(rkm)+' in '+rtime+' on '+rdate};
     }
@@ -21384,9 +21382,7 @@ function _executeCoachToolRaw(name,input){
       var snotes=String(input.notes||'').trim();
       var _stw=(input.separate===true||input.separate==='true')?null:_coachSportTwin(sdate, stype, sdur);
       if(_stw) return {ok:false,duplicate:_stw.id,error:'Already saved: [id:'+_stw.id+'] '+_stw.date+' · '+_stw.type+(_stw.duration?' · '+_stw.duration+'min':'')+'. Nothing was saved. Tell the user it is already logged; only if they say it was a second, separate session that day, call log_sport again with separate:true.'};
-      var slogs=[{id:_freshId(getSportLogs()),date:sdate,type:stype,duration:sdur,data:{},notes:snotes}].concat(getSportLogs());
-      if(!lsSet('kt_sports',slogs)) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-      invalidateCoachCard();
+      if(!_sportAdd({type:stype, minutes:sdur, date:sdate, notes:snotes})) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
       render();
       return {ok:true,message:stype+' logged: '+sdur+' min on '+sdate};
     }
@@ -25553,9 +25549,11 @@ function _lgLive(key, fields){
   return d ? Math.abs(d)+' '+_uW()+(d<0 ? ' less' : ' more')+' than '+_lgSince(was.date) : 'The same as '+_lgSince(was.date);
 }
 // What the iPhone asks for by its key as it stands now; a page that is gone is stale, and Swift closes it.
-function _lgRead(what, key){
-  if(!/^(page|form|check|fill)$/.test(what) || !_fpStr(key)) return _prgNo('bad-args');
+function _lgRead(what, key, fields, text){
+  if(!/^(page|form|check|fill)$/.test(what) || !_fpStr(key) || (fields!=null ? !_lgWords(fields) : what==='check') || (what==='fill' && !_fpStr(text))) return _prgNo('bad-args');
   if(!_fp.shown.log) return _prgNo('off');
+  if(what==='check') return _lgKindOf(key) ? {ok:true, live:_lgLive(key, fields)} : _prgNo('stale');
+  if(what==='fill') return _lgFill(key, fields, text);
   var p=null, o={ok:true};
   try{ p=what==='page' ? _lgPage(key) : what==='form' ? _lgForm(key) : null; }catch(e){ _setFailed(what+' '+key.split(':')[0], e, 'log'); return _prgNo('failed'); }
   if(!p) return _prgNo('stale');
@@ -25645,10 +25643,73 @@ function _lgAct(id, value){
   _prgRun(id, function(){ d.run(); if(id!=='discard') _tapRest(); }, 'log');
   return {ok:true};
 }
+function _lgWords(v){ return !!v && typeof v==='object' && !Array.isArray(v); }   // a form's words, by field
+// What each form files: its store, the one way in, what is said of it.
+var _LG_SAVES={
+  run:{key:'kt_runs', add:_runAdd, said:function(r){ return 'Run saved, '+fmtD(r.distance)+' in '+r.time; }},
+  weight:{key:'kt_bw', add:_bwAdd, said:function(r){ return 'Weight saved, '+fmtBW(r.weight); }},
+  measures:{key:'kt_measurements', add:_measureAdd, said:function(){ return 'Measurements saved'; }},
+  activity:{key:'kt_sports', add:_sportAdd, said:function(r){ return (r.type==='Other' ? 'Activity' : r.type)+' saved, '+_prgMany(r.duration, 'minute'); }}
+};
+var _lgNonces=[];   // of the last twenty saves that went in: the same press again files nothing
+// A form's words filed at once, so that the answer is true; the toast, its Undo and the rest on the next task.
 function _lgSave(key, fields, nonce){
-  if(!_fpStr(key) || !_fpStr(nonce) || !fields || typeof fields!=='object' || Array.isArray(fields)) return _prgNo('bad-args');
+  if(!_fpStr(key) || !_lgKindOf(key) || !_fpStr(nonce) || !nonce || !_lgWords(fields)) return _prgNo('bad-args');
   if(!_fp.shown.log) return _prgNo('off');
-  return _prgNo('stale');
+  if(_lgNonces.indexOf(nonce)>=0) return {ok:true};
+  var bad=_lgBad(key, fields), S=_LG_SAVES[_lgKindOf(key).kind], was=_setGet(S.key), now, rec;
+  if(bad) return {ok:false, error:'invalid', field:bad.field, text:bad.text};
+  _lsHush=true;
+  try{ rec=S.add(_lgVals(key, fields)); }finally{ _lsHush=false; }
+  if(!rec) return {ok:false, error:'failed', text:'There is no room left to save this. Export your data in Settings, then try again.'};
+  now=_setGet(S.key); _lgNonces=_lgNonces.concat(nonce).slice(-20);
+  _prgRun('save', function(){ _lgSaved(S, rec, was, now); }, 'log');
+  return {ok:true};
+}
+// Undo puts the store back to the byte, with the milestones the log had passed; where something else was filed since, this
+// log alone goes.
+function _lgSaved(S, rec, was, now){
+  var miles=_setGet('kt_milestones'), after, gone=false;
+  showUndoToast(S.said(rec), function(){
+    var list, i;
+    if(_setGet(S.key)===now){ if(!_lsPut(S.key, was)) return; }
+    else {
+      list=lsGet(S.key)||[]; i=list.findIndex(function(x){ return x && (rec.id ? x.id===rec.id : JSON.stringify(x)===JSON.stringify(rec)); });
+      if(i<0 || !lsSet(S.key, list.filter(function(x, j){ return j!==i; }))) return;
+    }
+    gone=true; if(_setGet('kt_milestones')===after) _lsPut('kt_milestones', miles);
+    invalidateCoachCard(); render();
+  });
+  checkMilestones({still:function(){ return !gone; }});
+  after=_setGet('kt_milestones'); render();
+}
+// The Coach's reading of an activity described in words: {fields} for those it found and the form can hold. Nothing is
+// saved. The same words asked again while the answer is on its way are the same request.
+var _lgFilling=null;
+function _lgFill(key, fields, text){
+  var k=_lgKindOf(key), type=k && k.kind==='activity' ? _lgTyped(fields && fields.type)||k.type||_lgKinds()[0] : '', over=false, id, p, no=function(t){ return {ok:false, error:'failed', text:t}; };
+  if(!SPORTS.some(function(s){ return s.id===type; }) || !getApiKey()) return _prgNo('stale');
+  text=text.trim(); if(!text) return no('Say in a few words what you did.');
+  id=type+' '+text; if(_lgFilling && _lgFilling.id===id) return _lgFilling.p;
+  p=Promise.race([_sportAsk(type, text), _fpSeenFor(35000, function(){ return !over; }).then(function(){ return {why:'late'}; })]).then(function(a){
+    over=true; if(_lgFilling && _lgFilling.id===id) _lgFilling=null;
+    if(a.why) return no(_aiFillRefusal(a.why));
+    var o=_lgFound(type, a.said);
+    return Object.keys(o).length ? {ok:true, fields:o} : no('Nothing found to fill in. Add a duration or a detail.');
+  });
+  _lgFilling={id:id, p:p}; return p;
+}
+// What the AI found as the form's fields take it: a figure that reads, one of a choice's own words, a day gone by.
+function _lgFound(type, said){
+  var o={}, n=_lgFigure(said.duration), day=_lgTyped(said.date), note=_lgTyped(said.notes);
+  if(n>0 && !_sportBad({minutes:Math.round(n)})) o.minutes=String(Math.round(n));
+  if(day && !_sportBad({date:day})) o.date=day;
+  if(note) o.notes=note;
+  getSportFields(type).forEach(function(f){
+    var w=f && _lgTyped(said[f.id]); if(!w) return;
+    if(f.type==='select' ? (f.opts||[]).some(function(x){ return String(x==null ? '' : x).trim()===w; }) : f.type!=='number' || _lgFigure(w)>=0) o['f:'+f.id]=w;
+  });
+  return o;
 }
 function _lgOpen(id, args){
   if(!_fpStr(id) || (args!=null && (typeof args!=='object' || Array.isArray(args)))) return _prgNo('bad-args');
