@@ -231,7 +231,8 @@
          "unit": "lb",
          "sets": "4 sets of 4",
          "state": "done",
-         "sub": "Up 10 lb on last time",
+         "up": "Up 10 lb on last time",
+         "gain": true,
          "mark": "Record",
          "lines": [
           "195 lb × 4, effort 8",
@@ -253,7 +254,8 @@
          "unit": "lb",
          "sets": "3 sets of 6",
          "state": "done",
-         "sub": "1 more rep than last time",
+         "up": "1 more rep than last time",
+         "gain": true,
          "lines": [
           "115 lb × 6",
           "115 lb × 6",
@@ -273,7 +275,8 @@
          "unit": "lb",
          "sets": "3 sets: 10, 10, 9",
          "state": "done",
-         "sub": "Up 5 lb on last time",
+         "up": "Up 5 lb on last time",
+         "gain": true,
          "mark": "Record",
          "lines": [
           "60 lb × 10",
@@ -632,7 +635,7 @@
          "chat": true
         }
        },
-       "text": "Back Squat is the main lift. Target 265 lb at RPE 7 — stop one rep shy if speed drops.",
+       "text": "Back Squat is the main lift, at 265 lb, effort 7. Stop one rep early if you slow down.",
        "hide": {
         "act": "coach.hide"
        }
@@ -844,7 +847,7 @@
        "num": "5",
        "unit": "km easy run",
        "words": [
-        "Tuesday",
+        "Tuesday, December 22",
         "Goal pace 5:30 per km, heart rate under 150"
        ]
       },

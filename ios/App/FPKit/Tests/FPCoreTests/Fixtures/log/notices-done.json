@@ -273,7 +273,7 @@
          "chat": true
         }
        },
-       "text": "Push is done for today. Eat well and get some sleep — recovery is part of the work.",
+       "text": "Push is done for today. Eat well and get some sleep.",
        "hide": {
         "act": "coach.hide"
        }

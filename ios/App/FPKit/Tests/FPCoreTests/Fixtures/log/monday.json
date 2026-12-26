@@ -290,7 +290,7 @@
          "chat": true
         }
        },
-       "text": "Bench Press is up to 195 lb today. If warm-ups feel heavy, drop the working set to 185 × 5. Don't grind it.",
+       "text": "Bench Press is up to 195 lb today. If the warm-up feels heavy, go back to 185 lb × 5.",
        "hide": {
         "act": "coach.hide"
        }

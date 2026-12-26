@@ -3,8 +3,8 @@
 // - _lgModel(rev) in the states of tests/lib/log-states.js: its places, the week's strip and every page with its blocks,
 //   typed out here by hand from the plan and the logs of each state and never reckoned with the page's own helpers.
 const { boot, assert, run } = require('../lib/harness');
-const { states } = require('../lib/log-states');
-const { at } = require('../lib/progress-states');
+const { states, plan, BEFORE } = require('../lib/log-states');
+const PS = require('../lib/progress-states'), { at, play } = PS;
 const { parity } = require('../lib/log-parity');
 
 let _chain = Promise.resolve();
@@ -37,7 +37,7 @@ const goes = (t) => (t ? ' > ' + Object.keys(t).map((k) => k + ':' + (typeof t[k
 const parts = (a) => a.map((x) => (x === undefined || x === null || x === '' || x === false ? '-' : x)).join(' | ').replace(/( \| -)+$/, '');
 const button = (b) => b.title + (b.note || '') + (b.quiet ? ' (quiet)' : '') + goes(b.tap);
 const line = {
-  exercises: (b) => [].concat(...b.rows.map((r) => [parts([r.title, r.tag, r.word || r.num + ' ' + r.unit, r.sets, (r.state ? r.state + ': ' : '') + (r.sub || ''), r.up && (r.gain ? '+' : '') + r.up, r.mark, r.joined && 'joined', r.note]) + goes(r.tap)]
+  exercises: (b) => [].concat(...b.rows.map((r) => [parts([r.title, r.tag, r.word || r.num + ' ' + r.unit, r.sets, [r.state, r.sub].filter(Boolean).join(': '), r.up && (r.gain ? '+' : '') + r.up, r.mark, r.joined && 'joined', r.note]) + goes(r.tap)]
     .concat(r.lines ? ['  ' + r.lines.join(' / ')] : [], r.more ? ['  ' + button(r.more)] : []))),
   rows: (b) => (b.head ? [b.head + (b.large ? ' (large)' : '')] : []).concat(b.rows.map((r) => parts([r.id, r.title, r.tag, r.value, r.sub, r.under, r.tick && 'tick']) + goes(r.tap) + (r.button ? ' [' + button(r.button) + ']' : '') + (r.remove ? ' remove' + goes(r.remove) : '') + (r.icon ? ' ' + r.icon : '')), b.foot ? ['foot: ' + b.foot] : [], b.bare ? [] : ['a card']),
   big: (b) => [parts([b.num, b.unit, b.tick && 'tick'].concat(b.words || []))],
@@ -84,13 +84,13 @@ const FIRST = 'After your first workout this page shows what you did.';
 const coach = (text) => ['[coach]', text, 'hide > act:coach.hide', 'Ask the Coach > tab:coach chat:true'];
 const notice = (n, more, ...rest) => ['[notice]', n].concat(rest, more ? [more + ' more for you > page:notices'] : []);
 const figures = (days, ...rest) => ['[figures]', [days + ' this week > tab:progress'].concat(rest).join(' | ')];
-const REST = 'Eat well and get some sleep \u2014 recovery is part of the work.';
+const REST = 'Eat well and get some sleep.';
 const WRAP = notice('weekwrap | Week 8 in numbers', 1, '  3 of 3 workouts | 22,625 lb lifted', '  Share / Done');   // 7,410, 5,120, 3,780 and 6,315
 const REVIEW = notice('review | Look back at week 8 | What you did, what you earned, what stands still.', 0, '  See it / Not now');
 const PAGES = {
   monday: {
     strip: strips([['Push', 'today', 'Push, today'], ['Run', '', 'Run'], ['Pull', '', 'Pull'], ['Rest', 'rest', 'rest day'], ['Legs', '', 'Legs'], ['Bike', '', 'Cycling'], ['Rest', 'rest', 'rest day']]),
-    '2026-12-14': [head('Push day', 'Monday, December 14')].concat(PUSH, '[sets]', '16 sets, about 45 minutes', ELSE, coach('Bench Press is up to 195 lb today. If warm-ups feel heavy, drop the working set to 185 \u00d7 5. Don\'t grind it.'), WRAP, figures('0 of 5 days'), more('Push', '2026-12-14', CHANGE), 'float: Start Push > act:start value:Push'),
+    '2026-12-14': [head('Push day', 'Monday, December 14')].concat(PUSH, '[sets]', '16 sets, about 45 minutes', ELSE, coach('Bench Press is up to 195 lb today. If the warm-up feels heavy, go back to 185 lb \u00d7 5.'), WRAP, figures('0 of 5 days'), more('Push', '2026-12-14', CHANGE), 'float: Start Push > act:start value:Push'),
     '2026-12-15': [head('Run day', 'Tuesday, December 15', true)].concat(RUN, more('Run', '2026-12-15'), 'float: Log this run today > form:run'),
     '2026-12-16': [head('Pull day', 'Wednesday, December 16', true)].concat(PULL, more('Pull', '2026-12-16'), 'float: Start Pull today > act:start value:Pull'),
     '2026-12-17': [head('Rest day', 'Thursday, December 17', true), '[open]', 'Nothing planned.'].concat(here('2026-12-17', OPEN)),
@@ -102,9 +102,9 @@ const PAGES = {
     strip: strips([['Push', 'done', 'Push, done'], ['Run', 'done', 'Run, done'], ['Pull', '', 'Pull'], ['PB', 'done', 'Pickleball, done'], ['Legs', 'done today', 'Legs, done, today'], ['Bike', '', 'Cycling'], ['Rest', 'rest', 'rest day']]),
     // 195 x 16, 115 x 18, 60 x 29, 35 x 36 and 55 x 12; two lifts heavier than ever
     '2026-12-14': [head('Push day', 'Monday, December 14', true), '[facts]', '14 sets | 8,850 lb lifted | 48 minutes | 2 records', '[list]',
-      'Bench Press | Main lift | 195 lb | 4 sets of 4 | done: Up 10 lb on last time | - | Record', '  195 lb \u00d7 4, effort 8 / 195 lb \u00d7 4, effort 8 / 195 lb \u00d7 4, effort 9 / 195 lb \u00d7 4, effort 9', '  All of Bench Press' + lift('Bench Press'),
-      'Overhead Press | - | 115 lb | 3 sets of 6 | done: 1 more rep than last time', '  115 lb \u00d7 6 / 115 lb \u00d7 6 / 115 lb \u00d7 6', '  All of Overhead Press' + lift('Overhead Press'),
-      'Incline Dumbbell Press | - | 60 lb | 3 sets: 10, 10, 9 | done: Up 5 lb on last time | - | Record', '  60 lb \u00d7 10 / 60 lb \u00d7 10 / 60 lb \u00d7 9', '  All of Incline Dumbbell Press' + lift('Incline Dumbbell Press'),
+      'Bench Press | Main lift | 195 lb | 4 sets of 4 | done | +Up 10 lb on last time | Record', '  195 lb \u00d7 4, effort 8 / 195 lb \u00d7 4, effort 8 / 195 lb \u00d7 4, effort 9 / 195 lb \u00d7 4, effort 9', '  All of Bench Press' + lift('Bench Press'),
+      'Overhead Press | - | 115 lb | 3 sets of 6 | done | +1 more rep than last time', '  115 lb \u00d7 6 / 115 lb \u00d7 6 / 115 lb \u00d7 6', '  All of Overhead Press' + lift('Overhead Press'),
+      'Incline Dumbbell Press | - | 60 lb | 3 sets: 10, 10, 9 | done | +Up 5 lb on last time | Record', '  60 lb \u00d7 10 / 60 lb \u00d7 10 / 60 lb \u00d7 9', '  All of Incline Dumbbell Press' + lift('Incline Dumbbell Press'),
       'Cable Fly | - | 35 lb | 3 sets of 12 | done: Same as last time | - | - | - | Left shoulder clicks.', '  35 lb \u00d7 12 / 35 lb \u00d7 12 / 35 lb \u00d7 12', '  All of Cable Fly' + lift('Cable Fly'),
       'Triceps Pushdown | - | 55 lb | 1 set of 12 | done: First time', '  55 lb \u00d7 12', '  All of Triceps Pushdown' + lift('Triceps Pushdown'),
       '[log]', 'log | Share or edit > page:day:2026-12-14', '[more]', 'Do it again today > act:start value:Push'],
@@ -129,7 +129,7 @@ const PAGES = {
     '2026-12-16': [head('Pull day', 'Wednesday, December 16', true), '[out]', 'Left out this week.'].concat(PULL, 'float: Start Pull today > act:start value:Pull'),
     '2026-12-17': [head('Rest day', 'Thursday, December 17'), '[open]', 'Nothing planned.', '[next]', 'Tomorrow (large)', 'tomorrow | Legs day | - | - | Friday > day:2026-12-18',
       '[any]', 'Any other workout (large)', anyRow('Push', ANY.Push, true), anyRow('Pull', ANY.Pull), anyRow('Legs', ANY.Legs)].concat(
-      coach('No lifts, no runs. Walk, stretch, eat well \u2014 recovery is part of the work.'), REVIEW, figures('2 of 5 days'), '[more]', CHANGE, QUIET),
+      coach('No lifts and no runs today. Walk, stretch and eat well.'), REVIEW, figures('2 of 5 days'), '[more]', CHANGE, QUIET),
   },
   'under-way': {
     '2026-12-14': [head('Push day', 'Monday, December 14'), '[since]', 'Started 18 minutes ago [Discard > act:discard]', '[list]', 'Bench Press | Main lift | 195 lb | 4 sets of 4 | done: All 4 sets done' + lift('Bench Press'),
@@ -172,8 +172,8 @@ const PAGES = {
     strip: strips([['C+B', 'today', 'Chest + Back, today'], ['Run', '', 'Run'], ['Arms', '', 'Arms'], ['zerche', '', 'zercher yoga'], ['Legs B', '', 'Legs B'], ['Heavy', '', 'Heavy <Singles>'], ['Run', '', 'Run']]),
     // 220.5, 187.4, 25, 60 and 70 lb
     '2026-12-14': [head('Chest + Back', 'Monday, December 14'), '[list]', 'Bench Press | - | 100 kg | 3 sets: 1, 5, 5 at 100 to 85 kg | First time', 'Pull Up | - | +11.5 kg | 3 sets to the limit | First time', '[sets]', '6 sets, about 15 minutes', '[first]', FIRST]
-      .concat(ELSE, coach('Bench Press is the main lift. Target 100 kg at RPE 7 \u2014 stop one rep shy if speed drops.'), figures('0 of 5 days'), more('Chest + Back', '2026-12-14', CHANGE), 'float: Start Chest + Back > act:start value:Push'),
-    '2026-12-15': [head('Run day', 'Tuesday, December 15', true), '[run]', 'Tempo run, as far as you like.'].concat(more('Run', '2026-12-15'), 'float: Log this run today > form:run'),
+      .concat(ELSE, coach('Bench Press is the main lift, at 100 kg, effort 7. Stop one rep early if you slow down.'), figures('0 of 5 days'), more('Chest + Back', '2026-12-14', CHANGE), 'float: Start Chest + Back > act:start value:Push'),
+    '2026-12-15': [head('Run day', 'Tuesday, December 15', true), '[run]', 'Tempo run.'].concat(more('Run', '2026-12-15'), 'float: Log this run today > form:run'),
     '2026-12-16': [head('Arms day', 'Wednesday, December 16', true), '[empty]', 'No exercises in Arms yet. | Build it from the library, at loads you have used.', 'float: Build Arms day > open:build:Arms'],
     '2026-12-17': [head('\u201czercher yoga\u201d', 'Thursday, December 17', true), '[unread]', 'This version cannot read what this day is set to. | It is kept exactly as it is written.', 'first: Choose the day > open:schedule:thu'],
     '2026-12-18': [head('Legs B day', 'Friday, December 18', true), '[list]', 'Leg Curl | - | 27 kg | 3 sets of 12 each | First time', '[sets]', '3 sets, about 10 minutes'].concat(more('Legs B', '2026-12-18'), 'float: Start Legs B today > act:start value:Legs2'),
@@ -252,6 +252,7 @@ serial('a notice\u2019s words for one of a thing, for none, in kilograms and mil
     [health(), 'Apple Health has a run from today | 5 km, 25:00, 5:00 per km / Log it / Not now', 'Apple Health has a run from today | 3.11 mi, 25:00, 8:03 per mi / Log it / Not now'],
     [health({ type: 'ride', startDate: '2026-12-13T09:00:00', distanceKm: 30, durationSec: 3600 }), 'Apple Health has a ride from yesterday | 30 km, 1:00:00, 30 km/h / Log it / Not now', 'Apple Health has a ride from yesterday | 18.64 mi, 1:00:00, 18.6 mph / Log it / Not now'],
     [health({ type: 'Tennis', startDate: '2026-12-05T09:00:00', distanceKm: 0, avgHr: 131.4 }), 'Apple Health has Tennis from December 5 | 25:00, heart rate 131 / Log it / Not now'],
+    [health({ type: 'Tennis', startDate: '2026-12-05T09:00:00', distanceKm: 0, durationSec: 0, avgHr: 131.4 }), 'Apple Health has Tennis from December 5 | Heart rate 131 / Log it / Not now'],
   ];
   for (const kg of [false, true]) await using('monday', async (app, page) => {
     const got = await page.evaluate((all) => all.map((n) => { const o = _lgNotice(n); return o.title + (o.text ? ' | ' + o.text : '') + (o.facts ? ': ' + o.facts.map((f) => f.join(' ')).join(', ') : '') + [o.first, o.quiet].filter(Boolean).map((b) => ' / ' + b.title).join(''); }), TYPED.map((t) => t[0]));
@@ -301,16 +302,16 @@ const PLACES = {
       '[last]', 'Last run', 'last | Tuesday, December 15 | - | 5 km | 5:28 per km | 27:20' + runPage('2026-12-15')].concat(GOAL, CONNECT, LOGRUN),
     body: ['Body | ' + day('Friday, December 18'), '[num]', '180 | lb | - | Sunday, December 13', '[goal]', 'goal | Goal weight | - | 180 lb | Reached > page:goals', 'all | All weigh-ins | - | 1 > page:weighins'].concat(MEASURE, WEIGH) },
   'run-day': { run: ['Run | ' + day('Tuesday, December 15'), '[run]', '5 | km easy run | - | Today | Heart rate under 150', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | 5 km | Easy run', '[goal]', 'goal | Goal pace | - | Not set > page:goals', CONNECT, 'float: Log this run > form:run'] },
-  'run-eve': { run: ['Run | ' + day('Monday, December 14'), '[run]', '4 x 800 m, as far as you like. | Tomorrow, goal pace 5:30 per km, heart rate under 160', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | - | 4 x 800 m | goal 5:30 per km'].concat(GOAL, CONNECT, LOGRUN) },
+  'run-eve': { run: ['Run | ' + day('Monday, December 14'), '[run]', '4 x 800 m. | Tomorrow, goal pace 5:30 per km, heart rate under 160', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | - | 4 x 800 m | goal 5:30 per km'].concat(GOAL, CONNECT, LOGRUN) },
   friday: { run: ['Run | ' + day('Friday, December 18'), '[run]', '3 | km easy run | tick | Today', '[facts]', '18:00 time | 6:00 per km', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | 5 km | Easy run | 27:20 | tick' + runPage('2026-12-15'),
       'week:2026-12-18 | Friday | - | 3 km | Easy run | 18:00 | tick' + runPage('2026-12-18'), '[last]', 'Last run', 'last | Tuesday, December 15 | - | 5 km | 5:28 per km | 27:20' + runPage('2026-12-15')].concat(GOAL, CONNECT, 'float: Log another run > form:run'),
     plus: ['Activities | ' + day('Friday, December 18'), '[ideas]', 'Suggestions (large)', idea('Yoga', 'After lifting'), idea('Hiking', 'Something new'), KINDS, '[recent]', 'Recent', act('2026-12-17', 'Pickleball | - | 60 min | December 17, won 3 sets to 1') + dayPage('2026-12-17'), LOGIT] },
   back: { run: ['Run | ' + day('Monday, December 14')].concat(HEALTH, TOMORROW, GOAL, LOGRUN), plus: ['Activities | ' + day('Monday, December 14')].concat(HEALTH, IDEAS, LOGIT) },
   none: { run: ['Run | Monday, December 14 | Mon, Dec 14', '[none]', 'No run is planned.', '[goal]', 'goal | Goal pace | - | Not set > page:goals', CONNECT, LOGRUN],
-    body: ['Body | Monday, December 14 | Mon, Dec 14', '[none]', 'Your first weigh-in starts the line.'].concat(MEASURE, WEIGH), plus: ['Activities | Monday, December 14 | Mon, Dec 14'].concat(IDEAS, LOGIT) },
+    body: ['Body | Monday, December 14 | Mon, Dec 14', '[none]', 'Your first weigh-in starts the line.', '[goal]', 'goal | Goal weight | - | Not set > page:goals'].concat(MEASURE, WEIGH), plus: ['Activities | Monday, December 14 | Mon, Dec 14'].concat(IDEAS, LOGIT) },
   before: { run: ['Run | Saturday, December 12 | Sat, Dec 12', '[none]', 'No run is due before Monday.', '[week]', 'Week 1', TOMORROW[4]].concat(GOAL, CONNECT, LOGRUN) },
   'before-sunday': { run: ['Run | Sunday, December 13 | Sun, Dec 13', '[none]', 'No run is due before tomorrow.', '[week]', 'Week 1', TOMORROW[4]].concat(GOAL, CONNECT, LOGRUN) },
-  odd: { run: ['Run | ' + day('Monday, December 14'), '[run]', 'Tempo run, as far as you like. | Tomorrow', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | - | Tempo run', 'week:2026-12-20 | Sunday | - | 4.97 mi | 4 x 800 m', '[goal]', 'goal | Goal pace | - | Not set > page:goals', CONNECT, LOGRUN],
+  odd: { run: ['Run | ' + day('Monday, December 14'), '[run]', 'Tempo run. | Tomorrow', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | - | Tempo run', 'week:2026-12-20 | Sunday | - | 4.97 mi | 4 x 800 m', '[goal]', 'goal | Goal pace | - | Not set > page:goals', CONNECT, LOGRUN],
     body: ['Body | ' + day('Monday, December 14'), '[num]', '81.6 | kg | - | Sunday, December 13', '[goal]', 'goal | Goal weight | - | Not set > page:goals', 'all | All weigh-ins | - | 1 > page:weighins'].concat(MEASURE, WEIGH) },
 };
 Object.keys(PLACES).forEach((name) => serial('the other places, ' + name, async () => {
@@ -322,6 +323,139 @@ Object.keys(PLACES).forEach((name) => serial('the other places, ' + name, async 
     assert(!bad.length, bad.join('\n    '));
   });
 }));
+// ── Where the page would not have been true ── a state of its own each, over one of the named ones.
+const pageBy = (m, id) => lines([].concat(...m.places.map((p) => p.pages)).filter((p) => p.id === id)[0]);
+const part = (ls, id) => { const i = ls.indexOf('[' + id + ']'), n = ls.slice(i + 1).findIndex((x) => /^\[\w+\]$|^float: /.test(x)); return i < 0 ? [] : ls.slice(i + 1, n < 0 ? undefined : i + 1 + n); };
+const says1 = (what, got, want) => assert(J(got) === J(want), what + ': ' + J(got) + '\n  not ' + J(want));
+const bench = (d, type) => PS.lift(d, type || 'Push', { 'Bench Press': [[195, 4], [195, 4], [195, 4], [195, 4]] });
+serial('a workout done today leaves the way to begin on the page: with no programme, and before its first week', async () => {
+  await using('none', async (app, page) => {
+    const p = pageBy(await model(page), '2026-12-14');
+    says1('no programme', [p[0].split(' | ')[0], part(p, 'also'), part(p, 'ways').length, p[p.length - 1]], ['Let\u2019s build your programme', ['Also today: Push [See it > page:day:2026-12-14]'], 3, 'float: Build my starter plan > open:starter']);
+  }, { seed: { kt_sessions: J([bench('2026-12-14')]) } });
+  await using('before', async (app, page) => {
+    const p = pageBy(await model(page), '2026-12-12');
+    says1('before week 1', [p[0].split(' | ')[0], part(p, 'start')[1], part(p, 'also'), part(p, 'plan').length, part(p, 'done')], ['Week 1 starts Monday', 'first: Start week 1 today > act:startnow', ['Also today: Push [See it > page:day:2026-12-12]'], 1, []]);
+  }, { seed: { kt_sessions: J([bench('2026-12-12')]) } });
+});
+serial('an activity the app has no form for is logged again by the form that asks which; its word on the strip is no longer than seven letters', async () => {
+  await using('friday', async (app, page) => {
+    const m = await model(page), p = pageBy(m, '2026-12-17');
+    says1('again', [p[0].split(' | ')[0], part(p, 'more')], ['Beach Volleyball', ['Log another activity > form:activity']]);
+    assert(m.places[0].strip.every((d) => d.word.length <= 7) && m.places[0].strip[3].word === 'Beach', J(m.places[0].strip[3]));
+    assert(await page.evaluate(() => { _fp.shown.log = true; return _lgRead('form', 'activity').ok; }), 'the form it opens');
+  }, { seed: { kt_sports: J([play('2026-12-17', 'Beach Volleyball', 60)]) } });
+});
+serial('a workout that is on today\u2019s log is offered nowhere a second time, whichever day it was planned for', async () => {
+  await using('rest', async (app, page) => {
+    const p = pageBy(await model(page), '2026-12-14'); says1('Monday', [p[0].split(' | ')[0], part(p, 'more'), p.filter((x) => /^float/.test(x)), await pageAt(page, 'move:2026-12-14')], ['Push day', [], [], 'stale']);
+    const w = pageBy(await model(page), '2026-12-16'); says1('Wednesday', w[w.length - 1], 'float: Start Pull today > act:start value:Pull');
+  }, { seed: { kt_sessions: J([bench('2026-12-17')].concat(BEFORE)), kt_runs: '[]' } });
+  // Friday's, done a day early: it can still move, but not begin again today
+  await using('rest', async (app, page) => {
+    const p = pageBy(await model(page), '2026-12-18'); says1('Friday', [part(p, 'more'), p.filter((x) => /^float/.test(x))], [['Move Legs to another day > page:move:2026-12-18'], []]);
+  }, { seed: { kt_sessions: J([bench('2026-12-17', 'Legs')].concat(BEFORE)), kt_runs: '[]' } });
+});
+serial('two days that read the same do not change places', async () => {
+  const wk = (sat) => plan({ days: ['Run', 'Run', 'Push', 'Push', 'Run', 'Cycling', 'Cycling'], edit: (r) => { const w = r.weeks[8]; w.runs = { Mon: { km: 5, type: 'easy' }, Tue: { km: 5, type: 'easy run' }, Fri: { km: 8, type: 'long' } }; w.sports = { Sat: { type: 'Cycling', note: sat } }; } });
+  const to = async (page, d) => { const p = await pageAt(page, 'move:' + d); return p === 'stale' ? p : p.blocks[0].rows.map((x) => x.title); };
+  await using('monday', async (app, page) => {
+    says1('a run', await to(page, '2026-12-14'), ['Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']); says1('a workout', await to(page, '2026-12-16'), ['Monday', 'Tuesday', 'Friday', 'Saturday', 'Sunday']);
+    says1('an activity', await to(page, '2026-12-19'), ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+  }, { seed: wk('') });
+  await using('monday', async (app, page) => says1('an activity with a note', await to(page, '2026-12-19'), ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sunday']), { seed: wk('Hills.') });
+});
+serial('the next run: past Sunday by its date, never one left out, and a due round\u2019s while it waits', async () => {
+  const run1 = async (name, want, o) => using(name, async (app, page) => says1(name, part(pageBy(await model(page), 'run'), 'run'), [want]), o);
+  await run1('pages', '5 | km easy run | - | Tuesday, December 22 | Goal pace 5:30 per km, heart rate under 150');
+  await run1('streak', '5 | km easy run | - | Tuesday, December 22 | Goal pace 5:30 per km, heart rate under 150');
+  const out = { seed: { kt_skips: J([{ date: '2026-12-15', type: 'Run' }]) } };
+  await using('run-day', async (app, page) => {
+    const p = pageBy(await model(page), 'run'); says1('left out today', [part(p, 'none'), part(p, 'week')[1], p[p.length - 1], (await formAt(page, 'run')).fields[0].value || ''], [['No more runs are planned this week.'], 'week:2026-12-15 | Tuesday | - | 5 km | Easy run | left out', 'float: Log a run > form:run', '']);
+  }, out);
+  // the round due today has its runs on Wednesday and Saturday; the workout under way keeps it waiting
+  await using('round-held', async (app, page) => {
+    const p = pageBy(await model(page), 'run'), web = await page.evaluate(() => { currentTab = 'log'; logSubTab = 'run'; render(); return [...document.querySelectorAll('.kt-run-row')].map((r) => r.innerText.replace(/\s+/g, ' ')); });
+    says1('the round', [part(p, 'run'), part(p, 'week')], [['7 | km easy run | - | Wednesday | Goal pace 5:30 per km'], ['This week', 'week:2026-12-16 | Wednesday | - | 7 km | Easy run | goal 5:30 per km', 'week:2026-12-19 | Saturday | - | 9 km | Long run | goal 5:30 per km']]);
+    assert(web.length === 2 && /WED.*7 km/.test(web[0]) && /SAT.*9 km/.test(web[1]), 'the web\u2019s: ' + J(web));
+  }, { seed: plan({ week: 12, monday: '2026-12-07', edit: (r) => { r.weeks[0].weekPlan = ['Legs', 'Rest', 'Run', 'Rest', 'Pull', 'Run', 'Rest']; r.weeks[0].runs = { Wed: { km: 7 }, Sat: { km: 9, type: 'long' } }; r.weeks[11].weekPlan = ['Push', 'Run', 'Pull', 'Rest', 'Legs', 'Cycling', 'Rest']; } }) });
+});
+serial('a run without a distance is as far as you like only where that is so', async () => {
+  await using('monday', async (app, page) => {
+    const got = await page.evaluate(() => ['', 'easy run', 'Long', 'zone 2', 'tempo', 'Intervals', 'race effort', '6 x hill'].map((t) => _lgRunPlan({ km: 0, runType: t }, 'Today').text));
+    says1('kinds', got, ['Easy run, as far as you like.', 'Easy run, as far as you like.', 'Long run, as far as you like.', 'Zone 2 run, as far as you like.', 'Tempo run.', 'Intervals.', 'Race.', '6 x hill.']);
+  });
+});
+serial('the page\u2019s own words for the coach\u2019s note and the last workout, the web\u2019s and the native Log\u2019s; the Coach\u2019s stand as written', async () => {
+  await using('monday', async (app, page) => {
+    const got = await page.evaluate(() => {
+      const lift = (e, day) => ({ type: 'lift', dayName: day || 'Push', exercises: e ? [Object.assign({ isMain: true }, e)] : [] }), out = [], add = (a) => out.push([fallbackCoachCard(a).message, fallbackCoachCard(a, true).message]);
+      add(lift({ name: 'Bench Press', weight: 185 })); add(lift({ name: 'Pull Up', weight: 0, rpe: 9 })); add(lift({ name: 'Leg Curl', weight: 0 }));
+      _progressionLifts = () => [{ name: 'Bench Press', weight: 185 }]; add(lift({ name: 'Bench Press', weight: 185 })); _progressionLifts = () => [];
+      _plateauLifts = () => [{ name: 'Bench Press', days: 35 }]; add(lift({ name: 'Bench Press', weight: 185 })); _plateauLifts = () => [];
+      const s = getSessions(); s.find((x) => x.type === 'Push').exercises[0].rpeLog = [8, 9.5, 9]; lsSet('kt_sessions', s); add(lift({ name: 'Bench Press', weight: 185 }));
+      add({ type: 'run', km: 5 }); add({ type: 'run', hr: '140 to 150' }); add({ type: 'run', runType: 'tempo', km: 6 }); add({ type: 'sport', sportType: 'Yoga' }); add({ type: 'rest' }); _missedThisWeek = () => ({ type: 'Legs', dow: 3 }); add({ type: 'rest' });
+      return out;
+    });
+    const TYPED = [   // the web's, the native Log's
+      ['Bench Press is the main lift. Target 185 lb at RPE 8 \u2014 stop one rep shy if speed drops.', 'Bench Press is the main lift, at 185 lb, effort 8. Stop one rep early if you slow down.'],
+      ['Pull Up is the main lift. Bodyweight at RPE 9 \u2014 stop one rep shy if speed drops.', 'Pull Up is the main lift, with your body weight, effort 9. Stop one rep early if you slow down.'],
+      ['Leg Curl is the main lift. Pick your load at RPE 8 \u2014 stop one rep shy if speed drops.', 'Leg Curl is the main lift, at a load you choose, effort 8. Stop one rep early if you slow down.'],
+      ['Bench Press was clean last week at 185 lb. Today earns +5 lb \u2014 same reps, same tempo.', 'You did every set of Bench Press last week at 185 lb. It is ready for 5 lb more, at the same reps.'],
+      ['Bench Press has not set a new peak in 35 days. Take 10% off today, move it fast, and rebuild from there.', 'Bench Press has stood still for 35 days. Take 10 % off today, and build up again from there.'],
+      ['Bench Press ran to RPE 9.5 last time. Hold 185 lb and stop a rep early \u2014 the weight comes next week.', 'Bench Press was close to your limit last time, effort 9.5. Stay at 185 lb and stop one rep early.'],
+      ['Easy aerobic only today. Cap HR at 150 bpm \u2014 if your nose can\'t breathe through it, slow down.', 'An easy run today. Keep your heart rate under 150, and slow down if you cannot breathe through your nose.'],
+      ['Easy aerobic only today. Cap HR at 140 to 150 bpm \u2014 if your nose can\'t breathe through it, slow down.', 'An easy run today. Keep your heart rate 140 to 150, and slow down if you cannot breathe through your nose.'],
+      ['Tempo run today, 6 km. Warm up first, then settle into a pace you can hold.', 'Tempo run today, 6 km. Warm up first, then settle into a pace you can hold.'],
+      ['Have fun out there. Quality movement, not max effort \u2014 the lifting work earns its return on a fresh nervous system.', 'Have fun out there. Stay short of your limit, so that you are fresh for your next workout.'],
+      ['No lifts, no runs. Walk, stretch, eat well \u2014 recovery is part of the work.', 'No lifts and no runs today. Walk, stretch and eat well.'],
+      ['Nothing new is planned today. Legs from Thursday is still open: do it now, or skip it and rest.', 'Nothing new is planned today. Legs from Thursday is still open: do it today, or leave it out and rest.']];
+    assert(!differ('', got.map(J), TYPED.map(J)).length, differ('note', got.map(J), TYPED.map(J)).join(''));
+  });
+  const DEBRIEF = [   // today's bench, the loads of the workout before it being 185 x 5, x 3
+    [[[190, 5], [190, 5], [190, 5]], 'A record on Bench Press. Keep the next session honest \u2014 recovery is where it lands.', 'A record on Bench Press. Rest well before you lift that heavy again.'],
+    [[[185, 8], [185, 8], [185, 4]], 'Volume up 33% on your last Push. Hold this pace and add weight when the last set stays clean.', 'You lifted 33 % more than on your last Push. Stay at these loads, and add weight once the last set feels good.'],
+    [[[185, 5], [185, 5]], 'Lighter than last time by 33% \u2014 fine if it was planned. If not, sleep and food come first.', 'You lifted 33 % less than on your last Push. If you did not plan that, look at your sleep and your food first.'],
+    [[[185, 5], [185, 5], [185, 5]], 'Steady session. Same loads next time, one more rep on the last set.', 'A steady workout. Take the same loads next time, and one more rep on the last set.']];
+  for (const [sets, web, own] of DEBRIEF) await using('monday', async (app, page) => {
+    const got = await page.evaluate(() => { const d = _todayNotices().filter((n) => n.id === 'debrief')[0]; return [d.text, _lgNotice(d).text]; }); 
+    // more repetitions at one load are a record too: the words after it are asked for by themselves
+    if (/^Volume/.test(web)) says1('up', await page.evaluate(() => [_completeInsight({ exercises: [] }, 33, 'Push', true), _completeInsight({ exercises: [] }, 33, 'Push', true, true)]), [web, own]); else says1('debrief', got, [web, own]);
+  }, { seed: { kt_sessions: J([PS.lift('2026-12-14', 'Push', { 'Bench Press': sets }), PS.lift('2026-12-07', 'Push', { 'Bench Press': [[185, 5], [185, 5], [185, 5]] })]), kt_debrief: J({ id: at('2026-12-14', 18), date: '2026-12-14', text: 'x', own: 1 }) } });
+  await using('monday', async (app, page) => {
+    const got = await page.evaluate(() => { coachCard = { message: 'Push hard \u2014 today counts.', actions: [], fromApi: true, forDay: _coachCardFor(getTodayActivity()) }; return _lgCoach().text; }); says1('the Coach\u2019s', got, 'Push hard \u2014 today counts.');
+  });
+});
+serial('a workout under way here and another on the watch are both said', async () => {
+  const wrist = (slot) => ({ slot, dayName: slot, startedAt: at('2026-12-14', 9), reps: { 'Back Squat': [8, 6] }, weights: {} });
+  await using('under-way', async (app, page) => {
+    const wristSays = async () => part(pageBy(await model(page), '2026-12-14'), 'wrist'); says1('none', await wristSays(), []);
+    await page.evaluate((w) => _onWatchLive(JSON.stringify(w)), wrist('Legs')); says1('another', await wristSays(), ['On your watch: Legs, 2 sets so far']);
+    await page.evaluate((w) => _onWatchLive(JSON.stringify(w)), wrist('Push')); says1('the same', await wristSays(), []);
+  });
+});
+serial('a lift done: held ones need no load, one filed without a load asks for none, one with no set has no word', async () => {
+  const s = PS.lift('2026-12-14', 'Push', [{ name: 'Wall Sit', sets: 2, reps: [45, 45], weight: 0, weightLog: [0, 0] }, { name: 'Barbell Curl', sets: 1, reps: [10], weight: 0, weightLog: [0] }, { name: 'Leg Curl', sets: 1, reps: [0], weight: 60, weightLog: [60] }]);
+  await using('monday', async (app, page) => {
+    const l = (await model(page)).places[0].pages[0].blocks.filter((b) => b.id === 'list')[0].rows.map((r) => [r.title, 'word' in r ? r.word : 'none', r.sets]);
+    says1('rows', l, [['Wall Sit', 'Body weight', '2 sets of 45 s'], ['Barbell Curl', 'none', '1 set of 10'], ['Leg Curl', 'none', 'No set done']]);
+  }, { seed: { kt_sessions: J([s]) } });
+});
+serial('weigh-ins and measurements out of the order of their days: the newest day is the last one everywhere on Body', async () => {
+  await using('monday', async (app, page) => {
+    const p = pageBy(await model(page), 'body');
+    says1('Body', [part(p, 'curve')[0], part(p, 'parts')[1], (await formAt(page, 'weight')).fields[0].value, (await formAt(page, 'measures')).fields[0].hint], ['182 | lb | Tuesday, December 1 | - | 3', 'part:waist | Waist | - | 32 in | - | Down 2 in', '182', '32']);
+  }, { seed: { kt_bw: J([{ id: 1, date: '2026-11-01', weight: 190 }, { id: 2, date: '2026-12-01', weight: 182 }]), kt_measurements: J([{ date: '2026-11-01', waist: 34 }, { date: '2026-12-01', waist: 32 }]) } });
+});
+serial('five years of a weigh-in every morning: the model stays small, and every stretch of the curve begins and ends where it says', async () => {
+  const T = Date.UTC(2026, 11, 14), day = (n) => new Date(T - n * 864e5).toISOString().slice(0, 10), bw = Array.from({ length: 1826 }, (x, i) => ({ id: i + 1, date: day(i), weight: Math.round((180 + i / 50) * 10) / 10 }));
+  await using('monday', async (app, page) => {
+    const m = await model(page), c = m.places.filter((p) => p.id === 'body')[0].pages[0].blocks[0], days = c.pts.map((p) => p[0]), all = await page.evaluate(() => _prgPage('weight').blocks[0].pts.length);
+    assert(J(m).length < 24 * 1024 && days.length <= 121 && all === 1826, 'the size: ' + J([J(m).length, days.length, all]));
+    says1('its ranges', c.ranges.map((r) => [r.id, r.words]), [['4w', 'Down 0.6 lb in 4 weeks'], ['3m', 'Down 1.8 lb in 3 months'], ['6m', 'Down 3.7 lb in 6 months'], ['all', 'Down 36.5 lb since December 15, 2021']]);
+    assert(['2021-12-15', '2026-06-14', '2026-09-14', '2026-11-16', '2026-12-13', '2026-12-14'].every((d) => days.includes(d)) && days.filter((d) => d >= '2026-11-16').length === 29 && J(days) === J(days.slice().sort()), J(days));
+  }, { seed: { kt_bw: J(bw) } });
+});
 // ── The pages behind it ── by the key a tap names; null: there is no such page.
 const W = (slot, name, sub, o) => 'w:' + slot + ' | ' + name + ' | ' + ((o || {}).tag || '-') + ' | - | ' + sub + ((o || {}).tick ? ' | - | tick' : '') + ' > page:workout:' + slot + ((o || {}).none ? '' : ' [' + ((o || {}).go || 'Start > act:start value:' + slot) + ']');
 const NOT = ['a card', '[not]', 'Not lifting?', 'run | A run > form:run', 'act | An activity > form:activity', 'a card'], TODAYS = 'Today\u2019s';
@@ -439,7 +573,7 @@ const weightForm = (d, v, unit, live) => [parts(['Log my weight', 'Save weight',
 const measureForm = (d, hints) => ['Log measurements | Save measurements'].concat(['Waist', 'Chest', 'Arms', 'Hips', 'Thighs'].map((n, i) => n.toLowerCase() + ' | number | ' + n + ' | - | in; decimal' + (hints[i] ? '; hint: ' + hints[i] : '')), DATE(d));
 const sportForm = (d, type, minutes, options, fields, more) => ['Log an activity | Save activity', 'type | choice | What it was | ' + type + ' | ' + options + '; chips', 'minutes | stepper | Minutes | ' + (minutes || '-') + ' | minutes; number; step 5 from 1 to 600'].concat(fields, more || [], DATE(d), 'notes | text | Notes | - | long', 'fields | link | Change these fields | - | more > open:fields:' + type);
 const EASY = ['f:intensity | number | Intensity | - | 1 to 10; number', 'f:calories | number | Calories | - | number'];
-const RIDES = (u, v) => ['f:distance | number | Distance | - | ' + u + '; decimal', 'f:avgSpeed | number | Avg speed | - | ' + v + '; decimal', 'f:avgHR | number | Avg HR | - | bpm; number', 'f:elevation | number | Elevation | - | m; number', 'f:bikeType | choice | Type | - | Road, Indoor, Mountain, Gravel; or none'];
+const RIDES = (u, v) => ['f:distance | number | Distance | - | ' + u + '; decimal', 'f:avgSpeed | number | Average speed | - | ' + v + '; decimal', 'f:avgHR | number | Average heart rate | - | bpm; number', 'f:elevation | number | Elevation | - | m; number', 'f:bikeType | choice | Type | - | Road, Indoor, Mountain, Gravel; or none'];
 const SETS = ['f:setsWon | number | Sets won | - | number', 'f:setsLost | number | Sets lost | - | number'], VS = 'f:opponent | text | Opponent';
 // the suggestions of the hour, then what was done, the newest first, then all the others
 const IN_PLACES = 'Tennis, Yoga, Hiking, Cycling, CrossFit, Pickleball, Swimming, Basketball, Climbing, Soccer, Rowing, Boxing, Golf, Other';
@@ -474,7 +608,7 @@ serial('the form of a planned run by its kind, of a workout by movements, and of
   for (const kg of [false, true]) await using('none-key', async (app, page) => {
     const f = await formAt(page, 'activity:CrossFit'), got = form(f), m = f.fields.filter((x) => x.id === 'moves')[0];
     assert(m.names[0] === 'Air Squat' && m.names.slice(-1)[0] === 'My Thruster' && m.names.length === 57 && !m.value.length && m.unit === (kg ? 'kg' : 'lb'), J(m).slice(0, 200));
-    const bad = differ('CrossFit', got.filter((x) => !x.startsWith('moves')), sportForm('2026-12-14', 'CrossFit', '', IN_MONDAY, ['f:wodName | text | WOD name | - | hint: Fran', 'f:format | choice | Format | - | For Time, AMRAP, EMOM, Tabata, Strength, Chipper; or none', 'f:score | text | Score / time | - | hint: 5:23',
+    const bad = differ('CrossFit', got.filter((x) => !x.startsWith('moves')), sportForm('2026-12-14', 'CrossFit', '', IN_MONDAY, ['f:wodName | text | Workout name | - | hint: Fran', 'f:format | choice | Format | - | For Time, AMRAP, EMOM, Tabata, Strength, Chipper; or none', 'f:score | text | Score or time | - | hint: 5:23',
       'f:level | choice | Level | - | Rx, Scaled, Masters; or none', 'f:rounds | number | Rounds done | - | number'], ['describe | describe | Describe it | - | hint: Fran in 6:40, ' + (kg ? '35 kg' : '75 lb') + '; Fill it in'])); assert(!bad.length, bad.join(''));
     assert(got.findIndex((x) => x.startsWith('moves')) === got.findIndex((x) => x.startsWith('describe')) - 1, 'the movements follow its own fields');
   }, { seed: Object.assign({ kt_cf_moves: J(['My Thruster']) }, kg ? { kt_unit_w: 'kg' } : {}) });
@@ -498,7 +632,7 @@ serial('a log of an older day that stands first in the store is shown at its day
 serial('the line under the figures while they are typed', async () => {
   const LIVE = {
     'run-eve': { run: [[{ km: '5', time: '27:30' }, '5:30 per km, your goal pace'], [{ km: '5', time: '25:00' }, '5:00 per km, 30 s faster than your goal'], [{ km: '5,2', time: '28:30' }, '5:29 per km, 1 s faster than your goal'], [{ km: '5', time: '28' }, '5:36 per km, 6 s slower than your goal'],
-      [{ km: '10', time: '1:05:00' }, '6:30 per km, 60 s slower than your goal'], [{ km: '5', time: '' }, ''], [{ km: '', time: '25:00' }, ''], [{ km: '5', time: '2:75' }, ''], [{ km: '5', time: '0:45' }, ''], [{}, '']],
+      [{ km: '10', time: '1:05:00' }, '6:30 per km, 1:00 slower than your goal'], [{ km: '1', time: '29:00' }, '29:00 per km, 23:30 slower than your goal'], [{ km: '0.01', time: '28:30' }, ''], [{ km: '5', time: '' }, ''], [{ km: '', time: '25:00' }, ''], [{ km: '5', time: '2:75' }, ''], [{ km: '5', time: '0:45' }, ''], [{}, '']],
     weight: [[{ weight: '180' }, 'The same as yesterday'], [{ weight: '179.6' }, '0.4 lb less than yesterday'], [{ weight: '181' }, '1 lb more than yesterday'], [{ weight: '181', date: '2026-12-12' }, ''], [{ weight: '' }, ''], [{ weight: '49' }, ''], [{ weight: '1800' }, '']], measures: [[{ waist: '30' }, '']], 'activity:Yoga': [[{ minutes: '30' }, '']] },
     places: { weight: [[{ weight: '180', date: '2026-12-18' }, '0.4 lb less than earlier today'], [{ weight: '180', date: '2026-12-17' }, '1 lb less than on December 11'], [{ weight: '180', date: '2026-12-10' }, '2 lb less than on December 4']] },
     friday: { weight: [[{ weight: '179.8', date: '2026-12-18' }, '0.2 lb less than on Sunday']] },

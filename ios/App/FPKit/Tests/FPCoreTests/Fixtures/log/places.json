@@ -492,7 +492,7 @@
          "chat": true
         }
        },
-       "text": "No lifts, no runs. Walk, stretch, eat well — recovery is part of the work.",
+       "text": "No lifts and no runs today. Walk, stretch and eat well.",
        "hide": {
         "act": "coach.hide"
        }

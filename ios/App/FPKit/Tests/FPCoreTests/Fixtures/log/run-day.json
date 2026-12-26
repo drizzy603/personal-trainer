@@ -340,7 +340,7 @@
          "chat": true
         }
        },
-       "text": "Easy aerobic only today. Cap HR at 150 bpm — if your nose can't breathe through it, slow down.",
+       "text": "An easy run today. Keep your heart rate under 150, and slow down if you cannot breathe through your nose.",
        "hide": {
         "act": "coach.hide"
        }

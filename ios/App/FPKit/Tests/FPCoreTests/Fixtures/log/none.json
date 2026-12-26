@@ -249,6 +249,21 @@
       },
       {
        "kind": "rows",
+       "id": "goal",
+       "rows": [
+        {
+         "tap": {
+          "page": "goals"
+         },
+         "id": "goal",
+         "title": "Goal weight",
+         "value": "Not set"
+        }
+       ],
+       "bare": true
+      },
+      {
+       "kind": "rows",
        "id": "parts",
        "rows": [
         {
