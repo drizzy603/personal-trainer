@@ -17,6 +17,9 @@ struct BlockTab: Sendable {
     static let progress = BlockTab(id: "progress", snapshot: .progressSnapshot, read: { .progressRead(what: $0, key: $1) },
                                    act: { .progressAct(id: $0, value: $1) }, open: { .progressOpen(id: $0, args: $1) },
                                    share: { .progressShare(what: $0, key: $1) })
+    static let log = BlockTab(id: "log", snapshot: .logSnapshot, read: { .logRead(what: $0, key: $1, fields: nil, text: nil) },
+                              act: { .logAct(id: $0, value: $1) }, open: { .logOpen(id: $0, args: $1) },
+                              share: { .logShare(what: $0, key: $1) })
 }
 
 /// What the store and the screens read of such a tab's model.
@@ -40,5 +43,15 @@ extension BlockTabModel {
 extension ProgressModel: BlockTabModel {
     static var tab: BlockTab { .progress }
     var pageRoute: Route? { route }
+}
+
+/// The Log's first screen is the page its first place opens on.
+extension LogModel: BlockTabModel {
+    static var tab: BlockTab { .log }
+    private var page: ProgressPage { places[0].page(places[0].first) ?? places[0].pages[0] }
+    var title: String { page.title }
+    var pill: ProgressPill? { nil }
+    var blocks: [ProgressBlock] { page.blocks }
+    var pageRoute: ProgressModel.Route? { route.map { ProgressModel.Route(path: $0.path, at: $0.at, n: $0.n) } }
 }
 #endif

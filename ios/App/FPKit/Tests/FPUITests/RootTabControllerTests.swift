@@ -2192,9 +2192,9 @@ final class RootTabControllerTests: XCTestCase {
         XCTAssertEqual(r.root.covers, tab != nil, "\(what): the page covered", line: line)
     }
 
-    /// The app's table: Progress and Settings. A tab without a row stays the page's.
+    /// The app's table: Log, Progress and Settings. A tab without a row stays the page's.
     func test16ATabWithoutARowInTheTableIsThePages() throws {
-        XCTAssertEqual(rig().root.native.keys.sorted(), ["progress", "settings"])
+        XCTAssertEqual(rig().root.native.keys.sorted(), ["log", "progress", "settings"])
         let r = rig(native: ["settings"])
         XCTAssertTrue(r.slot(Self.two) is WebSlotController)
         XCTAssertNil(r.root.describe()[Self.two])

@@ -14,7 +14,7 @@ import FPCore
 final class ShellBridgeProgressTests: TabBridgeCase {
     nonisolated private static let names = all + ["progress"]
 
-    private func bridge() -> ShellBridge { makeBridge(binary: ShellContract.binaryScreens, shell: "66") }
+    private func bridge() -> ShellBridge { makeBridge(binary: ["coach", "coachHome", "progress", "settings", "tabs"], shell: "66") }
 
     private func progress(_ s: Scene) throws -> ProgressHost { try XCTUnwrap(s.bridge.binding?.progress) }
 

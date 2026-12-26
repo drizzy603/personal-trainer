@@ -33,8 +33,8 @@ import FPCore
 /// - **The room** (contract 6.1, D16): TabBarLook paints the bar and the Coach stack, never the window, this controller or
 ///   a slot; the stack stands on its ground in the room's background (CoachSlotController's `ground`), which iOS 26.x's
 ///   glass bar reads under every Coach screen (H9 fix-1).
-/// - **The native tabs over the page** (build 65): a table, one row a tab (`nativeTabs`: Progress, Settings), each with its slot, its
-///   mode and its quiet state. Such a tab is WEB until its native stack is installed (`install(_:for:)`) and its mode set.
+/// - **The native tabs over the page** (build 65): a table, one row a tab (`nativeTabs`: Log, Progress, Settings), each
+///   with its slot, its mode and its quiet state. Such a tab is WEB until its native stack is installed (`install(_:for:)`) and its mode set.
 ///   While it is NATIVE and selected the web view waits behind the stack as behind the Coach's, except in a visit: a
 ///   sheet of the page's open there, the web view over the stack and clear where the page draws nothing.
 /// - **One rule each** (`Rules`): whether a native screen covers the page, the web view's hiding, the bar's, a visit and
@@ -82,14 +82,14 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         case waiting, native, web
     }
 
-    /// The modes of a tab that is the page's or a native stack over it (Settings, build 65; Progress, build 66), per scene: WEB until the
+    /// The modes of a tab that is the page's or a native stack over it (Settings, build 65; Progress, build 66; Log, build 67), per scene: WEB until the
     /// page asks for the native one.
     public enum NativeMode: String, Sendable {
         case web, native
     }
 
     /// The tabs the app makes native over the page: the table's rows.
-    nonisolated static let nativeTabs = ["progress", "settings"]
+    nonisolated static let nativeTabs = ["log", "progress", "settings"]
 
     /// One row of the table: a tab that is the page's or a native stack over it.
     @MainActor
@@ -588,6 +588,16 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     /// Whether the page still has to draw what follows a native tab (`webDrawn(seq:)`).
     public var awaitsPage: Bool { clearSince != nil }
+
+    /// The tab on screen is the page's, which draws only a stand-in there, with no ground, until the native stack comes: at a
+    /// start on a tab that may be native (the Log, build 67). The web view is clear as after a native tab, so the room's bare
+    /// ground shows through it from the first frame on, until the stack is there or the page has drawn a tab (`webDrawn(seq:)`).
+    public func awaitNative() {
+        guard native[selected] != nil, rules.nativeUp == nil, fellBack == nil else { return }
+        clearSince = seq
+        applyWebGround()
+        setNeedsStatusBarAppearanceUpdate()
+    }
 
     /// The native list is what this change puts on screen, and it draws before the change is over. A death in there is
     /// that tab's own: the marker of the tab just left goes (`coachShown`, which the end of the change says again, or

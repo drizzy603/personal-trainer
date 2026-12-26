@@ -4,11 +4,13 @@ import UIKit
 import FPCore
 
 extension ShellBridge.Binding {
-    /// The host of the native Progress, for the probe's steps and report.
+    /// The hosts of the native Progress and the native Log, for the probe's steps and report.
     var progress: ProgressHost? { tabs["progress"] as? ProgressHost }
+    var log: LogHost? { tabs["log"] as? LogHost }
 }
 
 typealias ProgressHost = BlockTabHost<ProgressModel>
+typealias LogHost = BlockTabHost<LogModel>
 
 /// A tab drawn from blocks, for one binding (the native Progress, build 66; the native Log, build 67), as SettingsHost is of
 /// Settings: its store, its stack, made at the first present and kept for the scene, and its crash marker. The tab root

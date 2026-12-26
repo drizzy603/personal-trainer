@@ -213,6 +213,9 @@ public final class ShellBridge: NSObject {
         /// Build 63: the coachLive pushes dropped unread or unapplied (said in the log at the first and every 200th: a
         /// page can send twenty a second).
         var liveDrops = 0
+        /// The scene's first tab while it may still turn native: the page draws only a stand-in there, and the web view stays
+        /// clear over the room's ground until its `present`, its `dismiss` or a hello without it (build 67).
+        var standIn: String?
         /// While a visit ends because its page is being replaced: that page is told nothing.
         var replacing = false
 
@@ -257,7 +260,8 @@ public final class ShellBridge: NSObject {
     /// The hosts of a binding's native tabs, one for every row of the tab root's table: the one place that makes them (tests
     /// add their own).
     var tabHosts: (_ shellBuild: String, _ pageBuild: String?, _ folder: URL, _ isActive: @escaping () -> Bool) -> [String: any NativeTabHost] = {
-        ["progress": ProgressHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3),
+        ["log": LogHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3),
+         "progress": ProgressHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3),
          "settings": SettingsHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3)]
     }
     /// The system's major version, for the gate's iOS 26 floor of `tabs` (contract 2.2, D39; tests set their own).
@@ -457,6 +461,7 @@ public final class ShellBridge: NSObject {
         #if DEBUG
         ShellProbe.shared?.installed(webView: webView)
         #endif
+        if tabsRoot, let first = scene?.first, tabs[first] != nil, on.on.contains(first) { b.standIn = first }
         return ShellInstall(screens: on.on, tabsRoot: tabsRoot, features: b.flagStreams ? [StreamFeature.name] : [])
     }
 
@@ -499,6 +504,7 @@ public final class ShellBridge: NSObject {
             room: first.room, paper: first.paper))
         root.homeRoute = { [weak screens = b.screens] in screens?.homeRoute ?? "home" }
         root.hooks = rootHooks(b, root)
+        if b.standIn == root.selected { root.awaitNative() }
         // the shell's toasts and questions ask where they stand (CoachOverlays, SettingsOverlays)
         b.screens.overNativeTab = { [weak root] in root?.rules.nativeUp != nil }
         b.screens.barHeight = { [weak root] in root?.barTaken ?? 0 }
@@ -585,10 +591,11 @@ public final class ShellBridge: NSObject {
             case .tap, .deepLink, .stray:
                 // the page draws the tab when it runs this intent: VoiceOver hears the move once it has (or once it failed),
                 // and the web view a native tab had made clear gets its ground back
-                self.sendSelect(tab: tab, seq: seq, again: again, b) { [weak root] in
+                self.sendSelect(tab: tab, seq: seq, again: again, b) { [weak b, weak root] in
                     root?.announceWeb(seq: seq)
-                    root?.webDrawn(seq: seq)
+                    if b?.standIn != tab { root?.webDrawn(seq: seq) }
                 }
+                if b.standIn == tab { root?.awaitNative() }
                 // a second tap on a native tab; in a visit the page's sheet is the owner's, as on any web tab
                 if again, let root, root.rules.nativeUp == tab, !root.visit { b.tabs[tab]?.retap() }
             case .page, .initial, .fallback:
@@ -945,9 +952,11 @@ public final class ShellBridge: NSObject {
             }
             if let tab = b.tabs[s] {
                 // WEB until here: no waiting state and no net. The root covers the page itself if the tab is selected
+                if b.standIn == s { b.standIn = nil }
                 guard #available(iOS 26.0, *), let root = liveRoot(b), tab.present(in: root) else {
                     Self.log.error("shell: present \(s, privacy: .public) refused: no model")
                     done(.failure(Refusal.tabNoModel(s)))
+                    if selected(b) == s { pageDrew(b) }   // it draws its own tab at the refusal
                     return
                 }
                 Self.log.info("shell: the \(s.capitalized, privacy: .public) tab is native")
@@ -985,6 +994,7 @@ public final class ShellBridge: NSObject {
                 // the declaration's WEB half (contract 3.6): the page draws its own Coach in the Coach tab
                 coachTurnsWeb(b, why: "the page dismissed coachHome", popChat: true)
             case let tab where b.tabs[tab] != nil:
+                if b.standIn == tab { b.standIn = nil }
                 tabTurnsWeb(tab, b, why: "the page dismissed \(tab)")
                 done(.success([:]))
                 // it draws its own tab as it runs this answer; of a tab that is not on screen it draws nothing, and a ground
@@ -1152,7 +1162,7 @@ public final class ShellBridge: NSObject {
         }
         let linked = b.link.link
         Self.log.notice("fp: hello page \(h.page, privacy: .public) boot \(h.boot ?? "-", privacy: .public) doc \(reply.doc ?? 0): v\(reply.v) \(reply.screens.joined(separator: ","), privacy: .public)\(reply.up.isEmpty ? "" : " (up " + reply.up.joined(separator: ",") + ")", privacy: .public)\(reply.tabs.map { " tabs " + $0.selected + " seq \($0.seq)" } ?? "", privacy: .public)\(reply.why.map { " refused: " + $0 } ?? "", privacy: .public)")
-        let up = reply.up
+        let up = reply.up, screens = reply.screens
         let after: () -> Void = { [weak self, weak b] in
             guard let self, let b, let linked, b.link.link == linked else { return }
             if self.hasLiveRoot(b) {
@@ -1169,6 +1179,7 @@ public final class ShellBridge: NSObject {
             } else {
                 for s in up { self.resync(s, b) }
             }
+            if let s = b.standIn, !screens.contains(s) { b.standIn = nil }
             self.pageDrew(b)
             #if DEBUG
             if self.debug.smoke { self.smoke(b) }
@@ -1201,8 +1212,10 @@ public final class ShellBridge: NSObject {
     }
 
     /// Lets go of the clear web view a native tab left behind once the page has run the answer it has just been given
-    /// (its own selection, its dismiss, a hello): it has drawn the ordinary page by then. Nothing when none waits.
+    /// (its own selection, its dismiss, a hello): it has drawn the ordinary page by then. Nothing when none waits, or while
+    /// it draws only a stand-in there.
     private func pageDrew(_ b: Binding) {
+        guard b.standIn == nil || b.standIn != selected(b) else { return }
         guard #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, root.awaitsPage, let wv = b.webView else { return }
         let seq = root.seq
         afterPageTurn(wv) { [weak root] in root?.webDrawn(seq: seq) }
@@ -1704,6 +1717,7 @@ public final class ShellBridge: NSObject {
     /// (`kt_coach_handover`, G18), and the native copy (`fpDraft.coach`) outlives a relaunch while the web composer does
     /// not. An answer without `took`, a refusal, an error or a timeout leaves them for the next native chat.
     private func sendOff(_ screen: String, why: String, _ b: Binding) {
+        if b.standIn == screen { b.standIn = nil }
         if b.tabs[screen] != nil, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, root.selected == screen {
             // the page draws its own tab as it runs this; hearing of a tab that is not on screen it draws nothing, and is still
             // see-through if the one on screen is going too and it has not heard so yet
@@ -1741,6 +1755,7 @@ public final class ShellBridge: NSObject {
         guard b.fellBack == nil else { return false }
         let at = Date()
         b.fellBack = FellBack(why: why, at: at)
+        b.standIn = nil
         b.coachNet?.cancel()
         b.coachNet = nil
         var covered = false
