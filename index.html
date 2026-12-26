@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-4"/>
+<meta name="build" content="20261226-5"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -9485,6 +9485,43 @@ function _normRunTime(raw){
   var pad=function(n){ return (n<10?'0':'')+n; };
   return h>0 ? h+':'+pad(m)+':'+pad(sec) : m+':'+pad(sec);
 }
+// ── What a log may say ── one function a kind, for a form and an editor alike. Each looks at what it is handed and at nothing
+// else, in the log's own units, and answers the first thing wrong as {field, why, text}, or null; `only` asks for one of them.
+function _firstBad(all, only){
+  var b=all.find(function(x){ return x[2] && (!only || x[0]===only); });
+  return b ? {field:b[1], why:b[0], text:b[3]} : null;
+}
+function _dayBad(v){
+  var has='date' in v, reads=has && /^\d{4}-\d{2}-\d{2}$/.test(v.date) && addDays(v.date, 0)===v.date;
+  return [['no-day', 'date', has && !reads, 'Which day was it?'], ['ahead', 'date', has && v.date>todayISO(), 'Pick today or an earlier day.']];
+}
+// km, sec: of the run (NaN: typed, and it does not read); hr: beats a minute, left out when there is none.
+function _runBad(v, only){
+  var km='km' in v, sec='sec' in v;
+  return _firstBad([['no-km', 'km', km && !(v.km>0), 'How far was it?'],
+    ['far', 'km', km && v.km>400, 'That is over '+fmtD(400)+'. Check the distance.'],
+    ['no-time', 'time', sec && !v.sec && v.sec===v.sec, 'How long did it take?'],
+    ['time', 'time', sec && v.sec!==v.sec, 'Type the time as minutes and seconds, like 28:30.'],
+    ['fast', 'time', km && sec && v.km>0 && v.sec>0 && v.sec/v.km<90, 'Nobody runs that fast. Check the distance and the time.']].concat(_dayBad(v),
+    [['hr', 'hr', 'hr' in v && !(v.hr>=30 && v.hr<=240), 'A heart rate is between 30 and 240. Leave it empty if you have none.']]), only);
+}
+function _bwBad(v, only){
+  var has='lb' in v;
+  return _firstBad([['none', 'weight', has && !(v.lb>0), 'What did you weigh?'],
+    ['range', 'weight', has && (v.lb<50 || v.lb>700), 'A body weight is between '+wDispBW(50)+' and '+fmtBW(700)+'.']].concat(_dayBad(v)), only);
+}
+// parts: inches by the part's id, those that were typed.
+function _measureBad(v, only){
+  return _firstBad(_PARTS.map(function(p){ var n=(v.parts||{})[p[0]]; return ['part', p[0], n!=null && !(n>0), 'Type it in inches, like 33.5.']; })
+    .concat([['none', _PARTS[0][0], v.parts && !Object.keys(v.parts).length, 'Measure one part at least.']], _dayBad(v)), only);
+}
+function _sportBad(v, only){
+  var min='minutes' in v;
+  return _firstBad([['type', 'type', 'type' in v && !SPORTS.some(function(s){ return s.id===v.type; }), 'What was it?'],
+    ['none', 'minutes', min && !(v.minutes>0), 'How many minutes was it?'],
+    ['long', 'minutes', min && v.minutes>600, 'That is over 600 minutes. Check it.']]
+    .concat(Object.keys(v.data||{}).map(function(k){ return ['number', 'f:'+k, v.data[k]!==v.data[k], 'Type a number.']; }), _dayBad(v)), only);
+}
 function _rlogPaceText(dist, time){
   var d=parseFloat(dist), norm=_normRunTime(time);
   if(!(d>0) || !norm) return '';
@@ -9645,7 +9682,7 @@ function saveRunEdit(id){
     n=parseFloat(rawD);
     if(!(n>0)) return _runEditErr('Enter a distance above 0 '+_uD()+'.', 're_dist');
     newKm=dStore(n);
-    if(newKm>400) return _runEditErr('That reads over '+fmtD(400)+' — check the distance.', 're_dist');
+    if(_runBad({km:newKm}, 'far')) return _runEditErr('That reads over '+fmtD(400)+' — check the distance.', 're_dist');
   }
   if(tTouched){
     if(!rawT){ if(origSecs>0) return _runEditErr('Enter a time.', 're_time'); }
@@ -9655,14 +9692,14 @@ function saveRunEdit(id){
       newTime=(_runSecsOf(norm)===origSecs)?rec.time:norm;
     }
   }
-  if((dTouched||tTouched) && newKm>0 && _runSecsOf(newTime)>0 && _runSecsOf(newTime)/newKm<90)
+  if((dTouched||tTouched) && _runBad({km:newKm, sec:_runSecsOf(newTime)}, 'fast'))
     return _runEditErr('That pace is faster than a sprinter — check the distance and time.', 're_time');
   if(hTouched){
     if(!rawH) newHr=0;
-    else { n=parseInt(rawH,10); if(!(n>=30&&n<=240)) return _runEditErr('Heart rate reads 30–240 bpm — or leave it empty.', 're_hr'); newHr=n; }
+    else { n=parseInt(rawH,10); if(_runBad({hr:n}, 'hr')) return _runEditErr('Heart rate reads 30–240 bpm — or leave it empty.', 're_hr'); newHr=n; }
   }
   if(dateTouched && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)){
-    if(rawDate>todayISO()) return _runEditErr('Pick today or an earlier date.', 're_date');
+    if(_runBad({date:rawDate}, 'ahead')) return _runEditErr('Pick today or an earlier date.', 're_date');
     newDate=rawDate;
   }
   var newType=v('re_type'), newFeel=_reFeel;
@@ -25366,6 +25403,122 @@ function _lgPage(key){
   p=/^(workout|move|run)$/.test(k)===(at>=0) ? _LG_PAGES[k](key.slice(at+1)) : null; if(p) p.key=key;
   return p;
 }
+// ── Its forms ── what each asks, what stands in it to begin with (what is planned today, the last weigh-in, the last time's
+// minutes; never a figure nobody gave), the line under its figures while they are typed, and what was typed as the log keeps it.
+function _lgField(id, kind, label, value, o){ return Object.assign({id:id, kind:kind, label:label, value:value==null ? '' : String(value)}, o||{}); }
+function _lgDateField(){ var t=todayISO(); return _lgField('date', 'date', 'Date', t, {max:t, words:'Today'}); }
+function _lgFormRun(){
+  var r=getRunFocus(), kind=''; if(!r || !r.isToday || _todaysLog({type:'run'})) r=null;
+  if(r) kind=_runKind(r.type);
+  return {title:'Log a run', save:'Save run', fields:[
+    _lgField('km', 'number', 'Distance', r && r.km>0 ? dDisp(r.km) : '', {unit:_uD(), keys:'decimal', big:true, hint:'0'}),
+    _lgField('time', 'time', 'Time', '', {big:true, hint:'Minutes and seconds'}),
+    _lgField('feel', 'faces', 'How it felt', '', {names:[1,2,3,4,5].map(function(n){ return FEEL_LBL[n]; })}),
+    _lgDateField(),
+    _lgField('type', 'choice', 'Kind of run', RUN_TYPES.indexOf(kind)<0 ? 'easy' : kind, {options:RUN_TYPES.map(function(t){ return [t, _lgUpper(t)]; })}),
+    _lgField('notes', 'text', 'Notes', '', {long:true, hint:'Route, weather, how it went'}),
+    _lgField('hr', 'number', 'Heart rate', '', {unit:'per minute', keys:'number', more:true})]};
+}
+function _lgFormWeight(){
+  var last=getBodyWeights()[0], kg=_uW()==='kg';
+  return {title:'Log my weight', save:'Save weight', fields:[
+    _lgField('weight', 'stepper', 'Weight', last && last.weight>0 ? wDispBW(last.weight) : '', {unit:_uW(), step:kg ? '0.1' : '0.2', least:String(wDispBW(50)), most:String(wDispBW(700)), keys:'decimal'}),
+    _lgDateField()]};
+}
+function _lgFormMeasures(){
+  var now=_partsNow();
+  return {title:'Log measurements', save:'Save measurements', fields:_PARTS.map(function(p){
+    var was=now.find(function(x){ return x.id===p[0]; });
+    return _lgField(p[0], 'number', p[1], '', {unit:'in', keys:'decimal', hint:was ? String(was.v) : undefined});
+  }).concat(_lgDateField())};
+}
+// Every activity, what fits the hour first, then what was done, the newest first; the order is the same whichever is chosen.
+function _lgKinds(){
+  var all=SPORTS.map(function(s){ return s.id; }), first=getSmartSuggestions().map(function(x){ return x.sport.id; }).concat(_prgList('sport').map(function(l){ return l.type; }), all);
+  return first.filter(function(t, i){ return all.indexOf(t)>=0 && first.indexOf(t)===i; });
+}
+function _lgHintOf(type){
+  var mi=_uD()==='mi', sets='An hour, won 2 sets to 1';
+  return ({CrossFit:'Fran in 6:40, '+(_uW()==='kg' ? '35 kg' : '75 lb'), Cycling:'An hour and a half, '+(mi ? '25 mi' : '40 km'), Hiking:'Three hours, '+(mi ? '8 mi' : '12 km'),
+    Swimming:'Forty minutes, 1500 m', Rowing:'Half an hour, 6000 m', Pickleball:sets, Tennis:sets})[type] || 'An hour, hard at the end';
+}
+function _lgOwnField(f, own){
+  var id='f:'+f.id, name=String(f.label||f.id), opts;
+  if(f.type==='select'){
+    opts=(Array.isArray(f.opts) ? f.opts : []).map(function(o){ return String(o==null ? '' : o).trim(); }).filter(function(o, i, a){ return o && a.indexOf(o)===i; });
+    return opts.length ? _lgField(id, 'choice', name, '', {options:opts.map(function(o){ return [o, o]; }), none:true}) : null;
+  }
+  if(f.type!=='number') return _lgField(id, 'text', name, '', {hint:f.ph && f.ph!=='Optional' ? String(f.ph) : undefined});
+  return _lgField(id, 'number', name, '', {unit:f.unit ? String(_spUnit(f.unit)).replace(/^1\u201310$/, '1 to 10') : undefined, keys:own || f.step || _spConv(f.unit) ? 'decimal' : 'number'});
+}
+function _lgFormActivity(type){
+  var kinds=_lgKinds(), last, own; if(type==null) type=kinds[0]; else if(kinds.indexOf(type)<0) return null;
+  last=_prgList('sport').find(function(l){ return l.type===type && parseInt(l.duration)>0; }); own=isSportFieldsCustomized(type);
+  return {title:'Log an activity', save:'Save activity', fields:[
+    _lgField('type', 'choice', 'What it was', type, {options:kinds.map(function(t){ return [t, t]; }), chips:true}),
+    _lgField('minutes', 'stepper', 'Minutes', last ? parseInt(last.duration) : '', {unit:'minutes', step:'5', least:'1', most:'600', keys:'number'})
+  ].concat(getSportFields(type).map(function(f){ return f && f.id!=null ? _lgOwnField(f, own) : null; }), [
+    type==='CrossFit' ? {id:'moves', kind:'moves', label:'Movements', value:[], unit:_uW(), names:getAllCFMovements().map(String).filter(function(n, i, a){ return n && a.indexOf(n)===i; })} : null,
+    getApiKey() ? _lgField('describe', 'describe', 'Describe it', '', {hint:_lgHintOf(type), button:'Fill it in'}) : null,
+    _lgDateField(),
+    _lgField('notes', 'text', 'Notes', '', {long:true}),
+    _lgField('fields', 'link', 'Change these fields', '', {more:true, tap:{open:'fields:'+type}})]).filter(Boolean)};
+}
+var _LG_FORMS={run:_lgFormRun, weight:_lgFormWeight, measures:_lgFormMeasures, activity:_lgFormActivity};
+// The kind a form's key names, with the activity it is for; null: no form.
+function _lgKindOf(key){
+  var at=key.indexOf(':'), k=at<0 ? key : key.slice(0, at), t=at<0 ? undefined : key.slice(at+1);
+  return Object.prototype.hasOwnProperty.call(_LG_FORMS, k) && (at<0 || k==='activity') ? {kind:k, type:t} : null;
+}
+function _lgForm(key){
+  var k=_lgKindOf(key), f=k && _LG_FORMS[k.kind](k.type), at={}; if(!f) return null;
+  f.fields.forEach(function(x){ at[x.id]=x.value; });
+  return {key:key, title:f.title, fields:f.fields, save:f.save, live:_lgLive(key, at)||undefined};
+}
+function _lgTyped(v){ return typeof v==='string' ? v.trim() : typeof v==='number' ? String(v) : ''; }
+// A figure as it was typed, with a point or a comma: undefined for nothing, NaN for what does not read.
+function _lgFigure(v){ v=_lgTyped(v).replace(',', '.'); return !v ? undefined : /^-?(\d+\.?\d*|\.\d+)$/.test(v) ? parseFloat(v) : NaN; }
+// What was typed as the log keeps it, in km, lb and inches: what was left empty is not there, but for what a log must have.
+function _lgVals(key, fields){
+  var k=_lgKindOf(key), v=fields||{}, n, o={date:_lgTyped(v.date)||todayISO()}; if(!k) return null;
+  if(k.kind==='run'){
+    var t=_lgTyped(v.time), norm=_normRunTime(/^\d{3,6}$/.test(t) ? t.replace(/(\d\d)$/, ':$1').replace(/(\d)(\d\d:\d\d)$/, '$1:$2') : t);
+    n=_lgFigure(v.km); o.km=n===undefined ? 0 : n===n ? dStore(n) : NaN; o.sec=!t ? 0 : norm ? _runSecsOf(norm) : NaN; o.time=norm||'';
+    n=_lgFigure(v.hr); if(n!==undefined) o.hr=Math.round(n);
+    n=parseInt(_lgTyped(v.feel)); o.feel=n>=1 && n<=5 ? n : 0; n=_lgTyped(v.type); o.type=RUN_TYPES.indexOf(n)<0 ? 'easy' : n; o.note=_lgTyped(v.notes);
+  } else if(k.kind==='weight'){ n=_lgFigure(v.weight); o.lb=n===undefined ? 0 : n===n ? wStore(n) : NaN; }
+  else if(k.kind==='measures'){ o.parts={}; _PARTS.forEach(function(p){ n=_lgFigure(v[p[0]]); if(n!==undefined && n!==0) o.parts[p[0]]=n; }); }
+  else {
+    o.type=_lgTyped(v.type)||k.type||''; o.minutes=Math.round(_lgFigure(v.minutes)||0); o.notes=_lgTyped(v.notes); o.data={};
+    getSportFields(o.type).forEach(function(f){
+      var w=f && _lgTyped(v['f:'+f.id]); if(!w) return;
+      n=_lgFigure(w); o.data[f.id]=f.type!=='number' ? w : n===n ? _spKeep(f.unit, n) : NaN;
+    });
+    var moves=o.type==='CrossFit' && Array.isArray(v.moves) ? v.moves.filter(function(m){ return m && _lgTyped(m.name); }) : [];
+    if(moves.length) o.data.movements=_cfMovesOf(moves.map(function(m){ return {name:_lgTyped(m.name), reps:_lgTyped(m.reps), weight:_lgTyped(m.load).replace(',', '.')}; }));
+  }
+  return o;
+}
+// The first thing wrong in what was typed, as {field, why, text}; null: it can be saved.
+function _lgBad(key, fields){ var k=_lgKindOf(key), v=_lgVals(key, fields); return v ? ({run:_runBad, weight:_bwBad, measures:_measureBad, activity:_sportBad})[k.kind](v) : undefined; }
+// A weigh-in's day beside a new one: earlier today, yesterday, the weekday inside a week, else the date.
+function _lgSince(day){
+  var t=todayISO(); if(day===t) return 'earlier today';
+  return day===addDays(t, -1) ? 'yesterday' : 'on '+(day>addDays(t, -7) && day<t ? _lgDow(day) : _prgDate(day));
+}
+// The line under the figures while they are typed; '' until there is something to say.
+function _lgLive(key, fields){
+  var k=_lgKindOf(key), v=_lgVals(key, fields), o, d, was; if(!v || !/^(run|weight)$/.test(k.kind)) return '';
+  if(k.kind==='run'){
+    if(_runBad({km:v.km, sec:v.sec})) return '';
+    o=_runLike(v.km, v.time); d=o.goal;
+    return _prgPace(o.sec)+(d==null ? '' : ', '+(d ? Math.abs(d)+' s '+(d<0 ? 'faster' : 'slower')+' than your goal' : 'your goal pace'));
+  }
+  if(_bwBad(v)) return '';
+  was=getBodyWeights().filter(function(e){ return e && e.weight>0 && e.date<=v.date; }).reduce(function(m, e){ return m && m.date>=e.date ? m : e; }, null); if(!was) return '';
+  d=Math.round((wDispBW(v.lb)-wDispBW(was.weight))*10)/10;
+  return d ? Math.abs(d)+' '+_uW()+(d<0 ? ' less' : ' more')+' than '+_lgSince(was.date) : 'The same as '+_lgSince(was.date);
+}
 // What the iPhone asks for by its key as it stands now; a page that is gone is stale, and Swift closes it.
 function _lgRead(what, key){
   if((what!=='page' && what!=='form') || !_fpStr(key)) return _prgNo('bad-args');
@@ -27317,7 +27470,10 @@ function addCFMoveCustom(){
 // Collects the built movements for a save; returns undefined when none.
 function _cfMovesForSave(){
   if(!cfDraftMoves.length) return undefined;
-  return cfDraftMoves.map(function(m){
+  return _cfMovesOf(cfDraftMoves);
+}
+function _cfMovesOf(list){
+  return list.map(function(m){
     var out={name:m.name};
     var r=parseInt(m.reps); if(r>0) out.reps=r;
     var w=parseFloat(m.weight); if(w>0) out.weight=wStore(w);   // typed in the display unit

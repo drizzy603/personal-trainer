@@ -425,6 +425,111 @@ serial('sixty weigh-ins and measurements at most, the newest day first whatever 
     assert(m.rows.length === 60 && m.foot === foot && m.rows[0].id === 'ms:' + (n - 1) && m.rows[0].title === 'Sunday, December 13' && m.rows[0].remove.act === 'delete:measure:' + (n - 1) + ':2026-12-13' && m.rows[1].id === 'ms:' + (n - 2), J([m.rows.length, m.foot, m.rows[0]]));
   }, { seed: { kt_bw: J(many(n).map((i) => ({ id: 1000 + i, date: day(i), weight: 100 + i }))), kt_measurements: J(many(n).reverse().map((i) => ({ date: day(i), waist: 30 }))) } });
 });
+// ── Its forms ── a line a field: id, kind, name, what stands in it, then what its kind knows. Nothing in them is a proposal
+// nobody made: a planned distance, the last weigh-in, the minutes of last time.
+const field = (f) => parts([f.id, f.kind, f.label, f.kind === 'moves' ? f.value.map((m) => [m.name, m.reps, m.load].join(' ')).join(', ') : f.value, [f.unit, f.keys, f.step && 'step ' + f.step + ' from ' + f.least + ' to ' + f.most, f.big && 'big', f.long && 'long', f.max && 'up to ' + f.max, f.words, f.names && f.names.length + ': ' + f.names.slice(0, 5).join(', '),
+  f.options && f.options.map((o) => (o[0] === o[1] ? o[0] : o.join('=')) ).join(', '), f.none && 'or none', f.chips && 'chips', f.hint && 'hint: ' + f.hint, f.button, f.more && 'more'].filter(Boolean).join('; ')]) + goes(f.tap);
+const form = (f) => [parts([f.title, f.save, f.live])].concat(f.fields.map(field));
+const formAt = (page, key) => page.evaluate((k) => { _fp.shown.log = true; const a = _lgRead('form', k); return a.ok ? a.form : a.error; }, key);
+const DATE = (d) => 'date | date | Date | ' + d + ' | up to ' + d + '; Today';
+const runForm = (d, km, type, unit) => ['Log a run | Save run', 'km | number | Distance | ' + (km || '-') + ' | ' + (unit || 'km') + '; decimal; big; hint: 0', 'time | time | Time | - | big; hint: Minutes and seconds', 'feel | faces | How it felt | - | 5: Rough, Hard, Okay, Good, Great', DATE(d),
+  'type | choice | Kind of run | ' + type + ' | easy=Easy, tempo=Tempo, long=Long, intervals=Intervals, race=Race', 'notes | text | Notes | - | long; hint: Route, weather, how it went', 'hr | number | Heart rate | - | per minute; number; more'];
+const weightForm = (d, v, unit, live) => [parts(['Log my weight', 'Save weight', live]), 'weight | stepper | Weight | ' + (v || '-') + ' | ' + (unit === 'kg' ? 'kg; decimal; step 0.1 from 22.7 to 317.5' : 'lb; decimal; step 0.2 from 50 to 700'), DATE(d)];
+const measureForm = (d, hints) => ['Log measurements | Save measurements'].concat(['Waist', 'Chest', 'Arms', 'Hips', 'Thighs'].map((n, i) => n.toLowerCase() + ' | number | ' + n + ' | - | in; decimal' + (hints[i] ? '; hint: ' + hints[i] : '')), DATE(d));
+const sportForm = (d, type, minutes, options, fields, more) => ['Log an activity | Save activity', 'type | choice | What it was | ' + type + ' | ' + options + '; chips', 'minutes | stepper | Minutes | ' + (minutes || '-') + ' | minutes; number; step 5 from 1 to 600'].concat(fields, more || [], DATE(d), 'notes | text | Notes | - | long', 'fields | link | Change these fields | - | more > open:fields:' + type);
+const EASY = ['f:intensity | number | Intensity | - | 1 to 10; number', 'f:calories | number | Calories | - | number'];
+const RIDES = (u, v) => ['f:distance | number | Distance | - | ' + u + '; decimal', 'f:avgSpeed | number | Avg speed | - | ' + v + '; decimal', 'f:avgHR | number | Avg HR | - | bpm; number', 'f:elevation | number | Elevation | - | m; number', 'f:bikeType | choice | Type | - | Road, Indoor, Mountain, Gravel; or none'];
+const SETS = ['f:setsWon | number | Sets won | - | number', 'f:setsLost | number | Sets lost | - | number'], VS = 'f:opponent | text | Opponent';
+// the suggestions of the hour, then what was done, the newest first, then all the others
+const IN_PLACES = 'Tennis, Yoga, Hiking, Cycling, CrossFit, Pickleball, Swimming, Basketball, Climbing, Soccer, Rowing, Boxing, Golf, Other';
+const IN_MONDAY = 'Yoga, Hiking, Cycling, CrossFit, Pickleball, Swimming, Tennis, Basketball, Climbing, Soccer, Rowing, Boxing, Golf, Other';
+const FORMS = {
+  'run-day': { run: runForm('2026-12-15', '5', 'easy') },
+  // today's is on the log: another one starts from nothing; tomorrow's is not today's
+  friday: { run: runForm('2026-12-18', '', 'easy'), weight: weightForm('2026-12-18', '180', 'lb', 'The same as on Sunday') },
+  'run-eve': { run: runForm('2026-12-14', '', 'easy'), weight: weightForm('2026-12-14', '180', 'lb', 'The same as yesterday') },
+  places: { run: runForm('2026-12-18', '', 'easy'), weight: weightForm('2026-12-18', '180.4', 'lb', 'The same as earlier today'), measures: measureForm('2026-12-18', ['33.5', '41', '', '40', '23']),
+    activity: sportForm('2026-12-18', 'Tennis', '60', IN_PLACES, SETS.concat(VS)), 'activity:Cycling': sportForm('2026-12-18', 'Cycling', '45', IN_PLACES, RIDES('km', 'km/h')), 'activity:Yoga': sportForm('2026-12-18', 'Yoga', '30', IN_PLACES, EASY), 'activity:Golf': sportForm('2026-12-18', 'Golf', '', IN_PLACES, EASY),
+    'activity:Running': null, 'activity:': null, 'activity:constructor': null, 'run:1': null, weights: null, measures_: null },
+  odd: { run: runForm('2026-12-14', '', 'easy', 'mi'), weight: weightForm('2026-12-14', '81.6', 'kg', 'The same as yesterday'), measures: measureForm('2026-12-14', []), activity: sportForm('2026-12-14', 'Yoga', '', IN_MONDAY, EASY), 'activity:Cycling': sportForm('2026-12-14', 'Cycling', '', IN_MONDAY, RIDES('mi', 'mph')) },
+  'none-key': { run: runForm('2026-12-14', '', 'easy'), weight: weightForm('2026-12-14', '', 'lb'), 'activity:Cycling': sportForm('2026-12-14', 'Cycling', '', IN_MONDAY, RIDES('km', 'km/h'), ['describe | describe | Describe it | - | hint: An hour and a half, 40 km; Fill it in']),
+    'activity:Pickleball': sportForm('2026-12-14', 'Pickleball', '', IN_MONDAY, SETS.concat('f:partner | text | Partner', VS), ['describe | describe | Describe it | - | hint: An hour, won 2 sets to 1; Fill it in']) },
+};
+Object.keys(FORMS).forEach((name) => serial('the forms, ' + name, async () => {
+  await using(name, async (app, page) => {
+    const bad = [];
+    for (const key of Object.keys(FORMS[name])) {
+      const want = FORMS[name][key], f = await formAt(page, key);
+      if (want === null) { if (f !== 'stale') bad.push(key + ' is no form: ' + J(f).slice(0, 200)); } else if (!f.fields) bad.push(key + ' answers ' + f);
+      else bad.push(...(f.key === key ? [] : ['its key: ' + f.key]), ...differ(key, form(f), want));
+    }
+    assert(!bad.length, bad.join('\n    '));
+  });
+}));
+serial('the form of a planned run by its kind, of a workout by movements, and of fields somebody chose', async () => {
+  const plan1 = (run) => ({ seed: { kt_routine: J(Object.assign(JSON.parse(STATES['run-day'].seed.kt_routine), (() => { const r = JSON.parse(STATES['run-day'].seed.kt_routine); r.weeks[8].runs = { Tue: run }; return { weeks: r.weeks }; })())) } });
+  for (const [run1, km, type] of [[{ km: 12.5, type: 'Long run' }, '12.5', 'long'], [{ km: 0, type: 'tempo' }, '', 'tempo'], [{ km: 6, type: '4 x 800 m' }, '6', 'easy'], [{ distance: 10, type: 'race' }, '10', 'race']])
+    await using('run-day', async (app, page) => { const bad = differ(run1.type, form(await formAt(page, 'run')), runForm('2026-12-15', km, type)); assert(!bad.length, bad.join('')); }, plan1(run1));
+  for (const kg of [false, true]) await using('none-key', async (app, page) => {
+    const f = await formAt(page, 'activity:CrossFit'), got = form(f), m = f.fields.filter((x) => x.id === 'moves')[0];
+    assert(m.names[0] === 'Air Squat' && m.names.slice(-1)[0] === 'My Thruster' && m.names.length === 57 && !m.value.length && m.unit === (kg ? 'kg' : 'lb'), J(m).slice(0, 200));
+    const bad = differ('CrossFit', got.filter((x) => !x.startsWith('moves')), sportForm('2026-12-14', 'CrossFit', '', IN_MONDAY, ['f:wodName | text | WOD name | - | hint: Fran', 'f:format | choice | Format | - | For Time, AMRAP, EMOM, Tabata, Strength, Chipper; or none', 'f:score | text | Score / time | - | hint: 5:23',
+      'f:level | choice | Level | - | Rx, Scaled, Masters; or none', 'f:rounds | number | Rounds done | - | number'], ['describe | describe | Describe it | - | hint: Fran in 6:40, ' + (kg ? '35 kg' : '75 lb') + '; Fill it in'])); assert(!bad.length, bad.join(''));
+    assert(got.findIndex((x) => x.startsWith('moves')) === got.findIndex((x) => x.startsWith('describe')) - 1, 'the movements follow its own fields');
+  }, { seed: Object.assign({ kt_cf_moves: J(['My Thruster']) }, kg ? { kt_unit_w: 'kg' } : {}) });
+  await using('monday', async (app, page) => {
+    const got = form(await formAt(page, 'activity:Yoga')).slice(3, 6);
+    assert(J(got) === J(['f:x1 | number | Room <heat> | - | \u00b0C; decimal', 'f:x2 | choice | Class | - | Flow, Yin; or none', DATE('2026-12-14')]), J(got));
+  }, { seed: { kt_sport_fields: J({ Yoga: [{ id: 'x1', label: 'Room <heat>', type: 'number', unit: '\u00b0C' }, { id: 'x2', label: 'Class', type: 'select', opts: ['Flow', 'Yin', '', 'Flow'] }, { id: 'x3', label: 'Empty', type: 'select', opts: [] }] }) } });
+});
+serial('the line under the figures while they are typed', async () => {
+  const LIVE = {
+    'run-eve': { run: [[{ km: '5', time: '27:30' }, '5:30 per km, your goal pace'], [{ km: '5', time: '25:00' }, '5:00 per km, 30 s faster than your goal'], [{ km: '5,2', time: '28:30' }, '5:29 per km, 1 s faster than your goal'], [{ km: '5', time: '28' }, '5:36 per km, 6 s slower than your goal'],
+      [{ km: '10', time: '1:05:00' }, '6:30 per km, 60 s slower than your goal'], [{ km: '5', time: '' }, ''], [{ km: '', time: '25:00' }, ''], [{ km: '5', time: '2:75' }, ''], [{ km: '5', time: '0:45' }, ''], [{}, '']],
+    weight: [[{ weight: '180' }, 'The same as yesterday'], [{ weight: '179.6' }, '0.4 lb less than yesterday'], [{ weight: '181' }, '1 lb more than yesterday'], [{ weight: '181', date: '2026-12-12' }, ''], [{ weight: '' }, ''], [{ weight: '49' }, ''], [{ weight: '1800' }, '']], measures: [[{ waist: '30' }, '']], 'activity:Yoga': [[{ minutes: '30' }, '']] },
+    places: { weight: [[{ weight: '180', date: '2026-12-18' }, '0.4 lb less than earlier today'], [{ weight: '180', date: '2026-12-17' }, '1 lb less than on December 11'], [{ weight: '180', date: '2026-12-10' }, '2 lb less than on December 4']] },
+    friday: { weight: [[{ weight: '179.8', date: '2026-12-18' }, '0.2 lb less than on Sunday']] },
+    odd: { run: [[{ km: '3', time: '24:00' }, '8:00 per mi']], weight: [[{ weight: '81.2', date: '2026-12-14' }, '0.4 kg less than yesterday']] },
+  };
+  for (const name of Object.keys(LIVE)) await using(name, async (app, page) => {
+    const bad = [];
+    for (const key of Object.keys(LIVE[name])) for (const [fields, want] of LIVE[name][key]) { const got = await page.evaluate((a) => _lgLive(a.key, a.fields), { key, fields }); if (got !== want) bad.push(name + ' ' + key + ' ' + J(fields) + ': "' + got + '" not "' + want + '"'); }
+    assert(!bad.length, bad.join('\n    '));
+  });
+});
+serial('what a form refuses, the first thing wrong in its own order, and what it takes', async () => {
+  const R = { km: '5', time: '27:30' }, S = { type: 'Tennis', minutes: '60' };
+  const BAD = {
+    run: [[R, null], [{}, 'km: How far was it?'], [{ km: '0', time: '27:30' }, 'km: How far was it?'], [{ km: 'far', time: '27:30' }, 'km: How far was it?'], [{ km: '400', time: '40:00:00' }, 'time: Type the time as minutes and seconds, like 28:30.'], [{ km: '400.1', time: '20:00:00' }, 'km: That is over 400 km. Check the distance.'],
+      [{ km: '5' }, 'time: How long did it take?'], [{ km: '5', time: '0:00' }, 'time: Type the time as minutes and seconds, like 28:30.'], [{ km: '5', time: '27:75' }, 'time: Type the time as minutes and seconds, like 28:30.'], [{ km: '10', time: '15:00' }, null], [{ km: '10', time: '14:59' }, 'time: Nobody runs that fast. Check the distance and the time.'],
+      [Object.assign({ hr: '29' }, R), 'hr: A heart rate is between 30 and 240. Leave it empty if you have none.'], [Object.assign({ hr: '30' }, R), null], [Object.assign({ hr: '240' }, R), null], [Object.assign({ hr: '241' }, R), 'hr: A heart rate is between 30 and 240. Leave it empty if you have none.'], [Object.assign({ hr: 'x' }, R), 'hr: A heart rate is between 30 and 240. Leave it empty if you have none.'],
+      [Object.assign({ date: '2026-12-15', hr: '9' }, R), 'date: Pick today or an earlier day.'], [Object.assign({ date: '2026-12-14' }, R), null], [Object.assign({ date: 'soon' }, R), 'date: Which day was it?'], [Object.assign({ date: '' }, R), null]],
+    weight: [[{ weight: '180' }, null], [{}, 'weight: What did you weigh?'], [{ weight: 'x' }, 'weight: What did you weigh?'], [{ weight: '49.9' }, 'weight: A body weight is between 50 and 700 lb.'], [{ weight: '50' }, null], [{ weight: '700' }, null], [{ weight: '700.1' }, 'weight: A body weight is between 50 and 700 lb.'], [{ weight: '180', date: '2027-01-01' }, 'date: Pick today or an earlier day.']],
+    measures: [[{ hips: '40' }, null], [{}, 'waist: Measure one part at least.'], [{ waist: '0', arms: '' }, 'waist: Measure one part at least.'], [{ waist: '33', arms: 'big' }, 'arms: Type it in inches, like 33.5.'], [{ arms: '14,75', date: '2026-12-15' }, 'date: Pick today or an earlier day.']],
+    activity: [[S, null], [{ minutes: '60' }, 'type: What was it?'], [{ type: 'Running', minutes: '60' }, 'type: What was it?'], [{ type: 'Yoga' }, 'minutes: How many minutes was it?'], [{ type: 'Yoga', minutes: '0' }, 'minutes: How many minutes was it?'], [{ type: 'Yoga', minutes: '1' }, null], [{ type: 'Yoga', minutes: '600' }, null], [{ type: 'Yoga', minutes: '601' }, 'minutes: That is over 600 minutes. Check it.'],
+      [Object.assign({ 'f:setsWon': 'three' }, S), 'f:setsWon: Type a number.'], [Object.assign({ 'f:setsWon': '3', 'f:opponent': 'Sam' }, S), null], [Object.assign({ date: '2026-12-15' }, S), 'date: Pick today or an earlier day.']],
+    'activity:Golf': [[{ minutes: '90' }, null]], 'run:1': [[R, undefined]],
+  };
+  const ask = (page, key, fields) => page.evaluate((a) => { const b = _lgBad(a.key, a.fields); return b ? b.field + ': ' + b.text : b; }, { key, fields });
+  await using('monday', async (app, page) => {
+    const bad = [];
+    for (const key of Object.keys(BAD)) for (const [fields, want] of BAD[key]) { const got = await ask(page, key, fields); if (got !== want) bad.push(key + ' ' + J(fields) + ': ' + got + '\n  not ' + want); }
+    // the words as the log keeps them: numbers in km, lb and inches, nothing that was not typed
+    const vals = await page.evaluate((a) => [_lgVals('run', { km: '5,2', time: '2830', feel: '4', type: 'race', notes: ' Wind. ', hr: '151' }), _lgVals('run', { km: '3', time: '30' }), _lgVals('weight', { weight: '180.4', date: '2026-12-10' }), _lgVals('measures', { waist: '33,5', hips: '' }),
+      _lgVals('activity:Tennis', { minutes: '60', 'f:setsWon': '2', 'f:opponent': ' Sam ', 'f:setsLost': '', notes: '' }), _lgVals('activity', { type: 'CrossFit', minutes: '12', 'f:wodName': 'Fran', moves: [{ name: 'Thruster', reps: '21', load: '75' }, { name: '', reps: '9', load: '' }] })]);
+    const T = '2026-12-14', want = [{ km: 5.2, sec: 1710, time: '28:30', date: T, hr: 151, feel: 4, type: 'race', note: 'Wind.' }, { km: 3, sec: 1800, time: '30:00', date: T, feel: 0, type: 'easy', note: '' }, { lb: 180.4, date: '2026-12-10' }, { parts: { waist: 33.5 }, date: T },
+      { type: 'Tennis', minutes: 60, data: { setsWon: 2, opponent: 'Sam' }, date: T, notes: '' }, { type: 'CrossFit', minutes: 12, data: { wodName: 'Fran', movements: [{ name: 'Thruster', reps: 21, weight: 75 }] }, date: T, notes: '' }];
+    want.forEach((w, i) => { const sorted = (o) => J(Object.keys(o).sort().map((k) => [k, o[k]])); if (sorted(vals[i]) !== sorted(w)) bad.push('as the log keeps it: ' + J(vals[i]) + '\n  not ' + J(w)); });
+    assert(!bad.length, bad.join('\n    '));
+  });
+  await using('odd', async (app, page) => {
+    const bad = [];
+    for (const [key, fields, want] of [['run', { km: '248', time: '20:00:00' }, null], ['run', { km: '249', time: '20:00:00' }, 'km: That is over 248.55 mi. Check the distance.'], ['weight', { weight: '22.7' }, null], ['weight', { weight: '22.6' }, 'weight: A body weight is between 22.7 and 317.5 kg.'], ['weight', { weight: '317.5' }, null], ['weight', { weight: '317.6' }, 'weight: A body weight is between 22.7 and 317.5 kg.']]) { const got = await ask(page, key, fields); if (got !== want) bad.push(key + ' ' + J(fields) + ': ' + got); }
+    const v = await page.evaluate(() => [_lgVals('run', { km: '3', time: '24:00' }).km, _lgVals('weight', { weight: '81.6' }).lb, _lgVals('activity:Cycling', { minutes: '60', 'f:distance': '20', 'f:avgHR': '140' }).data]);
+    if (J(v) !== J([4.83, 179.9, { distance: 32.19, avgHR: 140 }])) bad.push(J(v));
+    assert(!bad.length, bad.join('\n    '));
+  });
+});
 serial('the sum by which the page knows that the Log reads another thing', async () => {
   await using('places', async (app, page) => {
     const still = await page.evaluate(() => { const a = _lgSum(); _lgModel(1); getTodayActivity(); return a === _lgSum(); }); assert(still, 'nothing done, the same sum');
