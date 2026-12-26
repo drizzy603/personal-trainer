@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-60"/>
+<meta name="build" content="20261226-61"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -9532,6 +9532,23 @@ function _sportBad(v, only){
     ['long', 'minutes', min && v.minutes>600, 'That is over 600 minutes. Check it.']]
     .concat(Object.keys(v.data||{}).map(function(k){ return ['number', 'f:'+k, v.data[k]!==v.data[k], 'Type a number.']; }), _dayBad(v)), only);
 }
+// ── Filing a log ── one way a kind, for the web's forms, the iPhone's and the Coach's tools: what was checked goes in (in the
+// log's own units, as _lgVals answers it), the record as it was filed comes out; null: it did not fit, and lsSet has said so.
+// No form is read here: what stands in one is its caller's.
+function _fileLog(key, rec){ return lsSet(key, [rec].concat(lsGet(key)||[])) ? rec : null; }   // a new array: one that does not fit leaves the old one as it was
+function _runAdd(v){
+  var rec={id:_freshId(getRuns()), distance:v.km, time:v.time, date:v.date, week:weekForDate(v.date), note:v.note, hr:v.hr||0, type:v.type};
+  if(v.feel!=null) rec.feel=v.feel;
+  if(!_fileLog('kt_runs', rec)) return null;
+  invalidateCoachCard(); return rec;
+}
+function _bwAdd(v){ return _fileLog('kt_bw', {id:_freshId(getBodyWeights()), date:v.date, weight:v.lb}); }
+function _measureAdd(v){ return _fileLog('kt_measurements', Object.assign({date:v.date}, v.parts)); }
+function _sportAdd(v){
+  var rec=_fileLog('kt_sports', {id:_freshId(getSportLogs()), date:v.date, type:v.type, duration:v.minutes, data:v.data||{}, notes:v.notes});
+  if(rec) invalidateCoachCard();
+  return rec;
+}
 function _rlogPaceText(dist, time){
   var d=parseFloat(dist), norm=_normRunTime(time);
   if(!(d>0) || !norm) return '';
@@ -9561,22 +9578,8 @@ function saveInlineRun(){
   var hr = parseInt(runLogDraft.hr) || 0;
   var date = (runLogDraft.date||'').trim() || (document.getElementById('kt-rlog-date')||{}).value || todayISO();   // the day the form shows
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }
-  var note = (runLogDraft.note||'').trim();
-  var rec = {
-    id: Date.now(),
-    distance: dStore(dist),
-    time: time,
-    date: date,
-    week: weekForDate(date),
-    note: note,
-    hr: hr,
-    type: runLogPendingType,
-    feel: runLogDraft.feel||0
-  };
-  // A new array; on storage full the form stays open with what was typed (lsSet has said so).
-  var runs = [rec].concat(getRuns());
-  if(!lsSet('kt_runs', runs)) return;
-  invalidateCoachCard();
+  var rec = _runAdd({km:dStore(dist), time:time, date:date, note:(runLogDraft.note||'').trim(), hr:hr, type:runLogPendingType, feel:runLogDraft.feel||0});
+  if(!rec) return;   // storage full: the form stays open with what was typed
   runLogOpen = false;
   runLogConfirmed = {id: rec.id, km: rec.distance, time: rec.time};
   checkMilestones({delayToast:600});
@@ -16473,10 +16476,8 @@ function saveSportLog(){
     return;
   }
   if(date > todayISO()){ showToast('Pick today or an earlier date','err'); return; }   // as runs: never filed ahead
-  var rec={id:Date.now(),date:date,type:logSportType,duration:dur,data:data,notes:notes};
-  var logs=[rec].concat(getSportLogs());
-  if(!lsSet('kt_sports',logs)) return;   // storage full: the form keeps what was typed
-  invalidateCoachCard();
+  var rec=_sportAdd({type:logSportType, minutes:dur, data:data, date:date, notes:notes});
+  if(!rec) return;   // storage full: the form keeps what was typed
   // The form starts over: render() keeps typed values, so a second tap filed the log again.
   _formFresh(['spDate','spDuration','spNotes','spAIDesc'].concat(getSportFields(sport.id).map(function(f){ return 'sp_'+f.id; })));
   cfDraftMoves=[];
@@ -16943,17 +16944,8 @@ function saveSportEditorial(){
     var mv = _cfMovesForSave();
     if(mv) data.movements = mv;
   }
-  var rec = {
-    id: Date.now(),
-    date: date,
-    type: logSportType,
-    duration: dur,
-    data: data,
-    notes: notes
-  };
-  var logs = [rec].concat(getSportLogs());
-  if(!lsSet('kt_sports', logs)) return;   // storage full: the draft is kept
-  invalidateCoachCard();
+  var rec = _sportAdd({type:logSportType, minutes:dur, data:data, date:date, notes:notes});
+  if(!rec) return;   // storage full: the draft is kept
   // Reset draft for next entry.
   sportLogDraft = {duration:'', notes:'', date:'', f:{}};
   cfDraftMoves = [];
@@ -17188,13 +17180,10 @@ function saveBodyWeight(){
   var d=(document.getElementById('bwDate')||{}).value||todayISO();
   if(!v){showToast('Enter a weight','err');return;}
   if(d>todayISO()){showToast('Pick today or an earlier date','err');return;}   // a weigh-in ahead read as the current body weight
-  v=wStore(v);   // typed in the display unit, stored in lb
-  var rec={id:Date.now(),date:d,weight:v};
-  var bws=getBodyWeights().concat([rec]);
-  bws.sort(function(a,b){return b.date<a.date?-1:b.date>a.date?1:0;});
-  // A new array; on storage full nothing reads as logged and the field keeps what was typed
+  var rec=_bwAdd({lb:wStore(v), date:d});   // typed in the display unit, stored in lb
+  // On storage full nothing reads as logged and the field keeps what was typed
   // (lsSet has said so; "✓ logged · UNDO" used to show over a save that never happened).
-  if(!lsSet('kt_bw',bws)) return;
+  if(!rec) return;
   bwLogConfirmed={id:rec.id};
   _formFresh(['bwVal','bwDate']);   // render() keeps typed values: a second tap filed the weigh-in again
   render();
@@ -17232,14 +17221,14 @@ function saveMeasurement(){
   var d=(document.getElementById('msDate')||{}).value||todayISO();
   if(d>todayISO()){showToast('Pick today or an earlier date','err');return;}   // as weigh-ins
   var fields=[['msWaist','waist'],['msChest','chest'],['msArms','arms'],['msHips','hips'],['msThighs','thighs']];
-  var entry={date:d};var hasAny=false;
+  var parts={};var hasAny=false;
   fields.forEach(function(f){
     var el=document.getElementById(f[0]);var v=el?parseFloat(el.value):0;
-    if(v>0){entry[f[1]]=v;hasAny=true;}
+    if(v>0){parts[f[1]]=v;hasAny=true;}
   });
   if(!hasAny){showToast('Enter at least one measurement','err');return;}
   // Storage full: lsSet's error stands ("Measurements saved" used to replace it) and the fields keep what was typed.
-  if(!lsSet('kt_measurements',[entry].concat(getMeasurements()))) return;
+  if(!_measureAdd({parts:parts, date:d})) return;
   _formFresh(['msDate'].concat(fields.map(function(f){ return f[0]; })));   // as a weigh-in's
   showToast('Measurements saved');render();
 }
@@ -21244,11 +21233,8 @@ function _executeCoachToolRaw(name,input){
       var bwDate=String(input.date||'').trim();
       if(!/^\d{4}-\d{2}-\d{2}$/.test(bwDate)) bwDate=todayISO();
       if(bwDate>todayISO()) return {ok:false,error:'date '+bwDate+' is in the future; log body weight on or before today ('+todayISO()+'). Nothing was saved.'};
-      var bws=getBodyWeights();
       bwVal=wStore(bwVal);
-      bws.push({id:_freshId(bws),date:bwDate,weight:bwVal});
-      bws.sort(function(a,b){return b.date<a.date?-1:b.date>a.date?1:0;});
-      lsSet('kt_bw',bws);
+      _bwAdd({lb:bwVal, date:bwDate});
       render();
       return {ok:true,message:'logged '+fmtBW(bwVal)+' on '+bwDate};
     }
@@ -21268,10 +21254,7 @@ function _executeCoachToolRaw(name,input){
       var rnote=String(input.note||'').trim();
       var _rtw=(input.separate===true||input.separate==='true')?null:_coachRunTwin(rdate, rkm, rtime);
       if(_rtw) return {ok:false,duplicate:_rtw.id,error:'Already saved: [id:'+_rtw.id+'] '+_rtw.date+' · '+fmtD(parseFloat(_rtw.distance||_rtw.dist)||0)+' · '+_rtw.time+'. Nothing was saved. Tell the user it is already logged; only if they say it was a second, separate run that day, call log_run again with separate:true.'};
-      var rruns=[{id:_freshId(getRuns()),distance:Math.round(rkm*100)/100,time:rtime,
-        date:rdate,week:weekForDate(rdate),note:rnote,hr:rhr,type:rtype}].concat(getRuns());
-      if(!lsSet('kt_runs',rruns)) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-      invalidateCoachCard();
+      if(!_runAdd({km:Math.round(rkm*100)/100, time:rtime, date:rdate, note:rnote, hr:rhr, type:rtype})) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
       render();
       return {ok:true,message:'Run logged: '+fmtD(rkm)+' in '+rtime+' on '+rdate};
     }
@@ -21384,9 +21367,7 @@ function _executeCoachToolRaw(name,input){
       var snotes=String(input.notes||'').trim();
       var _stw=(input.separate===true||input.separate==='true')?null:_coachSportTwin(sdate, stype, sdur);
       if(_stw) return {ok:false,duplicate:_stw.id,error:'Already saved: [id:'+_stw.id+'] '+_stw.date+' · '+_stw.type+(_stw.duration?' · '+_stw.duration+'min':'')+'. Nothing was saved. Tell the user it is already logged; only if they say it was a second, separate session that day, call log_sport again with separate:true.'};
-      var slogs=[{id:_freshId(getSportLogs()),date:sdate,type:stype,duration:sdur,data:{},notes:snotes}].concat(getSportLogs());
-      if(!lsSet('kt_sports',slogs)) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
-      invalidateCoachCard();
+      if(!_sportAdd({type:stype, minutes:sdur, date:sdate, notes:snotes})) return {ok:false,error:'Storage is full on the phone, so nothing was saved. Ask the user to export a backup from Settings and free space, then try again.'};
       render();
       return {ok:true,message:stype+' logged: '+sdur+' min on '+sdate};
     }

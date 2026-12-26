@@ -574,3 +574,21 @@ serial('the sum by which the page knows that the Log reads another thing', async
     assert(await page.evaluate(() => _lgSum()) !== at18, 'the suggestions of the morning are not the evening\u2019s');
   });
 });
+
+serial('a log is filed by one function a kind, which reads no element and answers null when it does not fit', async () => {
+  await using('streak', async (app, page) => {
+    const r = await page.evaluate(() => {
+      Date.now = () => 1766000000000; const D = Document.prototype, was = [D.getElementById, D.querySelector, D.querySelectorAll], no = () => { throw new Error('an element was read'); };
+      const add = () => [_runAdd({ km: 5.2, time: '28:30', date: '2026-12-15', note: 'x', type: 'easy' }), _bwAdd({ lb: 181, date: '2026-12-15' }), _measureAdd({ parts: { waist: 33 }, date: '2026-12-15' }), _sportAdd({ type: 'Yoga', minutes: 40, date: '2026-12-15', notes: '' })], o = {};
+      D.getElementById = D.querySelector = D.querySelectorAll = no;
+      try { o.recs = add(); o.twin = add().map((x) => x.id); } finally { D.getElementById = was[0]; D.querySelector = was[1]; D.querySelectorAll = was[2]; }
+      const set = Storage.prototype.setItem, n = [getRuns(), getBodyWeights(), getMeasurements(), getSportLogs()].map((l) => l.length); Storage.prototype.setItem = () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; };
+      try { o.full = add(); } finally { Storage.prototype.setItem = set; } o.same = J2([getRuns(), getBodyWeights(), getMeasurements(), getSportLogs()].map((l) => l.length)) === J2(n); return o;
+      function J2(x) { return JSON.stringify(x); }
+    });
+    const id = 1766000000000, last = (n) => n;
+    assert(J(r.recs) === J([{ id: r.recs[0].id, distance: 5.2, time: '28:30', date: '2026-12-15', week: 9, note: 'x', hr: 0, type: 'easy' }, { id: r.recs[1].id, date: '2026-12-15', weight: 181 }, { date: '2026-12-15', waist: 33 }, { id, date: '2026-12-15', type: 'Yoga', duration: 40, data: {}, notes: '' }]), 'the records: ' + J(r.recs));
+    assert([0, 1, 3].every((i) => r.twin[i] > r.recs[i].id) && last(r.twin[2]) === undefined, 'in the same moment another id: ' + J(r.twin));
+    assert(J(r.full) === '[null,null,null,null]' && r.same, 'storage full: ' + J([r.full, r.same]));
+  });
+});
