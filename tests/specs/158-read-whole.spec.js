@@ -27,6 +27,31 @@ for (const [width, zoom] of [[320, 1.25], [430, 1]]) {
   }));
 }
 
+// A field is made low for a moment to be measured. WebKit then holds the shorter sheet to its new end and does not give the
+// place back (a sheet at its end jumped 129 px at the first letter typed). Chromium waits, and scrolls to the cursor after a
+// key: so the case holds the sheet as WebKit does, and the letters come by the field's own event.
+serial('the sheet stands still while a long field is typed in, and a saved text with a line break is no change', () => using({ seed: plan({ seed: { kt_profile: J({ goals: 'Bench 225\nRun a 5k', notes: GOAL }) } }), page: { viewport: { width: 375, height: 667 } } }, async (app, p) => {
+  await p.evaluate(() => {
+    const real = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight').get;
+    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get() { const v = real.call(this), s = this.tagName === 'TEXTAREA' && this.closest('.kt-sheet'); if (s) s.scrollTop = Math.min(s.scrollTop, real.call(s) - s.clientHeight); return v; } });
+    openProfileSheet();
+  });
+  await app.wait(60);
+  const at = () => p.evaluate(() => { const s = document.querySelector('#profileOverlay .kt-sheet'); return [Math.round(s.scrollTop), Math.round(document.getElementById('pf-notes').getBoundingClientRect().top)]; });
+  const put = (v) => p.evaluate((v) => { const n = document.getElementById('pf-notes'); n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  await p.evaluate(() => { document.querySelector('#profileOverlay .kt-sheet').scrollTop = 9999; });
+  const was = await at(); assert(was[0] > 60, 'scrolled to its end: ' + J(was));
+  await put(GOAL + '.'); eq(await at(), was, 'the sheet and the field after a letter');
+  await put(GOAL); eq(await at(), was, 'and after it is taken back');
+  await p.click('#profileOverlay .btn-primary');
+  eq([(await app.toast())[0], (await app.get('kt_profile')).goals], ['No changes', 'Bench 225\nRun a 5k'], 'saved with nothing changed');
+}));
+
+serial('a long field is whole after the text size changes under the open sheet', () => using({ seed: plan({ seed: { kt_profile: J({ goals: GOAL }) } }), page: { viewport: { width: 375, height: 667 } } }, async (app, p) => {
+  await p.evaluate(() => { applyDynamicType(1); openProfileSheet(); }); await app.wait(60);
+  for (const z of [1.24, 1.12, 1]) { await p.evaluate((z) => applyDynamicType(z), z); eq((await fields(p)).filter((x) => x.cut > 1).map((x) => x.id), [], 'cut at ' + z); }
+}));
+
 // Each text's colour over the first solid ground behind it, with every opacity on the way counted.
 const CONTRAST = (sel) => {
   document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) {} });   // a sheet fades in

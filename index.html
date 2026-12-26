@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-12"/>
+<meta name="build" content="20261225-13"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -258,9 +258,11 @@ html,body{background:var(--bg);color:var(--text);
   -webkit-text-size-adjust:100%;height:100%;overflow:hidden;letter-spacing:-.011em;}
 /* Up to iOS 26 an iPhone's engine sizes a text by this percentage of its written size and leaves every zoom out of it: at the
    plain 100% Larger Text made each box larger and no word. There (html.kt-tsa: applyDynamicType measures it) the page asks
-   for the zoom's own percentage, and for both where something zooms by itself (the workout's card). iOS 27 and every other
-   engine grow the words with the zoom, and by this as well: asked there too, they came out twice as much larger. */
+   for the zoom's own percentage, and for both where something zooms by itself (the workout's card); a drawing's words grow with
+   the drawing. iOS 27 and every other engine grow the words with the zoom, and by this as well: asked there too, they came
+   out twice as much larger. */
 html.kt-tsa,html.kt-tsa body{-webkit-text-size-adjust:calc(100%*var(--dt-z,1));}
+html.kt-tsa svg{-webkit-text-size-adjust:100%;}
 html.kt-tsa :is(.kt-r-scroll>.kt-r-card-name,.kt-r-idle .kt-r-card-name,.kt-r-target,.kt-eng-name,.kt-step-row,.kt-rest-time,.kt-pr-hero){-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-big,1));}
 html.kt-tsa .kt-r-idle .kt-main-tag{-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-small,1));}
 input,textarea,button,select{font-family:inherit;-webkit-appearance:none;appearance:none;outline:none;}
@@ -20239,7 +20241,12 @@ function _cardSignals(){
   return out.length?out.join(' \u00b7 '):'none';
 }
 // A field for a few lines is as tall as its text (a one-line one cut a longer goal at its edge), and Return ends the typing.
-function _growField(el){ el.style.height='auto'; el.style.height=(el.scrollHeight+el.offsetHeight-el.clientHeight)+'px'; }
+// Measured at its lowest, the field makes its sheet shorter for a moment: WebKit moves a sheet that stands at its end, and leaves it moved.
+function _growField(el){
+  var s=el.closest('.kt-sheet'), top=s ? s.scrollTop : 0;
+  el.style.height='auto'; el.style.height=(el.scrollHeight+el.offsetHeight-el.clientHeight)+'px';
+  if(s) s.scrollTop=top;
+}
 function _fieldDone(ev){ if(ev.key==='Enter' && !ev.isComposing){ ev.preventDefault(); ev.target.blur(); } }
 // Settings sheet for the profile.
 function openProfileSheet(){
@@ -20267,7 +20274,7 @@ function openProfileSheet(){
 }
 function saveProfileSheet(){
   var patch={};
-  PROFILE_FIELDS.forEach(function(f){ var el=document.getElementById('pf-'+f[0]); if(el) patch[f[0]]=el.value.replace(/\s*\n\s*/g,' '); });
+  PROFILE_FIELDS.forEach(function(f){ var el=document.getElementById('pf-'+f[0]); if(el && el.value!==el.defaultValue) patch[f[0]]=el.value.replace(/\s*\n\s*/g,' '); });
   var ch=saveProfile(patch);
   closeProfileSheet();
   showToast(ch.length?'Profile saved':'No changes');
@@ -27238,6 +27245,7 @@ function applyDynamicType(force){
   if(window._vvChatSync) _vvChatSync();   // keys up: --vv-h and --vv-top are in CSS px at the zoom
   // A smaller text size lowers the root zoom: fields raised for the larger one go up again.
   if(typeof _fieldFloor==='function' && document.body) _fieldFloor(document.body);
+  document.querySelectorAll('#profileOverlay textarea').forEach(_growField);
 }
 function toggleDynType(){
   localStorage.setItem('kt_dyn_type', localStorage.getItem('kt_dyn_type')==='0'?'1':'0');
