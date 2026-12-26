@@ -1230,7 +1230,7 @@
        "id": "storage.cache",
        "kind": "info",
        "title": "Page cache",
-       "value": "1 KB"
+       "value": "0 KB"
       },
       {
        "id": "storage.note",

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-8"/>
+<meta name="build" content="20261225-9"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5265,7 +5265,7 @@ function _storageBytes(){
   }catch(e){}
   return {total:total, cache:cache, chat:chat, data:Math.max(0,total-cache-chat)};
 }
-function _fmtMB(b){ return b>=1048576 ? (Math.round(b/104857.6)/10)+' MB' : Math.max(1,Math.round(b/1024))+' KB'; }
+function _fmtMB(b){ return b>=1048576 ? (Math.round(b/104857.6)/10)+' MB' : (b ? Math.max(1,Math.round(b/1024)) : 0)+' KB'; }   // nothing is 0 KB: at 1 the parts came to more than their sum
 function _showStorageBreakdown(){
   var st=_storageBytes();
   showToast('Training data '+_fmtMB(st.data)+' · Chat '+_fmtMB(st.chat)+' · Page cache '+_fmtMB(st.cache));

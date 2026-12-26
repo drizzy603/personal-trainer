@@ -144,7 +144,7 @@ async function stored(app) {
   const o = await ev(app, () => { const x = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); x[k] = localStorage.getItem(k).length; } return x; });
   const sum = (f) => Object.keys(o).filter(f).reduce((n, k) => n + (k.length + o[k]) * 2, 0);
   const cache = sum((k) => k === 'kt_cached_html'), chat = sum((k) => k === 'kt_coach_msgs' || k === 'kt_coach_card'), total = sum(() => true);
-  const say = (b) => (b >= 1048576 ? Math.round(b / 104857.6) / 10 + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+  const say = (b) => (b >= 1048576 ? Math.round(b / 104857.6) / 10 + ' MB' : (b === 0 ? 0 : Math.max(1, Math.round(b / 1024))) + ' KB');
   return { total: say(total), chat: say(chat), cache: say(cache), data: say(total - chat - cache), bytes: total };
 }
 const stamp = (app) => ev(app, () => APP_BUILD);
@@ -652,7 +652,7 @@ serial('Native copy, its page: how it stands, the switch, Try again, Export, the
           f: { older: '1 time', lost: '2 times · 1 item', unexplained: '4', falls: 'full 1, busy 2, error 3', save: 'save 2.5 ms', times: 'longest 12 ms · facade start 2 ms · start check 31 ms' } })],
       ['not open this launch', st((x) => { x.store = null; }), [], true, copyPage('Off this launch · not open', '')],
       ['no facade in this document', st(), [], true, copyPage(IN_STEP, LAST, { f: { fall: '—', times: 'longest — · facade start — · start check —' } }), true],
-      ['odd', { store: { losses: 'x', wipeOffer: 7, lastHello: 0 }, counters: 'x', document: 3, crashVerdicts: 0, facade: 'attached' }, [], true, copyPage('In step · 0 items · 1 KB', '')],
+      ['odd', { store: { losses: 'x', wipeOffer: 7, lastHello: 0 }, counters: 'x', document: 3, crashVerdicts: 0, facade: 'attached' }, [], true, copyPage('In step · 0 items · 0 KB', '')],
     ];
     await ev(app, () => { _fpStorePlug().testKill = () => Promise.resolve({}); });
     const bad = [];
