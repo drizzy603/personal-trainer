@@ -7,7 +7,8 @@
 // replies: the native chat's turn goes through the shell's stream transport, which the harness answers from the same
 // fetch, one coachFetch for each of the turn's requests and no chat request through fetch itself; coach63 is every
 // build-63 iPhone below iOS 26 and every tab root that fell back), and tabs65 (build 65's tab root: Settings drawn by
-// the iPhone, its Theme and Routines rows tapped there, Routines' sheet a visit over it). The seed is the suite's with today made a Push day
+// the iPhone, its Theme and Routines rows tapped there, Routines' sheet a visit over it), tabs66 (Progress too) and tabs67
+// (Log too: Start pressed on the native list, the workout the page's, the link a place of the native Log). The seed is the suite's with today made a Push day
 // and an easy run logged today, and Math.random seeded too (the Progress hero's pick of the day is stored).
 // - The flows, in one document per shell: (1) Log: today's overview, Begin, three sets, Finish (Save & finish early),
 //   COMPLETE closed; (2) Progress: today's day sheet, its run moved a day back in the run editor and the toast's Undo;
@@ -49,13 +50,14 @@ function serial(name, fn) {
 const ev = (app, fn, arg) => app.page.evaluate(fn, arg);
 const J = (x) => JSON.stringify(x);
 
-const SHELLS = ['none', 'coach', 'coach61', 'coach63', 'tabs', 'tabsWeb', 'tabs63', 'tabs65', 'tabs66'];
-const ROOT = { tabs: true, tabsWeb: true, tabs63: true, tabs65: true, tabs66: true };   // the tab root: the native bar is the tabs
-const NATIVE_CHAT = { coach: true, coach61: true, coach63: true, tabs: true, tabs63: true, tabs65: true, tabs66: true };   // the question goes through the native chat's intents
-const NATIVE_HUB = { tabs: true, tabs63: true, tabs65: true, tabs66: true };   // the native Coach tab
-const STREAM = { coach63: true, tabs63: true, tabs65: true, tabs66: true };   // the native chat's turns go through coachFetch (build 63)
-const NATIVE_SET = { tabs65: true, tabs66: true };   // Settings drawn by the iPhone (build 65): the rows are tapped through settings.act and settings.open
-const NATIVE_PRG = { tabs66: true };   // Progress drawn by the iPhone (build 66): the run's editor opens through progress.open
+const SHELLS = ['none', 'coach', 'coach61', 'coach63', 'tabs', 'tabsWeb', 'tabs63', 'tabs65', 'tabs66', 'tabs67'];
+const ROOT = { tabs: true, tabsWeb: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the tab root: the native bar is the tabs
+const NATIVE_CHAT = { coach: true, coach61: true, coach63: true, tabs: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the question goes through the native chat's intents
+const NATIVE_HUB = { tabs: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the native Coach tab
+const STREAM = { coach63: true, tabs63: true, tabs65: true, tabs66: true, tabs67: true };   // the native chat's turns go through coachFetch (build 63)
+const NATIVE_SET = { tabs65: true, tabs66: true, tabs67: true };   // Settings drawn by the iPhone (build 65): the rows are tapped through settings.act and settings.open
+const NATIVE_PRG = { tabs66: true, tabs67: true };   // Progress drawn by the iPhone (build 66): the run's editor opens through progress.open
+const NATIVE_LOG = { tabs67: true };   // Log drawn by the iPhone (build 67): Start is pressed through log.act, the workout itself is the page's
 const FLOWS = ['log', 'progress', 'settings', 'coach', 'start'];
 const LEFT_OUT = { kt_last_open: true, kt_wch_log: true };
 const KEY = 'sk-ant-test';
@@ -267,7 +269,8 @@ async function smoke(shell) {
 const FLOW = {
   // (1) Log: today's overview, Begin, three sets, Finish, COMPLETE closed.
   log: async (t, o) => {
-    await t.click('#screen .kt-cta');   // START
+    if (NATIVE_LOG[o.shell]) await t.ev('start', () => __fpShell.call('log.act', { id: 'start', value: 'Push' }));
+    else await t.click('#screen .kt-cta');   // START
     await t.click('#sessionOverviewOverlay button:has-text("Begin workout")');
     await t.click('#runner-root .kt-r-target');   // the first lift's card: engaged
     for (let n = 1; n <= 3; n++) {
@@ -367,7 +370,9 @@ const FLOW = {
     await t.ev('trovo://start', () => { window._trovoOpen('trovo://start'); });
     // today's workout is on the log since flow 1: the link lands on the finished day, no sheet for a second one (spec 140, 31)
     await t.fact('start', async () => { await new Promise((r) => setTimeout(r, 400)); return { tab: currentTab, sub: logSubTab,
-      done: !!document.querySelector('#screen .kt-session-done'), sheet: !!document.getElementById('sessionOverviewOverlay') }; });
+      // (native Log: the place its newest model asks for; the day's words are the model's)
+      done: _fpUp('log') ? !!_doneToday(getTodayActivity()) && (JSON.parse(__fpShell.of('model').filter((m) => m.screen === 'log').pop().json).route || {}).place === 'workout' : !!document.querySelector('#screen .kt-session-done'),
+      sheet: !!document.getElementById('sessionOverviewOverlay') }; });
   },
 };
 for (const shell of SHELLS) {
@@ -455,7 +460,7 @@ for (const shell of SHELLS) {
   });
 }
 
-serial('every kt_* key equal after each flow under coach, coach61, coach63, tabs, tabsWeb, tabs63, tabs65 and tabs66 as under none (timestamps and ids masked)', async () => {
+serial('every kt_* key equal after each flow under coach, coach61, coach63, tabs, tabsWeb, tabs63, tabs65, tabs66 and tabs67 as under none (timestamps and ids masked)', async () => {
   const bad = [];
   for (const fl of FLOWS) {
     if (!RUNS.none || !RUNS.none.snaps[fl]) { bad.push('none did not finish ' + fl); continue; }

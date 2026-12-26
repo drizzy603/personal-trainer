@@ -1,0 +1,259 @@
+{
+ "ok": true,
+ "form": {
+  "key": "activity:CrossFit",
+  "title": "Log an activity",
+  "fields": [
+   {
+    "id": "type",
+    "kind": "choice",
+    "label": "What it was",
+    "value": "CrossFit",
+    "options": [
+     [
+      "Yoga",
+      "Yoga"
+     ],
+     [
+      "Hiking",
+      "Hiking"
+     ],
+     [
+      "Cycling",
+      "Cycling"
+     ],
+     [
+      "CrossFit",
+      "CrossFit"
+     ],
+     [
+      "Pickleball",
+      "Pickleball"
+     ],
+     [
+      "Swimming",
+      "Swimming"
+     ],
+     [
+      "Tennis",
+      "Tennis"
+     ],
+     [
+      "Basketball",
+      "Basketball"
+     ],
+     [
+      "Climbing",
+      "Climbing"
+     ],
+     [
+      "Soccer",
+      "Soccer"
+     ],
+     [
+      "Rowing",
+      "Rowing"
+     ],
+     [
+      "Boxing",
+      "Boxing"
+     ],
+     [
+      "Golf",
+      "Golf"
+     ],
+     [
+      "Other",
+      "Other"
+     ]
+    ],
+    "chips": true
+   },
+   {
+    "id": "minutes",
+    "kind": "stepper",
+    "label": "Minutes",
+    "value": "",
+    "unit": "minutes",
+    "step": "5",
+    "least": "1",
+    "most": "600",
+    "keys": "number"
+   },
+   {
+    "id": "f:wodName",
+    "kind": "text",
+    "label": "WOD name",
+    "value": "",
+    "hint": "Fran"
+   },
+   {
+    "id": "f:format",
+    "kind": "choice",
+    "label": "Format",
+    "value": "",
+    "options": [
+     [
+      "For Time",
+      "For Time"
+     ],
+     [
+      "AMRAP",
+      "AMRAP"
+     ],
+     [
+      "EMOM",
+      "EMOM"
+     ],
+     [
+      "Tabata",
+      "Tabata"
+     ],
+     [
+      "Strength",
+      "Strength"
+     ],
+     [
+      "Chipper",
+      "Chipper"
+     ]
+    ],
+    "none": true
+   },
+   {
+    "id": "f:score",
+    "kind": "text",
+    "label": "Score / time",
+    "value": "",
+    "hint": "5:23"
+   },
+   {
+    "id": "f:level",
+    "kind": "choice",
+    "label": "Level",
+    "value": "",
+    "options": [
+     [
+      "Rx",
+      "Rx"
+     ],
+     [
+      "Scaled",
+      "Scaled"
+     ],
+     [
+      "Masters",
+      "Masters"
+     ]
+    ],
+    "none": true
+   },
+   {
+    "id": "f:rounds",
+    "kind": "number",
+    "label": "Rounds done",
+    "value": "",
+    "keys": "number"
+   },
+   {
+    "id": "moves",
+    "kind": "moves",
+    "label": "Movements",
+    "value": [],
+    "unit": "lb",
+    "names": [
+     "Air Squat",
+     "Back Squat",
+     "Front Squat",
+     "Overhead Squat",
+     "Goblet Squat",
+     "Pistol",
+     "Deadlift",
+     "Sumo Deadlift",
+     "Romanian Deadlift",
+     "Clean",
+     "Power Clean",
+     "Squat Clean",
+     "Clean & Jerk",
+     "Jerk",
+     "Push Jerk",
+     "Push Press",
+     "Strict Press",
+     "Thruster",
+     "Snatch",
+     "Power Snatch",
+     "Squat Snatch",
+     "Kettlebell Swing",
+     "Turkish Get-up",
+     "Wall Ball",
+     "Box Jump",
+     "Box Step-over",
+     "Burpee",
+     "Burpee Box Jump-over",
+     "Devil Press",
+     "Pull-up",
+     "Chest-to-Bar Pull-up",
+     "Muscle-up",
+     "Ring Muscle-up",
+     "Ring Dip",
+     "Ring Row",
+     "Handstand Push-up",
+     "Handstand Walk",
+     "Push-up",
+     "Dip",
+     "Rope Climb",
+     "Toes-to-Bar",
+     "Knees-to-Elbows",
+     "Sit-up",
+     "GHD Sit-up",
+     "V-up",
+     "Double-Under",
+     "Single-Under",
+     "Lunge",
+     "Overhead Lunge",
+     "Farmer Carry",
+     "Row · cals",
+     "Bike · cals",
+     "Ski Erg · cals",
+     "Run · m",
+     "Sled Push",
+     "Bench Press"
+    ]
+   },
+   {
+    "id": "describe",
+    "kind": "describe",
+    "label": "Describe it",
+    "value": "",
+    "hint": "Fran in 6:40, 75 lb",
+    "button": "Fill it in"
+   },
+   {
+    "id": "date",
+    "kind": "date",
+    "label": "Date",
+    "value": "2026-12-14",
+    "max": "2026-12-14",
+    "words": "Today"
+   },
+   {
+    "id": "notes",
+    "kind": "text",
+    "label": "Notes",
+    "value": "",
+    "long": true
+   },
+   {
+    "id": "fields",
+    "kind": "link",
+    "label": "Change these fields",
+    "value": "",
+    "more": true,
+    "tap": {
+     "open": "fields:CrossFit"
+    }
+   }
+  ],
+  "save": "Save activity"
+ }
+}

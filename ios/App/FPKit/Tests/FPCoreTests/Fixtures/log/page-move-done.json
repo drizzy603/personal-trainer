@@ -1,0 +1,26 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Move Pull to",
+  "card": true,
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "days",
+    "foot": "Only this week changes.",
+    "rows": [
+     {
+      "sub": "Nothing planned",
+      "tap": {
+       "act": "move:2026-12-16",
+       "value": "2026-12-20"
+      },
+      "id": "to:2026-12-20",
+      "title": "Sunday"
+     }
+    ]
+   }
+  ],
+  "key": "move:2026-12-16"
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "page": {
+  "title": "All measurements",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "all",
+    "rows": [
+     {
+      "sub": "Waist 33.5 in, chest 41 in, thighs 23 in",
+      "remove": {
+       "act": "delete:measure:0:2026-12-13"
+      },
+      "id": "ms:0",
+      "title": "Sunday, December 13"
+     },
+     {
+      "sub": "Waist 34 in, chest 40.75 in, thighs 23 in",
+      "remove": {
+       "act": "delete:measure:1:2026-11-29"
+      },
+      "id": "ms:1",
+      "title": "Sunday, November 29"
+     },
+     {
+      "sub": "Hips 40 in",
+      "remove": {
+       "act": "delete:measure:2:2026-11-03"
+      },
+      "id": "ms:2",
+      "title": "Tuesday, November 3"
+     }
+    ]
+   }
+  ],
+  "key": "measured"
+ }
+}

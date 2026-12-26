@@ -1,0 +1,30 @@
+{
+ "ok": true,
+ "form": {
+  "key": "weight",
+  "title": "Log my weight",
+  "fields": [
+   {
+    "id": "weight",
+    "kind": "stepper",
+    "label": "Weight",
+    "value": "81.6",
+    "unit": "kg",
+    "step": "0.1",
+    "least": "22.7",
+    "most": "317.5",
+    "keys": "decimal"
+   },
+   {
+    "id": "date",
+    "kind": "date",
+    "label": "Date",
+    "value": "2026-12-14",
+    "max": "2026-12-14",
+    "words": "Today"
+   }
+  ],
+  "save": "Save weight",
+  "live": "The same as yesterday"
+ }
+}

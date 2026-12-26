@@ -37,7 +37,7 @@
 //   with hello late, are announced (sheets {open:true}) before hello's answer; modal/* sends no selectTab; runner/rest
 //   selects Log and is not announced (D8); a reload in the same launch routes nothing.
 // Every native boot names its shell (the mark above): FP_SHELL_INERT runs skip this spec.
-const { boot, assert, run, CANONICAL_61 } = require('../lib/harness');
+const { boot, assert, run, CANONICAL_61, CANONICAL_67 } = require('../lib/harness');
 
 // One case at a time: each starts its own browser.
 let _chain = Promise.resolve();
@@ -54,7 +54,7 @@ const KEY = 'sk-ant-test';
 const PHOTO = '/9j/4AAQSkZJRg==';
 const WORDS = 'Form check on this one?';
 // The tab root's flag with the shell's first frame on `selected` (contract 9's mapping for a link or a route).
-const TABS = (selected, extra) => Object.assign(JSON.parse(CANONICAL_61.tabs), { tabs: { bar: { h: 83, safe: 34 }, selected } }, extra || {});
+const TABS = (selected, extra, shell) => Object.assign(JSON.parse(shell ? CANONICAL_67[shell] : CANONICAL_61.tabs), { tabs: { bar: { h: 83, safe: 34 }, selected } }, extra || {});
 
 // In the page, before its scripts:
 // - the coach API answering at once (as spec 123's), and __w(ms);
@@ -249,8 +249,9 @@ const look = (app, i) => ev(app, (i) => {
 }, i || 0);
 
 // ── trovo://start ─────────────────────────────────────────────────────────────────────────────────────────────────
-serial('trovo://start under tabs: the shell\'s order (Log selected by deepLink, then _trovoOpen) and the reverse each end on Log with today\'s session opened once and one page selectTab {tab:\'log\'} (in the shell\'s order of the selected tab: answered with it, the seq unchanged, nothing sent back); a cold start (the link taken at +400 ms) the same', async () => {
-  const app = await pageBoot('tabs', { init: TODAY_PUSH });
+for (const [shell, own] of [['tabs'], ['tabs67', 'tabs67']]) {   // the second with native Log, Progress and Settings beside the Coach
+serial('trovo://start under ' + shell + ': the shell\'s order (Log selected by deepLink, then _trovoOpen) and the reverse each end on Log with today\'s session opened once and one page selectTab {tab:\'log\'} (in the shell\'s order of the selected tab: answered with it, the seq unchanged, nothing sent back); a cold start (the link taken at +400 ms) the same', async () => {
+  const app = await pageBoot(shell, { init: TODAY_PUSH });
   try {
     await ready(app, true);
     const one = (order) => ev(app, async (order) => {
@@ -279,7 +280,7 @@ serial('trovo://start under tabs: the shell\'s order (Log selected by deepLink, 
     assert(b.seq1 === b.seq0 + 1 && b.seq === b.seq1 && b.back.length === 0, 'the reverse: the deep link\'s selection of the selected tab moves and sends nothing: ' + J(b));
     assert(b.tab === 'log' && b.scene === 'log' && b.opened === 1, 'the reverse: on Log, today\'s session opened once: ' + J(b));
   } finally { await app.close(); }
-  const cold = await pageBoot(TABS('log'), { init: TODAY_PUSH + 'window.__parked = "trovo://start";' });
+  const cold = await pageBoot(TABS('log', null, own), { init: TODAY_PUSH + 'window.__parked = "trovo://start";' });
   try {
     await cold.page.waitForFunction(() => window.__overviews > 0, null, { timeout: 15000 });
     await settle(cold, 300);
@@ -292,10 +293,12 @@ serial('trovo://start under tabs: the shell\'s order (Log selected by deepLink, 
     assert(o.tab === 'log' && o.opened === 1, 'cold: today\'s session opened once: ' + J(o));
   } finally { await cold.close(); }
 });
+}
 
 // ── trovo://share, warm ───────────────────────────────────────────────────────────────────────────────────────────
-serial('trovo://share, warm, as the root does it under tabs: one getPendingShare at once, one selectTab {tab:\'coach\', intent:\'chat\'} of the selected tab, the chat presented on a model holding the photo\'s key and the comment as its composer.draft, #screen only the placeholder; the return path\'s check finds nothing; no second reader while one is in flight; a share over the chat keeps it up', async () => {
-  const app = await pageBoot('tabs');
+for (const [shell, own] of [['tabs'], ['tabs67', 'tabs67']]) {   // the second with native Log, Progress and Settings beside the Coach
+serial('trovo://share, warm, as the root does it under ' + shell + ': one getPendingShare at once, one selectTab {tab:\'coach\', intent:\'chat\'} of the selected tab, the chat presented on a model holding the photo\'s key and the comment as its composer.draft, #screen only the placeholder; the return path\'s check finds nothing; no second reader while one is in flight; a share over the chat keeps it up', async () => {
+  const app = await pageBoot(shell);
   try {
     await readyChecked(app, true);
     const i = await ev(app, () => __fpShell.calls.length);
@@ -355,6 +358,7 @@ serial('trovo://share, warm, as the root does it under tabs: one getPendingShare
       'a share over the native chat keeps it up and its next model has the new photo: ' + J([f, g]));
   } finally { await app.close(); }
 });
+}
 
 serial('trovo://share under none and build 60\'s coach: the deep link reads the share at once too (the web chat or 60\'s overlay chat, with the photo and the comment)', async () => {
   for (const shell of ['none', 'coach']) {
@@ -682,16 +686,17 @@ serial('no key: a share lands on the connect route with _fp.draft holding the co
 
 // ── dev.nav under tabs ────────────────────────────────────────────────────────────────────────────────────────────
 // dev.nav's route in the flag, the flag's selected on its head (contract 9's mapping).
-const navBoot = (route, selected, o) => pageBoot(TABS(selected, { dev: { nav: route } }), o);
+const navBoot = (route, selected, o, own) => pageBoot(TABS(selected, { dev: { nav: route } }, own), o);
 const navLook = (app) => ev(app, () => ({ sel: __tap.filter((e) => e.name === 'selectTab').map((e) => ({ args: e.args, answer: e.answer, hello: e.hello })),
   sheets: __tap.filter((e) => e.name === 'sheets').map((e) => ({ open: e.args.open, hello: e.hello })), seq: __fpShell.state().scene.seq,
   scene: __fpShell.state().scene.selected, tab: currentTab, sub: logSubTab, view: coachView,
   ops: __fpShell.calls.filter((c) => c[0] === 'present' || c[0] === 'dismiss').map((c) => c[0] + ' ' + c[1].screen),
   back: __fpShell.sent.filter((m) => m[0] === 'tabs.select').length, hello: !!_fp.hello }));
 
-serial('dev.nav under tabs: log/workout, progress, coach and settings boot on their head and send one selectTab that moves nothing; coach/chat declares the Coach tab and presents the chat', async () => {
+for (const [shell, own] of [['tabs'], ['tabs67', 'tabs67']]) {   // the second with native Log, Progress and Settings beside the Coach
+serial('dev.nav under ' + shell + ': log/workout, progress, coach and settings boot on their head and send one selectTab that moves nothing; coach/chat declares the Coach tab and presents the chat', async () => {
   for (const [route, head] of [['log/workout', 'log'], ['progress', 'progress'], ['coach', 'coach'], ['settings', 'settings']]) {
-    const app = await navBoot(route, head, route === 'log/workout' ? { init: 'try { sessionStorage.removeItem("fp_tab"); } catch (e) {}' } : {});
+    const app = await navBoot(route, head, route === 'log/workout' ? { init: 'try { sessionStorage.removeItem("fp_tab"); } catch (e) {}' } : {}, own);
     try {
       await app.page.waitForFunction(() => window.__tap.some((e) => e.name === 'selectTab' && e.answer), null, { timeout: 15000 });
       await settle(app, 200);
@@ -701,16 +706,17 @@ serial('dev.nav under tabs: log/workout, progress, coach and settings boot on th
       assert(o.tab === head && o.scene === head && (route !== 'log/workout' || o.sub === 'workout'), route + ': on its head: ' + J(o));
     } finally { await app.close(); }
   }
-  const app = await navBoot('coach/chat', 'coach');
+  const app = await navBoot('coach/chat', 'coach', {}, own);
   try {
     await app.page.waitForFunction(() => window.__fpShell.calls.some((c) => c[0] === 'present' && c[1].screen === 'coach'), null, { timeout: 15000 });
     await settle(app, 100);
     const o = await navLook(app);
-    assert(J(o.ops) === J(['present coachHome', 'present coach']) && o.view === 'chat' && o.tab === 'coach', 'coach/chat: the Coach tab declared, then the chat presented: ' + J(o));
+    assert(J(o.ops.filter((x) => / coach/.test(x))) === J(['present coachHome', 'present coach']) && o.view === 'chat' && o.tab === 'coach', 'coach/chat: the Coach tab declared, then the chat presented: ' + J(o));
     assert(o.sel.length === 1 && J(o.sel[0].args) === J({ tab: 'coach' }) && J(o.sel[0].answer) === J({ tab: 'coach', seq: 0 }) && o.seq === 0,
       'coach/chat: one selectTab of the selected tab: ' + J(o));
   } finally { await app.close(); }
 });
+}
 
 serial('dev.nav under tabs with hello late: overlay/how, settings/storage-sheet and modal/routines are announced (sheets {open:true}) before hello\'s answer; modal/* sends no selectTab; runner/rest selects Log and is not announced (D8); a reload in the same launch routes nothing', async () => {
   const LATE = 'window.__fpShellHelloDelay = 4000;';

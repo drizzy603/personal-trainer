@@ -1,0 +1,127 @@
+{
+ "ok": true,
+ "page": {
+  "title": "Bench Press",
+  "blocks": [
+   {
+    "num": "210",
+    "unit": "lb estimated",
+    "words": "What you could lift once today",
+    "least": 13,
+    "kind": "curve",
+    "id": "curve",
+    "pts": [
+     [
+      "2026-11-02",
+      216,
+      "216",
+      "Monday, November 2"
+     ],
+     [
+      "2026-11-09",
+      210,
+      "210",
+      "Monday, November 9"
+     ],
+     [
+      "2026-11-16",
+      210,
+      "210",
+      "Monday, November 16"
+     ],
+     [
+      "2026-11-23",
+      210,
+      "210",
+      "Monday, November 23"
+     ],
+     [
+      "2026-11-30",
+      210,
+      "210",
+      "Monday, November 30"
+     ]
+    ],
+    "ranges": [
+     {
+      "id": "4w",
+      "title": "4 weeks",
+      "from": "2026-11-02",
+      "words": "Down 6 lb in 4 weeks"
+     },
+     {
+      "id": "3m",
+      "title": "3 months",
+      "from": "2026-09-07",
+      "words": "Down 6 lb in 4 weeks"
+     },
+     {
+      "id": "6m",
+      "title": "6 months",
+      "from": "2026-06-07",
+      "words": "Down 6 lb in 4 weeks"
+     },
+     {
+      "id": "all",
+      "title": "All",
+      "from": "2026-11-02",
+      "words": "Down 6 lb in 4 weeks"
+     }
+    ],
+    "range": "6m"
+   },
+   {
+    "kind": "rows",
+    "id": "lift.now",
+    "rows": [
+     {
+      "sub": "Monday, November 30",
+      "tap": {
+       "page": "day:2026-11-30"
+      },
+      "id": "lift.last",
+      "title": "Last time",
+      "value": "180 lb × 5"
+     },
+     {
+      "sub": "November 2",
+      "tap": {
+       "page": "records:Bench Press"
+      },
+      "id": "lift.record",
+      "title": "Heaviest so far",
+      "value": "185 lb × 5"
+     },
+     {
+      "sub": "Heaviest so far 185 lb",
+      "tap": {
+       "page": "goals"
+      },
+      "id": "lift.goal",
+      "title": "Goal",
+      "value": "Not set"
+     }
+    ]
+   },
+   {
+    "kind": "rows",
+    "id": "lift.block",
+    "head": "PEAK block",
+    "rows": [
+     {
+      "id": "lift.start",
+      "title": "Planned at the start",
+      "value": "195 lb"
+     },
+     {
+      "sub": "10 lb less",
+      "id": "lift.best",
+      "title": "Best this programme",
+      "value": "185 lb"
+     }
+    ]
+   }
+  ],
+  "key": "lift:Bench Press"
+ }
+}

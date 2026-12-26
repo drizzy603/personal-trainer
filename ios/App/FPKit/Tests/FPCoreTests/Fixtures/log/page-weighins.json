@@ -1,0 +1,47 @@
+{
+ "ok": true,
+ "page": {
+  "title": "All weigh-ins",
+  "blocks": [
+   {
+    "kind": "rows",
+    "id": "all",
+    "rows": [
+     {
+      "remove": {
+       "act": "delete:weight:1797580800000"
+      },
+      "id": "bw:1797580800000",
+      "title": "Friday, December 18",
+      "value": "180.4 lb"
+     },
+     {
+      "remove": {
+       "act": "delete:weight:1796976000000"
+      },
+      "id": "bw:1796976000000",
+      "title": "Friday, December 11",
+      "value": "181 lb"
+     },
+     {
+      "remove": {
+       "act": "delete:weight:1796371200000"
+      },
+      "id": "bw:1796371200000",
+      "title": "Friday, December 4",
+      "value": "182 lb"
+     },
+     {
+      "remove": {
+       "act": "delete:weight:1796364000000"
+      },
+      "id": "bw:1796364000000",
+      "title": "Friday, December 4",
+      "value": "183 lb"
+     }
+    ]
+   }
+  ],
+  "key": "weighins"
+ }
+}
