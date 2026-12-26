@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-13"/>
+<meta name="build" content="20261226-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6332,12 +6332,13 @@ function toggleReadiness(){
     render();
   }).catch(function(){ showToast('Apple Health access failed','err'); });
 }
+function _readinessNow(){ var r=lsGet('kt_readiness'); return r && r.date===todayISO() ? r : null; }
 function _readinessChip(){
   // Slot-system chip (screen 04): score + zone on the strip; tapping opens
   // the detail sheet with the inputs behind the score. Never occupies the
   // banner.
-  var r=lsGet('kt_readiness');
-  if(!r || r.date!==todayISO()) return '';
+  var r=_readinessNow();
+  if(!r) return '';
   var col = r.score>=80?'var(--green)':r.score>=60?'var(--yellow)':'var(--red)';
   return '<button class="kt-util-chip" onclick="openReadinessSheet()">'+
     '<span class="dot" style="background:'+col+';"></span>'+
@@ -6413,6 +6414,7 @@ function _m10Once(key){
   _m10Fired[key]=1;
   return ' kt-milestone-tick';
 }
+function _streakAtRisk(s){ return s >= 2 && _streakDueFn()(todayISO())===1 && !_loggedOn(todayISO()); }
 function _streakChip(){
   // C1·B: a streak threshold crossed today turns the chip gold for the day.
   // The gilded number is the DAY streak the milestone actually measured —
@@ -6428,7 +6430,7 @@ function _streakChip(){
   // The chip is the one surface that can say the streak is on the line today: only
   // when the streak's own rule says today is a training day (an empty lift day, a
   // rest day or a day before the start cannot end it).
-  var atRisk = s >= 2 && _streakDueFn()(todayISO())===1 && !_loggedOn(todayISO());
+  var atRisk = _streakAtRisk(s);
   return '<span class="kt-streak-chip'+(atRisk?' risk':'')+'"><span class="lbl">'+s+'-DAY STREAK'+(atRisk?' \u00b7 TRAIN TODAY TO KEEP IT':'')+'</span></span>';
 }
 
@@ -7526,8 +7528,8 @@ function _initialRaw(s){ return (_graphemes(String(s==null?'':s).trim())[0]||'?'
 // Enriched exercise list for the editorial Today + Deck Runner: prescribed
 // weight from the routine. Falls back to kt_weights if the routine doesn't
 // carry an explicit weight on the row.
-function _todayLiftExercises(sessionType){
-  var wd = getWkData();
+function _todayLiftExercises(sessionType, wd){
+  wd = wd || getWkData();
   if(!wd) return [];
   var key = sessionType.toLowerCase();
   var arr = wd[key];
@@ -7574,18 +7576,23 @@ function _computeTodayActivity(){
   if(hasCustomRoutine() && todayISO() < _psMon){
     return {type:'rest', dayName:'Rest', weekday:weekday, preStart:true, startsOn:_psMon};
   }
-  var weekPlan = getWeekPlan();
+  return _planAct(getWkData(), getWeekPlan(), todayDow);
+}
+
+// What a day of a week holds: dow 0 is Monday, wd the week's data, weekPlan its seven days.
+function _planAct(wd, weekPlan, todayDow){
+  var weekday = ['MON','TUE','WED','THU','FRI','SAT','SUN'][todayDow];
   var plan = weekPlan[todayDow];
   // An unrecognised cadence value renders rest-like (see _planEntry) but must
   // not LOOK like a rest day, or the user never learns their Monday is set to
   // something this build cannot read. Carry the raw value so the card can say so.
   if(plan.isRest) return {type:'rest', dayName:'Rest', weekday:weekday, unknown: plan.isUnknown ? String(plan.type) : ''};
   if(plan.isLift){
-    var exs = _todayLiftExercises(plan.type);
+    var exs = _todayLiftExercises(plan.type, wd);
     return {type:'lift', dayName:plan.type, weekday:weekday, exercises:exs};
   }
   if(plan.isRun){
-    var run = getRunForDow(getWkData(), todayDow);
+    var run = getRunForDow(wd, todayDow, weekPlan);
     // The Coach schema uses { km, type, hr, note }; older seeds and exports
     // sometimes write { distance, paceMin/paceSec, ... } — accept both.
     var kmVal = 0;
@@ -7600,7 +7607,7 @@ function _computeTodayActivity(){
       runType: run && run.type ? run.type : ''};
   }
   // Sport day — Cycling / Pickleball / etc.
-  var slot = _sportSlot(getWkData(), DOW_NAMES[todayDow], plan.type);
+  var slot = _sportSlot(wd, DOW_NAMES[todayDow], plan.type);
   return {type:'sport', dayName:plan.type, weekday:weekday, sportType:plan.type,
     note: slot && slot.note ? slot.note : ''};
 }
@@ -7672,10 +7679,12 @@ function coachCardAction(label){
 }
 // This week's load of a lift where it is a lighter one: below its last working week's, or its next one's where none came
 // before (0 where the week only cuts the sets, or the plan names no load and the working weight stands).
-function _lightLoadLb(slot, name){
+function _lightLoadLb(slot, name){ var n=_nearLoadLb(slot, name); return wDisp(n.now)<wDisp(n.near) ? n.now : 0; }
+// This week's load of a lift, and the one of the working week beside it: the last before it, else the next.
+function _nearLoadLb(slot, name){
   var cr=getCustomRoutine(), W=(cr&&cr.weeks)||[], c=currentWeek-1, at=function(j){ return parseFloat((_progRow(W[j], slot, name)||{}).weight)||0; };
   var near=[-1,1].map(function(d){ for(var j=c+d;j>=0 && j<W.length;j+=d) if(!_isDeloadWk(W[j]) && at(j)>0) return at(j); return 0; });
-  return wDisp(at(c))<wDisp(near[0]||near[1]) ? at(c) : 0;
+  return {now:at(c), near:near[0]||near[1]};
 }
 // Local-only fallback that never blocks the screen.
 function fallbackCoachCard(activity){
@@ -7937,25 +7946,28 @@ function lapseRewind(){
 // ── Editorial Today render ───────────────────────────────────────────────────
 // Today's own run or activity once it is on the log (null while it is still to do), and what the page
 // says of it. A lift day reads its session itself.
-function _todaysLog(act){
+function _todaysLog(act){ return _logOn(_todayKey(), act); }
+function _logOn(t, act){
   if(!act || (act.type!=='run' && act.type!=='sport')) return null;
   return (act.type==='run' ? getRuns() : getSportLogs()).find(function(l){
-    return l && l.date===_todayKey() && (act.type==='run' || l.type===act.sportType);
+    return l && l.date===t && (act.type==='run' || l.type===act.sportType);
   }) || null;
 }
 // What of today is done, {type:'lift'|'run'|'sport', log}, or null while it is still to do: on a training day that day's
 // own workout, run or activity; on a day that asks for nothing (rest, before the start, one this page cannot read)
 // whatever was done, a lift before a run before an activity.
-function _doneToday(act){
+function _doneToday(act){ return _doneOn(_todayKey(), act); }
+function _doneOn(t, act){
   if(!act) return null;
-  var t=_todayKey(), of=function(type, log){ return log ? {type:type, log:log} : null; };
-  if(act.type==='run' || act.type==='sport') return of(act.type, _todaysLog(act));
+  var of=function(type, log){ return log ? {type:type, log:log} : null; };
+  if(act.type==='run' || act.type==='sport') return of(act.type, _logOn(t, act));
   var lift=of('lift', getSessions().find(function(s){ return s && s.date===t && (act.type!=='lift' || s.type===act.dayName); }));
   if(lift || act.type==='lift') return lift;
-  return of('run', _todaysLog({type:'run'})) || of('sport', getSportLogs().find(function(l){ return l && l.date===t; }));
+  return of('run', _logOn(t, {type:'run'})) || of('sport', getSportLogs().find(function(l){ return l && l.date===t; }));
 }
 var _DONE_REST = 'Nothing left to do today but recover.';
 // Its log in a few words, and the headline of a day that was done though nothing was asked: [line 1, line 2, body].
+function _setsOf(log){ return (log.exercises||[]).reduce(function(n,ex){ return n+(Array.isArray(ex.sets)?ex.sets.length:(parseInt(ex.sets)||0)); },0); }
 function _logSaid(type, log){
   if(type==='run'){
     var km=parseFloat(log.distance!=null?log.distance:log.dist)||0, t=_normRunTime(log.time);
@@ -7963,7 +7975,7 @@ function _logSaid(type, log){
   } else if(type==='sport'){
     if(parseInt(log.duration)>0) return parseInt(log.duration)+' min logged';
   } else {
-    var sets=(log.exercises||[]).reduce(function(n,ex){ return n+(Array.isArray(ex.sets)?ex.sets.length:(parseInt(ex.sets)||0)); },0);
+    var sets=_setsOf(log);
     var vol=Math.round(_volOf(log)), prs=_recordsOf(log).length;
     return sets ? _plural(sets,'set')+' logged'+(vol>0?' \u00b7 '+Math.round(wDisp(vol)).toLocaleString()+' '+_uW():'')+(prs?' \u00b7 '+_plural(prs,'PR'):'') : 'Session logged';
   }
@@ -7993,6 +8005,32 @@ function _weekMeta(){
   return ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()]+' · '+(_weekMark() || d.toLocaleDateString('en-US',{month:'short',day:'numeric'}).toUpperCase());
 }
 function _liftMins(n){ return Math.round(n*8.5); }   // about how long a day of n lifts takes, wherever it is said
+// The workouts of this week there are to train, but the slot named: what its days hold first, then the rest it keeps.
+function _liftsToTrain(but){
+  var seen = {}, out = [], add = function(t){
+    if(!t) return;
+    var entry = _planEntry(t);
+    if(!entry.isLift || entry.type === but || seen[entry.type]) return;
+    if(!_todayLiftExercises(entry.type).length) return;
+    seen[entry.type] = true;
+    out.push(entry.type);
+  };
+  var plan = getWeekPlan();
+  if(plan && plan.length) plan.forEach(function(p){ add(p && p.type); });
+  LIFT_TYPES.forEach(add);
+  return out;
+}
+
+// The sets of the open workout: done, and all of them.
+function _runnerCount(){
+  var c = {done:0, total:0};
+  (runnerSession.exercises||[]).forEach(function(e){
+    c.total += e.sets||0;
+    c.done  += runnerCompleted[e.name]||0;
+  });
+  return c;
+}
+
 function renderTodayEditorial(){
   var firstName = getUserFirstName();
   // Avatar shows the user's initial when a name is set; otherwise the routine's
@@ -8157,9 +8195,7 @@ function renderTodayEditorial(){
     // {reps,weight,rpe} in the legacy nested shape (pre-runner imports,
     // old backups, screenshot seed) — same normalization as _buildHistExRows.
     // Without the branch the tile renders "0[object Object],…".
-    var _sets=(_ts.exercises||[]).reduce(function(n,ex){
-      return n+(Array.isArray(ex.sets)?ex.sets.length:(ex.sets||0));
-    },0);
+    var _sets=_setsOf(_ts);
     // Same formula as history/Progress (per-set weightLog, bodyweight
     // effective load) — the tile used to disagree with the ledger row.
     var _vol=_volOf(_ts);
@@ -8259,22 +8295,8 @@ function renderTodayEditorial(){
   // shows nothing: no nagging for an extra workout.
   var adhocPicker = '';
   if(!sessionDoneToday){
-    var seenTypes = {};
-    var liftTypes = [];
     var todayType = (act.type === 'lift') ? act.dayName : '';
-    var _adhAdd = function(t){
-      if(!t) return;
-      var entry = _planEntry(t);
-      if(!entry.isLift) return;
-      if(entry.type === todayType) return;
-      if(seenTypes[entry.type]) return;
-      if(!_todayLiftExercises(entry.type).length) return;
-      seenTypes[entry.type] = true;
-      liftTypes.push(entry.type);
-    };
-    var planAdh = getWeekPlan();
-    if(planAdh && planAdh.length) planAdh.forEach(function(p){ _adhAdd(p && p.type); });
-    LIFT_TYPES.forEach(_adhAdd);
+    var liftTypes = _liftsToTrain(todayType);
     if(liftTypes.length){
       var pills = liftTypes.map(function(t){
         return '<button class="kt-adhoc-pill" onclick="openDeckRunner(\''+_esc(t)+'\')">'+_esc(_sessLabel(t))+'</button>';
@@ -8345,16 +8367,11 @@ function renderTodayEditorial(){
   // runner overlay is suppressed; the user gets a clear choice here instead.
   var resumeBanner = '';
   if(runnerResumePending && runnerSession){
-    var doneCount = 0;
-    var totalCount = 0;
-    (runnerSession.exercises||[]).forEach(function(e){
-      totalCount += e.sets||0;
-      doneCount  += runnerCompleted[e.name]||0;
-    });
+    var _rc = _runnerCount();
     resumeBanner = '<div class="kt-resume-banner">'+
       '<div>'+
         '<div class="kt-resume-eyebrow">WORKOUT IN PROGRESS</div>'+
-        '<div class="kt-resume-ttl">'+_esc((_dayLabel(runnerSession.dayName)))+' · '+doneCount+' / '+totalCount+' sets</div>'+
+        '<div class="kt-resume-ttl">'+_esc((_dayLabel(runnerSession.dayName)))+' · '+_rc.done+' / '+_rc.total+' sets</div>'+
       '</div>'+
       '<div class="kt-resume-actions">'+
         '<button class="kt-resume-discard" onclick="discardRunnerDraft()">Discard</button>'+
@@ -8504,8 +8521,7 @@ function renderTodayEditorial(){
   // Live wrist mirror — the watch streams per-set state while its runner is
   // going; this is the most current thing happening, so it outranks resume.
   var watchLiveBanner='';
-  if(_watchLive && (Date.now()-(_watchLive.at||0))>6*3600*1000) _watchLive=null;   // abandoned wrist session
-  if(_watchLive && _watchLive.sets>0){
+  if(_watchNow()){
     watchLiveBanner='<div class="kt-resume-banner">'+
       '<div><div class="kt-resume-eyebrow">LIVE ON WATCH ⌚</div>'+
       '<div class="kt-resume-ttl">'+_esc((_dayLabel(_watchLive.dayName)))+' · '+_watchLive.sets+' set'+(_watchLive.sets===1?'':'s')+' from your wrist. Lands here when you finish.</div></div>'+
@@ -19595,6 +19611,18 @@ function _weekBlock(r, wk){ var w=r && Array.isArray(r.weeks) && wk>0 ? r.weeks[
 // filed late (the coach's, a stale wrist session) from before this programme was put in is not.
 function _stampBlock(s){ var b=_sessBlock(s, true); if(b){ s.bName=b; s.bWk=parseInt(s.week,10)||0; } return s; }
 // Everything the card says, in the display units, from the stored session.
+// How a lift of a workout went against the last time it was done, said by the row of its best set (beside back-offs like
+// last time's it read '-40 lb'): 'first', 'same', 'load' or 'reps' with the difference as it is shown. null: nothing to say.
+function _liftMoved(s, exs, at){
+  var ex=exs[at], name=ex.name; if(_markRow(exs, name)!==at) return null;
+  var was=_lastDone(name, s, true), most=function(e){ return _exPairs(e).reduce(function(m, p){ return p[0]>m ? p[0] : m; }, 0); };
+  if(!was) return _firstsOf(s).indexOf(name)>=0 ? {kind:'first'} : null;   // under another name before
+  var top=_prTop(ex), pt=was.top, of=function(kind, d){ return d ? {kind:kind, d:d} : null; };
+  if(top && pt) return of('load', Math.round((wDisp(top.w)-wDisp(pt.w))*100)/100) || of('reps', top.r-pt.r) || {kind:'same'};
+  if(!top && !pt) return of('reps', most(ex)-was.reps) || {kind:'same'};
+  return _noLoadLift(name) ? of('load', (top?1:-1)*wDisp((top||pt).w)) : null;   // a load added to the body, or taken off again
+}
+
 function _shareCardModel(s){
   var U=_uW();
   var exs=(s.exercises||[]).filter(function(e){ return e && e.name; });
@@ -19602,7 +19630,6 @@ function _shareCardModel(s){
   var prs=_recNames(s), firsts=_firstsOf(s);
   var sd=String(s.date||todayISO());
   function maxReps(ex){ var m=0; _exPairs(ex).forEach(function(p){ if(p[0]>m) m=p[0]; }); return m; }
-  function num(d){ return Math.round(d*100)/100; }
   function repsTxt(d){ return (d>0?'+':'−')+Math.abs(d)+' rep'+(Math.abs(d)===1?'':'s'); }
   // Loads compare as the card shows them: kg rounds to 0.5, so one 72.5 kg can be stored as 160
   // and 159.8 lb. The top set is the most reps at the heaviest shown load, not the reps of a set
@@ -19641,23 +19668,8 @@ function _shareCardModel(s){
     }
     var top=topOf([ex]), mr=maxReps(ex);
     var topTxt=top ? _prSetTxt(ex.name, top) : (mr>0 ? mr+(mr===1?' rep':' reps') : '');
-    // The change is the lift's, so the row of its best set says it: beside back-offs like last time's it read '-40 lb'.
-    var was=mark ? _lastDone(ex.name, s, true) : null, delta='', up=false;
-    if(!was) delta=mark && firsts.indexOf(ex.name)>=0 ? 'first time' : '';   // under another name before
-    else {
-      var pt=was.top;
-      if(top && pt){
-        var dw=num(wDisp(top.w)-wDisp(pt.w));
-        if(dw>0){ delta='+'+dw+' '+U; up=true; }
-        else if(dw<0) delta='−'+Math.abs(dw)+' '+U;
-        else { var dr=top.r-pt.r; if(dr){ delta=repsTxt(dr); up=dr>0; } else delta='same as last'; }
-      } else if(!top && !pt){
-        var dm=mr-was.reps;
-        if(dm){ delta=repsTxt(dm); up=dm>0; } else delta='same as last';
-      } else if(_noLoadLift(ex.name)){   // a load added to the body, or taken off again
-        delta=(top?'+':'−')+wDisp((top||pt).w)+' '+U; up=!!top;
-      }
-    }
+    var mv=_liftMoved(s, exs, at), delta='', up=!!mv && mv.d>0;
+    if(mv) delta=mv.kind==='first' ? 'first time' : mv.kind==='same' ? 'same as last' : mv.kind==='load' ? (up?'+':'−')+Math.abs(mv.d)+' '+U : repsTxt(mv.d);
     return {name:ex.name, pr:mark && prs.indexOf(ex.name)>=0, scheme:scheme, top:topTxt, delta:delta, up:up};
   });
   var wk=parseInt(s.week,10)||0;
@@ -24163,9 +24175,10 @@ function _prgToDay(d){ d=_prgIso(d); return d ? {page:'day:'+d} : undefined; }
 function _prgRow(id, title, value, o){ o=o||{}; o.id=id; o.title=title; o.value=value; return o; }
 // A block that cannot be made is left out and the rest stands; the log says so once.
 var _prgBad={};
-function _prgBlocks(list){
+function _prgBlocks(list, tab){
+  tab=tab||'progress';
   return list.map(function(b){
-    try{ return b[1](); }catch(e){ if(!_prgBad[b[0]]){ _prgBad[b[0]]=1; _setFailed('block '+b[0], e, 'progress'); } return null; }
+    try{ return b[1](); }catch(e){ if(!_prgBad[tab+b[0]]){ _prgBad[tab+b[0]]=1; _setFailed('block '+b[0], e, tab); } return null; }
   }).filter(Boolean);
 }
 
@@ -24417,16 +24430,20 @@ function _prgPageDay(day){
   return {title:_prgDate(day, true), card:true, prev:at>0 ? 'day:'+days[at-1] : undefined, next:at<days.length-1 ? 'day:'+days[at+1] : undefined, blocks:blocks};
 }
 // The lifts of a workout, a line each: its best set, and behind it every set done with its effort.
+function _prgDoneSets(ex, name){
+  var o={sets:[], most:0, effort:''};
+  _exPairs(ex).forEach(function(p, n){
+    if(!(p[0]>0)) return;
+    var e=parseFloat(Array.isArray(ex.sets) ? (ex.sets[n]||{}).rpe : (ex.rpeLog||[])[n]); if(e>0) o.effort='effort '+e; if(p[0]>o.most) o.most=p[0];
+    o.sets.push(_prgSet(name, p[1], p[0])+(e>0 ? ', effort '+e : ''));
+  });
+  return o;
+}
 function _prgLines(s){
   var exs=s.exercises||[], recs=_recNames(s), firsts=_firstsOf(s), pair=Object.create(null);
   (s.supersets||[]).forEach(function(i){ if(exs[i+1]){ pair[i]=1; pair[i+1]=1; } });
   return exs.map(function(ex, i){
-    ex=ex||{}; var name=String(ex.name||'Lift'), mark=_markRow(exs, ex.name)===i, rec=mark && recs.indexOf(ex.name)>=0, sets=[], most=0, t=_prTop(ex), effort='';
-    _exPairs(ex).forEach(function(p, n){
-      if(!(p[0]>0)) return;
-      var e=parseFloat(Array.isArray(ex.sets) ? (ex.sets[n]||{}).rpe : (ex.rpeLog||[])[n]); if(e>0) effort='effort '+e; if(p[0]>most) most=p[0];
-      sets.push(_prgSet(name, p[1], p[0])+(e>0 ? ', effort '+e : ''));
-    });
+    ex=ex||{}; var name=String(ex.name||'Lift'), mark=_markRow(exs, ex.name)===i, rec=mark && recs.indexOf(ex.name)>=0, d=_prgDoneSets(ex, name), sets=d.sets, most=d.most, t=_prTop(ex), effort=d.effort;
     var said=[].concat(ex.reps).filter(function(r){ return typeof r==='string' && r.trim() && isNaN(parseInt(r,10)); });   // 'AMRAP' for a count
     var sub=[sets.length>1 ? 'Best of '+sets.length+' sets' : sets.length ? '1 set' : said.length ? said.join(', ') : 'No set done', pair[i] ? 'superset' : '', !rec && mark && firsts.indexOf(ex.name)>=0 ? 'first time' : '',
       effort ? (sets.length===1 ? effort : '') : ex.rpe ? 'effort '+ex.rpe : ''].filter(Boolean).join(', ');
@@ -24771,6 +24788,339 @@ function _prgOpen(id, args){
     _prgSoon();
   }, 0);
   return {ok:true};
+}
+
+// ── NATIVE LOG (build 67) ──
+// What the iPhone's own Log says, as Progress' part above says Progress: Workout with a page for each day of the week, and
+// the other places of the tab. Every word and figure comes from the functions the web's Log draws from; Swift draws the
+// blocks. Building it writes nothing, reads no element, and a block that throws is left out alone.
+// (The fold of a workout's cards changes what it is given, so it is handed copies.)
+
+// What several pages ask of the logs is read once, until a log or the unit moves.
+var _lgKeep={}, _lgKeepAt='';
+function _lgOnce(key, fn){
+  var at=_logsVersion+_uW(); if(at!==_lgKeepAt){ _lgKeepAt=at; _lgKeep={}; }
+  return _lgKeep.hasOwnProperty(key) ? _lgKeep[key] : _lgKeep[key]=fn();
+}
+function _lgLast(name){ return _lgOnce('last '+name, function(){ return _lastDone(name); }); }
+function _lgHeld(name){ return _lgOnce('held '+name, function(){ return _liftHeld(name); }); }
+
+function _lgLine(id, text, o){ o=o||{}; o.kind='line'; o.id=id; o.text=text; return o; }
+function _lgRows(id, rows, o){ rows=rows.filter(Boolean); if(!rows.length) return null; o=o||{}; o.kind='rows'; o.id=id; o.rows=rows; o.bare=true; return o; }
+function _lgButtons(list){ list=list.filter(Boolean); return list.length ? {kind:'buttons', id:'more', buttons:list} : null; }
+function _lgUpper(t){ t=String(t||''); return t.charAt(0).toUpperCase()+t.slice(1); }
+
+// ── A day of the week ──
+// What a day holds and what was done on it. held: a training day's own log, or on another day the first thing done.
+function _actOn(iso){
+  if(iso===todayISO()) return getTodayActivity();
+  var w=_planWeekFor(iso);
+  return _planAct(w.cr.weeks[w.wk-1]||{}, w.plan, (new Date(iso+'T00:00:00').getDay()+6)%7);
+}
+function _lgDay(iso){
+  var a=_actOn(iso), d={iso:iso, act:a, today:iso===todayISO(), unread:!!a.unknown, rest:a.type==='rest'};
+  d.logs=[]; ['session','run','sport'].forEach(function(k){ _prgList(k).forEach(function(x){ if(_prgDay(x)===iso) d.logs.push({type:k==='session' ? 'lift' : k, log:x}); }); });
+  d.empty=a.type==='lift' && !(a.exercises||[]).length;
+  d.held=_doneOn(iso, a);
+  d.out=!d.held && !d.rest && getSkips().some(function(s){ return s && s.date===iso && s.type===a.dayName; });
+  return d;
+}
+// The seven days of the week on screen, or of week 1 before it starts.
+function _lgWeek(){
+  if(!hasCustomRoutine()) return [];
+  var mon=_programmeStarted() ? getMondayISO() : _weekAnchor(), out=[];
+  for(var i=0;i<7;i++) out.push(_lgDay(addDays(mon, i)));
+  return out;
+}
+// What was done, in a word or two: a workout by the name its day had, a run by its distance, an activity by its own.
+function _lgDid(x){
+  if(x.type==='lift') return String(x.log.label||_dayLabel(x.log.type)||'Workout');
+  if(x.type==='sport') return String(x.log.type||'Activity');
+  var km=parseFloat(x.log.distance!=null ? x.log.distance : x.log.dist)||0; return km>0 ? fmtD(km)+' run' : 'a run';
+}
+function _lgStripDay(d){
+  var a=d.act, x=d.held || (d.logs.length ? _doneOn(d.iso, {type:'rest'}) : null), short, name;
+  if(x){ name=x.type==='run' ? 'Run' : _lgDid(x); short=x.type==='run' ? 'Run' : x.type==='sport' ? _logTabLabel(name) : name===_dayLabel(x.log.type) ? _dayShort(x.log.type) : _dayShortOf(name)[0]; }
+  else if(d.unread) short=_dayShortOf(name=String(a.unknown))[0];
+  else if(d.rest) short='Rest', name='rest day';
+  else if(a.type==='run') short=name='Run';
+  else if(a.type==='sport') name=String(a.sportType), short=_logTabLabel(name);
+  else name=_dayLabel(a.dayName), short=_dayShort(a.dayName);
+  var t=new Date(d.iso+'T00:00:00');
+  return {id:d.iso, dow:_PRG_WDAYS[t.getDay()].slice(0,3), num:String(t.getDate()), word:short, done:d.logs.length>0||undefined, out:!x && d.out||undefined, rest:!x && d.rest && !d.unread||undefined, today:d.today||undefined,
+    spoken:_prgDate(d.iso, true)+', '+name+(d.logs.length ? ', done' : d.out ? ', left out' : '')+(d.today ? ', today' : '')};
+}
+
+// ── Its names ── a stock workout is a day ("Push day"), one the owner named stands as written.
+function _lgLiftTitle(slot){ var l=_dayLabel(slot); return l===(SESS[slot]||{}).label && !/^day /i.test(l) ? l+' day' : l; }
+function _lgName(a){ return a.type==='lift' ? _dayLabel(a.dayName) : a.type==='run' ? 'Run' : String(a.sportType); }
+function _lgTitle(a){ return a.unknown ? '\u201c'+a.unknown+'\u201d' : a.type==='lift' ? _lgLiftTitle(a.dayName) : a.type==='run' ? 'Run day' : a.type==='sport' ? String(a.sportType) : 'Rest day'; }
+// A run's type after "5 km": easy run, of intervals. A coach's own words have no place there.
+function _lgRunWord(t){ var k=_runKind(t); return !k ? 'run' : ({intervals:'of intervals', race:'race', Z2:'zone 2 run'})[k] || _runTypeLabel(k).toLowerCase(); }
+function _lgRunName(t){ return _runKind(t) ? _lgUpper(_lgRunWord(t).replace(/^of /,'')) : _runPlanName(t); }
+
+// ── The sets of a lift ── reps and loads set by set, as "4 sets of 4", "3 sets: 8, 6, 4 at 225 to 265 lb".
+function _lgReps(r){
+  var t=String(r==null ? '' : r).trim(), m;
+  if(/^(amrap|max|failure|(to|until) failure|burnout)$/i.test(t)) return 'to the limit';
+  if((m=/^(\d+)\s*(?:-|\u2013|to)\s*(\d+)$/i.exec(t))) return m[1]+' to '+m[2];
+  return (m=/^(\d+)\s*\+$/.exec(t)) ? m[1]+' or more' : t;
+}
+function _lgSets(name, reps, loads){
+  var held=_heldLift(name), said=reps.map(function(r){ var t=_lgReps(r); return held && /^\d+( to \d+| or more)?$/.test(t) ? t+' s' : t; });
+  var one=said.every(function(t){ return t===said[0]; }), limit=one && said[0]==='to the limit';
+  var ws=loads.map(function(w){ return wDisp(w); }), lo=Math.min.apply(null, ws), hi=Math.max.apply(null, ws), plus=_isBodyweightLift(name) ? '+' : '', up=ws.indexOf(lo)<ws.indexOf(hi);
+  return _prgMany(reps.length, 'set')+(limit ? ' to the limit' : one ? ' of '+said[0] : ': '+said.join(', '))+(lo>0 && lo<hi ? ' at '+plus+(up ? lo : hi)+' to '+plus+(up ? hi : lo)+' '+_uW() : '');
+}
+function _lgPerSet(v, n){ var a=[]; for(var i=0;i<n;i++) a.push(Array.isArray(v) ? v[Math.min(i, v.length-1)] : v); return a; }
+// A row of the list: the heaviest load large, the sets under it.
+function _lgExercise(id, name, main, reps, loads){
+  var top=Math.max.apply(null, loads.concat(0)), r={id:'ex:'+id, title:name, tag:main ? 'Main lift' : undefined};
+  if(top>0){ r.num=(_isBodyweightLift(name) ? '+' : '')+wDisp(top); r.unit=_uW(); } else r.word=_noLoadLift(name) ? 'Body weight' : 'Your load';
+  r.sets=_lgSets(name, reps, loads);
+  return r;
+}
+// What the plan asks for beside last time: a load where both have one, else the reps at the heaviest sets.
+function _lgAsks(name, reps, loads, last){
+  var top=Math.max.apply(null, loads.concat(0)), was=last.top ? last.top.w : 0, d=Math.round((wDisp(top)-wDisp(was))*100)/100;
+  if(top>0!==was>0) return null;
+  if(d) return d>0 ? {up:'up '+d+' '+_uW(), gain:true} : {up:-d+' '+_uW()+' lighter'};
+  var lo=0, hi=0, r=last.top ? last.top.r : last.reps;
+  reps.forEach(function(x, i){
+    var m=/^(\d+)(?:\s*(?:-|\u2013|to)\s*(\d+)|\s*(\+))?$/i.exec(String(x).trim()); if(!m || (top>0 && !_prSameLoad(loads[i], top)) || +m[1]<=lo) return;
+    lo=+m[1]; hi=m[3] ? Infinity : +(m[2]||m[1]);
+  });
+  if(!lo || !(r>0) || hi<r) return null;
+  d=lo-r; if(d<=0) return {up:'same again'};
+  return {up:_heldLift(name) ? d+' s longer' : d===1 ? 'one more rep' : d+' more reps', gain:true};
+}
+// The lifts of a workout to do, a card's worth a row (the runner's own fold). under: the workout they are being done in.
+function _lgList(exs, under){
+  exs=_runnerFoldRepeats((exs||[]).filter(function(e){ return e && e.name; }).map(function(e){ return Object.assign({}, e); }));
+  var next=-1, todo=function(e){ return (parseInt(e.sets)||0)-(under.done[e.name]||0)>0; };
+  if(under) for(var i=0;i<exs.length && next<0;i++) if(todo(exs[(i+under.at)%exs.length])) next=(i+under.at)%exs.length;
+  return {kind:'exercises', id:'list', rows:exs.map(function(e, i){
+    var n=parseInt(e.sets)||1, base=parseFloat(e.weight)||0, reps=_lgPerSet(e.reps, n), page=_prgLift(e.name), last=_lgLast(e.name), did=under ? under.done[e.name]||0 : 0;
+    var loads=_lgPerSet(Array.isArray(e.weights) && e.weights.length ? e.weights : base, n).map(function(w){ return parseFloat(w)>0 ? parseFloat(w) : base; }), r=_lgExercise(e.name, e.name, e.isMain, reps, loads);
+    if(did) r.sub=did<n ? did+' of '+_prgMany(n, 'set')+' done' : n===1 ? 'Its set is done' : 'All '+n+' sets done';
+    else {
+      r.sub=last ? _prgSet(e.name, last.top ? last.top.w : 0, last.top ? last.top.r : last.reps)+' last time' : _lgHeld(e.name) ? 'Done before in another form' : 'First time';
+      if(last) Object.assign(r, _lgAsks(e.name, reps, loads, last));
+    }
+    if(under) r.state=!todo(e) ? 'done' : i===next ? 'next' : undefined;
+    if(i && exs[i-1].ss) r.joined=true;
+    if(page) r.tap={page:'lift:'+page.name};
+    return r;
+  })};
+}
+function _lgMany(exs){ return (exs||[]).reduce(function(n, e){ return n+(parseInt(e.sets)||0); }, 0); }
+function _lgSetsLine(exs){
+  var n=_runnerFoldRepeats(exs.map(function(e){ return Object.assign({}, e); })).length;
+  return _lgLine('sets', _prgMany(_lgMany(exs), 'set')+', about '+Math.max(5, Math.round(_liftMins(n)/5)*5)+' minutes');
+}
+// The lifts of a workout done, with their sets behind them and what became of each since last time.
+function _lgDoneList(s){
+  var exs=(s.exercises||[]).filter(function(e){ return e && e.name; }), recs=_recNames(s), seen={}, joined={};
+  (s.supersets||[]).forEach(function(i){ var a=(s.exercises||[])[i], b=(s.exercises||[])[i+1]; if(a && b) joined[exs.indexOf(b)]=1; });
+  if(!exs.length) return null;
+  return {kind:'exercises', id:'list', rows:exs.map(function(e, i){
+    var name=String(e.name), ps=_exPairs(e).filter(function(p){ return p[0]>0; }), page=_prgLift(name), n=seen[name]=(seen[name]||0)+1, mv=_liftMoved(s, exs, i);
+    var r=_lgExercise(name+(n>1 ? ':'+n : ''), name, e.isMain, ps.map(function(p){ return p[0]; }), ps.map(function(p){ return p[1]; }));
+    if(!ps.length){ r.sets='No set done'; delete r.num; delete r.unit; r.word=''; }
+    r.state='done'; r.sub=!mv ? '' : mv.kind==='first' ? 'First time' : mv.kind==='same' ? 'Same as last time' : mv.kind==='load' ? (mv.d>0 ? 'Up ' : 'Down ')+Math.abs(mv.d)+' '+_uW()+' on last time'
+      : _heldLift(name) ? Math.abs(mv.d)+' s '+(mv.d>0 ? 'longer' : 'shorter')+' than last time' : Math.abs(mv.d)+(mv.d>0 ? ' more' : ' fewer')+(Math.abs(mv.d)===1 ? ' rep' : ' reps')+' than last time';
+    if(recs.indexOf(name)>=0 && _markRow(exs, name)===i) r.mark='Record';
+    if(joined[i]) r.joined=true;
+    r.lines=_prgDoneSets(e, name).sets; if(e.note) r.note=String(e.note);
+    if(page) r.more={title:'All of '+page.name, tap:{page:'lift:'+page.name}};
+    return r;
+  })};
+}
+
+// ── A workout under way ── on the phone (the runner's own, or its draft), else on the watch.
+function _lgUnder(){
+  if(_runnerInProgress()){
+    var c=_runnerCount();
+    return {slot:runnerSession.dayName, exs:runnerSession.exercises||[], done:runnerCompleted, at:runnerExIdx||0, note:', '+c.done+' of '+_prgMany(c.total, 'set'),
+      line:function(own){ var w='started '+_lgAgo(runnerSession.startedAt); return _lgLine('since', own ? _lgUpper(w) : _dayLabel(runnerSession.dayName)+', '+w, {action:{title:'Discard', tap:{act:'discard'}}}); },
+      go:function(own){ return {title:'Resume'+(own ? '' : ' '+_dayLabel(runnerSession.dayName)), note:this.note, tap:{act:'resume'}}; }, phone:true};
+  }
+  var w=_watchNow();
+  return !w ? null : {slot:w.dayName, exs:_todayLiftExercises(w.dayName), done:w.done||{}, at:0,
+    line:function(own){ return _lgLine('since', 'On your watch: '+(own ? '' : _dayLabel(w.dayName)+', ')+_prgMany(w.sets, 'set')+' so far'); },
+    go:function(){ return {title:'Open it here', tap:{act:'start', value:w.dayName}}; }};
+}
+function _lgAgo(t){
+  var m=Math.floor((Date.now()-t)/60000), h=Math.floor(m/60); if(!(m>0)) return 'just now';
+  return (h ? _prgMany(h, 'hour')+(m%60 ? ' and ' : '') : '')+(m%60 ? _prgMany(m%60, 'minute') : '')+' ago';
+}
+
+// ── Moving a workout inside the week ── the days that could take it. A day done, left out, unread, under way or of a round
+// not begun gives and takes nothing; a day gone by takes nothing, and gives its workout only to a rest day.
+function _lgStill(d, under){ return !d.logs.length && !d.out && !d.unread && !(d.today && under) && !_nextRoundPreview(); }
+function _lgGives(d, under){ return !d.held && !d.out && !d.rest && !d.empty && !(d.today && under) && !_nextRoundPreview(); }
+function _lgMoves(d, week, under){
+  if(!_lgGives(d, under)) return [];
+  return week.filter(function(x){ return x.iso!==d.iso && x.iso>=todayISO() && _lgStill(x, under) && (x.rest || d.iso>=todayISO()); });
+}
+
+// ── The page of a day ──
+function _lgHead(d, title){
+  var short=_PRG_WDAYS[new Date(d.iso+'T00:00:00').getDay()].slice(0,3)+', '+_prgDate(d.iso, false, true), p={id:d.iso, title:title, line:{text:_prgDate(d.iso, true), short:short}};
+  if(hasCustomRoutine() && !(d.today && !_programmeStarted())) p.line.more={text:_prgPill().text, tap:{page:'thisweek'}};
+  if(!d.today) p.back='Back to today';
+  return p;
+}
+// The workouts there are to train, but the slot named: the first lift of each and how many more.
+function _lgAny(but, head, week){
+  var done={}; week.forEach(function(d){ d.logs.forEach(function(x){ if(x.type==='lift') done[x.log.type]=true; }); });
+  return _lgRows('any', _liftsToTrain(but).map(function(t){
+    var exs=_runnerFoldRepeats(_todayLiftExercises(t)), e=exs.find(function(x){ return x.isMain; })||exs[0], w=[].concat(e.weights||[], e.weight).reduce(function(m, x){ return Math.max(m, parseFloat(x)||0); }, 0);
+    return _prgRow('any:'+t, _dayLabel(t), undefined, {sub:e.name+(w>0 ? ' '+_prLoadTxt(e.name, w) : '')+(exs.length>1 ? ' and '+(exs.length-1)+' more' : ''), tick:done[t], tap:{page:'workout:'+t}});
+  }), {head:head, large:true});
+}
+function _lgElse(but){ return _liftsToTrain(but).length ? _prgRow('else', 'Another workout', undefined, {tap:{page:'else'}}) : null; }
+// A lighter week, with its share of the loads where every lift of the day is lightened by it.
+function _lgLight(a){
+  if(!_isDeloadWk(getWkData())) return null;
+  var ns=(a.exercises||[]).map(function(e){ return _nearLoadLb(a.dayName.toLowerCase(), e.name); }).filter(function(n){ return n.now>0 && n.near>0; });
+  var pct=ns.length ? Math.round(ns.reduce(function(t, n){ return t+n.now/n.near; }, 0)/ns.length*20)*5 : 0;   // within a plate of it, each
+  return _lgLine('light', pct>0 && pct<100 && ns.every(function(n){ return Math.abs(n.now-n.near*pct/100)<=Math.max(2.5, n.near*0.03); }) ? 'A lighter week: about '+pct+' % of your loads.' : 'A lighter week, on purpose.');
+}
+function _lgRunPlan(a){
+  var goal=getRunGoal(), sec=goal ? _runSecsOf(goal) : 0, hr=String(a.hr||'').trim(), words=[];
+  if(!_runKind(a.runType)) words.push(_runPlanName(a.runType));
+  if(sec>0) words.push('Goal pace '+_prgPace(sec));
+  if(hr) words.push('Heart rate '+(/^\d+$/.test(hr) ? 'under '+hr : _lgReps(hr)));
+  if(a.km>0) return {kind:'big', id:'run', num:String(dDisp(a.km)), unit:_uD()+' '+_lgRunWord(a.runType), words:words};
+  return {kind:'ask', id:'run', text:_lgRunName(a.runType)+', as far as you like.', note:words.slice(_runKind(a.runType) ? 0 : 1).join(', ')||undefined};
+}
+// What was done of a run or an activity: its figure large, the rest as facts, or in words where there is but one.
+function _lgRunDone(x){
+  var r=x.log, km=parseFloat(r.distance!=null ? r.distance : r.dist)||0, sec=_runSecsOf(r.time), f=[], w=[], add=function(ok, a, b, said){ if(ok){ f.push([a, b]); w.push(said); } };
+  add(sec>0 && km>0, _normRunTime(r.time), 'time', 'In '+_normRunTime(r.time));
+  add(sec>0 && km>0, fmtPace(sec/km,{bare:true}), 'per '+_uD(), '');
+  add(FEEL_LBL[r.feel], FEEL_LBL[r.feel], 'how it felt', 'It felt '+String(FEEL_LBL[r.feel]).toLowerCase());
+  add(parseFloat(r.hr)>0, String(r.hr), 'heart rate', 'Heart rate '+r.hr);
+  var k=km>0 ? {num:String(dDisp(km)), unit:_uD()+' '+_lgRunWord(r.type)} : sec>0 ? {num:_normRunTime(r.time), unit:_lgRunWord(r.type).replace(/^of /,'')} : null;
+  return {big:k, facts:f.length>1 ? f : [], words:f.length>1 ? [] : w};
+}
+function _lgDonePage(d, x, rest, week){
+  var s=x.log, clear=d.today && !rest.under ? ['Nothing left to do today.'] : [], day={page:'day:'+d.iso}, log=function(more){ return ['log', function(){ return _lgRows('log', [more, _prgRow('log', 'Share or edit', undefined, {tap:day}), rest['else']]); }]; };
+  if(x.type==='lift') return {title:s.label ? (String(s.label)===_dayLabel(s.type) ? _lgLiftTitle(s.type) : String(s.label)) : _lgLiftTitle(s.type), again:!d.today && _todayLiftExercises(s.type).length ? {title:'Do it again today', tap:{act:'start', value:s.type}} : null, blocks:[
+    ['done', function(){ return clear.length ? _lgLine('done', clear[0], {tick:true}) : null; }],
+    ['facts', function(){
+      var n=_setsOf(s), vol=Math.round(wDisp(_volOf(s))), ms=_cmpDurMs(s), rec=_recordsOf(s).length, f=[], many=function(n, one){ return [_prgNum(n), n===1 ? one : one+'s']; };
+      if(n) f.push(many(n, 'set')); if(vol>0) f.push([_prgNum(vol)+' '+_uW(), 'lifted']); if(ms) f.push(many(Math.round(ms/60000), 'minute')); if(rec) f.push(many(rec, 'record'));
+      if(f.length===1) f.unshift(many((s.exercises||[]).length, 'lift'));
+      return f.length>1 ? {kind:'facts', id:'facts', facts:f} : null;
+    }], ['list', function(){ return _lgDoneList(s); }], rest.also, log()]};
+  if(x.type==='run'){
+    var o=_lgRunDone(x);
+    return {title:'Run day', again:{title:'Log another run', tap:{form:'run'}}, blocks:[
+      ['run', function(){ return o.big ? Object.assign({kind:'big', id:'run', tick:true, words:clear.concat(o.words)}, o.big) : _lgLine('run', 'Your run is on the log.', {tick:true}); }],
+      ['facts', function(){ return o.facts.length ? {kind:'facts', id:'facts', facts:o.facts} : null; }], rest.also,
+      log(o.facts.length && _prgCan('run', s) ? _prgRow('like', 'Against runs like it', undefined, {tap:{page:'run:'+s.id+':'+d.iso}}) : null)]};
+  }
+  var name=_lgDid(x), min=parseInt(s.duration)||0, more=_lgUpper(_sportParts(s, true).join(', '));
+  return {title:name, again:{title:'Log '+name+' again', tap:{form:'activity:'+name}}, blocks:[
+    ['sport', function(){ return min ? {kind:'big', id:'sport', num:String(min), unit:min===1 ? 'minute' : 'minutes', tick:true, words:clear.concat(more||[])} : _lgLine('sport', name+(more ? ': '+_sportParts(s, true).join(', ') : ' is on the log')+'.', {tick:true}); }], rest.also, log()]};
+}
+function _lgDayPage(d, week){
+  var a=d.act, live=d.today ? _lgUnder() : null, far=!d.today && _lgUnder(), slot=a.type==='lift' ? a.dayName : '', missed=d.today && d.rest && !a.preStart ? _missedThisWeek() : null;
+  // the log this page shows: a training day's own; on any other day what was done, but today a workout still open goes before a run
+  var x=d.held && !(missed && d.held.type!=='lift') ? d.held : null, rest={under:!!live}, p, b=[], go=null, more=[], today=d.today ? '' : ' today';
+  // a day that has nothing of its own to show is the page of the workout under way
+  var own=!!live && !x && (slot ? slot===live.slot || d.empty : d.rest); if(own) slot=live.slot;
+  rest['else']=d.today && !live ? _lgElse(slot) : null;
+  rest.also=['also', function(){
+    var l=d.logs.filter(function(y){ return !x || y.log!==x.log; }); if(!l.length) return null;
+    return _lgLine('also', 'Also '+(d.today ? 'today' : 'on this day')+': '+_prgAnd(l.map(_lgDid)), {action:{title:l.length>1 ? 'See them' : 'See it', tap:{page:'day:'+d.iso}}});
+  }];
+  var move=function(){ return _lgMoves(d, week, !!live).length ? {title:'Move '+(a.type==='run' ? 'the run' : _lgName(a))+' to another day', tap:{page:'move:'+d.iso}} : null; };
+  var note=['plan', function(){ return a.note ? {kind:'note', id:'plan', text:String(a.note)} : null; }], others=['else', function(){ return _lgRows('else', [rest['else']]); }];
+  if(own) p={title:_lgLiftTitle(slot), blocks:[['list', function(){ return _lgList(live.exs, live); }], rest.also]};
+  else if(x){ p=_lgDonePage(d, x, rest, week); if(p.again && !(d.today && x.type==='lift')) more.push(p.again); }
+  else if(a.preStart) p=_lgStart(week, rest);
+  else if(!hasCustomRoutine()) p=_lgNoPlan();
+  else if(d.unread) p={title:_lgTitle(a), blocks:[['unread', function(){ return {kind:'ask', id:'unread', text:'This version cannot read what this day is set to.', note:'It is kept exactly as it is written.', first:{title:'Choose the day', tap:{open:'schedule:'+_PRG_WDAYS[new Date(d.iso+'T00:00:00').getDay()].slice(0,3).toLowerCase()}}}; }],
+    rest.also, ['any', function(){ return d.today ? _lgAny('', 'Any other workout', week) : null; }]]};
+  else if(d.rest) p=_lgRest(d, week, missed, rest);
+  else if(a.type==='lift'){
+    p={title:_lgTitle(a), blocks:d.empty ? [['empty', function(){ return {kind:'ask', id:'empty', text:'No exercises in '+_dayLabel(slot)+' yet.', note:'Build it from the library, at loads you have used.'}; }], rest.also, others]
+      : [['light', function(){ return d.today ? _lgLight(a) : null; }], ['list', function(){ return _lgList(a.exercises); }], ['sets', function(){ return _lgSetsLine(a.exercises); }],
+        ['first', function(){ return d.today && !getSessions().length ? {kind:'note', id:'first', text:'After your first workout this page shows what you did.'} : null; }], rest.also, others]};
+    if(d.empty) go={title:'Build '+_lgTitle(a), tap:{open:'build:'+slot}};
+    else if(live || (far && far.phone && far.slot!==slot)) more.push({title:'Start '+_dayLabel(slot)+' instead', tap:{act:'start', value:slot}});
+    else go={title:'Start '+_dayLabel(slot)+today, tap:{act:'start', value:slot}};
+    if(far && far.phone && !d.empty) go=far.go(false);
+  } else if(a.type==='run'){ p={title:'Run day', blocks:[['run', function(){ return _lgRunPlan(a); }], note, rest.also, others]}; go={title:'Log this run'+today, tap:{form:'run'}}; }
+  else { p={title:_lgTitle(a), blocks:[['sport', function(){ return {kind:'ask', id:'sport', text:a.sportType+', as you like it.'}; }], note, rest.also, others]}; go={title:'Log '+a.sportType+today, tap:{form:'activity:'+a.sportType}}; }
+  if(live){ if(go && !slot) more.push(go); go=live.go(own); b.push(['since', function(){ return live.line(own); }]); }
+  if(d.out && !x) b.push(['out', function(){ return _lgLine('out', 'Left out this week.'); }]);
+  if(d.today && d.rest && !live && !x && hasCustomRoutine()) go={title:'Log an activity', tap:{form:'activity'}, quiet:true};
+  if(p.go) go=p.go;
+  if(!own && !x) more.push(_setTry(move, null));
+  if(d.today && !own && hasCustomRoutine() && !a.preStart) more.push({title:'Change the week', tap:{open:'schedule'}});
+  p=Object.assign(_lgHead(d, p.title), {blocks:_prgBlocks(b.concat(p.blocks, [['more', function(){ return _lgButtons(more); }]]), 'log')});
+  if(go) p.float=go;
+  return p;
+}
+function _lgRest(d, week, missed, rest){
+  var iso=d.iso, next=d.today && week.find(function(w){ return w.iso===addDays(iso, 1); });
+  return {title:'Rest day', blocks:[
+    ['open', function(){
+      if(!missed) return {kind:'ask', id:'open', text:'Nothing planned.'};
+      return {kind:'ask', id:'open', text:_dayLabel(missed.type)+' from '+_PRG_WDAYS[(missed.dow+1)%7]+' is still open.', quiet:{title:'Leave it out', tap:{act:'skip:'+missed.date+':'+missed.type}}, first:{title:'Do it today', tap:{act:'start', value:missed.type}}};
+    }], rest.also,
+    ['next', function(){ return next ? _lgRows('next', [_prgRow('tomorrow', next.act.type==='run' && next.act.km>0 ? fmtD(next.act.km)+' '+_lgRunWord(next.act.runType) : _lgTitle(next.act), undefined, {sub:_PRG_WDAYS[new Date(next.iso+'T00:00:00').getDay()], tap:{day:next.iso}})], {head:'Tomorrow', large:true}) : null; }],
+    ['any', function(){ return d.today ? _lgAny(missed ? missed.type : '', 'Any other workout', week) : null; }],
+    ['movehere', function(){
+      return d.today ? null : _lgRows('movehere', week.filter(function(w){ return _lgMoves(w, week, !!_lgUnder()).some(function(t){ return t.iso===iso; }); }).map(function(w){
+        return _prgRow('move:'+w.iso, _lgName(w.act), undefined, {sub:'From '+_PRG_WDAYS[new Date(w.iso+'T00:00:00').getDay()], tap:{act:'move:'+w.iso, value:iso}});
+      }), {head:'Move something here'});
+    }]]};
+}
+function _lgStart(week, rest){
+  var s=_preStartInfo(), when=s.days===1 ? 'tomorrow' : 'Monday';
+  return {title:'Week 1 starts '+when, blocks:[
+    ['start', function(){ return {kind:'ask', id:'start', text:'Your '+getTotalWeeks()+'-week plan is saved'+(s.lifts ? ', '+_prgMany(s.lifts, 'lift day')+(s.even ? ' a week' : ' in week 1') : '')+'.', note:'Nothing is due before '+when+'.',
+      first:new Date().getDay()===0 ? undefined : {title:'Start week 1 today', tap:{act:'startnow'}}}; }], rest.also,
+    ['plan', function(){ return _lgRows('plan', [_prgRow('programme', 'The whole programme', undefined, {tap:{open:'programme'}})]); }],
+    ['any', function(){ return _lgAny('', 'Train today anyway', week); }]]};
+}
+function _lgNoPlan(){
+  var key=!!getApiKey();
+  return {title:'Let\u2019s build your programme', go:key ? {title:'Meet your Coach', tap:{act:'intake'}} : {title:'Build my starter plan', tap:{open:'starter'}}, blocks:[
+    ['say', function(){ return {kind:'note', id:'say', text:key ? 'Your Coach writes a 12-week plan around your equipment, your week and your sports. Ten questions, two minutes.' : 'Your workouts, week by week, from your days and your equipment. Five questions, no account.'}; }],
+    ['ways', function(){ return _lgRows('ways', [key ? _prgRow('starter', 'Build a starter plan', undefined, {sub:'Five questions, made on this iPhone', tap:{open:'starter'}}) : _prgRow('key', 'Build it with the Coach', undefined, {sub:'With your own API key', tap:{tab:'coach'}}),
+      _prgRow('how', 'How the app works', undefined, {tap:{open:'how'}}), _prgRow('restore', 'Restore a backup', undefined, {tap:{open:'backup'}})]); }]]};
+}
+function _lgWorkout(){
+  var today=todayISO(), week=_lgWeek(), days=week.slice();
+  if(!days.some(function(d){ return d.today; })) days.unshift(_lgDay(today));
+  return {id:'workout', name:'Workout', first:today, strip:week.length ? week.map(_lgStripDay) : undefined, pages:days.map(function(d){ return _lgDayPage(d, week); })};
+}
+
+// ── The other places ──
+function _lgPlaceId(tab){ return tab==='sport' ? 'plus' : _isSportTab(tab) ? 'sport:'+tab : tab; }
+function _lgPlaces(){
+  var tabs=getLogTabs(); if(logSubTab!=='workout' && logSubTab!=='sport' && tabs.indexOf(logSubTab)<0) tabs=tabs.concat(logSubTab);
+  return tabs.concat('sport').map(function(t){
+    var id=_lgPlaceId(t), sport=t!=='sport' && _isSportTab(t), title=t==='sport' ? 'Activities' : sport ? t : _logTabLabel(t);
+    return {id:id, name:t==='sport' ? '+' : _logTabLabel(t), spoken:t==='sport' || (sport && _logTabLabel(t)!==t) ? title : undefined, first:id, pages:[Object.assign(_lgHead({iso:todayISO(), today:true}, title), {id:id, blocks:[]})]};
+  });
+}
+
+// All a page of the Log reads that is written past lsSet and lsDel, the minute of a workout under way with it.
+function _lgSum(){
+  var w=_watchNow(), r=_runnerInProgress() ? JSON.stringify([runnerSession.dayName, runnerSession.exercises, runnerCompleted, runnerExIdx])+_lgAgo(runnerSession.startedAt) : '';
+  return [_prgSum(), logSubTab, r, w ? w.dayName+JSON.stringify(w.done) : '', !!getApiKey()].join('|');
+}
+function _lgModel(rev){
+  var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', pic=_prgPicNow();
+  return {v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room), today:todayISO(), logs:_histVersion,
+    picture:pic ? {what:pic.what, key:pic.key, state:pic.state} : undefined, places:[_lgWorkout()].concat(_lgPlaces())};
 }
 function renderCoach(){
   getWkData();   // clamps currentWeek to the programme, as this paint always has (the chat header's WK reads it)
@@ -30052,6 +30402,8 @@ function _pushWatchPlan(){
 // the instant message channel while it logs. In-memory only; the finished
 // session still arrives through the guaranteed pending queue below.
 var _watchLive=null;
+// The workout the watch is in the middle of: a set or more, and none left lying for six hours.
+function _watchNow(){ return _watchLive && _watchLive.sets>0 && Date.now()-(_watchLive.at||0)<=6*3600*1000 ? _watchLive : null; }
 var _wristHKActive=false;   // the wrist reported a live Health workout for the open session
 function _onWatchLive(json){
   var s; try{ s=typeof json==='string'?JSON.parse(json):json; }catch(e){ _wchLog('live: bad payload'); return; }
@@ -30222,7 +30574,8 @@ function _onWatchLive(json){
     // it too, and this is the shell's cached copy of it or a late repeat.
     _watchLive=null;
   } else {
-    _watchLive={ dayName:String(wristSlot), sets:n, at:Date.now() };   // a slot: the banner renders it through _dayLabel
+    _watchLive={ dayName:String(wristSlot), sets:n, at:Date.now(), done:{} };   // a slot: the banner renders it through _dayLabel
+    Object.keys(s.reps||{}).forEach(function(k){ _watchLive.done[k]=(s.reps[k]||[]).length; });
     // Not mirrored here (the runner and its draft hold a round for that one): the workout itself.
     if(!_same && _ws>0) _wristWork={ slot:String(wristSlot), startedAt:_ws, ended:0 };
   }
