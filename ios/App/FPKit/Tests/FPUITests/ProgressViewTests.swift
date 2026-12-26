@@ -22,17 +22,26 @@ final class ProgressViewTests: XCTestCase {
         unsafeBitCast(f, to: Set.self)(value)
     }
 
-    nonisolated override class func setUp() {
-        super.setUp()
+    /// SwiftUI answers with its elements only while an accessibility client is there. (LogViewTests as well.)
+    nonisolated static func axOn() {
         typealias Get = @convention(c) () -> Int32
         guard let lib = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW) else { return }
         axWas = axSwitches.compactMap { setter, getter in dlsym(lib, getter).map { (setter, unsafeBitCast($0, to: Get.self)()) } }
         for (setter, _) in axSwitches { axSet(setter, 1) }
     }
 
-    nonisolated override class func tearDown() {
+    nonisolated static func axOff() {
         for (setter, value) in axWas { axSet(setter, value) }
         axWas = []
+    }
+
+    nonisolated override class func setUp() {
+        super.setUp()
+        axOn()
+    }
+
+    nonisolated override class func tearDown() {
+        axOff()
         super.tearDown()
     }
 
@@ -97,6 +106,8 @@ final class ProgressViewTests: XCTestCase {
         @ObservedObject var stage: Stage
         let theme: RoomTheme
         var raised = false
+        /// A main screen of the Log.
+        var main = false
         var title: ProgressTitle?
         /// As high as its window, not as its blocks.
         var fills = true
@@ -113,6 +124,7 @@ final class ProgressViewTests: XCTestCase {
             .overlay { ProgressAskView(kept: $stage.kept, actions: stage.actions) }
             .environment(\.roomTheme, theme)
             .environment(\.progressRaised, raised)
+            .environment(\.logMain, main)
         }
     }
 
@@ -122,9 +134,9 @@ final class ProgressViewTests: XCTestCase {
         let host: UIHostingController<Screen>
         let window: UIWindow
 
-        init(_ blocks: [ProgressBlock], theme: RoomTheme, width: CGFloat) {
+        init(_ blocks: [ProgressBlock], theme: RoomTheme, width: CGFloat, main: Bool = false) {
             stage = Stage(blocks)
-            host = UIHostingController(rootView: Screen(stage: stage, theme: theme))
+            host = UIHostingController(rootView: Screen(stage: stage, theme: theme, main: main))
             host.safeAreaRegions = []
             let fit = host.sizeThatFits(in: CGSize(width: width, height: 20000))
             window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: max(900, ceil(fit.height) + 300)))
@@ -369,6 +381,23 @@ final class ProgressViewTests: XCTestCase {
         r.stage.blocks = try Self.blocks("page-lift")
         r.settle()
         XCTAssertEqual(r.all(UISegmentedControl.self).first?.selectedSegmentIndex, 0)
+    }
+
+    /// To be measured asks for no layout: a page with a curve and a button over the bar was laid out without end.
+    func testMeasuringASwitchChangesNothing() throws {
+        let choices = [ProgressSegments.Choice(id: "a", title: "4 weeks"), .init(id: "b", title: "All")]
+        let host = UIHostingController(rootView: ProgressSegments(choices: choices, chosen: "a", label: "Range") { _ in })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 200))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        func find(_ v: UIView) -> UISegmentedControl? { (v as? UISegmentedControl) ?? v.subviews.lazy.compactMap(find).first }
+        for _ in 0..<5 { host.view.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.03)) }
+        let c = try XCTUnwrap(find(host.view))
+        c.layoutIfNeeded()
+        XCTAssertFalse(c.layer.needsLayout())
+        for width in [340, 330, 320] as [CGFloat] { _ = host.sizeThatFits(in: CGSize(width: width, height: 200)) }
+        XCTAssertFalse(c.layer.needsLayout())
     }
 
     func testTheBarsAreOneElement() throws {

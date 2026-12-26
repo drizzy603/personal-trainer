@@ -5,14 +5,20 @@ import FPCore
 /// A card of rows under its head: plain ones, lifts with their small curve, goals with their field.
 struct ProgressRowsCard: View {
     let block: ProgressRows
+    /// Bare rows with no head go on from a list over them.
+    var follows = true
     @Binding var kept: ProgressKept
     let actions: ProgressActions
     @Environment(\.roomTheme) private var t
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let head = block.head { ProgressHead(text: head, sub: block.sub) }
-            if !block.rows.isEmpty {
+            if let head = block.head { ProgressHead(text: head, sub: block.sub, edge: block.bare ? 20 : 32, under: block.bare ? (block.large ? 0 : 4) : 9) }
+            if block.bare {
+                ForEach(Array(zip(ProgressWords.keys(block.rows.map(\.id)), block.rows.indices)), id: \.0) { _, i in
+                    self.row(block.rows[i]).overlay(alignment: .top) { if i > 0 || follows && block.head == nil { LogHairline().padding(.horizontal, t.px(20)) } }
+                }
+            } else if !block.rows.isEmpty {
                 ProgressCard {
                     // by their names, so a row that joins the card takes no field from under the owner's typing
                     ForEach(Array(zip(ProgressWords.keys(block.rows.map(\.id)), block.rows.enumerated())), id: \.0) { _, at in
@@ -32,6 +38,7 @@ struct ProgressRowsCard: View {
 
     @ViewBuilder private func row(_ row: ProgressRow) -> some View {
         switch row {
+        case .plain(let r) where block.bare || LogPlainRow.wants(r): LogPlainRow(row: r, bare: block.bare, large: block.large, actions: actions)
         case .plain(let r): pressed(r.tap, r.title, [r.value, r.sub]) { ProgressPlainRow(row: r) }
         case .lift(let r): pressed(r.tap, r.title, ["\(r.num) \(ProgressWords.unit(r.unit))", r.change, r.sub]) { ProgressLiftRow(row: r) }
         case .goal(let r):
@@ -42,15 +49,26 @@ struct ProgressRowsCard: View {
         }
     }
 
-    /// The whole row is one press, and one sentence.
-    @ViewBuilder private func pressed<V: View>(_ tap: ProgressTap?, _ name: String, _ said: [String?], @ViewBuilder _ look: () -> V) -> some View {
-        let words = ([name] + said).compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    private func pressed<V: View>(_ tap: ProgressTap?, _ name: String, _ said: [String?], @ViewBuilder _ look: () -> V) -> some View {
+        ProgressPressed(tap: tap, words: [name] + said, press: actions.press, look: look)
+    }
+}
+
+/// The whole of a row is one press, and one sentence.
+struct ProgressPressed<Look: View>: View {
+    let tap: ProgressTap?
+    let words: [String?]
+    let press: (ProgressTap) -> Void
+    @ViewBuilder let look: Look
+
+    var body: some View {
+        let said = words.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         if let tap {
-            Button { actions.press(tap) } label: { look() }
+            Button { press(tap) } label: { look }
                 .buttonStyle(SettingsRowPress(lit: false))
-                .settingsSpoken(words, enabled: true) { actions.press(tap) }
+                .settingsSpoken(said, enabled: true) { press(tap) }
         } else {
-            look().accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: words))
+            look.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: said))
         }
     }
 }
