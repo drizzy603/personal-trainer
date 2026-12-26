@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-51"/>
+<meta name="build" content="20261226-52"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2499,7 +2499,8 @@ var _fpBoot='b'+Date.now()+'-'+_midTag;   // this document: a reload is a new bo
 // over: a native tab's own state, one a row of _FP_OVER (_fpUp): up once the shell has it on screen (it took the present,
 // or shows it from the document before); wait what is still out ('hello': the scene's mark says the shell shows it, and
 // hello has not answered; 'present': the present's answer); n counts the page's words, so an answer to an older one
-// changes nothing; mark the scene's mark as this document last wrote it. q: the toasts and questions raised while the tab
+// changes nothing; cold a start still without the shell's first answer (_FP_OVER's cold); mark the scene's mark as this
+// document last wrote it. q: the toasts and questions raised while the tab
 // on screen waits (_fpWaits), one list for the document.
 var _fp={hello:null, v:0, off:{}, shown:{}, covered:false, rev:0, pushT:null, confirms:{}, undos:{}, seq:0, speech:null, draft:null, taking:false,
   declared:{}, sig:{}, modelsT:null, ho:null, over:Object.create(null), q:[],
@@ -2508,15 +2509,17 @@ var _fp={hello:null, v:0, off:{}, shown:{}, covered:false, rev:0, pushT:null, co
 // page's own switch, by OTA; key: this iPhone's switch ('1' is off); mark: the scene's mark that it is up (sessionStorage);
 // model: what the iPhone draws, at a rev; sum: everything it reads, in one text (while that stands, none is built); sent:
 // what follows once one went. #screen meanwhile holds the web tab itself, unseen under it (_fpUnderSync), or with bare
-// only a stand-in, so that nothing is drawn twice (_fpBare). id: what its About row and sheet are named by.
+// only a stand-in, so that nothing is drawn twice (_fpBare). id: what its About row and sheet are named by. cold: a start
+// draws nothing of the web tab: it waits for the shell on the stand-in, FP_COLD_HOLD of a page somebody sees at most.
+var FP_COLD_HOLD=3000;
 var _FP_OVER={
-  log:{title:'Log', id:'log', on:function(){ return FP_LOG; }, key:'kt_native_log_off', mark:'fp_log', bare:true,
+  log:{title:'Log', id:'log', on:function(){ return FP_LOG; }, key:'kt_native_log_off', mark:'fp_log', bare:true, cold:true,
     model:function(rev){ return _lgScreen(rev); }, sum:function(){ return _lgSum(); }},
   progress:{title:'Progress', id:'prg', on:function(){ return FP_PROGRESS; }, key:'kt_native_progress_off', mark:'fp_prg', bare:true,
     model:function(rev){ return _progressModel(rev); }, sum:function(){ return _prgSum(); }, sent:function(m){ _prgSent(m); }},
   settings:{title:'Settings', id:'set', on:function(){ return FP_SETTINGS; }, key:'kt_native_settings_off', mark:'fp_set', model:function(rev){ return _settingsModel(rev); }}
 };
-for(var _ovk in _FP_OVER) _fp.over[_ovk]={up:false, wait:'', n:0, mark:null, sum:'', html:null};
+for(var _ovk in _FP_OVER) _fp.over[_ovk]={up:false, wait:'', cold:false, n:0, mark:null, sum:'', html:null};
 _fp.set=_fp.over.settings;
 // Settings > About's Native Coach row (_fpAboutRow): its status, here ahead of the first render, which in tabs mode can be
 // Settings (the boot tab, contract 2.4): declared beside the row, it was still undefined there and the boot stopped.
@@ -2568,6 +2571,7 @@ try{
     for(s in _FP_OVER){
       mark=null; try{ mark=sessionStorage.getItem(_FP_OVER[s].mark); }catch(e){}
       if(mark==='1' && f && Array.isArray(f.screens) && f.screens.indexOf(s)>=0) _fp.over[s].wait='hello';
+      if(_FP_OVER[s].cold && _fpTabWanted(s)) _fpColdStart(s);
     }
     _fpUnderSync();
     _syncTabButtons(currentTab);
@@ -6884,7 +6888,7 @@ function render() {
   var routeChanged = route !== _lastRenderedRoute;
   if(routeChanged) _backupSaid=null;
   var prevScroll = screen.scrollTop;
-  if (_fpBare(currentTab))       screen.innerHTML = _fpPlaceholder(currentTab);
+  if (_fpBare(currentTab)){      getWkData(); screen.innerHTML = _fpPlaceholder(currentTab); }   // the week kept inside the programme, as every web paint of it does
   else if (currentTab==='log')   screen.innerHTML = renderLog();
   else if (currentTab==='progress')  screen.innerHTML = renderProgress();
   else if (currentTab==='settings')  screen.innerHTML = renderSettings();
@@ -7828,7 +7832,7 @@ function fetchCoachCard(activity){
 }
 // The note is here: drawn wherever the card is on screen (Log's Workout and Run).
 function _drawCoachCard(){
-  if(currentTab==='log' && document.querySelector('#screen .kt-coach-card')) render();
+  if(currentTab==='log' && (_fpBare('log') || document.querySelector('#screen .kt-coach-card'))) render();
 }
 // The note is asked for only on a page somebody sees. iOS starts the app in the background too (a workout from Health, the
 // watch) and the page boots there: each such start sent the last workouts to Anthropic for a note nobody was there to read.
@@ -28177,27 +28181,28 @@ function _fpCovered(){
 function _fpDown(s){
   _fp.shown[s]=false;
   var S=_fp.over[s];
-  if(S){ S.up=false; S.wait=''; S.n++; _fpUnderSync(); setTimeout(function(){ if(_fpHollow()) render(); _fpSetPaint(); }, 0); }
+  if(S){ S.up=false; S.wait=''; S.cold=false; S.n++; _fpUnderSync(); setTimeout(function(){ if(_fpHollow()) render(); _fpSetPaint(); }, 0); }
   if(s==='coach') _fp.speech=null;   // a presentation never opens on words spoken before it
   if(!_fp.tabs.mode && !FP_SCREENS.some(function(x){ return _fp.shown[x]; })) _fp.covered=false;
 }
 // ── A native tab over the page (build 65's Settings, build 66's Progress; the rows of _FP_OVER) ──
-// Four questions, each worked out from the state as it stands, never set by an event:
+// Five questions, each worked out from the state as it stands, never set by an event:
 // - _fpUp(tab): is it on screen in its tab? Once the shell has taken this document's present, or shows it from the
-//   document before (the scene's mark until hello says). _fpTabUp: is it, for the tab that is on now?
+//   document before (the scene's mark until hello says); a cold start counts, its page being see-through on nothing yet.
+//   _fpTabUp: is it, for the tab that is on now?
 // - _fpVisit: does a page sheet stand over it? The shell works the same out from its own side and shows the web view
 //   above the native list; sheets {open} is the only message that says so.
 // - _fpCovered (above): does a native screen cover the page?
 // - _fpToShell: whose toasts are they? The shell's while the tab that is on is native, a visit or not; a question
 //   raised in a visit is the page's own sheet.
-function _fpUp(s){ var S=_fp.over[s]; return !!(S && _fp.tabs.mode && (S.up || S.wait==='hello')); }
+function _fpUp(s){ var S=_fp.over[s]; return !!(S && _fp.tabs.mode && (S.up || S.cold || S.wait==='hello')); }
 function _fpSetUp(){ return _fpUp('settings'); }
 function _fpTabUp(){ return _fpUp(currentTab); }
 function _fpVisit(){ return _fpTabUp() && _fpSheetsOpen(); }
 function _fpToShell(){ return _fpCovered() || _fpTabUp(); }
 // On such a tab, while hello or its present is unanswered, nobody knows yet whose a toast or a question is: it waits
 // (_fp.q) and goes where it belongs at the answer, so none is lost under a native list or spoken to no one.
-function _fpWaits(){ var S=_fp.over[currentTab]; return !!(S && _fp.tabs.mode && S.wait); }
+function _fpWaits(){ var S=_fp.over[currentTab]; return !!(S && _fp.tabs.mode && (S.wait || S.cold)); }
 // The one function that acts on the answers, called in the same task as every change of the tab, of a native tab and
 // of tabs mode, before anything paints. The page is see-through (html.fp-under, CSS beside the hold) exactly while the
 // tab that is on is native and up: a sheet then opens over the native list with nothing to set first, and on any other
@@ -28205,7 +28210,7 @@ function _fpWaits(){ var S=_fp.over[currentTab]; return !!(S && _fp.tabs.mode &&
 function _fpUnderSync(){
   document.documentElement.classList.toggle('fp-under', _fpTabUp());
   for(var s in _FP_OVER){
-    var S=_fp.over[s], up=_fpUp(s), mark=_FP_OVER[s].mark;
+    var S=_fp.over[s], up=_fpUp(s) && (S.up || S.wait==='hello'), mark=_FP_OVER[s].mark;   // a cold start is not up yet
     if(S.mark!==up){ S.mark=up; try{ if(up) sessionStorage.setItem(mark, '1'); else sessionStorage.removeItem(mark); }catch(e){} }
   }
   if(_fp.q.length && !_fpWaits()){ var q=_fp.q; _fp.q=[]; setTimeout(function(){ q.forEach(function(f){ f(); }); }, 0); }
@@ -28214,6 +28219,20 @@ function _fpUnderSync(){
 // does not, the web tab is due, whoever took the native one away (_fpHollow: the stand-in is there with nothing over it).
 function _fpBare(s){ return !!(_FP_OVER[s] && _FP_OVER[s].bare && _fpUp(s) && _fpTabWanted(s)); }
 function _fpHollow(){ var p=document.querySelector('#screen>.kt-fp-ph'), s=p && p.getAttribute('data-fp-screen'); return !!(s && _FP_OVER[s] && !_fpBare(s)); }
+// A cold start (_FP_OVER's cold): nothing of the web tab is drawn until the shell has it on screen. No answer in time, to
+// hello or to the present: the web tab, whole; an answer that comes after all still takes it over (_fpTaken).
+function _fpColdStart(s){
+  var S=_fp.over[s];
+  S.cold=true;
+  _fpSeenFor(FP_COLD_HOLD, function(){ return S.cold; }).then(function(){ if(S.cold) _fpLate(s); });
+}
+function _fpLate(s){
+  var S=_fp.over[s];
+  S.cold=false; if(S.wait==='present') S.wait='';
+  _fpLog(s+': no answer yet, the web one meanwhile');
+  _fpUnderSync();
+  if(s===currentTab) render();
+}
 // An answer the shell takes as "the page has drawn it". It then gives the web view its plain ground back (the room's own from
 // build 66, Heavyweight's paper in every room before); a page that was whole again in the document only, not yet on the glass,
 // left the screen all ground for three frames: in Lime a flash on every way from a native tab to a web one (a white one up to
@@ -28419,7 +28438,10 @@ function _fpHello(){
           if(up.length) _fpTakeOver(up);
         }finally{ _fp.taking=false; }
       } else if(up.length) _fpTakeOver(up);
-      for(var s in _fp.over) if(_fp.over[s].wait==='hello') _fp.over[s].wait='';   // the reply has said which native tab is still up
+      for(var s in _fp.over){
+        if(_fp.over[s].wait==='hello') _fp.over[s].wait='';   // the reply has said which native tab is still up
+        if(!_fpWant(s)) _fp.over[s].cold=false;   // and which there will be: the web tab otherwise, below
+      }
       _fpUnderSync();
       if(left || _fpWantAny() || _fpHollow()) render(); else _fpSync();   // the chat already on screen goes native
     }).catch(function(e){ answered(); _fp.hello={v:0, screens:[], why:'error'}; _fpTabsLeave('hello-failed', true); });
@@ -28450,7 +28472,7 @@ function _fpTakeOver(up){
     }
     Object.keys(_FP_OVER).forEach(function(s){
       if(up.indexOf(s)<0) return;
-      if(_fpWant(s)){ _fp.shown[s]=true; _fp.over[s].up=true; _fp.over[s].wait=''; _fp.declared[s]='present'; _fpLog(s+' taken over from the document before'); }
+      if(_fpWant(s)){ _fp.shown[s]=true; _fp.over[s].up=true; _fp.over[s].wait=''; _fp.over[s].cold=false; _fp.declared[s]='present'; _fpLog(s+' taken over from the document before'); }
       else { _fp.declared[s]='dismiss'; drop(s); }
     });
     up.forEach(function(s){
@@ -28527,7 +28549,7 @@ function _fpSync(){
 function _fpTaken(s, n){
   var S=_fp.over[s];
   if(n!==S.n || !_fp.shown[s]) return;
-  S.wait=''; S.up=true;
+  S.wait=''; S.cold=false; S.up=true;
   _fpUnderSync();
   if(s===currentTab && _FP_OVER[s].bare) render();   // the web tab it stood on gives way to the stand-in
   _fpSetPaint();
