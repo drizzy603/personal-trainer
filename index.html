@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-54"/>
+<meta name="build" content="20261226-55"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6528,8 +6528,8 @@ function logPendingHealthRun(){
     var rec = _logHealthRun(r, _hkPendingCtx, o);
     if(rec){
       runLogConfirmed = {id: rec.id, km: rec.distance, time: rec.time, hkUuids: o.burned||[r.uuid]};
-      // Off the Run tab the strip is out of sight: the toast carries the Undo itself.
-      if(!(currentTab==='log' && logSubTab==='run')) showUndoToast(fmtD(rec.distance)+' run logged from Apple Health', function(){ if(runLogConfirmed && runLogConfirmed.id===rec.id) undoLastRun(); });
+      // Off the Run tab (or under a native Log) the strip is out of sight: the toast carries the Undo itself.
+      if(!(currentTab==='log' && logSubTab==='run') || _fpBare('log')) showUndoToast(fmtD(rec.distance)+' run logged from Apple Health', function(){ if(runLogConfirmed && runLogConfirmed.id===rec.id) undoLastRun(); });
       checkMilestones({delayToast:600});
     } else if(rec===null){
       showToast('Already logged by hand — skipped the duplicate');
@@ -24825,7 +24825,7 @@ function _lgGo(place, o){
 // A tool's route: log/day/<iso>, log/form/<form>, log/<page>; a sub-tab's name is switchLogSub's (false).
 function _lgDevRoute(to){
   if(!to || _lgSub(_lgPlace(to))) return false;
-  var m=/^(day|form)\/(.*)$/.exec(to), f=m && m[1]==='form' ? m[2] : '', place=f==='run' || f==='plus' || /^sport:/.test(f) ? f : f ? 'body' : 'workout';
+  var m=/^(day|form)\/(.*)$/.exec(to), f=m && m[1]==='form' ? m[2] : '', place=f==='run' ? f : f==='activity' ? 'plus' : /^activity:/.test(f) ? 'sport:'+f.slice(9) : f ? 'body' : 'workout';
   _logSubTo(_lgSub(place)||'sport');
   return _lgGo(place, {day:m && !f ? m[2] : '', form:f, path:m ? [] : [to]});
 }
@@ -24905,7 +24905,7 @@ function _lgDayPage(iso, entry, act){
     float={title:'Resume', note:', '+_runnerLoggedSets()+' of '+S.exercises.reduce(function(n, e){ return n+(parseInt(e.sets)||0); }, 0)+' sets', tap:{act:'resume'}};
   } else if(today && !done && act.type==='lift' && (act.exercises||[]).length) float={title:'Start '+_dayLabel(act.dayName), tap:{act:'start', value:act.dayName}};
   else if(today && !done && act.type==='run') float={title:'Log the run', tap:{form:'run'}};
-  else if(today && !done && act.type==='sport') float={title:'Log it', tap:{form:'sport:'+act.sportType}};
+  else if(today && !done && act.type==='sport') float={title:'Log it', tap:{form:'activity:'+act.sportType}};
   return {id:iso, title:lift ? name+' day' : name==='Rest' ? 'Rest day' : name+' day', line:{text:_prgDate(iso, true), short:_prgDate(iso, false, true)}, back:today ? undefined : 'Back to today', blocks:blocks, float:float};
 }
 function _lgModel(rev){
@@ -24915,13 +24915,13 @@ function _lgModel(rev){
   var pages=days.map(function(d, i){ return _lgDayPage(d, plan[i], act); });
   if(!pages.length) pages=[{id:t, title:'No plan yet', line:{text:_prgDate(t, true), short:_prgDate(t, false, true)}, blocks:[{kind:'empty', id:'empty', title:'Let\u2019s build your programme', text:'Five taps, no account, no key.', button:{title:'Build my starter plan', tap:{open:'starter'}}}]}];
   var other=function(sub){ var id=_lgPlace(sub), name=sub==='sport' ? '+' : _logTabLabel(sub);
-    return {id:id, name:name, spoken:sub==='sport' ? 'Activities' : undefined, first:id, pages:[{id:id, title:sub==='sport' ? 'Activities' : name, blocks:[{kind:'note', id:'soon', text:'What was logged here stands here.'}], float:{title:'Log', tap:{form:sub==='body' ? 'weight' : id}}}]}; };
+    return {id:id, name:name, spoken:sub==='sport' ? 'Activities' : undefined, first:id, pages:[{id:id, title:sub==='sport' ? 'Activities' : name, blocks:[{kind:'note', id:'soon', text:'What was logged here stands here.'}], float:{title:'Log', tap:{form:sub==='body' ? 'weight' : sub==='sport' ? 'activity' : sub==='run' ? 'run' : 'activity:'+sub}}}]}; };
   return {v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room), today:t, logs:_histVersion,
     picture:_prgPicNow() ? {what:_prgPic.what, key:_prgPic.key, state:_prgPic.state} : undefined,
     places:[{id:'workout', name:'Workout', first:t, strip:plan ? {days:days.map(function(d, i){ var e=plan[i], w=e.isLift ? _dayShort(e.type) : e.isRest ? 'Rest' : _logTabLabel(e.type); return {id:d, dow:_PRG_WDAYS[(i+1)%7].slice(0,3), num:String(+d.slice(8)), word:w, rest:e.isRest||undefined, today:d===t||undefined, spoken:_prgDate(d, true)+', '+w+(d===t ? ', today' : '')}; })} : undefined, pages:pages}].concat(ids.map(other), other('sport'))};
 }
 function _lgPage(key){ return key==='thisweek' || key==='notices' || key==='else' ? {key:key, title:'This week', blocks:[{kind:'note', id:'note', text:_weekLine()}]} : _prgPage(key); }
-function _lgForm(key){ return /^(run|weight|measure|plus)$/.test(key) || /^sport:/.test(key) && _lgSub(key) ? {key:key, title:'Log', save:'Save', fields:[]} : null; }
+function _lgForm(key){ return /^(run|weight|measures|activity)$/.test(key) || /^activity:/.test(key) && _isSportTab(key.slice(9)) ? {key:key, title:'Log', save:'Save', fields:[]} : null; }
 function _lgRead(what, key){
   if(!/^(page|form|check|fill)$/.test(what) || !_fpStr(key)) return _prgNo('bad-args');
   if(!_fp.shown.log) return _prgNo('off');
@@ -28594,7 +28594,9 @@ function _fpSync(){
           var n=0, taken=null;
           if(S){
             n=++S.n; S.wait='present'; taken=function(){ _fpTaken(s, n); };
-            if(_fpStands(s)) setTimeout(function(){ if(n===S.n && S.wait) _fpLate(s); }, FP_STILL_HOLD);
+            var aside=_FP_OVER[s].cold && !S.cold && s!==currentTab;
+            if(aside) S.cold=true;   // entered before the answer: as at a cold start, no web tab on the way
+            if(aside || _fpStands(s)) setTimeout(function(){ if(n===S.n && S.wait) _fpLate(s); }, FP_STILL_HOLD);
           }
           var no=function(e){ if(!S || n===S.n) _fpRefused(s, e); };   // of a present taken back meanwhile: the newer word stands
           try{ Promise.resolve(P.present({screen:s})).then(taken, no); }catch(e){ setTimeout(function(){ no(e); }, 0); }
@@ -30777,7 +30779,7 @@ function _handleDeepLink(url){
     try{ var _dl=JSON.parse(localStorage.getItem('kt_runner_draft')||'null'); if(_dl&&_dl.session&&(Date.now()-(_dl.savedAt||0))<8*3600*1000) _inProgress=true; }catch(e){}
     switchTab('log');
     if(!_inProgress && _act && _act.type==='run'){ logSubTab='run'; if(_lgGo('run', {form:'run'})){ render(); return true; } render(); setTimeout(function(){ try{ openRunLog(); }catch(e){} }, 150); return true; }
-    if(!_inProgress && _act && _act.type==='sport'){ logSubTab=String(_act.sportType||'sport'); var _spl=_lgSub(_lgPlace(logSubTab)) ? _lgPlace(logSubTab) : 'plus'; _lgGo(_spl, {form:_spl}); render(); return true; }
+    if(!_inProgress && _act && _act.type==='sport'){ logSubTab=String(_act.sportType||'sport'); _lgGo(_lgPlace(logSubTab), {form:_isSportTab(logSubTab) ? 'activity:'+logSubTab : 'activity'}); render(); return true; }
     logSubTab='workout'; var _nat=_lgGo('workout'); render();
     // A lift day whose workout is on the log has no START on its card either: the link lands there.
     if(!_inProgress && _act && _act.type==='lift' && getSessions().some(function(s){ return s.date===_todayKey() && s.type===_act.dayName; })) return true;
@@ -30805,7 +30807,7 @@ var _linkDone=Promise.resolve();
 // tool writes WebKit's file behind the native copy; it is taken once per
 // launch (a reload of the page does not route again). Routes:
 //   "log/workout" | "log/run" | "log/body" | "log/sport"
-//   "log/day/<iso>" | "log/form/<form>" ("run", "weight", "measure", "sport:Tennis", "plus") | "log/<page>" (build 67: native Log's, a page by its key)
+//   "log/day/<iso>" | "log/form/<form>" ("run", "weight", "measures", "activity", "activity:Tennis") | "log/<page>" (build 67: native Log's, a page by its key)
 //   "progress" | "progress/compare" | "progress/records" | "progress/day" | "progress/calendar" | "settings"
 //   "progress/<page>" (build 66: a page of native Progress by its key, "progress/goals", "progress/lift:Bench Press")
 //   "settings/storage" (Settings at its About › Storage row) | "settings/storage-sheet" (the Storage sheet open)

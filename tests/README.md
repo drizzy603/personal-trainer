@@ -125,9 +125,18 @@ tabs66    {"binary":["coach","coachHome","progress","settings","tabs"],"features
 tabs66web {"binary":["coach","coachHome","progress","settings","tabs"],"features":["stream"],"min":1,"screens":["coach","coachHome","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"66","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
 ```
 
+Build 67's (native Log), `CANONICAL_67`: `'tabs67'` (`tabs66` with the piece `log` on, `log.kinds`, the block kinds,
+and `log.fields`, the form fields the binary draws; Progress draws the same kinds) and `'tabs67web'` (the same binary
+with `log` off by the policy file, and so no `log` key):
+
+```
+tabs67    {"binary":["coach","coachHome","log","progress","settings","tabs"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"67","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+tabs67web {"binary":["coach","coachHome","log","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"67","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+```
+
 A flag object works too. `SHELL_METHODS` (exported) is what each binary registers on TrovoShell:
 `'60'` the 11 of today, `'61'` contract 3.1's 14 (its first 11 are 60's), `'63'` 61's 14 then
-`coachFetch`, `coachCancel` and `coachLive` (62, 64, 65 and 66 added none; `'65'` and `'66'` are 63's list). The rule (`boot`, `is63` and `is61`): a flag
+`coachFetch`, `coachCancel` and `coachLive` (62 and 64 to 67 added none; `'65'`, `'66'` and `'67'` are 63's list). The rule (`boot`, `is63` and `is61`): a flag
 that lists `features` (empty or not) or names a shell of 63 or later gets the 63 list; else one whose
 `binary` names `tabs` the 61 list; any other the 60 list. `opts.shellMethods` overrides it (a 60
 TrovoShell under a 61 flag, 61's under a 63 flag). `FP_SHELL_INERT=1` stays `'inert61'` (61 and 62
@@ -323,7 +332,13 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   from one native tab to the other, a log's editor as a visit (also when native Progress goes under it), when a model is
   built at all, the route, a picture to share (the web's own, handed over once), two days to compare, the ways in, what its
   taps refuse.
-- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY` or `FP143_ONLY`
+- **Spec 160**, the bridge of build 67's native Log: the declaration, a cold start (no web Log at any frame until the
+  shell has answered, or 3 s), an open workout, which has Log to itself and gives it back, the shell's answers late,
+  refused and never, the places a path of the page asks for, the link on each kind of day, the tools' routes, midnight.
+  `__glass()` works out at every frame what is on the glass from the shell's scene and the page together; `__lag` makes
+  the shell slow, its calls in their order. Its last case walks at random over all of it for about a minute: another
+  walk is `FP160_ONLY='a walk' FP160_SEED=<n> FP160_LEGS=<n>`, and a failure names its seed, its leg and the steps.
+- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY`, `FP143_ONLY` or `FP160_ONLY`
   to run some (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
   and the six intents' first refusals spec 122's.
 - **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and

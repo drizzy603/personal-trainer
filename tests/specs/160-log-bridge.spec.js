@@ -4,6 +4,11 @@
 //   refused, left out of hello's reply, a model that throws or 3 s without an answer give the whole web Log, and a late
 //   answer still takes over. What a paint of the web Log sets going besides (the coach's note, the watch, the widget)
 //   goes on under the stand-in.
+// - An open workout has Log to itself: the native Log goes as it opens and is presented again as it closes, over the
+//   workout's last frame, which takes no touch meanwhile (0.4 s at most, then the web Log is there whole).
+// - A path of the page into Log goes with the model as its route until log.at says where the iPhone stands; the link on
+//   each kind of day, the tools' routes, midnight, a workout's minutes.
+// - A walk at random over all of it (the last case, about a minute).
 // What is on the glass (__glass) is worked out at every frame from the shell's scene and the page together: 'native', 'web'
 // (the web Log or another web tab, whole), 'runner' (the open workout), 'visit' (a page sheet over the native list),
 // 'ground' (nothing at all) or 'over' (a whole page over a native list).
@@ -53,6 +58,7 @@ const INIT = `(() => {
     if (!sc || t !== currentTab) return 'moving';
     const nat = st.live && (t === 'coach' ? sc.coach !== 'web' : sc[t] === 'native'), page = under ? 'ground' : t === 'log' && __runs() ? 'runner' : ph ? 'ground' : 'web';
     if (!nat) return page;
+    if (st.doc.sheetsOpen && t === 'coach') return _fpSheetsOpen() ? 'visit' : 'native';   // over the Coach a sheet stands on the page's stand-in, since build 61
     return !st.doc.sheetsOpen ? 'native' : under ? (_fpSheetsOpen() ? 'visit' : 'native') : page === 'runner' ? 'runner' : 'over';
   };
   // every change of what is on the glass, with the frame it came at and the time; __forms: every change of what #screen holds
@@ -62,8 +68,10 @@ const INIT = `(() => {
       if (window.__fpShell && window._fp && document.getElementById('screen') && typeof _fpSheetsOpen === 'function') {
         window.__frames++;
         const g = __glass(), l = __seen[__seen.length - 1], f = __form();
-        if (!l || l[0] !== g) __seen.push([g, __frames, Math.round(performance.now())]);
+        if (!l || l[0] !== g) __seen.push([g, __frames, Math.round(performance.now()), currentTab, _fp.over.log.cold, !!localStorage.getItem('kt_native_log_off')]);
         if (__forms[__forms.length - 1] !== f) __forms.push(f);
+        const now = performance.now(), dead = document.getElementById('runner-root').inert;   // how long at most the workout's last frame took no touch
+        window.__deadAt = dead ? window.__deadAt || now : 0; if (dead) window.__dead = Math.max(window.__dead || 0, now - __deadAt);
       }
     } catch (e) { window.__seen.push(['error ' + e]); }
     requestAnimationFrame(frame);
@@ -313,6 +321,14 @@ serial('the shell\'s answers to a closed workout: late, the last frame goes afte
     const r = await ev(app, () => { [...document.querySelectorAll('#screen .log-subtab')].filter((b) => b.textContent === 'Body')[0].click(); return [logSubTab, __form(), _fpWaits(), document.documentElement.classList.contains('fp-under')]; });
     assert(J(r) === '["body","web",false,false]', 'never answered: ' + J(r));
   });
+  // closed while another tab is on, Log entered before the shell has answered: the stand-in as at a cold start, .4 s at most (lost: the
+  // shell shows its own then, and the page behind it is whole)
+  for (const [ms, glass] of [[250, 'native ground native'], [900, 'native ground web native'], ['lost', 'native ground native']]) await go({}, async (app) => {
+    await ev(app, () => __fpShell.tap('settings')); await settle(app, OPEN); const m = await mark(app);
+    await ev(app, async (ms) => { window.__lagTo = (k) => (k === 'present' ? ms : undefined); closeDeckRunner(); await __w(20); __fpShell.tap('log'); }, ms); await settle(app, 1300);
+    const r = await since(app, m), f = await ev(app, () => [__form(), document.documentElement.classList.contains('fp-under')]);
+    assert(r.glass === glass && J(f) === J(ms === 'lost' ? ['web', false] : ['native', true]), 'entered early, ' + ms + ': ' + J([r, f]));
+  });
   await go({}, async (app) => {
     await ev(app, () => { localStorage.setItem('kt_native_log_off', '1'); });
     const r = await close(app, OPEN), s = await how(app); assert(r.glass === 'runner web' && r.msgs === '' && s.form === 'web' && J(s.l) === J(DOWN('')), 'switched off: ' + J([r, s]));
@@ -365,7 +381,7 @@ serial('trovo://start on each kind of day, on the native Log and at a cold start
     ['lift', LIFT, 'workout', undefined, 'sessionOverviewOverlay'],
     ['lift, done', every('Push', { seed: { kt_sessions: J([lift]) } }), 'workout', undefined, ''],
     ['run', every('Run'), 'run', 'run', ''],
-    ['an activity', every('Tennis'), 'sport:Tennis', 'sport:Tennis', ''],
+    ['an activity', every('Tennis'), 'sport:Tennis', 'activity:Tennis', ''],
     ['empty', every('Arms', { edit: (r) => r.weeks.forEach((w) => { w.arms = []; }) }), 'workout', undefined, 'buildDayOverlay'],
     ['rest', every('Rest'), 'workout', undefined, ''],
     ['before the start', every('Push', { week: 1, monday: soon() }), 'workout', undefined, ''],
@@ -387,7 +403,7 @@ serial('the tools\' routes: a sub-tab, a day, a page and a form of native Log, e
   const day = isoOf(new Date());
   for (const [nav, want, sub] of [['log/workout', { place: 'workout' }, 'workout'], ['log/run', { place: 'run' }, 'run'], ['log/body', { place: 'body' }, 'body'], ['log/sport', { place: 'plus' }, 'sport'],
     ['log/day/' + day, { place: 'workout', day }, 'workout'], ['log/thisweek', { path: ['thisweek'], place: 'workout' }, 'workout'], ['log/lift:Bench Press', { path: ['lift:Bench Press'], place: 'workout' }, 'workout'], ['log/nothere', { place: 'workout' }, 'workout'],
-    ['log/form/run', { place: 'run', form: 'run' }, 'run'], ['log/form/weight', { place: 'body', form: 'weight' }, 'body'], ['log/form/sport:Tennis', { place: 'sport:Tennis', form: 'sport:Tennis' }, 'Tennis'], ['log/form/plus', { place: 'plus', form: 'plus' }, 'sport']]) {
+    ['log/form/run', { place: 'run', form: 'run' }, 'run'], ['log/form/weight', { place: 'body', form: 'weight' }, 'body'], ['log/form/activity:Tennis', { place: 'sport:Tennis', form: 'activity:Tennis' }, 'Tennis'], ['log/form/activity', { place: 'plus', form: 'activity' }, 'sport'], ['log/form/measures', { place: 'body', form: 'measures' }, 'body']]) {
     await withPage('tabs67', { seed: Object.assign({}, LIFT, { kt_dev_nav: nav, kt_sessions: J([{ id: 9, date: isoOf(new Date(Date.now() - 4 * 864e5)), type: 'Push', week: 5, note: '', prs: [], exercises: [{ name: 'Bench Press', sets: 1, reps: [8], weight: 185, weightLog: [185], rpe: 8 }] }]) }) }, async (app) => {
       await settle(app, 200); const r = await route(app), s = await ev(app, () => [logSubTab, currentTab, __form()]);
       if (r) delete r.n; assert(J(r) === J(Object.assign({ path: [] }, want)) && J(s) === J([sub, 'log', 'native']), nav + ': ' + J([r, s]));
@@ -410,4 +426,101 @@ serial('midnight and a workout\'s minutes change the model and ask for no place;
     const r = await ev(app, async () => { await FPScreens.call('log.at', { place: 'sport:Tennis' }); toggleLogTab('Tennis'); await __w(40); const m = __models().pop(); return [logSubTab, m.route && m.route.place, m.places.map((p) => p.id)]; });
     assert(J(r) === '["sport","plus",["workout","run","plus"]]', 'taken off: ' + J(r));
   });
+});
+
+serial('a run logged from Apple Health while native Log stands on Run: its toast says so, with Undo (the web Log says it in its form)', async () => {
+  await withDay(LIFT, {}, async (app) => {
+    const r = await ev(app, async () => {
+      switchLogSub('run'); await __w(100); const before = localStorage.getItem('kt_runs'), n = __fpShell.of('toast').length;
+      _hkPendingRun = { uuid: 'u-1', type: 'run', startDate: new Date().toISOString(), distanceKm: 5.2, durationSec: 1710, avgHr: 150 }; logPendingHealthRun(); await __w(150);
+      const t = __fpShell.of('toast')[n] || {}, k = getRuns().length; if (t.undo) await FPScreens.call('toast.undo', { id: t.undo }); await __w(80);
+      return [t.text, k - (JSON.parse(before) || []).length, getRuns().length === (JSON.parse(before) || []).length];
+    });
+    assert(J(r) === '["5.2 km run logged from Apple Health",1,true]', 'said, and taken back: ' + J(r));
+  });
+});
+
+// ── A walk at random ──
+// Presses, tabs, sheets, workouts, links, switches and reloads in any order, one into the other, over a shell that takes
+// up to .3 s for every call (a leg in five 1.5 s for a present, with a workout to close; a leg in ten refuses it).
+// At every frame: never the bare ground once something has stood there (but on a Log entered while its present is on the
+// way), never a whole page over a native list (but while the switch just turned off is on its way to the shell), never
+// the web Log while nothing has taken the native one away, and a closed workout's last frame dead to touches for a moment
+// only. At rest after each leg: what the page's own state asks for is on the glass, alone, and it answers where a finger
+// goes. Another walk: FP160_SEED=<n>, FP160_LEGS=<n>.
+const SEED = +process.env.FP160_SEED || 67, LEGS = +process.env.FP160_LEGS || 26;
+const LEG = (app, seed) => ev(app, async (seed) => {
+  let s = seed; const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = (a) => a[Math.floor(rnd() * a.length)], TABS = ['log', 'log', 'log', 'progress', 'settings', 'coach'], call = (k, a) => FPScreens.call(k, a);
+  const front = () => runnerOpen && currentTab === 'log';
+  const btn = (text) => { const b = [...document.querySelectorAll('.kt-sheet-overlay button,.kt-close-sheet button')].filter((x) => x.offsetParent !== null && x.textContent.trim().startsWith(text)).pop(); if (b) b.click(); };
+  const DO = {
+    tap: () => { const t = pick(TABS); return [t, () => __fpShell.tap(t)]; },
+    page: () => { const t = pick(TABS); return [t, () => switchTab(t)]; },
+    work: () => { const d = pick(['Push', 'Push', 'Pull']); return [d, () => openDeckRunner(d)]; },
+    close: () => ['', () => { if (runnerOpen) closeDeckRunner(); }],
+    leave: () => ['', () => { if (front()) confirmCloseRunner(); }],
+    set: () => ['', () => { if (front()) { runnerToggleEngaged(); runnerCompleteSet(); } }],
+    finish: () => ['', () => { if (front() && _runnerLoggedSets()) runnerFinishSession(); }],
+    start: () => ['', () => call('log.act', { id: 'start', value: 'Push' })],
+    begin: () => ['', () => btn('Begin workout')],
+    resume: () => ['', () => call('log.act', { id: 'resume' })],
+    discard: () => ['', () => { call('log.act', { id: 'discard' }); btn('Discard'); }],
+    answer: () => { const yes = rnd() < 0.6; return [yes, () => { const q = __fpShell.of('confirm').pop(); if (q) call('confirm', { id: q.id, yes }); }]; },
+    sheet: () => ['', () => openRoutines()],
+    esc: () => ['', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
+    link: () => ['', () => _handleDeepLink('trovo://start')],
+    sub: () => { const t = pick(['workout', 'run', 'body', 'sport']); return [t, () => switchLogSub(t)]; },
+    at: () => { const t = pick(['workout', 'run', 'body', 'plus']); return [t, () => call('log.at', { place: t })]; },
+    toast: () => ['', () => showToast('said')],
+    render: () => ['', () => render()],
+    home: () => ['', () => { localStorage.removeItem('kt_native_log_off'); switchTab('log'); }],
+    turn: () => { const o = rnd() < 0.5; return [o, () => { if (o) { localStorage.setItem('kt_native_log_off', '1'); window.__why = 'the switch'; } else localStorage.removeItem('kt_native_log_off'); render(); }]; },
+  };
+  const KIND = ['tap', 'tap', 'tap', 'page', 'work', 'work', 'work', 'close', 'close', 'leave', 'set', 'set', 'finish', 'start', 'start', 'begin', 'begin', 'begin', 'resume', 'resume', 'discard', 'answer', 'answer', 'sheet', 'esc', 'esc', 'esc', 'link', 'sub', 'at', 'toast', 'render', 'turn'];
+  const how = rnd(), trail = [how < 0.2 ? 'slow' : how < 0.3 ? 'refuses' : 'quick'];
+  if (how < 0.3) window.__why = trail[0]; else if (localStorage.getItem('kt_native_log_off')) window.__why = 'the switch';
+  window.__lagTo = (k) => (k === 'present' && how < 0.2 ? 1500 : Math.round(rnd() * 300));
+  if (how >= 0.2 && how < 0.3) __fpShell.refuse.present = 'off: refused by the walk';
+  const bad = []; let from = window.__walked || 0;
+  const look = () => {
+    for (; from < __seen.length; from++) {
+      const g = __seen[from][0], had = __seen.slice(0, from).some((x) => !/ground|moving/.test(x[0]));
+      if (/^error/.test(g) || (g === 'over' && !__seen[from][5]) || (g === 'ground' && had && !__seen[from][4]) || (g === 'web' && !window.__why)) bad.push(g + ' at ' + __seen[from][2]);
+    }
+    window.__walked = from;
+  };
+  for (let i = 0; i < 8; i++) {
+    const k = how < 0.2 && i > 4 ? ['home', 'work', 'close'][i - 5] : pick(KIND), d = DO[k](); trail.push(Math.round(performance.now()) + ' ' + k + (d[0] === '' ? '' : ':' + d[0]));
+    try { await Promise.race([Promise.resolve(d[1]()), __w(5)]); } catch (e) { bad.push(k + ' threw ' + e); }
+    look(); await __w(how < 0.2 && k === 'work' ? 700 : rnd() < 0.4 ? 0 : rnd() * 260);
+  }
+  await __w(how < 0.2 ? 2600 : 1000); look(); delete __fpShell.refuse.present;
+  const sheets = _fpSheetsOpen(), g = __glass(), open = front(), off = !!localStorage.getItem('kt_native_log_off'), gone = _fp.off.log || '';
+  const up = currentTab === 'coach' ? _fpCoachMode() === 'native' : _fpUp(currentTab), want = open ? 'runner' : !up ? 'web' : sheets ? 'visit' : 'native';
+  const at = document.elementFromPoint(innerWidth / 2, innerHeight * 0.6), root = document.getElementById('runner-root'), rest = [];
+  if (window.__dead > 1200) rest.push('a workout\'s last frame dead for ' + Math.round(__dead) + ' ms'); const stood = window.__dead || 0; window.__dead = 0;
+  if (g !== want) rest.push('on the glass ' + g + ', due ' + want);
+  if (currentTab === 'log' && !open && up !== (!off && !gone)) rest.push('native Log ' + up + ', gone: ' + gone);
+  if (!!__fpShell.state().doc.sheetsOpen !== sheets) rest.push('sheets ' + sheets);
+  if (root.inert || (root.style.display === 'block') !== open) rest.push('the workout\'s layer: ' + root.style.display + ' ' + root.inert);
+  if (want === 'native' && currentTab === 'log' && !(await call('log.snapshot')).ok) rest.push('no snapshot');
+  if (want !== 'native') { const o = at && at.closest('#screen') ? 'web' : at && at.closest('#runner-root') ? 'runner' : at && at !== document.body && at.id !== 'app' ? 'sheet' : 'nothing'; if (o !== (sheets ? 'sheet' : want)) rest.push('a finger finds ' + o + ' ' + (at && (at.id || at.className || at.tagName))); }
+  if (want === 'web' && currentTab === 'log' && __form() !== 'web') rest.push('#screen holds ' + __form());
+  if (!off && !gone && _fpUp('log')) window.__why = '';
+  return { bad: bad.concat(rest), trail, glass: __seen.map((x) => x[0] + ' ' + x[3] + '@' + x[2]).slice(-14), seen: __seen.map((x) => x[0]).concat(stood > 350 ? ['waited'] : []), reload: rnd() < (how < 0.3 ? 0.6 : 0.25) };
+}, seed);
+
+serial('a walk at random over the shell\'s messages and the page\'s own openings: what is on the glass is never empty, never dead, never two', async () => {
+  const saw = {};
+  await withDay(LIFT, {}, async (app) => {
+    for (let leg = 0; leg < LEGS; leg++) {
+      const r = await LEG(app, SEED * 1000 + leg);
+      assert(!r.bad.length, 'seed ' + SEED + ', leg ' + leg + ': ' + J([r.bad, r.trail, r.glass]));
+      r.seen.forEach((g) => { saw[g] = 1; });
+      if (r.reload) { await app.reload(); await app.page.waitForFunction(() => window._fp && _fp.hello && window.__glass && !/moving|ground/.test(__glass()), null, { timeout: 15000 }); }
+    }
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  });
+  assert(SEED !== 67 || LEGS < 26 || ['native', 'runner', 'visit', 'web', 'waited'].every((g) => saw[g]), 'it saw them all: ' + J(saw));
 });
