@@ -394,6 +394,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
               };
             })(); 0
             """)
+        host.store.restSeconds = 0
         host.store.press(.page("workout:Pull"), on: nil)
         try await expect("a page") { host.store.path == ["workout:Pull"] }
         host.store.press(.page("day:2026-12-22"), on: "workout:Pull")

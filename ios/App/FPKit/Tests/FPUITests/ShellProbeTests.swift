@@ -427,8 +427,7 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(ids(), ["fold:Canary Press", "lift:Canary Press", "remove:canary", "start"])
         XCTAssertEqual(ShellProbe.pressProgress(store, "remove:#1", nil)["ok"] as? Bool, true)
         XCTAssertEqual(ShellProbe.pressProgress(store, "start", nil)["ok"] as? Bool, true)
-        XCTAssertEqual(asked.filter { if case .logRead = $0 { false } else { true } }.suffix(2),
-                       [.logAct(id: "remove:canary", value: nil), .logAct(id: "start", value: "Push")])
+        XCTAssertEqual(asked.filter { if case .logAct = $0 { true } else { false } }, [.logAct(id: "remove:canary", value: nil), .logAct(id: "start", value: "Push")])
     }
 
     func testTheLogsReport() throws {
@@ -461,7 +460,7 @@ final class ShellProbeTests: XCTestCase {
         store.hooks.ask = { [weak self] i, done in
             self?.asked.append(i)
             guard case .logRead(_, let key, _, _) = i else { return done(.answered(.done(IntentReply(json: ["ok": true])))) }
-            done(.answered(.done(IntentReply(json: try! JSONText.parse(#"{"ok":true,"page":{"key":"\#(key)","title":"Canary","float":{"title":"Start","tap":{"act":"start","value":"Push"}},"blocks":[{"kind":"exercises","id":"list","rows":[{"id":"Canary Press","title":"Canary Press","num":"195","unit":"lb","more":{"text":"More","tap":{"page":"lift:Canary Press"}},"lines":["195 x 5"]}]},{"kind":"rows","id":"r","rows":[{"id":"a","title":"Canary","remove":"remove:canary"}]}]}}"#)))))
+            done(.answered(.done(IntentReply(json: try! JSONText.parse(#"{"ok":true,"page":{"key":"\#(key)","title":"Canary","float":{"title":"Start","tap":{"act":"start","value":"Push"}},"blocks":[{"kind":"exercises","id":"list","rows":[{"id":"Canary Press","title":"Canary Press","num":"195","unit":"lb","more":{"text":"More","tap":{"page":"lift:Canary Press"}},"lines":["195 x 5"]}]},{"kind":"rows","id":"r","rows":[{"id":"a","title":"Canary","remove":{"act":"remove:canary"}}]}]}}"#)))))
         }
         store.restSeconds = 0
         store.native(true)
