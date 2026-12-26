@@ -1,0 +1,50 @@
+{
+ "key": "move:2026-12-21",
+ "title": "Move Push to",
+ "blocks": [
+  {
+   "kind": "rows",
+   "id": "days",
+   "rows": [
+    {
+     "id": "to:2026-12-22",
+     "title": "Tuesday",
+     "sub": "Run goes to Monday",
+     "tap": {
+      "act": "move:2026-12-21",
+      "value": "2026-12-22"
+     }
+    },
+    {
+     "id": "to:2026-12-23",
+     "title": "Wednesday",
+     "sub": "Pull goes to Monday",
+     "tap": {
+      "act": "move:2026-12-21",
+      "value": "2026-12-23"
+     }
+    },
+    {
+     "id": "to:2026-12-25",
+     "title": "Friday",
+     "sub": "Nothing planned",
+     "tap": {
+      "act": "move:2026-12-21",
+      "value": "2026-12-25"
+     }
+    },
+    {
+     "id": "to:2026-12-27",
+     "title": "Sunday",
+     "sub": "Nothing planned",
+     "tap": {
+      "act": "move:2026-12-21",
+      "value": "2026-12-27"
+     }
+    }
+   ],
+   "foot": "Only this week changes."
+  }
+ ],
+ "card": true
+}

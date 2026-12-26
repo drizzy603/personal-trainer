@@ -1,0 +1,38 @@
+{
+ "key": "thisweek",
+ "title": "Week 10 of 12",
+ "blocks": [
+  {
+   "kind": "note",
+   "id": "block",
+   "text": "Peak: heavier, fewer reps. Take the last set of each main lift close to the limit."
+  },
+  {
+   "kind": "rows",
+   "id": "go",
+   "rows": [
+    {
+     "id": "programme",
+     "title": "The whole programme",
+     "tap": {
+      "open": "programme"
+     }
+    },
+    {
+     "id": "schedule",
+     "title": "Change the week",
+     "tap": {
+      "open": "schedule"
+     }
+    },
+    {
+     "id": "week",
+     "title": "Move to another week",
+     "tap": {
+      "page": "week"
+     }
+    }
+   ]
+  }
+ ]
+}

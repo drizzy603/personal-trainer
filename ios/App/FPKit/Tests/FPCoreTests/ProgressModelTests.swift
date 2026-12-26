@@ -65,7 +65,8 @@ final class ProgressModelTests: XCTestCase {
         }
     }
 
-    /// Between them the files hold a block of every kind this build draws, and the flag's list is those.
+    /// Between them the files hold a block of every kind of Progress' own, and the flag's list is those. (What joined with
+    /// the native Log is in LogModelTests' files.)
     func testTheFilesHoldEveryKind() throws {
         XCTAssertEqual(ProgressModel.kinds, ["bars", "big", "curve", "empty", "log", "month", "note", "rows", "stepper", "tiles"])
         var seen = Set<String>()
@@ -318,7 +319,7 @@ final class ProgressModelTests: XCTestCase {
 }
 
 /// The model written out again in the contract's words, an unset field left out.
-private enum ProgressOut {
+enum ProgressOut {
     typealias Fields = [(String, JSONValue?)]
     static func object(_ f: Fields) -> JSONValue { .object(Dictionary(uniqueKeysWithValues: f.compactMap { k, v in v.map { (k, $0) } })) }
     static func s(_ v: String?) -> JSONValue? { v.map { .string($0) } }
@@ -335,7 +336,8 @@ private enum ProgressOut {
     }
 
     static func page(_ p: ProgressPage) -> JSONValue {
-        object([("key", s(p.key)), ("title", s(p.title)), ("card", yes(p.card)), ("prev", s(p.prev)), ("next", s(p.next)), ("blocks", list(p.blocks, block))])
+        object([("key", s(p.key)), ("title", s(p.title)), ("card", yes(p.card)), ("prev", s(p.prev)), ("next", s(p.next)), ("blocks", list(p.blocks, block)),
+                ("float", p.float.map(button))])
     }
 
     static func tap(_ t: ProgressTap?, spoken: String? = nil) -> JSONValue? {
@@ -347,6 +349,10 @@ private enum ProgressOut {
         case .open(let id, let args): f += [("open", s(id)), ("args", args)]
         case .share(let what, let key): f.append(("share", object([("what", s(what.rawValue)), ("key", s(key))])))
         case .tab(let id): f.append(("tab", s(id)))
+        case .chat: f += [("tab", "coach"), ("chat", true)]
+        case .day(let id): f.append(("day", s(id)))
+        case .place(let id): f.append(("place", s(id)))
+        case .form(let key): f.append(("form", s(key)))
         }
         return object(f)
     }
@@ -367,10 +373,11 @@ private enum ProgressOut {
                 ("shareTitle", s(m.shareTitle))])
         case .tiles(let t):
             return object(head + [("tiles", list(t.tiles) { x in
-                object([("big", s(x.big)), ("words", s(x.words)), ("note", s(x.note)), ("dots", s(x.dots.map { $0.map(dot).joined() }))])
-            })])
+                object([("id", s(x.id)), ("big", s(x.big)), ("words", s(x.words)), ("note", s(x.note)), ("dots", s(x.dots.map { $0.map(dot).joined() })), ("tap", tap(x.tap))])
+            }), ("bare", yes(t.bare))])
         case .rows(let r):
-            return object(head + [("head", s(r.head)), ("sub", s(r.sub)), ("foot", s(r.foot)), ("rows", list(r.rows, row))])
+            return object(head + [("head", s(r.head)), ("sub", s(r.sub)), ("foot", s(r.foot)), ("rows", list(r.rows, row)),
+                                  ("bare", yes(r.bare)), ("large", yes(r.large))])
         case .bars(let b):
             return object(head + [("head", s(b.head)), ("tabs", list(b.tabs) { t in
                 object([("id", s(t.id)), ("title", s(t.title)), ("unit", s(t.unit)), ("foot", s(t.foot)), ("ends", t.ends.map { [.string($0.first), .string($0.last)] }),
@@ -383,7 +390,8 @@ private enum ProgressOut {
                 ("goal", c.goal.map { object([("v", .number($0.v)), ("text", s($0.text))]) }), ("range", s(c.range)),
                 ("ranges", list(c.ranges) { object([("id", s($0.id)), ("title", s($0.title)), ("from", s($0.from.iso)), ("words", s($0.words))]) })])
         case .big(let b):
-            return object(head + [("num", s(b.num)), ("unit", s(b.unit)), ("words", s(b.words)), ("part", b.part.map { .number($0) })])
+            return object(head + [("num", s(b.num)), ("unit", s(b.unit)), ("words", s(b.words) ?? some(b.lines) { .string($0) }),
+                                  ("part", b.part.map { .number($0) }), ("tick", yes(b.tick))])
         case .log(let l):
             return object(head + [
                 ("mark", .number(Double(l.mark.rawValue))), ("title", s(l.title)), ("sub", s(l.sub)), ("note", s(l.note)), ("facts", some(l.facts) { fact($0) }),
@@ -398,9 +406,35 @@ private enum ProgressOut {
                                   ("down", tap(x.down?.tap, spoken: x.down?.spoken)), ("up", tap(x.up?.tap, spoken: x.up?.spoken))])
         case .note(let n): return object(head + [("text", s(n.text)), ("centred", yes(n.centred))])
         case .empty(let e):
-            return object(head + [("title", s(e.title)), ("text", s(e.text)), ("button", e.button.map { object([("title", s($0.text)), ("tap", tap($0.tap))]) })])
+            return object(head + [("title", s(e.title)), ("text", s(e.text)), ("button", e.button.map(pill))])
+        case .exercises(let e):
+            return object(head + [("rows", list(e.rows) { r in
+                var f: Fields = [("id", s(r.id)), ("title", s(r.title)), ("tag", s(r.tag)), ("sets", s(r.sets)), ("sub", s(r.sub)), ("up", s(r.up)), ("gain", yes(r.gain)),
+                                 ("state", s(r.state?.rawValue)), ("mark", s(r.mark)), ("joined", yes(r.joined)), ("lines", some(r.lines) { .string($0) }),
+                                 ("note", s(r.note)), ("more", r.more.map(pill)), ("tap", tap(r.tap))]
+                switch r.figure {
+                case .number(let n, let unit)?: f += [("num", s(n)), ("unit", s(unit))]
+                case .word(let w)?: f.append(("word", s(w)))
+                case nil: break
+                }
+                return object(f)
+            })])
+        case .facts(let f): return object(head + [("facts", list(f.facts) { fact($0) })])
+        case .line(let l): return object(head + [("text", s(l.text)), ("tick", yes(l.tick)), ("action", l.action.map(button))])
+        case .ask(let a): return object(head + [("text", s(a.text)), ("note", s(a.note)), ("first", a.first.map(button)), ("quiet", a.quiet.map(button))])
+        case .coach(let c):
+            return object(head + [("head", s(c.head)), ("text", s(c.text)), ("busy", yes(c.busy)), ("hide", tap(c.hide)), ("ask", c.ask.map(pill))])
+        case .notice(let n):
+            return object(head + [("notices", list(n.notices) { x in
+                object([("id", s(x.id)), ("title", s(x.title)), ("text", s(x.text)), ("facts", some(x.facts) { fact($0) }), ("first", x.first.map(button)), ("quiet", x.quiet.map(button))])
+            }), ("more", n.more.map(pill))])
+        case .buttons(let b): return object(head + [("buttons", list(b.buttons, button))])
         }
     }
+
+    static func pill(_ p: ProgressPill) -> JSONValue { object([("title", s(p.text)), ("tap", tap(p.tap))]) }
+
+    static func button(_ b: ProgressButton) -> JSONValue { object([("title", s(b.title)), ("note", s(b.note)), ("quiet", yes(b.quiet)), ("tap", tap(b.tap))]) }
 
     static func dot(_ d: ProgressTiles.Dot) -> String {
         switch d {
@@ -413,7 +447,8 @@ private enum ProgressOut {
     static func row(_ r: ProgressRow) -> JSONValue {
         switch r {
         case .plain(let p):
-            return object([("id", s(p.id)), ("title", s(p.title)), ("sub", s(p.sub)), ("value", s(p.value)), ("icon", s(p.icon)), ("won", yes(p.won)), ("tap", tap(p.tap))])
+            return object([("id", s(p.id)), ("title", s(p.title)), ("sub", s(p.sub)), ("value", s(p.value)), ("icon", s(p.icon)), ("won", yes(p.won)), ("tap", tap(p.tap)),
+                           ("tick", yes(p.tick)), ("tag", s(p.tag)), ("under", s(p.under)), ("button", p.button.map(pill)), ("remove", p.remove.map { object([("act", s($0))]) })])
         case .lift(let l):
             return object([("id", s(l.id)), ("kind", "lift"), ("title", s(l.title)), ("sub", s(l.sub)), ("spark", l.spark.map { list($0) { .number($0) } }),
                            ("num", s(l.num)), ("unit", s(l.unit)), ("change", s(l.change)), ("tap", tap(l.tap))])

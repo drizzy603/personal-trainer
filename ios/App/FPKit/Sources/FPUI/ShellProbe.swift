@@ -1352,6 +1352,10 @@ final class ShellProbe {
             case .page(let id), .open(let id, _), .act(let id, _): all.append((id, .tap(tap!)))
             case .share(let what, let key): all.append(("share:\(what.rawValue):\(key)", .tap(tap!)))
             case .tab(let id): all.append(("tab.\(id)", .tap(tap!)))
+            case .chat: all.append(("tab.coach.chat", .tap(tap!)))
+            case .day(let id): all.append(("day:" + id, .tap(tap!)))
+            case .place(let id): all.append(("place:" + id, .tap(tap!)))
+            case .form(let key): all.append(("form:" + key, .tap(tap!)))
             case nil: break
             }
         }
@@ -1395,6 +1399,7 @@ final class ShellProbe {
                 add(b.up?.tap)
             case .empty(let b): add(b.button?.tap)
             case .bars, .curve, .big, .tiles, .note: break
+            case .exercises, .facts, .line, .ask, .coach, .notice, .buttons: break
             }
         }
         return all

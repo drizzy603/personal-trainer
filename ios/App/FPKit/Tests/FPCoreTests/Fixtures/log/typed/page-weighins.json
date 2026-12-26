@@ -1,0 +1,45 @@
+{
+ "key": "weighins",
+ "title": "All weigh-ins",
+ "blocks": [
+  {
+   "kind": "rows",
+   "id": "all",
+   "rows": [
+    {
+     "id": "bw:900",
+     "title": "Sunday, December 20",
+     "value": "180.4 lb",
+     "remove": {
+      "act": "delete:weight:900"
+     }
+    },
+    {
+     "id": "bw:899",
+     "title": "Sunday, December 13",
+     "value": "180.7 lb",
+     "remove": {
+      "act": "delete:weight:899"
+     }
+    },
+    {
+     "id": "bw:898",
+     "title": "Sunday, December 6",
+     "value": "180.9 lb",
+     "remove": {
+      "act": "delete:weight:898"
+     }
+    },
+    {
+     "id": "bw:897",
+     "title": "Sunday, November 29",
+     "value": "181.2 lb",
+     "remove": {
+      "act": "delete:weight:897"
+     }
+    }
+   ],
+   "foot": "Older ones stay in your log."
+  }
+ ]
+}

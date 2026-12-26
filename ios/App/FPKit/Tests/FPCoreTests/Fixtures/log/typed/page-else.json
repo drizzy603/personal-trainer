@@ -1,0 +1,100 @@
+{
+ "key": "else",
+ "title": "Another workout",
+ "blocks": [
+  {
+   "kind": "note",
+   "id": "say",
+   "text": "Every workout of your programme, any day you like."
+  },
+  {
+   "kind": "rows",
+   "id": "lifts",
+   "rows": [
+    {
+     "id": "w:Push",
+     "title": "Push",
+     "sub": "Bench Press 195 lb and 4 more",
+     "tag": "Today’s",
+     "button": {
+      "title": "Start",
+      "tap": {
+       "act": "start",
+       "value": "Push"
+      }
+     },
+     "tap": {
+      "page": "workout:Push"
+     }
+    },
+    {
+     "id": "w:Pull",
+     "title": "Pull",
+     "sub": "Deadlift 325 lb and 4 more",
+     "button": {
+      "title": "Start",
+      "tap": {
+       "act": "start",
+       "value": "Pull"
+      }
+     },
+     "tap": {
+      "page": "workout:Pull"
+     }
+    },
+    {
+     "id": "w:Legs",
+     "title": "Legs",
+     "sub": "Back Squat 285 lb and 4 more",
+     "tick": true,
+     "button": {
+      "title": "Start",
+      "tap": {
+       "act": "start",
+       "value": "Legs"
+      }
+     },
+     "tap": {
+      "page": "workout:Legs"
+     }
+    },
+    {
+     "id": "w:Arms",
+     "title": "Arms",
+     "sub": "Barbell Curl 75 lb and 3 more, not in this week",
+     "button": {
+      "title": "Start",
+      "tap": {
+       "act": "start",
+       "value": "Arms"
+      }
+     },
+     "tap": {
+      "page": "workout:Arms"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "rows",
+   "id": "not",
+   "rows": [
+    {
+     "id": "run",
+     "title": "A run",
+     "tap": {
+      "form": "run"
+     }
+    },
+    {
+     "id": "act",
+     "title": "An activity",
+     "tap": {
+      "form": "activity"
+     }
+    }
+   ],
+   "head": "Not lifting?"
+  }
+ ]
+}
