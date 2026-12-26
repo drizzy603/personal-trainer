@@ -384,8 +384,9 @@ takes the room last drawn (`fp.room.last`) out before a launch whose first frame
 must be the store's, or Heavyweight for want of any: every launch writes it
 again. `--ota-build` defaults to the bundled
 page's date with suffix 99, and the seed's round dates count from today. The
-[boot] check (facade boot under 50 ms in every attached launch) is
-load-sensitive: run the tool with nothing else on the simulators.
+[boot] check (facade boot under 50 ms in nine attached launches of ten: one
+may meet a busy Mac, most often the migration's, which writes every key) is
+load-sensitive all the same: run the tool with nothing else on the simulators.
 
 `../test-native.sh` (the "test it" flow) drives its routes with launch arguments
 too (`-devNav <route>`, `-devTheme <room>`), builds as build 61 at least so the
