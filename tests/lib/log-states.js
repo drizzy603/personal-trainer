@@ -108,6 +108,20 @@ function states() {
     'round-over': { now: THU, seed: seed({ week: 12 }, [], { kt_final_since: '2026-12-07' }) },
     'round-set': { now: THU, seed: seed({ week: 12 }, [], { kt_final_since: '2026-12-14', kt_routine_next: J({ startsOn: '2026-12-21', at: at('2026-12-16', 9) }) }) },
     'round-new': { now: MON, seed: seed({ week: 1, edit: (r) => { r.cycle = 2; } }, [], { kt_round_intro: J({ cycle: 2, top: [{ name: 'Bench Press', to: 175 }, { name: 'Back Squat', to: 245 }], until: '2026-12-20' }) }) },
+    // the other places. Friday evening: tabs of their own for an activity of the plan, done on another day too, and for one
+    // never logged; the runs of the week behind it, one of them left out; parts of the body, each of its own day
+    places: { now: '2026-12-18T18:00:00', seed: seed({ edit: (r) => { const w = r.weeks[8]; w.weekPlan = ['Run', 'Cycling', 'Run', 'Run', 'Rest', 'Cycling', 'Rest']; w.runs = { Mon: { km: 5 }, Wed: { km: 6, type: 'tempo' }, Thu: { km: 0, type: 'long' } };
+      w.sports = { Tue: { type: 'Cycling', note: 'Hills.' }, Sat: { type: 'Cycling', note: 'Zone 2, flat.' } }; r.weeks[9].weekPlan = ['Rest', 'Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest']; } }, BEFORE, {
+      kt_log_tabs: J(['Cycling', 'Boxing', 'body']), kt_hk_last_sync: '2026-12-01T08:00:00Z', kt_skips: J([{ date: '2026-12-17', type: 'Run' }]),
+      kt_runs: J([run('2026-12-16', 6.2, '31:00', { type: 'tempo' }), run('2026-12-14', 5, '28:20', { note: 'From Apple Health' })]),
+      kt_sports: J([play('2026-12-17', 'Yoga', 30), play('2026-12-15', 'Cycling', 45, { distance: 22 }), play('2026-12-09', 'Yoga', 0, { intensity: 3 }), play('2026-12-02', 'Tennis', 60, { setsWon: 2, setsLost: 1 }), play('2026-11-20', 'Tennis', 60), play('2026-11-01', 'Cycling', 90)]),
+      kt_bw: J([weigh('2026-12-18', 180.4), weigh('2026-12-11', 181), weigh('2026-12-04', 182), Object.assign(weigh('2026-12-04', 183), { id: at('2026-12-04', 6) })]), kt_bw_goal: '175',
+      kt_measurements: J([{ date: '2026-12-13', waist: 33.5, chest: 41, thighs: 23 }, { date: '2026-11-29', waist: 34, chest: 40.75, thighs: 23 }, { date: '2026-11-03', hips: 40 }]) }) },
+    // the runs of the week done and none to come, a tab for Run, a goal weight reached
+    'runs-done': { now: '2026-12-18T10:00:00', seed: seed({ edit: (r) => { r.weeks[9].weekPlan = ['Push', 'Rest', 'Pull', 'Rest', 'Legs', 'Rest', 'Rest']; } }, BEFORE, { kt_runs: J([TUESDAY]), kt_bw_goal: '180', kt_log_tabs: J(['run', 'body']) }) },
+    // a run planned for the day, its goal pace not set; and the day before it
+    'run-day': { now: '2026-12-15T07:00:00', seed: seed(null, BEFORE, { kt_run_goal: '' }) },
+    'run-eve': { now: '2026-12-14T10:00:00', seed: seed({ edit: (r) => { r.weeks[8].runs = { Tue: { km: 0, type: '4 x 800 m', hr: 160 } }; } }, BEFORE) },
   };
 }
 module.exports = { states, plan, MONTH, draft, seed, WEEK, DAYS, BEFORE, MONDAY, TUESDAY };

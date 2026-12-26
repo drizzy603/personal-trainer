@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-2"/>
+<meta name="build" content="20261226-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6554,9 +6554,7 @@ function _hkPendingLogged(r){
 // Health card for tabs outside the run editorial (sport tabs, the + tab, Today's banner):
 // pending workout, not dismissed, not already in the log.
 function _healthCardSlot(compact){
-  if(!_hkPendingRun) return '';
-  if(_hkPendingLogged(_hkPendingRun)) return '';
-  return renderHealthQuickLog(compact);
+  return _healthDue() ? renderHealthQuickLog(compact) : '';
 }
 function renderHealthQuickLog(compact){
   var r = _hkPendingRun;
@@ -8007,11 +8005,13 @@ function _weekMeta(){
 function _liftMins(n){ return Math.round(n*8.5); }   // about how long a day of n lifts takes, wherever it is said
 // The notices of Today, each with the facts its words are made of, in the order they are shown: one queue for the web's
 // banner and chips and for the native Log.
+// The workout Apple Health has and the log has not.
+function _healthDue(){ return _hkPendingRun && !_hkPendingLogged(_hkPendingRun) ? {log:_hkPendingRun} : null; }
 function _todayNotices(){
   var out=[], put=function(id, v){ if(v) out.push(Object.assign({id:id}, v)); }, round=null, intro=null, carry=null;
   try{ round=_roundNotice(); intro=_roundIntroFact(); }catch(e){}
   put('lapse', lapsePending);   // the calendar advanced while the user was away: resume where they trained, or follow it
-  put('health', _hkPendingRun && !_hkPendingLogged(_hkPendingRun) ? {log:_hkPendingRun} : null);
+  put('health', _healthDue());
   put('intro', intro);
   if(round && round.kind==='ended') put('ended', round);   // the programme has ended: week 12 is repeating
   // Sunday's wrap card is the more current thing; the review is Monday's follow-up.
@@ -9979,7 +9979,7 @@ function renderRunSegment(){
   }
   var slot;
   // The Health card waits only for a workout already in the log (any run today used to hide it).
-  var _showHealthCard = !!(_hkPendingRun && !runLogConfirmed && !runLogOpen && !_hkPendingLogged(_hkPendingRun));
+  var _showHealthCard = !runLogConfirmed && !runLogOpen && !!_healthDue();
   if(_showHealthCard){
     slot = renderHealthQuickLog();
   } else if(runLogConfirmed){
@@ -16636,7 +16636,7 @@ function getSmartSuggestions(){
     var sport = SPORTS.find(function(s){return s.id===sportId;});
     if(!sport) return;
     seen[sportId] = true;
-    out.push({sport:sport, context:context});
+    out.push({sport:sport, context:context, last:byType[sportId] ? byType[sportId][0].date : ''});
   }
 
   // 1. Long-gap surface — activities the user has logged ≥2 times but not in
@@ -17430,6 +17430,18 @@ function renderBodyEditorial(){
   return meta + hero + renderBodySection();
 }
 
+// Each part of the body ever measured: its last value, how far that is from the log of it before (null: there is none), whether
+// that is the good way, and the day it is of.
+var _PARTS=[['waist','Waist',-1],['chest','Chest',1],['arms','Arms',1],['hips','Hips',-1],['thighs','Thighs',1]];
+function _partsNow(){
+  var ms=getMeasurements(), now=new Date(todayISO()+'T00:00:00'), out=[];
+  _PARTS.forEach(function(md){
+    var of=ms.filter(function(m){ return parseFloat(m[md[0]])>0; }).slice(0, 2).map(function(m){ return {v:parseFloat(m[md[0]]), date:m.date}; }); if(!of.length) return;
+    var d=of[1] ? Math.round((of[0].v-of[1].v)*100)/100 : null;
+    out.push({id:md[0], name:md[1], v:of[0].v, d:d, good:d*md[2]>0, date:of[0].date, days:Math.round((now-new Date(of[0].date+'T00:00:00'))/86400000)});
+  });
+  return out;
+}
 function renderBodySection(){
   var bws=getBodyWeights(), bwGoal=getBWGoal();
   var currentW=bws.length?bws[0].weight:0;
@@ -17485,38 +17497,18 @@ function renderBodySection(){
   // never logged don't get a row at all.
   var msLedger='';
   (function(){
-    var defs=[['waist','Waist',-1],['chest','Chest',1],['arms','Arms',1],['hips','Hips',-1],['thighs','Thighs',1]];
-    var nowD=new Date(todayISO()+'T00:00:00');
     var rows='';
-    defs.forEach(function(md){
-      var k=md[0], label=md[1], goodDir=md[2];
-      var latest=null, prev=null;
-      for(var i=0;i<ms.length;i++){
-        var mv=parseFloat(ms[i][k]);
-        if(!(mv>0)) continue;
-        if(!latest) latest=ms[i];
-        else { prev=ms[i]; break; }
-      }
-      if(!latest) return;
-      var v=parseFloat(latest[k]);
-      var ageDays=Math.round((nowD-new Date(latest.date+'T00:00:00'))/86400000);
-      var right;
-      if(ageDays>=28){
-        var wks=Math.round(ageDays/7);
+    _partsNow().forEach(function(p){
+      var right, stale=p.days>=28;
+      if(stale){
+        var wks=Math.round(p.days/7);
         right='<span class="kt-mono" style="font-size:10.5px;color:var(--muted);opacity:.7;">— · LAST LOGGED '+wks+' WK'+(wks===1?'':'S')+' AGO</span>';
       } else {
-        var deltaHtml='';
-        if(prev){
-          var d=Math.round((v-parseFloat(prev[k]))*100)/100;
-          if(d!==0){
-            var good=(d*goodDir)>0;
-            deltaHtml=' · <span style="color:'+(good?'var(--accent-ink)':'var(--muted)')+';">'+(d>0?'+':'−')+Math.abs(d)+'</span>';
-          }
-        }
-        right='<span class="kt-mono" style="font-size:11px;color:var(--muted);">'+v+' IN'+deltaHtml+'</span>';
+        right='<span class="kt-mono" style="font-size:11px;color:var(--muted);">'+p.v+' IN'+
+          (p.d ? ' · <span style="color:'+(p.good?'var(--accent-ink)':'var(--muted)')+';">'+(p.d>0?'+':'−')+Math.abs(p.d)+'</span>' : '')+'</span>';
       }
       rows+='<div style="display:flex;align-items:center;justify-content:space-between;height:46px;border-bottom:1px solid var(--border);">'+
-        '<span style="font-size:14px;font-weight:700;'+(ageDays>=28?'color:var(--lite);':'')+'">'+label+'</span>'+
+        '<span style="font-size:14px;font-weight:700;'+(stale?'color:var(--lite);':'')+'">'+p.name+'</span>'+
         right+
       '</div>';
     });
@@ -24509,13 +24501,19 @@ function _prgPagePace(){
 }
 // What is left to a body goal: '5.4 lb', '' once it is reached.
 function _prgBwLeft(){ var bws=getBodyWeights(), g=getBWGoal(); return _bwGoalFact(bws, g).reached ? '' : _prgNum(Math.abs(wDispBW(bws[0].weight)-wDispBW(g)), 1)+' '+_uW(); }
-function _prgPageWeight(){
-  var pts=_bwByDay(), last=pts[pts.length-1], g=getBWGoal(), left; if(!last) return null;
-  left=g>0 ? _prgBwLeft() : '';
-  var blocks=_prgCurve({num:String(wDispBW(last.w)), unit:_uW(), words:last.date===todayISO() ? 'Weighed today' : 'Weighed on '+_prgDate(last.date), least:_uW()==='kg' ? 1.5 : 3, goal:g>0 ? {v:wDispBW(g), text:'Goal '+fmtBW(g)} : undefined}, pts,
+function _prgBwCurve(words){
+  var pts=_bwByDay(), last=pts[pts.length-1], g=getBWGoal(); if(!last) return null;
+  return _prgCurve({num:String(wDispBW(last.w)), unit:_uW(), words:words(last.date), least:_uW()==='kg' ? 1.5 : 3, goal:g>0 ? {v:wDispBW(g), text:'Goal '+fmtBW(g)} : undefined}, pts,
     function(p){ return [p.date, wDispBW(p.w), String(wDispBW(p.w)), _prgDate(p.date, true)]; },
     {say:function(a, b){ return _prgUp(wDispBW(b.w)-wDispBW(a.w), 1); }, stale:last.date<addDays(todayISO(),-28)}, 'The line starts on the second day you weigh yourself.');
-  blocks.push({kind:'rows', id:'weight.goal', rows:[_prgRow('goal', 'Goal', g>0 ? fmtBW(g) : 'Not set', {sub:g>0 ? (left ? left+' to go' : 'Reached') : undefined, tap:{page:'goals'}})], foot:'Weigh-ins are logged on the Log tab, under Body.'});
+}
+function _prgBwGoal(title){
+  var g=getBWGoal(), left=g>0 && getBodyWeights().length ? _prgBwLeft() : null;
+  return _prgRow('goal', title, g>0 ? fmtBW(g) : 'Not set', {sub:left===null ? undefined : left ? left+' to go' : 'Reached', tap:{page:'goals'}});
+}
+function _prgPageWeight(){
+  var blocks=_prgBwCurve(function(day){ return day===todayISO() ? 'Weighed today' : 'Weighed on '+_prgDate(day); }); if(!blocks) return null;
+  blocks.push({kind:'rows', id:'weight.goal', rows:[_prgBwGoal('Goal')], foot:'Weigh-ins are logged on the Log tab, under Body.'});
   return {title:'Body weight', blocks:blocks};
 }
 function _prgPageGoals(){
@@ -24988,13 +24986,15 @@ function _lgLight(a){
   var pct=ns.length ? Math.round(ns.reduce(function(t, n){ return t+n.now/n.near; }, 0)/ns.length*20)*5 : 0;   // within a plate of it, each
   return _lgLine('light', pct>0 && pct<100 && ns.every(function(n){ return Math.abs(n.now-n.near*pct/100)<=Math.max(2.5, n.near*0.03); }) ? 'A lighter week: about '+pct+' % of your loads.' : 'A lighter week, on purpose.');
 }
-function _lgRunPlan(a){
-  var goal=getRunGoal(), sec=goal ? _runSecsOf(goal) : 0, hr=String(a.hr||'').trim(), words=[];
-  if(!_runKind(a.runType)) words.push(_runPlanName(a.runType));
+function _lgGoalSec(){ var g=getRunGoal(); return g ? _runSecsOf(g)||0 : 0; }
+function _lgRunPlan(a, day){
+  var sec=_lgGoalSec(), hr=String(a.hr||'').trim(), words=[], own=_runKind(a.runType) ? 0 : 1;
+  if(own) words.push(_runPlanName(a.runType));
   if(sec>0) words.push('Goal pace '+_prgPace(sec));
   if(hr) words.push('Heart rate '+(/^\d+$/.test(hr) ? 'under '+hr : _lgReps(hr)));
-  if(a.km>0) return {kind:'big', id:'run', num:String(dDisp(a.km)), unit:_uD()+' '+_lgRunWord(a.runType), words:words};
-  return {kind:'ask', id:'run', text:_lgRunName(a.runType)+', as far as you like.', note:words.slice(_runKind(a.runType) ? 0 : 1).join(', ')||undefined};
+  var one=function(w){ return w.map(function(x, i){ return i ? x.replace(/^(Goal pace|Heart rate) /, function(m){ return m.toLowerCase(); }) : x; }).join(', '); };
+  if(a.km>0) return {kind:'big', id:'run', num:String(dDisp(a.km)), unit:_uD()+' '+_lgRunWord(a.runType), words:day ? [day, one(words)].filter(Boolean) : words};
+  return {kind:'ask', id:'run', text:_lgRunName(a.runType)+', as far as you like.', note:one((day ? [day] : []).concat(words.slice(own)))||undefined};
 }
 // What was done of a run or an activity: its figure large, the rest as facts, or in words where there is but one.
 function _lgRunDone(x){
@@ -25162,8 +25162,9 @@ function _lgHealth(r){
   var when=ago<=0 ? 'today' : ago===1 ? 'yesterday' : ago<7 ? _PRG_WDAYS[new Date(day+'T00:00:00').getDay()] : _prgDate(day), time=_normRunTime(_secsToMMSS(sec||0))||'';
   return ['Apple Health has '+(sid==='Cycling' ? 'a ride' : sid ? sid : 'a run')+' from '+when, [km>0 ? fmtD(km) : '', time, km>0 && sec>0 && sid==='Cycling' ? _prgNum(dDisp(km)/(sec/3600), 1)+' '+(_uD()==='mi' ? 'mph' : 'km/h') : km>0 && sec>0 && !sid ? _prgPace(sec/km) : '', r.avgHr ? 'heart rate '+Math.round(r.avgHr) : ''].filter(Boolean).join(', ')];
 }
-function _lgNoticeBlock(only){
-  var all=_lgNotices(); if(only) all=all.filter(function(n){ return only.indexOf(n.id)>=0; }); if(!all.length) return null;
+function _lgNoticeBlock(){ return _lgNoticeOf(_lgNotices()); }
+function _lgNoticeOf(all){
+  if(!all.length) return null;
   var o={kind:'notice', id:'notice', notices:[all[0]]}; if(all.length>1) o.more={title:(all.length-1)+' more for you', tap:{page:'notices'}};
   return o;
 }
@@ -25173,33 +25174,104 @@ function _lgFigures(){
   if(r) t.push({id:'ready', big:String(r.score), words:'readiness, '+r.zone, tap:{page:'readiness'}});
   return {kind:'tiles', id:'figures', bare:true, tiles:t};
 }
-function _lgWorkout(){
-  var today=todayISO(), week=_lgWeek(), days=week.slice();
+function _lgWorkout(week){
+  var today=todayISO(), days=week.slice();
   if(!days.some(function(d){ return d.today; })) days.unshift(_lgDay(today));
   return {id:'workout', name:'Workout', first:today, strip:week.length ? week.map(_lgStripDay) : undefined, pages:days.map(function(d){ return _lgDayPage(d, week); })};
 }
 
-// ── The other places ──
+// ── The other places ── Run, Body, an activity with a tab of its own, and all the others.
 function _lgPlaceId(tab){ return tab==='sport' ? 'plus' : _isSportTab(tab) ? 'sport:'+tab : tab; }
-function _lgPlaces(){
+function _lgPlaces(week){
   var tabs=getLogTabs(); if(logSubTab!=='workout' && logSubTab!=='sport' && tabs.indexOf(logSubTab)<0) tabs=tabs.concat(logSubTab);
   return tabs.concat('sport').map(function(t){
     var id=_lgPlaceId(t), sport=t!=='sport' && _isSportTab(t), title=t==='sport' ? 'Activities' : sport ? t : _logTabLabel(t);
-    return {id:id, name:t==='sport' ? '+' : _logTabLabel(t), spoken:t==='sport' || (sport && _logTabLabel(t)!==t) ? title : undefined, first:id, pages:[Object.assign(_lgHead({iso:todayISO(), today:true}, title), {id:id, blocks:[]})]};
+    var p=_setTry(function(){ return t==='run' ? _lgRun(week) : t==='body' ? _lgBody() : sport ? _lgSport(t, week) : _lgPlus(tabs); }, {blocks:[], go:null}), blocks=p.blocks;
+    if(t!=='body') blocks=[['notice', function(){ var h=_healthDue(); return h ? _lgNoticeOf([_lgNotice(Object.assign({id:'health'}, h))]) : null; }]].concat(blocks);
+    p=Object.assign(_lgHead({iso:todayISO(), today:true}, title), {id:id, blocks:_prgBlocks(blocks, 'log'), float:p.go||undefined});
+    return {id:id, name:t==='sport' ? '+' : _logTabLabel(t), spoken:t==='sport' || (sport && _logTabLabel(t)!==t) ? title : undefined, first:id, pages:[p]};
   });
 }
+function _lgWeekHead(){ return {head:!hasCustomRoutine() || _programmeStarted() ? 'This week' : 'Week 1'}; }
+function _lgDow(iso){ return _PRG_WDAYS[new Date(iso+'T00:00:00').getDay()]; }
+// A run on the log: how far, how fast, how long.
+function _lgRunRow(id, title, name, r){
+  var km=_runKm(r), sec=_runSec(r), time=_normRunTime(r.time), day=_prgDay(r);
+  return _prgRow(id, title, km>0 ? fmtD(km) : time||undefined, {sub:[name, !name && km>0 && sec>0 ? _prgPace(sec/km) : '', !name && _isHealthRun(r) ? 'from Apple Health' : ''].filter(Boolean).join(', ')||undefined,
+    under:km>0 && time ? time : undefined, tick:name ? true : undefined, tap:_prgCan('run', r) ? {page:'run:'+r.id+':'+day} : undefined});
+}
+function _lgRun(week){
+  var act={type:'run'}, now=_todaysLog(act), next=getRunFocus(), done=now ? _lgRunDone({log:now}) : null, sec=_lgGoalSec(), plan=getThisWeekRuns(), last=getRuns().find(function(r){ return r && _prgIso(r.date) && _prgDay(r)<todayISO(); });
+  var ahead=hasCustomRoutine() && !_programmeStarted();
+  return {go:{title:now ? 'Log another run' : next && next.isToday ? 'Log this run' : 'Log a run', tap:{form:'run'}}, blocks:[
+    ['run', function(){
+      if(done) return done.big ? Object.assign({kind:'big', id:'run', tick:true, words:['Today'].concat(done.words)}, done.big) : _lgLine('run', 'Today\u2019s run is on the log.', {tick:true});
+      if(next) return _lgRunPlan({km:next.km, hr:next.hr, runType:next.type}, next.isToday ? 'Today' : next.dow===(new Date().getDay()+7)%7 ? 'Tomorrow' : next.dayName);
+      var open=!ahead && week.some(function(d){ return d.act.type==='run' && !d.held; });
+      return {kind:'ask', id:'none', text:ahead ? 'No run is due before '+(_preStartInfo().days===1 ? 'tomorrow' : 'Monday')+'.' : !plan.length ? 'No run is planned.' : open ? 'No more runs are planned this week.' : plan.length===1 ? 'This week\u2019s run is done.' : 'The runs of this week are done.'};
+    }],
+    ['facts', function(){ return done && done.facts.length ? {kind:'facts', id:'facts', facts:done.facts} : null; }],
+    ['week', function(){
+      return _lgRows('week', [].concat.apply([], week.map(function(d){
+        var a=d.act, runs=d.logs.filter(function(x){ return x.type==='run'; }).map(function(x){ return x.log; });
+        if(runs.length) return runs.map(function(r, i){ return _lgRunRow('week:'+d.iso+(i ? ':'+i : ''), _lgDow(d.iso), _lgRunName(r.type), r); });
+        return a.type!=='run' ? [] : [_prgRow('week:'+d.iso, _lgDow(d.iso), a.km>0 ? fmtD(a.km) : undefined, {sub:_lgRunName(a.runType), under:d.out ? 'left out' : sec>0 ? 'goal '+_prgPace(sec) : undefined})];
+      })), _lgWeekHead());
+    }],
+    ['last', function(){ return last ? _lgRows('last', [_lgRunRow('last', _prgDate(last.date, true), '', last)], {head:'Last run'}) : null; }],
+    ['goal', function(){ return _lgRows('goal', [_prgRow('goal', 'Goal pace', sec>0 ? _prgPace(sec) : 'Not set', {tap:{page:'goals'}}),
+      isNativeIOS() && !_setGet('kt_hk_last_sync') && !_healthDue() ? _prgRow('health', 'Connect Apple Health', undefined, {sub:'The runs of your watch are then offered here.', tap:{act:'health.connect'}}) : null]); }]]};
+}
+function _lgBody(){
+  var n=getBodyWeights().length, parts=_partsNow(), newest=parts.reduce(function(m, p){ return p.date>m ? p.date : m; }, '');
+  return {go:{title:'Log my weight', tap:{form:'weight'}}, blocks:[
+    ['curve', function(){ return (_prgBwCurve(function(day){ return day===todayISO() ? 'Today' : _prgDate(day, true); })||[{kind:'ask', id:'none', text:'Your first weigh-in starts the line.'}])[0]; }],
+    ['goal', function(){ return n ? _lgRows('goal', [_prgBwGoal('Goal weight'), _prgRow('all', 'All weigh-ins', _prgNum(n), {tap:{page:'weighins'}})]) : null; }],
+    ['parts', function(){ return _lgRows('parts', parts.map(function(p){
+      return _prgRow('part:'+p.id, p.name, p.v+' in', {sub:p.date<newest ? _prgDate(p.date) : undefined, under:p.d ? (p.d>0 ? 'Up ' : 'Down ')+Math.abs(p.d)+' in' : p.d===0 ? 'No change' : undefined});
+    }).concat(_prgRow('measure', 'Log measurements', undefined, {tap:{form:'measures'}}), parts.length ? _prgRow('measured', 'All measurements', undefined, {tap:{page:'measured'}}) : null),
+      parts.length ? {head:'Measurements', foot:'Last on '+_prgDate(newest)+'.'} : {}); }]]};
+}
+// The newest activities, each to the page of its day.
+function _lgRecent(logs, n){
+  return ['recent', function(){
+    return _lgRows('recent', logs.slice(0, n).map(function(l){
+      var day=_prgDay(l), min=parseInt(l.duration)||0, on=_prgCan('sport', l);
+      return _prgRow('act:'+l.id, String(l.type||'Activity'), min ? min+' min' : undefined, {sub:[day===todayISO() ? 'Today' : _prgDate(day)].concat(_sportParts(l, true)).filter(Boolean).join(', ')||undefined, tap:on ? {page:'day:'+day} : undefined});
+    }), {head:'Recent'});
+  }];
+}
+function _lgPlus(tabs){
+  var why={'after lift':'After lifting', 'rest day':'On a rest day', morning:'For the morning', easy:'An easy one for the evening', 'try it':'Something new'};
+  return {go:{title:'Log an activity', tap:{form:'activity'}}, blocks:[
+    ['ideas', function(){ return _lgRows('ideas', getSmartSuggestions().filter(function(x){ return tabs.indexOf(x.sport.id)<0; }).map(function(x){
+      return _prgRow('do:'+x.sport.id, x.sport.id, undefined, {sub:why[x.context] || 'Last on '+_prgDate(x.last), tap:{form:'activity:'+x.sport.id}});
+    }).concat(_prgRow('kinds', 'All activities', undefined, {tap:{page:'kinds'}})), {head:'Suggestions', large:true}); }],
+    _lgRecent(_prgList('sport'), 5)]};
+}
+function _lgSport(sport, week){
+  var logs=_prgList('sport').filter(function(l){ return l.type===sport; }), days=week.filter(function(d){ return d.act.type==='sport' && d.act.sportType===sport; });
+  return {go:{title:'Log '+sport, tap:{form:'activity:'+sport}}, blocks:[
+    ['week', function(){ return _lgRows('week', days.map(function(d){
+      var x=d.logs.find(function(l){ return l.type==='sport' && l.log.type===sport; }), min=x ? parseInt(x.log.duration)||0 : 0;
+      return _prgRow('week:'+d.iso, _lgDow(d.iso), min ? min+' min' : undefined, {sub:d.act.note||undefined, under:!x && d.out ? 'left out' : undefined, tick:x ? true : undefined, tap:x && _prgCan('sport', x.log) ? {page:'day:'+d.iso} : undefined});
+    }), _lgWeekHead()); }],
+    ['none', function(){ return days.length || logs.length ? null : {kind:'ask', id:'none', text:'Nothing logged yet.'}; }],
+    _lgRecent(logs, 5)]};
+}
 
-// All a page of the Log reads that is written past lsSet and lsDel, the minute of a workout under way with it.
+// All a page of the Log reads that is written past lsSet and lsDel, with the minute of a workout under way and the part of
+// the day the suggestions go by.
 function _lgSum(){
   var w=_watchNow(), r=_runnerInProgress() ? JSON.stringify([runnerSession.dayName, runnerSession.exercises, runnerCompleted, runnerExIdx])+_lgAgo(runnerSession.startedAt) : '';
-  return [_prgSum(), logSubTab, r, w ? w.dayName+JSON.stringify(w.done) : '', !!getApiKey(),
+  var h=new Date().getHours(); return [_prgSum(), logSubTab, h<11 ? 1 : h<17 ? 2 : 3, r, w ? w.dayName+JSON.stringify(w.done) : '', !!getApiKey(),
     coachCard ? coachCard.message+(coachCard.own||'')+(coachCard.done||'') : '', coachCardLoading, coachCardDismissed, _lgMileOff, lapsePending ? JSON.stringify(lapsePending) : '', _hkPendingRun ? _hkPendingRun.uuid : '', _setTry(_weekWrapDue, '')]
     .concat(['kt_coach_card_off','kt_readiness','kt_readiness_adj_seen','kt_debrief','kt_carry_seen','kt_round_snooze'].map(_setGet)).join('|');
 }
 function _lgModel(rev){
-  var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', pic=_prgPicNow();
+  var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', pic=_prgPicNow(), week=_lgWeek();
   return {v:1, rev:rev, boot:_fpBoot, room:room, paper:!!THEMES[room].paper, dynTypeOn:_setGet('kt_dyn_type')!=='0', tokens:_coachTokens(room), today:todayISO(), logs:_histVersion,
-    picture:pic ? {what:pic.what, key:pic.key, state:pic.state} : undefined, places:[_lgWorkout()].concat(_lgPlaces())};
+    picture:pic ? {what:pic.what, key:pic.key, state:pic.state} : undefined, places:[_lgWorkout(week)].concat(_lgPlaces(week))};
 }
 function renderCoach(){
   getWkData();   // clamps currentWeek to the programme, as this paint always has (the chat header's WK reads it)
