@@ -707,6 +707,11 @@ serial('Undo of a save takes that log alone where another came since, and does n
     const r = await page.evaluate(async (a) => { const n = __fpShell.of('toast').length; await __ask('save', a.LONG); await __wait(1500); const at = __said().slice(n); if (a.back) await __undo(); await __wait(6500); return [at, __said().slice(n + 1), JSON.parse(localStorage.getItem('kt_milestones'))['km-25'] || '']; }, { LONG, back });
     assert(J(r) === J([['Run saved, 20 km in 1:50:00 [Undo]'], back ? [] : ['Milestone \u00b7 25 km run all-time (pr)'], back ? '' : '2026-12-16']), 'the milestone' + (back ? ' of a run taken back' : '') + ': ' + J(r));
   });
+  // the first weigh-in ever, with no milestone looked at yet: nothing was stored, and nothing is again
+  await native('streak', async (app, page) => {
+    const r = await page.evaluate(async () => { ['kt_bw', 'kt_milestones'].forEach(lsDel); const was = __all(); await __ask('save', { key: 'weight', fields: { weight: '181' }, nonce: 'f' }); await __wait(30); const at = __moved(was, __all()); await __undo(); return [at, __moved(was, __all())]; });
+    assert(J(r) === J([['kt_bw', 'kt_milestones'], []]), 'the first one ever: ' + J(r));
+  });
   // the wait ends in the very moment Undo is pressed: its work is still on its way
   await native('streak', async (app, page) => {
     const r = await page.evaluate(async (a) => { let ended; _afterToast = (f) => { ended = f; }; await __ask('save', a); await __wait(30); const n = __fpShell.of('toast').length, u = __undo(); await 0; const open = Object.keys(_fp.undos).length; ended(); await u; await __wait(60); return [open, __said().slice(n)]; }, LONG);
