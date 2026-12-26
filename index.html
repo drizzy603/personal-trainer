@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-1"/>
+<meta name="build" content="20261226-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -8005,6 +8005,143 @@ function _weekMeta(){
   return ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()]+' · '+(_weekMark() || d.toLocaleDateString('en-US',{month:'short',day:'numeric'}).toUpperCase());
 }
 function _liftMins(n){ return Math.round(n*8.5); }   // about how long a day of n lifts takes, wherever it is said
+// The notices of Today, each with the facts its words are made of, in the order they are shown: one queue for the web's
+// banner and chips and for the native Log.
+function _todayNotices(){
+  var out=[], put=function(id, v){ if(v) out.push(Object.assign({id:id}, v)); }, round=null, intro=null, carry=null;
+  try{ round=_roundNotice(); intro=_roundIntroFact(); }catch(e){}
+  put('lapse', lapsePending);   // the calendar advanced while the user was away: resume where they trained, or follow it
+  put('health', _hkPendingRun && !_hkPendingLogged(_hkPendingRun) ? {log:_hkPendingRun} : null);
+  put('intro', intro);
+  if(round && round.kind==='ended') put('ended', round);   // the programme has ended: week 12 is repeating
+  // Sunday's wrap card is the more current thing; the review is Monday's follow-up.
+  put('weekwrap', _weekWrapDue() ? {week:_weekStats(_wwDueMon, _wwDueWeek)} : null);
+  put('review', _weekReviewDue() ? {wk:_lastWeekReview().wk} : null);   // one per programme week, needs last-week activity
+  put('plateau', _plateauFixDue() ? _plateauLifts()[0] : null);          // the coach comes to you when a lift has stalled
+  put('recovery', _recoveryDue() ? {score:lsGet('kt_readiness').score} : null);   // the coach can lighten or swap today
+  put('progression', _progressionDue() ? {lifts:_progressionLifts()} : null);      // a clean week on the main lifts
+  try{ carry=_carryDue(); }catch(e){}
+  put('carry', carry);   // after the programme's own progression
+  if(round && round.kind==='last') put('lastweek', round);
+  put('month', _wrapDue() ? {mk:_wrapMonthKey(), stats:_monthStats(_wrapMonthKey())} : null);   // last month as a poster
+  put('debrief', _debriefFact());
+  if(round && round.kind==='set') put('roundset', round);
+  return out;
+}
+// A lift logged above the plan in the last three days (the COMPLETE sheet offers it too, but a wrist-finished session never
+// opens that sheet).
+function _carryDue(){
+  var seen=_carrySeen(), from=addDays(todayISO(),-3), got=null;
+  getSessions().some(function(ss){
+    if(!ss || String(ss.date)<from || seen.indexOf(ss.id)>=0) return false;
+    var k=_carryCandidates(ss)[0]; if(!k) return false;
+    got=Object.assign({}, k, {sess:ss.id, asks:!k.light ? 'the plan said' : _isDeloadWk(getWkData()) ? 'your next working week asks for' : 'this week asks for'});
+    return true;
+  });
+  return got;
+}
+// The web's card of a notice, with the chip it waits as.
+function _todayCard(n){
+  var card=function(id, label, html, dot){ return {id:id, label:label, dot:dot||'var(--accent-ink)', html:html}; };
+  if(n.id==='lapse') return card('lapse', 'WELCOME BACK', '<div class="kt-resume-banner">'+
+      '<div>'+
+        '<div class="kt-resume-eyebrow">WELCOME BACK · '+n.days+' DAYS</div>'+
+        '<div class="kt-resume-ttl">The calendar moved to week '+n.to+' while you were away.</div>'+
+      '</div>'+
+      '<div class="kt-resume-actions">'+
+        '<button class="kt-resume-discard" onclick="lapseKeep()">Stay on '+n.to+'</button>'+
+        '<button class="kt-resume-cta" onclick="lapseRewind()">Back to week '+n.from+' →</button>'+
+      '</div>'+
+      '</div>');
+  if(n.id==='health') return card('watch', 'APPLE HEALTH', renderHealthQuickLog(true));
+  if(n.id==='intro') return _roundIntroCard();
+  if(n.id==='ended' || n.id==='lastweek' || n.id==='roundset') return _nextRoundCard();
+  if(n.id==='review') return card('review', 'REVIEW', '<div class="kt-resume-banner">'+
+      '<div><div class="kt-resume-eyebrow">WEEK '+n.wk+' WRAPPED</div>'+
+      '<div class="kt-resume-ttl">'+(getApiKey()?'Your coach can review last week and tune what\'s next.':'Last week in numbers \u2014 done, volume, records, what\'s earned.')+'</div></div>'+
+      '<div class="kt-resume-actions">'+
+        '<button class="kt-resume-discard" onclick="dismissWeeklyReview()">Skip</button>'+
+        '<button class="kt-resume-cta" onclick="startWeeklyReview()">Get review →</button>'+
+      '</div></div>');
+  if(n.id==='plateau') return card('plateau', 'PLATEAU', '<div class="kt-resume-banner">'+
+      '<div><div class="kt-resume-eyebrow" style="color:var(--yellow);">PLATEAU SPOTTED</div>'+
+      '<div class="kt-resume-ttl">'+_esc(n.name)+' has stalled for '+n.days+' days. '+(getApiKey()?'Your coach can fix it — one concrete change, applied for you.':_plateauFixWords(n.name))+'</div></div>'+
+      '<div class="kt-resume-actions">'+
+        '<button class="kt-resume-discard" onclick="dismissPlateauFix()">Skip</button>'+
+        '<button class="kt-resume-cta" onclick="startPlateauFix()">Fix it →</button>'+
+      '</div></div>', 'var(--yellow)');
+  if(n.id==='recovery') return card('recovery', 'RECOVERY', '<div class="kt-resume-banner">'+
+      '<div><div class="kt-resume-eyebrow" style="color:var(--red);">LOW READINESS · '+n.score+'</div>'+
+      '<div class="kt-resume-ttl">Rough night. Your coach can lighten today\'s session or swap the day.</div></div>'+
+      '<div class="kt-resume-actions">'+
+        '<button class="kt-resume-discard" onclick="dismissRecoveryAdjust()">Train anyway</button>'+
+        '<button class="kt-resume-cta" onclick="startRecoveryAdjust()">Adjust →</button>'+
+      '</div></div>', 'var(--red)');
+  if(n.id==='progression') return card('progression', '+'+fmtW(5).toUpperCase(), '<div class="kt-resume-banner">'+
+      '<div><div class="kt-resume-eyebrow">PROGRESSION EARNED</div>'+
+      '<div class="kt-resume-ttl">'+_esc(n.lifts[0].name)+(n.lifts.length>1?' and '+(n.lifts.length-1)+' more':'')+' hit every set cleanly last week. +'+fmtW(5)+' is earned.</div></div>'+
+      '<div class="kt-resume-actions">'+
+        '<button class="kt-resume-discard" onclick="dismissProgression()">Skip</button>'+
+        '<button class="kt-resume-cta" onclick="startProgression()">Apply +'+fmtW(5)+' →</button>'+
+      '</div></div>');
+  if(n.id==='carry') return card('carry', 'CARRY FORWARD', '<div class="kt-resume-banner">'+
+        '<div><div class="kt-resume-eyebrow">YOU LIFTED MORE THAN THE PLAN</div>'+
+        '<div class="kt-resume-ttl">'+_esc(n.name)+' went '+_esc(fmtW(n.to))+' \u2014 '+n.asks+' '+_esc(fmtW(n.from))+'. Carry it forward?</div></div>'+
+        '<div class="kt-resume-actions">'+
+          '<button class="kt-resume-discard" onclick="dismissCarry('+n.sess+')">Not now</button>'+
+          '<button class="kt-resume-cta" data-s="'+_esc(n.slot)+'" data-n="'+_esc(n.name)+'" data-w="'+n.to+'" data-c="'+n.c+'" onclick="_carryTap(this,'+n.sess+');render();">Carry it \u2192</button>'+
+        '</div></div>');
+  if(n.id==='month'){
+    var wm=new Date(n.mk+'-01T00:00:00').toLocaleString([],{month:'long'});
+    return card('wrap', 'MONTH', '<div class="kt-resume-banner">'+
+      '<div><div class="kt-resume-eyebrow">'+_esc(wm.toUpperCase())+' WRAPPED</div>'+
+      '<div class="kt-resume-ttl">'+n.stats.total+' activities'+(n.stats.prs?' · '+n.stats.prs+' PR'+(n.stats.prs>1?'s':''):'')+' — share the poster.</div></div>'+
+      '<div class="kt-resume-actions">'+
+        '<button class="kt-resume-discard" onclick="dismissWrap()">Skip</button>'+
+        '<button class="kt-resume-cta" onclick="shareMonthlyCard()">Share it →</button>'+
+      '</div></div>');
+  }
+  if(n.id==='debrief') return card('debrief', 'DEBRIEF', _renderDebriefCard());
+  if(n.id==='weekwrap'){
+    // The week wraps as a Today block (never a takeover): statement headline states facts, the PR count is the only gold,
+    // the week strip reuses the bar grammar. Share renders the export; Dismiss retires it for the week.
+    var _ww=n.week;
+    _wwSnap=_ww;   // taps stamp/share THIS week even across midnight
+    var _wwNum=['Zero','One','Two','Three','Four','Five','Six','Seven'];
+    var _wwLine1=(_ww.planned>0 && _ww.count===_ww.planned && _ww.count<=7)
+      ? _wwNum[_ww.count]+' for '+_wwNum[_ww.count].toLowerCase()+'.'
+      : _ww.count+' session'+(_ww.count===1?'':'s')+' banked.';
+    var _wwLine2=_ww.heaviest?'Heaviest week yet.':'';
+    var _wwMax=Math.max.apply(null,_ww.dayVol.concat([1]));
+    var _wwBars=_ww.dayVol.map(function(v){
+      var h=v>0?Math.max(8,Math.round(v/_wwMax*100)):0;
+      return '<div style="flex:1;display:flex;align-items:flex-end;height:44px;">'+
+        (v>0?'<div style="width:100%;height:'+h+'%;border-radius:3px 3px 0 0;background:'+
+          (v===_wwMax?'var(--accent)':'color-mix(in srgb,var(--text) 14%,transparent)')+';"></div>':'')+
+      '</div>';
+    }).join('');
+    return card('weekwrap', 'WRAPPED', '<div style="background:var(--card);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:24px;">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;">'+
+        '<span class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--accent-ink);">WEEK '+_ww.weekNo+' · WRAPPED</span>'+
+        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:var(--muted);">FITNESS PROGRAMMER</span>'+
+      '</div>'+
+      '<div style="font-size:28px;font-weight:800;letter-spacing:-1.2px;line-height:1.05;margin-top:12px;">'+_wwLine1+(_wwLine2?'<br>'+_wwLine2:'')+'</div>'+
+      '<div class="kt-statband" style="margin:16px 0 0;">'+
+        '<div><div class="kt-statband-val" style="font-size:19px;">'+_ww.count+(_ww.planned>0?'<span class="u">/'+_ww.planned+'</span>':'')+'</div><div class="kt-statband-lbl">Sessions</div></div>'+
+        '<div><div class="kt-statband-val" style="font-size:19px;">'+(wDisp(_ww.volume)>=1000?(Math.round(wDisp(_ww.volume)/100)/10)+'<span class="u">k</span>':Math.round(wDisp(_ww.volume)))+'</div><div class="kt-statband-lbl">Volume '+_uW()+'</div></div>'+
+        '<div><div class="kt-statband-val" style="font-size:19px;'+(_ww.prs?'color:var(--earned-ink);':'')+'">'+_ww.prs+'</div><div class="kt-statband-lbl">New PR'+(_ww.prs===1?'':'s')+'</div></div>'+
+      '</div>'+
+      '<div style="display:flex;gap:6px;margin-top:14px;">'+_wwBars+'</div>'+
+      '<div class="kt-mono" style="display:flex;justify-content:space-between;font-size:8px;letter-spacing:.08em;color:var(--muted);opacity:.7;margin-top:6px;"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>'+
+      '<div style="display:flex;gap:10px;margin-top:16px;">'+
+        '<button onclick="_shareWeekCard()" style="flex:1;background:var(--accent);border:none;border-radius:14px;padding:13px;font-size:13px;font-weight:800;color:var(--on-accent);cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;">Share</button>'+
+        '<button onclick="dismissWeekWrap()" style="flex:1;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:13px;font-size:13px;font-weight:700;color:var(--lite);cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;">Dismiss</button>'+
+      '</div>'+
+    '</div>');
+  }
+  return null;
+}
+
 // The workouts of this week there are to train, but the slot named: what its days hold first, then the rest it keeps.
 function _liftsToTrain(but){
   var seen = {}, out = [], add = function(t){
@@ -8380,143 +8517,6 @@ function renderTodayEditorial(){
       '</div>';
   }
 
-  // Welcome-back banner — the calendar advanced while the user was away;
-  // let them choose between resuming where they trained or following it.
-  var lapseBanner = '';
-  if(lapsePending){
-    lapseBanner = '<div class="kt-resume-banner">'+
-      '<div>'+
-        '<div class="kt-resume-eyebrow">WELCOME BACK · '+lapsePending.days+' DAYS</div>'+
-        '<div class="kt-resume-ttl">The calendar moved to week '+lapsePending.to+' while you were away.</div>'+
-      '</div>'+
-      '<div class="kt-resume-actions">'+
-        '<button class="kt-resume-discard" onclick="lapseKeep()">Stay on '+lapsePending.to+'</button>'+
-        '<button class="kt-resume-cta" onclick="lapseRewind()">Back to week '+lapsePending.from+' →</button>'+
-      '</div>'+
-      '</div>';
-  }
-
-  // Weekly review banner — one per programme week, needs last-week activity.
-  var reviewBanner='';
-  if(_weekReviewDue()){
-    reviewBanner='<div class="kt-resume-banner">'+
-      '<div><div class="kt-resume-eyebrow">WEEK '+_lastWeekReview().wk+' WRAPPED</div>'+
-      '<div class="kt-resume-ttl">'+(getApiKey()?'Your coach can review last week and tune what\'s next.':'Last week in numbers \u2014 done, volume, records, what\'s earned.')+'</div></div>'+
-      '<div class="kt-resume-actions">'+
-        '<button class="kt-resume-discard" onclick="dismissWeeklyReview()">Skip</button>'+
-        '<button class="kt-resume-cta" onclick="startWeeklyReview()">Get review →</button>'+
-      '</div></div>';
-  }
-  // Proactive plateau fix — the coach comes to you when a lift has stalled.
-  // One card per programme week, and it yields to the weekly-review banner.
-  var plateauBanner='';
-  if(_plateauFixDue()){
-    var _pl=_plateauLifts();
-    plateauBanner='<div class="kt-resume-banner">'+
-      '<div><div class="kt-resume-eyebrow" style="color:var(--yellow);">PLATEAU SPOTTED</div>'+
-      '<div class="kt-resume-ttl">'+_esc(_pl[0].name)+' has stalled for '+_pl[0].days+' days. '+(getApiKey()?'Your coach can fix it — one concrete change, applied for you.':_plateauFixWords(_pl[0].name))+'</div></div>'+
-      '<div class="kt-resume-actions">'+
-        '<button class="kt-resume-discard" onclick="dismissPlateauFix()">Skip</button>'+
-        '<button class="kt-resume-cta" onclick="startPlateauFix()">Fix it →</button>'+
-      '</div></div>';
-  }
-  // Low readiness on a lift day — the coach can lighten or swap today.
-  var recoveryBanner='';
-  if(_recoveryDue()){
-    var _rr2=lsGet('kt_readiness');
-    recoveryBanner='<div class="kt-resume-banner">'+
-      '<div><div class="kt-resume-eyebrow" style="color:var(--red);">LOW READINESS · '+_rr2.score+'</div>'+
-      '<div class="kt-resume-ttl">Rough night. Your coach can lighten today\'s session or swap the day.</div></div>'+
-      '<div class="kt-resume-actions">'+
-        '<button class="kt-resume-discard" onclick="dismissRecoveryAdjust()">Train anyway</button>'+
-        '<button class="kt-resume-cta" onclick="startRecoveryAdjust()">Adjust →</button>'+
-      '</div></div>';
-  }
-  // Clean week on the main lifts — a +5 lb bump is earned.
-  // A lift logged above the plan in the last three days (the COMPLETE sheet offers it too, but a
-  // wrist-finished session never opens that sheet).
-  var carryBanner='';
-  try{
-    var _seenC=_carrySeen(), _from=addDays(todayISO(),-3);
-    getSessions().some(function(ss){
-      if(!ss || String(ss.date)<_from || _seenC.indexOf(ss.id)>=0) return false;
-      var cc=_carryCandidates(ss); if(!cc.length) return false;
-      var k=cc[0];
-      carryBanner='<div class="kt-resume-banner">'+
-        '<div><div class="kt-resume-eyebrow">YOU LIFTED MORE THAN THE PLAN</div>'+
-        '<div class="kt-resume-ttl">'+_esc(k.name)+' went '+_esc(fmtW(k.to))+' \u2014 '+(!k.light ? 'the plan said ' : _isDeloadWk(getWkData()) ? 'your next working week asks for ' : 'this week asks for ')+_esc(fmtW(k.from))+'. Carry it forward?</div></div>'+
-        '<div class="kt-resume-actions">'+
-          '<button class="kt-resume-discard" onclick="dismissCarry('+ss.id+')">Not now</button>'+
-          '<button class="kt-resume-cta" data-s="'+_esc(k.slot)+'" data-n="'+_esc(k.name)+'" data-w="'+k.to+'" data-c="'+k.c+'" onclick="_carryTap(this,'+ss.id+');render();">Carry it \u2192</button>'+
-        '</div></div>';
-      return true;
-    });
-  }catch(e){}
-  var progressionBanner='';
-  if(_progressionDue()){
-    var _pg=_progressionLifts();
-    progressionBanner='<div class="kt-resume-banner">'+
-      '<div><div class="kt-resume-eyebrow">PROGRESSION EARNED</div>'+
-      '<div class="kt-resume-ttl">'+_esc(_pg[0].name)+(_pg.length>1?' and '+(_pg.length-1)+' more':'')+' hit every set cleanly last week. +'+fmtW(5)+' is earned.</div></div>'+
-      '<div class="kt-resume-actions">'+
-        '<button class="kt-resume-discard" onclick="dismissProgression()">Skip</button>'+
-        '<button class="kt-resume-cta" onclick="startProgression()">Apply +'+fmtW(5)+' →</button>'+
-      '</div></div>';
-  }
-  // First week of a new month — last month as a shareable poster.
-  var wrapBanner='';
-  if(_wrapDue()){
-    var _wm=new Date(_wrapMonthKey()+'-01T00:00:00').toLocaleString([],{month:'long'});
-    var _ws=_monthStats(_wrapMonthKey());
-    wrapBanner='<div class="kt-resume-banner">'+
-      '<div><div class="kt-resume-eyebrow">'+_esc(_wm.toUpperCase())+' WRAPPED</div>'+
-      '<div class="kt-resume-ttl">'+_ws.total+' activities'+(_ws.prs?' · '+_ws.prs+' PR'+(_ws.prs>1?'s':''):'')+' — share the poster.</div></div>'+
-      '<div class="kt-resume-actions">'+
-        '<button class="kt-resume-discard" onclick="dismissWrap()">Skip</button>'+
-        '<button class="kt-resume-cta" onclick="shareMonthlyCard()">Share it →</button>'+
-      '</div></div>';
-  }
-  // C1·C — Sunday evening, the week wraps as a Today block (never a
-  // takeover): statement headline states facts, the PR count is the only
-  // gold, the week strip reuses the bar grammar. Share renders the export;
-  // Dismiss retires it for the week.
-  var weekWrapCard='';
-  if(_weekWrapDue()){
-    var _ww=_weekStats(_wwDueMon, _wwDueWeek);
-    _wwSnap=_ww;   // taps stamp/share THIS week even across midnight
-    var _wwNum=['Zero','One','Two','Three','Four','Five','Six','Seven'];
-    var _wwLine1=(_ww.planned>0 && _ww.count===_ww.planned && _ww.count<=7)
-      ? _wwNum[_ww.count]+' for '+_wwNum[_ww.count].toLowerCase()+'.'
-      : _ww.count+' session'+(_ww.count===1?'':'s')+' banked.';
-    var _wwLine2=_ww.heaviest?'Heaviest week yet.':'';
-    var _wwMax=Math.max.apply(null,_ww.dayVol.concat([1]));
-    var _wwBars=_ww.dayVol.map(function(v){
-      var h=v>0?Math.max(8,Math.round(v/_wwMax*100)):0;
-      return '<div style="flex:1;display:flex;align-items:flex-end;height:44px;">'+
-        (v>0?'<div style="width:100%;height:'+h+'%;border-radius:3px 3px 0 0;background:'+
-          (v===_wwMax?'var(--accent)':'color-mix(in srgb,var(--text) 14%,transparent)')+';"></div>':'')+
-      '</div>';
-    }).join('');
-    weekWrapCard='<div style="background:var(--card);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:24px;">'+
-      '<div style="display:flex;justify-content:space-between;align-items:center;">'+
-        '<span class="kt-mono" style="font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--accent-ink);">WEEK '+_ww.weekNo+' · WRAPPED</span>'+
-        '<span class="kt-mono" style="font-size:10px;font-weight:700;color:var(--muted);">FITNESS PROGRAMMER</span>'+
-      '</div>'+
-      '<div style="font-size:28px;font-weight:800;letter-spacing:-1.2px;line-height:1.05;margin-top:12px;">'+_wwLine1+(_wwLine2?'<br>'+_wwLine2:'')+'</div>'+
-      '<div class="kt-statband" style="margin:16px 0 0;">'+
-        '<div><div class="kt-statband-val" style="font-size:19px;">'+_ww.count+(_ww.planned>0?'<span class="u">/'+_ww.planned+'</span>':'')+'</div><div class="kt-statband-lbl">Sessions</div></div>'+
-        '<div><div class="kt-statband-val" style="font-size:19px;">'+(wDisp(_ww.volume)>=1000?(Math.round(wDisp(_ww.volume)/100)/10)+'<span class="u">k</span>':Math.round(wDisp(_ww.volume)))+'</div><div class="kt-statband-lbl">Volume '+_uW()+'</div></div>'+
-        '<div><div class="kt-statband-val" style="font-size:19px;'+(_ww.prs?'color:var(--earned-ink);':'')+'">'+_ww.prs+'</div><div class="kt-statband-lbl">New PR'+(_ww.prs===1?'':'s')+'</div></div>'+
-      '</div>'+
-      '<div style="display:flex;gap:6px;margin-top:14px;">'+_wwBars+'</div>'+
-      '<div class="kt-mono" style="display:flex;justify-content:space-between;font-size:8px;letter-spacing:.08em;color:var(--muted);opacity:.7;margin-top:6px;"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>'+
-      '<div style="display:flex;gap:10px;margin-top:16px;">'+
-        '<button onclick="_shareWeekCard()" style="flex:1;background:var(--accent);border:none;border-radius:14px;padding:13px;font-size:13px;font-weight:800;color:var(--on-accent);cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;">Share</button>'+
-        '<button onclick="dismissWeekWrap()" style="flex:1;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:13px;font-size:13px;font-weight:700;color:var(--lite);cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;">Dismiss</button>'+
-      '</div>'+
-    '</div>';
-  }
-  var debriefCard=_renderDebriefCard();
 
   // Live wrist mirror — the watch streams per-set state while its runner is
   // going; this is the most current thing happening, so it outranks resume.
@@ -8533,29 +8533,11 @@ function renderTodayEditorial(){
   // Slot system (screen 04): at most ONE banner above the hero; everything
   // else that qualifies collapses into a chip on the utility strip. Tapping a
   // chip promotes it into the banner slot for this render (todayBannerOverride).
-  // Priority: live-on-watch > resume > welcome-back > Watch quick-log >
-  // review > plateau > recovery > progression > wrapped > debrief.
-  var watchCard=_healthCardSlot(true);
-  var roundCard=null, roundIntro=null;
-  try{ roundCard=_nextRoundCard(); roundIntro=_roundIntroCard(); }catch(e){}
+  // Priority: live-on-watch > resume > then _todayNotices' own order.
   var cands=[];
   if(watchLiveBanner) cands.push({id:'watchlive', label:'ON WRIST', dot:'var(--accent-ink)', html:watchLiveBanner});
   if(resumeBanner) cands.push({id:'resume', label:'IN PROGRESS', dot:'var(--accent-ink)', html:resumeBanner});
-  if(lapseBanner) cands.push({id:'lapse', label:'WELCOME BACK', dot:'var(--accent-ink)', html:lapseBanner});
-  if(watchCard) cands.push({id:'watch', label:'APPLE HEALTH', dot:'var(--accent-ink)', html:watchCard});
-  if(roundIntro) cands.push(roundIntro);
-  if(roundCard && roundCard.rank==='early') cands.push(roundCard);   // the programme has ended: week 12 is repeating
-  // Sunday's wrap card is the more current thing; the review is Monday's follow-up.
-  if(weekWrapCard) cands.push({id:'weekwrap', label:'WRAPPED', dot:'var(--accent-ink)', html:weekWrapCard});
-  if(reviewBanner) cands.push({id:'review', label:'REVIEW', dot:'var(--accent-ink)', html:reviewBanner});
-  if(plateauBanner) cands.push({id:'plateau', label:'PLATEAU', dot:'var(--yellow)', html:plateauBanner});
-  if(recoveryBanner) cands.push({id:'recovery', label:'RECOVERY', dot:'var(--red)', html:recoveryBanner});
-  if(progressionBanner) cands.push({id:'progression', label:'+'+fmtW(5).toUpperCase(), dot:'var(--accent-ink)', html:progressionBanner});
-  if(carryBanner) cands.push({id:'carry', label:'CARRY FORWARD', dot:'var(--accent-ink)', html:carryBanner});   // after the programme's own progression
-  if(roundCard && roundCard.rank==='mid') cands.push(roundCard);
-  if(wrapBanner) cands.push({id:'wrap', label:'MONTH', dot:'var(--accent-ink)', html:wrapBanner});
-  if(debriefCard) cands.push({id:'debrief', label:'DEBRIEF', dot:'var(--accent-ink)', html:debriefCard});
-  if(roundCard && roundCard.rank==='late') cands.push(roundCard);
+  _todayNotices().forEach(function(n){ var c=_todayCard(n); if(c) cands.push(c); });
   var activeSlot=null;
   for(var ci=0;ci<cands.length;ci++){ if(cands[ci].id===todayBannerOverride){ activeSlot=cands[ci]; break; } }
   if(!activeSlot) activeSlot=cands[0]||null;
@@ -9204,21 +9186,25 @@ function _requestDebrief(sess){
     render();
   }).catch(function(){});
 }
-function _renderDebriefCard(){
+function _debriefFact(){
   var d=lsGet('kt_debrief');
-  if(!d || !d.text || d.date!==todayISO()) return '';
-  if(String(lsGet('kt_debrief_seen'))===String(d.id)) return '';
+  if(!d || !d.text || d.date!==todayISO()) return null;
+  if(String(lsGet('kt_debrief_seen'))===String(d.id)) return null;
   var s=getSessions().find(function(x){ return x && String(x.id)===String(d.id); }), txt=d.text;
-  if(!s || s.date!==todayISO()) return '';   // its workout was deleted or moved to another day (an Undo brings both back)
+  if(!s || s.date!==todayISO()) return null;   // its workout was deleted or moved to another day (an Undo brings both back)
   // It follows the workout: a load typed as 1550, set right to 145, left 'A record on Barbell Row' standing under a Today
   // that counted none. The page's own line is written again at each paint; the Coach's words go once a record or a first
   // time they were written about is not the workout's any more.
   if(d.own){ var was=_prevSameDay(s); txt=_completeInsight(s, was ? _volChange(s, was).pct : null, s.label||_dayLabel(s.type)||'Session', true); }
-  else if(Array.isArray(d.praise)){ var now=_praiseOf(s); if(d.praise.some(function(a, i){ return (a||[]).some(function(n){ return (now[i]||[]).indexOf(n)<0; }); })) return ''; }
+  else if(Array.isArray(d.praise)){ var now=_praiseOf(s); if(d.praise.some(function(a, i){ return (a||[]).some(function(n){ return (now[i]||[]).indexOf(n)<0; }); })) return null; }
+  return {own:!!d.own, log:d.id, text:txt};
+}
+function _renderDebriefCard(){
+  var d=_debriefFact(); if(!d) return '';
   return '<div class="kt-resume-banner" style="align-items:flex-start;">'+
     '<div style="flex:1;min-width:0;"><div class="kt-resume-eyebrow">'+(getApiKey() && !d.own?'COACH \u00b7 ':'')+'SESSION DEBRIEF</div>'+
-    '<div class="kt-resume-ttl" style="font-weight:600;">'+_esc(txt)+'</div></div>'+
-    '<button onclick="lsSet(\'kt_debrief_seen\','+d.id+');render()" aria-label="Dismiss" style="background:none;border:none;color:var(--muted);font-size:15px;cursor:pointer;padding:6px;flex-shrink:0;font-family:inherit;-webkit-tap-highlight-color:transparent;">✕</button>'+
+    '<div class="kt-resume-ttl" style="font-weight:600;">'+_esc(d.text)+'</div></div>'+
+    '<button onclick="lsSet(\'kt_debrief_seen\','+d.log+');render()" aria-label="Dismiss" style="background:none;border:none;color:var(--muted);font-size:15px;cursor:pointer;padding:6px;flex-shrink:0;font-family:inherit;-webkit-tap-highlight-color:transparent;">✕</button>'+
   '</div>';
 }
 
@@ -9234,10 +9220,9 @@ function _coachCardEyebrow(loadedAt){
   if(hrs < 24) return 'COACH · '+hrs+' HR AGO';
   return 'COACH · EARLIER';
 }
-function renderCoachCard(activity){
-  if(_coachCardOff()){
-    return '<div class="kt-coach-empty">All clear. The coach will check in tomorrow.</div>';
-  }
+// The coach's note on Today: off (put away until tomorrow), busy (being written), or its card.
+function _coachNote(activity){
+  if(_coachCardOff()) return {off:true};
   // Paint from a LOCAL card. Assigning the fallback to the global here (the
   // paint runs before render()'s lifecycle block) made coachCard non-null
   // before loadCoachCardForToday() could run, so the Haiku card never
@@ -9249,17 +9234,21 @@ function renderCoachCard(activity){
   // The page's own words are read again at each paint (a day skipped, a +5 taken); only the coach's are kept.
   if(card && card.own){ var _at = card.loadedAt; card = fallbackCoachCard(activity); card.loadedAt = _at; }
   if(!card){
-    if(coachCardLoading && !_dn){
-      return '<div class="kt-coach-card" style="opacity:.5;"><div class="kt-coach-head">'+
-        '<div class="kt-coach-eyebrow">COACH · THINKING…</div></div>'+
-        '<div class="kt-coach-msg">—</div></div>';
-    }
+    if(coachCardLoading && !_dn) return {busy:true};
     // Synchronous fallback — the keyless answer, and the placeholder until
     // the lifecycle block decides whether to fetch.
     card = fallbackCoachCard(activity);
     card.loadedAt = Date.now();
     card.forDay = _coachCardFor(activity);
   }
+  return {card:card};
+}
+function renderCoachCard(activity){
+  var note = _coachNote(activity), card = note.card;
+  if(note.off) return '<div class="kt-coach-empty">All clear. The coach will check in tomorrow.</div>';
+  if(note.busy) return '<div class="kt-coach-card" style="opacity:.5;"><div class="kt-coach-head">'+
+    '<div class="kt-coach-eyebrow">COACH · THINKING…</div></div>'+
+    '<div class="kt-coach-msg">—</div></div>';
   var actions = (card.actions || []).slice(0,2).map(function(a){
     var cls = (a.primary ? 'primary' : 'neutral') + (/^(got it|ok|okay|thanks|noted|dismiss|later)\b/i.test(String(a.label||'').trim()) ? ' dismiss' : '');
     return '<button class="kt-coach-btn '+cls+'" onclick="coachCardAction(this.textContent)">'+_esc(a.label)+'</button>';
@@ -14627,25 +14616,35 @@ function _paintNextRound(){
   _a11yPass();
 }
 // Today: the last week, the end, a set round, and week 1 of a new round.
-function _nextRoundCard(){
+// What there is to say of the next round: 'set' (it is), 'ended' or 'last' (the programme is over, or in its last week).
+function _roundNotice(){
   var cr=getCustomRoutine(); if(!cr) return null;
-  var p=_nextRoundSet(), total=cr.weeks.length, nxt=(parseInt(cr.cycle,10)||1)+1;
-  var cta=function(lbl){ return '<button class="kt-resume-cta" onclick="openNextRound()">'+lbl+'</button>'; };
-  if(p) return {id:'round', label:'ROUND '+nxt, rank:'late', dot:'var(--accent-ink)', html:'<div class="kt-resume-banner"><div><div class="kt-resume-eyebrow">YOUR NEXT '+_plural(total,'WEEK').toUpperCase()+' ARE SET</div>'+
-    '<div class="kt-resume-ttl">Round '+nxt+' starts '+_esc(_nrStarts(p))+', built from your best lifts of this round.</div></div>'+
-    '<div class="kt-resume-actions">'+cta('See it →')+'</div></div>'};
-  var ri=_roundInfo(); if(!ri) return null;
-  if(lsGet('kt_round_snooze')===getMondayISO()) return null;
-  var tt=ri.ended ? 'It ended '+_nrDay(ri.endISO)+'. Week '+total+' repeats until your next '+_plural(total,'week')+' start.'
-                  : 'It ends '+_nrDay(ri.endISO)+'. Your next '+_plural(total,'week')+' can pick up from here: same days and lifts, starting heavier.';
-  return {id:'round', label:ri.ended?'PROGRAMME DONE':'LAST WEEK', rank:ri.ended?'early':'mid', dot:'var(--accent-ink)', html:'<div class="kt-resume-banner"><div><div class="kt-resume-eyebrow">'+(ri.ended?'PROGRAMME DONE':'LAST WEEK OF THE PROGRAMME')+'</div>'+
-    '<div class="kt-resume-ttl">'+_esc(tt)+'</div></div>'+
-    '<div class="kt-resume-actions"><button class="kt-resume-discard" onclick="snoozeNextRound()">Not now</button>'+cta(ri.ended?'Start the next round →':'Set it up →')+'</div></div>'};
+  var p=_nextRoundSet(), o={total:cr.weeks.length, next:(parseInt(cr.cycle,10)||1)+1};
+  if(p) return Object.assign(o, {kind:'set', p:p});
+  var ri=_roundInfo(); if(!ri || lsGet('kt_round_snooze')===getMondayISO()) return null;
+  return Object.assign(o, {kind:ri.ended ? 'ended' : 'last', endISO:ri.endISO});
 }
-function _roundIntroCard(){
+function _nextRoundCard(){
+  var n=_roundNotice(); if(!n) return null;
+  var total=n.total, nxt=n.next, ended=n.kind==='ended';
+  var cta=function(lbl){ return '<button class="kt-resume-cta" onclick="openNextRound()">'+lbl+'</button>'; };
+  if(n.kind==='set') return {id:'round', label:'ROUND '+nxt, dot:'var(--accent-ink)', html:'<div class="kt-resume-banner"><div><div class="kt-resume-eyebrow">YOUR NEXT '+_plural(total,'WEEK').toUpperCase()+' ARE SET</div>'+
+    '<div class="kt-resume-ttl">Round '+nxt+' starts '+_esc(_nrStarts(n.p))+', built from your best lifts of this round.</div></div>'+
+    '<div class="kt-resume-actions">'+cta('See it →')+'</div></div>'};
+  var tt=ended ? 'It ended '+_nrDay(n.endISO)+'. Week '+total+' repeats until your next '+_plural(total,'week')+' start.'
+                  : 'It ends '+_nrDay(n.endISO)+'. Your next '+_plural(total,'week')+' can pick up from here: same days and lifts, starting heavier.';
+  return {id:'round', label:ended?'PROGRAMME DONE':'LAST WEEK', dot:'var(--accent-ink)', html:'<div class="kt-resume-banner"><div><div class="kt-resume-eyebrow">'+(ended?'PROGRAMME DONE':'LAST WEEK OF THE PROGRAMME')+'</div>'+
+    '<div class="kt-resume-ttl">'+_esc(tt)+'</div></div>'+
+    '<div class="kt-resume-actions"><button class="kt-resume-discard" onclick="snoozeNextRound()">Not now</button>'+cta(ended?'Start the next round →':'Set it up →')+'</div></div>'};
+}
+function _roundIntroFact(){
   var it=lsGet('kt_round_intro'); if(!it || typeof it!=='object') return null;
   if(currentWeek>1 || !(todayISO()<String(it.until||''))) return null;
-  var n=parseInt(it.cycle,10)||2, top=Array.isArray(it.top)?it.top:[];
+  return {n:parseInt(it.cycle,10)||2, top:Array.isArray(it.top)?it.top:[]};
+}
+function _roundIntroCard(){
+  var it=_roundIntroFact(); if(!it) return null;
+  var n=it.n, top=it.top;
   var tt=top.length ? 'Starting from what you proved last round: '+top.map(function(x){ return x.name+' '+fmtW(x.to); }).join(', ')+'.' : 'Same days and lifts, carried on from last round.';
   return {id:'roundintro', label:'ROUND '+n, dot:'var(--accent-ink)', html:'<div class="kt-resume-banner"><div><div class="kt-resume-eyebrow">ROUND '+n+' · WEEK 1</div>'+
     '<div class="kt-resume-ttl">'+_esc(tt)+'</div></div>'+
@@ -24539,14 +24538,16 @@ function _prgPageGoals(){
   if(set.length) blocks[blocks.length-1].foot='Empty a goal to take it away.';
   return {title:'Goals', blocks:blocks};
 }
+function _prgMileFig(k, v){ return k==='vol' ? Math.round(wDisp(v)/100)*100 : k==='km' ? _prgKm(v) : Math.round(v); }
+function _prgMileUnits(){ return {sess:'workouts', vol:_uW()+' lifted', km:_uD()+' run', streak:'day streak', beat:'lifts with a record'}; }
+function _prgMile(k, step){ return _prgNum(_prgMileFig(k, step), k==='km')+(k==='streak' ? '-' : ' ')+_prgMileUnits()[k]; }
 function _prgPageMilestones(){
   var f=_milestoneFacts(); if(!f) return null;
-  var fig=function(k, v){ return k==='vol' ? Math.round(wDisp(v)/100)*100 : k==='km' ? _prgKm(v) : Math.round(v); }, words={sess:'workouts', vol:_uW()+' lifted', km:_uD()+' run', streak:'day streak', beat:'lifts with a record'};
-  var txt=function(k, v){ return _prgNum(v, k==='km')+(k==='streak' ? '-' : ' ')+words[k]; }, n=f.next, blocks=[], now, to;
+  var fig=_prgMileFig, words=_prgMileUnits(), n=f.next, blocks=[], now, to;
   if(n){ to=fig(n.k, n.step); now=n.k==='vol' ? Math.floor(wDisp(n.now)) : fig(n.k, n.now);
     if(n.k==='km' && now>=to){ now=Math.floor(dDisp(n.now)*10)/10; if(now>=to) to=Math.ceil(dDisp(n.step)*10)/10; }   // a hair short is not there: no '0 to go'
     blocks.push({kind:'big', id:'next', num:_prgNum(now, 1), unit:now===1 ? words[n.k].replace(/^(workout|lift)s/,'$1') : words[n.k], words:_prgNum(to-now, 1)+' to go until '+_prgNum(to, 1), part:n.pct/100}); }
-  if(f.earned.length) blocks.push({kind:'rows', id:'earned', head:'Earned', rows:f.earned.map(function(e){ return {id:'m.'+e.k+'-'+e.step, title:txt(e.k, fig(e.k, e.step)), sub:_prgDate(e.when)||undefined, won:true}; })});
+  if(f.earned.length) blocks.push({kind:'rows', id:'earned', head:'Earned', rows:f.earned.map(function(e){ return {id:'m.'+e.k+'-'+e.step, title:_prgMile(e.k, e.step), sub:_prgDate(e.when)||undefined, won:true}; })});
   return {title:'Milestones', blocks:blocks};
 }
 function _prgPageActivities(){
@@ -25062,6 +25063,10 @@ function _lgDayPage(d, week){
   if(p.go) go=p.go;
   if(!own && !x) more.push(_setTry(move, null));
   if(d.today && !own && hasCustomRoutine() && !a.preStart) more.push({title:'Change the week', tap:{open:'schedule'}});
+  if(d.today && hasCustomRoutine() && !d.unread && (!d.empty || own || x)){
+    if(!live && !a.preStart) p.blocks.push(['coach', _lgCoach], ['notice', _lgNoticeBlock]);
+    p.blocks.push(['figures', _lgFigures]);
+  } else if(d.today && !hasCustomRoutine() && !live) p.blocks.push(['notice', _lgNoticeBlock]);
   p=Object.assign(_lgHead(d, p.title), {blocks:_prgBlocks(b.concat(p.blocks, [['more', function(){ return _lgButtons(more); }]]), 'log')});
   if(go) p.float=go;
   return p;
@@ -25096,6 +25101,78 @@ function _lgNoPlan(){
     ['ways', function(){ return _lgRows('ways', [key ? _prgRow('starter', 'Build a starter plan', undefined, {sub:'Five questions, made on this iPhone', tap:{open:'starter'}}) : _prgRow('key', 'Build it with the Coach', undefined, {sub:'With your own API key', tap:{tab:'coach'}}),
       _prgRow('how', 'How the app works', undefined, {tap:{open:'how'}}), _prgRow('restore', 'Restore a backup', undefined, {tap:{open:'backup'}})]); }]]};
 }
+// ── Today's own ── the coach's note, what there is to say today, and the figures, under whatever the day holds.
+function _lgCoach(){
+  var n=_coachNote(getTodayActivity()), o={kind:'coach', id:'coach', head:'Coach', ask:{title:'Ask the Coach', tap:{tab:'coach', chat:true}}};
+  if(n.busy) o.busy=true; else if(n.card){ o.text=String(n.card.message); o.hide={act:'coach.hide'}; }
+  return o;
+}
+var _lgMileOff='';   // the day whose milestone has been put away, until the page is gone
+// The native Log's notices: Today's, the workout still open on a day that has its own, and the milestone of the day. With no
+// programme Apple Health's alone; while a workout is under way none.
+function _lgNotices(){
+  if(_lgUnder()) return [];
+  var all=_todayNotices(), at, act=getTodayActivity(), open=hasCustomRoutine() && act.type!=='rest' ? _missedThisWeek() : null, ms=_lgMileOff===todayISO() ? [] : _milestonesToday();
+  if(!hasCustomRoutine()) return all.filter(function(n){ return n.id==='health'; }).map(_lgNotice);
+  if(open){ at=all.findIndex(function(n){ return n.id!=='lapse' && n.id!=='health'; }); all.splice(at<0 ? all.length : at, 0, Object.assign({}, open, {id:'missed'})); }
+  if(ms.length){
+    at=all.findIndex(function(n){ return n.id==='roundset'; });
+    all.splice(at<0 ? all.length : at, 0, Object.assign({}, ms.find(function(m){ return m.k==='sess'; })||ms[ms.length-1], {id:'milestone'}));
+  }
+  return all.map(_lgNotice);
+}
+function _lgNotice(n){
+  var o={id:n.id}, key=!!getApiKey(), say=function(title, text, first, quiet){
+    o.title=title; if(text) o.text=text;
+    if(first) o.first={title:first, tap:{act:'notice:'+n.id+'.first'}}; if(quiet) o.quiet={title:quiet, tap:{act:'notice:'+n.id+'.quiet'}};
+    return o;
+  }, weeks=function(t){ return t===1 ? 'your next week' : 'your next '+t+' weeks'; };
+  switch(n.id){
+  case 'lapse': return say('Welcome back after '+_prgMany(n.days, 'day'), 'The calendar moved to week '+n.to+' while you were away.', 'Back to week '+n.from, 'Stay on week '+n.to);
+  case 'health': return say.apply(null, _lgHealth(n.log).concat('Log it', 'Not now'));
+  case 'missed': return say(_dayLabel(n.type)+' from '+_PRG_WDAYS[(n.dow+1)%7]+' is still open', '', 'Do it today', 'Leave it out');
+  case 'intro': return say('Round '+n.n+', week 1', n.top.length ? 'Every lift starts from what you lifted last round: '+n.top.map(function(x){ return x.name+' '+fmtW(x.to); }).join(', ')+'.' : 'The same days and lifts, carried on from last round.', 'See your days', 'Got it');
+  case 'ended': return say('Your programme is done', 'It ended on '+_prgDate(n.endISO, true)+'. Week '+n.total+' repeats until '+weeks(n.total)+(n.total===1 ? ' starts.' : ' start.'), 'Start the next round', 'Not now');
+  case 'lastweek': return say('The last week of your programme', 'It ends on '+_prgDate(n.endISO, true)+'. '+_lgUpper(weeks(n.total))+' can start from where you are now.', 'Set it up', 'Not now');
+  case 'roundset': return say(_lgUpper(weeks(n.total))+(n.total===1 ? ' is set' : ' are set'), 'Round '+n.next+' starts '+(n.p.startsOn>todayISO() ? 'on '+_prgDate(n.p.startsOn, true) : _nrStarts(n.p))+', built from your best lifts of this round.', 'See it');
+  case 'weekwrap':
+    var w=n.week, vol=Math.round(wDisp(w.volume)), f=[[w.planned>=w.count && w.planned>0 ? w.count+' of '+w.planned : String(w.count), w.count===1 && !(w.planned>1) ? 'workout' : 'workouts']];
+    if(vol>0) f.push([_prgNum(vol)+' '+_uW(), 'lifted']); if(w.prs) f.push([String(w.prs), w.prs===1 ? 'record' : 'records']);
+    if(f.length>1) o.facts=f;
+    return say('Week '+w.weekNo+' in numbers', [f.length>1 ? '' : _prgMany(w.count, 'workout')+' done.', w.heaviest ? 'Your heaviest week yet.' : ''].filter(Boolean).join(' '), 'Share', 'Done');
+  case 'review': return say('Look back at week '+n.wk, key ? 'Your Coach goes through it and tunes what comes next.' : 'What you did, what you earned, what stands still.', 'See it', 'Not now');
+  case 'plateau':
+    var from=_loadFrom(n.name);
+    return say(n.name+' has stood still for '+_prgMany(n.days, 'day'), key ? 'Your Coach changes one thing and writes it into your plan.' : from ? 'Take 10 % off '+from+', and build up again from there.' : 'Its working weight comes down by 10 %. No week ahead in the programme changes.', 'Fix it', 'Not now');
+  case 'recovery': return say('A rough night, readiness '+n.score, 'Your Coach can make today lighter or move the workout.', 'Adjust today', 'Train as planned');
+  case 'progression': return say(n.lifts[0].name+(n.lifts.length>1 ? ' and '+(n.lifts.length-1)+' more are' : ' is')+' ready for '+fmtW(5)+' more', 'You did every set last week.', 'Add '+fmtW(5), 'Not now');
+  case 'carry': return say('You lifted more than the plan', n.name+' went '+fmtW(n.to)+', '+n.asks+' '+fmtW(n.from)+'.', 'Carry it on', 'Not now');
+  case 'month':
+    var s=n.stats, kinds=[[s.sessions,'workout'],[s.runs,'run'],[s.sports,'activity']].filter(function(k){ return k[0]>0; }), many=function(x){ return x==='activity' ? 'activities' : x+'s'; };
+    return say(_PRG_MONTHS[+n.mk.slice(5)-1]+' in one picture', s.total+' '+_prgAnd(kinds.map(function(k){ return many(k[1]); }))+(s.prs ? ', '+_prgMany(s.prs, 'record') : ''), 'Share it', 'Not now');
+  case 'debrief': return say('Your last workout', n.text, '', 'Done');
+  case 'milestone':
+    var all=n.k==='sess' ? getSessions() : [], one=all.length ? _prgIso(all[all.length-1].date) : '';
+    return say(_prgMile(n.k, n.step)+(n.k==='sess' ? ' logged' : ''), one ? 'Since '+_PRG_MONTHS[+one.slice(5,7)-1]+' '+one.slice(0,4)+'.' : '', '', 'Done');
+  }
+}
+// What Apple Health has: "a run from Saturday", and its figures.
+function _lgHealth(r){
+  var sid=_hkSportId(r), day=_hkLocalISO(r), t=todayISO(), km=r.distanceKm, sec=r.durationSec, ago=Math.round((new Date(t+'T12:00:00')-new Date(day+'T12:00:00'))/86400000);
+  var when=ago<=0 ? 'today' : ago===1 ? 'yesterday' : ago<7 ? _PRG_WDAYS[new Date(day+'T00:00:00').getDay()] : _prgDate(day), time=_normRunTime(_secsToMMSS(sec||0))||'';
+  return ['Apple Health has '+(sid==='Cycling' ? 'a ride' : sid ? sid : 'a run')+' from '+when, [km>0 ? fmtD(km) : '', time, km>0 && sec>0 && sid==='Cycling' ? _prgNum(dDisp(km)/(sec/3600), 1)+' '+(_uD()==='mi' ? 'mph' : 'km/h') : km>0 && sec>0 && !sid ? _prgPace(sec/km) : '', r.avgHr ? 'heart rate '+Math.round(r.avgHr) : ''].filter(Boolean).join(', ')];
+}
+function _lgNoticeBlock(only){
+  var all=_lgNotices(); if(only) all=all.filter(function(n){ return only.indexOf(n.id)>=0; }); if(!all.length) return null;
+  var o={kind:'notice', id:'notice', notices:[all[0]]}; if(all.length>1) o.more={title:(all.length-1)+' more for you', tap:{page:'notices'}};
+  return o;
+}
+function _lgFigures(){
+  var f=_prgTiles().tiles, s=_streakFact(), r=_readinessNow(), t=[{id:'week', big:f[0].big, words:f[0].words, tap:{tab:'progress'}}];
+  if(f[1]) t.push({id:'streak', big:f[1].big, words:f[1].words, note:_streakAtRisk(s.n) ? 'Today keeps it going' : undefined});
+  if(r) t.push({id:'ready', big:String(r.score), words:'readiness, '+r.zone, tap:{page:'readiness'}});
+  return {kind:'tiles', id:'figures', bare:true, tiles:t};
+}
 function _lgWorkout(){
   var today=todayISO(), week=_lgWeek(), days=week.slice();
   if(!days.some(function(d){ return d.today; })) days.unshift(_lgDay(today));
@@ -25115,7 +25192,9 @@ function _lgPlaces(){
 // All a page of the Log reads that is written past lsSet and lsDel, the minute of a workout under way with it.
 function _lgSum(){
   var w=_watchNow(), r=_runnerInProgress() ? JSON.stringify([runnerSession.dayName, runnerSession.exercises, runnerCompleted, runnerExIdx])+_lgAgo(runnerSession.startedAt) : '';
-  return [_prgSum(), logSubTab, r, w ? w.dayName+JSON.stringify(w.done) : '', !!getApiKey()].join('|');
+  return [_prgSum(), logSubTab, r, w ? w.dayName+JSON.stringify(w.done) : '', !!getApiKey(),
+    coachCard ? coachCard.message+(coachCard.own||'')+(coachCard.done||'') : '', coachCardLoading, coachCardDismissed, _lgMileOff, lapsePending ? JSON.stringify(lapsePending) : '', _hkPendingRun ? _hkPendingRun.uuid : '', _setTry(_weekWrapDue, '')]
+    .concat(['kt_coach_card_off','kt_readiness','kt_readiness_adj_seen','kt_debrief','kt_carry_seen','kt_round_snooze'].map(_setGet)).join('|');
 }
 function _lgModel(rev){
   var room=THEMES[currentTheme] ? currentTheme : 'heavyweight', pic=_prgPicNow();

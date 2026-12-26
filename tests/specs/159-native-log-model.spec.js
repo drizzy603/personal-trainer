@@ -17,11 +17,12 @@ function serial(name, fn) {
 const J = (x) => JSON.stringify(x);
 const STATES = states();
 async function using(name, fn, o) {
-  const st = STATES[name];
+  const st = STATES[name.split(' ')[0]];
   const app = await boot(Object.assign({ native: true, shell: 'tabs66', clock: { time: new Date(st.now) } }, o || {}, { seed: Object.assign({}, st.seed, (o || {}).seed) }));
   try {
     await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 });
     if (st.watch) await app.page.evaluate((w) => _onWatchLive(JSON.stringify(w)), st.watch);
+    await app.page.evaluate((s) => { if (s.away) lapsePending = s.away; if (s.health) _hkPendingRun = s.health; }, st);
     await fn(app, app.page);
     assert(!app.errors.length, name + ': no page error: ' + app.errors.join(' | '));
   } finally { await app.close(); }
@@ -43,6 +44,9 @@ const line = {
   ask: (b) => [parts([b.text, b.note])].concat(b.quiet ? ['quiet: ' + button(b.quiet)] : [], b.first ? ['first: ' + button(b.first)] : []),
   note: (b) => [b.text],
   buttons: (b) => b.buttons.map(button),
+  coach: (b) => [parts([b.text, b.busy && 'busy'])].concat(b.hide ? ['hide' + goes(b.hide)] : [], button(b.ask)),
+  notice: (b) => [].concat(...b.notices.map((n) => [parts([n.id, n.title, n.text]), n.facts && '  ' + n.facts.map((f) => f.join(' ')).join(' | '), '  ' + ['first', 'quiet'].filter((k) => n[k]).map((k) => { assert(goes(n[k].tap) === ' > act:notice:' + n.id + '.' + k, J(n)); return n[k].title; }).join(' / ')].filter(Boolean)), b.more ? [button(b.more)] : []),
+  tiles: (b) => [b.tiles.map((t) => t.big + ' ' + t.words + (t.note ? ' (' + t.note + ')' : '') + goes(t.tap)).join(' | ') + (b.bare ? '' : ' a card')],
 };
 const lines = (p) => [parts([p.title, p.line && p.line.text, p.line && p.line.short, p.line && p.line.more && p.line.more.text + goes(p.line.more.tap), p.back])]
   .concat(...p.blocks.map((b) => ['[' + b.id + ']'].concat(line[b.kind](b))), p.float ? ['float: ' + button(p.float)] : []);
@@ -74,10 +78,16 @@ const OPEN = [['2026-12-14', 'Push', 'Monday'], ['2026-12-15', 'Run', 'Tuesday']
 const strips = (days) => days.map((d, i) => parts(['2026-12-' + (14 + i), 'Mon Tue Wed Thu Fri Sat Sun'.split(' ')[i] + ' ' + (14 + i), d[0], d[1], 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split(' ')[i] + ', December ' + (14 + i) + ', ' + d[2]]));
 const QUIET = 'float: Log an activity (quiet) > form:activity';
 const FIRST = 'After your first workout this page shows what you did.';
+const coach = (text) => ['[coach]', text, 'hide > act:coach.hide', 'Ask the Coach > tab:coach chat:true'];
+const notice = (n, more, ...rest) => ['[notice]', n].concat(rest, more ? [more + ' more for you > page:notices'] : []);
+const figures = (days, ...rest) => ['[figures]', [days + ' this week > tab:progress'].concat(rest).join(' | ')];
+const REST = 'Eat well and get some sleep \u2014 recovery is part of the work.';
+const WRAP = notice('weekwrap | Week 8 in numbers', 1, '  3 of 3 workouts | 22,625 lb lifted', '  Share / Done');   // 7,410, 5,120, 3,780 and 6,315
+const REVIEW = notice('review | Look back at week 8 | What you did, what you earned, what stands still.', 0, '  See it / Not now');
 const PAGES = {
   monday: {
     strip: strips([['Push', 'today', 'Push, today'], ['Run', '', 'Run'], ['Pull', '', 'Pull'], ['Rest', 'rest', 'rest day'], ['Legs', '', 'Legs'], ['Bike', '', 'Cycling'], ['Rest', 'rest', 'rest day']]),
-    '2026-12-14': [head('Push day', 'Monday, December 14')].concat(PUSH, '[sets]', '16 sets, about 45 minutes', ELSE, more('Push', '2026-12-14', CHANGE), 'float: Start Push > act:start value:Push'),
+    '2026-12-14': [head('Push day', 'Monday, December 14')].concat(PUSH, '[sets]', '16 sets, about 45 minutes', ELSE, coach('Bench Press is up to 195 lb today. If warm-ups feel heavy, drop the working set to 185 \u00d7 5. Don\'t grind it.'), WRAP, figures('0 of 5 days'), more('Push', '2026-12-14', CHANGE), 'float: Start Push > act:start value:Push'),
     '2026-12-15': [head('Run day', 'Tuesday, December 15', true)].concat(RUN, more('Run', '2026-12-15'), 'float: Log this run today > form:run'),
     '2026-12-16': [head('Pull day', 'Wednesday, December 16', true)].concat(PULL, more('Pull', '2026-12-16'), 'float: Start Pull today > act:start value:Pull'),
     '2026-12-17': [head('Rest day', 'Thursday, December 17', true), '[open]', 'Nothing planned.'].concat(here('2026-12-17', OPEN)),
@@ -101,23 +111,26 @@ const PAGES = {
     '2026-12-17': [head('Pickleball', 'Thursday, December 17', true), '[sport]', '60 | minutes | tick | Won 3 sets to 1', '[log]', 'log | Share or edit > page:day:2026-12-17', '[more]', 'Log Pickleball again > form:activity:Pickleball'],
     '2026-12-18': [head('Legs day', 'Friday, December 18'), '[done]', 'tick: Nothing left to do today.', '[facts]', '3 sets | 5,500 lb lifted', '[list]',
       'Back Squat | - | 250 lb | 3 sets: 8, 8, 6 | done: Down 20 lb on last time', '  250 lb \u00d7 8 / 250 lb \u00d7 8 / 250 lb \u00d7 6', '  All of Back Squat' + lift('Back Squat'),
-      '[also]', 'Also today: 3 km run [See it > page:day:2026-12-18]', '[log]', 'log | Share or edit > page:day:2026-12-18', 'else | Another workout > page:else', '[more]', CHANGE],
+      '[also]', 'Also today: 3 km run [See it > page:day:2026-12-18]', '[log]', 'log | Share or edit > page:day:2026-12-18', 'else | Another workout > page:else'].concat(coach('Legs is done for today. ' + REST), notice('missed | Pull from Wednesday is still open', 1, '  Do it today / Leave it out'),
+      figures('4 of 5 days', '1 training day without a miss'), '[more]', CHANGE),
     '2026-12-20': [head('Rest day', 'Sunday, December 20', true), '[open]', 'Nothing planned.'].concat(here('2026-12-20', [OPEN[2], OPEN[4]])),
   },
   rest: {
     strip: strips([['Push', 'done', 'Push, done'], ['Run', 'done', 'Run, done'], ['Pull', '', 'Pull'], ['Run', 'done today', 'Run, done, today'], ['Legs', '', 'Legs'], ['Bike', '', 'Cycling'], ['Rest', 'rest', 'rest day']]),
     '2026-12-17': [head('Rest day', 'Thursday, December 17'), '[open]', 'Pull from Wednesday is still open.', 'quiet: Leave it out > act:skip:2026-12-16:Pull', 'first: Do it today > act:start value:Pull', '[also]', 'Also today: 3 km run [See it > page:day:2026-12-17]',
-      '[next]', 'Tomorrow (large)', 'tomorrow | Legs day | - | - | Friday > day:2026-12-18', '[any]', 'Any other workout (large)', anyRow('Push', ANY.Push, true), anyRow('Legs', ANY.Legs), '[more]', CHANGE, QUIET],
+      '[next]', 'Tomorrow (large)', 'tomorrow | Legs day | - | - | Friday > day:2026-12-18', '[any]', 'Any other workout (large)', anyRow('Push', ANY.Push, true), anyRow('Legs', ANY.Legs)].concat(
+      coach('Your run is done for today. ' + REST), REVIEW, figures('3 of 5 days'), '[more]', CHANGE, QUIET),
   },
   'rest-clear': {
     strip: strips([['Push', 'done', 'Push, done'], ['Run', 'done', 'Run, done'], ['Pull', 'out', 'Pull, left out'], ['Rest', 'rest today', 'rest day, today'], ['Legs', '', 'Legs'], ['Bike', '', 'Cycling'], ['Rest', 'rest', 'rest day']]),
     '2026-12-16': [head('Pull day', 'Wednesday, December 16', true), '[out]', 'Left out this week.'].concat(PULL, 'float: Start Pull today > act:start value:Pull'),
     '2026-12-17': [head('Rest day', 'Thursday, December 17'), '[open]', 'Nothing planned.', '[next]', 'Tomorrow (large)', 'tomorrow | Legs day | - | - | Friday > day:2026-12-18',
-      '[any]', 'Any other workout (large)', anyRow('Push', ANY.Push, true), anyRow('Pull', ANY.Pull), anyRow('Legs', ANY.Legs), '[more]', CHANGE, QUIET],
+      '[any]', 'Any other workout (large)', anyRow('Push', ANY.Push, true), anyRow('Pull', ANY.Pull), anyRow('Legs', ANY.Legs)].concat(
+      coach('No lifts, no runs. Walk, stretch, eat well \u2014 recovery is part of the work.'), REVIEW, figures('2 of 5 days'), '[more]', CHANGE, QUIET),
   },
   'under-way': {
     '2026-12-14': [head('Push day', 'Monday, December 14'), '[since]', 'Started 18 minutes ago [Discard > act:discard]', '[list]', 'Bench Press | Main lift | 195 lb | 4 sets of 4 | done: All 4 sets done' + lift('Bench Press'),
-      'Overhead Press | - | 115 lb | 3 sets of 6 | next: 2 of 3 sets done' + lift('Overhead Press')].concat(PUSH.slice(3), 'float: Resume, 6 of 16 sets > act:resume'),
+      'Overhead Press | - | 115 lb | 3 sets of 6 | next: 2 of 3 sets done' + lift('Overhead Press')].concat(PUSH.slice(3), figures('0 of 5 days'), 'float: Resume, 6 of 16 sets > act:resume'),
     '2026-12-15': [head('Run day', 'Tuesday, December 15', true)].concat(RUN, more('Run', '2026-12-15'), 'float: Log this run today > form:run'),
     '2026-12-16': [head('Pull day', 'Wednesday, December 16', true)].concat(PULL, ['[more]', 'Start Pull instead > act:start value:Pull', 'Move Pull to another day > page:move:2026-12-16'], 'float: Resume Push, 6 of 16 sets > act:resume'),
     '2026-12-17': [head('Rest day', 'Thursday, December 17', true), '[open]', 'Nothing planned.'].concat(here('2026-12-17', OPEN.slice(1))),
@@ -125,11 +138,11 @@ const PAGES = {
   'under-way-rest': {
     '2026-12-16': [head('Pull day', 'Wednesday, December 16', true)].concat(PULL, more('Pull', '2026-12-16'), 'float: Resume Pull, 4 of 11 sets > act:resume'),
     '2026-12-17': [head('Pull day', 'Thursday, December 17'), '[since]', 'Started 1 hour and 5 minutes ago [Discard > act:discard]', '[list]', 'Barbell Row | Main lift | 165 lb | 4 sets of 8 to 10 | done: All 4 sets done' + lift('Barbell Row'),
-      'Pull Up | - | Body weight | 3 sets of 8 | next: 7 reps last time | +one more rep' + lift('Pull Up')].concat(PULL.slice(3, 5), 'float: Resume, 4 of 11 sets > act:resume'),
+      'Pull Up | - | Body weight | 3 sets of 8 | next: 7 reps last time | +one more rep' + lift('Pull Up')].concat(PULL.slice(3, 5), figures('0 of 5 days'), 'float: Resume, 4 of 11 sets > act:resume'),
   },
   watch: {
     '2026-12-14': [head('Push day', 'Monday, December 14'), '[since]', 'On your watch: 6 sets so far', '[list]', 'Bench Press | Main lift | 195 lb | 4 sets of 4 | done: All 4 sets done' + lift('Bench Press'),
-      'Overhead Press | - | 115 lb | 3 sets of 6 | next: 2 of 3 sets done' + lift('Overhead Press')].concat(PUSH.slice(3), 'float: Open it here > act:start value:Push'),
+      'Overhead Press | - | 115 lb | 3 sets of 6 | next: 2 of 3 sets done' + lift('Overhead Press')].concat(PUSH.slice(3), figures('0 of 5 days'), 'float: Open it here > act:start value:Push'),
   },
   none: {
     strip: null,
@@ -144,19 +157,19 @@ const PAGES = {
   before: {
     strip: strips([['Push', '', 'Push'], ['Run', '', 'Run'], ['Pull', '', 'Pull'], ['Rest', 'rest', 'rest day'], ['Legs', '', 'Legs'], ['Bike', '', 'Cycling'], ['Rest', 'rest', 'rest day']]),
     '2026-12-12': ['Week 1 starts Monday | Saturday, December 12 | Sat, Dec 12', '[start]', 'Your 12-week plan is saved, 3 lift days a week. | Nothing is due before Monday.', 'first: Start week 1 today > act:startnow',
-      '[plan]', 'programme | The whole programme > open:programme', '[any]', 'Train today anyway (large)', anyRow('Push', ANY.Push), anyRow('Pull', ANY.Pull), anyRow('Legs', ANY.Legs), QUIET],
+      '[plan]', 'programme | The whole programme > open:programme', '[any]', 'Train today anyway (large)', anyRow('Push', ANY.Push), anyRow('Pull', ANY.Pull), anyRow('Legs', ANY.Legs), ...figures('0 days'), QUIET],
     '2026-12-15': [head('Run day', 'Tuesday, December 15', true, 'Week 1 starts Monday')].concat(RUN, more('Run', '2026-12-15'), 'float: Log this run today > form:run'),
     '2026-12-20': [head('Rest day', 'Sunday, December 20', true, 'Week 1 starts Monday'), '[open]', 'Nothing planned.'].concat(here('2026-12-20', OPEN)),
   },
   'before-sunday': {
     '2026-12-13': ['Week 1 starts tomorrow | Sunday, December 13 | Sun, Dec 13', '[start]', 'Your 12-week plan is saved, 3 lift days a week. | Nothing is due before tomorrow.',
-      '[plan]', 'programme | The whole programme > open:programme', '[any]', 'Train today anyway (large)', anyRow('Push', ANY.Push), anyRow('Pull', ANY.Pull), anyRow('Legs', ANY.Legs), QUIET],
+      '[plan]', 'programme | The whole programme > open:programme', '[any]', 'Train today anyway (large)', anyRow('Push', ANY.Push), anyRow('Pull', ANY.Pull), anyRow('Legs', ANY.Legs), ...figures('0 days'), QUIET],
   },
   odd: {
     strip: strips([['C+B', 'today', 'Chest + Back, today'], ['Run', '', 'Run'], ['Arms', '', 'Arms'], ['zerche', '', 'zercher yoga'], ['Legs B', '', 'Legs B'], ['Heavy', '', 'Heavy <Singles>'], ['Run', '', 'Run']]),
     // 220.5, 187.4, 25, 60 and 70 lb
     '2026-12-14': [head('Chest + Back', 'Monday, December 14'), '[list]', 'Bench Press | - | 100 kg | 3 sets: 1, 5, 5 at 100 to 85 kg | First time', 'Pull Up | - | +11.5 kg | 3 sets to the limit | First time', '[sets]', '6 sets, about 15 minutes', '[first]', FIRST]
-      .concat(ELSE, more('Chest + Back', '2026-12-14', CHANGE), 'float: Start Chest + Back > act:start value:Push'),
+      .concat(ELSE, coach('Bench Press is the main lift. Target 100 kg at RPE 7 \u2014 stop one rep shy if speed drops.'), figures('0 of 5 days'), more('Chest + Back', '2026-12-14', CHANGE), 'float: Start Chest + Back > act:start value:Push'),
     '2026-12-15': [head('Run day', 'Tuesday, December 15', true), '[run]', 'Tempo run, as far as you like.'].concat(more('Run', '2026-12-15'), 'float: Log this run today > form:run'),
     '2026-12-16': [head('Arms day', 'Wednesday, December 16', true), '[empty]', 'No exercises in Arms yet. | Build it from the library, at loads you have used.', 'float: Build Arms day > open:build:Arms'],
     '2026-12-17': [head('\u201czercher yoga\u201d', 'Thursday, December 17', true), '[unread]', 'This version cannot read what this day is set to. | It is kept exactly as it is written.', 'first: Choose the day > open:schedule:thu'],
@@ -188,4 +201,70 @@ serial('a lighter week names a share only where every lift is lightened by it', 
     assert(p.light && p.light[0] === 'A lighter week: about 60 % of your loads.' && p.list[0].startsWith('Bench Press | Main lift | 117.5 lb | 4 sets of 4 | 185 lb \u00d7 5 last time | 67.5 lb lighter'), J([p.light, p.list[0]]));
   });
   await using('light-uneven', async (app, page) => { const p = pageOf(await model(page), '2026-12-14'); assert(p.light && p.light[0] === 'A lighter week, on purpose.', J(p.light)); });
+});
+// ── What there is to say today ── every notice in its order, each with its words, its figures and its buttons
+const says = (page) => page.evaluate(() => JSON.parse(_nativeJSON({ kind: 'notice', notices: _lgNotices() }))).then(line.notice);
+const SAYS = {
+  notices: ['weekwrap | Week 8 in numbers | Your heaviest week yet.', '  3 of 3 workouts | 17,445 lb lifted', '  Share / Done',   // 2,700, 6,600, 4,770 and 3,375
+    'review | Look back at week 8 | Your Coach goes through it and tunes what comes next.', '  See it / Not now',
+    'plateau | Bench Press has stood still for 35 days | Your Coach changes one thing and writes it into your plan.', '  Fix it / Not now',
+    'recovery | A rough night, readiness 42 | Your Coach can make today lighter or move the workout.', '  Adjust today / Train as planned',
+    'progression | Back Squat and 1 more are ready for 5 lb more | You did every set last week.', '  Add 5 lb / Not now',
+    'carry | You lifted more than the plan | Romanian Deadlift went 225 lb, the plan said 205 lb.', '  Carry it on / Not now',
+    'month | November in one picture | 10 workouts and runs', '  Share it / Not now'],
+  'notices-done': ['carry | You lifted more than the plan | Romanian Deadlift went 225 lb, the plan said 205 lb.', '  Carry it on / Not now', 'debrief | Your last workout | Bench held at 180 for three fives.', '  Done',
+    'milestone | 10 workouts logged | Since November 2026.', '  Done'],
+  back: ['lapse | Welcome back after 21 days | The calendar moved to week 9 while you were away.', '  Back to week 6 / Stay on week 9',
+    'health | Apple Health has a run from Saturday | 8 km, 44:10, 5:31 per km, heart rate 151', '  Log it / Not now'],
+  'round-last': ['lastweek | The last week of your programme | It ends on Sunday, December 20. Your next 12 weeks can start from where you are now.', '  Set it up / Not now'],
+  'round-over': ['ended | Your programme is done | It ended on Sunday, December 13. Week 12 repeats until your next 12 weeks start.', '  Start the next round / Not now'],
+  'round-set': ['roundset | Your next 12 weeks are set | Round 2 starts on Monday, December 21, built from your best lifts of this round.', '  See it'],
+  'round-new': ['intro | Round 2, week 1 | Every lift starts from what you lifted last round: Bench Press 175 lb, Back Squat 245 lb.', '  See your days / Got it'],
+  none: [], 'under-way': [], watch: [],
+};
+Object.keys(SAYS).forEach((name) => serial('what there is to say, ' + name, async () => {
+  await using(name, async (app, page) => {
+    const bad = differ('notice', await says(page), SAYS[name]); assert(!bad.length, bad.join('\n    '));
+    // the page shows the first and says how many more
+    const m = await model(page), p = m.places[0].pages.filter((x) => x.id === m.today)[0], b = p.blocks.filter((x) => x.kind === 'notice')[0], n = SAYS[name].filter((x) => !x.startsWith('  ')).length;
+    assert(!n === !b && (!b || (b.notices.length === 1 && (b.more ? b.more.title : '') === (n > 1 ? (n - 1) + ' more for you' : ''))), 'the page: ' + J(b));
+  });
+}));
+serial('a notice\u2019s words for one of a thing, for none, in kilograms and miles', async () => {
+  const week = (count, planned, volume, prs) => ({ id: 'weekwrap', week: { weekNo: 3, count, planned, volume, prs } }), month = (sessions, runs, sports, prs) => ({ id: 'month', mk: '2026-11', stats: { total: sessions + runs + sports, sessions, runs, sports, prs } });
+  const health = (o) => ({ id: 'health', log: Object.assign({ uuid: 'h', type: 'run', startDate: '2026-12-14T06:00:00', distanceKm: 5, durationSec: 1500 }, o) });
+  const TYPED = [   // the fact, its words in pounds, in kilograms and miles where they differ
+    [{ id: 'lapse', days: 1, from: 1, to: 2 }, 'Welcome back after 1 day | The calendar moved to week 2 while you were away. / Back to week 1 / Stay on week 2'],
+    [{ id: 'intro', n: 2, top: [] }, 'Round 2, week 1 | The same days and lifts, carried on from last round. / See your days / Got it'],
+    [{ id: 'ended', total: 1, endISO: '2026-12-13' }, 'Your programme is done | It ended on Sunday, December 13. Week 1 repeats until your next week starts. / Start the next round / Not now'],
+    [{ id: 'roundset', total: 1, next: 3, p: { startsOn: '2026-12-21' } }, 'Your next week is set | Round 3 starts on Monday, December 21, built from your best lifts of this round. / See it'],
+    [week(1, 3, 0, 0), 'Week 3 in numbers | 1 workout done. / Share / Done'], [week(1, 1, 1000, 0), 'Week 3 in numbers: 1 of 1 workout, 1,000 lb lifted / Share / Done', 'Week 3 in numbers: 1 of 1 workout, 454 kg lifted / Share / Done'],
+    [week(1, 0, 1000, 1), 'Week 3 in numbers: 1 workout, 1,000 lb lifted, 1 record / Share / Done', 'Week 3 in numbers: 1 workout, 454 kg lifted, 1 record / Share / Done'], [week(4, 3, 0, 2), 'Week 3 in numbers: 4 workouts, 2 records / Share / Done'],
+    [{ id: 'plateau', name: 'Bench Press', days: 21 }, 'Bench Press has stood still for 21 days | Take 10 % off from this week on, and build up again from there. / Fix it / Not now'],
+    [{ id: 'progression', lifts: [{ name: 'Bench Press' }] }, 'Bench Press is ready for 5 lb more | You did every set last week. / Add 5 lb / Not now', 'Bench Press is ready for 2.5 kg more | You did every set last week. / Add 2.5 kg / Not now'],
+    [{ id: 'carry', name: 'Bench Press', to: 100, from: 90, asks: 'the plan said' }, 'You lifted more than the plan | Bench Press went 100 lb, the plan said 90 lb. / Carry it on / Not now', 'You lifted more than the plan | Bench Press went 45.5 kg, the plan said 41 kg. / Carry it on / Not now'],
+    [month(4, 0, 0, 1), 'November in one picture | 4 workouts, 1 record / Share it / Not now'], [month(2, 1, 1, 0), 'November in one picture | 4 workouts, runs and activities / Share it / Not now'],
+    [{ id: 'milestone', k: 'vol', step: 100000 }, '100,000 lb lifted / Done', '45,400 kg lifted / Done'], [{ id: 'milestone', k: 'km', step: 50 }, '50 km run / Done', '31.1 mi run / Done'],
+    [{ id: 'milestone', k: 'streak', step: 7 }, '7-day streak / Done'], [{ id: 'milestone', k: 'beat', step: 5 }, '5 lifts with a record / Done'],
+    [health(), 'Apple Health has a run from today | 5 km, 25:00, 5:00 per km / Log it / Not now', 'Apple Health has a run from today | 3.11 mi, 25:00, 8:03 per mi / Log it / Not now'],
+    [health({ type: 'ride', startDate: '2026-12-13T09:00:00', distanceKm: 30, durationSec: 3600 }), 'Apple Health has a ride from yesterday | 30 km, 1:00:00, 30 km/h / Log it / Not now', 'Apple Health has a ride from yesterday | 18.64 mi, 1:00:00, 18.6 mph / Log it / Not now'],
+    [health({ type: 'Tennis', startDate: '2026-12-05T09:00:00', distanceKm: 0, avgHr: 131.4 }), 'Apple Health has Tennis from December 5 | 25:00, heart rate 131 / Log it / Not now'],
+  ];
+  for (const kg of [false, true]) await using('monday', async (app, page) => {
+    const got = await page.evaluate((all) => all.map((n) => { const o = _lgNotice(n); return o.title + (o.text ? ' | ' + o.text : '') + (o.facts ? ': ' + o.facts.map((f) => f.join(' ')).join(', ') : '') + [o.first, o.quiet].filter(Boolean).map((b) => ' / ' + b.title).join(''); }), TYPED.map((t) => t[0]));
+    const bad = differ(kg ? 'kg and mi' : 'lb and km', got, TYPED.map((t) => (kg && t[2]) || t[1])); assert(!bad.length, bad.join(''));
+  }, { seed: kg ? { kt_unit_w: 'kg', kt_unit_d: 'mi' } : {} });
+});
+serial('the coach\u2019s note as it is asked for and once it is put away; a streak that today keeps going', async () => {
+  await using('monday', async (app, page) => {
+    const block = (id) => model(page).then((m) => m.places[0].pages[0].blocks.filter((b) => b.id === id)[0]);
+    await page.evaluate(() => { coachCard = null; coachCardLoading = true; });
+    let b = await block('coach'); assert(b.busy === true && !b.text && !b.hide && b.ask.title === 'Ask the Coach', 'while it is asked for: ' + J(b));
+    await page.evaluate(() => { coachCardLoading = false; _setTry(() => localStorage.setItem('kt_coach_card_off', todayISO())); });
+    b = await block('coach'); assert(!b.busy && !b.text && !b.hide && b.ask.tap.tab === 'coach', 'put away: ' + J(b));
+  });
+  await using('streak', async (app, page) => {
+    const m = await model(page), b = m.places[0].pages.filter((p) => p.id === m.today)[0].blocks.filter((x) => x.id === 'figures')[0];
+    assert(J(line.tiles(b)) === J(['2 of 5 days this week > tab:progress | 2 training days without a miss (Today keeps it going)']), J(line.tiles(b)));
+  });
 });

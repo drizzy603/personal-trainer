@@ -3,6 +3,7 @@
 //   now    the minute the phone's clock stands at (local time)
 //   seed   localStorage at boot, over tests/seed-dump.json
 //   watch  what the wrist has sent by then
+//   away   the weeks an absence skipped, still to be answered; health what Apple Health has and the log has not
 // Only data: what each state's pages must read is typed out in the spec.
 const { lift, run, play, weigh, programme, base, newest, at, NONE } = require('./progress-states');
 const J = JSON.stringify;
@@ -45,6 +46,12 @@ const TUESDAY = run('2026-12-15', 5, '27:20', { hr: 148, feel: 3 });
 const BODY = [weigh('2026-12-13', 180)];
 const seed = (o, logs, more) => Object.assign(base(plan(o)), { kt_bw: J(BODY), kt_sessions: J(newest(logs || BEFORE)), kt_run_goal: '5:30' }, more || {});
 
+// Five weeks in which the bench never got past its first Monday, and a last one with a row and a squat done clean and easy.
+const main = (name, w, reps, rpe) => ({ name, isMain: true, sets: reps.length, reps, weight: w, weightLog: reps.map(() => w), rpe });
+const MONTH = [lift('2026-11-02', 'Push', { 'Bench Press': flat(185, 5, 3) })].concat(['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'].map((d) => lift(d, 'Push', { 'Bench Press': flat(180, 5, 3) })),
+  ['2026-11-04', '2026-11-11', '2026-11-18'].map((d) => lift(d, 'Pull', { 'Pull Up': flat(0, 7, 3) })),
+  [lift('2026-12-02', 'Pull', [main('Barbell Row', 165, [10, 10, 10, 10], 7)]), lift('2026-12-04', 'Legs', [main('Back Squat', 265, [8, 6, 4], 7), { name: 'Romanian Deadlift', sets: 3, reps: [5, 5, 5], weight: 225, weightLog: [225, 225, 225], rpe: 8 }])]);
+
 // A workout the phone holds open: begun eighteen minutes ago, the first two lifts done and one set more.
 function draft(now, type, done, o) {
   const t = Date.parse(now), exs = WEEK[type.toLowerCase()].map((e) => Object.assign({ rpe: 7 }, e)), reps = {};
@@ -57,6 +64,8 @@ function states() {
   const MON = '2026-12-14T10:00:00', THU = '2026-12-17T10:00:00', FRI = '2026-12-18T10:00:00';
   return {
     monday: { now: MON, seed: seed() },
+    // Monday's and Tuesday's are done and Wednesday's is to come
+    streak: { now: '2026-12-16T10:00:00', seed: seed(null, BEFORE.concat([MONDAY]), { kt_runs: J([TUESDAY]) }) },
     // Monday's workout and Tuesday's run are done, Wednesday's is open; Thursday brought an activity nobody planned and
     // Friday its workout, a run beside it
     friday: { now: FRI, seed: seed(null, BEFORE.concat([MONDAY, lift('2026-12-18', 'Legs', { 'Back Squat': [[250, 8], [250, 8], [250, 6]] })]),
@@ -86,6 +95,19 @@ function states() {
     // the last week is over, the next round due this Monday waits for the workout under way: the days are the round's
     'round-held': { now: MON, seed: seed({ week: 12, monday: '2026-12-07', edit: (r) => { r.weeks[0].weekPlan = ['Legs', 'Rest', 'Push', 'Rest', 'Pull', 'Rest', 'Rest']; r.weeks[11].weekPlan = DAYS; } }, null,
       Object.assign({ kt_final_since: '2026-12-07', kt_last_open: String(at('2026-12-13', 9)), kt_routine_next: J({ startsOn: '2026-12-14', at: at('2026-12-10', 9) }) }, draft(MON, 'Push', { 'Bench Press': 1 }))) },
+    // Monday morning with everything to say at once: last week in numbers and to look back at, a lift that stands still, a
+    // bad night, two lifts earned, one gone over its plan, a month to show. Then the same day once its workout is done.
+    notices: { now: '2026-12-07T10:00:00', seed: seed({ week: 9, monday: '2026-12-07' }, MONTH, { kt_runs: J([run('2026-11-21', 8, '44:10'), run('2026-11-14', 8, '45:00')]), kt_readiness: J({ date: '2026-12-07', score: 42, zone: 'run it easy', parts: [] }), kt_apikey: J('sk-ant-api03-test') }) },
+    'notices-done': { now: '2026-12-07T19:00:00', seed: seed({ week: 9, monday: '2026-12-07' }, MONTH.concat([lift('2026-12-07', 'Push', { 'Bench Press': flat(180, 5, 3) })]),
+      { kt_milestones: J({ 'sess-10': '2026-12-07' }), kt_last_weekwrap: J('2026-11-30'), kt_last_review_week: J(9), kt_last_plateau_week: J(9), kt_last_prog_week: J(9), kt_last_wrap: J('2026-11'), kt_readiness: J({ date: '2026-12-07', score: 82, zone: 'primed', parts: [] }),
+        kt_debrief: J({ id: newest(MONTH.concat([lift('2026-12-07', 'Push', { 'Bench Press': flat(180, 5, 3) })]))[0].id, date: '2026-12-07', text: 'Bench held at 180 for three fives.' }) }) },
+    // back after three weeks, with a run and nothing else on the watch
+    back: { now: MON, seed: seed(null, []), away: { from: 6, to: 9, days: 21 }, health: { uuid: 'h1', type: 'run', startDate: '2026-12-12T09:00:00', distanceKm: 8, durationSec: 2650, avgHr: 151 } },
+    // the round: its last week, over, its next one set, that one begun
+    'round-last': { now: THU, seed: seed({ week: 12 }, [], { kt_final_since: '2026-12-14' }) },
+    'round-over': { now: THU, seed: seed({ week: 12 }, [], { kt_final_since: '2026-12-07' }) },
+    'round-set': { now: THU, seed: seed({ week: 12 }, [], { kt_final_since: '2026-12-14', kt_routine_next: J({ startsOn: '2026-12-21', at: at('2026-12-16', 9) }) }) },
+    'round-new': { now: MON, seed: seed({ week: 1, edit: (r) => { r.cycle = 2; } }, [], { kt_round_intro: J({ cycle: 2, top: [{ name: 'Bench Press', to: 175 }, { name: 'Back Squat', to: 245 }], until: '2026-12-20' }) }) },
   };
 }
-module.exports = { states, plan, draft, seed, WEEK, DAYS, BEFORE, MONDAY, TUESDAY };
+module.exports = { states, plan, MONTH, draft, seed, WEEK, DAYS, BEFORE, MONDAY, TUESDAY };
