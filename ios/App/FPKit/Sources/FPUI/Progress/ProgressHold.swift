@@ -149,14 +149,17 @@ struct ProgressSegments: UIViewRepresentable {
         }
         if c.overrideUserInterfaceStyle != t.interfaceStyle { c.overrideUserInterfaceStyle = t.interfaceStyle }
         c.accessibilityLabel = label
-        dress(c, width: c.bounds.width)
+        dress(c, width: c.bounds.width, context)
         let i = choices.firstIndex { $0.id == chosen } ?? UISegmentedControl.noSegment
         if c.selectedSegmentIndex != i { c.selectedSegmentIndex = i }
     }
 
-    /// The titles as large as the room's text size, or as a segment can hold.
-    private func dress(_ c: UISegmentedControl, width: CGFloat) {
-        let size = Self.size(choices.map(\.title), width: width, theme: t)
+    /// The titles as large as the room's text size, or as a segment can hold. Set only when they change: a control whose
+    /// titles are set asks to be laid out again, and from `sizeThatFits` a page could then be laid out without end.
+    private func dress(_ c: UISegmentedControl, width: CGFloat, _ context: Context) {
+        let size = Self.size(choices.map(\.title), width: width, theme: t), wears = Coordinator.Dress(size: size, theme: t)
+        guard context.coordinator.wears != wears else { return }
+        context.coordinator.wears = wears
         // titles too long even so share the width by their length
         c.apportionsSegmentWidthsByContent = size <= Self.least
         c.setTitleTextAttributes([.font: t.uiFont(.body, size / t.scale, 500), .foregroundColor: t.uiColor(.lite)], for: .normal)
@@ -174,7 +177,7 @@ struct ProgressSegments: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 320
-        dress(uiView, width: width)
+        dress(uiView, width: width, context)
         return CGSize(width: width, height: max(44, t.px(40)))
     }
 
@@ -182,7 +185,9 @@ struct ProgressSegments: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject {
+        struct Dress: Equatable { let size: CGFloat; let theme: RoomTheme }
         var parent: ProgressSegments
+        var wears: Dress?
         init(parent: ProgressSegments) { self.parent = parent }
 
         @objc func changed(_ c: UISegmentedControl) {

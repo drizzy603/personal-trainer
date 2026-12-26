@@ -65,28 +65,38 @@ struct ProgressTilesView: View {
 struct ProgressBigView: View {
     let block: ProgressBig
     @Environment(\.roomTheme) private var t
+    @Environment(\.logMain) private var main
 
     var body: some View {
         let paper = t.flavor == .paper
-        let font = FPFonts.uiFont(family: t.family(.display), weight: paper ? 400 : 700, size: t.px(paper ? 56 : 44))
-        let number = Text(verbatim: block.num).font(Font(font)).tracking(paper ? 0 : t.px(-1.76)).cssLineHeight(t.px(paper ? 62 : 50), font: font)
+        // on a main screen of the Log it is the largest thing there is
+        let size: CGFloat = main ? (paper ? 96 : 82) : paper ? 56 : 44, line: CGFloat = main ? (paper ? 100 : 92) : paper ? 62 : 50
+        let font = FPFonts.uiFont(family: t.family(.display), weight: paper ? 400 : main ? 800 : 700, size: t.px(size))
+        let number = Text(verbatim: block.num).font(Font(font)).tracking(paper ? 0 : t.px(main ? -4.2 : -1.76)).cssLineHeight(t.px(line), font: font)
             .foregroundStyle(t.color(.text)).lineLimit(1)
-        let unit = Text(verbatim: block.unit).settingsText(20, line: 26, weight: 400, em: -0.01, t).foregroundStyle(t.color(.muted))
+        let unit = Text(verbatim: block.unit).settingsText(main ? 22 : 20, line: main ? 28 : 26, weight: main ? 500 : 400, em: -0.01, t).foregroundStyle(t.color(.muted))
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: t.px(7)) { number.fixedSize(); unit.lineLimit(1).fixedSize() }
+                    HStack(alignment: .firstTextBaseline, spacing: t.px(main ? 9 : 7)) { number.fixedSize(); unit.lineLimit(1).fixedSize() }
                     VStack(alignment: .leading, spacing: 0) { number.minimumScaleFactor(0.4); unit }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, block.tick ? t.px(42) : 0)
+                .overlay(alignment: .trailing) { if block.tick { LogTick(size: 30) } }
                 if let words = block.words {
                     Text(verbatim: words).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.lite)).padding(.top, t.px(4))
+                }
+                ForEach(Array(block.lines.enumerated()), id: \.offset) { i, line in
+                    Text(verbatim: line).settingsText(i == 0 ? 18 : 16, line: i == 0 ? 24 : 22, weight: 400, em: t.rowTracking, t)
+                        .foregroundStyle(t.color(i == 0 ? .text : .muted)).padding(.top, t.px(i == 0 ? 5 : 1))
                 }
             }
             .accessibilityElement(children: .combine)
             if let part = block.part { ProgressPart(part: part).padding(.top, t.px(14)) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: t.px(4), leading: t.px(20), bottom: t.px(18), trailing: t.px(20)))
+        .padding(EdgeInsets(top: t.px(4), leading: t.px(20), bottom: t.px(main ? 0 : 18), trailing: t.px(20)))
     }
 }
 

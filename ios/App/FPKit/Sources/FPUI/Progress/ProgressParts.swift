@@ -93,6 +93,8 @@ struct ProgressCard<Rows: View>: View {
 struct ProgressHead: View {
     let text: String
     var sub: String?
+    var edge: CGFloat = 32
+    var under: CGFloat = 9
     @Environment(\.roomTheme) private var t
 
     var body: some View {
@@ -109,8 +111,8 @@ struct ProgressHead: View {
                     .layoutValue(key: SettingsRowLayout.PartKey.self, value: .trail)
             }
         }
-        .padding(.horizontal, t.px(32))
-        .padding(.bottom, t.px(9))
+        .padding(.horizontal, t.px(edge))
+        .padding(.bottom, t.px(under))
     }
 }
 

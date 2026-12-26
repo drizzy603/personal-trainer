@@ -15,17 +15,20 @@ struct ProgressBlocksView: View {
     var lead: CGFloat = 12
     let actions: ProgressActions
     @Environment(\.roomTheme) private var t
+    @Environment(\.logMain) private var main
 
     var body: some View {
         let logs = blocks.filter { $0.kind == "log" }.count
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(zip(Self.names(blocks), blocks.indices)), id: \.0) { name, i in
-                view(blocks[i], many: logs > 1).background(alignment: .top) { TabAnchor(id: Self.anchor(name), over: lead) }
-                    .padding(.top, t.px(Self.gap(blocks[i], after: i > 0 ? blocks[i - 1] : nil)))
+                view(blocks[i], after: i > 0 ? blocks[i - 1] : nil, many: logs > 1).background(alignment: .top) { TabAnchor(id: Self.anchor(name), over: lead) }
+                    .padding(.top, room(blocks[i], after: i > 0 ? blocks[i - 1] : nil))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private func room(_ b: ProgressBlock, after: ProgressBlock?) -> CGFloat { t.px(main ? Self.logGap(b, after: after) : Self.gap(b, after: after)) }
 
     /// The blocks' names in this list, to keep each one's place through a new model and to scroll to one: the first of an
     /// id is "id#1".
@@ -34,19 +37,25 @@ struct ProgressBlocksView: View {
     /// What a scroll to the block of this name goes to.
     static func anchor(_ name: String) -> String { "at:" + name }
 
-    @ViewBuilder private func view(_ block: ProgressBlock, many: Bool) -> some View {
+    @ViewBuilder private func view(_ block: ProgressBlock, after: ProgressBlock?, many: Bool) -> some View {
         switch block {
         case .month(let b): ProgressMonthCard(block: b, kept: $kept, today: today, actions: actions)
-        case .tiles(let b): ProgressTilesView(block: b)
-        case .rows(let b): ProgressRowsCard(block: b, kept: $kept, actions: actions)
+        case .tiles(let b): if b.bare { LogTilesView(block: b, actions: actions) } else { ProgressTilesView(block: b) }
+        case .rows(let b): ProgressRowsCard(block: b, follows: Self.listed(after), kept: $kept, actions: actions)
         case .bars(let b): ProgressBarsCard(block: b, kept: $kept)
         case .curve(let b): ProgressCurveView(block: b, kept: $kept, height: chart)
         case .big(let b): ProgressBigView(block: b)
         case .log(let b): ProgressLogView(block: b, many: many, kept: $kept, actions: actions)
         case .stepper(let b): ProgressStepperView(block: b, actions: actions)
-        case .note(let b): ProgressFoot(text: b.text, centred: b.centred)
+        case .note(let b): if main { LogNote(text: b.text) } else { ProgressFoot(text: b.text, centred: b.centred) }
         case .empty(let b): ProgressEmptyView(block: b, actions: actions)
-        case .exercises, .facts, .line, .ask, .coach, .notice, .buttons: EmptyView()
+        case .exercises(let b): LogExercisesView(block: b, kept: $kept, actions: actions)
+        case .facts(let b): LogFactsView(facts: b.facts).padding(.horizontal, t.px(20))
+        case .line(let b): LogLineView(block: b, actions: actions)
+        case .ask(let b): LogAskView(block: b, actions: actions)
+        case .coach(let b): LogCoachView(block: b, actions: actions)
+        case .notice(let b): LogNoticesView(block: b, actions: actions)
+        case .buttons(let b): LogButtonsView(block: b, actions: actions)
         }
     }
 
@@ -70,7 +79,34 @@ struct ProgressBlocksView: View {
         case (.note, _): return 9
         case (_, .big): return headed ? 26 : 0
         case (_, .curve): return 26
+        // a line of words belongs to what stands over it
+        case (.line(let l), _) where !l.tick: return 9
         case _ where headed: return 26
+        default: return 22
+        }
+    }
+
+    /// A list, or the line that ends one: rows under it are its next ones.
+    static func listed(_ b: ProgressBlock?) -> Bool {
+        switch b {
+        case .exercises, .rows, .line: return true
+        default: return false
+        }
+    }
+
+    /// The same on a main screen of the Log, where most of it stands on the ground.
+    static func logGap(_ b: ProgressBlock, after: ProgressBlock?) -> CGFloat {
+        switch b {
+        case .exercises: if case .facts = after { return 12 } else { return after == nil ? 6 : 0 }
+        case .line(let l): return l.tick ? 18 : 5
+        case .facts, .buttons: return 18
+        case .ask: return 20
+        case .coach: return 24
+        case .big: return 16
+        case .rows(let r) where r.bare && r.head == nil: return after == nil || listed(after) ? 0 : 14
+        case .rows(let r) where r.bare: return 26
+        case .tiles(let x) where x.bare: return 8
+        case .note: return 6
         default: return 22
         }
     }
