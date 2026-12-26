@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-60"/>
+<meta name="build" content="20261226-81"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6895,7 +6895,7 @@ function render() {
   if(routeChanged) _backupSaid=null;
   var prevScroll = screen.scrollTop;
   if (_fpBare(currentTab)){      getWkData(); screen.innerHTML = _fpPlaceholder(currentTab); }   // the week kept inside the programme, as every web paint of it does
-  else if (currentTab==='log')   screen.innerHTML = renderLog();
+  else if (currentTab==='log'){  screen.innerHTML = renderLog(); _lgOnWeb(); }
   else if (currentTab==='progress')  screen.innerHTML = renderProgress();
   else if (currentTab==='settings')  screen.innerHTML = renderSettings();
   else if (currentTab==='coach')     {
@@ -10364,7 +10364,8 @@ function _ktConfirm(opts){
   document.body.appendChild(el);
   document.getElementById(sid+'ok').onclick=function(){el.remove();opts.onConfirm();};
 }
-function _runnerDraftGone(){ _watchSendDiscard();runnerResumePending=false;runnerSession=null;runnerCompleted={};runnerWeights={};runnerReps={};runnerRepsLog={};runnerWeightsLog={};runnerRpe={};runnerRpeLog={};runnerEditSetIdx=null;runnerEditSetEx=null;_clearRunnerDraft();_trovoTimerEnd();_roundAfterWorkout();render(); }
+// The waiting workout, let go. A link can have opened it while its question stood (trovo://start): then it closes too.
+function _runnerDraftGone(){ if(runnerOpen) closeDeckRunner(); _watchSendDiscard();runnerResumePending=false;runnerSession=null;runnerCompleted={};runnerWeights={};runnerReps={};runnerRepsLog={};runnerWeightsLog={};runnerRpe={};runnerRpeLog={};runnerEditSetIdx=null;runnerEditSetEx=null;_clearRunnerDraft();_trovoTimerEnd();_roundAfterWorkout();render(); }
 function discardRunnerDraft(){
   var el=document.createElement('div');
   el.id='kt-discard-draft-sheet';
@@ -25609,6 +25610,12 @@ function _lgScreen(rev){
   if(R.form && _setTry(function(){ return _lgForm(R.form); }, null)) r.form=R.form;
   m.route=r; return m;
 }
+// The web Log is drawn after all where a run's form was on its way to the native one: it opens its own, once. The route
+// stays: a native Log that comes late finds the place and the form in it.
+function _lgOnWeb(){
+  var R=_lgRoute; if(!R || R.web || R.form!=='run') return;
+  R.web=true; setTimeout(function(){ if(currentTab==='log' && logSubTab==='run' && !runLogOpen && !_fpBare('log')) openRunLog(); }, 0);
+}
 function _lgPicture(key){
   if(!_fpStr(key)) return _prgNo('bad-args');
   if(!_fp.shown.log) return _prgNo('off');
@@ -30468,7 +30475,8 @@ function _fpTabsRetry(){
 // goes on as any page sheet over it.
 function _fpSetAboutOffered(tab){ return !!(_fpPlugin() && _fpBinary(tab)); }
 // The reasons that hold whatever the page does come first (the OS, this iPhone's switch, the policy file, a crash
-// verdict, the breaker, the page's own switch, the tab bar), then how it stands in this document.
+// verdict, the breaker, the page's own switch, the tab bar), then how it stands in this document: on, too, while the page
+// has the tab to itself for a while (_fpAway, Log with a workout open).
 function _fpSetState(tab){
   var T=_FP_OVER[tab].title, st=_fpChat.st, sc=(st && st.screens) || {}, s=sc[tab] || null, d=_fp.off[tab], when=s && s.at ? _fpStoreWhen(s.at) : '';
   if(sc.tabs && sc.tabs.off==='os') return {line:'Off: needs iOS 26 or later', pill:'Off', os:true,
@@ -30483,7 +30491,7 @@ function _fpSetState(tab){
   if(!FP_NATIVE || !_FP_OVER[tab].on() || (s && s.off==='page')) return {line:'Off: this version of the page doesn\u2019t use it', pill:'Off',
     note:'The page the app is running leaves native '+T+' out, so the app shows its web '+T+'. A newer page brings it back.'};
   if(!_fp.tabs.mode || (s && s.off==='needs')) return {line:'Off: the native tab bar is off', pill:'Off', note:'Native '+T+' needs the iPhone\u2019s own tab bar. It comes back with it.'};
-  if(_fp.shown[tab]) return {line:'On \u00b7 the iPhone\u2019s own '+T+' screen', pill:'On', note:'The iPhone draws '+T+' and its pages.'};
+  if(_fp.shown[tab] || (_fp.hello && _fpAway(tab) && _fpTabWanted(tab))) return {line:'On \u00b7 the iPhone\u2019s own '+T+' screen', pill:'On', note:'The iPhone draws '+T+' and its pages.'};
   if(d==='present') return {line:'Paused: it couldn\u2019t open \u00b7 back from the next launch', pill:'Paused', note:'The iPhone didn\u2019t open native '+T+' this time, so the app shows its web '+T+' until it starts again.'};
   if(d==='model') return {line:'Paused: it couldn\u2019t be drawn \u00b7 back from the next launch', pill:'Paused', note:T+' couldn\u2019t be drawn natively this time, so the app shows its web '+T+' until it starts again.'};
   if(!_fp.hello) return {line:'Starting\u2026', pill:'Off', note:''};
