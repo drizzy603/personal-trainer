@@ -809,9 +809,12 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if !after.visit, !before.visit { endEditing() }
         if after.covers, !before.covers { hooks.covered(true) }
         native[id]?.mode = m
+        // the page's own tab was under the finger (its workout, closed), not its stand-in at a start
+        let over = after.covers && !before.covers && !awaitsPage
         let list = handToList()
         noteNative(from: before, to: after, seq: seq)
         applyShown()
+        if over { beginRest() }
         if before.covers, !after.covers { hooks.covered(false) }
         let barBefore = barRev
         inBarChange = true
@@ -935,7 +938,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// touch. The second of two quick taps on the sheet's own button pressed them up to build 65 ("Begin workout" tapped
     /// twice opened Progress over the workout). A touch that begins in the rest is lost
     /// as a whole; what the page draws it guards itself; the page's next sheet ends the rest. A native tab's own card asks for
-    /// one as it comes and as it goes (`setCard`).
+    /// one as it comes and as it goes (`setCard`), and one runs when a native tab comes back over the page (`setMode`).
     /// `whole`: a button of a native tab's has brought another tab under the finger, so nothing on the screen takes one.
     func beginRest(whole: Bool = false) {
         endRest()

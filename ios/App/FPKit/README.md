@@ -940,7 +940,8 @@ two others, with one difference: a launch begins on it, before the page has sent
 - *The tab tapped again*: a card or the pages close, else today's page of the place, at its top.
 - *A workout* is the page's, so the Log goes (`dismiss`) while it is open and is presented again when it closes, and the web
   view is clear again before that `present` is answered. It comes back on today's page of its place, at the top, nothing over
-  it (`takenBack`). A link's workout may take the tab while another one is in front.
+  it (`takenBack`), and for a moment takes no touch: the second of two quick taps on the workout's last button would press it
+  (`setMode`'s `beginRest`; not at a start, where the page had only a stand-in). A link's workout may take the tab while another one is in front.
 - *`log.read` of a `fill`* (a form filled in from words, through the Coach) takes up to 35 s: it goes beside PageLink's queue,
   which it would hold up, and waits 40 s (`Intent.waits`).
 

@@ -380,6 +380,41 @@ final class ShellBridgeLogTests: TabBridgeCase {
         XCTAssertFalse(host.store.visiting)
     }
 
+    /// A workout that ends with nothing to say: its last button had the finger, and the list comes under it. The second of two
+    /// quick taps presses neither a row nor the bar. At a start nothing of the page's was there to press, and nothing rests.
+    func test20TheSecondTapOnTheWorkoutsLastButton() async throws {
+        let s = try await scene(hello: Self.names, bridge: bridge())
+        s.root.rest = 0.6
+        func at(_ y: CGFloat) -> UIView? { s.root.view.hitTest(CGPoint(x: 195, y: y), with: nil) }
+        try push(s, rev: 1)
+        try say(s, "present", ["screen": "log"])
+        XCTAssertFalse(at(400) is RestView, "a start")
+        try say(s, "dismiss", ["screen": "log"])
+        try await expect("the page's own ground") { s.ownGround }
+        XCTAssertTrue(try XCTUnwrap(at(400)).isDescendant(of: s.webView), "the workout has every touch")
+        try push(s, rev: 2)
+        try say(s, "present", ["screen": "log"])
+        XCTAssertTrue(at(400) is RestView)
+        XCTAssertTrue(at(s.root.view.bounds.maxY - 50) is RestView, "the bar")
+        try await expect("then the list's") { at(400).map { !($0 is RestView) } == true }
+    }
+
+    /// A document that takes the native Log over hears where the glass is, once, though nothing moved.
+    func test21TheNextDocumentHearsWhereTheGlassIs() async throws {
+        let s = try await native()
+        try log(s).store.head(.day("2026-12-23"))
+        try await expect("told") { await self.heard(s, ["log.at"]).count == 1 }
+        try await reload(s)
+        try await hello(s, Self.names, boot: "b2")
+        try push(s, boot: "b2", rev: 1)
+        try await expect("the new document too") { await self.heard(s, ["log.at"]).count == 1 }
+        let at = await js(s, "JSON.stringify(window.__got.filter(function (c) { return c.name === 'log.at'; })[0].args)") as? String
+        XCTAssertEqual(try JSONText.parse(XCTUnwrap(at)), ["place": "workout", "day": "2026-12-23"])
+        try await idle(s)
+        let n = await heard(s, ["log.at"]).count
+        XCTAssertEqual(n, 1)
+    }
+
     /// Opened from a page or a card over the main screen, or while another tab is on: the bar is up in the workout, and
     /// neither is there any more when the Log comes back, on a tab that is somewhere else.
     func test18WhatLayOverTheMainScreenIsGone() async throws {
