@@ -24,6 +24,8 @@ const FILES = {
     " localStorage.setItem('kt_err_log', JSON.stringify([{ t: at, m: 'demo error 1' }, { t: at - 86400000, m: 'demo error 2' }])); localStorage.setItem('kt_wch_log', '[\"18:02:11 plan pushed\",\"18:02:10 hello\"]');" +
     " _fpStore.rows = [{ id: 7, key: 'kt_weights', why: 'lag', units: 900, at: at }, { id: 6, key: 'kt_theme', why: 'unexplained', units: null, at: at }];" },
   schedule: { state: 'schedule', rev: 5, bytes: { data: 121 * KB, chat: 0, cache: 0 }, more: "_setRouteTo(['schedule', 'day.wed'], 'day.wed.naming');" },
+  // build 67's binary: the pages of native Progress and native Log in About, one switched off on this iPhone
+  'native-tabs': { state: 'everyday', rev: 8, shell: 'tabs67', bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 }, more: "localStorage.setItem('kt_native_progress_off', '1');" },
   'coach-off': { state: 'coach-off', rev: 6, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 } },
   busy: { state: 'everyday', rev: 7, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 }, more: "_setBusy['data.backupnow'] = {}; _setBusy['coach.removekey'] = { ask: true }; _setBusy['workout.reminder'] = { on: true };" },
 };
@@ -31,7 +33,7 @@ async function pageModels() {
   const all = states(CLOCK.slice(0, 10)), now = Date.parse(CLOCK + 'Z'), files = {};
   for (const name of Object.keys(FILES)) {
     const f = FILES[name], st = all[f.state];
-    const app = await boot({ native: true, shell: SHELL, seed: st.seed, page: { timezoneId: 'UTC' }, init: CLOCK_INIT + ';' + init({ bare: st.bare, keep: st.seed, now }) });
+    const app = await boot({ native: true, shell: f.shell || SHELL, seed: st.seed, page: { timezoneId: 'UTC' }, init: CLOCK_INIT + ';' + init({ bare: st.bare, keep: st.seed, now }) });
     try {
       await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 });
       await app.page.evaluate((a) => {

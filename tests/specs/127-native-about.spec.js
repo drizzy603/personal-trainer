@@ -135,9 +135,9 @@ serial('build 60\'s binary: no tab bar row; the chat\'s row, sheet, Try again (c
     'the row and sheet say what spec 118\'s C5 reads: ' + J([b.row, b.retry]));
   assert(J(b.reset) === '[{"screen":"coach"}]' && J(a.reset) === J(b.reset), 'Try again resets coach alone, as before: ' + J([a.reset, b.reset]));
   assert(!b.tabsRow && !b.tabsSheet && J(b.ids61) === '[]', 'no tab bar row or sheet and no 61 id under build 60\'s binary: ' + J(b));
-  // The keys added since the base page, each with its lists. Build 65's own switch and build 66's join the names (as the
+  // The keys added since the base page, each with its lists. Build 65's own switch, build 66's and 67's join the names (as the
   // Native Coach's is there), in no backup list; the day the body goal was set (web 20261223-74) stands beside the goal in both.
-  a.keys.names.push('kt_native_settings_off', 'kt_native_progress_off');
+  a.keys.names.push('kt_native_settings_off', 'kt_native_progress_off', 'kt_native_log_off');
   for (const l of [a.keys.backup, a.keys.names]) { assert(l.includes('kt_bw_goal'), 'the goal is in the list'); l.splice(l.indexOf('kt_bw_goal') + 1, 0, 'kt_bw_goal_set'); }
   assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too, but for the keys added since: ' + J([a.keys, b.keys]));
   assert(!b.keys.backup.concat(b.keys.raw, b.keys.names).some((k) => /tabs?_?(bar|switch|off|root)|native_tab/.test(k)), 'no tab bar key: ' + J(b.keys));
@@ -914,6 +914,83 @@ serial('build 66: the Native Progress row right after Native Settings\', only un
     try {
       await ready(old);
       const r = await ev(old, async () => { await __again(); openNativeProgressSheet(); return [!!document.getElementById('fp-prg-row'), !!document.getElementById('fpPrgOverlay'), /Native Progress/.test(document.getElementById('screen').textContent), /nativeprogress|about\.progress/.test(JSON.stringify(_settingsModel(0)))]; });
+      assert(J(r) === '[false,false,false,false]', shell + ': nothing of it: ' + J(r));
+    } finally { await old.close(); }
+  }
+});
+
+// ── Build 67: Native Log ────────────────────────────────────────────────────────────────────────────────────────────
+// And with Log's name and words; the states are Settings' (above), each word of it about Log.
+const ST67 = (log, more, tabs) => { const s = ST65(null, more, tabs); s.shell = '67'; s.screens.log = log || piece({ live: true }); return s; };
+const LOG_LINES = [
+  ['iOS below 26, whatever else', ST67(OFF('needs', { needs: ['tabs'], canReset: true }), { root: 'classic' }, OFF('os')), 'Off: needs iOS 26 or later', 'Off',
+    ['Native Log needs the iPhone’s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web Log.'], false, false],
+  ['the policy file', ST67(OFF('policy')), 'Off by the policy file', 'Off',
+    ['The app’s remote switch has native Log off for now. It comes back from the next launch after the switch does.'], true, false],
+  ['a crash', ST67(OFF('crash', { why: 'log marker', at: AT, canReset: true })), 'Off: the app closed with it open', 'Off',
+    ['The app closed while native Log was open (found today ', '), so this version of the app shows its web Log. Nothing was lost.'], true, true],
+  ['no hello', ST67(OFF('breaker', { trip: 'no-hello', at: AT, canReset: true })), 'Paused: no hello', 'Paused',
+    ['The page didn’t check in with native Log in time (today ', '), so this version shows the web Log.'], true, true],
+  ['failures', ST67(OFF('breaker', { trip: 'failures', at: AT, canReset: true })), 'Paused: calls kept failing', 'Paused',
+    ['Calls between the page and native Log failed several times in a row (today ', '), so this version shows the web Log.'], true, true],
+  ['this page build', ST67(OFF('page', { canReset: true })), 'Off: this version of the page doesn’t use it', 'Off',
+    ['The page the app is running leaves native Log out, so the app shows its web Log. A newer page brings it back.'], true, true],
+  ['the tab bar off', ST67(OFF('needs', { needs: ['tabs'] }), {}, OFF('policy')), 'Off: the native tab bar is off', 'Off',
+    ['Native Log needs the iPhone’s own tab bar. It comes back with it.'], true, false],
+  ['on again, not yet up', ST67(piece()), 'Back from the next launch', 'Off', ['Native Log is on again from the next time the app starts.'], true, false],
+  ['nothing fits', ST67(OFF('gone')), 'Not available now · the app shows its web Log', 'Off', null, true, false],
+];
+const LOG_READ = SET_READ.replace(/fp-set-/g, 'fp-log-').replace(/fpSetHead/g, 'fpLogHead').replace('openNativeSettingsSheet', 'openNativeLogSheet');
+const LOG_ON = 'Native Log Uses the iPhone’s own Log screen whenever it can On', LOG_OFF = 'Native Log Off on this iPhone · the app shows its web Log Off';
+
+serial('build 67: the Native Log row right after Native Progress\', only under a binary with the piece; every state\'s line, pill, note, switch and Try again (log alone) in the web sheet, and the same line and value in native Settings with its own page', async () => {
+  const app = await pageBoot('tabs67web', { init: LOG_READ });
+  try {
+    await ready(app);
+    const out = await ev(app, async (LINES) => {
+      const r = { lines: [] };
+      for (const [name, st] of LINES) { await __again(st); const s = await __open(); closeNativeLogSheet(); r.lines.push([name, s]); }
+      const rows = [...document.querySelectorAll('.settings-row')], i = rows.findIndex((x) => x.id === 'fp-log-row');
+      r.around = [rows[i - 1].id, rows[i].querySelector('.settings-row-title').textContent, rows[i + 1].querySelector('.settings-row-title').textContent];
+      return r;
+    }, LOG_LINES);
+    LOG_LINES.forEach(([name, , line, pill, note, sw, retry], i) => {
+      const g = out.lines[i][1];
+      assert(J(g.row) === J([line, pill]) && g.head === line && near(g.note, note), name + ': ' + J(g));
+      assert(g.sw === (sw ? LOG_ON : null) && g.retry === (retry ? 'Try native Log again Back from the next launch ›' : null), name + ', the switch and Try again: ' + J(g));
+    });
+    assert(J(out.around) === J(['fp-prg-row', 'Native Log', 'Error log']), 'its place: ' + J(out.around));
+    const again = await ev(app, async (st) => {
+      await __again(st); await __open(); const n = __fpShell.of('reset').length; document.getElementById('fp-log-retry').click(); await __w(60);
+      const o = document.getElementById('fpLogOverlay'), d = o.querySelector('.kt-sheet');
+      return { toast: __fpShell.of('toast').map((x) => x.text).pop(), reset: __fpShell.of('reset').slice(n), title: __txt('#fpLogTitle'), role: d.getAttribute('role'), by: d.getAttribute('aria-labelledby'), focus: document.activeElement.id, text: o.innerText.replace(/\s+/g, ' ') };
+    }, LOG_LINES[2][1]);
+    assert(again.toast === 'Native Log is back from the next launch' && J(again.reset) === '[{"screen":"log"}]', 'Try again: ' + J(again));
+    assert(again.title === 'Native Log' && again.role === 'dialog' && again.by === 'fpLogTitle' && again.focus === 'fpLogTitle'
+      && again.text.indexOf('Log drawn by the iPhone. The app works the same either way: its web Log shows whenever the native one is off. NATIVE LOG') > 0, 'the sheet: ' + J(again));
+  } finally { await app.close(); }
+  const live = await pageBoot('tabs67', { init: LOG_READ });
+  try {
+    await ready(live);
+    await ev(live, () => { switchTab('settings'); }); await live.page.waitForTimeout(80);
+    const row = () => ev(live, () => { const m = _settingsModel(0), x = m.sections.reduce((a, s) => a.concat(s.rows), []), i = x.findIndex((r) => r.id === 'about.log'), p = m.pages.filter((q) => q.id === 'nativelog')[0];
+      return { after: x[i - 1].id, title: x[i].title, sub: x[i].sub || '', value: x[i].value, page: x[i].page, rows: p.sections.reduce((a, s) => a.concat(s.rows), []).map((r) => r.id), on: _fpUp('log'), web: document.getElementById('fp-log-sub').textContent }; });
+    let r = await row();
+    assert(J(r) === J({ after: 'about.progress', title: 'Native Log', sub: '', value: 'On', page: 'nativelog', rows: r.rows, on: true, web: 'On · the iPhone’s own Log screen' })
+      && ['nativelog.switch', 'nativelog.note', 'nativelog.check'].every((x) => r.rows.indexOf(x) >= 0) && r.rows.indexOf('nativelog.retry') < 0, 'in native Settings: ' + J(r));
+    const act = (value) => ev(live, async (value) => { const n = __fpShell.calls.length, a = await FPScreens.call('settings.act', { id: 'nativelog.switch', value }); await __w(80); return [a, localStorage.getItem('kt_native_log_off'), __fpShell.calls.slice(n).filter((c) => /^(present|dismiss)$/.test(c[0])).map((c) => c[0] + ' ' + c[1].screen), __fpShell.of('toast').map((t) => t.text).pop()]; }, value);
+    r = await act('off'); assert(J(r) === '[{"ok":true},"1",["dismiss log"],"Native Log off"]', 'off there: ' + J(r));
+    r = await row(); assert(r.value === 'Off' && r.sub === '' && !r.on && r.web === 'Off on this iPhone', 'its row then: ' + J(r));
+    r = await act('on'); assert(J(r) === '[{"ok":true},null,["present log"],"Native Log on"]', 'and on: ' + J(r));
+    r = await ev(live, () => __open()); assert(r.head === 'On · the iPhone’s own Log screen' && r.sw === LOG_ON && r.note === 'The iPhone draws Log and its pages.', 'the web sheet, live: ' + J(r));
+    r = await ev(live, async () => { document.getElementById('fp-log-switch').click(); await __w(60); return [__set().head, __set().sw, _fpUp('log'), _fpUp('settings')]; });
+    assert(J(r) === J(['Off on this iPhone', LOG_OFF, false, true]), 'its switch: ' + J(r));
+  } finally { await live.close(); }
+  for (const shell of ['tabs66', 'tabs65', 'inert']) {
+    const old = await pageBoot(shell);
+    try {
+      await ready(old);
+      const r = await ev(old, async () => { await __again(); openNativeLogSheet(); return [!!document.getElementById('fp-log-row'), !!document.getElementById('fpLogOverlay'), /Native Log/.test(document.getElementById('screen').textContent), /nativelog|about\.log/.test(JSON.stringify(_settingsModel(0)))]; });
       assert(J(r) === '[false,false,false,false]', shell + ': nothing of it: ' + J(r));
     } finally { await old.close(); }
   }
