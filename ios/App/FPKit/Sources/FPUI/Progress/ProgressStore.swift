@@ -3,28 +3,29 @@ import Foundation
 import os.log
 import FPCore
 
-// The native Progress' store (build 66): the seam between the shell, which hosts and hands over the page's models, and the
-// screens, which draw them and send what the owner pressed. As SettingsStore's: nothing here sees PageLink (only the
+// The store of a tab drawn from blocks (Progress, build 66; the Log, build 67): the seam between the shell, which hosts and
+// hands over the page's models, and the screens, which draw them and send what the owner pressed. As SettingsStore's: nothing here sees PageLink (only the
 // outcome its hooks hand back), ShellBridge, the root or the web view, and nothing here works out a figure.
 
-/// The page's newest ProgressModel, the pages open over it and what only the glass knows of each screen. One per web view
+/// The page's newest model of the tab it is for, the pages open over it and what only the glass knows of each screen. One per web view
 /// binding.
 ///
 /// - **Models in order** (SettingsStore's rule): within a document only a newer rev replaces the model drawn; a model of
 ///   another document replaces it whatever its rev.
 /// - **What the owner has in front of them stays** (`ProgressKept`, one a screen): the month, a switch's side, a range,
 ///   the folds, the picks. A new model changes none of it but what it no longer has.
-/// - **A page behind the screen is read when it is opened** (`progress.read`), and comes up with its answer; with none in
+/// - **A page behind the screen is read when it is opened** (the tab's `read`), and comes up with its answer; with none in
 ///   `pushSeconds` it comes up with what its row is called and fills in. One that cannot be had does not come up, or goes
 ///   again, with a toast.
 /// - **Every page open is read again at a new model**, one read a page at a time: an answer that is no longer the one
 ///   waited for changes nothing. A page the owner's data no longer has goes; one that cannot be had now stays as it was.
-/// - **The place the page asks for** (`route`) is followed once per document and number, while Progress is native.
+/// - **The place the page asks for** (`route`) is followed once per document and number, while the tab is native.
 /// - A key holds the owner's own words after its first colon ("lift:Bench Press"), and so do titles and typed goals: no
 ///   event, outcome, toast or `describe()` holds more of it than its kind (`word`).
 @MainActor
 final class ProgressStore: ObservableObject {
-    static let log = Logger(subsystem: "app.kt.trainer", category: "progress")
+    let tab: BlockTab
+    private let log: Logger
 
     /// What the store asks of its host.
     struct Hooks {
@@ -62,7 +63,7 @@ final class ProgressStore: ObservableObject {
     }
 
     /// The page's newest model (nil before the first).
-    @Published private(set) var model: ProgressModel?
+    @Published private(set) var model: (any BlockTabModel)?
     /// The pages pushed over the main screen, outermost first.
     @Published private(set) var pages: [Opened] = []
     /// The page that lies over the screen on top as a card (a day).
@@ -129,12 +130,12 @@ final class ProgressStore: ObservableObject {
     var drawSeconds: TimeInterval = 15
     /// The app is in the background, or not yet in use again.
     private var away = false
-    /// One of the page's sheets is over Progress, or the app was left: the share sheet waits for the end of it, and the time
+    /// One of the page's sheets is over the tab, or the app was left: the share sheet waits for the end of it, and the time
     /// a picture has stands still.
     private var covered: Bool { visiting || away }
     /// The two days picked are on the page's screen now.
     private var comparing = false
-    /// Progress is native: until then the page answers no read.
+    /// The tab is native: until then the page answers no read.
     private var up = false
 
     /// A page that went, as it last was: it is drawn so until it has slid away.
@@ -156,12 +157,17 @@ final class ProgressStore: ObservableObject {
     /// The toasts the store asked for, the last 20.
     private(set) var toasts: [String] = []
 
+    init(tab: BlockTab = .progress) {
+        self.tab = tab
+        log = Logger(subsystem: "app.kt.trainer", category: tab.id)
+    }
+
     // MARK: Models
 
     /// A model the link accepted. Within a document only a newer rev replaces the one drawn (false: stale, ignored); a
     /// model of another document replaces it whatever its rev.
     @discardableResult
-    func apply(_ m: ProgressModel) -> Bool {
+    func apply(_ m: any BlockTabModel) -> Bool {
         if let cur = model, cur.boot == m.boot, m.rev <= cur.rev {
             note("model rev \(m.rev) ignored: not newer than rev \(cur.rev)")
             return false
@@ -179,7 +185,7 @@ final class ProgressStore: ObservableObject {
         return true
     }
 
-    /// Progress turned native, or is the page's own again. The pages open stay for the next time and are read anew then.
+    /// The tab turned native, or is the page's own again. The pages open stay for the next time and are read anew then.
     func native(_ on: Bool) {
         guard on != up else { return }
         up = on
@@ -189,15 +195,15 @@ final class ProgressStore: ObservableObject {
 
     /// The place a model asks for, and every page that is or stays open read again. One that a route has just asked for is
     /// on its way, and one the route closes is not asked for any more.
-    private func catchUp(_ m: ProgressModel) {
+    private func catchUp(_ m: any BlockTabModel) {
         let out = Set(reads.keys)
         follow(m)
         for key in opening?.path ?? open where now(key) != nil || out.contains(key) { read(key) }
     }
 
     /// The place the page asks for, once per document and number.
-    private func follow(_ m: ProgressModel) {
-        guard let r = m.route else { return }
+    private func follow(_ m: any BlockTabModel) {
+        guard let r = m.pageRoute else { return }
         if let f = followed, f.boot == m.boot, r.n <= f.n { return }
         followed = (m.boot, r.n)
         note("route \(r.n): \(Self.word(r.path))\(r.at.map { " at " + $0 } ?? "")")
@@ -206,7 +212,7 @@ final class ProgressStore: ObservableObject {
         start(next, at: r.at, pressed: false)
     }
 
-    /// The page's document went (a reload, a WebContent restart). `keep` (Progress is native): the model and the pages open
+    /// The page's document went (a reload, a WebContent restart). `keep` (the tab is native): the model and the pages open
     /// stay drawn until the next document's, whose first model reads the pages again.
     func documentGone(keep: Bool) {
         if opening?.pressed == true { toast(Self.notOpened) }
@@ -216,7 +222,7 @@ final class ProgressStore: ObservableObject {
         if !keep { clear() }
     }
 
-    /// The next document took Progress over.
+    /// The next document took the tab over.
     func linked() {}
 
     /// The binding is going: the model and the open pages go with it, and an answer still on its way is ignored.
@@ -291,10 +297,10 @@ final class ProgressStore: ObservableObject {
         guard !visiting, out[Self.screen] == nil else { return note("press: one of the page's screens is up, or on its way") }
         switch tap {
         case .page(let key): open(key, on: page)
-        case .act(let id, let value): send(.progressAct(id: id, value: value), as: id)
+        case .act(let id, let value): send(tab.act(id, value), as: id)
         case .open(let id, let args):
             comparing = id == Self.compare
-            send(.progressOpen(id: id, args: args?.object?.compactMapValues(\.string)), as: Self.screen, of: id) { [weak self] outcome in
+            send(tab.open(id, args?.object?.compactMapValues(\.string)), as: Self.screen, of: id) { [weak self] outcome in
                 guard let self else { return }
                 if !outcome.isDone { self.comparing = false }
                 // anything else the page has said itself
@@ -302,7 +308,7 @@ final class ProgressStore: ObservableObject {
             }
         case .share(let what, let key):
             // the newest one is the one waited for; while the page draws another it refuses this one itself (`busy`)
-            send(.progressShare(what: what.rawValue, key: key), as: Self.picture, of: what.rawValue) { [weak self] outcome in
+            send(tab.share(what.rawValue, key), as: Self.picture, of: what.rawValue) { [weak self] outcome in
                 guard let self else { return }
                 if outcome.isDone { self.waitFor(ProgressModel.Picture(what: what, key: key, ready: false)) }
                 if outcome.isStale { self.toast(Self.noPicture) }
@@ -316,7 +322,7 @@ final class ProgressStore: ObservableObject {
     private func goal(_ act: String, _ text: String) {
         if out[act]?.answered == false { return again[act] = text }
         out[act] = nil
-        send(.progressAct(id: act, value: text), as: act) { [weak self] outcome in
+        send(tab.act(act, text), as: act) { [weak self] outcome in
             guard let self else { return }
             if let next = self.again.removeValue(forKey: act) {
                 self.out[act] = nil
@@ -394,7 +400,7 @@ final class ProgressStore: ObservableObject {
         return p.what == w.picture.what && p.key == w.picture.key
     }
 
-    /// On with the picture from where it stands, unless something is over Progress: that is waited for.
+    /// On with the picture from where it stands, unless something is over the tab: that is waited for.
     private func stepPicture() {
         guard !covered, let w = wanted else { return }
         if w.old { return askAnew(w) }
@@ -411,10 +417,10 @@ final class ProgressStore: ObservableObject {
     private func fetch(_ w: Wanted) {
         wanted?.read = true
         let what = w.picture.what.rawValue
-        ask(.progressRead(what: "picture", key: what + ":" + w.picture.key), of: what) { [weak self] outcome in
+        ask(tab.read("picture", what + ":" + w.picture.key), of: what) { [weak self] outcome in
             guard let self, self.up, self.wanted?.seq == w.seq else { return }
             if case .answered(.done(let reply)) = outcome, let png = reply.value["png"]?.string.flatMap({ Data(base64Encoded: $0) }), !png.isEmpty {
-                self.wanted?.held = (png, reply.value["name"]?.string ?? "progress.png")
+                self.wanted?.held = (png, reply.value["name"]?.string ?? "\(self.tab.id).png")
                 return self.stepPicture()
             }
             self.note("the picture: \(outcome.word)")
@@ -431,7 +437,7 @@ final class ProgressStore: ObservableObject {
         out[Self.picture] = nil
         let p = w.picture
         note("the picture: asked for anew")
-        send(.progressShare(what: p.what.rawValue, key: p.key), as: Self.picture, of: p.what.rawValue) { [weak self] outcome in
+        send(tab.share(p.what.rawValue, p.key), as: Self.picture, of: p.what.rawValue) { [weak self] outcome in
             guard let self, self.wanted?.seq == w.seq else { return }
             if outcome.isDone { return self.waitFor(p) }
             // busy: the page is still at the one from before, and is asked again after it
@@ -532,7 +538,7 @@ final class ProgressStore: ObservableObject {
         seq += 1
         let n = seq
         reads[key] = Read(seq: n)
-        ask(.progressRead(what: "page", key: key), of: key) { [weak self] outcome in self?.answered(key, n, outcome) }
+        ask(tab.read("page", key), of: key) { [weak self] outcome in self?.answered(key, n, outcome) }
     }
 
     /// A read on its way, a page on its way in: neither is waited for any more.
@@ -615,7 +621,7 @@ final class ProgressStore: ObservableObject {
 
     // MARK: Moving
 
-    /// The Progress tab was tapped while it was already selected: the card closes, else back to the main screen, else to its
+    /// The tab was tapped while it was already selected: the card closes, else back to the main screen, else to its
     /// top.
     func retap() {
         opening = nil
@@ -634,7 +640,7 @@ final class ProgressStore: ObservableObject {
 
     // MARK: Leaving
 
-    /// The tab or native Progress was left: a page that was on its way in does not come up behind the owner's back.
+    /// The tab, or its native half, was left: a page that was on its way in does not come up behind the owner's back.
     func left() {
         opening = nil
         // the page has let go of the picture with its tab
@@ -691,7 +697,7 @@ final class ProgressStore: ObservableObject {
     private func note(_ line: String) {
         events.append(line)
         if events.count > 80 { events.removeFirst(events.count - 80) }
-        Self.log.info("progress: \(line, privacy: .public)")
+        log.info("\(self.tab.id, privacy: .public): \(line, privacy: .public)")
     }
 
     /// What the probe reports: kinds, counts and states, never a figure, a name or a word of the owner's.

@@ -9,9 +9,10 @@ protocol NativeTabFront: UIViewController {
     var front: UIView? { get }
 }
 
-/// What stands in the Progress tab's slot: the stack, and over it, while a day is open, the layer with the dimmed list, the
-/// day's card and a log's question. Never a UIKit sheet: one of the page's editors has to come up over the card, and the
-/// web view it comes in lies over this whole controller in a visit. The layer is out of the tree while nothing is up.
+/// What stands in the slot of a tab drawn from blocks: the stack, and over it, while a day is open, the layer with the
+/// dimmed list, the day's card and a log's question. Never a UIKit sheet: one of the page's editors has to come up over the
+/// card, and the web view it comes in lies over this whole controller in a visit. The layer is out of the tree while
+/// nothing is up.
 @MainActor
 final class ProgressDeck: UIViewController, NativeTabFront {
     let nav: ProgressNavigationController
@@ -91,7 +92,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     func share(_ png: Data, as name: String) {
         guard presentedViewController == nil, viewIfLoaded?.window != nil else { return }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
-        let file = folder.appendingPathComponent(Self.fileName(name))
+        let file = folder.appendingPathComponent(Self.fileName(name, of: store.tab.id))
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try png.write(to: file, options: [.atomic, .completeFileProtection])
@@ -110,9 +111,9 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     }
 
     /// The page's name for it, as one file's name.
-    static func fileName(_ name: String) -> String {
+    static func fileName(_ name: String, of tab: String = BlockTab.progress.id) -> String {
         let bare = name.components(separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)).joined(separator: "-")
-        return bare.isEmpty || bare.hasPrefix(".") ? "progress.png" : String(bare.prefix(80))
+        return bare.isEmpty || bare.hasPrefix(".") ? "\(tab).png" : String(bare.prefix(80))
     }
 }
 

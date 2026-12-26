@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import FPCore
 
-/// The native Progress tab's stack: the main screen at its root and a screen for each page open over it
+/// The stack of a tab drawn from blocks: the main screen at its root and a screen for each page open over it
 /// (`TabStackController` says how the store's `path` and the stack follow each other).
 @MainActor
 final class ProgressNavigationController: TabStackController {
@@ -21,7 +21,7 @@ final class ProgressNavigationController: TabStackController {
     }
 }
 
-/// One screen of the native Progress: the main one, or a page over it, its blocks in a plain scroll view.
+/// One screen of the stack: the main one, or a page over it, its blocks in a plain scroll view.
 struct ProgressScreen: TabScreenContent {
     @ObservedObject var store: ProgressStore
     /// nil: the main screen.
