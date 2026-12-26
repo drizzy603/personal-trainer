@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-11"/>
+<meta name="build" content="20261225-12"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -586,7 +586,8 @@ html:not([data-dyn-type="1"]) .kt-day-chips{flex-wrap:wrap;}
 html:not([data-dyn-type="1"]) .kt-day-chips>.kt-day-chip{flex:1 0 21%!important;}
 html:not([data-dyn-type="1"]) .kt-rooms{grid-template-columns:1fr!important;}
 html:not([data-dyn-type="1"]) .kt-sheet .kt-mono[style^="flex-shrink:0;font-size:12px;"]{flex-shrink:1!important;max-width:44%;}
-html:not([data-dyn-type="1"]) :is(.kt-meta-row,.kt-ledger-hd){gap:10px;}
+html:not([data-dyn-type="1"]) .kt-ledger-hd{gap:10px;}
+html:not([data-dyn-type="1"]) .kt-meta-label+[style]{margin-left:10px;}   /* Log's Edit split; never the Coach hub's tile, which the native hub lays out alike (meta-row.json) */
 html:not([data-dyn-type="1"]) .wf-view .nav-title{display:none;}   /* the headline under it says the same */
 
 /* ── Profile header (settings) ───────────────────────────────────────────── */
