@@ -1851,8 +1851,9 @@ return { zoom: z, words: wide('') / wide('zoom:' + 1 / z + ';-webkit-text-size-a
 
 
 def words_grow(c, s, combo, ev, size):
-    """The page's words follow the phone's text size, as its boxes do: an iPhone's WebKit leaves the page's zoom out of every
-    word, and rules it alone reads put it back (-webkit-text-size-adjust): no engine of tests/specs can show it (spec 157)."""
+    """The page's words follow the phone's text size once, as its boxes do. Up to iOS 26 WebKit leaves the page's zoom out of
+    every word and the page puts it back (html.kt-tsa, -webkit-text-size-adjust); from iOS 27 a word grows with the zoom, and
+    put back there too it came out twice as much larger. No engine of tests/specs can show either (spec 157)."""
     w = result(ev, 'words')
     zoom, words = w.get('zoom') or 0, w.get('words') or 0
     c.check(s, '%s: the page\'s words are as much larger as its boxes' % combo, (zoom == 1 if size == 'large' else zoom > 1.15)
@@ -2352,6 +2353,7 @@ def self_test():
          grown('extra-extra-large', zoom=1.24, words=1.241) is True and grown('large', zoom=1, words=1) is True)
     case('words that stay as they are in larger boxes fail, as no zoom at a larger size and no answer do',
          grown('extra-extra-large', zoom=1.24, words=1.0) is False and grown('extra-extra-large', zoom=1, words=1) is False and grown('large') is False)
+    case('words that grow twice fail (the zoom put back on iOS 27, whose words follow it already)', grown('extra-extra-large', zoom=1.24, words=1.54) is False)
 
     # the strip behind the status bar, read in made-up shots (through sips, as a run's)
     with tempfile.TemporaryDirectory() as d:

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-9"/>
+<meta name="build" content="20261225-11"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -256,14 +256,13 @@ html,body{background:var(--bg);color:var(--text);
   font-family:'Inter',-apple-system,system-ui,sans-serif;
   -webkit-font-smoothing:antialiased;
   -webkit-text-size-adjust:100%;height:100%;overflow:hidden;letter-spacing:-.011em;}
-/* An iPhone sizes a text by this percentage of its written size and leaves every zoom out of it: at the plain 100% Larger
-   Text made each box larger and no word. So there it is the zoom's own, and what zooms by itself (the workout's card) says
-   both. There alone: Android's Chromium, and the specs' in a phone's shape, sizes a text by the zoom and by this. */
-@supports (-webkit-touch-callout:none){
-html,body{-webkit-text-size-adjust:calc(100%*var(--dt-z,1));}
-.kt-r-scroll>.kt-r-card-name,.kt-r-idle .kt-r-card-name,.kt-r-target,.kt-eng-name,.kt-step-row,.kt-rest-time,.kt-pr-hero{-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-big,1));}
-.kt-r-idle .kt-main-tag{-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-small,1));}
-}
+/* Up to iOS 26 an iPhone's engine sizes a text by this percentage of its written size and leaves every zoom out of it: at the
+   plain 100% Larger Text made each box larger and no word. There (html.kt-tsa: applyDynamicType measures it) the page asks
+   for the zoom's own percentage, and for both where something zooms by itself (the workout's card). iOS 27 and every other
+   engine grow the words with the zoom, and by this as well: asked there too, they came out twice as much larger. */
+html.kt-tsa,html.kt-tsa body{-webkit-text-size-adjust:calc(100%*var(--dt-z,1));}
+html.kt-tsa :is(.kt-r-scroll>.kt-r-card-name,.kt-r-idle .kt-r-card-name,.kt-r-target,.kt-eng-name,.kt-step-row,.kt-rest-time,.kt-pr-hero){-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-big,1));}
+html.kt-tsa .kt-r-idle .kt-main-tag{-webkit-text-size-adjust:calc(100%*var(--dt-z,1)*var(--r-small,1));}
 input,textarea,button,select{font-family:inherit;-webkit-appearance:none;appearance:none;outline:none;}
 /* A hint in the room's own muted colour, as the native screens draw theirs: an engine's own grey was 2:1 on paper. */
 ::placeholder{color:var(--muted);opacity:1;}
@@ -299,6 +298,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
    content (chat messages, long lists) doesn't bleed visibly under the Dynamic
    Island / clock. Modals (z 9998) and overlays (z 200) draw above this. The
    clock does not grow with Larger Text: its height is over --dt-z. */
+.kt-si-top{position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px)/var(--dt-z,1));background:var(--bg);z-index:1;pointer-events:none;}   /* the starter scrolls under the clock: this lies over it there */
 body::before{content:'';position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top)/var(--dt-z,1));transform:translateY(var(--kb-pan,0px));-webkit-transform:translateY(var(--kb-pan,0px));background:radial-gradient(circle at 87vw 14vh,color-mix(in srgb,var(--accent) 10%,transparent) 0%,transparent 36vh),var(--bg);z-index:100;pointer-events:none;}
 
 /* ── Tab bar — floating glass pill ──────────────────────────────────────── */
@@ -578,6 +578,16 @@ select option{background:var(--bg);}
    so the configuration reads without opening anything. */
 .settings-row-val{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;flex-shrink:0;white-space:nowrap;}
 html:not([data-dyn-type="1"]) .settings-row-val{flex-shrink:1;white-space:normal;text-align:right;max-width:44%;}   /* Larger Text: a long value takes a second line, never the name's place */
+html:not([data-dyn-type="1"]) .settings-row-body{min-width:min-content;}
+/* Larger Text: a name that stands on one line takes another, never three dots; what stands beside it gives way or goes under it. */
+html:not([data-dyn-type="1"]) :is([style*="text-overflow:ellipsis"],.kt-marquee-name,.kt-ov-name,.kt-vs-tray-t,.kt-vs-tray-s,.kt-vs-pick-name,.kt-vs-pick-meta,.kt-vs-side-n){white-space:normal!important;overflow:visible!important;overflow-wrap:break-word;}
+html:not([data-dyn-type="1"]) [onclick^="toggleStrengthChart"]>svg{width:56px!important;}
+html:not([data-dyn-type="1"]) .kt-day-chips{flex-wrap:wrap;}
+html:not([data-dyn-type="1"]) .kt-day-chips>.kt-day-chip{flex:1 0 21%!important;}
+html:not([data-dyn-type="1"]) .kt-rooms{grid-template-columns:1fr!important;}
+html:not([data-dyn-type="1"]) .kt-sheet .kt-mono[style^="flex-shrink:0;font-size:12px;"]{flex-shrink:1!important;max-width:44%;}
+html:not([data-dyn-type="1"]) :is(.kt-meta-row,.kt-ledger-hd){gap:10px;}
+html:not([data-dyn-type="1"]) .wf-view .nav-title{display:none;}   /* the headline under it says the same */
 
 /* ── Profile header (settings) ───────────────────────────────────────────── */
 .profile-row{display:flex;align-items:center;gap:14px;padding:8px 0 20px;}
@@ -787,7 +797,7 @@ html[data-room="dark"] .coach-input-row:focus-within{border-color:var(--lite);bo
 .wf-view .ed-contact{padding:18px;background:var(--card2);border:1px solid var(--border);border-radius:18px;margin-top:8px;}
 .wf-view .ed-contact-hd{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-bottom:8px;}
 .wf-view .ed-contact-line{font-size:14px;color:var(--text);line-height:1.55;margin-bottom:8px;}
-.wf-view .ed-contact-email{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent);letter-spacing:.02em;text-decoration:none;}
+.wf-view .ed-contact-email{overflow-wrap:anywhere;font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent);letter-spacing:.02em;text-decoration:none;}
 
 /* ── Editorial Today + Deck Runner (refresh per CLAUDE_CODE_HANDOFF.md) ───── */
 .kt-mono{font-family:'JetBrains Mono',ui-monospace,monospace;}
@@ -1278,6 +1288,7 @@ button:active{transform:scale(.97);}
 html[data-room="heavyweight"] .tight .kt-rest-mini .kt-rest-time{font-size:56px;}
 .kt-r-foot.more{border-top:1px solid var(--border);padding-top:10px;}
 .kt-r-card-top>.kt-r-card-meta+.kt-r-card-meta{margin-left:8px;}
+.no-ix .kt-r-card-meta>.ix{display:none;}
 .kt-rest>.kt-r-foot.more{margin-top:8px;}
 /* Engaged (M&M R1·B) — both steppers keep their shipped tap targets; the
    wells are the −/+ buttons (56px, --card2 on --card) and the numeral sits
@@ -9995,7 +10006,7 @@ function renderRunSegment(){
       'padding:12px 16px;border-radius:14px;border:1px solid var(--border);margin-bottom:18px;">'+
       '<div style="font-size:13px;color:var(--muted);">Connect Apple Health to auto-detect workouts</div>'+
       '<button onclick="importFromHealth()" style="background:none;border:none;color:var(--accent);'+
-        'font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;padding:0;-webkit-tap-highlight-color:transparent;">Connect →</button>'+
+        'font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;padding:0 0 0 12px;white-space:nowrap;-webkit-tap-highlight-color:transparent;">Connect →</button>'+
     '</div>';
   }
 
@@ -11853,7 +11864,8 @@ function _runnerFit(){
   // The first line: to a tenth under the standard size, and measured to a fraction of a pixel (its dots come at less than
   // one, in WebKit at none at all: they stay only where the text is really too long).
   var cut=function(e){ var g=document.createRange(); e.style.textOverflow='clip'; g.selectNodeContents(e); return g.getBoundingClientRect().width>e.getBoundingClientRect().width+.05; };
-  low*=.9; give('--r-meta', function(){ return first.some(cut); });
+  low*=.9; card.classList.remove('no-ix'); give('--r-meta', function(){ return first.some(cut); });
+  if(first.some(cut) && first[0].querySelector('.ix')){ card.classList.add('no-ix'); give('--r-meta', function(){ return first.some(cut); }); }
   first.forEach(function(e){ if(cut(e)) e.style.textOverflow=''; });
   if(face){
     var steps=card.querySelector('.kt-rpe-row');
@@ -11930,7 +11942,7 @@ function renderDeckRunner(){
   // One mono meta line replaces the 48px index numeral + prescription pill
   // (R1 redlines); its right half is state-aware.
   var idxStr = String(runnerExIdx+1).padStart(2,'0')+' / '+String(total).padStart(2,'0');
-  var topL, topR;
+  var topL, topR, idx = '<span class="ix">'+idxStr+' · </span>';   // goes where the line has no room for it (_runnerFit): the strip under the card says it too
   if(exerciseDone){
     // A finished exercise kept its set ledger editable but lost the Edit
     // button, so picking the wrong lift and only noticing after the last set
@@ -11941,16 +11953,16 @@ function renderDeckRunner(){
       '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerExEdit('+runnerExIdx+')">Edit</button>'+
     '</div>';
   } else if(runnerResting){
-    topL = idxStr+' · SET '+done+' LOGGED';
+    topL = idx+'SET '+done+' LOGGED';
     topR = '<span class="kt-r-card-meta">NEXT · SET '+_restNextSet(_restNextEx(ex))+'</span>';
   } else if(runnerEngaged){
-    topL = idxStr+' · SET '+(done+1)+' OF '+ex.sets;
+    topL = idx+'SET '+(done+1)+' OF '+ex.sets;
     topR = '<div style="display:flex;gap:7px;flex-shrink:0;">'+
       '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerCueSheet()">Cues</button>'+
       '<button class="kt-r-mini-btn" onclick="event.stopPropagation();openRunnerExEdit('+runnerExIdx+')">Edit</button>'+
     '</div>';
   } else if(mirroring){
-    topL = idxStr+' · SET '+(done+1)+' OF '+ex.sets;
+    topL = idx+'SET '+(done+1)+' OF '+ex.sets;
     topR = '<span class="kt-r-card-meta">MIRRORING</span>';
   } else {
     topL = idxStr;
@@ -15296,7 +15308,7 @@ function _siPaint(){
     document.body.appendChild(el);
   }
   var qs=_siQs(), total=qs.length;
-  var html='<div style="min-height:100%;display:flex;flex-direction:column;">'+
+  var html='<div class="kt-si-top"></div><div style="min-height:100%;display:flex;flex-direction:column;">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">'+
     '<button onclick="_siBack()" style="background:none;border:none;color:var(--accent-ink);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;padding:8px 8px 8px 0;-webkit-tap-highlight-color:transparent;">‹ Back</button>'+
     '<span class="kt-mono" style="font-size:11px;font-weight:600;color:var(--muted);">'+
@@ -20234,7 +20246,7 @@ function openProfileSheet(){
   var p=getProfile();
   var fields=PROFILE_FIELDS.map(function(f){
     return '<label for="pf-'+f[0]+'" class="kt-mono" style="display:block;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);margin:12px 0 6px;">'+f[1].toUpperCase()+'</label>'+
-      '<textarea id="pf-'+f[0]+'" rows="1" maxlength="300" enterkeyhint="done" oninput="_growField(this)" onkeydown="_fieldDone(event)" placeholder="'+(f[0]==='injuries'?'e.g. left shoulder \u2014 no dips':f[0]==='equipment'?'e.g. home gym, dumbbells to 50':'\u2014')+'" style="display:block;width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:10px 13px;font-size:16px;line-height:1.35;color:var(--text);resize:none;overflow:hidden;">'+_esc(p[f[0]]||'')+'</textarea>';
+      '<textarea id="pf-'+f[0]+'" rows="1" maxlength="300" enterkeyhint="done" oninput="_growField(this)" onkeydown="_fieldDone(event)" placeholder="'+(f[0]==='injuries'?'e.g. left shoulder \u2014 no dips':f[0]==='equipment'?'e.g. home gym, dumbbells':'\u2014')+'" style="display:block;width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:10px 13px;font-size:16px;line-height:1.35;color:var(--text);resize:none;overflow:hidden;">'+_esc(p[f[0]]||'')+'</textarea>';
   }).join('');
   var overlay=document.createElement('div'); overlay.id='profileOverlay'; overlay.className='kt-sheet-overlay';
   overlay.innerHTML='<div class="kt-sheet">'+
@@ -25011,7 +25023,7 @@ function applyTheme(name) {
 // themes can be compared without leaving the sheet.
 function _buildThemeRows(){
   var order=['heavyweight','dark'];
-  return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">'+
+  return '<div class="kt-rooms" style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">'+
     order.map(function(id){
       var sel=currentTheme===id;
       if(id==='auto'){
@@ -25396,7 +25408,7 @@ function renderSettings() {
         }).join('');
         schedHTML='<div style="padding:14px 18px 16px;">'+
           '<div style="font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.05em;text-transform:uppercase;margin-bottom:10px;">Weekly schedule</div>'+
-          '<div style="display:flex;gap:5px;">'+chips+'</div>'+
+          '<div class="kt-day-chips" style="display:flex;gap:5px;">'+chips+'</div>'+
           (function(){
             if(_schedEditDow==null) return '';
             var cur=wPlan[_schedEditDow]||{}, curT=cur.type||'Rest';
@@ -27031,7 +27043,7 @@ function _buildExLibHTML(){
       '<button class="ex-modal-close" onclick="closeExLib()" aria-label="Close">✕</button>'+
     '</div>'+
     '<div style="padding:14px 18px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:10px;flex-shrink:0;">'+
-      '<input id="exlibSearch" type="text" placeholder="Search exercises or muscles…" autocomplete="off" value="'+_esc(_libSearch)+'" '+
+      '<input id="exlibSearch" type="text" placeholder="Exercise or muscle" autocomplete="off" value="'+_esc(_libSearch)+'" '+
         'style="width:100%;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:11px 14px;color:var(--text);font-size:16px;box-sizing:border-box;"/>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+pillsHTML+'</div>'+
     '</div>'+
@@ -27204,12 +27216,23 @@ function _dynTypeScale(force){
   var px=parseFloat(getComputedStyle(el).fontSize)||17;
   return Math.max(1, Math.min(1.25, Math.round(px/17*100)/100));
 }
+// Whether this engine leaves a zoom out of the words (WebKit up to iOS 26): a word as wide under the root's zoom as with that
+// zoom taken back. Asked of the engine itself, once a document: the user agent says 18_7 on every iOS since.
+var _wordsStill=null;
+function _zoomLeavesWords(z){
+  var e=document.createElement('span'), wide=function(css){ e.style.cssText='position:absolute;left:-9999px;top:0;white-space:nowrap;font:16px sans-serif;-webkit-text-size-adjust:100%;'+css; return e.getBoundingClientRect().width; };
+  e.textContent='Hamburgefonstiv'; e.setAttribute('aria-hidden','true'); document.body.appendChild(e);
+  var still=wide('')<wide('zoom:'+1/z+';')*(1+z)/2;
+  e.remove(); return still;
+}
 function applyDynamicType(force){
   var sc=_dynTypeScale(force), root=document.documentElement;
   root.style.zoom = sc===1 ? '' : String(sc);
   root.setAttribute('data-dyn-type', sc===1?'1':String(sc));
   // The zoom scales 100dvh as well: #app divides its height by --dt-z to stay one screen tall.
   if(sc===1) root.style.removeProperty('--dt-z'); else root.style.setProperty('--dt-z', String(sc));
+  if(sc!==1 && _wordsStill==null) _wordsStill=_zoomLeavesWords(sc);
+  root.classList.toggle('kt-tsa', sc!==1 && !!_wordsStill);
   if(window._fp && _fp.tabs && _fp.tabs.mode) _fpBarApply();   // the native bar's numbers in CSS px at the new zoom
   if(window._vvChatSync) _vvChatSync();   // keys up: --vv-h and --vv-top are in CSS px at the zoom
   // A smaller text size lowers the root zoom: fields raised for the larger one go up again.
