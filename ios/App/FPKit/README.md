@@ -920,8 +920,8 @@ two others, with one difference: a launch begins on it, before the page has sent
 
 - *The first frame* is the room's bare ground. A page that may give the Log away draws only a stand-in there, with no ground
   of its own, so from `adopt` on the web view is clear over the slot's ground (`RootTabController.awaitNative()`), as it is
-  after a native tab. `Binding.standIn` says that this still holds: set at the install when the scene's first tab is native
-  in this binary and on, it ends at the tab's `present` (one refused too), at its `dismiss`, at a hello whose answer leaves
+  after a native tab. `Binding.standIn` says that this still holds: set at the install when the scene's first tab is the
+  Log and the Log is native in this binary and on (a launch on another tab, a share's or a tool's, is as in builds 65 and 66), it ends at the tab's `present` (one refused too), at its `dismiss`, at a hello whose answer leaves
   the tab out, at its `screens.off` and at the fallback, and the page gets its ground once it has run that answer. Another
   tab tapped meanwhile is the page's as ever, and back on the Log the ground is bare again. A document that goes before it
   came changes nothing.

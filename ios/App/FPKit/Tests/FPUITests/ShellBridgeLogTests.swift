@@ -129,8 +129,8 @@ final class ShellBridgeLogTests: TabBridgeCase {
 
     /// A launch on another tab, and one whose Log is off: the page's ground from the first frame, as in build 66.
     func test05WithoutANativeLogToComeTheGroundIsThePagesFromTheFirstFrame() async throws {
-        let other = try await scene(first: "progress", hello: nil, bridge: makeBridge(binary: ["coach", "coachHome", "log", "settings", "tabs"], shell: "67"))
-        XCTAssertTrue(other.ownGround, "a first tab that is the page's")
+        let other = try await scene(first: "progress", hello: nil, bridge: bridge())
+        XCTAssertTrue(other.ownGround, "another first tab")
         let off = try await scene(hello: nil, bridge: bridge { Policy(screens: ["log": .off]) })
         XCTAssertEqual(off.installed.screens, ["coach", "coachHome", "progress", "settings", "tabs"])
         XCTAssertTrue(off.ownGround, "the policy file")

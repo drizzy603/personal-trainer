@@ -213,7 +213,7 @@ public final class ShellBridge: NSObject {
         /// Build 63: the coachLive pushes dropped unread or unapplied (said in the log at the first and every 200th: a
         /// page can send twenty a second).
         var liveDrops = 0
-        /// The scene's first tab while it may still turn native: the page draws only a stand-in there, and the web view stays
+        /// The Log as the scene's first tab while it may still turn native: the page draws only a stand-in there, and the web view stays
         /// clear over the room's ground until its `present`, its `dismiss` or a hello without it (build 67).
         var standIn: String?
         /// While a visit ends because its page is being replaced: that page is told nothing.
@@ -461,7 +461,8 @@ public final class ShellBridge: NSObject {
         #if DEBUG
         ShellProbe.shared?.installed(webView: webView)
         #endif
-        if tabsRoot, let first = scene?.first, tabs[first] != nil, on.on.contains(first) { b.standIn = first }
+        // the tab a launch begins on; one that begins on another (a share, a tool's route) finds it as builds 65 and 66 left it
+        if tabsRoot, scene?.first == "log", tabs["log"] != nil, on.on.contains("log") { b.standIn = "log" }
         return ShellInstall(screens: on.on, tabsRoot: tabsRoot, features: b.flagStreams ? [StreamFeature.name] : [])
     }
 
