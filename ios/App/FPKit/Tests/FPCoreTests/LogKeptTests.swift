@@ -111,7 +111,8 @@ final class LogKeptTests: XCTestCase {
         XCTAssertEqual(k.open(again)["km"].text, "8")
     }
 
-    /// Yoga, no: Hiking. The minutes, the day and the notes go along, what only yoga has does not.
+    /// Yoga, no: Hiking. The day and the notes that were typed go along; what only yoga has does not, and the minutes nobody
+    /// typed are hiking's own.
     func testAnotherTypeOfActivity() throws {
         var k = LogKept()
         k.open(try form("activity:Yoga", [type("Yoga"), text("minutes", "45"), text("f:Style"), date(22), text("notes")]))
@@ -121,9 +122,27 @@ final class LogKeptTests: XCTestCase {
         k.type(.text("Hiking"), into: "type", of: "activity:Yoga")
         let hiking = try form("activity:Hiking", [type("Hiking"), text("minutes", "120"), text("f:Climb"), date(22), text("notes")])
         let d = k.open(hiking, from: "activity:Yoga")
-        XCTAssertEqual(d.values, ["type": .text("Hiking"), "minutes": .text("45"), "f:Climb": .text(""), "date": .text("2026-12-20"), "notes": .text("In the park")])
+        XCTAssertEqual(d.values, ["type": .text("Hiking"), "minutes": .text("120"), "f:Climb": .text(""), "date": .text("2026-12-20"), "notes": .text("In the park")])
         XCTAssertEqual(d.touched, ["date", "notes"])
         XCTAssertEqual(k.drafts.keys.sorted(), ["activity:Hiking"])
+        // minutes that were typed go along
+        k.type(.text("50"), into: "minutes", of: "activity:Hiking")
+        let yoga = k.open(try form("activity:Yoga", [type("Yoga"), text("minutes", "45"), text("f:Style"), date(22), text("notes")]), from: "activity:Hiking")
+        XCTAssertEqual([yoga["minutes"].text, yoga["notes"].text, yoga["date"].text], ["50", "In the park", "2026-12-20"])
+    }
+
+    /// A figure typed for one kind of activity never lands in another kind's field of the same name: 12.5 miles on the bike
+    /// are no 12.5 metres in the pool.
+    func testAFigureOfOneTypeStaysThere() throws {
+        func distance(_ unit: String, _ value: String = "") -> JSONValue { ["id": "f:distance", "kind": "number", "label": "Distance", "value": .string(value), "unit": .string(unit)] }
+        var k = LogKept()
+        k.open(try form("activity:Cycling", [type("Cycling"), text("minutes", "60"), distance("mi"), text("notes")]))
+        k.type(.text("12.5"), into: "f:distance", of: "activity:Cycling")
+        let swimming = try form("activity:Swimming", [type("Swimming"), text("minutes", "30"), distance("m"), text("notes")])
+        let d = k.open(swimming, from: "activity:Cycling")
+        XCTAssertEqual(d["f:distance"].text, "")
+        XCTAssertEqual(d.fields(swimming, today: nil)["f:distance"], "")
+        XCTAssertEqual(d.touched, [])
     }
 
     /// Words that wait in the other type's form give way only to words that were typed.

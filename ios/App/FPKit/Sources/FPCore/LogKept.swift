@@ -76,8 +76,8 @@ public struct LogKept: Equatable, Sendable {
     // MARK: What was typed
 
     /// The words for a form that was just read: those typed into it before, else its own. A form read again brings only its
-    /// description. `from`: the form it takes the place of, in another type of activity: what the two have in common goes
-    /// along.
+    /// description. `from`: the form it takes the place of, in another type of activity: the minutes, the day and the notes
+    /// typed there go along.
     @discardableResult
     public mutating func open(_ form: LogForm, from old: String? = nil) -> LogDraft {
         var draft = drafts[form.key] ?? LogDraft()
@@ -111,14 +111,17 @@ public struct LogDraft: Equatable, Sendable {
         touched.insert(field)
     }
 
-    /// The words of the form it takes the place of, but the type that was chosen away from.
+    /// What every type of activity has: the page's own names.
+    static let common: Set<String> = ["minutes", "date", "notes"]
+
+    /// Of the form it takes the place of, what was typed into the fields every type has. What nobody typed is the new
+    /// form's own (another type's usual length is not this one's), and a field of one type alone stays there: its name may
+    /// come again in another unit.
     mutating func take(_ was: LogDraft, to form: LogForm) {
-        for f in form.fields where was.values[f.id] != nil && f.id != "type" {
-            let typed = was.touched.contains(f.id)
-            // what waits here from an earlier time gives way to typed words alone
-            guard typed || !touched.contains(f.id) else { continue }
-            values[f.id] = was.values[f.id]
-            if typed { touched.insert(f.id) }
+        for f in form.fields where Self.common.contains(f.id) && was.touched.contains(f.id) {
+            guard let typed = was.values[f.id] else { continue }
+            values[f.id] = typed
+            touched.insert(f.id)
         }
     }
 
