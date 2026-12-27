@@ -578,7 +578,7 @@ struct LogFormMoves: View {
         let m = moves[i], said = m.name.isEmpty ? "Movement \(i + 1)" : m.name, nameId = id(i, "name")
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
-                LogFormWords(id: nameId, text: m.name, label: "Movement \(i + 1)", hint: "Name", capitals: .words, keys: own(i, \.name)).id("field:" + nameId)
+                LogFormWords(id: nameId, text: m.name, label: "Movement \(i + 1)", hint: "Name", capitals: .words, keys: own(i, \.name)).logPlace(nameId)
                 Button {
                     var all = moves
                     all.remove(at: i)
@@ -605,13 +605,19 @@ struct LogFormMoves: View {
                 }
                 .padding(.bottom, t.px(10))
             }
-            LogFormSides(need: t.px(116), line: t.px(10)) {
-                small(i, "reps", "Reps", m.reps, .reps, "", said).id("field:" + id(i, "reps"))
+            LogFormSides(need: room(unit), line: t.px(10)) {
+                small(i, "reps", "Reps", m.reps, .reps, "", said).logPlace(id(i, "reps"))
                 Color.clear
-                small(i, "load", "Load", m.load, .decimal, unit, said).id("field:" + id(i, "load"))
+                small(i, "load", "Load", m.load, .decimal, unit, said).logPlace(id(i, "load"))
             }
         }
         .padding(.horizontal, t.px(16)).padding(.top, t.px(5)).padding(.bottom, t.px(14))
+    }
+
+    /// What half a line has to hold: "Load", "21-15-9" and the unit.
+    private func room(_ unit: String) -> CGFloat {
+        func wide(_ s: String, _ size: CGFloat, _ weight: Int) -> CGFloat { ProgressWords.width(s, t.uiFont(.body, size, weight)) }
+        return max(wide("Reps", 15, 400), wide("Load", 15, 400)) + wide("21-15-9", 17, 560) + wide(unit, 15, 400) + t.px(34)
     }
 
     /// Four names at most that begin with what is typed, or hold a word that does.
