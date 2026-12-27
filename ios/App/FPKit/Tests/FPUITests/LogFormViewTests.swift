@@ -306,6 +306,17 @@ final class LogFormViewTests: XCTestCase {
         XCTAssertEqual(r.editing, "Weight, lb", "a step takes no keys away")
     }
 
+    /// With nothing in the field there is nothing to step from: the keys come.
+    func testAStepFromNothing() throws {
+        let r = try rig("form-weight-first")
+        r.press("0.2 lb more")
+        XCTAssertEqual(r.text("weight"), "", "not the least weight there is")
+        XCTAssertEqual(r.editing, "Weight, lb")
+        r.type("181", into: "Weight, lb")
+        r.press("0.2 lb less")
+        XCTAssertEqual(r.text("weight"), "180.8")
+    }
+
     /// The figure keeps its size and its place whatever is typed.
     func testTheStepperStandsStill() throws {
         for (width, size) in [(402, DynamicTypeSize.large), (320, .large), (320, .xxLarge)] as [(CGFloat, DynamicTypeSize)] {
@@ -406,6 +417,53 @@ final class LogFormViewTests: XCTestCase {
         XCTAssertTrue(r.views(UIDatePicker.self).isEmpty, "the keys take its place")
     }
 
+    /// A day that was chosen stays the day it is, and says so the morning after: the page's word was for the day it was read on.
+    func testADayOfAnotherMorning() throws {
+        let r = try rig("typed/form-run")
+        r.stage.kept.type(.text("2026-12-20"), into: "date", of: "run")
+        r.stage.kept.type(.text("2026-12-21"), into: "date", of: "run")
+        r.settle()
+        XCTAssertNotNil(r.element("Date, Today"), "\(r.labels)")
+        r.stage.model = try LogScreenTests().changed("work", words: [("\"today\":\"2026-12-21\"", "\"today\":\"2026-12-22\"")])
+        r.settle()
+        XCTAssertEqual(r.text("date"), "2026-12-21")
+        XCTAssertNotNil(r.element("Date, Monday, December 21"), "\(r.labels)")
+        XCTAssertNil(r.element("Date, Today"))
+        // one that was left alone is saved as the day it is by then, and keeps the page's word
+        let alone = try rig("typed/form-run")
+        alone.stage.model = r.stage.model
+        alone.settle()
+        XCTAssertNotNil(alone.element("Date, Today"), "\(alone.labels)")
+    }
+
+    /// The hint of a field of words is said while the field is empty, as a figure's is.
+    func testAHintIsSaid() throws {
+        let r = try rig("form-run")
+        guard case .text(let hint?, _)? = r.stage.form.field("notes")?.kind else { return XCTFail("no hint") }
+        let notes = try XCTUnwrap(r.words("Notes"))
+        XCTAssertEqual(notes.accessibilityValue, hint)
+        r.type("Along the river", into: "Notes")
+        XCTAssertEqual(notes.accessibilityValue, "Along the river")
+    }
+
+    /// The line under the figures has its room before its words come, and keeps it when they go: nothing under it moves.
+    func testTheLineUnderTheFiguresHasItsRoom() throws {
+        let run = try rig("typed/form-run"), empty = run.stage.tall, line = "4:25 per km"
+        XCTAssertGreaterThan(empty, 300)
+        run.stage.state.live = line
+        run.settle()
+        XCTAssertNotNil(run.element(line), "\(run.labels)")
+        XCTAssertEqual(run.stage.tall, empty, accuracy: 1)
+        let weight = try rig("typed/form-weight"), with = weight.stage.tall, said = weight.labels
+        XCTAssertNotNil(weight.element("The same as yesterday"))
+        weight.stage.state.live = nil
+        weight.settle()
+        XCTAssertEqual(weight.stage.tall, with, accuracy: 1)
+        XCTAssertEqual(weight.labels, said.filter { $0 != "The same as yesterday" }, "and nothing is said in its place")
+        // a form that never had one keeps no room for it
+        XCTAssertLessThan(try rig("form-weight-first").stage.tall, with - 15)
+    }
+
     func testMore() throws {
         let r = try rig("typed/form-run")
         XCTAssertFalse(r.fields.contains("Heart rate, per minute"))
@@ -503,6 +561,24 @@ final class LogFormViewTests: XCTestCase {
         r.stage.wrong("It could not be saved. Try again.", at: nil)
         r.settle()
         XCTAssertEqual(r.labels.suffix(2), ["It could not be saved. Try again.", "Save run"])
+    }
+
+    /// What was wrong at no field is on the glass while a field has the keys too: the button it stands over is gone then.
+    func testAFaultAtNoFieldWhileTyping() throws {
+        let r = try rig("typed/form-run"), text = "It could not be saved. Try again."
+        r.type("5", into: "Distance, km")
+        r.stage.wrong(text, at: nil)
+        r.settle()
+        XCTAssertEqual(r.editing, "Distance, km")
+        XCTAssertNotNil(r.element(text), "\(r.labels)")
+        // and one at a field this form has not
+        r.stage.wrong("Nothing of that name.", at: "gone")
+        r.settle()
+        XCTAssertNotNil(r.element("Nothing of that name."), "\(r.labels)")
+        XCTAssertNil(r.element(text))
+        r.leave()
+        XCTAssertEqual(r.labels.suffix(2), ["Nothing of that name.", "Save run"], "over the button once the keys are gone")
+        XCTAssertEqual(r.labels.filter { $0 == "Nothing of that name." }.count, 1)
     }
 
     /// The field a fault is said at comes into sight, on a small glass too.
@@ -672,6 +748,15 @@ final class LogFormViewTests: XCTestCase {
                 s.kept.type(.text("900"), into: "hr", of: "run")
                 s.state.fault = .init(field: "hr", text: "Heart rate is between 30 and 250.", n: 1)
             }
+            // what was wrong at no field while a field has the keys: under the head
+            let typing = Rig(Stage(try model(lime), try Self.form("typed/form-run")), size: .large, CGSize(width: 402, height: 620), whole: false)
+            rigs.append(typing)
+            typing.type("5", into: "Distance, km")
+            typing.stage.wrong("It could not be saved. Try again.", at: nil)
+            typing.settle()
+            // the window, as CoachRenderTests draws one: the hosting view alone drew nothing here
+            try LogViewTests.save(UIGraphicsImageRenderer(bounds: typing.window.bounds).image { c in if !typing.window.drawHierarchy(in: typing.window.bounds, afterScreenUpdates: true) { typing.host.view.layer.render(in: c.cgContext) } }, "\(lime ? "lime" : "hw")-typed-form-run-nowhere-402")
+            typing.close()
             try shoot("form-crossfit", "busy") { s in
                 s.kept.type(.text("Fran in 6:40, 75 lb"), into: "describe", of: s.form.key)
                 s.kept.type(.moves([.init(name: "Thruster", reps: "21-15-9", load: "75"), .init()]), into: "moves", of: s.form.key)

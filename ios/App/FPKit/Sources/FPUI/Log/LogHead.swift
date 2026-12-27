@@ -6,7 +6,8 @@ import FPCore
 // What stands over a page of the native Log: the title and its line, the places, the week.
 
 /// The title, the date and the week, and the way back to today. As high as the highest of its place's pages, so that
-/// nothing under it moves when a day is turned.
+/// nothing under it moves when a day is turned; the room a shorter one leaves is over it, and its last line stands where
+/// every day's does.
 struct LogHead: View {
     let place: LogModel.Place
     let page: ProgressPage
@@ -16,7 +17,7 @@ struct LogHead: View {
     @Environment(\.roomTheme) private var t
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .bottomLeading) {
             ForEach(Array(place.pages.enumerated()), id: \.offset) { _, other in
                 if other.key != page.key { words(other).hidden() }
             }
@@ -229,19 +230,42 @@ struct LogStrip: View {
     @Environment(\.roomTheme) private var t
 
     var body: some View {
-        ProgressColumns(shares: days.map { _ in 1 }, gap: 0) {
-            ForEach(days, id: \.id) { day in
-                Button { choose(day.id) } label: { LogDayLook(day: day, shown: day.id == shown) }
-                    .buttonStyle(PressDim(opacity: 0.55))
-                    .settingsSpoken(day.spoken, selected: day.id == shown, enabled: true) { choose(day.id) }
-                    .layoutValue(key: ProgressColumns.Need.self, value: 0)
-                    // its tick over the next day's disc
-                    .zIndex(day.done ? 1 : 0)
+        LogSides(narrow: t.px(4), wide: t.px(9)) {
+            ProgressColumns(shares: days.map { _ in 1 }, gap: 0) {
+                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                    Button { choose(day.id) } label: { LogDayLook(day: day, shown: day.id == shown) }
+                        .buttonStyle(PressDim(opacity: 0.55))
+                        .settingsSpoken(day.spoken, selected: day.id == shown, enabled: true) { choose(day.id) }
+                        .layoutValue(key: ProgressColumns.Need.self, value: 0)
+                        // its tick over the next day's disc, a ticked one's too
+                        .zIndex(day.done ? Double(days.count - i) : 0)
+                }
             }
         }
-        .padding(.horizontal, t.px(9))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "This week"))
+    }
+}
+
+/// The room at the week's sides: less on a phone of 345 points and under, where seven days are a finger wide only so.
+struct LogSides: Layout {
+    let narrow: CGFloat
+    let wide: CGFloat
+
+    func side(_ width: CGFloat) -> CGFloat { width <= 345 ? narrow : wide }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        guard let width = proposal.width, width.isFinite else {
+            let own = v.sizeThatFits(proposal)
+            return CGSize(width: own.width + 2 * wide, height: own.height)
+        }
+        return CGSize(width: width, height: v.sizeThatFits(ProposedViewSize(width: max(0, width - 2 * side(width)), height: proposal.height)).height)
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let s = side(b.width)
+        subviews.first?.place(at: CGPoint(x: b.minX + s, y: b.minY), proposal: ProposedViewSize(width: max(0, b.width - 2 * s), height: b.height))
     }
 }
 
@@ -256,7 +280,9 @@ struct LogDayLook: View {
     var body: some View {
         VStack(spacing: 0) {
             small(day.dow, day.today ? 700 : 500, day.today ? .text : .muted)
-            number.padding(.top, t.px(2)).padding(.bottom, t.px(4))
+            GeometryReader { g in number(Self.fit(g.size.width, t)).frame(width: g.size.width, height: g.size.height) }
+                .frame(height: min(t.px(36), 40))
+                .padding(.top, t.px(2)).padding(.bottom, t.px(4))
             small(day.word, shown || day.today ? 700 : idle ? 500 : 600, shown || day.today || !idle ? .text : .muted)
                 .strikethrough(day.out, color: t.color(.muted))
         }
@@ -271,22 +297,32 @@ struct LogDayLook: View {
             .padding(.horizontal, 2)
     }
 
-    private var number: some View {
-        let paper = t.flavor == .paper, p = ProgressPaint(t)
+    /// The share of its size a day's number, its disc and its tick have in a column this wide: all of it while the tick,
+    /// which stands out to the right, ends before the next day's number begins. In large text on a narrow phone the
+    /// number grows no further than that.
+    static func fit(_ column: CGFloat, _ t: RoomTheme) -> CGFloat {
+        let reach = min(t.px(36), 40) / 2 + t.px(10), number = LogFit.line("88", 18, 700, -0.03, t) / 2
+        // the tick's rim of 2, and a little air
+        return min(1, max(0.5, (column - 3.5) / (reach + number)))
+    }
+
+    /// `z`: the share of its size it has (`fit`).
+    private func number(_ z: CGFloat) -> some View {
+        let paper = t.flavor == .paper, p = ProgressPaint(t), disc = min(t.px(36), 40) * z
         return Text(verbatim: day.num)
-            .settingsText(18, line: 20, weight: day.today ? 700 : idle ? 500 : 600, em: -0.03, t)
+            .settingsText(18 * z, line: 20 * z, weight: day.today ? 700 : idle ? 500 : 600, em: -0.03, t)
             .foregroundStyle(day.today ? t.color(paper ? .onAccent : .bg) : t.color(idle && !shown ? .muted : .text))
             .lineLimit(1).minimumScaleFactor(0.7)
             // seven of them stand beside each other in large text too
-            .frame(width: min(t.px(36), 40), height: min(t.px(36), 40))
+            .frame(width: disc, height: disc)
             .background { if day.today { Circle().fill(t.color(paper ? .accent : .text)) } }
             .overlay { if shown, !day.today { Circle().strokeBorder(t.color(.text), lineWidth: 2) } }
             .overlay(alignment: .bottomTrailing) {
                 if day.done {
-                    Circle().fill(p.tag).overlay { Image(systemName: "checkmark").font(.system(size: t.px(7.5), weight: .heavy)).foregroundStyle(p.tagInk) }
-                        .frame(width: t.px(15), height: t.px(15))
+                    Circle().fill(p.tag).overlay { Image(systemName: "checkmark").font(.system(size: t.px(7.5) * z, weight: .heavy)).foregroundStyle(p.tagInk) }
+                        .frame(width: t.px(15) * z, height: t.px(15) * z)
                         .background(Circle().fill(t.color(.bg)).padding(-2))
-                        .offset(x: t.px(10), y: t.px(-3))
+                        .offset(x: t.px(10) * z, y: t.px(-3) * z)
                 }
             }
     }

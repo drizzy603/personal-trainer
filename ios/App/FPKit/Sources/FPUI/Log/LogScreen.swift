@@ -61,7 +61,10 @@ struct LogScreen: View {
         }
         .onChange(of: name) { was, name in
             // a day turned at its place goes up as the page changes; another place stands where it was left
-            scroll(to: kept.scroll[name] ?? 0, animated: was.split(separator: "/").first == name.split(separator: "/").first)
+            let y = kept.scroll[name] ?? 0, animated = was.split(separator: "/").first == name.split(separator: "/").first
+            // told in the update that brings the page, a place is not always gone to (a new model's page, one whose button
+            // over the bar comes or goes): told a turn later, with the page laid out, it is
+            DispatchQueue.main.async { scroll(to: y, animated: animated) }
         }
         .onChange(of: gone) { _, g in titleGone(g) }
         .environment(\.roomTheme, t)

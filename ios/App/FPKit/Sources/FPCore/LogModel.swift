@@ -155,10 +155,12 @@ extension LogModel.Place {
         self.first = first ?? one.key
         // the days as a list, or in `days`
         let days = json["strip"]?.array != nil ? json["strip"] : json["strip"]?["days"]
+        var seen: Set<String> = []
         let strip = out.list(days, "strip") { d, _ -> LogModel.Day in
             let id = try need(try object(d), "id")
             // a press on it would turn to nothing
             guard pages.contains(where: { $0.key == id }) else { throw Missing("no page") }
+            guard seen.insert(id).inserted else { throw Missing("a day twice") }
             let dow = d["dow"]?.string ?? "", num = d["num"]?.string ?? "", word = d["word"]?.string ?? ""
             return LogModel.Day(id: id, dow: dow, num: num, word: word, done: d["done"]?.bool ?? false, out: d["out"]?.bool ?? false, rest: d["rest"]?.bool ?? false,
                                 today: d["today"]?.bool ?? false, spoken: progressText(d["spoken"]) ?? [dow, num, word].filter { !$0.isEmpty }.joined(separator: " "))
