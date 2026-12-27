@@ -54,11 +54,12 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
             root.setCard(on, for: screen)
         }
         store.hooks.share = { [weak self] png, name in self?.deck?.share(png, as: name) }
-        store.hooks.formed = { [weak self] in
+        store.hooks.formed = { [weak self] back in
             guard let self else { return }
             self.deck?.formChanged()
-            // what the sheet covered is back under the finger: the list, where Save and Cancel were
-            guard self.store.form == nil, self.store.up, !self.store.visiting else { return }
+            // what the sheet covered is back under the finger: the list, where Save and Cancel were. Not when another tab,
+            // a workout or a screen of the page's took its place: that is the page's own, with every touch
+            guard back, self.store.form == nil, self.store.up, !self.store.visiting else { return }
             if #available(iOS 26.0, *), let root = self.root as? RootTabController { root.beginRest(whole: true) }
         }
         store.hooks.tab = { [weak self] id in self?.select(id) }

@@ -462,6 +462,9 @@ final class ShellBridgeLogTests: TabBridgeCase {
 
     // MARK: Forms
 
+    /// The form's sheet as the deck asked for it.
+    private var stand = SheetsStandIn()
+
     private func deck(_ s: Scene) -> ProgressDeck? { s.root.native["log"]?.slot.content as? ProgressDeck }
 
     /// The page's side of the forms: the typed fixtures by their keys, a line for whatever is typed, and a save that finds
@@ -490,9 +493,11 @@ final class ShellBridgeLogTests: TabBridgeCase {
         try await forms(s)
         let store = try log(s).store
         store.restSeconds = 0
+        stand = SheetsStandIn()
+        try XCTUnwrap(deck(s)).sheets = stand
         store.press(.form(key), on: nil)
         try await expect("the form") { store.form?.key == key }
-        try await expect("its sheet") { self.deck(s)?.presentedViewController is LogFormSheet }
+        try await expect("its sheet") { self.stand.up is LogFormSheet }
         store.formActions.type(.text("Canal path"), field)
         return (s, store)
     }
@@ -508,7 +513,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
     func test22AFormIsASheetOverTheLogAndItsBar() async throws {
         let (s, store) = try await formed()
         s.root.rest = 0.6
-        let sheet = try XCTUnwrap(deck(s)?.presentedViewController as? LogFormSheet)
+        let sheet = try XCTUnwrap(stand.up as? LogFormSheet)
         XCTAssertNotNil(sheet.sheetPresentationController)
         XCTAssertEqual(sheet.overrideUserInterfaceStyle, .light, "the room's, whatever the phone's")
         assertSees(s, list: true, bar: true, "under it the Log as it was")
@@ -519,14 +524,14 @@ final class ShellBridgeLogTests: TabBridgeCase {
         store.formActions.save()
         try await expect("what the page found") { store.form?.state.fault != nil }
         XCTAssertEqual(store.form?.state.fault, .init(field: "km", text: "How far was it?", n: 1))
-        XCTAssertTrue(deck(s)?.presentedViewController === sheet, "the sheet stays")
+        XCTAssertTrue(stand.up === sheet, "the sheet stays")
         store.formActions.type(.text("5,2"), "km")
         store.formActions.save()
         try await expect("saved") { store.form == nil }
         func at(_ y: CGFloat) -> UIView? { s.root.view.hitTest(CGPoint(x: 195, y: y), with: nil) }
         XCTAssertTrue(at(400) is RestView, "the list under the finger")
         XCTAssertTrue(at(s.root.view.bounds.maxY - 50) is RestView, "and the bar")
-        try await expect("the sheet gone") { self.deck(s)?.presentedViewController == nil }
+        try await expect("the sheet gone") { self.stand.up == nil }
         let saves = try await args(s, "log.save")
         XCTAssertEqual(saves.count, 2)
         XCTAssertEqual(saves[1]["fields"]?["km"], "5.2")
@@ -538,11 +543,12 @@ final class ShellBridgeLogTests: TabBridgeCase {
         try await expect("then the list's") { at(400).map { !($0 is RestView) } == true }
         // dragged away: the store hears it from the sheet itself
         store.press(.form("run"), on: nil)
-        try await expect("up again") { self.deck(s)?.presentedViewController is LogFormSheet }
-        let next = try XCTUnwrap(deck(s)?.presentedViewController as? LogFormSheet)
+        try await expect("up again") { self.stand.up is LogFormSheet }
+        let next = try XCTUnwrap(stand.up as? LogFormSheet)
         store.formActions.type(.text("Wet"), "notes")
-        next.dismiss(animated: false)
+        stand.dragged(next)
         next.presentationControllerDidDismiss(try XCTUnwrap(next.sheetPresentationController))
+        XCTAssertEqual(stand.moves, ["up", "down", "up"], "UIKit took it down itself: the deck asks for nothing more")
         XCTAssertNil(store.form)
         XCTAssertEqual(store.glass.drafts["run"]?["notes"].text, "Wet", "its words wait")
     }
@@ -554,17 +560,8 @@ final class ShellBridgeLogTests: TabBridgeCase {
             ("a sheet of the page's", { try self.say($0, "sheets", ["open": true]) }),
             ("a tab the page selects", { try self.say($0, "selectTab", ["tab": "progress"]) }),
             ("a workout", { try self.say($0, "dismiss", ["screen": "log"]) }),
-            ("the page leaves tabs mode", { try self.say($0, "dismiss", ["screen": "tabs"]) }),
         ]
-        for (way, go) in ways {
-            let (s, store) = try await formed()
-            s.root.rest = 0.6
-            try go(s)
-            XCTAssertNil(store.form, way)
-            XCTAssertEqual(store.glass.drafts["run"]?["notes"].text, "Canal path", way)
-            XCTAssertFalse(s.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil) is RestView, "\(way): the page's own, with every touch")
-            try await expect("\(way): the sheet gone") { self.deck(s)?.presentedViewController == nil }
-        }
+        for (way, go) in ways { try await taken(way, go) }
         // and when the Log is the tab again the form is not there by itself, but its words are
         let (s, store) = try await formed()
         try say(s, "sheets", ["open": true])
@@ -577,6 +574,22 @@ final class ShellBridgeLogTests: TabBridgeCase {
         XCTAssertEqual(store.glass.drafts["run"]?["notes"].text, "Canal path")
     }
 
+    /// And so does the page's way out of tabs mode (a case of its own: the shell remembers that way out for the scenes
+    /// after it).
+    func test23bLeavingTabsModeClosesTheSheetToo() async throws {
+        try await taken("the page leaves tabs mode") { try self.say($0, "dismiss", ["screen": "tabs"]) }
+    }
+
+    private func taken(_ way: String, _ go: (Scene) throws -> Void) async throws {
+        let (s, store) = try await formed()
+        s.root.rest = 0.6
+        try go(s)
+        XCTAssertNil(store.form, way)
+        XCTAssertEqual(store.glass.drafts["run"]?["notes"].text, "Canal path", way)
+        XCTAssertFalse(s.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil) is RestView, "\(way): the page's own, with every touch")
+        try await expect("\(way): the sheet gone") { self.stand.up == nil }
+    }
+
     /// A link in a form: the sheet goes, the page's screen comes up as a visit, and when that has closed the form is there
     /// again with what was typed.
     func test24AFormComesBackAfterTheVisitItOpened() async throws {
@@ -584,17 +597,54 @@ final class ShellBridgeLogTests: TabBridgeCase {
         store.formActions.open(.open("fields:Pickleball", args: nil))
         XCTAssertNil(store.form, "the sheet first")
         try await expect("asked of the page") { await self.heard(s, ["log.open"]).count == 1 }
-        try await expect("the sheet gone") { self.deck(s)?.presentedViewController == nil }
+        try await expect("the sheet gone") { self.stand.up == nil }
         try say(s, "sheets", ["open": true])
         assertSees(s, list: false, bar: false, "the page's screen")
         XCTAssertNil(store.form)
         try say(s, "sheets", ["open": false])
         assertSees(s, list: true, bar: true, "the native Log")
         try await expect("the form again") { store.form?.key == "activity:Pickleball" }
-        try await expect("its sheet") { self.deck(s)?.presentedViewController is LogFormSheet }
+        try await expect("its sheet") { self.stand.up is LogFormSheet }
         XCTAssertEqual(store.glass.drafts["activity:Pickleball"]?["f:Partner"].text, "Canal path")
         let reads = try await args(s, "log.read").filter { $0["what"] == "form" }
         XCTAssertEqual(reads.count, 2, "read anew")
+    }
+
+    /// UIKit takes no dismissal of a sheet it still brings up: one that is closed on its way up goes once it stands. And a
+    /// form that comes while the last sheet still slides away comes up after it, never under it.
+    func test25ASheetClosedOnItsWayUpGoesOnceItStands() async throws {
+        let s = try await native()
+        try await forms(s)
+        let store = try log(s).store
+        store.restSeconds = 0
+        stand = SheetsStandIn()
+        stand.held = []
+        try XCTUnwrap(deck(s)).sheets = stand
+        store.press(.form("run"), on: nil)
+        try await expect("on its way up") { self.stand.moves == ["up"] }
+        let first = try XCTUnwrap(stand.up as? LogFormSheet)
+        store.formActions.cancel()
+        XCTAssertNil(store.form)
+        try await idle(s)
+        XCTAssertEqual(stand.moves, ["up"], "not asked of UIKit yet")
+        stand.release()
+        XCTAssertEqual(stand.moves, ["up", "down"], "it stands: now it goes")
+        // the next form is read while the first one's sheet still slides away
+        store.press(.form("activity:Pickleball"), on: nil)
+        try await expect("the next form") { store.form?.key == "activity:Pickleball" }
+        try await idle(s)
+        XCTAssertEqual(stand.moves, ["up", "down"], "nothing comes up under a sheet that goes")
+        XCTAssertTrue(stand.up === first)
+        stand.release()
+        XCTAssertEqual(stand.moves, ["up", "down", "up"], "after it")
+        let second = try XCTUnwrap(stand.up as? LogFormSheet)
+        XCTAssertFalse(second === first, "a sheet of its own")
+        // and one that stands goes at once
+        stand.release()
+        store.formActions.cancel()
+        XCTAssertEqual(stand.moves, ["up", "down", "up", "down"])
+        stand.release()
+        XCTAssertNil(stand.up)
     }
 
     /// Opened from a page or a card over the main screen, or while another tab is on: the bar is up in the workout, and
@@ -663,6 +713,45 @@ final class ShellBridgeLogTests: TabBridgeCase {
         try push(s, boot: "b2", rev: 1)
         try say(s, "present", ["screen": "log"])
         assertSees(s, list: true, bar: true, "native")
+    }
+}
+
+/// The form's sheet with no UIKit under it: what the deck asked for, in order, each move ended on the next turn of the
+/// main thread, or when the test says (`held`).
+@MainActor
+private final class SheetsStandIn: FormSheets {
+    private(set) var up: UIViewController?
+    private(set) var moves: [String] = []
+    /// Not nil: the moves' ends wait for `release()`.
+    var held: [() -> Void]?
+
+    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void) {
+        up = sheet
+        moves.append("up")
+        end(done)
+    }
+
+    func send(_ sheet: UIViewController, done: @escaping () -> Void) {
+        moves.append("down")
+        end { [weak self] in
+            if self?.up === sheet { self?.up = nil }
+            done()
+        }
+    }
+
+    func stands(_ sheet: UIViewController) -> Bool { up === sheet }
+
+    /// A finger dragged it down: UIKit took it away by itself.
+    func dragged(_ sheet: UIViewController) { if up === sheet { up = nil } }
+
+    func release() {
+        let ends = held ?? []
+        if held != nil { held = [] }
+        ends.forEach { $0() }
+    }
+
+    private func end(_ done: @escaping () -> Void) {
+        if held != nil { held?.append(done) } else { DispatchQueue.main.async(execute: done) }
     }
 }
 #endif

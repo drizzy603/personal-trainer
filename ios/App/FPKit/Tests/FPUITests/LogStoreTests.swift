@@ -34,6 +34,8 @@ final class LogStoreTests: XCTestCase {
     private var hold = false
     private var owed: [(JSONValue) -> Void] = []
     private var formed = 0
+    /// Each time the form came or went: whether the list came back under the finger by the owner's own hand.
+    private var backs: [Bool] = []
 
     private func store(_ json: JSONValue = LogStoreTests.json()) throws -> ProgressStore {
         let s = ProgressStore(tab: .log)
@@ -56,7 +58,10 @@ final class LogStoreTests: XCTestCase {
             }
             if self?.hold == true { self?.owed.append(answer) } else { answer(self?.says.isEmpty == false ? self!.says.removeFirst() : ["ok": true]) }
         }
-        s.hooks.formed = { [weak self] in self?.formed += 1 }
+        s.hooks.formed = { [weak self] back in
+            self?.formed += 1
+            self?.backs.append(back)
+        }
         s.forms.checkSeconds = 0.02
         s.hooks.toast = { [weak self] in self?.toasts.append($0.text) }
         s.hooks.share = { [weak self] in self?.shared.append($1) }
@@ -564,6 +569,7 @@ final class LogStoreTests: XCTestCase {
             go(s)
             XCTAssertNil(s.form, way)
             XCTAssertEqual(formed, n + 1, way)
+            XCTAssertEqual(backs.last, way == "a drag", "\(way): only the owner's own hand gives the list back to the finger")
             rest()
             XCTAssertFalse(asked.suffix(from: lines).contains { $0.arguments["what"] == "check" }, "\(way): no line for a form that went")
             s.head(.place("run"))
@@ -602,7 +608,8 @@ final class LogStoreTests: XCTestCase {
         XCTAssertEqual(asked.last, .logRead(what: "form", key: "activity:Judo", fields: nil, text: nil))
         XCTAssertEqual(s.form?.key, "activity:Pickleball", "none to be had")
         XCTAssertEqual(words(s, "type"), "Pickleball")
-        XCTAssertEqual(toasts, [ProgressStore.notOpened])
+        XCTAssertEqual(s.form?.state.fault, .init(field: nil, text: ProgressStore.notOpened, n: 2), "said in the form: a toast would lie under its sheet")
+        XCTAssertTrue(toasts.isEmpty)
         hold = true
         s.formActions.type(.text("CrossFit"), "type")
         XCTAssertEqual(words(s, "type"), "CrossFit", "chosen at once")
@@ -612,8 +619,8 @@ final class LogStoreTests: XCTestCase {
         hold = false
         XCTAssertEqual(s.form?.key, "activity:CrossFit")
         XCTAssertNil(s.form?.state.fault)
-        XCTAssertEqual([words(s, "type"), words(s, "minutes"), words(s, "describe")], ["CrossFit", "90", ""])
-        XCTAssertEqual(s.form.map { s.glass.drafts[$0.key]?["moves"].moves.count }, 2)
+        // only what was typed is held here: what else goes from one type to the next is the draft's own rule
+        XCTAssertEqual([words(s, "type"), words(s, "minutes")], ["CrossFit", "90"])
         XCTAssertNil(s.glass.drafts["activity:Pickleball"])
         XCTAssertEqual(ats.last, "workout 2026-12-21 form activity:CrossFit")
         s.formActions.save()

@@ -49,8 +49,9 @@ final class ProgressStore: ObservableObject {
         var floated: () -> Void = {}
         /// An intent whose refusal comes with words of the page's: the outcome, and the page's whole answer where it gave one.
         var said: (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void = { _, done in done(.notLinked, nil) }
-        /// The Log's form came up, became another or went (`form`).
-        var formed: () -> Void = {}
+        /// The Log's form came up, became another or went (`form`). True: it went by the owner's own hand, and what it
+        /// covered is under the finger again.
+        var formed: (Bool) -> Void = { _ in }
     }
 
     /// A page that is open.

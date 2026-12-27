@@ -55,8 +55,12 @@ extension ProgressStore {
             guard self.up, old == nil || self.form?.key == old else { return }
             if case .answered(.done(let reply)) = outcome, let form = try? LogForm(answer: reply.value) { return self.show(form, from: old) }
             self.note("form \(Self.word(key)): \(outcome.isDone ? "not a form" : outcome.word)")
-            // the type that was chosen is not to be had: the one before it stands
-            if let old, let was = self.form?.form.field("type")?.value { self.glass.type(was, into: "type", of: old) }
+            // the type that was chosen is not to be had: the one before it stands, and the form says so (a toast would lie
+            // under its sheet)
+            if let old, let was = self.form?.form.field("type")?.value {
+                self.glass.type(was, into: "type", of: old)
+                return self.fault(nil, Self.notOpened)
+            }
             if pressed { self.toast(Self.notOpened) }
         }
     }
@@ -77,12 +81,14 @@ extension ProgressStore {
         note("form \(Self.word(f.key)) up, \(f.fields.count) fields, \(draft.touched.count) typed")
         // the line the page sent is of its own figures, not of those typed here before
         if !draft.touched.isEmpty { checkSoon() }
-        hooks.formed()
+        hooks.formed(false)
         tellWhere()
     }
 
     /// The form goes from the glass. `drop`: its words too (saved, or cancelled); else they stay where somebody typed any.
-    private func formGone(drop: Bool) {
+    /// `back`: by the owner's own hand (Save, Cancel, a drag, a link), so the list is under the finger again; not when
+    /// something took the Log's screen.
+    private func formGone(drop: Bool, back: Bool = true) {
         guard let key = form?.key else { return }
         (forms.check, forms.fill) = (forms.check + 1, forms.fill + 1)
         if drop { glass.drop(key) } else { glass.put(away: key) }
@@ -90,7 +96,7 @@ extension ProgressStore {
         form = nil
         note("form \(Self.word(key)) \(drop ? "gone" : "put away")")
         changed()
-        hooks.formed()
+        hooks.formed(back)
         tellWhere()
     }
 
@@ -99,7 +105,7 @@ extension ProgressStore {
     /// come back, either.
     func putFormAway() {
         (forms.read, forms.reading, forms.back) = (forms.read + 1, nil, nil)
-        formGone(drop: false)
+        formGone(drop: false, back: false)
     }
 
     /// A finger dragged the sheet away, or tapped beside it.

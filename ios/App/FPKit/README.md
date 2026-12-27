@@ -965,10 +965,14 @@ sheet of the iPhone's. `Log/LogForms.swift` has the store's half and the sheet.
   measure, `LogFormActions.tall`) and then the whole glass, in the room's look. `ProgressDeck.formChanged()` is the one place
   that brings it up and takes it down; UIKit takes no dismissal of a sheet it still brings up, so one closed on its way up
   goes once it stands, and a form that comes while the last sheet still slides away comes up after it.
+  The two moves are asked of `ProgressDeck.sheets` (UIKit's own; the tests put a stand-in there, because with no app
+  around them UIKit never ends a sheet's way up and takes no dismissal of one, animated or not: the slide itself is seen
+  only in the app, through the probe's form steps).
 - *What closes it first, with its words kept:* a drag, a tab the page selects, a sheet of the page's (a visit), a workout
   (`dismiss`), a fallback, the tab's own `native(false)`. Cancel and a save that went through let the words go, and so does
-  a form nobody typed into. The list that comes back under the finger rests for a moment (`beginRest(whole:)`); a screen of
-  the page's that takes its place does not.
+  a form nobody typed into. The list that comes back under the finger rests for a moment (`beginRest(whole:)`), and only
+  where the form went by the owner's own hand (Save, Cancel, a drag, a link: `Hooks.formed(true)`); a tab, a workout or a
+  screen of the page's that takes its place does not rest.
 - *The page hears it*: `log.at` carries `form` while one is up; a `route`'s form comes up over its place.
 - *The line under the figures* (`check`) is asked 0.15 s after the last key with everything as it stands; an answer to older
   words is dropped, and none is asked while a save is on its way.

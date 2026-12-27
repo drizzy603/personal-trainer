@@ -3,6 +3,27 @@ import SwiftUI
 import UIKit
 import FPCore
 
+/// The two moves of a form's sheet, each with its end.
+@MainActor
+protocol FormSheets: AnyObject {
+    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void)
+    func send(_ sheet: UIViewController, done: @escaping () -> Void)
+    /// The sheet is over its host still, on its way up, standing or on its way down.
+    func stands(_ sheet: UIViewController) -> Bool
+}
+
+/// The iPhone's own: the sheet slides up and down.
+@MainActor
+final class UIKitFormSheets: FormSheets {
+    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void) {
+        host.present(sheet, animated: true, completion: done)
+    }
+
+    func send(_ sheet: UIViewController, done: @escaping () -> Void) { sheet.dismiss(animated: true, completion: done) }
+
+    func stands(_ sheet: UIViewController) -> Bool { sheet.presentingViewController != nil }
+}
+
 /// A stand-in's own answer to "which view is in front" (VoiceOver goes to it).
 @MainActor
 protocol NativeTabFront: UIViewController {
@@ -26,6 +47,9 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     private(set) weak var formSheet: LogFormSheet?
     /// The form's sheet while it slides away, or waits to stand before it can.
     private var leaving: LogFormSheet?
+    /// What brings the form's sheet up and takes it down: UIKit (a test's own stand-in: with no app around the tests UIKit
+    /// never ends a sheet's way up and takes no dismissal of one, animated or not).
+    var sheets: FormSheets = UIKitFormSheets()
     /// Where VoiceOver goes (a test's own).
     var focusScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
 
@@ -80,7 +104,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
             return close(sheet)
         }
         // one that is still on its way out brings the next one up when it has gone (`close`)
-        if let old = leaving, old.presentingViewController == nil { leaving = nil }
+        if let old = leaving, !sheets.stands(old) { leaving = nil }
         guard formSheet == nil, leaving == nil, viewIfLoaded?.window != nil else { return }
         // under the share sheet no form comes up: its words wait
         guard presentedViewController == nil else { return store.putFormAway() }
@@ -89,7 +113,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
             self?.store.formDragged()
         }
         formSheet = sheet
-        present(sheet, animated: true) { [weak self, weak sheet] in
+        sheets.bring(sheet, over: self) { [weak self, weak sheet] in
             guard let self, let sheet else { return }
             sheet.up = true
             if self.leaving === sheet { self.close(sheet) }
@@ -100,7 +124,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     /// goes once it stands.
     private func close(_ sheet: LogFormSheet) {
         guard sheet.up else { return }
-        sheet.dismiss(animated: true) { [weak self] in
+        sheets.send(sheet) { [weak self] in
             guard let self, self.leaving === sheet else { return }
             self.leaving = nil
             if self.store.form != nil { self.formChanged() }
