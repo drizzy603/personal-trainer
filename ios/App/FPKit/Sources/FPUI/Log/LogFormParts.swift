@@ -464,7 +464,7 @@ struct LogFormRow: View {
                                    take: keys.take(field.id), began: { keys.began(field.id) }, typed: { keys.type($0, field.id) }, ended: { keys.ended(field.id) })
                         .frame(maxWidth: .infinity).frame(height: max(44, t.px(44)))
                     // "Optional" alone, never "Optional in"
-                    if !unit.isEmpty, !text.isEmpty || hint != Self.optional || keys.editing == field.id { Text(verbatim: unit).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted)).lineLimit(1).accessibilityHidden(true) }
+                    if !unit.isEmpty, !text.isEmpty || hint != Self.optional || keys.editing == field.id { Text(verbatim: unit).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted)).fixedSize().accessibilityHidden(true) }
                 }
             }
             .padding(.horizontal, t.px(16)).padding(.vertical, t.px(5))
@@ -521,14 +521,16 @@ struct LogFormWords: View {
     @Environment(\.roomTheme) private var t
 
     var body: some View {
-        LogWordsField(text: text, label: label, look: LogFieldLook(t, t.uiFont(.body, 17, 400), kern: t.tracking(em: t.rowTracking, of: 17), align: align, line: t.px(22)), line: t.px(22), take: keys.take(id), capitals: capitals,
-                      began: { keys.began(id) }, typed: { keys.type($0, id) }, ended: { keys.ended(id) })
-            .background(alignment: align == .right ? .trailing : .leading) {
-                if text.isEmpty {
-                    Text(verbatim: hint).multilineTextAlignment(align == .right ? .trailing : .leading)
-                        .settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted)).accessibilityHidden(true)
-                }
+        ZStack(alignment: align == .right ? .topTrailing : .topLeading) {
+            // a hint of two lines has the room of two lines
+            if text.isEmpty {
+                Text(verbatim: hint).multilineTextAlignment(align == .right ? .trailing : .leading)
+                    .settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).fixedSize(horizontal: false, vertical: true).padding(.vertical, max(22, t.px(22)) / 2)
+                    .foregroundStyle(t.color(.muted)).accessibilityHidden(true).allowsHitTesting(false)
             }
+            LogWordsField(text: text, label: label, look: LogFieldLook(t, t.uiFont(.body, 17, 400), kern: t.tracking(em: t.rowTracking, of: 17), align: align, line: t.px(22)), line: t.px(22), take: keys.take(id), capitals: capitals,
+                          began: { keys.began(id) }, typed: { keys.type($0, id) }, ended: { keys.ended(id) })
+        }
     }
 }
 
@@ -638,7 +640,7 @@ struct LogFormMoves: View {
             LogFigureField(text: text, typing: typing, label: "\(label) of \(name)" + (unit.isEmpty ? "" : ", \(unit)"), look: LogFieldLook(t, t.uiFont(.body, 17, 560)),
                            take: k.take(id), began: { k.began(id) }, typed: { k.type($0, id) }, ended: { k.ended(id) })
                 .frame(maxWidth: .infinity).frame(height: max(44, t.px(44)))
-            if !unit.isEmpty { Text(verbatim: unit).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(t.color(.lite)).lineLimit(1).accessibilityHidden(true) }
+            if !unit.isEmpty { Text(verbatim: unit).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(t.color(.lite)).fixedSize().accessibilityHidden(true) }
         }
         .padding(.horizontal, t.px(12))
         .background(RoundedRectangle(cornerRadius: t.px(14), style: .continuous).fill(ProgressPaint(t).rest))

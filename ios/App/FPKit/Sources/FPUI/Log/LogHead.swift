@@ -30,7 +30,11 @@ struct LogHead: View {
             ViewThatFits(in: .horizontal) {
                 beside(page, page.back)
                 // on a narrow phone, or in large text, its one word that says where to
-                if page.back != nil { beside(page, "Today") }
+                if page.back != nil {
+                    beside(page, "Today")
+                    // a little smaller rather than a line more, which every other day of the week would stand under too
+                    beside(page, "Today", least: 0.8)
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     LogTitle(text: page.title)
                     today(page, page.back).padding(.horizontal, t.px(20)).padding(.bottom, t.px(16))
@@ -41,10 +45,20 @@ struct LogHead: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func beside(_ page: ProgressPage, _ word: String?) -> some View {
-        HStack(alignment: .top, spacing: 0) {
+    /// `least`: the share of its size the title may go down to.
+    private func beside(_ page: ProgressPage, _ word: String?, least: CGFloat = 1) -> some View {
+        let paper = t.flavor == .paper, font = FPFonts.uiFont(family: t.family(.display), weight: paper ? 400 : 800, size: t.px(paper ? 44 : 37))
+        let wide = ProgressWords.width(paper ? page.title.uppercased() : page.title, font, tracking: paper ? 0 : t.px(-1.6))
+        return HStack(alignment: .top, spacing: 0) {
             // its own edge is not needed beside the way back
-            SettingsLargeTitle(text: page.title).fixedSize().padding(.trailing, word == nil ? 0 : t.px(-12))
+            Group {
+                if least < 1 {
+                    SettingsLargeTitle(text: page.title).lineLimit(1).minimumScaleFactor(least * 0.95).frame(idealWidth: wide * least + t.px(40), maxWidth: wide + t.px(40), alignment: .leading)
+                } else {
+                    SettingsLargeTitle(text: page.title).fixedSize()
+                }
+            }
+            .padding(.trailing, word == nil ? 0 : t.px(-12))
             if word != nil {
                 Spacer(minLength: 0)
                 today(page, word).padding(.trailing, t.px(16)).padding(.top, t.px(20))
