@@ -299,6 +299,30 @@ serial('Log left and entered with a workout open, by the bar and by the page: th
   });
 });
 
+serial('Discard asked of a waiting workout that the widget\'s link then opens under the question: yes discards it and Log is there, native and web alike, no emptied workout over it; no leaves it open', async () => {
+  const left = Object.assign({}, LIFT);
+  await withDay(LIFT, {}, async (app) => { left.kt_runner_draft = await ev(app, async () => { openDeckRunner('Push'); runnerToggleEngaged(); runnerCompleteSet(); _flushRunnerDraft(); return localStorage.getItem('kt_runner_draft'); }); });
+  const at = (app) => ev(app, () => { const e = document.getElementById('runner-root'), f = document.elementFromPoint(innerWidth / 2, innerHeight * 0.6); return [__glass(), runnerOpen, _runnerInProgress(), !!(f && f.closest('#runner-root')), e.style.display, runnerRestTick === null, localStorage.getItem('kt_runner_draft') === null]; });
+  for (const yes of [true, false]) await withDay(left, {}, async (app) => {
+    assert((await act(app, 'discard')).ok, 'it asks'); await settle(app);
+    await ev(app, () => { _handleDeepLink('trovo://start'); }); await settle(app, 400);
+    let r = await at(app); assert(r[0] === 'runner' && r[1], 'the link opens it: ' + J(r));
+    const m = await mark(app); await ev(app, (yes) => FPScreens.call('confirm', { id: __fpShell.of('confirm').pop().id, yes }), yes); await settle(app, 400);
+    r = [await at(app), await since(app, m)];
+    assert(yes ? J(r[0]) === '["native",false,false,false,"none",true,true]' && r[1].glass === 'runner native' && r[1].msgs === 'present' : r[0][0] === 'runner' && r[0][1] && r[0][2] && r[0][3], (yes ? 'discarded: ' : 'kept: ') + J(r));
+    if (yes) { await ev(app, () => { openDeckRunner('Pull'); }); await settle(app, OPEN); r = await at(app); assert(r[0] === 'runner' && r[1] && r[3], 'the next one: ' + J(r)); }
+  });
+  for (const shell of ['tabs67web', 'tabs66', 'none']) {
+    const app = await pageBoot(shell, { seed: left });
+    try {
+      await app.page.waitForFunction(() => document.querySelector('.kt-resume-discard')); await ev(app, () => document.querySelector('.kt-resume-discard').click());
+      await ev(app, () => { _handleDeepLink('trovo://start'); }); await settle(app, 400); await press(app, 'Discard workout'); await settle(app, 300);
+      const r = await ev(app, () => [runnerOpen, _runnerInProgress(), document.getElementById('runner-root').style.display, __form(), !!document.querySelector('#screen .kt-hero'), localStorage.getItem('kt_runner_draft')]);
+      assert(J(r) === '[false,false,"none","web",true,null]', shell + ': ' + J(r));
+    } finally { await app.close(); }
+  }
+});
+
 serial('the shell\'s answers to a closed workout: late, the last frame goes after .4 s and the web Log is there whole, then the native one; refused and a model that throws, the web Log at once and for good; never, the web Log answers taps; the switch turned off meanwhile', async () => {
   const go = async (o, fn) => withDay(LIFT, o, async (app) => { await ev(app, () => { openDeckRunner('Push'); }); await settle(app, OPEN); await fn(app); });
   const close = async (app, wait) => { const m = await mark(app); await ev(app, () => { closeDeckRunner(); }); await settle(app, wait); return since(app, m); };
@@ -398,6 +422,33 @@ serial('trovo://start on each kind of day, on the native Log and at a cold start
       assert(ok && J([r.sheets, r.toasts, r.web, r.log, r.tab]) === J([sheet ? [sheet] : [], [], '', false, 'log']) && !/web/.test(r.forms) && !/web|over/.test(g.replace(/^native /, '')), (cold ? 'cold, ' : '') + what + ': ' + J([r, g]));
     } finally { await app.close(); }
   }
+});
+
+serial('trovo://start on a run day where the native Log is expected and does not come (refused, a broken model, no answer in 3 s): the web Log opens its form as it does on its own, once; a late answer still brings the native Log with the place and the form; an activity\'s day opens none, as on the web', async () => {
+  const go = async (what, seed, init, form, then) => {
+    const app = await pageBoot('tabs67', { seed, init: WALK + init });
+    try {
+      await ev(app, () => { window.__opened = 0; const f = window.openRunLog; window.openRunLog = function () { window.__opened++; return f.apply(this, arguments); }; _handleDeepLink('trovo://start'); });
+      const early = await ev(app, () => [__opened, __form()]); assert(J(early) === '[0,"native"]', what + ', while it waits: ' + J(early));
+      await app.page.waitForFunction(() => __form() === 'web', null, { timeout: 15000 }); await settle(app, 200);
+      const look = () => ev(app, () => [__opened, runLogOpen, !!document.getElementById('kt-rlog-dist'), logSubTab, currentTab]);
+      let r = await look(); assert(J(r) === J(form), what + ': ' + J(r));
+      if (form[0]) {   // what is typed in it stays, whatever paints
+        await ev(app, async () => { document.getElementById('kt-rlog-dist').value = '7'; render(); switchTab('progress'); await __w(60); switchTab('log'); await __w(60); });
+        r = [await look(), await ev(app, () => document.getElementById('kt-rlog-dist').value)]; assert(J(r) === J([form, '7']), what + ', painted again: ' + J(r));
+      }
+      if (then) await then(app, what);
+    } finally { await app.close(); }
+  };
+  const RUN = every('Run'), open = [1, true, true, 'run', 'log'];
+  const refuse = 'window.__lagTo = (k, a) => { if (k === "present" && a.screen === "log") { __fpShell.refuse.present = "no-model: refused by the spec"; setTimeout(() => { __fpShell.refuse = {}; }, 401); return 400; } };';
+  await go('refused', RUN, refuse, open);
+  await go('a broken model', RUN, 'window.__fpShellHelloDelay = 400; const _s = setInterval(() => { if (window._lgModel) { window._lgModel = () => { throw new Error("broken"); }; clearInterval(_s); } }, 0);', open);
+  await go('an activity', every('Tennis'), refuse, [0, false, false, 'Tennis', 'log']);
+  await go('hello late', RUN, 'window.__fpShellHelloHold = true;', open, async (app, what) => {
+    await ev(app, () => { __fpShellHelloGo(); }); await native(app);
+    const r = await ev(app, () => { const R = (__models().pop() || {}).route || {}; return [__glass(), R.place, R.form, __opened]; }); assert(J(r) === '["native","run","run",1]', what + ', then native: ' + J(r));
+  });
 });
 
 serial('the tools\' routes: a sub-tab, a day, a page and a form of native Log, each in the first model that goes; on the web Log a sub-tab as before and nothing for the rest', async () => {

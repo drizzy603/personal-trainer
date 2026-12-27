@@ -978,6 +978,11 @@ serial('build 67: the Native Log row right after Native Progress\', only under a
     let r = await row();
     assert(J(r) === J({ after: 'about.progress', title: 'Native Log', sub: '', value: 'On', page: 'nativelog', rows: r.rows, on: true, web: 'On · the iPhone’s own Log screen' })
       && ['nativelog.switch', 'nativelog.note', 'nativelog.check'].every((x) => r.rows.indexOf(x) >= 0) && r.rows.indexOf('nativelog.retry') < 0, 'in native Settings: ' + J(r));
+    // a workout open: Log is the page's for as long as it is, and nothing is off
+    const under = r; await ev(live, async () => { openDeckRunner('Push'); await __w(300); switchTab('settings'); await __w(150); }); r = await row();
+    const words = await ev(live, () => { const s = _fpSetState('log'); return [s.line, s.pill, s.note]; });
+    assert(J(r) === J(Object.assign({}, under, { on: false })) && J(words) === J(['On \u00b7 the iPhone\u2019s own Log screen', 'On', 'The iPhone draws Log and its pages.']), 'with a workout open: ' + J([r, words]));
+    await ev(live, async () => { switchTab('log'); await __w(60); closeDeckRunner(); await __w(200); switchTab('settings'); await __w(80); });
     const act = (value) => ev(live, async (value) => { const n = __fpShell.calls.length, a = await FPScreens.call('settings.act', { id: 'nativelog.switch', value }); await __w(80); return [a, localStorage.getItem('kt_native_log_off'), __fpShell.calls.slice(n).filter((c) => /^(present|dismiss)$/.test(c[0])).map((c) => c[0] + ' ' + c[1].screen), __fpShell.of('toast').map((t) => t.text).pop()]; }, value);
     r = await act('off'); assert(J(r) === '[{"ok":true},"1",["dismiss log"],"Native Log off"]', 'off there: ' + J(r));
     r = await row(); assert(r.value === 'Off' && r.sub === '' && !r.on && r.web === 'Off on this iPhone', 'its row then: ' + J(r));
