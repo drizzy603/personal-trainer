@@ -1178,6 +1178,27 @@ serial('the last run stands under the week only when it is of an earlier week', 
   says1('a run of two weeks ago', (await last('notices')).slice(0, 2), ['Last run', 'last | Saturday, November 21 | - | 8 km | 5:31 per km | 44:10' + runPage('2026-11-21')]);
 });
 
+// ── By the weekday ── what is said or offered on one day of the week alone, held on that day and on another by the clock
+// (a week not yet begun is started on any day but its Sunday: 'before' and 'before-sunday' above).
+serial('by the weekday: the week in numbers on its Sunday and on the Monday after, on a Sunday with work still open from five o\u2019clock; the recap\u2019s page on a Sunday alone; the look back on every day of its week', async () => {
+  const RUNS = { seed: { kt_routine: (r) => { r.weeks[8].weekPlan = ['Push', 'Run', 'Pull', 'Rest', 'Legs', 'Cycling', 'Run']; } } };
+  const on = async (now, o, press) => {
+    let r; await native('friday', async (app, page) => {
+      r = await page.evaluate(async (press) => {
+        const ns = _lgNotices(), w = ns.filter((n) => n.id === 'weekwrap')[0], v = ns.filter((n) => n.id === 'review')[0], recap = await __ask('read', { what: 'page', key: 'recap' });
+        const o = [w ? w.title + ' ' + w.first.tap.share.key : '-', v ? v.title : '-', recap.ok ? recap.page.title : recap.error];
+        if (press) { await __ask('read', { what: 'page', key: 'notices' }); const x = await __ask('act', { id: 'notice:weekwrap.quiet' }); await __wait(40); o.push(x.ok ? 'ok' : x.error, lsGet('kt_last_weekwrap') || '-'); }
+        return o.join(' | ');
+      }, press);
+    }, Object.assign({ clock: { time: new Date(now) } }, o ? { seed: seedOf('friday', o) } : {}));
+    return r;
+  };
+  const got = [await on('2026-12-19T18:00:00', null, true), await on('2026-12-20T10:00:00', null, true), await on('2026-12-20T16:59:00', RUNS), await on('2026-12-20T17:00:00', RUNS), await on('2026-12-21T10:00:00', null, true), await on('2026-12-22T10:00:00', null, true)];
+  const want = ['- | Look back at week 8 | stale | stale | -', 'Week 9 in numbers 2026-12-14 | Look back at week 8 | Your week | ok | 2026-12-14', '- | Look back at week 8 | Your week', 'Week 9 in numbers 2026-12-14 | Look back at week 8 | Your week',
+    'Week 9 in numbers 2026-12-14 | Look back at week 9 | stale | ok | 2026-12-14', '- | Look back at week 9 | stale | stale | -'];
+  const bad = differ('Saturday, Sunday, Sunday with a run open before and from five, Monday, Tuesday', got, want); assert(!bad.length, bad.join('\n    '));
+});
+
 // ── What a tap opens ── log.open: today's web screen as a visit over the native Log, which is there again when it closes;
 // and the ways out, to a place in Settings.
 const RUNID = at('2026-12-15', 7), PUSHID = JSON.parse(STATES.friday.seed.kt_sessions).filter((s) => s.date === '2026-12-14')[0].id, GAMEID = JSON.parse(STATES.friday.seed.kt_sports)[0].id;

@@ -219,7 +219,7 @@ serial('under the stand-in a look at Log sets going what the web\'s does: the co
 
 // ── The long visit: a workout open on the phone ──
 // A programme whose every day is of one kind, so that today is, whatever day the spec runs on.
-const every = (type, o) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return plan(Object.assign({ days: Array(7).fill(type), week: 6, monday: isoOf(d) }, o || {})); };
+const every = (type, o, on) => { const d = on ? new Date(on) : new Date(); d.setHours(12); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return plan(Object.assign({ days: Array(7).fill(type), week: 6, monday: isoOf(d) }, o || {})); };
 const LIFT = every('Push', { seed: { kt_apikey: 'sk-ant-api03-test' } });
 const WALK = LAG + 'window.__lag = ((f) => (k, a) => window.__lagTo && window.__lagTo(k, a) !== undefined ? window.__lagTo(k, a) : f(k, a))(window.__lag);';
 // what was on the glass since frame n (what stood there first included), and the calls since call i
@@ -465,15 +465,17 @@ serial('the tools\' routes: a sub-tab, a day, a page and a form of native Log, e
 });
 
 serial('midnight and a workout\'s minutes change the model and ask for no place; with nothing under way a minute sends nothing; a tap on Log\'s own tab says nothing back; an activity taken off Log\'s tabs while it shows goes to +', async () => {
-  await withDay(LIFT, { clock: { time: new Date(new Date().setHours(23, 57, 0, 0)) } }, async (app) => {
+  // by the clock on a Sunday, whose midnight begins a week too, and on a Wednesday, whatever day the spec runs on
+  for (const dow of [0, 3]) { const at = new Date(); at.setDate(at.getDate() + (dow - at.getDay() + 7) % 7); at.setHours(23, 57, 0, 0); await withDay(every('Push', { seed: { kt_apikey: 'sk-ant-api03-test' } }, at), { clock: { time: at } }, async (app) => {
     let r = await ev(app, async () => { const n = __n(); _dayTick(); await __w(40); const a = await __fpShell.tap('log'); await __w(40); return [__msgs(n), a, __models().pop().route || null]; });
     assert(J(r[0]) === '[]' && r[1] && r[1].ok && r[2] === null, 'a quiet minute and a tap: ' + J(r));
     await ev(app, () => { openDeckRunner('Push'); }); await settle(app, OPEN); await ev(app, () => { runnerOpen = false; runnerResumePending = true; paintRunner(); }); await settle(app, OPEN);
     const said = () => ev(app, () => { const m = /Started (?:(\d+) minutes? ago|just now)/.exec(JSON.stringify(__models().pop())); return m && +(m[1] || 0); });
     const a = await said(); await app.page.clock.fastForward(61000); await settle(app, 80); const b = await said(); assert(a !== null && b === a + 1, 'the minutes: ' + J([a, b]));
     r = await ev(app, () => __models().pop().today); await app.page.clock.fastForward(180000); await settle(app, 150);
-    const t = await ev(app, () => [__models().pop().today, todayISO(), __models().pop().route || null, logSubTab]); assert(t[0] === t[1] && t[0] !== r && t[2] === null && t[3] === 'workout', 'midnight: ' + J([r, t]));
-  });
+    const t = await ev(app, () => [__models().pop().today, todayISO(), __models().pop().route || null, logSubTab, new Date().getDay(), localStorage.getItem('kt_week_monday') === todayISO()]);   // the week's Monday follows the calendar (nothing is logged: the week's number stays)
+    assert(t[0] === t[1] && t[0] !== r && t[2] === null && t[3] === 'workout' && t[4] === (dow + 1) % 7 && t[5] === !dow, 'midnight: ' + J([dow, r, t]));
+  }); }
   await withDay(LIFT, { seed: Object.assign({}, LIFT, { kt_log_tabs: '["run","Tennis"]' }) }, async (app) => {
     const r = await ev(app, async () => { await FPScreens.call('log.at', { place: 'sport:Tennis' }); toggleLogTab('Tennis'); await __w(40); const m = __models().pop(); return [logSubTab, m.route && m.route.place, m.places.map((p) => p.id)]; });
     assert(J(r) === '["sport","plus",["workout","run","plus"]]', 'taken off: ' + J(r));
