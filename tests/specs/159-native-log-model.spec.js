@@ -683,6 +683,8 @@ serial('what a form refuses, the first thing wrong in its own order, and what it
     for (const [key, fields, want] of [['run', { km: '248', time: '20:00:00' }, null], ['run', { km: '249', time: '20:00:00' }, 'km: That is over 248.55 mi. Check the distance.'], ['weight', { weight: '22.7' }, null], ['weight', { weight: '22.6' }, 'weight: A body weight is between 22.7 and 317.5 kg.'], ['weight', { weight: '317.5' }, null], ['weight', { weight: '317.6' }, 'weight: A body weight is between 22.7 and 317.5 kg.']]) { const got = await ask(page, key, fields); if (got !== want) bad.push(key + ' ' + J(fields) + ': ' + got); }
     const v = await page.evaluate(() => [_lgVals('run', { km: '3', time: '24:00' }).km, _lgVals('weight', { weight: '81.6' }).lb, _lgVals('activity:Cycling', { minutes: '60', 'f:distance': '20', 'f:avgHR': '140' }).data]);
     if (J(v) !== J([4.83, 179.9, { distance: 32.19, avgHR: 140 }])) bad.push(J(v));
+    const cut = await page.evaluate(() => [_lgVals('run', { km: '3', time: '24:00', hr: '151.6' }).hr, _lgVals('activity:Cycling', { minutes: '12.5' }).minutes, _lgVals('activity:Cycling', { minutes: '0.6' }).minutes]);
+    if (J(cut) !== J([151, 12, 0])) bad.push('a figure with a point is cut as the web\u2019s form cuts it: ' + J(cut));
     assert(!bad.length, bad.join('\n    '));
   });
 });
@@ -848,6 +850,14 @@ serial('Undo of a save takes that log alone where another came since, and does n
   for (const back of [false, true]) await native('streak', async (app, page) => {
     const r = await page.evaluate(async (a) => { const n = __fpShell.of('toast').length; await __ask('save', a.LONG); await __wait(1500); const at = __said().slice(n); if (a.back) await __undo(); await __wait(6500); return [at, __said().slice(n + 1), JSON.parse(localStorage.getItem('kt_milestones'))['km-25'] || '']; }, { LONG, back });
     assert(J(r) === J([['Run saved, 20 km in 1:50:00 [Undo]'], back ? [] : ['Milestone \u00b7 25 km run all-time (pr)'], back ? '' : '2026-12-16']), 'the milestone' + (back ? ' of a run taken back' : '') + ': ' + J(r));
+  });
+  // no room for the milestone alone: the run is in, and its toast and its Undo are not pushed away by the words of that
+  await native('streak', async (app, page) => {
+    const r = await page.evaluate(async (a) => {
+      const set = Storage.prototype.setItem, was = __all(), n = __said().length; Storage.prototype.setItem = function (k, v) { if (k === 'kt_milestones') { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return set.call(this, k, v); };
+      const ans = await __ask('save', a); await __wait(100); const said = __said().slice(n), back = await __undo(); Storage.prototype.setItem = set; return [ans.ok, said, back.ok, __moved(was, __all())];
+    }, LONG);
+    assert(J(r) === J([true, ['Run saved, 20 km in 1:50:00 [Undo]'], true, []]), 'no room for the milestone: ' + J(r));
   });
   // the first weigh-in ever, with no milestone looked at yet: nothing was stored, and nothing is again
   await native('streak', async (app, page) => {
@@ -1091,6 +1101,11 @@ serial('after midnight a press of yesterday\u2019s screen does what is so today 
     assert(J(got.map((x) => x[1])) === J(['stale', 'stale', 'stale', 'ok']), J(got));
     const r = await page.evaluate(() => [runnerOpen, runnerSession.dayName, !!document.getElementById('sessionOverviewOverlay')]); assert(J(r) === J([true, 'Push', false]), 'a workout of yesterday\u2019s begins today: ' + J(r));
   });
+  await native('monday', async (app, page) => {   // today's own START answered before midnight, its work after it: the workout begins, as from yesterday's screen
+    const a = await page.evaluate(async () => { const real = window.setTimeout; window.__held = []; window.setTimeout = function (f, ms) { if (!ms) { __held.push(f); return 0; } return real.apply(window, arguments); }; const r = await __ask('act', { id: 'start', value: 'Push' }); window.setTimeout = real; return r.ok; });
+    await night(app, '2026-12-15'); const r = await page.evaluate(async () => { const n = __said().length; __held.forEach((f) => f()); await __wait(300); return [runnerOpen, runnerSession && runnerSession.dayName, __said().slice(n)]; });
+    assert(a && J(r) === J([true, 'Push', []]), 'a press answered before midnight: ' + J([a, r]));
+  });
   await native('rest', async (app, page) => {   // Friday: Wednesday's is open still, Thursday's rest takes nothing any more
     await night(app, '2026-12-18'); const got = await acts(page, [['move:2026-12-18', '2026-12-17'], ['skip:2026-12-16:Pull']]);
     assert(J(got.map((x) => x.slice(1))) === J([['stale', '', ''], ['ok', 'Pull from Wednesday is left out [Undo]', 'kt_skips']]), J(got));
@@ -1106,12 +1121,12 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
       const back = async () => { const r = await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(30); return r.ok; };
       await press('move:2026-12-16', '2026-12-20'); o.swap = last(); await __ask('at', { place: 'workout', day: '2026-12-20' });
       // the programme changes, then the Undo
-      const cr = getCustomRoutine(); cr.name = 'Mine'; setCustomRoutine(cr); const was = __all(); o.left = [await back(), !__moved(was, __all()).length];
+      const cr = getCustomRoutine(); cr.name = 'Mine'; setCustomRoutine(cr); const was = __all(); o.left = [await back(), !__moved(was, __all()).length, __said().pop()];
       await press('move:' + run, '2026-12-17'); o.log = last(); o.prg = _prgRoute; await __ask('at', { place: 'run' });
       // a skip beside another one
       swapWeekPlanDays(9, 2, 6); render(); await __wait(30); await press('skip:2026-12-16:Pull'); saveSkip('2026-12-20', 'Run'); await back(); o.skips = getSkips(); return o;
     }, 'run:' + at('2026-12-15', 7) + ':2026-12-15');
-    assert(J(r) === J({ swap: { path: [], place: 'workout', day: '2026-12-20' }, left: [true, true], log: { path: ['day:2026-12-17'] }, prg: null, skips: [{ date: '2026-12-20', type: 'Run' }] }), J(r));
+    assert(J(r) === J({ swap: { path: [], place: 'workout', day: '2026-12-20' }, left: [true, true, 'Your programme has changed since. The day stays where it is. (err)'], log: { path: ['day:2026-12-17'] }, prg: null, skips: [{ date: '2026-12-20', type: 'Run' }] }), J(r));
   });
   await native('places', async (app, page) => {
     const r = await page.evaluate(async () => {

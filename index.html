@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261227-1"/>
+<meta name="build" content="20261227-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -25598,12 +25598,12 @@ function _lgVals(key, fields){
   if(k.kind==='run'){
     var t=_lgTyped(v.time), norm=_normRunTime(/^\d{3,6}$/.test(t) ? t.replace(/(\d\d)$/, ':$1').replace(/(\d)(\d\d:\d\d)$/, '$1:$2') : t);
     n=_lgFigure(v.km); o.km=n===undefined ? 0 : n===n ? dStore(n) : NaN; o.sec=!t ? 0 : norm ? _runSecsOf(norm) : NaN; o.time=norm||'';
-    n=_lgFigure(v.hr); if(n!==undefined) o.hr=Math.round(n);
+    n=_lgFigure(v.hr); if(n!==undefined) o.hr=parseInt(n, 10);   // cut as the web's form cuts it
     n=parseInt(_lgTyped(v.feel)); o.feel=n>=1 && n<=5 ? n : 0; n=_lgTyped(v.type); o.type=RUN_TYPES.indexOf(n)<0 ? 'easy' : n; o.note=_lgTyped(v.notes);
   } else if(k.kind==='weight'){ n=_lgFigure(v.weight); o.lb=n===undefined ? 0 : n===n ? wStore(n) : NaN; }
   else if(k.kind==='measures'){ o.parts={}; _PARTS.forEach(function(p){ n=_lgFigure(v[p[0]]); if(n!==undefined && n!==0) o.parts[p[0]]=n; }); }
   else {
-    o.type=_lgTyped(v.type)||k.type||''; o.minutes=Math.round(_lgFigure(v.minutes)||0); o.notes=_lgTyped(v.notes); o.data={};
+    o.type=_lgTyped(v.type)||k.type||''; o.minutes=parseInt(_lgFigure(v.minutes)||0, 10); o.notes=_lgTyped(v.notes); o.data={};
     getSportFields(o.type).forEach(function(f){
       var w=f && _lgTyped(v['f:'+f.id]); if(!w) return;
       n=_lgFigure(w); o.data[f.id]=f.type!=='number' ? w : n===n ? _spKeep(f.unit, n) : NaN;
@@ -25756,7 +25756,11 @@ function _lgBegin(slot, on){
   if(!on && getSessions().some(function(s){ return s.date===todayISO() && s.type===slot; })) return null;   // on the log already
   // today's own over another workout under way asks as any other does: startTodaySession would open that other one
   var own=act.type==='lift' && act.dayName===slot && !(on && (runnerSession.type||runnerSession.dayName)!==slot);
-  return !own && !_todayLiftExercises(slot).length ? null : {run:function(){ if(own) startTodaySession(); else openDeckRunner(slot); _tapRest(); }};
+  return !own && !_todayLiftExercises(slot).length ? null : {run:function(){
+    var a=getTodayActivity();   // read again: midnight may lie between the answer and the work
+    if(own && a.type==='lift' && a.dayName===slot) startTodaySession(); else if(_todayLiftExercises(slot).length) openDeckRunner(slot);
+    _tapRest();
+  }};
 }
 // The same press a second time while its first is still under the finger: with the first one's work done it would carry
 // the next lift along, swap the day back or delete the entry that moved up.
@@ -25802,7 +25806,7 @@ function _lgSwap(d, to){
   swapWeekPlanDays(currentWeek, dow(d.iso), dow(to)); now=keys.map(_setGet); if(now[0]===was[0]) return;   // no room: lsSet has said so
   _lgTo('workout', {day:to});
   showUndoToast((d.act.type==='run' ? 'The run' : _lgName(d.act))+' moved to '+_lgDow(to), function(){
-    if(_setGet(keys[0])!==now[0]) return;   // changed since
+    if(_setGet(keys[0])!==now[0]){ showToast('Your programme has changed since. The day stays where it is.', 'err'); return; }
     keys.forEach(function(k, i){ if(_setGet(k)===now[i]) _lsPut(k, was[i]); });
     _lgTo('workout', {day:d.iso});   // back to the day it came from: the one it went to is empty again
     invalidateCoachCard(); render();
@@ -25846,7 +25850,8 @@ function _lgSaved(S, rec, was, now){
     gone=true; if(_setGet('kt_milestones')===after) _lsPut('kt_milestones', miles);
     invalidateCoachCard(); render();
   });
-  checkMilestones({still:function(){ return !gone; }});
+  _lsHush=true;   // no room for the milestone alone: the log is in, and its toast keeps its Undo
+  try{ checkMilestones({still:function(){ return !gone; }}); }finally{ _lsHush=false; }
   after=_setGet('kt_milestones'); render();
 }
 // The Coach's reading of an activity described in words: {fields} for those it found and the form can hold. Nothing is
