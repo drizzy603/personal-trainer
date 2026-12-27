@@ -22,6 +22,10 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     private weak var before: NSObject?
     /// Bumped as the card comes or goes: only the last way down takes the layer out.
     private var turn = 0
+    /// The sheet of the Log's form, while one is up.
+    private(set) weak var formSheet: LogFormSheet?
+    /// The form's sheet while it slides away, or waits to stand before it can.
+    private var leaving: LogFormSheet?
     /// Where VoiceOver goes (a test's own).
     var focusScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
 
@@ -59,6 +63,49 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     }
 
     override var childForStatusBarStyle: UIViewController? { nav }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // a form that came while the tab was not on screen
+        formChanged()
+    }
+
+    /// The Log's form came up, became another or went (`ProgressStore.form`): its sheet follows. One sheet draws whatever
+    /// form the store has; it is the iPhone's own, over the tab bar, and a finger that drags it away is told to the store.
+    func formChanged() {
+        guard store.form != nil else {
+            guard let sheet = formSheet else { return }
+            formSheet = nil
+            leaving = sheet
+            return close(sheet)
+        }
+        // one that is still on its way out brings the next one up when it has gone (`close`)
+        if let old = leaving, old.presentingViewController == nil { leaving = nil }
+        guard formSheet == nil, leaving == nil, viewIfLoaded?.window != nil else { return }
+        // under the share sheet no form comes up: its words wait
+        guard presentedViewController == nil else { return store.putFormAway() }
+        let sheet = LogFormSheet(store: store) { [weak self] in
+            self?.formSheet = nil
+            self?.store.formDragged()
+        }
+        formSheet = sheet
+        present(sheet, animated: true) { [weak self, weak sheet] in
+            guard let self, let sheet else { return }
+            sheet.up = true
+            if self.leaving === sheet { self.close(sheet) }
+        }
+    }
+
+    /// The sheet goes. UIKit takes no dismissal while it still brings a sheet up, so one that is closed on its way up
+    /// goes once it stands.
+    private func close(_ sheet: LogFormSheet) {
+        guard sheet.up else { return }
+        sheet.dismiss(animated: true) { [weak self] in
+            guard let self, self.leaving === sheet else { return }
+            self.leaving = nil
+            if self.store.form != nil { self.formChanged() }
+        }
+    }
 
     var front: UIView? { store.card == nil ? nav.topViewController?.view : layer.view }
 

@@ -697,6 +697,14 @@ public final class ShellBridge: NSObject {
                 guard let self, let b else { return done(.notLinked) }
                 self.screenIntent(intent, b, done)
             }, toast: { [weak b] t in b?.screens.toast(t) })
+            host.connect(said: { [weak self, weak b] intent, done in
+                guard let self, let b else { return done(.notLinked, nil) }
+                b.pageLink.send(intent) { [weak self, weak b] outcome, said in
+                    guard let self, let b else { return }
+                    self.finished(intent, outcome, b)
+                    done(outcome, said)
+                }
+            })
         }
         #if DEBUG
         b.pageLink.onRecord = { r in ShellProbe.shared?.intentRecord(r) }

@@ -68,7 +68,8 @@ public final class PageLink {
         let seq: Int
         let intent: Intent
         let boot: String
-        let done: (Outcome) -> Void
+        /// With the page's whole answer where it gave one: what it said beside a refusal.
+        let done: (Outcome, IntentReply?) -> Void
         var sentAt: Date?
     }
 
@@ -148,11 +149,17 @@ public final class PageLink {
 
     /// Asks the page. `done` is called once, on the main thread, never before this returns.
     public func send(_ intent: Intent, done: @escaping (Outcome) -> Void = { _ in }) {
+        send(intent) { outcome, _ in done(outcome) }
+    }
+
+    /// The same, and with the outcome the page's whole answer where it gave one: a refusal can come with words of its own
+    /// (the Log's forms: `field`, `text`).
+    public func send(_ intent: Intent, reply done: @escaping (Outcome, IntentReply?) -> Void) {
         seq += 1
         guard let boot, webView != nil else {
             let r = Record(seq: seq, name: intent.name, boot: "-", key: Self.key(intent), sent: false, outcome: Outcome.notLinked.word)
             note(r)
-            DispatchQueue.main.async { done(.notLinked) }
+            DispatchQueue.main.async { done(.notLinked, nil) }
             return
         }
         var item = Item(seq: seq, intent: intent, boot: boot, done: done)
@@ -213,7 +220,8 @@ public final class PageLink {
         }
         switch result {
         case .success(let value):
-            finish(item, .answered(IntentOutcome.classify(result: value, error: nil)))
+            let said = (try? JSONValue(foundation: value)).flatMap { $0.object == nil ? nil : IntentReply(json: $0) }
+            finish(item, .answered(IntentOutcome.classify(result: value, error: nil)), said)
         case .failure(let error):
             // The page's process died or the frame went with the call in it: the document is gone, which is no
             // failure of the bridge (the new document's start says so too, a moment later).
@@ -247,7 +255,7 @@ public final class PageLink {
         pump()
     }
 
-    private func finish(_ item: Item, _ outcome: Outcome) {
+    private func finish(_ item: Item, _ outcome: Outcome, _ said: IntentReply? = nil) {
         let ms = item.sentAt.map { Date().timeIntervalSince($0) * 1000 }
         update(item.seq) {
             $0.outcome = outcome.word
@@ -256,7 +264,7 @@ public final class PageLink {
         if case .answered(.done) = outcome {} else {
             Self.log.info("link: \(item.intent.name, privacy: .public) #\(item.seq) \(outcome.word, privacy: .public)")
         }
-        item.done(outcome)
+        item.done(outcome, said)
     }
 
     /// The errors WebKit reports when the call's document goes with it: the content process ended, the web view was

@@ -454,11 +454,85 @@ final class ShellProbeTests: XCTestCase {
         _ = r.root.setSheets(open: false)
     }
 
+    /// A form's steps are what its sheet's controls send, the Log's own are errors under it, and neither a step's answer nor
+    /// the report holds a word that was typed, a field's name or the activity's.
+    func testTheLogsFormsHaveStepsOfTheirOwn() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
+        let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
+        defer { r.letGo() }
+        let store = try log()
+        var said: [Intent] = []
+        store.hooks.said = { i, done in
+            said.append(i)
+            let json: JSONValue = said.count == 1 ? ["ok": false, "error": "invalid", "field": "f:Partner", "text": "Canary words"] : ["ok": true]
+            done(.answered(IntentOutcome.classify(reply: IntentReply(json: json))), IntentReply(json: json))
+        }
+        func step(_ verb: String, _ more: [String: Any] = [:]) -> String { ShellProbe.formStep(store, verb, more).map { $0["error"] as? String ?? "ok" } ?? "the list's" }
+        XCTAssertEqual(["type", "fill", "link", "save", "cancel", "away"].map { step($0) }, Array(repeating: "no form is up", count: 6))
+        XCTAssertEqual(["press", "back", "scroll", "close", "retap"].map { step($0) }, Array(repeating: "the list's", count: 5))
+        XCTAssertNil(ShellProbe.formNotDrawn(store, sheet: nil, wanted: false))
+        XCTAssertEqual(ShellProbe.formNotDrawn(store, sheet: nil, wanted: true), "no form is up")
+        _ = ShellProbe.pressProgress(store, "place:#4", nil)
+        XCTAssertEqual(ShellProbe.pressProgress(store, "form:#1", nil)["ok"] as? Bool, true)
+        XCTAssertEqual(store.form?.key, "activity:Pickleball")
+        XCTAssertEqual(["press", "back", "scroll", "close", "retap"].map { step($0) }, Array(repeating: "a form is over it", count: 5))
+        XCTAssertEqual(ShellProbe.formNotDrawn(store, sheet: nil, wanted: false), "a form is over it")
+        XCTAssertEqual(ShellProbe.formNotDrawn(store, sheet: nil, wanted: true), "its sheet is moving")
+        let sheet = LogFormSheet(store: store) {}
+        XCTAssertEqual(ShellProbe.formNotDrawn(store, sheet: sheet, wanted: true), "its sheet is moving", "on its way up")
+        sheet.up = true
+        XCTAssertNil(ShellProbe.formNotDrawn(store, sheet: sheet, wanted: true))
+        XCTAssertEqual(ShellProbe.formStep(store, "type", ["field": "f:Partner", "value": "Canary Anna"]) as? [String: AnyHashable], ["ok": true, "kind": "text", "length": 11])
+        XCTAssertEqual(store.glass.drafts["activity:Pickleball"]?["f:Partner"].text, "Canary Anna")
+        XCTAssertEqual([step("type", ["field": "nothing"]), step("type", ["field": "fields"]), step("type"), step("fill", ["value": "x"]), step("link", ["field": "date"])],
+                       ["no such field to type into", "no such field to type into", "no such field to type into", "nothing to describe in this form", "no such link"])
+        XCTAssertEqual(step("save"), "ok")
+        guard case .logSave("activity:Pickleball", let fields, _) = said.last else { return XCTFail("\(said)") }
+        XCTAssertEqual(fields["f:Partner"], "Canary Anna")
+        let form = try XCTUnwrap(ShellProbe.progressReport(r.root, store)["form"] as? [String: Any])
+        XCTAssertEqual(form["kind"] as? String, "activity")
+        XCTAssertEqual(form["fields"] as? [String], ["choice", "stepper", "number", "number", "text", "choice", "date", "text", "link"])
+        XCTAssertEqual(form["typed"] as? Int, 1)
+        XCTAssertEqual(form["fault"] as? String, "f", "which field, by its kind")
+        XCTAssertEqual(form["saving"] as? Bool, false)
+        for word in ["Canary", "Pickleball", "Partner", "2026"] { XCTAssertFalse(String(describing: ShellProbe.progressReport(r.root, store)).contains(word), word) }
+        // the link closes it, a visit of its own brings it back; dragged away it keeps its words, cancelled it has none
+        XCTAssertEqual(step("link"), "ok")
+        XCTAssertNil(store.form)
+        XCTAssertEqual(asked.last, .logOpen(id: "fields:Pickleball", args: nil))
+        store.visit(true)
+        store.visit(false)
+        XCTAssertEqual(store.form?.key, "activity:Pickleball")
+        XCTAssertEqual(step("away"), "ok")
+        XCTAssertNil(store.form)
+        XCTAssertTrue(ShellProbe.progressReport(r.root, store)["form"] is NSNull)
+        XCTAssertEqual(store.glass.drafts["activity:Pickleball"]?["f:Partner"].text, "Canary Anna")
+        _ = ShellProbe.pressProgress(store, "form:#1", nil)
+        XCTAssertEqual(step("save"), "ok")
+        XCTAssertNil(store.form, "saved")
+        _ = ShellProbe.pressProgress(store, "form:#1", nil)
+        XCTAssertEqual(step("cancel"), "ok")
+        XCTAssertNil(store.glass.drafts["activity:Pickleball"])
+        // a workout's movements, and "Describe it"
+        _ = ShellProbe.pressProgress(store, "form:#1", nil)
+        XCTAssertEqual(ShellProbe.formStep(store, "type", ["field": "type", "value": "CrossFit"]) as? [String: AnyHashable], ["ok": true, "kind": "choice", "length": 8])
+        XCTAssertEqual(store.form?.key, "activity:CrossFit", "another type is another form")
+        XCTAssertEqual(ShellProbe.formStep(store, "type", ["field": "moves", "moves": [["name": "Canary Row", "reps": "10", "load": "50"]]]) as? [String: AnyHashable], ["ok": true, "kind": "moves", "length": 1])
+        XCTAssertEqual(store.glass.drafts["activity:CrossFit"]?["moves"].moves, [LogForm.Move(name: "Canary Row", reps: "10", load: "50")])
+        XCTAssertEqual(ShellProbe.formStep(store, "fill", ["value": "Canary in 6:40"]) as? [String: AnyHashable], ["ok": true, "length": 14])
+        guard case .logRead("fill", "activity:CrossFit", _, "Canary in 6:40") = said.last else { return XCTFail("\(said)") }
+    }
+
     private func log() throws -> ProgressStore {
         let store = ProgressStore(tab: .log)
         asked = []
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("FPCoreTests/Fixtures/log/typed")
         store.hooks.ask = { [weak self] i, done in
             self?.asked.append(i)
+            if case .logRead("form", let key, _, _) = i, let name = ["activity:Pickleball": "activity", "activity:CrossFit": "crossfit"][key] {
+                let form = try! JSONText.parse(utf8: Data(contentsOf: dir.appendingPathComponent("form-\(name).json")))
+                return done(.answered(.done(IntentReply(json: ["ok": true, "form": form]))))
+            }
             guard case .logRead(_, let key, _, _) = i else { return done(.answered(.done(IntentReply(json: ["ok": true])))) }
             done(.answered(.done(IntentReply(json: try! JSONText.parse(#"{"ok":true,"page":{"key":"\#(key)","title":"Canary","float":{"title":"Start","tap":{"act":"start","value":"Push"}},"blocks":[{"kind":"exercises","id":"list","rows":[{"id":"Canary Press","title":"Canary Press","num":"195","unit":"lb","more":{"title":"More","tap":{"page":"lift:Canary Press"}},"lines":["195 x 5"]}]},{"kind":"rows","id":"r","rows":[{"id":"a","title":"Canary","remove":{"act":"remove:canary"}}]}]}}"#)))))
         }

@@ -68,7 +68,13 @@ import FPCore
 /// `progress.press {id, value?}` by what the control sends (`progressControls`; a goal's text, or the answer to a log's
 /// question, is its `value`), `progress.close` (the day's card put away, as by its cross) and `progress.scroll {to:
 /// top|end}` (the screen on top, whose place the report has as `y`). The native Log (build 67) has them all as `log.*`: its
-/// places, the days of its strip and the way back to today are controls too ("place:#2", "strip:#3", "today"). All three have `<tab>.wait {path?, ms}`, which ends when the tab's screen is drawn.
+/// places, the days of its strip and the way back to today are controls too ("place:#2", "strip:#3", "today"), and its
+/// forms have steps of their own, each what the sheet's own control sends (`formStep`): `log.type {field, value}` (or
+/// `moves`, a workout's movements), `log.fill {value}` ("Describe it"), `log.link {field?}`, `log.save`, `log.cancel` and
+/// `log.away` (the sheet dragged down); an error while no form is up, as every other step of the Log's is while one is:
+/// the sheet lies over the list and the bar. The report's `form` has the form's kind, its fields' kinds and how many were
+/// typed into, never a word of them. All three have `<tab>.wait {path?, ms}`, which ends when the tab's screen is drawn;
+/// the Log's waits for a form's sheet to have gone too, or with `form: true` for one to stand.
 /// `watchTabs {ms}` looks at the root at every frame for that long while the steps after it run, and logs a `tabs`
 /// event whenever what it sees changes (`tabsSeen`): whose the selected tab is, whether the page shows, on its plain
 /// ground or see-through, and the bar. `back`, `edgeBack` and `waitCoach` act on the pushed chat in the Coach tab's
@@ -1186,12 +1192,13 @@ final class ShellProbe {
         }
         if verb == "wait" {
             let ms = (step["ms"] as? NSNumber)?.doubleValue ?? 8000
-            return waitDrawn(tab, step["path"] as? [String], deadline: Date().addingTimeInterval(ms / 1000), started: Date()) { why, waited in
+            return waitDrawn(tab, step["path"] as? [String], form: step["form"] as? Bool ?? false, deadline: Date().addingTimeInterval(ms / 1000), started: Date()) { why, waited in
                 done(["ok": why == nil, "ms": waited].merging(why.map { ["error": $0] } ?? [:]) { a, _ in a })
             }
         }
         if let why = Self.nativeCheck(root, tab, confirmOpen: b.screens.openConfirm != nil) { return failed(why) }
         guard let host = b.tabs[tab] else { return failed("no host of \(Self.word(tab))") }
+        if let store = (host as? LogHost)?.store, let said = Self.formStep(store, verb, step) { return done(said) }
         switch verb {
         case "press":
             let id = step["id"] as? String ?? "", value = step["value"] as? String
@@ -1225,6 +1232,53 @@ final class ShellProbe {
 
     private static func word(_ tab: String) -> String { tab.prefix(1).uppercased() + tab.dropFirst() }
 
+    // MARK: The Log's forms (build 67)
+
+    /// A step of the Log's while a form is up, or one of a form's own: what it did, or why no finger could. nil: no form
+    /// is up and the step is not a form's, so the list has it. Nothing typed is in the answer, only how long it was.
+    static func formStep(_ store: ProgressStore, _ verb: String, _ step: [String: Any]) -> [String: Any]? {
+        func failed(_ words: String) -> [String: Any] { ["ok": false, "error": words] }
+        let own = ["type", "fill", "link", "save", "cancel", "away"].contains(verb)
+        guard let up = store.form else { return own ? failed("no form is up") : nil }
+        guard own else { return failed("a form is over it") }
+        let actions = store.formActions, id = step["field"] as? String, text = step["value"] as? String ?? ""
+        func field(_ fits: (LogForm.Kind) -> Bool) -> LogForm.Field? { up.form.fields.first { (id == nil || $0.id == id) && fits($0.kind) } }
+        switch verb {
+        case "type":
+            guard let f = field({ if case .link = $0 { false } else if case .describe = $0 { false } else { true } }), id != nil else { return failed("no such field to type into") }
+            if case .moves = f.kind {
+                let rows = step["moves"] as? [[String: String]] ?? []
+                actions.type(.moves(rows.map { LogForm.Move(name: $0["name"] ?? "", reps: $0["reps"] ?? "", load: $0["load"] ?? "") }), f.id)
+                return ["ok": true, "kind": f.kind.name, "length": rows.count]
+            }
+            actions.type(.text(text), f.id)
+            return ["ok": true, "kind": f.kind.name, "length": text.utf16.count]
+        case "fill":
+            guard field({ if case .describe = $0 { true } else { false } }) != nil else { return failed("nothing to describe in this form") }
+            if up.state.filling { return failed("it is being read") }
+            actions.fill(text)
+            return ["ok": true, "length": text.utf16.count]
+        case "link":
+            guard let f = field({ if case .link = $0 { true } else { false } }), case .link(let tap) = f.kind else { return failed("no such link") }
+            actions.open(tap)
+            return ["ok": true]
+        case "save":
+            if up.state.saving { return failed("it is being saved") }
+            actions.save()
+        case "cancel": actions.cancel()
+        default: store.formDragged()
+        }
+        return ["ok": true]
+    }
+
+    /// Why the Log's screen is not at rest as far as its forms go: one is over it, or its sheet still moves; with `wanted`,
+    /// none stands yet.
+    static func formNotDrawn(_ store: ProgressStore, sheet: LogFormSheet?, wanted: Bool) -> String? {
+        let moving = sheet.map { !$0.up || $0.isBeingDismissed } ?? true
+        if wanted { return store.form == nil ? "no form is up" : moving ? "its sheet is moving" : nil }
+        return store.form != nil ? "a form is over it" : sheet != nil ? "its sheet is moving" : nil
+    }
+
     /// Why the owner does not see the native tab now, or nil: a step anywhere else would do what no finger can.
     @available(iOS 26.0, *)
     static func nativeCheck(_ root: RootTabController, _ tab: String, confirmOpen: Bool) -> String? {
@@ -1241,16 +1295,16 @@ final class ShellProbe {
     /// content there, no page on its way in, the stack at rest) and, with `path`, these pages open; the reason when the
     /// deadline came first.
     @available(iOS 26.0, *)
-    private func waitDrawn(_ tab: String, _ path: [String]?, deadline: Date, started: Date, _ done: @escaping (String?, Int) -> Void) {
-        let why = notDrawn(tab, path), waited = Int(Date().timeIntervalSince(started) * 1000)
+    private func waitDrawn(_ tab: String, _ path: [String]?, form: Bool, deadline: Date, started: Date, _ done: @escaping (String?, Int) -> Void) {
+        let why = notDrawn(tab, path, form: form), waited = Int(Date().timeIntervalSince(started) * 1000)
         if why == nil || Date() >= deadline { return done(why, waited) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            MainActor.assumeIsolated { self.waitDrawn(tab, path, deadline: deadline, started: started, done) }
+            MainActor.assumeIsolated { self.waitDrawn(tab, path, form: form, deadline: deadline, started: started, done) }
         }
     }
 
     @available(iOS 26.0, *)
-    private func notDrawn(_ tab: String, _ path: [String]?) -> String? {
+    private func notDrawn(_ tab: String, _ path: [String]?, form: Bool) -> String? {
         guard let b = bridge.binding, let root = b.tabRoot as? RootTabController, let host = b.tabs[tab] else { return "no tab root" }
         if let why = Self.nativeCheck(root, tab, confirmOpen: b.screens.openConfirm != nil) { return why }
         guard let nav = Self.stack(root, tab), nav.viewIfLoaded?.window != nil else { return "its stack is not on screen" }
@@ -1265,7 +1319,9 @@ final class ShellProbe {
             let pages = store.pages + [store.card].compactMap { $0 }
             if pages.last.map({ $0.page == nil }) ?? false { return "its page has no answer yet" }
             open = pages.map { ProgressStore.word($0.key) }
-            if let deck = root.native[tab]?.slot.content as? ProgressDeck, deck.layer.view.isHidden != (store.card == nil) { return "its card is moving" }
+            let deck = root.native[tab]?.slot.content as? ProgressDeck
+            if let deck, deck.layer.view.isHidden != (store.card == nil) { return "its card is moving" }
+            if let why = Self.formNotDrawn(store, sheet: deck?.presentedViewController as? LogFormSheet, wanted: form) { return why }
         }
         return path.map { $0 == open } ?? true ? nil : "open: \(open.isEmpty ? "the main screen" : open.joined(separator: " > "))"
     }
@@ -1309,6 +1365,7 @@ final class ShellProbe {
                 "controls": told(controls.map(\.id)), "month": month, "ask": ask, "picks": kept.picks?.count ?? NSNull(), "rev": store.model?.rev ?? NSNull(),
                 "y": scroller(root, tab).map { Double(($0.contentOffset.y + $0.adjustedContentInset.top).rounded()) } ?? NSNull()]
             .merging(store.describeGlass()) { a, _ in a }
+            .merging(tab == "log" ? ["form": store.describeForm()] : [:]) { a, _ in a }
     }
 
     /// A native tab's stack: its own content, or, on Progress and the Log, the one under the layer of the day's card.

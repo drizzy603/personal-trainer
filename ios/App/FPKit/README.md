@@ -950,13 +950,50 @@ two others, with one difference: a launch begins on it, before the page has sent
 - *`log.read` of a `fill`* (a form filled in from words, through the Coach) takes up to 35 s: it goes beside PageLink's queue,
   which it would hold up, and waits 40 s (`Intent.waits`).
 
-ShellProbe presses it with `log.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, as Progress; its state's `log` adds
-the place on the glass by its kind and whether the day is today's.
+- *A notice that took another's place* under the same id (two of one kind) is something new under the finger: the press that
+  hid the first does not press the second inside the rest (`changed(from:to:)`, by the notice's words).
 
-Tests: `LogStoreTests` (what the store asks and shows when it is the Log's, where the glass is and what the page hears of it)
-and `ShellBridgeLogTests` (the piece, the first frame at every way in and out, that it falls alone, the marker, a reload, a
-workout in and out, the toast over the button). What shows on the glass in the first frame only the
-app can say: the test host draws no pixels.
+### Its forms
+
+A form (a run, a weigh-in, measures, an activity) is the page's description (`LogForm`, read by `log.read {what:'form'}`) in a
+sheet of the iPhone's. `Log/LogForms.swift` has the store's half and the sheet.
+
+- *One at a time*, `ProgressStore.form` (`LogFormUp`: the form and what is known of it beside its words). What is typed is the
+  glass' (`glass.drafts`, by the form's key): it outlives the sheet, a tab, a model and a reload, and nothing of it is in a
+  log line, `describe()` or a probe report.
+- *The sheet* is `LogFormSheet`, presented by the tab's deck over the list and the bar, as high as the form (its own
+  measure, `LogFormActions.tall`) and then the whole glass, in the room's look. `ProgressDeck.formChanged()` is the one place
+  that brings it up and takes it down; UIKit takes no dismissal of a sheet it still brings up, so one closed on its way up
+  goes once it stands, and a form that comes while the last sheet still slides away comes up after it.
+- *What closes it first, with its words kept:* a drag, a tab the page selects, a sheet of the page's (a visit), a workout
+  (`dismiss`), a fallback, the tab's own `native(false)`. Cancel and a save that went through let the words go, and so does
+  a form nobody typed into. The list that comes back under the finger rests for a moment (`beginRest(whole:)`); a screen of
+  the page's that takes its place does not.
+- *The page hears it*: `log.at` carries `form` while one is up; a `route`'s form comes up over its place.
+- *The line under the figures* (`check`) is asked 0.15 s after the last key with everything as it stands; an answer to older
+  words is dropped, and none is asked while a save is on its way.
+- *Save* sends everything with a nonce that stays the draft's until it is filed or let go, so a save sent twice, or again
+  after `invalid`, `failed` or no answer, is one log. `invalid` is said at its field with the page's words, anything else
+  under the form (the page's `text`, else "That did not go through"), and each one is a new fault (`Fault.n`), also at the
+  same field. A refusal's `field` and `text` reach the store through `PageLink.send(_:reply:)` and `Hooks.said`:
+  `IntentOutcome` keeps only the code.
+- *Another type of activity* is another form (`activity:<type>`): it is read, the words the two share go along
+  (`LogKept.open(_:from:)`) under the same nonce, and the button that opened the first finds them again (`forms.became`).
+- *"Describe it"* (`fill`) types what the page found into the fields as if typed; what it could not do is a fault at the
+  describe field.
+- *A link in a form* closes the sheet, asks the page for its screen, and when that visit has ended the form is read anew and
+  comes back with its words (`forms.back`: only a visit that began within 3 s of the link is the form's).
+
+ShellProbe presses it with `log.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, as Progress; its state's `log` adds
+the place on the glass by its kind and whether the day is today's, and `form`: the kind of the form that is up, its fields'
+kinds, how many were typed into, whether a line and a fault stand. A form has `log.type {field, value | moves}`, `.fill
+{value}`, `.link {field?}`, `.save`, `.cancel` and `.away` (dragged down); while one is up the list's steps are errors, and
+`log.wait` ends only when its sheet has gone (`form: true`: when one stands).
+
+Tests: `LogStoreTests` (what the store asks and shows when it is the Log's, where the glass is and what the page hears of it,
+the forms without a sheet) and `ShellBridgeLogTests` (the piece, the first frame at every way in and out, that it falls
+alone, the marker, a reload, a workout in and out, the toast over the button, the form's sheet and what closes it). What
+shows on the glass in the first frame only the app can say: the test host draws no pixels.
 
 ## The native Log: what it draws
 

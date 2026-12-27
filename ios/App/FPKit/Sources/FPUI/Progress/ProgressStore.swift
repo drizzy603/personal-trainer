@@ -22,6 +22,8 @@ import FPCore
 /// - **The place the page asks for** (`route`) is followed once per document and number, while the tab is native.
 /// - **The Log's main screen is several**, its places and their days: `glass` says which one is on it. The page hears of
 ///   every move, and so that a route has been followed (`tellWhere`).
+/// - **The Log's forms** (`Log/LogForms.swift`): the one on the glass is `form`, and what is typed into it is the glass' too
+///   (`LogKept.drafts`), until it is saved or cancelled.
 /// - A key holds the owner's own words after its first colon ("lift:Bench Press"), and so do titles and typed goals: no
 ///   event, outcome, toast or `describe()` holds more of it than its kind (`word`).
 @MainActor
@@ -45,6 +47,10 @@ final class ProgressStore: ObservableObject {
         var chat: () -> Void = {}
         /// The button over the tab bar came, went or changed its height (`over`).
         var floated: () -> Void = {}
+        /// An intent whose refusal comes with words of the page's: the outcome, and the page's whole answer where it gave one.
+        var said: (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void = { _, done in done(.notLinked, nil) }
+        /// The Log's form came up, became another or went (`form`).
+        var formed: () -> Void = {}
     }
 
     /// A page that is open.
@@ -80,7 +86,10 @@ final class ProgressStore: ObservableObject {
     /// What only the glass knows of the main screen.
     @Published private(set) var kept = ProgressKept()
     /// The same of the Log, which has a main screen for each of its places and days, and which of them is on the glass.
-    @Published private(set) var glass = LogKept()
+    @Published var glass = LogKept()
+    /// The Log's form on the glass, and what the store keeps for its forms beside it.
+    @Published var form: LogFormUp?
+    var forms = LogFormsKept()
     @Published private(set) var place: Place?
     var hooks = Hooks()
     weak var stage: (any TabStage)?
@@ -118,7 +127,10 @@ final class ProgressStore: ObservableObject {
         var answered = false
     }
     private var out: [String: Out] = [:]
-    private static let screen = "a screen", picture = "a picture"
+    static let screen = "a screen"
+    private static let picture = "a picture"
+    /// A screen of the page's was asked for and has not come yet.
+    var screenOut: Bool { out[Self.screen] != nil }
     var settleSeconds: TimeInterval = 1.5
     /// A goal typed again while its last text was on its way.
     private var again: [String: String] = [:]
@@ -152,16 +164,19 @@ final class ProgressStore: ObservableObject {
     /// pressed. For `restSeconds` nothing else is pressed: the second of two quick taps would hit what came under it.
     private var pressed: (tap: ProgressTap, at: Date)?
     private var changedAt: Date?
+    /// The notice whose button was pressed last has other words now (two of one kind share an id): the same press again would
+    /// be for the one that came.
+    private var renewed = false
     var restSeconds: TimeInterval = 0.35
     /// How far the button over the tab bar reaches above it, on the screens that have one (nil: the main one).
     private var floats: [String?: CGFloat] = [:]
     /// The tab is native: until then the page answers no read.
-    private var up = false
+    private(set) var up = false
 
     /// A page that went, as it last was: it is drawn so until it has slid away.
     private var gone: [String: Opened] = [:]
     /// The last place followed, by document.
-    private var followed: (boot: String, n: Int)?
+    var followed: (boot: String, n: Int)?
     /// One of the page's own sheets is up over the tab (`visit`).
     private(set) var visiting = false
     private var seq = 0
@@ -195,7 +210,7 @@ final class ProgressStore: ObservableObject {
         let was = blocks
         model = m
         if let m = m as? LogModel { glass.settle(m) } else { kept.settle(m.blocks) }
-        if blocks != was { changed() }
+        if blocks != was { changed(from: was, to: blocks) }
         note("model rev \(m.rev)")
         said(m.skipped)
         for (id, o) in out where o.answered && id != Self.screen { out[id] = nil }
@@ -211,7 +226,10 @@ final class ProgressStore: ObservableObject {
     func native(_ on: Bool) {
         guard on != up else { return }
         up = on
-        if !on { dropPicture() }
+        if !on {
+            dropPicture()
+            putFormAway()
+        }
         heard = nil
         if on, let model { catchUp(model) } else { forgetReads() }
     }
@@ -256,12 +274,14 @@ final class ProgressStore: ObservableObject {
         forgetReads()
         wanted = nil
         (out, again) = ([:], [:])
-        glass = LogKept()
         clear()
+        glass = LogKept()
+        forms = LogFormsKept()
         note("torn down")
     }
 
     private func clear() {
+        putFormAway()
         kept = ProgressKept()
         place = nil
         model = nil
@@ -340,11 +360,16 @@ final class ProgressStore: ObservableObject {
         // a finger that was on the list when the page's sheet came up lifts on its row all the same
         guard !visiting, out[Self.screen] == nil else { return note("press: one of the page's screens is up, or on its way") }
         if tab.at != nil {
-            if let changedAt, let pressed, tap != pressed.tap, Date().timeIntervalSince(changedAt) < restSeconds {
+            if let changedAt, let pressed, tap != pressed.tap || renewed, Date().timeIntervalSince(changedAt) < restSeconds {
                 return note("press: what was under the finger has just changed")
             }
-            (pressed, changedAt) = ((tap, Date()), nil)
+            (pressed, changedAt, renewed) = ((tap, Date()), nil, false)
         }
+        perform(tap, on: page)
+    }
+
+    /// What a press does, once it counts.
+    func perform(_ tap: ProgressTap, on page: String?) {
         switch tap {
         case .page(let key): open(key, on: page)
         case .act(let id, let value): send(tab.act(id, value), as: id)
@@ -366,7 +391,7 @@ final class ProgressStore: ObservableObject {
         case .tab(let id): hooks.tab(id)
         case .chat: hooks.chat()
         case .day, .place: move(tap, on: page)
-        case .form: note("press: only the Log has a place for this")
+        case .form(let key): openForm(key, pressed: true)
         }
     }
 
@@ -401,13 +426,27 @@ final class ProgressStore: ObservableObject {
         tellWhere()
     }
 
-    private func changed() { if let pressed, Date().timeIntervalSince(pressed.at) < restSeconds { changedAt = Date() } }
+    func changed() { if let pressed, Date().timeIntervalSince(pressed.at) < restSeconds { changedAt = Date() } }
+
+    /// The blocks of a screen are others now. A notice that stands where the one just pressed stood, under its id, is
+    /// something new under the finger too.
+    private func changed(from was: [ProgressBlock], to now: [ProgressBlock]) {
+        changed()
+        guard changedAt != nil, case .act(let act, _) = pressed?.tap, act.hasPrefix("notice:") else { return }
+        let id = String(act.dropFirst(7).prefix { $0 != "." })
+        func notice(_ blocks: [ProgressBlock]) -> ProgressNotices.Notice? {
+            for case .notice(let b) in blocks { if let n = b.notices.first(where: { $0.id == id }) { return n } }
+            return nil
+        }
+        if let next = notice(now), next != notice(was) { renewed = true }
+    }
 
     /// Tells the page where the glass is: the place, the day, the pages over it. Once for each move and each document, and
     /// after a route in any case: until then it goes with every model.
-    private func tellWhere() {
+    func tellWhere() {
         guard up, let at = tab.at, let m = model as? LogModel else { return }
-        let page = glass.page(in: m).key, intent = at(glass.place(in: m).id, ProgressDay(page) == nil ? nil : page, open.isEmpty ? nil : open)
+        let page = glass.page(in: m).key
+        let intent = at(glass.place(in: m).id, ProgressDay(page) == nil ? nil : page, open.isEmpty ? nil : open, form?.key)
         guard owesPlace || heard?.boot != m.boot || heard?.at != intent else { return }
         owesPlace = false
         heard = (m.boot, intent)
@@ -448,7 +487,7 @@ final class ProgressStore: ObservableObject {
     }
 
     /// Sends what a press asks for, once until it is settled.
-    private func send(_ intent: Intent, as name: String, of key: String? = nil, then: @escaping (PageLink.Outcome) -> Void = { _ in }) {
+    func send(_ intent: Intent, as name: String, of key: String? = nil, then: @escaping (PageLink.Outcome) -> Void = { _ in }) {
         guard out[name] == nil else { return note("\(intent.name) \(Self.word(key ?? name)): one is out") }
         seq += 1
         let n = seq
@@ -590,6 +629,7 @@ final class ProgressStore: ObservableObject {
         }
         set(o.path.compactMap { now($0) ?? o.new[$0] }, animated: o.pressed)
         if !o.pressed, card == nil { go(to: o.at, on: path.last, animated: false) }
+        if let key = o.route?.form { openForm(key, pressed: false) }
         tellWhere()
     }
 
@@ -695,7 +735,9 @@ final class ProgressStore: ObservableObject {
             opening!.waits.remove(key)
             if opening!.waits.isEmpty { land() }
         } else {
+            let was = now(key)?.page?.blocks
             change(key, fill)
+            if let was, was != p.blocks { changed(from: was, to: p.blocks) }
             // the answer says whether it is a card
             if open.last == key { set(pages + [card].compactMap { $0 }, animated: false) }
             stage?.modelChanged()
@@ -723,14 +765,24 @@ final class ProgressStore: ObservableObject {
         }
     }
 
-    private func ask(_ intent: Intent, of key: String, then: @escaping (PageLink.Outcome) -> Void) {
+    func ask(_ intent: Intent, of key: String, then: @escaping (PageLink.Outcome) -> Void) {
+        ask(intent, of: key, by: { [hooks] intent, done in hooks.ask(intent) { done($0, nil) } }) { outcome, _ in then(outcome) }
+    }
+
+    /// The same for an intent whose refusal comes with words of the page's (`Hooks.said`).
+    func ask(_ intent: Intent, of key: String, words then: @escaping (PageLink.Outcome, IntentReply?) -> Void) {
+        ask(intent, of: key, by: hooks.said, then)
+    }
+
+    private func ask(_ intent: Intent, of key: String, by way: (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void,
+                     _ then: @escaping (PageLink.Outcome, IntentReply?) -> Void) {
         let name = intent.name, era = self.era
         note("\(name) \(Self.word(key)) sent")
-        hooks.ask(intent) { [weak self] outcome in
+        way(intent) { [weak self] outcome, said in
             guard let self else { return }
             guard era == self.era else { return self.note("\(name): answered after the store was torn down, ignored") }
             self.outcomes[name] = outcome.word
-            then(outcome)
+            then(outcome, said)
         }
     }
 
@@ -768,6 +820,7 @@ final class ProgressStore: ObservableObject {
         opening = nil
         // the page has let go of the picture with its tab
         dropPicture()
+        putFormAway()
         stage?.endEditing()
     }
 
@@ -775,6 +828,7 @@ final class ProgressStore: ObservableObject {
     func takenBack() {
         guard let m = model as? LogModel else { return }
         opening = nil
+        putFormAway()
         set([], animated: false)
         glass.turn(glass.place(in: m).first, in: m)
         stage?.modelChanged()
@@ -804,9 +858,11 @@ final class ProgressStore: ObservableObject {
             // what the sheet has changed is in the next model; what is open is read whether or not one comes
             if up { open.forEach(read) }
             wanted?.old = true
+            formVisit(false)
             return stepPicture()
         }
         opening = nil
+        formVisit(true)
         stage?.endEditing()
     }
 
@@ -816,17 +872,17 @@ final class ProgressStore: ObservableObject {
     static func word(_ key: String) -> String { key.prefix { $0 != ":" }.prefix(24).description }
     static func word(_ path: [String]) -> String { path.isEmpty ? "the main screen" : path.map(word).joined(separator: " > ") }
 
-    private func said(_ out: [String]) {
+    func said(_ out: [String]) {
         for line in out where saidOut.count < 200 && saidOut.insert(line).inserted { note("left out: \(line)") }
     }
 
-    private func toast(_ text: String) {
+    func toast(_ text: String) {
         toasts.append(text)
         if toasts.count > 20 { toasts.removeFirst(toasts.count - 20) }
         hooks.toast(ToastRequest(text: text, style: "err", undo: nil))
     }
 
-    private func note(_ line: String) {
+    func note(_ line: String) {
         events.append(line)
         if events.count > 80 { events.removeFirst(events.count - 80) }
         log.info("\(self.tab.id, privacy: .public): \(line, privacy: .public)")
@@ -848,7 +904,7 @@ final class ProgressStore: ObservableObject {
         return [
             "rev": model?.rev ?? NSNull(), "boot": model?.boot ?? NSNull(), "main": screen(blocks, kept(on: nil)).merging(describeGlass()) { a, _ in a },
             "pages": pages.map(page),
-            "card": card.map(page) ?? NSNull(), "opening": opening.map { $0.path.map(Self.word) } ?? NSNull(), "reads": reads.count, "visiting": visiting,
+            "card": card.map(page) ?? NSNull(), "form": describeForm(), "opening": opening.map { $0.path.map(Self.word) } ?? NSNull(), "reads": reads.count, "visiting": visiting,
             "out": out.keys.map(Self.word).sorted(), "drawing": wanted?.picture.what.rawValue ?? NSNull(),
             "outcomes": outcomes, "toasts": toasts, "events": Array(events.suffix(40)),
         ]
@@ -880,7 +936,7 @@ extension ProgressStore: TabPages {
     func landed() { gone = [:] }
 }
 
-private extension PageLink.Outcome {
+extension PageLink.Outcome {
     /// The page's word for something its data no longer has.
     var isStale: Bool {
         if case .answered(.refused("stale")) = self { return true }

@@ -29,6 +29,8 @@ protocol NativeTabHost: AnyObject {
     var snapshot: Intent { get }
     /// Where the store's intents and its own toasts go.
     func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void)
+    /// The same way to the page for a tab that reads what the page says beside a refusal (the Log's forms).
+    func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void)
 
     /// The page's model, drawn whether or not the tab is on screen. False for one that is stale there too.
     func update(_ m: Model) -> Bool
@@ -65,6 +67,7 @@ protocol NativeTabHost: AnyObject {
 }
 
 extension NativeTabHost {
+    func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void) {}
     var over: CGFloat { 0 }
 }
 #endif

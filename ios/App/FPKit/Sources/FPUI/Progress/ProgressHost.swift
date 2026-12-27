@@ -54,12 +54,21 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
             root.setCard(on, for: screen)
         }
         store.hooks.share = { [weak self] png, name in self?.deck?.share(png, as: name) }
+        store.hooks.formed = { [weak self] in
+            guard let self else { return }
+            self.deck?.formChanged()
+            // what the sheet covered is back under the finger: the list, where Save and Cancel were
+            guard self.store.form == nil, self.store.up, !self.store.visiting else { return }
+            if #available(iOS 26.0, *), let root = self.root as? RootTabController { root.beginRest(whole: true) }
+        }
         store.hooks.tab = { [weak self] id in self?.select(id) }
         store.hooks.chat = { [weak self] in
             // the page opens it over its native hub; a web Coach stands as it was left
             if self?.select("coach") == true { ask(.coachHomeOpenChat) { _ in } }
         }
     }
+
+    func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void) { store.hooks.said = said }
 
     /// Another tab, from a button here. Whether the Coach's is native, for the button that wants its chat.
     @discardableResult

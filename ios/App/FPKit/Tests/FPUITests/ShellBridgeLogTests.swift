@@ -460,6 +460,143 @@ final class ShellBridgeLogTests: TabBridgeCase {
         XCTAssertEqual(n, 1)
     }
 
+    // MARK: Forms
+
+    private func deck(_ s: Scene) -> ProgressDeck? { s.root.native["log"]?.slot.content as? ProgressDeck }
+
+    /// The page's side of the forms: the typed fixtures by their keys, a line for whatever is typed, and a save that finds
+    /// the distance missing until it is there.
+    private func forms(_ s: Scene) async throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("FPCoreTests/Fixtures/log/typed")
+        let all = try ["run": "run", "activity:Pickleball": "activity"].map { "\"\($0.key)\": " + (try String(contentsOf: dir.appendingPathComponent("form-\($0.value).json"), encoding: .utf8)) }
+        _ = await js(s, """
+            (function () {
+              var forms = {\(all.joined(separator: ","))};
+              var call = window.FPScreens.call;
+              window.FPScreens.call = function (name, args) {
+                call.call(window.FPScreens, name, args);
+                if (name === 'log.read' && args.what === 'form') return forms[args.key] ? {ok: true, form: forms[args.key]} : {ok: false, error: 'stale'};
+                if (name === 'log.read' && args.what === 'check') return {ok: true, live: 'A line of the page'};
+                if (name === 'log.save') return args.fields.km ? {ok: true} : {ok: false, error: 'invalid', field: 'km', text: 'How far was it?'};
+                return {ok: true};
+              };
+            })(); 0
+            """)
+    }
+
+    /// A form up over the native Log, with a word typed into it.
+    private func formed(_ key: String = "run", field: String = "notes") async throws -> (Scene, ProgressStore) {
+        let s = try await native()
+        try await forms(s)
+        let store = try log(s).store
+        store.restSeconds = 0
+        store.press(.form(key), on: nil)
+        try await expect("the form") { store.form?.key == key }
+        try await expect("its sheet") { self.deck(s)?.presentedViewController is LogFormSheet }
+        store.formActions.type(.text("Canal path"), field)
+        return (s, store)
+    }
+
+    private func args(_ s: Scene, _ name: String) async throws -> [JSONValue] {
+        let text = await js(s, "JSON.stringify(window.__got.filter(function (c) { return c.name === '\(name)'; }).map(function (c) { return c.args; }))") as? String
+        return try XCTUnwrap(JSONText.parse(XCTUnwrap(text)).array)
+    }
+
+    /// A form is a sheet of the iPhone's over the Log and its bar. The page hears that it is up, is asked for its line, and
+    /// what it finds wrong at Save comes back to the field with its words. Saved, the sheet goes, and the list that comes
+    /// under the finger takes no touch for a moment.
+    func test22AFormIsASheetOverTheLogAndItsBar() async throws {
+        let (s, store) = try await formed()
+        s.root.rest = 0.6
+        let sheet = try XCTUnwrap(deck(s)?.presentedViewController as? LogFormSheet)
+        XCTAssertNotNil(sheet.sheetPresentationController)
+        XCTAssertEqual(sheet.overrideUserInterfaceStyle, .light, "the room's, whatever the phone's")
+        assertSees(s, list: true, bar: true, "under it the Log as it was")
+        XCTAssertFalse(store.visiting)
+        try await expect("the page hears where the glass is") { (try? await self.args(s, "log.at").last) == ["place": "workout", "day": "2026-12-21", "form": "run"] }
+        try await expect("its line") { store.form?.state.live == "A line of the page" }
+        store.formActions.type(.text(""), "km")
+        store.formActions.save()
+        try await expect("what the page found") { store.form?.state.fault != nil }
+        XCTAssertEqual(store.form?.state.fault, .init(field: "km", text: "How far was it?", n: 1))
+        XCTAssertTrue(deck(s)?.presentedViewController === sheet, "the sheet stays")
+        store.formActions.type(.text("5,2"), "km")
+        store.formActions.save()
+        try await expect("saved") { store.form == nil }
+        func at(_ y: CGFloat) -> UIView? { s.root.view.hitTest(CGPoint(x: 195, y: y), with: nil) }
+        XCTAssertTrue(at(400) is RestView, "the list under the finger")
+        XCTAssertTrue(at(s.root.view.bounds.maxY - 50) is RestView, "and the bar")
+        try await expect("the sheet gone") { self.deck(s)?.presentedViewController == nil }
+        let saves = try await args(s, "log.save")
+        XCTAssertEqual(saves.count, 2)
+        XCTAssertEqual(saves[1]["fields"]?["km"], "5.2")
+        XCTAssertEqual(saves[1]["fields"]?["notes"], "Canal path")
+        XCTAssertEqual(saves[0]["nonce"], saves[1]["nonce"], "one log")
+        XCTAssertNotNil(saves[0]["nonce"]?.string)
+        XCTAssertNil(store.glass.drafts["run"])
+        try await expect("the page hears that it went") { (try? await self.args(s, "log.at").last) == ["place": "workout", "day": "2026-12-21"] }
+        try await expect("then the list's") { at(400).map { !($0 is RestView) } == true }
+        // dragged away: the store hears it from the sheet itself
+        store.press(.form("run"), on: nil)
+        try await expect("up again") { self.deck(s)?.presentedViewController is LogFormSheet }
+        let next = try XCTUnwrap(deck(s)?.presentedViewController as? LogFormSheet)
+        store.formActions.type(.text("Wet"), "notes")
+        next.dismiss(animated: false)
+        next.presentationControllerDidDismiss(try XCTUnwrap(next.sheetPresentationController))
+        XCTAssertNil(store.form)
+        XCTAssertEqual(store.glass.drafts["run"]?["notes"].text, "Wet", "its words wait")
+    }
+
+    /// Whatever takes the Log's screen closes the sheet first and keeps what was typed: a sheet of the page's, a tab the page
+    /// selects, a workout that opens, the bar's switch. Nothing of the iPhone's is left over the page.
+    func test23WhatTakesTheLogsScreenClosesTheSheetFirst() async throws {
+        let ways: [(String, (Scene) throws -> Void)] = [
+            ("a sheet of the page's", { try self.say($0, "sheets", ["open": true]) }),
+            ("a tab the page selects", { try self.say($0, "selectTab", ["tab": "progress"]) }),
+            ("a workout", { try self.say($0, "dismiss", ["screen": "log"]) }),
+            ("the page leaves tabs mode", { try self.say($0, "dismiss", ["screen": "tabs"]) }),
+        ]
+        for (way, go) in ways {
+            let (s, store) = try await formed()
+            s.root.rest = 0.6
+            try go(s)
+            XCTAssertNil(store.form, way)
+            XCTAssertEqual(store.glass.drafts["run"]?["notes"].text, "Canal path", way)
+            XCTAssertFalse(s.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil) is RestView, "\(way): the page's own, with every touch")
+            try await expect("\(way): the sheet gone") { self.deck(s)?.presentedViewController == nil }
+        }
+        // and when the Log is the tab again the form is not there by itself, but its words are
+        let (s, store) = try await formed()
+        try say(s, "sheets", ["open": true])
+        try say(s, "sheets", ["open": false])
+        assertSees(s, list: true, bar: true, "the native Log")
+        try await idle(s)
+        XCTAssertNil(store.form, "a sheet of the page's own gives nothing back")
+        store.press(.form("run"), on: nil)
+        try await expect("the form") { store.form?.key == "run" }
+        XCTAssertEqual(store.glass.drafts["run"]?["notes"].text, "Canal path")
+    }
+
+    /// A link in a form: the sheet goes, the page's screen comes up as a visit, and when that has closed the form is there
+    /// again with what was typed.
+    func test24AFormComesBackAfterTheVisitItOpened() async throws {
+        let (s, store) = try await formed("activity:Pickleball", field: "f:Partner")
+        store.formActions.open(.open("fields:Pickleball", args: nil))
+        XCTAssertNil(store.form, "the sheet first")
+        try await expect("asked of the page") { await self.heard(s, ["log.open"]).count == 1 }
+        try await expect("the sheet gone") { self.deck(s)?.presentedViewController == nil }
+        try say(s, "sheets", ["open": true])
+        assertSees(s, list: false, bar: false, "the page's screen")
+        XCTAssertNil(store.form)
+        try say(s, "sheets", ["open": false])
+        assertSees(s, list: true, bar: true, "the native Log")
+        try await expect("the form again") { store.form?.key == "activity:Pickleball" }
+        try await expect("its sheet") { self.deck(s)?.presentedViewController is LogFormSheet }
+        XCTAssertEqual(store.glass.drafts["activity:Pickleball"]?["f:Partner"].text, "Canal path")
+        let reads = try await args(s, "log.read").filter { $0["what"] == "form" }
+        XCTAssertEqual(reads.count, 2, "read anew")
+    }
+
     /// Opened from a page or a card over the main screen, or while another tab is on: the bar is up in the workout, and
     /// neither is there any more when the Log comes back, on a tab that is somewhere else.
     func test18WhatLayOverTheMainScreenIsGone() async throws {
