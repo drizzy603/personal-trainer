@@ -1167,6 +1167,27 @@ serial('two rows taken away in one task: those two go and no neighbour, beside a
     assert(J(r) === J({ bw: [['ok', 'ok'], [9000, 9003, 9004]], ms: [['ok', 'ok'], [34, 31]], beside: ['ok', 'ok'], left: ['new', 9000, 9004], gone: [[31], []] }), J(r));
   });
 });
+serial('the two buttons of one notice pressed in one task: the first one is taken and the other waits, whichever came first', async () => {
+  // Pull from Wednesday is still open: begun AND left out, both answered ok, before one notice was one question.
+  for (const [a, b, want] of [['first', 'quiet', { ans: ['ok', 'busy'], runner: 'Pull', skips: false }], ['quiet', 'first', { ans: ['ok', 'busy'], runner: '', skips: true }]]) await native('friday', async (app, page) => {
+    const r = await page.evaluate(async (x) => {
+      await __ask('read', { what: 'page', key: 'notices' });
+      const ok = (q) => (q.ok ? 'ok' : q.error), was = localStorage.getItem('kt_skips') || '';
+      const ans = (await Promise.all([__ask('act', { id: 'notice:missed.' + x.a }), __ask('act', { id: 'notice:missed.' + x.b })])).map(ok); await __wait(600);
+      return { ans, runner: (runnerOpen && runnerSession.dayName) || '', skips: (localStorage.getItem('kt_skips') || '') !== was };
+    }, { a, b });
+    assert(J(r) === J(want), a + ' then ' + b + ': ' + J(r));
+  });
+  // the week's question: Back to week 6 and Stay on week 9
+  await native('back', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      await __ask('read', { what: 'page', key: 'notices' });
+      const ans = (await Promise.all([__ask('act', { id: 'notice:lapse.first' }), __ask('act', { id: 'notice:lapse.quiet' })])).map((q) => (q.ok ? 'ok' : q.error)); await __wait(300);
+      return ans;
+    });
+    assert(J(r) === J(['ok', 'busy']), 'lapse: ' + J(r));
+  });
+});
 serial('a workout from Apple Health logged by its notice is taken back by its toast wherever the glass went meanwhile: a run, a ride', async () => {
   const RIDE = { uuid: 'h2', type: 'ride', startDate: '2026-12-12T09:00:00', distanceKm: 30, durationSec: 3600, avgHr: 130 };
   for (const [h, key, said, to] of [[null, 'kt_runs', '8 km run logged from Apple Health [Undo]', 'body'], [null, 'kt_runs', '8 km run logged from Apple Health [Undo]', ''], [RIDE, 'kt_sports', 'Cycling logged from Apple Health [Undo]', 'body'], [RIDE, 'kt_sports', 'Cycling logged from Apple Health [Undo]', '']]) await native('back', async (app, page) => {

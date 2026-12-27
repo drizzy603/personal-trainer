@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261227-2"/>
+<meta name="build" content="20261227-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24759,8 +24759,9 @@ function _prgAct(id, value, on){   // on: the native tab it was pressed on, Prog
   if(!d) return _prgNo('stale');
   if(d.bad) return _prgNo('bad-args');
   if(d.same) return {ok:true};
-  if(_prgBusy[id] || (tab==='log' && _lgTwice(id, value))) return _prgNo('busy');
-  _prgRun(id, d.run||function(){ showToast(d.no, 'err'); }, tab);
+  var k=id.replace(/^(notice:[a-z]+)\.(?:first|quiet)$/, '$1');   // a notice is one question: while one of its buttons is at work the other waits
+  if(_prgBusy[k] || (tab==='log' && _lgTwice(id, value))) return _prgNo('busy');
+  _prgRun(k, d.run||function(){ showToast(d.no, 'err'); }, tab);
   return d.no ? _prgNo('invalid') : {ok:true};
 }
 // What an act comes to: {run}, {same:1} (it stands so already), {no: why it is refused, in words}, {bad:1}, or null: there
