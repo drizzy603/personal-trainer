@@ -322,6 +322,10 @@ final class LogFormViewTests: XCTestCase {
                 XCTAssertLessThanOrEqual(at.maxX, plus.frame.minX + 0.5, "\(width) \(size) \(text)")
             }
             XCTAssertEqual(seen.count, 1, "\(width) \(size): \(seen)")
+            // as large as its room allows: UIKit makes nothing smaller that fits
+            r.stage.model = try model(true)
+            r.settle()
+            XCTAssertEqual(r.field("Weight, lb")?.adjustsFontSizeToFitWidth, false, "\(width) \(size)")
         }
     }
 
@@ -356,6 +360,22 @@ final class LogFormViewTests: XCTestCase {
         r.type("A long one, with a word on the wind, a second one on the court, and a third on how it went in the end", into: "Notes")
         XCTAssertGreaterThan(try XCTUnwrap(r.words("Notes")).frame.height, one + 20, "it grows, each line in sight")
         XCTAssertEqual(r.editing, "Notes")
+    }
+
+    /// The form's name is in the middle, with Save beside it and without, and a unit ends where the other values do.
+    func testWhereNameAndUnitStand() throws {
+        for (width, size) in [(402, DynamicTypeSize.large), (320, .xxLarge)] as [(CGFloat, DynamicTypeSize)] {
+            let r = try rig("typed/form-run", size: size, width)
+            func middle(_ what: String, line: UInt = #line) throws { XCTAssertEqual(try XCTUnwrap(r.element("Log a run")).frame.midX, width / 2, accuracy: 1, "\(width) \(what)", line: line) }
+            try middle("nothing typed")
+            r.press("More")
+            r.type("152", into: "Heart rate, per minute")
+            XCTAssertNotNil(r.element("Save"))
+            try middle("with Save")
+            let f = try XCTUnwrap(r.field("Heart rate, per minute")), t = try ProgressViewTests.theme(false, size == .large ? .large : .xxLarge)
+            let unit = ProgressWords.width("per minute", t.uiFont(.body, 17, 400)) + t.px(6)
+            XCTAssertEqual(f.convert(f.bounds, to: nil).maxX + unit, width - 2 * t.px(16), accuracy: 3)
+        }
     }
 
     func testTheDay() throws {

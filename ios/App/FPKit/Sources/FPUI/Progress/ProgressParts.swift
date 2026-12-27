@@ -121,6 +121,7 @@ struct ProgressFoot: View {
     let text: String
     var centred = false
     @Environment(\.roomTheme) private var t
+    @Environment(\.logMain) private var main
 
     var body: some View {
         Text(verbatim: text)
@@ -129,7 +130,7 @@ struct ProgressFoot: View {
             .settingsText(13, line: 18, weight: 400, em: -0.003, t)
             .foregroundStyle(t.color(.muted))
             .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
-            .padding(.horizontal, t.px(32))
+            .padding(.horizontal, t.px(main ? 20 : 32))
     }
 }
 

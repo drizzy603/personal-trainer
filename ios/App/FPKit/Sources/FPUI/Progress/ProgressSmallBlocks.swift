@@ -88,7 +88,7 @@ struct ProgressBigView: View {
                     Text(verbatim: words).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.lite)).padding(.top, t.px(4))
                 }
                 ForEach(Array(block.lines.enumerated()), id: \.offset) { i, line in
-                    Text(verbatim: line).settingsText(i == 0 ? 18 : 16, line: i == 0 ? 24 : 22, weight: 400, em: t.rowTracking, t)
+                    Text(verbatim: main ? LogSentence.glued(line) : line).accessibilityLabel(Text(verbatim: line)).settingsText(i == 0 ? 18 : 16, line: i == 0 ? 24 : 22, weight: 400, em: t.rowTracking, t)
                         .foregroundStyle(t.color(i == 0 ? .text : .muted)).padding(.top, t.px(i == 0 ? 5 : 1))
                 }
             }

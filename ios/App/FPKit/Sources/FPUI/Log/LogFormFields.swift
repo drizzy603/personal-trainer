@@ -16,9 +16,12 @@ struct LogFieldLook: Equatable {
     let tint: UIColor
     let style: UIUserInterfaceStyle
     var align = NSTextAlignment.right
+    /// How far one line stands from the next (0: as the face has it).
+    var line: CGFloat = 0
 
     @MainActor
-    init(_ t: RoomTheme, _ font: UIFont, kern: CGFloat = 0, align: NSTextAlignment = .right) {
+    init(_ t: RoomTheme, _ font: UIFont, kern: CGFloat = 0, align: NSTextAlignment = .right, line: CGFloat = 0) {
+        self.line = line
         self.font = font
         self.kern = kern
         self.align = align
@@ -31,6 +34,7 @@ struct LogFieldLook: Equatable {
     func attributes(_ color: UIColor) -> [NSAttributedString.Key: Any] {
         let p = NSMutableParagraphStyle()
         p.alignment = align
+        p.lineSpacing = max(0, line - font.lineHeight)
         return [.font: font, .kern: kern, .foregroundColor: color, .paragraphStyle: p]
     }
 }
@@ -90,6 +94,7 @@ struct LogFigureField: UIViewRepresentable {
         if c.dressed != look {
             c.dressed = look
             f.defaultTextAttributes = look.attributes(look.ink)
+            f.kern = look.kern
             f.tintColor = look.tint
             f.overrideUserInterfaceStyle = look.style
             f.keyboardAppearance = look.style == .dark ? .dark : .light
@@ -212,10 +217,9 @@ struct LogWordsField: UIViewRepresentable {
         c.parent = self
         if c.dressed != look {
             c.dressed = look
-            v.typingAttributes = look.attributes(look.ink)
-            v.font = look.font
-            v.textColor = look.ink
-            v.textAlignment = look.align
+            let at = v.selectedRange
+            v.attributedText = NSAttributedString(string: v.text, attributes: look.attributes(look.ink))
+            v.selectedRange = at
             v.tintColor = look.tint
             v.overrideUserInterfaceStyle = look.style
             v.keyboardAppearance = look.style == .dark ? .dark : .light
@@ -224,7 +228,8 @@ struct LogWordsField: UIViewRepresentable {
         let edge = max(0, (max(44, line * 2) - look.font.lineHeight) / 2)
         if v.textContainerInset.top != edge { v.textContainerInset = UIEdgeInsets(top: edge, left: 0, bottom: edge, right: 0) }
         v.accessibilityLabel = label
-        if v.text != text { v.text = text }
+        if v.text != text { v.attributedText = NSAttributedString(string: text, attributes: look.attributes(look.ink)) }
+        if text.isEmpty { v.typingAttributes = look.attributes(look.ink) }
         c.take(take, v)
     }
 

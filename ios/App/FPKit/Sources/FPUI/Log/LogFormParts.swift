@@ -65,7 +65,7 @@ struct LogFormFigures: View {
             LogWords(parts: [.init(text: String(live[..<cut]), ink: .text, weight: 680), .init(text: String(live[cut...]), ink: .lite)], size: 17, line: 22, em: t.rowTracking)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(EdgeInsets(top: t.px(13), leading: t.px(16), bottom: t.px(15), trailing: t.px(16)))
-                .settingsSeparator(true, from: 0)
+                .overlay(alignment: .top) { t.color(.border).frame(height: 0.6).allowsHitTesting(false) }
                 .accessibilityAddTraits(.updatesFrequently)
         }
     }
@@ -151,10 +151,10 @@ struct LogFormStepper: View {
                 let k = min(1, (beside ? room - tail : room) / full), look = LogFieldLook(t, t.figure(size * k, 830), kern: kern(size * k), align: .center)
                 HStack(spacing: 6) {
                     button("minus", "\(Self.words(step)) \(unit) less") { go(-1, step, least, most) }
-                    AnyLayout(beside ? AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: t.px(6))) : AnyLayout(VStackLayout(spacing: t.px(-6)))) {
+                    AnyLayout(beside ? AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: t.px(6))) : AnyLayout(VStackLayout(spacing: t.px(-3)))) {
                         LogFigureField(text: text, typing: LogFormFigures.look(field).typing, label: field.spoken, hint: "0", look: look,
                                        take: keys.take(field.id), began: { keys.began(field.id) }, typed: { keys.type($0, field.id) }, ended: { keys.ended(field.id) })
-                            .frame(width: min(beside ? room - tail : room, max(width(text.isEmpty ? "0" : text, size * k) + 6, t.px(44))), height: t.px(beside ? 88 : 74))
+                            .frame(width: min(beside ? room - tail : room, max(width(text.isEmpty ? "0" : text, size * k) + 6, t.px(44))), height: t.px(beside ? 88 : 72))
                             .alignmentGuide(.lastTextBaseline) { d in d.height / 2 + look.font.capHeight / 2 }
                         if !unit.isEmpty { Text(verbatim: unit).font(Font(small)).foregroundStyle(t.color(.muted)).lineLimit(1).fixedSize().accessibilityHidden(true) }
                     }
@@ -462,8 +462,9 @@ struct LogFormRow: View {
                 HStack(spacing: t.px(6)) {
                     LogFigureField(text: text, typing: LogFormFigures.look(field).typing, label: field.spoken, hint: hint, look: LogFieldLook(t, t.uiFont(.body, 17, text.isEmpty ? 400 : 560)),
                                    take: keys.take(field.id), began: { keys.began(field.id) }, typed: { keys.type($0, field.id) }, ended: { keys.ended(field.id) })
-                        .frame(height: max(44, t.px(44)))
-                    if !unit.isEmpty { Text(verbatim: unit).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted)).lineLimit(1).accessibilityHidden(true) }
+                        .frame(maxWidth: .infinity).frame(height: max(44, t.px(44)))
+                    // "Optional" alone, never "Optional in"
+                    if !unit.isEmpty, !text.isEmpty || hint != Self.optional || keys.editing == field.id { Text(verbatim: unit).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted)).lineLimit(1).accessibilityHidden(true) }
                 }
             }
             .padding(.horizontal, t.px(16)).padding(.vertical, t.px(5))
@@ -492,7 +493,9 @@ struct LogFormRowLayout: Layout {
             return (all, CGRect(x: 0, y: (all - own.height) / 2, width: own.width.rounded(.up), height: own.height), CGRect(x: width - rest, y: (all - high) / 2, width: rest, height: high))
         }
         let name = v[0].sizeThatFits(ProposedViewSize(width: width, height: nil)), high = v[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
-        return (name.height + high, CGRect(origin: .zero, size: name), CGRect(x: 0, y: name.height, width: width, height: high))
+        // what stands beside it has as much over it
+        let top = gap * 0.75
+        return (top + name.height + high, CGRect(origin: CGPoint(x: 0, y: top), size: name), CGRect(x: 0, y: top + name.height, width: width, height: high))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -518,7 +521,7 @@ struct LogFormWords: View {
     @Environment(\.roomTheme) private var t
 
     var body: some View {
-        LogWordsField(text: text, label: label, look: LogFieldLook(t, t.uiFont(.body, 17, 400), kern: t.tracking(em: t.rowTracking, of: 17), align: align), line: t.px(22), take: keys.take(id), capitals: capitals,
+        LogWordsField(text: text, label: label, look: LogFieldLook(t, t.uiFont(.body, 17, 400), kern: t.tracking(em: t.rowTracking, of: 17), align: align, line: t.px(22)), line: t.px(22), take: keys.take(id), capitals: capitals,
                       began: { keys.began(id) }, typed: { keys.type($0, id) }, ended: { keys.ended(id) })
             .background(alignment: align == .right ? .trailing : .leading) {
                 if text.isEmpty {
@@ -578,7 +581,7 @@ struct LogFormMoves: View {
         let m = moves[i], said = m.name.isEmpty ? "Movement \(i + 1)" : m.name, nameId = id(i, "name")
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
-                LogFormWords(id: nameId, text: m.name, label: "Movement \(i + 1)", hint: "Name", capitals: .words, keys: own(i, \.name)).logPlace(nameId)
+                LogFormWords(id: nameId, text: m.name, label: "Movement \(i + 1)", hint: "Name", capitals: .words, keys: own(i, \.name)).frame(maxWidth: .infinity).logPlace(nameId)
                 Button {
                     var all = moves
                     all.remove(at: i)
@@ -634,7 +637,7 @@ struct LogFormMoves: View {
             Text(verbatim: label).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(t.color(.lite)).accessibilityHidden(true)
             LogFigureField(text: text, typing: typing, label: "\(label) of \(name)" + (unit.isEmpty ? "" : ", \(unit)"), look: LogFieldLook(t, t.uiFont(.body, 17, 560)),
                            take: k.take(id), began: { k.began(id) }, typed: { k.type($0, id) }, ended: { k.ended(id) })
-                .frame(height: max(44, t.px(44)))
+                .frame(maxWidth: .infinity).frame(height: max(44, t.px(44)))
             if !unit.isEmpty { Text(verbatim: unit).settingsText(15, line: 20, weight: 400, em: -0.006, t).foregroundStyle(t.color(.lite)).lineLimit(1).accessibilityHidden(true) }
         }
         .padding(.horizontal, t.px(12))

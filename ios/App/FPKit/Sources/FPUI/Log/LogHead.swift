@@ -43,7 +43,8 @@ struct LogHead: View {
 
     private func beside(_ page: ProgressPage, _ word: String?) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            SettingsLargeTitle(text: page.title).fixedSize()
+            // its own edge is not needed beside the way back
+            SettingsLargeTitle(text: page.title).fixedSize().padding(.trailing, word == nil ? 0 : t.px(-12))
             if word != nil {
                 Spacer(minLength: 0)
                 today(page, word).padding(.trailing, t.px(16)).padding(.top, t.px(20))
@@ -60,9 +61,10 @@ struct LogHead: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) { date(line.text + (line.more == nil ? "" : ", "), line.text).fixedSize(); week(line) }
             if line.more != nil { HStack(spacing: 0) { date(line.short + ", ", line.text).fixedSize(); week(line) } }
-            VStack(alignment: .leading, spacing: 0) { date(line.text, line.text); week(line) }
+            VStack(alignment: .leading, spacing: 0) { date(line.text, line.text).padding(.trailing, line.more == nil ? 0 : t.px(16)); week(line) }
         }
-        .padding(.horizontal, t.px(20))
+        // the week's button goes 16 on
+        .padding(.leading, t.px(20)).padding(.trailing, t.px(line.more == nil ? 20 : 4))
     }
 
     private func date(_ text: String, _ said: String) -> some View {
@@ -219,6 +221,8 @@ struct LogStrip: View {
                     .buttonStyle(PressDim(opacity: 0.55))
                     .settingsSpoken(day.spoken, selected: day.id == shown, enabled: true) { choose(day.id) }
                     .layoutValue(key: ProgressColumns.Need.self, value: 0)
+                    // its tick over the next day's disc
+                    .zIndex(day.done ? 1 : 0)
             }
         }
         .padding(.horizontal, t.px(9))
@@ -250,6 +254,7 @@ struct LogDayLook: View {
     /// The seven words stand beside each other: one too long for its column is drawn smaller, never cut.
     private func small(_ text: String, _ weight: Int, _ ink: ColorToken) -> some View {
         Text(verbatim: text).settingsText(12, line: 16, weight: weight, em: -0.01, t).foregroundStyle(t.color(ink)).lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, 2)
     }
 
     private var number: some View {
@@ -258,7 +263,8 @@ struct LogDayLook: View {
             .settingsText(18, line: 20, weight: day.today ? 700 : idle ? 500 : 600, em: -0.03, t)
             .foregroundStyle(day.today ? t.color(paper ? .onAccent : .bg) : t.color(idle && !shown ? .muted : .text))
             .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(width: t.px(36), height: t.px(36))
+            // seven of them stand beside each other in large text too
+            .frame(width: min(t.px(36), 40), height: min(t.px(36), 40))
             .background { if day.today { Circle().fill(t.color(paper ? .accent : .text)) } }
             .overlay { if shown, !day.today { Circle().strokeBorder(t.color(.text), lineWidth: 2) } }
             .overlay(alignment: .bottomTrailing) {
@@ -266,7 +272,7 @@ struct LogDayLook: View {
                     Circle().fill(p.tag).overlay { Image(systemName: "checkmark").font(.system(size: t.px(7.5), weight: .heavy)).foregroundStyle(p.tagInk) }
                         .frame(width: t.px(15), height: t.px(15))
                         .background(Circle().fill(t.color(.bg)).padding(-2))
-                        .offset(x: t.px(7), y: t.px(1))
+                        .offset(x: t.px(10), y: t.px(-3))
                 }
             }
     }

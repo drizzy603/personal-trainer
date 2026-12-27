@@ -349,12 +349,14 @@ struct ProgressGoalField: UIViewRepresentable {
 
     final class Field: UITextField {
         var insets = UIEdgeInsets.zero { didSet { if insets != oldValue { setNeedsLayout() } } }
+        /// The space its text's letters are given (the Log's large figures).
+        var kern: CGFloat = 0
         override func textRect(forBounds b: CGRect) -> CGRect { b.inset(by: insets) }
         override func editingRect(forBounds b: CGRect) -> CGRect { b.inset(by: insets) }
 
         /// UIKit draws a text smaller well before it is too wide: only one that is may shrink.
         override func layoutSubviews() {
-            let wide = ((text ?? "") as NSString).size(withAttributes: font.map { [.font: $0] }).width > textRect(forBounds: bounds).width
+            let wide = ((text ?? "") as NSString).size(withAttributes: font.map { kern == 0 ? [.font: $0] : [.font: $0, .kern: kern] }).width > textRect(forBounds: bounds).width
             if adjustsFontSizeToFitWidth != wide { adjustsFontSizeToFitWidth = wide }
             super.layoutSubviews()
         }

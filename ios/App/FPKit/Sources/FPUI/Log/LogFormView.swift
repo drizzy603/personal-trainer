@@ -374,7 +374,7 @@ private struct LogFormHead: View {
                 right.frame(width: side, alignment: .trailing)
             }
             VStack(spacing: 0) {
-                HStack(spacing: 0) { left; Spacer(minLength: 0); right }
+                HStack(spacing: 0) { left.fixedSize(); right }
                 name.multilineTextAlignment(.center).padding(.horizontal, t.px(12)).padding(.bottom, t.px(8))
             }
         }
@@ -389,7 +389,8 @@ private struct LogFormHead: View {
 
     private var left: some View { button("Cancel", 520, cancel) }
 
-    @ViewBuilder private var right: some View { if save { button("Save", 700, done).disabled(saving).opacity(saving ? 0.4 : 1) } }
+    /// Its place is kept while it is not there, so that the name stays in the middle.
+    private var right: some View { ZStack(alignment: .trailing) { Color.clear.frame(height: 1); if save { button("Save", 700, done).disabled(saving).opacity(saving ? 0.4 : 1) } } }
 
     private func button(_ s: String, _ weight: Int, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
