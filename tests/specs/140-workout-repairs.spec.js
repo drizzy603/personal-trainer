@@ -825,3 +825,17 @@ serial('45: "Leave workout?" right after a set: the message of the set lies over
     await p.click('#kt-close-runner-sheet [onclick*="discard"]');
   }
 }));
+// "Discard workout?" asked of the waiting workout, the widget opening that workout under the question, then yes: the workout
+// went, but its emptied layer stayed over all of Log, which took no tap until the app was started again.
+serial('46: a waiting workout discarded after the widget opened it leaves Log in reach; kept, it stays open', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  const look = () => p.evaluate(() => { const e = document.elementFromPoint(innerWidth / 2, innerHeight * 0.6); return [runnerOpen, _runnerInProgress(), getComputedStyle(document.getElementById('runner-root')).display !== 'none', !!(e && e.closest('#runner-root')), !!localStorage.getItem('kt_runner_draft')]; });
+  for (const answer of ['Keep it', 'Discard workout']) {
+    if (answer === 'Keep it') { await app.start(); await app.log(1); }
+    await p.evaluate(() => { _flushRunnerDraft(); }); await relaunch(app); await p.click('.kt-resume-discard');
+    await p.evaluate(() => { _handleDeepLink('trovo://start'); }); await app.wait(400);
+    eq((await look()).slice(0, 2), [true, true], answer + ': the widget opened it under the question');
+    await app.answer(answer); await app.wait(400);
+    eq(await look(), answer === 'Keep it' ? [true, true, true, true, true] : [false, false, false, false, false], answer + ': open, under way, its layer there, over Log, its draft');
+  }
+  await app.start(); assert(await app.has('#runner-root .kt-r-card'), 'the next workout starts');
+}));
