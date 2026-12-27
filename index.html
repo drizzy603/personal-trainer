@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261225-13"/>
+<meta name="build" content="20261226-1"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4373,6 +4373,20 @@ function _noLoadLift(name){
   var lib=_libLift(name);
   return !!lib && /^(none( or bench)?$|pull up bar|ab wheel|decline bench$|(45\u00b0 )?back extension bench|glute ham developer|gymnastic rings)/i.test(String(lib.equip||''));
 }
+// Lifts held for a time (a clean from the hang is none), and those done for time or distance: what they count is seconds,
+// metres or steps, never repetitions. They lift no pounds (calcVolume: three hangs of a minute read 36,000 lb), add
+// nothing to a total of repetitions, and Epley on a plank's seconds is no strength.
+var _heldMemo=Object.create(null), _timedMemo=Object.create(null);
+function _heldLift(name){
+  var k=String(name), n;
+  if(_heldMemo[k]===undefined){ n=_liftBaseName(name); _heldMemo[k]=/\b(planks?|holds?|hangs?|pinch(es)?|(l|wall)[\s-]?sits?)$/.test(n) && !/\bfrom (the )?hang$|\b(clean|snatch|jerk)(e?s)?\b.*\bhangs?$/.test(n); }
+  return _heldMemo[k];
+}
+function _timedLift(name){
+  var k=String(name);
+  if(_timedMemo[k]===undefined) _timedMemo[k]=_heldLift(name) || /\b(carry|carries|(farmer\S*|yoke|suitcase) walks?|(sled|prowler) (push|pull|drag)(e?s)?)$/.test(_liftBaseName(name));
+  return _timedMemo[k];
+}
 // What the body weighed on a day, lb: the newest weigh-in up to it, the first one there is for a day before that, 0 with
 // none. With no date (a workout under way) the newest of all.
 var _bwOnMemo={}, _bwOnV=-1;
@@ -4407,6 +4421,7 @@ function _volChange(s, prev){
 function calcVolume(exercises, iso) {
   var vol=0;
   exercises.forEach(function(ex){
+    if(_timedLift(ex.name)) return;
     var own=_effLoad(ex.name, 0, iso);   // the body's own weight in the lift, the same for each set
     // Legacy nested shape {sets:[{reps,weight}…]} — pre-runner imports and
     // old backups. Same normalization as _buildHistExRows / the session card.
@@ -10308,6 +10323,8 @@ function _ktConfirm(opts){
   document.body.appendChild(el);
   document.getElementById(sid+'ok').onclick=function(){el.remove();opts.onConfirm();};
 }
+// The waiting workout, let go. A link can have opened it while its question stood (trovo://start): then it closes too.
+function _runnerDraftGone(){ if(runnerOpen) closeDeckRunner(); _watchSendDiscard();runnerResumePending=false;runnerSession=null;runnerCompleted={};runnerWeights={};runnerReps={};runnerRepsLog={};runnerWeightsLog={};runnerRpe={};runnerRpeLog={};runnerEditSetIdx=null;runnerEditSetEx=null;_clearRunnerDraft();_trovoTimerEnd();_roundAfterWorkout();render(); }
 function discardRunnerDraft(){
   var el=document.createElement('div');
   el.id='kt-discard-draft-sheet';
@@ -10317,7 +10334,7 @@ function discardRunnerDraft(){
     '<div class="kt-close-sheet-ttl">Discard workout?</div>'+
     '<div class="kt-close-sheet-sub">Your in-progress sets will be lost.</div>'+
     '<button class="kt-close-sheet-btn" style="background:var(--card2);color:var(--text);" onclick="document.getElementById(\'kt-discard-draft-sheet\').remove()">Keep it</button>'+
-    '<button class="kt-close-sheet-btn" style="background:var(--red);color:var(--on-accent);" onclick="(function(){var s=document.getElementById(\'kt-discard-draft-sheet\');if(s)s.remove();_watchSendDiscard();runnerResumePending=false;runnerSession=null;runnerCompleted={};runnerWeights={};runnerReps={};runnerRepsLog={};runnerWeightsLog={};runnerRpe={};runnerRpeLog={};runnerEditSetIdx=null;runnerEditSetEx=null;_clearRunnerDraft();_trovoTimerEnd();_roundAfterWorkout();render();})()">Discard workout</button>'+
+    '<button class="kt-close-sheet-btn" style="background:var(--red);color:var(--on-accent);" onclick="document.getElementById(\'kt-discard-draft-sheet\').remove();_runnerDraftGone();">Discard workout</button>'+
   '</div>';
   document.body.appendChild(el);
 }
@@ -19241,7 +19258,7 @@ function _cmpPrSet(s){
 }
 function _cmpLiftStats(s){
   var groups=_cmpGroups(s), sets=0, reps=0, prs=_cmpPrSet(s);
-  groups.forEach(function(g){ sets+=g.pairs.length; g.pairs.forEach(function(p){ reps+=p[0]; }); });
+  groups.forEach(function(g){ sets+=g.pairs.length; if(!_timedLift(g.name)) g.pairs.forEach(function(p){ reps+=p[0]; }); });
   return {vol:_volOf(s), sets:sets, reps:reps, lifts:groups.length, rpe:_cmpAvgRpe(s),
     dur:_cmpDurMs(s), prs:prs, prN:Object.keys(prs).length, groups:groups};
 }
@@ -19610,7 +19627,7 @@ function _shareCardModel(s){
   // RECORD HISTORY and the PR row read one record.
   function topOf(list){ var t=null; list.forEach(function(e){ t=_prMerge(t, e && _prTop(e)); }); return t; }
   var sets=0, reps=0;
-  exs.forEach(function(ex){ _exSetPairs(ex).forEach(function(p){ if(p[0]>0){ sets++; reps+=p[0]; } }); });
+  exs.forEach(function(ex){ _exSetPairs(ex).forEach(function(p){ if(p[0]>0){ sets++; if(!_timedLift(ex.name)) reps+=p[0]; } }); });
   var vol=calcVolume(exs, s.date), prevDay=_prevSameDay(s);
   var pct=prevDay ? _volChange(s, prevDay).pct : null;
   var dur=_cmpDurMs(s), rpe=_cmpAvgRpe(s);
@@ -24169,9 +24186,6 @@ function _prgBlocks(list){
   }).filter(Boolean);
 }
 
-// Lifts held for a time, and those done for time or distance: Epley on a plank's seconds is no strength.
-function _heldLift(name){ return /\b(planks?|holds?|hangs?|(l|wall)[\s-]?sits?)$/i.test(_liftBaseName(name)); }
-function _timedLift(name){ return _heldLift(name) || /\b(carry|carries|farmer\S* walks?)$/i.test(_liftBaseName(name)); }
 // Every lift with an estimate, one for all the names it was logged under (_liftKey), called as it was last: a point a day,
 // that day's best. {key, name, pts:[{date, e1rm, rm, t}]}
 var _prgLiftsMemo=[], _prgLiftsOf=null;
