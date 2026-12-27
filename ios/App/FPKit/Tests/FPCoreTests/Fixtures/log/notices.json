@@ -276,7 +276,7 @@
          "chat": true
         }
        },
-       "text": "Bench Press has not set a new peak in 35 days. Take 10% off today, move it fast, and rebuild from there.",
+       "text": "Bench Press has stood still for 35 days. Take 10 % off today, and build up again from there.",
        "hide": {
         "act": "coach.hide"
        }
@@ -302,7 +302,10 @@
          "first": {
           "title": "Share",
           "tap": {
-           "act": "notice:weekwrap.first"
+           "share": {
+            "what": "week",
+            "key": "2026-11-30"
+           }
           }
          },
          "quiet": {

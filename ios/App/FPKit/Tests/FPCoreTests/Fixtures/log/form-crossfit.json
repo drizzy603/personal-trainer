@@ -83,7 +83,7 @@
    {
     "id": "f:wodName",
     "kind": "text",
-    "label": "WOD name",
+    "label": "Workout name",
     "value": "",
     "hint": "Fran"
    },
@@ -123,7 +123,7 @@
    {
     "id": "f:score",
     "kind": "text",
-    "label": "Score / time",
+    "label": "Score or time",
     "value": "",
     "hint": "5:23"
    },

@@ -249,7 +249,7 @@
          "chat": true
         }
        },
-       "text": "Bench Press is the main lift. Target 100 kg at RPE 7 — stop one rep shy if speed drops.",
+       "text": "Bench Press is the main lift, at 100 kg, effort 7. Stop one rep early if you slow down.",
        "hide": {
         "act": "coach.hide"
        }
@@ -314,7 +314,7 @@
       {
        "kind": "ask",
        "id": "run",
-       "text": "Tempo run, as far as you like."
+       "text": "Tempo run."
       },
       {
        "kind": "buttons",
@@ -573,7 +573,7 @@
       {
        "kind": "ask",
        "id": "run",
-       "text": "Tempo run, as far as you like.",
+       "text": "Tempo run.",
        "note": "Tomorrow"
       },
       {

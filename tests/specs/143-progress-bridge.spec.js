@@ -359,8 +359,13 @@ serial('a run deleted in its editor over native Progress leaves the screen with 
 });
 
 // ── The model, its route and its taps ──
-serial('odd logs still give a screen with something on it: what can be shown of them, else the empty one', async () => {
-  await withPage('tabs66', { seed: { kt_sessions: '[]', kt_runs: '[]', kt_sports: '[]' } }, async (app) => {
+// Noon on a day of the week by the page's clock: today when it is that day, else the coming one.
+const noonOn = (dow) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + ((dow - d.getDay() + 7) % 7)); return d; };
+// On its Sunday the week is told in one row once something is logged in it (the logs here are yesterday's); no other day has
+// the row. The case ran on the day it was run on, and failed on its first Sunday (27 Dec, in UTC): both days at every run now.
+serial('odd logs still give a screen with something on it: what can be shown of them, else the empty one; a Sunday adds the week\'s row and a Saturday none', async () => {
+ for (const [dow, wrap] of [[0, ['recap']], [6, []]]) {
+  await withPage('tabs66', { clock: { time: noonOn(dow) }, seed: { kt_sessions: '[]', kt_runs: '[]', kt_sports: '[]' } }, async (app) => {
     const r = await ev(app, async () => {
       const day = addDays(todayISO(), -1), o = {};
       for (const [what, k, l] of [['a workout with no sets', 'kt_sessions', [{ id: 5, date: day, type: 'Push', wk: 6, exercises: [] }]], ['a run with no day', 'kt_runs', [{ id: 6, date: 'soon', distance: 5 }]], ['an activity with no id', 'kt_sports', [{ date: day, type: 'Tennis' }]], ['a workout with neither', 'kt_sessions', [{ id: 7, date: 'soon', type: 'Push', exercises: [] }]]]) {
@@ -370,8 +375,10 @@ serial('odd logs still give a screen with something on it: what can be shown of 
       return o;
     });
     // the workout without sets and the activity stand on their day; the run has none, and is a longest run all the same
-    assert(J(r) === J({ 'a workout with no sets': ['month', 'tiles', 'more'], 'a run with no day': ['tiles', 'running', 'more'], 'an activity with no id': ['month', 'tiles', 'more'], 'a workout with neither': ['empty', 'more'] }), J(r));
+    assert(await ev(app, () => new Date().getDay()) === dow, 'the page is not on day ' + dow);
+    assert(J(r) === J({ 'a workout with no sets': ['month', ...wrap, 'tiles', 'more'], 'a run with no day': ['tiles', 'running', 'more'], 'an activity with no id': ['month', ...wrap, 'tiles', 'more'], 'a workout with neither': ['empty', 'more'] }), 'on day ' + dow + ': ' + J(r));
   });
+ }
 });
 
 serial('a copy that lands in iCloud Drive while Progress is up makes a new model by itself: what the backup reminder says is in it', async () => {
