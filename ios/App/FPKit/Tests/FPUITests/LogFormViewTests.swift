@@ -323,9 +323,12 @@ final class LogFormViewTests: XCTestCase {
             }
             XCTAssertEqual(seen.count, 1, "\(width) \(size): \(seen)")
             // as large as its room allows: UIKit makes nothing smaller that fits
-            r.stage.model = try model(true)
-            r.settle()
-            XCTAssertEqual(r.field("Weight, lb")?.adjustsFontSizeToFitWidth, false, "\(width) \(size)")
+            let lime = try rig("typed/form-weight", size: size, width, lime: true)
+            lime.stage.kept.type(.text("688.8"), into: "weight", of: "weight")
+            lime.settle()
+            let f = try XCTUnwrap(lime.field("Weight, lb"))
+            XCTAssertEqual(f.text, "688.8")
+            XCTAssertGreaterThan(("688.8" as NSString).size(withAttributes: f.defaultTextAttributes).width, f.bounds.width - 7.5, "\(width) \(size)")
         }
     }
 
