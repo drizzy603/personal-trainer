@@ -7707,11 +7707,11 @@ function _nearLoadLb(slot, name){
   var near=[-1,1].map(function(d){ for(var j=c+d;j>=0 && j<W.length;j+=d) if(!_isDeloadWk(W[j]) && at(j)>0) return at(j); return 0; });
   return {now:at(c), near:near[0]||near[1]};
 }
-// Local-only fallback that never blocks the screen.
-function fallbackCoachCard(activity){
+// Local-only fallback that never blocks the screen. plain: in the native Log's words, each beside the web's.
+function fallbackCoachCard(activity, plain){
   // Under a hero that says the day is done, no advice for doing it.
   var _dn=_doneToday(activity);
-  if(_dn) return {done:1, message: (_dn.type==='run' ? 'Your run' : _dn.type==='lift' ? _dn.log.label||_dayLabel(_dn.log.type) : _dn.log.type)+' is done for today. Eat well and get some sleep \u2014 recovery is part of the work.',
+  if(_dn) return {done:1, message: (_dn.type==='run' ? 'Your run' : _dn.type==='lift' ? _dn.log.label||_dayLabel(_dn.log.type) : _dn.log.type)+' is done for today. Eat well and get some sleep'+(plain ? '.' : ' \u2014 recovery is part of the work.'),
     actions: [{label:'Got it', primary:true}]};
   if(activity.type === 'lift' && !(activity.exercises||[]).length && _liftDayEmpty(activity.dayName)){
     return {message: _dayLabel(activity.dayName)+' has no exercises in your programme yet. Build it from your library in a tap, or train something else today.',
@@ -7733,15 +7733,20 @@ function fallbackCoachCard(activity){
           : 'This week is light on purpose. Keep it that way, even if it feels easy.',
         actions: [{label:'Got it', primary:true}]};
     } else if(_pgL && !(mainW > _pgL.weight)){
-      msg = main.name + ' was clean last week at ' + fmtW(_pgL.weight) + '. Today earns +' + fmtW(_progStepLb()) + ' \u2014 same reps, same tempo.';
+      msg = plain ? 'You did every set of ' + main.name + ' last week at ' + fmtW(_pgL.weight) + '. It is ready for ' + fmtW(_progStepLb()) + ' more, at the same reps.'
+        : main.name + ' was clean last week at ' + fmtW(_pgL.weight) + '. Today earns +' + fmtW(_progStepLb()) + ' \u2014 same reps, same tempo.';
     } else if(_plL){
-      msg = main.name + ' has not set a new peak in ' + _plL.days + ' days. Take 10% off today, move it fast, and rebuild from there.';
+      msg = plain ? main.name + ' has stood still for ' + _prgMany(_plL.days, 'day') + '. Take 10 % off today, and build up again from there.'
+        : main.name + ' has not set a new peak in ' + _plL.days + ' days. Take 10% off today, move it fast, and rebuild from there.';
     } else if(_lastTop >= 9 && (mainW || lastW) > 0){
-      msg = main.name + ' ran to RPE ' + _lastTop + ' last time. Hold ' + fmtW(mainW || lastW) + ' and stop a rep early \u2014 the weight comes next week.';
+      msg = plain ? main.name + ' was close to your limit last time, effort ' + _lastTop + '. Stay at ' + fmtW(mainW || lastW) + ' and stop one rep early.'
+        : main.name + ' ran to RPE ' + _lastTop + ' last time. Hold ' + fmtW(mainW || lastW) + ' and stop a rep early \u2014 the weight comes next week.';
     } else if(mainW > 0 && lastW > 0 && mainW > lastW){
-      msg = main.name + ' is up to ' + fmtW(mainW) + ' today. If warm-ups feel heavy, drop the working set to ' + wDisp(lastW) + ' × ' + _ld.top.r + '. Don\'t grind it.';
+      msg = main.name + ' is up to ' + fmtW(mainW) + ' today. If ' + (plain ? 'the warm-up feels heavy, go back to ' + _prgSet(main.name, lastW, _ld.top.r) + '.'
+        : 'warm-ups feel heavy, drop the working set to ' + wDisp(lastW) + ' × ' + _ld.top.r + '. Don\'t grind it.');
     } else {
-      msg = main.name + ' is the main lift. ' + loadPhrase + ' at RPE ' + (main.rpe || 8) + ' — stop one rep shy if speed drops.';
+      msg = plain ? main.name + ' is the main lift, ' + (mainW > 0 ? 'at ' + fmtW(mainW) : _isBodyweightLift(main.name) ? 'with your body weight' : 'at a load you choose') + ', effort ' + (main.rpe || 8) + '. Stop one rep early if you slow down.'
+        : main.name + ' is the main lift. ' + loadPhrase + ' at RPE ' + (main.rpe || 8) + ' — stop one rep shy if speed drops.';
     }
     return {message: msg, actions: [{label:'Got it', primary:false},{label:'Adjust target', primary:true}]};
   }
@@ -7752,18 +7757,20 @@ function fallbackCoachCard(activity){
         _rk==='intervals' ? ' Warm up first, and jog between the fast parts.' :
         _rk==='long' ? ' Keep it easy enough to talk.' : ''),
       actions: [{label:'Got it', primary:false},{label:'See pace', primary:true}]};
-    return {message: 'Easy aerobic only today. Cap HR at ' + (activity.hr || 150) + ' bpm — if your nose can\'t breathe through it, slow down.',
+    return {message: plain ? 'An easy run today. Keep your heart rate ' + _hrWords(activity.hr || 150) + ', and slow down if you cannot breathe through your nose.'
+        : 'Easy aerobic only today. Cap HR at ' + (activity.hr || 150) + ' bpm — if your nose can\'t breathe through it, slow down.',
       actions: [{label:'Got it', primary:false},{label:'See pace', primary:true}]};
   }
   if(activity.type === 'sport'){
-    return {message: 'Have fun out there. Quality movement, not max effort — the lifting work earns its return on a fresh nervous system.',
+    return {message: plain ? 'Have fun out there. Stay short of your limit, so that you are fresh for your next workout.'
+        : 'Have fun out there. Quality movement, not max effort — the lifting work earns its return on a fresh nervous system.',
       actions: [{label:'Got it', primary:true}]};
   }
   var _open = activity.unknown ? null : _missedThisWeek();
-  if(activity.unknown || _open) return {message: _open ? 'Nothing new is planned today. ' + _dayLabel(_open.type) + ' from ' + _DOW_FULL[_open.dow] + ' is still open: do it now, or skip it and rest.'
+  if(activity.unknown || _open) return {message: _open ? 'Nothing new is planned today. ' + _dayLabel(_open.type) + ' from ' + _DOW_FULL[_open.dow] + (plain ? ' is still open: do it today, or leave it out and rest.' : ' is still open: do it now, or skip it and rest.')
       : 'I can\u2019t read what today is set to. Choose it above, or train anything below.',
     actions: [{label:'Got it', primary:true}]};
-  return {message: 'No lifts, no runs. Walk, stretch, eat well — recovery is part of the work.',
+  return {message: plain ? 'No lifts and no runs today. Walk, stretch and eat well.' : 'No lifts, no runs. Walk, stretch, eat well — recovery is part of the work.',
     actions: [{label:'Got it', primary:true}]};
 }
 // Async: try Haiku, fall back to local. Never throws.
@@ -9209,7 +9216,7 @@ function _requestDebrief(sess){
     render();
   }).catch(function(){});
 }
-function _debriefFact(){
+function _debriefFact(plain){
   var d=lsGet('kt_debrief');
   if(!d || !d.text || d.date!==todayISO()) return null;
   if(String(lsGet('kt_debrief_seen'))===String(d.id)) return null;
@@ -9218,7 +9225,7 @@ function _debriefFact(){
   // It follows the workout: a load typed as 1550, set right to 145, left 'A record on Barbell Row' standing under a Today
   // that counted none. The page's own line is written again at each paint; the Coach's words go once a record or a first
   // time they were written about is not the workout's any more.
-  if(d.own){ var was=_prevSameDay(s); txt=_completeInsight(s, was ? _volChange(s, was).pct : null, s.label||_dayLabel(s.type)||'Session', true); }
+  if(d.own){ var was=_prevSameDay(s); txt=_completeInsight(s, was ? _volChange(s, was).pct : null, s.label||_dayLabel(s.type)||(plain ? 'workout' : 'Session'), true, plain); }
   else if(Array.isArray(d.praise)){ var now=_praiseOf(s); if(d.praise.some(function(a, i){ return (a||[]).some(function(n){ return (now[i]||[]).indexOf(n)<0; }); })) return null; }
   return {own:!!d.own, log:d.id, text:txt};
 }
@@ -9243,8 +9250,8 @@ function _coachCardEyebrow(loadedAt){
   if(hrs < 24) return 'COACH · '+hrs+' HR AGO';
   return 'COACH · EARLIER';
 }
-// The coach's note on Today: off (put away until tomorrow), busy (being written), or its card.
-function _coachNote(activity){
+// The coach's note on Today: off (put away until tomorrow), busy (being written), or its card (plain: the page's own in the native Log's words).
+function _coachNote(activity, plain){
   if(_coachCardOff()) return {off:true};
   // Paint from a LOCAL card. Assigning the fallback to the global here (the
   // paint runs before render()'s lifecycle block) made coachCard non-null
@@ -9255,12 +9262,12 @@ function _coachNote(activity){
   var _dn = !!_doneToday(activity), card = coachCard;
   if(card && (_dn || card.done)) card = null;
   // The page's own words are read again at each paint (a day skipped, a +5 taken); only the coach's are kept.
-  if(card && card.own){ var _at = card.loadedAt; card = fallbackCoachCard(activity); card.loadedAt = _at; }
+  if(card && card.own){ var _at = card.loadedAt; card = fallbackCoachCard(activity, plain); card.loadedAt = _at; }
   if(!card){
     if(coachCardLoading && !_dn) return {busy:true};
     // Synchronous fallback — the keyless answer, and the placeholder until
     // the lifecycle block decides whether to fetch.
-    card = fallbackCoachCard(activity);
+    card = fallbackCoachCard(activity, plain);
     card.loadedAt = Date.now();
     card.forDay = _coachCardFor(activity);
   }
@@ -9369,15 +9376,19 @@ function _runFromSlot(slot){
 // No programme, no planned runs: the hard-coded fallback week told a new user
 // "Easy run today" (there is no silent fallback programme). Before week 1 begins
 // nothing is due either (Today says STARTS MON; this tab said "5 km today").
-function getRunFocus(){
+// A round that is due but waits for the workout under way has every day but today already, as the week strip reads them.
+function _dueRoundOn(iso){ var pv=_nextRoundPreview(), t=todayISO(); return pv && pv.startsOn<=t && iso>=pv.startsOn && iso!==t ? _planWeekFor(iso) : null; }
+// left: a run left out today is no run to come.
+function getRunFocus(left){
   if(!hasCustomRoutine() || !_programmeStarted()) return null;
   var todayDow = (new Date().getDay()+6)%7;
   var weekPlan = getWeekPlan(), wd = getWkData();
   for(var i=0;i<7;i++){
     var d = (todayDow + i)%7;
     // Past Sunday it is another week: its days and its run, as the app will show them then (as TOMORROW reads them).
-    if(i && d===0){ var nw=_planWeekFor(addDays(todayISO(),i)); weekPlan=nw.plan; wd=nw.cr && nw.cr.weeks[nw.wk-1]; }
-    if(!weekPlan[d].isRun) continue;
+    var iso = addDays(todayISO(),i);
+    if(i && (d===0 || _dueRoundOn(iso))){ var nw=_planWeekFor(iso); weekPlan=nw.plan; wd=nw.cr && nw.cr.weeks[nw.wk-1]; }
+    if(!weekPlan[d].isRun || (left && !i && getSkips().some(function(s){ return s && s.date===iso && s.type==='Run'; }))) continue;
     var slot = _runFromSlot(getRunForDow(wd, d, weekPlan));
     return Object.assign({dow:d, isToday:i===0, dayName:_DOW_FULL[d], light:!!wd && isDeloadWeek(wd)}, slot);   // light: of the week it is in
   }
@@ -9390,8 +9401,10 @@ function getThisWeekRuns(){
   var wd = getWkData();
   var out = [];
   for(var d=0;d<7;d++){
-    if(!weekPlan[d].isRun) continue;
-    var slot = _runFromSlot(getRunForDow(wd, d, weekPlan));
+    var iso = addDays(todayISO(), d-todayDow);
+    var due = _dueRoundOn(iso), plan = due ? due.plan : weekPlan;
+    if(!plan[d].isRun) continue;
+    var slot = _runFromSlot(getRunForDow(due ? due.cr.weeks[due.wk-1] : wd, d, plan));
     out.push(Object.assign({
       dow:d, abbrev:DOW_NAMES[d].toUpperCase(), full:_DOW_FULL[d], isToday:started && d===todayDow   // week 1 is ahead: no day of it is today
     }, slot));
@@ -11706,12 +11719,16 @@ function _fmtDur(ms){
   return h>0 ? h+':'+pad(m)+':'+pad(sec) : m+':'+pad(sec);
 }
 // The one line under a finished workout. later: read again for the card on Today, by the ledger alone, as Today's marks are.
-function _completeInsight(rec, pct, label, later){
+// plain: the same in the native Log's words.
+function _completeInsight(rec, pct, label, later, plain){
   var d=later ? null : lsGet('kt_debrief');
   if(d && d.text && !d.own && String(d.id)===String(rec.id)) return d.text;
   var filed=later ? {recs:_recNames(rec), firsts:_firstsOf(rec)} : _newIn(rec), prs=filed.recs, firsts=filed.firsts;
-  if(prs.length) return 'A record on '+prs.join(' and ')+'. Keep the next session honest \u2014 recovery is where it lands.';
+  if(prs.length) return 'A record on '+(plain ? _prgAnd(prs)+'. Rest well before you lift that heavy again.' : prs.join(' and ')+'. Keep the next session honest \u2014 recovery is where it lands.');
   if(firsts.length) return 'First time on '+(firsts.length>2 ? firsts.length+' lifts' : firsts.join(' and '))+(firsts.length>1 ? ': these are the ones to beat.' : ': that is the one to beat.');
+  if(plain) return pct!=null && pct>=3 ? 'You lifted '+pct+' % more than on your last '+label+'. Stay at these loads, and add weight once the last set feels good.'
+    : pct!=null && pct<=-3 ? 'You lifted '+Math.abs(pct)+' % less than on your last '+label+'. If you did not plan that, look at your sleep and your food first.'
+    : 'A steady workout. Take the same loads next time, and one more rep on the last set.';
   if(pct!=null && pct>=3) return 'Volume up '+pct+'% on your last '+label+'. Hold this pace and add weight when the last set stays clean.';
   if(pct!=null && pct<=-3) return 'Lighter than last time by '+Math.abs(pct)+'% \u2014 fine if it was planned. If not, sleep and food come first.';
   return 'Steady session. Same loads next time, one more rep on the last set.';
@@ -17498,7 +17515,7 @@ function renderBodyEditorial(){
 // that is the good way, and the day it is of.
 var _PARTS=[['waist','Waist',-1],['chest','Chest',1],['arms','Arms',1],['hips','Hips',-1],['thighs','Thighs',1]];
 function _partsNow(){
-  var ms=getMeasurements(), now=new Date(todayISO()+'T00:00:00'), out=[];
+  var ms=getMeasurements().filter(Boolean).sort(function(a, b){ return _prgDay(a)<_prgDay(b) ? 1 : _prgDay(a)>_prgDay(b) ? -1 : 0; }), now=new Date(todayISO()+'T00:00:00'), out=[];
   _PARTS.forEach(function(md){
     var of=ms.filter(function(m){ return parseFloat(m[md[0]])>0; }).slice(0, 2).map(function(m){ return {v:parseFloat(m[md[0]]), date:m.date}; }); if(!of.length) return;
     var d=of[1] ? Math.round((of[0].v-of[1].v)*100)/100 : null;
@@ -24907,11 +24924,11 @@ function _lgDid(x){
 }
 function _lgStripDay(d){
   var a=d.act, x=d.held || (d.logs.length ? _doneOn(d.iso, {type:'rest'}) : null), short, name;
-  if(x){ name=x.type==='run' ? 'Run' : _lgDid(x); short=x.type==='run' ? 'Run' : x.type==='sport' ? _logTabLabel(name) : name===_dayLabel(x.log.type) ? _dayShort(x.log.type) : _dayShortOf(name)[0]; }
+  if(x){ name=x.type==='run' ? 'Run' : _lgDid(x); short=x.type==='run' ? 'Run' : x.type==='sport' ? _dayShortOf(_logTabLabel(name))[0] : name===_dayLabel(x.log.type) ? _dayShort(x.log.type) : _dayShortOf(name)[0]; }
   else if(d.unread) short=_dayShortOf(name=String(a.unknown))[0];
   else if(d.rest) short='Rest', name='rest day';
   else if(a.type==='run') short=name='Run';
-  else if(a.type==='sport') name=String(a.sportType), short=_logTabLabel(name);
+  else if(a.type==='sport') name=String(a.sportType), short=_dayShortOf(_logTabLabel(name))[0];
   else name=_dayLabel(a.dayName), short=_dayShort(a.dayName);
   var t=new Date(d.iso+'T00:00:00');
   return {id:d.iso, dow:_PRG_WDAYS[t.getDay()].slice(0,3), num:String(t.getDate()), word:short, done:d.logs.length>0||undefined, out:!x && d.out||undefined, rest:!x && d.rest && !d.unread||undefined, today:d.today||undefined,
@@ -24943,7 +24960,7 @@ function _lgPerSet(v, n){ var a=[]; for(var i=0;i<n;i++) a.push(Array.isArray(v)
 // A row of the list: the heaviest load large, the sets under it.
 function _lgExercise(id, name, main, reps, loads){
   var top=Math.max.apply(null, loads.concat(0)), r={id:'ex:'+id, title:name, tag:main ? 'Main lift' : undefined};
-  if(top>0){ r.num=(_isBodyweightLift(name) ? '+' : '')+wDisp(top); r.unit=_uW(); } else r.word=_noLoadLift(name) ? 'Body weight' : 'Your load';
+  if(top>0){ r.num=(_isBodyweightLift(name) ? '+' : '')+wDisp(top); r.unit=_uW(); } else r.word=_noLoadLift(name) || _heldLift(name) ? 'Body weight' : 'Your load';
   r.sets=_lgSets(name, reps, loads);
   return r;
 }
@@ -24991,11 +25008,13 @@ function _lgDoneList(s){
   (s.supersets||[]).forEach(function(i){ var a=(s.exercises||[])[i], b=(s.exercises||[])[i+1]; if(a && b) joined[exs.indexOf(b)]=1; });
   if(!exs.length) return null;
   return {kind:'exercises', id:'list', rows:exs.map(function(e, i){
-    var name=String(e.name), ps=_exPairs(e).filter(function(p){ return p[0]>0; }), page=_prgLift(name), n=seen[name]=(seen[name]||0)+1, mv=_liftMoved(s, exs, i);
+    var name=String(e.name), ps=_exPairs(e).filter(function(p){ return p[0]>0; }), page=_prgLift(name), n=seen[name]=(seen[name]||0)+1, mv=_liftMoved(s, exs, i), gain=!!mv && mv.d>0;
     var r=_lgExercise(name+(n>1 ? ':'+n : ''), name, e.isMain, ps.map(function(p){ return p[0]; }), ps.map(function(p){ return p[1]; }));
-    if(!ps.length){ r.sets='No set done'; delete r.num; delete r.unit; r.word=''; }
-    r.state='done'; r.sub=!mv ? '' : mv.kind==='first' ? 'First time' : mv.kind==='same' ? 'Same as last time' : mv.kind==='load' ? (mv.d>0 ? 'Up ' : 'Down ')+Math.abs(mv.d)+' '+_uW()+' on last time'
+    if(!ps.length){ r.sets='No set done'; delete r.num; delete r.unit; delete r.word; }
+    if(r.word==='Your load') delete r.word;   // it was filed without one: nothing is asked for any more
+    r.state='done'; mv=!mv ? '' : mv.kind==='first' ? 'First time' : mv.kind==='same' ? 'Same as last time' : mv.kind==='load' ? (mv.d>0 ? 'Up ' : 'Down ')+Math.abs(mv.d)+' '+_uW()+' on last time'
       : _heldLift(name) ? Math.abs(mv.d)+' s '+(mv.d>0 ? 'longer' : 'shorter')+' than last time' : Math.abs(mv.d)+(mv.d>0 ? ' more' : ' fewer')+(Math.abs(mv.d)===1 ? ' rep' : ' reps')+' than last time';
+    if(gain) r.up=mv, r.gain=true; else r.sub=mv;
     if(recs.indexOf(name)>=0 && _markRow(exs, name)===i) r.mark='Record';
     if(joined[i]) r.joined=true;
     r.lines=_prgDoneSets(e, name).sets; if(e.note) r.note=String(e.note);
@@ -25025,10 +25044,16 @@ function _lgAgo(t){
 // ── Moving a workout inside the week ── the days that could take it. A day done, left out, unread, under way or of a round
 // not begun gives and takes nothing; a day gone by takes nothing, and gives its workout only to a rest day.
 function _lgStill(d, under){ return !d.logs.length && !d.out && !d.unread && !(d.today && under) && !_nextRoundPreview(); }
-function _lgGives(d, under){ return !d.held && !d.out && !d.rest && !d.empty && !(d.today && under) && !_nextRoundPreview(); }
+// A day gone by whose workout is on today's log has nothing left to give.
+function _lgGives(d, under){ return !d.held && !d.out && !d.rest && !d.empty && !(d.today && under) && !_nextRoundPreview() && !(d.act.type==='lift' && d.iso<todayISO() && !_lgCan(d.act.dayName)); }
+// Two days that read the same: the same workout, or a run or an activity planned alike.
+function _lgAlike(a, b){
+  var of=function(x){ return JSON.stringify(x.type==='lift' ? x.dayName : [x.dayName, x.km||0, String(x.hr||''), x.note||'', x.type==='run' ? _runPlanName(x.runType) : '']); };
+  return a.type===b.type && of(a)===of(b);
+}
 function _lgMoves(d, week, under){
   if(!_lgGives(d, under)) return [];
-  return week.filter(function(x){ return x.iso!==d.iso && x.iso>=todayISO() && _lgStill(x, under) && (x.rest || d.iso>=todayISO()); });
+  return week.filter(function(x){ return x.iso!==d.iso && x.iso>=todayISO() && _lgStill(x, under) && (x.rest || d.iso>=todayISO()) && !_lgAlike(x.act, d.act); });
 }
 
 // ── The page of a day ──
@@ -25054,14 +25079,16 @@ function _lgLight(a){
   return _lgLine('light', pct>0 && pct<100 && ns.every(function(n){ return Math.abs(n.now-n.near*pct/100)<=Math.max(2.5, n.near*0.03); }) ? 'A lighter week: about '+pct+' % of your loads.' : 'A lighter week, on purpose.');
 }
 function _lgGoalSec(){ var g=getRunGoal(); return g ? _runSecsOf(g)||0 : 0; }
+// What a planned heart rate asks for: under 150, or the coach's own range.
+function _hrWords(hr){ hr=String(hr).trim(); return /^\d+$/.test(hr) ? 'under '+hr : _lgReps(hr); }
 function _lgRunPlan(a, day){
   var sec=_lgGoalSec(), hr=String(a.hr||'').trim(), words=[], own=_runKind(a.runType) ? 0 : 1;
   if(own) words.push(_runPlanName(a.runType));
   if(sec>0) words.push('Goal pace '+_prgPace(sec));
-  if(hr) words.push('Heart rate '+(/^\d+$/.test(hr) ? 'under '+hr : _lgReps(hr)));
+  if(hr) words.push('Heart rate '+_hrWords(hr));
   var one=function(w){ return w.map(function(x, i){ return i ? x.replace(/^(Goal pace|Heart rate) /, function(m){ return m.toLowerCase(); }) : x; }).join(', '); };
   if(a.km>0) return {kind:'big', id:'run', num:String(dDisp(a.km)), unit:_uD()+' '+_lgRunWord(a.runType), words:day ? [day, one(words)].filter(Boolean) : words};
-  return {kind:'ask', id:'run', text:_lgRunName(a.runType)+', as far as you like.', note:one((day ? [day] : []).concat(words.slice(own)))||undefined};
+  return {kind:'ask', id:'run', text:_lgRunName(a.runType)+(/^(easy|long|Z2)$/.test(_runKind(a.runType)) ? ', as far as you like.' : '.'), note:one((day ? [day] : []).concat(words.slice(own)))||undefined};
 }
 // What was done of a run or an activity: its figure large, the rest as facts, or in words where there is but one.
 function _lgRunDone(x){
@@ -25091,13 +25118,14 @@ function _lgDonePage(d, x, rest, week){
       log(_prgCan('run', s) && ((_lgLikeOf(s)||{}).like||[]).length ? _prgRow('like', 'Against runs like it', undefined, {tap:{page:'run:'+s.id+':'+d.iso}}) : null)]};
   }
   var name=_lgDid(x), min=parseInt(s.duration)||0, more=_lgUpper(_sportParts(s, true).join(', '));
-  return {title:name, again:{title:'Log '+name+' again', tap:{form:'activity:'+name}}, blocks:[
+  return {title:name, again:SPORTS.some(function(t){ return t.id===name; }) ? {title:'Log '+name+' again', tap:{form:'activity:'+name}} : {title:'Log another activity', tap:{form:'activity'}}, blocks:[
     ['sport', function(){ return min ? {kind:'big', id:'sport', num:String(min), unit:min===1 ? 'minute' : 'minutes', tick:true, words:clear.concat(more||[])} : _lgLine('sport', name+(more ? ': '+_sportParts(s, true).join(', ') : ' is on the log')+'.', {tick:true}); }], rest.also, log()]};
 }
 function _lgDayPage(d, week){
   var a=d.act, live=d.today ? _lgUnder() : null, far=!d.today && _lgUnder(), slot=a.type==='lift' ? a.dayName : '', missed=d.today && d.rest && !a.preStart ? _missedThisWeek() : null;
   // the log this page shows: a training day's own; on any other day what was done, but today a workout still open goes before a run
-  var x=d.held && !(missed && d.held.type!=='lift') ? d.held : null, rest={under:!!live}, p, b=[], go=null, more=[], today=d.today ? '' : ' today';
+  // and with no programme, or before its first week, the way to begin does
+  var x=d.held && !(missed && d.held.type!=='lift') && hasCustomRoutine() && !a.preStart ? d.held : null, rest={under:!!live}, p, b=[], go=null, more=[], today=d.today ? '' : ' today';
   // a day that has nothing of its own to show is the page of the workout under way
   var own=!!live && !x && (slot ? slot===live.slot || d.empty : d.rest); if(own) slot=live.slot;
   rest['else']=d.today && !live ? _lgElse(slot) : null;
@@ -25110,7 +25138,7 @@ function _lgDayPage(d, week){
   if(own) p={title:_lgLiftTitle(slot), blocks:[['list', function(){ return _lgList(live.exs, live); }], rest.also]};
   else if(x){ p=_lgDonePage(d, x, rest, week); if(p.again && !(d.today && x.type==='lift')) more.push(p.again); }
   else if(a.preStart) p=_lgStart(week, rest);
-  else if(!hasCustomRoutine()) p=_lgNoPlan();
+  else if(!hasCustomRoutine()) p=_lgNoPlan(rest);
   else if(d.unread) p={title:_lgTitle(a), blocks:[['unread', function(){ return {kind:'ask', id:'unread', text:'This version cannot read what this day is set to.', note:'It is kept exactly as it is written.', first:{title:'Choose the day', tap:{open:'schedule:'+_PRG_WDAYS[new Date(d.iso+'T00:00:00').getDay()].slice(0,3).toLowerCase()}}}; }],
     rest.also, ['any', function(){ return d.today ? _lgAny('', 'Any other workout', week) : null; }]]};
   else if(d.rest) p=_lgRest(d, week, missed, rest);
@@ -25119,12 +25147,16 @@ function _lgDayPage(d, week){
       : [['light', function(){ return d.today ? _lgLight(a) : null; }], ['list', function(){ return _lgList(a.exercises); }], ['sets', function(){ return _lgSetsLine(a.exercises); }],
         ['first', function(){ return d.today && !getSessions().length ? {kind:'note', id:'first', text:'After your first workout this page shows what you did.'} : null; }], rest.also, others]};
     if(d.empty) go={title:'Build '+_lgTitle(a), tap:{open:'build:'+slot}};
+    else if(!_lgCan(slot)) go=null;   // it is on today's log
     else if(live || (far && far.phone && far.slot!==slot)) more.push({title:'Start '+_dayLabel(slot)+' instead', tap:{act:'start', value:slot}});
     else go={title:'Start '+_dayLabel(slot)+today, tap:{act:'start', value:slot}};
     if(far && far.phone && !d.empty) go=far.go(false);
   } else if(a.type==='run'){ p={title:'Run day', blocks:[['run', function(){ return _lgRunPlan(a); }], note, rest.also, others]}; go={title:'Log this run'+today, tap:{form:'run'}}; }
   else { p={title:_lgTitle(a), blocks:[['sport', function(){ return {kind:'ask', id:'sport', text:a.sportType+', as you like it.'}; }], note, rest.also, others]}; go={title:'Log '+a.sportType+today, tap:{form:'activity:'+a.sportType}}; }
-  if(live){ if(go && !slot) more.push(go); go=live.go(own); b.push(['since', function(){ return live.line(own); }]); }
+  if(live){
+    if(go && !slot) more.push(go); go=live.go(own); b.push(['since', function(){ return live.line(own); }]);
+    b.push(['wrist', function(){ var w=live.phone && _watchNow(); return w && w.dayName!==live.slot ? _lgLine('wrist', 'On your watch: '+_dayLabel(w.dayName)+', '+_prgMany(w.sets, 'set')+' so far') : null; }]);
+  }
   if(d.out && !x) b.push(['out', function(){ return _lgLine('out', 'Left out this week.'); }]);
   if(d.today && d.rest && !live && !x && hasCustomRoutine()) go={title:'Log an activity', tap:{form:'activity'}, quiet:true};
   if(p.go) go=p.go;
@@ -25161,16 +25193,16 @@ function _lgStart(week, rest){
     ['plan', function(){ return _lgRows('plan', [_prgRow('programme', 'The whole programme', undefined, {tap:{open:'programme'}})]); }],
     ['any', function(){ return _lgAny('', 'Train today anyway', week); }]]};
 }
-function _lgNoPlan(){
+function _lgNoPlan(rest){
   var key=!!getApiKey();
   return {title:'Let\u2019s build your programme', go:key ? {title:'Meet your Coach', tap:{act:'intake'}} : {title:'Build my starter plan', tap:{open:'starter'}}, blocks:[
-    ['say', function(){ return {kind:'note', id:'say', text:key ? 'Your Coach writes a 12-week plan around your equipment, your week and your sports. Ten questions, two minutes.' : 'Your workouts, week by week, from your days and your equipment. Five questions, no account.'}; }],
+    ['say', function(){ return {kind:'note', id:'say', text:key ? 'Your Coach writes a 12-week plan around your equipment, your week and your sports. Ten questions, two minutes.' : 'Your workouts, week by week, from your days and your equipment. Five questions, no account.'}; }], rest.also,
     ['ways', function(){ return _lgRows('ways', [key ? _prgRow('starter', 'Build a starter plan', undefined, {sub:'Five questions, made on this iPhone', tap:{open:'starter'}}) : _prgRow('key', 'Build it with the Coach', undefined, {sub:'With your own API key', tap:{tab:'coach'}}),
       _prgRow('how', 'How the app works', undefined, {tap:{open:'how'}}), _prgRow('restore', 'Restore a backup', undefined, {tap:{open:'backup'}})]); }]]};
 }
 // ── Today's own ── the coach's note, what there is to say today, and the figures, under whatever the day holds.
 function _lgCoach(){
-  var n=_coachNote(getTodayActivity()), o={kind:'coach', id:'coach', head:'Coach', ask:{title:'Ask the Coach', tap:{tab:'coach', chat:true}}};
+  var n=_coachNote(getTodayActivity(), true), o={kind:'coach', id:'coach', head:'Coach', ask:{title:'Ask the Coach', tap:{tab:'coach', chat:true}}};
   if(n.busy) o.busy=true; else if(n.card){ o.text=String(n.card.message); o.hide={act:'coach.hide'}; }
   return o;
 }
@@ -25217,7 +25249,7 @@ function _lgNotice(n){
   case 'month':
     var s=n.stats, kinds=[[s.sessions,'workout'],[s.runs,'run'],[s.sports,'activity']].filter(function(k){ return k[0]>0; }), many=function(x){ return x==='activity' ? 'activities' : x+'s'; };
     return say(_PRG_MONTHS[+n.mk.slice(5)-1]+' in one picture', s.total+' '+_prgAnd(kinds.map(function(k){ return many(k[1]); }))+(s.prs ? ', '+_prgMany(s.prs, 'record') : ''), 'Share it', 'Not now');
-  case 'debrief': return say('Your last workout', n.text, '', 'Done');
+  case 'debrief': return say('Your last workout', (n.own && _debriefFact(true) || n).text, '', 'Done');
   case 'milestone':
     var all=n.k==='sess' ? getSessions() : [], one=all.length ? _prgIso(all[all.length-1].date) : '';
     return say(_prgMile(n.k, n.step)+(n.k==='sess' ? ' logged' : ''), one ? 'Since '+_PRG_MONTHS[+one.slice(5,7)-1]+' '+one.slice(0,4)+'.' : '', '', 'Done');
@@ -25227,7 +25259,7 @@ function _lgNotice(n){
 function _lgHealth(r){
   var sid=_hkSportId(r), day=_hkLocalISO(r), t=todayISO(), km=r.distanceKm, sec=r.durationSec, ago=Math.round((new Date(t+'T12:00:00')-new Date(day+'T12:00:00'))/86400000);
   var when=ago<=0 ? 'today' : ago===1 ? 'yesterday' : ago<7 ? _PRG_WDAYS[new Date(day+'T00:00:00').getDay()] : _prgDate(day), time=_normRunTime(_secsToMMSS(sec||0))||'';
-  return ['Apple Health has '+(sid==='Cycling' ? 'a ride' : sid ? sid : 'a run')+' from '+when, [km>0 ? fmtD(km) : '', time, km>0 && sec>0 && sid==='Cycling' ? _prgNum(dDisp(km)/(sec/3600), 1)+' '+(_uD()==='mi' ? 'mph' : 'km/h') : km>0 && sec>0 && !sid ? _prgPace(sec/km) : '', r.avgHr ? 'heart rate '+Math.round(r.avgHr) : ''].filter(Boolean).join(', ')];
+  return ['Apple Health has '+(sid==='Cycling' ? 'a ride' : sid ? sid : 'a run')+' from '+when, _lgUpper([km>0 ? fmtD(km) : '', time, km>0 && sec>0 && sid==='Cycling' ? _prgNum(dDisp(km)/(sec/3600), 1)+' '+(_uD()==='mi' ? 'mph' : 'km/h') : km>0 && sec>0 && !sid ? _prgPace(sec/km) : '', r.avgHr ? 'heart rate '+Math.round(r.avgHr) : ''].filter(Boolean).join(', '))];
 }
 function _lgNoticeBlock(){ return _lgNoticeOf(_lgNotices()); }
 function _lgNoticeOf(all){
@@ -25266,13 +25298,18 @@ function _lgRunRow(id, title, name, r){
   return _prgRow(id, title, km>0 ? fmtD(km) : time||undefined, {sub:[name, !name && km>0 && sec>0 ? _prgPace(sec/km) : '', !name && _isHealthRun(r) ? 'from Apple Health' : ''].filter(Boolean).join(', ')||undefined,
     under:km>0 && time ? time : undefined, tick:name ? true : undefined, tap:_prgCan('run', r) ? {page:'run:'+r.id+':'+day} : undefined});
 }
+// A day to come, by its place in the week: past Sunday its date stands with it, or it reads as this week's.
+function _lgAhead(dow){
+  var now=(new Date().getDay()+6)%7, n=(dow-now+7)%7, iso=addDays(todayISO(), n);
+  return !n ? 'Today' : n===1 ? 'Tomorrow' : dow>now ? _lgDow(iso) : _prgDate(iso, true);
+}
 function _lgRun(week){
-  var act={type:'run'}, now=_todaysLog(act), next=getRunFocus(), done=now ? _lgRunDone({log:now}) : null, sec=_lgGoalSec(), plan=getThisWeekRuns(), last=_lgLogs('run').find(function(r){ return _prgIso(r.date) && _prgDay(r)<todayISO(); });
+  var act={type:'run'}, now=_todaysLog(act), next=getRunFocus(true), done=now ? _lgRunDone({log:now}) : null, sec=_lgGoalSec(), plan=getThisWeekRuns(), last=_lgLogs('run').find(function(r){ return _prgIso(r.date) && _prgDay(r)<todayISO(); });
   var ahead=hasCustomRoutine() && !_programmeStarted();
   return {go:{title:now ? 'Log another run' : next && next.isToday ? 'Log this run' : 'Log a run', tap:{form:'run'}}, blocks:[
     ['run', function(){
       if(done) return done.big ? Object.assign({kind:'big', id:'run', tick:true, words:['Today'].concat(done.words)}, done.big) : _lgLine('run', 'Today\u2019s run is on the log.', {tick:true});
-      if(next) return _lgRunPlan({km:next.km, hr:next.hr, runType:next.type}, next.isToday ? 'Today' : next.dow===(new Date().getDay()+7)%7 ? 'Tomorrow' : next.dayName);
+      if(next) return _lgRunPlan({km:next.km, hr:next.hr, runType:next.type}, _lgAhead(next.dow));
       var open=!ahead && week.some(function(d){ return d.act.type==='run' && !d.held; });
       return {kind:'ask', id:'none', text:ahead ? 'No run is due before '+(_preStartInfo().days===1 ? 'tomorrow' : 'Monday')+'.' : !plan.length ? 'No run is planned.' : open ? 'No more runs are planned this week.' : plan.length===1 ? 'This week\u2019s run is done.' : 'The runs of this week are done.'};
     }],
@@ -25288,11 +25325,20 @@ function _lgRun(week){
     ['goal', function(){ return _lgRows('goal', [_prgRow('goal', 'Goal pace', sec>0 ? _prgPace(sec) : 'Not set', {tap:{page:'goals'}}),
       isNativeIOS() && !_setGet('kt_hk_last_sync') && !_healthDue() ? _prgRow('health', 'Connect Apple Health', undefined, {sub:'The runs of your watch are then offered here.', tap:{act:'health.connect'}}) : null]); }]]};
 }
+// The curve goes with every model, so of years of weigh-ins it carries at most thirty from each stretch its ranges begin
+// (the last four weeks have every day of theirs); the first of a stretch, which its words name, and the last always stand.
+function _lgThin(b){
+  if(b.kind!=='curve' || b.pts.length<=120) return b;
+  var from=b.ranges.map(function(r){ return r.from; }).sort(), at=function(day){ return from.filter(function(f){ return f<=day; }).length; }, of={}, seen={};
+  b.pts.forEach(function(p){ var k=at(p[0]); of[k]=(of[k]||0)+1; });
+  b.pts=b.pts.filter(function(p, i){ var k=at(p[0]), n=seen[k]=(seen[k]||0)+1; return i===b.pts.length-1 || (n-1)%Math.ceil(of[k]/30)===0; });
+  return b;
+}
 function _lgBody(){
   var n=getBodyWeights().length, parts=_partsNow(), newest=parts.reduce(function(m, p){ return p.date>m ? p.date : m; }, '');
   return {go:{title:'Log my weight', tap:{form:'weight'}}, blocks:[
-    ['curve', function(){ return (_prgBwCurve(function(day){ return day===todayISO() ? 'Today' : _prgDate(day, true); })||[{kind:'ask', id:'none', text:'Your first weigh-in starts the line.'}])[0]; }],
-    ['goal', function(){ return n ? _lgRows('goal', [_prgBwGoal('Goal weight'), _prgRow('all', 'All weigh-ins', _prgNum(n), {tap:{page:'weighins'}})]) : null; }],
+    ['curve', function(){ return _lgThin((_prgBwCurve(function(day){ return day===todayISO() ? 'Today' : _prgDate(day, true); })||[{kind:'ask', id:'none', text:'Your first weigh-in starts the line.'}])[0]); }],
+    ['goal', function(){ return _lgRows('goal', [_prgBwGoal('Goal weight'), n ? _prgRow('all', 'All weigh-ins', _prgNum(n), {tap:{page:'weighins'}}) : null]); }],
     ['parts', function(){ return _lgRows('parts', parts.map(function(p){
       return _prgRow('part:'+p.id, p.name, p.v+' in', {sub:p.date<newest ? _prgDate(p.date) : undefined, under:p.d ? (p.d>0 ? 'Up ' : 'Down ')+Math.abs(p.d)+' in' : p.d===0 ? 'No change' : undefined});
     }).concat(_prgRow('measure', 'Log measurements', undefined, {tap:{form:'measures'}}), parts.length ? _prgRow('measured', 'All measurements', undefined, {tap:{page:'measured'}}) : null),
@@ -25385,7 +25431,8 @@ function _lgPageReadiness(){
 }
 // What a run is against the goal pace, and beside the runs of about its length.
 function _lgLikeOf(r){ return _runLike(_runKm(r), r.time, r.id); }
-function _lgGoalWords(d){ var per=' s per '+_uD(); return d ? Math.abs(d)+per+(d<0 ? ' faster' : ' slower')+' than your goal' : 'Exactly at your goal pace'; }
+function _lgApart(d){ d=Math.abs(d); return d<60 ? d+' s' : _fmtRunSecs(d); }   // two paces apart: 11 s, 1:20
+function _lgGoalWords(d){ return d ? _lgApart(d)+' per '+_uD()+(d<0 ? ' faster' : ' slower')+' than your goal' : 'Exactly at your goal pace'; }
 function _lgPageRun(key){
   var at=key.lastIndexOf(':'), day=key.slice(at+1), r=at<0 ? null : _prgLog('run', key.slice(0,at), day); if(!r || !_prgCan('run', r)) return null;
   var o=_lgRunDone({log:r}), like=_lgLikeOf(r), on=function(d){ return d===todayISO() ? 'Today' : _prgDate(d, true); }, words=[on(day)].concat(o.words);
@@ -25438,7 +25485,7 @@ function _lgPage(key){
 function _lgField(id, kind, label, value, o){ return Object.assign({id:id, kind:kind, label:label, value:value==null ? '' : String(value)}, o||{}); }
 function _lgDateField(){ var t=todayISO(); return _lgField('date', 'date', 'Date', t, {max:t, words:'Today'}); }
 function _lgFormRun(){
-  var r=getRunFocus(), kind=''; if(!r || !r.isToday || _todaysLog({type:'run'})) r=null;
+  var r=getRunFocus(true), kind=''; if(!r || !r.isToday || _todaysLog({type:'run'})) r=null;
   if(r) kind=_runKind(r.type);
   return {title:'Log a run', save:'Save run', fields:[
     _lgField('km', 'number', 'Distance', r && r.km>0 ? dDisp(r.km) : '', {unit:_uD(), keys:'decimal', big:true, hint:'0'}),
@@ -25450,9 +25497,9 @@ function _lgFormRun(){
     _lgField('hr', 'number', 'Heart rate', '', {unit:'per minute', keys:'number', more:true})]};
 }
 function _lgFormWeight(){
-  var last=getBodyWeights()[0], kg=_uW()==='kg';
+  var last=_bwByDay().pop(), kg=_uW()==='kg';
   return {title:'Log my weight', save:'Save weight', fields:[
-    _lgField('weight', 'stepper', 'Weight', last && last.weight>0 ? wDispBW(last.weight) : '', {unit:_uW(), step:kg ? '0.1' : '0.2', least:String(wDispBW(50)), most:String(wDispBW(700)), keys:'decimal'}),
+    _lgField('weight', 'stepper', 'Weight', last ? wDispBW(last.w) : '', {unit:_uW(), step:kg ? '0.1' : '0.2', least:String(wDispBW(50)), most:String(wDispBW(700)), keys:'decimal'}),
     _lgDateField()]};
 }
 function _lgFormMeasures(){
@@ -25472,8 +25519,10 @@ function _lgHintOf(type){
   return ({CrossFit:'Fran in 6:40, '+(_uW()==='kg' ? '35 kg' : '75 lb'), Cycling:'An hour and a half, '+(mi ? '25 mi' : '40 km'), Hiking:'Three hours, '+(mi ? '8 mi' : '12 km'),
     Swimming:'Forty minutes, 1500 m', Rowing:'Half an hour, 6000 m', Pickleball:sets, Tennis:sets})[type] || 'An hour, hard at the end';
 }
+// The app's own names for a field, written out; one the owner named stands as written.
+var _LG_LABELS={'Avg speed':'Average speed', 'Avg HR':'Average heart rate', 'WOD name':'Workout name', 'Score / time':'Score or time', 'Pts scored':'Points scored'};
 function _lgOwnField(f, own){
-  var id='f:'+f.id, name=String(f.label||f.id), opts;
+  var id='f:'+f.id, name=String((!own && _LG_LABELS[f.label])||f.label||f.id), opts;
   if(f.type==='select'){
     opts=(Array.isArray(f.opts) ? f.opts : []).map(function(o){ return String(o==null ? '' : o).trim(); }).filter(function(o, i, a){ return o && a.indexOf(o)===i; });
     return opts.length ? _lgField(id, 'choice', name, '', {options:opts.map(function(o){ return [o, o]; }), none:true}) : null;
@@ -25541,8 +25590,8 @@ function _lgLive(key, fields){
   var k=_lgKindOf(key), v=_lgVals(key, fields), o, d, was; if(!v || !/^(run|weight)$/.test(k.kind)) return '';
   if(k.kind==='run'){
     if(_runBad({km:v.km, sec:v.sec})) return '';
-    o=_runLike(v.km, v.time); d=o.goal;
-    return _prgPace(o.sec)+(d==null ? '' : ', '+(d ? Math.abs(d)+' s '+(d<0 ? 'faster' : 'slower')+' than your goal' : 'your goal pace'));
+    o=_runLike(v.km, v.time); d=o.goal; if(o.sec>1800) return '';   // slower than anybody walks: the distance is still being typed
+    return _prgPace(o.sec)+(d==null ? '' : ', '+(d ? _lgApart(d)+' '+(d<0 ? 'faster' : 'slower')+' than your goal' : 'your goal pace'));
   }
   if(_bwBad(v)) return '';
   was=getBodyWeights().filter(function(e){ return e && e.weight>0 && e.date<=v.date; }).reduce(function(m, e){ return m && m.date>=e.date ? m : e; }, null); if(!was) return '';

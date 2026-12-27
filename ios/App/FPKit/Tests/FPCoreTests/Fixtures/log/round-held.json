@@ -592,14 +592,9 @@
      },
      "blocks": [
       {
-       "kind": "big",
-       "id": "run",
-       "num": "5",
-       "unit": "km easy run",
-       "words": [
-        "Tomorrow",
-        "Goal pace 5:30 per km, heart rate under 150"
-       ]
+       "kind": "ask",
+       "id": "none",
+       "text": "No run is planned."
       },
       {
        "kind": "rows",

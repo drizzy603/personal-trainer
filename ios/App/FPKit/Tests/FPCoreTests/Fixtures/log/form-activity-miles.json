@@ -91,7 +91,7 @@
    {
     "id": "f:avgSpeed",
     "kind": "number",
-    "label": "Avg speed",
+    "label": "Average speed",
     "value": "",
     "unit": "mph",
     "keys": "decimal"
@@ -99,7 +99,7 @@
    {
     "id": "f:avgHR",
     "kind": "number",
-    "label": "Avg HR",
+    "label": "Average heart rate",
     "value": "",
     "unit": "bpm",
     "keys": "number"
