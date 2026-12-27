@@ -23,6 +23,8 @@ final class LogScreenTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         FPFonts.register()
+        // no window of a test host sees a scroll on its way: it ends where it began (UIKit's own too)
+        UIView.setAnimationsEnabled(false)
     }
 
     private var rigs: [Rig] = []
@@ -30,6 +32,7 @@ final class LogScreenTests: XCTestCase {
     override func tearDown() async throws {
         rigs.forEach { $0.close() }
         rigs = []
+        UIView.setAnimationsEnabled(true)
         try await super.tearDown()
     }
 
@@ -370,8 +373,9 @@ final class LogScreenTests: XCTestCase {
                 let r = try rig(name, size: size, width)
                 for el in r.elements where !el.isField {
                     let at = "\(name) \(width) \(size): \(el.label) \(el.frame)"
-                    XCTAssertGreaterThanOrEqual(el.frame.minX, -0.5, at)
-                    XCTAssertLessThanOrEqual(el.frame.maxX, width + 0.5, at)
+                    // a paragraph is as wide as whole pixels
+                    XCTAssertGreaterThanOrEqual(el.frame.minX, -1, at)
+                    XCTAssertLessThanOrEqual(el.frame.maxX, width + 1, at)
                     // a day of the week is a seventh of the glass
                     if el.traits.contains(.button) { XCTAssertGreaterThanOrEqual(el.frame.height, 43.5, at) }
                 }
@@ -391,8 +395,8 @@ final class LogScreenTests: XCTestCase {
                     for el in r.elements where !el.isField {
                         let at = "\(name) \(p.id) \(width) \(size): \(el.label) \(el.frame)"
                         XCTAssertFalse(el.label.isEmpty, at)
-                        XCTAssertGreaterThanOrEqual(el.frame.minX, -0.5, at)
-                        XCTAssertLessThanOrEqual(el.frame.maxX, width + 0.5, at)
+                        XCTAssertGreaterThanOrEqual(el.frame.minX, -1, at)
+                        XCTAssertLessThanOrEqual(el.frame.maxX, width + 1, at)
                         if el.traits.contains(.button) { XCTAssertGreaterThanOrEqual(el.frame.height, 43.5, at) }
                     }
                 }

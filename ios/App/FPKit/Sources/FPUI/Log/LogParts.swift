@@ -172,7 +172,8 @@ struct LogSentence: View {
     var body: some View { Text(verbatim: Self.glued(text)).accessibilityLabel(Text(verbatim: text)) }
 
     static func glued(_ s: String) -> String {
-        s.replacingOccurrences(of: #"(\d) (?=(?:lb|kg|km|mi|min|sets?)\b)"#, with: "$1\u{00a0}", options: .regularExpression)
+        s.replacingOccurrences(of: #"(\d) (?=(?:lb|kg|km|mi|min|sets?|reps?|days?|weeks?)\b|×)"#, with: "$1\u{00a0}", options: .regularExpression)
+            .replacingOccurrences(of: #"(×|RPE) (?=\d)"#, with: "$1\u{00a0}", options: .regularExpression)
     }
 }
 

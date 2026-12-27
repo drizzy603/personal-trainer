@@ -232,7 +232,8 @@
          "unit": "lb",
          "sets": "4 sets of 4",
          "state": "done",
-         "sub": "Up 10 lb on last time",
+         "up": "Up 10 lb on last time",
+         "gain": true,
          "mark": "Record",
          "lines": [
           "195 lb × 4, effort 8",
@@ -254,7 +255,8 @@
          "unit": "lb",
          "sets": "3 sets of 6",
          "state": "done",
-         "sub": "1 more rep than last time",
+         "up": "1 more rep than last time",
+         "gain": true,
          "lines": [
           "115 lb × 6",
           "115 lb × 6",
@@ -274,7 +276,8 @@
          "unit": "lb",
          "sets": "3 sets: 10, 10, 9",
          "state": "done",
-         "sub": "Up 5 lb on last time",
+         "up": "Up 5 lb on last time",
+         "gain": true,
          "mark": "Record",
          "lines": [
           "60 lb × 10",
@@ -677,7 +680,7 @@
          "chat": true
         }
        },
-       "text": "Legs is done for today. Eat well and get some sleep — recovery is part of the work.",
+       "text": "Legs is done for today. Eat well and get some sleep.",
        "hide": {
         "act": "coach.hide"
        }

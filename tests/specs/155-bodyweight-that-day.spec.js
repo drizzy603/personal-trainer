@@ -80,3 +80,32 @@ serial('H: more work by a lighter body is more', () => using({ ...boot, now: at(
 for (const [what, was, reps, want] of [['the same sets by a heavier body', 190, [10, 10], false], ['less work by a heavier body, more pounds in all', 180, [10, 9], false], ['one more rep', 190, [10, 11], true], ['more work by a lighter body, fewer pounds in all', 212, [10, 11], false], ['the scale never moved, one more rep', 200, [10, 11], true]]) serial('I: heaviest week yet: ' + what, () => using({ ...boot, now: at(WED), seed: seeded({ kt_sessions: newest([pulls(add(WED, -7), 0, [10, 10]), pulls(TUE, 0, reps)]), kt_bw: newest([weighed(add(WED, -8), was), weighed(TUE, 200)]) }) }, async (app, p) => {
   eq(await p.evaluate(() => _weekStats().heaviest), want, 'the week');
 }));
+// What a lift is counted in when it is held or carried is seconds, metres or steps, never repetitions: three hangs of a minute
+// at 200 lb read 36,000 lb lifted beside a bench of 2,400, a loaded carry its load for every metre. They lift no pounds and
+// are no repetitions, in a total or a comparison; their sets are sets.
+const HELD = [['Dead Hang', 0, 60], ['Towel Hang', 0, 30], ['dead hang (Paused)', 0, 45], ['RKC Plank', 0, 20], ['Long-Lever Plank', 0, 30], ['Copenhagen Plank', 0, 30], ['L-Sit', 0, 20], ['Weighted Plank', 45, 40], ['Barbell Static Hold', 225, 20], ['Plate Pinch', 20, 30], ['Wall Sit', 25, 60],
+  ['Farmer Carry', 70, 40], ["Farmer's Carry", 140, 40], ["Farmer's Walk", 90, 30], ['Yoke Carry', 400, 20], ['Sled Push', 180, 20], ['Sled Drag', 90, 30]];
+// and lifts whose names only sound like it: done in repetitions, they count as before, with the body where they move it
+const DONE = [['Hang Power Clean', 135, 3], ['Power Clean from Hang', 135, 3], ['Snatch from the Hang', 95, 2], ['Clean Hang', 115, 2], ['Walking Lunge', 40, 12, 200], ['Hanging Leg Raise', 10, 10], ['Pause Squat', 185, 5], ['Pull Up', 10, 10, 200]];
+serial('J: a lift held for time or carried for distance lifts no pounds', () => using({ ...boot, now: at(WED), seed: seeded({ kt_bw: [weighed('2026-10-01', 200)] }) }, async (app, p) => {
+  const vols = (list, nested) => p.evaluate(([list, nested, d]) => list.map(([name, w, n]) => [name, __vol({ date: d, exercises: [
+    { name: 'Bench Press', sets: 3, reps: [8, 8, 8], weight: 100, weightLog: [100, 100, 100] },
+    nested ? { name, sets: [{ reps: n, weight: w }, { reps: String(n), weight: String(w) }] } : { name, sets: 2, reps: [n, n], weight: w, weightLog: [w, w] }] }) - 2400]), [list, nested, TUE]);
+  for (const nested of [false, true]) {
+    eq(await vols(HELD, nested), HELD.map(([name]) => [name, 0]), 'held or carried, ' + (nested ? 'the old shape' : 'as the app writes it'));
+    eq(await vols(DONE, nested), DONE.map(([name, w, n, body]) => [name, 2 * n * (w + (body || 0))]), 'done in repetitions, ' + (nested ? 'the old shape' : 'as the app writes it'));
+  }
+}));
+serial('K: two hangs of a minute after the bench: one total everywhere, 24 repetitions, five sets', () => using({ ...boot, now: at(WED), seed: seeded({ kt_bw: [weighed('2026-10-01', 200)], kt_sessions: newest([sess(add(WED, -7), 'Push', { [BP]: [[100, 8], [100, 8], [100, 8]] }), sess(WED, 'Push', { [BP]: [[100, 8], [100, 8], [100, 8]], 'Dead Hang': [[0, 60], [0, 60]] })]) }) }, async (app, p) => {
+  await app.tab('log');
+  const r = await p.evaluate((d) => {
+    const [now, was] = getSessions(), text = (h) => { const e = document.createElement('div'); e.innerHTML = h; return e; };
+    const c = text(_cmpLiftBody(was, now)), row = (k) => { let e = [...c.querySelectorAll('*')].find((x) => !x.children.length && x.textContent.trim() === k); while (!e.classList.contains('kt-vs-row')) e = e.parentElement; return e.querySelector('.kt-vs-v').textContent.replace(/\s+/g, ' ').trim(); };
+    const m = _shareCardModel(now), g = _prgPage('day:' + d);
+    return { today: _logSaid('lift', now), share: [m.volume, m.reps, m.sets, m.lifts, m.vsLast], month: _monthStats(d.slice(0, 7)).volume, week: _weekStats().volume, compare: ['VOLUME', 'REPS', 'SETS'].map(row), progress: /2,400 lb/.test(JSON.stringify(g)) && !/2[67],\d\d\d lb/.test(JSON.stringify(g)) };
+  }, WED);
+  eq(r.today, '5 sets logged \u00b7 2,400 lb', 'Today');
+  eq(r.share, [2400, 24, 5, 2, 0], 'the share card: pounds, repetitions, sets, lifts, against last time');
+  eq([r.month, r.week, r.progress], [4800, 2400, true], 'the month, the week, the day on Progress');
+  eq(r.compare, ['2,400 to 2,400 lb', '24 to 24', '3 to 5'].map((x) => x.replace(' to ', ' \u2192 to ')), 'Compare');
+}));

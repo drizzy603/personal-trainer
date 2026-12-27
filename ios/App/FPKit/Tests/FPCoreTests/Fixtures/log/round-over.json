@@ -481,7 +481,7 @@
          "chat": true
         }
        },
-       "text": "Nothing new is planned today. Pull from Wednesday is still open: do it now, or skip it and rest.",
+       "text": "Nothing new is planned today. Pull from Wednesday is still open: do it today, or leave it out and rest.",
        "hide": {
         "act": "coach.hide"
        }
@@ -764,7 +764,7 @@
        "num": "5",
        "unit": "km easy run",
        "words": [
-        "Tuesday",
+        "Tuesday, December 22",
         "Goal pace 5:30 per km, heart rate under 150"
        ]
       },

@@ -23,6 +23,8 @@ final class LogFormViewTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         FPFonts.register()
+        // no window of a test host sees a scroll on its way: it ends where it began (UIKit's own too)
+        UIView.setAnimationsEnabled(false)
     }
 
     private var rigs: [Rig] = []
@@ -30,6 +32,7 @@ final class LogFormViewTests: XCTestCase {
     override func tearDown() async throws {
         rigs.forEach { $0.close() }
         rigs = []
+        UIView.setAnimationsEnabled(true)
         try await super.tearDown()
     }
 
@@ -142,7 +145,7 @@ final class LogFormViewTests: XCTestCase {
                     let end = NSRange(location: ((f.text ?? "") as NSString).length, length: 0)
                     guard f.delegate?.textField?(f, shouldChangeCharactersIn: end, replacementString: String(c)) != false else { continue }
                     f.text = (f.text ?? "") + String(c)
-                    f.sendActions(for: .editingChanged)
+                    CoachHomeViewTests.send(.editingChanged, from: f)
                 }
             }
             settle(3)
@@ -152,7 +155,7 @@ final class LogFormViewTests: XCTestCase {
             guard let f = field(label) else { return }
             if !f.isFirstResponder { f.becomeFirstResponder(); settle(2) }
             f.text = ""
-            f.sendActions(for: .editingChanged)
+            CoachHomeViewTests.send(.editingChanged, from: f)
             settle(2)
         }
 
@@ -264,8 +267,7 @@ final class LogFormViewTests: XCTestCase {
         XCTAssertNotNil(r.element("4:25 per km, 65 seconds faster than your goal pace"), "\(r.labels)")
         r.leave()
         XCTAssertNil(r.editing)
-        r.field("Time")?.text = ""
-        r.field("Time")?.sendActions(for: .editingChanged)
+        r.empty("Time")
         r.type("45", into: "Time")
         XCTAssertEqual(r.text("time"), "45")
         r.leave()
@@ -320,6 +322,10 @@ final class LogFormViewTests: XCTestCase {
                 XCTAssertLessThanOrEqual(at.maxX, plus.frame.minX + 0.5, "\(width) \(size) \(text)")
             }
             XCTAssertEqual(seen.count, 1, "\(width) \(size): \(seen)")
+            // as large as its room allows: UIKit makes nothing smaller that fits
+            r.stage.model = try model(true)
+            r.settle()
+            XCTAssertEqual(r.field("Weight, lb")?.adjustsFontSizeToFitWidth, false, "\(width) \(size)")
         }
     }
 
@@ -354,6 +360,22 @@ final class LogFormViewTests: XCTestCase {
         r.type("A long one, with a word on the wind, a second one on the court, and a third on how it went in the end", into: "Notes")
         XCTAssertGreaterThan(try XCTUnwrap(r.words("Notes")).frame.height, one + 20, "it grows, each line in sight")
         XCTAssertEqual(r.editing, "Notes")
+    }
+
+    /// The form's name is in the middle, with Save beside it and without, and a unit ends where the other values do.
+    func testWhereNameAndUnitStand() throws {
+        for (width, size) in [(402, DynamicTypeSize.large), (320, .xxLarge)] as [(CGFloat, DynamicTypeSize)] {
+            let r = try rig("typed/form-run", size: size, width)
+            func middle(_ what: String, line: UInt = #line) throws { XCTAssertEqual(try XCTUnwrap(r.element("Log a run")).frame.midX, width / 2, accuracy: 1, "\(width) \(what)", line: line) }
+            try middle("nothing typed")
+            r.press("More")
+            r.type("152", into: "Heart rate, per minute")
+            XCTAssertNotNil(r.element("Save"))
+            try middle("with Save")
+            let f = try XCTUnwrap(r.field("Heart rate, per minute")), t = try ProgressViewTests.theme(false, size == .large ? .large : .xxLarge)
+            let unit = ProgressWords.width("per minute", t.uiFont(.body, 17, 400)) + t.px(6)
+            XCTAssertEqual(f.convert(f.bounds, to: nil).maxX + unit, width - 2 * t.px(16), accuracy: 3)
+        }
     }
 
     func testTheDay() throws {
@@ -474,13 +496,26 @@ final class LogFormViewTests: XCTestCase {
     func testAFaultIsBroughtIntoSight() throws {
         let r = try glass("typed/form-crossfit", CGSize(width: 375, height: 500))
         let s = try XCTUnwrap(r.views(UIScrollView.self).first { !($0 is UITextView) })
+        func seen(_ v: UIView?, line: UInt = #line) throws {
+            let v = try XCTUnwrap(v), at = v.convert(v.bounds, to: nil), glass = s.convert(s.bounds, to: nil)
+            XCTAssertGreaterThanOrEqual(at.minY, glass.minY - 0.5, line: line)
+            XCTAssertLessThanOrEqual(at.maxY, glass.maxY + 0.5, line: line)
+        }
         r.stage.wrong("Say it in a few words.", at: "notes")
-        for _ in 0..<20 { r.settle(3) }
-        let v = try XCTUnwrap(r.words("Notes")), at = v.convert(v.bounds, to: nil), seen = s.convert(s.bounds, to: nil)
+        r.settle(12)
         XCTAssertGreaterThan(s.contentOffset.y, 100)
-        XCTAssertGreaterThanOrEqual(at.minY, seen.minY)
-        XCTAssertLessThanOrEqual(at.maxY, seen.maxY + 0.5)
+        try seen(r.words("Notes"))
         XCTAssertEqual(r.editing, "Notes")
+        // and back up to one of another kind
+        r.stage.wrong("Between 1 and 600 minutes.", at: "minutes")
+        r.settle(12)
+        try seen(r.field("Minutes"))
+        XCTAssertEqual(r.editing, "Minutes")
+        // one that takes no keys
+        r.stage.wrong("Say what you did.", at: "moves")
+        r.settle(12)
+        try seen(r.words("Movement 1"))
+        try seen(r.field("Load of Pull-up, lb"))
     }
 
     // MARK: What is typed stays
@@ -491,7 +526,7 @@ final class LogFormViewTests: XCTestCase {
         r.type("7", into: "Distance, km")
         let field = try XCTUnwrap(r.field("Distance, km"))
         // a new model while the keys are up
-        r.stage.model = try LogScreenTests().changed("done", lime: true)
+        r.stage.model = try LogScreenTests().changed("done")
         r.settle()
         XCTAssertTrue(r.field("Distance, km") === field, "the same field")
         XCTAssertEqual(r.editing, "Distance, km")
@@ -508,6 +543,10 @@ final class LogFormViewTests: XCTestCase {
         XCTAssertEqual(r.text("km"), "75")
         r.leave()
         XCTAssertNotNil(r.element("Save it"))
+        // and in the other room
+        r.stage.model = try model(true)
+        r.settle()
+        XCTAssertEqual(r.field("Distance, km")?.text, "75")
     }
 
     /// A view taken away with the keys on it was left: a time typed in it is kept as a clock.

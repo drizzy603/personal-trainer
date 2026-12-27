@@ -170,41 +170,41 @@ struct LogFormView: View {
                 ProgressCard { LogFormFigures(fields: fields, words: { draft[$0].text }, live: live ? state.live : nil, keys: keys) }
                 faults(fields)
             }
-            .id(place(fields.first))
+            .logPlace(fields.first?.id ?? "")
         case .stepper(let f):
             VStack(spacing: 0) {
                 LogFormStepper(field: f, text: draft[f.id].text, keys: keys)
                 if live, let line = state.live { LogFormLive(text: line).padding(.top, theme.px(2)) }
                 fault(f.id, centred: true)
             }
-            .id(place(f))
+            .logPlace(f.id)
         case .faces(let f):
             VStack(alignment: .leading, spacing: 0) {
                 ProgressHead(text: f.label)
                 LogFormFaces(field: f, chosen: draft[f.id].text) { type(.text($0), f.id) }
                 fault(f.id)
             }
-            .id(place(f))
+            .logPlace(f.id)
         case .chips(let f):
             VStack(alignment: .leading, spacing: 0) {
                 LogFormChips(field: f, chosen: draft[f.id].text) { type(.text($0), f.id); rest() }
                 fault(f.id)
             }
-            .id(place(f))
+            .logPlace(f.id)
         case .moves(let f):
             VStack(alignment: .leading, spacing: 0) {
                 ProgressHead(text: f.label)
                 ProgressCard { LogFormMoves(field: f, moves: draft[f.id].moves, editing: editing, keys: keys, type: { type(.moves($0), f.id) }, rest: rest) }
                 fault(f.id)
             }
-            .id(place(f))
+            .logPlace(f.id)
         case .describe(let f):
             VStack(alignment: .leading, spacing: 0) {
                 ProgressHead(text: f.label)
                 ProgressCard { LogFormDescribe(field: f, text: draft[f.id].text, busy: state.filling, keys: keys, fill: actions.fill) }
                 fault(f.id)
             }
-            .id(place(f))
+            .logPlace(f.id)
         case .rows(let fields, let brings):
             ProgressCard {
                 ForEach(Array(fields.enumerated()), id: \.element.id) { i, f in
@@ -213,7 +213,7 @@ struct LogFormView: View {
                         fault(f.id, inside: true)
                     }
                     .settingsSeparator(i > 0, from: 16)
-                    .id(place(f))
+                    .logPlace(f.id)
                 }
                 if brings {
                     LogFormWord(text: "More") { more = true; rest() }.settingsSeparator(!fields.isEmpty, from: 16)
@@ -235,9 +235,6 @@ struct LogFormView: View {
         default: LogFormRow(field: f, text: text, first: first, last: last, keys: keys)
         }
     }
-
-    /// What a scroll to a field goes to.
-    private func place(_ f: LogForm.Field?) -> String { "field:" + (f?.id ?? "") }
 
     // MARK: Typing
 
@@ -271,7 +268,7 @@ struct LogFormView: View {
         guard let id, let f = form.fields.first(where: { id == $0.id || id.hasPrefix($0.id + ".") }) else { return }
         // two large figures are one place
         let at = Self.parts(form.fields, all: true).first { if case .figures(let g) = $0 { return g.contains(f) } else { return false } }?.id ?? f.id
-        withAnimation(.easeOut(duration: 0.25)) { scroller.scrollTo("field:" + (id == f.id ? at : id)) }
+        withAnimation(LogScroll.moves ? .easeOut(duration: 0.25) : nil) { scroller.scrollTo(LogFormPlace.name(id == f.id ? at : id)) }
     }
 
     // MARK: What was wrong
@@ -330,6 +327,22 @@ struct LogFormView: View {
     }
 }
 
+/// What a scroll to a field goes to, as large as the field. The id stands on a view of its own: `scrollTo` does not find
+/// one on a card or a row (`TabAnchor`).
+struct LogFormPlace: ViewModifier {
+    let id: String
+
+    static func name(_ id: String) -> String { "field:" + id }
+
+    func body(content: Content) -> some View {
+        content.background { GeometryReader { _ in Color.clear.id(Self.name(id)) }.accessibilityHidden(true) }
+    }
+}
+
+extension View {
+    func logPlace(_ id: String) -> some View { modifier(LogFormPlace(id: id)) }
+}
+
 /// Which field has the keys, and how one gets them.
 struct LogFormKeys {
     var editing: String?
@@ -361,7 +374,7 @@ private struct LogFormHead: View {
                 right.frame(width: side, alignment: .trailing)
             }
             VStack(spacing: 0) {
-                HStack(spacing: 0) { left; Spacer(minLength: 0); right }
+                HStack(spacing: 0) { left.fixedSize(); right }
                 name.multilineTextAlignment(.center).padding(.horizontal, t.px(12)).padding(.bottom, t.px(8))
             }
         }
@@ -376,7 +389,8 @@ private struct LogFormHead: View {
 
     private var left: some View { button("Cancel", 520, cancel) }
 
-    @ViewBuilder private var right: some View { if save { button("Save", 700, done).disabled(saving).opacity(saving ? 0.4 : 1) } }
+    /// Its place is kept while it is not there, so that the name stays in the middle.
+    private var right: some View { ZStack(alignment: .trailing) { Color.clear.frame(height: 1); if save { button("Save", 700, done).disabled(saving).opacity(saving ? 0.4 : 1) } } }
 
     private func button(_ s: String, _ weight: Int, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {

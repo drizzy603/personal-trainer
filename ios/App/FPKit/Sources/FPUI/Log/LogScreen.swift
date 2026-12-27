@@ -127,7 +127,7 @@ struct LogScreen: View {
             let blocks = kept.page(in: model).blocks
             guard let i = blocks.firstIndex(where: { $0.id == at }) else { return }
             let target = ProgressBlocksView.anchor(ProgressBlocksView.names(blocks)[i])
-            if s.animated { withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(target, anchor: .top) } } else { scroller.scrollTo(target, anchor: .top) }
+            if s.animated, LogScroll.moves { withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(target, anchor: .top) } } else { scroller.scrollTo(target, anchor: .top) }
         }
     }
 
@@ -205,6 +205,9 @@ struct LogScroll: ViewModifier {
     struct Go: Equatable { var n: Int; var y: Double; var animated: Bool }
     final class Now { var y: Double = 0 }
 
+    /// Whether a scroll is seen on its way: not with Reduce Motion, and not in a test's window, where none arrives.
+    @MainActor static var moves: Bool { UIView.areAnimationsEnabled && !UIAccessibility.isReduceMotionEnabled }
+
     let go: Go
     let now: Now
     let rested: (Double) -> Void
@@ -226,8 +229,9 @@ struct LogScroll: ViewModifier {
                 .onScrollGeometryChange(for: Double.self) { Self.y($0) } action: { _, y in now.y = y }
                 .onScrollPhaseChange { _, phase, context in if phase == .idle { rested(Self.y(context.geometry)) } }
                 .onChange(of: go, initial: go.n > 0) { _, go in
-                    let to = { if go.y > 0 { position.scrollTo(y: go.y) } else { position.scrollTo(edge: .top) } }
-                    if go.animated { withAnimation(.easeOut(duration: LogScreen.turn), to) } else { to() }
+                    // told the place it was told last it does not move, though the page was moved since: the top has two names
+                    let to = { if go.y > 0 || position.edge == .top { position.scrollTo(y: go.y) } else { position.scrollTo(edge: .top) } }
+                    if go.animated, LogScroll.moves { withAnimation(.easeOut(duration: LogScreen.turn), to) } else { to() }
                 }
         }
 
