@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-65"/>
+<meta name="build" content="20261226-66"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -17221,7 +17221,8 @@ function deleteBodyWeight(idx){ _deleteEntry('kt_bw', getBodyWeights(), idx, 'We
 // Undo puts the very bytes back; where another entry came since, this one beside it.
 function _deleteEntry(key, list, idx, said){
   var gone=list[idx], was=_setGet(key), now; if(!gone) return;
-  lsSet(key, list.filter(function(e,i){ return i!==idx; })); now=_setGet(key); render();
+  if(!lsSet(key, list.filter(function(e,i){ return i!==idx; }))) return;   // no room: lsSet has said so
+  now=_setGet(key); render();
   showUndoToast(said, function(){
     if(_setGet(key)!==now || !_lsPut(key, was)) lsSet(key, [gone].concat(lsGet(key)||[]));
     render();

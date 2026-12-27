@@ -974,7 +974,7 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
   await native('places', async (app, page) => {
     const r = await page.evaluate(async () => {
       const set = Storage.prototype.setItem, was = __all(), n = __said().length, o = {}; Storage.prototype.setItem = function (k, v) { if (/^kt_(routine|skips|bw|measurements)$/.test(k)) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return set.call(this, k, v); };
-      for (const [id, value] of [['move:2026-12-19', '2026-12-20'], ['notice:missed.quiet']]) { await __ask('act', { id, value }); await __wait(30); }
+      for (const [id, value] of [['move:2026-12-19', '2026-12-20'], ['notice:missed.quiet'], ['delete:weight:' + getBodyWeights()[1].id]]) { await __ask('act', { id, value }); await __wait(30); }
       Storage.prototype.setItem = set; o.moved = __moved(was, __all()); o.said = __said().slice(n); o.plan = getWeekPlanForWeek(9).map((p) => p.type).join(' ');
       // a weigh-in and a measurement taken back after another came
       const back = async () => { await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(30); };
@@ -982,7 +982,7 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
       await __ask('act', { id: 'delete:measure:1:2026-11-29' }); await __wait(30); _measureAdd({ parts: { waist: 30 }, date: '2026-12-18' }); await back(); o.parts = getMeasurements().map((e) => e.date + ' ' + e.waist); return o;
     });
     // the days lived are written down before any change of plan
-    assert(J(r) === J({ moved: ['kt_streak_days'], said: ['Couldn\'t save \u2014 storage full. Export your data. (err)'], plan: 'Run Cycling Run Run Rest Cycling Rest', bw: [180.4, 181, 170, 182, 183], parts: ['2026-12-18 30', '2026-12-13 33.5', '2026-11-29 34', '2026-11-03 undefined'] }), J(r));
+    assert(J(r) === J({ moved: ['kt_streak_days'], said: Array(2).fill('Couldn\'t save \u2014 storage full. Export your data. (err)'), plan: 'Run Cycling Run Run Rest Cycling Rest', bw: [180.4, 181, 170, 182, 183], parts: ['2026-12-18 30', '2026-12-13 33.5', '2026-11-29 34', '2026-11-03 undefined'] }), J(r));
   });
 });
 
