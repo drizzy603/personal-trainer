@@ -635,8 +635,13 @@ serial('a log of an older day that stands first in the store is shown at its day
     assert(J(r('sport:Cycling', 'recent')) === J(['Cycling 45 min December 15, 22 km', 'Cycling 80 min November 25', 'Cycling 90 min November 1']), J(r('sport:Cycling', 'recent')));
     assert(r('plus', 'ideas')[0] === 'Tennis - Last on December 2', J(r('plus', 'ideas')));
     const f = await formAt(page, 'activity:Cycling'); assert(f.fields[1].value === '45', J(f.fields[1]));
-    const last = m.places.filter((p) => p.id === 'run')[0].pages[0].blocks.filter((x) => x.id === 'last')[0].rows[0].title; assert(last === 'Wednesday, December 16', last);
+    assert(!m.places.filter((p) => p.id === 'run')[0].pages[0].blocks.some((x) => x.id === 'last'), 'the newest run before today is of this week: it stands there, not under Last run');
   }, { seed: { kt_sports: J([late('Tennis', '2026-11-22', 25, 6), late('Cycling', '2026-11-25', 80, 5)].concat(had)), kt_log_tabs: J(['Cycling', 'run']), kt_runs: J([Object.assign({}, JSON.parse(st.seed.kt_runs)[0], { id: 9, date: '2026-11-20' })].concat(JSON.parse(st.seed.kt_runs))) } });
+  // with no run this week: the newest by its day, not the first in the store
+  const old = (id, date) => Object.assign({}, JSON.parse(st.seed.kt_runs)[0], { id, date });
+  await using('places', async (app, page) => {
+    const last = (await model(page)).places.filter((p) => p.id === 'run')[0].pages[0].blocks.filter((x) => x.id === 'last')[0].rows[0].title; assert(last === 'Thursday, December 10', last);
+  }, { seed: { kt_log_tabs: J(['Cycling', 'run']), kt_runs: J([old(9, '2026-11-20'), old(8, '2026-12-10')]) } });
 });
 serial('the line under the figures while they are typed', async () => {
   const LIVE = {
