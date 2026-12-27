@@ -965,6 +965,12 @@ sheet of the iPhone's. `Log/LogForms.swift` has the store's half and the sheet.
   measure, `LogFormActions.tall`) and then the whole glass, in the room's look. `ProgressDeck.formChanged()` is the one place
   that brings it up and takes it down; UIKit takes no dismissal of a sheet it still brings up, so one closed on its way up
   goes once it stands, and a form that comes while the last sheet still slides away comes up after it.
+  It comes up under the finger that pressed its button, with its Save where that button was: until it has stood for the
+  store's rest (`LogFormSheet.rest`, 0.35 s) a `RestView` over the form takes every touch. On 27 Dec the second of two
+  taps on Body's button, 0.7 s after the first, pressed Save and filed a weigh-in nobody meant (the weight form is
+  whole with nothing typed). The sheet is a plain controller and the form's hosting controller its child, so that the
+  `RestView` lies beside the form's view and never in it: SwiftUI reports a view of ours in a hosting controller's
+  view as a fault ("may result in a broken view hierarchy"), and XCTest took 5 s to write that fault down.
   The two moves are asked of `ProgressDeck.sheets` (UIKit's own; the tests put a stand-in there, because with no app
   around them UIKit never ends a sheet's way up and takes no dismissal of one, animated or not: the slide itself is seen
   only in the app, through the probe's form steps).

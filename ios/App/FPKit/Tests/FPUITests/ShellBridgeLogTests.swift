@@ -647,6 +647,54 @@ final class ShellBridgeLogTests: TabBridgeCase {
         XCTAssertNil(stand.up)
     }
 
+    /// The sheet comes up under the finger that pressed its button, and its Save stands where that button was: until it has
+    /// stood for the store's own rest it takes no touch. The second of two taps on Body's button, 0.7 s after the first,
+    /// filed a weigh-in nobody meant (27 Dec, on the simulator: the weight form is whole with nothing typed).
+    func test26TheSheetTakesNoTouchUntilItHasStoodForAMoment() async throws {
+        let s = try await native()
+        try await forms(s)
+        let store = try log(s).store
+        store.restSeconds = 0.6
+        stand = SheetsStandIn()
+        stand.held = []
+        try XCTUnwrap(deck(s)).sheets = stand
+        store.press(.form("run"), on: nil)
+        try await expect("on its way up") { self.stand.moves == ["up"] }
+        let sheet = try XCTUnwrap(stand.up as? LogFormSheet)
+        sheet.loadViewIfNeeded()
+        sheet.view.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+        sheet.view.layoutIfNeeded()
+        func rests() -> Bool { [CGPoint(x: 195, y: 560), CGPoint(x: 340, y: 30), CGPoint(x: 195, y: 300)].allSatisfy { sheet.view.hitTest($0, with: nil) is RestView } }
+        XCTAssertTrue(rests(), "on its way up: its button, the head's Save, a field")
+        // what rests lies beside the form's own view, never in it: SwiftUI reports a view of ours in a hosting
+        // controller's view as a fault ("may result in a broken view hierarchy")
+        let drawn = sheet.children.first?.viewIfLoaded
+        XCTAssertTrue(drawn != nil && drawn?.superview === sheet.view, "the form is drawn by a controller of its own inside the sheet")
+        XCTAssertEqual(drawn?.subviews.contains { $0 is RestView }, false, "nothing of ours in the form's view")
+        XCTAssertTrue(sheet.view.subviews.last is RestView, "over it")
+        stand.release()
+        XCTAssertTrue(sheet.up, "UIKit has brought it up")
+        XCTAssertTrue(rests(), "it stands, and rests")
+        let began = Date()
+        try await expect("then every touch is the form's") { !rests() }
+        XCTAssertGreaterThan(Date().timeIntervalSince(began), 0.4, "for as long as the store rests")
+        XCTAssertFalse(sheet.view.subviews.contains { $0 is RestView }, "and nothing is left over the form")
+        XCTAssertTrue(drawn?.superview === sheet.view, "which stays")
+        // the next sheet rests anew; with no rest asked for (a test's own) there is none
+        stand.release()
+        store.formActions.cancel()
+        stand.release()
+        XCTAssertNil(stand.up)
+        store.restSeconds = 0
+        store.press(.form("run"), on: nil)
+        try await expect("up again") { self.stand.up is LogFormSheet }
+        let next = try XCTUnwrap(stand.up as? LogFormSheet)
+        next.loadViewIfNeeded()
+        next.view.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+        next.view.layoutIfNeeded()
+        XCTAssertFalse(next.view.subviews.contains { $0 is RestView }, "no rest: every touch at once")
+    }
+
     /// Opened from a page or a card over the main screen, or while another tab is on: the bar is up in the workout, and
     /// neither is there any more when the Log comes back, on a tab that is somewhere else.
     func test18WhatLayOverTheMainScreenIsGone() async throws {

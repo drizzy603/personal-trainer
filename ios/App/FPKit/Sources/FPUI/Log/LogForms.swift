@@ -278,19 +278,32 @@ struct LogFormHolder: View {
 }
 
 /// A form's sheet, the iPhone's own: as tall as the form, then large. It closes nothing by itself but under a finger, which
-/// it tells (`dragged`).
-final class LogFormSheet: UIHostingController<LogFormHolder>, UISheetPresentationControllerDelegate {
+/// it tells (`dragged`). The form is drawn by a hosting controller of its own inside it (`form`), so that what rests
+/// (`restView`) lies beside the form's view and never in it: SwiftUI reports a view of ours in a hosting controller's
+/// view as a fault ("may result in a broken view hierarchy").
+final class LogFormSheet: UIViewController, UISheetPresentationControllerDelegate {
     private let dragged: () -> Void
+    private let form: UIHostingController<LogFormHolder>
     /// How high the form is without the safe area under it (0: not laid out yet).
     private(set) var tall: CGFloat = 0
-    /// It stands: UIKit has brought it up, and takes a dismissal.
-    var up = false
+    /// It stands: UIKit has brought it up, and takes a dismissal. From then it rests (`rest`).
+    var up = false { didSet { if up, !oldValue { stood() } } }
+    /// How long it takes no touch once it stands, the store's own rest (`restSeconds`): it comes up under the finger that
+    /// pressed its button, and its Save stands where that button was. The second of two taps, 0.7 s after the first, pressed
+    /// it and filed a weigh-in nobody meant (27 Dec: the weight form is whole with nothing typed).
+    private let rest: TimeInterval
+    /// Over the form from the moment the view is made until it has stood for `rest`: a touch that begins on it is lost.
+    private let restView = RestView()
+    private var standing = false
+    private var rested = false
     private static let fits = UISheetPresentationController.Detent.Identifier("fits")
 
     init(store: ProgressStore, dragged: @escaping () -> Void) {
         self.dragged = dragged
-        super.init(rootView: LogFormHolder(store: store))
-        rootView.tall = { [weak self] in self?.grow($0) }
+        rest = store.restSeconds
+        form = UIHostingController(rootView: LogFormHolder(store: store))
+        super.init(nibName: nil, bundle: nil)
+        form.rootView.tall = { [weak self] in self?.grow($0) }
         modalPresentationStyle = .pageSheet
         // the room's look, whatever the phone's
         if let m = store.model { overrideUserInterfaceStyle = m.paper ? .light : .dark }
@@ -304,7 +317,39 @@ final class LogFormSheet: UIHostingController<LogFormHolder>, UISheetPresentatio
     }
 
     @available(*, unavailable)
-    @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        addChild(form)
+        form.view.frame = view.bounds
+        form.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(form.view)
+        form.didMove(toParent: self)
+        guard rest > 0, !rested else { return }
+        restView.takes = { _ in true }
+        restView.frame = view.bounds
+        restView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(restView)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        stood()
+    }
+
+    /// Once, at whichever comes first: the deck's word that UIKit has brought it up (`up`), or UIKit's own.
+    private func stood() {
+        guard !standing else { return }
+        standing = true
+        guard rest > 0 else { return endRest() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + rest) { [weak self] in MainActor.assumeIsolated { self?.endRest() } }
+    }
+
+    private func endRest() {
+        rested = true
+        restView.removeFromSuperview()
+    }
 
     private func grow(_ height: CGFloat) {
         guard abs(height - tall) > 0.5 else { return }
