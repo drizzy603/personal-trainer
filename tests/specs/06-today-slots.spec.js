@@ -13,6 +13,10 @@ run('slot system packs the Today stack', async () => {
       // Pin the date-dependent monthly-wrap candidate — it legitimately fires
       // during the first week of any month and would add a third chip.
       lsSet('kt_last_wrap', _wrapMonthKey());
+      // The week's wrap is the same kind of candidate: on a Sunday from 17:00, and on a Monday, it is a
+      // third chip (27 Dec 2026, a Sunday: this case failed in all five modes on GitHub at 18:20 UTC and
+      // passed here at 14:50; the page before had the same rule).
+      lsSet('kt_last_weekwrap', _mostRecentMonday());
       lapsePending = { days: 5, to: 7, from: 6 };
       switchLogSub('workout'); render();
       const q = (sel) => document.querySelectorAll(sel).length;

@@ -968,7 +968,11 @@ sheet of the iPhone's. `Log/LogForms.swift` has the store's half and the sheet.
   It comes up under the finger that pressed its button, with its Save where that button was: until it has stood for the
   store's rest (`LogFormSheet.rest`, 0.35 s) a `RestView` over the form takes every touch. On 27 Dec the second of two
   taps on Body's button, 0.7 s after the first, pressed Save and filed a weigh-in nobody meant (the weight form is
-  whole with nothing typed). The sheet is a plain controller and the form's hosting controller its child, so that the
+  whole with nothing typed). The rise and the rest together reach about 0.9 s from the first tap: in the fixed app at a
+  quiet load a second tap 0.3 to 0.9 s after the first pressed nothing (fourteen pairs), and one 1.0 s or 1.1 s after
+  it pressed Save as a tap of its own. Once, at a load of 27, a second tap 0.5 s after the first took the sheet down
+  again as it stood, nothing saved: UIKit's own dismissal, not seen again in ten quiet pairs 0.45 to 0.55 s apart (a
+  tap that UIKit took as one beside the rising sheet is the guess, not shown). The sheet is a plain controller and the form's hosting controller its child, so that the
   `RestView` lies beside the form's view and never in it: SwiftUI reports a view of ours in a hosting controller's
   view as a fault ("may result in a broken view hierarchy"), and XCTest took 5 s to write that fault down.
   The two moves are asked of `ProgressDeck.sheets` (UIKit's own; the tests put a stand-in there, because with no app
