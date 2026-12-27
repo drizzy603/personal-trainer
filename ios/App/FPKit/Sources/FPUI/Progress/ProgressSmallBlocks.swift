@@ -78,7 +78,7 @@ struct ProgressBigView: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: t.px(main ? 9 : 7)) { number.fixedSize(); unit.lineLimit(1).fixedSize() }
+                    HStack(alignment: .firstTextBaseline, spacing: t.px(main ? (paper ? 9 : 12) : 7)) { number.fixedSize(); unit.lineLimit(1).fixedSize() }
                     VStack(alignment: .leading, spacing: 0) { number.minimumScaleFactor(0.4); unit }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

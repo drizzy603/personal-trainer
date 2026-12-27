@@ -69,7 +69,7 @@ struct LogPlainRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if row.tick { LogTick() }
-            if row.tap != nil, !acts { SettingsChevron() }
+            if row.tap != nil, !acts, row.button == nil { SettingsChevron() }
         }
         .padding(.horizontal, t.px(edge)).padding(.vertical, t.px(8))
         .frame(maxWidth: .infinity, minHeight: t.px(high))

@@ -103,12 +103,23 @@ struct LogExerciseRow: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 0) {
             if leads { Text(verbatim: "Superset").settingsText(13.5, line: 18, weight: 560, em: -0.009, t).foregroundStyle(t.color(.muted)) }
-            HStack(spacing: t.px(8)) {
-                LogWords(parts: name, size: Self.size, line: 22, em: Self.em)
-                if ticked { LogTick() }
-                if let mark = row.mark { LogMark(text: mark) }
+            if let mark = row.mark {
+                // under the name where the two do not stand on one line: a mark breaks no name in two
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: t.px(8)) { title; LogMark(text: mark) }
+                    VStack(alignment: .leading, spacing: t.px(3)) { title; LogMark(text: mark) }
+                }
+            } else {
+                title
             }
             if !under.isEmpty { LogWords(parts: under, size: 14.5, line: 19).padding(.top, t.px(2)) }
+        }
+    }
+
+    private var title: some View {
+        HStack(spacing: t.px(8)) {
+            LogWords(parts: name, size: Self.size, line: 22, em: Self.em)
+            if ticked { LogTick() }
         }
     }
 
@@ -166,13 +177,12 @@ struct LogExerciseRow: View {
         case .word(let w)?: side = max(side, LogFit.line(w, 17, 600, -0.018, t))
         case nil: break
         }
-        var beside: CGFloat = 0
-        if ticked { beside += t.px(28) }
-        if let mark = row.mark { beside += t.px(8 + 2 * LogMark.pad) + LogFit.line(mark, 13, 600, 0, t) }
+        let beside: CGFloat = ticked ? t.px(28) : 0
+        let mark = row.mark.map { t.px(2 * LogMark.pad) + LogFit.line($0, 13, 600, 0, t) } ?? 0
         let title = LogFit.word(row.title, Self.size, Self.weight, Self.em, t) + beside
         let tag = row.tag.map { LogFit.line($0, 14, 400, Self.em, t) + beside } ?? 0
         let sub = [row.sub.map { LogFit.word($0, 14.5, 400, -0.01, t) }, row.up.map { LogFit.line($0, 14.5, 560, -0.01, t) }].compactMap { $0 }.max() ?? 0
-        return max(title, tag, sub) + t.px(12) + side + 2
+        return max(title, tag, sub, mark) + t.px(12) + side + 2
     }
 }
 
