@@ -442,6 +442,12 @@ serial('a lift done: held ones need no load, one filed without a load asks for n
     says1('rows', l, [['Wall Sit', 'Body weight', '2 sets of 45 s'], ['Barbell Curl', 'none', '1 set of 10'], ['Leg Curl', 'none', 'No set done']]);
   }, { seed: { kt_sessions: J([s]) } });
 });
+serial('a hang or a carry adds no pounds to what a workout lifted; its sets are sets', async () => {
+  const s = PS.lift('2026-12-14', 'Push', { 'Bench Press': [[100, 8], [100, 8], [100, 8]], 'Dead Hang': [[0, 60], [0, 60], [0, 60]], "Farmer's Carry": [[140, 40]] });
+  await using('monday', async (app, page) => {
+    says1('the day', part(pageBy(await model(page), '2026-12-14'), 'facts'), ['7 sets | 2,400 lb lifted']);
+  }, { seed: { kt_sessions: J([s]), kt_bw: J([{ id: 1, date: '2026-12-01', weight: 180 }]) } });
+});
 serial('weigh-ins and measurements out of the order of their days: the newest day is the last one everywhere on Body', async () => {
   await using('monday', async (app, page) => {
     const p = pageBy(await model(page), 'body');
