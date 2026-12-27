@@ -11,6 +11,9 @@ const { parity } = require('../lib/log-parity');
 
 let _chain = Promise.resolve();
 const only = process.env.FP159_ONLY ? new RegExp(process.env.FP159_ONLY) : null;
+// FP159_PAGE=<file>: the cases on another page text, to see one fail on the code before its repair (then always exit 1).
+const PAGE = process.env.FP159_PAGE ? require('fs').readFileSync(process.env.FP159_PAGE, 'utf8') : null;
+if (PAGE) process.exitCode = 1;
 function serial(name, fn) {
   if (only && !only.test(name)) { process.exitCode = 1; return; }
   const prev = _chain;
@@ -22,7 +25,7 @@ const J = (x) => JSON.stringify(x);
 const STATES = states();
 async function using(name, fn, o) {
   const st = STATES[name.split(' ')[0]];
-  const app = await boot(Object.assign({ native: true, shell: 'tabs66', clock: { time: new Date(st.now) } }, o || {}, { seed: Object.assign({}, st.seed, (o || {}).seed) }));
+  const app = await boot(Object.assign({ native: true, shell: 'tabs66', clock: { time: new Date(st.now) } }, PAGE ? { html: PAGE } : {}, o || {}, { seed: Object.assign({}, st.seed, (o || {}).seed) }));
   try {
     await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 });
     if (st.watch) await app.page.evaluate((w) => _onWatchLive(JSON.stringify(w)), st.watch);
@@ -287,8 +290,7 @@ const TOMORROW = ['[run]', '5 | km easy run | - | Tomorrow | Goal pace 5:30 per 
 const PLACES = {
   places: { tabs: ['Workout', 'Bike > Cycling', 'Box > Boxing', 'Body', 'Run', '+ > Activities'],
     run: ['Run | ' + day('Friday, December 18'), '[none]', 'No more runs are planned this week.', '[week]', 'This week', 'week:2026-12-14 | Monday | - | 5 km | Easy run | 28:20 | tick' + runPage('2026-12-14'),
-      'week:2026-12-16 | Wednesday | - | 6.2 km | Tempo run | 31:00 | tick' + runPage('2026-12-16'), 'week:2026-12-17 | Thursday | - | - | Long run | left out',
-      '[last]', 'Last run', 'last | Wednesday, December 16 | - | 6.2 km | 5:00 per km | 31:00' + runPage('2026-12-16')].concat(GOAL, LOGRUN),
+      'week:2026-12-16 | Wednesday | - | 6.2 km | Tempo run | 31:00 | tick' + runPage('2026-12-16'), 'week:2026-12-17 | Thursday | - | - | Long run | left out'].concat(GOAL, LOGRUN),
     body: ['Body | ' + day('Friday, December 18'), '[curve]', '180.4 | lb | Today | Goal 175 lb | 3', '2026-12-04 | 182 | Friday, December 4', '2026-12-11 | 181 | Friday, December 11', '2026-12-18 | 180.4 | Friday, December 18',
       '4 weeks | Down 1.6 lb since December 4', '3 months | Down 1.6 lb since December 4', '6 months | Down 1.6 lb since December 4', 'All | Down 1.6 lb since December 4', 'shows 6m',
       '[goal]', 'goal | Goal weight | - | 175 lb | 5.4 lb to go > page:goals', 'all | All weigh-ins | - | 4 > page:weighins', '[parts]', 'Measurements', 'part:waist | Waist | - | 33.5 in | - | Down 0.5 in', 'part:chest | Chest | - | 41 in | - | Up 0.25 in',
@@ -300,13 +302,12 @@ const PLACES = {
       act('2026-12-17', 'Yoga | - | 30 min | December 17') + dayPage('2026-12-17'), act('2026-12-15', 'Cycling | - | 45 min | December 15, 22 km') + dayPage('2026-12-15'), act('2026-12-09', 'Yoga | - | - | December 9, intensity 3 of 10') + dayPage('2026-12-09'),
       act('2026-12-02', 'Tennis | - | 60 min | December 2, won 2 sets to 1') + dayPage('2026-12-02'), act('2026-11-20', 'Tennis | - | 60 min | November 20') + dayPage('2026-11-20'), LOGIT] },
   'runs-done': { tabs: ['Workout', 'Run', 'Body', '+ > Activities'],
-    run: ['Run | ' + day('Friday, December 18'), '[none]', 'This week\u2019s run is done.', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | 5 km | Easy run | 27:20 | tick' + runPage('2026-12-15'),
-      '[last]', 'Last run', 'last | Tuesday, December 15 | - | 5 km | 5:28 per km | 27:20' + runPage('2026-12-15')].concat(GOAL, CONNECT, LOGRUN),
+    run: ['Run | ' + day('Friday, December 18'), '[none]', 'This week\u2019s run is done.', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | 5 km | Easy run | 27:20 | tick' + runPage('2026-12-15'),].concat(GOAL, CONNECT, LOGRUN),
     body: ['Body | ' + day('Friday, December 18'), '[num]', '180 | lb | - | Sunday, December 13', '[goal]', 'goal | Goal weight | - | 180 lb | Reached > page:goals', 'all | All weigh-ins | - | 1 > page:weighins'].concat(MEASURE, WEIGH) },
   'run-day': { run: ['Run | ' + day('Tuesday, December 15'), '[run]', '5 | km easy run | - | Today | Heart rate under 150', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | 5 km | Easy run', '[goal]', 'goal | Goal pace | - | Not set > page:goals', CONNECT, 'float: Log this run > form:run'] },
   'run-eve': { run: ['Run | ' + day('Monday, December 14'), '[run]', '4 x 800 m. | Tomorrow, goal pace 5:30 per km, heart rate under 160', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | - | 4 x 800 m | goal 5:30 per km'].concat(GOAL, CONNECT, LOGRUN) },
   friday: { run: ['Run | ' + day('Friday, December 18'), '[run]', '3 | km easy run | tick | Today', '[facts]', '18:00 time | 6:00 per km', '[week]', 'This week', 'week:2026-12-15 | Tuesday | - | 5 km | Easy run | 27:20 | tick' + runPage('2026-12-15'),
-      'week:2026-12-18 | Friday | - | 3 km | Easy run | 18:00 | tick' + runPage('2026-12-18'), '[last]', 'Last run', 'last | Tuesday, December 15 | - | 5 km | 5:28 per km | 27:20' + runPage('2026-12-15')].concat(GOAL, CONNECT, 'float: Log another run > form:run'),
+      'week:2026-12-18 | Friday | - | 3 km | Easy run | 18:00 | tick' + runPage('2026-12-18')].concat(GOAL, CONNECT, 'float: Log another run > form:run'),
     plus: ['Activities | ' + day('Friday, December 18'), '[ideas]', 'Suggestions (large)', idea('Yoga', 'After lifting'), idea('Hiking', 'Something new'), KINDS, '[recent]', 'Recent', act('2026-12-17', 'Pickleball | - | 60 min | December 17, won 3 sets to 1') + dayPage('2026-12-17'), LOGIT] },
   back: { run: ['Run | ' + day('Monday, December 14')].concat(HEALTH, TOMORROW, GOAL, LOGRUN), plus: ['Activities | ' + day('Monday, December 14')].concat(HEALTH, IDEAS, LOGIT) },
   none: { run: ['Run | Monday, December 14 | Mon, Dec 14', '[none]', 'No run is planned.', '[goal]', 'goal | Goal pace | - | Not set > page:goals', CONNECT, LOGRUN],
@@ -634,8 +635,13 @@ serial('a log of an older day that stands first in the store is shown at its day
     assert(J(r('sport:Cycling', 'recent')) === J(['Cycling 45 min December 15, 22 km', 'Cycling 80 min November 25', 'Cycling 90 min November 1']), J(r('sport:Cycling', 'recent')));
     assert(r('plus', 'ideas')[0] === 'Tennis - Last on December 2', J(r('plus', 'ideas')));
     const f = await formAt(page, 'activity:Cycling'); assert(f.fields[1].value === '45', J(f.fields[1]));
-    const last = m.places.filter((p) => p.id === 'run')[0].pages[0].blocks.filter((x) => x.id === 'last')[0].rows[0].title; assert(last === 'Wednesday, December 16', last);
+    assert(!m.places.filter((p) => p.id === 'run')[0].pages[0].blocks.some((x) => x.id === 'last'), 'the newest run before today is of this week: it stands there, not under Last run');
   }, { seed: { kt_sports: J([late('Tennis', '2026-11-22', 25, 6), late('Cycling', '2026-11-25', 80, 5)].concat(had)), kt_log_tabs: J(['Cycling', 'run']), kt_runs: J([Object.assign({}, JSON.parse(st.seed.kt_runs)[0], { id: 9, date: '2026-11-20' })].concat(JSON.parse(st.seed.kt_runs))) } });
+  // with no run this week: the newest by its day, not the first in the store
+  const old = (id, date) => Object.assign({}, JSON.parse(st.seed.kt_runs)[0], { id, date });
+  await using('places', async (app, page) => {
+    const last = (await model(page)).places.filter((p) => p.id === 'run')[0].pages[0].blocks.filter((x) => x.id === 'last')[0].rows[0].title; assert(last === 'Thursday, December 10', last);
+  }, { seed: { kt_log_tabs: J(['Cycling', 'run']), kt_runs: J([old(9, '2026-11-20'), old(8, '2026-12-10')]) } });
 });
 serial('the line under the figures while they are typed', async () => {
   const LIVE = {
@@ -682,6 +688,8 @@ serial('what a form refuses, the first thing wrong in its own order, and what it
     for (const [key, fields, want] of [['run', { km: '248', time: '20:00:00' }, null], ['run', { km: '249', time: '20:00:00' }, 'km: That is over 248.55 mi. Check the distance.'], ['weight', { weight: '22.7' }, null], ['weight', { weight: '22.6' }, 'weight: A body weight is between 22.7 and 317.5 kg.'], ['weight', { weight: '317.5' }, null], ['weight', { weight: '317.6' }, 'weight: A body weight is between 22.7 and 317.5 kg.']]) { const got = await ask(page, key, fields); if (got !== want) bad.push(key + ' ' + J(fields) + ': ' + got); }
     const v = await page.evaluate(() => [_lgVals('run', { km: '3', time: '24:00' }).km, _lgVals('weight', { weight: '81.6' }).lb, _lgVals('activity:Cycling', { minutes: '60', 'f:distance': '20', 'f:avgHR': '140' }).data]);
     if (J(v) !== J([4.83, 179.9, { distance: 32.19, avgHR: 140 }])) bad.push(J(v));
+    const cut = await page.evaluate(() => [_lgVals('run', { km: '3', time: '24:00', hr: '151.6' }).hr, _lgVals('activity:Cycling', { minutes: '12.5' }).minutes, _lgVals('activity:Cycling', { minutes: '0.6' }).minutes]);
+    if (J(cut) !== J([151, 12, 0])) bad.push('a figure with a point is cut as the web\u2019s form cuts it: ' + J(cut));
     assert(!bad.length, bad.join('\n    '));
   });
 });
@@ -848,6 +856,14 @@ serial('Undo of a save takes that log alone where another came since, and does n
     const r = await page.evaluate(async (a) => { const n = __fpShell.of('toast').length; await __ask('save', a.LONG); await __wait(1500); const at = __said().slice(n); if (a.back) await __undo(); await __wait(6500); return [at, __said().slice(n + 1), JSON.parse(localStorage.getItem('kt_milestones'))['km-25'] || '']; }, { LONG, back });
     assert(J(r) === J([['Run saved, 20 km in 1:50:00 [Undo]'], back ? [] : ['Milestone \u00b7 25 km run all-time (pr)'], back ? '' : '2026-12-16']), 'the milestone' + (back ? ' of a run taken back' : '') + ': ' + J(r));
   });
+  // no room for the milestone alone: the run is in, and its toast and its Undo are not pushed away by the words of that
+  await native('streak', async (app, page) => {
+    const r = await page.evaluate(async (a) => {
+      const set = Storage.prototype.setItem, was = __all(), n = __said().length; Storage.prototype.setItem = function (k, v) { if (k === 'kt_milestones') { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return set.call(this, k, v); };
+      const ans = await __ask('save', a); await __wait(100); const said = __said().slice(n), back = await __undo(); Storage.prototype.setItem = set; return [ans.ok, said, back.ok, __moved(was, __all())];
+    }, LONG);
+    assert(J(r) === J([true, ['Run saved, 20 km in 1:50:00 [Undo]'], true, []]), 'no room for the milestone: ' + J(r));
+  });
   // the first weigh-in ever, with no milestone looked at yet: nothing was stored, and nothing is again
   await native('streak', async (app, page) => {
     const r = await page.evaluate(async () => { ['kt_bw', 'kt_milestones'].forEach(lsDel); const was = __all(); await __ask('save', { key: 'weight', fields: { weight: '181' }, nonce: 'f' }); await __wait(30); const at = __moved(was, __all()); await __undo(); return [at, __moved(was, __all())]; });
@@ -933,6 +949,7 @@ const ACTS = [
   ['friday', 'move:2026-12-16', '2026-12-20', "openSwapModal(2); document.querySelectorAll('#swap-modal .ex-modal-sheet>button')[6].click()", ['Pull moved to Sunday [Undo]'], null, { undo: 1 }],
   // the coach's note, Health, setup
   ['monday', 'coach.hide', undefined, 'dismissCoachCard()', [], ['kt_coach_card_off']],
+  ['friday', 'coach.hide', undefined, 'dismissCoachCard()', [], ['kt_coach_card_off']],   // the page's own note of a day that is done
   ['places', 'health.connect', undefined, 'importFromHealth()', null, null, { seed: { kt_hk_last_sync: '' }, wait: 300 }],
   ['none-key', 'intake', undefined, "[...document.querySelectorAll('#screen .kt-cta')][0].click()", [], null],
   ['none-key', 'intake', undefined, "[...document.querySelectorAll('#screen .kt-cta')][0].click()", [], [], { ask: 'Start programme setup?', seed: { kt_coach_msgs: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'Hello.' }] } }],
@@ -1089,6 +1106,11 @@ serial('after midnight a press of yesterday\u2019s screen does what is so today 
     assert(J(got.map((x) => x[1])) === J(['stale', 'stale', 'stale', 'ok']), J(got));
     const r = await page.evaluate(() => [runnerOpen, runnerSession.dayName, !!document.getElementById('sessionOverviewOverlay')]); assert(J(r) === J([true, 'Push', false]), 'a workout of yesterday\u2019s begins today: ' + J(r));
   });
+  await native('monday', async (app, page) => {   // today's own START answered before midnight, its work after it: the workout begins, as from yesterday's screen
+    const a = await page.evaluate(async () => { const real = window.setTimeout; window.__held = []; window.setTimeout = function (f, ms) { if (!ms) { __held.push(f); return 0; } return real.apply(window, arguments); }; const r = await __ask('act', { id: 'start', value: 'Push' }); window.setTimeout = real; return r.ok; });
+    await night(app, '2026-12-15'); const r = await page.evaluate(async () => { const n = __said().length; __held.forEach((f) => f()); await __wait(300); return [runnerOpen, runnerSession && runnerSession.dayName, __said().slice(n)]; });
+    assert(a && J(r) === J([true, 'Push', []]), 'a press answered before midnight: ' + J([a, r]));
+  });
   await native('rest', async (app, page) => {   // Friday: Wednesday's is open still, Thursday's rest takes nothing any more
     await night(app, '2026-12-18'); const got = await acts(page, [['move:2026-12-18', '2026-12-17'], ['skip:2026-12-16:Pull']]);
     assert(J(got.map((x) => x.slice(1))) === J([['stale', '', ''], ['ok', 'Pull from Wednesday is left out [Undo]', 'kt_skips']]), J(got));
@@ -1104,12 +1126,12 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
       const back = async () => { const r = await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(30); return r.ok; };
       await press('move:2026-12-16', '2026-12-20'); o.swap = last(); await __ask('at', { place: 'workout', day: '2026-12-20' });
       // the programme changes, then the Undo
-      const cr = getCustomRoutine(); cr.name = 'Mine'; setCustomRoutine(cr); const was = __all(); o.left = [await back(), !__moved(was, __all()).length];
+      const cr = getCustomRoutine(); cr.name = 'Mine'; setCustomRoutine(cr); const was = __all(); o.left = [await back(), !__moved(was, __all()).length, __said().pop()];
       await press('move:' + run, '2026-12-17'); o.log = last(); o.prg = _prgRoute; await __ask('at', { place: 'run' });
       // a skip beside another one
       swapWeekPlanDays(9, 2, 6); render(); await __wait(30); await press('skip:2026-12-16:Pull'); saveSkip('2026-12-20', 'Run'); await back(); o.skips = getSkips(); return o;
     }, 'run:' + at('2026-12-15', 7) + ':2026-12-15');
-    assert(J(r) === J({ swap: { path: [], place: 'workout', day: '2026-12-20' }, left: [true, true], log: { path: ['day:2026-12-17'] }, prg: null, skips: [{ date: '2026-12-20', type: 'Run' }] }), J(r));
+    assert(J(r) === J({ swap: { path: [], place: 'workout', day: '2026-12-20' }, left: [true, true, 'Your programme has changed since. The day stays where it is. (err)'], log: { path: ['day:2026-12-17'] }, prg: null, skips: [{ date: '2026-12-20', type: 'Run' }] }), J(r));
   });
   await native('places', async (app, page) => {
     const r = await page.evaluate(async () => {
@@ -1124,6 +1146,98 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
     // the days lived are written down before any change of plan
     assert(J(r) === J({ moved: ['kt_streak_days'], said: Array(2).fill('Couldn\'t save \u2014 storage full. Export your data. (err)'), plan: 'Run Cycling Run Run Rest Cycling Rest', bw: [180.4, 181, 170, 182, 183], parts: ['2026-12-18 30', '2026-12-13 33.5', '2026-11-29 34', '2026-11-03 undefined'] }), J(r));
   });
+});
+
+// Two fingers, a place left meanwhile, a day taken back.
+serial('two rows taken away in one task: those two go and no neighbour, beside a save of the same task too', async () => {
+  await native('places', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const t = todayISO(), o = {}, ok = (x) => (x.ok ? 'ok' : x.error), two = async (a, b) => { const r = (await Promise.all([__ask('act', { id: a }), __ask('act', { id: b })])).map(ok); await __wait(60); return r; };
+      lsSet('kt_bw', [0, 1, 2, 3, 4].map((i) => ({ id: 9000 + i, date: addDays(t, -i), weight: 180 + i })));
+      lsSet('kt_measurements', [0, 1, 2, 3].map((i) => ({ date: addDays(t, -i * 7), waist: 34 - i }))); render(); await __wait(60);
+      const ms = getMeasurements().map((e) => e.date);
+      o.bw = [await two('delete:weight:9001', 'delete:weight:9002'), getBodyWeights().map((e) => e.id)];
+      o.ms = [await two('delete:measure:1:' + ms[1], 'delete:measure:2:' + ms[2]), getMeasurements().map((e) => e.waist)];
+      // a weigh-in taken away while today's is saved
+      o.beside = (await Promise.all([__ask('act', { id: 'delete:weight:9003' }), __ask('save', { key: 'weight', fields: { weight: '179' }, nonce: 'two' })])).map(ok); await __wait(60); o.left = getBodyWeights().map((e) => (e.id > 9999 ? 'new' : e.id));
+      // the row is gone by the time its work comes: nothing goes in its place, nothing is said
+      const n = __said().length; await __ask('act', { id: 'delete:measure:0:' + ms[0] }); lsSet('kt_measurements', getMeasurements().slice(1)); await __wait(60); o.gone = [getMeasurements().map((e) => e.waist), __said().slice(n)];
+      return o;
+    });
+    assert(J(r) === J({ bw: [['ok', 'ok'], [9000, 9003, 9004]], ms: [['ok', 'ok'], [34, 31]], beside: ['ok', 'ok'], left: ['new', 9000, 9004], gone: [[31], []] }), J(r));
+  });
+});
+serial('the two buttons of one notice pressed in one task: the first one is taken and the other waits, whichever came first', async () => {
+  // Pull from Wednesday is still open: begun AND left out, both answered ok, before one notice was one question.
+  for (const [a, b, want] of [['first', 'quiet', { ans: ['ok', 'busy'], runner: 'Pull', skips: false }], ['quiet', 'first', { ans: ['ok', 'busy'], runner: '', skips: true }]]) await native('friday', async (app, page) => {
+    const r = await page.evaluate(async (x) => {
+      await __ask('read', { what: 'page', key: 'notices' });
+      const ok = (q) => (q.ok ? 'ok' : q.error), was = localStorage.getItem('kt_skips') || '';
+      const ans = (await Promise.all([__ask('act', { id: 'notice:missed.' + x.a }), __ask('act', { id: 'notice:missed.' + x.b })])).map(ok); await __wait(600);
+      return { ans, runner: (runnerOpen && runnerSession.dayName) || '', skips: (localStorage.getItem('kt_skips') || '') !== was };
+    }, { a, b });
+    assert(J(r) === J(want), a + ' then ' + b + ': ' + J(r));
+  });
+  // the week's question: Back to week 6 and Stay on week 9
+  await native('back', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      await __ask('read', { what: 'page', key: 'notices' });
+      const ans = (await Promise.all([__ask('act', { id: 'notice:lapse.first' }), __ask('act', { id: 'notice:lapse.quiet' })])).map((q) => (q.ok ? 'ok' : q.error)); await __wait(300);
+      return ans;
+    });
+    assert(J(r) === J(['ok', 'busy']), 'lapse: ' + J(r));
+  });
+});
+serial('a workout from Apple Health logged by its notice is taken back by its toast wherever the glass went meanwhile: a run, a ride', async () => {
+  const RIDE = { uuid: 'h2', type: 'ride', startDate: '2026-12-12T09:00:00', distanceKm: 30, durationSec: 3600, avgHr: 130 };
+  for (const [h, key, said, to] of [[null, 'kt_runs', '8 km run logged from Apple Health [Undo]', 'body'], [null, 'kt_runs', '8 km run logged from Apple Health [Undo]', ''], [RIDE, 'kt_sports', 'Cycling logged from Apple Health [Undo]', 'body'], [RIDE, 'kt_sports', 'Cycling logged from Apple Health [Undo]', '']]) await native('back', async (app, page) => {
+    const r = await page.evaluate(async (a) => {
+      if (a.h) _hkPendingRun = a.h; render(); await __wait(60); await __ask('read', { what: 'page', key: 'notices' });
+      const was = __all(), n = __said().length, o = {};
+      o.ans = (await __ask('act', { id: 'notice:health.first' })).ok; await __wait(60); o.said = __said().slice(n); o.wrote = __moved(was, __all()).indexOf(a.key) >= 0;
+      if (a.to) { await __ask('at', { place: a.to }); await __wait(30); switchTab('progress'); await __wait(30); switchTab('log'); await __wait(60); }
+      const t = __fpShell.of('toast').filter((x) => x.undo).pop(); o.undo = t ? (await FPScreens.call('toast.undo', { id: t.undo })).ok : 'none'; await __wait(60);
+      o.left = __moved(was, __all()).filter((k) => !/^kt_hk_(imported|last_sync)$/.test(k)); o.marked = /h[12]/.test(localStorage.getItem('kt_hk_imported') || ''); return o;
+    }, { h, key, to });
+    assert(J(r) === J({ ans: true, said: [said], wrote: true, undo: true, left: [], marked: false }), (h ? 'a ride' : 'a run') + (to ? ', the glass on Body and the tab left since' : ', at once') + ': ' + J(r));
+  });
+});
+serial('a day moved and taken back: the iPhone goes back to the day it came from', async () => {
+  await native('monday', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const last = () => JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).route || {}, was = __all();
+      await __ask('act', { id: 'move:2026-12-14', value: '2026-12-17' }); await __wait(40); const there = last(); await __ask('at', { place: 'workout', day: '2026-12-17' });
+      await __undo(); await __wait(40); const back = last();
+      return [there.place + ' ' + there.day, back.place + ' ' + back.day, back.n > there.n, __moved(was, __all())];
+    });
+    assert(J(r) === J(['workout 2026-12-17', 'workout 2026-12-14', true, []]), J(r));
+  });
+});
+serial('the last run stands under the week only when it is of an earlier week', async () => {
+  const last = async (name) => { let r; await using(name, async (app, page) => { r = part(lines((await model(page)).places.filter((x) => x.id === 'run')[0].pages[0]), 'last'); }); return r; };
+  says1('a run of this week', await last('friday'), []);
+  says1('a run of two weeks ago', (await last('notices')).slice(0, 2), ['Last run', 'last | Saturday, November 21 | - | 8 km | 5:31 per km | 44:10' + runPage('2026-11-21')]);
+});
+
+// ── By the weekday ── what is said or offered on one day of the week alone, held on that day and on another by the clock
+// (a week not yet begun is started on any day but its Sunday: 'before' and 'before-sunday' above).
+serial('by the weekday: the week in numbers on its Sunday and on the Monday after, on a Sunday with work still open from five o\u2019clock; the recap\u2019s page on a Sunday alone; the look back on every day of its week', async () => {
+  const RUNS = { seed: { kt_routine: (r) => { r.weeks[8].weekPlan = ['Push', 'Run', 'Pull', 'Rest', 'Legs', 'Cycling', 'Run']; } } };
+  const on = async (now, o, press) => {
+    let r; await native('friday', async (app, page) => {
+      r = await page.evaluate(async (press) => {
+        const ns = _lgNotices(), w = ns.filter((n) => n.id === 'weekwrap')[0], v = ns.filter((n) => n.id === 'review')[0], recap = await __ask('read', { what: 'page', key: 'recap' });
+        const o = [w ? w.title + ' ' + w.first.tap.share.key : '-', v ? v.title : '-', recap.ok ? recap.page.title : recap.error];
+        if (press) { await __ask('read', { what: 'page', key: 'notices' }); const x = await __ask('act', { id: 'notice:weekwrap.quiet' }); await __wait(40); o.push(x.ok ? 'ok' : x.error, lsGet('kt_last_weekwrap') || '-'); }
+        return o.join(' | ');
+      }, press);
+    }, Object.assign({ clock: { time: new Date(now) } }, o ? { seed: seedOf('friday', o) } : {}));
+    return r;
+  };
+  const got = [await on('2026-12-19T18:00:00', null, true), await on('2026-12-20T10:00:00', null, true), await on('2026-12-20T16:59:00', RUNS), await on('2026-12-20T17:00:00', RUNS), await on('2026-12-21T10:00:00', null, true), await on('2026-12-22T10:00:00', null, true)];
+  const want = ['- | Look back at week 8 | stale | stale | -', 'Week 9 in numbers 2026-12-14 | Look back at week 8 | Your week | ok | 2026-12-14', '- | Look back at week 8 | Your week', 'Week 9 in numbers 2026-12-14 | Look back at week 8 | Your week',
+    'Week 9 in numbers 2026-12-14 | Look back at week 9 | stale | ok | 2026-12-14', '- | Look back at week 9 | stale | stale | -'];
+  const bad = differ('Saturday, Sunday, Sunday with a run open before and from five, Monday, Tuesday', got, want); assert(!bad.length, bad.join('\n    '));
 });
 
 // ── What a tap opens ── log.open: today's web screen as a visit over the native Log, which is there again when it closes;

@@ -942,24 +942,6 @@
        "bare": true
       },
       {
-       "head": "Last run",
-       "kind": "rows",
-       "id": "last",
-       "rows": [
-        {
-         "sub": "5:28 per km",
-         "under": "27:20",
-         "tap": {
-          "page": "run:1797318000000:2026-12-15"
-         },
-         "id": "last",
-         "title": "Tuesday, December 15",
-         "value": "5 km"
-        }
-       ],
-       "bare": true
-      },
-      {
        "kind": "rows",
        "id": "goal",
        "rows": [

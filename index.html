@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-97"/>
+<meta name="build" content="20261227-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -6550,7 +6550,9 @@ function logPendingHealthRun(){
     var srec = _logHealthSport(r, sid, _hkPendingCtx, o);
     if(srec){
       sportLogConfirmed = {id: srec.id, type: sid, hkUuids: o.burned||[r.uuid]};
-      showToast(sid+' logged from Apple Health');
+      // A native Log has no strip: the toast carries the Undo, as the run's does.
+      if(_fpBare('log')) showUndoToast(sid+' logged from Apple Health', function(){ _hkLogBack('kt_sports', srec.id, o.burned||[r.uuid]); });
+      else showToast(sid+' logged from Apple Health');
     } else if(srec===null){
       showToast('Already in your log \u2014 skipped the duplicate');
     }
@@ -6559,12 +6561,24 @@ function logPendingHealthRun(){
     if(rec){
       runLogConfirmed = {id: rec.id, km: rec.distance, time: rec.time, hkUuids: o.burned||[r.uuid]};
       // Off the Run tab (or under a native Log) the strip is out of sight: the toast carries the Undo itself.
-      if(!(currentTab==='log' && logSubTab==='run') || _fpBare('log')) showUndoToast(fmtD(rec.distance)+' run logged from Apple Health', function(){ if(runLogConfirmed && runLogConfirmed.id===rec.id) undoLastRun(); });
+      if(!(currentTab==='log' && logSubTab==='run') || _fpBare('log')) showUndoToast(fmtD(rec.distance)+' run logged from Apple Health', function(){ _hkLogBack('kt_runs', rec.id, o.burned||[r.uuid]); });
       checkMilestones({delayToast:600});
     } else if(rec===null){
       showToast('Already logged by hand — skipped the duplicate');
     }
   }
+  render();
+}
+// A Health log taken back by its toast, by its own id: the strip's note of it goes with every change of place, and the
+// toast is the only Undo a native Log has. Nothing where the log has gone already (the strip's UNDO, a delete).
+function _hkLogBack(key, id, uuids){
+  var run=key==='kt_runs', list=run ? getRuns() : getSportLogs();
+  if(!list.some(function(l){ return l && l.id===id; })) return;
+  lsSet(key, list.filter(function(l){ return !l || l.id!==id; }));
+  invalidateCoachCard();
+  if(run){ if(runLogConfirmed && runLogConfirmed.id===id) runLogConfirmed=null; }
+  else if(sportLogConfirmed && sportLogConfirmed.id===id) sportLogConfirmed=null;
+  _unmarkHealthUuid(uuids);
   render();
 }
 function toggleAutoLogRuns(){
@@ -24745,8 +24759,9 @@ function _prgAct(id, value, on){   // on: the native tab it was pressed on, Prog
   if(!d) return _prgNo('stale');
   if(d.bad) return _prgNo('bad-args');
   if(d.same) return {ok:true};
-  if(_prgBusy[id] || (tab==='log' && _lgTwice(id, value))) return _prgNo('busy');
-  _prgRun(id, d.run||function(){ showToast(d.no, 'err'); }, tab);
+  var k=id.replace(/^(notice:[a-z]+)\.(?:first|quiet)$/, '$1');   // a notice is one question: while one of its buttons is at work the other waits
+  if(_prgBusy[k] || (tab==='log' && _lgTwice(id, value))) return _prgNo('busy');
+  _prgRun(k, d.run||function(){ showToast(d.no, 'err'); }, tab);
   return d.no ? _prgNo('invalid') : {ok:true};
 }
 // What an act comes to: {run}, {same:1} (it stands so already), {no: why it is refused, in words}, {bad:1}, or null: there
@@ -25342,7 +25357,7 @@ function _lgRun(week){
         return a.type!=='run' ? [] : [_prgRow('week:'+d.iso, _lgDow(d.iso), a.km>0 ? fmtD(a.km) : undefined, {sub:_lgRunName(a.runType), under:d.out ? 'left out' : sec>0 ? 'goal '+_prgPace(sec) : undefined})];
       })), _lgWeekHead());
     }],
-    ['last', function(){ return last ? _lgRows('last', [_lgRunRow('last', _prgDate(last.date, true), '', last)], {head:'Last run'}) : null; }],
+    ['last', function(){ return last && !(week.length && _prgDay(last)>=week[0].iso) ? _lgRows('last', [_lgRunRow('last', _prgDate(last.date, true), '', last)], {head:'Last run'}) : null; }],
     ['goal', function(){ return _lgRows('goal', [_prgRow('goal', 'Goal pace', sec>0 ? _prgPace(sec) : 'Not set', {tap:{page:'goals'}}),
       isNativeIOS() && !_setGet('kt_hk_last_sync') && !_healthDue() ? _prgRow('health', 'Connect Apple Health', undefined, {sub:'The runs of your watch are then offered here.', tap:{act:'health.connect'}}) : null]); }]]};
 }
@@ -25584,12 +25599,12 @@ function _lgVals(key, fields){
   if(k.kind==='run'){
     var t=_lgTyped(v.time), norm=_normRunTime(/^\d{3,6}$/.test(t) ? t.replace(/(\d\d)$/, ':$1').replace(/(\d)(\d\d:\d\d)$/, '$1:$2') : t);
     n=_lgFigure(v.km); o.km=n===undefined ? 0 : n===n ? dStore(n) : NaN; o.sec=!t ? 0 : norm ? _runSecsOf(norm) : NaN; o.time=norm||'';
-    n=_lgFigure(v.hr); if(n!==undefined) o.hr=Math.round(n);
+    n=_lgFigure(v.hr); if(n!==undefined) o.hr=parseInt(n, 10);   // cut as the web's form cuts it
     n=parseInt(_lgTyped(v.feel)); o.feel=n>=1 && n<=5 ? n : 0; n=_lgTyped(v.type); o.type=RUN_TYPES.indexOf(n)<0 ? 'easy' : n; o.note=_lgTyped(v.notes);
   } else if(k.kind==='weight'){ n=_lgFigure(v.weight); o.lb=n===undefined ? 0 : n===n ? wStore(n) : NaN; }
   else if(k.kind==='measures'){ o.parts={}; _PARTS.forEach(function(p){ n=_lgFigure(v[p[0]]); if(n!==undefined && n!==0) o.parts[p[0]]=n; }); }
   else {
-    o.type=_lgTyped(v.type)||k.type||''; o.minutes=Math.round(_lgFigure(v.minutes)||0); o.notes=_lgTyped(v.notes); o.data={};
+    o.type=_lgTyped(v.type)||k.type||''; o.minutes=parseInt(_lgFigure(v.minutes)||0, 10); o.notes=_lgTyped(v.notes); o.data={};
     getSportFields(o.type).forEach(function(f){
       var w=f && _lgTyped(v['f:'+f.id]); if(!w) return;
       n=_lgFigure(w); o.data[f.id]=f.type!=='number' ? w : n===n ? _spKeep(f.unit, n) : NaN;
@@ -25714,7 +25729,7 @@ function _lgDo(id, value){
   case 'discard': return on ? {run:function(){ _ktConfirm({title:'Discard workout?', body:'Your in-progress sets will be lost.', confirmLabel:'Discard workout', onConfirm:_runnerDraftGone}); }} : null;
   case 'start': return _lgBegin(value, on);
   case 'startnow': return hasCustomRoutine() && !_programmeStarted() && new Date().getDay() ? {run:startProgrammeNow} : null;
-  case 'coach.hide': return coachCard && !coachCardDismissed ? {run:dismissCoachCard} : null;
+  case 'coach.hide': return hasCustomRoutine() && _coachNote(getTodayActivity(), true).card ? {run:dismissCoachCard} : null;   // the note _lgCoach shows, the page's own of a day that is done too
   case 'health.connect': return isNativeIOS() && !_setGet('kt_hk_last_sync') ? {run:importFromHealth} : null;
   case 'intake': return !hasCustomRoutine() && getApiKey() && !intakeMode ? {run:function(){ _photoAsked++; switchTab('coach',{intent:'intake'}); startRoutineIntake(); _tapRest(); }} : null;   // its questions take minutes: not waited for
   }
@@ -25725,8 +25740,15 @@ function _lgDo(id, value){
     var week=_lgWeek(); x=week.find(function(d){ return d.iso===m[1]; });
     return x && _lgMoves(x, week, !!_lgUnder()).some(function(d){ return d.iso===value; }) ? {run:function(){ _lgSwap(x, value); }} : null;
   }
-  if((m=/^delete:weight:(.+)$/.exec(id))){ x=getBodyWeights().findIndex(function(e){ return e && String(e.id)===m[1]; }); return x<0 ? null : {run:function(){ deleteBodyWeight(x); }}; }
-  if((m=/^delete:measure:(\d{1,6}):(\d{4}-\d\d-\d\d)$/.exec(id))){ x=+m[1]; var e=getMeasurements()[x]; return e && _prgDay(e)===m[2] ? {run:function(){ deleteMeasurement(x); }} : null; }
+  // The entry is looked for again when its work comes: what another press of the same task did has moved the list by then.
+  if((m=/^delete:weight:(.+)$/.exec(id))){
+    x=function(){ return getBodyWeights().findIndex(function(e){ return e && String(e.id)===m[1]; }); };
+    return x()<0 ? null : {run:function(){ var i=x(); if(i>=0) deleteBodyWeight(i); }};
+  }
+  if((m=/^delete:measure:(\d{1,6}):(\d{4}-\d\d-\d\d)$/.exec(id))){
+    var e=getMeasurements()[+m[1]], is=e && _prgDay(e)===m[2] ? JSON.stringify(e) : '';   // it has no id: the one that reads the same, at its place first
+    return !is ? null : {run:function(){ var l=getMeasurements(), i=JSON.stringify(l[+m[1]])===is ? +m[1] : l.findIndex(function(q){ return JSON.stringify(q)===is; }); if(i>=0) deleteMeasurement(i); }};
+  }
   return _prgDo(id, value);   // the pages it shares with Progress
 }
 function _lgBegin(slot, on){
@@ -25735,7 +25757,11 @@ function _lgBegin(slot, on){
   if(!on && getSessions().some(function(s){ return s.date===todayISO() && s.type===slot; })) return null;   // on the log already
   // today's own over another workout under way asks as any other does: startTodaySession would open that other one
   var own=act.type==='lift' && act.dayName===slot && !(on && (runnerSession.type||runnerSession.dayName)!==slot);
-  return !own && !_todayLiftExercises(slot).length ? null : {run:function(){ if(own) startTodaySession(); else openDeckRunner(slot); _tapRest(); }};
+  return !own && !_todayLiftExercises(slot).length ? null : {run:function(){
+    var a=getTodayActivity();   // read again: midnight may lie between the answer and the work
+    if(own && a.type==='lift' && a.dayName===slot) startTodaySession(); else if(_todayLiftExercises(slot).length) openDeckRunner(slot);
+    _tapRest();
+  }};
 }
 // The same press a second time while its first is still under the finger: with the first one's work done it would carry
 // the next lift along, swap the day back or delete the entry that moved up.
@@ -25781,8 +25807,9 @@ function _lgSwap(d, to){
   swapWeekPlanDays(currentWeek, dow(d.iso), dow(to)); now=keys.map(_setGet); if(now[0]===was[0]) return;   // no room: lsSet has said so
   _lgTo('workout', {day:to});
   showUndoToast((d.act.type==='run' ? 'The run' : _lgName(d.act))+' moved to '+_lgDow(to), function(){
-    if(_setGet(keys[0])!==now[0]) return;   // changed since
+    if(_setGet(keys[0])!==now[0]){ showToast('Your programme has changed since. The day stays where it is.', 'err'); return; }
     keys.forEach(function(k, i){ if(_setGet(k)===now[i]) _lsPut(k, was[i]); });
+    _lgTo('workout', {day:d.iso});   // back to the day it came from: the one it went to is empty again
     invalidateCoachCard(); render();
   });
   invalidateCoachCard(); render();
@@ -25824,7 +25851,8 @@ function _lgSaved(S, rec, was, now){
     gone=true; if(_setGet('kt_milestones')===after) _lsPut('kt_milestones', miles);
     invalidateCoachCard(); render();
   });
-  checkMilestones({still:function(){ return !gone; }});
+  _lsHush=true;   // no room for the milestone alone: the log is in, and its toast keeps its Undo
+  try{ checkMilestones({still:function(){ return !gone; }}); }finally{ _lsHush=false; }
   after=_setGet('kt_milestones'); render();
 }
 // The Coach's reading of an activity described in words: {fields} for those it found and the form can hold. Nothing is
