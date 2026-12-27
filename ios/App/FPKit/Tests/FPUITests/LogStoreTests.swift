@@ -224,14 +224,14 @@ final class LogStoreTests: XCTestCase {
         s.apply(try routed(["place": "run", "path": [], "n": 3], rev: 5))
         XCTAssertEqual(ats.suffix(2), ["run", "run"])
         // without a place it opens its pages where the glass stands
-        s.apply(try routed(["path": ["thisweek"], "n": 9], rev: 5))
+        s.apply(try routed(["path": ["thisweek"], "n": 4], rev: 6))
         XCTAssertEqual([glass(s)] + s.path, ["run/run", "thisweek"])
         s.stackIs([])
         // a place without a day is today's page of it, also when it was left on another; a day that is gone too
-        s.apply(try routed(["place": "workout", "path": [], "n": 4], rev: 6))
+        s.apply(try routed(["place": "workout", "path": [], "n": 5], rev: 7))
         XCTAssertEqual(glass(s), "workout/2026-12-21")
         s.head(.day("2026-12-23"))
-        s.apply(try routed(["place": "workout", "day": "2026-11-02", "path": [], "n": 5], rev: 7))
+        s.apply(try routed(["place": "workout", "day": "2026-11-02", "path": [], "n": 6], rev: 8))
         XCTAssertEqual(glass(s), "workout/2026-12-21")
     }
 
