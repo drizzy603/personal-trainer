@@ -127,14 +127,15 @@ final class LogModelTests: XCTestCase {
                                    "places[5]: pages[0] no id", "places[5]: no pages", "places[10]: more than 6 places"])
     }
 
-    /// The strip comes as a list or in `days`; a day without its page would turn to nothing.
+    /// The strip comes as a list or in `days`; a day without its page would turn to nothing, and a day that comes twice
+    /// is drawn once.
     func testTheStrip() throws {
-        let days: JSONValue = [["id": "a", "dow": "Mon", "num": "21", "word": "Push", "rest": false], ["id": "z", "dow": "Tue"], ["dow": "Wed"]]
+        let days: JSONValue = [["id": "a", "dow": "Mon", "num": "21", "word": "Push", "rest": false], ["id": "z", "dow": "Tue"], ["dow": "Wed"], ["id": "a", "dow": "Thu", "word": "Twin"]]
         for strip in [days, ["days": days]] as [JSONValue] {
             let m = try one([], place: ["strip": strip])
             XCTAssertEqual(m.places[0].strip?.map(\.id), ["a"])
             XCTAssertEqual(m.places[0].strip?[0].spoken, "Mon 21 Push")
-            XCTAssertEqual(m.skipped, ["places[0]: strip[1] no page", "places[0]: strip[2] no id"])
+            XCTAssertEqual(m.skipped, ["places[0]: strip[1] no page", "places[0]: strip[2] no id", "places[0]: strip[3] a day twice"])
         }
         XCTAssertNil(try one([], place: ["strip": []]).places[0].strip)
         XCTAssertNil(try one([], place: ["strip": nil]).places[0].strip)
