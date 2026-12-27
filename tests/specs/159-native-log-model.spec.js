@@ -2,7 +2,8 @@
 // 159: native Log, what it says (build 67): the page's half of the screen, as 142 is for Progress.
 // - _lgModel(rev) in the states of tests/lib/log-states.js: its places, the week's strip and every page with its blocks,
 //   typed out here by hand from the plan and the logs of each state and never reckoned with the page's own helpers.
-// - What its taps do: each form saved beside the web's own way, its refusals, its check and the Coach's filling in.
+// - What its taps do, beside the web's own way: each form saved, each act, each screen opened, each picture, with what is
+//   refused, their Undos, a finger that taps twice, and a hundred random runs of them.
 const { boot, assert, run } = require('../lib/harness');
 const { states } = require('../lib/log-states');
 const { at } = require('../lib/progress-states');
@@ -842,7 +843,7 @@ ACTS.forEach(([name, id, value, web, said, keys, more]) => serial('a tap, beside
   let theirs;
   const look = (page) => page.evaluate(async (a) => {
     const was = window.__was = __stored(), n = __fpShell.of('toast').length, at = __fpShell.calls.length;
-    if (a.web != null) (0, eval)('(() => {' + a.web + '})')(); else window.__ans = await FPScreens.call('log.act', { id: a.id, value: a.value });
+    if (a.web != null) (0, eval)('(() => {' + a.web + '})')(); else { const press = async () => { const r = await FPScreens.call('log.act', { id: a.id, value: a.value }); return r.ok ? 'ok' : r.error; }; window.__ans = [await press()]; await new Promise((r) => setTimeout(r, 60)); window.__ans.push(await press()); }   // a finger that taps twice
     await new Promise((r) => setTimeout(r, a.wait || 120)); if (runnerOpen) await new Promise((r) => setTimeout(r, 900));   // its draft is written .8 s after
     const now = __stored(), o = { keys: {}, stands: __stands(), asked: __asked(), ans: window.__ans, sent: __fpShell.calls.slice(at).filter((c) => c[0] === 'model' && c[1].screen === 'log').filter((c, i, all) => i === all.length - 1 || !/"busy":true/.test(c[1].json)).length };   // the day's note is written anew after some, and is busy until then, as on the web
     Object.keys(Object.assign({}, was, now)).forEach((k) => { if (was[k] !== now[k]) o.keys[k] = now[k] === undefined ? null : now[k]; });
@@ -857,7 +858,7 @@ ACTS.forEach(([name, id, value, web, said, keys, more]) => serial('a tap, beside
   await native(name, async (app, page) => {
     await drop(page); await page.evaluate(async (all) => { render(); await __wait(60); if (all) await __ask('read', { what: 'page', key: 'notices' }); }, /^notice/.test(id)); await freeze(page); page.__web = null;
     const mine = await look(page);
-    assert(mine.ans.ok === true, 'answers ' + J(mine.ans));
+    assert(mine.ans[0] === 'ok' && (mine.ans[1] === (/^(goal|week)/.test(id) ? 'ok' : 'busy') || /^(stale|off)$/.test(mine.ans[1])), 'answers ' + J(mine.ans));   // what is stored so already is ok and nothing
     assert(J(mine.keys) === J(theirs.keys), 'stores ' + J(mine.keys).slice(0, 700) + '\n  not ' + J(theirs.keys).slice(0, 700));
     if (keys) assert(J(Object.keys(mine.keys)) === J(keys), 'changes ' + J(Object.keys(mine.keys)));
     assert(J(mine.stands) === J(theirs.stands), 'then ' + J(mine.stands) + '\n  not ' + J(theirs.stands));
@@ -1063,4 +1064,86 @@ serial('a picture from the Log: a month\u2019s, a workout\u2019s, the week\u2019
     const r = await page.evaluate(async () => { _drawWeekCard = () => { throw new Error('no canvas'); }; const n = __said().length; await __ask('share', { what: 'week', key: '2026-11-30' }); await __wait(200); return [__said().slice(n), JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).picture.state]; });
     assert(J(r) === J([['Could not make the picture (err)'], 'failed']), 'not drawn: ' + J(r));
   }, opts);
+});
+serial('two quick taps, one thing: the second lies still on whatever the first one brought under the finger, and is a tap again once that has stood', async () => {
+  // [state, what is pressed, a button of what comes up, that it has been pressed]
+  const FROM = [
+    ['monday', ['act', { id: 'start', value: 'Push' }], '#sessionOverviewOverlay .btn-full', () => runnerOpen],
+    ['under-way', ['act', { id: 'resume' }], '#runner-root .kt-r-mini-btn', () => __over().length > 0],
+    ['friday', ['open', { id: 'programme' }], '#prog-modal button', () => !document.getElementById('prog-modal')],
+    ['friday', ['open', { id: 'routines' }], '#routinesOverlay [aria-label="Close"]', () => !document.getElementById('routinesOverlay')],
+    ['odd', ['open', { id: 'build:Arms' }], '#buildDayOverlay [aria-label="Close"]', () => !document.getElementById('buildDayOverlay')],
+    ['none', ['open', { id: 'starter' }], '#starterOverlay button', () => !document.getElementById('starterOverlay') || !document.contains(window.__e)],
+    ['none', ['open', { id: 'how' }], '#wf-view button', () => document.getElementById('wf-view').style.display === 'none'],
+    ['friday', ['open', { id: 'schedule' }], '#screen .settings-row[onclick]', () => __over().length > 0 || currentTab !== 'settings', { kt_native_settings_off: '1' }],
+    ['none-key', ['act', { id: 'intake' }], '#screen .coach-chat-stick button', () => __over().length > 0 || !intakeMode, { kt_native_off: '1' }],
+    ['round-last', ['act', { id: 'notice:lastweek.first' }], '#nextRoundOverlay [aria-label="Close"]', () => !document.getElementById('nextRoundOverlay')],
+  ];
+  for (const [name, what, sel, done, seed] of FROM) await native(name, async (app, page) => {
+    await page.evaluate(async (w) => { await __ask(...w); await __wait(30); }, what);
+    const at = await page.evaluate((sel) => { const e = window.__e = [...document.querySelectorAll(sel)].filter((b) => b.getBoundingClientRect().height > 0 && getComputedStyle(b).visibility !== 'hidden')[0]; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), p = [r.left + r.width / 2, r.top + r.height / 2]; return p; }, sel);
+    assert(at, name + ' ' + J(what) + ' brings no ' + sel); await page.touchscreen.tap(...at); await page.waitForTimeout(40);
+    assert(!(await page.evaluate(done)), name + ' ' + J(what) + ': the second tap pressed ' + sel);
+    await page.waitForTimeout(500); const again = await page.evaluate(() => { __e.scrollIntoView({ block: 'nearest' }); const r = __e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await page.touchscreen.tap(...again); await page.waitForTimeout(400);
+    assert(await page.evaluate(done), name + ' ' + J(what) + ': a later tap does not press ' + sel + ' ' + J(await page.evaluate((p) => { const e = document.elementFromPoint(...p); return [p, e && e.outerHTML.slice(0, 200), __over(), _tapWas && _tapWas.till - performance.now()]; }, again)));
+  }, { seed, init: QUIET_API + OVER, page: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
+});
+
+// ── A hundred random runs ── forms saved, taps and Undos on made-up logs, the native Log beside the web's own ways: after
+// every step the same bytes are stored. FP159_RUNS=<n> asks for more.
+const WALK = async (a) => {
+  const stored = () => { const o = __stored(); if (o.kt_prs) o.kt_prs = J(Object.entries(JSON.parse(o.kt_prs)).sort()); return o; }, J = JSON.stringify;   // the records' cache is worked out anew, in the order of the logs
+  let x = a.seed; const rnd = (n) => (x = (x * 48271) % 2147483647) % n, pick = (l) => l[rnd(l.length)], wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = [], N = a.native;
+  const ask = async (name, q) => { let r = await FPScreens.call('log.' + name, q); if (r.error === 'busy') { await wait(400); r = await FPScreens.call('log.' + name, q); } await wait(25); return r.ok ? 'ok' : r.error; }, act = (id, value) => ask('act', { id, value });
+  const put = (id, v) => { const e = document.getElementById(id); e.value = v; if (e.value !== v) throw new Error(id + ' does not take ' + v); }, press = (t) => { const b = [...document.querySelectorAll('#screen button')].filter((e) => e.textContent.trim().startsWith(t)); if (!b.length) throw new Error('no ' + t); b[0].click(); };
+  const back = () => { const d = rnd(40); return d ? addDays(todayISO(), -d) : ''; }, num = (lo, hi) => String(lo + rnd((hi - lo) * 2) / 2), files = (key, fields, web) => (N ? ask('save', { key, fields, nonce: 'r' + out.length }) : web());
+  const KIND = { run: [getRuns, deleteRun, moveRun], session: [getSessions, deleteSession, moveSession], sport: [getSportLogs, deleteSportLog, moveSport] };
+  const steps = {
+    run: () => { const f = { km: num(2, 8), time: (20 + rnd(35)) + ':30', type: pick(['easy', 'long', 'tempo']), feel: rnd(2) ? '3' : '' }, d = back(), note = rnd(2) ? 'Wind.' : ''; if (d) f.date = d; if (note) f.notes = note;
+      return files('run', f, () => { switchLogSub('run'); openRunLog(); put('kt-rlog-dist', f.km); put('kt-rlog-time', f.time); if (d) put('kt-rlog-date', d); if (note) put('kt-rlog-note', note); runLogPendingType = f.type; runLogDraft.feel = f.feel ? 3 : 0; press('Save run'); }); },
+    weight: () => { const f = { weight: num(170, 190) }, d = back(); if (d) f.date = d; return files('weight', f, () => { switchLogSub('body'); put('bwVal', f.weight); if (d) put('bwDate', d); press('Log'); }); },
+    measures: () => { const f = { waist: num(30, 36), chest: rnd(2) ? num(38, 42) : '' }, d = back(); if (d) f.date = d; return files('measures', f, () => { switchLogSub('body'); put('msWaist', f.waist); if (f.chest) put('msChest', f.chest); if (d) put('msDate', d); press('Save Measurements'); }); },
+    activity: () => { const type = pick(['Yoga', 'Cycling', 'Other', 'Tennis']), f = { type, minutes: String(10 + rnd(80)) }, d = back(); if (d) f.date = d; return files('activity', f, () => { if (getLogTabs().some((t) => (t.id || t) === type)) { switchLogSub(type); put('spDuration', f.minutes); if (d) put('spDate', d); press('Log '); return; } switchLogSub('sport'); pickSport(type); sportLogDraft.duration = f.minutes; sportLogDraft.date = d; press('Save ' + type); }); },
+    dropWeight: () => { const n = rnd(getBodyWeights().length || 1), e = getBodyWeights()[n]; return !e ? 'none' : N ? act('delete:weight:' + e.id) : deleteBodyWeight(n); },
+    dropMeasure: () => { const n = rnd(getMeasurements().length || 1), e = getMeasurements()[n]; return !e ? 'none' : N ? act('delete:measure:' + n + ':' + e.date) : deleteMeasurement(n); },
+    drop: () => { const k = pick(Object.keys(KIND)), l = KIND[k][0](), e = l[rnd(l.length || 1)]; return !e ? 'none' : N ? act('delete:' + k + ':' + e.id + ':' + e.date) : (KIND[k][1](e.id), render()); },
+    move: () => { const k = pick(Object.keys(KIND)), l = KIND[k][0](), e = l[rnd(l.length || 1)], d = addDays(todayISO(), -rnd(30)); return !e || e.date === d ? 'none' : N ? act('move:' + k + ':' + e.id + ':' + e.date, d) : (KIND[k][2](e.id, d, e.date), render()); },
+    // a day of the week that may move, to one that may take it: which they are is asked of the native Log's own page (spec 159's tables hold it)
+    day: () => { const w = _lgWeek(), all = [].concat(...w.map((d) => _lgMoves(d, w, false).map((t) => [d.iso, t.iso]))); if (!all.length) return 'none'; const m = pick(all), at = (iso) => w.findIndex((d) => d.iso === iso);
+      return N ? act('move:' + m[0], m[1]) : (openSwapModal(at(m[0])), document.querySelectorAll('#swap-modal .ex-modal-sheet>button')[at(m[1])].click()); },
+    skip: () => { const m = _missedThisWeek(); return !m ? 'none' : N ? act('skip:' + m.date + ':' + m.type) : skipMissed(m.date, m.type); },
+    week: () => { const n = 1 + rnd(12); return n === currentWeek ? 'none' : N ? act('week', String(n)) : adjustWeek(n - currentWeek); },
+    bench: () => { const n = 200 + 5 * rnd(20); return N ? act('goal.bench', String(n)) : (setBenchGoal(wStore(n)), render()); },
+    pace: () => { const t = '5:' + (10 + rnd(49)); return N ? act('goal.pace', t) : (setRunGoalTyped(t), render()); },
+    weightGoal: () => { const n = 165 + rnd(20); return N ? act('goal.weight', String(n)) : (setBWGoal(wStore(n)), render()); },
+  };
+  checkMilestones = () => {};   // a milestone waits on the native Log until the Undo has gone, and then takes its place
+  // the web's Undos are of many kinds or none: here the bytes from before the step, where nothing has been written since
+  let last = null, undone = 0; const FREE = /^(bench|pace|weightGoal)$/, names = Object.keys(steps).concat('run', 'weight', 'activity', 'undo', 'undo', 'undo', 'undo');
+  const undo = async () => {
+    if (!last) return 'none'; const l = last; last = null; undone++;
+    if (N) { const t = __fpShell.of('toast').pop(); if (!t.undo) return 'no Undo in ' + t.text; const r = await FPScreens.call('toast.undo', { id: t.undo }); await wait(25); return r.ok ? 'ok' : r.error; }
+    const now = stored(); l.keys.forEach((k) => { if (k !== 'kt_prs' && now[k] === l.now[k]) _lsPut(k, l.was[k] === undefined ? null : l.was[k]); }); recomputePRs(); currentWeek = JSON.parse(localStorage.getItem('kt_week')); render();
+  };
+  for (let run = 0; run < a.runs; run++) { last = null; for (let i = 0, n = 4 + rnd(5); i < n; i++) {
+    const name = pick(names), was = stored(), T = a.T + out.length * 60000; Date.now = () => T; let r;
+    try { r = name === 'undo' ? await undo() : await steps[name](); } catch (e) { r = 'threw ' + e.message; }
+    if (!N) { const b = document.querySelector('.kt-close-sheet'); if (b) r = 'asked ' + b.textContent; await wait(0); }
+    const now = stored(), keys = Object.keys(Object.assign({}, was, now)).filter((k) => was[k] !== now[k]);
+    if (name !== 'undo' && !FREE.test(name) && r !== 'none') last = { was, now, keys };
+    out.push([run, name, /^(ok|undefined)$/.test(String(r)) ? 'ok' : r, keys.map((k) => k + ' ' + now[k]).sort()]);
+  } }
+  return { out, undone, all: stored() };
+};
+serial('a hundred random runs of saves, taps and Undos: after every step the native Log has stored what the web\u2019s own ways store', async () => {
+  const runs = +process.env.FP159_RUNS || 100, STATE = ['friday', 'places', 'odd', 'streak'], n = {};
+  for (let i = 0; i < STATE.length; i++) {
+    const name = STATE[i], a = { seed: 1201 + 37 * i + (+process.env.FP159_SEED || 0), runs: Math.ceil(runs / STATE.length), T: Date.parse(STATES[name].now) + 5000 }, opts = { init: QUIET_API + WEB }; let web, mine;
+    await using(name, async (app, page) => { web = await page.evaluate(`(${WALK})(${J(a)})`); }, opts);
+    await native(name, async (app, page) => { mine = await page.evaluate(`(${WALK})(${J(Object.assign({ native: true }, a))})`); }, opts);
+    for (let s = 0; s < web.out.length; s++) { const w = web.out[s], m = mine.out[s]; n[w[1]] = (n[w[1]] || 0) + (w[3].length ? 1 : 0);
+      if (J(w) !== J(m)) { const d = m[3].filter((k) => w[3].indexOf(k) < 0).concat(w[3].filter((k) => m[3].indexOf(k) < 0).map((k) => 'not ' + k)); throw new Error(name + ', seed ' + a.seed + ', step ' + s + ' of run ' + w[0] + ' after ' + web.out.slice(Math.max(0, s - 4), s).map((y) => y[1]).join(', ') + ': ' + J([m[1], m[2], w[1], w[2]]) + '\n  ' + d.map((k) => k.slice(0, 700)).join('\n  ')); } }
+    assert(J(web.all) === J(mine.all) && web.undone > 5, name + ': at the end ' + Object.keys(web.all).filter((k) => web.all[k] !== mine.all[k]));
+  }
+  if (process.env.FP159_RUNS) console.log(J(n)); assert(Object.values(n).filter((k) => k > 1).length >= 12, 'every kind of step has written something: ' + J(n));
 });

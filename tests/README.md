@@ -332,6 +332,9 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   under their figures and what each refuses) against a table typed out by hand. `lib/log-parity.js` reads each figure from
   the native model, the web's Log, Progress and what the widget is told, and what may differ is on its list.
   `golden/dump-log.js` writes the page-built files of `Fixtures/log` (`--check` as `dump-settings.js`'s).
+  What its taps do stands beside the web's own way: each form, act, screen and picture on two copies of one log, pressed
+  twice each, with their Undos; and a hundred random runs of them (`FP159_RUNS=<n> FP159_SEED=<n>` for others; a failure
+  names its state, its seed and the steps before).
   `FP159_ONLY=<regex>` runs some cases and then always exits 1.
 - **Spec 143**, the bridge of build 66's native Progress, as 138 is for Settings: the declaration beside Settings', each
   way the one goes while the other stays, a reload and a silent hello under it, the stand-in in `#screen`, the see-through

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261226-64"/>
+<meta name="build" content="20261226-65"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -25647,7 +25647,7 @@ function _lgDo(id, value){
   case 'startnow': return hasCustomRoutine() && !_programmeStarted() && new Date().getDay() ? {run:startProgrammeNow} : null;
   case 'coach.hide': return coachCard && !coachCardDismissed ? {run:dismissCoachCard} : null;
   case 'health.connect': return isNativeIOS() && !_setGet('kt_hk_last_sync') ? {run:importFromHealth} : null;
-  case 'intake': return !hasCustomRoutine() && getApiKey() && !intakeMode ? {run:function(){ _photoAsked++; switchTab('coach',{intent:'intake'}); startRoutineIntake(); }} : null;   // its questions take minutes: not waited for
+  case 'intake': return !hasCustomRoutine() && getApiKey() && !intakeMode ? {run:function(){ _photoAsked++; switchTab('coach',{intent:'intake'}); startRoutineIntake(); _tapRest(); }} : null;   // its questions take minutes: not waited for
   }
   if((m=/^notice:([a-z]+)\.(first|quiet)$/.exec(id))) return _lgAnswer(m[1], m[2]==='first' ? 0 : 1);
   if((m=/^skip:(\d{4}-\d\d-\d\d):(.+)$/.exec(id))){ x=_missedThisWeek(); return x && x.date===m[1] && x.type===m[2] ? {run:function(){ _lgSkip(x); }} : null; }
