@@ -190,6 +190,8 @@ struct LogFigureField: UIViewRepresentable {
 struct LogWordsField: UIViewRepresentable {
     let text: String
     let label: String
+    /// What is drawn in its place while it is empty, said then as a figure's is.
+    var hint = ""
     let look: LogFieldLook
     /// The line's height.
     let line: CGFloat
@@ -228,6 +230,7 @@ struct LogWordsField: UIViewRepresentable {
         let edge = max(0, (max(44, line * 2) - look.font.lineHeight) / 2)
         if v.textContainerInset.top != edge { v.textContainerInset = UIEdgeInsets(top: edge, left: 0, bottom: edge, right: 0) }
         v.accessibilityLabel = label
+        v.accessibilityValue = text.isEmpty ? hint : text
         if v.text != text { v.attributedText = NSAttributedString(string: text, attributes: look.attributes(look.ink)) }
         if text.isEmpty { v.typingAttributes = look.attributes(look.ink) }
         c.take(take, v)

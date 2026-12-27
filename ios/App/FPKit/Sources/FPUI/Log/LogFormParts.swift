@@ -49,6 +49,8 @@ struct LogFormFigures: View {
     let fields: [LogForm.Field]
     let words: (String) -> String
     let live: String?
+    /// The line's room is kept while it has no words: nothing moves when they come.
+    var room = false
     let keys: LogFormKeys
     @Environment(\.roomTheme) private var t
 
@@ -59,14 +61,21 @@ struct LogFormFigures: View {
                 figure(f)
             }
         }
-        if let live {
-            // the figure it comes to, and what that is beside the goal
-            let cut = live.firstIndex(of: ",") ?? live.endIndex
-            LogWords(parts: [.init(text: String(live[..<cut]), ink: .text, weight: 680), .init(text: String(live[cut...]), ink: .lite)], size: 17, line: 22, em: t.rowTracking)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(EdgeInsets(top: t.px(13), leading: t.px(16), bottom: t.px(15), trailing: t.px(16)))
-                .overlay(alignment: .top) { t.color(.border).frame(height: 0.6).allowsHitTesting(false) }
-                .accessibilityAddTraits(.updatesFrequently)
+        if live != nil || room {
+            Group {
+                if let live {
+                    // the figure it comes to, and what that is beside the goal
+                    let cut = live.firstIndex(of: ",") ?? live.endIndex
+                    LogWords(parts: [.init(text: String(live[..<cut]), ink: .text, weight: 680), .init(text: String(live[cut...]), ink: .lite)], size: 17, line: 22, em: t.rowTracking)
+                        .accessibilityAddTraits(.updatesFrequently)
+                } else {
+                    Color.clear.frame(height: 0).accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: t.px(22), alignment: .leading)
+            .padding(EdgeInsets(top: t.px(13), leading: t.px(16), bottom: t.px(15), trailing: t.px(16)))
+            // the line's rule comes with its words: kept room alone is no row
+            .overlay(alignment: .top) { if live != nil { t.color(.border).frame(height: 0.6).allowsHitTesting(false) } }
         }
     }
 
@@ -85,7 +94,7 @@ struct LogFormFigures: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
         .onTapGesture { keys.ask(f.id) }
-        .modifier(LogFormRing(on: keys.editing == f.id, top: 24, bottom: live == nil ? 24 : 14))
+        .modifier(LogFormRing(on: keys.editing == f.id, top: 24, bottom: live == nil && !room ? 24 : 14))
     }
 
     static func look(_ f: LogForm.Field) -> (typing: LogFigureField.Typing, hint: String, note: String?) {
@@ -182,6 +191,8 @@ struct LogFormStepper: View {
     }
 
     private func go(_ way: Int, _ step: Double, _ least: Double, _ most: Double) {
+        // nothing to step from: the least there is would be nobody's figure
+        guard LogTyping.number(text) != nil else { return keys.ask(field.id) }
         keys.type(LogTyping.stepped(text, by: way, step: step, least: least, most: most), field.id)
     }
 
@@ -528,7 +539,7 @@ struct LogFormWords: View {
                     .settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).fixedSize(horizontal: false, vertical: true).padding(.vertical, max(22, t.px(22)) / 2)
                     .foregroundStyle(t.color(.muted)).accessibilityHidden(true).allowsHitTesting(false)
             }
-            LogWordsField(text: text, label: label, look: LogFieldLook(t, t.uiFont(.body, 17, 400), kern: t.tracking(em: t.rowTracking, of: 17), align: align, line: t.px(22)), line: t.px(22), take: keys.take(id), capitals: capitals,
+            LogWordsField(text: text, label: label, hint: hint, look: LogFieldLook(t, t.uiFont(.body, 17, 400), kern: t.tracking(em: t.rowTracking, of: 17), align: align, line: t.px(22)), line: t.px(22), take: keys.take(id), capitals: capitals,
                           began: { keys.began(id) }, typed: { keys.type($0, id) }, ended: { keys.ended(id) })
         }
     }

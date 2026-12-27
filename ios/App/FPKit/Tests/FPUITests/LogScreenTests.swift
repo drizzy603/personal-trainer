@@ -222,6 +222,24 @@ final class LogScreenTests: XCTestCase {
         }
     }
 
+    /// The room a longer title of another day keeps lies over the title: the date's line stands on the places on every day.
+    func testTheHeadStandsOnThePlaces() throws {
+        for (name, width, size) in [("before", 402, .large), ("friday", 320, .xxLarge)] as [(String, CGFloat, DynamicTypeSize)] {
+            let m = try LogViewTests.real(name), r = rig(m, size: size, width), place = m.places[0]
+            var gaps: [CGFloat] = []
+            for key in [place.first] + place.pages.map(\.key).filter({ $0 != place.first }) {
+                if key != place.first { r.stage.kept.turn(key, in: m); r.settle(5) }
+                let line = try XCTUnwrap(place.page(key)?.line), date = try XCTUnwrap(r.element(line.text), "\(name) \(key): \(r.labels.prefix(4))").frame
+                // the week's button is pressed 44 high, half of it over and under its line
+                let week = line.more.flatMap { r.element($0.text)?.frame }
+                let places = try XCTUnwrap(r.element(place.spoken), "\(name): \(r.labels.prefix(6))").frame
+                gaps.append(places.minY - max(date.maxY, week.map { $0.midY + date.height / 2 } ?? 0))
+            }
+            XCTAssertEqual(gaps.count, place.pages.count)
+            XCTAssertLessThanOrEqual((gaps.max() ?? 0) - (gaps.min() ?? 0), 1.5, "\(name) \(width): \(gaps)")
+        }
+    }
+
     /// The way back to today stands beside a short title at every size: no day keeps a line free for another one's.
     func testTheWayBackTakesNoLine() throws {
         for lime in [false, true] {
@@ -272,6 +290,28 @@ final class LogScreenTests: XCTestCase {
         r.settle()
         XCTAssertGreaterThan(r.offset, 40, "a block asked for")
         does({ r.stage.spot = LogSpot(at: nil, n: 2) }, 0, "the top asked for")
+    }
+
+    /// A new model that brings another day under a glass that was scrolled: that day stands at its top.
+    func testAnotherDayByANewModel() throws {
+        let g = glass(try LogViewTests.real("round-over"))
+        g.scroll(to: 300)
+        XCTAssertEqual(g.offset, 300, accuracy: 1)
+        g.stage.model = try LogViewTests.real("friday")
+        g.settle()
+        // the way up takes its time on a busy machine
+        for _ in 0..<20 where g.offset > 1 { g.settle(5) }
+        XCTAssertEqual(g.stage.kept.page(in: g.stage.model).key, "2026-12-18", "today's page")
+        XCTAssertEqual(g.offset, 0, accuracy: 1)
+        // and a place left further down is found again there
+        g.scroll(to: 200)
+        g.stage.kept.scroll[g.stage.kept.name(in: g.stage.model)] = 200
+        g.stage.kept.go("run", in: g.stage.model)
+        g.settle()
+        g.stage.kept.go("workout", in: g.stage.model)
+        g.settle()
+        for _ in 0..<20 where abs(g.offset - 200) > 1 { g.settle(5) }
+        XCTAssertEqual(g.offset, 200, accuracy: 1)
     }
 
     /// Each place comes to rest under a bar the safe area names: a page that is laid out without end never gets here.
@@ -379,6 +419,59 @@ final class LogScreenTests: XCTestCase {
         }
     }
 
+    // MARK: The week
+
+    /// Seven days stand beside each other, each a finger wide, on the narrowest phone too.
+    func testADayIsAFingerWide() throws {
+        for size in [DynamicTypeSize.large, .xxLarge] {
+            let m = try LogViewTests.real("friday"), r = rig(m, size: size, 320)
+            let days = try XCTUnwrap(m.places[0].strip).map { try XCTUnwrap(r.element($0.spoken), $0.spoken).frame }
+            for f in days { XCTAssertGreaterThanOrEqual(f.width, 43.9, "\(size): \(days)") }
+            XCTAssertGreaterThanOrEqual(days[0].minX, 0)
+            XCTAssertLessThanOrEqual(days[6].maxX, 320)
+        }
+    }
+
+    /// A day's tick lies on nothing of the next day's number: in the largest text on the narrowest phone the numbers
+    /// grow no further than their columns hold.
+    func testATickLeavesTheNextNumberAlone() throws {
+        // every second day ticked, and the numbers of the days after them taken away to find their pixels
+        func strip(ticked: Int?, blank: Int?) throws -> [LogModel.Day] {
+            try XCTUnwrap(changed("friday", typed: false) { o in
+                guard var places = o["places"] as? [[String: Any]], var days = places[0]["strip"] as? [[String: Any]] else { return }
+                for i in days.indices {
+                    days[i]["done"] = i % 2 == ticked
+                    if i % 2 == blank { days[i]["num"] = "" }
+                }
+                places[0]["strip"] = days
+                o["places"] = places
+            }.places[0].strip)
+        }
+        for lime in [false, true] {
+            for (width, size) in [(402, TextSize.large), (402, .xxLarge), (375, .xxLarge), (320, .large), (320, .xxLarge)] as [(CGFloat, TextSize)] {
+                let t = try ProgressViewTests.theme(lime, size)
+                func picture(ticked: Int? = nil, blank: Int? = nil) throws -> [UInt8] {
+                    let view = LogStrip(days: try strip(ticked: ticked, blank: blank), shown: "2026-12-16") { _ in }.environment(\.roomTheme, t).background(t.color(.bg))
+                    return CoachRenderTests.bytes(try XCTUnwrap(CoachRenderTests.render(view, size: nil, phone: lime ? .dark : .light, width: width, passes: 4).cgImage))
+                }
+                func differ(_ a: [UInt8], _ b: [UInt8], _ i: Int) -> Bool { (0..<3).contains { abs(Int(a[i + $0]) - Int(b[i + $0])) > 24 } }
+                let plain = try picture()
+                for ticked in [0, 1] {
+                    let numbers = try picture(blank: 1 - ticked), ticks = try picture(ticked: ticked)
+                    XCTAssertEqual(numbers.count, plain.count)
+                    XCTAssertEqual(ticks.count, plain.count)
+                    var digits = 0, covered = 0
+                    for i in stride(from: 0, to: plain.count, by: 4) where differ(plain, numbers, i) {
+                        digits += 1
+                        if differ(plain, ticks, i) { covered += 1 }
+                    }
+                    XCTAssertGreaterThan(digits, 300, "the numbers were found")
+                    XCTAssertEqual(covered, 0, "\(lime ? "lime" : "heavyweight") \(width) \(size), the ticks of the \(ticked == 0 ? "even" : "odd") days: \(covered) of \(digits) pixels of the next numbers")
+                }
+            }
+        }
+    }
+
     // MARK: Room for a finger, and for the words
 
     func testEverythingFitsAndCanBePressed() throws {
@@ -456,6 +549,8 @@ final class LogScreenTests: XCTestCase {
             try shoot(work, "work-pull", day: "2026-12-23")
             for place in ["run", "body", "plus"] { try shoot(work, "work-\(place)", place: place) }
             try shoot(six(lime: lime), "six")
+            // a day whose title is a line shorter than today's stands on the places
+            try shoot(changed("before", lime: lime, typed: false), "real-before-push", day: "2026-12-14")
             // the page's own, each place once
             for name in LogViewTests.models {
                 let m = try changed(name, lime: lime, typed: false)

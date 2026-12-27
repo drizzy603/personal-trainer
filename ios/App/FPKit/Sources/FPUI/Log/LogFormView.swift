@@ -61,6 +61,8 @@ struct LogFormView: View {
     /// Something came or went under the finger: its next touch presses nothing.
     @State private var resting = false
     @State private var high = High()
+    /// A line stood under the stepper: its room stays while it has no words.
+    @State private var lived = false
 
     private struct High: Equatable { var head: CGFloat = 0, body: CGFloat = 0, foot: CGFloat = 0 }
 
@@ -71,6 +73,8 @@ struct LogFormView: View {
         VStack(spacing: 0) {
             LogFormHead(title: form.title, save: editing != nil, saving: state.saving, cancel: actions.cancel) { actions.save() }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high.head = $0 }
+            // what was wrong at no field stands over the button: while the keys have its place, under the head
+            if editing != nil, let text = nowhere { LogFormFault(text: text, centred: true).padding(.top, t.px(-6)).padding(.bottom, t.px(10)) }
             ScrollViewReader { scroller in
                 Group {
                     let column = column(t).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high.body = $0 }
@@ -79,6 +83,7 @@ struct LogFormView: View {
                 .onChange(of: editing) { _, id in show(id, scroller) }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in show(editing, scroller) }
                 .onChange(of: state.fault, initial: true) { _, fault in wrong(fault, scroller) }
+                .onChange(of: state.live, initial: true) { _, line in if line != nil { lived = true } }
             }
             // while something is typed its place is the keys', and the head has the button
             if editing == nil {
@@ -167,14 +172,14 @@ struct LogFormView: View {
         switch part {
         case .figures(let fields):
             VStack(alignment: .leading, spacing: 0) {
-                ProgressCard { LogFormFigures(fields: fields, words: { draft[$0].text }, live: live ? state.live : nil, keys: keys) }
+                ProgressCard { LogFormFigures(fields: fields, words: { draft[$0].text }, live: live ? state.live : nil, room: live, keys: keys) }
                 faults(fields)
             }
             .logPlace(fields.first?.id ?? "")
         case .stepper(let f):
             VStack(spacing: 0) {
                 LogFormStepper(field: f, text: draft[f.id].text, keys: keys)
-                if live, let line = state.live { LogFormLive(text: line).padding(.top, theme.px(2)) }
+                if live, state.live != nil || lived { LogFormLive(text: state.live ?? " ").padding(.top, theme.px(2)).accessibilityHidden(state.live == nil) }
                 fault(f.id, centred: true)
             }
             .logPlace(f.id)
@@ -227,7 +232,9 @@ struct LogFormView: View {
         switch f.kind {
         case .choice(let options, let none, _): LogFormChoice(label: f.label, options: options, none: none, chosen: text) { type(.text($0), f.id) }
         case .date(let max, let words):
-            LogFormDate(field: f, text: text, max: Swift.max(max, model.today ?? max), words: words, today: model.today, open: days == f.id) {
+            // the page's word ("Today") was for the day the form was read on: a day chosen then is not today the morning
+            // after (one left alone is saved as today, and says so)
+            LogFormDate(field: f, text: text, max: Swift.max(max, model.today ?? max), words: draft.touched.contains(f.id) && model.today.map { $0 > max } == true ? nil : words, today: model.today, open: days == f.id) {
                 ask("")
                 withAnimation(.easeOut(duration: 0.2)) { days = days == f.id ? nil : f.id }
             } choose: { type(.text($0.iso), f.id) }
@@ -276,7 +283,11 @@ struct LogFormView: View {
     private func wrong(_ fault: LogFormState.Fault?, _ scroller: ScrollViewProxy) {
         guard let fault else { return }
         UIAccessibility.post(notification: .announcement, argument: fault.text)
-        guard let id = fault.field, let f = form.field(id) else { return }
+        guard let id = fault.field, let f = form.field(id) else {
+            // it comes in under the head: the field with the keys stays in sight
+            if let editing { DispatchQueue.main.async { show(editing, scroller) } }
+            return
+        }
         // a row behind "More" stands there from the next turn on
         DispatchQueue.main.async {
             show(id, scroller)
@@ -298,12 +309,17 @@ struct LogFormView: View {
 
     @ViewBuilder private func faults(_ fields: [LogForm.Field]) -> some View { ForEach(fields, id: \.id) { fault($0.id) } }
 
+    /// What was wrong at no field, or at one this build does not draw.
+    private var nowhere: String? {
+        guard let fault = state.fault, fault.field.flatMap(form.field) == nil else { return nil }
+        return fault.text
+    }
+
     // MARK: Its button
 
     private func foot(_ t: RoomTheme) -> some View {
         VStack(spacing: 0) {
-            // one at no field, or at one this build does not draw
-            if let fault = state.fault, fault.field.flatMap(form.field) == nil { LogFormFault(text: fault.text, centred: true).padding(.bottom, t.px(9)) }
+            if let text = nowhere { LogFormFault(text: text, centred: true).padding(.bottom, t.px(9)) }
             Button(action: actions.save) {
                 LogWords(parts: [.init(text: form.save, ink: .onAccent, weight: 700)], size: 20, line: 26, em: -0.02, centred: true)
                     .opacity(state.saving ? 0 : 1)

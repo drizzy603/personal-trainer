@@ -919,7 +919,7 @@ and the main screen round them are here. A view takes its block or its model, th
 | File | Holds |
 |---|---|
 | `Log/LogScreen.swift` | The main screen: the head, the places and the week over the page they choose, and the page's button over the bar. A press on a day or a place goes to its own closure, any other to `ProgressActions`; into `LogKept` it writes a fold, a chart's range and where a page came to rest |
-| `Log/LogHead.swift` | The title with its line, the places' control, the week. The title keeps the height of the highest page of its place, so a turned day moves nothing under it |
+| `Log/LogHead.swift` | The title with its line, the places' control, the week. The title keeps the height of the highest page of its place, so a turned day moves nothing under it; a shorter one stands on the places, its free room over it. A day's number, disc and tick grow no further than its column holds (`LogDayLook.fit`), and the week's side room is 4 on a phone of 345 points and under |
 | `Log/LogExercises.swift`, `LogBlocks.swift`, `LogRows.swift` | The blocks: on the ground where the environment says `logMain`, else on cards |
 | `Log/LogParts.swift` | What they share: the tick, the record's mark, the two buttons, words in several inks |
 
