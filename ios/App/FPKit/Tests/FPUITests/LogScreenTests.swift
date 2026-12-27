@@ -222,6 +222,20 @@ final class LogScreenTests: XCTestCase {
         }
     }
 
+    /// The way back to today stands beside a short title at every size: no day keeps a line free for another one's.
+    func testTheWayBackTakesNoLine() throws {
+        for lime in [false, true] {
+            let place = try changed("work", lime: lime).places[0]
+            func high(_ size: TextSize, _ width: CGFloat) throws -> CGFloat {
+                let t = try ProgressViewTests.theme(lime, size)
+                let host = UIHostingController(rootView: LogHead(place: place, page: place.pages[0], press: { _ in }, back: {}).environment(\.roomTheme, t))
+                host.safeAreaRegions = []
+                return host.sizeThatFits(in: CGSize(width: width, height: 2000)).height / t.px(1)
+            }
+            XCTAssertEqual(try high(.xxLarge, 320), try high(.large, 402), accuracy: 6, "\(lime)")
+        }
+    }
+
     func testThePlaces() throws {
         let r = try rig("work")
         r.press("Tuesday, December 22, Run")

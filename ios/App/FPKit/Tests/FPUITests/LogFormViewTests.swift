@@ -196,13 +196,13 @@ final class LogFormViewTests: XCTestCase {
     private func model(_ lime: Bool = false) throws -> LogModel { try LogScreenTests().changed("work", lime: lime) }
 
     /// The whole form, to read and to press.
-    private func rig(_ form: LogForm, size: DynamicTypeSize = .large, _ width: CGFloat = 402) throws -> Rig {
-        let r = Rig(Stage(try model(), form), size: size, CGSize(width: width, height: 2600), whole: true)
+    private func rig(_ form: LogForm, size: DynamicTypeSize = .large, _ width: CGFloat = 402, lime: Bool = false) throws -> Rig {
+        let r = Rig(Stage(try model(lime), form), size: size, CGSize(width: width, height: 2600), whole: true)
         rigs.append(r)
         return r
     }
 
-    private func rig(_ name: String, size: DynamicTypeSize = .large, _ width: CGFloat = 402) throws -> Rig { try rig(Self.form(name), size: size, width) }
+    private func rig(_ name: String, size: DynamicTypeSize = .large, _ width: CGFloat = 402, lime: Bool = false) throws -> Rig { try rig(Self.form(name), size: size, width, lime: lime) }
 
     /// The glass of a phone, to scroll.
     private func glass(_ name: String, _ size: CGSize = CGSize(width: 402, height: 874)) throws -> Rig {
@@ -323,9 +323,12 @@ final class LogFormViewTests: XCTestCase {
             }
             XCTAssertEqual(seen.count, 1, "\(width) \(size): \(seen)")
             // as large as its room allows: UIKit makes nothing smaller that fits
-            r.stage.model = try model(true)
-            r.settle()
-            XCTAssertEqual(r.field("Weight, lb")?.adjustsFontSizeToFitWidth, false, "\(width) \(size)")
+            let lime = try rig("typed/form-weight", size: size, width, lime: true)
+            lime.stage.kept.type(.text("688.8"), into: "weight", of: "weight")
+            lime.settle()
+            let f = try XCTUnwrap(lime.field("Weight, lb"))
+            XCTAssertEqual(f.text, "688.8")
+            XCTAssertGreaterThan(("688.8" as NSString).size(withAttributes: f.defaultTextAttributes).width, f.bounds.width - 7.5, "\(width) \(size)")
         }
     }
 
@@ -364,17 +367,27 @@ final class LogFormViewTests: XCTestCase {
 
     /// The form's name is in the middle, with Save beside it and without, and a unit ends where the other values do.
     func testWhereNameAndUnitStand() throws {
-        for (width, size) in [(402, DynamicTypeSize.large), (320, .xxLarge)] as [(CGFloat, DynamicTypeSize)] {
-            let r = try rig("typed/form-run", size: size, width)
+        for (width, size, lime) in [(402, .large, false), (320, .large, true), (320, .xxLarge, false)] as [(CGFloat, DynamicTypeSize, Bool)] {
+            let r = try rig("typed/form-run", size: size, width, lime: lime)
             func middle(_ what: String, line: UInt = #line) throws { XCTAssertEqual(try XCTUnwrap(r.element("Log a run")).frame.midX, width / 2, accuracy: 1, "\(width) \(what)", line: line) }
             try middle("nothing typed")
             r.press("More")
             r.type("152", into: "Heart rate, per minute")
             XCTAssertNotNil(r.element("Save"))
             try middle("with Save")
-            let f = try XCTUnwrap(r.field("Heart rate, per minute")), t = try ProgressViewTests.theme(false, size == .large ? .large : .xxLarge)
-            let unit = ProgressWords.width("per minute", t.uiFont(.body, 17, 400)) + t.px(6)
+            let f = try XCTUnwrap(r.field("Heart rate, per minute")), t = try ProgressViewTests.theme(lime, size == .large ? .large : .xxLarge)
+            let unit = ProgressWords.width("per minute", t.uiFont(.body, 17, 400), tracking: t.tracking(em: t.rowTracking, of: 17)) + t.px(6)
             XCTAssertEqual(f.convert(f.bounds, to: nil).maxX + unit, width - 2 * t.px(16), accuracy: 3)
+        }
+    }
+
+    /// A hint of two lines stands on the room its words would have.
+    func testAHintHasItsRoom() throws {
+        for (width, size) in [(402, DynamicTypeSize.large), (320, .xxLarge)] as [(CGFloat, DynamicTypeSize)] {
+            let r = try rig("form-run", size: size, width), empty = r.stage.tall
+            r.stage.kept.type(.text("Route, weather, how it went"), into: "notes", of: r.stage.form.key)
+            r.settle()
+            XCTAssertEqual(r.stage.tall, empty, accuracy: 1, "\(width)")
         }
     }
 
