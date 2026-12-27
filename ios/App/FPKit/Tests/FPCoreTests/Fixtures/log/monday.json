@@ -315,7 +315,10 @@
          "first": {
           "title": "Share",
           "tap": {
-           "act": "notice:weekwrap.first"
+           "share": {
+            "what": "week",
+            "key": "2026-12-07"
+           }
           }
          },
          "quiet": {

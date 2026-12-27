@@ -24,7 +24,10 @@
       "first": {
        "title": "Share",
        "tap": {
-        "act": "notice:weekwrap.first"
+        "share": {
+         "what": "week",
+         "key": "2026-11-30"
+        }
        }
       },
       "quiet": {
@@ -126,7 +129,10 @@
       "first": {
        "title": "Share it",
        "tap": {
-        "act": "notice:month.first"
+        "share": {
+         "what": "month",
+         "key": "2026-11"
+        }
        }
       },
       "quiet": {

@@ -48,7 +48,7 @@ const line = {
   note: (b) => [b.text],
   buttons: (b) => b.buttons.map(button),
   coach: (b) => [parts([b.text, b.busy && 'busy'])].concat(b.hide ? ['hide' + goes(b.hide)] : [], button(b.ask)),
-  notice: (b) => [].concat(...b.notices.map((n) => [parts([n.id, n.title, n.text]), n.facts && '  ' + n.facts.map((f) => f.join(' ')).join(' | '), '  ' + ['first', 'quiet'].filter((k) => n[k]).map((k) => { assert(goes(n[k].tap) === ' > act:notice:' + n.id + '.' + k, J(n)); return n[k].title; }).join(' / ')].filter(Boolean)), b.more ? [button(b.more)] : []),
+  notice: (b) => [].concat(...b.notices.map((n) => [parts([n.id, n.title, n.text]), n.facts && '  ' + n.facts.map((f) => f.join(' ')).join(' | '), '  ' + ['first', 'quiet'].filter((k) => n[k]).map((k) => { assert(k === 'first' && /^(weekwrap|month)$/.test(n.id) ? /^ > share:(week\/2026-1[12]-\d\d|month\/2026-11)$/.test(goes(n[k].tap)) : goes(n[k].tap) === ' > act:notice:' + n.id + '.' + k, J(n)); return n[k].title; }).join(' / ')].filter(Boolean)), b.more ? [button(b.more)] : []),
   curve: (b) => [parts([b.num, b.unit, b.words, b.goal && b.goal.text, b.least])].concat(b.pts.map((p) => parts([p[0], p[2], p[3]])), b.ranges.map((r) => parts([r.title, r.words])), ['shows ' + b.range]),
   tiles: (b) => [b.tiles.map((t) => t.big + ' ' + t.words + (t.note ? ' (' + t.note + ')' : '') + goes(t.tap)).join(' | ') + (b.bare ? '' : ' a card')],
 };
@@ -844,7 +844,7 @@ ACTS.forEach(([name, id, value, web, said, keys, more]) => serial('a tap, beside
     const was = window.__was = __stored(), n = __fpShell.of('toast').length, at = __fpShell.calls.length;
     if (a.web != null) (0, eval)('(() => {' + a.web + '})')(); else window.__ans = await FPScreens.call('log.act', { id: a.id, value: a.value });
     await new Promise((r) => setTimeout(r, a.wait || 120)); if (runnerOpen) await new Promise((r) => setTimeout(r, 900));   // its draft is written .8 s after
-    const now = __stored(), o = { keys: {}, stands: __stands(), asked: __asked(), ans: window.__ans, sent: __fpShell.calls.slice(at).filter((c) => c[0] === 'model' && c[1].screen === 'log' && !/"busy":true/.test(c[1].json)).length };   // the day's note is written anew after some, and is busy until then, as on the web
+    const now = __stored(), o = { keys: {}, stands: __stands(), asked: __asked(), ans: window.__ans, sent: __fpShell.calls.slice(at).filter((c) => c[0] === 'model' && c[1].screen === 'log').filter((c, i, all) => i === all.length - 1 || !/"busy":true/.test(c[1].json)).length };   // the day's note is written anew after some, and is busy until then, as on the web
     Object.keys(Object.assign({}, was, now)).forEach((k) => { if (was[k] !== now[k]) o.keys[k] = now[k] === undefined ? null : now[k]; });
     o.said = __fpShell.of('toast').slice(n).map((t) => t.text + (t.style === 'ok' ? '' : ' (' + t.style + ')') + (t.undo ? ' [Undo]' : '')); return o;
   }, { web: page.__web, id, value, wait: o.wait });
@@ -894,7 +894,7 @@ serial('what an act refuses, and what is so already: nothing is written; what th
       switchTab('log'); await __wait(40); openDeckRunner('Pull'); await __wait(120); await go('week', '8'); await go('goal.squat', '330'); o.push(getSquatGoal(), currentWeek);
       await FPScreens.call('screens.off', { screen: 'log', why: 'policy' }); await go('week', '8'); return o;
     }, 'run:' + at('2026-12-15', 7) + ':2026-12-15');
-    assert(J(r.slice(0, 10)) === J(['bad-args', 'bad-args', 'bad-args', 'bad-args', 'stale', 'ok', 240, 'stale', 'ok', 330]) || r[7] === 'off', J(r)); assert(r[10] === 9 && r.pop() === 'off', J(r));
+    assert(J(r.slice(0, 10)) === J(['bad-args', 'bad-args', 'bad-args', 'bad-args', 'stale', 'ok', 240, 'off', 'off', 0]), J(r)); assert(r[10] === 9 && r.pop() === 'off', J(r));
   });
 });
 serial('the same press twice, one thing: at once and while the first one\u2019s work still lies under the finger; later it is another press', async () => {
@@ -963,7 +963,7 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
       const back = async () => { const r = await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(30); return r.ok; };
       await press('move:2026-12-16', '2026-12-20'); o.swap = last(); await __ask('at', { place: 'workout', day: '2026-12-20' });
       // the programme changes, then the Undo
-      const cr = getCustomRoutine(); cr.name = 'Mine'; setCustomRoutine(cr); const was = localStorage.getItem('kt_routine'); o.left = [await back(), localStorage.getItem('kt_routine') === was];
+      const cr = getCustomRoutine(); cr.name = 'Mine'; setCustomRoutine(cr); const was = __all(); o.left = [await back(), !__moved(was, __all()).length];
       await press('move:' + run, '2026-12-17'); o.log = last(); o.prg = _prgRoute; await __ask('at', { place: 'run' });
       // a skip beside another one
       swapWeekPlanDays(9, 2, 6); render(); await __wait(30); await press('skip:2026-12-16:Pull'); saveSkip('2026-12-20', 'Run'); await back(); o.skips = getSkips(); return o;
@@ -983,4 +983,84 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
     // the days lived are written down before any change of plan
     assert(J(r) === J({ moved: ['kt_streak_days'], said: ['Couldn\'t save \u2014 storage full. Export your data. (err)'], plan: 'Run Cycling Run Run Rest Cycling Rest', bw: [180.4, 181, 170, 182, 183], parts: ['2026-12-18 30', '2026-12-13 33.5', '2026-11-29 34', '2026-11-03 undefined'] }), J(r));
   });
+});
+
+// ── What a tap opens ── log.open: today's web screen as a visit over the native Log, which is there again when it closes;
+// and the ways out, to a place in Settings.
+const RUNID = at('2026-12-15', 7), PUSHID = JSON.parse(STATES.friday.seed.kt_sessions).filter((s) => s.date === '2026-12-14')[0].id, GAMEID = JSON.parse(STATES.friday.seed.kt_sports)[0].id;
+// [state, id, the web's way, the sheet it brings, the keys it writes]
+const OPENS = [
+  ['friday', 'programme', 'openProgrammeModal()', 'prog-modal'], ['friday', 'routines', 'openRoutines()', 'routinesOverlay'], ['round-last', 'nextround', 'openNextRound()', 'nextRoundOverlay'],
+  ['odd', 'build:Arms', "openBuildDay('Arms')", 'buildDayOverlay'], ['friday', 'review', 'openLocalWeekReview()', 'weekReviewOverlay', ['kt_last_review_week']],
+  ['none', 'starter', 'openStarterIntake()', 'starterOverlay'], ['none', 'how', 'openWorkflow()', 'wf-view'], ['places', 'fields:Cycling', "openSportFieldsEditor('Cycling')", 'sportFieldsOverlay'],
+  ['friday', 'edit:run:' + RUNID + ':2026-12-15', 'openRunEditor(' + RUNID + ')', 'runEditOverlay'], ['friday', 'edit:session:' + PUSHID + ':2026-12-14', 'openSessionEditor(' + PUSHID + ')', 'sessEditOverlay'],
+  ['friday', 'edit:sport:' + GAMEID + ':2026-12-17', 'openSportLogEditor(' + GAMEID + ')', 'sportLogEditOverlay'], ['friday', 'day:2026-12-14', "openCalDay('2026-12-14')", 'calDayOverlay'], ['friday', 'records:Bench Press', "openPRHistory('Bench Press')", 'prHistOverlay'],
+];
+const OVER = `window.__over = () => [...document.querySelectorAll(_FP_COVER_SEL + ',#wf-view')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.id || e.className);`;
+OPENS.forEach(([name, id, web, sheet, keys]) => serial('a screen of today\u2019s over the native Log: ' + name + ' ' + id, async () => {
+  const opts = { init: QUIET_API + WEB + OVER }, T = Date.parse(STATES[name].now) + 5000; let theirs;
+  const words = (page) => page.evaluate(() => { const e = document.getElementById(__over()[0]); return e ? e.textContent.replace(/\s+/g, ' ').slice(0, 4000) : ''; });
+  await using(name, async (app, page) => { await page.evaluate((a) => { Date.now = () => a.T; (0, eval)(a.web); }, { web, T }); await page.waitForTimeout(80); theirs = [await page.evaluate(() => __over()), await words(page)]; }, opts);
+  await native(name, async (app, page) => {
+    const r = await page.evaluate(async (a) => {
+      Date.now = () => a.T; const was = __stored(), o = {}, ask = async () => { const x = await __ask('open', { id: a.id }); return x.ok ? 'ok' : x.error; };
+      o.ans = [await ask(), await ask()]; await __wait(80); o.ans.push(await ask()); o.over = __over(); o.tab = currentTab; o.moved = __moved(was, __stored()); o.bar = __fpShell.of('sheets').pop().open; return o;
+    }, { id, T });
+    assert(J(r.ans) === '["ok","busy","busy"]' && r.tab === 'log' && r.bar === true, 'opened once: ' + J(r));
+    assert(J(r.over) === J([sheet]) && J(theirs[0]) === J(r.over), 'the sheet: ' + J([r.over, theirs[0]])); assert(theirs[1].length > 20 && (await words(page)) === theirs[1], 'it reads otherwise than the web\u2019s: ' + (await words(page)).slice(0, 300) + '\n  not ' + theirs[1].slice(0, 300));
+    assert(J(r.moved) === J(keys || []), 'opening writes ' + J(r.moved));
+    const z = await page.evaluate(async () => { const e = document.getElementById(__over()[0]), n = __fpShell.calls.length; if (e.id === 'wf-view') closeWorkflow(); else (e.querySelector('[aria-label="Close"],.kt-sheet-x,.ex-modal-close') || { click() { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } }).click(); await __wait(350);
+      return { over: __over(), up: _fp.shown.log && _fp.over.log.up, under: document.documentElement.classList.contains('fp-under'), tab: currentTab, bar: __fpShell.of('sheets').pop().open, gone: __fpShell.calls.slice(n).filter((c) => (c[0] === 'dismiss' || c[0] === 'present') && c[1].screen === 'log').length }; });
+    assert(J(z) === J({ over: [], up: true, under: true, tab: 'log', bar: false, gone: 0 }), 'closed: ' + J(z));
+  }, opts);
+}));
+serial('the ways out: the place in the native Settings, and in the web\u2019s where those are off; what log.open refuses', async () => {
+  const go = (page, id) => page.evaluate(async (id) => { const n = __fpShell.calls.length, r = await __ask('open', { id }); await __wait(80); const m = __fpShell.calls.slice(n).filter((c) => c[0] === 'model' && c[1].screen === 'settings').map((c) => JSON.parse(c[1].json)).filter((x) => x.route).pop(); return [r.ok ? 'ok' : r.error, currentTab, m ? m.route.path.join('/') + (m.route.at ? ' at ' + m.route.at : '') : null]; }, id);
+  for (const [name, id, place] of [['friday', 'schedule', 'schedule'], ['odd', 'schedule:thu', 'schedule/day.thu'], ['places', 'tabs', 'tabs'], ['none', 'backup', ' at data.import']])
+    await native(name, async (app, page) => { const r = await go(page, id); assert(J(r) === J(['ok', 'settings', place]), id + ': ' + J(r)); });
+  for (const [name, id, head] of [['friday', 'schedule', 'Programme'], ['odd', 'schedule:thu', 'Programme'], ['places', 'tabs', ''], ['none', 'backup', 'Data']])
+    await native(name, async (app, page) => {
+      const r = await go(page, id); await page.waitForTimeout(900);
+      const w = await page.evaluate((head) => { const s = document.getElementById('screen'), h = [...s.querySelectorAll('.settings-group-hd')].filter((e) => e.textContent.startsWith(head))[0].parentNode.getBoundingClientRect(), t = s.getBoundingClientRect(); return { near: h.top < t.top + 140 && h.top > t.top - 20, end: s.scrollTop + s.clientHeight >= s.scrollHeight - 2, over: __over(), dow: _schedEditDow }; }, head);
+      assert(J(r) === J(['ok', 'settings', null]) && (id === 'tabs' ? w.over.length === 1 : (w.near || w.end) && !w.over.length) && w.dow === (id === 'schedule:thu' ? 3 : null), id + ' on the web Settings: ' + J([r, w]));
+    }, { seed: { kt_native_settings_off: '1' }, init: OVER });
+  const no = (page, list) => page.evaluate(async (list) => { const o = []; for (const a of list) { const r = await __ask('open', a); o.push(r.ok ? 'ok' : r.error); await __wait(20); } return o; }, list);
+  await native('none', async (app, page) => { const r = await no(page, ['programme', 'routines', 'nextround', 'review', 'schedule', 'schedule:mon', 'build:Push', 'start'].map((id) => ({ id }))); assert(r.every((x) => x === 'stale'), 'with no programme: ' + J(r)); });
+  await native('friday', async (app, page) => {
+    const r = await no(page, [{}, { id: 7 }, { id: 'how', args: [] }, { id: 'how', args: 'x' }, { id: 'starter' }, { id: 'build:Run' }, { id: 'schedule:foo' }, { id: 'fields:Chess' }, { id: 'edit:run:7:2026-12-15' }, { id: 'day:2026-12-16' }, { id: 'nothing' }]);
+    assert(J(r) === J(['bad-args', 'bad-args', 'bad-args', 'bad-args'].concat(Array(7).fill('stale'))) , J(r));
+    const z = await page.evaluate(async () => { const o = [], ask = async () => { const r = await __ask('open', { id: 'how' }); return r.ok ? 'ok' : r.error; }; switchTab('progress'); o.push(await ask()); switchTab('log'); openDeckRunner('Pull'); await __wait(120); o.push(await ask()); await FPScreens.call('screens.off', { screen: 'log', why: 'policy' }); o.push(await ask()); return o; });
+    assert(J(z.slice(0, 1).concat(z[2])) === J(['stale', 'off']) && /stale|off/.test(z[1]), 'where the Log is not: ' + J(z));
+  });
+});
+serial('a picture from the Log: a month\u2019s, a workout\u2019s, the week\u2019s of the notice; the web\u2019s own to the byte, its notice gone, asked for again as it was; none of what is not there', async () => {
+  const opts = { init: QUIET_API + WEB + `window.__until = async (f) => { for (let i = 0; i < 300 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); return f(); };
+    window.__b64 = async (f) => { const b = new Uint8Array(await f.arrayBuffer()); let s = ''; b.forEach((x) => { s += String.fromCharCode(x); }); return btoa(s); };` }, id = String(JSON.parse(STATES.notices.seed.kt_sessions)[0].id);
+  const webs = {};
+  for (const [what, js] of [['month', "__card('month', 'Share it')"], ['week', "__card('weekwrap', 'Share')"], ['workout', 'shareSessionCard(' + id + ')']]) await using('notices', async (app, page) => {
+    webs[what] = await page.evaluate(async (js) => { const got = [], was = __stored(); _shareFile = (f) => { got.push(f); }; (0, eval)(js); await __until(() => got.length); const now = __stored(); return [got[0].name, await __b64(got[0]), Object.keys(now).filter((k) => now[k] !== was[k]).map((k) => k + ' ' + now[k]), got.length]; }, js);
+  }, opts);
+  await native('notices', async (app, page) => {
+    const taps = await page.evaluate(() => _lgNotices().filter((n) => n.first.tap.share).map((n) => n.first.tap.share)); assert(J(taps) === J([{ what: 'week', key: '2026-11-30' }, { what: 'month', key: '2026-11' }]), 'what the notices share: ' + J(taps));
+    for (const t of taps.concat({ what: 'workout', key: id }, taps)) {
+      const r = await page.evaluate(async (t) => {
+        const last = () => JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json), was = __stored(), o = {}, key = t.what + ':' + t.key;
+        o.ans = [await __ask('share', t), await __ask('share', t)].map((x) => (x.ok ? 'ok' : x.error)); await __until(() => last().picture); o.said = last().picture; const p = await __ask('read', { what: 'picture', key }); await __wait(40);
+        const now = __stored(); return Object.assign(o, { name: p.name, png: p.png, moved: Object.keys(now).filter((k) => now[k] !== was[k]).map((k) => k + ' ' + now[k]), after: last().picture || null, again: (await __ask('read', { what: 'picture', key })).error, there: _lgNotices().some((n) => n.first.tap.share && n.first.tap.share.what === t.what) });
+      }, t), w = webs[t.what];
+      const second = !!t.done; t.done = 1;
+      assert(J(r.ans) === '["ok","busy"]' && J(r.said) === J({ what: t.what, key: t.key, state: 'ready' }) && r.after === null && r.again === 'stale' && !r.there, t.what + ': ' + J(Object.assign({}, r, { png: 0 })));
+      assert(r.name === w[0] && r.png === w[1] && w[3] === 1, t.what + ' is not the web\u2019s picture: ' + J([r.name, w[0], (r.png || '').length, w[1].length])); assert(J(r.moved) === J(second ? [] : w[2]), t.what + ' writes ' + J(r.moved) + ', not ' + J(w[2]));
+    }
+    const no = await page.evaluate(async () => { const o = [], ask = async (n, a) => { const r = await FPScreens.call(n + '.share', a); o.push(r.ok ? 'ok' : r.error); };
+      for (const a of [{ what: 'week', key: '2026-11-23' }, { what: 'week', key: '2026-12-07' }, { what: 'week', key: 'x' }, { what: 'month', key: '2001-01' }, { what: 'workout', key: '7' }, { what: 'year', key: '2026' }, { what: 'week' }]) await ask('log', a);
+      // the week's workouts go while its picture is asked for
+      lsSet('kt_sessions', getSessions().filter((s) => s.date < '2026-11-30')); await ask('log', { what: 'week', key: '2026-11-30' }); switchTab('progress'); await __wait(60); await ask('progress', { what: 'week', key: '2026-11-30' }); await ask('log', { what: 'month', key: '2026-11' }); return o; });
+    assert(J(no) === J(['stale', 'stale', 'stale', 'stale', 'stale', 'bad-args', 'bad-args', 'stale', 'bad-args', 'stale']), 'refused: ' + J(no));
+  }, opts);
+  // one that cannot be drawn says so
+  await native('notices', async (app, page) => {
+    const r = await page.evaluate(async () => { _drawWeekCard = () => { throw new Error('no canvas'); }; const n = __said().length; await __ask('share', { what: 'week', key: '2026-11-30' }); await __wait(200); return [__said().slice(n), JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).picture.state]; });
+    assert(J(r) === J([['Could not make the picture (err)'], 'failed']), 'not drawn: ' + J(r));
+  }, opts);
 });
