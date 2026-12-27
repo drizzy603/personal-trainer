@@ -345,14 +345,34 @@ final class ShellBridgeLogTests: TabBridgeCase {
         XCTAssertNotNil(marker())
         XCTAssertEqual(bars(s, from: n).filter { $0 }, [], "the bar never went")
         XCTAssertEqual(host.store.title, "Push day", "today's page")
-        try say(s, "sheets", ["open": true])
+        // the page's last frame is still the workout: it comes to the front, and its sheet starts, once it has drawn
+        await holdFrames(s)
+        var bar: Any?
+        s.bridge.pageMessage("sheets", options: ["open": true], webView: s.webView) { bar = (try? $0.get())?["bar"] }
+        XCTAssertFalse(s.webView.isHidden, "a hidden page may draw nothing")
+        let slot = s.root.native["log"]!.slot
+        for frame in 1...3 {
+            try await expect("frame \(frame) asked for") { await self.js(s, "window.__due.length") as? Int == 1 }
+            XCTAssertNil(bar, "before frame \(frame)")
+            XCTAssertEqual(slot.view.subviews.last, slot.content?.view, "the list in front, before frame \(frame)")
+            _ = await js(s, "window.__due.shift()(); 0")
+        }
+        try await expect("answered") { bar != nil }
         assertSees(s, list: false, bar: false, "COMPLETE")
         XCTAssertTrue(s.clear, "over the native list")
         try say(s, "sheets", ["open": false])
         assertSees(s, list: true, bar: true, "closed")
+        try say(s, "sheets", ["open": true])
+        assertSees(s, list: false, bar: false, "its next sheet waits for nothing")
+        try say(s, "sheets", ["open": false])
         try await idle(s)
         let h = await heard(s, ["shell.covered"])
-        XCTAssertEqual(h, ["shell.covered false", "shell.covered true", "shell.covered false", "shell.covered true"])
+        XCTAssertEqual(h, ["shell.covered false", "shell.covered true", "shell.covered false", "shell.covered true", "shell.covered false", "shell.covered true"])
+    }
+
+    /// From here on the page's frames and timers come only when the test says so (`__due`).
+    private func holdFrames(_ s: Scene) async {
+        _ = await js(s, "window.__due = []; window.requestAnimationFrame = function (f) { window.__due.push(f); return 1; }; window.setTimeout = function () { return 1; }; 0")
     }
 
     /// Out of its overview, a sheet of the page's: the native list never shows between the two, and the bar comes up once.
@@ -361,23 +381,48 @@ final class ShellBridgeLogTests: TabBridgeCase {
         let host = try log(s)
         try say(s, "sheets", ["open": true])
         let n = s.root.barCalls.count
+        await holdFrames(s)
         try say(s, "dismiss", ["screen": "log"])
         assertSees(s, list: false, bar: false, "the overview still over the workout")
-        XCTAssertTrue(s.root.native["log"]!.slot.content!.view.isHidden, "nothing native behind it any more")
+        let slot = s.root.native["log"]!.slot
+        XCTAssertTrue(slot.content!.view.isHidden, "nothing native behind it any more")
+        let picture = try XCTUnwrap(s.root.leftBehind, "but its picture, until the page has drawn the workout")
+        XCTAssertEqual(slot.view.subviews.first, picture)
+        XCTAssertEqual(picture.frame, slot.view.bounds)
         try say(s, "sheets", ["open": false])
         assertSees(s, list: false, bar: true, "the workout")
         XCTAssertEqual(bars(s, from: n), [false], "up once")
+        for frame in 1...3 {
+            try await expect("frame \(frame) asked for") { await self.js(s, "window.__due.length") as? Int == 1 }
+            XCTAssertTrue(s.clear, "before frame \(frame)")
+            XCTAssertNotNil(picture.superview, "before frame \(frame)")
+            _ = await js(s, "window.__due.shift()(); 0")
+        }
         try await expect("the page's own ground") { s.ownGround }
+        XCTAssertNil(picture.superview)
+        XCTAssertNil(s.root.leftBehind)
         XCTAssertFalse(host.store.visiting)
-        // discarded by the page's own sheet: the present comes before that sheet has gone
+        // ended by the page's own sheet: the present comes before that sheet has gone, and COMPLETE right after it has
         try say(s, "sheets", ["open": true])
         try say(s, "present", ["screen": "log"])
         assertSees(s, list: false, bar: false, "a visit now")
+        XCTAssertEqual(slot.view.subviews.last, s.webView, "with nothing over it")
         XCTAssertTrue(s.clear)
         XCTAssertTrue(host.store.visiting)
         try say(s, "sheets", ["open": false])
         assertSees(s, list: true, bar: true, "the native Log")
         XCTAssertFalse(host.store.visiting)
+        await holdFrames(s)
+        var bar: Any?
+        s.bridge.pageMessage("sheets", options: ["open": true], webView: s.webView) { bar = (try? $0.get())?["bar"] }
+        XCTAssertEqual(slot.view.subviews.last, slot.content?.view, "the page has still to draw")
+        for frame in 1...3 {
+            try await expect("frame \(frame) asked for") { await self.js(s, "window.__due.length") as? Int == 1 }
+            XCTAssertNil(bar, "before frame \(frame)")
+            _ = await js(s, "window.__due.shift()(); 0")
+        }
+        try await expect("answered") { bar != nil }
+        assertSees(s, list: false, bar: false, "COMPLETE")
     }
 
     /// A workout that ends with nothing to say: its last button had the finger, and the list comes under it. The second of two

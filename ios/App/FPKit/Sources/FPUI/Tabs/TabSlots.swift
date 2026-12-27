@@ -69,8 +69,9 @@ final class NativeSlotController: UIViewController {
 
     /// The order of the slot's views: `native`, the ground and the stack over the web view, or under it in a `visit`; else
     /// the stack hidden and the ground out of the tree (as the Coach slot's in WEB). `room`: `keep(room:)`.
-    /// `quiet`: hidden from VoiceOver though in front (the shell's question is over it).
-    func show(native: Bool, visit: Bool, quiet: Bool = false, room: CGFloat?) {
+    /// `quiet`: hidden from VoiceOver though in front (the shell's question is over it). `waits`: a visit whose page has still
+    /// to draw stays behind the stack (the root's `visitWaits`).
+    func show(native: Bool, visit: Bool, waits: Bool = false, quiet: Bool = false, room: CGFloat?) {
         showsContent = native
         guard let c = content else { return }
         if c.view.isHidden == native { c.view.isHidden = !native }
@@ -82,7 +83,7 @@ final class NativeSlotController: UIViewController {
             view.insertSubview(ground, belowSubview: c.view)
         }
         guard let w = webChild?.view, w.superview === view else { return }
-        let over = view.subviews.last === w
+        let over = view.subviews.last === w, visit = visit && !waits
         if visit, !over { view.bringSubviewToFront(w) } else if !visit, view.subviews.first !== w { view.sendSubviewToBack(w) }
     }
 

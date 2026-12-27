@@ -1091,7 +1091,13 @@ public final class ShellBridge: NSObject {
                 return
             }
             let bar = root.setSheets(open: open)
-            done(.success(["bar": ["h": bar.h, "safe": bar.safe, "rev": bar.rev]]))
+            let answer = { done(.success(["bar": ["h": bar.h, "safe": bar.safe, "rev": bar.rev]])) }
+            guard root.visitWaits, let wv = b.webView else { answer(); return }
+            // the page holds its sheet for the answer, at its first keyframe
+            afterThirdFrame(wv) { [weak root] in
+                root?.pageFresh()
+                answer()
+            }
         case .coachFetch:
             // a callback method: the plugin sends it to `pageCallback`; one that came here anyway is answered as that
             // path answers what does not read (a final refusal, never a rejection)
@@ -1223,7 +1229,22 @@ public final class ShellBridge: NSObject {
         guard b.standIn == nil || b.standIn != selected(b) else { return }
         guard #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, root.awaitsPage, let wv = b.webView else { return }
         let seq = root.seq
-        afterPageTurn(wv) { [weak root] in root?.webDrawn(seq: seq) }
+        afterPageTurn(wv) { [weak root, weak wv] in
+            guard let root, let wv, root.leftBehind != nil else { root?.webDrawn(seq: seq); return }
+            // the list stands behind the page's sheet: not before what the page has drawn is on the glass
+            self.afterThirdFrame(wv) { [weak root] in root?.webDrawn(seq: seq) }
+        }
+    }
+
+    /// `then` once the page has drawn three frames more, as its own answers wait; 1 s at most, for one that draws none.
+    private func afterThirdFrame(_ wv: WKWebView, _ then: @escaping @MainActor () -> Void) {
+        let js = """
+            await new Promise(function (ok) {
+              var n = 0; setTimeout(ok, 1000);
+              (function f() { if (n++ < 3) requestAnimationFrame(f); else ok(); })();
+            });
+            """
+        wv.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { _ in MainActor.assumeIsolated { then() } }
     }
 
     /// What a new document takes over (`up`, contract 3.2): the screens ScreenHost shows, and under a live tab root the

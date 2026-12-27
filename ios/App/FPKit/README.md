@@ -942,6 +942,11 @@ two others, with one difference: a launch begins on it, before the page has sent
   view is clear again before that `present` is answered. It comes back on today's page of its place, at the top, nothing over
   it (`takenBack`), and for a moment takes no touch: the second of two quick taps on the workout's last button would press it
   (`setMode`'s `beginRest`; not at a start, where the page had only a stand-in). A link's workout may take the tab while another one is in front.
+  Both ways the glass waits for what the page has DRAWN, never for what it has run (films of 26 Dec 2026, a busy simulator).
+  In, out of the overview (the page in front, its sheet over the list): a picture of the list stays behind the clear web view
+  until the page's third frame (`leftBehind`; without it the sheet stood over bare ground for 0.28 s). Out, to COMPLETE: the
+  first visit begun after the list came back keeps the list in front, and `sheets` unanswered (the page holds its sheet for
+  that), until the page's third frame (`visitWaits`; without it the workout stood there again for 0.09 to 0.15 s). 1 s at most.
 - *`log.read` of a `fill`* (a form filled in from words, through the Coach) takes up to 35 s: it goes beside PageLink's queue,
   which it would hold up, and waits 40 s (`Intent.waits`).
 

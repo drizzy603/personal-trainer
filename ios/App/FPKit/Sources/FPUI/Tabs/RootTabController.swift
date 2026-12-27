@@ -285,7 +285,18 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private var restWork: DispatchWorkItem?
     /// The seq of the run (or mode change) that took the native tabs off the screen, until the page has drawn what is
     /// there now (`webDrawn(seq:)`): the web view stays clear, and the clock the room's.
-    private var clearSince: Int?
+    private var clearSince: Int? { didSet { if clearSince == nil { leftBehind?.removeFromSuperview(); leftBehind = nil } } }
+    /// A picture of the native list that went from under a sheet of the page's, behind the clear web view until the page has
+    /// drawn what takes its place (a workout begun on its overview): without it the sheet stood over the bare ground for the
+    /// time the page needs, 0.28 s on a busy simulator.
+    private(set) var leftBehind: UIView?
+    /// A native list came back over the page's own tab, and nothing has shown yet that the page has drawn since: brought to
+    /// the front it would stand there with its last frame from before (a workout just finished, for 0.09 s, before COMPLETE).
+    private var pageStale = false
+    /// So the first visit begun after that keeps the list in front until the page has drawn (`pageFresh`).
+    private(set) var visitWaits = false
+    /// The native tabs that have given their place back to the page's in this scene (the Log, for a workout).
+    private var left: Set<String> = []
     private var loading: NSKeyValueObservation?
 
     /// The first frame (contract 2.4, 8.1 `initial`): the views load, `first` is selected with the stray guard down and the
@@ -496,7 +507,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         coachSlot.showStack(coachMode != .web)
         for (id, tab) in native {
             let up = r.nativeUp == id
-            tab.slot.show(native: r.native.contains(id) && !r.fellBack, visit: up && r.visit, quiet: tab.quiet, room: up ? barRoom : nil)
+            tab.slot.show(native: r.native.contains(id) && !r.fellBack, visit: up && r.visit, waits: up && visitWaits, quiet: tab.quiet,
+                          room: up ? barRoom : nil)
         }
         applyWebGround()
     }
@@ -584,6 +596,13 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         clearSince = nil
         applyWebGround()
         setNeedsStatusBarAppearanceUpdate()
+    }
+
+    /// The page has drawn since the native list came back over it: a visit has it in front.
+    func pageFresh() {
+        guard visitWaits else { return }
+        (pageStale, visitWaits) = (false, false)
+        applyShown()
     }
 
     /// Whether the page still has to draw what follows a native tab (`webDrawn(seq:)`).
@@ -812,8 +831,18 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         // the page's own tab was under the finger (its workout, closed), not its stand-in at a start
         let over = after.covers && !before.covers && !awaitsPage
         let list = handToList()
+        let picture = before.visit && before.nativeUp == id && m == .web
+            ? native[id]?.slot.content?.view.snapshotView(afterScreenUpdates: false) : nil
         noteNative(from: before, to: after, seq: seq)
+        pageStale = m == .native && left.contains(id)
+        visitWaits = false
+        if m == .web { left.insert(id) }
         applyShown()
+        if let picture, let slot = native[id]?.slot, awaitsPage {
+            picture.isAccessibilityElement = false
+            slot.view.insertSubview(picture, at: 0)
+            leftBehind = picture
+        }
         if over { beginRest() }
         if before.covers, !after.covers { hooks.covered(false) }
         let barBefore = barRev
@@ -923,6 +952,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         }
         if after.covers, !before.covers { hooks.covered(true) }
         sheetsOpen = open
+        visitWaits = after.visit && (before.visit ? visitWaits : pageStale)
         applyShown()
         changeBar(animated: true)
         if before.uncovers(after) { beginRest() } else if open { endRest() }
