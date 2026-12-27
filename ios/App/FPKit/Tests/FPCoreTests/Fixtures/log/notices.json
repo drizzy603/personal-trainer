@@ -302,7 +302,10 @@
          "first": {
           "title": "Share",
           "tap": {
-           "act": "notice:weekwrap.first"
+           "share": {
+            "what": "week",
+            "key": "2026-11-30"
+           }
           }
          },
          "quiet": {

@@ -160,7 +160,7 @@ const TOUR = [
     check: () => !getApiKey() && !hasCustomRoutine(),
     after: (key) => { localStorage.setItem('kt_apikey', key); } },
   { name: "the empty Log tab's CTA (a key)", from: 'log', tab: 'coach', intent: 'intake', pre: () => { logSubTab = 'workout'; },
-    click: '#screen button.kt-cta', native: () => { switchTab('coach', { intent: 'intake' }); startRoutineIntake(); },
+    click: '#screen button.kt-cta', native: () => { __fpShell.call('log.act', { id: 'intake' }); },
     check: () => intakeMode === true && coachMessages.some((m) => m._seed === 'Programme setup') },
   // the programme the coach would have written lands; the next reply ends setup
   { name: "setup's end", from: 'coach', tab: 'log', pre: () => { setCustomRoutine(window.__routine); },
