@@ -576,12 +576,8 @@
    }
   }
  },
- "ask": {
-  "lift": "Bench Press",
-  "set": 1,
+ "effort": {
   "text": "How many more could you have done?",
-  "chosen": "9",
-  "said": "You had 1 left",
   "options": [
    {
     "value": "10",
@@ -609,6 +605,13 @@
     "spoken": "4 or more"
    }
   ]
+ },
+ "ask": {
+  "lift": "Bench Press",
+  "set": 1,
+  "text": "How many more could you have done?",
+  "chosen": "9",
+  "said": "You had 1 left"
  },
  "say": {
   "text": "Set 2 logged. Rest 2 minutes 30.",

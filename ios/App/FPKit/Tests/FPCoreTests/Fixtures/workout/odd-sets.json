@@ -633,11 +633,8 @@
    }
   }
  },
- "ask": {
-  "lift": "Back Squat",
-  "set": 0,
+ "effort": {
   "text": "How many more could you have done?",
-  "chosen": "7",
   "options": [
    {
     "value": "10",
@@ -665,6 +662,12 @@
     "spoken": "4 or more"
    }
   ]
+ },
+ "ask": {
+  "lift": "Back Squat",
+  "set": 0,
+  "text": "How many more could you have done?",
+  "chosen": "7"
  },
  "say": {
   "text": "Set 1 logged. Rest 1 minute 30.",

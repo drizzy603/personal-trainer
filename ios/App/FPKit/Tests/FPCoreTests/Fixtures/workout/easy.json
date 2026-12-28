@@ -535,6 +535,36 @@
   }
  },
  "then": "Next: Overhead Press",
+ "effort": {
+  "text": "How many more could you have done?",
+  "options": [
+   {
+    "value": "10",
+    "title": "0",
+    "spoken": "None"
+   },
+   {
+    "value": "9",
+    "title": "1",
+    "spoken": "1"
+   },
+   {
+    "value": "8",
+    "title": "2",
+    "spoken": "2"
+   },
+   {
+    "value": "7",
+    "title": "3",
+    "spoken": "3"
+   },
+   {
+    "value": "6",
+    "title": "4+",
+    "spoken": "4 or more"
+   }
+  ]
+ },
  "button": {
   "title": "Log set 1",
   "short": "Log set",

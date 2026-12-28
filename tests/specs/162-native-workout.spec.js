@@ -260,6 +260,11 @@ pressing('two dumbbells say so while they are put right, and at 0 the word is th
   });
   same('dumbbells', got, ['in each hand', 'Your load', 'Your load']);
 });
+// The question stands in the model by itself: a set that is put right hours later is asked the same way.
+['first', 'record', 'waiting', 'end'].forEach((state) => pressing('the question about effort and its answers: ' + state, state, async (page) => {
+  const got = await page.evaluate(() => { const m = JSON.parse(_nativeJSON(_wkModel(1))), e = m.effort; return [e ? e.text + ' ' + e.options.map((o) => [o.value, o.title, o.spoken].join('/')).join(', ') : 'none', m.ask && 'options' in m.ask ? 'answers twice' : '']; });
+  same('question', got, [state === 'first' || state === 'record' ? 'How many more could you have done? 10/0/None, 9/1/1, 8/2/2, 7/3/3, 6/4+/4 or more' : 'none', '']);
+}));
 pressing('a set\u2019s effort is put right with its numbers, and that answers the question about it', 'record', async (page) => {
   const L = 'Bench Press', got = await page.evaluate(async (L) => {
     const o = {}, now = () => [runnerRpeLog[L].join(), runnerRepsLog[L].join(), _wkModel(1).ask.said || 'asked', _wkModel(1).ask.chosen];

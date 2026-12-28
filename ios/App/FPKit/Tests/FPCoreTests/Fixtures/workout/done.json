@@ -604,11 +604,8 @@
    }
   }
  ],
- "ask": {
-  "lift": "Cable Fly",
-  "set": 2,
-  "text": "Cable Fly. How many more could you have done?",
-  "chosen": "9",
+ "effort": {
+  "text": "How many more could you have done?",
   "options": [
    {
     "value": "10",
@@ -636,6 +633,12 @@
     "spoken": "4 or more"
    }
   ]
+ },
+ "ask": {
+  "lift": "Cable Fly",
+  "set": 2,
+  "text": "Cable Fly. How many more could you have done?",
+  "chosen": "9"
  },
  "say": {
   "text": "Triceps Pushdown, set 3 logged. That was the last one.",

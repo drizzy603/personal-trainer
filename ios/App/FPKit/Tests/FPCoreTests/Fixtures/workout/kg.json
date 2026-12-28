@@ -579,11 +579,8 @@
    }
   }
  },
- "ask": {
-  "lift": "Bench Press",
-  "set": 0,
+ "effort": {
   "text": "How many more could you have done?",
-  "chosen": "8",
   "options": [
    {
     "value": "10",
@@ -611,6 +608,12 @@
     "spoken": "4 or more"
    }
   ]
+ },
+ "ask": {
+  "lift": "Bench Press",
+  "set": 0,
+  "text": "How many more could you have done?",
+  "chosen": "8"
  },
  "say": {
   "text": "Set 1 logged. A record. Rest 2 minutes 30.",

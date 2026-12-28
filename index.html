@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-16"/>
+<meta name="build" content="20261228-17"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26246,8 +26246,8 @@ function _wkMenuAll(done, left){
   return [runnerOpen && _wkRow('Add an exercise', 'open', 'add'), runnerOpen && done && left && _wkRow('Finish now', 'act', 'finish'), _wkRow('Discard workout', 'act', 'discard', {tone:'red'})].filter(Boolean);
 }
 function _wkMinutes(s){ var m=Math.floor(s/60), r=s%60; return (m ? _prgMany(m, 'minute') : '')+(r ? (m ? ' '+r : _prgMany(r, 'second')) : ''); }
-// The question after a set, its answers valued as the effort is kept: 10 is none left.
-var _WK_LEFT=[['10','0','None'],['9','1','1'],['8','2','2'],['7','3','3'],['6','4+','4 or more']];
+// The question about a set, after it and where it is put right; its answers valued as the effort is kept: 10 is none left.
+var _WK_LEFT=[['10','0','None'],['9','1','1'],['8','2','2'],['7','3','3'],['6','4+','4 or more']], _WK_ASKS='How many more could you have done?';
 // Every set since the last rest is asked about in this one, one after the other (a pair logs two, and is named): asks, each till
 // it is answered; the last answer stands there folded.
 function _wkAsks(){ return _wk.asks.filter(function(a){ return _runnerIdxOf(a.lift)>=0 && a.set<(runnerCompleted[a.lift]||0); }); }
@@ -26257,8 +26257,7 @@ function _wkAsked(i){
   if(!A || !(runnerResting || i<0)) return undefined;
   v=_wkLeft(A.lift, A.set);
   var said=_WK_LEFT.filter(function(o){ return o[0]===v; })[0], two=L.filter(function(a){ return a.lift===A.lift; }).length>1;
-  return {lift:A.lift, set:A.set, text:(two ? A.lift+', set '+(A.set+1)+'. ' : L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+'How many more could you have done?', chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined,
-    options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })};
+  return {lift:A.lift, set:A.set, text:(two ? A.lift+', set '+(A.set+1)+'. ' : L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+_WK_ASKS, chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined};
 }
 // The set logged last is a record: what it beat.
 function _wkRecord(){
@@ -26333,7 +26332,7 @@ function _wkModel(rev){
       less:{title:'\u2212 15 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+ 30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
   }
   if(open){
-    m.ask=_wkAsked(i); if(K.say) m.say=K.say;
+    m.effort={text:_WK_ASKS, options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })}; m.ask=_wkAsked(i); if(K.say) m.say=K.say;
     if(resting && done===1 && _restAlertsDue()) m.offer={text:'A buzz when your rest is over, even with the screen off?', yes:{title:'Allow', tap:{act:'alerts', value:'yes'}}, no:{title:'Not now', tap:{act:'alerts', value:'no'}}};
     if(_wkWrist()) m.watch={text:'Your watch is logging this workout.'};
   }

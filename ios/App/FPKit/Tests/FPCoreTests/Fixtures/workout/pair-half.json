@@ -599,11 +599,8 @@
    }
   }
  },
- "ask": {
-  "lift": "Cable Fly",
-  "set": 0,
+ "effort": {
   "text": "How many more could you have done?",
-  "chosen": "9",
   "options": [
    {
     "value": "10",
@@ -631,6 +628,12 @@
     "spoken": "4 or more"
    }
   ]
+ },
+ "ask": {
+  "lift": "Cable Fly",
+  "set": 0,
+  "text": "How many more could you have done?",
+  "chosen": "9"
  },
  "say": {
   "text": "Set 1 logged. Rest 1 minute 30.",
