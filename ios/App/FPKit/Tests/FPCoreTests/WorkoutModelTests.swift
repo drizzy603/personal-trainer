@@ -59,7 +59,7 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(m.lift?.key, "Bench Press")
         let rest = try XCTUnwrap(m.rest)
         XCTAssertEqual(rest.total, 150)
-        XCTAssertEqual(rest.record, WorkoutModel.Record(title: "Record", text: "195 lb × 4. Your best was 190 lb."))
+        XCTAssertEqual(m.record, WorkoutModel.Record(title: "Record", text: "195 lb × 4. Your best was 190 lb."))
         XCTAssertEqual(rest.less.tap, .act("rest.less", value: rest.mark))
         XCTAssertEqual(m.effort?.options.map(\.title), ["0", "1", "2", "3", "4+"])
         XCTAssertEqual(m.ask?.chosen, "8")
@@ -202,6 +202,13 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(bare.at?.count.text, "")
     }
 
+    /// The few words Swift says by itself can be the page's too.
+    func testWords() throws {
+        XCTAssertEqual(try least().word("save", "Save"), "Save")
+        let m = try least(["words": ["save": "Keep it", "remove": "", "odd": 4]])
+        XCTAssertEqual([m.word("save", "Save"), m.word("remove", "Remove"), m.word("odd", "Odd")], ["Keep it", "Remove", "Odd"])
+    }
+
     func testTheSummarysOwnBlocks() throws {
         func page(_ blocks: JSONValue) throws -> WorkoutModel {
             try least(["state": "end", "lifts": [], "at": nil, "button": nil, "end": ["page": ["title": "Done", "blocks": blocks, "float": ["title": "Done", "tap": ["act": "done"]]]]])
@@ -252,6 +259,8 @@ enum WorkoutOut {
             ("effort", m.effort.map { e in
                 Out.object([("text", Out.s(e.text)), ("options", Out.list(e.options) { ["value": .string($0.value), "title": .string($0.title), "spoken": .string($0.spoken)] })])
             }),
+            ("record", m.record.map { ["title": .string($0.title), "text": .string($0.text)] }),
+            ("words", m.words.isEmpty ? JSONValue?.none : .object(m.words.mapValues { .string($0) })),
             ("offer", m.offer.map { ["text": .string($0.text), "yes": Out.button($0.yes), "no": Out.button($0.no)] }), ("watch", m.watch.map { ["text": .string($0)] }),
             ("button", m.end != nil ? JSONValue?.none : Out.object([("title", Out.s(m.button.title)), ("short", m.button.short == m.button.title ? JSONValue?.none : Out.s(m.button.short)), ("tap", Out.tap(m.button.tap))])),
             ("say", m.say.map { ["text": .string($0.text), "n": n($0.n)] }),
@@ -299,6 +308,6 @@ enum WorkoutOut {
     static func rest(_ r: WorkoutModel.Rest) -> JSONValue {
         func step(_ s: WorkoutModel.Step) -> JSONValue { Out.object([("title", Out.s(s.title)), ("spoken", Out.s(s.spoken)), ("tap", Out.tap(s.tap))]) }
         return Out.object([("ends", ms(r.ends)), ("total", .number(r.total)), ("head", Out.s(r.head)), ("text", Out.s(r.text)), ("spoken", Out.s(r.spoken)),
-                           ("record", r.record.map { ["title": .string($0.title), "text": .string($0.text)] }), ("less", step(r.less)), ("more", step(r.more))])
+                           ("less", step(r.less)), ("more", step(r.more))])
     }
 }

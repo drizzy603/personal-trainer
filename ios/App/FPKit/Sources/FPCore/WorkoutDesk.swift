@@ -1,0 +1,391 @@
+import Foundation
+
+/// The presses of the open workout (build 68): which of them count, what each asks of the page, and what its answer means.
+/// Whoever holds the views hands it the moment and a number for a press, carries out what comes back, and brings the
+/// answers and the models. Nothing here waits, draws or asks by itself.
+///
+/// Two quick taps are one press. Whatever a press may have put under the finger takes nothing for 0.35 s, and for 0.9 s
+/// after one that takes something away or answers a question, counted from the change it made. The big button does another
+/// thing after each press, so it rests 0.9 s whenever what it does has changed, by itself too.
+public struct WorkoutDesk: Sendable {
+    public typealias Field = WorkoutFields.Field
+
+    /// The numbers of the next set, or of the one on the correction's sheet.
+    public enum Which: Equatable, Sendable { case next, fix }
+
+    public enum Press: Equatable, Sendable {
+        /// The one big button, on either size.
+        case button
+        /// A row, a hint, a step of the rest, an offer, a button of the summary.
+        case tap(ProgressTap)
+        /// Looks at an exercise; nil: back to the one that is next.
+        case look(String?)
+        /// An answer to the question after a set, by its value.
+        case effort(String)
+        /// The folded answer: its question is open again.
+        case unfold
+        /// A set that is done (from 0): the sheet to put it right comes up.
+        case open(lift: String, set: Int)
+        /// The effort on that sheet.
+        case chosen(String)
+        case save, remove, close
+    }
+
+    /// What the hand feels.
+    public enum Feel: String, Sendable {
+        /// Light: a set is on its way.
+        case set
+        /// Heavy: it is a record.
+        case record
+        /// The rest is over, or the workout is filed.
+        case done
+    }
+
+    /// Who asked, so that an answer finds its press.
+    public enum Source: Equatable, Sendable {
+        case button(String), numbers, fix, other
+        /// Nobody pressed anything.
+        case quiet
+    }
+
+    /// Something to come back for after a while.
+    public enum Token: Equatable, Sendable { case numbers(Int), late(String) }
+
+    public enum Order: Equatable, Sendable {
+        case ask(Intent, Source)
+        /// Not the page's: a tab, a page of the Log.
+        case go(ProgressTap)
+        case feel(Feel)
+        /// For VoiceOver.
+        case say(String)
+        case size(WorkoutModel.Size)
+        case later(Double, Token)
+        /// It didn't go through: a toast says so.
+        case failed
+
+        /// For the log: what was asked, without a word or a number of the owner's.
+        public var word: String {
+            switch self {
+            case .ask(let i, _):
+                guard case .workoutAct(let id, _) = i else { return "ask " + i.name }
+                return "ask workout.act " + (id.split(separator: ":").first ?? "")
+            case .go: return "go"
+            case .feel(let f): return "feel " + f.rawValue
+            case .say: return "say"
+            case .size(let s): return "size " + s.rawValue
+            case .later: return "later"
+            case .failed: return "failed"
+            }
+        }
+    }
+
+    public enum Answer: Equatable, Sendable {
+        case ok
+        /// A number is wrong: its words stand under its field.
+        case invalid(field: String, words: String)
+        /// Stale, busy or off: the page has said why, or sends the model as it is now.
+        case refused
+        /// No answer, or none that says why.
+        case failed
+    }
+
+    /// How long the glass takes nothing after a press.
+    public static let rest = 0.35, longRest = 0.9
+    /// A press without its answer is given up after this.
+    static let patience = 2.0
+
+    public private(set) var model: WorkoutModel?
+    public private(set) var kept = WorkoutKept()
+    /// The set on the correction's sheet; nil: no sheet.
+    public private(set) var fix: WorkoutFix?
+
+    /// A page that can answer.
+    private var up = false
+    private var restUntil = Date.distantPast, buttonUntil = Date.distantPast
+    /// The last press' rest, to be counted anew from the change it makes.
+    private var owed: (rest: Double, until: Date)?
+    /// The big button's press that has no answer yet; seen: a model has shown that it came through.
+    private var out: (id: String, seen: Bool)?
+    /// The press that logs a set, until it is known to be in: sent again it is the same one.
+    private var logging: (place: Meaning, nonce: String)?
+    /// What the sheet has asked and not heard yet.
+    private var asked: Sheet?
+    private var count = 0, telling: Int?
+    /// The rests whose end was felt and told, by when they ended.
+    private var felt: Date?, told: Date?
+
+    public init() {}
+
+    private enum Sheet: Equatable, Sendable { case save, remove }
+
+    /// What the big button does: another one is another button.
+    private struct Meaning: Equatable, Sendable {
+        let tap: ProgressTap
+        let lift: String?
+        let set: Int?
+        init(_ m: WorkoutModel) {
+            tap = m.button.tap
+            lift = m.logs ? m.at?.lift : nil
+            set = m.logs ? m.at?.set : nil
+        }
+    }
+
+    // MARK: What stands there
+
+    public var lift: WorkoutModel.Lift? { model.flatMap { kept.lift(in: $0) } }
+
+    public func text(_ f: Field, _ which: Which = .next) -> String { which == .next ? kept.fields.text(f, model?.at?.numbers) : fix?.text(f) ?? "" }
+
+    public func refusal(_ f: Field, _ which: Which = .next) -> String? { which == .next ? kept.fields.refusal(f) : fix?.fields.refusal(f) }
+
+    /// The effort on the correction's sheet: nil where nobody is asked.
+    public var effort: String? { fix?.effort }
+
+    /// Nothing on the glass takes a press.
+    public func rests(_ now: Date) -> Bool { !up || now < restUntil }
+    public func buttonRests(_ now: Date) -> Bool { rests(now) || out != nil || now < buttonUntil }
+
+    private mutating func rest(_ s: Double, _ now: Date) { restUntil = max(restUntil, now.addingTimeInterval(s)) }
+
+    // MARK: A model came
+
+    public mutating func take(_ m: WorkoutModel, now: Date) -> [Order] {
+        let was = model?.id == m.id ? model : nil
+        if was == nil { self = WorkoutDesk(); buttonUntil = now.addingTimeInterval(Self.longRest); rest(Self.rest, now) }
+        let wish = kept.settle(m)
+        model = m
+        up = true
+        if fix?.settle(m) == false { fix = nil }
+        var orders: [Order] = []
+        if let was {
+            if Meaning(was) != Meaning(m) { buttonUntil = now.addingTimeInterval(Self.longRest); out?.seen = true }
+            if was.state != m.state || (was.rest == nil) != (m.rest == nil) { rest(Self.rest, now) }
+            if let o = owed, now < o.until { rest(o.rest, now) }
+            if m.record != nil, m.count.done > was.count.done { orders.append(.feel(.record)) }
+            if m.state == .end, was.state != .end { orders.append(.feel(.done)) }
+        }
+        owed = nil
+        if let l = logging, l.place != Meaning(m) { logging = nil }
+        if let size = wish.size { orders.append(.size(size)) }
+        if let words = wish.say { orders.append(.say(words)) }
+        return orders
+    }
+
+    /// The page is starting again: its last model stands there, and nothing on it can be pressed until the next one.
+    public mutating func away() {
+        up = false
+        out = nil
+        asked = nil
+        telling = nil
+    }
+
+    /// The glass went to the other size: another button may have come up right under the finger.
+    public mutating func moved(now: Date) {
+        rest(Self.rest, now)
+        buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
+    }
+
+    // MARK: Presses
+
+    /// nonce: a new one for each press.
+    public mutating func press(_ p: Press, now: Date, nonce: String) -> [Order] {
+        guard let m = model, !rests(now) else { return [] }
+        switch p {
+        case .button: return button(m, now, nonce)
+        case .tap(let tap): return follow(tap, .other, now)
+        case .look(let key):
+            if kept.look(key, in: m) { rest(Self.rest, now) }
+            return []
+        case .effort(let value):
+            guard kept.asks(m), let a = m.ask else { return [] }
+            kept.answered()
+            begin(Self.rest, now)
+            return [.ask(.workoutSet(id: "effort", lift: a.lift, set: a.set, seen: nil, load: nil, count: nil, value: value, nonce: nil), .other)]
+        case .unfold:
+            kept.unfold(in: m)
+            rest(Self.rest, now)
+            return []
+        case .open(let lift, let set):
+            fix = WorkoutFix(lift: lift, set: set, in: m)
+            asked = nil
+            rest(Self.rest, now)
+            return []
+        case .chosen(let value):
+            fix?.choose(value)
+            return []
+        case .save:
+            guard fix != nil, asked == nil else { return [] }
+            Field.allCases.forEach { fix?.fields.leave($0) }
+            begin(Self.rest, now)
+            guard let i = fix?.saving else { fix = nil; return [] }
+            asked = .save
+            return [.ask(i, .fix)]
+        case .remove:
+            guard let i = fix?.removing, asked == nil else { return [] }
+            begin(Self.longRest, now)
+            asked = .remove
+            return [.ask(i, .fix)]
+        case .close:
+            fix = nil
+            rest(Self.rest, now)
+            return []
+        }
+    }
+
+    /// The glass rests from this press on, and again from the change it makes.
+    private mutating func begin(_ s: Double, _ now: Date) {
+        rest(s, now)
+        owed = (s, now.addingTimeInterval(Self.patience))
+    }
+
+    private mutating func button(_ m: WorkoutModel, _ now: Date, _ nonce: String) -> [Order] {
+        guard !buttonRests(now) else { return [] }
+        buttonUntil = now.addingTimeInterval(Self.longRest)
+        guard m.logs, let at = m.at else {
+            let orders = follow(m.button.tap, .button(nonce), nil)
+            guard case .ask? = orders.first else { return orders }
+            out = (nonce, false)
+            return orders + [.later(Self.patience, .late(nonce))]
+        }
+        Field.allCases.forEach { kept.fields.leave($0) }
+        telling = nil   // they go with the set
+        let id = logging?.nonce ?? nonce
+        logging = (Meaning(m), id)
+        out = (id, false)
+        return [.feel(.set), .ask(.workoutSet(id: "log", lift: at.lift, set: at.set, seen: nil, load: kept.fields.sent(.load), count: kept.fields.sent(.count), value: nil, nonce: id), .button(id)),
+                .later(Self.patience, .late(id))]
+    }
+
+    /// What takes something away or answers a question.
+    private static let long: Set<String> = ["skip", "all", "finish", "discard", "done", "alerts", "nudge", "carry"]
+
+    /// Where a tap leads. now: nil for the big button, which rests by itself.
+    private mutating func follow(_ tap: ProgressTap, _ from: Source, _ now: Date?) -> [Order] {
+        switch tap {
+        case .act(let id, let value):
+            if let now, id != "rest.less", id != "rest.more" { begin(Self.long.contains(String(id.prefix { $0 != ":" })) ? Self.longRest : Self.rest, now) }
+            return [.ask(.workoutAct(id: id, value: value), from)]
+        case .open(let id, let args):
+            if let now { rest(Self.rest, now) }
+            return [.ask(.workoutOpen(id: id, args: args?.object?.compactMapValues(\.string)), from)]
+        case .share(let what, let key):
+            if let now { rest(Self.rest, now) }
+            return [.ask(.workoutShare(what: what.rawValue, key: key), from)]
+        case .page, .tab, .chat, .day, .place, .form:
+            if let now { rest(Self.rest, now) }
+            return [.go(tap)]
+        }
+    }
+
+    // MARK: The numbers
+
+    /// − or +: every tap counts, and one at its end does nothing.
+    public mutating func step(_ f: Field, _ way: Int, _ which: Which = .next, now: Date) -> [Order] {
+        guard !rests(now) else { return [] }
+        if which == .fix {
+            fix?.step(f, way)
+            return []
+        }
+        return kept.fields.step(f, way, model?.at?.numbers) ? tell() : []
+    }
+
+    /// The keys came up in a field.
+    public mutating func begin(_ f: Field, _ which: Which = .next) {
+        if which == .next { kept.fields.begin(f) } else { fix?.fields.begin(f) }
+    }
+
+    public mutating func type(_ text: String, into f: Field, _ which: Which = .next, now: Date) -> [Order] {
+        if which == .fix {
+            fix?.fields.type(text, into: f)
+            return []
+        }
+        let was = kept.fields
+        kept.fields.type(text, into: f)
+        return kept.fields == was ? [] : tell()
+    }
+
+    public mutating func leave(_ f: Field, _ which: Which = .next) {
+        if which == .next { kept.fields.leave(f) } else { fix?.fields.leave(f) }
+    }
+
+    /// The page hears of the numbers once they have stood for a moment: for the watch, the Lock Screen and its draft.
+    private mutating func tell() -> [Order] {
+        count += 1
+        telling = count
+        return [.later(0.4, .numbers(count))]
+    }
+
+    // MARK: What comes later
+
+    public mutating func due(_ t: Token, now: Date) -> [Order] {
+        switch t {
+        case .numbers(let n):
+            guard telling == n else { return [] }
+            telling = nil
+            let load = kept.fields.sent(.load), reps = kept.fields.sent(.count)
+            guard up, let at = model?.at, load != nil || reps != nil else { return [] }
+            return [.ask(.workoutSet(id: "numbers", lift: at.lift, set: at.set, seen: nil, load: load, count: reps, value: nil, nonce: nil), .numbers)]
+        case .late(let id):
+            guard let o = out, o.id == id else { return [] }
+            out = nil
+            guard !o.seen else { return [] }
+            buttonUntil = now
+            return [.failed]
+        }
+    }
+
+    public mutating func answered(_ s: Source, _ a: Answer, now: Date) -> [Order] {
+        switch s {
+        case .quiet, .numbers: return []
+        case .other: return a == .failed ? [.failed] : []
+        case .button(let id):
+            if a == .ok, logging?.nonce == id { logging = nil }
+            guard let o = out, o.id == id else { return [] }
+            out = nil
+            guard a != .ok, !o.seen else { return [] }
+            buttonUntil = now
+            return said(a, .next)
+        case .fix:
+            let what = asked
+            asked = nil
+            guard fix != nil else { return a == .ok ? [] : [.failed] }
+            switch a {
+            case .ok:
+                fix = nil
+                rest(what == .remove ? Self.longRest : Self.rest, now)
+                return []
+            case .refused:
+                fix = nil
+                rest(Self.rest, now)
+                return [.failed]
+            default: return said(a, .fix)
+            }
+        }
+    }
+
+    private mutating func said(_ a: Answer, _ which: Which) -> [Order] {
+        switch a {
+        case .ok, .refused: return []
+        case .failed: return [.failed]
+        case .invalid(let field, let words):
+            if which == .next { logging = nil }   // nothing went in
+            if let f = Field(rawValue: field) { if which == .next { kept.fields.refuse(f, words) } else { fix?.fields.refuse(f, words) } }
+            return [.say(words)]
+        }
+    }
+
+    /// The clock moved on. The end of a rest is felt when it comes, not when somebody is back in the app long after it.
+    public mutating func tick(now: Date) -> [Order] {
+        guard let r = model?.rest, now >= r.ends else { return [] }
+        var orders: [Order] = []
+        if felt != r.ends {
+            felt = r.ends
+            if now < r.ends.addingTimeInterval(1) { orders.append(.feel(.done)) }
+        }
+        if up, told != r.ends {
+            told = r.ends
+            orders.append(.ask(.workoutAct(id: "rest.over", value: r.mark), .quiet))
+        }
+        return orders
+    }
+}

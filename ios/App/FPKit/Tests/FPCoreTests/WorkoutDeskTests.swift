@@ -1,0 +1,498 @@
+import Foundation
+import XCTest
+import FPCore
+
+/// Which presses on the open workout count, what each asks of the page and what the answer means, on the workouts the page
+/// built (`Fixtures/workout`) and at moments written down.
+final class WorkoutDeskTests: XCTestCase {
+    private typealias Order = WorkoutDesk.Order
+    private let t0 = Date(timeIntervalSince1970: 1_797_875_000)
+    private func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+    private func model(_ name: String) throws -> WorkoutModel { try WorkoutModelTests.model(name) }
+    /// One of the page's with something else in it.
+    private func model(_ name: String, _ more: [String: JSONValue]) throws -> WorkoutModel {
+        let json = try JSONText.parse(utf8: FixtureFiles.data("workout/\(name).json"))
+        return try WorkoutModel(json: .object((json.object ?? [:]).merging(more) { $1 }))
+    }
+    /// The first exercise's first set as it reads after somebody put it right.
+    private func putRight(_ name: String, _ more: [String: JSONValue]) throws -> WorkoutModel {
+        let json = try JSONText.parse(utf8: FixtureFiles.data("workout/\(name).json"))
+        var lifts = try XCTUnwrap(json["lifts"]?.array), lift = try XCTUnwrap(lifts[0].object), sets = try XCTUnwrap(lift["sets"]?.array)
+        sets[0] = .object((sets[0].object ?? [:]).merging(more) { $1 })
+        lift["sets"] = .array(sets)
+        lifts[0] = .object(lift)
+        return try model(name, ["lifts": .array(lifts)])
+    }
+    /// A desk that has stood for a while on that workout.
+    private func desk(_ name: String) throws -> WorkoutDesk {
+        var d = WorkoutDesk()
+        _ = d.take(try model(name), now: at(-60))
+        return d
+    }
+
+    private func set(_ id: String, _ lift: String, _ set: Int, seen: Int? = nil, load: String? = nil, count: String? = nil, value: String? = nil, _ nonce: String? = nil) -> Intent {
+        .workoutSet(id: id, lift: lift, set: set, seen: seen, load: load, count: count, value: value, nonce: nonce)
+    }
+    private func asks(_ o: [Order]) -> [Intent] { o.compactMap { if case .ask(let i, _) = $0 { return i } else { return nil } } }
+    private let press = "Overhead Press"
+
+    // MARK: The big button
+
+    func testASetIsLoggedOnce() throws {
+        var d = try desk("first")
+        XCTAssertFalse(d.buttonRests(at(0)))
+        XCTAssertEqual(d.press(.button, now: at(0), nonce: "a"), [.feel(.set), .ask(set("log", "Bench Press", 0, "a"), .button("a")), .later(2, .late("a"))])
+        XCTAssertTrue(d.buttonRests(at(0.05)))
+        XCTAssertEqual(d.press(.button, now: at(0.2), nonce: "b"), [], "one is on its way")
+        XCTAssertEqual(d.answered(.button("a"), .ok, now: at(0.06)), [])
+        XCTAssertTrue(d.buttonRests(at(0.07)), "done, and its model is on its way")
+        // the model: a record, a rest, and the button is another one
+        XCTAssertEqual(d.take(try model("record"), now: at(0.1)), [.feel(.record), .say(try XCTUnwrap(model("record").say?.text))])
+        XCTAssertEqual(d.press(.button, now: at(0.98), nonce: "c"), [], "what it does has just changed under the finger")
+        XCTAssertTrue(d.buttonRests(at(0.99)))
+        XCTAssertFalse(d.buttonRests(at(1.01)))
+        let mark = try XCTUnwrap(d.model?.rest?.mark)
+        XCTAssertEqual(asks(d.press(.button, now: at(1.1), nonce: "d")), [.workoutAct(id: "rest.skip", value: mark)])
+        XCTAssertEqual(d.due(.late("a"), now: at(2)), [], "that press came through")
+    }
+
+    /// The model can be there before the answer is.
+    func testTheModelBeforeTheAnswer() throws {
+        var d = try desk("first")
+        _ = d.press(.button, now: at(0), nonce: "a")
+        _ = d.take(try model("record"), now: at(0.05))
+        XCTAssertTrue(d.buttonRests(at(1.5)), "its answer is still out")
+        XCTAssertEqual(d.due(.late("a"), now: at(2)), [], "it plainly came through: nothing to say")
+        XCTAssertFalse(d.buttonRests(at(2)))
+        XCTAssertEqual(d.answered(.button("a"), .ok, now: at(2.5)), [])
+    }
+
+    /// A button that changes by itself rests too: Skip rest pressed as the clock runs out would log a set.
+    func testAButtonThatChangedByItself() throws {
+        var d = try desk("record")
+        _ = d.take(try model("record", ["then": "Next: Dips"]), now: at(0))
+        XCTAssertFalse(d.buttonRests(at(0)), "the same button")
+        _ = d.take(try model("first"), now: at(1))
+        XCTAssertTrue(d.buttonRests(at(1.89)))
+        XCTAssertFalse(d.buttonRests(at(1.91)))
+        // the next set's button is another one though it logs too, and another rest's though it skips one too
+        for (name, logs) in [("skipped", true), ("more", true), ("record", false), ("answered", false)] {
+            _ = d.take(try model(name), now: at(10))
+            d.moved(now: at(10))
+            XCTAssertFalse(d.buttonRests(at(20)))
+            XCTAssertEqual(d.model?.logs, logs, name)
+        }
+        _ = d.take(try model("skipped"), now: at(30))
+        _ = d.take(try model("more"), now: at(40))
+        XCTAssertTrue(d.buttonRests(at(40.8)))
+        _ = d.take(try model("record"), now: at(50))
+        _ = d.take(try model("answered"), now: at(60))
+        XCTAssertTrue(d.buttonRests(at(60.8)))
+    }
+
+    /// An act the page answers without a new model (its question was answered with no) leaves the button free after 0.9 s.
+    func testAnActThatCameToNothing() throws {
+        var d = try desk("done")
+        XCTAssertEqual(d.press(.button, now: at(0), nonce: "a"), [.ask(.workoutAct(id: "finish", value: nil), .button("a")), .later(2, .late("a"))], "nothing to feel: no set was logged")
+        _ = d.answered(.button("a"), .ok, now: at(0.05))
+        XCTAssertTrue(d.buttonRests(at(0.89)))
+        XCTAssertFalse(d.buttonRests(at(0.91)))
+        XCTAssertEqual(d.due(.late("a"), now: at(2)), [])
+    }
+
+    func testNumbersGoAlongWhenTheyWereTouched() throws {
+        var d = try desk("first")
+        XCTAssertEqual(d.step(.load, 1, now: at(0)), [.later(0.4, .numbers(1))])
+        XCTAssertEqual(d.step(.load, 1, now: at(0.2)), [.later(0.4, .numbers(2))])
+        XCTAssertEqual(d.step(.count, -1, now: at(0.3)), [.later(0.4, .numbers(3))])
+        XCTAssertEqual(d.text(.load), "205")
+        XCTAssertEqual(d.due(.numbers(1), now: at(0.4)), [])
+        XCTAssertEqual(d.due(.numbers(3), now: at(0.7)), [.ask(set("numbers", "Bench Press", 0, load: "205", count: "3"), .numbers)])
+        XCTAssertEqual(d.due(.numbers(3), now: at(0.8)), [], "said once")
+        XCTAssertEqual(asks(d.press(.button, now: at(1), nonce: "a")), [set("log", "Bench Press", 0, load: "205", count: "3", "a")])
+    }
+
+    /// Numbers that were about to be told go with the set itself.
+    func testNumbersAreNotToldAfterTheSet() throws {
+        var d = try desk("first")
+        _ = d.step(.count, 1, now: at(0))
+        XCTAssertEqual(asks(d.press(.button, now: at(0.1), nonce: "a")), [set("log", "Bench Press", 0, count: "5", "a")])
+        XCTAssertEqual(d.due(.numbers(1), now: at(0.4)), [])
+        // at its end a step says nothing
+        var e = try desk("first")
+        for _ in 0..<3 { XCTAssertEqual(e.step(.count, -1, now: at(0)).count, 1) }
+        XCTAssertEqual(e.text(.count), "1")
+        XCTAssertEqual(e.step(.count, -1, now: at(0)), [])
+        // and those of the set before are told to nobody
+        var f = try desk("first")
+        _ = f.step(.count, 1, now: at(0))
+        _ = f.take(try model("next-lift"), now: at(0.1))
+        XCTAssertEqual(f.due(.numbers(1), now: at(0.4)), [])
+    }
+
+    func testTyping() throws {
+        var d = try desk("first")
+        d.begin(.load)
+        XCTAssertEqual(d.type("197,5", into: .load, now: at(0)), [.later(0.4, .numbers(1))])
+        XCTAssertEqual(d.type("197,5", into: .load, now: at(0)), [], "a field that says the same again")
+        d.leave(.load)
+        XCTAssertEqual(asks(d.due(.numbers(1), now: at(0.4))), [set("numbers", "Bench Press", 0, load: "197.5")])
+        d.begin(.load)
+        XCTAssertEqual(d.type("", into: .load, now: at(1)), [.later(0.4, .numbers(2))])
+        XCTAssertEqual(d.due(.numbers(2), now: at(1.4)), [], "an emptied field tells nothing while it has the keys")
+        d.leave(.load)
+        XCTAssertEqual(d.text(.load), "195")
+        // logged with the keys still up, the field is judged there and then
+        d.begin(.count)
+        _ = d.type("6.", into: .count, now: at(3))
+        XCTAssertEqual(asks(d.press(.button, now: at(3.1), nonce: "a")), [set("log", "Bench Press", 0, count: "6", "a")])
+        XCTAssertNil(d.kept.fields.typing)
+    }
+
+    // MARK: Answers
+
+    func testARefusedNumberStandsWithItsWords() throws {
+        var d = try desk("odd-limit")
+        let lift = try XCTUnwrap(d.model?.at?.lift), n = try XCTUnwrap(d.model?.at?.set)
+        XCTAssertEqual(asks(d.press(.button, now: at(0), nonce: "a")), [set("log", lift, n, "a")])
+        XCTAssertEqual(d.answered(.button("a"), .invalid(field: "count", words: "Say how many reps you did."), now: at(0.05)), [.say("Say how many reps you did.")])
+        XCTAssertEqual(d.refusal(.count), "Say how many reps you did.")
+        XCTAssertNil(d.refusal(.load))
+        XCTAssertFalse(d.buttonRests(at(0.06)), "nothing has changed: at once again")
+        _ = d.step(.count, 1, now: at(0.3))
+        XCTAssertNil(d.refusal(.count))
+        XCTAssertEqual(asks(d.press(.button, now: at(0.5), nonce: "b")), [set("log", lift, n, count: "1", "b")], "nothing went in: a new press")
+        XCTAssertEqual(d.answered(.button("b"), .invalid(field: "mood", words: "No."), now: at(0.6)), [.say("No.")], "a field the glass does not know")
+    }
+
+    /// No answer in two seconds: the button is free again and says so, and the next press is the same one, not a second set.
+    func testAnAnswerThatNeverCame() throws {
+        var d = try desk("first")
+        _ = d.press(.button, now: at(0), nonce: "a")
+        XCTAssertTrue(d.buttonRests(at(1.99)))
+        XCTAssertEqual(d.due(.late("a"), now: at(2)), [.failed])
+        XCTAssertFalse(d.buttonRests(at(2)))
+        XCTAssertEqual(asks(d.press(.button, now: at(3), nonce: "b")), [set("log", "Bench Press", 0, "a")])
+        XCTAssertEqual(d.answered(.button("a"), .failed, now: at(3.1)), [.failed])
+        XCTAssertEqual(asks(d.press(.button, now: at(4), nonce: "c")), [set("log", "Bench Press", 0, "a")])
+        XCTAssertEqual(d.answered(.button("a"), .ok, now: at(4.1)), [])
+        // the same set again after a set was taken out is another press
+        _ = d.take(try model("answered"), now: at(4.2))
+        _ = d.take(try model("first"), now: at(6))
+        XCTAssertEqual(asks(d.press(.button, now: at(8), nonce: "d")), [set("log", "Bench Press", 0, "d")])
+    }
+
+    /// A late answer to one press frees no other.
+    func testAnAnswerToAnotherPress() throws {
+        var d = try desk("first")
+        _ = d.press(.button, now: at(0), nonce: "a")
+        _ = d.due(.late("a"), now: at(2))
+        _ = d.take(try model("record"), now: at(2.1))
+        XCTAssertEqual(d.press(.button, now: at(4), nonce: "b").count, 2)
+        XCTAssertEqual(d.answered(.button("a"), .failed, now: at(5)), [], "it is long over")
+        XCTAssertTrue(d.buttonRests(at(5.5)))
+        XCTAssertEqual(d.due(.late("b"), now: at(6)), [.failed])
+    }
+
+    /// Stale, busy, off: the page sends a model by itself or has said why. Nothing for the glass to say, and the button is
+    /// free.
+    func testARefusalWithoutWords() throws {
+        var d = try desk("first")
+        _ = d.press(.button, now: at(0), nonce: "a")
+        XCTAssertEqual(d.answered(.button("a"), .refused, now: at(0.1)), [])
+        XCTAssertFalse(d.buttonRests(at(0.11)))
+        XCTAssertEqual(d.answered(.numbers, .failed, now: at(0.2)), [], "numbers that did not come through go with the set")
+        XCTAssertEqual(d.answered(.numbers, .invalid(field: "load", words: "Type the load, or 0 for none."), now: at(0.3)), [], "nor is somebody told off who is still at it")
+        XCTAssertNil(d.refusal(.load))
+    }
+
+    /// While the page starts again its last model stands there, and nothing on it can be pressed.
+    func testAPageThatStartsAgain() throws {
+        var d = try desk("first")
+        _ = d.step(.load, 1, now: at(0))
+        _ = d.press(.open(lift: "Bench Press", set: 0), now: at(0), nonce: "")
+        d.away()
+        XCTAssertTrue(d.rests(at(50)))
+        XCTAssertTrue(d.buttonRests(at(50)))
+        XCTAssertEqual(d.press(.button, now: at(50), nonce: "a"), [])
+        XCTAssertEqual(d.press(.tap(.act("rest.more", value: "1")), now: at(50), nonce: "a"), [])
+        XCTAssertEqual(d.step(.load, 1, now: at(50)), [])
+        XCTAssertEqual(d.due(.numbers(1), now: at(50)), [])
+        XCTAssertEqual(d.text(.load), "200", "what stands on the glass stays")
+        _ = d.take(try model("first"), now: at(55))
+        XCTAssertFalse(d.rests(at(56)))
+        XCTAssertEqual(d.press(.button, now: at(56), nonce: "b").count, 3)
+        // a press that was out when the page went is not waited for
+        d.away()
+        XCTAssertEqual(d.due(.late("b"), now: at(58)), [], "the page that comes says what became of it")
+        XCTAssertEqual(d.answered(.button("b"), .failed, now: at(58)), [])
+    }
+
+    // MARK: Everything else
+
+    func testTheAnswerAboutEffort() throws {
+        var d = try desk("record")
+        XCTAssertEqual(d.press(.effort("7"), now: at(0), nonce: ""), [.ask(set("effort", "Bench Press", 0, value: "7"), .other)])
+        XCTAssertEqual(d.press(.effort("6"), now: at(0.1), nonce: ""), [], "the question about the other half of a pair may stand there now")
+        XCTAssertEqual(d.press(.effort("6"), now: at(0.4), nonce: "").count, 1, "still asked: nobody's answer came")
+        // answered it stands folded, until somebody opens it again
+        let answered = try model("record", ["ask": ["lift": "Bench Press", "set": 0, "text": "How many more could you have done?", "chosen": "6", "said": "You had 4 or more left"]])
+        _ = d.take(answered, now: at(0.5))
+        XCTAssertEqual(d.press(.effort("9"), now: at(2), nonce: ""), [])
+        XCTAssertEqual(d.press(.unfold, now: at(2), nonce: ""), [])
+        XCTAssertTrue(d.kept.asks(answered))
+        XCTAssertEqual(d.press(.effort("9"), now: at(2.5), nonce: "").count, 1)
+        XCTAssertFalse(d.kept.asks(answered))
+        var none = try desk("first")
+        XCTAssertEqual(none.press(.effort("7"), now: at(0), nonce: ""), [])
+    }
+
+    func testTheRestsStepsCountEach() throws {
+        var d = try desk("record")
+        let more = try XCTUnwrap(d.model?.rest?.more.tap), mark = try XCTUnwrap(d.model?.rest?.mark)
+        for i in 0..<4 { XCTAssertEqual(d.press(.tap(more), now: at(Double(i) * 0.1), nonce: ""), [.ask(.workoutAct(id: "rest.more", value: mark), .other)]) }
+    }
+
+    /// Rows and small buttons: what the first of two quick taps brought under the finger takes nothing for 0.35 s, and 0.9 s
+    /// after one that takes something away or answers a question.
+    func testTwoQuickTaps() throws {
+        for (first, rest) in [("go:Cable Fly", 0.35), ("take:Cable Fly", 0.35), ("more:Bench Press", 0.35), ("try:Bench Press", 0.35), ("skip:Bench Press", 0.9), ("discard", 0.9), ("finish", 0.9), ("alerts", 0.9), ("nudge", 0.9),
+                              ("carry:Bench Press", 0.9), ("all:Bench Press", 0.9)] {
+            var d = try desk("record")
+            XCTAssertEqual(asks(d.press(.tap(.act(first, value: nil)), now: at(0), nonce: "")), [.workoutAct(id: first, value: nil)])
+            XCTAssertEqual(d.press(.tap(.act("go:" + press, value: nil)), now: at(rest - 0.02), nonce: ""), [], first)
+            XCTAssertEqual(d.step(.load, 1, now: at(rest - 0.02)), [], "\(first): a stepper may stand there now")
+            XCTAssertEqual(d.press(.button, now: at(rest - 0.02), nonce: ""), [], first)
+            XCTAssertEqual(asks(d.press(.tap(.act("go:" + press, value: nil)), now: at(rest + 0.02), nonce: "")).count, 1, first)
+        }
+        // counted from the change it made, whenever that comes
+        var d = try desk("record")
+        _ = d.press(.tap(.act("skip:Bench Press", value: nil)), now: at(0), nonce: "")
+        _ = d.take(try model("skipped"), now: at(1.5))
+        XCTAssertTrue(d.rests(at(2.39)))
+        XCTAssertFalse(d.rests(at(2.41)))
+        _ = d.take(try model("skipped"), now: at(5))
+        XCTAssertFalse(d.rests(at(5)), "a change of nobody's making")
+        // a question that was answered with no: what comes long after it is none of its doing
+        _ = d.press(.tap(.act("discard", value: nil)), now: at(10), nonce: "")
+        _ = d.take(try model("skipped"), now: at(13))
+        XCTAssertFalse(d.rests(at(13)))
+    }
+
+    /// The rest ends by itself and the numbers stand where the clock stood.
+    func testAnotherFaceRests() throws {
+        var d = try desk("record")
+        _ = d.take(try model("answered"), now: at(0))
+        XCTAssertFalse(d.rests(at(0)), "one clock for another")
+        _ = d.take(try model("first"), now: at(1))
+        XCTAssertTrue(d.rests(at(1.34)))
+        XCTAssertFalse(d.rests(at(1.36)))
+    }
+
+    func testWhereATapLeads() throws {
+        var d = try desk("record")
+        XCTAssertEqual(asks(d.press(.tap(.open("cues:Bench Press", args: nil)), now: at(0), nonce: "")), [.workoutOpen(id: "cues:Bench Press", args: nil)])
+        XCTAssertEqual(asks(d.press(.tap(.open("edit:x", args: ["a": "b"])), now: at(1), nonce: "")), [.workoutOpen(id: "edit:x", args: ["a": "b"])])
+        XCTAssertEqual(asks(d.press(.tap(.share(what: .workout, key: "17")), now: at(2), nonce: "")), [.workoutShare(what: "workout", key: "17")])
+        XCTAssertEqual(d.press(.tap(.chat), now: at(3), nonce: ""), [.go(.chat)])
+        XCTAssertEqual(d.press(.tap(.page("lift:Bench Press")), now: at(4), nonce: ""), [.go(.page("lift:Bench Press"))])
+        XCTAssertEqual(d.answered(.other, .failed, now: at(5)), [.failed])
+        XCTAssertEqual(d.answered(.other, .refused, now: at(5)), [])
+        XCTAssertEqual(d.press(.look("Cable Fly"), now: at(6), nonce: ""), [])
+        XCTAssertEqual(d.lift?.key, "Cable Fly")
+        XCTAssertEqual(d.press(.look(nil), now: at(6.2), nonce: ""), [], "too soon")
+        XCTAssertEqual(d.lift?.key, "Cable Fly")
+    }
+
+    // MARK: A set put right
+
+    func testASetPutRight() throws {
+        var d = try desk("next-lift")
+        let bench = try XCTUnwrap(d.model?.lifts.first), done = bench.done
+        XCTAssertNil(d.fix)
+        XCTAssertEqual(d.press(.open(lift: bench.key, set: 1), now: at(0), nonce: ""), [])
+        let fix = try XCTUnwrap(d.fix)
+        XCTAssertEqual([fix.lift, "\(fix.set)"], [bench.key, "1"])
+        XCTAssertEqual([d.text(.load, .fix), d.text(.count, .fix), d.effort], ["195", "4", "8"])
+        XCTAssertEqual(d.press(.save, now: at(0.3), nonce: ""), [], "the sheet has just come up")
+        XCTAssertEqual(d.step(.load, -1, .fix, now: at(1)), [], "told to nobody before it is saved")
+        XCTAssertEqual(d.text(.load, .fix), "190")
+        XCTAssertEqual(d.text(.load), try model("next-lift").at?.load.text, "the next set's stays")
+        XCTAssertEqual(d.press(.chosen("10"), now: at(1.1), nonce: ""), [])
+        XCTAssertEqual(d.effort, "10")
+        XCTAssertEqual(d.press(.save, now: at(2), nonce: ""), [.ask(set("fix", bench.key, 1, seen: done, load: "190", value: "10"), .fix)])
+        XCTAssertEqual(d.press(.save, now: at(2.5), nonce: ""), [], "one is on its way")
+        XCTAssertEqual(d.press(.remove, now: at(2.5), nonce: ""), [])
+        XCTAssertNotNil(d.fix)
+        XCTAssertEqual(d.answered(.fix, .ok, now: at(2.6)), [])
+        XCTAssertNil(d.fix)
+        XCTAssertTrue(d.rests(at(2.9)))
+        XCTAssertFalse(d.rests(at(3)))
+    }
+
+    func testASheetLeftAsItWas() throws {
+        var d = try desk("next-lift")
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
+        XCTAssertEqual(d.press(.save, now: at(1), nonce: ""), [], "nothing was touched: nothing to ask")
+        XCTAssertNil(d.fix)
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(2), nonce: "")
+        _ = d.step(.load, 1, .fix, now: at(3))
+        XCTAssertEqual(d.press(.close, now: at(4), nonce: ""), [])
+        XCTAssertNil(d.fix)
+        XCTAssertTrue(d.rests(at(4.3)))
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(5), nonce: "")
+        XCTAssertEqual(d.text(.load, .fix), "195", "what was typed there is forgotten")
+        // only a set that is done can be put right
+        for (lift, n) in [(press, 0), ("Squat", 0), ("Bench Press", 9), ("Bench Press", -1)] {
+            var e = try desk("next-lift")
+            XCTAssertEqual(e.press(.open(lift: lift, set: n), now: at(0), nonce: ""), [])
+            XCTAssertNil(e.fix, lift)
+        }
+    }
+
+    func testARefusedCorrection() throws {
+        var d = try desk("next-lift")
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
+        d.begin(.count, .fix)
+        _ = d.type("0", into: .count, .fix, now: at(1))
+        XCTAssertEqual(asks(d.press(.save, now: at(2), nonce: "")), [set("fix", "Bench Press", 1, seen: 4, count: "0")])
+        XCTAssertEqual(d.answered(.fix, .invalid(field: "count", words: "Say how many reps you did."), now: at(2.1)), [.say("Say how many reps you did.")])
+        XCTAssertEqual(d.refusal(.count, .fix), "Say how many reps you did.")
+        XCTAssertNil(d.refusal(.count))
+        _ = d.step(.count, 1, .fix, now: at(3))
+        XCTAssertNil(d.refusal(.count, .fix))
+        XCTAssertEqual(asks(d.press(.save, now: at(4), nonce: "")).count, 1)
+        XCTAssertEqual(d.answered(.fix, .failed, now: at(5)), [.failed])
+        XCTAssertNotNil(d.fix, "the sheet stays with what was typed")
+        _ = d.press(.save, now: at(6), nonce: "")
+        XCTAssertEqual(d.answered(.fix, .refused, now: at(7)), [.failed], "the sets have changed under it")
+        XCTAssertNil(d.fix)
+        // closed before its answer: only a failure is still worth a word
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(10), nonce: "")
+        _ = d.step(.count, 1, .fix, now: at(11))
+        _ = d.press(.save, now: at(12), nonce: "")
+        _ = d.press(.close, now: at(12.5), nonce: "")
+        XCTAssertNil(d.fix)
+        XCTAssertEqual(d.answered(.fix, .invalid(field: "count", words: "x"), now: at(12.6)), [.failed])
+    }
+
+    func testASetTakenOut() throws {
+        var d = try desk("next-lift")
+        _ = d.press(.open(lift: "Bench Press", set: 0), now: at(0), nonce: "")
+        XCTAssertEqual(d.press(.remove, now: at(1), nonce: ""), [.ask(set("remove", "Bench Press", 0, seen: 4), .fix)])
+        XCTAssertEqual(d.answered(.fix, .ok, now: at(1.1)), [])
+        XCTAssertNil(d.fix)
+        XCTAssertEqual(d.press(.open(lift: "Bench Press", set: 0), now: at(1.9), nonce: ""), [], "the next set stands there now")
+        XCTAssertNil(d.fix)
+        _ = d.press(.open(lift: "Bench Press", set: 0), now: at(2.1), nonce: "")
+        XCTAssertNotNil(d.fix)
+    }
+
+    /// The sheet stands while its set reads as it did when it was opened; sets that come after it are no matter.
+    func testAModelWhileTheSheetIsUp() throws {
+        var d = try desk("record")
+        _ = d.press(.open(lift: "Bench Press", set: 0), now: at(0), nonce: "")
+        _ = d.step(.count, 1, .fix, now: at(1))
+        _ = d.take(try model("next-lift"), now: at(2))
+        XCTAssertEqual(d.text(.count, .fix), "5")
+        XCTAssertEqual(asks(d.press(.save, now: at(4), nonce: "")), [set("fix", "Bench Press", 0, seen: 4, count: "5")])
+        // put right somewhere else, or gone
+        for (name, other) in [("another load", try putRight("record", ["load": "190"])), ("another count", try putRight("record", ["count": "5"])), ("none done", try model("first")), ("filed", try model("end")), ("put down", try model("waiting"))] {
+            var e = try desk("record")
+            _ = e.press(.open(lift: "Bench Press", set: 0), now: at(0), nonce: "")
+            XCTAssertNotNil(e.fix)
+            _ = e.take(other, now: at(1))
+            XCTAssertNil(e.fix, name)
+        }
+        // answered elsewhere, its effort alone is no other set
+        var f = try desk("record")
+        _ = f.press(.open(lift: "Bench Press", set: 0), now: at(0), nonce: "")
+        _ = f.take(try putRight("record", ["effort": "10"]), now: at(1))
+        XCTAssertNotNil(f.fix)
+    }
+
+    // MARK: The clock
+
+    func testTheRestIsOver() throws {
+        var d = try desk("record")
+        let r = try XCTUnwrap(d.model?.rest)
+        XCTAssertEqual(d.tick(now: r.ends.addingTimeInterval(-0.5)), [])
+        XCTAssertEqual(d.tick(now: r.ends), [.feel(.done), .ask(.workoutAct(id: "rest.over", value: r.mark), .quiet)])
+        XCTAssertEqual(d.tick(now: r.ends.addingTimeInterval(1)), [], "said once")
+        XCTAssertEqual(d.answered(.quiet, .failed, now: r.ends), [], "nobody pressed anything")
+        // back in the app long after it ran out: its alert has buzzed then
+        var late = try desk("record")
+        XCTAssertEqual(late.tick(now: r.ends.addingTimeInterval(30)), [.ask(.workoutAct(id: "rest.over", value: r.mark), .quiet)])
+        var none = try desk("first")
+        XCTAssertEqual(none.tick(now: at(1_000_000)), [])
+        var waiting = try desk("waiting")
+        XCTAssertEqual(waiting.tick(now: at(1_000_000)), [])
+        var gone = try desk("record")
+        gone.away()
+        XCTAssertEqual(gone.tick(now: r.ends), [.feel(.done)], "the page is starting: it hears of nothing, the hand does")
+        XCTAssertEqual(gone.tick(now: r.ends.addingTimeInterval(1)), [])
+        _ = gone.take(try model("record"), now: r.ends.addingTimeInterval(2))
+        XCTAssertEqual(asks(gone.tick(now: r.ends.addingTimeInterval(2))).count, 1, "and now it can be told")
+    }
+
+    // MARK: Sizes, the first model and the end
+
+    func testASizeThePageAsksForAndOneTheOwnerTook() throws {
+        var d = WorkoutDesk()
+        let first = try model("first")
+        XCTAssertEqual(d.take(first, now: at(0)).contains(.size(.full)), first.show != nil)
+        XCTAssertTrue(d.buttonRests(at(0.5)), "it comes up where Start was pressed")
+        XCTAssertEqual(d.take(first, now: at(1)), [])
+        // the small bar pressed: the full screen's button comes up right where the finger is
+        d.moved(now: at(10))
+        XCTAssertTrue(d.buttonRests(at(10.89)))
+        XCTAssertEqual(d.press(.tap(.act("go:" + press, value: nil)), now: at(10.3), nonce: ""), [])
+        XCTAssertFalse(d.buttonRests(at(10.91)))
+        XCTAssertEqual(d.press(.tap(.act("go:" + press, value: nil)), now: at(10.4), nonce: "").count, 1)
+    }
+
+    /// Before the first model there is nothing to press.
+    func testNothingYet() {
+        var d = WorkoutDesk()
+        XCTAssertTrue(d.rests(at(0)))
+        XCTAssertEqual(d.press(.button, now: at(0), nonce: "a"), [])
+        XCTAssertEqual(d.tick(now: at(0)), [])
+        XCTAssertEqual(d.text(.load), "")
+        XCTAssertNil(d.lift)
+    }
+
+    /// A record is felt once, and never when a page that starts again tells of it anew.
+    func testARecordIsFeltOnce() throws {
+        var d = try desk("first")
+        XCTAssertTrue(d.take(try model("record"), now: at(0)).contains(.feel(.record)))
+        XCTAssertFalse(d.take(try model("answered"), now: at(1)).contains(.feel(.record)))
+        XCTAssertFalse(d.take(try model("record"), now: at(2)).contains(.feel(.record)))
+        var began = WorkoutDesk()
+        XCTAssertFalse(began.take(try model("record"), now: at(0)).contains(.feel(.record)))
+        XCTAssertFalse(began.take(try model("answered"), now: at(0)).contains(.feel(.record)))
+    }
+
+    func testTheEnd() throws {
+        var d = try desk("done")
+        XCTAssertEqual(asks(d.press(.button, now: at(0), nonce: "a")), [.workoutAct(id: "finish", value: nil)])
+        let end = try model("end")
+        XCTAssertTrue(d.take(end, now: at(0.2)).contains(.feel(.done)))
+        XCTAssertFalse(d.take(end, now: at(0.3)).contains(.feel(.done)))
+        XCTAssertEqual(d.press(.button, now: at(1), nonce: "b"), [], "Done stands where Finish stood")
+        _ = d.answered(.button("a"), .ok, now: at(0.3))
+        XCTAssertEqual(asks(d.press(.button, now: at(1.2), nonce: "c")), [.workoutAct(id: "done", value: nil)])
+        // begun on the summary there is nothing to feel
+        var e = WorkoutDesk()
+        XCTAssertFalse(e.take(end, now: at(0)).contains(.feel(.done)))
+    }
+
+    /// Nothing the glass writes about itself into the log holds a word of the owner's.
+    func testWhatIsLogged() throws {
+        var d = try desk("first")
+        _ = d.step(.load, 1, now: at(0))
+        for o in d.press(.button, now: at(0.1), nonce: "secret") { XCTAssertFalse(o.word.contains("Bench") || o.word.contains("200") || o.word.contains("secret"), o.word) }
+        d = try desk("first")
+        XCTAssertEqual(d.press(.tap(.act("skip:Bench Press", value: nil)), now: at(5), nonce: "").map(\.word), ["ask workout.act skip"])
+        XCTAssertEqual([Order.feel(.record), .say("Set 1 logged."), .size(.small), .later(2, .late("a")), .failed, .go(.chat)].map(\.word), ["feel record", "say", "size small", "later", "failed", "go"])
+    }
+}

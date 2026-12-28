@@ -41,6 +41,8 @@ public struct WorkoutModel: Equatable, Sendable {
     /// How the effort of a set is asked, for the one just logged and for one that is put right.
     public let effort: Effort?
     public let ask: Ask?
+    /// The set logged last is a record, for as long as it is the last thing that happened.
+    public let record: Record?
     public let offer: Offer?
     /// The watch logs it: "Your watch is logging this workout."
     public let watch: String?
@@ -50,6 +52,8 @@ public struct WorkoutModel: Equatable, Sendable {
     public let say: Say?
     /// The summary, once it is filed.
     public let end: End?
+    /// The page's words in place of the few Swift says by itself, by name.
+    public let words: [String: String]
     /// What was left out, each named once by its place and what was missing.
     public let skipped: [String]
 
@@ -58,6 +62,8 @@ public struct WorkoutModel: Equatable, Sendable {
     public var lift: Lift? { at.flatMap { a in lifts.first { $0.key == a.lift } } }
     /// The button files the next set: its press is `workout.set`, with the numbers that were touched.
     public var logs: Bool { button.tap == .act("log", value: nil) }
+    /// A word of Swift's own, or what the page says in its place.
+    public func word(_ name: String, _ own: String) -> String { words[name] ?? own }
 
     /// Waiting: put down when the app was closed, until Resume.
     public enum State: String, Equatable, Sendable { case waiting, open, end }
@@ -229,8 +235,6 @@ public struct WorkoutModel: Equatable, Sendable {
         /// "195 lb × 4".
         public let text: String
         public let spoken: String
-        /// The set before it was a record.
-        public let record: Record?
         public let less: Step
         public let more: Step
         /// Which rest it is: what every press about it carries, so that a late one changes no other.
@@ -241,6 +245,7 @@ public struct WorkoutModel: Equatable, Sendable {
     }
 
     public struct Record: Equatable, Sendable {
+        /// "Record", with the exercise's name where another one stands beside it.
         public let title: String
         /// "195 lb × 4. Your best was 190 lb."
         public let text: String
@@ -395,6 +400,8 @@ public struct WorkoutModel: Equatable, Sendable {
             guard effort != nil else { throw Missing("no answers") }
             return ask
         }
+        record = part("record") { r, _ in try Record(title: need(r, "title"), text: need(r, "text")) }
+        words = (json["words"]?.object ?? [:]).compactMapValues { progressText($0) }
         offer = part("offer") { o, _ in try Offer(text: need(o, "text"), yes: Self.button(o, "yes"), no: Self.button(o, "no")) }
         say = part("say") { s, _ in try Say(text: need(s, "text"), n: s["n"]?.int ?? 0) }
         end = state != .end ? nil : part("end") { e, skips in
@@ -518,7 +525,6 @@ extension WorkoutModel.Rest {
         head = json["head"]?.string ?? ""
         text = json["text"]?.string ?? ""
         spoken = progressText(json["spoken"]) ?? [head, text].filter { !$0.isEmpty }.joined(separator: ", ")
-        record = json["record"].flatMap { r in progressText(r["title"]).map { WorkoutModel.Record(title: $0, text: r["text"]?.string ?? "") } }
         func step(_ key: String) throws -> WorkoutModel.Step {
             guard let s = json[key], let title = progressText(s["title"]), let tap = ProgressTap(json: s["tap"]) else { throw Missing("no \(key)") }
             return WorkoutModel.Step(title: title, spoken: progressText(s["spoken"]) ?? title, tap: tap)
