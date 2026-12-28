@@ -1,0 +1,178 @@
+#if os(iOS)
+import SwiftUI
+import UIKit
+
+// A sheet of the iPhone's over a native screen, over the tab bar too: the Log's forms, and the set of a workout that is put
+// right.
+
+/// What brings a sheet up and takes it down: UIKit (a test's own stand-in: with no app around the tests UIKit never ends a
+/// sheet's way up and takes no dismissal of one, animated or not).
+@MainActor
+protocol FormSheets: AnyObject {
+    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void)
+    func send(_ sheet: UIViewController, done: @escaping () -> Void)
+    /// The sheet is over its host still, on its way up, standing or on its way down.
+    func stands(_ sheet: UIViewController) -> Bool
+}
+
+/// The iPhone's own: the sheet slides up and down.
+@MainActor
+final class UIKitFormSheets: FormSheets {
+    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void) {
+        host.present(sheet, animated: true, completion: done)
+    }
+
+    func send(_ sheet: UIViewController, done: @escaping () -> Void) { sheet.dismiss(animated: true, completion: done) }
+
+    func stands(_ sheet: UIViewController) -> Bool { sheet.presentingViewController != nil }
+}
+
+/// A sheet that is told when it stands.
+@MainActor
+protocol RisingSheet: UIViewController {
+    /// UIKit has brought it up, and takes a dismissal.
+    var up: Bool { get set }
+}
+
+/// The one sheet a controller has over it: up while something is wanted there, gone when nothing is. UIKit takes no dismissal
+/// while it still brings a sheet up, and no other sheet while one is on its way: whatever comes meanwhile waits.
+@MainActor
+final class SheetSlot<Sheet: RisingSheet> {
+    /// The sheet that is up, or on its way up.
+    private(set) weak var sheet: Sheet?
+    /// The one that slides away, or waits to stand before it can.
+    private var leaving: Sheet?
+    var sheets: FormSheets = UIKitFormSheets()
+
+    private unowned let host: UIViewController
+    private let wanted: () -> Bool
+    private let make: (_ gone: @escaping () -> Void) -> Sheet
+    /// Something else of the iPhone's is up: no sheet comes over it, and what was wanted is given up.
+    private let refused: () -> Void
+
+    /// make: a new sheet, which calls `gone` when a finger has dragged it away.
+    init(over host: UIViewController, wanted: @escaping () -> Bool, make: @escaping (_ gone: @escaping () -> Void) -> Sheet, refused: @escaping () -> Void) {
+        self.host = host
+        self.wanted = wanted
+        self.make = make
+        self.refused = refused
+    }
+
+    /// Something is wanted there, or nothing is any more.
+    func follow() {
+        guard wanted() else {
+            guard let old = sheet else { return }
+            sheet = nil
+            leaving = old
+            return close(old)
+        }
+        // one that is still on its way out brings the next one up when it has gone (`close`)
+        if let old = leaving, !sheets.stands(old) { leaving = nil }
+        guard sheet == nil, leaving == nil, host.viewIfLoaded?.window != nil else { return }
+        guard host.presentedViewController == nil else { return refused() }
+        let new = make { [weak self] in self?.sheet = nil }
+        sheet = new
+        sheets.bring(new, over: host) { [weak self, weak new] in
+            guard let self, let new else { return }
+            new.up = true
+            if self.leaving === new { self.close(new) }
+        }
+    }
+
+    private func close(_ old: Sheet) {
+        guard old.up else { return }
+        sheets.send(old) { [weak self] in
+            guard let self, self.leaving === old else { return }
+            self.leaving = nil
+            if self.wanted() { self.follow() }
+        }
+    }
+}
+
+/// A sheet as tall as what it draws, then large. It closes nothing by itself but under a finger, which it tells (`dragged`).
+/// What it draws has a hosting controller of its own inside it (`form`), so that what rests (`restView`) lies beside that
+/// one's view and never in it: SwiftUI reports a view of ours in a hosting controller's view as a fault ("may result in a
+/// broken view hierarchy").
+@MainActor
+class FittedSheet<Content: View>: UIViewController, UISheetPresentationControllerDelegate, RisingSheet {
+    let form: UIHostingController<Content>
+    private let dragged: () -> Void
+    /// How high its content is without the safe area under it (0: not laid out yet).
+    private(set) var tall: CGFloat = 0
+    var up = false { didSet { if up, !oldValue { stood() } } }
+    /// How long it takes no touch once it stands: it comes up under the finger that pressed its button, and its Save stands
+    /// where that button was. The second of two taps, 0.7 s after the first, pressed it and filed a weigh-in nobody meant
+    /// (27 Dec: the weight form is whole with nothing typed); one above the sheet took it down again on its way up, and
+    /// until it has rested no finger does.
+    private let rest: TimeInterval
+    /// Over its content from the moment the view is made until it has stood for `rest`: a touch that begins on it is lost.
+    private let restView = RestView()
+    private var standing = false
+    private var rested = false
+
+    /// paper: the room's look, whatever the phone's (nil: not known).
+    init(_ content: Content, paper: Bool?, rest: TimeInterval, dragged: @escaping () -> Void) {
+        self.dragged = dragged
+        self.rest = rest
+        form = UIHostingController(rootView: content)
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .pageSheet
+        isModalInPresentation = rest > 0
+        if let paper { overrideUserInterfaceStyle = paper ? .light : .dark }
+        guard let sheet = sheetPresentationController else { return }
+        sheet.detents = [.custom(identifier: .init("fits")) { [weak self] context in
+            let most = context.maximumDetentValue
+            return min(self.map { $0.tall > 0 ? $0.tall : most * 0.6 } ?? most, most)
+        }, .large()]
+        sheet.prefersGrabberVisible = true
+        sheet.delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        addChild(form)
+        form.view.frame = view.bounds
+        form.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(form.view)
+        form.didMove(toParent: self)
+        guard rest > 0, !rested else { return }
+        restView.takes = { _ in true }
+        restView.frame = view.bounds
+        restView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(restView)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        stood()
+    }
+
+    /// Once, at whichever comes first: its slot's word that UIKit has brought it up (`up`), or UIKit's own.
+    private func stood() {
+        guard !standing else { return }
+        standing = true
+        guard rest > 0 else { return endRest() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + rest) { [weak self] in MainActor.assumeIsolated { self?.endRest() } }
+    }
+
+    private func endRest() {
+        rested = true
+        restView.removeFromSuperview()
+        isModalInPresentation = false
+    }
+
+    /// Its content is as high as this now.
+    func grow(_ height: CGFloat) {
+        guard abs(height - tall) > 0.5 else { return }
+        let first = tall == 0
+        tall = height
+        guard let sheet = sheetPresentationController else { return }
+        if first { sheet.invalidateDetents() } else { sheet.animateChanges { sheet.invalidateDetents() } }
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { dragged() }
+}
+#endif

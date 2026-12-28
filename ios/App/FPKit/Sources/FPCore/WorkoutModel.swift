@@ -202,6 +202,17 @@ public struct WorkoutModel: Equatable, Sendable {
         /// "in each hand".
         public let each: String?
 
+        /// The words in place of a 0 that stands in the field.
+        public func stands(for text: String) -> String? { WorkoutFields.number(text) == 0 ? word : nil }
+
+        /// The line under it, for what stands in the field: the plates, or what the weight is. Nothing under a 0.
+        public func under(_ text: String) -> String? {
+            guard let v = WorkoutFields.number(text), v > 0 else { return nil }
+            if let plates { return plates.words(v, unit: unit) }
+            if let each { return each.prefix(1).uppercased() + each.dropFirst() }
+            return plus ? "On top of your body weight" : nil
+        }
+
         func reading(_ text: String) -> Load { Load(text: text, unit: unit, step: step, least: least, most: most, word: word, plus: plus, plates: plates, each: each) }
     }
 
@@ -216,6 +227,12 @@ public struct WorkoutModel: Equatable, Sendable {
         public let one: String?
         /// Where the plan is no one number: "8 to 10", "to the limit".
         public let goal: String?
+
+        /// The word after it, for what stands in the field.
+        public func unit(_ text: String) -> String { (WorkoutFields.number(text) == 1 ? one : nil) ?? word ?? "" }
+
+        /// What the field is called.
+        public var named: String { word.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "How many" }
 
         func reading(_ text: String) -> Reps { Reps(text: text, step: step, least: least, word: word, one: one, goal: goal) }
     }

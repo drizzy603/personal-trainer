@@ -1,0 +1,146 @@
+#if os(iOS) && DEBUG
+import Foundation
+import UIKit
+import FPCore
+
+/// ShellProbe's hands on the native workout (build 68), `workout.<verb>`. A press goes where the views' own go, to the store,
+/// and only while a finger could make it: the size it is on stands there, no sheet of the page's and no question of the
+/// shell's is over it, and what lies on the correction's sheet only while that is up. An exercise is named by its number in
+/// the list, and no answer holds a name or a number of the owner's.
+///
+/// - `workout.wait {size: full|small|web, sheet?, over?, ms}`: until it stands at that size with nothing under way: the
+///   root at rest, the sheet of a set up or gone (`sheet`, false when it is not named), every press counted, and, full, its
+///   bottom button measured on the glass. `over: true`: until a rest's "Go" stands there.
+/// - `workout.press {what, …}`: `button` (the one big button of the size that is up), `smaller`, `larger`; `tap {id}`
+///   (whatever the model has to press, by its act: `rest.more`, `menu.0`, `try`, `alerts.yes`, `end.share`); `look {lift?}`,
+///   `effort {value}`, `unfold`, `open {lift, set}`; on the sheet `chosen {value}`, `save`, `remove`, `close`. `counted`:
+///   the desk took it.
+/// - `workout.step {field: load|count, way, fix?}`, `workout.type {field, value, fix?}` (the keys come, all of it is typed,
+///   the field is left; `keep: true` leaves the keys in it).
+/// - `workout.away`: a finger drags the sheet down.
+@available(iOS 26.0, *)
+@MainActor
+enum WorkoutProbe {
+    /// Why no finger could press on this size now, or nil.
+    static func notThere(_ root: RootTabController, _ size: RootTabController.WorkoutPlace, confirmOpen: Bool) -> String? {
+        let r = root.rules
+        if root.fellBack != nil { return "no native workout: the tab root fell back" }
+        if root.workout == .web { return size == .web ? nil : "no native workout" }
+        guard root.workout == size else { return "the workout is \(root.workout.rawValue)" }
+        if size == .full, !r.fullUp { return "the workout is not on screen: \(root.selected) is selected" }
+        if size == .small, !r.smallUp { return r.filed ? "a summary has no small size" : "the bar is hidden" }
+        if r.sheets { return "the workout is covered: a sheet of the page is open" }
+        if confirmOpen { return "the workout is covered: the shell's question is open" }
+        return nil
+    }
+
+    /// Everything the model gives to press, by its act.
+    static func taps(_ m: WorkoutModel, lift: WorkoutModel.Lift?) -> [(id: String, tap: ProgressTap)] {
+        var out: [(String, ProgressTap)] = []
+        if let r = m.rest { out += [("rest.less", r.less.tap), ("rest.more", r.more.tap)] }
+        if let h = m.at?.hint { out.append(("try", h.button.tap)) }
+        if let o = m.offer { out += [("alerts.yes", o.yes.tap), ("alerts.no", o.no.tap)] }
+        out += m.menu.enumerated().map { ("menu.\($0)", $1.tap) }
+        out += (lift?.menu ?? []).enumerated().map { ("lift.\($0)", $1.tap) }
+        if let s = m.end?.share { out.append(("end.share", s.tap)) }
+        return out
+    }
+
+    /// A step's answer; nil: `wait`, which its caller polls (`notYet`).
+    static func run(_ root: RootTabController, _ host: WorkoutHost, _ verb: String, _ step: [String: Any], confirmOpen: Bool) -> [String: Any] {
+        func failed(_ words: String) -> [String: Any] { ["ok": false, "error": words] }
+        let store = host.store, what = step["what"] as? String ?? "", place = root.workout, slot = host.full?.fixes, up = store.desk.fix != nil
+        if let why = notThere(root, place == .web ? .full : place, confirmOpen: confirmOpen) { return failed(why) }
+        guard let m = store.model else { return failed("no model") }
+        /// The presses of the sheet need it to stand, and all others that none is up.
+        func off(_ sheet: Bool) -> String? {
+            if sheet { return !up ? "no sheet is up" : slot?.sheet?.up == true ? nil : "its sheet is moving" }
+            return up || slot?.sheet != nil ? "a sheet is over it" : nil
+        }
+        func pressed(_ act: () -> Void) -> [String: Any] {
+            let n = store.presses
+            act()
+            return ["ok": true, "counted": store.presses != n]
+        }
+        let fix = step["fix"] as? Bool == true
+        switch verb {
+        case "press":
+            let i = step["lift"] as? Int, set = step["set"] as? Int, value = step["value"] as? String ?? ""
+            if let i, !m.lifts.indices.contains(i) { return failed("no such exercise") }
+            let onSheet = ["chosen", "save", "remove", "close"].contains(what)
+            if let why = off(onSheet) { return failed(why) }
+            if place == .small, !["button", "larger"].contains(what) { return failed("the small bar has no such press") }
+            switch what {
+            case "button": return pressed { store.press(.button) }
+            case "smaller":
+                if place != .full { return failed("it is small") }
+                return pressed { store.smaller() }
+            case "larger":
+                if place != .small { return failed("it is full") }
+                return pressed { store.larger() }
+            case "look": return pressed { store.press(.look(i.map { m.lifts[$0].key })) }
+            case "effort": return pressed { store.press(.effort(value)) }
+            case "unfold": return pressed { store.press(.unfold) }
+            case "open":
+                guard let i, let set else { return failed("no exercise and set named") }
+                return pressed { store.press(.open(lift: m.lifts[i].key, set: set)) }
+            case "chosen": return pressed { store.press(.chosen(value)) }
+            case "save": return pressed { store.press(.save) }
+            case "remove": return pressed { store.press(.remove) }
+            case "close": return pressed { store.press(.close) }
+            case "tap":
+                let all = taps(m, lift: store.desk.lift)
+                guard let t = all.first(where: { $0.id == step["id"] as? String }) else { return failed("nothing to press there but \(all.map(\.id).joined(separator: ", "))") }
+                return pressed { store.press(.tap(t.tap)) }
+            default: return failed("no such press")
+            }
+        case "step", "type":
+            guard let f = (step["field"] as? String).flatMap(WorkoutDesk.Field.init(rawValue:)) else { return failed("no such field") }
+            if let why = off(fix) { return failed(why) }
+            if place != .full { return failed("the small bar has no fields") }
+            if !fix, m.at == nil { return failed("no set is next") }
+            let which: WorkoutDesk.Which = fix ? .fix : .next
+            if verb == "step" {
+                let was = store.desk.text(f, which)
+                store.step(f, step["way"] as? Int ?? 1, which)
+                return ["ok": true, "counted": store.desk.text(f, which) != was]
+            }
+            let text = step["value"] as? String ?? ""
+            store.begin(f, which)
+            store.type(text, into: f, which)
+            if step["keep"] as? Bool != true { store.leave(f, which) }
+            return ["ok": true, "length": text.utf16.count]
+        case "away":
+            if let why = off(true) { return failed(why) }
+            guard let sheet = slot?.sheet, let presentation = sheet.presentationController else { return failed("no sheet is up") }
+            sheet.dismiss(animated: true) { sheet.presentationControllerDidDismiss(presentation) }
+            return ["ok": true]
+        default: return failed("no such step")
+        }
+    }
+
+    /// Why a `workout.wait` waits on, or nil.
+    static func notYet(_ root: RootTabController, _ host: WorkoutHost, _ step: [String: Any], confirmOpen: Bool, now: Date = Date()) -> String? {
+        guard let size = RootTabController.WorkoutPlace(rawValue: step["size"] as? String ?? "") else { return "no such size" }
+        if let why = notThere(root, size, confirmOpen: confirmOpen) { return why }
+        if root.moving != nil { return "it is moving" }
+        guard size != .web else { return nil }
+        let store = host.store, slot = host.full?.fixes, wants = step["sheet"] as? Bool ?? false
+        if store.model == nil { return "no model" }
+        if (store.desk.fix != nil) != wants { return wants ? "no sheet is up" : "a sheet is over it" }
+        if wants ? slot?.sheet?.up != true : slot?.sheet != nil || host.full?.presentedViewController != nil { return "its sheet is moving" }
+        if step["over"] as? Bool == true { return store.over ? nil : "no rest has just ended" }
+        if store.desk.rests(now) || store.desk.buttonRests(now) { return "it rests" }
+        if size == .full, host.over <= 0 { return "its bottom button is not on the glass" }
+        return nil
+    }
+
+    static func report(_ root: RootTabController, _ host: WorkoutHost) -> [String: Any] {
+        let r = root.rules, store = host.store, slot = host.full?.fixes
+        return ["place": root.workout.rawValue, "full": r.fullUp, "small": r.smallUp, "accessory": root.bottomAccessory != nil, "visit": r.sheets && r.fullUp,
+                "over": Double(host.over.rounded()), "sheet": slot?.sheet.map { $0.up ? "up" : "moving" } ?? NSNull(), "sheetTall": slot?.sheet.map { Double($0.tall.rounded()) } ?? NSNull(),
+                "awake": Awake.shared.holds("workout"), "go": store.over,
+                "taps": store.model.map { taps($0, lift: store.desk.lift).map(\.id) } ?? []].merging(host.describe()) { a, _ in a }
+    }
+}
+#endif

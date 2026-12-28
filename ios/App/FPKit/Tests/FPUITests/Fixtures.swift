@@ -104,6 +104,28 @@ enum LayoutFixtures {
     }
 }
 
+/// The native workout's models, built by the page (Tests/FPCoreTests/Fixtures/workout), read from the source tree.
+enum WorkoutFixtures {
+    static let dir: URL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("FPCoreTests/Fixtures/workout", isDirectory: true)
+
+    /// Every state by its name; the plates' answers are no model.
+    static func names() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".json") && $0 != "plates.json" }.map { String($0.dropLast(5)) }.sorted()
+    }
+
+    /// To be changed by a test.
+    static func object(_ name: String) -> [String: Any] {
+        let o = try? JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent(name + ".json")))
+        return o as? [String: Any] ?? [:]
+    }
+
+    static func model(_ name: String) throws -> WorkoutModel {
+        try WorkoutModel(json: JSONText.parse(utf8: Data(contentsOf: dir.appendingPathComponent(name + ".json"))))
+    }
+}
+
 /// The coach home fixtures FPCoreTests decodes (Tests/FPCoreTests/Fixtures/coachHome: CoachHomeModel v1, the hub and
 /// the connect screen), read from the source tree as CoachFixtures reads the chat's. The folder is listed, never named
 /// file by file, so the page-built fixtures (plan task P6) join the hand-made ones as they land. Never

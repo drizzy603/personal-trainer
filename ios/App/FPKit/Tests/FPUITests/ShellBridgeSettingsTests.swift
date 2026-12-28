@@ -589,8 +589,8 @@ final class ShellBridgeSettingsTests: TabBridgeCase {
     func test21TheAppMakesAHostForEveryRowOfItsTable() async throws {
         let s = try await scene()
         let b = try XCTUnwrap(s.bridge.binding)
-        XCTAssertEqual(Set(b.tabs.keys), Set(RootTabController.nativeTabs))
-        XCTAssertEqual(Set(b.tabs.keys), Set(ShellTabs.overPage).intersection(ShellContract.binaryScreens))
+        XCTAssertEqual(Set(b.tabs.keys), Set(RootTabController.nativeTabs).union(ShellTabs.layers), "and one for the workout, the layer over the Log")
+        XCTAssertEqual(Set(b.tabs.keys), Set(ShellTabs.overPage + ShellTabs.layers).intersection(ShellContract.binaryScreens))
     }
 
     func test22EachTabsHostHearsItsOwnAndThePageStaysCovered() async throws {

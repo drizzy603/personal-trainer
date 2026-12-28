@@ -11,7 +11,7 @@ import FPCore
 struct LogFieldLook: Equatable {
     let font: UIFont
     var kern: CGFloat = 0
-    let ink: UIColor
+    var ink: UIColor
     let quiet: UIColor
     let tint: UIColor
     let style: UIUserInterfaceStyle
@@ -66,6 +66,8 @@ struct LogFigureField: UIViewRepresentable {
     let typing: Typing
     let label: String
     var hint = ""
+    /// What VoiceOver says is in it, where that is not its text.
+    var says: String?
     let look: LogFieldLook
     /// Takes the keys whenever this has grown.
     var take = 0
@@ -108,6 +110,11 @@ struct LogFigureField: UIViewRepresentable {
         }
         if f.keyboardType != typing.keys { f.keyboardType = typing.keys }
         f.accessibilityLabel = label
+        if c.says != says {
+            // nil: what is typed there again, as UIKit reads it by itself
+            c.says = says
+            f.accessibilityValue = says
+        }
         if f.text != text { f.text = text }
         c.take(take, f)
     }
@@ -131,6 +138,7 @@ struct LogFigureField: UIViewRepresentable {
         var parent: LogFigureField
         var dressed: LogFieldLook?
         var hint: String?
+        var says: String?
         fileprivate var going = false
         private var inside = false
         private var taken = 0

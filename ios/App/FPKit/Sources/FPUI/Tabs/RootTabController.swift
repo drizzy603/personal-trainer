@@ -40,6 +40,9 @@ import FPCore
 /// - **One rule each** (`Rules`): whether a native screen covers the page, the web view's hiding, the bar's, a visit and
 ///   the clear web view are worked out from the selected tab, the tabs' modes, the sheets and the fallback, and put
 ///   on screen by `applyShown()` after every change of those; nothing sets one of them by itself.
+/// - **The workout** (build 68): a layer and no tab. Full it lies in the Log's slot over the native Log and under a visit, the
+///   bar down; small it is UIKit's own bar over the tab bar (`bottomAccessory`), on every tab, up and down with the tab bar.
+///   `setWorkout(_:owner:)` is the one way to a size; another tab in front makes a full one small.
 /// - **The fallback** (contract 10.3): the bar hidden for good, the Coach tab and the native tabs WEB where they stand, and every
 ///   later selection answered with the current state.
 ///
@@ -88,6 +91,12 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         case web, native
     }
 
+    /// Where the native workout stands (build 68): nowhere (there is none, or it is the page's own), over the whole of the
+    /// native Log, or in the small bar over the tab bar.
+    public enum WorkoutPlace: String, Sendable {
+        case web, full, small
+    }
+
     /// The tabs the app makes native over the page: the table's rows.
     nonisolated static let nativeTabs = ["log", "progress", "settings"]
 
@@ -113,18 +122,27 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         var fellBack: Bool
         /// The native tabs with a card of their own up.
         var cards: Set<String> = []
+        var workout: WorkoutPlace = .web
+        /// The workout is filed: its summary has no small size.
+        var filed = false
 
         /// The Coach tab's own stack is on screen (its WAITING ground included).
         var coachUp: Bool { selected == "coach" && coach != .web }
         /// The tab over the page whose native stack is on screen, whether or not a sheet of the page's lies over it.
         var nativeUp: String? { native.contains(selected) && !fellBack ? selected : nil }
+        /// The full workout lies over the native Log.
+        var fullUp: Bool { workout == .full && nativeUp == "log" }
+        /// The workout's small bar stands over the tab bar.
+        var smallUp: Bool { workout == .small && !filed && !barHidden }
+        /// The native screen in front, by the name of its crash marker: the full workout, else the tab's.
+        var front: String? { fullUp ? "workout" : nativeUp }
         /// A sheet of the page's is open over a native tab.
         var visit: Bool { nativeUp != nil && sheets }
         /// A native screen covers the page: the web view is hidden, and the page is told (`shell.covered`).
         var covers: Bool { coachUp || (nativeUp != nil && !visit) }
         /// `Fixtures/shell/bar.json`: hidden after the fallback, and while a sheet is open on anything but the Coach stack; and
-        /// under a native tab's own card.
-        var barHidden: Bool { fellBack || (sheets && !coachUp) || nativeUp.map(cards.contains) == true }
+        /// under a native tab's own card and the full workout.
+        var barHidden: Bool { fellBack || (sheets && !coachUp) || fullUp || nativeUp.map(cards.contains) == true }
         /// The change to `after` puts what a sheet of the page's covered back under the finger: the bar, or a native list.
         func uncovers(_ after: Rules) -> Bool { (visit && !after.visit) || (barHidden && !after.barHidden) }
     }
@@ -155,7 +173,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         /// This native tab came on the screen (told before it draws, unless a visit begins with it), or left it: another
         /// tab, WEB, the fallback. Told with `visitChanged`: as it leaves, before the visit's end. From one native tab
         /// straight to the other, all of the one that leaves comes first.
+        /// The full workout is one of these too, by its own name, and what it lies over has then left the screen.
         public var nativeShown: (String, Bool) -> Void = { _, _ in }
+        /// The workout went to this size (never `web`): last in the turn, after `selected` and `barChanged`.
+        public var workoutPlaced: (WorkoutPlace) -> Void = { _ in }
         public init() {}
     }
 
@@ -295,6 +316,18 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private var pageStale = false
     /// So the first visit begun after that keeps the list in front until the page has drawn (`pageFresh`).
     private(set) var visitWaits = false
+    /// The workout (build 68): where it stands, the tab the owner made it full from, and its small bar.
+    public private(set) var workout: WorkoutPlace = .web
+    private(set) var workoutFrom: String?
+    private var smallBar: UITabAccessory?
+    private var workoutQuiet = false
+    /// The workout is filed: its summary is never small (the host says so with each model).
+    public var workoutFiled = false { didSet { if workoutFiled != oldValue, workout == .small { settleSmall() } } }
+    /// While the full workout moves, a picture of what stood there: of itself on its way down, over what is there by then, and
+    /// of all it covers while it comes up, under it.
+    private(set) var moving: UIView?
+    /// How long the full workout takes to come up or to go down (0 in tests that look at what stands there).
+    var slide: TimeInterval = 0.4
     /// The native tabs that have given their place back to the page's in this scene (the Log, for a workout).
     private var left: Set<String> = []
     private var loading: NSKeyValueObservation?
@@ -391,7 +424,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         return move(from: from, to: tab, source: source)
     }
 
-    private func move(from: String, to tab: String, source: Source) -> (tab: String, seq: Int) {
+    /// `size`: where the workout stands after it; another tab in front makes a full one small.
+    private func move(from: String, to tab: String, source: Source, workout size: WorkoutPlace? = nil) -> (tab: String, seq: Int) {
         guard let i = ShellTabIndex.of(tab) else { return (from, seq) }
         let t0 = Self.now()
         inRun = true
@@ -400,6 +434,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         let before = rules
         var after = before
         after.selected = tab
+        after.workout = size ?? (workout == .full ? .small : workout)
+        if after.workout != workout { workoutFrom = nil }
+        let picture = pictureOfMove(from: before, to: after)
         if after.covers, !before.covers { hooks.covered(true) }
         if from == "coach" { endHold(post: false) }
         // Park, select, place (delta 14.4): the web view never leaves the window.
@@ -409,6 +446,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         guardDown = true
         UIView.performWithoutAnimation { super.selectedIndex = i }
         guardDown = false
+        workout = after.workout
         let list = handToList()
         place(in: slots[i])
         noteNative(from: before, to: after, seq: seq + 1)
@@ -423,6 +461,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         // a sheet's button that leads into the native Coach: the page selects the tab first, its sheet's call comes after
         if before.uncovers(after) { beginRest() }
         reportBar(since: barBefore)
+        slideWorkout(from: before, to: after, picture)
         setNeedsStatusBarAppearanceUpdate()
         // VoiceOver (step 7): a WAITING or NATIVE Coach tab at once (a held one when its hold runs out); a web destination
         // once the page has drawn it, a page selection's at this run's end, never the first frame's
@@ -439,6 +478,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         record(FunnelRun(source: source, from: from, to: tab, seq: run, moved: true, t0: t0, t1: Self.now()))
         inRun = false
         if !list { hooks.section(false) }
+        if before.workout != after.workout { hooks.workoutPlaced(after.workout) }
         return (tab, run)
     }
 
@@ -489,7 +529,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     var rules: Rules {
         Rules(selected: selected, coach: coachMode, native: Set(native.filter { $0.value.mode == .native }.keys), sheets: sheetsOpen,
-              fellBack: fellBack != nil, cards: Set(native.filter(\.value.card).keys))
+              fellBack: fellBack != nil, cards: Set(native.filter(\.value.card).keys), workout: workout, filed: workoutFiled)
     }
 
     /// Whether a native screen covers the page now (`shell.covered`).
@@ -509,6 +549,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
             let up = r.nativeUp == id
             tab.slot.show(native: r.native.contains(id) && !r.fellBack, visit: up && r.visit, waits: up && visitWaits, quiet: tab.quiet,
                           room: up ? barRoom : nil)
+            if id == "log" { tab.slot.show(layer: r.fullUp, visit: r.visit, quiet: workoutQuiet) }
         }
         applyWebGround()
     }
@@ -528,6 +569,13 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     /// The shell's question is open over the native tab `id`, or went (NativeTab's `quiet`).
     func quiet(_ on: Bool, for id: String) {
+        if id == "workout" {
+            guard on != workoutQuiet else { return }
+            workoutQuiet = on
+            if on { workoutLayer?.view.endEditing(true) }
+            applyShown()
+            return
+        }
         guard let tab = native[id], on != tab.quiet else { return }
         native[id]?.quiet = on
         if on { tab.slot.content?.view.endEditing(true) }
@@ -552,8 +600,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if !rules.visit { beginRest() }
     }
 
-    /// The native stack over the page that is on screen.
-    private var contentUp: UIViewController? { rules.nativeUp.flatMap { native[$0]?.slot.content } }
+    /// The native screen over the page that is in front: the full workout, else the tab's stack.
+    private var contentUp: UIViewController? { rules.fullUp ? workoutLayer : rules.nativeUp.flatMap { native[$0]?.slot.content } }
 
     /// The native screen that covers the page, for VoiceOver.
     private var nativeView: UIView? {
@@ -633,7 +681,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     }
 
     private func tellNative() {
-        let up = rules.nativeUp, visited = rules.visit ? up : nil
+        let up = rules.front, visited = rules.visit ? up : nil
         if let gone = shownTold, gone != up {
             shownTold = nil
             hooks.nativeShown(gone, false)
@@ -793,8 +841,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     // MARK: The native tabs over the page
 
-    /// The mode of the tab `id`: WEB for one that is no row of the table.
-    public func mode(of id: String) -> NativeMode { native[id]?.mode ?? .web }
+    /// The mode of the tab `id`: WEB for one that is no row of the table. The workout, by its own name, is native while it
+    /// stands at either size.
+    public func mode(of id: String) -> NativeMode { id == "workout" ? (workout == .web ? .web : .native) : native[id]?.mode ?? .web }
 
     /// The native stack of the tab `id`, installed once and kept for the scene (build 65); the tab stays WEB until
     /// `setMode(.native, for:)`.
@@ -860,6 +909,113 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if !list { hooks.section(false) }
     }
 
+    // MARK: The workout
+
+    var workoutLayer: UIViewController? { native["log"]?.slot.layer }
+
+    /// The workout's two sizes, installed once and kept for the scene: `full` over the native Log, `small` over the tab bar.
+    /// It stays where it is, `web`, until `setWorkout(_:owner:)`.
+    public func installWorkout(full: UIViewController, small: UIView) {
+        guard fellBack == nil, smallBar == nil, let slot = native["log"]?.slot else { return }
+        slot.loadViewIfNeeded()
+        slot.install(layer: full)
+        smallBar = UITabAccessory(contentView: small)
+        full.overrideUserInterfaceStyle = TabBarLook.style(look)
+        small.overrideUserInterfaceStyle = TabBarLook.style(look)
+        applyShown()
+    }
+
+    /// The workout goes to `p`. Full from another tab selects the Log first; made small again by the owner (its arrow) it
+    /// goes back to the tab it came from. What it changes under the finger takes no touch for a moment, and where everything
+    /// stands has changed when this returns: only pictures move after it.
+    public func setWorkout(_ p: WorkoutPlace, owner: Bool = false) {
+        guard p != workout, fellBack == nil, !inRun, p == .web || smallBar != nil else { return }
+        guard p != .full || mode(of: "log") == .native else {
+            Self.log.error("tabs: the workout is full only over the native Log")
+            return
+        }
+        let back = p == .small && owner ? workoutFrom : nil, from = selected
+        if p == .full, from != "log" {
+            _ = move(from: from, to: "log", source: .tap, workout: .full)
+            workoutFrom = from
+        } else if let back, back != from {
+            _ = move(from: from, to: back, source: .tap, workout: .small)
+        } else {
+            resize(p)
+        }
+        beginRest(whole: true)
+    }
+
+    /// Another size on the same tab.
+    private func resize(_ p: WorkoutPlace) {
+        let before = rules
+        var after = before
+        after.workout = p
+        if before.fullUp || after.fullUp, !before.visit { endEditing() }
+        let picture = pictureOfMove(from: before, to: after)
+        // as a card (`setCard`): what comes draws here, under its own marker, before the bar's section begins and with none
+        // left open by a bar still fading in
+        showEnd?.fire()
+        (workout, workoutFrom) = (p, nil)
+        if before.front != after.front { tellNative() }
+        applyShown()
+        view.layoutIfNeeded()
+        let barBefore = barRev
+        changeBar(animated: true)
+        reportBar(since: barBefore)
+        slideWorkout(from: before, to: after, picture)
+        setNeedsStatusBarAppearanceUpdate()
+        if before.front != after.front, !after.visit { post(nativeView, run: nil, why: "mode") }
+        if p != .web { hooks.workoutPlaced(p) }
+    }
+
+    /// The small bar comes back or goes because the workout was filed or begun anew: the numbers follow.
+    private func settleSmall() {
+        let barBefore = barRev
+        changeBar(animated: true)
+        reportBar(since: barBefore)
+    }
+
+    /// What stands there before the full workout comes or goes: all of the screen, or itself. None where a sheet of the page's
+    /// is in front, which covers the change.
+    private func pictureOfMove(from before: Rules, to after: Rules) -> UIView? {
+        guard before.fullUp != after.fullUp, slide > 0, !before.visit, !after.visit else { return nil }
+        return (after.fullUp ? view : workoutLayer?.view)?.snapshotView(afterScreenUpdates: false)
+    }
+
+    /// The full workout comes up from below, and a picture of it goes down. Only what is drawn moves: the layer's own place
+    /// (and so its safe area, and what a finger finds) is the last one from the start.
+    private func slideWorkout(from before: Rules, to after: Rules, _ picture: UIView?) {
+        guard before.fullUp != after.fullUp else { return }
+        moving?.removeFromSuperview()
+        moving = nil
+        guard let picture, let slot = selectedViewController?.view, let layer = workoutLayer?.view else { return }
+        let still = reduceMotion(), time = still ? slide / 2 : slide, down = CGAffineTransform(translationX: 0, y: slot.bounds.height)
+        picture.accessibilityElementsHidden = true
+        picture.isUserInteractionEnabled = false
+        picture.frame = slot.bounds
+        moving = picture
+        let done: (Bool) -> Void = { [weak self] _ in
+            picture.removeFromSuperview()
+            if self?.moving === picture { self?.moving = nil }
+        }
+        if after.fullUp {
+            slot.insertSubview(picture, belowSubview: layer)
+            let a = CABasicAnimation(keyPath: still ? "opacity" : "transform.translation.y")
+            (a.fromValue, a.toValue, a.duration) = still ? (0, 1, time) : (slot.bounds.height, 0, time)
+            a.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { MainActor.assumeIsolated { done(true) } }
+            layer.layer.add(a, forKey: "workout")
+            CATransaction.commit()
+        } else {
+            slot.addSubview(picture)
+            UIView.animate(withDuration: time, delay: 0, options: [.curveEaseIn, .allowUserInteraction], animations: {
+                if still { picture.alpha = 0 } else { picture.transform = down }
+            }, completion: done)
+        }
+    }
+
     // MARK: The hold
 
     private func holdWanted(_ source: Source) -> Bool {
@@ -908,14 +1064,29 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     @discardableResult
     private func applyBar(animated: Bool) -> Bool {
         let hide = rules.barHidden
-        guard hide != isTabBarHidden else { return false }
+        guard hide != isTabBarHidden else {
+            applySmall()
+            return false
+        }
         setBar(hidden: hide, animated: animated && !hide && !reduceMotion())
         return true
     }
 
+    /// The bar and the workout's small one over it: that one goes before the bar does and comes after it, for left alone
+    /// UIKit moves it down into the bar's place.
     private func setBar(hidden: Bool, animated: Bool) {
+        if hidden { applySmall() }
         barCalls.append((hidden, animated))
         setTabBarHidden(hidden, animated: animated)
+        if !hidden { applySmall() }
+    }
+
+    /// Never with an animation: UIKit gives the room for it back at once while its glass still fades, and what stands behind
+    /// showed through (measured on iOS 26.5 to 27.2).
+    private func applySmall() {
+        let want = rules.smallUp ? smallBar : nil
+        guard bottomAccessory !== want else { return }
+        setBottomAccessory(want, animated: false)
     }
 
     /// The layout after a change of the bar, and then the room for it of the native tab on screen, no sooner.
@@ -985,7 +1156,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: work)
     }
 
-    private func endRest() {
+    func endRest() {
         restWork?.cancel()
         restWork = nil
         restView.removeFromSuperview()
@@ -1003,7 +1174,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     /// A hide or show of the bar inside the `tabs` section, a show until its animation is done (contract 10.2).
     private func changeBar(animated: Bool) {
         let hide = rules.barHidden
-        guard hide != isTabBarHidden else { return }
+        guard hide != isTabBarHidden else { return changeSmall() }
         inBarChange = true
         defer { inBarChange = false }
         let animate = animated && !hide && !reduceMotion()
@@ -1021,6 +1192,18 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         }
         settleBar()
         if !animate { hooks.section(false) }
+    }
+
+    /// The workout's small bar alone comes or goes, the tab bar staying where it is.
+    private func changeSmall() {
+        guard rules.smallUp != (bottomAccessory != nil) else { return }
+        let nested = inBarChange
+        inBarChange = true
+        hooks.section(true)
+        applySmall()
+        settleBar()
+        hooks.section(false)
+        inBarChange = nested
     }
 
     /// The bar's numbers now (contract 7.1), whole points; `rev` rises when they differ from the last measured.
@@ -1054,8 +1237,10 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         let safe = view.window?.safeAreaInsets.bottom ?? view.safeAreaInsets.bottom
         var h: CGFloat = 0
         if !isTabBarHidden {
-            let f = tabBar.convert(tabBar.bounds, to: webView)
-            h = min(max(0, webView.bounds.maxY - f.minY), webView.bounds.height)
+            var top = tabBar.convert(tabBar.bounds, to: webView).minY
+            // the workout's small bar and the gap under it: the page keeps clear of both
+            if let small = bottomAccessory?.contentView, small.window != nil { top = min(top, small.convert(small.bounds, to: webView).minY) }
+            h = min(max(0, webView.bounds.maxY - top), webView.bounds.height)
             if h > 0, view.window != nil { barUp = h }
         }
         return BarNumbers(h: Int(h.rounded()), safe: Int(safe.rounded()))
@@ -1092,6 +1277,8 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
             tab.slot.ground.backgroundColor = bg
             tab.slot.content?.overrideUserInterfaceStyle = TabBarLook.style(look)
         }
+        workoutLayer?.overrideUserInterfaceStyle = TabBarLook.style(look)
+        smallBar?.contentView.overrideUserInterfaceStyle = TabBarLook.style(look)
         applyWebGround()
         setNeedsStatusBarAppearanceUpdate()
     }
@@ -1160,9 +1347,11 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         if stackShown { endEditing() }
         coachMode = .web
         for id in native.keys { native[id]?.mode = .web }
+        (workout, workoutFrom) = (.web, nil)
         noteNative(from: before, to: rules, seq: seq)
         applyShown()
         inBarChange = true
+        applySmall()
         if !isTabBarHidden { setBar(hidden: true, animated: false) }
         view.layoutIfNeeded()
         inBarChange = false
@@ -1274,6 +1463,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
             "strays": strays,
             "runs": runs.map(\.json),
         ]
+        o["workout"] = ["place": workout.rawValue, "visit": rules.fullUp && rules.visit, "small": bottomAccessory != nil, "from": workoutFrom ?? NSNull()] as [String: Any]
         for (id, tab) in native {
             o[id] = ["mode": tab.mode.rawValue, "visit": visit && selected == id,
                      "inset": Double(tab.slot.content?.viewIfLoaded?.safeAreaInsets.bottom ?? 0)] as [String: Any]

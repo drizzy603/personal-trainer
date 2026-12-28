@@ -16,7 +16,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
     nonisolated private static let names = ["coachHome", "coach", "log", "progress", "settings", "tabs"]
 
     private func bridge(policy: @escaping () -> Policy = { .defaults }) -> ShellBridge {
-        let b = makeBridge(binary: ShellContract.binaryScreens, shell: "67")
+        let b = makeBridge(binary: ["coach", "coachHome", "log", "progress", "settings", "tabs"], shell: "67")
         b.environment.policy = policy
         return b
     }
@@ -494,7 +494,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
         let store = try log(s).store
         store.restSeconds = 0
         stand = SheetsStandIn()
-        try XCTUnwrap(deck(s)).sheets = stand
+        try XCTUnwrap(deck(s)).forms.sheets = stand
         store.press(.form(key), on: nil)
         try await expect("the form") { store.form?.key == key }
         try await expect("its sheet") { self.stand.up is LogFormSheet }
@@ -619,7 +619,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
         store.restSeconds = 0
         stand = SheetsStandIn()
         stand.held = []
-        try XCTUnwrap(deck(s)).sheets = stand
+        try XCTUnwrap(deck(s)).forms.sheets = stand
         store.press(.form("run"), on: nil)
         try await expect("on its way up") { self.stand.moves == ["up"] }
         let first = try XCTUnwrap(stand.up as? LogFormSheet)
@@ -657,7 +657,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
         store.restSeconds = 0.6
         stand = SheetsStandIn()
         stand.held = []
-        try XCTUnwrap(deck(s)).sheets = stand
+        try XCTUnwrap(deck(s)).forms.sheets = stand
         store.press(.form("run"), on: nil)
         try await expect("on its way up") { self.stand.moves == ["up"] }
         let sheet = try XCTUnwrap(stand.up as? LogFormSheet)
@@ -666,6 +666,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
         sheet.view.layoutIfNeeded()
         func rests() -> Bool { [CGPoint(x: 195, y: 560), CGPoint(x: 340, y: 30), CGPoint(x: 195, y: 300)].allSatisfy { sheet.view.hitTest($0, with: nil) is RestView } }
         XCTAssertTrue(rests(), "on its way up: its button, the head's Save, a field")
+        XCTAssertTrue(sheet.isModalInPresentation, "and a tap above it does not take it down again")
         // what rests lies beside the form's own view, never in it: SwiftUI reports a view of ours in a hosting
         // controller's view as a fault ("may result in a broken view hierarchy")
         let drawn = sheet.children.first?.viewIfLoaded
@@ -678,6 +679,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
         let began = Date()
         try await expect("then every touch is the form's") { !rests() }
         XCTAssertGreaterThan(Date().timeIntervalSince(began), 0.4, "for as long as the store rests")
+        XCTAssertFalse(sheet.isModalInPresentation, "from then a finger can drag it away")
         XCTAssertFalse(sheet.view.subviews.contains { $0 is RestView }, "and nothing is left over the form")
         XCTAssertTrue(drawn?.superview === sheet.view, "which stays")
         // the next sheet rests anew; with no rest asked for (a test's own) there is none
@@ -693,6 +695,7 @@ final class ShellBridgeLogTests: TabBridgeCase {
         next.view.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
         next.view.layoutIfNeeded()
         XCTAssertFalse(next.view.subviews.contains { $0 is RestView }, "no rest: every touch at once")
+        XCTAssertFalse(next.isModalInPresentation)
     }
 
     /// Opened from a page or a card over the main screen, or while another tab is on: the bar is up in the workout, and
@@ -761,45 +764,6 @@ final class ShellBridgeLogTests: TabBridgeCase {
         try push(s, boot: "b2", rev: 1)
         try say(s, "present", ["screen": "log"])
         assertSees(s, list: true, bar: true, "native")
-    }
-}
-
-/// The form's sheet with no UIKit under it: what the deck asked for, in order, each move ended on the next turn of the
-/// main thread, or when the test says (`held`).
-@MainActor
-private final class SheetsStandIn: FormSheets {
-    private(set) var up: UIViewController?
-    private(set) var moves: [String] = []
-    /// Not nil: the moves' ends wait for `release()`.
-    var held: [() -> Void]?
-
-    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void) {
-        up = sheet
-        moves.append("up")
-        end(done)
-    }
-
-    func send(_ sheet: UIViewController, done: @escaping () -> Void) {
-        moves.append("down")
-        end { [weak self] in
-            if self?.up === sheet { self?.up = nil }
-            done()
-        }
-    }
-
-    func stands(_ sheet: UIViewController) -> Bool { up === sheet }
-
-    /// A finger dragged it down: UIKit took it away by itself.
-    func dragged(_ sheet: UIViewController) { if up === sheet { up = nil } }
-
-    func release() {
-        let ends = held ?? []
-        if held != nil { held = [] }
-        ends.forEach { $0() }
-    }
-
-    private func end(_ done: @escaping () -> Void) {
-        if held != nil { held?.append(done) } else { DispatchQueue.main.async(execute: done) }
     }
 }
 #endif

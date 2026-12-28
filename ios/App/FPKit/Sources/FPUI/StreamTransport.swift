@@ -130,9 +130,9 @@ public final class URLStreamTransport: CoachTransport {
             self.set = set
         }
 
-        /// UIKit's: `isIdleTimerDisabled`.
+        /// UIKit's idle timer, shared with the native workout (`Awake`): each lets go of its own hold alone.
         public static var system: KeepAwake {
-            KeepAwake(isOn: { UIApplication.shared.isIdleTimerDisabled }, set: { UIApplication.shared.isIdleTimerDisabled = $0 })
+            KeepAwake(isOn: { Awake.shared.holds("stream") }, set: { Awake.shared.hold("stream", $0) })
         }
     }
 

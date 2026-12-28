@@ -3,27 +3,6 @@ import SwiftUI
 import UIKit
 import FPCore
 
-/// The two moves of a form's sheet, each with its end.
-@MainActor
-protocol FormSheets: AnyObject {
-    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void)
-    func send(_ sheet: UIViewController, done: @escaping () -> Void)
-    /// The sheet is over its host still, on its way up, standing or on its way down.
-    func stands(_ sheet: UIViewController) -> Bool
-}
-
-/// The iPhone's own: the sheet slides up and down.
-@MainActor
-final class UIKitFormSheets: FormSheets {
-    func bring(_ sheet: UIViewController, over host: UIViewController, done: @escaping () -> Void) {
-        host.present(sheet, animated: true, completion: done)
-    }
-
-    func send(_ sheet: UIViewController, done: @escaping () -> Void) { sheet.dismiss(animated: true, completion: done) }
-
-    func stands(_ sheet: UIViewController) -> Bool { sheet.presentingViewController != nil }
-}
-
 /// A stand-in's own answer to "which view is in front" (VoiceOver goes to it).
 @MainActor
 protocol NativeTabFront: UIViewController {
@@ -43,13 +22,13 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     private weak var before: NSObject?
     /// Bumped as the card comes or goes: only the last way down takes the layer out.
     private var turn = 0
-    /// The sheet of the Log's form, while one is up.
-    private(set) weak var formSheet: LogFormSheet?
-    /// The form's sheet while it slides away, or waits to stand before it can.
-    private var leaving: LogFormSheet?
-    /// What brings the form's sheet up and takes it down: UIKit (a test's own stand-in: with no app around the tests UIKit
-    /// never ends a sheet's way up and takes no dismissal of one, animated or not).
-    var sheets: FormSheets = UIKitFormSheets()
+    /// The sheet of the Log's form.
+    private(set) lazy var forms = SheetSlot<LogFormSheet>(over: self, wanted: { [store] in store.form != nil }, make: { [store] gone in
+        LogFormSheet(store: store) {
+            gone()
+            store.formDragged()
+        }
+    }, refused: { [store] in store.putFormAway() })
     /// Where VoiceOver goes (a test's own).
     var focusScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
 
@@ -95,41 +74,8 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     }
 
     /// The Log's form came up, became another or went (`ProgressStore.form`): its sheet follows. One sheet draws whatever
-    /// form the store has; it is the iPhone's own, over the tab bar, and a finger that drags it away is told to the store.
-    func formChanged() {
-        guard store.form != nil else {
-            guard let sheet = formSheet else { return }
-            formSheet = nil
-            leaving = sheet
-            return close(sheet)
-        }
-        // one that is still on its way out brings the next one up when it has gone (`close`)
-        if let old = leaving, !sheets.stands(old) { leaving = nil }
-        guard formSheet == nil, leaving == nil, viewIfLoaded?.window != nil else { return }
-        // under the share sheet no form comes up: its words wait
-        guard presentedViewController == nil else { return store.putFormAway() }
-        let sheet = LogFormSheet(store: store) { [weak self] in
-            self?.formSheet = nil
-            self?.store.formDragged()
-        }
-        formSheet = sheet
-        sheets.bring(sheet, over: self) { [weak self, weak sheet] in
-            guard let self, let sheet else { return }
-            sheet.up = true
-            if self.leaving === sheet { self.close(sheet) }
-        }
-    }
-
-    /// The sheet goes. UIKit takes no dismissal while it still brings a sheet up, so one that is closed on its way up
-    /// goes once it stands.
-    private func close(_ sheet: LogFormSheet) {
-        guard sheet.up else { return }
-        sheets.send(sheet) { [weak self] in
-            guard let self, self.leaving === sheet else { return }
-            self.leaving = nil
-            if self.store.form != nil { self.formChanged() }
-        }
-    }
+    /// form the store has; under the share sheet none comes up, and its words wait.
+    func formChanged() { forms.follow() }
 
     var front: UIView? { store.card == nil ? nav.topViewController?.view : layer.view }
 
@@ -159,32 +105,42 @@ final class ProgressDeck: UIViewController, NativeTabFront {
         }
     }
 
-    /// The iPhone's share sheet with this picture, as a file of this name for as long as the sheet is up.
+    /// The iPhone's share sheet with this picture.
     func share(_ png: Data, as name: String) {
-        guard presentedViewController == nil, viewIfLoaded?.window != nil else { return }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
-        let file = folder.appendingPathComponent(Self.fileName(name, of: store.tab.id))
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try png.write(to: file, options: [.atomic, .completeFileProtection])
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            return store.hooks.toast(ToastRequest(text: ProgressStore.noPicture, style: "err", undo: nil))
+        PictureSheet.show(png, as: Self.fileName(name, of: store.tab.id), over: self, paper: store.model?.paper) { [store] in
+            store.hooks.toast(ToastRequest(text: ProgressStore.noPicture, style: "err", undo: nil))
         }
-        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        // the room's look, whatever the phone's
-        if let m = store.model { sheet.overrideUserInterfaceStyle = m.paper ? .light : .dark }
-        sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: folder) }
-        // iOS 26 grows the sheet out of its source: the edge it rises from
-        sheet.popoverPresentationController?.sourceView = view
-        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 1, width: 1, height: 1)
-        present(sheet, animated: true)
     }
 
     /// The page's name for it, as one file's name.
     static func fileName(_ name: String, of tab: String = BlockTab.progress.id) -> String {
         let bare = name.components(separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)).joined(separator: "-")
         return bare.isEmpty || bare.hasPrefix(".") ? "\(tab).png" : String(bare.prefix(80))
+    }
+}
+
+/// The iPhone's share sheet with a picture, as a file of that name for as long as the sheet is up.
+@MainActor
+enum PictureSheet {
+    /// `paper`: the room, whatever the phone's own look. Nothing over a controller that is not on screen, or has a sheet up.
+    static func show(_ png: Data, as file: String, over c: UIViewController, paper: Bool?, failed: () -> Void) {
+        guard c.presentedViewController == nil, c.viewIfLoaded?.window != nil else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
+        let url = folder.appendingPathComponent(file)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try png.write(to: url, options: [.atomic, .completeFileProtection])
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            return failed()
+        }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let paper { sheet.overrideUserInterfaceStyle = paper ? .light : .dark }
+        sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: folder) }
+        // iOS 26 grows the sheet out of its source: the edge it rises from
+        sheet.popoverPresentationController?.sourceView = c.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: c.view.bounds.midX, y: c.view.bounds.maxY - 1, width: 1, height: 1)
+        c.present(sheet, animated: true)
     }
 }
 

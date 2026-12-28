@@ -36,14 +36,18 @@ final class WebSlotController: UIViewController {
 /// The slot of a tab that is the page's or native (Settings, build 65): the web view straight in the slot's view while
 /// the tab is WEB, as in any web tab's slot; while it is NATIVE, `ground` and the native stack over the web view, which
 /// waits hidden behind them. In a visit to one of the page's own sheets the web view lies on top, clear where the page
-/// draws nothing, so the sheet stands over the list and takes every touch. The mode, and when there is a visit, are the
+/// draws nothing, so the sheet stands over the list and takes every touch. A layer of the app's own can lie over the stack
+/// and under a visit (the workout, build 68). The mode, and when there is a visit, are the
 /// root's (RootTabController's rules); the slot only puts its views in that order.
 final class NativeSlotController: UIViewController {
     /// The ground iOS 26.x's glass bar reads under the native stack (StackGround), in the tree only while that shows.
     let ground = StackGround()
     /// The native stack (`RootTabController.install(_:for:)`), installed once.
     private(set) var content: UIViewController?
+    /// What lies over the whole of the stack while `showsLayer` (the root's `installWorkout`), installed once.
+    private(set) var layer: UIViewController?
     private(set) var showsContent = false
+    private(set) var showsLayer = false
 
     override func loadView() {
         let v = UIView()
@@ -65,6 +69,27 @@ final class NativeSlotController: UIViewController {
         c.view.isHidden = !showsContent
         view.insertSubview(c.view, at: 0)
         c.didMove(toParent: self)
+    }
+
+    func install(layer l: UIViewController) {
+        guard layer !== l else { return }
+        layer = l
+        addChild(l)
+        l.view.frame = view.bounds
+        l.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        l.view.isHidden = !showsLayer
+        if let c = content { view.insertSubview(l.view, aboveSubview: c.view) } else { view.insertSubview(l.view, at: 0) }
+        l.didMove(toParent: self)
+    }
+
+    /// The layer over the stack or gone, and what VoiceOver finds of the two: the one in front, neither in a visit.
+    /// `quiet`: as the stack's.
+    func show(layer on: Bool, visit: Bool, quiet: Bool) {
+        showsLayer = on
+        guard let l = layer else { return }
+        if l.view.isHidden == on { l.view.isHidden = !on }
+        if l.view.accessibilityElementsHidden != (visit || quiet) { l.view.accessibilityElementsHidden = visit || quiet }
+        if on, let c = content, !c.view.accessibilityElementsHidden { c.view.accessibilityElementsHidden = true }
     }
 
     /// The order of the slot's views: `native`, the ground and the stack over the web view, or under it in a `visit`; else
@@ -94,7 +119,7 @@ final class NativeSlotController: UIViewController {
     }
 
     /// The web controller while this slot holds it.
-    var webChild: UIViewController? { children.first { $0 !== content } }
+    var webChild: UIViewController? { children.first { $0 !== content && $0 !== layer } }
 
     /// WEB: the web controller's style. While the native stack is up the root answers for it (RootTabController).
     override var childForStatusBarStyle: UIViewController? { showsContent ? nil : webChild }

@@ -6,7 +6,8 @@ import Foundation
 ///
 /// Two quick taps are one press. Whatever a press may have put under the finger takes nothing for 0.35 s, and for 0.9 s
 /// after one that takes something away or answers a question, counted from the change it made. The big button does another
-/// thing after each press, so it rests 0.9 s whenever what it does has changed, by itself too.
+/// thing after each press, so it rests 0.9 s whenever what it does has changed, by itself too, and whenever a sheet that lay
+/// over it goes.
 public struct WorkoutDesk: Sendable {
     public typealias Field = WorkoutFields.Field
 
@@ -110,6 +111,8 @@ public struct WorkoutDesk: Sendable {
     private var logging: (place: Meaning, nonce: String)?
     /// What the sheet has asked and not heard yet.
     private var asked: Sheet?
+    /// Answers still to come for sheets that have gone: they come in the order they were asked for.
+    private var strays = 0
     private var count = 0, telling: Int?
     /// The rests whose end was felt and told, by when they ended.
     private var felt: Date?, told: Date?
@@ -141,6 +144,9 @@ public struct WorkoutDesk: Sendable {
     /// The effort on the correction's sheet: nil where nobody is asked.
     public var effort: String? { fix?.effort }
 
+    /// The correction is on its way to the page.
+    public var asking: Bool { fix != nil && asked != nil }
+
     /// Nothing on the glass takes a press.
     public func rests(_ now: Date) -> Bool { !up || now < restUntil }
     public func buttonRests(_ now: Date) -> Bool { rests(now) || out != nil || now < buttonUntil }
@@ -155,7 +161,7 @@ public struct WorkoutDesk: Sendable {
         let wish = kept.settle(m)
         model = m
         up = true
-        if fix?.settle(m) == false { fix = nil }
+        if fix?.settle(m) == false { lower(now) }
         var orders: [Order] = []
         if let was {
             if Meaning(was) != Meaning(m) { buttonUntil = now.addingTimeInterval(Self.longRest); out?.seen = true }
@@ -176,6 +182,7 @@ public struct WorkoutDesk: Sendable {
         up = false
         out = nil
         asked = nil
+        strays = 0
         telling = nil
     }
 
@@ -189,7 +196,8 @@ public struct WorkoutDesk: Sendable {
 
     /// nonce: a new one for each press.
     public mutating func press(_ p: Press, now: Date, nonce: String) -> [Order] {
-        guard let m = model, !rests(now) else { return [] }
+        // no page is asked to close a sheet
+        guard let m = model, p == .close ? now >= restUntil : !rests(now) else { return [] }
         switch p {
         case .button: return button(m, now, nonce)
         case .tap(let tap): return follow(tap, .other, now)
@@ -206,9 +214,9 @@ public struct WorkoutDesk: Sendable {
             rest(Self.rest, now)
             return []
         case .open(let lift, let set):
+            letGo()
             fix = WorkoutFix(lift: lift, set: set, in: m)
-            asked = nil
-            rest(Self.rest, now)
+            rest(fix == nil ? Self.rest : Self.longRest, now)   // it slides up under the finger
             return []
         case .chosen(let value):
             fix?.choose(value)
@@ -217,19 +225,41 @@ public struct WorkoutDesk: Sendable {
             guard fix != nil, asked == nil else { return [] }
             Field.allCases.forEach { fix?.fields.leave($0) }
             begin(Self.rest, now)
-            guard let i = fix?.saving else { fix = nil; return [] }
+            guard let i = fix?.saving else { lower(now); return [] }
+            fix?.failed = false
             asked = .save
             return [.ask(i, .fix)]
         case .remove:
             guard let i = fix?.removing, asked == nil else { return [] }
             begin(Self.longRest, now)
+            fix?.failed = false
             asked = .remove
             return [.ask(i, .fix)]
         case .close:
-            fix = nil
-            rest(Self.rest, now)
+            lower(now)
             return []
         }
+    }
+
+    /// The sheet is gone, by a finger that dragged it away or because the workout is not on the glass any more: that is no
+    /// press, and it counts whatever rests.
+    public mutating func sheetGone(now: Date) {
+        guard fix != nil else { return }
+        lower(now)
+    }
+
+    /// The correction's sheet goes, and what it stood over is under the finger again: the big button where Save was.
+    private mutating func lower(_ now: Date, _ s: Double = Self.rest) {
+        letGo()
+        fix = nil
+        rest(s, now)
+        buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
+    }
+
+    /// Whatever the sheet has asked is no concern of the next one.
+    private mutating func letGo() {
+        if asked != nil { strays += 1 }
+        asked = nil
     }
 
     /// The glass rests from this press on, and again from the change it makes.
@@ -346,17 +376,19 @@ public struct WorkoutDesk: Sendable {
             buttonUntil = now
             return said(a, .next)
         case .fix:
+            guard strays == 0 else {
+                strays -= 1
+                return a == .ok ? [] : [.failed]
+            }
             let what = asked
             asked = nil
             guard fix != nil else { return a == .ok ? [] : [.failed] }
             switch a {
             case .ok:
-                fix = nil
-                rest(what == .remove ? Self.longRest : Self.rest, now)
+                lower(now, what == .remove ? Self.longRest : Self.rest)
                 return []
             case .refused:
-                fix = nil
-                rest(Self.rest, now)
+                lower(now)
                 return [.failed]
             default: return said(a, .fix)
             }
@@ -366,7 +398,9 @@ public struct WorkoutDesk: Sendable {
     private mutating func said(_ a: Answer, _ which: Which) -> [Order] {
         switch a {
         case .ok, .refused: return []
-        case .failed: return [.failed]
+        case .failed:
+            if which == .fix { fix?.failed = true }
+            return [.failed]
         case .invalid(let field, let words):
             if which == .next { logging = nil }   // nothing went in
             if let f = Field(rawValue: field) { if which == .next { kept.fields.refuse(f, words) } else { fix?.fields.refuse(f, words) } }

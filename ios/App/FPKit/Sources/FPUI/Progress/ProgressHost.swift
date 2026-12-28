@@ -156,10 +156,10 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
         deck = nil
     }
 
-    /// The native tab is what the owner sees and touches: never in a visit, where the page is.
+    /// The native tab is what the owner sees and touches: never in a visit, where the page is, nor under the full workout.
     private var onScreen: Bool {
         guard #available(iOS 26.0, *), let root = root as? RootTabController else { return false }
-        return root.selected == screen && native && root.covers
+        return root.rules.front == screen && root.covers
     }
 
     private var native: Bool {

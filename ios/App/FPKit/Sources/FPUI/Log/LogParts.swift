@@ -68,6 +68,23 @@ struct LogMark: View {
     }
 }
 
+/// A figure in the room's display face: Anton in Heavyweight, the heavy Inter drawn in in Lime. Wider than its place it goes
+/// smaller, never onto a second line.
+struct LogFigure: View {
+    typealias Size = (size: CGFloat, line: CGFloat)
+    let text: String
+    let paper: Size
+    let lime: Size
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        let on = t.flavor == .paper, s = on ? paper : lime
+        let font = FPFonts.uiFont(family: t.family(.display), weight: on ? 400 : 800, size: t.px(s.size))
+        Text(verbatim: text).font(Font(font)).tracking(on ? 0 : t.px(s.size * -0.051)).cssLineHeight(t.px(s.line), font: font)
+            .lineLimit(1).minimumScaleFactor(0.35)
+    }
+}
+
 /// A button of the Log's screens: the strong one in the action's colour, a quiet one in the room's.
 struct LogButton: View {
     let title: String

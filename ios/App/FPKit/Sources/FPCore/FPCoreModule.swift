@@ -27,8 +27,10 @@ import Foundation
 ///   the forms the page describes; `ProgressKept.swift` and `LogKept.swift` what only the glass knows; `ProgressPlot.swift`
 ///   the arithmetic of the charts.
 /// - `WorkoutModel.swift`: the open workout (build 68), built by the page: its exercises, the set to be done next with its
-///   two numbers, the rest, the question about the last set, the one big button, the summary. `WorkoutKept.swift`: what
-///   the glass keeps of it (the numbers under the finger) and `WorkoutClock`. `PlateLine.swift`: the plates in words.
+///   two numbers, the rest, the question about the last set, the one big button, the summary. `WorkoutDesk.swift`: which
+///   presses count, what each asks of the page and what its answer means. `WorkoutKept.swift`: what the glass keeps of it,
+///   with the numbers under the finger (`WorkoutFields.swift`); `WorkoutFix.swift`: a set that is put right;
+///   `WorkoutClock.swift`; `PlateLine.swift`: the plates in words.
 /// - `Tokens.swift`: the room tokens (colours, type, space, radii, fonts) with compiled Heavyweight and
 ///   Lime defaults from the page's THEMES, so most polish ships by OTA; the text size clamp.
 /// - `Blocks.swift`: message bodies as the page's md() and %% grammar model them, with `.unknown(text)`

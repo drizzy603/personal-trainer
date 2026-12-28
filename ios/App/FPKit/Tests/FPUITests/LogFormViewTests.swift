@@ -74,104 +74,12 @@ final class LogFormViewTests: XCTestCase {
     }
 
     @MainActor
-    final class Rig {
+    final class Rig: GlassRig {
         let stage: Stage
-        let host: UIHostingController<AnyView>
-        let window: UIWindow
 
         init(_ stage: Stage, size: DynamicTypeSize, _ glass: CGSize, whole: Bool) {
             self.stage = stage
-            host = UIHostingController(rootView: AnyView(Host(stage: stage, unscrolled: whole).environment(\.dynamicTypeSize, size)))
-            window = UIWindow(frame: CGRect(origin: .zero, size: glass))
-            window.rootViewController = host
-            window.makeKeyAndVisible()
-            settle(8)
-        }
-
-        func settle(_ turns: Int = 6) {
-            for _ in 0..<turns {
-                host.view.setNeedsLayout()
-                host.view.layoutIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.03))
-            }
-        }
-
-        func close() {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
-
-        func views<V: UIView>(_ type: V.Type) -> [V] {
-            func walk(_ v: UIView) -> [V] { ((v as? V).map { [$0] } ?? []) + v.subviews.flatMap(walk) }
-            return walk(host.view)
-        }
-
-        /// The labels of what is typed in, from the top down.
-        var fields: [String] {
-            (views(UITextField.self) as [UIView] + views(UITextView.self)).sorted { a, b in
-                let p = a.convert(CGPoint.zero, to: nil), q = b.convert(CGPoint.zero, to: nil)
-                return abs(p.y - q.y) > 4 ? p.y < q.y : p.x < q.x
-            }.map { $0.accessibilityLabel ?? "" }
-        }
-
-        func field(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> UITextField? {
-            let f = views(UITextField.self).first { $0.accessibilityLabel == label }
-            if f == nil { XCTFail("no field \(label) in \(fields)", file: file, line: line) }
-            return f
-        }
-
-        func words(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> UITextView? {
-            let f = views(UITextView.self).first { $0.accessibilityLabel == label }
-            if f == nil { XCTFail("no words \(label) in \(fields)", file: file, line: line) }
-            return f
-        }
-
-        /// The label of the field with the keys.
-        var editing: String? { (views(UITextField.self).first { $0.isFirstResponder } as UIView? ?? views(UITextView.self).first { $0.isFirstResponder })?.accessibilityLabel }
-
-        /// Every key of `text` at the end of a field, as UIKit asks for it.
-        func type(_ text: String, into label: String, file: StaticString = #filePath, line: UInt = #line) {
-            if let v = views(UITextView.self).first(where: { $0.accessibilityLabel == label }) {
-                if !v.isFirstResponder { v.becomeFirstResponder(); settle(2) }
-                for c in text {
-                    let end = NSRange(location: (v.text as NSString).length, length: 0)
-                    guard v.delegate?.textView?(v, shouldChangeTextIn: end, replacementText: String(c)) != false else { continue }
-                    v.text += String(c)
-                    v.delegate?.textViewDidChange?(v)
-                }
-            } else if let f = field(label, file: file, line: line) {
-                if !f.isFirstResponder { f.becomeFirstResponder(); settle(2) }
-                for c in text {
-                    let end = NSRange(location: ((f.text ?? "") as NSString).length, length: 0)
-                    guard f.delegate?.textField?(f, shouldChangeCharactersIn: end, replacementString: String(c)) != false else { continue }
-                    f.text = (f.text ?? "") + String(c)
-                    CoachHomeViewTests.send(.editingChanged, from: f)
-                }
-            }
-            settle(3)
-        }
-
-        func empty(_ label: String) {
-            guard let f = field(label) else { return }
-            if !f.isFirstResponder { f.becomeFirstResponder(); settle(2) }
-            f.text = ""
-            CoachHomeViewTests.send(.editingChanged, from: f)
-            settle(2)
-        }
-
-        func leave() {
-            host.view.endEditing(true)
-            settle()
-        }
-
-        var elements: [CoachHomeViewTests.AXElement] { CoachHomeViewTests.walk(host.view) }
-        var labels: [String] { elements.map(\.label) }
-        func element(_ label: String) -> CoachHomeViewTests.AXElement? { elements.first { $0.label == label } }
-
-        func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-            guard let el = element(label) else { return XCTFail("no \(label) in \(labels)", file: file, line: line) }
-            _ = el.object.accessibilityActivate()
-            settle()
+            super.init(Host(stage: stage, unscrolled: whole).environment(\.dynamicTypeSize, size), glass)
         }
 
         func told() -> [String] { defer { stage.told = [] }; return stage.told }

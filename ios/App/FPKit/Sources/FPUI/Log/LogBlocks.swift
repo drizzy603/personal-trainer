@@ -50,6 +50,60 @@ struct LogFactsView: View {
     }
 }
 
+/// What a finished workout came to: its figures side by side, the last one alone and the largest, with its words against the
+/// last time.
+struct LogBigFactsView: View {
+    let block: ProgressFacts
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: t.px(8)) {
+            if block.facts.count > 1 {
+                HStack(alignment: .top, spacing: t.px(34)) {
+                    ForEach(Array(block.facts.dropLast().enumerated()), id: \.offset) { _, f in figure(f, (66, 74), (56, 66)) }
+                }
+            }
+            if let last = block.facts.last { figure(last, (84, 100), (72, 84), note: block.note) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func figure(_ f: ProgressFact, _ paper: LogFigure.Size, _ lime: LogFigure.Size, note: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LogFigure(text: f.value, paper: paper, lime: lime).foregroundStyle(t.color(.text))
+            Text(verbatim: f.words).settingsText(17, line: 22, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.lite)).lineLimit(1).minimumScaleFactor(0.6)
+            if let note { Text(verbatim: note).settingsText(16, line: 22, weight: block.up ? 600 : 400, em: t.rowTracking, t).foregroundStyle(t.color(block.up ? .earnedInk : .muted)) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(f.value) \(f.words)" + (note.map { ", " + $0 } ?? "")))
+    }
+}
+
+/// What a workout beat, on the earned colour.
+struct LogRecordsView: View {
+    let block: ProgressRecords
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        let p = ProgressPaint(t)
+        VStack(alignment: .leading, spacing: t.px(12)) {
+            ForEach(Array(block.records.enumerated()), id: \.offset) { _, r in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: r.title).settingsText(17, line: 22, weight: 620, em: -0.012, t)
+                    LogFigure(text: r.text, paper: (40, 50), lime: (34, 44))
+                    if let note = r.note { LogSentence(note).settingsText(16, line: 21, weight: 500, em: -0.012, t) }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .foregroundStyle(p.tagInk)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(EdgeInsets(top: t.px(13), leading: t.px(20), bottom: t.px(14), trailing: t.px(20)))
+        .background(RoundedRectangle(cornerRadius: t.px(26), style: .continuous).fill(p.tag))
+        .padding(.horizontal, t.px(16))
+    }
+}
+
 /// One line of words: done with a tick, or with a small thing to press at its end.
 struct LogLineView: View {
     let block: ProgressLine

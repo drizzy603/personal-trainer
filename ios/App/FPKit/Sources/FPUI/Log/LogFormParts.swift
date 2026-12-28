@@ -25,20 +25,42 @@ extension RoomTheme {
     }
 }
 
-/// The line round the field that has the keys.
-private struct LogFormRing: ViewModifier {
+/// The line round the field that has the keys, or round one that is wrong.
+struct LogFormRing: ViewModifier {
     let on: Bool
     var top: CGFloat = 14
     var bottom: CGFloat = 14
+    var wrong = false
     @Environment(\.roomTheme) private var t
 
     func body(content: Content) -> some View {
         content.overlay {
-            if on {
+            if on || wrong {
                 UnevenRoundedRectangle(topLeadingRadius: t.px(top), bottomLeadingRadius: t.px(bottom), bottomTrailingRadius: t.px(bottom), topTrailingRadius: t.px(top), style: .continuous)
-                    .strokeBorder(t.color(.accent), lineWidth: 2.5).allowsHitTesting(false)
+                    .strokeBorder(wrong ? ProgressPaint(t).red : t.color(.accent), lineWidth: 2.5).allowsHitTesting(false)
             }
         }
+    }
+}
+
+/// − or + beside a figure. Held down it goes on.
+struct LogStepButton: View {
+    let up: Bool
+    /// "5 lb more"
+    let spoken: String
+    let act: () -> Void
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        Button(action: act) {
+            Image(systemName: up ? "plus" : "minus").font(.system(size: 22, weight: .bold)).foregroundStyle(t.color(.text))
+                .frame(width: 60, height: 60)
+                .background(Circle().fill(ProgressPaint(t, raised: true).button))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressDim(opacity: 0.6))
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(Text(verbatim: spoken))
     }
 }
 
@@ -159,7 +181,7 @@ struct LogFormStepper: View {
                 // one size whatever is typed: that of the widest figure it takes
                 let k = min(1, (beside ? room - tail : room) / full), look = LogFieldLook(t, t.figure(size * k, 830), kern: kern(size * k), align: .center)
                 HStack(spacing: 6) {
-                    button("minus", "\(Self.words(step)) \(unit) less") { go(-1, step, least, most) }
+                    LogStepButton(up: false, spoken: "\(Self.words(step)) \(unit) less") { go(-1, step, least, most) }
                     AnyLayout(beside ? AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: t.px(6))) : AnyLayout(VStackLayout(spacing: t.px(-3)))) {
                         LogFigureField(text: text, typing: LogFormFigures.look(field).typing, label: field.spoken, hint: "0", look: look,
                                        take: keys.take(field.id), began: { keys.began(field.id) }, typed: { keys.type($0, field.id) }, ended: { keys.ended(field.id) })
@@ -171,7 +193,7 @@ struct LogFormStepper: View {
                     .contentShape(Rectangle())
                     .onTapGesture { keys.ask(field.id) }
                     .modifier(LogFormRing(on: keys.editing == field.id, top: 22, bottom: 22))
-                    button("plus", "\(Self.words(step)) \(unit) more") { go(1, step, least, most) }
+                    LogStepButton(up: true, spoken: "\(Self.words(step)) \(unit) more") { go(1, step, least, most) }
                 }
                 .padding(.horizontal, edge)
             }
@@ -194,19 +216,6 @@ struct LogFormStepper: View {
         // nothing to step from: the least there is would be nobody's figure
         guard LogTyping.number(text) != nil else { return keys.ask(field.id) }
         keys.type(LogTyping.stepped(text, by: way, step: step, least: least, most: most), field.id)
-    }
-
-    /// Held down it goes on.
-    private func button(_ symbol: String, _ spoken: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Image(systemName: symbol).font(.system(size: 22, weight: .bold)).foregroundStyle(t.color(.text))
-                .frame(width: 60, height: 60)
-                .background(Circle().fill(ProgressPaint(t, raised: true).button))
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressDim(opacity: 0.6))
-        .buttonRepeatBehavior(.enabled)
-        .accessibilityLabel(Text(verbatim: spoken))
     }
 }
 

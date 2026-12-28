@@ -323,6 +323,56 @@ final class LogViewTests: XCTestCase {
         ProcessInfo.processInfo.environment["FPUI_SHOTS"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
+    // MARK: A workout's summary
+
+    nonisolated static func summary(_ name: String) throws -> [ProgressBlock] {
+        try XCTUnwrap(WorkoutFixtures.model(name).end).page.blocks
+    }
+
+    /// What a finished workout came to: its figures one by one, the last with what it is against the last time, and a record
+    /// as one thing, not three.
+    func testAWorkoutsSummary() throws {
+        let r = try rig(Self.summary("end"))
+        for words in ["51 minutes", "16 sets", "10,230 lb lifted, 1% more than last time"] { XCTAssertNotNil(r.element(words), "\(words): \(r.labels)") }
+        XCTAssertNotNil(r.labels.first { $0.contains("Record, Bench Press") && $0.contains("195 lb × 4") && $0.contains("Your best was 190 lb.") }, "\(r.labels)")
+        let one = try rig(Self.summary("end-first"))
+        for words in ["1 set", "240 lb lifted"] { XCTAssertNotNil(one.element(words), "\(words): \(one.labels)") }
+        XCTAssertNil(one.labels.first { $0.contains("last time") })
+    }
+
+    /// Its exercises keep their distance from what stands over them, whatever that is: they began right under a question's button.
+    func testTheSummarysListStandsClear() throws {
+        for name in ["end", "end-carry", "end-first", "end-tenth"] {
+            let b = try Self.summary(name)
+            let i = try XCTUnwrap(b.firstIndex { if case .exercises = $0 { return true } else { return false } }, name)
+            XCTAssertEqual(ProgressBlocksView.logGap(b[i], after: b[i - 1]), 14, "\(name): after \(b[i - 1].id)")
+        }
+        // on the Log it follows the day's line of figures or a line of words, or comes first
+        let log = try ProgressViewTests.typed("""
+        {"kind":"exercises","id":"e","rows":[{"id":"x","title":"A"}]},{"kind":"facts","id":"f","facts":[["1","a"]]},{"kind":"line","id":"l","text":"b"},{"kind":"line","id":"t","text":"b","tick":true}
+        """)
+        XCTAssertEqual([nil, log[1], log[2], log[3]].map { ProgressBlocksView.logGap(log[0], after: $0) }, [6, 12, 0, 14])
+    }
+
+    /// The figures stand whole on the narrowest phone at the largest text, and the last one is the largest thing there.
+    func testTheSummarysFiguresStandWhole() throws {
+        func high(_ facts: String, _ width: CGFloat, _ size: TextSize, _ lime: Bool) throws -> CGFloat {
+            guard case .facts(let f)? = try ProgressViewTests.typed("{\"kind\":\"facts\",\"id\":\"f\",\"big\":true,\(facts)}").first else { throw XCTSkip("facts") }
+            let host = UIHostingController(rootView: LogBigFactsView(block: f).environment(\.roomTheme, try ProgressViewTests.theme(lime, size)))
+            host.safeAreaRegions = []
+            return host.sizeThatFits(in: CGSize(width: width - 40, height: 2000)).height
+        }
+        let three = "\"facts\":[[\"51\",\"minutes\"],[\"16\",\"sets\"],[\"10,230\",\"lb lifted\"]]", long = "\"facts\":[[\"1,051\",\"minutes\"],[\"116\",\"sets\"],[\"1,110,230\",\"lb lifted\"]]"
+        for lime in [false, true] {
+            let one = try high("\"facts\":[[\"10,230\",\"lb lifted\"]]", 402, .large, lime), all = try high(three, 402, .large, lime)
+            XCTAssertGreaterThan(one, 100, "the last figure")
+            XCTAssertGreaterThan(all - one, 80, "the ones before it over it, side by side")
+            XCTAssertLessThan(all - one, 110)
+            // wider than the screen it goes smaller, never onto a second line
+            XCTAssertEqual(try high(long, 320, .large, lime), all, accuracy: 24)
+        }
+    }
+
     static func save(_ image: UIImage, _ name: String) throws {
         let dir = try XCTUnwrap(shots)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -333,10 +383,10 @@ final class LogViewTests: XCTestCase {
     func testPictures() throws {
         guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
         for lime in [false, true] {
-            for (name, blocks) in try Self.pages.map({ ($0, try Self.page($0)) }) + Self.answers.map({ ("real-" + $0, try Self.answer($0)) }) + [("superset", try ProgressViewTests.typed(Self.superset))] {
+            for (name, blocks) in try Self.pages.map({ ($0, try Self.page($0)) }) + Self.answers.map({ ("real-" + $0, try Self.answer($0)) }) + [("superset", try ProgressViewTests.typed(Self.superset))] + ["end", "end-carry", "end-first", "end-tenth"].map({ ("summary-" + $0, try Self.summary($0)) }) {
                 for (width, size, tag) in [(402, TextSize.large, "402"), (320, .xxLarge, "320xl")] as [(CGFloat, TextSize, String)] {
                     let t = try ProgressViewTests.theme(lime, size), stage = ProgressViewTests.Stage(blocks)
-                    let image = CoachRenderTests.render(ProgressViewTests.Screen(stage: stage, theme: t, main: name == "superset", fills: false), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
+                    let image = CoachRenderTests.render(ProgressViewTests.Screen(stage: stage, theme: t, main: name == "superset" || name.hasPrefix("summary"), fills: false), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
                     try Self.save(image, "\(lime ? "lime" : "hw")-\(name)-\(tag)")
                 }
             }

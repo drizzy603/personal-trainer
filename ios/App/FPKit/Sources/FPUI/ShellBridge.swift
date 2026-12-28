@@ -257,12 +257,13 @@ public final class ShellBridge: NSObject {
     var activeSince: Date?
     /// Whether the app is in use now (tests set their own).
     var appActive: () -> Bool = { UIApplication.shared.applicationState == .active }
-    /// The hosts of a binding's native tabs, one for every row of the tab root's table: the one place that makes them (tests
-    /// add their own).
+    /// The hosts of a binding's native tabs, one for every row of the tab root's table, and of the layer over them, the
+    /// workout, which is a tab to this bridge by its name: the one place that makes them (tests add their own).
     var tabHosts: (_ shellBuild: String, _ pageBuild: String?, _ folder: URL, _ isActive: @escaping () -> Bool) -> [String: any NativeTabHost] = {
         ["log": LogHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3),
          "progress": ProgressHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3),
-         "settings": SettingsHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3)]
+         "settings": SettingsHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3),
+         "workout": WorkoutHost(shellBuild: $0, pageBuild: $1, folder: $2, isActive: $3)]
     }
     /// The system's major version, for the gate's iOS 26 floor of `tabs` (contract 2.2, D39; tests set their own).
     var osMajor: () -> Int = { ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
@@ -510,7 +511,7 @@ public final class ShellBridge: NSObject {
         b.screens.overNativeTab = { [weak root] in root?.rules.nativeUp != nil }
         b.screens.barHeight = { [weak root, weak b] in
             guard let root else { return 0 }
-            return root.barTaken + (root.visit ? 0 : root.rules.nativeUp.flatMap { b?.tabs[$0]?.over } ?? 0)
+            return root.barTaken + (root.visit ? 0 : root.rules.front.flatMap { b?.tabs[$0]?.over } ?? 0)
         }
         b.log?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
         // a question stays the tab's it was asked over, whatever tab comes under it; its list is read again before
@@ -521,7 +522,7 @@ public final class ShellBridge: NSObject {
             b?.tabs[id]?.question(on)
         }
         b.screens.tabStandsDown = { [weak root, weak b] on in
-            let now = on ? root?.rules.nativeUp : nil
+            let now = on ? root?.rules.front : nil
             if let was = asked, was != now { stand(was, down: false, root, b) }
             asked = now
             if let now { stand(now, down: true, root, b) }
@@ -619,6 +620,13 @@ public final class ShellBridge: NSObject {
         h.visitChanged = { [weak b] tab, on in
             b?.tabs[tab]?.visit(on)
             b?.screens.barMoved()   // the bar goes for the page's sheet, and is back after it
+        }
+        h.workoutPlaced = { [weak self, weak b] place in
+            guard let self, let b else { return }
+            b.workout?.placed()
+            b.screens.barMoved()
+            // last in the turn: the page has heard of the tab and of the bar by now
+            self.send(.workoutAt(size: place.rawValue), b)
         }
         return h
     }
@@ -1171,7 +1179,7 @@ public final class ShellBridge: NSObject {
             } else if root.coachMode == .waiting {
                 startCoachNet(b)
             }
-            for id in b.tabs.keys where !reply.screens.contains(id) { tabTurnsWeb(id, b, why: "the hello's answer leaves \(id) out") }
+            for id in Self.layersFirst(b.tabs.keys) where !reply.screens.contains(id) { tabTurnsWeb(id, b, why: "the hello's answer leaves \(id) out") }
             reply.tabs = TabsReply(selected: root.selected, seq: root.seq, bar: root.barMetrics())
         }
         // a screen still up that this document may not have goes down (the page never had it)
@@ -1192,7 +1200,7 @@ public final class ShellBridge: NSObject {
                 if up.contains("coachHome") { self.resync("coachHome", b, covered: false) }
                 if up.contains("coach") { self.resync("coach", b, covered: false) }
                 // the tab on screen first: the page answers one at a time, and a silence about another must not hold it up
-                let front = self.selected(b)
+                let front = self.front(b)
                 for id in up.filter({ $0 == front }) + up.filter({ $0 != front }) { if let tab = b.tabs[id] { self.resyncTab(id, tab, b) } }
                 if #available(iOS 26.0, *) { self.announceAfterHello(b) }
             } else {
@@ -1685,7 +1693,7 @@ public final class ShellBridge: NSObject {
             coachTurnsWeb(b, why: "coachHome went off")
         }
         if !fx.contains(where: Self.isFallBack) {
-            for id in b.tabs.keys where fx.contains(where: { Self.isOff($0, id) }) { tabTurnsWeb(id, b, why: "\(id) went off") }
+            for id in Self.layersFirst(b.tabs.keys) where fx.contains(where: { Self.isOff($0, id) }) { tabTurnsWeb(id, b, why: "\(id) went off") }
         }
         for e in fx {
             switch e {
@@ -1796,6 +1804,7 @@ public final class ShellBridge: NSObject {
         if #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController {
             covered = root.covers   // before the root's half: a native tab in front of the page
             root.fallBack(why: why, at: at)
+            b.workout?.placed()   // the root says nothing of a workout that is the page's again
             if b.pageLink.boot == nil { root.webDrawn(seq: root.seq) }   // no page to wait for
         }
         b.screens.detachStack()
@@ -1856,6 +1865,18 @@ public final class ShellBridge: NSObject {
         Self.log.info("shell: the \(id.capitalized, privacy: .public) tab turns WEB (\(why, privacy: .public))")
         b.tabs[id]?.dismiss()
         if b.pageLink.boot == nil { root.webDrawn(seq: root.seq) }   // no page to wait for
+    }
+
+    /// A layer goes before the tab it lies over.
+    nonisolated private static func layersFirst(_ ids: some Sequence<String>) -> [String] {
+        ids.sorted { (ShellTabs.layers.contains($0) ? 0 : 1, $0) < (ShellTabs.layers.contains($1) ? 0 : 1, $1) }
+    }
+
+    /// What the owner looks at under the tab root, for the order of a new document's snapshots: the full workout, else the
+    /// selected tab.
+    private func front(_ b: Binding) -> String? {
+        guard #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController else { return nil }
+        return root.rules.front ?? root.selected
     }
 
     /// The tab the tab root shows, fallen back or not; nil under the classic root.

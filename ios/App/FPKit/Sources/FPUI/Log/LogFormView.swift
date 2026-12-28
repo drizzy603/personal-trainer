@@ -320,19 +320,7 @@ struct LogFormView: View {
     private func foot(_ t: RoomTheme) -> some View {
         VStack(spacing: 0) {
             if let text = nowhere { LogFormFault(text: text, centred: true).padding(.bottom, t.px(9)) }
-            Button(action: actions.save) {
-                LogWords(parts: [.init(text: form.save, ink: .onAccent, weight: 700)], size: 20, line: 26, em: -0.02, centred: true)
-                    .opacity(state.saving ? 0 : 1)
-                    .overlay { if state.saving { ProgressView().tint(t.color(.onAccent)) } }
-                    .padding(.horizontal, t.px(18)).padding(.vertical, t.px(8))
-                    .frame(maxWidth: .infinity, minHeight: t.px(58))
-                    .background(RoundedRectangle(cornerRadius: t.px(29), style: .circular).fill(t.color(.accent)))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressDim(opacity: 0.8))
-            .disabled(state.saving)
-            .accessibilityLabel(Text(verbatim: form.save))
-            .padding(.horizontal, t.px(16))
+            LogFormSave(title: form.save, saving: state.saving, act: actions.save).padding(.horizontal, t.px(16))
         }
         .padding(.top, t.px(6)).padding(.bottom, t.px(14))
         .background(alignment: .top) {
@@ -373,7 +361,7 @@ struct LogFormKeys {
 
 /// Cancel, the form's name, and while something is typed the button in one word. The name goes under the two where it does
 /// not fit between them.
-private struct LogFormHead: View {
+struct LogFormHead: View {
     let title: String
     let save: Bool
     let saving: Bool
@@ -414,6 +402,29 @@ private struct LogFormHead: View {
                 .padding(.horizontal, t.px(12)).frame(minHeight: max(44, t.px(44))).contentShape(Rectangle())
         }
         .buttonStyle(PressDim(opacity: 0.6))
+    }
+}
+
+/// The big button of a sheet; while it is on its way it says so and takes nothing.
+struct LogFormSave: View {
+    let title: String
+    let saving: Bool
+    let act: () -> Void
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        Button(action: act) {
+            LogWords(parts: [.init(text: title, ink: .onAccent, weight: 700)], size: 20, line: 26, em: -0.02, centred: true)
+                .opacity(saving ? 0 : 1)
+                .overlay { if saving { ProgressView().tint(t.color(.onAccent)) } }
+                .padding(.horizontal, t.px(18)).padding(.vertical, t.px(8))
+                .frame(maxWidth: .infinity, minHeight: t.px(58))
+                .background(RoundedRectangle(cornerRadius: t.px(29), style: .circular).fill(t.color(.accent)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressDim(opacity: 0.8))
+        .disabled(saving)
+        .accessibilityLabel(Text(verbatim: title))
     }
 }
 

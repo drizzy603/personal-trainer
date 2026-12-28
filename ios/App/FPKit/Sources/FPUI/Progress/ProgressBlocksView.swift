@@ -50,7 +50,8 @@ struct ProgressBlocksView: View {
         case .note(let b): if main { LogNote(text: b.text) } else { ProgressFoot(text: b.text, centred: b.centred) }
         case .empty(let b): ProgressEmptyView(block: b, actions: actions)
         case .exercises(let b): LogExercisesView(block: b, kept: $kept, actions: actions)
-        case .facts(let b): LogFactsView(facts: b.facts).padding(.horizontal, t.px(20))
+        case .facts(let b): if b.big { LogBigFactsView(block: b).padding(.horizontal, t.px(20)) } else { LogFactsView(facts: b.facts).padding(.horizontal, t.px(20)) }
+        case .records(let b): LogRecordsView(block: b)
         case .line(let b): LogLineView(block: b, actions: actions)
         case .ask(let b): LogAskView(block: b, actions: actions)
         case .coach(let b): LogCoachView(block: b, actions: actions)
@@ -97,10 +98,17 @@ struct ProgressBlocksView: View {
     /// The same on a main screen of the Log, where most of it stands on the ground.
     static func logGap(_ b: ProgressBlock, after: ProgressBlock?) -> CGFloat {
         switch b {
-        case .exercises: if case .facts = after { return 12 } else { return after == nil ? 6 : 0 }
+        case .exercises:
+            switch after {
+            case nil: return 6
+            case .facts: return 12
+            case .line(let l) where !l.tick: return 0
+            default: return 14
+            }
         case .line(let l): return l.tick ? 18 : 5
-        case .facts, .buttons: return 18
-        case .ask: return 20
+        case .facts(let f): return f.big ? 14 : 18
+        case .buttons: return 18
+        case .ask, .records: return 20
         case .coach: return 24
         case .big: return 16
         case .rows(let r) where r.bare && r.head == nil: return after == nil || listed(after) ? 0 : 14

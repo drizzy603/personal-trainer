@@ -390,6 +390,31 @@ final class WorkoutDeskTests: XCTestCase {
         }
     }
 
+    /// The sheet slides up under the finger that pressed the set, and down from under the one that pressed Save, with the big
+    /// button where that was.
+    func testTheSheetComesAndGoesUnderTheFinger() throws {
+        for way in ["save", "nothing touched", "close", "refused", "gone", "dragged"] {
+            var d = try desk("first")
+            _ = d.take(try model("more", ["rev": .number(9)]), now: at(-30))
+            _ = d.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
+            XCTAssertNotNil(d.fix, way)
+            XCTAssertEqual(d.press(.remove, now: at(0.85), nonce: ""), [], "it has only just come")
+            XCTAssertEqual(d.step(.load, 1, .fix, now: at(0.85)), [])
+            XCTAssertEqual(d.text(.load, .fix), "195", way)
+            if way == "save" || way == "refused" { _ = d.step(.load, 1, .fix, now: at(1)) }
+            switch way {
+            case "close": _ = d.press(.close, now: at(2), nonce: "")
+            case "gone": _ = d.take(try model("first", ["rev": .number(10), "boot": "b"]), now: at(2))   // the set was taken out elsewhere
+            case "dragged": d.sheetGone(now: at(2))
+            default: _ = d.press(.save, now: at(2), nonce: "")
+            }
+            if way == "save" || way == "refused" { _ = d.answered(.fix, way == "save" ? .ok : .refused, now: at(2.05)) }
+            XCTAssertNil(d.fix, way)
+            XCTAssertEqual(d.press(.button, now: at(2.85), nonce: "a"), [], "\(way): the second tap of two")
+            XCTAssertEqual(asks(d.press(.button, now: at(3), nonce: "b")).count, 1, way)
+        }
+    }
+
     func testARefusedCorrection() throws {
         var d = try desk("next-lift")
         _ = d.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
@@ -402,9 +427,12 @@ final class WorkoutDeskTests: XCTestCase {
         _ = d.step(.count, 1, .fix, now: at(3))
         XCTAssertNil(d.refusal(.count, .fix))
         XCTAssertEqual(asks(d.press(.save, now: at(4), nonce: "")).count, 1)
+        XCTAssertTrue(d.asking)
         XCTAssertEqual(d.answered(.fix, .failed, now: at(5)), [.failed])
-        XCTAssertNotNil(d.fix, "the sheet stays with what was typed")
+        XCTAssertFalse(d.asking)
+        XCTAssertEqual(d.fix?.failed, true, "the sheet stays with what was typed, and says so")
         _ = d.press(.save, now: at(6), nonce: "")
+        XCTAssertEqual(d.fix?.failed, false, "until it is tried again")
         XCTAssertEqual(d.answered(.fix, .refused, now: at(7)), [.failed], "the sets have changed under it")
         XCTAssertNil(d.fix)
         // closed before its answer: only a failure is still worth a word
@@ -414,6 +442,66 @@ final class WorkoutDeskTests: XCTestCase {
         _ = d.press(.close, now: at(12.5), nonce: "")
         XCTAssertNil(d.fix)
         XCTAssertEqual(d.answered(.fix, .invalid(field: "count", words: "x"), now: at(12.6)), [.failed])
+    }
+
+    /// A finger that drags the sheet away is no press: it goes whatever rests, and what it asked is not asked again.
+    func testTheSheetDraggedAway() throws {
+        var d = try desk("next-lift")
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
+        XCTAssertTrue(d.rests(at(0.4)))
+        d.sheetGone(now: at(0.4))
+        XCTAssertNil(d.fix)
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(2), nonce: "")
+        XCTAssertEqual(d.text(.load, .fix), "195")
+        d.sheetGone(now: at(3))
+        XCTAssertFalse(d.asking)
+        // the page is starting again: Cancel still closes it, and nothing else on it counts
+        _ = d.press(.open(lift: "Bench Press", set: 1), now: at(5), nonce: "")
+        _ = d.step(.load, 1, .fix, now: at(6))
+        d.away()
+        XCTAssertEqual(d.press(.save, now: at(7), nonce: ""), [])
+        XCTAssertEqual(d.press(.remove, now: at(7), nonce: ""), [])
+        XCTAssertEqual(d.text(.load, .fix), "200")
+        _ = d.press(.close, now: at(7), nonce: "")
+        XCTAssertNil(d.fix)
+        _ = d.take(try model("next-lift", ["rev": .number(99)]), now: at(8))
+        // none is up: nothing to rest from
+        d.sheetGone(now: at(10))
+        XCTAssertFalse(d.rests(at(10)))
+        XCTAssertFalse(d.buttonRests(at(10)))
+    }
+
+    /// An answer that comes after its sheet has gone is no word about the next one.
+    func testAnAnswerForASheetThatHasGone() throws {
+        for late in [WorkoutDesk.Answer.ok, .refused, .failed, .invalid(field: "count", words: "x")] {
+            var d = try desk("next-lift")
+            _ = d.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
+            _ = d.step(.count, 1, .fix, now: at(1))
+            XCTAssertEqual(asks(d.press(.save, now: at(2), nonce: "")).count, 1)
+            _ = d.press(.close, now: at(2.5), nonce: "")
+            _ = d.press(.open(lift: "Bench Press", set: 2), now: at(4), nonce: "")
+            _ = d.step(.load, 1, .fix, now: at(5))
+            XCTAssertEqual(d.answered(.fix, late, now: at(5.1)), late == .ok ? [] : [.failed], "\(late)")
+            XCTAssertEqual(d.fix?.set, 2, "\(late): the other set's sheet stands")
+            XCTAssertEqual(d.text(.load, .fix), "200")
+            XCTAssertNil(d.refusal(.count, .fix))
+            XCTAssertEqual(d.fix?.failed, false)
+            // and its own save is heard
+            XCTAssertEqual(asks(d.press(.save, now: at(6), nonce: "")), [set("fix", "Bench Press", 2, seen: 4, load: "200")])
+            _ = d.answered(.fix, .ok, now: at(6.1))
+            XCTAssertNil(d.fix, "\(late)")
+        }
+        // the page that was asked is gone: it owes nothing any more
+        var e = try desk("next-lift")
+        _ = e.press(.open(lift: "Bench Press", set: 1), now: at(0), nonce: "")
+        _ = e.press(.remove, now: at(1), nonce: "")
+        _ = e.press(.close, now: at(2), nonce: "")
+        e.away()
+        _ = e.take(try model("next-lift", ["boot": "b", "rev": .number(1)]), now: at(3))
+        _ = e.press(.open(lift: "Bench Press", set: 1), now: at(5), nonce: "")
+        _ = e.press(.remove, now: at(6), nonce: "")
+        _ = e.answered(.fix, .ok, now: at(6.1))
+        XCTAssertNil(e.fix)
     }
 
     func testASetTakenOut() throws {

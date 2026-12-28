@@ -9,6 +9,8 @@ public struct WorkoutFix: Equatable, Sendable {
     public internal(set) var fields = WorkoutFields()
     /// The set's own numbers and how they move.
     public private(set) var numbers: WorkoutModel.Numbers
+    /// What was asked last didn't go through; it is still there to be asked again.
+    public internal(set) var failed = false
     /// As it read when the sheet came up.
     private let was: WorkoutModel.Set
     private var chosen: String?
@@ -28,7 +30,7 @@ public struct WorkoutFix: Equatable, Sendable {
     /// nil where nobody is asked: a hold, a carry.
     public var effort: String? { was.effort.map { chosen ?? $0 } }
 
-    func text(_ f: WorkoutFields.Field) -> String { fields.text(f, numbers) }
+    public func text(_ f: WorkoutFields.Field) -> String { fields.text(f, numbers) }
     mutating func step(_ f: WorkoutFields.Field, _ way: Int) { fields.step(f, way, numbers) }
     mutating func choose(_ value: String) { if was.effort != nil { chosen = value } }
 

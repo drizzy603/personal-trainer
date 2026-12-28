@@ -13,8 +13,11 @@ public struct WorkoutClock: Equatable, Sendable {
         next = ends.addingTimeInterval(Double(1 - seconds))
     }
 
+    /// What stands there at the end.
+    public static let over = "Go"
+
     /// "1:48", and "Go" at the end.
-    public var text: String { seconds == 0 ? "Go" : "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60)" }
+    public var text: String { seconds == 0 ? Self.over : "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60)" }
 
     /// "1 minute 48 seconds left".
     public var spoken: String {

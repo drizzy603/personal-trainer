@@ -664,6 +664,11 @@ final class ShellProbe {
                 self?.event(op, fields)
                 next()
             }
+        case "workout.press", "workout.step", "workout.type", "workout.away", "workout.wait":
+            workoutStep(op, step, b) { [weak self] fields in
+                self?.event(op, fields)
+                next()
+            }
         case "openURL", "openURLOnActive", "share":
             event(op, runHook(op, step))
             next()
@@ -1232,6 +1237,27 @@ final class ShellProbe {
 
     private static func word(_ tab: String) -> String { tab.prefix(1).uppercased() + tab.dropFirst() }
 
+    /// `workout.<verb>` (build 68, `WorkoutProbe`).
+    private func workoutStep(_ op: String, _ step: [String: Any], _ b: ShellBridge.Binding?, started: Date = Date(), done: @escaping ([String: Any]) -> Void) {
+        guard let b, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, let host = b.workout else {
+            return done(["ok": false, "error": "no tab root, or no workout of its own"])
+        }
+        let confirmOpen = b.screens.openConfirm != nil
+        guard op == "workout.wait" else { return done(WorkoutProbe.run(root, host, String(op.dropFirst(8)), step, confirmOpen: confirmOpen)) }
+        let why = WorkoutProbe.notYet(root, host, step, confirmOpen: confirmOpen), waited = Date().timeIntervalSince(started) * 1000
+        if why == nil || waited >= (step["ms"] as? NSNumber)?.doubleValue ?? 8000 {
+            return done(["ok": why == nil, "ms": Int(waited)].merging(why.map { ["error": $0] } ?? [:]) { a, _ in a })
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            MainActor.assumeIsolated { self.workoutStep(op, step, self.bridge.binding, started: started, done: done) }
+        }
+    }
+
+    private func workoutReport() -> Any {
+        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController, let host = b.workout else { return NSNull() }
+        return WorkoutProbe.report(root, host)
+    }
+
     // MARK: The Log's forms (build 67)
 
     /// A step of the Log's while a form is up, or one of a form's own: what it did, or why no finger could. nil: no form
@@ -1496,7 +1522,7 @@ final class ShellProbe {
                 add(b.more?.tap)
             case .buttons(let b): for button in b.buttons { add(button.tap) }
             case .tiles(let b): for tile in b.tiles { add(tile.tap) }
-            case .bars, .curve, .big, .note, .facts: break
+            case .bars, .curve, .big, .note, .facts, .records: break
             }
         }
         add(log.map { store.glass.page(in: $0).float?.tap } ?? key.flatMap { store.opened($0)?.page?.float?.tap })
@@ -1798,7 +1824,7 @@ final class ShellProbe {
             self.event("state", ["label": label, "page": page, "shell": self.bridge.describe(), "keyboard": self.keyboard,
                                  "firstResponder": responder, "webResponder": Self.contentView(wv)?.isFirstResponder ?? false,
                                  "webScrollY": Double((wv?.scrollView.contentOffset.y ?? 0) + inset), "input": input, "settings": self.nativeReport("settings"),
-                                 "progress": self.nativeReport("progress"), "log": self.nativeReport("log"),
+                                 "progress": self.nativeReport("progress"), "log": self.nativeReport("log"), "workout": self.workoutReport(),
                                  "replaced": self.replaced?.report ?? NSNull(), "procs": Self.procs(wv),
                                  "keyWindow": String(describing: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first.map { type(of: $0) })])
             done()

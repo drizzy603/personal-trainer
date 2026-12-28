@@ -143,6 +143,22 @@ final class WorkoutModelTests: XCTestCase {
     // MARK: Refused whole
 
     /// Without these there is nothing to stand on: the page's own workout screen has it.
+    /// What stands in place of a 0, the line under a load and the word after a count, for whatever is in the field.
+    func testTheWordsRoundTheNumbers() throws {
+        func at(_ name: String) throws -> WorkoutModel.At { try XCTUnwrap(Self.model(name).at, name) }
+        let bar = try at("first"), hand = try at("odd"), body = try at("odd-body"), held = try at("odd-held"), carry = try at("odd-carry")
+        XCTAssertEqual(["0", "0.0", "", "5", "x"].map { bar.load.stands(for: $0) }, ["Your load", "Your load", nil, nil, nil])
+        XCTAssertEqual(body.load.stands(for: "0"), "Body weight")
+        XCTAssertEqual(["195", "45", "40", "0", "", "1x"].map { bar.load.under($0) }, ["45, 25 and 5 on each side", "Empty bar", "Lighter than the empty bar", nil, nil, nil], "a 0 is no weight on a bar")
+        XCTAssertEqual(["30", "0"].map { hand.load.under($0) }, ["In each hand", nil])
+        XCTAssertEqual(["10", "0"].map { body.load.under($0) }, ["On top of your body weight", nil])
+        XCTAssertEqual([held.load.under("10"), carry.load.under("70")], [nil, nil])
+        XCTAssertEqual(["4", "1", "", "0", "1.0"].map { bar.count.unit($0) }, ["reps", "rep", "reps", "reps", "rep"])
+        XCTAssertEqual(["45", "1"].map { held.count.unit($0) }, ["seconds", "second"])
+        XCTAssertEqual(carry.count.unit("40"), "", "nobody says whether it is metres or steps")
+        XCTAssertEqual([bar.count.named, held.count.named, carry.count.named], ["Reps", "Seconds", "How many"])
+    }
+
     func testWhatIsStrict() {
         func fails(_ j: JSONValue, _ e: WorkoutModel.DecodeError, line: UInt = #line) {
             XCTAssertThrowsError(try WorkoutModel(json: j), line: line) { XCTAssertEqual($0 as? WorkoutModel.DecodeError, e, line: line) }

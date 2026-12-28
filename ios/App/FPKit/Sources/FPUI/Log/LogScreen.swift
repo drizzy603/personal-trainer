@@ -162,6 +162,8 @@ struct LogFloatBar: View {
 struct LogFloat: View {
     let button: ProgressButton
     let ground: Color
+    /// A round one at its side (a summary's Share).
+    var beside: AnyView?
     let act: () -> Void
     @Environment(\.roomTheme) private var t
 
@@ -170,17 +172,20 @@ struct LogFloat: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: t.px(29), style: .circular)
-        Button(action: act) {
-            words
-                .padding(.horizontal, t.px(18)).padding(.vertical, t.px(8))
-                .frame(maxWidth: .infinity, minHeight: t.px(58))
-                .background(shape.fill(button.quiet ? ProgressPaint.soft(t) : t.color(.accent)))
-                .overlay { if button.quiet { shape.strokeBorder(t.color(.border), lineWidth: 0.75) } }
-                .shadow(color: .black.opacity(0.13), radius: 10, y: 6)
-                .contentShape(shape)
+        HStack(spacing: t.px(10)) {
+            Button(action: act) {
+                words
+                    .padding(.horizontal, t.px(18)).padding(.vertical, t.px(8))
+                    .frame(maxWidth: .infinity, minHeight: t.px(58))
+                    .background(shape.fill(button.quiet ? ProgressPaint.soft(t) : t.color(.accent)))
+                    .overlay { if button.quiet { shape.strokeBorder(t.color(.border), lineWidth: 0.75) } }
+                    .shadow(color: .black.opacity(0.13), radius: 10, y: 6)
+                    .contentShape(shape)
+            }
+            .buttonStyle(PressDim(opacity: 0.8))
+            .accessibilityLabel(Text(verbatim: button.title + (button.note ?? "")))
+            if let beside { beside }
         }
-        .buttonStyle(PressDim(opacity: 0.8))
-        .accessibilityLabel(Text(verbatim: button.title + (button.note ?? "")))
         .padding(.horizontal, t.px(16)).padding(.top, Self.fade(t)).padding(.bottom, 12)
         .background {
             VStack(spacing: 0) {

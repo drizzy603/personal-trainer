@@ -41,10 +41,10 @@ public struct ShellContract: Equatable, Sendable {
     /// Contract v1.
     public static let current = 1
     /// The native pieces compiled into this binary: the chat, the native Coach tab, the native Log tab (build 67), the
-    /// native Progress tab (build 66), the native Settings tab (build 65) and the native tab bar root. Build 66 had no
-    /// `log`, build 65 no `progress` either, builds 61 to 64 no `settings`, build 60 only `["coach"]` (their tests pass
-    /// `screens:`).
-    public static let binaryScreens = ["coach", "coachHome", "log", "progress", "settings", "tabs"]
+    /// native Progress tab (build 66), the native Settings tab (build 65), the native tab bar root and the native workout
+    /// (build 68). Build 67 had no `workout`, build 66 no `log` either, build 65 no `progress`, builds 61 to 64 no
+    /// `settings`, build 60 only `["coach"]` (their tests pass `screens:`).
+    public static let binaryScreens = ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"]
 }
 
 /// The tab ids (contract 1.2): exactly the page's `currentTab` values, in the bar's order.

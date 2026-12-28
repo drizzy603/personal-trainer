@@ -57,6 +57,14 @@ final class RootRig {
     /// A second native tab's stand-in, for the cases whose table has two rows.
     let otherList = UITableViewController()
     private(set) lazy var other = UINavigationController(rootViewController: otherList)
+    /// The native Log's stand-in, and the workout's: full over it, small over the bar.
+    let logList = UITableViewController()
+    private(set) lazy var log = UINavigationController(rootViewController: logList)
+    let full = UIViewController()
+    let field = UITextField(frame: CGRect(x: 20, y: 200, width: 200, height: 44))
+    let small = UILabel()
+    /// The sizes the workout went to, as the page is told.
+    var places: [String] = []
     /// Each `coachShown` at which the Coach stack's window membership did not match the selection (ScreenHost reads the
     /// stack's window there: `selectionChanged()`). Empty while the funnel's selection lands in its own call, as under
     /// `performWithoutAnimation` on iOS 26.x and 27 (a plain set on iOS 26.x starts an animated tab transition instead).
@@ -128,6 +136,14 @@ final class RootRig {
             self?.visits.append(on)
             self?.events.append("visit \(on ? "on" : "off")")
         }
+        h.workoutPlaced = { [weak self] place in
+            self?.lastActive = Date()
+            self?.places.append(place.rawValue)
+            self?.events.append("workout \(place.rawValue)")
+        }
+        full.view.backgroundColor = .systemIndigo
+        full.view.addSubview(field)
+        small.text = "Push day"
         root.hooks = h
         root.postScreenChanged = { [weak self] arg in
             self?.lastActive = Date()
@@ -158,6 +174,7 @@ final class RootRig {
         posts = []
         runs = []
         events = []
+        places = []
     }
 
     /// Open sections now (each `true` opens one, each `false` closes one).
@@ -165,10 +182,10 @@ final class RootRig {
 
     func slot(_ tab: String) -> UIViewController { root.slots[ShellTabs.ids.firstIndex(of: tab)!] }
 
-    /// The bar frame's cover of the web view's bottom edge, measured here (contract 7.1).
+    /// The bar frame's cover of the web view's bottom edge, measured here (contract 7.1); the workout's small bar over it too.
     func cover() -> Int {
-        let f = root.tabBar.convert(root.tabBar.bounds, to: webView)
-        return Int(max(0, webView.bounds.maxY - f.minY).rounded())
+        let bars = [root.tabBar, root.bottomAccessory?.contentView].compactMap { $0 }.filter { $0.window != nil }
+        return Int((bars.map { webView.bounds.maxY - $0.convert($0.bounds, to: webView).minY }.max() ?? 0).rounded())
     }
 
     /// The owner's tap as UIKit makes it: `shouldSelect` on the tab's slot, which must answer false.
@@ -350,10 +367,13 @@ final class RootTabControllerTests: XCTestCase {
         let selected: String
         let coach: Mode
         let settings: RootTabController.NativeMode
+        let log: RootTabController.NativeMode
+        let workout: RootTabController.WorkoutPlace
         let sheets: Bool
         let fellBack: Bool
         let hidden: Bool
-        var name: String { "\(selected) coach=\(coach.rawValue) settings=\(settings.rawValue) sheets=\(sheets) fellBack=\(fellBack)" }
+        let small: Bool
+        var name: String { "\(selected) coach=\(coach.rawValue) settings=\(settings.rawValue) log=\(log.rawValue) workout=\(workout.rawValue) sheets=\(sheets) fellBack=\(fellBack)" }
     }
 
     private static let barFile: URL = URL(fileURLWithPath: #filePath)
@@ -368,11 +388,13 @@ final class RootTabControllerTests: XCTestCase {
             guard let s = row["selected"] as? String, ShellTabs.isTab(s), let m = (row["coach"] as? String).flatMap(Mode.init(rawValue:)),
                   let sheets = row["sheets"] as? Bool, let fell = row["fellBack"] as? Bool, let hidden = row["hidden"] as? Bool
             else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSDebugDescriptionErrorKey: "bar.json row \(i) does not read"]) }
-            let settings = try (row["settings"] as? String).map { w in
-                guard let mode = RootTabController.NativeMode(rawValue: w) else { throw CocoaError(.fileReadCorruptFile) }
-                return mode
-            } ?? .web
-            return BarRow(selected: s, coach: m, settings: settings, sheets: sheets, fellBack: fell, hidden: hidden)
+            func word<T: RawRepresentable>(_ key: String, _ none: T) throws -> T where T.RawValue == String {
+                guard let w = row[key] as? String else { return none }
+                guard let value = T(rawValue: w) else { throw CocoaError(.fileReadCorruptFile) }
+                return value
+            }
+            return BarRow(selected: s, coach: m, settings: try word("settings", .web), log: try word("log", .web), workout: try word("workout", .web),
+                          sheets: sheets, fellBack: fell, hidden: hidden, small: row["small"] as? Bool ?? false)
         }
     }
 
@@ -647,7 +669,7 @@ final class RootTabControllerTests: XCTestCase {
     /// fallback rows take one root per tab (the fallback is for good), each sheets state set after it.
     func test06BarTable() throws {
         let rows = try barRows()
-        XCTAssertEqual(rows.count, 38, "bar.json: 30 live rows and 8 after the fallback")
+        XCTAssertEqual(rows.count, 53, "bar.json: 30 live rows, 8 after the fallback and 15 with a workout")
         var live: [String: RootRig] = [:]
         var fallen: [String: RootRig] = [:]
         for row in rows where row.fellBack {
@@ -673,22 +695,27 @@ final class RootTabControllerTests: XCTestCase {
         for row in rows where !row.fellBack {
             for sheetsFirst in [false, true] {
                 let what = "\(row.name), \(sheetsFirst ? "sheets first" : "tab first")"
-                let mode = "\(row.coach.rawValue) \(row.settings.rawValue)"
+                let mode = "\(row.coach.rawValue) \(row.settings.rawValue) \(row.log.rawValue)"
                 let r: RootRig
                 if let shared = live[mode] {
                     r = shared
                     r.root.setSheets(open: false)
+                    r.root.setWorkout(.web)
                 } else {
                     r = rig(mode: row.coach, settings: row.settings)
+                    if row.log == .native { giveWorkout(r) }
                     live[mode] = r
                 }
                 if sheetsFirst {
                     let other = ShellTabs.ids.first { $0 != row.selected && $0 != "coach" }!
                     r.root.select(other, source: .page(intent: nil))
                     r.root.setSheets(open: row.sheets)
+                    if row.workout == .small { r.root.setWorkout(.small) }
                     r.root.select(row.selected, source: .page(intent: nil))
+                    r.root.setWorkout(row.workout)
                 } else {
                     r.root.select(row.selected, source: .page(intent: nil))
+                    r.root.setWorkout(row.workout)
                     r.root.setSheets(open: row.sheets)
                 }
                 r.root.view.layoutIfNeeded()
@@ -697,6 +724,8 @@ final class RootTabControllerTests: XCTestCase {
                 XCTAssertEqual(r.root.mode(of: "settings"), row.settings, what)
                 XCTAssertEqual(r.root.sheetsOpen, row.sheets, what)
                 XCTAssertEqual(r.root.isTabBarHidden, row.hidden, what)
+                XCTAssertEqual(r.root.workout, row.workout, what)
+                XCTAssertEqual(r.root.bottomAccessory != nil, row.small, "\(what): the workout's small bar")
                 let m = r.root.barMetrics()
                 if row.hidden {
                     XCTAssertEqual(m.h, 0, "\(what): h is 0 while hidden")
@@ -2374,6 +2403,404 @@ final class RootTabControllerTests: XCTestCase {
         assertFront(r, nil, "after the fallback")
         r.root.webDrawn(seq: r.root.seq)
         assertOwnGround(r, "after the fallback")
+    }
+
+    // MARK: 17. The workout: full over the Log, small over the bar
+
+    /// The native Log and the workout's two sizes, installed and nowhere yet; nothing moves unless a case asks for it.
+    private func giveWorkout(_ r: RootRig) {
+        r.root.slide = 0
+        r.root.install(r.log, for: "log")
+        r.root.setMode(.native, for: "log")
+        r.root.installWorkout(full: r.full, small: r.small)
+        r.root.view.layoutIfNeeded()
+    }
+
+    private func workout(_ place: RootTabController.WorkoutPlace = .web, on tab: String = "log", mode: Mode = .native, look: TabsModel = RootTabControllerTests.heavy,
+                         rest: TimeInterval? = 0) -> RootRig {
+        let r = rig(mode: mode, settings: .native, look: look, rest: rest)
+        dress(r)
+        giveWorkout(r)
+        if tab != "log" { r.root.select(tab, source: .page(intent: nil)) }
+        if place != .web { r.root.setWorkout(place) }
+        r.root.view.layoutIfNeeded()
+        r.root.endRest()
+        r.clear()
+        return r
+    }
+
+    /// What the owner sees and touches in the middle of the screen: "workout", a native tab by its name, or (nil) the page.
+    private func assertInFront(_ r: RootRig, _ name: String?, _ what: String, line: UInt = #line) {
+        let views: [String: UIView] = ["workout": r.full.view, "log": r.log.view, "settings": r.settings.view, "coach": r.home.view]
+        let hit = r.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil)
+        XCTAssertTrue(hit?.isDescendant(of: name.flatMap { views[$0] } ?? r.webView) == true, "\(what): a touch reaches \(name ?? "the page"), not \(String(describing: hit))", line: line)
+        XCTAssertEqual(r.webView.isHidden, name != nil, "\(what): the page hidden", line: line)
+        XCTAssertEqual(r.root.covers, name != nil, "\(what): the page covered", line: line)
+    }
+
+    /// Full: over the native Log, under a sheet of the page's, the bar down. The page is covered all along, the Log leaves the
+    /// screen for the workout and comes back after it, and the page hears the size last of all.
+    func test17FullLiesOverTheLogAndUnderAVisit() throws {
+        let r = workout(), slot = try XCTUnwrap(r.root.native["log"]).slot
+        assertInFront(r, "log", "none yet")
+        XCTAssertTrue(r.full.view.isHidden)
+        let place = r.log.view.safeAreaInsets.bottom
+        r.root.setWorkout(.full)
+        r.root.view.layoutIfNeeded()
+        assertInFront(r, "workout", "full")
+        XCTAssertEqual(slot.view.subviews, [r.webView, slot.ground, r.log.view, r.full.view])
+        XCTAssertTrue(slot.webChild === r.web, "the web controller is still the one the page is in")
+        XCTAssertEqual(r.events, ["section on", "section off", "bar 0 \(Int(r.window.safeAreaInsets.bottom)) \(r.bars.last?.rev ?? -1)", "post", "workout full"])
+        XCTAssertEqual(r.told, ["log off", "workout on"])
+        XCTAssertEqual(r.covered, [], "the page was covered all along")
+        XCTAssertTrue(r.root.isTabBarHidden)
+        XCTAssertNil(r.root.bottomAccessory)
+        XCTAssertTrue(r.posts.last === r.full.view, "VoiceOver hears the workout")
+        XCTAssertTrue(r.log.view.accessibilityElementsHidden, "and finds no list behind it")
+        XCTAssertFalse(r.full.view.accessibilityElementsHidden)
+        XCTAssertEqual(r.full.view.safeAreaInsets.bottom, r.window.safeAreaInsets.bottom, "the phone's own edge, with no room for a bar")
+        XCTAssertEqual(r.log.view.safeAreaInsets.bottom, place, accuracy: 0.5, "the list behind it stands still")
+        XCTAssertTrue(r.statusController() === r.root, "the clock is the room's")
+        assertClear(r, "the page can lie over it")
+        // a sheet of the page's
+        r.clear()
+        r.root.setSheets(open: true)
+        assertInFront(r, nil, "a visit")
+        XCTAssertEqual(slot.view.subviews, [slot.ground, r.log.view, r.full.view, r.webView])
+        XCTAssertFalse(r.full.view.isHidden, "the workout stays drawn behind it")
+        XCTAssertTrue(r.full.view.accessibilityElementsHidden)
+        XCTAssertTrue(r.log.view.accessibilityElementsHidden)
+        XCTAssertEqual(r.told, ["workout visit on"])
+        XCTAssertEqual(r.covered, [false])
+        XCTAssertTrue(r.root.isTabBarHidden)
+        XCTAssertTrue(r.places.isEmpty, "no other size")
+        r.clear()
+        r.root.setSheets(open: false)
+        assertInFront(r, "workout", "after the visit")
+        XCTAssertEqual(r.told, ["workout visit off"])
+        XCTAssertEqual(r.covered, [true])
+        XCTAssertEqual(r.bars.map(\.h), [], "the bar stays down")
+        // small
+        r.clear()
+        r.root.setWorkout(.small)
+        r.root.view.layoutIfNeeded()
+        assertInFront(r, "log", "small")
+        XCTAssertTrue(r.full.view.isHidden)
+        XCTAssertFalse(r.log.view.accessibilityElementsHidden)
+        XCTAssertEqual(r.told, ["workout off", "log on"])
+        XCTAssertEqual(r.covered, [])
+        XCTAssertEqual(r.events.last, "workout small", "last of all: \(r.events)")
+        XCTAssertFalse(r.root.isTabBarHidden)
+        XCTAssertTrue(r.root.bottomAccessory?.contentView === r.small)
+        XCTAssertTrue(r.posts.last === r.logList.view, "VoiceOver hears the list: \(r.posts)")
+        // and gone
+        r.clear()
+        r.root.setWorkout(.web)
+        XCTAssertNil(r.root.bottomAccessory)
+        XCTAssertEqual(r.places, [], "the page took it away itself")
+        assertInFront(r, "log", "gone")
+        checkInWindow(r, "after the workout")
+    }
+
+    /// Small it stands over the tab bar on every tab, wherever the bar stands, and the page is told the height of both. It is
+    /// UIKit's own, 48 high, 8 over the bar.
+    func test17SmallStandsOverTheBarOnEveryTab() throws {
+        let r = workout()
+        let bar = r.root.barMetrics().h, room = r.log.view.safeAreaInsets.bottom
+        r.root.setWorkout(.small)
+        r.root.view.layoutIfNeeded()
+        let both = r.root.barMetrics().h
+        print("RootTabControllerTests: the small bar here: h \(both) for \(bar), frame \(r.small.convert(r.small.bounds, to: nil))")
+        XCTAssertEqual(both, r.cover())
+        XCTAssertEqual(both, bar + 56)
+        XCTAssertEqual(r.bars.map(\.h), [both], "the shell's own change goes out as tabs.bar")
+        XCTAssertEqual(r.log.view.safeAreaInsets.bottom, room + 56, accuracy: 0.5, "the list keeps clear of it")
+        for tab in ["progress", "coach", "settings", "log"] {
+            r.clear()
+            r.tap(tab)
+            r.root.view.layoutIfNeeded()
+            XCTAssertTrue(r.root.bottomAccessory?.contentView === r.small, tab)
+            XCTAssertEqual(r.root.barMetrics().h, both, tab)
+            XCTAssertEqual(r.bars.map(\.h), [], "\(tab): nothing new to tell")
+            XCTAssertEqual(r.places, [], tab)
+            checkInWindow(r, "\(tab) under the small bar")
+        }
+        // it goes and comes with the tab bar
+        r.tap("progress")
+        r.root.view.layoutIfNeeded()
+        r.clear()
+        r.root.setSheets(open: true)
+        XCTAssertNil(r.root.bottomAccessory)
+        XCTAssertEqual(r.root.barMetrics().h, 0)
+        r.root.setSheets(open: false)
+        XCTAssertNotNil(r.root.bottomAccessory)
+        XCTAssertEqual(r.root.barMetrics().h, both)
+        XCTAssertEqual(r.root.workout, .small)
+        XCTAssertEqual(r.places, [])
+        r.tap("settings")
+        r.root.setCard(true, for: "settings")
+        XCTAssertNil(r.root.bottomAccessory, "under a tab's own card")
+        r.root.setCard(false, for: "settings")
+        XCTAssertNotNil(r.root.bottomAccessory)
+        r.clear()
+        r.root.setWorkout(.web)
+        XCTAssertEqual(r.bars.map(\.h), [bar], "and gone the bar is as high as it was")
+    }
+
+    /// A tap on the small bar from another tab: the Log is selected first, under the workout, and the arrow leads back.
+    func test17FullFromAnotherTabAndBackToIt() throws {
+        for (tab, front) in [("progress", nil), ("settings", "settings"), ("coach", "coach")] as [(String, String?)] {
+            let r = workout(.small, on: tab), native = front != nil
+            r.root.setWorkout(.full, owner: true)
+            XCTAssertEqual(r.root.selected, "log", tab)
+            assertInFront(r, "workout", "from \(tab)")
+            XCTAssertEqual(r.covered, native ? [] : [true], tab)
+            XCTAssertEqual(r.selections.map(\.tab), ["log"], tab)
+            XCTAssertEqual(r.told, (tab == "settings" ? ["settings off"] : []) + ["workout on"], "\(tab): the Log's list was never on screen")
+            let order = r.events.filter { !$0.hasPrefix("section") && !$0.hasPrefix("coachShown") && $0 != "post" }.map { String($0.prefix { $0 != " " }) }
+            XCTAssertEqual(order, (native ? [] : ["covered"]) + ["selected", "bar", "workout"], "\(tab): \(r.events)")
+            r.clear()
+            r.root.setWorkout(.small, owner: true)
+            XCTAssertEqual(r.root.selected, tab, "\(tab): back")
+            assertInFront(r, front, "back on \(tab)")
+            XCTAssertEqual(r.places, ["small"], tab)
+            XCTAssertEqual(r.events.last, "workout small", "\(tab): \(r.events)")
+            XCTAssertEqual(r.covered, native ? [] : [false], tab)
+            XCTAssertNotNil(r.root.bottomAccessory, tab)
+            checkInWindow(r, "to the workout and back to \(tab)")
+        }
+    }
+
+    /// The tab is remembered for the arrow alone, and only until something else is in front.
+    func test17TheTabItCameFromIsForgotten() throws {
+        let r = workout(.small, on: "progress")
+        r.root.setWorkout(.full, owner: true)
+        r.clear()
+        r.root.select("coach", source: .page(intent: nil))
+        XCTAssertEqual(r.root.workout, .small, "another tab in front makes it small")
+        assertInFront(r, "coach", "the Coach")
+        XCTAssertEqual(r.told, ["workout off"])
+        XCTAssertEqual(r.events.last, "workout small", "\(r.events)")
+        XCTAssertNotNil(r.root.bottomAccessory)
+        r.root.select("log", source: .tap)
+        r.root.setWorkout(.full, owner: true)
+        r.root.setWorkout(.small, owner: true)
+        XCTAssertEqual(r.root.selected, "log", "made full from the Log it goes back to the Log")
+        r.tap("progress")
+        r.root.setWorkout(.full, owner: true)
+        r.root.setWorkout(.small)
+        XCTAssertEqual(r.root.selected, "log", "made small by the page it stays where it is")
+        r.tap("settings")
+        r.root.setWorkout(.full, owner: true)
+        r.root.setWorkout(.web)
+        r.root.setWorkout(.full)
+        r.root.setWorkout(.small, owner: true)
+        XCTAssertEqual(r.root.selected, "log", "another workout")
+    }
+
+    /// A filed workout has no small size: left for another tab nothing stands over the bar, and the page, told so, takes it away.
+    func test17TheSummaryIsNeverSmall() throws {
+        let r = workout(.small), both = r.root.barMetrics().h
+        r.root.workoutFiled = true
+        XCTAssertNil(r.root.bottomAccessory)
+        XCTAssertEqual(r.bars.map(\.h), [both - 56])
+        r.root.workoutFiled = false
+        XCTAssertNotNil(r.root.bottomAccessory)
+        XCTAssertEqual(r.root.barMetrics().h, both)
+        r.root.setWorkout(.full)
+        r.root.workoutFiled = true
+        assertInFront(r, "workout", "the summary")
+        r.clear()
+        r.root.select("progress", source: .page(intent: nil))
+        XCTAssertEqual(r.places, ["small"])
+        XCTAssertNil(r.root.bottomAccessory)
+        XCTAssertFalse(r.root.isTabBarHidden)
+        r.root.setWorkout(.web)
+        XCTAssertEqual(r.root.workout, .web)
+    }
+
+    /// It is full over the native Log and nowhere else, and before it is installed there is none.
+    func test17OnlyOverTheNativeLog() throws {
+        let r = rig(mode: .native, settings: .native)
+        r.root.setWorkout(.full)
+        r.root.setWorkout(.small)
+        XCTAssertEqual(r.root.workout, .web, "nothing installed")
+        giveWorkout(r)
+        r.root.setMode(.web, for: "log")
+        r.clear()
+        r.root.setWorkout(.full)
+        XCTAssertEqual(r.root.workout, .web, "the Log is the page's")
+        XCTAssertTrue(r.events.isEmpty, "\(r.events)")
+        r.root.setMode(.native, for: "log")
+        r.root.setWorkout(.full)
+        r.clear()
+        r.root.setMode(.web, for: "log")
+        assertInFront(r, nil, "the Log went back to the page")
+        XCTAssertTrue(r.full.view.isHidden)
+        XCTAssertFalse(r.root.isTabBarHidden)
+        XCTAssertEqual(r.told, ["workout off"])
+        r.root.setWorkout(.web)
+        // the fallback takes it whatever its size
+        for place in [RootTabController.WorkoutPlace.full, .small] {
+            let f = workout(place)
+            f.root.fallBack(why: .policy, at: Date())
+            XCTAssertEqual(f.root.workout, .web)
+            XCTAssertNil(f.root.bottomAccessory)
+            XCTAssertTrue(f.full.view.isHidden)
+            assertInFront(f, nil, "after the fallback, \(place.rawValue)")
+            f.root.setWorkout(.full)
+            XCTAssertEqual(f.root.workout, .web, "for the rest of the scene")
+        }
+    }
+
+    /// What comes up under the finger takes no touch for a moment, both ways and on another tab too.
+    func test17BothWaysRest() async throws {
+        let r = workout(.small, on: "progress", rest: 0.6), middle = CGPoint(x: 195, y: 400), bar = CGPoint(x: 150, y: r.root.view.bounds.maxY - 50)
+        func rests(_ p: CGPoint) -> Bool { r.root.view.hitTest(p, with: nil) is RestView }
+        XCTAssertFalse(rests(middle))
+        r.root.setWorkout(.full, owner: true)
+        XCTAssertTrue(rests(middle), "up")
+        let up = try await until { !rests(middle) }
+        XCTAssertTrue(up)
+        assertInFront(r, "workout", "and then it is the workout's")
+        r.root.setWorkout(.small, owner: true)
+        XCTAssertTrue(rests(middle), "down")
+        XCTAssertTrue(rests(bar))
+        let down = try await until { !rests(middle) && !rests(bar) }
+        XCTAssertTrue(down)
+    }
+
+    /// The keys go with what had them, whichever way it is covered.
+    func test17TheKeysGo() throws {
+        let r = workout(.full)
+        XCTAssertTrue(r.field.becomeFirstResponder())
+        r.root.setWorkout(.small)
+        XCTAssertFalse(r.field.isFirstResponder)
+        r.root.setWorkout(.full)
+        XCTAssertTrue(r.field.becomeFirstResponder())
+        r.root.quiet(true, for: "workout")
+        XCTAssertFalse(r.field.isFirstResponder, "a question over it")
+        XCTAssertTrue(r.full.view.accessibilityElementsHidden)
+        r.root.quiet(false, for: "workout")
+        XCTAssertFalse(r.full.view.accessibilityElementsHidden)
+        let other = UITextField(frame: CGRect(x: 0, y: 0, width: 100, height: 44))
+        r.root.setWorkout(.small)
+        r.logList.view.addSubview(other)
+        XCTAssertTrue(other.becomeFirstResponder())
+        r.root.setWorkout(.full)
+        XCTAssertFalse(other.isFirstResponder)
+    }
+
+    /// Only pictures move: where things stand has changed when the call returns, the picture takes no touch, VoiceOver never
+    /// meets it, and it is gone when it is done. Less motion: a fade.
+    func test17OnlyPicturesMove() async throws {
+        for still in [false, true] {
+            let r = workout(.small, on: "progress"), what = still ? "less motion" : "motion"
+            r.reduceMotion = still
+            let drawn = try await until { r.root.view.snapshotView(afterScreenUpdates: false) != nil }
+            XCTAssertTrue(drawn, "a picture can be made of what stands there")
+            r.root.slide = 0.3
+            r.root.setWorkout(.full, owner: true)
+            let under = try XCTUnwrap(r.root.moving, what), slot = try XCTUnwrap(r.root.native["log"]).slot
+            XCTAssertTrue(under.superview === slot.view)
+            XCTAssertTrue(slot.view.subviews.last === r.full.view, "\(what): what stood there lies under it")
+            XCTAssertEqual((r.full.view.layer.animation(forKey: "workout") as? CABasicAnimation)?.keyPath, still ? "opacity" : "transform.translation.y", what)
+            assertInFront(r, "workout", "\(what): on its way up")
+            XCTAssertTrue(under.accessibilityElementsHidden)
+            let up = try await until { under.superview == nil && r.root.moving == nil }
+            XCTAssertTrue(up, "\(what): up")
+            r.root.setWorkout(.small, owner: true)
+            let gone = try XCTUnwrap(r.root.moving, what)
+            XCTAssertTrue(gone.superview === r.slot("progress").view, "\(what): over the tab it goes back to")
+            assertInFront(r, nil, "\(what): on its way down")
+            XCTAssertTrue(gone.accessibilityElementsHidden)
+            // back again before it is down: nothing of the first way is left
+            r.root.setWorkout(.full, owner: true)
+            XCTAssertNil(gone.superview, what)
+            let again = try await until { r.root.moving == nil }
+            XCTAssertTrue(again, what)
+            assertInFront(r, "workout", "\(what): at the end")
+            checkInWindow(r, what)
+        }
+    }
+
+    func test17TheRoom() throws {
+        let r = workout(.small, look: Self.lime)
+        XCTAssertEqual([r.full.overrideUserInterfaceStyle, r.small.overrideUserInterfaceStyle], [.dark, .dark])
+        r.root.apply(Self.heavy)
+        XCTAssertEqual([r.full.overrideUserInterfaceStyle, r.small.overrideUserInterfaceStyle], [.light, .light])
+        let said = try XCTUnwrap(r.root.describe()["workout"] as? [String: Any])
+        XCTAssertEqual(said["place"] as? String, "small")
+        XCTAssertEqual(said["small"] as? Bool, true)
+        XCTAssertEqual(said["visit"] as? Bool, false)
+    }
+
+    /// 400 changes at random, each against what the rules say of the state it leads to, written down here anew: what is in
+    /// front, the bar, the small bar, what the page was told and what each native screen was.
+    func test17AnyOrder() throws {
+        let r = workout()
+        r.reduceMotion = true
+        var dice = SplitMix(seed: 68), place = "web", tab = "log", sheets = false, log = true, card = false, filed = false, back: String?, on: String? = "log", visit: String?
+        for n in 0..<400 {
+            let roll = dice.next() % 12, pick = ShellTabs.ids[Int(dice.next() % 4)]
+            r.clear()
+            var what = "\(n): "
+            let was = (place, tab)
+            switch roll {
+            case 0, 1, 2:
+                what += "tab \(pick)"
+                if roll == 0 { r.tap(pick) } else { r.root.select(pick, source: .page(intent: nil)) }
+                if pick != tab, place == "full" { place = "small"; back = nil }
+                tab = pick
+            case 3, 4:
+                sheets.toggle()
+                what += "sheets \(sheets)"
+                r.root.setSheets(open: sheets)
+            case 5, 6, 7, 8:
+                let to = ["web", "small", "full", "full"][Int(dice.next() % 4)], owner = dice.next() % 2 == 0
+                what += "workout \(to) owner \(owner)"
+                r.root.setWorkout(.init(rawValue: to)!, owner: owner)
+                if to == place || (to == "full" && !log) { break }
+                if to == "full" { back = tab == "log" ? nil : tab; tab = "log" } else { if to == "small", owner, let b = back { tab = b }; back = nil }
+                place = to
+            case 9:
+                log.toggle()
+                what += "log \(log)"
+                r.root.setMode(log ? .native : .web, for: "log")
+            case 10:
+                card.toggle()
+                what += "card \(card)"
+                r.root.setCard(card, for: "settings")
+            default:
+                filed.toggle()
+                what += "filed \(filed)"
+                r.root.workoutFiled = filed
+            }
+            r.root.view.layoutIfNeeded()
+            what += " -> \(place) on \(tab), sheets \(sheets), log \(log), card \(card), filed \(filed)"
+            let full = place == "full" && tab == "log" && log, native = tab == "settings" || (tab == "log" && log)
+            let hidden = (sheets && tab != "coach") || full || (card && tab == "settings"), small = place == "small" && !filed && !hidden
+            XCTAssertEqual([r.root.selected, r.root.workout.rawValue], [tab, place], what)
+            if r.root.visitWaits {   // the page has not drawn since a native tab came back over it: until then that stays in front
+                let hit = r.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil)
+                XCTAssertTrue(sheets && native && hit?.isDescendant(of: full ? r.full.view : tab == "log" ? r.log.view : r.settings.view) == true, "\(what): while the page draws, \(String(describing: hit))")
+                r.root.pageFresh()
+            }
+            assertInFront(r, tab == "coach" ? "coach" : sheets || !native ? nil : full ? "workout" : tab, what)
+            XCTAssertEqual(r.root.isTabBarHidden, hidden, what)
+            XCTAssertEqual(r.root.bottomAccessory != nil, small, what)
+            XCTAssertEqual(r.root.barMetrics().h, hidden ? 0 : small ? 139 : 83, what)
+            XCTAssertEqual(r.places, was.0 != place && place != "web" ? [place] : [], what)
+            XCTAssertEqual(r.selections.map(\.tab), was.1 != tab || roll == 0 ? [tab] : [], what)
+            XCTAssertEqual(r.openSections, 0, what)
+            for t in r.told {
+                let w = t.split(separator: " ").map(String.init)
+                if w[1] == "visit" { visit = w[2] == "on" ? w[0] : nil } else { on = w[1] == "on" ? w[0] : nil }
+            }
+            XCTAssertEqual(on, full ? "workout" : native ? tab : nil, "\(what): who is on screen, told \(r.told)")
+            XCTAssertEqual(visit, native && sheets ? on : nil, "\(what): whose visit, told \(r.told)")
+        }
+        checkInWindow(r, "after 400 changes")
     }
 
     // MARK: 99. The class's last word
