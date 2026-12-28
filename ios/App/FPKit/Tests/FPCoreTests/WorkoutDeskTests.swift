@@ -67,6 +67,33 @@ final class WorkoutDeskTests: XCTestCase {
         XCTAssertEqual(d.answered(.button("a"), .ok, now: at(2.5)), [])
     }
 
+    /// The next set is another press, whatever became of the one before: the page takes the same press twice for one, and a set
+    /// would be lost.
+    func testTheNextSetIsAnotherPress() throws {
+        // its model came and its answer never did
+        var d = try desk("skipped")
+        XCTAssertEqual(asks(d.press(.button, now: at(0), nonce: "a")).count, 1)
+        _ = d.take(try model("more"), now: at(0.1))
+        XCTAssertEqual(d.due(.late("a"), now: at(2)), [])
+        let next = try XCTUnwrap(d.model?.at)
+        XCTAssertEqual(asks(d.press(.button, now: at(3), nonce: "b")), [set("log", next.lift, next.set, "b")])
+        // its answer came and no model: undone in the same breath, everything reads as before
+        var e = try desk("first")
+        _ = e.press(.button, now: at(0), nonce: "a")
+        _ = e.answered(.button("a"), .ok, now: at(0.1))
+        XCTAssertEqual(asks(e.press(.button, now: at(3), nonce: "b")), [set("log", "Bench Press", 0, "b")])
+    }
+
+    /// The change a press made is the first model after it. The next one is another matter and rests nothing.
+    func testTheChangeIsCountedOnce() throws {
+        var d = try desk("record")
+        _ = d.press(.tap(.act("skip:Cable Fly", value: nil)), now: at(0), nonce: "")
+        _ = d.take(try model("record", ["then": "Next: Dips"]), now: at(0.3))
+        XCTAssertTrue(d.rests(at(1.19)))
+        _ = d.take(try model("record"), now: at(1.25))
+        XCTAssertFalse(d.rests(at(1.26)))
+    }
+
     /// A button that changes by itself rests too: Skip rest pressed as the clock runs out would log a set.
     func testAButtonThatChangedByItself() throws {
         var d = try desk("record")
@@ -342,6 +369,19 @@ final class WorkoutDeskTests: XCTestCase {
         XCTAssertTrue(d.rests(at(4.3)))
         _ = d.press(.open(lift: "Bench Press", set: 1), now: at(5), nonce: "")
         XCTAssertEqual(d.text(.load, .fix), "195", "what was typed there is forgotten")
+        _ = d.press(.chosen("10"), now: at(6), nonce: "")
+        _ = d.press(.chosen("8"), now: at(7), nonce: "")
+        XCTAssertEqual(d.press(.save, now: at(8), nonce: ""), [], "and back to what it was")
+        XCTAssertNil(d.fix)
+        // a hold is asked nothing, so nothing can be said of it
+        var held = try desk("odd-held")
+        let plank = try XCTUnwrap(held.model?.lifts.first { $0.key == "Plank" })
+        XCTAssertNil(plank.sets[0].effort)
+        _ = held.press(.open(lift: "Plank", set: 0), now: at(0), nonce: "")
+        XCTAssertNotNil(held.fix)
+        _ = held.press(.chosen("8"), now: at(1), nonce: "")
+        XCTAssertNil(held.effort)
+        XCTAssertEqual(held.press(.save, now: at(2), nonce: ""), [])
         // only a set that is done can be put right
         for (lift, n) in [(press, 0), ("Squat", 0), ("Bench Press", 9), ("Bench Press", -1)] {
             var e = try desk("next-lift")
@@ -418,6 +458,7 @@ final class WorkoutDeskTests: XCTestCase {
         let r = try XCTUnwrap(d.model?.rest)
         XCTAssertEqual(d.tick(now: r.ends.addingTimeInterval(-0.5)), [])
         XCTAssertEqual(d.tick(now: r.ends), [.feel(.done), .ask(.workoutAct(id: "rest.over", value: r.mark), .quiet)])
+        XCTAssertEqual(d.tick(now: r.ends.addingTimeInterval(0.5)), [], "felt once")
         XCTAssertEqual(d.tick(now: r.ends.addingTimeInterval(1)), [], "said once")
         XCTAssertEqual(d.answered(.quiet, .failed, now: r.ends), [], "nobody pressed anything")
         // back in the app long after it ran out: its alert has buzzed then
