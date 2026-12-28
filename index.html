@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-14"/>
+<meta name="build" content="20261228-15"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12563,7 +12563,7 @@ function _plateMath(total){
 // ── Units ──────────────────────────────────────────────────────────────────
 // Everything is STORED in lb and km (sessions, PRs, working weights, body
 // weight, runs, goals, the coach's tools, the watch payload). The preference
-// only changes what the user sees and types. kg shows to 0.5 kg; miles and
+// only changes what the user sees and types. kg shows to 0.5 kg (wDisp); miles and
 // per-mile paces convert on the way out and back.
 var LB_PER_KG=2.2046226218, KM_PER_MI=1.609344;
 var _unitsAt=null;   // set only while a past coach tool call is labelled in the units it ran in
@@ -12696,12 +12696,18 @@ function _inUnitsOf(tc, fn){
   try{ return fn(); } finally { _unitsAt=null; }
 }
 // lb (stored) → display number in the chosen unit
-function wDisp(lb){ var v=parseFloat(lb)||0; if(_uW()==='kg') return Math.round(v/LB_PER_KG*2)/2; return Math.round(v*100)/100; }
+// In kg a load reads to the half kilo, and to the quarter where that is what was typed or stepped to: 11.25 kg is kept as
+// 24.8 lb, and read 11. A load of whole lb plates was written in lb: 135 lb stays 61 kg, and the 5 lb of a plan 2.5 kg.
+function wDisp(lb){
+  var v=parseFloat(lb)||0; if(_uW()!=='kg') return Math.round(v*100)/100;
+  var kg=v/LB_PER_KG, q=Math.round(kg*4)/4;
+  return Math.abs(q*LB_PER_KG-v)<0.051 && Math.abs(Math.round(v/2.5)*2.5-v)>0.02 ? q : Math.round(kg*2)/2;
+}
 // display number (typed) → lb for storage
 function wStore(v){ var n=parseFloat(v)||0; if(_uW()==='kg') return Math.round(n*LB_PER_KG*10)/10; return n; }
 function _wSeries(arr){ return (arr||[]).map(function(d){ return {date:d.date, val:wDisp(d.val)}; }); }
 // Body weight is a measurement, not a load: in kg it keeps a tenth (80.3 kg), where
-// loads round to the 0.5 kg plate grid (80.3 kg read 80.5; a 0.2 kg/week trend read −0).
+// loads round to the 0.5 kg grid (80.3 kg read 80.5; a 0.2 kg/week trend read −0).
 function wDispBW(lb){ var v=parseFloat(lb)||0; return _uW()==='kg' ? Math.round(v/LB_PER_KG*10)/10 : Math.round(v*10)/10; }
 function fmtBW(lb){ return wDispBW(lb)+' '+_uW(); }
 function _bwSeries(arr){ return (arr||[]).map(function(d){ return {date:d.date, val:wDispBW(d.val)}; }); }

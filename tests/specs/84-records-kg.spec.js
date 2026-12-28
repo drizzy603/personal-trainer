@@ -34,6 +34,45 @@ run('kg: the same shown load is never a new record', async () => {
   } finally { await app.close(); }
 });
 
+// 11.25 kg is kept as 24.8 lb and read 11 kg: the + of a dumbbell showed 10, 11, 12.5, 13.5, 15, and what counts on from the
+// number on the screen (Routines, the native workout) never came to 12.5. A plan written in lb reads to the half kilo as
+// before (135 lb is 61 kg, and "5 lb more" 2.5 kg): so do the few quarters that are whole lb plates, 48.75 kg the first a
+// dumbbell steps to.
+run('kg: a quarter of a kilo reads as it was typed, and a step counts on from it', async () => {
+  const app = await boot({ native: true, seed: { kt_sessions: '[]', kt_prs: '{}', kt_weights: '{}', kt_unit_w: 'kg' } });
+  try {
+    const out = await app.page.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const r = { off: [] };
+      for (let v = 0.25; v <= 200; v += 0.25) if (wDisp(wStore(v)) !== v) r.off.push(v);
+      r.lb = [195, 185, 115, 60, 55, 35, 50, 135, 45, 225, 5].map(v => wDisp(v));
+      // the open workout: a dumbbell from 10 kg, up and down, a set logged on the way
+      openDeckRunner('Push'); const at = runnerSession.exercises.findIndex(e => !_isBarbellLift(e.name)); document.querySelectorAll('#runner-root .kt-r-pill')[at].click(); await wait(500);
+      const name = _runnerEx().name, shown = () => document.querySelector('#runner-root .kt-step-input').value;
+      if (!document.querySelector('#runner-root .kt-step-input')) document.querySelector('#runner-root .kt-r-card[onclick]').click();
+      await wait(500);
+      runnerSetWeight(wStore('10')); paintRunner(); r.deck = [shown()];
+      for (let i = 0; i < 4; i++) { runnerStepWeight(wStepLb()); r.deck.push(shown()); }
+      runnerStepWeight(-wStepLb()); runnerStepWeight(-wStepLb()); runnerStepWeight(-wStepLb()); r.deck.push(shown());
+      runnerCompleteSet(); r.row = document.querySelector('#runner-root .kt-lr-val').textContent.trim(); r.stored = runnerWeightsLog[name][0];
+      runnerSession = null; localStorage.removeItem('kt_runner_draft'); closeDeckRunner(); await wait(20);
+      // Routines counts on from the number it shows
+      openRoutines(); _rtOpenEdit('Push', name); _rtEdit.w = wDisp(wStore('11.25')); _rtStep('w', 1); r.routines = [_rtEdit.w]; _rtStep('w', 1); r.routines.push(_rtEdit.w); closeRoutines();
+      // records: 61 typed and the plan's 135 lb are the same load
+      r.beats = [_prBeats(135, wStore(61)), _prBeats(wStore(11.25), wStore(10)), _prBeats(wStore(12.5), wStore(11.25)), _prBeats(wStore(61.5), wStore(61))];
+      return r;
+    });
+    assert(JSON.stringify(out.off) === '[2.25,14.75,31.75,48.75,61.25,65.75,78.25,95.25,107.75,112.25,124.75,141.75,158.75,171.25,175.75,188.25]',
+      'a quarter kilo typed reads as typed, but where it is whole lb plates: ' + out.off.length + ' ' + JSON.stringify(out.off.slice(0, 20)));
+    assert(JSON.stringify(out.lb) === '[88.5,84,52,27,25,16,22.5,61,20.5,102,2.5]', 'loads in lb read to the half kilo: ' + JSON.stringify(out.lb));
+    assert(JSON.stringify(out.deck) === '["10","11.25","12.5","13.75","15","11.25"]', 'the steps of a dumbbell: ' + JSON.stringify(out.deck));
+    assert(/^11\.25\b/.test(out.row) && out.stored === 24.8, 'the set logged reads as it was stepped to: ' + JSON.stringify([out.row, out.stored]));
+    assert(JSON.stringify(out.routines) === '[12.5,13.75]', 'Routines steps from 11.25 to 12.5: ' + JSON.stringify(out.routines));
+    assert(JSON.stringify(out.beats) === '[false,true,true,true]', 'records: ' + JSON.stringify(out.beats));
+    assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
+  } finally { await app.close(); }
+});
+
 run('editors keep a load nobody touched (kg)', async () => {
   const S = [{ id: 1, date: '2026-09-01', type: 'Push', prs: ['Bench Press'], exercises: [X('Bench Press', [5, 5], [225, 225]), X('Incline Press', [8], [223.26])] },
              { id: 2, date: '2026-09-08', type: 'Push', prs: [], exercises: [X('Bench Press', [3], [225]), X('Incline Press', [8], [223.2])] }];
