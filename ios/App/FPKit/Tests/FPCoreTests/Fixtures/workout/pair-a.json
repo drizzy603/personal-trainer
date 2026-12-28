@@ -170,6 +170,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "mark": "Record",
      "spoken": "Set 1, 195 lb, 4 reps, done, a record"
     },
@@ -179,6 +180,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 2, 195 lb, 4 reps, done"
     },
     {
@@ -187,6 +189,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 3, 195 lb, 4 reps, done"
     },
     {
@@ -195,6 +198,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 4, 195 lb, 4 reps, done"
     }
    ],
@@ -228,7 +232,33 @@
       "act": "more:Bench Press"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load",
+     "plates": {
+      "bar": 45,
+      "sizes": [
+       45,
+       35,
+       25,
+       10,
+       5,
+       2.5
+      ]
+     }
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Overhead Press",
@@ -243,6 +273,7 @@
      "text": "115 lb × 6",
      "load": "115",
      "count": "6",
+     "effort": "8",
      "spoken": "Set 1, 115 lb, 6 reps, done"
     },
     {
@@ -251,6 +282,7 @@
      "text": "115 lb × 6",
      "load": "115",
      "count": "6",
+     "effort": "8",
      "spoken": "Set 2, 115 lb, 6 reps, done"
     },
     {
@@ -259,6 +291,7 @@
      "text": "115 lb × 6",
      "load": "115",
      "count": "6",
+     "effort": "8",
      "spoken": "Set 3, 115 lb, 6 reps, done"
     }
    ],
@@ -292,7 +325,33 @@
       "act": "more:Overhead Press"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load",
+     "plates": {
+      "bar": 45,
+      "sizes": [
+       45,
+       35,
+       25,
+       10,
+       5,
+       2.5
+      ]
+     }
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Incline Dumbbell Press",
@@ -307,6 +366,7 @@
      "text": "60 lb × 10",
      "load": "60",
      "count": "10",
+     "effort": "9",
      "spoken": "Set 1, 60 lb, 10 reps, done"
     },
     {
@@ -315,6 +375,7 @@
      "text": "60 lb × 10",
      "load": "60",
      "count": "10",
+     "effort": "9",
      "spoken": "Set 2, 60 lb, 10 reps, done"
     },
     {
@@ -323,6 +384,7 @@
      "text": "60 lb × 10",
      "load": "60",
      "count": "10",
+     "effort": "9",
      "spoken": "Set 3, 60 lb, 10 reps, done"
     }
    ],
@@ -356,7 +418,23 @@
       "act": "more:Incline Dumbbell Press"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 2.5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load",
+     "each": "in each hand"
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Cable Fly",
@@ -376,6 +454,7 @@
      "text": "35 lb × 12",
      "load": "35",
      "count": "12",
+     "effort": "9",
      "spoken": "Set 1, 35 lb, 12 reps, done"
     },
     {
@@ -384,6 +463,7 @@
      "text": "35 lb × 12",
      "load": "35",
      "count": "12",
+     "effort": "9",
      "spoken": "Set 2, 35 lb, 12 reps, done"
     },
     {
@@ -422,7 +502,22 @@
       "act": "skip:Cable Fly"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 2.5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load"
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Triceps Pushdown",
@@ -442,6 +537,7 @@
      "text": "55 lb × 12",
      "load": "55",
      "count": "12",
+     "effort": "9",
      "spoken": "Set 1, 55 lb, 12 reps, done"
     },
     {
@@ -486,7 +582,22 @@
       "act": "skip:Triceps Pushdown"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 2.5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load"
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   }
  ],
  "at": {
@@ -494,20 +605,51 @@
   "set": 1,
   "title": "Set 2 of 3",
   "load": {
-   "text": "55",
    "unit": "lb",
    "step": 2.5,
    "least": 0,
-   "most": 5000
+   "most": 5000,
+   "word": "Your load",
+   "text": "55"
   },
   "count": {
-   "text": "12",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "12"
   },
   "n": 14
+ },
+ "effort": {
+  "text": "How many more could you have done?",
+  "options": [
+   {
+    "value": "10",
+    "title": "0",
+    "spoken": "None"
+   },
+   {
+    "value": "9",
+    "title": "1",
+    "spoken": "1"
+   },
+   {
+    "value": "8",
+    "title": "2",
+    "spoken": "2"
+   },
+   {
+    "value": "7",
+    "title": "3",
+    "spoken": "3"
+   },
+   {
+    "value": "6",
+    "title": "4+",
+    "spoken": "4 or more"
+   }
+  ]
  },
  "say": {
   "text": "Cable Fly, set 2 logged. Next: Triceps Pushdown.",

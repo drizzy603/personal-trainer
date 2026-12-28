@@ -152,6 +152,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "mark": "Record",
      "spoken": "Set 1, 195 lb, 4 reps, done, a record"
     },
@@ -161,6 +162,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 2, 195 lb, 4 reps, done"
     },
     {
@@ -169,6 +171,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 3, 195 lb, 4 reps, done"
     },
     {
@@ -177,6 +180,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 4, 195 lb, 4 reps, done"
     }
    ],
@@ -195,6 +199,7 @@
      "text": "115 lb × 6",
      "load": "115",
      "count": "6",
+     "effort": "8",
      "spoken": "Set 1, 115 lb, 6 reps, done"
     },
     {
@@ -203,6 +208,7 @@
      "text": "115 lb × 6",
      "load": "115",
      "count": "6",
+     "effort": "8",
      "spoken": "Set 2, 115 lb, 6 reps, done"
     },
     {
@@ -211,6 +217,7 @@
      "text": "115 lb × 6",
      "load": "115",
      "count": "6",
+     "effort": "8",
      "spoken": "Set 3, 115 lb, 6 reps, done"
     }
    ],
@@ -313,19 +320,20 @@
   "set": 0,
   "title": "Set 1 of 3",
   "load": {
-   "text": "60",
    "unit": "lb",
    "step": 2.5,
    "least": 0,
    "most": 5000,
-   "each": "in each hand"
+   "word": "Your load",
+   "each": "in each hand",
+   "text": "60"
   },
   "count": {
-   "text": "10",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "10"
   },
   "n": 0
  },

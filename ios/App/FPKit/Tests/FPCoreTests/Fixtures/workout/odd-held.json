@@ -380,7 +380,22 @@
       "act": "skip:Plank"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 2.5,
+     "least": 0,
+     "most": 5000,
+     "word": "Body weight"
+    },
+    "count": {
+     "step": 5,
+     "least": 1,
+     "word": "seconds",
+     "one": "second"
+    }
+   }
   },
   {
    "key": "Pull Up",
@@ -555,19 +570,19 @@
   "set": 1,
   "title": "Set 2 of 2",
   "load": {
-   "text": "0",
    "unit": "lb",
    "step": 2.5,
    "least": 0,
    "most": 5000,
-   "word": "Body weight"
+   "word": "Body weight",
+   "text": "0"
   },
   "count": {
-   "text": "45",
    "step": 5,
    "least": 1,
    "word": "seconds",
-   "one": "second"
+   "one": "second",
+   "text": "45"
   },
   "n": 3
  },
@@ -594,6 +609,36 @@
     "value": "1797874939000"
    }
   }
+ },
+ "effort": {
+  "text": "How many more could you have done?",
+  "options": [
+   {
+    "value": "10",
+    "title": "0",
+    "spoken": "None"
+   },
+   {
+    "value": "9",
+    "title": "1",
+    "spoken": "1"
+   },
+   {
+    "value": "8",
+    "title": "2",
+    "spoken": "2"
+   },
+   {
+    "value": "7",
+    "title": "3",
+    "spoken": "3"
+   },
+   {
+    "value": "6",
+    "title": "4+",
+    "spoken": "4 or more"
+   }
+  ]
  },
  "say": {
   "text": "Set 1 logged. Rest 1 minute 30.",

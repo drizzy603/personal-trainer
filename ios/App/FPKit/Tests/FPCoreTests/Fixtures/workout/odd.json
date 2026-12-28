@@ -553,24 +553,55 @@
   "set": 0,
   "title": "Set 1 of 2",
   "load": {
-   "text": "30",
    "unit": "lb",
    "step": 2.5,
    "least": 0,
    "most": 5000,
-   "each": "in each hand"
+   "word": "Your load",
+   "each": "in each hand",
+   "text": "30"
   },
   "count": {
-   "text": "8",
    "step": 1,
    "least": 1,
    "word": "reps",
    "one": "rep",
+   "text": "8",
    "goal": "8 to 10"
   },
   "n": 1
  },
  "then": "Next: Calf Raise",
+ "effort": {
+  "text": "How many more could you have done?",
+  "options": [
+   {
+    "value": "10",
+    "title": "0",
+    "spoken": "None"
+   },
+   {
+    "value": "9",
+    "title": "1",
+    "spoken": "1"
+   },
+   {
+    "value": "8",
+    "title": "2",
+    "spoken": "2"
+   },
+   {
+    "value": "7",
+    "title": "3",
+    "spoken": "3"
+   },
+   {
+    "value": "6",
+    "title": "4+",
+    "spoken": "4 or more"
+   }
+  ]
+ },
  "button": {
   "title": "Log set 1",
   "short": "Log set",

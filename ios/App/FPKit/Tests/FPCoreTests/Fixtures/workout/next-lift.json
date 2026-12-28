@@ -170,6 +170,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "mark": "Record",
      "spoken": "Set 1, 195 lb, 4 reps, done, a record"
     },
@@ -179,6 +180,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 2, 195 lb, 4 reps, done"
     },
     {
@@ -187,6 +189,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 3, 195 lb, 4 reps, done"
     },
     {
@@ -195,6 +198,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "spoken": "Set 4, 195 lb, 4 reps, done"
     }
    ],
@@ -228,7 +232,33 @@
       "act": "more:Bench Press"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load",
+     "plates": {
+      "bar": 45,
+      "sizes": [
+       45,
+       35,
+       25,
+       10,
+       5,
+       2.5
+      ]
+     }
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Overhead Press",
@@ -502,11 +532,11 @@
   "set": 0,
   "title": "Set 1 of 3",
   "load": {
-   "text": "115",
    "unit": "lb",
    "step": 5,
    "least": 0,
    "most": 5000,
+   "word": "Your load",
    "plates": {
     "bar": 45,
     "sizes": [
@@ -517,14 +547,15 @@
      5,
      2.5
     ]
-   }
+   },
+   "text": "115"
   },
   "count": {
-   "text": "6",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "6"
   },
   "n": 5
  },
@@ -552,11 +583,8 @@
    }
   }
  },
- "ask": {
-  "lift": "Bench Press",
-  "set": 3,
+ "effort": {
   "text": "How many more could you have done?",
-  "chosen": "8",
   "options": [
    {
     "value": "10",
@@ -584,6 +612,12 @@
     "spoken": "4 or more"
    }
   ]
+ },
+ "ask": {
+  "lift": "Bench Press",
+  "set": 3,
+  "text": "How many more could you have done?",
+  "chosen": "8"
  },
  "say": {
   "text": "Set 4 logged. Rest 2 minutes 30.",

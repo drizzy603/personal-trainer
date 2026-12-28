@@ -278,6 +278,7 @@
      "text": "225 lb × 3",
      "load": "225",
      "count": "3",
+     "effort": "7",
      "spoken": "Set 1, 225 lb, 3 reps, done"
     },
     {
@@ -322,7 +323,33 @@
       "act": "skip:Back Squat"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load",
+     "plates": {
+      "bar": 45,
+      "sizes": [
+       45,
+       35,
+       25,
+       10,
+       5,
+       2.5
+      ]
+     }
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Plank",
@@ -555,11 +582,11 @@
   "set": 1,
   "title": "Set 2 of 3",
   "load": {
-   "text": "185",
    "unit": "lb",
    "step": 5,
    "least": 0,
    "most": 5000,
+   "word": "Your load",
    "plates": {
     "bar": 45,
     "sizes": [
@@ -570,14 +597,15 @@
      5,
      2.5
     ]
-   }
+   },
+   "text": "185"
   },
   "count": {
-   "text": "8",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "8"
   },
   "n": 3
  },
@@ -605,11 +633,8 @@
    }
   }
  },
- "ask": {
-  "lift": "Back Squat",
-  "set": 0,
+ "effort": {
   "text": "How many more could you have done?",
-  "chosen": "7",
   "options": [
    {
     "value": "10",
@@ -637,6 +662,12 @@
     "spoken": "4 or more"
    }
   ]
+ },
+ "ask": {
+  "lift": "Back Squat",
+  "set": 0,
+  "text": "How many more could you have done?",
+  "chosen": "7"
  },
  "say": {
   "text": "Set 1 logged. Rest 1 minute 30.",
