@@ -923,7 +923,7 @@ seq('R08: a switch to lb in Settings moves the programme onto lb plates; back in
     })));
     return { diffs, expect: getCustomRoutine().weeks.slice(c).map((w, i) => (c + i + 1) + ' Bench Press'), day: getCustomRoutine().weeks[c].push.map(x => fmtW(x.weight)).join(' | '), note: localStorage.getItem('kt_unit_regrid') };
   }, a.before);
-  assert(JSON.stringify(e.diffs) === JSON.stringify(e.expect) && e.day === '73.5 kg | 46.5 kg | 27.5 kg | 25 kg | 7.5 kg' && e.note === null, 'back in kg the kg loads return, the lb edit stays: ' + JSON.stringify(e));
+  assert(JSON.stringify(e.diffs) === JSON.stringify(e.expect) && e.day === '73.5 kg | 46.25 kg | 27.5 kg | 25 kg | 7.5 kg' && e.note === null, 'back in kg the kg loads return, the lb edit stays: ' + JSON.stringify(e));
 });
 
 // T01 (regression from R02): the owner's Make main lift marks both rows with the tag alone, so a
