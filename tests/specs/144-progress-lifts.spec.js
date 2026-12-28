@@ -204,7 +204,8 @@ serial('L3: a block row\u2019s gain is the difference of the two figures it stan
     await p.evaluate(() => { switchTab('progress'); });
     eq([await app.block(BP), await bar(p)], [[BP, '', '72.5 kg start', '72.5 kg now'], '4%'], 'the same load, as shown');
   });
-  const rows = [[157.1, 184.6, '+12 kg', '71.5', '83.5'], [184.6, 157.1, '-12 kg', '83.5', '71.5'], [160, 160.8, '+0.5 kg', '72.5', '73']];
+  // 27.8 and 27.7 lb are 12.5 kg to the half kilo; the two figures shown are 12.75 apart
+  const rows = [[157.1, 184.6, '+12.5 kg', '71.25', '83.75'], [157.1, 184.9, '+12.75 kg', '71.25', '84'], [184.6, 156.9, '-12.75 kg', '83.75', '71'], [160, 160.8, '+0.5 kg', '72.5', '73']];
   for (const [plan, w, gain, from, to] of rows) {
     await using(kg(plan, [push(-1, w, 5)]), {}, async (app) => { await app.progress(); eq(await app.block(BP), [BP, gain, from + ' kg start', to + ' kg now'], plan + ' to ' + w + ' lb'); });
   }
