@@ -310,6 +310,8 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertNil(WorkoutLive.beside(-1, of: keys[0], in: m))
         XCTAssertNil(WorkoutLive.beside(1, of: keys[4], in: m))
         XCTAssertNil(WorkoutLive.beside(1, of: nil, in: m), "over a rest there is none")
+        XCTAssertEqual([(2, 1), (0, 4), (3, 3)].map { WorkoutLive.side(of: $0.0, after: $0.1) }, [1, -1, 0])
+        XCTAssertEqual([(nil, 1), (1, nil), (nil, nil)].map { WorkoutLive.side(of: $0.0, after: $0.1) }, [0, 0, 0], "out of a rest it is just there")
     }
 
     // MARK: Typing
@@ -367,6 +369,89 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertNil(g.element("Reps go from 1 to 100."))
     }
 
+    // MARK: What only an eye sees
+
+    private static let lime = [183, 240, 0]
+
+    /// How far each stroke of the way is filled, and which one has the ring.
+    private func strokes(_ g: Glass, line: UInt = #line) throws -> (filled: [Double], ringed: [Bool]) {
+        let way = try XCTUnwrap(g.elements.first { $0.label.hasSuffix("All exercises") }, line: line).frame, m = try XCTUnwrap(g.store.model), p = Pixels(shot: g.shot())
+        var x = way.minX + 20, filled: [Double] = [], ringed: [Bool] = []
+        for w in WorkoutWay.widths(m.lifts.map(\.sets.count), in: way.width - 40) {
+            filled.append(p.share(Self.lime, CGRect(x: x, y: way.minY + 12, width: w, height: 2)))
+            ringed.append(p.share(Self.blue, CGRect(x: x + w / 4, y: way.minY + 9 - 3.5, width: w / 2, height: 1)) > 0.9)
+            x += w + WorkoutWay.gap
+        }
+        return (filled, ringed)
+    }
+
+    /// The way says how far each exercise is and rings the one on the glass; the next set has a line round it and a set that
+    /// is done its tick.
+    func testTheSigns() throws {
+        let g = try rig("skipped"), way = try strokes(g), p = Pixels(shot: g.shot())
+        for (part, want) in zip(way.filled, [1, 1.0 / 3, 0, 0, 0]) { XCTAssertEqual(part, want, accuracy: 0.06, "\(way.filled)") }
+        XCTAssertEqual(way.ringed, [false, true, false, false, false])
+        let sets = g.elements.filter { $0.label.hasPrefix("Set ") && $0.label.contains(" lb, ") }
+        XCTAssertEqual(sets.count, 3)
+        XCTAssertEqual(sets.map { p.share(Self.blue, CGRect(x: $0.frame.minX + 0.5, y: $0.frame.midY - 6, width: 1.5, height: 12)) > 0.9 }, [false, true, false], "the line round the next one")
+        XCTAssertEqual(sets.map { p.share(Self.lime, $0.frame) > 0.02 }, [true, false, false], "the tick")
+        // while a rest runs the ring is on the exercise it follows
+        XCTAssertEqual(try strokes(try rig("next-lift", left: 15)).ringed, [true, false, false, false, false])
+        // and on one that is only looked at
+        XCTAssertEqual(try strokes(try rig("skipped") { $0.store.press(.pick("Incline Dumbbell Press")) }).ringed, [false, false, true, false, false])
+    }
+
+    /// One that is done and looked at has a large tick; one that was left out has none, and its stroke is faint.
+    func testTheTickOfOneThatIsLookedAt() throws {
+        for (name, key, said, ticked) in [("next-lift", "Bench Press", "4 sets of 4, 195 lb", true), ("skipped", "Incline Dumbbell Press", "3 sets of 10, 60 lb", false)] {
+            let g = try rig(name) { $0.store.press(.pick(key)) }, words = try XCTUnwrap(g.element(said)).frame
+            let share = Pixels(shot: g.shot()).share(Self.lime, CGRect(x: words.midX - 28, y: words.minY - 70, width: 56, height: 56))
+            XCTAssertEqual(share > 0.5, ticked, "\(key) \(share)")
+        }
+        let g = try rig("skipped"), way = try XCTUnwrap(g.elements.first { $0.label.hasSuffix("All exercises") }).frame, p = Pixels(shot: g.shot())
+        let w = WorkoutWay.widths(try XCTUnwrap(g.store.model).lifts.map(\.sets.count), in: way.width - 40), y = way.minY + 13
+        func ink(_ i: Int) -> Int { p.at(way.minX + 20 + w[..<i].reduce(0, +) + WorkoutWay.gap * CGFloat(i) + w[i] / 2, y).reduce(0, +) }
+        XCTAssertGreaterThan(ink(2), ink(3) + 30, "left out: fainter than one that is to come")
+    }
+
+    /// What is wrong is said in red.
+    func testWhatIsWrongIsRed() throws {
+        let g = try rig(), red = ProgressPaint(RoomTheme.defaults(.heavyweight)).red
+        func share(_ label: String) throws -> Double { Pixels(shot: g.shot()).share(Self.numbers(red), try XCTUnwrap(g.element(label)).frame) }
+        XCTAssertEqual(try share("45, 25 and 5 on each side"), 0)
+        g.tap("Log set 1")
+        g.page.answer(.answered(.refused("invalid")), try IntentReply(json: JSONText.parse(#"{"ok":false,"error":"invalid","field":"count","text":"Reps go from 1 to 100."}"#)))
+        g.settle(8)
+        XCTAssertGreaterThan(try share("Reps go from 1 to 100."), 0.04)
+    }
+
+    private static func numbers(_ c: Color) -> [Int] {
+        var (r, g, b, a) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return [r, g, b].map { Int(($0 * 255).rounded()) }
+    }
+
+    /// The big button is dim for as long as it takes no press because it has just become another one.
+    func testTheBigButtonIsDimWhileItRests() throws {
+        UIView.setAnimationsEnabled(true)
+        let g = try rig()
+        func colour() throws -> [Int] {
+            let b = try XCTUnwrap(g.elements.last).frame
+            return Pixels(shot: g.shot()).at(b.minX + 40, b.midY)
+        }
+        g.settle(40)
+        XCTAssertEqual(try colour(), Self.blue)
+        XCTAssertTrue(g.store.apply(try Self.model("skipped", rev: 2)))
+        g.settle(3)
+        let dim = try colour()
+        XCTAssertGreaterThan(dim[0], 100, "another set of another exercise: \(dim)")
+        g.settle(40)
+        XCTAssertEqual(try colour(), Self.blue)
+        XCTAssertTrue(g.store.apply(try Self.model("skipped", rev: 3)))
+        g.settle(3)
+        XCTAssertEqual(try colour(), Self.blue, "the same button")
+    }
+
     // MARK: The water
 
     private struct Pixels {
@@ -376,6 +461,17 @@ final class WorkoutScreenTests: XCTestCase {
             return (0..<3).map { Int(shot.bytes[i + $0]) }
         }
         func near(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) < 12 } }
+        /// How much of a place has that colour, from 0 to 1.
+        func share(_ c: [Int], _ r: CGRect) -> Double {
+            var all = 0, some = 0
+            for y in stride(from: r.minY + 0.25, to: r.maxY, by: 0.5) {
+                for x in stride(from: r.minX + 0.25, to: r.maxX, by: 0.5) {
+                    all += 1
+                    if near(at(x, y), c) { some += 1 }
+                }
+            }
+            return Double(some) / Double(max(1, all))
+        }
     }
 
     private static let blue = [10, 67, 245], paper = [247, 245, 239]

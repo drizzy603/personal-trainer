@@ -436,6 +436,20 @@ final class WorkoutStoreTests: XCTestCase {
         XCTAssertEqual(r.awake, [true, false, true, false, true, false, true, false], "a filed workout locks as any screen does")
     }
 
+    /// Any finger on the full workout is a touch, wherever it comes down, and it goes on to what it was meant for.
+    func testAFingerAnywhereCounts() throws {
+        let r = Rig(), full = WorkoutFullController(store: r.store)
+        r.up(try Self.model())
+        r.pass(15 * 60)
+        XCTAssertEqual(r.awake, [true, false])
+        full.loadViewIfNeeded()
+        let ear = try XCTUnwrap(full.view.gestureRecognizers?.compactMap { $0 as? TouchEar }.first)
+        ear.touchesBegan([], with: UIEvent())
+        XCTAssertEqual(r.awake, [true, false, true])
+        XCTAssertFalse(ear.cancelsTouchesInView)
+        XCTAssertFalse(ear.delaysTouchesEnded)
+    }
+
     func testTheScreenIsLetGoWithTheScene() throws {
         let r = Rig()
         r.up(try Self.model())

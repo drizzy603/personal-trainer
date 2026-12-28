@@ -134,7 +134,7 @@ struct WorkoutLive: View {
                 if let r {
                     WorkoutRestFace(model: r.model, rest: r.rest, go: store.over, desk: desk, press: press) { store.step($0, $1) }
                 } else if let l = desk.lift {
-                    WorkoutSlide(side: side, width: room.width) { WorkoutLiftFace(model: model, lift: l, desk: desk, keys: keys, press: press) { store.step($0, $1) } }
+                    WorkoutSlide(side: Self.side(of: shown, after: last), width: room.width) { WorkoutLiftFace(model: model, lift: l, desk: desk, keys: keys, press: press) { store.step($0, $1) } }
                         .id(l.key)
                         .modifier(WorkoutSideways { beside($0) })
                 } else {
@@ -179,9 +179,9 @@ struct WorkoutLive: View {
         store.press(.pick(key))
     }
 
-    /// The side the exercise on the glass comes from: that of its place after the last one's.
-    private var side: Int {
-        guard let last, let now = shown, now != last else { return 0 }
+    /// The side an exercise comes from: that of its place after the last one's; 0: it was there, or a rest was.
+    static func side(of now: Int?, after last: Int?) -> Int {
+        guard let last, let now, now != last else { return 0 }
         return now > last ? 1 : -1
     }
 

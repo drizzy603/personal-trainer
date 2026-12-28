@@ -397,6 +397,27 @@ final class WorkoutSheetTests: XCTestCase {
         }
     }
 
+    /// The iPhone's sheet is as tall as what stands on it, and while it slides away that still stands there.
+    func testTheSheetFollowsWhatStandsOnIt() throws {
+        let page = WorkoutStoreTests.Rig(), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        page.up(try model("next-lift"))
+        page.store.press(.open(lift: "Bench Press", set: 1))
+        let sheet = WorkoutSheet(store: page.store) {}
+        window.rootViewController = sheet
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        func settle() { for _ in 0..<8 { sheet.view.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.03)) } }
+        settle()
+        XCTAssertEqual(sheet.tall, try rig().tall, accuracy: 2)
+        func labels() -> [String] { CoachHomeViewTests.walk(sheet.form.view).map(\.label) }
+        XCTAssertTrue(labels().contains("Set 2"), "\(labels())")
+        page.pass(2)
+        page.store.press(.close)
+        XCTAssertNil(page.store.desk.sheet)
+        settle()
+        XCTAssertTrue(labels().contains("Set 2"), "\(labels())")
+    }
+
     /// On a small phone with the largest words the sheet scrolls, and the field with the keys is in sight.
     func testTheFieldWithTheKeysIsInSight() throws {
         let g = try rig(size: .xxLarge, width: 320, height: 330, whole: false)

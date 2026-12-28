@@ -456,6 +456,17 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(stand.moves, ["up", "down", "up", "down", "up", "down"])
     }
 
+    /// Over something else of the iPhone's, its share sheet say, none of its sheets comes, then or later.
+    func test22NoSheetOverSomethingElse() async throws {
+        let s = try await full("next-lift"), h = try host(s), c = try XCTUnwrap(h.full), stand = SheetsStandIn()
+        c.sheets.sheets = stand
+        c.present(UIViewController(), animated: false)
+        XCTAssertNotNil(c.presentedViewController)
+        h.store.press(.list)
+        XCTAssertNil(h.store.desk.sheet)
+        XCTAssertEqual(stand.moves, [])
+    }
+
     // MARK: The iPhone's clock
 
     /// It is light while the water of a rest stands under it, in the paper room too, and dark again once it does not.
