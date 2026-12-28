@@ -34,7 +34,7 @@ const model = (page) => page.evaluate(() => JSON.parse(_nativeJSON(_wkModel(7)))
 // ── The model in lines ── the parts of a thing stand apart by ' | ' ('-' for one that is not there, none at the end), where
 // a tap goes after '>'; the clock's own moment is written ENDS.
 const parts = (a) => a.map((x) => (x === undefined || x === null || x === '' || x === false ? '-' : x)).join(' | ').replace(/( \| -)+$/, '');
-const goes = (t) => (t ? ' > ' + Object.keys(t).map((k) => k + ':' + String(t[k]).replace(/^\d{13}$/, 'ENDS')).join(' ') : '');
+const goes = (t) => (t ? ' > ' + Object.keys(t).map((k) => k + ':' + (t[k] && t[k].what ? t[k].what + ' ID' : String(t[k]).replace(/^\d{13}$/, 'ENDS'))).join(' ') : '');
 const button = (b) => b.title + goes(b.tap);
 const load = (l) => (l.word || (l.plus && +l.text ? '+' : '') + l.text + ' ' + l.unit) + ' by ' + l.step + (l.plates ? ', bar ' + l.plates.bar : '') + (l.each ? ', ' + l.each : '');
 const count = (c) => (c.text || 'none') + (c.word ? ' ' + c.word : '') + ' by ' + c.step + (c.goal ? ', goal ' + c.goal : '');
@@ -45,7 +45,17 @@ const lines = (m) => [parts([m.title, m.state, m.count.text, m.show && m.show.si
   .concat(m.rest ? ['rest: ' + parts([m.rest.total, m.rest.head, m.rest.text, m.rest.record && m.rest.record.title + ': ' + m.rest.record.text])] : [],
     m.ask ? ['ask: ' + parts([m.ask.lift + ' ' + m.ask.set, m.ask.chosen, m.ask.said])] : [],
     m.offer ? ['offer: ' + parts([m.offer.text, button(m.offer.yes), button(m.offer.no)])] : [],
-    m.button ? ['button: ' + button(m.button)] : [], m.say ? ['say: ' + m.say.text] : [], m.end ? ['end: ' + m.end.page.replace(/\d{13}/, 'ID')] : []);
+    m.button ? ['button: ' + button(m.button)] : [], m.say ? ['say: ' + m.say.text] : [], m.end ? page(m.end.page) : []);
+// The summary, a block a line, an exercise a line.
+const page = (p) => ['page: ' + p.title].concat(...p.blocks.map((b) => ({
+  line: () => ['line: ' + b.text + (b.tick ? ' [tick]' : '')],
+  facts: () => ['facts: ' + b.facts.map((f) => f.join(' ')).join(' | ')],
+  rows: () => b.rows.map((r) => 'row ' + (b.head || '-') + ': ' + parts([r.title, r.value, r.sub])),
+  ask: () => ['ask: ' + parts([b.text, b.note, b.first && button(b.first), b.quiet && button(b.quiet)])],
+  coach: () => ['coach: ' + parts([b.head, b.text, b.busy && 'busy'])],
+  exercises: () => b.rows.map((r) => (r.joined ? '+ ' : '') + parts([r.title, r.num ? r.num + ' ' + r.unit : r.word, r.sets, r.tag, r.mark, r.up || r.sub])),
+}[b.kind] || (() => ['? ' + b.kind]))()), 'float: ' + button(p.float) + ', ' + button(p.share));
+const menu = (rows) => rows.map((r) => r.title + goes(r.tap) + (r.tone ? ' ' + r.tone : '')).join(' | ');
 function differ(what, got, want) {
   for (let i = 0; i < Math.max(got.length, want.length); i++) if (got[i] !== want[i]) return [what + ' ' + i + ':\n      ' + got[i] + '\n  not ' + want[i]];
   return [];
@@ -139,6 +149,31 @@ Object.assign(WANT, {
   'odd-open': [head('0 of 15'), 'at: Face Pull 0 | Set 1 of 1 | Your load by 2.5 | 15 reps by 1'].concat(CURL, CALF, SQUAT, PLANK, PULLUP, CARRY, now(FACE), 'button: Log set 1 > act:log'),
 });
 
+// ── The end ── 3,120 + 2,070 + 1,800 + 1,260 + 1,980 lb = 10,230 lb, 95 more than the Monday before; one bench press at 190 lb
+// was the best. The training days' hour: the two workouts on file ended at 18:00, so they began at 17:15 or so, and so did this
+// one at 17:42; an hour before that.
+const NUDGE = 'ask: A nudge on training days, at 4 PM? | One notification, only on days with a workout planned. | Turn it on > act:nudge value:yes | Not now > act:nudge value:no';
+const FLOAT = 'float: Done > act:done, Share > share:workout ID';
+const RECORD = 'coach: Coach | A record on Bench Press. Rest well before you lift that heavy again.';
+const LIST = ['Bench Press | 195 lb | 4 sets of 4 | Main lift | Record | Up 10 lb on last time', 'Overhead Press | 115 lb | 3 sets of 6 | - | - | 1 more rep than last time'];
+const REST = ['Incline Dumbbell Press | 60 lb | 3 sets of 10 | - | - | Up 5 lb on last time', 'Cable Fly | 35 lb | 3 sets of 12 | - | - | Same as last time', '+ Triceps Pushdown | 55 lb | 3 sets of 12 | - | - | Up 5 lb on last time'];
+const ended = (t) => 'Push day | end | ' + t + ' sets | full';
+Object.assign(WANT, {
+  'all-done': WANT.done,
+  end: [ended('16 of 16'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 16 sets | 10,230 lb lifted | 48 minutes | +1 % on last time', 'row Record: Bench Press | 195 lb \u00d7 4 | Your best was 190 lb', RECORD, NUDGE].concat(LIST, REST, FLOAT),
+  'end-kg': [ended('16 of 16'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 16 sets | 4,640 kg lifted | 48 minutes | +1 % on last time', 'row Record: Bench Press | 88.5 kg \u00d7 4 | Your best was 86 kg', RECORD, NUDGE,
+    'Bench Press | 88.5 kg | 4 sets of 4 | Main lift | Record | Up 4.5 kg on last time', 'Overhead Press | 52 kg | 3 sets of 6 | - | - | 1 more rep than last time', 'Incline Dumbbell Press | 27 kg | 3 sets of 10 | - | - | Up 2 kg on last time',
+    'Cable Fly | 16 kg | 3 sets of 12 | - | - | Same as last time', '+ Triceps Pushdown | 25 kg | 3 sets of 12 | - | - | Up 2.5 kg on last time', FLOAT],
+  // seven of sixteen: 5,190 lb, and too short for a length
+  'end-early': [ended('7 of 7'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 7 sets | 5,190 lb lifted | \u221249 % on last time', 'row Record: Bench Press | 195 lb \u00d7 4 | Your best was 190 lb', RECORD, NUDGE].concat(LIST, FLOAT),
+  'end-first': [ended('1 of 1').replace('sets', 'set'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 1 set | 240 lb lifted', 'coach: Coach | First time on Dumbbell Curl: that is the one to beat.', NUDGE, 'Dumbbell Curl | 30 lb | 1 set of 8 | - | - | First time', FLOAT],
+  'end-carry': [ended('4 of 4'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 4 sets | 3,280 lb lifted | \u221268 % on last time', 'row Record: Bench Press | 205 lb \u00d7 4 | Your best was 190 lb',
+    'ask: Bench Press went 205 lb, the plan said 195 lb. | Carried on, the weeks to come start from there. | Carry it on > act:carry:Bench Press', RECORD, NUDGE, 'Bench Press | 205 lb | 4 sets of 4 | Main lift | Record | Up 20 lb on last time', FLOAT],
+  // the page's own words stand until the Coach's have come
+  'end-key': [ended('16 of 16'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 16 sets | 10,230 lb lifted | 48 minutes | +1 % on last time', 'row Record: Bench Press | 195 lb \u00d7 4 | Your best was 190 lb', RECORD].concat(LIST, REST, FLOAT),
+  waiting: ['Push day | waiting | 7 of 16 sets', 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_NOW, FLY0, TRI0, 'button: Resume > act:resume'),
+});
+
 for (const name of Object.keys(WANT)) {
   serial('162 the words: ' + name, () => using(name, async (app, page) => {
     const m = await model(page), bad = differ(name, lines(m), WANT[name]);
@@ -149,3 +184,198 @@ for (const name of Object.keys(WANT)) {
     }
   }));
 }
+
+// ── What the page does with a press ── in the page: __do presses and lets its work come, __yes answers the question asked
+// last, __undo the toast's, __kept is what the workout holds, __said the last toast.
+const HELP = `
+  window.__wait = (ms) => new Promise((ok) => setTimeout(ok, ms || 0));
+  window.__do = async (id, value) => { const r = _wkAct(id, value); await __wait(); await __wait(); return r.ok ? 'ok' : r.error + (r.text ? ': ' + r.text : ''); };
+  window.__set = async (o) => { const r = _wkSet(o); await __wait(); return r.ok ? 'ok' : [r.error, r.field, r.text].filter(Boolean).join(': '); };
+  window.__log = async (o) => { const at = _wkModel(0).at; return __set(Object.assign({ id: 'log', nonce: 'n' + Math.random(), lift: at.lift, set: at.set, count: at.count.text }, o)); };
+  window.__asked = () => { const c = __fpShell.of('confirm').pop(); return c ? [c.title, c.body, c.confirm, c.cancel, c.tone].join(' | ') : ''; };
+  window.__yes = async (no) => { const r = await FPScreens.call('confirm', { id: __fpShell.of('confirm').pop().id, yes: !no }); await __wait(); await __wait(); return r.ok ? 'ok' : r.error; };
+  window.__said = () => { const t = __fpShell.of('toast').pop(); return t ? t.text + (t.undo ? ' [Undo]' : '') + (t.style === 'err' ? ' [err]' : '') : ''; };
+  window.__undo = async () => { const r = await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(); await __wait(); return r.ok ? 'ok' : r.error; };
+  window.__kept = () => JSON.stringify([runnerSession, runnerCompleted, runnerWeights, runnerReps, runnerRepsLog, runnerWeightsLog, runnerRpe, runnerRpeLog, runnerExIdx, runnerSessionDate]);
+  window.__rest = () => { const r = _wkModel(0).rest; return r ? Math.round((r.ends - Date.now()) / 1000) + ' of ' + r.total : 'none'; };
+`;
+const pressing = (name, state, fn, o) => serial('162 ' + name, () => using(state, async (app, page) => { await page.evaluate(HELP); await fn(page, app); }, o));
+const same = (what, got, want) => { const g = J(got), w = J(want); assert(g === w, what + ':\n      ' + g + '\n  not ' + w); };
+
+pressing('the menus', 'first', async (page) => {
+  const read = () => page.evaluate(() => { const m = JSON.parse(_nativeJSON(_wkModel(1))); return [m.menu].concat(m.lifts.map((l) => l.menu)); });
+  let m = await read();
+  same('nothing logged', menu(m[0]), 'Add an exercise > open:add | Discard workout > act:discard red');
+  same('a lift not begun', menu(m[1]), 'Cues and your note > open:cues:Bench Press | Sets, reps and weight > open:edit:Bench Press | Swap for another exercise > open:swap:Bench Press | Log all 4 sets as planned > act:all:Bench Press | Skip this exercise > act:skip:Bench Press');
+  await page.evaluate(() => __log());
+  m = await read();
+  same('one set logged', menu(m[0]), 'Add an exercise > open:add | Finish now > act:finish | Discard workout > act:discard red');
+  same('a lift begun', menu(m[1]), 'Cues and your note > open:cues:Bench Press | Sets, reps and weight > open:edit:Bench Press | Swap for another exercise > open:swap:Bench Press | Skip this exercise > act:skip:Bench Press');
+  await page.evaluate(() => __do('skip:Cable Fly'));
+  m = await read();
+  same('one left out', menu(m[4]), 'Take it up again > act:take:Cable Fly | Cues and your note > open:cues:Cable Fly');
+});
+pressing('the menus of a finished lift, of a workout done and of one that waits', 'all-done', async (page) => {
+  const m = await page.evaluate(() => JSON.parse(_nativeJSON(_wkModel(1))));
+  same('all done', menu(m.menu), 'Add an exercise > open:add | Discard workout > act:discard red');   // Finish is the big button
+  same('a finished lift', menu(m.lifts[1].menu), 'Cues and your note > open:cues:Overhead Press | Sets, reps and weight > open:edit:Overhead Press | Swap for another exercise > open:swap:Overhead Press | One more set > act:more:Overhead Press');
+});
+pressing('a waiting workout can be taken up or thrown away', 'waiting', async (page) => {
+  same('its menu', menu(await page.evaluate(() => _wkModel(1).menu)), 'Discard workout > act:discard red');
+  same('nothing else is taken', await page.evaluate(async () => [await __do('go:Cable Fly'), await __do('finish'), await __do('skip:Cable Fly')]), ['stale', 'stale', 'stale']);
+  const got = await page.evaluate(async () => { const r = await __do('resume'), m = _wkModel(1); return [r, m.state, m.show.size, m.count.text, m.at.lift, m.button.title]; });
+  same('taken up', got, ['ok', 'open', 'full', '7 of 16 sets', 'Incline Dumbbell Press', 'Log set 1']);
+});
+pressing('odd lifts: what cannot be logged as planned', 'odd', async (page) => {
+  const m = await page.evaluate(() => _wkModel(1).lifts.map((l) => l.menu.map((r) => r.title).filter((t) => /^Log all/.test(t)).join()));
+  same('Log all', m, ['Log all 2 sets as planned', '', 'Log all 3 sets as planned', 'Log all 2 sets as planned', 'Log all 3 sets as planned', 'Log all 2 sets as planned', '']);   // to the limit: none; one set: the big button
+});
+pressing('every set as planned', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, was = __kept();
+    o.said = await __do('all:Bench Press'); o.asked = __asked(); o.before = __kept() === was;
+    o.yes = await __yes(); o.toast = __said(); let m = _wkModel(1);
+    o.after = [m.lifts[0].did, m.at.lift, m.rest ? 'rest' : '', m.ask ? 'ask' : '', m.say.text, runnerRpeLog['Bench Press'].join()];
+    o.undo = await __undo(); m = _wkModel(1); o.back = [m.lifts[0].state, m.at.lift, m.count.text];
+    o.twice = await __do('all:Overhead Press'); o.two = __asked(); await __yes(); o.stale = await __do('all:Overhead Press');
+    return o;
+  });
+  same('the question', [got.said, got.asked, got.before], ['ok', 'Log all 4 sets? | Bench Press, 195 lb \u00d7 4 each. | Log all 4 | Cancel | accent', true]);
+  same('logged', [got.yes, got.toast, got.after], ['ok', 'All 4 sets logged [Undo]', ['4 sets of 4, 195 lb', 'Overhead Press', '', '', 'All 4 sets logged.', '8,8,8,8']]);
+  same('undone', [got.undo, got.back], ['ok', ['now', 'Bench Press', '0 of 16 sets']]);
+  same('another, then once more', [got.twice, got.two, got.stale], ['ok', 'Log all 3 sets? | Overhead Press, 115 lb \u00d7 6 each. | Log all 3 | Cancel | accent', 'stale']);
+});
+pressing('finish asks while sets are left', 'waiting', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, n = getSessions().length; await __do('resume');
+    o.said = await __do('finish'); o.asked = __asked(); o.none = getSessions().length - n; o.no = await __yes(true); o.still = _wkModel(1).state;
+    await __wait(400); await __log(); await __do('skip:Cable Fly'); await __do('skip:Triceps Pushdown'); await __do('finish'); o.one = __asked();
+    await __wait(400); await __do('skip:Incline Dumbbell Press'); await __do('take:Cable Fly'); await __do('finish'); o.last = __asked();
+    return o;
+  });
+  same('nine left', [got.said, got.asked, got.none], ['ok', 'Finish with 9 sets left? | Incline Dumbbell Press, Cable Fly and Triceps Pushdown are not done yet. | Finish workout | Cancel | accent', 0]);
+  same('kept going', [got.no, got.still], ['ok', 'open']);
+  same('two of one lift', got.one, 'Finish with 2 sets left? | Incline Dumbbell Press is not done yet. | Finish workout | Cancel | accent');
+  same('three of another', got.last, 'Finish with 3 sets left? | Cable Fly is not done yet. | Finish workout | Cancel | accent');
+});
+pressing('finish files once, and its summary goes with Done', 'all-done', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, n = getSessions().length, toasts = __fpShell.of('toast').length;
+    o.said = [_wkAct('finish').ok, _wkAct('finish').error]; await __wait(); await __wait();
+    const s = getSessions()[0]; o.filed = [getSessions().length - n, s.type, s.exercises.map((e) => e.name + ' ' + e.reps.join('/') + ' ' + e.weight + ' ' + e.rpeLog.join('/')).join(', '), s.supersets.join()];
+    o.quiet = __fpShell.of('toast').length - toasts; o.draft = localStorage.getItem('kt_runner_draft'); o.end = _wkModel(1).state; o.shown = !!_fp.shown.workout;
+    o.stale = [await __do('go:Bench Press'), await __do('discard'), await __set({ id: 'log', nonce: 'x', lift: 'Bench Press', set: 4, count: '4' })];
+    o.done = await __do('done'); o.gone = [_wkThere(), !!_fp.shown.workout, currentTab, _lgScreen(1).route && _lgScreen(1).route.place + ' ' + _lgScreen(1).route.day];
+    return o;
+  });
+  same('taken once', got.said, [true, 'stale']);
+  same('filed', got.filed, [1, 'Push', 'Bench Press 4/4/4/4 195 8/8/8/8, Overhead Press 6/6/6 115 8/8/8, Incline Dumbbell Press 10/10/10 60 9/9/9, Cable Fly 12/12/12 35 9/9/9, Triceps Pushdown 12/12/12 55 9/9/9', '3']);
+  same('and said on its page alone', [got.quiet, got.draft, got.end, got.shown], [0, null, 'end', true]);
+  same('nothing more is taken', got.stale, ['stale', 'stale', 'stale']);
+  same('put away', [got.done, got.gone], ['ok', [false, false, 'log', 'workout 2026-12-21']]);
+});
+pressing('no room for it: nothing is lost', 'all-done', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, n = getSessions().length, was = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'kt_sessions') { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return was.call(this, k, v); };
+    o.said = await __do('finish'); o.toast = __said(); o.n = getSessions().length - n; o.state = _wkModel(1).state; o.sets = _wkModel(1).count.text;
+    Storage.prototype.setItem = was; await __wait(400); o.again = await __do('finish'); o.filed = getSessions().length - n;
+    return o;
+  });
+  same('refused', [got.said, got.toast, got.n, got.state, got.sets], ['failed', 'There is no room left on this iPhone to save the workout. It stays open: make room, then finish again. [err]', 0, 'open', '16 of 16 sets']);
+  same('then filed', [got.again, got.filed], ['ok', 1]);
+});
+pressing('finish with nothing logged closes', 'first', async (page) => {
+  const got = await page.evaluate(async () => { const n = getSessions().length, r = await __do('finish'); return [r, __asked(), __said(), getSessions().length - n, _wkThere(), !!_fp.shown.workout, localStorage.getItem('kt_runner_draft')]; });
+  same('closed', got, ['ok', '', 'Nothing was logged, so nothing is on your log', 0, false, false, null]);
+});
+pressing('discard asks, and its Undo brings back every byte', 'resting', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, was = __kept(); o.said = await __do('discard'); o.asked = __asked(); o.no = [await __yes(true), __kept() === was, _wkModel(1).state];
+    await __wait(400); await __do('discard'); o.yes = await __yes(); o.toast = __said(); o.gone = [_wkThere(), !!_fp.shown.workout, localStorage.getItem('kt_runner_draft'), !!runnerRestTick, _roundWaitsForWorkout(), localStorage.getItem('kt_wrist_closed')];
+    o.undo = await __undo(); o.same = __kept() === was; const m = _wkModel(1); o.back = [m.state, m.show.size, m.count.text, m.at.title, !!_fp.shown.workout];
+    _flushRunnerDraft(); o.draft = JSON.parse(localStorage.getItem('kt_runner_draft')).completed['Bench Press'];
+    return o;
+  });
+  same('the question', [got.said, got.asked, got.no], ['ok', 'Discard this workout? | Your 2 sets are thrown away. | Discard | Cancel | danger', ['ok', true, 'open']]);
+  same('gone, and nobody told yet', [got.yes, got.toast, got.gone], ['ok', 'Workout discarded [Undo]', [false, false, null, false, true, null]]);
+  same('back', [got.undo, got.same, got.back, got.draft], ['ok', true, ['open', 'full', '2 of 16 sets', 'Set 3 of 4', true], 2]);
+});
+pressing('a discard is final when its Undo has gone', 'waiting', async (page) => {
+  const got = await page.evaluate(async () => { const r = await __do('discard'), a = __asked(); await __yes(); return [r, a, __said(), _wkThere()]; });
+  same('a waiting one', got, ['ok', 'Discard this workout? | Your 7 sets are thrown away. | Discard | Cancel | danger', 'Workout discarded [Undo]', false]);
+  await page.clock.fastForward(7000);
+  same('told', await page.evaluate(() => [_roundWaitsForWorkout(), !!JSON.parse(localStorage.getItem('kt_wrist_closed') || '{}').Push, _watchEndedPayload && _watchEndedPayload.discarded === true && _watchEndedPayload.startedAt, _watchEndedPayload && _watchEndedPayload.slot]), [false, true, new Date('2026-12-21T17:24:00').getTime(), 'Push']);
+});
+pressing('another workout begun while the Undo stands ends it', 'resting', async (page) => {
+  const got = await page.evaluate(async () => {
+    await __do('discard'); await __yes(); const id = __fpShell.of('toast').pop().undo, was = runnerSession; startTodaySession(); await __wait();
+    const now = runnerSession, told = !!JSON.parse(localStorage.getItem('kt_wrist_closed') || '{}').Push; await FPScreens.call('toast.undo', { id }); await __wait(); await __wait();
+    return [told, runnerSession === now, _wkModel(1).count.text, __said()];
+  });
+  same('the new one stands', got, [true, true, '0 of 16 sets', 'You have begun another workout since [err]']);
+});
+pressing('what is refused', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, L = 'Bench Press', done = () => runnerCompleted[L];
+    o.nonce = [await __log({ nonce: 'one' }), await __set({ id: 'log', nonce: 'one', lift: L, set: 1, count: '4' }), done()];
+    o.set = [await __set({ id: 'log', nonce: 'a', lift: L, set: 1, count: '4' }), await __set({ id: 'log', nonce: 'b', lift: 'Cable Fly', set: 0, count: '12' }), done()];
+    o.none = [await __log({ count: '' }), await __log({ count: '0' }), await __log({ count: 'four' }), await __log({ load: 'heavy' }), await __log({ load: '6000' }), done()];
+    o.bad = [await __set({ id: 'log', lift: L, set: 2, count: '4' }), await __set({ id: 'log', nonce: 'c', lift: L, set: 2, count: 4 }), await __set({ id: 'logs', lift: L, set: 2 }), await __set({}), await __set({ id: 'fix', lift: L, set: 0, count: '4' }), await __do(5)];
+    o.effort = [await __set({ id: 'effort', lift: L, set: 0, value: '9' }), await __set({ id: 'effort', lift: L, set: 1, value: '3' }), await __set({ id: 'effort', lift: L, set: 1, value: '10' }), runnerRpeLog[L].join()];
+    o.fix = [await __set({ id: 'fix', lift: L, set: 0, seen: 1, count: '5' }), await __set({ id: 'fix', lift: L, set: 0, seen: 2, count: 'x' }), await __set({ id: 'fix', lift: L, set: 2, seen: 2, count: '5' }), runnerRepsLog[L].join()];
+    o.go = [await __do('go:Bench Press'), await __do('go:Nothing'), await __do('more:Bench Press'), await __do('take:Cable Fly'), await __do('try:Bench Press'), await __do('nudge', 'yes'), await __do('done'), await __do('carry:Bench Press'), await __do('dance')];
+    return o;
+  });
+  same('one press, one set', got.nonce, ['ok', 'ok', 2]);
+  same('another set, another lift', got.set, ['stale', 'stale', 2]);
+  const NO = 'invalid: count: Say how many reps you did.', LOAD = 'invalid: load: Type the load, or 0 for none.';
+  same('no number', got.none, [NO, NO, NO, LOAD, LOAD, 2]);
+  same('not said right', got.bad, ['bad-args', 'bad-args', 'bad-args', 'bad-args', 'bad-args', 'bad-args']);
+  same('effort', got.effort, ['stale', 'bad-args', 'ok', '8,10']);
+  same('a correction', got.fix, ['stale', NO, 'stale', '4,4']);
+  same('the rest of them', got.go, ['ok', 'stale', 'stale', 'ok', 'stale', 'stale', 'stale', 'stale', 'stale']);
+});
+pressing('the rest: its steps count every tap, and an old one is not taken', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, m = _wkModel(1), v = m.rest.more.tap.value; o.at = __rest();
+    o.more = [_wkAct('rest.more', v).ok, _wkAct('rest.more', v).ok]; await __wait(); await __wait(); o.two = __rest();
+    o.less = [_wkAct('rest.less', v).ok, _wkAct('rest.less', v).ok, _wkAct('rest.less', v).ok]; await __wait(); await __wait(); o.three = __rest();
+    o.over = await __do('rest.over', v); o.on = __rest(); o.wrong = await __do('rest.skip', '1'); o.skip = await __do('rest.skip', v); o.off = [__rest(), _wkModel(1).button.title, _wkModel(1).ask ? 'ask' : '', _wkModel(1).say ? 'say' : '']; o.late = await __do('rest.more', v);
+    return o;
+  });
+  same('two more', [got.at, got.more, got.two], ['150 of 150', [true, true], '210 of 210']);
+  same('three less', [got.less, got.three], [[true, true, true], '165 of 210']);
+  same('its clock is not at 0 yet', [got.over, got.on], ['ok', '165 of 210']);
+  same('skipped', [got.wrong, got.skip, got.off, got.late], ['stale', 'ok', ['none', 'Log set 2', '', ''], 'stale']);
+});
+pressing('carrying on what was lifted, as the web does it', 'end-carry', async (page, app) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; o.said = await __do('carry:Bench Press'); o.toast = __said(); o.asks = _wkModel(1).end.page.blocks.filter((b) => b.kind === 'ask').map((b) => b.id).join(); o.late = await __do('carry:Bench Press');
+    o.weeks = getCustomRoutine().weeks.slice(9).map((w) => w.push[0].weight).join(); o.routine = localStorage.getItem('kt_routine'); o.seen = localStorage.getItem('kt_carry_seen'); return o;
+  });
+  same('carried', [got.said, got.toast, got.asks, got.late], ['ok', 'Bench Press carries 205 lb forward [Undo]', 'nudge', 'stale']);
+  const web = await page.evaluate(async () => { await __undo(); const s = getSessions()[0], k = _carryCandidates(s)[0], b = document.createElement('button'); lsDel('kt_carry_seen'); Object.assign(b.dataset, { s: k.slot, n: k.name, w: k.to, c: k.c }); _carryTap(b, s.id); return [localStorage.getItem('kt_routine'), localStorage.getItem('kt_carry_seen')]; });
+  same('the same bytes', [got.routine, got.seen], web);
+  assert(/^205/.test(got.weeks), 'this week holds it: ' + got.weeks);
+});
+pressing('the training days: asked once ever', 'end', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; o.marked = localStorage.getItem('kt_notif_offered'); o.no = await __do('nudge', 'no'); o.left = _wkModel(1).end.page.blocks.some((b) => b.id === 'nudge'); o.again = await __do('nudge', 'yes'); o.daily = localStorage.getItem('kt_notif_daily'); return o;
+  });
+  same('not now', [got.marked, got.no, got.left, got.again, got.daily], ['1', 'ok', false, 'stale', null]);
+});
+pressing('the training days: yes', 'end', async (page) => {
+  same('turned on', await page.evaluate(async () => { const LN = Capacitor.Plugins.LocalNotifications; LN.checkPermissions = LN.requestPermissions = () => Promise.resolve({ display: 'granted' }); LN.schedule = () => Promise.resolve({}); const r = await __do('nudge', 'yes'); await __wait(60); return [r, localStorage.getItem('kt_notif_daily'), _wkModel(1).end.page.blocks.some((b) => b.id === 'nudge')]; }), ['ok', '1', false]);
+});
+pressing('its picture', 'end', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, id = String(getSessions()[0].id), read = (what, key) => _wkRead(what, key);
+    o.bad = [_wkShare('month', '2026-12').error, _wkShare('workout', '5').error]; o.said = _wkShare('workout', id).ok;
+    for (let i = 0; i < 200 && !(_wkModel(1).picture && _wkModel(1).picture.state === 'ready'); i++) await __wait(30);
+    o.pic = _wkModel(1).picture; o.pic = o.pic && [o.pic.what, o.pic.key === id, o.pic.state]; const r = read('picture', 'workout:' + id); o.png = [r.ok, /^iVBOR/.test(r.png || ''), r.name]; o.twice = read('picture', 'workout:' + id).error;
+    return o;
+  });
+  same('refused', got.bad, ['bad-args', 'stale']);
+  same('made', [got.said, got.pic, got.png, got.twice], [true, ['workout', true, 'ready'], [true, true, 'fitness-programmer-2026-12-21.png'], 'stale']);
+});
