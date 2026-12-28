@@ -656,15 +656,15 @@ meanwhile" line; a fact with every start's times and the load; one more start in
 whose ground is not the launch screen's; then the same judging on a start with the Log
 off by the policy file, where all three checks must fail), `log-links` (a cold start
 by `trovo://start` on a lift day: the overview as a visit, on a run day: the Run place
-with its form, on a rest day: today's page and no toast; by `trovo://share`: the Coach
+with its form (its sheet up: the probe's wait for it must answer, the state's `form` being the store's word), on a rest day: today's page and no toast; by `trovo://share`: the Coach
 first), `log-workout` (Start, Begin workout, away to Progress and back, the app ended
 and Resume, Discard and its question, a second workout finished and COMPLETE closed:
 the workout is the page's own in the tab's slot with the bar where it was, no crash
 mark of the Log's while it is open, and frame by frame the page on its plain ground only
 while the runner stands on it), `log-wckill` (the WebContent killed with a page of the
 Log open, with a form standing and with the workout open: the page stays, the form's
-place is kept and the next taps work, the workout waits with Resume), `log-policy`
-(`screens.log` "off" with a page open, with a form standing and with the workout open;
+place is kept and the next taps work, the workout waits with Resume; each of the launch's six waits must answer, the form's sheet's among them, and every press find its control), `log-policy`
+(`screens.log` "off" with a page open, with a form standing and with the workout open; after the form's "off" a finger on the bar must land twice, on Progress and on the Log again, which a sheet left standing would stop;
 only the Log goes, "on" from the next document), `log-switch` (this iPhone's switch off
 and on, at once both ways, the key written and gone, About's line), `log-forms` (a form
 closed while its sheet still comes up, a second form asked for while the first still
@@ -686,7 +686,7 @@ the hold on a made-up process table, then the judging, today's close at 9.6 s
 among the faults; d_settings', e_progress' and f_log's: a made-up state for each thing the owner
 can see of the tab, then one field wrong at a time; e_progress' also judges `prg-both`'s
 frames, a double tap's and a write's facts that way, f_log's the cold start's shots, the
-forms' saves and slides, the double taps and the workout's frames, and log-forms itself run on a made-up launch, right and then with a sheet that never stood).
+forms' saves and slides, the double taps and the workout's frames, and log-forms, log-links, log-wckill and log-policy themselves run on made-up launches, right and then with a sheet that never stood or one left standing).
 
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out

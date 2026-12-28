@@ -19,8 +19,9 @@ own Log (WEB): as Progress' word, with no runner on it.
                 load. Then the same judging on a start with the Log off by the policy file, which must find the page's own
                 Log (the drill's own proof that it can)
   log-links     a cold start by trovo://start on a lift day (START's own way: the overview as a visit over the native Log,
-                no workout begun), on a run day (the Run place with its form standing) and on a rest day (today's page, no
-                toast), and by trovo://share (the Coach is the first tab, nothing of the Log failed)
+                no workout begun), on a run day (the Run place with its form standing: the probe's wait for its sheet
+                answers) and on a rest day (today's page, no toast), and by trovo://share (the Coach is the first tab,
+                nothing of the Log failed)
   log-workout   the workout opened from the float (the overview, a visit; Begin workout), left for another tab and found
                 again, ended with the document and resumed, discarded by the Log's own question, begun again, finished
                 (COMPLETE, a visit) and closed: the WORKOUT each time it is open, the SCREEN each time it is not, the bar
@@ -28,10 +29,10 @@ own Log (WEB): as Progress' word, with no runner on it.
                 ground only while the runner stands on it
   log-wckill    the WebContent killed with a page of the Log open, with a form standing and with the workout open: the
                 native screen stays on the glass until the next document has taken over (the first two), the next taps
-                work, the workout waits to be resumed and resumes
+                work, the workout waits to be resumed and resumes; every wait of the launch answers (KILL_WAITS)
   log-policy    the policy file's screens.log "off" with a page open, with a form standing and with the workout open: the
-                page's own Log at once (the form's sheet gone, the workout still open and the page's own Log behind it once
-                it is left), Progress, Settings, the bar and the Coach untouched, About says the policy file did it
+                page's own Log at once (the form's sheet gone: two taps on the bar land after it; the workout still open
+                and the page's own Log behind it once it is left), Progress, Settings, the bar and the Coach untouched, About says the policy file did it
   log-switch    this iPhone's switch (About > Native Log): off, the page's own Log at once and the key written; on, the
                 native one at once and the key gone; the other native tabs untouched
   log-forms     the forms' real slide: a form closed while its sheet still comes up (the page selects another tab; no
@@ -92,6 +93,9 @@ NO_FORM = 'no form is up'               # the probe's word for a wait for a form
 # meant to run out: a sheet on its way up (120 ms after its button), and the first form's sheet on its way down, or
 # gone already, as the second is asked for. The fourth and the sixth are the only word that a form's sheet STANDS.
 FORM_WAITS = ('ok', MOVING, 'ok', 'ok', MOVING + (NO_FORM,), 'ok', 'ok')
+# log-wckill's launch: its six waits are all meant to answer (a page open, the main screen again, the form's sheet
+# standing before its kill, and the Log at rest in each of the next documents)
+KILL_WAITS = ('ok',) * 6
 OUT = ': one is out'                    # the shell's line for a press whose act is still out (ProgressStore.send)
 COLD_HOLD = 3000                        # the page's FP_COLD_HOLD (ms)
 WAY_IN = 600                            # the Home Screen's own way into the app, from the app's launch (ms): its shots are not judged
@@ -252,6 +256,14 @@ def wait_faults(got, want):
     if len(got) != len(want):
         return [(0, '%d waits' % len(got), '%d waits' % len(want))]
     return [(i + 1, g, w) for i, (g, w) in enumerate(zip(got, want)) if g != w and not (isinstance(w, tuple) and g in w)]
+
+
+def taps_after(ev, label):
+    """The taps on the bar that followed a state, in order: (tab, True when the tap landed and was taken, else what
+    stopped the finger)."""
+    e = ev.state(label)
+    at = next((i for i, x in enumerate(ev) if x is e), len(ev))
+    return [(x.get('tab'), True if x.get('activated') is True else str(x.get('error'))) for x in ev[at:] if x.get('ev') == 'tapTab']
 
 
 def unpressed(ev):
@@ -431,14 +443,18 @@ def scen_links(c):
     for kind in ('lift', 'run', 'rest'):
         ev = shell.shell_probe(c.sim, 'log-links-seed-' + kind, [[wait(1500), *seed(kind), wait(600)]])
         seeded(c, s, ev, kind)
-        ev = shell.shell_probe(c.sim, 'log-links-' + kind, [[wait(3200), *look('link'), mark('start-' + kind)]], args=url)
+        # on a run day the form's sheet is waited for before the state is read: the state's `form` is the store's word,
+        # and only the probe's wait says that the sheet is up
+        stands = [step('log.wait', form=True, ms=8000)] if kind == 'run' else []
+        ev = shell.shell_probe(c.sim, 'log-links-' + kind, [[wait(3200), *stands, *look('link'), mark('start-' + kind)]], args=url)
         f, e = seen(ev, 'link'), ev.state('link')
         if kind == 'lift':
             c.rep.check(s, 'trovo://start on a lift day: START\'s own way, the overview as a visit over the native Log, no workout begun yet', is_visit(f) and f['sheets'] == 1
                         and f.get('runner') is False and not prg.failures(ev), {'face': f, 'failed': prg.failures(ev)})
         elif kind == 'run':
-            c.rep.check(s, 'trovo://start on a run day: the Run place with its form standing', is_screen(f, place='run', form='run') and not prg.failures(ev),
-                        {'face': f, 'failed': prg.failures(ev), 'notes': notes(e)[-6:]})
+            c.rep.check(s, 'trovo://start on a run day: the Run place with its form standing (its sheet up: the probe\'s wait for it answered within 8 s)',
+                        is_screen(f, place='run', form='run') and waits_of(ev) == ['ok'] and not prg.failures(ev),
+                        {'face': f, 'waits': waits_of(ev), 'failed': prg.failures(ev), 'notes': notes(e)[-6:], 'steps': steps_of(ev)})
         else:
             c.rep.check(s, 'trovo://start on a rest day: today\'s page of the native Log, and no toast', is_screen(f, place='workout', day='today') and not overlay(e).get('toast')
                         and not prg.failures(ev), {'face': f, 'toast': overlay(e).get('toast'), 'failed': prg.failures(ev)})
@@ -556,6 +572,9 @@ def scen_kill(c):
     bare = {n: prg.bared(prg.around(ev, i, u), False, 'log') for i, (n, u) in enumerate((('with a page open', 'after'), ('with a form standing', 'after 2')))}
     c.rep.check(s, 'at every frame from those two kills until the next document has taken over: the native screen, never the page\'s own Log nor the plain ground',
                 all(x == [] for x in bare.values()), {'bared': bare, 'frames': [len(prg.around(ev, 0, 'after')), len(prg.around(ev, 1, 'after 2'))]})
+    faults = wait_faults(waits_of(ev), KILL_WAITS)
+    c.rep.check(s, 'every wait of the launch found what it waited for (the fourth is the only word that the form\'s sheet stood before its kill; the state\'s `form` is the store\'s), '
+                'and every press found its control', not faults and not unpressed(ev), {'waits (which, its answer, what was meant)': faults, 'presses': unpressed(ev), 'steps': steps_of(ev)})
     c.rep.check(s, 'killed with the workout open: the next document has the SCREEN with the workout waiting, and Resume opens it again',
                 is_screen(f['after 3'], place='workout') and f['after 3'].get('waiting') is True and 'resume' in controls(ev.state('after 3')) and is_workout(f['resumed']),
                 {'after 3': f['after 3'], 'controls': controls(ev.state('after 3')), 'resumed': f['resumed']})
@@ -577,7 +596,8 @@ def scen_policy(c):
          *shell.about('log', 'about'), mark('about'), js('close', prg.CLOSE_JS), wait(900), step('tapTab', tab='coach'), wait(1200), state('coach'), step('tapTab', tab='log'), wait(900),
          prg.hook(base), wait(1200), *look('on again'), step('reload')],
         [wait(1500), step('log.wait', ms=8000), *look('next document'), *press('place:run', ms=500), step('log.press', id='form:run'), step('log.wait', form=True, ms=8000), wait(500), *look('form'),
-         off, wait(2200), *look('off form'), mark('policy-off-form'), prg.hook(base), wait(900), step('reload')],
+         off, wait(2200), *look('off form'), mark('policy-off-form'), step('tapTab', tab='progress'), step('progress.wait', ms=8000), wait(400), step('tapTab', tab='log'), wait(900),
+         prg.hook(base), wait(900), step('reload')],
         [wait(1500), step('log.wait', ms=8000), *press('place:workout', ms=500), *begin('workout'), off, wait(2200), *look('off workout'), mark('policy-off-workout'),
          js('leave', "discardDeckRunner(); return true;"), wait(1500), *look('left'), prg.hook(base), wait(900)]], args=args, timeout=240)
     seeded(c, s, ev, 'lift')
@@ -595,8 +615,11 @@ def scen_policy(c):
     c.rep.check(s, 'About > Native Log says "%s", with nothing to reset' % shell.POLICY_LINE, a['sub'] == shell.POLICY_LINE and a['retry'] is False and a['status'].get('off') == 'policy', a)
     c.rep.check(s, '"on" again changes nothing in this document; the next one has the native screen again', is_web(f['on again']) and is_screen(f['next document'])
                 and prg.offered(ev.state('next document')) == [c.pieces] * 3, {'on again': f['on again'], 'next': f['next document'], 'pieces': prg.offered(ev.state('next document'))})
-    c.rep.check(s, '"off" with a form standing: its sheet goes, the page\'s own Log stands there', is_screen(f['form'], place='run', form='run') and is_web(f['off form']),
-                {'form': f['form'], 'off': f['off form']})
+    # the state's `form` is the store's word: that no sheet is left on the glass is the two taps on the bar, which a
+    # sheet over it would stop (as in log-forms' first check)
+    free = taps_after(ev, 'off form')
+    c.rep.check(s, '"off" with a form standing: its sheet goes (a finger on the bar lands again: Progress, then the Log), the page\'s own Log stands there',
+                is_screen(f['form'], place='run', form='run') and is_web(f['off form']) and free == [('progress', True), ('log', True)], {'form': f['form'], 'off': f['off form'], 'taps': free})
     c.rep.check(s, '"off" with the workout open: the workout stays open as it was, and once it is left the page\'s own Log stands there',
                 is_workout(f['workout']) and is_workout(f['off workout']) and is_web(f['left']), {n: f[n] for n in ('workout', 'off workout', 'left')})
     c.rep.check(s, 'every press found its control and no question to the page failed', not unfound(ev) and not prg.failures(ev), {'steps': unfound(ev), 'failed': prg.failures(ev)})
@@ -893,17 +916,18 @@ def SELF_TEST(case):
 
     # made-up launches, as the probe writes them: a state of the tab root with the Log or Progress in front, what only the
     # page knows of it, a wait, a press; and a drill run on them with no simulator
-    def made(label, tab='log', place='workout', day='today', form=None, lines=()):
-        native = {'mode': 'native', 'visit': False}
+    def made(label, tab='log', place='workout', day='today', form=None, lines=(), mode='native'):
+        native, own = {'mode': 'native', 'visit': False}, mode == 'native' or tab != 'log'   # mode 'web': the Log is the page's own
         return {'ev': 'state', 'label': label, 'page': {'tab': tab, 'sheetsOpen': 0},
-                'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'selected': tab, 'web': {'hidden': True, 'clear': True}, 'bar': {'hidden': False}, 'log': native, 'progress': native},
-                          'log': {'onScreen': tab == 'log', 'store': {'events': list(lines)}}, 'progress': {'onScreen': tab == 'progress'},
-                          'screens': {'markers': ['presenting %s@20261227-5 shell 67' % tab]}},
-                'log': {'path': [], 'card': None, 'blocks': ['strip', 'ask', 'rows'], 'place': place, 'day': day, 'form': form and {'kind': form}},
+                'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'selected': tab, 'web': {'hidden': own, 'clear': own}, 'bar': {'hidden': False},
+                                   'log': dict(native, mode=mode), 'progress': native},
+                          'log': {'onScreen': tab == 'log' and own, 'store': {'events': list(lines)}}, 'progress': {'onScreen': tab == 'progress'},
+                          'screens': {'markers': ['presenting %s@20261227-5 shell 67' % tab] if own else []}},
+                'log': {'path': [], 'card': None, 'blocks': ['strip', 'ask', 'rows'] if own else [], 'place': place, 'day': day, 'form': form and {'kind': form}},
                 'progress': {'path': [], 'card': None, 'blocks': ['month', 'tiles']}}
 
-    def owned(label):
-        return {'ev': 'js', 'label': 'own ' + label, 'result': {'under': True, 'hollow': True, 'runner': False, 'layer': False, 'waiting': False}}
+    def owned(label, **but):
+        return {'ev': 'js', 'label': 'own ' + label, 'result': dict({'under': True, 'hollow': True, 'runner': False, 'layer': False, 'waiting': False}, **but)}
 
     def waited(ok, ms, error=None):
         return dict({'ev': 'log.wait', 'ok': ok, 'ms': ms}, **({'error': error} if error else {}))
@@ -932,14 +956,27 @@ def SELF_TEST(case):
             if not left:
                 raise Out()
             return shell.ns.Events(left.pop(0))
+        tmp = tempfile.mkdtemp(prefix='fp-log-played-')   # where a drill's policy files go
+
+        class Sim:
+            def terminate(self):
+                pass
+
+            def path(self, *parts):
+                return os.path.join(tmp, *parts)
         shell.shell_probe = probe
         try:
-            scen(type('Made', (), {'sim': None, 'rep': Rep()})())
+            scen(type('Made', (), {'sim': Sim(), 'rep': Rep(), 'tabs': True, 'log': True, 'pieces': ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']})())
         except Out:
             pass
         finally:
             shell.shell_probe = was
+            shutil.rmtree(tmp, ignore_errors=True)
         return rows, sent
+
+    def ops(phases):
+        """A launch's steps as (op, label or tab or id, form), phase after phase."""
+        return [(x.get('op'), x.get('label') or x.get('tab') or x.get('id'), x.get('form')) for ph in phases for x in ph]
 
     rest, host = ['a finger on progress lands outside the bar (on %s)' % x for x in ('RestView', '_UIHostingView<LogFormHolder>')]
     wrote = ['log.at body sent', 'log.read weight sent', 'form weight up, 2 fields, 0 typed', 'log.at body sent', 'form weight put away', 'log.at body sent', 'log.read measures sent',
@@ -1030,6 +1067,50 @@ def SELF_TEST(case):
     case('%s: a first form whose sheet never stood fails the launch\'s waits' % S_FORMS, [w.startswith(words[1]) for ok, w in rows if not ok] == [True], [w for ok, w in rows if not ok])
     rows, _ = played(scen_forms, [forms_launch(press=dict(pressed('form:#1'), ok=False, error='no control form:#1'))])
     case('%s: a press that found no control fails the same check' % S_FORMS, [w.startswith(words[1]) for ok, w in rows if not ok] == [True], [w for ok, w in rows if not ok])
+
+    # log-links' run day: the form's sheet, not the store's word
+    seeds = lambda kind: [{'ev': 'js', 'label': 'seed', 'result': {'ok': True, 'week': 3, 'started': True, 'today': kind}}]
+
+    def run_day(*more):
+        rows, sent = played(scen_links, [seeds('lift'), [], seeds('run'), [*more, made('link', place='run', day='none', form='run'), owned('link')]])
+        return [ok for ok, w in rows if w.startswith('trovo://start on a run day')], [ops(x[1]) for x in sent]
+    got, sent = run_day(waited(True, 0))
+    at = [sent[3].index(x) if x in sent[3] else -1 for x in (('log.wait', None, True), ('state', 'link', None))]
+    case('%s: on a run day the launch waits for the form\'s sheet before it reads the state (no such wait on a lift day, whose overview is a visit), and a launch whose wait answered passes'
+         % S_LINKS, got == [True] and 0 <= at[0] < at[1] and not [x for x in sent[1] if x[0] == 'log.wait'], (got, at, sent[1]))
+    case('%s: a run day whose form is the store\'s word alone fails: the wait for its sheet ran out, or there was none' % S_LINKS,
+         run_day(waited(False, 8002, MOVING[0]))[0] == [False] and run_day()[0] == [False], (run_day(waited(False, 8002, MOVING[0]))[0], run_day()[0]))
+
+    # log-wckill's waits, as two recorded runs gave them (all six answered), and a third whose press found nothing
+    case('%s: the waits of a run that went right are as meant; a page that never opened, and a form whose sheet never stood before its kill, are named' % S_KILL,
+         wait_faults(['ok'] * 6, KILL_WAITS) == [] and [n for n, _, _ in wait_faults(['ok', 'open: the main screen', 'ok', 'ok', 'ok', 'ok'], KILL_WAITS)] == [2]
+         and [n for n, _, _ in wait_faults(['ok', 'ok', 'ok', MOVING[0], 'ok', 'ok'], KILL_WAITS)] == [4])
+
+    def killed(form=waited(True, 719), press=pressed('thisweek')):
+        rows, _ = played(scen_kill, [[waited(True, 0), press, waited(True, 653), {'ev': 'log.back', 'ok': True}, waited(True, 567), pressed('place:#2'), pressed('form:#1'), form,
+                                      waited(True, 0), pressed('place:#1'), pressed('start'), waited(True, 0), pressed('resume')]])
+        return [ok for ok, w in rows if w.startswith('every wait of the launch')]
+    case('%s: the drill holds its launch\'s waits and presses: as recorded they pass, a form whose sheet never stood before its kill fails, and so does a press that found no control' % S_KILL,
+         killed() == [True] and killed(form=waited(False, 8004, MOVING[0])) == [False] and killed(press=dict(pressed('thisweek'), ok=False, error='no control thisweek')) == [False],
+         (killed(), killed(form=waited(False, 8004, MOVING[0]))))
+
+    # log-policy's "off" with a form standing: the bar is free again
+    tapped = lambda tab, why=None: dict({'ev': 'tapTab', 'tab': tab, 'activated': why is None}, **({'error': why} if why else {}))
+    case('%s: the taps that followed a state are read in order, each activated or with what stopped the finger; those before it are not among them' % S_POLICY,
+         taps_after(shell.ns.Events([tapped('coach'), made('off form'), tapped('progress', host), made('later'), tapped('log')]), 'off form') == [('progress', host), ('log', True)]
+         and taps_after(shell.ns.Events([tapped('coach')]), 'off form') == [])
+
+    def policy_off(*taps):
+        rows, sent = played(scen_policy, [[made('form', place='run', day='none', form='run'), owned('form'), made('off form', place='run', day='none', mode='web'),
+                                           owned('off form', under=False, hollow=False), *taps]])
+        return [ok for ok, w in rows if w.startswith('"off" with a form standing')], ops(sent[0][1]) if sent else []
+    got, sent = policy_off(tapped('progress'), tapped('log'))
+    at = sent.index(('state', 'off form', None)) if ('state', 'off form', None) in sent else len(sent)
+    case('%s: after "off" with a form standing the launch taps Progress and the Log on the bar, and with both taps landed the check passes' % S_POLICY,
+         got == [True] and [x[:2] for x in sent[at:] if x[0] == 'tapTab'] == [('tapTab', 'progress'), ('tapTab', 'log')], (got, sent[at:]))
+    case('%s: a sheet left over the bar (the finger lands on it), a tap that never came, or no tap at all fails it' % S_POLICY,
+         policy_off(tapped('progress', host), tapped('log', host))[0] == [False] and policy_off(tapped('progress'))[0] == [False] and policy_off()[0] == [False]
+         and policy_off(tapped('progress'), tapped('log', 'no funnel run followed'))[0] == [False])
 
     twice = {'startSheets': 1, 'start': ['done', 'refused busy'], 'runner': False, 'day': 'another', 'dayAts': 1, 'quick': ['done', 'refused busy'], 'quickHeld': None,
              'slow': ['done', 'refused busy'], 'slowHeld': None, 'apart': ['done', 'done'], 'n': [3, 2, 3, 2, 3, 1, 1, 2], 'undos': [True, False], 'saves': ['done', 'done'], 'runs': [2, 3]}
