@@ -168,6 +168,10 @@
      "n": 1,
      "state": "done",
      "text": "88.5 kg × 4",
+     "lines": [
+      "88.5 kg",
+      "4 reps"
+     ],
      "load": "88.5",
      "count": "4",
      "effort": "8",
@@ -178,18 +182,30 @@
      "n": 2,
      "state": "now",
      "text": "88.5 kg × 4",
+     "lines": [
+      "88.5 kg",
+      "4 reps"
+     ],
      "spoken": "Set 2, 88.5 kg, 4 reps, next"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "88.5 kg × 4",
+     "lines": [
+      "88.5 kg",
+      "4 reps"
+     ],
      "spoken": "Set 3, 88.5 kg, 4 reps"
     },
     {
      "n": 4,
      "state": "todo",
      "text": "88.5 kg × 4",
+     "lines": [
+      "88.5 kg",
+      "4 reps"
+     ],
      "spoken": "Set 4, 88.5 kg, 4 reps"
     }
    ],
@@ -269,18 +285,30 @@
      "n": 1,
      "state": "todo",
      "text": "52 kg × 6",
+     "lines": [
+      "52 kg",
+      "6 reps"
+     ],
      "spoken": "Set 1, 52 kg, 6 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "52 kg × 6",
+     "lines": [
+      "52 kg",
+      "6 reps"
+     ],
      "spoken": "Set 2, 52 kg, 6 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "52 kg × 6",
+     "lines": [
+      "52 kg",
+      "6 reps"
+     ],
      "spoken": "Set 3, 52 kg, 6 reps"
     }
    ],
@@ -341,18 +369,30 @@
      "n": 1,
      "state": "todo",
      "text": "27 kg × 10",
+     "lines": [
+      "27 kg",
+      "10 reps"
+     ],
      "spoken": "Set 1, 27 kg, 10 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "27 kg × 10",
+     "lines": [
+      "27 kg",
+      "10 reps"
+     ],
      "spoken": "Set 2, 27 kg, 10 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "27 kg × 10",
+     "lines": [
+      "27 kg",
+      "10 reps"
+     ],
      "spoken": "Set 3, 27 kg, 10 reps"
     }
    ],
@@ -418,18 +458,30 @@
      "n": 1,
      "state": "todo",
      "text": "16 kg × 12",
+     "lines": [
+      "16 kg",
+      "12 reps"
+     ],
      "spoken": "Set 1, 16 kg, 12 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "16 kg × 12",
+     "lines": [
+      "16 kg",
+      "12 reps"
+     ],
      "spoken": "Set 2, 16 kg, 12 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "16 kg × 12",
+     "lines": [
+      "16 kg",
+      "12 reps"
+     ],
      "spoken": "Set 3, 16 kg, 12 reps"
     }
    ],
@@ -494,18 +546,30 @@
      "n": 1,
      "state": "todo",
      "text": "25 kg × 12",
+     "lines": [
+      "25 kg",
+      "12 reps"
+     ],
      "spoken": "Set 1, 25 kg, 12 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "25 kg × 12",
+     "lines": [
+      "25 kg",
+      "12 reps"
+     ],
      "spoken": "Set 2, 25 kg, 12 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "25 kg × 12",
+     "lines": [
+      "25 kg",
+      "12 reps"
+     ],
      "spoken": "Set 3, 25 kg, 12 reps"
     }
    ],
