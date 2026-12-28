@@ -2294,19 +2294,66 @@ def run(c, kept, only):
             put_back_shell(c, kept)
 
 
+class Tally:
+    """A self-test's count: every case printed, every failed one kept. The failures live in the object, so no name of
+    the function that runs the cases can be bound to another list half way (from 9a939df5 to this repair the NATIVE_LOG
+    cases assigned the very name the failures were kept under, three times, and every case before the third could
+    print FAIL while the self-test ended 0)."""
+
+    def __init__(self, out=print):
+        self.failed, self.n, self.out = [], 0, out
+
+    def case(self, what, ok, detail=''):
+        self.n += 1
+        self.out('%s  %s%s' % ('ok  ' if ok else 'FAIL', what, (' -- %s' % (detail,)) if not ok and detail != '' else ''))
+        if not ok:
+            self.failed.append(what)
+
+    def end(self, name):
+        """The self-test's last line and its exit code: 1 when any case failed."""
+        if self.failed:
+            self.out('%s: %d of %d cases wrong' % (name, len(self.failed), self.n))
+            return 1
+        self.out('%s: %d cases, every verdict as expected' % (name, self.n))
+        return 0
+
+
+PAGE_LOG_CASE = 'a native Log fails it, and so do a root that fell back, a classic root and a Coach the launch lost with the Log'
+
+
 def self_test():
+    """--self-test: the cases below, then the count itself: a count ends non-zero on one failed case, and the cases run
+    once more with page_log answering yes to every state end non-zero on page_log's own case and no other (one of the
+    first cases, which the rebound list dropped). Either of the two failing ends the self-test 1 whatever the count says."""
+    tally = Tally()
+    self_cases(tally)
+    quiet = Tally(out=lambda line: None)
+    quiet.case('one that holds', True)
+    clean = quiet.end('x')
+    quiet.case('one that does not', False)
+    counts = clean == 0 and quiet.end('x') == 1 and quiet.failed == ['one that does not'] and quiet.n == 2
+    tally.case('a count ends 0 while every case held and 1 from the first one that failed, which it names', counts, (clean, quiet.failed, quiet.n))
+    broken = Tally(out=lambda line: None)
+    kept = page_log
+    globals()['page_log'] = lambda e: True
+    try:
+        self_cases(broken)
+    finally:
+        globals()['page_log'] = kept
+    caught = broken.end('x') == 1 and broken.failed == [PAGE_LOG_CASE] and broken.n == tally.n - 1
+    tally.case('with page_log answering yes to every state the self-test ends non-zero, on page_log\'s own case alone', caught,
+               (broken.failed, broken.n, tally.n))
+    rc = tally.end('native-chat self-test')
+    return rc if counts and caught else 1                 # these two do not rest on the count they are about
+
+
+def self_cases(tally):
     """No simulator: how the run judges itself, on made-up records (a shot that left no file, a late one, a transient late
     one, a misnamed one; a state without its visibilitychange list or its window counts; the bar's container
     unreported; a launch on another phone appearance than its combo's) and made-up shots (a band behind the status bar),
     which shots a scenario clears, the copies' keep and put-back on a stand-in for the daemon's `defaults`, how a run
     ends (a scenario that breaks, a SIGTERM), and the app's fingerprint against fp-build.sh's own pipeline."""
-    bad, n = [], [0]
-
-    def case(what, ok, detail=''):
-        n[0] += 1
-        print('%s  %s%s' % ('ok  ' if ok else 'FAIL', what, (' -- %s' % (detail,)) if not ok and detail != '' else ''))
-        if not ok:
-            bad.append(what)
+    case = tally.case
 
     class Rep:
         def __init__(self):
@@ -2421,7 +2468,7 @@ def self_test():
         return page_log({'shell': {'root': {'kind': kind, 'fellBack': fell, 'log': {'mode': log}, 'coach': {'mode': coach_mode}}}})
     case('a tab root whose Log is the page\'s own, the Coach native, passes as the page\'s own Log (a root that names no Log too)',
          faced() is True and page_log({'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'coach': {'mode': 'native'}}}}) is True)
-    case('a native Log fails it, and so do a root that fell back, a classic root and a Coach the launch lost with the Log',
+    case(PAGE_LOG_CASE,
          faced(log='native') is False and faced(fell='policy') is False and faced(kind='classic') is False and faced(coach_mode='web') is False)
     with tempfile.TemporaryDirectory() as d:
         class Folder:
@@ -2448,8 +2495,8 @@ def self_test():
         case('the native Log on the route\'s %s stands' % what, stands(want) is True)
         wrong = [('mode', 'web'), ('visit', True), ('selected', 'progress'), ('path', ['thisweek']), ('blocks', []), ('place', 'run'), ('day', 'today'),
                  ('form', {'kind': 'run', 'fields': ['number']})] + ([('form', None), ('form', {'kind': want['form'], 'fields': []})] if want['form'] else [])
-        bad = [k for k, v in wrong if stands(want, **{k: v}) is not False]
-        case('the native Log on the route\'s %s does not stand with one thing wrong (%d faults)' % (what, len(wrong)), not bad, bad)
+        slipped = [k for k, v in wrong if stands(want, **{k: v}) is not False]
+        case('the native Log on the route\'s %s does not stand with one thing wrong (%d faults)' % (what, len(wrong)), not slipped, slipped)
     case('another day of the week is Monday, and Tuesday on a Monday, never today and never outside the week',
          [other_day(datetime.date(2026, 12, d)).isoformat() for d in (28, 29, 31)] == ['2026-12-29', '2026-12-28', '2026-12-28']
          and other_day(datetime.date(2027, 1, 3)).isoformat() == '2026-12-28')
@@ -2692,11 +2739,6 @@ def self_test():
         want = subprocess.run(['bash', '-c', pipes[0], 'bash', d], capture_output=True, text=True).stdout.strip() if len(pipes) == 1 else ''
         case('the app\'s fingerprint is fp-build.sh\'s (its app_print line run on a scratch bundle: every file by path in byte order, no link)',
              len(want) == 16 and app_hash(d) == want, (app_hash(d), want, pipes))
-    if bad:
-        print('native-chat self-test: %d of %d cases wrong' % (len(bad), n[0]))
-        return 1
-    print('native-chat self-test: %d cases, every verdict as expected' % n[0])
-    return 0
 
 
 def console_path_self_test(case):
