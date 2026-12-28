@@ -47,12 +47,12 @@ final class WorkoutBarTests: XCTestCase {
     func testWhatStandsAtTheRight() throws {
         let rest = try XCTUnwrap(try model("answered").rest), end = rest.ends
         typealias B = WorkoutBarContent
-        XCTAssertEqual(B.right(rest, over: false, now: end.addingTimeInterval(-60)), .clock)
-        XCTAssertEqual(B.right(rest, over: false, now: end.addingTimeInterval(-0.2)), .clock)
-        XCTAssertEqual(B.right(rest, over: true, now: end), .go)
-        XCTAssertEqual(B.right(rest, over: false, now: end.addingTimeInterval(5)), .go, "the page has not answered yet")
-        XCTAssertEqual(B.right(nil, over: true, now: end), .go, "it has, and the second is not up")
-        XCTAssertEqual(B.right(nil, over: false, now: end), .button)
+        XCTAssertEqual(B.right(rest, over: false, clock: WorkoutClock(ends: end, now: end.addingTimeInterval(-60))), .clock)
+        XCTAssertEqual(B.right(rest, over: false, clock: WorkoutClock(ends: end, now: end.addingTimeInterval(-0.2))), .clock)
+        XCTAssertEqual(B.right(rest, over: true, clock: WorkoutClock(ends: end, now: end)), .go)
+        XCTAssertEqual(B.right(rest, over: false, clock: WorkoutClock(ends: end, now: end.addingTimeInterval(5))), .go, "the page has not answered yet")
+        XCTAssertEqual(B.right(nil, over: true, clock: WorkoutClock(ends: end, now: end)), .go, "it has, and the second is not up")
+        XCTAssertEqual(B.right(nil, over: false, clock: WorkoutClock(ends: end, now: end)), .button)
     }
 
     func testWhatVoiceOverMeets() throws {
@@ -71,6 +71,43 @@ final class WorkoutBarTests: XCTestCase {
             XCTAssertEqual(told.taps, ["open", "press"])
             g.close()
         }
+    }
+
+    /// The time that is left is told as it is when VoiceOver comes to the bar, not as it was when the rest began.
+    func testVoiceOverHearsTheTimeAsItIs() throws {
+        let m = try model("answered", left: 62.5), ends = try XCTUnwrap(m.rest).ends, g = GlassRig(bar(m), CGSize(width: 360, height: 48))
+        defer { g.close() }
+        func right() -> Bool {
+            let before = WorkoutClock(ends: ends, now: Date()).spoken, said = g.elements.first?.value
+            return said == before || said == WorkoutClock(ends: ends, now: Date()).spoken
+        }
+        XCTAssertTrue(right(), "\(g.elements)")
+        g.settle(80)
+        XCTAssertLessThan(ends.timeIntervalSinceNow, 60.5, "a while later")
+        XCTAssertTrue(right(), "\(g.elements)")
+        XCTAssertEqual(g.elements.count, 1)
+    }
+
+    /// `draw` draws what the store has now, before it returns: a crash in there falls under the mark that stands then.
+    func testItDrawsAtOnce() throws {
+        let r = WorkoutStoreTests.Rig(), v = WorkoutBarView(store: r.store), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        r.up(try WorkoutStoreTests.model(), .small)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.rootViewController?.view.addSubview(v)
+        func seen() -> [CGRect] {
+            func all(_ l: CALayer) -> [CGRect] { [l.frame] + (l.sublayers ?? []).flatMap(all) }
+            return all(v.layer)
+        }
+        let none = seen()
+        v.draw()
+        let first = seen()
+        XCTAssertGreaterThan(first.count, none.count)
+        XCTAssertTrue(r.store.apply(try WorkoutStoreTests.model("skipped", rev: 2)))
+        XCTAssertEqual(seen(), first)
+        v.draw()
+        XCTAssertNotEqual(seen(), first)
     }
 
     // MARK: Pictures (only with FPUI_SHOTS)

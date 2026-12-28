@@ -341,18 +341,18 @@ final class ShellProbeTests: XCTestCase {
 
     /// What `watchTabs` logs: whose the tab in front is, and whether the page shows on its plain ground, see-through or
     /// not at all.
-    func testWhatIsInFrontInFiveWords() throws {
+    func testWhatIsInFrontInSixWords() throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("the tab root exists only on iOS 26 and later (D39)") }
         let r = RootRig(first: "log", look: TabsModel.defaults(for: .heavyweight))
         defer { r.letGo() }
         func seen() -> NSDictionary { ShellProbe.tabsSeen(r.root) as NSDictionary }
-        XCTAssertEqual(seen(), ["tab": "log", "native": false, "page": true, "ground": true, "bar": true])
+        XCTAssertEqual(seen(), ["tab": "log", "native": false, "page": true, "ground": true, "bar": true, "workout": "web"])
         r.root.install(r.other, for: "progress")
         r.root.setMode(.native, for: "progress")
         r.tap("progress")
-        XCTAssertEqual(seen(), ["tab": "progress", "native": true, "page": false, "ground": false, "bar": true])
+        XCTAssertEqual(seen(), ["tab": "progress", "native": true, "page": false, "ground": false, "bar": true, "workout": "web"])
         _ = r.root.setSheets(open: true)
-        XCTAssertEqual(seen(), ["tab": "progress", "native": true, "page": true, "ground": false, "bar": false], "a visit")
+        XCTAssertEqual(seen(), ["tab": "progress", "native": true, "page": true, "ground": false, "bar": false, "workout": "web"], "a visit")
     }
 
     /// The steps act only where the owner sees the native Progress, and the report says what is there without a word, a

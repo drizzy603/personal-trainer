@@ -14,9 +14,10 @@ public struct WorkoutKept: Equatable, Sendable {
     private struct Place: Equatable, Sendable {
         let lift: String
         let set: Int
+        let unit: String
         /// The page has put others there when this is another.
         let n: Int
-        init(_ at: WorkoutModel.At) { lift = at.lift; set = at.set; n = at.n }
+        init(_ at: WorkoutModel.At) { lift = at.lift; set = at.set; unit = at.load.unit; n = at.n }
         func follows(_ was: Place?) -> Bool { was?.lift == lift && was?.set == set }
     }
 
@@ -41,11 +42,11 @@ public struct WorkoutKept: Equatable, Sendable {
 
     public mutating func settle(_ m: WorkoutModel) -> Wish {
         if m.id != id { self = WorkoutKept(); id = m.id; boot = m.boot }
-        if m.boot != boot { boot = m.boot; shown = 0; said = 0; place = nil }   // its counters begin anew, and its draft holds what was sent
-        let now = m.at.map(Place.init)
-        if now != place {
+        let now = m.at.map(Place.init), anew = m.boot != boot
+        if anew { boot = m.boot; shown = 0; said = 0 }   // its counters begin anew, and its draft holds what was told
+        if anew || now != place {
             if let now { if !now.follows(place) { looked = nil } } else { fields.drop(); if place != nil { looked = nil } }
-            fields.renew()
+            fields.renew(same: now?.follows(place) == true && now?.unit == place?.unit)
             place = now
         }
         if let key = looked, key == m.at?.lift || !m.lifts.contains(where: { $0.key == key }) { looked = nil }

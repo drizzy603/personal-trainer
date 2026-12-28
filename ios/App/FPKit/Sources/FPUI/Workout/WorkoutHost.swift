@@ -27,6 +27,7 @@ final class WorkoutHost: NativeTabHost {
     private let isActive: () -> Bool
     private var away = false
     private(set) var full: WorkoutFullController?
+    private var small: WorkoutBarView?
     private weak var root: UIViewController?
     /// The page build the marker on disk names; nil while there is none.
     private var marked: String?
@@ -34,6 +35,7 @@ final class WorkoutHost: NativeTabHost {
     var feel: (WorkoutDesk.Feel) -> Void = WorkoutHost.haptic
     var say: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
     var awake: (Bool) -> Void = { Awake.shared.hold("workout", $0) }
+    var draw: (WorkoutBarView) -> Void = { $0.draw() }
 
     init(shellBuild: String, pageBuild: String?, folder: URL, isActive: @escaping () -> Bool) {
         self.shellBuild = shellBuild
@@ -85,7 +87,18 @@ final class WorkoutHost: NativeTabHost {
     func update(_ m: WorkoutModel) -> Bool {
         // before the model's own wish: a summary that comes while the workout is small takes the small bar away
         if #available(iOS 26.0, *), let root = root as? RootTabController, native { root.workoutFiled = m.state == .end }
+        defer { if size == .small { small.map(draw) } }   // in this model's own section
         return store.apply(m)
+    }
+
+    /// The small bar comes up in `comes`, and what stands on it draws before this returns, with the workout's mark on disk: a
+    /// death in there turns the workout off alone.
+    func smallComes(_ comes: () -> Void) {
+        let mark = marked == nil && isActive()
+        if mark { markers.write("workout", page: pageBuild ?? "unknown", shell: shellBuild) }
+        comes()
+        small.map(draw)
+        if mark, marked == nil { markers.remove("workout") }
     }
 
     /// Both sizes are made here, in the room the root wears, so their first frame is right before a model is read.
@@ -94,9 +107,9 @@ final class WorkoutHost: NativeTabHost {
         guard let m = store.model else { return false }
         self.root = root
         if full == nil {
-            let c = WorkoutFullController(store: store)
-            full = c
-            root.installWorkout(full: c, small: WorkoutBarView(store: store))
+            let c = WorkoutFullController(store: store), bar = WorkoutBarView(store: store)
+            (full, small) = (c, bar)
+            root.installWorkout(full: c, small: bar)
         }
         root.workoutFiled = m.state == .end
         root.setWorkout(store.present() == .full ? .full : .small)
@@ -148,7 +161,7 @@ final class WorkoutHost: NativeTabHost {
         refreshMarker()
         store.tearDown()
         store.hooks = WorkoutStore.Hooks()
-        full = nil
+        (full, small) = (nil, nil)
     }
 
     private var size: WorkoutModel.Size? {

@@ -47,15 +47,15 @@ public struct WorkoutDesk: Sendable {
         case done
     }
 
-    /// Who asked, so that an answer finds its press.
+    /// Who asked, so that an answer finds its press: the big button's have a number each.
     public enum Source: Equatable, Sendable {
-        case button(String), numbers, fix, other
+        case button(Int), numbers, fix, other
         /// Nobody pressed anything.
         case quiet
     }
 
     /// Something to come back for after a while.
-    public enum Token: Equatable, Sendable { case numbers(Int), late(String) }
+    public enum Token: Equatable, Sendable { case numbers(Int), late(Int) }
 
     public enum Order: Equatable, Sendable {
         case ask(Intent, Source)
@@ -113,13 +113,20 @@ public struct WorkoutDesk: Sendable {
 
     /// A page that can answer.
     private var up = false
-    private var restUntil = Date.distantPast, buttonUntil = Date.distantPast
+    /// The size the workout stands at.
+    private var size = WorkoutModel.Size.full
+    /// The glass', the big button's, and the button's from its own last press: an answer that changed nothing ends that one.
+    private var glassRest = Rest(), buttonRest = Rest(), pressRest = Rest()
     /// The last press' rest, to be counted anew from the change it makes.
     private var owed: (rest: Double, until: Date)?
-    /// The big button's press that has no answer yet; seen: a model has shown that it came through.
-    private var out: (id: String, seen: Bool)?
-    /// The press that logs a set, until it is known to be in: sent again it is the same one.
-    private var logging: (place: Meaning, nonce: String)?
+    /// How often the big button has asked for something.
+    private var presses = 0
+    /// Its press that has no answer yet; seen: a model has shown that it came through.
+    private var out: (n: Int, seen: Bool)?
+    /// The press that logs a set, until it is known to be in: sent again with the same numbers it is the same one.
+    private var logging: (place: Meaning, load: String?, count: String?, nonce: String, since: Int)?
+    /// The set to be done next is on its way, with what stands in its fields.
+    private var filing: Bool { out != nil && logging != nil }
     /// What the sheet has asked and not heard yet.
     private var asked: Asked?
     /// Answers still to come for sheets that have gone: they come in the order they were asked for.
@@ -131,6 +138,15 @@ public struct WorkoutDesk: Sendable {
     public init() {}
 
     private enum Asked: Equatable, Sendable { case save, remove }
+
+    /// A moment that takes nothing. By the wall clock, and none is longer than the longest: one that seems to be is over, since
+    /// the clock was set back.
+    private struct Rest: Sendable {
+        private var until = Date.distantPast
+        func on(_ now: Date) -> Bool { now < until && until.timeIntervalSince(now) <= WorkoutDesk.longRest + 0.01 }
+        mutating func ask(_ s: Double, _ now: Date) { until = on(now) ? max(until, now.addingTimeInterval(s)) : now.addingTimeInterval(s) }
+        mutating func end() { until = .distantPast }
+    }
 
     /// What the big button does: another one is another button.
     private struct Meaning: Equatable, Sendable {
@@ -162,23 +178,29 @@ public struct WorkoutDesk: Sendable {
     public var asking: Bool { fix != nil && asked != nil }
 
     /// Nothing on the glass takes a press.
-    public func rests(_ now: Date) -> Bool { !up || now < restUntil }
-    public func buttonRests(_ now: Date) -> Bool { rests(now) || out != nil || now < buttonUntil }
+    public func rests(_ now: Date) -> Bool { !up || glassRest.on(now) }
+    public func buttonRests(_ now: Date) -> Bool { rests(now) || out != nil || buttonRest.on(now) || pressRest.on(now) }
 
-    private mutating func rest(_ s: Double, _ now: Date) { restUntil = max(restUntil, now.addingTimeInterval(s)) }
+    private mutating func rest(_ s: Double, _ now: Date) { glassRest.ask(s, now) }
 
     // MARK: A model came
 
     public mutating func take(_ m: WorkoutModel, now: Date) -> [Order] {
         let was = model?.id == m.id ? model : nil
-        if was == nil { self = WorkoutDesk(); buttonUntil = now.addingTimeInterval(Self.longRest); rest(Self.rest, now) }
+        if was == nil {
+            let (size, presses) = (size, presses)
+            self = WorkoutDesk()
+            (self.size, self.presses) = (size, presses)   // no answer to the last one's button is taken for this one's
+            buttonRest.ask(Self.longRest, now)
+            rest(Self.rest, now)
+        }
         let wish = kept.settle(m)
         if sheet != nil, !stands(m, model) { lower(now) }
         model = m
         up = true
         var orders: [Order] = []
         if let was {
-            if Meaning(was) != Meaning(m) { buttonUntil = now.addingTimeInterval(Self.longRest); out?.seen = true }
+            if Meaning(was) != Meaning(m) { buttonRest.ask(Self.longRest, now); out?.seen = true }
             if was.state != m.state || (was.rest == nil) != (m.rest == nil) { rest(Self.rest, now) }
             if let o = owed, now < o.until { rest(o.rest, now) }
             if m.rest == nil, let r = was.rest { orders += over(r, now) }   // the page's own clock can come to its end first
@@ -213,10 +235,11 @@ public struct WorkoutDesk: Sendable {
 
     /// The glass went to the other size: another button may have come up right under the finger, and what was only looked at
     /// is forgotten.
-    public mutating func moved(now: Date) {
+    public mutating func moved(to s: WorkoutModel.Size, now: Date) {
+        size = s
         if let m = model { kept.look(nil, in: m) }
         rest(Self.rest, now)
-        buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
+        buttonRest.ask(Self.longRest, now)
     }
 
     // MARK: Presses
@@ -224,7 +247,7 @@ public struct WorkoutDesk: Sendable {
     /// nonce: a new one for each press.
     public mutating func press(_ p: Press, now: Date, nonce: String) -> [Order] {
         // no page is asked to close a sheet
-        guard let m = model, p == .close ? now >= restUntil : !rests(now) else { return [] }
+        guard let m = model, p == .close ? !glassRest.on(now) : !rests(now) else { return [] }
         switch p {
         case .button: return button(m, now, nonce)
         case .tap(let tap): return follow(tap, .other, now)
@@ -258,7 +281,7 @@ public struct WorkoutDesk: Sendable {
             return []
         case .save:
             guard fix != nil, asked == nil else { return [] }
-            Field.allCases.forEach { fix?.fields.leave($0) }
+            fix?.fields.hold()
             begin(Self.rest, now)
             guard let i = fix?.saving else { lower(now); return [] }
             fix?.failed = false
@@ -280,7 +303,7 @@ public struct WorkoutDesk: Sendable {
     private mutating func look(_ key: String?, _ m: WorkoutModel, _ now: Date) {
         guard kept.look(key, in: m) else { return }
         rest(Self.rest, now)
-        buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
+        buttonRest.ask(Self.longRest, now)
     }
 
     private mutating func pick(_ key: String, _ m: WorkoutModel, _ now: Date) -> [Order] {
@@ -306,7 +329,7 @@ public struct WorkoutDesk: Sendable {
         fix = nil
         over = nil
         rest(s, now)
-        buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
+        buttonRest.ask(Self.longRest, now)
     }
 
     /// Whatever the sheet has asked is no concern of the next one.
@@ -327,20 +350,29 @@ public struct WorkoutDesk: Sendable {
             look(nil, m, now)
             return []
         }
-        buttonUntil = now.addingTimeInterval(Self.longRest)
+        pressRest.ask(Self.longRest, now)
         guard m.logs, let at = m.at else {
-            let orders = follow(m.button.tap, .button(nonce), nil)
-            guard case .ask? = orders.first else { return orders }
-            out = (nonce, false)
-            return orders + [.later(Self.patience, .late(nonce))]
+            let orders = follow(m.button.tap, .button(presses + 1), nil)
+            guard case .ask? = orders.last else { return orders }
+            return orders + [sent()]
         }
-        Field.allCases.forEach { kept.fields.leave($0) }
+        kept.fields.hold()
+        let missing = Field.allCases.contains { WorkoutFields.blank(kept.fields.text($0, at.numbers)) }
+        if missing, size == .small { return [.size(.full)] }   // where it can be put
         telling = nil   // they go with the set
-        let id = logging?.nonce ?? nonce
-        logging = (Meaning(m), id)
-        out = (id, false)
-        return [.feel(.set), .ask(.workoutSet(id: "log", lift: at.lift, set: at.set, seen: nil, load: kept.fields.sent(.load), count: kept.fields.sent(.count), value: nil, nonce: id), .button(id)),
-                .later(Self.patience, .late(id))]
+        let load = kept.fields.sent(.load), reps = kept.fields.sent(.count), later = sent()
+        if logging?.load != load || logging?.count != reps { logging = nil }
+        let mine = logging ?? (Meaning(m), load, reps, nonce, presses)
+        logging = mine
+        return (missing ? [] : [.feel(.set)])
+            + [.ask(.workoutSet(id: "log", lift: at.lift, set: at.set, seen: nil, load: load, count: reps, value: nil, nonce: mine.nonce), .button(presses)), later]
+    }
+
+    /// The big button has asked for something: how long it waits for an answer.
+    private mutating func sent() -> Order {
+        presses += 1
+        out = (presses, false)
+        return .later(Self.patience, .late(presses))
     }
 
     /// What takes something away or answers a question.
@@ -351,10 +383,10 @@ public struct WorkoutDesk: Sendable {
         switch tap {
         case .act(let id, let value):
             if let now, id != "rest.less", id != "rest.more" { begin(Self.long.contains(String(id.prefix { $0 != ":" })) ? Self.longRest : Self.rest, now) }
-            return [.ask(.workoutAct(id: id, value: value), from)]
+            return flush() + [.ask(.workoutAct(id: id, value: value), from)]
         case .open(let id, let args):
             if let now { rest(Self.rest, now) }
-            return [.ask(.workoutOpen(id: id, args: args?.object?.compactMapValues(\.string)), from)]
+            return flush() + [.ask(.workoutOpen(id: id, args: args?.object?.compactMapValues(\.string)), from)]
         case .share(let what, let key):
             if let now { rest(Self.rest, now) }
             return [.ask(.workoutShare(what: what.rawValue, key: key), from)]
@@ -381,18 +413,18 @@ public struct WorkoutDesk: Sendable {
         if which == .next { kept.fields.begin(f) } else { fix?.fields.begin(f) }
     }
 
-    public mutating func type(_ text: String, into f: Field, _ which: Which = .next, now: Date) -> [Order] {
-        if which == .fix {
-            fix?.fields.type(text, into: f)
-            return []
-        }
-        let was = kept.fields
-        kept.fields.type(text, into: f)
-        return kept.fields == was ? [] : tell()
+    public mutating func type(_ text: String, into f: Field, _ which: Which = .next) {
+        if which == .next { kept.fields.type(text, into: f) } else { fix?.fields.type(text, into: f) }
     }
 
-    public mutating func leave(_ f: Field, _ which: Which = .next) {
-        if which == .next { kept.fields.leave(f) } else { fix?.fields.leave(f) }
+    /// The field was left: what was typed there is a whole number now.
+    public mutating func leave(_ f: Field, _ which: Which = .next) -> [Order] {
+        let sent = which == .next ? filing : asked != nil
+        guard which == .next else {
+            fix?.fields.leave(f, sent: sent)
+            return []
+        }
+        return kept.fields.leave(f, sent: sent) ? tell() : []
     }
 
     /// The page hears of the numbers once they have stood for a moment: for the watch, the Lock Screen and its draft.
@@ -402,22 +434,29 @@ public struct WorkoutDesk: Sendable {
         return [.later(0.4, .numbers(count))]
     }
 
+    private mutating func tellNow() -> [Order] {
+        telling = nil
+        let load = kept.fields.told(.load), reps = kept.fields.told(.count)
+        guard up, let at = model?.at, load != nil || reps != nil else { return [] }
+        return [.ask(.workoutSet(id: "numbers", lift: at.lift, set: at.set, seen: nil, load: load, count: reps, value: nil, nonce: nil), .numbers)]
+    }
+
+    /// Something is asked that can lead to another set: the numbers of this one go before it, those with the keys still up too.
+    private mutating func flush() -> [Order] {
+        guard !filing else { return [] }   // they go with their set
+        let typed = Field.allCases.filter { kept.fields.leave($0) }
+        return telling == nil && typed.isEmpty ? [] : tellNow()
+    }
+
     // MARK: What comes later
 
     public mutating func due(_ t: Token, now: Date) -> [Order] {
         switch t {
-        case .numbers(let n):
-            guard telling == n else { return [] }
-            telling = nil
-            let load = kept.fields.sent(.load), reps = kept.fields.sent(.count)
-            guard up, let at = model?.at, load != nil || reps != nil else { return [] }
-            return [.ask(.workoutSet(id: "numbers", lift: at.lift, set: at.set, seen: nil, load: load, count: reps, value: nil, nonce: nil), .numbers)]
-        case .late(let id):
-            guard let o = out, o.id == id else { return [] }
+        case .numbers(let n): return telling == n ? tellNow() : []
+        case .late(let n):
+            guard let o = out, o.n == n else { return [] }
             out = nil
-            guard !o.seen else { return [] }
-            buttonUntil = now
-            return [.failed]
+            return o.seen ? [] : [.failed]
         }
     }
 
@@ -425,12 +464,12 @@ public struct WorkoutDesk: Sendable {
         switch s {
         case .quiet, .numbers: return []
         case .other: return a == .failed ? [.failed] : []
-        case .button(let id):
-            if a == .ok, logging?.nonce == id { logging = nil }
-            guard let o = out, o.id == id else { return [] }
+        case .button(let n):
+            if a == .ok, let l = logging, n >= l.since { logging = nil }
+            guard let o = out, o.n == n else { return [] }
             out = nil
             guard a != .ok, !o.seen else { return [] }
-            buttonUntil = now
+            pressRest.end()
             return said(a, .next)
         case .fix:
             guard strays == 0 else {
@@ -439,7 +478,6 @@ public struct WorkoutDesk: Sendable {
             }
             let what = asked
             asked = nil
-            guard fix != nil else { return a == .ok ? [] : [.failed] }
             switch a {
             case .ok:
                 lower(now, what == .remove ? Self.longRest : Self.rest)
@@ -459,9 +497,9 @@ public struct WorkoutDesk: Sendable {
             if which == .fix { fix?.failed = true }
             return [.failed]
         case .invalid(let field, let words):
-            if which == .next { logging = nil }   // nothing went in
             if let f = Field(rawValue: field) { if which == .next { kept.fields.refuse(f, words) } else { fix?.fields.refuse(f, words) } }
-            return [.say(words)]
+            return [.say(words)] + (size == .small ? [.size(.full)] : [])   // the small bar has no place for them
+                + (which == .next ? tell() : [])   // none of the numbers went in
         }
     }
 

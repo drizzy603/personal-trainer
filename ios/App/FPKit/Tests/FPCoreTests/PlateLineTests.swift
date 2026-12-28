@@ -35,12 +35,26 @@ final class PlateLineTests: XCTestCase {
 
     func testTheWords() {
         for (load, words) in [(195.0, "45, 25 and 5 on each side"), (135, "45 on each side"), (225, "45 and 45 on each side"), (50, "2.5 on each side"), (45, "Empty bar"), (40, "Lighter than the empty bar"),
-                              (0, "Lighter than the empty bar"), (47.5, "Closest with plates: 45 lb"), (197.5, "Closest with plates: 195 lb"), (196, "Closest with plates: 195 lb")] {
+                              (0, "Lighter than the empty bar"), (47.5, "Closest with plates: 45 lb"), (197.5, "Closest with plates: 195 lb"), (196, "Closest with plates: 195 lb"), (199, "Closest with plates: 200 lb"), (49, "Closest with plates: 50 lb")] {
             XCTAssertEqual(lb.words(load, unit: "lb"), words, "\(load) lb")
         }
         for (load, words) in [(100.0, "25 and 15 on each side"), (102.5, "25, 15 and 1.25 on each side"), (20, "Empty bar"), (22.5, "1.25 on each side"), (23.75, "Closest with plates: 22.5 kg"),
-                              (61, "Closest with plates: 60 kg"), (11.25, "Lighter than the empty bar")] {
+                              (61, "Closest with plates: 60 kg"), (102, "Closest with plates: 102.5 kg"), (99, "Closest with plates: 100 kg"), (22, "Closest with plates: 22.5 kg"), (11.25, "Lighter than the empty bar")] {
             XCTAssertEqual(kg.words(load, unit: "kg"), words, "\(load) kg")
+        }
+    }
+
+    /// No load that can be made is closer than the one that is named, and of two as close it is the lighter one.
+    func testNoneIsCloser() throws {
+        for (line, unit) in [(lb, "lb"), (kg, "kg")] {
+            let step = 2 * (line.sizes.last ?? 0)
+            for quarter in Int(line.bar * 4)...1600 {
+                let load = Double(quarter) / 4, words = line.words(load, unit: unit)
+                guard words.hasPrefix("Closest") else { XCTAssertEqual((load - line.bar).truncatingRemainder(dividingBy: step), 0, "\(load)"); continue }
+                let named = try XCTUnwrap(Double(words.dropFirst("Closest with plates: ".count).dropLast(3))), under = line.bar + ((load - line.bar) / step).rounded(.down) * step
+                XCTAssertEqual(line.side(named)?.left, 0, "\(named) can be made")
+                XCTAssertEqual(named, load - under <= under + step - load ? under : under + step, "\(load) \(unit)")
+            }
         }
     }
 

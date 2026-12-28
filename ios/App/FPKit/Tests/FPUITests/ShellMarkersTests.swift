@@ -25,6 +25,32 @@ final class ShellMarkersTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    /// What has a mark of its own runs outside the sections that are open, and they go on after it.
+    func testAside() throws {
+        let m = try marker(.tabs)
+        XCTAssertTrue(m.begin(shell: "68", page: "P1"))
+        func byte() -> UInt8? { (try? Data(contentsOf: m.url))?.last }
+        m.enter()
+        m.enter()
+        m.aside {
+            XCTAssertEqual(byte(), SectionMarker.outside)
+            m.aside { XCTAssertEqual(byte(), SectionMarker.outside) }
+            XCTAssertEqual(byte(), SectionMarker.outside)
+            m.leave()
+            m.enter()
+            XCTAssertEqual(byte(), SectionMarker.outside)
+        }
+        XCTAssertEqual(byte(), SectionMarker.inside)
+        m.leave()
+        m.leave()
+        XCTAssertEqual(byte(), SectionMarker.outside)
+        m.aside { m.enter() }
+        XCTAssertEqual(byte(), SectionMarker.inside, "one that began in there is open")
+        m.leave()
+        m.aside {}
+        XCTAssertEqual(byte(), SectionMarker.outside)
+    }
+
     private func marker(_ piece: CrashMarker.Piece) throws -> SectionMarker {
         try XCTUnwrap(SectionMarker(folder: folder, piece: piece))
     }

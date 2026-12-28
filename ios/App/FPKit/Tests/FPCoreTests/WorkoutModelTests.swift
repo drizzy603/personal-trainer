@@ -201,7 +201,7 @@ final class WorkoutModelTests: XCTestCase {
         // a page that says none of it
         XCTAssertEqual(try least().lifts[0].row.sub, "1 set of 45 s")
         XCTAssertNil(try least().lifts[0].row.figure)
-        XCTAssertEqual(try least(["lifts": [["key": "Plank", "name": "Plank", "state": "done", "plan": "p", "did": "2 sets of 45 s"]], "at": nil]).lifts[0].row.sub, "2 sets of 45 s")
+        XCTAssertEqual(try least(["lifts": [["key": "Plank", "name": "Plank", "state": "done", "plan": "p", "did": "2 sets of 45 s"]], "at": nil, "button": ["title": "Finish workout", "tap": ["act": "finish"]]]).lifts[0].row.sub, "2 sets of 45 s")
     }
 
     /// What can be done with an exercise that is only looked at.
@@ -239,7 +239,10 @@ final class WorkoutModelTests: XCTestCase {
                                      ["key": "Plank", "name": "Twice", "state": "todo", "sets": []], ["name": "No key"], ["key": "Row", "state": "todo"]],
                            "menu": [["id": "add", "title": "Add an exercise", "tap": ["open": "add"]], 5]])
         XCTAssertEqual(m.lifts.map(\.key), ["Plank"])
-        XCTAssertEqual(m.lifts[0].sets.map(\.n), [1])
+        // a set is told to the page by its place in the row: one that cannot be read keeps its own
+        XCTAssertEqual(m.lifts[0].sets.map(\.n), [1, 2, 3])
+        XCTAssertEqual(m.lifts[0].sets.map(\.state), [.now, .todo, .todo])
+        XCTAssertEqual(m.lifts[0].sets.map(\.text), ["45 s", "", "x"])
         XCTAssertEqual(m.lifts[0].sets[0].spoken, "45 s", "said as it is written when the page says nothing else")
         XCTAssertEqual(m.lifts[0].sets[0].lines, ["45 s"])
         XCTAssertEqual(m.lifts[0].menu?.map(\.id), ["a"])
@@ -248,8 +251,16 @@ final class WorkoutModelTests: XCTestCase {
                                    "lifts[1]: a lift twice", "lifts[2]: no key", "lifts[3]: no name", "menu[1]: not an object"])
     }
 
+    /// An exercise in a state of a later page's is one to do: without it the set to be done next would hang in the air.
+    func testAStateOfALaterPage() throws {
+        let m = try least(["lifts": [["key": "Plank", "name": "Plank", "state": "paused", "plan": "p", "sets": [["n": 1, "state": "now", "text": "45 s"]]]]])
+        XCTAssertEqual(m.lifts.map(\.state), [.todo])
+        XCTAssertEqual(m.at?.lift, "Plank")
+        XCTAssertEqual(m.skipped, ["lifts[0]: unknown state"])
+    }
+
     /// The set to be done next names an exercise of the list and has both its numbers; else there is none, and what stands
-    /// on it goes too.
+    /// on it goes too. A button that logs it has nothing to log then: such a model is none.
     func testAtAndWhatStandsOnIt() throws {
         let rest: JSONValue = ["ends": 90_000, "total": 90, "head": "Next: Plank, set 1 of 1", "text": "45 s", "less": ["title": "− 15 s", "tap": ["act": "rest.less", "value": "7"]],
                                "more": ["title": "+ 30 s", "tap": ["act": "rest.more", "value": "7"]]]
@@ -260,7 +271,8 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(ok.rest?.mark, "7")
         for (at, why) in [(["lift": "Row", "set": 0, "load": ["text": "0", "unit": "lb"], "count": [:]] as JSONValue, "at: no such lift"), (["lift": "Plank", "set": 0, "load": ["text": "0"]], "at: no unit"), (["lift": "Plank"], "at: no set"),
                           (["lift": "Plank", "set": 0, "load": ["text": "0", "unit": "lb"]], "at: no count"), (7, "at: not an object")] {
-            let m = try least(["at": at, "rest": rest])
+            XCTAssertThrowsError(try least(["at": at, "rest": rest]), why) { XCTAssertEqual($0 as? WorkoutModel.DecodeError, .lacks("at")) }
+            let m = try least(["at": at, "rest": rest, "button": ["title": "Skip rest", "tap": ["act": "rest.skip", "value": "7"]]])
             XCTAssertNil(m.at, why)
             XCTAssertNil(m.rest, "\(why): a rest leads to a set")
             XCTAssertEqual(m.skipped, [why, "rest: no set to lead to"])

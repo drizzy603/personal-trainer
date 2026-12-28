@@ -52,16 +52,21 @@ struct WorkoutRestFace: View {
                     fresh: Date().timeIntervalSince(rest.ends.addingTimeInterval(-rest.total)) < 1.5 ? l.sets.lastIndex { $0.state == .done } : nil) { press(.open(lift: l.key, set: $0)) }
     }
 
+    /// The next set's numbers in the page's words, or in the iPhone's once somebody has changed them.
+    static func numbers(_ rest: WorkoutModel.Rest, _ at: WorkoutModel.At, _ desk: WorkoutDesk) -> String {
+        guard WorkoutDesk.Field.allCases.contains(where: { desk.kept.fields.sent($0)?.isEmpty == false }) else { return rest.text }
+        return WorkoutWords.line(at.numbers, load: desk.text(.load), count: desk.text(.count))
+    }
+
     @ViewBuilder private func next(_ at: WorkoutModel.At, line: Bool) -> some View {
         let load = desk.text(.load), count = desk.text(.count), n = at.numbers, field = WorkoutWords.first(load: load), by = WorkoutFigure.step(field, n)
-        let touched = desk.kept.fields.sent(.load) != nil || desk.kept.fields.sent(.count) != nil
         WorkoutNextLine(text: rest.head, lift: model.lift) { press(.tap($0)) }
         HStack(spacing: t.px(8)) {
             WorkoutRound(up: false, spoken: by + " less") { step(field, -1) }.modifier(WorkoutGone(gone: go))
             Spacer(minLength: 0)
             Button { press(.numbers) } label: {
                 let paper = t.flavor == .paper, size: CGFloat = paper ? room.low ? 32 : 38 : room.low ? 29 : 34
-                Text(verbatim: touched ? WorkoutWords.line(n, load: load, count: count) : rest.text).font(Font(t.figure(size, 800))).tracking(paper ? 0 : t.tracking(em: -0.045, of: size))
+                Text(verbatim: Self.numbers(rest, at, desk)).font(Font(t.figure(size, 800))).tracking(paper ? 0 : t.tracking(em: -0.045, of: size))
                     .foregroundStyle(t.color(.text)).lineLimit(1).minimumScaleFactor(0.5)
                     .padding(.horizontal, t.px(12)).frame(height: t.px(room.low ? 48 : 52)).contentShape(Capsule())
             }
@@ -271,8 +276,11 @@ struct WorkoutOfferLine: View {
 struct WorkoutTide: TimelineSchedule {
     let ends: Date
     let still: Bool
+    /// Hidden behind the small bar it is not drawn anew at all.
+    var seen = true
 
     func entries(from start: Date, mode: Mode) -> WorkoutMoments {
+        guard seen else { return WorkoutMoments(from: start) { _ in nil } }
         let by: TimeInterval = still || mode == .lowFrequency ? 1 : 1.0 / 15
         return WorkoutMoments(from: start) { now in now < ends ? min(ends, now.addingTimeInterval(by)) : nil }
     }
@@ -282,6 +290,7 @@ struct WorkoutTide: TimelineSchedule {
 struct WorkoutWater: View {
     let rest: WorkoutModel.Rest
     let go: Bool
+    var seen = true
     /// How high the strip with the iPhone's own clock is.
     let strip: CGFloat
     /// The water stands over that strip, or no longer.
@@ -290,7 +299,7 @@ struct WorkoutWater: View {
 
     var body: some View {
         GeometryReader { g in
-            TimelineView(WorkoutTide(ends: rest.ends, still: still)) { c in
+            TimelineView(WorkoutTide(ends: rest.ends, still: still, seen: seen)) { c in
                 let edge = go ? 0 : g.size.height * (1 - WorkoutClock.part(ends: rest.ends, total: rest.total, now: c.date))
                 Rectangle().padding(.top, min(g.size.height, edge))
                     .onChange(of: edge < strip / 2, initial: true) { _, on in sunk(on) }

@@ -514,6 +514,7 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(yet(["size": "small"]), "the workout is full")
         XCTAssertEqual(yet(["size": "full"]), "it rests")
         XCTAssertEqual(run("press", ["what": "button"]), "counted false", "it has just come up")
+        XCTAssertEqual(WorkoutProbe.run(s.root, h, "press", ["what": "button"], confirmOpen: false)["what"] as? String, "button", "the tools count one kind of press")
         try await expect("nothing under way") { yet(["size": "full"]) == nil }
         await forget(s)
         // the sheet: only what lies on it, and only once it stands
@@ -727,6 +728,48 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
             XCTAssertEqual(try row()["off"] as? String, "crash")
             try say(s, "reset", ["screen": "workout"])
             XCTAssertEqual(try row()["on"] as? Bool, true)
+        }
+    }
+
+    /// What stands on the small bar draws under the workout's own mark, and outside the tab bar's section: a crash in there
+    /// turns the workout off, and not the bar with every native tab.
+    func test26TheSmallBarDrawsUnderItsOwnMark() async throws {
+        let s = try await log(), h = try host(s)
+        (h.feel, h.say, h.awake) = ({ _ in }, { _ in }, { _ in })
+        func inside(_ section: String) -> Bool { (try? Data(contentsOf: base.appendingPathComponent(section + ".marker")))?.last == SectionMarker.inside }
+        var drawn: [String] = []
+        h.draw = { [unowned self] bar in
+            drawn.append("\(marker() != nil ? "marked" : inside("model.workout") ? "in its model" : "unmarked")\(inside("section.tabs") ? ", in the tab bar's section" : "")\(bar.window == nil ? ", not up" : "")")
+            bar.draw()
+        }
+        func small(_ n: Int) -> [String: Any?] { ["show": ["size": "small", "n": n] as [String: Any]] }
+        try push(s, rev: 2, changing: small(1))
+        try say(s, "present", ["screen": "workout"])
+        XCTAssertEqual(s.root.workout, .small)
+        XCTAssertNotNil(s.root.bottomAccessory)
+        XCTAssertEqual(drawn, ["marked"])
+        XCTAssertNil(marker(), "and it leaves none")
+        XCTAssertFalse(inside("section.tabs"))
+        drawn = []
+        try push(s, "skipped", rev: 3, changing: small(1))
+        XCTAssertEqual(drawn, ["in its model"])
+        // over the bar as it comes back, on the page's wish, on the owner's, and as the owner goes to another tab
+        for (i, way) in ["page", "arrow", "tab"].enumerated() {
+            try await free(s)
+            h.store.larger()
+            XCTAssertEqual(s.root.workout, .full)
+            try await free(s)
+            drawn = []
+            switch way {
+            case "page": try push(s, "watch", rev: 4, changing: small(2))
+            case "arrow": h.store.smaller()
+            default: tap(s, "coach")
+            }
+            XCTAssertEqual(s.root.workout, .small)
+            XCTAssertNotNil(s.root.bottomAccessory)
+            XCTAssertEqual(drawn.first, "marked", "\(i) \(way)")
+            XCTAssertNil(marker())
+            try await expect("the bar's section is over") { !inside("section.tabs") }
         }
     }
 

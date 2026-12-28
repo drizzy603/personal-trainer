@@ -7,9 +7,11 @@ import FPCore
 /// set; right the clock while resting, else the one button by its short name. A press anywhere else opens the workout.
 @MainActor
 final class WorkoutBarView: UIView {
+    private let content: UIView
+
     init(store: WorkoutStore) {
+        content = UIHostingConfiguration { WorkoutBar(store: store) }.margins(.all, 0).makeContentView()
         super.init(frame: CGRect(x: 0, y: 0, width: 360, height: 48))
-        let content = UIHostingConfiguration { WorkoutBar(store: store) }.margins(.all, 0).makeContentView()
         content.frame = bounds
         content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         content.backgroundColor = .clear
@@ -18,6 +20,12 @@ final class WorkoutBarView: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// What the store has now, drawn before this returns; in no window nothing is.
+    func draw() {
+        content.setNeedsLayout()
+        layoutIfNeeded()
+    }
 }
 
 struct WorkoutBar: View {
@@ -56,8 +64,8 @@ struct WorkoutBarContent: View {
     /// button's.
     enum Right: Equatable { case clock, go, button }
 
-    static func right(_ rest: WorkoutModel.Rest?, over: Bool, now: Date) -> Right {
-        if let rest, WorkoutClock(ends: rest.ends, now: now).seconds > 0 { return .clock }
+    static func right(_ rest: WorkoutModel.Rest?, over: Bool, clock: WorkoutClock) -> Right {
+        if rest != nil, clock.seconds > 0 { return .clock }
         return rest != nil || over ? .go : .button
     }
 
@@ -75,37 +83,38 @@ struct WorkoutBarContent: View {
     }
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: name).settingsText(15, line: 19, weight: 640, em: -0.012, t).foregroundStyle(t.color(.text))
-                    Text(verbatim: line).settingsText(13, line: 16, weight: 400, em: -0.006, t).foregroundStyle(t.color(.muted))
+        // all of it goes by the clock: what VoiceOver reads there is the time that is left now
+        WorkoutTime(ends: model.rest?.ends ?? .distantPast) { c in
+            ZStack(alignment: .trailing) {
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: name).settingsText(15, line: 19, weight: 640, em: -0.012, t).foregroundStyle(t.color(.text))
+                        Text(verbatim: line).settingsText(13, line: 16, weight: 400, em: -0.006, t).foregroundStyle(t.color(.muted))
+                    }
+                    .lineLimit(1)
+                    .padding(.leading, Self.edge).padding(.trailing, taken)
+                    .padding(.bottom, model.rest == nil ? 0 : 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .lineLimit(1)
-                .padding(.leading, Self.edge).padding(.trailing, taken)
-                .padding(.bottom, model.rest == nil ? 0 : 4)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressDim(opacity: 0.6))
-            if let r = model.rest {
-                WorkoutTime(ends: r.ends) { c in
-                    if c.seconds > 0 { clock(c.text).padding(.trailing, Self.edge).allowsHitTesting(false) } else { go }
+                .buttonStyle(PressDim(opacity: 0.6))
+                switch Self.right(model.rest, over: over, clock: c) {
+                case .clock: clock(c.text).padding(.trailing, Self.edge).allowsHitTesting(false)
+                case .go: go
+                case .button: button
                 }
-                VStack { Spacer(); WorkoutRestLine(rest: r) }.padding(.horizontal, Self.edge).padding(.bottom, 3).allowsHitTesting(false)
-            } else if over {
-                go
-            } else {
-                button
+                if let r = model.rest {
+                    VStack { Spacer(); WorkoutRestLine(rest: r) }.padding(.horizontal, Self.edge).padding(.bottom, 3).allowsHitTesting(false)
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: name + ", " + line))
+            .accessibilityValue(Text(verbatim: model.rest == nil ? "" : c.spoken))
+            .accessibilityHint(Text(verbatim: model.word("open", "Opens the workout")))
+            .accessibilityAddTraits(model.rest == nil ? .isButton : [.isButton, .updatesFrequently])
+            .accessibilityAction { open() }
+            .accessibilityAction(named: Text(verbatim: model.button.title)) { press() }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: name + ", " + line))
-        .accessibilityValue(Text(verbatim: model.rest.map { WorkoutClock(ends: $0.ends, now: Date()).spoken } ?? ""))
-        .accessibilityHint(Text(verbatim: model.word("open", "Opens the workout")))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { open() }
-        .accessibilityAction(named: Text(verbatim: model.button.title)) { press() }
     }
 
     private func clock(_ text: String) -> some View {

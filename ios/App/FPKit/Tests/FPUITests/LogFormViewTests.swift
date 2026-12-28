@@ -415,6 +415,23 @@ final class LogFormViewTests: XCTestCase {
         XCTAssertNotNil(r.element("Add a movement"))
     }
 
+    /// A wish for the keys is met once: the rows that went with their kind of activity and come back with it are new ones, and
+    /// nobody has touched them.
+    func testTheKeysComeOnce() throws {
+        let r = try rig("typed/form-crossfit"), crossfit = r.stage.form, other = try Self.form("typed/form-activity")
+        r.press("Add another")
+        XCTAssertEqual(r.editing, "Movement 3")
+        r.leave()
+        r.stage.kept.open(other)
+        r.stage.form = other
+        r.settle()
+        XCTAssertFalse(r.fields.contains("Movement 3"))
+        r.stage.form = crossfit
+        r.settle(8)
+        XCTAssertTrue(r.fields.contains("Movement 3"), "\(r.fields)")
+        XCTAssertNil(r.editing)
+    }
+
     func testDescribeIt() throws {
         let r = try rig("typed/form-crossfit")
         r.press("Fill it in")

@@ -86,6 +86,7 @@ struct WorkoutRoom: Equatable {
 private struct WorkoutPaintKey: EnvironmentKey { static let defaultValue: WorkoutPaint? = nil }
 private struct WorkoutRoomKey: EnvironmentKey { static let defaultValue = WorkoutRoom() }
 private struct WorkoutPressedKey: EnvironmentKey { static let defaultValue: Binding<String?> = .constant(nil) }
+private struct WorkoutSlidKey: EnvironmentKey { static let defaultValue: Binding<CGFloat> = .constant(0) }
 
 extension EnvironmentValues {
     /// Set on the full workout; nil elsewhere (the sheets take the room's own quiet button).
@@ -101,6 +102,11 @@ extension EnvironmentValues {
     var workoutPressed: Binding<String?> {
         get { self[WorkoutPressedKey.self] }
         set { self[WorkoutPressedKey.self] = newValue }
+    }
+    /// How far the row of sets stands to the side, where they are more than fit.
+    var workoutSlid: Binding<CGFloat> {
+        get { self[WorkoutSlidKey.self] }
+        set { self[WorkoutSlidKey.self] = newValue }
     }
 }
 
@@ -449,6 +455,7 @@ struct WorkoutSets: View {
     @Environment(\.roomTheme) private var t
     @Environment(\.workoutPaint) private var paint
     @Environment(\.workoutRoom) private var room
+    @Environment(\.workoutSlid) private var slid
 
     private var gap: CGFloat { room.narrow ? 5 : 7 }
     private var side: CGFloat { t.px(room.narrow ? 12 : 16) }
@@ -479,10 +486,17 @@ struct WorkoutSets: View {
         }
         .padding(.horizontal, side)
         Group {
-            if f.over {
+            if f.over, paint?.wet == true {
+                // the finger moves the dry one under it: this one goes along
+                row.offset(x: -slid.wrappedValue).frame(width: room.width, height: high, alignment: .leading).clipped()
+            } else if f.over {
                 ScrollViewReader { r in
                     ScrollView(.horizontal, showsIndicators: false) { row }
-                        .onAppear { if let next { r.scrollTo(next.set, anchor: .center) } }
+                        .modifier(WorkoutSlider(to: slid))
+                        .onAppear {
+                            slid.wrappedValue = 0
+                            if let next { r.scrollTo(next.set, anchor: .center) }
+                        }
                 }
                 .frame(height: high)
             } else {
@@ -525,6 +539,19 @@ struct WorkoutSets: View {
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .padding(.horizontal, 3)
+    }
+}
+
+/// Says how far a finger, or `scrollTo`, has moved it.
+private struct WorkoutSlider: ViewModifier {
+    let to: Binding<CGFloat>
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in to.wrappedValue = x }
+        } else {
+            content
+        }
     }
 }
 

@@ -1174,14 +1174,15 @@ final class ShellProbe {
     private var watch: Watch?
     private var seen: [String: Any] = [:]
 
-    /// What is in front, in five words: the selected tab, `native` when it is the iPhone's own, `page` when the web view
-    /// shows, `ground` when it does on its plain ground (else see-through), `bar` when the bar is up.
+    /// What is in front, in six words: the selected tab, `native` when it is the iPhone's own, `page` when the web view
+    /// shows, `ground` when it does on its plain ground (else see-through), `bar` when the bar is up, `workout` the size the
+    /// native one has (`web`: none).
     @available(iOS 26.0, *)
     static func tabsSeen(_ root: RootTabController) -> [String: Any] {
         let o = root.describe(), web = o["web"] as? [String: Any] ?? [:], bar = o["bar"] as? [String: Any] ?? [:]
         let page = web["hidden"] as? Bool == false
         return ["tab": root.selected, "native": root.mode(of: root.selected) == .native && root.fellBack == nil, "page": page,
-                "ground": page && web["clear"] as? Bool == false, "bar": bar["hidden"] as? Bool == false]
+                "ground": page && web["clear"] as? Bool == false, "bar": bar["hidden"] as? Bool == false, "workout": root.workout.rawValue]
     }
 
     // MARK: The native tabs (Settings, build 65; Progress, build 66)

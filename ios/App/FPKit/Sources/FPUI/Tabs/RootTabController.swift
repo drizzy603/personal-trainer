@@ -175,6 +175,9 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         /// straight to the other, all of the one that leaves comes first.
         /// The full workout is one of these too, by its own name, and what it lies over has then left the screen.
         public var nativeShown: (String, Bool) -> Void = { _, _ in }
+        /// The workout's small bar comes up in the closure it is given. That one is the workout's alone: whatever part of the
+        /// `tabs` section is open stands aside for it.
+        public var smallComes: (() -> Void) -> Void = { $0() }
         /// The workout went to this size (never `web`): last in the turn, after `selected` and `barChanged`.
         public var workoutPlaced: (WorkoutPlace) -> Void = { _ in }
         public init() {}
@@ -1086,7 +1089,11 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
     private func applySmall() {
         let want = rules.smallUp ? smallBar : nil
         guard bottomAccessory !== want else { return }
-        setBottomAccessory(want, animated: false)
+        guard want != nil else { return setBottomAccessory(nil, animated: false) }
+        hooks.smallComes {
+            self.setBottomAccessory(want, animated: false)
+            self.view.layoutIfNeeded()
+        }
     }
 
     /// The layout after a change of the bar, and then the room for it of the native tab on screen, no sooner.

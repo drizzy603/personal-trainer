@@ -33,10 +33,14 @@ public struct PlateLine: Equatable, Sendable {
         return (plates, Double(left) / 1000)
     }
 
-    /// The line under the weight. "Closest with plates: 197.5 lb" when it cannot be made.
+    /// The line under the weight. One that cannot be made: "Closest with plates: 200 lb", the nearest that can, and of two
+    /// as near the lighter one.
     public func words(_ load: Double, unit: String) -> String {
         guard let side = side(load) else { return "Lighter than the empty bar" }
-        if side.left > 0 { return "Closest with plates: \(WorkoutNumber.text(load - side.left * 2)) \(unit)" }
+        if side.left > 0 {
+            let more = (sizes.last ?? 0) - side.left   // to the load with one more of the smallest plates on each side
+            return "Closest with plates: \(WorkoutNumber.text(load + 2 * (more < side.left ? more : -side.left))) \(unit)"
+        }
         guard let last = side.plates.last else { return "Empty bar" }
         let first = side.plates.dropLast().map(WorkoutNumber.text)
         return (first.isEmpty ? "" : first.joined(separator: ", ") + " and ") + WorkoutNumber.text(last) + " on each side"

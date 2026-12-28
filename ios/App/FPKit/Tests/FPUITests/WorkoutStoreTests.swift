@@ -470,6 +470,21 @@ final class WorkoutStoreTests: XCTestCase {
         XCTAssertFalse(ear.delaysTouchesEnded)
     }
 
+    /// So is whatever counts without one: VoiceOver's press passes the full view by, and so does a finger on one of its sheets.
+    func testWhatCountsIsATouchToo() throws {
+        let acts: [(String, (WorkoutStore) -> Void)] = [("a press", { $0.press(.list) }), ("a step", { $0.step(.load, 1) }), ("a key", { $0.type("200", into: .load) })]
+        for (what, act) in acts {
+            let r = Rig()
+            r.up(try Self.model())
+            r.pass(14 * 60)
+            act(r.store)
+            r.pass(2 * 60)
+            XCTAssertEqual(r.awake, [true], what)
+            r.pass(14 * 60)
+            XCTAssertEqual(r.awake, [true, false], what)
+        }
+    }
+
     func testTheScreenIsLetGoWithTheScene() throws {
         let r = Rig()
         r.up(try Self.model())

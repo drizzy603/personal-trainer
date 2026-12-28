@@ -64,7 +64,7 @@ enum WorkoutProbe {
         func pressed(_ act: () -> Void) -> [String: Any] {
             let n = store.presses
             act()
-            return ["ok": true, "counted": store.presses != n]
+            return ["ok": true, "what": what, "counted": store.presses != n]
         }
         let fix = step["fix"] as? Bool == true
         switch verb {

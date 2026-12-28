@@ -58,7 +58,7 @@ struct WorkoutNumbersView: View {
     @Environment(\.dynamicTypeSize) private var system
     /// The field with the keys, and the one that is to take them.
     @State private var editing: String?
-    @State private var asked: (field: String, n: Int) = ("", 0)
+    @State private var asked = LogFormWish()
     @State private var high = High()
 
     private struct High: Equatable { var head: CGFloat = 0, body: CGFloat = 0, foot: CGFloat = 0 }
@@ -137,6 +137,7 @@ struct WorkoutNumbersView: View {
     private var keys: LogFormKeys {
         LogFormKeys(editing: editing, asked: asked, ask: ask, began: { id in
             editing = id
+            asked.met()
             WorkoutDesk.Field(rawValue: id).map(actions.begin)
         }, ended: { id in
             WorkoutDesk.Field(rawValue: id).map(actions.leave)
@@ -145,7 +146,7 @@ struct WorkoutNumbersView: View {
         }, type: { text, id in WorkoutDesk.Field(rawValue: id).map { actions.type(text, $0) } })
     }
 
-    private func ask(_ id: String) { asked = (id, asked.n + 1) }
+    private func ask(_ id: String) { if id != editing { asked.ask(id) } }
 
     private func show(_ id: String?, _ scroller: ScrollViewProxy) {
         guard let id else { return }

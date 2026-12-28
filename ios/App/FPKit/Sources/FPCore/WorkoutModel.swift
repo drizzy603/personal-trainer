@@ -455,6 +455,7 @@ public struct WorkoutModel: Equatable, Sendable {
             guard !lifts.isEmpty else { throw DecodeError.lacks("lifts") }
             guard let b = json["button"], let title = progressText(b["title"]), let tap = ProgressTap(json: b["tap"]) else { throw DecodeError.lacks("button") }
             button = Button(title: title, short: progressText(b["short"]) ?? title, tap: tap)
+            guard at != nil || !logs else { throw DecodeError.lacks("at") }   // nothing for the button to log
         }
     }
 
@@ -490,8 +491,9 @@ extension WorkoutModel.Lift {
     init(json: JSONValue, above: String?, out: inout Skips) throws {
         key = try need(try object(json), "key")
         name = try need(json, "name")
-        guard let state = json["state"]?.string.flatMap(State.init(rawValue:)) else { throw Missing("unknown state") }
-        self.state = state
+        let known = json["state"]?.string.flatMap(State.init(rawValue:))
+        if known == nil { out.add("unknown state") }
+        state = known ?? .todo
         tag = progressText(json["tag"])
         last = progressText(json["last"])
         plan = json["plan"]?.string ?? ""
@@ -500,12 +502,12 @@ extension WorkoutModel.Lift {
             guard let with = progressText(p["with"]), let text = progressText(p["text"]) else { return nil }
             return WorkoutModel.Pair(with: with, text: text, first: p["half"]?.string != "b")
         }
-        sets = out.list(json["sets"], "sets") { s, _ in
-            guard let state = try object(s)["state"]?.string.flatMap(WorkoutModel.Set.State.init(rawValue:)) else { throw Missing("unknown state") }
-            guard let n = s["n"]?.int else { throw Missing("no n") }
-            let text = s["text"]?.string ?? ""
+        // the page is told of a set by its place in the row: one that cannot be read keeps its own, as one to do
+        sets = (json["sets"]?.array ?? []).enumerated().map { i, s in
+            let state = s["state"]?.string.flatMap(WorkoutModel.Set.State.init(rawValue:)), text = s["text"]?.string ?? ""
+            if state == nil { out.add("sets[\(i)] \(s.object == nil ? "not an object" : "unknown state")") }
             let lines = (s["lines"]?.array ?? []).compactMap(progressText)
-            return WorkoutModel.Set(n: n, state: state, text: text, lines: lines.isEmpty ? [text] : lines, load: progressText(s["load"]), count: progressText(s["count"]), effort: progressText(s["effort"]), mark: progressText(s["mark"]),
+            return WorkoutModel.Set(n: s["n"]?.int ?? i + 1, state: state ?? .todo, text: text, lines: lines.isEmpty ? [text] : lines, load: progressText(s["load"]), count: progressText(s["count"]), effort: progressText(s["effort"]), mark: progressText(s["mark"]),
                                     wrist: progressText(s["wrist"]), extra: s["extra"]?.bool ?? false, spoken: progressText(s["spoken"]) ?? text)
         }
         var by: WorkoutModel.Numbers?

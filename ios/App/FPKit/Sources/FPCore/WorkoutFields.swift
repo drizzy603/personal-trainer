@@ -7,7 +7,9 @@ public struct WorkoutFields: Equatable, Sendable {
 
     private struct Entry: Equatable, Sendable {
         var text: String
-        /// Typed for numbers that are not the page's any more, in a field that still has the keys.
+        /// Typed, and the field not left yet: it may be half a number.
+        var open = false
+        /// Typed for the set before this one, in a field that still has the keys.
         var late = false
     }
 
@@ -21,11 +23,15 @@ public struct WorkoutFields: Equatable, Sendable {
     /// What stands in a field: what somebody put there, else the page's number.
     public func text(_ f: Field, _ page: WorkoutModel.Numbers?) -> String { entries[f]?.text ?? Self.own(f, page) }
 
-    /// What goes with the set: only what was touched. An untouched number is filed as it is stored, not as it is shown.
+    /// What goes with the set: only what was touched. An untouched number is filed as it is stored, not as it is shown. An
+    /// emptied field goes empty: what the button files is what stands there, and the page says what is missing.
     public func sent(_ f: Field) -> String? {
-        guard let e = entries[f], !e.late, !Self.blank(e.text) else { return nil }
-        return e.text
+        guard let e = entries[f], !e.late else { return nil }
+        return Self.blank(e.text) ? "" : e.text
     }
+
+    /// What the page may hear of before the set is done: nothing that is still being typed.
+    public func told(_ f: Field) -> String? { entries[f]?.open == false ? sent(f).flatMap { $0.isEmpty ? nil : $0 } : nil }
 
     /// − or +. false: it is at its end, and nothing was said.
     @discardableResult
@@ -52,22 +58,44 @@ public struct WorkoutFields: Equatable, Sendable {
     public mutating func begin(_ f: Field) { typing = f }
 
     public mutating func type(_ text: String, into f: Field) {
-        guard entries[f]?.text != text || entries[f]?.late == true else { return }
-        entries[f] = Entry(text: text)
+        typing = f
+        entries[f] = Entry(text: text, open: true)
         refused[f] = nil
     }
 
     /// The field was left. Emptied, the page's number stands there again; what is no number stays, and the page says what
-    /// is wrong with it.
-    public mutating func leave(_ f: Field) {
+    /// is wrong with it. sent: what stands there is on its way to the page, and stays until that has judged it. true:
+    /// something was typed there.
+    @discardableResult
+    public mutating func leave(_ f: Field, sent: Bool = false) -> Bool {
         if typing == f { typing = nil }
-        guard let e = entries[f] else { return }
-        if e.late || Self.blank(e.text) { entries[f] = nil } else if let v = Self.number(e.text) { entries[f]?.text = WorkoutNumber.text(v) }
+        guard !sent, let e = entries[f] else { return false }
+        guard !e.late, !Self.blank(e.text) else {
+            entries[f] = nil
+            refused[f] = nil
+            return false
+        }
+        entries[f] = Self.shut(e)
+        return e.open
     }
 
-    /// The page has put other numbers there: nothing stands over them but what is being typed, until its field is left.
-    mutating func renew() {
-        entries = entries.filter { $0.key == typing }.mapValues { Entry(text: $0.text, late: true) }
+    /// The set is on its way with what stands in its fields, an emptied one too.
+    mutating func hold() {
+        typing = nil
+        entries = entries.filter { !$0.value.late }.mapValues(Self.shut)
+    }
+
+    /// Typed to its end: a number as it is written.
+    private static func shut(_ e: Entry) -> Entry { Entry(text: number(e.text).map(WorkoutNumber.text) ?? e.text) }
+
+    /// The page has put other numbers there: nothing stands over them but what is being typed. That goes with its set, and is
+    /// of no use for another one's.
+    mutating func renew(same: Bool) {
+        entries = entries.filter { $0.key == typing }.mapValues { e in
+            var e = e
+            e.late = e.late || !same
+            return e
+        }
         refused = [:]
     }
 
@@ -78,7 +106,7 @@ public struct WorkoutFields: Equatable, Sendable {
     public func refusal(_ f: Field) -> String? { refused[f] }
 
     private static func own(_ f: Field, _ page: WorkoutModel.Numbers?) -> String { (f == .load ? page?.load.text : page?.count.text) ?? "" }
-    private static func blank(_ t: String) -> Bool { t.allSatisfy(\.isWhitespace) }
+    static func blank(_ t: String) -> Bool { t.allSatisfy(\.isWhitespace) }
 
     /// A number as it is typed: at most two decimals behind a point or a comma.
     static func number(_ text: String) -> Double? {

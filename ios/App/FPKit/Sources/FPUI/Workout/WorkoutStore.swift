@@ -129,7 +129,7 @@ final class WorkoutStore: ObservableObject {
         size = s
         note("size \(s?.rawValue ?? "none")")
         if s != .full { sheetGone() }
-        if s == nil { wanted = nil } else { desk.moved(now: clock()) }
+        if let s { desk.moved(to: s, now: clock()) } else { wanted = nil }
         arm()
         if s == .full { touched() } else { stayAwake() }
     }
@@ -158,6 +158,7 @@ final class WorkoutStore: ObservableObject {
         let was = desk
         let orders = desk.press(p, now: clock(), nonce: nonce()), counted = !orders.isEmpty || desk.kept != was.kept || desk.fix != was.fix || desk.sheet != was.sheet
         if counted { presses += 1 }
+        touched()
         note("press \(Self.word(p))\(counted ? "" : ": nothing")")
         run(orders)
     }
@@ -165,6 +166,7 @@ final class WorkoutStore: ObservableObject {
     /// One of − and +. They count as fast as they come.
     func step(_ f: WorkoutDesk.Field, _ way: Int, _ which: WorkoutDesk.Which = .next) {
         guard size != nil else { return }
+        touched()
         run(desk.step(f, way, which, now: clock()))
     }
 
@@ -172,10 +174,12 @@ final class WorkoutStore: ObservableObject {
 
     func type(_ text: String, into f: WorkoutDesk.Field, _ which: WorkoutDesk.Which = .next) {
         guard size != nil else { return }
-        run(desk.type(text, into: f, which, now: clock()))
+        touched()
+        desk.type(text, into: f, which)
     }
 
-    func leave(_ f: WorkoutDesk.Field, _ which: WorkoutDesk.Which = .next) { desk.leave(f, which) }
+    /// What was typed there is told to the page now that the field is left.
+    func leave(_ f: WorkoutDesk.Field, _ which: WorkoutDesk.Which = .next) { run(desk.leave(f, which)) }
 
     /// The arrow: small. A summary has no small size, and its arrow is Done.
     func smaller() {
@@ -232,7 +236,7 @@ final class WorkoutStore: ObservableObject {
     static let awakeSeconds: TimeInterval = 15 * 60
     private var touchedAt = Date.distantPast, keptAwake = false, checks = false
 
-    /// A finger on the workout, wherever it came down.
+    /// A finger on the workout, wherever it came down, and whatever is pressed without one.
     func touched() {
         touchedAt = clock()
         stayAwake()

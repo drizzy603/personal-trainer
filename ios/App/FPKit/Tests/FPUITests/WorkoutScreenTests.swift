@@ -314,6 +314,17 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertEqual([(nil, 1), (1, nil), (nil, nil)].map { WorkoutLive.side(of: $0.0, after: $0.1) }, [0, 0, 0], "out of a rest it is just there")
     }
 
+    /// A row with more sets than fit goes to the side itself: a finger on it is not on its way to the next exercise.
+    func testTheRowOfSetsKeepsItsFinger() {
+        let swipe: any UIGestureRecognizerDelegate = ProgressMonthSwipe(), mine = UIPanGestureRecognizer(), list = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 50))
+        func waits(_ other: UIGestureRecognizer) -> Bool { swipe.gestureRecognizer?(mine, shouldRequireFailureOf: other) ?? false }
+        list.contentSize = CGSize(width: 420, height: 50)
+        XCTAssertTrue(waits(list.panGestureRecognizer))
+        list.contentSize = CGSize(width: 300, height: 900)
+        XCTAssertFalse(waits(list.panGestureRecognizer), "one that goes up and down")
+        XCTAssertFalse(waits(UITapGestureRecognizer()))
+    }
+
     // MARK: Typing
 
     private static let around = ["Push day, 0 of 16 sets. Next: Overhead Press. All exercises", "Warm up first: 45 lb times 10, 80 lb times 5, 115 lb times 3, 155 lb times 1", "Set 2, 195 lb, 4 reps"]
@@ -367,6 +378,74 @@ final class WorkoutScreenTests: XCTestCase {
         g.empty("Reps")
         g.type("8", into: "Reps")
         XCTAssertNil(g.element("Reps go from 1 to 100."))
+    }
+
+    private static func no(_ g: Glass) throws {
+        g.page.answer(.answered(.refused("invalid")), try IntentReply(json: JSONText.parse(#"{"ok":false,"error":"invalid","field":"count","text":"Reps go from 1 to 100."}"#)))
+        g.settle(8)
+    }
+
+    /// A wish for the keys is met once: the fields that stand there after another exercise or a rest are new ones, and nobody
+    /// has touched them.
+    func testTheKeysComeOnce() throws {
+        for typed in [false, true] {
+            let g = try rig()
+            if typed { g.type("0", into: "Reps") }   // the field has them already when it is refused
+            g.tap("Log set 1")
+            try Self.no(g)
+            XCTAssertEqual(g.editing, "Reps")
+            g.leave()
+            XCTAssertNil(g.editing)
+            g.page.pass(1)
+            g.store.press(.look("Overhead Press"))
+            g.settle(8)
+            XCTAssertFalse(g.fields.contains("Reps"))
+            g.page.pass(1)
+            g.store.press(.button)
+            g.settle(8)
+            XCTAssertTrue(g.fields.contains("Reps"))
+            XCTAssertNil(g.editing, "another exercise was looked at; typed \(typed)")
+            XCTAssertTrue(g.store.apply(try Self.model("answered", rev: 2)))
+            g.settle(8)
+            XCTAssertFalse(g.fields.contains("Reps"))
+            XCTAssertTrue(g.store.apply(try Self.model("watch", rev: 3)))
+            g.settle(8)
+            XCTAssertTrue(g.fields.contains("Reps"))
+            XCTAssertNil(g.editing, "a rest was between; typed \(typed)")
+        }
+    }
+
+    /// While it is small the full workout lies hidden behind the Log, and nothing of it takes the keys.
+    func testNoKeysWhereNobodySeesIt() throws {
+        let g = try rig()
+        g.store.placed(.small)
+        g.store.hooks.size = { _, _ in }   // as long as it cannot be full
+        g.page.pass(1)
+        g.store.press(.button)
+        try Self.no(g)
+        XCTAssertNil(g.editing)
+        // on its way to the full size they come as ever
+        let h = try rig()
+        h.store.placed(.small)
+        h.page.pass(1)
+        h.store.press(.button)
+        try Self.no(h)
+        XCTAssertEqual(h.store.size, .full)
+        XCTAssertEqual(h.editing, "Reps")
+    }
+
+    /// What stands beside − and + while a rest runs: the page's words, until a number was put in the place of one.
+    func testTheNumbersInARest() throws {
+        let r = WorkoutStoreTests.Rig(), m = try Self.model("answered")
+        r.up(m)
+        func says() throws -> String { WorkoutRestFace.numbers(try XCTUnwrap(m.rest), try XCTUnwrap(m.at), r.store.desk) }
+        XCTAssertEqual(try says(), "195 lb × 4")
+        r.store.begin(.load)
+        r.store.type("", into: .load)
+        XCTAssertEqual(try says(), "195 lb × 4", "emptied, and nothing typed yet")
+        r.store.type("180", into: .load)
+        r.store.leave(.load)
+        XCTAssertEqual(try says(), "180 lb × 4")
     }
 
     // MARK: What only an eye sees
@@ -518,6 +597,58 @@ final class WorkoutScreenTests: XCTestCase {
         let there = apart(0, 0)
         XCTAssertGreaterThan(dry.1.count { $0 }, 20_000, "there is ink")
         for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { XCTAssertGreaterThan(apart(dx, dy), there + 1000, "\(dx) \(dy) \(there)") }
+    }
+
+    /// More sets than fit side by side: a finger moves the row, and both drawings of it go along.
+    func testBothDrawingsOfARowThatMoves() throws {
+        var lifts = try XCTUnwrap(WorkoutFixtures.object("answered")["lifts"] as? [[String: Any]])
+        lifts[0]["sets"] = (1...8).map { n in
+            ["n": n, "state": n < 3 ? "done" : n == 3 ? "now" : "todo", "text": "\(100 + 15 * n) lb × \(n)", "lines": ["\(100 + 15 * n) lb", "\(n) reps"], "spoken": "Set \(n)"] as [String: Any]
+        }
+        func ink(_ total: Double, _ ground: [Int], at x: CGFloat) throws -> [Bool] {
+            var rest = try XCTUnwrap(WorkoutFixtures.object("answered")["rest"] as? [String: Any])
+            (rest["total"], rest["ends"]) = (total, (Date().timeIntervalSince1970 + 12.9) * 1000)
+            let g = try rig("answered", changing: ["rest": rest, "lifts": lifts])
+            let row = try XCTUnwrap(g.views(UIScrollView.self).first { $0.contentSize.width > $0.bounds.width + 1 })
+            row.setContentOffset(CGPoint(x: x, y: 0), animated: false)
+            g.settle()
+            let place = row.convert(row.bounds, to: nil), p = Pixels(shot: g.shot())
+            var out: [Bool] = []
+            for y in stride(from: place.minY, to: place.maxY, by: 0.5) {
+                for dx in stride(from: 0, to: 400, by: 0.5) as StrideTo<CGFloat> { out.append(zip(p.at(dx, y), ground).reduce(0) { $0 + abs($1.0 - $1.1) } > 260) }
+            }
+            return out
+        }
+        let dry = try ink(599, Self.paper, at: 110), wet = try ink(12.9, Self.blue, at: 110), other = try ink(599, Self.paper, at: 30)
+        func apart(_ a: [Bool], _ b: [Bool]) -> Int { zip(a, b).count { $0 != $1 } }
+        XCTAssertGreaterThan(dry.count { $0 }, 1000, "there is ink")
+        XCTAssertGreaterThan(apart(dry, other), 1000)
+        XCTAssertLessThan(apart(dry, wet), apart(dry, other) / 3)
+    }
+
+    /// Behind the small bar nobody sees the water fall, and it is not drawn anew 15 times a second.
+    func testTheWaterStandsStillWhereNobodySeesIt() throws {
+        func places(_ l: CALayer) -> [CGRect] { [l.frame] + (l.mask.map(places) ?? []) + (l.sublayers ?? []).flatMap(places) }
+        let g = try rig("answered", left: 60.4)
+        /// How often something moves in half a second in which no second ends.
+        func moves() -> Int {
+            var was = places(g.host.view.layer), n = 0
+            let end = Date().addingTimeInterval(0.5)
+            while Date() < end {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                let now = places(g.host.view.layer)
+                if now != was { n += 1 }
+                was = now
+            }
+            return n
+        }
+        XCTAssertGreaterThan(moves(), 3)
+        g.store.placed(.small)
+        g.settle(4)
+        XCTAssertLessThan(moves(), 2, "at most the digits")
+        g.store.placed(.full)
+        g.settle(4)
+        XCTAssertGreaterThan(moves(), 3)
     }
 
     /// The iPhone's own clock is told when it stands on water: at the beginning of a rest, not on what is left of one, not

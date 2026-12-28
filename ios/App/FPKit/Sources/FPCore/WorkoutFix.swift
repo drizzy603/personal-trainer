@@ -34,9 +34,10 @@ public struct WorkoutFix: Equatable, Sendable {
     mutating func step(_ f: WorkoutFields.Field, _ way: Int) { fields.step(f, way, numbers) }
     mutating func choose(_ value: String) { if was.effort != nil { chosen = value } }
 
-    /// A model came. false: the set does not read as it did, and the sheet goes. Sets that were done after it are no matter.
+    /// A model came. false: the set does not read as it did, or one was taken out, this one maybe, though the answer never
+    /// came: another may stand in its place, and the sheet goes. Sets that were done after it are no matter.
     mutating func settle(_ m: WorkoutModel) -> Bool {
-        guard let l = m.lifts.first(where: { $0.key == lift }), let n = l.numbers(of: set), l.sets[set].load == was.load, l.sets[set].count == was.count else { return false }
+        guard let l = m.lifts.first(where: { $0.key == lift }), l.done >= seen, let n = l.numbers(of: set), l.sets[set].load == was.load, l.sets[set].count == was.count else { return false }
         numbers = n
         seen = l.done
         return true

@@ -626,6 +626,10 @@ public final class ShellBridge: NSObject {
             b?.tabs[tab]?.visit(on)
             b?.screens.barMoved()   // the bar goes for the page's sheet, and is back after it
         }
+        h.smallComes = { [weak self, weak b] comes in
+            guard let self, let own = b?.workout else { return comes() }
+            self.aside("tabs") { own.smallComes(comes) }
+        }
         h.workoutPlaced = { [weak self, weak b] place in
             guard let self, let b else { return }
             b.workout?.placed()
@@ -1961,6 +1965,12 @@ public final class ShellBridge: NSObject {
             return
         }
         mark(piece, page: binding.flatMap { $0.link.pageBuild ?? $0.pageBuild }, entering: entering)
+    }
+
+    /// Runs `body`, which has a mark of its own, outside whatever sections of `kind` are open.
+    private func aside(_ kind: String, _ body: () -> Void) {
+        guard let open = Self.sectionPiece(kind).flatMap(SectionMarker.fileName).flatMap({ sections[$0] }) else { return body() }
+        open.aside(body)
     }
 
     /// A short section's kind by its name: `tabs` (contract 10.2) and build 63's `stream` (DESIGN D8: the stream

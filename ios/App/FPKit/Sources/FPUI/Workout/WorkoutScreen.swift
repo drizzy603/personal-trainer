@@ -44,9 +44,11 @@ struct WorkoutLive: View {
 
     /// The field with the keys, and the one that is to take them.
     @State private var editing: String?
-    @State private var asked: (field: String, n: Int) = ("", 0)
+    @State private var asked = LogFormWish()
     /// What is under the finger: both drawings of it show that.
     @State private var pressed: String?
+    /// How far a row with more sets than fit has been moved to the side: both drawings of it show that.
+    @State private var slid: CGFloat = 0
     /// The big button has just become another one.
     @State private var dim = false
     /// The place of the exercise that was on the glass last.
@@ -93,12 +95,12 @@ struct WorkoutLive: View {
                         .padding(.top, strip.top).padding(.bottom, strip.bottom)
                         .background(t.water.color(.bg))
                         .environment(\.workoutPaint, WorkoutPaint(t, wet: true)).environment(\.roomTheme, t.water)
-                        .mask { WorkoutWater(rest: r.rest, go: store.over, strip: strip.top, sunk: sunk) }
+                        .mask { WorkoutWater(rest: r.rest, go: store.over, seen: store.size == .full, strip: strip.top, sunk: sunk) }
                         .offset(y: -strip.top)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .environment(\.workoutRoom, room).environment(\.workoutPressed, $pressed)
+            .environment(\.workoutRoom, room).environment(\.workoutPressed, $pressed).environment(\.workoutSlid, $slid)
             .onChange(of: typing ? nil : shown, initial: true) { _, i in last = i }
         }
         // the keys of a sheet over it are no concern of what stands under it
@@ -190,6 +192,7 @@ struct WorkoutLive: View {
     private var keys: LogFormKeys {
         LogFormKeys(editing: editing, asked: asked, ask: ask, began: { id in
             editing = id
+            asked.met()
             WorkoutDesk.Field(rawValue: id).map { store.begin($0) }
         }, ended: { id in
             WorkoutDesk.Field(rawValue: id).map { store.leave($0) }
@@ -198,7 +201,8 @@ struct WorkoutLive: View {
         }, type: { text, id in WorkoutDesk.Field(rawValue: id).map { store.type(text, into: $0) } })
     }
 
-    private func ask(_ id: String) { asked = (id, asked.n + 1) }
+    /// Behind the small bar all of this is only hidden, and no field there takes the keys.
+    private func ask(_ id: String) { if id != editing, store.size == .full { asked.ask(id) } }
 }
 
 /// Now, and once more at that moment.

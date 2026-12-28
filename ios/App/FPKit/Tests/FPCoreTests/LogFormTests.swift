@@ -71,6 +71,16 @@ final class LogFormTests: XCTestCase {
         XCTAssertEqual(LogTyping.number(typed: "1234567890", .number), "12345678")
     }
 
+    /// An iPhone set to Arabic, Persian or Hindi has digits of its own on its keys, and a decimal point of its own.
+    func testTheDigitsOfAnotherScript() {
+        for (typed, want) in [("\u{0661}\u{0662}\u{0665}", "125"), ("\u{06F1}\u{06F0}\u{066B}\u{06F5}", "10.5"), ("\u{0967}\u{0968}", "12"), ("\u{FF11}\u{FF12}", "12"), ("\u{00BD}\u{00B2}\u{2163}\u{5341}", "")] {
+            XCTAssertEqual(LogTyping.number(typed: typed, .decimal), want, typed)
+        }
+        XCTAssertEqual(LogTyping.number("\u{0661}\u{0662}\u{066B}\u{0665}"), 12.5)
+        XCTAssertEqual(LogTyping.time(typed: "\u{0662}\u{0668}\u{0663}\u{0660}"), "28:30")
+        XCTAssertEqual(LogTyping.seconds("\u{0662}\u{0668}:\u{0663}\u{0660}"), 1710)
+    }
+
     func testTheNextStep() {
         func up(_ s: String) -> String { LogTyping.stepped(s, by: 1, step: 5, least: 1, most: 600) }
         func down(_ s: String) -> String { LogTyping.stepped(s, by: -1, step: 5, least: 1, most: 600) }

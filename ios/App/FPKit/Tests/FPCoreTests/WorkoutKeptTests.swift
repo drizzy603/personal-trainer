@@ -10,7 +10,7 @@ final class WorkoutKeptTests: XCTestCase {
                        count: JSONValue = ["text": "8", "step": 1, "least": 1, "word": "reps", "one": "rep"], lifts: [String] = ["Row", "Curl"], _ more: [String: JSONValue] = [:]) throws -> WorkoutModel {
         let list = lifts.map { key -> JSONValue in ["key": .string(key), "name": .string(key), "state": .string(key == lift ? "now" : "todo"), "plan": "3 sets of 8", "sets": []] }
         var o: [String: JSONValue] = ["v": 1, "id": .number(Double(id)), "boot": .string(boot), "started": 0, "title": "Pull day", "state": "open", "lifts": .array(list),
-                                      "button": ["title": "Log set 1", "tap": ["act": "log"]]]
+                                      "button": ["title": "Log set 1", "tap": ["act": .string(lift == nil ? "finish" : "log")]]]
         if let lift { o["at"] = ["lift": .string(lift), "set": .number(Double(set)), "title": "Set 1 of 3", "n": .number(Double(n)), "load": load, "count": count] }
         return try WorkoutModel(json: .object(o.merging(more) { $1 }))
     }
@@ -87,19 +87,26 @@ final class WorkoutKeptTests: XCTestCase {
         k.fields.type("102,5", into: .load)
         XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "102,5", "as it is typed")
         XCTAssertEqual(k.fields.sent(.load), "102,5", "logged while the keys are up it goes as it stands")
-        k.fields.leave(.load)
-        XCTAssertEqual(k.fields.sent(.load), "102.5")
+        XCTAssertNil(k.fields.told(.load), "and nobody else hears of it before the field is left")
+        XCTAssertTrue(k.fields.leave(.load))
+        XCTAssertEqual([k.fields.sent(.load), k.fields.told(.load)], ["102.5", "102.5"])
+        XCTAssertFalse(k.fields.leave(.load), "nothing was typed since")
         for (typed, stands) in [("007", "7"), ("7.", "7"), (" 12 ", "12"), ("0", "0"), (",5", "0.5"), ("12.50", "12.5")] {
             k.fields.begin(.load); k.fields.type(typed, into: .load); k.fields.leave(.load)
             XCTAssertEqual(k.fields.text(.load, m.at?.numbers), stands, typed)
         }
-        // emptied, the page's own number stands there again and nothing was said
-        k.fields.begin(.load); k.fields.type("", into: .load)
-        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "")
-        XCTAssertNil(k.fields.sent(.load))
-        k.fields.leave(.load)
-        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "95")
-        XCTAssertNil(k.fields.sent(.load))
+        // emptied, there is no number; left like that the page's own stands there again and nothing was said
+        for blank in ["", " "] {
+            k.fields.begin(.load); k.fields.type(blank, into: .load)
+            XCTAssertEqual(k.fields.text(.load, m.at?.numbers), blank)
+            XCTAssertEqual(k.fields.sent(.load), "")
+            XCTAssertNil(k.fields.told(.load))
+            k.fields.refuse(.load, "Type the load, or 0 for none.")
+            XCTAssertFalse(k.fields.leave(.load))
+            XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "95")
+            XCTAssertNil(k.fields.sent(.load))
+            XCTAssertNil(k.fields.refusal(.load), "of the page's own number nothing is wrong")
+        }
         // what is no number stays as typed: the page says what is wrong with it
         k.fields.begin(.load); k.fields.type("1.2.3", into: .load); k.fields.leave(.load)
         XCTAssertEqual(k.fields.sent(.load), "1.2.3")
@@ -141,6 +148,9 @@ final class WorkoutKeptTests: XCTestCase {
         _ = k.settle(next)
         XCTAssertEqual(k.fields.text(.load, next.at?.numbers), "110")
         XCTAssertNil(k.fields.sent(.load), "it was typed for the set before")
+        _ = k.settle(try model(set: 1, n: 2))
+        XCTAssertNil(k.fields.sent(.load), "and stays that, whatever the page does with this one's numbers")
+        XCTAssertNil(k.fields.told(.load))
         XCTAssertNil(k.fields.sent(.count))
         k.fields.leave(.load)
         XCTAssertEqual(k.fields.text(.load, next.at?.numbers), "100")
@@ -152,6 +162,15 @@ final class WorkoutKeptTests: XCTestCase {
         XCTAssertEqual(k.fields.sent(.load), "110")
         k.fields.leave(.load)
         XCTAssertEqual(k.fields.text(.load, next.at?.numbers), "110")
+        // left before the change, it goes with its set
+        k = settled(m)
+        k.fields.begin(.load); k.fields.type("110", into: .load); k.fields.leave(.load)
+        _ = k.settle(next)
+        XCTAssertEqual(k.fields.text(.load, next.at?.numbers), "100")
+        // the keys go from one field to the other, and the new one is heard first
+        k = settled(m)
+        k.fields.begin(.count); k.fields.begin(.load); k.fields.leave(.count)
+        XCTAssertEqual(k.fields.typing, .load)
         // the set is gone with its field
         k = settled(m)
         k.fields.begin(.load); k.fields.type("11", into: .load)
@@ -185,14 +204,12 @@ final class WorkoutKeptTests: XCTestCase {
         let m = try model()
         var k = settled(m)
         k.fields.step(.load, 1, m.at?.numbers); k.look("Curl", in: m)
-        for other in [try model(id: 8), try model(boot: "b")] {
+        for (other, looked) in [(try model(id: 8), nil), (try model(boot: "b"), "Curl"), (try model(boot: "b", set: 1), nil)] as [(WorkoutModel, String?)] {
             var j = k
             _ = j.settle(other)
             XCTAssertNil(j.fields.sent(.load))
+            XCTAssertEqual(j.looked, looked, "a page that starts again finds the glass as it stands")
         }
-        var j = k
-        _ = j.settle(try model(id: 8))
-        XCTAssertNil(j.looked)
     }
 
     func testTheExerciseLookedAt() throws {
@@ -208,7 +225,7 @@ final class WorkoutKeptTests: XCTestCase {
         XCTAssertTrue(k.look(nil, in: m))
         XCTAssertNil(k.looked)
         // a set logged, another exercise next, or this one gone: back to what is next
-        for other in [try model(set: 1), try model(lift: "Curl"), try model(lifts: ["Row"])] {
+        for other in [try model(set: 1), try model(lift: "Curl"), try model(lift: nil), try model(lifts: ["Row"])] {
             k.look("Curl", in: m)
             _ = k.settle(other)
             XCTAssertNil(k.looked)

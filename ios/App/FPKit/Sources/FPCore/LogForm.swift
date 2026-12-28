@@ -180,7 +180,7 @@ public enum LogTyping {
 
     /// The digits typed, without the zeros before them, six at most.
     private static func digits(_ text: String) -> String {
-        String(text.filter { $0.isASCII && $0.isNumber }.drop { $0 == "0" }.prefix(6))
+        String(plain(text).filter { $0.isASCII && $0.isNumber }.drop { $0 == "0" }.prefix(6))
     }
 
     /// What a field shows while the digits come in from the right: 2830 is 28:30, 10500 is 1:05:00. One or two stand alone.
@@ -194,7 +194,7 @@ public enum LogTyping {
     /// The seconds in it: one or two digits alone are minutes; nil: nothing typed.
     public static func seconds(_ text: String) -> Int? {
         // a clock's own zero counts: 0:45 is no 45 minutes
-        let d = text.contains(":") ? String(text.filter { $0.isASCII && $0.isNumber }.prefix(6)) : digits(text)
+        let d = text.contains(":") ? String(plain(text).filter { $0.isASCII && $0.isNumber }.prefix(6)) : digits(text)
         guard let n = Int(d), n > 0 else { return nil }
         return d.count < 3 ? n * 60 : (n / 10000) * 3600 + (n / 100 % 100) * 60 + n % 100
     }
@@ -206,11 +206,22 @@ public enum LogTyping {
         return h > 0 ? "\(h):\(two(m)):\(two(s))" : "\(m):\(two(s))"
     }
 
+    // MARK: The keys
+
+    /// The digits of any script, and the decimal point of Arabic's, as the page reads them. Whatever else was typed stays.
+    static func plain(_ text: String) -> String {
+        String(text.map { c -> Character in
+            if c == "\u{066B}" { return "." }
+            guard !c.isASCII, let s = c.unicodeScalars.first, c.unicodeScalars.count == 1, s.properties.numericType == .decimal, let v = c.wholeNumberValue else { return c }
+            return Character(String(v))
+        })
+    }
+
     // MARK: Numbers
 
     /// A number typed with a comma or a point; nil for anything else.
     public static func number(_ text: String) -> Double? {
-        let s = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        let s = plain(text).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         guard s.contains(where: { $0.isNumber }), s.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }), s.filter({ $0 == "." }).count <= 1 else { return nil }
         return Double(s.hasSuffix(".") ? s + "0" : s)
     }
@@ -218,7 +229,7 @@ public enum LogTyping {
     /// What a number's field keeps of a text (a paste, another keyboard): digits, and one comma or point.
     public static func number(typed text: String, _ keys: LogForm.Keys) -> String {
         var point = false
-        return String(text.filter { c in
+        return String(plain(text).filter { c in
             if c.isASCII, c.isNumber { return true }
             guard keys == .decimal, c == "." || c == ",", !point else { return false }
             point = true

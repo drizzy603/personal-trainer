@@ -241,6 +241,12 @@ final class ProgressMonthSwipe: NSObject, UIGestureRecognizerDelegate {
         return abs(v.x) > 1.5 * abs(v.y)
     }
 
+    /// A row under the finger that goes to the side itself has the first word.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        guard let list = other.view as? UIScrollView, other === list.panGestureRecognizer else { return false }
+        return list.contentSize.width > list.bounds.width
+    }
+
     /// The months to go, for a finger that has moved this far: nil after a nudge, and for one that turned up or down.
     static func step(_ d: CGPoint) -> Int? { abs(d.x) > 44 && abs(d.x) > abs(d.y) ? (d.x < 0 ? 1 : -1) : nil }
 }

@@ -2,7 +2,9 @@
 workout opens over it, when something ends, turns off or is pressed twice. All on the tab root but the last, on the bundled
 page, offline; the plan and the logs are the drill's own (SEED_JS: week 3 of the pass's programme with today a lift, a run
 or a rest day, whatever weekday the drill runs on; two workouts, two runs and three weigh-ins on earlier days). What is
-stored comes back as a sum and a length for each key (e_progress.py's DATA_JS), so no figure or log stands in a probe log.
+stored comes back as a sum and a length for each key (e_progress.py's DATA_JS), so no figure or log stands in a probe
+log. From build 68 the workout of these drills is the page's own (screens.workout "off" in the policy file of the launches
+that open one): the iPhone's has the drills of g_workout.py.
 
 The words of the checks are Progress' (e_progress.py), read for the Log, and three of its own. The SCREEN in front: Log
 selected and native, no visit, the iPhone's screen drawn on a place and a day with the pages the drill opened, the web
@@ -477,7 +479,7 @@ def scen_links(c):
         # on a run day the form's sheet is waited for before the state is read: the state's `form` is the store's word,
         # and only the probe's wait says that the sheet is up
         stands = [step('log.wait', form=True, ms=8000)] if kind == 'run' else []
-        ev = shell.shell_probe(c.sim, 'log-links-' + kind, [[wait(3200), *stands, *look('link'), mark('start-' + kind)]], args=url)
+        ev = shell.shell_probe(c.sim, 'log-links-' + kind, [[wait(3200), *stands, *look('link'), mark('start-' + kind)]], args=[*url, *shell.web_workout(c)])
         f, e = seen(ev, 'link'), ev.state('link')
         if kind == 'lift':
             c.rep.check(s, 'trovo://start on a lift day: START\'s own way, the overview as a visit over the native Log, no workout begun yet', is_visit(f) and f['sheets'] == 1
@@ -543,7 +545,7 @@ def scen_workout(c):
         [wait(1500), step('log.wait', ms=8000), *look('waiting'), mark('waiting'), *watched('resume', *press('resume', ms=2200), *look('resumed')), step('reload')],
         [wait(1500), step('log.wait', ms=8000), *press('discard', ms=900), state('asked'), mark('asked'), step('confirm', yes=True), wait(1500), step('log.wait', ms=8000), *look('discarded'),
          *begin('second'), js('set 2', SET_JS), wait(900), *watched('out', js('finish', FINISH_JS), wait(2600), *look('complete')), mark('complete'), js('close', COMPLETE_JS), wait(1500),
-         step('log.wait', ms=8000), *look('done'), mark('done')]], timeout=240)
+         step('log.wait', ms=8000), *look('done'), mark('done')]], args=shell.web_workout(c), timeout=240)
     seeded(c, s, ev, 'lift')
     names = ('screen', 'workout overview', 'workout', 'found again', 'waiting', 'resumed', 'discarded', 'second overview', 'second', 'complete', 'done')
     f = {n: seen(ev, n) for n in names}
@@ -588,7 +590,7 @@ def scen_kill(c):
          step('log.wait', form=True, ms=8000), wait(500), *look('form'), mark('form'), watch, step('killWebContent')],
         [state('start 2'), wait(2500), *look('after 2'), mark('after-kill-2'), js('away', TAB_JS, tab='progress'), wait(1200), step('tapTab', tab='log'), step('log.wait', ms=8000),
          *press('place:workout', ms=500), *begin('workout'), mark('workout'), watch, step('killWebContent')],
-        [state('start 3'), wait(2500), step('log.wait', ms=8000), *look('after 3'), mark('after-kill-3'), *press('resume', ms=2200), *look('resumed')]], timeout=240)
+        [state('start 3'), wait(2500), step('log.wait', ms=8000), *look('after 3'), mark('after-kill-3'), *press('resume', ms=2200), *look('resumed')]], args=shell.web_workout(c), timeout=240)
     seeded(c, s, ev, 'lift')
     f = {n: seen(ev, n) for n in ('page', 'after', 'form', 'after 2', 'workout', 'after 3', 'resumed')}
     boots = [shell.fp(ev.state(n)).get('boot') for n in ('page', 'after', 'after 2', 'after 3')]
@@ -619,8 +621,9 @@ def scen_kill(c):
 
 def scen_policy(c):
     s = S_POLICY
-    base, args = prg.policy_file(c)
-    off = prg.hook(shell.policy_json(c, log='off'))
+    web = {'workout': 'off'} if c.workout else {}
+    base, args = prg.policy_file(c, **web)
+    off = prg.hook(shell.policy_json(c, log='off', **web))
     ev = shell.shell_probe(c.sim, 'log-policy', [
         [wait(1500), *seed('lift'), *press('thisweek', ['thisweek']), state('page'), off, wait(2200), *look('off'), mark('policy-off'),
          step('tapTab', tab='progress'), step('progress.wait', ms=8000), wait(400), state('progress'), step('tapTab', tab='settings'), step('settings.wait', ms=8000), wait(400), state('settings'),
@@ -645,7 +648,7 @@ def scen_policy(c):
     a = about_log(ev, 'about')
     c.rep.check(s, 'About > Native Log says "%s", with nothing to reset' % shell.POLICY_LINE, a['sub'] == shell.POLICY_LINE and a['retry'] is False and a['status'].get('off') == 'policy', a)
     c.rep.check(s, '"on" again changes nothing in this document; the next one has the native screen again', is_web(f['on again']) and is_screen(f['next document'])
-                and prg.offered(ev.state('next document')) == [c.pieces] * 3, {'on again': f['on again'], 'next': f['next document'], 'pieces': prg.offered(ev.state('next document'))})
+                and prg.offered(ev.state('next document')) == [c.left(*web)] * 3, {'on again': f['on again'], 'next': f['next document'], 'pieces': prg.offered(ev.state('next document'))})
     # the state's `form` is the store's word: that no sheet is left on the glass is the two taps on the bar, which a
     # sheet over it would stop (as in log-forms' first check)
     free = taps_after(ev, 'off form')
@@ -813,7 +816,7 @@ def scen_twice(c):
     load = shell.load1()
     ev = shell.shell_probe(c.sim, 'log-twice-start', [[wait(1500), *seed('lift'), state('before'), step('log.press', id='start'), step('log.press', id='start'), wait(1800), *look('start'),
                                                        mark('one-overview'), js('close', prg.CLOSE_JS), wait(1200), step('log.wait', ms=8000), state('closed'), step('log.press', id='strip:#2'),
-                                                       step('log.press', id='strip:#2'), wait(900), *look('day')]], timeout=120)
+                                                       step('log.press', id='strip:#2'), wait(900), *look('day')]], args=shell.web_workout(c), timeout=120)
     seeded(c, s, ev, 'lift')
     st, day = seen(ev, 'start'), seen(ev, 'day')
     t0 = t_of(ev, 'closed')
@@ -847,7 +850,7 @@ def off_launch(c, s, ev, label, line, off):
     """A launch with the Log off for this page build: the page's own under the native bar, every other piece there, and
     About saying why with Try native Log again."""
     e = ev.state(label)
-    f, rest = seen(ev, label), c.left('log')
+    f, rest = seen(ev, label), c.left('log', 'workout')   # the workout stands over the native Log, and goes with it
     c.rep.check(s, 'only the Log is off: %s offered and negotiated, the other tabs native, the page\'s own Log under the native bar' % ', '.join(rest),
                 is_web(f) and prg.offered(e) == [rest] * 3 and others_native(e), {'face': f, 'pieces': prg.offered(e), 'others': others(e)})
     a = about_log(ev, 'about')
@@ -898,8 +901,9 @@ def scen_breaker(c):
     book = (shell.shellst(e).get('book') or {}).get('screens') or {}
     tripped = sorted(k for k, v in book.items() if (v or {}).get('trip'))
     off = shell.fp(e).get('off') or {}
-    c.rep.check(s, 'three in a row turn off the native Log alone (failures), for this page build', outs == ['failed timeout'] * 3 and tripped == ['log']
-                and (book['log'].get('trip') or {}).get('reason') == 'failures' and book['log'].get('pageBuild') == c.page and off == {'log': 'failures'},
+    c.rep.check(s, 'three in a row turn off the native Log (failures), for this page build, and nothing but the workout that stands over it', outs == ['failed timeout'] * 3 and tripped == ['log']
+                and (book['log'].get('trip') or {}).get('reason') == 'failures' and book['log'].get('pageBuild') == c.page
+                and off == {'log': 'failures'} | ({'workout': 'needs'} if c.workout else {}),
                 {'outcomes': outs, 'book': book, 'off': off})
     c.rep.check(s, 'the page\'s own Log stands there once the page answers again, under the native bar; the other tabs stay native',
                 is_screen(seen(ev, 'screen')) and is_web(seen(ev, 'tripped')) and others_native(e), {'face': seen(ev, 'tripped'), 'others': others(e)})
@@ -1015,7 +1019,7 @@ def SELF_TEST(case):
                 return os.path.join(tmp, *parts)
         shell.shell_probe = probe
         try:
-            scen(type('Made', (), {'sim': Sim(), 'rep': Rep(), 'tabs': True, 'log': True, 'pieces': ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']})())
+            scen(type('Made', (), {'sim': Sim(), 'rep': Rep(), 'tabs': True, 'log': True, 'workout': False, 'pieces': ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']})())
         except Out:
             pass
         finally:

@@ -52,7 +52,7 @@ struct LogFormView: View {
     /// The field with the keys: "km", "moves.0.reps".
     @State private var editing: String?
     /// The field that is to take the keys, and how often one was.
-    @State private var asked: (field: String, n: Int) = ("", 0)
+    @State private var asked = LogFormWish()
     @State private var more = false
     /// The calendar is open.
     @State private var days: String?
@@ -246,7 +246,7 @@ struct LogFormView: View {
     // MARK: Typing
 
     private var keys: LogFormKeys {
-        LogFormKeys(editing: editing, asked: asked, ask: ask, began: { editing = $0; days = nil }, ended: { id in
+        LogFormKeys(editing: editing, asked: asked, ask: ask, began: { editing = $0; asked.met(); days = nil }, ended: { id in
             // the next field may take the keys at once: the button does not come and go between the two
             DispatchQueue.main.async { if editing == id { editing = nil } }
         }, type: { type(.text($0), $1) })
@@ -256,8 +256,8 @@ struct LogFormView: View {
     private func ask(_ id: String) {
         if id.isEmpty {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        } else {
-            asked = (id, asked.n + 1)
+        } else if id != editing {
+            asked.ask(id)
         }
     }
 
@@ -347,10 +347,18 @@ extension View {
     func logPlace(_ id: String) -> some View { modifier(LogFormPlace(id: id)) }
 }
 
+/// The field that is to take the keys, made already or not, until one has them: a field that is made anew later has not been
+/// asked for.
+struct LogFormWish {
+    private(set) var field = "", n = 0
+    mutating func ask(_ id: String) { (field, n) = (id, n + 1) }
+    mutating func met() { field = "" }
+}
+
 /// Which field has the keys, and how one gets them.
 struct LogFormKeys {
     var editing: String?
-    var asked: (field: String, n: Int)
+    var asked: LogFormWish
     var ask: (String) -> Void
     var began: (String) -> Void
     var ended: (String) -> Void

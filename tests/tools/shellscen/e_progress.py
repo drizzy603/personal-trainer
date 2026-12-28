@@ -299,8 +299,8 @@ def scen_kill(c):
 
 # ── the policy file while a page is open ─────────────────────────────────────────────────────────────────────────────
 
-def policy_file(c):
-    base = shell.policy_json(c)
+def policy_file(c, **off):
+    base = shell.policy_json(c, **off)
     c.sim.terminate()
     with open(c.sim.path('fp-policy.json'), 'w') as f:
         f.write(base)
