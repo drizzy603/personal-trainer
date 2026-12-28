@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-18"/>
+<meta name="build" content="20261228-19"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26209,11 +26209,12 @@ function _wkPair(ex){
 function _wkNth(ex, n){ return _wkPair(ex) ? ex.name+', set '+n : 'Set '+n; }   // two exercises go by turns: whose set it is
 // One exercise and its sets. now: it is the one to be done next. more: one more than planned was asked for.
 function _wkLift(ex, now, more){
-  var name=ex.name, P=_wkPlan(ex), n=P.reps.length, done=runnerCompleted[name]||0, last=_lgLast(name), held=_heldLift(name), sets=[], k;
+  var name=ex.name, P=_wkPlan(ex), n=P.reps.length, done=runnerCompleted[name]||0, last=_lgLast(name), sets=[], rs=[], ls=[], k;
   var w0=runnerWeights[name]!=null ? parseFloat(runnerWeights[name])||0 : P.loads[0], r0=parseInt(runnerReps[name])||0, stamps=_wristStamps[name]||{};
   for(k=0;k<Math.max(n, done+(now && more ? 1 : 0));k++){
     var is=k<done ? 'done' : now && k===done ? 'now' : 'todo', t=Math.min(k, n-1), s={n:k+1, state:is, extra:k>=n||undefined};
     var w=is==='done' ? _wkNum(runnerWeightsLog, name, k, w0) : is==='now' || !P.own ? w0 : P.loads[t], r=is==='done' ? _wkNum(runnerRepsLog, name, k, r0) : r0;
+    rs.push(is==='done' ? r : P.reps[t]); ls.push(w);
     s.text=is==='done' || (is==='now' && r>0) ? _wkSaid(name, w, r) : _wkToDo(name, w, P.reps[t]);
     if(is==='done'){
       s.load=String(wDisp(w)||0); s.count=String(r); if(!_timedLift(name)) s.effort=_wkLeft(name, k);
@@ -26227,11 +26228,26 @@ function _wkLift(ex, now, more){
   var o={key:name, name:name, state:ex.out ? 'out' : now ? 'now' : _runnerTodo(ex)>0 ? 'todo' : 'done', tag:ex.isMain ? 'Main lift' : undefined,
     last:last ? 'Last time '+_wkSaid(name, last.top ? last.top.w : 0, last.top ? last.top.r : last.reps) : _lgHeld(name) ? undefined : 'First time',
     plan:_wkSets(name, P.reps, P.loads), pair:pair ? {with:pair[0].name, text:'Back to back with '+pair[0].name, half:pair[1]} : undefined, sets:sets};
-  if(done && (o.state==='done' || o.state==='out')) o.did=_wkSets(name, sets.slice(0, done).map(function(s){ return s.count; }), sets.slice(0, done).map(function(s, k){ return _wkNum(runnerWeightsLog, name, k, w0); }));
+  if(done && (o.state==='done' || o.state==='out')){ rs=rs.slice(0, done); ls=ls.slice(0, done); o.did=_wkSets(name, rs, ls); }
+  o.row=_wkListed(name, o.state, done, sets, rs, ls, last);
   if(now && !done && ex.isMain) o.warm=_warmupSteps(w0, _isBarbellLift(name)).map(function(s){ return (s[0]==='bar' ? (_uW()==='kg' ? 20 : 45) : s[0])+' '+_uW()+' \u00d7 '+s[1]; });
   if(o.warm && !o.warm.length) delete o.warm;
   if(runnerOpen){ o.menu=_wkMenu(ex, done); if(done) o.by={load:_wkLoadBy(ex), count:_wkCountBy(ex)}; }
   return o;
+}
+// The exercise as a row of the list of them all, as the Log has it: its load large with its sets under it (what was done, once
+// it is over), and beside its name how far it is, or what was done last time and what became of that.
+function _wkListed(name, state, done, sets, reps, loads, last){
+  var r=_lgExercise(name, name, false, reps, loads), n=done+' of '+_prgMany(sets.length, 'set')+' done';
+  delete r.id; delete r.title;
+  if(state==='out') r.sub=done ? n+', the others skipped' : 'Skipped';
+  else if(done && state!=='done') r.sub=n;
+  else {
+    r.sub=last ? _prgSet(name, last.top ? last.top.w : 0, last.top ? last.top.r : last.reps)+' last time' : _lgHeld(name) ? 'Done before in another form' : 'First time';
+    if(last) Object.assign(r, _lgAsks(name, reps, loads, last));
+  }
+  if(sets.some(function(s){ return s.mark; })) r.mark='Record';
+  return r;
 }
 function _wkRow(title, verb, name, o){ var t={}; t[verb]=name; return Object.assign({id:name, title:title, tap:t}, o||{}); }
 // What can be done with an exercise beside its sets, and with the workout.
@@ -26328,7 +26344,7 @@ function _wkModel(rev){
   if(resting && ex){
     end=String(K.from ? K.from.at : 0);
     var next=m.lifts[i].sets[d].text, whose='Next: '+name+', '+m.at.title.toLowerCase();
-    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, head:whose, text:next, spoken:whose+', '+_wkAloud(name, next),
+    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, after:K.from ? K.from.lift : undefined, head:whose, text:next, spoken:whose+', '+_wkAloud(name, next),
       less:{title:'\u2212 15 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+ 30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
   }
   if(open){
@@ -26494,7 +26510,7 @@ function _wkDo(id, v){
   switch(verb){
   case 'go': return i===_wkIdx() ? {same:1} : left>0 ? {run:function(){ _wkGo(i); }} : null;
   case 'skip': return ex.out ? {same:1} : left>0 ? {run:function(){ ex.out=true; paintRunner(); }} : null;
-  case 'take': return ex.out ? {run:function(){ delete ex.out; paintRunner(); }} : {same:1};
+  case 'take': return ex.out ? {run:function(){ delete ex.out; if(_runnerTodo(ex)>0) _wkGo(i); else paintRunner(); }} : {same:1};   // nobody takes one up again to do another
   case 'all': return left>0 && _wkMenu(ex, runnerCompleted[ex.name]||0).some(function(r){ return r.id===id; }) ? {run:function(){ _wkAll(ex); }} : null;
   case 'more': return left>0 || ex.out ? null : {run:function(){ _wristMirror=null; _ssReturnIdx=null; runnerExIdx=i; runnerExtraSet(); }};
   case 'try': sugg=!(runnerCompleted[ex.name]||0) && _overloadSuggestion(ex); return sugg ? {run:function(){ runnerWeights[ex.name]=sugg.to; paintRunner(); }} : null;
