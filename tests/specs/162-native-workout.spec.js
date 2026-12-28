@@ -76,8 +76,8 @@ const PRESS_DONE = ['Overhead Press | done | - | Last time 115 lb \u00d7 5 | 3 s
 const INCLINE = ['Incline Dumbbell Press | todo | - | Last time 55 lb \u00d7 10 | 3 sets of 10, 60 lb', S(...n(3, 'todo 60 lb \u00d7 10'))];
 const INCLINE_NOW = ['Incline Dumbbell Press | now | - | Last time 55 lb \u00d7 10 | 3 sets of 10, 60 lb', S('now 60 lb \u00d7 10', ...n(2, 'todo 60 lb \u00d7 10'))];
 const INCLINE_DONE = ['Incline Dumbbell Press | done | - | Last time 55 lb \u00d7 10 | 3 sets of 10, 60 lb | did 3 sets of 10, 60 lb', S(...n(3, 'done 60 lb \u00d7 10'))];
-const FLY = (state, did, ...sets) => ['Cable Fly | ' + state + ' | - | Last time 35 lb \u00d7 12 | 3 sets of 12, 35 lb | ' + (did ? 'did ' + did : '-') + ' | Back to back with Triceps Pushdown (a)', S(...sets.map((t) => t + ' 35 lb \u00d7 12'))];
-const TRI = (state, did, ...sets) => ['Triceps Pushdown | ' + state + ' | - | Last time 50 lb \u00d7 12 | 3 sets of 12, 55 lb | ' + (did ? 'did ' + did : '-') + ' | Back to back with Cable Fly (b)', S(...sets.map((t) => t + ' 55 lb \u00d7 12'))];
+const FLY = (state, did, ...sets) => ['Cable Fly | ' + state + ' | - | Last time 35 lb \u00d7 12 | 3 sets of 12, 35 lb | ' + (did ? 'did ' + did : '-') + ' | Superset with Triceps Pushdown (a)', S(...sets.map((t) => t + ' 35 lb \u00d7 12'))];
+const TRI = (state, did, ...sets) => ['Triceps Pushdown | ' + state + ' | - | Last time 50 lb \u00d7 12 | 3 sets of 12, 55 lb | ' + (did ? 'did ' + did : '-') + ' | Superset with Cable Fly (b)', S(...sets.map((t) => t + ' 55 lb \u00d7 12'))];
 const FLY0 = FLY('todo', '', 'todo', 'todo', 'todo'), TRI0 = TRI('todo', '', 'todo', 'todo', 'todo');
 const AT = (set, w, hint) => 'at: Bench Press ' + set + ' | Set ' + (set + 1) + ' of 4 | ' + (w || 195) + ' lb by 5, bar 45 | 4 reps by 1 | ' + (hint || '-') + ' | Next: Overhead Press';
 const WHOSE = (l) => ' | - | ' + l + '. How many more could you have done?';   // one of a pair is named
@@ -126,8 +126,8 @@ const WANT = {
   // 195, 185, 115, 60, 55, 35 and 50 lb to the nearest half kilo
   kg: [head('1 of 16'), 'at: Bench Press 1 | Set 2 of 4 | 88.5 kg by 2.5, bar 20 | 4 reps by 1 | - | Next: Overhead Press', 'Bench Press | now | Main lift | Last time 84 kg \u00d7 5 | 4 sets of 4, 88.5 kg', S('done 88.5 kg \u00d7 4 *Record', 'now 88.5 kg \u00d7 4', ...n(2, 'todo 88.5 kg \u00d7 4')),
     'Overhead Press | todo | - | Last time 52 kg \u00d7 5 | 3 sets of 6, 52 kg', S(...n(3, 'todo 52 kg \u00d7 6')), 'Incline Dumbbell Press | todo | - | Last time 25 kg \u00d7 10 | 3 sets of 10, 27 kg', S(...n(3, 'todo 27 kg \u00d7 10')),
-    'Cable Fly | todo | - | Last time 16 kg \u00d7 12 | 3 sets of 12, 16 kg | - | Back to back with Triceps Pushdown (a)', S(...n(3, 'todo 16 kg \u00d7 12')),
-    'Triceps Pushdown | todo | - | Last time 22.5 kg \u00d7 12 | 3 sets of 12, 25 kg | - | Back to back with Cable Fly (b)', S(...n(3, 'todo 25 kg \u00d7 12')),
+    'Cable Fly | todo | - | Last time 16 kg \u00d7 12 | 3 sets of 12, 16 kg | - | Superset with Triceps Pushdown (a)', S(...n(3, 'todo 16 kg \u00d7 12')),
+    'Triceps Pushdown | todo | - | Last time 22.5 kg \u00d7 12 | 3 sets of 12, 25 kg | - | Superset with Cable Fly (b)', S(...n(3, 'todo 25 kg \u00d7 12')),
     'rest: 150 | Next: Bench Press, set 2 of 4 | 88.5 kg \u00d7 4', 'record: Record | 88.5 kg \u00d7 4. Your best was 86 kg.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'],
 };
 WANT.lime = WANT.first;

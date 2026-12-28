@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-22"/>
+<meta name="build" content="20261228-23"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26242,7 +26242,7 @@ function _wkLift(ex, now, more){
   var pair=_wkPair(ex);
   var o={key:name, name:name, state:ex.out ? 'out' : now ? 'now' : _runnerTodo(ex)>0 ? 'todo' : 'done', tag:ex.isMain ? 'Main lift' : undefined,
     last:last ? 'Last time '+_wkSaid(name, last.top ? last.top.w : 0, last.top ? last.top.r : last.reps) : _lgHeld(name) ? undefined : 'First time',
-    plan:_wkSets(name, P.reps, P.loads), pair:pair ? {with:pair[0].name, text:'Back to back with '+pair[0].name, half:pair[1]} : undefined, sets:sets};
+    plan:_wkSets(name, P.reps, P.loads), pair:pair ? {with:pair[0].name, text:'Superset with '+pair[0].name, half:pair[1]} : undefined, sets:sets};
   if(done && (o.state==='done' || o.state==='out')){ rs=rs.slice(0, done); ls=ls.slice(0, done); o.did=_wkSets(name, rs, ls); }
   o.row=_wkListed(name, o.state, done, sets, rs, ls, last);
   if(now && !done && ex.isMain) o.warm=_warmupSteps(w0, _isBarbellLift(name)).map(function(s){ return (s[0]==='bar' ? (_uW()==='kg' ? 20 : 45) : s[0])+' '+_uW()+' \u00d7 '+s[1]; });
