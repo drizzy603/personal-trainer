@@ -444,7 +444,8 @@ final class LinkStateTests: XCTestCase {
     private let all = NegotiationTable.build61
     private let shell65 = ShellContract(shell: "65", screens: NegotiationTable.build65)
     /// Every piece the rule knows, for the shared table's rows.
-    private let shell67 = ShellContract(shell: "67", screens: ShellPieces.all)
+    private let shell68 = ShellContract(shell: "68", screens: ShellPieces.all)
+    private let shell67 = ShellContract(shell: "67", screens: NegotiationTable.build67)
     private let shell66 = ShellContract(shell: "66", screens: NegotiationTable.build66)
     private let every = ShellPieces.all
     private let select = Intent.tabsSelect(tab: "progress", seq: 1, again: nil)
@@ -454,7 +455,7 @@ final class LinkStateTests: XCTestCase {
         linked(shell61, naming: all, base: base, tabsRoot: tabsRoot)
     }
 
-    /// The same with build 65's binary, by a hello naming all four, with build 66's, and with every piece.
+    /// The same with build 65's binary, by a hello naming all four, with build 66's and 67's, and with every piece.
     private func linked65() -> LinkState {
         linked(shell65, naming: NegotiationTable.build65, base: NegotiationTable.build65, tabsRoot: true)
     }
@@ -463,8 +464,12 @@ final class LinkStateTests: XCTestCase {
         linked(shell66, naming: NegotiationTable.build66, base: NegotiationTable.build66, tabsRoot: true)
     }
 
-    private func linked67(base: [String] = ShellPieces.all, tabsRoot: Bool = true) -> LinkState {
-        linked(shell67, naming: every, base: base, tabsRoot: tabsRoot)
+    private func linked67() -> LinkState {
+        linked(shell67, naming: NegotiationTable.build67, base: NegotiationTable.build67, tabsRoot: true)
+    }
+
+    private func linked68(base: [String] = ShellPieces.all, tabsRoot: Bool = true) -> LinkState {
+        linked(shell68, naming: every, base: base, tabsRoot: tabsRoot)
     }
 
     private func linked(_ shell: ShellContract, naming screens: [String], base: [String], tabsRoot: Bool) -> LinkState {
@@ -501,11 +506,11 @@ final class LinkStateTests: XCTestCase {
             let os = try XCTUnwrap(row["os"]?.int, tag)
             let root = try XCTUnwrap(row["root"]?.string, tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = LinkState(shell: shell67)
+            var s = LinkState(shell: shell68)
             if root == "tabs" { s.adoptTabRoot() }
             _ = s.documentStarted(pageBuild: "P1", at: t0)
             let deviceOff = Set(every).subtracting(base)
-            let gate = ScreenGate.base(binary: every, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "67", pageBuild: "P1", os: os)
+            let gate = ScreenGate.base(binary: every, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "68", pageBuild: "P1", os: os)
             let hello = HelloRequest(v: try XCTUnwrap(row["hello"]?["v"]?.int, tag), page: "P1",
                                      screens: NegotiationTable.strings(row["hello"]?["screens"]), boot: "b1")
             let (reply, fx) = s.hello(hello, ownChecks: gate, at: t0 + 1)
@@ -521,7 +526,7 @@ final class LinkStateTests: XCTestCase {
             if let why = fellBack(fx).first { XCTAssertEqual(fx.first, .fellBack(why), "\(tag): the fallback before anything else") }
             if !NegotiationTable.strings(want["declined"]).isEmpty { XCTAssertEqual(fx.last, .bookChanged, "\(tag): the declines are kept") }
             if s.tabsRoot { XCTAssertEqual(s.isLive("coach"), s.isLive("coachHome"), "\(tag): joint (I12)") }
-            let after = ScreenGate.evaluate(binary: every, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "67", pageBuild: "P1",
+            let after = ScreenGate.evaluate(binary: every, deviceOff: deviceOff, policy: .defaults, book: s.book, shellBuild: "68", pageBuild: "P1",
                                             tabsRoot: s.tabsRoot, os: os)
             XCTAssertEqual(NegotiationTable.needs(of: after.off), NegotiationTable.needs(want["needs"]), "\(tag): needs")
         }
@@ -559,7 +564,7 @@ final class LinkStateTests: XCTestCase {
             let live = NegotiationTable.strings(row["live"])
             let event = try XCTUnwrap(row["event"], tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = linked67(base: live, tabsRoot: root == "tabs")
+            var s = linked68(base: live, tabsRoot: root == "tabs")
             XCTAssertEqual(s.liveScreens, live, "\(tag): set up")
             var fx: [LinkEffect] = []
             if let piece = event["trip"]?.string {
@@ -567,7 +572,8 @@ final class LinkStateTests: XCTestCase {
                 let own: Intent = piece == "tabs" ? select : piece == "coachHome" ? .coachHomeOpenChat
                     : piece == "settings" ? .settingsAct(id: "workout.weight", value: "kg")
                     : piece == "progress" ? .progressAct(id: "week", value: "5")
-                    : piece == "log" ? .logAct(id: "resume", value: nil) : .coachStop
+                    : piece == "log" ? .logAct(id: "resume", value: nil)
+                    : piece == "workout" ? .workoutAct(id: "rest.skip", value: "1797874925000") : .coachStop
                 XCTAssertEqual(own.screen, piece, tag)
                 for i in 0 ..< 3 { fx += s.intentFinished(own, boot: "b1", outcome: .failed(.page("exception")), at: t0 + 2 + Double(i)) }
             } else if event["tripShell"]?.bool == true {
@@ -604,7 +610,7 @@ final class LinkStateTests: XCTestCase {
             let why = try XCTUnwrap(row["why"]?.string.flatMap(FellBackWhy.init(rawValue:)), tag)
             let pageAsked = try XCTUnwrap(row["pageAsked"]?.bool, tag)
             let want = try XCTUnwrap(row["want"], tag)
-            var s = LinkState(shell: shell67)
+            var s = LinkState(shell: shell68)
             if root == "tabs" { s.adoptTabRoot() }
             _ = s.documentStarted(pageBuild: "P1", at: t0)
             let hello = HelloRequest(v: 1, page: "P1", screens: every, boot: "b1")
@@ -791,6 +797,25 @@ final class LinkStateTests: XCTestCase {
         var r = linked67()
         for (i, why) in ["off", "stale", "busy", "invalid", "failed"].enumerated() {
             _ = r.intentFinished(.logSave(key: "run", fields: [:], nonce: "n\(i)"), boot: "b1", outcome: .refused(why), at: t0 + 2 + Double(i))
+        }
+        XCTAssertEqual(r.liveScreens, NegotiationTable.build67)
+    }
+
+    /// Build 68: the workout counts for itself alone, the native Log under it stays; what the page refuses is an answer.
+    func testThreeFailuresOfTheWorkoutLeaveTheLogLive() {
+        let set = Intent.workoutSet(id: "log", lift: "Bench Press", set: 0, seen: nil, load: nil, count: nil, value: nil, nonce: "n1")
+        var s = linked68()
+        var fx: [LinkEffect] = []
+        for i in 0 ..< 3 { fx = s.intentFinished(set, boot: "b1", outcome: .failed(.timeout), at: t0 + 2 + Double(i)) }
+        XCTAssertEqual(offs(fx).map(\.description), ["workout failures"])
+        XCTAssertEqual(s.liveScreens, NegotiationTable.build67)
+        var m = linked68()
+        for rev in 1 ... 3 { fx = m.modelReceived(screen: "workout", rev: rev, boot: nil, decoded: false, at: t0 + 2).effects }
+        XCTAssertEqual(offs(fx).map(\.description), ["workout failures"])
+        XCTAssertEqual(m.liveScreens, NegotiationTable.build67)
+        var r = linked68()
+        for (i, why) in ["off", "stale", "busy", "invalid", "failed"].enumerated() {
+            _ = r.intentFinished(set, boot: "b1", outcome: .refused(why), at: t0 + 2 + Double(i))
         }
         XCTAssertEqual(r.liveScreens, every)
     }

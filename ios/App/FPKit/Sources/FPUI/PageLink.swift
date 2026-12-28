@@ -298,11 +298,11 @@ public final class PageLink {
         onRecord?(records[i])
     }
 
-    /// The nonce or message id an intent carries (what a resend would repeat). Progress' and the Log's ids and keys hold the
+    /// The nonce or message id an intent carries (what a resend would repeat). Progress', the Log's and the workout's ids and keys hold the
     /// owner's own words after their first colon ("lift:Bench Press"): of those only what stands before it.
     static func key(_ intent: Intent) -> String? {
         let a = intent.arguments
-        let own = intent.screen == "progress" || intent.screen == "log"
+        let own = ["progress", "log", "workout"].contains(intent.screen)
         return a["nonce"]?.string ?? (a["id"]?.string ?? a["key"]?.string).map { own ? ProgressStore.word($0) : $0 }
     }
 }

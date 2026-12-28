@@ -256,7 +256,7 @@ public struct LinkState: Equatable, Sendable {
     /// `tabs`, D32, as a hello without `tabs` does), the device switch (`.switch`) or the policy file (`.policy`, as
     /// `withdraw(["tabs"])`). Only under a live tab root, once per scene; anything else returns nothing. The effects
     /// open with `fellBack(why)`; then, for the rest of the document, every piece negotiated under the tab root's rule
-    /// goes off: `coach`, `coachHome` and the tabs over the page with `needs` (coach's stack is gone, though the classic rule alone would keep
+    /// goes off: `coach`, `coachHome`, the tabs over the page and the layers with `needs` (coach's stack is gone, though the classic rule alone would keep
     /// the chat), then `tabs` with `why` unless the page asked. Before a link only the rule changes (and `fellBack`
     /// says so): later documents of the scene negotiate on the classic rule.
     public mutating func fallBack(_ why: FellBackWhy, pageAsked: Bool = false) -> [LinkEffect] {
@@ -410,7 +410,7 @@ public struct LinkState: Equatable, Sendable {
     // MARK: Intents and models
 
     /// An intent sent under `boot` finished. A piece's own intents count for that piece (`Intent.screen`: `coach.*`,
-    /// `coachHome.*`, `log.*`, `progress.*`, `settings.*`, `tabs.*`); the shell's (ping, covered, confirm, toast, screens.off) for every live piece, `tabs`
+    /// `coachHome.*`, `log.*`, `progress.*`, `settings.*`, `tabs.*`, `workout.*`); the shell's (ping, covered, confirm, toast, screens.off) for every live piece, `tabs`
     /// included. A timeout of `heldOnTimeout`'s intents is held until an answer or the ping's failure (contract 4.4).
     public mutating func intentFinished(_ intent: Intent, boot: String, outcome: IntentOutcome, at now: Date) -> [LinkEffect] {
         guard let l = link, l.boot == boot else { return [] }
@@ -543,7 +543,7 @@ public struct LinkState: Equatable, Sendable {
     }
 
     /// The effects of one event's failures: under a live tab root a `tabs` trip falls the root back (`fellBack(.failures)`
-    /// before every `screenOff`), then what went off in the binary's order; `bookChanged` when the book moved since
+    /// before every `screenOff`), then what went off in the page's order (`ordered`); `bookChanged` when the book moved since
     /// `before`.
     private mutating func failed(_ offs: [String: ScreenOffReason], since before: BreakerBook) -> [LinkEffect] {
         var fx = withFallBack(offs, why: offs["tabs"] != nil ? .failures : nil, tellTabs: true)
@@ -567,8 +567,8 @@ public struct LinkState: Equatable, Sendable {
     }
 
     /// The root is no longer a live tab root, for good in this scene (`fellBackWhy` latched): every piece still live that
-    /// was negotiated under its rule goes off for the document, `coachHome`, the tabs over the page and `coach` with what they needed under that
-    /// rule (`coachHome` and the tabs over the page need `tabs`, `coach` needs `coachHome`), never by the classic rule, which would keep the chat
+    /// was negotiated under its rule goes off for the document, `coachHome`, the tabs over the page, the layers and `coach` with what they needed under that
+    /// rule (`coachHome` and the tabs over the page need `tabs`, a layer `log`, `coach` needs `coachHome`), never by the classic rule, which would keep the chat
     /// (contract 2.2, 10.3), and `tabs` with the fallback's word when the page has to be told (`tellTabs`).
     private mutating func rootChange(_ why: FellBackWhy, tellTabs: Bool) -> [String: ScreenOffReason] {
         tabsRoot = false
@@ -584,7 +584,7 @@ public struct LinkState: Equatable, Sendable {
 
     /// One event's effects, with the tab root's fallback when `why` is given under a live tab root: `fellBack(why)`
     /// first (the host hides the bar, shows the web view and pops the chat before it tells the page anything), then the
-    /// event's own offs and the root change's together, in the binary's order. Without a fallback, the event's offs.
+    /// event's own offs and the root change's together, in the page's order (`ordered`). Without a fallback, the event's offs.
     private mutating func withFallBack(_ own: [String: ScreenOffReason], why: FellBackWhy?, tellTabs: Bool) -> [LinkEffect] {
         guard let why, tabsRoot else { return ordered(own) }
         var offs = own
@@ -592,9 +592,10 @@ public struct LinkState: Equatable, Sendable {
         return [.fellBack(why)] + ordered(offs)
     }
 
-    /// One event's `screenOff`s in the binary's order (the order the page hears `screens.off` in).
+    /// One event's `screenOff`s in the order the page hears `screens.off` in: the binary's, `tabs` after every other, so
+    /// that a page told to leave tabs mode has given back what stood on it.
     private func ordered(_ offs: [String: ScreenOffReason]) -> [LinkEffect] {
-        func rank(_ s: String) -> Int { shell.screens.firstIndex(of: s) ?? shell.screens.count }
+        func rank(_ s: String) -> Int { s == "tabs" ? .max : shell.screens.firstIndex(of: s) ?? shell.screens.count }
         return offs.keys.sorted { (rank($0), $0) < (rank($1), $1) }.map { .screenOff(screen: $0, reason: offs[$0]!) }
     }
 

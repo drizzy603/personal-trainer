@@ -36,7 +36,7 @@ final class PolicyTests: XCTestCase {
     /// Build 61's pieces (contract 10.6): known screens, so an unreadable value makes the file bad; absent means on; the
     /// two files the owner publishes read as they say.
     func testBuild61Pieces() throws {
-        XCTAssertEqual(Policy.knownScreens, ["coach", "coachHome", "log", "progress", "settings", "tabs"])
+        XCTAssertEqual(Policy.knownScreens, ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"])
         XCTAssertEqual(try parse("bad/tabs-maybe.json").failureValue, .badValue("screens.tabs"))
         XCTAssertEqual(try parse("bad/coachHome-maybe.json").failureValue, .badValue("screens.coachHome"))
         let before = try parse("good/m2-before-upload.json").get()
@@ -79,6 +79,13 @@ final class PolicyTests: XCTestCase {
         XCTAssertTrue(try parse("good/m2-on.json").get().screenOn("log"), "a file from before the piece leaves it on")
         XCTAssertEqual(try parse("good/log-off.json").get(), Policy(screens: ["log": .off]))
         XCTAssertEqual(try parse("bad/log-maybe.json").failureValue, .badValue("screens.log"))
+    }
+
+    /// Build 68's `screens.workout`.
+    func testWorkoutIsAKnownScreen() throws {
+        XCTAssertTrue(try parse("good/log-off.json").get().screenOn("workout"), "a file from before the piece leaves it on")
+        XCTAssertEqual(try parse("good/workout-off.json").get(), Policy(screens: ["workout": .off]))
+        XCTAssertEqual(try parse("bad/workout-maybe.json").failureValue, .badValue("screens.workout"))
     }
 
     /// A bad file changes nothing: not a half-applied one, not the defaults.

@@ -55,6 +55,10 @@ public enum ShellTabs {
     /// Coach tab is none of them: it has its own stack, and its two pieces go together.
     public static let overPage = ["log", "progress", "settings"]
 
+    /// The native screens over the page that are no tab (build 68): the workout, a layer over the Log or a small bar over the
+    /// tab bar on every tab. Each needs `log` alone (ShellPieces).
+    public static let layers = ["workout"]
+
     public static func isTab(_ id: String) -> Bool { ids.contains(id) }
 
     /// The tab the shell shows when the web view's first document starts (contract 2.4, 9): Coach for a cold

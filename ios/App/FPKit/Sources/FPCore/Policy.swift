@@ -37,9 +37,9 @@ public struct Policy: Codable, Equatable, Sendable {
     public static let version = 1
     /// A file larger than this is bad.
     public static let maxBytes = 64 * 1024
-    /// The screens this build reads switches for (contract 10.6; `settings` from build 65, `progress` from 66, `log` from 67): a value
+    /// The screens this build reads switches for (contract 10.6; `settings` from build 65, `progress` from 66, `log` from 67, `workout` from 68): a value
     /// it cannot read for one of them makes the file bad.
-    public static let knownScreens = ["coach", "coachHome", "log", "progress", "settings", "tabs"]
+    public static let knownScreens = ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"]
 
     /// The store's facade (shadow mirroring); off: no facade from the next document start.
     public var facade: Switch

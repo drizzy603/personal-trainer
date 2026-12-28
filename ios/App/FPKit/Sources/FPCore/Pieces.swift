@@ -10,7 +10,10 @@ import Foundation
 // - `coach` (the native chat) under a live tab root is on iff its own checks pass and `coachHome` is on (joint: there
 //   the chat's only host is the Coach tab's stack); under a classic root iff its own checks pass (build 60's overlay).
 // - A tab over the page (`ShellTabs.overPage`: `settings`, build 65's native Settings, `progress`, build 66's native
-//   Progress, and `log`, build 67's native Log) is on iff its own checks pass and `tabs` is on; nothing needs one, and none needs another.
+//   Progress, and `log`, build 67's native Log) is on iff its own checks pass and `tabs` is on; none needs another.
+// - A layer over the page (`ShellTabs.layers`: `workout`, build 68's native workout) is on iff its own checks pass and
+//   `log` is on: it stands over the native Log, and with that one web the page's own workout screen has it. Nothing
+//   needs a layer.
 // - A piece off for its own reason never reports `needs`. A name the rule does not know (a later build's screen) passes
 //   through untouched.
 // - A hello under a live tab root whose answer leaves `tabs` out falls the scene back first and is then negotiated on
@@ -26,7 +29,7 @@ import Foundation
 
 public enum ShellPieces {
     /// Every piece this rule knows, in the binary's order (contract 1.1). A binary's own are `ShellContract.binaryScreens`.
-    public static let all = ["coach", "coachHome", "log", "progress", "settings", "tabs"]
+    public static let all = ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"]
 
     /// What `needs` names for `tabs` whose own checks pass under a root that is not a live tab root.
     public static let root = "root"
@@ -51,6 +54,10 @@ public enum ShellPieces {
         // each tab over the page: tabs on
         for tab in ShellTabs.overPage where base.contains(tab) {
             if on.contains("tabs") { on.insert(tab) } else { needs[tab] = ["tabs"] }
+        }
+        // each layer over it: log on
+        for layer in ShellTabs.layers where base.contains(layer) {
+            if on.contains("log") { on.insert(layer) } else { needs[layer] = ["log"] }
         }
         // coach: joint with coachHome under a live tab root, alone otherwise
         if base.contains("coach") {

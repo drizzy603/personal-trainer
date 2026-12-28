@@ -128,6 +128,22 @@ public enum Intent: Equatable, Sendable {
     case logOpen(id: String, args: [String: String]?)
     /// Draw this picture (`what`: month, week or workout), as `progressShare`.
     case logShare(what: String, key: String)
+    /// The native workout's model now (answers {ok, json}; build 68).
+    case workoutSnapshot
+    /// Where the glass has it: `full`, over the Log, or `small`, the bar over the tab bar.
+    case workoutAt(size: String)
+    /// The picture `workoutShare` asked for (`what`: picture; answers {ok, png, name}).
+    case workoutRead(what: String, key: String)
+    /// What a button does, by `progressAct`'s rule.
+    case workoutAct(id: String, value: String?)
+    /// One set: `log` (idempotent by nonce), `numbers` while they are being set, `effort` (`value`), `fix` and `remove` (`seen`:
+    /// how many sets the glass showed done). `set` counts from 0. A number is text as typed, in the unit on screen; nil: nobody
+    /// touched it. True once answered; refused `invalid` with the field and why.
+    case workoutSet(id: String, lift: String, set: Int, seen: Int?, load: String?, count: String?, value: String?, nonce: String?)
+    /// Open the page's own sheet over the workout: an exercise's cues, its numbers, another in its place, one more.
+    case workoutOpen(id: String, args: [String: String]?)
+    /// Draw the finished workout's picture, as `progressShare`.
+    case workoutShare(what: String, key: String)
 
     /// The name `FPScreens.call` receives.
     public var name: String {
@@ -181,6 +197,13 @@ public enum Intent: Equatable, Sendable {
         case .logSave: return "log.save"
         case .logOpen: return "log.open"
         case .logShare: return "log.share"
+        case .workoutSnapshot: return "workout.snapshot"
+        case .workoutAt: return "workout.at"
+        case .workoutRead: return "workout.read"
+        case .workoutAct: return "workout.act"
+        case .workoutSet: return "workout.set"
+        case .workoutOpen: return "workout.open"
+        case .workoutShare: return "workout.share"
         }
     }
 
@@ -190,7 +213,7 @@ public enum Intent: Equatable, Sendable {
         case .ping, .coachSnapshot, .coachStop, .coachRetry, .coachBack, .coachCancelIntake,
              .coachRestorePrevious, .coachRegenerate, .coachOpenSettings, .coachClearImage,
              .coachHomeSnapshot, .coachHomeOpenChat, .coachHomeDisconnect, .coachHomeClearChat, .coachHomeStartIntake,
-             .coachHomeOpenStarter, .settingsSnapshot, .progressSnapshot, .logSnapshot:
+             .coachHomeOpenStarter, .settingsSnapshot, .progressSnapshot, .logSnapshot, .workoutSnapshot:
             return [:]
         case .shellCovered(let on): return ["on": .bool(on)]
         case .coachSend(let text, let image, let usePending, let nonce):
@@ -217,14 +240,15 @@ public enum Intent: Equatable, Sendable {
             return a
         case .tabsBar(let bar): return ["h": .number(Double(bar.h)), "safe": .number(Double(bar.safe)), "rev": .number(Double(bar.rev))]
         case .coachHomeSetKey(let secret), .settingsSetKey(let secret): return ["secret": .string(secret)]
-        case .settingsAct(let id, let value), .progressAct(let id, let value), .logAct(let id, let value):
+        case .settingsAct(let id, let value), .progressAct(let id, let value), .logAct(let id, let value), .workoutAct(let id, let value):
             var a: [String: JSONValue] = ["id": .string(id)]
             if let value { a["value"] = .string(value) }
             return a
         case .settingsOpen(let id): return ["id": .string(id)]
         case .settingsPage(let path): return ["path": .array(path.map(JSONValue.string))]
         case .settingsRestore(let text): return ["text": .string(text)]
-        case .progressRead(let what, let key), .progressShare(let what, let key), .logShare(let what, let key):
+        case .progressRead(let what, let key), .progressShare(let what, let key), .logShare(let what, let key),
+             .workoutRead(let what, let key), .workoutShare(let what, let key):
             return ["what": .string(what), "key": .string(key)]
         case .logAt(let place, let day, let path, let form):
             var a: [String: JSONValue] = ["place": .string(place)]
@@ -238,7 +262,13 @@ public enum Intent: Equatable, Sendable {
             if let text { a["text"] = .string(text) }
             return a
         case .logSave(let key, let fields, let nonce): return ["key": .string(key), "fields": .object(fields), "nonce": .string(nonce)]
-        case .progressOpen(let id, let args), .logOpen(let id, let args):
+        case .workoutAt(let size): return ["size": .string(size)]
+        case .workoutSet(let id, let lift, let set, let seen, let load, let count, let value, let nonce):
+            var a: [String: JSONValue] = ["id": .string(id), "lift": .string(lift), "set": .number(Double(set))]
+            if let seen { a["seen"] = .number(Double(seen)) }
+            for (k, v) in [("load", load), ("count", count), ("value", value), ("nonce", nonce)] { if let v { a[k] = .string(v) } }
+            return a
+        case .progressOpen(let id, let args), .logOpen(let id, let args), .workoutOpen(let id, let args):
             var a: [String: JSONValue] = ["id": .string(id)]
             if let args { a["args"] = .object(args.mapValues(JSONValue.string)) }
             return a
@@ -264,7 +294,7 @@ public enum Intent: Equatable, Sendable {
     public var timeout: TimeInterval { waits ? 40 : IntentSignature.named(name)?.timeout ?? 2 }
 
     /// The native piece it belongs to, for the breaker (contract 4.4): the name's part before the first `.` when it is a
-    /// piece (`coach.*`, `coachHome.*`, `log.*`, `progress.*`, `settings.*`, `tabs.*`); nil for the shell's own (ping, shell.covered, confirm,
+    /// piece (`coach.*`, `coachHome.*`, `log.*`, `progress.*`, `settings.*`, `tabs.*`, `workout.*`); nil for the shell's own (ping, shell.covered, confirm,
     /// toast.undo, screens.off), which count against every live piece.
     public var screen: String? {
         guard let dot = name.firstIndex(of: ".") else { return nil }
@@ -383,6 +413,15 @@ public enum Intent: Equatable, Sendable {
         case "log.save": self = .logSave(key: try str("key"), fields: try object("fields"), nonce: try str("nonce"))
         case "log.open": self = .logOpen(id: try str("id"), args: try optionalTexts("args"))
         case "log.share": self = .logShare(what: try str("what"), key: try str("key"))
+        case "workout.snapshot": self = .workoutSnapshot
+        case "workout.at": self = .workoutAt(size: try str("size"))
+        case "workout.read": self = .workoutRead(what: try str("what"), key: try str("key"))
+        case "workout.act": self = .workoutAct(id: try str("id"), value: try optionalStr("value"))
+        case "workout.set":
+            self = .workoutSet(id: try str("id"), lift: try str("lift"), set: try int("set"), seen: try optional("seen", int), load: try optionalStr("load"),
+                               count: try optionalStr("count"), value: try optionalStr("value"), nonce: try optionalStr("nonce"))
+        case "workout.open": self = .workoutOpen(id: try str("id"), args: try optionalTexts("args"))
+        case "workout.share": self = .workoutShare(what: try str("what"), key: try str("key"))
         default: throw ParseError.unknownName(name)
         }
     }
@@ -531,6 +570,13 @@ public struct IntentSignature: Equatable, Sendable {
         .init("log.save", ["key": "string", "fields": "{field}", "nonce": "string"], timeout: 5),
         .init("log.open", ["id": "string", "args": "{string}?"]),
         .init("log.share", ["what": "string", "key": "string"]),
+        .init("workout.snapshot", timeout: 5),
+        .init("workout.at", ["size": "string"]),
+        .init("workout.read", ["what": "string", "key": "string"], timeout: 5),
+        .init("workout.act", ["id": "string", "value": "string?"], timeout: 5),
+        .init("workout.set", ["id": "string", "lift": "string", "set": "int", "seen": "int?", "load": "string?", "count": "string?", "value": "string?", "nonce": "string?"], timeout: 5),
+        .init("workout.open", ["id": "string", "args": "{string}?"]),
+        .init("workout.share", ["what": "string", "key": "string"]),
     ]
 
     public static func named(_ name: String) -> IntentSignature? { all.first { $0.name == name } }
