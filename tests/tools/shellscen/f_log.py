@@ -770,10 +770,22 @@ def rose(a, b):
     return 'changed' if b[0] > a[0] else 'out' if b[1] > a[1] else None
 
 
+def stepped(seq, i, j, by):
+    """Whether reading j of `seq` is reading i plus `by`. A reading that did not answer (None, or no reading there at all)
+    is False, never an error: the check it belongs to fails and the scenario's other checks are still judged."""
+    try:
+        a, b = seq[i], seq[j]
+    except (IndexError, TypeError, KeyError):
+        return False
+    return all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)) and b == a + by
+
+
 def twice_checks(d):
     """The judging of log-twice, on what its launches gave (`d`): [(what, ok, detail)]. A second press is held by the
     page (its act answered busy) or by the shell before the page hears of it (no second act, and the store's line for it:
-    `quickHeld` and `slowHeld` say which, 'changed' or 'out'). One act with no line of the shell's is held by nobody known."""
+    `quickHeld` and `slowHeld` say which, 'changed' or 'out'). One act with no line of the shell's is held by nobody known.
+    The counts (`n`, `runs`) are compared through `stepped`: one that was not read fails its check and breaks nothing."""
+    n, runs = (d[k] if isinstance(d[k], list) else [] for k in ('n', 'runs'))
     def held(acts, line):
         if acts == ['done', 'refused busy'] and not line:
             return 'the page (refused busy)'
@@ -782,13 +794,13 @@ def twice_checks(d):
         ('Start pressed twice: one overview over the Log, one act taken, no workout begun', d['startSheets'] == 1 and d['start'].count('done') == 1 and len(d['start']) <= 2
          and d['runner'] is False, {k: d[k] for k in ('startSheets', 'start', 'runner')}),
         ('a day pressed twice: the glass on that day, told once', d['day'] not in (None, 'today') and d['dayAts'] == 1, {k: d[k] for k in ('day', 'dayAts')}),
-        ('a weigh-in\'s Delete pressed twice in one task: one row gone, the second press held', held(d['quick'], d['quickHeld']) is not None and d['n'][1] == d['n'][0] - 1,
-         {'acts': d['quick'], 'held by': held(d['quick'], d['quickHeld']), 'weigh-ins': d['n'][:2]}),
-        ('the row that moved up pressed 0.6 s after a Delete: held, nothing more gone', held(d['slow'], d['slowHeld']) is not None and d['n'][3] == d['n'][2] - 1,
-         {'acts': d['slow'], 'held by': held(d['slow'], d['slowHeld']), 'weigh-ins': d['n'][2:4]}),
-        ('two Deletes 1.3 s apart both go', d['apart'] == ['done', 'done'] and d['n'][5] == d['n'][4] - 2, {'acts': d['apart'], 'weigh-ins': d['n'][4:6]}),
-        ('Undo pressed twice puts one row back', d['undos'][:1] == [True] and d['n'][7] == d['n'][6] + 1, {'undo tapped': d['undos'], 'weigh-ins': d['n'][6:8]}),
-        ('the intent log.save sent twice with one nonce and fields typed in this tool (the page\'s half; no tool presses a sheet\'s Save twice) files one log, both answered ok', d['saves'] == ['done', 'done'] and d['runs'][1] == d['runs'][0] + 1, {'answers': d['saves'], 'runs': d['runs']}),
+        ('a weigh-in\'s Delete pressed twice in one task: one row gone, the second press held', held(d['quick'], d['quickHeld']) is not None and stepped(n, 0, 1, -1),
+         {'acts': d['quick'], 'held by': held(d['quick'], d['quickHeld']), 'weigh-ins': n[:2]}),
+        ('the row that moved up pressed 0.6 s after a Delete: held, nothing more gone', held(d['slow'], d['slowHeld']) is not None and stepped(n, 2, 3, -1),
+         {'acts': d['slow'], 'held by': held(d['slow'], d['slowHeld']), 'weigh-ins': n[2:4]}),
+        ('two Deletes 1.3 s apart both go', d['apart'] == ['done', 'done'] and stepped(n, 4, 5, -2), {'acts': d['apart'], 'weigh-ins': n[4:6]}),
+        ('Undo pressed twice puts one row back', d['undos'][:1] == [True] and stepped(n, 6, 7, 1), {'undo tapped': d['undos'], 'weigh-ins': n[6:8]}),
+        ('the intent log.save sent twice with one nonce and fields typed in this tool (the page\'s half; no tool presses a sheet\'s Save twice) files one log, both answered ok', d['saves'] == ['done', 'done'] and stepped(runs, 0, 1, 1), {'answers': d['saves'], 'runs': d['runs']}),
     ]
 
 
@@ -1040,7 +1052,7 @@ def SELF_TEST(case):
     cold = {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots, 'ground': 245.0, 'began': 300, 'unread': 0}
     judge(S_COLD, cold_checks, cold,
           (('first', web, 0), ('first', dict(base, hollow=False), 0), ('first', dict(base, day='another'), 0), ('presents', 0, 1), ('presents', 2, 1), ('heard', 5003100, 1),
-           ('heard', None, 1), ('late', 1, 1), ('shots', shots + [shot(2500, 'bare', 244.6)], 2), ('shots', shots[:2], (2, 3)), ('shots', [shot(700, 'bare', 11.0)] + shots[1:], 2),
+           ('heard', None, 1), ('origin', None, 1), ('late', 1, 1), ('shots', shots + [shot(2500, 'bare', 244.6)], 2), ('shots', shots[:2], (2, 3)), ('shots', [shot(700, 'bare', 11.0)] + shots[1:], 2),
            ('shots', [shots[0], shot(1100, 'other', 240.0)] + shots[2:], 2), ('shots', shots + [shot(2500, 'other', 240.0)], 2), ('shots', [shot(700, 'other', 240.0)] + shots[1:], 2),
            ('shots', [shots[0], shot(3400, 'bare', 244.6), shot(3900, 'log', 244.9)], 2), ('began', None, 2), ('shots', [], (2, 3)),
            # a shot is stamped before its capture and after it: the bound is held on the later stamp (2900 and 3600 ms from a document that began at 300)
@@ -1224,7 +1236,7 @@ def SELF_TEST(case):
 
     twice = {'startSheets': 1, 'start': ['done', 'refused busy'], 'runner': False, 'day': 'another', 'dayAts': 1, 'quick': ['done', 'refused busy'], 'quickHeld': None,
              'slow': ['done', 'refused busy'], 'slowHeld': None, 'apart': ['done', 'done'], 'n': [3, 2, 3, 2, 3, 1, 1, 2], 'undos': [True, False], 'saves': ['done', 'done'], 'runs': [2, 3]}
-    judge(S_TWICE, twice_checks, twice, (('startSheets', 2, 0), ('startSheets', 0, 0), ('start', ['done', 'done'], 0), ('start', [], 0), ('runner', True, 0), ('day', 'today', 1), ('day', None, 1),
+    judge(S_TWICE, twice_checks, twice, (('startSheets', 2, 0), ('startSheets', 0, 0), ('start', ['done', 'done'], 0), ('start', [], 0), ('start', ['done', 'refused busy', 'refused busy'], 0), ('runner', True, 0), ('day', 'today', 1), ('day', None, 1),
                                         ('dayAts', 2, 1), ('dayAts', 0, 1), ('quick', ['done', 'done'], 2), ('quick', ['done'], 2), ('quickHeld', 'changed', 2), ('quickHeld', 'out', 2), ('slowHeld', 'out', 3),
                                         ('n', [3, 1, 3, 2, 3, 1, 1, 2], 2), ('slow', ['done', 'done'], 3), ('slow', ['done'], 3), ('slow', ['refused busy'], 3),
                                         ('n', [3, 2, 3, 1, 3, 1, 1, 2], 3), ('apart', ['done', 'refused busy'], 4), ('n', [3, 2, 3, 2, 3, 2, 1, 2], 4), ('undos', [False, False], 5),
@@ -1232,6 +1244,15 @@ def SELF_TEST(case):
     case('%s: the double save\'s check says what it is, the intent log.save sent twice with fields typed in this tool' % S_TWICE,
          [w for w, _, _ in twice_checks(twice) if 'nonce' in w] and all('the intent log.save' in w and 'typed in this tool' in w for w, _, _ in twice_checks(twice) if 'nonce' in w),
          [w for w, _, _ in twice_checks(twice) if 'nonce' in w])
+    def unread(**kw):   # a reading that did not answer is None: its check fails and the others are still judged
+        try:
+            return [ok for _, ok, _ in twice_checks(dict(twice, **kw))]
+        except (TypeError, IndexError) as e:
+            return 'the judging broke: %r' % (e,)
+    for what, kw, lost in (('the count after the quick Delete', {'n': [3, None, 3, 2, 3, 1, 1, 2]}, {2}), ('the count before it', {'n': [None, 2, 3, 2, 3, 1, 1, 2]}, {2}),
+                           ('every count', {'n': [None] * 8}, {2, 3, 4, 5}), ('the counts cut short', {'n': [3, 2, 3]}, {3, 4, 5}), ('no counts at all', {'n': None}, {2, 3, 4, 5}),
+                           ('the runs after the saves', {'runs': [2, None]}, {6}), ('the runs before them', {'runs': [None, 3]}, {6}), ('no runs', {'runs': None}, {6})):
+        case('%s: %s not read fails its own checks and breaks nothing' % (S_TWICE, what), unread(**kw) == [i not in lost for i in range(7)], unread(**kw))
     case('%s: a second press the shell held by itself passes too, with one act and its line' % S_TWICE,
          all(ok for _, ok, _ in twice_checks(dict(twice, slow=['done'], slowHeld='changed'))) and all(ok for _, ok, _ in twice_checks(dict(twice, quick=['done'], quickHeld='out')))
          and not all(ok for _, ok, _ in twice_checks(dict(twice, quick=['done'], quickHeld='some other line'))))
@@ -1250,6 +1271,7 @@ def SELF_TEST(case):
     for what, root, frames in (('before the runner is drawn', [nat, run], [flat, dict(lay[0], wall=1101)]), ('with no frame of the page at all', [nat, run], []),
                                ('with the runner gone before the Log is back', [nat, run, dict(nat, wall=1500)], [flat, *lay, dict(flat, wall=1400)]),
                                ('on another tab', [nat, dict(run, tab='progress')], [flat, *lay]),
+                               ('while the page\'s newest frame, the runner on it, is of another tab', [nat, run], [flat, lay[0], dict(lay[1], tab='progress')]),
                                ('twice, the second time bare', [nat, run, dict(nat, wall=1500), dict(run, wall=1600)], [flat, *lay, dict(flat, wall=1510)])):
         got = stray(root, frames)
         case('%s: the page on its ground %s is found' % (S_WORK, what), bool(got) and len(got) == 1, got)

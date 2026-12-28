@@ -677,7 +677,7 @@ held the second press, the page's `busy` or one of the shell's two lines, and th
 stands beside it), `log-marker` and `log-breaker` (the crash mark and three questions
 with no answer turn the Log off alone for the pair; About says why; Try native Log
 again) and `log-classic` (the classic root: no native Log, the steps errors, About
-saying why). The other native tabs are read beside each. This binary's probe does not
+saying why). The other native tabs are read beside `log-policy`, `log-switch`, `log-marker` and `log-breaker` only; the other drills do not read them. This binary's probe does not
 know the forms' own steps (`log.type`, `log.save`, `log.cancel` and their kin answer
 `unknownStep`): the run says so as a fact, and no drill types into a form.
 A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
@@ -962,7 +962,7 @@ composer and the key field, the App's `openURL`, `openURLOnActive`, `share` and
 `sceneCycle` hooks, `-fpOpenURL`, `sceneDestroy`, `blockPage` with its confirming
 `ping`, native Settings' `settings.press`, `.back` and `.retap`, native Progress'
 `progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, the native Log's
-`log.press`, `.back`, `.close`, `.retap` and `.wait` (build 67; the app's build number is read from `--app`'s Info.plist, and from 67 on the Log's launch fails where the tab is the page's, which before 67 passes as it did: a flag that did not offer the Log left every check of the native Log unrun), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
+`log.press`, `.back`, `.close`, `.retap`, `.wait` and, in its error form only (its success is never run for the Log), `.scroll` (build 67; the app's build number is read from `--app`'s Info.plist, and from 67 on the Log's launch fails where the tab is the page's, which before 67 passes as it did: a flag that did not offer the Log left every check of the native Log unrun), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
 one, a bar a sheet hides, the shell's confirm over the bar and the hub); setup's
 chat (Cancel, no control named Back); the classic root a device switch pins
 ({kind: classic}, every tab-root step an error); every state's reports

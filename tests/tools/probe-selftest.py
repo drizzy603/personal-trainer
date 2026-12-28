@@ -2567,6 +2567,12 @@ def self_test():
     case('a press on the Log says its control by its place in the list; a weigh-in\'s number, a value, or a name in an error\'s list is a fault',
          EVENTS['log.press'](lpress) is None and EVENTS['log.press'](dict(lpress, id='delete:weight:1700000000011')) and EVENTS['log.press'](dict(lpress, value='181.4'))
          and EVENTS['log.press']({**lpress, 'ok': False, 'error': 'nothing', 'id': 'lift:', 'controls': ['lift:Bench Press']}) and True, EVENTS['log.press'](lpress))
+    case('a state\'s report of the Log is held to its shape where the state is read: a place with the activity it is of is a fault there, a Log right as it is and none are not',
+         len(shape({'log': dict(glass, place='sport:tennis')}, {'log': STATE['log']})) == 1 and shape({'log': glass}, {'log': STATE['log']}) == []
+         and shape({'log': None}, {'log': STATE['log']}) == [], shape({'log': dict(glass, place='sport:tennis')}, {'log': STATE['log']}))
+    case('a press on the Log says its kind in the probe\'s own words: any other word (a lift\'s name where the kind goes) is a fault',
+         EVENTS['log.press'](dict(lpress, kind='Bench Press')) and EVENTS['log.press'](dict(lpress, kind=None)) and all(EVENTS['log.press'](dict(lpress, kind=k)) is None for k in ('tap', 'goal', 'ask', 'answer', 'glass', 'pick')),
+         EVENTS['log.press'](dict(lpress, kind='Bench Press')))
     case('the row a launch opens a page by: the week\'s where the screen has it, else the first workout\'s, none where neither stands',
          log_row(['place:#1', 'workout:#1', 'thisweek']) == ('thisweek', 'thisweek') and log_row(['place:#1', 'workout:#1', 'workout:#2']) == ('workout:#1', 'workout')
          and log_row(['place:#1', 'starter']) == (None, None) and log_row(None) == (None, None))
@@ -2619,8 +2625,13 @@ def self_test():
     ps8, ps12 = canary_pieces(can), canary_pieces(can, BYTES_WINDOW)
     case('its pieces: the whole canary and 9 windows of 8 (text), 5 of 12 (files)', ps8[0] == can and len(ps8) == 10 and len(ps12) == 6
          and all(len(p) == 8 for p in ps8[1:]) and all(len(p) == 12 for p in ps12[1:]), (len(ps8), len(ps12)))
-    case('a text holding 8 of its characters in a row is a hit; 7 are not', text_hits('x' + rand[3:11] + 'y', can) == [rand[3:11]]
-         and text_hits('x' + rand[3:10] + 'y', can) == [], text_hits('x' + rand[3:11] + 'y', can))
+    # the marks round the pieces are none a canary can hold: between two letters, 7 of its characters read as 8 whenever
+    # the canary's next one was that letter (1 run in 31 failed so, on a canary whose 11th character was y)
+    case('a text holding 8 of its characters in a row is a hit; 7 are not', text_hits('-' + rand[3:11] + '.', can) == [rand[3:11]]
+         and text_hits('-' + rand[3:10] + '.', can) == [], (text_hits('-' + rand[3:11] + '.', can), text_hits('-' + rand[3:10] + '.', can)))
+    for made in ('abcdefghijylmnop', 'abxdefghijklmnop'):   # the two canaries the old marks failed on
+        case('and on a canary whose characters beside the 7 are the letters x or y (%s)' % made, text_hits('-' + made[3:11] + '.', CANARY_PREFIX + made) == [made[3:11]]
+             and text_hits('-' + made[3:10] + '.', CANARY_PREFIX + made) == [], text_hits('-' + made[3:10] + '.', CANARY_PREFIX + made))
     for enc in ENCODINGS:
         case('a file holding 12 of its characters as %s is a hit, named so' % enc, (rand[2:14], enc) in bytes_hits(b'\0\1' + rand[2:14].encode(enc) + b'\xff', can), enc)
     case('a file holding 11 is not; nor one with the key split by a byte', bytes_hits(rand[:11].encode(), can) == []

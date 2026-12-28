@@ -207,15 +207,15 @@ CONTRACT = os.path.join(HERE, '..', '..', 'ios', 'App', 'FPKit', 'Sources', 'FPC
 def binary_pieces(shell):
     """The screens a binary of build `shell` compiles in (FPCore ShellContract.binaryScreens), sorted: build 60 the chat
     alone, 61 to 64 the chat, the Coach tab's home and the tab bar, 65 the native Settings too, 66 the native Progress,
-    from 67 the native Log. The build number is bumped only before an archive (release-ios.sh), so a number below 67
-    says nothing about the newest pieces: it has every piece its own build has, whatever the checkout says, and what this
-    checkout's own list adds to them (a build in the making still carries the number before its own); a list that cannot
-    be read ends the run (RuntimeError), and never shortens what is expected. From 67 the number alone says it."""
+    from 67 the native Log. The build number is bumped only before an archive (release-ios.sh), so a number
+    says nothing about the newest pieces: a binary has every piece its own build has, whatever the checkout says, and what
+    this checkout's own list adds to them (a build in the making still carries the number before its own: the newest
+    number too, so the build after 67 is expected to have its piece while it is still numbered 67); a list that cannot
+    be read ends the run (RuntimeError), and never shortens what is expected."""
     if int(shell) < 61:
         return ['coach']
-    if int(shell) >= 67:
-        return ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']
-    own = ['coach', 'coachHome', 'tabs'] + (['settings'] if int(shell) >= 65 else []) + (['progress'] if int(shell) >= 66 else [])
+    own = (['coach', 'coachHome', 'tabs'] + (['settings'] if int(shell) >= 65 else []) + (['progress'] if int(shell) >= 66 else [])
+           + (['log'] if int(shell) >= 67 else []))
     try:
         with open(CONTRACT, encoding='utf-8') as f:
             m = re.search(r'binaryScreens = \[([^\]]*)\]', f.read())
@@ -2351,10 +2351,16 @@ def self_test():
          [pieces(n, t) for n, t in (('65', lost), ('65', now), ('66', lost), ('60', None))]
          == [['coach', 'coachHome', 'settings', 'tabs'], ['coach', 'coachHome', 'progress', 'settings', 'tabs'], ['coach', 'coachHome', 'progress', 'settings', 'tabs'], ['coach']])
     logged = 'binaryScreens = ["coach", "coachHome", "log", "settings", "progress", "tabs"]'
-    case('build 67 has the native Log whatever the checkout\'s list says, and with no list at all; a 66 has it only once the list names it',
-         [pieces(n, t) for n, t in (('67', lost), ('67', None), ('66', logged), ('66', now))]
-         == [['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']] * 3 + [['coach', 'coachHome', 'progress', 'settings', 'tabs']],
-         [pieces(n, t) for n, t in (('67', lost), ('67', None), ('66', logged), ('66', now))])
+    case('build 67 has the native Log whatever the checkout\'s list says; a 66 has it only once the list names it; with no list to read a 67 stops the run as every build from 61 does',
+         [pieces(n, t) for n, t in (('67', lost), ('67', now), ('66', logged), ('66', now), ('67', None))]
+         == [['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']] * 3 + [['coach', 'coachHome', 'progress', 'settings', 'tabs'], 'stopped: the binary\'s screens could not be read'],
+         [pieces(n, t) for n, t in (('67', lost), ('67', now), ('66', logged), ('66', now), ('67', None))])
+
+    ahead = 'binaryScreens = ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"]'
+    case('a build in the making still numbered 67: what the checkout\'s list adds is expected of it too, as of the builds before; a later number the same',
+         [pieces(n, t) for n, t in (('67', ahead), ('68', ahead), ('67', logged))]
+         == [['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs', 'workout']] * 2 + [['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']],
+         [pieces(n, t) for n, t in (('67', ahead), ('68', ahead), ('67', logged))])
 
     class OnePass:   # what web_log reads of a pass: whether its Log is native, its root, and where the container is
         def __init__(self, log, tabs, d):
