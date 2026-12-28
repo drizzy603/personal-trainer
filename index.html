@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261227-4"/>
+<meta name="build" content="20261227-5"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24760,8 +24760,9 @@ function _prgAct(id, value, on){   // on: the native tab it was pressed on, Prog
   if(d.bad) return _prgNo('bad-args');
   if(d.same) return {ok:true};
   var k=id.replace(/^(notice:[a-z]+)\.(?:first|quiet)$/, '$1');   // a notice is one question: while one of its buttons is at work the other waits
-  if(_prgBusy[k] || (tab==='log' && _lgTwice(id, value))) return _prgNo('busy');
-  _prgRun(k, d.run||function(){ showToast(d.no, 'err'); }, tab);
+  if(_prgBusy[k] || (tab==='log' && (_lgKinRests(id) || _lgTwice(id, value)))) return _prgNo('busy');   // a press the rest refuses is not written down
+  var kin=tab==='log' && d.run ? _lgKin(id) : '';
+  _prgRun(k, !d.run ? function(){ showToast(d.no, 'err'); } : !kin ? d.run : function(){ try{ return d.run(); } finally{ _lgWent[kin]=performance.now(); } }, tab);
   return d.no ? _prgNo('invalid') : {ok:true};
 }
 // What an act comes to: {run}, {same:1} (it stands so already), {no: why it is refused, in words}, {bad:1}, or null: there
@@ -25771,6 +25772,19 @@ function _lgTwice(id, value){
   if(!twice) _lgTap={id:key, at:t};
   return twice;
 }
+// A row that goes puts the next one under the finger: a weigh-in's or a measurement's delete, and what the day asks (a
+// notice's button, a rest day's Leave it out: the next open workout takes its line). One more of its kind waits until
+// that has stood for KIN_REST (in the app, 27 Dec 2026: the second of two taps 0.45 to 0.8 s apart on one spot deleted
+// the weigh-in that had moved up, and in Lime put the next notice away unseen; the shell holds another press off only
+// until the change is 0.35 s old, while a form's sheet holds a second tap off about this long). The rest counts from the
+// end of the first one's work, done or broken. Two presses of one task were both made on the list as it stood: each
+// still takes its own row. A log's delete is no kind: its question stands in front of it.
+var KIN_REST=900, _lgWent={};
+function _lgKin(id){
+  var m=/^(?:(notice:[a-z]+\.(?:first|quiet)$|skip:)|delete:(weight|measure):)/.exec(id);
+  return !m ? '' : m[1] ? 'ask' : 'delete:'+m[2];
+}
+function _lgKinRests(id){ var k=_lgKin(id); return !!k && performance.now()-(_lgWent[k]||-KIN_REST)<KIN_REST; }
 // Each notice's two buttons, by the functions of today's own. (Sharing a week or a month is log.share.)
 var _LG_ANSWERS={
   lapse:[lapseRewind, lapseKeep], health:[logPendingHealthRun, dismissPendingHealthRun],

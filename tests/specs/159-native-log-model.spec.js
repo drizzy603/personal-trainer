@@ -1061,20 +1061,86 @@ serial('the same press twice, one thing: at once and while the first one\u2019s 
     const r = await page.evaluate(async () => {
       const o = {}, press = async (id, value) => { const x = await __ask('act', { id, value }); return x.ok ? 'ok' : x.error; }, plan = () => getWeekPlanForWeek(9).map((p) => p.type).join(' ');
       o.parts = [await press('delete:measure:0:2026-12-13'), await press('delete:measure:0:2026-12-13')]; await __wait(60); o.parts.push(await press('delete:measure:0:2026-12-13'), getMeasurements().length);
+      // 0.46 s on, the one that moved up reads the same and lies under the finger: it waits until it has stood (0.9 s)
       await __wait(400); o.parts.push(await press('delete:measure:0:2026-12-13')); await __wait(30); o.parts.push(getMeasurements().length);
+      await __wait(600); o.parts.push(await press('delete:measure:0:2026-12-13')); await __wait(30); o.parts.push(getMeasurements().length);
       // the two days change places, and would again
       o.swap = [await press('move:2026-12-14', '2026-12-15')]; await __wait(100); o.swap.push(await press('move:2026-12-14', '2026-12-15'), plan()); await __wait(400); o.swap.push(await press('move:2026-12-14', '2026-12-15')); await __wait(30); o.swap.push(plan());
       // another value is another press, so is another id
       o.week = [await press('week', '8')]; await __wait(20); o.week.push(await press('week', '7')); await __wait(20); o.week.push(currentWeek, await press('goal.bench', '230'), await press('goal.squat', '330')); await __wait(20); o.week.push(getBenchGoal(), getSquatGoal());
       return o;
     });
-    assert(J(r) === J({ parts: ['ok', 'busy', 'busy', 2, 'ok', 1], swap: ['ok', 'busy', 'Run Push Pull Rest Legs Cycling Rest', 'ok', 'Push Run Pull Rest Legs Cycling Rest'], week: ['ok', 'ok', 7, 'ok', 'ok', 230, 330] }), J(r));
+    assert(J(r) === J({ parts: ['ok', 'busy', 'busy', 2, 'busy', 2, 'ok', 1], swap: ['ok', 'busy', 'Run Push Pull Rest Legs Cycling Rest', 'ok', 'Push Run Pull Rest Legs Cycling Rest'], week: ['ok', 'ok', 7, 'ok', 'ok', 230, 330] }), J(r));
   }, { seed: { kt_measurements: TWO } });
   // Health is asked for once, however long it takes
   await native('places', async (app, page) => {
     const r = await page.evaluate(async () => { let done, n = 0; importFromHealth = () => { n++; return new Promise((r) => { done = r; }); }; lsDel('kt_hk_last_sync'); render(); const press = async () => { const x = await __ask('act', { id: 'health.connect' }); return x.ok ? 'ok' : x.error; };
       const o = [await press()]; await __wait(500); o.push(await press()); done(); await __wait(500); o.push(await press()); await __wait(20); return o.concat(n); });
     assert(J(r) === J(['ok', 'busy', 'ok', 2]), 'Health: ' + J(r));
+  });
+});
+serial('a row taken away puts the next one under the finger: one more of its kind waits until that has stood, and is a press of its own after', async () => {
+  // In the app, 27 Dec 2026: the second of two taps 0.45 to 0.8 s apart on one spot deleted the weigh-in that had moved up (the
+  // shell holds another press off only until the change is 0.35 s old), and in Lime put the next notice away unseen.
+  // The waits are counted from a moment after the first press' work: 'a press of its own' never comes early on a slow machine.
+  await native('places', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const t = todayISO(), o = {}, press = async (id) => { const x = await __ask('act', { id }); return x.ok ? 'ok' : x.error; }, ids = () => getBodyWeights().map((e) => e.id);
+      // which presses rest a kind, and which: what the day asks is one, a log's delete none (its question stands in front of it)
+      o.kin = typeof _lgKin !== 'function' ? 'no kinds' : ['notice:review.quiet', 'notice:missed.first', 'skip:2026-12-16:Pull', 'delete:weight:9000', 'delete:measure:0:2026-12-13', 'delete:run:5:2026-12-14', 'delete:session:5:2026-12-14', 'delete:sport:5:2026-12-14',
+        'move:2026-12-14', 'move:run:5:2026-12-14', 'coach.hide', 'start', 'resume', 'week', 'goal.bench', 'notice:review', 'notices'].map(_lgKin);
+      lsSet('kt_bw', [0, 1, 2, 3].map((i) => ({ id: 9000 + i, date: addDays(t, -i), weight: 180 + i })));
+      lsSet('kt_measurements', [0, 1].map((i) => ({ date: addDays(t, -i * 7), waist: 34 - i }))); render(); await __wait(60);
+      o.bw = [await press('delete:weight:9000')]; await __wait(60);
+      // a measurement is another list on another page: it goes at once
+      o.other = [await press('delete:measure:0:' + getMeasurements()[0].date)]; await __wait(40); o.other.push(getMeasurements().length);
+      // 0.6 s on, the weigh-in that moved up waits
+      await __wait(540); o.bw.push(await press('delete:weight:9001'), ids());
+      // 0.9 s after the first one went it has stood: a tap on it counts, though one on it was refused 0.32 s ago
+      await __wait(320); o.bw.push(await press('delete:weight:9001')); await __wait(60); o.bw.push(ids());
+      return o;
+    });
+    assert(J(r) === J({ kin: ['ask', 'ask', 'ask', 'delete:weight', 'delete:measure', '', '', '', '', '', '', '', '', '', '', '', ''],
+      bw: ['ok', 'busy', [9001, 9002, 9003], 'ok', [9002, 9003]], other: ['ok', 1] }), 'weigh-ins: ' + J(r));
+  });
+  // the row went and its work then broke (its toast): the list has moved all the same, so the kind rests
+  await native('places', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const press = async (id) => { const x = await __ask('act', { id }); return x.ok ? 'ok' : x.error; }, ids = getBodyWeights().map((e) => e.id), toast = showUndoToast;
+      showUndoToast = () => { showUndoToast = toast; throw new Error('x'); };
+      const o = [await press('delete:weight:' + ids[0])]; await __wait(60); o.push(showUndoToast === toast, getBodyWeights().length, await press('delete:weight:' + ids[1])); await __wait(60); o.push(getBodyWeights().length);
+      return o;
+    });
+    assert(J(r) === J(['ok', true, 3, 'busy', 3]), 'a work that broke: ' + J(r));
+  });
+});
+serial('a notice put away puts the next one under the finger: its buttons wait until it has stood, then they count', async () => {
+  // the week's wrap put away, and the look back at the week that takes its place
+  await native('monday', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const press = async (id) => { const x = await __ask('act', { id }); return x.ok ? 'ok' : x.error; }, up = () => _lgSaying().map((n) => n.id).join(' '), seen = () => localStorage.getItem('kt_last_review_week');
+      await __ask('read', { what: 'page', key: 'notices' });
+      const was = seen(), o = [up(), await press('notice:weekwrap.quiet')]; await __wait(60);
+      // half a second on, neither of its buttons counts
+      await __wait(440); o.push(await press('notice:review.quiet'), await press('notice:review.first')); await __wait(40); o.push(up(), seen() === was);
+      await __wait(420); await __ask('read', { what: 'page', key: 'notices' }); o.push(await press('notice:review.quiet')); await __wait(60); o.push(up(), seen() === was);
+      return o;
+    });
+    assert(J(r) === J(['weekwrap review', 'ok', 'busy', 'busy', 'review', true, 'ok', '', false]), 'notices: ' + J(r));
+  });
+});
+serial('a workout left out on a rest day puts the next open one under the finger: that one waits until it has stood', async () => {
+  // Thursday, a rest day, with Monday's and Wednesday's workouts open: the line that asks stands in one place and names one of them
+  await native('rest', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const press = async (id) => { const x = await __ask('act', { id }); return x.ok ? 'ok' : x.error; }, open = () => { const m = _missedThisWeek(); return m ? m.date + ' ' + m.type : ''; }, out = () => getSkips().map((s) => s.type).join(' ');
+      lsSet('kt_sessions', getSessions().filter((s) => s.date !== '2026-12-14')); render(); await __wait(60);
+      const o = [open(), await press('skip:2026-12-16:Pull')]; await __wait(60);
+      await __wait(440); o.push(open(), await press('skip:2026-12-14:Push'), out());
+      await __wait(460); o.push(await press('skip:2026-12-14:Push')); await __wait(60); o.push(out(), open());
+      return o;
+    });
+    assert(J(r) === J(['2026-12-16 Pull', 'ok', '2026-12-14 Push', 'busy', 'Pull', 'ok', 'Push Pull', '']), 'left out: ' + J(r));   // the newest skip is kept first
   });
 });
 serial('a button of a notice that says something else by now does nothing; the Log is told, and the same press then goes', async () => {
@@ -1140,11 +1206,12 @@ serial('a move takes the iPhone to the day it went to, a log\u2019s move to that
       Storage.prototype.setItem = set; o.moved = __moved(was, __all()); o.said = __said().slice(n); o.plan = getWeekPlanForWeek(9).map((p) => p.type).join(' ');
       // a weigh-in and a measurement taken back after another came
       const back = async () => { await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(30); };
-      await __ask('act', { id: 'delete:weight:' + getBodyWeights()[1].id }); await __wait(30); _bwAdd({ lb: 170, date: '2026-12-10' }); await back(); o.bw = getBodyWeights().map((e) => e.weight);
-      await __ask('act', { id: 'delete:measure:1:2026-11-29' }); await __wait(30); _measureAdd({ parts: { waist: 30 }, date: '2026-12-18' }); await back(); o.parts = getMeasurements().map((e) => e.date + ' ' + e.waist); return o;
+      // (the delete that found no room has rested its kind, and this is the same press again: both are over by now)
+      await __wait(950); o.took = [(await __ask('act', { id: 'delete:weight:' + getBodyWeights()[1].id })).ok]; await __wait(30); o.took.push(getBodyWeights().length); _bwAdd({ lb: 170, date: '2026-12-10' }); await back(); o.bw = getBodyWeights().map((e) => e.weight);
+      o.took.push((await __ask('act', { id: 'delete:measure:1:2026-11-29' })).ok); await __wait(30); o.took.push(getMeasurements().length); _measureAdd({ parts: { waist: 30 }, date: '2026-12-18' }); await back(); o.parts = getMeasurements().map((e) => e.date + ' ' + e.waist); return o;
     });
     // the days lived are written down before any change of plan
-    assert(J(r) === J({ moved: ['kt_streak_days'], said: Array(2).fill('Couldn\'t save \u2014 storage full. Export your data. (err)'), plan: 'Run Cycling Run Run Rest Cycling Rest', bw: [180.4, 181, 170, 182, 183], parts: ['2026-12-18 30', '2026-12-13 33.5', '2026-11-29 34', '2026-11-03 undefined'] }), J(r));
+    assert(J(r) === J({ moved: ['kt_streak_days'], said: Array(2).fill('Couldn\'t save \u2014 storage full. Export your data. (err)'), plan: 'Run Cycling Run Run Rest Cycling Rest', took: [true, 3, true, 2], bw: [180.4, 181, 170, 182, 183], parts: ['2026-12-18 30', '2026-12-13 33.5', '2026-11-29 34', '2026-11-03 undefined'] }), J(r));
   });
 });
 
@@ -1158,13 +1225,15 @@ serial('two rows taken away in one task: those two go and no neighbour, beside a
       const ms = getMeasurements().map((e) => e.date);
       o.bw = [await two('delete:weight:9001', 'delete:weight:9002'), getBodyWeights().map((e) => e.id)];
       o.ms = [await two('delete:measure:1:' + ms[1], 'delete:measure:2:' + ms[2]), getMeasurements().map((e) => e.waist)];
+      // (the rows that went a moment ago have stood by now: one more of their kind counts again)
+      await __wait(950);
       // a weigh-in taken away while today's is saved
       o.beside = (await Promise.all([__ask('act', { id: 'delete:weight:9003' }), __ask('save', { key: 'weight', fields: { weight: '179' }, nonce: 'two' })])).map(ok); await __wait(60); o.left = getBodyWeights().map((e) => (e.id > 9999 ? 'new' : e.id));
       // the row is gone by the time its work comes: nothing goes in its place, nothing is said
-      const n = __said().length; await __ask('act', { id: 'delete:measure:0:' + ms[0] }); lsSet('kt_measurements', getMeasurements().slice(1)); await __wait(60); o.gone = [getMeasurements().map((e) => e.waist), __said().slice(n)];
+      const n = __said().length, taken = ok(await __ask('act', { id: 'delete:measure:0:' + ms[0] })); lsSet('kt_measurements', getMeasurements().slice(1)); await __wait(60); o.gone = [taken, getMeasurements().map((e) => e.waist), __said().slice(n)];
       return o;
     });
-    assert(J(r) === J({ bw: [['ok', 'ok'], [9000, 9003, 9004]], ms: [['ok', 'ok'], [34, 31]], beside: ['ok', 'ok'], left: ['new', 9000, 9004], gone: [[31], []] }), J(r));
+    assert(J(r) === J({ bw: [['ok', 'ok'], [9000, 9003, 9004]], ms: [['ok', 'ok'], [34, 31]], beside: ['ok', 'ok'], left: ['new', 9000, 9004], gone: ['ok', [31], []] }), J(r));
   });
 });
 serial('the two buttons of one notice pressed in one task: the first one is taken and the other waits, whichever came first', async () => {
@@ -1348,7 +1417,7 @@ serial('two quick taps, one thing: the second lies still on whatever the first o
 const WALK = async (a) => {
   const stored = () => { const o = __stored(); if (o.kt_prs) o.kt_prs = J(Object.entries(JSON.parse(o.kt_prs)).sort()); return o; }, J = JSON.stringify;   // the records' cache is worked out anew, in the order of the logs
   let x = a.seed; const rnd = (n) => (x = (x * 48271) % 2147483647) % n, pick = (l) => l[rnd(l.length)], wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = [], N = a.native;
-  const ask = async (name, q) => { let r = await FPScreens.call('log.' + name, q); if (r.error === 'busy') { await wait(400); r = await FPScreens.call('log.' + name, q); } await wait(25); return r.ok ? 'ok' : r.error; }, act = (id, value) => ask('act', { id, value });
+  const ask = async (name, q) => { let r = await FPScreens.call('log.' + name, q); if (r.error === 'busy') { await wait(typeof _lgKin === 'function' && _lgKin(q.id || '') ? 950 : 400); r = await FPScreens.call('log.' + name, q); } await wait(25); return r.ok ? 'ok' : r.error; }, act = (id, value) => ask('act', { id, value });
   const put = (id, v) => { const e = document.getElementById(id); e.value = v; if (e.value !== v) throw new Error(id + ' does not take ' + v); }, press = (t) => { const b = [...document.querySelectorAll('#screen button')].filter((e) => e.textContent.trim().startsWith(t)); if (!b.length) throw new Error('no ' + t); b[0].click(); };
   const back = () => { const d = rnd(40); return d ? addDays(todayISO(), -d) : ''; }, num = (lo, hi) => String(lo + rnd((hi - lo) * 2) / 2), files = (key, fields, web) => (N ? ask('save', { key, fields, nonce: 'r' + out.length }) : web());
   const KIND = { run: [getRuns, deleteRun, moveRun], session: [getSessions, deleteSession, moveSession], sport: [getSportLogs, deleteSportLog, moveSport] };
