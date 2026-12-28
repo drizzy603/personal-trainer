@@ -419,7 +419,8 @@ enum ProgressOut {
                 }
                 return object(f)
             })])
-        case .facts(let f): return object(head + [("facts", list(f.facts) { fact($0) })])
+        case .facts(let f): return object(head + [("facts", list(f.facts) { fact($0) }), ("big", yes(f.big)), ("note", s(f.note)), ("up", yes(f.up))])
+        case .records(let r): return object(head + [("records", list(r.records) { object([("title", s($0.title)), ("text", s($0.text)), ("note", s($0.note))]) })])
         case .line(let l): return object(head + [("text", s(l.text)), ("tick", yes(l.tick)), ("action", l.action.map(button))])
         case .ask(let a): return object(head + [("text", s(a.text)), ("note", s(a.note)), ("first", a.first.map(button)), ("quiet", a.quiet.map(button))])
         case .coach(let c):

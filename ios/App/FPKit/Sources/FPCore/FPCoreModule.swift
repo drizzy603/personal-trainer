@@ -22,6 +22,13 @@ import Foundation
 /// - `SettingsModel.swift`: settings model v1 (build 65), what the native Settings tab lists, built by the page: the
 ///   list's sections, its pages, each row's kind with its fields, the place the page asks for (`route`), the room
 ///   `tokens`; `kinds`, the row kinds the flag names. Never the API key nor a part of it.
+/// - `ProgressModel.swift` and `LogModel.swift`: the native Progress (build 66) and the native Log (build 67): titles and
+///   lists of blocks of the kinds both draw (`ProgressBlock`), `ProgressTap`, the Log's places and days; `LogForm.swift`
+///   the forms the page describes; `ProgressKept.swift` and `LogKept.swift` what only the glass knows; `ProgressPlot.swift`
+///   the arithmetic of the charts.
+/// - `WorkoutModel.swift`: the open workout (build 68), built by the page: its exercises, the set to be done next with its
+///   two numbers, the rest, the question about the last set, the one big button, the summary. `WorkoutKept.swift`: what
+///   the glass keeps of it (the numbers under the finger) and `WorkoutClock`. `PlateLine.swift`: the plates in words.
 /// - `Tokens.swift`: the room tokens (colours, type, space, radii, fonts) with compiled Heavyweight and
 ///   Lime defaults from the page's THEMES, so most polish ships by OTA; the text size clamp.
 /// - `Blocks.swift`: message bodies as the page's md() and %% grammar model them, with `.unknown(text)`

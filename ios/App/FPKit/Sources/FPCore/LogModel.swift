@@ -5,6 +5,10 @@ import Foundation
 /// build does not read is left out alone and named in `skipped`; only the version is strict.
 public struct LogModel: Equatable, Sendable {
     public static let version = 1
+    /// The kinds of block its pages are made of, sorted: what the flag of a binary with the native Log tells the page, for
+    /// Progress too. `records` is the workout's summary's own and stands in no flag: the piece `workout` says it.
+    public static let kinds = ["ask", "bars", "big", "buttons", "coach", "curve", "empty", "exercises", "facts", "line", "log", "month", "note", "notice",
+                               "rows", "stepper", "tiles"]
     /// The places that fit the control.
     public static let most = 6
 

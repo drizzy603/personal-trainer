@@ -198,8 +198,8 @@ public struct ShellFlag: Equatable, Sendable {
         // build 65: the row kinds this binary draws, so the page sends a newer kind as `web` or `info`; no key without
         // the piece, so every older flag's exact string stays
         if screens.contains("settings") { o["settings"] = .object(["kinds": .array(SettingsModel.kinds.map(JSONValue.string))]) }
-        // build 66, by the same rule: the block kinds. A binary with the native Log draws all of them on either tab
-        let blocks = JSONValue.array((binary.contains("log") ? ProgressBlock.kinds : ProgressModel.kinds).map(JSONValue.string))
+        // build 66, by the same rule: the block kinds. A binary with the native Log draws all of the Log's on either tab
+        let blocks = JSONValue.array((binary.contains("log") ? LogModel.kinds : ProgressModel.kinds).map(JSONValue.string))
         if screens.contains("progress") { o["progress"] = .object(["kinds": blocks]) }
         // build 67: and the kinds of a form's fields
         if screens.contains("log") { o["log"] = .object(["kinds": blocks, "fields": .array(LogForm.fields.map(JSONValue.string))]) }

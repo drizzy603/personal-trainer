@@ -90,7 +90,7 @@ only), run by `xcodebuild test` on an iOS simulator.
 ## FPCore: the contract, the pieces and the models
 
 What the shell and the page agree on, held as data both sides' tests read (`FPCoreModule.swift` lists every file).
-`Tests/FPCoreTests/intents.json` lists contract v1's 49 intents (Swift to page, through `FPScreens.call`; the last eighteen are build 65's six `settings.*`, the five `progress.*` of build 66 and the seven `log.*` of build 67) and the page's
+`Tests/FPCoreTests/intents.json` lists contract v1's 56 intents (Swift to page, through `FPScreens.call`; the last twenty-five are build 65's six `settings.*`, the five `progress.*` of build 66, the seven `log.*` of build 67 and the seven `workout.*` of build 68) and the page's
 17 TrovoShell messages (`messages`, in the plugin's order, with their args: build 61's 14, then build 63's `coachFetch`,
 `coachCancel` and `coachLive`); IntentTests and ContractTests read it (ContractTests also reads TrovoShellPlugin.swift's
 method table by `#filePath`: the 17 names in `PageMessage.methods`' order, `coachFetch` a callback, the rest promises),
@@ -101,7 +101,7 @@ The native pieces (`ShellContract.binaryScreens`) are `coach` (the chat), `coach
 (the native Settings tab, from build 65), `progress` (build 66), `log` (build 67) and `tabs` (the native tab bar root), and they depend on each other. `ShellPieces` (`Pieces.swift`) is the one rule for
 the gate at scene connect, every hello, every cascade inside a document and the status Settings > About shows: `tabs` is
 on iff its own checks pass and the scene's root is a live tab root; `coachHome` iff its own checks pass, `tabs` is on
-and `coach`'s own checks pass; `settings` iff its own checks pass and `tabs` is on, and nothing needs it; `progress` (build 66) and `log` (build 67) exactly as `settings` (`ShellTabs.overPage`), and none of the three needs another; `coach` is joint with `coachHome` under a live tab root (the Coach tab's stack is its
+and `coach`'s own checks pass; `settings` iff its own checks pass and `tabs` is on, and nothing needs it; `progress` (build 66) and `log` (build 67) exactly as `settings` (`ShellTabs.overPage`), and none of the three needs another; `workout` (build 68, the open workout: a layer over the Log, `ShellTabs.layers`) iff its own checks pass and `log` is on, so whatever takes the Log takes it too, and nothing needs it; `coach` is joint with `coachHome` under a live tab root (the Coach tab's stack is its
 only host there) and alone under a classic root (60's overlay); a piece off only because of another reports what it
 `needs`. A hello under a live tab root whose answer leaves `tabs` out falls the scene back first; for `page` (the hello
 left `tabs` out) and `policy` (its own checks no longer pass) the hello is then negotiated on the classic rule, so
@@ -159,6 +159,18 @@ nobody knows, wrong types, an entry that is no row. `SettingsModelTests` reads `
 page-built file whole: every key it holds must be one the decoder reads, of its JSON type, and each decoded row said
 again must be the row that was sent. The decoder takes a renamed key as unset without a word, so that case is what finds
 one: a new key gets its place in the case's lists.
+
+`WorkoutModel` (build 68, `WorkoutModel.swift`) is the open workout, whole at every change: the exercises with their sets,
+`at` (the set to be done next and its two numbers), `rest`, `ask`, `offer`, the one big `button`, `say`, and at the end the
+summary, a page of the Log's blocks with two of its own touches (`facts` that are `big`, `records`). It is stricter than the
+others where nothing could stand: another version or state, no `id`, no exercise that can be read, no button, a summary
+without its Done. All else is left out and named in `skipped`. What only the glass knows is `WorkoutKept`: the numbers
+typed or stepped, each until the page puts others there (`at.n`, or another set), sent only when touched; the exercise
+looked at while another is next; the answered question opened again; what the page refused; and the page's wishes (`show`,
+`say`), followed once each and counted anew in every document. `WorkoutClock` gives a rest's digits, words and share at a
+moment, and `PlateLine` the plates for the weight under the finger, which no message could follow. Fixtures:
+`Fixtures/workout`, all the page's (`node tests/golden/dump-workout.js`): 28 workouts, each read whole and written out
+again, and `plates.json`, the page's own line for every load a barbell shows.
 
 ### Stream (build 63): a streamed answer put back together
 

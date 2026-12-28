@@ -209,7 +209,7 @@ public struct ProgressFact: Equatable, Sendable {
 public struct ProgressModel: Equatable, Sendable {
     public static let version = 1
     /// The kinds of block Progress' own screens are made of, sorted (build 66's `progress.kinds`). A build with the native
-    /// Log draws all of `ProgressBlock.kinds` on either tab.
+    /// Log draws all of `LogModel.kinds` on either tab.
     public static let kinds = ["bars", "big", "curve", "empty", "log", "month", "note", "rows", "stepper", "tiles"]
 
     public let v: Int
@@ -386,6 +386,7 @@ public enum ProgressBlock: Equatable, Sendable {
     case coach(ProgressCoach)
     case notice(ProgressNotices)
     case buttons(ProgressButtonList)
+    case records(ProgressRecords)
 
     public var id: String {
         switch self {
@@ -406,6 +407,7 @@ public enum ProgressBlock: Equatable, Sendable {
         case .coach(let b): return b.id
         case .notice(let b): return b.id
         case .buttons(let b): return b.id
+        case .records(let b): return b.id
         }
     }
 
@@ -429,6 +431,7 @@ public enum ProgressBlock: Equatable, Sendable {
         case .coach: return "coach"
         case .notice: return "notice"
         case .buttons: return "buttons"
+        case .records: return "records"
         }
     }
 
@@ -451,6 +454,7 @@ public enum ProgressBlock: Equatable, Sendable {
         "coach": { .coach(try ProgressCoach(id: $0, json: $1, out: &$2)) },
         "notice": { .notice(try ProgressNotices(id: $0, json: $1, out: &$2)) },
         "buttons": { .buttons(try ProgressButtonList(id: $0, json: $1, out: &$2)) },
+        "records": { .records(try ProgressRecords(id: $0, json: $1, out: &$2)) },
         "log": { .log(try ProgressLog(id: $0, json: $1, out: &$2)) },
         "stepper": { .stepper(try ProgressStepper(id: $0, json: $1, out: &$2)) },
         "note": { id, json, _ in .note(try ProgressNote(id: id, json: json)) },
@@ -1156,10 +1160,14 @@ public struct ProgressExercises: Equatable, Sendable {
     }
 }
 
-/// `facts`: two to four figures in a row, each with its word.
+/// `facts`: two to four figures in a row, each with its word. A workout's summary has them `big`, with a line of words under
+/// the last one (`note`: against the last time), which wears the colour of a gain when there is one (`up`).
 public struct ProgressFacts: Equatable, Sendable {
     public let id: String
     public let facts: [ProgressFact]
+    public let big: Bool
+    public let note: String?
+    public let up: Bool
 
     init(id: String, json: JSONValue, out: inout Skips) throws {
         self.id = id
@@ -1167,6 +1175,28 @@ public struct ProgressFacts: Equatable, Sendable {
         guard !read.isEmpty else { throw Missing("no facts") }
         if read.count > 4 { out.add("more than four facts") }
         facts = Array(read.prefix(4))
+        big = json["big"]?.bool ?? false
+        note = progressText(json["note"])
+        up = json["up"]?.bool ?? false
+    }
+}
+
+/// `records`: what a workout beat, a band each: what it is ("Record, Bench Press"), the set, and what stood before it.
+public struct ProgressRecords: Equatable, Sendable {
+    public struct Record: Equatable, Sendable {
+        public let title: String
+        public let text: String
+        public let note: String?
+        public init(title: String, text: String, note: String?) { self.title = title; self.text = text; self.note = note }
+    }
+
+    public let id: String
+    public let records: [Record]
+
+    init(id: String, json: JSONValue, out: inout Skips) throws {
+        self.id = id
+        records = out.list(json["records"], "records") { r, _ in Record(title: try need(r, "title"), text: try need(r, "text"), note: progressText(r["note"])) }
+        guard !records.isEmpty else { throw Missing("no records") }
     }
 }
 

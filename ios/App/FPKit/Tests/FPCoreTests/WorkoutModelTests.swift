@@ -1,0 +1,269 @@
+import Foundation
+import XCTest
+import FPCore
+
+/// WorkoutModel v1 (build 68): every file the page built (`Fixtures/workout`, spec 162's states) read whole, key by key (the
+/// model written out again is the file), and what the decoder refuses or leaves out of a broken one.
+final class WorkoutModelTests: XCTestCase {
+    static func files() -> [URL] { FixtureFiles.files(in: "workout").filter { $0.lastPathComponent != "plates.json" } }
+    static func model(_ name: String) throws -> WorkoutModel { try WorkoutModel.decode(utf8: FixtureFiles.data("workout/\(name).json")) }
+    private func model(_ name: String) throws -> WorkoutModel { try Self.model(name) }
+
+    /// The least an open workout can be, with `more` over it.
+    static func least(_ more: [String: JSONValue] = [:]) -> JSONValue {
+        let lift: JSONValue = ["key": "Plank", "name": "Plank", "state": "now", "plan": "1 set of 45 s", "sets": [["n": 1, "state": "now", "text": "45 s", "spoken": "Set 1, 45 seconds, next"]]]
+        let at: JSONValue = ["lift": "Plank", "set": 0, "title": "Set 1 of 1", "n": 1, "load": ["text": "0", "unit": "lb", "step": 2.5, "least": 0, "most": 5000, "word": "Body weight"],
+                             "count": ["text": "45", "step": 5, "least": 1, "word": "seconds", "one": "second"]]
+        return .object(["v": 1, "id": 7, "started": 7, "title": "Core day", "state": "open", "count": ["done": 0, "of": 1, "text": "0 of 1 set"], "lifts": [lift], "at": at, "menu": [],
+                        "button": ["title": "Log set 1", "short": "Log set", "tap": ["act": "log"]]].merging(more) { $1 })
+    }
+    private func least(_ more: [String: JSONValue] = [:]) throws -> WorkoutModel { try WorkoutModel(json: Self.least(more)) }
+
+    // MARK: Whole files
+
+    /// Nothing is lost, nothing is made up.
+    func testEveryPageBuiltWorkoutIsReadWhole() throws {
+        XCTAssertEqual(Self.files().count, 28)
+        for url in Self.files() {
+            let json = try JSONText.parse(utf8: Data(contentsOf: url)), name = url.lastPathComponent
+            let m = try WorkoutModel(json: json)
+            XCTAssertEqual(m.tokens.rejected, [], name)
+            XCTAssertEqual(m.skipped, [], name)
+            var want = try XCTUnwrap(json.object)
+            want["tokens"] = nil
+            XCTAssertEqual(WorkoutOut.model(m).jsonText, JSONValue.object(want).jsonText, name)
+        }
+    }
+
+    /// The summary is made of blocks the Log draws, and one of its own: the band of a record.
+    func testEverySummaryIsMadeOfKnownBlocks() throws {
+        var kinds = Set<String>()
+        for url in Self.files() { try WorkoutModel.decode(utf8: Data(contentsOf: url)).end.map { kinds.formUnion($0.page.blocks.map(\.kind)) } }
+        XCTAssertEqual(kinds, ["ask", "coach", "exercises", "facts", "line", "records"])
+    }
+
+    func testAnOpenOne() throws {
+        let m = try model("record")
+        XCTAssertEqual(m.state, .open)
+        XCTAssertEqual(m.title, "Push day")
+        XCTAssertEqual(m.started, Date(timeIntervalSince1970: 1_797_874_925))
+        XCTAssertEqual(m.count, WorkoutModel.Count(done: 1, of: 16, text: "1 of 16 sets"))
+        XCTAssertEqual(m.lifts.map(\.state), [.now, .todo, .todo, .todo, .todo])
+        XCTAssertEqual(m.lifts[0].sets.map(\.state), [.done, .now, .todo, .todo])
+        XCTAssertEqual(m.lifts[0].sets[0].mark, "Record")
+        XCTAssertEqual(m.lifts[3].pair, WorkoutModel.Pair(with: "Triceps Pushdown", text: "Back to back with Triceps Pushdown", first: true))
+        let at = try XCTUnwrap(m.at)
+        XCTAssertEqual([at.lift, at.title, at.load.text, at.load.unit, at.count.text], ["Bench Press", "Set 2 of 4", "195", "lb", "4"])
+        XCTAssertEqual(at.set, 1)
+        XCTAssertEqual(at.load.plates, PlateLine(bar: 45, sizes: [45, 35, 25, 10, 5, 2.5]))
+        XCTAssertEqual(m.lift?.key, "Bench Press")
+        let rest = try XCTUnwrap(m.rest)
+        XCTAssertEqual(rest.total, 150)
+        XCTAssertEqual(rest.record, WorkoutModel.Record(title: "Record", text: "195 lb × 4. Your best was 190 lb."))
+        XCTAssertEqual(rest.less.tap, .act("rest.less", value: rest.mark))
+        XCTAssertEqual(m.ask?.options.map(\.title), ["0", "1", "2", "3", "4+"])
+        XCTAssertEqual(m.ask?.chosen, "8")
+        XCTAssertEqual(m.button.tap, .act("rest.skip", value: rest.mark))
+        XCTAssertEqual(m.button.short, "Skip rest", "no shorter word: the title")
+        XCTAssertEqual(m.menu.last?.red, true)
+        XCTAssertNotNil(m.offer)
+        XCTAssertNotNil(m.say)
+        XCTAssertNil(m.end)
+    }
+
+    func testTheButtonThatLogsAndTheOneThatWaits() throws {
+        let first = try model("first")
+        XCTAssertTrue(first.logs, "its press is a set, not an act")
+        XCTAssertEqual([first.button.title, first.button.short], ["Log set 1", "Log set"])
+        XCTAssertFalse(try model("record").logs)
+        let w = try model("waiting")
+        XCTAssertEqual(w.state, .waiting)
+        XCTAssertEqual(w.button.tap, .act("resume", value: nil))
+        XCTAssertNil(w.lifts[0].menu)
+    }
+
+    func testTheSummary() throws {
+        let m = try model("end"), end = try XCTUnwrap(m.end)
+        XCTAssertEqual(m.state, .end)
+        XCTAssertEqual(m.lifts, [])
+        XCTAssertNil(m.lift)
+        XCTAssertEqual(end.page.title, "Push day done")
+        XCTAssertEqual(end.page.float?.tap, .act("done", value: nil))
+        guard case .share(.workout, _)? = end.share?.tap else { return XCTFail("\(String(describing: end.share))") }
+        XCTAssertEqual(m.button.tap, .act("done", value: nil), "the one thing to do there")
+        XCTAssertEqual(end.page.line?.text, "1 of 5 workouts this week")
+        XCTAssertNil(end.page.line?.more)
+        guard case .facts(let f) = end.page.blocks[0], case .records(let r) = end.page.blocks[1] else { return XCTFail("\(end.page.blocks.map(\.kind))") }
+        XCTAssertEqual(f.facts, [ProgressFact(value: "51", words: "minutes"), ProgressFact(value: "16", words: "sets"), ProgressFact(value: "10,230", words: "lb lifted")])
+        XCTAssertEqual([f.big, f.up], [true, true])
+        XCTAssertEqual(f.note, "1% more than last time")
+        XCTAssertEqual(r.records, [ProgressRecords.Record(title: "Record, Bench Press", text: "195 lb × 4", note: "Your best was 190 lb.")])
+        // less than last time is said in the quiet colour, and a first time has nothing to stand against
+        for (name, note, up) in [("end-carry", "68% less than last time", false), ("end-first", nil, false)] as [(String, String?, Bool)] {
+            guard case .facts(let f)? = try model(name).end?.page.blocks.first else { return XCTFail(name) }
+            XCTAssertEqual(f.note, note, name)
+            XCTAssertEqual(f.up, up, name)
+        }
+    }
+
+    /// What VoiceOver hears of an exercise that is one of a pair, of a hold and of a carry comes whole from the page.
+    func testOddLifts() throws {
+        let held = try model("odd-held"), at = try XCTUnwrap(held.at)
+        XCTAssertEqual([at.count.text, at.count.word, at.count.one, at.load.word], ["45", "seconds", "second", "Body weight"])
+        XCTAssertEqual(at.count.step, 5)
+        XCTAssertNil(at.load.plates)
+        XCTAssertNil(try model("odd-carry").at?.count.word, "nobody says whether it is metres or steps")
+        XCTAssertEqual(try model("odd-limit").at?.count.goal, "to the limit")
+        XCTAssertEqual(try model("odd-limit").at?.count.text, "")
+        XCTAssertEqual(try model("odd-body").at?.load.plus, true)
+        XCTAssertEqual(try model("kg").at?.load.plates?.bar, 20)
+    }
+
+    // MARK: Refused whole
+
+    /// Without these there is nothing to stand on: the page's own workout screen has it.
+    func testWhatIsStrict() {
+        func fails(_ j: JSONValue, _ e: WorkoutModel.DecodeError, line: UInt = #line) {
+            XCTAssertThrowsError(try WorkoutModel(json: j), line: line) { XCTAssertEqual($0 as? WorkoutModel.DecodeError, e, line: line) }
+        }
+        fails([1], .notAnObject)
+        fails(Self.least(["v": 2]), .version(2))
+        fails(["state": "open"], .version(nil))
+        fails(Self.least(["state": "paused"]), .state("paused"))
+        fails(Self.least(["id": nil]), .lacks("id"))
+        fails(Self.least(["lifts": []]), .lacks("lifts"))
+        fails(Self.least(["lifts": [["key": "A"]]]), .lacks("lifts"))
+        fails(Self.least(["button": nil]), .lacks("button"))
+        fails(Self.least(["button": ["title": "Go", "tap": ["fly": "x"]]]), .lacks("button"))
+        fails(Self.least(["state": "end"]), .lacks("end"))
+        XCTAssertNoThrow(try WorkoutModel(json: Self.least()))
+    }
+
+    // MARK: Left out and named
+
+    func testLiftsAndSets() throws {
+        let m = try least(["lifts": [["key": "Plank", "name": "Plank", "state": "now", "plan": "p", "sets": [["n": 1, "state": "now", "text": "45 s"], 4, ["n": 3, "state": "odd", "text": "x"]],
+                                      "menu": [["id": "a", "title": "A", "tap": ["act": "a"]], ["id": "b", "title": "B", "tap": ["fly": "b"]], ["id": "c", "tap": ["act": "c"]]]],
+                                     ["key": "Plank", "name": "Twice", "state": "todo", "sets": []], ["name": "No key"], ["key": "Row", "state": "todo"]],
+                           "menu": [["id": "add", "title": "Add an exercise", "tap": ["open": "add"]], 5]])
+        XCTAssertEqual(m.lifts.map(\.key), ["Plank"])
+        XCTAssertEqual(m.lifts[0].sets.map(\.n), [1])
+        XCTAssertEqual(m.lifts[0].sets[0].spoken, "45 s", "said as it is written when the page says nothing else")
+        XCTAssertEqual(m.lifts[0].menu?.map(\.id), ["a"])
+        XCTAssertEqual(m.menu.map(\.id), ["add"])
+        XCTAssertEqual(m.skipped, ["lifts[0]: sets[1] not an object", "lifts[0]: sets[2] unknown state", "lifts[0]: menu[1] unknown tap", "lifts[0]: menu[2] no title",
+                                   "lifts[1]: a lift twice", "lifts[2]: no key", "lifts[3]: no name", "menu[1]: not an object"])
+    }
+
+    /// The set to be done next names an exercise of the list and has both its numbers; else there is none, and what stands
+    /// on it goes too.
+    func testAtAndWhatStandsOnIt() throws {
+        let rest: JSONValue = ["ends": 90_000, "total": 90, "head": "Next: Plank, set 1 of 1", "text": "45 s", "less": ["title": "− 15 s", "tap": ["act": "rest.less", "value": "7"]],
+                               "more": ["title": "+ 30 s", "tap": ["act": "rest.more", "value": "7"]]]
+        let ok = try least(["rest": rest])
+        XCTAssertEqual(ok.rest?.ends, Date(timeIntervalSince1970: 90))
+        XCTAssertEqual(ok.rest?.spoken, "Next: Plank, set 1 of 1, 45 s")
+        XCTAssertEqual(ok.rest?.less.spoken, "− 15 s")
+        XCTAssertEqual(ok.rest?.mark, "7")
+        for (at, why) in [(["lift": "Row", "set": 0, "load": ["text": "0", "unit": "lb"], "count": [:]] as JSONValue, "at: no such lift"), (["lift": "Plank", "set": 0, "load": ["text": "0"]], "at: no unit"), (["lift": "Plank"], "at: no set"),
+                          (["lift": "Plank", "set": 0, "load": ["text": "0", "unit": "lb"]], "at: no count"), (7, "at: not an object")] {
+            let m = try least(["at": at, "rest": rest])
+            XCTAssertNil(m.at, why)
+            XCTAssertNil(m.rest, "\(why): a rest leads to a set")
+            XCTAssertEqual(m.skipped, [why, "rest: no set to lead to"])
+        }
+        XCTAssertEqual(try least(["rest": ["total": 90]]).skipped, ["rest: no ends"])
+        XCTAssertEqual(try least(["rest": ["ends": 90_000, "total": 90, "head": "Next", "text": "45 s", "less": ["title": "− 15 s"]]]).skipped, ["rest: no less"])
+        // a step the page forgot is one, never none
+        let bare = try least(["at": ["lift": "Plank", "set": 0, "load": ["text": "20", "unit": "lb"], "count": [:]]])
+        XCTAssertEqual([bare.at?.load.step, bare.at?.load.least, bare.at?.load.most, bare.at?.count.step, bare.at?.count.least], [1, 0, 9999, 1, 0])
+        XCTAssertEqual(bare.at?.title, "")
+        XCTAssertEqual(bare.at?.count.text, "")
+    }
+
+    func testTheSummarysOwnBlocks() throws {
+        func page(_ blocks: JSONValue) throws -> WorkoutModel {
+            try least(["state": "end", "lifts": [], "at": nil, "button": nil, "end": ["page": ["title": "Done", "blocks": blocks, "float": ["title": "Done", "tap": ["act": "done"]]]]])
+        }
+        let m = try page([["kind": "records", "id": "r", "records": [["title": "Record, Row", "text": "95 lb × 8"], ["title": "Record, Curl"], 5]], ["kind": "records", "id": "s", "records": [["text": "95 lb"]]]])
+        guard case .records(let r)? = m.end?.page.blocks.first else { return XCTFail() }
+        XCTAssertEqual(r.records, [ProgressRecords.Record(title: "Record, Row", text: "95 lb × 8", note: nil)])
+        XCTAssertEqual(m.end?.page.blocks.count, 1, "a band with nothing in it is none")
+        XCTAssertEqual(m.skipped, ["end: blocks[0] records: records[1] no text", "end: blocks[0] records: records[2] no title", "end: blocks[1] records: records[0] no title", "end: blocks[1] records: no records"])
+    }
+
+    func testTheRest() throws {
+        let odd = try least(["show": ["size": "huge", "n": 3], "ask": ["lift": "Plank", "set": 0, "text": "How many more?", "options": [["title": "no value"]]],
+                             "offer": ["text": "A buzz?", "yes": ["title": "Allow", "tap": ["act": "alerts", "value": "yes"]]], "say": ["n": 4], "picture": ["what": "poem", "key": "1", "state": "ready"]])
+        XCTAssertNil(odd.show)
+        XCTAssertNil(odd.ask, "a question without an answer")
+        XCTAssertNil(odd.offer)
+        XCTAssertNil(odd.say)
+        XCTAssertNil(odd.picture)
+        XCTAssertEqual(odd.skipped, ["show: unknown size", "ask: options[0] no value", "ask: no options", "offer: no no", "say: no text"])
+        let plates = try least(["at": ["lift": "Plank", "set": 0, "load": ["text": "20", "unit": "lb", "plates": ["bar": 45, "sizes": ["x"]]], "count": [:]]])
+        XCTAssertNil(plates.at?.load.plates)
+        XCTAssertEqual(plates.skipped, ["at: unknown plates"])
+    }
+}
+
+/// The model written out again as the page's keys: what `testEveryPageBuiltWorkoutIsReadWhole` holds against the file.
+enum WorkoutOut {
+    typealias Out = ProgressOut
+    static func n(_ v: Int) -> JSONValue { .number(Double(v)) }
+    static func ms(_ d: Date) -> JSONValue { .number((d.timeIntervalSince1970 * 1000).rounded()) }
+
+    static func model(_ m: WorkoutModel) -> JSONValue {
+        Out.object([
+            ("v", n(m.v)), ("rev", n(m.rev)), ("boot", Out.s(m.boot)), ("room", Out.s(m.room.id)), ("paper", .bool(m.paper)), ("dynTypeOn", .bool(m.dynTypeOn)), ("id", n(m.id)),
+            ("show", m.show.map { ["size": .string($0.size.rawValue), "n": n($0.n)] }), ("title", Out.s(m.title)), ("started", ms(m.started)), ("state", Out.s(m.state.rawValue)),
+            ("count", ["done": n(m.count.done), "of": n(m.count.of), "text": .string(m.count.text)]), ("menu", Out.list(m.menu, row)), ("lifts", Out.list(m.lifts, lift)),
+            ("at", m.at.map(at)), ("then", Out.s(m.then)), ("rest", m.rest.map(rest)),
+            ("ask", m.ask.map { a in
+                Out.object([("lift", Out.s(a.lift)), ("set", n(a.set)), ("text", Out.s(a.text)), ("chosen", Out.s(a.chosen)), ("said", Out.s(a.said)),
+                            ("options", Out.list(a.options) { ["value": .string($0.value), "title": .string($0.title), "spoken": .string($0.spoken)] })])
+            }),
+            ("offer", m.offer.map { ["text": .string($0.text), "yes": Out.button($0.yes), "no": Out.button($0.no)] }), ("watch", m.watch.map { ["text": .string($0)] }),
+            ("button", m.end != nil ? JSONValue?.none : Out.object([("title", Out.s(m.button.title)), ("short", m.button.short == m.button.title ? JSONValue?.none : Out.s(m.button.short)), ("tap", Out.tap(m.button.tap))])),
+            ("say", m.say.map { ["text": .string($0.text), "n": n($0.n)] }),
+            ("end", m.end.map { e in
+                var p = Out.page(e.page).object ?? [:]
+                p["key"] = nil
+                p["line"] = e.page.line.map { l in Out.object([("text", Out.s(l.text)), ("short", l.short == l.text ? JSONValue?.none : Out.s(l.short))]) }
+                p["share"] = e.share.map(Out.button)
+                return ["page": .object(p)]
+            }),
+        ])
+    }
+
+    static func row(_ r: WorkoutModel.Row) -> JSONValue { Out.object([("id", Out.s(r.id)), ("title", Out.s(r.title)), ("tap", Out.tap(r.tap)), ("tone", r.red ? "red" : JSONValue?.none)]) }
+
+    static func lift(_ l: WorkoutModel.Lift) -> JSONValue {
+        Out.object([
+            ("key", Out.s(l.key)), ("name", Out.s(l.name)), ("state", Out.s(l.state.rawValue)), ("tag", Out.s(l.tag)), ("last", Out.s(l.last)), ("plan", Out.s(l.plan)), ("did", Out.s(l.did)),
+            ("pair", l.pair.map { ["with": .string($0.with), "text": .string($0.text), "half": $0.first ? "a" : "b"] }), ("warm", Out.some(l.warm) { .string($0) }), ("menu", l.menu.map { Out.list($0, row) }),
+            ("sets", Out.list(l.sets) { s in
+                Out.object([("n", n(s.n)), ("state", Out.s(s.state.rawValue)), ("text", Out.s(s.text)), ("load", Out.s(s.load)), ("count", Out.s(s.count)), ("mark", Out.s(s.mark)),
+                            ("wrist", Out.s(s.wrist)), ("extra", Out.yes(s.extra)), ("spoken", Out.s(s.spoken))])
+            }),
+        ])
+    }
+
+    static func at(_ a: WorkoutModel.At) -> JSONValue {
+        Out.object([
+            ("lift", Out.s(a.lift)), ("set", n(a.set)), ("title", Out.s(a.title)), ("n", n(a.n)),
+            ("load", Out.object([("text", Out.s(a.load.text)), ("unit", Out.s(a.load.unit)), ("step", .number(a.load.step)), ("least", .number(a.load.least)), ("most", .number(a.load.most)),
+                                 ("word", Out.s(a.load.word)), ("plus", Out.yes(a.load.plus)), ("plates", a.load.plates.map { ["bar": .number($0.bar), "sizes": .array($0.sizes.map { .number($0) })] }),
+                                 ("each", Out.s(a.load.each))])),
+            ("count", Out.object([("text", Out.s(a.count.text)), ("step", .number(a.count.step)), ("least", .number(a.count.least)), ("word", Out.s(a.count.word)), ("one", Out.s(a.count.one)),
+                                  ("goal", Out.s(a.count.goal))])),
+            ("hint", a.hint.map { ["text": .string($0.text), "button": Out.button($0.button)] }),
+        ])
+    }
+
+    static func rest(_ r: WorkoutModel.Rest) -> JSONValue {
+        func step(_ s: WorkoutModel.Step) -> JSONValue { Out.object([("title", Out.s(s.title)), ("spoken", Out.s(s.spoken)), ("tap", Out.tap(s.tap))]) }
+        return Out.object([("ends", ms(r.ends)), ("total", .number(r.total)), ("head", Out.s(r.head)), ("text", Out.s(r.text)), ("spoken", Out.s(r.spoken)),
+                           ("record", r.record.map { ["title": .string($0.title), "text": .string($0.text)] }), ("less", step(r.less)), ("more", step(r.more))])
+    }
+}

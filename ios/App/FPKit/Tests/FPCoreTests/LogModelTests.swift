@@ -56,15 +56,17 @@ final class LogModelTests: XCTestCase {
         }
     }
 
-    /// Between them the files hold every kind that joined for the Log, and the build's list is Progress' own and those.
+    /// Between them the files hold every kind that joined for the Log, and the list it tells the page is Progress' own and
+    /// those. The workout's summary has one more of its own, which no flag names (build 68).
     func testTheFilesHoldEveryNewKind() throws {
         let joined = ["ask", "buttons", "coach", "exercises", "facts", "line", "notice"]
-        XCTAssertEqual(ProgressBlock.kinds, (ProgressModel.kinds + joined).sorted())
+        XCTAssertEqual(LogModel.kinds, (ProgressModel.kinds + joined).sorted())
+        XCTAssertEqual(ProgressBlock.kinds, (LogModel.kinds + ["records"]).sorted())
         var seen = Set<String>()
         for url in typed() { try LogModel.decode(utf8: Data(contentsOf: url)).places.forEach { $0.pages.forEach { seen.formUnion($0.blocks.map(\.kind)) } } }
         for url in typed("page-") { seen.formUnion(try ProgressPage(json: JSONText.parse(utf8: Data(contentsOf: url))).blocks.map(\.kind)) }
         XCTAssertTrue(seen.isSuperset(of: joined), "\(seen.sorted())")
-        XCTAssertTrue(seen.isSubset(of: ProgressBlock.kinds))
+        XCTAssertTrue(seen.isSubset(of: LogModel.kinds))
     }
 
     func testAWorkDay() throws {
