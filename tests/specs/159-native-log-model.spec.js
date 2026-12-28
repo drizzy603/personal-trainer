@@ -1088,7 +1088,7 @@ serial('a row taken away puts the next one under the finger: one more of its kin
       const t = todayISO(), o = {}, press = async (id) => { const x = await __ask('act', { id }); return x.ok ? 'ok' : x.error; }, ids = () => getBodyWeights().map((e) => e.id);
       // which presses rest a kind, and which: what the day asks is one, a log's delete none (its question stands in front of it)
       o.kin = typeof _lgKin !== 'function' ? 'no kinds' : ['notice:review.quiet', 'notice:missed.first', 'skip:2026-12-16:Pull', 'delete:weight:9000', 'delete:measure:0:2026-12-13', 'delete:run:5:2026-12-14', 'delete:session:5:2026-12-14', 'delete:sport:5:2026-12-14',
-        'move:2026-12-14', 'move:run:5:2026-12-14', 'coach.hide', 'start', 'resume', 'week', 'goal.bench', 'notice:review', 'notices'].map(_lgKin);
+        'move:2026-12-14', 'move:run:5:2026-12-14', 'coach.hide', 'start', 'resume', 'week', 'goal.bench', 'notice:review', 'notices', 'share:week', 'share:month', 'share:workout'].map(_lgKin);
       lsSet('kt_bw', [0, 1, 2, 3].map((i) => ({ id: 9000 + i, date: addDays(t, -i), weight: 180 + i })));
       lsSet('kt_measurements', [0, 1].map((i) => ({ date: addDays(t, -i * 7), waist: 34 - i }))); render(); await __wait(60);
       o.bw = [await press('delete:weight:9000')]; await __wait(60);
@@ -1100,7 +1100,7 @@ serial('a row taken away puts the next one under the finger: one more of its kin
       await __wait(320); o.bw.push(await press('delete:weight:9001')); await __wait(60); o.bw.push(ids());
       return o;
     });
-    assert(J(r) === J({ kin: ['ask', 'ask', 'ask', 'delete:weight', 'delete:measure', '', '', '', '', '', '', '', '', '', '', '', ''],
+    assert(J(r) === J({ kin: ['ask', 'ask', 'ask', 'delete:weight', 'delete:measure', '', '', '', '', '', '', '', '', '', '', '', '', 'ask', 'ask', ''],
       bw: ['ok', 'busy', [9001, 9002, 9003], 'ok', [9002, 9003]], other: ['ok', 1] }), 'weigh-ins: ' + J(r));
   });
   // the row went and its work then broke (its toast): the list has moved all the same, so the kind rests
@@ -1112,6 +1112,23 @@ serial('a row taken away puts the next one under the finger: one more of its kin
       return o;
     });
     assert(J(r) === J(['ok', true, 3, 'busy', 3]), 'a work that broke: ' + J(r));
+  });
+  // how long, on a clock that stands still (no machine is too slow or too fast for it): 899 ms after the first one's work
+  // the next row waits, at 900 ms it counts, and the press refused a millisecond before is no first press of two
+  await native('places', async (app, page) => {
+    const r = await page.evaluate(async () => {
+      const press = async (id) => { const x = await __ask('act', { id }); return x.ok ? 'ok' : x.error; }, ids = getBodyWeights().map((e) => e.id);
+      const own = Object.prototype.hasOwnProperty.call(performance, 'now'), was = performance.now;
+      const o = [await press('delete:weight:' + ids[0])]; await __wait(60);
+      const at = typeof _lgWent === 'object' ? _lgWent['delete:weight'] : NaN;
+      try {
+        performance.now = () => at + 899; o.push(await press('delete:weight:' + ids[1]));
+        performance.now = () => at + 900; o.push(await press('delete:weight:' + ids[1]));
+      } finally { if (own) performance.now = was; else delete performance.now; }
+      await __wait(60); o.push(getBodyWeights().length, at > 0);
+      return o;
+    });
+    assert(J(r) === J(['ok', 'busy', 'ok', 2, true]), 'the rest to the millisecond: ' + J(r));
   });
 });
 serial('a notice put away puts the next one under the finger: its buttons wait until it has stood, then they count', async () => {
@@ -1142,6 +1159,37 @@ serial('a workout left out on a rest day puts the next open one under the finger
     });
     assert(J(r) === J(['2026-12-16 Pull', 'ok', '2026-12-14 Push', 'busy', 'Pull', 'ok', 'Push Pull', '']), 'left out: ' + J(r));   // the newest skip is kept first
   });
+});
+serial('a notice\u2019s Share is its button too: it waits while another notice\u2019s answer has just moved the list, and what it brings waits after it', async () => {
+  // Share stands where a notice's first button stands, and it answers its notice for good (the week's wrap, the month): the
+  // second of two slow taps on a notice's button must not draw the picture of the next one unseen, nor the tap after a
+  // Share answer the notice that took its place before the share sheet is up
+  const opts = { init: QUIET_API + WEB + `window.__until = async (f) => { for (let i = 0; i < 300 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); return f(); };` }, id = String(JSON.parse(STATES.notices.seed.kt_sessions)[0].id);
+  await native('notices', async (app, page) => {
+    const r = await page.evaluate(async (id) => {
+      const press = async (pid) => { const x = await __ask('act', { id: pid }); return x.ok ? 'ok' : x.error; }, share = async (what, key) => { const x = await __ask('share', { what, key }); return x.ok ? 'ok' : x.error; };
+      const up = () => _lgSaying().map((n) => n.id).join(' '), wraps = () => [localStorage.getItem('kt_last_weekwrap'), localStorage.getItem('kt_last_wrap')].join(' ');
+      const pic = () => JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).picture, drawn = () => (pic() || {}).state === 'ready';
+      await __ask('read', { what: 'page', key: 'notices' });
+      const was = wraps(), o = { up: up() };
+      // a notice answered: half a second on, neither picture is drawn and neither notice is answered
+      o.after = [await press('notice:recovery.quiet')]; await __wait(60);
+      await __wait(440); o.after.push(await share('week', '2026-11-30'), await share('month', '2026-11')); await __wait(40); o.after.push(wraps() === was, pic() || null);
+      // once the list has stood, Share is a tap of its own
+      await __wait(420); o.then = [await share('week', '2026-11-30'), await __until(drawn), wraps() === was];
+      // its picture is there and its notice gone: the buttons of the one that took its place wait in their turn
+      o.then.push(await press('notice:review.quiet'), await press('notice:review.first'), up());
+      await __wait(950); o.then.push(await press('notice:review.quiet')); await __wait(60); o.then.push(up());
+      // a workout's picture is no notice's: it never waits
+      o.workout = [await share('workout', id), await __until(() => drawn() && pic().what === 'workout')];
+      // and nothing waits after one: with the notices' own rest over, a notice's button pressed right after a workout's picture is a tap of its own
+      await __wait(950); const n0 = __fpShell.calls.length;
+      o.workout.push(await share('workout', id), await __until(() => __fpShell.calls.slice(n0).some((c) => c[0] === 'model' && c[1].screen === 'log' && (JSON.parse(c[1].json).picture || {}).state === 'ready')), await press('notice:plateau.quiet')); await __wait(60); o.workout.push(up());
+      return o;
+    }, id);
+    assert(J(r) === J({ up: 'weekwrap review plateau recovery progression carry month', after: ['ok', 'busy', 'busy', true, null],
+      then: ['ok', true, false, 'busy', 'busy', 'review plateau progression carry month', 'ok', 'plateau progression carry month'], workout: ['ok', true, 'ok', true, 'ok', 'progression carry month'] }), 'a notice\u2019s Share: ' + J(r));
+  }, opts);
 });
 serial('a button of a notice that says something else by now does nothing; the Log is told, and the same press then goes', async () => {
   await native('back', async (app, page) => {
@@ -1368,6 +1416,7 @@ serial('a picture from the Log: a month\u2019s, a workout\u2019s, the week\u2019
     const taps = await page.evaluate(() => _lgNotices().filter((n) => n.first.tap.share).map((n) => n.first.tap.share)); assert(J(taps) === J([{ what: 'week', key: '2026-11-30' }, { what: 'month', key: '2026-11' }]), 'what the notices share: ' + J(taps));
     for (const t of taps.concat({ what: 'workout', key: id }, taps)) {
       const r = await page.evaluate(async (t) => {
+        await __wait(950);   // a notice's Share answers its notice: the next notice's waits until the list has stood
         const last = () => JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json), was = __stored(), o = {}, key = t.what + ':' + t.key;
         o.ans = [await __ask('share', t), await __ask('share', t)].map((x) => (x.ok ? 'ok' : x.error)); await __until(() => last().picture); o.said = last().picture; const p = await __ask('read', { what: 'picture', key }); await __wait(40);
         const now = __stored(); return Object.assign(o, { name: p.name, png: p.png, moved: Object.keys(now).filter((k) => now[k] !== was[k]).map((k) => k + ' ' + now[k]), after: last().picture || null, again: (await __ask('read', { what: 'picture', key })).error, there: _lgNotices().some((n) => n.first.tap.share && n.first.tap.share.what === t.what) });
@@ -1384,8 +1433,10 @@ serial('a picture from the Log: a month\u2019s, a workout\u2019s, the week\u2019
   }, opts);
   // one that cannot be drawn says so
   await native('notices', async (app, page) => {
-    const r = await page.evaluate(async () => { _drawWeekCard = () => { throw new Error('no canvas'); }; const n = __said().length; await __ask('share', { what: 'week', key: '2026-11-30' }); await __wait(200); return [__said().slice(n), JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).picture.state]; });
-    assert(J(r) === J([['Could not make the picture (err)'], 'failed']), 'not drawn: ' + J(r));
+    const r = await page.evaluate(async () => { _drawWeekCard = () => { throw new Error('no canvas'); }; const n = __said().length; await __ask('share', { what: 'week', key: '2026-11-30' }); await __wait(200); const o = [__said().slice(n), JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).picture.state];
+      // its notice is answered all the same (the key is written as the drawing starts): the button of the one that takes its place waits after it too
+      const press = async (pid) => { const x = await __ask('act', { id: pid }); return x.ok ? 'ok' : x.error; }; o.push(await press('notice:review.quiet')); await __wait(950); o.push(await press('notice:review.quiet')); return o; });
+    assert(J(r) === J([['Could not make the picture (err)'], 'failed', 'busy', 'ok']), 'not drawn: ' + J(r));
   }, opts);
 });
 serial('two quick taps, one thing: the second lies still on whatever the first one brought under the finger, and is a tap again once that has stood', async () => {
