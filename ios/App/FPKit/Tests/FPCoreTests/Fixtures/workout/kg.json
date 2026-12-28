@@ -193,6 +193,13 @@
      "spoken": "Set 4, 88.5 kg, 4 reps"
     }
    ],
+   "row": {
+    "num": "88.5",
+    "unit": "kg",
+    "sets": "4 sets of 4",
+    "sub": "1 of 4 sets done",
+    "mark": "Record"
+   },
    "menu": [
     {
      "id": "cues:Bench Press",
@@ -277,6 +284,14 @@
      "spoken": "Set 3, 52 kg, 6 reps"
     }
    ],
+   "row": {
+    "num": "52",
+    "unit": "kg",
+    "sets": "3 sets of 6",
+    "sub": "52 kg × 5 last time",
+    "up": "one more rep",
+    "gain": true
+   },
    "menu": [
     {
      "id": "cues:Overhead Press",
@@ -341,6 +356,14 @@
      "spoken": "Set 3, 27 kg, 10 reps"
     }
    ],
+   "row": {
+    "num": "27",
+    "unit": "kg",
+    "sets": "3 sets of 10",
+    "sub": "25 kg × 10 last time",
+    "up": "up 2 kg",
+    "gain": true
+   },
    "menu": [
     {
      "id": "cues:Incline Dumbbell Press",
@@ -410,6 +433,13 @@
      "spoken": "Set 3, 16 kg, 12 reps"
     }
    ],
+   "row": {
+    "num": "16",
+    "unit": "kg",
+    "sets": "3 sets of 12",
+    "sub": "16 kg × 12 last time",
+    "up": "same again"
+   },
    "menu": [
     {
      "id": "cues:Cable Fly",
@@ -479,6 +509,14 @@
      "spoken": "Set 3, 25 kg, 12 reps"
     }
    ],
+   "row": {
+    "num": "25",
+    "unit": "kg",
+    "sets": "3 sets of 12",
+    "sub": "22.5 kg × 12 last time",
+    "up": "up 2.5 kg",
+    "gain": true
+   },
    "menu": [
     {
      "id": "cues:Triceps Pushdown",
@@ -555,6 +593,7 @@
  "rest": {
   "ends": 1797875082000,
   "total": 150,
+  "after": "Bench Press",
   "head": "Next: Bench Press, set 2 of 4",
   "text": "88.5 kg × 4",
   "spoken": "Next: Bench Press, set 2 of 4, 88.5 kg, 4 reps",

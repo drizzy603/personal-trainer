@@ -169,6 +169,12 @@
      "spoken": "Set 2, 30 lb, 8 to 10 reps"
     }
    ],
+   "row": {
+    "num": "30",
+    "unit": "lb",
+    "sets": "2 sets of 8 to 10",
+    "sub": "First time"
+   },
    "menu": [
     {
      "id": "cues:Dumbbell Curl",
@@ -227,6 +233,12 @@
      "spoken": "Set 2, 135 lb to the limit"
     }
    ],
+   "row": {
+    "num": "135",
+    "unit": "lb",
+    "sets": "2 sets to the limit",
+    "sub": "First time"
+   },
    "menu": [
     {
      "id": "cues:Calf Raise",
@@ -284,6 +296,12 @@
      "spoken": "Set 3, 185 lb, 8 reps"
     }
    ],
+   "row": {
+    "num": "225",
+    "unit": "lb",
+    "sets": "3 sets: 3, 8, 8 at 225 to 185 lb",
+    "sub": "First time"
+   },
    "menu": [
     {
      "id": "cues:Back Squat",
@@ -342,6 +360,13 @@
      "spoken": "Set 2, 45 seconds"
     }
    ],
+   "row": {
+    "word": "Body weight",
+    "sets": "2 sets of 45 s",
+    "sub": "40 s last time",
+    "up": "5 s longer",
+    "gain": true
+   },
    "menu": [
     {
      "id": "cues:Plank",
@@ -406,6 +431,11 @@
      "spoken": "Set 3, 8 reps"
     }
    ],
+   "row": {
+    "word": "Body weight",
+    "sets": "3 sets of 8",
+    "sub": "10 reps last time"
+   },
    "menu": [
     {
      "id": "cues:Pull Up",
@@ -464,6 +494,13 @@
      "spoken": "Set 2, 70 lb, 40"
     }
    ],
+   "row": {
+    "num": "70",
+    "unit": "lb",
+    "sets": "2 sets of 40",
+    "sub": "70 lb × 40 last time",
+    "up": "same again"
+   },
    "menu": [
     {
      "id": "cues:Farmer Carry",
@@ -516,6 +553,11 @@
      "spoken": "Set 1, 15 reps, next"
     }
    ],
+   "row": {
+    "word": "Your load",
+    "sets": "1 set of 15",
+    "sub": "First time"
+   },
    "menu": [
     {
      "id": "cues:Face Pull",

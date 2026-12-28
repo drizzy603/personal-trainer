@@ -42,7 +42,7 @@ const lines = (m) => [parts([m.title, m.state, m.count.text, m.show && m.show.si
   .concat(m.at ? ['at: ' + parts([m.at.lift + ' ' + m.at.set, m.at.title, load(m.at.load), count(m.at.count), m.at.hint && m.at.hint.text + ' [' + button(m.at.hint.button) + ']', m.then])] : [])
   .concat(...m.lifts.map((l) => [parts([l.key, l.state, l.tag, l.last, l.plan, l.did && 'did ' + l.did, l.pair && l.pair.text + ' (' + l.pair.half + ')'])]
     .concat(l.warm ? ['  warm: ' + l.warm.join(', ')] : [], '  ' + l.sets.map((s) => [s.n, s.state, s.text, s.mark && '*' + s.mark, s.extra && 'extra', s.wrist].filter(Boolean).join(' ')).join(' | '))))
-  .concat(m.rest ? ['rest: ' + parts([m.rest.total, m.rest.head, m.rest.text])] : [],
+  .concat(m.rest ? ['rest: ' + parts([m.rest.total, m.rest.head, m.rest.text, m.rest.after !== m.at.lift && 'after ' + m.rest.after])] : [],
     m.record ? ['record: ' + parts([m.record.title, m.record.text])] : [],
     m.ask ? ['ask: ' + parts([m.ask.lift + ' ' + m.ask.set, m.ask.chosen, m.ask.said, m.ask.text !== 'How many more could you have done?' && m.ask.text])] : [],
     m.offer ? ['offer: ' + parts([m.offer.text, button(m.offer.yes), button(m.offer.no)])] : [],
@@ -95,25 +95,26 @@ const WANT = {
   changed: [head('1 of 16'), AT(1, 200), BENCH('now'), S(BEAT, 'now 200 lb \u00d7 4', ...n(2, 'todo 200 lb \u00d7 4'))].concat(PRESS, INCLINE, FLY0, TRI0,
     'rest: 150 | Next: Bench Press, set 2 of 4 | 200 lb \u00d7 4', 'record: Record | 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
   'next-lift': [head('4 of 16'), 'at: Overhead Press 0 | Set 1 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Incline Dumbbell Press'].concat(BENCH_DONE, PRESS_NOW, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: Overhead Press, set 1 of 3 | 115 lb \u00d7 6', 'ask: Bench Press 3 | 8', SKIP, 'say: Set 4 logged. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Overhead Press, set 1 of 3 | 115 lb \u00d7 6 | after Bench Press', 'ask: Bench Press 3 | 8', SKIP, 'say: Set 4 logged. Rest 2 minutes 30.'),
   'pair-a': [head('13 of 16'), 'at: Triceps Pushdown 1 | Set 2 of 3 | 55 lb by 2.5 | 12 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_DONE, FLY('todo', '', 'done', 'done', 'todo'), TRI('now', '', 'done', 'now', 'todo'),
     'button: Log Triceps Pushdown, set 2 > act:log', 'say: Cable Fly, set 2 logged. Next: Triceps Pushdown.'),
   'pair-b': [head('14 of 16'), 'at: Cable Fly 2 | Set 3 of 3 | 35 lb by 2.5 | 12 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_DONE, FLY('now', '', 'done', 'done', 'now'), TRI('todo', '', 'done', 'done', 'todo'),
-    'rest: 90 | Next: Cable Fly, set 3 of 3 | 35 lb \u00d7 12', 'ask: Cable Fly 1 | 9' + WHOSE('Cable Fly'), SKIP, 'say: Triceps Pushdown, set 2 logged. Rest 1 minute 30.'),
+    'rest: 90 | Next: Cable Fly, set 3 of 3 | 35 lb \u00d7 12 | after Triceps Pushdown', 'ask: Cable Fly 1 | 9' + WHOSE('Cable Fly'), SKIP, 'say: Triceps Pushdown, set 2 logged. Rest 1 minute 30.'),
   done: [head('16 of 16')].concat(BENCH_DONE, PRESS_DONE, INCLINE_DONE, FLY('done', '3 sets of 12, 35 lb', ...n(3, 'done')), TRI('done', '3 sets of 12, 55 lb', ...n(3, 'done')),
     'ask: Cable Fly 2 | 9' + WHOSE('Cable Fly'), 'button: Finish workout > act:finish', 'say: Triceps Pushdown, set 3 logged. That was the last one.'),
   // ── Out of the ordinary ──
   skipped: [head('5 of 13'), 'at: Overhead Press 1 | Set 2 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Cable Fly'].concat(BENCH_DONE, PRESS_NOW[0], S('done 115 lb \u00d7 6', 'now 115 lb \u00d7 6', 'todo 115 lb \u00d7 6'),
     INCLINE[0].replace('todo', 'out'), INCLINE[1], FLY0, TRI0, 'button: Log set 2 > act:log'),
-  taken: [head('5 of 16'), 'at: Overhead Press 1 | Set 2 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Incline Dumbbell Press'].concat(BENCH_DONE, PRESS_NOW[0], S('done 115 lb \u00d7 6', 'now 115 lb \u00d7 6', 'todo 115 lb \u00d7 6'),
-    INCLINE, FLY0, TRI0, 'button: Log set 2 > act:log'),
+  // taken up again, it is the next one
+  taken: [head('5 of 16'), 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1 | - | Next: Cable Fly'].concat(BENCH_DONE, PRESS[0], S('done 115 lb \u00d7 6', 'todo 115 lb \u00d7 6', 'todo 115 lb \u00d7 6'),
+    INCLINE_NOW, FLY0, TRI0, 'button: Log set 1 > act:log'),
   'passed-over': [head('13 of 16'), 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_NOW, FLY('done', '3 sets of 12, 35 lb', ...n(3, 'done')), TRI('done', '3 sets of 12, 55 lb', ...n(3, 'done')),
     'button: Log set 1 > act:log'),
   gone: [head('1 of 16'), 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1 | - | Next: Cable Fly', BENCH('todo'), S(BEAT, ...n(3, 'todo ' + B))].concat(PRESS, INCLINE_NOW, FLY0, TRI0,
-    'rest: 150 | Next: Incline Dumbbell Press, set 1 of 3 | 60 lb \u00d7 10', 'record: Record, Bench Press | 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Incline Dumbbell Press, set 1 of 3 | 60 lb \u00d7 10 | after Bench Press', 'record: Record, Bench Press | 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
   more: [head('4 of 16'), 'at: Bench Press 4 | Set 5 | 195 lb by 5, bar 45 | 4 reps by 1 | - | Next: Overhead Press', BENCH('now'), S(BEAT, ...n(3, 'done ' + B), 'now ' + B + ' extra')].concat(PRESS, INCLINE, FLY0, TRI0, 'button: Log set 5 > act:log'),
   'more-logged': [head('5 of 17'), 'at: Overhead Press 0 | Set 1 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Incline Dumbbell Press', BENCH('done', '5 sets of 4, 195 lb'), S(BEAT, ...n(3, 'done ' + B), 'done ' + B + ' extra')].concat(PRESS_NOW, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: Overhead Press, set 1 of 3 | 115 lb \u00d7 6', 'ask: Bench Press 4 | 8', SKIP, 'say: Set 5 logged. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Overhead Press, set 1 of 3 | 115 lb \u00d7 6 | after Bench Press', 'ask: Bench Press 4 | 8', SKIP, 'say: Set 5 logged. Rest 2 minutes 30.'),
   // 190 is no record any more, so the second set is the one that beats it
   fixed: [head('2 of 16'), AT(2), BENCH('now'), S('done 190 lb \u00d7 5', BEAT, 'now ' + B, 'todo ' + B)].concat(PRESS, INCLINE, FLY0, TRI0,
     'rest: 150 | Next: Bench Press, set 3 of 4 | 195 lb \u00d7 4', 'record: Record | 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 1 | 8', SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
@@ -186,6 +187,40 @@ const quiet = (l) => l.filter((x) => x !== NUDGE);   // asked on an earlier day
 WANT['end-renamed'] = quiet(WANT.end).map((l) => l.replace(/^Push day/, 'Chest + Shoulders').replace('page: Push day', 'page: Chest + Shoulders'));
 WANT['end-late'] = quiet(WANT.end);
 WANT['end-tenth'] = quiet(WANT.end); WANT['end-tenth'].splice(WANT['end-tenth'].indexOf(RECORD), 0, 'line: 10 workouts logged [tick]');
+// ── The list of all exercises ── each as one of the Log's own rows: the load large with its sets under it, and beside its name
+// how far it is, or what was done last time and what is asked now ('+' before a gain).
+const ROW = {
+  bench: 'Bench Press | 195 lb | 4 sets of 4 | 185 lb \u00d7 5 last time | + up 10 lb', press: 'Overhead Press | 115 lb | 3 sets of 6 | 115 lb \u00d7 5 last time | + one more rep',
+  incline: 'Incline Dumbbell Press | 60 lb | 3 sets of 10 | 55 lb \u00d7 10 last time | + up 5 lb', fly: 'Cable Fly | 35 lb | 3 sets of 12 | 35 lb \u00d7 12 last time | same again',
+  tri: 'Triceps Pushdown | 55 lb | 3 sets of 12 | 50 lb \u00d7 12 last time | + up 5 lb',
+  curl: 'Dumbbell Curl | 30 lb | 2 sets of 8 to 10 | First time', calf: 'Calf Raise | 135 lb | 2 sets to the limit | First time', squat: 'Back Squat | 225 lb | 3 sets: 3, 8, 8 at 225 to 185 lb | First time',
+  plank: 'Plank | Body weight | 2 sets of 45 s | 40 s last time | + 5 s longer', pullup: 'Pull Up | Body weight | 3 sets of 8 | 10 reps last time', carry: 'Farmer Carry | 70 lb | 2 sets of 40 | 70 lb \u00d7 40 last time | same again',
+  face: 'Face Pull | Your load | 1 set of 15 | First time',
+};
+const TOPPED = ' | *Record', OTHERS = [ROW.press, ROW.incline, ROW.fly, ROW.tri], ODDS = [ROW.curl, ROW.calf, ROW.squat, ROW.plank, ROW.pullup, ROW.carry, ROW.face];
+const LISTED = {
+  first: [ROW.bench].concat(OTHERS),
+  record: ['Bench Press | 195 lb | 4 sets of 4 | 1 of 4 sets done | -' + TOPPED].concat(OTHERS),
+  changed: ['Bench Press | 200 lb | 4 sets of 4 at 195 to 200 lb | 1 of 4 sets done | -' + TOPPED].concat(OTHERS),
+  fixed: ['Bench Press | 195 lb | 4 sets: 5, 4, 4, 4 at 190 to 195 lb | 2 of 4 sets done | -' + TOPPED].concat(OTHERS),
+  more: ['Bench Press | 195 lb | 5 sets of 4 | 4 of 5 sets done | -' + TOPPED].concat(OTHERS),
+  done: [ROW.bench + TOPPED].concat(OTHERS),
+  skipped: [ROW.bench + TOPPED, 'Overhead Press | 115 lb | 3 sets of 6 | 1 of 3 sets done', 'Incline Dumbbell Press | 60 lb | 3 sets of 10 | Skipped', ROW.fly, ROW.tri],
+  easy: ['Bench Press | 195 lb | 4 sets of 4 | 195 lb \u00d7 4 last time | same again'].concat(OTHERS.map((t) => t.replace(/(sets of \d+) .*/, '$1 | First time'))),
+  kg: ['Bench Press | 88.5 kg | 4 sets of 4 | 1 of 4 sets done | -' + TOPPED, 'Overhead Press | 52 kg | 3 sets of 6 | 52 kg \u00d7 5 last time | + one more rep', 'Incline Dumbbell Press | 27 kg | 3 sets of 10 | 25 kg \u00d7 10 last time | + up 2 kg',
+    'Cable Fly | 16 kg | 3 sets of 12 | 16 kg \u00d7 12 last time | same again', 'Triceps Pushdown | 25 kg | 3 sets of 12 | 22.5 kg \u00d7 12 last time | + up 2.5 kg'],
+  odd: ODDS,
+  'odd-held': ODDS.map((t) => t.replace('40 s last time | + 5 s longer', '1 of 2 sets done')),
+  'odd-body': ODDS.map((t) => (t === ROW.pullup ? 'Pull Up | +10 lb | 3 sets: 8, 6, 8 | 2 of 3 sets done | -' + TOPPED : t)),
+};
+const listed = (l) => parts([l.key, l.row.num ? l.row.num + ' ' + l.row.unit : l.row.word, l.row.sets, l.row.sub, l.row.up && (l.row.gain ? '+ ' : '') + l.row.up, l.row.mark && '*' + l.row.mark]);
+for (const name of Object.keys(LISTED)) {
+  serial('162 the list, ' + name, () => using(name, async (app, page) => {
+    const got = (await model(page)).lifts.map((l) => (l.row ? listed(l) : l.key + ' has no row')), bad = differ(name, got, LISTED[name]);
+    assert(!bad.length, bad.join('\n'));
+  }));
+}
+
 for (const name of Object.keys(WANT)) {
   serial('162 the words: ' + name, () => using(name, async (app, page) => {
     const m = await model(page), bad = differ(name, lines(m), WANT[name]);
@@ -292,6 +327,10 @@ pressing('a set\u2019s effort is put right with its numbers, and that answers th
     return o;
   }, L);
   same('fixed', got, { first: ['8', '4', 'asked', '8'], bad: ['bad-args', 'bad-args'], alone: ['ok', '10', '4', 'You had none left', '10'], both: ['ok', '6', '5', 'You had 4 or more left', '6'], none: ['ok', '6', '6', 'You had 4 or more left', '6'] });
+});
+pressing('one left out with a set done: its row says so, and the rest runs on', 'record', async (page) => {
+  const got = await page.evaluate(async () => { await __do('skip:Bench Press'); const m = _wkModel(1), l = m.lifts[0]; return [l.state, l.did, l.row.num, l.row.sets, l.row.sub, l.row.mark, m.rest && m.rest.after]; });
+  same('left out', got, ['out', '1 set of 4, 195 lb', '195', '1 set of 4', '1 of 4 sets done, the others skipped', 'Record', 'Bench Press']);
 });
 pressing('the menus', 'first', async (page) => {
   const read = () => page.evaluate(() => { const m = JSON.parse(_nativeJSON(_wkModel(1))); return [m.menu].concat(m.lifts.map((l) => l.menu)); });

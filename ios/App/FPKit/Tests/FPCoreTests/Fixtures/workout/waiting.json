@@ -184,7 +184,16 @@
      "spoken": "Set 4, 195 lb, 4 reps, done"
     }
    ],
-   "did": "4 sets of 4, 195 lb"
+   "did": "4 sets of 4, 195 lb",
+   "row": {
+    "num": "195",
+    "unit": "lb",
+    "sets": "4 sets of 4",
+    "sub": "185 lb × 5 last time",
+    "up": "up 10 lb",
+    "gain": true,
+    "mark": "Record"
+   }
   },
   {
    "key": "Overhead Press",
@@ -221,7 +230,15 @@
      "spoken": "Set 3, 115 lb, 6 reps, done"
     }
    ],
-   "did": "3 sets of 6, 115 lb"
+   "did": "3 sets of 6, 115 lb",
+   "row": {
+    "num": "115",
+    "unit": "lb",
+    "sets": "3 sets of 6",
+    "sub": "115 lb × 5 last time",
+    "up": "one more rep",
+    "gain": true
+   }
   },
   {
    "key": "Incline Dumbbell Press",
@@ -248,7 +265,15 @@
      "text": "60 lb × 10",
      "spoken": "Set 3, 60 lb, 10 reps"
     }
-   ]
+   ],
+   "row": {
+    "num": "60",
+    "unit": "lb",
+    "sets": "3 sets of 10",
+    "sub": "55 lb × 10 last time",
+    "up": "up 5 lb",
+    "gain": true
+   }
   },
   {
    "key": "Cable Fly",
@@ -280,7 +305,14 @@
      "text": "35 lb × 12",
      "spoken": "Set 3, 35 lb, 12 reps"
     }
-   ]
+   ],
+   "row": {
+    "num": "35",
+    "unit": "lb",
+    "sets": "3 sets of 12",
+    "sub": "35 lb × 12 last time",
+    "up": "same again"
+   }
   },
   {
    "key": "Triceps Pushdown",
@@ -312,7 +344,15 @@
      "text": "55 lb × 12",
      "spoken": "Set 3, 55 lb, 12 reps"
     }
-   ]
+   ],
+   "row": {
+    "num": "55",
+    "unit": "lb",
+    "sets": "3 sets of 12",
+    "sub": "50 lb × 12 last time",
+    "up": "up 5 lb",
+    "gain": true
+   }
   }
  ],
  "at": {
