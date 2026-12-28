@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261227-5"/>
+<meta name="build" content="20261227-6"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -24833,9 +24833,13 @@ function _prgShare(what, key, on){   // on as in _prgAct; a week's picture is Lo
   if(!_fp.shown[tab]) return _prgNo('off');
   var x=_prgShared(what, key);
   if(!x || currentTab!==tab || _fpAway(tab)) return _prgNo('stale');
-  if(_prgBusy.share) return _prgNo('busy');
+  var kin=tab==='log' ? _lgKin('share:'+what) : '';   // a notice's Share is that notice's button: it rests with them, and they after it
+  if(_prgBusy.share || (kin && _lgKinRests('share:'+what))) return _prgNo('busy');
   var ask=_prgAsk={}; _prgPic=null;
-  _prgRun('share', function(){ return _prgDraw(what, key, x, ask, tab); }, tab);
+  _prgRun('share', function(){
+    var p=_prgDraw(what, key, x, ask, tab), went=function(){ _lgWent[kin]=performance.now(); };
+    return kin ? p.then(went, function(e){ went(); throw e; }) : p;
+  }, tab);
   return {ok:true};
 }
 // What a picture shows: that workout, the figures of that week, or whether anything was logged that month; nothing when it
@@ -25773,7 +25777,8 @@ function _lgTwice(id, value){
   return twice;
 }
 // A row that goes puts the next one under the finger: a weigh-in's or a measurement's delete, and what the day asks (a
-// notice's button, a rest day's Leave it out: the next open workout takes its line). One more of its kind waits until
+// notice's button, a rest day's Leave it out: the next open workout takes its line; a notice's Share, which is no act,
+// is its button all the same: it answers the week's wrap or the month for good). One more of its kind waits until
 // that has stood for KIN_REST (in the app, 27 Dec 2026: the second of two taps 0.45 to 0.8 s apart on one spot deleted
 // the weigh-in that had moved up, and in Lime put the next notice away unseen; the shell holds another press off only
 // until the change is 0.35 s old, while a form's sheet holds a second tap off about this long). The rest counts from the
@@ -25781,7 +25786,7 @@ function _lgTwice(id, value){
 // still takes its own row. A log's delete is no kind: its question stands in front of it.
 var KIN_REST=900, _lgWent={};
 function _lgKin(id){
-  var m=/^(?:(notice:[a-z]+\.(?:first|quiet)$|skip:)|delete:(weight|measure):)/.exec(id);
+  var m=/^(?:(notice:[a-z]+\.(?:first|quiet)$|skip:|share:(?:week|month)$)|delete:(weight|measure):)/.exec(id);
   return !m ? '' : m[1] ? 'ask' : 'delete:'+m[2];
 }
 function _lgKinRests(id){ var k=_lgKin(id); return !!k && performance.now()-(_lgWent[k]||-KIN_REST)<KIN_REST; }
