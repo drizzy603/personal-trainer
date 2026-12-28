@@ -307,6 +307,15 @@ for (const [w, h, theme, unit] of [[320, 568, 'heavyweight', 'lb'], [375, 667, '
   }));
 
 // A typed load can need a second line for its plates, or none at all, without a repaint.
+// The middle of a finished card is as wide as what stands in it: a long record ran out of the card at both ends, ".02.5 \u00d7 1".
+for (const [w, h] of [[320, 568], [375, 667], [390, 844], [402, 874]]) for (const theme of ['heavyweight', 'dark']) serial('4: ' + w + ' ' + theme + ': a long record on the finished card stands whole', async () => {
+  const bad = [];
+  for (const load of [102.5, 1002.5]) await using(w, h, { seed: plan(theme, [lift('Bench Press', 1, 12, load, { isMain: true }), lift('Incline Press', 3, 10, 60)]) }, async (app) => {
+    await app.start(); await app.card(); await app.log(); assert(await app.face() === 'DONE' && await app.page.$(CARD + '.kt-pr-hero'), 'finished, with a record');
+    for (const z of [1.25, 1.12, 1]) { await app.zoom(z); await look(app, w + ' ' + theme + ' ' + load + ' ' + z + ' DONE', bad, { small: true }); }
+  });
+  none(bad);
+});
 serial('3: the plate line grows and goes while a load is typed, and the card still fits', () => using(390, 844, { seed: plan('dark', SHORT()) }, async (app) => {
   const bad = [];
   await app.zoom(1.25); await app.start(); await app.card();
