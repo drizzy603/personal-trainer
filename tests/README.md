@@ -653,8 +653,8 @@ start, the page's own bound, while the time WebKit took to begin the document st
 beside the result (1.3 s on a calm simulator, 3.4 s right after another
 tool's run) and is bounded only widely: the Log's first shot must have ended within 12 s of the launch; more than one shot that cannot be read fails the start, and the fact line says how many; the present heard within 3 s of the document's start and no "the web one
 meanwhile" line; a fact with every start's times and the load; one more start in Lime,
-whose ground is not the launch screen's; then the same judging on a start with the Log
-off by the policy file, where all four checks must fail; no start of the drill goes badly (none holds hello or the present's answer back, and this binary has no launch argument that does), so that a start which goes badly ends on the web Log, whole, is held on the page's side only, by spec 160 in Chromium, and the page's line "the web one meanwhile" has never been read above 0 on an app), `log-links` (a cold start
+whose ground is not the launch screen's; no paint of the page's before the present either (WebKit's own `first-contentful-paint`, which a shot can miss: a page that drew its Log for a moment under the bare ground is caught by it); then the same judging on a start with the Log
+off by the policy file, where all four checks must fail; no start of the drill goes badly (none holds hello or the present's answer back, and this binary has no launch argument that does), so that a start which goes badly ends on the web Log, whole, is held on the page's side only, by spec 160 in Chromium, and the page's line "the web one meanwhile" was read above 0 on an app once, on a page altered for that (28 Dec 2026), never at a start of the shipped page), `log-links` (a cold start
 by `trovo://start` on a lift day: the overview as a visit, on a run day: the Run place
 with its form (its sheet up: the probe's wait for it must answer, the state's `form` being the store's word), on a rest day: today's page and no toast; by `trovo://share`: the Coach
 first), `log-workout` (Start, Begin workout, away to Progress and back, the app ended
@@ -756,7 +756,11 @@ of the same phone still there stops this one (one of another phone does not). te
 itself refuses nothing: it runs progress-routes.py first, which puts its own values back, and
 only where that fails does log-routes.py stop, the script going on to the chat and ending 1;
 after a log-routes.py run that was cut off, progress-routes.py stops, log-routes.py puts its
-values back and runs, and the script ends 1 that once. `--self-test` holds its judging with no simulator.
+values back and runs, and the script ends 1 that once. Where the page has the button over the
+tab bar, its own view must have measured a height (the probe's `float`) and the shot must show
+it. `--self-test` holds its judging with no simulator, and its whole run on a made-up phone
+(what stops it before its first launch, what fails it, and that what the phone held goes back
+whatever came), as progress-routes.py's does.
 
 ## The live native chat in test-native.sh
 
@@ -899,7 +903,9 @@ simulator: a missing, late or misnamed shot, a state that reports no
 visibilitychange list, the bar's container unreported, a launch on another phone
 appearance than its combo's, a band behind the status bar in made-up shots (lighter
 or darker, a shade over the bound and under it, a shot or a screen width that
-cannot be read), which shots a scenario clears, the copies' keep and put-back, how
+cannot be read), the three launches on the native Log's own routes (each run on a
+made-up launch, right and with one thing wrong at a time), the keys scenario's photo
+measured in made-up shots, which shots a scenario clears, the copies' keep and put-back, how
 a run ends, and `typing`'s readers and its whole check list on a made-up run (right,
 then with one fault at a time). `python3 tools/coach-stub.py --script
 FILE` serves the stand-in on its own (one JSON line per request). A request whose
@@ -1108,7 +1114,7 @@ over it, and the list again after a visit); and the native Progress (build 66: i
 main screen, Programme week over it, and the main screen again after a visit); and the native Log (build 67, on a
 week of its own, today the one lift day: today with its Start floating over the bar, a rest day with no float, another
 place with its float, the workout open in the tab, where the page's runner lies under the bar, and the native Log again
-once that workout is finished; whether the float is on the glass is the iPhone's word (the probe's state lists a screen's float as its last control), held against the page's model, in which the day's page must be found and whose place must be the one on the glass, and `--self-test` holds the
+once that workout is finished; whether the float is on the glass is the iPhone's word (the height its own view measured for itself, null where the page has none, and a screen's last control, which names it), held against the page's model, in which the day's page must be found and whose place must be the one on the glass, and `--self-test` holds the
 reading and the judging of these five states, on one recorded launch's readings with one field wrong at a time); all of it in each room and each phone
 appearance, 164 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,

@@ -32,8 +32,10 @@ stops nothing). The caller holds the simulators' lock (test-native.sh does). Exi
 fails.
 """
 import argparse
+import contextlib
 import datetime
 import importlib.util
+import io
 import json
 import os
 import re
@@ -208,6 +210,51 @@ def judge(name, path, ev):
     return '' if ('empty' in own['blocks']) == (name == 'progress-empty') else 'blocks: %s' % ', '.join(own['blocks'])
 
 
+def played(main, argv, answer, names):
+    """For the self-tests: `main` run for real on a made-up phone, and then (how it ended, what it printed, its launches as
+    [(name, steps, arguments)]). `answer(name, steps)` gives a launch's rows, None one that never ended; `names` are
+    stand-ins put in `main`'s own module for the length of the run. `ran(launches)` says them short."""
+    asked, out, g = [], io.StringIO(), main.__globals__
+
+    class Phone:
+        def __init__(self, udid):
+            self.udid = udid
+
+        def runtime(self):
+            return 'iOS-27-0', 'made up'
+
+    def probe(_sim, name, phases, args, _shots, timeout=0):
+        asked.append((name, phases[0], list(args)))
+        rows = answer(name, phases[0])
+        ev = glass.ns.Events(rows or [])
+        ev.timedOut = rows is None
+        return ev
+    was, own = (glass.Sim, glass.probe), {k: g[k] for k in names}
+    glass.Sim, glass.probe = Phone, probe
+    g.update(names)
+    try:
+        with contextlib.redirect_stdout(out):
+            try:
+                main(argv)
+                rc = 0
+            except SystemExit as e:
+                rc = e.code or 0
+    finally:
+        glass.Sim, glass.probe = was
+        g.update(own)
+    return rc, out.getvalue(), asked
+
+
+def ran(launches, nothing):
+    """Launches in a few words each: `data` with which logs it puts in, a route with its room, and whether it waits for a form."""
+    out = []
+    for name, steps, args in launches:
+        put = [s['src'] == nothing for s in steps if s.get('label') == 'data']
+        opt = dict(zip(args[::2], args[1::2]))
+        out.append(name + (' none' if put[0] else ' logs') if put else ' '.join([name] + [opt[k] for k in ('-devNav', '-devTheme') if k in opt] + ['form'] * any(s.get('form') for s in steps)))
+    return out
+
+
 def self_test():
     bad, n = [], 0
     right = [dict(ev='progress.wait', ok=True, ms=300),
@@ -300,9 +347,74 @@ def self_test():
     except OSError as e:
         named = 'cannot read: %s' % e
     case('Progress\' own kinds here are FPCore\'s ProgressModel.kinds', list(globals().get('OWN_KINDS') or ()) == named, (globals().get('OWN_KINDS'), named))
-    case('a run looks for log-routes.py\'s kept file before it changes anything',
-         globals().get('OTHER') == ('log-routes-kept.json', 'log-routes.py') and {'kept_other', 'OTHER'} <= set(main.__code__.co_names),
-         (globals().get('OTHER'), sorted({'kept_other', 'OTHER'} & set(main.__code__.co_names))))
+    # main() itself, on a made-up phone
+    every = ['day', 'lift', 'records', 'lifts', 'week', 'pace', 'weight', 'goals', 'milestones', 'activities', 'totals', 'recap']
+
+    def run(kinds=own + logs, mode='native', pages=every, held={'a': 'b'}, diff=(), wrong=None, bare=None, files=(), keep=True):
+        """(its end, its FAIL lines, its launches' names, the shots read, whether its kept file is there after it, the rows of the script that put them back)."""
+        read = []
+
+        def answer(name, steps):
+            if name == 'keep':
+                return [{'ev': 'js', 'label': 'kept', 'result': held}, {'ev': 'js', 'label': 'ask', 'result': {'kinds': kinds, 'pages': pages}},
+                        {'ev': 'state', 'label': 'at', 'progress': {'mode': mode}}, {'ev': 'done'}] if keep else None
+            if name == 'same':
+                return [{'ev': 'js', 'label': 'same', 'result': {'compared': 1, 'diff': list(diff)}}, {'ev': 'done'}]
+            if name in ('data', 'put'):
+                return [{'ev': 'done'}]
+            seen = ['empty', 'rows'] if name == 'progress-empty' else [k for k in own if k != 'empty']
+            at = {'path': steps[0]['path'], 'card': None, 'blocks': seen}
+            if wrong:
+                wrong(name, at)
+            return [{'ev': 'progress.wait', 'ok': True, 'ms': 1}, {'ev': 'state', 'label': 'at', 'progress': at}, {'ev': 'done'}]
+
+        def drawn(path):
+            read.append(os.path.basename(path))
+            return 'a blank page' if os.path.basename(path) == bare else ''
+        with tempfile.TemporaryDirectory() as d:
+            for f, text in files:
+                with open(os.path.join(d, f), 'w') as o:
+                    o.write(text)
+            rc, said_, asked = played(main, ['--phone', 'A', '--out', d, '--rooms', 'heavyweight,dark'], answer, {'blank': drawn})
+            there = os.path.exists(os.path.join(d, 'progress-routes-kept.json'))
+        put = [s for nm, steps, _a in asked if nm == 'put' for s in steps if s.get('label') == 'put']
+        return rc, [ln.strip() for ln in said_.splitlines() if 'FAIL' in ln], ran(asked, NOTHING_JS), read, there, [s['args']['snap'] for s in put]
+    todo, each = [r[0] for r in routes(datetime.date.today())], routes(datetime.date.today())
+    room = lambda r: ['data none', '%s %s %s' % (each[0][0], each[0][1], r), 'data logs'] + ['%s %s %s' % (nm, rt, r) for nm, rt, _p in each[1:]]
+    got, KEEP = run(), 'keep progress'
+    case('main: a run that goes right: the phone\'s values read first, both rooms shot, each screen on its own logs, every shot read, the values put back and read again, exit 0',
+         got == (0, [], [KEEP] + room('heavyweight') + room('dark') + ['put', 'same'], [x + '.png' for x in todo] + [x + '-2-dark.png' for x in todo], False, [{'a': 'b'}]), got)
+    mine, theirs = '{"phone": "A", "kept": {"c": "d"}}', 'log-routes-kept.json'
+    got = run(files=[(theirs, mine)])
+    case('main: log-routes.py\'s kept file of this phone stops it before its first launch', got[0] == 1 and got[2] == [] and any('run that tool first' in x for x in got[1]), got)
+    got = run(files=[('progress-routes-kept.json', '{"phone": "B", "kept": {"c": "d"}}')])
+    case('main: its own kept file of another phone stops it before its first launch', got[0] == 1 and got[2] == [] and got[4], got)
+    got = run(files=[('progress-routes-kept.json', mine)])
+    case('main: its own kept file of this phone goes back first, then the run goes on', got[0] == 0 and got[2][:3] == ['put', 'same', KEEP] and got[5] == [{'c': 'd'}, {'a': 'b'}], got)
+    got = run(files=[('progress-routes-kept.json', mine)], diff=['kt_runs'])
+    case('main: what goes back first and is not all back stops it there', got[0] == 1 and got[2] == ['put', 'same'] and got[4], got)
+    got = run(kinds=None, mode='web')
+    case('main: a binary that offers none: nothing shot, nothing kept, exit 0', got == (0, [], [KEEP], [], False, []), got)
+    for why, kw in (('the tab is the page\'s though the binary offers it', {'mode': 'web'}), ('the first launch never ended', {'keep': False}), ('what the phone holds was not read', {'held': None})):
+        got = run(**kw)
+        case('main: %s: it stops, nothing changed, exit 1' % why, got[0] == 1 and got[2] == [KEEP] and len(got[1]) == 1 and not got[4], got)
+
+    def spoil(at_name, **kw):
+        return lambda name, at: at.update(kw) if name == at_name else None
+    for why, kw, part in (('a page this list does not know', {'pages': every + ['new']}, 'every page the web has is on the list: new'),
+                          ('a page of the list the page has no more', {'pages': every[1:]}, 'every page the web has is on the list: day'),
+                          ('a kind of Progress\' own on no screen', {'wrong': lambda name, at: at.update(blocks=[k for k in at['blocks'] if k != 'curve'])}, 'every kind of block'),
+                          ('the flag\'s kinds cut to the Log\'s', {'kinds': logs}, 'every kind of block'),
+                          ('what the phone held not back as it was', {'diff': ['kt_runs']}, 'what the phone held is back')):
+        got = run(**kw)
+        f_ = [x for x in got[1] if not x.startswith('FAIL: ')]
+        case('main: %s fails that and nothing else, and the values still go back, exit 1' % why, got[0] == 1 and len(f_) == 1 and part in f_[0] and got[2][-2:] == ['put', 'same']
+             and got[4] is ('diff' in kw), got)
+    got = run(wrong=spoil('progress-page-goals', path=['pace']))
+    case('main: a screen that is not the one asked for fails in both rooms, exit 1', got[0] == 1 and [x.split('  ')[1].split(':')[0] for x in got[1][:2]] == ['progress-page-goals.png', 'progress-page-goals-2-dark.png']
+         and len(got[1]) == 3, got[1])
+    got = run(bare='progress-native.png')
+    case('main: a blank shot fails, exit 1', got[0] == 1 and got[1][0] == 'FAIL  progress-native.png: a blank page' and len(got[1]) == 2, got[1])
     sunday, thursday = [len(routes(datetime.date(2026, 12, d))) for d in (27, 24)]
     n += 1
     if (sunday, thursday) != (14, 13):
@@ -312,13 +424,13 @@ def self_test():
     return 1 if bad else 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description='The native Progress\' screens, each shot once it is drawn.')
     ap.add_argument('--phone')
     ap.add_argument('--rooms', default='heavyweight,dark')
     ap.add_argument('--out', default=os.path.join(HERE, '..', '..', 'screenshots', 'out', 'native'))
     ap.add_argument('--self-test', action='store_true')
-    opts = ap.parse_args()
+    opts = ap.parse_args(argv)
     if opts.self_test:
         sys.exit(self_test())
     if not opts.phone:

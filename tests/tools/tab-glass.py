@@ -60,9 +60,10 @@ other day a rest day, so that today's page has the button that floats over the b
               page's runner under the bar
   logafter    the native Log again, on today, once that workout is finished and its COMPLETE sheet closed: after the
               day, the place and the workout
-Whether the float stands there is the iPhone's word: the probe's state lists every control of the screen on top, a
-float last, and the page's own model, asked at each state, says which float that page has, if any (the expectation: the
-day's page must be found in it, and the place it answered for must be the one on the glass).
+Whether the float stands there is the iPhone's word: the probe's `float` is the height the button's own view measured for
+itself (null where the page of the iPhone's model has none), and its list of controls, read from that model, names a float
+last. The page's own model, asked at each state, says which float that page has, if any (the expectation: the day's page
+must be found in it, and the place it answered for must be the one on the glass).
 Each shot is read only for the state it claims: the probe's state just before it must show Coach selected (Settings in
 the fifth launch, Progress in the sixth, Log in the seventh: there the Log NATIVE on its main screen with the place, the
 day and the float each state names, the page's own with its runner open under `logworkout`, and that workout seen before
@@ -651,9 +652,10 @@ def is_named(last, name):
 
 def log_states(ev):
     """What each state of the Log's launch read: {state: {selected, bar, mode, visit, path, drawn, place, day, float,
-    floatOf, runner, page, tap, near, last, frame}}. The iPhone's: all but `float`, `floatOf`, `runner`, `page`, `tap`
-    and `near`, which are the page's answer about its own model (FLOAT_JS). `last` is the last control of the iPhone's
-    report of the screen on top: ShellProbe's `progressControls` lists a screen's float after everything else on it.
+    floatOf, runner, page, tap, near, last, over, frame}}. The iPhone's: all but `float`, `floatOf`, `runner`, `page`,
+    `tap` and `near`, which are the page's answer about its own model (FLOAT_JS). `last` is the last control of the
+    iPhone's report of the screen on top: ShellProbe's `progressControls` lists a screen's float after everything else on
+    it, from the iPhone's copy of the model; `over` is the height the float's own view measured (None: the page has none).
     `tap` is the page's float as that report would name it (`told_as`), `near` every float of the place's pages so
     named."""
     out = {}
@@ -667,22 +669,23 @@ def log_states(ev):
         out[st] = {'selected': r.get('selected'), 'bar': (r.get('bar') or {}).get('hidden'), 'mode': (r.get('log') or {}).get('mode'),
                    'visit': own.get('visit'), 'path': own.get('path'), 'drawn': bool(own.get('blocks')), 'place': own.get('place'), 'day': own.get('day'),
                    'float': f.get('float'), 'floatOf': f.get('place'), 'runner': f.get('runner'), 'page': f.get('page'), 'tap': told_as(tap_id(f.get('tap'))),
-                   'near': near, 'last': controls[-1] if isinstance(controls, list) and controls else None, 'frame': (r.get('bar') or {}).get('frame')}
+                   'near': near, 'last': controls[-1] if isinstance(controls, list) and controls else None, 'over': own.get('float', 'untold'), 'frame': (r.get('bar') or {}).get('frame')}
     return out
 
 
 def floats_so(g):
     """Whether the iPhone reports the float as the page's model has it for the page on the glass, which must have been
-    found. With a float: the report's last control is that float. With none: its last control is none of the floats the
-    place's other pages have (there must be one: today's), so the float that stood there a press ago is gone. The
+    found. With a float: the report's last control is that float, and its view measured a height. With none: the iPhone
+    has none either, and its last control is none of the floats the place's other pages have (there must be one: today's),
+    so the float that stood there a press ago is gone. The
     report names a control with a `:` in its id by its kind alone, so a page whose own last control is of its float's
     kind reads the same with the float and without it (a place's form; today's Start is told whole)."""
     if g.get('page') is not True:
         return False
     if g.get('float') is True:
-        return is_named(g.get('last'), g.get('tap'))
+        return is_named(g.get('last'), g.get('tap')) and type(g.get('over')) in (int, float) and g['over'] > 0
     near = g.get('near')
-    return bool(g.get('float') is False and g.get('tap') is None and isinstance(g.get('last'), str) and near
+    return bool(g.get('float') is False and g.get('tap') is None and g.get('over', 'untold') is None and isinstance(g.get('last'), str) and near
                 and not any(is_named(g.get('last'), n) for n in near))
 
 
@@ -799,22 +802,22 @@ def native_tab(sim, rep, opts, room, look, only, results, cells, tab, states, ph
 def self_test():
     """The Log's states as `log_states` reads them from a launch's events and `log_holds` judges them. The good readings
     are one recorded launch's, field for field (iOS 26.5, 28 Dec 2026, lime/light: each state's line of that run's log
-    and the bar's frame of its results.json), with the four fields this tool did not read then put in as the page and
-    ShellProbe give them: `page`, `tap` and `near` from the page's model of that week, and `last`, the last control of
+    and the bar's frame of its results.json), with the five fields this tool did not read then put in as the page and
+    ShellProbe give them: `page`, `tap` and `near` from the page's model of that week, `last`, the last control of
     the iPhone's report, as native-shell's run of the same day recorded it for today's screen (`start`; `schedule`
     once the workout is logged; `resume` over a workout under way) and for a form's float (`form:#1`); a rest day's
-    last control, its Move row, is on no record. Then one field wrong at a time, each of which must fail the state it
+    last control, its Move row, is on no record; and `over`, the 70 points a float takes over the bar. Then one field wrong at a time, each of which must fail the state it
     belongs to (and `logafter` when the workout was not seen), the events `log_states` must read each field from, and
     the two rules ShellProbe names a control by."""
     plan = {'ok': True, 'started': True, 'today': 'lift'}
     frame = {'h': 83, 'w': 402, 'x': 0, 'y': 791}
     base = {'selected': 'log', 'bar': False, 'mode': 'native', 'visit': False, 'path': [], 'drawn': True, 'place': 'workout', 'day': 'today',
-            'float': True, 'floatOf': 'workout', 'runner': False, 'page': True, 'tap': 'start', 'near': ['start'], 'last': 'start', 'frame': frame}
+            'float': True, 'floatOf': 'workout', 'runner': False, 'page': True, 'tap': 'start', 'near': ['start'], 'last': 'start', 'over': 70, 'frame': frame}
     good = {'log': dict(base),
-            'logday': dict(base, day='another', float=False, tap=None, last='move:#1'),
+            'logday': dict(base, day='another', float=False, tap=None, last='move:#1', over=None),
             'logplace': dict(base, place='run', day='none', floatOf='run', tap='form:#', near=['form:#'], last='form:#1'),
             'logworkout': dict(base, mode='web', runner=True, tap='resume', near=['resume'], last='resume'),
-            'logafter': dict(base, float=False, tap=None, near=[], last='schedule')}
+            'logafter': dict(base, float=False, tap=None, near=[], last='schedule', over=None)}
     rows = []
 
     def case(name, ok, detail=''):
@@ -824,11 +827,12 @@ def self_test():
     faults = {
         'log': (('selected', 'progress'), ('bar', True), ('mode', 'web'), ('visit', True), ('path', ['thisweek']), ('drawn', False), ('place', 'body'), ('day', 'another'),
                 ('float', False), ('floatOf', 'body'), ('runner', True), ('frame', None), ('page', False), ('page', None), ('last', 'schedule'), ('last', None),
-                ('tap', None), ('tap', 'form:#')),
+                ('tap', None), ('tap', 'form:#'), ('over', 0), ('over', None), ('over', 'untold')),
         'logday': (('day', 'today'), ('float', True), ('mode', 'web'), ('place', 'body'), ('floatOf', 'body'), ('floatOf', None), ('page', False), ('page', None),
-                   ('last', 'start'), ('last', None), ('near', []), ('near', None), ('near', ['move:#']), ('tap', 'start')),
+                   ('last', 'start'), ('last', None), ('near', []), ('near', None), ('near', ['move:#']), ('tap', 'start'), ('over', 70), ('over', 0), ('over', 'untold')),
         'logplace': (('place', 'workout'), ('place', 'body'), ('place', None), ('float', False), ('floatOf', 'workout'), ('floatOf', 'body'), ('floatOf', None),
-                     ('mode', 'web'), ('path', ['weighins']), ('page', False), ('last', 'weighins'), ('last', 'form:#'), ('last', None), ('tap', None)),
+                     ('mode', 'web'), ('path', ['weighins']), ('page', False), ('last', 'weighins'), ('last', 'form:#'), ('last', None), ('tap', None),
+                     ('over', 0), ('over', None), ('over', 'untold')),
         'logworkout': (('mode', 'native'), ('runner', False), ('bar', True), ('selected', 'coach'), ('frame', None)),
         'logafter': (('mode', 'web'), ('day', 'another'), ('place', 'body'), ('visit', True), ('runner', True))}
     for st, wrong in faults.items():
@@ -840,9 +844,9 @@ def self_test():
     got = dict(good, logplace=dict(good['logplace'], place='workout', floatOf='workout', tap='start', near=['start'], last='start'))
     case('logplace still on Workout, with Workout\'s own float, does not hold', log_holds('logplace', got, plan) is False)
     # a page and an iPhone that agree, on the float the state does not claim
-    for st, fields, what in (('log', dict(float=False, tap=None, last='schedule', near=['resume']), 'today\'s page with no float, and none on the glass'),
-                             ('logday', dict(float=True, tap='start', last='start'), 'a day with a float, and that float on the glass'),
-                             ('logplace', dict(float=False, tap=None, last='tab.progress', near=['start']), 'a place with no float, and none on the glass')):
+    for st, fields, what in (('log', dict(float=False, tap=None, last='schedule', near=['resume'], over=None), 'today\'s page with no float, and none on the glass'),
+                             ('logday', dict(float=True, tap='start', last='start', over=70), 'a day with a float, and that float on the glass'),
+                             ('logplace', dict(float=False, tap=None, last='tab.progress', near=['start'], over=None), 'a place with no float, and none on the glass')):
         case('%s on %s does not hold' % (st, what), log_holds(st, dict(good, **{st: dict(good[st], **fields)}), plan) is False)
     for k, v in (('mode', 'native'), ('runner', False)):
         got = dict(good, logworkout=dict(good['logworkout'], **{k: v}))
@@ -866,7 +870,7 @@ def self_test():
             g, (controls, tap, floats) = good[st], told[st]
             e = {'ev': 'state', 'label': st, 'shell': {'root': {'selected': g['selected'], 'bar': {'hidden': g['bar'], 'frame': dict(frame)}, 'log': {'mode': g['mode'], 'visit': g['visit']}}},
                  'log': {'mode': g['mode'], 'visit': g['visit'], 'path': list(g['path']), 'card': None, 'blocks': ['exercises', 'line', 'rows', 'coach', 'tiles', 'buttons'],
-                         'controls': list(controls), 'place': g['place'], 'day': g['day'], 'form': None, 'rev': 3, 'y': 0.0}}
+                         'controls': list(controls), 'place': g['place'], 'day': g['day'], 'form': None, 'float': g['over'], 'rev': 3, 'y': 0.0}}
             j = {'ev': 'js', 'label': 'float ' + st, 'ok': True,
                  'result': {'place': g['floatOf'], 'page': True, 'float': g['float'], 'tap': tap, 'floats': list(floats), 'runner': g['runner']}}
             if change:
@@ -898,9 +902,14 @@ def self_test():
                 e['log']['controls'] = [c for c in e['log']['controls'][:-1]] if j['result']['float'] else e['log']['controls']
             elif what == 'float there':                      # and here one the page's model does not have
                 e['log']['controls'] = e['log']['controls'] + (['start'] if not j['result']['float'] else [])
+            elif what == 'float not laid out':               # the model on the iPhone has it, its view measured nothing
+                e['log']['float'] = 0 if j['result']['float'] else None
+            elif what == 'float untold':
+                del e['log']['float']
         return log_states(events(change))
     for what, fails in (('controls', ('log', 'logday', 'logplace')), ('no controls', ('log', 'logday', 'logplace')), ('answer', LOG), ('page', ('log', 'logday', 'logplace')),
-                        ('tap', ('log', 'logplace')), ('another place', ('log', 'logday', 'logplace')), ('floats', ('logday',)), ('float gone', ('log', 'logplace')), ('float there', ('logday',))):
+                        ('tap', ('log', 'logplace')), ('another place', ('log', 'logday', 'logplace')), ('floats', ('logday',)), ('float gone', ('log', 'logplace')), ('float there', ('logday',)),
+                        ('float not laid out', ('log', 'logplace')), ('float untold', ('log', 'logday', 'logplace'))):
         r = without(what)
         held = tuple(st for st in LOG if not log_holds(st, r, plan))
         want = tuple(st for st in LOG if st in fails or (st == 'logafter' and 'logworkout' in fails))

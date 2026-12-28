@@ -13,7 +13,9 @@ own Log (WEB): as Progress' word, with no runner on it.
 
   log-cold      five cold starts: the first state has the native Log in front and the page holding only its stand-in; the
                 page presented the Log once, the shell heard it within 3 s of the document's start and the page never
-                drew its own Log meanwhile (its line "the web one meanwhile"); on the glass, shot by shot from 0.6 s
+                drew its own Log meanwhile (its line "the web one meanwhile", and WebKit's own first contentful paint,
+                which a page holding only its stand-in has none of: told only where a frame was made in time, at two of
+                the four starts that drew it in the proof); on the glass, shot by shot from 0.6 s
                 after the app's own launch event (what the Home Screen shows before it is not judged), a ground with
                 nothing on it and then the native Log as it stands at rest, never anything else between or after, the
                 ground the room's, no bare shot ending 3 s or more after the document's start (a shot is stamped before
@@ -21,8 +23,8 @@ own Log (WEB): as Progress' word, with no runner on it.
                 one shot that could not be read; the times of each start are said, with the load. Then the same judging on a start with the Log off by the policy file, which must find the page's own
                 Log (the drill's own proof that it can). No start here goes badly: none holds hello or the present's
                 answer back, so "a start that goes badly ends on the web Log, whole" is held on the page's side only
-                (spec 160, in Chromium), and the page's line "the web one meanwhile" has never been read above 0 on an
-                app. The shipped binary has no launch argument that holds the shell's answer to the present
+                (spec 160, in Chromium), and the page's line "the web one meanwhile" was read above 0 on an app only with
+                an altered page (one that does not wait for the shell at all), never by a start of the shipped one. The shipped binary has no launch argument that holds the shell's answer to the present
   log-links     a cold start by trovo://start on a lift day (START's own way: the overview as a visit over the native Log,
                 no workout begun), on a run day (the Run place with its form standing: the probe's wait for its sheet
                 answers) and on a rest day (today's page, no toast), and by trovo://share (the Coach is the first tab,
@@ -362,6 +364,7 @@ def cold_checks(d):
     at = kinds.index('log') if 'log' in kinds else None
     bare = [(t, u, l) for t, u, k, l in d['shots'][:at] if k == 'bare'] if at is not None else []
     gap = None if d['heard'] is None or d['origin'] is None else d['heard'] - d['origin']
+    early = [at_ for name, at_ in d.get('paints') or [] if name == 'first-contentful-paint' and (gap is None or at_ < gap)]
     span = d['shots'][at][0] - bare[0][0] if bare else 0
     # the last shot that was still bare, counted from the document's start to the end of its capture
     late = None if d.get('began') is None else (bare[-1][1] - d['began'] if bare else 0)
@@ -375,7 +378,8 @@ def cold_checks(d):
         ('the first state has the native Log in front, on today, the page holding only its stand-in', is_screen(d['first'], place='workout', day='today') and d['first'].get('hollow') is True,
          d['first']),
         ('the page presented the Log once, the shell heard it within 3 s of the document\'s start, and the page never drew its own Log meanwhile',
-         d['presents'] == 1 and gap is not None and 0 <= gap < COLD_HOLD and d['late'] == 0, {'presents': d['presents'], 'ms from the document': gap, 'late lines': d['late']}),
+         d['presents'] == 1 and gap is not None and 0 <= gap < COLD_HOLD and d['late'] == 0 and not early,
+         {'presents': d['presents'], 'ms from the document': gap, 'late lines': d['late'], 'painted before the present, at': early}),
         ('on the glass from %.1f s after the app\'s own launch event on: a ground with nothing on it, then the native Log as it stands at rest, nothing else between or after; the ground is '
          'the room\'s (before it only the launch screen\'s, never after it); no bare shot ended 3 s or more after the document\'s start; at most one shot could not be read' % (WAY_IN / 1000.0),
          at is not None and set(kinds[:at]) <= {'bare'} and set(kinds[at:]) == {'log'} and grounds and late is not None and late < COLD_HOLD and type(unread) is int and unread <= 1,
@@ -407,7 +411,7 @@ def cold_start(c, name, tmp, ref, args=()):
     pres = [x for x in shell.page_events(ev, 'present') if x.get('screen') == 'log']
     d = {'first': seen(ev, 'first'), 'presents': len(pres), 'heard': pres[0].get('wall') if pres else None, 'origin': cold.get('origin'),
          'late': len([x for x in shell.page_events(ev, 'log') if LATE in str(x.get('text'))]), 'shots': [(t, u, k, l) for t, u, (k, l) in read if t >= WAY_IN],
-         'ground': GROUNDS.get(cold.get('room'), GROUNDS['heavyweight']), 'unread': len(grids) - len(read)}
+         'ground': GROUNDS.get(cold.get('room'), GROUNDS['heavyweight']), 'unread': len(grids) - len(read), 'paints': cold.get('paints')}
     d['began'] = None if d['origin'] is None else d['origin'] - launched
     times = {'shots taken': len(grids), 'shots that could not be read': d['unread'], 'way in (not judged)': [(t, k) for t, _, (k, _) in read if t < WAY_IN], 'document began': None if d['origin'] is None else d['origin'] - launched,
              'present heard': None if d['heard'] is None else d['heard'] - launched, 'drawn after bootDone': (ev.first('log.wait') or {}).get('ms'), 'paints': cold.get('paints')}
@@ -699,7 +703,7 @@ def slide_checks(d):
         # the rest and the third 0.55 to 0.6 s after its start: a rest of 0.15 s or less, or of 0.6 s or more, fails
         ('the sheet\'s rest: a finger where the bar is lands on RestView as the sheet has come up and still %d ms later, and on the form itself %d ms after the first (the rest lasts '
          'longer than 0.15 s and less than 0.6 s: it is 0.35 s); nothing was tapped' % (REST_STILL, REST_OVER),
-         len(d['taps']) == 3 and 'RestView' in d['taps'][0] and 'RestView' in d['taps'][1] and 'RestView' not in d['taps'][2] and d['taps'][2] != 'None' and d['still'] == 'log',
+         len(d['taps']) == 3 and 'RestView' in d['taps'][0] and 'RestView' in d['taps'][1] and 'LogFormHolder' in d['taps'][2] and d['still'] == 'log',
          {k: d[k] for k in ('taps', 'still')}),
     ]
 
@@ -1049,15 +1053,17 @@ def SELF_TEST(case):
          kind_of(log[30:] + log[:30], log)[0] == 'other' and kind_of(log[:150] + [245.0] * 78, log)[0] == 'other' and kind_of(log, None)[0] == 'other')
     shot = lambda t, k, l, took=300: (t, t + took, k, l)   # a shot stamped before its capture and after it, `took` ms later
     shots = [shot(700, 'bare', 244.6), shot(1100, 'bare', 244.6), shot(1500, 'log', 244.9), shot(1900, 'log', 244.9)]
-    cold = {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots, 'ground': 245.0, 'began': 300, 'unread': 0}
+    cold = {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots, 'ground': 245.0, 'began': 300, 'unread': 0, 'paints': []}
     judge(S_COLD, cold_checks, cold,
           (('first', web, 0), ('first', dict(base, hollow=False), 0), ('first', dict(base, day='another'), 0), ('presents', 0, 1), ('presents', 2, 1), ('heard', 5003100, 1),
-           ('heard', None, 1), ('origin', None, 1), ('late', 1, 1), ('shots', shots + [shot(2500, 'bare', 244.6)], 2), ('shots', shots[:2], (2, 3)), ('shots', [shot(700, 'bare', 11.0)] + shots[1:], 2),
+           ('heard', None, 1), ('origin', None, 1), ('late', 1, 1), ('paints', [['first-paint', 40], ['first-contentful-paint', 59]], 1), ('shots', shots + [shot(2500, 'bare', 244.6)], 2), ('shots', shots[:2], (2, 3)), ('shots', [shot(700, 'bare', 11.0)] + shots[1:], 2),
            ('shots', [shots[0], shot(1100, 'other', 240.0)] + shots[2:], 2), ('shots', shots + [shot(2500, 'other', 240.0)], 2), ('shots', [shot(700, 'other', 240.0)] + shots[1:], 2),
            ('shots', [shots[0], shot(3400, 'bare', 244.6), shot(3900, 'log', 244.9)], 2), ('began', None, 2), ('shots', [], (2, 3)),
            # a shot is stamped before its capture and after it: the bound is held on the later stamp (2900 and 3600 ms from a document that began at 300)
            ('shots', [shots[0], shot(2900, 'bare', 244.6, 700), shot(3900, 'log', 244.9)], 2),
            ('unread', 2, 2), ('unread', 9, 2), ('unread', None, 2)))
+    case('%s: a contentful paint that came after the present, or a first paint with nothing in it, passes' % S_COLD,
+         all(ok for _, ok, _ in cold_checks(dict(cold, paints=[['first-paint', 40], ['first-contentful-paint', 900]]))))
     case('%s: a bare shot whose capture ended inside the 3 s passes, and so does a start with one shot that could not be read' % S_COLD,
          all(ok for _, ok, _ in cold_checks(dict(cold, shots=[shots[0], shot(2500, 'bare', 244.6, 700), shot(3900, 'log', 244.9)])))
          and all(ok for _, ok, _ in cold_checks(dict(cold, unread=1))))
@@ -1101,7 +1107,7 @@ def SELF_TEST(case):
             ev = shell.ns.Events([{'ev': 'launch', 'wall': t0}])
             during(ev)
             during(ev)
-            ev += [made('first'), owned('first'), {'ev': 'js', 'label': 'cold', 'result': {'origin': t0 + 300, 'room': 'heavyweight', 'paints': []}},
+            ev += [made('first'), owned('first'), {'ev': 'js', 'label': 'cold', 'result': {'origin': t0 + 300, 'room': 'heavyweight', 'paints': [['first-paint', 21]]}},
                    {'ev': 'page', 'method': 'present', 'screen': 'log', 'wall': t0 + 700}]
             during(ev)   # the one shot after the first state
             during(ev)   # and none after it
@@ -1116,7 +1122,7 @@ def SELF_TEST(case):
     d, times, taken, ref = cold_played()
     case('%s: a start\'s shots are read from their files, each stamped before its capture and after it (30 ms apart or more here), the last one taken after the first state'
          % S_COLD, ref and taken == 3 and [k for _, _, k, _ in d['shots']] == ['bare', 'log'] and all(u - t >= 30 for t, u, _, _ in d['shots']) and d['began'] == 300
-         and d['presents'] == 1, (taken, d['shots'], d['began']))
+         and d['presents'] == 1 and d['paints'] == [['first-paint', 21]], (taken, d['shots'], d['began'], d['paints']))
     case('%s: a shot that could not be read is counted, said beside the times, and one of them still passes' % S_COLD,
          d['unread'] == 1 and times.get('shots taken') == 3 and times.get('shots that could not be read') == 1 and all(ok for _, ok, _ in cold_checks(d)),
          (d['unread'], times, [w for w, ok, _ in cold_checks(d) if not ok]))
@@ -1143,12 +1149,14 @@ def SELF_TEST(case):
     case('%s: a save\'s check says what it is, the intent log.save with fields typed in this tool (the page\'s half), and none claims the sheet\'s own Save' % S_FORMS,
          all('the intent log.save' in w and 'typed in this tool' in w and 'what its Save sends' not in w for w, _, _ in form_checks(good)), [w[:90] for w, _, _ in form_checks(good)])
     slide = {'up': MOVING[0], 'cut': None, 'cutRest': True, 'tapped': True, 'first': 'weight', 'going': MOVING[1], 'second': 'measures', 'stood': True, 'putAway': True,
-             'taps': [rest, rest, 'a finger on progress lands outside the bar (on UIDimmingView)'], 'still': 'log'}
+             'taps': [rest, rest, host], 'still': 'log'}
     judge(S_FORMS + ' (slides)', slide_checks, slide, (('up', 'ok', 0), ('up', 'no form is up', 0), ('up', None, 0), ('cut', {'kind': 'run'}, 0), ('cutRest', False, 0), ('tapped', False, 0),
                                                       ('first', None, 1), ('going', 'ok', 1), ('going', None, 1), ('second', 'weight', 1), ('second', None, 1), ('putAway', False, 1), ('stood', False, 1), ('stood', None, 1),
                                                       ('taps', slide['taps'][:1], 2), ('taps', slide['taps'][:2], 2), ('taps', slide['taps'][1:], 2), ('taps', [host] * 3, 2),
                                                       ('taps', [rest, host, host], 2), ('taps', [rest] * 3, 2), ('taps', [rest, rest, 'None'], 2), ('taps', [host, rest, host], 2),
-                                                      ('taps', slide['taps'] + [host], 2), ('still', 'progress', 2)))
+                                                      ('taps', slide['taps'] + [host], 2), ('still', 'progress', 2),
+                                                      # off the bar, and not on the form: the dim beside a sheet, or an error of the step's own
+                                                      ('taps', [rest, rest, 'a finger on progress lands outside the bar (on UIDimmingView)'], 2), ('taps', [rest, rest, 'no such tab'], 2)))
     rows, sent = played(scen_forms, [forms_launch()])
     seq = ops(sent[0][1])
     at = seq.index(('state', 'body', None))

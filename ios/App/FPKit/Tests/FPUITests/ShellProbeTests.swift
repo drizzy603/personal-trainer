@@ -443,8 +443,15 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(report("mode"), "native")
         XCTAssertEqual(report("place"), "workout")
         XCTAssertEqual(report("day"), "today")
+        // the button over the bar: null where the page has none, else what its own view measured
+        func float() -> Any? { ShellProbe.progressReport(r.root, store)["float"] }
+        XCTAssertTrue(store.glass.page(in: try XCTUnwrap(store.model as? LogModel)).float != nil, "today's page has one")
+        XCTAssertEqual(float() as? Double, 0, "in the model, and none was laid out")
+        store.floated(69.6, on: nil)
+        XCTAssertEqual(float() as? Double, 70)
         _ = ShellProbe.pressProgress(store, "strip:#3", nil)
         XCTAssertEqual(report("day"), "another")
+        XCTAssertEqual(float() is NSNull, store.glass.page(in: try XCTUnwrap(store.model as? LogModel)).float == nil)
         for word in ["2026", "Deadlift", "325", "Pull"] { XCTAssertFalse(String(describing: ShellProbe.progressReport(r.root, store)).contains(word), word) }
         _ = ShellProbe.pressProgress(store, "place:#2", nil)
         XCTAssertEqual(report("place"), "run")
