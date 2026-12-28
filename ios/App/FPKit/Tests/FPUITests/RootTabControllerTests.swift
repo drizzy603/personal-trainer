@@ -2574,10 +2574,13 @@ final class RootTabControllerTests: XCTestCase {
     /// The tab is remembered for the arrow alone, and only until something else is in front.
     func test17TheTabItCameFromIsForgotten() throws {
         let r = workout(.small, on: "progress")
+        func from() -> String? { (r.root.describe()["workout"] as? [String: Any])?["from"] as? String }
         r.root.setWorkout(.full, owner: true)
+        XCTAssertEqual(from(), "progress")
         r.clear()
         r.root.select("coach", source: .page(intent: nil))
         XCTAssertEqual(r.root.workout, .small, "another tab in front makes it small")
+        XCTAssertNil(from(), "forgotten")
         assertInFront(r, "coach", "the Coach")
         XCTAssertEqual(r.told, ["workout off"])
         XCTAssertEqual(r.events.last, "workout small", "\(r.events)")
@@ -2704,7 +2707,10 @@ final class RootTabControllerTests: XCTestCase {
             let under = try XCTUnwrap(r.root.moving, what), slot = try XCTUnwrap(r.root.native["log"]).slot
             XCTAssertTrue(under.superview === slot.view)
             XCTAssertTrue(slot.view.subviews.last === r.full.view, "\(what): what stood there lies under it")
-            XCTAssertEqual((r.full.view.layer.animation(forKey: "workout") as? CABasicAnimation)?.keyPath, still ? "opacity" : "transform.translation.y", what)
+            let slides = try XCTUnwrap(r.full.view.layer.animation(forKey: "workout") as? CABasicAnimation, what)
+            XCTAssertEqual(slides.keyPath, still ? "opacity" : "transform.translation.y", what)
+            XCTAssertEqual([slides.fromValue, slides.toValue].map { ($0 as? NSNumber)?.doubleValue }, still ? [0, 1] : [Double(slot.view.bounds.height), 0], what)
+            XCTAssertEqual(slides.duration, still ? 0.15 : 0.3, accuracy: 0.001, what)
             assertInFront(r, "workout", "\(what): on its way up")
             XCTAssertTrue(under.accessibilityElementsHidden)
             let up = try await until { under.superview == nil && r.root.moving == nil }
@@ -2722,6 +2728,34 @@ final class RootTabControllerTests: XCTestCase {
             assertInFront(r, "workout", "\(what): at the end")
             checkInWindow(r, what)
         }
+    }
+
+    /// Under a sheet of the page's nobody sees it move: no picture is made, and nothing slides.
+    func test17NothingSlidesUnderAVisit() async throws {
+        for tab in ["log", "progress"] {
+            let r = workout(.small, on: tab)
+            let drawn = try await until { r.root.view.snapshotView(afterScreenUpdates: false) != nil }
+            XCTAssertTrue(drawn, "a picture could be made of what stands there")
+            r.root.slide = 0.3
+            r.root.setSheets(open: true)
+            r.root.setWorkout(.full, owner: true)
+            XCTAssertNil(r.root.moving, "up, from \(tab)")
+            XCTAssertNil(r.full.view.layer.animation(forKey: "workout"), "up, from \(tab)")
+            r.root.setWorkout(.small, owner: true)
+            XCTAssertNil(r.root.moving, "down, to \(tab)")
+        }
+    }
+
+    /// The small bar comes and goes at once: with an animation UIKit gives its room back while its glass still fades.
+    func test17TheSmallBarComesAndGoesAtOnce() throws {
+        let r = workout(.small)
+        func moves() -> [String] { sequence(first: r.small as UIView, next: \.superview).flatMap { v in (v.layer.animationKeys() ?? []).map { "\(type(of: v)): \($0)" } } }
+        XCTAssertNotNil(r.small.window)
+        r.root.workoutFiled = true
+        XCTAssertNil(r.small.window, "gone")
+        r.root.workoutFiled = false
+        XCTAssertNotNil(r.small.window, "there")
+        XCTAssertEqual(moves(), [])
     }
 
     func test17TheRoom() throws {

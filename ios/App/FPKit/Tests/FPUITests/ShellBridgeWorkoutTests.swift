@@ -247,6 +247,23 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         assertSees(s, list: false, bar: true, "the page's Progress")
     }
 
+    /// The one after a summary is none: its small bar is there as it is presented, before another model comes. And one that
+    /// is filed as it is presented has none.
+    func test08TheNextOneIsNoSummary() async throws {
+        let s = try await full()
+        try push(s, "end", rev: 3)
+        try say(s, "dismiss", ["screen": "workout"])
+        try push(s, rev: 4)
+        try say(s, "present", ["screen": "workout"])
+        XCTAssertEqual(s.root.workout, .small)
+        XCTAssertNotNil(s.root.bottomAccessory)
+        try say(s, "dismiss", ["screen": "workout"])
+        try push(s, "end", rev: 5)
+        try say(s, "present", ["screen": "workout"])
+        XCTAssertEqual(s.root.workout, .small)
+        XCTAssertNil(s.root.bottomAccessory)
+    }
+
     // MARK: Its presses
 
     func test09APressReachesThePageAndNoRecordNamesTheExercise() async throws {
@@ -698,6 +715,36 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(pill(s), s.root.barTaken + list.over)
         tap(s, "progress")
         XCTAssertEqual(pill(s), s.root.barTaken)
+    }
+
+    /// One that is up moves with it: over the big button of the full one, however high that reaches, over the small bar, and
+    /// over the tab bar.
+    func test19AToastFollowsTheWorkout() async throws {
+        let s = try await full(), h = try host(s)
+        let o = try XCTUnwrap(s.bridge.binding).screens.overlay, pill = OverlayWindow(frame: .zero)
+        pill.windowScene = s.window.windowScene
+        s.window.frame = pill.windowScene?.screen.bounds ?? s.window.frame
+        s.window.layoutIfNeeded()
+        defer { pill.isHidden = true }
+        o.makeWindow = { pill }
+        try await expect("its button on the glass") { h.over > 0 }
+        try say(s, "toast", ["text": "Cable Fly removed from today"])
+        let screen = pill.windowScene?.screen.bounds ?? UIScreen.main.bounds
+        func bottom() -> CGFloat { screen.maxY - pill.frame.maxY }
+        XCTAssertEqual(o.toastStyle, .tab)
+        XCTAssertEqual(bottom(), h.over + 16, accuracy: 0.6)
+        let was = h.over
+        h.full?.additionalSafeAreaInsets.bottom = 40
+        try await expect("its button higher") { h.over > was + 20 }
+        XCTAssertEqual(bottom(), h.over + 16, accuracy: 0.6, "with the button")
+        h.full?.additionalSafeAreaInsets.bottom = 0
+        try await expect("and back") { h.over == was }
+        try await free(s)
+        h.store.smaller()
+        let list = try XCTUnwrap(s.bridge.binding?.log)
+        XCTAssertEqual(bottom(), s.root.barTaken + list.over + 16, accuracy: 0.6, "small, over the Log's own button")
+        tap(s, "progress")
+        XCTAssertEqual(bottom(), s.root.barTaken + 16, accuracy: 0.6)
     }
 }
 #endif

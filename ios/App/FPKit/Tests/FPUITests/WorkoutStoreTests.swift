@@ -365,8 +365,10 @@ final class WorkoutStoreTests: XCTestCase {
         r.store.apply(try ending(rev: 3, "ready"))
         r.answer(.answered(.refused("stale")))
         XCTAssertEqual(r.shared.count, 0)
+        XCTAssertEqual(r.heard, [], "it is still waited for")
+        let n = r.asked.count
         r.store.apply(try ending(rev: 4, "ready"))
-        XCTAssertEqual(r.asked.last, .workoutRead(what: "picture", key: "workout:77"), "the next that is ready")
+        XCTAssertEqual(Array(r.asked[n...]), [.workoutRead(what: "picture", key: "workout:77")], "the next that is ready")
         r.answer(.answered(.failed(.timeout)))
         XCTAssertEqual(r.heard, ["toast \(ProgressStore.noPicture)"])
     }

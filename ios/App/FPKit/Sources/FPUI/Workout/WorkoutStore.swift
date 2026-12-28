@@ -34,6 +34,8 @@ final class WorkoutStore: ObservableObject {
         var awake: (Bool) -> Void = { _ in }
         /// Another sheet is to lie over the workout, or none any more: it follows.
         var sheet: () -> Void = {}
+        /// What stands at the bottom of the full one reaches up further, or less: a toast that is up moves with it.
+        var floated: () -> Void = {}
     }
 
     /// Which presses count and what stands in the fields. The views read it, and change it only through this store.
@@ -60,10 +62,8 @@ final class WorkoutStore: ObservableObject {
     private let log = Logger(subsystem: "app.kt.trainer", category: "workout")
     /// The size the page asked for before the workout stood there.
     private var wish: WorkoutModel.Size?
-    /// The rest the store's clock runs for, by its number: an end that was moved is another one.
-    private var watching = 0, ends: Date?
-    /// The rest whose "Go" was shown.
-    private var went: Date?
+    /// The end of the rest the store's clock runs for.
+    private var ends: Date?
     private var active = true
     private(set) var visiting = false
     /// The owner is not in front of the workout: the share sheet waits.
@@ -274,7 +274,7 @@ final class WorkoutStore: ObservableObject {
         case .go(let tap): hooks.go(tap)
         case .feel(let f): hooks.feel(f)
         case .say(let words): hooks.say(words)
-        case .size(let s): if s != size { hooks.size(s, false) }
+        case .size(let s): hooks.size(s, false)
         case .later(let s, let token):
             let era = era
             wait(s) { [weak self] in
@@ -322,16 +322,15 @@ final class WorkoutStore: ObservableObject {
         let left = r.ends.timeIntervalSince(clock())
         guard left > 0 else {
             ends = nil
-            if went != r.ends { go(r.ends, 1 + left) }
+            go(r.ends, 1 + left)
             return run(desk.tick(now: clock()))
         }
         ended = nil
         guard ends != r.ends else { return }
         ends = r.ends
-        watching += 1
-        let n = watching, era = era
+        let era = era
         wait(left) { [weak self] in
-            guard let self, self.era == era, self.watching == n, self.ends != nil else { return }
+            guard let self, self.era == era, self.ends == r.ends else { return }
             self.ends = nil
             self.arm()
         }
@@ -339,12 +338,11 @@ final class WorkoutStore: ObservableObject {
 
     /// "Go", for what is left of its second.
     private func go(_ end: Date, _ left: TimeInterval) {
-        went = end
-        guard left > 0 else { return }
+        guard left > 0, ended?.rest?.ends != end else { return }
         ended = desk.model
         let era = era
         wait(left) { [weak self] in
-            guard let self, self.era == era, self.went == end else { return }
+            guard let self, self.era == era, self.ended?.rest?.ends == end else { return }
             self.ended = nil
         }
     }

@@ -202,12 +202,12 @@ final class Awake {
         if on {
             if holders.isEmpty {
                 before = isOn()
-                if !before { set(true) }
+                set(true)
             }
             holders.insert(who)
         } else {
             holders.remove(who)
-            if holders.isEmpty, !before, isOn() { set(false) }
+            if holders.isEmpty, !before { set(false) }
         }
     }
 

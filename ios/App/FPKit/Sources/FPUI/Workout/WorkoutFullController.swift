@@ -10,7 +10,7 @@ final class WorkoutFullController: UIViewController, NativeTabFront {
     let store: WorkoutStore
     let host: UIHostingController<WorkoutScreen>
     /// How far what stands at the bottom reaches up from the screen's edge: the shell's toasts go over it.
-    private(set) var over: CGFloat = 0
+    private(set) var over: CGFloat = 0 { didSet { if over != oldValue { store.hooks.floated() } } }
     /// The water of a rest stands under the iPhone's clock.
     private(set) var darkAtTheTop = false { didSet { if darkAtTheTop != oldValue { setNeedsStatusBarAppearanceUpdate() } } }
     /// The sheet over it: all the exercises, the next set's numbers, or a set that is put right.

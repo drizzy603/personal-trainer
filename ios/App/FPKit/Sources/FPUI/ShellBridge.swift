@@ -514,6 +514,7 @@ public final class ShellBridge: NSObject {
             return root.barTaken + (root.visit ? 0 : root.rules.front.flatMap { b?.tabs[$0]?.over } ?? 0)
         }
         b.log?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
+        b.workout?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
         // a question stays the tab's it was asked over, whatever tab comes under it; its list is read again before
         // VoiceOver is told where to go on it
         var asked: String?
@@ -616,7 +617,10 @@ public final class ShellBridge: NSObject {
         }
         h.section = { [weak self] entering in self?.section("tabs", entering: entering) }
         h.coachShown = { [weak b] _ in b?.screens.selectionChanged() }
-        h.nativeShown = { [weak b] tab, on in b?.tabs[tab]?.shown(on) }
+        h.nativeShown = { [weak b] tab, on in
+            b?.tabs[tab]?.shown(on)
+            b?.screens.barMoved()   // another screen's own button may stand over the bar, or none
+        }
         h.visitChanged = { [weak b] tab, on in
             b?.tabs[tab]?.visit(on)
             b?.screens.barMoved()   // the bar goes for the page's sheet, and is back after it
@@ -624,7 +628,6 @@ public final class ShellBridge: NSObject {
         h.workoutPlaced = { [weak self, weak b] place in
             guard let self, let b else { return }
             b.workout?.placed()
-            b.screens.barMoved()
             // last in the turn: the page has heard of the tab and of the bar by now
             self.send(.workoutAt(size: place.rawValue), b)
         }

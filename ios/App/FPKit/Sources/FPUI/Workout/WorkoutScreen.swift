@@ -145,7 +145,7 @@ struct WorkoutLive: View {
             .modifier(WorkoutStill(on: waits))
             if !typing { slot(t, room, r) }
             let foot = WorkoutGo(title: big.title, strong: big.strong, dim: dim) { press(.button) }.padding(.bottom, typing ? 8 : room.bare ? 14 : 0)
-            if wet { foot } else { foot.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { reached($0 + bottom) } }
+            if wet { foot } else { foot.onGeometryChange(for: CGFloat.self) { $0.size.height + bottom } action: { reached($0) } }
         }
         .allowsHitTesting(!wet)
     }
