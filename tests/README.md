@@ -668,10 +668,10 @@ place is kept and the next taps work, the workout waits with Resume; each of the
 only the Log goes, "on" from the next document), `log-switch` (this iPhone's switch off
 and on, at once both ways, the key written and gone, About's line), `log-forms` (a form
 closed while its sheet still comes up, a second form asked for while the first still
-goes (that its sheet stands is the probe's 8 s wait for a form whose sheet is up, never the store's word alone; each of the launch's seven waits is held to what it was meant to answer, the two of 1 ms that must run out too), the sheet's rest under a finger on the bar (three fingers: on RestView as the sheet has come up and 0.15 s later, on the form 0.55 s after the first, so a rest of 0.15 s or less or of 0.6 s or more fails; the rest is 0.35 s), then each of the four forms saved by
-what its Save sends and undone: every log key, the programme and the goals as before to
+goes (that its sheet stands is the probe's 8 s wait for a form whose sheet is up, never the store's word alone; each of the launch's seven waits is held to what it was meant to answer, the two of 1 ms that must run out too), the sheet's rest under a finger on the bar (three fingers: on RestView as the sheet has come up and 0.15 s later, on the form 0.55 s after the first, so a rest of 0.15 s or less or of 0.6 s or more fails; the rest is 0.35 s), then each of the four forms' saves as the intent `log.save` with fields typed in the tool (the page's half of a save: no form is open, and no tool presses the sheet's own Save or types into it, since this binary's probe has no step for either)
+and undone: every log key, the programme and the goals as before to
 the byte; the keys the app keeps for itself are listed as a fact, not judged),
-`log-twice` (Start, a day, a weigh-in's Delete, Undo and a save with one nonce, each
+`log-twice` (Start, a day, a weigh-in's Delete, Undo and a save with one nonce (the intent `log.save` again, with fields typed in the tool: the page's half), each
 pressed twice; for Delete at once, 0.6 s apart and 1.3 s apart; each result names who
 held the second press, the page's `busy` or one of the shell's two lines, and the load
 stands beside it), `log-marker` and `log-breaker` (the crash mark and three questions

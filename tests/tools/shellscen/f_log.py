@@ -43,12 +43,15 @@ own Log (WEB): as Progress' word, with no runner on it.
                 `form` is only the store's word; every wait of the launch is held to what it was meant to answer,
                 FORM_WAITS), the sheet's rest (a finger where the bar is lands on RestView as the sheet has
                 come up and still 0.15 s later, and on the form 0.55 s after the first: a rest of 0.15 s or less, or
-                of 0.6 s or more, fails; what the drill does not hold is where Save lies under that finger); then each form saved by what its Save sends and undone by the
-                toast: the form's own key back to the byte, no log, programme or goal changed
+                of 0.6 s or more, fails; what the drill does not hold is where Save lies under that finger); then each form's save as the intent log.save with fields typed
+                in this tool (the page's half of a save: no form is open, and no tool presses the sheet's own Save or
+                types into it) and undone by the toast: the form's own key back to the byte, no log, programme or goal
+                changed
   log-twice     double taps: Start (one overview, one act taken), a day (the glass on that day), a weigh-in's Delete in
                 one task (one row gone, the second refused busy), the row that moved up pressed 0.6 s later (held by the
                 page's rest of its kind or by the shell's own press rule: the drill says which, and the load), two Deletes
-                1.3 s apart (both go), Undo twice (one row back), a save sent twice with one nonce (one log)
+                1.3 s apart (both go), Undo twice (one row back), the intent log.save sent twice with one nonce and fields typed in this
+                tool (one log; the page's half: no tool presses a sheet's Save twice)
   log-marker    a crash marker of the screen left behind (presenting log@...): the next launch shows the page's own Log
                 under the native bar, the other native tabs untouched, About says why, once; Try native Log again brings it
                 back at the launch after
@@ -60,7 +63,10 @@ own Log (WEB): as Progress' word, with no runner on it.
 What no drill here does: type into a form, press its Save or Cancel, or drag its sheet. The probe of the binary that went
 out as build 67 has those steps written (log.type, log.fill, log.link, log.save, log.cancel, log.away) but its run loop
 does not know their names (`unknownStep`); log-forms says so as a fact at every run and takes the steps a probe has: a
-form comes up by its button, goes when the page selects another tab, and is saved by the intent its Save sends.
+form comes up by its button and goes when the page selects another tab. The four saves of log-forms and log-twice's
+double save are the intent log.save with fields typed in this tool, sent with no form open: they hold the page's half of
+a save (what it checks, files and undoes). What the sheet's own Save sends, and what typing into the sheet leaves in it,
+no tool holds.
 
 SELF_TEST(case) (native-shell.py --self-test runs it): the readings of a made-up state that is right for each word above,
 then one fault at a time, each drill's own judging on made-up facts, and drills themselves run on made-up launches
@@ -176,7 +182,8 @@ COMPLETE_JS = "closeCompleteSheet(); return true;"
 SWITCH_JS = "_fpTabSwitch('log', args.on); return { key: localStorage.getItem('kt_native_log_off') };"
 BW_JS = "return { n: (lsGet('kt_bw') || []).length, runs: (lsGet('kt_runs') || []).length };"
 TAB_JS = "switchTab(args.tab); return true;"
-# key, the key its save writes, what its Save sends (every value text, as typed)
+# key, the key its save writes, the fields this tool sends in log.save (every value text; typed here, never in the form:
+# that these are what the sheet's own Save sends is held by nothing)
 FORMS = (('run', 'kt_runs', {'km': '5', 'time': '27:30', 'type': 'easy'}), ('weight', 'kt_bw', {'weight': '181.4'}),
          ('measures', 'kt_measurements', {'waist': '32'}), ('activity', 'kt_sports', {'type': 'Cycling', 'minutes': '40'}))
 # what a save or its Undo must leave alone, whatever else the app keeps for itself
@@ -670,7 +677,8 @@ def form_checks(d):
     out = []
     for key, store, _ in FORMS:
         did, back = prg.differ(d['before'], d[key]), prg.differ(d['before'], d[key + ' undone'])
-        out.append(('%s: saved by what its Save sends (%s written and no other log, the answer ok), and Undo puts it back to the byte with every log, the programme and the goals as before'
+        out.append(('%s: saved by the intent log.save with fields typed in this tool (the page\'s half; the sheet\'s own Save is pressed by no tool): %s written and no other log, the answer ok, '
+                    'and Undo puts it back to the byte with every log, the programme and the goals as before'
                     % (key, store), bool(d['before']) and bool(d[key]) and [k for k in did if k in LOGS] == [store] and d['answers'].get(key) == 'done' and bool(d[key + ' undone'])
                     and not [k for k in back if k in LOGS], {'changed': did, 'answer': d['answers'].get(key), 'after Undo': back, 'compared': len(d['before'] or {})}))
     return out
@@ -725,7 +733,7 @@ def scen_forms(c):
                 {'progress': prg.face(left), 'end': f['end']})
     has = not [x for x in ev.all('unknownStep') if x.get('op') in FORM_STEPS]
     c.rep.fact(s, 'the probe of this binary %s' % ('has the forms\' own steps' if has else 'does not know the forms\' own steps (%s: unknownStep), so no drill types into a form, presses its Save or '
-                                                   'Cancel or drags its sheet; the saves below go by the intent the sheet\'s Save sends' % ', '.join(FORM_STEPS)))
+                                                   'Cancel or drags its sheet; the saves below are the intent log.save with fields typed in this tool (the page\'s half of a save)' % ', '.join(FORM_STEPS)))
     saves = []
     for key, _, fields in FORMS:
         saves += [intent('save ' + key, 'log.save', key=key, fields=dict(fields, date=today()), nonce='probe-' + key), wait(1500), prg.data(key), state(key), step('undo'), wait(1500),
@@ -777,7 +785,7 @@ def twice_checks(d):
          {'acts': d['slow'], 'held by': held(d['slow'], d['slowHeld']), 'weigh-ins': d['n'][2:4]}),
         ('two Deletes 1.3 s apart both go', d['apart'] == ['done', 'done'] and d['n'][5] == d['n'][4] - 2, {'acts': d['apart'], 'weigh-ins': d['n'][4:6]}),
         ('Undo pressed twice puts one row back', d['undos'][:1] == [True] and d['n'][7] == d['n'][6] + 1, {'undo tapped': d['undos'], 'weigh-ins': d['n'][6:8]}),
-        ('a save sent twice with one nonce files one log, both answered ok', d['saves'] == ['done', 'done'] and d['runs'][1] == d['runs'][0] + 1, {'answers': d['saves'], 'runs': d['runs']}),
+        ('the intent log.save sent twice with one nonce and fields typed in this tool (the page\'s half; no tool presses a sheet\'s Save twice) files one log, both answered ok', d['saves'] == ['done', 'done'] and d['runs'][1] == d['runs'][0] + 1, {'answers': d['saves'], 'runs': d['runs']}),
     ]
 
 
@@ -1117,6 +1125,8 @@ def SELF_TEST(case):
                                       ('answers', dict(good['answers'], activity='failed timeout'), 3)))
     case('%s: a key the app keeps for itself may differ after Undo (said as a fact, not judged)' % S_FORMS,
          all(ok for _, ok, _ in form_checks(dict(good, **{'run': but(kt_runs='8:f', kt_coach_card='1:y'), 'run undone': but(kt_coach_card='1:y')}))))
+    case('%s: a save\'s check says what it is, the intent log.save with fields typed in this tool (the page\'s half), and none claims the sheet\'s own Save' % S_FORMS,
+         all('the intent log.save' in w and 'typed in this tool' in w and 'what its Save sends' not in w for w, _, _ in form_checks(good)), [w[:90] for w, _, _ in form_checks(good)])
     slide = {'up': MOVING[0], 'cut': None, 'cutRest': True, 'tapped': True, 'first': 'weight', 'going': MOVING[1], 'second': 'measures', 'stood': True, 'putAway': True,
              'taps': [rest, rest, 'a finger on progress lands outside the bar (on UIDimmingView)'], 'still': 'log'}
     judge(S_FORMS + ' (slides)', slide_checks, slide, (('up', 'ok', 0), ('up', 'no form is up', 0), ('up', None, 0), ('cut', {'kind': 'run'}, 0), ('cutRest', False, 0), ('tapped', False, 0),
@@ -1216,6 +1226,9 @@ def SELF_TEST(case):
                                         ('n', [3, 1, 3, 2, 3, 1, 1, 2], 2), ('slow', ['done', 'done'], 3), ('slow', ['done'], 3), ('slow', ['refused busy'], 3),
                                         ('n', [3, 2, 3, 1, 3, 1, 1, 2], 3), ('apart', ['done', 'refused busy'], 4), ('n', [3, 2, 3, 2, 3, 2, 1, 2], 4), ('undos', [False, False], 5),
                                         ('n', [3, 2, 3, 2, 3, 1, 1, 3], 5), ('saves', ['done', 'refused busy'], 6), ('runs', [2, 4], 6), ('runs', [2, 2], 6)))
+    case('%s: the double save\'s check says what it is, the intent log.save sent twice with fields typed in this tool' % S_TWICE,
+         [w for w, _, _ in twice_checks(twice) if 'nonce' in w] and all('the intent log.save' in w and 'typed in this tool' in w for w, _, _ in twice_checks(twice) if 'nonce' in w),
+         [w for w, _, _ in twice_checks(twice) if 'nonce' in w])
     case('%s: a second press the shell held by itself passes too, with one act and its line' % S_TWICE,
          all(ok for _, ok, _ in twice_checks(dict(twice, slow=['done'], slowHeld='changed'))) and all(ok for _, ok, _ in twice_checks(dict(twice, quick=['done'], quickHeld='out')))
          and not all(ok for _, ok, _ in twice_checks(dict(twice, quick=['done'], quickHeld='some other line'))))
