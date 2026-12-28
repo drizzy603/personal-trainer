@@ -38,8 +38,9 @@ run. Where the flag offers the native Log and the tab is the page's all the same
 The logs on the phone are the run's own while it lasts (progress-routes.py's, with a measurement, and this week's plan with
 a lift day today) and are put back at the end, read back in a launch of their own; what the first launch kept is also in
 --out's log-routes-kept.json until then (readable by this user alone), so a run cut off half way loses nothing: the next
-one on the same phone puts it back first. A kept file of progress-routes.py's still there stops the run: that tool puts
-its own back first. The caller holds the simulators' lock (test-native.sh does). Exit 0 when every check passes, 1 when
+one on the same phone puts it back first. A kept file of progress-routes.py's of this phone still there (or one that does
+not say whose it is) stops the run: that tool puts its own back first; one of another phone is that phone's and stops
+nothing. The caller holds the simulators' lock (test-native.sh does). Exit 0 when every check passes, 1 when
 one fails.
 """
 import argparse
@@ -103,6 +104,7 @@ def want(path=(), place=None, day=None, form=None, kind=None):
 
 NO_PLAN = ('starter', 'intake')      # the float of the screen with no programme: the starter plan's questions, or the Coach's with a key
 EMPTY = want(kind='none')            # what the run's first shot must show
+OTHER = ('progress-routes-kept.json', 'progress-routes.py')      # the tool that keeps the same values in the same folder, and its file
 
 
 def routes(ask):
@@ -482,6 +484,21 @@ def self_test():
     todo, left = routes({})
     case('no answer at all: today, the places and the forms are still asked for, every page and both days said', len(todo) == 8 and len([x for x in left if x[2]]) == len(MUST) + 2
          and todo[0][2].get('kind') is None, (todo, left))
+    other = getattr(prt, 'kept_other', None) or (lambda *_a: 'no kept_other')
+    with tempfile.TemporaryDirectory() as d:
+        q = os.path.join(d, 'progress-routes-kept.json')
+        case('no kept file of progress-routes.py: nothing in the way', other(q, 'A', 'progress-routes.py') == '', other(q, 'A', 'progress-routes.py'))
+        prt.keep_file(q, 'A', {'a': 'b'})
+        said = other(q, 'A', 'progress-routes.py')
+        case('progress-routes.py\'s kept file of this phone stops the run, naming the file and the tool to run first',
+             q in said and 'progress-routes.py' in said and 'run that tool first' in said, said)
+        case('progress-routes.py\'s kept file of another phone is that phone\'s: this run goes on', other(q, 'B', 'progress-routes.py') == '', other(q, 'B', 'progress-routes.py'))
+        with open(q, 'w') as f:
+            f.write('{"kept": {"a": "b"}}')
+        case('one that does not say whose it is stops the run', 'cannot be read' in other(q, 'B', 'progress-routes.py'), other(q, 'B', 'progress-routes.py'))
+    case('a run looks for progress-routes.py\'s kept file before it changes anything, through that tool\'s own reading',
+         globals().get('OTHER') == ('progress-routes-kept.json', 'progress-routes.py') and {'kept_other', 'OTHER'} <= set(main.__code__.co_names),
+         (globals().get('OTHER'), sorted({'kept_other', 'OTHER'} & set(main.__code__.co_names))))
     case('the first shot is asked for as the screen with no programme, and main asks for it so',
          globals().get('EMPTY') == want(kind='none') and 'EMPTY' in main.__code__.co_names, (globals().get('EMPTY'), 'EMPTY' in main.__code__.co_names))
     case('the run\'s logs are progress-routes.py\'s with the plan and a measurement, and nothing is cleared that they need',
@@ -527,9 +544,10 @@ def main():
         said('what the phone held is back (%s values)' % now.get('compared'), ', '.join(other) + ' (kept in %s)' % kept_at if other else '')
         if not other:
             os.remove(kept_at)
-    kept_at, theirs = os.path.join(out, 'log-routes-kept.json'), os.path.join(out, 'progress-routes-kept.json')
-    if os.path.exists(theirs):
-        print('  FAIL  %s is there, of a progress-routes.py run that was cut off: run that tool first, it puts its values back' % theirs)
+    kept_at = os.path.join(out, 'log-routes-kept.json')
+    theirs = prt.kept_other(os.path.join(out, OTHER[0]), opts.phone, OTHER[1])     # before its own: beside one of this tool's, theirs is the newer
+    if theirs:
+        print('  FAIL  ' + theirs)
         sys.exit(1)
     before, why = prt.kept_before(kept_at, opts.phone)
     if before:

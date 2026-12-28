@@ -721,7 +721,9 @@ native one, a page of
 the web's `_PRG_PAGES` that is not on the tool's list and a kind of block the binary
 draws that no shot shows. The logs are the tool's own and what the phone held is put
 back: a run that was cut off leaves them in `progress-routes-kept.json` beside the shots,
-and the next one on that phone puts them back first. `--self-test` holds its judging with
+and the next one on that phone puts them back first. A `log-routes-kept.json` of the same
+phone beside the shots (a run of the tool below that was cut off) stops the run: that tool
+puts its own back at its next run. `--self-test` holds its judging with
 no simulator.
 
 Then `tools/log-routes.py` (build 67) does the same for the native Log: its main screen
@@ -746,7 +748,11 @@ later a flag that offers no native Log fails the run (`--shell`, the app's CFBun
 which test-native.sh passes, else the build of the app the phone holds; before 67, or below
 iOS 26, it is said and nothing is shot). What the phone held is put
 back as progress-routes.py does (`log-routes-kept.json`), and a kept file of that tool's
-still there stops this one. `--self-test` holds its judging with no simulator.
+of the same phone still there stops this one (one of another phone does not). test-native.sh
+itself refuses nothing: it runs progress-routes.py first, which puts its own values back, and
+only where that fails does log-routes.py stop, the script going on to the chat and ending 1;
+after a log-routes.py run that was cut off, progress-routes.py stops, log-routes.py puts its
+values back and runs, and the script ends 1 that once. `--self-test` holds its judging with no simulator.
 
 ## The live native chat in test-native.sh
 
