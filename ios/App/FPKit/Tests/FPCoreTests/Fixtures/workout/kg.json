@@ -558,10 +558,6 @@
   "head": "Next: Bench Press, set 2 of 4",
   "text": "88.5 kg × 4",
   "spoken": "Next: Bench Press, set 2 of 4, 88.5 kg, 4 reps",
-  "record": {
-   "title": "Record",
-   "text": "88.5 kg × 4. Your best was 86 kg."
-  },
   "less": {
    "title": "− 15 s",
    "spoken": "15 seconds less",
@@ -614,6 +610,10 @@
   "set": 0,
   "text": "How many more could you have done?",
   "chosen": "8"
+ },
+ "record": {
+  "title": "Record",
+  "text": "88.5 kg × 4. Your best was 86 kg."
  },
  "say": {
   "text": "Set 1 logged. A record. Rest 2 minutes 30.",
