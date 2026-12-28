@@ -258,6 +258,8 @@ const HELP = `
   window.__pageYes = async () => { document.querySelector('.kt-close-sheet-inner button:last-child').click(); await __wait(); };
   window.__rest = () => { const r = _wkModel(0).rest; return r ? Math.round((r.ends - Date.now()) / 1000) + ' of ' + r.total : 'none'; };
 `;
+// What the Lock Screen's clock is told.
+const LOCK = `Capacitor.Plugins.TrovoTimer = { startTimer: (o) => { (window.__lock = window.__lock || []).push(o); return Promise.resolve(); }, endTimer: () => { (window.__lock = window.__lock || []).push({ exerciseName: 'ended', nextSet: 0, totalSets: 0, detail: '', seconds: 0 }); return Promise.resolve(); } };`;
 const pressing = (name, state, fn, o) => serial('162 ' + name, () => using(state, async (app, page) => { await page.evaluate(HELP); await fn(page, app); }, o));
 const same = (what, got, want) => { const g = J(got), w = J(want); assert(g === w, what + ':\n      ' + g + '\n  not ' + w); };
 
@@ -513,6 +515,15 @@ pressing('a pair: the question of a set taken out goes with it and comes back wi
   same('both are asked about', got.was, 'Cable Fly 1 Cable Fly'); same('its set taken out', [got.out, got.said, got.now], [true, 'Set removed [Undo]', 'Triceps Pushdown 1 Triceps Pushdown']);
   same('and brought back', [got.undo, got.back, got.asks], ['ok', 'Cable Fly 1 Cable Fly', 'Cable Fly 1,Triceps Pushdown 1']); same('an earlier one', [got.first, got.moved, got.again], [true, 'Cable Fly 0 Cable Fly', 'Cable Fly 1 Cable Fly']);
 });
+pressing('a pair: its second half skipped, the first goes on; its first half skipped, the second does', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, at = () => { const m = _wkModel(1); return m.at.lift + ' ' + m.at.set; };
+    await __do('go:Cable Fly'); await __log(); o.half = at(); o.skip = await __do('skip:Triceps Pushdown'); o.first = at();
+    await __log(); o.rest = [at(), _wkModel(1).rest ? 'rest' : 'no rest']; await __do('take:Triceps Pushdown'); await __do('go:Cable Fly'); await __do('skip:Cable Fly'); o.second = at();
+    await __do('skip:Triceps Pushdown'); o.both = at(); return o;
+  });
+  same('whose turn it is', got, { half: 'Triceps Pushdown 0', skip: 'ok', first: 'Cable Fly 1', rest: ['Cable Fly 2', 'rest'], second: 'Triceps Pushdown 0', both: 'Bench Press 0' });
+});
 pressing('two sets of one half in a row are told apart by their number', 'pair-b', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}, m = () => _wkModel(1), text = () => (m().ask ? m().ask.text.split('.')[0] : 'none'), log = async () => { const a = m().at, r = _wkSet({ id: 'log', lift: a.lift, set: a.set, nonce: 'y' + Math.random() }); await __wait(); return r.ok; };
@@ -535,6 +546,14 @@ pressing('one of a pair done alone is named too; what was asked at the end is no
   same('alone', got.alone, ['Triceps Pushdown 2: Triceps Pushdown. ' + Q, 'Cable Fly']); same('the last', got.done, ['Cable Fly 2: Cable Fly. ' + Q, 'Finish workout']);
   same('one set more', [got.more, got.end], ['none', ['Overhead Press 3: ' + Q, 1, 'Finish workout']]);
 });
+pressing('the last exercise skipped in its own rest: the rest goes, its question and its record stay, as after the last set', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, m = () => { const x = _wkModel(1); return [x.at ? x.at.lift : 'nothing left', x.rest ? 'rest' : 'no rest', x.ask ? x.ask.lift + ' ' + x.ask.set : 'none', x.record ? x.record.title : 'none', x.button.title]; };
+    for (const n of ['Overhead Press', 'Incline Dumbbell Press', 'Cable Fly', 'Triceps Pushdown']) await __do('skip:' + n); o.was = m(); await __do('skip:Bench Press'); o.now = m();
+    o.effort = [await __set({ id: 'effort', lift: 'Bench Press', set: 0, value: '10' }), runnerRpeLog['Bench Press'].join(), _wkModel(1).ask.said]; o.tick = [runnerResting, !!runnerRestTick]; return o;
+  });
+  same('the last', got, { was: ['Bench Press', 'rest', 'Bench Press 0', 'Record', 'Skip rest'], now: ['nothing left', 'no rest', 'Bench Press 0', 'Record, Bench Press', 'Finish workout'], effort: ['ok', '10', 'You had none left'], tick: [false, false] });
+});
 pressing('a set taken out: the numbers nobody changed are the plan\u2019s for the set that is next now, changed ones stay', 'odd', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}, L = 'Back Squat', at = () => { const a = _wkModel(1).at; return [a.lift, a.set, a.load.text, a.count.text].join(' '); }, out = async (set, seen) => { const r = _wkSet({ id: 'remove', lift: L, set, seen }); await __wait(); return r.ok; };
@@ -545,6 +564,23 @@ pressing('a set taken out: the numbers nobody changed are the plan\u2019s for th
     return o;
   });
   same('the numbers', got.at, ['Back Squat 0 225 3', '185 x 8', '225 x 3', '185 x 8', '190 x 3', '190 x 8']);
+});
+pressing('another unit is another number: what the glass kept for the one before it is not sent for it', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, at = () => { const a = _wkModel(1).at; return a.load.text + ' ' + a.load.unit; }, n = () => _wkModel(1).at.n; let was;
+    await __do('rest.skip', _wkModel(1).button.tap.value); await __set({ id: 'numbers', lift: 'Bench Press', set: 1, load: '200' }); o.lb = at(); was = n();
+    setUnitW('kg'); await __wait(); o.kg = [at(), n() > was]; was = n(); render(); paintRunner(); await __wait(); o.still = n() === was;
+    await __set({ id: 'numbers', lift: 'Bench Press', set: 1, load: '100' }); was = n(); setUnitW('lb'); await __wait(); o.back = [at(), n() > was]; return o;
+  });
+  same('the numbers', got, { lb: '200 lb', kg: ['90.5 kg', true], still: true, back: ['220.5 lb', true] });
+});
+pressing('a rest the page\u2019s own deck began is stepped and skipped as any other, once the native workout stands over it', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, deck = async () => { _fpTabSwitch('workout', false); await __wait(150); runnerEngaged = true; paintRunner(); runnerCompleteSet(); await __wait(); _fpTabSwitch('workout', true); await __wait(200); };
+    await deck(); const m = _wkModel(1); o.on = [runnerResting, m.button.title]; o.more = [await __do('rest.more', m.rest.more.tap.value), __rest()]; o.less = [await __do('rest.less', m.rest.less.tap.value), __rest()];
+    o.early = [await __do('rest.over', m.button.tap.value), __rest()]; o.skip = [await __do('rest.skip', m.button.tap.value), __rest(), _wkModel(1).button.title]; o.late = await __do('rest.more', m.rest.more.tap.value); return o;
+  });
+  same('the rest', got, { on: [true, 'Skip rest'], more: ['ok', '180 of 180'], less: ['ok', '165 of 180'], early: ['ok', '165 of 180'], skip: ['ok', 'none', 'Log set 2'], late: 'stale' });
 });
 pressing('the rest: its steps count every tap, and an old one is not taken', 'record', async (page) => {
   const got = await page.evaluate(async () => {
@@ -580,7 +616,11 @@ pressing('the training days: asked once ever', 'end', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}; o.marked = localStorage.getItem('kt_notif_offered'); o.no = await __do('nudge', 'no'); o.left = _wkModel(1).end.page.blocks.some((b) => b.id === 'nudge'); o.again = await __do('nudge', 'yes'); o.daily = localStorage.getItem('kt_notif_daily'); return o;
   });
-  same('not now', [got.marked, got.no, got.left, got.again, got.daily], ['1', 'ok', false, 'stale', null]);
+  same('not now', [got.marked, got.no, got.left, got.again, got.daily], [null, 'ok', false, 'stale', null]);
+  same('and never again', await page.evaluate(() => [localStorage.getItem('kt_notif_offered'), _reminderDue()]), ['1', false]);
+});
+pressing('the training days: the offer has been made once the summary was put away, answered or not', 'end', async (page) => {
+  same('put away', await page.evaluate(async () => { const o = [localStorage.getItem('kt_notif_offered')]; o.push(await __do('done'), localStorage.getItem('kt_notif_offered')); return o; }), [null, 'ok', '1']);
 });
 pressing('the training days: yes', 'end', async (page) => {
   same('turned on', await page.evaluate(async () => { const LN = Capacitor.Plugins.LocalNotifications; LN.checkPermissions = LN.requestPermissions = () => Promise.resolve({ display: 'granted' }); LN.schedule = () => Promise.resolve({}); const r = await __do('nudge', 'yes'); await __wait(60); return [r, localStorage.getItem('kt_notif_daily'), _wkModel(1).end.page.blocks.some((b) => b.id === 'nudge')]; }), ['ok', '1', false]);
@@ -605,6 +645,31 @@ pressing('the Coach\u2019s words take the place of the page\u2019s when they lan
   same('first', [got.first, got.asked], ['A record on Bench Press. Rest well before you lift that heavy again.', 1]);
   same('then', [got.then, got.sent], n(2, 'Bar speed held on all four. Next time add five pounds.'));
 }, { init: `window.__asks = []; { const f = window.fetch; window.fetch = (u, i) => !String(u).includes('anthropic') ? f(u, i) : new Promise((ok) => { if (/just-finished/.test(String(i && i.body))) window.__asks.push((t) => ok(new Response(JSON.stringify({ content: [{ type: 'text', text: t }] }), { status: 200, headers: { 'content-type': 'application/json' } }))); }); }` });
+for (const how of ['at once', 'when its Undo has gone']) pressing('a workout discarded while a new round was waiting for it, another begun ' + how + ': it is the new round\u2019s', 'first', async (page) => {
+  const got = await page.evaluate(async (soon) => {
+    const o = {}, c = () => [getCustomRoutine().cycle || 1, currentWeek]; await __log(); lsSet('kt_routine_next', { startsOn: _mondayKeyOf(todayISO()), at: Date.now() - 86400000 * 3 }); autoAdvanceWeek(); await __wait(50); o.held = [_nrHeld, c()];
+    await __do('discard'); await __yes(); await __wait(soon ? 200 : 7000); await FPScreens.call('log.act', { id: 'start', value: 'Push' }); await __wait(500); o.now = c(); o.mine = runnerSession && [runnerSession.type, runnerSession.week, runnerOpen, _wkModel(1).show.size]; return o;
+  }, how === 'at once');
+  same('the round', got, { held: [true, [1, 10]], now: [2, 1], mine: ['Push', 1, true, 'full'] });
+});
+pressing('the page\u2019s own deck knows no skipping: there an exercise left out counts as it always did', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; await __log(); await __do('skip:Bench Press'); o.mine = _wkModel(1).count.text; _fpTabSwitch('workout', false); await __wait(150);
+    o.pct = _runnerPct(); runnerSkipRest(); runnerGoTo(0); runnerEngaged = true; paintRunner(); runnerCompleteSet(); await __wait(); o.next = [runnerResting, _restNextEx(_runnerEx()).name]; o.after = _runnerPct();
+    _fpTabSwitch('workout', true); await __wait(200); o.back = _wkModel(1).lifts[0].state; return o;
+  });
+  same('the deck', got, { mine: '1 of 13 sets', pct: 6, next: [true, 'Bench Press'], after: 13, back: 'now' });
+});
+pressing('the watch ends the workout just after something changed in the rest: the Lock Screen\u2019s clock is not started again', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; o.was = await __locked(); await __do('go:Cable Fly'); _onWatchLive({ dayName: 'Push', slot: 'Push', startedAt: runnerSession.startedAt, ended: true, reps: { 'Bench Press': [4] }, weights: {} }); await __wait(); o.open = runnerOpen; o.lock = await __locked(); return o;
+  });
+  same('ended', got, { was: 'Bench Press | 2 of 4 | 195 lb \u00d7 4', open: false, lock: 'ended | 0 of 0 | ' });
+}, { init: LOCK });
+Object.entries({ 'a set put right': (m) => __set({ id: 'fix', lift: 'Bench Press', set: 0, seen: 2, count: '3' }), 'a set taken out': () => __set({ id: 'remove', lift: 'Bench Press', set: 0, seen: 2 }), 'an exercise skipped': () => __do('skip:Cable Fly') }).forEach(([what, act]) =>
+  pressing('the watch is logging: ' + what + ' on the iPhone takes the workout over too', 'watch', async (page) => {
+    same('over', await page.evaluate(async (f) => { const o = [_wkModel(1).button.title]; o.push(await eval('(' + f + ')()')); const m = _wkModel(1); return o.concat(m.watch ? 'watch' : 'mine', m.button.title); }, String(act)), ['Take over from your watch', 'ok', 'mine', what === 'a set taken out' ? 'Log set 2' : 'Log set 3']);
+  }));
 pressing('sets from the watch: they are marked, and a press takes the workout over', 'watch', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}; o.short = _wkModel(1).button.short; o.over = await __do('takeover'); const m = _wkModel(1); o.now = [m.watch || '', m.button.title, m.rest || '', m.ask || '', m.lifts[0].sets[1].spoken];
@@ -613,6 +678,15 @@ pressing('sets from the watch: they are marked, and a press takes the workout ov
   });
   same('taken over', [got.short, got.over, got.now], ['Take over', 'ok', ['', 'Log set 3', '', '', 'Set 2, 195 lb, 4 reps, done, from your watch']]);
   same('and on from the watch again: its rest is its own', [got.rest, got.back], ['Next: Bench Press, set 4 of 4', ['watch', '', '', 'Overhead Press', '4 of 16 sets']]);
+});
+pressing('a set that is answered for is in the draft by then: the page may be gone the moment after', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const d = () => { const x = JSON.parse(localStorage.getItem('kt_runner_draft')), L = 'Bench Press'; return [x.completed[L], x.weightsLog[L].join(), x.repsLog[L].join(), x.rpeLog[L].join()].join(' | '); }, o = {}; await __do('rest.skip', _wkModel(1).button.tap.value); await __wait(300);
+    const now = (k, a) => { const r = _wkSet(a); o[k] = [r.ok, d()]; };
+    now('log', { id: 'log', lift: 'Bench Press', set: 1, load: '200', count: '3', nonce: 'd1' }); now('effort', { id: 'effort', lift: 'Bench Press', set: 1, value: '10' });
+    now('fix', { id: 'fix', lift: 'Bench Press', set: 0, seen: 2, count: '5' }); now('remove', { id: 'remove', lift: 'Bench Press', set: 0, seen: 2 }); return o;
+  });
+  same('kept', got, { log: [true, '2 | 195,200 | 4,3 | 8,8'], effort: [true, '2 | 195,200 | 4,3 | 8,10'], fix: [true, '2 | 195,200 | 5,3 | 8,10'], remove: [true, '1 | 200 | 3 | 10'] });
 });
 pressing('its picture', 'end', async (page) => {
   const got = await page.evaluate(async () => {
@@ -627,7 +701,6 @@ pressing('its picture', 'end', async (page) => {
 });
 
 // ── The page's sheets over it ── each a visit, for the lift that was pressed, whichever is up next.
-const LOCK = `Capacitor.Plugins.TrovoTimer = { startTimer: (o) => { (window.__lock = window.__lock || []).push(o); return Promise.resolve(); }, endTimer: () => { (window.__lock = window.__lock || []).push({ exerciseName: 'ended', nextSet: 0, totalSets: 0, detail: '', seconds: 0 }); return Promise.resolve(); } };`;
 pressing('which sheet each press opens', 'record', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}; o.cues = [await __open('cues:Cable Fly'), __sheets(), document.querySelector('#runnerCueNote').dataset.ex]; closeRunnerCueSheet();
@@ -744,6 +817,15 @@ pressing('another day started from the Log beside it asks, then takes its place'
   same('asked', [got.a, got.q], ['ok', 'Push is under way | 2 sets logged. Starting Pull discards them. | Discard and start Pull | Cancel | danger']);
   same('kept', [got.no, got.still], ['ok', 'Push day']); same('Pull', got.now, ['Pull day', 'open', 'full', 0, false]);
 });
+
+pressing('another day started in a rest: the Lock Screen\u2019s clock and its alert go with the workout they were of', 'record', async (page) => {
+  await page.evaluate(LOGDAY);
+  const got = await page.evaluate(async () => {
+    const o = {}, LN = Capacitor.Plugins.LocalNotifications, gone = []; LN.checkPermissions = () => Promise.resolve({ display: 'granted' }); LN.cancel = (x) => { gone.push(...x.notifications.map((n) => n.id)); return Promise.resolve(); };
+    o.was = await __locked(); await __fpShell.size('small'); await __wait(); await __logact('start', 'Pull'); await __yes(); o.now = [_wkModel(1).title, runnerResting, !!runnerRestTick, runnerRestEndsAt]; o.lock = await __locked(); o.alert = gone.includes(REST_NOTIF_ID) ? 'taken back' : 'still set'; return o;
+  });
+  same('Pull', got, { was: 'Bench Press | 2 of 4 | 195 lb \u00d7 4', now: ['Pull day', false, false, 0], lock: 'ended | 0 of 0 | ', alert: 'taken back' });
+}, { init: LOCK });
 
 // ── Random workouts on both screens ── sets with numbers and an effort, corrections, removals, Undos, all sets at once, one set
 // more: after every step the native workout holds what the page's own deck holds, and the end files the same bytes. One walk for
