@@ -702,7 +702,7 @@
   "text": "+10 lb × 8",
   "spoken": "Next: Pull Up, set 3 of 3, +10 lb, 8 reps",
   "less": {
-   "title": "− 15 s",
+   "title": "−15 s",
    "spoken": "15 seconds less",
    "tap": {
     "act": "rest.less",
@@ -710,7 +710,7 @@
    }
   },
   "more": {
-   "title": "+ 30 s",
+   "title": "+30 s",
    "spoken": "30 seconds more",
    "tap": {
     "act": "rest.more",

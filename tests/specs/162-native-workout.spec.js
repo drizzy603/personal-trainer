@@ -226,6 +226,7 @@ for (const name of Object.keys(WANT)) {
     const m = await model(page), bad = differ(name, lines(m), WANT[name]);
     assert(!bad.length, bad.join('\n'));
     if (m.rest) {
+      same(name + ': its steps', [m.rest.less, m.rest.more].map((x) => [x.title, x.spoken]), [['\u221215 s', '15 seconds less'], ['+30 s', '30 seconds more']]);
       const left = await page.evaluate((e) => e - Date.now(), m.rest.ends);
       assert(left > m.rest.total * 1000 - 20000 && left <= m.rest.total * 1000, name + ': the rest ends ' + left + ' ms from now, of ' + m.rest.total + ' s');
     }

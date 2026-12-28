@@ -662,7 +662,7 @@
   "text": "88.5 kg × 4",
   "spoken": "Next: Bench Press, set 2 of 4, 88.5 kg, 4 reps",
   "less": {
-   "title": "− 15 s",
+   "title": "−15 s",
    "spoken": "15 seconds less",
    "tap": {
     "act": "rest.less",
@@ -670,7 +670,7 @@
    }
   },
   "more": {
-   "title": "+ 30 s",
+   "title": "+30 s",
    "spoken": "30 seconds more",
    "tap": {
     "act": "rest.more",

@@ -689,7 +689,7 @@
   "text": "45 s",
   "spoken": "Next: Plank, set 2 of 2, 45 seconds",
   "less": {
-   "title": "− 15 s",
+   "title": "−15 s",
    "spoken": "15 seconds less",
    "tap": {
     "act": "rest.less",
@@ -697,7 +697,7 @@
    }
   },
   "more": {
-   "title": "+ 30 s",
+   "title": "+30 s",
    "spoken": "30 seconds more",
    "tap": {
     "act": "rest.more",

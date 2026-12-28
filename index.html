@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-20"/>
+<meta name="build" content="20261228-21"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26353,7 +26353,7 @@ function _wkModel(rev){
     end=String(K.from ? K.from.at : 0);
     var next=m.lifts[i].sets[d].text, whose='Next: '+name+', '+m.at.title.toLowerCase();
     m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, after:K.from ? K.from.lift : undefined, head:whose, text:next, spoken:whose+', '+_wkAloud(name, next),
-      less:{title:'\u2212 15 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+ 30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
+      less:{title:'\u221215 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
   }
   if(open){
     m.effort={text:_WK_ASKS, options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })}; m.ask=_wkAsked(i); m.record=_wkRecord(name); if(K.say) m.say=K.say;
