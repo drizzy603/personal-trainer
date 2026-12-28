@@ -654,7 +654,7 @@ beside the result (1.3 s on a calm simulator, 3.4 s right after another
 tool's run) and is bounded only widely: the Log's first shot must have ended within 12 s of the launch; more than one shot that cannot be read fails the start, and the fact line says how many; the present heard within 3 s of the document's start and no "the web one
 meanwhile" line; a fact with every start's times and the load; one more start in Lime,
 whose ground is not the launch screen's; then the same judging on a start with the Log
-off by the policy file, where all four checks must fail), `log-links` (a cold start
+off by the policy file, where all four checks must fail; no start of the drill goes badly (none holds hello or the present's answer back, and this binary has no launch argument that does), so that a start which goes badly ends on the web Log, whole, is held on the page's side only, by spec 160 in Chromium, and the page's line "the web one meanwhile" has never been read above 0 on an app), `log-links` (a cold start
 by `trovo://start` on a lift day: the overview as a visit, on a run day: the Run place
 with its form (its sheet up: the probe's wait for it must answer, the state's `form` being the store's word), on a rest day: today's page and no toast; by `trovo://share`: the Coach
 first), `log-workout` (Start, Begin workout, away to Progress and back, the app ended

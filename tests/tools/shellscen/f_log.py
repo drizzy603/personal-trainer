@@ -19,7 +19,10 @@ own Log (WEB): as Progress' word, with no runner on it.
                 ground the room's, no bare shot ending 3 s or more after the document's start (a shot is stamped before
                 its capture and after it, and the later stamp counts), the Log up within 12 s of the launch and at most
                 one shot that could not be read; the times of each start are said, with the load. Then the same judging on a start with the Log off by the policy file, which must find the page's own
-                Log (the drill's own proof that it can)
+                Log (the drill's own proof that it can). No start here goes badly: none holds hello or the present's
+                answer back, so "a start that goes badly ends on the web Log, whole" is held on the page's side only
+                (spec 160, in Chromium), and the page's line "the web one meanwhile" has never been read above 0 on an
+                app. The shipped binary has no launch argument that holds the shell's answer to the present
   log-links     a cold start by trovo://start on a lift day (START's own way: the overview as a visit over the native Log,
                 no workout begun), on a run day (the Run place with its form standing: the probe's wait for its sheet
                 answers) and on a rest day (today's page, no toast), and by trovo://share (the Coach is the first tab,
