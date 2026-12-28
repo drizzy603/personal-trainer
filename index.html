@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-23"/>
+<meta name="build" content="20261228-24"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -10230,6 +10230,7 @@ function _nrFlush(){ var a=_nrThen; _nrThen=[]; a.forEach(function(f){ f(); }); 
 // is built from the round's week 1: "Discard and start" on the round's Monday opened the old
 // round's last week, and that workout was filed into it.
 function _runnerReplace(type){
+  if(runnerResting) _wkRestEnds();   // its clock and its alert go with it
   runnerOpen=false; runnerResumePending=false; _clearRunnerDraft();
   _roundAfterWorkout(function(){ if(!_runnerInProgress()) openDeckRunner(type, true); });
 }
@@ -10255,7 +10256,9 @@ function openDeckRunner(overrideType, force){
       return;
     }
   }
-  _wkGoneNow();   // a workout thrown away a moment ago is done with: its Undo would be the new one's end
+  // a workout thrown away a moment ago is done with: its Undo would be the new one's end; and a new round that waited for it comes in first
+  if(_wkGone && _nrHeld){ _nrThen.push(function(){ if(!_runnerInProgress()) openDeckRunner(overrideType, true); }); _wkGoneNow(); return; }
+  _wkGoneNow();
   var act = getTodayActivity();
   var sessType, sessExs, dayName;
   if(overrideType){
@@ -10516,10 +10519,11 @@ function _fmtRepTarget(reps){
 function _runnerEx(){ return runnerSession ? runnerSession.exercises[runnerExIdx] : null; }
 function _runnerNext(){ return runnerSession ? runnerSession.exercises[runnerExIdx+1] : null; }
 // The way through the workout counts sets, not cards.
-function _runnerTodo(e){ return e&&e.out ? 0 : Math.max(0, (parseInt(e&&e.sets)||0) - (runnerCompleted[e&&e.name]||0)); }   // sets of a lift still to do, none of one left out (build 68)
+function _runnerOut(e){ return !!(e && e.out) && _wkNative(); }   // left out for now: a word of the native workout's (build 68), the page's own deck has every lift as it always had
+function _runnerTodo(e){ return _runnerOut(e) ? 0 : Math.max(0, (parseInt(e&&e.sets)||0) - (runnerCompleted[e&&e.name]||0)); }   // sets of a lift still to do
 // Sets logged of sets planned, each lift up to its plan: 100 only when nothing is left.
 function _runnerPct(){
-  var plan=0, left=0; ((runnerSession&&runnerSession.exercises)||[]).forEach(function(e){ if(e.out) return; plan+=parseInt(e.sets)||0; left+=_runnerTodo(e); });
+  var plan=0, left=0; ((runnerSession&&runnerSession.exercises)||[]).forEach(function(e){ if(_runnerOut(e)) return; plan+=parseInt(e.sets)||0; left+=_runnerTodo(e); });
   return !plan ? 0 : left ? Math.min(99, Math.round((plan-left)/plan*100)) : 100;
 }
 // The first lift after this one with sets to do (-1: this is the end of the workout), and the names
@@ -11193,7 +11197,7 @@ function _restSays(ex){
 // deck shows no way to change it while a rest runs.)
 var _restTold='', _restTellTO=null;
 function _restTell(){
-  var due=function(){ var ex=runnerResting && runnerRestEndsAt ? _runnerEx() : null; return ex && _restSays(ex).key!==_restTold ? ex : null; };
+  var due=function(){ var ex=runnerOpen && runnerResting && runnerRestEndsAt ? _runnerEx() : null; return ex && _restSays(ex).key!==_restTold ? ex : null; };
   if(_restTellTO){ clearTimeout(_restTellTO); _restTellTO=null; }
   if(due()) _restTellTO=setTimeout(function(){
     var ex=due(), left=Math.round((runnerRestEndsAt-Date.now())/1000); _restTellTO=null;
@@ -11295,6 +11299,7 @@ function runnerCompleteSet(){
   }
   _nextSetTargets(ex, done);
   if(_nat){ _wkLogged(ex, done-1); return; }   // the tap in the hand is the iPhone's there, and so is the way on
+  delete ex.out;   // done after all
   if(_isBeat){
     if(navigator.vibrate) navigator.vibrate(140);
     haptic('heavy');
@@ -11998,6 +12003,7 @@ function _runnerSig(){
 }
 // Render the runner overlay into #runner-root.
 function paintRunner(){
+  if(_wk.end && !_fpTabWanted('workout')) _wk.end=null;   // a summary goes with the screen it stood on: the workout is on the log
   var _nat = runnerOpen && _wkNative(); if(_nat) _wkSettle();
   _fpSync();   // first: every render, tab switch and runner paint ends here, and the native screens follow it
   _wakeSync();   // and so does the phone's staying awake
@@ -26142,7 +26148,7 @@ function _lgWrapped(mon){
 
 // Is the workout the iPhone's to show? The page then keeps it and draws none of it. Before hello has answered only where
 // nothing of the web Log stands on the screen either (a cold start, a reload).
-function _wkNative(){ var S=_fp.over.log; return _fpTabWanted('workout') && (!!_fp.hello || S.cold || S.wait==='hello'); }
+function _wkNative(){ var S=_fp.over.log; return _fpTabWanted('workout') && !!(S.up || S.cold || S.wait); }
 // Is there one to show: open, put down and waiting, or just finished (its summary)?
 function _wkThere(){ return !!_wkFiled() || _runnerInProgress(); }
 function _wkOf(){
@@ -26301,7 +26307,6 @@ function _wkCounted(done, of){ return {done:done, of:of, text:done+' of '+_prgMa
 function _wkFiled(){ var E=_wk.end; return E ? getSessions().filter(function(x){ return x && x.id===E.id; })[0]||null : null; }
 function _wkEnded(rec, miles){
   var K=_wkOf(), prev=_prevSameDay(rec), due=_reminderDue();
-  if(due) localStorage.setItem('kt_notif_offered','1');   // asked once ever
   _completeSays(rec, prev ? _volChange(rec, prev).pct : null, rec.label||_dayLabel(rec.type)||'workout');
   K.from=K.say=null; K.asks=[]; K.end={id:rec.id, nudge:due, miles:miles};
   _wkFull();
@@ -26357,7 +26362,7 @@ function _wkModel(rev){
     }
   }
   if(resting && ex){
-    end=String(K.from ? K.from.at : 0);
+    end=_wkRestId();
     var next=m.lifts[i].sets[d].text, whose='Next: '+name+', '+m.at.title.toLowerCase();
     m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, after:K.from ? K.from.lift : undefined, head:whose, text:next, spoken:whose+', '+_wkAloud(name, next),
       less:{title:'\u221215 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
@@ -26377,14 +26382,18 @@ function _wkWrist(){ return !!(_wristMirror && Date.now()-_wristMirror.at<5*60*1
 // A size the page asks for: all of the screen, at Start, Resume and a link.
 function _wkFull(){ var K=_wkOf(); K.show={size:'full', n:++K.n}; }
 function _wkSays(t){ var K=_wkOf(); K.say={text:t, n:++K.n}; }
+// What the numbers of the set to be done are for: in another unit they are others, and the glass forgets what it kept.
+function _wkFor(name){ return [name, runnerCompleted[name]||0, _uW()].join('|'); }
 // Before the native workout is told anything: whose turn it is, and whether the page has put other numbers there.
 function _wkSettle(){
   var K=_wkOf(), i=_wkIdx(), ex, key, w, r, N=K.num;
-  if(i<0){ runnerEngaged=false; if(runnerResting) _wkRestEnds(); return; }
+  if(i<0){ runnerEngaged=false; if(runnerResting){ var asks=K.asks, from=K.from; _wkRestEnds(); K.asks=asks; K.from=from; } return; }   // the last one was left out in its own rest: what was asked still is
   if(i!==runnerExIdx){ runnerExIdx=i; runnerEngaged=false; }
-  ex=runnerSession.exercises[i]; key=ex.name+'|'+(runnerCompleted[ex.name]||0); w=runnerWeights[ex.name]; r=runnerReps[ex.name];
+  ex=runnerSession.exercises[i]; key=_wkFor(ex.name); w=runnerWeights[ex.name]; r=runnerReps[ex.name];
   if(key!==N.key || w!==N.w || r!==N.r) K.num={key:key, w:w, r:r, n:N.n+1};
 }
+// Which rest a press means; one the page's own deck began has no set of ours.
+function _wkRestId(){ var F=_wkOf().from; return String(F ? F.at : 0); }
 function _wkRestEnds(){
   var was=runnerResting;
   runnerResting=false; runnerRestLeft=90; runnerRestEndsAt=0; runnerRestTotal=0; _runnerPrBeat=null;
@@ -26432,6 +26441,11 @@ function _wkEffort(name, k, v, latest){
   _wkOf().asks.forEach(function(q){ if(q.lift===name && q.set===k) q.said=true; });
 }
 function _wkSet(a){
+  var r=_wkTake(a);
+  if(r.ok && a.id!=='numbers') _flushRunnerDraft();   // answered for: kept, should the page be gone the moment after
+  return r;
+}
+function _wkTake(a){
   var id=a && a.id, i, ex, name, done, load, count, bad, K;
   if(!/^(log|numbers|effort|fix|remove)$/.test(id) || !_fpStr(a.lift) || !_fpUint(a.set) || [a.load, a.count, a.value, a.nonce].some(function(v){ return v!=null && !_fpStr(v); })) return _prgNo('bad-args');
   if((id==='log' && !a.nonce) || (id==='effort' && !a.value) || (a.value!=null && !/^(10|[6-9])$/.test(a.value)) || (/^(fix|remove)$/.test(id) && !_fpUint(a.seen))) return _prgNo('bad-args');
@@ -26444,7 +26458,7 @@ function _wkSet(a){
     bad=_wkBad(name, load, count!==null ? count : id==='log' ? parseInt(runnerReps[name])||0 : null); if(bad) return bad;
     if(load!==null) runnerWeights[name]=_wkKept(load, runnerWeights[name]);
     if(count!==null) runnerReps[name]=count;
-    K.num={key:name+'|'+done, w:runnerWeights[name], r:runnerReps[name], n:K.num.n};   // the glass put these there
+    K.num={key:_wkFor(name), w:runnerWeights[name], r:runnerReps[name], n:K.num.n};   // the glass put these there
     runnerExIdx=i; _wristMirror=null;
     if(id==='numbers'){ paintRunner(); return {ok:true}; }
     _wkNonces.push(a.nonce); if(_wkNonces.length>20) _wkNonces.shift();
@@ -26452,11 +26466,12 @@ function _wkSet(a){
   }
   if(id==='effort'){
     var A=K.asks.filter(function(q){ return q.lift===name && q.set===a.set; })[0]; if(!A || a.set>=done) return _wkNo('stale');
-    _wkEffort(name, a.set, a.value, true); paintRunner(); return {ok:true};
+    _wkEffort(name, a.set, a.value, true); _wristMirror=null; paintRunner(); return {ok:true};
   }
   if(a.seen!==done || a.set>=done) return _wkNo('stale');
+  bad=id==='fix' && _wkBad(name, load, count); if(bad) return bad;
+  _wristMirror=null;   // the iPhone's again, as with every act on it
   if(id==='remove'){ _wkRemove(ex, a.set); return {ok:true}; }
-  bad=_wkBad(name, load, count); if(bad) return bad;
   _runnerFixSet(name, a.set, load===null ? null : _wkKept(load, (runnerWeightsLog[name]||[])[a.set]), count);
   if(a.value!=null && !_timedLift(name)) _wkEffort(name, a.set, a.value, a.set===done-1);
   paintRunner(); return {ok:true};
@@ -26505,7 +26520,7 @@ function _wkDo(id, v){
   if(E){
     log=_wkFiled();
     if(id==='done') return {run:_wkClose};
-    if(id==='nudge') return E.nudge ? {run:function(){ E.nudge=false; if(v==='yes') _acceptReminderOffer(); _fpModelsSoon(); }} : null;
+    if(id==='nudge') return E.nudge ? {run:function(){ _wkOffered(); if(v==='yes') _acceptReminderOffer(); _fpModelsSoon(); }} : null;
     k=verb==='carry' && log && _carryCandidates(log).filter(function(x){ return x.name===name; })[0];
     return k ? {run:function(){ _carryDo(k, E.id); _fpModelsSoon(); }} : null;
   }
@@ -26515,7 +26530,7 @@ function _wkDo(id, v){
   if(!runnerOpen) return null;
   if(id==='finish') return _wkFinish();
   i=c<0 ? -1 : _runnerIdxOf(name); ex=i<0 ? null : S.exercises[i]; left=ex ? _runnerTodo(ex) : 0;
-  if(!verb.indexOf('rest.')) return !runnerResting || !_wk.from || v!==String(_wk.from.at) ? null : {run:({'rest.less':function(){ runnerAddRest(-15); }, 'rest.more':function(){ runnerAddRest(30); }, 'rest.skip':_wkSkipRest,
+  if(!verb.indexOf('rest.')) return !runnerResting || v!==_wkRestId() ? null : {run:({'rest.less':function(){ runnerAddRest(-15); }, 'rest.more':function(){ runnerAddRest(30); }, 'rest.skip':_wkSkipRest,
     'rest.over':function(){ if(runnerRestEndsAt-Date.now()<1000) _wkSkipRest(); }})[verb] || function(){}};
   switch(verb){
   case 'takeover': return _wkWrist() ? {run:function(){ _wristMirror=null; paintRunner(); }} : {same:1};
@@ -26524,11 +26539,15 @@ function _wkDo(id, v){
   if(!ex) return null;
   switch(verb){
   case 'go': return i===_wkIdx() ? {same:1} : left>0 ? {run:function(){ _wkGo(i); }} : null;
-  case 'skip': return ex.out ? {same:1} : left>0 ? {run:function(){ ex.out=true; paintRunner(); }} : null;
-  case 'take': return ex.out ? {run:function(){ delete ex.out; if(_runnerTodo(ex)>0) _wkGo(i); else paintRunner(); }} : {same:1};   // nobody takes one up again to do another
+  case 'skip': return ex.out ? {same:1} : left>0 ? {run:function(){
+    ex.out=true; _wristMirror=null;
+    if(i===runnerExIdx && i>0 && S.exercises[i-1].ss && _runnerTodo(S.exercises[i-1])>0) runnerExIdx=i-1;   // a pair's second half: the first, begun already, goes on
+    paintRunner();
+  }} : null;
+  case 'take': return ex.out ? {run:function(){ delete ex.out; _wristMirror=null; if(_runnerTodo(ex)>0) _wkGo(i); else paintRunner(); }} : {same:1};   // nobody takes one up again to do another
   case 'all': return left>0 && _wkMenu(ex, runnerCompleted[ex.name]||0).some(function(r){ return r.id===id; }) ? {run:function(){ _wkAll(ex); }} : null;
   case 'more': return left>0 || ex.out ? null : {run:function(){ _wristMirror=null; _ssReturnIdx=null; runnerExIdx=i; runnerExtraSet(); }};
-  case 'try': sugg=!(runnerCompleted[ex.name]||0) && _overloadSuggestion(ex); return sugg ? {run:function(){ runnerWeights[ex.name]=sugg.to; paintRunner(); }} : null;
+  case 'try': sugg=!(runnerCompleted[ex.name]||0) && _overloadSuggestion(ex); return sugg ? {run:function(){ runnerWeights[ex.name]=sugg.to; _wristMirror=null; paintRunner(); }} : null;
   }
   return null;
 }
@@ -26555,10 +26574,12 @@ function _wkFinish(){
   return {run:function(){ _ktConfirm({title:'Finish with '+_prgMany(n, 'set')+' left?', body:_prgAnd(names)+(names.length>1 ? ' are' : ' is')+' not done yet.', confirmLabel:'Finish workout', confirmStyle:'var(--accent)',
     onConfirm:function(){ if(runnerOpen) file(); }}); }};
 }
+// The reminders are offered once ever: once that was answered, or its summary put away.
+function _wkOffered(){ if(_wk.end && _wk.end.nudge){ _wk.end.nudge=false; localStorage.setItem('kt_notif_offered','1'); } }
 // The summary is done with: Log stands on the day it was filed.
 function _wkClose(){
   if(!_wk.end) return;
-  var s=_wkFiled(), d=s ? String(s.date).slice(0,10) : ''; _wk.end=null; _prgPic=null;
+  var s=_wkFiled(), d=s ? String(s.date).slice(0,10) : ''; _wkOffered(); _wk.end=null; _prgPic=null;
   _lgGo('workout', {day:_lgWeek().some(function(x){ return x.iso===d; }) ? d : todayISO()});   // a Sunday's, done past midnight: its day is no page any more
   _fpSync(); render();
 }
@@ -26610,7 +26631,9 @@ function _wkPutBack(){
   if(!o) return; _wkNoted=true;
   if(!runnerResumePending || o.id!==Number(runnerSession.startedAt) || !_wkNative()) return;
   runnerResumePending=false; runnerOpen=true; runnerEngaged=!!o.on; delete runnerSession.restoredAt;
-  K=_wkOf(); K.size=o.size; K.from=o.from||null; K.asks=o.asks||[];
+  K=_wkOf(); K.size=o.size;
+  if(o.ends && !(o.ends>Date.now()) && _wkIdx()>=0) return;   // its rest ended meanwhile, and what stood beside it with it
+  K.from=o.from||null; K.asks=o.asks||[];
   if(!(o.ends>Date.now())) return;
   runnerResting=true; runnerRestEndsAt=o.ends; runnerRestTotal=o.total; runnerRestLeft=Math.round((o.ends-Date.now())/1000);
   _restTold=_restSays(_runnerEx()).key;   // the Lock Screen has it since before
@@ -32524,6 +32547,7 @@ function _handleDeepLink(url){
   }
   if(/^trovo:\/\/start/.test(url)){
     _photoAsked++;   // the widget's Start is where the owner asked to go: a kept share's chat stays shut (_photoBackOpen)
+    if(_wk.end) _wkClose();   // a summary nobody put away does not stand over it
     // "Start" means today's session, whatever kind it is: a run day opens
     // the run log, a sport day its tab. Only lift days (and a session in
     // progress) open the runner; a Run day used to land on a red error toast.

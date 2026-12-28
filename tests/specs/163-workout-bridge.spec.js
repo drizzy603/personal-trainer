@@ -85,6 +85,18 @@ serial('finished, its summary stands where it stood; Done brings the Log on its 
   });
 });
 
+serial('the widget\'s link over a summary nobody put away: it goes, and the link does what it always does', async () => {
+  const link = (app) => ev(app, async () => { window._trovoOpen('trovo://start'); await __w(320); });
+  await using('end', async (app) => { await link(app); const r = await look(app); same('the same day: its log', [r.size, r.glass, r.state, r.open, await ev(app, () => !!_wk.end)], ['web', 'native', null, false, false]); });
+  await using('end', async (app) => {   // Tuesday, Pull
+    await app.page.clock.fastForward(20 * 3600000); await settle(app, 200); await ev(app, () => { _dayTick(); }); await link(app); const r = await look(app); same('the next day\'s workout', [r.size, r.glass, r.state, r.open, await ev(app, () => _wkModel(0).title)], ['full', 'workout', 'open', true, 'Pull day']);
+  });
+});
+serial('the native workout goes while the summary stands: the Log has it, and the summary does not come back hours later', () => using('end', async (app) => {
+  await ev(app, async () => { _fpTabSwitch('workout', false); await __w(150); }); let r = await look(app); same('gone', [r.glass, r.open, await ev(app, () => [!!_wk.end, getSessions().length])], ['native', false, [false, 3]]);
+  await ev(app, async () => { _fpTabSwitch('workout', true); await __w(200); }); r = await look(app); same('on again', [r.size, r.glass, r.state], ['web', 'native', null]);
+}));
+
 // ── A fall in the middle of it ──
 // In a rest after a record: today's own deck stands there at once on the same exercise, with the same sets and the same clock,
 // and is a deck that works; once it is back (the switch) the native one is, as it stood.
@@ -166,6 +178,14 @@ serial('the watch: a set logged there stands in it at once and the button is the
   await wrist([4, 5, 5], { ended: true }); await settle(app, 200); const r = await look(app); same('finished there', [r.size, r.glass, r.open, r.decks], ['web', 'native', false, 0]);
 }));
 
+serial('a cold start by the link, the shell\'s answer to the Log later than the page waits: the page\'s own deck shows the open workout meanwhile, then the native one, on the same set', async () => {
+  const st = STATES.waiting, app = await pageBoot('tabs68', Object.assign({ clock: { time: new Date(st.now) } }, PAGE ? { html: PAGE } : {}, { seed: st.seed, init: 'window.__fpShellHelloHold = true; window.__lag = (k) => (k === "present" ? 3500 : null);' }));
+  try {
+    await settle(app, 500); await ev(app, () => { _handleDeepLink('trovo://start'); }); await settle(app, 900); await ev(app, () => { __fpShellHelloGo(); }); await settle(app, 2300);
+    same('late', await ev(app, () => [__form(), __glass(), runnerOpen, __runs(), Object.values(runnerCompleted).reduce((a, n) => a + n, 0)]), ['web', 'runner', true, true, 7]);
+    await app.page.waitForFunction(() => __fpShell.state().scene.workout === 'full', null, { timeout: 12000 }); await settle(app, 700); const r = await look(app); same('and then', [r.size, r.glass, r.open, r.count, await ev(app, () => __runs())], ['full', 'workout', true, '7 of 16 sets', false]);
+  } finally { await app.close(); }
+});
 serial('a slow start: the page\'s own deck, begun on the web Log before the shell had answered, stands until the native workout has come over it, on the same set', async () => {
   const st = STATES.first, app = await pageBoot('tabs68', Object.assign({ clock: { time: new Date(st.now) } }, PAGE ? { html: PAGE } : {}, { seed: st.seed, init: 'window.__fpShellHelloHold = true; window.__lag = (k) => (k === "present" ? 250 : null);' }));
   try {
@@ -194,6 +214,15 @@ serial('a reload with the small bar on another tab, and with an extra set open',
 serial('a rest that ended while there was no page is over', () => using('record', async (app) => {
   await ev(app, () => _flushRunnerDraft()); await app.page.clock.fastForward(200000); await ev(app, () => { sessionStorage.setItem('fp_wk_at', sessionStorage.getItem('fp_wk_at').replace(/"ends":\d+/, '"ends":' + (Date.now() - 1000))); });
   await app.reload(); await ready(app); const r = await look(app); same('no rest, the next set', [r.open, r.at, r.total, r.size], [true, 'Bench Press 1', 0, 'full']);
+}));
+serial('the page went in a rest and comes back after its end: the record and the question went with the rest', () => using('record', async (app) => {
+  await ev(app, () => _flushRunnerDraft()); await app.page.addInitScript('if (!sessionStorage.getItem("__once")) { sessionStorage.setItem("__once", "1"); sessionStorage.setItem("fp_wk_at", sessionStorage.getItem("fp_wk_at").replace(/"ends":[0-9]+/, \'"ends":1000\')); }');
+  await app.reload(); await ready(app); await settle(app);
+  same('the next set alone', await ev(app, () => { const m = _wkModel(1); return [m.at.lift + ' ' + m.at.set, m.rest ? 'rest' : '', m.button.title, m.record ? m.record.title : '', m.ask ? m.ask.lift : '', runnerRestEndsAt]; }), ['Bench Press 1', '', 'Log set 2', '', '', 0]);
+}));
+serial('the last set of all was logged before the page went: its question and its record still stand', () => using('done', async (app) => {
+  const said = () => ev(app, () => { const m = _wkModel(1); return [m.button.title, m.record ? m.record.title : '', m.ask ? m.ask.lift + ' ' + m.ask.set : '']; }), was = await said(); same('before', [was[0], was[2]], ['Finish workout', 'Cable Fly 2']);
+  await ev(app, () => _flushRunnerDraft()); await app.reload(); await ready(app); await settle(app); same('after', await said(), was);
 }));
 serial('after a start of the app itself it waits, the small bar with Resume; so does another workout than the one noted', async () => {
   // (as the next page starts: the one before writes its note as it goes)
