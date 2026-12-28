@@ -136,49 +136,41 @@
  "end": {
   "page": {
    "title": "Push day done",
+   "line": {
+    "text": "1 of 5 workouts this week"
+   },
    "blocks": [
-    {
-     "tick": true,
-     "kind": "line",
-     "id": "week",
-     "text": "1 of 5 workouts this week"
-    },
     {
      "kind": "facts",
      "id": "facts",
+     "big": true,
      "facts": [
-      [
-       "16",
-       "sets"
-      ],
-      [
-       "10,230 lb",
-       "lifted"
-      ],
       [
        "51",
        "minutes"
       ],
       [
-       "+1 %",
-       "on last time"
+       "16",
+       "sets"
+      ],
+      [
+       "10,230",
+       "lb lifted"
       ]
-     ]
+     ],
+     "note": "1% more than last time",
+     "up": true
     },
     {
-     "head": "Record",
-     "kind": "rows",
+     "kind": "records",
      "id": "records",
-     "rows": [
+     "records": [
       {
-       "sub": "Your best was 190 lb",
-       "gain": true,
-       "id": "rec:Bench Press",
-       "title": "Bench Press",
-       "value": "195 lb × 4"
+       "title": "Record, Bench Press",
+       "text": "195 lb × 4",
+       "note": "Your best was 190 lb."
       }
-     ],
-     "bare": true
+     ]
     },
     {
      "tick": true,

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-13"/>
+<meta name="build" content="20261228-14"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26270,15 +26270,17 @@ function _wkEndModel(m){
 function _wkSummary(s){
   var E=_wk.end, W=_weekStats(), prev=_prevSameDay(s), pct=prev ? _volChange(s, prev).pct : null, recs=_recordsOf(s);
   var blocks=[
-    ['week', function(){ return _mondayKeyOf(String(s.date||''))===W.monday ? _lgLine('week', (W.planned>W.count || W.planned===W.count ? W.count+' of '+_prgMany(W.planned, 'workout') : _prgMany(W.count, 'workout'))+' this week', {tick:true}) : null; }],
-    ['facts', function(){
-      var f=_lgLogFacts(s); if(pct!=null) f.push(pct ? [(pct>0 ? '+' : '\u2212')+Math.abs(pct)+' %', 'on last time'] : ['Same', 'as last time']);
-      return f.length ? {kind:'facts', id:'facts', facts:f} : null;
+    ['facts', function(){   // large: the minutes and the sets, then what was lifted on a line of its own
+      var vol=Math.round(wDisp(_volOf(s))), o={kind:'facts', id:'facts', big:true, facts:_lgLogFacts(s).filter(function(x){ return x[1]!=='lifted'; }).reverse()};
+      if(vol>0) o.facts.push([_prgNum(vol), _uW()+' lifted']);
+      if(pct!=null) o.note=pct ? Math.abs(pct)+'% '+(pct>0 ? 'more' : 'less')+' than last time' : 'About the same as last time';
+      if(pct>0) o.up=true;
+      return o.facts.length ? o : null;
     }],
-    ['records', function(){ return _lgRows('records', recs.map(function(e){
+    ['records', function(){ return recs.length ? {kind:'records', id:'records', records:recs.map(function(e){
       var c=_prChain(e.name)||[], was=c[c.indexOf(e)-1];
-      return _prgRow('rec:'+e.name, e.name, _wkSaid(e.name, e.w, e.r), {sub:was && was.w>0 ? 'Your best was '+_prLoadTxt(e.name, was.w) : 'Never with a load before', gain:true});
-    }), {head:recs.length>1 ? 'Records' : 'Record'}); }]
+      return {title:'Record, '+e.name, text:_wkSaid(e.name, e.w, e.r), note:was && was.w>0 ? 'Your best was '+_prLoadTxt(e.name, was.w)+'.' : 'Never with a load before.'};
+    })} : null; }]
   ].concat(E.miles.map(function(m, i){ return ['mile'+i, function(){ return _lgLine('mile'+i, _prgMile(m.k, m.step)+(m.k==='sess' ? ' logged' : ''), {tick:true}); }]; }), _setTry(function(){ return _carryCandidates(s); }, []).map(function(k){
     return ['carry', function(){ return {kind:'ask', id:'carry:'+k.name, text:k.name+' went '+fmtW(k.to)+', '+_carryAsks(k)+' '+fmtW(k.from)+'.', note:'Carried on, the weeks to come start from there.', first:{title:'Carry it on', tap:{act:'carry:'+k.name}}}; }];
   }), [
@@ -26287,7 +26289,8 @@ function _wkSummary(s){
       first:{title:'Turn it on', tap:{act:'nudge', value:'yes'}}, quiet:{title:'Not now', tap:{act:'nudge', value:'no'}}}; }],
     ['list', function(){ var l=_lgDoneList(s); if(l) l.rows.forEach(function(r){ delete r.more; }); return l; }]
   ]);
-  return {title:_lgLogTitle(s)+' done', blocks:_prgBlocks(blocks, 'workout'), float:{title:'Done', tap:{act:'done'}}, share:{title:'Share', tap:{share:{what:'workout', key:String(s.id)}}}};
+  var week=_mondayKeyOf(String(s.date||''))!==W.monday ? undefined : {text:(W.planned>=W.count && W.planned>0 ? W.count+' of '+_prgMany(W.planned, 'workout') : _prgMany(W.count, 'workout'))+' this week'};
+  return {title:_lgLogTitle(s)+' done', line:week, blocks:_prgBlocks(blocks, 'workout'), float:{title:'Done', tap:{act:'done'}}, share:{title:'Share', tap:{share:{what:'workout', key:String(s.id)}}}};
 }
 function _wkModel(rev){
   var K=_wkOf(), S=runnerSession, room=THEMES[currentTheme] ? currentTheme : 'heavyweight', open=runnerOpen;
