@@ -11,8 +11,10 @@ pages open, its stack at rest), not for a set time: a route that never gets ther
 whatever stood there instead. A launch passes with the pages it asked for open and something drawn in them: blocks in the
 store, and in the shot, between the title and the tab bar, more than INK of the pixels ink (a day's card lies
 over the main screen, dimmed: whether the card itself is blank only a look at its shot says). The run also
-wants every kind of block this binary draws (the flag's `progress.kinds`) on one screen at least, and every page the
-bundled page has (`_PRG_PAGES`) on the list below, so a new one is not left out in silence.
+wants every kind of block Progress' own screens are made of (OWN_KINDS, FPCore's ProgressModel.kinds, as far as the flag's
+`progress.kinds` names them) on one screen at least, and every page the bundled page has (`_PRG_PAGES`) on the list below,
+so a new one is not left out in silence. From build 67 the flag names the native Log's kinds of block too (that binary
+draws every kind on either tab): those are said, and stand on log-routes.py's shots.
 
 Your week is there on Sundays alone: on another day it is said and not shot. Where the binary does not offer the native
 Progress (iOS below 26, a binary before 66, the screen switched off: the flag names no `progress.kinds`) there is nothing to
@@ -34,6 +36,7 @@ import datetime
 import importlib.util
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -172,6 +175,24 @@ def keep_file(path, phone, kept):
     os.replace(path + '.new', path)
 
 
+# The kinds of block Progress' own screens are made of: FPCore's ProgressModel.kinds (the self-test holds the two together).
+# Build 66's flag names exactly these. A binary with the native Log draws every kind on either tab, so from build 67
+# `progress.kinds` names the Log's seven too, which no screen of Progress holds: they stand on log-routes.py's shots.
+OWN_KINDS = ('bars', 'big', 'curve', 'empty', 'log', 'month', 'note', 'rows', 'stepper', 'tiles')
+
+
+def unseen(flag, seen):
+    """What the run's shots left out: (the kinds of Progress' own that the flag names and that stood on no screen of the
+    run, the kinds the flag names beside Progress' own: the native Log's, said and left to log-routes.py). A flag that
+    was not read, or that names none of Progress' own kinds, leaves nothing to judge: that fails too."""
+    if not flag:
+        return ['none read'], []
+    own = set(flag) & set(OWN_KINDS)
+    if not own:
+        return ['none of Progress\' own kinds is in the flag: %s' % ', '.join(sorted(flag))], []
+    return sorted(own - set(seen)), sorted(set(flag) - set(OWN_KINDS))
+
+
 def judge(name, path, ev):
     """What is wrong with a route's launch, '' when nothing is."""
     w, own = ev.first('progress.wait') or {}, (ev.state('at') or {}).get('progress') or {}
@@ -259,6 +280,26 @@ def self_test():
                 f.write(text)
             case('the other tool\'s kept file that does not say whose it is stops the run on either phone: %s' % text,
                  all('cannot be read' in other(q, x, 'log-routes.py') for x in ('A', 'B')), [other(q, x, 'log-routes.py') for x in ('A', 'B')])
+    own = ['bars', 'big', 'curve', 'empty', 'log', 'month', 'note', 'rows', 'stepper', 'tiles']
+    logs = ['ask', 'buttons', 'coach', 'exercises', 'facts', 'line', 'notice']
+    case('build 66\'s flag, every kind on a screen: nothing left out', unseen(own, set(own)) == ([], []), unseen(own, set(own)))
+    case('build 66\'s flag, one kind on no screen: named', unseen(own, set(own) - {'curve'}) == (['curve'], []), unseen(own, set(own) - {'curve'}))
+    case('build 67\'s flag names the Log\'s kinds too (a binary with the native Log draws all of them on either tab): Progress\' own on its '
+         'screens is all this run can show, and the others are said as the Log\'s', unseen(sorted(own + logs), set(own)) == ([], logs),
+         unseen(sorted(own + logs), set(own)))
+    case('build 67\'s flag, one of Progress\' own kinds on no screen: named, whatever else stood there',
+         unseen(sorted(own + logs), (set(own) - {'bars'}) | {'notice'}) == (['bars'], logs), unseen(sorted(own + logs), (set(own) - {'bars'}) | {'notice'}))
+    case('a flag whose kinds were not read fails the run', unseen(None, set(own))[0] == ['none read'] and unseen([], set(own))[0] == ['none read'],
+         (unseen(None, set(own)), unseen([], set(own))))
+    case('a flag that names none of Progress\' own kinds fails the run: nothing would be judged', bool(unseen(logs, set(logs))[0]), unseen(logs, set(logs)))
+    swift = os.path.join(HERE, '..', '..', 'ios', 'App', 'FPKit', 'Sources', 'FPCore', 'ProgressModel.swift')
+    try:
+        with open(swift) as f:
+            m = re.search(r'struct ProgressModel\b.*?public static let kinds = \[(.*?)\]', f.read(), re.S)
+        named = re.findall(r'"([a-z]+)"', m.group(1)) if m else None
+    except OSError as e:
+        named = 'cannot read: %s' % e
+    case('Progress\' own kinds here are FPCore\'s ProgressModel.kinds', list(globals().get('OWN_KINDS') or ()) == named, (globals().get('OWN_KINDS'), named))
     case('a run looks for log-routes.py\'s kept file before it changes anything',
          globals().get('OTHER') == ('log-routes-kept.json', 'log-routes.py') and {'kept_other', 'OTHER'} <= set(main.__code__.co_names),
          (globals().get('OTHER'), sorted({'kept_other', 'OTHER'} & set(main.__code__.co_names))))
@@ -343,7 +384,10 @@ def main():
                 why = judge(name, path, ev)
                 kinds |= set(((ev.state('at') or {}).get('progress') or {}).get('blocks') or [])
                 said(os.path.basename(shot), why or blank(shot))
-        said('every kind of block this binary draws is on one of them', ', '.join(sorted(set(ask.get('kinds') or ['none read']) - kinds)))
+        missing, others = unseen(ask.get('kinds'), kinds)
+        said('every kind of block Progress\' own screens are made of is on one of them', ', '.join(missing))
+        if others:
+            print('  kinds of block this binary draws beside them, the native Log\'s (log-routes.py says which stood on its screens): %s' % ', '.join(others))
     finally:
         put_back(kept)
     print('  %s' % ('FAIL: %d of the native Progress checks' % len(bad) if bad else 'the native Progress: every screen drawn; look at the shots'))
