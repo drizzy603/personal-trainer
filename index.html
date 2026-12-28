@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-11"/>
+<meta name="build" content="20261228-12"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26156,6 +26156,11 @@ function _wkToDo(name, w, reps){
   if(n && _heldLift(name)) r+=' s'; else if(n && !load && !_timedLift(name)) r+=r==='1' ? ' rep' : ' reps';
   return load ? load+' \u00d7 '+r : r;
 }
+// A set as VoiceOver says it: '195 lb, 4 reps', '45 seconds'. A carry keeps its bare number: metres or steps, nobody says.
+function _wkAloud(name, t){
+  t=t.replace(' \u00d7 ', ', ').replace(/(\d+) s$/, function(x, n){ return _prgMany(+n, 'second'); });
+  return /(^|, )\d+( to \d+| or more)?$/.test(t) && !_timedLift(name) ? t+(/(^|, )1$/.test(t) ? ' rep' : ' reps') : t;
+}
 // The sets of a lift in one line: '4 sets of 4, 195 lb', '3 sets: 3, 8, 8 at 225 to 185 lb', '3 sets of 8, body weight'.
 function _wkSets(name, reps, loads){
   var one=loads.every(function(w){ return w===loads[0]; }), w=loads[0]||0;
@@ -26202,7 +26207,7 @@ function _wkLift(ex, now, more){
       if(_setRecord(name, k)!=null) s.mark='Record';
       if(stamps[k]) s.wrist='From your watch';
     }
-    s.spoken='Set '+(k+1)+', '+s.text.replace(' \u00d7 ', ', ')+(w>0 && /^\d+$/.test(_repsTxt(name, r)) && is!=='todo' && !_timedLift(name) ? (r===1 ? ' rep' : ' reps') : '')+(is==='done' ? ', done' : is==='now' ? ', next' : '')+(s.mark ? ', a record' : '')+(s.wrist ? ', from your watch' : '');
+    s.spoken='Set '+(k+1)+', '+_wkAloud(name, s.text)+(is==='done' ? ', done' : is==='now' ? ', next' : '')+(s.mark ? ', a record' : '')+(s.wrist ? ', from your watch' : '');
     sets.push(s);
   }
   var pair=_wkPair(ex);
@@ -26237,8 +26242,8 @@ function _wkAsked(i){
   var L=_wkAsks(), A=L.filter(function(a){ return !a.said; })[0]||L[L.length-1], v;
   if(!A || !(runnerResting || i<0)) return undefined;
   v=String(Math.min(10, Math.max(6, Math.round(_wkNum(runnerRpeLog, A.lift, A.set, 7)))));
-  var said=_WK_LEFT.filter(function(o){ return o[0]===v; })[0];
-  return {lift:A.lift, set:A.set, text:(L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+'How many more could you have done?', chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined,
+  var said=_WK_LEFT.filter(function(o){ return o[0]===v; })[0], two=L.filter(function(a){ return a.lift===A.lift; }).length>1;
+  return {lift:A.lift, set:A.set, text:(two ? A.lift+', set '+(A.set+1)+'. ' : L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+'How many more could you have done?', chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined,
     options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })};
 }
 // The set logged last is a record: what it beat.
@@ -26307,7 +26312,7 @@ function _wkModel(rev){
   if(resting && ex){
     end=String(K.from ? K.from.at : 0);
     var next=m.lifts[i].sets[d].text, whose='Next: '+name+', '+m.at.title.toLowerCase();
-    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, head:whose, text:next, spoken:whose+', '+next.replace(' \u00d7 ', ', '), record:_wkRecord(),
+    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, head:whose, text:next, spoken:whose+', '+_wkAloud(name, next), record:_wkRecord(),
       less:{title:'\u2212 15 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+ 30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
   }
   if(open){
@@ -26404,16 +26409,22 @@ function _wkSet(a){
   _runnerFixSet(name, a.set, load===null ? null : _wkKept(load, (runnerWeightsLog[name]||[])[a.set]), count);
   paintRunner(); return {ok:true};
 }
+// The place has moved by a set: numbers nobody changed are the plan's for the set that is next now, changed ones stay.
+function _wkReaim(ex, was){
+  var n=ex.name, w=runnerWeights[n], r=runnerReps[n], w0, r0;
+  _nextSetTargets(ex, was); w0=runnerWeights[n]; r0=runnerReps[n]; _nextSetTargets(ex, runnerCompleted[n]||0);
+  if(w!==w0) runnerWeights[n]=w; if(r!==r0) runnerReps[n]=r;
+}
 // The set logged last is to be done again when it is taken out, as its Undo has it: its rest ends. Any other leaves the
 // place and the clock as they are.
 function _wkRemove(ex, i){
   var K=_wkOf(), F=K.from, sess=runnerSession, name=ex.name, was, q;
   if((F && F.lift===name && F.set===i) || (!runnerResting && _runnerEx()===ex && i===(runnerCompleted[name]||0)-1)){ runnerExIdx=sess.exercises.indexOf(ex); runnerUndoSetAt(i); return; }
   q=K.asks.filter(function(a){ return a.lift===name && a.set===i; })[0]; K.asks=K.asks.filter(function(a){ return a!==q; });
-  was=_setOut(name, i); _wkMoved(name, i, -1); paintRunner();
+  was=_setOut(name, i); _wkMoved(name, i, -1); _wkReaim(ex, runnerCompleted[name]+1); paintRunner();
   showUndoToast('Set removed', function(){
     if(runnerSession!==sess || !runnerOpen || sess.exercises.indexOf(ex)<0) return;
-    _setBack(ex.name, i, was); _wkMoved(ex.name, i, 1); if(q && F && _wk.from===F){ q.lift=ex.name; _wk.asks.unshift(q); } paintRunner();
+    _setBack(ex.name, i, was); _wkMoved(ex.name, i, 1); _wkReaim(ex, runnerCompleted[ex.name]-1); if(q && F && _wk.from===F){ q.lift=ex.name; _wk.asks.unshift(q); } paintRunner();
   });
 }
 // The set the clock and the question are about, after one before it went or came back.

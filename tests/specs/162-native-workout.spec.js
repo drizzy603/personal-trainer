@@ -214,6 +214,19 @@ const HELP = `
 const pressing = (name, state, fn, o) => serial('162 ' + name, () => using(state, async (app, page) => { await page.evaluate(HELP); await fn(page, app); }, o));
 const same = (what, got, want) => { const g = J(got), w = J(want); assert(g === w, what + ':\n      ' + g + '\n  not ' + w); };
 
+// What VoiceOver says of a set and of the rest: no signs, and a count with its word.
+const ALOUD = {
+  record: ['Bench Press', ['Set 1, 195 lb, 4 reps, done, a record', 'Set 2, 195 lb, 4 reps, next', 'Set 3, 195 lb, 4 reps', 'Set 4, 195 lb, 4 reps'], 'Next: Bench Press, set 2 of 4, 195 lb, 4 reps'],
+  odd: ['Dumbbell Curl', ['Set 1, 30 lb, 8 reps, next', 'Set 2, 30 lb, 8 to 10 reps'], ''],
+  'odd-limit': ['Calf Raise', ['Set 1, 135 lb to the limit, next', 'Set 2, 135 lb to the limit'], ''],
+  'odd-held': ['Plank', ['Set 1, 45 seconds, done', 'Set 2, 45 seconds, next'], 'Next: Plank, set 2 of 2, 45 seconds'],
+  'odd-body': ['Pull Up', ['Set 1, 8 reps, done', 'Set 2, +10 lb, 6 reps, done, a record', 'Set 3, +10 lb, 8 reps, next'], 'Next: Pull Up, set 3 of 3, +10 lb, 8 reps'],
+  'odd-carry': ['Farmer Carry', ['Set 1, 70 lb, 40, next', 'Set 2, 70 lb, 40'], ''],   // metres or steps: nobody says
+};
+Object.keys(ALOUD).forEach((state) => pressing('said aloud: ' + state, state, async (page) => {
+  const got = await page.evaluate((l) => { const m = _wkModel(1); return [l, m.lifts.find((x) => x.key === l).sets.map((s) => s.spoken), m.rest ? m.rest.spoken : '']; }, ALOUD[state][0]);
+  same('said', got, ALOUD[state]);
+}));
 pressing('the menus', 'first', async (page) => {
   const read = () => page.evaluate(() => { const m = JSON.parse(_nativeJSON(_wkModel(1))); return [m.menu].concat(m.lifts.map((l) => l.menu)); });
   let m = await read();
@@ -376,6 +389,15 @@ pressing('a pair: the question of a set taken out goes with it and comes back wi
   same('both are asked about', got.was, 'Cable Fly 1 Cable Fly'); same('its set taken out', [got.out, got.said, got.now], [true, 'Set removed [Undo]', 'Triceps Pushdown 1 Triceps Pushdown']);
   same('and brought back', [got.undo, got.back, got.asks], ['ok', 'Cable Fly 1 Cable Fly', 'Cable Fly 1,Triceps Pushdown 1']); same('an earlier one', [got.first, got.moved, got.again], [true, 'Cable Fly 0 Cable Fly', 'Cable Fly 1 Cable Fly']);
 });
+pressing('two sets of one half in a row are told apart by their number', 'pair-b', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, m = () => _wkModel(1), text = () => (m().ask ? m().ask.text.split('.')[0] : 'none'), log = async () => { const a = m().at, r = _wkSet({ id: 'log', lift: a.lift, set: a.set, nonce: 'y' + Math.random() }); await __wait(); return r.ok; };
+    await __do('rest.skip', m().button.tap.value); await log(); await __do('more:Cable Fly'); await log(); await log(); o.first = text();
+    for (const k of ['second', 'third']) { const a = m().ask; await __set({ id: 'effort', lift: a.lift, set: a.set, value: '9' }); o[k] = text(); }
+    return o;
+  });
+  same('the questions', got, { first: 'Cable Fly, set 3', second: 'Cable Fly, set 4', third: 'Triceps Pushdown' });
+});
 pressing('one of a pair done alone is named too; what was asked at the end is not asked again', 'pair-b', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}, m = () => _wkModel(1), ask = () => { const a = m().ask; return a ? a.lift + ' ' + a.set + ': ' + a.text : 'none'; };
@@ -388,6 +410,17 @@ pressing('one of a pair done alone is named too; what was asked at the end is no
   const Q = 'How many more could you have done?';
   same('alone', got.alone, ['Triceps Pushdown 2: Triceps Pushdown. ' + Q, 'Cable Fly']); same('the last', got.done, ['Cable Fly 2: Cable Fly. ' + Q, 'Finish workout']);
   same('one set more', [got.more, got.end], ['none', ['Overhead Press 3: ' + Q, 1, 'Finish workout']]);
+});
+pressing('a set taken out: the numbers nobody changed are the plan\u2019s for the set that is next now, changed ones stay', 'odd', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, L = 'Back Squat', at = () => { const a = _wkModel(1).at; return [a.lift, a.set, a.load.text, a.count.text].join(' '); }, out = async (set, seen) => { const r = _wkSet({ id: 'remove', lift: L, set, seen }); await __wait(); return r.ok; };
+    const steps = (name) => [runnerWeights[name], runnerReps[name]].join(' x ');
+    await __do('go:' + L); o.at = [at()]; await __log(); await __do('rest.skip', _wkModel(1).button.tap.value); await __do('go:Plank'); await __log(); o.at.push(steps(L));   // one of 225 x 3 done, 185 x 8 next; the plank was logged last
+    await out(0, 1); o.at.push(steps(L)); await __undo(); o.at.push(steps(L));
+    await __do('rest.skip', _wkModel(1).button.tap.value); await __do('go:' + L); await __set({ id: 'numbers', lift: L, set: 1, load: '190', count: '8' }); await __do('go:Plank'); await out(0, 1); o.at.push(steps(L)); await __undo(); o.at.push(steps(L));
+    return o;
+  });
+  same('the numbers', got.at, ['Back Squat 0 225 3', '185 x 8', '225 x 3', '185 x 8', '190 x 3', '190 x 8']);
 });
 pressing('the rest: its steps count every tap, and an old one is not taken', 'record', async (page) => {
   const got = await page.evaluate(async () => {
@@ -550,4 +583,63 @@ pressing('another day started from the Log beside it asks, then takes its place'
   const got = await page.evaluate(async () => { const o = {}; await __fpShell.size('small'); await __wait(); o.a = await __logact('start', 'Pull'); o.q = __asked(); o.no = await __yes(true); o.still = _wkModel(1).title; await __wait(400); await __logact('start', 'Pull'); await __yes(); const m = _wkModel(1); o.now = [m.title, m.state, m.show.size, m.count.done, runnerResting]; return o; });
   same('asked', [got.a, got.q], ['ok', 'Push is under way | 2 sets logged. Starting Pull discards them. | Discard and start Pull | Cancel | danger']);
   same('kept', [got.no, got.still], ['ok', 'Push day']); same('Pull', got.now, ['Pull day', 'open', 'full', 0, false]);
+});
+
+// ── Random workouts on both screens ── sets with numbers and an effort, corrections, removals, Undos, all sets at once, one set
+// more: after every step the native workout holds what the page's own deck holds, and the end files the same bytes. One walk for
+// both pages: what is picked comes from the workout alone. FP162_RUNS=<n> asks for more of them, FP162_SEED for others.
+const WALK = async (a) => {
+  let x = a.seed, did = '', loose = {}; const rnd = (n) => (x = (x * 48271) % 2147483647) % n, pick = (l) => l[rnd(l.length)], J = JSON.stringify, N = a.native, out = [], first = [0], T = () => a.T + (out.length - first[0]) * 60000;   // a minute a step, each workout from the same moment
+ 
+  const wait = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0)); }, must = (r, what) => { if (!r || r.ok !== true) throw new Error(what + ': ' + J(r)); };
+  const act = async (id, v) => { _lgTap = {}; must(_wkAct(id, v), id); await wait(); }, set = async (o) => { must(_wkSet(o), J(o)); await wait(); };
+  const stored = () => { const o = {}; Object.keys(localStorage).filter((k) => /^kt_/.test(k) && !/^kt_(last_open|wch_log|err_log|notif_offered|routine_backup_scope)$/.test(k)).sort().forEach((k) => { o[k] = localStorage.getItem(k); }); if (o.kt_prs) o.kt_prs = J(Object.entries(JSON.parse(o.kt_prs)).sort()); return o; };
+  const lifts = () => runnerSession.exercises.map((e, i) => ({ i, e, name: e.name, done: runnerCompleted[e.name] || 0, sets: parseInt(e.sets) })), begun = () => lifts().filter((l) => l.done);
+  const at = (l) => { if (runnerExIdx !== l.i || runnerResting) runnerGoTo(l.i); };   // the web: the lift's card
+  // the numbers as they stand, or others (typed where a set was taken out: the web's are the plan's again then, here a changed
+  // one stays); the effort is the chip before the set on the web, the answer in the rest after it here. None in a pair: there
+  // the first one's answer comes after the second's set, and with it the next proposal.
+  const log = async (l) => {
+    const typed = rnd(2) || loose[l.name] || !(parseInt(runnerReps[l.name]) > 0), w = typed ? 2.5 * rnd(100) : null, r = typed ? 1 + rnd(20) : null, v = rnd(5) < 3 && !_timedLift(l.name) && !l.e.ss && !(runnerSession.exercises[l.i - 1] || {}).ss ? 6 + rnd(5) : 0; delete loose[l.name];
+    did = [l.name, l.done, typed ? w + ' x ' + r : 'as it stands', v].join(' ');
+    if (!N) { at(l); if (l.done >= l.sets) runnerExtraSet(); if (typed) { runnerSetWeight(w); runnerSetReps(r); } if (v) runnerSetRpe(v); runnerCompleteSet(); return; }
+    if (l.e.out) await act('take:' + l.name); if (l.done >= l.sets) await act('more:' + l.name); else if (_wkModel(0).at.lift !== l.name) await act('go:' + l.name);
+    await set(Object.assign({ id: 'log', lift: l.name, set: l.done, nonce: 'r' + a.seed + ' ' + out.length }, typed ? { load: String(w), count: String(r) } : {}));
+    for (let q = _wkModel(0).ask; q && !q.said; q = _wkModel(0).ask) await set({ id: 'effort', lift: q.lift, set: q.set, value: v && q.lift === l.name && q.set === l.done ? String(v) : q.chosen });
+  };
+  const steps = {
+    log: () => { const L = lifts(), left = L.filter((l) => l.done < l.sets), was = left.find((l) => l.done && l.done < l.sets); return log(!left.length ? pick(L) : was && rnd(3) ? was : pick(left)).then(() => 1); },
+    more: async () => { const L = lifts().filter((l) => l.done >= l.sets); if (L.length) { await log(pick(L)); return 1; } },
+    fix: async () => { const L = begun(); if (!L.length) return; const l = pick(L), k = rnd(l.done), w = String(2.5 * rnd(100)), r = String(1 + rnd(20)); did = [l.name, k, w + ' x ' + r].join(' ');
+      if (N) return set({ id: 'fix', lift: l.name, set: k, seen: l.done, load: w, count: r }); at(l); runnerStartEditSet(k); document.getElementById('kt-edit-w').value = w; document.getElementById('kt-edit-r').value = r; runnerSaveEditSet(); },
+    remove: async () => { const L = begun(); if (!L.length) return; const l = pick(L), k = rnd(l.done); did = l.name + ' ' + k; loose[l.name] = 1; if (N) await set({ id: 'remove', lift: l.name, set: k, seen: l.done }); else { at(l); runnerUndoSetAt(k); } return 1; },
+    all: async () => { const L = lifts().filter((l) => !l.done && l.sets > 1 && _logAllOk(l.e)); if (!L.length) return; const l = pick(L); did = l.name;
+      if (N) { if (l.e.out) await act('take:' + l.name); await act('all:' + l.name); must(await FPScreens.call('confirm', { id: __fpShell.of('confirm').pop().id, yes: true }), 'yes'); await wait(); } else { at(l); runnerLogAllAtTarget(); } return 1; },
+    skip: async () => { const L = lifts().filter((l) => l.done < l.sets && !l.e.out); if (N && L.length > 1) await act('skip:' + L[0].name); },   // left out for now: the web has no such thing
+    undo: async () => { if (N) { const t = __fpShell.of('toast').pop(); must(await FPScreens.call('toast.undo', { id: t.undo }), 'Undo of ' + t.text); } else document.querySelector('#toast .kt-toast-undo').click(); },
+  };
+  const names = ['log', 'log', 'log', 'log', 'log', 'log', 'more', 'fix', 'fix', 'remove', 'all', 'skip'];
+  checkMilestones = () => {};   // on the native summary they are lines, on the web toasts
+  for (let run = 0; run < a.runs; run++) {
+    const was = stored(); let undo = 0; first[0] = out.length; loose = {}; const step = async (name, f) => { const t = T(); Date.now = () => t; did = ''; undo = await f(); await wait(); if (runnerSession) out.push([run, name + (did ? ' ' + did : ''), J([runnerCompleted, runnerRepsLog, runnerWeightsLog].map((m) => Object.entries(m).filter((e) => runnerCompleted[e[0]]).sort()))]); };
+    await step('start', async () => { startTodaySession(); if (!N) openDeckRunner(); });
+    for (let i = 0, k = 6 + rnd(24); i < k; i++) { const name = undo && !rnd(4) ? 'undo' : pick(names); await step(name, steps[name]); }
+    await step('last', () => log(lifts()[0]).then(() => 0));
+    const end = T(); Date.now = () => end;
+    if (N) { await act('finish'); if (_wkModel(0).state !== 'end') { must(await FPScreens.call('confirm', { id: __fpShell.of('confirm').pop().id, yes: true }), 'yes'); await wait(); } await act('done'); } else { runnerFinishSession(); for (let i = 0; i < 100 && !document.getElementById('completeSheetOverlay'); i++) await new Promise((r) => setTimeout(r, 10)); closeCompleteSheet(); }
+    await wait(); const now = stored(); out.push([run, 'filed', J(Object.keys(Object.assign({}, was, now)).filter((k) => was[k] !== now[k]).sort().map((k) => [k, now[k]]))]);
+    Object.keys(now).concat(Object.keys(was)).forEach((k) => { if (was[k] !== now[k] && k !== 'kt_prs') _lsPut(k, was[k] === undefined ? null : was[k]); }); recomputePRs();
+  }
+  return out;
+};
+serial('162 random workouts: the native one holds after every step what the page\u2019s own deck holds, and files the same bytes', async () => {
+  const runs = +process.env.FP162_RUNS || 30, n = {};
+  for (const [i, name] of ['first', 'odd'].entries()) {
+    const st = STATES[name], a = { seed: 6800 + 31 * i + (+process.env.FP162_SEED || 0), runs: Math.ceil(runs / 2), T: Date.parse(st.now) + 5000 }, opts = { seed: st.seed, clock: { time: new Date(st.now) } }; let web, mine;
+    const walk = async (o, b) => { const app = await boot(Object.assign({}, opts, PAGE ? { html: PAGE } : {}, o)); try { if (b.native) await app.page.waitForFunction(() => !!(_fp.hello && _fp.tabs.mode), null, { timeout: 10000 }); const r = await app.page.evaluate(`(${WALK})(${J(b)})`); assert(!app.errors.length, 'no page error: ' + app.errors.join(' | ')); return r; } finally { await app.close(); } };
+    web = await walk({}, a); mine = await walk({ native: true, shell: 'tabs68' }, Object.assign({ native: true }, a));
+    for (let s = 0; s < Math.max(web.length, mine.length); s++) { const w = web[s] || [], m = mine[s] || []; const kind = String(w[1]).split(' ')[0]; n[kind] = (n[kind] || 0) + 1;
+      if (J(w) !== J(m)) throw new Error('ASSERT: ' + name + ', seed ' + a.seed + ', step ' + s + ' of run ' + w[0] + ' after ' + web.slice(Math.max(web.findIndex((y) => y[0] === w[0]), s - 12), s).map((y) => y[1]).join(', ') + ':\n      native ' + m.join(' ').slice(0, 1500) + '\n      web    ' + w.join(' ').slice(0, 1500)); }
+  }
+  if (process.env.FP162_RUNS) console.log(J(n)); assert(['log', 'more', 'fix', 'remove', 'all', 'undo', 'filed'].every((k) => n[k] > 4), 'every kind of step: ' + J(n));
 });
