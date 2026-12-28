@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-10"/>
+<meta name="build" content="20261228-11"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -2535,7 +2535,7 @@ _fp.set=_fp.over.settings;
 // asks for {size, n}. from: the set whose rest runs, or that was logged last {lift, set}. ask: whose effort is asked
 // {lift, set, said}. say: what VoiceOver says once {text, n}. num: the numbers as the page last had them for the set to be
 // done, n rises when it put others there. end: the summary of the one just finished. The counts go on over workouts.
-var _wk={id:0, show:null, from:null, ask:null, say:null, num:{key:'', w:0, r:0, n:0}, end:null, n:0};
+var _wk={id:0, show:null, from:null, asks:[], say:null, num:{key:'', w:0, r:0, n:0}, end:null, n:0};
 // Settings > About's Native Coach row (_fpAboutRow): its status, here ahead of the first render, which in tabs mode can be
 // Settings (the boot tab, contract 2.4): declared beside the row, it was still undefined there and the boot stopped.
 // Build 61's Native tab bar row reads the same status: thtml is its open sheet's last HTML, chk a "Check the switches
@@ -11286,7 +11286,7 @@ function runnerCompleteSet(){
   _justLoggedSet = {ex: ex.name, idx: done-1, at: Date.now()};
   runnerSession.lastSetAt = Date.now();   // the wrist judges freshness by the last set, not the runner's open time
   var _nat = _wkNative();
-  showUndoToast('Set '+done+' logged'+(_nat ? '' : ' \u00b7 '+_loggedLoad(ex.name, w, true)+' \u00d7 '+_repsTxt(ex.name, r)), _onCard(ex, function(name){ runnerUndoSet(name, done-1); }));
+  showUndoToast(_nat ? _wkNth(ex, done)+' logged' : 'Set '+done+' logged'+( ' \u00b7 '+_loggedLoad(ex.name, w, true)+' \u00d7 '+_repsTxt(ex.name, r)), _onCard(ex, function(name){ runnerUndoSet(name, done-1); }));
   // PR beat (_setRecord): one heavy haptic; the gold surfaces render from state.
   var _best = _setRecord(ex.name, done-1), _isBeat = _best != null;
   if(_isBeat){
@@ -11405,7 +11405,7 @@ function _runnerReopen(name, lw){
     var tw=parseFloat(lw)>0 ? parseFloat(lw) : parseFloat(ex.weights[Math.min(ti, ex.weights.length-1)]);
     if(tw>0) runnerWeights[name]=tw;
   }
-  if(_wkNative()) _wkRestEnds();   // the question and the words were about that set
+  if(_wkNative()){ _wkRestEnds(); _wk.asks=_wkAsks(); }   // the words and the question were about that set; its pair's still waits
   runnerEngaged=!_wkNative() && _runnerTodo(ex)>0;   // an extra set taken back: the lift is as finished as it was
   _saveRunnerDraft(); paintRunner();
 }
@@ -13369,7 +13369,7 @@ function runnerExRemove(){
   var done=runnerCompleted[ex.name]||0, sess=runnerSession;
   var maps=function(){ return [runnerCompleted,runnerWeightsLog,runnerRepsLog,runnerRpeLog,runnerRpe,runnerWeights,runnerReps,_wristStamps]; };
   var doIt=function(){
-    var idx=runnerExEditIdx, name=ex.name, nat=_wkNative(), next=nat ? sess.exercises[_wkIdx()] : null, asked=_wk.ask, from=_wk.from;
+    var idx=runnerExEditIdx, name=ex.name, nat=_wkNative(), next=nat ? sess.exercises[_wkIdx()] : null, asked=_wk.asks, from=_wk.from;
     var above=sess.exercises[idx-1]||null, below=sess.exercises[idx+1]||null, paired=!!(above && above.ss), had=maps().map(function(m){ return m && m[name]; }), said=null;
     // The wrist mirrored these sets: marked as corrected to nothing, so it drops them too and its
     // copy of the session never files them again (they came back on the next drain).
@@ -13385,7 +13385,7 @@ function runnerExRemove(){
     closeRunnerExEdit();
     if(nat){   // the native workout: a rest runs on, towards what is next now
       if(next!==ex) runnerExIdx=Math.max(0, sess.exercises.indexOf(next)); else { runnerExIdx=idx%sess.exercises.length; runnerEngaged=false; }
-      if(asked && asked.lift===name) _wk.ask=null;
+      _wk.asks=asked.filter(function(a){ return a.lift!==name; });
     } else {
       if(runnerResting) _trovoTimerEnd();          // the Live Activity and rest-done alert belong to the removed lift
       if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
@@ -13407,7 +13407,7 @@ function runnerExRemove(){
       if(runnerExEditIdx!=null && runnerExEditIdx>=at) runnerExEditIdx++;   // a sheet opened since stays on its lift
       _ssReturnIdx=null; if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
       if(nat && next!==ex) runnerExIdx=L.indexOf(cur); else { runnerExIdx=at; runnerEngaged=false; }
-      if(asked && asked.lift===name && !_wk.ask && _wk.from===from) _wk.ask=asked;
+      if(nat && _wk.from===from) _wk.asks=asked;
       _saveRunnerDraft(); paintRunner();
     });
   };
@@ -15347,7 +15347,7 @@ function _rExEditCommit(){
     // The sets moved to the new name; the wrist still holds them under the old one. Marked as
     // corrected to nothing, so it drops them and its copy never files them twice.
     if(_oldLen>0) _markPhoneEdit(oldName, _oldLen);
-    [_wk.from, _wk.ask].forEach(function(o){ if(o && o.lift===oldName) o.lift=newName; });   // the native workout's rest and its question
+    [_wk.from].concat(_wk.asks).forEach(function(o){ if(o && o.lift===oldName) o.lift=newName; });   // the native workout's rest and its question
     if(_runnerPrBeat && _runnerPrBeat.ex===oldName){
       var _nb=_setRecord(newName, _runnerPrBeat.setIdx);
       if(_nb!=null){ _runnerPrBeat.ex=newName; _runnerPrBeat.best=_nb; }
@@ -26134,7 +26134,7 @@ function _wkNative(){ var S=_fp.over.log; return _fpTabWanted('workout') && (!!_
 function _wkThere(){ return !!_wkFiled() || _runnerInProgress(); }
 function _wkOf(){
   var id=runnerSession ? Number(runnerSession.startedAt)||1 : _wk.id;
-  if(_wk.id!==id) _wk={id:id, size:_wk.size, show:_wk.show, from:null, ask:null, say:null, num:{key:'', w:0, r:0, n:_wk.num.n}, end:null, n:_wk.n};
+  if(_wk.id!==id) _wk={id:id, size:_wk.size, show:_wk.show, from:null, asks:[], say:null, num:{key:'', w:0, r:0, n:_wk.num.n}, end:null, n:_wk.n};
   return _wk;
 }
 // The exercise to be done next: the one whose turn it is while it has a set to do, or one more was asked for; else the next
@@ -26183,9 +26183,15 @@ function _wkCount(ex, r, target){
   if(goal && !/^\d+$/.test(goal)) o.goal=goal;
   return o;
 }
+// The other half of a pair, and which half this one is.
+function _wkPair(ex){
+  var x=runnerSession.exercises, i=x.indexOf(ex), a=x[i-1], b=x[i+1];
+  return ex.out ? null : ex.ss && b && !b.out ? [b, 'a'] : a && a.ss && !a.out ? [a, 'b'] : null;
+}
+function _wkNth(ex, n){ return _wkPair(ex) ? ex.name+', set '+n : 'Set '+n; }   // two exercises go by turns: whose set it is
 // One exercise and its sets. now: it is the one to be done next. more: one more than planned was asked for.
-function _wkLift(ex, i, now, more){
-  var x=runnerSession.exercises, name=ex.name, P=_wkPlan(ex), n=P.reps.length, done=runnerCompleted[name]||0, last=_lgLast(name), held=_heldLift(name), sets=[], k;
+function _wkLift(ex, now, more){
+  var name=ex.name, P=_wkPlan(ex), n=P.reps.length, done=runnerCompleted[name]||0, last=_lgLast(name), held=_heldLift(name), sets=[], k;
   var w0=runnerWeights[name]!=null ? parseFloat(runnerWeights[name])||0 : P.loads[0], r0=parseInt(runnerReps[name])||0, stamps=_wristStamps[name]||{};
   for(k=0;k<Math.max(n, done+(now && more ? 1 : 0));k++){
     var is=k<done ? 'done' : now && k===done ? 'now' : 'todo', t=Math.min(k, n-1), s={n:k+1, state:is, extra:k>=n||undefined};
@@ -26199,7 +26205,7 @@ function _wkLift(ex, i, now, more){
     s.spoken='Set '+(k+1)+', '+s.text.replace(' \u00d7 ', ', ')+(w>0 && /^\d+$/.test(_repsTxt(name, r)) && is!=='todo' && !_timedLift(name) ? (r===1 ? ' rep' : ' reps') : '')+(is==='done' ? ', done' : is==='now' ? ', next' : '')+(s.mark ? ', a record' : '')+(s.wrist ? ', from your watch' : '');
     sets.push(s);
   }
-  var a=x[i-1], b=x[i+1], pair=ex.out ? null : ex.ss && b && !b.out ? [b, 'a'] : a && a.ss && !a.out ? [a, 'b'] : null;
+  var pair=_wkPair(ex);
   var o={key:name, name:name, state:ex.out ? 'out' : now ? 'now' : _runnerTodo(ex)>0 ? 'todo' : 'done', tag:ex.isMain ? 'Main lift' : undefined,
     last:last ? 'Last time '+_wkSaid(name, last.top ? last.top.w : 0, last.top ? last.top.r : last.reps) : _lgHeld(name) ? undefined : 'First time',
     plan:_wkSets(name, P.reps, P.loads), pair:pair ? {with:pair[0].name, text:'Back to back with '+pair[0].name, half:pair[1]} : undefined, sets:sets};
@@ -26224,11 +26230,15 @@ function _wkMenuAll(done, left){
 function _wkMinutes(s){ var m=Math.floor(s/60), r=s%60; return (m ? _prgMany(m, 'minute') : '')+(r ? (m ? ' '+r : _prgMany(r, 'second')) : ''); }
 // The question after a set, its answers valued as the effort is kept: 10 is none left.
 var _WK_LEFT=[['10','0','None'],['9','1','1'],['8','2','2'],['7','3','3'],['6','4+','4 or more']];
-function _wkAsked(){
-  var A=_wk.ask, v; if(!A || _runnerIdxOf(A.lift)<0 || !(A.set<(runnerCompleted[A.lift]||0))) return undefined;
+// Every set since the last rest is asked about in this one, one after the other (a pair logs two, and is named): asks, each till
+// it is answered; the last answer stands there folded.
+function _wkAsks(){ return _wk.asks.filter(function(a){ return _runnerIdxOf(a.lift)>=0 && a.set<(runnerCompleted[a.lift]||0); }); }
+function _wkAsked(i){
+  var L=_wkAsks(), A=L.filter(function(a){ return !a.said; })[0]||L[L.length-1], v;
+  if(!A || !(runnerResting || i<0)) return undefined;
   v=String(Math.min(10, Math.max(6, Math.round(_wkNum(runnerRpeLog, A.lift, A.set, 7)))));
   var said=_WK_LEFT.filter(function(o){ return o[0]===v; })[0];
-  return {lift:A.lift, set:A.set, text:'How many more could you have done?', chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined,
+  return {lift:A.lift, set:A.set, text:(L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+'How many more could you have done?', chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined,
     options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })};
 }
 // The set logged last is a record: what it beat.
@@ -26244,7 +26254,7 @@ function _wkEnded(rec, miles){
   var K=_wkOf(), prev=_prevSameDay(rec), due=_reminderDue();
   if(due) localStorage.setItem('kt_notif_offered','1');   // asked once ever
   _completeSays(rec, prev ? _volChange(rec, prev).pct : null, rec.label||_dayLabel(rec.type)||'workout');
-  K.from=K.ask=K.say=null; K.end={id:rec.id, nudge:due, miles:miles};
+  K.from=K.say=null; K.asks=[]; K.end={id:rec.id, nudge:due, miles:miles};
   _wkFull();
 }
 function _wkEndModel(m){
@@ -26283,11 +26293,12 @@ function _wkModel(rev){
   x.forEach(function(e){ var d=runnerCompleted[e.name]||0; done+=d; of+=Math.max(d, e.out ? 0 : parseInt(e.sets)||0); });
   m.title=_lgLiftTitle(S.dayName||S.type); m.started=Number(S.startedAt)||0; m.state=open ? 'open' : 'waiting';
   m.count=_wkCounted(done, of); m.menu=_wkMenuAll(done, i>=0);
-  m.lifts=x.map(function(e, k){ return _wkLift(e, k, k===i, runnerEngaged && _runnerTodo(e)===0); });
+  m.lifts=x.map(function(e, k){ return _wkLift(e, k===i, runnerEngaged && _runnerTodo(e)===0); });
   if(ex){
     name=ex.name; d=runnerCompleted[name]||0; P=_wkPlan(ex); n=P.reps.length;
     var w=runnerWeights[name]!=null ? parseFloat(runnerWeights[name])||0 : P.loads[0], r=parseInt(runnerReps[name])||0;
     m.at={lift:name, set:d, title:'Set '+(d+1)+(d<n ? ' of '+n : ''), load:_wkLoad(ex, w), count:_wkCount(ex, r, P.reps[Math.min(d, n-1)]), n:K.num.n};
+    for(var j=1, y;j<x.length && !m.then;j++){ y=x[(i+j)%x.length]; if(_runnerTodo(y)>0 && (_wkPair(ex)||[])[0]!==y) m.then='Next: '+y.name; }   // after this exercise (and its other half)
     if(!d && open && !_isDeloadWk(getWkData())){   // a lighter week asks for less, not more
       sugg=_overloadSuggestion(ex);
       if(sugg && w<sugg.to) m.at.hint={text:'Last time this felt easy.', button:{title:'Try '+fmtW(sugg.to), tap:{act:'try:'+name}}};
@@ -26295,17 +26306,17 @@ function _wkModel(rev){
   }
   if(resting && ex){
     end=String(K.from ? K.from.at : 0);
-    var next=m.lifts[i].sets[d].text, same=K.from && K.from.lift===name;
-    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, head:'Next: '+(same ? m.at.title.toLowerCase() : name), text:next, spoken:'Next: '+(same ? '' : name+', ')+m.at.title.toLowerCase()+', '+next.replace(' \u00d7 ', ', '), record:_wkRecord(),
+    var next=m.lifts[i].sets[d].text, whose='Next: '+name+', '+m.at.title.toLowerCase();
+    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, head:whose, text:next, spoken:whose+', '+next.replace(' \u00d7 ', ', '), record:_wkRecord(),
       less:{title:'\u2212 15 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+ 30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
   }
   if(open){
-    m.ask=_wkAsked(); if(K.say) m.say=K.say;
+    m.ask=_wkAsked(i); if(K.say) m.say=K.say;
     if(resting && done===1 && _restAlertsDue()) m.offer={text:'A buzz when your rest is over, even with the screen off?', yes:{title:'Allow', tap:{act:'alerts', value:'yes'}}, no:{title:'Not now', tap:{act:'alerts', value:'no'}}};
     if(_wkWrist()) m.watch={text:'Your watch is logging this workout.'};
   }
-  m.button=!open ? {title:'Resume', tap:{act:'resume'}} : m.watch ? {title:'Take over from your watch', tap:{act:'takeover'}} : m.rest ? {title:'Skip rest', tap:{act:'rest.skip', value:end}}
-    : ex ? {title:'Log set '+(d+1), tap:{act:'log'}} : {title:'Finish workout', tap:{act:'finish'}};
+  m.button=!open ? {title:'Resume', tap:{act:'resume'}} : m.watch ? {title:'Take over from your watch', short:'Take over', tap:{act:'takeover'}} : m.rest ? {title:'Skip rest', tap:{act:'rest.skip', value:end}}
+    : ex ? {title:'Log '+_wkNth(ex, d+1).replace(/^Set/, 'set'), short:'Log set', tap:{act:'log'}} : {title:'Finish workout', short:'Finish', tap:{act:'finish'}};   // short: on the small bar
   return m;
 }
 // The wrist logs and this phone lies still: the watch's own workout, until a press here or five minutes without a set.
@@ -26326,21 +26337,22 @@ function _wkRestEnds(){
   var was=runnerResting;
   runnerResting=false; runnerRestLeft=90; runnerRestEndsAt=0; runnerRestTotal=0; _runnerPrBeat=null;
   if(runnerRestTick){ clearInterval(runnerRestTick); runnerRestTick=null; }
-  if(was) _trovoTimerEnd();
-  _wk.ask=null; _wk.say=null; _wk.from=null;
+  if(was){ _trovoTimerEnd(); _wk.asks=[]; }
+  _wk.say=null; _wk.from=null;
 }
 // A set has gone in (runnerCompleteSet filed it). A pair's other half follows at once; anything else after a rest, which
 // leads there; nothing follows the last one.
 function _wkLogged(ex, set){
-  var x=runnerSession.exercises, i=x.indexOf(ex), b=ex.ss ? x[i+1] : null, a=i>0 && x[i-1].ss ? x[i-1] : null, beat=_runnerPrBeat, K, to, said;
+  var x=runnerSession.exercises, i=x.indexOf(ex), b=ex.ss ? x[i+1] : null, a=i>0 && x[i-1].ss ? x[i-1] : null, beat=_runnerPrBeat, F=_wk.from, K, to, said;
   _wkRestEnds(); _runnerPrBeat=beat; runnerEngaged=false;   // (the record this set made: today's deck says it, should it take over in this rest)
   _wristMirror=null; _ssReturnIdx=null;
   runnerExIdx=b && _runnerTodo(b)>0 ? i+1 : a && _runnerTodo(a)>0 ? i-1 : i;
   to=_wkIdx(); if(to>=0) runnerExIdx=to;
-  K=_wkOf(); K.from={lift:ex.name, set:set, at:Date.now()}; K.ask=_timedLift(ex.name) ? null : {lift:ex.name, set:set, said:false};
-  said='Set '+(set+1)+' logged.'+(_setRecord(ex.name, set)!=null ? ' A record.' : '');
+  K=_wkOf(); if(F && !F.on) K.asks=[];   // what was asked about at the end, and a set more was done
+  K.from={lift:ex.name, set:set, at:Date.now(), on:!!b && to===i+1}; if(!_timedLift(ex.name)) K.asks.push({lift:ex.name, set:set, said:false});
+  said=_wkNth(ex, set+1)+' logged.'+(_setRecord(ex.name, set)!=null ? ' A record.' : '');
   if(to<0) said+=' That was the last one.';
-  else if(b && to===i+1) said+=' Next: '+b.name+'.';
+  else if(K.from.on) said+=' Next: '+b.name+'.';
   else { _restStart(ex); said+=' Rest '+_wkMinutes(runnerRestTotal)+'.'; }
   _wkSays(said); paintRunner();
 }
@@ -26381,9 +26393,9 @@ function _wkSet(a){
     runnerCompleteSet(); return {ok:true};
   }
   if(id==='effort'){
-    if(!K.ask || K.ask.lift!==name || K.ask.set!==a.set || a.set>=done) return _wkNo('stale');
+    var A=K.asks.filter(function(q){ return q.lift===name && q.set===a.set; })[0]; if(!A || a.set>=done) return _wkNo('stale');
     if(!runnerRpeLog[name]) runnerRpeLog[name]=[];
-    runnerRpeLog[name][a.set]=runnerRpe[name]=parseInt(a.value,10); K.ask.said=true;
+    runnerRpeLog[name][a.set]=runnerRpe[name]=parseInt(a.value,10); A.said=true;
     paintRunner(); return {ok:true};
   }
   if(a.seen!==done || a.set>=done) return _wkNo('stale');
@@ -26395,16 +26407,17 @@ function _wkSet(a){
 // The set logged last is to be done again when it is taken out, as its Undo has it: its rest ends. Any other leaves the
 // place and the clock as they are.
 function _wkRemove(ex, i){
-  var K=_wkOf(), F=K.from, sess=runnerSession, name=ex.name, was;
+  var K=_wkOf(), F=K.from, sess=runnerSession, name=ex.name, was, q;
   if((F && F.lift===name && F.set===i) || (!runnerResting && _runnerEx()===ex && i===(runnerCompleted[name]||0)-1)){ runnerExIdx=sess.exercises.indexOf(ex); runnerUndoSetAt(i); return; }
+  q=K.asks.filter(function(a){ return a.lift===name && a.set===i; })[0]; K.asks=K.asks.filter(function(a){ return a!==q; });
   was=_setOut(name, i); _wkMoved(name, i, -1); paintRunner();
   showUndoToast('Set removed', function(){
     if(runnerSession!==sess || !runnerOpen || sess.exercises.indexOf(ex)<0) return;
-    _setBack(ex.name, i, was); _wkMoved(ex.name, i, 1); paintRunner();
+    _setBack(ex.name, i, was); _wkMoved(ex.name, i, 1); if(q && F && _wk.from===F){ q.lift=ex.name; _wk.asks.unshift(q); } paintRunner();
   });
 }
 // The set the clock and the question are about, after one before it went or came back.
-function _wkMoved(name, i, d){ [_wk.from, _wk.ask].forEach(function(o){ if(o && o.lift===name && (d<0 ? o.set>i : o.set>=i)) o.set+=d; }); }
+function _wkMoved(name, i, d){ [_wk.from].concat(_wk.asks).forEach(function(o){ if(o && o.lift===name && (d<0 ? o.set>i : o.set>=i)) o.set+=d; }); }
 // ── The presses that are no set ── one answers first and works on the next task, then the model whatever came of it. What
 // is the lift's stands behind the colon.
 function _wkAct(id, value){
@@ -26526,7 +26539,7 @@ function _wkNote(){
   var on=runnerOpen && _wkNative(), K=_wkOf(); if(!on && !_wkNoted) return; _wkNoted=on;
   try{
     if(!on) sessionStorage.removeItem('fp_wk_at');
-    else sessionStorage.setItem('fp_wk_at', JSON.stringify({id:K.id, size:K.size, on:runnerEngaged, from:K.from, ask:K.ask, ends:runnerResting ? runnerRestEndsAt : 0, total:runnerRestTotal}));
+    else sessionStorage.setItem('fp_wk_at', JSON.stringify({id:K.id, size:K.size, on:runnerEngaged, from:K.from, asks:K.asks, ends:runnerResting ? runnerRestEndsAt : 0, total:runnerRestTotal}));
   }catch(e){}
 }
 function _wkPutBack(){
@@ -26534,7 +26547,7 @@ function _wkPutBack(){
   if(!o) return; _wkNoted=true;
   if(!runnerResumePending || o.id!==Number(runnerSession.startedAt) || !_wkNative()) return;
   runnerResumePending=false; runnerOpen=true; runnerEngaged=!!o.on; delete runnerSession.restoredAt;
-  K=_wkOf(); K.size=o.size; K.from=o.from||null; K.ask=o.ask||null;
+  K=_wkOf(); K.size=o.size; K.from=o.from||null; K.asks=o.asks||[];
   if(!(o.ends>Date.now())) return;
   runnerResting=true; runnerRestEndsAt=o.ends; runnerRestTotal=o.total; runnerRestLeft=Math.round((o.ends-Date.now())/1000);
   _restTold=_restSays(_runnerEx()).key;   // the Lock Screen has it since before

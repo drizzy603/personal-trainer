@@ -39,11 +39,11 @@ const button = (b) => b.title + goes(b.tap);
 const load = (l) => (l.word || (l.plus && +l.text ? '+' : '') + l.text + ' ' + l.unit) + ' by ' + l.step + (l.plates ? ', bar ' + l.plates.bar : '') + (l.each ? ', ' + l.each : '');
 const count = (c) => (c.text || 'none') + (c.word ? ' ' + c.word : '') + ' by ' + c.step + (c.goal ? ', goal ' + c.goal : '');
 const lines = (m) => [parts([m.title, m.state, m.count.text, m.show && m.show.size, m.watch && m.watch.text])]
-  .concat(m.at ? ['at: ' + parts([m.at.lift + ' ' + m.at.set, m.at.title, load(m.at.load), count(m.at.count), m.at.hint && m.at.hint.text + ' [' + button(m.at.hint.button) + ']'])] : [])
+  .concat(m.at ? ['at: ' + parts([m.at.lift + ' ' + m.at.set, m.at.title, load(m.at.load), count(m.at.count), m.at.hint && m.at.hint.text + ' [' + button(m.at.hint.button) + ']', m.then])] : [])
   .concat(...m.lifts.map((l) => [parts([l.key, l.state, l.tag, l.last, l.plan, l.did && 'did ' + l.did, l.pair && l.pair.text + ' (' + l.pair.half + ')'])]
     .concat(l.warm ? ['  warm: ' + l.warm.join(', ')] : [], '  ' + l.sets.map((s) => [s.n, s.state, s.text, s.mark && '*' + s.mark, s.extra && 'extra', s.wrist].filter(Boolean).join(' ')).join(' | '))))
   .concat(m.rest ? ['rest: ' + parts([m.rest.total, m.rest.head, m.rest.text, m.rest.record && m.rest.record.title + ': ' + m.rest.record.text])] : [],
-    m.ask ? ['ask: ' + parts([m.ask.lift + ' ' + m.ask.set, m.ask.chosen, m.ask.said])] : [],
+    m.ask ? ['ask: ' + parts([m.ask.lift + ' ' + m.ask.set, m.ask.chosen, m.ask.said, m.ask.text !== 'How many more could you have done?' && m.ask.text])] : [],
     m.offer ? ['offer: ' + parts([m.offer.text, button(m.offer.yes), button(m.offer.no)])] : [],
     m.button ? ['button: ' + button(m.button)] : [], m.say ? ['say: ' + m.say.text] : [], m.end ? page(m.end.page) : []);
 // The summary, a block a line, an exercise a line.
@@ -77,54 +77,55 @@ const INCLINE_DONE = ['Incline Dumbbell Press | done | - | Last time 55 lb \u00d
 const FLY = (state, did, ...sets) => ['Cable Fly | ' + state + ' | - | Last time 35 lb \u00d7 12 | 3 sets of 12, 35 lb | ' + (did ? 'did ' + did : '-') + ' | Back to back with Triceps Pushdown (a)', S(...sets.map((t) => t + ' 35 lb \u00d7 12'))];
 const TRI = (state, did, ...sets) => ['Triceps Pushdown | ' + state + ' | - | Last time 50 lb \u00d7 12 | 3 sets of 12, 55 lb | ' + (did ? 'did ' + did : '-') + ' | Back to back with Cable Fly (b)', S(...sets.map((t) => t + ' 55 lb \u00d7 12'))];
 const FLY0 = FLY('todo', '', 'todo', 'todo', 'todo'), TRI0 = TRI('todo', '', 'todo', 'todo', 'todo');
-const AT = (set, w) => 'at: Bench Press ' + set + ' | Set ' + (set + 1) + ' of 4 | ' + (w || 195) + ' lb by 5, bar 45 | 4 reps by 1';
+const AT = (set, w, hint) => 'at: Bench Press ' + set + ' | Set ' + (set + 1) + ' of 4 | ' + (w || 195) + ' lb by 5, bar 45 | 4 reps by 1 | ' + (hint || '-') + ' | Next: Overhead Press';
+const WHOSE = (l) => ' | - | ' + l + '. How many more could you have done?';   // one of a pair is named
 const SKIP = 'button: Skip rest > act:rest.skip value:ENDS';
 const OFFER = 'offer: A buzz when your rest is over, even with the screen off? | Allow > act:alerts value:yes | Not now > act:alerts value:no';
 const head = (t, state) => 'Push day | ' + (state || 'open') + ' | ' + t + ' sets | full';
 const WANT = {
   first: [head('0 of 16'), AT(0), BENCH('now'), '  warm: 45 lb \u00d7 10, 80 lb \u00d7 5, 115 lb \u00d7 3, 155 lb \u00d7 1', S('now ' + B, ...n(3, 'todo ' + B))].concat(PRESS, INCLINE, FLY0, TRI0, 'button: Log set 1 > act:log'),
   record: [head('1 of 16'), AT(1), BENCH('now'), S(BEAT, 'now ' + B, ...n(2, 'todo ' + B))].concat(PRESS, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: set 2 of 4 | 195 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Bench Press, set 2 of 4 | 195 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
   resting: [head('2 of 16'), AT(2), BENCH('now'), S(BEAT, 'done ' + B, 'now ' + B, 'todo ' + B)].concat(PRESS, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: set 3 of 4 | 195 lb \u00d7 4', 'ask: Bench Press 1 | 8', SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Bench Press, set 3 of 4 | 195 lb \u00d7 4', 'ask: Bench Press 1 | 8', SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
   answered: [head('2 of 16'), AT(2), BENCH('now'), S(BEAT, 'done ' + B, 'now ' + B, 'todo ' + B)].concat(PRESS, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: set 3 of 4 | 195 lb \u00d7 4', 'ask: Bench Press 1 | 9 | You had 1 left', SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Bench Press, set 3 of 4 | 195 lb \u00d7 4', 'ask: Bench Press 1 | 9 | You had 1 left', SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
   changed: [head('1 of 16'), AT(1, 200), BENCH('now'), S(BEAT, 'now 200 lb \u00d7 4', ...n(2, 'todo 200 lb \u00d7 4'))].concat(PRESS, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: set 2 of 4 | 200 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
-  'next-lift': [head('4 of 16'), 'at: Overhead Press 0 | Set 1 of 3 | 115 lb by 5, bar 45 | 6 reps by 1'].concat(BENCH_DONE, PRESS_NOW, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: Overhead Press | 115 lb \u00d7 6', 'ask: Bench Press 3 | 8', SKIP, 'say: Set 4 logged. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Bench Press, set 2 of 4 | 200 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
+  'next-lift': [head('4 of 16'), 'at: Overhead Press 0 | Set 1 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Incline Dumbbell Press'].concat(BENCH_DONE, PRESS_NOW, INCLINE, FLY0, TRI0,
+    'rest: 150 | Next: Overhead Press, set 1 of 3 | 115 lb \u00d7 6', 'ask: Bench Press 3 | 8', SKIP, 'say: Set 4 logged. Rest 2 minutes 30.'),
   'pair-a': [head('13 of 16'), 'at: Triceps Pushdown 1 | Set 2 of 3 | 55 lb by 2.5 | 12 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_DONE, FLY('todo', '', 'done', 'done', 'todo'), TRI('now', '', 'done', 'now', 'todo'),
-    'ask: Cable Fly 1 | 9', 'button: Log set 2 > act:log', 'say: Set 2 logged. Next: Triceps Pushdown.'),
+    'button: Log Triceps Pushdown, set 2 > act:log', 'say: Cable Fly, set 2 logged. Next: Triceps Pushdown.'),
   'pair-b': [head('14 of 16'), 'at: Cable Fly 2 | Set 3 of 3 | 35 lb by 2.5 | 12 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_DONE, FLY('now', '', 'done', 'done', 'now'), TRI('todo', '', 'done', 'done', 'todo'),
-    'rest: 90 | Next: Cable Fly | 35 lb \u00d7 12', 'ask: Triceps Pushdown 1 | 9', SKIP, 'say: Set 2 logged. Rest 1 minute 30.'),
+    'rest: 90 | Next: Cable Fly, set 3 of 3 | 35 lb \u00d7 12', 'ask: Cable Fly 1 | 9' + WHOSE('Cable Fly'), SKIP, 'say: Triceps Pushdown, set 2 logged. Rest 1 minute 30.'),
   done: [head('16 of 16')].concat(BENCH_DONE, PRESS_DONE, INCLINE_DONE, FLY('done', '3 sets of 12, 35 lb', ...n(3, 'done')), TRI('done', '3 sets of 12, 55 lb', ...n(3, 'done')),
-    'ask: Triceps Pushdown 2 | 9', 'button: Finish workout > act:finish', 'say: Set 3 logged. That was the last one.'),
+    'ask: Cable Fly 2 | 9' + WHOSE('Cable Fly'), 'button: Finish workout > act:finish', 'say: Triceps Pushdown, set 3 logged. That was the last one.'),
   // ── Out of the ordinary ──
-  skipped: [head('5 of 13'), 'at: Overhead Press 1 | Set 2 of 3 | 115 lb by 5, bar 45 | 6 reps by 1'].concat(BENCH_DONE, PRESS_NOW[0], S('done 115 lb \u00d7 6', 'now 115 lb \u00d7 6', 'todo 115 lb \u00d7 6'),
+  skipped: [head('5 of 13'), 'at: Overhead Press 1 | Set 2 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Cable Fly'].concat(BENCH_DONE, PRESS_NOW[0], S('done 115 lb \u00d7 6', 'now 115 lb \u00d7 6', 'todo 115 lb \u00d7 6'),
     INCLINE[0].replace('todo', 'out'), INCLINE[1], FLY0, TRI0, 'button: Log set 2 > act:log'),
-  taken: [head('5 of 16'), 'at: Overhead Press 1 | Set 2 of 3 | 115 lb by 5, bar 45 | 6 reps by 1'].concat(BENCH_DONE, PRESS_NOW[0], S('done 115 lb \u00d7 6', 'now 115 lb \u00d7 6', 'todo 115 lb \u00d7 6'),
+  taken: [head('5 of 16'), 'at: Overhead Press 1 | Set 2 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Incline Dumbbell Press'].concat(BENCH_DONE, PRESS_NOW[0], S('done 115 lb \u00d7 6', 'now 115 lb \u00d7 6', 'todo 115 lb \u00d7 6'),
     INCLINE, FLY0, TRI0, 'button: Log set 2 > act:log'),
   'passed-over': [head('13 of 16'), 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_NOW, FLY('done', '3 sets of 12, 35 lb', ...n(3, 'done')), TRI('done', '3 sets of 12, 55 lb', ...n(3, 'done')),
     'button: Log set 1 > act:log'),
-  gone: [head('1 of 16'), 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1', BENCH('todo'), S(BEAT, ...n(3, 'todo ' + B))].concat(PRESS, INCLINE_NOW, FLY0, TRI0,
-    'rest: 150 | Next: Incline Dumbbell Press | 60 lb \u00d7 10 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
-  more: [head('4 of 16'), 'at: Bench Press 4 | Set 5 | 195 lb by 5, bar 45 | 4 reps by 1', BENCH('now'), S(BEAT, ...n(3, 'done ' + B), 'now ' + B + ' extra')].concat(PRESS, INCLINE, FLY0, TRI0, 'button: Log set 5 > act:log'),
-  'more-logged': [head('5 of 17'), 'at: Overhead Press 0 | Set 1 of 3 | 115 lb by 5, bar 45 | 6 reps by 1', BENCH('done', '5 sets of 4, 195 lb'), S(BEAT, ...n(3, 'done ' + B), 'done ' + B + ' extra')].concat(PRESS_NOW, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: Overhead Press | 115 lb \u00d7 6', 'ask: Bench Press 4 | 8', SKIP, 'say: Set 5 logged. Rest 2 minutes 30.'),
+  gone: [head('1 of 16'), 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1 | - | Next: Cable Fly', BENCH('todo'), S(BEAT, ...n(3, 'todo ' + B))].concat(PRESS, INCLINE_NOW, FLY0, TRI0,
+    'rest: 150 | Next: Incline Dumbbell Press, set 1 of 3 | 60 lb \u00d7 10 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'),
+  more: [head('4 of 16'), 'at: Bench Press 4 | Set 5 | 195 lb by 5, bar 45 | 4 reps by 1 | - | Next: Overhead Press', BENCH('now'), S(BEAT, ...n(3, 'done ' + B), 'now ' + B + ' extra')].concat(PRESS, INCLINE, FLY0, TRI0, 'button: Log set 5 > act:log'),
+  'more-logged': [head('5 of 17'), 'at: Overhead Press 0 | Set 1 of 3 | 115 lb by 5, bar 45 | 6 reps by 1 | - | Next: Incline Dumbbell Press', BENCH('done', '5 sets of 4, 195 lb'), S(BEAT, ...n(3, 'done ' + B), 'done ' + B + ' extra')].concat(PRESS_NOW, INCLINE, FLY0, TRI0,
+    'rest: 150 | Next: Overhead Press, set 1 of 3 | 115 lb \u00d7 6', 'ask: Bench Press 4 | 8', SKIP, 'say: Set 5 logged. Rest 2 minutes 30.'),
   // 190 is no record any more, so the second set is the one that beats it
   fixed: [head('2 of 16'), AT(2), BENCH('now'), S('done 190 lb \u00d7 5', BEAT, 'now ' + B, 'todo ' + B)].concat(PRESS, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: set 3 of 4 | 195 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 1 | 8', SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
+    'rest: 150 | Next: Bench Press, set 3 of 4 | 195 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 1 | 8', SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
   // the first of two taken out: the one left is set 1, and the clock it started runs on
   removed: [head('1 of 16'), AT(1), BENCH('now'), S(BEAT, 'now ' + B, ...n(2, 'todo ' + B))].concat(PRESS, INCLINE, FLY0, TRI0,
-    'rest: 150 | Next: set 2 of 4 | 195 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
-  easy: [head('0 of 16'), AT(0) + ' | Last time this felt easy. [Try 200 lb > act:try:Bench Press]', BENCH('now').replace('185 lb \u00d7 5', '195 lb \u00d7 4'), '  warm: 45 lb \u00d7 10, 80 lb \u00d7 5, 115 lb \u00d7 3, 155 lb \u00d7 1', S('now ' + B, ...n(3, 'todo ' + B))]
+    'rest: 150 | Next: Bench Press, set 2 of 4 | 195 lb \u00d7 4 | Record: 195 lb \u00d7 4. Your best was 190 lb.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 2 logged. Rest 2 minutes 30.'),
+  easy: [head('0 of 16'), AT(0, 195, 'Last time this felt easy. [Try 200 lb > act:try:Bench Press]'), BENCH('now').replace('185 lb \u00d7 5', '195 lb \u00d7 4'), '  warm: 45 lb \u00d7 10, 80 lb \u00d7 5, 115 lb \u00d7 3, 155 lb \u00d7 1', S('now ' + B, ...n(3, 'todo ' + B))]
     .concat([PRESS, INCLINE, FLY0, TRI0].reduce((a, x) => a.concat(x), []).map((t) => t.replace(/Last time \d+ lb \u00d7 \d+/, 'First time')), 'button: Log set 1 > act:log'),
   // 195, 185, 115, 60, 55, 35 and 50 lb to the nearest half kilo
-  kg: [head('1 of 16'), 'at: Bench Press 1 | Set 2 of 4 | 88.5 kg by 2.5, bar 20 | 4 reps by 1', 'Bench Press | now | Main lift | Last time 84 kg \u00d7 5 | 4 sets of 4, 88.5 kg', S('done 88.5 kg \u00d7 4 *Record', 'now 88.5 kg \u00d7 4', ...n(2, 'todo 88.5 kg \u00d7 4')),
+  kg: [head('1 of 16'), 'at: Bench Press 1 | Set 2 of 4 | 88.5 kg by 2.5, bar 20 | 4 reps by 1 | - | Next: Overhead Press', 'Bench Press | now | Main lift | Last time 84 kg \u00d7 5 | 4 sets of 4, 88.5 kg', S('done 88.5 kg \u00d7 4 *Record', 'now 88.5 kg \u00d7 4', ...n(2, 'todo 88.5 kg \u00d7 4')),
     'Overhead Press | todo | - | Last time 52 kg \u00d7 5 | 3 sets of 6, 52 kg', S(...n(3, 'todo 52 kg \u00d7 6')), 'Incline Dumbbell Press | todo | - | Last time 25 kg \u00d7 10 | 3 sets of 10, 27 kg', S(...n(3, 'todo 27 kg \u00d7 10')),
     'Cable Fly | todo | - | Last time 16 kg \u00d7 12 | 3 sets of 12, 16 kg | - | Back to back with Triceps Pushdown (a)', S(...n(3, 'todo 16 kg \u00d7 12')),
     'Triceps Pushdown | todo | - | Last time 22.5 kg \u00d7 12 | 3 sets of 12, 25 kg | - | Back to back with Cable Fly (b)', S(...n(3, 'todo 25 kg \u00d7 12')),
-    'rest: 150 | Next: set 2 of 4 | 88.5 kg \u00d7 4 | Record: 88.5 kg \u00d7 4. Your best was 86 kg.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'],
+    'rest: 150 | Next: Bench Press, set 2 of 4 | 88.5 kg \u00d7 4 | Record: 88.5 kg \u00d7 4. Your best was 86 kg.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'],
 };
 WANT.lime = WANT.first;
 // The day of odd lifts, each as it stands before anything is done on it.
@@ -137,16 +138,16 @@ const CARRY = ['Farmer Carry | todo | - | Last time 70 lb \u00d7 40 | 2 sets of 
 const FACE = ['Face Pull | todo | - | First time | 1 set of 15', S('todo 15 reps')];
 const now = (l, ...sets) => [l[0].replace('| todo |', '| now |'), sets.length ? S(...sets) : l[1].replace('todo', 'now')];
 Object.assign(WANT, {
-  odd: [head('0 of 15'), 'at: Dumbbell Curl 0 | Set 1 of 2 | 30 lb by 2.5, in each hand | 8 reps by 1, goal 8 to 10'].concat(now(CURL, 'now 30 lb \u00d7 8', 'todo 30 lb \u00d7 8 to 10'), CALF, SQUAT, PLANK, PULLUP, CARRY, FACE, 'button: Log set 1 > act:log'),
-  'odd-limit': [head('0 of 15'), 'at: Calf Raise 0 | Set 1 of 2 | 135 lb by 2.5 | none reps by 1, goal to the limit'].concat(CURL, now(CALF), SQUAT, PLANK, PULLUP, CARRY, FACE, 'button: Log set 1 > act:log'),
-  'odd-sets': [head('1 of 15'), 'at: Back Squat 1 | Set 2 of 3 | 185 lb by 5, bar 45 | 8 reps by 1'].concat(CURL, CALF, now(SQUAT, 'done 225 lb \u00d7 3', 'now 185 lb \u00d7 8', 'todo 185 lb \u00d7 8'), PLANK, PULLUP, CARRY, FACE,
-    'rest: 90 | Next: set 2 of 3 | 185 lb \u00d7 8', 'ask: Back Squat 0 | 7', OFFER, SKIP, 'say: Set 1 logged. Rest 1 minute 30.'),
-  'odd-held': [head('1 of 15'), 'at: Plank 1 | Set 2 of 2 | Body weight by 2.5 | 45 seconds by 5'].concat(CURL, CALF, SQUAT, now(PLANK, 'done 45 s', 'now 45 s'), PULLUP, CARRY, FACE,
-    'rest: 90 | Next: set 2 of 2 | 45 s', OFFER, SKIP, 'say: Set 1 logged. Rest 1 minute 30.'),
-  'odd-body': [head('2 of 15'), 'at: Pull Up 2 | Set 3 of 3 | +10 lb by 2.5 | 8 reps by 1'].concat(CURL, CALF, SQUAT, PLANK, now(PULLUP, 'done 8 reps', 'done +10 lb \u00d7 6 *Record', 'now +10 lb \u00d7 8'), CARRY, FACE,
-    'rest: 90 | Next: set 3 of 3 | +10 lb \u00d7 8 | Record: +10 lb \u00d7 6. Never with a load before.', 'ask: Pull Up 1 | 7', SKIP, 'say: Set 2 logged. A record. Rest 1 minute 30.'),
-  'odd-carry': [head('0 of 15'), 'at: Farmer Carry 0 | Set 1 of 2 | 70 lb by 2.5 | 40 by 5'].concat(CURL, CALF, SQUAT, PLANK, PULLUP, now(CARRY), FACE, 'button: Log set 1 > act:log'),
-  'odd-open': [head('0 of 15'), 'at: Face Pull 0 | Set 1 of 1 | Your load by 2.5 | 15 reps by 1'].concat(CURL, CALF, SQUAT, PLANK, PULLUP, CARRY, now(FACE), 'button: Log set 1 > act:log'),
+  odd: [head('0 of 15'), 'at: Dumbbell Curl 0 | Set 1 of 2 | 30 lb by 2.5, in each hand | 8 reps by 1, goal 8 to 10 | - | Next: Calf Raise'].concat(now(CURL, 'now 30 lb \u00d7 8', 'todo 30 lb \u00d7 8 to 10'), CALF, SQUAT, PLANK, PULLUP, CARRY, FACE, 'button: Log set 1 > act:log'),
+  'odd-limit': [head('0 of 15'), 'at: Calf Raise 0 | Set 1 of 2 | 135 lb by 2.5 | none reps by 1, goal to the limit | - | Next: Back Squat'].concat(CURL, now(CALF), SQUAT, PLANK, PULLUP, CARRY, FACE, 'button: Log set 1 > act:log'),
+  'odd-sets': [head('1 of 15'), 'at: Back Squat 1 | Set 2 of 3 | 185 lb by 5, bar 45 | 8 reps by 1 | - | Next: Plank'].concat(CURL, CALF, now(SQUAT, 'done 225 lb \u00d7 3', 'now 185 lb \u00d7 8', 'todo 185 lb \u00d7 8'), PLANK, PULLUP, CARRY, FACE,
+    'rest: 90 | Next: Back Squat, set 2 of 3 | 185 lb \u00d7 8', 'ask: Back Squat 0 | 7', OFFER, SKIP, 'say: Set 1 logged. Rest 1 minute 30.'),
+  'odd-held': [head('1 of 15'), 'at: Plank 1 | Set 2 of 2 | Body weight by 2.5 | 45 seconds by 5 | - | Next: Pull Up'].concat(CURL, CALF, SQUAT, now(PLANK, 'done 45 s', 'now 45 s'), PULLUP, CARRY, FACE,
+    'rest: 90 | Next: Plank, set 2 of 2 | 45 s', OFFER, SKIP, 'say: Set 1 logged. Rest 1 minute 30.'),
+  'odd-body': [head('2 of 15'), 'at: Pull Up 2 | Set 3 of 3 | +10 lb by 2.5 | 8 reps by 1 | - | Next: Farmer Carry'].concat(CURL, CALF, SQUAT, PLANK, now(PULLUP, 'done 8 reps', 'done +10 lb \u00d7 6 *Record', 'now +10 lb \u00d7 8'), CARRY, FACE,
+    'rest: 90 | Next: Pull Up, set 3 of 3 | +10 lb \u00d7 8 | Record: +10 lb \u00d7 6. Never with a load before.', 'ask: Pull Up 1 | 7', SKIP, 'say: Set 2 logged. A record. Rest 1 minute 30.'),
+  'odd-carry': [head('0 of 15'), 'at: Farmer Carry 0 | Set 1 of 2 | 70 lb by 2.5 | 40 by 5 | - | Next: Face Pull'].concat(CURL, CALF, SQUAT, PLANK, PULLUP, now(CARRY), FACE, 'button: Log set 1 > act:log'),
+  'odd-open': [head('0 of 15'), 'at: Face Pull 0 | Set 1 of 1 | Your load by 2.5 | 15 reps by 1 | - | Next: Dumbbell Curl'].concat(CURL, CALF, SQUAT, PLANK, PULLUP, CARRY, now(FACE), 'button: Log set 1 > act:log'),
 });
 
 // ── The end ── 3,120 + 2,070 + 1,800 + 1,260 + 1,980 lb = 10,230 lb, 95 more than the Monday before; one bench press at 190 lb
@@ -171,7 +172,7 @@ Object.assign(WANT, {
     'ask: Bench Press went 205 lb, the plan said 195 lb. | Carried on, the weeks to come start from there. | Carry it on > act:carry:Bench Press', RECORD, NUDGE, 'Bench Press | 205 lb | 4 sets of 4 | Main lift | Record | Up 20 lb on last time', FLOAT],
   // the page's own words stand until the Coach's have come
   'end-key': [ended('16 of 16'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 16 sets | 10,230 lb lifted | 48 minutes | +1 % on last time', 'row Record: Bench Press | 195 lb \u00d7 4 | Your best was 190 lb', RECORD].concat(LIST, REST, FLOAT),
-  waiting: ['Push day | waiting | 7 of 16 sets', 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_NOW, FLY0, TRI0, 'button: Resume > act:resume'),
+  waiting: ['Push day | waiting | 7 of 16 sets', 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1 | - | Next: Cable Fly'].concat(BENCH_DONE, PRESS_DONE, INCLINE_NOW, FLY0, TRI0, 'button: Resume > act:resume'),
 });
 
 for (const name of Object.keys(WANT)) {
@@ -347,6 +348,47 @@ pressing('what is refused', 'record', async (page) => {
   same('a correction', got.fix, ['stale', NO, 'stale', '4,4']);
   same('the rest of them', got.go, ['ok', 'stale', 'stale', 'ok', 'stale', 'stale', 'stale', 'stale', 'stale']);
 });
+pressing('a pair: its exercise stands on the button and in the message, and in the rest both its sets are asked about, one after the other', 'pair-a', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, m = () => _wkModel(1), ask = () => { const a = m().ask; return a ? [a.lift + ' ' + a.set, a.text, a.chosen, a.said || ''] : null; };
+    const log = async (k) => { const r = _wkSet({ id: 'log', lift: 'Triceps Pushdown', set: 1, nonce: k }); await __wait(); return r.ok; }, say = async (lift, v) => { const r = _wkSet({ id: 'effort', lift, set: 1, value: v }); await __wait(); return r.ok || r.error; };
+    o.mid = [ask(), m().button.title, m().button.short]; o.log = [await log('p1'), __said()]; o.first = ask();
+    o.undo = [await __undo(), ask(), m().at.lift]; o.again = await log('p2'); o.still = ask();
+    o.a = await say('Cable Fly', '8'); o.second = ask(); o.b = await say('Triceps Pushdown', '10'); o.folded = ask(); o.kept = [runnerRpeLog['Cable Fly'].join(), runnerRpeLog['Triceps Pushdown'].join()];
+    o.back = await say('Cable Fly', '7'); await __do('rest.skip', m().button.tap.value); o.gone = [ask(), await say('Cable Fly', '6'), runnerRpeLog['Cable Fly'].join()];
+    return o;
+  });
+  const Q = 'How many more could you have done?', FLYQ = ['Cable Fly 1', 'Cable Fly. ' + Q, '9', ''];
+  same('the first half logged', got.mid, [null, 'Log Triceps Pushdown, set 2', 'Log set']); same('the second', got.log, [true, 'Triceps Pushdown, set 2 logged [Undo]']);
+  same('asked', got.first, FLYQ); same('undone, and logged again', [got.undo, got.again, got.still], [['ok', null, 'Triceps Pushdown'], true, FLYQ]);
+  same('then the other', [got.a, got.second], [true, ['Triceps Pushdown 1', 'Triceps Pushdown. ' + Q, '9', '']]);
+  same('both said', [got.b, got.folded, got.kept], [true, ['Triceps Pushdown 1', 'Triceps Pushdown. ' + Q, '10', 'You had none left'], ['9,8', '9,10']]);
+  same('until the rest is over', [got.back, got.gone], [true, [null, 'stale', '9,7']]);
+});
+pressing('a pair: the question of a set taken out goes with it and comes back with its Undo', 'pair-b', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, ask = () => { const a = _wkModel(1).ask; return a ? a.lift + ' ' + a.set + ' ' + a.text.split('.')[0] : 'none'; };
+    o.was = ask(); o.out = _wkSet({ id: 'remove', lift: 'Cable Fly', set: 1, seen: 2 }).ok; await __wait(); o.now = ask(); o.said = __said();
+    o.undo = await __undo(); o.back = ask(); o.asks = _wk.asks.map((a) => a.lift + ' ' + a.set).join();
+    o.first = _wkSet({ id: 'remove', lift: 'Cable Fly', set: 0, seen: 2 }).ok; await __wait(); o.moved = ask(); await __undo(); o.again = ask();
+    return o;
+  });
+  same('both are asked about', got.was, 'Cable Fly 1 Cable Fly'); same('its set taken out', [got.out, got.said, got.now], [true, 'Set removed [Undo]', 'Triceps Pushdown 1 Triceps Pushdown']);
+  same('and brought back', [got.undo, got.back, got.asks], ['ok', 'Cable Fly 1 Cable Fly', 'Cable Fly 1,Triceps Pushdown 1']); same('an earlier one', [got.first, got.moved, got.again], [true, 'Cable Fly 0 Cable Fly', 'Cable Fly 1 Cable Fly']);
+});
+pressing('one of a pair done alone is named too; what was asked at the end is not asked again', 'pair-b', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, m = () => _wkModel(1), ask = () => { const a = m().ask; return a ? a.lift + ' ' + a.set + ': ' + a.text : 'none'; };
+    const log = async () => { const a = m().at, r = _wkSet({ id: 'log', lift: a.lift, set: a.set, nonce: 'z' + Math.random() }); await __wait(); return r.ok; };
+    await __do('rest.skip', m().button.tap.value); await __do('go:Triceps Pushdown'); await log(); o.alone = [ask(), m().at.lift];
+    await __do('rest.skip', m().button.tap.value); await log(); o.done = [ask(), m().button.title];
+    await __do('more:Overhead Press'); o.more = ask(); await log(); o.end = [ask(), _wk.asks.length, m().button.title];
+    return o;
+  });
+  const Q = 'How many more could you have done?';
+  same('alone', got.alone, ['Triceps Pushdown 2: Triceps Pushdown. ' + Q, 'Cable Fly']); same('the last', got.done, ['Cable Fly 2: Cable Fly. ' + Q, 'Finish workout']);
+  same('one set more', [got.more, got.end], ['none', ['Overhead Press 3: ' + Q, 1, 'Finish workout']]);
+});
 pressing('the rest: its steps count every tap, and an old one is not taken', 'record', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}, m = _wkModel(1), v = m.rest.more.tap.value; o.at = __rest();
@@ -437,7 +479,7 @@ pressing('a swap during the rest: its sets, the question and the Lock Screen go 
   same('the sheet stands on the pick', got.back, 'edit Incline Barbell Press');
   same('the list', got.names, 'Incline Barbell Press, Overhead Press, Incline Dumbbell Press, Cable Fly, Triceps Pushdown');
   assert(/^now: \*195 lb/.test(got.lift), 'its set went along: ' + got.lift);
-  same('the rest', [got.rest, got.ask, got.lock], [[150, 'Next: set 2 of 4'], 'Incline Barbell Press', ['Incline Barbell Press', '2 of 4']]);
+  same('the rest', [got.rest, got.ask, got.lock], [[150, 'Next: Incline Barbell Press, set 2 of 4'], 'Incline Barbell Press', ['Incline Barbell Press', '2 of 4']]);
   same('the question', [got.effort, got.kept], ['ok', '10']);
   assert(got.undo === 'ok' && /^now: >/.test(got.gone), 'the Undo of its set: ' + J([got.undo, got.gone]));
 }, { init: LOCK });
@@ -460,11 +502,11 @@ pressing('one taken out during the rest: another lift, then the one that was nex
     o.was = await look(); await __drop('Cable Fly'); o.said = __said(); o.other = await look(); o.undo = await __undo(); o.back = await look();
     await __drop('Overhead Press'); o.next = await look(); o.undo2 = await __undo(); o.back2 = await look(); return o;
   });
-  same('before', got.was, ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 5, 'Overhead Press | 1 of 3']);
-  same('another lift goes, the rest runs on', [got.said, got.other], ['Cable Fly removed from today [Undo]', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 4, 'Overhead Press | 1 of 3']]);
-  same('and comes back', [got.undo, got.back], ['ok', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 5, 'Overhead Press | 1 of 3']]);
-  same('the next one goes: the one after it is next', got.next, ['Incline Dumbbell Press', 0, 'N of 150', 'Next: Incline Dumbbell Press', 4, 'Incline Dumbbell Press | 1 of 3']);
-  same('and comes back as the next', [got.undo2, got.back2], ['ok', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 5, 'Overhead Press | 1 of 3']]);
+  same('before', got.was, ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press, set 1 of 3', 5, 'Overhead Press | 1 of 3']);
+  same('another lift goes, the rest runs on', [got.said, got.other], ['Cable Fly removed from today [Undo]', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press, set 1 of 3', 4, 'Overhead Press | 1 of 3']]);
+  same('and comes back', [got.undo, got.back], ['ok', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press, set 1 of 3', 5, 'Overhead Press | 1 of 3']]);
+  same('the next one goes: the one after it is next', got.next, ['Incline Dumbbell Press', 0, 'N of 150', 'Next: Incline Dumbbell Press, set 1 of 3', 4, 'Incline Dumbbell Press | 1 of 3']);
+  same('and comes back as the next', [got.undo2, got.back2], ['ok', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press, set 1 of 3', 5, 'Overhead Press | 1 of 3']]);
 }, { init: LOCK });
 pressing('the lift just done is taken out: its sets go, the rest runs on without its question', 'record', async (page) => {
   await page.evaluate(drop);
