@@ -52,7 +52,56 @@ serial('B: a plank is held for seconds on every face of the card, a press keeps 
   await app.skipRest(); await app.pill(2); await app.card();
   eq([await app.raw(R + '.kt-step.reps .kt-step-lbl'), await app.raw(R + '.kt-eng-target')], ['REPS', 'TARGET 185 \u00d7 8'], 'a press');
 }));
+serial('B: a target that carries its own unit is given no second one', () => using({ seed: plan([lift('Plank', 3, '45s', 0), lift('Side Plank', 2, '30-45', 0), lift('RKC Plank', 2, '20 sec each side', 0)]) }, async (app) => {
+  const said = []; await app.start();
+  for (const n of [1, 2, 3]) { await app.pill(n); said.push(await app.raw(R + '.kt-r-target-sets')); await app.card(); said.push(await app.raw(R + '.kt-eng-target')); await app.card(); }
+  eq(said, ['3 sets \u00d7 45s', 'TARGET BW \u00d7 45s', '2 sets \u00d7 30-45 s', 'TARGET BW \u00d7 30-45 s', '2 sets \u00d7 20 sec each side', 'TARGET BW \u00d7 20 sec each side'], 'READY and the target');
+}));
+serial('B: a lift with a hold in it counts its repetitions, and lifts pounds', () => using({ native: true, init: LOCK(), seed: plan([lift('Calf Raise with 2-Second Hold', 3, 12, 90, { isMain: true }), INCLINE()]) }, async (app, p) => {
+  await app.start(); eq(await app.raw(R + '.kt-r-target-sets'), '3 sets \u00d7 12 reps', 'READY');
+  await app.card(); eq([await app.raw(R + '.kt-step.reps .kt-step-lbl'), await app.raw(R + '.kt-eng-target')], ['REPS', 'TARGET 90 \u00d7 12'], 'the card');
+  await app.log(1); eq((await p.evaluate(() => window.__lock)).pop().detail, '90 lb \u00d7 12', 'the Lock Screen');
+  const held = (names) => p.evaluate((n) => n.filter((x) => _heldLift(x)), names);
+  const HOLDS = ['Plank', 'Side Plank', 'Wall Sit', 'L-Sit', 'Dead Hang', 'Flexed Arm Hang', 'Plate Pinch', 'Barbell Static Hold', '30-Second Hold', 'Plank 30s Hold', 'Toes to Bar Hold', 'Chest to Wall Handstand Hold', 'Plank and Hold', 'Plank to Side Plank', 'Goblet Squat Hold', 'Calf Raise Hold'];
+  const MOVES = ['Calf Raise with 2-Second Hold', 'Goblet Squat with Bottom Hold', 'Glute Bridge w/ Hold', 'Squat + Hold', 'Curl & Hold', 'Glute Bridge and Hold', 'Chin Up 5-Second Hold', 'Push Up 3 sec hold', 'Pull Up from Dead Hang', 'Knee Raise from Dead Hang', 'Push Up to Plank', 'Inchworm to Plank', 'Curl with Wall Sit', 'Calf Raise (2-Second Hold)', 'Power Clean from Hang'];
+  eq(await held(HOLDS), HOLDS, 'held for time'); eq(await held(MOVES), [], 'counted in repetitions');
+  eq(await p.evaluate(() => calcVolume([{ name: 'Calf Raise with 2-Second Hold', sets: 3, reps: [12, 12, 12], weight: 90, weightLog: [90, 90, 90] }])), 3240, 'its volume');
+}));
+serial('B: a hold that needs a load asks for it while it is open, one without says bodyweight', () => using({ seed: plan([lift('Weighted Plank', 3, 45, 0, { isMain: true }), lift('Plank', 2, 45, 0)]) }, async (app, p) => {
+  await app.start(); const ready = await app.raw(R + '.kt-r-target'); await app.card();
+  eq([ready, await app.raw(R + '.kt-eng-target')], ['your load', 'TARGET your load \u00d7 45 s'], 'a plank with a plate');
+  await app.card(); await app.pill(2); await app.card(); eq(await app.raw(R + '.kt-eng-target'), 'TARGET BW \u00d7 45 s', 'a plank');
+  const alone = (names) => p.evaluate((n) => n.filter((x) => _bodyAlone(x)), names);
+  const BODY = ['Plank', 'Plank (Side)', 'Wall Sit', 'Hollow Hold', 'L-Sit', 'Handstand Hold', 'Dead Hang', 'Flexed Arm Hang', 'Pull Up', 'My Wall Sit'], LOAD = ['Weighted Plank', 'Plank (Weighted)', 'Barbell Static Hold', 'Plate Pinch', 'Block Pinch', 'Dumbbell Hold', "Farmer's Hold", 'Trap Bar Hold', 'Weighted Dead Hang', 'Goblet Squat Hold', 'Bench Press'];
+  await p.evaluate(() => saveCustomExercise({ name: 'My Wall Sit', cat: 'Legs', muscles: 'Not specified', equip: 'Not specified', desc: '', tips: [], _custom: true }));
+  eq(await alone(BODY), BODY, 'with the body alone'); eq(await alone(LOAD), [], 'with a load');
+}));
+const EASY = () => { const s = session(-7, { 'Weighted Plank': [[25, 45], [25, 45]] }); Object.assign(s.exercises[0], { rpe: 6, rpeLog: [6, 6] }); return s; };
+serial('B: what a hold counts is called seconds where it is typed, too', () => using({ seed: plan([lift('Plank', 2, 'Max', 0), lift('Weighted Plank', 2, 45, 25)], { seed: { kt_sessions: J([EASY()]) } }) }, async (app, p) => {
+  await app.start(); await app.card(); await p.click(R + '.kt-eng-done');
+  eq(await app.toast(), 'Set the seconds first \u2014 a set of 0 can\u2019t be logged', 'nothing typed yet');
+  await app.type(app.N, '40'); await p.click(R + '.kt-eng-done'); await app.skipRest(); await p.click(R + '.kt-lr-act');
+  eq(await p.evaluate(() => { const i = document.getElementById('kt-edit-r'); return [i.placeholder, i.nextElementSibling.textContent]; }), ['sec', 'sec'], 'a correction');
+  await p.click(R + 'button[aria-label="Cancel"]'); await app.edit();
+  assert(/SetsSecondsWeight/.test((await app.sheetText()).replace(/[^A-Za-z]/g, '')) && await app.has('#runner-ex-edit-sheet [aria-label="Fewer seconds"]'), 'the Edit sheet: ' + (await app.sheetText()).slice(0, 160));
+  await p.click('#runner-ex-edit-sheet [aria-label="Close"]');
+  await app.pill(2); await app.card();
+  assert(/last 25 \u00d7 45 s @ RPE 6/.test(await app.raw(R + '.kt-overload')), 'the offer of more: ' + await app.raw(R + '.kt-overload'));
+}));
+serial('B: a carry keeps its bare number, a hold is added at 30 seconds', () => using({ native: true, init: LOCK(), seed: plan([lift("Farmer's Carry", 3, 40, 0), INCLINE()]) }, async (app, p) => {
+  await app.start(); eq(await app.raw(R + '.kt-r-target-sets'), '3 sets \u00d7 40', 'READY');
+  await app.log(1); eq((await p.evaluate(() => window.__lock)).pop().detail, '40', 'the Lock Screen');
+  await app.skipRest(); await app.edit(); await app.add('Plank'); eq(await app.val(app.er), '30', 'a plank added');
+}));
 function LOCK() { return `Capacitor.Plugins.TrovoTimer = { startTimer: (o) => { (window.__lock = window.__lock || []).push(o); return Promise.resolve(); }, endTimer: () => Promise.resolve() };`; }
+serial('B: a hold put into the programme starts at half a minute in every week, a press at the week\u2019s own reps', () => using({ seed: plan([BENCH(), INCLINE()], { edit: (r) => r.weeks.forEach((w) => { w.arms = []; }) }) }, async (app, p) => {
+  await p.evaluate(() => { openBuildDay('Arms'); _bdRows.length = 0; _bdAdd('Dead Hang'); _bdAdd('Hammer Curl'); });
+  eq(await p.$$eval('#bdSheet .kt-bd-row.on .kt-bd-s', (a) => a.map((e) => e.textContent.replace(/ \u00b7.*/, ''))), ['2\u00d730 s', '2\u00d710'], 'Build day says it');
+  await p.evaluate(() => _bdCommit());
+  const reps = (slot, name) => p.evaluate(([s, n]) => [...new Set(getCustomRoutine().weeks.slice(5).map((w) => (w[s].find((e) => e.name === n) || {}).reps))], [slot, name]);
+  eq([await reps('arms', 'Dead Hang'), await reps('arms', 'Hammer Curl')], [[30], [10]], 'and writes it');
+  await p.evaluate(() => _rtAddPick('Push', 'Plank')); eq(await reps('push', 'Plank'), [30], 'and Routines too');
+}));
 
 // ── C. A correction that cannot be read ──────────────────────────────────────
 serial('C: a set corrected to nothing readable stays open and says why; a real one is saved', () => using({ seed: plan([lift('Bench Press', 3, 8, 185, { isMain: true }), INCLINE()]) }, async (app, p) => {
@@ -69,6 +118,11 @@ serial('C: a set done with the body alone is corrected as before', () => using({
   await app.start(); await app.log(1); await p.click(R + '.kt-lr-act'); await app.type(R + '#kt-edit-r', '6'); await p.click(R + 'button[aria-label="Save set 1"]');
   eq(await app.rows(), ['BW \u00d7 6'], 'saved');
 }));
+serial('C: a set that came without reps can have its load alone put right', () => using({ seed: plan([lift('Bench Press', 2, 8, 45, { isMain: true }), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await p.evaluate(() => { runnerRepsLog['Bench Press'][0] = 0; paintRunner(); });   // as a watch logs a set to the limit
+  await p.click(R + '.kt-lr-act'); await app.type(R + '#kt-edit-w', '25'); await p.click(R + 'button[aria-label="Save set 1"]');
+  eq([await app.has(R + '#kt-edit-w'), await app.rows()], [false, ['25 \u00d7 0']], 'saved');
+}));
 
 // ── D. Undo after a swap ─────────────────────────────────────────────────────
 serial('D: the Undo of a set follows its lift through a swap', () => using({ seed: plan([lift('Bench Press', 3, 8, 185, { isMain: true }), INCLINE()]) }, async (app) => {
@@ -80,6 +134,17 @@ serial('D: and the Undo of Log all', () => using({ seed: plan([lift('Bench Press
   await app.start(); await app.card(); await logAll(app); await app.edit(); await app.pick('Face Pull'); await app.save();
   assert(/logged at target/.test(await app.toast()), 'the message still stands: ' + await app.toast());
   await app.undo(); eq([await app.toast(), await app.has(R + '.kt-lr'), await app.pct()], ['Log all undone', false, '0%'], 'its sets are gone');
+}));
+serial('D: and the Undo of a removed set', () => using({ seed: plan([lift('Bench Press', 3, 8, 185, { isMain: true }), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await app.skipRest(); await app.type(app.W, '190'); await p.click(R + '.kt-eng-done');
+  await app.skipRest(); await p.click(R + '.kt-lr-act'); await p.click(R + 'button[aria-label="Remove set 1"]'); eq(await app.rows(), ['190 \u00d7 8'], 'removed');
+  await app.edit(); await app.pick('Face Pull'); await app.save(); assert(/^Set removed/.test(await app.toast()), 'the message still stands: ' + await app.toast());
+  await app.undo(); eq(await app.rows(), ['185 \u00d7 8', '190 \u00d7 8'], 'back, under the lift it is now');
+}));
+serial('D: a workout that was left behind answers no Undo', () => using({ seed: plan([BENCH(), INCLINE()]) }, async (app, p) => {
+  await app.start(); await app.log(1); await p.evaluate(() => { document.querySelector('#toast .kt-toast-undo').id = 'u'; confirmCloseRunner(); discardDeckRunner(); });
+  await p.evaluate(() => document.getElementById('u').click()); await app.wait(60);
+  assert(!/Set removed/.test(await app.toast()), 'said: ' + await app.toast());
 }));
 
 // ── E. The Coach's review and COMPLETE compare with the same workout ─────────
@@ -95,6 +160,12 @@ serial('E: with two workouts of the day a week ago, the review is given the one 
     assert(/180/.test(said) && !/95/.test(said), 'the review too: ' + said);
   });
 });
+serial('E: in a lighter week the review is told so', () => using({ seed: plan((w) => [lift('Bench Press', 1, 8, w === 12 ? 135 : 185, { isMain: true })], { week: 12 }) }, async (app, p) => {
+  await app.start(); await app.log(1); await finish(app); const said = () => p.evaluate(() => _debriefPrompt(getSessions()[0]));
+  assert(/lighter week/i.test(await said()), 'in the lighter week: ' + (await said()).slice(0, 700));
+  await p.evaluate(() => { const s = getSessions(); s[0].week = 11; s[0].bName = getCustomRoutine().weeks[10].bName; s[0].bWk = 11; localStorage.setItem('kt_sessions', JSON.stringify(s)); render(); });
+  assert(!/lighter week/i.test(await said()), 'in a working one');
+}));
 
 // ── F. ABOVE THE PLAN ────────────────────────────────────────────────────────
 serial('F: the heading ABOVE THE PLAN goes with its last button', () => using({ seed: plan([lift('Bench Press', 1, 8, 185, { isMain: true }), lift('Incline Press', 1, 10, 60)]) }, async (app, p) => {
@@ -120,6 +191,21 @@ serial('G: START on a push day asks before it takes the place of a legs workout 
 serial('G: START goes on with today\u2019s own workout as before', () => using({ seed: TWO() }, async (app) => {
   await app.start(); await app.log(1); await relaunch(app); await START(app);
   eq([await app.ask(), await app.face(), await app.rows()], [null, ['READY', 'Bench Press'], ['185 \u00d7 8']], 'resumed');
+}));
+// The Home Screen widget's Start goes back to whatever is under way: the page before threw an opened Legs with its changes
+// away for today's Push, unasked, and with a set logged offered to discard it, even with Push done already.
+const WIDGET = async (app) => { await app.page.evaluate(() => window._trovoOpen('trovo://start')); await app.wait(500); };
+const PUSH_DONE = () => ({ kt_sessions: J([session(0, { 'Bench Press': [[185, 8], [185, 8]] }, { week: 6 })]) });
+for (const [what, sets, done, shut] of [['open, nothing logged', 0], ['open, a set logged, Push done already', 1, 1], ['waiting after a restart, nothing logged', 0, 0, 1], ['waiting after a restart, a set logged, Push done already', 1, 1, 1]])
+  serial('G: the widget goes back to the workout under way: ' + what, () => using({ seed: plan([BENCH(), INCLINE()], { edit: (r) => r.weeks.forEach((w) => { w.legs = [lift('Back Squat', 2, 5, 225, { isMain: true })]; }), seed: done ? PUSH_DONE() : {} }) }, async (app, p) => {
+    await p.evaluate(() => { openDeckRunner('Legs'); runnerWeights['Back Squat'] = 250; paintRunner(); }); if (sets) { await app.log(sets); await app.skipRest(); }
+    if (shut) await relaunch(app); await WIDGET(app);
+    eq([await app.ask(), (await app.face())[1], await p.evaluate(() => [runnerSession.type, runnerWeights['Back Squat'], _runnerLoggedSets()])], [null, 'Back Squat', ['Legs', 250, sets]], 'back in Legs');
+  }));
+serial('G: with nothing under way the widget starts today\u2019s, and a day that is done opens as itself', () => using({ seed: TWO() }, async (app, p) => {
+  await WIDGET(app); assert(await app.has('#sessionOverviewOverlay'), 'Push is offered');
+  await p.click('#sessionOverviewOverlay [onclick*="openDeckRunner()"]'); await app.log(1); await app.skipRest(); await app.log(1); await p.evaluate(() => { runnerFinishSession(); closeCompleteSheet(); });
+  await WIDGET(app); eq([await app.has('#sessionOverviewOverlay'), await app.has(R + '.kt-r-card')], [false, false], 'done: no second one');
 }));
 
 // ── H. An extra set ──────────────────────────────────────────────────────────
@@ -167,14 +253,27 @@ serial('L: in a lighter week less is what the week asks, not a worry', () => usi
   await app.start(); await app.log(1); await finish(app);
   eq(await app.raw('#kt-complete-insight'), 'Lighter than last time by 27%, as this week asks. The rest is part of the plan.', 'COMPLETE');
 }));
+serial('L: one cut short in a lighter week is not called the plan', () => using({ seed: plan((w) => [lift('Bench Press', 1, 8, w === 12 ? 135 : 185, { isMain: true }), lift('Incline Press', 1, 10, w === 12 ? 45 : 60)], { week: 12, seed: { kt_sessions: J([session(-7, { 'Bench Press': [[185, 8]], 'Incline Press': [[60, 10]] }, { week: 11 })]) } }) }, async (app, p) => {
+  await app.start(); await app.log(1); await p.evaluate(() => runnerFinishSession()); await p.waitForSelector('#completeSheetOverlay');
+  eq(await app.raw('#kt-complete-insight'), 'Lighter than last time by 48% \u2014 fine if it was planned. If not, sleep and food come first.', 'COMPLETE');
+  assert(/look at your sleep/.test(await p.evaluate(() => _completeInsight(getSessions()[0], -48, 'Push', false, true))), 'in the native Log\u2019s words too');
+}));
 serial('L: in a working week it asks, as before', () => using({ seed: plan([lift('Bench Press', 1, 8, 135, { isMain: true })], { seed: { kt_sessions: J([session(-7, { 'Bench Press': [[185, 8]] })]) } }) }, async (app) => {
   await app.start(); await app.log(1); await finish(app);
   eq(await app.raw('#kt-complete-insight'), 'Lighter than last time by 27% \u2014 fine if it was planned. If not, sleep and food come first.', 'COMPLETE');
 }));
 
 // ── M. A record's rest ───────────────────────────────────────────────────────
-for (const theme of ['heavyweight', 'dark']) serial('M: beside a record the clock is the smaller of the two: ' + theme, () => using({ page: { viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true }, seed: plan([lift('Bench Press', 3, 5, 195, { isMain: true })], { seed: { kt_theme: theme, kt_sessions: J([session(-7, { 'Bench Press': [[190, 5]] })]) } }) }, async (app, p) => {
+for (const [theme, width] of [['heavyweight', 402], ['heavyweight', 320], ['dark', 402]]) serial('M: beside a record the clock is the smaller of the two: ' + theme + ' ' + width, () => using({ page: { viewport: { width, height: 874 }, hasTouch: true, isMobile: true }, seed: plan([lift('Bench Press', 3, 5, 195, { isMain: true })], { seed: { kt_theme: theme, kt_sessions: J([session(-7, { 'Bench Press': [[190, 5]] })]) } }) }, async (app, p) => {
   await app.start(); await app.log(1);
   const px = await p.evaluate(() => ['.kt-pr-hero', '.kt-rest-mini .kt-rest-time'].map((s) => parseFloat(getComputedStyle(document.querySelector('#runner-root ' + s)).fontSize)));
   assert(px[1] < px[0], 'the record ' + px[0] + ' px, the clock ' + px[1] + ' px');
+}));
+for (const theme of ['heavyweight', 'dark']) for (const width of [320, 375, 402, 440]) serial('M: the record of a loaded hold stands on one line: ' + theme + ' ' + width, () => using({ page: { viewport: { width, height: 874 }, hasTouch: true, isMobile: true }, seed: plan([lift('Weighted Plank', 3, 45, 47.5, { isMain: true })], { seed: { kt_theme: theme, kt_sessions: J([session(-7, { 'Weighted Plank': [[45, 45]] })]) } }) }, async (app, p) => {
+  await app.start(); await app.log(1);
+  const got = await p.evaluate(() => { const h = document.querySelector('#runner-root .kt-pr-hero'), px = parseFloat(getComputedStyle(h).fontSize); return [h.textContent, h.offsetHeight < 1.5 * px, h.scrollWidth <= h.clientWidth, px]; });
+  eq(got.slice(0, 3), ['47.5 \u00d7 45 s', true, true], 'one line, whole'); assert(got[3] >= 36, 'and large: ' + got[3] + ' px');
+}));
+serial('M: COMPLETE and the records say its seconds', () => using({ seed: plan([lift('Weighted Plank', 1, 45, 50, { isMain: true })], { seed: { kt_sessions: J([session(-7, { 'Weighted Plank': [[45, 45]] })]) } }) }, async (app) => {
+  await app.start(); await app.log(1); await finish(app); assert(/50 lb \u00d7 45 s/.test(await complete(app)), (await complete(app)).slice(0, 400));
 }));
