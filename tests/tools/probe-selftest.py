@@ -89,7 +89,9 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  pages it was given are drawn, a day's card comes up over it all with the bar down, `progress.back` cannot
                  reach under it, and `progress.close` puts it away
   log            the Log tab's steps (build 67). From another tab, or while the tab is the page's, each is an error event
-                 that does nothing. While it is native: `log.wait` ends once the main screen is drawn (its places, the
+                 that does nothing. The app's build number is read from --app's Info.plist (CFBundleVersion): from 67 on
+                 the tab must be the iPhone's own here, or the launch fails (a flag that did not offer the Log left every
+                 check below unrun and the launch passed); before 67 the page's Log passes as it did. While it is native: `log.wait` ends once the main screen is drawn (its places, the
                  week's seven days), an id no control sends is an error that names none of the owner's words, a row opens
                  its page (the week's once the programme has begun, else a workout's), `log.back` closes it, `log.retap`
                  is back at the main screen, `log.close` with no card is an error, a place pressed moves the glass and
@@ -1077,6 +1079,32 @@ def whose_tab(c, s, st, tab, native):
     return native
 
 
+LOG_FROM = 67   # the first build whose binary has the native Log
+
+
+def app_build(app):
+    """The app's build number (its Info.plist's CFBundleVersion, which tests/native-shell.sh hands native-shell.py as
+    --shell); None when it cannot be read or is no whole number."""
+    try:
+        with open(os.path.join(app, 'Info.plist'), 'rb') as f:
+            return int(str(plistlib.load(f).get('CFBundleVersion')))
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+
+
+def log_owed(build, native):
+    """Why a Log tab that is the page's should be the iPhone's own ('' when it need not be). This tool runs on a tab root
+    of iOS 26 or later with every piece on (-fpOffline: the compiled policy), where a binary of build 67 or later hosts
+    the Log itself; a flag that does not offer it there (the page's FP_LOG off, a verdict, a breaker, a piece the binary
+    lost) left every check of the native Log unrun, and the launch passed. A build before 67 has no native Log and
+    keeps the page's; an app whose build number cannot be read fails too, saying so."""
+    if native:
+        return ''
+    if build is None:
+        return 'the app\'s build number could not be read'
+    return 'build %d has the native Log (from %d), and the tab is the page\'s' % (build, LOG_FROM) if build >= LOG_FROM else ''
+
+
 def scen_settings(c):
     s = 'settings'
     steps = [step('settings.press', id='name'), step('settings.back'), step('settings.retap')]
@@ -1230,6 +1258,9 @@ def scen_log(c):
     c.check(s, 'the state says whose the tab is, as the root does, with no visit, page, card or form, and where its glass is (a place, on today)',
             lg.get('mode') == (root(st).get('log') or {}).get('mode') and (lg.get('visit'), lg.get('path'), lg.get('card'), lg.get('form')) == (False, [], None, None)
             and (not native or (type(lg.get('place')) is str and lg.get('day') == 'today')), lg)
+    build = app_build(c.opts.app)
+    c.check(s, 'the Log tab is the iPhone\'s own on a build that has the native Log (67 or later; this tool runs on a tab root of iOS 26+ with every piece on)',
+            log_owed(build, native) == '', {'why': log_owed(build, native), 'build': build, 'mode': lg.get('mode'), 'offered': (page(st).get('flag') or {}).get('screens')})
     if not whose_tab(c, s, st, 'log', native):
         return
     pressed, backs, waits, closes = ev.all('log.press'), ev.all('log.back'), ev.all('log.wait'), ev.all('log.close')
@@ -2541,6 +2572,42 @@ def self_test():
          and log_row(['place:#1', 'starter']) == (None, None) and log_row(None) == (None, None))
     case('the Log tab offered and drawn by the page is a fault, as one drawn natively and not offered',
          tab_wrong(['tabs', 'log'], 'log', True) == '' and tab_wrong(['tabs'], 'log', False) == '' and tab_wrong(['tabs', 'log'], 'log', False) and tab_wrong(['tabs'], 'log', True) and True)
+    # the Log's launch itself, on a made-up launch whose Log tab is the page's and which the flag does not offer: build 66's
+    # launch passes each of its checks (the binary has no native Log), build 67's fails (it has, and the tab root of iOS 26+
+    # this tool runs on shows the page's)
+    def log_played(build, mode='web'):
+        made = [dict(ev=n, ok=False, error='no native Log') for n in ('log.press', 'log.scroll', 'log.back', 'log.retap', 'log.close', 'log.wait')]
+        made.append({'ev': 'state', 'label': 'main', 'log': {'mode': mode, 'visit': False, 'path': [], 'card': None, 'form': None, 'place': 'workout', 'day': 'today'},
+                     'page': {'flag': {'screens': ['coach', 'coachHome', 'progress', 'settings', 'tabs']}}, 'shell': {'root': {'kind': 'tabs', 'log': {'mode': mode}}}})
+        rows = []
+
+        class Rep:
+            def fact(self, *a):
+                pass
+
+            def check(self, scen, name, ok, detail=''):
+                rows.append((bool(ok), name))
+                return ok
+        with tempfile.TemporaryDirectory() as app:
+            if build is not None:
+                with open(os.path.join(app, 'Info.plist'), 'wb') as f:
+                    plistlib.dump({'CFBundleVersion': build}, f)
+
+            class Made:
+                rep, opts = Rep(), argparse.Namespace(app=app)
+
+                def check(self, scen, name, ok, detail=''):
+                    return self.rep.check(scen, name, ok, detail)
+
+                def launch(self, scen, name, phases, **kw):
+                    return Events(made)
+            scen_log(Made())
+        return rows
+    case('the Log\'s launch on a build before 67 whose Log tab is the page\'s, not offered: each of its checks passes, as before',
+         log_played('66') and all(ok for ok, _ in log_played('66')) and all(ok for ok, _ in log_played('61')), log_played('66'))
+    for what, build in (('build 67', '67'), ('a later build', '70'), ('an app whose build number cannot be read', None), ('a build number that is no number', '6x')):
+        lost = [name for ok, name in log_played(build) if not ok]
+        case('the same launch on %s fails: the Log tab is the iPhone\'s own from build 67 on' % what, len(lost) == 1 and 'build' in lost[0], (lost, log_played(build)))
     press = dict({'ev': 'progress.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='goal.bench', kind='goal', length=3)
     judge = EVENTS['progress.press']
     case('a press says its control and its value\'s length; the value itself, or a lift\'s name in an error\'s list, is a fault',

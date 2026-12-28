@@ -962,7 +962,7 @@ composer and the key field, the App's `openURL`, `openURLOnActive`, `share` and
 `sceneCycle` hooks, `-fpOpenURL`, `sceneDestroy`, `blockPage` with its confirming
 `ping`, native Settings' `settings.press`, `.back` and `.retap`, native Progress'
 `progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, the native Log's
-`log.press`, `.back`, `.close`, `.retap` and `.wait` (build 67), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
+`log.press`, `.back`, `.close`, `.retap` and `.wait` (build 67; the app's build number is read from `--app`'s Info.plist, and from 67 on the Log's launch fails where the tab is the page's, which before 67 passes as it did: a flag that did not offer the Log left every check of the native Log unrun), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
 one, a bar a sheet hides, the shell's confirm over the bar and the hub); setup's
 chat (Cancel, no control named Back); the classic root a device switch pins
 ({kind: classic}, every tab-root step an error); every state's reports
