@@ -80,7 +80,9 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            the Log is the iPhone's own, so this launch's policy file says screens.log "off": the checks are about the
            page itself on the glass; and three more by the native Log's own routes, a day of the week that is not today
            (log/day/<date>), another place (log/body) and a form over it (log/form/weight): the Log NATIVE where the route
-           says, the list in its room's ground whatever the phone says, the bar asking for the room's look), and settings (from build 65 the native Settings on
+           says, the list in its room's ground whatever the phone says, the bar asking for the room's look and, over the
+           day and the place from iOS 27, drawn in it: iOS 26.x draws the glass from the rows under it, and until a run
+           there has shown the bar's mean only what it asks for is judged), and settings (from build 65 the native Settings on
            the tab root: the list in its room's ground whatever the phone says, its bar drawn in the room's look; then a
            visit, one of the page's sheets over it, the bar down; the page's own Settings on the classic root and under
            an older binary); on each the bar asks for the room's look, and over
@@ -621,20 +623,43 @@ def bound(look):
     return 'under %d' % nsh.DARK_BAR_MAX if look == 'dark' else 'over %d' % nsh.LIGHT_BAR_MIN
 
 
-def bar_look(c, s, combo, e, tag, label, room, drawn=True):
+def bar_look(c, s, combo, e, tag, label, room, drawn=True, note=''):
     """The tab root's bar in the room's look, as the root asks for it (its style and its container's) and, with `drawn`,
     as the shot draws it (the mean luminance of its frame: native-shell.py's drawn_bar). The drawn look is judged only
-    over a native Coach-tab screen, where the room's own ground lies under the glass: over a web tab the glass shows the
-    page's content through it, and a blue or lime card under the bar moves its mean luminance across either bound with
-    the bar itself in the room's look (iOS 27.0, extra-extra-large Log: Heavyweight 192.5, Lime 80.1)."""
+    over a native screen, where the room's own ground lies under the glass (the native Log's by `log_bar`): over a web
+    tab the glass shows the page's content through it, and a blue or lime card under the bar moves its mean luminance
+    across either bound with the bar itself in the room's look (iOS 27.0, extra-extra-large Log: Heavyweight 192.5,
+    Lime 80.1). `note` goes after the first check's words (why the drawn look is not judged, where it is not)."""
     want = LOOK[room]
     rb = rbar(e)
-    c.check(s, '%s: the bar asks for the room\'s look (%s), whatever the phone says' % (combo, want),
+    c.check(s, '%s: the bar asks for the room\'s look (%s), whatever the phone says%s' % (combo, want, note),
             rb.get('style') == want and rb.get('containerStyle') == want, short(rb, ('style', 'containerStyle', 'hidden')))
     if drawn:
         luma, seen = nsh.drawn_bar(e, tag, label)
         c.check(s, '%s: the bar draws %s in the shot (the mean luminance of its frame %s of 255)' % (combo, want, bound(want)),
                 looks(luma, want), seen)
+
+
+LOG_BAR_26 = ' (iOS 26.x: its drawn mean is not judged over the native Log until a run there has shown what it is)'
+
+
+def log_bar_drawn(osv):
+    """Whether the bar's drawn mean is judged over the native Log's main screen: on every OS but iOS 26.x. From iOS 27
+    the bar is drawn in the room's style whatever lies under it, and the Log's float stands above the bar's frame: the
+    16 recorded shots of a day and of Body (iOS 27.0, 28 Dec 2026) read 237 to 238 of 255 in Heavyweight and 35 to 37
+    in Lime, far inside the bounds. iOS 26.x takes the glass from what lies under the bar wherever a scroll view does,
+    the Log's rows here, and no run there has recorded these launches: until one has shown the means, what the bar asks
+    for is all that is judged there."""
+    major = str(osv or '').split('.')[0]
+    return not (major.isdigit() and int(major) == 26)
+
+
+def log_bar(c, s, combo, e, tag, label, room):
+    """The bar over the native Log's main screen: what it asks for, and what the shot draws where `log_bar_drawn`."""
+    if log_bar_drawn(c.os):
+        bar_look(c, s, combo, e, tag, label, room)
+    else:
+        bar_look(c, s, combo, e, tag, label, room, drawn=False, note=LOG_BAR_26)
 
 
 # ── the page's side ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -2013,22 +2038,27 @@ def combo_log_native(c, s, room, appearance, tail, combo):
         name, cb = 'tabs-log%s-%s' % (what, tail), '%s, %s' % (combo, 'log/day/<another day>' if what == 'day' else route())
         ev = probe(c, name, [[{'op': 'log.wait', 'path': [], 'form': bool(want['form']), 'ms': 10000}, wait(900), state('log'), js('room', ROOM_JS),
                               js('scheme', nsh.SCHEME_JS), mark(name)]], args=['-devNav', route(), '-devTheme', room])
-        e, rm = ev.state('log'), result(ev, 'room')
-        sees_phone(c, s, cb, ev, appearance)
-        own, rw, rb = (e or {}).get('log') or {}, rweb(e), rbar(e)
-        c.check(s, '%s: the Log tab is NATIVE on %s, drawn; the web view under it, hidden%s' % (cb, says, '' if want['form'] else '; the bar visible'),
-                native_log(e, want) and (ev.first('log.wait') or {}).get('ok') is True and rw.get('inWindow') is True and rw.get('hidden') is True
-                and (bool(want['form']) or (rb.get('hidden') is False and rb.get('h') == nsh.BAR_H)),
-                {'wait': short(ev.first('log.wait') or {}, ('ok', 'error', 'ms')), 'selected': root(e).get('selected'), 'log': nsh.rtab(e, 'log'),
-                 'own': short(own, ('path', 'place', 'day')), 'blocks': len(own.get('blocks') or []), 'form': short(own.get('form') or {}, ('kind', 'fields')),
-                 'web': short(rw, ('inWindow', 'hidden')), 'bar': short(rb, ('hidden', 'h'))})
-        if not want['form']:
-            luma, seen = ground(e, shot_of(c, ev.tag, name))
-            c.check(s, '%s: the native Log draws its room\'s ground, whatever the phone says (the left edge strip\'s mean luminance %s of 255)' % (
-                cb, bound(LOOK[room])), looks(luma, LOOK[room]), seen)
-            # the Log's rows and the button that floats over the bar lie under the glass: what the bar asks for is judged, its mean is not
-            bar_look(c, s, cb, e, ev.tag, name, room, drawn=False)
-        c.check(s, '%s: the page paints its room (data-room %s)' % (cb, room), rm.get('room') == room, rm)
+        log_native_checks(c, s, cb, ev, name, room, appearance, want, says)
+
+
+def log_native_checks(c, s, cb, ev, name, room, appearance, want, says):
+    """What one launch on a route of the native Log must show, on its events and its shot `name` (combo_log_native's
+    launches, and the self-test's made-up ones)."""
+    e, rm = ev.state('log'), result(ev, 'room')
+    sees_phone(c, s, cb, ev, appearance)
+    own, rw, rb = (e or {}).get('log') or {}, rweb(e), rbar(e)
+    c.check(s, '%s: the Log tab is NATIVE on %s, drawn; the web view under it, hidden%s' % (cb, says, '' if want['form'] else '; the bar visible'),
+            native_log(e, want) and (ev.first('log.wait') or {}).get('ok') is True and rw.get('inWindow') is True and rw.get('hidden') is True
+            and (bool(want['form']) or (rb.get('hidden') is False and rb.get('h') == nsh.BAR_H)),
+            {'wait': short(ev.first('log.wait') or {}, ('ok', 'error', 'ms')), 'selected': root(e).get('selected'), 'log': nsh.rtab(e, 'log'),
+             'own': short(own, ('path', 'place', 'day')), 'blocks': len(own.get('blocks') or []), 'form': short(own.get('form') or {}, ('kind', 'fields')),
+             'web': short(rw, ('inWindow', 'hidden')), 'bar': short(rb, ('hidden', 'h'))})
+    if not want['form']:
+        luma, seen = ground(e, shot_of(c, ev.tag, name))
+        c.check(s, '%s: the native Log draws its room\'s ground, whatever the phone says (the left edge strip\'s mean luminance %s of 255)' % (
+            cb, bound(LOOK[room])), looks(luma, LOOK[room]), seen)
+        log_bar(c, s, cb, e, ev.tag, name, room)   # its drawn mean too from iOS 27; on iOS 26.x what it asks for
+    c.check(s, '%s: the page paints its room (data-room %s)' % (cb, room), rm.get('room') == room, rm)
 
 
 def combo_log(c, s, room, appearance, size, name, combo):
@@ -2620,6 +2650,83 @@ def self_cases(tally):
         case('a shot whose scale makes no sense for the width reported fails', v is False, seen)
         v, seen, diff = band(frame('short', 11, tall=40))
         case('a shot too short to reach under the status bar fails', v is False, seen)
+
+        # the bar over the native Log (build 67): its drawn mean judged wherever the bar is drawn in the room's own style
+        # (iOS 27 on), what it asks for alone on iOS 26.x, and the check's words then say so
+        def log_bar_rows(osv, ground, room='heavyweight', style=None):
+            c = Ctx(FakeSim(), Rep(), argparse.Namespace(root='tabs', out=nowhere), 'tabs', osv)
+            rec, want = frame('logbar-%s-%s-%s' % (osv, room, ground), ground), style or LOOK[room]
+            e = {'ev': 'state', 'label': 'log', 'shell': {'root': {'bar': {'style': want, 'containerStyle': want, 'hidden': False,
+                                                                           'frame': {'x': 0, 'y': 40, 'w': 20, 'h': 30}}}}}
+            nsh.PASS.shots.append(rec)
+            try:
+                log_bar(c, 'combos', 'x', e, 't', rec['label'], room)
+            finally:
+                nsh.PASS.shots.remove(rec)
+            return [(nm, ok) for _s, nm, ok, _d in c.rep.rows]
+        for osv, room, ground in (('27.0', 'heavyweight', 238), ('27.0', 'dark', 36), ('27.2', 'heavyweight', 238), ('28.0', 'dark', 36)):
+            r = log_bar_rows(osv, ground, room)
+            case('combos: over the native Log on iOS %s the bar\'s drawn mean is judged, and %s\'s recorded mean (%d of 255) passes' % (osv, room, ground),
+                 len(r) == 2 and r[0][1] and r[1][1] and 'the bar draws' in r[1][0] and 'iOS 26' not in r[0][0], r)
+        for osv, room, ground in (('27.0', 'heavyweight', 36), ('27.0', 'dark', 238), ('27.2', 'heavyweight', 150)):
+            r = log_bar_rows(osv, ground, room)
+            case('combos: on iOS %s a bar drawn %d of 255 over the native Log in %s fails, though it asks for the room\'s look' % (osv, ground, room),
+                 len(r) == 2 and r[0][1] and not r[1][1], r)
+        for osv in ('26.5', '26.0'):
+            r = log_bar_rows(osv, 36)
+            case('combos: on iOS %s only what the bar asks for is judged over the native Log, and the check says so' % osv,
+                 len(r) == 1 and r[0][1] and 'iOS 26' in r[0][0] and 'not judged' in r[0][0], r)
+        r = log_bar_rows('26.5', 238, style='dark')
+        case('combos: on iOS 26.5 a bar that asks for another look than the room\'s still fails', len(r) == 1 and not r[0][1], r)
+        # a whole launch on the native Log's day, made up: the list in the room's ground, the bar drawn `bar` of 255
+        def log_launch(osv, room, bar, what='day', ground_=None):
+            want = next(w for nm, _r, w, _s in NATIVE_LOG if nm == what)
+            look, name, k = LOOK[room], 'tabs-log%s-%s-%s-%s' % (what, room, osv, bar), 3
+            lum = ground_ if ground_ is not None else {'light': 247, 'dark': 11}[look]
+            raw = b''.join(b'\x00' + bytes((v, v, v)) * (20 * k) for v in ([lum] * (200 * k) + [bar] * (60 * k)))
+
+            def chunk(t, data):
+                return struct.pack('>I', len(data)) + t + data + struct.pack('>I', zlib.crc32(t + data) & 0xffffffff)
+            path = os.path.join(d, name + '.png')
+            with open(path, 'wb') as f:
+                f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 20 * k, 260 * k, 8, 2, 0, 0, 0))
+                        + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+            rec = {'scenario': 'combos', 'tag': 't', 'label': name, 'file': name + '.png', 'path': path, 'ok': True}
+            form = {'kind': want['form'], 'fields': ['number']} if want['form'] else None
+            ev = Events([{'ev': 'log.wait', 'ok': True, 'ms': 300},
+                         {'ev': 'state', 'label': 'log', 'log': {'path': [], 'blocks': ['ask', 'rows'], 'place': want['place'], 'day': want['day'], 'form': form},
+                          'shell': {'root': {'selected': 'log', 'log': {'mode': 'native', 'visit': False},
+                                             'web': {'inWindow': True, 'hidden': True, 'frame': {'x': 0, 'y': 0, 'w': 20, 'h': 260}},
+                                             'bar': {'style': look, 'containerStyle': look, 'hidden': False, 'h': nsh.BAR_H, 'frame': {'x': 0, 'y': 200, 'w': 20, 'h': 60}}}}},
+                         {'ev': 'js', 'label': 'room', 'result': {'room': room, 'saved': None, 'w': 20}},
+                         {'ev': 'js', 'label': 'scheme', 'result': {'dark': False}}])
+            ev.tag = 't'
+            c = Ctx(FakeSim('light'), Rep(), argparse.Namespace(root='tabs', out=nowhere, shell='67'), 'tabs', osv)
+            c.shots = [rec]
+            nsh.PASS.shots.append(rec)
+            try:
+                log_native_checks(c, 'combos', 'x', ev, name, room, 'light', want, 'a day')
+            finally:
+                nsh.PASS.shots.remove(rec)
+            return [nm.split(': ', 1)[1].split(' (')[0][:34] for _s, nm, ok, _d in c.rep.rows], [nm for _s, nm, ok, _d in c.rep.rows if not ok]
+        names, wrong = log_launch('27.0', 'heavyweight', 238)
+        case('combos: a made-up launch on the native Log\'s day on iOS 27.0 passes its six checks, the bar\'s drawn mean among them',
+             len(names) == 6 and not wrong and any(n.startswith('the bar draws') for n in names), (names, wrong))
+        for room, bar in (('heavyweight', 36), ('dark', 238)):
+            names, wrong = log_launch('27.0', room, bar)
+            case('combos: that launch with the bar drawn %d of 255 in %s fails the bar\'s drawn look and nothing else' % (bar, room),
+                 len(wrong) == 1 and 'the bar draws' in wrong[0], wrong)
+        names, wrong = log_launch('27.0', 'dark', 36, ground_=247)
+        case('combos: that launch with the list on paper in Lime fails the ground and nothing else', len(wrong) == 1 and 'draws its room\'s ground' in wrong[0], wrong)
+        names, wrong = log_launch('26.5', 'heavyweight', 36)
+        case('combos: on iOS 26.5 the same launch has five checks, none of the bar\'s drawn mean, and passes', len(names) == 5 and not wrong
+             and not any(n.startswith('the bar draws') for n in names), (names, wrong))
+        names, wrong = log_launch('27.0', 'dark', 36, what='form')
+        case('combos: a launch on the form judges no bar (the sheet is over it)', len(names) == 3 and not wrong, (names, wrong))
+        case('combos: each launch on the native Log\'s routes is judged by those checks (combo_log_native calls them on its probe\'s events)',
+             {'probe', 'log_native_checks'} <= set(combo_log_native.__code__.co_names) and 'bar_look' not in combo_log_native.__code__.co_names)
+        case('combos: the drawn mean is judged on every OS but iOS 26.x (an OS the run could not read too)',
+             [log_bar_drawn(v) for v in ('27.0', '27.2', '28.1', '26.5', '26.0', '', None, '26')] == [True, True, True, False, False, True, True, False])
     case('the band\'s bound keeps its distance: at least ten times the largest reading without a band, at most a tenth of the faintest band seen',
          10 * STRIP_CLEAN <= STRIP_MAX <= min(abs(b) for b in STRIP_BANDS) / 10.0, (STRIP_CLEAN, STRIP_MAX, STRIP_BANDS))
 

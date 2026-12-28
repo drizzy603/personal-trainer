@@ -812,9 +812,9 @@ iOS 27.0 UIKit's top scroll edge effect drew the web view's paper there on a dar
 phone, a grey haze 101 lighter than Lime's ground, until `ShellWebView` hid the
 effect), the bar asking for
 the room's look
-and, over the chat, the hub and the native list, drawing it (the mean luminance of its frame in the
+and, over the chat, the hub, the native list and from iOS 27 the native Log's day and place, drawing it (the mean luminance of its frame in the
 shot, `native-shell.py`'s bounds; over a web tab the glass shows the page's own
-cards through it, so only the look asked is checked there); `typing` (build 63:
+cards through it, so only the look asked is checked there, and over the native Log on iOS 26.x too, where the glass is drawn from the rows under it and no run has shown its mean yet: the check's words say so); `typing` (build 63:
 a canary set as the key, the stand-in streaming: a long reply's words growing in
 steps across frames, the probe's live fields and the page's `coachLive` pushes;
 with every word out and the stream held from its end the live row whole; across
