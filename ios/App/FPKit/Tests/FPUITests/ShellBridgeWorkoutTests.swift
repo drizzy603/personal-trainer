@@ -566,7 +566,8 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         // the numbers of the next set, the one button, the two sizes
         XCTAssertEqual(run("step", ["field": "load", "way": -1]), "counted true")
         let none = run("press", ["what": "tap", "id": "nothing"])
-        XCTAssertTrue(none.hasPrefix("nothing to press there but ") && none.contains("menu.0") && none.contains("lift.0"), none)
+        XCTAssertTrue(none.hasPrefix("nothing to press there but ") && ["menu.add", "menu.discard", "lift.cues", "lift.skip"].allSatisfy(none.contains), none)
+        XCTAssertEqual(WorkoutProbe.taps(try WorkoutStoreTests.model("end", rev: 1), lift: nil).map(\.id), ["end.done", "end.share"])
         XCTAssertEqual(run("press", ["what": "larger"]), "it is full")
         XCTAssertEqual(run("press", ["what": "smaller"]), "counted true")
         try await expect("small") { yet(["size": "small"]) == nil }

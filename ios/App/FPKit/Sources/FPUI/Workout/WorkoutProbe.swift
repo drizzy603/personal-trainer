@@ -12,7 +12,7 @@ import FPCore
 ///   way: the root at rest, that sheet up or, none named, none, every press counted, and, full, its bottom button measured
 ///   on the glass. `over: true`: until a rest's "Go" stands there.
 /// - `workout.press {what, …}`: `button` (the one big button of the size that is up), `smaller`, `larger`; `tap {id}`
-///   (whatever the model has to press, by its act: `rest.more`, `menu.0`, `try`, `alerts.yes`, `end.share`); `look {lift?}`,
+///   (whatever the model has to press, by its act: `rest.more`, `menu.finish`, `lift.skip`, `try`, `alerts.yes`, `end.done`); `look {lift?}`,
 ///   `effort {value}`, `unfold`; `list`, `numbers`, `open {lift, set}` bring one of its sheets; `pick {lift}` on the list, or
 ///   sideways without it; on a set's sheet `chosen {value}`, `save`, `remove`; `close` on any. `counted`: the desk took it.
 /// - `workout.step {field: load|count, way, fix?}`, `workout.type {field, value, fix?}` (the keys come, all of it is typed,
@@ -35,15 +35,18 @@ enum WorkoutProbe {
         return nil
     }
 
-    /// Everything the model gives to press, by its act.
+    /// Everything the model gives to press, a menu's rows by what they do ("lift.skip", "menu.finish"), never by whose.
     static func taps(_ m: WorkoutModel, lift: WorkoutModel.Lift?) -> [(id: String, tap: ProgressTap)] {
+        func row(_ of: String, _ r: WorkoutModel.Row) -> (String, ProgressTap) {
+            let does: String = switch r.tap { case .act(let id, _), .open(let id, _): String(id.prefix { $0 != ":" }); default: "other" }
+            return (of + "." + does, r.tap)
+        }
         var out: [(String, ProgressTap)] = []
         if let r = m.rest { out += [("rest.less", r.less.tap), ("rest.more", r.more.tap)] }
         if let h = m.at?.hint { out.append(("try", h.button.tap)) }
         if let o = m.offer { out += [("alerts.yes", o.yes.tap), ("alerts.no", o.no.tap)] }
-        out += m.menu.enumerated().map { ("menu.\($0)", $1.tap) }
-        out += (lift?.menu ?? []).enumerated().map { ("lift.\($0)", $1.tap) }
-        if let s = m.end?.share { out.append(("end.share", s.tap)) }
+        out += m.menu.map { row("menu", $0) } + (lift?.menu ?? []).map { row("lift", $0) }
+        if let e = m.end { out += [("end.done", e.page.float?.tap), ("end.share", e.share?.tap)].compactMap { id, tap in tap.map { (id, $0) } } }
         return out
     }
 
