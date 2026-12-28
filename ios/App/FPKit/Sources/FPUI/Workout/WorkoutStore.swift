@@ -420,6 +420,8 @@ final class WorkoutStore: ObservableObject {
                                 "rests": desk.rests(clock()), "buttonRests": desk.buttonRests(clock()), "picture": wanted != nil]
         if let m = desk.model {
             let done = m.lifts.count { $0.state == .done }
+            func number(_ key: String?) -> Any { m.lifts.firstIndex { $0.key == key } ?? NSNull() }
+            (o["at"], o["shown"], o["looked"]) = (m.at.map { [number($0.lift), $0.set] } ?? NSNull(), number(desk.lift?.key), desk.leadsBack)
             o["model"] = ["rev": m.rev, "boot": m.boot, "state": m.state.rawValue, "done": m.count.done, "of": m.count.of, "lifts": m.lifts.count, "liftsDone": done, "resting": m.rest != nil,
                           "asks": desk.kept.asks(m), "offer": m.offer != nil, "record": m.record != nil, "watch": m.watch != nil, "skipped": m.skipped.count] as [String: Any]
         }

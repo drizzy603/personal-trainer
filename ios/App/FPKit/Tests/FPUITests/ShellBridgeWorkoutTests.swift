@@ -544,10 +544,18 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(yet(["size": "full", "sheet": "next"]), "another sheet is up")
         try await expect("the list has rested") { yet(["size": "full", "sheet": "list"]) == nil }
         XCTAssertEqual(run("press", ["what": "pick"]), "no exercise named")
+        /// The exercise and set that come next, the exercise that is on the glass, by number, and whether that is another one.
+        func stands() -> [String] {
+            let o = WorkoutProbe.report(s.root, h)["store"] as? [String: Any] ?? [:]
+            return ["\(o["at"] ?? "-")", "\(o["shown"] ?? "-")", "\(o["looked"] ?? "-")"]
+        }
+        XCTAssertEqual(stands(), ["[1, 0]", "1", "false"])
         XCTAssertEqual(run("press", ["what": "pick", "lift": 0]), "counted true")
+        XCTAssertEqual(stands(), ["[1, 0]", "0", "true"])
         stand.release()
         try await expect("it is gone") { yet(["size": "full"]) == nil }
         XCTAssertEqual(run("press", ["what": "button"]), "counted true", "it leads back")
+        XCTAssertEqual(stands(), ["[1, 0]", "1", "false"])
         try await expect("back") { yet(["size": "full"]) == nil }
         XCTAssertEqual(run("press", ["what": "numbers"]), "counted true")
         stand.release()
