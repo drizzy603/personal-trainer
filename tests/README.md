@@ -1095,8 +1095,8 @@ over it, and the list again after a visit); and the native Progress (build 66: i
 main screen, Programme week over it, and the main screen again after a visit); and the native Log (build 67, on a
 week of its own, today the one lift day: today with its Start floating over the bar, a rest day with no float, another
 place with its float, the workout open in the tab, where the page's runner lies under the bar, and the native Log again
-once that workout is finished; whether a page has a float is asked of the page's model, and `--self-test` holds the
-judging of these five states with one field wrong at a time); all of it in each room and each phone
+once that workout is finished; whether the float is on the glass is the iPhone's word (the probe's state lists a screen's float as its last control), held against the page's model, in which the day's page must be found and whose place must be the one on the glass, and `--self-test` holds the
+reading and the judging of these five states, on one recorded launch's readings with one field wrong at a time); all of it in each room and each phone
 appearance, 164 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
