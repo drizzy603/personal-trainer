@@ -13,10 +13,12 @@ own Log (WEB): as Progress' word, with no runner on it.
 
   log-cold      five cold starts: the first state has the native Log in front and the page holding only its stand-in; the
                 page presented the Log once, the shell heard it within 3 s of the document's start and the page never
-                drew its own Log meanwhile (its line "the web one meanwhile"); on the glass, shot by shot from the launch,
-                a ground with nothing on it and then the native Log as it stands at rest, never anything else between or
-                after, the ground the room's and never there for more than 3 s; the times of each start are said, with the
-                load. Then the same judging on a start with the Log off by the policy file, which must find the page's own
+                drew its own Log meanwhile (its line "the web one meanwhile"); on the glass, shot by shot from 0.6 s
+                after the app's own launch event (what the Home Screen shows before it is not judged), a ground with
+                nothing on it and then the native Log as it stands at rest, never anything else between or after, the
+                ground the room's, no bare shot ending 3 s or more after the document's start (a shot is stamped before
+                its capture and after it, and the later stamp counts), the Log up within 12 s of the launch and at most
+                one shot that could not be read; the times of each start are said, with the load. Then the same judging on a start with the Log off by the policy file, which must find the page's own
                 Log (the drill's own proof that it can)
   log-links     a cold start by trovo://start on a lift day (START's own way: the overview as a visit over the native Log,
                 no workout begun), on a run day (the Run place with its form standing: the probe's wait for its sheet
@@ -68,9 +70,11 @@ import datetime
 import importlib.util
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import time
+import zlib
 
 import native_shell as shell
 from native_shell import intent, js, mark, state, step, wait
@@ -100,6 +104,7 @@ FORM_WAITS = ('ok', MOVING, 'ok', 'ok', MOVING + (NO_FORM,), 'ok', 'ok')
 KILL_WAITS = ('ok',) * 6
 OUT = ': one is out'                    # the shell's line for a press whose act is still out (ProgressStore.send)
 COLD_HOLD = 3000                        # the page's FP_COLD_HOLD (ms)
+COLD_WIDE = 12000                       # from the app's launch to the Log on the glass at the latest (ms): a start that never loads its page
 WAY_IN = 600                            # the Home Screen's own way into the app, from the app's launch (ms): its shots are not judged
 GROUNDS = {'heavyweight': 245.0, 'dark': 11.0}   # a room's ground as a shot reads it (mean luminance)
 # The system's own launch screen (LaunchScreen.storyboard: Heavyweight's paper in every room) stands until the app's first
@@ -334,31 +339,40 @@ def kind_of(grid, ref):
 
 def cold_checks(d):
     """The judging of one cold start, on what its launch gave (`d`): [(what, ok, detail)]. `shots` are (ms from the app's
-    launch, kind, luminance), those of the Home Screen's way in left out; `began` is the document's start on that clock.
-    The 3 s are the page's own (FP_COLD_HOLD): what it may wait on its stand-in once its document has begun. Before
-    that the glass waits for WebKit, as under every build, and how long that took is said beside the result, not judged:
-    on a simulator that had just run another tool it took 3.4 s at a load of 3, and 1.3 s when calm."""
-    kinds = [k for _, k, _ in d['shots']]
+    launch before the capture, the same after it, kind, luminance), those of the Home Screen's way in left out (begun
+    less than WAY_IN after the app's own launch event, which itself comes 1.3 to 3 s after the tap on the icon: none of
+    that glass is judged); `began` is the document's start on that clock; `unread` how many shots could not be read.
+    The 3 s are the page's own (FP_COLD_HOLD): what it may wait on its stand-in once its document has begun. A shot
+    shows the glass at some moment between its two stamps (a capture takes 0.4 s at the median and up to 1.4 s), so the
+    bound is held on the later one: a bare shot may not END 3 s or more after the document's start. Before the
+    document the glass waits for WebKit, as under every build, and how long that took is said beside the result: on a
+    simulator that had just run another tool it took 3.4 s at a load of 3, and 1.3 s when calm. It is bounded only
+    widely, by the last check: the Log's first shot has ended within COLD_WIDE of the launch."""
+    kinds = [k for _, _, k, _ in d['shots']]
     at = kinds.index('log') if 'log' in kinds else None
-    bare = [(t, l) for t, k, l in d['shots'][:at] if k == 'bare'] if at is not None else []
+    bare = [(t, u, l) for t, u, k, l in d['shots'][:at] if k == 'bare'] if at is not None else []
     gap = None if d['heard'] is None or d['origin'] is None else d['heard'] - d['origin']
     span = d['shots'][at][0] - bare[0][0] if bare else 0
-    # the last shot that was still bare, counted from the document's start
-    late = None if d.get('began') is None else (bare[-1][0] - d['began'] if bare else 0)
+    # the last shot that was still bare, counted from the document's start to the end of its capture
+    late = None if d.get('began') is None else (bare[-1][1] - d['began'] if bare else 0)
     # the room's ground once it has shown, and before it only the launch screen's: paper after Lime's ground is a flash
-    own = [abs(l - d['ground']) <= 8 for _, l in bare]
+    own = [abs(l - d['ground']) <= 8 for _, _, l in bare]
     since = own.index(True) if True in own else len(own)
-    grounds = all(own[since:]) and all(abs(l - LAUNCH) <= 8 for _, l in bare[:since])
+    grounds = all(own[since:]) and all(abs(l - LAUNCH) <= 8 for _, _, l in bare[:since])
+    up = d['shots'][at][1] if at is not None else None
+    unread = d.get('unread')
     return [
         ('the first state has the native Log in front, on today, the page holding only its stand-in', is_screen(d['first'], place='workout', day='today') and d['first'].get('hollow') is True,
          d['first']),
         ('the page presented the Log once, the shell heard it within 3 s of the document\'s start, and the page never drew its own Log meanwhile',
          d['presents'] == 1 and gap is not None and 0 <= gap < COLD_HOLD and d['late'] == 0, {'presents': d['presents'], 'ms from the document': gap, 'late lines': d['late']}),
-        ('on the glass from the launch on: a ground with nothing on it, then the native Log as it stands at rest, nothing else between or after; the ground is the room\'s '
-         '(before it only the launch screen\'s, never after it), and no shot is still bare 3 s after the document\'s start',
-         at is not None and set(kinds[:at]) <= {'bare'} and set(kinds[at:]) == {'log'} and grounds and late is not None and late < COLD_HOLD,
-         {'shots': [(t, k) for t, k, _ in d['shots']], 'grounds': sorted({l for _, l in bare}), 'the room\'s': d['ground'], 'the document began': d.get('began'),
-          'last bare shot, from the document\'s start': late, 'bare from the first judged shot (WebKit\'s start in it)': span}),
+        ('on the glass from %.1f s after the app\'s own launch event on: a ground with nothing on it, then the native Log as it stands at rest, nothing else between or after; the ground is '
+         'the room\'s (before it only the launch screen\'s, never after it); no bare shot ended 3 s or more after the document\'s start; at most one shot could not be read' % (WAY_IN / 1000.0),
+         at is not None and set(kinds[:at]) <= {'bare'} and set(kinds[at:]) == {'log'} and grounds and late is not None and late < COLD_HOLD and type(unread) is int and unread <= 1,
+         {'shots (begun, ended, kind)': [(t, u, k) for t, u, k, _ in d['shots']], 'grounds': sorted({l for _, _, l in bare}), 'the room\'s': d['ground'], 'the document began': d.get('began'),
+          'the last bare shot ended, from the document\'s start': late, 'bare from the first judged shot (WebKit\'s start in it)': span, 'shots that could not be read': unread}),
+        ('the native Log is on the glass within %d s of the app\'s launch: a start that does not load its page for many seconds fails here, whatever the document\'s own clock says'
+         % (COLD_WIDE // 1000), up is not None and up <= COLD_WIDE, {'the Log\'s first shot ended': up, 'the document began': d.get('began')}),
     ]
 
 
@@ -367,24 +381,25 @@ def cold_start(c, name, tmp, ref, args=()):
     shots, t0 = [], time.time()
 
     def during(events):
-        if len(shots) >= 40 or (events.first('state') and shots and shots[-1][2]):
+        if len(shots) >= 40 or (events.first('state') and shots and shots[-1][3]):
             return
         p, t = os.path.join(tmp, '%s-%02d.png' % (name, len(shots))), time.time()
         c.sim.screenshot(p)
-        shots.append((int(t * 1000), p, bool(events.first('state'))))
+        shots.append((int(t * 1000), int(time.time() * 1000), p, bool(events.first('state'))))   # stamped before its capture and after it
     ev = shell.shell_probe(c.sim, name, [[step('log.wait', ms=8000), *look('first'), js('cold', COLD_JS), wait(1500), mark('start')]], args=args, during=during)
     launched = (ev.first('launch') or {}).get('wall') or int(t0 * 1000)
-    read = [(t - launched, kind_of(g, ref)) for t, g in ((t, cells(p)) for t, p, _ in shots) if g]
-    for _, p, _ in shots:
+    grids = [(t - launched, u - launched, cells(p)) for t, u, p, _ in shots]
+    read = [(t, u, kind_of(g, ref)) for t, u, g in grids if g]
+    for _, _, p, _ in shots:
         if os.path.exists(p):
             os.remove(p)
     cold = prg.result(ev, 'cold')
     pres = [x for x in shell.page_events(ev, 'present') if x.get('screen') == 'log']
     d = {'first': seen(ev, 'first'), 'presents': len(pres), 'heard': pres[0].get('wall') if pres else None, 'origin': cold.get('origin'),
-         'late': len([x for x in shell.page_events(ev, 'log') if LATE in str(x.get('text'))]), 'shots': [(t, k, l) for t, (k, l) in read if t >= WAY_IN],
-         'ground': GROUNDS.get(cold.get('room'), GROUNDS['heavyweight'])}
+         'late': len([x for x in shell.page_events(ev, 'log') if LATE in str(x.get('text'))]), 'shots': [(t, u, k, l) for t, u, (k, l) in read if t >= WAY_IN],
+         'ground': GROUNDS.get(cold.get('room'), GROUNDS['heavyweight']), 'unread': len(grids) - len(read)}
     d['began'] = None if d['origin'] is None else d['origin'] - launched
-    times = {'way in': [(t, k) for t, (k, _) in read if t < WAY_IN], 'document began': None if d['origin'] is None else d['origin'] - launched,
+    times = {'shots taken': len(grids), 'shots that could not be read': d['unread'], 'way in (not judged)': [(t, k) for t, _, (k, _) in read if t < WAY_IN], 'document began': None if d['origin'] is None else d['origin'] - launched,
              'present heard': None if d['heard'] is None else d['heard'] - launched, 'drawn after bootDone': (ev.first('log.wait') or {}).get('ms'), 'paints': cold.get('paints')}
     return d, times
 
@@ -410,7 +425,7 @@ def scen_cold(c):
             d, times = cold_start(c, 'log-cold-%d' % i, tmp, ref)
             for what, ok, detail in cold_checks(d):
                 c.rep.check(s, 'start %d: %s' % (i, what), ok, detail)
-            c.rep.fact(s, 'start %d (1-minute load %.0f), ms from the app\'s launch: %s; its shots: %s' % (i, load, times, [(t, k) for t, k, _ in d['shots']]))
+            c.rep.fact(s, 'start %d (1-minute load %.0f), ms from the app\'s launch: %s; its shots (begun, ended, kind): %s' % (i, load, times, [(t, u, k) for t, u, k, _ in d['shots']]))
         # one start in Lime, whose ground is not the launch screen's: the first frame's room is the launch's own (-devTheme)
         lime = []
 
@@ -428,11 +443,11 @@ def scen_cold(c):
                     {'face': seen(ev, 'rest'), 'ground': d['ground'], 'against Heavyweight\'s shot': kind_of(lime, ref)[0] if lime else None})
         for what, ok, detail in cold_checks(d):
             c.rep.check(s, 'the start in Lime: %s' % what, ok, detail)
-        c.rep.fact(s, 'the start in Lime (1-minute load %.0f), ms from the app\'s launch: %s; its shots: %s' % (load, times, [(t, k, round(l)) for t, k, l in d['shots']]))
+        c.rep.fact(s, 'the start in Lime (1-minute load %.0f), ms from the app\'s launch: %s; its shots (begun, ended, kind, ground): %s' % (load, times, [(t, u, k, round(l)) for t, u, k, l in d['shots']]))
         d, times = cold_start(c, 'log-cold-web', tmp, ref, args=shell.web_log(c))
         got = [ok for _, ok, _ in cold_checks(d)]
-        c.rep.check(s, 'the same judging on a start with the Log off by the policy file finds the page\'s own Log: its state, its present and its shots each fail', got == [False, False, False],
-                    {'checks': got, 'face': d['first'], 'shots': [(t, k) for t, k, _ in d['shots']], 'times': times})
+        c.rep.check(s, 'the same judging on a start with the Log off by the policy file finds the page\'s own Log: its state, its present, its shots and the Log\'s coming each fail',
+                    got == [False] * 4, {'checks': got, 'face': d['first'], 'shots': [(t, u, k) for t, u, k, _ in d['shots']], 'times': times})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -999,9 +1014,9 @@ def SELF_TEST(case):
 
     def judge(name, fn, good, faults):
         case('%s: a run that went right passes' % name, all(ok for _, ok, _ in fn(good)), [x for x in fn(good) if not x[1]])
-        for k, v, i in faults:
+        for k, v, i in faults:   # i: the check it fails, or the checks
             got = [ok for _, ok, _ in fn(dict(good, **{k: v}))]
-            case('%s: %s = %r fails its own check alone' % (name, k, v), got == [n != i for n in range(len(got))], got)
+            case('%s: %s = %r fails its own check alone' % (name, k, v), got == [n not in (i if isinstance(i, tuple) else (i,)) for n in range(len(got))], got)
 
     # log-cold: a shot's grid, then a start's judging
     paper, log = [245.0] * 228, [245.0] * 100 + [60.0] * 100 + [245.0] * 28
@@ -1009,24 +1024,86 @@ def SELF_TEST(case):
          kind_of(paper, log) == ('bare', 245.0) and kind_of(log, log)[0] == 'log' and kind_of(log[:5] + [120.0] * 20 + log[25:], log)[0] == 'log')
     case('%s: the same words drawn elsewhere, half a Log, or a Log with no shot to hold it against read other' % S_COLD,
          kind_of(log[30:] + log[:30], log)[0] == 'other' and kind_of(log[:150] + [245.0] * 78, log)[0] == 'other' and kind_of(log, None)[0] == 'other')
-    shots = [(700, 'bare', 244.6), (1100, 'bare', 244.6), (1500, 'log', 244.9), (1900, 'log', 244.9)]
-    judge(S_COLD, cold_checks, {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots, 'ground': 245.0, 'began': 300},
+    shot = lambda t, k, l, took=300: (t, t + took, k, l)   # a shot stamped before its capture and after it, `took` ms later
+    shots = [shot(700, 'bare', 244.6), shot(1100, 'bare', 244.6), shot(1500, 'log', 244.9), shot(1900, 'log', 244.9)]
+    cold = {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots, 'ground': 245.0, 'began': 300, 'unread': 0}
+    judge(S_COLD, cold_checks, cold,
           (('first', web, 0), ('first', dict(base, hollow=False), 0), ('first', dict(base, day='another'), 0), ('presents', 0, 1), ('presents', 2, 1), ('heard', 5003100, 1),
-           ('heard', None, 1), ('late', 1, 1), ('shots', shots + [(2500, 'bare', 244.6)], 2), ('shots', shots[:2], 2), ('shots', [(700, 'bare', 11.0)] + shots[1:], 2),
-           ('shots', [shots[0], (1100, 'other', 240.0)] + shots[2:], 2), ('shots', shots + [(2500, 'other', 240.0)], 2), ('shots', [(700, 'other', 240.0)] + shots[1:], 2),
-           ('shots', [shots[0], (3400, 'bare', 244.6), (3900, 'log', 244.9)], 2), ('began', None, 2), ('shots', [], 2)))
+           ('heard', None, 1), ('late', 1, 1), ('shots', shots + [shot(2500, 'bare', 244.6)], 2), ('shots', shots[:2], (2, 3)), ('shots', [shot(700, 'bare', 11.0)] + shots[1:], 2),
+           ('shots', [shots[0], shot(1100, 'other', 240.0)] + shots[2:], 2), ('shots', shots + [shot(2500, 'other', 240.0)], 2), ('shots', [shot(700, 'other', 240.0)] + shots[1:], 2),
+           ('shots', [shots[0], shot(3400, 'bare', 244.6), shot(3900, 'log', 244.9)], 2), ('began', None, 2), ('shots', [], (2, 3)),
+           # a shot is stamped before its capture and after it: the bound is held on the later stamp (2900 and 3600 ms from a document that began at 300)
+           ('shots', [shots[0], shot(2900, 'bare', 244.6, 700), shot(3900, 'log', 244.9)], 2),
+           ('unread', 2, 2), ('unread', 9, 2), ('unread', None, 2)))
+    case('%s: a bare shot whose capture ended inside the 3 s passes, and so does a start with one shot that could not be read' % S_COLD,
+         all(ok for _, ok, _ in cold_checks(dict(cold, shots=[shots[0], shot(2500, 'bare', 244.6, 700), shot(3900, 'log', 244.9)])))
+         and all(ok for _, ok, _ in cold_checks(dict(cold, unread=1))))
+    slow = [shot(700 + 500 * i, 'bare', 245.0) for i in range(23)] + [shot(12100, 'log', 245.0), shot(12600, 'log', 245.0)]
+    got = [ok for _, ok, _ in cold_checks(dict(cold, shots=slow, began=11600, origin=5011600, heard=5011900))]
+    case('%s: a start whose page was not loaded for 11.6 s passes the document\'s own 3 s and fails the wide bound from the launch (the Log\'s first shot ended after %d s), alone'
+         % (S_COLD, COLD_WIDE // 1000), got == [True, True, True, False], got)
+    case('%s: the same Log shot begun before the 12 s and ended after them fails it too; one that ended inside them passes' % S_COLD,
+         [ok for _, ok, _ in cold_checks(dict(cold, shots=slow[:22] + [shot(11700, 'log', 245.0, 400)], began=11200, origin=5011200, heard=5011500))] == [True, True, True, False]
+         and all(ok for _, ok, _ in cold_checks(dict(cold, shots=slow[:22] + [shot(11500, 'log', 245.0, 400)], began=11200, origin=5011200, heard=5011500))))
     case('%s: a start whose document began late (WebKit\'s own start) passes while the Log is up within 3 s of it, however long the glass was bare before' % S_COLD,
-         all(ok for _, ok, _ in cold_checks({'first': base, 'presents': 1, 'heard': 5004074, 'origin': 5003358, 'late': 0, 'ground': 245.0, 'began': 3358,
-                                             'shots': [(836, 'bare', 245.0), (1522, 'bare', 245.0), (2891, 'bare', 245.0), (3586, 'bare', 245.0), (4318, 'log', 245.0)]})))
-    dark = [(700, 'bare', 244.6), (1100, 'bare', 11.2), (1500, 'log', 30.0), (1900, 'log', 30.0)]
-    judge(S_COLD + ' (Lime)', cold_checks, {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': dark, 'ground': 11.0, 'began': 300},
-          (('shots', [dark[1], dark[0]] + dark[2:], 2), ('shots', [dark[0], dark[1], (1300, 'bare', 244.6)] + dark[2:], 2), ('shots', [(700, 'bare', 120.0)] + dark[1:], 2),
-           ('shots', [dark[0], (1100, 'bare', 60.0)] + dark[2:], 2), ('ground', 245.0, 2)))
+         all(ok for _, ok, _ in cold_checks({'first': base, 'presents': 1, 'heard': 5004074, 'origin': 5003358, 'late': 0, 'ground': 245.0, 'began': 3358, 'unread': 0,
+                                             'shots': [shot(836, 'bare', 245.0), shot(1522, 'bare', 245.0), shot(2891, 'bare', 245.0), shot(3586, 'bare', 245.0), shot(4318, 'log', 245.0)]})))
+    # cold_start itself on a made-up launch: three shots (a bare ground, one that cannot be read, the Log), each taking 30 ms
+    def cold_played():
+        tmp, was, t0, taken = tempfile.mkdtemp(prefix='fp-log-coldtest-'), shell.shell_probe, int(time.time() * 1000) - 1000, []
+
+        def png(name, rows):
+            def chunk(t, data):
+                return struct.pack('>I', len(data)) + t + data + struct.pack('>I', zlib.crc32(t + data) & 0xffffffff)
+            w, h = 160, 320
+            raw = b''.join(b'\x00' + bytes((rows(y),) * 3) * w for y in range(h))
+            with open(os.path.join(tmp, name), 'wb') as f:
+                f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+            return os.path.join(tmp, name)
+        bare, drawn = png('bare.png', lambda y: 245), png('drawn.png', lambda y: 60 if 100 <= y < 200 else 245)
+        left = [bare, None, drawn]
+
+        class Sim:
+            def screenshot(self, p):
+                time.sleep(0.03)
+                src = left.pop(0) if left else bare
+                taken.append(p)
+                if src:
+                    shutil.copyfile(src, p)
+                else:
+                    with open(p, 'wb') as f:
+                        f.write(b'no picture')
+
+        def probe(sim, name, phases, args=(), during=None, **kw):
+            ev = shell.ns.Events([{'ev': 'launch', 'wall': t0}])
+            during(ev)
+            during(ev)
+            ev += [made('first'), owned('first'), {'ev': 'js', 'label': 'cold', 'result': {'origin': t0 + 300, 'room': 'heavyweight', 'paints': []}},
+                   {'ev': 'page', 'method': 'present', 'screen': 'log', 'wall': t0 + 700}]
+            during(ev)   # the one shot after the first state
+            during(ev)   # and none after it
+            return ev
+        shell.shell_probe = probe
+        try:
+            ref = cells(drawn)
+            return cold_start(type('Made', (), {'sim': Sim()})(), 'made', tmp, ref) + (len(taken), bool(ref))
+        finally:
+            shell.shell_probe = was
+            shutil.rmtree(tmp, ignore_errors=True)
+    d, times, taken, ref = cold_played()
+    case('%s: a start\'s shots are read from their files, each stamped before its capture and after it (30 ms apart or more here), the last one taken after the first state'
+         % S_COLD, ref and taken == 3 and [k for _, _, k, _ in d['shots']] == ['bare', 'log'] and all(u - t >= 30 for t, u, _, _ in d['shots']) and d['began'] == 300
+         and d['presents'] == 1, (taken, d['shots'], d['began']))
+    case('%s: a shot that could not be read is counted, said beside the times, and one of them still passes' % S_COLD,
+         d['unread'] == 1 and times.get('shots taken') == 3 and times.get('shots that could not be read') == 1 and all(ok for _, ok, _ in cold_checks(d)),
+         (d['unread'], times, [w for w, ok, _ in cold_checks(d) if not ok]))
+    dark = [shot(700, 'bare', 244.6), shot(1100, 'bare', 11.2), shot(1500, 'log', 30.0), shot(1900, 'log', 30.0)]
+    judge(S_COLD + ' (Lime)', cold_checks, dict(cold, shots=dark, ground=11.0),
+          (('shots', [dark[1], dark[0]] + dark[2:], 2), ('shots', [dark[0], dark[1], shot(1300, 'bare', 244.6, 100)] + dark[2:], 2), ('shots', [shot(700, 'bare', 120.0)] + dark[1:], 2),
+           ('shots', [dark[0], shot(1100, 'bare', 60.0)] + dark[2:], 2), ('ground', 245.0, 2)))
     case('%s: a start in Lime with no shot of the launch screen, or none of the bare ground, passes too' % S_COLD,
-         all(ok for _, ok, _ in cold_checks({'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': dark[1:], 'ground': 11.0, 'began': 300}))
-         and all(ok for _, ok, _ in cold_checks({'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': [dark[0]] + dark[2:], 'ground': 11.0, 'began': 300})))
-    case('%s: a start that is drawn from its first judged shot passes' % S_COLD, all(ok for _, ok, _ in cold_checks(
-        {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots[2:], 'ground': 245.0, 'began': 300})))
+         all(ok for _, ok, _ in cold_checks(dict(cold, shots=dark[1:], ground=11.0))) and all(ok for _, ok, _ in cold_checks(dict(cold, shots=[dark[0]] + dark[2:], ground=11.0))))
+    case('%s: a start that is drawn from its first judged shot passes' % S_COLD, all(ok for _, ok, _ in cold_checks(dict(cold, shots=shots[2:]))))
 
     old = {'kt_runs': '5:a', 'kt_bw': '9:b', 'kt_measurements': '2:c', 'kt_sports': '2:d', 'kt_sessions': '7:e', 'kt_coach_card': '4:x'}
 

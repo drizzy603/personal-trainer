@@ -645,16 +645,16 @@ off) and `prg-classic` (the classic root: no native Progress, the steps errors, 
 saying why).
 `shellscen/f_log.py` (build 67's native Log, on a plan and logs of its own: week 3,
 today a lift, a run or a rest day as the drill needs; the tab root but the last):
-`log-cold` (five cold starts, each shot about twice a second from the launch on and
+`log-cold` (five cold starts, each shot about twice a second and
 read as a grid of the glass: the room's ground with nothing on it, then the native Log
 as it stands at rest, never the page's own Log; before the room's ground only the
-launch screen's paper, never after it; no shot still bare 3 s after the document's
+launch screen's paper, never after it; the shots begun less than 0.6 s after the app's own launch event are not judged, and that event came 1.3 to 3 s after the tap on the icon in the recorded runs, so the Home Screen's way in and the launch screen's first moments are held by nothing here; each shot is stamped before its capture and after it (a capture takes 0.4 s at the median and up to 1.4 s) and no bare shot may end 3 s or more after the document's
 start, the page's own bound, while the time WebKit took to begin the document stands
-beside the result unjudged: 1.3 s on a calm simulator, 3.4 s right after another
-tool's run; the present heard within 3 s of the document's start and no "the web one
+beside the result (1.3 s on a calm simulator, 3.4 s right after another
+tool's run) and is bounded only widely: the Log's first shot must have ended within 12 s of the launch; more than one shot that cannot be read fails the start, and the fact line says how many; the present heard within 3 s of the document's start and no "the web one
 meanwhile" line; a fact with every start's times and the load; one more start in Lime,
 whose ground is not the launch screen's; then the same judging on a start with the Log
-off by the policy file, where all three checks must fail), `log-links` (a cold start
+off by the policy file, where all four checks must fail), `log-links` (a cold start
 by `trovo://start` on a lift day: the overview as a visit, on a run day: the Run place
 with its form (its sheet up: the probe's wait for it must answer, the state's `form` being the store's word), on a rest day: today's page and no toast; by `trovo://share`: the Coach
 first), `log-workout` (Start, Begin workout, away to Progress and back, the app ended
