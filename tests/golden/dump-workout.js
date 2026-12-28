@@ -17,7 +17,7 @@ const OUT = path.join(ROOT, 'ios/App/FPKit/Tests/FPCoreTests/Fixtures/workout');
 const FILES = ['first', 'record', 'answered', 'next-lift', 'pair-a', 'pair-b', 'pair-half', 'done', 'skipped', 'more', 'watch', 'waiting', 'easy', 'kg', 'lime',
   'odd', 'odd-limit', 'odd-sets', 'odd-held', 'odd-body', 'odd-carry', 'odd-open', 'end', 'end-kg', 'end-carry', 'end-first', 'end-key', 'end-tenth'];
 const text = (v) => JSON.stringify(v, null, 1) + '\n';
-// Every load from 0 to `most` in the unit's smallest steps, as it is shown, with the page's line for it.
+// Every load from 0 to `most` in the unit's smallest steps, as it is shown, with the page's line for one typed so.
 const PLATES = { lb: [700, 2.5], kg: [320, 1.25] };
 async function plates() {
   const out = {};
@@ -26,7 +26,7 @@ async function plates() {
     try {
       out[unit] = await app.page.evaluate(([most, step]) => {
         const o = {}, at = _wkLoad({ name: 'Bench Press' }, 0).plates;
-        for (let v = 0; v <= most; v += step) o[String(wDisp(wStore(v)) || 0)] = _plateMath(wStore(v));
+        for (let v = 0; v <= most; v += step) { const d = wDisp(wStore(v)) || 0; o[String(d)] = _plateMath(wStore(d)); }
         return Object.assign({}, at, { loads: o });
       }, PLATES[unit]);
       if (app.errors.length) throw new Error('plates ' + unit + ': page errors: ' + app.errors.join(' | '));
