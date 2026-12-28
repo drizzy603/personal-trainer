@@ -11,7 +11,11 @@ The app is the one the phone holds. A route is `-devNav log/<place>`, `log/day/<
 `log.wait {path, form}` (the screen's content there, its pages open, its stack at rest, and for a form its sheet standing),
 not for a set time: a route that never gets there fails the run, and its shot is of whatever stood there instead. A launch
 passes with the place, the day, the pages and the form it asked for on the glass and something drawn there: blocks in the
-store (fields in a form), and in the shot, between the title and the tab bar, more than progress-routes.py's INK of ink.
+store (fields in a form), and in the shot more than progress-routes.py's INK of ink where the blocks stand: from under the
+place tabs (and the week's strip, where the state names one; on a page from under its title) to the top of the button that
+floats over the tab bar, or to the bar where there is none. The tabs, the strip and the float are many times INK by
+themselves, so an empty list between them fails; a main screen whose place tabs cannot be found in the shot fails too. A
+form's shot is read as progress-routes.py reads one, between the title and the tab bar.
 
 Which pages there are is asked of the page once the logs are in (`_lgPage` by each key): one that is not there with these
 logs is said and not shot, unless it is one the run's own logs must give (MUST), which fails. The run wants every page the
@@ -174,6 +178,96 @@ def judge(name, w, ev):
     return 'blocks: %s' % ', '.join(own['blocks']) if name == 'log-native' and 'empty' in own['blocks'] else ''   # today's plan, not a hint to make one
 
 
+# A shot's blocks. progress-routes.py's ink is read from under the title to the tab bar, and on the Log the place tabs, the
+# week's strip and the float alone are many times INK there: an empty list passed. So the Log's ink is read where the blocks
+# stand: on a main screen from under the place tabs (and the strip, where the state names one) to the float's top, on a page
+# from under its title to the float's top; the tab bar's top where there is no float. In points, measured on the recorded
+# shots at the standard text size (iPhone 17 Pro, both rooms): larger text makes a head taller, and its lower lines then
+# count as blocks (the reading is weaker there, never wrong the other way).
+HEAD = (120, 330)        # where the place tabs' band begins, under a headline of one line or two (168 and 208 measured)
+TABS_TALL = (36, 56)     # the band's height (44 measured)
+STRIP = 90               # from the band's bottom to under the strip's last line (86 measured)
+GAP = 6
+FLOAT_TALL, FLOAT_NEAR = 24, 40     # a float: this tall at least (58 measured), ending this near above the bar at most (11)
+ROOM = 24                # less than this between head and float: nothing to read
+
+
+def facing(at):
+    """What a state says of its shot: ('main' | 'page' | 'form', whether a week's strip stands under the place tabs, the
+    tab bar's frame in points or None)."""
+    own = (at or {}).get('log') or {}
+    frame = (glass.root_of(at).get('bar') or {}).get('frame')
+    frame = frame if isinstance(frame, dict) and all(isinstance(frame.get(k), (int, float)) for k in 'xywh') else None
+    if own.get('form'):
+        return 'form', False, frame
+    if own.get('path') or own.get('card'):
+        return 'page', False, frame
+    return 'main', any(str(c).startswith('strip:') for c in own.get('controls') or []), frame
+
+
+def drawn_in(w, h, rgb, frame, main, strip, step=6):
+    """What is wrong with the blocks of a shot (its pixels, the tab bar's frame in points, a main screen or a page, a
+    strip or none): '' when there is ink where they stand."""
+    s = w / float(frame['x'] * 2 + frame['w']) if frame else 3.0            # pixels a point
+    end = int((frame['y'] - 2) * s) if frame else round(h * 0.891)          # just above the tab bar
+    far = lambda p, g, by: max(abs(a - b) for a, b in zip(p, g)) > by
+    # the ground: a main screen's is its head's (a chart can fill more of the screen than the ground does), a page's the
+    # commonest colour under its title (its cards)
+    seen = [rgb(x, y) for y in (range(0, int(HEAD[1] * s), step) if main else range(round(h * 0.132), min(end, h), step)) for x in range(0, w, step)]
+    ground = max(set(seen), key=seen.count)
+    rows = []                                                              # (y, how much of the row is ink, how much is not the ground)
+    for y in range(0, min(end, h), step):
+        px = [rgb(x, y) for x in range(0, w, step)]
+        rows.append((y, sum(1 for p in px if far(p, ground, 40)) / len(px), sum(1 for p in px if far(p, ground, 4)) / len(px)))
+
+    def runs(is_):
+        out, a, b = [], None, None
+        for y, ink, tint in rows + [(None, 0, 0)]:
+            if y is not None and is_(ink, tint):
+                a, b = (y if a is None else a), y + step
+            elif a is not None:
+                out.append((a, b))
+                a = None
+        return out
+    top = round(h * 0.132)                                                 # a page: under its title, as progress-routes.py reads
+    if main:
+        tabs = [(a, b) for a, b in runs(lambda ink, tint: tint >= 0.5 and ink < 0.6)
+                if HEAD[0] * s <= a <= HEAD[1] * s and TABS_TALL[0] * s <= b - a <= TABS_TALL[1] * s]
+        if not tabs:
+            return 'the place tabs were not found in the shot: its head cannot be told from its blocks'
+        top = int(tabs[0][1] + (GAP + (STRIP if strip else 0)) * s)
+    floats = [(a, b) for a, b in runs(lambda ink, tint: ink >= 0.6) if b - a >= FLOAT_TALL * s and b >= end - FLOAT_NEAR * s and a > h * 0.5]
+    bottom = int(floats[-1][0] - 4 * s) if floats else end
+    if bottom - top < ROOM * s:
+        return 'no room between the head and the float to read the blocks in (%d pt)' % ((bottom - top) / s)
+    band = [rgb(x, y) for y in range(top, bottom, step) for x in range(0, w, step)]
+    ground = max(set(band), key=band.count)
+    n = sum(1 for p in band if far(p, ground, 40)) / len(band)
+    return '' if n > prt.INK else 'nothing drawn between the head and the %s: %.1f%% of it is ink' % ('float' if floats else 'tab bar', 100 * n)
+
+
+def shot_px(path):
+    """A shot's pixels (width, height, rgb(x, y)), None when there is no file or it cannot be read."""
+    return prt.chat.bmp_px(prt.chat.nsh.png_bmp(path)) if os.path.isfile(path) else None
+
+
+def undrawn(path, at, px=shot_px):
+    """What is wrong with a route's shot, '' when something is drawn where its blocks stand (a form: on the shot, as
+    progress-routes.py reads one)."""
+    kind, strip, frame = facing(at)
+    if kind == 'form':
+        return prt.blank(path)
+    got = px(path)
+    if not got:
+        return 'no shot' if not os.path.isfile(path) else 'the shot could not be read'
+    return drawn_in(*got, frame, kind == 'main', strip)
+
+
+def verdict(name, w, ev, shot, px=shot_px):
+    """What is wrong with a route's launch or with its shot, '' when nothing is."""
+    return judge(name, w, ev) or undrawn(shot, ev.state('at'), px)
+
+
 def self_test():
     bad, n = [], 0
     own = {'path': [], 'card': None, 'blocks': ['exercises', 'line'], 'place': 'workout', 'day': 'today', 'form': None}
@@ -241,6 +335,76 @@ def self_test():
         with open(os.path.join(d, 'Info.plist'), 'w') as f:
             f.write('not a plist')
         case('an Info.plist that cannot be read gives none', build_of(d) is None)
+    # a shot's blocks: the ink between the head (the place tabs, the week's strip) and the float, in a made-up picture
+    def picture(pts=402, tabs=168, strip=True, rows=True, float_=True, page=False, dark=False, float_from=722):
+        """rgb(x, y) of a 3x shot: a headline, the place tabs' band, the strip, rows of words, the float, the bar."""
+        ground, tint, ink, blue = ((11, 11, 12), (28, 28, 30), (240, 240, 240), (183, 240, 0)) if dark else ((247, 245, 239), (236, 234, 228), (20, 20, 20), (10, 67, 245))
+        words = lambda x: (x // 9) % 3 == 0 and 40 < x < pts * 3 - 40
+
+        def rgb(x, y):
+            yp = y / 3.0
+            if page and 50 < yp < 74:
+                return ink if words(x) and x < 600 else ground                      # Back and the page's title
+            if not page and 84 < yp < tabs - 46:
+                return ink if words(x) else ground                                  # the headline, one line or two
+            if not page and tabs <= yp < tabs + 44:
+                return (ink if 14 < yp - tabs < 30 and words(x) else tint) if 36 < x < pts * 3 - 36 else ground
+            if not page and strip and tabs + 60 <= yp < tabs + 130:
+                return ink if words(x) and int(yp) % 12 < 8 else ground             # the week's strip: names, numbers, days
+            if rows and (tabs + 154 if not page else 120) <= yp < min(700, float_from - 20):
+                return ink if words(x) and int(yp) % 50 < 12 else ground            # rows of words
+            if float_ and float_from <= yp < 780:
+                return blue if 36 < x < pts * 3 - 36 else ground
+            if yp >= 800:
+                return ink if words(x) and yp < 850 else ground                     # the tab bar's items
+            return ground
+        return rgb
+    frame = lambda pts=402, tall=874: {'x': 0, 'y': tall - 83, 'w': pts, 'h': 83}
+    reads = lambda rgb, main=True, strip=True, pts=402, tall=874: drawn_in(pts * 3, tall * 3, rgb, frame(pts, tall), main, strip)
+    case('a screen with rows of words between the strip and the float reads as drawn, in either room and on the wider phone',
+         reads(picture()) == '' and reads(picture(dark=True)) == '' and reads(picture(pts=440), pts=440) == '', (reads(picture()), reads(picture(dark=True)), reads(picture(pts=440), pts=440)))
+    got = reads(picture(rows=False))
+    case('the same screen with an empty list fails, though its place tabs, strip and float are more than INK of the old reading',
+         got.startswith('nothing drawn between the head and the float') and prt.share(1206, 2622, picture(rows=False)) > prt.INK, (got, prt.share(1206, 2622, picture(rows=False))))
+    case('an empty list fails with no float (a rest day), under a headline of two lines, in Lime and on a place with no strip',
+         all(reads(picture(rows=False, **k), strip=k.get('strip', True)).startswith('nothing drawn') for k in ({'float_': False}, {'tabs': 208}, {'dark': True}, {'strip': False})),
+         [reads(picture(rows=False, **k), strip=k.get('strip', True)) for k in ({'float_': False}, {'tabs': 208}, {'dark': True}, {'strip': False})])
+    case('rows without a float, under two lines of headline and with no strip read as drawn',
+         [reads(picture(**k), strip=k.get('strip', True)) for k in ({'float_': False}, {'tabs': 208}, {'strip': False})] == [''] * 3)
+    case('a strip the state names is never taken for blocks: an empty list under it fails; without one the band begins under the tabs',
+         reads(picture(rows=False), strip=True) != '' and reads(picture(rows=False, strip=True), strip=False) == '')
+    got = reads(lambda x, y: (247, 245, 239) if y < 2000 else picture()(x, y))
+    case('a main screen whose place tabs are not in the shot fails: its head cannot be told from its blocks', 'place tabs' in got, got)
+    case('a page: rows under its title read as drawn; with none, a float alone does not pass for them',
+         reads(picture(page=True), main=False) == '' and reads(picture(page=True, rows=False), main=False).startswith('nothing drawn'),
+         (reads(picture(page=True), main=False), reads(picture(page=True, rows=False), main=False)))
+    got = reads(picture(tabs=320, float_from=470))
+    case('a head so tall that the float stands right under it leaves nothing to read: said, and failed', got.startswith('no room between the head and the float'), got)
+    case('with no frame of the tab bar in the state the shot is read at 3 pixels a point, to just above where the bar stands',
+         drawn_in(1206, 2622, picture(), None, True, True) == '' and drawn_in(1206, 2622, picture(rows=False), None, True, True).startswith('nothing drawn'),
+         (drawn_in(1206, 2622, picture(), None, True, True), drawn_in(1206, 2622, picture(rows=False), None, True, True)))
+    at = {'shell': {'root': {'bar': {'frame': frame()}}}, 'log': {'path': [], 'card': None, 'form': None, 'controls': ['place:#1', 'strip:#1', 'else']}}
+    case('what a state says of its shot: a main screen with its strip, a place without one, a page, a card, a form',
+         [facing(x) for x in (at, dict(at, log=dict(at['log'], controls=['place:#1', 'else'])), dict(at, log=dict(at['log'], path=['thisweek'])),
+                              dict(at, log=dict(at['log'], card='day')), dict(at, log=dict(at['log'], form={'kind': 'run'})), None)]
+         == [('main', True, frame()), ('main', False, frame()), ('page', False, frame()), ('page', False, frame()), ('form', False, frame()), ('main', False, None)])
+    empty = lambda _p: (1206, 2622, picture(rows=False))
+    case('a route\'s shot is read by what its state says: an empty list fails on a main screen with its strip, and the same pixels would pass as a page\'s or a place\'s without one',
+         undrawn('x.png', at, empty).startswith('nothing drawn') and undrawn('x.png', dict(at, log=dict(at['log'], path=['thisweek'])), empty) == ''
+         and undrawn('x.png', dict(at, log=dict(at['log'], controls=['place:#1'])), empty) == '',
+         (undrawn('x.png', at, empty), undrawn('x.png', dict(at, log=dict(at['log'], path=['thisweek'])), empty)))
+    launch = lambda: made([dict(right[0]), dict(right[1], shell=at['shell'], log=dict(own, controls=at['log']['controls'])), dict(right[2])])
+    case('a route passes with its launch right and its blocks drawn; a launch that is right over an empty list fails by its shot, and a wrong launch by its own words',
+         [verdict('log-native', today, launch(), 'x.png', lambda _p: (1206, 2622, picture())), verdict('log-native', today, launch(), 'x.png', empty)[:14],
+          verdict('log-native', today, made(right, late=True), 'x.png', empty)] == ['', 'nothing drawn ', 'the launch never ended'],
+         [verdict('log-native', today, launch(), 'x.png', lambda _p: (1206, 2622, picture())), verdict('log-native', today, launch(), 'x.png', empty)])
+    with tempfile.TemporaryDirectory() as d:
+        gone, junk = os.path.join(d, 'gone.png'), os.path.join(d, 'junk.png')
+        with open(junk, 'w') as f:
+            f.write('not a picture')
+        case('a shot that is not there, or cannot be read, fails, a form\'s too',
+             [undrawn(gone, at), undrawn(junk, at), undrawn(gone, dict(at, log=dict(at['log'], form={'kind': 'run'})))] == ['no shot', 'the shot could not be read', 'no shot'],
+             [undrawn(gone, at), undrawn(junk, at), undrawn(gone, dict(at, log=dict(at['log'], form={'kind': 'run'})))])
     keys = {k: k for k in PAGES}
     ask = {'keys': dict(keys, workout='workout:Push', move='move:2026-12-28', run='run:7:2026-12-27'), 'has': {k: True for k in PAGES},
            'days': [{'iso': '2026-12-28', 'today': True, 'kind': 'lift', 'logs': 0}, {'iso': '2026-12-29', 'today': False, 'kind': 'rest', 'logs': 0},
@@ -337,7 +501,7 @@ def main():
         own = (ev.state('at') or {}).get('log') or {}
         kinds.update(own.get('blocks') or [])
         fields.update((own.get('form') or {}).get('fields') or [])
-        said(os.path.basename(shot), judge(name, w, ev) or prt.blank(shot))
+        said(os.path.basename(shot), verdict(name, w, ev, shot))
     try:
         rooms = [r for r in opts.rooms.replace(' ', ',').split(',') if r]
         # the data goes in at the end of the launch before the one that draws it, and is given time to be written down

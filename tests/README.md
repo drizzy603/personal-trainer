@@ -731,7 +731,10 @@ lift day of the week (`log/day/<date>`), each page behind them by its key (`log/
 `log/workout:<day>`, `log/weighins` ...) and each of the four forms (`log/form/weight`), in
 each room. A shot waits for ShellProbe's `log.wait` (for a form, its sheet standing), and a
 launch passes with the place, the day, the pages and the form it asked for on the glass,
-blocks in the store, fields in a form and ink in the shot. Which pages there are is asked of
+blocks in the store, fields in a form and ink in the shot where its blocks stand: from under
+the place tabs (and the week's strip; a page's title) to the top of the float, the tab bar's
+where there is none, so an empty list between a head and a float fails (a form's shot is read
+whole, as native Progress'). Which pages there are is asked of
 the page once the logs are in: one that is not there with these logs is said and not shot
 (readiness needs Health's figures), one the logs must give fails; a page of `_LG_PAGES` or
 a form of `_LG_FORMS` that is not on the tool's list fails. The kinds of block and field
