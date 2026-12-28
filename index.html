@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-9"/>
+<meta name="build" content="20261228-10"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4415,24 +4415,26 @@ function _heldLift(name){
 // By its last word. A repetition that ends in a hold is a repetition: in "Calf Raise with 2-Second Hold", "Pull Up from Dead
 // Hang", "Push Up to Plank" what stands before the joint decides (web 20261228-2: twelve calf raises were twelve seconds).
 function _heldName(n){
-  var m=/^(.+?)(?:\s+(?:with|and|from)\s|\s*(?:\bw\/|[&+])\s*|\s+(?:to|into)\s+(?=.*\bplanks?$)|\s+(?=\d+[\s-]*(?:s|secs?|seconds?)\b[\s-]*holds?$))/.exec(n);
-  return /\b(planks?|holds?|hangs?|pinch(es)?|(l|wall)[\s-]?sits?)$/.test(n) && (!m || _heldName(m[1]));
+  var m=/^(.+?)(?:\s+(?:with|and|from)\s|\s*(?:\bw\/|[&+])\s*|\s+(?:to|in|into)\s+(?=.*\bplanks?$)|\s+into\s+|\s+to\s+(?=holds?$)|\s+(?=(?:\d+|one|two|three|four|five)[\s-]*(?:s|secs?|seconds?|counts?)\b.*\bholds?$))/.exec(n);
+  return /\b(planks?|holds?|hangs?|pinch(es)?|(l|wall)[\s-]?sits?)$/.test(n) && !/\b(commando|walking|spider-?man|jumping|up[\s-]*(and[\s-]*)?down) planks?$/.test(n) && (!m || _heldName(m[1]));
 }
 function _timedLift(name){
   var k=String(name);
   if(_timedMemo[k]===undefined) _timedMemo[k]=_heldLift(name) || /\b(carry|carries|(farmer\S*|yoke|suitcase) walks?|(sled|prowler) (push|pull|drag)(e?s)?)$/.test(_liftBaseName(name));
   return _timedMemo[k];
 }
-// Done with the body alone when no load is named: a plank asked for "your load".
+// Done with the body alone when no load is named: a plank asked for "your load". So is every lift held for time but one whose
+// equipment or name is a weight ("Wall", "Mat" and "Pull-up bar" in the owner's own are none).
+var _WEIGHT=/\b(weights?|weighted|loaded|barbell|bb|ez|dumb-?bells?|db|kettle-?bells?|kb|plates?|farmer\S*|trap|goblet|suitcase|cable|machine|smith|zercher|front rack|rack (pulls?|holds?)|deadlifts?|axle|sandbag|sled|yoke|vest|belt|med(icine)?[\s-]?balls?|pinch(es)?|overhead|(lateral|side|front) raises?|shrugs?|(front|back) squats?|(bench|leg|chest|shoulder|military) press)\b/i;
 function _bodyAlone(name){
   if(_noLoadLift(name)) return true;
-  var lib=_libLift(name), says=!!lib && !/^(not specified)?$/i.test(String(lib.equip||'').trim());   // the library's word goes first
-  return !says && _heldLift(name) && !/\b(weighted|loaded|barbell|bb|ez|dumb-?bells?|db|kettle-?bells?|kb|plates?|farmer\S*|trap|goblet|suitcase|cable|machine|zercher|rack|deadlift|axle|sandbag|pinch(es)?)\b/i.test(name);
+  var lib=_libLift(name), mute=/\b(body[\s-]*weight|no weights?)\b/gi;
+  return _heldLift(name) && !_WEIGHT.test(((lib && lib.equip)||'').replace(mute,'')) && !_WEIGHT.test(String(name).replace(mute,''));
 }
 // The reps of a set as they are said beside its load: a lift held for time counts seconds.
-function _repsTxt(name, r){ return _heldLift(name) && /\d/.test(r) && !/[a-z"'\u2032\u2033]/i.test(r) ? r+' s' : String(r); }   // "45s", "1 min" say it themselves
+function _repsTxt(name, r){ return _heldLift(name) && /\d/.test(r) && !/[a-z"':\u2019\u201d\u2032\u2033]/i.test(r) ? r+' s' : String(r); }   // "45s", "1 min", "0:45" say it themselves
 // The same with no load beside it: "8 reps", "45 s"; a carry's is the bare number, since nobody says whether it is metres or steps.
-function _repsAlone(name, r){ return _timedLift(name) ? _repsTxt(name, r) : r+' reps'; }
+function _repsAlone(name, r){ return _timedLift(name) ? _repsTxt(name, r) : r+(String(r)==='1' ? ' rep' : ' reps'); }
 // What the body weighed on a day, lb: the newest weigh-in up to it, the first one there is for a day before that, 0 with
 // none. With no date (a workout under way) the newest of all.
 var _bwOnMemo={}, _bwOnV=-1;
@@ -5062,7 +5064,7 @@ function _newSaid(s, names){
 function _topSetTxt(s, name){
   var t=null, r=0;
   ((s && s.exercises)||[]).forEach(function(e){ if(e && e.name===name){ t=_prMerge(t, _prTop(e)); _exPairs(e).forEach(function(p){ if(p[0]>r) r=p[0]; }); } });
-  return t ? _prSetTxt(name, t) : r>0 ? (_bodyAlone(name) ? 'BW × '+_repsTxt(name, r) : _plural(r,'rep')) : '';
+  return t ? _prSetTxt(name, t) : r>0 ? (_bodyAlone(name) ? 'BW × '+_repsTxt(name, r) : _repsAlone(name, r)) : '';
 }
 // The best loads as the coach is told them, at most max of them: [the PRs, the first logs nothing has beaten yet].
 function _bestLoads(max){
@@ -9253,7 +9255,7 @@ function _debriefPrompt(sess){
   return 'You are a terse, sharp strength coach. In AT MOST 2 short sentences, give one specific observation '+
     'and one cue for next time about this just-finished '+_dayLabel(sess.type)+' session. Compare with the previous session when it says something. No greetings, no fluff. '+
     _coachUnitsNote()+'Any weight you suggest must be a multiple of '+_plateStepDisp()+' '+_uW()+'.\n'+
-    (_isDeloadWk({bName:_sessBlock(sess)}) ? 'It was done in the programme\'s lighter week: less load and less volume than last time are planned, no setback.\n' : '')+
+    (!_isDeloadWk({bName:_sessBlock(sess)}) ? '' : 'It was done in the programme\'s lighter week'+({sets:', which plans less load; not every planned set was done.', loads:', which plans less load; it stayed well under that plan too.'}[_planShort(sess)] || ': less load and less volume than last time are planned, no setback.')+'\n')+
     'Session: '+lines+(filed.recs.length?'\nNew PRs: '+filed.recs.join(', '):'')+(filed.firsts.length?'\nFirst time doing: '+filed.firsts.join(', '):'')+prevLine+trend+rdLine+profLine;
 }
 // What a workout is praised for: [its records, its first times], as names.
@@ -11832,11 +11834,15 @@ function _fmtDur(ms){
   var pad=function(n){ return (n<10?'0':'')+n; };
   return h>0 ? h+':'+pad(m)+':'+pad(sec) : m+':'+pad(sec);
 }
-// Were as many sets done as that week's plan has for the day? A lift swapped for the day counts as the one it stood in for.
-function _planDone(s){
-  var w=((getCustomRoutine()||{}).weeks||[])[(parseInt(s.week,10)||0)-1]||{}, n=0;
-  (w[String(s.type||'').toLowerCase()]||[]).forEach(function(e){ n+=parseInt(e && e.sets)||3; });
-  return (s.exercises||[]).reduce(function(t, e){ return t+_exSetPairs(e).length; }, 0)>=n;
+// What a workout fell short of that week's plan for its day in: 'sets' (a lift swapped for the day counts as the one it stood in
+// for), 'loads' (all of the sets, but a tenth or more under what the plan lifts), '' in nothing.
+function _planShort(s){
+  var w=((getCustomRoutine()||{}).weeks||[])[(parseInt(s.week,10)||0)-1]||{}, n=0, did=(s.exercises||[]).reduce(function(t, e){ return t+_exSetPairs(e).length; }, 0);
+  var plan=(w[String(s.type||'').toLowerCase()]||[]).filter(Boolean).map(function(e){
+    var sets=parseInt(e.sets)||3; n+=sets;
+    return {name:e.name, sets:_exSetPairs({sets:sets, reps:e.reps, weight:e.weight, weightLog:e.weights}).map(function(p){ return {reps:p[0], weight:p[1]}; })};
+  });
+  return did<n ? 'sets' : _volOf(s)<.9*calcVolume(plan, s.date) ? 'loads' : '';
 }
 // The one line under a finished workout. later: read again for the card on Today, by the ledger alone, as Today's marks are.
 // plain: the same in the native Log's words.
@@ -11848,7 +11854,7 @@ function _completeInsight(rec, pct, label, later, plain){
   if(firsts.length) return 'First time on '+(firsts.length>2 ? firsts.length+' lifts' : firsts.join(' and '))+(firsts.length>1 ? ': these are the ones to beat.' : ': that is the one to beat.');
   // A lighter week took the load off itself: less is no news of the owner's, and nobody is told to look at their sleep. One
   // cut short did less than the week asks.
-  if(pct!=null && pct<=-3 && _isDeloadWk({bName:_sessBlock(rec)}) && _planDone(rec)) return plain ? 'You lifted '+Math.abs(pct)+' % less than on your last '+label+', as a lighter week asks. The rest is part of the plan.'
+  if(pct!=null && pct<=-3 && _isDeloadWk({bName:_sessBlock(rec)}) && !_planShort(rec)) return plain ? 'You lifted '+Math.abs(pct)+' % less than on your last '+label+', as a lighter week asks. The rest is part of the plan.'
     : 'Lighter than last time by '+Math.abs(pct)+'%, as this week asks. The rest is part of the plan.';
   if(plain) return pct!=null && pct>=3 ? 'You lifted '+pct+' % more than on your last '+label+'. Stay at these loads, and add weight once the last set feels good.'
     : pct!=null && pct<=-3 ? 'You lifted '+Math.abs(pct)+' % less than on your last '+label+'. If you did not plan that, look at your sleep and your food first.'
@@ -12065,9 +12071,14 @@ function _runnerFit(){
   // A record stands on one line ("47.5 × 45 s"), as large as its room lets it: measured anew at each step of --r-big, which
   // it goes with (cut to its room before Larger Text had given that back, it stayed small).
   var hero=card.querySelector('.kt-pr-hero'), own=hero && (hero.dataset.size=hero.dataset.size||hero.style.fontSize||'inherit');
+  // The space between its letters does not shrink with them; measured again until it stands: where letters are whole pixels
+  // wide (Linux) they do not shrink by quite their size either.
   var line=function(){
     if(!hero) return; hero.style.fontSize=own==='inherit' ? '' : own;
-    if(hero.scrollWidth>hero.clientWidth) hero.style.fontSize=Math.floor(parseFloat(getComputedStyle(hero).fontSize)*hero.clientWidth/hero.scrollWidth*10-5)/10+'px';
+    for(var i=0;i<9 && hero.scrollWidth>hero.clientWidth;i++){
+      var is=getComputedStyle(hero), air=(parseFloat(is.letterSpacing)||0)*hero.textContent.length;
+      hero.style.fontSize=Math.floor(parseFloat(is.fontSize)*(hero.clientWidth-air)/(hero.scrollWidth-air)*10-.5)/10+'px';
+    }
   };
   var nums=[].slice.call(card.querySelectorAll('.kt-step-input')), first=[].slice.call(card.querySelectorAll('.kt-r-card-meta'));
   var wide=function(e){ return e.scrollWidth>e.clientWidth; }, tall=function(){ return !!sc && sc.scrollHeight>sc.clientHeight+1; };
@@ -12447,7 +12458,7 @@ function _renderRunnerIdleBody(ex, next){
     ? '<div class="kt-r-card-last">'+_esc('LAST · '+wDisp(lastW)+' × '+_repsTxt(ex.name, last.top.r))+' '+deltaStr+'</div>'
     // Said only of a lift no workout holds under any name: over a pull-up done with the body alone it stood every week. One
     // done before in another form alone (a pause, a grip) has no last time of its own, and no first: no line.
-    : last ? '<div class="kt-r-card-last">'+_esc('LAST · '+(_bodyAlone(ex.name) ? 'BW × '+_repsTxt(ex.name, last.reps) : _plural(last.reps,'rep').toUpperCase()))+'</div>'
+    : last ? '<div class="kt-r-card-last">'+_esc('LAST · '+(_bodyAlone(ex.name) ? 'BW × '+_repsTxt(ex.name, last.reps) : _repsAlone(ex.name, last.reps).replace(/reps?$/, function(t){ return t.toUpperCase(); })))+'</div>'
     : _liftHeld(ex.name) ? '' : '<div class="kt-r-card-last">FIRST TIME LOGGING</div>';
   var up = runnerSession.exercises[_runnerNextTodo()];   // where the button goes; none after this one: no line
   var nextBlock = up
@@ -13068,7 +13079,7 @@ function _renderRunnerDoneBody(ex){
   // the gold ◆ forever).
   var beatHTML='';
   if(_runnerPrBeat && _runnerPrBeat.ex===ex.name){
-    beatHTML='<div style="text-align:center;">'+
+    beatHTML='<div style="text-align:center;width:100%;">'+   // as wide as the card, not as its text: _runnerFit measures the record against it
       '<div class="kt-pr-eyebrow" style="margin-top:0;">◆ NEW RECORD · BEST WAS '+_prLoadTxt(ex.name, _runnerPrBeat.best).toUpperCase()+'</div>'+
       '<div class="kt-pr-hero" style="font-size:clamp(36px,13vw,48px);">'+_prHeroHTML(ex.name)+'</div>'+
     '</div>';
@@ -13117,7 +13128,7 @@ function openRunnerExEdit(idx){
   _rExEditRepsHint=(_rExEditReps===''&&_tr!=null)?String(_tr):'';
   _rExEditWeight =runnerWeights[ex.name]!=null?runnerWeights[ex.name]:(parseFloat(ex.weight)||0);
   _rExEditAutoW  =_rExEditWeight;   // the load the sheet itself put in the field: another one there is the owner's
-  _rExEditSeed   ={w:_rExEditWeight, r:_rExEditReps, s:_rExEditSets, at:_ti};   // at: the set whose numbers these are
+  _rExEditSeed   ={w:_rExEditWeight, r:_rExEditReps, hint:_rExEditRepsHint, s:_rExEditSets, at:_ti};   // at: the set whose numbers these are
   _rExEditApply  =false;   // "Also update my programme" is a per-edit choice, never left on from the last sheet
   // ex.ss means "paired with the NEXT card", so the current partner is the one
   // sitting below. The sheet lets you choose a different one.
@@ -13284,6 +13295,10 @@ function runnerExPickExercise(name){
   // so a lift nothing is known of goes on at the load they stand at (0 would be saved as the rest of the workout).
   var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
   if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name) || (runnerCompleted[_own]>0 && _rExEditSeed && !_noLoadLift(name) ? _rExEditSeed.w : 0);
+  if(_heldLift(name)!==_heldLift(_rExEditName)){   // seconds are no repetitions: the count starts anew, or as the lift itself has it
+    var _back=name===_own && _rExEditSeed;
+    _rExEditReps=_back ? _rExEditSeed.r : _weekScheme(getWkData(), !!runnerSession.exercises[runnerExEditIdx].isMain, name).reps; _rExEditRepsHint=_back ? _rExEditSeed.hint : '';
+  }
   _rExEditName=name; _rExPickDirect=false; _closeRunnerExPicker();
 }
 // Another card in the session (not the one at idx) already holds this name.
@@ -13714,7 +13729,7 @@ function _progWorkWk(W, c, slot, name){
   return -1;
 }
 function _medianOf(w, slot, field){
-  var v=((w&&w[slot])||[]).filter(function(r){ return r && !r.isMain; }).map(function(r){ return parseFloat(r[field])||0; }).filter(function(x){ return x>0; });
+  var v=((w&&w[slot])||[]).filter(function(r){ return r && !r.isMain && (field!=='reps' || !_heldLift(r.name)); }).map(function(r){ return parseFloat(r[field])||0; }).filter(function(x){ return x>0; });
   return v.length?Math.round(_median(v)):0;
 }
 // ADD: into every week from c on (o.onlyThisWeek: week c alone), after `after`
@@ -13745,7 +13760,7 @@ function _progAdd(cr, slot, ex, c, after, o){
     var dl=_isDeloadWk(w), row, sch=o.perWeek ? o.perWeek(w, !!ex.isMain) : null;
     if(sch) row={name:ex.name, sets:sch.sets, reps:sch.reps, rpe:sch.rpe, weight:0,
       isMain:!!(ex.isMain || (wasEmpty && !list.length && o.firstIsMain!==false)), rec:null};
-    else row={name:ex.name, sets:dl?(_medianOf(w,slot,'sets')||ex.sets):ex.sets, reps:dl?(_medianOf(w,slot,'reps')||ex.reps):ex.reps,
+    else row={name:ex.name, sets:dl?(_medianOf(w,slot,'sets')||ex.sets):ex.sets, reps:dl && !_heldLift(ex.name)?(_medianOf(w,slot,'reps')||ex.reps):ex.reps,
       rpe:dl?(_medianOf(w,slot,'rpe')||ex.rpe||7):(ex.rpe||7), weight:0,
       isMain:!!(ex.isMain || (wasEmpty && !list.length && o.firstIsMain!==false)), rec:null};
     var at=-1; if(after) list.forEach(function(e,i){ if(e.name===after) at=i; });
@@ -13857,6 +13872,7 @@ function _progSwap(cr, slot, from, to, c, N, o){
     if(N>0 && Pc>0 && P>0) _setRowLoad(r, _snapU(P*N/Pc), function(y){ return y*N/Pc; });
     else if(N>0 && j===c){ r.weight=_snapU(N); delete r.weights; }
     else if(!(N>0)){ r.weight=0; delete r.weights; }
+    if(_heldLift(to)!==_heldLift(from)){ if(Array.isArray(r.reps)) delete r.weights; r.reps=0; r.reps=_weekScheme(w, !!r.isMain, to).reps; }   // twelve crunches are no plank of twelve seconds
     n++;
   }
   if(N>0 && !(Pc>0) && !o.onlyThisWeek) _progClimb(cr, slot, to, c, _snapU(Nw), {markOwner:o.markOwner, Pc0:0});
@@ -13970,12 +13986,12 @@ function _routineEquip(cr){
 }
 // A week's own scheme for a new row: the median sets/reps/RPE of that week's
 // rows of the same kind (main or accessory), so a deload week gets a deload.
-function _weekScheme(w, main, name){   // name: a lift held for time takes half a minute, not the week's reps
+function _weekScheme(w, main, name){   // name: a lift held for time takes half a minute, not the week's reps, and its seconds are nobody else's
   var s=[], r=[], p=[];
   LIFT_KEYS.forEach(function(k){ ((w&&w[k])||[]).forEach(function(e){
     if(!e || !!e.isMain!==!!main) return;
     var ss=parseInt(e.sets)||0, rr=_repsNum(e.reps), pp=parseFloat(e.rpe)||0;
-    if(ss>0) s.push(ss); if(rr>0) r.push(rr); if(pp>0) p.push(pp);
+    if(ss>0) s.push(ss); if(rr>0 && !_heldLift(e.name)) r.push(rr); if(pp>0) p.push(pp);
   }); });
   // The most common value (ties to the lower): an average of 10s and 12s read "3×11".
   var mode=function(a, d){ if(!a.length) return d; var c={}, best=a[0], bn=0; a.forEach(function(x){ c[x]=(c[x]||0)+1; if(c[x]>bn || (c[x]===bn && x<best)){ bn=c[x]; best=x; } }); return best; };
@@ -14353,7 +14369,7 @@ function _rtOpenEdit(slot, name){
   // What the editor opened with: Save writes only what differs from it. Comparing the shown
   // kg (rounded to 0.5) with the stored lb, or a defaulted RPE 8 with none, rewrote untouched
   // loads down the programme and marked the row EDITED.
-  _rtEdit.sets0=_rtEdit.sets; _rtEdit.reps0=_rtEdit.reps; _rtEdit.w0=_rtEdit.w; _rtEdit.rpe0=_rtEdit.rpe;
+  _rtEdit.sets0=_rtEdit.sets; _rtEdit.reps0=_rtEdit.reps; _rtEdit.own=[_rtEdit.reps, plain]; _rtEdit.w0=_rtEdit.w; _rtEdit.rpe0=_rtEdit.rpe;
   _paintRoutines();
   var t=document.getElementById('rtEditTitle'); if(t){ try{ t.focus({preventScroll:true}); }catch(e){} }
 }
@@ -14363,10 +14379,19 @@ function _rtStepTo(v, d, lo, hi){ return d<0 ? (v<=lo ? v : Math.max(lo, v+d)) :
 function _rtStep(field, d){
   var e=_rtEdit; if(!e) return;
   if(field==='sets') e.sets=_rtStepTo(e.sets, d, 1, 10);
-  else if(field==='reps' && e.repsPlain) e.reps=_rtStepTo(e.reps, d, 1, 50);
+  else if(field==='reps' && e.repsPlain) e.reps=_heldLift(e.swapTo||e.name) ? _rtStepTo(e.reps, d*5, 5, 600) : _rtStepTo(e.reps, d, 1, 50);
   else if(field==='rpe') e.rpe=_rtStepTo(e.rpe, d, 5, 10);
   else if(field==='w') e.w=Math.max(0, Math.round((e.w+d*_plateStepDisp())*100)/100);
   _paintRoutines();
+}
+// The lift that takes this one's place. Seconds are no repetitions: the count starts as _progSwap writes it, or is the lift's own again.
+function _rtSwapPick(name){
+  var e=_rtEdit; if(!e) return;
+  if(_heldLift(name)!==_heldLift(e.swapTo||e.name)){
+    var w=getWkData(), r=_progRow(w, e.slot.toLowerCase(), e.name), own=_heldLift(name)===_heldLift(e.name);
+    e.reps=e.reps0=own ? e.own[0] : _weekScheme(w, !!(r && r.isMain), name).reps; e.repsPlain=own ? e.own[1] : true;
+  }
+  e.swapTo=name; e.picking=false; _paintRoutines();
 }
 // Apply the editor's draft to a programme (the preview runs it on a copy).
 function _rtApply(cr, e){
@@ -14426,14 +14451,14 @@ function _rtEditHTML(cr, c){
     var q=String(e.q||'').trim().toLowerCase(), have={}; (cr.weeks[c][key]||[]).forEach(function(x){ have[x.name]=1; });
     var hits=getAllExercises().filter(function(x){ return !have[x.name] && (!q || x.name.toLowerCase().indexOf(q)>=0 || String(x.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,10);
     picker='<div class="kt-bd-pick"><input id="rtSwapSearch" type="search" placeholder="Swap for…" aria-label="Search the library for a swap" value="'+_esc(e.q||'')+'" oninput="_rtEdit.q=this.value;_paintRoutines();var s=document.getElementById(\'rtSwapSearch\');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}"/>'+
-      hits.map(function(x){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(x.name)+'" onclick="_rtEdit.swapTo=this.dataset.n;_rtEdit.picking=false;_paintRoutines();">'+_esc(x.name)+'<span>'+_esc(x.cat||'')+'</span></button>'; }).join('')+'</div>';
+      hits.map(function(x){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(x.name)+'" onclick="_rtSwapPick(this.dataset.n)">'+_esc(x.name)+'<span>'+_esc(x.cat||'')+'</span></button>'; }).join('')+'</div>';
   }
   return '<div class="kt-sheet-head"><div><button type="button" class="kt-rt-back" onclick="_rtEdit=null;_paintRoutines();">‹ Your days</button>'+
       '<div class="kt-sheet-title" id="rtEditTitle" tabindex="-1">'+_esc(e.swapTo||e.name)+'</div>'+
       '<div class="kt-rt-sub" style="margin:2px 0 0;">'+_esc(_dayLabel(e.slot))+' · week '+(c+1)+(e.swapTo?' · swapping '+_esc(e.name):'')+'</div></div>'+
       '<button type="button" class="kt-sheet-x" aria-label="Close" onclick="closeRoutines()">✕</button></div>'+
     stepper('Sets','sets',e.sets,'')+
-    (e.repsPlain?stepper('Reps','reps',e.reps,''):'<div class="kt-rt-step"><span class="kt-rt-step-l">Reps</span><span class="kt-rt-step-v">'+_esc(String(e.reps))+'</span></div>')+
+    (e.repsPlain?stepper(_heldLift(e.swapTo||e.name)?'Seconds':'Reps','reps',e.reps,''):'<div class="kt-rt-step"><span class="kt-rt-step-l">Reps</span><span class="kt-rt-step-v">'+_esc(String(e.reps))+'</span></div>')+
     stepper('Weight','w',e.w>0?e.w:'—',e.w>0?_uW():'')+
     stepper('RPE','rpe',e.rpe,'')+
     '<div class="kt-rt-lbl">APPLIES</div>'+chips([['from','From week '+(c+1)+' on'],['only','Week '+(c+1)+' only']], e.scope, 'scope')+
@@ -15510,7 +15535,7 @@ function buildStarterRoutine(a){
             if(_kgS && weight>0) weight=_coachLoadIn(weight);   // back to lb, on the kg grid
           }
           return {name:name, isMain:isMain, sets:(isMain?sc[2]:(b.name==='DELOAD'?2:3)),
-            reps:sc[0], rpe:sc[1], weight:weight};
+            reps:_heldLift(name)?30:sc[0], rpe:sc[1], weight:weight};
         });
       });
       var rn=0;
@@ -16380,13 +16405,13 @@ function openSessionEditor(id){
         'style="width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:9px 11px;color:var(--text);font-size:14px;font-weight:700;box-sizing:border-box;font-family:inherit;margin-bottom:8px;"/>'+
       '<div style="display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;margin-bottom:6px;">'+
         '<span></span>'+
-        '<span class="kt-mono" style="font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-align:center;">REPS</span>'+
+        '<span class="kt-mono" style="font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-align:center;">'+(_heldLift(ex.name)?'SECONDS':'REPS')+'</span>'+
         '<span class="kt-mono" style="font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-align:center;">'+_uW().toUpperCase()+'</span>'+
       '</div>'+
       pair.map(function(p,si){
         return '<div style="display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;align-items:center;margin-bottom:6px;">'+
           '<span class="kt-mono" style="font-size:10px;font-weight:700;color:var(--muted);">SET '+(si+1)+'</span>'+
-          '<input id="se_'+ei+'_'+si+'_r" type="number" inputmode="numeric" min="0" value="'+p[0]+'" aria-label="'+_esc(ex.name)+', set '+(si+1)+' reps" style="'+inp+'"/>'+
+          '<input id="se_'+ei+'_'+si+'_r" type="number" inputmode="numeric" min="0" value="'+p[0]+'" aria-label="'+_esc(ex.name)+', set '+(si+1)+(_heldLift(ex.name)?' seconds':' reps')+'" style="'+inp+'"/>'+
           '<input id="se_'+ei+'_'+si+'_w" type="number" inputmode="decimal" step="0.5" min="0" value="'+(p[1]!==''&&p[1]!=null?wDisp(p[1]):'')+'" aria-label="'+_esc(ex.name)+', set '+(si+1)+' '+_uW()+'" style="'+inp+'"/>'+
         '</div>';
       }).join('')+
@@ -19520,7 +19545,7 @@ function _cmpExStats(name, pairs){
     if(e>e1) e1=e;
   });
   top=top||{w:0, r:0};
-  return {top:top, e1:e1, sets:pairs.length, reps:reps, topTxt:(top.w>0?fmtW(top.w):'BW')+' \u00d7 '+top.r};
+  return {top:top, e1:e1, sets:pairs.length, reps:reps, topTxt:(top.w>0?fmtW(top.w):'BW')+' \u00d7 '+_repsTxt(name, top.r)};
 }
 // Exact names first, then leftovers by base name ("(Top Set)"/"(Backoff)"
 // suffixes off). Never fuzzy: a different spelling lands in ONLY ON.
@@ -19610,7 +19635,7 @@ function _cmpLiftBody(T, N){
     var dW=Math.round((wDisp(sN.top.w)-wDisp(sT.top.w))*100)/100, dR=sN.top.r-sT.top.r;
     var parts=[];
     if(dW) parts.push(_cmpSign(dW)+Math.abs(dW)+' '+_uW());
-    if(dR) parts.push(_cmpSign(dR)+Math.abs(dR)+' '+(Math.abs(dR)===1?'rep':'reps'));
+    if(dR) parts.push(_cmpSign(dR)+_repsAlone(r.nNames[0], Math.abs(dR)));
     var eT=Math.round(wDisp(sT.e1)*10), eN=Math.round(wDisp(sN.e1)*10);
     var up=(eT>0 || eN>0) ? eN>eT : dR>0;
     var chip=parts.length ? '<span class="kt-vs-d'+(up?' up':'')+'">'+parts.join(' \u00b7 ')+'</span>' : _cmpDelta(0,'',0);
@@ -19621,7 +19646,7 @@ function _cmpLiftBody(T, N){
       '<div class="kt-vs-name">'+_esc(r.name)+'</div>'+
       '<div class="kt-vs-v"><span class="a">'+sT.topTxt+(hasPr(r.tNames,a.prs)?prMark:'')+'</span>'+ar+
         '<span class="b">'+sN.topTxt+(hasPr(r.nNames,b.prs)?prMark:'')+'</span></div>'+
-      '<div class="kt-vs-sub">'+_plural(sT.sets,'set')+' \u00b7 '+_plural(sT.reps,'rep')+ar+_plural(sN.sets,'set')+' \u00b7 '+_plural(sN.reps,'rep')+'</div>'+
+      '<div class="kt-vs-sub">'+_plural(sT.sets,'set')+' \u00b7 '+_repsAlone(r.tNames[0], sT.reps)+ar+_plural(sN.sets,'set')+' \u00b7 '+_repsAlone(r.nNames[0], sN.reps)+'</div>'+
       logged(r.tNames, dT)+logged(r.nNames, dN)+
     '</div>'+chip+'</div>';
   });
@@ -19630,7 +19655,7 @@ function _cmpLiftBody(T, N){
     return _cmpSecHd((sameDay?'ONLY ':'ONLY ON ')+day.toUpperCase()+' \u00b7 '+list.length, '')+list.map(function(g){
       var st=_cmpExStats(g.names[0], g.pairs);
       return '<div class="kt-vs-row kt-vs-only"><div class="kt-vs-main"><div class="kt-vs-name">'+_esc(g.name)+'</div>'+
-        '<div class="kt-vs-sub">'+_plural(st.sets,'set')+' \u00b7 '+_plural(st.reps,'rep')+' \u00b7 top '+st.topTxt+'</div></div></div>';
+        '<div class="kt-vs-sub">'+_plural(st.sets,'set')+' \u00b7 '+_repsAlone(g.names[0], st.reps)+' \u00b7 top '+st.topTxt+'</div></div></div>';
     }).join('');
   };
   html+=only(m.onlyT, dT)+only(m.onlyN, dN);
@@ -19879,7 +19904,6 @@ function _shareCardModel(s){
   var prs=_recNames(s), firsts=_firstsOf(s);
   var sd=String(s.date||todayISO());
   function maxReps(ex){ var m=0; _exPairs(ex).forEach(function(p){ if(p[0]>m) m=p[0]; }); return m; }
-  function repsTxt(d){ return (d>0?'+':'−')+Math.abs(d)+' rep'+(Math.abs(d)===1?'':'s'); }
   // Loads compare as the card shows them: kg rounds to 0.5, so one 72.5 kg can be stored as 160
   // and 159.8 lb. The top set is the most reps at the heaviest shown load, not the reps of a set
   // that is heavier only in storage: _prTop's rule, so the card, the COMPLETE sheet that opens it,
@@ -19911,14 +19935,14 @@ function _shareCardModel(s){
     if(ps.length){
       var ws=ps.map(function(p){ return p[1]; }), rs=ps.map(function(p){ return p[0]; });
       var sameW=ws.every(function(w){ return wDisp(w)===wDisp(ws[0]); }), sameR=rs.every(function(r){ return r===rs[0]; });
-      if(sameW && sameR) scheme=ps.length+' × '+rs[0]+(load(ws[0])?' · '+load(ws[0]):'');
-      else if(sameW) scheme=(load(ws[0])?load(ws[0])+' · ':'')+rs.join(', ')+' reps';
+      if(sameW && sameR) scheme=ps.length+' × '+_repsTxt(ex.name, rs[0])+(load(ws[0])?' · '+load(ws[0]):'');
+      else if(sameW) scheme=(load(ws[0])?load(ws[0])+' · ':'')+_repsAlone(ex.name, rs.join(', '));
       else scheme=ps.map(function(p){ return (p[1]>0?(bw?'+':'')+wDisp(p[1]):(bw?'BW':'0'))+'×'+p[0]; }).join('  ')+' '+U;   // 0 on a loaded lift is not bodyweight
     }
     var top=topOf([ex]), mr=maxReps(ex);
-    var topTxt=top ? _prSetTxt(ex.name, top) : (mr>0 ? mr+(mr===1?' rep':' reps') : '');
+    var topTxt=top ? _prSetTxt(ex.name, top) : (mr>0 ? _repsAlone(ex.name, mr) : '');
     var mv=_liftMoved(s, exs, at), delta='', up=!!mv && mv.d>0;
-    if(mv) delta=mv.kind==='first' ? 'first time' : mv.kind==='same' ? 'same as last' : mv.kind==='load' ? (up?'+':'−')+Math.abs(mv.d)+' '+U : repsTxt(mv.d);
+    if(mv) delta=mv.kind==='first' ? 'first time' : mv.kind==='same' ? 'same as last' : (up?'+':'−')+(mv.kind==='load' ? Math.abs(mv.d)+' '+U : _repsAlone(ex.name, Math.abs(mv.d)));
     return {name:ex.name, pr:mark && prs.indexOf(ex.name)>=0, scheme:scheme, top:topTxt, delta:delta, up:up};
   });
   var wk=parseInt(s.week,10)||0;
@@ -21313,7 +21337,7 @@ function _executeCoachToolRaw(name,input){
           // call asks for below (they were ignored while the chat reported them); a new one is built
           // from them. Either way it is the programme's version, not an owner's add.
           var outN=null; ((cr.weeks[cE].recOut||{})[keyE]||[]).forEach(function(e){ if(!outN && e && e.row && String(e.row.name).toLowerCase()===exN.toLowerCase()) outN=e.row.name; });
-          var a=_progAdd(cr, keyE, {name:outN||exN, sets:parseInt(input.sets)||3, reps:parseInt(input.reps)||10, rpe:parseInt(input.rpe)||8, weight:(wLbE!=null?wLbE:_knownLoadLb(exN, cr, cE))}, cE, input.after||null, {firstIsMain:false, onlyThisWeek:o.onlyThisWeek, workScale:wLbE==null});
+          var a=_progAdd(cr, keyE, {name:outN||exN, sets:parseInt(input.sets)||3, reps:parseInt(input.reps)||(_heldLift(outN||exN)?30:10), rpe:parseInt(input.rpe)||8, weight:(wLbE!=null?wLbE:_knownLoadLb(exN, cr, cE))}, cE, input.after||null, {firstIsMain:false, onlyThisWeek:o.onlyThisWeek, workScale:wLbE==null});
           if(a===-1){ whyE=exN+' is already on '+_dayLabel(slotE); return false; }
           n+=a; built=!outN; row=_progRow(cr.weeks[cE], keyE, outN||exN);
         }
@@ -24428,7 +24452,7 @@ function _prgKm(km){ return Math.round(dDisp(km)*10)/10; }          // a sum of 
 function _prgPace(sec){ return fmtPace(sec,{bare:true})+' per '+_uD(); }
 function _prgPaceNum(sec){ return Math.round(_uD()==='mi' ? sec*KM_PER_MI : sec); }
 // A set in words: '185 lb × 5', '+25 lb × 5' on a pull-up; with no load '9 reps', of a plank or a hang '60 s'.
-function _prgSet(name, w, r){ return w>0 ? _prLoadTxt(name, w)+(r>0 ? ' \u00d7 '+_repsTxt(name, r) : '') : _heldLift(name) ? r+' s' : _prgMany(r, 'rep'); }
+function _prgSet(name, w, r){ return w>0 ? _prLoadTxt(name, w)+(r>0 ? ' \u00d7 '+_repsTxt(name, r) : '') : _repsAlone(name, r); }
 function _prgUp(d, tenths){ return d>0 || d<0 ? (d>0 ? 'Up ' : 'Down ')+_prgNum(Math.abs(d), tenths)+' '+_uW() : 'No change'; }
 function _prgToDay(d){ d=_prgIso(d); return d ? {page:'day:'+d} : undefined; }
 function _prgRow(id, title, value, o){ o=o||{}; o.id=id; o.title=title; o.value=value; return o; }
@@ -26124,7 +26148,7 @@ function _wkIdx(){
 function _wkNum(l, name, i, or){ var v=parseFloat((l[name]||[])[i]); return isFinite(v) ? v : or; }
 // A set in words: '195 lb × 4', '+10 lb × 6' on a pull-up, '8 reps', '45 s' of a hold; a carry's bare number, since nobody
 // says whether it is metres or steps.
-function _wkSaid(name, w, r){ var n=_repsTxt(name, r); return w>0 ? _prLoadTxt(name, w)+' \u00d7 '+n : _timedLift(name) ? n : _prgMany(r, 'rep'); }
+function _wkSaid(name, w, r){ return w>0 ? _prLoadTxt(name, w)+' \u00d7 '+_repsTxt(name, r) : _repsAlone(name, r); }
 // One to come, in the plan's words: '60 lb × 8 to 10', '135 lb to the limit', '8 reps'.
 function _wkToDo(name, w, reps){
   var r=_lgReps(reps), n=/^\d+( to \d+| or more)?$/.test(r), load=w>0 ? _prLoadTxt(name, w) : '';

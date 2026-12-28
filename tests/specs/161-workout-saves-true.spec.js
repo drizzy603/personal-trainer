@@ -4,7 +4,7 @@
 // FP161_PAGE=<file> runs the cases on another page text, to show which fail on an older page; FP161_ONLY=<regex> runs
 // some of them: neither is ever a pass of the spec.
 const { assert } = require('../lib/harness');
-const { serial, J, eq, day, lift, BENCH, INCLINE, plan, session, using } = require('../lib/workout')('161');
+const { serial, J, eq, day, lift, BENCH, INCLINE, RAISE, plan, session, using } = require('../lib/workout')('161');
 
 const R = '#runner-root ';
 const relaunch = async (app) => { await app.wait(700); await app.page.reload({ waitUntil: 'load' }); await app.page.waitForFunction(() => typeof coachCardLoading !== 'undefined' && !coachCardLoading); };
@@ -56,14 +56,16 @@ serial('B: a target that carries its own unit is given no second one', () => usi
   const said = []; await app.start();
   for (const n of [1, 2, 3]) { await app.pill(n); said.push(await app.raw(R + '.kt-r-target-sets')); await app.card(); said.push(await app.raw(R + '.kt-eng-target')); await app.card(); }
   eq(said, ['3 sets \u00d7 45s', 'TARGET BW \u00d7 45s', '2 sets \u00d7 30-45 s', 'TARGET BW \u00d7 30-45 s', '2 sets \u00d7 20 sec each side', 'TARGET BW \u00d7 20 sec each side'], 'READY and the target');
+  eq(await app.page.evaluate(() => ['0:45', '1:00', '45\u201d', '45\u2033', '45"', '1 min', '45', 45].map((r) => _repsTxt('Plank', r))), ['0:45', '1:00', '45\u201d', '45\u2033', '45"', '1 min', '45 s', '45 s'], 'and the other ways it is written');
 }));
 serial('B: a lift with a hold in it counts its repetitions, and lifts pounds', () => using({ native: true, init: LOCK(), seed: plan([lift('Calf Raise with 2-Second Hold', 3, 12, 90, { isMain: true }), INCLINE()]) }, async (app, p) => {
   await app.start(); eq(await app.raw(R + '.kt-r-target-sets'), '3 sets \u00d7 12 reps', 'READY');
   await app.card(); eq([await app.raw(R + '.kt-step.reps .kt-step-lbl'), await app.raw(R + '.kt-eng-target')], ['REPS', 'TARGET 90 \u00d7 12'], 'the card');
   await app.log(1); eq((await p.evaluate(() => window.__lock)).pop().detail, '90 lb \u00d7 12', 'the Lock Screen');
   const held = (names) => p.evaluate((n) => n.filter((x) => _heldLift(x)), names);
-  const HOLDS = ['Plank', 'Side Plank', 'Wall Sit', 'L-Sit', 'Dead Hang', 'Flexed Arm Hang', 'Plate Pinch', 'Barbell Static Hold', '30-Second Hold', 'Plank 30s Hold', 'Toes to Bar Hold', 'Chest to Wall Handstand Hold', 'Plank and Hold', 'Plank to Side Plank', 'Goblet Squat Hold', 'Calf Raise Hold'];
-  const MOVES = ['Calf Raise with 2-Second Hold', 'Goblet Squat with Bottom Hold', 'Glute Bridge w/ Hold', 'Squat + Hold', 'Curl & Hold', 'Glute Bridge and Hold', 'Chin Up 5-Second Hold', 'Push Up 3 sec hold', 'Pull Up from Dead Hang', 'Knee Raise from Dead Hang', 'Push Up to Plank', 'Inchworm to Plank', 'Curl with Wall Sit', 'Calf Raise (2-Second Hold)', 'Power Clean from Hang'];
+  const HOLDS = ['Plank', 'Side Plank', 'Wall Sit', 'L-Sit', 'Dead Hang', 'Flexed Arm Hang', 'Plate Pinch', 'Barbell Static Hold', '30-Second Hold', 'Plank 30s Hold', 'Toes to Bar Hold', 'Chest to Wall Handstand Hold', 'Plank and Hold', 'Plank to Side Plank', 'Goblet Squat Hold', 'Calf Raise Hold', '3 Count Hold', 'Plank 30-Second Hold', 'Chest-to-Wall Handstand Hold', 'High Plank', 'Isometric Lunge Hold'];
+  const MOVES = ['Calf Raise with 2-Second Hold', 'Goblet Squat with Bottom Hold', 'Glute Bridge w/ Hold', 'Squat + Hold', 'Curl & Hold', 'Glute Bridge and Hold', 'Chin Up 5-Second Hold', 'Push Up 3 sec hold', 'Pull Up from Dead Hang', 'Knee Raise from Dead Hang', 'Push Up to Plank', 'Inchworm to Plank', 'Curl with Wall Sit', 'Calf Raise (2-Second Hold)', 'Power Clean from Hang',
+    'Hip Thrust 3-Count Hold', 'Hip Thrust 3-Second Top Hold', 'Leg Extension 2-Second Pause Hold', 'Bicep Curl Two Second Hold', 'Squat to Hold', 'Glute Bridge into Hold', 'Shoulder Taps in High Plank', 'Commando Plank', 'Up-Down Plank'];
   eq(await held(HOLDS), HOLDS, 'held for time'); eq(await held(MOVES), [], 'counted in repetitions');
   eq(await p.evaluate(() => calcVolume([{ name: 'Calf Raise with 2-Second Hold', sets: 3, reps: [12, 12, 12], weight: 90, weightLog: [90, 90, 90] }])), 3240, 'its volume');
 }));
@@ -72,9 +74,40 @@ serial('B: a hold that needs a load asks for it while it is open, one without sa
   eq([ready, await app.raw(R + '.kt-eng-target')], ['your load', 'TARGET your load \u00d7 45 s'], 'a plank with a plate');
   await app.card(); await app.pill(2); await app.card(); eq(await app.raw(R + '.kt-eng-target'), 'TARGET BW \u00d7 45 s', 'a plank');
   const alone = (names) => p.evaluate((n) => n.filter((x) => _bodyAlone(x)), names);
-  const BODY = ['Plank', 'Plank (Side)', 'Wall Sit', 'Hollow Hold', 'L-Sit', 'Handstand Hold', 'Dead Hang', 'Flexed Arm Hang', 'Pull Up', 'My Wall Sit'], LOAD = ['Weighted Plank', 'Plank (Weighted)', 'Barbell Static Hold', 'Plate Pinch', 'Block Pinch', 'Dumbbell Hold', "Farmer's Hold", 'Trap Bar Hold', 'Weighted Dead Hang', 'Goblet Squat Hold', 'Bench Press'];
+  const BODY = ['Plank', 'Plank (Side)', 'Wall Sit', 'Hollow Hold', 'L-Sit', 'Handstand Hold', 'Dead Hang', 'Flexed Arm Hang', 'Pull Up', 'My Wall Sit', 'Calf Raise Hold', 'Leg Raise Hold', 'Squat Hold', 'Push Up Hold', 'Press Up Hold', 'Body Weight Squat Hold', 'Ring Support Hold'], LOAD = ['Weighted Plank', 'Plank (Weighted)', 'Barbell Static Hold', 'Plate Pinch', 'Block Pinch', 'Dumbbell Hold', "Farmer's Hold", 'Trap Bar Hold', 'Weighted Dead Hang', 'Goblet Squat Hold', 'Bench Press', 'Lateral Raise Hold', 'Overhead Hold', 'Leg Press Hold', 'Front Squat Hold', 'Medicine Ball Hold', 'Weight Vest Plank'];
   await p.evaluate(() => saveCustomExercise({ name: 'My Wall Sit', cat: 'Legs', muscles: 'Not specified', equip: 'Not specified', desc: '', tips: [], _custom: true }));
   eq(await alone(BODY), BODY, 'with the body alone'); eq(await alone(LOAD), [], 'with a load');
+}));
+// Any word in the equipment field of a hold of the owner's own was taken for a load: "Wall" asked for "your load" and filed 0 lb.
+serial('B: a hold of the owner\u2019s own asks for a load only where its equipment or its name is one', () => using({ seed: plan([lift('My Hold', 2, 30, 0, { isMain: true }), INCLINE()]) }, async (app, p) => {
+  const put = (list) => p.evaluate((L) => { L.forEach(([name, equip]) => saveCustomExercise({ name, cat: 'Legs', muscles: 'Not specified', equip, desc: '', tips: [], _custom: true })); return L.map(([name]) => _bodyAlone(name)); }, list);
+  const named = (list) => list.map((e, i) => ['Own ' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] + (list.length > 15 ? ' Wall' : '') + ' Hold', e]);
+  const MUTE = ['Wall', 'Mat', 'Exercise mat', 'Floor', 'Bench', 'Box', 'Pull-up bar', 'Pull Up Bar', 'Rings', 'Squat rack', 'No equipment', 'None', 'Body weight', 'BW', 'Bodyweight', 'Not specified', ''];
+  const WEIGH = ['Dumbbells', 'A pair of dumbbells', 'Kettlebell', '25 lb plate', 'Weight Plate', 'Barbell', 'Weight vest', 'Dip belt', 'Sandbag', 'Cable machine', 'Medicine ball', 'Weights', 'Smith machine'];
+  const say = (list, got) => list.filter((e, i) => got[i]);
+  eq(say(MUTE, await put(named(MUTE))), MUTE, 'with the body alone'); eq(say(WEIGH, await put(named(WEIGH))), [], 'with a load');
+  eq(await put([['Weighted Wall Sit', 'Mat'], ['My Hold', 'Wall']]), [false, true], 'the name speaks where the equipment does not');
+  await app.start(); const ready = await app.raw(R + '.kt-r-target'); await app.card(); eq([ready, await app.raw(R + '.kt-eng-target')], ['BW', 'TARGET BW \u00d7 30 s'], 'on the card');
+  await p.click(R + '.kt-eng-logall'); eq((await app.ask()).b, 'Marks all 2 sets done: BW \u00d7 30 s each, at RPE 8.', 'Log all'); await app.answer('Cancel');
+  await app.log(1); assert(/^Set 1 logged \u00b7 BW \u00d7 30 s/.test(await app.toast()), 'the message: ' + await app.toast());
+}));
+// Seconds, and a carry's bare number, wherever a set is said: "LAST \u00b7 45 REPS" stood beside "1 set \u00d7 45 s", and the share image
+// had two units in one row.
+const HELD = (n, d) => session(n, { 'Weighted Plank': [[0, 40 + d]], Plank: [[0, 40 + d], [0, 45 + d]], "Farmer's Carry": [[0, 40 + d]], 'Bench Press': [[185, 8 + d / 5]] });
+serial('B: seconds, and a carry\u2019s bare number, wherever a set is said: the last time, COMPLETE, the share image, Compare, Edit sets', () => using({ seed: plan([lift('Weighted Plank', 1, 45, 0, { isMain: true }), lift("Farmer's Carry", 1, 40, 0), BENCH()], { seed: { kt_sessions: J([HELD(-7, 5), HELD(-14, 0)]) } }) }, async (app, p) => {
+  await app.start(); const last = [await app.raw(R + '.kt-r-card-last')]; await app.pill(2); last.push(await app.raw(R + '.kt-r-card-last')); eq(last, ['LAST \u00b7 45 s', 'LAST \u00b7 45'], 'the last time');
+  const say = await p.evaluate(() => {
+    const [N, T] = getSessions(), box = document.createElement('div'); box.innerHTML = _cmpLiftBody(T, N); const text = (e) => e.textContent.replace(/\s+/g, ' ').trim();
+    const o = { top: N.exercises.map((e) => _topSetTxt(N, e.name)), share: _shareCardModel(N).rows.map((r) => [r.scheme, r.top, r.delta].join(' | ')) };
+    o.compare = [...box.querySelectorAll('.kt-vs-ex')].map((e) => [text(e.querySelector('.kt-vs-v')), text(e.querySelector('.kt-vs-sub')), text(e.querySelector('.kt-vs-d'))].join(' | ').replace(/PR/g, ''));
+    openSessionEditor(N.id); const S = document.getElementById('sessEditOverlay');
+    o.edit = [...S.querySelectorAll('[id$="_name"]')].map((i) => [i.nextElementSibling.children[1].textContent, S.querySelector('#' + i.id.replace('_name', '_0_r')).getAttribute('aria-label')].join(' | ')); return o;
+  });
+  eq(say.top, ['45 s', 'BW \u00d7 50 s', '45', '185 lb \u00d7 9'], 'COMPLETE');
+  eq(say.share, ['1 \u00d7 45 s | 45 s | +5 s', '45, 50 s | 50 s | +5 s', '1 \u00d7 45 | 45 | +5', '1 \u00d7 9 \u00b7 185 lb | 185 lb \u00d7 9 | +1 rep'], 'the share image');
+  eq(say.compare, ['BW \u00d7 40 s \u2192 to BW \u00d7 45 s | 1 set \u00b7 40 s \u2192 to 1 set \u00b7 45 s | +5 s', 'BW \u00d7 45 s \u2192 to BW \u00d7 50 s | 2 sets \u00b7 85 s \u2192 to 2 sets \u00b7 95 s | +5 s',
+    'BW \u00d7 40 \u2192 to BW \u00d7 45 | 1 set \u00b7 40 \u2192 to 1 set \u00b7 45 | +5', '185 lb \u00d7 8 \u2192 to 185 lb \u00d7 9 | 1 set \u00b7 8 reps \u2192 to 1 set \u00b7 9 reps | +1 rep'], 'Compare');
+  eq(say.edit, ['SECONDS | Weighted Plank, set 1 seconds', 'SECONDS | Plank, set 1 seconds', "REPS | Farmer's Carry, set 1 reps", 'REPS | Bench Press, set 1 reps'], 'Edit sets');
 }));
 const EASY = () => { const s = session(-7, { 'Weighted Plank': [[25, 45], [25, 45]] }); Object.assign(s.exercises[0], { rpe: 6, rpeLog: [6, 6] }); return s; };
 serial('B: what a hold counts is called seconds where it is typed, too', () => using({ seed: plan([lift('Plank', 2, 'Max', 0), lift('Weighted Plank', 2, 45, 25)], { seed: { kt_sessions: J([EASY()]) } }) }, async (app, p) => {
@@ -101,6 +134,33 @@ serial('B: a hold put into the programme starts at half a minute in every week, 
   const reps = (slot, name) => p.evaluate(([s, n]) => [...new Set(getCustomRoutine().weeks.slice(5).map((w) => (w[s].find((e) => e.name === n) || {}).reps))], [slot, name]);
   eq([await reps('arms', 'Dead Hang'), await reps('arms', 'Hammer Curl')], [[30], [10]], 'and writes it');
   await p.evaluate(() => _rtAddPick('Push', 'Plank')); eq(await reps('push', 'Plank'), [30], 'and Routines too');
+}));
+
+// Half a minute whichever way a hold comes in, the lighter weeks too: added in the workout it was 2 \u00d7 8 s in week 12, and one that took
+// the place of twelve crunches was a plank of twelve seconds. Its seconds are nobody else's repetitions.
+const REPS = (p, name, slot) => p.evaluate(([n, s]) => [...new Set(getCustomRoutine().weeks.slice(5).map((w) => ((w[s] || []).find((e) => e.name === n) || {}).reps))], [name, slot || 'push']);
+serial('B: a hold is half a minute in every week, whoever adds it or swaps it in; what takes a hold\u2019s place counts repetitions again', () => using({ seed: plan([BENCH(), INCLINE(), RAISE()]) }, async (app, p) => {
+  await app.start(); await app.edit(); await app.programme(); await app.add('Plank'); await app.save(); eq(await REPS(p, 'Plank'), [30], 'added in the workout');
+  const tool = (o) => p.evaluate((o) => executeCoachTool('edit_programme_exercise', Object.assign({ day: 'Push' }, o)).ok, o);
+  eq([await tool({ action: 'add', exercise: 'Side Plank' }), await REPS(p, 'Side Plank'), await tool({ action: 'add', exercise: 'Dead Hang', reps: 45 }), await REPS(p, 'Dead Hang')], [true, [30], true, [45]], 'added by the Coach');
+  eq([await tool({ action: 'swap', exercise: 'Lateral Raise', rename_to: 'Hollow Body Hold' }), await REPS(p, 'Hollow Body Hold')], [true, [30]], 'swapped in by the Coach');
+  eq([await tool({ action: 'swap', exercise: 'Hollow Body Hold', rename_to: 'Cable Fly' }), await REPS(p, 'Cable Fly')], [true, [10]], 'and out again');
+  await app.pill(3); await app.edit(); await app.pick('L-Sit'); eq([await app.val(app.er), /Seconds/.test(await app.sheetText())], ['30', true], 'swapped in on the card');
+  await app.programme(); await app.save(); eq([await REPS(p, 'L-Sit'), await p.evaluate(() => runnerSession.exercises[2].reps)], [[30], 30], 'in the programme and in the workout');
+}));
+serial('B: Routines asks a hold for seconds, in fives, and starts one that is swapped in at half a minute', () => using({ seed: plan([BENCH(), INCLINE(), lift('Plank', 2, 60, 0)]) }, async (app, p) => {
+  const steps = () => p.$$eval('#routinesOverlay .kt-rt-step', (a) => a.slice(0, 2).map((e) => e.querySelector('.kt-rt-step-l').textContent + ' ' + e.querySelector('.kt-rt-step-v').textContent));
+  const open = (name) => p.evaluate((n) => { openRoutines(); _rtOpenEdit('Push', n); }, name), swap = (name) => p.evaluate((n) => { _rtEdit.picking = true; _rtEdit.q = n; _paintRoutines(); document.querySelector('#routinesOverlay .kt-bd-hit[data-n="' + n + '"]').click(); }, name);
+  await open('Plank'); await p.click('#routinesOverlay [aria-label="More Seconds"]'); eq(await steps(), ['Sets 2', 'Seconds 65'], 'a plank');
+  await swap('Crunch'); eq(await steps(), ['Sets 2', 'Reps 10'], 'a crunch in its place'); await p.evaluate(() => closeRoutines());
+  await open('Incline Press'); await swap('L-Sit'); eq(await steps(), ['Sets 2', 'Seconds 30'], 'a hold in the place of a press');
+  await p.click('#routinesOverlay [aria-label="More Seconds"]'); await p.evaluate(() => _rtSave()); eq([await steps().catch(() => []), await REPS(p, 'L-Sit')], [[], [35, 30]], 'saved, the lighter week at its own');
+}));
+serial('B: a hold\u2019s seconds are nobody else\u2019s repetitions, and a starter plan holds for half a minute', () => using({ seed: plan([BENCH(), INCLINE(), lift('Plank', 3, 30, 0), lift('Side Plank', 3, 30, 0)], { edit: (r) => r.weeks.forEach((w) => { w.arms = []; }) }) }, async (app, p) => {
+  await p.evaluate(() => _rtAddPick('Push', 'Cable Fly')); eq(await REPS(p, 'Cable Fly'), [10], 'a fly beside two planks');
+  const got = await p.evaluate(() => { const o = {}; ['muscle', 'strength', 'lean', 'moving'].forEach((goal) => ['bw', 'db', 'full'].forEach((equip) => { const r = buildStarterRoutine({ goal, days: 5, runs: 0, equip, exp: 1 });
+    r.weeks.forEach((w) => ['push', 'pull', 'legs', 'legs2', 'arms'].forEach((k) => (w[k] || []).forEach((e) => { if (_heldLift(e.name)) (o[e.name] = o[e.name] || {})[e.reps] = 1; }))); })); return Object.keys(o).sort().map((n) => n + ' ' + Object.keys(o[n]).join('/')); });
+  eq(got, ['Hollow Body Hold 30', 'Plank 30', 'Side Plank 30'], 'the holds of the starter plans');
 }));
 
 // ── C. A correction that cannot be read ──────────────────────────────────────
@@ -258,6 +318,20 @@ serial('L: one cut short in a lighter week is not called the plan', () => using(
   eq(await app.raw('#kt-complete-insight'), 'Lighter than last time by 48% \u2014 fine if it was planned. If not, sleep and food come first.', 'COMPLETE');
   assert(/look at your sleep/.test(await p.evaluate(() => _completeInsight(getSessions()[0], -48, 'Push', false, true))), 'in the native Log\u2019s words too');
 }));
+// The Coach was told of a workout cut short that its lighter week had planned it so, and every set done far under the plan passed for it.
+const LIGHT = (o) => using({ seed: plan((w) => [lift('Bench Press', 2, 8, w === 12 ? 135 : 185, { isMain: true }), lift('Incline Press', 1, 10, w === 12 ? 45 : 60)], { week: 12, seed: { kt_sessions: J([session(-7, { 'Bench Press': [[185, 8], [185, 8]], 'Incline Press': [[60, 10]] }, { week: 11 })]) } }) }, o);
+serial('L: the Coach hears that the lighter week was planned, and of a workout cut short that it was not', () => LIGHT(async (app, p) => {
+  const told = () => p.evaluate(() => (/It was done in[^\n]*/.exec(_debriefPrompt(getSessions()[0])) || [''])[0]);
+  await app.start(); await app.log(1); await p.evaluate(() => { runnerFinishSession(); }); await p.waitForSelector('#completeSheetOverlay');
+  eq(await told(), 'It was done in the programme\'s lighter week, which plans less load; not every planned set was done.', 'one set of three');
+  await p.evaluate(() => { const s = getSessions(); s[0].exercises = [{ name: 'Bench Press', sets: 2, reps: [8, 8], weight: 135, weightLog: [135, 135], rpe: 6 }, { name: 'Incline Press', sets: 1, reps: [10], weight: 45, weightLog: [45], rpe: 6 }]; lsSet('kt_sessions', s); });
+  eq(await told(), 'It was done in the programme\'s lighter week: less load and less volume than last time are planned, no setback.', 'all of it');
+}));
+serial('L: every set, but far under the lighter week\u2019s own loads, is not the plan either', () => LIGHT(async (app, p) => {
+  await app.start(); await app.card(); await app.type(app.W, '95'); await app.log(1); await app.skipRest(); await app.log(1); await app.wait(50);
+  await p.evaluate(() => { runnerGoTo(1); }); await app.card(); await app.type(app.W, '20'); await app.log(1); await finish(app);
+  assert(/fine if it was planned/.test(await app.raw('#kt-complete-insight')), 'COMPLETE: ' + await app.raw('#kt-complete-insight'));
+}));
 serial('L: in a working week it asks, as before', () => using({ seed: plan([lift('Bench Press', 1, 8, 135, { isMain: true })], { seed: { kt_sessions: J([session(-7, { 'Bench Press': [[185, 8]] })]) } }) }, async (app) => {
   await app.start(); await app.log(1); await finish(app);
   eq(await app.raw('#kt-complete-insight'), 'Lighter than last time by 27% \u2014 fine if it was planned. If not, sleep and food come first.', 'COMPLETE');
@@ -273,6 +347,13 @@ for (const theme of ['heavyweight', 'dark']) for (const width of [320, 375, 402,
   await app.start(); await app.log(1);
   const got = await p.evaluate(() => { const h = document.querySelector('#runner-root .kt-pr-hero'), px = parseFloat(getComputedStyle(h).fontSize); return [h.textContent, h.offsetHeight < 1.5 * px, h.scrollWidth <= h.clientWidth, px]; });
   eq(got.slice(0, 3), ['47.5 \u00d7 45 s', true, true], 'one line, whole'); assert(got[3] >= 36, 'and large: ' + got[3] + ' px');
+}));
+// Linux lays letters out in whole pixels (GitHub's machines): the text does not shrink by quite the measure of its size.
+const WHOLE = '.kt-pr-hero{letter-spacing:calc(round(nearest,.6em,1px) - .6em - 2px) !important} .kt-pr-hero .u{letter-spacing:calc(round(nearest,.6em,1px) - .6em) !important}';
+for (const width of [320, 375, 402, 440]) serial('M: and with letters of whole pixels: ' + width, () => using({ page: { viewport: { width, height: 874 }, hasTouch: true, isMobile: true }, seed: plan([lift('Weighted Plank', 3, 45, 47.5, { isMain: true })], { seed: { kt_theme: 'dark', kt_sessions: J([session(-7, { 'Weighted Plank': [[45, 45]] })]) } }) }, async (app, p) => {
+  await p.addStyleTag({ content: WHOLE }); await app.start(); await app.log(1);
+  const got = await p.evaluate(() => { const h = document.querySelector('#runner-root .kt-pr-hero'), px = parseFloat(getComputedStyle(h).fontSize); return [h.scrollWidth <= h.clientWidth, px, h.scrollWidth, h.clientWidth]; });
+  assert(got[0] && got[1] >= 36, 'whole, and large: ' + J(got));
 }));
 serial('M: COMPLETE and the records say its seconds', () => using({ seed: plan([lift('Weighted Plank', 1, 45, 50, { isMain: true })], { seed: { kt_sessions: J([session(-7, { 'Weighted Plank': [[45, 45]] })]) } }) }, async (app) => {
   await app.start(); await app.log(1); await finish(app); assert(/50 lb \u00d7 45 s/.test(await complete(app)), (await complete(app)).slice(0, 400));
