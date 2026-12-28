@@ -61,7 +61,7 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(rest.total, 150)
         XCTAssertEqual(rest.record, WorkoutModel.Record(title: "Record", text: "195 lb × 4. Your best was 190 lb."))
         XCTAssertEqual(rest.less.tap, .act("rest.less", value: rest.mark))
-        XCTAssertEqual(m.ask?.options.map(\.title), ["0", "1", "2", "3", "4+"])
+        XCTAssertEqual(m.effort?.options.map(\.title), ["0", "1", "2", "3", "4+"])
         XCTAssertEqual(m.ask?.chosen, "8")
         XCTAssertEqual(m.button.tap, .act("rest.skip", value: rest.mark))
         XCTAssertEqual(m.button.short, "Skip rest", "no shorter word: the title")
@@ -117,6 +117,27 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(try model("odd-limit").at?.count.text, "")
         XCTAssertEqual(try model("odd-body").at?.load.plus, true)
         XCTAssertEqual(try model("kg").at?.load.plates?.bar, 20)
+    }
+
+    /// What a set that is done can be put right by: its own numbers, moving as its exercise's do, and its effort.
+    func testTheNumbersOfASetThatIsDone() throws {
+        func lift(_ name: String, _ key: String) throws -> WorkoutModel.Lift { try XCTUnwrap(model(name).lifts.first { $0.key == key }) }
+        let pull = try lift("odd-body", "Pull Up")
+        let second = try XCTUnwrap(pull.numbers(of: 1)), first = try XCTUnwrap(pull.numbers(of: 0))
+        XCTAssertEqual([second.load.text, second.count.text, first.load.text, first.count.text], ["10", "6", "0", "8"])
+        XCTAssertEqual([second.load.plus, first.load.plus], [true, true])
+        XCTAssertEqual([first.load.word, first.load.unit, first.count.word], ["Body weight", "lb", "reps"])
+        XCTAssertEqual(second.load.step, 2.5)
+        XCTAssertEqual(pull.sets[0].effort, "7")
+        XCTAssertNil(pull.numbers(of: 2), "it is still to be done")
+        XCTAssertNil(pull.numbers(of: 9))
+        XCTAssertNil(pull.numbers(of: -1))
+        let plank = try lift("odd-held", "Plank")
+        XCTAssertEqual(plank.numbers(of: 0)?.count.text, "45")
+        XCTAssertNil(plank.sets[0].effort, "nobody asks how hard a hold was")
+        XCTAssertNil(try model("first").lifts[0].by, "nothing done yet")
+        XCTAssertEqual(try model("kg").lifts[0].numbers(of: 0)?.load.plates?.bar, 20)
+        XCTAssertNil(try model("waiting").lifts[0].numbers(of: 0), "put down: Resume comes first")
     }
 
     // MARK: Refused whole
@@ -193,17 +214,23 @@ final class WorkoutModelTests: XCTestCase {
     }
 
     func testTheRest() throws {
-        let odd = try least(["show": ["size": "huge", "n": 3], "ask": ["lift": "Plank", "set": 0, "text": "How many more?", "options": [["title": "no value"]]],
+        let odd = try least(["show": ["size": "huge", "n": 3], "ask": ["lift": "Plank", "set": 0, "text": "How many more?"], "effort": ["text": "How many more?", "options": [["title": "no value"]]],
                              "offer": ["text": "A buzz?", "yes": ["title": "Allow", "tap": ["act": "alerts", "value": "yes"]]], "say": ["n": 4], "picture": ["what": "poem", "key": "1", "state": "ready"]])
         XCTAssertNil(odd.show)
+        XCTAssertNil(odd.effort)
         XCTAssertNil(odd.ask, "a question without an answer")
         XCTAssertNil(odd.offer)
         XCTAssertNil(odd.say)
         XCTAssertNil(odd.picture)
-        XCTAssertEqual(odd.skipped, ["show: unknown size", "ask: options[0] no value", "ask: no options", "offer: no no", "say: no text"])
+        XCTAssertEqual(odd.skipped, ["show: unknown size", "effort: options[0] no value", "effort: no options", "ask: no answers", "offer: no no", "say: no text"])
         let plates = try least(["at": ["lift": "Plank", "set": 0, "load": ["text": "20", "unit": "lb", "plates": ["bar": 45, "sizes": ["x"]]], "count": [:]]])
         XCTAssertNil(plates.at?.load.plates)
         XCTAssertEqual(plates.skipped, ["at: unknown plates"])
+        // a set that is done and cannot be put right still stands in its row
+        let by = try least(["lifts": [["key": "Plank", "name": "Plank", "state": "now", "sets": [["n": 1, "state": "done", "text": "45 s", "load": "0", "count": "45"]], "by": ["load": ["step": 5], "count": [:]]]]])
+        XCTAssertNil(by.lifts[0].by)
+        XCTAssertNil(by.lifts[0].numbers(of: 0))
+        XCTAssertEqual(by.skipped, ["lifts[0]: by: no unit"])
     }
 }
 
@@ -220,8 +247,10 @@ enum WorkoutOut {
             ("count", ["done": n(m.count.done), "of": n(m.count.of), "text": .string(m.count.text)]), ("menu", Out.list(m.menu, row)), ("lifts", Out.list(m.lifts, lift)),
             ("at", m.at.map(at)), ("then", Out.s(m.then)), ("rest", m.rest.map(rest)),
             ("ask", m.ask.map { a in
-                Out.object([("lift", Out.s(a.lift)), ("set", n(a.set)), ("text", Out.s(a.text)), ("chosen", Out.s(a.chosen)), ("said", Out.s(a.said)),
-                            ("options", Out.list(a.options) { ["value": .string($0.value), "title": .string($0.title), "spoken": .string($0.spoken)] })])
+                Out.object([("lift", Out.s(a.lift)), ("set", n(a.set)), ("text", Out.s(a.text)), ("chosen", Out.s(a.chosen)), ("said", Out.s(a.said))])
+            }),
+            ("effort", m.effort.map { e in
+                Out.object([("text", Out.s(e.text)), ("options", Out.list(e.options) { ["value": .string($0.value), "title": .string($0.title), "spoken": .string($0.spoken)] })])
             }),
             ("offer", m.offer.map { ["text": .string($0.text), "yes": Out.button($0.yes), "no": Out.button($0.no)] }), ("watch", m.watch.map { ["text": .string($0)] }),
             ("button", m.end != nil ? JSONValue?.none : Out.object([("title", Out.s(m.button.title)), ("short", m.button.short == m.button.title ? JSONValue?.none : Out.s(m.button.short)), ("tap", Out.tap(m.button.tap))])),
@@ -242,21 +271,27 @@ enum WorkoutOut {
         Out.object([
             ("key", Out.s(l.key)), ("name", Out.s(l.name)), ("state", Out.s(l.state.rawValue)), ("tag", Out.s(l.tag)), ("last", Out.s(l.last)), ("plan", Out.s(l.plan)), ("did", Out.s(l.did)),
             ("pair", l.pair.map { ["with": .string($0.with), "text": .string($0.text), "half": $0.first ? "a" : "b"] }), ("warm", Out.some(l.warm) { .string($0) }), ("menu", l.menu.map { Out.list($0, row) }),
+            ("by", l.by.map { ["load": load($0.load, text: false), "count": count($0.count, text: false)] }),
             ("sets", Out.list(l.sets) { s in
-                Out.object([("n", n(s.n)), ("state", Out.s(s.state.rawValue)), ("text", Out.s(s.text)), ("load", Out.s(s.load)), ("count", Out.s(s.count)), ("mark", Out.s(s.mark)),
+                Out.object([("n", n(s.n)), ("state", Out.s(s.state.rawValue)), ("text", Out.s(s.text)), ("load", Out.s(s.load)), ("count", Out.s(s.count)), ("effort", Out.s(s.effort)), ("mark", Out.s(s.mark)),
                             ("wrist", Out.s(s.wrist)), ("extra", Out.yes(s.extra)), ("spoken", Out.s(s.spoken))])
             }),
         ])
     }
 
+    static func load(_ l: WorkoutModel.Load, text: Bool) -> JSONValue {
+        Out.object([("text", text ? Out.s(l.text) : JSONValue?.none), ("unit", Out.s(l.unit)), ("step", .number(l.step)), ("least", .number(l.least)), ("most", .number(l.most)), ("word", Out.s(l.word)),
+                    ("plus", Out.yes(l.plus)), ("plates", l.plates.map { ["bar": .number($0.bar), "sizes": .array($0.sizes.map { .number($0) })] }), ("each", Out.s(l.each))])
+    }
+
+    static func count(_ c: WorkoutModel.Reps, text: Bool) -> JSONValue {
+        Out.object([("text", text ? Out.s(c.text) : JSONValue?.none), ("step", .number(c.step)), ("least", .number(c.least)), ("word", Out.s(c.word)), ("one", Out.s(c.one)), ("goal", Out.s(c.goal))])
+    }
+
     static func at(_ a: WorkoutModel.At) -> JSONValue {
         Out.object([
             ("lift", Out.s(a.lift)), ("set", n(a.set)), ("title", Out.s(a.title)), ("n", n(a.n)),
-            ("load", Out.object([("text", Out.s(a.load.text)), ("unit", Out.s(a.load.unit)), ("step", .number(a.load.step)), ("least", .number(a.load.least)), ("most", .number(a.load.most)),
-                                 ("word", Out.s(a.load.word)), ("plus", Out.yes(a.load.plus)), ("plates", a.load.plates.map { ["bar": .number($0.bar), "sizes": .array($0.sizes.map { .number($0) })] }),
-                                 ("each", Out.s(a.load.each))])),
-            ("count", Out.object([("text", Out.s(a.count.text)), ("step", .number(a.count.step)), ("least", .number(a.count.least)), ("word", Out.s(a.count.word)), ("one", Out.s(a.count.one)),
-                                  ("goal", Out.s(a.count.goal))])),
+            ("load", load(a.load, text: true)), ("count", count(a.count, text: true)),
             ("hint", a.hint.map { ["text": .string($0.text), "button": Out.button($0.button)] }),
         ])
     }

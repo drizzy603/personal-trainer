@@ -38,6 +38,8 @@ public struct WorkoutModel: Equatable, Sendable {
     /// "Next: Overhead Press": after this exercise.
     public let then: String?
     public let rest: Rest?
+    /// How the effort of a set is asked, for the one just logged and for one that is put right.
+    public let effort: Effort?
     public let ask: Ask?
     public let offer: Offer?
     /// The watch logs it: "Your watch is logging this workout."
@@ -104,12 +106,28 @@ public struct WorkoutModel: Equatable, Sendable {
         public let did: String?
         public let pair: Pair?
         public let sets: [Set]
+        /// How the numbers of a set that is done move and what they are called; without texts. nil: none is done, or the
+        /// workout waits.
+        public let by: Numbers?
         /// "45 lb × 10", before the main lift's first set.
         public let warm: [String]
         /// What can be done with it; nil while the workout waits.
         public let menu: [Row]?
 
         public var done: Int { sets.count { $0.state == .done } }
+
+        /// The two numbers of the set at that place (from 0), to be put right; nil: it is not done.
+        public func numbers(of set: Int) -> Numbers? {
+            guard let by, sets.indices.contains(set), sets[set].state == .done else { return nil }
+            return Numbers(load: by.load.reading(sets[set].load ?? "0"), count: by.count.reading(sets[set].count ?? ""))
+        }
+    }
+
+    /// A load and how many, and how each of them moves.
+    public struct Numbers: Equatable, Sendable {
+        public let load: Load
+        public let count: Reps
+        public init(load: Load, count: Reps) { self.load = load; self.count = count }
     }
 
     /// Two exercises done by turns.
@@ -132,6 +150,8 @@ public struct WorkoutModel: Equatable, Sendable {
         /// What a correction starts from, in the unit on screen; only of one that is done.
         public let load: String?
         public let count: String?
+        /// Its effort as one of the answers' values; nil: not done, or a hold, of which nobody asks.
+        public let effort: String?
         /// "Record".
         public let mark: String?
         /// "From your watch".
@@ -154,6 +174,8 @@ public struct WorkoutModel: Equatable, Sendable {
         /// Rises when the page has put other numbers there: until then what was typed or stepped on the glass stands.
         public let n: Int
         public let hint: Hint?
+
+        public var numbers: Numbers { Numbers(load: load, count: count) }
     }
 
     public struct Load: Equatable, Sendable {
@@ -173,6 +195,8 @@ public struct WorkoutModel: Equatable, Sendable {
         public let plates: PlateLine?
         /// "in each hand".
         public let each: String?
+
+        func reading(_ text: String) -> Load { Load(text: text, unit: unit, step: step, least: least, most: most, word: word, plus: plus, plates: plates, each: each) }
     }
 
     public struct Reps: Equatable, Sendable {
@@ -186,6 +210,8 @@ public struct WorkoutModel: Equatable, Sendable {
         public let one: String?
         /// Where the plan is no one number: "8 to 10", "to the limit".
         public let goal: String?
+
+        func reading(_ text: String) -> Reps { Reps(text: text, step: step, least: least, word: word, one: one, goal: goal) }
     }
 
     /// "Last time this felt easy." and "Try 200 lb".
@@ -228,15 +254,9 @@ public struct WorkoutModel: Equatable, Sendable {
         public let tap: ProgressTap
     }
 
-    /// How many more could have been done, asked after a set. An answer is `workout.set {id: 'effort'}` with its `value`.
-    public struct Ask: Equatable, Sendable {
-        public let lift: String
-        public let set: Int
+    /// "How many more could you have done?" and its answers.
+    public struct Effort: Equatable, Sendable {
         public let text: String
-        /// The value that is on file until it is answered.
-        public let chosen: String?
-        /// Answered: "You had 2 left"; a press opens it again.
-        public let said: String?
         public let options: [Option]
 
         public struct Option: Equatable, Sendable {
@@ -245,6 +265,18 @@ public struct WorkoutModel: Equatable, Sendable {
             public let title: String
             public let spoken: String
         }
+    }
+
+    /// Which set is asked about. An answer is `workout.set {id: 'effort'}` with the `value` of one of `effort`'s.
+    public struct Ask: Equatable, Sendable {
+        public let lift: String
+        public let set: Int
+        /// The question, with the exercise's name before it where more than one is asked about.
+        public let text: String
+        /// The value that is on file until it is answered.
+        public let chosen: String?
+        /// Answered: "You had 2 left"; a press opens it again.
+        public let said: String?
     }
 
     /// Asked once ever, at the first rest: may the iPhone buzz when a rest is over?
@@ -356,7 +388,13 @@ public struct WorkoutModel: Equatable, Sendable {
             guard at != nil else { throw Missing("no set to lead to") }
             return rest
         }
-        ask = part("ask") { a, skips in try Ask(json: a, out: &skips) }
+        let effort = part("effort") { e, skips in try Effort(json: e, out: &skips) }
+        self.effort = effort
+        ask = part("ask") { a, _ in
+            let ask = try Ask(json: a)
+            guard effort != nil else { throw Missing("no answers") }
+            return ask
+        }
         offer = part("offer") { o, _ in try Offer(text: need(o, "text"), yes: Self.button(o, "yes"), no: Self.button(o, "no")) }
         say = part("say") { s, _ in try Say(text: need(s, "text"), n: s["n"]?.int ?? 0) }
         end = state != .end ? nil : part("end") { e, skips in
@@ -422,9 +460,16 @@ extension WorkoutModel.Lift {
             guard let state = try object(s)["state"]?.string.flatMap(WorkoutModel.Set.State.init(rawValue:)) else { throw Missing("unknown state") }
             guard let n = s["n"]?.int else { throw Missing("no n") }
             let text = s["text"]?.string ?? ""
-            return WorkoutModel.Set(n: n, state: state, text: text, load: progressText(s["load"]), count: progressText(s["count"]), mark: progressText(s["mark"]), wrist: progressText(s["wrist"]),
-                                    extra: s["extra"]?.bool ?? false, spoken: progressText(s["spoken"]) ?? text)
+            return WorkoutModel.Set(n: n, state: state, text: text, load: progressText(s["load"]), count: progressText(s["count"]), effort: progressText(s["effort"]), mark: progressText(s["mark"]),
+                                    wrist: progressText(s["wrist"]), extra: s["extra"]?.bool ?? false, spoken: progressText(s["spoken"]) ?? text)
         }
+        var by: WorkoutModel.Numbers?
+        if let raw = json["by"], !raw.isNull {
+            var skips = Skips(at: "by")
+            do { by = try WorkoutModel.Numbers(json: raw, out: &skips) } catch { skips.add((error as? Missing)?.what ?? "\(error)") }
+            skips.lines.forEach { out.add($0) }
+        }
+        self.by = by
         warm = (json["warm"]?.array ?? []).compactMap(\.string)
         menu = json["menu"]?.array == nil ? nil : out.list(json["menu"], "menu") { r, _ in try WorkoutModel.Row(json: r) }
     }
@@ -437,6 +482,18 @@ extension WorkoutModel.At {
         self.set = set
         title = json["title"]?.string ?? ""
         n = json["n"]?.int ?? 0
+        let numbers = try WorkoutModel.Numbers(json: json, out: &out)
+        load = numbers.load
+        count = numbers.count
+        hint = json["hint"].flatMap { h in
+            guard let text = progressText(h["text"]), let button = out.button(h["button"]) else { return nil }
+            return WorkoutModel.Hint(text: text, button: button)
+        }
+    }
+}
+
+extension WorkoutModel.Numbers {
+    init(json: JSONValue, out: inout Skips) throws {
         let l = json["load"] ?? .null, c = json["count"] ?? .null
         let unit = try need(l, "unit")
         guard c.object != nil else { throw Missing("no count") }
@@ -450,10 +507,6 @@ extension WorkoutModel.At {
                                  plus: l["plus"]?.bool ?? false, plates: plates, each: progressText(l["each"]))
         count = WorkoutModel.Reps(text: c["text"]?.string ?? "", step: step(c["step"]), least: c["least"]?.double ?? 0, word: progressText(c["word"]), one: progressText(c["one"]),
                                   goal: progressText(c["goal"]))
-        hint = json["hint"].flatMap { h in
-            guard let text = progressText(h["text"]), let button = out.button(h["button"]) else { return nil }
-            return WorkoutModel.Hint(text: text, button: button)
-        }
     }
 }
 
@@ -475,18 +528,24 @@ extension WorkoutModel.Rest {
     }
 }
 
-extension WorkoutModel.Ask {
+extension WorkoutModel.Effort {
     init(json: JSONValue, out: inout Skips) throws {
+        text = try need(json, "text")
+        options = out.list(json["options"], "options") { o, _ in
+            let value = try need(try object(o), "value"), title = try need(o, "title")
+            return Option(value: value, title: title, spoken: progressText(o["spoken"]) ?? title)
+        }
+        guard !options.isEmpty else { throw Missing("no options") }
+    }
+}
+
+extension WorkoutModel.Ask {
+    init(json: JSONValue) throws {
         lift = try need(json, "lift")
         guard let set = json["set"]?.int, set >= 0 else { throw Missing("no set") }
         self.set = set
         text = try need(json, "text")
         chosen = progressText(json["chosen"])
         said = progressText(json["said"])
-        options = out.list(json["options"], "options") { o, _ in
-            let value = try need(try object(o), "value"), title = try need(o, "title")
-            return Option(value: value, title: title, spoken: progressText(o["spoken"]) ?? title)
-        }
-        guard !options.isEmpty else { throw Missing("no options") }
     }
 }

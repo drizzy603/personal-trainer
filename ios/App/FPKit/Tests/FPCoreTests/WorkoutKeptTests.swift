@@ -26,93 +26,93 @@ final class WorkoutKeptTests: XCTestCase {
     func testStepping() throws {
         let m = try model()
         var k = settled(m)
-        XCTAssertEqual([k.text(.load, in: m), k.text(.count, in: m)], ["95", "8"])
-        XCTAssertNil(k.sent(.load), "nobody touched it: it is filed as it is stored")
-        XCTAssertTrue(k.step(.load, 1, in: m))
-        XCTAssertTrue(k.step(.load, 1, in: m))
-        XCTAssertTrue(k.step(.count, -1, in: m))
-        XCTAssertEqual([k.text(.load, in: m), k.text(.count, in: m)], ["105", "7"])
-        XCTAssertEqual([k.sent(.load), k.sent(.count)], ["105", "7"])
-        XCTAssertTrue(k.step(.load, -1, in: m) && k.step(.load, -1, in: m))
-        XCTAssertEqual(k.sent(.load), "95", "touched and put back is still what somebody said")
+        XCTAssertEqual([k.fields.text(.load, m.at?.numbers), k.fields.text(.count, m.at?.numbers)], ["95", "8"])
+        XCTAssertNil(k.fields.sent(.load), "nobody touched it: it is filed as it is stored")
+        XCTAssertTrue(k.fields.step(.load, 1, m.at?.numbers))
+        XCTAssertTrue(k.fields.step(.load, 1, m.at?.numbers))
+        XCTAssertTrue(k.fields.step(.count, -1, m.at?.numbers))
+        XCTAssertEqual([k.fields.text(.load, m.at?.numbers), k.fields.text(.count, m.at?.numbers)], ["105", "7"])
+        XCTAssertEqual([k.fields.sent(.load), k.fields.sent(.count)], ["105", "7"])
+        XCTAssertTrue(k.fields.step(.load, -1, m.at?.numbers) && k.fields.step(.load, -1, m.at?.numbers))
+        XCTAssertEqual(k.fields.sent(.load), "95", "touched and put back is still what somebody said")
         // an odd number moves by the step too, to no scale of its own; in hundredths, so nothing drifts
         let kg = try model(load: ["text": "11.25", "unit": "kg", "step": 1.25, "least": 0, "most": 2250])
         k = settled(kg)
-        for want in ["12.5", "13.75", "15"] { k.step(.load, 1, in: kg); XCTAssertEqual(k.text(.load, in: kg), want) }
+        for want in ["12.5", "13.75", "15"] { k.fields.step(.load, 1, kg.at?.numbers); XCTAssertEqual(k.fields.text(.load, kg.at?.numbers), want) }
         let tenth = try model(load: ["text": "0.1", "unit": "kg", "step": 0.1, "least": 0, "most": 2250])
         k = settled(tenth)
-        for _ in 0..<9 { k.step(.load, 1, in: tenth) }
-        XCTAssertEqual(k.text(.load, in: tenth), "1")
+        for _ in 0..<9 { k.fields.step(.load, 1, tenth.at?.numbers) }
+        XCTAssertEqual(k.fields.text(.load, tenth.at?.numbers), "1")
     }
 
     /// A press never goes the other way, and at an end it does nothing.
     func testTheEnds() throws {
         let m = try model(load: ["text": "2.5", "unit": "lb", "step": 5, "least": 0, "most": 10], count: ["text": "2", "step": 5, "least": 1])
         var k = settled(m)
-        XCTAssertTrue(k.step(.load, -1, in: m))
-        XCTAssertEqual(k.text(.load, in: m), "0")
-        XCTAssertFalse(k.step(.load, -1, in: m))
-        XCTAssertTrue(k.step(.load, 1, in: m) && k.step(.load, 1, in: m))
-        XCTAssertFalse(k.step(.load, 1, in: m))
-        XCTAssertEqual(k.text(.load, in: m), "10")
-        XCTAssertTrue(k.step(.count, -1, in: m))
-        XCTAssertEqual(k.text(.count, in: m), "1")
-        XCTAssertFalse(k.step(.count, -1, in: m))
+        XCTAssertTrue(k.fields.step(.load, -1, m.at?.numbers))
+        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "0")
+        XCTAssertFalse(k.fields.step(.load, -1, m.at?.numbers))
+        XCTAssertTrue(k.fields.step(.load, 1, m.at?.numbers) && k.fields.step(.load, 1, m.at?.numbers))
+        XCTAssertFalse(k.fields.step(.load, 1, m.at?.numbers))
+        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "10")
+        XCTAssertTrue(k.fields.step(.count, -1, m.at?.numbers))
+        XCTAssertEqual(k.fields.text(.count, m.at?.numbers), "1")
+        XCTAssertFalse(k.fields.step(.count, -1, m.at?.numbers))
         // over the most: typed there, or the page's own
         let over = try model(load: ["text": "12", "unit": "lb", "step": 5, "least": 0, "most": 10])
         k = settled(over)
-        XCTAssertFalse(k.step(.load, 1, in: over))
-        XCTAssertEqual(k.text(.load, in: over), "12")
-        XCTAssertNil(k.sent(.load), "a press that did nothing said nothing")
+        XCTAssertFalse(k.fields.step(.load, 1, over.at?.numbers))
+        XCTAssertEqual(k.fields.text(.load, over.at?.numbers), "12")
+        XCTAssertNil(k.fields.sent(.load), "a press that did nothing said nothing")
     }
 
     /// To the limit nobody has said a number yet: + begins with the least that makes sense, − leaves it empty.
     func testFromNothing() throws {
         let m = try model(count: ["text": "", "step": 1, "least": 1, "goal": "to the limit"]), held = try model(count: ["text": "", "step": 5, "least": 1, "word": "seconds"])
         var k = settled(m)
-        XCTAssertFalse(k.step(.count, -1, in: m))
-        XCTAssertEqual(k.text(.count, in: m), "")
-        XCTAssertTrue(k.step(.count, 1, in: m))
-        XCTAssertEqual(k.sent(.count), "1")
+        XCTAssertFalse(k.fields.step(.count, -1, m.at?.numbers))
+        XCTAssertEqual(k.fields.text(.count, m.at?.numbers), "")
+        XCTAssertTrue(k.fields.step(.count, 1, m.at?.numbers))
+        XCTAssertEqual(k.fields.sent(.count), "1")
         k = settled(held)
-        XCTAssertTrue(k.step(.count, 1, in: held))
-        XCTAssertEqual(k.sent(.count), "5")
+        XCTAssertTrue(k.fields.step(.count, 1, held.at?.numbers))
+        XCTAssertEqual(k.fields.sent(.count), "5")
     }
 
     func testTyping() throws {
         let m = try model()
         var k = settled(m)
-        k.begin(.load)
-        k.type("1", into: .load)
-        k.type("102,5", into: .load)
-        XCTAssertEqual(k.text(.load, in: m), "102,5", "as it is typed")
-        XCTAssertEqual(k.sent(.load), "102,5", "logged while the keys are up it goes as it stands")
-        k.leave(.load)
-        XCTAssertEqual(k.sent(.load), "102.5")
+        k.fields.begin(.load)
+        k.fields.type("1", into: .load)
+        k.fields.type("102,5", into: .load)
+        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "102,5", "as it is typed")
+        XCTAssertEqual(k.fields.sent(.load), "102,5", "logged while the keys are up it goes as it stands")
+        k.fields.leave(.load)
+        XCTAssertEqual(k.fields.sent(.load), "102.5")
         for (typed, stands) in [("007", "7"), ("7.", "7"), (" 12 ", "12"), ("0", "0"), (",5", "0.5"), ("12.50", "12.5")] {
-            k.begin(.load); k.type(typed, into: .load); k.leave(.load)
-            XCTAssertEqual(k.text(.load, in: m), stands, typed)
+            k.fields.begin(.load); k.fields.type(typed, into: .load); k.fields.leave(.load)
+            XCTAssertEqual(k.fields.text(.load, m.at?.numbers), stands, typed)
         }
         // emptied, the page's own number stands there again and nothing was said
-        k.begin(.load); k.type("", into: .load)
-        XCTAssertEqual(k.text(.load, in: m), "")
-        XCTAssertNil(k.sent(.load))
-        k.leave(.load)
-        XCTAssertEqual(k.text(.load, in: m), "95")
-        XCTAssertNil(k.sent(.load))
+        k.fields.begin(.load); k.fields.type("", into: .load)
+        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "")
+        XCTAssertNil(k.fields.sent(.load))
+        k.fields.leave(.load)
+        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "95")
+        XCTAssertNil(k.fields.sent(.load))
         // what is no number stays as typed: the page says what is wrong with it
-        k.begin(.load); k.type("1.2.3", into: .load); k.leave(.load)
-        XCTAssertEqual(k.sent(.load), "1.2.3")
+        k.fields.begin(.load); k.fields.type("1.2.3", into: .load); k.fields.leave(.load)
+        XCTAssertEqual(k.fields.sent(.load), "1.2.3")
         // a field nobody typed in
-        k.begin(.count); k.leave(.count)
-        XCTAssertNil(k.sent(.count))
+        k.fields.begin(.count); k.fields.leave(.count)
+        XCTAssertNil(k.fields.sent(.count))
         // a step takes the keys' number along
-        k.begin(.load); k.type("100", into: .load)
-        XCTAssertTrue(k.step(.load, 1, in: m))
-        XCTAssertEqual(k.text(.load, in: m), "105")
-        k.type("abc", into: .load)
-        XCTAssertTrue(k.step(.load, 1, in: m), "from what cannot be read it counts on from the page's")
-        XCTAssertEqual(k.text(.load, in: m), "100")
+        k.fields.begin(.load); k.fields.type("100", into: .load)
+        XCTAssertTrue(k.fields.step(.load, 1, m.at?.numbers))
+        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "105")
+        k.fields.type("abc", into: .load)
+        XCTAssertTrue(k.fields.step(.load, 1, m.at?.numbers), "from what cannot be read it counts on from the page's")
+        XCTAssertEqual(k.fields.text(.load, m.at?.numbers), "100")
     }
 
     // MARK: Models
@@ -121,13 +121,13 @@ final class WorkoutKeptTests: XCTestCase {
     func testANumberStandsUntilThePagePutsAnother() throws {
         let m = try model()
         var k = settled(m)
-        k.step(.load, 1, in: m); k.step(.count, 1, in: m)
+        k.fields.step(.load, 1, m.at?.numbers); k.fields.step(.count, 1, m.at?.numbers)
         _ = k.settle(try model(load: ["text": "90", "unit": "lb", "step": 5, "least": 0, "most": 5000], ["then": "Next: Curl"]))
-        XCTAssertEqual([k.sent(.load), k.sent(.count)], ["100", "9"])
+        XCTAssertEqual([k.fields.sent(.load), k.fields.sent(.count)], ["100", "9"])
         for other in [try model(n: 2), try model(set: 1), try model(lift: "Curl"), try model(lift: nil)] {
             var j = k
             _ = j.settle(other)
-            XCTAssertNil(j.sent(.load)); XCTAssertNil(j.sent(.count))
+            XCTAssertNil(j.fields.sent(.load)); XCTAssertNil(j.fields.sent(.count))
         }
     }
 
@@ -136,27 +136,27 @@ final class WorkoutKeptTests: XCTestCase {
     func testAModelWhileSomebodyTypes() throws {
         let m = try model(), next = try model(set: 1, load: ["text": "100", "unit": "lb", "step": 5, "least": 0, "most": 5000])
         var k = settled(m)
-        k.step(.count, 1, in: m)
-        k.begin(.load); k.type("110", into: .load)
+        k.fields.step(.count, 1, m.at?.numbers)
+        k.fields.begin(.load); k.fields.type("110", into: .load)
         _ = k.settle(next)
-        XCTAssertEqual(k.text(.load, in: next), "110")
-        XCTAssertNil(k.sent(.load), "it was typed for the set before")
-        XCTAssertNil(k.sent(.count))
-        k.leave(.load)
-        XCTAssertEqual(k.text(.load, in: next), "100")
+        XCTAssertEqual(k.fields.text(.load, next.at?.numbers), "110")
+        XCTAssertNil(k.fields.sent(.load), "it was typed for the set before")
+        XCTAssertNil(k.fields.sent(.count))
+        k.fields.leave(.load)
+        XCTAssertEqual(k.fields.text(.load, next.at?.numbers), "100")
         // typed on after the change it is for the new set
         k = settled(m)
-        k.begin(.load); k.type("11", into: .load)
+        k.fields.begin(.load); k.fields.type("11", into: .load)
         _ = k.settle(next)
-        k.type("110", into: .load)
-        XCTAssertEqual(k.sent(.load), "110")
-        k.leave(.load)
-        XCTAssertEqual(k.text(.load, in: next), "110")
+        k.fields.type("110", into: .load)
+        XCTAssertEqual(k.fields.sent(.load), "110")
+        k.fields.leave(.load)
+        XCTAssertEqual(k.fields.text(.load, next.at?.numbers), "110")
         // the set is gone with its field
         k = settled(m)
-        k.begin(.load); k.type("11", into: .load)
+        k.fields.begin(.load); k.fields.type("11", into: .load)
         _ = k.settle(try model(lift: nil))
-        XCTAssertNil(k.typing)
+        XCTAssertNil(k.fields.typing)
     }
 
     /// Said once each, and each boot counts from 1 anew.
@@ -184,11 +184,11 @@ final class WorkoutKeptTests: XCTestCase {
     func testWhatIsForgotten() throws {
         let m = try model()
         var k = settled(m)
-        k.step(.load, 1, in: m); k.look("Curl", in: m)
+        k.fields.step(.load, 1, m.at?.numbers); k.look("Curl", in: m)
         for other in [try model(id: 8), try model(boot: "b")] {
             var j = k
             _ = j.settle(other)
-            XCTAssertNil(j.sent(.load))
+            XCTAssertNil(j.fields.sent(.load))
         }
         var j = k
         _ = j.settle(try model(id: 8))
@@ -226,9 +226,9 @@ final class WorkoutKeptTests: XCTestCase {
     /// The question that was answered stands folded; opened again it stays open until it is answered or goes.
     func testTheQuestionOpenedAgain() throws {
         func ask(_ set: Int, said: String?) -> [String: JSONValue] {
-            var a: [String: JSONValue] = ["lift": "Row", "set": .number(Double(set)), "text": "How many more?", "chosen": "8", "options": [["value": "8", "title": "2"]]]
+            var a: [String: JSONValue] = ["lift": "Row", "set": .number(Double(set)), "text": "How many more?", "chosen": "8"]
             if let said { a["said"] = .string(said) }
-            return ["ask": .object(a)]
+            return ["ask": .object(a), "effort": ["text": "How many more?", "options": [["value": "8", "title": "2"]]]]
         }
         let open = try model(ask(0, said: nil)), folded = try model(ask(0, said: "You had 2 left"))
         var k = settled(open)
@@ -253,21 +253,21 @@ final class WorkoutKeptTests: XCTestCase {
     func testARefusal() throws {
         let m = try model()
         var k = settled(m)
-        k.refuse(.count, "Say how many reps you did.")
-        XCTAssertEqual(k.refusal(.count), "Say how many reps you did.")
-        XCTAssertNil(k.refusal(.load))
+        k.fields.refuse(.count, "Say how many reps you did.")
+        XCTAssertEqual(k.fields.refusal(.count), "Say how many reps you did.")
+        XCTAssertNil(k.fields.refusal(.load))
         _ = k.settle(m)
-        XCTAssertNotNil(k.refusal(.count))
-        k.step(.load, 1, in: m)
-        XCTAssertNotNil(k.refusal(.count), "the other field")
-        k.step(.count, 1, in: m)
-        XCTAssertNil(k.refusal(.count))
-        k.refuse(.load, "Type the load, or 0 for none.")
-        k.begin(.load); k.type("1", into: .load)
-        XCTAssertNil(k.refusal(.load))
-        k.refuse(.load, "Type the load, or 0 for none.")
+        XCTAssertNotNil(k.fields.refusal(.count))
+        k.fields.step(.load, 1, m.at?.numbers)
+        XCTAssertNotNil(k.fields.refusal(.count), "the other field")
+        k.fields.step(.count, 1, m.at?.numbers)
+        XCTAssertNil(k.fields.refusal(.count))
+        k.fields.refuse(.load, "Type the load, or 0 for none.")
+        k.fields.begin(.load); k.fields.type("1", into: .load)
+        XCTAssertNil(k.fields.refusal(.load))
+        k.fields.refuse(.load, "Type the load, or 0 for none.")
         _ = k.settle(try model(set: 1))
-        XCTAssertNil(k.refusal(.load))
+        XCTAssertNil(k.fields.refusal(.load))
     }
 
     // MARK: The clocks
