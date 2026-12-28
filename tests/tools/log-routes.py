@@ -17,6 +17,12 @@ floats over the tab bar, or to the bar where there is none. The tabs, the strip 
 themselves, so an empty list between them fails; a main screen whose place tabs cannot be found in the shot fails too. A
 form's shot is read as progress-routes.py reads one, between the title and the tab bar.
 
+A day's launch is held to the kind of day it asked for as well: a lift day with no log on it (today's, and the other one of
+the week) lists its exercises, the rest day lists none, and the first shot's screen with no programme lists none and has
+the starter plan's button floating over the bar, the Coach's with a key (the last control ShellProbe names: it lists a
+screen's float after everything else). The run's own week has a rest day and another lift day with no log on them on every
+weekday, so a week that has not fails the run.
+
 Which pages there are is asked of the page once the logs are in (`_lgPage` by each key): one that is not there with these
 logs is said and not shot, unless it is one the run's own logs must give (MUST), which fails. The run wants every page the
 bundled page has (`_LG_PAGES`) and every form (`_LG_FORMS`) on its list, so a new one is not left out in silence. The kinds
@@ -88,23 +94,31 @@ FORMS = (('run', 'run'), ('weight', 'body'), ('measures', 'body'), ('activity', 
 PLACES = (('workout', 'workout'), ('run', 'run'), ('body', 'body'), ('plus', 'sport'))      # a place, its sub-tab in a route
 
 
-def want(path=(), place=None, day=None, form=None):
-    """What a route's launch must show: the pages open, and where each is given the place, the day and the form."""
-    return {'path': list(path), 'place': place, 'day': day, 'form': form}
+def want(path=(), place=None, day=None, form=None, kind=None):
+    """What a route's launch must show: the pages open, and where each is given the place, the day and the form; `kind`,
+    where the day's page is of a kind the blocks tell: `lift` (its exercises listed), `rest` (none), `none` (no
+    programme: the float offers to make one)."""
+    return {'path': list(path), 'place': place, 'day': day, 'form': form, 'kind': kind}
+
+
+NO_PLAN = ('starter', 'intake')      # the float of the screen with no programme: the starter plan's questions, or the Coach's with a key
+EMPTY = want(kind='none')            # what the run's first shot must show
 
 
 def routes(ask):
     """[(the shot's name, the route, what it must show)] on the page's answer, and what of it is not shot: [(what, why,
     whether that fails)]."""
-    out, left = [('log-native', 'log/workout', want(place='workout', day='today'))], []
+    now = next((d for d in ask.get('days') or [] if d.get('today')), None) or {}
+    # today is the lift day the run's plan puts there; with a log on it its page shows what was done, and is held to no kind
+    out, left = [('log-native', 'log/workout', want(place='workout', day='today', kind='lift' if now.get('kind') == 'lift' and not now.get('logs') else None))], []
     out += [('log-place-' + p, 'log/' + sub, want(place=p, day='none')) for p, sub in PLACES[1:]]
     days = [d for d in ask.get('days') or [] if not d.get('today')]
     for name, kind in (('rest', 'rest'), ('lift', 'lift')):
         d = next((x for x in days if x.get('kind') == kind and not x.get('logs')), None)
         if d:
-            out.append(('log-day-' + name, 'log/day/' + d['iso'], want(place='workout', day='another')))
-        else:
-            left.append(('a %s day of the week that is not today' % name, 'this week has none', False))
+            out.append(('log-day-' + name, 'log/day/' + d['iso'], want(place='workout', day='another', kind=kind)))
+        else:   # the run's own week (three lift days, today one more, logs on three days at most) has both on every weekday
+            left.append(('a %s day of the week that is not today' % name, 'this week has none with no log on it', True))
     for k in PAGES:
         if (ask.get('has') or {}).get(k):
             out.append(('log-page-' + k, 'log/' + ask['keys'][k], want(path=[k])))
@@ -175,7 +189,18 @@ def judge(name, w, ev):
         return 'a form with no fields'
     if not own.get('blocks'):
         return 'nothing drawn'
-    return 'blocks: %s' % ', '.join(own['blocks']) if name == 'log-native' and 'empty' in own['blocks'] else ''   # today's plan, not a hint to make one
+    blocks = ', '.join(own['blocks'])
+    if name == 'log-native' and 'empty' in own['blocks']:   # today's plan, not a hint to make one
+        return 'blocks: %s' % blocks
+    listed = 'exercises' in own['blocks']
+    if w.get('kind') == 'lift' and not listed:
+        return 'a lift day with no exercises on it: blocks: %s' % blocks
+    if w.get('kind') == 'rest' and listed:
+        return 'a rest day with exercises on it: blocks: %s' % blocks
+    last = (own.get('controls') or [None])[-1]   # ShellProbe lists a screen's float after everything else on it
+    if w.get('kind') == 'none' and (listed or last not in NO_PLAN):
+        return 'not the screen with no programme: blocks: %s; its last control: %s' % (blocks, last or 'none')
+    return ''
 
 
 # A shot's blocks. progress-routes.py's ink is read from under the title to the tab bar, and on the Log the place tabs, the
@@ -290,11 +315,33 @@ def self_test():
         if not ok:
             bad.append(what)
     today, form = want(place='workout', day='today'), {'kind': 'run', 'fields': ['number', 'time'], 'typed': 0}
+    heads = ['place:#1', 'place:#2', 'place:#3', 'place:#4'] + ['strip:#%d' % i for i in range(1, 8)]
+    noplan = {'blocks': ['note', 'rows'], 'controls': ['place:#1', 'place:#2', 'place:#3', 'place:#4', 'tab.coach', 'how', 'backup', 'starter'], 'day': 'none'}
     for what, name, w, ev, said in (
             ('today on Workout', 'log-native', today, made(right), ''),
             ('a page', 'log-page-thisweek', want(path=['thisweek']), made(with_(path=['thisweek'], blocks=['rows'])), ''),
             ('a form over its place', 'log-form-run', want(place='run', form='run'), made(with_(place='run', day='none', form=form)), ''),
-            ('the screen with no programme', 'log-empty', want(), made(with_(blocks=['empty', 'buttons'])), ''),
+            ('the screen with no programme, as a run recorded it (28 Dec 2026, iOS 27.0)', 'log-empty', want(kind='none'), made(with_(**noplan)), ''),
+            ('the same with a key (the float asks for the Coach\'s questions)', 'log-empty', want(kind='none'),
+             made(with_(**dict(noplan, controls=noplan['controls'][:-1] + ['intake']))), ''),
+            ('a programme\'s today where the screen with no programme should be', 'log-empty', want(kind='none'), made(with_(controls=heads + ['else', 'schedule', 'start'])),
+             'not the screen with no programme: blocks: exercises, line; its last control: start'),
+            ('a rest day today where the screen with no programme should be', 'log-empty', want(kind='none'),
+             made(with_(blocks=['ask', 'rows', 'rows', 'tiles'], controls=heads + ['form:#1'])), 'not the screen with no programme: blocks: ask, rows, rows, tiles; its last control: form:#1'),
+            ('a screen with no programme whose state lists no control', 'log-empty', want(kind='none'), made(with_(blocks=['note', 'rows'])),
+             'not the screen with no programme: blocks: note, rows; its last control: none'),
+            ('a list of exercises over the starter plan\'s float', 'log-empty', want(kind='none'), made(with_(controls=noplan['controls'])),
+             'not the screen with no programme: blocks: exercises, line; its last control: starter'),
+            ('the starter plan\'s link on the list, the float today\'s Start', 'log-empty', want(kind='none'),
+             made(with_(blocks=['note', 'rows'], controls=noplan['controls'] + ['start'])), 'not the screen with no programme: blocks: note, rows; its last control: start'),
+            ('a rest day, asked for as one', 'log-day-rest', want(place='workout', day='another', kind='rest'), made(with_(day='another', blocks=['ask', 'rows'])), ''),
+            ('a lift day, asked for as one', 'log-day-lift', want(place='workout', day='another', kind='lift'), made(with_(day='another')), ''),
+            ('a lift day where the rest day was asked for', 'log-day-rest', want(place='workout', day='another', kind='rest'), made(with_(day='another')),
+             'a rest day with exercises on it: blocks: exercises, line'),
+            ('a rest day where the lift day was asked for', 'log-day-lift', want(place='workout', day='another', kind='lift'), made(with_(day='another', blocks=['ask', 'rows'])),
+             'a lift day with no exercises on it: blocks: ask, rows'),
+            ('today a rest day where the plan put a lift day', 'log-native', want(place='workout', day='today', kind='lift'), made(with_(blocks=['ask', 'rows', 'rows', 'tiles'])),
+             'a lift day with no exercises on it: blocks: ask, rows, rows, tiles'),
             ('a launch that never ended', 'log-native', today, made(right, late=True), 'the launch never ended'),
             ('a screen that never came', 'log-native', today, made([dict(ev='log.wait', ok=False, error='no model')] + right[1:]), 'never drawn: no model'),
             ('no probe at all', 'log-native', today, made([]), 'never drawn: no answer'),
@@ -416,14 +463,27 @@ def self_test():
     case('a page\'s route is its key, a day\'s its date, a form\'s its name',
          dict((x[0], x[1]) for x in todo).get('log-page-workout') == 'log/workout:Push' and dict((x[0], x[1]) for x in todo).get('log-day-rest') == 'log/day/2026-12-29'
          and dict((x[0], x[1]) for x in todo).get('log-form-measures') == 'log/form/measures')
+    case('each day\'s route is held to its kind, and today to the lift day the plan put there',
+         {x[0]: x[2].get('kind') for x in todo if x[0] in ('log-native', 'log-day-rest', 'log-day-lift', 'log-place-run')} ==
+         {'log-native': 'lift', 'log-day-rest': 'rest', 'log-day-lift': 'lift', 'log-place-run': None}, [(x[0], x[2]) for x in todo[:6]])
     todo, left = routes(dict(ask, has=dict(ask['has'], readiness=False, notices=False), days=ask['days'][:2]))
-    case('a page that is not there with these logs is left out and said, and so is a day the week has not: neither fails',
-         not [x for x in todo if x[0] in ('log-page-readiness', 'log-page-notices', 'log-day-lift')] and [x[0] for x in left] ==
-         ['a lift day of the week that is not today', 'the page notices', 'the page readiness'] and not any(x[2] for x in left), left)
+    case('a page that is not there with these logs is left out and said, and does not fail; a day the week has not fails',
+         not [x for x in todo if x[0] in ('log-page-readiness', 'log-page-notices', 'log-day-lift')] and [(x[0], x[2]) for x in left] ==
+         [('a lift day of the week that is not today', True), ('the page notices', False), ('the page readiness', False)], left)
+    todo, left = routes(dict(ask, days=[ask['days'][0], ask['days'][2]]))
+    case('a week with no rest day but today fails', [x for x in left if x[2]] == [('a rest day of the week that is not today', 'this week has none with no log on it', True)], left)
+    todo, left = routes(dict(ask, days=[dict(ask['days'][0]), dict(ask['days'][1], logs=1), dict(ask['days'][2], logs=2)]))
+    case('days that all hold a log are no days to shoot: both fail', [x[0] for x in left if x[2]] ==
+         ['a rest day of the week that is not today', 'a lift day of the week that is not today'], left)
+    todo, left = routes(dict(ask, days=[dict(ask['days'][0], logs=1)] + ask['days'][1:]))
+    case('today with a log on it is held to no kind (its page shows what was done)', todo[0][2].get('kind') is None and not left, todo[0])
     todo, left = routes(dict(ask, has=dict(ask['has'], weighins=False)))
     case('a page the run\'s own logs must give fails when it is not there', [x for x in left if x[2]] == [('the page weighins', 'not there with these logs', True)], left)
     todo, left = routes({})
-    case('no answer at all: today, the places and the forms are still asked for, every page said', len(todo) == 8 and len([x for x in left if x[2]]) == len(MUST), (todo, left))
+    case('no answer at all: today, the places and the forms are still asked for, every page and both days said', len(todo) == 8 and len([x for x in left if x[2]]) == len(MUST) + 2
+         and todo[0][2].get('kind') is None, (todo, left))
+    case('the first shot is asked for as the screen with no programme, and main asks for it so',
+         globals().get('EMPTY') == want(kind='none') and 'EMPTY' in main.__code__.co_names, (globals().get('EMPTY'), 'EMPTY' in main.__code__.co_names))
     case('the run\'s logs are progress-routes.py\'s with the plan and a measurement, and nothing is cleared that they need',
          'kt_measurements' in LOGS_JS and 'cr.weekPlan = plan' in LOGS_JS and LOGS_JS.count('return true;') == 1 and 'kt_measurements' in NOTHING_JS)
     print('log-routes: %d cases, %s' % (n, '%d wrong' % len(bad) if bad else 'every verdict as expected'))
@@ -507,7 +567,7 @@ def main():
         # the data goes in at the end of the launch before the one that draws it, and is given time to be written down
         glass.probe(sim, 'data', [[wait(800), js('data', NOTHING_JS), wait(2500)]], [], None)
         for i, room in enumerate(rooms):
-            shoot('log-empty', 'log', want(), [] if room == 'default' else ['-devTheme', room], os.path.join(out, 'log-empty' + ('' if i == 0 else '-%d-%s' % (i + 1, room)) + '.png'))
+            shoot('log-empty', 'log', EMPTY, [] if room == 'default' else ['-devTheme', room], os.path.join(out, 'log-empty' + ('' if i == 0 else '-%d-%s' % (i + 1, room)) + '.png'))
         glass.probe(sim, 'data', [[wait(800), js('data', LOGS_JS), wait(2500)]], [], None)
         ev = glass.probe(sim, 'ask', [[wait(800), {'op': 'log.wait', 'path': [], 'ms': 8000}, js('ask', ASK_JS)]], ['-devNav', 'log'], None)
         ask = (ev.first('js', label='ask') or {}).get('result')

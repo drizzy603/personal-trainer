@@ -734,7 +734,10 @@ launch passes with the place, the day, the pages and the form it asked for on th
 blocks in the store, fields in a form and ink in the shot where its blocks stand: from under
 the place tabs (and the week's strip; a page's title) to the top of the float, the tab bar's
 where there is none, so an empty list between a head and a float fails (a form's shot is read
-whole, as native Progress'). Which pages there are is asked of
+whole, as native Progress'). A day is held to its kind too: a lift day with no log on it lists
+its exercises, the rest day none, and the screen with no programme lists none and floats the
+starter plan's button (the Coach's with a key); a week of the run's own with no such rest day
+or other lift day fails. Which pages there are is asked of
 the page once the logs are in: one that is not there with these logs is said and not shot
 (readiness needs Health's figures), one the logs must give fails; a page of `_LG_PAGES` or
 a form of `_LG_FORMS` that is not on the tool's list fails. The kinds of block and field
