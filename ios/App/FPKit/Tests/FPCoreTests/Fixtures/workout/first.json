@@ -498,11 +498,11 @@
   "set": 0,
   "title": "Set 1 of 4",
   "load": {
-   "text": "195",
    "unit": "lb",
    "step": 5,
    "least": 0,
    "most": 5000,
+   "word": "Your load",
    "plates": {
     "bar": 45,
     "sizes": [
@@ -513,14 +513,15 @@
      5,
      2.5
     ]
-   }
+   },
+   "text": "195"
   },
   "count": {
-   "text": "4",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "4"
   },
   "n": 1
  },

@@ -36,7 +36,7 @@ const model = (page) => page.evaluate(() => JSON.parse(_nativeJSON(_wkModel(7)))
 const parts = (a) => a.map((x) => (x === undefined || x === null || x === '' || x === false ? '-' : x)).join(' | ').replace(/( \| -)+$/, '');
 const goes = (t) => (t ? ' > ' + Object.keys(t).map((k) => k + ':' + (t[k] && t[k].what ? t[k].what + ' ID' : String(t[k]).replace(/^\d{13}$/, 'ENDS'))).join(' ') : '');
 const button = (b) => b.title + goes(b.tap);
-const load = (l) => (l.word || (l.plus && +l.text ? '+' : '') + l.text + ' ' + l.unit) + ' by ' + l.step + (l.plates ? ', bar ' + l.plates.bar : '') + (l.each ? ', ' + l.each : '');
+const load = (l) => (+l.text ? (l.plus ? '+' : '') + l.text + ' ' + l.unit : l.word) + ' by ' + l.step + (l.plates ? ', bar ' + l.plates.bar : '') + (l.each ? ', ' + l.each : '');
 const count = (c) => (c.text || 'none') + (c.word ? ' ' + c.word : '') + ' by ' + c.step + (c.goal ? ', goal ' + c.goal : '');
 const lines = (m) => [parts([m.title, m.state, m.count.text, m.show && m.show.size, m.watch && m.watch.text])]
   .concat(m.at ? ['at: ' + parts([m.at.lift + ' ' + m.at.set, m.at.title, load(m.at.load), count(m.at.count), m.at.hint && m.at.hint.text + ' [' + button(m.at.hint.button) + ']', m.then])] : [])
@@ -237,6 +237,41 @@ Object.keys(ALOUD).forEach((state) => pressing('said aloud: ' + state, state, as
   const got = await page.evaluate((l) => { const m = _wkModel(1); return [l, m.lifts.find((x) => x.key === l).sets.map((s) => s.spoken), m.rest ? m.rest.spoken : '']; }, ALOUD[state][0]);
   same('said', got, ALOUD[state]);
 }));
+// What a correction of a set steps by, for an exercise that has one done: the same as the set to come, with what stands for a
+// 0 and what stands before the rest always there, since the number changes under the finger.
+const BY = {
+  record: ['Bench Press', 'lb by 5, 0 to 5000, 0 Your load, bar 45: 45 35 25 10 5 2.5', 'by 1 from 1, reps/rep', '8'],
+  kg: ['Bench Press', 'kg by 2.5, 0 to 2250, 0 Your load, bar 20: 25 20 15 10 5 2.5 1.25', 'by 1 from 1, reps/rep', '8'],
+  'odd-held': ['Plank', 'lb by 2.5, 0 to 5000, 0 Body weight', 'by 5 from 1, seconds/second', undefined],
+  'odd-body': ['Pull Up', 'lb by 2.5, 0 to 5000, 0 Body weight, +', 'by 1 from 1, reps/rep', '7'],
+};
+Object.keys(BY).forEach((state) => pressing('what a correction steps by: ' + state, state, async (page) => {
+  const got = await page.evaluate((key) => {
+    const m = JSON.parse(_nativeJSON(_wkModel(1))), l = m.lifts.find((x) => x.key === key), b = l.by, w = b.load, c = b.count, done = l.sets.filter((s) => s.state === 'done');
+    return [key, w.unit + ' by ' + w.step + ', ' + w.least + ' to ' + w.most + ', 0 ' + w.word + (w.plus ? ', +' : '') + (w.each ? ', ' + w.each : '') + (w.plates ? ', bar ' + w.plates.bar + ': ' + w.plates.sizes.join(' ') : ''),
+      'by ' + c.step + ' from ' + c.least + ', ' + c.word + '/' + c.one, done[done.length - 1].effort].concat('text' in w || 'text' in c || 'goal' in c ? ['a number of its own'] : [], m.lifts.filter((x) => x.by && !x.sets.some((s) => s.state === 'done')).map((x) => x.key + ' has none done'));
+  }, BY[state][0]);
+  same('by', got.filter((x) => x !== undefined && x !== null), BY[state].filter((x) => x !== undefined));
+}));
+pressing('two dumbbells say so while they are put right, and at 0 the word is there beside the sign', 'more', async (page) => {
+  const got = await page.evaluate(async () => {
+    await __do('go:Incline Dumbbell Press'); await __do('rest.skip', _wkModel(1).rest ? _wkModel(1).rest.less.tap.value : ''); await __log(); const l = _wkModel(1).lifts.find((x) => x.key === 'Incline Dumbbell Press');
+    return [l.by.load.each, l.by.load.word, _wkModel(1).at.load.word];
+  });
+  same('dumbbells', got, ['in each hand', 'Your load', 'Your load']);
+});
+pressing('a set\u2019s effort is put right with its numbers, and that answers the question about it', 'record', async (page) => {
+  const L = 'Bench Press', got = await page.evaluate(async (L) => {
+    const o = {}, now = () => [runnerRpeLog[L].join(), runnerRepsLog[L].join(), _wkModel(1).ask.said || 'asked', _wkModel(1).ask.chosen];
+    o.first = now();
+    o.bad = [await __set({ id: 'fix', lift: L, set: 0, seen: 1, value: '5' }), await __set({ id: 'fix', lift: L, set: 0, seen: 1, value: 8 })];
+    o.alone = [await __set({ id: 'fix', lift: L, set: 0, seen: 1, value: '10' })].concat(now());
+    o.both = [await __set({ id: 'fix', lift: L, set: 0, seen: 1, count: '5', value: '6' })].concat(now());
+    o.none = [await __set({ id: 'fix', lift: L, set: 0, seen: 1, count: '6' })].concat(now());
+    return o;
+  }, L);
+  same('fixed', got, { first: ['8', '4', 'asked', '8'], bad: ['bad-args', 'bad-args'], alone: ['ok', '10', '4', 'You had none left', '10'], both: ['ok', '6', '5', 'You had 4 or more left', '6'], none: ['ok', '6', '6', 'You had 4 or more left', '6'] });
+});
 pressing('the menus', 'first', async (page) => {
   const read = () => page.evaluate(() => { const m = JSON.parse(_nativeJSON(_wkModel(1))); return [m.menu].concat(m.lifts.map((l) => l.menu)); });
   let m = await read();

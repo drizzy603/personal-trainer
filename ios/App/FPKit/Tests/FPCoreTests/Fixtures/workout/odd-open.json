@@ -553,19 +553,19 @@
   "set": 0,
   "title": "Set 1 of 1",
   "load": {
-   "text": "0",
    "unit": "lb",
    "step": 2.5,
    "least": 0,
    "most": 5000,
-   "word": "Your load"
+   "word": "Your load",
+   "text": "0"
   },
   "count": {
-   "text": "15",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "15"
   },
   "n": 2
  },

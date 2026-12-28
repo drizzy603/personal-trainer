@@ -400,6 +400,7 @@
      "text": "8 reps",
      "load": "0",
      "count": "8",
+     "effort": "7",
      "spoken": "Set 1, 8 reps, done"
     },
     {
@@ -408,6 +409,7 @@
      "text": "+10 lb × 6",
      "load": "10",
      "count": "6",
+     "effort": "7",
      "mark": "Record",
      "spoken": "Set 2, +10 lb, 6 reps, done, a record"
     },
@@ -447,7 +449,23 @@
       "act": "skip:Pull Up"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 2.5,
+     "least": 0,
+     "most": 5000,
+     "word": "Body weight",
+     "plus": true
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Farmer Carry",
@@ -558,19 +576,20 @@
   "set": 2,
   "title": "Set 3 of 3",
   "load": {
-   "text": "10",
    "unit": "lb",
    "step": 2.5,
    "least": 0,
    "most": 5000,
-   "plus": true
+   "word": "Body weight",
+   "plus": true,
+   "text": "10"
   },
   "count": {
-   "text": "8",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "8"
   },
   "n": 4
  },

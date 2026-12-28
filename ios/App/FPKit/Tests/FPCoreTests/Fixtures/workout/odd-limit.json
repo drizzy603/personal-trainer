@@ -553,18 +553,19 @@
   "set": 0,
   "title": "Set 1 of 2",
   "load": {
-   "text": "135",
    "unit": "lb",
    "step": 2.5,
    "least": 0,
-   "most": 5000
+   "most": 5000,
+   "word": "Your load",
+   "text": "135"
   },
   "count": {
-   "text": "",
    "step": 1,
    "least": 1,
    "word": "reps",
    "one": "rep",
+   "text": "",
    "goal": "to the limit"
   },
   "n": 2

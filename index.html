@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-15"/>
+<meta name="build" content="20261228-16"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26181,16 +26181,23 @@ function _wkPlan(ex){
 // Two dumbbells of that load: said beside it, for a load alone does not say so. Not where one is held in both hands or
 // worked with one arm at a time.
 function _wkEach(name){ var n=String(name).toLowerCase(); return /\bdumbbells?\b|\bdb\b/.test(n) && !/goblet|single|one[\s-]?(arm|hand)|\brows?\b|pull ?over|tricep|skull|extension|swing|twist|side bend|sumo|hip thrust|sit[\s-]?up|crunch/.test(n); }
-function _wkLoad(ex, w){
-  var kg=_uW()==='kg', bar=_isBarbellLift(ex.name), o={text:String(wDisp(w)||0), unit:_uW(), step:bar ? _plateBarDisp() : _plateStepDisp(), least:0, most:kg ? 2250 : 5000};
-  if(!(w>0)) o.word=_bodyAlone(ex.name) ? 'Body weight' : 'Your load'; else if(_isBodyweightLift(ex.name)) o.plus=true;
+// What a load and a count of this exercise move by and are called: for the set to come, and for one that is put right. The
+// number changes under the finger, so what stands for a 0 and what stands before the rest are both always there.
+function _wkLoadBy(ex){
+  var kg=_uW()==='kg', bar=_isBarbellLift(ex.name), o={unit:_uW(), step:bar ? _plateBarDisp() : _plateStepDisp(), least:0, most:kg ? 2250 : 5000, word:_bodyAlone(ex.name) ? 'Body weight' : 'Your load'};
+  if(_isBodyweightLift(ex.name)) o.plus=true;
   if(bar) o.plates=kg ? {bar:20, sizes:[25,20,15,10,5,2.5,1.25]} : {bar:45, sizes:[45,35,25,10,5,2.5]};
-  if(w>0 && _wkEach(ex.name)) o.each='in each hand';
+  if(_wkEach(ex.name)) o.each='in each hand';
   return o;
 }
+function _wkCountBy(ex){
+  var timed=_timedLift(ex.name), o={step:timed ? 5 : 1, least:1};
+  if(_heldLift(ex.name)) o.word='seconds', o.one='second'; else if(!timed) o.word='reps', o.one='rep';
+  return o;
+}
+function _wkLoad(ex, w){ var o=_wkLoadBy(ex); o.text=String(wDisp(w)||0); return o; }
 function _wkCount(ex, r, target){
-  var held=_heldLift(ex.name), timed=_timedLift(ex.name), goal=_lgReps(target), o={text:r>0 ? String(r) : '', step:timed ? 5 : 1, least:1};
-  if(held) o.word='seconds', o.one='second'; else if(!timed) o.word='reps', o.one='rep';
+  var o=_wkCountBy(ex), goal=_lgReps(target); o.text=r>0 ? String(r) : '';
   if(goal && !/^\d+$/.test(goal)) o.goal=goal;
   return o;
 }
@@ -26209,7 +26216,7 @@ function _wkLift(ex, now, more){
     var w=is==='done' ? _wkNum(runnerWeightsLog, name, k, w0) : is==='now' || !P.own ? w0 : P.loads[t], r=is==='done' ? _wkNum(runnerRepsLog, name, k, r0) : r0;
     s.text=is==='done' || (is==='now' && r>0) ? _wkSaid(name, w, r) : _wkToDo(name, w, P.reps[t]);
     if(is==='done'){
-      s.load=String(wDisp(w)||0); s.count=String(r);
+      s.load=String(wDisp(w)||0); s.count=String(r); if(!_timedLift(name)) s.effort=_wkLeft(name, k);
       if(_setRecord(name, k)!=null) s.mark='Record';
       if(stamps[k]) s.wrist='From your watch';
     }
@@ -26223,7 +26230,7 @@ function _wkLift(ex, now, more){
   if(done && (o.state==='done' || o.state==='out')) o.did=_wkSets(name, sets.slice(0, done).map(function(s){ return s.count; }), sets.slice(0, done).map(function(s, k){ return _wkNum(runnerWeightsLog, name, k, w0); }));
   if(now && !done && ex.isMain) o.warm=_warmupSteps(w0, _isBarbellLift(name)).map(function(s){ return (s[0]==='bar' ? (_uW()==='kg' ? 20 : 45) : s[0])+' '+_uW()+' \u00d7 '+s[1]; });
   if(o.warm && !o.warm.length) delete o.warm;
-  if(runnerOpen) o.menu=_wkMenu(ex, done);
+  if(runnerOpen){ o.menu=_wkMenu(ex, done); if(done) o.by={load:_wkLoadBy(ex), count:_wkCountBy(ex)}; }
   return o;
 }
 function _wkRow(title, verb, name, o){ var t={}; t[verb]=name; return Object.assign({id:name, title:title, tap:t}, o||{}); }
@@ -26244,10 +26251,11 @@ var _WK_LEFT=[['10','0','None'],['9','1','1'],['8','2','2'],['7','3','3'],['6','
 // Every set since the last rest is asked about in this one, one after the other (a pair logs two, and is named): asks, each till
 // it is answered; the last answer stands there folded.
 function _wkAsks(){ return _wk.asks.filter(function(a){ return _runnerIdxOf(a.lift)>=0 && a.set<(runnerCompleted[a.lift]||0); }); }
+function _wkLeft(name, k){ return String(Math.min(10, Math.max(6, Math.round(_wkNum(runnerRpeLog, name, k, 7))))); }   // a set's effort as one of the answers
 function _wkAsked(i){
   var L=_wkAsks(), A=L.filter(function(a){ return !a.said; })[0]||L[L.length-1], v;
   if(!A || !(runnerResting || i<0)) return undefined;
-  v=String(Math.min(10, Math.max(6, Math.round(_wkNum(runnerRpeLog, A.lift, A.set, 7)))));
+  v=_wkLeft(A.lift, A.set);
   var said=_WK_LEFT.filter(function(o){ return o[0]===v; })[0], two=L.filter(function(a){ return a.lift===A.lift; }).length>1;
   return {lift:A.lift, set:A.set, text:(two ? A.lift+', set '+(A.set+1)+'. ' : L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+'How many more could you have done?', chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined,
     options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })};
@@ -26387,10 +26395,16 @@ var _wkNonces=[];
 // A set: logged (log), its numbers while they are being set (numbers), its effort (effort), corrected (fix) or taken out
 // (remove). Numbers are text in the unit on screen, null where nobody touched them. It works before it answers, so that the
 // answer is true.
+// A set's effort as it was answered; latest: the next sets begin with it. The question about it is answered.
+function _wkEffort(name, k, v, latest){
+  if(!runnerRpeLog[name]) runnerRpeLog[name]=[];
+  runnerRpeLog[name][k]=parseInt(v,10); if(latest) runnerRpe[name]=parseInt(v,10);
+  _wkOf().asks.forEach(function(q){ if(q.lift===name && q.set===k) q.said=true; });
+}
 function _wkSet(a){
   var id=a && a.id, i, ex, name, done, load, count, bad, K;
   if(!/^(log|numbers|effort|fix|remove)$/.test(id) || !_fpStr(a.lift) || !_fpUint(a.set) || [a.load, a.count, a.value, a.nonce].some(function(v){ return v!=null && !_fpStr(v); })) return _prgNo('bad-args');
-  if((id==='log' && !a.nonce) || (id==='effort' && !/^(10|[6-9])$/.test(a.value||'')) || (/^(fix|remove)$/.test(id) && !_fpUint(a.seen))) return _prgNo('bad-args');
+  if((id==='log' && !a.nonce) || (id==='effort' && !a.value) || (a.value!=null && !/^(10|[6-9])$/.test(a.value)) || (/^(fix|remove)$/.test(id) && !_fpUint(a.seen))) return _prgNo('bad-args');
   if(!_fp.shown.workout) return _prgNo('off');
   if(id==='log' && _wkNonces.indexOf(a.nonce)>=0) return {ok:true};   // the same press, sent again
   K=_wkOf(); i=runnerOpen ? _runnerIdxOf(a.lift) : -1; ex=i<0 ? null : runnerSession.exercises[i]; if(!ex) return _wkNo('stale');
@@ -26408,14 +26422,13 @@ function _wkSet(a){
   }
   if(id==='effort'){
     var A=K.asks.filter(function(q){ return q.lift===name && q.set===a.set; })[0]; if(!A || a.set>=done) return _wkNo('stale');
-    if(!runnerRpeLog[name]) runnerRpeLog[name]=[];
-    runnerRpeLog[name][a.set]=runnerRpe[name]=parseInt(a.value,10); A.said=true;
-    paintRunner(); return {ok:true};
+    _wkEffort(name, a.set, a.value, true); paintRunner(); return {ok:true};
   }
   if(a.seen!==done || a.set>=done) return _wkNo('stale');
   if(id==='remove'){ _wkRemove(ex, a.set); return {ok:true}; }
   bad=_wkBad(name, load, count); if(bad) return bad;
   _runnerFixSet(name, a.set, load===null ? null : _wkKept(load, (runnerWeightsLog[name]||[])[a.set]), count);
+  if(a.value!=null && !_timedLift(name)) _wkEffort(name, a.set, a.value, a.set===done-1);
   paintRunner(); return {ok:true};
 }
 // The place has moved by a set: numbers nobody changed are the plan's for the set that is next now, changed ones stay.

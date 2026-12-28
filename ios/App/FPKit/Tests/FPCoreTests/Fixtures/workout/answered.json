@@ -170,6 +170,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "8",
      "mark": "Record",
      "spoken": "Set 1, 195 lb, 4 reps, done, a record"
     },
@@ -179,6 +180,7 @@
      "text": "195 lb × 4",
      "load": "195",
      "count": "4",
+     "effort": "9",
      "spoken": "Set 2, 195 lb, 4 reps, done"
     },
     {
@@ -223,7 +225,33 @@
       "act": "skip:Bench Press"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "lb",
+     "step": 5,
+     "least": 0,
+     "most": 5000,
+     "word": "Your load",
+     "plates": {
+      "bar": 45,
+      "sizes": [
+       45,
+       35,
+       25,
+       10,
+       5,
+       2.5
+      ]
+     }
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Overhead Press",
@@ -497,11 +525,11 @@
   "set": 2,
   "title": "Set 3 of 4",
   "load": {
-   "text": "195",
    "unit": "lb",
    "step": 5,
    "least": 0,
    "most": 5000,
+   "word": "Your load",
    "plates": {
     "bar": 45,
     "sizes": [
@@ -512,14 +540,15 @@
      5,
      2.5
     ]
-   }
+   },
+   "text": "195"
   },
   "count": {
-   "text": "4",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "4"
   },
   "n": 3
  },

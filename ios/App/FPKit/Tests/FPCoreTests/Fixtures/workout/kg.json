@@ -170,6 +170,7 @@
      "text": "88.5 kg × 4",
      "load": "88.5",
      "count": "4",
+     "effort": "8",
      "mark": "Record",
      "spoken": "Set 1, 88.5 kg, 4 reps, done, a record"
     },
@@ -221,7 +222,34 @@
       "act": "skip:Bench Press"
      }
     }
-   ]
+   ],
+   "by": {
+    "load": {
+     "unit": "kg",
+     "step": 2.5,
+     "least": 0,
+     "most": 2250,
+     "word": "Your load",
+     "plates": {
+      "bar": 20,
+      "sizes": [
+       25,
+       20,
+       15,
+       10,
+       5,
+       2.5,
+       1.25
+      ]
+     }
+    },
+    "count": {
+     "step": 1,
+     "least": 1,
+     "word": "reps",
+     "one": "rep"
+    }
+   }
   },
   {
    "key": "Overhead Press",
@@ -495,11 +523,11 @@
   "set": 1,
   "title": "Set 2 of 4",
   "load": {
-   "text": "88.5",
    "unit": "kg",
    "step": 2.5,
    "least": 0,
    "most": 2250,
+   "word": "Your load",
    "plates": {
     "bar": 20,
     "sizes": [
@@ -511,14 +539,15 @@
      2.5,
      1.25
     ]
-   }
+   },
+   "text": "88.5"
   },
   "count": {
-   "text": "4",
    "step": 1,
    "least": 1,
    "word": "reps",
-   "one": "rep"
+   "one": "rep",
+   "text": "4"
   },
   "n": 2
  },
