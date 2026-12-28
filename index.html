@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-8"/>
+<meta name="build" content="20261228-9"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26110,7 +26110,7 @@ function _wkNative(){ var S=_fp.over.log; return _fpTabWanted('workout') && (!!_
 function _wkThere(){ return !!_wkFiled() || _runnerInProgress(); }
 function _wkOf(){
   var id=runnerSession ? Number(runnerSession.startedAt)||1 : _wk.id;
-  if(_wk.id!==id) _wk={id:id, show:_wk.show, from:null, ask:null, say:null, num:{key:'', w:0, r:0, n:_wk.num.n}, end:null, n:_wk.n};
+  if(_wk.id!==id) _wk={id:id, size:_wk.size, show:_wk.show, from:null, ask:null, say:null, num:{key:'', w:0, r:0, n:_wk.num.n}, end:null, n:_wk.n};
   return _wk;
 }
 // The exercise to be done next: the one whose turn it is while it has a set to do, or one more was asked for; else the next

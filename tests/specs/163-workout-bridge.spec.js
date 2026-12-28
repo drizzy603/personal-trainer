@@ -166,6 +166,17 @@ serial('the watch: a set logged there stands in it at once and the button is the
   await wrist([4, 5, 5], { ended: true }); await settle(app, 200); const r = await look(app); same('finished there', [r.size, r.glass, r.open, r.decks], ['web', 'native', false, 0]);
 }));
 
+serial('a slow start: the page\'s own deck, begun on the web Log before the shell had answered, stands until the native workout has come over it, on the same set', async () => {
+  const st = STATES.first, app = await pageBoot('tabs68', Object.assign({ clock: { time: new Date(st.now) } }, PAGE ? { html: PAGE } : {}, { seed: st.seed, init: 'window.__fpShellHelloHold = true; window.__lag = (k) => (k === "present" ? 250 : null);' }));
+  try {
+    const t = await ev(app, async () => { for (let i = 0; i < 400 && __form() !== 'web'; i++) await __w(10); openDeckRunner('Push'); await __w(80); return [__form(), __glass(), runnerOpen]; });
+    same('the deck', t, ['web', 'runner', true]);
+    const m = await mark(app); await ev(app, () => { __fpShellHelloGo(); }); await app.page.waitForFunction(() => __fpShell.state().scene.workout === 'full', null, { timeout: 8000 }); await settle(app, 700);
+    const s = await ev(app, (n) => __seen.slice(n).map((x, i, a) => [x[0], (a[i + 1] ? a[i + 1][1] : __frames) - x[1]]), m.seen); assert(s.every((x) => !/^ground/.test(x[0]) || x[1] <= 2) && s[s.length - 1][0] === 'workout', 'on the glass, with how many frames each: ' + J(s));
+    const r = await look(app); same('the same workout', [r.size, r.open, r.at], ['full', true, 'Bench Press 0']);
+  } finally { await app.close(); }
+});
+
 // ── A page that starts again under it ──
 serial('a reload in a rest: the workout stands as it stood, all of the screen, its rest and its question going on, never the page\'s own deck', () => using('record', async (app) => {
   const was = await look(app); same('before', [was.size, was.glass, was.at, was.total, was.ask], ['full', 'workout', 'Bench Press 1', 150, 'Bench Press 0']);
@@ -196,3 +207,93 @@ serial('the piece gone meanwhile: the page\'s own deck, open on the same exercis
   await ev(app, () => _flushRunnerDraft()); await app.page.addInitScript('window.__fpShellOff = ["workout"];'); await app.reload(); await ready(app); await settle(app, 200);
   same('the deck', await ev(app, () => [runnerOpen, __runs(), __glass(), runnerSession.exercises[runnerExIdx].name, runnerCompleted['Bench Press'], runnerResting, !!document.querySelector('#runner-root .kt-rest')]), [true, true, 'runner', 'Bench Press', 1, true, true]);
 }));
+
+// ── A walk at random ──
+// Presses of what the model offers, sizes, tabs, sheets, questions and their answers, Undos, links, the watch, switches and
+// reloads in any order, one into the other, over a shell that takes up to .3 s for every call (a leg in ten refuses the
+// workout's present). At every frame: never the bare ground once something has stood there, never the page's own deck while
+// nothing has taken the native workout away. At rest after each leg: what the page's own state asks for is on the glass, in
+// the size the shell has told, its model is the one that was sent last, the rest is one that can be, the draft on the disk
+// is the workout. It walks FP163_LEGS=<n> legs, and on until it has seen every state; another walk: FP163_SEED=<n>.
+const SEED = +process.env.FP163_SEED || 68, LEGS = +process.env.FP163_LEGS || 12;
+const LEG = (app, seed) => ev(app, async (seed) => {
+  let s = seed; const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = (a) => a[Math.floor(rnd() * a.length)], TABS = ['log', 'log', 'progress', 'settings', 'coach'], call = (k, a) => FPScreens.call(k, a);
+  const mod = () => { const w = __fpShell.state().scene; return w && w.workout !== 'web' && w.workoutModel || null; };   // what is drawn
+  const press = (t) => t && call('workout.act', t.value === undefined ? { id: t.act } : { id: t.act, value: t.value });
+  const at = (m) => m && m.at && { lift: m.at.lift, set: m.at.set };
+  const DO = {
+    tap: () => { const t = pick(TABS); return [t, () => __fpShell.tap(t)]; },
+    page: () => { const t = pick(TABS); return [t, () => switchTab(t)]; },
+    start: () => ['', () => call('log.act', { id: 'start', value: 'Push' })],
+    other: () => ['', () => openDeckRunner('Pull')],
+    main: () => ['', () => { const m = mod(); if (!m || !m.button) return; if (m.button.tap.act === 'log') return call('workout.set', Object.assign({ id: 'log', nonce: 'w' + s, count: m.at.count.text }, at(m))); return press(m.button.tap); }],
+    rest: () => { const k = pick(['less', 'more']); return [k, () => { const m = mod(); if (m && m.rest) return press(m.rest[k].tap); }]; },
+    effort: () => { const v = pick(['10', '8', '6']); return [v, () => { const m = mod(); if (m && m.ask) return call('workout.set', { id: 'effort', lift: m.ask.lift, set: m.ask.set, value: v }); }]; },
+    numbers: () => { const w = pick(['95', '200', '0']); return [w, () => { const m = mod(); if (m && m.at) return call('workout.set', Object.assign({ id: 'numbers', load: w, count: '6' }, at(m))); }]; },
+    fix: () => { const k = pick(['fix', 'remove']); return [k, () => { const m = mod(), l = m && m.lifts.filter((x) => x.sets.some((y) => y.state === 'done'))[0]; if (l) return call('workout.set', Object.assign({ id: k, lift: l.lift || l.name, set: 0, seen: l.sets.filter((y) => y.state === 'done').length }, k === 'fix' ? { load: '100', count: '7' } : {})); }]; },
+    lift: () => { const v = pick(['go', 'skip', 'take', 'more', 'all']), n = Math.floor(rnd() * 5); return [v + n, () => { const m = mod(), l = m && m.lifts[n % m.lifts.length]; if (l) return call('workout.act', { id: v + ':' + (l.lift || l.name) }); }]; },
+    size: () => { const z = pick(['full', 'full', 'small']); return [z, () => __fpShell.size(z)]; },
+    open: () => { const v = pick(['add', 'cues', 'edit', 'swap']); return [v, () => { const m = mod(), l = m && m.lifts[0]; if (l) return call('workout.open', { id: v === 'add' ? v : v + ':' + (l.lift || l.name) }); }]; },
+    esc: () => ['', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
+    end: () => { const v = pick(['finish', 'finish', 'discard', 'done']); return [v, () => call('workout.act', { id: v })]; },
+    answer: () => { const yes = rnd() < 0.65; return [yes, () => { const q = __fpShell.of('confirm').pop(); if (q) return call('confirm', { id: q.id, yes }); }]; },
+    undo: () => ['', () => { const t = __fpShell.of('toast').pop(); if (t && t.undo) return call('toast.undo', { id: t.undo }); }],
+    link: () => ['', () => _handleDeepLink('trovo://start')],
+    wrist: () => { const n = 1 + Math.floor(rnd() * 3), over = rnd() < 0.25; return [n + (over ? ' over' : ''), () => { if (runnerSession) _onWatchLive(JSON.stringify({ dayName: _dayLabel(runnerSession.dayName), slot: runnerSession.dayName, startedAt: runnerSession.startedAt, reps: { [runnerSession.exercises[0].name]: Array(n).fill(5) }, weights: {}, ended: over })); }]; },
+    toast: () => ['', () => showToast('said')],
+    render: () => ['', () => render()],
+    turn: () => { const o = rnd() < 0.5; return [o, async () => { __fpShell.tap('settings'); for (let i = 0; i < 80 && currentTab !== 'settings'; i++) await __w(10); if (currentTab !== 'settings') return; if (o) window.__why = 'the switch'; _fpTabSwitch('workout', !o); }]; },   // where the switch is
+  };
+  const KIND = ['tap', 'tap', 'page', 'start', 'start', 'start', 'other', 'main', 'main', 'main', 'main', 'main', 'main', 'rest', 'effort', 'numbers', 'fix', 'fix', 'lift', 'lift', 'size', 'size', 'open', 'open', 'esc', 'esc', 'esc', 'end', 'end', 'answer', 'answer', 'answer', 'undo', 'link', 'wrist', 'toast', 'render', 'turn'];
+  const refuses = rnd() < 0.1, trail = [refuses ? 'refuses' : 'takes'], bad = []; let from = window.__walked || 0, decks = window.__decks || 0;
+  if (localStorage.getItem('kt_native_workout_off')) window.__why = 'the switch';
+  if (refuses) { window.__why = 'refused'; __fpShell.refuse.present = 'off: refused by the walk'; }
+  window.__lag = (k) => (/^(present|dismiss|model|sheets|selectTab)$/.test(k) ? Math.round(rnd() * 300) : null);
+  const look = () => {
+    for (; from < __seen.length; from++) {
+      const g = __seen[from][0], next = __seen[from + 1], n = (next ? next[1] : __frames) - __seen[from][1];
+      if (/^error/.test(g) || (/^ground/.test(g) && n > 2 && !__seen[from][4])) bad.push(g + ' for ' + n + ' frames at ' + __seen[from][2]);
+    }
+    if (!window.__why && (window.__decks || 0) > decks) bad.push('the page\'s own deck');
+    decks = window.__decks || 0; window.__walked = from;
+  };
+  for (let i = 0; i < 10; i++) {
+    const k = pick(KIND), d = DO[k](); trail.push(Math.round(performance.now()) + ' ' + k + (d[0] === '' ? '' : ':' + d[0]));
+    try { await Promise.race([Promise.resolve(d[1]()), __w(5)]); } catch (e) { bad.push(k + ' threw ' + e); }
+    look(); await __w(rnd() < 0.3 ? 0 : rnd() * 320);
+  }
+  await __w(1000); look(); delete __fpShell.refuse.present;
+  const st = __fpShell.state(), sc = st.scene, rest = [], off = !!localStorage.getItem('kt_native_workout_off') || _fp.off.workout || '', there = _wkThere(), g = __glass(), sheets = _fpSheetsOpen();
+  if ((sc.workout !== 'web') !== (there && !off)) rest.push('the workout is ' + sc.workout + ', there ' + there + ', off ' + off);
+  if (sc.workout !== 'web' && _wk.size !== sc.workout) rest.push('its size here ' + _wk.size + ', on the glass ' + sc.workout);
+  const up = currentTab === 'coach' ? _fpCoachMode() === 'native' : _fpUp(currentTab);
+  const want = sc.workout === 'full' ? (sheets ? 'visit' : 'workout') : (off && runnerOpen && currentTab === 'log' ? 'runner' : !up ? 'web' : sheets ? 'visit' : 'native') + (sc.workout === 'small' ? '+bar' : '');
+  if (g !== want) rest.push('on the glass ' + g + ', due ' + want);
+  if (sc.workout !== 'web' && there) {
+    const drop = (m) => { m = JSON.parse(JSON.stringify(m)); delete m.rev; delete m.show; return m; }, a = JSON.stringify(drop(sc.workoutModel)), b = JSON.stringify(drop(_wkModel(0)));
+    if (a !== b) { let i = 0; while (a[i] === b[i]) i++; rest.push('its model: sent …' + a.slice(Math.max(0, i - 60), i + 60) + ', now …' + b.slice(Math.max(0, i - 60), i + 60)); }
+    const m = _wkModel(0), n = m.lifts.reduce((t, l) => t + l.sets.filter((x) => x.state === 'done').length, 0);
+    if (m.state === 'open') {
+      if (m.rest && !(m.at && m.rest.ends > Date.now() - 2000 && m.rest.total > 0)) rest.push('a rest that leads nowhere: ' + JSON.stringify(m.rest).slice(0, 120));
+      if (m.ask && !runnerCompleted[m.ask.lift]) rest.push('a question about no set');
+      if (m.count.text.indexOf(n + ' of ') !== 0) rest.push('the count ' + m.count.text + ' of ' + n);
+      _flushRunnerDraft(); const d = JSON.parse(localStorage.getItem('kt_runner_draft')); if (!d || JSON.stringify(d.completed || d.c) !== JSON.stringify(runnerCompleted)) rest.push('the draft: ' + (d ? Object.keys(d).join() : 'none'));
+    }
+  }
+  if (sc.workout === 'web' && !there && localStorage.getItem('kt_runner_draft')) rest.push('a draft of nothing');
+  if (!off) window.__why = '';
+  return { bad: bad.concat(rest), trail, glass: __seen.map((x) => x[0] + '@' + x[2]).slice(-14), seen: __seen.map((x) => x[0]), reload: rnd() < 0.3 };
+}, seed);
+serial('a walk at random over everything it offers: the glass is never empty and never the page\'s own deck, and at rest it shows what the page holds', async () => {
+  const saw = {}, all = () => ['native', 'workout', 'visit', 'native+bar', 'runner'].every((g) => saw[g]);
+  await using('first', async (app) => {
+    for (let leg = 0; leg < LEGS || (leg < 60 && !all()); leg++) {
+      const r = await LEG(app, SEED * 1000 + leg);
+      assert(!r.bad.length, 'seed ' + SEED + ', leg ' + leg + ': ' + r.bad.join('\n      ') + '\n  ' + r.trail.join(' | ') + '\n  ' + r.glass.join(' '));
+      r.seen.forEach((g) => { saw[g] = 1; });
+      if (r.reload) { await app.reload(); await ready(app); await settle(app, 250); }
+    }
+  }, NONE);
+  assert(all(), 'it saw them all: ' + J(saw));
+});
