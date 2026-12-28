@@ -657,9 +657,7 @@ final class ShellProbe {
                 self?.event("navPop", o)
                 next()
             }
-        case "settings.press", "settings.back", "settings.retap", "settings.wait",
-             "progress.press", "progress.back", "progress.retap", "progress.wait", "progress.scroll", "progress.close",
-             "log.press", "log.back", "log.retap", "log.wait", "log.scroll", "log.close":
+        case _ where Self.nativeSteps.contains(op):
             nativeStep(op, step, b) { [weak self] fields in
                 self?.event(op, fields)
                 next()
@@ -1260,11 +1258,24 @@ final class ShellProbe {
 
     // MARK: The Log's forms (build 67)
 
+    static let formVerbs = ["type", "fill", "link", "save", "cancel", "away"]
+    /// The steps of the native tabs: every one of them on each tab that has it.
+    static let nativeSteps: Set<String> = {
+        let steps: [(tabs: [String], verbs: [String])] = [
+            (["settings", "progress", "log"], ["press", "back", "retap", "wait"]),
+            (["progress", "log"], ["scroll", "close"]),
+            (["log"], formVerbs),
+        ]
+        var out = Set<String>()
+        for s in steps { for tab in s.tabs { for verb in s.verbs { out.insert(tab + "." + verb) } } }
+        return out
+    }()
+
     /// A step of the Log's while a form is up, or one of a form's own: what it did, or why no finger could. nil: no form
     /// is up and the step is not a form's, so the list has it. Nothing typed is in the answer, only how long it was.
     static func formStep(_ store: ProgressStore, _ verb: String, _ step: [String: Any]) -> [String: Any]? {
         func failed(_ words: String) -> [String: Any] { ["ok": false, "error": words] }
-        let own = ["type", "fill", "link", "save", "cancel", "away"].contains(verb)
+        let own = formVerbs.contains(verb)
         guard let up = store.form else { return own ? failed("no form is up") : nil }
         guard own else { return failed("a form is over it") }
         let actions = store.formActions, id = step["field"] as? String, text = step["value"] as? String ?? ""

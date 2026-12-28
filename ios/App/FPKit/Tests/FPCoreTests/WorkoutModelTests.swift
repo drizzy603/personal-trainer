@@ -51,7 +51,7 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(m.lifts.map(\.state), [.now, .todo, .todo, .todo, .todo])
         XCTAssertEqual(m.lifts[0].sets.map(\.state), [.done, .now, .todo, .todo])
         XCTAssertEqual(m.lifts[0].sets[0].mark, "Record")
-        XCTAssertEqual(m.lifts[3].pair, WorkoutModel.Pair(with: "Triceps Pushdown", text: "Back to back with Triceps Pushdown", first: true))
+        XCTAssertEqual(m.lifts[3].pair, WorkoutModel.Pair(with: "Triceps Pushdown", text: "Superset with Triceps Pushdown", first: true))
         let at = try XCTUnwrap(m.at)
         XCTAssertEqual([at.lift, at.title, at.load.text, at.load.unit, at.count.text], ["Bench Press", "Set 2 of 4", "195", "lb", "4"])
         XCTAssertEqual(at.set, 1)
@@ -195,7 +195,7 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(try model("odd-body").lifts.first { $0.key == "Pull Up" }?.row.figure, .number("+10", unit: "lb"))
         XCTAssertEqual(try model("odd-held").lifts.first { $0.key == "Plank" }?.row.figure, .word("Body weight"))
         // the other half stands elsewhere: nothing is joined
-        let pair: JSONValue = ["with": "Row", "text": "Back to back with Row", "half": "b"]
+        let pair: JSONValue = ["with": "Row", "text": "Superset with Row", "half": "b"]
         let far = try least(["lifts": [["key": "Row", "name": "Row", "state": "todo"], ["key": "Plank", "name": "Plank", "state": "now"], ["key": "Curl", "name": "Curl", "state": "todo", "pair": pair]]])
         XCTAssertEqual(far.lifts.map(\.row.joined), [false, false, false])
         // a page that says none of it

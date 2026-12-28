@@ -530,6 +530,13 @@ final class ShellProbeTests: XCTestCase {
         guard case .logRead("fill", "activity:CrossFit", _, "Canary in 6:40") = said.last else { return XCTFail("\(said)") }
     }
 
+    /// Each step a form has is one the probe takes from a tool.
+    func testTheFormsStepsAreTaken() {
+        XCTAssertEqual(ShellProbe.formVerbs.map { "log." + $0 }.filter { !ShellProbe.nativeSteps.contains($0) }, [])
+        XCTAssertEqual(ShellProbe.formVerbs.count, 6)
+        for tab in ["settings", "progress", "log"] { XCTAssertTrue(ShellProbe.nativeSteps.contains(tab + ".wait"), tab) }
+    }
+
     private func log() throws -> ProgressStore {
         let store = ProgressStore(tab: .log)
         asked = []

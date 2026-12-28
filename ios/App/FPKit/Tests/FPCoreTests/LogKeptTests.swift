@@ -129,6 +129,26 @@ final class LogKeptTests: XCTestCase {
         k.type(.text("50"), into: "minutes", of: "activity:Hiking")
         let yoga = k.open(try form("activity:Yoga", [type("Yoga"), text("minutes", "45"), text("f:Style"), date(22), text("notes")]), from: "activity:Hiking")
         XCTAssertEqual([yoga["minutes"].text, yoga["notes"].text, yoga["date"].text], ["50", "In the park", "2026-12-20"])
+        // and what only yoga has stands there again, under its own chip
+        XCTAssertEqual([yoga["f:Style"].text, yoga["type"].text], ["Vinyasa", "Yoga"])
+        XCTAssertEqual(yoga.touched, ["date", "notes", "minutes", "f:Style"])
+        XCTAssertEqual(k.drafts.keys.sorted(), ["activity:Yoga"])
+    }
+
+    /// Only while that sheet is up: saved, cancelled or put away, the types that were left in it are forgotten.
+    func testATypeThatWasLeftIsForgottenWithTheSheet() throws {
+        let yoga = try form("activity:Yoga", [type("Yoga"), text("minutes", "45"), text("f:Style"), text("notes")])
+        let hiking = try form("activity:Hiking", [type("Hiking"), text("minutes", "120"), text("f:Climb"), text("notes")])
+        for way in ["saved", "put away"] {
+            var k = LogKept()
+            k.open(yoga)
+            k.type(.text("Vinyasa"), into: "f:Style", of: "activity:Yoga")
+            k.open(hiking, from: "activity:Yoga")
+            k.type(.text("300"), into: "f:Climb", of: "activity:Hiking")
+            if way == "saved" { k.drop("activity:Hiking") } else { k.put(away: "activity:Hiking") }
+            XCTAssertEqual(k.open(yoga)["f:Style"].text, "", way)
+            XCTAssertEqual(k.open(hiking)["f:Climb"].text, way == "saved" ? "" : "300", way)
+        }
     }
 
     /// A figure typed for one kind of activity never lands in another kind's field of the same name: 12.5 miles on the bike

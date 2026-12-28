@@ -820,6 +820,37 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertTrue(page.toasts.isEmpty)
     }
 
+    /// `busy` with no picture under way: the page holds a second press off for 0.9 s after it has drawn one, and no model follows
+    /// that. So it is asked once more a moment later, and no oftener.
+    func testABusyPageThatDrawsNothingIsAskedOnceMore() {
+        let share = Intent.progressShare(what: "month", key: "2026-12")
+        let s = store()
+        s.againSeconds = 0.05
+        s.press(.share(what: .month, key: "2026-12"), on: nil)
+        page.answer(done)
+        s.visit(true)
+        s.visit(false)
+        page.answer(no("busy"))
+        XCTAssertEqual(sent, [share, share])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertEqual(sent, [share, share, share])
+        page.answer(no("busy"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertEqual(sent.count, 3, "then it is drawing one, and its model is waited for")
+        s.apply(Self.model(rev: 2, picture("2026-12", "ready")))
+        XCTAssertEqual(sent.count, 4)
+        page.answer(done)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertEqual(sent.count, 4, "nobody asks after a yes")
+        // something came over it meanwhile: it is asked for when that has gone, and by that alone
+        s.visit(true)
+        s.visit(false)
+        page.answer(no("busy"))
+        s.visit(true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertEqual(sent.count, 5)
+    }
+
     /// Two of the page's screens one after the other: what was asked for after the first is out of date again after the second.
     func testAPictureIsAskedForAnewAfterEveryOneOfThePagesScreens() {
         let share = Intent.progressShare(what: "month", key: "2026-12")

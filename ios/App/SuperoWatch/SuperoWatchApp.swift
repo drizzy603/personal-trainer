@@ -109,18 +109,25 @@ private struct StalePlanRow: View {
     }
 }
 
-// Weights step in 2.5 lb — show the half only when it's there (145, 147.5).
+// Weights step in 2.5 lb or 1.25 kg — show the half and the quarter only when they are there (145, 147.5, 11.25).
 private func fmtWeight(_ v: Double) -> String {
     guard v.isFinite, v.magnitude < 1e9 else { return v.isFinite ? String(format: "%.0f", v) : "0" }
-    return v.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(v)) : String(format: "%.1f", v)
+    let hundredths = Int((v * 100).rounded())
+    return hundredths % 100 == 0 ? String(hundredths / 100) : String(format: hundredths % 10 == 0 ? "%.1f" : "%.2f", v)
 }
 
 // Weights live in lb on the wrist, as on the phone. A kg user sees and types kg, converted
-// exactly as the page does it (wDisp rounds to 0.5 kg, wStore to 0.1 lb, wStepLb is 1.25 kg).
+// exactly as the page does it (wDisp, wStore to 0.1 lb, wStepLb is 1.25 kg): a quarter of a kilo reads as it was
+// typed or stepped, any other load, and one of whole 2.5 lb plates, to the half.
 private let lbPerKg = 2.2046226218
 private var isKg: Bool { ThemeStore.shared.unit == "kg" }
 private var unitLabel: String { isKg ? "kg" : "lb" }
-private func dispWeight(_ lb: Double) -> Double { isKg ? (lb / lbPerKg * 2).rounded() / 2 : lb }
+private func dispWeight(_ lb: Double) -> Double {
+    guard isKg else { return lb }
+    let kg = lb / lbPerKg, quarter = (kg * 4).rounded() / 4
+    let typed = abs(quarter * lbPerKg - lb) < 0.051 && abs((lb / 2.5).rounded() * 2.5 - lb) > 0.02
+    return typed ? quarter : (kg * 2).rounded() / 2
+}
 private func fmtW(_ lb: Double) -> String { fmtWeight(dispWeight(lb)) }
 private func storeWeight(_ typed: Double) -> Double { isKg ? (typed * lbPerKg * 10).rounded() / 10 : typed }
 private var weightStepLb: Double { isKg ? 1.25 * lbPerKg : 2.5 }

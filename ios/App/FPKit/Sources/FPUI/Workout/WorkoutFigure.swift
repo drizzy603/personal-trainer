@@ -124,7 +124,7 @@ struct WorkoutFigure: View {
         if word != nil { look.ink = .clear }
         let left = WorkoutFigures.shift(w, hung, in: wide), unit = small.withSize(small.pointSize * scale.unit)
         return ZStack(alignment: Alignment(horizontal: .center, vertical: .lastTextBaseline)) {
-            LogFigureField(text: mine.text, typing: field == .load ? .decimal : .number, label: label, hint: "0", says: word, look: look,
+            LogFigureField(text: mine.text, typing: field == .load ? .decimal : .number, label: label, hint: "0", id: id, says: word, look: look,
                            take: keys.take(id), began: { keys.began(id) }, typed: { keys.type($0, id) }, ended: { keys.ended(id) })
                 .frame(width: min(wide, max(w + 6, t.px(44))), height: t.px(height))
                 .alignmentGuide(.lastTextBaseline) { d in d.height / 2 + look.font.capHeight / 2 }

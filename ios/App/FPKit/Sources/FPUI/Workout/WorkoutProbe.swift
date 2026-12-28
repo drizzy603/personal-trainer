@@ -15,9 +15,9 @@ import FPCore
 ///   (whatever the model has to press, by its act: `rest.more`, `menu.finish`, `lift.skip`, `try`, `alerts.yes`, `end.done`); `look {lift?}`,
 ///   `effort {value}`, `unfold`; `list`, `numbers`, `open {lift, set}` bring one of its sheets; `pick {lift}` on the list, or
 ///   sideways without it; on a set's sheet `chosen {value}`, `save`, `remove`; `close` on any. `counted`: the desk took it.
-/// - `workout.step {field: load|count, way, fix?}`, `workout.type {field, value, fix?}` (the keys come, all of it is typed,
-///   the field is left; `keep: true` leaves the keys in it): the next set's, on the screen or on their sheet, or with `fix`
-///   those of the set that is put right.
+/// - `workout.step {field: load|count, way, fix?}`, `workout.type {field, value, fix?}` (what is typed there, the field
+///   left): the next set's, on the screen or on their sheet, or with `fix` those of the set that is put right. `keep: true`:
+///   the field itself takes the iPhone's keys, what is typed takes the place of its figure, and the keys stay.
 /// - `workout.away`: a finger drags the sheet down.
 @available(iOS 26.0, *)
 @MainActor
@@ -115,9 +115,16 @@ enum WorkoutProbe {
                 return ["ok": true, "counted": store.desk.text(f, which) != was]
             }
             let text = step["value"] as? String ?? ""
+            if step["keep"] as? Bool == true {
+                guard let own = field(f.rawValue, in: store.desk.sheet == nil ? host.full?.view : slot?.sheet?.view) else { return failed("no such field on the glass") }
+                guard own.becomeFirstResponder() else { return failed("it does not take the keys") }
+                // after the field has selected what stands in it, as the first key comes after the tap
+                DispatchQueue.main.async { own.insertText(text) }
+                return ["ok": true, "length": text.utf16.count]
+            }
             store.begin(f, which)
             store.type(text, into: f, which)
-            if step["keep"] as? Bool != true { store.leave(f, which) }
+            store.leave(f, which)
             return ["ok": true, "length": text.utf16.count]
         case "away":
             if let why = off([.list, .next, .fix]) { return failed(why) }
@@ -126,6 +133,14 @@ enum WorkoutProbe {
             return ["ok": true]
         default: return failed("no such step")
         }
+    }
+
+    /// The figure's own field, by its id, among what is drawn there.
+    static func field(_ id: String, in view: UIView?) -> UITextField? {
+        guard let view, !view.isHidden else { return nil }
+        if let f = view as? UITextField { return f.accessibilityIdentifier == id ? f : nil }
+        for v in view.subviews { if let f = field(id, in: v) { return f } }
+        return nil
     }
 
     /// Why a `workout.wait` waits on, or nil.
@@ -140,14 +155,14 @@ enum WorkoutProbe {
         if wants != nil ? slot?.sheet?.up != true : slot?.sheet != nil || host.full?.presentedViewController != nil { return "its sheet is moving" }
         if step["over"] as? Bool == true { return store.over ? nil : "no rest has just ended" }
         if store.desk.rests(now) || store.desk.buttonRests(now) { return "it rests" }
-        if size == .full, host.over <= 0 { return "its bottom button is not on the glass" }
+        if size == .full, (host.full?.over ?? 0) <= 0 { return "its bottom button is not on the glass" }
         return nil
     }
 
     static func report(_ root: RootTabController, _ host: WorkoutHost) -> [String: Any] {
         let r = root.rules, store = host.store, slot = host.full?.sheets
         return ["place": root.workout.rawValue, "full": r.fullUp, "small": r.smallUp, "accessory": root.bottomAccessory != nil, "visit": r.sheets && r.fullUp,
-                "over": Double(host.over.rounded()), "sheet": slot?.sheet.map { $0.up ? "up" : "moving" } ?? NSNull(), "sheetTall": slot?.sheet.map { Double($0.tall.rounded()) } ?? NSNull(),
+                "over": Double((host.full?.over ?? 0).rounded()), "sheet": slot?.sheet.map { $0.up ? "up" : "moving" } ?? NSNull(), "sheetTall": slot?.sheet.map { Double($0.tall.rounded()) } ?? NSNull(),
                 "awake": Awake.shared.holds("workout"), "go": store.over,
                 "taps": store.model.map { taps($0, lift: store.desk.lift).map(\.id) } ?? []].merging(host.describe()) { a, _ in a }
     }

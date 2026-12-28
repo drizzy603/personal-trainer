@@ -43,8 +43,9 @@ final class WorkoutHost: NativeTabHost {
     }
 
     var snapshot: Intent { .workoutSnapshot }
-    /// The full workout has no bar under it: its bottom button takes the bar's place.
-    var over: CGFloat { full?.over ?? 0 }
+    /// The full workout has no bar under it: its bottom button takes the bar's place, and a message stands 4 above it, not
+    /// the 16 it keeps from a bar: it lies in the strip that is kept for it under the answers (`WorkoutScreen`'s slot).
+    var over: CGFloat { full.map { max(0, $0.over - (SettingsToastView.gap - 4)) } ?? 0 }
     var sheet: CGFloat { full?.sheets.reach ?? 0 }
 
     func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) {

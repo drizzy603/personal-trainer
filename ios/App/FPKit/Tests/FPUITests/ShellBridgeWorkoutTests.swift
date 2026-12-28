@@ -568,6 +568,7 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         let none = run("press", ["what": "tap", "id": "nothing"])
         XCTAssertTrue(none.hasPrefix("nothing to press there but ") && ["menu.add", "menu.discard", "lift.cues", "lift.skip"].allSatisfy(none.contains), none)
         XCTAssertEqual(WorkoutProbe.taps(try WorkoutStoreTests.model("end", rev: 1), lift: nil).map(\.id), ["end.done", "end.share"])
+        XCTAssertEqual(run("type", ["field": "load", "value": "140", "keep": true]), "no such field on the glass", "the steppers of a rest are none")
         XCTAssertEqual(run("press", ["what": "larger"]), "it is full")
         XCTAssertEqual(run("press", ["what": "smaller"]), "counted true")
         try await expect("small") { yet(["size": "small"]) == nil }
@@ -584,6 +585,26 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         let report = WorkoutProbe.report(s.root, h)
         XCTAssertEqual(report["place"] as? String, "small")
         for text in answers + [String(describing: report)] { XCTAssertFalse(text.contains("Bench") || text.contains("195"), text) }
+    }
+
+    /// `keep`: the field itself takes the iPhone's keys, and what is typed takes the place of the figure that stood there, as
+    /// under a finger. It stays once the field is left.
+    func test25ATapIntoAFigure() async throws {
+        let s = try await full(), h = try host(s)
+        try await free(s)
+        for (id, value, field) in [("load", "187.5", WorkoutDesk.Field.load), ("count", "6", .count)] {
+            let a = WorkoutProbe.run(s.root, h, "type", ["field": id, "value": value, "keep": true], confirmOpen: false)
+            XCTAssertNil(a["error"], id)
+            let own = try XCTUnwrap(WorkoutProbe.field(id, in: h.full?.view), id)
+            XCTAssertTrue(own.isFirstResponder, id)
+            try await expect("typed into \(id)") { own.text == value }
+            // this process is no app, and UIKit has nowhere to send a field's word that it changed
+            CoachHomeViewTests.send(.editingChanged, from: own)
+            XCTAssertEqual(h.store.desk.text(field), value)
+        }
+        XCTAssertTrue(WorkoutProbe.field("count", in: h.full?.view)?.resignFirstResponder() == true)
+        try await free(s)
+        XCTAssertEqual([h.store.desk.text(.load), h.store.desk.text(.count)], ["187.5", "6"])
     }
 
     // MARK: Another document
@@ -752,7 +773,9 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         let screen = pill.windowScene?.screen.bounds ?? UIScreen.main.bounds
         func bottom() -> CGFloat { screen.maxY - pill.frame.maxY }
         XCTAssertEqual(o.toastStyle, .tab)
-        XCTAssertEqual(bottom(), h.over + 16, accuracy: 0.6)
+        // in the place kept for it between the answers and the button, 52 high
+        XCTAssertEqual(bottom(), try XCTUnwrap(h.full).over + 4, accuracy: 0.6)
+        XCTAssertLessThanOrEqual(pill.frame.height + 4, 52)
         let was = h.over
         h.full?.additionalSafeAreaInsets.bottom = 40
         try await expect("its button higher") { h.over > was + 20 }

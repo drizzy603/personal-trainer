@@ -154,7 +154,7 @@ public struct WorkoutModel: Equatable, Sendable {
     /// Two exercises done by turns.
     public struct Pair: Equatable, Sendable {
         public let with: String
-        /// "Back to back with Cable Fly".
+        /// "Superset with Cable Fly".
         public let text: String
         /// The half that is done first.
         public let first: Bool

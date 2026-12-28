@@ -151,7 +151,7 @@ final class WorkoutScreenTests: XCTestCase {
     /// One of a superset names its partner, and its button itself.
     func testAPair() throws {
         let g = try rig("pair-a")
-        XCTAssertEqual(read(g).prefix(6), ["Push day, 13 of 16 sets. All exercises", "Triceps Pushdown", "Triceps Pushdown, more", "Back to back with Cable Fly", "Set 2 of 3", "Last time 50 lb × 12"])
+        XCTAssertEqual(read(g).prefix(6), ["Push day, 13 of 16 sets. All exercises", "Triceps Pushdown", "Triceps Pushdown, more", "Superset with Cable Fly", "Set 2 of 3", "Last time 50 lb × 12"])
         XCTAssertEqual(read(g).last, "Log Triceps Pushdown, set 2")
         XCTAssertTrue(read(try rig("pair-b")).contains("Cable Fly. How many more could you have done?"))
     }

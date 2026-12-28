@@ -59,8 +59,8 @@ glass, pst = prt.glass, prt.pst
 state, js, wait = glass.state, glass.js, glass.wait
 WORKOUT_BUILD = 68                   # the first build with the native workout
 
-# The plan: today a Push day of round loads; the Monday before the same day, a little lighter, and one heavy single of each
-# before that. args.push is the day's list, args.asked: the question about rest alerts was asked before.
+# The plan: today a Push day of round loads; the week before the same day, a little lighter, and before that a single of each
+# at today's loads, so that a set as planned is no record and one step up is. args.push is the day's list, args.asked: the question about rest alerts was asked before.
 PLAN_JS = r"""
 var d = function (n) { return addDays(todayISO(), -n); };
 ['kt_runner_draft', 'kt_skips', 'kt_native_workout_off', 'kt_notif_asked', 'kt_routine_next', 'kt_measurements', 'kt_bw', 'kt_runs', 'kt_sports'].forEach(function (k) { localStorage.removeItem(k); });
@@ -74,7 +74,7 @@ localStorage.setItem('kt_week_monday', d(wd)); lsSet('kt_week', 3);
 var did = function (id, n, week, w) { return { id: id, date: d(n), type: 'Push', week: week, note: '', prs: [], exercises: args.push.map(function (p) {
   var load = Math.max(0, (p.weight || 0) - w), reps = parseInt(p.reps) || 8;
   return { name: p.name, sets: w > 5 ? 3 : 1, reps: w > 5 ? [reps, reps, reps] : [1], weight: load, weightLog: w > 5 ? [load, load, load] : [load], rpe: 8 }; }) }; };
-lsSet('kt_sessions', [did(1700000000002, 7, 2, 10), did(1700000000001, 14, 1, 5)]);
+lsSet('kt_sessions', [did(1700000000002, 7, 2, 10), did(1700000000001, 14, 1, 0)]);
 lsSet('kt_weights', {}); lsSet('kt_milestones', {});
 if (args.asked) localStorage.setItem('kt_notif_asked', '1');
 if (typeof recomputePRs === 'function') recomputePRs();
@@ -233,7 +233,9 @@ def judge(s, got):
     if got is None:
         return 'never reached'
     rows, at = got
-    why = unmade(rows)
+    # no press of this stop is an act: the one there is the iPhone's own word that the rest is over, and the page, which looks
+    # at the same clock, may have ended it a moment before
+    why = unmade([e for e in rows if not (s['want'].get('go') and (e.get('ev'), e.get('name'), e.get('outcome')) == ('intent', 'workout.act', 'refused stale'))])
     if why:
         return why
     w, own = s['want'], at.get('workout') or {}
@@ -471,6 +473,10 @@ def self_test():
                             ('a refusal of the page\'s', {'ev': 'intent', 'name': 'workout.set', 'outcome': 'failed(stale)'}, 'the page answered workout.set with failed(stale)')):
         got = judge(by['rest'], ([row], report(by['rest'])))
         case('it fails after ' + what, got == said, got)
+    crossed = {'ev': 'intent', 'name': 'workout.act', 'outcome': 'refused stale'}
+    case('the page saw the rest end first: no fault', judge(by['go'], ([crossed], report(by['go']))) == '')
+    case('any other act refused there fails', judge(by['go'], ([dict(crossed, outcome='failed off')], report(by['go']))) == 'the page answered workout.act with failed off')
+    case('refused so at another stop it fails', judge(by['rest'], ([crossed], report(by['rest']))) == 'the page answered workout.act with refused stale')
     case('what is no answer to a step is no fault', judge(by['rest'], ([{'ev': 'page', 'method': 'model', 'error': None}, {'ev': 'workout.press', 'ok': True, 'counted': True}, {'ev': 'intent', 'outcome': 'done'}], report(by['rest']))) == '')
     got = slices([{'ev': 'a'}, {'ev': 'state', 'label': 'first', 'n': 1}, {'ev': 'state', 'label': 'other'}, {'ev': 'b'}, {'ev': 'state', 'label': 'list', 'n': 2}], {'first', 'list'})
     case('a launch is read stop by stop', [[e['ev'] for e in got[k][0]] for k in ('first', 'list')] == [['a'], ['state', 'b']] and got['list'][1]['n'] == 2, got)

@@ -151,6 +151,8 @@ final class ProgressStore: ObservableObject {
     private var wanted: Wanted?
     /// The page gives a picture up after ten seconds on screen, and says so itself.
     var drawSeconds: TimeInterval = 15
+    /// How long after a `busy` the picture is asked for once more: the page's own rest after a drawing is 0.9 s.
+    var againSeconds: TimeInterval = 1
     /// The app is in the background, or not yet in use again.
     private var away = false
     /// One of the page's sheets is over the tab, or the app was left: the share sheet waits for the end of it, and the time
@@ -571,8 +573,9 @@ final class ProgressStore: ObservableObject {
         }
     }
 
-    /// The same picture again, of its log as it stands now.
-    private func askAnew(_ w: Wanted) {
+    /// The same picture again, of its log as it stands now. `onceMore`: a page that was busy may have been resting after the
+    /// last one, with none under way that a model would tell of.
+    private func askAnew(_ w: Wanted, onceMore: Bool = true) {
         guard !asking else { return }
         out[Self.picture] = nil
         let p = w.picture
@@ -580,8 +583,15 @@ final class ProgressStore: ObservableObject {
         send(tab.share(p.what.rawValue, p.key), as: Self.picture, of: p.what.rawValue) { [weak self] outcome in
             guard let self, self.wanted?.seq == w.seq else { return }
             if outcome.isDone { return self.waitFor(p) }
-            // busy: the page is still at the one from before, and is asked again after it
-            if outcome.isBusy { self.waitFor(p, old: true) } else { self.wanted = nil }
+            guard outcome.isBusy else { return self.wanted = nil }
+            // the page is still at the one from before, and is asked again after it
+            self.waitFor(p, old: true)
+            guard onceMore else { return }
+            let n = self.seq
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.againSeconds) { [weak self] in
+                guard let self, !self.covered, let w = self.wanted, w.seq == n else { return }
+                self.askAnew(w, onceMore: false)
+            }
         }
     }
 

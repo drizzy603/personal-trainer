@@ -66,6 +66,8 @@ struct LogFigureField: UIViewRepresentable {
     let typing: Typing
     let label: String
     var hint = ""
+    /// What a tool finds it by; nothing says it.
+    var id: String?
     /// What VoiceOver says is in it, where that is not its text.
     var says: String?
     let look: LogFieldLook
@@ -110,6 +112,7 @@ struct LogFigureField: UIViewRepresentable {
         }
         if f.keyboardType != typing.keys { f.keyboardType = typing.keys }
         f.accessibilityLabel = label
+        f.accessibilityIdentifier = id
         if c.says != says {
             // nil: what is typed there again, as UIKit reads it by itself
             c.says = says

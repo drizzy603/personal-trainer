@@ -13,6 +13,9 @@ public struct LogKept: Equatable, Sendable {
     public var scroll: [String: Double] = [:]
     /// What was typed into the forms, by a form's key.
     public private(set) var drafts: [String: LogDraft] = [:]
+    /// While an activity's form is up: what was typed into the types that were left for another one, whose own fields have their
+    /// words again when their chip is chosen again.
+    private var left: [String: LogDraft] = [:]
 
     public init() {}
 
@@ -80,8 +83,11 @@ public struct LogKept: Equatable, Sendable {
     /// typed there go along.
     @discardableResult
     public mutating func open(_ form: LogForm, from old: String? = nil) -> LogDraft {
-        var draft = drafts[form.key] ?? LogDraft()
-        if let old, old != form.key, let was = drafts.removeValue(forKey: old) { draft.take(was, to: form) }
+        var draft = drafts[form.key] ?? left.removeValue(forKey: form.key) ?? LogDraft()
+        if let old, old != form.key, let was = drafts.removeValue(forKey: old) {
+            draft.take(was, to: form)
+            left[old] = was.without("type")   // chosen there was the type it was left for
+        }
         draft.settle(form)
         drafts[form.key] = draft
         return draft
@@ -91,10 +97,16 @@ public struct LogKept: Equatable, Sendable {
     public mutating func type(_ value: LogForm.Value, into field: String, of key: String) { drafts[key]?.type(value, into: field) }
 
     /// The sheet is gone: its words stay, but where nobody had typed any.
-    public mutating func put(away key: String) { if drafts[key]?.touched.isEmpty == true { drafts[key] = nil } }
+    public mutating func put(away key: String) {
+        left = [:]
+        if drafts[key]?.touched.isEmpty == true { drafts[key] = nil }
+    }
 
     /// Saved or cancelled: its words go.
-    public mutating func drop(_ key: String) { drafts[key] = nil }
+    public mutating func drop(_ key: String) {
+        left = [:]
+        drafts[key] = nil
+    }
 }
 
 /// What stands in a form on the glass.
@@ -104,6 +116,13 @@ public struct LogDraft: Equatable, Sendable {
     public private(set) var touched: Set<String> = []
 
     public init() {}
+
+    func without(_ field: String) -> LogDraft {
+        var d = self
+        d.values[field] = nil
+        d.touched.remove(field)
+        return d
+    }
 
     mutating func type(_ value: LogForm.Value, into field: String) {
         guard values[field] != value else { return }
