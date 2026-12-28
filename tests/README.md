@@ -668,7 +668,7 @@ place is kept and the next taps work, the workout waits with Resume), `log-polic
 only the Log goes, "on" from the next document), `log-switch` (this iPhone's switch off
 and on, at once both ways, the key written and gone, About's line), `log-forms` (a form
 closed while its sheet still comes up, a second form asked for while the first still
-goes, the sheet's rest under a finger on the bar, then each of the four forms saved by
+goes (that its sheet stands is the probe's 8 s wait for a form whose sheet is up, never the store's word alone; each of the launch's seven waits is held to what it was meant to answer, the two of 1 ms that must run out too), the sheet's rest under a finger on the bar, then each of the four forms saved by
 what its Save sends and undone: every log key, the programme and the goals as before to
 the byte; the keys the app keeps for itself are listed as a fact, not judged),
 `log-twice` (Start, a day, a weigh-in's Delete, Undo and a save with one nonce, each
@@ -686,7 +686,7 @@ the hold on a made-up process table, then the judging, today's close at 9.6 s
 among the faults; d_settings', e_progress' and f_log's: a made-up state for each thing the owner
 can see of the tab, then one field wrong at a time; e_progress' also judges `prg-both`'s
 frames, a double tap's and a write's facts that way, f_log's the cold start's shots, the
-forms' saves and slides, the double taps and the workout's frames).
+forms' saves and slides, the double taps and the workout's frames, and log-forms itself run on a made-up launch, right and then with a sheet that never stood).
 
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out

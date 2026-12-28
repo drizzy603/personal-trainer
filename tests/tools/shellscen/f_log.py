@@ -36,7 +36,9 @@ own Log (WEB): as Progress' word, with no runner on it.
                 native one at once and the key gone; the other native tabs untouched
   log-forms     the forms' real slide: a form closed while its sheet still comes up (the page selects another tab; no
                 sheet is left, the next tap on the bar lands), a second form asked for while the first one's sheet still
-                goes (it stands, alone), the sheet's rest (a finger where the bar is lands on RestView as the sheet has
+                goes (its sheet stands, alone: the probe's own wait for a sheet that is up says so, since the state's
+                `form` is only the store's word; every wait of the launch is held to what it was meant to answer,
+                FORM_WAITS), the sheet's rest (a finger where the bar is lands on RestView as the sheet has
                 come up, and no longer half a second later); then each form saved by what its Save sends and undone by the
                 toast: the form's own key back to the byte, no log, programme or goal changed
   log-twice     double taps: Start (one overview, one act taken), a day (the glass on that day), a weigh-in's Delete in
@@ -57,7 +59,8 @@ does not know their names (`unknownStep`); log-forms says so as a fact at every 
 form comes up by its button, goes when the page selects another tab, and is saved by the intent its Save sends.
 
 SELF_TEST(case) (native-shell.py --self-test runs it): the readings of a made-up state that is right for each word above,
-then one fault at a time, and each drill's own judging on made-up facts.
+then one fault at a time, each drill's own judging on made-up facts, and drills themselves run on made-up launches
+(`played`: the probe's launch replaced, no simulator), right and then with one thing wrong.
 """
 import datetime
 import importlib.util
@@ -84,6 +87,11 @@ HELD = 'press: what was under the finger has just changed'   # the shell's own r
 # The probe's words for a form's sheet on its way up or down: the sheet's own, and the stack's, which UIKit says is in a
 # transition for as long as a sheet presented over it moves (the probe asks the stack first).
 MOVING = ('its sheet is moving', 'its stack is moving')
+NO_FORM = 'no form is up'               # the probe's word for a wait for a form while the store has none
+# log-forms' first launch: what each of its seven waits is meant to answer. The second and the fifth are 1 ms long and
+# meant to run out: a sheet on its way up (120 ms after its button), and the first form's sheet on its way down, or
+# gone already, as the second is asked for. The fourth and the sixth are the only word that a form's sheet STANDS.
+FORM_WAITS = ('ok', MOVING, 'ok', 'ok', MOVING + (NO_FORM,), 'ok', 'ok')
 OUT = ': one is out'                    # the shell's line for a press whose act is still out (ProgressStore.send)
 COLD_HOLD = 3000                        # the page's FP_COLD_HOLD (ms)
 WAY_IN = 600                            # the Home Screen's own way into the app, from the app's launch (ms): its shots are not judged
@@ -230,6 +238,25 @@ def steps_of(ev):
 def unfound(ev):
     """The Log's presses that found no control, and its waits that ran out."""
     return [x for x in steps_of(ev) if x.get('ev') in ('log.press', 'log.wait') and x.get('ok') is not True]
+
+
+def waits_of(ev):
+    """The launch's waits for the Log, in order: 'ok', or the probe's reason for the one that ran out."""
+    return ['ok' if x.get('ok') is True else str(x.get('error')) for x in ev.all('log.wait')]
+
+
+def wait_faults(got, want):
+    """A launch's waits (`got`, waits_of) against what each was meant to answer (`want`: 'ok', or the reasons a wait
+    that is meant to run out may give): [(which, its answer, what was meant)] for each that differs, counted from 1;
+    which 0 when the launch had more or fewer waits than were meant, and then nothing else is said of them."""
+    if len(got) != len(want):
+        return [(0, '%d waits' % len(got), '%d waits' % len(want))]
+    return [(i + 1, g, w) for i, (g, w) in enumerate(zip(got, want)) if g != w and not (isinstance(w, tuple) and g in w)]
+
+
+def unpressed(ev):
+    """The Log's presses that found no control."""
+    return [x for x in steps_of(ev) if x.get('ev') == 'log.press' and x.get('ok') is not True]
 
 
 def notes(e):
@@ -614,8 +641,9 @@ def slide_checks(d):
     return [
         ('a form closed while its sheet still came up: the probe saw the sheet moving, then no form and no sheet, and the next tap on the bar landed',
          d['up'] in MOVING and d['cut'] is None and d['cutRest'] is True and d['tapped'] is True, {k: d[k] for k in ('up', 'cut', 'cutRest', 'tapped')}),
-        ('a second form asked for while the first one\'s sheet still went: it stands, alone, and the first was put away',
-         d['first'] == 'weight' and d['going'] in MOVING + ('no form is up',) and d['second'] == 'measures' and d['putAway'] is True, {k: d[k] for k in ('first', 'going', 'second', 'putAway')}),
+        ('a second form asked for while the first one\'s sheet still went: its sheet stands (the probe\'s wait for a form whose sheet is up answered within 8 s), alone, and the '
+         'first was put away', d['first'] == 'weight' and d['going'] in MOVING + (NO_FORM,) and d['second'] == 'measures' and d['stood'] is True and d['putAway'] is True,
+         {k: d[k] for k in ('first', 'going', 'second', 'stood', 'putAway')}),
         ('the sheet\'s rest: a finger where the bar is lands on RestView as the sheet has come up, and no longer 0.55 s later; nothing was tapped',
          len(d['taps']) == 2 and 'RestView' in d['taps'][0] and 'RestView' not in d['taps'][1] and d['taps'][1] != 'None' and d['still'] == 'log', {k: d[k] for k in ('taps', 'still')}),
     ]
@@ -633,16 +661,19 @@ def scen_forms(c):
         step('tapTab', tab='log'), step('log.wait', ms=8000), *look('end')]], timeout=150)
     seeded(c, s, ev)
     f = {n: seen(ev, n) for n in ('back', 'first', 'second', 'end')}
-    waits = [x.get('error') if x.get('ok') is not True else 'ok' for x in ev.all('log.wait')]   # the launch's seven, in order
-    said = {'up': waits[1] if len(waits) == 7 else None, 'going': waits[4] if len(waits) == 7 else None}
+    waits = waits_of(ev)   # the launch's seven, in order (FORM_WAITS)
+    said = {'up': waits[1], 'going': waits[4], 'stood': waits[5] == 'ok'} if len(waits) == len(FORM_WAITS) else {}
     lines = notes(ev.state('second'))
     taps = [str(x.get('error')) for x in ev.all('tapTab') if x.get('tab') == 'progress']
     back = [x for x in ev.all('tapTab') if x.get('tab') == 'log']
     d = {'up': said.get('up'), 'cut': ((ev.state('cut short') or {}).get('log') or {}).get('form'), 'cutRest': is_screen(f['back'], place='run'), 'tapped': bool(back) and back[0].get('activated') is True,
-         'first': f['first']['form'], 'going': said.get('going'), 'second': f['second']['form'] if is_screen(f['second'], place='body', form='measures') else None,
+         'first': f['first']['form'], 'going': said.get('going'), 'second': f['second']['form'] if is_screen(f['second'], place='body', form='measures') else None, 'stood': said.get('stood'),
          'putAway': any(l.startswith('form weight put away') for l in lines), 'taps': taps, 'still': f['first']['tab']}
     for what, ok, detail in slide_checks(d):
         c.rep.check(s, what, ok, detail | {'steps': steps_of(ev), 'notes': lines[-10:]})
+    faults = wait_faults(waits, FORM_WAITS)
+    c.rep.check(s, 'every wait of the launch answered as it was meant to (the two of 1 ms ran out on a sheet that moved, the others found the Log at rest or a form\'s sheet standing), '
+                'and every press found its control', not faults and not unpressed(ev), {'waits (which, its answer, what was meant)': faults, 'presses': unpressed(ev), 'steps': steps_of(ev)})
     left = ev.state('left')
     c.rep.check(s, 'the page selects another tab under a standing form: its sheet goes, Progress is in front, and the Log is found again on the form\'s place with no form',
                 prg.is_screen(prg.face(left), tab='progress') and ((left or {}).get('log') or {}).get('form') is None and is_screen(f['end'], place='body'),
@@ -860,6 +891,68 @@ def SELF_TEST(case):
     case('log-*: a state that never came reads as none of them', not any(fn(dict(face(None), under=None, hollow=None, runner=None, layer=None))
                                                                          for fn in (is_screen, is_visit, is_workout, is_web, is_classic)), face(None))
 
+    # made-up launches, as the probe writes them: a state of the tab root with the Log or Progress in front, what only the
+    # page knows of it, a wait, a press; and a drill run on them with no simulator
+    def made(label, tab='log', place='workout', day='today', form=None, lines=()):
+        native = {'mode': 'native', 'visit': False}
+        return {'ev': 'state', 'label': label, 'page': {'tab': tab, 'sheetsOpen': 0},
+                'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'selected': tab, 'web': {'hidden': True, 'clear': True}, 'bar': {'hidden': False}, 'log': native, 'progress': native},
+                          'log': {'onScreen': tab == 'log', 'store': {'events': list(lines)}}, 'progress': {'onScreen': tab == 'progress'},
+                          'screens': {'markers': ['presenting %s@20261227-5 shell 67' % tab]}},
+                'log': {'path': [], 'card': None, 'blocks': ['strip', 'ask', 'rows'], 'place': place, 'day': day, 'form': form and {'kind': form}},
+                'progress': {'path': [], 'card': None, 'blocks': ['month', 'tiles']}}
+
+    def owned(label):
+        return {'ev': 'js', 'label': 'own ' + label, 'result': {'under': True, 'hollow': True, 'runner': False, 'layer': False, 'waiting': False}}
+
+    def waited(ok, ms, error=None):
+        return dict({'ev': 'log.wait', 'ok': ok, 'ms': ms}, **({'error': error} if error else {}))
+
+    def pressed(what):
+        return {'ev': 'log.press', 'id': what, 'kind': 'tap', 'ok': True}
+
+    def played(scen, launches):
+        """A drill run on made-up launches: the probe's launch hands them out in order, and the drill ends at the first
+        one there is none for. Its checks as [(ok, what)], and the launches it asked for as [(name, phases, the rest)]."""
+        left, rows, sent, was = list(launches), [], [], shell.shell_probe
+
+        class Out(Exception):
+            pass
+
+        class Rep:
+            def check(self, s, what, ok, detail=None):
+                rows.append((bool(ok), what))
+                return ok
+
+            def fact(self, s, what):
+                pass
+
+        def probe(sim, name, phases, **kw):
+            sent.append((name, phases, kw))
+            if not left:
+                raise Out()
+            return shell.ns.Events(left.pop(0))
+        shell.shell_probe = probe
+        try:
+            scen(type('Made', (), {'sim': None, 'rep': Rep()})())
+        except Out:
+            pass
+        finally:
+            shell.shell_probe = was
+        return rows, sent
+
+    rest, host = ['a finger on progress lands outside the bar (on %s)' % x for x in ('RestView', '_UIHostingView<LogFormHolder>')]
+    wrote = ['log.at body sent', 'log.read weight sent', 'form weight up, 2 fields, 0 typed', 'log.at body sent', 'form weight put away', 'log.at body sent', 'log.read measures sent',
+             'form measures up, 6 fields, 0 typed']
+
+    def forms_launch(first=waited(True, 577), second=waited(True, 1007), press=pressed('form:#1'), taps=(rest, host)):
+        return [{'ev': 'js', 'label': 'seed', 'result': {'ok': True, 'week': 3, 'started': True, 'today': 'rest'}}, waited(True, 4), pressed('place:#2'), pressed('form:#1'),
+                waited(False, 50, MOVING[1]), made('cut short', tab='progress'), {'ev': 'tapTab', 'tab': 'log', 'activated': True}, waited(True, 0), made('back', place='run', day='none'),
+                owned('back'), {'ev': 'unknownStep', 'op': 'log.cancel'}, pressed('place:#3'), made('body', place='body', day='none'), pressed('form:#2'), first,
+                *[{'ev': 'tapTab', 'tab': 'progress', 'activated': False, 'error': x} for x in taps], made('first', place='body', day='none', form='weight'), owned('first'), press,
+                waited(False, 51, MOVING[1]), second, made('second', place='body', day='none', form='measures', lines=wrote), owned('second'), made('left', tab='progress'),
+                {'ev': 'tapTab', 'tab': 'log', 'activated': True}, waited(True, 0), made('end', place='body', day='none'), owned('end')]
+
     def judge(name, fn, good, faults):
         case('%s: a run that went right passes' % name, all(ok for _, ok, _ in fn(good)), [x for x in fn(good) if not x[1]])
         for k, v, i in faults:
@@ -903,12 +996,40 @@ def SELF_TEST(case):
                                       ('answers', dict(good['answers'], activity='failed timeout'), 3)))
     case('%s: a key the app keeps for itself may differ after Undo (said as a fact, not judged)' % S_FORMS,
          all(ok for _, ok, _ in form_checks(dict(good, **{'run': but(kt_runs='8:f', kt_coach_card='1:y'), 'run undone': but(kt_coach_card='1:y')}))))
-    slide = {'up': MOVING[0], 'cut': None, 'cutRest': True, 'tapped': True, 'first': 'weight', 'going': MOVING[1], 'second': 'measures', 'putAway': True,
+    slide = {'up': MOVING[0], 'cut': None, 'cutRest': True, 'tapped': True, 'first': 'weight', 'going': MOVING[1], 'second': 'measures', 'stood': True, 'putAway': True,
              'taps': ['a finger on progress lands outside the bar (on RestView)', 'a finger on progress lands outside the bar (on UIDimmingView)'], 'still': 'log'}
     judge(S_FORMS + ' (slides)', slide_checks, slide, (('up', 'ok', 0), ('up', 'no form is up', 0), ('up', None, 0), ('cut', {'kind': 'run'}, 0), ('cutRest', False, 0), ('tapped', False, 0),
-                                                      ('first', None, 1), ('going', 'ok', 1), ('going', None, 1), ('second', 'weight', 1), ('second', None, 1), ('putAway', False, 1),
+                                                      ('first', None, 1), ('going', 'ok', 1), ('going', None, 1), ('second', 'weight', 1), ('second', None, 1), ('putAway', False, 1), ('stood', False, 1), ('stood', None, 1),
                                                       ('taps', slide['taps'][:1], 2), ('taps', [slide['taps'][1]] * 2, 2), ('taps', [slide['taps'][0]] * 2, 2),
                                                       ('taps', [slide['taps'][0], 'None'], 2), ('still', 'progress', 2)))
+
+    # a launch's waits against what each was meant to answer; `went`: log-forms' as three recorded runs gave them (iOS 27.0)
+    went = ['ok', MOVING[1], 'ok', 'ok', MOVING[1], 'ok', 'ok']
+    case('%s: the waits of a run that went right are as meant, with either word for a sheet on its way and with the first form gone already at the fifth' % S_FORMS,
+         wait_faults(went, FORM_WAITS) == [] and wait_faults(['ok', MOVING[0], 'ok', 'ok', NO_FORM, 'ok', 'ok'], FORM_WAITS) == [], wait_faults(went, FORM_WAITS))
+    for what, got, at in (('the second form\'s sheet never stood (its 8 s wait ran out)', went[:5] + [MOVING[0]] + went[6:], [6]),
+                          ('the first form\'s sheet never stood', went[:3] + [MOVING[0]] + went[4:], [4]),
+                          ('a form that stood at once where its sheet should still come up', went[:1] + ['ok'] + went[2:], [2]),
+                          ('no form in the store 120 ms after its button', went[:1] + [NO_FORM] + went[2:], [2]),
+                          ('a second form that stood at once', went[:4] + ['ok'] + went[5:], [5]),
+                          ('the Log not found again at the end', went[:6] + ['Log is not on screen: progress is selected'], [7]),
+                          ('a wait with no answer', went[:6] + ['None'], [7]), ('a wait missing', went[:6], [0]), ('one wait too many', went + ['ok'], [0])):
+        case('%s: %s is named, alone' % (S_FORMS, what), [n for n, _, _ in wait_faults(got, FORM_WAITS)] == at, wait_faults(got, FORM_WAITS))
+    case('%s: the waits are read from the launch in order, ok or the probe\'s reason' % S_FORMS,
+         waits_of(shell.ns.Events([waited(True, 4), pressed('form:#1'), waited(False, 50, MOVING[1]), {'ev': 'log.wait', 'ms': 8003}])) == ['ok', MOVING[1], 'None'])
+
+    # log-forms itself on a made-up first launch, the recorded run's (27 Dec, iOS 27.0), then the same with one thing wrong
+    words = ('a second form asked for', 'every wait of the launch')
+    rows, _ = played(scen_forms, [forms_launch()])
+    case('%s: the drill on a launch that went right passes each of its checks, the waits\' among them' % S_FORMS, len(rows) == 6 and all(ok for ok, _ in rows)
+         and [w for _, w in rows if w.startswith(words[1])], [w for ok, w in rows if not ok] or len(rows))
+    rows, _ = played(scen_forms, [forms_launch(second=waited(False, 8003, MOVING[0]))])
+    case('%s: a second form whose sheet never stood, the store saying all along that the form is up, fails "it stands" and the launch\'s waits, and nothing else' % S_FORMS,
+         [w.startswith(words) for ok, w in rows if not ok] == [True, True] and len(rows) == 6, [w for ok, w in rows if not ok])
+    rows, _ = played(scen_forms, [forms_launch(first=waited(False, 8001, MOVING[0]))])
+    case('%s: a first form whose sheet never stood fails the launch\'s waits' % S_FORMS, [w.startswith(words[1]) for ok, w in rows if not ok] == [True], [w for ok, w in rows if not ok])
+    rows, _ = played(scen_forms, [forms_launch(press=dict(pressed('form:#1'), ok=False, error='no control form:#1'))])
+    case('%s: a press that found no control fails the same check' % S_FORMS, [w.startswith(words[1]) for ok, w in rows if not ok] == [True], [w for ok, w in rows if not ok])
 
     twice = {'startSheets': 1, 'start': ['done', 'refused busy'], 'runner': False, 'day': 'another', 'dayAts': 1, 'quick': ['done', 'refused busy'], 'quickHeld': None,
              'slow': ['done', 'refused busy'], 'slowHeld': None, 'apart': ['done', 'done'], 'n': [3, 2, 3, 2, 3, 1, 1, 2], 'undos': [True, False], 'saves': ['done', 'done'], 'runs': [2, 3]}
