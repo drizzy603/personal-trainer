@@ -73,7 +73,9 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            large|extra-extra-large), on the live turns, four launches by route: coach/chat (the chat native, pushed
            on the NATIVE Coach stack, Coach selected, the bar visible; drawn in its room whatever the phone says; at the
            phone's text size), coach (the native hub at the stack's root, its ground drawn in its room) and log/workout
-           (a web tab under the glass bar, the page in its room, its words as much larger as its boxes), and settings (from build 65 the native Settings on
+           (a web tab under the glass bar, the page in its room, its words as much larger as its boxes; from build 67
+           the Log is the iPhone's own, so this launch's policy file says screens.log "off": the checks are about the
+           page itself on the glass), and settings (from build 65 the native Settings on
            the tab root: the list in its room's ground whatever the phone says, its bar drawn in the room's look; then a
            visit, one of the page's sheets over it, the bar down; the page's own Settings on the classic root and under
            an older binary); on each the bar asks for the room's look, and over
@@ -258,6 +260,9 @@ class Ctx:
         self.shell = getattr(opts, 'shell', '61')
         # whether this root's Settings tab is the iPhone's own list (build 65)
         self.settings = self.tabs and 'settings' in nsh.binary_pieces(self.shell)
+        # whether this root's Log tab is the iPhone's own screen (build 67): a launch whose check is about the page itself
+        # on the glass then takes nsh.web_log(c), the policy file that gives it the page's own Log
+        self.log = self.tabs and 'log' in nsh.binary_pieces(self.shell)
         self.os = osv
         self.prefix = '' if self.tabs else 'classic-'
         self.root_args = list(nsh.OFFS_ARGS) if opts.root == 'classic' else []
@@ -717,7 +722,9 @@ def scen_keys(c):
     sim.sh('xcrun', 'simctl', 'spawn', sim.udid, 'defaults', 'write', *pref, '-bool', 'NO')
     sim.sh('xcrun', 'simctl', 'ui', sim.udid, 'content_size', 'large', check=False)
     try:
-        ev = probe(c, 'keys', [phase], args=['-devNav', 'coach/chat'], timeout=200)
+        # the web field of this launch is typed in on Log, with the page itself on the glass: from build 67 that is the
+        # page's own Log, asked for by the launch's policy file (the relaunch reads the draft alone and keeps the pass's root)
+        ev = probe(c, 'keys', [phase], args=['-devNav', 'coach/chat', *nsh.web_log(c)], timeout=200)
         relaunch = probe(c, 'keys-relaunch', [[wait_coach('up'), wait(900), state('relaunched'), mark('keys-11-draft-after-relaunch'),
                                                {'op': 'draft', 'text': ''}, state('cleared')]], args=['-devNav', 'coach/chat'])
     finally:
@@ -1914,15 +1921,28 @@ def combo_hub(c, s, room, appearance, name, combo):
     c.check(s, '%s: the page paints its room (data-room %s)' % (combo, room), rm.get('room') == room, rm)
 
 
+def page_log(e):
+    """A tab root's state in which the Log is the page's own and nothing else was given up for it: the tab root still up,
+    the Coach still the iPhone's."""
+    return (nsh.rtab(e, 'log').get('mode') in (None, 'web') and (root(e).get('kind'), root(e).get('fellBack')) == ('tabs', None)
+            and rcoach(e).get('mode') == 'native')
+
+
 def combo_log(c, s, room, appearance, size, name, combo):
     ev = probe(c, name, [[js('log', WAIT_JS, tab='log', ms=10000), wait(900), state('log'), js('room', ROOM_JS),
-                          js('scheme', nsh.SCHEME_JS), js('words', WORDS_JS), mark(name)]], args=['-devNav', 'log/workout', '-devTheme', room])
+                          js('scheme', nsh.SCHEME_JS), js('words', WORDS_JS), mark(name)]],
+               args=['-devNav', 'log/workout', '-devTheme', room, *nsh.web_log(c)])
     e, w, rm = ev.state('log'), result(ev, 'log'), result(ev, 'room')
     sees_phone(c, s, combo, ev, appearance)
     words_grow(c, s, combo, ev, size)
     p = page(e)
     if c.tabs:
         rw, rb = rweb(e), rbar(e)
+        if c.log:
+            # these checks are about the page itself on the glass (its words, its strip behind the clock, the glass over
+            # its cards): from build 67 no tab of a tab root is the page's, so the launch asks for the page's own Log
+            c.check(s, '%s: the Log is the page\'s own for this launch (screens.log "off" in its policy file), the other pieces as they were' % combo,
+                    page_log(e), {'log': nsh.rtab(e, 'log').get('mode'), 'root': short(root(e), ('kind', 'fellBack')), 'coach': rcoach(e).get('mode')})
         c.check(s, '%s: Log selected, the page in the Log slot shown under the glass bar (tabs mode, its own bar hidden), no chat up' % combo,
                 w.get('met') is True and root(e).get('selected') == 'log' and p.get('tab') == 'log' and rw.get('slot') == 'log'
                 and rw.get('inWindow') is True and rw.get('hidden') is False and rb.get('hidden') is False and rb.get('h') == nsh.BAR_H
@@ -2343,6 +2363,28 @@ def self_test():
     case('a launch whose page sees dark on a combo that names light fails', seen(True, 'light', 'light')[0] is False)
     v, d = seen(None, 'dark', 'dark')
     case('a launch whose page did not answer fails, with no guess at why', v is False and 'why' not in d, d)
+
+    # the page's own Log for a launch whose checks are about the page on the glass (build 67)
+    def faced(log='web', kind='tabs', fell=None, coach_mode='native'):
+        return page_log({'shell': {'root': {'kind': kind, 'fellBack': fell, 'log': {'mode': log}, 'coach': {'mode': coach_mode}}}})
+    case('a tab root whose Log is the page\'s own, the Coach native, passes as the page\'s own Log (a root that names no Log too)',
+         faced() is True and page_log({'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'coach': {'mode': 'native'}}}}) is True)
+    case('a native Log fails it, and so do a root that fell back, a classic root and a Coach the launch lost with the Log',
+         faced(log='native') is False and faced(fell='policy') is False and faced(kind='classic') is False and faced(coach_mode='web') is False)
+    with tempfile.TemporaryDirectory() as d:
+        class Folder:
+            def path(self, *a):
+                return os.path.join(d, *a)
+        tabs67, classic67 = ctx(sim=Folder()), ctx(kind='classic', sim=Folder())
+        tabs67.shell = classic67.shell = '67'
+        tabs67.log, classic67.log = True, False
+        got = nsh.web_log(tabs67)
+        case('a tab-root launch about the page on the glass gets the policy file that turns the native Log off, and nothing else off',
+             got == ['-fpPolicyFile', nsh.WEB_LOG_FILE, '-fpPolicyEvery', '0']
+             and json.load(open(os.path.join(d, nsh.WEB_LOG_FILE))) == {'v': 1, 'screens': {'log': 'off'}}, got)
+        os.remove(os.path.join(d, nsh.WEB_LOG_FILE))
+        case('a classic-root launch gets no file: its Log is the page\'s anyway', nsh.web_log(classic67) == []
+             and not os.path.exists(os.path.join(d, nsh.WEB_LOG_FILE)))
 
     # the page's words at the phone's text size
     def grown(size, **got):

@@ -88,6 +88,12 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  `progress.back` closes it, `progress.retap` is back at the main screen, `progress.wait` ends only when the
                  pages it was given are drawn, a day's card comes up over it all with the bar down, `progress.back` cannot
                  reach under it, and `progress.close` puts it away
+  log            the Log tab's steps (build 67). From another tab, or while the tab is the page's, each is an error event
+                 that does nothing. While it is native: `log.wait` ends once the main screen is drawn (its places, the
+                 week's seven days), an id no control sends is an error that names none of the owner's words, a row opens
+                 its page (the week's once the programme has begun, else a workout's), `log.back` closes it, `log.retap`
+                 is back at the main screen, `log.close` with no card is an error, a place pressed moves the glass and
+                 sends no act
   typeKey        the connect screen (the probe's key taken away inside the page): with the programme set aside the same
                  way, the starter link pressed (coachHome.openStarter: the starter over Log, announced) and the programme
                  put back; then `type` before the field holds the keys (an error event, nothing typed), `nativeFocus`,
@@ -334,6 +340,10 @@ def word_ok(v):
 
 PROGRESS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': words_ok, 'card': word_ok, 'blocks': words_ok, 'controls': told_ok,
             'month': 'int|null', 'ask': oneof(None, 'move', 'delete'), 'picks': 'int|null', 'rev': 'int|null', 'y': 'num|null'}
+# the native Log (build 67): Progress' report, with where its glass is (the place's kind; whether a day is on it and whether
+# it is today) and the form over it by its kind, its fields' kinds and how many were typed in, never what was typed
+LOG_FORM = {'kind': word_ok, 'fields': words_ok, 'typed': 'int', 'live': 'bool', 'fault': word_ok, 'saving': 'bool', 'filling': 'bool'}
+LOG = dict(PROGRESS, place=word_ok, day=oneof(None, 'none', 'today', 'another'), form=maybe(LOG_FORM))
 PAGE = {
     'vis': 'str', 'visEvents': 'list|null', 'flag': 'dict|null', 'active': 'str|null', 'scrollY': 'num', 'innerHeight': 'num',
     'fp': {'hello': 'dict|null', 'shown': 'dict|null', 'covered': 'bool', 'v': 'int', 'boot': 'str|null'},
@@ -346,7 +356,7 @@ PAGE = {
 # the pids of the page's WebContent and Networking processes (SPI getters; null for none)
 PROCS = {'web': 'int|null', 'net': 'int|null'}
 STATE = {'label': 'any', 'page': PAGE, 'shell': SHELL, 'keyboard': 'list', 'firstResponder': 'str', 'webResponder': 'bool',
-         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
+         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'log': maybe(LOG), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
          'keyWindow': 'str', 'procs': PROCS}
 
 
@@ -442,7 +452,7 @@ EVENTS = {
                            _only('ok', 'id', 'kind', 'length', 'error')),      # a value's length, never the value
     'settings.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
     'settings.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
-    'settings.wait': WAITED, 'progress.wait': WAITED,
+    'settings.wait': WAITED, 'progress.wait': WAITED, 'log.wait': WAITED,
     'progress.press': _all(_alt({'ok': oneof(True), 'id': 'str', 'kind': oneof('tap', 'goal', 'ask', 'answer', 'glass', 'pick'), 'length': 'int|null'},
                                 {'ok': oneof(False), 'error': 'str'}),
                            lambda e: told_ok([str(e.get('id') or '')] if e.get('ok') else (e.get('controls') or [])),
@@ -451,6 +461,14 @@ EVENTS = {
     'progress.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
     'progress.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
     'progress.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
+    'log.press': _all(_alt({'ok': oneof(True), 'id': 'str', 'kind': oneof('tap', 'goal', 'ask', 'answer', 'glass', 'pick'), 'length': 'int|null'},
+                           {'ok': oneof(False), 'error': 'str'}),
+                      lambda e: told_ok([str(e.get('id') or '')] if e.get('ok') else (e.get('controls') or [])),
+                      _only('ok', 'id', 'kind', 'length', 'error', 'controls')),      # as progress.press: a value's length, never the value
+    'log.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
+    'log.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
+    'log.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
+    'log.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'watchTabs': _alt({'ok': oneof(True), 'ms': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'tabs': _all(lambda e: '; '.join(shape(e, {'tab': TAB, 'native': 'bool', 'page': 'bool', 'ground': 'bool', 'bar': 'bool'})) or None,
                  _only('tab', 'native', 'page', 'ground', 'bar')),
@@ -1139,9 +1157,12 @@ def scen_progress(c):
     c.check(s, 'the state says whose the tab is, as the root does, with no visit, page or card open',
             pr.get('mode') == (root(st).get('progress') or {}).get('mode') and (pr.get('visit'), pr.get('path'), pr.get('card')) == (False, [], None), pr)
     seen = [short(e, ('tab', 'native', 'page', 'ground', 'bar')) for e in ev.all('tabs')]
-    c.check(s, 'watchTabs says what is in front at each change: Log the page on its ground, then Progress %s, the bar up all along'
-            % ('native, the page gone' if native else 'the page on its ground'), len(seen) >= 2
-            and seen[0] == {'tab': 'log', 'native': False, 'page': True, 'ground': True, 'bar': True}
+    # the Log is the iPhone's own from build 67: the tab watched first is then native too, the page gone under it
+    lognative = (root(st).get('log') or {}).get('mode') == 'native'
+    whose_tab(c, s, st, 'log', lognative)
+    faces = {True: 'native, the page gone', False: 'the page on its ground'}
+    c.check(s, 'watchTabs says what is in front at each change: Log %s, then Progress %s, the bar up all along' % (faces[lognative], faces[native]), len(seen) >= 2
+            and seen[0] == {'tab': 'log', 'native': lognative, 'page': not lognative, 'ground': not lognative, 'bar': True}
             and seen[-1] == {'tab': 'progress', 'native': native, 'page': not native, 'ground': not native, 'bar': True} and all(x['bar'] for x in seen), seen)
     if not whose_tab(c, s, st, 'progress', native):
         return
@@ -1175,6 +1196,70 @@ def scen_progress(c):
             pr_('card').get('card') == 'day' and pr_('card').get('path') == [] and 'log' in pr_('card').get('blocks', []) and bars == [False, True, False]
             and str(backs[-1].get('error', '')).startswith('a card is over it') and pr_('put away').get('card') is None and [x.get('ok') for x in closes] == [False, True],
             {'card': pr_('card'), 'bar hidden': bars, 'back': backs[-1:], 'closes': closes})
+
+
+# What a press on the Log could send to the page as work: none may go for a press that only turns the glass.
+LOG_PRESSES = ('log.act', 'log.open', 'log.save', 'log.share')
+
+
+def log_row(controls):
+    """A row of the Log's main screen that opens one of its pages, and the page's word: the week's once the programme has
+    begun, else the first workout's; (None, None) where the screen has neither."""
+    for row in ('thisweek', 'workout:#1'):
+        if row in (controls or []):
+            return row, row.split(':')[0]
+    return None, None
+
+
+def scen_log(c):
+    s = 'log'
+    steps = [step('log.press', id='place:#1'), step('log.scroll', to='end'), step('log.back'), step('log.retap'), step('log.close'), step('log.wait', ms=300)]
+    names = [x['op'] for x in steps]
+    ev = c.launch(s, 'log', [[wait(1200), step('tapTab', tab='progress'), step('waitTab', tab='progress', ms=3000), wait(400), *steps,
+                              step('tapTab', tab='log'), step('log.wait', ms=5000), wait(600), state('main'),
+                              step('log.press', id='lift:No Such Lift'), step('log.back'), step('log.close'), DONE]])
+    st = ev.state('main')
+    lg = (st or {}).get('log') or {}
+    native = lg.get('mode') == 'native'
+    c.rep.fact(s, 'the Log tab is %s, %d blocks, %d controls' % ('native' if native else "the page's", len(lg.get('blocks') or []), len(lg.get('controls') or [])))
+    want = 'Log is not on screen: progress' if native else 'no native Log'
+    errs = [first(ev, n) for n in names]
+    c.check(s, 'the six steps while the owner sees no native Log (%s): error events, nothing done' % want,
+            all(e.get('ok') is False and str(e.get('error', '')).startswith(want) for e in errs)
+            and not [r for r in intents(ev) if r.get('name') in LOG_PRESSES], errs)
+    c.check(s, 'the state says whose the tab is, as the root does, with no visit, page, card or form, and where its glass is (a place, on today)',
+            lg.get('mode') == (root(st).get('log') or {}).get('mode') and (lg.get('visit'), lg.get('path'), lg.get('card'), lg.get('form')) == (False, [], None, None)
+            and (not native or (type(lg.get('place')) is str and lg.get('day') == 'today')), lg)
+    if not whose_tab(c, s, st, 'log', native):
+        return
+    pressed, backs, waits, closes = ev.all('log.press'), ev.all('log.back'), ev.all('log.wait'), ev.all('log.close')
+    row, word = log_row(lg.get('controls'))
+    c.check(s, 'log.wait ends once the screen is drawn; the main screen has its places, the week\'s seven days and a row that opens a page',
+            [w.get('ok') for w in waits] == [False, True] and {'place:#1', 'place:#2', 'strip:#1', 'strip:#7'} <= set(lg.get('controls') or []) and row is not None,
+            {'waits': waits, 'blocks': lg.get('blocks'), 'controls': lg.get('controls')})
+    c.check(s, 'an id nothing on the screen sends: an error event with what could be pressed, the name it carried left out',
+            pressed[1:2] and pressed[1].get('ok') is False and pressed[1].get('id') == 'lift:' and 'place:#1' in (pressed[1].get('controls') or []), pressed[1:2])
+    c.check(s, 'log.back with no page open and log.close with no card up: error events', len(backs) == 2 and str(backs[1].get('error', '')).startswith('no page open')
+            and len(closes) == 2 and closes[1].get('ok') is False, {'backs': backs[1:], 'closes': closes[1:]})
+    if row is None:
+        return
+    ev = c.launch(s, 'logNative', [[wait(1200), step('log.wait', ms=5000), step('log.press', id=row), step('log.wait', path=[word], ms=5000), wait(300), state('page'),
+                                    step('log.wait', path=[], ms=300), step('log.back'), step('log.wait', path=[], ms=5000), state('back'),
+                                    step('log.press', id=row), step('log.wait', path=[word], ms=5000), step('log.retap'), step('log.wait', path=[], ms=5000), state('retapped'),
+                                    step('log.press', id='place:#2'), step('log.wait', path=[], ms=5000), wait(300), state('place'),
+                                    step('log.press', id='place:#1'), step('log.wait', path=[], ms=5000), DONE]])
+    def lg_(n):
+        return (ev.state(n) or {}).get('log') or {}
+    waits, backs = ev.all('log.wait'), ev.all('log.back')
+    c.check(s, 'log.press opens the page its row names (%s); log.wait with the pages open ends then, and with others not; log.back closes it' % row,
+            [w.get('ok') for w in waits] == [True, True, False, True, True, True, True, True] and lg_('page').get('path') == [word]
+            and lg_('back').get('path') == [] and [b.get('ok') for b in backs] == [True], {'waits': waits, 'path': [lg_('page').get('path'), lg_('back').get('path')], 'backs': backs})
+    c.check(s, 'log.retap from an open page: back at the main screen, the tab tapped once', lg_('retapped').get('path') == []
+            and first(ev, 'log.retap').get('ok') is True and len(first(ev, 'log.retap').get('runs') or []) == 1, [lg_('retapped').get('path'), first(ev, 'log.retap')])
+    c.check(s, 'a place pressed: the glass on another place, off the week\'s days, the main screen still (no page), and no act sent for any press of this launch',
+            type(lg_('place').get('place')) is str and lg_('place').get('place') != lg.get('place') and lg_('place').get('day') == 'none'
+            and lg_('place').get('path') == [] and not [r for r in intents(ev) if r.get('name') in LOG_PRESSES],
+            {'main': short(lg, ('place', 'day')), 'place': short(lg_('place'), ('place', 'day', 'path')), 'acts': [r.get('name') for r in intents(ev) if r.get('name') in LOG_PRESSES]})
 
 
 def scen_navPop(c):
@@ -1851,7 +1936,7 @@ def scen_restore(c):
 
 
 ORDER = ['tapTab', 'retapTab', 'stray', 'waitTab', 'pageEvents', 'pressHub', 'navPop', 'back', 'setup', 'edgeBack', 'waitCoach', 'typeComposer',
-         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'progress', 'typeKey']
+         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'progress', 'log', 'typeKey']
 
 
 # ── the run's own checks ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -2437,6 +2522,25 @@ def self_test():
                          ('a card with its day', {'card': 'day:2026-12-23'}), ('a block with a name', {'blocks': ['rows', 'Bench Press']}),
                          ('a question no log has', {'ask': 'rename'}), ('no place', {'y': 'top'})):
         case('and each fault is found: ' + what, len(shape(dict(right, **change), PROGRESS)) == 1, shape(dict(right, **change), PROGRESS))
+    # the native Log's report: Progress' with a place, a day and a form, by their kinds
+    form = {'kind': 'run', 'fields': ['number', 'time', 'choice'], 'typed': 2, 'live': True, 'fault': None, 'saving': False, 'filling': False}
+    glass = dict(right, path=[], controls=['place:#1', 'strip:#7', 'thisweek'], place='sport', day='none', form=form)
+    case('the native Log\'s report: right with a form over it and with none, on a day and off the days, and null with no tab root',
+         shape(glass, LOG) == [] and shape(dict(glass, form=None, place='workout', day='today'), LOG) == [] and maybe(LOG)(None) is None, shape(glass, LOG))
+    for what, change in (('a place with the activity it is of', {'place': 'sport:tennis'}), ('a day by its date', {'day': '2026-12-23'}),
+                         ('a form with the activity it is of', {'form': dict(form, kind='activity:tennis')}), ('a form whose field says what was typed', {'form': dict(form, fields=['number', '5.2 km'])}),
+                         ('a form that says what was typed where it counts it', {'form': dict(form, typed='5.2')}), ('a fault with its words', {'form': dict(form, fault='A run needs a distance')}),
+                         ('a form with no word on its saving', {'form': {k: v for k, v in form.items() if k != 'saving'}}), ('a weigh-in by its number', {'controls': ['delete:weight:1700000000011']})):
+        case('and each fault is found: ' + what, len(shape(dict(glass, **change), LOG)) == 1, shape(dict(glass, **change), LOG))
+    lpress = dict({'ev': 'log.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='delete:weight:#1', kind='tap', length=None)
+    case('a press on the Log says its control by its place in the list; a weigh-in\'s number, a value, or a name in an error\'s list is a fault',
+         EVENTS['log.press'](lpress) is None and EVENTS['log.press'](dict(lpress, id='delete:weight:1700000000011')) and EVENTS['log.press'](dict(lpress, value='181.4'))
+         and EVENTS['log.press']({**lpress, 'ok': False, 'error': 'nothing', 'id': 'lift:', 'controls': ['lift:Bench Press']}) and True, EVENTS['log.press'](lpress))
+    case('the row a launch opens a page by: the week\'s where the screen has it, else the first workout\'s, none where neither stands',
+         log_row(['place:#1', 'workout:#1', 'thisweek']) == ('thisweek', 'thisweek') and log_row(['place:#1', 'workout:#1', 'workout:#2']) == ('workout:#1', 'workout')
+         and log_row(['place:#1', 'starter']) == (None, None) and log_row(None) == (None, None))
+    case('the Log tab offered and drawn by the page is a fault, as one drawn natively and not offered',
+         tab_wrong(['tabs', 'log'], 'log', True) == '' and tab_wrong(['tabs'], 'log', False) == '' and tab_wrong(['tabs', 'log'], 'log', False) and tab_wrong(['tabs'], 'log', True) and True)
     press = dict({'ev': 'progress.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='goal.bench', kind='goal', length=3)
     judge = EVENTS['progress.press']
     case('a press says its control and its value\'s length; the value itself, or a lift\'s name in an error\'s list, is a fault',
