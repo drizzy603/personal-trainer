@@ -194,8 +194,15 @@ DONE = {'op': 'done'}
 
 # ── the reports' shapes ──────────────────────────────────────────────────────────────────────────────────────────────
 # A spec is a type word ('int', 'num', 'bool', 'str', 'list', 'dict', 'null', 'any'; joined by '|'), a dict (an object
-# whose every key must be there, each checked against its own spec), a one-item list (a list of that), or a function
-# (None when the value is right, else what is wrong). shape() answers every problem as "path: what".
+# whose every key must be there, each checked against its own spec; one marked absent_ok may be left out), a one-item
+# list (a list of that), or a function (None when the value is right, else what is wrong). shape() answers every
+# problem as "path: what".
+
+class absent_ok:
+    """A key of an object that may be left out; where it is there it is held to `spec`."""
+    def __init__(self, spec):
+        self.spec = spec
+
 
 def _is(word, v):
     return {'int': lambda: type(v) is int, 'num': lambda: type(v) in (int, float), 'bool': lambda: type(v) is bool,
@@ -227,7 +234,10 @@ def shape(v, spec, path='', out=None):
             out.append('%s: object expected, got %s %s' % (path or '.', _kind(v), json.dumps(v)[:60]))
         else:
             for k, sub in spec.items():
-                if k not in v:
+                if isinstance(sub, absent_ok):
+                    if k in v:
+                        shape(v[k], sub.spec, '%s.%s' % (path, k), out)
+                elif k not in v:
                     out.append('%s.%s: missing' % (path, k))
                 else:
                     shape(v[k], sub, '%s.%s' % (path, k), out)
@@ -345,7 +355,24 @@ PROGRESS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': words_ok, '
 # the native Log (build 67): Progress' report, with where its glass is (the place's kind; whether a day is on it and whether
 # it is today) and the form over it by its kind, its fields' kinds and how many were typed in, never what was typed
 LOG_FORM = {'kind': word_ok, 'fields': words_ok, 'typed': 'int', 'live': 'bool', 'fault': word_ok, 'saving': 'bool', 'filling': 'bool'}
-LOG = dict(PROGRESS, place=word_ok, day=oneof(None, 'none', 'today', 'another'), form=maybe(LOG_FORM))
+LOG = dict(PROGRESS, place=absent_ok(word_ok), day=absent_ok(oneof(None, 'none', 'today', 'another')), form=maybe(LOG_FORM))
+
+
+def log_ok(v):
+    """null, or the Log's report. A Log that is the page's own has no model, and its report then leaves place and day
+    out (ProgressStore.describeGlass answers nothing): the two come together, and a native Log says both."""
+    if v is None:
+        return None
+    p = shape(v, LOG)
+    if type(v) is dict:
+        said = [k for k in ('place', 'day') if k in v]
+        if len(said) == 1:
+            p.append('.%s is there and .%s is not' % (said[0], 'day' if said[0] == 'place' else 'place'))
+        elif not said and v.get('mode') == 'native':
+            p.append('a native Log says its .place and its .day')
+    return '; '.join(p) if p else None
+
+
 PAGE = {
     'vis': 'str', 'visEvents': 'list|null', 'flag': 'dict|null', 'active': 'str|null', 'scrollY': 'num', 'innerHeight': 'num',
     'fp': {'hello': 'dict|null', 'shown': 'dict|null', 'covered': 'bool', 'v': 'int', 'boot': 'str|null'},
@@ -358,7 +385,7 @@ PAGE = {
 # the pids of the page's WebContent and Networking processes (SPI getters; null for none)
 PROCS = {'web': 'int|null', 'net': 'int|null'}
 STATE = {'label': 'any', 'page': PAGE, 'shell': SHELL, 'keyboard': 'list', 'firstResponder': 'str', 'webResponder': 'bool',
-         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'log': maybe(LOG), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
+         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'log': log_ok, 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
          'keyWindow': 'str', 'procs': PROCS}
 
 
@@ -2563,6 +2590,15 @@ def self_test():
                          ('a form that says what was typed where it counts it', {'form': dict(form, typed='5.2')}), ('a fault with its words', {'form': dict(form, fault='A run needs a distance')}),
                          ('a form with no word on its saving', {'form': {k: v for k, v in form.items() if k != 'saving'}}), ('a weigh-in by its number', {'controls': ['delete:weight:1700000000011']})):
         case('and each fault is found: ' + what, len(shape(dict(glass, **change), LOG)) == 1, shape(dict(glass, **change), LOG))
+    # a Log that is the page's own has no model: its report leaves place and day out (ProgressStore.describeGlass)
+    web = {k: v for k, v in dict(glass, mode='web', form=None, controls=[]).items() if k not in ('place', 'day')}
+    in_state = lambda v: shape({'log': v}, {'log': STATE['log']})
+    case('a Log that is the page\'s own says no place and no day, and its report is right without them; a native one says both',
+         in_state(web) == [] and in_state(glass) == [] and in_state(None) == [] and len(in_state(dict(web, mode='native'))) == 1,
+         [in_state(web), in_state(dict(web, mode='native'))])
+    case('a place with no day, or a day with no place, is a fault whichever Log it is',
+         all(len(in_state(dict(w, **one))) == 1 for w in (web, dict(web, mode='native')) for one in ({'place': 'workout'}, {'day': 'today'})),
+         [in_state(dict(web, place='workout')), in_state(dict(web, mode='native', day='today'))])
     lpress = dict({'ev': 'log.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='delete:weight:#1', kind='tap', length=None)
     case('a press on the Log says its control by its place in the list; a weigh-in\'s number, a value, or a name in an error\'s list is a fault',
          EVENTS['log.press'](lpress) is None and EVENTS['log.press'](dict(lpress, id='delete:weight:1700000000011')) and EVENTS['log.press'](dict(lpress, value='181.4'))

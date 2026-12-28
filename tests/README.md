@@ -718,8 +718,12 @@ a route that ends somewhere else, or whose shot is blank between the title and t
 bar, fails the run (what is drawn there, and a day's card over the dimmed month, is for
 whoever looks at the shots), as do a tab that is the page's though the binary offers the
 native one, a page of
-the web's `_PRG_PAGES` that is not on the tool's list and a kind of block the binary
-draws that no shot shows. The logs are the tool's own and what the phone held is put
+the web's `_PRG_PAGES` that is not on the tool's list and a kind of block of Progress' own
+(the tool's OWN_KINDS, FPCore's `ProgressModel.kinds`, as far as the flag names them) that
+no shot shows. From build 67 the flag's `progress.kinds` names the native Log's kinds of
+block too (that binary draws every kind on either tab, and no screen of Progress holds
+them): they are said, and stand on log-routes.py's shots; a flag that was not read, or that
+names none of Progress' own kinds, fails the run. The logs are the tool's own and what the phone held is put
 back: a run that was cut off leaves them in `progress-routes-kept.json` beside the shots,
 and the next one on that phone puts them back first. A `log-routes-kept.json` of the same
 phone beside the shots (a run of the tool below that was cut off) stops the run: that tool
@@ -977,7 +981,7 @@ composer and the key field, the App's `openURL`, `openURLOnActive`, `share` and
 `sceneCycle` hooks, `-fpOpenURL`, `sceneDestroy`, `blockPage` with its confirming
 `ping`, native Settings' `settings.press`, `.back` and `.retap`, native Progress'
 `progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, the native Log's
-`log.press`, `.back`, `.close`, `.retap`, `.wait` and, in its error form only (its success is never run for the Log), `.scroll` (build 67; the app's build number is read from `--app`'s Info.plist, and from 67 on the Log's launch fails where the tab is the page's, which before 67 passes as it did: a flag that did not offer the Log left every check of the native Log unrun), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
+`log.press`, `.back`, `.close`, `.retap`, `.wait` and, in its error form only (its success is never run for the Log), `.scroll` (build 67; the app's build number is read from `--app`'s Info.plist, and from 67 on the Log's launch fails where the tab is the page's, which before 67 passes as it did: a flag that did not offer the Log left every check of the native Log unrun; a Log that is the page's own has no model, and its report leaves `place` and `day` out, which the fields' check takes as right, the two coming together and a native Log saying both: until 28 Dec every step of such a launch failed on the two keys beside the one check that says why), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
 one, a bar a sheet hides, the shell's confirm over the bar and the hub); setup's
 chat (Cancel, no control named Back); the classic root a device switch pins
 ({kind: classic}, every tab-root step an error); every state's reports
