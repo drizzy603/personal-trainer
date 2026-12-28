@@ -827,7 +827,7 @@ effect), the bar asking for
 the room's look
 and, over the chat, the hub, the native list and the native Log's day and place, drawing it (the mean luminance of its frame in the
 shot, `native-shell.py`'s bounds; over a web tab the glass shows the page's own
-cards through it, so only the look asked is checked there. Over the native Log the mean is judged on iOS 26.x too, where the glass is drawn from the rows under it: 16 shots of a day and of Body on iOS 26.5 read 234 to 240 of 255 in Heavyweight and 32 to 43 in Lime, 28 Dec 2026. The gate runs `combos` on iOS 27 only: on iOS 26.5 it is a run by hand, `--only live,combos`, since `combos` judges the chat on the messages `live` left); `typing` (build 63:
+cards through it, so only the look asked is checked there. Over the native Log the mean is judged on iOS 26.x too, where the glass is drawn from the rows under it: 16 shots of a day and of Body on iOS 26.5 read 234 to 240 of 255 in Heavyweight and 32 to 43 in Lime, 28 Dec 2026. The gate runs `combos` on the tab root of iOS 26.5, 27.0 and 27.2: up to iOS 26 WebKit sizes a text apart from its zoom, so the page's words under Larger Text are another case there, and no browser suite shows it. Run by hand it is `--only live,combos`: `combos` judges the chat on the messages `live` left, and alone on an empty chat it fails at every launch of it); `typing` (build 63:
 a canary set as the key, the stand-in streaming: a long reply's words growing in
 steps across frames, the probe's live fields and the page's `coachLive` pushes;
 with every word out and the stream held from its end the live row whole; across
@@ -1205,10 +1205,10 @@ order `STEPS` names them in (`STEPS` takes their tokens; an unknown one exits 2)
 native Settings' drills `set-*` and native Progress' `prg-*` among them, run inside it), `probe-26.5`
 and `probe-27.0` (probe-selftest.py; `probe265`, `probe270`), `test-native`
 (`./test-native.sh`; `native`), `glass-26.5` and `glass-27.0` (tab-glass.py;
-`glass265`, `glass270`), `chat-27.0-tabs`, `chat-27.0-classic` and `chat-27.2-tabs`
-(native-chat.py `--only live,combos,typing` after the app is installed; `chat270t`,
-`chat270c`, `chat272t`), `chat-26.5-tabs` and `chat-26.5-classic` (`--only
-live,typing`; `chat265t`, `chat265c`), and `native-store` last
+`glass265`, `glass270`), `chat-27.0-tabs`, `chat-27.0-classic`, `chat-27.2-tabs` and
+`chat-26.5-tabs` (native-chat.py `--only live,combos,typing` after the app is
+installed; `chat270t`, `chat270c`, `chat272t`, `chat265t`), `chat-26.5-classic` (`--only
+live,typing`; `chat265c`), and `native-store` last
 (`./tests/native-store.sh --downgrade`; `store`), whose `[boot]` bound is
 load-sensitive. The selftest app (`FP_BUILD_SIGN=local tests/tools/fp-build.sh
 selftest`) is built once before the first probe step and the native app
