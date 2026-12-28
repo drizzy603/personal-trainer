@@ -11,14 +11,14 @@
 #   native               test-native                           ./test-native.sh
 #   glass265, glass270   glass-26.5, glass-27.0                python3 tests/tools/tab-glass.py (the native app)
 #   chat270t, chat270c,  chat-27.0-tabs, chat-27.0-classic,    the native app installed, then python3
-#   chat272t             chat-27.2-tabs                          tests/tools/native-chat.py --only live,combos,typing
-#   chat265t, chat265c   chat-26.5-tabs, chat-26.5-classic     the same with --only live,typing
+#   chat272t, chat265t   chat-27.2-tabs, chat-26.5-tabs          tests/tools/native-chat.py --only live,combos,typing
+#   chat265c             chat-26.5-classic                     the same with --only live,typing
 #   store                native-store                          ./tests/native-store.sh --downgrade (last: its [boot]
 #                                                                bound is load-sensitive)
 #
 # Native Settings (build 65) is in five of them: shell runs its drills (shellscen/d_settings.py, the set-* scenarios) and
 # the base scenarios read About through it, the probe steps prove its three steps, native shoots its pages, glass reads
-# the Settings item over its list, and chat270t and chat272t draw it in every combo. Native Progress (build 66) is in the
+# the Settings item over its list, and chat270t, chat272t and chat265t draw it in every combo. Native Progress (build 66) is in the
 # first four the same way: its drills (shellscen/e_progress.py, the prg-* scenarios), its probe steps, its pages
 # (progress-routes.py, inside native) and the Progress item over its screens.
 #
@@ -100,6 +100,34 @@ gate_summary() {
   return 1
 }
 
+# Each runtime's phone (U<rt>), or the needs: line (NEED<rt>): picked by the run.
+U265=''; U270=''; U272=''; NEED265=''; NEED270=''; NEED272=''
+
+# step_of TOKEN: its step's NAME, runtime RT, ROOT and SCENARIOS (the chat steps), phone P and NEED.
+step_of() {
+  RT=''; ROOT=''; SCENARIOS=''
+  case "$1" in
+    shell) NAME=native-shell ;;
+    probe265) NAME=probe-26.5; RT=26.5 ;;
+    probe270) NAME=probe-27.0; RT=27.0 ;;
+    native) NAME=test-native ;;
+    glass265) NAME=glass-26.5; RT=26.5 ;;
+    glass270) NAME=glass-27.0; RT=27.0 ;;
+    chat270t) NAME=chat-27.0-tabs; RT=27.0; ROOT=tabs; SCENARIOS=live,combos,typing ;;
+    chat270c) NAME=chat-27.0-classic; RT=27.0; ROOT=classic; SCENARIOS=live,combos,typing ;;
+    chat272t) NAME=chat-27.2-tabs; RT=27.2; ROOT=tabs; SCENARIOS=live,combos,typing ;;
+    chat265t) NAME=chat-26.5-tabs; RT=26.5; ROOT=tabs; SCENARIOS=live,combos,typing ;;
+    chat265c) NAME=chat-26.5-classic; RT=26.5; ROOT=classic; SCENARIOS=live,typing ;;
+    store) NAME=native-store ;;
+  esac
+  case "$RT" in
+    26.5) P=$U265; NEED=$NEED265 ;;
+    27.0) P=$U270; NEED=$NEED270 ;;
+    27.2) P=$U272; NEED=$NEED272 ;;
+    *) P=''; NEED='' ;;
+  esac
+}
+
 # ---------------------------------------------------------------------------------------------------------------------
 # --self-test: gate_step and gate_summary on stub steps, over a made-up pmset log.
 
@@ -170,9 +198,20 @@ pass6: slept during the step and passed: $(cat "$GATE_PMSET_LOG")"
   [ $k = 1 ] && [ "$got" = "SIM GATE FAIL on $SHA: 3 of 6 steps passed; 2 cut by a sleep" ] \
     || fail "7, the summary: exit $k, $got"
 
+  # The combos hold what no suite in a browser can: the page's words under Larger Text (iOS up to 26 and iOS 27 differ),
+  # the strip behind the clock, the bar over the native screens. So they run on the tab root of every iOS here, after
+  # live, on whose messages they judge the chat (alone on an empty chat they fail at every launch of it).
+  got=''; k=0
+  for i in $ALL_STEPS; do
+    step_of "$i"
+    case "$NAME" in chat-*-tabs) k=$((k + 1)) ;; *) continue ;; esac
+    case "$SCENARIOS" in live,combos,*) ;; *) got="$got $NAME runs $SCENARIOS;" ;; esac
+  done
+  [ $k -gt 0 ] && [ -z "$got" ] || fail "8, the combos after live on the tab root of every iOS: $k chat steps on it,$got"
+
   rm -rf "$dir"
-  if [ $bad -eq 0 ]; then echo "sim-gate self-test: 7 cases, every one as expected"; return 0; fi
-  echo "sim-gate self-test: 7 cases, $bad failed"
+  if [ $bad -eq 0 ]; then echo "sim-gate self-test: 8 cases, every one as expected"; return 0; fi
+  echo "sim-gate self-test: 8 cases, $bad failed"
   return 1
 }
 
@@ -201,8 +240,6 @@ gate_init sim
 SHA=$(git rev-parse --short HEAD)
 gate_log "sim gate ($SEL) on $SHA, $(git status --porcelain | wc -l | tr -d ' ') changed, page $(cat build.txt)"
 
-# Each runtime's phone (U<rt>), or the needs: line (NEED<rt>).
-U265=''; U270=''; U272=''; NEED265=''; NEED270=''; NEED272=''
 pick() {
   local line r
   line=$(gate_read sim "$1" 'iPhone 17 Pro'); r=$?
@@ -217,31 +254,6 @@ pick() {
 if want probe265 || want glass265 || want chat265t || want chat265c; then pick 26.5; U265=$PICK_U; NEED265=$PICK_NEED; fi
 if want probe270 || want glass270 || want chat270t || want chat270c; then pick 27.0; U270=$PICK_U; NEED270=$PICK_NEED; fi
 if want chat272t; then pick 27.2; U272=$PICK_U; NEED272=$PICK_NEED; fi
-
-# step_of TOKEN: its step's NAME, runtime RT, ROOT and SCENARIOS (the chat steps), phone P and NEED.
-step_of() {
-  RT=''; ROOT=''; SCENARIOS=''
-  case "$1" in
-    shell) NAME=native-shell ;;
-    probe265) NAME=probe-26.5; RT=26.5 ;;
-    probe270) NAME=probe-27.0; RT=27.0 ;;
-    native) NAME=test-native ;;
-    glass265) NAME=glass-26.5; RT=26.5 ;;
-    glass270) NAME=glass-27.0; RT=27.0 ;;
-    chat270t) NAME=chat-27.0-tabs; RT=27.0; ROOT=tabs; SCENARIOS=live,combos,typing ;;
-    chat270c) NAME=chat-27.0-classic; RT=27.0; ROOT=classic; SCENARIOS=live,combos,typing ;;
-    chat272t) NAME=chat-27.2-tabs; RT=27.2; ROOT=tabs; SCENARIOS=live,combos,typing ;;
-    chat265t) NAME=chat-26.5-tabs; RT=26.5; ROOT=tabs; SCENARIOS=live,typing ;;
-    chat265c) NAME=chat-26.5-classic; RT=26.5; ROOT=classic; SCENARIOS=live,typing ;;
-    store) NAME=native-store ;;
-  esac
-  case "$RT" in
-    26.5) P=$U265; NEED=$NEED265 ;;
-    27.0) P=$U270; NEED=$NEED270 ;;
-    27.2) P=$U272; NEED=$NEED272 ;;
-    *) P=''; NEED='' ;;
-  esac
-}
 
 # chat_run PHONE APP ROOT SCENARIOS OUT: the native app installed on the phone, then native-chat.py on it.
 chat_run() {

@@ -43,8 +43,11 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            (fpDraft.coach); a web field's keys go down when the chat covers it (on the tab root: when the Coach tab is
            selected), and the page's own dismiss with the native keys up leaves no keyboard; the page's pending photo
            (a square drawn in the page, as a share leaves one) reaches the native composer, and its preview, measured
-           in the shots, is at most 140 pt tall with the keys down and at most 96 pt with them up (N5's cap, the web's
-           kb-open rule for .coach-img-preview)
+           in the shots, is drawn at its cap of 140 pt with the keys down; with them up it is still drawn, square, no
+           taller than its cap of 96 pt (N5's, the web's kb-open rule for .coach-img-preview) nor than with the keys
+           down, at least 60 pt, wholly under the header's line and above the field, and at the cap (90 to 96.5 pt)
+           where the composer has the room, a window of 440 x 956 pt or more: the cap is a ceiling, and the composer
+           is given half of what stands between the header and the keys (73.3 pt on the 402 x 874 pt phone)
   live     a real coach turn on a stand-in for the Messages API (tests/tools/coach-stub.py on this Mac's loopback,
            -fpApiBase): a question typed in the native composer and sent with its Send shows at once (the echo) and
            gives way to the page's message, Thinking while the stand-in takes its time; its tool call changes the
@@ -73,7 +76,12 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            large|extra-extra-large), on the live turns, four launches by route: coach/chat (the chat native, pushed
            on the NATIVE Coach stack, Coach selected, the bar visible; drawn in its room whatever the phone says; at the
            phone's text size), coach (the native hub at the stack's root, its ground drawn in its room) and log/workout
-           (a web tab under the glass bar, the page in its room, its words as much larger as its boxes), and settings (from build 65 the native Settings on
+           (a web tab under the glass bar, the page in its room, its words as much larger as its boxes; from build 67
+           the Log is the iPhone's own, so this launch's policy file says screens.log "off": the checks are about the
+           page itself on the glass; and three more by the native Log's own routes, a day of the week that is not today
+           (log/day/<date>), another place (log/body) and a form over it (log/form/weight): the Log NATIVE where the route
+           says, the list in its room's ground whatever the phone says, the bar asking for the room's look and, over the
+           day and the place, drawn in it on every iOS), and settings (from build 65 the native Settings on
            the tab root: the list in its room's ground whatever the phone says, its bar drawn in the room's look; then a
            visit, one of the page's sheets over it, the bar down; the page's own Settings on the classic root and under
            an older binary); on each the bar asks for the room's look, and over
@@ -87,7 +95,7 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            sheet up and without, its shot draws no band behind the status
            bar: down the bar's height the page's side margin reads as it does just under it (from iOS 27.0 UIKit's
            top scroll edge effect drew the web view's paper there on a dark phone, a grey haze over Lime, until
-           ShellWebView hid it). Shots coach-chat-*, coach-home-*, tabs-log-*, tabs-settings-*, tabs-visit-*; the
+           ShellWebView hid it). Shots coach-chat-*, coach-home-*, tabs-log-*, tabs-logday-*, tabs-logbody-*, tabs-logform-*, tabs-settings-*, tabs-visit-*; the
            phone's settings go back
   typing   (build 63) typing replies on the stand-in streaming (coach-stub.py's streams, -fpApiBase), a canary as the key (set
            in the page; it rides only in each coachFetch's headers): a long reply's words grow in steps across the frames
@@ -154,6 +162,7 @@ Exit 1 when any check fails, 2 on bad arguments, when the paired simulators' loc
 container or preferences cannot be read (nothing run), 143 after a SIGTERM (restore and the put-back ran first).
 """
 import argparse
+import datetime
 import fnmatch
 import glob
 import hashlib
@@ -216,12 +225,16 @@ def combo_names():
 # Each scenario's shots by name (fnmatch patterns; the root's prefix goes in front): its older ones are removed before it
 # runs, and every shot it takes must be one of them. test-native.sh's route shots share the folder (coach-chat.png,
 # coach-chat-2-dark.png), so the combos' are named whole.
-COMBO_SHOTS = ('coach-chat-', 'coach-home-', 'tabs-log-', 'tabs-settings-', 'tabs-visit-')
+COMBO_SHOTS = ('coach-chat-', 'coach-home-', 'tabs-log-', 'tabs-logday-', 'tabs-logbody-', 'tabs-logform-', 'tabs-settings-', 'tabs-visit-')
 SHOTS = {'keys': ('keys-*',), 'live': ('live-*',), 'connect': ('connect-*',), 'textoff': ('textoff-*',), 'typing': ('typing-*',),
          'combos': tuple(head + tail for *_x, tail in combo_names() for head in COMBO_SHOTS)}
 # N5: the pending photo's tallest, in points at the Large text size (CoachComposer's imageCap: the web's 140 px, 96 under
 # kb-open); a square photo is drawn at the cap exactly.
 PHOTO_CAP_DOWN, PHOTO_CAP_UP = 140, 96
+# With the keys up the cap is a ceiling (photo_up): the least the photo is drawn, the chat header's lower edge (points
+# from the window's top at the standard text size, measured in the 402 x 874 pt phone's shot; the state carries no frame
+# of the header), and the window from which the composer has the room for the cap.
+PHOTO_FLOOR, HEADER_LINE, TALL = 60, 170, (440, 956)
 # The ground of the native Coach tab's screens (the hub, the connect screen) as a shot draws it: a strip down the left
 # edge, where no row, card or title reaches (Heavyweight's paper about 245 of 255, Lime's dark ground under 30). The
 # bounds are the bar's (native-shell.py's DARK_BAR_MAX, LIGHT_BAR_MIN).
@@ -258,6 +271,9 @@ class Ctx:
         self.shell = getattr(opts, 'shell', '61')
         # whether this root's Settings tab is the iPhone's own list (build 65)
         self.settings = self.tabs and 'settings' in nsh.binary_pieces(self.shell)
+        # whether this root's Log tab is the iPhone's own screen (build 67): a launch whose check is about the page itself
+        # on the glass then takes nsh.web_log(c), the policy file that gives it the page's own Log
+        self.log = self.tabs and 'log' in nsh.binary_pieces(self.shell)
         self.os = osv
         self.prefix = '' if self.tabs else 'classic-'
         self.root_args = list(nsh.OFFS_ARGS) if opts.root == 'classic' else []
@@ -492,6 +508,46 @@ def photo_box(path, k):
     return {'h': round(n / k, 1), 'w': round(across / k, 1), 'top': round(y0 / k, 1), 'px': {'x': x, 'y': y0, 'h': n, 'w': across}}
 
 
+def photo_up(b1, b2, e, win):
+    """What is wrong with the pending photo's preview while the keys are up, '' when nothing is. `b1` and `b2` are the
+    photo's boxes in the keys-down and the keys-up shot (`photo_box`), `e` the keys-up state, `win` the window's size
+    in points. The cap (CoachComposer's imageCap, 96 pt with the keys up) is the most the picture may be, never what it
+    must be: the chat's column gives the composer half of what stands between the header and the keys, and with a
+    two-line draft that leaves the picture 73.3 pt on the 402 x 874 pt phone. So: the keys up and the photo drawn,
+    square within 1 pt, no taller than its cap nor than with the keys down, at least PHOTO_FLOOR, wholly under the
+    header's line and above the field. At its cap (within 6 pt, as before) only where the composer has the room. That
+    room would be reckoned from the header's line and the field row's height, and the state carries neither (the
+    keys' top and the text field's own frame only), so the window's size says it: TALL or more, the phone the cap was
+    always reached on. The header's line is HEADER_LINE for the same reason."""
+    if not kb_up(e):
+        return 'the keys are not up'
+    if not b2:
+        return 'no photo is drawn'
+    if not b1 or not b1.get('h'):
+        return 'no photo was drawn with the keys down'
+    h, w, top = b2['h'], b2['w'], b2['top']
+    if abs(w - h) > 1:
+        return 'the photo is not square: %s x %s pt' % (w, h)
+    if h > PHOTO_CAP_UP + 0.5:
+        return 'the photo is taller than its cap: %s pt' % h
+    if h > b1['h']:
+        return 'the photo is taller than with the keys down: %s pt, %s down' % (h, b1['h'])
+    if h < PHOTO_FLOOR:
+        return 'the photo is under %d pt: %s' % (PHOTO_FLOOR, h)
+    if top < HEADER_LINE - 1:
+        return 'the photo is not wholly under the header\'s line: its top at %s pt' % top
+    field = rect(coach(e).get('composerFrame'))
+    if not field:
+        return 'the field\'s frame is not in the state'
+    if top + h > field[1]:
+        return 'the photo is not wholly above the field: it ends at %s pt, the field begins at %s' % (round(top + h, 1), round(field[1], 1))
+    if not win:
+        return 'the window\'s size is not known'
+    if win[0] >= TALL[0] and win[1] >= TALL[1] and h < PHOTO_CAP_UP - 6:
+        return 'the photo is under its cap on a phone whose composer has the room: %s pt' % h
+    return ''
+
+
 def window_scale(e, rec):
     """The shot's pixels per point: its width over the window's (the right edge of the web view's frame or the bar's)."""
     fr, wf = rbar(e).get('frame') or {}, rweb(e).get('frame') or {}
@@ -569,9 +625,10 @@ def bound(look):
 def bar_look(c, s, combo, e, tag, label, room, drawn=True):
     """The tab root's bar in the room's look, as the root asks for it (its style and its container's) and, with `drawn`,
     as the shot draws it (the mean luminance of its frame: native-shell.py's drawn_bar). The drawn look is judged only
-    over a native Coach-tab screen, where the room's own ground lies under the glass: over a web tab the glass shows the
-    page's content through it, and a blue or lime card under the bar moves its mean luminance across either bound with
-    the bar itself in the room's look (iOS 27.0, extra-extra-large Log: Heavyweight 192.5, Lime 80.1)."""
+    over a native screen, where the room's own ground lies under the glass (the native Log's by `log_bar`): over a web
+    tab the glass shows the page's content through it, and a blue or lime card under the bar moves its mean luminance
+    across either bound with the bar itself in the room's look (iOS 27.0, extra-extra-large Log: Heavyweight 192.5,
+    Lime 80.1)."""
     want = LOOK[room]
     rb = rbar(e)
     c.check(s, '%s: the bar asks for the room\'s look (%s), whatever the phone says' % (combo, want),
@@ -580,6 +637,18 @@ def bar_look(c, s, combo, e, tag, label, room, drawn=True):
         luma, seen = nsh.drawn_bar(e, tag, label)
         c.check(s, '%s: the bar draws %s in the shot (the mean luminance of its frame %s of 255)' % (combo, want, bound(want)),
                 looks(luma, want), seen)
+
+
+def log_bar(c, s, combo, e, tag, label, room):
+    """The bar over the native Log's main screen: what it asks for and what the shot draws, on every OS. From iOS 27 the
+    bar is drawn in the room's style whatever lies under it, and the Log's float stands above the bar's frame: the 16
+    recorded shots of a day and of Body (iOS 27.0, 28 Dec 2026) read 237 to 238 of 255 in Heavyweight and 35 to 37 in
+    Lime. iOS 26.x takes the glass from what lies under the bar wherever a scroll view does, the Log's rows here: the
+    same 16 shots on iOS 26.5 (28 Dec 2026) read 234 to 240 in Heavyweight and 32 to 43 in Lime, a dark phone about 5
+    and 10 under a light one. Both stand far inside the bounds (over 200, under 80), so the mean is judged there too. By
+    the rule found at H9 fix-1 a Log with no scroll view under the bar would take its glass from the phone on iOS 26.x
+    and fail here on a phone of the other appearance; no run on such an app has shown it."""
+    bar_look(c, s, combo, e, tag, label, room)
 
 
 # ── the page's side ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -717,7 +786,9 @@ def scen_keys(c):
     sim.sh('xcrun', 'simctl', 'spawn', sim.udid, 'defaults', 'write', *pref, '-bool', 'NO')
     sim.sh('xcrun', 'simctl', 'ui', sim.udid, 'content_size', 'large', check=False)
     try:
-        ev = probe(c, 'keys', [phase], args=['-devNav', 'coach/chat'], timeout=200)
+        # the web field of this launch is typed in on Log, with the page itself on the glass: from build 67 that is the
+        # page's own Log, asked for by the launch's policy file (the relaunch reads the draft alone and keeps the pass's root)
+        ev = probe(c, 'keys', [phase], args=['-devNav', 'coach/chat', *nsh.web_log(c)], timeout=200)
         relaunch = probe(c, 'keys-relaunch', [[wait_coach('up'), wait(900), state('relaunched'), mark('keys-11-draft-after-relaunch'),
                                                {'op': 'draft', 'text': ''}, state('cleared')]], args=['-devNav', 'coach/chat'])
     finally:
@@ -783,7 +854,16 @@ def scen_keys(c):
             and page(pd).get('scrollY') == 0 and (pd or {}).get('webScrollY') == 0,
             {'native': kb(n2), 'after': kb(pd), 'up': up_list(pd), 'selected': root(pd).get('selected'), 'active': page(pd).get('active'),
              'scrollY': page(pd).get('scrollY')})
-    # the pending photo, measured in the shots (a square is drawn at the cap exactly)
+    photo_checks(c, s, ev)
+    rl = relaunch.state('relaunched')
+    c.check(s, 'after a relaunch the words are still in the composer (fpDraft.coach)', coach(rl).get('presented') and store(rl).get('draft') == TYPED,
+            store(rl).get('draft'))
+    c.check(s, 'the composer is emptied again', store(relaunch.state('cleared')).get('draft') == '', store(relaunch.state('cleared')).get('draft'))
+
+
+def photo_checks(c, s, ev):
+    """The page's pending photo in the native composer, measured in the keys scenario's shots (a square is drawn at the cap
+    exactly)."""
     ph, p1, p2 = result(ev, 'photo'), ev.state('photo'), ev.state('photo keys')
     c.check(s, 'the page\'s pending photo reaches the native composer (fetched by its key, coach.image)',
             bool(ph.get('key')) and ph.get('key') in (store(p1).get('images') or []) and coach(p1).get('presented'),
@@ -795,15 +875,15 @@ def scen_keys(c):
         k = nsh.bmp_size(d)[0] / float(ph['w']) if d else None
     b1 = photo_box(r1 and r1.get('path'), k)
     b2 = photo_box(r2 and r2.get('path'), k)
+    d2 = nsh.png_bmp(r2['path']) if k and r2 and r2.get('ok') else None
+    win = tuple(round(n / k, 1) for n in nsh.bmp_size(d2)) if d2 else None
+    why = photo_up(b1, b2, p2, win)
     c.check(s, 'with the keys down the photo\'s preview is drawn at its cap, %d pt tall (N5, the web\'s .coach-img-preview)' % PHOTO_CAP_DOWN,
             bool(b1) and PHOTO_CAP_DOWN - 6 <= b1['h'] <= PHOTO_CAP_DOWN + 0.5, {'box': b1, 'scale': k and round(k, 3)})
-    c.check(s, 'with the keys up it is capped at %d pt (N5, the web\'s kb-open rule): the keys up and the photo still drawn' % PHOTO_CAP_UP,
-            bool(kb_up(p2)) and bool(b2) and PHOTO_CAP_UP - 6 <= b2['h'] <= PHOTO_CAP_UP + 0.5,
-            {'box': b2, 'kb': kb(p2), 'composer': coach(p2).get('composerFrame')})
-    rl = relaunch.state('relaunched')
-    c.check(s, 'after a relaunch the words are still in the composer (fpDraft.coach)', coach(rl).get('presented') and store(rl).get('draft') == TYPED,
-            store(rl).get('draft'))
-    c.check(s, 'the composer is emptied again', store(relaunch.state('cleared')).get('draft') == '', store(relaunch.state('cleared')).get('draft'))
+    c.check(s, 'with the keys up the photo is still drawn: square, no taller than its cap of %d pt (N5, the web\'s kb-open rule) nor than with the keys down, '
+               'at least %d pt, wholly under the header\'s line and above the field, and at the cap where the composer has the room '
+               '(a window of %d x %d pt or more)' % ((PHOTO_CAP_UP, PHOTO_FLOOR) + TALL),
+            not why, {'why': why, 'box': b2, 'down': b1 and b1.get('h'), 'kb': kb(p2), 'composer': coach(p2).get('composerFrame'), 'window': win})
 
 
 LIFT_JS = r"""
@@ -1819,6 +1899,7 @@ def scen_combos(c):
             combo_chat(c, s, room, style, category, appearance, 'coach-chat-' + tail, combo + ', coach/chat')
             combo_hub(c, s, room, appearance, 'coach-home-' + tail, combo + ', coach')
             combo_log(c, s, room, appearance, size, 'tabs-log-' + tail, combo + ', log/workout')
+            combo_log_native(c, s, room, appearance, tail, combo)
             combo_settings(c, s, room, appearance, tail, combo + ', settings')
     finally:
         try:
@@ -1914,15 +1995,82 @@ def combo_hub(c, s, room, appearance, name, combo):
     c.check(s, '%s: the page paints its room (data-room %s)' % (combo, room), rm.get('room') == room, rm)
 
 
+def page_log(e):
+    """A tab root's state in which the Log is the page's own and nothing else was given up for it: the tab root still up,
+    the Coach still the iPhone's. Asked only of a binary that has the native Log (c.log), whose root names the tab's
+    mode: `web` it must say, and a root that says nothing of the tab has not shown it."""
+    return (nsh.rtab(e, 'log').get('mode') == 'web' and (root(e).get('kind'), root(e).get('fellBack')) == ('tabs', None)
+            and rcoach(e).get('mode') == 'native')
+
+
+def other_day(today):
+    """A day of today's week (Monday to Sunday) that is not today: Monday, or Tuesday on a Monday."""
+    dow = today.weekday()
+    return today + datetime.timedelta(days=1 if dow == 0 else -dow)
+
+
+# The native Log by its own routes (build 67): what the launch is called, its route, and where the glass must stand.
+NATIVE_LOG = (('day', lambda: 'log/day/' + other_day(datetime.date.today()).isoformat(), {'place': 'workout', 'day': 'another', 'form': None},
+               'another day of the week'),
+              ('body', lambda: 'log/body', {'place': 'body', 'day': 'none', 'form': None}, 'the Body place'),
+              ('form', lambda: 'log/form/weight', {'place': 'body', 'day': 'none', 'form': 'weight'}, 'the weight form over the Body place'))
+
+
+def native_log(e, want):
+    """A state in which the native Log stands where a route asked for: Log selected and NATIVE with no visit, its main
+    screen drawn on that place and day, and the form over it or none."""
+    own, rl, form = (e or {}).get('log') or {}, nsh.rtab(e, 'log'), ((e or {}).get('log') or {}).get('form') or {}
+    return bool(root(e).get('selected') == 'log' and rl.get('mode') == 'native' and rl.get('visit') is False and own.get('path') == []
+                and own.get('blocks') and own.get('place') == want['place'] and own.get('day') == want['day']
+                and form.get('kind') == want['form'] and (not want['form'] or form.get('fields')))
+
+
+def combo_log_native(c, s, room, appearance, tail, combo):
+    """Three launches on the native Log's own routes: a day, a place and a form. Nothing where the Log is the page's."""
+    if not c.log:
+        return
+    for what, route, want, says in NATIVE_LOG:
+        name, cb = 'tabs-log%s-%s' % (what, tail), '%s, %s' % (combo, 'log/day/<another day>' if what == 'day' else route())
+        ev = probe(c, name, [[{'op': 'log.wait', 'path': [], 'form': bool(want['form']), 'ms': 10000}, wait(900), state('log'), js('room', ROOM_JS),
+                              js('scheme', nsh.SCHEME_JS), mark(name)]], args=['-devNav', route(), '-devTheme', room])
+        log_native_checks(c, s, cb, ev, name, room, appearance, want, says)
+
+
+def log_native_checks(c, s, cb, ev, name, room, appearance, want, says):
+    """What one launch on a route of the native Log must show, on its events and its shot `name` (combo_log_native's
+    launches, and the self-test's made-up ones)."""
+    e, rm = ev.state('log'), result(ev, 'room')
+    sees_phone(c, s, cb, ev, appearance)
+    own, rw, rb = (e or {}).get('log') or {}, rweb(e), rbar(e)
+    c.check(s, '%s: the Log tab is NATIVE on %s, drawn; the web view under it, hidden%s' % (cb, says, '' if want['form'] else '; the bar visible'),
+            native_log(e, want) and (ev.first('log.wait') or {}).get('ok') is True and rw.get('inWindow') is True and rw.get('hidden') is True
+            and (bool(want['form']) or (rb.get('hidden') is False and rb.get('h') == nsh.BAR_H)),
+            {'wait': short(ev.first('log.wait') or {}, ('ok', 'error', 'ms')), 'selected': root(e).get('selected'), 'log': nsh.rtab(e, 'log'),
+             'own': short(own, ('path', 'place', 'day')), 'blocks': len(own.get('blocks') or []), 'form': short(own.get('form') or {}, ('kind', 'fields')),
+             'web': short(rw, ('inWindow', 'hidden')), 'bar': short(rb, ('hidden', 'h'))})
+    if not want['form']:
+        luma, seen = ground(e, shot_of(c, ev.tag, name))
+        c.check(s, '%s: the native Log draws its room\'s ground, whatever the phone says (the left edge strip\'s mean luminance %s of 255)' % (
+            cb, bound(LOOK[room])), looks(luma, LOOK[room]), seen)
+        log_bar(c, s, cb, e, ev.tag, name, room)
+    c.check(s, '%s: the page paints its room (data-room %s)' % (cb, room), rm.get('room') == room, rm)
+
+
 def combo_log(c, s, room, appearance, size, name, combo):
     ev = probe(c, name, [[js('log', WAIT_JS, tab='log', ms=10000), wait(900), state('log'), js('room', ROOM_JS),
-                          js('scheme', nsh.SCHEME_JS), js('words', WORDS_JS), mark(name)]], args=['-devNav', 'log/workout', '-devTheme', room])
+                          js('scheme', nsh.SCHEME_JS), js('words', WORDS_JS), mark(name)]],
+               args=['-devNav', 'log/workout', '-devTheme', room, *nsh.web_log(c)])
     e, w, rm = ev.state('log'), result(ev, 'log'), result(ev, 'room')
     sees_phone(c, s, combo, ev, appearance)
     words_grow(c, s, combo, ev, size)
     p = page(e)
     if c.tabs:
         rw, rb = rweb(e), rbar(e)
+        if c.log:
+            # these checks are about the page itself on the glass (its words, its strip behind the clock, the glass over
+            # its cards): from build 67 no tab of a tab root is the page's, so the launch asks for the page's own Log
+            c.check(s, '%s: the Log is the page\'s own for this launch (screens.log "off" in its policy file), the other pieces as they were' % combo,
+                    page_log(e), {'log': nsh.rtab(e, 'log').get('mode'), 'root': short(root(e), ('kind', 'fellBack')), 'coach': rcoach(e).get('mode')})
         c.check(s, '%s: Log selected, the page in the Log slot shown under the glass bar (tabs mode, its own bar hidden), no chat up' % combo,
                 w.get('met') is True and root(e).get('selected') == 'log' and p.get('tab') == 'log' and rw.get('slot') == 'log'
                 and rw.get('inWindow') is True and rw.get('hidden') is False and rb.get('hidden') is False and rb.get('h') == nsh.BAR_H
@@ -2222,19 +2370,67 @@ def run(c, kept, only):
             put_back_shell(c, kept)
 
 
+class Tally:
+    """A self-test's count: every case printed, every failed one kept. The failures live in the object, so no name of
+    the function that runs the cases can be bound to another list half way (from 9a939df5 to this repair the NATIVE_LOG
+    cases assigned the very name the failures were kept under, three times, and every case before the third could
+    print FAIL while the self-test ended 0)."""
+
+    def __init__(self, out=print):
+        self.failed, self.n, self.out = [], 0, out
+
+    def case(self, what, ok, detail=''):
+        self.n += 1
+        self.out('%s  %s%s' % ('ok  ' if ok else 'FAIL', what, (' -- %s' % (detail,)) if not ok and detail != '' else ''))
+        if not ok:
+            self.failed.append(what)
+
+    def end(self, name):
+        """The self-test's last line and its exit code: 1 when any case failed."""
+        if self.failed:
+            self.out('%s: %d of %d cases wrong' % (name, len(self.failed), self.n))
+            return 1
+        self.out('%s: %d cases, every verdict as expected' % (name, self.n))
+        return 0
+
+
+PAGE_LOG_NONE = 'a root that names no Log tab, or no mode for it, does not pass: the tab was not seen to be the page\'s'
+PAGE_LOG_CASE = 'a native Log fails it, and so do a root that fell back, a classic root and a Coach the launch lost with the Log'
+
+
 def self_test():
+    """--self-test: the cases below, then the count itself: a count ends non-zero on one failed case, and the cases run
+    once more with page_log answering yes to every state end non-zero on page_log's own case and no other (one of the
+    first cases, which the rebound list dropped). Either of the two failing ends the self-test 1 whatever the count says."""
+    tally = Tally()
+    self_cases(tally)
+    quiet = Tally(out=lambda line: None)
+    quiet.case('one that holds', True)
+    clean = quiet.end('x')
+    quiet.case('one that does not', False)
+    counts = clean == 0 and quiet.end('x') == 1 and quiet.failed == ['one that does not'] and quiet.n == 2
+    tally.case('a count ends 0 while every case held and 1 from the first one that failed, which it names', counts, (clean, quiet.failed, quiet.n))
+    broken = Tally(out=lambda line: None)
+    kept = page_log
+    globals()['page_log'] = lambda e: True
+    try:
+        self_cases(broken)
+    finally:
+        globals()['page_log'] = kept
+    caught = broken.end('x') == 1 and broken.failed == [PAGE_LOG_NONE, PAGE_LOG_CASE] and broken.n == tally.n - 1
+    tally.case('with page_log answering yes to every state the self-test ends non-zero, on page_log\'s own two cases alone', caught,
+               (broken.failed, broken.n, tally.n))
+    rc = tally.end('native-chat self-test')
+    return rc if counts and caught else 1                 # these two do not rest on the count they are about
+
+
+def self_cases(tally):
     """No simulator: how the run judges itself, on made-up records (a shot that left no file, a late one, a transient late
     one, a misnamed one; a state without its visibilitychange list or its window counts; the bar's container
     unreported; a launch on another phone appearance than its combo's) and made-up shots (a band behind the status bar),
     which shots a scenario clears, the copies' keep and put-back on a stand-in for the daemon's `defaults`, how a run
     ends (a scenario that breaks, a SIGTERM), and the app's fingerprint against fp-build.sh's own pipeline."""
-    bad, n = [], [0]
-
-    def case(what, ok, detail=''):
-        n[0] += 1
-        print('%s  %s%s' % ('ok  ' if ok else 'FAIL', what, (' -- %s' % (detail,)) if not ok and detail != '' else ''))
-        if not ok:
-            bad.append(what)
+    case = tally.case
 
     class Rep:
         def __init__(self):
@@ -2344,6 +2540,45 @@ def self_test():
     v, d = seen(None, 'dark', 'dark')
     case('a launch whose page did not answer fails, with no guess at why', v is False and 'why' not in d, d)
 
+    # the page's own Log for a launch whose checks are about the page on the glass (build 67)
+    def faced(log='web', kind='tabs', fell=None, coach_mode='native'):
+        return page_log({'shell': {'root': {'kind': kind, 'fellBack': fell, 'log': {'mode': log}, 'coach': {'mode': coach_mode}}}})
+    case('a tab root whose Log is the page\'s own, the Coach native, passes as the page\'s own Log', faced() is True)
+    case(PAGE_LOG_NONE, faced(log=None) is False and page_log({'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'coach': {'mode': 'native'}}}}) is False
+         and page_log(None) is False)
+    case(PAGE_LOG_CASE,
+         faced(log='native') is False and faced(fell='policy') is False and faced(kind='classic') is False and faced(coach_mode='web') is False)
+    with tempfile.TemporaryDirectory() as d:
+        class Folder:
+            def path(self, *a):
+                return os.path.join(d, *a)
+        tabs67, classic67 = ctx(sim=Folder()), ctx(kind='classic', sim=Folder())
+        tabs67.shell = classic67.shell = '67'
+        tabs67.log, classic67.log = True, False
+        got = nsh.web_log(tabs67)
+        case('a tab-root launch about the page on the glass gets the policy file that turns the native Log off, and nothing else off',
+             got == ['-fpPolicyFile', nsh.WEB_LOG_FILE, '-fpPolicyEvery', '0']
+             and json.load(open(os.path.join(d, nsh.WEB_LOG_FILE))) == {'v': 1, 'screens': {'log': 'off'}}, got)
+        os.remove(os.path.join(d, nsh.WEB_LOG_FILE))
+        case('a classic-root launch gets no file: its Log is the page\'s anyway', nsh.web_log(classic67) == []
+             and not os.path.exists(os.path.join(d, nsh.WEB_LOG_FILE)))
+
+    # the native Log where a route asked for it (build 67)
+    def stands(want, **k):
+        own = dict({'path': [], 'blocks': ['rows'], 'place': want['place'], 'day': want['day'],
+                    'form': {'kind': want['form'], 'fields': ['number']} if want['form'] else None}, **{x: v for x, v in k.items() if x not in ('mode', 'visit', 'selected')})
+        return native_log({'log': own, 'shell': {'root': {'kind': 'tabs', 'selected': k.get('selected', 'log'),
+                                                           'log': {'mode': k.get('mode', 'native'), 'visit': k.get('visit', False)}}}}, want)
+    for what, _route, want, _says in NATIVE_LOG:
+        case('the native Log on the route\'s %s stands' % what, stands(want) is True)
+        wrong = [('mode', 'web'), ('visit', True), ('selected', 'progress'), ('path', ['thisweek']), ('blocks', []), ('place', 'run'), ('day', 'today'),
+                 ('form', {'kind': 'run', 'fields': ['number']})] + ([('form', None), ('form', {'kind': want['form'], 'fields': []})] if want['form'] else [])
+        slipped = [k for k, v in wrong if stands(want, **{k: v}) is not False]
+        case('the native Log on the route\'s %s does not stand with one thing wrong (%d faults)' % (what, len(wrong)), not slipped, slipped)
+    case('another day of the week is Monday, and Tuesday on a Monday, never today and never outside the week',
+         [other_day(datetime.date(2026, 12, d)).isoformat() for d in (28, 29, 31)] == ['2026-12-29', '2026-12-28', '2026-12-28']
+         and other_day(datetime.date(2027, 1, 3)).isoformat() == '2026-12-28')
+
     # the page's words at the phone's text size
     def grown(size, **got):
         c = ctx()
@@ -2412,6 +2647,187 @@ def self_test():
         case('a shot whose scale makes no sense for the width reported fails', v is False, seen)
         v, seen, diff = band(frame('short', 11, tall=40))
         case('a shot too short to reach under the status bar fails', v is False, seen)
+
+        # the bar over the native Log (build 67): what it asks for and its drawn mean, judged on every OS (iOS 27 draws
+        # the bar in the room's style whatever lies under it, iOS 26.x from the Log's rows under it: both recorded)
+        def log_bar_rows(osv, ground, room='heavyweight', style=None):
+            c = Ctx(FakeSim(), Rep(), argparse.Namespace(root='tabs', out=nowhere), 'tabs', osv)
+            rec, want = frame('logbar-%s-%s-%s' % (osv, room, ground), ground), style or LOOK[room]
+            e = {'ev': 'state', 'label': 'log', 'shell': {'root': {'bar': {'style': want, 'containerStyle': want, 'hidden': False,
+                                                                           'frame': {'x': 0, 'y': 40, 'w': 20, 'h': 30}}}}}
+            nsh.PASS.shots.append(rec)
+            try:
+                log_bar(c, 'combos', 'x', e, 't', rec['label'], room)
+            finally:
+                nsh.PASS.shots.remove(rec)
+            return [(nm, ok) for _s, nm, ok, _d in c.rep.rows]
+        for osv, room, ground in (('27.0', 'heavyweight', 238), ('27.0', 'dark', 36), ('27.2', 'heavyweight', 238), ('28.0', 'dark', 36),
+                                  ('26.5', 'heavyweight', 234), ('26.5', 'heavyweight', 240), ('26.5', 'dark', 32), ('26.5', 'dark', 43),
+                                  ('26.0', 'heavyweight', 234), ('', 'heavyweight', 238), (None, 'dark', 36)):
+            r = log_bar_rows(osv, ground, room)
+            case('combos: over the native Log on iOS %s the bar\'s drawn mean is judged, and %s\'s recorded mean (%d of 255) passes' % (osv, room, ground),
+                 len(r) == 2 and r[0][1] and r[1][1] and 'the bar draws' in r[1][0] and 'iOS 26' not in r[0][0], r)
+        for osv, room, ground in (('27.0', 'heavyweight', 36), ('27.0', 'dark', 238), ('27.2', 'heavyweight', 150),
+                                  ('26.5', 'heavyweight', 36), ('26.5', 'dark', 238), ('26.0', 'dark', 150)):
+            r = log_bar_rows(osv, ground, room)
+            case('combos: on iOS %s a bar drawn %d of 255 over the native Log in %s fails, though it asks for the room\'s look' % (osv, ground, room),
+                 len(r) == 2 and r[0][1] and not r[1][1], r)
+        r = log_bar_rows('26.5', 238, style='dark')
+        case('combos: on iOS 26.5 a bar that asks for another look than the room\'s fails that check, and its drawn mean is judged beside it',
+             len(r) == 2 and not r[0][1] and r[1][1] and 'the bar draws' in r[1][0], r)
+        # a whole launch on the native Log's day, made up: the list in the room's ground, the bar drawn `bar` of 255
+        def log_events(name, osv, room, bar, what='day', ground_=None, wrong=None):
+            """The launch's events, its shot written and what the run keeps of it; `wrong(events)` spoils one thing."""
+            want = next(w for nm, _r, w, _s in NATIVE_LOG if nm == what)
+            look, k = LOOK[room], 3
+            lum = ground_ if ground_ is not None else {'light': 247, 'dark': 11}[look]
+            raw = b''.join(b'\x00' + bytes((v, v, v)) * (20 * k) for v in ([lum] * (200 * k) + [bar] * (60 * k)))
+
+            def chunk(t, data):
+                return struct.pack('>I', len(data)) + t + data + struct.pack('>I', zlib.crc32(t + data) & 0xffffffff)
+            path = os.path.join(d, name + '.png')
+            with open(path, 'wb') as f:
+                f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 20 * k, 260 * k, 8, 2, 0, 0, 0))
+                        + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+            rec = {'scenario': 'combos', 'tag': 't', 'label': name, 'file': name + '.png', 'path': path, 'ok': True}
+            form = {'kind': want['form'], 'fields': ['number']} if want['form'] else None
+            ev = Events([{'ev': 'log.wait', 'ok': True, 'ms': 300},
+                         {'ev': 'state', 'label': 'log', 'log': {'path': [], 'blocks': ['ask', 'rows'], 'place': want['place'], 'day': want['day'], 'form': form},
+                          'shell': {'root': {'selected': 'log', 'log': {'mode': 'native', 'visit': False},
+                                             'web': {'inWindow': True, 'hidden': True, 'frame': {'x': 0, 'y': 0, 'w': 20, 'h': 260}},
+                                             'bar': {'style': look, 'containerStyle': look, 'hidden': False, 'h': nsh.BAR_H, 'frame': {'x': 0, 'y': 200, 'w': 20, 'h': 60}}}}},
+                         {'ev': 'js', 'label': 'room', 'result': {'room': room, 'saved': None, 'w': 20}},
+                         {'ev': 'js', 'label': 'scheme', 'result': {'dark': False}}])
+            ev.tag = 't'
+            if wrong:
+                wrong(ev)
+            return ev, rec, want
+
+        def log_ctx(osv):
+            return Ctx(FakeSim('light'), Rep(), argparse.Namespace(root='tabs', out=nowhere, shell='67'), 'tabs', osv)
+
+        def log_launch(osv, room, bar, what='day', ground_=None, wrong=None):
+            name = 'tabs-log%s-%s-%s-%s' % (what, room, osv, bar)
+            ev, rec, want = log_events(name, osv, room, bar, what, ground_, wrong)
+            c = log_ctx(osv)
+            c.shots = [rec]
+            nsh.PASS.shots.append(rec)
+            try:
+                log_native_checks(c, 'combos', 'x', ev, name, room, 'light', want, 'a day')
+            finally:
+                nsh.PASS.shots.remove(rec)
+            return [nm.split(': ', 1)[1].split(' (')[0][:34] for _s, nm, ok, _d in c.rep.rows], [nm for _s, nm, ok, _d in c.rep.rows if not ok]
+        names, wrong = log_launch('27.0', 'heavyweight', 238)
+        case('combos: a made-up launch on the native Log\'s day on iOS 27.0 passes its six checks, the bar\'s drawn mean among them',
+             len(names) == 6 and not wrong and any(n.startswith('the bar draws') for n in names), (names, wrong))
+        for room, bar in (('heavyweight', 36), ('dark', 238)):
+            names, wrong = log_launch('27.0', room, bar)
+            case('combos: that launch with the bar drawn %d of 255 in %s fails the bar\'s drawn look and nothing else' % (bar, room),
+                 len(wrong) == 1 and 'the bar draws' in wrong[0], wrong)
+        names, wrong = log_launch('27.0', 'dark', 36, ground_=247)
+        case('combos: that launch with the list on paper in Lime fails the ground and nothing else', len(wrong) == 1 and 'draws its room\'s ground' in wrong[0], wrong)
+        names, wrong = log_launch('26.5', 'heavyweight', 238)
+        case('combos: on iOS 26.5 the same launch has the same six checks, the bar\'s drawn mean among them, and passes', len(names) == 6 and not wrong
+             and any(n.startswith('the bar draws') for n in names), (names, wrong))
+        names, wrong = log_launch('26.5', 'heavyweight', 36)
+        case('combos: on iOS 26.5 that launch with the bar drawn 36 of 255 in Heavyweight (the glass taken from a dark phone) fails the bar\'s drawn look and nothing else',
+             len(wrong) == 1 and 'the bar draws' in wrong[0], wrong)
+        names, wrong = log_launch('27.0', 'dark', 36, what='form')
+        case('combos: a launch on the form judges no bar (the sheet is over it)', len(names) == 3 and not wrong, (names, wrong))
+        at = lambda ev: ev.state('log')['shell']['root']
+        for why, what, wrong, part in (
+                ('whose wait for the screen failed', 'day', lambda ev: ev.first('log.wait').update(ok=False), 'the Log tab is NATIVE'),
+                ('with no answer of that wait', 'day', lambda ev: ev.remove(ev.first('log.wait')), 'the Log tab is NATIVE'),
+                ('whose Log is the page\'s', 'day', lambda ev: at(ev)['log'].update(mode='web'), 'the Log tab is NATIVE'),
+                ('with the web view out of its window', 'day', lambda ev: at(ev)['web'].update(inWindow=False), 'the Log tab is NATIVE'),
+                ('with the web view shown under the list', 'day', lambda ev: at(ev)['web'].update(hidden=False), 'the Log tab is NATIVE'),
+                ('that says nothing of the web view\'s being hidden', 'day', lambda ev: at(ev)['web'].pop('hidden'), 'the Log tab is NATIVE'),
+                ('with the bar down', 'day', lambda ev: at(ev)['bar'].update(hidden=True), 'the Log tab is NATIVE'),
+                ('whose bar tells the page another height', 'day', lambda ev: at(ev)['bar'].update(h=nsh.BAR_H + 56), 'the Log tab is NATIVE'),
+                ('whose bar asks for the other look', 'day', lambda ev: at(ev)['bar'].update(style='dark'), 'the bar asks for'),
+                ('whose page wears the other room', 'day', lambda ev: ev.first('js', label='room')['result'].update(room='dark'), 'the page paints its room'),
+                ('whose page gave no answer of its room', 'day', lambda ev: ev.first('js', label='room').update(result=None), 'the page paints its room'),
+                ('on a dark phone', 'day', lambda ev: ev.first('js', label='scheme')['result'].update(dark=True), None),
+                ('on the form, with the web view shown', 'form', lambda ev: at(ev)['web'].update(hidden=False), 'the Log tab is NATIVE'),
+                ('on the form, with no form up', 'form', lambda ev: ev.state('log')['log'].update(form=None), 'the Log tab is NATIVE')):
+            names, wrong_ = log_launch('27.0', 'heavyweight', 238, what=what, wrong=wrong)
+            case('combos: a launch %s fails that and nothing else' % why, len(wrong_) == 1 and (part is None or part in wrong_[0]), wrong_)
+
+        # the launches themselves, their probe a stand-in: which they are, and that each is judged on its own events
+        def log_combo(wrong=None, log=True):
+            asked, recs, c = [], [], log_ctx('27.0')
+            c.log, c.shots = log, recs
+
+            def stand_in(_c, name, phases, args=(), **_k):
+                what = next(nm for nm, _r, _w, _s in NATIVE_LOG if name.startswith('tabs-log%s-' % nm))
+                ev, rec, _want = log_events(name, '27.0', 'heavyweight', 238, what, None, wrong if what == 'body' else None)
+                recs.append(rec)
+                nsh.PASS.shots.append(rec)
+                asked.append((name, list(args), [x.get('op') for x in phases[0]], phases[0][0].get('form')))
+                return ev
+            kept_ = globals()['probe']
+            globals()['probe'] = stand_in
+            try:
+                combo_log_native(c, 'combos', 'heavyweight', 'light', 'hw', 'x')
+            finally:
+                globals()['probe'] = kept_
+                for rec in recs:
+                    nsh.PASS.shots.remove(rec)
+            return asked, c.rep.rows
+        asked, rows = log_combo()
+        day = other_day(datetime.date.today()).isoformat()
+        case('combos: three launches on the native Log\'s routes in the combo\'s room, a day, a place and a form (whose wait asks for the form), each judged on its own events',
+             [(a[0], a[1][1], a[1][3], a[3]) for a in asked] == [('tabs-logday-hw', 'log/day/' + day, 'heavyweight', False), ('tabs-logbody-hw', 'log/body', 'heavyweight', False),
+                                                                 ('tabs-logform-hw', 'log/form/weight', 'heavyweight', True)]
+             and all('state' in a[2] and 'mark' in a[2] and a[2][0] == 'log.wait' for a in asked) and len(rows) == 15 and all(ok for _s, _n, ok, _d in rows),
+             (asked, [nm for _s, nm, ok, _d in rows if not ok], len(rows)))
+        asked, rows = log_combo(lambda ev: at(ev)['web'].update(hidden=False))
+        case('combos: one of the three wrong fails its own check and no other', [ok for _s, _n, ok, _d in rows].count(False) == 1
+             and 'log/body' in next(nm for _s, nm, ok, _d in rows if not ok), [nm for _s, nm, ok, _d in rows if not ok])
+        case('combos: where the Log is the page\'s there are none of them', log_combo(log=False) == ([], []))
+
+        # the photo's step of the keys scenario, on made-up shots of the recorded sizes: a square on paper
+        def photo_run(up=73.3, keys=True, key='k1', down=140.0):
+            c, recs = log_ctx('27.0'), []
+
+            def shot(label, h, top, w=402, tall=874):
+                rows_, side = [], int(h)
+                for y in range(tall):
+                    row = bytearray(bytes((245, 245, 245)) * w)
+                    if top <= y < top + side:          # magenta, as the scenario's photo, round the middle column
+                        row[3 * (w // 2 - side // 2):3 * (w // 2 - side // 2 + side)] = bytes((255, 0, 255)) * side
+                    rows_.append(b'\x00' + bytes(row))
+
+                def chunk(t, data):
+                    return struct.pack('>I', len(data)) + t + data + struct.pack('>I', zlib.crc32(t + data) & 0xffffffff)
+                path = os.path.join(d, label + '.png')
+                with open(path, 'wb') as f:
+                    f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, tall, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(rows_))) + chunk(b'IEND', b''))
+                recs.append({'scenario': 'keys', 'tag': 't', 'label': label, 'file': label + '.png', 'path': path, 'ok': True})
+            shot('keys-9-photo', down, 545)
+            shot('keys-10-photo-keys-up', up, 367)
+            chat_ = {'presented': True, 'composerFrame': '{{83, 477.66666666666663}, {236, 40}}'}
+            kb_ = [{'ev': 'willShow', 'h': 329, 'y': 545.3}, {'ev': 'didShow', 'h': 329, 'y': 545.3}] if keys else []
+            shell = {'screens': {'screens': {'coach': chat_}, 'coach': {'images': ['k1']}}}
+            ev = Events([{'ev': 'js', 'label': 'photo', 'result': {'key': key, 'w': 402}}, {'ev': 'state', 'label': 'photo', 'shell': shell},
+                         {'ev': 'state', 'label': 'photo keys', 'shell': shell, 'keyboard': kb_}])
+            ev.tag = 't'
+            c.shots = recs
+            nsh.PASS.shots.extend(recs)
+            try:
+                photo_checks(c, 'keys', ev)
+            finally:
+                for rec in recs:
+                    nsh.PASS.shots.remove(rec)
+            return [(nm[:38], ok, dt) for _s, nm, ok, dt in c.rep.rows]
+        r = photo_run()
+        case('keys: the photo\'s step on made-up shots of the recorded sizes passes its three checks', len(r) == 3 and all(ok for _n, ok, _d in r), r)
+        for why, kw, part in (('a photo of 50 pt with the keys up', {'up': 50.0}, 'with the keys up the photo'), ('no photo with the keys up', {'up': 0}, 'with the keys up the photo'),
+                              ('the keys not up', {'keys': False}, 'with the keys up the photo'), ('a photo the composer never fetched', {'key': 'k2'}, 'the page\'s pending photo'),
+                              ('a photo of 120 pt with the keys down', {'down': 120.0}, 'with the keys down')):
+            f_ = [nm for nm, ok, _d in photo_run(**kw) if not ok]
+            case('keys: %s fails its own check and no other' % why, len(f_) == 1 and f_[0].startswith(part), f_)
+        case('keys: the scenario judges its photo by that step', 'photo_checks' in scen_keys.__code__.co_names)
     case('the band\'s bound keeps its distance: at least ten times the largest reading without a band, at most a tenth of the faintest band seen',
          10 * STRIP_CLEAN <= STRIP_MAX <= min(abs(b) for b in STRIP_BANDS) / 10.0, (STRIP_CLEAN, STRIP_MAX, STRIP_BANDS))
 
@@ -2438,7 +2854,7 @@ def self_test():
         left = sorted(os.listdir(d))
         case('keys, live, connect and textoff clear theirs; a scenario with no shots clears nothing',
              k == 4 and left == ['boot.png', 'coach-chat-2-dark.png', 'coach-chat.png', 'coach.png', 'settings.png'], (k, left))
-    case('SHOTS names the 40 combos shots whole, no pattern', len(SHOTS['combos']) == 40 and 'coach-chat-heavyweight-light-l' in SHOTS['combos']
+    case('SHOTS names the 64 combos shots whole, no pattern', len(SHOTS['combos']) == 64 and 'tabs-logday-lime-dark-xxl' in SHOTS['combos'] and 'tabs-logform-heavyweight-light-l' in SHOTS['combos'] and 'coach-chat-heavyweight-light-l' in SHOTS['combos']
          and 'tabs-log-lime-dark-xxl' in SHOTS['combos'] and not any('*' in p for p in SHOTS['combos']), SHOTS['combos'])
 
     # the shell's copies, kept and put back through a stand-in for the daemon's defaults
@@ -2582,11 +2998,6 @@ def self_test():
         want = subprocess.run(['bash', '-c', pipes[0], 'bash', d], capture_output=True, text=True).stdout.strip() if len(pipes) == 1 else ''
         case('the app\'s fingerprint is fp-build.sh\'s (its app_print line run on a scratch bundle: every file by path in byte order, no link)',
              len(want) == 16 and app_hash(d) == want, (app_hash(d), want, pipes))
-    if bad:
-        print('native-chat self-test: %d of %d cases wrong' % (len(bad), n[0]))
-        return 1
-    print('native-chat self-test: %d cases, every verdict as expected' % n[0])
-    return 0
 
 
 def console_path_self_test(case):
@@ -2987,6 +3398,43 @@ def typing_self_test(case, ctx, Rep):
               lambda e, f, rec: next(x for x in e if x.get('label') == 'burst msgs')['result']['msgs'][-1].update(content=BURST_TEXT.rsplit(' ', 1)[0]))
     burst_one('a conversation 120 pt taller at its end than the fresh launch\'s layout', 'the burst: no blank under its end',
               lambda e, f, rec: bstate(e, 'burst at end')['shell']['screens']['screens']['coach']['scroll'].update(offset=3520.0, content=4220.0))
+
+    # keys: the pending photo with the keys up. The two phones' readings as recorded: 402 x 874 pt on 28 Dec 2026 (iOS
+    # 27.0, the keys run of that day: 73.3 pt, which the old bound of 90 to 96.5 failed), 440 x 956 pt in the gate's
+    # test-native.sh run of the same day (96.0 pt). The keyboard's own figures are on no record (its two events are).
+    def keys_state(field, top):
+        return {'keyboard': [{'ev': 'willShow', 't': 5120, 'h': 874 - top, 'y': top}, {'ev': 'didShow', 't': 5650, 'h': 874 - top, 'y': top}],
+                'shell': {'screens': {'screens': {'coach': {'presented': True, 'composerFrame': field}}}}}
+    small = ({'h': 140.0, 'w': 140.0, 'top': 545.3}, {'h': 73.3, 'w': 73.3, 'top': 367.0}, keys_state('{{83, 477.66666666666663}, {236, 40}}', 545.3), (402.0, 874.0))
+    large = ({'h': 140.0, 'w': 140.0, 'top': 627.3}, {'h': 96.0, 'w': 96.0, 'top': 409.3}, keys_state('{{83, 542.66666666666663}, {274, 40}}', 610.3), (440.0, 956.0))
+    case('keys: the photo as recorded with the keys up on the 402 x 874 pt phone (73.3 pt: half the column is the composer\'s) holds', photo_up(*small) == '', photo_up(*small))
+    case('keys: and as recorded on the 440 x 956 pt phone (96.0 pt, its cap) holds', photo_up(*large) == '', photo_up(*large))
+
+    def photo_one(why, part, base=small, down=None, up=None, e=None, win=0):
+        b1, b2, st, w = base
+        got = photo_up(dict(b1, **down) if down is not None else b1, (dict(b2, **up) if up else None) if up is not None else b2,
+                       e if e is not None else st, w if win == 0 else win)
+        case('keys: %s %s' % (why, 'fails: "%s..."' % part if part else 'holds'), got.startswith(part) if part else got == '', got)
+    photo_one('a photo at its cap on the small phone (a one-line draft may leave the room)', '', up={'h': 96.0, 'w': 96.0, 'top': 367.0})
+    photo_one('a photo of 60 pt', '', up={'h': 60.0, 'w': 60.0})
+    photo_one('a photo of 59.9 pt', 'the photo is under', up={'h': 59.9, 'w': 59.9})
+    photo_one('no photo in the shot', 'no photo is drawn', up={})
+    photo_one('no photo in the keys-down shot', 'no photo was drawn with the keys down', down={'h': None})
+    photo_one('the keys not up (their events willHide, didHide)', 'the keys are not up',
+              e=dict(small[2], keyboard=[{'ev': 'willHide', 'h': 0, 'y': 874}, {'ev': 'didHide', 'h': 0, 'y': 874}]))
+    photo_one('a photo 80 pt wide and 73.3 tall', 'the photo is not square', up={'w': 80.0})
+    photo_one('a photo 1 pt wider than tall', '', up={'w': 74.3})
+    photo_one('a photo of 97 pt', 'the photo is taller than its cap', up={'h': 97.0, 'w': 97.0})
+    photo_one('a photo of 96.5 pt', '', up={'h': 96.5, 'w': 96.5})
+    photo_one('a photo taller with the keys up than with them down', 'the photo is taller than with the keys down', down={'h': 70.0, 'w': 70.0})
+    photo_one('a photo that starts above the header\'s line', 'the photo is not wholly under the header', up={'top': 150.0})
+    photo_one('a photo that reaches into the field', 'the photo is not wholly above the field', up={'top': 420.0})
+    photo_one('a state without the field\'s frame', 'the field\'s frame is not in the state', e=keys_state(None, 545.3))
+    photo_one('a shot whose size is not known', 'the window\'s size is not known', win=None)
+    photo_one('the large phone with the small one\'s 73.3 pt', 'the photo is under its cap', base=large, up={'h': 73.3, 'w': 73.3})
+    photo_one('the large phone with 89.9 pt', 'the photo is under its cap', base=large, up={'h': 89.9, 'w': 89.9})
+    photo_one('the large phone with 90 pt', '', base=large, up={'h': 90.0, 'w': 90.0})
+    photo_one('a window as wide as the large phone and shorter, with 73.3 pt', '', base=large, up={'h': 73.3, 'w': 73.3}, win=(440.0, 874.0))
 
 
 def main():

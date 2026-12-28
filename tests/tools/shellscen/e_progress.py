@@ -22,8 +22,9 @@ shown and see-through, the bar down. The page's own Progress (WEB): the web view
                 only once the page had drawn that tab (the root frame by frame, `watchTabs`, against the page's frames);
                 the switch on again brings both back at the launch after
   prg-tabs      Progress with a page open and scrolled, Settings, Log, the Coach, the chat and its Back, and Progress again:
-                the page, its place and the month under it kept, each tab the one asked for, one funnel run a tap, no
-                question to the page failed
+                the page, its place and the month under it kept, each tab the one asked for (Log the iPhone's own screen
+                from build 67, the page under it holding only its stand-in; the page's own before), one funnel run a tap,
+                no question to the page failed
   prg-twice     a day pressed twice: one card. Delete pressed twice: its question is up and nothing is gone; its yes pressed
                 twice, both taken to the app: it takes the first alone, one act, one log gone; Undo brings it back as it was
                 stored
@@ -137,8 +138,8 @@ def is_screen(f, path=(), card=None, tab='progress'):
         and f['drawn'] > 0 and f['web'] is False and f['bar'] is (card is None) and f['sheets'] == 0 and f['marker'] is True
 
 
-def is_visit(f):
-    return on_tab(f) and f['mode'] == 'native' and f['visit'] is True and f['web'] is True and f['clear'] is True and f['bar'] is False \
+def is_visit(f, tab='progress'):
+    return on_tab(f, tab) and f['mode'] == 'native' and f['visit'] is True and f['web'] is True and f['clear'] is True and f['bar'] is False \
         and f['sheets'] >= 1 and f['marker'] is False
 
 
@@ -156,6 +157,14 @@ def is_fallen(f, tab='progress'):
     """The bar switched off: the page's own tab on a tab root that fell back."""
     return f['fell'] is not None and not f['screen'] and f['web'] is True and not f['clear'] and f['pageTab'] == tab and f['sheets'] == 0 \
         and f['marker'] is False and f.get('under') is False and f.get('hollow') is False
+
+
+def log_stands(f, native):
+    """The Log as a tab of the tour: the iPhone's own screen on a pass whose Log is native (build 67), the page then
+    holding only its stand-in under it; else the page's own, on its plain ground."""
+    if native:
+        return is_screen(f, tab='log') and f.get('under') is True and f.get('hollow') is True
+    return f['tab'] == 'log' and f['pageTab'] == 'log' and f['mode'] in (None, 'web') and f['web'] is True and not f['clear'] and f.get('under') is False and f.get('hollow') is False
 
 
 def seed():
@@ -233,14 +242,14 @@ def others_native(e):
 
 # ── the page's process killed, with a page open and during a visit ───────────────────────────────────────────────────
 
-def bared(events, visit):
+def bared(events, visit, tab='progress'):
     """The frames from a kill on in which the owner saw anything but the native screen (`events`: the root's, `watchTabs`,
     its first look among them): the page where no `visit` was on, or the web view on its plain ground. None when nobody
     looked."""
     if not events:
         return None
     return [{k: e.get(k) for k in ('tab', 'native', 'page', 'ground', 't')} for e in events
-            if e.get('tab') != 'progress' or e.get('native') is not True or e.get('ground') is not False or (e.get('page') is not False and not visit)]
+            if e.get('tab') != tab or e.get('native') is not True or e.get('ground') is not False or (e.get('page') is not False and not visit)]
 
 
 def around(ev, kill, until):
@@ -409,10 +418,10 @@ def scen_tabs(c):
     seeded(c, s, ev)
     f = {n: face(ev.state(n)) for n in ('screen', 'page', 'page again', 'screen again', 'from log')}
     at = {n: place(ev.state(n)) for n in f}
-    c.rep.check(s, 'Settings is the iPhone\'s list, Log the page\'s own, the Coach the hub, the chat and the hub again',
+    c.rep.check(s, 'Settings is the iPhone\'s list, Log %s, the Coach the hub, the chat and the hub again' % (
+                'the iPhone\'s own screen too, the page under it holding only its stand-in' if c.log else 'the page\'s own'),
                 is_screen(face(ev.state('settings'), 'settings'), tab='settings')
-                and all(own_face(ev, n, 'log')['tab'] == 'log' and own_face(ev, n, 'log')['pageTab'] == 'log' and own_face(ev, n, 'log')['web'] is True and not own_face(ev, n, 'log')['clear']
-                        and own_face(ev, n, 'log')['under'] is False and own_face(ev, n, 'log')['hollow'] is False for n in ('log', 'log 2'))
+                and all(log_stands(own_face(ev, n, 'log'), c.log) for n in ('log', 'log 2'))
                 and [(shell.root(ev.state(n)).get('selected'), shell.rcoach(ev.state(n)).get('pushed')) for n in ('hub', 'chat', 'hub 2')] == [('coach', False), ('coach', True), ('coach', False)],
                 {'settings': face(ev.state('settings'), 'settings'), 'log': own_face(ev, 'log', 'log'), 'log 2': own_face(ev, 'log 2', 'log'),
                  'coach': [shell.rcoach(ev.state(n)) for n in ('hub', 'chat', 'hub 2')]})
@@ -646,6 +655,15 @@ def SELF_TEST(case):
     unread = [n for n, fn, good in (('WEB', is_web, web), ('classic', is_classic, classic), ('the bar switched off', is_fallen, fallen))
               for k in ('under', 'hollow') if fn(dict(good, **{k: None}))]
     case('prg-*: a page whose class or stand-in was not read is none of its words', not unread, unread)
+    lg = dict(base, tab='log', pageTab='log', drawn=6, under=True, hollow=True)
+    lw = dict(web, tab='log', pageTab='log')
+    case('%s: the Log of the tour is the iPhone\'s own screen on a pass whose Log is native, the page\'s own on any other' % S_TABS,
+         log_stands(lg, True) and log_stands(lw, False) and log_stands(dict(lw, mode=None), False))
+    let = [k for k, v in (('mode', 'web'), ('screen', False), ('web', True), ('hollow', False), ('under', False), ('tab', 'progress'), ('drawn', 0), ('marker', False))
+           if log_stands(dict(lg, **{k: v}), True)] + [k for k, v in (('mode', 'native'), ('web', False), ('clear', True), ('hollow', True), ('under', True), ('tab', 'progress'),
+                                                                       ('pageTab', 'progress')) if log_stands(dict(lw, **{k: v}), False)]
+    case('%s: the page\'s own Log where the native one is due, the native one where the page\'s is, or either with one field wrong, is not it' % S_TABS,
+         not let and not log_stands(lw, True) and not log_stands(lg, False), let)
     case('prg-*: a card up: the bar down is right, the bar still there is not', is_screen(dict(base, card='day', bar=False), card='day') and not is_screen(dict(base, card='day'), card='day'))
     case('prg-*: a state that never came reads as none of them', not any(fn(face(None)) for fn in (is_screen, is_visit, is_web, is_classic, is_fallen)), face(None))
 

@@ -41,6 +41,10 @@
 #      (progress/week, progress/goals ...), each shot when the app says it is
 #      drawn and checked to be the page asked for; the logs are the run's own,
 #      and what the phone held is put back.
+#      Then the native Log (tests/tools/log-routes.py, build 67) the same way:
+#      its main screen with no programme, then each place, a rest day and
+#      another lift day of the week, each page behind them and each form
+#      (log/run, log/day/<date>, log/thisweek, log/form/weight ...).
 #   5. The native Coach chat, live (tests/tools/native-chat.py; plan task C7):
 #      -fpSmoke logs "fp: ping ok v1"; the keyboard sequences the simulator can
 #      drive (its software keyboard on for them); a real coach turn from the
@@ -138,6 +142,10 @@ echo "── The native Progress: its main screen and every page behind it (buil
 PRG_RC=0
 python3 tests/tools/progress-routes.py --phone "$PHONE" --rooms "$ROOMS" --out "$OUT" || PRG_RC=1
 
+echo "── The native Log: its places, two days, every page behind them and every form (build 67), each shot once it is drawn"
+LOG_RC=0
+python3 tests/tools/log-routes.py --phone "$PHONE" --shell "$SHELL_BUILD" --rooms "$ROOMS" --out "$OUT" || LOG_RC=1
+
 echo "── The native Coach chat, live (coach/chat in both rooms x appearance x text size, keys, a stand-in coach turn)"
 CHAT_RC=0
 python3 tests/tools/native-chat.py --phone "$PHONE" --shell "$SHELL_BUILD" --out "$OUT" || CHAT_RC=1
@@ -222,10 +230,13 @@ echo
 if [ "$PRG_RC" != 0 ]; then
   echo "FAIL: the native Progress checks failed (the FAIL lines under \"The native Progress\" above)"
 fi
+if [ "$LOG_RC" != 0 ]; then
+  echo "FAIL: the native Log checks failed (the FAIL lines under \"The native Log\" above)"
+fi
 if [ "$CHAT_RC" != 0 ]; then
   echo "FAIL: the native Coach chat checks failed (the FAIL lines under \"The native Coach chat, live\" above)"
 fi
-[ "$PRG_RC$CHAT_RC" = 00 ] || exit 1
+[ "$PRG_RC$LOG_RC$CHAT_RC" = 000 ] || exit 1
 echo "DONE — inspect every PNG in $OUT/ (watch.png showing today's plan"
 echo "proves the WCSession bridge; coach-chat-*, keys-* and live-* are the native"
 echo "chat; a blank frame anywhere is a failure)."

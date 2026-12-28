@@ -88,6 +88,14 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  `progress.back` closes it, `progress.retap` is back at the main screen, `progress.wait` ends only when the
                  pages it was given are drawn, a day's card comes up over it all with the bar down, `progress.back` cannot
                  reach under it, and `progress.close` puts it away
+  log            the Log tab's steps (build 67). From another tab, or while the tab is the page's, each is an error event
+                 that does nothing. The app's build number is read from --app's Info.plist (CFBundleVersion): from 67 on
+                 the tab must be the iPhone's own here, or the launch fails (a flag that did not offer the Log left every
+                 check below unrun and the launch passed); before 67 the page's Log passes as it did. While it is native: `log.wait` ends once the main screen is drawn (its places, the
+                 week's seven days), an id no control sends is an error that names none of the owner's words, a row opens
+                 its page (the week's once the programme has begun, else a workout's), `log.back` closes it, `log.retap`
+                 is back at the main screen, `log.close` with no card is an error, a place pressed moves the glass and
+                 sends no act
   typeKey        the connect screen (the probe's key taken away inside the page): with the programme set aside the same
                  way, the starter link pressed (coachHome.openStarter: the starter over Log, announced) and the programme
                  put back; then `type` before the field holds the keys (an error event, nothing typed), `nativeFocus`,
@@ -186,8 +194,15 @@ DONE = {'op': 'done'}
 
 # ── the reports' shapes ──────────────────────────────────────────────────────────────────────────────────────────────
 # A spec is a type word ('int', 'num', 'bool', 'str', 'list', 'dict', 'null', 'any'; joined by '|'), a dict (an object
-# whose every key must be there, each checked against its own spec), a one-item list (a list of that), or a function
-# (None when the value is right, else what is wrong). shape() answers every problem as "path: what".
+# whose every key must be there, each checked against its own spec; one marked absent_ok may be left out), a one-item
+# list (a list of that), or a function (None when the value is right, else what is wrong). shape() answers every
+# problem as "path: what".
+
+class absent_ok:
+    """A key of an object that may be left out; where it is there it is held to `spec`."""
+    def __init__(self, spec):
+        self.spec = spec
+
 
 def _is(word, v):
     return {'int': lambda: type(v) is int, 'num': lambda: type(v) in (int, float), 'bool': lambda: type(v) is bool,
@@ -219,7 +234,10 @@ def shape(v, spec, path='', out=None):
             out.append('%s: object expected, got %s %s' % (path or '.', _kind(v), json.dumps(v)[:60]))
         else:
             for k, sub in spec.items():
-                if k not in v:
+                if isinstance(sub, absent_ok):
+                    if k in v:
+                        shape(v[k], sub.spec, '%s.%s' % (path, k), out)
+                elif k not in v:
                     out.append('%s.%s: missing' % (path, k))
                 else:
                     shape(v[k], sub, '%s.%s' % (path, k), out)
@@ -334,6 +352,27 @@ def word_ok(v):
 
 PROGRESS = {'mode': oneof('web', 'native'), 'visit': 'bool', 'path': words_ok, 'card': word_ok, 'blocks': words_ok, 'controls': told_ok,
             'month': 'int|null', 'ask': oneof(None, 'move', 'delete'), 'picks': 'int|null', 'rev': 'int|null', 'y': 'num|null'}
+# the native Log (build 67): Progress' report, with where its glass is (the place's kind; whether a day is on it and whether
+# it is today) and the form over it by its kind, its fields' kinds and how many were typed in, never what was typed
+LOG_FORM = {'kind': word_ok, 'fields': words_ok, 'typed': 'int', 'live': 'bool', 'fault': word_ok, 'saving': 'bool', 'filling': 'bool'}
+LOG = dict(PROGRESS, place=absent_ok(word_ok), day=absent_ok(oneof(None, 'none', 'today', 'another')), form=maybe(LOG_FORM))
+
+
+def log_ok(v):
+    """null, or the Log's report. A Log that is the page's own has no model, and its report then leaves place and day
+    out (ProgressStore.describeGlass answers nothing): the two come together, and a native Log says both."""
+    if v is None:
+        return None
+    p = shape(v, LOG)
+    if type(v) is dict:
+        said = [k for k in ('place', 'day') if k in v]
+        if len(said) == 1:
+            p.append('.%s is there and .%s is not' % (said[0], 'day' if said[0] == 'place' else 'place'))
+        elif not said and v.get('mode') == 'native':
+            p.append('a native Log says its .place and its .day')
+    return '; '.join(p) if p else None
+
+
 PAGE = {
     'vis': 'str', 'visEvents': 'list|null', 'flag': 'dict|null', 'active': 'str|null', 'scrollY': 'num', 'innerHeight': 'num',
     'fp': {'hello': 'dict|null', 'shown': 'dict|null', 'covered': 'bool', 'v': 'int', 'boot': 'str|null'},
@@ -346,7 +385,7 @@ PAGE = {
 # the pids of the page's WebContent and Networking processes (SPI getters; null for none)
 PROCS = {'web': 'int|null', 'net': 'int|null'}
 STATE = {'label': 'any', 'page': PAGE, 'shell': SHELL, 'keyboard': 'list', 'firstResponder': 'str', 'webResponder': 'bool',
-         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
+         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'log': log_ok, 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
          'keyWindow': 'str', 'procs': PROCS}
 
 
@@ -442,7 +481,7 @@ EVENTS = {
                            _only('ok', 'id', 'kind', 'length', 'error')),      # a value's length, never the value
     'settings.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
     'settings.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
-    'settings.wait': WAITED, 'progress.wait': WAITED,
+    'settings.wait': WAITED, 'progress.wait': WAITED, 'log.wait': WAITED,
     'progress.press': _all(_alt({'ok': oneof(True), 'id': 'str', 'kind': oneof('tap', 'goal', 'ask', 'answer', 'glass', 'pick'), 'length': 'int|null'},
                                 {'ok': oneof(False), 'error': 'str'}),
                            lambda e: told_ok([str(e.get('id') or '')] if e.get('ok') else (e.get('controls') or [])),
@@ -451,6 +490,14 @@ EVENTS = {
     'progress.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
     'progress.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
     'progress.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
+    'log.press': _all(_alt({'ok': oneof(True), 'id': 'str', 'kind': oneof('tap', 'goal', 'ask', 'answer', 'glass', 'pick'), 'length': 'int|null'},
+                           {'ok': oneof(False), 'error': 'str'}),
+                      lambda e: told_ok([str(e.get('id') or '')] if e.get('ok') else (e.get('controls') or [])),
+                      _only('ok', 'id', 'kind', 'length', 'error', 'controls')),      # as progress.press: a value's length, never the value
+    'log.back': _alt({'ok': oneof(True), 'depthBefore': 'int'}, {'ok': oneof(False), 'error': 'str'}),
+    'log.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
+    'log.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
+    'log.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'watchTabs': _alt({'ok': oneof(True), 'ms': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'tabs': _all(lambda e: '; '.join(shape(e, {'tab': TAB, 'native': 'bool', 'page': 'bool', 'ground': 'bool', 'bar': 'bool'})) or None,
                  _only('tab', 'native', 'page', 'ground', 'bar')),
@@ -666,13 +713,14 @@ function u16(s) { var bin = []; for (var i = 0; i < s.length; i++) { var c = s.c
 function unU16(b) { var bin = atob(b), parts = [], chunk = [];
   for (var i = 0; i + 1 < bin.length; i += 2) { chunk.push(bin.charCodeAt(i) | (bin.charCodeAt(i + 1) << 8)); if (chunk.length === 8192) { parts.push(String.fromCharCode.apply(null, chunk)); chunk = []; } }
   parts.push(String.fromCharCode.apply(null, chunk)); return parts.join(''); }
-function kept(k) { return k !== 'kt_apikey' && k !== 'kt_last_open' && k !== 'kt_wch_log' && k.indexOf('kt__store') !== 0; }
+function kept(k) { return ['kt_apikey', 'kt_last_open', 'kt_wch_log', 'kt_last_autobackup', 'kt_last_autobackup_hash'].indexOf(k) < 0 && k.indexOf('kt__store') !== 0; }
 """
 
 # The prepare pattern (native-chat.py's scen_prepare): what the container holds, kept to put back; a key and a programme
 # when there are none; the native chat's device switch on. kt_last_open (the visit stamp), kt_wch_log (the watch bridge's
-# breadcrumbs: every boot adds one) and the native copy's own kt__store keys are the app's to move (spec 128 leaves the
-# first two out too); the key is never read out, only whether it is the probe's.
+# breadcrumbs: every boot adds one), the two stamps of the page's own daily backup (written at any paint of a day that has
+# none yet, so also right after a put-back) and the native copy's own kt__store keys are the app's to move (spec 128 leaves
+# the first two out too, shellscen's e_progress.py all of them); the key is never read out, only whether it is the probe's.
 SNAP_JS = U16 + r"""
 var o = {}, keys = [];
 for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
@@ -1059,6 +1107,48 @@ def whose_tab(c, s, st, tab, native):
     return native
 
 
+LOG_FROM = 67   # the first build whose binary has the native Log
+
+
+def app_build(app):
+    """The app's build number (its Info.plist's CFBundleVersion, which tests/native-shell.sh hands native-shell.py as
+    --shell); None when it cannot be read or is no whole number."""
+    try:
+        with open(os.path.join(app, 'Info.plist'), 'rb') as f:
+            return int(str(plistlib.load(f).get('CFBundleVersion')))
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+
+
+TAB_FROM = {'settings': 65, 'progress': 66, 'log': LOG_FROM}   # the first build whose binary has each native tab
+
+
+def tab_owed(tab, build, native):
+    """Why a tab that is the page's should be the iPhone's own ('' when it need not be). This tool runs on a tab root of
+    iOS 26 or later with every piece on (-fpOffline: the compiled policy), where a binary hosts each tab it has itself:
+    Settings from build 65, Progress from 66, the Log from 67. A flag that does not offer one there (the page's switch
+    off, a verdict, a breaker, a piece the binary lost) left every check of that native tab unrun, and the launch
+    passed. A build before the tab's first keeps the page's; an app whose build number cannot be read fails too,
+    saying so."""
+    if native:
+        return ''
+    if build is None:
+        return 'the app\'s build number could not be read'
+    return 'build %d has the native %s (from %d), and the tab is the page\'s' % (build, tab.capitalize(), TAB_FROM[tab]) if build >= TAB_FROM[tab] else ''
+
+
+def log_owed(build, native):
+    return tab_owed('log', build, native)
+
+
+def owes(c, s, st, tab, native, mode):
+    """The check of tab_owed for one launch: a tab that is the page's on a build that has the native one fails here."""
+    build = app_build(c.opts.app)
+    c.check(s, 'the %s tab is the iPhone\'s own on a build that has the native %s (%d or later; this tool runs on a tab root of iOS 26+ with every piece on)'
+            % (tab.capitalize(), tab.capitalize(), TAB_FROM[tab]), tab_owed(tab, build, native) == '',
+            {'why': tab_owed(tab, build, native), 'build': build, 'mode': mode, 'offered': (page(st).get('flag') or {}).get('screens')})
+
+
 def scen_settings(c):
     s = 'settings'
     steps = [step('settings.press', id='name'), step('settings.back'), step('settings.retap')]
@@ -1076,6 +1166,7 @@ def scen_settings(c):
             and not [r for r in intents(ev) if str(r.get('name', '')).startswith('settings.') and r.get('name') != 'settings.snapshot'], errs)
     c.check(s, 'the state says whose the tab is, as the root does, with no visit and no page open',
             se.get('mode') == (root(st).get('settings') or {}).get('mode') and se.get('visit') is False and se.get('path') == [], se)
+    owes(c, s, st, 'settings', native, se.get('mode'))
     if not whose_tab(c, s, st, 'settings', native):
         return
     c.check(s, 'the native list has the name card and rows of the page\'s own (kind web)',
@@ -1139,10 +1230,14 @@ def scen_progress(c):
     c.check(s, 'the state says whose the tab is, as the root does, with no visit, page or card open',
             pr.get('mode') == (root(st).get('progress') or {}).get('mode') and (pr.get('visit'), pr.get('path'), pr.get('card')) == (False, [], None), pr)
     seen = [short(e, ('tab', 'native', 'page', 'ground', 'bar')) for e in ev.all('tabs')]
-    c.check(s, 'watchTabs says what is in front at each change: Log the page on its ground, then Progress %s, the bar up all along'
-            % ('native, the page gone' if native else 'the page on its ground'), len(seen) >= 2
-            and seen[0] == {'tab': 'log', 'native': False, 'page': True, 'ground': True, 'bar': True}
+    # the Log is the iPhone's own from build 67: the tab watched first is then native too, the page gone under it
+    lognative = (root(st).get('log') or {}).get('mode') == 'native'
+    whose_tab(c, s, st, 'log', lognative)
+    faces = {True: 'native, the page gone', False: 'the page on its ground'}
+    c.check(s, 'watchTabs says what is in front at each change: Log %s, then Progress %s, the bar up all along' % (faces[lognative], faces[native]), len(seen) >= 2
+            and seen[0] == {'tab': 'log', 'native': lognative, 'page': not lognative, 'ground': not lognative, 'bar': True}
             and seen[-1] == {'tab': 'progress', 'native': native, 'page': not native, 'ground': not native, 'bar': True} and all(x['bar'] for x in seen), seen)
+    owes(c, s, st, 'progress', native, pr.get('mode'))
     if not whose_tab(c, s, st, 'progress', native):
         return
     c.check(s, 'progress.wait ends once the screen is drawn; the main screen has its month, and rows that open pages',
@@ -1175,6 +1270,73 @@ def scen_progress(c):
             pr_('card').get('card') == 'day' and pr_('card').get('path') == [] and 'log' in pr_('card').get('blocks', []) and bars == [False, True, False]
             and str(backs[-1].get('error', '')).startswith('a card is over it') and pr_('put away').get('card') is None and [x.get('ok') for x in closes] == [False, True],
             {'card': pr_('card'), 'bar hidden': bars, 'back': backs[-1:], 'closes': closes})
+
+
+# What a press on the Log could send to the page as work: none may go for a press that only turns the glass.
+LOG_PRESSES = ('log.act', 'log.open', 'log.save', 'log.share')
+
+
+def log_row(controls):
+    """A row of the Log's main screen that opens one of its pages, and the page's word: the week's once the programme has
+    begun, else the first workout's; (None, None) where the screen has neither."""
+    for row in ('thisweek', 'workout:#1'):
+        if row in (controls or []):
+            return row, row.split(':')[0]
+    return None, None
+
+
+def scen_log(c):
+    s = 'log'
+    steps = [step('log.press', id='place:#1'), step('log.scroll', to='end'), step('log.back'), step('log.retap'), step('log.close'), step('log.wait', ms=300)]
+    names = [x['op'] for x in steps]
+    ev = c.launch(s, 'log', [[wait(1200), step('tapTab', tab='progress'), step('waitTab', tab='progress', ms=3000), wait(400), *steps,
+                              step('tapTab', tab='log'), step('log.wait', ms=5000), wait(600), state('main'),
+                              step('log.press', id='lift:No Such Lift'), step('log.back'), step('log.close'), DONE]])
+    st = ev.state('main')
+    lg = (st or {}).get('log') or {}
+    native = lg.get('mode') == 'native'
+    c.rep.fact(s, 'the Log tab is %s, %d blocks, %d controls' % ('native' if native else "the page's", len(lg.get('blocks') or []), len(lg.get('controls') or [])))
+    want = 'Log is not on screen: progress' if native else 'no native Log'
+    errs = [first(ev, n) for n in names]
+    c.check(s, 'the six steps while the owner sees no native Log (%s): error events, nothing done' % want,
+            all(e.get('ok') is False and str(e.get('error', '')).startswith(want) for e in errs)
+            and not [r for r in intents(ev) if r.get('name') in LOG_PRESSES], errs)
+    c.check(s, 'the state says whose the tab is, as the root does, with no visit, page, card or form, and where its glass is (a place, on today)',
+            lg.get('mode') == (root(st).get('log') or {}).get('mode') and (lg.get('visit'), lg.get('path'), lg.get('card'), lg.get('form')) == (False, [], None, None)
+            and (not native or (type(lg.get('place')) is str and lg.get('day') == 'today')), lg)
+    build = app_build(c.opts.app)
+    c.check(s, 'the Log tab is the iPhone\'s own on a build that has the native Log (67 or later; this tool runs on a tab root of iOS 26+ with every piece on)',
+            log_owed(build, native) == '', {'why': log_owed(build, native), 'build': build, 'mode': lg.get('mode'), 'offered': (page(st).get('flag') or {}).get('screens')})
+    if not whose_tab(c, s, st, 'log', native):
+        return
+    pressed, backs, waits, closes = ev.all('log.press'), ev.all('log.back'), ev.all('log.wait'), ev.all('log.close')
+    row, word = log_row(lg.get('controls'))
+    c.check(s, 'log.wait ends once the screen is drawn; the main screen has its places, the week\'s seven days and a row that opens a page',
+            [w.get('ok') for w in waits] == [False, True] and {'place:#1', 'place:#2', 'strip:#1', 'strip:#7'} <= set(lg.get('controls') or []) and row is not None,
+            {'waits': waits, 'blocks': lg.get('blocks'), 'controls': lg.get('controls')})
+    c.check(s, 'an id nothing on the screen sends: an error event with what could be pressed, the name it carried left out',
+            pressed[1:2] and pressed[1].get('ok') is False and pressed[1].get('id') == 'lift:' and 'place:#1' in (pressed[1].get('controls') or []), pressed[1:2])
+    c.check(s, 'log.back with no page open and log.close with no card up: error events', len(backs) == 2 and str(backs[1].get('error', '')).startswith('no page open')
+            and len(closes) == 2 and closes[1].get('ok') is False, {'backs': backs[1:], 'closes': closes[1:]})
+    if row is None:
+        return
+    ev = c.launch(s, 'logNative', [[wait(1200), step('log.wait', ms=5000), step('log.press', id=row), step('log.wait', path=[word], ms=5000), wait(300), state('page'),
+                                    step('log.wait', path=[], ms=300), step('log.back'), step('log.wait', path=[], ms=5000), state('back'),
+                                    step('log.press', id=row), step('log.wait', path=[word], ms=5000), step('log.retap'), step('log.wait', path=[], ms=5000), state('retapped'),
+                                    step('log.press', id='place:#2'), step('log.wait', path=[], ms=5000), wait(300), state('place'),
+                                    step('log.press', id='place:#1'), step('log.wait', path=[], ms=5000), DONE]])
+    def lg_(n):
+        return (ev.state(n) or {}).get('log') or {}
+    waits, backs = ev.all('log.wait'), ev.all('log.back')
+    c.check(s, 'log.press opens the page its row names (%s); log.wait with the pages open ends then, and with others not; log.back closes it' % row,
+            [w.get('ok') for w in waits] == [True, True, False, True, True, True, True, True] and lg_('page').get('path') == [word]
+            and lg_('back').get('path') == [] and [b.get('ok') for b in backs] == [True], {'waits': waits, 'path': [lg_('page').get('path'), lg_('back').get('path')], 'backs': backs})
+    c.check(s, 'log.retap from an open page: back at the main screen, the tab tapped once', lg_('retapped').get('path') == []
+            and first(ev, 'log.retap').get('ok') is True and len(first(ev, 'log.retap').get('runs') or []) == 1, [lg_('retapped').get('path'), first(ev, 'log.retap')])
+    c.check(s, 'a place pressed: the glass on another place, off the week\'s days, the main screen still (no page), and no act sent for any press of this launch',
+            type(lg_('place').get('place')) is str and lg_('place').get('place') != lg.get('place') and lg_('place').get('day') == 'none'
+            and lg_('place').get('path') == [] and not [r for r in intents(ev) if r.get('name') in LOG_PRESSES],
+            {'main': short(lg, ('place', 'day')), 'place': short(lg_('place'), ('place', 'day', 'path')), 'acts': [r.get('name') for r in intents(ev) if r.get('name') in LOG_PRESSES]})
 
 
 def scen_navPop(c):
@@ -1851,7 +2013,7 @@ def scen_restore(c):
 
 
 ORDER = ['tapTab', 'retapTab', 'stray', 'waitTab', 'pageEvents', 'pressHub', 'navPop', 'back', 'setup', 'edgeBack', 'waitCoach', 'typeComposer',
-         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'progress', 'typeKey']
+         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'progress', 'log', 'typeKey']
 
 
 # ── the run's own checks ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -2437,6 +2599,122 @@ def self_test():
                          ('a card with its day', {'card': 'day:2026-12-23'}), ('a block with a name', {'blocks': ['rows', 'Bench Press']}),
                          ('a question no log has', {'ask': 'rename'}), ('no place', {'y': 'top'})):
         case('and each fault is found: ' + what, len(shape(dict(right, **change), PROGRESS)) == 1, shape(dict(right, **change), PROGRESS))
+    # the native Log's report: Progress' with a place, a day and a form, by their kinds
+    form = {'kind': 'run', 'fields': ['number', 'time', 'choice'], 'typed': 2, 'live': True, 'fault': None, 'saving': False, 'filling': False}
+    glass = dict(right, path=[], controls=['place:#1', 'strip:#7', 'thisweek'], place='sport', day='none', form=form)
+    case('the native Log\'s report: right with a form over it and with none, on a day and off the days, and null with no tab root',
+         shape(glass, LOG) == [] and shape(dict(glass, form=None, place='workout', day='today'), LOG) == [] and maybe(LOG)(None) is None, shape(glass, LOG))
+    for what, change in (('a place with the activity it is of', {'place': 'sport:tennis'}), ('a day by its date', {'day': '2026-12-23'}),
+                         ('a form with the activity it is of', {'form': dict(form, kind='activity:tennis')}), ('a form whose field says what was typed', {'form': dict(form, fields=['number', '5.2 km'])}),
+                         ('a form that says what was typed where it counts it', {'form': dict(form, typed='5.2')}), ('a fault with its words', {'form': dict(form, fault='A run needs a distance')}),
+                         ('a form with no word on its saving', {'form': {k: v for k, v in form.items() if k != 'saving'}}), ('a weigh-in by its number', {'controls': ['delete:weight:1700000000011']})):
+        case('and each fault is found: ' + what, len(shape(dict(glass, **change), LOG)) == 1, shape(dict(glass, **change), LOG))
+    # a Log that is the page's own has no model: its report leaves place and day out (ProgressStore.describeGlass)
+    web = {k: v for k, v in dict(glass, mode='web', form=None, controls=[]).items() if k not in ('place', 'day')}
+    in_state = lambda v: shape({'log': v}, {'log': STATE['log']})
+    case('a Log that is the page\'s own says no place and no day, and its report is right without them; a native one says both',
+         in_state(web) == [] and in_state(glass) == [] and in_state(None) == [] and len(in_state(dict(web, mode='native'))) == 1,
+         [in_state(web), in_state(dict(web, mode='native'))])
+    case('a place with no day, or a day with no place, is a fault whichever Log it is',
+         all(len(in_state(dict(w, **one))) == 1 for w in (web, dict(web, mode='native')) for one in ({'place': 'workout'}, {'day': 'today'})),
+         [in_state(dict(web, place='workout')), in_state(dict(web, mode='native', day='today'))])
+    lpress = dict({'ev': 'log.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='delete:weight:#1', kind='tap', length=None)
+    case('a press on the Log says its control by its place in the list; a weigh-in\'s number, a value, or a name in an error\'s list is a fault',
+         EVENTS['log.press'](lpress) is None and EVENTS['log.press'](dict(lpress, id='delete:weight:1700000000011')) and EVENTS['log.press'](dict(lpress, value='181.4'))
+         and EVENTS['log.press']({**lpress, 'ok': False, 'error': 'nothing', 'id': 'lift:', 'controls': ['lift:Bench Press']}) and True, EVENTS['log.press'](lpress))
+    case('a state\'s report of the Log is held to its shape where the state is read: a place with the activity it is of is a fault there, a Log right as it is and none are not',
+         len(shape({'log': dict(glass, place='sport:tennis')}, {'log': STATE['log']})) == 1 and shape({'log': glass}, {'log': STATE['log']}) == []
+         and shape({'log': None}, {'log': STATE['log']}) == [], shape({'log': dict(glass, place='sport:tennis')}, {'log': STATE['log']}))
+    case('a press on the Log says its kind in the probe\'s own words: any other word (a lift\'s name where the kind goes) is a fault',
+         EVENTS['log.press'](dict(lpress, kind='Bench Press')) and EVENTS['log.press'](dict(lpress, kind=None)) and all(EVENTS['log.press'](dict(lpress, kind=k)) is None for k in ('tap', 'goal', 'ask', 'answer', 'glass', 'pick')),
+         EVENTS['log.press'](dict(lpress, kind='Bench Press')))
+    case('the row a launch opens a page by: the week\'s where the screen has it, else the first workout\'s, none where neither stands',
+         log_row(['place:#1', 'workout:#1', 'thisweek']) == ('thisweek', 'thisweek') and log_row(['place:#1', 'workout:#1', 'workout:#2']) == ('workout:#1', 'workout')
+         and log_row(['place:#1', 'starter']) == (None, None) and log_row(None) == (None, None))
+    case('the Log tab offered and drawn by the page is a fault, as one drawn natively and not offered',
+         tab_wrong(['tabs', 'log'], 'log', True) == '' and tab_wrong(['tabs'], 'log', False) == '' and tab_wrong(['tabs', 'log'], 'log', False) and tab_wrong(['tabs'], 'log', True) and True)
+    # the Log's launch itself, on a made-up launch whose Log tab is the page's and which the flag does not offer: build 66's
+    # launch passes each of its checks (the binary has no native Log), build 67's fails (it has, and the tab root of iOS 26+
+    # this tool runs on shows the page's)
+    def log_played(build, mode='web'):
+        made = [dict(ev=n, ok=False, error='no native Log') for n in ('log.press', 'log.scroll', 'log.back', 'log.retap', 'log.close', 'log.wait')]
+        made.append({'ev': 'state', 'label': 'main', 'log': {'mode': mode, 'visit': False, 'path': [], 'card': None, 'form': None, 'place': 'workout', 'day': 'today'},
+                     'page': {'flag': {'screens': ['coach', 'coachHome', 'progress', 'settings', 'tabs']}}, 'shell': {'root': {'kind': 'tabs', 'log': {'mode': mode}}}})
+        rows = []
+
+        class Rep:
+            def fact(self, *a):
+                pass
+
+            def check(self, scen, name, ok, detail=''):
+                rows.append((bool(ok), name))
+                return ok
+        with tempfile.TemporaryDirectory() as app:
+            if build is not None:
+                with open(os.path.join(app, 'Info.plist'), 'wb') as f:
+                    plistlib.dump({'CFBundleVersion': build}, f)
+
+            class Made:
+                rep, opts = Rep(), argparse.Namespace(app=app)
+
+                def check(self, scen, name, ok, detail=''):
+                    return self.rep.check(scen, name, ok, detail)
+
+                def launch(self, scen, name, phases, **kw):
+                    return Events(made)
+            scen_log(Made())
+        return rows
+    case('the Log\'s launch on a build before 67 whose Log tab is the page\'s, not offered: each of its checks passes, as before',
+         log_played('66') and all(ok for ok, _ in log_played('66')) and all(ok for ok, _ in log_played('61')), log_played('66'))
+    for what, build in (('build 67', '67'), ('a later build', '70'), ('an app whose build number cannot be read', None), ('a build number that is no number', '6x')):
+        lost = [name for ok, name in log_played(build) if not ok]
+        case('the same launch on %s fails: the Log tab is the iPhone\'s own from build 67 on' % what, len(lost) == 1 and 'build' in lost[0], (lost, log_played(build)))
+    # the same rule for the two native tabs before the Log: Settings from build 65, Progress from build 66
+    case('a tab that is the page\'s is owed from the build that has the native one: Settings from 65, Progress from 66, the Log from 67; nothing is owed below, nor of a native tab; an unread build number is owed',
+         [bool(tab_owed(*x)) for x in (('settings', 64, False), ('settings', 65, False), ('progress', 65, False), ('progress', 66, False), ('log', 66, False), ('log', 67, False),
+                                        ('settings', 70, True), ('progress', None, True), ('progress', None, False), ('settings', None, False))]
+         == [False, True, False, True, False, True, False, False, True, True], [tab_owed(*x) for x in (('settings', 65, False), ('progress', 66, False), ('progress', None, False))])
+
+    def tab_played(scen, events, build):
+        rows = []
+
+        class Rep:
+            def fact(self, *a):
+                pass
+
+            def check(self, scen, name, ok, detail=''):
+                rows.append((bool(ok), name))
+                return ok
+        with tempfile.TemporaryDirectory() as app:
+            if build is not None:
+                with open(os.path.join(app, 'Info.plist'), 'wb') as f:
+                    plistlib.dump({'CFBundleVersion': build}, f)
+
+            class Made:
+                rep, opts = Rep(), argparse.Namespace(app=app)
+
+                def check(self, scen, name, ok, detail=''):
+                    return self.rep.check(scen, name, ok, detail)
+
+                def launch(self, scen, name, phases, **kw):
+                    return Events(events)
+            scen(Made())
+        return rows
+    offers = {'flag': {'screens': ['coach', 'coachHome', 'tabs']}}
+    web_set = [dict(ev=n, ok=False, error='no native Settings') for n in ('settings.press', 'settings.back', 'settings.retap')] + [
+        {'ev': 'state', 'label': 'list', 'settings': {'mode': 'web', 'visit': False, 'path': [], 'rows': []}, 'page': offers, 'shell': {'root': {'kind': 'tabs', 'settings': {'mode': 'web'}}}}]
+    front = lambda tab: {'ev': 'tabs', 'tab': tab, 'native': False, 'page': True, 'ground': True, 'bar': True}
+    web_prg = [dict(ev=n, ok=False, error='no native Progress') for n in ('progress.press', 'progress.scroll', 'progress.back', 'progress.retap', 'progress.close', 'progress.wait')] + [
+        front('log'), front('progress'),
+        {'ev': 'state', 'label': 'main', 'progress': {'mode': 'web', 'visit': False, 'path': [], 'card': None, 'blocks': [], 'controls': []}, 'page': offers,
+         'shell': {'root': {'kind': 'tabs', 'progress': {'mode': 'web'}, 'log': {'mode': 'web'}}}}]
+    for tab, scen, events, first_build in (('Settings', scen_settings, web_set, 65), ('Progress', scen_progress, web_prg, 66)):
+        before = tab_played(scen, events, str(first_build - 1))
+        case('%s\' launch on a build before %d whose tab is the page\'s, not offered: each of its checks passes, as before' % (tab, first_build),
+             len(before) >= 3 and all(ok for ok, _ in before), before)
+        for what, build in (('build %d' % first_build, str(first_build)), ('a later build', '70'), ('an app whose build number cannot be read', None)):
+            lost = [name for ok, name in tab_played(scen, events, build) if not ok]
+            case('the same launch on %s fails: the %s tab is the iPhone\'s own from build %d on' % (what, tab, first_build), len(lost) == 1 and 'build' in lost[0], lost)
     press = dict({'ev': 'progress.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='goal.bench', kind='goal', length=3)
     judge = EVENTS['progress.press']
     case('a press says its control and its value\'s length; the value itself, or a lift\'s name in an error\'s list, is a fault',
@@ -2448,8 +2726,13 @@ def self_test():
     ps8, ps12 = canary_pieces(can), canary_pieces(can, BYTES_WINDOW)
     case('its pieces: the whole canary and 9 windows of 8 (text), 5 of 12 (files)', ps8[0] == can and len(ps8) == 10 and len(ps12) == 6
          and all(len(p) == 8 for p in ps8[1:]) and all(len(p) == 12 for p in ps12[1:]), (len(ps8), len(ps12)))
-    case('a text holding 8 of its characters in a row is a hit; 7 are not', text_hits('x' + rand[3:11] + 'y', can) == [rand[3:11]]
-         and text_hits('x' + rand[3:10] + 'y', can) == [], text_hits('x' + rand[3:11] + 'y', can))
+    # the marks round the pieces are none a canary can hold: between two letters, 7 of its characters read as 8 whenever
+    # the canary's next one was that letter (1 run in 31 failed so, on a canary whose 11th character was y)
+    case('a text holding 8 of its characters in a row is a hit; 7 are not', text_hits('-' + rand[3:11] + '.', can) == [rand[3:11]]
+         and text_hits('-' + rand[3:10] + '.', can) == [], (text_hits('-' + rand[3:11] + '.', can), text_hits('-' + rand[3:10] + '.', can)))
+    for made in ('abcdefghijylmnop', 'abxdefghijklmnop'):   # the two canaries the old marks failed on
+        case('and on a canary whose characters beside the 7 are the letters x or y (%s)' % made, text_hits('-' + made[3:11] + '.', CANARY_PREFIX + made) == [made[3:11]]
+             and text_hits('-' + made[3:10] + '.', CANARY_PREFIX + made) == [], text_hits('-' + made[3:10] + '.', CANARY_PREFIX + made))
     for enc in ENCODINGS:
         case('a file holding 12 of its characters as %s is a hit, named so' % enc, (rand[2:14], enc) in bytes_hits(b'\0\1' + rand[2:14].encode(enc) + b'\xff', can), enc)
     case('a file holding 11 is not; nor one with the key split by a byte', bytes_hits(rand[:11].encode(), can) == []
@@ -2690,6 +2973,35 @@ def self_test():
         for suf in ('', '-wal', '-shm'):
             if os.path.exists(cache + suf):
                 os.remove(cache + suf)
+    # What a run puts back, the three page scripts run as the page runs them (Node when the Mac has it): a phone that never
+    # backed up, a run's logs on it, the put-back, and the backup the page writes by itself at its next paint, with its two
+    # stamps (28 Dec 2026: progress-routes.py's put-back on a new container failed on them, and every run after it stopped).
+    if shutil.which('node'):
+        store = {'kt_week_monday': '2026-12-28', 'kt_note': 'a\ud83d'}
+        steps = [['snap', SNAP_JS, {}], ['write', {'kt_sessions': '[1]', 'kt_week_monday': 'x', 'kt_last_autobackup': 'd', 'kt_last_autobackup_hash': '1'}],
+                 ['put', RESTORE_JS, {'keyKind': 'none'}], ['write', {'kt_last_autobackup': 'd', 'kt_last_autobackup_hash': '2', 'kt_last_open': '9', 'kt_wch_log': '[]'}],
+                 ['same', SAME_JS, {}], ['write', {'kt_runs': '[]', 'kt_note': 'b'}], ['left', SAME_JS, {}]]
+        js = '''var o = JSON.parse(require('fs').readFileSync(0, 'utf8')), m = new Map(Object.entries(o.store)), out = {}, snap = null;
+var localStorage = { get length() { return m.size; }, key: function (i) { return Array.from(m.keys())[i]; }, getItem: function (k) { return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { m.set(k, String(v)); }, removeItem: function (k) { m.delete(k); } };
+function getCustomRoutine() { return {}; } function render() {}
+(async function () {
+  for (var s of o.steps) {
+    if (s[0] === 'write') { Object.keys(s[1]).forEach(function (k) { m.set(k, s[1][k]); }); continue; }
+    var a = Object.assign({ probeKey: o.key, snap: snap }, s[2]);
+    out[s[0]] = await (new (Object.getPrototypeOf(async function () {}).constructor)('args', 'localStorage', 'getCustomRoutine', 'render', s[1]))(a, localStorage, getCustomRoutine, render);
+    if (s[0] === 'snap') snap = out.snap.snap;
+  }
+  console.log(JSON.stringify({ out: out, now: Array.from(m.keys()).sort(), monday: m.get('kt_week_monday') }));
+})();'''
+        r = subprocess.run(['node', '-e', js], input=json.dumps({'store': store, 'steps': steps, 'key': PROBE_KEY}), capture_output=True, text=True)
+        try:
+            got = json.loads(r.stdout)
+        except ValueError:
+            got = {'out': {}, 'error': r.stderr[-300:]}
+        same, left = (got['out'].get(k) or {} for k in ('same', 'left'))
+        case('what a run wrote is put back, and the page\'s own stamps (its visit, its log, its last backup) are no leftover',
+             same.get('diff') == [] and same.get('compared') == 2 and same.get('key') == 'none' and got.get('monday') == '2026-12-28', got)
+        case('a value that is not back and one that was added are named', left.get('diff') == ['kt_note', 'kt_runs (added)'], got)
     if bad:
         print('probe-selftest self-test: %d of %d cases wrong' % (len(bad), n[0]))
         return 1

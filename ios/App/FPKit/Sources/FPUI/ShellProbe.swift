@@ -1391,7 +1391,16 @@ final class ShellProbe {
                 "controls": told(controls.map(\.id)), "month": month, "ask": ask, "picks": kept.picks?.count ?? NSNull(), "rev": store.model?.rev ?? NSNull(),
                 "y": scroller(root, tab).map { Double(($0.contentOffset.y + $0.adjustedContentInset.top).rounded()) } ?? NSNull()]
             .merging(store.describeGlass()) { a, _ in a }
-            .merging(tab == "log" ? ["form": store.describeForm()] : [:]) { a, _ in a }
+            .merging(tab == "log" ? ["form": store.describeForm(), "float": floatReport(store)] : [:]) { a, _ in a }
+    }
+
+    /// The button over the tab bar on the screen on top: null where its page has none, else how high it stands, as its own
+    /// view measured it (0: the model has one, and none was laid out).
+    @available(iOS 26.0, *)
+    static func floatReport(_ store: ProgressStore) -> Any {
+        let page: ProgressPage?
+        if let key = progressTop(store).key { page = store.opened(key)?.page } else { page = (store.model as? LogModel).map { store.glass.page(in: $0) } }
+        return page?.float == nil ? NSNull() : Double(store.over.rounded())
     }
 
     /// A native tab's stack: its own content, or, on Progress and the Log, the one under the layer of the day's card.

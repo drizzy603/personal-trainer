@@ -499,7 +499,9 @@ draws it: the mean luminance of the bar's frame, under 80 for Lime, over 200 for
 Heavyweight, read through `sips`); `focus`
 (a focused web field, then the chat up and down by the page, Back and the edge
 pan, or navPop on the tab root: no keyboard comes back, the document not
-scrolled; `interactivePop` on with Back, off in setup); `wckill` (WebContent
+scrolled; from build 67 the field needs the page itself on the glass, so on the tab
+root this launch's policy file says `screens.log` "off": `web_log`, the way of every
+check that is about the page and not about the tab; `interactivePop` on with Back, off in setup); `wckill` (WebContent
 killed with the chat up: the new document takes it over, on the tab root
 coachHome too with the Coach tab NATIVE throughout, resynced, nothing resent, the
 open confirm stale; the scene's marks, `fp_chat` `t` or `1`, are there at the new
@@ -641,7 +643,8 @@ Settings, the bar and the Coach untouched, "on" from the next document), `prg-bo
 with Progress and with Settings in front: `watchTabs` writes down the root at every
 frame and the page its own frames, and the web view may have its plain ground only once
 the page has drawn the tab), `prg-tabs` (a page left open and scrolled is there after
-Settings, Log, the Coach, the chat and its Back), `prg-twice` (a day, Delete and its
+Settings, Log, the Coach, the chat and its Back; from build 67 the Log on that tour is
+the iPhone's own screen, the page under it holding only its stand-in), `prg-twice` (a day, Delete and its
 yes, each pressed twice: one card, a question and nothing gone, the second yes taken to the app
 and refused by it, one log gone, and Undo), `prg-data` (a
 run and a workout deleted, each moved, the programme's week, a goal: after each Undo every
@@ -652,12 +655,50 @@ it), `prg-marker` (`presenting progress@...` left behind),
 `prg-breaker` (three `progress.*` questions with no answer: native Progress alone goes
 off) and `prg-classic` (the classic root: no native Progress, the steps errors, About
 saying why).
+`shellscen/f_log.py` (build 67's native Log, on a plan and logs of its own: week 3,
+today a lift, a run or a rest day as the drill needs; the tab root but the last):
+`log-cold` (five cold starts, each shot about twice a second and
+read as a grid of the glass: the room's ground with nothing on it, then the native Log
+as it stands at rest, never the page's own Log; before the room's ground only the
+launch screen's paper, never after it; the shots begun less than 0.6 s after the app's own launch event are not judged, and that event came 1.3 to 3 s after the tap on the icon in the recorded runs, so the Home Screen's way in and the launch screen's first moments are held by nothing here; each shot is stamped before its capture and after it (a capture takes 0.4 s at the median and up to 1.4 s) and no bare shot may end 3 s or more after the document's
+start, the page's own bound, while the time WebKit took to begin the document stands
+beside the result (1.3 s on a calm simulator, 3.4 s right after another
+tool's run) and is bounded only widely: the Log's first shot must have ended within 12 s of the launch; more than one shot that cannot be read fails the start, and the fact line says how many; the present heard within 3 s of the document's start and no "the web one
+meanwhile" line; a fact with every start's times and the load; one more start in Lime,
+whose ground is not the launch screen's; no paint of the page's before the present either (WebKit's own `first-contentful-paint`, which a shot can miss: a page that drew its Log for a moment under the bare ground is caught by it); then the same judging on a start with the Log
+off by the policy file, where all four checks must fail; no start of the drill goes badly (none holds hello or the present's answer back, and this binary has no launch argument that does), so that a start which goes badly ends on the web Log, whole, is held on the page's side only, by spec 160 in Chromium, and the page's line "the web one meanwhile" was read above 0 on an app once, on a page altered for that (28 Dec 2026), never at a start of the shipped page), `log-links` (a cold start
+by `trovo://start` on a lift day: the overview as a visit, on a run day: the Run place
+with its form (its sheet up: the probe's wait for it must answer, the state's `form` being the store's word), on a rest day: today's page and no toast; by `trovo://share`: the Coach
+first), `log-workout` (Start, Begin workout, away to Progress and back, the app ended
+and Resume, Discard and its question, a second workout finished and COMPLETE closed:
+the workout is the page's own in the tab's slot with the bar where it was, no crash
+mark of the Log's while it is open, and frame by frame the page on its plain ground only
+while the runner stands on it), `log-wckill` (the WebContent killed with a page of the
+Log open, with a form standing and with the workout open: the page stays, the form's
+place is kept and the next taps work, the workout waits with Resume; each of the launch's six waits must answer, the form's sheet's among them, and every press find its control), `log-policy`
+(`screens.log` "off" with a page open, with a form standing and with the workout open; after the form's "off" a finger on the bar must land twice, on Progress and on the Log again, which a sheet left standing would stop;
+only the Log goes, "on" from the next document), `log-switch` (this iPhone's switch off
+and on, at once both ways, the key written and gone, About's line), `log-forms` (a form
+closed while its sheet still comes up, a second form asked for while the first still
+goes (that its sheet stands is the probe's 8 s wait for a form whose sheet is up, never the store's word alone; each of the launch's seven waits is held to what it was meant to answer, the two of 1 ms that must run out too), the sheet's rest under a finger on the bar (three fingers: on RestView as the sheet has come up and 0.15 s later, on the form 0.55 s after the first, so a rest of 0.15 s or less or of 0.6 s or more fails; the rest is 0.35 s), then each of the four forms' saves as the intent `log.save` with fields typed in the tool (the page's half of a save: no form is open, and no tool presses the sheet's own Save or types into it, since this binary's probe has no step for either)
+and undone: every log key, the programme and the goals as before to
+the byte; the keys the app keeps for itself are listed as a fact, not judged),
+`log-twice` (Start, a day, a weigh-in's Delete, Undo and a save with one nonce (the intent `log.save` again, with fields typed in the tool: the page's half), each
+pressed twice; for Delete at once, 0.6 s apart and 1.3 s apart; each result names who
+held the second press, the page's `busy` or one of the shell's two lines, and the load
+stands beside it), `log-marker` and `log-breaker` (the crash mark and three questions
+with no answer turn the Log off alone for the pair; About says why; Try native Log
+again) and `log-classic` (the classic root: no native Log, the steps errors, About
+saying why). The other native tabs are read beside `log-policy`, `log-switch`, `log-marker` and `log-breaker` only; the other drills do not read them. This binary's probe does not
+know the forms' own steps (`log.type`, `log.save`, `log.cancel` and their kin answer
+`unknownStep`): the run says so as a fact, and no drill types into a form.
 A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
 (b_stream's: its judging on a made-up launch, then one fault at a time; c_stall's:
 the hold on a made-up process table, then the judging, today's close at 9.6 s
-among the faults; d_settings' and e_progress': a made-up state for each thing the owner
+among the faults; d_settings', e_progress' and f_log's: a made-up state for each thing the owner
 can see of the tab, then one field wrong at a time; e_progress' also judges `prg-both`'s
-frames, a double tap's and a write's facts that way).
+frames, a double tap's and a write's facts that way, f_log's the cold start's shots, the
+forms' saves and slides, the double taps and the workout's frames, and log-forms, log-links, log-wckill and log-policy themselves run on made-up launches, right and then with a sheet that never stood or one left standing).
 
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out
@@ -689,11 +730,49 @@ a route that ends somewhere else, or whose shot is blank between the title and t
 bar, fails the run (what is drawn there, and a day's card over the dimmed month, is for
 whoever looks at the shots), as do a tab that is the page's though the binary offers the
 native one, a page of
-the web's `_PRG_PAGES` that is not on the tool's list and a kind of block the binary
-draws that no shot shows. The logs are the tool's own and what the phone held is put
+the web's `_PRG_PAGES` that is not on the tool's list and a kind of block of Progress' own
+(the tool's OWN_KINDS, FPCore's `ProgressModel.kinds`, as far as the flag names them) that
+no shot shows. From build 67 the flag's `progress.kinds` names the native Log's kinds of
+block too (that binary draws every kind on either tab, and no screen of Progress holds
+them): they are said, and stand on log-routes.py's shots; a flag that was not read, or that
+names none of Progress' own kinds, fails the run. The logs are the tool's own and what the phone held is put
 back: a run that was cut off leaves them in `progress-routes-kept.json` beside the shots,
-and the next one on that phone puts them back first. `--self-test` holds its judging with
+and the next one on that phone puts them back first. A `log-routes-kept.json` of the same
+phone beside the shots (a run of the tool below that was cut off) stops the run: that tool
+puts its own back at its next run. `--self-test` holds its judging with
 no simulator.
+
+Then `tools/log-routes.py` (build 67) does the same for the native Log: its main screen
+with no programme, then, on the same logs with a lift day today and a measurement, today
+on Workout, each other place (`log/run`, `log/body`, `log/sport`), a rest day and another
+lift day of the week (`log/day/<date>`), each page behind them by its key (`log/thisweek`,
+`log/workout:<day>`, `log/weighins` ...) and each of the four forms (`log/form/weight`), in
+each room. A shot waits for ShellProbe's `log.wait` (for a form, its sheet standing), and a
+launch passes with the place, the day, the pages and the form it asked for on the glass,
+blocks in the store, fields in a form and ink in the shot where its blocks stand: from under
+the place tabs (and the week's strip; a page's title) to the top of the float, the tab bar's
+where there is none, so an empty list between a head and a float fails (a form's shot is read
+whole, as native Progress'). A day is held to its kind too: a lift day with no log on it lists
+its exercises, the rest day none, and the screen with no programme lists none and floats the
+starter plan's button (the Coach's with a key); a week of the run's own with no such rest day
+or other lift day fails. Which pages there are is asked of
+the page once the logs are in: one that is not there with these logs is said and not shot
+(readiness needs Health's figures), one the logs must give fails; a page of `_LG_PAGES` or
+a form of `_LG_FORMS` that is not on the tool's list fails. The kinds of block and field
+the binary draws that stood on no screen are said, not judged. From build 67 on iOS 26 or
+later a flag that offers no native Log fails the run (`--shell`, the app's CFBundleVersion,
+which test-native.sh passes, else the build of the app the phone holds; before 67, or below
+iOS 26, it is said and nothing is shot). What the phone held is put
+back as progress-routes.py does (`log-routes-kept.json`), and a kept file of that tool's
+of the same phone still there stops this one (one of another phone does not). test-native.sh
+itself refuses nothing: it runs progress-routes.py first, which puts its own values back, and
+only where that fails does log-routes.py stop, the script going on to the chat and ending 1;
+after a log-routes.py run that was cut off, progress-routes.py stops, log-routes.py puts its
+values back and runs, and the script ends 1 that once. Where the page has the button over the
+tab bar, its own view must have measured a height (the probe's `float`) and the shot must show
+it. `--self-test` holds its judging with no simulator, and its whole run on a made-up phone
+(what stops it before its first launch, what fails it, and that what the phone held goes back
+whatever came), as progress-routes.py's does.
 
 ## The live native chat in test-native.sh
 
@@ -718,9 +797,10 @@ Then: `-fpSmoke`'s ping and the root's pieces negotiated; the keyboard sequences
 composer on the keys, typed words in the chat's store, Back with the keys up, a
 pop to the hub on the tab root, the composer's words kept across a present and a
 relaunch, a web field's keys gone when the chat covers it, on the tab root when the
-Coach tab is selected, a short chat's newest message in view as the keys come up,
+Coach tab is selected (the field is on Log with the page itself on the glass: from
+build 67 that launch's policy file says `screens.log` "off"), a short chat's newest message in view as the keys come up,
 and the page's pending photo in the native composer, its preview measured in the
-shots: 140 pt with the keys down, 96 with them up, N5's cap); a real coach turn
+shots: 140 pt with the keys down, its cap; with them up still drawn, square, no taller than its cap of 96 pt (N5's) nor than with the keys down, at least 60 pt, under the header's line and above the field, and at the cap, 90 to 96.5 pt, only where the composer has the room, a window of 440 x 956 pt or more: on the 402 x 874 pt phone it is 73.3 pt); a real coach turn
 from the native composer on `tools/coach-stub.py`, a stand-in for Anthropic's
 Messages API on the Mac's loopback (the Debug argument `-fpApiBase` hands it to the
 page as `window.__FP_SHELL.dev.api`; spec 121 holds the page to taking only a
@@ -744,7 +824,11 @@ not put one back after a crash; remove the key in Settings first, or run on a
 phone that holds the probe's key or none); then, in both rooms x `simctl ui
 appearance light|dark` x `content_size large|extra-extra-large`, four launches by
 route: `coach/chat`, `coach` (the native hub, its ground drawn in the room),
-`log/workout` (a web tab under the glass bar) and `settings` (from build 65 on the tab
+`log/workout` (a web tab under the glass bar: from build 67 by this launch's policy
+file, `screens.log` "off", since its checks are about the page on the glass; then, from build 67 on the tab root, three
+launches on the native Log's own routes, `log/day/<another day of this week>`, `log/body` and `log/form/weight`: the Log
+NATIVE on that day, on that place, and with the weight form's sheet standing over it, the web view hidden under it, the
+list in its room's ground whatever the phone says and the bar asking for the room's look) and `settings` (from build 65 on the tab
 root the native list, its ground and bar drawn in the room, then a visit, one of the
 page's sheets over it; elsewhere the page's own Settings), each proving the phone's appearance
 from the app (the page's `prefers-color-scheme` against the combo's: simctl reads
@@ -757,9 +841,9 @@ iOS 27.0 UIKit's top scroll edge effect drew the web view's paper there on a dar
 phone, a grey haze 101 lighter than Lime's ground, until `ShellWebView` hid the
 effect), the bar asking for
 the room's look
-and, over the chat, the hub and the native list, drawing it (the mean luminance of its frame in the
+and, over the chat, the hub, the native list and the native Log's day and place, drawing it (the mean luminance of its frame in the
 shot, `native-shell.py`'s bounds; over a web tab the glass shows the page's own
-cards through it, so only the look asked is checked there); `typing` (build 63:
+cards through it, so only the look asked is checked there. Over the native Log the mean is judged on iOS 26.x too, where the glass is drawn from the rows under it: 16 shots of a day and of Body on iOS 26.5 read 234 to 240 of 255 in Heavyweight and 32 to 43 in Lime, 28 Dec 2026. The gate runs `combos` on the tab root of iOS 26.5, 27.0 and 27.2: up to iOS 26 WebKit sizes a text apart from its zoom, so the page's words under Larger Text are another case there, and no browser suite shows it. Run by hand it is `--only live,combos`: `combos` judges the chat on the messages `live` left, and alone on an empty chat it fails at every launch of it); `typing` (build 63:
 a canary set as the key, the stand-in streaming: a long reply's words growing in
 steps across frames, the probe's live fields and the page's `coachLive` pushes;
 with every word out and the stream held from its end the live row whole; across
@@ -823,7 +907,7 @@ remedy. Every mark holds the app until its shot is on disk (`native-shell.py`'s 
 files); a shot that left no file fails the run, and a scenario's older shots of the
 root are removed before it runs (by name: test-native.sh's route shots share the
 folder). Shots in `screenshots/out/native/` (`coach-chat-*`, `coach-home-*`,
-`tabs-log-*`, `connect-*`, `keys-*`, `live-*`, `typing-*`, `textoff-*`; `classic-` in front on
+`tabs-log-*`, `tabs-logday-*`, `tabs-logbody-*`, `tabs-logform-*`, `connect-*`, `keys-*`, `live-*`, `typing-*`, `textoff-*`; `classic-` in front on
 the classic root). A run names the app it ran (its build, its page's stamp and
 `fp-build.sh`'s fingerprint, the `app` of a build's `build-id.txt`).
 `python3 tools/native-chat.py --self-test` holds the run's own judging without a
@@ -831,7 +915,9 @@ simulator: a missing, late or misnamed shot, a state that reports no
 visibilitychange list, the bar's container unreported, a launch on another phone
 appearance than its combo's, a band behind the status bar in made-up shots (lighter
 or darker, a shade over the bound and under it, a shot or a screen width that
-cannot be read), which shots a scenario clears, the copies' keep and put-back, how
+cannot be read), the three launches on the native Log's own routes (each run on a
+made-up launch, right and with one thing wrong at a time), the keys scenario's photo
+measured in made-up shots, which shots a scenario clears, the copies' keep and put-back, how
 a run ends, and `typing`'s readers and its whole check list on a made-up run (right,
 then with one fault at a time). `python3 tools/coach-stub.py --script
 FILE` serves the stand-in on its own (one JSON line per request). A request whose
@@ -912,13 +998,15 @@ the tab root (`tapTab`, `retapTab`, `stray`, `waitTab`, `press {where: hub}`,
 composer and the key field, the App's `openURL`, `openURLOnActive`, `share` and
 `sceneCycle` hooks, `-fpOpenURL`, `sceneDestroy`, `blockPage` with its confirming
 `ping`, native Settings' `settings.press`, `.back` and `.retap`, native Progress'
-`progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
+`progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, the native Log's
+`log.press`, `.back`, `.close`, `.retap`, `.wait` and, in its error form only (its success is never run for the Log), `.scroll` (build 67; the app's build number is read from `--app`'s Info.plist, and from 67 on the Log's launch fails where the tab is the page's, which before 67 passes as it did: a flag that did not offer the Log left every check of the native Log unrun; Settings' launch from build 65 and Progress' from build 66 are held the same way, where a verdict or a breaker the container had kept left that tab the page's, its native checks unrun and the launch passing; a Log that is the page's own has no model, and its report leaves `place` and `day` out, which the fields' check takes as right, the two coming together and a native Log saying both: until 28 Dec every step of such a launch failed on the two keys beside the one check that says why), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
 one, a bar a sheet hides, the shell's confirm over the bar and the hub); setup's
 chat (Cancel, no control named Back); the classic root a device switch pins
 ({kind: classic}, every tab-root step an error); every state's reports
 (`shell.root`, each screen's `host`, `leftWindowAny`, `input`, `replaced`, a key
-window, the page's tabs-mode fields, `settings` and `progress`: ids and kinds, for
-Progress never a lift's name, a log's number or a day) and every event kind's fields (`funnel`,
+window, the page's tabs-mode fields, `settings`, `progress` and `log`: ids and kinds, for
+Progress and the Log never a lift's name, a log's number or a day, for the Log's form its
+kind, its fields' kinds and how many were typed in) and every event kind's fields (`funnel`,
 `screenChanged` in contract 8.1's words, page messages with their receipt time,
 `intent` records with no argument, `type`, `draft` and `share` with no field
 beyond their own (lengths, never the words), `trovoOpen`, `ping`, `fellBack` in
@@ -1026,7 +1114,7 @@ DD=$(tests/tools/fp-build.sh glass)       # the Debug app, built as 61 at least
 python3 tests/tools/tab-glass.py --phone <an iPhone 17 Pro or Pro Max simulator, iOS 26 or 27> --app "$DD"/Build/Products/Debug-iphonesimulator/App.app
 ```
 
-`tools/tab-glass.py` reads the selected Coach, Settings or Progress tab under the native glass bar from
+`tools/tab-glass.py` reads the selected Coach, Settings, Progress or Log tab under the native glass bar from
 screenshots of the real app (plan task H9 fix-1, contract 6.1): the Coach tab's
 WAITING ground (held for a launch by a staged page that never says hello), the
 connect screen, the hub, the pushed chat with and without the page's toast, Coach
@@ -1035,8 +1123,12 @@ scene (the owner's Native Coach switch off and on again, as the page flips it):
 Coach WEB over the hidden stack that still holds the hub, the hub again and the
 chat pushed over it; the native Settings (build 65: its list, its Theme page
 over it, and the list again after a visit); and the native Progress (build 66: its
-main screen, Programme week over it, and the main screen again after a visit); all of it in each room and each phone
-appearance, 124 checks. The selected
+main screen, Programme week over it, and the main screen again after a visit); and the native Log (build 67, on a
+week of its own, today the one lift day: today with its Start floating over the bar, a rest day with no float, another
+place with its float, the workout open in the tab, where the page's runner lies under the bar, and the native Log again
+once that workout is finished; whether the float is on the glass is the iPhone's word (the height its own view measured for itself, null where the page has none, and a screen's last control, which names it), held against the page's model, in which the day's page must be found and whose place must be the one on the glass, and `--self-test` holds the
+reading and the judging of these five states, on one recorded launch's readings with one field wrong at a time); all of it in each room and each phone
+appearance, 164 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
 claims. iOS 26.x draws the glass from what a scroll view under the bar shows and in
@@ -1131,10 +1223,10 @@ order `STEPS` names them in (`STEPS` takes their tokens; an unknown one exits 2)
 native Settings' drills `set-*` and native Progress' `prg-*` among them, run inside it), `probe-26.5`
 and `probe-27.0` (probe-selftest.py; `probe265`, `probe270`), `test-native`
 (`./test-native.sh`; `native`), `glass-26.5` and `glass-27.0` (tab-glass.py;
-`glass265`, `glass270`), `chat-27.0-tabs`, `chat-27.0-classic` and `chat-27.2-tabs`
-(native-chat.py `--only live,combos,typing` after the app is installed; `chat270t`,
-`chat270c`, `chat272t`), `chat-26.5-tabs` and `chat-26.5-classic` (`--only
-live,typing`; `chat265t`, `chat265c`), and `native-store` last
+`glass265`, `glass270`), `chat-27.0-tabs`, `chat-27.0-classic`, `chat-27.2-tabs` and
+`chat-26.5-tabs` (native-chat.py `--only live,combos,typing` after the app is
+installed; `chat270t`, `chat270c`, `chat272t`, `chat265t`), `chat-26.5-classic` (`--only
+live,typing`; `chat265c`), and `native-store` last
 (`./tests/native-store.sh --downgrade`; `store`), whose `[boot]` bound is
 load-sensitive. The selftest app (`FP_BUILD_SIGN=local tests/tools/fp-build.sh
 selftest`) is built once before the first probe step and the native app
