@@ -771,7 +771,7 @@ relaunch, a web field's keys gone when the chat covers it, on the tab root when 
 Coach tab is selected (the field is on Log with the page itself on the glass: from
 build 67 that launch's policy file says `screens.log` "off"), a short chat's newest message in view as the keys come up,
 and the page's pending photo in the native composer, its preview measured in the
-shots: 140 pt with the keys down, 96 with them up, N5's cap); a real coach turn
+shots: 140 pt with the keys down, its cap; with them up still drawn, square, no taller than its cap of 96 pt (N5's) nor than with the keys down, at least 60 pt, under the header's line and above the field, and at the cap, 90 to 96.5 pt, only where the composer has the room, a window of 440 x 956 pt or more: on the 402 x 874 pt phone it is 73.3 pt); a real coach turn
 from the native composer on `tools/coach-stub.py`, a stand-in for Anthropic's
 Messages API on the Mac's loopback (the Debug argument `-fpApiBase` hands it to the
 page as `window.__FP_SHELL.dev.api`; spec 121 holds the page to taking only a

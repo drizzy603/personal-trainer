@@ -43,8 +43,11 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            (fpDraft.coach); a web field's keys go down when the chat covers it (on the tab root: when the Coach tab is
            selected), and the page's own dismiss with the native keys up leaves no keyboard; the page's pending photo
            (a square drawn in the page, as a share leaves one) reaches the native composer, and its preview, measured
-           in the shots, is at most 140 pt tall with the keys down and at most 96 pt with them up (N5's cap, the web's
-           kb-open rule for .coach-img-preview)
+           in the shots, is drawn at its cap of 140 pt with the keys down; with them up it is still drawn, square, no
+           taller than its cap of 96 pt (N5's, the web's kb-open rule for .coach-img-preview) nor than with the keys
+           down, at least 60 pt, wholly under the header's line and above the field, and at the cap (90 to 96.5 pt)
+           where the composer has the room, a window of 440 x 956 pt or more: the cap is a ceiling, and the composer
+           is given half of what stands between the header and the keys (73.3 pt on the 402 x 874 pt phone)
   live     a real coach turn on a stand-in for the Messages API (tests/tools/coach-stub.py on this Mac's loopback,
            -fpApiBase): a question typed in the native composer and sent with its Send shows at once (the echo) and
            gives way to the page's message, Thinking while the stand-in takes its time; its tool call changes the
@@ -227,6 +230,10 @@ SHOTS = {'keys': ('keys-*',), 'live': ('live-*',), 'connect': ('connect-*',), 't
 # N5: the pending photo's tallest, in points at the Large text size (CoachComposer's imageCap: the web's 140 px, 96 under
 # kb-open); a square photo is drawn at the cap exactly.
 PHOTO_CAP_DOWN, PHOTO_CAP_UP = 140, 96
+# With the keys up the cap is a ceiling (photo_up): the least the photo is drawn, the chat header's lower edge (points
+# from the window's top at the standard text size, measured in the 402 x 874 pt phone's shot; the state carries no frame
+# of the header), and the window from which the composer has the room for the cap.
+PHOTO_FLOOR, HEADER_LINE, TALL = 60, 170, (440, 956)
 # The ground of the native Coach tab's screens (the hub, the connect screen) as a shot draws it: a strip down the left
 # edge, where no row, card or title reaches (Heavyweight's paper about 245 of 255, Lime's dark ground under 30). The
 # bounds are the bar's (native-shell.py's DARK_BAR_MAX, LIGHT_BAR_MIN).
@@ -498,6 +505,46 @@ def photo_box(path, k):
         else:
             run = 0
     return {'h': round(n / k, 1), 'w': round(across / k, 1), 'top': round(y0 / k, 1), 'px': {'x': x, 'y': y0, 'h': n, 'w': across}}
+
+
+def photo_up(b1, b2, e, win):
+    """What is wrong with the pending photo's preview while the keys are up, '' when nothing is. `b1` and `b2` are the
+    photo's boxes in the keys-down and the keys-up shot (`photo_box`), `e` the keys-up state, `win` the window's size
+    in points. The cap (CoachComposer's imageCap, 96 pt with the keys up) is the most the picture may be, never what it
+    must be: the chat's column gives the composer half of what stands between the header and the keys, and with a
+    two-line draft that leaves the picture 73.3 pt on the 402 x 874 pt phone. So: the keys up and the photo drawn,
+    square within 1 pt, no taller than its cap nor than with the keys down, at least PHOTO_FLOOR, wholly under the
+    header's line and above the field. At its cap (within 6 pt, as before) only where the composer has the room. That
+    room would be reckoned from the header's line and the field row's height, and the state carries neither (the
+    keys' top and the text field's own frame only), so the window's size says it: TALL or more, the phone the cap was
+    always reached on. The header's line is HEADER_LINE for the same reason."""
+    if not kb_up(e):
+        return 'the keys are not up'
+    if not b2:
+        return 'no photo is drawn'
+    if not b1 or not b1.get('h'):
+        return 'no photo was drawn with the keys down'
+    h, w, top = b2['h'], b2['w'], b2['top']
+    if abs(w - h) > 1:
+        return 'the photo is not square: %s x %s pt' % (w, h)
+    if h > PHOTO_CAP_UP + 0.5:
+        return 'the photo is taller than its cap: %s pt' % h
+    if h > b1['h']:
+        return 'the photo is taller than with the keys down: %s pt, %s down' % (h, b1['h'])
+    if h < PHOTO_FLOOR:
+        return 'the photo is under %d pt: %s' % (PHOTO_FLOOR, h)
+    if top < HEADER_LINE - 1:
+        return 'the photo is not wholly under the header\'s line: its top at %s pt' % top
+    field = rect(coach(e).get('composerFrame'))
+    if not field:
+        return 'the field\'s frame is not in the state'
+    if top + h > field[1]:
+        return 'the photo is not wholly above the field: it ends at %s pt, the field begins at %s' % (round(top + h, 1), round(field[1], 1))
+    if not win:
+        return 'the window\'s size is not known'
+    if win[0] >= TALL[0] and win[1] >= TALL[1] and h < PHOTO_CAP_UP - 6:
+        return 'the photo is under its cap on a phone whose composer has the room: %s pt' % h
+    return ''
 
 
 def window_scale(e, rec):
@@ -805,11 +852,15 @@ def scen_keys(c):
         k = nsh.bmp_size(d)[0] / float(ph['w']) if d else None
     b1 = photo_box(r1 and r1.get('path'), k)
     b2 = photo_box(r2 and r2.get('path'), k)
+    d2 = nsh.png_bmp(r2['path']) if k and r2 and r2.get('ok') else None
+    win = tuple(round(n / k, 1) for n in nsh.bmp_size(d2)) if d2 else None
+    why = photo_up(b1, b2, p2, win)
     c.check(s, 'with the keys down the photo\'s preview is drawn at its cap, %d pt tall (N5, the web\'s .coach-img-preview)' % PHOTO_CAP_DOWN,
             bool(b1) and PHOTO_CAP_DOWN - 6 <= b1['h'] <= PHOTO_CAP_DOWN + 0.5, {'box': b1, 'scale': k and round(k, 3)})
-    c.check(s, 'with the keys up it is capped at %d pt (N5, the web\'s kb-open rule): the keys up and the photo still drawn' % PHOTO_CAP_UP,
-            bool(kb_up(p2)) and bool(b2) and PHOTO_CAP_UP - 6 <= b2['h'] <= PHOTO_CAP_UP + 0.5,
-            {'box': b2, 'kb': kb(p2), 'composer': coach(p2).get('composerFrame')})
+    c.check(s, 'with the keys up the photo is still drawn: square, no taller than its cap of %d pt (N5, the web\'s kb-open rule) nor than with the keys down, '
+               'at least %d pt, wholly under the header\'s line and above the field, and at the cap where the composer has the room '
+               '(a window of %d x %d pt or more)' % ((PHOTO_CAP_UP, PHOTO_FLOOR) + TALL),
+            not why, {'why': why, 'box': b2, 'down': b1 and b1.get('h'), 'kb': kb(p2), 'composer': coach(p2).get('composerFrame'), 'window': win})
     rl = relaunch.state('relaunched')
     c.check(s, 'after a relaunch the words are still in the composer (fpDraft.coach)', coach(rl).get('presented') and store(rl).get('draft') == TYPED,
             store(rl).get('draft'))
@@ -3139,6 +3190,43 @@ def typing_self_test(case, ctx, Rep):
               lambda e, f, rec: next(x for x in e if x.get('label') == 'burst msgs')['result']['msgs'][-1].update(content=BURST_TEXT.rsplit(' ', 1)[0]))
     burst_one('a conversation 120 pt taller at its end than the fresh launch\'s layout', 'the burst: no blank under its end',
               lambda e, f, rec: bstate(e, 'burst at end')['shell']['screens']['screens']['coach']['scroll'].update(offset=3520.0, content=4220.0))
+
+    # keys: the pending photo with the keys up. The two phones' readings as recorded: 402 x 874 pt on 28 Dec 2026 (iOS
+    # 27.0, the keys run of that day: 73.3 pt, which the old bound of 90 to 96.5 failed), 440 x 956 pt in the gate's
+    # test-native.sh run of the same day (96.0 pt). The keyboard's own figures are on no record (its two events are).
+    def keys_state(field, top):
+        return {'keyboard': [{'ev': 'willShow', 't': 5120, 'h': 874 - top, 'y': top}, {'ev': 'didShow', 't': 5650, 'h': 874 - top, 'y': top}],
+                'shell': {'screens': {'screens': {'coach': {'presented': True, 'composerFrame': field}}}}}
+    small = ({'h': 140.0, 'w': 140.0, 'top': 545.3}, {'h': 73.3, 'w': 73.3, 'top': 367.0}, keys_state('{{83, 477.66666666666663}, {236, 40}}', 545.3), (402.0, 874.0))
+    large = ({'h': 140.0, 'w': 140.0, 'top': 627.3}, {'h': 96.0, 'w': 96.0, 'top': 409.3}, keys_state('{{83, 542.66666666666663}, {274, 40}}', 610.3), (440.0, 956.0))
+    case('keys: the photo as recorded with the keys up on the 402 x 874 pt phone (73.3 pt: half the column is the composer\'s) holds', photo_up(*small) == '', photo_up(*small))
+    case('keys: and as recorded on the 440 x 956 pt phone (96.0 pt, its cap) holds', photo_up(*large) == '', photo_up(*large))
+
+    def photo_one(why, part, base=small, down=None, up=None, e=None, win=0):
+        b1, b2, st, w = base
+        got = photo_up(dict(b1, **down) if down is not None else b1, (dict(b2, **up) if up else None) if up is not None else b2,
+                       e if e is not None else st, w if win == 0 else win)
+        case('keys: %s %s' % (why, 'fails: "%s..."' % part if part else 'holds'), got.startswith(part) if part else got == '', got)
+    photo_one('a photo at its cap on the small phone (a one-line draft may leave the room)', '', up={'h': 96.0, 'w': 96.0, 'top': 367.0})
+    photo_one('a photo of 60 pt', '', up={'h': 60.0, 'w': 60.0})
+    photo_one('a photo of 59.9 pt', 'the photo is under', up={'h': 59.9, 'w': 59.9})
+    photo_one('no photo in the shot', 'no photo is drawn', up={})
+    photo_one('no photo in the keys-down shot', 'no photo was drawn with the keys down', down={'h': None})
+    photo_one('the keys not up (their events willHide, didHide)', 'the keys are not up',
+              e=dict(small[2], keyboard=[{'ev': 'willHide', 'h': 0, 'y': 874}, {'ev': 'didHide', 'h': 0, 'y': 874}]))
+    photo_one('a photo 80 pt wide and 73.3 tall', 'the photo is not square', up={'w': 80.0})
+    photo_one('a photo 1 pt wider than tall', '', up={'w': 74.3})
+    photo_one('a photo of 97 pt', 'the photo is taller than its cap', up={'h': 97.0, 'w': 97.0})
+    photo_one('a photo of 96.5 pt', '', up={'h': 96.5, 'w': 96.5})
+    photo_one('a photo taller with the keys up than with them down', 'the photo is taller than with the keys down', down={'h': 70.0, 'w': 70.0})
+    photo_one('a photo that starts above the header\'s line', 'the photo is not wholly under the header', up={'top': 150.0})
+    photo_one('a photo that reaches into the field', 'the photo is not wholly above the field', up={'top': 420.0})
+    photo_one('a state without the field\'s frame', 'the field\'s frame is not in the state', e=keys_state(None, 545.3))
+    photo_one('a shot whose size is not known', 'the window\'s size is not known', win=None)
+    photo_one('the large phone with the small one\'s 73.3 pt', 'the photo is under its cap', base=large, up={'h': 73.3, 'w': 73.3})
+    photo_one('the large phone with 89.9 pt', 'the photo is under its cap', base=large, up={'h': 89.9, 'w': 89.9})
+    photo_one('the large phone with 90 pt', '', base=large, up={'h': 90.0, 'w': 90.0})
+    photo_one('a window as wide as the large phone and shorter, with 73.3 pt', '', base=large, up={'h': 73.3, 'w': 73.3}, win=(440.0, 874.0))
 
 
 def main():
