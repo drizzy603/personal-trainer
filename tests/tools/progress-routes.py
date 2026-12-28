@@ -23,8 +23,11 @@ run fails.
 The logs on the phone are the run's own while it lasts (three weeks of lifts, two runs, an old activity, weigh-ins, goals)
 and are put back at the end, read back in a launch of their own; what the first launch kept is also in --out's
 progress-routes-kept.json until then (readable by this user alone), so a run cut off half way loses nothing: the next one on
-the same phone puts it back first. A kept file of another phone, or one that cannot be read, stops the run. The caller holds the simulators' lock
-(test-native.sh does). Exit 0 when every check passes, 1 when one fails.
+the same phone puts it back first. A kept file of another phone, or one that cannot be read, stops the run. So does
+log-routes.py's kept file (log-routes-kept.json in --out) of this phone, or one that does not say whose it is: that tool's
+run was cut off, the logs on the phone are its own, and it puts the real ones back at its next run (one of another phone
+stops nothing). The caller holds the simulators' lock (test-native.sh does). Exit 0 when every check passes, 1 when one
+fails.
 """
 import argparse
 import datetime
@@ -139,6 +142,28 @@ def kept_before(path, phone):
         return None, '%s, of a run that was cut off, cannot be read (%s): look at it, or put it away' % (path, type(e).__name__)
 
 
+OTHER = ('log-routes-kept.json', 'log-routes.py')      # the tool that keeps the same values in the same folder, and its file
+
+
+def kept_other(path, phone, tool):
+    """The other tool's kept file: '' or why this run must stop before it changes anything. A run of that tool on this phone
+    was cut off and the phone still holds its logs: kept here as what the phone held, they would go back in the place of
+    the real values. A file of another phone is that phone's and nothing to this run; one that does not say whose it is
+    stops it."""
+    if not os.path.exists(path):
+        return ''
+    try:
+        with open(path) as f:
+            who = json.load(f)['phone']
+        if not isinstance(who, str) or not who:
+            raise ValueError('no phone')
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return '%s, of a %s run that was cut off, cannot be read (%s): look at it, or put it away' % (path, tool, type(e).__name__)
+    if who != phone:
+        return ''
+    return '%s is there, of a %s run on this phone that was cut off: run that tool first, it puts its values back' % (path, tool)
+
+
 def keep_file(path, phone, kept):
     """Written whole or not at all, for this user alone."""
     fd = os.open(path + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -221,6 +246,22 @@ def self_test():
             with open(p, 'w') as f:
                 f.write(text)
             case('a kept file that cannot be read stops the run: %s' % text, kept_before(p, 'A')[0] is None and bool(kept_before(p, 'A')[1]), kept_before(p, 'A'))
+        other = globals().get('kept_other') or (lambda *_a: 'no kept_other')
+        q = os.path.join(d, 'log-routes-kept.json')
+        case('no kept file of the other tool: nothing in the way', other(q, 'A', 'log-routes.py') == '', other(q, 'A', 'log-routes.py'))
+        keep_file(q, 'A', {'a': 'b'})
+        said = other(q, 'A', 'log-routes.py')
+        case('the other tool\'s kept file of this phone stops the run, naming the file and the tool to run first',
+             q in said and 'log-routes.py' in said and 'run that tool first' in said, said)
+        case('the other tool\'s kept file of another phone is that phone\'s: nothing in the way', other(q, 'B', 'log-routes.py') == '', other(q, 'B', 'log-routes.py'))
+        for text in ('{"phone": "A", "ke', '[]', '{}', '{"phone": 5, "kept": {"a": "b"}}', '{"phone": "", "kept": {"a": "b"}}'):
+            with open(q, 'w') as f:
+                f.write(text)
+            case('the other tool\'s kept file that does not say whose it is stops the run on either phone: %s' % text,
+                 all('cannot be read' in other(q, x, 'log-routes.py') for x in ('A', 'B')), [other(q, x, 'log-routes.py') for x in ('A', 'B')])
+    case('a run looks for log-routes.py\'s kept file before it changes anything',
+         globals().get('OTHER') == ('log-routes-kept.json', 'log-routes.py') and {'kept_other', 'OTHER'} <= set(main.__code__.co_names),
+         (globals().get('OTHER'), sorted({'kept_other', 'OTHER'} & set(main.__code__.co_names))))
     sunday, thursday = [len(routes(datetime.date(2026, 12, d))) for d in (27, 24)]
     n += 1
     if (sunday, thursday) != (14, 13):
@@ -265,6 +306,8 @@ def main():
         print('  a run before this one was cut off: what the phone held then goes back first')
         put_back(before)
         why = 'it is not all back' if bad else ''
+    # its own values first: a file of log-routes.py's beside one of its own is the older of the two
+    why = why or kept_other(os.path.join(out, OTHER[0]), opts.phone, OTHER[1])
     if why:
         print('  FAIL  ' + why)
         sys.exit(1)

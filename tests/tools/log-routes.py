@@ -3,7 +3,7 @@
 the run's own, each place, a rest day and another lift day of the week, each page behind them and each form, one launch on
 its dev route each, shot once the app says it is drawn.
 
-  log-routes.py --phone UDID [--rooms heavyweight,dark] [--out screenshots/out/native]
+  log-routes.py --phone UDID [--shell BUILD] [--rooms heavyweight,dark] [--out screenshots/out/native]
   log-routes.py --self-test        # the judging on made-up launches (no simulator)
 
 The app is the one the phone holds. A route is `-devNav log/<place>`, `log/day/<iso>`, `log/<page's key>` or
@@ -11,7 +11,17 @@ The app is the one the phone holds. A route is `-devNav log/<place>`, `log/day/<
 `log.wait {path, form}` (the screen's content there, its pages open, its stack at rest, and for a form its sheet standing),
 not for a set time: a route that never gets there fails the run, and its shot is of whatever stood there instead. A launch
 passes with the place, the day, the pages and the form it asked for on the glass and something drawn there: blocks in the
-store (fields in a form), and in the shot, between the title and the tab bar, more than progress-routes.py's INK of ink.
+store (fields in a form), and in the shot more than progress-routes.py's INK of ink where the blocks stand: from under the
+place tabs (and the week's strip, where the state names one; on a page from under its title) to the top of the button that
+floats over the tab bar, or to the bar where there is none. The tabs, the strip and the float are many times INK by
+themselves, so an empty list between them fails; a main screen whose place tabs cannot be found in the shot fails too. A
+form's shot is read as progress-routes.py reads one, between the title and the tab bar.
+
+A day's launch is held to the kind of day it asked for as well: a lift day with no log on it (today's, and the other one of
+the week) lists its exercises, the rest day lists none, and the first shot's screen with no programme lists none and has
+the starter plan's button floating over the bar, the Coach's with a key (the last control ShellProbe names: it lists a
+screen's float after everything else). The run's own week has a rest day and another lift day with no log on them on every
+weekday, so a week that has not fails the run.
 
 Which pages there are is asked of the page once the logs are in (`_lgPage` by each key): one that is not there with these
 logs is said and not shot, unless it is one the run's own logs must give (MUST), which fails. The run wants every page the
@@ -19,21 +29,26 @@ bundled page has (`_LG_PAGES`) and every form (`_LG_FORMS`) on its list, so a ne
 of block this binary draws (the flag's `log.kinds`) that stood on no screen of the run are said, never judged: a coach's
 card, a question and a notice need states these logs do not make.
 
-Where the binary does not offer the native Log (iOS below 26, a binary before 67, the screen switched off: the flag names no
-`log.kinds`) there is nothing to shoot here: said, exit 0. Where it offers it and the tab is the page's all the same, or the
-app gave no answer, the run fails.
+Where the binary need not offer the native Log (iOS below 26, a binary before 67) and its flag names no `log.kinds`, there is
+nothing to shoot here: said, exit 0. From build 67 on iOS 26 or later a flag that names none fails the run (the piece gone
+from the flag is a fault there, not a quiet line): the build is --shell (test-native.sh passes the built app's
+CFBundleVersion), else the CFBundleVersion of the app the phone holds, and a build or runtime that cannot be read stops the
+run. Where the flag offers the native Log and the tab is the page's all the same, or the app gave no answer, the run fails.
 
 The logs on the phone are the run's own while it lasts (progress-routes.py's, with a measurement, and this week's plan with
 a lift day today) and are put back at the end, read back in a launch of their own; what the first launch kept is also in
 --out's log-routes-kept.json until then (readable by this user alone), so a run cut off half way loses nothing: the next
-one on the same phone puts it back first. A kept file of progress-routes.py's still there stops the run: that tool puts
-its own back first. The caller holds the simulators' lock (test-native.sh does). Exit 0 when every check passes, 1 when
+one on the same phone puts it back first. A kept file of progress-routes.py's of this phone still there (or one that does
+not say whose it is) stops the run: that tool puts its own back first; one of another phone is that phone's and stops
+nothing. The caller holds the simulators' lock (test-native.sh does). Exit 0 when every check passes, 1 when
 one fails.
 """
 import argparse
 import importlib.util
 import os
+import plistlib
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -80,23 +95,32 @@ FORMS = (('run', 'run'), ('weight', 'body'), ('measures', 'body'), ('activity', 
 PLACES = (('workout', 'workout'), ('run', 'run'), ('body', 'body'), ('plus', 'sport'))      # a place, its sub-tab in a route
 
 
-def want(path=(), place=None, day=None, form=None):
-    """What a route's launch must show: the pages open, and where each is given the place, the day and the form."""
-    return {'path': list(path), 'place': place, 'day': day, 'form': form}
+def want(path=(), place=None, day=None, form=None, kind=None):
+    """What a route's launch must show: the pages open, and where each is given the place, the day and the form; `kind`,
+    where the day's page is of a kind the blocks tell: `lift` (its exercises listed), `rest` (none), `none` (no
+    programme: the float offers to make one)."""
+    return {'path': list(path), 'place': place, 'day': day, 'form': form, 'kind': kind}
+
+
+NO_PLAN = ('starter', 'intake')      # the float of the screen with no programme: the starter plan's questions, or the Coach's with a key
+EMPTY = want(kind='none')            # what the run's first shot must show
+OTHER = ('progress-routes-kept.json', 'progress-routes.py')      # the tool that keeps the same values in the same folder, and its file
 
 
 def routes(ask):
     """[(the shot's name, the route, what it must show)] on the page's answer, and what of it is not shot: [(what, why,
     whether that fails)]."""
-    out, left = [('log-native', 'log/workout', want(place='workout', day='today'))], []
+    now = next((d for d in ask.get('days') or [] if d.get('today')), None) or {}
+    # today is the lift day the run's plan puts there; with a log on it its page shows what was done, and is held to no kind
+    out, left = [('log-native', 'log/workout', want(place='workout', day='today', kind='lift' if now.get('kind') == 'lift' and not now.get('logs') else None))], []
     out += [('log-place-' + p, 'log/' + sub, want(place=p, day='none')) for p, sub in PLACES[1:]]
     days = [d for d in ask.get('days') or [] if not d.get('today')]
     for name, kind in (('rest', 'rest'), ('lift', 'lift')):
         d = next((x for x in days if x.get('kind') == kind and not x.get('logs')), None)
         if d:
-            out.append(('log-day-' + name, 'log/day/' + d['iso'], want(place='workout', day='another')))
-        else:
-            left.append(('a %s day of the week that is not today' % name, 'this week has none', False))
+            out.append(('log-day-' + name, 'log/day/' + d['iso'], want(place='workout', day='another', kind=kind)))
+        else:   # the run's own week (three lift days, today one more, logs on three days at most) has both on every weekday
+            left.append(('a %s day of the week that is not today' % name, 'this week has none with no log on it', True))
     for k in PAGES:
         if (ask.get('has') or {}).get(k):
             out.append(('log-page-' + k, 'log/' + ask['keys'][k], want(path=[k])))
@@ -106,15 +130,45 @@ def routes(ask):
     return out, left
 
 
-def shoots(flag, at):
-    """Whether there is a native Log to shoot: (True, ''), (False, '') where the binary offers none, or (False, why) where
-    it offers one that is not there, or nothing was read."""
+LOG_BUILD, TABS_OS = 67, 26                 # the first build with the native Log; the first iOS with the tab root
+
+
+def build_of(app):
+    """An app's build (its Info.plist's CFBundleVersion, as text), None when it cannot be read."""
+    if not app:
+        return None
+    try:
+        with open(os.path.join(app, 'Info.plist'), 'rb') as f:
+            v = plistlib.load(f).get('CFBundleVersion')
+    except Exception:  # noqa: BLE001 -- no file, no plist, no dictionary: not read
+        return None
+    return str(v) if v not in (None, '') else None
+
+
+def must_offer(shell, runtime):
+    """Whether this binary must offer the native Log here: True from build 67 on iOS 26 or later (a tab root under the
+    tools' launches, which run on the compiled defaults), False before either, None when the build (`shell`) or the
+    runtime (`iOS-27-0`) cannot be read."""
+    try:
+        build, major = int(shell), int(str(runtime).split('-')[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    return build >= LOG_BUILD and major >= TABS_OS
+
+
+def shoots(flag, at, must=False):
+    """Whether there is a native Log to shoot: (True, ''), (False, '') where the binary offers none and need not, or
+    (False, why) where it offers one that is not there, where it must offer one (`must`) and its flag names none, or
+    where nothing was read."""
     if not isinstance(flag, dict) or 'kinds' not in flag or not isinstance(at, dict):
         return False, 'the app gave no answer: whose the Log tab is was not read'
     mode = (at.get('log') or {}).get('mode')
     if mode == 'native':
         return True, ''
-    return False, 'the binary offers the native Log, and the tab is %s' % ('the page\'s' if mode else 'on no tab root') if flag['kinds'] else ''
+    if flag['kinds']:
+        return False, 'the binary offers the native Log, and the tab is %s' % ('the page\'s' if mode else 'on no tab root')
+    return False, ('this build must offer the native Log here, and its flag names no log.kinds (the piece is gone from the flag: a '
+                   'switch, the policy or a verdict took it, or the binary lost it); the tab is %s' % ('the page\'s' if mode else 'on no tab root')) if must else ''
 
 
 def judge(name, w, ev):
@@ -137,7 +191,108 @@ def judge(name, w, ev):
         return 'a form with no fields'
     if not own.get('blocks'):
         return 'nothing drawn'
-    return 'blocks: %s' % ', '.join(own['blocks']) if name == 'log-native' and 'empty' in own['blocks'] else ''   # today's plan, not a hint to make one
+    blocks = ', '.join(own['blocks'])
+    if name == 'log-native' and 'empty' in own['blocks']:   # today's plan, not a hint to make one
+        return 'blocks: %s' % blocks
+    listed = 'exercises' in own['blocks']
+    if w.get('kind') == 'lift' and not listed:
+        return 'a lift day with no exercises on it: blocks: %s' % blocks
+    if w.get('kind') == 'rest' and listed:
+        return 'a rest day with exercises on it: blocks: %s' % blocks
+    last = (own.get('controls') or [None])[-1]   # ShellProbe lists a screen's float after everything else on it
+    if w.get('kind') == 'none' and (listed or last not in NO_PLAN):
+        return 'not the screen with no programme: blocks: %s; its last control: %s' % (blocks, last or 'none')
+    return ''
+
+
+# A shot's blocks. progress-routes.py's ink is read from under the title to the tab bar, and on the Log the place tabs, the
+# week's strip and the float alone are many times INK there: an empty list passed. So the Log's ink is read where the blocks
+# stand: on a main screen from under the place tabs (and the strip, where the state names one) to the float's top, on a page
+# from under its title to the float's top; the tab bar's top where there is no float. In points, measured on the recorded
+# shots at the standard text size (iPhone 17 Pro, both rooms): larger text makes a head taller, and its lower lines then
+# count as blocks (the reading is weaker there, never wrong the other way).
+HEAD = (120, 330)        # where the place tabs' band begins, under a headline of one line or two (168 and 208 measured)
+TABS_TALL = (36, 56)     # the band's height (44 measured)
+STRIP = 90               # from the band's bottom to under the strip's last line (86 measured)
+GAP = 6
+FLOAT_TALL, FLOAT_NEAR = 24, 40     # a float: this tall at least (58 measured), ending this near above the bar at most (11)
+ROOM = 24                # less than this between head and float: nothing to read
+
+
+def facing(at):
+    """What a state says of its shot: ('main' | 'page' | 'form', whether a week's strip stands under the place tabs, the
+    tab bar's frame in points or None)."""
+    own = (at or {}).get('log') or {}
+    frame = (glass.root_of(at).get('bar') or {}).get('frame')
+    frame = frame if isinstance(frame, dict) and all(isinstance(frame.get(k), (int, float)) for k in 'xywh') else None
+    if own.get('form'):
+        return 'form', False, frame
+    if own.get('path') or own.get('card'):
+        return 'page', False, frame
+    return 'main', any(str(c).startswith('strip:') for c in own.get('controls') or []), frame
+
+
+def drawn_in(w, h, rgb, frame, main, strip, step=6):
+    """What is wrong with the blocks of a shot (its pixels, the tab bar's frame in points, a main screen or a page, a
+    strip or none): '' when there is ink where they stand."""
+    s = w / float(frame['x'] * 2 + frame['w']) if frame else 3.0            # pixels a point
+    end = int((frame['y'] - 2) * s) if frame else round(h * 0.891)          # just above the tab bar
+    far = lambda p, g, by: max(abs(a - b) for a, b in zip(p, g)) > by
+    # the ground: a main screen's is its head's (a chart can fill more of the screen than the ground does), a page's the
+    # commonest colour under its title (its cards)
+    seen = [rgb(x, y) for y in (range(0, int(HEAD[1] * s), step) if main else range(round(h * 0.132), min(end, h), step)) for x in range(0, w, step)]
+    ground = max(set(seen), key=seen.count)
+    rows = []                                                              # (y, how much of the row is ink, how much is not the ground)
+    for y in range(0, min(end, h), step):
+        px = [rgb(x, y) for x in range(0, w, step)]
+        rows.append((y, sum(1 for p in px if far(p, ground, 40)) / len(px), sum(1 for p in px if far(p, ground, 4)) / len(px)))
+
+    def runs(is_):
+        out, a, b = [], None, None
+        for y, ink, tint in rows + [(None, 0, 0)]:
+            if y is not None and is_(ink, tint):
+                a, b = (y if a is None else a), y + step
+            elif a is not None:
+                out.append((a, b))
+                a = None
+        return out
+    top = round(h * 0.132)                                                 # a page: under its title, as progress-routes.py reads
+    if main:
+        tabs = [(a, b) for a, b in runs(lambda ink, tint: tint >= 0.5 and ink < 0.6)
+                if HEAD[0] * s <= a <= HEAD[1] * s and TABS_TALL[0] * s <= b - a <= TABS_TALL[1] * s]
+        if not tabs:
+            return 'the place tabs were not found in the shot: its head cannot be told from its blocks'
+        top = int(tabs[0][1] + (GAP + (STRIP if strip else 0)) * s)
+    floats = [(a, b) for a, b in runs(lambda ink, tint: ink >= 0.6) if b - a >= FLOAT_TALL * s and b >= end - FLOAT_NEAR * s and a > h * 0.5]
+    bottom = int(floats[-1][0] - 4 * s) if floats else end
+    if bottom - top < ROOM * s:
+        return 'no room between the head and the float to read the blocks in (%d pt)' % ((bottom - top) / s)
+    band = [rgb(x, y) for y in range(top, bottom, step) for x in range(0, w, step)]
+    ground = max(set(band), key=band.count)
+    n = sum(1 for p in band if far(p, ground, 40)) / len(band)
+    return '' if n > prt.INK else 'nothing drawn between the head and the %s: %.1f%% of it is ink' % ('float' if floats else 'tab bar', 100 * n)
+
+
+def shot_px(path):
+    """A shot's pixels (width, height, rgb(x, y)), None when there is no file or it cannot be read."""
+    return prt.chat.bmp_px(prt.chat.nsh.png_bmp(path)) if os.path.isfile(path) else None
+
+
+def undrawn(path, at, px=shot_px):
+    """What is wrong with a route's shot, '' when something is drawn where its blocks stand (a form: on the shot, as
+    progress-routes.py reads one)."""
+    kind, strip, frame = facing(at)
+    if kind == 'form':
+        return prt.blank(path)
+    got = px(path)
+    if not got:
+        return 'no shot' if not os.path.isfile(path) else 'the shot could not be read'
+    return drawn_in(*got, frame, kind == 'main', strip)
+
+
+def verdict(name, w, ev, shot, px=shot_px):
+    """What is wrong with a route's launch or with its shot, '' when nothing is."""
+    return judge(name, w, ev) or undrawn(shot, ev.state('at'), px)
 
 
 def self_test():
@@ -162,11 +317,33 @@ def self_test():
         if not ok:
             bad.append(what)
     today, form = want(place='workout', day='today'), {'kind': 'run', 'fields': ['number', 'time'], 'typed': 0}
+    heads = ['place:#1', 'place:#2', 'place:#3', 'place:#4'] + ['strip:#%d' % i for i in range(1, 8)]
+    noplan = {'blocks': ['note', 'rows'], 'controls': ['place:#1', 'place:#2', 'place:#3', 'place:#4', 'tab.coach', 'how', 'backup', 'starter'], 'day': 'none'}
     for what, name, w, ev, said in (
             ('today on Workout', 'log-native', today, made(right), ''),
             ('a page', 'log-page-thisweek', want(path=['thisweek']), made(with_(path=['thisweek'], blocks=['rows'])), ''),
             ('a form over its place', 'log-form-run', want(place='run', form='run'), made(with_(place='run', day='none', form=form)), ''),
-            ('the screen with no programme', 'log-empty', want(), made(with_(blocks=['empty', 'buttons'])), ''),
+            ('the screen with no programme, as a run recorded it (28 Dec 2026, iOS 27.0)', 'log-empty', want(kind='none'), made(with_(**noplan)), ''),
+            ('the same with a key (the float asks for the Coach\'s questions)', 'log-empty', want(kind='none'),
+             made(with_(**dict(noplan, controls=noplan['controls'][:-1] + ['intake']))), ''),
+            ('a programme\'s today where the screen with no programme should be', 'log-empty', want(kind='none'), made(with_(controls=heads + ['else', 'schedule', 'start'])),
+             'not the screen with no programme: blocks: exercises, line; its last control: start'),
+            ('a rest day today where the screen with no programme should be', 'log-empty', want(kind='none'),
+             made(with_(blocks=['ask', 'rows', 'rows', 'tiles'], controls=heads + ['form:#1'])), 'not the screen with no programme: blocks: ask, rows, rows, tiles; its last control: form:#1'),
+            ('a screen with no programme whose state lists no control', 'log-empty', want(kind='none'), made(with_(blocks=['note', 'rows'])),
+             'not the screen with no programme: blocks: note, rows; its last control: none'),
+            ('a list of exercises over the starter plan\'s float', 'log-empty', want(kind='none'), made(with_(controls=noplan['controls'])),
+             'not the screen with no programme: blocks: exercises, line; its last control: starter'),
+            ('the starter plan\'s link on the list, the float today\'s Start', 'log-empty', want(kind='none'),
+             made(with_(blocks=['note', 'rows'], controls=noplan['controls'] + ['start'])), 'not the screen with no programme: blocks: note, rows; its last control: start'),
+            ('a rest day, asked for as one', 'log-day-rest', want(place='workout', day='another', kind='rest'), made(with_(day='another', blocks=['ask', 'rows'])), ''),
+            ('a lift day, asked for as one', 'log-day-lift', want(place='workout', day='another', kind='lift'), made(with_(day='another')), ''),
+            ('a lift day where the rest day was asked for', 'log-day-rest', want(place='workout', day='another', kind='rest'), made(with_(day='another')),
+             'a rest day with exercises on it: blocks: exercises, line'),
+            ('a rest day where the lift day was asked for', 'log-day-lift', want(place='workout', day='another', kind='lift'), made(with_(day='another', blocks=['ask', 'rows'])),
+             'a lift day with no exercises on it: blocks: ask, rows'),
+            ('today a rest day where the plan put a lift day', 'log-native', want(place='workout', day='today', kind='lift'), made(with_(blocks=['ask', 'rows', 'rows', 'tiles'])),
+             'a lift day with no exercises on it: blocks: ask, rows, rows, tiles'),
             ('a launch that never ended', 'log-native', today, made(right, late=True), 'the launch never ended'),
             ('a screen that never came', 'log-native', today, made([dict(ev='log.wait', ok=False, error='no model')] + right[1:]), 'never drawn: no model'),
             ('no probe at all', 'log-native', today, made([]), 'never drawn: no answer'),
@@ -188,6 +365,95 @@ def self_test():
     for what, a, at in (('offered, and the tab is the page\'s', offers, {'log': {'mode': 'web'}}), ('offered, and no tab root', offers, {'log': None}),
                         ('no state', offers, None), ('no answer of the page', {}, {'log': {'mode': 'web'}}), ('neither', {}, None)):
         case('a run fails where: ' + what, shoots(a, at)[0] is False and bool(shoots(a, at)[1]), shoots(a, at))
+    # the build says whether a flag without the Log is a fault (from 67 on iOS 26 or later) or nothing to shoot
+    case('a build 67 on iOS 26 or later must offer the native Log; a build before it, or iOS below 26, need not',
+         [must_offer(*x) for x in (('67', 'iOS-26-5'), (67, 'iOS-27-0'), ('68', 'iOS-27-2'), ('66', 'iOS-27-0'), ('61', 'iOS-26-5'), ('67', 'iOS-18-5'))]
+         == [True, True, True, False, False, False])
+    case('a build or a runtime that cannot be read is neither: the run stops', [must_offer(*x) for x in ((None, 'iOS-26-5'), ('', 'iOS-26-5'), ('x', 'iOS-27-0'), ('67', '?'))] == [None] * 4)
+    for at in ({'log': {'mode': 'web'}}, {'log': None}):
+        got = shoots(none, at, must=True)
+        case('a build that must offer the native Log and whose flag names none fails, on %s' % ('the tab root' if at['log'] else 'no tab root'),
+             got[0] is False and 'names no log.kinds' in got[1], got)
+    case('a flag that offers it is judged as before whatever the build says', shoots(offers, {'log': {'mode': 'native'}}, must=True) == (True, '')
+         and shoots(offers, {'log': {'mode': 'web'}}, must=True) == shoots(offers, {'log': {'mode': 'web'}}))
+    with tempfile.TemporaryDirectory() as d:
+        case('no Info.plist, or no app at all: the build is not read', build_of(d) is None and build_of('') is None and build_of(None) is None)
+        with open(os.path.join(d, 'Info.plist'), 'wb') as f:
+            plistlib.dump({'CFBundleVersion': '67', 'CFBundleShortVersionString': '1.3'}, f)
+        case('the build is the app\'s CFBundleVersion', build_of(d) == '67', build_of(d))
+        with open(os.path.join(d, 'Info.plist'), 'w') as f:
+            f.write('not a plist')
+        case('an Info.plist that cannot be read gives none', build_of(d) is None)
+    # a shot's blocks: the ink between the head (the place tabs, the week's strip) and the float, in a made-up picture
+    def picture(pts=402, tabs=168, strip=True, rows=True, float_=True, page=False, dark=False, float_from=722):
+        """rgb(x, y) of a 3x shot: a headline, the place tabs' band, the strip, rows of words, the float, the bar."""
+        ground, tint, ink, blue = ((11, 11, 12), (28, 28, 30), (240, 240, 240), (183, 240, 0)) if dark else ((247, 245, 239), (236, 234, 228), (20, 20, 20), (10, 67, 245))
+        words = lambda x: (x // 9) % 3 == 0 and 40 < x < pts * 3 - 40
+
+        def rgb(x, y):
+            yp = y / 3.0
+            if page and 50 < yp < 74:
+                return ink if words(x) and x < 600 else ground                      # Back and the page's title
+            if not page and 84 < yp < tabs - 46:
+                return ink if words(x) else ground                                  # the headline, one line or two
+            if not page and tabs <= yp < tabs + 44:
+                return (ink if 14 < yp - tabs < 30 and words(x) else tint) if 36 < x < pts * 3 - 36 else ground
+            if not page and strip and tabs + 60 <= yp < tabs + 130:
+                return ink if words(x) and int(yp) % 12 < 8 else ground             # the week's strip: names, numbers, days
+            if rows and (tabs + 154 if not page else 120) <= yp < min(700, float_from - 20):
+                return ink if words(x) and int(yp) % 50 < 12 else ground            # rows of words
+            if float_ and float_from <= yp < 780:
+                return blue if 36 < x < pts * 3 - 36 else ground
+            if yp >= 800:
+                return ink if words(x) and yp < 850 else ground                     # the tab bar's items
+            return ground
+        return rgb
+    frame = lambda pts=402, tall=874: {'x': 0, 'y': tall - 83, 'w': pts, 'h': 83}
+    reads = lambda rgb, main=True, strip=True, pts=402, tall=874: drawn_in(pts * 3, tall * 3, rgb, frame(pts, tall), main, strip)
+    case('a screen with rows of words between the strip and the float reads as drawn, in either room and on the wider phone',
+         reads(picture()) == '' and reads(picture(dark=True)) == '' and reads(picture(pts=440), pts=440) == '', (reads(picture()), reads(picture(dark=True)), reads(picture(pts=440), pts=440)))
+    got = reads(picture(rows=False))
+    case('the same screen with an empty list fails, though its place tabs, strip and float are more than INK of the old reading',
+         got.startswith('nothing drawn between the head and the float') and prt.share(1206, 2622, picture(rows=False)) > prt.INK, (got, prt.share(1206, 2622, picture(rows=False))))
+    case('an empty list fails with no float (a rest day), under a headline of two lines, in Lime and on a place with no strip',
+         all(reads(picture(rows=False, **k), strip=k.get('strip', True)).startswith('nothing drawn') for k in ({'float_': False}, {'tabs': 208}, {'dark': True}, {'strip': False})),
+         [reads(picture(rows=False, **k), strip=k.get('strip', True)) for k in ({'float_': False}, {'tabs': 208}, {'dark': True}, {'strip': False})])
+    case('rows without a float, under two lines of headline and with no strip read as drawn',
+         [reads(picture(**k), strip=k.get('strip', True)) for k in ({'float_': False}, {'tabs': 208}, {'strip': False})] == [''] * 3)
+    case('a strip the state names is never taken for blocks: an empty list under it fails; without one the band begins under the tabs',
+         reads(picture(rows=False), strip=True) != '' and reads(picture(rows=False, strip=True), strip=False) == '')
+    got = reads(lambda x, y: (247, 245, 239) if y < 2000 else picture()(x, y))
+    case('a main screen whose place tabs are not in the shot fails: its head cannot be told from its blocks', 'place tabs' in got, got)
+    case('a page: rows under its title read as drawn; with none, a float alone does not pass for them',
+         reads(picture(page=True), main=False) == '' and reads(picture(page=True, rows=False), main=False).startswith('nothing drawn'),
+         (reads(picture(page=True), main=False), reads(picture(page=True, rows=False), main=False)))
+    got = reads(picture(tabs=320, float_from=470))
+    case('a head so tall that the float stands right under it leaves nothing to read: said, and failed', got.startswith('no room between the head and the float'), got)
+    case('with no frame of the tab bar in the state the shot is read at 3 pixels a point, to just above where the bar stands',
+         drawn_in(1206, 2622, picture(), None, True, True) == '' and drawn_in(1206, 2622, picture(rows=False), None, True, True).startswith('nothing drawn'),
+         (drawn_in(1206, 2622, picture(), None, True, True), drawn_in(1206, 2622, picture(rows=False), None, True, True)))
+    at = {'shell': {'root': {'bar': {'frame': frame()}}}, 'log': {'path': [], 'card': None, 'form': None, 'controls': ['place:#1', 'strip:#1', 'else']}}
+    case('what a state says of its shot: a main screen with its strip, a place without one, a page, a card, a form',
+         [facing(x) for x in (at, dict(at, log=dict(at['log'], controls=['place:#1', 'else'])), dict(at, log=dict(at['log'], path=['thisweek'])),
+                              dict(at, log=dict(at['log'], card='day')), dict(at, log=dict(at['log'], form={'kind': 'run'})), None)]
+         == [('main', True, frame()), ('main', False, frame()), ('page', False, frame()), ('page', False, frame()), ('form', False, frame()), ('main', False, None)])
+    empty = lambda _p: (1206, 2622, picture(rows=False))
+    case('a route\'s shot is read by what its state says: an empty list fails on a main screen with its strip, and the same pixels would pass as a page\'s or a place\'s without one',
+         undrawn('x.png', at, empty).startswith('nothing drawn') and undrawn('x.png', dict(at, log=dict(at['log'], path=['thisweek'])), empty) == ''
+         and undrawn('x.png', dict(at, log=dict(at['log'], controls=['place:#1'])), empty) == '',
+         (undrawn('x.png', at, empty), undrawn('x.png', dict(at, log=dict(at['log'], path=['thisweek'])), empty)))
+    launch = lambda: made([dict(right[0]), dict(right[1], shell=at['shell'], log=dict(own, controls=at['log']['controls'])), dict(right[2])])
+    case('a route passes with its launch right and its blocks drawn; a launch that is right over an empty list fails by its shot, and a wrong launch by its own words',
+         [verdict('log-native', today, launch(), 'x.png', lambda _p: (1206, 2622, picture())), verdict('log-native', today, launch(), 'x.png', empty)[:14],
+          verdict('log-native', today, made(right, late=True), 'x.png', empty)] == ['', 'nothing drawn ', 'the launch never ended'],
+         [verdict('log-native', today, launch(), 'x.png', lambda _p: (1206, 2622, picture())), verdict('log-native', today, launch(), 'x.png', empty)])
+    with tempfile.TemporaryDirectory() as d:
+        gone, junk = os.path.join(d, 'gone.png'), os.path.join(d, 'junk.png')
+        with open(junk, 'w') as f:
+            f.write('not a picture')
+        case('a shot that is not there, or cannot be read, fails, a form\'s too',
+             [undrawn(gone, at), undrawn(junk, at), undrawn(gone, dict(at, log=dict(at['log'], form={'kind': 'run'})))] == ['no shot', 'the shot could not be read', 'no shot'],
+             [undrawn(gone, at), undrawn(junk, at), undrawn(gone, dict(at, log=dict(at['log'], form={'kind': 'run'})))])
     keys = {k: k for k in PAGES}
     ask = {'keys': dict(keys, workout='workout:Push', move='move:2026-12-28', run='run:7:2026-12-27'), 'has': {k: True for k in PAGES},
            'days': [{'iso': '2026-12-28', 'today': True, 'kind': 'lift', 'logs': 0}, {'iso': '2026-12-29', 'today': False, 'kind': 'rest', 'logs': 0},
@@ -199,14 +465,42 @@ def self_test():
     case('a page\'s route is its key, a day\'s its date, a form\'s its name',
          dict((x[0], x[1]) for x in todo).get('log-page-workout') == 'log/workout:Push' and dict((x[0], x[1]) for x in todo).get('log-day-rest') == 'log/day/2026-12-29'
          and dict((x[0], x[1]) for x in todo).get('log-form-measures') == 'log/form/measures')
+    case('each day\'s route is held to its kind, and today to the lift day the plan put there',
+         {x[0]: x[2].get('kind') for x in todo if x[0] in ('log-native', 'log-day-rest', 'log-day-lift', 'log-place-run')} ==
+         {'log-native': 'lift', 'log-day-rest': 'rest', 'log-day-lift': 'lift', 'log-place-run': None}, [(x[0], x[2]) for x in todo[:6]])
     todo, left = routes(dict(ask, has=dict(ask['has'], readiness=False, notices=False), days=ask['days'][:2]))
-    case('a page that is not there with these logs is left out and said, and so is a day the week has not: neither fails',
-         not [x for x in todo if x[0] in ('log-page-readiness', 'log-page-notices', 'log-day-lift')] and [x[0] for x in left] ==
-         ['a lift day of the week that is not today', 'the page notices', 'the page readiness'] and not any(x[2] for x in left), left)
+    case('a page that is not there with these logs is left out and said, and does not fail; a day the week has not fails',
+         not [x for x in todo if x[0] in ('log-page-readiness', 'log-page-notices', 'log-day-lift')] and [(x[0], x[2]) for x in left] ==
+         [('a lift day of the week that is not today', True), ('the page notices', False), ('the page readiness', False)], left)
+    todo, left = routes(dict(ask, days=[ask['days'][0], ask['days'][2]]))
+    case('a week with no rest day but today fails', [x for x in left if x[2]] == [('a rest day of the week that is not today', 'this week has none with no log on it', True)], left)
+    todo, left = routes(dict(ask, days=[dict(ask['days'][0]), dict(ask['days'][1], logs=1), dict(ask['days'][2], logs=2)]))
+    case('days that all hold a log are no days to shoot: both fail', [x[0] for x in left if x[2]] ==
+         ['a rest day of the week that is not today', 'a lift day of the week that is not today'], left)
+    todo, left = routes(dict(ask, days=[dict(ask['days'][0], logs=1)] + ask['days'][1:]))
+    case('today with a log on it is held to no kind (its page shows what was done)', todo[0][2].get('kind') is None and not left, todo[0])
     todo, left = routes(dict(ask, has=dict(ask['has'], weighins=False)))
     case('a page the run\'s own logs must give fails when it is not there', [x for x in left if x[2]] == [('the page weighins', 'not there with these logs', True)], left)
     todo, left = routes({})
-    case('no answer at all: today, the places and the forms are still asked for, every page said', len(todo) == 8 and len([x for x in left if x[2]]) == len(MUST), (todo, left))
+    case('no answer at all: today, the places and the forms are still asked for, every page and both days said', len(todo) == 8 and len([x for x in left if x[2]]) == len(MUST) + 2
+         and todo[0][2].get('kind') is None, (todo, left))
+    other = getattr(prt, 'kept_other', None) or (lambda *_a: 'no kept_other')
+    with tempfile.TemporaryDirectory() as d:
+        q = os.path.join(d, 'progress-routes-kept.json')
+        case('no kept file of progress-routes.py: nothing in the way', other(q, 'A', 'progress-routes.py') == '', other(q, 'A', 'progress-routes.py'))
+        prt.keep_file(q, 'A', {'a': 'b'})
+        said = other(q, 'A', 'progress-routes.py')
+        case('progress-routes.py\'s kept file of this phone stops the run, naming the file and the tool to run first',
+             q in said and 'progress-routes.py' in said and 'run that tool first' in said, said)
+        case('progress-routes.py\'s kept file of another phone is that phone\'s: this run goes on', other(q, 'B', 'progress-routes.py') == '', other(q, 'B', 'progress-routes.py'))
+        with open(q, 'w') as f:
+            f.write('{"kept": {"a": "b"}}')
+        case('one that does not say whose it is stops the run', 'cannot be read' in other(q, 'B', 'progress-routes.py'), other(q, 'B', 'progress-routes.py'))
+    case('a run looks for progress-routes.py\'s kept file before it changes anything, through that tool\'s own reading',
+         globals().get('OTHER') == ('progress-routes-kept.json', 'progress-routes.py') and {'kept_other', 'OTHER'} <= set(main.__code__.co_names),
+         (globals().get('OTHER'), sorted({'kept_other', 'OTHER'} & set(main.__code__.co_names))))
+    case('the first shot is asked for as the screen with no programme, and main asks for it so',
+         globals().get('EMPTY') == want(kind='none') and 'EMPTY' in main.__code__.co_names, (globals().get('EMPTY'), 'EMPTY' in main.__code__.co_names))
     case('the run\'s logs are progress-routes.py\'s with the plan and a measurement, and nothing is cleared that they need',
          'kt_measurements' in LOGS_JS and 'cr.weekPlan = plan' in LOGS_JS and LOGS_JS.count('return true;') == 1 and 'kt_measurements' in NOTHING_JS)
     print('log-routes: %d cases, %s' % (n, '%d wrong' % len(bad) if bad else 'every verdict as expected'))
@@ -218,6 +512,7 @@ def main():
     ap.add_argument('--phone')
     ap.add_argument('--rooms', default='heavyweight,dark')
     ap.add_argument('--out', default=os.path.join(HERE, '..', '..', 'screenshots', 'out', 'native'))
+    ap.add_argument('--shell', default='', help='the app\'s build (CFBundleVersion); read from the app the phone holds when not given')
     ap.add_argument('--self-test', action='store_true')
     opts = ap.parse_args()
     if opts.self_test:
@@ -227,6 +522,13 @@ def main():
     out = os.path.abspath(opts.out)
     os.makedirs(out, exist_ok=True)
     sim, bad = glass.Sim(opts.phone), []
+    shell = opts.shell or build_of(sim.sh('xcrun', 'simctl', 'get_app_container', sim.udid, glass.BID, check=False).strip())
+    rt, _name = sim.runtime()
+    must = must_offer(shell, rt)
+    if must is None:
+        print('  FAIL  the app\'s build (%s) or the phone\'s runtime (%s) could not be read: whether this binary must offer the native Log is not known '
+              '(pass --shell <CFBundleVersion>)' % (shell or 'not read', rt))
+        sys.exit(1)
 
     def said(what, why):
         print('  %s  %s%s' % ('FAIL' if why else 'ok  ', what, ': ' + why if why else ''), flush=True)
@@ -242,9 +544,10 @@ def main():
         said('what the phone held is back (%s values)' % now.get('compared'), ', '.join(other) + ' (kept in %s)' % kept_at if other else '')
         if not other:
             os.remove(kept_at)
-    kept_at, theirs = os.path.join(out, 'log-routes-kept.json'), os.path.join(out, 'progress-routes-kept.json')
-    if os.path.exists(theirs):
-        print('  FAIL  %s is there, of a progress-routes.py run that was cut off: run that tool first, it puts its values back' % theirs)
+    kept_at = os.path.join(out, 'log-routes-kept.json')
+    theirs = prt.kept_other(os.path.join(out, OTHER[0]), opts.phone, OTHER[1])     # before its own: beside one of this tool's, theirs is the newer
+    if theirs:
+        print('  FAIL  ' + theirs)
         sys.exit(1)
     before, why = prt.kept_before(kept_at, opts.phone)
     if before:
@@ -257,9 +560,9 @@ def main():
     ev = glass.probe(sim, 'keep', [[wait(1000), js('kept', prt.KEEP_JS), js('flag', FLAG_JS), {'op': 'log.wait', 'path': [], 'ms': 8000}, state('at')]],
                      ['-devNav', 'log'], None)
     kept, flag = (ev.first('js', label='kept') or {}).get('result'), (ev.first('js', label='flag') or {}).get('result') or {}
-    here, why = shoots(flag, ev.state('at'))
+    here, why = shoots(flag, ev.state('at'), must)
     if why or not here:
-        print('  FAIL  ' + why if why else '  this binary offers no native Log here: no native screens to shoot')
+        print('  FAIL  ' + why if why else '  this binary (build %s on %s) offers no native Log here: no native screens to shoot' % (shell, rt))
         sys.exit(1 if why or ev.timedOut else 0)
     if not isinstance(kept, dict) or not kept:
         print('  FAIL  what the phone holds could not be read: nothing was changed')
@@ -276,13 +579,13 @@ def main():
         own = (ev.state('at') or {}).get('log') or {}
         kinds.update(own.get('blocks') or [])
         fields.update((own.get('form') or {}).get('fields') or [])
-        said(os.path.basename(shot), judge(name, w, ev) or prt.blank(shot))
+        said(os.path.basename(shot), verdict(name, w, ev, shot))
     try:
         rooms = [r for r in opts.rooms.replace(' ', ',').split(',') if r]
         # the data goes in at the end of the launch before the one that draws it, and is given time to be written down
         glass.probe(sim, 'data', [[wait(800), js('data', NOTHING_JS), wait(2500)]], [], None)
         for i, room in enumerate(rooms):
-            shoot('log-empty', 'log', want(), [] if room == 'default' else ['-devTheme', room], os.path.join(out, 'log-empty' + ('' if i == 0 else '-%d-%s' % (i + 1, room)) + '.png'))
+            shoot('log-empty', 'log', EMPTY, [] if room == 'default' else ['-devTheme', room], os.path.join(out, 'log-empty' + ('' if i == 0 else '-%d-%s' % (i + 1, room)) + '.png'))
         glass.probe(sim, 'data', [[wait(800), js('data', LOGS_JS), wait(2500)]], [], None)
         ev = glass.probe(sim, 'ask', [[wait(800), {'op': 'log.wait', 'path': [], 'ms': 8000}, js('ask', ASK_JS)]], ['-devNav', 'log'], None)
         ask = (ev.first('js', label='ask') or {}).get('result')

@@ -721,7 +721,9 @@ native one, a page of
 the web's `_PRG_PAGES` that is not on the tool's list and a kind of block the binary
 draws that no shot shows. The logs are the tool's own and what the phone held is put
 back: a run that was cut off leaves them in `progress-routes-kept.json` beside the shots,
-and the next one on that phone puts them back first. `--self-test` holds its judging with
+and the next one on that phone puts them back first. A `log-routes-kept.json` of the same
+phone beside the shots (a run of the tool below that was cut off) stops the run: that tool
+puts its own back at its next run. `--self-test` holds its judging with
 no simulator.
 
 Then `tools/log-routes.py` (build 67) does the same for the native Log: its main screen
@@ -731,13 +733,26 @@ lift day of the week (`log/day/<date>`), each page behind them by its key (`log/
 `log/workout:<day>`, `log/weighins` ...) and each of the four forms (`log/form/weight`), in
 each room. A shot waits for ShellProbe's `log.wait` (for a form, its sheet standing), and a
 launch passes with the place, the day, the pages and the form it asked for on the glass,
-blocks in the store, fields in a form and ink in the shot. Which pages there are is asked of
+blocks in the store, fields in a form and ink in the shot where its blocks stand: from under
+the place tabs (and the week's strip; a page's title) to the top of the float, the tab bar's
+where there is none, so an empty list between a head and a float fails (a form's shot is read
+whole, as native Progress'). A day is held to its kind too: a lift day with no log on it lists
+its exercises, the rest day none, and the screen with no programme lists none and floats the
+starter plan's button (the Coach's with a key); a week of the run's own with no such rest day
+or other lift day fails. Which pages there are is asked of
 the page once the logs are in: one that is not there with these logs is said and not shot
 (readiness needs Health's figures), one the logs must give fails; a page of `_LG_PAGES` or
 a form of `_LG_FORMS` that is not on the tool's list fails. The kinds of block and field
-the binary draws that stood on no screen are said, not judged. What the phone held is put
+the binary draws that stood on no screen are said, not judged. From build 67 on iOS 26 or
+later a flag that offers no native Log fails the run (`--shell`, the app's CFBundleVersion,
+which test-native.sh passes, else the build of the app the phone holds; before 67, or below
+iOS 26, it is said and nothing is shot). What the phone held is put
 back as progress-routes.py does (`log-routes-kept.json`), and a kept file of that tool's
-still there stops this one. `--self-test` holds its judging with no simulator.
+of the same phone still there stops this one (one of another phone does not). test-native.sh
+itself refuses nothing: it runs progress-routes.py first, which puts its own values back, and
+only where that fails does log-routes.py stop, the script going on to the chat and ending 1;
+after a log-routes.py run that was cut off, progress-routes.py stops, log-routes.py puts its
+values back and runs, and the script ends 1 that once. `--self-test` holds its judging with no simulator.
 
 ## The live native chat in test-native.sh
 
@@ -765,7 +780,7 @@ relaunch, a web field's keys gone when the chat covers it, on the tab root when 
 Coach tab is selected (the field is on Log with the page itself on the glass: from
 build 67 that launch's policy file says `screens.log` "off"), a short chat's newest message in view as the keys come up,
 and the page's pending photo in the native composer, its preview measured in the
-shots: 140 pt with the keys down, 96 with them up, N5's cap); a real coach turn
+shots: 140 pt with the keys down, its cap; with them up still drawn, square, no taller than its cap of 96 pt (N5's) nor than with the keys down, at least 60 pt, under the header's line and above the field, and at the cap, 90 to 96.5 pt, only where the composer has the room, a window of 440 x 956 pt or more: on the 402 x 874 pt phone it is 73.3 pt); a real coach turn
 from the native composer on `tools/coach-stub.py`, a stand-in for Anthropic's
 Messages API on the Mac's loopback (the Debug argument `-fpApiBase` hands it to the
 page as `window.__FP_SHELL.dev.api`; spec 121 holds the page to taking only a
@@ -806,9 +821,9 @@ iOS 27.0 UIKit's top scroll edge effect drew the web view's paper there on a dar
 phone, a grey haze 101 lighter than Lime's ground, until `ShellWebView` hid the
 effect), the bar asking for
 the room's look
-and, over the chat, the hub and the native list, drawing it (the mean luminance of its frame in the
+and, over the chat, the hub, the native list and from iOS 27 the native Log's day and place, drawing it (the mean luminance of its frame in the
 shot, `native-shell.py`'s bounds; over a web tab the glass shows the page's own
-cards through it, so only the look asked is checked there); `typing` (build 63:
+cards through it, so only the look asked is checked there, and over the native Log on iOS 26.x too, where the glass is drawn from the rows under it and no run has shown its mean yet: the check's words say so); `typing` (build 63:
 a canary set as the key, the stand-in streaming: a long reply's words growing in
 steps across frames, the probe's live fields and the page's `coachLive` pushes;
 with every word out and the stream held from its end the live row whole; across
@@ -1089,8 +1104,8 @@ over it, and the list again after a visit); and the native Progress (build 66: i
 main screen, Programme week over it, and the main screen again after a visit); and the native Log (build 67, on a
 week of its own, today the one lift day: today with its Start floating over the bar, a rest day with no float, another
 place with its float, the workout open in the tab, where the page's runner lies under the bar, and the native Log again
-once that workout is finished; whether a page has a float is asked of the page's model, and `--self-test` holds the
-judging of these five states with one field wrong at a time); all of it in each room and each phone
+once that workout is finished; whether the float is on the glass is the iPhone's word (the probe's state lists a screen's float as its last control), held against the page's model, in which the day's page must be found and whose place must be the one on the glass, and `--self-test` holds the
+reading and the judging of these five states, on one recorded launch's readings with one field wrong at a time); all of it in each room and each phone
 appearance, 164 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
