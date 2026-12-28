@@ -34,7 +34,7 @@ async function finish(p, lifts) {
 for (const [what, logs, lift, want] of [
   ['a pull-up done with the body alone', [[BEFORE, { [PU]: [[0, 8]] }], [LAST, { [PU]: [[0, 10], [0, 8]] }]], [PU, 0], 'LAST \u00b7 BW \u00d7 10'],
   ['one that gets its first load today', [[LAST, { [PU]: [[0, 10]] }]], [PU, 10], 'LAST \u00b7 BW \u00d7 10'],
-  ['a leg raise, which takes no load', [[LAST, { [HLR]: [[0, 12]] }]], [HLR, 0], 'LAST \u00b7 12 REPS'],
+  ['a leg raise, which takes no load', [[LAST, { [HLR]: [[0, 12]] }]], [HLR, 0], 'LAST \u00b7 BW \u00d7 12'],
   ['a loaded lift saved without its load', [[LAST, { [FLY]: [[0, 15]] }]], [FLY, 30], 'LAST \u00b7 15 REPS'],
   ['the top set of a lift logged by its bare name', [[LAST, { [ROW]: [[140, 5]] }]], [ROW + ' (Top Set)', 145], 'LAST \u00b7 140 \u00d7 5 \u21915'],
   ['its own name first, though the bare name is newer', [[BEFORE, { [ROW + ' (Top Set)']: [[150, 3]] }], [LAST, { [ROW]: [[135, 8]] }]], [ROW + ' (Top Set)', 150], 'LAST \u00b7 150 \u00d7 3'],

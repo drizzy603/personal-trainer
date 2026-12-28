@@ -3,7 +3,7 @@
 // one asks. `may` is the whole list of what is allowed to differ: each such difference is counted under its name, any other is
 // in `bad`. `n` says how many figures were compared, so that a check of nothing shows.
 function parity() {
-  const bad = [], n = {}, may = { 'the web lists a lift planned twice as two': 0, 'a lift that is held needs no load, and the web asks for one': 0, 'the page\'s own note has words of its own on each': 0,
+  const bad = [], n = {}, may = { 'the web lists a lift planned twice as two': 0, 'the page\'s own note has words of its own on each': 0,
     'a day no page can read is one of rest to the widget': 0, 'the widget is told only of what the plan holds': 0, 'the web\'s list goes by the place in the store, the native one by the day': 0 };
   const same = (what, web, native, why) => { const k = what.split(' ')[0]; n[k] = (n[k] || 0) + 1; if (JSON.stringify(web) === JSON.stringify(native)) return; if (why) may[why]++; else if (bad.length < 14) bad.push(what + ': the web ' + JSON.stringify(web) + ', native ' + JSON.stringify(native)); };
   const txt = (e) => (e ? e.textContent.replace(/[\u00a0\s]+/g, ' ').trim() : ''), all = (e, q) => [...e.querySelectorAll(q)];
@@ -27,7 +27,7 @@ function parity() {
     if (plan.length === list.length) list.forEach((r, i) => {
       same('lift ' + r.title, true, names[i].indexOf(r.title) === 0);
       const [sets, load] = plan[i][1].split(' \u00b7 '), own = r.unit ? r.num + ' ' + r.unit : { 'Body weight': 'BW', 'Your load': 'your load' }[r.word];
-      same('load ' + r.title, load || '', own, load === 'your load' && _heldLift(r.title) && 'a lift that is held needs no load, and the web asks for one');
+      same('load ' + r.title, load || '', own);
       same('sets ' + r.title, digits(sets), digits(String(r.sets).split(' at ')[0]));
       same('main ' + r.title, /MAIN/.test(names[i]), r.tag === 'Main lift');
     });

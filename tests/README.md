@@ -31,6 +31,10 @@ case. `FP146_PAGE=<file>` runs spec 146's cases on another page text, to see the
 fail on the page before a change, and `FP146_ONLY=<regex>` runs some of them:
 either way it exits 1, never a pass (each spec by its own number).
 
+`lib/workout.js` is the open workout under test, driven by taps and typing (specs 140 and 161):
+`require('../lib/workout')('161')` gives `plan`, `session`, `open` and their kin and reads `FP161_ONLY=<regex>` (some cases)
+and `FP161_PAGE=<file>` (the cases on another page text, to see one fail on the code before its repair); either always exits 1.
+
 Run these before any commit that touches app logic in `index.html` (verify.sh
 covers syntax; these cover behavior).
 
