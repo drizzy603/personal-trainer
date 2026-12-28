@@ -39,7 +39,8 @@ struct WorkoutLive: View {
     let model: WorkoutModel
     let reached: (CGFloat) -> Void
     let sunk: (Bool) -> Void
-    @Environment(\.roomTheme) private var t
+    /// The room at the text size the owner has.
+    @Environment(\.roomTheme) private var whole
 
     /// The field with the keys, and the one that is to take them.
     @State private var editing: String?
@@ -81,14 +82,14 @@ struct WorkoutLive: View {
 
     var body: some View {
         GeometryReader { g in
-            let strip = g.safeAreaInsets, typing = editing != nil
             // whatever the keys take of it
-            let room = WorkoutRoom(CGSize(width: g.size.width, height: g.size.height + strip.bottom), strip: strip.bottom, scale: t.scale)
+            let strip = g.safeAreaInsets, typing = editing != nil, high = g.size.height + strip.bottom, t = whole.fitting(high)
+            let room = WorkoutRoom(CGSize(width: g.size.width, height: high), strip: strip.bottom, scale: t.scale)
             ZStack(alignment: .topLeading) {
-                pane(room, wet: false, bottom: strip.bottom).frame(width: g.size.width, height: g.size.height)
-                    .environment(\.workoutPaint, WorkoutPaint(t))
+                pane(t, room, wet: false, bottom: strip.bottom).frame(width: g.size.width, height: g.size.height)
+                    .environment(\.workoutPaint, WorkoutPaint(t)).environment(\.roomTheme, t)
                 if let r = resting {
-                    pane(room, wet: true, bottom: 0).frame(width: g.size.width, height: g.size.height)
+                    pane(t, room, wet: true, bottom: 0).frame(width: g.size.width, height: g.size.height)
                         .padding(.top, strip.top).padding(.bottom, strip.bottom)
                         .background(t.water.color(.bg))
                         .environment(\.workoutPaint, WorkoutPaint(t, wet: true)).environment(\.roomTheme, t.water)
@@ -102,7 +103,7 @@ struct WorkoutLive: View {
         }
         // the keys of a sheet over it are no concern of what stands under it
         .ignoresSafeArea(editing == nil ? .keyboard : [], edges: .bottom)
-        .background(t.color(.bg).ignoresSafeArea())
+        .background(whole.color(.bg).ignoresSafeArea())
         .onChange(of: Big(model, leadsBack: desk.leadsBack).what, initial: true) { _, _ in changed() }
         // the page said what is wrong: its field has the keys (the desk has it said)
         .onChange(of: WorkoutDesk.Field.allCases.first { desk.refusal($0) != nil }) { _, f in if let f { ask(f.rawValue) } }
@@ -119,12 +120,15 @@ struct WorkoutLive: View {
 
     // MARK: All of it, once
 
-    private func pane(_ room: WorkoutRoom, wet: Bool, bottom: CGFloat) -> some View {
+    private func pane(_ t: RoomTheme, _ room: WorkoutRoom, wet: Bool, bottom: CGFloat) -> some View {
         let typing = editing != nil, big = Big(model, leadsBack: desk.leadsBack), r = resting, press = { (p: WorkoutDesk.Press) in store.press(p) }
+        // one that was left and waits is only there to be seen: the button goes on with it, and the row at the top puts it away
+        let waits = model.state == .waiting
         return VStack(spacing: 0) {
             WorkoutTop(model: model, smaller: store.smaller) { press(.tap($0)) }
             if !typing {
                 WorkoutWay(model: model, on: r.map { $0.model.rested?.key } ?? desk.lift?.key, line: r == nil && !desk.leadsBack ? model.then : nil) { press(.list) }
+                    .modifier(WorkoutStill(on: waits))
             }
             Group {
                 if let r {
@@ -138,16 +142,16 @@ struct WorkoutLive: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !typing { slot(room, r) }
+            .modifier(WorkoutStill(on: waits))
+            if !typing { slot(t, room, r) }
             let foot = WorkoutGo(title: big.title, strong: big.strong, dim: dim) { press(.button) }.padding(.bottom, typing ? 8 : room.bare ? 14 : 0)
             if wet { foot } else { foot.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { reached($0 + bottom) } }
         }
-        // it waits, or the page is starting again: only the button can be pressed, once that counts
         .allowsHitTesting(!wet)
     }
 
     /// The place over the big button: the shell's toasts stand there, and what the watch or the first rest have to say.
-    @ViewBuilder private func slot(_ room: WorkoutRoom, _ r: (model: WorkoutModel, rest: WorkoutModel.Rest)?) -> some View {
+    @ViewBuilder private func slot(_ t: RoomTheme, _ room: WorkoutRoom, _ r: (model: WorkoutModel, rest: WorkoutModel.Rest)?) -> some View {
         let high = t.px(room.low ? 48 : 52)
         if let r, let offer = r.model.offer {
             TimelineView(WorkoutOnce(at: r.rest.ends.addingTimeInterval(WorkoutOfferLine.wait - r.rest.total))) { c in
@@ -163,10 +167,16 @@ struct WorkoutLive: View {
 
     // MARK: To the side
 
-    /// The exercise before or after this one, as if it had been pressed in the list.
+    /// The exercise before or after the one on the glass; nil: there is none on that side.
+    static func beside(_ way: Int, of key: String?, in model: WorkoutModel) -> String? {
+        guard let i = model.lifts.firstIndex(where: { $0.key == key }), model.lifts.indices.contains(i + way) else { return nil }
+        return model.lifts[i + way].key
+    }
+
+    /// As if it had been pressed in the list.
     private func beside(_ way: Int) {
-        guard editing == nil, let i = shown, model.lifts.indices.contains(i + way) else { return }
-        store.press(.pick(model.lifts[i + way].key))
+        guard editing == nil, resting == nil, let key = Self.beside(way, of: desk.lift?.key, in: model) else { return }
+        store.press(.pick(key))
     }
 
     /// The side the exercise on the glass comes from: that of its place after the last one's.
@@ -194,7 +204,13 @@ struct WorkoutLive: View {
 /// Now, and once more at that moment.
 struct WorkoutOnce: TimelineSchedule {
     let at: Date
-    func entries(from start: Date, mode: Mode) -> [Date] { start < at ? [start, at] : [start] }
+    func entries(from start: Date, mode: Mode) -> WorkoutMoments { WorkoutMoments(from: start) { $0 < at ? at : nil } }
+}
+
+/// It can be seen and read, and takes no press.
+struct WorkoutStill: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { content.disabled(on).allowsHitTesting(!on).opacity(on ? 0.4 : 1) }
 }
 
 /// A finger that goes to the side (`ProgressMonthPan`'s rule: one that goes up or down is the list's).

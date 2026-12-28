@@ -1376,7 +1376,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
 
     public override var childForStatusBarStyle: UIViewController? { ownsStatusBar ? nil : selectedViewController }
     public override var childForStatusBarHidden: UIViewController? { ownsStatusBar ? nil : selectedViewController }
-    public override var preferredStatusBarStyle: UIStatusBarStyle { look.paper ? .darkContent : .lightContent }
+    public override var preferredStatusBarStyle: UIStatusBarStyle { look.paper && !(rules.fullUp && (workoutLayer as? NativeTabFront)?.darkAtTheTop == true) ? .darkContent : .lightContent }
     public override var prefersStatusBarHidden: Bool { false }
 
     // MARK: Introspection

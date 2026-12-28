@@ -11,6 +11,8 @@ final class WorkoutFullController: UIViewController, NativeTabFront {
     let host: UIHostingController<WorkoutScreen>
     /// How far what stands at the bottom reaches up from the screen's edge: the shell's toasts go over it.
     private(set) var over: CGFloat = 0
+    /// The water of a rest stands under the iPhone's clock.
+    private(set) var darkAtTheTop = false { didSet { if darkAtTheTop != oldValue { setNeedsStatusBarAppearanceUpdate() } } }
     /// The sheet over it: all the exercises, the next set's numbers, or a set that is put right.
     private(set) lazy var sheets = SheetSlot<WorkoutSheet>(over: self, wanted: { [store] in store.desk.sheet?.rawValue }, make: { [store] _, gone in
         WorkoutSheet(store: store) {
@@ -21,17 +23,21 @@ final class WorkoutFullController: UIViewController, NativeTabFront {
 
     init(store: WorkoutStore) {
         self.store = store
-        let height = Reach()
-        host = UIHostingController(rootView: WorkoutScreen(store: store) { height.told($0) })
+        let ear = Ear()
+        host = UIHostingController(rootView: WorkoutScreen(store: store, reached: { ear.reached($0) }, sunk: { ear.sunk($0) }))
         super.init(nibName: nil, bundle: nil)
-        height.told = { [weak self] h in self?.over = h }
+        ear.reached = { [weak self] h in self?.over = h }
+        ear.sunk = { [weak self] on in self?.darkAtTheTop = on }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Hands the screen's word on, which is made before the controller is.
-    @MainActor private final class Reach { var told: (CGFloat) -> Void = { _ in } }
+    /// Hands the screen's words on, which is made before the controller is.
+    @MainActor private final class Ear {
+        var reached: (CGFloat) -> Void = { _ in }
+        var sunk: (Bool) -> Void = { _ in }
+    }
 
     var front: UIView? { host.view }
 

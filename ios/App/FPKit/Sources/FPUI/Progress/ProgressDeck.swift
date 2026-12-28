@@ -7,6 +7,12 @@ import FPCore
 @MainActor
 protocol NativeTabFront: UIViewController {
     var front: UIView? { get }
+    /// It is dark where the iPhone's own clock stands, whatever the room.
+    var darkAtTheTop: Bool { get }
+}
+
+extension NativeTabFront {
+    var darkAtTheTop: Bool { false }
 }
 
 /// What stands in the slot of a tab drawn from blocks: the stack, and over it, while a day is open, the layer with the

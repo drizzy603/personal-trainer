@@ -181,6 +181,8 @@ struct WorkoutDigits: View {
         }
         .foregroundStyle(t.color(.accent)).lineLimit(1)
         .frame(height: t.px(size) * 0.95)
+        // a face's own box is half as high again, and would lie over the buttons for VoiceOver's finger
+        .contentShape(.accessibility, Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: spoken ?? text))
         .accessibilityAddTraits(.updatesFrequently)
@@ -202,7 +204,7 @@ struct WorkoutNextLine: View {
             Text(verbatim: text).settingsText(one ? size : 15, line: one ? 20 : 18, weight: 560, em: t.rowTracking, t).foregroundStyle(t.color(.text))
                 .multilineTextAlignment(.center).lineLimit(one ? 1 : 2).minimumScaleFactor(0.7)
                 .frame(maxWidth: place).fixedSize(horizontal: one, vertical: false)
-            if let lift { WorkoutMenu(rows: lift.menu ?? [], spoken: lift.name + ", more", press: press).padding(.horizontal, -4) }
+            if let lift { WorkoutMenu(rows: lift.menu ?? [], spoken: lift.name + ", more", raised: t.px(room.low ? 7 : 5), press: press).padding(.horizontal, -4) }
         }
         .padding(.leading, t.px(20))
         .frame(maxWidth: .infinity).frame(height: max(36, t.px(room.low ? 36 : 44)))
@@ -270,14 +272,9 @@ struct WorkoutTide: TimelineSchedule {
     let ends: Date
     let still: Bool
 
-    func entries(from start: Date, mode: Mode) -> AnyIterator<Date> {
+    func entries(from start: Date, mode: Mode) -> WorkoutMoments {
         let by: TimeInterval = still || mode == .lowFrequency ? 1 : 1.0 / 15
-        var at: Date? = start
-        return AnyIterator {
-            guard let now = at else { return nil }
-            at = now < ends ? min(ends, now.addingTimeInterval(by)) : nil
-            return now
-        }
+        return WorkoutMoments(from: start) { now in now < ends ? min(ends, now.addingTimeInterval(by)) : nil }
     }
 }
 

@@ -51,6 +51,16 @@ struct WorkoutPaint: Equatable {
     }
 }
 
+extension RoomTheme {
+    /// Larger words are as large as the owner has them, unless the glass (`height` without the strip of the iPhone's clock)
+    /// is too low for everything a resting workout holds: then they are what fits, never smaller than they are drawn for
+    /// everybody. It goes by the glass alone, so that no word changes its size from one set to the next.
+    func fitting(_ height: CGFloat) -> RoomTheme {
+        let size = [TextSize.xxLarge, .xLarge].first { $0 <= textSize && height / ChatType.scale(for: $0) >= 560 } ?? min(textSize, .large)
+        return size == textSize ? self : RoomTheme(tokens: tokens, paper: paper, textSize: size)
+    }
+}
+
 /// How much room the screen has, for the text size it is drawn at.
 struct WorkoutRoom: Equatable {
     /// In points.
@@ -150,6 +160,8 @@ struct WorkoutMenu: View {
     let spoken: String
     /// On a round ground, as the row at the top has it.
     var round = false
+    /// Its press area lies this much higher than its dots, where something else to press stands right under them.
+    var raised: CGFloat = 0
     let press: (ProgressTap) -> Void
     @State private var down = false
     @Environment(\.roomTheme) private var t
@@ -166,7 +178,7 @@ struct WorkoutMenu: View {
             .frame(width: 44, height: 44)
             .accessibilityHidden(true)
             .overlay {
-                if !p.wet { WorkoutMenuButton(rows: rows, spoken: spoken, style: t.interfaceStyle, down: $down, press: press) }
+                if !p.wet { WorkoutMenuButton(rows: rows, spoken: spoken, style: t.interfaceStyle, down: $down, press: press).offset(y: -raised) }
             }
     }
 }
@@ -244,6 +256,12 @@ struct WorkoutTop: View {
 
 // MARK: - The way
 
+/// As wide as it is, and a little higher.
+private struct WorkoutReach: Shape {
+    let by: CGFloat
+    func path(in r: CGRect) -> Path { Path(r.insetBy(dx: 0, dy: -by)) }
+}
+
 /// Every exercise as a stroke as long as its sets are many, filled as far as it is done; under it what comes after this one.
 /// All of it opens the list.
 struct WorkoutWay: View {
@@ -279,7 +297,7 @@ struct WorkoutWay: View {
             }
             .padding(.horizontal, t.px(20)).padding(.top, t.px(room.low ? 6 : 9))
             .frame(maxWidth: .infinity, minHeight: max(room.low ? 40 : 44, t.px(room.low ? 40 : 44)), alignment: .topLeading)
-            .contentShape(Rectangle().inset(by: room.low ? -2 : 0))
+            .contentShape(WorkoutReach(by: room.low ? 2 : 0))
         }
         .buttonStyle(WorkoutDim(id: "way"))
         .accessibilityElement(children: .ignore)

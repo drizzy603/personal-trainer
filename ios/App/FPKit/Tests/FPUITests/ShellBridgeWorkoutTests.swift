@@ -439,6 +439,29 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(stand.moves, ["up", "down", "up", "down", "up", "down"])
     }
 
+    // MARK: The iPhone's clock
+
+    /// It is light while the water of a rest stands under it, in the paper room too, and dark again once it does not.
+    func test24TheClockOnTheWater() async throws {
+        let s = try await full(), h = try host(s)
+        func rest(_ left: Double, rev: Int) throws {
+            var r = try XCTUnwrap(WorkoutFixtures.object("answered")["rest"] as? [String: Any])
+            r["ends"] = (Date().timeIntervalSince1970 + left) * 1000
+            try push(s, "answered", rev: rev, changing: ["rest": r])
+        }
+        XCTAssertEqual(s.root.preferredStatusBarStyle, .darkContent)
+        try rest(150, rev: 3)
+        try await expect("on water") { s.root.preferredStatusBarStyle == .lightContent }
+        try await free(s)
+        h.store.smaller()
+        XCTAssertEqual(s.root.preferredStatusBarStyle, .darkContent, "the list is there")
+        try await free(s)
+        h.store.larger()
+        XCTAssertEqual(s.root.preferredStatusBarStyle, .lightContent)
+        try rest(80, rev: 4)
+        try await expect("the water has fallen") { s.root.preferredStatusBarStyle == .darkContent }
+    }
+
     // MARK: The probe's hands
 
     /// What the simulator runs press with does what a finger could, and nothing else, and names no exercise.
