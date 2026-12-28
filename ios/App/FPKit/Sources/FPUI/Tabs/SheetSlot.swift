@@ -31,6 +31,9 @@ final class UIKitFormSheets: FormSheets {
 protocol RisingSheet: UIViewController {
     /// UIKit has brought it up, and takes a dismissal.
     var up: Bool { get set }
+    /// How far it reaches up from the screen's bottom edge (0: not on the glass yet), and who hears that it changed.
+    var reach: CGFloat { get }
+    var moved: () -> Void { get set }
 }
 
 /// The one sheet a controller has over it: up while something is wanted there, gone when nothing is. What is wanted has a
@@ -40,7 +43,7 @@ protocol RisingSheet: UIViewController {
 @MainActor
 final class SheetSlot<Sheet: RisingSheet> {
     /// The sheet that is up, or on its way up.
-    private(set) weak var sheet: Sheet?
+    private(set) weak var sheet: Sheet? { didSet { if sheet !== oldValue { moved() } } }
     private var kind: String?
     /// The one that slides away, or waits to stand before it can.
     private var leaving: Sheet?
@@ -51,14 +54,21 @@ final class SheetSlot<Sheet: RisingSheet> {
     private let make: (_ kind: String, _ gone: @escaping () -> Void) -> Sheet
     /// Something else of the iPhone's is up: no sheet comes over it, and what was wanted is given up.
     private let refused: () -> Void
+    /// `reach` changed.
+    private let moved: () -> Void
+
+    /// How far the sheet that is up reaches from the screen's bottom edge: the shell's messages go over it. 0 with none, and
+    /// from the moment it is to go.
+    var reach: CGFloat { sheet?.reach ?? 0 }
 
     /// wanted: the kind of the sheet there is to be; nil: none. make: a new one, which calls `gone` when a finger has dragged
     /// it away.
-    init(over host: UIViewController, wanted: @escaping () -> String?, make: @escaping (_ kind: String, _ gone: @escaping () -> Void) -> Sheet, refused: @escaping () -> Void) {
+    init(over host: UIViewController, wanted: @escaping () -> String?, make: @escaping (_ kind: String, _ gone: @escaping () -> Void) -> Sheet, refused: @escaping () -> Void, moved: @escaping () -> Void) {
         self.host = host
         self.wanted = wanted
         self.make = make
         self.refused = refused
+        self.moved = moved
     }
 
     /// Something is wanted there, another thing, or nothing any more.
@@ -75,6 +85,7 @@ final class SheetSlot<Sheet: RisingSheet> {
         guard sheet == nil, leaving == nil, host.viewIfLoaded?.window != nil else { return }
         guard host.presentedViewController == nil else { return refused() }
         let new = make(want) { [weak self] in self?.sheet = nil }
+        new.moved = { [weak self, weak new] in if let self, self.sheet === new { self.moved() } }
         sheet = new
         kind = want
         sheets.bring(new, over: host) { [weak self, weak new] in
@@ -105,6 +116,8 @@ class FittedSheet<Content: View>: UIViewController, UISheetPresentationControlle
     /// How high its content is without the safe area under it (0: not laid out yet).
     private(set) var tall: CGFloat = 0
     var up = false { didSet { if up, !oldValue { stood() } } }
+    private(set) var reach: CGFloat = 0 { didSet { if reach != oldValue { moved() } } }
+    var moved: () -> Void = {}
     /// How long it takes no touch once it stands: it comes up under the finger that pressed its button, and its Save stands
     /// where that button was. The second of two taps, 0.7 s after the first, pressed it and filed a weigh-in nobody meant
     /// (27 Dec: the weight form is whole with nothing typed); one above the sheet took it down again on its way up, and
@@ -150,9 +163,19 @@ class FittedSheet<Content: View>: UIViewController, UISheetPresentationControlle
         view.addSubview(restView)
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        measure()
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        measure()
         stood()
+    }
+
+    private func measure() {
+        reach = view.window.map { max(0, $0.bounds.maxY - view.convert(view.bounds, to: $0).minY) } ?? 0
     }
 
     /// Once, at whichever comes first: its slot's word that UIKit has brought it up (`up`), or UIKit's own.

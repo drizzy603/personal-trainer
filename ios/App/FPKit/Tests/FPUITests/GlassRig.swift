@@ -166,6 +166,16 @@ final class SheetsStandIn: FormSheets {
 
     func stands(_ sheet: UIViewController) -> Bool { up === sheet }
 
+    /// The sheet on a phone's glass of its own, from `top` down, as UIKit has it once it stands.
+    static func glass(_ sheet: UIViewController, top: CGFloat) -> UIWindow {
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        w.isHidden = false
+        sheet.view.frame = CGRect(x: 0, y: top, width: 402, height: 874 - top)
+        w.addSubview(sheet.view)
+        w.layoutIfNeeded()
+        return w
+    }
+
     /// A finger dragged it down: UIKit took it away by itself.
     func dragged(_ sheet: UIViewController) { if up === sheet { up = nil } }
 

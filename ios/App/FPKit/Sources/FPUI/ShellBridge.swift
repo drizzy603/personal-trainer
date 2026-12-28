@@ -511,7 +511,8 @@ public final class ShellBridge: NSObject {
         b.screens.overNativeTab = { [weak root] in root?.rules.nativeUp != nil }
         b.screens.barHeight = { [weak root, weak b] in
             guard let root else { return 0 }
-            return root.barTaken + (root.visit ? 0 : root.rules.front.flatMap { b?.tabs[$0]?.over } ?? 0)
+            let tab = root.visit ? nil : root.rules.front.flatMap { b?.tabs[$0] }
+            return max(root.barTaken + (tab?.over ?? 0), tab?.sheet ?? 0)
         }
         b.log?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
         b.workout?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }

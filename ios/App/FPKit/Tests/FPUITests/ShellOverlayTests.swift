@@ -391,6 +391,22 @@ final class ShellOverlayTests: XCTestCase {
         }
     }
 
+    /// Over a sheet as tall as the screen there is no room for it: it stands under the iPhone's clock then, where it covers a
+    /// title and not the button at the sheet's foot; under a question's scrim too.
+    func testThePillStandsUnderTheClockWhereThereIsNoRoom() async throws {
+        bar = 800
+        overlay.show(toast: toast("Chat history cleared"))
+        XCTAssertEqual(window.frame.minY, overlay.topInset + 8, accuracy: 0.6)
+        XCTAssertEqual(window.frame.height, 44, accuracy: 1)
+        let wide = window.frame.width
+        overlay.show(confirm: ask())
+        _ = try await elements(3, "a question under it")
+        let image = try shot("toast-clock", .heavyweight), pill = OverlayPaint(overlay.theme.flavor).pill
+        let x = window.frame.width / 2 - wide / 2 + 12, top = overlay.topInset + 8
+        XCTAssertTrue(CoachHomeStoreTests.isColour(image, CGPoint(x: x, y: top + 22), pill), "\(CoachHomeStoreTests.pixel(image, CGPoint(x: x, y: top + 22)))")
+        XCTAssertFalse(CoachHomeStoreTests.isColour(image, CGPoint(x: x, y: top - 4), pill))
+    }
+
     /// A failure is on the room's red; one with Undo keeps the pill, whose Undo is pressed over the pill's whole height.
     func testAFailureIsRedAndUndoAnswers() async throws {
         for room in Self.rooms {

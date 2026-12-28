@@ -1745,7 +1745,7 @@ final class ShellOverlay {
     var returnsFocus: () -> Bool = { false }
     /// Tells VoiceOver of another screen, and where to start on it (nil: at its top). Tests read it.
     var postScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
-    /// The bar's height from the screen's bottom edge, 0 while it is hidden.
+    /// How far what stands at the screen's bottom edge reaches up: the bar with what stands over it, or a sheet; 0 with none.
     var barHeight: () -> CGFloat = { 0 }
     /// The keyboard's height from the screen's bottom edge, 0 while it is down: a pill stands above it.
     private(set) var keys: CGFloat = 0
@@ -1890,7 +1890,7 @@ final class ShellOverlay {
 
     private func content(toast: ToastRequest?, confirm: ConfirmRequest?) -> OverlayRoot {
         OverlayRoot(toast: toast, confirm: confirm, theme: theme, anchor: anchor, bottomInset: bottomInset,
-                    toastStyle: toastStyle, confirmStyle: confirmStyle, serial: serial, topInset: topInset, pillBottom: pillBottom(bottomInset),
+                    toastStyle: toastStyle, confirmStyle: confirmStyle, serial: serial, topInset: topInset, pillBottom: pillBottom(on: screen, clock: topInset),
                     lingers: lingers != nil,
                     answer: { [weak self] c, yes in self?.answer(c, yes) },
                     undo: { [weak self] t in
@@ -1924,7 +1924,7 @@ final class ShellOverlay {
         host.overrideUserInterfaceStyle = theme.interfaceStyle
         if toastStyle == .tab || confirmStyle == .tab { bottomInset = Self.homeInset(of: window) }
         topInset = statusBottom(beside: window)
-        window.frame = frame(screen: window.windowScene?.screen.bounds ?? UIScreen.main.bounds, statusBottom: topInset)
+        window.frame = frame(screen: screen, statusBottom: topInset)
         window.isHidden = false
         bottomInset = Self.homeInset(of: window)
         host.rootView = content(toast: toast, confirm: confirm)
@@ -1933,9 +1933,15 @@ final class ShellOverlay {
     /// The status bar's bottom, as `layout()` last read it.
     private(set) var topInset: CGFloat = 47
 
-    /// How far above the screen's bottom a pill's own bottom is: 16 above the bar, the keyboard or the home indicator,
-    /// whichever is highest.
-    func pillBottom(_ home: CGFloat) -> CGFloat { max(barHeight(), home, keys) + SettingsToastView.gap }
+    /// How far above the screen's bottom a pill's own bottom is: 16 above the bar, a sheet, the keyboard or the home
+    /// indicator, whichever is highest. Where that leaves it no room (a sheet as tall as the screen) it stands 8 under the
+    /// iPhone's clock, over the sheet's title and not over its Save.
+    private func pillBottom(on screen: CGRect, clock: CGFloat) -> CGFloat {
+        let wanted = max(barHeight(), bottomInset, keys) + SettingsToastView.gap
+        return toast.map { min(wanted, screen.height - clock - 8 - pillSize($0, width: screen.width).height) } ?? wanted
+    }
+
+    private var screen: CGRect { window?.windowScene?.screen.bounds ?? UIScreen.main.bounds }
 
     /// The window's safe area moved (it showed, the screen's own changed): the confirm sheet follows it.
     private func insetsChanged() {
@@ -1971,7 +1977,7 @@ final class ShellOverlay {
             let s = pillSize(toast, width: screen.width)
             // as much on both sides, in whole points: its middle is the screen's, where a question's window has it
             let side = ((screen.width - s.width) / 2).rounded(.down)
-            return CGRect(x: screen.minX + side, y: screen.maxY - pillBottom(bottomInset) - s.height,
+            return CGRect(x: screen.minX + side, y: screen.maxY - pillBottom(on: screen, clock: statusBottom()) - s.height,
                           width: screen.width - 2 * side, height: s.height)
         }
         let top = anchor ?? statusBottom()

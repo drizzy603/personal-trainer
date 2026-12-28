@@ -19,7 +19,7 @@ final class WorkoutFullController: UIViewController, NativeTabFront {
             gone()
             store.sheetGone()
         }
-    }, refused: { [store] in store.sheetGone() })
+    }, refused: { [store] in store.sheetGone() }, moved: { [store] in store.hooks.floated() })
 
     init(store: WorkoutStore) {
         self.store = store

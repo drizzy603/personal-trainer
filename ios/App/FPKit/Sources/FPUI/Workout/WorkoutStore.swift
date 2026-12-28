@@ -104,10 +104,11 @@ final class WorkoutStore: ObservableObject {
             note("model rev \(m.rev) ignored: not newer than rev \(cur.rev)")
             return false
         }
-        let orders = desk.take(m, now: clock())
+        let was = desk.model, orders = desk.take(m, now: clock())
         note("model rev \(m.rev): \(m.state.rawValue), \(m.count.done) of \(m.count.of)\(m.rest == nil ? "" : ", resting")")
         for line in m.skipped where saidOut.insert(line).inserted { log.notice("workout: left out \(line, privacy: .private(mask: .hash))") }
         run(orders)
+        if m.rest == nil, let was, let r = was.rest, ends == r.ends, clock() >= r.ends { go(was, r.ends) }   // the page's own clock came to its end first
         arm()
         if let p = m.picture, let w = wanted, !w.read, p.key == w.key {
             if p.ready { stepPicture() } else { wanted = nil }
@@ -322,7 +323,7 @@ final class WorkoutStore: ObservableObject {
         let left = r.ends.timeIntervalSince(clock())
         guard left > 0 else {
             ends = nil
-            go(r.ends, 1 + left)
+            desk.model.map { go($0, r.ends) }
             return run(desk.tick(now: clock()))
         }
         ended = nil
@@ -336,10 +337,11 @@ final class WorkoutStore: ObservableObject {
         }
     }
 
-    /// "Go", for what is left of its second.
-    private func go(_ end: Date, _ left: TimeInterval) {
+    /// "Go", for what is left of its second, on the model whose rest has ended.
+    private func go(_ rested: WorkoutModel, _ end: Date) {
+        let left = 1 - clock().timeIntervalSince(end)
         guard left > 0, ended?.rest?.ends != end else { return }
-        ended = desk.model
+        ended = rested
         let era = era
         wait(left) { [weak self] in
             guard let self, self.era == era, self.ended?.rest?.ends == end else { return }

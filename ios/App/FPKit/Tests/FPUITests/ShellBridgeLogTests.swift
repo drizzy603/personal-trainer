@@ -647,6 +647,16 @@ final class ShellBridgeLogTests: TabBridgeCase {
         XCTAssertNil(stand.up)
     }
 
+    /// A message of the shell's goes above the form's sheet, whose Save it would cover.
+    func test25AToastGoesOverTheForm() async throws {
+        let (s, store) = try await formed(), sheet = try XCTUnwrap(stand.up as? LogFormSheet)
+        let phone = SheetsStandIn.glass(sheet, top: 260)
+        defer { phone.isHidden = true }
+        XCTAssertEqual(pill(s), phone.bounds.height - 260, accuracy: 0.6)
+        store.formActions.cancel()
+        XCTAssertEqual(pill(s), s.root.barTaken + (try log(s)).over, accuracy: 0.6)
+    }
+
     /// The sheet comes up under the finger that pressed its button, and its Save stands where that button was: until it has
     /// stood for the store's own rest it takes no touch. The second of two taps on Body's button, 0.7 s after the first,
     /// filed a weigh-in nobody meant (27 Dec, on the simulator: the weight form is whole with nothing typed).

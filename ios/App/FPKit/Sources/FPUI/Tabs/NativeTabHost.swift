@@ -47,6 +47,9 @@ protocol NativeTabHost: AnyObject {
 
     /// How far a button of its own stands up over the tab bar: the shell's toast goes above it.
     var over: CGFloat { get }
+    /// How far a sheet of its own reaches up from the screen's bottom edge, over the bar: the toast goes above that too,
+    /// or it would cover the sheet's Save.
+    var sheet: CGFloat { get }
 
     /// A second tap on the tab.
     func retap()
@@ -69,5 +72,6 @@ protocol NativeTabHost: AnyObject {
 extension NativeTabHost {
     func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void) {}
     var over: CGFloat { 0 }
+    var sheet: CGFloat { 0 }
 }
 #endif

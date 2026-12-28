@@ -181,6 +181,7 @@ public struct WorkoutDesk: Sendable {
             if Meaning(was) != Meaning(m) { buttonUntil = now.addingTimeInterval(Self.longRest); out?.seen = true }
             if was.state != m.state || (was.rest == nil) != (m.rest == nil) { rest(Self.rest, now) }
             if let o = owed, now < o.until { rest(o.rest, now) }
+            if m.rest == nil, let r = was.rest { orders += over(r, now) }   // the page's own clock can come to its end first
             if m.record != nil, m.count.done > was.count.done { orders.append(.feel(.record)) }
             if m.state == .end, was.state != .end { orders.append(.feel(.done)) }
         }
@@ -464,18 +465,21 @@ public struct WorkoutDesk: Sendable {
         }
     }
 
-    /// The clock moved on. The end of a rest is felt when it comes, not when somebody is back in the app long after it.
+    /// The clock moved on.
     public mutating func tick(now: Date) -> [Order] {
         guard let r = model?.rest, now >= r.ends else { return [] }
-        var orders: [Order] = []
-        if felt != r.ends {
-            felt = r.ends
-            if now < r.ends.addingTimeInterval(1) { orders.append(.feel(.done)) }
-        }
+        var orders = over(r, now)
         if up, told != r.ends {
             told = r.ends
             orders.append(.ask(.workoutAct(id: "rest.over", value: r.mark), .quiet))
         }
         return orders
+    }
+
+    /// The end of a rest is felt once, when it comes, not when somebody is back in the app long after it.
+    private mutating func over(_ r: WorkoutModel.Rest, _ now: Date) -> [Order] {
+        guard now >= r.ends, felt != r.ends else { return [] }
+        felt = r.ends
+        return now < r.ends.addingTimeInterval(1) ? [.feel(.done)] : []
     }
 }

@@ -245,6 +245,26 @@ final class WorkoutStoreTests: XCTestCase {
         XCTAssertFalse(r.store.over)
     }
 
+    /// The page's own clock came to the end first, and its next model with it: "Go" stands on the model that rested.
+    func testGoByThePagesWord() throws {
+        let r = Rig()
+        r.up(try resting(r, 60))
+        r.store.apply(try resting(r, 56, rev: 2))
+        r.now += 56.02
+        r.store.apply(try Self.model(rev: 3))
+        XCTAssertEqual([r.store.ended?.rev, r.store.model?.rev], [2, 3])
+        r.pass(0.9)
+        XCTAssertTrue(r.store.over)
+        r.pass(0.2)
+        XCTAssertFalse(r.store.over)
+        XCTAssertEqual(r.heard.filter { $0 == "feel done" }.count, 1)
+        // skipped a moment before its end
+        r.store.apply(try resting(r, 60, rev: 4))
+        r.now += 59.9
+        r.store.apply(try Self.model(rev: 5))
+        XCTAssertFalse(r.store.over)
+    }
+
     /// Another end of the same rest (− 15 s, + 30 s): the clock that ran for the first one says nothing.
     func testAMovedEndIsTheOneThatCounts() throws {
         let r = Rig()

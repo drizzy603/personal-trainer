@@ -34,7 +34,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
             gone()
             store.formDragged()
         }
-    }, refused: { [store] in store.putFormAway() })
+    }, refused: { [store] in store.putFormAway() }, moved: { [store] in store.hooks.floated() })
     /// Where VoiceOver goes (a test's own).
     var focusScreen: (Any?) -> Void = { UIAccessibility.post(notification: .screenChanged, argument: $0) }
 

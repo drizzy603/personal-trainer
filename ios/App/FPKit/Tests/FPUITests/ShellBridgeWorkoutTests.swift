@@ -766,5 +766,23 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         tap(s, "progress")
         XCTAssertEqual(bottom(), s.root.barTaken + 16, accuracy: 0.6)
     }
+
+    /// Over a sheet it goes above the sheet's top, whose Save it would cover (28 Dec, in the walk through the app), and back
+    /// over the button once the sheet goes.
+    func test19AToastGoesOverASheet() async throws {
+        let (s, h, stand) = try await fixing()
+        let sheet = try XCTUnwrap(stand.up as? WorkoutSheet)
+        try await expect("its button on the glass") { h.over > 0 }
+        let phone = SheetsStandIn.glass(sheet, top: 300)
+        defer { phone.isHidden = true }
+        XCTAssertEqual(pill(s), phone.bounds.height - 300, accuracy: 0.6)
+        sheet.view.frame.origin.y = 120
+        sheet.view.frame.size.height = phone.bounds.height - 120
+        sheet.view.layoutIfNeeded()
+        XCTAssertEqual(pill(s), phone.bounds.height - 120, accuracy: 0.6, "as the sheet grows")
+        try await free(s)
+        h.store.press(.close)
+        XCTAssertEqual(pill(s), h.over, accuracy: 0.6)
+    }
 }
 #endif

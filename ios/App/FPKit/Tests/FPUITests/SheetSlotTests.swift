@@ -13,7 +13,11 @@ final class SheetSlotTests: XCTestCase {
         override var presentedViewController: UIViewController? { other }
     }
 
-    private final class Sheet: UIViewController, RisingSheet { var up = false }
+    private final class Sheet: UIViewController, RisingSheet {
+        var up = false
+        var reach: CGFloat = 0 { didSet { moved() } }
+        var moved: () -> Void = {}
+    }
 
     private func host(_ window: UIWindow) -> Host {
         let h = Host()
@@ -34,7 +38,7 @@ final class SheetSlotTests: XCTestCase {
     func testOneThatVanishedLeavesItsPlace() throws {
         let host = host(window), stand = SheetsStandIn()
         var wanted: String? = "list"
-        let slot = SheetSlot<Sheet>(over: host, wanted: { wanted }, make: { _, _ in Sheet() }, refused: {})
+        let slot = SheetSlot<Sheet>(over: host, wanted: { wanted }, make: { _, _ in Sheet() }, refused: {}, moved: {})
         slot.sheets = stand
         stand.held = []
         slot.follow()
@@ -53,7 +57,7 @@ final class SheetSlotTests: XCTestCase {
     func testNoneOverSomethingElseOfTheIPhones() {
         let host = host(window), stand = SheetsStandIn()
         var wanted: String? = "list", given = 0
-        let slot = SheetSlot<Sheet>(over: host, wanted: { wanted }, make: { _, _ in Sheet() }, refused: { given += 1; wanted = nil })
+        let slot = SheetSlot<Sheet>(over: host, wanted: { wanted }, make: { _, _ in Sheet() }, refused: { given += 1; wanted = nil }, moved: {})
         slot.sheets = stand
         host.other = UIViewController()
         slot.follow()
@@ -66,6 +70,34 @@ final class SheetSlotTests: XCTestCase {
         slot.follow()
         XCTAssertTrue(stand.up is Sheet)
         XCTAssertEqual(given, 1)
+    }
+
+    /// How far the sheet reaches up is told as it changes, and it is none from the moment the sheet is to go, whoever takes it
+    /// away: the shell's messages stand over it.
+    func testHowFarItReachesUp() throws {
+        let host = host(window), stand = SheetsStandIn()
+        var wanted: String? = "list", told = 0, gone: () -> Void = {}
+        let slot = SheetSlot<Sheet>(over: host, wanted: { wanted }, make: { _, drop in gone = drop; return Sheet() }, refused: {}, moved: { told += 1 })
+        slot.sheets = stand
+        XCTAssertEqual(slot.reach, 0)
+        slot.follow()
+        let first = try XCTUnwrap(stand.up as? Sheet)
+        told = 0
+        first.reach = 400
+        XCTAssertEqual([slot.reach, CGFloat(told)], [400, 1])
+        wanted = nil
+        slot.follow()
+        XCTAssertEqual([slot.reach, CGFloat(told)], [0, 2], "on its way down")
+        first.reach = 200
+        XCTAssertEqual(slot.reach, 0, "it is no longer the one that is up")
+        wanted = "list"
+        stand.dragged(first)
+        slot.follow()
+        let second = try XCTUnwrap(stand.up as? Sheet)
+        second.reach = 300
+        told = 0
+        gone()
+        XCTAssertEqual([slot.reach, CGFloat(told)], [0, 1], "a finger dragged it away")
     }
 }
 #endif

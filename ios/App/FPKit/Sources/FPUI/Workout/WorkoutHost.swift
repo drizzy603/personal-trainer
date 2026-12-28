@@ -45,6 +45,7 @@ final class WorkoutHost: NativeTabHost {
     var snapshot: Intent { .workoutSnapshot }
     /// The full workout has no bar under it: its bottom button takes the bar's place.
     var over: CGFloat { full?.over ?? 0 }
+    var sheet: CGFloat { full?.sheets.reach ?? 0 }
 
     func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) {
         store.hooks.toast = toast

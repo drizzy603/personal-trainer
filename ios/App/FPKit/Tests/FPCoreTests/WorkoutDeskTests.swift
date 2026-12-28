@@ -704,6 +704,21 @@ final class WorkoutDeskTests: XCTestCase {
         XCTAssertEqual(asks(gone.tick(now: r.ends.addingTimeInterval(2))).count, 1, "and now it can be told")
     }
 
+    /// The page's own clock can say it first: the rest is over all the same, and it is felt. One that was skipped is not.
+    func testTheRestIsOverByThePagesWord() throws {
+        let r = try XCTUnwrap(try desk("record").model?.rest), then = try model("record", ["rest": .null])
+        for (after, felt) in [(0, true), (0.9, true), (-0.1, false), (-60, false), (30, false)] as [(Double, Bool)] {
+            var d = try desk("record")
+            let now = r.ends.addingTimeInterval(after)
+            XCTAssertEqual(d.take(then, now: now).contains(.feel(.done)), felt, "\(after)")
+            XCTAssertEqual(d.tick(now: now.addingTimeInterval(0.1)), [], "\(after): it is gone")
+        }
+        // felt by the clock already
+        var d = try desk("record")
+        _ = d.tick(now: r.ends)
+        XCTAssertFalse(d.take(then, now: r.ends.addingTimeInterval(0.1)).contains(.feel(.done)))
+    }
+
     // MARK: Sizes, the first model and the end
 
     func testASizeThePageAsksForAndOneTheOwnerTook() throws {
