@@ -75,7 +75,9 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            phone's text size), coach (the native hub at the stack's root, its ground drawn in its room) and log/workout
            (a web tab under the glass bar, the page in its room, its words as much larger as its boxes; from build 67
            the Log is the iPhone's own, so this launch's policy file says screens.log "off": the checks are about the
-           page itself on the glass), and settings (from build 65 the native Settings on
+           page itself on the glass; and three more by the native Log's own routes, a day of the week that is not today
+           (log/day/<date>), another place (log/body) and a form over it (log/form/weight): the Log NATIVE where the route
+           says, the list in its room's ground whatever the phone says, the bar asking for the room's look), and settings (from build 65 the native Settings on
            the tab root: the list in its room's ground whatever the phone says, its bar drawn in the room's look; then a
            visit, one of the page's sheets over it, the bar down; the page's own Settings on the classic root and under
            an older binary); on each the bar asks for the room's look, and over
@@ -89,7 +91,7 @@ Scenarios, in this order (prepare and restore always run; --only picks among the
            sheet up and without, its shot draws no band behind the status
            bar: down the bar's height the page's side margin reads as it does just under it (from iOS 27.0 UIKit's
            top scroll edge effect drew the web view's paper there on a dark phone, a grey haze over Lime, until
-           ShellWebView hid it). Shots coach-chat-*, coach-home-*, tabs-log-*, tabs-settings-*, tabs-visit-*; the
+           ShellWebView hid it). Shots coach-chat-*, coach-home-*, tabs-log-*, tabs-logday-*, tabs-logbody-*, tabs-logform-*, tabs-settings-*, tabs-visit-*; the
            phone's settings go back
   typing   (build 63) typing replies on the stand-in streaming (coach-stub.py's streams, -fpApiBase), a canary as the key (set
            in the page; it rides only in each coachFetch's headers): a long reply's words grow in steps across the frames
@@ -156,6 +158,7 @@ Exit 1 when any check fails, 2 on bad arguments, when the paired simulators' loc
 container or preferences cannot be read (nothing run), 143 after a SIGTERM (restore and the put-back ran first).
 """
 import argparse
+import datetime
 import fnmatch
 import glob
 import hashlib
@@ -218,7 +221,7 @@ def combo_names():
 # Each scenario's shots by name (fnmatch patterns; the root's prefix goes in front): its older ones are removed before it
 # runs, and every shot it takes must be one of them. test-native.sh's route shots share the folder (coach-chat.png,
 # coach-chat-2-dark.png), so the combos' are named whole.
-COMBO_SHOTS = ('coach-chat-', 'coach-home-', 'tabs-log-', 'tabs-settings-', 'tabs-visit-')
+COMBO_SHOTS = ('coach-chat-', 'coach-home-', 'tabs-log-', 'tabs-logday-', 'tabs-logbody-', 'tabs-logform-', 'tabs-settings-', 'tabs-visit-')
 SHOTS = {'keys': ('keys-*',), 'live': ('live-*',), 'connect': ('connect-*',), 'textoff': ('textoff-*',), 'typing': ('typing-*',),
          'combos': tuple(head + tail for *_x, tail in combo_names() for head in COMBO_SHOTS)}
 # N5: the pending photo's tallest, in points at the Large text size (CoachComposer's imageCap: the web's 140 px, 96 under
@@ -1826,6 +1829,7 @@ def scen_combos(c):
             combo_chat(c, s, room, style, category, appearance, 'coach-chat-' + tail, combo + ', coach/chat')
             combo_hub(c, s, room, appearance, 'coach-home-' + tail, combo + ', coach')
             combo_log(c, s, room, appearance, size, 'tabs-log-' + tail, combo + ', log/workout')
+            combo_log_native(c, s, room, appearance, tail, combo)
             combo_settings(c, s, room, appearance, tail, combo + ', settings')
     finally:
         try:
@@ -1926,6 +1930,54 @@ def page_log(e):
     the Coach still the iPhone's."""
     return (nsh.rtab(e, 'log').get('mode') in (None, 'web') and (root(e).get('kind'), root(e).get('fellBack')) == ('tabs', None)
             and rcoach(e).get('mode') == 'native')
+
+
+def other_day(today):
+    """A day of today's week (Monday to Sunday) that is not today: Monday, or Tuesday on a Monday."""
+    dow = today.weekday()
+    return today + datetime.timedelta(days=1 if dow == 0 else -dow)
+
+
+# The native Log by its own routes (build 67): what the launch is called, its route, and where the glass must stand.
+NATIVE_LOG = (('day', lambda: 'log/day/' + other_day(datetime.date.today()).isoformat(), {'place': 'workout', 'day': 'another', 'form': None},
+               'another day of the week'),
+              ('body', lambda: 'log/body', {'place': 'body', 'day': 'none', 'form': None}, 'the Body place'),
+              ('form', lambda: 'log/form/weight', {'place': 'body', 'day': 'none', 'form': 'weight'}, 'the weight form over the Body place'))
+
+
+def native_log(e, want):
+    """A state in which the native Log stands where a route asked for: Log selected and NATIVE with no visit, its main
+    screen drawn on that place and day, and the form over it or none."""
+    own, rl, form = (e or {}).get('log') or {}, nsh.rtab(e, 'log'), ((e or {}).get('log') or {}).get('form') or {}
+    return bool(root(e).get('selected') == 'log' and rl.get('mode') == 'native' and rl.get('visit') is False and own.get('path') == []
+                and own.get('blocks') and own.get('place') == want['place'] and own.get('day') == want['day']
+                and form.get('kind') == want['form'] and (not want['form'] or form.get('fields')))
+
+
+def combo_log_native(c, s, room, appearance, tail, combo):
+    """Three launches on the native Log's own routes: a day, a place and a form. Nothing where the Log is the page's."""
+    if not c.log:
+        return
+    for what, route, want, says in NATIVE_LOG:
+        name, cb = 'tabs-log%s-%s' % (what, tail), '%s, %s' % (combo, 'log/day/<another day>' if what == 'day' else route())
+        ev = probe(c, name, [[{'op': 'log.wait', 'path': [], 'form': bool(want['form']), 'ms': 10000}, wait(900), state('log'), js('room', ROOM_JS),
+                              js('scheme', nsh.SCHEME_JS), mark(name)]], args=['-devNav', route(), '-devTheme', room])
+        e, rm = ev.state('log'), result(ev, 'room')
+        sees_phone(c, s, cb, ev, appearance)
+        own, rw, rb = (e or {}).get('log') or {}, rweb(e), rbar(e)
+        c.check(s, '%s: the Log tab is NATIVE on %s, drawn; the web view under it, hidden%s' % (cb, says, '' if want['form'] else '; the bar visible'),
+                native_log(e, want) and (ev.first('log.wait') or {}).get('ok') is True and rw.get('inWindow') is True and rw.get('hidden') is True
+                and (bool(want['form']) or (rb.get('hidden') is False and rb.get('h') == nsh.BAR_H)),
+                {'wait': short(ev.first('log.wait') or {}, ('ok', 'error', 'ms')), 'selected': root(e).get('selected'), 'log': nsh.rtab(e, 'log'),
+                 'own': short(own, ('path', 'place', 'day')), 'blocks': len(own.get('blocks') or []), 'form': short(own.get('form') or {}, ('kind', 'fields')),
+                 'web': short(rw, ('inWindow', 'hidden')), 'bar': short(rb, ('hidden', 'h'))})
+        if not want['form']:
+            luma, seen = ground(e, shot_of(c, ev.tag, name))
+            c.check(s, '%s: the native Log draws its room\'s ground, whatever the phone says (the left edge strip\'s mean luminance %s of 255)' % (
+                cb, bound(LOOK[room])), looks(luma, LOOK[room]), seen)
+            # the Log's rows and the button that floats over the bar lie under the glass: what the bar asks for is judged, its mean is not
+            bar_look(c, s, cb, e, ev.tag, name, room, drawn=False)
+        c.check(s, '%s: the page paints its room (data-room %s)' % (cb, room), rm.get('room') == room, rm)
 
 
 def combo_log(c, s, room, appearance, size, name, combo):
@@ -2386,6 +2438,22 @@ def self_test():
         case('a classic-root launch gets no file: its Log is the page\'s anyway', nsh.web_log(classic67) == []
              and not os.path.exists(os.path.join(d, nsh.WEB_LOG_FILE)))
 
+    # the native Log where a route asked for it (build 67)
+    def stands(want, **k):
+        own = dict({'path': [], 'blocks': ['rows'], 'place': want['place'], 'day': want['day'],
+                    'form': {'kind': want['form'], 'fields': ['number']} if want['form'] else None}, **{x: v for x, v in k.items() if x not in ('mode', 'visit', 'selected')})
+        return native_log({'log': own, 'shell': {'root': {'kind': 'tabs', 'selected': k.get('selected', 'log'),
+                                                           'log': {'mode': k.get('mode', 'native'), 'visit': k.get('visit', False)}}}}, want)
+    for what, _route, want, _says in NATIVE_LOG:
+        case('the native Log on the route\'s %s stands' % what, stands(want) is True)
+        wrong = [('mode', 'web'), ('visit', True), ('selected', 'progress'), ('path', ['thisweek']), ('blocks', []), ('place', 'run'), ('day', 'today'),
+                 ('form', {'kind': 'run', 'fields': ['number']})] + ([('form', None), ('form', {'kind': want['form'], 'fields': []})] if want['form'] else [])
+        bad = [k for k, v in wrong if stands(want, **{k: v}) is not False]
+        case('the native Log on the route\'s %s does not stand with one thing wrong (%d faults)' % (what, len(wrong)), not bad, bad)
+    case('another day of the week is Monday, and Tuesday on a Monday, never today and never outside the week',
+         [other_day(datetime.date(2026, 12, d)).isoformat() for d in (28, 29, 31)] == ['2026-12-29', '2026-12-28', '2026-12-28']
+         and other_day(datetime.date(2027, 1, 3)).isoformat() == '2026-12-28')
+
     # the page's words at the phone's text size
     def grown(size, **got):
         c = ctx()
@@ -2480,7 +2548,7 @@ def self_test():
         left = sorted(os.listdir(d))
         case('keys, live, connect and textoff clear theirs; a scenario with no shots clears nothing',
              k == 4 and left == ['boot.png', 'coach-chat-2-dark.png', 'coach-chat.png', 'coach.png', 'settings.png'], (k, left))
-    case('SHOTS names the 40 combos shots whole, no pattern', len(SHOTS['combos']) == 40 and 'coach-chat-heavyweight-light-l' in SHOTS['combos']
+    case('SHOTS names the 64 combos shots whole, no pattern', len(SHOTS['combos']) == 64 and 'tabs-logday-lime-dark-xxl' in SHOTS['combos'] and 'tabs-logform-heavyweight-light-l' in SHOTS['combos'] and 'coach-chat-heavyweight-light-l' in SHOTS['combos']
          and 'tabs-log-lime-dark-xxl' in SHOTS['combos'] and not any('*' in p for p in SHOTS['combos']), SHOTS['combos'])
 
     # the shell's copies, kept and put back through a stand-in for the daemon's defaults

@@ -724,6 +724,21 @@ back: a run that was cut off leaves them in `progress-routes-kept.json` beside t
 and the next one on that phone puts them back first. `--self-test` holds its judging with
 no simulator.
 
+Then `tools/log-routes.py` (build 67) does the same for the native Log: its main screen
+with no programme, then, on the same logs with a lift day today and a measurement, today
+on Workout, each other place (`log/run`, `log/body`, `log/sport`), a rest day and another
+lift day of the week (`log/day/<date>`), each page behind them by its key (`log/thisweek`,
+`log/workout:<day>`, `log/weighins` ...) and each of the four forms (`log/form/weight`), in
+each room. A shot waits for ShellProbe's `log.wait` (for a form, its sheet standing), and a
+launch passes with the place, the day, the pages and the form it asked for on the glass,
+blocks in the store, fields in a form and ink in the shot. Which pages there are is asked of
+the page once the logs are in: one that is not there with these logs is said and not shot
+(readiness needs Health's figures), one the logs must give fails; a page of `_LG_PAGES` or
+a form of `_LG_FORMS` that is not on the tool's list fails. The kinds of block and field
+the binary draws that stood on no screen are said, not judged. What the phone held is put
+back as progress-routes.py does (`log-routes-kept.json`), and a kept file of that tool's
+still there stops this one. `--self-test` holds its judging with no simulator.
+
 ## The live native chat in test-native.sh
 
 `../test-native.sh` drives the live native Coach (plan tasks C7 and T21) after its
@@ -775,7 +790,10 @@ phone that holds the probe's key or none); then, in both rooms x `simctl ui
 appearance light|dark` x `content_size large|extra-extra-large`, four launches by
 route: `coach/chat`, `coach` (the native hub, its ground drawn in the room),
 `log/workout` (a web tab under the glass bar: from build 67 by this launch's policy
-file, `screens.log` "off", since its checks are about the page on the glass) and `settings` (from build 65 on the tab
+file, `screens.log` "off", since its checks are about the page on the glass; then, from build 67 on the tab root, three
+launches on the native Log's own routes, `log/day/<another day of this week>`, `log/body` and `log/form/weight`: the Log
+NATIVE on that day, on that place, and with the weight form's sheet standing over it, the web view hidden under it, the
+list in its room's ground whatever the phone says and the bar asking for the room's look) and `settings` (from build 65 on the tab
 root the native list, its ground and bar drawn in the room, then a visit, one of the
 page's sheets over it; elsewhere the page's own Settings), each proving the phone's appearance
 from the app (the page's `prefers-color-scheme` against the combo's: simctl reads
@@ -854,7 +872,7 @@ remedy. Every mark holds the app until its shot is on disk (`native-shell.py`'s 
 files); a shot that left no file fails the run, and a scenario's older shots of the
 root are removed before it runs (by name: test-native.sh's route shots share the
 folder). Shots in `screenshots/out/native/` (`coach-chat-*`, `coach-home-*`,
-`tabs-log-*`, `connect-*`, `keys-*`, `live-*`, `typing-*`, `textoff-*`; `classic-` in front on
+`tabs-log-*`, `tabs-logday-*`, `tabs-logbody-*`, `tabs-logform-*`, `connect-*`, `keys-*`, `live-*`, `typing-*`, `textoff-*`; `classic-` in front on
 the classic root). A run names the app it ran (its build, its page's stamp and
 `fp-build.sh`'s fingerprint, the `app` of a build's `build-id.txt`).
 `python3 tools/native-chat.py --self-test` holds the run's own judging without a
