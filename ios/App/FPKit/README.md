@@ -167,8 +167,8 @@ others where nothing could stand: another version or state, no `id`, no exercise
 without its Done. All else is left out and named in `skipped`. What only the glass knows is `WorkoutKept`: the numbers
 typed or stepped (`WorkoutFields`), each until the page puts others there (`at.n`, or another set), sent only when touched;
 the exercise looked at while another is next; the answered question opened again; what the page refused; and the page's
-wishes (`show`, `say`), followed once each and counted anew in every document. `WorkoutFix` is a set that is put right, on
-its sheet. **`WorkoutDesk` decides every press**, and whoever holds the views only carries out its orders: which press
+wishes (`show`, `say`), followed once each and counted anew in every document. `WorkoutDesk.sheet` is the one sheet that
+stands over it, and `WorkoutFix` what stands on that of a set that is put right. **`WorkoutDesk` decides every press**, and whoever holds the views only carries out its orders: which press
 counts (two quick taps are one; what a press may have put under the finger rests 0.35 s, 0.9 s after one that takes
 something away or answers for good, counted again from the change it made; the big button does another thing each time, so
 it rests 0.9 s whenever its meaning changed), what it asks of the page, the one nonce a set keeps until it is known to be
@@ -992,7 +992,7 @@ sheet of the iPhone's. `Log/LogForms.swift` has the store's half and the sheet.
   tap that UIKit took as one beside the rising sheet is the guess, not shown). The sheet is a plain controller and the form's hosting controller its child, so that the
   `RestView` lies beside the form's view and never in it: SwiftUI reports a view of ours in a hosting controller's
   view as a fault ("may result in a broken view hierarchy"), and XCTest took 5 s to write that fault down.
-  The slot and the sheet are `Tabs/SheetSlot.swift`'s, which the workout's correction uses too, and `ProgressDeck.forms` is
+  The slot and the sheet are `Tabs/SheetSlot.swift`'s, which the workout's sheets use too, and `ProgressDeck.forms` is
   the deck's. The two moves are asked of its `sheets` (UIKit's own; the tests put a stand-in there, because with no app
   around them UIKit never ends a sheet's way up and takes no dismissal of one, animated or not: the slide itself is seen
   only in the app, through the probe's form steps). From build 68 the sheet takes no drag either while it rests.
@@ -1054,9 +1054,13 @@ way (`WorkoutHost`, a `NativeTabHost`). To the tab root it is a layer with two s
 |---|---|
 | `Workout/WorkoutStore.swift` | What stands between the shell and the views: it carries out the orders of FPCore's `WorkoutDesk` (an intent, a size, a buzz, words, a sheet) and keeps the clocks: the end of a rest, "Go", the picture, the screen that stays on |
 | `Workout/WorkoutHost.swift` | The binding's half: both sizes made once, in the room the root wears; the crash marker; `Awake` |
-| `Workout/WorkoutFullController.swift`, `WorkoutScreen.swift`, `WorkoutEnd.swift` | The full size, and the summary on the Log's blocks once the workout is filed |
+| `Workout/WorkoutFullController.swift`, `WorkoutScreen.swift` | The full size: the layer with its sheets, and the screen under way (which face stands there, both its drawings, the big button, a finger to the side, the keys) |
+| `Workout/WorkoutFace.swift`, `WorkoutRest.swift` | What stands between the way and the big button: a set to do, an exercise that is looked at, the end of it all; and the rest, whose clock is the whole screen |
+| `Workout/WorkoutPieces.swift` | What the faces share: the row at the top, the way, an exercise's name and menu, its sets as fields, the big button; the colours of the water; how much room there is |
+| `Workout/WorkoutFigure.swift`, `WorkoutParts.swift` | A set's two numbers with their − and +, the question about effort; the moments a clock is drawn anew |
+| `Workout/WorkoutSheet.swift` | The sheets over it, one at a time: all the exercises, the next set's numbers during a rest, a set that is put right |
+| `Workout/WorkoutEnd.swift` | The summary on the Log's blocks once the workout is filed |
 | `Workout/WorkoutBar.swift` | The small size, inside UIKit's own bar over the tab bar |
-| `Workout/WorkoutFigure.swift`, `WorkoutFixSheet.swift`, `WorkoutParts.swift` | A set's two numbers with their − and +, the question about effort, and the sheet on which a set that is done is put right |
 | `Workout/WorkoutProbe.swift` | Debug builds only: ShellProbe's hands on it |
 
 - *Full* it lies in the Log's slot, over the native Log's stack and under a visit, with the bar down: only while the Log is
@@ -1072,7 +1076,7 @@ way (`WorkoutHost`, a `NativeTabHost`). To the tab root it is a layer with two s
 - *The order of a turn* that changes the size: `shell.covered`, `tabs.select`, `tabs.bar`, and `workout.at` last of all
   (`hooks.workoutPlaced`), so the page knows where it stands when it hears the size.
 - *A visit* over the full workout is as over any native screen; while one is up the store asks nothing for the share sheet
-  and the correction's sheet has gone. The one difference is the way in: a workout presented with the page in front would
+  and its own sheets have gone. The one difference is the way in: a workout presented with the page in front would
   show the page's old frame, so the first visit after it waits for the page's third frame, as after the Log's own return.
 - *The crash marker* `presenting.workout.marker` stands while the full workout covers the page and the app is in use, never
   small, never in a visit; a verdict takes the workout alone, and the Log stays.
@@ -1082,27 +1086,54 @@ way (`WorkoutHost`, a `NativeTabHost`). To the tab root it is a layer with two s
   (`TouchEar` hears every finger and takes none). `Awake` holds the idle timer for whoever needs it, this and a typing reply
   alike, and gives back what it found.
 - *"Go"* stands for one second from a rest's end, whether the page has answered or not (`WorkoutStore.over`): not after one
-  that was skipped or moved, nor for one that ended while the app slept. A press there is the big button's.
+  that was skipped or moved, nor for one that ended while the app slept. The store keeps the model the rest ended with
+  (`ended`), which the screen draws meanwhile: the page's next one has no rest any more. A press there is the big button's.
+- *A toast* stands over what reaches highest from the bottom: the big button of the full workout (`over`, told by the
+  screen's own layout), the small bar, the tab bar. It moves when any of them does and when another screen comes to the
+  front (`barMoved`, from `barChanged`, `nativeShown` and `Hooks.floated`).
 - *What an answer means* is the desk's: a refusal is silence, a failure a toast ("That didn't go through. Try again."),
   `invalid` stands at its field. On the correction's sheet a failure is said over its Save, for a toast would lie under it.
 - *Nothing of the owner's is told*: no event, outcome, `describe()` or probe report holds an exercise's name or a number of
   theirs; an exercise is known by its place in the list.
 
-**The correction's sheet** and the Log's forms share `Tabs/SheetSlot.swift`. `SheetSlot` is the one sheet a controller has
-over it: up while something is wanted there, gone when nothing is, one move at a time. `FittedSheet` is as tall as what
-stands on it, and takes no touch and no drag until it has stood for its rest: 0.35 s for a form, 0.9 s for the correction,
-which comes up under the finger that pressed the set. What takes the workout away takes the sheet along, and nothing on it
-is saved. Its two numbers share one size and stand in the middle of their place with the unit beside them; a long unit on a
-narrow phone is drawn smaller, so that the number keeps half of the room (`WorkoutFigures`).
+**The full size, drawn** (look A: one exercise fills the screen). The row at the top, the way (a stroke for each exercise,
+as wide as its sets, filled as far as it is done; all of it opens the list) and the big button keep their places and their
+identity whatever stands between them. Every size is a point at the large text size and goes through the room's `px`.
+
+- *The water.* While a rest runs the screen is drawn twice: in the room's colours, and over it in the water's
+  (`RoomTheme.water`), cut off at the edge that falls as the time does. Only the first is pressed and read; a press shows on
+  both, by its name (`workoutPressed`). `testBothDrawingsLieOnEachOther` holds them to the pixel. While the water covers the
+  strip of the iPhone's own clock that one is light, in the paper room too (`NativeTabFront.darkAtTheTop`).
+- *SwiftUI never draws the last moment of a timeline* (iOS 27.0: at the time of the last entry it drew the one before it
+  again). What the first rest offers waits six seconds for its words and never got them. Every timeline here ends one
+  moment later than it needs to (`WorkoutMoments`); never give one a schedule of its own.
+- *How much room there is* says `WorkoutRoom`: under 720 (in the text's own points, without the strip of the clock) the air
+  goes and the numbers get smaller, under 350 across the fields and the offer change their shape. Larger words are as large
+  as the glass has room for (`RoomTheme.fitting`): a record's rest with its question, its offer and the button was taller
+  than a 320 × 693 screen at the largest size. It goes by the glass alone, so nothing changes its size from set to set.
+  Where a rest is still too much, the line of the plates goes first, then the sets (`ViewThatFits`).
+- *The next set's numbers* share one size and stand in the middle of their place with the unit beside them; a long unit on
+  a narrow phone is drawn smaller, so that the number keeps half of the room (`WorkoutFigures`). What a set reads as comes
+  from the page (`Set.lines`), but for the next one while a finger changes it (FPCore's `WorkoutWords`). Typing takes the
+  way, the sets and the slot away; the button stands over the keys and files what is typed.
+- *A workout that waits* (a draft that was left) is only seen: nothing on it is pressed but the big button and the row at
+  the top.
+- *Its own sheets and the Log's forms* share `Tabs/SheetSlot.swift`. `SheetSlot` is the one sheet a controller has over it,
+  by its kind: another thing of the same kind is drawn by the sheet that is up, one of another kind comes once that has
+  gone, and over anything else of the iPhone's none comes. `FittedSheet` is as tall as what stands on it, and takes no touch
+  and no drag until it has stood for its rest: 0.35 s for a form, 0.9 s for the workout's, which come up under the finger
+  that asked for them. What takes the workout away takes the sheet along, and nothing on it is saved.
 
 ShellProbe presses it with `workout.press`, `.step`, `.type`, `.away` and `.wait` (`WorkoutProbe` lists them) and its state's
-`workout` says where it stands, what is over it, whether the screen is kept on, and what there is to press.
+`workout` says where it stands, which sheet is over it, whether the screen is kept on, and what there is to press.
 
 Tests: `WorkoutStoreTests` (what the store asks and when, the clocks, the picture, the screen kept on),
 `RootTabControllerTests` section 17 (the two sizes, the order of a turn, the small bar with the tab bar),
 `ShellBridgeWorkoutTests` (the piece, the marker, a reload, a visit, the sheet and what takes it away, the probe's hands),
-`WorkoutFixTests` and `WorkoutBarTests` (what stands there and what a finger does to it; pictures with `FPUI_SHOTS`). Which
-press counts is `WorkoutDeskTests`' in FPCore.
+`SheetSlotTests` and `AwakeTests`; `WorkoutScreenTests`, `WorkoutSheetTests` and `WorkoutBarTests` (what stands there, on six
+glasses from 320 × 568 to 440 × 956, in both rooms and up to the largest words: that nothing is cut, that no two things to
+press overlap, what a finger does; with `FPUI_SHOTS` they draw every state, and `readings.txt` holds what VoiceOver meets in
+each). Which press counts is `WorkoutDeskTests`' in FPCore.
 
 ## FPStore: the native store
 

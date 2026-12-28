@@ -351,21 +351,47 @@ final class WorkoutSheetTests: XCTestCase {
         }
     }
 
+    private static let glasses: [(CGFloat, DynamicTypeSize)] = [(402, .large), (320, .large), (320, .xxLarge)]
+
+    /// Nothing is cut at a side, and what is pressed is large enough.
+    private func fits(_ g: Glass, _ width: CGFloat, _ at: String) {
+        for el in g.elements {
+            XCTAssertGreaterThanOrEqual(el.frame.minX, -0.5, "\(at): \(el.label) \(el.frame)")
+            XCTAssertLessThanOrEqual(el.frame.maxX, width + 0.5, "\(at): \(el.label) \(el.frame)")
+            if el.traits.contains(.button) { XCTAssertGreaterThanOrEqual(min(el.frame.height, el.frame.width), 43.5, "\(at): \(el.label) \(el.frame)") }
+        }
+    }
+
     func testEverythingFitsAndCanBePressed() throws {
         for (name, lift, set) in [("next-lift", "Bench Press", 1), ("odd-body", "Pull Up", 1), ("odd-held", "Plank", 0), ("kg", "Bench Press", 0), ("done", "Incline Dumbbell Press", 2)] {
-            for (width, size) in [(402, DynamicTypeSize.large), (320, .large), (320, .xxLarge)] as [(CGFloat, DynamicTypeSize)] {
-                let g = try rig(name, lift, set, size: size, width: width)
-                for el in g.elements {
-                    let at = "\(name) \(width) \(size): \(el.label) \(el.frame)"
-                    XCTAssertGreaterThanOrEqual(el.frame.minX, -0.5, at)
-                    XCTAssertLessThanOrEqual(el.frame.maxX, width + 0.5, at)
-                    if el.traits.contains(.button) { XCTAssertGreaterThanOrEqual(min(el.frame.height, el.frame.width), 43.5, at) }
-                }
+            for (width, size) in Self.glasses {
+                let g = try rig(name, lift, set, size: size, width: width), at = "\(name) \(width) \(size)"
+                fits(g, width, at)
                 // it stands in the middle of the window, so half of what it says it is lies on either side of that
                 let low = try XCTUnwrap(g.element("Remove this set")).frame.maxY, high = try XCTUnwrap(g.element("Cancel")).frame.minY
-                let middle = g.host.view.safeAreaLayoutGuide.layoutFrame.midY, at = "\(name) \(width) \(size)"
+                let middle = g.host.view.safeAreaLayoutGuide.layoutFrame.midY
                 XCTAssertEqual(middle + g.tall / 2 - low, 8, accuracy: 4, at)
                 XCTAssertEqual(high - (middle - g.tall / 2), 16, accuracy: 5, at)
+                g.close()
+            }
+        }
+    }
+
+    /// The two others: every exercise on its row, and the next set's numbers while the clock runs.
+    func testTheListAndTheNextSetFit() throws {
+        for (width, size) in Self.glasses {
+            for name in ["next-lift", "pair-a", "skipped", "odd-sets", "done"] {
+                let g = try rig(name, open: .list, size: size, width: width), at = "the list of \(name) \(width) \(size)", m = try XCTUnwrap(g.store.model)
+                fits(g, width, at)
+                let rows = g.elements.filter { $0.traits.contains(.button) && $0.label != "Done" }.map(\.frame)
+                XCTAssertEqual(rows.count, m.lifts.count, at)
+                XCTAssertEqual(rows.map(\.minY), rows.map(\.minY).sorted(), at)
+                for (a, b) in zip(rows, rows.dropFirst()) { XCTAssertLessThanOrEqual(a.maxY, b.minY + 0.5, "\(at): \(a) over \(b)") }
+                g.close()
+            }
+            for name in ["answered", "kg", "odd-body", "odd-held"] {
+                let g = try rig(name, open: .numbers, size: size, width: width)
+                fits(g, width, "the next set of \(name) \(width) \(size)")
                 g.close()
             }
         }
@@ -405,6 +431,15 @@ final class WorkoutSheetTests: XCTestCase {
                     change(page)
                     let image = CoachRenderTests.render(Host(store: page.store, whole: true) { _ in }.environment(\.dynamicTypeSize, size), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
                     try LogViewTests.save(image, "\(lime ? "lime" : "hw")-fix-\(tag)-\(wide)")
+                }
+            }
+            for (tag, name, press) in [("list", "next-lift", .list), ("list-skipped", "skipped", .list), ("next", "answered", .numbers), ("next-kg", "kg", .numbers)] as [(String, String, WorkoutDesk.Press)] {
+                for (width, size) in Self.glasses {
+                    let page = WorkoutStoreTests.Rig()
+                    page.up(try model(name, lime: lime))
+                    page.store.press(press)
+                    let image = CoachRenderTests.render(Host(store: page.store, whole: true) { _ in }.environment(\.dynamicTypeSize, size), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
+                    try LogViewTests.save(image, "\(lime ? "lime" : "hw")-\(tag)-\(Int(width))\(size == .xxLarge ? "xl" : "")")
                 }
             }
             try shoot("bench")
