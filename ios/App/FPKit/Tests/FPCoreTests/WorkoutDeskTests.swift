@@ -331,6 +331,146 @@ final class WorkoutDeskTests: XCTestCase {
         XCTAssertEqual(d.lift?.key, "Cable Fly")
     }
 
+    // MARK: Another exercise on the glass
+
+    /// The big button leads back from an exercise that was only looked at, and asks nobody. Where it stood is the next set's
+    /// button then, and that one waits as after any change: the second of two slow taps would log a set.
+    func testTheButtonLeadsBack() throws {
+        var d = try desk("skipped")
+        XCTAssertFalse(d.leadsBack)
+        XCTAssertEqual(d.press(.look("Cable Fly"), now: at(0), nonce: ""), [])
+        XCTAssertTrue(d.leadsBack)
+        XCTAssertTrue(d.buttonRests(at(0.89)), "it is another button")
+        XCTAssertFalse(d.buttonRests(at(0.91)))
+        XCTAssertEqual(d.press(.button, now: at(1), nonce: "a"), [], "nobody is asked")
+        XCTAssertFalse(d.leadsBack)
+        XCTAssertEqual(d.lift?.key, press)
+        XCTAssertEqual(d.press(.button, now: at(1.8), nonce: "b"), [], "the set's button came up under the finger")
+        XCTAssertEqual(asks(d.press(.button, now: at(1.95), nonce: "c")), [set("log", press, 1, "c")])
+        // with nothing left it leads back to the page of all that is done, and only then finishes
+        var e = try desk("done")
+        _ = e.press(.look("Bench Press"), now: at(0), nonce: "")
+        XCTAssertEqual(e.press(.button, now: at(1), nonce: "a"), [])
+        XCTAssertNil(e.lift)
+        XCTAssertEqual(asks(e.press(.button, now: at(2), nonce: "b")), [.workoutAct(id: "finish", value: nil)])
+    }
+
+    /// A row of the list, or a sweep to the side: an exercise with sets to do becomes the next one, by the page; one that is
+    /// done or left out is looked at; the next one itself is where it leads back to.
+    func testAnExerciseIsPicked() throws {
+        var d = try desk("skipped")
+        XCTAssertEqual(d.press(.pick("Cable Fly"), now: at(0), nonce: ""), [.ask(.workoutAct(id: "go:Cable Fly", value: nil), .other)])
+        XCTAssertFalse(d.leadsBack)
+        XCTAssertEqual(d.press(.pick("Bench Press"), now: at(0.3), nonce: ""), [], "the glass rests from it")
+        XCTAssertFalse(d.leadsBack)
+        for (n, key) in ["Bench Press", "Incline Dumbbell Press"].enumerated() {
+            XCTAssertEqual(d.press(.pick(key), now: at(10 + Double(n)), nonce: ""), [])
+            XCTAssertEqual(d.lift?.key, key, "done, or left out: there is nothing the page has to do")
+        }
+        XCTAssertEqual(d.press(.pick(press), now: at(20), nonce: ""), [])
+        XCTAssertFalse(d.leadsBack)
+        XCTAssertEqual(d.press(.pick(press), now: at(21), nonce: ""), [])
+        XCTAssertFalse(d.rests(at(21)), "it is there: no press at all")
+        XCTAssertEqual(d.press(.pick("Squat"), now: at(22), nonce: ""), [])
+        XCTAssertEqual(d.lift?.key, press)
+        // picked while another one is looked at: it stands there until the page has made the other the next one
+        _ = d.press(.look("Bench Press"), now: at(30), nonce: "")
+        XCTAssertEqual(asks(d.press(.pick("Cable Fly"), now: at(31), nonce: "")), [.workoutAct(id: "go:Cable Fly", value: nil)])
+        XCTAssertEqual(d.lift?.key, "Bench Press")
+        // one the watch or the page has finished meanwhile
+        var e = try desk("done")
+        XCTAssertEqual(e.press(.pick("Cable Fly"), now: at(0), nonce: ""), [])
+        XCTAssertEqual(e.lift?.key, "Cable Fly")
+        // put down or filed there is nothing to pick
+        for name in ["waiting", "end"] {
+            var w = try desk(name)
+            XCTAssertEqual(w.press(.pick("Cable Fly"), now: at(0), nonce: ""), [], name)
+            XCTAssertFalse(w.leadsBack, name)
+        }
+    }
+
+    /// Small, or on its way: what was only looked at is forgotten, and the small bar's button is the next set's.
+    func testTheOtherSizeForgetsWhatWasLookedAt() throws {
+        var d = try desk("skipped")
+        _ = d.press(.look("Cable Fly"), now: at(0), nonce: "")
+        d.moved(now: at(1))
+        XCTAssertFalse(d.leadsBack)
+        XCTAssertEqual(d.lift?.key, press)
+    }
+
+    // MARK: The sheets
+
+    func testOneSheetAtATime() throws {
+        var d = try desk("skipped")
+        XCTAssertNil(d.sheet)
+        XCTAssertEqual(d.press(.list, now: at(0), nonce: ""), [])
+        XCTAssertEqual(d.sheet, .list)
+        XCTAssertTrue(d.rests(at(0.89)), "its rows come up under the finger")
+        XCTAssertFalse(d.rests(at(0.91)))
+        XCTAssertEqual(d.press(.open(lift: "Bench Press", set: 0), now: at(1), nonce: ""), [])
+        XCTAssertEqual(d.sheet, .fix)
+        XCTAssertNotNil(d.fix)
+        XCTAssertEqual(d.press(.numbers, now: at(2), nonce: ""), [])
+        XCTAssertEqual(d.sheet, .next)
+        XCTAssertNil(d.fix)
+        XCTAssertEqual(d.press(.close, now: at(3), nonce: ""), [])
+        XCTAssertNil(d.sheet)
+        XCTAssertTrue(d.rests(at(3.34)))
+        XCTAssertTrue(d.buttonRests(at(3.89)), "the big button is under the finger again")
+        XCTAssertFalse(d.buttonRests(at(3.91)))
+        // dragged away, or gone with the screen it lay on
+        for (p, then) in [(WorkoutDesk.Press.list, 10.0), (.numbers, 20)] {
+            _ = d.press(p, now: at(then), nonce: "")
+            XCTAssertNotNil(d.sheet)
+            d.sheetGone(now: at(then + 0.2))
+            XCTAssertNil(d.sheet)
+            XCTAssertTrue(d.buttonRests(at(then + 1)))
+        }
+    }
+
+    /// A row of the list closes it, whatever it leads to.
+    func testARowClosesTheList() throws {
+        for (key, asked) in [("Cable Fly", [Intent.workoutAct(id: "go:Cable Fly", value: nil)]), ("Bench Press", []), (press, [])] {
+            var d = try desk("skipped")
+            _ = d.press(.list, now: at(0), nonce: "")
+            XCTAssertEqual(asks(d.press(.pick(key), now: at(1), nonce: "")), asked, key)
+            XCTAssertNil(d.sheet, key)
+            XCTAssertTrue(d.buttonRests(at(1.89)), key)
+        }
+    }
+
+    /// The next set's numbers on their sheet are the ones outside it: every step counts at once, and the sheet stays while the
+    /// clock runs out. With another set it goes.
+    func testTheNextSetsSheet() throws {
+        var d = try desk("record")
+        _ = d.press(.numbers, now: at(0), nonce: "")
+        XCTAssertEqual(d.step(.load, 1, now: at(1)), [.later(0.4, .numbers(1))])
+        XCTAssertEqual(d.text(.load), "200")
+        _ = d.take(try model("record", ["rest": .null, "button": ["title": "Log set 2", "short": "Log set", "tap": ["act": "log"]]]), now: at(2))
+        XCTAssertEqual(d.sheet, .next, "the same set, and no clock any more")
+        _ = d.take(try model("answered"), now: at(3))
+        XCTAssertNil(d.sheet, "the watch logged it")
+        // nothing is left, nothing is open
+        for (from, to) in [("record", "done"), ("record", "waiting"), ("record", "end")] {
+            for p in [WorkoutDesk.Press.numbers, .list] {
+                var e = try desk(from)
+                _ = e.press(p, now: at(0), nonce: "")
+                XCTAssertNotNil(e.sheet)
+                let m = try JSONText.parse(utf8: FixtureFiles.data("workout/\(to).json")), id = try model(from).id
+                _ = e.take(try WorkoutModel(json: .object((m.object ?? [:]).merging(["id": .number(Double(id))]) { $1 })), now: at(1))
+                XCTAssertEqual(e.sheet, to == "done" && p == .list ? .list : nil, "\(to)")
+            }
+        }
+        var f = try desk("done")
+        _ = f.press(.numbers, now: at(0), nonce: "")
+        XCTAssertNil(f.sheet, "there is no next set")
+        for name in ["waiting", "end"] {
+            var w = try desk(name)
+            _ = w.press(.list, now: at(0), nonce: "")
+            XCTAssertNil(w.sheet, name)
+        }
+    }
+
     // MARK: A set put right
 
     func testASetPutRight() throws {

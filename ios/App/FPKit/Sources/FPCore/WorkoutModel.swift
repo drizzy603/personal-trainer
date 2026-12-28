@@ -60,6 +60,11 @@ public struct WorkoutModel: Equatable, Sendable {
     public var appearance: Appearance { paper ? .light : .dark }
     /// The exercise to be done next.
     public var lift: Lift? { at.flatMap { a in lifts.first { $0.key == a.lift } } }
+    /// The exercise the rest under way follows: another than the next one after an exercise's last set, and in a pair.
+    public var rested: Lift? {
+        guard let rest else { return nil }
+        return [rest.after, ask?.lift].compactMap { $0 }.compactMap { key in lifts.first { $0.key == key } }.first ?? lift
+    }
     /// The button files the next set: its press is `workout.set`, with the numbers that were touched.
     public var logs: Bool { button.tap == .act("log", value: nil) }
     /// A word of Swift's own, or what the page says in its place.
@@ -119,6 +124,8 @@ public struct WorkoutModel: Equatable, Sendable {
         public let warm: [String]
         /// What can be done with it; nil while the workout waits.
         public let menu: [Row]?
+        /// As one of the Log's rows, for the list of all of them.
+        public let row: ProgressExercises.Row
 
         public var done: Int { sets.count { $0.state == .done } }
 
@@ -153,6 +160,8 @@ public struct WorkoutModel: Equatable, Sendable {
         public let state: State
         /// "195 lb × 4", "60 lb × 8 to 10", "45 s".
         public let text: String
+        /// The same in the two lines of its field: "195 lb", "4 reps"; one where there is nothing to load.
+        public let lines: [String]
         /// What a correction starts from, in the unit on screen; only of one that is done.
         public let load: String?
         public let count: String?
@@ -247,6 +256,8 @@ public struct WorkoutModel: Equatable, Sendable {
         public let ends: Date
         /// Its length in seconds, what was added or taken off counted.
         public let total: Double
+        /// The exercise of the set it follows.
+        public let after: String?
         /// "Next: Bench Press, set 3 of 4".
         public let head: String
         /// "195 lb × 4".
@@ -389,7 +400,7 @@ public struct WorkoutModel: Equatable, Sendable {
         for (i, raw) in (json["lifts"]?.array ?? []).enumerated() {
             var skips = Skips(at: "lifts[\(i)]")
             do {
-                let l = try Lift(json: raw, out: &skips)
+                let l = try Lift(json: raw, above: lifts.last?.key, out: &skips)
                 guard !lifts.contains(where: { $0.key == l.key }) else { throw Missing("a lift twice") }
                 lifts.append(l)
             } catch {
@@ -467,7 +478,8 @@ extension WorkoutModel.Row {
 }
 
 extension WorkoutModel.Lift {
-    init(json: JSONValue, out: inout Skips) throws {
+    /// above: the exercise before it.
+    init(json: JSONValue, above: String?, out: inout Skips) throws {
         key = try need(try object(json), "key")
         name = try need(json, "name")
         guard let state = json["state"]?.string.flatMap(State.init(rawValue:)) else { throw Missing("unknown state") }
@@ -484,7 +496,8 @@ extension WorkoutModel.Lift {
             guard let state = try object(s)["state"]?.string.flatMap(WorkoutModel.Set.State.init(rawValue:)) else { throw Missing("unknown state") }
             guard let n = s["n"]?.int else { throw Missing("no n") }
             let text = s["text"]?.string ?? ""
-            return WorkoutModel.Set(n: n, state: state, text: text, load: progressText(s["load"]), count: progressText(s["count"]), effort: progressText(s["effort"]), mark: progressText(s["mark"]),
+            let lines = (s["lines"]?.array ?? []).compactMap(progressText)
+            return WorkoutModel.Set(n: n, state: state, text: text, lines: lines.isEmpty ? [text] : lines, load: progressText(s["load"]), count: progressText(s["count"]), effort: progressText(s["effort"]), mark: progressText(s["mark"]),
                                     wrist: progressText(s["wrist"]), extra: s["extra"]?.bool ?? false, spoken: progressText(s["spoken"]) ?? text)
         }
         var by: WorkoutModel.Numbers?
@@ -496,6 +509,12 @@ extension WorkoutModel.Lift {
         self.by = by
         warm = (json["warm"]?.array ?? []).compactMap(\.string)
         menu = json["menu"]?.array == nil ? nil : out.list(json["menu"], "menu") { r, _ in try WorkoutModel.Row(json: r) }
+        let r = json["row"]
+        row = ProgressExercises.Row(id: key, title: name, tag: sets.contains { $0.state == .done } ? nil : tag,
+                                    figure: progressText(r?["num"]).map { .number($0, unit: r?["unit"]?.string ?? "") } ?? progressText(r?["word"]).map { .word($0) },
+                                    sets: progressText(r?["sets"]), sub: progressText(r?["sub"]) ?? (r == nil ? did ?? plan : nil), up: progressText(r?["up"]), gain: r?["gain"]?.bool ?? false,
+                                    state: state == .now ? .next : state == .done ? .done : nil, mark: progressText(r?["mark"]), joined: pair.map { !$0.first && $0.with == above } ?? false,
+                                    lines: [], note: nil, more: nil, tap: nil)
     }
 }
 
@@ -539,6 +558,7 @@ extension WorkoutModel.Rest {
         guard let ends = WorkoutModel.date(json["ends"]) else { throw Missing("no ends") }
         self.ends = ends
         total = json["total"]?.double ?? 0
+        after = progressText(json["after"])
         head = json["head"]?.string ?? ""
         text = json["text"]?.string ?? ""
         spoken = progressText(json["spoken"]) ?? [head, text].filter { !$0.isEmpty }.joined(separator: ", ")

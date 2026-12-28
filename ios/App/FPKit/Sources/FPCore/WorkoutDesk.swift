@@ -21,6 +21,11 @@ public struct WorkoutDesk: Sendable {
         case tap(ProgressTap)
         /// Looks at an exercise; nil: back to the one that is next.
         case look(String?)
+        /// An exercise of the list, or the one beside this one: with sets to do it is next from now on, by the page; done or
+        /// left out it is looked at; the next one itself is where it leads back to.
+        case pick(String)
+        /// The sheet with all the exercises, and the one with the next set's two numbers.
+        case list, numbers
         /// An answer to the question after a set, by its value.
         case effort(String)
         /// The folded answer: its question is open again.
@@ -97,8 +102,14 @@ public struct WorkoutDesk: Sendable {
 
     public private(set) var model: WorkoutModel?
     public private(set) var kept = WorkoutKept()
-    /// The set on the correction's sheet; nil: no sheet.
-    public private(set) var fix: WorkoutFix?
+    /// The set on the correction's sheet; nil: it is not up.
+    public private(set) var fix: WorkoutFix? { didSet { if fix != nil { over = nil } } }
+
+    /// What lies over the workout, one at a time.
+    public enum Sheet: String, Equatable, Sendable { case list, next, fix }
+    public var sheet: Sheet? { fix != nil ? .fix : over }
+    /// One of the two that hold nothing of their own.
+    private var over: Sheet?
 
     /// A page that can answer.
     private var up = false
@@ -110,7 +121,7 @@ public struct WorkoutDesk: Sendable {
     /// The press that logs a set, until it is known to be in: sent again it is the same one.
     private var logging: (place: Meaning, nonce: String)?
     /// What the sheet has asked and not heard yet.
-    private var asked: Sheet?
+    private var asked: Asked?
     /// Answers still to come for sheets that have gone: they come in the order they were asked for.
     private var strays = 0
     private var count = 0, telling: Int?
@@ -119,7 +130,7 @@ public struct WorkoutDesk: Sendable {
 
     public init() {}
 
-    private enum Sheet: Equatable, Sendable { case save, remove }
+    private enum Asked: Equatable, Sendable { case save, remove }
 
     /// What the big button does: another one is another button.
     private struct Meaning: Equatable, Sendable {
@@ -136,6 +147,9 @@ public struct WorkoutDesk: Sendable {
     // MARK: What stands there
 
     public var lift: WorkoutModel.Lift? { model.flatMap { kept.lift(in: $0) } }
+
+    /// Another exercise is looked at, and the big button leads back.
+    public var leadsBack: Bool { kept.looked != nil }
 
     public func text(_ f: Field, _ which: Which = .next) -> String { which == .next ? kept.fields.text(f, model?.at?.numbers) : fix?.text(f) ?? "" }
 
@@ -159,9 +173,9 @@ public struct WorkoutDesk: Sendable {
         let was = model?.id == m.id ? model : nil
         if was == nil { self = WorkoutDesk(); buttonUntil = now.addingTimeInterval(Self.longRest); rest(Self.rest, now) }
         let wish = kept.settle(m)
+        if sheet != nil, !stands(m, model) { lower(now) }
         model = m
         up = true
-        if fix?.settle(m) == false { lower(now) }
         var orders: [Order] = []
         if let was {
             if Meaning(was) != Meaning(m) { buttonUntil = now.addingTimeInterval(Self.longRest); out?.seen = true }
@@ -186,8 +200,20 @@ public struct WorkoutDesk: Sendable {
         telling = nil
     }
 
-    /// The glass went to the other size: another button may have come up right under the finger.
+    /// The sheet that is up has something to show in this model too.
+    private mutating func stands(_ m: WorkoutModel, _ was: WorkoutModel?) -> Bool {
+        switch sheet {
+        case .fix?: return fix?.settle(m) == true
+        case .list?: return m.state == .open
+        case .next?: return m.state == .open && m.at != nil && m.at?.lift == was?.at?.lift && m.at?.set == was?.at?.set
+        case nil: return true
+        }
+    }
+
+    /// The glass went to the other size: another button may have come up right under the finger, and what was only looked at
+    /// is forgotten.
     public mutating func moved(now: Date) {
+        if let m = model { kept.look(nil, in: m) }
         rest(Self.rest, now)
         buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
     }
@@ -202,7 +228,15 @@ public struct WorkoutDesk: Sendable {
         case .button: return button(m, now, nonce)
         case .tap(let tap): return follow(tap, .other, now)
         case .look(let key):
-            if kept.look(key, in: m) { rest(Self.rest, now) }
+            look(key, m, now)
+            return []
+        case .pick(let key): return pick(key, m, now)
+        case .list, .numbers:
+            guard m.state == .open, p == .list || m.at != nil else { return [] }
+            letGo()
+            fix = nil
+            over = p == .list ? .list : .next
+            rest(Self.longRest, now)   // it slides up under the finger
             return []
         case .effort(let value):
             guard kept.asks(m), let a = m.ask else { return [] }
@@ -241,17 +275,35 @@ public struct WorkoutDesk: Sendable {
         }
     }
 
+    /// Where another exercise comes up the big button is another one too.
+    private mutating func look(_ key: String?, _ m: WorkoutModel, _ now: Date) {
+        guard kept.look(key, in: m) else { return }
+        rest(Self.rest, now)
+        buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
+    }
+
+    private mutating func pick(_ key: String, _ m: WorkoutModel, _ now: Date) -> [Order] {
+        guard m.state == .open, let l = m.lifts.first(where: { $0.key == key }) else { return [] }
+        if sheet != nil { lower(now) }
+        guard key != m.at?.lift, l.state == .todo || l.state == .now else {
+            look(key, m, now)
+            return []
+        }
+        return follow(.act("go:" + key, value: nil), .other, now)
+    }
+
     /// The sheet is gone, by a finger that dragged it away or because the workout is not on the glass any more: that is no
     /// press, and it counts whatever rests.
     public mutating func sheetGone(now: Date) {
-        guard fix != nil else { return }
+        guard sheet != nil else { return }
         lower(now)
     }
 
-    /// The correction's sheet goes, and what it stood over is under the finger again: the big button where Save was.
+    /// The sheet goes, and what it stood over is under the finger again: the big button where Save was.
     private mutating func lower(_ now: Date, _ s: Double = Self.rest) {
         letGo()
         fix = nil
+        over = nil
         rest(s, now)
         buttonUntil = max(buttonUntil, now.addingTimeInterval(Self.longRest))
     }
@@ -270,6 +322,10 @@ public struct WorkoutDesk: Sendable {
 
     private mutating func button(_ m: WorkoutModel, _ now: Date, _ nonce: String) -> [Order] {
         guard !buttonRests(now) else { return [] }
+        if leadsBack {
+            look(nil, m, now)
+            return []
+        }
         buttonUntil = now.addingTimeInterval(Self.longRest)
         guard m.logs, let at = m.at else {
             let orders = follow(m.button.tap, .button(nonce), nil)

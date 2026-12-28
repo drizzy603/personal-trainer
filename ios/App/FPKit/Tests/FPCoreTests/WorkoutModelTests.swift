@@ -176,6 +176,53 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertNoThrow(try WorkoutModel(json: Self.least()))
     }
 
+    // MARK: The list's rows, and whose rest it is
+
+    /// An exercise as one of the Log's rows: the page's figures, with the exercise's own name, tag and state.
+    func testTheListsRows() throws {
+        let m = try model("skipped"), rows = m.lifts.map(\.row)
+        XCTAssertEqual(rows.map(\.title), ["Bench Press", "Overhead Press", "Incline Dumbbell Press", "Cable Fly", "Triceps Pushdown"])
+        XCTAssertEqual(rows.map(\.state), [.done, .next, nil, nil, nil])
+        XCTAssertEqual(rows.map(\.figure), ["195", "115", "60", "35", "55"].map { .number($0, unit: "lb") })
+        XCTAssertEqual(rows.map(\.sub), ["185 lb × 5 last time", "1 of 3 sets done", "Skipped", "35 lb × 12 last time", "50 lb × 12 last time"])
+        XCTAssertEqual(rows.map(\.up), ["up 10 lb", nil, nil, "same again", "up 5 lb"])
+        XCTAssertEqual(rows.map(\.gain), [true, false, false, false, true])
+        XCTAssertEqual(rows.map(\.mark), ["Record", nil, nil, nil, nil])
+        XCTAssertEqual(rows.map(\.joined), [false, false, false, false, true], "the second of a pair, under its first")
+        XCTAssertEqual(rows.map(\.folds), [false, false, false, false, false])
+        XCTAssertEqual(rows.map(\.tag), [nil, nil, nil, nil, nil], "the tag says what comes first, and goes with the first set")
+        XCTAssertEqual(try model("first").lifts.map(\.row.tag), ["Main lift", nil, nil, nil, nil])
+        XCTAssertEqual(try model("odd-body").lifts.first { $0.key == "Pull Up" }?.row.figure, .number("+10", unit: "lb"))
+        XCTAssertEqual(try model("odd-held").lifts.first { $0.key == "Plank" }?.row.figure, .word("Body weight"))
+        // the other half stands elsewhere: nothing is joined
+        let pair: JSONValue = ["with": "Row", "text": "Back to back with Row", "half": "b"]
+        let far = try least(["lifts": [["key": "Row", "name": "Row", "state": "todo"], ["key": "Plank", "name": "Plank", "state": "now"], ["key": "Curl", "name": "Curl", "state": "todo", "pair": pair]]])
+        XCTAssertEqual(far.lifts.map(\.row.joined), [false, false, false])
+        // a page that says none of it
+        XCTAssertEqual(try least().lifts[0].row.sub, "1 set of 45 s")
+        XCTAssertNil(try least().lifts[0].row.figure)
+        XCTAssertEqual(try least(["lifts": [["key": "Plank", "name": "Plank", "state": "done", "plan": "p", "did": "2 sets of 45 s"]], "at": nil]).lifts[0].row.sub, "2 sets of 45 s")
+    }
+
+    /// While the clock runs the sets of the exercise it follows stand there, whatever comes next.
+    func testWhoseRestItIs() throws {
+        XCTAssertEqual(try model("pair-b").rest?.after, "Triceps Pushdown")
+        XCTAssertEqual(try model("pair-b").rested?.key, "Triceps Pushdown")
+        XCTAssertEqual(try model("next-lift").rested?.key, "Bench Press")
+        XCTAssertEqual(try model("next-lift").lift?.key, "Overhead Press")
+        // a page that does not say: the one it asks about, else the one that is next
+        let rest = try XCTUnwrap(JSONText.parse(utf8: FixtureFiles.data("workout/next-lift.json"))["rest"]?.object)
+        var bare = rest
+        bare["after"] = nil
+        func without(_ more: [String: JSONValue]) throws -> WorkoutModel {
+            let json = try JSONText.parse(utf8: FixtureFiles.data("workout/next-lift.json"))
+            return try WorkoutModel(json: .object((json.object ?? [:]).merging(["rest": .object(bare)]) { $1 }.merging(more) { $1 }))
+        }
+        XCTAssertEqual(try without([:]).rested?.key, "Bench Press")
+        XCTAssertEqual(try without(["ask": nil]).rested?.key, "Overhead Press")
+        XCTAssertNil(try model("first").rested, "nobody rests")
+    }
+
     // MARK: Left out and named
 
     func testLiftsAndSets() throws {
@@ -186,6 +233,7 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(m.lifts.map(\.key), ["Plank"])
         XCTAssertEqual(m.lifts[0].sets.map(\.n), [1])
         XCTAssertEqual(m.lifts[0].sets[0].spoken, "45 s", "said as it is written when the page says nothing else")
+        XCTAssertEqual(m.lifts[0].sets[0].lines, ["45 s"])
         XCTAssertEqual(m.lifts[0].menu?.map(\.id), ["a"])
         XCTAssertEqual(m.menu.map(\.id), ["add"])
         XCTAssertEqual(m.skipped, ["lifts[0]: sets[1] not an object", "lifts[0]: sets[2] unknown state", "lifts[0]: menu[1] unknown tap", "lifts[0]: menu[2] no title",
@@ -296,12 +344,23 @@ enum WorkoutOut {
         Out.object([
             ("key", Out.s(l.key)), ("name", Out.s(l.name)), ("state", Out.s(l.state.rawValue)), ("tag", Out.s(l.tag)), ("last", Out.s(l.last)), ("plan", Out.s(l.plan)), ("did", Out.s(l.did)),
             ("pair", l.pair.map { ["with": .string($0.with), "text": .string($0.text), "half": $0.first ? "a" : "b"] }), ("warm", Out.some(l.warm) { .string($0) }), ("menu", l.menu.map { Out.list($0, row) }),
-            ("by", l.by.map { ["load": load($0.load, text: false), "count": count($0.count, text: false)] }),
+            ("by", l.by.map { ["load": load($0.load, text: false), "count": count($0.count, text: false)] }), ("row", listed(l.row)),
             ("sets", Out.list(l.sets) { s in
                 Out.object([("n", n(s.n)), ("state", Out.s(s.state.rawValue)), ("text", Out.s(s.text)), ("load", Out.s(s.load)), ("count", Out.s(s.count)), ("effort", Out.s(s.effort)), ("mark", Out.s(s.mark)),
-                            ("wrist", Out.s(s.wrist)), ("extra", Out.yes(s.extra)), ("spoken", Out.s(s.spoken))])
+                            ("lines", Out.some(s.lines) { .string($0) }), ("wrist", Out.s(s.wrist)), ("extra", Out.yes(s.extra)), ("spoken", Out.s(s.spoken))])
             }),
         ])
+    }
+
+    /// What the page says of a row: its name, its tag and its state are the exercise's own.
+    static func listed(_ r: ProgressExercises.Row) -> JSONValue {
+        var num: String?, unit: String?, word: String?
+        switch r.figure {
+        case .number(let n, let u)?: (num, unit) = (n, u)
+        case .word(let w)?: word = w
+        case nil: break
+        }
+        return Out.object([("num", Out.s(num)), ("unit", Out.s(unit)), ("word", Out.s(word)), ("sets", Out.s(r.sets)), ("sub", Out.s(r.sub)), ("up", Out.s(r.up)), ("gain", Out.yes(r.gain)), ("mark", Out.s(r.mark))])
     }
 
     static func load(_ l: WorkoutModel.Load, text: Bool) -> JSONValue {
@@ -323,7 +382,7 @@ enum WorkoutOut {
 
     static func rest(_ r: WorkoutModel.Rest) -> JSONValue {
         func step(_ s: WorkoutModel.Step) -> JSONValue { Out.object([("title", Out.s(s.title)), ("spoken", Out.s(s.spoken)), ("tap", Out.tap(s.tap))]) }
-        return Out.object([("ends", ms(r.ends)), ("total", .number(r.total)), ("head", Out.s(r.head)), ("text", Out.s(r.text)), ("spoken", Out.s(r.spoken)),
+        return Out.object([("ends", ms(r.ends)), ("total", .number(r.total)), ("after", Out.s(r.after)), ("head", Out.s(r.head)), ("text", Out.s(r.text)), ("spoken", Out.s(r.spoken)),
                            ("less", step(r.less)), ("more", step(r.more))])
     }
 }
