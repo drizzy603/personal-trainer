@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-4"/>
+<meta name="build" content="20261228-5"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -25220,7 +25220,7 @@ function _lgUnder(){
     var c=_runnerCount();
     return {slot:runnerSession.dayName, exs:runnerSession.exercises||[], done:runnerCompleted, at:runnerExIdx||0, note:', '+c.done+' of '+_prgMany(c.total, 'set'),
       line:function(own){ var w='started '+_lgAgo(runnerSession.startedAt); return _lgLine('since', own ? _lgUpper(w) : _dayLabel(runnerSession.dayName)+', '+w, {action:{title:'Discard', tap:{act:'discard'}}}); },
-      go:function(own){ return {title:'Resume'+(own ? '' : ' '+_dayLabel(runnerSession.dayName)), note:this.note, tap:{act:'resume'}}; }, phone:true};
+      go:function(own){ return {title:'Resume'+(own ? '' : ' '+_dayLabel(runnerSession.dayName)), note:this.note, tap:{act:'resume'}}; }, phone:true, bar:_wkNative()};   // bar: the native workout's small bar offers Resume, so no page does
   }
   var w=_watchNow();
   return !w ? null : {slot:w.dayName, exs:_todayLiftExercises(w.dayName), done:w.done||{}, at:0,
@@ -25341,11 +25341,12 @@ function _lgDayPage(d, week){
     else if(!_lgCan(slot)) go=null;   // it is on today's log
     else if(live || (far && far.phone && far.slot!==slot)) more.push({title:'Start '+_dayLabel(slot)+' instead', tap:{act:'start', value:slot}});
     else go={title:'Start '+_dayLabel(slot)+today, tap:{act:'start', value:slot}};
-    if(far && far.phone && !d.empty) go=far.go(false);
+    if(far && far.phone && !d.empty) go=far.bar ? null : far.go(false);
   } else if(a.type==='run'){ p={title:'Run day', blocks:[['run', function(){ return _lgRunPlan(a); }], note, rest.also, others]}; go={title:'Log this run'+today, tap:{form:'run'}}; }
   else { p={title:_lgTitle(a), blocks:[['sport', function(){ return {kind:'ask', id:'sport', text:a.sportType+', as you like it.'}; }], note, rest.also, others]}; go={title:'Log '+a.sportType+today, tap:{form:'activity:'+a.sportType}}; }
   if(live){
-    if(go && !slot) more.push(go); go=live.go(own); b.push(['since', function(){ return live.line(own); }]);
+    if(!live.bar){ if(go && !slot) more.push(go); go=live.go(own); }
+    b.push(['since', function(){ return live.line(own); }]);
     b.push(['wrist', function(){ var w=live.phone && _watchNow(); return w && w.dayName!==live.slot ? _lgLine('wrist', 'On your watch: '+_dayLabel(w.dayName)+', '+_prgMany(w.sets, 'set')+' so far') : null; }]);
   }
   if(d.out && !x) b.push(['out', function(){ return _lgLine('out', 'Left out this week.'); }]);
@@ -25592,7 +25593,7 @@ function _lgPageWorkout(slot){
   var exs=hasCustomRoutine() && LIFT_TYPES.indexOf(slot)>=0 ? _todayLiftExercises(slot) : [], under=_lgUnder(), own=under && under.slot===slot; if(!exs.length) return null;
   var p={title:_lgLiftTitle(slot), blocks:_prgBlocks(own ? [['since', function(){ return under.line(true); }], ['list', function(){ return _lgList(under.exs, under); }]]
     : [['light', function(){ return _lgLight({dayName:slot, exercises:exs}); }], ['list', function(){ return _lgList(exs); }], ['sets', function(){ return _lgSetsLine(exs); }]], 'log')};
-  if(own) p.float=under.go(true); else if(_lgCan(slot)) p.float={title:'Start '+_dayLabel(slot), tap:{act:'start', value:slot}};
+  if(own){ if(!under.bar) p.float=under.go(true); } else if(_lgCan(slot)) p.float={title:'Start '+_dayLabel(slot), tap:{act:'start', value:slot}};
   return p;
 }
 function _lgPageNotices(){ var all=_lgNotices(); return all.length ? {title:'For you', blocks:[{kind:'notice', id:'notice', notices:all}]} : null; }
@@ -25808,7 +25809,7 @@ function _lgRead(what, key, fields, text){
 // All a page of the Log reads that is written past lsSet and lsDel, with the minute of a workout under way and the part of
 // the day the suggestions go by.
 function _lgSum(){
-  var w=_watchNow(), r=_runnerInProgress() ? JSON.stringify([runnerSession.dayName, runnerSession.exercises, runnerCompleted, runnerExIdx])+_lgAgo(runnerSession.startedAt) : '';
+  var w=_watchNow(), r=_runnerInProgress() ? JSON.stringify([runnerSession.dayName, runnerSession.exercises, runnerCompleted, runnerExIdx, _wkNative()])+_lgAgo(runnerSession.startedAt) : '';
   var h=new Date().getHours(); return [_prgSum(), logSubTab, h<11 ? 1 : h<17 ? 2 : 3, r, w ? w.dayName+JSON.stringify(w.done) : '', !!getApiKey(),
     coachCard ? coachCard.message+(coachCard.own||'')+(coachCard.done||'') : '', coachCardLoading, coachCardDismissed, _lgMileOff, lapsePending ? JSON.stringify(lapsePending) : '', _hkPendingRun ? _hkPendingRun.uuid : '', _setTry(_weekWrapDue, '')]
     .concat(['kt_coach_card_off','kt_readiness','kt_readiness_adj_seen','kt_debrief','kt_carry_seen','kt_round_snooze'].map(_setGet)).join('|');
@@ -25884,7 +25885,7 @@ function _lgDo(id, value){
   var on=_runnerInProgress(), m, x;
   switch(id){
   case 'resume': return on ? {run:function(){ openDeckRunner(); _tapRest(); }} : null;
-  case 'discard': return on ? {run:function(){ _ktConfirm({title:'Discard workout?', body:'Your in-progress sets will be lost.', confirmLabel:'Discard workout', onConfirm:_runnerDraftGone}); }} : null;
+  case 'discard': return on ? {run:_wkNative() ? _wkDiscard : function(){ _ktConfirm({title:'Discard workout?', body:'Your in-progress sets will be lost.', confirmLabel:'Discard workout', onConfirm:_runnerDraftGone}); }} : null;
   case 'start': return _lgBegin(value, on);
   case 'startnow': return hasCustomRoutine() && !_programmeStarted() && new Date().getDay() ? {run:startProgrammeNow} : null;
   case 'coach.hide': return hasCustomRoutine() && _coachNote(getTodayActivity(), true).card ? {run:dismissCoachCard} : null;   // the note _lgCoach shows, the page's own of a day that is done too

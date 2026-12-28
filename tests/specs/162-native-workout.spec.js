@@ -478,3 +478,34 @@ pressing('the lift just done is taken out: its sets go, the rest runs on without
 pressing('a note is kept with the lift its sheet was opened for', 'first', async (page) => {
   same('the note', await page.evaluate(async () => { await __open('cues:Cable Fly'); document.getElementById('runnerCueNote').value = 'Seat 4'; closeRunnerCueSheet(); return Object.entries(JSON.parse(localStorage.getItem('kt_ex_notes'))).map(([k, v]) => k + ': ' + v.text); }), ['Cable Fly: Seat 4']);
 });
+
+// ── The Log beside it ── the small bar offers Resume, so the Log's own button for it goes; its line and Discard stay.
+const LOGDAY = `window.__day = (iso) => { const p = _lgModel(1).places[0].pages.find((x) => x.id === iso), b = (id) => (p.blocks.find((x) => x.id === id) || {}); const l = b('since'), m = b('more');
+  return [p.title, l.text ? l.text + (l.action ? ' [' + l.action.title + ']' : '') : '-', (m.buttons || []).map((x) => x.title).join(', ') || '-', p.float ? p.float.title + (p.float.note || '') : '-']; };
+  window.__logact = async (id, v) => { const r = await FPScreens.call('log.act', v === undefined ? { id } : { id, value: v }); await __wait(); await __wait(); return r.ok ? 'ok' : r.error; };`;
+pressing('the Log while one waits, and while the small bar stands', 'waiting', async (page) => {
+  await page.evaluate(LOGDAY);
+  const got = await page.evaluate(async () => {
+    const o = {}, page = async (key) => { const r = await FPScreens.call('log.read', { what: 'page', key }); return r.page && r.page.float ? r.page.float.title : r.ok ? 'no float' : r.error; };
+    o.today = __day('2026-12-21'); o.tuesday = __day('2026-12-22'); o.read = [await page('workout:Push'), await page('workout:Pull')];
+    o.resumed = [await __logact('resume'), runnerOpen, _wkModel(1).show.size]; await __fpShell.size('small'); await __wait(); o.small = __day('2026-12-21'); return o;
+  });
+  same('today, one waiting', got.today, ['Push day', 'Started 18 minutes ago [Discard]', '-', '-']);
+  same('Tuesday', got.tuesday, ['Pull day', '-', 'Start Pull instead, Move Pull to another day', '-']);
+  same('its pages', got.read, ['no float', 'Start Pull']);
+  same('resumed', got.resumed, ['ok', true, 'full']);
+  same('today, the small bar', got.small, ['Push day', 'Started 18 minutes ago [Discard]', '-', '-']);
+});
+pressing('the Log\u2019s Discard is the workout\u2019s: asked once, with its Undo', 'waiting', async (page) => {
+  await page.evaluate(LOGDAY);
+  const got = await page.evaluate(async () => { const o = {}; o.a = await __logact('discard'); o.q = __asked(); o.y = await __yes(); o.said = __said(); o.there = _wkThere(); o.today = __day('2026-12-21'); o.undo = await __undo(); o.back = [_wkThere(), _wkModel(1).state, _wkModel(1).count.text]; return o; });
+  same('asked', [got.a, got.q], ['ok', 'Discard this workout? | Your 7 sets are thrown away. | Discard | Cancel | danger']);
+  same('gone', [got.y, got.said, got.there, got.today], ['ok', 'Workout discarded [Undo]', false, ['Push day', '-', 'Move Push to another day, Change the week', 'Start Push']]);
+  same('and back', [got.undo, got.back], ['ok', [true, 'waiting', '7 of 16 sets']]);
+});
+pressing('another day started from the Log beside it asks, then takes its place', 'resting', async (page) => {
+  await page.evaluate(LOGDAY);
+  const got = await page.evaluate(async () => { const o = {}; await __fpShell.size('small'); await __wait(); o.a = await __logact('start', 'Pull'); o.q = __asked(); o.no = await __yes(true); o.still = _wkModel(1).title; await __wait(400); await __logact('start', 'Pull'); await __yes(); const m = _wkModel(1); o.now = [m.title, m.state, m.show.size, m.count.done, runnerResting]; return o; });
+  same('asked', [got.a, got.q], ['ok', 'Push is under way | 2 sets logged. Starting Pull discards them. | Discard and start Pull | Cancel | danger']);
+  same('kept', [got.no, got.still], ['ok', 'Push day']); same('Pull', got.now, ['Pull day', 'open', 'full', 0, false]);
+});
