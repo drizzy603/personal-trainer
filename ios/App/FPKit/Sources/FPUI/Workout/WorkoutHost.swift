@@ -67,7 +67,7 @@ final class WorkoutHost: NativeTabHost {
         store.hooks.feel = { [weak self] f in self?.feel(f) }
         store.hooks.say = { [weak self] words in self?.say(words) }
         store.hooks.awake = { [weak self] on in self?.awake(on) }
-        store.hooks.sheet = { [weak self] in self?.full?.fixes.follow() }
+        store.hooks.sheet = { [weak self] in self?.full?.sheets.follow() }
     }
 
     func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void) { store.hooks.ask = said }

@@ -5,11 +5,11 @@ import XCTest
 import FPCore
 @testable import FPUI
 
-/// The sheet on which a set that is done is put right (build 68), on the workout's own store and a page of the test's: what
-/// stands on it, what a finger and the keys do to it, what the page is asked, and what is seen when that goes wrong. Which
-/// presses count is WorkoutDeskTests'; that the sheet comes and goes with the workout is ShellBridgeWorkoutTests'.
+/// The sheets over the open workout (build 68), on the workout's own store and a page of the test's: what stands on them, what
+/// a finger and the keys do to it, what the page is asked, and what is seen when that goes wrong. Which presses count is
+/// WorkoutDeskTests'; that a sheet comes and goes with the workout is ShellBridgeWorkoutTests'.
 @MainActor
-final class WorkoutFixTests: XCTestCase {
+final class WorkoutSheetTests: XCTestCase {
     nonisolated override class func setUp() {
         super.setUp()
         ProgressViewTests.axOn()
@@ -42,13 +42,15 @@ final class WorkoutFixTests: XCTestCase {
         let tall: (CGFloat) -> Void
 
         var body: some View {
-            if let m = store.model, let fix = store.desk.fix {
-                WorkoutFixView(model: m, fix: fix, asking: store.desk.asking, actions: store.fixActions(tall), unscrolled: whole)
+            switch WorkoutSheetHolder.Drawn(store.desk) {
+            case .list(let m)?: WorkoutListView(model: m, actions: store.sheetActions(.list, tall), unscrolled: whole)
+            case .numbers(let m, let shown)?: WorkoutNumbersView(model: m, shown: shown, actions: store.sheetActions(shown.fix == nil ? .next : .fix, tall), unscrolled: whole)
+            case nil: EmptyView()
             }
         }
     }
 
-    /// The sheet of one set, up long enough for every press to count.
+    /// The sheet that press brings, up long enough for every press on it to count.
     @MainActor
     final class Glass: GlassRig {
         let page: WorkoutStoreTests.Rig
@@ -56,11 +58,11 @@ final class WorkoutFixTests: XCTestCase {
         private final class Told { var tall: CGFloat = 0 }
         var tall: CGFloat { told.tall }
 
-        init(_ model: WorkoutModel, _ lift: String, _ set: Int, size: DynamicTypeSize, width: CGFloat, height: CGFloat, whole: Bool) {
+        init(_ model: WorkoutModel, _ open: WorkoutDesk.Press, size: DynamicTypeSize, width: CGFloat, height: CGFloat, whole: Bool) {
             page = WorkoutStoreTests.Rig()
             page.up(model)
-            page.store.press(.open(lift: lift, set: set))
-            XCTAssertNotNil(page.store.desk.fix, "\(lift) \(set)")
+            page.store.press(open)
+            XCTAssertNotNil(page.store.desk.sheet, "\(open)")
             page.pass(2)
             let told = Told()
             self.told = told
@@ -69,11 +71,14 @@ final class WorkoutFixTests: XCTestCase {
 
         var store: WorkoutStore { page.store }
 
-        /// What the page was asked to put right: the set, its load, its count and its effort.
+        /// What the page was asked: of a set the load, the count and the effort.
         func asked() -> [String] {
             defer { page.asked = [] }
             return page.asked.map { i in
-                guard case .workoutSet(let id, let lift, let set, let seen, let load, let count, let value, _) = i else { return i.name }
+                guard case .workoutSet(let id, let lift, let set, let seen, let load, let count, let value, _) = i else {
+                    if case .workoutAct(let id, _) = i { return "act \(id)" }
+                    return i.name
+                }
                 return "\(id) \(lift) \(set) of \(seen ?? -1): \(load ?? "-") \(count ?? "-") \(value ?? "-")"
             }
         }
@@ -92,9 +97,58 @@ final class WorkoutFixTests: XCTestCase {
 
     private func rig(_ name: String = "next-lift", _ lift: String = "Bench Press", _ set: Int = 1, lime: Bool = false, size: DynamicTypeSize = .large, width: CGFloat = 402,
                      height: CGFloat = 1400, whole: Bool = true) throws -> Glass {
-        let g = Glass(try model(name, lime: lime), lift, set, size: size, width: width, height: height, whole: whole)
+        try rig(name, open: .open(lift: lift, set: set), lime: lime, size: size, width: width, height: height, whole: whole)
+    }
+
+    private func rig(_ name: String, open: WorkoutDesk.Press, lime: Bool = false, size: DynamicTypeSize = .large, width: CGFloat = 402, height: CGFloat = 1400, whole: Bool = true) throws -> Glass {
+        let g = Glass(try model(name, lime: lime), open, size: size, width: width, height: height, whole: whole)
         rigs.append(g)
         return g
+    }
+
+    // MARK: All its exercises
+
+    /// Every exercise as the Log has it: a press on one with sets to do makes it the next one, on one that is done or left out
+    /// shows it, and the sheet is gone.
+    func testAllTheExercises() throws {
+        let g = try rig("skipped", open: .list)
+        XCTAssertEqual(g.labels.filter { !$0.isEmpty }, ["Push day", "Done", "Bench Press, Record, 195 lb, 4 sets of 4, 185 lb × 5 last time, up 10 lb", "Overhead Press, next, 115 lb, 3 sets of 6, 1 of 3 sets done",
+                                                         "Incline Dumbbell Press, 60 lb, 3 sets of 10, Skipped", "Superset, Cable Fly, 35 lb, 3 sets of 12, 35 lb × 12 last time, same again",
+                                                         "Triceps Pushdown, 55 lb, 3 sets of 12, 50 lb × 12 last time, up 5 lb"], "\(g.elements)")
+        XCTAssertEqual(g.element("Push day")?.traits.contains(.header), true)
+        XCTAssertEqual(g.elements.filter { $0.value == "Done" }.map { String($0.label.prefix(11)) }, ["Bench Press"])
+        // the next one itself, one that is left out, one with sets to do
+        for (row, asks, shows) in [("Overhead Press", [], "Overhead Press"), ("Incline", [], "Incline Dumbbell Press"), ("Triceps", ["act go"], "Overhead Press")] {
+            let g = try rig("skipped", open: .list)
+            g.tap(try XCTUnwrap(g.labels.first { $0.hasPrefix(row) }))
+            XCTAssertNil(g.store.desk.sheet, row)
+            XCTAssertEqual(g.asked().map { $0.split(separator: ":")[0] }.map(String.init), asks, row)
+            XCTAssertEqual(g.store.desk.lift?.key, shows)
+        }
+        g.tap("Done")
+        XCTAssertNil(g.store.desk.sheet)
+        XCTAssertEqual(g.asked(), [])
+    }
+
+    // MARK: The next set's numbers
+
+    /// While the clock runs they are changed on a sheet, and count at once.
+    func testTheNextSetsNumbers() throws {
+        let g = try rig("answered", open: .numbers)
+        XCTAssertEqual(g.labels.filter { !$0.isEmpty }, ["Set 3 of 4", "Done", "Bench Press", "5 lb less", "Weight, lb", "5 lb more", "45, 25 and 5 on each side", "1 rep less", "Reps", "1 rep more"], "\(g.elements)")
+        g.tap("5 lb more")
+        XCTAssertEqual(g.store.desk.text(.load), "200")
+        g.empty("Reps")
+        g.type("5", into: "Reps")
+        XCTAssertEqual(g.store.desk.text(.count), "5")
+        XCTAssertNotNil(g.element("Done"), "it stays while something is typed")
+        g.leave()
+        g.page.pass(1)
+        XCTAssertEqual(g.asked().first, "numbers Bench Press 2 of -1: 200 5 -")
+        g.tap("Done")
+        XCTAssertNil(g.store.desk.sheet)
+        XCTAssertEqual(g.store.desk.text(.load), "200", "nothing is taken back")
+        XCTAssertEqual(g.asked(), [])
     }
 
     // MARK: What stands on it

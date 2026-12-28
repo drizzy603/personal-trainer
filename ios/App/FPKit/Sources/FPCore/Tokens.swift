@@ -324,6 +324,13 @@ public struct Tokens: Equatable, Sendable {
         }
     }
 
+    /// The same with these colours in place of its own.
+    public func painted(_ over: [ColorToken: RGBA]) -> Tokens {
+        var t = self
+        for (k, c) in over { t.colors[k.rawValue] = c }
+        return t
+    }
+
     private init(room: Room, colors: [String: RGBA], sizes: [String: Double], spaces: [String: Double],
                  radii: [String: Double], fonts: [String: String]) {
         self.room = room

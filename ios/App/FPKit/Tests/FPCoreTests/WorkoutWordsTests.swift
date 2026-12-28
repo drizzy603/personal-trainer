@@ -60,6 +60,16 @@ final class WorkoutWordsTests: XCTestCase {
         }
     }
 
+    /// Beside the line − and + move the number that stands first in it.
+    func testWhichNumberStandsFirst() throws {
+        for (name, first) in [("first", WorkoutFields.Field.load), ("odd-held", .count), ("odd-body", .load), ("odd-open", .count), ("odd-carry", .load), ("odd-limit", .load)] {
+            let at = try XCTUnwrap(model(name).at), line = WorkoutWords.line(at.numbers, load: at.load.text, count: at.count.text)
+            XCTAssertEqual(WorkoutWords.first(load: at.load.text), first, "\(name): \(line)")
+            XCTAssertEqual(line.contains(" " + at.load.unit), first == .load, line)
+        }
+        XCTAssertEqual(WorkoutWords.first(load: ""), .count)
+    }
+
     /// Where the plan is no one number the set's title says it too: what stands in the field is where the owner begins.
     func testThePlanInTheTitle() throws {
         XCTAssertEqual(try model("odd").at.map { WorkoutWords.title($0) }, "Set 1 of 2, 8 to 10 reps")

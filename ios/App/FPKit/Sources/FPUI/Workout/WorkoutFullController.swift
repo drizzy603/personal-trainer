@@ -11,9 +11,9 @@ final class WorkoutFullController: UIViewController, NativeTabFront {
     let host: UIHostingController<WorkoutScreen>
     /// How far what stands at the bottom reaches up from the screen's edge: the shell's toasts go over it.
     private(set) var over: CGFloat = 0
-    /// The sheet of a set that is put right.
-    private(set) lazy var fixes = SheetSlot<WorkoutFixSheet>(over: self, wanted: { [store] in store.desk.fix != nil }, make: { [store] gone in
-        WorkoutFixSheet(store: store) {
+    /// The sheet over it: all the exercises, the next set's numbers, or a set that is put right.
+    private(set) lazy var sheets = SheetSlot<WorkoutSheet>(over: self, wanted: { [store] in store.desk.sheet?.rawValue }, make: { [store] _, gone in
+        WorkoutSheet(store: store) {
             gone()
             store.sheetGone()
         }

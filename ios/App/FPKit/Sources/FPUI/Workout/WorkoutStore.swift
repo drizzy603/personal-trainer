@@ -32,18 +32,20 @@ final class WorkoutStore: ObservableObject {
         var share: (Data, String) -> Void = { _, _ in }
         /// The iPhone's screen is to stay on, or is as ever.
         var awake: (Bool) -> Void = { _ in }
-        /// A set is to be put right, or is no longer: its sheet follows.
+        /// Another sheet is to lie over the workout, or none any more: it follows.
         var sheet: () -> Void = {}
     }
 
     /// Which presses count and what stands in the fields. The views read it, and change it only through this store.
     @Published private(set) var desk = WorkoutDesk() {
-        didSet { if (oldValue.fix == nil) != (desk.fix == nil) { hooks.sheet() } }
+        didSet { if oldValue.sheet != desk.sheet { hooks.sheet() } }
     }
     /// Where the workout stands; nil: it is the page's own.
     @Published private(set) var size: WorkoutModel.Size?
-    /// A rest has ended less than a second ago: "Go" stands where its clock stood.
-    @Published private(set) var over = false
+    /// The model a rest ended with less than a second ago: "Go" stands where its clock stood, and the page's next model has
+    /// no rest any more.
+    @Published private(set) var ended: WorkoutModel?
+    var over: Bool { ended != nil }
     var hooks = Hooks()
 
     var clock: () -> Date = Date.init
@@ -153,7 +155,7 @@ final class WorkoutStore: ObservableObject {
     func press(_ p: WorkoutDesk.Press) {
         guard size != nil else { return }
         let was = desk
-        let orders = desk.press(p, now: clock(), nonce: nonce()), counted = !orders.isEmpty || desk.kept != was.kept || desk.fix != was.fix
+        let orders = desk.press(p, now: clock(), nonce: nonce()), counted = !orders.isEmpty || desk.kept != was.kept || desk.fix != was.fix || desk.sheet != was.sheet
         if counted { presses += 1 }
         note("press \(Self.word(p))\(counted ? "" : ": nothing")")
         run(orders)
@@ -189,19 +191,21 @@ final class WorkoutStore: ObservableObject {
         hooks.size(.full, true)
     }
 
-    // MARK: The sheet of a set that is put right
+    // MARK: Its sheets
 
-    /// It is gone from the glass, by a finger or because the workout is not there any more: what stood on it is forgotten.
+    /// One is gone from the glass, by a finger or because the workout is not there any more: what stood on it is forgotten.
     func sheetGone() {
-        guard desk.fix != nil else { return }
+        guard desk.sheet != nil else { return }
         note("the sheet is gone")
         desk.sheetGone(now: clock())
     }
 
-    func fixActions(_ tall: @escaping (CGFloat) -> Void) -> WorkoutFixActions {
-        WorkoutFixActions(step: { [weak self] in self?.step($0, $1, .fix) }, begin: { [weak self] in self?.begin($0, .fix) }, type: { [weak self] in self?.type($0, into: $1, .fix) },
-                          leave: { [weak self] in self?.leave($0, .fix) }, choose: { [weak self] in self?.press(.chosen($0)) }, save: { [weak self] in self?.press(.save) },
-                          cancel: { [weak self] in self?.press(.close) }, remove: { [weak self] in self?.press(.remove) }, tall: tall)
+    /// What the presses on one of them do.
+    func sheetActions(_ sheet: WorkoutDesk.Sheet, _ tall: @escaping (CGFloat) -> Void) -> WorkoutSheetActions {
+        let which: WorkoutDesk.Which = sheet == .fix ? .fix : .next
+        return WorkoutSheetActions(step: { [weak self] in self?.step($0, $1, which) }, begin: { [weak self] in self?.begin($0, which) }, type: { [weak self] in self?.type($0, into: $1, which) },
+                                   leave: { [weak self] in self?.leave($0, which) }, choose: { [weak self] in self?.press(.chosen($0)) }, pick: { [weak self] in self?.press(.pick($0)) },
+                                   save: { [weak self] in self?.press(.save) }, close: { [weak self] in self?.press(.close) }, remove: { [weak self] in self?.press(.remove) }, tall: tall)
     }
 
     // MARK: Moments
@@ -321,7 +325,7 @@ final class WorkoutStore: ObservableObject {
             if went != r.ends { go(r.ends, 1 + left) }
             return run(desk.tick(now: clock()))
         }
-        over = false
+        ended = nil
         guard ends != r.ends else { return }
         ends = r.ends
         watching += 1
@@ -337,11 +341,11 @@ final class WorkoutStore: ObservableObject {
     private func go(_ end: Date, _ left: TimeInterval) {
         went = end
         guard left > 0 else { return }
-        over = true
+        ended = desk.model
         let era = era
         wait(left) { [weak self] in
             guard let self, self.era == era, self.went == end else { return }
-            self.over = false
+            self.ended = nil
         }
     }
 
@@ -393,6 +397,9 @@ final class WorkoutStore: ObservableObject {
             if case .act(let id, _) = t { return "tap " + id.prefix { $0 != ":" } }
             return "tap"
         case .look: return "look"
+        case .pick: return "pick"
+        case .list: return "list"
+        case .numbers: return "numbers"
         case .effort: return "effort"
         case .unfold: return "unfold"
         case .open: return "open"
@@ -411,7 +418,7 @@ final class WorkoutStore: ObservableObject {
 
     /// For the state report: ids, counts and states.
     func describe() -> [String: Any] {
-        var o: [String: Any] = ["size": size?.rawValue ?? NSNull(), "visiting": visiting, "events": events, "outcomes": outcomes, "sheet": desk.fix != nil,
+        var o: [String: Any] = ["size": size?.rawValue ?? NSNull(), "visiting": visiting, "events": events, "outcomes": outcomes, "sheet": desk.sheet?.rawValue ?? NSNull(),
                                 "rests": desk.rests(clock()), "buttonRests": desk.buttonRests(clock()), "picture": wanted != nil]
         if let m = desk.model {
             let done = m.lifts.count { $0.state == .done }

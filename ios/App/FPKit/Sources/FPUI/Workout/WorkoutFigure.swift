@@ -57,15 +57,34 @@ struct WorkoutFigure: View {
     let figures: WorkoutFigures
     /// The figure where there is room, and how high its row is.
     let size: CGFloat
-    var height: CGFloat = 92
+    let height: CGFloat
     /// "Weight, lb", "Reps"
     let label: String
     /// "5 lb": what − and + move it by.
     let step: String
-    var wrong = false
+    let wrong: Bool
     let keys: LogFormKeys
     let go: (Int) -> Void
     @Environment(\.roomTheme) private var t
+
+    /// One of these numbers: what it is called and what its steps are, in their words.
+    init(_ field: WorkoutDesk.Field, _ n: WorkoutModel.Numbers, _ figures: WorkoutFigures, size: CGFloat, height: CGFloat = 92, wrong: Bool = false, keys: LogFormKeys, go: @escaping (Int) -> Void) {
+        self.field = field
+        self.figures = figures
+        self.size = size
+        self.height = height
+        label = field == .load ? "Weight, \(n.load.unit)" : n.count.named
+        step = Self.step(field, n)
+        self.wrong = wrong
+        self.keys = keys
+        self.go = go
+    }
+
+    /// "5 lb", "1 rep", "5 seconds".
+    static func step(_ field: WorkoutDesk.Field, _ n: WorkoutModel.Numbers) -> String {
+        let by = LogFormStepper.words(field == .load ? n.load.step : n.count.step)
+        return [by, field == .load ? n.load.unit : n.count.unit(by)].filter { !$0.isEmpty }.joined(separator: " ")
+    }
 
     private static let side: CGFloat = 60, gap: CGFloat = 7
 
@@ -160,6 +179,8 @@ struct WorkoutEffortRow: View {
     let chosen: String?
     let choose: (String) -> Void
     @Environment(\.roomTheme) private var t
+    @Environment(\.workoutPaint) private var paint
+    @Environment(\.progressRaised) private var raised
 
     var body: some View {
         VStack(spacing: t.px(8)) {
@@ -174,10 +195,10 @@ struct WorkoutEffortRow: View {
                         Text(verbatim: o.title).settingsText(20, line: 25, weight: 660, em: -0.02, t).lineLimit(1).minimumScaleFactor(0.6)
                             .foregroundStyle(t.color(on ? .onAccent : .text))
                             .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Capsule().fill(on ? t.color(.accent) : ProgressPaint(t, raised: true).button))
+                            .background(Capsule().fill(on ? t.color(.accent) : paint?.button ?? ProgressPaint(t, raised: raised).button))
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(PressDim(opacity: 0.6))
+                    .buttonStyle(WorkoutDim(id: "effort" + o.value))
                     .accessibilityLabel(Text(verbatim: o.spoken))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }

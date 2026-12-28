@@ -129,6 +129,14 @@ public struct WorkoutModel: Equatable, Sendable {
 
         public var done: Int { sets.count { $0.state == .done } }
 
+        /// The one thing to do with an exercise that has no set to come: one more, or to take it up again.
+        public var again: Row? {
+            menu?.first { r in
+                guard case .act(let id, _) = r.tap else { return false }
+                return id.hasPrefix("more:") || id.hasPrefix("take:")
+            }
+        }
+
         /// The two numbers of the set at that place (from 0), to be put right; nil: it is not done.
         public func numbers(of set: Int) -> Numbers? {
             guard let by, sets.indices.contains(set), sets[set].state == .done else { return nil }

@@ -365,12 +365,15 @@ struct LogFormHead: View {
     let title: String
     let save: Bool
     let saving: Bool
-    let cancel: () -> Void
+    /// The button's word.
+    var says = "Save"
+    /// nil: there is nothing to cancel.
+    let cancel: (() -> Void)?
     let done: () -> Void
     @Environment(\.roomTheme) private var t
 
     var body: some View {
-        let side = max(word("Cancel", 520), word("Save", 700)) + t.px(24)
+        let side = max(cancel == nil ? 0 : word("Cancel", 520), word(says, 700)) + t.px(24)
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) {
                 left.frame(width: side, alignment: .leading)
@@ -378,7 +381,7 @@ struct LogFormHead: View {
                 right.frame(width: side, alignment: .trailing)
             }
             VStack(spacing: 0) {
-                HStack(spacing: 0) { left.fixedSize(); right }
+                HStack(spacing: 0) { left.fixedSize(horizontal: cancel != nil, vertical: true); right }
                 name.multilineTextAlignment(.center).padding(.horizontal, t.px(12)).padding(.bottom, t.px(8))
             }
         }
@@ -391,10 +394,10 @@ struct LogFormHead: View {
         Text(verbatim: title).settingsText(17, line: 22, weight: 600, em: t.rowTracking, t).foregroundStyle(t.color(.text)).accessibilityAddTraits(.isHeader)
     }
 
-    private var left: some View { button("Cancel", 520, cancel) }
+    private var left: some View { ZStack(alignment: .leading) { Color.clear.frame(height: 1); if let cancel { button("Cancel", 520, cancel) } } }
 
     /// Its place is kept while it is not there, so that the name stays in the middle.
-    private var right: some View { ZStack(alignment: .trailing) { Color.clear.frame(height: 1); if save { button("Save", 700, done).disabled(saving).opacity(saving ? 0.4 : 1) } } }
+    private var right: some View { ZStack(alignment: .trailing) { Color.clear.frame(height: 1); if save { button(says, 700, done).disabled(saving).opacity(saving ? 0.4 : 1) } } }
 
     private func button(_ s: String, _ weight: Int, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {

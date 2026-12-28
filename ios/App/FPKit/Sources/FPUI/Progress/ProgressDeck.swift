@@ -23,7 +23,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
     /// Bumped as the card comes or goes: only the last way down takes the layer out.
     private var turn = 0
     /// The sheet of the Log's form.
-    private(set) lazy var forms = SheetSlot<LogFormSheet>(over: self, wanted: { [store] in store.form != nil }, make: { [store] gone in
+    private(set) lazy var forms = SheetSlot<LogFormSheet>(over: self, wanted: { [store] in store.form == nil ? nil : "form" }, make: { [store] _, gone in
         LogFormSheet(store: store) {
             gone()
             store.formDragged()

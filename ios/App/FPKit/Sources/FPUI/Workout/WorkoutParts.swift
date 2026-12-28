@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import FPCore
 
-// What the workout's two sizes and its sheet share (build 68).
+// What the workout's two sizes share (build 68).
 
 /// Whatever reads the clock of a rest, drawn anew as its digits change and not in between.
 struct WorkoutTime<Content: View>: View {

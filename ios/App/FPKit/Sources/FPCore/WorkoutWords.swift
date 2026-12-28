@@ -32,6 +32,9 @@ public enum WorkoutWords {
         return at.title + ", " + goal + (counts(goal) ? at.count.word.map { " " + $0 } ?? "" : "")
     }
 
+    /// Which of the two stands first in the line: it is what − and + beside the line move.
+    public static func first(load: String) -> WorkoutFields.Field { (WorkoutFields.number(load) ?? 0) > 0 ? .load : .count }
+
     private static let limit = "to the limit"
 
     private static func weight(_ l: WorkoutModel.Load, _ text: String) -> String? {

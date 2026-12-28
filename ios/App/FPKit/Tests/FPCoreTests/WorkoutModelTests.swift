@@ -204,6 +204,14 @@ final class WorkoutModelTests: XCTestCase {
         XCTAssertEqual(try least(["lifts": [["key": "Plank", "name": "Plank", "state": "done", "plan": "p", "did": "2 sets of 45 s"]], "at": nil]).lifts[0].row.sub, "2 sets of 45 s")
     }
 
+    /// What can be done with an exercise that is only looked at.
+    func testTheWayBackIntoAnExercise() throws {
+        let m = try model("skipped")
+        XCTAssertEqual(m.lifts.map { $0.again?.tap }, [.act("more:Bench Press", value: nil), nil, .act("take:Incline Dumbbell Press", value: nil), nil, nil])
+        XCTAssertEqual([m.lifts[0].again?.title, m.lifts[2].again?.title].compactMap { $0 }.count, 2)
+        XCTAssertNil(try model("waiting").lifts[0].again, "nothing can be done while it waits")
+    }
+
     /// While the clock runs the sets of the exercise it follows stand there, whatever comes next.
     func testWhoseRestItIs() throws {
         XCTAssertEqual(try model("pair-b").rest?.after, "Triceps Pushdown")

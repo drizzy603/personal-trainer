@@ -2,8 +2,7 @@
 import SwiftUI
 import UIKit
 
-// A sheet of the iPhone's over a native screen, over the tab bar too: the Log's forms, and the set of a workout that is put
-// right.
+// A sheet of the iPhone's over a native screen, over the tab bar too: the Log's forms, and those of the open workout.
 
 /// What brings a sheet up and takes it down: UIKit (a test's own stand-in: with no app around the tests UIKit never ends a
 /// sheet's way up and takes no dismissal of one, animated or not).
@@ -34,44 +33,50 @@ protocol RisingSheet: UIViewController {
     var up: Bool { get set }
 }
 
-/// The one sheet a controller has over it: up while something is wanted there, gone when nothing is. UIKit takes no dismissal
-/// while it still brings a sheet up, and no other sheet while one is on its way: whatever comes meanwhile waits.
+/// The one sheet a controller has over it: up while something is wanted there, gone when nothing is. What is wanted has a
+/// kind: another one of the same kind is drawn by the sheet that is up, and one of another kind takes its place once that
+/// one has gone. UIKit takes no dismissal while it still brings a sheet up, and no other sheet while one is on its way:
+/// whatever comes meanwhile waits.
 @MainActor
 final class SheetSlot<Sheet: RisingSheet> {
     /// The sheet that is up, or on its way up.
     private(set) weak var sheet: Sheet?
+    private var kind: String?
     /// The one that slides away, or waits to stand before it can.
     private var leaving: Sheet?
     var sheets: FormSheets = UIKitFormSheets()
 
     private unowned let host: UIViewController
-    private let wanted: () -> Bool
-    private let make: (_ gone: @escaping () -> Void) -> Sheet
+    private let wanted: () -> String?
+    private let make: (_ kind: String, _ gone: @escaping () -> Void) -> Sheet
     /// Something else of the iPhone's is up: no sheet comes over it, and what was wanted is given up.
     private let refused: () -> Void
 
-    /// make: a new sheet, which calls `gone` when a finger has dragged it away.
-    init(over host: UIViewController, wanted: @escaping () -> Bool, make: @escaping (_ gone: @escaping () -> Void) -> Sheet, refused: @escaping () -> Void) {
+    /// wanted: the kind of the sheet there is to be; nil: none. make: a new one, which calls `gone` when a finger has dragged
+    /// it away.
+    init(over host: UIViewController, wanted: @escaping () -> String?, make: @escaping (_ kind: String, _ gone: @escaping () -> Void) -> Sheet, refused: @escaping () -> Void) {
         self.host = host
         self.wanted = wanted
         self.make = make
         self.refused = refused
     }
 
-    /// Something is wanted there, or nothing is any more.
+    /// Something is wanted there, another thing, or nothing any more.
     func follow() {
-        guard wanted() else {
-            guard let old = sheet else { return }
+        let want = wanted()
+        if let old = sheet, want != kind {
             sheet = nil
             leaving = old
             return close(old)
         }
+        guard let want else { return }
         // one that is still on its way out brings the next one up when it has gone (`close`)
         if let old = leaving, !sheets.stands(old) { leaving = nil }
         guard sheet == nil, leaving == nil, host.viewIfLoaded?.window != nil else { return }
         guard host.presentedViewController == nil else { return refused() }
-        let new = make { [weak self] in self?.sheet = nil }
+        let new = make(want) { [weak self] in self?.sheet = nil }
         sheet = new
+        kind = want
         sheets.bring(new, over: host) { [weak self, weak new] in
             guard let self, let new else { return }
             new.up = true
@@ -84,7 +89,7 @@ final class SheetSlot<Sheet: RisingSheet> {
         sheets.send(old) { [weak self] in
             guard let self, self.leaving === old else { return }
             self.leaving = nil
-            if self.wanted() { self.follow() }
+            self.follow()
         }
     }
 }

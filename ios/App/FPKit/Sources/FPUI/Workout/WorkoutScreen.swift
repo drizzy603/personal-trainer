@@ -4,11 +4,14 @@ import UIKit
 import FPCore
 
 /// All of the full workout: the one under way, and the summary once it is filed. It draws the store's model in the model's
-/// room; nothing stands here that the page has not said, but the clock, the minutes and the words for the plates.
+/// room; nothing stands here that the page has not said, but the clock, the minutes, the words for the plates and those of
+/// the next set's numbers while a finger changes them.
 struct WorkoutScreen: View {
     @ObservedObject var store: WorkoutStore
     /// How far what stands at the bottom reaches up from the screen's edge.
     var reached: (CGFloat) -> Void = { _ in }
+    /// The iPhone's own clock stands on water, which is dark in either room.
+    var sunk: (Bool) -> Void = { _ in }
 
     @Environment(\.dynamicTypeSize) private var system
 
@@ -19,7 +22,7 @@ struct WorkoutScreen: View {
                 if let end = m.end {
                     WorkoutEnd(end: end, press: { store.press(.tap($0)) }, done: { store.press(.button) }, reached: reached)
                 } else {
-                    WorkoutPlain(store: store, model: m, reached: reached)
+                    WorkoutLive(store: store, model: m, reached: reached, sunk: sunk)
                 }
             }
             .environment(\.roomTheme, t)
@@ -28,37 +31,178 @@ struct WorkoutScreen: View {
     }
 }
 
-/// The workout under way without a look: everything there is to press, one under the other. The owner's pick takes its place.
-struct WorkoutPlain: View {
+/// The workout under way, one exercise at a time. The row at the top, the way through it and the one big button stay where
+/// they are; between them stands the next set, an exercise that is looked at, the end of it all, or, while a rest runs, the
+/// clock, for which the whole screen is drawn once more in the water that stands for the time that is left.
+struct WorkoutLive: View {
     @ObservedObject var store: WorkoutStore
     let model: WorkoutModel
     let reached: (CGFloat) -> Void
+    let sunk: (Bool) -> Void
     @Environment(\.roomTheme) private var t
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: t.px(12)) {
-            HStack {
-                ProgressRoundButton(symbol: "chevron.down", spoken: "Make the workout small") { store.smaller() }
-                Text(verbatim: model.count.text)
-                Spacer()
+    /// The field with the keys, and the one that is to take them.
+    @State private var editing: String?
+    @State private var asked: (field: String, n: Int) = ("", 0)
+    /// What is under the finger: both drawings of it show that.
+    @State private var pressed: String?
+    /// The big button has just become another one.
+    @State private var dim = false
+    /// The place of the exercise that was on the glass last.
+    @State private var last: Int?
+
+    private var desk: WorkoutDesk { store.desk }
+
+    /// The model whose rest is on the glass, unless another exercise is looked at: the present one, or for a second the one
+    /// it ended with.
+    private var resting: (model: WorkoutModel, rest: WorkoutModel.Rest)? {
+        let m = store.ended ?? model
+        guard !desk.leadsBack, let rest = m.rest else { return nil }
+        return (m, rest)
+    }
+
+    /// The big button, and what it does: another meaning is another button.
+    struct Big: Equatable {
+        let title: String
+        let strong: Bool
+        let what: String
+
+        init(_ model: WorkoutModel, leadsBack: Bool) {
+            if leadsBack {
+                title = model.rest != nil ? "Back to your rest" : model.lift.map { "Next: " + $0.name } ?? "Back"
+                (strong, what) = (false, "back")
+            } else {
+                title = model.button.title
+                strong = model.rest == nil
+                what = "\(model.button.tap)" + (model.logs ? model.at.map { " \($0.lift) \($0.set)" } ?? "" : "")
             }
-            if let lift = store.desk.lift { LogTitle(text: lift.name) }
-            if let r = model.rest { WorkoutTime(ends: r.ends) { Text(verbatim: $0.text).font(.largeTitle) } }
-            if let at = model.at {
-                Text(verbatim: at.title)
-                HStack {
-                    ProgressRoundButton(symbol: "minus", spoken: "Less") { store.step(.load, -1) }
-                    Text(verbatim: store.desk.text(.load) + " " + at.load.unit)
-                    ProgressRoundButton(symbol: "plus", spoken: "More") { store.step(.load, 1) }
+        }
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let strip = g.safeAreaInsets, typing = editing != nil
+            // whatever the keys take of it
+            let room = WorkoutRoom(CGSize(width: g.size.width, height: g.size.height + strip.bottom), strip: strip.bottom, scale: t.scale)
+            ZStack(alignment: .topLeading) {
+                pane(room, wet: false, bottom: strip.bottom).frame(width: g.size.width, height: g.size.height)
+                    .environment(\.workoutPaint, WorkoutPaint(t))
+                if let r = resting {
+                    pane(room, wet: true, bottom: 0).frame(width: g.size.width, height: g.size.height)
+                        .padding(.top, strip.top).padding(.bottom, strip.bottom)
+                        .background(t.water.color(.bg))
+                        .environment(\.workoutPaint, WorkoutPaint(t, wet: true)).environment(\.roomTheme, t.water)
+                        .mask { WorkoutWater(rest: r.rest, go: store.over, strip: strip.top, sunk: sunk) }
+                        .offset(y: -strip.top)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            Spacer()
-            LogButton(title: model.button.title, strong: true, height: 58, size: 20) { store.press(.button) }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { reached($0) }
+            .environment(\.workoutRoom, room).environment(\.workoutPressed, $pressed)
+            .onChange(of: typing ? nil : shown, initial: true) { _, i in last = i }
         }
-        .padding(t.px(16))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // the keys of a sheet over it are no concern of what stands under it
+        .ignoresSafeArea(editing == nil ? .keyboard : [], edges: .bottom)
         .background(t.color(.bg).ignoresSafeArea())
+        .onChange(of: Big(model, leadsBack: desk.leadsBack).what, initial: true) { _, _ in changed() }
+        // the page said what is wrong: its field has the keys (the desk has it said)
+        .onChange(of: WorkoutDesk.Field.allCases.first { desk.refusal($0) != nil }) { _, f in if let f { ask(f.rawValue) } }
+    }
+
+    /// The place of the exercise that is on the glass.
+    private var shown: Int? { resting != nil ? nil : desk.lift.flatMap { l in model.lifts.firstIndex { $0.key == l.key } } }
+
+    private func changed() {
+        guard LogScroll.moves else { return }
+        dim = true
+        withAnimation(.linear(duration: WorkoutDesk.longRest * 0.4).delay(WorkoutDesk.longRest * 0.6)) { dim = false }
+    }
+
+    // MARK: All of it, once
+
+    private func pane(_ room: WorkoutRoom, wet: Bool, bottom: CGFloat) -> some View {
+        let typing = editing != nil, big = Big(model, leadsBack: desk.leadsBack), r = resting, press = { (p: WorkoutDesk.Press) in store.press(p) }
+        return VStack(spacing: 0) {
+            WorkoutTop(model: model, smaller: store.smaller) { press(.tap($0)) }
+            if !typing {
+                WorkoutWay(model: model, on: r.map { $0.model.rested?.key } ?? desk.lift?.key, line: r == nil && !desk.leadsBack ? model.then : nil) { press(.list) }
+            }
+            Group {
+                if let r {
+                    WorkoutRestFace(model: r.model, rest: r.rest, go: store.over, desk: desk, press: press) { store.step($0, $1) }
+                } else if let l = desk.lift {
+                    WorkoutSlide(side: side, width: room.width) { WorkoutLiftFace(model: model, lift: l, desk: desk, keys: keys, press: press) { store.step($0, $1) } }
+                        .id(l.key)
+                        .modifier(WorkoutSideways { beside($0) })
+                } else {
+                    WorkoutAllDone(model: model, desk: desk, press: press)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !typing { slot(room, r) }
+            let foot = WorkoutGo(title: big.title, strong: big.strong, dim: dim) { press(.button) }.padding(.bottom, typing ? 8 : room.bare ? 14 : 0)
+            if wet { foot } else { foot.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { reached($0 + bottom) } }
+        }
+        // it waits, or the page is starting again: only the button can be pressed, once that counts
+        .allowsHitTesting(!wet)
+    }
+
+    /// The place over the big button: the shell's toasts stand there, and what the watch or the first rest have to say.
+    @ViewBuilder private func slot(_ room: WorkoutRoom, _ r: (model: WorkoutModel, rest: WorkoutModel.Rest)?) -> some View {
+        let high = t.px(room.low ? 48 : 52)
+        if let r, let offer = r.model.offer {
+            TimelineView(WorkoutOnce(at: r.rest.ends.addingTimeInterval(WorkoutOfferLine.wait - r.rest.total))) { c in
+                WorkoutOfferLine(offer: offer) { store.press(.tap($0)) }
+                    .modifier(WorkoutGone(gone: store.over || c.date < r.rest.ends.addingTimeInterval(WorkoutOfferLine.wait - r.rest.total)))
+            }
+            .frame(maxWidth: .infinity, minHeight: max(high, t.px(room.narrow ? 86 : room.low ? 56 : 64)))
+        } else {
+            Text(verbatim: model.watch ?? "").settingsText(15, line: 20, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted)).lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, t.px(20)).frame(maxWidth: .infinity).frame(height: high).accessibilityHidden(model.watch == nil)
+        }
+    }
+
+    // MARK: To the side
+
+    /// The exercise before or after this one, as if it had been pressed in the list.
+    private func beside(_ way: Int) {
+        guard editing == nil, let i = shown, model.lifts.indices.contains(i + way) else { return }
+        store.press(.pick(model.lifts[i + way].key))
+    }
+
+    /// The side the exercise on the glass comes from: that of its place after the last one's.
+    private var side: Int {
+        guard let last, let now = shown, now != last else { return 0 }
+        return now > last ? 1 : -1
+    }
+
+    // MARK: Typing
+
+    private var keys: LogFormKeys {
+        LogFormKeys(editing: editing, asked: asked, ask: ask, began: { id in
+            editing = id
+            WorkoutDesk.Field(rawValue: id).map { store.begin($0) }
+        }, ended: { id in
+            WorkoutDesk.Field(rawValue: id).map { store.leave($0) }
+            // the other field may take the keys at once: the rest does not come back between the two
+            DispatchQueue.main.async { if editing == id { editing = nil } }
+        }, type: { text, id in WorkoutDesk.Field(rawValue: id).map { store.type(text, into: $0) } })
+    }
+
+    private func ask(_ id: String) { asked = (id, asked.n + 1) }
+}
+
+/// Now, and once more at that moment.
+struct WorkoutOnce: TimelineSchedule {
+    let at: Date
+    func entries(from start: Date, mode: Mode) -> [Date] { start < at ? [start, at] : [start] }
+}
+
+/// A finger that goes to the side (`ProgressMonthPan`'s rule: one that goes up or down is the list's).
+private struct WorkoutSideways: ViewModifier {
+    let go: (Int) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) { content.gesture(ProgressMonthPan(go: go)) } else { content }
     }
 }
 #endif

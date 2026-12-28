@@ -303,15 +303,15 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         let s = try await full("next-lift")
         let h = try host(s), stand = SheetsStandIn()
         h.store.sheetRest = 0
-        try XCTUnwrap(h.full).fixes.sheets = stand
+        try XCTUnwrap(h.full).sheets.sheets = stand
         h.store.press(.open(lift: "Bench Press", set: 1))
-        try await expect("its sheet") { stand.up is WorkoutFixSheet }
+        try await expect("its sheet") { stand.up is WorkoutSheet }
         return (s, h, stand)
     }
 
     func test20ASetIsPutRightOnASheetOverTheWorkout() async throws {
         let (s, h, stand) = try await fixing()
-        let sheet = try XCTUnwrap(stand.up as? WorkoutFixSheet)
+        let sheet = try XCTUnwrap(stand.up as? WorkoutSheet)
         XCTAssertNotNil(sheet.sheetPresentationController)
         XCTAssertEqual(sheet.overrideUserInterfaceStyle, .light, "the room's, whatever the phone's")
         assertSees(s, list: true, bar: false, "under it the workout as it was")
@@ -332,7 +332,7 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         // once more: a sheet of its own
         try await free(s)
         h.store.press(.open(lift: "Bench Press", set: 0))
-        try await expect("another") { stand.up is WorkoutFixSheet && stand.up !== sheet }
+        try await expect("another") { stand.up is WorkoutSheet && stand.up !== sheet }
     }
 
     /// A sheet of the page's, the small size, another tab, the page's own dismissal, the set gone from the model: whatever
@@ -349,9 +349,9 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         let s = try await full("next-lift") { Policy(screens: off ? ["log": .off] : [:]) }
         let h = try host(s), stand = SheetsStandIn()
         h.store.sheetRest = 0
-        try XCTUnwrap(h.full).fixes.sheets = stand
+        try XCTUnwrap(h.full).sheets.sheets = stand
         h.store.press(.open(lift: "Bench Press", set: 1))
-        try await expect("its sheet") { stand.up is WorkoutFixSheet }
+        try await expect("its sheet") { stand.up is WorkoutSheet }
         h.store.step(.load, 1, .fix)
         switch way {
         case "visit": try say(s, "sheets", ["open": true])
@@ -379,7 +379,7 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
     /// it stands, and another that is wanted meanwhile waits for it.
     func test22DraggedAwayOrClosedOnItsWayUp() async throws {
         let (s, h, stand) = try await fixing()
-        let sheet = try XCTUnwrap(stand.up as? WorkoutFixSheet)
+        let sheet = try XCTUnwrap(stand.up as? WorkoutSheet)
         try await expect("it stands") { sheet.up }
         try await free(s)
         h.store.step(.load, 1, .fix)
@@ -405,7 +405,38 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(stand.moves, ["up", "up", "down", "up"], "now the one that waited")
         stand.release()
         XCTAssertEqual(h.store.desk.fix?.set, 2)
-        XCTAssertTrue(stand.up is WorkoutFixSheet)
+        XCTAssertTrue(stand.up is WorkoutSheet)
+    }
+
+    /// All the exercises, and from there a set: two kinds, and the one comes once the other has gone.
+    func test22AnotherKindOfSheetWaits() async throws {
+        let s = try await full("next-lift"), h = try host(s), stand = SheetsStandIn()
+        h.store.sheetRest = 0
+        try XCTUnwrap(h.full).sheets.sheets = stand
+        try await free(s)
+        h.store.press(.list)
+        try await expect("the list") { (stand.up as? WorkoutSheet)?.up == true }
+        let list = try XCTUnwrap(stand.up)
+        try await free(s)
+        h.store.press(.open(lift: "Bench Press", set: 1))
+        XCTAssertEqual(h.store.desk.sheet, .fix)
+        try await expect("the set's") { stand.up is WorkoutSheet && stand.up !== list }
+        XCTAssertEqual(stand.moves, ["up", "down", "up"])
+        // another set of it is drawn by the sheet that is up
+        try await free(s)
+        h.store.press(.open(lift: "Bench Press", set: 2))
+        XCTAssertEqual(h.store.desk.fix?.set, 2)
+        XCTAssertEqual(stand.moves, ["up", "down", "up"])
+        // an exercise that is done is looked at, and the list goes
+        try await free(s)
+        h.store.press(.list)
+        try await expect("the list again") { stand.moves.count == 5 }
+        try await free(s)
+        h.store.press(.pick("Bench Press"))
+        try await expect("nothing over it") { stand.up == nil }
+        XCTAssertEqual(h.store.desk.lift?.key, "Bench Press")
+        XCTAssertTrue(h.store.desk.leadsBack)
+        XCTAssertEqual(stand.moves, ["up", "down", "up", "down", "up", "down"])
     }
 
     // MARK: The probe's hands
@@ -428,7 +459,7 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(yet(["size": "full"]), "no native workout")
         try push(s, "next-lift", rev: 2)
         try say(s, "present", ["screen": "workout"])
-        try XCTUnwrap(h.full).fixes.sheets = stand
+        try XCTUnwrap(h.full).sheets.sheets = stand
         XCTAssertEqual(yet(["size": "small"]), "the workout is full")
         XCTAssertEqual(yet(["size": "full"]), "it rests")
         XCTAssertEqual(run("press", ["what": "button"]), "counted false", "it has just come up")
@@ -441,18 +472,38 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         stand.held = []
         XCTAssertEqual(run("press", ["what": "open", "lift": 0, "set": 1]), "counted true")
         XCTAssertEqual(run("press", ["what": "save"]), "its sheet is moving")
-        XCTAssertEqual(yet(["size": "full", "sheet": true]), "its sheet is moving")
+        XCTAssertEqual(yet(["size": "full", "sheet": "fix"]), "its sheet is moving")
         stand.release()
         XCTAssertEqual(run("press", ["what": "button"]), "a sheet is over it")
         XCTAssertEqual(yet(["size": "full"]), "a sheet is over it")
-        try await expect("it stands and has rested") { yet(["size": "full", "sheet": true]) == nil }
+        try await expect("it stands and has rested") { yet(["size": "full", "sheet": "fix"]) == nil }
         XCTAssertEqual(run("step", ["field": "load", "way": 1, "fix": true]), "counted true")
         XCTAssertEqual(run("type", ["field": "count", "value": "5", "fix": true]), "counted -")
         XCTAssertEqual([h.store.desk.text(.load, .fix), h.store.desk.text(.count, .fix)], ["200", "5"])
         XCTAssertEqual((WorkoutProbe.report(s.root, h)["sheet"] as? String), "up")
+        XCTAssertEqual(run("press", ["what": "pick", "lift": 1]), "a sheet is over it")
+        XCTAssertEqual(run("step", ["field": "load", "way": 1]), "a sheet is over it")
         XCTAssertEqual(run("press", ["what": "close"]), "counted true")
         stand.release()
         try await expect("gone") { yet(["size": "full"]) == nil }
+        // the list, and the next set's numbers, which can be changed there too
+        XCTAssertEqual(yet(["size": "full", "sheet": "list"]), "no sheet is up")
+        XCTAssertEqual(run("press", ["what": "list"]), "counted true")
+        stand.release()
+        XCTAssertEqual(yet(["size": "full", "sheet": "next"]), "another sheet is up")
+        try await expect("the list has rested") { yet(["size": "full", "sheet": "list"]) == nil }
+        XCTAssertEqual(run("press", ["what": "pick"]), "no exercise named")
+        XCTAssertEqual(run("press", ["what": "pick", "lift": 0]), "counted true")
+        stand.release()
+        try await expect("it is gone") { yet(["size": "full"]) == nil }
+        XCTAssertEqual(run("press", ["what": "button"]), "counted true", "it leads back")
+        try await expect("back") { yet(["size": "full"]) == nil }
+        XCTAssertEqual(run("press", ["what": "numbers"]), "counted true")
+        stand.release()
+        try await expect("the numbers have rested") { yet(["size": "full", "sheet": "next"]) == nil }
+        XCTAssertEqual(run("step", ["field": "load", "way": 1]), "counted true")
+        XCTAssertEqual(run("away"), "counted -")
+        try await expect("dragged away") { yet(["size": "full"]) == nil }
         // the numbers of the next set, the one button, the two sizes
         XCTAssertEqual(run("step", ["field": "load", "way": -1]), "counted true")
         let none = run("press", ["what": "tap", "id": "nothing"])

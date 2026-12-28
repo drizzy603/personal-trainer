@@ -122,13 +122,16 @@ class GlassRig {
         }
     }
 
-    func shot() -> Shot {
+    func picture() -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         (format.scale, format.opaque) = (2, true)
-        let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { ctx in
+        return UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { ctx in
             if !window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) { host.view.layer.render(in: ctx.cgContext) }
         }
-        let c = image.cgImage!
+    }
+
+    func shot() -> Shot {
+        let c = picture().cgImage!
         return Shot(bytes: CoachRenderTests.bytes(c), wide: c.width, high: c.height, scale: 2)
     }
 

@@ -50,12 +50,13 @@ struct LogStepButton: View {
     let spoken: String
     let act: () -> Void
     @Environment(\.roomTheme) private var t
+    @Environment(\.progressRaised) private var raised
 
     var body: some View {
         Button(action: act) {
             Image(systemName: up ? "plus" : "minus").font(.system(size: 22, weight: .bold)).foregroundStyle(t.color(.text))
                 .frame(width: 60, height: 60)
-                .background(Circle().fill(ProgressPaint(t, raised: true).button))
+                .background(Circle().fill(ProgressPaint(t, raised: raised).button))
                 .contentShape(Circle())
         }
         .buttonStyle(PressDim(opacity: 0.6))
