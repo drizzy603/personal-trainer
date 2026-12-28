@@ -2003,8 +2003,9 @@ def combo_hub(c, s, room, appearance, name, combo):
 
 def page_log(e):
     """A tab root's state in which the Log is the page's own and nothing else was given up for it: the tab root still up,
-    the Coach still the iPhone's."""
-    return (nsh.rtab(e, 'log').get('mode') in (None, 'web') and (root(e).get('kind'), root(e).get('fellBack')) == ('tabs', None)
+    the Coach still the iPhone's. Asked only of a binary that has the native Log (c.log), whose root names the tab's
+    mode: `web` it must say, and a root that says nothing of the tab has not shown it."""
+    return (nsh.rtab(e, 'log').get('mode') == 'web' and (root(e).get('kind'), root(e).get('fellBack')) == ('tabs', None)
             and rcoach(e).get('mode') == 'native')
 
 
@@ -2399,6 +2400,7 @@ class Tally:
         return 0
 
 
+PAGE_LOG_NONE = 'a root that names no Log tab, or no mode for it, does not pass: the tab was not seen to be the page\'s'
 PAGE_LOG_CASE = 'a native Log fails it, and so do a root that fell back, a classic root and a Coach the launch lost with the Log'
 
 
@@ -2421,8 +2423,8 @@ def self_test():
         self_cases(broken)
     finally:
         globals()['page_log'] = kept
-    caught = broken.end('x') == 1 and broken.failed == [PAGE_LOG_CASE] and broken.n == tally.n - 1
-    tally.case('with page_log answering yes to every state the self-test ends non-zero, on page_log\'s own case alone', caught,
+    caught = broken.end('x') == 1 and broken.failed == [PAGE_LOG_NONE, PAGE_LOG_CASE] and broken.n == tally.n - 1
+    tally.case('with page_log answering yes to every state the self-test ends non-zero, on page_log\'s own two cases alone', caught,
                (broken.failed, broken.n, tally.n))
     rc = tally.end('native-chat self-test')
     return rc if counts and caught else 1                 # these two do not rest on the count they are about
@@ -2547,8 +2549,9 @@ def self_cases(tally):
     # the page's own Log for a launch whose checks are about the page on the glass (build 67)
     def faced(log='web', kind='tabs', fell=None, coach_mode='native'):
         return page_log({'shell': {'root': {'kind': kind, 'fellBack': fell, 'log': {'mode': log}, 'coach': {'mode': coach_mode}}}})
-    case('a tab root whose Log is the page\'s own, the Coach native, passes as the page\'s own Log (a root that names no Log too)',
-         faced() is True and page_log({'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'coach': {'mode': 'native'}}}}) is True)
+    case('a tab root whose Log is the page\'s own, the Coach native, passes as the page\'s own Log', faced() is True)
+    case(PAGE_LOG_NONE, faced(log=None) is False and page_log({'shell': {'root': {'kind': 'tabs', 'fellBack': None, 'coach': {'mode': 'native'}}}}) is False
+         and page_log(None) is False)
     case(PAGE_LOG_CASE,
          faced(log='native') is False and faced(fell='policy') is False and faced(kind='classic') is False and faced(coach_mode='web') is False)
     with tempfile.TemporaryDirectory() as d:
