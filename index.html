@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-17"/>
+<meta name="build" content="20261228-18"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26259,10 +26259,10 @@ function _wkAsked(i){
   var said=_WK_LEFT.filter(function(o){ return o[0]===v; })[0], two=L.filter(function(a){ return a.lift===A.lift; }).length>1;
   return {lift:A.lift, set:A.set, text:(two ? A.lift+', set '+(A.set+1)+'. ' : L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+_WK_ASKS, chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined};
 }
-// The set logged last is a record: what it beat.
-function _wkRecord(){
+// The set logged last is a record: what it beat. next: the exercise that stands beside it.
+function _wkRecord(next){
   var F=_wk.from, best=F && F.set<(runnerCompleted[F.lift]||0) ? _setRecord(F.lift, F.set) : null; if(best==null) return undefined;
-  return {title:'Record', text:_wkSaid(F.lift, _wkNum(runnerWeightsLog, F.lift, F.set, 0), _wkNum(runnerRepsLog, F.lift, F.set, 0))+'. '+(best>0 ? 'Your best was '+_prLoadTxt(F.lift, best)+'.' : 'Never with a load before.')};
+  return {title:F.lift===next ? 'Record' : 'Record, '+F.lift, text:_wkSaid(F.lift, _wkNum(runnerWeightsLog, F.lift, F.set, 0), _wkNum(runnerRepsLog, F.lift, F.set, 0))+'. '+(best>0 ? 'Your best was '+_prLoadTxt(F.lift, best)+'.' : 'Never with a load before.')};
 }
 function _wkCounted(done, of){ return {done:done, of:of, text:done+' of '+_prgMany(of, 'set')}; }
 // ── Its summary ── what stands there once the workout is filed, until Done: the Log's own blocks, read from the log as it
@@ -26328,11 +26328,11 @@ function _wkModel(rev){
   if(resting && ex){
     end=String(K.from ? K.from.at : 0);
     var next=m.lifts[i].sets[d].text, whose='Next: '+name+', '+m.at.title.toLowerCase();
-    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, head:whose, text:next, spoken:whose+', '+_wkAloud(name, next), record:_wkRecord(),
+    m.rest={ends:runnerRestEndsAt, total:runnerRestTotal, head:whose, text:next, spoken:whose+', '+_wkAloud(name, next),
       less:{title:'\u2212 15 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+ 30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
   }
   if(open){
-    m.effort={text:_WK_ASKS, options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })}; m.ask=_wkAsked(i); if(K.say) m.say=K.say;
+    m.effort={text:_WK_ASKS, options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })}; m.ask=_wkAsked(i); m.record=_wkRecord(name); if(K.say) m.say=K.say;
     if(resting && done===1 && _restAlertsDue()) m.offer={text:'A buzz when your rest is over, even with the screen off?', yes:{title:'Allow', tap:{act:'alerts', value:'yes'}}, no:{title:'Not now', tap:{act:'alerts', value:'no'}}};
     if(_wkWrist()) m.watch={text:'Your watch is logging this workout.'};
   }

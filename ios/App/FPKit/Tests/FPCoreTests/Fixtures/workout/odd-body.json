@@ -600,10 +600,6 @@
   "head": "Next: Pull Up, set 3 of 3",
   "text": "+10 lb × 8",
   "spoken": "Next: Pull Up, set 3 of 3, +10 lb, 8 reps",
-  "record": {
-   "title": "Record",
-   "text": "+10 lb × 6. Never with a load before."
-  },
   "less": {
    "title": "− 15 s",
    "spoken": "15 seconds less",
@@ -656,6 +652,10 @@
   "set": 1,
   "text": "How many more could you have done?",
   "chosen": "7"
+ },
+ "record": {
+  "title": "Record",
+  "text": "+10 lb × 6. Never with a load before."
  },
  "say": {
   "text": "Set 2 logged. A record. Rest 1 minute 30.",
