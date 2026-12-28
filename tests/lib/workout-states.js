@@ -55,6 +55,10 @@ const DRAFT = J({ date: '2026-12-21', savedAt: T0 + 15 * 60000,
   reps: { 'Bench Press': 4, 'Overhead Press': 6, 'Incline Dumbbell Press': 10, 'Cable Fly': 12, 'Triceps Pushdown': 12 },
   repsLog: { 'Bench Press': [4, 4, 4, 4], 'Overhead Press': [6, 6, 6] }, weightsLog: { 'Bench Press': [195, 195, 195, 195], 'Overhead Press': [115, 115, 115] },
   rpe: { 'Bench Press': 8, 'Overhead Press': 8, 'Incline Dumbbell Press': 9, 'Cable Fly': 9, 'Triceps Pushdown': 9 }, rpeLog: { 'Bench Press': [8, 8, 8, 8], 'Overhead Press': [8, 8, 8] }, sessionDate: null });
+// Seven light workouts of the autumn, one a week.
+const OLD = [5, 12, 19, 26].map((d) => '2026-10-' + String(d).padStart(2, '0')).concat(['2026-11-02', '2026-11-09', '2026-11-16'])
+  .map((d) => lift(d, 'Pull', { 'Barbell Row': flat(100, 10, 1) }, { week: 1, id: six(d) }));
+const named = (r) => { r.dayNames = { Push: 'Chest + Shoulders' }; };
 function states() {
   const on = (steps, more) => ({ now: MON, seed: seed(null, null, more), do: [['start']].concat(steps) });
   const odd = (steps) => ({ now: MON, seed: seed({ push: ODD }, ODD_BEFORE), do: [['start']].concat(steps) });
@@ -80,6 +84,9 @@ function states() {
     removed: on([['log'], ['skip'], ['log'], ['set', { id: 'remove', lift: 'Bench Press', set: 0, seen: 2 }]]),
     kg: on([['log']], { kt_unit_w: 'kg' }),
     lime: on([], { kt_theme: 'dark', kt_dyn_type: '0' }),
+    renamed: { now: MON, seed: seed({ edit: named }), do: [['start']] },
+    'pair-half': on(sets(10).concat([['act', 'skip:Triceps Pushdown'], ['log']])),   // its other half is left out: a rest after each set
+    watch: on([['watch', { reps: { 'Bench Press': [4, 4] }, weights: { 'Bench Press': 195 } }]]),
     odd: odd([]),
     'odd-limit': odd([['act', 'go:Calf Raise']]),
     'odd-sets': odd([['act', 'go:Back Squat'], ['log']]),
@@ -92,6 +99,11 @@ function states() {
     end: on(ALL.concat([['clock', 48], ['act', 'finish']])),
     'end-kg': on(ALL.concat([['clock', 48], ['act', 'finish']]), { kt_unit_w: 'kg' }),
     'end-early': on(sets(7).concat([['act', 'finish'], ['yes']])),
+    'end-renamed': { now: MON, seed: seed({ edit: named }, null, { kt_notif_offered: '1' }), do: [['start']].concat(ALL, [['clock', 48], ['act', 'finish']]) },
+    // begun at 23:41, done at half past midnight: it is Monday's
+    'end-late': { now: '2026-12-21T23:41:00', seed: seed(null, null, { kt_notif_offered: '1' }), do: [['start']].concat(ALL, [['clock', 48], ['act', 'finish']]) },
+    // nine workouts on file, this is the tenth
+    'end-tenth': on(ALL.concat([['clock', 48], ['act', 'finish']]), { kt_notif_offered: '1', kt_milestones: '{}', kt_sessions: J(newest(BEFORE.concat(OLD))) }),
     'end-first': { now: MON, seed: seed({ push: ODD }, []), do: [['start'], ['log'], ['act', 'finish'], ['yes']] },   // nothing was ever logged
     'end-carry': on([['log', '205', '4'], ['skip']].concat(sets(3), [['act', 'finish'], ['yes']])),
     'end-key': on(ALL.concat([['clock', 48], ['act', 'finish']]), { kt_apikey: 'sk-ant-test-0000000000', kt_notif_offered: '1' }),
@@ -104,15 +116,17 @@ function states() {
 
 // Presses the steps of a state on a booted page, as the glass sends them; each must be taken. Steps: ['start'];
 // ['log', load, count] the set to be done now, with the numbers as they stand or these; ['skip'] the rest, where one runs;
-// ['effort', value], the value of an answer the question offers; ['numbers', load, count]; ['act', id, value]; ['set', {…}].
+// ['effort', value], the value of an answer the question offers; ['numbers', load, count]; ['act', id, value]; ['set', {…}];
+// ['watch', {reps, weights}] what the watch says of the workout under way.
 async function drive(page, steps) {
   for (const s of steps) {
     if (s[0] === 'clock') { await page.clock.fastForward(s[1] * 60000); continue; }
     const a = await page.evaluate(async (s) => {
-      const m = s[0] === 'start' || s[0] === 'yes' ? null : _wkModel(0), at = m && m.at, here = at && { lift: at.lift, set: at.set };
+      const m = /^(start|yes|watch)$/.test(s[0]) ? null : _wkModel(0), at = m && m.at, here = at && { lift: at.lift, set: at.set };
       const opt = (o) => { ['load', 'count'].forEach((k) => { if (o[k] === undefined) delete o[k]; }); return o; };
       let r = { ok: true };
       if (s[0] === 'start') startTodaySession();
+      else if (s[0] === 'watch') _onWatchLive(Object.assign({ dayName: 'Push', slot: 'Push', startedAt: runnerSession.startedAt }, s[1]));
       else if (s[0] === 'log') r = _wkSet(opt(Object.assign({ id: 'log', nonce: 'n' + Math.random(), load: s[1], count: s[2] === undefined ? at.count.text : s[2] }, here)));
       else if (s[0] === 'skip') r = m.rest ? _wkAct(m.button.tap.act, m.button.tap.value) : r;
       else if (s[0] === 'effort') r = _wkSet({ id: 'effort', lift: m.ask.lift, set: m.ask.set, value: s[1] });

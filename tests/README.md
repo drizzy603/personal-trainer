@@ -351,7 +351,15 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
   `__glass()` works out at every frame what is on the glass from the shell's scene and the page together; `__lag` makes
   the shell slow, its calls in their order. Its last case walks at random over all of it for about a minute: another
   walk is `FP160_ONLY='a walk' FP160_SEED=<n> FP160_LEGS=<n>`, and a failure names its seed, its leg and the steps.
-- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY`, `FP143_ONLY` or `FP160_ONLY`
+- **Spec 162**, what build 68's native workout says and does (`_wkModel`, `_wkSet`, `_wkAct`, `_wkOpen`): every state of
+  `lib/workout-states.js`, driven as the glass drives it (`drive`), against lines typed out by hand; each press, its question,
+  its Undo and what it refuses; the page's sheets over it; the Log beside it; and random workouts on it and on the page's own
+  deck, which hold the same sets after every step and file the same bytes (`FP162_RUNS=<n> FP162_SEED=<n>` for others; a
+  failure names its seed and its steps in words). `golden/dump-workout.js` writes the page-built files of `Fixtures/workout`.
+- **Spec 163**, its bridge: the declaration, both sizes, the visits, links, a page that starts again, the pieces falling in the
+  middle of a workout, a slow shell; what is on the glass at every painted frame (`__glass()`). Its last case walks at random
+  over all of it (`FP163_ONLY='walk at random' FP163_SEED=<n> FP163_LEGS=<n>`).
+- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY`, `FP143_ONLY`, `FP160_ONLY`, `FP162_ONLY` or `FP163_ONLY`
   to run some (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
   and the six intents' first refusals spec 122's.
 - **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and

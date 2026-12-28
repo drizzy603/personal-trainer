@@ -128,6 +128,11 @@ const WANT = {
     'rest: 150 | Next: Bench Press, set 2 of 4 | 88.5 kg \u00d7 4 | Record: 88.5 kg \u00d7 4. Your best was 86 kg.', 'ask: Bench Press 0 | 8', OFFER, SKIP, 'say: Set 1 logged. A record. Rest 2 minutes 30.'],
 };
 WANT.lime = WANT.first;
+WANT.renamed = ['Chest + Shoulders | open | 0 of 16 sets | full'].concat(WANT.first.slice(1));
+WANT['pair-half'] = [head('11 of 13'), 'at: Cable Fly 1 | Set 2 of 3 | 35 lb by 2.5 | 12 reps by 1'].concat(BENCH_DONE, PRESS_DONE, INCLINE_DONE,
+  ['Cable Fly | now | - | Last time 35 lb \u00d7 12 | 3 sets of 12, 35 lb', S('done 35 lb \u00d7 12', 'now 35 lb \u00d7 12', 'todo 35 lb \u00d7 12'), 'Triceps Pushdown | out | - | Last time 50 lb \u00d7 12 | 3 sets of 12, 55 lb', S(...n(3, 'todo 55 lb \u00d7 12'))],
+  'rest: 90 | Next: Cable Fly, set 2 of 3 | 35 lb \u00d7 12', 'ask: Cable Fly 0 | 9', SKIP, 'say: Set 1 logged. Rest 1 minute 30.');
+WANT.watch = [head('2 of 16') + ' | Your watch is logging this workout.', AT(2), BENCH('now'), S(BEAT + ' From your watch', 'done ' + B + ' From your watch', 'now ' + B, 'todo ' + B)].concat(PRESS, INCLINE, FLY0, TRI0, 'button: Take over from your watch > act:takeover');
 // The day of odd lifts, each as it stands before anything is done on it.
 const CURL = ['Dumbbell Curl | todo | - | First time | 2 sets of 8 to 10, 30 lb', S(...n(2, 'todo 30 lb \u00d7 8 to 10'))];
 const CALF = ['Calf Raise | todo | - | First time | 2 sets to the limit, 135 lb', S(...n(2, 'todo 135 lb to the limit'))];
@@ -175,6 +180,10 @@ Object.assign(WANT, {
   waiting: ['Push day | waiting | 7 of 16 sets', 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1 | - | Next: Cable Fly'].concat(BENCH_DONE, PRESS_DONE, INCLINE_NOW, FLY0, TRI0, 'button: Resume > act:resume'),
 });
 
+const quiet = (l) => l.filter((x) => x !== NUDGE);   // asked on an earlier day
+WANT['end-renamed'] = quiet(WANT.end).map((l) => l.replace(/^Push day/, 'Chest + Shoulders').replace('page: Push day', 'page: Chest + Shoulders'));
+WANT['end-late'] = quiet(WANT.end);
+WANT['end-tenth'] = quiet(WANT.end); WANT['end-tenth'].splice(WANT['end-tenth'].indexOf(RECORD), 0, 'line: 10 workouts logged [tick]');
 for (const name of Object.keys(WANT)) {
   serial('162 the words: ' + name, () => using(name, async (app, page) => {
     const m = await model(page), bad = differ(name, lines(m), WANT[name]);
@@ -453,6 +462,35 @@ pressing('the training days: asked once ever', 'end', async (page) => {
 });
 pressing('the training days: yes', 'end', async (page) => {
   same('turned on', await page.evaluate(async () => { const LN = Capacitor.Plugins.LocalNotifications; LN.checkPermissions = LN.requestPermissions = () => Promise.resolve({ display: 'granted' }); LN.schedule = () => Promise.resolve({}); const r = await __do('nudge', 'yes'); await __wait(60); return [r, localStorage.getItem('kt_notif_daily'), _wkModel(1).end.page.blocks.some((b) => b.id === 'nudge')]; }), ['ok', '1', false]);
+});
+pressing('begun before midnight: it is filed on the day it began, and Done leads there', 'end-late', async (page) => {
+  same('Tuesday by now', await page.evaluate(async () => { const s = getSessions()[0], o = [todayISO(), s.date, s.week]; o.push(await __do('done'), _lgScreen(1).route && _lgScreen(1).route.day); return o; }), ['2026-12-22', '2026-12-21', 10, 'ok', '2026-12-21']);
+});
+pressing('begun on a Sunday, done on Monday: last week\u2019s, and Done leads to today', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; o.a = await FPScreens.call('log.act', { id: 'start', value: 'Push' }).then((r) => r.ok || r.error); await __wait(); await __wait(); o.open = [todayISO(), _wkModel(1).state, currentWeek]; await __log(); return o;
+  });
+  same('Sunday', [got.a, got.open], [true, ['2026-12-27', 'open', 10]]);
+  await page.clock.fastForward(48 * 60000); await page.evaluate(() => { _dayTick(); });
+  same('Monday', await page.evaluate(async () => { await __do('finish'); await __yes(); const s = getSessions()[0], m = _wkModel(1), o = [todayISO(), currentWeek, s.date, s.week, m.state, m.end.page.blocks.map((b) => b.id).slice(0, 2)]; o.push(await __do('done'), _lgScreen(1).route && _lgScreen(1).route.day); return o; }),
+    ['2026-12-28', 11, '2026-12-27', 10, 'end', ['facts', 'records'], 'ok', '2026-12-28']);
+}, { clock: { time: new Date('2026-12-27T23:41:00') }, seed: { kt_notif_offered: '1' } });
+pressing('the Coach\u2019s words take the place of the page\u2019s when they land', 'end-key', async (page) => {
+  const got = await page.evaluate(async () => {
+    const said = () => _wkModel(1).end.page.blocks.find((b) => b.id === 'coach').text, sent = () => __fpShell.models().filter((m) => m.screen === 'workout' || m.id === _wk.id).pop(), o = {};
+    o.first = said(); o.asked = window.__asks.length; window.__asks[0]('Bar speed held on all four. Next time add five pounds.'); await __wait(120); o.then = said(); const m = sent(); o.sent = m && m.end && m.end.page.blocks.find((b) => b.id === 'coach').text; return o;
+  });
+  same('first', [got.first, got.asked], ['A record on Bench Press. Rest well before you lift that heavy again.', 1]);
+  same('then', [got.then, got.sent], n(2, 'Bar speed held on all four. Next time add five pounds.'));
+}, { init: `window.__asks = []; { const f = window.fetch; window.fetch = (u, i) => !String(u).includes('anthropic') ? f(u, i) : new Promise((ok) => { if (/just-finished/.test(String(i && i.body))) window.__asks.push((t) => ok(new Response(JSON.stringify({ content: [{ type: 'text', text: t }] }), { status: 200, headers: { 'content-type': 'application/json' } }))); }); }` });
+pressing('sets from the watch: they are marked, and a press takes the workout over', 'watch', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; o.short = _wkModel(1).button.short; o.over = await __do('takeover'); const m = _wkModel(1); o.now = [m.watch || '', m.button.title, m.rest || '', m.ask || '', m.lifts[0].sets[1].spoken];
+    await __log(); o.rest = _wkModel(1).rest.head; _onWatchLive({ dayName: 'Push', slot: 'Push', startedAt: runnerSession.startedAt, reps: { 'Bench Press': [4, 4, 4, 4] }, weights: { 'Bench Press': 195 } }); await __wait(); const k = _wkModel(1);
+    o.back = [k.watch ? 'watch' : '', k.rest || '', k.ask || '', k.at.lift, k.count.text]; return o;
+  });
+  same('taken over', [got.short, got.over, got.now], ['Take over', 'ok', ['', 'Log set 3', '', '', 'Set 2, 195 lb, 4 reps, done, from your watch']]);
+  same('and on from the watch again: its rest is its own', [got.rest, got.back], ['Next: Bench Press, set 4 of 4', ['watch', '', '', 'Overhead Press', '4 of 16 sets']]);
 });
 pressing('its picture', 'end', async (page) => {
   const got = await page.evaluate(async () => {

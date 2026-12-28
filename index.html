@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-12"/>
+<meta name="build" content="20261228-13"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26506,8 +26506,8 @@ function _wkFinish(){
 // The summary is done with: Log stands on the day it was filed.
 function _wkClose(){
   if(!_wk.end) return;
-  var s=_wkFiled(); _wk.end=null; _prgPic=null;
-  _lgGo('workout', {day:s ? String(s.date).slice(0,10) : todayISO()});
+  var s=_wkFiled(), d=s ? String(s.date).slice(0,10) : ''; _wk.end=null; _prgPic=null;
+  _lgGo('workout', {day:_lgWeek().some(function(x){ return x.iso===d; }) ? d : todayISO()});   // a Sunday's, done past midnight: its day is no page any more
   _fpSync(); render();
 }
 // Thrown away once the question is answered: gone from the screen at once, for good only when its Undo has gone (or the app

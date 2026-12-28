@@ -1,0 +1,513 @@
+{
+ "v": 1,
+ "rev": 9,
+ "boot": "b1791561600000-c3",
+ "room": "heavyweight",
+ "paper": true,
+ "dynTypeOn": true,
+ "tokens": {
+  "color": {
+   "bg": "#f7f5ef",
+   "card": "#ffffff",
+   "card2": "#efece4",
+   "border": "rgba(15,15,15,.10)",
+   "accent": "#0a43f5",
+   "accentSoft": "rgba(10,67,245,.10)",
+   "accentDim": "rgba(10,67,245,.06)",
+   "onAccent": "#ffffff",
+   "accentInk": "#0a43f5",
+   "earned": "#b7f000",
+   "earnedInk": "#4f7000",
+   "satAccent": "#4d7cff",
+   "green": "#4f7000",
+   "yellow": "#4f7000",
+   "red": "#dc2626",
+   "orange": "#ea580c",
+   "cyan": "#0a43f5",
+   "text": "#0f0f0f",
+   "muted": "#6b6b66",
+   "lite": "#3f3f3a",
+   "purple": "#0a43f5",
+   "blkLift": "#0a43f5",
+   "blkRun": "#0b7f58",
+   "blkSport": "#c2410c",
+   "sel": "rgba(10,67,245,.10)",
+   "eyebrow": "#0a43f5",
+   "headDot": "#0a43f5",
+   "userBubble": "#0a43f5",
+   "onUserBubble": "#ffffff",
+   "chipPrimary": "#0a43f5",
+   "chipPrimaryText": "#ffffff",
+   "chipPrimaryBorder": "#0a43f5",
+   "pill": "#ffffff",
+   "pillIcon": "#4f7000",
+   "takeEyebrow": "#0a43f5",
+   "ledgerHead": "#0a43f5",
+   "deltaGood": "#4f7000",
+   "deltaWarn": "color-mix(in srgb, #ea580c 80%, #0f0f0f)",
+   "progAction": "#0a43f5",
+   "composerFocus": "#0a43f5"
+  },
+  "type": {
+   "title": 22,
+   "headEyebrow": 10,
+   "headMeta": 10,
+   "model": 11,
+   "body": 15,
+   "bubble": 15,
+   "heading": 16,
+   "eyebrow": 9,
+   "metricLabel": 10,
+   "metricValue": 13,
+   "metricRef": 12,
+   "take": 14,
+   "chip": 13,
+   "pill": 12,
+   "note": 13,
+   "day": 10,
+   "ledgerHead": 9,
+   "ledgerRow": 13,
+   "ledgerNote": 11,
+   "button": 13,
+   "table": 13,
+   "tableHead": 10,
+   "composer": 16,
+   "thinking": 13,
+   "emptyTitle": 22,
+   "emptySub": 14
+  },
+  "space": {
+   "gutter": 20,
+   "messageGap": 8,
+   "turnGap": 20,
+   "blockGap": 10,
+   "sectionGap": 12,
+   "paragraphGap": 10,
+   "listItemGap": 6,
+   "cardPadH": 14,
+   "cardPadV": 12,
+   "metricPadV": 10,
+   "bubblePadH": 16,
+   "bubblePadV": 12,
+   "chipPadH": 16,
+   "chipPadV": 10,
+   "chipGap": 8,
+   "pillGap": 6,
+   "pillPadH": 10,
+   "pillPadV": 5,
+   "composerPad": 6,
+   "hit": 44
+  },
+  "radius": {
+   "card": 14,
+   "bubble": 16,
+   "bubbleTail": 5,
+   "chip": 22,
+   "pill": 12,
+   "composer": 16,
+   "send": 12,
+   "button": 12,
+   "code": 5,
+   "photo": 10,
+   "table": 14
+  },
+  "font": {
+   "body": "Archivo",
+   "eyebrow": "Archivo",
+   "display": "Anton",
+   "mono": "Archivo"
+  }
+ },
+ "id": 1797874925000,
+ "show": {
+  "size": "full",
+  "n": 1
+ },
+ "title": "Push day",
+ "started": 1797874925000,
+ "state": "open",
+ "count": {
+  "done": 5,
+  "of": 13,
+  "text": "5 of 13 sets"
+ },
+ "menu": [
+  {
+   "id": "add",
+   "title": "Add an exercise",
+   "tap": {
+    "open": "add"
+   }
+  },
+  {
+   "id": "finish",
+   "title": "Finish now",
+   "tap": {
+    "act": "finish"
+   }
+  },
+  {
+   "id": "discard",
+   "title": "Discard workout",
+   "tap": {
+    "act": "discard"
+   },
+   "tone": "red"
+  }
+ ],
+ "lifts": [
+  {
+   "key": "Bench Press",
+   "name": "Bench Press",
+   "state": "done",
+   "tag": "Main lift",
+   "last": "Last time 185 lb × 5",
+   "plan": "4 sets of 4, 195 lb",
+   "sets": [
+    {
+     "n": 1,
+     "state": "done",
+     "text": "195 lb × 4",
+     "load": "195",
+     "count": "4",
+     "mark": "Record",
+     "spoken": "Set 1, 195 lb, 4 reps, done, a record"
+    },
+    {
+     "n": 2,
+     "state": "done",
+     "text": "195 lb × 4",
+     "load": "195",
+     "count": "4",
+     "spoken": "Set 2, 195 lb, 4 reps, done"
+    },
+    {
+     "n": 3,
+     "state": "done",
+     "text": "195 lb × 4",
+     "load": "195",
+     "count": "4",
+     "spoken": "Set 3, 195 lb, 4 reps, done"
+    },
+    {
+     "n": 4,
+     "state": "done",
+     "text": "195 lb × 4",
+     "load": "195",
+     "count": "4",
+     "spoken": "Set 4, 195 lb, 4 reps, done"
+    }
+   ],
+   "did": "4 sets of 4, 195 lb",
+   "menu": [
+    {
+     "id": "cues:Bench Press",
+     "title": "Cues and your note",
+     "tap": {
+      "open": "cues:Bench Press"
+     }
+    },
+    {
+     "id": "edit:Bench Press",
+     "title": "Sets, reps and weight",
+     "tap": {
+      "open": "edit:Bench Press"
+     }
+    },
+    {
+     "id": "swap:Bench Press",
+     "title": "Swap for another exercise",
+     "tap": {
+      "open": "swap:Bench Press"
+     }
+    },
+    {
+     "id": "more:Bench Press",
+     "title": "One more set",
+     "tap": {
+      "act": "more:Bench Press"
+     }
+    }
+   ]
+  },
+  {
+   "key": "Overhead Press",
+   "name": "Overhead Press",
+   "state": "now",
+   "last": "Last time 115 lb × 5",
+   "plan": "3 sets of 6, 115 lb",
+   "sets": [
+    {
+     "n": 1,
+     "state": "done",
+     "text": "115 lb × 6",
+     "load": "115",
+     "count": "6",
+     "spoken": "Set 1, 115 lb, 6 reps, done"
+    },
+    {
+     "n": 2,
+     "state": "now",
+     "text": "115 lb × 6",
+     "spoken": "Set 2, 115 lb, 6 reps, next"
+    },
+    {
+     "n": 3,
+     "state": "todo",
+     "text": "115 lb × 6",
+     "spoken": "Set 3, 115 lb, 6 reps"
+    }
+   ],
+   "menu": [
+    {
+     "id": "cues:Overhead Press",
+     "title": "Cues and your note",
+     "tap": {
+      "open": "cues:Overhead Press"
+     }
+    },
+    {
+     "id": "edit:Overhead Press",
+     "title": "Sets, reps and weight",
+     "tap": {
+      "open": "edit:Overhead Press"
+     }
+    },
+    {
+     "id": "swap:Overhead Press",
+     "title": "Swap for another exercise",
+     "tap": {
+      "open": "swap:Overhead Press"
+     }
+    },
+    {
+     "id": "skip:Overhead Press",
+     "title": "Skip this exercise",
+     "tap": {
+      "act": "skip:Overhead Press"
+     }
+    }
+   ]
+  },
+  {
+   "key": "Incline Dumbbell Press",
+   "name": "Incline Dumbbell Press",
+   "state": "out",
+   "last": "Last time 55 lb × 10",
+   "plan": "3 sets of 10, 60 lb",
+   "sets": [
+    {
+     "n": 1,
+     "state": "todo",
+     "text": "60 lb × 10",
+     "spoken": "Set 1, 60 lb, 10 reps"
+    },
+    {
+     "n": 2,
+     "state": "todo",
+     "text": "60 lb × 10",
+     "spoken": "Set 2, 60 lb, 10 reps"
+    },
+    {
+     "n": 3,
+     "state": "todo",
+     "text": "60 lb × 10",
+     "spoken": "Set 3, 60 lb, 10 reps"
+    }
+   ],
+   "menu": [
+    {
+     "id": "take:Incline Dumbbell Press",
+     "title": "Take it up again",
+     "tap": {
+      "act": "take:Incline Dumbbell Press"
+     }
+    },
+    {
+     "id": "cues:Incline Dumbbell Press",
+     "title": "Cues and your note",
+     "tap": {
+      "open": "cues:Incline Dumbbell Press"
+     }
+    }
+   ]
+  },
+  {
+   "key": "Cable Fly",
+   "name": "Cable Fly",
+   "state": "todo",
+   "last": "Last time 35 lb × 12",
+   "plan": "3 sets of 12, 35 lb",
+   "pair": {
+    "with": "Triceps Pushdown",
+    "text": "Back to back with Triceps Pushdown",
+    "half": "a"
+   },
+   "sets": [
+    {
+     "n": 1,
+     "state": "todo",
+     "text": "35 lb × 12",
+     "spoken": "Set 1, 35 lb, 12 reps"
+    },
+    {
+     "n": 2,
+     "state": "todo",
+     "text": "35 lb × 12",
+     "spoken": "Set 2, 35 lb, 12 reps"
+    },
+    {
+     "n": 3,
+     "state": "todo",
+     "text": "35 lb × 12",
+     "spoken": "Set 3, 35 lb, 12 reps"
+    }
+   ],
+   "menu": [
+    {
+     "id": "cues:Cable Fly",
+     "title": "Cues and your note",
+     "tap": {
+      "open": "cues:Cable Fly"
+     }
+    },
+    {
+     "id": "edit:Cable Fly",
+     "title": "Sets, reps and weight",
+     "tap": {
+      "open": "edit:Cable Fly"
+     }
+    },
+    {
+     "id": "swap:Cable Fly",
+     "title": "Swap for another exercise",
+     "tap": {
+      "open": "swap:Cable Fly"
+     }
+    },
+    {
+     "id": "all:Cable Fly",
+     "title": "Log all 3 sets as planned",
+     "tap": {
+      "act": "all:Cable Fly"
+     }
+    },
+    {
+     "id": "skip:Cable Fly",
+     "title": "Skip this exercise",
+     "tap": {
+      "act": "skip:Cable Fly"
+     }
+    }
+   ]
+  },
+  {
+   "key": "Triceps Pushdown",
+   "name": "Triceps Pushdown",
+   "state": "todo",
+   "last": "Last time 50 lb × 12",
+   "plan": "3 sets of 12, 55 lb",
+   "pair": {
+    "with": "Cable Fly",
+    "text": "Back to back with Cable Fly",
+    "half": "b"
+   },
+   "sets": [
+    {
+     "n": 1,
+     "state": "todo",
+     "text": "55 lb × 12",
+     "spoken": "Set 1, 55 lb, 12 reps"
+    },
+    {
+     "n": 2,
+     "state": "todo",
+     "text": "55 lb × 12",
+     "spoken": "Set 2, 55 lb, 12 reps"
+    },
+    {
+     "n": 3,
+     "state": "todo",
+     "text": "55 lb × 12",
+     "spoken": "Set 3, 55 lb, 12 reps"
+    }
+   ],
+   "menu": [
+    {
+     "id": "cues:Triceps Pushdown",
+     "title": "Cues and your note",
+     "tap": {
+      "open": "cues:Triceps Pushdown"
+     }
+    },
+    {
+     "id": "edit:Triceps Pushdown",
+     "title": "Sets, reps and weight",
+     "tap": {
+      "open": "edit:Triceps Pushdown"
+     }
+    },
+    {
+     "id": "swap:Triceps Pushdown",
+     "title": "Swap for another exercise",
+     "tap": {
+      "open": "swap:Triceps Pushdown"
+     }
+    },
+    {
+     "id": "all:Triceps Pushdown",
+     "title": "Log all 3 sets as planned",
+     "tap": {
+      "act": "all:Triceps Pushdown"
+     }
+    },
+    {
+     "id": "skip:Triceps Pushdown",
+     "title": "Skip this exercise",
+     "tap": {
+      "act": "skip:Triceps Pushdown"
+     }
+    }
+   ]
+  }
+ ],
+ "at": {
+  "lift": "Overhead Press",
+  "set": 1,
+  "title": "Set 2 of 3",
+  "load": {
+   "text": "115",
+   "unit": "lb",
+   "step": 5,
+   "least": 0,
+   "most": 5000,
+   "plates": {
+    "bar": 45,
+    "sizes": [
+     45,
+     35,
+     25,
+     10,
+     5,
+     2.5
+    ]
+   }
+  },
+  "count": {
+   "text": "6",
+   "step": 1,
+   "least": 1,
+   "word": "reps",
+   "one": "rep"
+  },
+  "n": 6
+ },
+ "then": "Next: Cable Fly",
+ "button": {
+  "title": "Log set 2",
+  "short": "Log set",
+  "tap": {
+   "act": "log"
+  }
+ }
+}
