@@ -197,6 +197,17 @@ const HELP = `
   window.__said = () => { const t = __fpShell.of('toast').pop(); return t ? t.text + (t.undo ? ' [Undo]' : '') + (t.style === 'err' ? ' [err]' : '') : ''; };
   window.__undo = async () => { const r = await FPScreens.call('toast.undo', { id: __fpShell.of('toast').pop().undo }); await __wait(); await __wait(); return r.ok ? 'ok' : r.error; };
   window.__kept = () => JSON.stringify([runnerSession, runnerCompleted, runnerWeights, runnerReps, runnerRepsLog, runnerWeightsLog, runnerRpe, runnerRpeLog, runnerExIdx, runnerSessionDate]);
+  window.__open = async (id, args) => { const r = _wkOpen(id, args); await __wait(); await __wait(); return r.ok ? 'ok' : r.error; };
+  // the page's sheets that are up, by what they are of; what a lift's row says; what the Lock Screen was told last
+  window.__sheets = () => [['#runnerCueOverlay .kt-sheet-title', 'cues'], ['#runner-ex-picker-q', 'picker'], ['#runner-ex-edit-sheet', 'edit']].filter(([s]) => document.querySelector(s)).map(([s, n]) => n === 'cues' ? n + ' ' + document.querySelector(s).textContent : n === 'edit' ? n + ' ' + _rExEditName : n + ' ' + _rExPickMode).join(' | ');
+  window.__pick = async (name) => { document.querySelector('#runner-ex-picker-list button[data-n="' + name + '"]').click(); await __wait(); };
+  window.__save = async () => { [...document.querySelectorAll('#runner-ex-edit-sheet button')].find((b) => b.textContent === 'Save Changes').click(); await __wait(); };
+  window.__lift = (key) => { const l = _wkModel(0).lifts.find((x) => x.key === key); return l ? [l.state, l.sets.map((s) => (s.state === 'done' ? '*' : s.state === 'now' ? '>' : '') + s.text).join(', ')].join(': ') : 'none'; };
+  window.__names = () => _wkModel(0).lifts.map((l) => l.key).join(', ');
+  // the Lock Screen hears of a change once it has stood for half a second; a question over an open sheet is the page's own
+  window.__locked = async () => { await __wait(650); const l = (window.__lock || []).slice(-1)[0]; return l ? [l.exerciseName, l.nextSet + ' of ' + l.totalSets, l.detail].join(' | ') : 'none'; };
+  window.__pageAsked = () => { const q = document.querySelector('.kt-close-sheet-inner'); return q ? [...q.children].map((e) => e.textContent.trim()).join(' | ') : ''; };
+  window.__pageYes = async () => { document.querySelector('.kt-close-sheet-inner button:last-child').click(); await __wait(); };
   window.__rest = () => { const r = _wkModel(0).rest; return r ? Math.round((r.ends - Date.now()) / 1000) + ' of ' + r.total : 'none'; };
 `;
 const pressing = (name, state, fn, o) => serial('162 ' + name, () => using(state, async (app, page) => { await page.evaluate(HELP); await fn(page, app); }, o));
@@ -378,4 +389,92 @@ pressing('its picture', 'end', async (page) => {
   });
   same('refused', got.bad, ['bad-args', 'stale']);
   same('made', [got.said, got.pic, got.png, got.twice], [true, ['workout', true, 'ready'], [true, true, 'fitness-programmer-2026-12-21.png'], 'stale']);
+});
+
+// ── The page's sheets over it ── each a visit, for the lift that was pressed, whichever is up next.
+const LOCK = `Capacitor.Plugins.TrovoTimer = { startTimer: (o) => { (window.__lock = window.__lock || []).push(o); return Promise.resolve(); }, endTimer: () => { (window.__lock = window.__lock || []).push({ exerciseName: 'ended', nextSet: 0, totalSets: 0, detail: '', seconds: 0 }); return Promise.resolve(); } };`;
+pressing('which sheet each press opens', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; o.cues = [await __open('cues:Cable Fly'), __sheets(), document.querySelector('#runnerCueNote').dataset.ex]; closeRunnerCueSheet();
+    o.edit = [await __open('edit:Cable Fly'), __sheets()]; closeRunnerExEdit(); await __wait(400);
+    o.swap = [await __open('swap:Cable Fly'), __sheets()]; closeRunnerExEdit(); await __wait(400);
+    o.add = [await __open('add'), __sheets()]; closeRunnerExEdit(); await __wait(400);
+    o.no = [await __open('edit:Nothing'), await __open('cues'), await __open('dance:Cable Fly'), await __open(5), await __open('edit:Cable Fly', 'x')];
+    await __do('skip:Cable Fly'); o.out = [await __open('edit:Cable Fly'), await __open('swap:Cable Fly'), await __open('cues:Cable Fly')]; closeRunnerCueSheet(); await __wait(400);
+    o.twice = [_wkOpen('edit:Bench Press').ok, _wkOpen('edit:Bench Press').error, _wkOpen('cues:Bench Press').error]; await __wait(20); o.one = __sheets(); return o;
+  });
+  same('cues', got.cues, ['ok', 'cues Cable Fly \u00b7 cues & notes', 'Cable Fly']);
+  same('edit', got.edit, ['ok', 'edit Cable Fly']);
+  same('swap', got.swap, ['ok', 'picker swap | edit Cable Fly']);
+  same('add', got.add, ['ok', 'picker add | edit Triceps Pushdown']);
+  same('refused', got.no, ['stale', 'stale', 'stale', 'bad-args', 'bad-args']);
+  same('one left out has cues alone', got.out, ['stale', 'stale', 'ok']);
+  same('one press, one sheet', [got.twice, got.one], [[true, 'busy', 'busy'], 'edit Bench Press']);
+});
+pressing('a load changed during the rest: the numbers follow, the Lock Screen is told, the rest runs on', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, n = _wkModel(1).at.n, ends = _wkModel(1).rest.ends; o.was = await __locked(); await __open('edit:Bench Press'); runnerExEditStepWeight(5); await __save();
+    const m = _wkModel(1); o.at = [m.at.load.text, m.at.n > n]; o.rest = [m.rest.ends === ends, m.rest.total, m.rest.text]; o.now = await __locked(); o.told = __lock.length; o.left = __lock[1].seconds - Math.round((ends - Date.now()) / 1000); o.lift = __lift('Bench Press'); render(); paintRunner(); await __locked(); o.once = __lock.length; return o;
+  });
+  same('before', got.was, 'Bench Press | 2 of 4 | 195 lb \u00d7 4');
+  same('the next set', [got.at, got.rest], [['200', true], [true, 150, '200 lb \u00d7 4']]);
+  same('the Lock Screen, once', [got.now, got.told, got.once], ['Bench Press | 2 of 4 | 200 lb \u00d7 4', 2, 2]);
+  assert(got.left >= 0 && got.left <= 2, 'on the clock it has: ' + got.left);
+  same('the set done stays as it was', got.lift, 'now: *195 lb \u00d7 4, >200 lb \u00d7 4, 200 lb \u00d7 4, 200 lb \u00d7 4');
+}, { init: LOCK });
+pressing('a load changed elsewhere, a rest with nothing changed: the Lock Screen hears nothing', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    await __open('edit:Cable Fly'); runnerExEditStepWeight(5); await __save(); await __open('edit:Bench Press'); await __save(); await __set({ id: 'effort', lift: 'Bench Press', set: 0, value: '9' }); await __locked(); return [__lock.length, __lift('Cable Fly')];
+  });
+  same('one word', got, [1, 'todo: 40 lb \u00d7 12, 40 lb \u00d7 12, 40 lb \u00d7 12']);
+}, { init: LOCK });
+pressing('a swap during the rest: its sets, the question and the Lock Screen go along', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}; await __open('swap:Bench Press'); await __pick('Incline Barbell Press'); o.back = __sheets(); await __save(); const m = _wkModel(1);
+    o.names = __names(); o.lift = __lift('Incline Barbell Press'); o.rest = [m.rest.total, m.rest.head]; o.ask = m.ask && m.ask.lift; o.lock = (await __locked()).split(' | ').slice(0, 2);
+    o.effort = await __set({ id: 'effort', lift: 'Incline Barbell Press', set: 0, value: '10' }); o.kept = runnerRpeLog['Incline Barbell Press'].join(); o.undo = await __undo(); o.gone = __lift('Incline Barbell Press').split(',')[0]; return o;
+  });
+  same('the sheet stands on the pick', got.back, 'edit Incline Barbell Press');
+  same('the list', got.names, 'Incline Barbell Press, Overhead Press, Incline Dumbbell Press, Cable Fly, Triceps Pushdown');
+  assert(/^now: \*195 lb/.test(got.lift), 'its set went along: ' + got.lift);
+  same('the rest', [got.rest, got.ask, got.lock], [[150, 'Next: set 2 of 4'], 'Incline Barbell Press', ['Incline Barbell Press', '2 of 4']]);
+  same('the question', [got.effort, got.kept], ['ok', '10']);
+  assert(got.undo === 'ok' && /^now: >/.test(got.gone), 'the Undo of its set: ' + J([got.undo, got.gone]));
+}, { init: LOCK });
+pressing('an exercise is added at the end, and Back from the list leaves', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, back = () => document.querySelector('#runner-ex-edit-sheet [aria-label="Back"]').click();
+    await __open('add'); back(); o.back = __sheets(); await __wait(400); await __open('swap:Overhead Press'); back(); o.swap = __sheets(); await __wait(400);
+    await __open('add'); await __pick('Face Pull'); o.edit = __sheets(); await __save(); o.names = __names(); o.lift = __lift('Face Pull'); o.count = _wkModel(1).count.text; o.rest = __rest().replace(/^\d+/, 'N'); o.now = _wkModel(1).at.lift; return o;
+  });
+  same('Back leaves', [got.back, got.swap], ['', '']);
+  same('its numbers next', got.edit, 'edit Face Pull');
+  same('added', [got.names, got.lift, got.count], ['Bench Press, Overhead Press, Incline Dumbbell Press, Cable Fly, Triceps Pushdown, Face Pull', 'todo: 10 reps, 10 reps, 10 reps', '1 of 19 sets']);
+  same('the rest runs on', [got.rest, got.now], ['N of 150', 'Bench Press']);
+}, { init: LOCK });
+const drop = `window.__drop = async (name) => { await __open('edit:' + name); [...document.querySelectorAll('#runner-ex-edit-sheet button')].find((b) => b.textContent === 'Remove from today').click(); await __wait(); };`;
+pressing('one taken out during the rest: another lift, then the one that was next, each with its Undo', 'next-lift', async (page) => {
+  await page.evaluate(drop);   // four sets of bench done, the press is next
+  const got = await page.evaluate(async () => {
+    const o = {}, look = async () => { const m = _wkModel(1), l = await __locked(); return [m.at.lift, m.at.set, __rest().replace(/^\d+/, 'N'), m.rest && m.rest.head, __names().split(', ').length, l.split(' | ').slice(0, 2).join(' | ')]; };
+    o.was = await look(); await __drop('Cable Fly'); o.said = __said(); o.other = await look(); o.undo = await __undo(); o.back = await look();
+    await __drop('Overhead Press'); o.next = await look(); o.undo2 = await __undo(); o.back2 = await look(); return o;
+  });
+  same('before', got.was, ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 5, 'Overhead Press | 1 of 3']);
+  same('another lift goes, the rest runs on', [got.said, got.other], ['Cable Fly removed from today [Undo]', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 4, 'Overhead Press | 1 of 3']]);
+  same('and comes back', [got.undo, got.back], ['ok', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 5, 'Overhead Press | 1 of 3']]);
+  same('the next one goes: the one after it is next', got.next, ['Incline Dumbbell Press', 0, 'N of 150', 'Next: Incline Dumbbell Press', 4, 'Incline Dumbbell Press | 1 of 3']);
+  same('and comes back as the next', [got.undo2, got.back2], ['ok', ['Overhead Press', 0, 'N of 150', 'Next: Overhead Press', 5, 'Overhead Press | 1 of 3']]);
+}, { init: LOCK });
+pressing('the lift just done is taken out: its sets go, the rest runs on without its question', 'record', async (page) => {
+  await page.evaluate(drop);
+  const got = await page.evaluate(async () => {
+    const o = {}; await __drop('Bench Press'); o.asked = __pageAsked(); await __pageYes(); const m = _wkModel(1); o.now = [m.at.lift, __rest().replace(/^\d+/, 'N'), !!m.ask, !!m.rest.record, m.count.text]; o.undo = await __undo(); const k = _wkModel(1); o.back = [k.at.lift, k.at.set, k.count.text, __lift('Bench Press').split(',')[0], k.ask && k.ask.lift]; return o;
+  });
+  same('asked', got.asked, 'Remove Bench Press? | 1 logged set on it will be dropped from this session. | Cancel | Remove');
+  same('gone', got.now, ['Overhead Press', 'N of 150', false, false, '0 of 12 sets']);
+  same('back', [got.undo, got.back], ['ok', ['Bench Press', 1, '1 of 16 sets', 'now: *195 lb \u00d7 4', 'Bench Press']]);
+}, { init: LOCK });
+pressing('a note is kept with the lift its sheet was opened for', 'first', async (page) => {
+  same('the note', await page.evaluate(async () => { await __open('cues:Cable Fly'); document.getElementById('runnerCueNote').value = 'Seat 4'; closeRunnerCueSheet(); return Object.entries(JSON.parse(localStorage.getItem('kt_ex_notes'))).map(([k, v]) => k + ': ' + v.text); }), ['Cable Fly: Seat 4']);
 });

@@ -739,6 +739,7 @@ function shellMock(arg) {
   }
   const showNow = () => {
     const m = scene.workoutModel, w = m && m.show;
+    if (m && m.boot !== scene.shownBoot) { scene.shownBoot = m.boot; scene.shown = 0; }   // each document counts from 1
     if (scene.workout === 'web' || !w || !(w.n > scene.shown)) return;
     scene.shown = w.n; save();
     workoutTo(w.size, 'page');

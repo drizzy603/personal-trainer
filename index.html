@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-3"/>
+<meta name="build" content="20261228-4"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -10383,6 +10383,7 @@ function _flushRunnerDraft(){
       sessionDate: runnerSessionDate
     }));
   }catch(e){}
+  _wkNote();
 }
 function _clearRunnerDraft(){
   // A pending debounced write would resurrect the draft right after finish.
@@ -11178,17 +11179,33 @@ function _shellBuildRead(){
 // round's clock for good; a build not known (yet, or a shell before build 41) reads as older.
 function _watchClaimable(){ var b=_shellBuildRead(); return !!b && !buildNewer('20260924-1', b); }
 try{ _shellBuildRead(); }catch(e){}
+// What the Lock Screen's clock and the alert say of a rest. In a superset the shared rest returns to the partner: the alert,
+// the name, the set count and the load all describe that set (the name is the title, so the detail keeps its numbers).
+function _restSays(ex){
+  var nx=_restNextEx(ex), set=nx ? _restNextSet(nx) : 0, detail='';
+  try{ detail=nx ? _restDetail(nx) : _FINISH_LBL; }catch(e){}
+  return {nx:nx, set:set, detail:detail, key:[(nx||ex).name, set, (nx||ex).sets, detail].join('|')};
+}
+// The native workout's rest whose next set reads otherwise than they were told (another load, a swap, the next lift taken out)
+// is told anew on the clock it has, once the change has stood for half a second: a stepper's taps come in a row. (The web
+// deck shows no way to change it while a rest runs.)
+var _restTold='', _restTellTO=null;
+function _restTell(){
+  var due=function(){ var ex=runnerResting && runnerRestEndsAt ? _runnerEx() : null; return ex && _restSays(ex).key!==_restTold ? ex : null; };
+  if(_restTellTO){ clearTimeout(_restTellTO); _restTellTO=null; }
+  if(due()) _restTellTO=setTimeout(function(){
+    var ex=due(), left=Math.round((runnerRestEndsAt-Date.now())/1000); _restTellTO=null;
+    if(ex && left>0){ runnerRestLeft=left; _trovoTimerStart(ex); }
+  }, 500);
+}
 function _trovoTimerStart(ex){
   // Backgrounded-phone alert when the rest is over (Live Activity shows the
   // countdown; the notification does the buzz). Cancelled on skip/return.
-  // In a superset the shared rest returns to the partner: the alert, the name, the set count
-  // and the load all describe that set (the name is the title, so the detail keeps its numbers).
-  var nx=_restNextEx(ex), nxSet=nx ? _restNextSet(nx) : 0;
+  var said=_restSays(ex), nx=said.nx, nxSet=said.set, detail=said.detail;
+  _restTold=said.key;
   scheduleRestNotification(nx, nxSet, runnerRestLeft);
   var TT = isNativeIOS() && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.TrovoTimer;
   if(!TT) return;
-  var detail='';
-  try{ detail=nx ? _restDetail(nx) : _FINISH_LBL; }catch(e){ detail=''; }
   // With nothing left there is no set to name: build 57's view then says REST, the lift and the
   // words. The views before it print 'SET n OF m' whatever n is ('SET 0 OF 4'), so they are sent
   // the set after the extra one, as the last ('SET 6 OF 6').
@@ -11318,6 +11335,9 @@ function _restStart(ex){
   runnerRestEndsAt = Date.now() + runnerRestLeft*1000;
   if(runnerRestTick) clearInterval(runnerRestTick);
   _trovoTimerStart(ex);
+  _restRun();
+}
+function _restRun(){
   runnerRestTick = setInterval(function(){
     runnerRestLeft = Math.max(0, Math.round((runnerRestEndsAt - Date.now())/1000));
     if(runnerRestLeft <= 0){ _restFinish(); return; }
@@ -11977,7 +11997,7 @@ function paintRunner(){
   root.inert = _still; if(seal) seal.inert = _still;
   if(_still){ if(!_fpStands('log')) setTimeout(function(){ if(_fpHollow()) render(); }, 0); return; }
   if(!runnerOpen || currentTab !== 'log' || _nat){
-    if(_nat) _saveRunnerDraft();   // the iPhone's: kept here, drawn there (build 68)
+    if(_nat){ _saveRunnerDraft(); _restTell(); } else if(!runnerOpen) _wkNote();   // the iPhone's: kept here, drawn there (build 68)
     root.style.display = 'none';
     root.innerHTML = '';
     if(seal) seal.style.display = 'none';
@@ -12265,8 +12285,8 @@ function _exLibEntry(name){
 // library, last session's note for context, one note well for today. The
 // primary action returns to the set — the sheet never ends the workout.
 // Notes persist per exercise in kt_ex_notes {name: {text, date}}.
-function openRunnerCueSheet(){
-  var ex=_runnerEx(); if(!ex) return;
+function openRunnerCueSheet(name){   // name: a lift of the workout; else the one on the card
+  var ex=name && runnerSession ? runnerSession.exercises[_runnerIdxOf(name)] : _runnerEx(); if(!ex) return;
   var lib=_exLibEntry(ex.name);
   var tips=(lib&&lib.tips)||[];
   var notes=lsGet('kt_ex_notes')||{};
@@ -13125,7 +13145,7 @@ function openRunnerExEdit(idx){
 }
 function closeRunnerExEdit(){
   var el=document.getElementById('runner-ex-edit-modal'); if(el) el.remove();
-  runnerExEditIdx=null;
+  runnerExEditIdx=null; _rExPickDirect=false;
 }
 // Three steppers need ~440px and the sheet gives 350: each takes 140 and the
 // row wraps, so Weight drops under Sets and Reps instead of running off-screen.
@@ -13177,7 +13197,7 @@ function runnerExEditBackFromSS(){
 // dropped them). False from the sheet itself: Escape closes it there.
 function _runnerExEditEscBack(){
   var sheet=document.getElementById('runner-ex-edit-sheet'), sel;
-  if(!sheet) return false;
+  if(!sheet || (_rExPickDirect && document.getElementById('runner-ex-picker-q'))) return false;
   if(_rExSSPicking){ runnerExEditBackFromSS(); sel='[onclick*="runnerExEditPickSS()"]'; }
   else if(document.getElementById('runner-ex-picker-q')){ sel=_rExPickMode==='add'?'[onclick*="_openRunnerExPicker(\'add\')"]':'[onclick*="_openRunnerExPicker()"]'; _closeRunnerExPicker(); }
   else return false;
@@ -13241,14 +13261,16 @@ function _buildRunnerExEditHTML(){
     '<button onclick="event.stopPropagation();saveRunnerExEdit()" style="width:100%;padding:15px;border-radius:14px;border:none;background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:800;cursor:pointer;letter-spacing:.02em;-webkit-tap-highlight-color:transparent;">Save Changes</button>'+
   '</div>';
 }
-function _openRunnerExPicker(mode){
+function _openRunnerExPicker(mode, direct){   // direct: opened by itself, so there is no editor to step back to
   var sheet=document.getElementById('runner-ex-edit-sheet'); if(!sheet) return;
-  _rExPickMode=mode==='add'?'add':'swap'; _rExPickCat='All';
+  _rExPickMode=mode==='add'?'add':'swap'; _rExPickCat='All'; _rExPickDirect=!!direct;
   runnerExPickerQ='';
   sheet.style.cssText='width:100%;background:var(--card);border-radius:24px 24px 0 0;max-height:calc(80vh / var(--dt-z,1));display:flex;flex-direction:column;overflow:hidden;';
   sheet.innerHTML=_buildRunnerExPickerHTML();
 }
+var _rExPickDirect=false;
 function _closeRunnerExPicker(){
+  if(_rExPickDirect){ closeRunnerExEdit(); return; }
   var sheet=document.getElementById('runner-ex-edit-sheet'); if(!sheet) return;
   sheet.style.cssText='width:100%;background:var(--card);border-radius:24px 24px 0 0;max-height:calc(100% - env(safe-area-inset-top,0px) - 8px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;';
   sheet.innerHTML=_buildRunnerExEditHTML();
@@ -13262,7 +13284,7 @@ function runnerExPickExercise(name){
   // so a lift nothing is known of goes on at the load they stand at (0 would be saved as the rest of the workout).
   var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
   if(name!==_rExEditName && _rExEditWeight===_rExEditAutoW) _rExEditWeight=_rExEditAutoW=(name===_own && _rExEditSeed) ? _rExEditSeed.w : _runnerSwapLoad(_own, name) || (runnerCompleted[_own]>0 && _rExEditSeed && !_noLoadLift(name) ? _rExEditSeed.w : 0);
-  _rExEditName=name; _closeRunnerExPicker();
+  _rExEditName=name; _rExPickDirect=false; _closeRunnerExPicker();
 }
 // Another card in the session (not the one at idx) already holds this name.
 function _runnerNameTaken(name, idx){
@@ -13332,7 +13354,7 @@ function runnerExRemove(){
   var done=runnerCompleted[ex.name]||0, sess=runnerSession;
   var maps=function(){ return [runnerCompleted,runnerWeightsLog,runnerRepsLog,runnerRpeLog,runnerRpe,runnerWeights,runnerReps,_wristStamps]; };
   var doIt=function(){
-    var idx=runnerExEditIdx, name=ex.name;
+    var idx=runnerExEditIdx, name=ex.name, nat=_wkNative(), next=nat ? sess.exercises[_wkIdx()] : null, asked=_wk.ask, from=_wk.from;
     var above=sess.exercises[idx-1]||null, below=sess.exercises[idx+1]||null, paired=!!(above && above.ss), had=maps().map(function(m){ return m && m[name]; }), said=null;
     // The wrist mirrored these sets: marked as corrected to nothing, so it drops them too and its
     // copy of the session never files them again (they came back on the next drain).
@@ -13346,17 +13368,22 @@ function runnerExRemove(){
     if(_runnerPrBeat && _runnerPrBeat.ex===name) _runnerPrBeat=null;
     if(_rExEditApply) said=_runnerApplyToProgramme('remove', {name:name});
     closeRunnerExEdit();
-    if(runnerResting) _trovoTimerEnd();          // the Live Activity and rest-done alert belong to the removed lift
-    if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
-    runnerExIdx=Math.min(idx, runnerSession.exercises.length-1); runnerEngaged=false; runnerResting=false;
-    if(runnerRestTick){ clearInterval(runnerRestTick); runnerRestTick=null; }
+    if(nat){   // the native workout: a rest runs on, towards what is next now
+      if(next!==ex) runnerExIdx=Math.max(0, sess.exercises.indexOf(next)); else { runnerExIdx=idx%sess.exercises.length; runnerEngaged=false; }
+      if(asked && asked.lift===name) _wk.ask=null;
+    } else {
+      if(runnerResting) _trovoTimerEnd();          // the Live Activity and rest-done alert belong to the removed lift
+      if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
+      runnerExIdx=Math.min(idx, runnerSession.exercises.length-1); runnerEngaged=false; runnerResting=false;
+      if(runnerRestTick){ clearInterval(runnerRestTick); runnerRestTick=null; }
+    }
     _saveRunnerDraft(); paintRunner();
     var tell=_rExSaid(name+' removed from today', said ? [said] : []);
     if(said && said.n){ showToast(tell.msg); return; }
     showUndoToast(tell.msg, function(){
       if(runnerSession!==sess || !runnerOpen) return;
       if(_runnerIdxOf(name)>=0){ showToast(name+' is back in today\u2019s session already.'+(done>0?' Its removed sets were not put back.':''), 'err'); return; }
-      var L=sess.exercises, at=Math.min(idx, L.length);
+      var L=sess.exercises, at=Math.min(idx, L.length), cur=L[runnerExIdx];
       L.splice(at,0,ex);
       if(L[at-1]) L[at-1].ss=paired && L[at-1]===above;   // its pair, both ways; no other pair closes over it
       if(ex.ss && L[at+1]!==below) ex.ss=false;
@@ -13364,7 +13391,8 @@ function runnerExRemove(){
       if((runnerCompleted[name]||0)>0 || (_wristLen[name]||0)>0) _markPhoneEdit(name, runnerCompleted[name]||0);
       if(runnerExEditIdx!=null && runnerExEditIdx>=at) runnerExEditIdx++;   // a sheet opened since stays on its lift
       _ssReturnIdx=null; if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
-      runnerExIdx=at; runnerEngaged=false;
+      if(nat && next!==ex) runnerExIdx=L.indexOf(cur); else { runnerExIdx=at; runnerEngaged=false; }
+      if(asked && asked.lift===name && !_wk.ask && _wk.from===from) _wk.ask=asked;
       _saveRunnerDraft(); paintRunner();
     });
   };
@@ -15294,6 +15322,7 @@ function _rExEditCommit(){
     // The sets moved to the new name; the wrist still holds them under the old one. Marked as
     // corrected to nothing, so it drops them and its copy never files them twice.
     if(_oldLen>0) _markPhoneEdit(oldName, _oldLen);
+    [_wk.from, _wk.ask].forEach(function(o){ if(o && o.lift===oldName) o.lift=newName; });   // the native workout's rest and its question
     if(_runnerPrBeat && _runnerPrBeat.ex===oldName){
       var _nb=_setRecord(newName, _runnerPrBeat.setIdx);
       if(_nb!=null){ _runnerPrBeat.ex=newName; _runnerPrBeat.best=_nb; }
@@ -26450,7 +26479,29 @@ document.addEventListener('visibilitychange', function(){ if(document.visibility
 function _wkAt(size){
   if(size!=='full' && size!=='small') return _prgNo('bad-args');
   if(!_fp.shown.workout) return _prgNo('off');
-  _wk.size=size; return {ok:true};
+  _wk.size=size; _saveRunnerDraft(); return {ok:true};
+}
+// A page that starts again under an open native workout (iOS ended it, the app lives on) puts the workout back as it stood,
+// a rest running on: what the draft does not hold is noted beside it, in the scene. After a start of the app itself there is
+// no scene to read it from, and the workout waits for Resume, as the web's does.
+var _wkNoted=false;
+function _wkNote(){
+  var on=runnerOpen && _wkNative(), K=_wkOf(); if(!on && !_wkNoted) return; _wkNoted=on;
+  try{
+    if(!on) sessionStorage.removeItem('fp_wk_at');
+    else sessionStorage.setItem('fp_wk_at', JSON.stringify({id:K.id, size:K.size, on:runnerEngaged, from:K.from, ask:K.ask, ends:runnerResting ? runnerRestEndsAt : 0, total:runnerRestTotal}));
+  }catch(e){}
+}
+function _wkPutBack(){
+  var o=null, K; try{ o=JSON.parse(sessionStorage.getItem('fp_wk_at')||'null'); }catch(e){}
+  if(!o) return; _wkNoted=true;
+  if(!runnerResumePending || o.id!==Number(runnerSession.startedAt) || !_wkNative()) return;
+  runnerResumePending=false; runnerOpen=true; runnerEngaged=!!o.on; delete runnerSession.restoredAt;
+  K=_wkOf(); K.size=o.size; K.from=o.from||null; K.ask=o.ask||null;
+  if(!(o.ends>Date.now())) return;
+  runnerResting=true; runnerRestEndsAt=o.ends; runnerRestTotal=o.total; runnerRestLeft=Math.round((o.ends-Date.now())/1000);
+  _restTold=_restSays(_runnerEx()).key;   // the Lock Screen has it since before
+  _restRun();
 }
 function _wkRead(what, key){
   if((what!=='page' && what!=='picture') || !_fpStr(key)) return _prgNo('bad-args');
@@ -26460,7 +26511,27 @@ function _wkRead(what, key){
 function _wkOpen(id, args){
   if(!_fpStr(id) || (args!=null && (typeof args!=='object' || Array.isArray(args)))) return _prgNo('bad-args');
   if(!_fp.shown.workout) return _prgNo('off');
-  return _wkNo('stale');
+  var open=_wkOpener(id);
+  if(!open) return _wkNo('stale');
+  if(_tabOpening || _lgTwice('wk open '+id)) return _prgNo('busy');
+  _tabOpening=true;
+  setTimeout(function(){
+    _tabOpening=false;
+    try{ open(); _tapRest(); }catch(e){ _setFailed('open '+id.split(':')[0], e, 'workout'); }
+    _fpModelsSoon();
+  }, 0);
+  return {ok:true};
+}
+// The page's sheets over the native workout, each a visit, of the lift that was pressed whichever is next: its cues and the
+// owner's note, its sets, reps and weight, another exercise in its place; and one added at the end.
+function _wkOpener(id){
+  var c=id.indexOf(':'), what=c<0 ? id : id.slice(0,c), name=c<0 ? '' : id.slice(c+1), L=runnerSession ? runnerSession.exercises : [], ex=name ? L[_runnerIdxOf(name)] : null;
+  if(currentTab!=='log' || !runnerOpen || _wk.end) return null;
+  if(id==='add') return function(){ openRunnerExEdit(L.length-1); _openRunnerExPicker('add', true); };
+  if(!ex) return null;
+  if(what==='cues') return function(){ openRunnerCueSheet(ex.name); };
+  if((what==='edit' || what==='swap') && !ex.out) return function(){ openRunnerExEdit(L.indexOf(ex)); if(what==='swap') _openRunnerExPicker('swap', true); };
+  return null;
 }
 function _wkShare(what, key){
   if(what!=='workout' || !_fpStr(key)) return _prgNo('bad-args');
@@ -29320,7 +29391,7 @@ function _uniqueLogIds(force){
 }
 _sweepDemoWeights(false);
 _uniqueLogIds(false);
-_restoreRunnerDraft();
+_restoreRunnerDraft(); _wkPutBack();
 var _next = getNextSession();
 logSession = SESS[_next] ? _next : 'Push';
 render();
