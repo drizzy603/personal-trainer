@@ -185,7 +185,7 @@ for (const [what, name, logs] of [['a lift never done', PU, []], ['a loaded lift
   }));
 
 // ── A lift that takes no load gets one ───────────────────────────────────────
-for (const [name, set] of [[HLR, '10 lb \u00d7 10'], ['Plank', '10 lb \u00d7 10'], ['Walking Lunge (Top Set)', '+10 lb \u00d7 10'], ['Sit Up', '+10 lb \u00d7 10'], ['Decline Sit Up', '10 lb \u00d7 10'], ['Back Extension', '10 lb \u00d7 10'], ['Ring Row', '10 lb \u00d7 10']])
+for (const [name, set] of [[HLR, '10 lb \u00d7 10'], ['Plank', '10 lb \u00d7 10 s'], ['Walking Lunge (Top Set)', '+10 lb \u00d7 10'], ['Sit Up', '+10 lb \u00d7 10'], ['Decline Sit Up', '10 lb \u00d7 10'], ['Back Extension', '10 lb \u00d7 10'], ['Ring Row', '10 lb \u00d7 10']])
   serial('E: the first load on ' + name + ' is a record, and its list opens with the body', () => using({ now: at(WED), seed: seeded([sess(BEFORE, 'Pull', { [name]: [[0, 12]] }), sess(LAST, 'Pull', { [name]: [[0, 12]] })]) }, async (app, p) => {
     const f = await finish(p, { [name]: [[10, 10]] });
     eq([f.toast, f.rows], ['PR \u00b7 ' + name + ' ' + set.replace(/ \u00d7.*/, ''), [[name + set, 'PR']]], 'the finish');
