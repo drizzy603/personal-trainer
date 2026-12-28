@@ -113,6 +113,12 @@ const LOOK = () => {
     if (!inside(r, b) || [[r.left + 6, r.top + r.height / 2], [r.right - 6, r.top + r.height / 2], [r.left + r.width / 2, r.top + 2], [r.left + r.width / 2, r.bottom - 2]].some((q) => { const n = at(q[0], q[1]); return !n || !e.contains(n); })) o.main.push(say(e));
   });
   c.querySelectorAll('.kt-step input').forEach((e) => { if (e.scrollWidth > e.clientWidth) o.num.push(e.value + ' ' + e.scrollWidth + '>' + e.clientWidth); });
+  c.querySelectorAll('.kt-pr-hero').forEach((e) => {   // a record: on one line, whole, and no smaller than its room asks
+    const g = document.createRange(), size = parseFloat(getComputedStyle(e).fontSize), own = e.closest('.kt-rest') ? Math.min(64, Math.max(44, .17 * innerWidth)) : Math.min(48, Math.max(36, .13 * innerWidth));
+    g.selectNodeContents(e); const need = g.getBoundingClientRect().width, room = e.getBoundingClientRect().width;
+    if (e.scrollWidth > e.clientWidth || need > room + 1 || e.offsetHeight > 1.5 * size) o.rec = 'cut or on two lines, ' + need.toFixed(0) + ' in ' + room.toFixed(0);
+    else if (size < own - .6 && need < .95 * room) o.rec = size + 'px of ' + own + ', ' + need.toFixed(0) + ' wide in ' + room.toFixed(0);
+  });
   c.querySelectorAll('.kt-r-card-top .kt-r-card-meta').forEach((e) => {
     const dots = getComputedStyle(e).textOverflow === 'ellipsis', was = e.style.textOverflow, g = document.createRange();
     e.style.textOverflow = 'clip'; g.selectNodeContents(e);   // WebKit measures a cut text as cut
@@ -151,6 +157,7 @@ async function look(app, tag, bad, o) {
   if (r.cut.length) fail.push('cut: ' + r.cut.slice(0, 3).join(', '));
   if (r.main.length) fail.push('main action not whole: ' + r.main.join(', '));
   if (r.num.length) fail.push('number clipped: ' + r.num.join(', '));
+  if (r.rec) fail.push('the record: ' + r.rec);
   if (r.side > 1) fail.push('scrolls sideways by ' + r.side);
   if (o.fits && r.more > 1) fail.push('scrolls by ' + r.more);
   if (!o.small && r.ell > 0.1) fail.push('first line cut by ' + r.ell + (r.first || ''));

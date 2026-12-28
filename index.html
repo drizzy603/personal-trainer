@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-2"/>
+<meta name="build" content="20261228-3"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12042,8 +12042,13 @@ function _runnerFit(){
   var low=1/(parseFloat(document.documentElement.getAttribute('data-dyn-type'))||1);
   var sc=card.querySelector('.kt-r-scroll,.kt-r-idle'), face=sc && sc.parentNode, foot=face && face.querySelector('.kt-r-foot');
   var ed=(document.getElementById('kt-edit-w')||{}).parentNode, sets=card.querySelector('.kt-eng .kt-ledger,.kt-rest .kt-ledger'), was=_runnerScroller(card), at=was ? was.scrollTop : 0;
-  var hero=card.querySelector('.kt-pr-hero');   // a record stands on one line ("47.5 × 45 s")
-  if(hero && hero.scrollWidth>hero.clientWidth) hero.style.fontSize=Math.floor(parseFloat(getComputedStyle(hero).fontSize)*hero.clientWidth/hero.scrollWidth*10-5)/10+'px';
+  // A record stands on one line ("47.5 × 45 s"), as large as its room lets it: measured anew at each step of --r-big, which
+  // it goes with (cut to its room before Larger Text had given that back, it stayed small).
+  var hero=card.querySelector('.kt-pr-hero'), own=hero && (hero.dataset.size=hero.dataset.size||hero.style.fontSize||'inherit');
+  var line=function(){
+    if(!hero) return; hero.style.fontSize=own==='inherit' ? '' : own;
+    if(hero.scrollWidth>hero.clientWidth) hero.style.fontSize=Math.floor(parseFloat(getComputedStyle(hero).fontSize)*hero.clientWidth/hero.scrollWidth*10-5)/10+'px';
+  };
   var nums=[].slice.call(card.querySelectorAll('.kt-step-input')), first=[].slice.call(card.querySelectorAll('.kt-r-card-meta'));
   var wide=function(e){ return e.scrollWidth>e.clientWidth; }, tall=function(){ return !!sc && sc.scrollHeight>sc.clientHeight+1; };
   var give=function(v, over, from){ var k=from||1; if(k<1) card.style.setProperty(v, k); else card.style.removeProperty(v); for(; k>low && over(); card.style.setProperty(v, k)) k=Math.max(low, k-.05); return k; };
@@ -12061,7 +12066,8 @@ function _runnerFit(){
   nums.forEach(function(e){ e.style.fontSize=''; });
   card.classList.remove('tight'); card.style.removeProperty('--r-small');
   if(face){ foot.classList.remove('more'); face.classList.add('over'); if(sets) sets.classList.remove('more'); }
-  var big=give('--r-big', function(){ return tall() || nums.some(wide); }, kept.big);
+  var big=give('--r-big', function(){ line(); return tall() || nums.some(wide); }, kept.big);
+  line();
   small=give('--r-small', tall, kept.small);
   var over=tall() && !stands();
   if(over && !sc.classList.contains('kt-r-idle')){
