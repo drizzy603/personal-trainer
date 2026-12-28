@@ -559,6 +559,13 @@ pressing('the rest: its steps count every tap, and an old one is not taken', 're
   same('its clock is not at 0 yet', [got.over, got.on], ['ok', '165 of 210']);
   same('skipped', [got.wrong, got.skip, got.off, got.late], ['stale', 'ok', ['none', 'Log set 2', '', ''], 'stale']);
 });
+pressing('a rest whose end was moved is not over before it: the page\u2019s clock ticks by the second and rounded the last half of one away, and the glass took the rest for skipped', 'record', async (page) => {
+  const at = () => page.evaluate(() => [runnerResting, !!_wkModel(1).rest]);
+  await page.evaluate(() => { clearInterval(runnerRestTick); _restRun(); runnerRestEndsAt = Date.now() + 5300; });
+  await page.clock.runFor(5100); const near = await at();       // the fifth tick, 0.3 s before the end
+  await page.clock.runFor(1000);                                 // and the one after it, should the glass have said nothing
+  same('it stands until its end, and goes by the page\u2019s own clock at the latest a second after it', [near, await at()], [[true, true], [false, false]]);
+});
 pressing('carrying on what was lifted, as the web does it', 'end-carry', async (page, app) => {
   const got = await page.evaluate(async () => {
     const o = {}; o.said = await __do('carry:Bench Press'); o.toast = __said(); o.asks = _wkModel(1).end.page.blocks.filter((b) => b.kind === 'ask').map((b) => b.id).join(); o.late = await __do('carry:Bench Press');
