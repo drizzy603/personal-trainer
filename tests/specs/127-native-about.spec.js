@@ -137,7 +137,7 @@ serial('build 60\'s binary: no tab bar row; the chat\'s row, sheet, Try again (c
   assert(!b.tabsRow && !b.tabsSheet && J(b.ids61) === '[]', 'no tab bar row or sheet and no 61 id under build 60\'s binary: ' + J(b));
   // The keys added since the base page, each with its lists. Build 65's own switch, build 66's and 67's join the names (as the
   // Native Coach's is there), in no backup list; the day the body goal was set (web 20261223-74) stands beside the goal in both.
-  a.keys.names.push('kt_native_settings_off', 'kt_native_progress_off', 'kt_native_log_off');
+  a.keys.names.push('kt_native_settings_off', 'kt_native_progress_off', 'kt_native_log_off', 'kt_native_workout_off');
   for (const l of [a.keys.backup, a.keys.names]) { assert(l.includes('kt_bw_goal'), 'the goal is in the list'); l.splice(l.indexOf('kt_bw_goal') + 1, 0, 'kt_bw_goal_set'); }
   assert(J(a.keys) === J(b.keys), 'BACKUP_KEYS and RAW_STRING_KEYS equal the base page\'s, _FP_KEY_NAMES too, but for the keys added since: ' + J([a.keys, b.keys]));
   assert(!b.keys.backup.concat(b.keys.raw, b.keys.names).some((k) => /tabs?_?(bar|switch|off|root)|native_tab/.test(k)), 'no tab bar key: ' + J(b.keys));
@@ -996,6 +996,94 @@ serial('build 67: the Native Log row right after Native Progress\', only under a
     try {
       await ready(old);
       const r = await ev(old, async () => { await __again(); openNativeLogSheet(); return [!!document.getElementById('fp-log-row'), !!document.getElementById('fpLogOverlay'), /Native Log/.test(document.getElementById('screen').textContent), /nativelog|about\.log/.test(JSON.stringify(_settingsModel(0)))]; });
+      assert(J(r) === '[false,false,false,false]', shell + ': nothing of it: ' + J(r));
+    } finally { await old.close(); }
+  }
+});
+
+// ── Build 68: the native workout ────────────────────────────────────────────────────────────────────────────────────
+// The same row, sheet and page with words of its own: it is a thing of the Log's, not a tab, so its sentences say "the
+// native workout", and it needs the native Log.
+const ST68 = (workout, more, tabs, log) => { const s = ST67(log, more, tabs); s.shell = '68'; s.screens.workout = workout || piece({ live: true }); return s; };
+const WK_LINES = [
+  ['iOS below 26, whatever else', ST68(OFF('needs', { needs: ['log'], canReset: true }), { root: 'classic' }, OFF('os'), OFF('needs', { needs: ['tabs'] })), 'Off: needs iOS 26 or later', 'Off',
+    ['The native workout needs the iPhone’s own tab bar, which needs iOS 26 or later, so on this iPhone the app shows its web workout.'], false, false],
+  ['the policy file', ST68(OFF('policy')), 'Off by the policy file', 'Off',
+    ['The app’s remote switch has the native workout off for now. It comes back from the next launch after the switch does.'], true, false],
+  ['a crash', ST68(OFF('crash', { why: 'workout marker', at: AT, canReset: true })), 'Off: the app closed with it open', 'Off',
+    ['The app closed while the native workout was open (found today ', '), so this version of the app shows its web workout. Nothing was lost.'], true, true],
+  ['no hello', ST68(OFF('breaker', { trip: 'no-hello', at: AT, canReset: true })), 'Paused: no hello', 'Paused',
+    ['The page didn’t check in with the native workout in time (today ', '), so this version shows the web workout.'], true, true],
+  ['failures', ST68(OFF('breaker', { trip: 'failures', at: AT, canReset: true })), 'Paused: calls kept failing', 'Paused',
+    ['Calls between the page and the native workout failed several times in a row (today ', '), so this version shows the web workout.'], true, true],
+  ['this page build', ST68(OFF('page', { canReset: true })), 'Off: this version of the page doesn’t use it', 'Off',
+    ['The page the app is running leaves the native workout out, so the app shows its web workout. A newer page brings it back.'], true, true],
+  ['the native Log off by the policy file', ST68(OFF('needs', { needs: ['log'] }), {}, null, OFF('policy')), 'Off: the native Log is off', 'Off',
+    ['The native workout opens over the native Log. It comes back with it.'], true, false],
+  ['the tab bar off, and the Log with it', ST68(OFF('needs', { needs: ['log'] }), {}, OFF('policy'), OFF('needs', { needs: ['tabs'] })), 'Off: the native tab bar is off', 'Off',
+    ['The native workout needs the iPhone’s own tab bar. It comes back with it.'], true, false],
+  ['on again, not yet up', ST68(piece()), 'Back from the next launch', 'Off', ['The native workout is on again from the next time the app starts.'], true, false],
+  ['nothing fits', ST68(OFF('gone')), 'Not available now · the app shows its web workout', 'Off', null, true, false],
+];
+const WK_READ = SET_READ.replace(/fp-set-/g, 'fp-wk-').replace(/fpSetHead/g, 'fpWkHead').replace('openNativeSettingsSheet', 'openNativeWorkoutSheet');
+const WK_ON = 'Native workout Uses the iPhone’s own workout screen whenever it can On', WK_OFF = 'Native workout Off on this iPhone · the app shows its web workout Off';
+
+serial('build 68: the Native workout row right after Native Log\'s, only under a binary with the piece; every state\'s line, pill, note, switch and Try again (workout alone) in the web sheet, and the same line and value in native Settings with its own page; its switch acts at once in the middle of a workout, both ways, and falls with the native Log\'s', async () => {
+  const app = await pageBoot('tabs68web', { init: WK_READ });
+  try {
+    await ready(app);
+    const out = await ev(app, async (LINES) => {
+      const r = { lines: [] };
+      for (const [name, st] of LINES) { await __again(st); const s = await __open(); closeNativeWorkoutSheet(); r.lines.push([name, s]); }
+      const rows = [...document.querySelectorAll('.settings-row')], i = rows.findIndex((x) => x.id === 'fp-wk-row');
+      r.around = [rows[i - 1].id, rows[i].querySelector('.settings-row-title').textContent, rows[i + 1].querySelector('.settings-row-title').textContent];
+      return r;
+    }, WK_LINES);
+    WK_LINES.forEach(([name, , line, pill, note, sw, retry], i) => {
+      const g = out.lines[i][1];
+      assert(J(g.row) === J([line, pill]) && g.head === line && near(g.note, note), name + ': ' + J(g));
+      assert(g.sw === (sw ? WK_ON : null) && g.retry === (retry ? 'Try the native workout again Back from the next launch ›' : null), name + ', the switch and Try again: ' + J(g));
+    });
+    assert(J(out.around) === J(['fp-log-row', 'Native workout', 'Error log']), 'its place: ' + J(out.around));
+    const again = await ev(app, async (st) => {
+      await __again(st); await __open(); const n = __fpShell.of('reset').length; document.getElementById('fp-wk-retry').click(); await __w(60);
+      const o = document.getElementById('fpWkOverlay'), d = o.querySelector('.kt-sheet');
+      return { toast: __fpShell.of('toast').map((x) => x.text).pop(), reset: __fpShell.of('reset').slice(n), title: __txt('#fpWkTitle'), role: d.getAttribute('role'), by: d.getAttribute('aria-labelledby'), focus: document.activeElement.id, text: o.innerText.replace(/\s+/g, ' ') };
+    }, WK_LINES[2][1]);
+    assert(again.toast === 'The native workout is back from the next launch' && J(again.reset) === '[{"screen":"workout"}]', 'Try again: ' + J(again));
+    assert(again.title === 'Native workout' && again.role === 'dialog' && again.by === 'fpWkTitle' && again.focus === 'fpWkTitle'
+      && again.text.indexOf('The workout, drawn by the iPhone. The app works the same either way: its web workout shows whenever the native one is off. NATIVE WORKOUT') > 0, 'the sheet: ' + J(again));
+  } finally { await app.close(); }
+  const live = await pageBoot('tabs68', { init: WK_READ });
+  try {
+    await ready(live);
+    await ev(live, () => { switchTab('settings'); }); await live.page.waitForTimeout(80);
+    const row = () => ev(live, () => { const m = _settingsModel(0), x = m.sections.reduce((a, s) => a.concat(s.rows), []), i = x.findIndex((r) => r.id === 'about.workout'), p = m.pages.filter((q) => q.id === 'nativeworkout')[0];
+      return { after: x[i - 1].id, title: x[i].title, sub: x[i].sub || '', value: x[i].value, page: x[i].page, rows: p.sections.reduce((a, s) => a.concat(s.rows), []).map((r) => r.id + (r.kind === 'note' ? ' ' + r.text : '')), up: _fpUp('workout'), web: document.getElementById('fp-wk-sub').textContent }; });
+    let r = await row();
+    const ROWS = ['nativeworkout.switch', 'nativeworkout.note The workout, drawn by the iPhone. The web workout shows whenever it is off.', 'nativeworkout.check'];
+    assert(J(r) === J({ after: 'about.log', title: 'Native workout', sub: '', value: 'On', page: 'nativeworkout', rows: ROWS, up: false, web: 'On · the iPhone’s own workout screen' }), 'none open, and on: ' + J(r));
+    const words = () => ev(live, () => { const s = _fpSetState('workout'); return [s.line, s.pill, s.note]; });
+    await ev(live, async () => { openDeckRunner('Push'); await __w(300); __fpShell.size('small'); await __w(60); if (currentTab !== 'settings') { __fpShell.tap('settings'); await __w(80); } }); r = await row();
+    assert(r.up && r.value === 'On' && r.sub === '' && J(await words()) === J(['On · the iPhone’s own workout screen', 'On', 'The iPhone draws the workout, all of the screen or a small bar over the tab bar.']), 'one open: ' + J([r, await words()]));
+    // in the middle of it: the page's own workout stands over Log, whose tab is the page's then
+    const act = (value, id) => ev(live, async ([value, id]) => { const n = __fpShell.calls.length, a = await FPScreens.call('settings.act', { id, value }); await __w(120); return [a, localStorage.getItem('kt_native_workout_off'), __fpShell.calls.slice(n).filter((c) => /^(present|dismiss)$/.test(c[0])).map((c) => c[0] + ' ' + c[1].screen).sort(), __fpShell.of('toast').map((t) => t.text).pop(), runnerOpen]; }, [value, id || 'nativeworkout.switch']);
+    r = await act('off'); assert(J(r) === '[{"ok":true},"1",["dismiss log","dismiss workout"],"Native workout off",true]', 'off in the middle: ' + J(r));
+    r = await row(); assert(r.value === 'Off' && r.sub === '' && !r.up && r.web === 'Off on this iPhone', 'its row then: ' + J(r));
+    r = await act('on'); assert(J(r) === '[{"ok":true},null,["present log","present workout"],"Native workout on",true]', 'and on: ' + J(r));
+    // the native Log's own switch takes it along, and says why
+    r = await act('off', 'nativelog.switch'); assert(J(r) === '[{"ok":true},null,["dismiss log","dismiss workout"],"Native Log off",true]', 'the Log off: ' + J(r));
+    r = await row(); assert(r.value === 'Off' && r.sub === 'Off: the native Log is off' && r.web === 'Off: the native Log is off', 'and its reason: ' + J(r));
+    r = await act('on', 'nativelog.switch'); assert(J(r) === '[{"ok":true},null,["present log","present workout"],"Native Log on",true]', 'the Log on: ' + J(r));
+    r = await ev(live, () => __open()); assert(r.head === 'On · the iPhone’s own workout screen' && r.sw === WK_ON, 'the web sheet, live: ' + J(r));
+    r = await ev(live, async () => { document.getElementById('fp-wk-switch').click(); await __w(80); return [__set().head, __set().sw, _fpUp('workout'), _fpUp('settings')]; });
+    assert(J(r) === J(['Off on this iPhone', WK_OFF, false, true]), 'its switch: ' + J(r));
+  } finally { await live.close(); }
+  for (const shell of ['tabs67', 'tabs66', 'inert']) {
+    const old = await pageBoot(shell);
+    try {
+      await ready(old);
+      const r = await ev(old, async () => { await __again(); openNativeWorkoutSheet(); return [!!document.getElementById('fp-wk-row'), !!document.getElementById('fpWkOverlay'), /Native workout/.test(document.getElementById('screen').textContent), /nativeworkout|about\.workout/.test(JSON.stringify(_settingsModel(0)))]; });
       assert(J(r) === '[false,false,false,false]', shell + ': nothing of it: ' + J(r));
     } finally { await old.close(); }
   }

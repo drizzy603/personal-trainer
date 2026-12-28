@@ -459,17 +459,19 @@ function MOCK_RULES() {
   var TAB_IDS = ['log', 'progress', 'coach', 'settings'];
   var OVER_PAGE = ['log', 'progress', 'settings'];   // the tabs a native screen can take over the page (FPCore ShellTabs.overPage)
   var LAYERS = ['workout'];   // native screens over the page that are no tab (FPCore ShellTabs.layers): the workout, over Log or small over the bar
+  var SMALL = 56;   // what the small bar takes above the tab bar: its own 48 and the 8 between them
   var has = function (l, x) { return Array.isArray(l) && l.indexOf(x) >= 0; };
   // The dependency rule: which of `base` stay on under the root (live: a tab root that has not fallen back). tabs iff
   // a live tab root; coachHome iff tabs and coach; coach under a live tab root iff coachHome, else alone; a
-  // tab over the page (settings, build 65; progress, build 66; log, build 67) and a layer (workout, build 68) iff tabs, and nothing needs one.
+  // tab over the page (settings, build 65; progress, build 66; log, build 67) iff tabs; a layer (workout, build 68) iff log, and nothing needs one.
   // Other names (a spec's own screens) pass through.
   function depend(base, live) {
     base = Array.isArray(base) ? base : [];
     var on = { tabs: has(base, 'tabs') && !!live };
     on.coachHome = has(base, 'coachHome') && on.tabs && has(base, 'coach');
     on.coach = live ? has(base, 'coach') && on.coachHome : has(base, 'coach');
-    OVER_PAGE.concat(LAYERS).forEach(function (t) { on[t] = has(base, t) && on.tabs; });
+    OVER_PAGE.forEach(function (t) { on[t] = has(base, t) && on.tabs; });
+    LAYERS.forEach(function (t) { on[t] = has(base, t) && on.log; });
     return base.filter(function (p) { return Object.prototype.hasOwnProperty.call(on, p) ? on[p] : true; });
   }
   // hello: flag (this document's), req (the page's {v, page, screens}), o {live, off}: whether the scene's root is a
@@ -505,12 +507,13 @@ function MOCK_RULES() {
   }
   // The bar's height now (3.4): hidden for good after a fallback; hidden while a sheet is open over a web tab, a WEB
   // Coach tab (it stays over a NATIVE or WAITING one) or Settings, native too (a visit shows the page), and under a
-  // workout that is full; else the shown height. s {fellBack, selected, coach, workout, sheetsOpen, h}: coach is
+  // workout that is full; else the shown height, the small bar of a workout over it counted (it goes with the bar and
+  // comes back with it). s {fellBack, selected, coach, workout, sheetsOpen, h}: coach is
   // 'waiting' | 'native' | 'web', workout 'web' (none is up) | 'small' | 'full'.
   function barH(s) {
     if (s.fellBack || (s.selected === 'log' && s.workout === 'full')) return 0;
     if (s.sheetsOpen && (s.selected !== 'coach' || s.coach === 'web')) return 0;
-    return s.h;
+    return s.workout === 'small' ? s.h + SMALL : s.h;
   }
   // Whether a native screen covers the page with `tab` selected: a Coach tab that is not WEB, or a NATIVE tab over the
   // page, or a full workout over Log, with no page sheet open over it (a visit: the page is what shows).
@@ -722,27 +725,36 @@ function shellMock(arg) {
     if (shrinks) { scene.workout = 'small'; scene.back = null; }
     save();
     const p = sendAll(f.msgs);
-    if (shrinks) send('workout.at', { size: 'small' });
+    if (shrinks) { syncBar(); send('workout.at', { size: 'small' }); }
     const i = f.msgs.findIndex((m) => m[0] === 'tabs.select');
     return i < 0 ? Promise.resolve(null) : p.then((answers) => answers[i]);
   }
-  // 68: the size of the workout: the owner's press (its arrow, the small bar) or the model's show. Full from another tab
-  // selects Log first; made small again it goes back to that tab. The page hears where the glass is.
+  // 68: the bar's height as the page last heard it (hello's and sheets' answers bring it): the shell's own change of it, a
+  // workout full or small, goes in tabs.bar with the next rev.
+  const syncBar = () => {
+    const b = shownBar();
+    if (b.h === scene.told) return;
+    scene.told = b.h; scene.rev++; save();
+    send('tabs.bar', { h: b.h, safe: b.safe, rev: scene.rev });
+  };
+  // 68: the size of the workout: the owner's press (its arrow, the small bar), the model's show, or its present (small, or
+  // what the show says). Full from another tab selects Log first; made small again it goes back to that tab. The page
+  // hears each time where the glass is, its own show's too.
   function workoutTo(size, by) {
-    if (scene.workout === 'web' || size === scene.workout) return Promise.resolve(null);
+    if (by !== 'present' && (scene.workout === 'web' || size === scene.workout)) return Promise.resolve(null);
     const from = scene.selected, back = scene.back;
     scene.workout = size; scene.back = null;
     if (size === 'full' && from !== 'log') { runFunnel('log', 'tap'); scene.back = from; }
-    else if (size === 'small' && back && by !== 'page') runFunnel(back, 'tap');
-    scene.rev++; save(); syncCovered();
+    else if (size === 'small' && back && by === undefined) runFunnel(back, 'tap');
+    save(); syncCovered(); syncBar();
     return send('workout.at', { size });
   }
-  const showNow = () => {
+  const showOf = () => {   // the show not followed yet
     const m = scene.workoutModel, w = m && m.show;
     if (m && m.boot !== scene.shownBoot) { scene.shownBoot = m.boot; scene.shown = 0; }   // each document counts from 1
-    if (scene.workout === 'web' || !w || !(w.n > scene.shown)) return;
+    if (!w || !(w.n > scene.shown)) return null;
     scene.shown = w.n; save();
-    workoutTo(w.size, 'page');
+    return w.size;
   };
   function fallBackNow(why, o) {
     o = o || {};
@@ -796,16 +808,16 @@ function shellMock(arg) {
       OVER.forEach((s) => { if (live() && scene[s] !== 'web' && has(s)) up.push(s); });
     }
     if (up.length) reply.up = up;
-    if (has('tabs')) reply.tabs = { selected: scene.selected, seq: scene.seq, bar: shownBar() };
+    // the Coach tab (1.4): WEB at once on a reply without coachHome; a screen up that the reply leaves out goes down
+    if (live() && !has('coachHome')) scene.coach = 'web';
+    if (scene.pushed && !has('coach')) scene.pushed = false;
+    OVER.forEach((s) => { if (!has(s)) scene[s] = 'web'; });
+    if (has('tabs')) { reply.tabs = { selected: scene.selected, seq: scene.seq, bar: shownBar() }; scene.told = reply.tabs.bar.h; }
     const ht = knob('__fpShellHelloTabs');
     if (ht !== undefined) { if (ht === null) delete reply.tabs; else reply.tabs = copy(ht); }
     // build 62's reply (window.__fpShellDoc, opt-in): the document's number among the scene's documents that said
     // hello, on every reply, refusals included; the default stays 61's reply, which names none
     if (knob('__fpShellDoc')) reply.doc = scene.said;
-    // the Coach tab (1.4): WEB at once on a reply without coachHome; a screen up that the reply leaves out goes down
-    if (live() && !has('coachHome')) scene.coach = 'web';
-    if (scene.pushed && !has('coach')) scene.pushed = false;
-    OVER.forEach((s) => { if (!has(s)) scene[s] = 'web'; });
     save();
     return reply;
   }
@@ -861,7 +873,7 @@ function shellMock(arg) {
     // Each piece's own reason first; a piece whose own checks pass is off only for another, with what it needs, as
     // FPCore's Pieces.resolve has it (negotiation.json's resolve rows): tabs needs the root under any root that is not
     // a live tab root (a classic one, or a tab root that fell back); coachHome needs tabs on and coach's own checks
-    // passing, naming each it lacks; coach under a live tab root needs coachHome on; a tab over the page needs tabs on.
+    // passing, naming each it lacks; coach under a live tab root needs coachHome on; a tab over the page needs tabs on, a layer log.
     const why = {};
     if (typeof ios === 'number' && ios < 26) why.tabs = { off: 'os' };
     else if (!scene.switches.tabs) why.tabs = { off: 'device' };
@@ -877,6 +889,7 @@ function shellMock(arg) {
     });
     OVER.forEach((s) => {
       if (own(s)) why[s] = { off: own(s) };
+      else if (R.LAYERS.indexOf(s) >= 0) { if (why.log || !baseOn('log')) why[s] = { off: 'needs', needs: ['log'] }; }
       else if (why.tabs) why[s] = { off: 'needs', needs: ['tabs'] };
     });
     Object.keys(st.screens).forEach((s) => {
@@ -952,9 +965,8 @@ function shellMock(arg) {
         return refusal('off: ' + s + ' is not on for this document');
       }
       if (!doc[s + 'Model']) return refusal('no-model: no ' + s + ' model to open on');
-      scene[s] = s === 'workout' ? 'small' : 'native'; save();
-      if (s === 'workout') showNow();
-      syncCovered();
+      if (s === 'workout') workoutTo(showOf() || 'small', 'present');
+      else { scene[s] = 'native'; save(); syncCovered(); }
     }
     return Promise.resolve({});
   }
@@ -970,7 +982,7 @@ function shellMock(arg) {
       if (scene.selected === 'coach' && doc.covered) sendAll([['shell.covered', { on: false }]]);
     }
     if (s === 'coach') { scene.pushed = false; save(); }
-    if (over(s) && live()) { scene[s] = 'web'; if (s === 'workout') scene.back = null; save(); syncCovered(); }
+    if (over(s) && live()) { scene[s] = 'web'; if (s === 'workout') scene.back = null; save(); syncCovered(); if (s === 'workout') syncBar(); }
     return Promise.resolve({});
   }
   function model(a) {
@@ -984,7 +996,8 @@ function shellMock(arg) {
       doc[k] = true;
       try { scene[k] = JSON.parse(a.json); } catch (e) { scene[k] = null; }
       save();
-      if (a.screen === 'workout') showNow();
+      const size = a.screen === 'workout' && scene.workout !== 'web' ? showOf() : null;
+      if (size) workoutTo(size, 'page');
     }
     return Promise.resolve({});
   }
@@ -1004,6 +1017,7 @@ function shellMock(arg) {
     scene.rev++; save();
     if (over(scene.selected) && scene[scene.selected] === 'native') syncCovered();   // a visit began or ended
     const bar = shownBar();
+    scene.told = bar.h; save();
     if (knob('__fpShellSheetsSilent')) return new Promise(() => {});
     const d = knob('__fpShellSheetsDelay');
     return later({ bar }, typeof d === 'number' && d >= 0 ? d : 16);

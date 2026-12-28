@@ -104,6 +104,11 @@ const CONTRACT_FLAGS_67 = {
   tabs67: '{"binary":["coach","coachHome","log","progress","settings","tabs"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"67","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
   tabs67web: '{"binary":["coach","coachHome","log","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"67","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
 };
+// Build 68's (the native workout, a layer over the Log): nothing but its name among the screens.
+const CONTRACT_FLAGS_68 = {
+  tabs68: '{"binary":["coach","coachHome","log","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"68","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+  tabs68web: '{"binary":["coach","coachHome","log","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"68","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}',
+};
 const CONTRACT_METHODS_63 = CONTRACT_METHODS + ', coachFetch, coachCancel, coachLive';
 
 // A stand-in page: no hello of its own, a FPScreens that records what the shell sends (a coach screens.off with a
@@ -118,6 +123,7 @@ const ALL = ['coachHome', 'coach', 'tabs'];
 const ALL_65 = ['coachHome', 'coach', 'settings', 'tabs'];   // with build 65's piece
 const ALL_66 = ['coachHome', 'coach', 'progress', 'settings', 'tabs'];   // with build 66's
 const ALL_67 = ['coachHome', 'coach', 'log', 'progress', 'settings', 'tabs'];   // with build 67's
+const ALL_68 = ALL_67.concat('workout');   // with build 68's
 const hello = (app, screens, v) => ev(app, (a) => window.Capacitor.Plugins.TrovoShell.hello({ v: a.v, page: '20261014-1', screens: a.screens, boot: 'b' }), { screens, v: v === undefined ? 1 : v });
 const state = (app) => ev(app, () => window.__fpShell.state());
 const settle = (app, ms) => app.page.waitForTimeout(ms || 60);
@@ -130,15 +136,17 @@ serial('P1: the 61 flags are contract 2.1\'s strings and 60\'s are unchanged, 63
   for (const k of Object.keys(CONTRACT_FLAGS_65)) assert(J(SHELLS[k]) === CONTRACT_FLAGS_65[k], k + ': ' + J(SHELLS[k]));
   for (const k of Object.keys(CONTRACT_FLAGS_66)) assert(J(SHELLS[k]) === CONTRACT_FLAGS_66[k], k + ': ' + J(SHELLS[k]));
   for (const k of Object.keys(CONTRACT_FLAGS_67)) assert(J(SHELLS[k]) === CONTRACT_FLAGS_67[k], k + ': ' + J(SHELLS[k]));
+  for (const k of Object.keys(CONTRACT_FLAGS_68)) assert(J(SHELLS[k]) === CONTRACT_FLAGS_68[k], k + ': ' + J(SHELLS[k]));
   assert(J(SHELLS.inert) === '{"v":1,"min":1,"shell":"60","screens":[],"binary":["coach"]}', 'inert: ' + J(SHELLS.inert));
   assert(J(SHELLS.coach) === '{"v":1,"min":1,"shell":"60","screens":["coach"],"binary":["coach"]}', 'coach: ' + J(SHELLS.coach));
-  assert(SHELLS.none === null && Object.keys(SHELLS).length === 16, 'sixteen variants: ' + Object.keys(SHELLS));
+  assert(SHELLS.none === null && Object.keys(SHELLS).length === 18, 'eighteen variants: ' + Object.keys(SHELLS));
   assert(SHELL_METHODS['61'].join(', ') === CONTRACT_METHODS, '61 methods: ' + SHELL_METHODS['61']);
   assert(J(SHELL_METHODS['61'].slice(0, 11)) === J(SHELL_METHODS['60']) && SHELL_METHODS['60'].length === 11, '60 methods: ' + SHELL_METHODS['60']);
   assert(SHELL_METHODS['63'].join(', ') === CONTRACT_METHODS_63 && J(SHELL_METHODS['63'].slice(0, 14)) === J(SHELL_METHODS['61']), '63 methods: ' + SHELL_METHODS['63']);
   assert(J(SHELL_METHODS['65']) === J(SHELL_METHODS['63']), '65 methods: ' + SHELL_METHODS['65']);
   assert(J(SHELL_METHODS['66']) === J(SHELL_METHODS['63']), '66 methods: ' + SHELL_METHODS['66']);
   assert(J(SHELL_METHODS['67']) === J(SHELL_METHODS['63']), '67 methods: ' + SHELL_METHODS['67']);
+  assert(J(SHELL_METHODS['68']) === J(SHELL_METHODS['63']), '68 methods: ' + SHELL_METHODS['68']);
   // FP_SHELL_INERT for a native boot that names no shell: '' and 0 none, 1 inert61, 60 build 60's inert, else an error
   const env = process.env.FP_SHELL_INERT;
   try {
@@ -156,7 +164,7 @@ serial('P1: the 61 flags are contract 2.1\'s strings and 60\'s are unchanged, 63
   const BY_COUNT = { 11: '60', 14: '61', 17: '63' };
   for (const [shell, n, over] of [['tabs', 14], ['coach61', 14], ['coach', 11], ['tabs', 11, SHELL_METHODS['60']],
     ['coach63', 17], ['tabs63', 17], ['off63', 17], ['tabs63', 14, SHELL_METHODS['61']],
-    ['tabs65', 17], ['tabs65web', 17], ['tabs66', 17], ['tabs66web', 17], ['tabs67', 17], ['tabs67web', 17]]) {
+    ['tabs65', 17], ['tabs65web', 17], ['tabs66', 17], ['tabs66web', 17], ['tabs67', 17], ['tabs67web', 17], ['tabs68', 17], ['tabs68web', 17]]) {
     const app = await stub(shell, over ? { shellMethods: over } : {});
     try {
       const names = await ev(app, () => Object.keys(window.Capacitor.Plugins.TrovoShell));
@@ -189,6 +197,11 @@ serial('P1: the mock negotiates as FPCore with the dependency rule and the fallb
     { shell: 'tabs67', screens: ALL_66, want: ['coach', 'coachHome', 'progress', 'settings', 'tabs'], fellBack: null, declined: [] },
     { shell: 'tabs67web', screens: ALL_67, want: ['coach', 'coachHome', 'progress', 'settings', 'tabs'], fellBack: null, declined: [] },
     { shell: 'tabs66', screens: ALL_67, want: ['coach', 'coachHome', 'progress', 'settings', 'tabs'], fellBack: null, declined: [] },
+    { shell: 'tabs68', screens: ALL_68, want: ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs', 'workout'], fellBack: null, declined: [] },
+    { shell: 'tabs68', screens: ALL_67, want: ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs'], fellBack: null, declined: [] },
+    { shell: 'tabs68', screens: ALL_68.filter((x) => x !== 'log'), want: ['coach', 'coachHome', 'progress', 'settings', 'tabs'], fellBack: null, declined: [] },
+    { shell: 'tabs68web', screens: ALL_68, want: ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs'], fellBack: null, declined: [] },
+    { shell: 'tabs67', screens: ALL_68, want: ['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs'], fellBack: null, declined: [] },
   ];
   const apps = {};
   try {
@@ -227,6 +240,8 @@ serial('P1: the mock negotiates as FPCore with the dependency rule and the fallb
   assert(J(R.depend(['coachHome', 'tabs'], true)) === '["tabs"]', 'coachHome needs coach');
   assert(J(R.depend(['settings', 'tabs'], true)) === '["settings","tabs"]' && J(R.depend(['settings'], true)) === '[]'
     && J(R.depend(['coach', 'coachHome', 'settings', 'tabs'], false)) === '["coach"]', 'settings needs tabs, and nothing needs it');
+  assert(J(R.depend(['log', 'tabs', 'workout'], true)) === '["log","tabs","workout"]' && J(R.depend(['tabs', 'workout'], true)) === '["tabs"]'
+    && J(R.depend(['log', 'workout'], true)) === '[]' && J(R.depend(['log', 'tabs'], true)) === '["log","tabs"]', 'the workout needs log, and nothing needs it');
 });
 
 serial('build 65: settings on the mock: WEB until a present is accepted (not-presentable, off, no-model), covered only when it changes (Coach to Settings none, a visit off and on), up and settings.snapshot after a reload, WEB after a hello that leaves it out, off before tabs in the fallback', async () => {
@@ -360,6 +375,72 @@ serial('build 67: log on the mock stands beside the others, by the same rules: c
     await freshScene(app);
     await hello(app, ALL_67); await put('log'); await app.reload();
     assert((await hello(app, ALL_66)).up === undefined && J(await slots()) === '["web","web"]', 'left out');
+  } finally { await app.close(); }
+});
+
+serial('build 68: the workout on the mock: small until the model\'s show says full; full over Log (the bar down, the page covered), small on every tab (the bar up and 56 more); each size told to the page; the next show followed once; another tab makes it small; up after a reload; WEB after a dismiss, a hello without it and one without log; after log in the fallback', async () => {
+  const R = MOCK_RULES();
+  assert(J(R.LAYERS) === '["workout"]' && R.OVER_PAGE.indexOf('workout') < 0, 'a layer, no tab: ' + J(R.LAYERS));
+  const bar = (selected, workout, more) => R.barH(Object.assign({ fellBack: null, selected, coach: 'native', workout, sheetsOpen: false, h: 83 }, more || {}));
+  assert(J([bar('log', 'web'), bar('log', 'full'), bar('log', 'small'), bar('settings', 'small'), bar('log', 'small', { sheetsOpen: true }), bar('coach', 'small', { sheetsOpen: true }), bar('log', 'small', { fellBack: { why: 'policy' } })])
+    === '[83,0,139,139,0,139,0]', 'the bar\'s height');
+  const app = await stub('tabs68');
+  try {
+    const P = (name, a) => refused(app, name, a);
+    const heard = async () => { await settle(app); return ev(app, () => { const l = window.__in.slice(); window.__in.length = 0; return l; }); };
+    const model = (show) => P('model', { screen: 'workout', rev: 1, json: JSON.stringify(show ? { v: 1, rev: 1, show } : { v: 1, rev: 1 }) });
+    const at = async () => { const s = (await state(app)).scene; return s.workout + ' over ' + s.selected; };
+    const up = async () => { await P('model', { screen: 'log', rev: 1, json: '{"v":1,"rev":1}' }); await P('present', { screen: 'log' }); };
+    const size = (x) => ev(app, (x) => { window.__fpShell.size(x); }, x);
+    await hello(app, ALL_67);
+    await model(null);
+    let m = await P('present', { screen: 'workout' });
+    assert(/^off: \S/.test(m), 'a page that did not name it: ' + m);
+    await freshScene(app);
+    await hello(app, ALL_68); await up();
+    m = await P('present', { screen: 'workout' });
+    assert(/^no-model: \S/.test(m), 'no model: ' + m);
+    await heard();
+    await model({ size: 'full', n: 1 });
+    assert(await P('present', { screen: 'workout' }) === 'resolved' && await at() === 'full over log', 'full at once: ' + await at());
+    let x = await heard();
+    assert(J(x) === J([['tabs.bar', { h: 0, safe: 34, rev: 1 }], ['workout.at', { size: 'full' }]]), 'covered as before, the bar down: ' + J(x));
+    await size('small');
+    x = await heard();
+    assert(await at() === 'small over log' && J(x) === J([['tabs.bar', { h: 139, safe: 34, rev: 2 }], ['workout.at', { size: 'small' }]]), 'small: ' + J(x));
+    await ev(app, () => { window.__fpShell.tap('settings'); }); x = await heard();
+    assert(await at() === 'small over settings' && !x.some((y) => /^(tabs\.bar|workout\.at)$/.test(y[0])), 'small stays small on another tab: ' + J(x));
+    await size('full');
+    x = await heard();
+    assert(await at() === 'full over log' && J(x.map((y) => y[0])) === '["shell.covered","tabs.select","tabs.bar","workout.at"]', 'full from Settings selects Log first: ' + J(x));
+    await size('small');
+    assert(await at() === 'small over settings', 'and small goes back there: ' + await at());
+    await heard();
+    await model({ size: 'full', n: 1 });
+    assert(await at() === 'small over settings' && J(await heard()) === '[]', 'the show already followed: ' + await at());
+    await model({ size: 'full', n: 2 });
+    x = await heard();
+    assert(await at() === 'full over log' && J(x[x.length - 1]) === J(['workout.at', { size: 'full' }]), 'the next one: ' + J(x));
+    await P('selectTab', { tab: 'coach' });
+    x = await heard();
+    assert(await at() === 'small over coach' && J(x.filter((y) => /^(tabs\.bar|workout\.at)$/.test(y[0])).map((y) => y[1].size || y[1].h)) === '[139,"small"]', 'a move of the page\'s: ' + J(x));
+    await app.reload();
+    const h = await hello(app, ALL_68);
+    x = await heard();
+    assert(J(h.up) === '["log","workout"]' && h.tabs.bar.h === 139 && x.some((y) => y[0] === 'workout.snapshot'), 'a reload under it: ' + J([h, x]));
+    await P('dismiss', { screen: 'workout' });
+    x = await heard();
+    assert(await at() === 'web over coach' && J(x.map((y) => [y[0], y[1].h])) === '[["tabs.bar",83]]', 'gone: ' + J(x));
+    await model({ size: 'small', n: 3 }); await P('present', { screen: 'workout' }); await heard();
+    await ev(app, () => window.__fpShell.fallBack('policy'));
+    x = await heard();
+    assert(J(x.filter((y) => y[0] === 'screens.off').map((y) => y[1].screen)) === '["coach","coachHome","log","progress","settings","workout","tabs"]' && await at() === 'web over coach', 'the fallback: ' + J(x));
+    for (const less of ['workout', 'log']) {
+      await freshScene(app);
+      await hello(app, ALL_68); await up(); await model({ size: 'full', n: 1 }); await P('present', { screen: 'workout' }); await app.reload();
+      const r = await hello(app, ALL_68.filter((y) => y !== less));
+      assert(J(r.up || []) === (less === 'log' ? '[]' : '["log"]') && await at() === 'web over log' && r.tabs.bar.h === 83, 'a hello without ' + less + ': ' + J([r, await at()]));
+    }
   } finally { await app.close(); }
 });
 
@@ -1568,14 +1649,14 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
   try {
     const handlers = await ev(app, () => Object.keys(_FP_INTENTS));
     const missing = contract.intents.map((i) => i.name).filter((n) => handlers.indexOf(n) < 0);
-    assert(contract.intents.length >= 49 && !missing.length, 'every intent intents.json lists has a page handler: ' + J(missing));
+    assert(contract.intents.length >= 56 && !missing.length, 'every intent intents.json lists has a page handler: ' + J(missing));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });
 
 // The shared tables (D42), every row through the mock's rules in Node (MOCK_RULES) and through the page's mock, the
 // very rules the page specs boot under, on a fresh scene per row of the stand-in page (which records what the shell
-// sends it). A row runs under a binary with every piece of the table offered at document start (the tabs67 flag, or the
+// sends it). A row runs under a binary with every piece of the table offered at document start (the tabs68 flag, or the
 // same without tabs for a classic root); the pieces the row's base leaves out are off before its hello
 // (__fpShellOff, the mock's word for a piece whose own checks fail), and an OS below 26 is __fpShellIOS. About's needs
 // is the mock's status. A screens.off carries {screen, why, draft?} (contract 4.2), so a row's off entries are compared
@@ -1588,8 +1669,8 @@ serial('P13: drift: intents.json\'s messages are the plugin\'s CAPPluginMethod l
 // keeps no breaker and withdraws no piece mid-document, so a row whose event takes coach or coachHome on its own
 // (their trip or withdrawal, three failed shell intents while they are live: each carries the event's word, not
 // needs) has no door: it is named on every run and pinned in NO_DOOR, so a new row the mock cannot bring fails until
-// the mock gets a door for it or the row is added there. Build 65's settings, build 66's progress and build 67's log are
-// such pieces too (their own trip or withdrawal).
+// the mock gets a door for it or the row is added there. Build 65's settings, build 66's progress, build 67's log and
+// build 68's workout are such pieces too (their own trip or withdrawal).
 const NEGOTIATION = fpcore('Fixtures', 'shell', 'negotiation.json');
 const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object'
   ? Object.keys(x).sort().reduce((o, k) => { o[k] = canon(x[k]); return o; }, {}) : x);
@@ -1604,13 +1685,16 @@ const NO_DOOR = [
   'tabs [coach,coachHome,progress,settings,tabs] {"trip":"progress"}', 'tabs [coach,coachHome,progress,settings,tabs] {"withdraw":"progress"}',
   'tabs [coach,coachHome,progress,settings,tabs] {"withdraw":"settings"}',
   'tabs [coach,coachHome,log,progress,settings,tabs] {"trip":"log"}', 'tabs [coach,coachHome,log,progress,settings,tabs] {"withdraw":"log"}',
+  'tabs [coach,coachHome,log,progress,settings,tabs,workout] {"trip":"workout"}', 'tabs [coach,coachHome,log,progress,settings,tabs,workout] {"withdraw":"workout"}',
+  'tabs [coach,coachHome,log,progress,settings,tabs,workout] {"trip":"log"}', 'tabs [coach,coachHome,log,progress,settings,tabs,workout] {"withdraw":"log"}',
+  'tabs [coach,coachHome,log,progress,settings,tabs,workout] {"withdraw":"progress"}',
   'classic [coach] {"trip":"coach"}', 'classic [coach] {"withdraw":"coach"}', 'classic [coach] {"tripShell":true}',
 ];
 const BARS = fpcore('Fixtures', 'shell', 'bar.json');
 const PIECES = NEGOTIATION.pieces;
 const inPieces = (l) => PIECES.filter((p) => (l || []).indexOf(p) >= 0);
 const offOf = (base) => PIECES.filter((p) => base.indexOf(p) < 0);
-const ROOT_FLAGS = { tabs: JSON.parse(CONTRACT_FLAGS_67.tabs67), classic: JSON.parse(CONTRACT_FLAGS_67.tabs67) };
+const ROOT_FLAGS = { tabs: JSON.parse(CONTRACT_FLAGS_68.tabs68), classic: JSON.parse(CONTRACT_FLAGS_68.tabs68) };
 delete ROOT_FLAGS.classic.tabs;
 const offsOf = (msgs) => msgs.filter((m) => m[0] === 'screens.off').map((m) => ({ screen: m[1].screen, why: m[1].why }));
 const offsWant = (list) => list.map((o) => ({ screen: o.screen, why: o.why }));
@@ -1691,7 +1775,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
     if (b === null && p.preHello) notes.push(tag + ': ' + piece + ' declined for no page build (the mock learns it at the hello; FPCore records P1)');
     else bad.push(tag + ' (page): ' + piece + ' declined for ' + J(b) + ', not P1');
   });
-  assert(J(PIECES) === J(SHELLS.tabs67.binary), 'the table\'s pieces are the 67 binary\'s, in order: ' + J(PIECES));
+  assert(J(PIECES) === J(SHELLS.tabs68.binary), 'the table\'s pieces are the 68 binary\'s, in order: ' + J(PIECES));
   const n = { resolve: 0, hello: 0, cascade: 0, noDoor: 0, rootChange: 0 };
   const apps = { tabs: await stub(ROOT_FLAGS.tabs), classic: await stub(ROOT_FLAGS.classic) };
   try {
@@ -1751,7 +1835,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       }
       const app = apps[r.root];
       await freshScene(app);
-      const p = await onPage(app, { off: offOf(r.live), hello: { v: 1, screens: ALL_67 }, act: word });
+      const p = await onPage(app, { off: offOf(r.live), hello: { v: 1, screens: ALL_68 }, act: word });
       want(tag + ' (page: the document)', p.reply.screens, r.live);
       want(tag + ' (page: the hello turned nothing off)', p.helloOff, []);
       if (tabsRoot) want(tag + ' (page: the door answered)', p.act, 'ok');
@@ -1759,7 +1843,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       n.cascade++;
     }
     n.noDoor = noDoor.length;
-    noDoor.forEach((r) => notes.push('cascade "' + r.case + '": not through the page\'s mock, which has no door for an event that takes coach, coachHome, log, progress or settings on its own (held in Node, and on index.html by the next case)'));
+    noDoor.forEach((r) => notes.push('cascade "' + r.case + '": not through the page\'s mock, which has no door for an event that takes coach, coachHome, log, progress, settings or workout on its own (held in Node, and on index.html by the next case)'));
     want('the cascade rows the mock has no door for (NO_DOOR)', noDoor.map(shape).sort(), NO_DOOR.slice().sort());
     // rootChange: the host's fallback (the policy, the device switch, the page's dismiss tabs), linked or not
     for (const r of NEGOTIATION.rootChange) {
@@ -1769,13 +1853,13 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       if (r.root === 'tabs') {
         const msgs = R.fallBack({ why: r.why, live: r.linked ? r.live.filter((p) => p !== 'tabs') : [], pageAsked: r.pageAsked, covered: false, linked: r.linked });
         want(tag + ' (Node)', offsOf(msgs), offsWant(r.want.off));
-        want(tag + ' (Node: the same document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_67 }, { live: false, off: r.linked ? off.concat(r.live) : off }).screens,
+        want(tag + ' (Node: the same document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_68 }, { live: false, off: r.linked ? off.concat(r.live) : off }).screens,
           r.want.sameDocument);
-        want(tag + ' (Node: the next document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_67 }, { live: false, off }).screens, r.want.nextDocument);
+        want(tag + ' (Node: the next document)', R.hello(ROOT_FLAGS.tabs, { v: 1, screens: ALL_68 }, { live: false, off }).screens, r.want.nextDocument);
       }
       const app = apps[r.root];
       await freshScene(app);
-      const p = await onPage(app, { off, hello: r.linked ? { v: 1, screens: ALL_67 } : null, act, again: ALL_67 });
+      const p = await onPage(app, { off, hello: r.linked ? { v: 1, screens: ALL_68 } : null, act, again: ALL_68 });
       if (r.linked) {
         want(tag + ' (page: the document)', p.reply.screens, r.live);
         want(tag + ' (page: the hello turned nothing off)', p.helloOff, []);
@@ -1788,7 +1872,7 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
       want(tag + ' (page: the same document\'s hello turned nothing off)', p.againOff, []);
       forP1(tag, p);
       await app.reload();
-      const next = await onPage(app, { off, hello: { v: 1, screens: ALL_67 } });
+      const next = await onPage(app, { off, hello: { v: 1, screens: ALL_68 } });
       want(tag + ' (page: the next document)', next.reply.screens, r.want.nextDocument);
       want(tag + ' (page: the next document\'s hello turned nothing off)', next.helloOff, []);
       n.rootChange++;
@@ -1810,20 +1894,24 @@ serial('P13: Fixtures/shell/negotiation.json, every row through MOCK_RULES in No
 // dismiss of the Coach tab right after the chat goes off (the chat and the Coach tab go together, D3 and I12), before
 // the shell's coachHome off arrives. Whether the page is covered also takes the shell's own word (shell.covered,
 // contract 8.4), which the table does not carry. A row with build 65's settings live runs under the tabs65 flag, one with
-// build 66's progress under tabs66, one with build 67's log under tabs67.
+// build 66's progress under tabs66, one with build 67's log under tabs67, one with build 68's workout under tabs68, a
+// workout under way (full over Log at Start, small once the Coach's chat is up).
 serial('P13: the cascades the mock has no door for, on the page: each row\'s screens.off in the table\'s order over the native Coach tab and its pushed chat (60\'s overlay chat under a classic root) leave every piece the row names down with its word and nothing shown, the page sending back only its joint dismiss of the Coach tab, tabs mode kept unless tabs went off, the web Coach', async () => {
   const rows = NEGOTIATION.cascade.filter((r) => NO_DOOR.indexOf(shape(r)) >= 0);
   assert(rows.length === NO_DOOR.length, 'every NO_DOOR row is in negotiation.json: ' + rows.length);
   const bad = [];
-  const build = (r) => (r.live.indexOf('log') >= 0 ? 67 : r.live.indexOf('progress') >= 0 ? 66 : r.live.indexOf('settings') >= 0 ? 65 : 61);
+  const build = (r) => (r.live.indexOf('workout') >= 0 ? 68 : r.live.indexOf('log') >= 0 ? 67 : r.live.indexOf('progress') >= 0 ? 66 : r.live.indexOf('settings') >= 0 ? 65 : 61);
   const FLAG = { 65: Object.assign(JSON.parse(CONTRACT_FLAGS_65.tabs65), { tabs: { bar: BAR, selected: 'coach' } }),
     66: Object.assign(JSON.parse(CONTRACT_FLAGS_66.tabs66), { tabs: { bar: BAR, selected: 'coach' } }),
-    67: Object.assign(JSON.parse(CONTRACT_FLAGS_67.tabs67), { tabs: { bar: BAR, selected: 'coach' } }) };
+    67: Object.assign(JSON.parse(CONTRACT_FLAGS_67.tabs67), { tabs: { bar: BAR, selected: 'coach' } }),
+    68: Object.assign(JSON.parse(CONTRACT_FLAGS_68.tabs68), { tabs: { bar: BAR, selected: 'coach' } }) };
   assert(rows.filter((r) => build(r) === 66).length === 3, 'rows with progress live are in the table');
   assert(rows.filter((r) => build(r) === 67).length === 2, 'rows with log live are in the table');
-  for (const [root, of] of [['tabs', 61], ['classic', 61], ['tabs', 65], ['tabs', 66], ['tabs', 67]]) {
+  assert(rows.filter((r) => build(r) === 68).length === 5, 'rows with the workout live are in the table');
+  for (const [root, of] of [['tabs', 61], ['classic', 61], ['tabs', 65], ['tabs', 66], ['tabs', 67], ['tabs', 68]]) {
     const app = await pageBoot(FLAG[of] ? FLAG[of] : root === 'tabs' ? TABS({ bar: BAR, selected: 'coach' }) : 'coach61', { seed: { kt_apikey: 'sk-ant-test', kt_coach_msgs: '[]' },
-      init: 'window.__fpShellOff = JSON.parse(sessionStorage.getItem("__spec122off") || "[]");' });
+      init: 'window.__fpShellOff = JSON.parse(sessionStorage.getItem("__spec122off") || "[]");'
+        + (of === 68 ? 'localStorage.removeItem("kt_runner_draft"); ["fp_wk_at", "fp_tab"].forEach((k) => sessionStorage.removeItem(k));' : '') });   // the row before's workout
     try {
       const mine = rows.filter((x) => x.root === root && build(x) === of);
       for (const r of mine) {
@@ -1836,6 +1924,13 @@ serial('P13: the cascades the mock has no door for, on the page: each row\'s scr
           const shown = () => Object.keys(_fp.shown).filter((k) => _fp.shown[k]).sort();
           const chat = live.indexOf('coach') >= 0;
           if (_fp.tabs.mode) {   // the page hands the Coach tab over after hello, then its chat goes on the tab's stack
+            if (live.indexOf('workout') >= 0) {   // started here: full over Log, and small again back on the Coach
+              openDeckRunner('Push');
+              for (let i = 0; i < 150 && !(_fp.shown.workout && currentTab === 'log'); i++) await w(20);
+              __fpShell.size('small');
+              for (let i = 0; i < 150 && currentTab !== 'coach'; i++) await w(20);
+              await w(60);
+            }
             for (let i = 0; i < 150 && live.some((s) => s !== 'coach' && s !== 'tabs' && !_fp.shown[s]); i++) await w(20);
             if (chat) await FPScreens.call('coachHome.openChat', {});
           } else { switchTab('coach'); openCoachChat(); }
@@ -1857,8 +1952,12 @@ serial('P13: the cascades the mock has no door for, on the page: each row\'s scr
         const upWant = { screens: r.live.slice().sort(), shown: upShown, tabs: root === 'tabs', tab: 'coach' };
         if (J(p.up) !== J(upWant)) { bad.push(tag + ': the row\'s pieces not up: want ' + J(upWant) + ', got ' + J(p.up)); continue; }
         const got = { answers: p.answers, off: p.off, shown: p.shown, sent: p.sent, tabs: p.tabs, cls: p.cls, mode: p.mode, tab: p.tab, ph: p.ph, web: p.web };
+        // with a workout under way: once the native one goes the page's own is open over Log, whose tab is the page's then; and
+        // Log going takes the workout along on the page as in the shell (its own dismiss, before the shell's off arrives)
+        const deck = r.live.indexOf('workout') >= 0 && gone.indexOf('workout') >= 0 && gone.indexOf('log') < 0;
+        const own = [].concat(root === 'tabs' && chatGone ? ['dismiss coachHome'] : [], deck ? ['dismiss log'] : [], gone.indexOf('workout') >= 0 && gone.indexOf('log') >= 0 ? ['dismiss workout'] : []);
         const exp = { answers: r.want.off.map(() => ({ ok: true })), off: r.want.off.map((o) => (o.screen === 'coachHome' && tabsOff ? 'tabs' : o.why)),
-          shown: upShown.filter((x) => gone.indexOf(x) < 0), sent: root === 'tabs' && chatGone ? ['dismiss coachHome'] : [], tabs: tabsMode, cls: tabsMode,
+          shown: upShown.filter((x) => gone.indexOf(x) < 0 && !(deck && x === 'log')), sent: own, tabs: tabsMode, cls: tabsMode,
           mode: !tabsMode ? null : chatUp ? 'native' : 'web', tab: 'coach', ph: chatUp, web: !chatUp };
         if (J(canon(got)) !== J(canon(exp))) bad.push(tag + ': want ' + J(exp) + ', got ' + J(got));
       }
@@ -1867,16 +1966,17 @@ serial('P13: the cascades the mock has no door for, on the page: each row\'s scr
   assert(bad.length === 0, bad.length + ' row(s) end otherwise on the page:\n    ' + bad.join('\n    '));
 });
 
-serial('P13: Fixtures/shell/bar.json, every row through MOCK_RULES in Node and through the page\'s mock on a fresh scene: on a live tab root the bar is hidden (h 0, safe kept) exactly when a sheet is open over a web tab, a web Coach tab or Settings, native too; after the fallback it is hidden for good (sheets refused off) and the Coach tab is web', async () => {
+serial('P13: Fixtures/shell/bar.json, every row through MOCK_RULES in Node and through the page\'s mock on a fresh scene: on a live tab root the bar is hidden (h 0, safe kept) exactly when a sheet is open over a web tab, a web Coach tab or Settings, native too, or a workout is full; a small workout counts 56 more while the bar shows; after the fallback it is hidden for good (sheets refused off) and the Coach tab is web', async () => {
   const R = MOCK_RULES();
   const bad = [];
-  const app = await stub('tabs65');
-  const bar = SHELLS.tabs65.tabs.bar;
+  const app = await stub('tabs68');
+  const bar = SHELLS.tabs68.tabs.bar;
   try {
     for (const r of BARS.rows) {
       const tag = 'bar ' + J(r);
-      const h = R.barH({ fellBack: r.fellBack ? { why: 'policy' } : null, selected: r.selected, coach: r.coach, settings: r.settings || 'web', sheetsOpen: r.sheets, h: bar.h });
-      if ((h === 0) !== r.hidden) bad.push(tag + ' (Node): h ' + h);
+      const h = R.barH({ fellBack: r.fellBack ? { why: 'policy' } : null, selected: r.selected, coach: r.coach, settings: r.settings || 'web', log: r.log || 'web', workout: r.workout || 'web', sheetsOpen: r.sheets, h: bar.h });
+      const tall = r.hidden ? 0 : r.small ? bar.h + 56 : bar.h;   // the small bar counts
+      if (h !== tall || (r.workout && r.small === undefined)) bad.push(tag + ' (Node): h ' + h);
       await freshScene(app);
       const p = await ev(app, async (r) => {
         const P = window.Capacitor.Plugins.TrovoShell, S = window.__fpShell;
@@ -1886,14 +1986,18 @@ serial('P13: Fixtures/shell/bar.json, every row through MOCK_RULES in Node and t
           await P.hello({ v: 1, page: 'P1', screens: ['coachHome', 'coach', 'settings', 'tabs'], boot: 'b1' });
           await P.model({ screen: 'settings', rev: 2, json: '{"v":1}' }); await P.present({ screen: 'settings' });
         }
+        if (r.workout) {
+          await P.hello({ v: 1, page: 'P1', screens: ['coachHome', 'coach', 'log', 'settings', 'tabs', 'workout'], boot: 'b1' });
+          for (const screen of ['log', 'workout']) { await P.model({ screen, rev: 3, json: JSON.stringify({ v: 1, show: { size: r.workout, n: 1 } }) }); await P.present({ screen }); }
+        }
         if (S.state().scene.selected !== r.selected) await P.selectTab({ tab: r.selected });
         if (r.fellBack) await S.fallBack('policy');
         const sheets = await P.sheets({ open: r.sheets }).then((a) => a, (e) => ({ refused: String((e && e.message) || e) }));
         const sc = S.state().scene;
-        return { sheets, state: { selected: sc.selected, coach: sc.coach, settings: sc.settings, fellBack: !!sc.fellBack } };
+        return { sheets, state: { selected: sc.selected, coach: sc.coach, settings: sc.settings, log: sc.log, workout: sc.workout, fellBack: !!sc.fellBack } };
       }, r);
-      if (J(p.state) !== J({ selected: r.selected, coach: r.coach, settings: r.settings || 'web', fellBack: r.fellBack })) bad.push(tag + ' (page): the row\'s state not reached: ' + J(p.state));
-      else if (r.fellBack ? !/^off: /.test(p.sheets.refused || '') : !(p.sheets.bar && p.sheets.bar.h === (r.hidden ? 0 : bar.h) && p.sheets.bar.safe === bar.safe)) {
+      if (J(p.state) !== J({ selected: r.selected, coach: r.coach, settings: r.settings || 'web', log: r.log || 'web', workout: r.workout || 'web', fellBack: r.fellBack })) bad.push(tag + ' (page): the row\'s state not reached: ' + J(p.state));
+      else if (r.fellBack ? !/^off: /.test(p.sheets.refused || '') : !(p.sheets.bar && p.sheets.bar.h === tall && p.sheets.bar.safe === bar.safe)) {
         bad.push(tag + ' (page): sheets answered ' + J(p.sheets));
       }
     }

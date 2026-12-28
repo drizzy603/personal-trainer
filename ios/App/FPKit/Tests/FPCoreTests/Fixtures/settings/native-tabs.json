@@ -476,6 +476,14 @@
      "page": "nativelog"
     },
     {
+     "id": "about.workout",
+     "kind": "nav",
+     "title": "Native workout",
+     "value": "On",
+     "icon": "figure.strengthtraining.traditional",
+     "page": "nativeworkout"
+    },
+    {
      "id": "about.errors",
      "kind": "nav",
      "title": "Error log",
@@ -1706,6 +1714,35 @@
       },
       {
        "id": "nativelog.check",
+       "kind": "action",
+       "title": "Check the switches now",
+       "sub": "Not checked yet",
+       "tone": "accent"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nativeworkout",
+   "title": "Native workout",
+   "sections": [
+    {
+     "id": "nativeworkout.main",
+     "rows": [
+      {
+       "id": "nativeworkout.switch",
+       "kind": "toggle",
+       "title": "Native workout",
+       "on": true
+      },
+      {
+       "id": "nativeworkout.note",
+       "kind": "note",
+       "text": "The workout, drawn by the iPhone. The web workout shows whenever it is off."
+      },
+      {
+       "id": "nativeworkout.check",
        "kind": "action",
        "title": "Check the switches now",
        "sub": "Not checked yet",

@@ -1,13 +1,13 @@
 {
   "about": [
-    "The pieces that depend on each other: build 61's three (contract 2.2, 3.2, 10.1, 10.3; D42), build 65's settings, build 66's progress and build 67's log, written by hand. FPCore's PiecesTests and LinkStateTests read every row; the page's mock (tests/lib/harness.js MOCK_RULES) is held to the same rows (P13).",
-    "Pieces in the rule's order: coach, coachHome, log, progress, settings, tabs. Every list below is in that order. One page build, P1. settings (the native Settings tab, build 65) needs tabs and nothing needs it; the page leaving it out is no decline. progress (the native Progress tab, build 66) and log (the native Log tab, build 67) follow settings' rule, and none of the three needs another. A row whose base, hello or live names none of them is build 61's own, one that names neither progress nor log build 65's, one that names no log build 66's, all unchanged.",
+    "The pieces that depend on each other: build 61's three (contract 2.2, 3.2, 10.1, 10.3; D42), build 65's settings, build 66's progress, build 67's log and build 68's workout, written by hand. FPCore's PiecesTests and LinkStateTests read every row; the page's mock (tests/lib/harness.js MOCK_RULES) is held to the same rows (P13).",
+    "Pieces in the rule's order: coach, coachHome, log, progress, settings, tabs, workout. Every list below is in that order, but for the offs of one event, in which tabs comes last whatever else goes. One page build, P1. settings (the native Settings tab, build 65) needs tabs and nothing needs it; the page leaving it out is no decline. progress (the native Progress tab, build 66) and log (the native Log tab, build 67) follow settings' rule, and none of the three needs another. workout (the native workout, build 68: a layer over the Log tab and a small bar over the tab bar) needs log and nothing needs it: without the native Log the page's own workout is what stands; the page leaving it out is no decline. A row whose base, hello or live names none of them is build 61's own, one that names neither progress nor log build 65's, one that names no log build 66's, one that names no workout build 67's, all unchanged.",
     "resolve: base = the pieces whose own checks pass; tabsRoot = the scene's root is a live tab root (one that has not fallen back). on = the pieces on; needs = each piece of base off only because of another, with what it needs ('root' for tabs under a root that is not a live tab root). A piece off for its own reason never reports needs.",
     "hello: base = the pieces whose own checks pass at the hello for P1 (device switch, policy, crash verdict, breaker, decline: ScreenGate.base), the OS step left to os (below 26 tabs is off 'os' and the root is classic). root = 'tabs' (a live tab root), 'classic' (built classic: iOS 17/18, the gate, or no launch values) or 'fellBack' (a tab root that fell back earlier in the scene: the classic rule, and never a second fallback). hello = the page's {v, screens}. want.v and want.why = the reply's version and refusal word; want.screens = the reply's screens; want.tabs = the reply carries tabs (tabs negotiated); want.declined = the pieces recorded as declined for P1; want.fellBack = the fallback this hello triggers (the scene falls back first, then this same hello is negotiated on the classic rule); want.needs = ScreenGate.evaluate's needs after the hello (its declines recorded, on the root after it).",
     "cascade: a linked document under root, set up by a hello naming every piece with base = live. event: {trip: piece} three failures in a row of the piece's own intents or models; {tripShell: true} three failed shell intents (ping, shell.covered, confirm, toast.undo, screens.off), which count against every live piece; {withdraw: piece} the host turned it off for the document (the policy file; LinkState.withdraw): every off of tabs under a live tab root is the root's fallback, with the policy's word, never withdrawn. want.off = the screens.off the page hears, in order ({screen, why, needs?}); want.trips = the pieces with a breaker record (a cascade is never a trip); want.fellBack = the fallback the event brings (a tabs trip or a withdraw of tabs under a live tab root), whose effect comes before every screenOff of the event.",
     "rootChange: a fallback the host starts, LinkState.fallBack(why, pageAsked): the page's dismiss {screen:'tabs'} (why 'page', pageAsked: the page left tabs mode itself, and its page build declines tabs), the policy file ('policy'; withdraw(['tabs']) is the same door) or the device switch ('switch'); the document set up as in cascade by a hello with base (linked) or awaiting its hello (not linked). want.fellBack = the fallback's effect, before everything else (null: nothing happens, there is no live tab root); want.off = the screens.off that follow it, in order: the pieces negotiated under the tab root's rule (coach included, whose stack is gone: by root change, not by the classic rule) with needs, then tabs with the fallback's word unless the page asked; want.declined = the pieces recorded as declined for P1; want.sameDocument = what the same hello negotiates in this document afterwards (the awaited hello when not linked); want.nextDocument = what it negotiates in the scene's next document (the classic rule)."
   ],
-  "pieces": ["coach", "coachHome", "log", "progress", "settings", "tabs"],
+  "pieces": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"],
   "resolve": [
     { "base": [], "tabsRoot": true, "on": [], "needs": {} },
     { "base": ["coach"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"] } },
@@ -136,7 +136,135 @@
     { "base": ["coach", "coachHome", "log", "settings", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } },
     { "base": ["coach", "log", "progress", "settings", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } },
     { "base": ["coachHome", "log", "progress", "settings", "tabs"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } },
-    { "base": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } }
+    { "base": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"] } },
+    { "base": ["workout"], "tabsRoot": true, "on": [], "needs": { "workout": ["log"] } },
+    { "base": ["coach", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "workout": ["log"] } },
+    { "base": ["coachHome", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "workout": ["log"] } },
+    { "base": ["tabs", "workout"], "tabsRoot": true, "on": ["tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "tabs", "workout"], "tabsRoot": true, "on": ["tabs"], "needs": { "coach": ["coachHome"], "workout": ["log"] } },
+    { "base": ["coachHome", "tabs", "workout"], "tabsRoot": true, "on": ["tabs"], "needs": { "coachHome": ["coach"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["workout"], "tabsRoot": false, "on": [], "needs": { "workout": ["log"] } },
+    { "base": ["coach", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "workout": ["log"] } },
+    { "base": ["coachHome", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "workout": ["log"] } },
+    { "base": ["tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["settings", "workout"], "tabsRoot": true, "on": [], "needs": { "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["settings", "tabs", "workout"], "tabsRoot": true, "on": ["settings", "tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["settings", "tabs"], "needs": { "coach": ["coachHome"], "workout": ["log"] } },
+    { "base": ["coachHome", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["settings", "tabs"], "needs": { "coachHome": ["coach"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "settings", "tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["settings", "workout"], "tabsRoot": false, "on": [], "needs": { "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "settings", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["progress", "workout"], "tabsRoot": true, "on": [], "needs": { "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["progress", "tabs", "workout"], "tabsRoot": true, "on": ["progress", "tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "tabs", "workout"], "tabsRoot": true, "on": ["progress", "tabs"], "needs": { "coach": ["coachHome"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "tabs", "workout"], "tabsRoot": true, "on": ["progress", "tabs"], "needs": { "coachHome": ["coach"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "progress", "tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["progress", "workout"], "tabsRoot": false, "on": [], "needs": { "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["progress", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["progress", "settings", "tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["progress", "settings", "tabs"], "needs": { "coach": ["coachHome"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["progress", "settings", "tabs"], "needs": { "coachHome": ["coach"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "progress", "settings", "tabs"], "needs": { "workout": ["log"] } },
+    { "base": ["progress", "settings", "workout"], "tabsRoot": false, "on": [], "needs": { "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "settings", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["log", "workout"], "tabsRoot": true, "on": [], "needs": { "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "progress", "workout"], "tabsRoot": true, "on": [], "needs": { "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "tabs", "workout"], "tabsRoot": true, "on": ["log", "tabs", "workout"], "needs": {} },
+    { "base": ["coach", "coachHome", "log", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "progress", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "tabs", "workout"], "tabsRoot": true, "on": ["log", "tabs", "workout"], "needs": { "coach": ["coachHome"] } },
+    { "base": ["coachHome", "log", "progress", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "tabs", "workout"], "tabsRoot": true, "on": ["log", "tabs", "workout"], "needs": { "coachHome": ["coach"] } },
+    { "base": ["log", "progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "progress", "tabs", "workout"], "tabsRoot": true, "on": ["log", "progress", "tabs", "workout"], "needs": {} },
+    { "base": ["log", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["log", "settings", "tabs", "workout"], "needs": {} },
+    { "base": ["coach", "coachHome", "log", "progress", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "log", "tabs", "workout"], "needs": {} },
+    { "base": ["coach", "log", "progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "progress", "tabs", "workout"], "tabsRoot": true, "on": ["log", "progress", "tabs", "workout"], "needs": { "coach": ["coachHome"] } },
+    { "base": ["coach", "log", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["log", "settings", "tabs", "workout"], "needs": { "coach": ["coachHome"] } },
+    { "base": ["coachHome", "log", "progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "progress", "tabs", "workout"], "tabsRoot": true, "on": ["log", "progress", "tabs", "workout"], "needs": { "coachHome": ["coach"] } },
+    { "base": ["coachHome", "log", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["log", "settings", "tabs", "workout"], "needs": { "coachHome": ["coach"] } },
+    { "base": ["log", "progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["log", "progress", "settings", "tabs", "workout"], "needs": {} },
+    { "base": ["coach", "coachHome", "log", "progress", "settings", "workout"], "tabsRoot": true, "on": [], "needs": { "coach": ["coachHome"], "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "progress", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "log", "progress", "tabs", "workout"], "needs": {} },
+    { "base": ["coach", "coachHome", "log", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "log", "settings", "tabs", "workout"], "needs": {} },
+    { "base": ["coach", "log", "progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["log", "progress", "settings", "tabs", "workout"], "needs": { "coach": ["coachHome"] } },
+    { "base": ["coachHome", "log", "progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["log", "progress", "settings", "tabs", "workout"], "needs": { "coachHome": ["coach"] } },
+    { "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "tabsRoot": true, "on": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "needs": {} },
+    { "base": ["log", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "progress", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "settings", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "progress", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "progress", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "settings", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["log", "progress", "settings", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["log", "progress", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["log", "settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "progress", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "log", "progress", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "log", "progress", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "log", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "progress", "settings", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "progress", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["log", "progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "progress", "settings", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "progress", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "log", "progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coachHome", "log", "progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": [], "needs": { "coachHome": ["tabs", "coach"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } },
+    { "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "tabsRoot": false, "on": ["coach"], "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "tabs": ["root"], "workout": ["log"] } }
   ],
   "hello": [
     {
@@ -398,6 +526,46 @@
       "case": "iOS 18, classic root: log needs tabs as progress and settings do, 60's overlay chat stays",
       "base": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "os": 18, "root": "classic", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "tabs"] },
       "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": [], "fellBack": null, "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"] } }
+    },
+    {
+      "case": "tab root: a page that names all seven",
+      "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "tabs", "workout"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root: build 67's page leaves workout out: its six, no decline",
+      "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "tabs"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root, workout off by its own checks: the native Log stays, with the web workout over it",
+      "base": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "tabs", "workout"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root, log off by its own checks: the workout needs it and goes too, progress and settings stay",
+      "base": ["coach", "coachHome", "progress", "settings", "tabs", "workout"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "tabs", "workout"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "progress", "settings", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": { "workout": ["log"] } }
+    },
+    {
+      "case": "tab root: a page that names workout but not log: no workout without the native Log, nothing declined",
+      "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "progress", "settings", "tabs", "workout"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "progress", "settings", "tabs"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root, progress and settings off by their own checks: log and workout stay",
+      "base": ["coach", "coachHome", "log", "tabs", "workout"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "tabs", "workout"] },
+      "want": { "v": 1, "why": null, "screens": ["coach", "coachHome", "log", "tabs", "workout"], "tabs": true, "declined": [], "fellBack": null, "needs": {} }
+    },
+    {
+      "case": "tab root: workout named without tabs: falls back, tabs declined, all that stands on the bar goes with the root",
+      "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "os": 27, "root": "tabs", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "workout"] },
+      "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": ["tabs"], "fellBack": "page", "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } }
+    },
+    {
+      "case": "iOS 18, classic root: workout needs log, which needs tabs; 60's overlay chat stays",
+      "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "os": 18, "root": "classic", "hello": { "v": 1, "screens": ["coachHome", "coach", "log", "progress", "settings", "tabs", "workout"] },
+      "want": { "v": 1, "why": null, "screens": ["coach"], "tabs": false, "declined": [], "fellBack": null, "needs": { "coachHome": ["tabs"], "log": ["tabs"], "progress": ["tabs"], "settings": ["tabs"], "workout": ["log"] } }
     }
   ],
   "cascade": [
@@ -550,6 +718,36 @@
       "case": "tab root: the policy withdraws log alone",
       "root": "tabs", "live": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "event": { "withdraw": "log" },
       "want": { "off": [{ "screen": "log", "why": "withdrawn" }], "trips": [], "fellBack": null }
+    },
+    {
+      "case": "tab root, all seven live: tabs trips; log, progress, settings and the workout go with needs, tabs last",
+      "root": "tabs", "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "event": { "trip": "tabs" },
+      "want": { "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "log", "why": "needs", "needs": ["tabs"] }, { "screen": "progress", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "workout", "why": "needs", "needs": ["log"] }, { "screen": "tabs", "why": "failures" }], "trips": ["tabs"], "fellBack": "failures" }
+    },
+    {
+      "case": "tab root: three failed workout intents trip the workout alone: the native Log stays",
+      "root": "tabs", "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "event": { "trip": "workout" },
+      "want": { "off": [{ "screen": "workout", "why": "failures" }], "trips": ["workout"], "fellBack": null }
+    },
+    {
+      "case": "tab root: the policy withdraws the workout alone",
+      "root": "tabs", "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "event": { "withdraw": "workout" },
+      "want": { "off": [{ "screen": "workout", "why": "withdrawn" }], "trips": [], "fellBack": null }
+    },
+    {
+      "case": "tab root: log trips and takes the workout along, progress and settings stay",
+      "root": "tabs", "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "event": { "trip": "log" },
+      "want": { "off": [{ "screen": "log", "why": "failures" }, { "screen": "workout", "why": "needs", "needs": ["log"] }], "trips": ["log"], "fellBack": null }
+    },
+    {
+      "case": "tab root: the policy withdraws log: the workout goes with it",
+      "root": "tabs", "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "event": { "withdraw": "log" },
+      "want": { "off": [{ "screen": "log", "why": "withdrawn" }, { "screen": "workout", "why": "needs", "needs": ["log"] }], "trips": [], "fellBack": null }
+    },
+    {
+      "case": "tab root: the policy withdraws progress: log and the workout stay",
+      "root": "tabs", "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "event": { "withdraw": "progress" },
+      "want": { "off": [{ "screen": "progress", "why": "withdrawn" }], "trips": [], "fellBack": null }
     }
   ],
   "rootChange": [
@@ -637,6 +835,16 @@
       "case": "log, progress and settings live, the policy turns tabs off mid-document: the three go with needs before tabs",
       "root": "tabs", "base": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "linked": true, "live": ["coach", "coachHome", "log", "progress", "settings", "tabs"], "why": "policy", "pageAsked": false,
       "want": { "fellBack": "policy", "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "log", "why": "needs", "needs": ["tabs"] }, { "screen": "progress", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "tabs", "why": "policy" }], "declined": [], "sameDocument": [], "nextDocument": ["coach"] }
+    },
+    {
+      "case": "a workout open on the native Log, the policy turns tabs off mid-document: log and the workout go with needs, tabs last",
+      "root": "tabs", "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "linked": true, "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "why": "policy", "pageAsked": false,
+      "want": { "fellBack": "policy", "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "log", "why": "needs", "needs": ["tabs"] }, { "screen": "progress", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "workout", "why": "needs", "needs": ["log"] }, { "screen": "tabs", "why": "policy" }], "declined": [], "sameDocument": [], "nextDocument": ["coach"] }
+    },
+    {
+      "case": "a workout open on the native Log, the page's dismiss tabs mid-document: each told but tabs (the page asked)",
+      "root": "tabs", "base": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "linked": true, "live": ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], "why": "page", "pageAsked": true,
+      "want": { "fellBack": "page", "off": [{ "screen": "coach", "why": "needs", "needs": ["coachHome"] }, { "screen": "coachHome", "why": "needs", "needs": ["tabs"] }, { "screen": "log", "why": "needs", "needs": ["tabs"] }, { "screen": "progress", "why": "needs", "needs": ["tabs"] }, { "screen": "settings", "why": "needs", "needs": ["tabs"] }, { "screen": "workout", "why": "needs", "needs": ["log"] }], "declined": ["tabs"], "sameDocument": [], "nextDocument": ["coach"] }
     }
   ]
 }
