@@ -21,7 +21,8 @@ stand: rows with ink in them (ROWS: more than TINY of a row's pixels far from th
 an empty ground nor the water's edge counts), between the way at the top and the big button, and in the button's own band; on
 a sheet from its top down; small, in the bar over the tabs. "Go" stands for one second: the shots of it are taken one after
 another from before the rest's end, and the one that lies wholly inside that second is kept (none does on a slow Mac: said,
-not failed). With the keys up the big button must lie over them.
+not failed). With the keys up (the walk `odd` runs with the simulator's hardware keyboard told to leave them alone) the big
+button, or the sheet, must reach over them. The day the workout was filed on must hold the sets it logged.
 
 Said, never judged: how long the workout took to come up after Start, and how long each logged set took to be answered on
 the glass (from the press to the model that answers it).
@@ -35,6 +36,7 @@ run: that tool puts its own back first. The caller holds the simulators' lock (t
 passes, 1 when one fails.
 """
 import argparse
+import contextlib
 import importlib.util
 import os
 import sys
@@ -86,12 +88,18 @@ MAIN = [{'name': 'Bench Press', 'sets': 3, 'reps': 4, 'weight': 195, 'rpe': 8, '
 ODD = [{'name': 'Plank', 'sets': 2, 'reps': 45, 'weight': 0}, {'name': 'Pull Up', 'sets': 3, 'reps': 8, 'weight': 0},
        {'name': 'Dumbbell Curl', 'sets': 2, 'reps': '8-10', 'weight': 30}, {'name': 'Calf Raise', 'sets': 2, 'reps': 'Max', 'weight': 135}]
 FLAG_JS = "var f = window.__FP_SHELL || {}; return { screens: f.screens || null };"
-# The rest shortened from the page's side, by its own step, to a few seconds from now.
-SHORT_JS = "var n = 0; while (runnerResting && runnerRestEndAt - Date.now() > 20000 && n < 40) { runnerAddRest(-15); n++; } runnerAddRest(4 - Math.round((runnerRestEndAt - Date.now()) / 1000)); _fpPushModel('workout', true); return { left: Math.round((runnerRestEndAt - Date.now()) / 1000) };"
+# The rest shortened from the page's side to the five seconds its own step stops at.
+SHORT_JS = "runnerAddRest(-600); return { left: Math.round((runnerRestEndsAt - Date.now()) / 1000) };"
 ESCAPE_JS = "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true;"
 
+# Today's workouts as they were filed: each exercise with its sets.
+FILED_JS = """
+var x = (lsGet('kt_sessions') || []).filter(function (s) { return s.date === todayISO(); });
+return x.length === 1 ? x[0].exercises.map(function (e) { return [e.name, e.reps, e.weightLog]; }) : x.length;
+"""
+
 START = {'op': 'log.press', 'id': 'start'}
-GO_BURST, GO_LEAD = 5.0, 4      # the shots of "Go": for this long (s), from when this much of the rest (s) is left
+GO_BURST = 6.0                  # the shots of "Go": for this long (s), from when five seconds of the rest are left
 
 
 def press(what, **k):
@@ -113,13 +121,13 @@ def typed(field, value, **k):
 
 # What a stop may name of the app's report: where it stands there.
 IN_STORE = ('at', 'shown', 'looked')
-IN_MODEL = ('state', 'done', 'resting', 'asks', 'offer', 'record', 'skipped')
+IN_MODEL = ('state', 'done', 'of', 'resting', 'asks', 'offer', 'record')
 
 
 def stop(shot, do, place='full', sheet=None, **want):
     """A face of the workout: how it is reached from the one before, and what must stand there. `visit`: a sheet of the
     page's lies over it; `question`: the shell's own question; `keys`: the keys are up; `gone`: the workout is over and the
-    Log is there again; `go`: the second after a rest."""
+    Log is there again; `filed`: what stands in the logs then; `go`: the second after a rest."""
     return {'shot': shot, 'do': list(do), 'want': dict(want, place=place, sheet=sheet)}
 
 
@@ -143,12 +151,12 @@ STOPS = {
         stop('done-lift', [press('pick', lift=0)], shown=0, looked=True, resting=True),
         stop('visit', [tap('lift.cues'), wait(1500)], visit=True),
         stop('skipped', [js('escape', ESCAPE_JS), wait(900), stands(), press('button'), stands(), press('pick', lift=2), stands(), tap('lift.skip'), stands(),
-                         press('pick', lift=2)], shown=2, looked=True, skipped=1),
-        stop('pair', [press('button'), stands(), press('pick', lift=3), stands(), press('button')], at=[3, 0], resting=False, looked=False),
+                         press('pick', lift=2)], shown=2, looked=True, of=10),
+        stop('pair', [press('button'), stands(), press('button')], at=[3, 0], resting=False, looked=False),
         stop('pair-half', [press('button')], at=[4, 0], resting=False),
         stop('question', [tap('menu.finish'), wait(900)], question=True),
-        stop('end', [{'op': 'confirm', 'yes': True}], state='end'),
-        stop('after', [tap('end.done')], gone=True)],
+        stop('end', [{'op': 'confirm', 'yes': True}, wait(700)], state='end'),
+        stop('after', [tap('end.done'), js('filed', FILED_JS)], gone=True, filed=[['Bench Press', [4, 4, 4], [195, 200, 200]], ['Cable Fly', [12], [35]]])],
     'odd': [
         stop('held', [START], at=[0, 0], done=0),
         stop('held-rest', [press('button')], at=[0, 1], done=1, resting=True, asks=False),
@@ -215,7 +223,7 @@ def unmade(rows):
             return '%s: a press that did not count' % name
         if e.get('met') is False or e.get('tapped') is False:
             return '%s: nothing came of it' % name
-        if name == 'intent' and not str(e.get('outcome') or 'ok').startswith('ok'):
+        if name == 'intent' and e.get('outcome') not in (None, 'done'):
             return 'the page answered %s with %s' % (e.get('name'), e.get('outcome'))
     return ''
 
@@ -232,7 +240,10 @@ def judge(s, got):
     store = own.get('store') or {}
     model = store.get('model') or {}
     if w.get('gone'):
-        return '' if own.get('place') == 'web' and (at.get('log') or {}).get('mode') == 'native' else 'the workout is %s' % own.get('place')
+        if own.get('place') != 'web' or (at.get('log') or {}).get('mode') != 'native':
+            return 'the workout is %s' % own.get('place')
+        filed = next((e.get('result') for e in rows if e.get('ev') == 'js' and e.get('label') == 'filed'), None)
+        return '' if filed == w.get('filed') else 'filed: %s' % (filed,)
     if own.get('place') != w['place']:
         return 'the workout is %s' % own.get('place')
     if w.get('tab') and glass.root_of(at).get('selected') != w['tab']:
@@ -245,6 +256,14 @@ def judge(s, got):
         return 'the sheet is %s (%s)' % (store.get('sheet') or 'none', own.get('sheet'))
     if w.get('go') and own.get('go') is not True:
         return 'no "Go"'
+    if w.get('keys'):
+        keys = (at.get('keyboard') or [{}])[-1]
+        up = keys.get('h') or 0
+        over = own.get('sheetTall') if w['sheet'] else own.get('over')
+        if keys.get('ev') not in ('willShow', 'didShow') or up < 200:
+            return 'the keys are not up'
+        if (over or 0) < up + 40:
+            return 'what stands over the keys (%d pt high) reaches %d up' % (up, over or 0)
     for k, v in w.items():
         have = store.get(k) if k in IN_STORE else model.get(k) if k in IN_MODEL else v
         if have != v:
@@ -335,6 +354,23 @@ def the_go(taken, began):
     return inside[0] if inside else None
 
 
+@contextlib.contextmanager
+def soft_keys(sim):
+    """The simulator counts a hardware keyboard as attached and keeps its keys down for it (UIKit's automatic
+    minimization): off meanwhile, and then as it was."""
+    pref = ('xcrun', 'simctl', 'spawn', sim.udid, 'defaults')
+    key = ('com.apple.keyboard.preferences', 'AutomaticMinimizationEnabled')
+    was = sim.sh(*pref, 'read', *key, check=False).strip()
+    sim.sh(*pref, 'write', *key, '-bool', 'NO')
+    try:
+        yield
+    finally:
+        if was in ('0', '1'):
+            sim.sh(*pref, 'write', *key, '-bool', 'YES' if was == '1' else 'NO')
+        else:
+            sim.sh(*pref, 'delete', *key, check=False)
+
+
 # ── how long it took ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 def answered_in(ev):
@@ -386,16 +422,19 @@ def self_test():
     def report(s, **change):
         """The app's report at a stop where everything is right, with something changed."""
         w = s['want']
-        model = {'state': 'open', 'done': 0, 'resting': False, 'asks': False, 'offer': False, 'record': False, 'skipped': 0}
+        model = {'state': 'open', 'done': 0, 'of': 13, 'resting': False, 'asks': False, 'offer': False, 'record': False}
         model.update({k: w[k] for k in IN_MODEL if k in w})
         store = {'sheet': w['sheet'], 'at': [0, 0], 'shown': 0, 'looked': False, 'model': model}
         store.update({k: w[k] for k in IN_STORE if k in w})
-        own = {'place': 'web' if w.get('gone') else w['place'], 'visit': bool(w.get('visit')), 'sheet': 'up' if w['sheet'] else None, 'sheetTall': 420, 'over': 110, 'go': bool(w.get('go')), 'store': store}
+        own = {'place': 'web' if w.get('gone') else w['place'], 'visit': bool(w.get('visit')), 'sheet': 'up' if w['sheet'] else None, 'sheetTall': 420, 'over': 430 if w.get('keys') else 110, 'go': bool(w.get('go')), 'store': store}
+        keyboard = change.pop('keyboard', [{'ev': 'didHide', 'h': 0}, {'ev': 'didShow', 'h': 336}] if w.get('keys') else [])
         for k, v in change.items():
             (model if k in model else store if k in store and k != 'sheet' else own)[k] = v
-        return {'ev': 'state', 'label': s['shot'], 'workout': own, 'log': {'mode': 'native'},
+        return {'ev': 'state', 'label': s['shot'], 'workout': own, 'log': {'mode': 'native'}, 'keyboard': keyboard,
                 'shell': {'root': {'selected': w.get('tab', 'log'), 'bar': {'frame': {'x': 0, 'y': 791, 'w': 402, 'h': 83}}}, 'screens': {'overlay': {'confirm': 'c1' if w.get('question') else None}}}}
-    case('every stop passes with the report it names', [k for k, s in by.items() if judge(s, ([], report(s)))] == [], [(k, judge(s, ([], report(s)))) for k, s in by.items() if judge(s, ([], report(s)))])
+    logs = lambda s: [{'ev': 'js', 'label': 'filed', 'result': s['want']['filed']}] if 'filed' in s['want'] else []
+    wrong = [(k, judge(s, (logs(s), report(s)))) for k, s in by.items() if judge(s, (logs(s), report(s)))]
+    case('every stop passes with the report it names', wrong == [], wrong)
     case('a stop the launch never got to fails', judge(by['rest'], None) == 'never reached')
     for what, s, change, said in (
             ('the other size', 'first', {'place': 'small'}, 'the workout is small'), ('no rest', 'rest', {'resting': False}, 'resting: False, not True'),
@@ -403,8 +442,16 @@ def self_test():
             ('no record', 'record', {'record': False}, 'record: False, not True'), ('another exercise on the glass', 'done-lift', {'shown': 1}, 'shown: 1, not 0'),
             ('no "Go"', 'go', {'go': False}, 'no "Go"'), ('a sheet of the page\'s left over it', 'second', {'visit': True}, 'a sheet of the page\'s is over it'),
             ('no sheet of the page\'s', 'visit', {'visit': False}, 'no sheet of the page\'s came'), ('no summary', 'end', {'state': 'open'}, 'state: open, not end'),
-            ('the workout still there after Done', 'after', {'place': 'full'}, 'the workout is full')):
+            ('the workout still there after Done', 'after', {'place': 'full'}, 'the workout is full'), ('an exercise left out that still counts', 'skipped', {'of': 13}, 'of: 13, not 10'),
+            ('no keys', 'keys', {'keyboard': []}, 'the keys are not up'), ('the keys down again', 'keys', {'keyboard': [{'ev': 'didShow', 'h': 336}, {'ev': 'didHide', 'h': 336}]}, 'the keys are not up'),
+            ('the bar of a hardware keyboard alone', 'keys', {'keyboard': [{'ev': 'didShow', 'h': 69}]}, 'the keys are not up'),
+            ('the big button under the keys', 'keys', {'over': 94}, 'what stands over the keys (336 pt high) reaches 94 up'),
+            ('a sheet under them', 'keys-sheet', {'sheetTall': 340}, 'what stands over the keys (336 pt high) reaches 340 up')):
         got = judge(by[s], ([], report(by[s], **change)))
+        case('it fails with ' + what, got == said, got)
+    for what, rows, said in (('nothing filed', [{'ev': 'js', 'label': 'filed', 'result': 0}], 'filed: 0'), ('a load that is not the one that was logged', [{'ev': 'js', 'label': 'filed', 'result': [['Bench Press', [4, 4, 4], [195, 195, 200]]]}],
+                             "filed: [['Bench Press', [4, 4, 4], [195, 195, 200]]]"), ('no answer from the page', [], 'filed: None')):
+        got = judge(by['after'], (rows, report(by['after'])))
         case('it fails with ' + what, got == said, got)
     moving = report(by['list'])
     moving['workout']['sheet'] = 'moving'
@@ -424,7 +471,7 @@ def self_test():
                             ('a refusal of the page\'s', {'ev': 'intent', 'name': 'workout.set', 'outcome': 'failed(stale)'}, 'the page answered workout.set with failed(stale)')):
         got = judge(by['rest'], ([row], report(by['rest'])))
         case('it fails after ' + what, got == said, got)
-    case('what is no answer to a step is no fault', judge(by['rest'], ([{'ev': 'page', 'method': 'model', 'error': None}, {'ev': 'workout.press', 'ok': True, 'counted': True}, {'ev': 'intent', 'outcome': 'ok'}], report(by['rest']))) == '')
+    case('what is no answer to a step is no fault', judge(by['rest'], ([{'ev': 'page', 'method': 'model', 'error': None}, {'ev': 'workout.press', 'ok': True, 'counted': True}, {'ev': 'intent', 'outcome': 'done'}], report(by['rest']))) == '')
     got = slices([{'ev': 'a'}, {'ev': 'state', 'label': 'first', 'n': 1}, {'ev': 'state', 'label': 'other'}, {'ev': 'b'}, {'ev': 'state', 'label': 'list', 'n': 2}], {'first', 'list'})
     case('a launch is read stop by stop', [[e['ev'] for e in got[k][0]] for k in ('first', 'list')] == [['a'], ['state', 'b']] and got['list'][1]['n'] == 2, got)
 
@@ -488,7 +535,7 @@ def self_test():
                     r = report(by[st['label']])
                     if spoil:
                         spoil(st['label'], r)
-                    out.append(dict(r, wall=0))
+                    out += logs(by[st['label']]) + [dict(r, wall=0)]
             return out + [{'ev': 'done'}]
 
         def drawn(s, _at, _path, _px=None):
@@ -497,7 +544,7 @@ def self_test():
             for f, text in files:
                 with open(os.path.join(d, f), 'w') as o:
                     o.write(text)
-            rc, said, launches = prt.played(main, ['--phone', 'A', '--out', d, '--rooms', 'heavyweight,dark', '--shell', shell, '--walks', walks], answer, {'undrawn': drawn, 'Shooter': None})
+            rc, said, launches = prt.played(main, ['--phone', 'A', '--out', d, '--rooms', 'heavyweight,dark', '--shell', shell, '--walks', walks], answer, {'undrawn': drawn, 'Shooter': None, 'soft_keys': lambda _sim: contextlib.nullcontext()})
             there = os.path.exists(os.path.join(d, 'workout-routes-kept.json'))
         return rc, [ln.strip() for ln in said.splitlines() if 'FAIL' in ln], [x[0] for x in launches], there, said
     got = run()
@@ -608,7 +655,8 @@ def main(argv=None):
             if os.path.exists(at(s['shot'])):
                 os.remove(at(s['shot']))
         sim.burst = [os.path.basename(at(s['shot'])) for s in stops if s['want'].get('go')]
-        ev = glass.probe(sim, name, [steps_of(stops) + (CLEAR if name == 'waiting' else [])], ['-devNav', 'log', *theme], at, timeout=300)
+        with (soft_keys(sim) if any(s['want'].get('keys') for s in stops) else contextlib.nullcontext()):
+            ev = glass.probe(sim, name, [steps_of(stops) + (CLEAR if name == 'waiting' else [])], ['-devNav', 'log', *theme], at, timeout=300)
         by = slices(ev, {s['shot'] for s in stops})
         for s in stops:
             got, path = by.get(s['shot']), at(s['shot'])
