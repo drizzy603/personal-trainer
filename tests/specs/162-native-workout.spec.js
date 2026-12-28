@@ -47,9 +47,10 @@ const lines = (m) => [parts([m.title, m.state, m.count.text, m.show && m.show.si
     m.offer ? ['offer: ' + parts([m.offer.text, button(m.offer.yes), button(m.offer.no)])] : [],
     m.button ? ['button: ' + button(m.button)] : [], m.say ? ['say: ' + m.say.text] : [], m.end ? page(m.end.page) : []);
 // The summary, a block a line, an exercise a line.
-const page = (p) => ['page: ' + p.title].concat(...p.blocks.map((b) => ({
+const page = (p) => ['page: ' + p.title].concat(p.line ? 'under: ' + p.line.text : [], ...p.blocks.map((b) => ({
   line: () => ['line: ' + b.text + (b.tick ? ' [tick]' : '')],
-  facts: () => ['facts: ' + b.facts.map((f) => f.join(' ')).join(' | ')],
+  facts: () => [(b.big ? 'big ' : '') + 'facts: ' + b.facts.map((f) => f.join(' ')).concat(b.note ? (b.up ? '+ ' : '') + b.note : []).join(' | ')],
+  records: () => b.records.map((r) => 'record: ' + parts([r.title, r.text, r.note])),
   rows: () => b.rows.map((r) => 'row ' + (b.head || '-') + ': ' + parts([r.title, r.value, r.sub])),
   ask: () => ['ask: ' + parts([b.text, b.note, b.first && button(b.first), b.quiet && button(b.quiet)])],
   coach: () => ['coach: ' + parts([b.head, b.text, b.busy && 'busy'])],
@@ -166,17 +167,17 @@ const REST = ['Incline Dumbbell Press | 60 lb | 3 sets of 10 | - | - | Up 5 lb o
 const ended = (t) => 'Push day | end | ' + t + ' sets | full';
 Object.assign(WANT, {
   'all-done': WANT.done,
-  end: [ended('16 of 16'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 16 sets | 10,230 lb lifted | 48 minutes | +1 % on last time', 'row Record: Bench Press | 195 lb \u00d7 4 | Your best was 190 lb', RECORD, NUDGE].concat(LIST, REST, FLOAT),
-  'end-kg': [ended('16 of 16'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 16 sets | 4,640 kg lifted | 48 minutes | +1 % on last time', 'row Record: Bench Press | 88.5 kg \u00d7 4 | Your best was 86 kg', RECORD, NUDGE,
+  end: [ended('16 of 16'), 'page: Push day done', 'under: 1 of 5 workouts this week', 'big facts: 48 minutes | 16 sets | 10,230 lb lifted | + 1% more than last time', 'record: Record, Bench Press | 195 lb \u00d7 4 | Your best was 190 lb.', RECORD, NUDGE].concat(LIST, REST, FLOAT),
+  'end-kg': [ended('16 of 16'), 'page: Push day done', 'under: 1 of 5 workouts this week', 'big facts: 48 minutes | 16 sets | 4,640 kg lifted | + 1% more than last time', 'record: Record, Bench Press | 88.5 kg \u00d7 4 | Your best was 86 kg.', RECORD, NUDGE,
     'Bench Press | 88.5 kg | 4 sets of 4 | Main lift | Record | Up 4.5 kg on last time', 'Overhead Press | 52 kg | 3 sets of 6 | - | - | 1 more rep than last time', 'Incline Dumbbell Press | 27 kg | 3 sets of 10 | - | - | Up 2 kg on last time',
     'Cable Fly | 16 kg | 3 sets of 12 | - | - | Same as last time', '+ Triceps Pushdown | 25 kg | 3 sets of 12 | - | - | Up 2.5 kg on last time', FLOAT],
   // seven of sixteen: 5,190 lb, and too short for a length
-  'end-early': [ended('7 of 7'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 7 sets | 5,190 lb lifted | \u221249 % on last time', 'row Record: Bench Press | 195 lb \u00d7 4 | Your best was 190 lb', RECORD, NUDGE].concat(LIST, FLOAT),
-  'end-first': [ended('1 of 1').replace('sets', 'set'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 1 set | 240 lb lifted', 'coach: Coach | First time on Dumbbell Curl: that is the one to beat.', NUDGE, 'Dumbbell Curl | 30 lb | 1 set of 8 | - | - | First time', FLOAT],
-  'end-carry': [ended('4 of 4'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 4 sets | 3,280 lb lifted | \u221268 % on last time', 'row Record: Bench Press | 205 lb \u00d7 4 | Your best was 190 lb',
+  'end-early': [ended('7 of 7'), 'page: Push day done', 'under: 1 of 5 workouts this week', 'big facts: 7 sets | 5,190 lb lifted | 49% less than last time', 'record: Record, Bench Press | 195 lb \u00d7 4 | Your best was 190 lb.', RECORD, NUDGE].concat(LIST, FLOAT),
+  'end-first': [ended('1 of 1').replace('sets', 'set'), 'page: Push day done', 'under: 1 of 5 workouts this week', 'big facts: 1 set | 240 lb lifted', 'coach: Coach | First time on Dumbbell Curl: that is the one to beat.', NUDGE, 'Dumbbell Curl | 30 lb | 1 set of 8 | - | - | First time', FLOAT],
+  'end-carry': [ended('4 of 4'), 'page: Push day done', 'under: 1 of 5 workouts this week', 'big facts: 4 sets | 3,280 lb lifted | 68% less than last time', 'record: Record, Bench Press | 205 lb \u00d7 4 | Your best was 190 lb.',
     'ask: Bench Press went 205 lb, the plan said 195 lb. | Carried on, the weeks to come start from there. | Carry it on > act:carry:Bench Press', RECORD, NUDGE, 'Bench Press | 205 lb | 4 sets of 4 | Main lift | Record | Up 20 lb on last time', FLOAT],
   // the page's own words stand until the Coach's have come
-  'end-key': [ended('16 of 16'), 'page: Push day done', 'line: 1 of 5 workouts this week [tick]', 'facts: 16 sets | 10,230 lb lifted | 48 minutes | +1 % on last time', 'row Record: Bench Press | 195 lb \u00d7 4 | Your best was 190 lb', RECORD].concat(LIST, REST, FLOAT),
+  'end-key': [ended('16 of 16'), 'page: Push day done', 'under: 1 of 5 workouts this week', 'big facts: 48 minutes | 16 sets | 10,230 lb lifted | + 1% more than last time', 'record: Record, Bench Press | 195 lb \u00d7 4 | Your best was 190 lb.', RECORD].concat(LIST, REST, FLOAT),
   waiting: ['Push day | waiting | 7 of 16 sets', 'at: Incline Dumbbell Press 0 | Set 1 of 3 | 60 lb by 2.5, in each hand | 10 reps by 1 | - | Next: Cable Fly'].concat(BENCH_DONE, PRESS_DONE, INCLINE_NOW, FLY0, TRI0, 'button: Resume > act:resume'),
 });
 
@@ -472,8 +473,8 @@ pressing('begun on a Sunday, done on Monday: last week\u2019s, and Done leads to
   });
   same('Sunday', [got.a, got.open], [true, ['2026-12-27', 'open', 10]]);
   await page.clock.fastForward(48 * 60000); await page.evaluate(() => { _dayTick(); });
-  same('Monday', await page.evaluate(async () => { await __do('finish'); await __yes(); const s = getSessions()[0], m = _wkModel(1), o = [todayISO(), currentWeek, s.date, s.week, m.state, m.end.page.blocks.map((b) => b.id).slice(0, 2)]; o.push(await __do('done'), _lgScreen(1).route && _lgScreen(1).route.day); return o; }),
-    ['2026-12-28', 11, '2026-12-27', 10, 'end', ['facts', 'records'], 'ok', '2026-12-28']);
+  same('Monday', await page.evaluate(async () => { await __do('finish'); await __yes(); const s = getSessions()[0], m = _wkModel(1), o = [todayISO(), currentWeek, s.date, s.week, m.state, !!m.end.page.line, m.end.page.blocks.map((b) => b.id).slice(0, 2)]; o.push(await __do('done'), _lgScreen(1).route && _lgScreen(1).route.day); return o; }),
+    ['2026-12-28', 11, '2026-12-27', 10, 'end', false, ['facts', 'records'], 'ok', '2026-12-28']);
 }, { clock: { time: new Date('2026-12-27T23:41:00') }, seed: { kt_notif_offered: '1' } });
 pressing('the Coach\u2019s words take the place of the page\u2019s when they land', 'end-key', async (page) => {
   const got = await page.evaluate(async () => {
