@@ -747,7 +747,8 @@ Then: `-fpSmoke`'s ping and the root's pieces negotiated; the keyboard sequences
 composer on the keys, typed words in the chat's store, Back with the keys up, a
 pop to the hub on the tab root, the composer's words kept across a present and a
 relaunch, a web field's keys gone when the chat covers it, on the tab root when the
-Coach tab is selected, a short chat's newest message in view as the keys come up,
+Coach tab is selected (the field is on Log with the page itself on the glass: from
+build 67 that launch's policy file says `screens.log` "off"), a short chat's newest message in view as the keys come up,
 and the page's pending photo in the native composer, its preview measured in the
 shots: 140 pt with the keys down, 96 with them up, N5's cap); a real coach turn
 from the native composer on `tools/coach-stub.py`, a stand-in for Anthropic's
