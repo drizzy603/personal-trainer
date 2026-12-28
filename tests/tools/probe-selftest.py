@@ -713,13 +713,14 @@ function u16(s) { var bin = []; for (var i = 0; i < s.length; i++) { var c = s.c
 function unU16(b) { var bin = atob(b), parts = [], chunk = [];
   for (var i = 0; i + 1 < bin.length; i += 2) { chunk.push(bin.charCodeAt(i) | (bin.charCodeAt(i + 1) << 8)); if (chunk.length === 8192) { parts.push(String.fromCharCode.apply(null, chunk)); chunk = []; } }
   parts.push(String.fromCharCode.apply(null, chunk)); return parts.join(''); }
-function kept(k) { return k !== 'kt_apikey' && k !== 'kt_last_open' && k !== 'kt_wch_log' && k.indexOf('kt__store') !== 0; }
+function kept(k) { return ['kt_apikey', 'kt_last_open', 'kt_wch_log', 'kt_last_autobackup', 'kt_last_autobackup_hash'].indexOf(k) < 0 && k.indexOf('kt__store') !== 0; }
 """
 
 # The prepare pattern (native-chat.py's scen_prepare): what the container holds, kept to put back; a key and a programme
 # when there are none; the native chat's device switch on. kt_last_open (the visit stamp), kt_wch_log (the watch bridge's
-# breadcrumbs: every boot adds one) and the native copy's own kt__store keys are the app's to move (spec 128 leaves the
-# first two out too); the key is never read out, only whether it is the probe's.
+# breadcrumbs: every boot adds one), the two stamps of the page's own daily backup (written at any paint of a day that has
+# none yet, so also right after a put-back) and the native copy's own kt__store keys are the app's to move (spec 128 leaves
+# the first two out too, shellscen's e_progress.py all of them); the key is never read out, only whether it is the probe's.
 SNAP_JS = U16 + r"""
 var o = {}, keys = [];
 for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
@@ -2972,6 +2973,35 @@ def self_test():
         for suf in ('', '-wal', '-shm'):
             if os.path.exists(cache + suf):
                 os.remove(cache + suf)
+    # What a run puts back, the three page scripts run as the page runs them (Node when the Mac has it): a phone that never
+    # backed up, a run's logs on it, the put-back, and the backup the page writes by itself at its next paint, with its two
+    # stamps (28 Dec 2026: progress-routes.py's put-back on a new container failed on them, and every run after it stopped).
+    if shutil.which('node'):
+        store = {'kt_week_monday': '2026-12-28', 'kt_note': 'a\ud83d'}
+        steps = [['snap', SNAP_JS, {}], ['write', {'kt_sessions': '[1]', 'kt_week_monday': 'x', 'kt_last_autobackup': 'd', 'kt_last_autobackup_hash': '1'}],
+                 ['put', RESTORE_JS, {'keyKind': 'none'}], ['write', {'kt_last_autobackup': 'd', 'kt_last_autobackup_hash': '2', 'kt_last_open': '9', 'kt_wch_log': '[]'}],
+                 ['same', SAME_JS, {}], ['write', {'kt_runs': '[]', 'kt_note': 'b'}], ['left', SAME_JS, {}]]
+        js = '''var o = JSON.parse(require('fs').readFileSync(0, 'utf8')), m = new Map(Object.entries(o.store)), out = {}, snap = null;
+var localStorage = { get length() { return m.size; }, key: function (i) { return Array.from(m.keys())[i]; }, getItem: function (k) { return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { m.set(k, String(v)); }, removeItem: function (k) { m.delete(k); } };
+function getCustomRoutine() { return {}; } function render() {}
+(async function () {
+  for (var s of o.steps) {
+    if (s[0] === 'write') { Object.keys(s[1]).forEach(function (k) { m.set(k, s[1][k]); }); continue; }
+    var a = Object.assign({ probeKey: o.key, snap: snap }, s[2]);
+    out[s[0]] = await (new (Object.getPrototypeOf(async function () {}).constructor)('args', 'localStorage', 'getCustomRoutine', 'render', s[1]))(a, localStorage, getCustomRoutine, render);
+    if (s[0] === 'snap') snap = out.snap.snap;
+  }
+  console.log(JSON.stringify({ out: out, now: Array.from(m.keys()).sort(), monday: m.get('kt_week_monday') }));
+})();'''
+        r = subprocess.run(['node', '-e', js], input=json.dumps({'store': store, 'steps': steps, 'key': PROBE_KEY}), capture_output=True, text=True)
+        try:
+            got = json.loads(r.stdout)
+        except ValueError:
+            got = {'out': {}, 'error': r.stderr[-300:]}
+        same, left = (got['out'].get(k) or {} for k in ('same', 'left'))
+        case('what a run wrote is put back, and the page\'s own stamps (its visit, its log, its last backup) are no leftover',
+             same.get('diff') == [] and same.get('compared') == 2 and same.get('key') == 'none' and got.get('monday') == '2026-12-28', got)
+        case('a value that is not back and one that was added are named', left.get('diff') == ['kt_note', 'kt_runs (added)'], got)
     if bad:
         print('probe-selftest self-test: %d of %d cases wrong' % (len(bad), n[0]))
         return 1
