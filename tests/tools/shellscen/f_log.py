@@ -40,7 +40,8 @@ own Log (WEB): as Progress' word, with no runner on it.
                 goes (its sheet stands, alone: the probe's own wait for a sheet that is up says so, since the state's
                 `form` is only the store's word; every wait of the launch is held to what it was meant to answer,
                 FORM_WAITS), the sheet's rest (a finger where the bar is lands on RestView as the sheet has
-                come up, and no longer half a second later); then each form saved by what its Save sends and undone by the
+                come up and still 0.15 s later, and on the form 0.55 s after the first: a rest of 0.15 s or less, or
+                of 0.6 s or more, fails; what the drill does not hold is where Save lies under that finger); then each form saved by what its Save sends and undone by the
                 toast: the form's own key back to the byte, no log, programme or goal changed
   log-twice     double taps: Start (one overview, one act taken), a day (the glass on that day), a weigh-in's Delete in
                 one task (one row gone, the second refused busy), the row that moved up pressed 0.6 s later (held by the
@@ -88,6 +89,7 @@ HELD = 'press: what was under the finger has just changed'   # the shell's own r
 # The probe's words for a form's sheet on its way up or down: the sheet's own, and the stack's, which UIKit says is in a
 # transition for as long as a sheet presented over it moves (the probe asks the stack first).
 MOVING = ('its sheet is moving', 'its stack is moving')
+REST_STILL, REST_OVER = 150, 550        # log-forms' second and third finger on a form's sheet, ms after the first (the rest is 0.35 s)
 NO_FORM = 'no form is up'               # the probe's word for a wait for a form while the store has none
 # log-forms' first launch: what each of its seven waits is meant to answer. The second and the fifth are 1 ms long and
 # meant to run out: a sheet on its way up (120 ms after its button), and the first form's sheet on its way down, or
@@ -667,8 +669,12 @@ def slide_checks(d):
         ('a second form asked for while the first one\'s sheet still went: its sheet stands (the probe\'s wait for a form whose sheet is up answered within 8 s), alone, and the '
          'first was put away', d['first'] == 'weight' and d['going'] in MOVING + (NO_FORM,) and d['second'] == 'measures' and d['stood'] is True and d['putAway'] is True,
          {k: d[k] for k in ('first', 'going', 'second', 'stood', 'putAway')}),
-        ('the sheet\'s rest: a finger where the bar is lands on RestView as the sheet has come up, and no longer 0.55 s later; nothing was tapped',
-         len(d['taps']) == 2 and 'RestView' in d['taps'][0] and 'RestView' not in d['taps'][1] and d['taps'][1] != 'None' and d['still'] == 'log', {k: d[k] for k in ('taps', 'still')}),
+        # the first finger comes up to 50 ms (the probe's poll) after the sheet is up, so the second is 0.15 to 0.2 s into
+        # the rest and the third 0.55 to 0.6 s after its start: a rest of 0.15 s or less, or of 0.6 s or more, fails
+        ('the sheet\'s rest: a finger where the bar is lands on RestView as the sheet has come up and still %d ms later, and on the form itself %d ms after the first (the rest lasts '
+         'longer than 0.15 s and less than 0.6 s: it is 0.35 s); nothing was tapped' % (REST_STILL, REST_OVER),
+         len(d['taps']) == 3 and 'RestView' in d['taps'][0] and 'RestView' in d['taps'][1] and 'RestView' not in d['taps'][2] and d['taps'][2] != 'None' and d['still'] == 'log',
+         {k: d[k] for k in ('taps', 'still')}),
     ]
 
 
@@ -678,7 +684,8 @@ def scen_forms(c):
     ev = shell.shell_probe(c.sim, 'log-forms', [[
         wait(1500), *seed('rest'), *press('place:run', ms=500), step('log.press', id='form:run'), wait(120), step('log.wait', form=True, ms=1), js('cut', TAB_JS, tab='progress'),
         wait(1500), state('cut short'), mark('cut-short'), step('tapTab', tab='log'), step('log.wait', ms=8000), *look('back'), step('log.cancel'),
-        *press('place:body', ms=500), state('body'), step('log.press', id='form:weight'), step('log.wait', form=True, ms=8000), tap, wait(550), tap, *look('first'), mark('first'),
+        *press('place:body', ms=500), state('body'), step('log.press', id='form:weight'), step('log.wait', form=True, ms=8000), tap, wait(REST_STILL), tap,
+        wait(REST_OVER - REST_STILL), tap, *look('first'), mark('first'),
         js('away', TAB_JS, tab='progress'), js('again', TAB_JS, tab='log'), step('log.press', id='form:measures'), step('log.wait', form=True, ms=1),
         step('log.wait', form=True, ms=8000), wait(500), *look('second'), mark('second'), js('leave', TAB_JS, tab='progress'), wait(1500), state('left'),
         step('tapTab', tab='log'), step('log.wait', ms=8000), *look('end')]], timeout=150)
@@ -982,7 +989,7 @@ def SELF_TEST(case):
     wrote = ['log.at body sent', 'log.read weight sent', 'form weight up, 2 fields, 0 typed', 'log.at body sent', 'form weight put away', 'log.at body sent', 'log.read measures sent',
              'form measures up, 6 fields, 0 typed']
 
-    def forms_launch(first=waited(True, 577), second=waited(True, 1007), press=pressed('form:#1'), taps=(rest, host)):
+    def forms_launch(first=waited(True, 577), second=waited(True, 1007), press=pressed('form:#1'), taps=(rest, rest, host)):
         return [{'ev': 'js', 'label': 'seed', 'result': {'ok': True, 'week': 3, 'started': True, 'today': 'rest'}}, waited(True, 4), pressed('place:#2'), pressed('form:#1'),
                 waited(False, 50, MOVING[1]), made('cut short', tab='progress'), {'ev': 'tapTab', 'tab': 'log', 'activated': True}, waited(True, 0), made('back', place='run', day='none'),
                 owned('back'), {'ev': 'unknownStep', 'op': 'log.cancel'}, pressed('place:#3'), made('body', place='body', day='none'), pressed('form:#2'), first,
@@ -1034,11 +1041,24 @@ def SELF_TEST(case):
     case('%s: a key the app keeps for itself may differ after Undo (said as a fact, not judged)' % S_FORMS,
          all(ok for _, ok, _ in form_checks(dict(good, **{'run': but(kt_runs='8:f', kt_coach_card='1:y'), 'run undone': but(kt_coach_card='1:y')}))))
     slide = {'up': MOVING[0], 'cut': None, 'cutRest': True, 'tapped': True, 'first': 'weight', 'going': MOVING[1], 'second': 'measures', 'stood': True, 'putAway': True,
-             'taps': ['a finger on progress lands outside the bar (on RestView)', 'a finger on progress lands outside the bar (on UIDimmingView)'], 'still': 'log'}
+             'taps': [rest, rest, 'a finger on progress lands outside the bar (on UIDimmingView)'], 'still': 'log'}
     judge(S_FORMS + ' (slides)', slide_checks, slide, (('up', 'ok', 0), ('up', 'no form is up', 0), ('up', None, 0), ('cut', {'kind': 'run'}, 0), ('cutRest', False, 0), ('tapped', False, 0),
                                                       ('first', None, 1), ('going', 'ok', 1), ('going', None, 1), ('second', 'weight', 1), ('second', None, 1), ('putAway', False, 1), ('stood', False, 1), ('stood', None, 1),
-                                                      ('taps', slide['taps'][:1], 2), ('taps', [slide['taps'][1]] * 2, 2), ('taps', [slide['taps'][0]] * 2, 2),
-                                                      ('taps', [slide['taps'][0], 'None'], 2), ('still', 'progress', 2)))
+                                                      ('taps', slide['taps'][:1], 2), ('taps', slide['taps'][:2], 2), ('taps', slide['taps'][1:], 2), ('taps', [host] * 3, 2),
+                                                      ('taps', [rest, host, host], 2), ('taps', [rest] * 3, 2), ('taps', [rest, rest, 'None'], 2), ('taps', [host, rest, host], 2),
+                                                      ('taps', slide['taps'] + [host], 2), ('still', 'progress', 2)))
+    rows, sent = played(scen_forms, [forms_launch()])
+    seq = ops(sent[0][1])
+    at = seq.index(('state', 'body', None))
+    case('%s: the launch taps the bar three times under the first form: as its sheet has come up, %d ms later and %d ms after the first' % (S_FORMS, REST_STILL, REST_OVER),
+         [x[:2] for x in seq[at:at + 9]] == [('state', 'body'), ('log.press', 'form:weight'), ('log.wait', None), ('tapTab', 'progress'), ('wait', None), ('tapTab', 'progress'), ('wait', None),
+                                             ('tapTab', 'progress'), ('state', 'first')]
+         and [x.get('ms') for x in sent[0][1][0][at + 3:at + 8] if x.get('op') == 'wait'] == [REST_STILL, REST_OVER - REST_STILL], seq[at:at + 9])
+    words = 'the sheet\'s rest'
+    for what, taps in (('cut to a tenth of a second (the second finger already lands on the form)', (rest, host, host)), ('that never ends', (rest, rest, rest)),
+                       ('of none at all', (host, host, host))):
+        rows, _ = played(scen_forms, [forms_launch(taps=taps)])
+        case('%s: the drill on a launch with a rest %s fails the rest\'s check, alone' % (S_FORMS, what), [w.startswith(words) for ok, w in rows if not ok] == [True], [w for ok, w in rows if not ok])
 
     # a launch's waits against what each was meant to answer; `went`: log-forms' as three recorded runs gave them (iOS 27.0)
     went = ['ok', MOVING[1], 'ok', 'ok', MOVING[1], 'ok', 'ok']
