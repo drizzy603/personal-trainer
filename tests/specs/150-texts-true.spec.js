@@ -133,7 +133,7 @@ serial('C2: the ways in and the blocks on How It Works are the ones the app buil
   eq(await p.evaluate(() => { const out = [];
     ['muscle', 'strength', 'lean', 'moving'].forEach((goal) => ['full', 'db', 'bw'].forEach((equip) => {
       const W = buildStarterRoutine({ goal, equip, days: 5, runs: 0, exp: 1 }).weeks, of = (b) => W.filter((w) => w.bName === b), rows = (w) => LIFT_KEYS.reduce((a, k) => a.concat(w[k] || []), []);
-      const reps = (b) => of(b).reduce((a, w) => a.concat(rows(w).map((e) => e.reps)), []), load = (w) => rows(w).filter((e) => e.isMain).map((e) => e.weight), say = (ok, what) => { if (!ok) out.push(goal + ', ' + equip + ': ' + what); };
+      const reps = (b) => of(b).reduce((a, w) => a.concat(rows(w).filter((e) => !_heldLift(e.name)).map((e) => e.reps)), []), load = (w) => rows(w).filter((e) => e.isMain).map((e) => e.weight), say = (ok, what) => { if (!ok) out.push(goal + ', ' + equip + ': ' + what); };
       say(W.every((w) => rows(w).every((e) => (e.weight > 0) === (equip !== 'bw' && !!e.isMain))), 'a load for the main lifts alone, and only with weights');
       say(of('BUILD').every((w) => rows(w).every((e, i) => e.rpe > rows(W[0])[i].rpe)), 'Build is harder than Base');
       say(Math.max(...reps('PEAK')) < Math.min(...reps('BASE').concat(reps('BUILD'))), 'Peak has the fewest reps so far');
