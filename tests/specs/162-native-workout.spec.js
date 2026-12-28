@@ -273,6 +273,24 @@ Object.keys(ALOUD).forEach((state) => pressing('said aloud: ' + state, state, as
   const got = await page.evaluate((l) => { const m = _wkModel(1); return [l, m.lifts.find((x) => x.key === l).sets.map((s) => s.spoken), m.rest ? m.rest.spoken : '']; }, ALOUD[state][0]);
   same('said', got, ALOUD[state]);
 }));
+// A set in the two lines of its field: the load, and under it how many; one line where there is nothing to load.
+const TWO = {
+  record: [['Bench Press', '195 lb/4 reps, 195 lb/4 reps, 195 lb/4 reps, 195 lb/4 reps'], ['Incline Dumbbell Press', '60 lb/10 reps, 60 lb/10 reps, 60 lb/10 reps']],
+  kg: [['Bench Press', '88.5 kg/4 reps, 88.5 kg/4 reps, 88.5 kg/4 reps, 88.5 kg/4 reps']],
+  odd: [['Dumbbell Curl', '30 lb/8 reps, 30 lb/8 to 10 reps'], ['Calf Raise', '135 lb/to the limit, 135 lb/to the limit'], ['Back Squat', '225 lb/3 reps, 185 lb/8 reps, 185 lb/8 reps'], ['Plank', '45 s, 45 s'],
+    ['Pull Up', '8 reps, 8 reps, 8 reps'], ['Farmer Carry', '70 lb/40, 70 lb/40'], ['Face Pull', '15 reps']],
+  'odd-body': [['Pull Up', '8 reps, +10 lb/6 reps, +10 lb/8 reps']],
+};
+Object.keys(TWO).forEach((state) => pressing('in two lines: ' + state, state, async (page) => {
+  const got = await page.evaluate((l) => { const m = _wkModel(1); return l.map((x) => [x, m.lifts.find((y) => y.key === x).sets.map((s) => (s.lines || []).join('/')).join(', ')]); }, TWO[state].map((x) => x[0]));
+  same('lines', got, TWO[state]);
+}));
+pressing('in two lines: one rep, a loaded hold, words of the plan\u2019s own', 'odd', async (page) => {
+  const got = await page.evaluate(() => [['Bench Press', '195 lb \u00d7 1'], ['Bench Press', '1 rep'], ['Plank', '25 lb \u00d7 45 s'], ['Bench Press', '95 lb \u00d7 8 or more'], ['Bench Press', '95 lb \u00d7 8 each side'], ['Bench Press', 'To the limit'], ['Farmer Carry', '40']]
+    .map((x) => _wkLines(x[0], x[1]).join('/')));
+  same('lines', got, ['195 lb/1 rep', '1 rep', '25 lb/45 s', '95 lb/8 or more reps', '95 lb/8 each side', 'To the limit', '40']);
+});
+
 // What a correction of a set steps by, for an exercise that has one done: the same as the set to come, with what stands for a
 // 0 and what stands before the rest always there, since the number changes under the finger.
 const BY = {

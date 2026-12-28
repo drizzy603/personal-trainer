@@ -168,6 +168,10 @@
      "n": 1,
      "state": "done",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "load": "195",
      "count": "4",
      "effort": "8",
@@ -178,6 +182,10 @@
      "n": 2,
      "state": "done",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "load": "195",
      "count": "4",
      "effort": "9",
@@ -187,12 +195,20 @@
      "n": 3,
      "state": "now",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "spoken": "Set 3, 195 lb, 4 reps, next"
     },
     {
      "n": 4,
      "state": "todo",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "spoken": "Set 4, 195 lb, 4 reps"
     }
    ],
@@ -271,18 +287,30 @@
      "n": 1,
      "state": "todo",
      "text": "115 lb × 6",
+     "lines": [
+      "115 lb",
+      "6 reps"
+     ],
      "spoken": "Set 1, 115 lb, 6 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "115 lb × 6",
+     "lines": [
+      "115 lb",
+      "6 reps"
+     ],
      "spoken": "Set 2, 115 lb, 6 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "115 lb × 6",
+     "lines": [
+      "115 lb",
+      "6 reps"
+     ],
      "spoken": "Set 3, 115 lb, 6 reps"
     }
    ],
@@ -343,18 +371,30 @@
      "n": 1,
      "state": "todo",
      "text": "60 lb × 10",
+     "lines": [
+      "60 lb",
+      "10 reps"
+     ],
      "spoken": "Set 1, 60 lb, 10 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "60 lb × 10",
+     "lines": [
+      "60 lb",
+      "10 reps"
+     ],
      "spoken": "Set 2, 60 lb, 10 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "60 lb × 10",
+     "lines": [
+      "60 lb",
+      "10 reps"
+     ],
      "spoken": "Set 3, 60 lb, 10 reps"
     }
    ],
@@ -420,18 +460,30 @@
      "n": 1,
      "state": "todo",
      "text": "35 lb × 12",
+     "lines": [
+      "35 lb",
+      "12 reps"
+     ],
      "spoken": "Set 1, 35 lb, 12 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "35 lb × 12",
+     "lines": [
+      "35 lb",
+      "12 reps"
+     ],
      "spoken": "Set 2, 35 lb, 12 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "35 lb × 12",
+     "lines": [
+      "35 lb",
+      "12 reps"
+     ],
      "spoken": "Set 3, 35 lb, 12 reps"
     }
    ],
@@ -496,18 +548,30 @@
      "n": 1,
      "state": "todo",
      "text": "55 lb × 12",
+     "lines": [
+      "55 lb",
+      "12 reps"
+     ],
      "spoken": "Set 1, 55 lb, 12 reps"
     },
     {
      "n": 2,
      "state": "todo",
      "text": "55 lb × 12",
+     "lines": [
+      "55 lb",
+      "12 reps"
+     ],
      "spoken": "Set 2, 55 lb, 12 reps"
     },
     {
      "n": 3,
      "state": "todo",
      "text": "55 lb × 12",
+     "lines": [
+      "55 lb",
+      "12 reps"
+     ],
      "spoken": "Set 3, 55 lb, 12 reps"
     }
    ],

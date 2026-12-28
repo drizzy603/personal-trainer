@@ -161,6 +161,10 @@
      "n": 1,
      "state": "done",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "load": "195",
      "count": "4",
      "effort": "8",
@@ -171,6 +175,10 @@
      "n": 2,
      "state": "done",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "load": "195",
      "count": "4",
      "effort": "8",
@@ -180,6 +188,10 @@
      "n": 3,
      "state": "done",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "load": "195",
      "count": "4",
      "effort": "8",
@@ -189,6 +201,10 @@
      "n": 4,
      "state": "done",
      "text": "195 lb × 4",
+     "lines": [
+      "195 lb",
+      "4 reps"
+     ],
      "load": "195",
      "count": "4",
      "effort": "8",
@@ -273,6 +289,10 @@
      "n": 1,
      "state": "done",
      "text": "115 lb × 6",
+     "lines": [
+      "115 lb",
+      "6 reps"
+     ],
      "load": "115",
      "count": "6",
      "effort": "8",
@@ -282,6 +302,10 @@
      "n": 2,
      "state": "done",
      "text": "115 lb × 6",
+     "lines": [
+      "115 lb",
+      "6 reps"
+     ],
      "load": "115",
      "count": "6",
      "effort": "8",
@@ -291,6 +315,10 @@
      "n": 3,
      "state": "done",
      "text": "115 lb × 6",
+     "lines": [
+      "115 lb",
+      "6 reps"
+     ],
      "load": "115",
      "count": "6",
      "effort": "8",
@@ -374,6 +402,10 @@
      "n": 1,
      "state": "done",
      "text": "60 lb × 10",
+     "lines": [
+      "60 lb",
+      "10 reps"
+     ],
      "load": "60",
      "count": "10",
      "effort": "9",
@@ -383,6 +415,10 @@
      "n": 2,
      "state": "done",
      "text": "60 lb × 10",
+     "lines": [
+      "60 lb",
+      "10 reps"
+     ],
      "load": "60",
      "count": "10",
      "effort": "9",
@@ -392,6 +428,10 @@
      "n": 3,
      "state": "done",
      "text": "60 lb × 10",
+     "lines": [
+      "60 lb",
+      "10 reps"
+     ],
      "load": "60",
      "count": "10",
      "effort": "9",
@@ -470,6 +510,10 @@
      "n": 1,
      "state": "done",
      "text": "35 lb × 12",
+     "lines": [
+      "35 lb",
+      "12 reps"
+     ],
      "load": "35",
      "count": "12",
      "effort": "9",
@@ -479,6 +523,10 @@
      "n": 2,
      "state": "done",
      "text": "35 lb × 12",
+     "lines": [
+      "35 lb",
+      "12 reps"
+     ],
      "load": "35",
      "count": "12",
      "effort": "9",
@@ -488,6 +536,10 @@
      "n": 3,
      "state": "done",
      "text": "35 lb × 12",
+     "lines": [
+      "35 lb",
+      "12 reps"
+     ],
      "load": "35",
      "count": "12",
      "effort": "9",
@@ -564,6 +616,10 @@
      "n": 1,
      "state": "done",
      "text": "55 lb × 12",
+     "lines": [
+      "55 lb",
+      "12 reps"
+     ],
      "load": "55",
      "count": "12",
      "effort": "9",
@@ -573,6 +629,10 @@
      "n": 2,
      "state": "done",
      "text": "55 lb × 12",
+     "lines": [
+      "55 lb",
+      "12 reps"
+     ],
      "load": "55",
      "count": "12",
      "effort": "9",
@@ -582,6 +642,10 @@
      "n": 3,
      "state": "done",
      "text": "55 lb × 12",
+     "lines": [
+      "55 lb",
+      "12 reps"
+     ],
      "load": "55",
      "count": "12",
      "effort": "9",

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-19"/>
+<meta name="build" content="20261228-20"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26162,6 +26162,13 @@ function _wkToDo(name, w, reps){
   if(n && _heldLift(name)) r+=' s'; else if(n && !load && !_timedLift(name)) r+=r==='1' ? ' rep' : ' reps';
   return load ? load+' \u00d7 '+r : r;
 }
+// The same in the two lines of its field: the load, and under it how many, with its word; one line where there is nothing to
+// load.
+function _wkLines(name, t){
+  var p=t.split(' \u00d7 '), end=' to the limit';
+  if(p.length<2) return t.slice(-end.length)===end ? [t.slice(0, -end.length), end.slice(1)] : [t];
+  return [p[0], /^\d+( to \d+| or more)?$/.test(p[1]) && !_timedLift(name) ? p[1]+(p[1]==='1' ? ' rep' : ' reps') : p[1]];
+}
 // A set as VoiceOver says it: '195 lb, 4 reps', '45 seconds'. A carry keeps its bare number: metres or steps, nobody says.
 function _wkAloud(name, t){
   t=t.replace(' \u00d7 ', ', ').replace(/(\d+) s$/, function(x, n){ return _prgMany(+n, 'second'); });
@@ -26216,6 +26223,7 @@ function _wkLift(ex, now, more){
     var w=is==='done' ? _wkNum(runnerWeightsLog, name, k, w0) : is==='now' || !P.own ? w0 : P.loads[t], r=is==='done' ? _wkNum(runnerRepsLog, name, k, r0) : r0;
     rs.push(is==='done' ? r : P.reps[t]); ls.push(w);
     s.text=is==='done' || (is==='now' && r>0) ? _wkSaid(name, w, r) : _wkToDo(name, w, P.reps[t]);
+    s.lines=_wkLines(name, s.text);
     if(is==='done'){
       s.load=String(wDisp(w)||0); s.count=String(r); if(!_timedLift(name)) s.effort=_wkLeft(name, k);
       if(_setRecord(name, k)!=null) s.mark='Record';
