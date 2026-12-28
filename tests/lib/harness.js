@@ -1289,6 +1289,17 @@ function shellMock(arg) {
     },
     // 68: the owner makes the workout full or small (its arrow, a tap on the small bar); the page's answer to workout.at
     size: (size) => workoutTo(size),
+    // a native screen over the page falls on its own (a withdrawal, a third failure), and what needs it with it
+    drop: (screen, why) => {
+      if (!live() || !over(screen)) return Promise.reject(new Error('drop: a screen over the page, under a live tab root'));
+      const on = (doc.negotiated || []).filter((p) => doc.off.indexOf(p) < 0), stay = R.depend(on.filter((p) => p !== screen), true);
+      const gone = on.filter((p) => stay.indexOf(p) < 0);
+      gone.forEach((p) => { doc.off.push(p); scene[p] = 'web'; if (p === 'workout') scene.back = null; });
+      save();
+      const told = sendAll(gone.map((p) => ['screens.off', { screen: p, why: p === screen ? why || 'withdrawn' : 'needs' }]));
+      syncCovered(); syncBar();
+      return told;
+    },
     // the scene falls back (10.3's order); draft: the native composer's words
     fallBack: (why, draft) => {
       if (!live()) return Promise.reject(new Error('off: no live tab root'));

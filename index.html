@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-6"/>
+<meta name="build" content="20261228-8"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -26308,8 +26308,9 @@ function _wkRestEnds(){
 // A set has gone in (runnerCompleteSet filed it). A pair's other half follows at once; anything else after a rest, which
 // leads there; nothing follows the last one.
 function _wkLogged(ex, set){
-  var x=runnerSession.exercises, i=x.indexOf(ex), b=ex.ss ? x[i+1] : null, a=i>0 && x[i-1].ss ? x[i-1] : null, K, to, said;
-  _wkRestEnds(); runnerEngaged=false; _wristMirror=null; _ssReturnIdx=null;
+  var x=runnerSession.exercises, i=x.indexOf(ex), b=ex.ss ? x[i+1] : null, a=i>0 && x[i-1].ss ? x[i-1] : null, beat=_runnerPrBeat, K, to, said;
+  _wkRestEnds(); _runnerPrBeat=beat; runnerEngaged=false;   // (the record this set made: today's deck says it, should it take over in this rest)
+  _wristMirror=null; _ssReturnIdx=null;
   runnerExIdx=b && _runnerTodo(b)>0 ? i+1 : a && _runnerTodo(a)>0 ? i-1 : i;
   to=_wkIdx(); if(to>=0) runnerExIdx=to;
   K=_wkOf(); K.from={lift:ex.name, set:set, at:Date.now()}; K.ask=_timedLift(ex.name) ? null : {lift:ex.name, set:set, said:false};
@@ -26456,6 +26457,7 @@ function _wkFinish(){
 }
 // The summary is done with: Log stands on the day it was filed.
 function _wkClose(){
+  if(!_wk.end) return;
   var s=_wkFiled(); _wk.end=null; _prgPic=null;
   _lgGo('workout', {day:s ? String(s.date).slice(0,10) : todayISO()});
   _fpSync(); render();
@@ -26488,7 +26490,9 @@ document.addEventListener('visibilitychange', function(){ if(document.visibility
 function _wkAt(size){
   if(size!=='full' && size!=='small') return _prgNo('bad-args');
   if(!_fp.shown.workout) return _prgNo('off');
-  _wk.size=size; _saveRunnerDraft(); return {ok:true};
+  _wk.size=size; _saveRunnerDraft();
+  if(size==='small' && _wk.end) setTimeout(_wkClose, 0);   // a summary has no small size: put down, or left for another tab, it is done with
+  return {ok:true};
 }
 // A page that starts again under an open native workout (iOS ended it, the app lives on) puts the workout back as it stood,
 // a rest running on: what the draft does not hold is noted beside it, in the scene. After a start of the app itself there is
@@ -32051,6 +32055,7 @@ function _onWatchLive(json){
     });
     if(changed){
       haptic('light');
+      if(_wkNative()) _wkRestEnds();   // the watch rests by its own clock: the one here led to a set that is done
       // The wrist is the logging surface — the phone card goes passive
       // ledger unless the user is mid-set here. Mirror means mirror: the
       // deck follows the wrist to the exercise it just logged, and a quiet
