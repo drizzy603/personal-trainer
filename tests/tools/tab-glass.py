@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""The selected Coach, Settings or Progress tab under the glass bar, read from the app's own pixels (plan 11-shell.md H9 fix-1, What (3);
+"""The selected Coach, Settings, Progress or Log tab under the glass bar, read from the app's own pixels (plan 11-shell.md H9 fix-1, What (3);
 contract 6.1, delta 16.1 and 16.3).
 
 iOS 26.x draws the glass tab bar's platter and items in the style it reads from what lies under the bar, iOS 27 in its
 container's (FPUI TabBarLook). FPKit's test host draws no window (it has no window scene), so TabBarGroundTests checks
 what 26.x reads there and this reads what it draws: the real app on an iOS 26+ simulator, every Coach screen the shell
-owns, the Coach tab WEB over the page, the native Settings (build 65) and the native Progress (build 66), in each room
-and each phone appearance. The selected item (its glyph and its title: Coach on the Coach's screens, Settings on Settings',
-Progress on Progress') must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
+owns, the Coach tab WEB over the page, the native Settings (build 65), the native Progress (build 66) and the native Log
+(build 67), in each room and each phone appearance. The selected item (its glyph and its title: Coach on the Coach's
+screens, Settings on Settings', Progress on Progress', Log on the Log's) must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
 capsule it sits on and against the platter.
 
   tab-glass.py --phone UDID --app App.app [--no-install] [--rooms lime,heavyweight] [--looks light,dark]
                [--only waiting,connect,hub,chat,toast,web,webafter,hubagain,chatagain,settings,settingspage,settingsafter,
-                       progress,progresspage,progressafter]
+                       progress,progresspage,progressafter,log,logday,logplace,logworkout,logafter]
                [--out DIR] [--min 3]
 
-Six launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
+Seven launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
 -fpIgnoreMarker, -devNav coach, -devTheme; the page's coach calls go to a closed loopback port, -fpApiBase):
   waiting  the Coach tab's WAITING ground (contract 1.4: from the scene's start until the page declares coachHome, at
            most 3 s after its hello's answer), held for a launch of its own: the first launch stages a page that never
@@ -51,8 +51,20 @@ The sixth is the native Progress' (build 66; -devNav progress), with a programme
   progress       the main screen, its cards under the bar
   progresspage   a page pushed over it (Programme week: short, so the ground alone lies under the bar)
   progressafter  the main screen again, back from that page and from a visit (the run's editor, a sheet of the page)
+The seventh is the native Log's (build 67; -devNav log), on a week of its own put in first: today the one lift day, every
+other day a rest day, so that today's page has the button that floats over the bar and another day's has none:
+  log         the main screen on today, its Start floating over the bar
+  logday      another day of the week's strip, a rest day: no float
+  logplace    another place (the second of the model's), its own float
+  logworkout  the workout open (Start, the overview, Begin workout): the tab is the page's own for as long as it is, the
+              page's runner under the bar
+  logafter    the native Log again, on today, once that workout is finished and its COMPLETE sheet closed: after the
+              day, the place and the workout
+Whether a page has a float is asked of the page's own model at each state (the probe's state does not say it).
 Each shot is read only for the state it claims: the probe's state just before it must show Coach selected (Settings in
-the fifth launch, Progress in the sixth), the bar shown, the tab's mode (NATIVE or WEB), its root (connect or hub), the chat pushed or not and the toast up. The fourth
+the fifth launch, Progress in the sixth, Log in the seventh: there the Log NATIVE on its main screen with the place, the
+day and the float each state names, the page's own with its runner open under `logworkout`, and that workout seen before
+`logafter`), the bar shown, the tab's mode (NATIVE or WEB), its root (connect or hub), the chat pushed or not and the toast up. The fourth
 launch's shots also need the hub NATIVE before the switch went off, the tab WEB while it was off, and the switch off
 and back as the page answers; the fifth's the list NATIVE with no visit, Theme alone open under `settingspage` and no page
 open under the other two, and the visit seen to have come and gone before `settingsafter`; the sixth's the same way, its main screen drawn with its
@@ -79,6 +91,9 @@ screenshots/out/tab-glass/<runtime>).
 
 Exit 0 when every check passes; 1 when any fails, each failure saying what; 2 on bad arguments, a phone below iOS 26, a
 bar PLATTERS has no numbers for, an app that is not --app's under --no-install, or no Pillow.
+
+  tab-glass.py --self-test    the judging of the Log's five states on made-up readings, then one field wrong at a time
+                              (no simulator)
 """
 import argparse
 import datetime
@@ -103,7 +118,8 @@ LOOKS = ('light', 'dark')
 AGAIN = ('webafter', 'hubagain', 'chatagain')        # the fourth launch's states, in its order
 SETTINGS = ('settings', 'settingspage', 'settingsafter')   # the fifth launch's (build 65)
 PROGRESS = ('progress', 'progresspage', 'progressafter')   # the sixth launch's (build 66)
-STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS + PROGRESS
+LOG = ('log', 'logday', 'logplace', 'logworkout', 'logafter')   # the seventh launch's (build 67)
+STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS + PROGRESS + LOG
 # The bar's size -> the platter's inset from each side and its height, points: the iPhone 17 Pro's bar and the Pro Max's
 # (iPhone 17 Pro Max, iPhone 18 Pro Max), each measured from the platter's edges in a frame over Lime's dark ground.
 PLATTERS = {(402, 83): (21.0, 62.0), (440, 83): (21.0, 62.0)}
@@ -137,6 +153,35 @@ lsSet('kt_sessions', [{ id: 1700000000001, date: d(2), type: 'Push', week: 1, no
 lsSet('kt_runs', [{ id: 1700000000002, date: d(1), distance: 5.2, time: '27:30', type: 'easy', note: '' }]);
 render(); return true;
 """
+# What the Log's launch needs: the starter programme in its week 3, this week's plan one lift day, today, and six rest days.
+LOG_PLAN_JS = r"""
+if (!getCustomRoutine()) { setCustomRoutine(buildStarterRoutine({goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1})); _startProgramme(); }
+var cr = getCustomRoutine(), dow = (new Date(args.today + 'T12:00:00').getDay() + 6) % 7;
+lsSet('kt_week', 3); currentWeek = 3; localStorage.setItem('kt_week_monday', addDays(args.today, -dow));
+var slot = getWeekPlanForWeek(3).map(function (p) { return p.type; }).filter(function (t) { return _planEntry(t).isLift; })[0];
+cr.weekPlan = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return i === dow ? slot : 'Rest'; });
+cr.weeks.forEach(function (w) { delete w.weekPlan; });
+// a workout an earlier launch of this run finished or left open is gone: today's page must offer its Start again
+if (typeof _runnerInProgress === 'function' && _runnerInProgress()) _runnerDraftGone();
+localStorage.removeItem('kt_runner_draft');
+var ok = setCustomRoutine(cr) !== false && lsSet('kt_sessions', []) !== false;
+if (typeof recomputePRs === 'function') recomputePRs();
+render();
+var now = getWeekPlan()[dow] || {};
+return { ok: ok, started: _programmeStarted(), week: currentWeek, today: now.isLift ? 'lift' : String(now.type), places: _lgModel(0).places.map(function (p) { return p.id; }) };
+"""
+# Whether the page of the Log that is on the glass has a float, by the page's own model (building it writes nothing): the
+# place is the page's sub-tab, which the iPhone keeps in step; the day is given, since only the iPhone knows it.
+FLOAT_JS = r"""
+var id = _lgPlace(logSubTab), p = _lgModel(0).places.filter(function (x) { return x.id === id; })[0];
+var pg = p && p.pages.filter(function (x) { return id !== 'workout' || x.id === args.iso; })[0];
+return { place: id, page: !!pg, float: !!(pg && pg.float), runner: typeof runnerOpen !== 'undefined' && !!runnerOpen };
+"""
+BEGIN_JS = ("var b = Array.prototype.filter.call(document.querySelectorAll('button'), function (x) { return x.textContent.trim() === 'Begin workout'; })[0];"
+            " if (!b) return { clicked: false }; b.click(); return { clicked: true };")
+SETS_JS = "if (typeof runnerOpen === 'undefined' || !runnerOpen) return { open: false }; runnerLogAllAtTarget(); return { open: true };"
+FINISH_JS = "if (typeof runnerOpen === 'undefined' || !runnerOpen) return { open: false }; runnerFinishSession(); return { open: true };"
+COMPLETE_JS = "closeCompleteSheet(); return true;"
 SWITCH_MS = 4500                                    # past the switch's own toast and the tab's change of hands
 
 
@@ -465,6 +510,8 @@ def run_combo(sim, rep, opts, room, look, only, results, cells):
         run_settings(sim, rep, opts, room, look, only, results, cells)
     if set(PROGRESS) & set(only):
         run_progress(sim, rep, opts, room, look, only, results, cells)
+    if set(LOG) & set(only):
+        run_log(sim, rep, opts, room, look, only, results, cells)
 
 
 def run_again(sim, rep, opts, room, look, only, results, cells):
@@ -554,6 +601,86 @@ def run_progress(sim, rep, opts, room, look, only, results, cells):
         'progressafter': ([], 'the main screen again after a page and a visit, the bar down during the visit', 'progressafter (the main screen after a visit)')})
 
 
+def log_states(ev):
+    """What each state of the Log's launch read: {state: {selected, bar, mode, visit, path, drawn, place, day, float, runner}}."""
+    out = {}
+    for st in LOG:
+        e = ev.state(st)
+        r, own = root_of(e), (e or {}).get('log') or {}
+        f = (ev.last('js', label='float ' + st) or {}).get('result')
+        f = f if isinstance(f, dict) else {}
+        out[st] = {'selected': r.get('selected'), 'bar': (r.get('bar') or {}).get('hidden'), 'mode': (r.get('log') or {}).get('mode'),
+                   'visit': own.get('visit'), 'path': own.get('path'), 'drawn': bool(own.get('blocks')), 'place': own.get('place'), 'day': own.get('day'),
+                   'float': f.get('float'), 'floatOf': f.get('place'), 'runner': f.get('runner'), 'frame': (r.get('bar') or {}).get('frame')}
+    return out
+
+
+def log_holds(st, got, plan):
+    """Whether the Log's state `st` is the one its shot claims, on what `log_states` read (`got`) and the plan's answer."""
+    g = got.get(st) or {}
+    planned = isinstance(plan, dict) and plan.get('ok') is True and plan.get('started') is True and plan.get('today') == 'lift'
+    shown = planned and g.get('selected') == 'log' and g.get('bar') is False and bool(g.get('frame'))
+    native = shown and g.get('mode') == 'native' and g.get('visit') is False and g.get('path') == [] and g.get('drawn') and g.get('runner') is False
+    if st == 'log':
+        return bool(native and g.get('place') == 'workout' and g.get('day') == 'today' and g.get('floatOf') == 'workout' and g.get('float') is True)
+    if st == 'logday':
+        return bool(native and g.get('place') == 'workout' and g.get('day') == 'another' and g.get('floatOf') == 'workout' and g.get('float') is False)
+    if st == 'logplace':
+        return bool(native and g.get('place') not in (None, 'workout') and g.get('floatOf') not in (None, 'workout') and g.get('float') is True)
+    if st == 'logworkout':
+        return bool(shown and g.get('mode') == 'web' and g.get('runner') is True)
+    w = got.get('logworkout') or {}
+    return bool(native and g.get('place') == 'workout' and g.get('day') == 'today' and w.get('mode') == 'web' and w.get('runner') is True)
+
+
+LOG_SAYS = {
+    'log': ('the native Log on today, Workout, its Start floating over the bar', 'log (today, with the float)'),
+    'logday': ('the native Log on another day, a rest day with no float', 'logday (a rest day, no float)'),
+    'logplace': ('the native Log on another place, with that place\'s float', 'logplace (another place, with its float)'),
+    'logworkout': ('the workout open: the tab the page\'s own, its runner under the bar', 'logworkout (the page\'s runner under the bar)'),
+    'logafter': ('the native Log on today again, after the day, the place and the workout', 'logafter (the native Log after the workout)')}
+
+
+def run_log(sim, rep, opts, room, look, only, results, cells):
+    """The seventh launch: the native Log under the bar on today (the float over the bar), on a rest day (no float), on
+    another place, then the workout open in the tab (the page's own) and the native Log again once it is finished. Every
+    step runs whatever `only` asks for; only the asked states are shot."""
+    theme, _ = ROOMS[room]
+    scen = '%s/%s' % (room, look)
+    pre = os.path.join(opts.out, '%s-%s' % (room, look))
+    day = datetime.date.today()
+    dow = day.weekday()
+    other = 1 if dow else 2                      # the strip's days count from Monday, 1 to 7: a day that is not today
+    iso = lambda n: (day - datetime.timedelta(days=dow - (n - 1))).isoformat()
+    drawn = {'op': 'log.wait', 'path': [], 'ms': 8000}
+    press = lambda cid: [{'op': 'log.press', 'id': cid}, wait(1200), drawn]
+    at = lambda st, d: [js('float ' + st, FLOAT_JS, iso=iso(d)), *held_shot(st, only)]
+    steps = [wait(1500), js('plan', LOG_PLAN_JS, today=day.isoformat()), wait(1000), drawn, *at('log', dow + 1),
+             *press('strip:#%d' % other), *at('logday', other), *press('place:#2'), *at('logplace', dow + 1),
+             *press('place:#1'), *press('strip:#%d' % (dow + 1)), {'op': 'log.press', 'id': 'start'}, wait(1500), js('begin', BEGIN_JS), wait(2500),
+             *at('logworkout', dow + 1), js('sets', SETS_JS), wait(900), js('finish', FINISH_JS), wait(2600), js('complete', COMPLETE_JS), wait(1500), drawn, *at('logafter', dow + 1)]
+    ev = probe(sim, '%s-%s-log' % (room, look), [steps], ['-devNav', 'log', '-devTheme', theme], lambda label: '%s-%s.png' % (pre, label), timeout=180)
+    plan = (ev.last('js', label='plan') or {}).get('result')
+    got = log_states(ev)
+    for st in LOG:
+        if st not in only:
+            continue
+        p = '%s-%s.png' % (pre, st)
+        says, what = LOG_SAYS[st]
+        g = dict(got[st])
+        frame = g.pop('frame')
+        ok = log_holds(st, got, plan) and os.path.exists(p)
+        detail = dict(g, shot=os.path.exists(p))
+        if not ok:   # what the launch did, only where it is needed
+            detail.update(plan=plan, steps=[{k: x.get(k) for k in ('ev', 'id', 'ok', 'error')} for x in ev if str(x.get('ev')).startswith('log.')],
+                          begin=(ev.last('js', label='begin') or {}).get('result'), timedOut=ev.timedOut)
+        if not rep.check(scen, '%s: the shot\'s state (Log selected, the bar shown, %s)' % (st, says), ok, detail):
+            cells.append((st, p if os.path.exists(p) else None, False))
+            continue
+        ok = judge(rep, scen, what, p, frame, opts.min, results, '%s/%s' % (scen, st), tab='log')
+        cells.append((st, p, ok))
+
+
 def yesterday():
     return (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
 
@@ -598,6 +725,42 @@ def native_tab(sim, rep, opts, room, look, only, results, cells, tab, states, ph
         cells.append((st, p, ok))
 
 
+def self_test():
+    """The Log's states as `log_holds` judges them: a made-up reading of the five that passes, then one field wrong at a
+    time, each of which must fail the state it belongs to (and `logafter` when the workout was not seen)."""
+    plan = {'ok': True, 'started': True, 'today': 'lift'}
+    base = {'selected': 'log', 'bar': False, 'mode': 'native', 'visit': False, 'path': [], 'drawn': True, 'place': 'workout', 'day': 'today',
+            'float': True, 'floatOf': 'workout', 'runner': False, 'frame': '{{0, 791}, {402, 83}}'}
+    good = {'log': dict(base), 'logday': dict(base, day='another', float=False), 'logplace': dict(base, place='body', day='none', floatOf='body'),
+            'logworkout': dict(base, mode='web', visit=None, path=None, drawn=False, place=None, day=None, runner=True), 'logafter': dict(base, float=False)}
+    rows = []
+
+    def case(name, ok, detail=''):
+        rows.append((name, bool(ok)))
+        print('%s  %s%s' % ('ok  ' if ok else 'FAIL', name, '' if ok else ' -- %s' % (detail,)))
+    case('the five states of the Log\'s launch as they should read all hold', all(log_holds(st, good, plan) for st in LOG), {st: log_holds(st, good, plan) for st in LOG})
+    faults = {
+        'log': (('selected', 'progress'), ('bar', True), ('mode', 'web'), ('visit', True), ('path', ['thisweek']), ('drawn', False), ('place', 'body'), ('day', 'another'),
+                ('float', False), ('floatOf', 'body'), ('runner', True), ('frame', None)),
+        'logday': (('day', 'today'), ('float', True), ('mode', 'web'), ('place', 'body')),
+        'logplace': (('place', 'workout'), ('float', False), ('floatOf', 'workout'), ('mode', 'web'), ('path', ['weighins'])),
+        'logworkout': (('mode', 'native'), ('runner', False), ('bar', True), ('selected', 'coach')),
+        'logafter': (('mode', 'web'), ('day', 'another'), ('place', 'body'), ('visit', True), ('runner', True))}
+    for st, wrong in faults.items():
+        for k, v in wrong:
+            got = dict(good, **{st: dict(good[st], **{k: v})})
+            case('%s with %s %r does not hold' % (st, k, v), log_holds(st, got, plan) is False)
+    for k, v in (('mode', 'native'), ('runner', False)):
+        got = dict(good, logworkout=dict(good['logworkout'], **{k: v}))
+        case('logafter does not hold when the workout before it read %s %r (it was not seen open)' % (k, v), log_holds('logafter', got, plan) is False)
+    for k, v in (('ok', False), ('started', False), ('today', 'Rest')):
+        case('no state holds on a plan that answered %s %r' % (k, v), not any(log_holds(st, good, dict(plan, **{k: v})) for st in LOG))
+    case('no state holds with no answer from the plan', not any(log_holds(st, good, None) for st in LOG))
+    bad = [n for n, ok in rows if not ok]
+    print('tab-glass self-test: %d cases, %s' % (len(rows), 'every verdict as expected' if not bad else '%d FAILED' % len(bad)))
+    return 1 if bad else 0
+
+
 def hold_sim_lock():
     """Re-runs this script under tests/tools/simlock.sh's hold of the paired simulators (a hold of this run's caller
     counts: simlock takes it as held)."""
@@ -610,9 +773,10 @@ def hold_sim_lock():
 
 
 def main():
-    ap = argparse.ArgumentParser(description='The selected Coach, Settings or Progress tab under the glass bar, from the app\'s pixels (H9 fix-1).')
-    ap.add_argument('--phone', required=True, help='the simulator\'s UDID (an iPhone of an iOS 26+ runtime)')
-    ap.add_argument('--app', required=True, help='the Debug App.app (tests/tools/fp-build.sh glass builds one)')
+    ap = argparse.ArgumentParser(description='The selected Coach, Settings, Progress or Log tab under the glass bar, from the app\'s pixels (H9 fix-1).')
+    ap.add_argument('--phone', help='the simulator\'s UDID (an iPhone of an iOS 26+ runtime)')
+    ap.add_argument('--app', help='the Debug App.app (tests/tools/fp-build.sh glass builds one)')
+    ap.add_argument('--self-test', action='store_true', help='the judging of the Log\'s states on made-up readings (no simulator)')
     ap.add_argument('--no-install', action='store_true', help='run the app the phone holds: it must be --app\'s')
     ap.add_argument('--rooms', default='lime,heavyweight', help='rooms, comma separated (lime, heavyweight)')
     ap.add_argument('--looks', default='light,dark', help='phone appearances, comma separated (light, dark)')
@@ -620,6 +784,10 @@ def main():
     ap.add_argument('--out', default='', help='where the frames go (default screenshots/out/tab-glass/<runtime>)')
     ap.add_argument('--min', type=float, default=3.0, help='the least contrast the selected item may have (default 3)')
     opts = ap.parse_args()
+    if opts.self_test:
+        sys.exit(self_test())
+    if not opts.phone or not opts.app:
+        ap.error('--phone and --app are needed (or --self-test)')
     rooms = [x for x in opts.rooms.split(',') if x]
     looks = [x for x in opts.looks.split(',') if x]
     only = [x for x in opts.only.split(',') if x]

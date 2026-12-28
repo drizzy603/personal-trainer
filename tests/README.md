@@ -1059,7 +1059,7 @@ DD=$(tests/tools/fp-build.sh glass)       # the Debug app, built as 61 at least
 python3 tests/tools/tab-glass.py --phone <an iPhone 17 Pro or Pro Max simulator, iOS 26 or 27> --app "$DD"/Build/Products/Debug-iphonesimulator/App.app
 ```
 
-`tools/tab-glass.py` reads the selected Coach, Settings or Progress tab under the native glass bar from
+`tools/tab-glass.py` reads the selected Coach, Settings, Progress or Log tab under the native glass bar from
 screenshots of the real app (plan task H9 fix-1, contract 6.1): the Coach tab's
 WAITING ground (held for a launch by a staged page that never says hello), the
 connect screen, the hub, the pushed chat with and without the page's toast, Coach
@@ -1068,8 +1068,12 @@ scene (the owner's Native Coach switch off and on again, as the page flips it):
 Coach WEB over the hidden stack that still holds the hub, the hub again and the
 chat pushed over it; the native Settings (build 65: its list, its Theme page
 over it, and the list again after a visit); and the native Progress (build 66: its
-main screen, Programme week over it, and the main screen again after a visit); all of it in each room and each phone
-appearance, 124 checks. The selected
+main screen, Programme week over it, and the main screen again after a visit); and the native Log (build 67, on a
+week of its own, today the one lift day: today with its Start floating over the bar, a rest day with no float, another
+place with its float, the workout open in the tab, where the page's runner lies under the bar, and the native Log again
+once that workout is finished; whether a page has a float is asked of the page's model, and `--self-test` holds the
+judging of these five states with one field wrong at a time); all of it in each room and each phone
+appearance, 164 checks. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
 claims. iOS 26.x draws the glass from what a scroll view under the bar shows and in
