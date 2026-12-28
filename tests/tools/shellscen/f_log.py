@@ -88,6 +88,9 @@ OUT = ': one is out'                    # the shell's line for a press whose act
 COLD_HOLD = 3000                        # the page's FP_COLD_HOLD (ms)
 WAY_IN = 600                            # the Home Screen's own way into the app, from the app's launch (ms): its shots are not judged
 GROUNDS = {'heavyweight': 245.0, 'dark': 11.0}   # a room's ground as a shot reads it (mean luminance)
+# The system's own launch screen (LaunchScreen.storyboard: Heavyweight's paper in every room) stands until the app's first
+# frame, which no log line times: in a room with another ground its shots are told from the app's by what follows them.
+LAUNCH = GROUNDS['heavyweight']
 RETRY_JS = "var b = document.getElementById('fp-log-retry'); if (!b) return { clicked: false }; b.click(); return { clicked: true };"
 BEGIN_JS = ("var b = Array.prototype.filter.call(document.querySelectorAll('button'), function (x) { return x.textContent.trim() === 'Begin workout'; })[0];"
             " if (!b) return { clicked: false }; b.click(); return { clicked: true };")
@@ -290,20 +293,31 @@ def kind_of(grid, ref):
 
 def cold_checks(d):
     """The judging of one cold start, on what its launch gave (`d`): [(what, ok, detail)]. `shots` are (ms from the app's
-    launch, kind, luminance), those of the Home Screen's way in left out."""
+    launch, kind, luminance), those of the Home Screen's way in left out; `began` is the document's start on that clock.
+    The 3 s are the page's own (FP_COLD_HOLD): what it may wait on its stand-in once its document has begun. Before
+    that the glass waits for WebKit, as under every build, and how long that took is said beside the result, not judged:
+    on a simulator that had just run another tool it took 3.4 s at a load of 3, and 1.3 s when calm."""
     kinds = [k for _, k, _ in d['shots']]
     at = kinds.index('log') if 'log' in kinds else None
     bare = [(t, l) for t, k, l in d['shots'][:at] if k == 'bare'] if at is not None else []
     gap = None if d['heard'] is None or d['origin'] is None else d['heard'] - d['origin']
     span = d['shots'][at][0] - bare[0][0] if bare else 0
+    # the last shot that was still bare, counted from the document's start
+    late = None if d.get('began') is None else (bare[-1][0] - d['began'] if bare else 0)
+    # the room's ground once it has shown, and before it only the launch screen's: paper after Lime's ground is a flash
+    own = [abs(l - d['ground']) <= 8 for _, l in bare]
+    since = own.index(True) if True in own else len(own)
+    grounds = all(own[since:]) and all(abs(l - LAUNCH) <= 8 for _, l in bare[:since])
     return [
         ('the first state has the native Log in front, on today, the page holding only its stand-in', is_screen(d['first'], place='workout', day='today') and d['first'].get('hollow') is True,
          d['first']),
         ('the page presented the Log once, the shell heard it within 3 s of the document\'s start, and the page never drew its own Log meanwhile',
          d['presents'] == 1 and gap is not None and 0 <= gap < COLD_HOLD and d['late'] == 0, {'presents': d['presents'], 'ms from the document': gap, 'late lines': d['late']}),
-        ('on the glass from the launch on: a ground with nothing on it, then the native Log as it stands at rest, nothing else between or after; the ground is the room\'s and stood no longer than 3 s',
-         at is not None and set(kinds[:at]) <= {'bare'} and set(kinds[at:]) == {'log'} and all(abs(l - d['ground']) <= 8 for _, l in bare) and span <= COLD_HOLD,
-         {'shots': [(t, k) for t, k, _ in d['shots']], 'grounds': sorted({l for _, l in bare}), 'the room\'s': d['ground'], 'bare for': span}),
+        ('on the glass from the launch on: a ground with nothing on it, then the native Log as it stands at rest, nothing else between or after; the ground is the room\'s '
+         '(before it only the launch screen\'s, never after it), and no shot is still bare 3 s after the document\'s start',
+         at is not None and set(kinds[:at]) <= {'bare'} and set(kinds[at:]) == {'log'} and grounds and late is not None and late < COLD_HOLD,
+         {'shots': [(t, k) for t, k, _ in d['shots']], 'grounds': sorted({l for _, l in bare}), 'the room\'s': d['ground'], 'the document began': d.get('began'),
+          'last bare shot, from the document\'s start': late, 'bare from the first judged shot (WebKit\'s start in it)': span}),
     ]
 
 
@@ -328,6 +342,7 @@ def cold_start(c, name, tmp, ref, args=()):
     d = {'first': seen(ev, 'first'), 'presents': len(pres), 'heard': pres[0].get('wall') if pres else None, 'origin': cold.get('origin'),
          'late': len([x for x in shell.page_events(ev, 'log') if LATE in str(x.get('text'))]), 'shots': [(t, k, l) for t, (k, l) in read if t >= WAY_IN],
          'ground': GROUNDS.get(cold.get('room'), GROUNDS['heavyweight'])}
+    d['began'] = None if d['origin'] is None else d['origin'] - launched
     times = {'way in': [(t, k) for t, (k, _) in read if t < WAY_IN], 'document began': None if d['origin'] is None else d['origin'] - launched,
              'present heard': None if d['heard'] is None else d['heard'] - launched, 'drawn after bootDone': (ev.first('log.wait') or {}).get('ms'), 'paints': cold.get('paints')}
     return d, times
@@ -355,6 +370,24 @@ def scen_cold(c):
             for what, ok, detail in cold_checks(d):
                 c.rep.check(s, 'start %d: %s' % (i, what), ok, detail)
             c.rep.fact(s, 'start %d (1-minute load %.0f), ms from the app\'s launch: %s; its shots: %s' % (i, load, times, [(t, k) for t, k, _ in d['shots']]))
+        # one start in Lime, whose ground is not the launch screen's: the first frame's room is the launch's own (-devTheme)
+        lime = []
+
+        def rest_lime(events):
+            if events.first('state') and not lime:
+                p = os.path.join(tmp, 'ref-lime.png')
+                c.sim.screenshot(p)
+                lime.append(cells(p))
+        ev = shell.shell_probe(c.sim, 'log-cold-lime-rest', [[step('log.wait', ms=8000), wait(900), *look('rest'), wait(2500)]], args=['-devTheme', 'dark'], during=rest_lime)
+        lime = lime[0] if lime else None
+        load = shell.load1()
+        d, times = cold_start(c, 'log-cold-lime', tmp, lime, args=['-devTheme', 'dark'])
+        c.rep.check(s, 'a start in Lime: the Log at rest in that room was shot to hold it against, and the start read its ground as Lime\'s', bool(lime) and kind_of(lime, lime)[0] == 'log'
+                    and kind_of(lime, ref)[0] == 'other' and is_screen(seen(ev, 'rest'), place='workout', day='today') and d['ground'] == GROUNDS['dark'],
+                    {'face': seen(ev, 'rest'), 'ground': d['ground'], 'against Heavyweight\'s shot': kind_of(lime, ref)[0] if lime else None})
+        for what, ok, detail in cold_checks(d):
+            c.rep.check(s, 'the start in Lime: %s' % what, ok, detail)
+        c.rep.fact(s, 'the start in Lime (1-minute load %.0f), ms from the app\'s launch: %s; its shots: %s' % (load, times, [(t, k, round(l)) for t, k, l in d['shots']]))
         d, times = cold_start(c, 'log-cold-web', tmp, ref, args=shell.web_log(c))
         got = [ok for _, ok, _ in cold_checks(d)]
         c.rep.check(s, 'the same judging on a start with the Log off by the policy file finds the page\'s own Log: its state, its present and its shots each fail', got == [False, False, False],
@@ -840,13 +873,23 @@ def SELF_TEST(case):
     case('%s: the same words drawn elsewhere, half a Log, or a Log with no shot to hold it against read other' % S_COLD,
          kind_of(log[30:] + log[:30], log)[0] == 'other' and kind_of(log[:150] + [245.0] * 78, log)[0] == 'other' and kind_of(log, None)[0] == 'other')
     shots = [(700, 'bare', 244.6), (1100, 'bare', 244.6), (1500, 'log', 244.9), (1900, 'log', 244.9)]
-    judge(S_COLD, cold_checks, {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots, 'ground': 245.0},
+    judge(S_COLD, cold_checks, {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots, 'ground': 245.0, 'began': 300},
           (('first', web, 0), ('first', dict(base, hollow=False), 0), ('first', dict(base, day='another'), 0), ('presents', 0, 1), ('presents', 2, 1), ('heard', 5003100, 1),
            ('heard', None, 1), ('late', 1, 1), ('shots', shots + [(2500, 'bare', 244.6)], 2), ('shots', shots[:2], 2), ('shots', [(700, 'bare', 11.0)] + shots[1:], 2),
            ('shots', [shots[0], (1100, 'other', 240.0)] + shots[2:], 2), ('shots', shots + [(2500, 'other', 240.0)], 2), ('shots', [(700, 'other', 240.0)] + shots[1:], 2),
-           ('shots', [shots[0], shots[1], (3900, 'log', 244.9)], 2), ('shots', [], 2)))
+           ('shots', [shots[0], (3400, 'bare', 244.6), (3900, 'log', 244.9)], 2), ('began', None, 2), ('shots', [], 2)))
+    case('%s: a start whose document began late (WebKit\'s own start) passes while the Log is up within 3 s of it, however long the glass was bare before' % S_COLD,
+         all(ok for _, ok, _ in cold_checks({'first': base, 'presents': 1, 'heard': 5004074, 'origin': 5003358, 'late': 0, 'ground': 245.0, 'began': 3358,
+                                             'shots': [(836, 'bare', 245.0), (1522, 'bare', 245.0), (2891, 'bare', 245.0), (3586, 'bare', 245.0), (4318, 'log', 245.0)]})))
+    dark = [(700, 'bare', 244.6), (1100, 'bare', 11.2), (1500, 'log', 30.0), (1900, 'log', 30.0)]
+    judge(S_COLD + ' (Lime)', cold_checks, {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': dark, 'ground': 11.0, 'began': 300},
+          (('shots', [dark[1], dark[0]] + dark[2:], 2), ('shots', [dark[0], dark[1], (1300, 'bare', 244.6)] + dark[2:], 2), ('shots', [(700, 'bare', 120.0)] + dark[1:], 2),
+           ('shots', [dark[0], (1100, 'bare', 60.0)] + dark[2:], 2), ('ground', 245.0, 2)))
+    case('%s: a start in Lime with no shot of the launch screen, or none of the bare ground, passes too' % S_COLD,
+         all(ok for _, ok, _ in cold_checks({'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': dark[1:], 'ground': 11.0, 'began': 300}))
+         and all(ok for _, ok, _ in cold_checks({'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': [dark[0]] + dark[2:], 'ground': 11.0, 'began': 300})))
     case('%s: a start that is drawn from its first judged shot passes' % S_COLD, all(ok for _, ok, _ in cold_checks(
-        {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots[2:], 'ground': 245.0})))
+        {'first': base, 'presents': 1, 'heard': 5000900, 'origin': 5000000, 'late': 0, 'shots': shots[2:], 'ground': 245.0, 'began': 300})))
 
     old = {'kt_runs': '5:a', 'kt_bw': '9:b', 'kt_measurements': '2:c', 'kt_sports': '2:d', 'kt_sessions': '7:e', 'kt_coach_card': '4:x'}
 

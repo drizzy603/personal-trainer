@@ -487,7 +487,9 @@ draws it: the mean luminance of the bar's frame, under 80 for Lime, over 200 for
 Heavyweight, read through `sips`); `focus`
 (a focused web field, then the chat up and down by the page, Back and the edge
 pan, or navPop on the tab root: no keyboard comes back, the document not
-scrolled; `interactivePop` on with Back, off in setup); `wckill` (WebContent
+scrolled; from build 67 the field needs the page itself on the glass, so on the tab
+root this launch's policy file says `screens.log` "off": `web_log`, the way of every
+check that is about the page and not about the tab; `interactivePop` on with Back, off in setup); `wckill` (WebContent
 killed with the chat up: the new document takes it over, on the tab root
 coachHome too with the Coach tab NATIVE throughout, resynced, nothing resent, the
 open confirm stale; the scene's marks, `fp_chat` `t` or `1`, are there at the new
@@ -629,7 +631,8 @@ Settings, the bar and the Coach untouched, "on" from the next document), `prg-bo
 with Progress and with Settings in front: `watchTabs` writes down the root at every
 frame and the page its own frames, and the web view may have its plain ground only once
 the page has drawn the tab), `prg-tabs` (a page left open and scrolled is there after
-Settings, Log, the Coach, the chat and its Back), `prg-twice` (a day, Delete and its
+Settings, Log, the Coach, the chat and its Back; from build 67 the Log on that tour is
+the iPhone's own screen, the page under it holding only its stand-in), `prg-twice` (a day, Delete and its
 yes, each pressed twice: one card, a question and nothing gone, the second yes taken to the app
 and refused by it, one log gone, and Undo), `prg-data` (a
 run and a workout deleted, each moved, the programme's week, a goal: after each Undo every
@@ -640,12 +643,50 @@ it), `prg-marker` (`presenting progress@...` left behind),
 `prg-breaker` (three `progress.*` questions with no answer: native Progress alone goes
 off) and `prg-classic` (the classic root: no native Progress, the steps errors, About
 saying why).
+`shellscen/f_log.py` (build 67's native Log, on a plan and logs of its own: week 3,
+today a lift, a run or a rest day as the drill needs; the tab root but the last):
+`log-cold` (five cold starts, each shot about twice a second from the launch on and
+read as a grid of the glass: the room's ground with nothing on it, then the native Log
+as it stands at rest, never the page's own Log; before the room's ground only the
+launch screen's paper, never after it; no shot still bare 3 s after the document's
+start, the page's own bound, while the time WebKit took to begin the document stands
+beside the result unjudged: 1.3 s on a calm simulator, 3.4 s right after another
+tool's run; the present heard within 3 s of the document's start and no "the web one
+meanwhile" line; a fact with every start's times and the load; one more start in Lime,
+whose ground is not the launch screen's; then the same judging on a start with the Log
+off by the policy file, where all three checks must fail), `log-links` (a cold start
+by `trovo://start` on a lift day: the overview as a visit, on a run day: the Run place
+with its form, on a rest day: today's page and no toast; by `trovo://share`: the Coach
+first), `log-workout` (Start, Begin workout, away to Progress and back, the app ended
+and Resume, Discard and its question, a second workout finished and COMPLETE closed:
+the workout is the page's own in the tab's slot with the bar where it was, no crash
+mark of the Log's while it is open, and frame by frame the page on its plain ground only
+while the runner stands on it), `log-wckill` (the WebContent killed with a page of the
+Log open, with a form standing and with the workout open: the page stays, the form's
+place is kept and the next taps work, the workout waits with Resume), `log-policy`
+(`screens.log` "off" with a page open, with a form standing and with the workout open;
+only the Log goes, "on" from the next document), `log-switch` (this iPhone's switch off
+and on, at once both ways, the key written and gone, About's line), `log-forms` (a form
+closed while its sheet still comes up, a second form asked for while the first still
+goes, the sheet's rest under a finger on the bar, then each of the four forms saved by
+what its Save sends and undone: every log key, the programme and the goals as before to
+the byte; the keys the app keeps for itself are listed as a fact, not judged),
+`log-twice` (Start, a day, a weigh-in's Delete, Undo and a save with one nonce, each
+pressed twice; for Delete at once, 0.6 s apart and 1.3 s apart; each result names who
+held the second press, the page's `busy` or one of the shell's two lines, and the load
+stands beside it), `log-marker` and `log-breaker` (the crash mark and three questions
+with no answer turn the Log off alone for the pair; About says why; Try native Log
+again) and `log-classic` (the classic root: no native Log, the steps errors, About
+saying why). The other native tabs are read beside each. This binary's probe does not
+know the forms' own steps (`log.type`, `log.save`, `log.cancel` and their kin answer
+`unknownStep`): the run says so as a fact, and no drill types into a form.
 A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
 (b_stream's: its judging on a made-up launch, then one fault at a time; c_stall's:
 the hold on a made-up process table, then the judging, today's close at 9.6 s
-among the faults; d_settings' and e_progress': a made-up state for each thing the owner
+among the faults; d_settings', e_progress' and f_log's: a made-up state for each thing the owner
 can see of the tab, then one field wrong at a time; e_progress' also judges `prg-both`'s
-frames, a double tap's and a write's facts that way).
+frames, a double tap's and a write's facts that way, f_log's the cold start's shots, the
+forms' saves and slides, the double taps and the workout's frames).
 
 **What every run checks besides**: over every state of every launch,
 `leftWindow` and `leftWindowAny` 0 (but in scenarios that take the web view out
@@ -732,7 +773,8 @@ not put one back after a crash; remove the key in Settings first, or run on a
 phone that holds the probe's key or none); then, in both rooms x `simctl ui
 appearance light|dark` x `content_size large|extra-extra-large`, four launches by
 route: `coach/chat`, `coach` (the native hub, its ground drawn in the room),
-`log/workout` (a web tab under the glass bar) and `settings` (from build 65 on the tab
+`log/workout` (a web tab under the glass bar: from build 67 by this launch's policy
+file, `screens.log` "off", since its checks are about the page on the glass) and `settings` (from build 65 on the tab
 root the native list, its ground and bar drawn in the room, then a visit, one of the
 page's sheets over it; elsewhere the page's own Settings), each proving the phone's appearance
 from the app (the page's `prefers-color-scheme` against the combo's: simctl reads
@@ -900,13 +942,15 @@ the tab root (`tapTab`, `retapTab`, `stray`, `waitTab`, `press {where: hub}`,
 composer and the key field, the App's `openURL`, `openURLOnActive`, `share` and
 `sceneCycle` hooks, `-fpOpenURL`, `sceneDestroy`, `blockPage` with its confirming
 `ping`, native Settings' `settings.press`, `.back` and `.retap`, native Progress'
-`progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
+`progress.press`, `.back`, `.close`, `.retap`, `.scroll` and `.wait`, the native Log's
+`log.press`, `.back`, `.close`, `.retap` and `.wait` (build 67), and `watchTabs`), each event's fields and types and each step's error form (a tab that is not
 one, a bar a sheet hides, the shell's confirm over the bar and the hub); setup's
 chat (Cancel, no control named Back); the classic root a device switch pins
 ({kind: classic}, every tab-root step an error); every state's reports
 (`shell.root`, each screen's `host`, `leftWindowAny`, `input`, `replaced`, a key
-window, the page's tabs-mode fields, `settings` and `progress`: ids and kinds, for
-Progress never a lift's name, a log's number or a day) and every event kind's fields (`funnel`,
+window, the page's tabs-mode fields, `settings`, `progress` and `log`: ids and kinds, for
+Progress and the Log never a lift's name, a log's number or a day, for the Log's form its
+kind, its fields' kinds and how many were typed in) and every event kind's fields (`funnel`,
 `screenChanged` in contract 8.1's words, page messages with their receipt time,
 `intent` records with no argument, `type`, `draft` and `share` with no field
 beyond their own (lengths, never the words), `trovoOpen`, `ping`, `fellBack` in
