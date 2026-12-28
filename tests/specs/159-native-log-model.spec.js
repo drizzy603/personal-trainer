@@ -1182,10 +1182,13 @@ serial('a notice\u2019s Share is its button too: it waits while another notice\u
       await __wait(950); o.then.push(await press('notice:review.quiet')); await __wait(60); o.then.push(up());
       // a workout's picture is no notice's: it never waits
       o.workout = [await share('workout', id), await __until(() => drawn() && pic().what === 'workout')];
+      // and nothing waits after one: with the notices' own rest over, a notice's button pressed right after a workout's picture is a tap of its own
+      await __wait(950); const n0 = __fpShell.calls.length;
+      o.workout.push(await share('workout', id), await __until(() => __fpShell.calls.slice(n0).some((c) => c[0] === 'model' && c[1].screen === 'log' && (JSON.parse(c[1].json).picture || {}).state === 'ready')), await press('notice:plateau.quiet')); await __wait(60); o.workout.push(up());
       return o;
     }, id);
     assert(J(r) === J({ up: 'weekwrap review plateau recovery progression carry month', after: ['ok', 'busy', 'busy', true, null],
-      then: ['ok', true, false, 'busy', 'busy', 'review plateau progression carry month', 'ok', 'plateau progression carry month'], workout: ['ok', true] }), 'a notice\u2019s Share: ' + J(r));
+      then: ['ok', true, false, 'busy', 'busy', 'review plateau progression carry month', 'ok', 'plateau progression carry month'], workout: ['ok', true, 'ok', true, 'ok', 'progression carry month'] }), 'a notice\u2019s Share: ' + J(r));
   }, opts);
 });
 serial('a button of a notice that says something else by now does nothing; the Log is told, and the same press then goes', async () => {
@@ -1430,8 +1433,10 @@ serial('a picture from the Log: a month\u2019s, a workout\u2019s, the week\u2019
   }, opts);
   // one that cannot be drawn says so
   await native('notices', async (app, page) => {
-    const r = await page.evaluate(async () => { _drawWeekCard = () => { throw new Error('no canvas'); }; const n = __said().length; await __ask('share', { what: 'week', key: '2026-11-30' }); await __wait(200); return [__said().slice(n), JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).picture.state]; });
-    assert(J(r) === J([['Could not make the picture (err)'], 'failed']), 'not drawn: ' + J(r));
+    const r = await page.evaluate(async () => { _drawWeekCard = () => { throw new Error('no canvas'); }; const n = __said().length; await __ask('share', { what: 'week', key: '2026-11-30' }); await __wait(200); const o = [__said().slice(n), JSON.parse(__fpShell.calls.filter((c) => c[0] === 'model' && c[1].screen === 'log').pop()[1].json).picture.state];
+      // its notice is answered all the same (the key is written as the drawing starts): the button of the one that takes its place waits after it too
+      const press = async (pid) => { const x = await __ask('act', { id: pid }); return x.ok ? 'ok' : x.error; }; o.push(await press('notice:review.quiet')); await __wait(950); o.push(await press('notice:review.quiet')); return o; });
+    assert(J(r) === J([['Could not make the picture (err)'], 'failed', 'busy', 'ok']), 'not drawn: ' + J(r));
   }, opts);
 });
 serial('two quick taps, one thing: the second lies still on whatever the first one brought under the finger, and is a tap again once that has stood', async () => {
