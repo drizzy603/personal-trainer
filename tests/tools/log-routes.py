@@ -3,7 +3,7 @@
 the run's own, each place, a rest day and another lift day of the week, each page behind them and each form, one launch on
 its dev route each, shot once the app says it is drawn.
 
-  log-routes.py --phone UDID [--rooms heavyweight,dark] [--out screenshots/out/native]
+  log-routes.py --phone UDID [--shell BUILD] [--rooms heavyweight,dark] [--out screenshots/out/native]
   log-routes.py --self-test        # the judging on made-up launches (no simulator)
 
 The app is the one the phone holds. A route is `-devNav log/<place>`, `log/day/<iso>`, `log/<page's key>` or
@@ -19,9 +19,11 @@ bundled page has (`_LG_PAGES`) and every form (`_LG_FORMS`) on its list, so a ne
 of block this binary draws (the flag's `log.kinds`) that stood on no screen of the run are said, never judged: a coach's
 card, a question and a notice need states these logs do not make.
 
-Where the binary does not offer the native Log (iOS below 26, a binary before 67, the screen switched off: the flag names no
-`log.kinds`) there is nothing to shoot here: said, exit 0. Where it offers it and the tab is the page's all the same, or the
-app gave no answer, the run fails.
+Where the binary need not offer the native Log (iOS below 26, a binary before 67) and its flag names no `log.kinds`, there is
+nothing to shoot here: said, exit 0. From build 67 on iOS 26 or later a flag that names none fails the run (the piece gone
+from the flag is a fault there, not a quiet line): the build is --shell (test-native.sh passes the built app's
+CFBundleVersion), else the CFBundleVersion of the app the phone holds, and a build or runtime that cannot be read stops the
+run. Where the flag offers the native Log and the tab is the page's all the same, or the app gave no answer, the run fails.
 
 The logs on the phone are the run's own while it lasts (progress-routes.py's, with a measurement, and this week's plan with
 a lift day today) and are put back at the end, read back in a launch of their own; what the first launch kept is also in
@@ -33,7 +35,9 @@ one fails.
 import argparse
 import importlib.util
 import os
+import plistlib
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -106,15 +110,45 @@ def routes(ask):
     return out, left
 
 
-def shoots(flag, at):
-    """Whether there is a native Log to shoot: (True, ''), (False, '') where the binary offers none, or (False, why) where
-    it offers one that is not there, or nothing was read."""
+LOG_BUILD, TABS_OS = 67, 26                 # the first build with the native Log; the first iOS with the tab root
+
+
+def build_of(app):
+    """An app's build (its Info.plist's CFBundleVersion, as text), None when it cannot be read."""
+    if not app:
+        return None
+    try:
+        with open(os.path.join(app, 'Info.plist'), 'rb') as f:
+            v = plistlib.load(f).get('CFBundleVersion')
+    except Exception:  # noqa: BLE001 -- no file, no plist, no dictionary: not read
+        return None
+    return str(v) if v not in (None, '') else None
+
+
+def must_offer(shell, runtime):
+    """Whether this binary must offer the native Log here: True from build 67 on iOS 26 or later (a tab root under the
+    tools' launches, which run on the compiled defaults), False before either, None when the build (`shell`) or the
+    runtime (`iOS-27-0`) cannot be read."""
+    try:
+        build, major = int(shell), int(str(runtime).split('-')[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    return build >= LOG_BUILD and major >= TABS_OS
+
+
+def shoots(flag, at, must=False):
+    """Whether there is a native Log to shoot: (True, ''), (False, '') where the binary offers none and need not, or
+    (False, why) where it offers one that is not there, where it must offer one (`must`) and its flag names none, or
+    where nothing was read."""
     if not isinstance(flag, dict) or 'kinds' not in flag or not isinstance(at, dict):
         return False, 'the app gave no answer: whose the Log tab is was not read'
     mode = (at.get('log') or {}).get('mode')
     if mode == 'native':
         return True, ''
-    return False, 'the binary offers the native Log, and the tab is %s' % ('the page\'s' if mode else 'on no tab root') if flag['kinds'] else ''
+    if flag['kinds']:
+        return False, 'the binary offers the native Log, and the tab is %s' % ('the page\'s' if mode else 'on no tab root')
+    return False, ('this build must offer the native Log here, and its flag names no log.kinds (the piece is gone from the flag: a '
+                   'switch, the policy or a verdict took it, or the binary lost it); the tab is %s' % ('the page\'s' if mode else 'on no tab root')) if must else ''
 
 
 def judge(name, w, ev):
@@ -188,6 +222,25 @@ def self_test():
     for what, a, at in (('offered, and the tab is the page\'s', offers, {'log': {'mode': 'web'}}), ('offered, and no tab root', offers, {'log': None}),
                         ('no state', offers, None), ('no answer of the page', {}, {'log': {'mode': 'web'}}), ('neither', {}, None)):
         case('a run fails where: ' + what, shoots(a, at)[0] is False and bool(shoots(a, at)[1]), shoots(a, at))
+    # the build says whether a flag without the Log is a fault (from 67 on iOS 26 or later) or nothing to shoot
+    case('a build 67 on iOS 26 or later must offer the native Log; a build before it, or iOS below 26, need not',
+         [must_offer(*x) for x in (('67', 'iOS-26-5'), (67, 'iOS-27-0'), ('68', 'iOS-27-2'), ('66', 'iOS-27-0'), ('61', 'iOS-26-5'), ('67', 'iOS-18-5'))]
+         == [True, True, True, False, False, False])
+    case('a build or a runtime that cannot be read is neither: the run stops', [must_offer(*x) for x in ((None, 'iOS-26-5'), ('', 'iOS-26-5'), ('x', 'iOS-27-0'), ('67', '?'))] == [None] * 4)
+    for at in ({'log': {'mode': 'web'}}, {'log': None}):
+        got = shoots(none, at, must=True)
+        case('a build that must offer the native Log and whose flag names none fails, on %s' % ('the tab root' if at['log'] else 'no tab root'),
+             got[0] is False and 'names no log.kinds' in got[1], got)
+    case('a flag that offers it is judged as before whatever the build says', shoots(offers, {'log': {'mode': 'native'}}, must=True) == (True, '')
+         and shoots(offers, {'log': {'mode': 'web'}}, must=True) == shoots(offers, {'log': {'mode': 'web'}}))
+    with tempfile.TemporaryDirectory() as d:
+        case('no Info.plist, or no app at all: the build is not read', build_of(d) is None and build_of('') is None and build_of(None) is None)
+        with open(os.path.join(d, 'Info.plist'), 'wb') as f:
+            plistlib.dump({'CFBundleVersion': '67', 'CFBundleShortVersionString': '1.3'}, f)
+        case('the build is the app\'s CFBundleVersion', build_of(d) == '67', build_of(d))
+        with open(os.path.join(d, 'Info.plist'), 'w') as f:
+            f.write('not a plist')
+        case('an Info.plist that cannot be read gives none', build_of(d) is None)
     keys = {k: k for k in PAGES}
     ask = {'keys': dict(keys, workout='workout:Push', move='move:2026-12-28', run='run:7:2026-12-27'), 'has': {k: True for k in PAGES},
            'days': [{'iso': '2026-12-28', 'today': True, 'kind': 'lift', 'logs': 0}, {'iso': '2026-12-29', 'today': False, 'kind': 'rest', 'logs': 0},
@@ -218,6 +271,7 @@ def main():
     ap.add_argument('--phone')
     ap.add_argument('--rooms', default='heavyweight,dark')
     ap.add_argument('--out', default=os.path.join(HERE, '..', '..', 'screenshots', 'out', 'native'))
+    ap.add_argument('--shell', default='', help='the app\'s build (CFBundleVersion); read from the app the phone holds when not given')
     ap.add_argument('--self-test', action='store_true')
     opts = ap.parse_args()
     if opts.self_test:
@@ -227,6 +281,13 @@ def main():
     out = os.path.abspath(opts.out)
     os.makedirs(out, exist_ok=True)
     sim, bad = glass.Sim(opts.phone), []
+    shell = opts.shell or build_of(sim.sh('xcrun', 'simctl', 'get_app_container', sim.udid, glass.BID, check=False).strip())
+    rt, _name = sim.runtime()
+    must = must_offer(shell, rt)
+    if must is None:
+        print('  FAIL  the app\'s build (%s) or the phone\'s runtime (%s) could not be read: whether this binary must offer the native Log is not known '
+              '(pass --shell <CFBundleVersion>)' % (shell or 'not read', rt))
+        sys.exit(1)
 
     def said(what, why):
         print('  %s  %s%s' % ('FAIL' if why else 'ok  ', what, ': ' + why if why else ''), flush=True)
@@ -257,9 +318,9 @@ def main():
     ev = glass.probe(sim, 'keep', [[wait(1000), js('kept', prt.KEEP_JS), js('flag', FLAG_JS), {'op': 'log.wait', 'path': [], 'ms': 8000}, state('at')]],
                      ['-devNav', 'log'], None)
     kept, flag = (ev.first('js', label='kept') or {}).get('result'), (ev.first('js', label='flag') or {}).get('result') or {}
-    here, why = shoots(flag, ev.state('at'))
+    here, why = shoots(flag, ev.state('at'), must)
     if why or not here:
-        print('  FAIL  ' + why if why else '  this binary offers no native Log here: no native screens to shoot')
+        print('  FAIL  ' + why if why else '  this binary (build %s on %s) offers no native Log here: no native screens to shoot' % (shell, rt))
         sys.exit(1 if why or ev.timedOut else 0)
     if not isinstance(kept, dict) or not kept:
         print('  FAIL  what the phone holds could not be read: nothing was changed')

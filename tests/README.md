@@ -735,7 +735,10 @@ blocks in the store, fields in a form and ink in the shot. Which pages there are
 the page once the logs are in: one that is not there with these logs is said and not shot
 (readiness needs Health's figures), one the logs must give fails; a page of `_LG_PAGES` or
 a form of `_LG_FORMS` that is not on the tool's list fails. The kinds of block and field
-the binary draws that stood on no screen are said, not judged. What the phone held is put
+the binary draws that stood on no screen are said, not judged. From build 67 on iOS 26 or
+later a flag that offers no native Log fails the run (`--shell`, the app's CFBundleVersion,
+which test-native.sh passes, else the build of the app the phone holds; before 67, or below
+iOS 26, it is said and nothing is shot). What the phone held is put
 back as progress-routes.py does (`log-routes-kept.json`), and a kept file of that tool's
 still there stops this one. `--self-test` holds its judging with no simulator.
 

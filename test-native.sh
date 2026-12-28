@@ -144,7 +144,7 @@ python3 tests/tools/progress-routes.py --phone "$PHONE" --rooms "$ROOMS" --out "
 
 echo "── The native Log: its places, two days, every page behind them and every form (build 67), each shot once it is drawn"
 LOG_RC=0
-python3 tests/tools/log-routes.py --phone "$PHONE" --rooms "$ROOMS" --out "$OUT" || LOG_RC=1
+python3 tests/tools/log-routes.py --phone "$PHONE" --shell "$SHELL_BUILD" --rooms "$ROOMS" --out "$OUT" || LOG_RC=1
 
 echo "── The native Coach chat, live (coach/chat in both rooms x appearance x text size, keys, a stand-in coach turn)"
 CHAT_RC=0
