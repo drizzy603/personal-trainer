@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-8"/>
+<meta name="build" content="20261229-9"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12393,7 +12393,8 @@ function _exLast(name){
 // found by either.
 // A muscle alone brings what works it most: "chest" is no Chest Supported Row, "back" no squat.
 var _MUSCLE_SAID=[[/^(chest|pecs?)$/,'chest'],[/^triceps?$/,'triceps'],[/^(shoulders?|delts?)$/,'front side rear'],[/^biceps?$/,'biceps'],[/^lats$/,'lats'],[/^back$/,'lats back'],[/^traps$/,'traps'],[/^forearms?$/,'grip'],
-  [/^glutes?$/,'glutes'],[/^(hamstrings?|hams)$/,'hams'],[/^quads?$/,'quads'],[/^calves$/,'calves'],[/^(abs|core)$/,'abs'],[/^obliques?$/,'sides']];
+  [/^glutes?$/,'glutes'],[/^(hamstrings?|hams)$/,'hams'],[/^quads?$/,'quads'],[/^calves$/,'calves'],[/^(abs|core)$/,'abs'],[/^obliques?$/,'sides'],
+  [/^arms$/,'biceps triceps grip'],[/^legs$/,'quads hams glutes calves inner']];
 function _exFind(q, list){
   var t=String(q||'').toLowerCase().trim(), cut=function(x){ return String(x||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }, raw=cut(t), key=cut(_libKey(t));
   if(!t) return [];
@@ -14598,14 +14599,14 @@ function _rtStep(field, d){
   _paintRoutines();
 }
 // The lift that takes this one's place. Seconds are no repetitions: the count starts as _progSwap writes it, or is the lift's own again.
-function _rtSwapPick(name){
-  var e=_rtEdit; if(!e) return;
+function _rtSwapTo(e, name, w){
   if(_heldLift(name)!==_heldLift(e.swapTo||e.name)){
-    var w=getWkData(), r=_progRow(w, e.slot.toLowerCase(), e.name), own=_heldLift(name)===_heldLift(e.name);
+    var r=_progRow(w, e.slot.toLowerCase(), e.name), own=_heldLift(name)===_heldLift(e.name);
     e.reps=e.reps0=own ? e.own[0] : _weekScheme(w, !!(r && r.isMain), name).reps; e.repsPlain=own ? e.own[1] : true;
   }
-  e.swapTo=name; e.picking=false; _paintRoutines();
+  e.swapTo=name;
 }
+function _rtSwapPick(name){ var e=_rtEdit; if(!e) return; _rtSwapTo(e, name, getWkData()); e.picking=false; _paintRoutines(); }
 // Apply the editor's draft to a programme (the preview runs it on a copy).
 function _rtApply(cr, e){
   var slot=e.slot.toLowerCase(), c=e.c===undefined ? currentWeek-1 : e.c, name=e.name, only=(e.scope==='only'), n=0;
@@ -14631,6 +14632,12 @@ function _rtApply(cr, e){
   if(e.at!==e.at0) n+=_progMove(cr, slot, name, e.at, c, {onlyThisWeek:only});
   return n;
 }
+// Every working week to come has it at this week's load.
+function _rtFlat(cr, key, name, c){
+  var r=_progRow(cr.weeks[c], key, name), P=r ? parseFloat(r.weight)||0 : 0, any=false, flat=P>0;
+  cr.weeks.forEach(function(w, j){ var x=j>c && !_isDeloadWk(w) && _progRow(w, key, name); if(x){ any=true; if(Math.abs((parseFloat(x.weight)||0)-P)>0.05) flat=false; } });
+  return flat && any;
+}
 function _rtPreview(cr, e){
   var copy=JSON.parse(JSON.stringify(cr)), c=e.c, slot=e.slot.toLowerCase(), name=e.swapTo||e.name;
   var res=_rtApply(copy, e);
@@ -14649,7 +14656,7 @@ function _pgTry(cr, e){
   var copy=JSON.parse(JSON.stringify(cr)), key=e.slot.toLowerCase(), res=_rtApply(copy, e);
   var loads=function(P, name){ return P.weeks.map(function(w){ var r=_progRow(w, key, name), x=r ? _pgTop(r) : 0; return x>0 ? wDisp(x) : null; }); };
   var o={was:loads(cr, e.name), refused:res===-1, next:null, say:''};
-  if(!o.refused){ o.next=loads(copy, e.swapTo||e.name); o.say=_pgSaid(cr, copy, e); }
+  if(!o.refused){ o.next=loads(copy, e.swapTo||e.name); o.say=_pgSaid(cr, copy, e); o.row=_progRow(copy.weeks[e.c], key, e.swapTo||e.name); }
   return o;
 }
 function _pgTop(r){ return Math.max.apply(null, _wkPlan(r).loads); }
@@ -14672,7 +14679,7 @@ function _pgSaid(A, B, e){
   if(!swap && String(a.rpe)!==String(b.rpe) && _effortAsked(to)) what.push(_effortLeft(b.rpe)+' in each set');
   if(!swap && put(A, a)!==put(B, b)) what.push(['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth'][put(B, b)]+' on the day');
   var work=[]; W.forEach(function(w, i){ var r=i>c && !_isDeloadWk(w) && _progRow(w, key, to); if(r) work.push({n:i+1, r:r}); });
-  if(load && later && top>0){ var best=null; work.forEach(function(x){ var d=_pgTop(x.r); if(wDisp(d)>wDisp(best ? best.w : top)) best={w:d, n:x.n}; }); if(best) tail=', up to '+_prLoadTxt(to, best.w)+' by week '+best.n; }
+  if(load && later && top>0){ var best=_pgPeak(W, key, to, c, top); if(best) tail=', up to '+_prLoadTxt(to, best.w)+' by week '+best.n; }
   if(load && !set && !(top>0) && !bare) tail=': you choose it as you train';
   var t=swap ? to+' instead of '+e.name+' '+where+', with '+what[0]+tail : _prgAnd(what)+' '+where+tail;
   // the weeks to come that have other sets or reps than this one
@@ -14681,12 +14688,207 @@ function _pgSaid(A, B, e){
   if(n) t+='. '+_lgUpper(names.length>2 ? _plural(n, 'later week')+' have sets and reps of their own' : names.map(function(k){ return _pgWeeks(other[k])+(other[k].length>1 ? ' have ' : ' has ')+k; }).join(', '));
   return _lgUpper(t)+'.';
 }
+// ── The programme for native screens (build 69) ── every week of it, day by day, in words and figures; what one exercise can be
+// changed to; what can take its place. Weeks gone by can be read, not changed. Nothing here writes or reads an element.
+var _PG_DOW=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+function _pgBy(cr){ var n=parseInt(cr.cycle, 10)||1; return n>1 ? 'Round '+n+' of your programme' : _rtIsStarter(cr) ? 'Your starter plan' : 'Built by your coach'; }
+// The lift days in the order of this week's weekdays, then those with no weekday that hold something, or held it.
+function _pgSlots(cr){
+  var out=[], add=function(t){ if(LIFT_TYPES.indexOf(t)>=0 && out.indexOf(t)<0) out.push(t); };
+  getWeekPlan().forEach(function(d){ if(d && d.isLift) add(d.type); });
+  LIFT_TYPES.forEach(function(t){ var k=t.toLowerCase(); if(cr.weeks.some(function(w){ return ((w && w[k])||[]).length || _progOut(w, k).length; })) add(t); });
+  return out;
+}
+function _pgWhen(slot, wk){
+  var on=[]; getWeekPlanForWeek(wk).forEach(function(d, i){ if(d && d.type===slot) on.push(_PG_DOW[i]); });
+  return on.length ? _prgAnd(on) : 'Whenever you like';
+}
+// The heaviest a lift is planned at in a working week after week c+1, where that is more than now, and the first week that has it.
+function _pgPeak(W, key, name, c, now){
+  var best=null; W.forEach(function(w, i){ var r=i>c && !_isDeloadWk(w) && _progRow(w, key, name), x=r ? _pgTop(r) : 0; if(wDisp(x)>wDisp(best ? best.w : now)) best={w:x, n:i+1}; });
+  return best;
+}
+function _pgRow(cr, c, slot, r, next){
+  var key=slot.toLowerCase(), P=_wkPlan(r), o=_lgExercise(slot+'/'+r.name, r.name, r.isMain, P.reps, P.loads), top=_pgTop(r), up=top>0 && !_isDeloadWk(cr.weeks[c]) && _pgPeak(cr.weeks, key, r.name, c, top);
+  o.id=slot+'/'+r.name; if(top>0) o.n=wDisp(top);
+  o.sub=[r.rec===null ? 'Added by you' : r.rec && (r.mainBy || !_progTagOnly(r)) ? 'Changed by you' : '', up ? _prLoadTxt(r.name, up.w)+' by week '+up.n : ''].filter(Boolean).join(', ')||undefined;
+  if(r.ss && next) o.joined=true;
+  return o;
+}
+function _pgDay(cr, c, slot){
+  var key=slot.toLowerCase(), w=cr.weeks[c], rows=(w[key]||[]).filter(function(r){ return r && r.name; }), at=(c+1)+'/'+slot, d={id:slot, name:_dayLabel(slot), when:_pgWhen(slot, c+1), rows:rows.map(function(r, i){ return _pgRow(cr, c, slot, r, rows[i+1]); })};
+  if(c<currentWeek-1) return d;
+  var out=_progOut(w, key), mine=out.length || rows.some(function(r){ return r.rec!==undefined; }), foot=out.map(function(e){ return {say:e.row.name+' was taken off by you.', word:'Put it back', tap:{act:'back:'+at+'/'+e.row.name}}; });
+  if(w.ord && w.ord[key]) foot.push({say:'You changed the order.', word:'Put it back', tap:{act:'order:'+at}});
+  if(mine) foot.push({word:'Back to the '+(_rtIsStarter(cr) ? 'plan' : 'coach')+'\u2019s '+d.name, tap:{act:'reset:'+at}});
+  if(foot.length) d.foot=foot;
+  return d;
+}
+// How much a week asks for beside the fullest one, 0 to 1: the planned repetitions of every workout in it, each lift's counted
+// by its load against its own heaviest, so that no leg press outweighs the rest. A set of a hold counts as ten.
+function _pgWork(cr){
+  var most={}, each=function(w, f){ LIFT_KEYS.forEach(function(k){ (w[k]||[]).forEach(function(r){ if(r && r.name) f(k, r, _wkPlan(r)); }); }); }, held=function(n){ return _timedLift(n); };
+  cr.weeks.forEach(function(w){ each(w, function(k, r, P){ var m=most[r.name]=most[r.name]||{w:0, r:0}; P.loads.forEach(function(x){ m.w=Math.max(m.w, x); }); P.reps.forEach(function(x){ m.r=Math.max(m.r, _repsNum(x, r.name)||0); }); }); });
+  var all=cr.weeks.map(function(w, i){
+    var times={}, sum=0; getWeekPlanForWeek(i+1).forEach(function(d){ if(d && d.isLift){ var k=String(d.type).toLowerCase(); times[k]=(times[k]||0)+1; } });
+    each(w, function(k, r, P){ var m=most[r.name]; if(times[k]) P.reps.forEach(function(x, n){ var y=_repsNum(x, r.name)||0; sum+=times[k]*(held(r.name) ? (m.r>0 ? 10*y/m.r : 10) : y||10)*(m.w>0 ? P.loads[n]/m.w : 1); }); });
+    return sum;
+  }), top=Math.max.apply(null, all.concat(0));
+  return all.map(function(x){ return top>0 ? Math.round(x/top*100)/100 : 0; });
+}
+function _pgWeek(cr, c, slots, work){
+  var w=cr.weeks[c], o={n:c+1, name:'Week '+(c+1), say:_lgBlock(w)||undefined, work:work};
+  if(_isDeloadWk(w)) o.light=true;
+  if(c<currentWeek-1) o.gone=true;
+  o.days=slots.map(function(t){ return _pgDay(cr, c, t); });
+  return o;
+}
+function _pgPlan(){
+  var cr=getCustomRoutine(); if(!cr || !Array.isArray(cr.weeks) || !cr.weeks.length) return null;
+  var slots=_pgSlots(cr), work=_pgWork(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, unit:_uW(),
+    weeks:cr.weeks.map(function(w, c){ return _setTry(function(){ return _pgWeek(cr, c, slots, work[c]); }, {n:c+1, name:'Week '+(c+1), work:work[c], days:[]}); })};
+  if(_runnerInProgress()) o.note='Today\u2019s workout keeps the plan it started with.';
+  // a day with nothing on it: what it could start with, at loads done before
+  slots.forEach(function(t){
+    if((cr.weeks[now-1][t.toLowerCase()]||[]).length) return;
+    var rows=_buildDaySuggestions(t).map(function(r){ var sc=_weekScheme(cr.weeks[now-1], r.main, r.name), n=parseInt(sc.sets)||3; return _lgExercise(r.name, r.name, false, _lgPerSet(sc.reps, n), _lgPerSet(r.weight||0, n)); });
+    (o.empty=o.empty||{})[t]={say:'Nothing on '+_dayLabel(t)+' yet.', rows:rows};
+  });
+  return o;
+}
+// ── One exercise, as its sheet has it ── key "3/Push/Bench Press" (week, day, name); f what is typed so far, all of it text:
+// load, sets, count, effort (as it is stored), for (on, only), same (same, every), climb (climb, hold), swap (a name).
+function _pgAt(key){
+  var m=/^(\d{1,2})\/([A-Za-z0-9]+)(?:\/([\s\S]+))?$/.exec(String(key||'')), cr=getCustomRoutine(), c=m ? m[1]-1 : -1;
+  return m && cr && cr.weeks && cr.weeks[c] && LIFT_TYPES.indexOf(m[2])>=0 ? {cr:cr, c:c, slot:m[2], key:m[2].toLowerCase(), name:m[3], at:m[1]+'/'+m[2]} : null;
+}
+function _pgDraft(a, f){
+  var e=a.name && _rtDraft(a.cr, a.slot, a.name, a.c), bad=null, no=function(field, text){ bad=bad||{field:field, text:text}; }; if(!e) return null;
+  f=f||{}; if(f.swap && f.swap!==a.name) _rtSwapTo(e, f.swap, a.cr.weeks[a.c]);
+  var held=_heldLift(e.swapTo||e.name), load=_wkTyped(f.load), sets=_wkTyped(f.sets), count=_wkTyped(f.count);
+  if(load!==null){ if(load>=0 && load<=(_uW()==='kg' ? 2250 : 5000)){ e.w=load; if(e.swapTo) delete e.w0; } else no('load', 'Type the weight, or 0 for none.'); }
+  if(sets!==null){ if(sets>=1 && sets<=20 && sets%1===0) e.sets=sets; else no('sets', 'From 1 to 20 sets.'); }
+  if(count!==null && e.repsPlain){ if(count>=1 && count<=(held ? 3600 : 200) && count%1===0) e.reps=count; else no('count', held ? 'Say how many seconds to hold it.' : 'Say how many reps, 200 at most.'); }
+  if(/^(10|[1-9])$/.test(f.effort||'')) e.rpe=+f.effort;
+  e.scope=f['for']==='only' ? 'only' : 'from'; e.every=f.same==='every'; e.climb=f.climb==='hold' ? 'hold' : 'climb';
+  return {e:e, bad:bad};
+}
+function _pgLift(key, f){
+  var a=_pgAt(key), d=a && _pgDraft(a, f); if(!d) return null;
+  var e=d.e, W=a.cr.weeks, c=a.c, wk='week '+(c+1), r=_progRow(W[c], a.key, a.name), to=e.swapTo||a.name, t=_pgTry(a.cr, e), b=t.row||r, plan=_rtIsStarter(a.cr) ? 'plan' : 'coach', day=_dayLabel(a.slot);
+  var o={key:key, title:to, sub:day+', '+wk, was:t.was, sets:_lgSets(to, _wkPlan(b).reps, _wkPlan(b).loads)};
+  if(c<currentWeek-1) return o;   // gone by: to be read
+  o.load=_wkLoadBy({name:to}); o.load.text=String(e.swapTo && !(f||{}).load ? wDisp(parseFloat(b.weight)||0)||0 : e.w||0);
+  o.many={text:String(e.sets), step:1, least:1, most:20, word:'sets', one:'set'};
+  o.count=_wkCountBy({name:to}); o.count.text=e.repsPlain ? String(e.reps) : _lgReps(Array.isArray(e.reps) ? e.reps.join(', ') : e.reps); if(!e.repsPlain) o.count.fixed=true;
+  if(!_timedLift(to)) o.effort={text:'Stop when you could still do', value:String(Math.min(10, Math.max(6, Math.round(e.rpe)))), options:_WK_LEFT.map(function(x){ return {value:x[0], title:x[1], spoken:x[2]}; })};
+  var on=e.scope==='from', sets=String(e.sets)!==String(e.sets0), reps=e.repsPlain && JSON.stringify(e.reps)!==JSON.stringify(e.own[0]), asks=[], later=W.filter(function(w, i){ return i>c && !_isDeloadWk(w) && _progRow(w, a.key, a.name); });
+  if(c+1<W.length) asks.push({id:'for', text:'For how long', value:on ? 'on' : 'only', options:[{value:'on', title:'From '+wk+' on'}, {value:'only', title:'Only '+wk}]});
+  var other=function(k){ return later.some(function(w){ return JSON.stringify(_progRow(w, a.key, a.name)[k])!==JSON.stringify(r[k]); }); }, n=parseInt(r.sets)||1, was=_lgReps(r.reps);
+  if(on && !e.swapTo && ((sets && other('sets')) || (reps && other('reps')))) asks.push({id:'same', text:'In which of them', value:e.every ? 'every' : 'same',
+    options:[{value:'same', title:'The weeks with '+(sets && reps ? _pgScheme(r) : sets ? _prgMany(n, 'set') : was+(_heldLift(a.name) ? ' seconds' : ' reps'))}, {value:'every', title:'Every week'}]});
+  if(on && !e.swapTo && e.w0!==undefined && Math.abs(e.w-e.w0)>0.001 && e.w>0 && _rtFlat(a.cr, a.key, a.name, c)) asks.push({id:'climb', text:'The '+plan+' kept it at one weight', value:e.climb, options:[{value:'climb', title:'Let it climb like the others'}, {value:'hold', title:'Keep it there'}]});
+  if(asks.length) o.asks=asks;
+  // what the owner changed about it, and the way back: its numbers, else that it is the main lift
+  var R=r.rec && !_progTagOnly(r) && _wkPlan(r.rec), M=!R && r.mainBy && W[c][a.key].filter(function(x){ return x && x.rec && x.rec.isMain && !x.isMain; })[0];
+  if(R || M) o.coach={text:'The '+plan+' had '+(M ? M.name+' as the main lift' : (r.rec.name!==r.name ? r.rec.name+', ' : '')+_wkSets(r.rec.name, R.reps, R.loads))+'.', button:{title:'Take the '+plan+'\u2019s', tap:{act:'coach:'+key}}};
+  var bad=d.bad||(t.refused ? {field:'swap', text:to+' is on '+day+' already.'} : null); if(bad) o.bad=bad; else if(t.say){ o.next=t.next; o.say=t.say; o.can=true; }
+  if(!e.swapTo) o.menu=[{title:'Swap for another exercise', tap:{page:'swap:'+key}}, !r.isMain && {title:'Make it the main lift', tap:{act:'main:'+key}}, e.at>0 && {title:'Move up', tap:{act:'place:'+key, value:String(e.at-1)}},
+    e.at+1<e.places && {title:'Move down', tap:{act:'place:'+key, value:String(e.at+1)}}, {title:'Take it off '+day, tap:{act:'off:'+key}, red:true}].filter(Boolean);
+  return o;
+}
+// ── Another exercise ── for one ("swap:3/Push/Bench Press") or beside the others ("add:3/Push"): with nothing typed what fits and
+// what was done, else what is found. What stands on the day already says so and cannot be taken.
+var _PG_MUSCLE={chest:'chest', triceps:'triceps', rear:'rear shoulders', side:'side shoulders', front:'front shoulders', biceps:'biceps', lats:'lats', back:'upper back', traps:'traps', grip:'forearms', lower:'lower back', glutes:'glutes', hams:'hamstrings',
+  quads:'quads', inner:'inner thighs', calves:'calves', shin:'shins', flexors:'hip flexors', sides:'sides', abs:'abs'};
+function _pgMuscles(e){
+  var g=Object.keys(_muscleShares(e)), s=g.filter(function(x){ return /^(front|side|rear)$/.test(x); }), t=[];
+  g.forEach(function(x){ var w=s.length>1 && s.indexOf(x)>=0 ? 'shoulders' : _PG_MUSCLE[x]; if(t.indexOf(w)<0) t.push(w); });
+  return _lgUpper(t.slice(0, 3).join(', '));
+}
+// The lifts the programme has on a workout's day in the week it was done, while it is a workout of this round.
+function _pgPlanned(s){ var cr=getCustomRoutine(), w=cr && cr.weeks && _roundTest(cr)(s.date) && cr.weeks[weekForDate(s.date)-1]; return ((w && w[String(s.type).toLowerCase()])||[]).filter(function(r){ return r && r.name; }).map(function(r){ return r.name; }); }
+function _muscleSum(names){ var o={}; names.forEach(function(n){ var m=_muscleShares(_exLibEntry(n)); Object.keys(m).forEach(function(g){ o[g]=Math.max(o[g]||0, m[g]); }); }); return o; }
+function _pgChoose(key, text){
+  var m=/^(swap|add|log):([\s\S]+)$/.exec(String(key||'')), log=m && m[1]==='log' && /^([\s\S]+?)(?:\/(\d{1,2}))?$/.exec(m[2]), a=m && (log ? _pgLogOf(log[1]) : _pgAt(m[2])), t=String(text||'').trim(), on, seen={}; if(!a) return null;
+  if(log){
+    if(log[2] && !a.to[log[2]]) return null;
+    a.name=log[2] ? a.to[log[2]].name : ''; a.slot=a.s.type; on=_exHave(a.to.map(function(x){ return x.name; }));
+  } else {
+    if(a.c<currentWeek-1 || (m[1]==='swap')!==!!a.name || (a.name && !_progRow(a.cr.weeks[a.c], a.key, a.name))) return null;
+    on=_exHave((a.cr.weeks[a.c][a.key]||[]).filter(Boolean).map(function(r){ return r.name; }));
+  }
+  var row=function(e){ var o={id:e.name, title:e.name, sub:_pgMuscles(e)||undefined, last:_exLast(e.name)||'New for you'}; if(on[e.name]) o.off=log ? 'In this workout' : 'On this day'; return o; };
+  var list=function(title, all){ all=all.filter(function(e){ return !seen[e.name] && (seen[e.name]=1); }); return all.length ? {title:title, rows:all.map(row)} : null; };
+  var o={key:key, title:log ? (a.name ? 'What was it?' : 'Add to this workout') : a.name ? 'Instead of '+a.name : 'Add to '+_dayLabel(a.slot), by:['Chest','Back','Shoulders','Legs','Arms','Core']}, have=Object.keys(on);
+  if(!t){
+    // what was done, that of the same muscles first
+    var near=_muscleSum(a.name ? [a.name] : have), done=_recentExerciseNames(30).filter(function(n){ return !on[n]; }).map(function(n, i){ var e=Object.assign({}, _exLibEntry(n)||{}, {name:n}); return {e:e, i:i, far:Object.keys(_muscleShares(e)).some(function(g){ return near[g]>=.6; }) ? 0 : 1}; });
+    done=done.sort(function(x, y){ return x.far-y.far || x.i-y.i; }).map(function(x){ return x.e; });
+    o.lists=[a.name ? list('Works the same muscles', _exAlike(a.name, have, 6)) : log ? list('On '+_dayLabel(a.slot)+' in your programme', _pgPlanned(a.s).filter(function(n){ return !on[n]; }).map(function(n){ return Object.assign({}, _exLibEntry(n)||{}, {name:n}); })) : list('Fits this day', _exForDay(a.slot, have, 6)), list('You have done', done.slice(0, 12))].filter(Boolean);
+    return o;
+  }
+  var hits=_exFind(t).slice(0, 40); o.lists=hits.length ? [list(undefined, hits)] : [];
+  if(!hits.length) o.none='Nothing called \u201c'+t+'\u201d.';
+  if(t.length>2 && !hits.some(function(e){ return e.name.toLowerCase()===t.toLowerCase(); }) && !_MUSCLE_SAID.some(function(x){ return x[0].test(t.toLowerCase()); })) o.make={title:'Make \u201c'+t+'\u201d your own exercise', tap:{act:'make:'+key, value:t}};
+  return o;
+}
+// ── A past workout, to be put right ── key "<id>:<date>": every set as it was logged. One press changes one thing (_pgLogTo): a set
+// typed anew or taken out, one more, the lift it really was, a lift left out then. All of it is judged here, before anything is kept.
+function _pgLogOf(key){ var m=/^([\s\S]+):(\d{4}-\d\d-\d\d)$/.exec(String(key||'')), s=m && _prgLog('session', m[1], m[2]); return _hasSetsToEdit(s) ? {s:s, day:m[2], to:_sessTo(s)} : null; }
+function _pgSetBy(name){
+  var o={load:_wkLoadBy({name:name}), count:_wkCountBy({name:name})};
+  if(!_timedLift(name)) o.effort={text:_WK_ASKS, options:_WK_LEFT.map(function(w){ return {value:w[0], title:w[1], spoken:w[2]}; })};
+  return o;
+}
+function _pgSet(name, y, k){
+  var e=_timedLift(name) ? 0 : parseFloat(y[2]), t=_prgSet(name, y[1], y[0]), o={n:k+1, text:t, load:String(wDisp(y[1])||0), count:String(y[0])};
+  if(e>0){ o.effort=String(Math.min(10, Math.max(6, Math.round(e)))); o.left=_effortLeft(e); }
+  o.spoken='Set '+(k+1)+', '+_wkAloud(name, t)+(o.left ? ', '+o.left : '');
+  return o;
+}
+// name: a lift left out then, its first set as it was done the time before.
+function _pgLog(key, name){
+  var L=_pgLogOf(key), n=0; if(!L) return null;
+  if(name){
+    if(_pgLogHas(L, name)) return null;
+    var was=_lastDone(name, L.s)||_lastDone(name), top=was && was.top, first=_pgSet(name, [top ? top.r : 0, top ? top.w : 0], 0); if(!top) first.count='';
+    return {key:key, title:name, sub:'Set 1', by:_pgSetBy(name), set:first};
+  }
+  var lifts=L.to.map(function(x){
+    var lift=String(x.name||'Lift'), set=function(y, k){ n++; return _pgSet(lift, y, k); };
+    return {i:x.i, name:lift, by:_pgSetBy(lift), sets:x.sets.map(set), rename:{page:'log:'+key+'/'+x.i}};
+  });
+  return {key:key, title:String(L.s.label||_dayLabel(L.s.type)||L.s.type||'Workout'), sub:_prgDate(L.day, true)+', '+_prgMany(n, 'set'), say:'Your records and your working weights follow.', lifts:lifts, add:{page:'log:'+key}};
+}
+function _pgLogHas(L, name, but){ var k=_liftKey(name); return L.to.some(function(z){ return z!==but && _liftKey(z.name)===k; }); }
+// What the workout is after one press, {to, say} for _sessFix, else a refusal. a: {i: the lift's place, set: 0 on; load, count, effort: as typed,
+// what was not touched left out; name}. set: that set, or one more behind the last (as that one was, where nothing is typed);
+// less: takes it out, and its lift with its last one; name: the lift it really was; lift: one left out then, with its first set.
+function _pgLogTo(key, what, a){
+  var L=_pgLogOf(key), x=L && L.to[a.i], n=String(a.name||'').trim(); if(!L || (what!=='lift' && !x)) return _wkNo('stale');
+  if(what==='name' || what==='lift'){
+    if(!n || n.length>80) return _wkNo('bad-args'); if(_pgLogHas(L, n, x)) return _wkNo('invalid', undefined, n+' is in this workout already.');
+    if(what==='name'){ x.name=n; return {to:L.to, say:'Now logged as '+n}; }
+    x={i:-1, name:n, sets:[]}; L.to.push(x); a=Object.assign({}, a, {set:0});
+  }
+  var y=x.sets[a.set], last=x.sets[x.sets.length-1], more=!y && a.set===x.sets.length; if(!y && (!more || what==='less')) return _wkNo('stale');
+  if(what==='less'){
+    if(L.to.length===1 && x.sets.length===1) return _wkNo('invalid', undefined, 'It is the last set. Delete the workout instead.');
+    x.sets.splice(a.set, 1); return {to:L.to, say:x.name+(x.sets.length ? ', set '+(a.set+1) : '')+' taken out'};
+  }
+  if(more && x.sets.length>=20) return _wkNo('invalid', undefined, 'Twenty sets are the most.');
+  var load=_wkTyped(a.load), count=_wkTyped(a.count), bad=_wkBad(x.name, load, count===null && !y && !last ? 0 : count); if(bad) return bad;
+  if(count!==null && count%1) return _wkNo('invalid', 'count', 'Whole '+(_heldLift(x.name) ? 'seconds' : _timedLift(x.name) ? 'numbers' : 'reps')+' only.');
+  if(a.effort!=null && (_timedLift(x.name) || !/^(10|[6-9])$/.test(a.effort))) return _wkNo('bad-args');
+  var b=y||last||[0, 0, undefined];
+  x.sets[a.set]=[count===null ? b[0] : count, load===null ? b[1] : _wkKept(load, b[1]), a.effort!=null ? +a.effort : b[2]];
+  return {to:L.to, say:what==='lift' ? x.name+' added' : x.name+', set '+(a.set+1)+(more ? ' added' : ': '+_prgSet(x.name, x.sets[a.set][1], x.sets[a.set][0]))};
+}
 function _rtEditHTML(cr, c){
   var e=_rtEdit; e.c=c; var key=e.slot.toLowerCase(), r=_progRow(cr.weeks[c], key, e.name);
   if(!r){ _rtEdit=null; return ''; }
-  var flat=true, any=false, P=parseFloat(r.weight)||0;
-  for(var j=c+1;j<cr.weeks.length;j++){ if(_isDeloadWk(cr.weeks[j])) continue; var x=_progRow(cr.weeks[j],key,e.name); if(!x) continue; any=true; if(Math.abs((parseFloat(x.weight)||0)-P)>0.05) flat=false; }
-  flat=flat && any && P>0;
+  var flat=_rtFlat(cr, key, e.name, c), P=parseFloat(r.weight)||0;
   // changed from what the editor opened with (the shown kg is rounded: read off the stored lb,
   // an untouched kg row offered THE COACH HELD THIS FLAT)
   var wChanged=(e.w0===undefined) ? Math.abs(wStore(e.w||0)-P)>0.05 : Math.abs(e.w-e.w0)>0.001, schemeChanged=(String(e.sets)!==String(r.sets) || (e.repsPlain && JSON.stringify(e.reps)!==JSON.stringify(r.reps)));
@@ -16740,6 +16942,10 @@ function _sessFix(id, to, date){
   var had=_sessTo(s); if(!s || !to.length || J(to)===J(had)) return null;
   var was=keys.map(_setGet), before=J(s), exs=s.exercises, renamed=[], fixed=[], added=[], T0=tops(had), T1=tops(to), gone=exs.filter(function(ex, i){ return !(ex.name in T1) && !to.some(function(x){ return x.i===i; }); });
   var loads=_newestLoads([{exercises:gone}]);
+  if(Array.isArray(s.supersets)){   // kept by the first one's place in the log: it goes along with its two, and ends when one of them goes
+    var tied=[]; to.forEach(function(x, k){ if(x.i>=0 && s.supersets.indexOf(x.i)>=0 && to[k+1] && to[k+1].i===x.i+1) tied.push(k); });
+    if(tied.length) s.supersets=tied; else delete s.supersets;
+  }
   s.exercises=to.map(function(x){
     var ex=exs[x.i], old=ex && had[x.i], reps=x.sets.map(function(y){ return y[0]; }), wts=x.sets.map(function(y){ return y[1]; }), rpe=x.sets.map(function(y){ return y[2]==null ? '' : y[2]; });
     var same=old && Array.isArray(ex.rpeLog) && J(old.sets.map(function(y){ return y[2]; }))===J(x.sets.map(function(y){ return y[2]; }));

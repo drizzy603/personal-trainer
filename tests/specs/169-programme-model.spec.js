@@ -1,0 +1,90 @@
+// The programme for a native screen (build 69, web 20261229-9): every week of it in words and figures, what one exercise can be
+// changed to, what can take its place. The answers are typed by hand, never computed; reading them writes nothing.
+const { serial, J, eq, lift, plan, using, session } = require('../lib/workout')('169');
+const { assert } = require('../lib/harness');
+
+const light = (w) => w % 4 === 0;   // weeks 4, 8 and 12
+const PUSH = (w) => [lift('Bench Press', light(w) ? 2 : 4, w < 9 ? 6 : 4, light(w) ? 130 : 170 + w * 5, { isMain: true }), lift('Overhead Press', 3, 10, light(w) ? 70 : 95), lift('Cable Fly', 3, 10, 30, { ss: true }), lift('Triceps Pushdown', 3, 10, 50)];
+const PULL = () => [lift('Barbell Row', 4, 6, 135, { isMain: true }), lift('Barbell Curl', 3, 10, 50), lift('Plank', 3, 45, 0), lift('Pull Up', 3, 8, 0)];
+const LOG = { kt_sessions: J([session(-1, { 'Bench Press': [[185, 6], [185, 5]], 'Arnold Press': [[35, 10]], 'Barbell Row': [[135, 6]] })]) };
+const seed = (o) => plan(PUSH, Object.assign({ week: 3, seed: LOG, edit: (r) => { r.weekPlan = ['Push', 'Pull', 'Run', 'Push', 'Rest', 'Arms', 'Rest']; r.weeks.forEach((w, i) => { delete w.weekPlan; w.pull = PULL(); w.arms = []; w.legs = []; w.bName = light(i + 1) ? 'Deload' : i < 8 ? 'BASE' : 'Strength block'; w.wkNote = ''; }); } }, o || {}));
+// What the owner has done to it from week 3 on: a weight, an order, one off, one more.
+const CHANGED = () => { const go = (f) => _commitRoutine(f, { scope: 'test' }); go((cr) => _rtApply(cr, Object.assign(_rtDraft(cr, 'Push', 'Overhead Press', 2), { w: 100, climb: 'hold' }))); go((cr) => _progMove(cr, 'push', 'Overhead Press', 2, 2));
+  go((cr) => _progRemove(cr, 'pull', 'Barbell Curl', 2)); go((cr) => _progAdd(cr, 'pull', { name: 'Face Pull', sets: 3, reps: 12, rpe: 8, weight: 40 }, 2, 'Pull Up')); };
+const all = (p) => p.evaluate(() => { const was = localStorage.getItem('kt_routine'), t = _pgPlan(); if (localStorage.getItem('kt_routine') !== was) throw new Error('it wrote'); return t; });
+const row = (r) => [r.title, r.num ? r.num + ' ' + r.unit : r.word, r.sets, r.sub || '', (r.tag || '') + (r.joined ? ' joined' : '')].join(' | ');
+
+serial('A: the weeks: which one it is, what each is for, how much it asks', () => using({ seed: seed() }, async (app, p) => {
+  const t = await all(p); eq([t.title, t.lead, t.by, t.now, t.unit, t.note], ['Your programme', 'Week 3 of 12', 'Built by your coach', 3, 'lb', undefined], 'its head');
+  eq(t.weeks.map((w) => [w.name, w.say, (w.gone ? 'gone' : '') + (w.light ? 'light' : '')].join(', ')), ['Week 1, Base block, gone', 'Week 2, Base block, gone', 'Week 3, Base block, ', 'Week 4, A lighter week, light', 'Week 5, Base block, ', 'Week 6, Base block, ', 'Week 7, Base block, ', 'Week 8, A lighter week, light', 'Week 9, Strength block, ', 'Week 10, Strength block, ', 'Week 11, Strength block, ', 'Week 12, A lighter week, light'], 'the weeks');
+  // week 3, Push twice and Pull once: 2 x (24 reps at 185 of 225 lb, 30, 30, 30) + 24 + 30 + three sets of a hold as 30 + 24 = 327.5; the fullest, week 7, has 331.7
+  eq(t.weeks.map((w) => w.work), [0.98, 0.98, 0.99, 0.86, 0.99, 1, 1, 0.86, 0.96, 0.96, 0.96, 0.85], 'how much each asks beside the fullest');
+  eq(t.weeks[2].days.map((d) => [d.name, d.when, d.rows.length].join(', ')), ['Push, Monday and Thursday, 4', 'Pull, Tuesday, 4', 'Arms, Saturday, 0'], 'the days');
+  eq(await p.evaluate(() => { getCustomRoutine().weeks[4].weekPlan = ['Rest', 'Pull', 'Run', 'Pull', 'Push', 'Rest', 'Rest']; return _pgPlan().weeks.slice(3, 6).map((w) => w.days.map((d) => d.when)); }),
+    [['Monday and Thursday', 'Tuesday', 'Saturday'], ['Friday', 'Tuesday and Thursday', 'Whenever you like'], ['Monday and Thursday', 'Tuesday', 'Saturday']], 'a week with weekdays of its own');
+}));
+
+serial('A: a day: what stands on it, where it is heading, whose it is', () => using({ seed: seed() }, async (app, p) => {
+  let t = await all(p);
+  eq(t.weeks[2].days[0].rows.map(row), ['Bench Press | 185 lb | 4 sets of 6 | 225 lb by week 11 | Main lift', 'Overhead Press | 95 lb | 3 sets of 10 |  | ', 'Cable Fly | 30 lb | 3 sets of 10 |  |  joined', 'Triceps Pushdown | 50 lb | 3 sets of 10 |  | '], 'Push in week 3');
+  eq(t.weeks[2].days[1].rows.map(row), ['Barbell Row | 135 lb | 4 sets of 6 |  | Main lift', 'Barbell Curl | 50 lb | 3 sets of 10 |  | ', 'Plank | Body weight | 3 sets of 45 s |  | ', 'Pull Up | Body weight | 3 sets of 8 |  | '], 'Pull');
+  eq([row(t.weeks[3].days[0].rows[0]), row(t.weeks[10].days[0].rows[0])], ['Bench Press | 130 lb | 2 sets of 6 |  | Main lift', 'Bench Press | 225 lb | 4 sets of 4 |  | Main lift'], 'in a lighter week, and at the top'); eq([t.weeks[2].days[0].foot, t.weeks[2].days[1].foot], [undefined, undefined], 'nothing of it changed');
+  await p.evaluate(CHANGED); t = await all(p);
+  eq(t.weeks[2].days[0].rows.map(row).slice(1), ['Cable Fly | 30 lb | 3 sets of 10 |  |  joined', 'Triceps Pushdown | 50 lb | 3 sets of 10 |  | ', 'Overhead Press | 100 lb | 3 sets of 10 | Changed by you | '], 'changed and moved'); eq(row(t.weeks[1].days[0].rows[1]), 'Overhead Press | 95 lb | 3 sets of 10 | 100 lb by week 3 | ', 'the week before knows where it goes');
+  eq(t.weeks[2].days[0].foot, [{ say: 'You changed the order.', word: 'Put it back', tap: { act: 'order:3/Push' } }, { word: 'Back to the coach\u2019s Push', tap: { act: 'reset:3/Push' } }], 'under Push');
+  eq([row(t.weeks[4].days[1].rows[3]), t.weeks[4].days[1].foot], ['Face Pull | 40 lb | 3 sets of 12 | Added by you | ', [{ say: 'Barbell Curl was taken off by you.', word: 'Put it back', tap: { act: 'back:5/Pull/Barbell Curl' } }, { word: 'Back to the coach\u2019s Pull', tap: { act: 'reset:5/Pull' } }]], 'Pull in week 5');
+  eq([t.weeks[1].days[0].foot, t.weeks[1].days[1].rows.length], [undefined, 4], 'a week gone by can only be read');
+}));
+
+serial('A: a day: its order alone, another main lift, a change from weeks ago, a last one tied to nothing', () => using({ seed: seed() }, async (app, p) => {
+  const push = async (w) => { const d = (await all(p)).weeks[w - 1].days[0]; return [d.rows.map(row).map((x) => x.replace(/ \| [^|]* \| [^|]* \| /, ' | ')), (d.foot || []).map((f) => (f.say ? f.say + ' ' : '') + f.word)]; };
+  const go = (f) => p.evaluate(`_commitRoutine(${f}, { scope: 'test' })`);
+  await go("(cr) => _progMove(cr, 'push', 'Triceps Pushdown', 0, 2)"); eq((await push(3))[1], ['You changed the order. Put it back'], 'the order alone'); await go("(cr) => _progOrdBack(cr, 'push', 2)");
+  await go("(cr) => _progMakeMain(cr, 'push', 'Overhead Press', 2)"); eq(await push(3), [['Bench Press | 225 lb by week 11 | ', 'Overhead Press | Changed by you | Main lift', 'Cable Fly |  |  joined', 'Triceps Pushdown |  | '], ['Back to the coach\u2019s Push']], 'another main lift');
+  const o = await p.evaluate(() => _pgLift('3/Push/Overhead Press').coach); eq([o, await p.evaluate(() => _pgLift('3/Push/Bench Press').coach)], [{ text: 'The coach had Bench Press as the main lift.', button: { title: 'Take the coach\u2019s', tap: { act: 'coach:3/Push/Overhead Press' } } }, undefined], 'and the way back');
+  await go("(cr) => _progUseCoach(cr, 'push', 'Overhead Press', 2)"); eq(await push(3), [['Bench Press | 225 lb by week 11 | Main lift', 'Overhead Press |  | ', 'Cable Fly |  |  joined', 'Triceps Pushdown |  | '], []], 'as it was');
+  await go("(cr) => _progRemove(cr, 'push', 'Triceps Pushdown', 0)"); eq([(await push(2))[1], (await push(3))[1]], [[], ['Triceps Pushdown was taken off by you. Put it back', 'Back to the coach\u2019s Push']], 'from week 1 on: the way back is offered from now on');
+  await p.evaluate(() => { getCustomRoutine().weeks[2].push.slice(-1)[0].ss = true; }); eq((await push(3))[0][2], 'Cable Fly |  | ', 'tied to nothing');
+}));
+
+serial('A: an empty day, a workout under way, a starter plan, a second round, no programme', () => using({ native: true, seed: seed() }, async (app, p) => {
+  let t = await all(p); eq([Object.keys(t.empty), t.empty.Arms.say], [['Arms'], 'Nothing on Arms yet.'], 'empty'); assert(t.empty.Arms.rows.length === 5 && t.empty.Arms.rows.every((r) => r.title && r.sets), J(t.empty.Arms.rows)); assert(t.empty.Arms.rows.some((r) => r.title === 'Barbell Curl' && r.num === '50'), 'at the weight it has elsewhere: ' + J(t.empty.Arms.rows.map(row)));
+  eq(await p.evaluate(() => { const cr = getCustomRoutine(), o = []; cr.cycle = 2; o.push(_pgPlan().by); cr.cycle = 1; cr.starter = true; o.push(_pgPlan().by); runnerSession = { startedAt: 1, exercises: [], type: 'Push' }; runnerOpen = true; o.push(_pgPlan().note); runnerOpen = false; runnerSession = null; const get = getCustomRoutine; window.getCustomRoutine = () => null; o.push(_pgPlan()); window.getCustomRoutine = get; return o; }), ['Round 2 of your programme', 'Your starter plan', 'Today\u2019s workout keeps the plan it started with.', null], 'whose it is, and what waits');
+}));
+
+const read = (p, key, f) => p.evaluate(([k, f]) => _pgLift(k, f), [key, f || null]);
+serial('B: one exercise: what can be typed, and what is asked only when it matters', () => using({ seed: seed() }, async (app, p) => {
+  let o = await read(p, '3/Push/Bench Press');
+  eq([o.title, o.sub, o.load.text + ' ' + o.load.unit, o.load.step, o.many.text, o.count.text, o.count.word, o.effort.value, o.can, o.say], ['Bench Press', 'Push, week 3', '185 lb', 5, '4', '6', 'reps', '8', undefined, undefined], 'as it stands');
+  eq(o.asks, [{ id: 'for', text: 'For how long', value: 'on', options: [{ value: 'on', title: 'From week 3 on' }, { value: 'only', title: 'Only week 3' }] }], 'one question'); eq(o.was, [175, 180, 185, 130, 195, 200, 205, 130, 215, 220, 225, 130], 'its weeks');
+  eq(o.menu.map((m) => m.title + ' ' + J(m.tap)), ['Swap for another exercise {"page":"swap:3/Push/Bench Press"}', 'Move down {"act":"place:3/Push/Bench Press","value":"1"}', 'Take it off Push {"act":"off:3/Push/Bench Press"}'], 'the main lift, first of the day');
+  o = await read(p, '3/Push/Bench Press', { load: '195', sets: '5', count: '5' });
+  eq([o.say, o.can, o.next, o.asks.map((a) => a.id + '=' + a.value + ': ' + a.options.map((x) => x.title).join(' / '))], ['5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4.', true, [175, 180, 195, 132.5, 205, 210, 215, 132.5, 220, 225, 230, 132.5], ['for=on: From week 3 on / Only week 3', 'same=same: The weeks with 4 sets of 6 / Every week']], 'three numbers changed');
+  eq((await read(p, '3/Push/Bench Press', { sets: '5' })).asks.length, 1, 'every week to come has 4 sets: nothing to ask'); eq((await read(p, '3/Push/Bench Press', { count: '5' })).asks[1].options[0].title, 'The weeks with 6 reps', 'weeks 9 to 11 have 4');
+  o = await read(p, '3/Push/Overhead Press', { load: '100' }); eq([o.asks[1], o.menu.map((m) => m.title)], [{ id: 'climb', text: 'The coach kept it at one weight', value: 'climb', options: [{ value: 'climb', title: 'Let it climb like the others' }, { value: 'hold', title: 'Keep it there' }] }, ['Swap for another exercise', 'Make it the main lift', 'Move up', 'Move down', 'Take it off Push']], 'one kept flat');
+  eq([(await read(p, '3/Push/Overhead Press', { load: '100', climb: 'hold' })).say, (await read(p, '3/Push/Overhead Press', { load: '100', 'for': 'only' })).say], ['100 lb from week 3 on.', '100 lb in week 3 alone.'], 'the answers count');
+  eq((await read(p, '3/Push/Triceps Pushdown')).menu.map((m) => m.title), ['Swap for another exercise', 'Make it the main lift', 'Move up', 'Take it off Push'], 'the last of the day');
+  eq([(await read(p, '12/Push/Bench Press', { load: '140' })).asks, await read(p, '2/Push/Bench Press', { load: '190' })], [undefined, { key: '2/Push/Bench Press', title: 'Bench Press', sub: 'Push, week 2', was: [175, 180, 185, 130, 195, 200, 205, 130, 215, 220, 225, 130], sets: '4 sets of 6' }], 'the last week, and one gone by');
+  const bad = []; for (const f of [{ load: 'x' }, { load: '6000' }, { sets: '0' }, { sets: '2.5' }, { count: '' }, { count: '400' }, { count: '5.5' }, { load: '195', sets: '0' }]) { const r = await read(p, '3/Push/Bench Press', f); bad.push([r.bad && r.bad.field, r.bad && r.bad.text, r.can, r.say]); }
+  eq(bad, [['load', 'Type the weight, or 0 for none.'], ['load', 'Type the weight, or 0 for none.'], ['sets', 'From 1 to 20 sets.'], ['sets', 'From 1 to 20 sets.'], ['count', 'Say how many reps, 200 at most.'], ['count', 'Say how many reps, 200 at most.'], ['count', 'Say how many reps, 200 at most.'], ['sets', 'From 1 to 20 sets.']].map((x) => x.concat([null, null])).map((x) => x.map((y) => (y === null ? undefined : y))), 'what cannot be');
+  eq([await read(p, '3/Push/Nothing'), await read(p, '13/Push/Bench Press'), await read(p, '3/Nothing/Bench Press'), await read(p, '')], [null, null, null, null], 'what is not there');
+}));
+
+serial('B: a held lift, one with the body alone, a swap, and what the coach had', () => using({ seed: seed() }, async (app, p) => {
+  let o = await read(p, '3/Pull/Plank', { count: '60' }); eq([o.count.word, o.count.step, o.effort, o.say], ['seconds', 5, undefined, '3 sets of 60 s from week 3 on.'], 'held'); eq((await read(p, '3/Pull/Pull Up')).load.word, 'Body weight', 'the body alone');
+  o = await read(p, '3/Push/Overhead Press', { swap: 'Arnold Press' }); eq([o.title, o.load.text, o.say, o.menu, o.can], ['Arnold Press', '35', 'Arnold Press instead of Overhead Press from week 3 on, with 3 sets of 10 at 35 lb.', undefined, true], 'at the weight it was done with');
+  o = await read(p, '3/Push/Overhead Press', { swap: 'Arnold Press', load: '95' }); eq([o.load.text, /at 95 lb/.test(o.say)], ['95', true], 'a weight typed counts, the old lift\u2019s own too');
+  o = await read(p, '3/Push/Overhead Press', { swap: 'Plank' }); eq([o.count.text, o.count.word], ['30', 'seconds'], 'seconds are no reps'); o = await read(p, '3/Push/Overhead Press', { swap: 'Bench Press' }); eq([o.bad, o.can], [{ field: 'swap', text: 'Bench Press is on Push already.' }, undefined], 'one that is there');
+  await p.evaluate(CHANGED); eq([(await read(p, '3/Push/Overhead Press')).coach, (await read(p, '3/Pull/Face Pull')).coach], [{ text: 'The coach had 3 sets of 10, 95 lb.', button: { title: 'Take the coach\u2019s', tap: { act: 'coach:3/Push/Overhead Press' } } }, undefined], 'the coach\u2019s');
+}));
+
+const choose = (p, key, text) => p.evaluate(([k, t]) => _pgChoose(k, t), [key, text || '']);
+serial('C: another exercise: what fits and what was done, else what is found', () => using({ seed: seed() }, async (app, p) => {
+  let o = await choose(p, 'swap:3/Push/Overhead Press'); eq([o.title, o.by.join(' '), o.lists.map((l) => l.title)], ['Instead of Overhead Press', 'Chest Back Shoulders Legs Arms Core', ['Works the same muscles', 'You have done']], 'instead of one');
+  eq(o.lists[0].rows.slice(0, 2), [{ id: 'Arnold Press', title: 'Arnold Press', sub: 'Shoulders', last: '35 lb last time' }, { id: 'Seated DB Shoulder Press', title: 'Seated DB Shoulder Press', sub: 'Shoulders, triceps', last: 'New for you' }], 'the first two'); eq(o.lists[1].rows.map((r) => r.title), ['Barbell Row'], 'done: the bench stands on the day');
+  o = await choose(p, 'add:3/Push'); eq([o.title, o.lists[0].title, o.lists[0].rows[0].title, o.lists[0].rows.length], ['Add to Push', 'Fits this day', 'Arnold Press', 6], 'beside the others');
+  o = await choose(p, 'add:3/Push', 'bench'); const b = o.lists[0].rows.find((r) => r.title === 'Bench Press'); eq([b && b.off, b && b.last, o.lists[0].rows.some((r) => r.title === 'Barbell Bench Press'), o.none, !!o.make], ['On this day', '185 lb last time', false, undefined, true], 'found, and on the day already');
+  o = await choose(p, 'swap:3/Pull/Plank', 'qqq'); eq([o.lists, o.none, o.make], [[], 'Nothing called \u201cqqq\u201d.', { title: 'Make \u201cqqq\u201d your own exercise', tap: { act: 'make:swap:3/Pull/Plank', value: 'qqq' } }], 'nothing found');
+  eq([(await choose(p, 'add:3/Pull', 'Arms')).lists[0].rows.length > 20, (await choose(p, 'add:3/Pull', 'Arms')).make, (await choose(p, 'add:3/Pull', 'arnold press')).make], [true, undefined, undefined], 'a muscle, and a name that is there, make nothing');
+  eq([await choose(p, 'swap:3/Push'), await choose(p, 'add:3/Push/Bench Press'), await choose(p, 'add:2/Push'), await choose(p, 'swap:3/Push/Nothing'), await choose(p, 'x')], [null, null, null, null, null], 'what cannot be asked');
+}));
