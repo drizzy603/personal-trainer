@@ -822,6 +822,16 @@ sheet, what comes next, the rest) and to ink in the shot where its parts stand. 
 answered is said, never judged. What the phone held is put back as the other two do (`workout-routes-kept.json`), and
 `--self-test` holds its judging with no simulator.
 
+Then `tools/programme-routes.py` (build 69) walks the native programme, in each room, on twelve weeks of its own: `plan`
+(from Settings' Routines: this week, a later one, a lighter one, one that is over, another day, a day with nothing on it and
+what it starts with, an exercise with its numbers typed, for this week alone and for the weeks after, the list to swap and
+to add from, another order), `log` (the day's last workout, a set put right, one more set, an exercise that was left out,
+Back) and `doors` (the Log's whole programme, Edit on the card of a day on Progress). Its stops press through ShellProbe's
+`programme.*` steps and wait until nothing is under way. A change is held to what the page's store then holds, typed by hand
+in the tool, and each is undone with the toast's own button: the two keys then hold the very bytes the launch began with.
+What the phone held is put back as the other three do (`programme-routes-kept.json`), and `--self-test` holds its judging
+with no simulator.
+
 ## The live native chat in test-native.sh
 
 `../test-native.sh` drives the live native Coach (plan tasks C7 and T21) after its

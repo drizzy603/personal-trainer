@@ -37,6 +37,8 @@ final class ProgrammeStore: ObservableObject {
     /// Seconds that only ever go on, whatever the iPhone's clock is set to.
     var clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
+    var now: Date { Date(timeIntervalSinceReferenceDate: clock()) }
+
     private let log = Logger(subsystem: "app.kt.trainer", category: "programme")
     /// What happened, for the log and the probe (the last 40 lines), and the last outcome of each intent by its name.
     private(set) var events: [String] = []
@@ -95,7 +97,7 @@ final class ProgrammeStore: ObservableObject {
     private func change(_ body: (inout ProgrammeDesk, Date) -> [ProgrammeDesk.Order]) {
         let was = head
         var d = desk
-        let orders = body(&d, Date(timeIntervalSinceReferenceDate: clock()))
+        let orders = body(&d, now)
         desk = d
         if head != was { hooks.titled() }
         hooks.changed()

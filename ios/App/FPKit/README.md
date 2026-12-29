@@ -1204,6 +1204,7 @@ programme` is refused, `not-presentable: programme is never presented`, and ther
 | `Programme/ProgrammeLiftView.swift` | An exercise to be changed: its weight, how many sets of how many, how hard, its weeks, the questions, the sentence over the button. What holds it comes with it |
 | `Programme/ProgrammeClimb.swift` | The picture of its weeks (`ClimbPlot`), as they are and with what is typed; a finger along it reads each week |
 | `Programme/ProgrammeChoiceView.swift` | The list to choose an exercise from, with what it was last done with |
+| `Programme/ProgrammeProbe.swift` | Debug builds only: ShellProbe's hands on it (`programme.wait`, `.press`, `.step`, `.type`, `.look`, `.away`; its state's `programme` says what stands there) |
 | `Programme/ProgrammeLogView.swift` | A filed workout with every set to be put right, a set's own sheet (the workout's `WorkoutNumbersView`), and a day with nothing on it yet |
 
 - The stores of Settings, Progress and the Log each have a shelf and tell it three things: the path (`stands`), whether the

@@ -75,6 +75,9 @@ import FPCore
 /// the sheet lies over the list and the bar. The report's `form` has the form's kind, its fields' kinds and how many were
 /// typed into, never a word of them. All three have `<tab>.wait {path?, ms}`, which ends when the tab's screen is drawn;
 /// the Log's waits for a form's sheet to have gone too, or with `form: true` for one to stand.
+/// The native programme (build 69) stands on whichever tab it was asked from: its steps are `programme.*`
+/// (`ProgrammeProbe`), the way back off the stack is that tab's own `<tab>.back`, and in a `<tab>.wait`'s `path` a page of it
+/// is `pg`. The report's `programme` is the page on the glass: null for none.
 /// `watchTabs {ms}` looks at the root at every frame for that long while the steps after it run, and logs a `tabs`
 /// event whenever what it sees changes (`tabsSeen`): whose the selected tab is, whether the page shows, on its plain
 /// ground or see-through, and the bar. `back`, `edgeBack` and `waitCoach` act on the pushed chat in the Coach tab's
@@ -664,6 +667,11 @@ final class ShellProbe {
             }
         case "workout.press", "workout.step", "workout.type", "workout.away", "workout.wait":
             workoutStep(op, step, b) { [weak self] fields in
+                self?.event(op, fields)
+                next()
+            }
+        case _ where op.hasPrefix("programme."):
+            programmeStep(op, step) { [weak self] fields in
                 self?.event(op, fields)
                 next()
             }
@@ -1257,6 +1265,32 @@ final class ShellProbe {
         return WorkoutProbe.report(root, host)
     }
 
+    /// `programme.<verb>` (build 69, `ProgrammeProbe`), on the native tab in front.
+    private func programmeStep(_ op: String, _ step: [String: Any], started: Date = Date(), done: @escaping ([String: Any]) -> Void) {
+        guard let b = bridge.binding, #available(iOS 26.0, *), ProgrammeProbe.steps.contains(op), let root = b.tabRoot as? RootTabController else {
+            return done(["ok": false, "error": "no tab root, or no such step"])
+        }
+        let tab = root.selected, shelf = ProgrammeProbe.shelf(b.tabs[tab])
+        var why = Self.nativeCheck(root, tab, confirmOpen: b.screens.openConfirm != nil) ?? (shelf == nil ? "\(Self.word(tab)) holds no page of the programme" : nil)
+        if why == nil, Self.stack(root, tab)?.transitionCoordinator != nil { why = "its stack is moving" }
+        guard op == "programme.wait" else {
+            return done(why.map { ["ok": false, "error": $0] } ?? ProgrammeProbe.run(shelf!, String(op.dropFirst(10)), step))
+        }
+        why = why ?? ProgrammeProbe.notYet(shelf!, step)
+        let waited = Date().timeIntervalSince(started) * 1000
+        if why == nil || waited >= (step["ms"] as? NSNumber)?.doubleValue ?? 8000 {
+            return done(["ok": why == nil, "ms": Int(waited)].merging(why.map { ["error": $0] } ?? [:]) { a, _ in a })
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            MainActor.assumeIsolated { self.programmeStep(op, step, started: started, done: done) }
+        }
+    }
+
+    private func programmeReport() -> Any {
+        guard let b = bridge.binding, #available(iOS 26.0, *), let root = b.tabRoot as? RootTabController else { return NSNull() }
+        return ProgrammeProbe.report(ProgrammeProbe.shelf(b.tabs[root.selected]))
+    }
+
     // MARK: The Log's forms (build 67)
 
     static let formVerbs = ["type", "fill", "link", "save", "cancel", "away"]
@@ -1350,12 +1384,14 @@ final class ShellProbe {
         var open: [String] = []
         if let store = (host as? SettingsHost)?.store {
             guard store.model != nil else { return "no model" }
-            open = store.path
+            open = store.path.map { ProgrammeShelf.holds($0) ? ProgressStore.word($0) : $0 }
+            if store.path.last.map(ProgrammeShelf.holds) == true, let why = ProgrammeProbe.notRead(store.programme) { return why }
         } else if let store = Self.blocks(host) {
             guard store.model != nil else { return "no model" }
             if !(store.describe()["opening"] is NSNull) { return "a page is on its way in" }
             let pages = store.pages + [store.card].compactMap { $0 }
-            if pages.last.map({ $0.page == nil }) ?? false { return "its page has no answer yet" }
+            if pages.last.map({ ProgrammeShelf.holds($0.key) }) == true { if let why = ProgrammeProbe.notRead(store.programme) { return why } }
+            else if pages.last.map({ $0.page == nil }) ?? false { return "its page has no answer yet" }
             open = pages.map { ProgressStore.word($0.key) }
             let deck = root.native[tab]?.slot.content as? ProgressDeck
             if let deck, deck.layer.view.isHidden != (store.card == nil) { return "its card is moving" }
@@ -1845,7 +1881,7 @@ final class ShellProbe {
             self.event("state", ["label": label, "page": page, "shell": self.bridge.describe(), "keyboard": self.keyboard,
                                  "firstResponder": responder, "webResponder": Self.contentView(wv)?.isFirstResponder ?? false,
                                  "webScrollY": Double((wv?.scrollView.contentOffset.y ?? 0) + inset), "input": input, "settings": self.nativeReport("settings"),
-                                 "progress": self.nativeReport("progress"), "log": self.nativeReport("log"), "workout": self.workoutReport(),
+                                 "progress": self.nativeReport("progress"), "log": self.nativeReport("log"), "workout": self.workoutReport(), "programme": self.programmeReport(),
                                  "replaced": self.replaced?.report ?? NSNull(), "procs": Self.procs(wv),
                                  "keyWindow": String(describing: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first.map { type(of: $0) })])
             done()

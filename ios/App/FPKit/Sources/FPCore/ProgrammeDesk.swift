@@ -264,7 +264,21 @@ public struct ProgrammeDesk: Sendable {
         return ticked[day].map { on in rows.filter(on.contains) } ?? rows
     }
 
+    /// How many presses counted: one that came too early, or had nothing to do, is none (the tools' question).
+    public private(set) var presses = 0
+    /// An answer is on its way.
+    public var waits: Bool { act != nil || !reads.isEmpty }
+    /// What was just pressed lies still under the finger.
+    public func rests(_ now: Date) -> Bool { now < until }
+
     public mutating func press(_ p: Press, now: Date) -> [Order] {
+        let was = (until, week, day, ticked, over)
+        let orders = take(p, now)
+        if !orders.isEmpty || was != (until, week, day, ticked, over) { presses += 1 }
+        return orders
+    }
+
+    private mutating func take(_ p: Press, _ now: Date) -> [Order] {
         // what only looks at something else never rests
         switch p {
         case .week(let n): if plan?.week(n) != nil { week = n }; return []

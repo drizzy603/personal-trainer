@@ -374,5 +374,94 @@ final class ProgrammeStoreTests: XCTestCase {
         for word in ["Bench", "Push", "187", "195", "Arms"] { XCTAssertFalse(said.contains(word), "\(word) in \(said)") }
         XCTAssertTrue(said.contains("\"working\":null") && said.contains("typed"), said)
     }
+
+    // MARK: The probe's hands
+
+    /// What the simulator runs press with does what a finger could, and nothing else, and names no exercise.
+    func testTheProbesHands() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("the native tabs run on iOS 26 and later") }
+        let s = shelf(), stand = SheetsStandIn(), host = UIViewController()
+        var answers: [String] = [], now: TimeInterval = 100
+        func run(_ verb: String, _ step: [String: Any] = [:]) -> String {
+            now += 1
+            let a = ProgrammeProbe.run(s, verb, step)
+            answers.append(String(describing: a))
+            return a["error"] as? String ?? "counted \(a["counted"].map { "\($0)" } ?? "-")"
+        }
+        func press(_ what: String, _ more: [String: Any] = [:]) -> String { run("press", more.merging(["what": what]) { a, _ in a }) }
+        func yet(_ step: [String: Any] = [:]) -> String? { ProgrammeProbe.notYet(s, step) }
+        func stands() { stand.release(); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertEqual(press("week", ["n": 4]), "no page of the programme is on the glass")
+        XCTAssertTrue(ProgrammeProbe.report(s) is NSNull)
+
+        s.stand(over: host)
+        try XCTUnwrap(s.sheets).sheets = stand
+        s.sheetRest = 0
+        s.stands(["pg:plan"], glass: true)
+        turn()
+        let store = try XCTUnwrap(s.stores["pg:plan"])
+        store.clock = { now }
+        XCTAssertEqual(yet(), "its page has no answer yet")
+        page.answer(Self.done("plan", "plan"), last: "programme.read")
+        XCTAssertNil(yet(["kind": "plan", "week": 3, "day": 0]))
+        XCTAssertEqual([yet(["kind": "log"]), yet(["week": 4]), yet(["day": 1]), yet(["sheet": "lift"])], ["it is another page", "it is week 3", "it is another day", "no sheet is up"])
+
+        // the page
+        XCTAssertEqual(press("week", ["n": 9]), "counted true")
+        XCTAssertEqual(press("week", ["n": 9]), "counted false")
+        XCTAssertEqual(press("week", ["n": 3]), "counted true")
+        XCTAssertEqual(press("day", ["i": 7]), "no such day")
+        XCTAssertEqual(press("day", ["i": 2]), "counted true")
+        XCTAssertEqual(press("lift", ["i": 0]), "no such exercise", "nothing stands on that day")
+        XCTAssertEqual(press("tick", ["i": 1]), "counted true")
+        XCTAssertEqual(store.desk.ticked("Arms").count, 4)
+        XCTAssertEqual(press("day", ["i": 0]), "counted true")
+        XCTAssertEqual(press("tick", ["i": 1]), "nothing to tick there")
+        XCTAssertEqual(ProgrammeProbe.taps(store.desk).map(\.id), ["foot.order", "foot.reset", "last", "round", "add"])
+        XCTAssertEqual(press("place", ["from": 0, "to": 1]), "counted true")
+        XCTAssertEqual(yet(), "an answer is on its way")
+        XCTAssertEqual(press("place", ["from": 0, "to": 1]), "counted false")
+        page.answer(.answered(.failed(.timeout)), last: "programme.act")
+        XCTAssertEqual(press("set", ["lift": 0, "set": 0]), "it is no workout")
+        XCTAssertEqual(press("save"), "no sheet is up")
+        XCTAssertEqual(run("step", ["field": "load", "way": 1]), "no sheet is up")
+        XCTAssertEqual(run("away"), "no sheet is up")
+
+        // an exercise, on its sheet
+        stand.held = []
+        XCTAssertEqual(press("lift", ["i": 0]), "counted true")
+        XCTAssertEqual(press("close"), "its sheet is moving", "nothing is drawn yet")
+        page.answer(Self.done("lift", "lift"), last: "programme.read")
+        XCTAssertEqual(press("save"), "its sheet is moving")
+        XCTAssertEqual(yet(["sheet": "lift"]), "its sheet is moving")
+        stands()
+        XCTAssertEqual(press("week", ["n": 4]), "a sheet is over it")
+        XCTAssertEqual(yet(), "a sheet is over it")
+        XCTAssertEqual(yet(["sheet": "list"]), "another sheet is up")
+        now += 1
+        XCTAssertNil(yet(["sheet": "lift"]))
+        XCTAssertEqual(run("step", ["field": "load", "way": 1]), "counted true")
+        XCTAssertEqual(run("type", ["field": "count", "value": "5"]), "counted true")
+        XCTAssertEqual(run("type", ["field": "weight", "value": "5"]), "no such field")
+        XCTAssertEqual([store.desk.lift?.text(.load), store.desk.lift?.text(.count)], ["190", "5"])
+        XCTAssertEqual(yet(["sheet": "lift"]), "an answer is on its way")
+        XCTAssertEqual(press("less"), "another sheet is up")
+        XCTAssertEqual(press("pick", ["i": 0]), "another sheet is up")
+        XCTAssertEqual(press("tap", ["id": "menu.main"]), "nothing to press there but menu.swap, menu.place, menu.off")
+
+        // the list, in its place
+        XCTAssertEqual(press("tap", ["id": "menu.swap"]), "counted true")
+        page.answer(Self.done("choose", "choose"), last: "programme.read")
+        XCTAssertEqual(press("save"), "another sheet is up")
+        XCTAssertEqual(run("look", ["value": "row"]), "counted -")
+        XCTAssertEqual(press("pick", ["i": 400]), "no such row")
+        XCTAssertEqual(press("pick", ["make": true]), "nothing is made there")
+        XCTAssertEqual(press("close"), "counted true")
+        XCTAssertEqual(ProgrammeProbe.top(store.desk), "lift", "the exercise is there again")
+        let report = try XCTUnwrap(ProgrammeProbe.report(s) as? [String: Any])
+        XCTAssertEqual([report["top"] as? String, report["sheet"] as? String, report["kind"] as? String], ["lift", "up", "plan"])
+        answers.append(String(describing: report))
+        for text in answers { XCTAssertFalse(["Bench", "Push", "185", "190", "Arms"].contains(where: text.contains), text) }
+    }
 }
 #endif
