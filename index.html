@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-27"/>
+<meta name="build" content="20261228-28"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5021,7 +5021,7 @@ function _lastDone(name, before, own){
   var b=es[_bestRow(es)], ps=_exPairs(b), at=0;
   ps.forEach(function(p, i){ if(p[0]>0 && (!(ps[at][0]>0) || p[1]>ps[at][1])) at=i; });
   o.row={reps:ps.map(function(p){ return p[0]; }), loads:ps.map(function(p){ return p[1]; }),
-    rpe:Array.isArray(b.sets) ? (b.sets[at]||{}).rpe : b.rpe};   // an old log keeps the effort with each set
+    rpe:Array.isArray(b.sets) ? (b.sets[at]||{}).rpe : b.rpe, rpes:Array.isArray(b.rpeLog) ? b.rpeLog : []};   // an old log keeps the effort with each set
   return o;
 }
 // Which of a lift's entries holds its best set: the heaviest load, the most reps at it (with no load the most reps); -1
@@ -7784,8 +7784,9 @@ function fallbackCoachCard(activity, plain){
     var loadPhrase = mainW > 0 ? 'Target ' + fmtW(mainW) : (_bodyAlone(main.name) ? 'Bodyweight' : 'Pick your load');
     var msg;
     var _pgL=null, _plL=null; try{ _pgL=_progressionLifts().find(function(x){ return x.name===main.name; })||null; _plL=_plateauLifts().find(function(x){ return x.name===main.name; })||null; }catch(e){}
+    var _left = _timedLift(main.name) ? '' : _effortLeft(main.rpe || 8);   // a hold or a carry is asked nothing
     var _lastTop = 0;   // the hardest set of it last time
-    (_ld ? _ld.rows : []).forEach(function(e){ (Array.isArray(e.rpeLog) ? e.rpeLog : []).forEach(function(x){ _lastTop=Math.max(_lastTop, parseFloat(x)||0); }); });
+    (_ld && !(_timedLift(main.name) && _wkNative()) ? _ld.rows : []).forEach(function(e){ (Array.isArray(e.rpeLog) ? e.rpeLog : []).forEach(function(x){ _lastTop=Math.max(_lastTop, parseFloat(x)||0); }); });
     if(_isDeloadWk(getWkData())){   // before the rest: none of it is said of a week that has taken the load off already
       var _lw = _lightLoadLb(String(activity.dayName).toLowerCase(), main.name);
       return {message: _lw > 0 ? main.name + ' is light on purpose this week: ' + fmtW(_lw) + '. Leave it there, even if it feels easy.'
@@ -7805,7 +7806,7 @@ function fallbackCoachCard(activity, plain){
         : 'warm-ups feel heavy, drop the working set to ' + wDisp(lastW) + ' × ' + _ld.top.r + '. Don\'t grind it.');
     } else {
       msg = plain ? main.name + ' is the main lift, ' + (mainW > 0 ? 'at ' + fmtW(mainW) : _bodyAlone(main.name) ? 'with your body weight' : 'at a load you choose')
-          + (!_wkNative() ? ', effort ' + (main.rpe || 8) + '. Stop one rep early if you slow down.' : main.rpe >= 10 ? '. It may go to your limit today.' : '. End each set with ' + _effortLeft(main.rpe || 8) + ', and earlier if you slow down.')
+          + (!_wkNative() ? ', effort ' + (main.rpe || 8) + '. Stop one rep early if you slow down.' : !_left ? '.' : _left === 'to the limit' ? '. It may go to your limit today.' : '. End each set with ' + _left + ', and earlier if you slow down.')
         : main.name + ' is the main lift. ' + loadPhrase + ' at RPE ' + (main.rpe || 8) + ' — stop one rep shy if speed drops.';
     }
     return {message: msg, actions: [{label:'Got it', primary:false},{label:'Adjust target', primary:true}]};
@@ -10257,6 +10258,7 @@ function openDeckRunner(overrideType, force){
       return;
     }
   }
+  if(!force && _nrDrainWait && _nrThen.length) return;   // one was pressed already, and waits for the new round
   // a workout thrown away a moment ago is done with: its Undo would be the new one's end; and a new round that waited for it comes in first
   if(_wkGone && _nrHeld){ _nrThen.push(function(){ if(!_runnerInProgress()) openDeckRunner(overrideType, true); }); _wkGoneNow(); return; }
   _wkGoneNow();
@@ -11300,7 +11302,7 @@ function runnerCompleteSet(){
   }
   _nextSetTargets(ex, done);
   if(_nat){ _wkLogged(ex, done-1); return; }   // the tap in the hand is the iPhone's there, and so is the way on
-  delete ex.out;   // done after all
+  _wkAside(ex);
   if(_isBeat){
     if(navigator.vibrate) navigator.vibrate(140);
     haptic('heavy');
@@ -11379,7 +11381,7 @@ function runnerLogAllAtTarget(){
   runnerRepsLog[ex.name] = _all.map(function(x){ return x.r; });
   runnerWeightsLog[ex.name] = _all.map(function(x){ return x.w; });
   runnerRpeLog[ex.name] = _all.map(function(){ return _eff; });
-  runnerCompleted[ex.name] = ex.sets;
+  runnerCompleted[ex.name] = ex.sets; if(!_wkNative()) _wkAside(ex);
   runnerSession.lastSetAt = Date.now();   // sets entered now, as runnerCompleteSet stamps (the Health write ends near it)
   runnerEngaged = false;
   runnerResting = false;
@@ -12721,7 +12723,7 @@ function wDisp(lb){
 function wStore(v){ var n=parseFloat(v)||0; if(_uW()==='kg') return Math.round(n*LB_PER_KG*10)/10; return n; }
 function _wSeries(arr){ return (arr||[]).map(function(d){ return {date:d.date, val:wDisp(d.val)}; }); }
 // Body weight is a measurement, not a load: in kg it keeps a tenth (80.3 kg), where
-// loads round to the 0.5 kg grid (80.3 kg read 80.5; a 0.2 kg/week trend read −0).
+// loads stand on the 0.5 kg grid or a typed quarter (80.3 kg read 80.5; a 0.2 kg/week trend read −0).
 function wDispBW(lb){ var v=parseFloat(lb)||0; return _uW()==='kg' ? Math.round(v/LB_PER_KG*10)/10 : Math.round(v*10)/10; }
 function fmtBW(lb){ return wDispBW(lb)+' '+_uW(); }
 function _bwSeries(arr){ return (arr||[]).map(function(d){ return {date:d.date, val:wDispBW(d.val)}; }); }
@@ -12856,7 +12858,8 @@ function _snap25(w){
 // (+5 bar / +2.5 other). Returns null when there's nothing to say.
 function _overloadSuggestion(ex){
   var last=_lastDone(ex.name); last=last && last.row; if(!last) return null;
-  var rpe=parseInt(last.rpe); if(!(rpe>0) || rpe>7) return null;
+  if(_timedLift(ex.name) && _wkNative()) return null;   // nobody is asked there what a hold or a carry had to spare
+  var rpe=last.rpes.reduce(function(m, x){ return Math.max(m, parseInt(x)||0); }, parseInt(last.rpe)||0); if(!rpe || rpe>7) return null;   // its hardest set
   var target=(Array.isArray(ex.reps)?ex.reps:[ex.reps]).map(function(x){ return parseInt(String(x).match(/\d+/)||0)||0; });   // 0: Max
   if(!(target[0]>0)) return null;
   var reps=last.reps, loads=last.loads, lastW=loads[0];
@@ -15369,7 +15372,7 @@ function _rExEditCommit(){
     // The sets moved to the new name; the wrist still holds them under the old one. Marked as
     // corrected to nothing, so it drops them and its copy never files them twice.
     if(_oldLen>0) _markPhoneEdit(oldName, _oldLen);
-    [_wk.from].concat(_wk.asks).forEach(function(o){ if(o && o.lift===oldName) o.lift=newName; });   // the native workout's rest and its question
+    _wkAbout().forEach(function(o){ if(o.lift===oldName) o.lift=newName; });   // the native workout's rest and its question
     if(_runnerPrBeat && _runnerPrBeat.ex===oldName){
       var _nb=_setRecord(newName, _runnerPrBeat.setIdx);
       if(_nb!=null){ _runnerPrBeat.ex=newName; _runnerPrBeat.best=_nb; }
@@ -20021,7 +20024,7 @@ function _paintShareCard(m, P){
   var dw=Math.min(width(day, fD(size)), CW-width(done, fD(size)));
   txt(day, size, G.heroBase, {font:fD(size), maxW:dw});
   txt(done, size, G.heroBase, {font:fD(size), x:M+dw, color:P.accent});
-  var sub=[m.duration, m.lifts+(m.lifts===1?' lift':' lifts'), m.sets+(m.sets===1?' set':' sets'), m.rpe?'avg RPE '+m.rpe:''].filter(Boolean).join(' · ');
+  var sub=[m.duration, m.lifts+(m.lifts===1?' lift':' lifts'), m.sets+(m.sets===1?' set':' sets'), m.rpe?(_wkNative() ? 'effort '+m.rpe+' of 10' : 'avg RPE '+m.rpe):''].filter(Boolean).join(' · ');
   txt(sub, 32, G.heroBase+62, {w:'500', color:P.lite, maxW:CW});
   // Totals: volume, reps, and the change against the last time this day was trained
   var ty=G.tilesY, tw=(CW-40)/3, lblPx=Math.round(TH*0.13), valPx=Math.round(TH*0.39);
@@ -24675,7 +24678,7 @@ function _progressModel(rev){
 }
 // Everything the model reads, in one text: while it stands no model is built (_fpPushModel). The owner's data by their
 // counter, and the values written past lsSet (units, room, text size, the week's Monday, the last iCloud copy) as they are.
-function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme, _setGet('kt_icloud_backup'), _prgPic ? _prgPic.what+_prgPic.key+_prgPic.state : ''].concat(RAW_STRING_KEYS.map(_setGet), _setTry(_backupLine,'')).join('|'); }
+function _prgSum(){ return [_histVersion, todayISO(), currentWeek, currentTheme, _setGet('kt_icloud_backup'), _prgPic ? _prgPic.what+_prgPic.key+_prgPic.state : '', _wkNative()].concat(RAW_STRING_KEYS.map(_setGet), _setTry(_backupLine,'')).join('|'); }
 // ── Its pages, each built as it is asked for (progress.read) ──
 function _prgLoadDiff(d){ d=Math.round(d*100)/100; return d ? Math.abs(d)+' '+_uW()+(d>0 ? ' more' : ' less') : ''; }   // of two loads as shown
 // The stretches a curve is looked at in, each with what changed in it. o: say(a,b) names a change; four {from, words} is
@@ -24732,8 +24735,11 @@ function _prgPageDay(day){
   return {title:_prgDate(day, true), card:true, prev:at>0 ? 'day:'+days[at-1] : undefined, next:at<days.length-1 ? 'day:'+days[at+1] : undefined, blocks:blocks};
 }
 // A set's effort, stored as 10 less what was left: the native workout asks how many more there were, the deck by its RPE.
-function _effortLeft(e){ var n=Math.round((10-e)*2)/2; return (n>=4 ? '4 or more' : (n<1 ? 'at most 1' : n%1 ? Math.floor(n)+' to '+Math.ceil(n) : n)+' more')+' possible'; }
-function _effortSaid(e){ return !_wkNative() ? 'effort '+e : e>=10 ? 'to the limit' : _effortLeft(e); }
+function _effortLeft(e){   // a plan's can be the Coach's own words ("8-9", "hard"): the numbers in it; none, nothing is said
+  var N=(String(e).match(/\d+(\.\d+)?/g)||[]).map(function(x){ return 10-x; }), a=Math.floor(Math.min.apply(null, N)), b=Math.ceil(Math.max.apply(null, N));
+  return !N.length ? '' : b<=0 ? 'to the limit' : (a>=4 ? '4 or more' : (a<1 && b===1 ? 'at most 1' : a===b ? a : a+' to '+b)+' more')+' possible';
+}
+function _effortSaid(e){ return !_wkNative() ? 'effort '+e : _effortLeft(e); }
 // The lifts of a workout, a line each: its best set, and behind it every set done with its effort.
 function _prgDoneSets(ex, name){
   var o={sets:[], most:0, effort:''}, asked=!(_wkNative() && _timedLift(name));   // of a hold or a carry nothing is asked there
@@ -26302,10 +26308,12 @@ function _wkAsked(i){
   var said=_WK_LEFT.filter(function(o){ return o[0]===v; })[0], two=L.filter(function(a){ return a.lift===A.lift; }).length>1;
   return {lift:A.lift, set:A.set, text:(two ? A.lift+', set '+(A.set+1)+'. ' : L.length>1 || _wkPair(runnerSession.exercises[_runnerIdxOf(A.lift)]) ? A.lift+'. ' : '')+_WK_ASKS, chosen:v, said:A.said ? 'You had '+(v==='10' ? 'none' : said[2])+' left' : undefined};
 }
-// The set logged last is a record: what it beat. next: the exercise that stands beside it.
-function _wkRecord(next){
-  var F=_wk.from, best=F && F.set<(runnerCompleted[F.lift]||0) ? _setRecord(F.lift, F.set) : null; if(best==null) return undefined;
-  return {title:F.lift===next ? 'Record' : 'Record, '+F.lift, text:_wkSaid(F.lift, _wkNum(runnerWeightsLog, F.lift, F.set, 0), _wkNum(runnerRepsLog, F.lift, F.set, 0))+'. '+(best>0 ? 'Your best was '+_prLoadTxt(F.lift, best)+'.' : 'Never with a load before.')};
+// The set logged last is a record, or the other half's before it: what it beat. In the rest and at the end, as the question; next: the
+// exercise that stands beside it (i: which one, -1 at the end).
+function _wkRecord(next, i){
+  var L=_wk.from, F=runnerResting || i<0 ? [L, L && L.was].filter(function(o){ return o && o.set<(runnerCompleted[o.lift]||0) && _setRecord(o.lift, o.set)!=null; })[0] : null; if(!F) return undefined;
+  var best=_setRecord(F.lift, F.set);
+  return {title:F===L && F.lift===next ? 'Record' : 'Record, '+F.lift, text:_wkSaid(F.lift, _wkNum(runnerWeightsLog, F.lift, F.set, 0), _wkNum(runnerRepsLog, F.lift, F.set, 0))+'. '+(best>0 ? 'Your best was '+_prLoadTxt(F.lift, best)+'.' : 'Never with a load before.')};
 }
 function _wkCounted(done, of){ return {done:done, of:of, text:done+' of '+_prgMany(of, 'set')}; }
 // ── Its summary ── what stands there once the workout is filed, until Done: the Log's own blocks, read from the log as it
@@ -26374,7 +26382,7 @@ function _wkModel(rev){
       less:{title:'\u221215 s', spoken:'15 seconds less', tap:{act:'rest.less', value:end}}, more:{title:'+30 s', spoken:'30 seconds more', tap:{act:'rest.more', value:end}}};
   }
   if(open){
-    m.effort={text:_WK_ASKS, options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })}; m.ask=_wkAsked(i); m.record=_wkRecord(name); if(K.say) m.say=K.say;
+    m.effort={text:_WK_ASKS, options:_WK_LEFT.map(function(o){ return {value:o[0], title:o[1], spoken:o[2]}; })}; m.ask=_wkAsked(i); m.record=_wkRecord(name, i); if(K.say) m.say=K.say;
     if(resting && done===1 && _restAlertsDue()) m.offer={text:'A buzz when your rest is over, even with the screen off?', yes:{title:'Allow', tap:{act:'alerts', value:'yes'}}, no:{title:'Not now', tap:{act:'alerts', value:'no'}}};
     if(_wkWrist()) m.watch={text:'Your watch is logging this workout.'};
   }
@@ -26416,7 +26424,7 @@ function _wkLogged(ex, set){
   runnerExIdx=b && _runnerTodo(b)>0 ? i+1 : a && _runnerTodo(a)>0 ? i-1 : i;
   to=_wkIdx(); if(to>=0) runnerExIdx=to;
   K=_wkOf(); if(F && !F.on) K.asks=[];   // what was asked about at the end, and a set more was done
-  K.from={lift:ex.name, set:set, at:Date.now(), on:!!b && to===i+1}; if(!_timedLift(ex.name)) K.asks.push({lift:ex.name, set:set, said:false});
+  K.from={lift:ex.name, set:set, at:Date.now(), on:!!b && to===i+1, was:F && F.on ? F : undefined}; if(!_timedLift(ex.name)) K.asks.push({lift:ex.name, set:set, said:false});
   said=_wkNth(ex, set+1)+' logged.'+(_setRecord(ex.name, set)!=null ? ' A record.' : '');
   if(to<0) said+=' That was the last one.';
   else if(K.from.on) said+=' Next: '+b.name+'.';
@@ -26501,7 +26509,9 @@ function _wkRemove(ex, i){
   });
 }
 // The set the clock and the question are about, after one before it went or came back.
-function _wkMoved(name, i, d){ [_wk.from].concat(_wk.asks).forEach(function(o){ if(o && o.lift===name && (d<0 ? o.set>i : o.set>=i)) o.set+=d; }); }
+function _wkMoved(name, i, d){ _wkAbout().forEach(function(o){ if(o.lift===name && (d<0 ? o.set>i : o.set>=i)) o.set+=d; }); }
+// The sets the rest, the record and the questions are about.
+function _wkAbout(){ return [_wk.from, _wk.from && _wk.from.was].concat(_wk.asks).filter(Boolean); }
 // ── The presses that are no set ── one answers first and works on the next task, then the model whatever came of it. What
 // is the lift's stands behind the colon.
 function _wkAct(id, value){
@@ -26558,6 +26568,8 @@ function _wkDo(id, v){
   return null;
 }
 function _wkSkipRest(){ _wkRestEnds(); paintRunner(); }
+// Sets of it went in on the page's own deck: it is done after all, and what the native workout asked and said of the one before is over.
+function _wkAside(ex){ delete ex.out; _wk.from=_wk.say=null; _wk.asks=[]; }
 // All sets of an exercise as the plan has them, once the question that names them is answered. They were done before they
 // were logged: no rest, no question about the last of them.
 function _wkAll(ex){
@@ -32142,7 +32154,7 @@ function _onWatchLive(json){
           var rlN=(runnerRpeLog[name]||[]).slice(0, done0);
           var rlIn=(s.rlog&&Array.isArray(s.rlog[name])&&s.rlog[name].length===inc.length)?s.rlog[name].slice(ownLen):null;
           fresh_.forEach(function(r, fi){ _wristStamps[name][_lg.length]=Date.now(); _lg.push(r); wlN.push(wvN>0?wvN:(wlN.length?wlN[wlN.length-1]:(runnerWeights[name]||0))); if(rlIn) rlN.push(parseInt(rlIn[fi])||7); });
-          runnerRepsLog[name]=_lg; runnerWeightsLog[name]=wlN; runnerCompleted[name]=_lg.length;
+          runnerRepsLog[name]=_lg; runnerWeightsLog[name]=wlN; runnerCompleted[name]=_lg.length; delete known[name].out;
           if(rlIn) runnerRpeLog[name]=rlN;
           runnerSession.ownLen[name]=inc.length;   // consumed
           _toNext(name);
@@ -32165,7 +32177,7 @@ function _onWatchLive(json){
         for(var _ri=_loc.length; _ri<inc.length; _ri++){ _loc[_ri]=inc[_ri]; if(_rlIn) _rlo[_ri]=parseInt(_rlIn[_ri])||7; }
         runnerRepsLog[name]=_loc;
         if(_rlIn) runnerRpeLog[name]=_rlo;
-        runnerCompleted[name]=inc.length;
+        runnerCompleted[name]=inc.length; delete known[name].out;   // skipped here, done there
         var wv=s.weights&&s.weights[name]!=null?parseFloat(s.weights[name]):0;
         if(wv>0) runnerWeights[name]=wv;
         // Every wrist-arrived set gets a weight: the watch sends one only for a lift whose
@@ -32776,7 +32788,7 @@ _bootDone();
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">When a set is heavier than your best so far on that lift, the card marks it. The summary names it again when you finish. The first time you do a lift is the one to beat, not a record.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub" data-workout="After a set you are asked how many more you could have done: 0, 1, 2, 3 or 4+. The offer of the next weight and the weekly review read it. It starts at what the plan asks for, then stays where you last put it for that exercise. A hold or a carry is not asked about.">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. It starts at the planned effort, then stays where you last tapped it for that lift.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Nothing is stuck</div><div class="ed-row-sub" data-workout="Tap a set you logged to put it right or take it out. A finished exercise takes one more set, and a skipped one can be taken up again.">Every logged set can be undone for six seconds, a finished exercise takes one more set, and a correction typed during rest survives the clock.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title" data-workout="Change the workout as you go">Change the session as you go</div><div class="ed-row-sub" data-workout="The menu of an exercise swaps it for another, changes its sets or takes it out; the menu of the workout adds one. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title" data-workout="Change the workout as you go">Change the session as you go</div><div class="ed-row-sub" data-workout="The menu of an exercise swaps it for another or skips it. Sets, reps and weight in that menu changes them, or takes the exercise out. The menu of the workout adds one. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
       </div>
     </div>
     <div class="ed-section">

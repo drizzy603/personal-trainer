@@ -317,11 +317,12 @@ pressing('two dumbbells say so while they are put right, and at 0 the word is th
   });
   same('dumbbells', got, ['in each hand', 'Your load', 'Your load']);
 });
-// The band of a record: as long as the set it was made in is the last thing that happened. It names its exercise wherever
-// another one stands beside it.
-pressing('a record is said where no rest follows: the first of a pair and the last set of all', 'pair-b', async (page) => {
+// The band of a record: where the question stands, in the rest and at the end, and of the newest one among the sets since the last
+// rest. It names its exercise wherever another one stands beside it.
+pressing('a record is said once there is room for it: of a pair in the rest after both halves, and after the last set of all', 'pair-b', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}, r = () => { const m = _wkModel(1); return [m.at ? m.at.lift + ' ' + m.at.set : 'nothing left', m.rest ? 'rest' : 'no rest', m.record ? m.record.title + ': ' + m.record.text : 'none']; };
+    await __set({ id: 'fix', lift: 'Cable Fly', set: 1, seen: 2, load: '45' }); o.rest = r(); await __set({ id: 'fix', lift: 'Cable Fly', set: 1, seen: 2, load: '35' });
     await __do('rest.skip', _wkModel(1).rest.less.tap.value); o.before = r();
     await __log({ load: '45' }); o.pair = r();
     await __log({ load: '65' }); o.last = r();
@@ -329,8 +330,9 @@ pressing('a record is said where no rest follows: the first of a pair and the la
     o.fixed = [await __set({ id: 'fix', lift: 'Triceps Pushdown', set: 2, seen: 3, load: '55' })].concat(r());
     return o;
   });
-  same('records', got, { before: ['Cable Fly 2', 'no rest', 'none'], pair: ['Triceps Pushdown 2', 'no rest', 'Record, Cable Fly: 45 lb \u00d7 12. Your best was 40 lb.'],
-    last: ['nothing left', 'no rest', 'Record, Triceps Pushdown: 65 lb \u00d7 12. Your best was 60 lb.'], asked: ['Finish workout', 'Cable Fly'], fixed: ['ok', 'nothing left', 'no rest', 'none'] });
+  const FLY = 'Record, Cable Fly: 45 lb \u00d7 12. Your best was 40 lb.';
+  same('records', got, { rest: ['Cable Fly 2', 'rest', FLY], before: ['Cable Fly 2', 'no rest', 'none'], pair: ['Triceps Pushdown 2', 'no rest', 'none'],
+    last: ['nothing left', 'no rest', 'Record, Triceps Pushdown: 65 lb \u00d7 12. Your best was 60 lb.'], asked: ['Finish workout', 'Cable Fly'], fixed: ['ok', 'nothing left', 'no rest', FLY] });
 });
 // The question stands in the model by itself: a set that is put right hours later is asked the same way.
 ['first', 'record', 'waiting', 'end'].forEach((state) => pressing('the question about effort and its answers: ' + state, state, async (page) => {
@@ -652,6 +654,15 @@ for (const how of ['at once', 'when its Undo has gone']) pressing('a workout dis
   }, how === 'at once');
   same('the round', got, { held: [true, [1, 10]], now: [2, 1], mine: ['Push', 1, true, 'full'] });
 });
+pressing('Start pressed twice while the new round still waits for the watch\u2019s queue: it is one press, and the new round\u2019s', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, c = () => [getCustomRoutine().cycle || 1, currentWeek], start = async () => { const r = await FPScreens.call('log.act', { id: 'start', value: 'Push' }); await __wait(1000); return [r.ok, runnerOpen, c()]; };
+    Capacitor.Plugins.TrovoWatch.getPendingSessions = () => new Promise((r) => setTimeout(() => r({ sessions: '[]' }), 3000));
+    await __log(); lsSet('kt_routine_next', { startsOn: _mondayKeyOf(todayISO()), at: Date.now() - 86400000 * 3 }); autoAdvanceWeek(); await __wait(50); await __do('discard'); await __yes(); await __wait(200);
+    o.first = await start(); o.second = await start(); await __wait(2000); o.mine = runnerSession && [runnerSession.week, runnerOpen]; o.now = c(); return o;
+  });
+  same('the round', got, { first: [true, false, [1, 10]], second: [true, false, [1, 10]], mine: [1, true], now: [2, 1] });
+});
 pressing('the page\u2019s own deck knows no skipping: there an exercise left out counts as it always did', 'first', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}; await __log(); await __do('skip:Bench Press'); o.mine = _wkModel(1).count.text; _fpTabSwitch('workout', false); await __wait(150);
@@ -670,6 +681,28 @@ Object.entries({ 'a set put right': (m) => __set({ id: 'fix', lift: 'Bench Press
   pressing('the watch is logging: ' + what + ' on the iPhone takes the workout over too', 'watch', async (page) => {
     same('over', await page.evaluate(async (f) => { const o = [_wkModel(1).button.title]; o.push(await eval('(' + f + ')()')); const m = _wkModel(1); return o.concat(m.watch ? 'watch' : 'mine', m.button.title); }, String(act)), ['Take over from your watch', 'ok', 'mine', what === 'a set taken out' ? 'Log set 2' : 'Log set 3']);
   }));
+pressing('every other press on the iPhone takes the workout back from the watch', 'easy', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, on = async (k, f) => { _wristMirror = { at: Date.now() }; const r = await f(); o[k] = [r, _wristMirror ? 'watch' : 'mine']; }, L = 'Bench Press';
+    await on('try', () => __do('try:' + L)); await __do('skip:Cable Fly'); await on('take', () => __do('take:Cable Fly')); await on('go', () => __do('go:' + L)); await __log(); await on('effort', () => __set({ id: 'effort', lift: L, set: 0, value: '9' }));
+    await __do('go:Cable Fly'); await __log(); await __wait(400); await __do('skip:Cable Fly'); runnerSession.exercises[_runnerIdxOf('Cable Fly')].sets = 1; await on('whole', () => __do('take:Cable Fly')); return o;
+  });
+  same('whose it is', got, { try: ['ok', 'mine'], take: ['ok', 'mine'], go: ['ok', 'mine'], effort: ['ok', 'mine'], whole: ['ok', 'mine'] });
+});
+pressing('numbers told one after the other are the glass\u2019s own: the page has put no others there', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const n = () => _wkModel(1).at.n, o = []; await __do('rest.skip', _wkModel(1).button.tap.value); o.push(n());
+    for (const load of ['200', '205', '202.5']) { await __set({ id: 'numbers', lift: 'Bench Press', set: 1, load }); o.push(n()); } runnerWeights['Bench Press'] = 100; paintRunner(); await __wait(); o.push(n()); return o.map((x) => x - o[0]);
+  });
+  same('its counter', got, [0, 0, 0, 0, 1]);
+});
+pressing('an exercise that is in the workout already is refused in its words, and so is an Undo that comes too late', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, at = (n) => runnerSession.exercises.findIndex((e) => e.name === n); openRunnerExEdit(at('Overhead Press')); _rExEditName = 'Cable Fly'; o.no = [_rExEditCommit(), __said()]; closeRunnerExEdit();
+    openRunnerExEdit(at('Cable Fly')); runnerExRemove(); await __wait(); o.gone = [at('Cable Fly'), __said()]; const id = __fpShell.of('toast').pop().undo; openRunnerExEdit(at('Overhead Press')); _rExEditName = 'Cable Fly'; _rExEditCommit(); closeRunnerExEdit(); await FPScreens.call('toast.undo', { id }); await __wait(); await __wait(); o.late = __said(); return o;
+  });
+  same('said', got, { no: [null, 'Cable Fly is in this workout already. [err]'], gone: [-1, 'Cable Fly removed from today [Undo]'], late: 'Cable Fly is back in this workout already. [err]' });
+});
 pressing('sets from the watch: they are marked, and a press takes the workout over', 'watch', async (page) => {
   const got = await page.evaluate(async () => {
     const o = {}; o.short = _wkModel(1).button.short; o.over = await __do('takeover'); const m = _wkModel(1); o.now = [m.watch || '', m.button.title, m.rest || '', m.ask || '', m.lifts[0].sets[1].spoken];
@@ -821,6 +854,63 @@ pressing('what a set had to spare is said as the question asks it, on every scre
   same('the deck asks in RPE, and its words stay', got.deck, ['effort 8', 'Leg Curl is the main lift, at 185 lb, effort 8. Stop one rep early if you slow down.']);
 });
 
+pressing('an effort the Coach wrote in words of its own, and a main lift nobody asks about', 'end', async (page) => {
+  const got = await page.evaluate(() => {
+    const o = { said: ['8-9', '7\u20138', '9-10', '6-7', '10', '8', 'hard', ''].map(_effortSaid) }; _doneToday = () => null; _progressionLifts = _plateauLifts = () => [];
+    const note = (e) => fallbackCoachCard({ type: 'lift', dayName: 'Push', exercises: [Object.assign({ isMain: true }, e)] }, true).message;
+    o.notes = [{ name: 'Leg Curl', weight: 185, rpe: '8-9' }, { name: 'Leg Curl', weight: 185, rpe: 'hard' }, { name: 'Plank', weight: 0, rpe: 8 }, { name: 'Farmer Carry', weight: 70, rpe: 8 }].map(note);
+    o.day = _prgLines({ id: 1, type: 'Push', date: todayISO(), exercises: [['Leg Curl', 'hard'], ['Leg Curl', '8-9'], ['Farmer Carry', 7], ['Plank', 7]].map((e) => ({ name: e[0], sets: 3, reps: 10, weight: 90, rpe: e[1] })) }).map((l) => l.sub);
+    const all = getSessions(); all[0].exercises.push({ name: 'Farmer Carry', sets: 2, reps: [40, 40], weight: 70, rpe: 9, rpeLog: [9, 9] }); lsSet('kt_sessions', all); o.hard = note({ name: 'Farmer Carry', weight: 70, rpe: 9 });
+    FP_WORKOUT = false; o.deck = note({ name: 'Farmer Carry', weight: 70, rpe: 9 }); return o;
+  });
+  same('each', got.said, ['1 to 2 more possible', '2 to 3 more possible', 'at most 1 more possible', '3 to 4 more possible', 'to the limit', '2 more possible', '', '']);
+  same('the note before the workout', got.notes, ['Leg Curl is the main lift, at 185 lb. End each set with 1 to 2 more possible, and earlier if you slow down.', 'Leg Curl is the main lift, at 185 lb.',
+    'Plank is the main lift, with your body weight.', 'Farmer Carry is the main lift, at 70 lb.']);
+  same('a log\u2019s line', got.day.map((l) => l.replace(/, first time/, '')), ['Best of 3 sets', 'Best of 3 sets, 1 to 2 more possible', 'Best of 3 sets', 'Best of 3 sets']);
+  same('a carry planned hard was not said to be hard; the deck asks', [got.hard, got.deck], ['Farmer Carry is the main lift, at 70 lb.', 'Farmer Carry was close to your limit last time, effort 9. Stay at 70 lb and stop one rep early.']);
+});
+pressing('the next weight is offered where every set was easy, and never for a carry, which nobody is asked about', 'easy', async (page) => {
+  const got = await page.evaluate(() => {
+    const ex = _runnerEx(), last = (log) => { const all = getSessions(); all.forEach((s) => s.exercises.forEach((x) => { if (x.name === ex.name) { x.rpeLog = log; x.rpe = Math.round(log.reduce((a, b) => a + b, 0) / log.length); } })); lsSet('kt_sessions', all); return !!_overloadSuggestion(ex); };
+    const o = { sets: [[7, 7, 7, 7], [6, 6, 7, 10], [6, 7, 8, 7], [6, 6, 6, 6]].map(last) }, all = getSessions();
+    all[0].exercises.push({ name: 'Farmer Carry', sets: 2, reps: [40, 40], weight: 70, rpe: 7, rpeLog: [7, 7] }); lsSet('kt_sessions', all);
+    const carry = { name: 'Farmer Carry', sets: 2, reps: 40, weight: 70, rpe: 7 }; o.carry = !!_overloadSuggestion(carry); FP_WORKOUT = false; o.deck = !!_overloadSuggestion(carry); return o;
+  });
+  same('by its sets', got.sets, [true, false, false, true]); same('a carry: here, and on the deck, which asks about it', [got.carry, got.deck], [false, true]);
+});
+pressing('an exercise skipped here and done elsewhere is done: with Log all on the page\u2019s own deck, or on the watch', 'first', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, l = (k) => { const x = _wkModel(1).lifts[k]; return [x.state, x.row.sub || x.row.sets, x.menu.map((r) => r.title).slice(1).join()]; };
+    await __do('skip:Overhead Press'); o.out = l(1)[0]; _fpTabSwitch('workout', false); await __wait(150); runnerGoTo(1); runnerLogAllAtTarget(); _fpTabSwitch('workout', true); await __wait(200); o.deck = l(1);
+    await __do('skip:Cable Fly'); const live = (n) => _onWatchLive({ dayName: 'Push', slot: 'Push', startedAt: runnerSession.startedAt, reps: { 'Overhead Press': [6, 6, 6], 'Cable Fly': Array(n).fill(12) }, weights: { 'Cable Fly': 35 } });
+    live(0); await __wait(); o.quiet = l(3)[0]; live(1); await __wait(); o.watch = l(3)[0]; await __wait(400); await __do('skip:Cable Fly'); live(1); await __wait(); o.again = l(3)[0]; return o;
+  });
+  same('on the deck', [got.out, got.deck[0], got.deck[2]], ['out', 'done', 'Sets, reps and weight,Swap for another exercise,One more set']);
+  same('on the watch: a set of it takes it up, its older ones do not', [got.quiet, got.watch, got.again], ['out', 'now', 'out']);
+});
+pressing('a set logged on the page\u2019s own deck in between: the record and the question of the one before it are over', 'record', async (page) => {
+  const got = await page.evaluate(async () => {
+    const o = {}, m = () => { const x = _wkModel(1); return [x.at.title, x.record ? 'record' : '-', x.ask ? x.ask.lift + ' ' + x.ask.set : '-', x.say ? 'say' : '-']; }; o.was = m();
+    _fpTabSwitch('workout', false); await __wait(150); runnerSkipRest(); runnerWeights['Bench Press'] = 185; runnerEngaged = true; runnerCompleteSet(); await __wait(); _fpTabSwitch('workout', true); await __wait(200); o.now = m(); return o;
+  });
+  same('the model', got, { was: ['Set 2 of 4', 'record', 'Bench Press 0', 'say'], now: ['Set 3 of 4', '-', '-', '-'] });
+});
+pressing('its switch changes what the Log beside it says at once, with no workout under way', 'end', async (page) => {
+  const got = await page.evaluate(async () => {
+    await __do('done'); await __wait(200); const n = () => __fpShell.of('model').filter((m) => m.screen === 'log').length, o = {}; let was = n();
+    _fpTabSwitch('workout', false); await __wait(300); o.off = n() > was; was = n(); _fpTabSwitch('workout', true); await __wait(300); o.on = n() > was; was = n(); render(); await __wait(300); o.still = n() === was; return o;
+  });
+  same('a new model each time', got, { off: true, on: true, still: true });
+});
+pressing('the picture of a workout says its effort as Progress does', 'end', async (page) => {
+  const got = await page.evaluate(() => {
+    const s = getSessions().find((x) => x.id === _wk.end.id), said = [], was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { said.push(String(t)); return was.apply(this, arguments); };
+    const draw = () => { said.length = 0; _paintShareCard(_shareCardModel(s), _shareCardPalette()); return said.filter((t) => /RPE|effort/.test(t)); };
+    const o = { own: draw() }; FP_WORKOUT = false; o.deck = draw(); return o;
+  });
+  assert(got.own.length === 1 && /sets \u00b7 effort \d(\.\d)? of 10$/.test(got.own[0]), 'the iPhone\u2019s own: ' + J(got.own)); assert(got.deck.length === 1 && /avg RPE \d/.test(got.deck[0]), 'the deck\u2019s: ' + J(got.deck));
+});
+
 // ── How the app works ── the help page speaks of the screens this iPhone draws, and of the web's where those stand.
 pressing('How the app works tells of the iPhone\u2019s own workout and Log, each sentence true of them', 'easy', async (page) => {
   const read = () => page.evaluate(() => {
@@ -833,18 +923,21 @@ pressing('How the app works tells of the iPhone\u2019s own workout and Log, each
     'Starts by itself after every set but the last one of the workout; in a superset, after the second exercise. Make it shorter or longer, or skip it.',
     'After a set you are asked how many more you could have done: 0, 1, 2, 3 or 4+. The offer of the next weight and the weekly review read it. It starts at what the plan asks for, then stays where you last put it for that exercise. A hold or a carry is not asked about.',
     'Tap a set you logged to put it right or take it out. A finished exercise takes one more set, and a skipped one can be taken up again.',
-    'The menu of an exercise swaps it for another, changes its sets or takes it out; the menu of the workout adds one. Search 260+ exercises by name, muscle or equipment \u2014 or type your own and it joins your library. | ALSO UPDATE MY PROGRAMME \u00b7 THIS WEEK ONWARD',
+    'The menu of an exercise swaps it for another or skips it. Sets, reps and weight in that menu changes them, or takes the exercise out. The menu of the workout adds one. Search 260+ exercises by name, muscle or equipment \u2014 or type your own and it joins your library. | ALSO UPDATE MY PROGRAMME \u00b7 THIS WEEK ONWARD',
     'The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run, another activity or an older workout, tap the day in the calendar on Progress. A weigh-in is taken out on Log \u2192 Body \u2192 All weigh-ins. | "last session\'s bench was 175, not 185"',
     'Tap an exercise in today\'s workout to see how far it has come \u2014 before you decide how heavy to go. | Log \u2192 Bench Press']);
   const facts = await page.evaluate(() => {
     const h = _wkModel(1).at.hint, o = { hint: h.text + ' ' + h.button.title, answers: _WK_LEFT.map((x) => x[1].toLowerCase()), menu: _wkModel(1).lifts[0].menu.map((r) => r.title), all: _wkModel(1).menu.map((r) => r.title) };
     o.left = [7, 8].map((e) => { const all = getSessions(); all.forEach((s) => s.exercises.forEach((x) => { if (x.name === 'Bench Press') { x.rpe = e; x.rpeLog = undefined; } })); lsSet('kt_sessions', all); return !!_overloadSuggestion(_runnerEx()); });
-    lsSet('kt_bw', [{ id: 1, date: todayISO(), weight: 180 }]); const w = _LG_PAGES.weighins(); o.weigh = w.title; o.out = JSON.stringify(w).includes('delete:weight:1'); return o;
+    lsSet('kt_bw', [{ id: 1, date: todayISO(), weight: 180 }]); const w = _LG_PAGES.weighins(); o.weigh = w.title; o.out = JSON.stringify(w).includes('delete:weight:1');
+    openRunnerExEdit(0); o.sheet = [...document.querySelectorAll('#runner-ex-edit-sheet button')].some((b) => /Remove from today/.test(b.textContent)); closeRunnerExEdit(); return o;
   });
   same('the offer of the next weight', [own['Progression hints'][1], facts.left], [facts.hint, [true, false]]);
   assert(said('Effort per set').includes(': ' + facts.answers.slice(0, 4).join(', ') + ' or ' + facts.answers[4] + '.'), 'the answers: ' + J(facts.answers));
-  same('the menus', [facts.menu.slice(1, 3), facts.all[0], facts.weigh, facts.out], [['Sets, reps and weight', 'Swap for another exercise'], 'Add an exercise', 'All weigh-ins', true]);
-  const web = await page.evaluate(() => { FP_WORKOUT = false; }).then(read);
+  same('the menus', [facts.menu.slice(1, 3), facts.menu.includes('Skip this exercise'), facts.sheet, facts.all[0], facts.weigh, facts.out], [['Sets, reps and weight', 'Swap for another exercise'], true, true, 'Add an exercise', 'All weigh-ins', true]);
+  const gone = await page.evaluate(() => { const S = _fp.over.log; window.__was = [S.up, S.cold, S.wait]; S.up = S.cold = S.wait = false; }).then(read);
+  assert(/has its \u00d7 on Log \u2192 Body\.$/.test(gone['Fix a wrong entry'][0]), 'a Log that is wanted and not up: ' + J(gone['Fix a wrong entry']));
+  const web = await page.evaluate(() => { const S = _fp.over.log; [S.up, S.cold, S.wait] = window.__was; FP_WORKOUT = false; }).then(read);
   assert(/^Tap the RPE your set actually cost/.test(web['Effort per set'][0]) && web['Change the session as you go'] && /All weigh-ins/.test(web['Fix a wrong entry'][0]), 'the deck\u2019s sentences under a native Log: ' + J(web['Effort per set']));
   await page.evaluate(() => { FP_LOG = false; });
   assert(/has its \u00d7 on Log \u2192 Body\.$/.test((await read())['Fix a wrong entry'][0]), 'the web Log\u2019s own');
