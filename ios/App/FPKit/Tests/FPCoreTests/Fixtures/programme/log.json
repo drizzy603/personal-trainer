@@ -104,9 +104,21 @@
      "spoken": "Set 3, 185 lb, 5 reps, to the limit"
     }
    ],
-   "rename": {
-    "page": "log:1791280800000:2026-10-06/0"
-   }
+   "menu": [
+    {
+     "title": "This was another exercise",
+     "tap": {
+      "page": "log:1791280800000:2026-10-06/0"
+     }
+    },
+    {
+     "title": "Take it out of this workout",
+     "tap": {
+      "act": "log.out:1791280800000:2026-10-06/0"
+     },
+     "red": true
+    }
+   ]
   },
   {
    "i": 1,
@@ -184,9 +196,21 @@
      "spoken": "Set 2, 30 lb, 10 reps, 2 more possible"
     }
    ],
-   "rename": {
-    "page": "log:1791280800000:2026-10-06/1"
-   }
+   "menu": [
+    {
+     "title": "This was another exercise",
+     "tap": {
+      "page": "log:1791280800000:2026-10-06/1"
+     }
+    },
+    {
+     "title": "Take it out of this workout",
+     "tap": {
+      "act": "log.out:1791280800000:2026-10-06/1"
+     },
+     "red": true
+    }
+   ]
   },
   {
    "i": 2,
@@ -251,9 +275,21 @@
      "spoken": "Set 1, 50 lb, 12 reps, 2 more possible"
     }
    ],
-   "rename": {
-    "page": "log:1791280800000:2026-10-06/2"
-   }
+   "menu": [
+    {
+     "title": "This was another exercise",
+     "tap": {
+      "page": "log:1791280800000:2026-10-06/2"
+     }
+    },
+    {
+     "title": "Take it out of this workout",
+     "tap": {
+      "act": "log.out:1791280800000:2026-10-06/2"
+     },
+     "red": true
+    }
+   ]
   },
   {
    "i": 3,
@@ -285,9 +321,21 @@
      "spoken": "Set 1, 45 seconds"
     }
    ],
-   "rename": {
-    "page": "log:1791280800000:2026-10-06/3"
-   }
+   "menu": [
+    {
+     "title": "This was another exercise",
+     "tap": {
+      "page": "log:1791280800000:2026-10-06/3"
+     }
+    },
+    {
+     "title": "Take it out of this workout",
+     "tap": {
+      "act": "log.out:1791280800000:2026-10-06/3"
+     },
+     "red": true
+    }
+   ]
   }
  ],
  "add": {

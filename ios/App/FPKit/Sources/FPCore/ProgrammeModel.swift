@@ -337,11 +337,7 @@ public struct ProgrammeLift: Equatable, Sendable {
         }
         coach = single(json["coach"], "coach", &out) { c in Coach(text: try need(c, "text"), button: try ProgressButton(json: c["button"] ?? .null)) }
         bad = single(json["bad"], "bad", &out) { b in Bad(field: b["field"]?.string ?? "", text: try need(b, "text")) }
-        menu = listed(json["menu"], "menu", &out) { r, _ in
-            let title = try need(try object(r), "title")
-            guard let tap = ProgressTap(json: r["tap"]) else { throw Missing("unknown tap") }
-            return WorkoutModel.Row(id: title, title: title, tap: tap, red: r["red"]?.bool ?? false)
-        }
+        menu = listed(json["menu"], "menu", &out) { r, _ in try menuRow(r) }
         skipped = out
     }
 }
@@ -448,8 +444,8 @@ public struct ProgrammeLog: Equatable, Sendable {
         public let name: String
         public let by: By
         public let sets: [Set]
-        /// To a list of what it really was.
-        public let rename: ProgressTap?
+        /// What else can be done with it, each by its title.
+        public let menu: [WorkoutModel.Row]
 
         /// The two numbers of a set, to be put right.
         public func numbers(_ set: Set) -> WorkoutModel.Numbers { by.numbers(set) }
@@ -500,7 +496,7 @@ public struct ProgrammeLog: Equatable, Sendable {
         lifts = listed(json["lifts"], "lifts", &out) { l, skips in
             guard let i = l["i"]?.int, i >= 0 else { throw Missing("no i") }
             let sets = skips.list(l["sets"], "sets") { s, _ in try Set(json: s) }
-            return Lift(i: i, name: try need(l, "name"), by: try By(json: l["by"] ?? .null), sets: sets, rename: ProgressTap(json: l["rename"]))
+            return Lift(i: i, name: try need(l, "name"), by: try By(json: l["by"] ?? .null), sets: sets, menu: skips.list(l["menu"], "menu") { r, _ in try menuRow(r) })
         }
         first = json["set"] == nil ? nil : First(by: try By(json: json["by"] ?? .null), set: try Set(json: json["set"] ?? .null))
         guard first != nil || !lifts.isEmpty else { throw Missing("no lifts") }
@@ -533,6 +529,12 @@ extension ProgrammeLog.Set {
 }
 
 // MARK: Reading
+
+private func menuRow(_ r: JSONValue) throws -> WorkoutModel.Row {
+    let title = try need(try object(r), "title")
+    guard let tap = ProgressTap(json: r["tap"]) else { throw Missing("unknown tap") }
+    return WorkoutModel.Row(id: title, title: title, tap: tap, red: r["red"]?.bool ?? false)
+}
 
 /// The entries of a list that can be read; each other one is named by its place.
 private func listed<T>(_ json: JSONValue?, _ name: String, _ out: inout [String], _ make: (JSONValue, inout Skips) throws -> T) -> [T] {

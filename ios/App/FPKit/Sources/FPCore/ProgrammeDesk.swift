@@ -20,7 +20,7 @@ public struct ProgrammeDesk: Sendable {
         case week(Int), day(String)
         /// An exercise, by its key: its numbers come up; the one that is open goes.
         case lift(String)
-        /// A set of a filed workout, by the places of its exercise and of itself, both from 0.
+        /// A set of a filed workout, by the places of its exercise and of itself, both from 0; the one after the last: one more.
         case set(lift: Int, set: Int)
         /// A row of a menu, the foot of a day, a button beside the coach's words.
         case tap(ProgressTap)
@@ -118,6 +118,8 @@ public struct ProgrammeDesk: Sendable {
         public let name: String
         /// Its places, both from 0; nil: the exercise was left out.
         public let at: Place?
+        /// It is not filed yet: one more of an exercise that is there, or the first of one that was left out.
+        public let isNew: Bool
         /// nil: the answer is on the way.
         public fileprivate(set) var numbers: WorkoutModel.Numbers?
         /// How its effort is asked; nil: it is not.
@@ -134,7 +136,7 @@ public struct ProgrammeDesk: Sendable {
         public func text(_ f: Field) -> String { fields[f.rawValue] ?? (f == .load ? numbers?.load.text : f == .count ? numbers?.count.text : nil) ?? "" }
         public var effort: String? { ask == nil ? nil : fields["effort"] ?? was?.effort }
         /// Something was changed, or there is a set to be filed.
-        public var can: Bool { numbers != nil && (at == nil || !changed.isEmpty) }
+        public var can: Bool { numbers != nil && (isNew || !changed.isEmpty) }
         /// What is another number than the one on file.
         fileprivate var changed: [String: String] {
             guard let was else { return fields }
@@ -266,9 +268,9 @@ public struct ProgrammeDesk: Sendable {
             lift = Lift(key: key)
             return fresh(.lift)
         case .set(let i, let n):
-            guard act == nil, let l = log?.lifts.first(where: { $0.i == i }), let s = l.sets.first(where: { $0.n == n + 1 }) else { return [] }
+            guard act == nil, let l = log?.lifts.first(where: { $0.i == i }), let s = l.sets.first(where: { $0.n == n + 1 }) ?? (n == l.sets.count ? l.sets.last : nil) else { return [] }
             hold(Self.rest, now)
-            set = Set(name: l.name, at: .init(lift: i, set: n), numbers: l.numbers(s), ask: l.by.effort, was: s)
+            set = Set(name: l.name, at: .init(lift: i, set: n), isNew: n == l.sets.count, numbers: l.numbers(s), ask: l.by.effort, was: s)
             return []
         case .tap(let tap): return follow(tap, now)
         case .pick(let id): return pick(id, now)
@@ -278,7 +280,7 @@ public struct ProgrammeDesk: Sendable {
             return send("build:\(week)/\(day)", value: JSONValue.array(names.map { .string($0) }).jsonText)
         case .save: return save()
         case .less:
-            guard let at = set?.at, let key = log?.key else { return [] }
+            guard let s = set, !s.isNew, let at = s.at, let key = log?.key else { return [] }
             return send("log.less:\(key)/\(at.lift)/\(at.set)")
         case .close:
             hold(Self.rest, now)
@@ -334,7 +336,7 @@ public struct ProgrammeDesk: Sendable {
         hold(Self.rest, now)
         list = nil
         reads[.choose] = nil
-        set = Set(name: id, at: nil)
+        set = Set(name: id, at: nil, isNew: true)
         return fresh(.first)
     }
 
@@ -342,7 +344,7 @@ public struct ProgrammeDesk: Sendable {
         if let s = set {
             guard s.numbers != nil, let key = log?.key else { return [] }
             guard let at = s.at else { return send("log.lift:\(key)", value: s.name, fields: s.fields) }
-            guard !s.changed.isEmpty else { set = nil; return [] }
+            guard s.isNew || !s.changed.isEmpty else { set = nil; return [] }
             return send("log.set:\(key)/\(at.lift)/\(at.set)", fields: s.changed)
         }
         guard let l = lift, l.can else { return [] }
@@ -495,8 +497,11 @@ public struct ProgrammeDesk: Sendable {
                 guard let l = try? ProgrammeLog(json: reply["log"] ?? .null) else { return nothing(what) }
                 missing = false
                 log = l
-                // the set that is open is another one now, or gone
-                if let at = set?.at, let was = set?.was, l.lifts.first(where: { $0.i == at.lift })?.sets.first(where: { $0.n == at.set + 1 }) != was { set = nil }
+                // the set that is open is another one now, or gone; one more stays behind the last one it was to follow
+                if let s = set, let at = s.at {
+                    let sets = l.lifts.first { $0.i == at.lift }?.sets ?? []
+                    if s.isNew ? sets.count != at.set || sets.last != s.was : sets.first(where: { $0.n == at.set + 1 }) != s.was { set = nil }
+                }
             case .lift:
                 guard let read = try? ProgrammeLift(json: reply["lift"] ?? .null) else { return nothing(what) }
                 lift?.read = read

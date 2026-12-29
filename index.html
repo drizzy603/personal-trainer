@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-16"/>
+<meta name="build" content="20261229-17"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14913,7 +14913,7 @@ function _pgDo(id, value, f){
 function _pgOwn(name, slot){ if(!_exLibEntry(name)) saveCustomExercise({name:name, cat:{pull:'Pull', legs:'Legs', legs2:'Legs'}[String(slot).toLowerCase()]||'Push', muscles:'Not specified', equip:'Not specified', desc:'', tips:[], _custom:true}); }
 // what: set, less, name, lift; key "<id>:<date>", then /lift and /set, by their places.
 function _pgLogDo(what, key, v, f){
-  var m=/^([\s\S]+?:\d{4}-\d\d-\d\d)(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(key), n=function(x){ return x===undefined ? undefined : +x; }; if(!m || !/^(set|less|name|lift)$/.test(what)) return _wkNo('bad-args');
+  var m=/^([\s\S]+?:\d{4}-\d\d-\d\d)(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(key), n=function(x){ return x===undefined ? undefined : +x; }; if(!m || !/^(set|less|out|name|lift)$/.test(what)) return _wkNo('bad-args');
   var to=_pgLogTo(m[1], what, Object.assign({}, f, {i:n(m[2]), set:n(m[3]), name:v})), L=to.to && _pgLogOf(m[1]), did=L && _sessFix(L.s.id, to.to, L.s.date); if(!to.to) return to;
   if(did===false) return _wkNo('failed'); if(!did) return {ok:true};
   if(v) _pgOwn(v, L.s.type);
@@ -14999,7 +14999,7 @@ function _pgLog(key, name){
   }
   var lifts=L.to.map(function(x){
     var lift=String(x.name||'Lift'), set=function(y, k){ n++; return _pgSet(lift, y, k); };
-    return {i:x.i, name:lift, by:_pgSetBy(lift), sets:x.sets.map(set), rename:{page:'log:'+key+'/'+x.i}};
+    return {i:x.i, name:lift, by:_pgSetBy(lift), sets:x.sets.map(set), menu:[{title:'This was another exercise', tap:{page:'log:'+key+'/'+x.i}}].concat(L.to.length>1 ? {title:'Take it out of this workout', tap:{act:'log.out:'+key+'/'+x.i}, red:true} : [])};
   });
   return {key:key, title:String(L.s.label||_dayLabel(L.s.type)||L.s.type||'Workout'), sub:[_prgDate(L.day, true)].concat(_pgFigures(L.s, n)).join(', '), say:'Tap a set to put it right. Your records and your working weights follow.', lifts:lifts, add:{page:'log:'+key}};
 }
@@ -15013,6 +15013,10 @@ function _pgLogTo(key, what, a){
     if(!n || n.length>80) return _wkNo('bad-args'); if(_pgLogHas(L, n, x)) return _wkNo('invalid', undefined, n+' is in this workout already.');
     if(what==='name'){ x.name=n; return {to:L.to, say:'Now logged as '+n}; }
     x={i:-1, name:n, sets:[]}; L.to.push(x); a=Object.assign({}, a, {set:0});
+  }
+  if(what==='out'){
+    if(L.to.length===1) return _wkNo('invalid', undefined, 'It is the only exercise. Delete the workout instead.');
+    x.sets=[]; return {to:L.to, say:x.name+' taken out'};
   }
   var y=x.sets[a.set], last=x.sets[x.sets.length-1], more=!y && a.set===x.sets.length; if(!y && (!more || what==='less')) return _wkNo('stale');
   if(what==='less'){

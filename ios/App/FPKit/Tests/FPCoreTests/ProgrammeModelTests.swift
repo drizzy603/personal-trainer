@@ -322,7 +322,7 @@ enum ProgrammeOut {
     static func log(_ l: ProgrammeLog) -> JSONValue {
         Out.object([
             ("key", Out.s(l.key)), ("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("say", Out.s(l.say)), ("add", Out.tap(l.add)), ("by", l.first.map { by($0.by) }), ("set", l.first.map { set($0.set) }),
-            ("lifts", Out.some(l.lifts) { x in Out.object([("i", W.n(x.i)), ("name", Out.s(x.name)), ("by", by(x.by)), ("sets", Out.list(x.sets, set)), ("rename", Out.tap(x.rename))]) }),
+            ("lifts", Out.some(l.lifts) { x in Out.object([("i", W.n(x.i)), ("name", Out.s(x.name)), ("by", by(x.by)), ("sets", Out.list(x.sets, set)), ("menu", Out.some(x.menu) { r in Out.object([("title", Out.s(r.title)), ("tap", Out.tap(r.tap)), ("red", Out.yes(r.red))]) })]) }),
         ])
     }
 }

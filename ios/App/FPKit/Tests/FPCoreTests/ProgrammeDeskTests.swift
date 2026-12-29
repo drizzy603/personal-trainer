@@ -642,6 +642,61 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertNil(desk.set)
     }
 
+    /// One that was forgotten: it begins with the numbers of the last one, and an untouched number is filed as that one's.
+    func testASetIsAdded() throws {
+        try openLog()
+        XCTAssertEqual(desk.press(.set(lift: 0, set: 4), now: now), [], "the one after the next")
+        XCTAssertNil(desk.set)
+        XCTAssertEqual(desk.press(.set(lift: 0, set: 3), now: now), [])
+        XCTAssertEqual([desk.set?.name, desk.set?.text(.load), desk.set?.text(.count), desk.set?.effort], ["Bench Press", "185", "5", "10"])
+        XCTAssertEqual(desk.set?.isNew, true)
+        XCTAssertEqual(desk.set?.can, true, "as it stands")
+        after(1)
+        XCTAssertEqual(desk.press(.less, now: now), [], "there is nothing to take out")
+        _ = desk.step(.count, 1)
+        let (save, act) = try asked(desk.press(.save, now: now))
+        XCTAssertEqual(save, .programmeAct(id: "log.set:\(key)/0/3", value: nil, fields: ["count": "6"], nonce: "s-\(try number(act))"))
+        _ = desk.answered(act, .ok(["ok": true]), now: now)
+        XCTAssertNil(desk.set)
+        after(1)
+        _ = desk.press(.set(lift: 0, set: 3), now: now)
+        after(1)
+        let (same, _) = try asked(desk.press(.save, now: now))
+        guard case .programmeAct(_, _, let fields, _) = same else { return XCTFail("\(same)") }
+        XCTAssertEqual(fields, [:], "one more just like it")
+    }
+
+    /// Both of a menu's rows: a list of what it could have been, and the whole exercise with its sets.
+    func testTheMenuOfAnExerciseThatIsFiled() throws {
+        try openLog()
+        let rows = try XCTUnwrap(desk.log?.lifts.first?.menu)
+        XCTAssertEqual(rows.map(\.title), ["This was another exercise", "Take it out of this workout"])
+        XCTAssertEqual(rows.map(\.red), [false, true])
+        let (list, _) = try asked(desk.press(.tap(rows[0].tap), now: now))
+        XCTAssertEqual(list, .programmeRead(what: "choose", key: "log:\(key)/0", fields: nil, text: nil))
+        _ = desk.press(.close, now: now + 1)
+        after(2)
+        let (out, _) = try asked(desk.press(.tap(rows[1].tap), now: now))
+        guard case .programmeAct(let id, _, _, _) = out else { return XCTFail("\(out)") }
+        XCTAssertEqual(id, "log.out:\(key)/0")
+    }
+
+    /// The set after the last is another one once a set has come or gone elsewhere.
+    func testASetToBeAddedToAnotherCount() throws {
+        try openLog()
+        _ = desk.press(.set(lift: 0, set: 3), now: now)
+        let (_, source) = try asked(desk.again())
+        _ = desk.answered(source, try reply("log", "log"), now: now)
+        XCTAssertNotNil(desk.set, "nothing changed")
+        let (_, second) = try asked(desk.again())
+        var o = try XCTUnwrap(FixtureFiles.json("programme/log.json").object), lifts = try XCTUnwrap(o["lifts"]?.array), bench = try XCTUnwrap(lifts[0].object)
+        bench["sets"] = .array(Array(try XCTUnwrap(bench["sets"]?.array).prefix(2)))
+        lifts[0] = .object(bench)
+        o["lifts"] = .array(lifts)
+        _ = desk.answered(second, .ok(.object(["ok": true, "log": .object(o)])), now: now)
+        XCTAssertNil(desk.set)
+    }
+
     /// The workout was changed elsewhere: the open set stays only while it is that set.
     func testASetThatIsAnotherOneNow() throws {
         try openLog()
