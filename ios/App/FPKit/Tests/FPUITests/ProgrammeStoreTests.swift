@@ -233,7 +233,7 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(page.news, ["at " + key, "read log 9:2026-10-06"])
         XCTAssertEqual(others, [])
         page.answer(Self.done("log", "log"), last: "programme.read")
-        XCTAssertEqual(s.programme.title(key), "Push")
+        XCTAssertEqual(s.programme.title(key), "Chest + Back", "the owner's name for the day")
         s.apply(ProgressStoreTests.model(rev: 2) { $0["logs"] = 8 })
         XCTAssertEqual(page.news, ["read log 9:2026-10-06"])
         XCTAssertEqual(others, [], "Progress' own read is for its own pages")

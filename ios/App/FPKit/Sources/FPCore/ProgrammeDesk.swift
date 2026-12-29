@@ -290,6 +290,13 @@ public struct ProgrammeDesk: Sendable {
     private mutating func follow(_ tap: ProgressTap, _ now: Date) -> [Order] {
         guard act == nil else { return [] }
         switch tap {
+        case .page(let key) where key.hasPrefix("lift:"):
+            // the same exercise in another week
+            let to = Lift(key: String(key.dropFirst(5)))
+            hold(Self.rest, now)
+            if let n = Int(to.key.prefix { $0 != "/" }), plan?.week(n) != nil { week = n }
+            lift = to
+            return fresh(.lift)
         case .page(let key):
             // a list to choose from: every other page is the tab's own
             guard ["swap:", "add:", "log:"].contains(where: key.hasPrefix) else { return [] }

@@ -237,6 +237,9 @@ public struct ProgrammeLift: Equatable, Sendable {
     public let menu: [WorkoutModel.Row]
     public let skipped: [String]
 
+    /// The week it is about, from 1.
+    public var week: Int { Int(key.prefix { $0 != "/" }) ?? 1 }
+
     public struct Over: Equatable, Sendable {
         public let text: String
         /// nil: it is not there any more.

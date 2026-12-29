@@ -306,6 +306,22 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.lift?.can, false)
     }
 
+    /// It says where a change begins, and the button there goes to that week with the exercise open.
+    func testFromAWeekGoneByToTheOneItIs() throws {
+        try open()
+        _ = desk.press(.week(2), now: now)
+        try lift("2/Push/Bench Press", "lift-gone")
+        XCTAssertEqual(desk.lift?.read?.week, 2)
+        let to = try XCTUnwrap(desk.lift?.read?.over?.button?.tap)
+        let (intent, source) = try asked(desk.press(.tap(to), now: now))
+        XCTAssertEqual(intent, .programmeRead(what: "lift", key: bench, fields: nil, text: nil))
+        XCTAssertEqual(desk.week, 3)
+        XCTAssertEqual(desk.lift?.key, bench)
+        XCTAssertEqual(desk.press(.tap(to), now: now), [], "the second of two quick taps")
+        XCTAssertEqual(desk.answered(source, try reply("lift", "lift"), now: now), [])
+        XCTAssertNotNil(desk.lift?.read?.edit)
+    }
+
     /// What the page has against a number stands under it until another is typed.
     func testARefusedNumber() throws {
         try open()
