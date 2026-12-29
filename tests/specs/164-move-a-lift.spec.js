@@ -56,6 +56,21 @@ serial('B: the coach\u2019s order is kept once, and put back on its own or with 
   await p.evaluate(() => _commitRoutine((cr) => _progResetSlot(cr, 'push', 5), { scope: 'test' })); eq([await orders(p), await ord()], [twelve(() => was), twelve(() => '')], 'Reset, one taken off first');
 }));
 
+// Taken off, moved, put back, then the coach's day: the order kept beside the day did not know the one that was off (29 Dec 2026).
+serial('B: the order that is kept knows the lifts that are off the day', () => using({ seed: plan(day(['Bench Press', 'Overhead Press', 'Dips', 'Lateral Raise', 'Triceps Pushdown'])) }, async (app, p) => {
+  const was = 'Bench Press Overhead Press Dips Lateral Raise Triceps Pushdown', go = (f) => p.evaluate((s) => _commitRoutine(new Function('cr', 'return ' + s), { scope: 'test' }), f), at6 = async () => (await orders(p))[5];
+  const off = (n) => go(`_progRemove(cr, 'push', '${n}', 5)`), back = (n) => go(`_progRestoreOut(cr, 'push', function(e){ return e.row.name==='${n}'; }, 5)`), reset = () => go(`_progResetSlot(cr, 'push', 5)`);
+  await off('Dips'); await move(p, 'Lateral Raise', 0, 6); await back('Dips'); await reset(); eq(await at6(), was, 'one off, another moved');
+  await off('Overhead Press'); await off('Dips'); await go(`_progAdd(cr, 'push', { name: 'Face Pull', sets: 3, reps: 10, rpe: 8, weight: 0 }, 5, 'Bench Press')`); await move(p, 'Triceps Pushdown', 0, 6); await back('Dips'); await back('Overhead Press'); await reset(); eq(await at6(), was, 'two off and one added');
+  await off('Bench Press'); await move(p, 'Overhead Press', 3, 6); await reset(); eq([await orders(p), await p.evaluate(() => getCustomRoutine().weeks.filter((w) => w.ord || w.recOut).length)], [twelve(() => was), 0], 'the first of the day, and nothing is left behind');
+}));
+
+// A mark with nothing behind it, or three in a chain, as an old backup can hold them: a move pairs no strangers.
+serial('B: a superset mark that ties nothing ties nothing after a move either', () => using({ seed: plan(day(['Bench Press', 'Cable Fly+', 'Triceps Pushdown+', 'Lateral Raise', 'Hammer Curl+'])) }, async (app, p) => {
+  await move(p, 'Hammer Curl', 0, 6); eq((await orders(p))[5], 'Hammer Curl Bench Press Cable Fly+ Triceps Pushdown Lateral Raise', 'the last one to the front, and the chain is a pair and one more');
+  await move(p, 'Bench Press', 3, 6); eq((await orders(p))[5], 'Hammer Curl Cable Fly+ Triceps Pushdown Lateral Raise Bench Press', 'and past the pair');
+}));
+
 serial('B: a day the coach writes anew has the coach\u2019s new order, another day keeps the owner\u2019s, and a next round is the programme\u2019s own', () => using({ seed: plan(day(PUSH), { edit: (r) => r.weeks.forEach((w) => { w.pull = [lift('Barbell Row', 3, 8, 135, { isMain: true }), lift('Face Pull', 3, 12, 40)]; }) }) }, async (app, p) => {
   const ord = () => p.evaluate(() => Object.keys(getCustomRoutine().weeks[5].ord || {}));
   await move(p, 'Lateral Raise', 0, 6); await p.evaluate(() => _commitRoutine((cr) => _progMove(cr, 'pull', 'Face Pull', 0, 5), { scope: 'test' })); eq((await ord()).sort(), ['pull', 'push'], 'both days moved');

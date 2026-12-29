@@ -16,6 +16,8 @@ serial('A: the words of a name, in any order and by the usual short names', () =
   const got = []; for (const [q] of T) got.push([q, (await find(p, q, 1))[0]]); eq(got, T, 'the first one found');
   eq(await p.evaluate(() => _exFind('').length), 0, 'nothing typed'); eq((await find(p, 'leg press calf', 2)), ['Leg Press Calf Raise', 'Leg Press'], 'the lift it is told apart from comes after it'); eq((await find(p, 'pres', 60)).slice(0, 20).filter((n) => !/Press/.test(n)), [], 'half a word');
   eq([await find(p, 'zercher xyz'), await find(p, '  ')], [[], []], 'nothing');
+  eq([await find(p, 'body weight'), await find(p, 'body weight squat')], [await find(p, 'bodyweight'), ['Sissy Squat', 'Pistol Squat', 'Skater Squat', 'Barbell Back Squat']], 'body weight, in two words: what is done with it, then the lift it is nearest to');
+  eq([await find(p, 'single-arm front raise'), await find(p, 'bodyweight split squat')], [['Front Raise'], ['Bulgarian Split Squat']], 'one that is not there: the nearest'); assert((await find(p, 'body weight')).includes('Glute Bridge'), 'what is done with the body alone');
   assert((await find(p, 'triceps cable')).every((n) => n) && (await find(p, 'triceps cable')).includes('Tricep Pushdown'), 'what it works and what it is done with: ' + J(await find(p, 'triceps cable')));
 }));
 

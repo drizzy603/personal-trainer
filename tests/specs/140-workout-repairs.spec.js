@@ -381,9 +381,9 @@ serial('21: in a deload week the switch and the toast say what the change reache
   await app.type(app.ew, '110'); assert(/This week only · Restore previous programme undoes it/.test(await REACH(app)), 'a load typed: ' + await REACH(app));
   await app.programme(); assert(/This week only/.test(await REACH(app)), 'and with the switch on'); await app.save();
   eq([await app.toast(), J(await later()) === J(was), (await app.week(8))[0].weight], ['Programme updated for this week', true, 110], 'saved');
-  await app.pill(2); await app.edit(); await app.sheet('−'); assert(/This week onward/.test(await REACH(app)), 'sets the later weeks share: ' + await REACH(app));
+  await app.pill(2); await app.edit(); await app.sheet('−'); assert(/This week only/.test(await REACH(app)), 'sets are its own too, whatever the later weeks have: ' + await REACH(app));
   await app.programme(); await app.save();
-  assert(/^Programme updated from this week on/.test(await app.toast()), await app.toast()); eq((await app.week(9))[1].sets, 2, 'they follow');
+  eq([await app.toast(), (await app.week(8))[1].sets, (await app.week(9))[1].sets], ['Programme updated for this week', 2, 3], 'the later weeks keep theirs');
   await app.pill(1); await app.edit(); await app.pick('Face Pull'); assert(/This week onward/.test(await REACH(app)), 'a swap: ' + await REACH(app));
 }));
 serial('21: a working week says what it said', () => using({ seed: plan([lift('Bench Press', 2, 8, 185)]) }, async (app) => {
