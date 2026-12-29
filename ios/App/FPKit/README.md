@@ -190,9 +190,17 @@ it**: what was read, what is open, what is typed, which press counts, what each 
 kind is out at a time and what is typed meanwhile asks once more; one press is at work at a time, and one that nobody
 answered keeps its number when it is made again, so it can never be done twice; an answer about something that was closed,
 or that comes while another tab is in front, changes nothing; an exercise that was open and is gone by a change closes
-without a word, since the change has its own words and its Undo. It hands back orders and never waits by itself. Its tests
-walk at random over all of it, answers late, lost and out of order. Fixtures: `Fixtures/programme`, all the page's
-(`node tests/golden/dump-programme.js`).
+without a word, since the change has its own words and its Undo. It hands back orders and never waits by itself.
+`ProgrammeDesk.liftOnSheet` says whether an open exercise stands on the sheet or in its row's place. Pulled away by a finger
+or by another tab (`Press.dragged`), what was typed for an exercise is kept by its key and stands there when it is opened
+again; Cancel (`.close`) and a Save end it. Its tests walk at random over all of it, answers late, lost and out of order.
+Fixtures: `Fixtures/programme`, all the page's (`node tests/golden/dump-programme.js`).
+
+`ClimbPlot.swift` (build 69) places the picture of an exercise's weeks, for any width and for heights from 104 to 330 pt: the
+working weeks a flight of stairs, one step a week, the lighter ones quiet treads low under it and outside the scale, so that
+the climb has the whole room. While something is typed the flight as it was stays where the new one leaves it, with a band
+between the two. At most three weights stand on it (the week under a finger, this week, the highest), each once. `week(at:)`
+is the week a finger is on.
 
 ### Stream (build 63): a streamed answer put back together
 
@@ -1183,13 +1191,22 @@ programme` is refused, `not-presentable: programme is never presented`, and ther
 | File | Holds |
 |---|---|
 | `Programme/ProgrammeStore.swift` | `ProgrammeStore`, one page: it carries out the orders of FPCore's `ProgrammeDesk` (an intent and its answer, a toast, the way off the stack). `ProgrammeShelf`, those that stand on one tab's stack: made as a key comes into the path, let go as it leaves, one of them on the glass at most |
-| `Programme/ProgrammeScreen.swift` | What it looks like |
+| `Programme/ProgrammeScreen.swift` | The page itself, by what the desk holds: the programme, a filed workout, or that it could not be read, with Try again |
+| `Programme/ProgrammeSheet.swift` | The one sheet over a page of it (`ProgrammeSheet`, held by the shelf over its tab's own controller): the exercise that is open, the list, a set. `ProgrammeSheetHolder.Drawn` is what stands on it; until the next thing's answer has come what stood there stays, so nothing slides down to come up again. `ProgrammeLiftSheet` gives an exercise's numbers one place between the head and Save, whatever is asked |
+| `Programme/ProgrammeLiftView.swift` | An exercise to be changed: its weight, how many sets of how many, how hard, its weeks, the questions, the sentence over the button. What holds it comes with it |
+| `Programme/ProgrammeClimb.swift` | The picture of its weeks (`ClimbPlot`), as they are and with what is typed; a finger along it reads each week |
+| `Programme/ProgrammeChoiceView.swift` | The list to choose an exercise from, with what it was last done with |
+| `Programme/ProgrammeLogView.swift` | A filed workout with every set to be put right, a set's own sheet (the workout's `WorkoutNumbersView`), and a day with nothing on it yet |
 
 - The stores of Settings, Progress and the Log each have a shelf and tell it three things: the path (`stands`), whether the
   tab is in front and native, and every model (`model(boot:logs:)`). They push a key of the programme's at once and never
   read it themselves. Settings' model names no such page: it holds one exactly while the model carries `logs`.
 - **What is asked for a page that comes on the glass goes last in the turn**: the root tells the hosts of a move before the
   page hears `tabs.select`, and a page asked for its programme before that would answer for the tab before (`away`).
+- **The sheet is the tab's, not the page's**: it stands over the tab's own controller (`shelf.stand(over:)`), so it covers the bar
+  as every sheet does; `NativeTabHost.sheet` tells the shell how far it reaches, and a toast stands over it. It comes up only
+  once there is something to draw. A finger that pulls it away, another tab and a screen of the page's put it away by the same
+  way (`putAway`), and none of them loses what was typed for an exercise.
 - `logs` rises whenever something the page reads has changed: another number, another document, a sheet of the page's that
   went and the tab in front again read it anew. Another document counts from the start, so its first model always does.
 - **One mark a tab** (`ScreenMarkers.change`): `presenting.programme.marker` stands while a page of it is on the glass, in the
