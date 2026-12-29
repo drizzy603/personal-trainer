@@ -1,6 +1,6 @@
 // The programme's editor from any week (web 20261229-7): the draft of a change carries its own week (e.c), and what it does is
 // said in one sentence read off the programme before and after. Routines makes its changes from this week on, as before.
-const { serial, J, eq, lift, plan, using } = require('../lib/workout')('167');
+const { serial, J, eq, lift, plan, session, using } = require('../lib/workout')('167');
 const { assert } = require('../lib/harness');
 
 const SEED = Number(process.env.FP167_SEED || 1), RUNS = Number(process.env.FP167_RUNS || 300);
@@ -117,6 +117,37 @@ serial('C: what is changed in a lighter week stays in it, unless it is for every
   const S = "cr.weeks.forEach(function(w){ w.push[0].reps=6; });", R = (a) => a.map((x) => [x[0], x[1], x[2], x[4]]);
   eq(R(await holds(p, 'Bench Press', 6, { reps: 8 }, S, [5, 6, 7, 11, 12])), [[5, 4, 6, ''], [6, 2, 8, 'marked'], [7, 5, 6, ''], [11, 5, 6, ''], [12, 2, 6, '']], 'the reps'); eq(R(await holds(p, 'Bench Press', 6, { sets: 3 }, S, [6, 7, 12])), [[6, 3, 6, 'marked'], [7, 5, 6, ''], [12, 2, 6, '']], 'the sets');
   eq(R(await holds(p, 'Bench Press', 6, { reps: 8, every: true }, S, [6, 7, 12])), [[6, 2, 8, 'marked'], [7, 5, 8, 'marked'], [12, 2, 6, '']], 'every week'); eq(R(await holds(p, 'Bench Press', 5, { reps: 8 }, S, [5, 6, 7])), [[5, 4, 8, 'marked'], [6, 2, 6, ''], [7, 5, 8, 'marked']], 'and from a working week on the working ones, as before');
+}));
+
+// Routines still said "From week 6 on" of numbers that stay in the lighter week (29 Dec 2026, before it went out).
+serial('C: in a lighter week Routines says that its numbers stay there, and what goes on goes on', () => using({ native: true, seed: twelve({ week: 6 }) }, async (app, p) => {
+  const S = '#rtSheet ', lbl = () => p.$$eval(S + '.kt-rt-lbl', (a) => a.map((e) => e.textContent)), chips = () => p.$$eval(S + '.kt-rt-chip', (a) => a.map((e) => e.textContent + (e.classList.contains('on') ? '*' : ''))), note = () => p.$$eval(S + '.kt-rt-light', (a) => a.map((e) => e.textContent).join('')), toast = () => p.evaluate(() => document.getElementById('toast').textContent.replace(/Undo$/, '')), sets = () => p.evaluate(() => getCustomRoutine().weeks.slice(5).map((w) => w.push[0].sets + 'x' + w.push[0].reps).join(' '));
+  const open = (n) => p.evaluate((n) => { openRoutines(); _rtOpenEdit('Push', n); }, n), step = (f, d) => p.evaluate(([f, d]) => _rtStep(f, d), [f, d]), STAYS = 'A lighter week: the numbers you change here stay in week 6.';
+  await p.evaluate(() => { const r = getCustomRoutine(); r.weeks.forEach((w) => { w.push[0].sets = 4; w.push[0].reps = 8; }); setCustomRoutine(r); }); await open('Bench Press'); eq([await lbl(), await chips(), await note()], [['HOW IT CLIMBS'], [], STAYS], 'no choice that changes nothing');
+  await step('sets', -1); eq([await lbl(), await chips()], [['SETS AND REPS', 'HOW IT CLIMBS'], ['This lighter week*', 'Every week']], 'the sets can go on when they are to'); await p.click('#rtSave'); eq([await toast(), await sets()], ['Push updated for week 6', '3x8 4x8 4x8 4x8 4x8 4x8 4x8'], 'saved, and said');
+  await open('Bench Press'); await step('reps', 1); await p.evaluate(() => _rtSet('every', 'every')); await p.click('#rtSave'); eq([await toast(), await sets()], ['Push updated from week 6 on', '3x9 4x9 4x9 4x9 4x9 4x9 4x8'], 'every week, but for the other lighter one');
+  await open('Overhead Press'); await step('at', 1); eq([await lbl(), await chips(), await note()], [['APPLIES', 'HOW IT CLIMBS'], ['From week 6 on*', 'Week 6 only'], STAYS], 'a place is no number'); await p.click('#rtSave'); eq(await toast(), 'Push updated from week 6 on', 'it goes on');
+  await open('Overhead Press'); await p.evaluate(() => _rtSwapPick('Arnold Press')); await step('reps', 2); eq([await lbl(), await note()], [['APPLIES', 'SETS AND REPS', 'HOW IT CLIMBS'], STAYS], 'nor is another exercise'); await p.click('#rtSave'); eq([await toast(), await p.evaluate(() => getCustomRoutine().weeks.slice(5, 8).map((w) => { const r = _progRow(w, 'push', 'Arnold Press'); return r.sets + 'x' + r.reps; }).join(' '))], ['Push updated from week 6 on', '3x10 3x8 3x8'], 'it goes on, its reps stay');
+}));
+serial('C: in a working week, and in the last one, it says what it did as before', () => using({ native: true, seed: twelve({ week: 11 }) }, async (app, p) => {
+  const go = async (n, f, d, only) => { await p.evaluate(([n, f, d, only]) => { openRoutines(); _rtOpenEdit('Push', n); _rtStep(f, d); if (only) _rtSet('scope', 'only'); }, [n, f, d, only]); const t = await p.$$eval('#rtSheet .kt-rt-light', (a) => a.length); await p.click('#rtSave'); return [t, await p.evaluate(() => document.getElementById('toast').textContent.replace(/Undo$/, ''))]; };
+  eq([await go('Overhead Press', 'w', 1), await go('Overhead Press', 'w', 1, true), await go('Bench Press', 'reps', 1)], [[0, 'Push updated from week 11 on'], [0, 'Push updated for week 11'], [0, 'Push updated for week 11']], 'week 12 is a lighter one with reps of its own');
+}));
+
+// A row can have a load for each set, and its own load is then its first set's (the open workout writes it so). What a lift is judged by and
+// moved to is its heaviest: read off the first, a workout done as planned was offered as heavier, and one tap wrote loads nobody had lifted.
+const RISING = (o) => plan((w) => [lift('Bench Press', 3, 5, 85 + 2.5 * (w - 1), { isMain: true, weights: [0, 10, 17.5].map((d) => 85 + 2.5 * (w - 1) + d) }), lift('Cable Fly', 3, 12, 30)], Object.assign({ week: 3, edit: (r) => { r.startedAt = 0; r.weeks.forEach((w, i) => { if (i === 5 || i === 11) w.bName = 'Deload'; }); } }, o || {}));
+const bench = (p, ...W) => p.evaluate((W) => W.map((w) => getCustomRoutine().weeks[w - 1].push[0].weights.join('/')), W);
+serial('C: a load for each set: judged and carried by the heaviest', () => using({ seed: RISING({ seed: { kt_sessions: '[]', kt_weights: '{}' } }) }, async (app, p) => {
+  const log = (w) => p.evaluate((w) => _carryCandidates({ id: 5, type: 'Push', date: todayISO(), exercises: [{ name: 'Bench Press', sets: 3, reps: [5, 5, 5], weight: w[2], weightLog: w }] }).map((x) => [x.name, x.from, x.to]), w);
+  eq(await bench(p, 3, 4, 5), ['90/100/107.5', '92.5/102.5/110', '95/105/112.5'], 'the plan'); eq(await log([90, 100, 107.5]), [], 'done as planned: nothing to carry'); eq(await log([97.5, 107.5, 115]), [['Bench Press', 107.5, 115]], 'three plates over');
+  await p.evaluate(() => carryForward('Push', 'Bench Press', 115, 2)); eq(await bench(p, 2, 3, 4, 5), ['87.5/97.5/105', '97.5/107.5/115', '100/110/117.5', '102.5/112.5/120'], 'the heaviest is what was lifted, the others stay under it'); eq(await p.evaluate(() => getCustomRoutine().weeks[2].push[0].weight), 97.5, 'its own load is its first set\u2019s still');
+}));
+serial('C: a load for each set: five pounds up, ten percent down and the Coach\u2019s load', () => using({ seed: RISING({ seed: { kt_weights: J({ 'Bench Press': 105 }), kt_sessions: J([Object.assign(session(-7, { 'Bench Press': [[87.5, 5], [97.5, 5], [105, 5]] }), { exercises: [{ name: 'Bench Press', isMain: true, sets: 3, reps: [5, 5, 5], weight: 105, weightLog: [87.5, 97.5, 105], rpe: 7, rpeLog: [7, 7, 7] }] })]) } }) }, async (app, p) => {
+  const was = await bench(p, 3, 4), raw = await p.evaluate(() => localStorage.getItem('kt_routine')), again = () => p.evaluate((r) => { lsSet('kt_routine', JSON.parse(r)); lsSet('kt_weights', { 'Bench Press': 105 }); }, raw); eq(await p.evaluate(() => _progressionLifts().map((x) => [x.name, _prescribedLb(x.name), _progTargetLb(x)])), [['Bench Press', 107.5, 110]], 'offered from where the plan stands');
+  await p.evaluate(() => _writeLoadLocal('Bench Press', 110, 1)); eq(await bench(p, 3, 4), ['92.5/102.5/110', '95/105/112.5'], 'up'); await again(); eq(await bench(p, 3, 4), was, 'and back');
+  await p.evaluate(() => _writeLoadLocal('Bench Press', 97.5, -1)); eq(await bench(p, 3, 4), ['82.5/90/97.5', '82.5/92.5/100'], 'down'); await again();
+  await p.evaluate(() => executeCoachTool('set_exercise_weight', { name: 'Bench Press', weight: 115 })); eq((await bench(p, 3))[0].split('/').pop(), '115', 'the Coach\u2019s');
 }));
 
 serial('B: in kilos, and a week that is over by the time Save is pressed', () => using({ seed: twelve({ seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {

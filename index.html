@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-26"/>
+<meta name="build" content="20261229-27"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4456,7 +4456,7 @@ function _tgtNum(name, t){
   var n=parseInt(t)||0, m;
   if(typeof t!=='string' || !_heldLift(name)) return n;
   if((m=/^\s*(\d+):(\d\d)(?!\d)/.exec(t))) return m[1]*60+Number(m[2]);
-  m=/^\s*(\d+(?:[.,]\d+)?)(?:\s*(?:-|\u2013|to)\s*\d+(?:[.,]\d+)?)?\s*(?:m|mins?|minutes?|['\u2019\u2032])(?![a-z])(?:\s*(?:and\s+)?(\d{1,2})\s*(?:s|secs?|seconds?|["\u201d\u2033])?(?!\s*[a-z0-9]))?/i.exec(t);
+  m=/^\s*(\d+(?:[.,]\d+)?)(?:\s*(?:-|\u2013|to)\s*\d+(?:[.,]\d+)?)?\s*(?:m|mins?|minutes?|['\u2019\u2032](?!['\u2019\u2032]))(?![a-z])(?:\s*(?:and\s+)?(\d{1,2})\s*(?:s|secs?|seconds?|["\u201d\u2033])?(?!\s*[a-z0-9]))?/i.exec(t);
   return m ? Math.round(parseFloat(m[1].replace(',', '.'))*60)+(parseInt(m[2])||0) : n;
 }
 // What the body weighed on a day, lb: the newest weigh-in up to it, the first one there is for a day before that, 0 with
@@ -8784,7 +8784,7 @@ function _prescribedLb(name){
   var cr=getCustomRoutine(), W=(cr&&cr.weeks)||[], c=currentWeek-1, w=parseFloat(getWeights()[name])||0;
   LIFT_KEYS.forEach(function(k){
     var wk=W[_isDeloadWk(W[c]) ? _progWorkWk(W, c, k, name) : c];
-    ((wk&&wk[k])||[]).forEach(function(e){ if(e.name===name && parseFloat(e.weight)>w) w=parseFloat(e.weight); });
+    ((wk&&wk[k])||[]).forEach(function(e){ if(e.name===name && _rowTop(e)>w) w=_rowTop(e); });
   });
   return w;
 }
@@ -8813,7 +8813,7 @@ function _stalledLb(name){
   var p=_prescribedLb(name), W=(getCustomRoutine()||{}).weeks||[], tops=[];
   getSessions().some(function(s){
     if(!s || !s.date) return false;
-    var w=W[weekForDate(s.date)-1], at=function(k){ return parseFloat((_progRow(w, k, name)||{}).weight)||0; }, own=at(String(s.type).toLowerCase());
+    var w=W[weekForDate(s.date)-1], at=function(k){ return _rowTop(_progRow(w, k, name)); }, own=at(String(s.type).toLowerCase());
     if(_isDeloadWk({bName:_sessBlock(s)}) || (own>0 && LIFT_KEYS.some(function(k){ return at(k)>own; }))) return false;
     var t=(s.exercises||[]).reduce(function(m, e){ return e && e.name===name ? _prMerge(m, _prTop(e)) : m; }, null);
     if(t) tops.push(t.w);
@@ -12322,7 +12322,7 @@ function renderDeckRunner(){
 // "Deadlift"): _libKey spells each of them one way, and a plain or another name stands for the lift it means (_LIB_ALIAS, spec 165's
 // table). Read by the letters it holds, a name found nothing half of the time, and Deadlift was the sumo one.
 var _LIB_SAME={flyes:'fly', flies:'fly', flys:'fly', ups:'up', dumbbell:'db', bb:'barbell', kb:'kettlebell', ohp:'overhead press', rdl:'romanian deadlift', pullup:'pull up', pushup:'push up', chinup:'chin up', situp:'sit up',
-  stepup:'step up', skullcrusher:'skull crusher', pressdown:'pushdown', deltoid:'delt', one:'single'};
+  stepup:'step up', skullcrusher:'skull crusher', pressdown:'pushdown', deltoid:'delt', one:'single', woodchopper:'woodchop', dec:'deck'};
 var _libWords=function(k){ return k.split(' ').sort().join(' '); };   // in any order: "Dumbbell Incline Press"
 var _LIB_ALIAS=(function(o){ var m={}; Object.keys(o).forEach(function(k){ o[k].split(', ').forEach(function(n){ m[_libWords(n)]=k; }); }); return m; })({
   'barbell back squat':'squat, back squat, barbell squat', 'conventional deadlift':'deadlift, barbell deadlift', 'barbell bench press':'bench press, barbell chest press', 'db bench press':'db press, db chest press', 'single arm cable press':'cable press', 'incline db press':'incline press, incline db bench press', 'incline machine press':'incline machine chest press', 'smith machine incline press':'smith machine incline bench press',
@@ -12330,14 +12330,14 @@ var _LIB_ALIAS=(function(o){ var m={}; Object.keys(o).forEach(function(k){ o[k].
   'overhead press':'military press, strict press, barbell overhead press, barbell shoulder press', 'barbell row':'row, bent over row, barbell bent over row, bent over barbell row', 'inverted row':'bodyweight row', 'single arm db row':'db row', 'seated cable row':'cable row, seated row', 'machine low row':'machine row, low row', 'machine high row':'high row',
   'lat pulldown':'pulldown, cable pulldown', 'straight arm pulldown':'straight arm lat pulldown', 'dip':'tricep dip, chest dip, parallel bar dip', 'barbell curl':'curl, ez bar curl, ez curl, barbell bicep curl', 'db curl':'bicep curl, db bicep curl', 'cable curl':'cable bicep curl', 'machine curl':'machine bicep curl', 'seated leg curl':'leg curl', 'nordic curl':'nordic leg curl', 'tricep pushdown':'pushdown',
   'overhead tricep extension':'tricep extension', 'skull crusher':'lying tricep extension', 'db lateral raise':'lateral raise, side raise, side lateral raise', 'rear delt fly':'reverse fly, reverse pec deck, rear delt raise, rear fly, rear delt reverse fly', 'cable fly':'fly, chest fly, cable chest fly', 'db fly':'db chest fly', 'pec deck':'pec deck fly, machine fly, machine chest fly',
-  'standing calf raise':'calf raise', 'leg press calf raise':'calf press', 'walking lunge':'lunge', 'bulgarian split squat':'split squat', 'hanging leg raise':'leg raise', 'plank':'front plank, plank hold', 'ab wheel rollout':'ab wheel, ab rollout', 'barbell shrug':'shrug', 'power clean':'clean',
+  'standing calf raise':'calf raise', 'leg press calf raise':'calf press', 'walking lunge':'lunge', 'bulgarian split squat':'split squat', 'hanging leg raise':'leg raise', 'plank':'front plank, plank hold', 'ab wheel rollout':'ab wheel, ab rollout', 'barbell shrug':'shrug', 'power clean':'clean', 'power snatch':'snatch', 'cable woodchop':'woodchop',
   'db pullover':'pullover', 'single arm db tricep kickback':'kickback, tricep kickback', 'cable glute kickback':'glute kickback', 'back extension':'hyperextension', 'reverse hyper':'reverse hyperextension', 'hip adduction':'adductor machine', 'hip abduction':'abductor machine'});
 var _LIB_GEAR=/^(barbell|db|cable|machine|kettlebell)$/, _LIB_SAID=/^(flat|weighted|bodyweight|assisted|standing|pause|paused|tempo|heavy|light|slow|alternating|rope)$/, _libBy=null;
 function _libKey(name){
   var by=[], n=String(name||'').toLowerCase().replace(/\([^)]*\)/g, function(b){ by=by.concat(b.match(/barbell|dumbbell|kettlebell|cable|smith|machine|trap bar/g)||[]); return ' '; });   // "Bench Press (Dumbbell)"
   return (' '+by.concat(n).join(' ').replace(/['\u2019]/g, '').split(/[^a-z0-9]+/).filter(Boolean).map(function(w){
     w=_LIB_SAME[w] || w.replace(/(ch|ss)es$/, '$1').replace(/^(.{2,}[^s])s$/, '$1'); return _LIB_SAME[w] || w;
-  }).join(' ')+' ').replace(' body weight ', ' bodyweight ').replace(' pull down ', ' pulldown ').replace(' push down ', ' pushdown ').replace(' hex bar ', ' trap bar ').replace(' farmer walk ', ' farmer carry ').replace(' hamstring curl ', ' leg curl ')
+  }).join(' ')+' ').replace(' body weight ', ' bodyweight ').replace(' pull down ', ' pulldown ').replace(' push down ', ' pushdown ').replace(' hex bar ', ' trap bar ').replace(' farmer walk ', ' farmer carry ').replace(' wood chop ', ' woodchop ').replace(' high to low ', ' hightolow ').replace(' low to high ', ' lowtohigh ').replace(' hamstring curl ', ' leg curl ')
     .replace(/ (hammer strength|plate loaded) /, ' machine ').replace(/ smith (?!machine )/, ' smith machine ').replace(/ bench $/, ' bench press ').trim();   // "Close-Grip Bench"
 }
 function _exLibEntry(name){
@@ -12370,7 +12370,13 @@ function _exLibIn(k, not){
 // search for a press may begin with.
 function _exLibNear(name){
   var k=_libKey(name), loaded=k.replace(/\bbodyweight\b/, '').trim();
-  return _exLibEntry(name) || (loaded!==k && _exLibEntry(loaded)) || _exLibIn(/^(barbell )?press$/.test(k) ? 'overhead press' : k==='hanging knee raise' ? 'hanging leg raise' : k);
+  return _exLibEntry(name) || (loaded!==k && _exLibEntry(loaded)) || _exLibIn(/^(barbell )?press$/.test(k) ? 'overhead press' : k==='hanging knee raise' ? 'hanging leg raise' : k) || _exLibOf(k);
+}
+// The shortest name of the library that has every word of this one: "Side Bend" for the DB Side Bend.
+function _exLibOf(k){
+  var w=k.split(' '), hit=null, best=99; if(k.length<3 || w.every(function(x){ return _LIB_GEAR.test(x); })) return null;
+  EXERCISE_DB.forEach(function(e){ var q=_libKey(e.name).split(' '); if(q.length<best && w.every(function(x){ return q.indexOf(x)>=0; })){ hit=e; best=q.length; } });
+  return hit;
 }
 // The library's lift where the name is no more than another way to write it, else null. One that says how it is done, or with what else
 // ("Paused Bench Press", "Barbell Row (Underhand)", "Assisted Pull-Ups", "Machine Hip Thrust"), has that lift's cues, but on a day and in the
@@ -13791,8 +13797,14 @@ function _progAccEvery(cr, slot, c, except){
   return Math.max(1, Math.min(4, Math.round(_median(evs))));
 }
 function _setRowLoad(r, v, f){
-  r.weight=v;
-  if(Array.isArray(r.weights)) r.weights=r.weights.map(function(x){ var y=parseFloat(x)||0; return y>0?_snapU(f(y)):y; });
+  var to=function(x){ var y=parseFloat(x)||0; return y>0?_snapU(f(y)):y; }, own=to(r.weight);
+  r.weight=Array.isArray(r.weights) && own>0 ? own : v;   // its own load is its first set's, which need not be the heaviest
+  if(Array.isArray(r.weights)) r.weights=r.weights.map(to);
+}
+// What a row asks for at its heaviest: a working weight (carried forward, +5, 10% off, the coach's) is judged by it and becomes it.
+function _rowTop(r){
+  var w=parseFloat(r && r.weight)||0, l=r && Array.isArray(r.weights) ? r.weights.slice(0, Math.max(1, parseInt(r.sets)||1)) : [];   // a set taken off leaves its load behind
+  return l.length ? Math.max.apply(null, l.map(function(x){ return parseFloat(x)||w; })) : w;
 }
 // A lift with no curve of its own (a new row, a "your load" row given a number,
 // or a row the coach held flat) climbs one plate every `every` working weeks.
@@ -13806,7 +13818,7 @@ function _progClimb(cr, slot, name, c, N, o){
   var put=function(r, P, v){ if(P>0) _setRowLoad(r, v, function(y){ return y*(v/P); }); else { r.weight=v; delete r.weights; } };
   for(var j=c+1;j<W.length;j++){
     var r=_progRow(W[j],slot,name); if(!r || (o.added && r.rec!==null)) continue;   // o.added: the rows just put in, never the coach's of a later week
-    var P=parseFloat(r.weight)||0;   // read before this week is rewritten
+    var P=o.workScale ? _rowTop(r) : parseFloat(r.weight)||0;   // read before this week is rewritten
     if(o.markOwner) _markRec(r);
     if(_isDeloadWk(W[j])){
       var share=(prevOld>0 && P>0) ? P/prevOld : 0.6;
@@ -13840,8 +13852,8 @@ function _progCarryLoad(cr, slot, name, c, N, o){
     }
     var oc={}; Object.keys(o).forEach(function(k){ oc[k]=o[k]; }); oc.onlyThisWeek=true; o=oc;
   }
-  var row=_progRow(W[c], slot, name); if(!row) return 0;
-  var Pc=parseFloat(row.weight)||0;
+  var row=_progRow(W[c], slot, name), load=function(r){ return o.workScale ? _rowTop(r) : parseFloat(r.weight)||0; }; if(!row) return 0;
+  var Pc=load(row);
   N=N>0?_snapU(N):0;
   var repsNew=row.reps, repsOld=(o.repsOld!==undefined)?o.repsOld:row.reps;
   if(o.markOwner) _markRec(row);
@@ -13856,7 +13868,7 @@ function _progCarryLoad(cr, slot, name, c, N, o){
   for(var k=c+1;k<W.length;k++){
     if(_isDeloadWk(W[k])) continue;
     var rk=_progRow(W[k],slot,name); if(!rk) continue;
-    any=true; if(Math.abs((parseFloat(rk.weight)||0)-Pc)>0.05) flat=false;
+    any=true; if(Math.abs(load(rk)-Pc)>0.05) flat=false;
   }
   // Only an owner's edit turns a held-flat row into a climbing one; the keyless
   // +5, the plateau reset and the coach move a flat row as a flat row.
@@ -13870,7 +13882,7 @@ function _progCarryLoad(cr, slot, name, c, N, o){
   var prevOld=Pc, prevNew=N;
   for(var j=c+1;j<W.length;j++){
     var r=_progRow(W[j],slot,name); if(!r) continue;
-    var P=parseFloat(r.weight)||0; if(!(P>0)) continue;
+    var P=load(r); if(!(P>0)) continue;
     if(o.markOwner) _markRec(r);
     var dl=_isDeloadWk(W[j]), f;
     if(changed && JSON.stringify(r.reps)!==JSON.stringify(repsNew)){ f=function(y){ return y*e1q; }; }
@@ -13969,7 +13981,8 @@ function _progAdd(cr, slot, ex, c, after, o){
       rpe:dl?(_medianOf(w,slot,'rpe')||ex.rpe||7):(ex.rpe||7), weight:0,
       isMain:!!(ex.isMain || (wasEmpty && !list.length && o.firstIsMain!==false)), rec:null};
     var at=-1; if(after) list.forEach(function(e,i){ if(e.name===after) at=i; });
-    if(at>=0) list.splice(at+1,0,row); else list.push(row);
+    if(at>=0 && list[at].ss && list[at+1]) at++;   // behind a superset, never into it
+    _progOutShift(w, slot, at>=0 ? at+1 : list.length, 1); if(at>=0) list.splice(at+1,0,row); else list.push(row);
     n++;
   }
   var r0=_progRow(W[c],slot,ex.name);
@@ -14033,7 +14046,7 @@ function _progDrop(w, slot, idx, o){
     var ent={at:idx, row:keep}; if(unpair) ent.ss=(p.rec && p.rec.name) || p.name; if(o.swap) ent.swap=o.swap;   // the opener as the coach wrote it (Use coach's renames an owner's swap back)
     if(keep.ss) ent.ssTo=(r.ss && list[idx+1]) ? ((list[idx+1].rec && list[idx+1].rec.name) || list[idx+1].name) : '';   // the partner it comes back to (the coach's, under an owner's swap)
     w.recOut=w.recOut||{}; (w.recOut[slot]=w.recOut[slot]||[]).push(ent);
-  }
+  } else _progOutShift(w, slot, idx, -1);
   if(unpair) p.ss=false;
   list.splice(idx,1);
   if(r.isMain && list.length && !list.some(function(e){ return e.isMain; })){
@@ -14134,7 +14147,7 @@ function _commitRoutine(mutate, o){
 // never takes a load down (a week without one before a plan that gives more already).
 function _progCarryByName(cr, name, c, N, o){
   var n=0, low=String(name).toLowerCase(), was=[], days=[], way=(o&&o.way)||0;
-  var load=function(k, nm, j){ return _isDeloadWk(cr.weeks[j]) ? 0 : parseFloat((_progRow(cr.weeks[j], k, nm)||{}).weight)||0; };
+  var load=function(k, nm, j){ return _isDeloadWk(cr.weeks[j]) ? 0 : _rowTop(_progRow(cr.weeks[j], k, nm)); };
   // o.recFollow (the coach's set_exercise_weight): the load is the programme's version, so a marked
   // row's coach original takes it too. A mark that only moved the main tag read as the owner's edit
   // ("[edited by the user; you had 4x8 @ 160 lb]") once the coach changed the load.
@@ -14375,10 +14388,10 @@ function _progResetSlot(cr, slot, c){
   for(var j=c;j<W.length;j++){
     var w=W[j]; if(!w) continue;
     var list=Array.isArray(w[slot])?w[slot]:[];
-    var out=[], swapped=[];
+    var out=[], swapped=[], own=[], its=function(r){ return own.indexOf(r)<0; };
     list.forEach(function(r){
       if(!r) return;
-      if(r.rec===null){ n++; return; }
+      if(r.rec===null){ n++; own.push(r); out.push(r); return; }   // goes last of all: the places of those taken off were counted with it
       if(r.rec){
         var b=JSON.parse(JSON.stringify(r.rec)); delete b.rec;
         if(b.ss && _progSsOut(w, slot, b.name)) b.ss=false;   // its removed partner comes back right after it, paired
@@ -14390,7 +14403,7 @@ function _progResetSlot(cr, slot, c){
     // programme's version) stays once: the coach's newer row, at the original's place with its
     // main tag and superset. The day held it twice (the runner doubled its sets).
     swapped.forEach(function(b){
-      var x=out.filter(function(e){ return e!==b && e.name===b.name; })[0]; if(!x || out.indexOf(b)<0) return;
+      var x=out.filter(function(e){ return e!==b && e.name===b.name && its(e); })[0]; if(!x || out.indexOf(b)<0) return;
       var keep={}; Object.keys(x).forEach(function(k){ if(k!=='isMain' && k!=='ss') keep[k]=x[k]; });
       if(b.isMain) keep.isMain=true; if(b.ss) keep.ss=true;
       out[out.indexOf(b)]=keep; out.splice(out.indexOf(x),1);
@@ -14400,11 +14413,12 @@ function _progResetSlot(cr, slot, c){
     // Last removed first, so each row lands where it was (in order of place, two removed one
     // after the other came back swapped), with its main tag and its superset.
     for(var q=ro.length-1;q>=0;q--){
-      var e=ro[q]; if(!e || !e.row || out.some(function(x){ return x.name===e.row.name; })) continue;
+      var e=ro[q]; if(!e || !e.row || out.some(function(x){ return x.name===e.row.name && its(x); })) continue;
       _progSsFill(W, slot, j, ro, q);
       var back=JSON.parse(JSON.stringify(e.row)); delete back.rec;
       _progPutBack(out, back, e, ro); n++;
     }
+    out=out.filter(its);
     if(w.recOut){ delete w.recOut[slot]; if(!Object.keys(w.recOut).length) delete w.recOut; }
     if(ord){ out=_progOrdPut(out, ord); _progOrdGone(w, slot); }
     if(out.length || Array.isArray(w[slot])) w[slot]=out;
@@ -14449,13 +14463,30 @@ function _progMove(cr, slot, name, to, c, o){
     }
     // a mark that ties its lift to nothing (an old backup's) would tie it to whatever stands behind it now
     Q.forEach(function(p){ var r=p[p.length-1]; if(r.ss) r.ss=false; });
-    Q.splice(t, 0, Q.splice(i, 1)[0]); w[slot]=[].concat.apply([], Q); n++;
+    Q.splice(t, 0, Q.splice(i, 1)[0]); w[slot]=[].concat.apply([], Q); _progOutPlaces(w, slot, w.ord[slot]); n++;
     var now=_progCoachNames(w[slot]), was=w.ord[slot], both=function(a, b){ return a.filter(function(x){ return b.indexOf(x)>=0; }).join('\n'); };
     if(both(now, was)===both(was, now)) _progOrdGone(w, slot);   // the coach's order again
   }
   return n;
 }
 function _progCoachNames(list){ return (list||[]).filter(function(r){ return r && r.rec!==null; }).map(function(r){ return (r.rec && r.rec.name) || r.name; }); }
+// A lift put in at i, or one that left with no way back (n: 1 or -1): the places of those taken off before it move along.
+function _progOutShift(w, slot, i, n){
+  var ro=(w.recOut && w.recOut[slot])||[];
+  for(var q=ro.length-1;q>=0;q--){ var at=parseInt(ro[q] && ro[q].at,10)||0; if(at<=i) i++; else ro[q].at=at+n; }
+}
+// The lifts taken off a day come back by the place each had when it went (at), the last one first. Once the day's order has changed they are
+// counted anew: each stands right behind the nearest one the coach had before it.
+function _progOutPlaces(w, slot, ord){
+  var ro=(w.recOut && w.recOut[slot])||[], all=(w[slot]||[]).slice(); if(!ro.length) return;
+  var is=function(r, n){ return !!r && r.rec!==null && ((r.rec && r.rec.name) || r.name)===n; };
+  ord.forEach(function(n, i){
+    var e=ro.filter(function(x){ return x && is(x.row, n); })[0], at=0; if(!e || all.some(function(r){ return is(r, n); })) return;
+    for(var k=i-1;k>=0 && !at;k--) all.forEach(function(r, x){ if(is(r, ord[k])) at=x+1; });
+    all.splice(at, 0, e.row);
+  });
+  ro.forEach(function(e){ var i=e ? all.indexOf(e.row) : -1; if(i>=0){ e.at=i; all.splice(i, 1); } });
+}
 function _progOrdGone(w, slot){ if(!w || !w.ord) return; delete w.ord[slot]; if(!Object.keys(w.ord).length) delete w.ord; }
 // The rows in the coach's order; one the order does not know (added since) stays behind the lift it stands behind.
 function _progOrdPut(list, ord){
@@ -14465,7 +14496,7 @@ function _progOrdPut(list, ord){
 }
 function _progOrdBack(cr, slot, c){
   var n=0;
-  cr.weeks.forEach(function(w, j){ if(j<c || !w || !w.ord || !w.ord[slot]) return; w[slot]=_progOrdPut(w[slot]||[], w.ord[slot]); _progOrdGone(w, slot); n++; });
+  cr.weeks.forEach(function(w, j){ if(j<c || !w || !w.ord || !w.ord[slot]) return; w[slot]=_progOrdPut(w[slot]||[], w.ord[slot]); _progOutPlaces(w, slot, w.ord[slot]); _progOrdGone(w, slot); n++; });
   return n;
 }
 
@@ -14720,12 +14751,11 @@ function _rtPreview(cr, e){
 // (null where the lift is not or names none), and what it does in words. All of it is read off the two programmes, never off the draft.
 function _pgTry(cr, e){
   var copy=JSON.parse(JSON.stringify(cr)), key=e.slot.toLowerCase(), res=_rtApply(copy, e);
-  var loads=function(P, name){ return P.weeks.map(function(w){ var r=_progRow(w, key, name), x=r ? _pgTop(r) : 0; return x>0 ? wDisp(x) : null; }); };
+  var loads=function(P, name){ return P.weeks.map(function(w){ var r=_progRow(w, key, name), x=_rowTop(r); return x>0 ? wDisp(x) : null; }); };
   var o={was:loads(cr, e.name), refused:res===-1, next:null, say:''};
   if(!o.refused){ o.next=loads(copy, e.swapTo||e.name); Object.assign(o, _pgSaid(cr, copy, e)); o.row=_progRow(copy.weeks[e.c], key, e.swapTo||e.name); o.weeks=copy.weeks; }
   return o;
 }
-function _pgTop(r){ return Math.max.apply(null, _wkPlan(r).loads); }
 function _pgScheme(r){ var p=_wkPlan(r); return _lgSets(r.name, p.reps, p.loads.map(function(){ return 0; })); }
 // [2,3,4,5,8] is "weeks 2 to 5 and 8".
 function _pgWeeks(a){
@@ -14744,7 +14774,7 @@ function _pgSaid(A, B, e){
   var next=[]; W.forEach(function(w, i){ var r=i>c && _progRow(w, key, to); if(r) next.push({n:i+1, i:i, r:r, was:_progRow(A.weeks[i], key, to), light:_isDeloadWk(w)}); });
   var goesOn=function(f){ return swap ? W.some(function(w, i){ return i>c && JSON.stringify(w[key])!==JSON.stringify(A.weeks[i][key]); }) : next.some(function(x){ return x.was && f(x.r)!==f(x.was); }); };
   var set=swap || _pgScheme(a)!==_pgScheme(b), load=swap || loads(a)!==loads(b), hard=!swap && rpe(a)!==rpe(b) && _effortAsked(to), setOn=set && goesOn(_pgScheme), loadOn=load && goesOn(loads), hardOn=hard && goesOn(rpe);
-  var P=_wkPlan(b), top=_pgTop(b), scheme=_pgScheme(b), full=_lgSets(to, P.reps, P.loads), own=full!==scheme, bare=_bodyAlone(to), kept=parseFloat(b.weight)||0;
+  var P=_wkPlan(b), top=_rowTop(b), scheme=_pgScheme(b), full=_lgSets(to, P.reps, P.loads), own=full!==scheme, bare=_bodyAlone(to), kept=parseFloat(b.weight)||0;
   var typed=e.w0===undefined || Math.abs(e.w-e.w0)>.001 ? e.w : 0, off=typed>0 && Math.abs(wDisp(kept)-typed)>.001, round=off ? ' (rounded)' : '';
   var weight=(own ? full.slice(scheme.length+4) : _prLoadTxt(to, top))+round, alone=top>0 ? weight : bare ? 'body weight alone' : 'no weight', parts=[];
   if(set && load && setOn===loadOn) parts.push([own ? full+round : scheme+' at '+(top>0 ? weight : bare ? 'body weight' : 'a weight you choose as you train'), setOn]);
@@ -14810,14 +14840,14 @@ function _pgWhen(slot, wk){
 }
 // The heaviest a lift is planned at in a working week after week c+1, where that is more than now, and the first week that has it.
 function _pgPeak(W, key, name, c, now){
-  var best=null; W.forEach(function(w, i){ var r=i>c && !_isDeloadWk(w) && _progRow(w, key, name), x=r ? _pgTop(r) : 0; if(wDisp(x)>wDisp(best ? best.w : now)) best={w:x, n:i+1}; });
+  var best=null; W.forEach(function(w, i){ var r=i>c && !_isDeloadWk(w) && _progRow(w, key, name), x=_rowTop(r); if(wDisp(x)>wDisp(best ? best.w : now)) best={w:x, n:i+1}; });
   return best;
 }
 function _pgRow(cr, c, slot, r, tied){
-  var key=slot.toLowerCase(), P=_wkPlan(r), o=_lgExercise(slot+'/'+r.name, r.name, r.isMain, P.reps, P.loads), top=_pgTop(r), up=top>0 && !_isDeloadWk(cr.weeks[c]) && _pgPeak(cr.weeks, key, r.name, c, top);
+  var key=slot.toLowerCase(), P=_wkPlan(r), o=_lgExercise(slot+'/'+r.name, r.name, r.isMain, P.reps, P.loads), top=_rowTop(r), up=top>0 && !_isDeloadWk(cr.weeks[c]) && _pgPeak(cr.weeks, key, r.name, c, top);
   o.id=slot+'/'+r.name; if(top>0) o.n=wDisp(top);
   // in a week to come what it is now, for that is what one compares with; else where it goes
-  var W=cr.weeks[currentWeek-1], now=c>=currentWeek && _programmeStarted() && W && !_isDeloadWk(W) && _progRow(W, key, r.name), at=now ? _pgTop(now) : 0;
+  var W=cr.weeks[currentWeek-1], now=c>=currentWeek && _programmeStarted() && W && !_isDeloadWk(W) && _progRow(W, key, r.name), at=_rowTop(now);
   if(top>0 && at>0 && wDisp(at)!==wDisp(top)) o.sub=_prLoadTxt(r.name, at)+' now';
   else if(up) o.sub=_prLoadTxt(r.name, up.w)+' by week '+up.n;
   if(r.rec===null) o.yours='Added by you'; else if(r.rec && (r.mainBy || !_progTagOnly(r))) o.yours='Changed by you';
@@ -14845,7 +14875,7 @@ function _pgHeavy(cr, slots){
     out[t]=cr.weeks.map(function(w){
       if(_isDeloadWk(w)) return null;
       var by=[]; if(last) ((w[own[0]]||[]).length ? own : all).forEach(function(k){ (w[k]||[]).forEach(function(r){
-        var b=r && r.name && _progRow(last, k, r.name), x=b ? _pgTop(b) : 0, y=b ? _pgTop(r) : 0; if(x>0 && y>0) by.push(y/x);
+        var b=r && r.name && _progRow(last, k, r.name), x=_rowTop(b), y=b ? _rowTop(r) : 0; if(x>0 && y>0) by.push(y/x);
       }); });
       if(by.length) lv*=by.reduce(function(a, x){ return a+x; }, 0)/by.length;
       last=w; return Math.round(lv*1000)/1000;
@@ -14886,7 +14916,7 @@ function _pgPlan(f){
 // load, sets, count, effort (as it is stored), for (on, only), same (same, every), climb (climb, hold), swap (a name).
 // The picture of a lift's weeks in words: what each says under a finger, the one or two weights over it, and which are lighter.
 function _pgClimb(o, W, key, name, c, day){
-  var rows=W.map(function(w){ return _progRow(w, key, name); }), top=rows.map(function(r){ return r ? _pgTop(r) : 0; }), n=c+1, say=function(w, t){ return _prLoadTxt(name, w)+t; };
+  var rows=W.map(function(w){ return _progRow(w, key, name); }), top=rows.map(function(r){ return _rowTop(r); }), n=c+1, say=function(w, t){ return _prLoadTxt(name, w)+t; };
   o.reads=rows.map(function(r, i){ return 'Week '+(i+1)+', '+(r ? (top[i]>0 ? say(top[i], ', ') : '')+_pgScheme(r) : 'not on '+day); });
   if(!(top[c]>0)) top=top.map(function(w, i){ return i<c ? 0 : w; });   // none this week: what was before it is no height any more
   if(!top.some(function(w){ return w>0; })){ if(!_bodyAlone(name)) o.none='You choose the weight as you train.'; return; }
@@ -14938,7 +14968,7 @@ function _pgLift(key, f){
   if(on && !e.swapTo && ((sets && other('sets')) || (reps && other('reps')) || (effort && other('rpe')))) asks.push({id:'same', text:'Which weeks get '+(!effort ? o.sets : sets || reps ? 'this' : 'this effort'), value:e.every ? 'every' : 'same',
     options:[{value:'same', title:'The weeks '+(effort ? (sets || reps || !_effortLeft(r.rpe) ? 'like this one' : _effortLeft(r.rpe)==='to the limit' ? 'that go to the limit' : 'with '+_effortLeft(r.rpe)) : 'with '+(sets && reps ? _pgScheme(r) : sets ? _prgMany(n, 'set') : was+(_heldLift(a.name) ? ' seconds' : ' reps')))},
       {value:'every', title:after.length>later.length ? 'All but lighter weeks' : 'Every week'}]});
-  if(on && !e.swapTo && t.row && _pgTop(t.row)!==_pgTop(r) && e.w>0 && _rtFlat(a.cr, a.key, a.name, c)) asks.push({id:'climb', text:'The '+plan+' kept it at one weight', value:e.climb, options:[{value:'climb', title:'Let it climb like the others'}, {value:'hold', title:'Keep it there'}]});
+  if(on && !e.swapTo && t.row && _rowTop(t.row)!==_rowTop(r) && e.w>0 && _rtFlat(a.cr, a.key, a.name, c)) asks.push({id:'climb', text:'The '+plan+' kept it at one weight', value:e.climb, options:[{value:'climb', title:'Let it climb like the others'}, {value:'hold', title:'Keep it there'}]});
   if(asks.length) o.asks=asks;
   // what the owner changed about it, and the way back: its numbers, else that it is the main lift
   var R=r.rec && !_progTagOnly(r) && _wkPlan(r.rec), M=!R && r.mainBy && _pgCoachMain(W[c][a.key]);
@@ -15178,7 +15208,7 @@ function _pgLogTo(key, what, a){
 function _rtEditHTML(cr, c){
   var e=_rtEdit; e.c=c; var key=e.slot.toLowerCase(), r=_progRow(cr.weeks[c], key, e.name);
   if(!r){ _rtEdit=null; return ''; }
-  var flat=_rtFlat(cr, key, e.name, c), P=parseFloat(r.weight)||0;
+  var flat=_rtFlat(cr, key, e.name, c), P=parseFloat(r.weight)||0, light=_isDeloadWk(cr.weeks[c]);
   // changed from what the editor opened with (the shown kg is rounded: read off the stored lb,
   // an untouched kg row offered THE COACH HELD THIS FLAT)
   var wChanged=(e.w0===undefined) ? Math.abs(wStore(e.w||0)-P)>0.05 : Math.abs(e.w-e.w0)>0.001, schemeChanged=(String(e.sets)!==String(r.sets) || (e.repsPlain && JSON.stringify(e.reps)!==JSON.stringify(r.reps)));
@@ -15210,9 +15240,11 @@ function _rtEditHTML(cr, c){
       '<button type="button" class="kt-rt-sb" aria-label="Move up"'+(e.at>0 ? '' : ' disabled')+' onclick="_rtStep(\'at\',-1)">\u2191</button>'+
       '<span class="kt-rt-step-v">'+(e.at+1)+' of '+e.places+'</span>'+
       '<button type="button" class="kt-rt-sb" aria-label="Move down"'+(e.at<e.places-1 ? '' : ' disabled')+' onclick="_rtStep(\'at\',1)">\u2193</button></div>' : '')+
-    '<div class="kt-rt-lbl">APPLIES</div>'+chips([['from','From week '+(c+1)+' on'],['only','Week '+(c+1)+' only']], e.scope, 'scope')+
-    (schemeChanged && e.scope==='from'?'<div class="kt-rt-lbl">SETS AND REPS</div>'+chips([['same','Weeks with the same scheme'],['every','Every week']], e.every?'every':'same', 'every'):'')+
-    (flat && wChanged && e.scope==='from'?'<div class="kt-rt-lbl">THE '+(_rtIsStarter(cr)?'PLAN':'COACH')+' HELD THIS FLAT</div>'+chips([['climb','Climb like my other lifts'],['hold','Hold at this weight']], e.climb, 'climb'):'')+
+    // a lighter week keeps the numbers changed in it (_progSetScheme, _progCarryLoad): only another exercise and another place go on from there
+    (light && !e.swapTo && e.at===e.at0 ? '' : '<div class="kt-rt-lbl">APPLIES</div>'+chips([['from','From week '+(c+1)+' on'],['only','Week '+(c+1)+' only']], e.scope, 'scope'))+
+    (schemeChanged && e.scope==='from'?'<div class="kt-rt-lbl">SETS AND REPS</div>'+chips([['same',light ? 'This lighter week' : 'Weeks with the same scheme'],['every','Every week']], e.every?'every':'same', 'every'):'')+
+    (light ? '<div class="kt-rt-sub kt-rt-light" style="margin:10px 0 0;">A lighter week: the '+(e.every ? 'weight' : 'numbers')+' you change here '+(e.every ? 'stays' : 'stay')+' in week '+(c+1)+'.</div>' : '')+
+    (flat && wChanged && e.scope==='from' && !light?'<div class="kt-rt-lbl">THE '+(_rtIsStarter(cr)?'PLAN':'COACH')+' HELD THIS FLAT</div>'+chips([['climb','Climb like my other lifts'],['hold','Hold at this weight']], e.climb, 'climb'):'')+
     '<div class="kt-rt-lbl">HOW IT CLIMBS</div><div class="kt-rt-cells">'+pv.html+'</div>'+
     (pv.refused?'<div class="kt-re-err">That lift is already on this day.</div>':'')+
     (e.picking?picker:'<button type="button" class="btn btn-ghost btn-full" style="margin-top:10px;padding:11px;font-size:13px;" onclick="_rtEdit.picking=true;_rtEdit.q=\'\';_paintRoutines();var s=document.getElementById(\'rtSwapSearch\');if(s)s.focus();">Change exercise ›</button>')+
@@ -15223,11 +15255,16 @@ function _rtEditHTML(cr, c){
     '</div>';
 }
 function _rtSet(k, v){ var e=_rtEdit; if(!e) return; if(k==='every') e.every=(v==='every'); else e[k]=v; _paintRoutines(); }
+// Whether a draft changes any week after its own.
+function _rtReaches(cr, e){
+  var J=JSON.stringify, copy=JSON.parse(J(cr)); _rtApply(copy, e);
+  return copy.weeks.some(function(w, j){ return j>e.c && J(w)!==J(cr.weeks[j]); });
+}
 function _rtSave(){
   var e=_rtEdit; if(!e) return;
   var c=e.c=currentWeek-1, lbl=_dayLabel(e.slot);
   var res=_commitRoutine(function(cr){ return _rtApply(cr, e); },
-    {undoLabel:lbl+' updated '+(e.scope==='only'?'for week '+(c+1):'from week '+(c+1)+' on'), scope:'routines', noRender:false});
+    {undoLabel:lbl+' updated '+(_rtReaches(getCustomRoutine(), e)?'from week '+(c+1)+' on':'for week '+(c+1)), scope:'routines', noRender:false});
   if(res===-1){ showToast('That lift is already on this day','err'); return; }
   _rtEdit=null; _paintRoutines();
 }
@@ -15268,7 +15305,7 @@ function _carryCandidates(sess){
     if(!ex || out.length>=2) return;
     var pr=_progRow(planW, slot, ex.name), cur=_progRow(nowW, slot, ex.name);
     if(!pr || !cur) return;
-    var P=parseFloat(pr.weight)||0, now=parseFloat(cur.weight)||0; if(!(P>0)) return;
+    var P=_rowTop(pr), now=_rowTop(cur); if(!(P>0)) return;
     var top=_prTop(ex); if(!top || !(top.w>0)) return;
     var need=_repsNum(pr.reps, ex.name); if(need>0 && !(top.r>=need)) return;
     if(wDisp(top.w)-wDisp(P) < _plateStepDisp()-0.001) return;   // at least a plate over the plan
