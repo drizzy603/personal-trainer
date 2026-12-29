@@ -11,7 +11,7 @@
 //   undone by Reset, not kept out of a later rebuild.
 // - M13: Use coach's on a swapped lift whose original the owner added back keeps one copy (the day
 //   held it twice and the runner logged both cards as one lift); a row renamed to it is refused.
-// - M14: removing the main lift hands its tag on as the owner's change, and Restore, Reset, adding
+// - M14: removing the main lift hands its tag on, marked for the way back (no edit of that lift, web 20261229-23), and Restore, Reset, adding
 //   it back and Use coach's (after Make main) give back one main, the coach's, first on the day; a
 //   removed superset partner comes back paired; rows come back where they were.
 // - M15 + L41: Restore brings back each week's own removed rows (it added a block's lift to every
@@ -299,7 +299,7 @@ seq('M14: Restore, Reset and Use coach\'s give back the coach\'s day: the main l
     });
     const C = out.coach;
     assert(C === 'Bench Press! | Overhead Press | Incline Dumbbell Press~ | Cable Triceps Pushdown | Lateral Raise', 'the coach\'s day: ' + C);
-    assert(out.removed === 'Overhead Press!* | Incline Dumbbell Press~ | Cable Triceps Pushdown | Lateral Raise' && /not main/.test(out.line), 'the handed-on tag is the owner\'s change: ' + JSON.stringify([out.removed, out.line]));
+    assert(out.removed === 'Overhead Press!* | Incline Dumbbell Press~ | Cable Triceps Pushdown | Lateral Raise' && out.line === '1 coach lift removed · Restore', 'the handed-on tag is marked for the way back, and nothing says the owner changed that lift: ' + JSON.stringify([out.removed, out.line]));
     assert(out.restored[0] === C && out.restored[1] === out.coach12, 'Restore: Bench first and the only main lift, in every week: ' + JSON.stringify(out.restored));
     assert(out.reset === C, 'Reset: one main lift: ' + out.reset);
     assert(out.addBack === C, 'adding the removed lift back puts it where it was: ' + out.addBack);
