@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-25"/>
+<meta name="build" content="20261228-26"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -7798,13 +7798,14 @@ function fallbackCoachCard(activity, plain){
       msg = plain ? main.name + ' has stood still for ' + _prgMany(_plL.days, 'day') + '. Take 10 % off today, and build up again from there.'
         : main.name + ' has not set a new peak in ' + _plL.days + ' days. Take 10% off today, move it fast, and rebuild from there.';
     } else if(_lastTop >= 9 && (mainW || lastW) > 0){
-      msg = plain ? main.name + ' was close to your limit last time, effort ' + _lastTop + '. Stay at ' + fmtW(mainW || lastW) + ' and stop one rep early.'
+      msg = plain ? main.name + ' was close to your limit last time' + (_wkNative() ? '' : ', effort ' + _lastTop) + '. Stay at ' + fmtW(mainW || lastW) + ' and stop one rep early.'
         : main.name + ' ran to RPE ' + _lastTop + ' last time. Hold ' + fmtW(mainW || lastW) + ' and stop a rep early \u2014 the weight comes next week.';
     } else if(mainW > 0 && lastW > 0 && mainW > lastW){
       msg = main.name + ' is up to ' + fmtW(mainW) + ' today. If ' + (plain ? 'the warm-up feels heavy, go back to ' + _prgSet(main.name, lastW, _ld.top.r) + '.'
         : 'warm-ups feel heavy, drop the working set to ' + wDisp(lastW) + ' × ' + _ld.top.r + '. Don\'t grind it.');
     } else {
-      msg = plain ? main.name + ' is the main lift, ' + (mainW > 0 ? 'at ' + fmtW(mainW) : _bodyAlone(main.name) ? 'with your body weight' : 'at a load you choose') + ', effort ' + (main.rpe || 8) + '. Stop one rep early if you slow down.'
+      msg = plain ? main.name + ' is the main lift, ' + (mainW > 0 ? 'at ' + fmtW(mainW) : _bodyAlone(main.name) ? 'with your body weight' : 'at a load you choose')
+          + (!_wkNative() ? ', effort ' + (main.rpe || 8) + '. Stop one rep early if you slow down.' : main.rpe >= 10 ? '. It may go to your limit today.' : '. End each set with ' + _effortLeft(main.rpe || 8) + ', and earlier if you slow down.')
         : main.name + ' is the main lift. ' + loadPhrase + ' at RPE ' + (main.rpe || 8) + ' — stop one rep shy if speed drops.';
     }
     return {message: msg, actions: [{label:'Got it', primary:false},{label:'Adjust target', primary:true}]};
@@ -24730,13 +24731,16 @@ function _prgPageDay(day){
   });
   return {title:_prgDate(day, true), card:true, prev:at>0 ? 'day:'+days[at-1] : undefined, next:at<days.length-1 ? 'day:'+days[at+1] : undefined, blocks:blocks};
 }
+// A set's effort, stored as 10 less what was left: the native workout asks how many more there were, the deck by its RPE.
+function _effortLeft(e){ var n=Math.round((10-e)*2)/2; return (n>=4 ? '4 or more' : (n<1 ? 'at most 1' : n%1 ? Math.floor(n)+' to '+Math.ceil(n) : n)+' more')+' possible'; }
+function _effortSaid(e){ return !_wkNative() ? 'effort '+e : e>=10 ? 'to the limit' : _effortLeft(e); }
 // The lifts of a workout, a line each: its best set, and behind it every set done with its effort.
 function _prgDoneSets(ex, name){
-  var o={sets:[], most:0, effort:''};
+  var o={sets:[], most:0, effort:''}, asked=!(_wkNative() && _timedLift(name));   // of a hold or a carry nothing is asked there
   _exPairs(ex).forEach(function(p, n){
     if(!(p[0]>0)) return;
-    var e=parseFloat(Array.isArray(ex.sets) ? (ex.sets[n]||{}).rpe : (ex.rpeLog||[])[n]); if(e>0) o.effort='effort '+e; if(p[0]>o.most) o.most=p[0];
-    o.sets.push(_prgSet(name, p[1], p[0])+(e>0 ? ', effort '+e : ''));
+    var e=parseFloat(Array.isArray(ex.sets) ? (ex.sets[n]||{}).rpe : (ex.rpeLog||[])[n]); if(!asked) e=0; if(e>0) o.effort=_effortSaid(e); if(p[0]>o.most) o.most=p[0];
+    o.sets.push(_prgSet(name, p[1], p[0])+(e>0 ? ', '+_effortSaid(e) : ''));
   });
   return o;
 }
@@ -24747,7 +24751,7 @@ function _prgLines(s){
     ex=ex||{}; var name=String(ex.name||'Lift'), mark=_markRow(exs, ex.name)===i, rec=mark && recs.indexOf(ex.name)>=0, d=_prgDoneSets(ex, name), sets=d.sets, most=d.most, t=_prTop(ex), effort=d.effort;
     var said=[].concat(ex.reps).filter(function(r){ return typeof r==='string' && r.trim() && isNaN(parseInt(r,10)); });   // 'AMRAP' for a count
     var sub=[sets.length>1 ? 'Best of '+sets.length+' sets' : sets.length ? '1 set' : said.length ? said.join(', ') : 'No set done', pair[i] ? 'superset' : '', !rec && mark && firsts.indexOf(ex.name)>=0 ? 'first time' : '',
-      effort ? (sets.length===1 ? effort : '') : ex.rpe ? 'effort '+ex.rpe : ''].filter(Boolean).join(', ');
+      effort ? (sets.length===1 ? effort : '') : ex.rpe && !(_wkNative() && _timedLift(name)) ? _effortSaid(ex.rpe) : ''].filter(Boolean).join(', ');
     return {title:name, tag:rec ? 'Record' : undefined, sub:sub, value:sets.length ? (t ? _prgSet(name, t.w, t.r) : _prgSet(name, 0, most)) : undefined, sets:sets.length>1 ? sets : undefined, note:ex.note ? String(ex.note) : undefined};
   });
 }
@@ -27226,9 +27230,16 @@ function closeThemeSheet(){
 // Auto retired with the six extra rooms; old callers land on the default.
 function setAutoTheme(){ applyTheme('heavyweight'); }
 
+// How the app works tells of the screens this iPhone draws: beside the web's words stand those for a native workout
+// (data-workout) and for a native Log (data-log).
+function _howFits(el){
+  var S=_fp.over.log, own={workout:_wkNative(), log:_fpTabWanted('log') && !!(S.up || S.cold || S.wait)};
+  Object.keys(own).forEach(function(k){ el.querySelectorAll('[data-'+k+']').forEach(function(e){ if(e._web==null) e._web=e.textContent; e.textContent=own[k] ? e.dataset[k] : e._web; }); });
+}
 function openWorkflow(){
   var el=document.getElementById('wf-view');
   if(!el)return;
+  _howFits(el);
   el.style.display='block';
   _fpSheetsSoon();   // under the native tab bar the page hides the bar (shown, not added: no observer sees it)
   el.setAttribute('aria-hidden','false');
@@ -32722,7 +32733,7 @@ _bootDone();
       <div class="ed-section-hd"><span class="ed-section-num">01</span><h2>Four screens</h2></div>
       <p class="ed-lede">One product, four tabs. Each one holds a single job.</p>
       <div class="ed-rows">
-        <div class="ed-row"><div class="ed-row-num">01</div><div class="ed-row-body"><div class="ed-row-title">Log</div><div class="ed-row-sub">Today's plan and the workout runner: sets, reps, rest, RPE. Runs, body weight and other sports are logged here too.</div></div></div>
+        <div class="ed-row"><div class="ed-row-num">01</div><div class="ed-row-body"><div class="ed-row-title">Log</div><div class="ed-row-sub" data-workout="Today's plan and the workout itself: sets, reps and rest. Runs, body weight and other sports are logged here too.">Today's plan and the workout runner: sets, reps, rest, RPE. Runs, body weight and other sports are logged here too.</div></div></div>
         <div class="ed-row"><div class="ed-row-num">02</div><div class="ed-row-body"><div class="ed-row-title">Progress</div><div class="ed-row-sub">Streaks, charts, PRs, strength trends — the whole story.</div></div></div>
         <div class="ed-row"><div class="ed-row-num">03</div><div class="ed-row-body"><div class="ed-row-title">Coach</div><div class="ed-row-sub">Claude-powered chat that knows your numbers. Needs your own Anthropic API key.</div></div></div>
         <div class="ed-row"><div class="ed-row-num">04</div><div class="ed-row-body"><div class="ed-row-title">Settings</div><div class="ed-row-sub">Programme, Apple Health, backups, API key, this page.</div></div></div>
@@ -32759,12 +32770,12 @@ _bootDone();
       <div class="ed-rows">
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Warm-up ramp</div><div class="ed-row-sub">The main lift opens with warm-up sets sized to your working weight. For 225 lb on a barbell:</div><div class="ed-row-sub mono" style="margin-top:5px;">BAR × 10 · 90 × 5 · 135 × 3 · 180 × 1</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Plate math</div><div class="ed-row-sub">Barbell lifts show per-side plates under the weight, updating as you change it. For 190 lb:</div><div class="ed-row-sub mono" style="margin-top:5px;">45 + 25 + 2.5 / SIDE</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub">Hit today's reps in every set last time, at about RPE 7 or less? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Rest timer</div><div class="ed-row-sub">Starts itself after a set while that lift has sets left; in a superset, after the second lift. Trim or extend it without leaving the card.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Progression hints</div><div class="ed-row-sub" data-workout="If you did today's reps in every set last time, and had 3 or more left, the next weight is offered. Tap it to use it.">Hit today's reps in every set last time, at about RPE 7 or less? A chip offers the next weight — tap it to apply.</div><div class="ed-row-sub mono" style="margin-top:5px;" data-workout="Last time this felt easy. Try 200 lb">TRY 190 LB → LAST 185 × 8 @ RPE 7</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Rest timer</div><div class="ed-row-sub" data-workout="Starts by itself after every set but the last one of the workout; in a superset, after the second exercise. Make it shorter or longer, or skip it.">Starts itself after a set while that lift has sets left; in a superset, after the second lift. Trim or extend it without leaving the card.</div></div></div>
         <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">PR detection</div><div class="ed-row-sub">When a set is heavier than your best so far on that lift, the card marks it. The summary names it again when you finish. The first time you do a lift is the one to beat, not a record.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. It starts at the planned effort, then stays where you last tapped it for that lift.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Nothing is stuck</div><div class="ed-row-sub">Every logged set can be undone for six seconds, a finished exercise takes one more set, and a correction typed during rest survives the clock.</div></div></div>
-        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Change the session as you go</div><div class="ed-row-sub">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Effort per set</div><div class="ed-row-sub" data-workout="After a set you are asked how many more you could have done: 0, 1, 2, 3 or 4+. The offer of the next weight and the weekly review read it. It starts at what the plan asks for, then stays where you last put it for that exercise. A hold or a carry is not asked about.">Tap the RPE your set actually cost: 10 is nothing left, 8 is two more reps in the tank. The progression hints and the weekly review read it. It starts at the planned effort, then stays where you last tapped it for that lift.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title">Nothing is stuck</div><div class="ed-row-sub" data-workout="Tap a set you logged to put it right or take it out. A finished exercise takes one more set, and a skipped one can be taken up again.">Every logged set can be undone for six seconds, a finished exercise takes one more set, and a correction typed during rest survives the clock.</div></div></div>
+        <div class="ed-row"><div class="ed-row-body"><div class="ed-row-title" data-workout="Change the workout as you go">Change the session as you go</div><div class="ed-row-sub" data-workout="The menu of an exercise swaps it for another, changes its sets or takes it out; the menu of the workout adds one. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.">Edit a card to swap the exercise, add one after it, or drop it. Search 260+ exercises by name, muscle or equipment — or type your own and it joins your library.</div><div class="ed-row-sub mono" style="margin-top:5px;">ALSO UPDATE MY PROGRAMME · THIS WEEK ONWARD</div></div></div>
       </div>
     </div>
     <div class="ed-section">
@@ -32820,7 +32831,7 @@ _bootDone();
         <div class="ed-row">
           <div class="ed-row-body">
             <div class="ed-row-title">Fix a wrong entry</div>
-            <div class="ed-row-sub">The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run, another activity or an older workout, tap the day in the calendar on Progress. Each of your last ten weigh-ins has its × on Log → Body.</div>
+            <div class="ed-row-sub" data-log="The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run, another activity or an older workout, tap the day in the calendar on Progress. A weigh-in is taken out on Log → Body → All weigh-ins.">The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run, another activity or an older workout, tap the day in the calendar on Progress. Each of your last ten weigh-ins has its × on Log → Body.</div>
             <div class="ed-row-sub mono" style="margin-top:5px;">"last session's bench was 175, not 185"</div>
           </div>
         </div>
@@ -32841,8 +32852,8 @@ _bootDone();
         <div class="ed-row">
           <div class="ed-row-body">
             <div class="ed-row-title">Peek any lift's trend</div>
-            <div class="ed-row-sub">Tap an exercise in today's session list to see its last eight logged weights as a sparkline — before you decide how heavy to go.</div>
-            <div class="ed-row-sub mono" style="margin-top:5px;">165 → 190 LB · 8 SESSIONS</div>
+            <div class="ed-row-sub" data-log="Tap an exercise in today's workout to see how far it has come — before you decide how heavy to go.">Tap an exercise in today's session list to see its last eight logged weights as a sparkline — before you decide how heavy to go.</div>
+            <div class="ed-row-sub mono" style="margin-top:5px;" data-log="Log → Bench Press">165 → 190 LB · 8 SESSIONS</div>
           </div>
         </div>
         <div class="ed-row">

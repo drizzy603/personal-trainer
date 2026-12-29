@@ -797,6 +797,59 @@ pressing('a note is kept with the lift its sheet was opened for', 'first', async
   same('the note', await page.evaluate(async () => { await __open('cues:Cable Fly'); document.getElementById('runnerCueNote').value = 'Seat 4'; closeRunnerCueSheet(); return Object.entries(JSON.parse(localStorage.getItem('kt_ex_notes'))).map(([k, v]) => k + ': ' + v.text); }), ['Cable Fly: Seat 4']);
 });
 
+// ── The effort, in the words it was asked in ── it is stored as 10 less what was left.
+pressing('what a set had to spare is said as the question asks it, on every screen of the iPhone\u2019s own', 'end', async (page) => {
+  const got = await page.evaluate(() => {
+    const lines = (x) => Array.isArray(x) ? x.flatMap(lines) : x && typeof x === 'object' ? [].concat(x.lines || [], x.sets || []).filter((l) => / \u00d7 /.test(l) && typeof l === 'string').concat(Object.values(x).flatMap(lines)) : [];
+    const o = { end: [...new Set(lines(JSON.parse(_nativeJSON(_wkModel(1)))))], day: [...new Set(lines(_prgRead('page', 'day:' + todayISO())))] };
+    o.said = [10, 9.5, 9, 8.5, 8, 7, 6.5, 6, 5].map(_effortSaid); o.hold = _prgDoneSets({ name: 'Plank', reps: [45, 40], rpeLog: [7, 7] }, 'Plank');
+    _doneToday = () => null; _progressionLifts = _plateauLifts = () => [];
+    const note = (e) => fallbackCoachCard({ type: 'lift', dayName: 'Push', exercises: [Object.assign({ isMain: true }, e)] }, true).message;
+    o.notes = [{ name: 'Leg Curl', weight: 185 }, { name: 'Pull Up', weight: 0, rpe: 9 }, { name: 'Leg Curl', weight: 0, rpe: 6.5 }, { name: 'Leg Curl', weight: 185, rpe: 10 }].map(note);
+    const all = getSessions(); all.forEach((s) => s.exercises.forEach((x) => { if (x.name === 'Bench Press') x.rpeLog = [8, 9, 9, 10]; })); lsSet('kt_sessions', all); o.limit = note({ name: 'Bench Press', weight: 195 });
+    FP_WORKOUT = false; o.deck = [_effortSaid(8), note({ name: 'Leg Curl', weight: 185 })]; return o;
+  });
+  const LINES = ['195 lb \u00d7 4, 2 more possible', '115 lb \u00d7 6, 2 more possible', '60 lb \u00d7 10, 1 more possible', '35 lb \u00d7 12, 1 more possible', '55 lb \u00d7 12, 1 more possible'];
+  same('the summary', got.end, LINES); same('the day it was filed on', got.day, LINES);
+  same('each number', got.said, ['to the limit', 'at most 1 more possible', '1 more possible', '1 to 2 more possible', '2 more possible', '3 more possible', '3 to 4 more possible', '4 or more possible', '4 or more possible']);
+  same('a hold is asked nothing', got.hold, { sets: ['45 s', '40 s'], most: 45, effort: '' });
+  same('the note before the workout', got.notes, ['Leg Curl is the main lift, at 185 lb. End each set with 2 more possible, and earlier if you slow down.',
+    'Pull Up is the main lift, with your body weight. End each set with 1 more possible, and earlier if you slow down.',
+    'Leg Curl is the main lift, at a load you choose. End each set with 3 to 4 more possible, and earlier if you slow down.',
+    'Leg Curl is the main lift, at 185 lb. It may go to your limit today.']);
+  same('and after a hard one', got.limit, 'Bench Press was close to your limit last time. Stay at 195 lb and stop one rep early.');
+  same('the deck asks in RPE, and its words stay', got.deck, ['effort 8', 'Leg Curl is the main lift, at 185 lb, effort 8. Stop one rep early if you slow down.']);
+});
+
+// ── How the app works ── the help page speaks of the screens this iPhone draws, and of the web's where those stand.
+pressing('How the app works tells of the iPhone\u2019s own workout and Log, each sentence true of them', 'easy', async (page) => {
+  const read = () => page.evaluate(() => {
+    openWorkflow(); const o = {}; document.querySelectorAll('#wf-view .ed-row').forEach((e) => { const t = e.querySelector('.ed-row-title'); if (t) o[t.textContent] = [...e.querySelectorAll('.ed-row-sub')].map((x) => x.textContent); }); closeWorkflow(); return o;
+  });
+  const own = await read(), said = (t) => (own[t] || ['']).join(' | ');
+  same('the workout and the Log', ['Log', 'Progression hints', 'Rest timer', 'Effort per set', 'Nothing is stuck', 'Change the workout as you go', 'Fix a wrong entry', 'Peek any lift\'s trend'].map((t) => said(t)), [
+    'Today\'s plan and the workout itself: sets, reps and rest. Runs, body weight and other sports are logged here too.',
+    'If you did today\'s reps in every set last time, and had 3 or more left, the next weight is offered. Tap it to use it. | Last time this felt easy. Try 200 lb',
+    'Starts by itself after every set but the last one of the workout; in a superset, after the second exercise. Make it shorter or longer, or skip it.',
+    'After a set you are asked how many more you could have done: 0, 1, 2, 3 or 4+. The offer of the next weight and the weekly review read it. It starts at what the plan asks for, then stays where you last put it for that exercise. A hold or a carry is not asked about.',
+    'Tap a set you logged to put it right or take it out. A finished exercise takes one more set, and a skipped one can be taken up again.',
+    'The menu of an exercise swaps it for another, changes its sets or takes it out; the menu of the workout adds one. Search 260+ exercises by name, muscle or equipment \u2014 or type your own and it joins your library. | ALSO UPDATE MY PROGRAMME \u00b7 THIS WEEK ONWARD',
+    'The Coach can correct the lift, sets, reps or load of a recent workout, and delete a recent log. For a wrong date, a run, another activity or an older workout, tap the day in the calendar on Progress. A weigh-in is taken out on Log \u2192 Body \u2192 All weigh-ins. | "last session\'s bench was 175, not 185"',
+    'Tap an exercise in today\'s workout to see how far it has come \u2014 before you decide how heavy to go. | Log \u2192 Bench Press']);
+  const facts = await page.evaluate(() => {
+    const h = _wkModel(1).at.hint, o = { hint: h.text + ' ' + h.button.title, answers: _WK_LEFT.map((x) => x[1].toLowerCase()), menu: _wkModel(1).lifts[0].menu.map((r) => r.title), all: _wkModel(1).menu.map((r) => r.title) };
+    o.left = [7, 8].map((e) => { const all = getSessions(); all.forEach((s) => s.exercises.forEach((x) => { if (x.name === 'Bench Press') { x.rpe = e; x.rpeLog = undefined; } })); lsSet('kt_sessions', all); return !!_overloadSuggestion(_runnerEx()); });
+    lsSet('kt_bw', [{ id: 1, date: todayISO(), weight: 180 }]); const w = _LG_PAGES.weighins(); o.weigh = w.title; o.out = JSON.stringify(w).includes('delete:weight:1'); return o;
+  });
+  same('the offer of the next weight', [own['Progression hints'][1], facts.left], [facts.hint, [true, false]]);
+  assert(said('Effort per set').includes(': ' + facts.answers.slice(0, 4).join(', ') + ' or ' + facts.answers[4] + '.'), 'the answers: ' + J(facts.answers));
+  same('the menus', [facts.menu.slice(1, 3), facts.all[0], facts.weigh, facts.out], [['Sets, reps and weight', 'Swap for another exercise'], 'Add an exercise', 'All weigh-ins', true]);
+  const web = await page.evaluate(() => { FP_WORKOUT = false; }).then(read);
+  assert(/^Tap the RPE your set actually cost/.test(web['Effort per set'][0]) && web['Change the session as you go'] && /All weigh-ins/.test(web['Fix a wrong entry'][0]), 'the deck\u2019s sentences under a native Log: ' + J(web['Effort per set']));
+  await page.evaluate(() => { FP_LOG = false; });
+  assert(/has its \u00d7 on Log \u2192 Body\.$/.test((await read())['Fix a wrong entry'][0]), 'the web Log\u2019s own');
+});
+
 // ── The Log beside it ── the small bar offers Resume, so the Log's own button for it goes; its line and Discard stay.
 const LOGDAY = `window.__day = (iso) => { const p = _lgModel(1).places[0].pages.find((x) => x.id === iso), b = (id) => (p.blocks.find((x) => x.id === id) || {}); const l = b('since'), m = b('more');
   return [p.title, l.text ? l.text + (l.action ? ' [' + l.action.title + ']' : '') : '-', (m.buttons || []).map((x) => x.title).join(', ') || '-', p.float ? p.float.title + (p.float.note || '') : '-']; };
