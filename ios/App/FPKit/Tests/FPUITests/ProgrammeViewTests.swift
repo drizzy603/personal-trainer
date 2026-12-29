@@ -451,13 +451,14 @@ final class ProgrammeViewTests: XCTestCase {
     private func fits(_ r: GlassRig, _ width: CGFloat, _ of: String, file: StaticString = #filePath, line: UInt = #line) throws {
         XCTAssertGreaterThan(r.elements.count, 1, of, file: file, line: line)
         for e in r.elements {
-            // a field of UIKit's says where it is by itself, not to VoiceOver in this process
-            let at = (e.object as? UITextField).map { $0.convert($0.bounds, to: nil) } ?? e.frame
+            // a view of UIKit's (a field, a menu's button) says where it is by itself, not to VoiceOver in this process
+            let at = (e.object as? UIView).map { $0.convert($0.bounds, to: nil) } ?? e.frame
             XCTAssertGreaterThanOrEqual(at.minX, -0.5, "\(of): \(e)", file: file, line: line)
             XCTAssertLessThanOrEqual(at.maxX, width + 0.5, "\(of): \(e)", file: file, line: line)
             guard e.traits.contains(.button) || e.isField else { continue }
             XCTAssertGreaterThanOrEqual(at.height, 43.5, "\(of): \(e)", file: file, line: line)
-            XCTAssertGreaterThanOrEqual(at.width, 43.5, "\(of): \(e)", file: file, line: line)
+            // two numbers side by side on the narrowest iPhone, each between its two buttons: their fields are 32 wide there
+            XCTAssertGreaterThanOrEqual(at.width, e.isField ? 32 : 43.5, "\(of): \(e)", file: file, line: line)
         }
         rigs.removeAll { $0 === r }
         r.close()

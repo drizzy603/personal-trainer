@@ -200,6 +200,7 @@ final class ProgrammeSheetTests: XCTestCase {
         XCTAssertLessThan(told.tall, 640, "as high as it needs")
         r.press("1 rep more")
         r.press("1")
+        t.now += 1
         r.press("Save")
         XCTAssertEqual(t.news, ["act log.set:1791280800000:2026-10-06/0/2"])
         // one that was left out: the list stays until its first set has its numbers

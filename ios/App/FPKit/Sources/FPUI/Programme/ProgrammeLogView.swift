@@ -67,7 +67,7 @@ struct ProgrammeLogView: View {
         Button { press(.set(lift: l.i, set: l.sets.count)) } label: {
             VStack(spacing: 0) {
                 Image(systemName: "plus").font(.system(size: t.px(15), weight: .bold)).foregroundStyle(t.color(.accent)).frame(height: t.px(19))
-                Text(verbatim: "Add").settingsText(14, line: 17, weight: 540, em: -0.02, t).foregroundStyle(t.color(.accent)).lineLimit(1)
+                Text(verbatim: "Add").settingsText(14, line: 17, weight: 540, em: -0.02, t).foregroundStyle(t.color(.lite)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(shape.strokeBorder(t.color(.border), lineWidth: 1))

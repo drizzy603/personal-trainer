@@ -12,7 +12,7 @@ struct ProgrammeChoiceView: View {
     let close: () -> Void
     @Environment(\.workoutUnscrolled) private var unscrolled
     @Environment(\.roomTheme) private var t
-    @FocusState private var typing: Bool
+    @State private var typing = false
 
     private static let top = "top"
 
@@ -22,7 +22,7 @@ struct ProgrammeChoiceView: View {
             field
             ScrollViewReader { scroller in
                 Group {
-                    if unscrolled { rows } else { ScrollView { rows }.scrollDismissesKeyboard(.immediately) }
+                    if unscrolled { rows.fixedSize(horizontal: false, vertical: true) } else { ScrollView { rows }.scrollDismissesKeyboard(.immediately) }
                 }
                 // what is found for other words is another list
                 .onChange(of: list.text) { scroller.scrollTo(Self.top, anchor: .top) }
@@ -38,12 +38,8 @@ struct ProgrammeChoiceView: View {
     private var field: some View {
         HStack(spacing: t.px(10)) {
             Image(systemName: "magnifyingglass").font(.system(size: t.px(18), weight: .semibold)).foregroundStyle(t.color(.muted)).accessibilityHidden(true)
-            TextField("", text: Binding(get: { list.text }, set: look), prompt: Text(verbatim: Self.hint).foregroundStyle(t.color(.muted)))
-                .font(Font(t.uiFont(.body, 17, 400))).foregroundStyle(t.color(.text)).tint(t.color(.accent))
-                .autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
-                .focused($typing)
-                .frame(minHeight: max(44, t.px(48)))
-                .accessibilityLabel(Text(verbatim: Self.hint))
+            ProgrammeSearchField(text: list.text, hint: Self.hint, look: LogFieldLook(t, t.uiFont(.body, 17, 400), align: .left), typing: { typing = $0 }, typed: look)
+                .frame(height: max(44, t.px(48)))
             if !list.text.isEmpty {
                 Button { look("") } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: t.px(18))).foregroundStyle(t.color(.muted)).frame(width: 44, height: 44).contentShape(Rectangle())
@@ -98,6 +94,64 @@ struct ProgrammeChoiceView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, t.px(34))
+    }
+}
+
+/// What is looked for: UIKit's field, as high as the place it stands in, so that a finger anywhere on it brings the keys.
+struct ProgrammeSearchField: UIViewRepresentable {
+    let text: String
+    let hint: String
+    let look: LogFieldLook
+    let typing: (Bool) -> Void
+    let typed: (String) -> Void
+
+    func makeUIView(context: Context) -> UITextField {
+        let f = UITextField()
+        f.delegate = context.coordinator
+        f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        f.autocorrectionType = .no
+        f.spellCheckingType = .no
+        f.autocapitalizationType = .none
+        f.returnKeyType = .search
+        f.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return f
+    }
+
+    func updateUIView(_ f: UITextField, context: Context) {
+        let c = context.coordinator
+        c.parent = self
+        if c.dressed != look {
+            c.dressed = look
+            f.defaultTextAttributes = look.attributes(look.ink)
+            f.attributedPlaceholder = NSAttributedString(string: hint, attributes: look.attributes(look.quiet))
+            f.tintColor = look.tint
+            f.keyboardAppearance = look.style == .dark ? .dark : .light
+        }
+        f.accessibilityLabel = hint
+        if f.text != text { f.text = text }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView f: UITextField, context: Context) -> CGSize? {
+        let own = f.intrinsicContentSize
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? own.width, height: proposal.height.flatMap { $0.isFinite ? $0 : nil } ?? own.height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: ProgrammeSearchField
+        var dressed: LogFieldLook?
+        init(parent: ProgrammeSearchField) { self.parent = parent }
+
+        @objc func changed(_ f: UITextField) { parent.typed(f.text ?? "") }
+        func textFieldDidBeginEditing(_ f: UITextField) { parent.typing(true) }
+        func textFieldDidEndEditing(_ f: UITextField) { parent.typing(false) }
+        func textFieldShouldReturn(_ f: UITextField) -> Bool {
+            f.resignFirstResponder()
+            return false
+        }
     }
 }
 
