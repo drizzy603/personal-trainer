@@ -137,7 +137,7 @@ final class ProgrammeModelTests: XCTestCase {
     func testAList() throws {
         let c = try choice("choose"), found = try choice("choose-found"), none = try choice("choose-none")
         XCTAssertEqual(c.lists.map(\.title), ["Works the same muscles", "You have done"])
-        XCTAssertEqual(c.lists[0].rows[0], ProgrammeChoice.Row(id: "Arnold Press", title: "Arnold Press", sub: "Shoulders", last: "35 lb last time", off: nil))
+        XCTAssertEqual(c.lists[0].rows[0], ProgrammeChoice.Row(id: "Arnold Press", title: "Arnold Press", sub: "Shoulders", last: "35 lb last time", fig: .init(n: "35", unit: "lb", under: "last time"), off: nil))
         XCTAssertEqual(found.lists.map(\.title), [nil])
         XCTAssertEqual(found.lists[0].rows.prefix(2).map(\.off), ["On this day", nil])
         XCTAssertEqual(found.make, ProgrammeChoice.Make(id: "bench", title: "Make \u{201C}bench\u{201D} your own exercise"))
@@ -305,7 +305,7 @@ enum ProgrammeOut {
             ("key", Out.s(c.key)), ("title", Out.s(c.title)), ("by", Out.list(c.by) { .string($0) }), ("none", Out.s(c.none)), ("make", c.make.map { ["id": .string($0.id), "title": .string($0.title)] }),
             ("lists", Out.list(c.lists) { l in
                 Out.object([("title", Out.s(l.title)), ("rows", Out.list(l.rows) { r in
-                    Out.object([("id", Out.s(r.id)), ("title", Out.s(r.title)), ("sub", Out.s(r.sub)), ("last", Out.s(r.last)), ("off", Out.s(r.off))])
+                    Out.object([("id", Out.s(r.id)), ("title", Out.s(r.title)), ("sub", Out.s(r.sub)), ("last", Out.s(r.last)), ("fig", r.fig.map { Out.object([("n", Out.s($0.n)), ("unit", Out.s($0.unit)), ("under", Out.s($0.under))]) }), ("off", Out.s(r.off))])
                 })])
             }),
         ])

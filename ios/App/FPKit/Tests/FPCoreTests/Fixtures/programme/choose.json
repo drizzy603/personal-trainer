@@ -17,7 +17,12 @@
      "id": "Arnold Press",
      "title": "Arnold Press",
      "sub": "Shoulders",
-     "last": "35 lb last time"
+     "last": "35 lb last time",
+     "fig": {
+      "n": "35",
+      "unit": "lb",
+      "under": "last time"
+     }
     },
     {
      "id": "Seated DB Shoulder Press",
@@ -58,7 +63,12 @@
      "id": "Plank",
      "title": "Plank",
      "sub": "Abs, sides, glutes",
-     "last": "45 s last time"
+     "last": "45 s last time",
+     "fig": {
+      "n": "45",
+      "unit": "s",
+      "under": "last time"
+     }
     }
    ]
   }

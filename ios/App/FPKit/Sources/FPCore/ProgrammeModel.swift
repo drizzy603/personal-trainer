@@ -387,8 +387,19 @@ public struct ProgrammeChoice: Equatable, Sendable {
         public let sub: String?
         /// "35 lb last time", "New for you".
         public let last: String
+        /// What it was last done with, as a figure over its words; nil: `last` is all there is to say.
+        public let fig: Figure?
         /// "On this day": it cannot be picked.
         public let off: String?
+    }
+
+    public struct Figure: Equatable, Sendable {
+        /// "35"
+        public let n: String
+        /// "lb", "s", "reps"
+        public let unit: String?
+        /// "last time"
+        public let under: String
     }
 
     /// Picked as a row is: a name nobody knows becomes the owner's own exercise.
@@ -405,7 +416,8 @@ public struct ProgrammeChoice: Equatable, Sendable {
         none = progressText(json["none"])
         lists = listed(json["lists"], "lists", &out) { l, skips in
             List(title: progressText(l["title"]), rows: skips.list(l["rows"], "rows") { r, _ in
-                Row(id: try need(try object(r), "id"), title: try need(r, "title"), sub: progressText(r["sub"]), last: r["last"]?.string ?? "", off: progressText(r["off"]))
+                Row(id: try need(try object(r), "id"), title: try need(r, "title"), sub: progressText(r["sub"]), last: r["last"]?.string ?? "",
+                    fig: r["fig"].flatMap { f in progressText(f["n"]).map { Figure(n: $0, unit: progressText(f["unit"]), under: f["under"]?.string ?? "") } }, off: progressText(r["off"]))
             })
         }
         make = single(json["make"], "make", &out) { m in Make(id: try need(m, "id"), title: try need(m, "title")) }

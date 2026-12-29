@@ -28,7 +28,12 @@
      "id": "Arnold Press",
      "title": "Arnold Press",
      "sub": "Shoulders",
-     "last": "35 lb last time"
+     "last": "35 lb last time",
+     "fig": {
+      "n": "35",
+      "unit": "lb",
+      "under": "last time"
+     }
     }
    ]
   }

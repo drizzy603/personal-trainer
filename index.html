@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-15"/>
+<meta name="build" content="20261229-16"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14856,7 +14856,7 @@ function _pgChoose(key, text){
     if(a.c<currentWeek-1 || (m[1]==='swap')!==!!a.name || (a.name && !_progRow(a.cr.weeks[a.c], a.key, a.name))) return null;
     on=_exHave((a.cr.weeks[a.c][a.key]||[]).filter(Boolean).map(function(r){ return r.name; }));
   }
-  var row=function(e){ var o={id:e.name, title:e.name, sub:_pgMuscles(e)||undefined, last:_exLast(e.name)||'New for you'}; if(on[e.name]) o.off=log ? 'In this workout' : 'On this day'; return o; };
+  var row=function(e){ var o={id:e.name, title:e.name, sub:_pgMuscles(e)||undefined, last:_exLast(e.name)||'New for you'}, f=/^(\S+)(?: (\S+))? (last time)$/.exec(o.last); if(f) o.fig={n:f[1], unit:f[2]||undefined, under:f[3]}; if(on[e.name]) o.off=log ? 'In this workout' : 'On this day'; return o; };
   var list=function(title, all){ all=all.filter(function(e){ return !seen[e.name] && (seen[e.name]=1); }); return all.length ? {title:title, rows:all.map(row)} : null; };
   var o={key:key, title:log ? (a.name ? 'What was it?' : 'Add to this workout') : a.name ? 'Instead of '+a.name : 'Add to '+_dayLabel(a.slot), by:['Chest','Back','Shoulders','Legs','Arms','Core']}, have=Object.keys(on);
   if(!t){
