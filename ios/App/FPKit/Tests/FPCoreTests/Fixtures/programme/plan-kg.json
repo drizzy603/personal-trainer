@@ -1,0 +1,1257 @@
+{
+ "title": "Your programme",
+ "lead": "Week 4 of 12",
+ "by": "Your starter plan",
+ "now": 4,
+ "unit": "kg",
+ "weeks": [
+  {
+   "n": 1,
+   "name": "Week 1",
+   "say": "Base block",
+   "work": 0.98,
+   "gone": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "79.5",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 79.5,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "name": "Week 2",
+   "say": "Base block",
+   "work": 0.99,
+   "gone": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "81.5",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 81.5,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "name": "Week 3",
+   "say": "Base block",
+   "work": 0.99,
+   "gone": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "84",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 84,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "name": "Week 4",
+   "say": "A lighter week",
+   "work": 0.88,
+   "light": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "59",
+       "unit": "kg",
+       "sets": "2 sets of 6",
+       "n": 59
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "32",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 32
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "name": "Week 5",
+   "say": "Base block",
+   "work": 0.99,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "88.5",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 88.5,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "name": "Week 6",
+   "say": "Base block",
+   "work": 1,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "90.5",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 90.5,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "name": "Week 7",
+   "say": "Base block",
+   "work": 1,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "93",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 93,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "name": "Week 8",
+   "say": "A lighter week",
+   "work": 0.88,
+   "light": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "59",
+       "unit": "kg",
+       "sets": "2 sets of 6",
+       "n": 59
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "32",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 32
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "name": "Week 9",
+   "say": "Strength block",
+   "work": 0.96,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "97.5",
+       "unit": "kg",
+       "sets": "4 sets of 4",
+       "n": 97.5,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "name": "Week 10",
+   "say": "Strength block",
+   "work": 0.97,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "100",
+       "unit": "kg",
+       "sets": "4 sets of 4",
+       "n": 100,
+       "sub": "102 kg by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 11,
+   "name": "Week 11",
+   "say": "Strength block",
+   "work": 0.97,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "102",
+       "unit": "kg",
+       "sets": "4 sets of 4",
+       "n": 102
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "43",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 43
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "name": "Week 12",
+   "say": "A lighter week",
+   "work": 0.86,
+   "light": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "59",
+       "unit": "kg",
+       "sets": "2 sets of 4",
+       "n": 59
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "32",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 32
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "13.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 13.5,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "61",
+       "unit": "kg",
+       "sets": "4 sets of 6",
+       "n": 61
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "22.5",
+       "unit": "kg",
+       "sets": "3 sets of 10",
+       "n": 22.5
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "9",
+       "unit": "kg",
+       "sets": "3 sets of 12 to 15",
+       "n": 9
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  }
+ ],
+ "note": "Today’s workout keeps the plan it started with.",
+ "round": {
+  "title": "Your next 12 weeks",
+  "sub": "The same days and exercises, from where you stand now",
+  "tap": {
+   "open": "nextround"
+  }
+ },
+ "empty": {
+  "Arms": {
+   "say": "Nothing on Arms yet.",
+   "rows": [
+    {
+     "id": "ex:Close Grip Bench Press",
+     "title": "Close Grip Bench Press",
+     "word": "Your load",
+     "sets": "2 sets of 6"
+    },
+    {
+     "id": "ex:Barbell Curl",
+     "title": "Barbell Curl",
+     "num": "22.5",
+     "unit": "kg",
+     "sets": "3 sets of 10"
+    },
+    {
+     "id": "ex:Skull Crushers",
+     "title": "Skull Crushers",
+     "word": "Your load",
+     "sets": "3 sets of 10"
+    },
+    {
+     "id": "ex:Hammer Curl",
+     "title": "Hammer Curl",
+     "word": "Your load",
+     "sets": "3 sets of 10"
+    },
+    {
+     "id": "ex:Cable Crunch",
+     "title": "Cable Crunch",
+     "word": "Your load",
+     "sets": "3 sets of 10"
+    }
+   ]
+  }
+ }
+}

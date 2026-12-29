@@ -26,6 +26,8 @@ const FILES = {
   schedule: { state: 'schedule', rev: 5, bytes: { data: 121 * KB, chat: 0, cache: 0 }, more: "_setRouteTo(['schedule', 'day.wed'], 'day.wed.naming');" },
   // build 68's binary: the pages of native Progress, native Log and the native workout in About, one switched off on this iPhone
   'native-tabs': { state: 'everyday', rev: 8, shell: 'tabs68', bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 }, more: "localStorage.setItem('kt_native_progress_off', '1');" },
+  // build 69's binary: the rows that lead to the programme's own page, its switch in About, and a place there the page asks for
+  'native-programme': { state: 'everyday', rev: 9, shell: 'tabs69', bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 }, more: "_histVersion = 5; _setRouteTo(['pg:plan']);" },
   'coach-off': { state: 'coach-off', rev: 6, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 } },
   busy: { state: 'everyday', rev: 7, bytes: { data: 148 * KB, chat: 5 * KB, cache: 0 }, more: "_setBusy['data.backupnow'] = {}; _setBusy['coach.removekey'] = { ask: true }; _setBusy['workout.reminder'] = { on: true };" },
 };

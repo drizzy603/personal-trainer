@@ -1,0 +1,66 @@
+{
+ "key": "swap:3/Push/Overhead Press",
+ "title": "Instead of Overhead Press",
+ "by": [
+  "Chest",
+  "Back",
+  "Shoulders",
+  "Legs",
+  "Arms",
+  "Core"
+ ],
+ "lists": [
+  {
+   "title": "Works the same muscles",
+   "rows": [
+    {
+     "id": "Arnold Press",
+     "title": "Arnold Press",
+     "sub": "Shoulders",
+     "last": "35 lb last time"
+    },
+    {
+     "id": "Seated DB Shoulder Press",
+     "title": "Seated DB Shoulder Press",
+     "sub": "Shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Smith Machine Shoulder Press",
+     "title": "Smith Machine Shoulder Press",
+     "sub": "Shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Single-Arm DB Shoulder Press",
+     "title": "Single-Arm DB Shoulder Press",
+     "sub": "Shoulders, triceps, sides",
+     "last": "New for you"
+    },
+    {
+     "id": "Landmine Press",
+     "title": "Landmine Press",
+     "sub": "Front shoulders, chest, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Machine Shoulder Press",
+     "title": "Machine Shoulder Press",
+     "sub": "Front shoulders, triceps",
+     "last": "New for you"
+    }
+   ]
+  },
+  {
+   "title": "You have done",
+   "rows": [
+    {
+     "id": "Plank",
+     "title": "Plank",
+     "sub": "Abs, sides, glutes",
+     "last": "45 s last time"
+    }
+   ]
+  }
+ ]
+}

@@ -1144,19 +1144,34 @@ public struct ProgressExercises: Equatable, Sendable {
         rows = out.list(json["rows"], "rows") { r, out in
             let above = before
             before = false
-            let id = try need(try object(r), "id"), title = try need(r, "title")
+            let row = try Row(json: r, above: above, out: &out)
             before = true
-            let state = progressText(r["state"])
-            if let state, State(rawValue: state) == nil { out.add("unknown state") }
-            return Row(id: id, title: title, tag: progressText(r["tag"]),
-                       figure: progressText(r["num"]).map { .number($0, unit: r["unit"]?.string ?? "") } ?? progressText(r["word"]).map { .word($0) },
-                       sets: progressText(r["sets"]), sub: progressText(r["sub"]), up: progressText(r["up"]), gain: r["gain"]?.bool ?? false,
-                       state: state.flatMap(State.init(rawValue:)), mark: progressText(r["mark"]),
-                       // only to a row that stands above it
-                       joined: above && r["joined"]?.bool ?? false,
-                       lines: (r["lines"]?.array ?? []).compactMap(progressText), note: progressText(r["note"]), more: out.pill(r["more"], "more"), tap: out.tap(r["tap"]))
+            return row
         }
         guard !rows.isEmpty else { throw Missing("no rows") }
+    }
+}
+
+extension ProgressExercises.Row {
+    /// above: a row stands above it, to which alone it can be joined.
+    init(json r: JSONValue, above: Bool, out: inout Skips) throws {
+        id = try need(try object(r), "id")
+        title = try need(r, "title")
+        tag = progressText(r["tag"])
+        figure = progressText(r["num"]).map { .number($0, unit: r["unit"]?.string ?? "") } ?? progressText(r["word"]).map { .word($0) }
+        sets = progressText(r["sets"])
+        sub = progressText(r["sub"])
+        up = progressText(r["up"])
+        gain = r["gain"]?.bool ?? false
+        let said = progressText(r["state"])
+        state = said.flatMap(ProgressExercises.State.init(rawValue:))
+        if said != nil, state == nil { out.add("unknown state") }
+        mark = progressText(r["mark"])
+        joined = above && r["joined"]?.bool ?? false
+        lines = (r["lines"]?.array ?? []).compactMap(progressText)
+        note = progressText(r["note"])
+        more = out.pill(r["more"], "more")
+        tap = out.tap(r["tap"])
     }
 }
 

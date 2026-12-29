@@ -181,17 +181,28 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(try row(["id": "n", "kind": "note", "act": ["label": "Reset"]]).act)
     }
 
+    /// Build 69: the rows that lead to the programme, and the page's own way there.
+    func testTheProgrammesDoors() throws {
+        let m = try SettingsModel.decode(utf8: FixtureFiles.data("settings/native-programme.json"))
+        XCTAssertEqual(m.row("programme.routines")?.kind, .nav)
+        XCTAssertEqual(m.row("programme.routines")?.page, "pg:plan")
+        XCTAssertEqual(m.route?.path, ["pg:plan"])
+        XCTAssertEqual(m.logs, 5)
+        XCTAssertNotNil(m.page("nativeprogramme"))
+        XCTAssertEqual(try SettingsModel.decode(utf8: FixtureFiles.data("settings/native-tabs.json")).row("programme.routines")?.kind, .web, "build 68's binary has the page's own sheet")
+    }
+
     // MARK: The page-built fixtures
 
     /// The files `tests/golden/dump-settings.js` writes, one for each state it names; kinds.json is written by hand.
-    private static let pageStates: Set<String> = ["busy", "coach-off", "empty", "everyday", "kg-miles-lime", "native-tabs", "schedule", "undo-and-warnings"]
+    private static let pageStates: Set<String> = ["busy", "coach-off", "empty", "everyday", "kg-miles-lime", "native-programme", "native-tabs", "schedule", "undo-and-warnings"]
 
     /// What each object of the model may hold, and as what: a key the page sends that is not here, or of another type, is
     /// one the decoder would leave out without a word.
     private enum JSONType { case text, whole, flag, object, list }
     private static let modelKeys: [String: JSONType] = [
         "v": .whole, "rev": .whole, "boot": .text, "room": .text, "paper": .flag, "dynTypeOn": .flag, "tokens": .object,
-        "title": .text, "sections": .list, "pages": .list, "route": .object,
+        "title": .text, "sections": .list, "pages": .list, "route": .object, "logs": .whole,
     ]
     private static let sectionKeys: [String: JSONType] = ["id": .text, "head": .text, "rows": .list]
     private static let pageKeys: [String: JSONType] = ["id": .text, "title": .text, "sections": .list]
@@ -273,7 +284,9 @@ final class SettingsModelTests: XCTestCase {
         for name in Self.pageStates.sorted() {
             let data = try FixtureFiles.data("settings/\(name).json")
             let raw = try JSONText.parse(utf8: data), m = try SettingsModel.decode(utf8: data)
-            XCTAssertEqual(misfits(raw, Self.modelKeys, must: Self.modelKeys.keys.filter { $0 != "route" }.sorted()), [], name)
+            XCTAssertEqual(misfits(raw, Self.modelKeys, must: Self.modelKeys.keys.filter { $0 != "route" && $0 != "logs" }.sorted()), [], name)
+            XCTAssertEqual(raw["logs"]?.int, m.logs, name)
+            XCTAssertEqual(m.logs != nil, name == "native-programme", "\(name): sent where a page of the programme can stand over the list")
             XCTAssertEqual(raw["rev"]?.int, m.rev, name)
             XCTAssertGreaterThan(m.rev, 0, "\(name): a push's rev, never the compiled 0")
             XCTAssertEqual(raw["boot"]?.string, m.boot, name)
@@ -317,7 +330,7 @@ final class SettingsModelTests: XCTestCase {
                         for c in r["choices"]?.array ?? [] { XCTAssertEqual(misfits(c, Self.choiceKeys, must: ["id", "label"]), [], at) }
                         if let act = r["act"] { XCTAssertEqual(misfits(act, Self.choiceKeys, must: ["id", "label"]), [], at) }
                         // what a press needs
-                        if row.kind == .nav { XCTAssertNotNil(row.page.flatMap(m.page), "\(at): the page it opens travels with the model") }
+                        if row.kind == .nav, row.page.flatMap(ProgrammePlace.init(key:)) == nil { XCTAssertNotNil(row.page.flatMap(m.page), "\(at): the page it opens travels with the model") }
                         if row.kind == .choice { XCTAssertTrue(row.chosen == nil || row.choices.contains { $0.id == row.chosen }, "\(at): the chosen one is offered") }
                     }
                 }

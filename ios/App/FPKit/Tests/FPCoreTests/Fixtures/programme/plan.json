@@ -1,0 +1,1592 @@
+{
+ "title": "Your programme",
+ "lead": "Week 3 of 12",
+ "by": "Built by your coach",
+ "now": 3,
+ "unit": "lb",
+ "weeks": [
+  {
+   "n": 1,
+   "name": "Week 1",
+   "say": "Base block",
+   "work": 0.96,
+   "gone": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "175",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 175,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "95",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 95,
+       "sub": "100 lb by week 3"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "name": "Week 2",
+   "say": "Base block",
+   "work": 0.96,
+   "gone": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "180",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 180,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "95",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 95,
+       "sub": "100 lb by week 3"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "tag": "Main lift",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Barbell Curl",
+       "title": "Barbell Curl",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "word": "Body weight",
+       "sets": "3 sets of 8"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "name": "Week 3",
+   "say": "Base block",
+   "work": 0.99,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "185",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 185,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "100",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 100,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:3/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:3/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 12",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:3/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:3/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "name": "Week 4",
+   "say": "A lighter week",
+   "work": 0.86,
+   "light": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "130",
+       "unit": "lb",
+       "sets": "2 sets of 6",
+       "n": 130
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "72.5",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 72.5,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:4/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:4/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:4/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:4/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "name": "Week 5",
+   "say": "Base block",
+   "work": 0.99,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "195",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 195,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "100",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 100,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:5/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:5/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 12",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:5/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:5/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "name": "Week 6",
+   "say": "Base block",
+   "work": 1,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "200",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 200,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "100",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 100,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:6/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:6/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 12",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:6/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:6/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "name": "Week 7",
+   "say": "Base block",
+   "work": 1,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "205",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 205,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "100",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 100,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:7/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:7/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 12",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:7/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:7/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "name": "Week 8",
+   "say": "A lighter week",
+   "work": 0.86,
+   "light": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "130",
+       "unit": "lb",
+       "sets": "2 sets of 6",
+       "n": 130
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "72.5",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 72.5,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:8/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:8/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:8/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:8/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "name": "Week 9",
+   "say": "Strength block",
+   "work": 0.96,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "215",
+       "unit": "lb",
+       "sets": "4 sets of 4",
+       "n": 215,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "100",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 100,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:9/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:9/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 12",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:9/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:9/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "name": "Week 10",
+   "say": "Strength block",
+   "work": 0.97,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "220",
+       "unit": "lb",
+       "sets": "4 sets of 4",
+       "n": 220,
+       "sub": "225 lb by week 11"
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "100",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 100,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:10/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:10/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 12",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:10/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:10/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 11,
+   "name": "Week 11",
+   "say": "Strength block",
+   "work": 0.97,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "225",
+       "unit": "lb",
+       "sets": "4 sets of 4",
+       "n": 225
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "100",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 100,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:11/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:11/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 12",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:11/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:11/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "name": "Week 12",
+   "say": "A lighter week",
+   "work": 0.85,
+   "light": true,
+   "days": [
+    {
+     "id": "Push",
+     "name": "Push",
+     "when": "Monday and Thursday",
+     "rows": [
+      {
+       "id": "Push/Bench Press",
+       "title": "Bench Press",
+       "tag": "Main lift",
+       "num": "130",
+       "unit": "lb",
+       "sets": "2 sets of 4",
+       "n": 130
+      },
+      {
+       "id": "Push/Cable Fly",
+       "title": "Cable Fly",
+       "num": "30",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 30,
+       "joined": true
+      },
+      {
+       "id": "Push/Triceps Pushdown",
+       "title": "Triceps Pushdown",
+       "num": "50",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 50
+      },
+      {
+       "id": "Push/Overhead Press",
+       "title": "Overhead Press",
+       "num": "72.5",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 72.5,
+       "sub": "Changed by you"
+      }
+     ],
+     "foot": [
+      {
+       "say": "You changed the order.",
+       "word": "Put it back",
+       "tap": {
+        "act": "order:12/Push"
+       }
+      },
+      {
+       "word": "Back to the coach’s Push",
+       "tap": {
+        "act": "reset:12/Push"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Pull",
+     "name": "Pull",
+     "when": "Tuesday",
+     "rows": [
+      {
+       "id": "Pull/Barbell Row",
+       "title": "Barbell Row",
+       "num": "135",
+       "unit": "lb",
+       "sets": "4 sets of 6",
+       "n": 135
+      },
+      {
+       "id": "Pull/Plank",
+       "title": "Plank",
+       "word": "Body weight",
+       "sets": "3 sets of 45 s"
+      },
+      {
+       "id": "Pull/Pull Up",
+       "title": "Pull Up",
+       "tag": "Main lift",
+       "word": "Body weight",
+       "sets": "3 sets of 8",
+       "sub": "Changed by you"
+      },
+      {
+       "id": "Pull/Face Pull",
+       "title": "Face Pull",
+       "num": "40",
+       "unit": "lb",
+       "sets": "3 sets of 10",
+       "n": 40,
+       "sub": "Added by you"
+      },
+      {
+       "id": "Pull/Reverse Fly",
+       "title": "Reverse Fly",
+       "num": "20",
+       "unit": "lb",
+       "sets": "3 sets of 12 to 15",
+       "n": 20
+      }
+     ],
+     "foot": [
+      {
+       "say": "Barbell Curl was taken off by you.",
+       "word": "Put it back",
+       "tap": {
+        "act": "back:12/Pull/Barbell Curl"
+       }
+      },
+      {
+       "word": "Back to the coach’s Pull",
+       "tap": {
+        "act": "reset:12/Pull"
+       }
+      }
+     ]
+    },
+    {
+     "id": "Arms",
+     "name": "Arms",
+     "when": "Saturday",
+     "rows": []
+    }
+   ]
+  }
+ ],
+ "round": {
+  "title": "Your next 12 weeks",
+  "sub": "Round 2 starts Mon, Dec 14",
+  "tap": {
+   "open": "nextround"
+  }
+ },
+ "empty": {
+  "Arms": {
+   "say": "Nothing on Arms yet.",
+   "rows": [
+    {
+     "id": "ex:Close Grip Bench Press",
+     "title": "Close Grip Bench Press",
+     "word": "Your load",
+     "sets": "3 sets of 6"
+    },
+    {
+     "id": "ex:Barbell Curl",
+     "title": "Barbell Curl",
+     "word": "Your load",
+     "sets": "3 sets of 10"
+    },
+    {
+     "id": "ex:Skull Crushers",
+     "title": "Skull Crushers",
+     "word": "Your load",
+     "sets": "3 sets of 10"
+    },
+    {
+     "id": "ex:Hammer Curl",
+     "title": "Hammer Curl",
+     "word": "Your load",
+     "sets": "3 sets of 10"
+    },
+    {
+     "id": "ex:Cable Crunch",
+     "title": "Cable Crunch",
+     "word": "Your load",
+     "sets": "3 sets of 10"
+    }
+   ],
+   "coach": {
+    "title": "Ask the Coach to build it",
+    "tap": {
+     "open": "coach:Arms"
+    }
+   }
+  }
+ }
+}

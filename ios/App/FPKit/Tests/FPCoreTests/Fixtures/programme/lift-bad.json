@@ -1,0 +1,128 @@
+{
+ "key": "3/Push/Bench Press",
+ "title": "Bench Press",
+ "sub": "Push, week 3",
+ "was": [
+  175,
+  180,
+  185,
+  130,
+  195,
+  200,
+  205,
+  130,
+  215,
+  220,
+  225,
+  130
+ ],
+ "sets": "4 sets of 6",
+ "load": {
+  "unit": "lb",
+  "step": 5,
+  "least": 0,
+  "most": 5000,
+  "word": "Your load",
+  "plates": {
+   "bar": 45,
+   "sizes": [
+    45,
+    35,
+    25,
+    10,
+    5,
+    2.5
+   ]
+  },
+  "text": "195"
+ },
+ "many": {
+  "text": "4",
+  "step": 1,
+  "least": 1,
+  "most": 20,
+  "word": "sets",
+  "one": "set"
+ },
+ "count": {
+  "step": 1,
+  "least": 1,
+  "word": "reps",
+  "one": "rep",
+  "text": "6"
+ },
+ "effort": {
+  "text": "Stop when you could still do",
+  "value": "8",
+  "options": [
+   {
+    "value": "10",
+    "title": "0",
+    "spoken": "None"
+   },
+   {
+    "value": "9",
+    "title": "1",
+    "spoken": "1"
+   },
+   {
+    "value": "8",
+    "title": "2",
+    "spoken": "2"
+   },
+   {
+    "value": "7",
+    "title": "3",
+    "spoken": "3"
+   },
+   {
+    "value": "6",
+    "title": "4+",
+    "spoken": "4 or more"
+   }
+  ]
+ },
+ "asks": [
+  {
+   "id": "for",
+   "text": "For how long",
+   "value": "on",
+   "options": [
+    {
+     "value": "on",
+     "title": "From week 3 on"
+    },
+    {
+     "value": "only",
+     "title": "Only week 3"
+    }
+   ]
+  }
+ ],
+ "bad": {
+  "field": "sets",
+  "text": "From 1 to 20 sets."
+ },
+ "menu": [
+  {
+   "title": "Swap for another exercise",
+   "tap": {
+    "page": "swap:3/Push/Bench Press"
+   }
+  },
+  {
+   "title": "Move down",
+   "tap": {
+    "act": "place:3/Push/Bench Press",
+    "value": "1"
+   }
+  },
+  {
+   "title": "Take it off Push",
+   "tap": {
+    "act": "off:3/Push/Bench Press"
+   },
+   "red": true
+  }
+ ]
+}

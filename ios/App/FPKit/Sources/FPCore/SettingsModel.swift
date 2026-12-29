@@ -56,6 +56,8 @@ public struct SettingsModel: Equatable, Sendable {
     /// The pages its `nav` rows (and their own) open, by id.
     public let pages: [Page]
     public let route: Route?
+    /// Rises whenever something the programme reads has changed (build 69): its page over this list is read again. nil: not sent.
+    public let logs: Int?
     /// List entries that were left out: sections, pages, rows and choices that are no objects, log lines that are no
     /// text.
     public let skipped: Int
@@ -101,6 +103,7 @@ public struct SettingsModel: Equatable, Sendable {
             Page(id: o["id"]?.string ?? "", title: o["title"]?.string ?? "", sections: Section.list(o["sections"], dropped: &dropped))
         }
         route = Route(json: json["route"])
+        logs = json["logs"]?.int
         skipped = dropped
     }
 

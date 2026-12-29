@@ -1,0 +1,36 @@
+{
+ "key": "log:1791280800000:2026-10-06",
+ "title": "Add to this workout",
+ "by": [
+  "Chest",
+  "Back",
+  "Shoulders",
+  "Legs",
+  "Arms",
+  "Core"
+ ],
+ "lists": [
+  {
+   "title": "On Push in your programme",
+   "rows": [
+    {
+     "id": "Overhead Press",
+     "title": "Overhead Press",
+     "sub": "Shoulders, triceps, chest",
+     "last": "New for you"
+    }
+   ]
+  },
+  {
+   "title": "You have done",
+   "rows": [
+    {
+     "id": "Arnold Press",
+     "title": "Arnold Press",
+     "sub": "Shoulders",
+     "last": "35 lb last time"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+{
+ "key": "3/Pull/Plank",
+ "title": "Plank",
+ "sub": "Pull, week 3",
+ "was": [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null
+ ],
+ "sets": "3 sets of 45 s",
+ "load": {
+  "unit": "lb",
+  "step": 2.5,
+  "least": 0,
+  "most": 5000,
+  "word": "Body weight",
+  "text": "0"
+ },
+ "many": {
+  "text": "3",
+  "step": 1,
+  "least": 1,
+  "most": 20,
+  "word": "sets",
+  "one": "set"
+ },
+ "count": {
+  "step": 5,
+  "least": 1,
+  "word": "seconds",
+  "one": "second",
+  "text": "45"
+ },
+ "asks": [
+  {
+   "id": "for",
+   "text": "For how long",
+   "value": "on",
+   "options": [
+    {
+     "value": "on",
+     "title": "From week 3 on"
+    },
+    {
+     "value": "only",
+     "title": "Only week 3"
+    }
+   ]
+  }
+ ],
+ "menu": [
+  {
+   "title": "Swap for another exercise",
+   "tap": {
+    "page": "swap:3/Pull/Plank"
+   }
+  },
+  {
+   "title": "Make it the main lift",
+   "tap": {
+    "act": "main:3/Pull/Plank"
+   }
+  },
+  {
+   "title": "Move up",
+   "tap": {
+    "act": "place:3/Pull/Plank",
+    "value": "1"
+   }
+  },
+  {
+   "title": "Move down",
+   "tap": {
+    "act": "place:3/Pull/Plank",
+    "value": "3"
+   }
+  },
+  {
+   "title": "Take it off Pull",
+   "tap": {
+    "act": "off:3/Pull/Plank"
+   },
+   "red": true
+  }
+ ]
+}

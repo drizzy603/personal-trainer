@@ -1,0 +1,18 @@
+{
+ "key": "swap:3/Pull/Plank",
+ "title": "Instead of Plank",
+ "by": [
+  "Chest",
+  "Back",
+  "Shoulders",
+  "Legs",
+  "Arms",
+  "Core"
+ ],
+ "lists": [],
+ "none": "Nothing called “qqq”.",
+ "make": {
+  "id": "qqq",
+  "title": "Make “qqq” your own exercise"
+ }
+}

@@ -1,0 +1,263 @@
+{
+ "key": "add:3/Push",
+ "title": "Add to Push",
+ "by": [
+  "Chest",
+  "Back",
+  "Shoulders",
+  "Legs",
+  "Arms",
+  "Core"
+ ],
+ "lists": [
+  {
+   "rows": [
+    {
+     "id": "Bench Press",
+     "title": "Bench Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "185 lb last time",
+     "off": "On this day"
+    },
+    {
+     "id": "Close Grip Bench Press",
+     "title": "Close Grip Bench Press",
+     "sub": "Triceps, chest",
+     "last": "New for you"
+    },
+    {
+     "id": "DB Bench Press",
+     "title": "DB Bench Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Wide Grip Bench Press",
+     "title": "Wide Grip Bench Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Pin Bench Press",
+     "title": "Pin Bench Press",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Single-Arm DB Bench Press",
+     "title": "Single-Arm DB Bench Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Smith Machine Bench Press",
+     "title": "Smith Machine Bench Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Bench Dips",
+     "title": "Bench Dips",
+     "sub": "Triceps, front shoulders, chest",
+     "last": "New for you"
+    },
+    {
+     "id": "Incline Dumbbell Press",
+     "title": "Incline Dumbbell Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Chest Supported Row",
+     "title": "Chest Supported Row",
+     "sub": "Upper back, rear shoulders, biceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Incline DB Curl",
+     "title": "Incline DB Curl",
+     "sub": "Biceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Single Arm DB Row",
+     "title": "Single Arm DB Row",
+     "sub": "Lats, upper back, rear shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Preacher Curl",
+     "title": "Preacher Curl",
+     "sub": "Biceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Hip Thrust",
+     "title": "Hip Thrust",
+     "sub": "Glutes, hamstrings",
+     "last": "New for you"
+    },
+    {
+     "id": "Bulgarian Split Squat",
+     "title": "Bulgarian Split Squat",
+     "sub": "Quads, glutes, hamstrings",
+     "last": "New for you"
+    },
+    {
+     "id": "Single-Arm DB Tricep Kickback",
+     "title": "Single-Arm DB Tricep Kickback",
+     "sub": "Triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Incline DB Fly",
+     "title": "Incline DB Fly",
+     "sub": "Chest, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Skull Crushers",
+     "title": "Skull Crushers",
+     "sub": "Triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Step Up",
+     "title": "Step Up",
+     "sub": "Quads, glutes",
+     "last": "New for you"
+    },
+    {
+     "id": "Lying Leg Raise",
+     "title": "Lying Leg Raise",
+     "sub": "Abs, hip flexors",
+     "last": "New for you"
+    },
+    {
+     "id": "Decline Sit Up",
+     "title": "Decline Sit Up",
+     "sub": "Abs, hip flexors",
+     "last": "New for you"
+    },
+    {
+     "id": "Incline Barbell Press",
+     "title": "Incline Barbell Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Decline Barbell Press",
+     "title": "Decline Barbell Press",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Spoto Press",
+     "title": "Spoto Press",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Board Press",
+     "title": "Board Press",
+     "sub": "Triceps, chest, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Larsen Press",
+     "title": "Larsen Press",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Decline DB Press",
+     "title": "Decline DB Press",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Neutral Grip DB Press",
+     "title": "Neutral Grip DB Press",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "DB Squeeze Press",
+     "title": "DB Squeeze Press",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "DB Fly",
+     "title": "DB Fly",
+     "sub": "Chest, front shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Seated DB Shoulder Press",
+     "title": "Seated DB Shoulder Press",
+     "sub": "Shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Smith Machine Incline Press",
+     "title": "Smith Machine Incline Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Smith Machine Shoulder Press",
+     "title": "Smith Machine Shoulder Press",
+     "sub": "Shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Decline Push Up",
+     "title": "Decline Push Up",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Seal Row",
+     "title": "Seal Row",
+     "sub": "Upper back, lats, rear shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Incline DB Rear Delt Fly",
+     "title": "Incline DB Rear Delt Fly",
+     "sub": "Rear shoulders, upper back",
+     "last": "New for you"
+    },
+    {
+     "id": "Chest Supported Shrug",
+     "title": "Chest Supported Shrug",
+     "sub": "Upper back, traps",
+     "last": "New for you"
+    },
+    {
+     "id": "Incline Y Raise",
+     "title": "Incline Y Raise",
+     "sub": "Upper back, rear shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "DB Pullover",
+     "title": "DB Pullover",
+     "sub": "Lats, chest, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Lateral Step Up",
+     "title": "Lateral Step Up",
+     "sub": "Glutes, quads",
+     "last": "New for you"
+    }
+   ]
+  }
+ ],
+ "make": {
+  "id": "bench",
+  "title": "Make “bench” your own exercise"
+ }
+}

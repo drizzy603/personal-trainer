@@ -1,0 +1,141 @@
+{
+ "key": "5/Push/Bench Press",
+ "title": "Bench Press",
+ "sub": "Push, week 5",
+ "was": [
+  79.5,
+  81.5,
+  84,
+  59,
+  88.5,
+  90.5,
+  93,
+  59,
+  97.5,
+  100,
+  102,
+  59
+ ],
+ "sets": "4 sets of 6",
+ "load": {
+  "unit": "kg",
+  "step": 2.5,
+  "least": 0,
+  "most": 2250,
+  "word": "Your load",
+  "plates": {
+   "bar": 20,
+   "sizes": [
+    25,
+    20,
+    15,
+    10,
+    5,
+    2.5,
+    1.25
+   ]
+  },
+  "text": "90"
+ },
+ "many": {
+  "text": "4",
+  "step": 1,
+  "least": 1,
+  "most": 20,
+  "word": "sets",
+  "one": "set"
+ },
+ "count": {
+  "step": 1,
+  "least": 1,
+  "word": "reps",
+  "one": "rep",
+  "text": "6"
+ },
+ "effort": {
+  "text": "Stop when you could still do",
+  "value": "8",
+  "options": [
+   {
+    "value": "10",
+    "title": "0",
+    "spoken": "None"
+   },
+   {
+    "value": "9",
+    "title": "1",
+    "spoken": "1"
+   },
+   {
+    "value": "8",
+    "title": "2",
+    "spoken": "2"
+   },
+   {
+    "value": "7",
+    "title": "3",
+    "spoken": "3"
+   },
+   {
+    "value": "6",
+    "title": "4+",
+    "spoken": "4 or more"
+   }
+  ]
+ },
+ "asks": [
+  {
+   "id": "for",
+   "text": "For how long",
+   "value": "on",
+   "options": [
+    {
+     "value": "on",
+     "title": "From week 5 on"
+    },
+    {
+     "value": "only",
+     "title": "Only week 5"
+    }
+   ]
+  }
+ ],
+ "next": [
+  79.5,
+  81.5,
+  84,
+  59,
+  90,
+  92.5,
+  95,
+  60,
+  98.75,
+  101.25,
+  103.75,
+  60
+ ],
+ "say": "90 kg from week 5 on, up to 103.75 kg by week 11.",
+ "can": true,
+ "menu": [
+  {
+   "title": "Swap for another exercise",
+   "tap": {
+    "page": "swap:5/Push/Bench Press"
+   }
+  },
+  {
+   "title": "Move down",
+   "tap": {
+    "act": "place:5/Push/Bench Press",
+    "value": "1"
+   }
+  },
+  {
+   "title": "Take it off Push",
+   "tap": {
+    "act": "off:5/Push/Bench Press"
+   },
+   "red": true
+  }
+ ]
+}

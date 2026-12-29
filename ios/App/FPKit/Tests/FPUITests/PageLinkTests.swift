@@ -145,6 +145,11 @@ final class PageLinkTests: XCTestCase {
         XCTAssertEqual(PageLink.key(.logOpen(id: "build:Chest + Back", args: nil)), "build")
         XCTAssertEqual(PageLink.key(.logSave(key: "activity:Padel", fields: ["notes": "x"], nonce: "n7")), "n7")
         XCTAssertNil(PageLink.key(.logAt(place: "sport:Padel", day: nil, path: nil, form: nil)))
+        // the programme's keys name a week, a day and an exercise, with no colon between them
+        XCTAssertEqual(PageLink.key(.programmeRead(what: "lift", key: "5/Push/Bench Press", fields: nil, text: nil)), "lift")
+        XCTAssertEqual(PageLink.key(.programmeAt(key: "pg:log:17:2026-12-17")), "pg")
+        XCTAssertEqual(PageLink.key(.programmeAct(id: "save:5/Push/Bench Press", value: nil, fields: ["load": "185"], nonce: "n8")), "n8")
+        XCTAssertEqual(PageLink.key(.programmeOpen(id: "coach:Push")), "coach")
     }
 
     /// The Coach takes up to 35 s to read a described activity: that intent goes beside the queue, so what is asked for

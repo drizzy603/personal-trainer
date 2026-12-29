@@ -25,7 +25,9 @@
 #    equal Fixtures/log (`node tests/golden/dump-log.js` rewrites them; typed/ there is written by hand).
 # 8. dump-workout.js --check: the native workouts the page builds in the states of tests/lib/workout-states.js equal
 #    Fixtures/workout (`node tests/golden/dump-workout.js` rewrites them; typed/ there is written by hand).
-# 9. swift test: CoachModelTests, BlocksTests, CoachHomeModelTests, TabsModelTests and SettingsModelTests decode every
+# 9. dump-programme.js --check: what the page answers about the programme (every week, one exercise, a list to choose from, a
+#    filed workout) equals Fixtures/programme (`node tests/golden/dump-programme.js` rewrites them).
+# 10. swift test: CoachModelTests, BlocksTests, CoachHomeModelTests, TabsModelTests and SettingsModelTests decode every
 #    fixture with FPCore.
 set -e
 cd "$(dirname "$0")/../.."
@@ -38,6 +40,7 @@ node tests/golden/dump-settings.js --check
 node tests/golden/dump-progress.js --check
 node tests/golden/dump-log.js --check
 node tests/golden/dump-workout.js --check
+node tests/golden/dump-programme.js --check
 if [ "${SKIP_SWIFT:-}" = "1" ] || ! command -v swift >/dev/null 2>&1; then echo "swift: skipped"; exit 0; fi
 flags=()
 # Inside iCloud Drive SwiftPM cannot sign the test bundle unless .build lives outside it (FPKit README).

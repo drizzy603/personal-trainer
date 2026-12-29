@@ -1,0 +1,66 @@
+{
+ "key": "add:3/Push",
+ "title": "Add to Push",
+ "by": [
+  "Chest",
+  "Back",
+  "Shoulders",
+  "Legs",
+  "Arms",
+  "Core"
+ ],
+ "lists": [
+  {
+   "title": "Fits this day",
+   "rows": [
+    {
+     "id": "Arnold Press",
+     "title": "Arnold Press",
+     "sub": "Shoulders",
+     "last": "35 lb last time"
+    },
+    {
+     "id": "Incline Dumbbell Press",
+     "title": "Incline Dumbbell Press",
+     "sub": "Chest, front shoulders, triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "DB Lateral Raise",
+     "title": "DB Lateral Raise",
+     "sub": "Side shoulders",
+     "last": "New for you"
+    },
+    {
+     "id": "Overhead Tricep Extension",
+     "title": "Overhead Tricep Extension",
+     "sub": "Triceps",
+     "last": "New for you"
+    },
+    {
+     "id": "Close Grip Bench Press",
+     "title": "Close Grip Bench Press",
+     "sub": "Triceps, chest",
+     "last": "New for you"
+    },
+    {
+     "id": "Dips",
+     "title": "Dips",
+     "sub": "Chest, triceps, front shoulders",
+     "last": "New for you"
+    }
+   ]
+  },
+  {
+   "title": "You have done",
+   "rows": [
+    {
+     "id": "Plank",
+     "title": "Plank",
+     "sub": "Abs, sides, glutes",
+     "last": "45 s last time"
+    }
+   ]
+  }
+ ]
+}

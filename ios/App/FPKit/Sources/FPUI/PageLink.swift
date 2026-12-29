@@ -299,10 +299,12 @@ public final class PageLink {
     }
 
     /// The nonce or message id an intent carries (what a resend would repeat). Progress', the Log's and the workout's ids and keys hold the
-    /// owner's own words after their first colon ("lift:Bench Press"): of those only what stands before it.
+    /// owner's own words after their first colon ("lift:Bench Press"): of those only what stands before it. A key of the programme's
+    /// ("5/Push/Bench Press") has no colon at all: of a read, what was read.
     static func key(_ intent: Intent) -> String? {
         let a = intent.arguments
-        let own = ["progress", "log", "workout"].contains(intent.screen)
+        if intent.screen == "programme", let what = a["what"]?.string { return what }
+        let own = ["progress", "log", "programme", "workout"].contains(intent.screen)
         return a["nonce"]?.string ?? (a["id"]?.string ?? a["key"]?.string).map { own ? ProgressStore.word($0) : $0 }
     }
 }

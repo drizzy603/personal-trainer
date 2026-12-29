@@ -16,7 +16,7 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
     nonisolated private static let names = ["coachHome", "coach", "log", "workout", "progress", "settings", "tabs"]
 
     private func bridge(policy: @escaping () -> Policy = { .defaults }) -> ShellBridge {
-        let b = makeBridge(binary: ShellContract.binaryScreens, shell: "68")
+        let b = makeBridge(binary: ["coach", "coachHome", "log", "progress", "settings", "tabs", "workout"], shell: "68")
         b.environment.policy = policy
         return b
     }
