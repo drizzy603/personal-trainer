@@ -138,9 +138,20 @@ tabs67    {"binary":["coach","coachHome","log","progress","settings","tabs"],"fe
 tabs67web {"binary":["coach","coachHome","log","progress","settings","tabs"],"features":["stream"],"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"67","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
 ```
 
+Build 68's (the native workout, a layer over the native Log), `CANONICAL_68`: `'tabs68'` (`tabs67` with the piece `workout`
+on; it has no kinds) and `'tabs68web'` (the same binary with `workout` off by the policy file). Build 69's (the native
+programme, a page that every native tab can hold: never presented), `CANONICAL_69`: `'tabs69'` and `'tabs69web'`, in the same way:
+
+```
+tabs68    {"binary":["coach","coachHome","log","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"68","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+tabs68web {"binary":["coach","coachHome","log","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"68","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+tabs69    {"binary":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"69","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+tabs69web {"binary":["coach","coachHome","log","programme","progress","settings","tabs","workout"],"features":["stream"],"log":{"fields":["choice","date","describe","faces","link","moves","number","stepper","text","time"],"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"min":1,"progress":{"kinds":["ask","bars","big","buttons","coach","curve","empty","exercises","facts","line","log","month","note","notice","rows","stepper","tiles"]},"screens":["coach","coachHome","log","progress","settings","tabs","workout"],"settings":{"kinds":["action","choice","info","log","nav","note","secret","text","toggle","web"]},"shell":"69","tabs":{"bar":{"h":83,"safe":34},"selected":"log"},"v":1}
+```
+
 A flag object works too. `SHELL_METHODS` (exported) is what each binary registers on TrovoShell:
 `'60'` the 11 of today, `'61'` contract 3.1's 14 (its first 11 are 60's), `'63'` 61's 14 then
-`coachFetch`, `coachCancel` and `coachLive` (62 and 64 to 67 added none; `'65'`, `'66'` and `'67'` are 63's list). The rule (`boot`, `is63` and `is61`): a flag
+`coachFetch`, `coachCancel` and `coachLive` (62 and 64 to 69 added none; `'65'` to `'69'` are 63's list). The rule (`boot`, `is63` and `is61`): a flag
 that lists `features` (empty or not) or names a shell of 63 or later gets the 63 list; else one whose
 `binary` names `tabs` the 61 list; any other the 60 list. `opts.shellMethods` overrides it (a 60
 TrovoShell under a 61 flag, 61's under a 63 flag). `FP_SHELL_INERT=1` stays `'inert61'` (61 and 62
@@ -359,7 +370,16 @@ bullets say how. No spec draws the native list: the FPKit tests do (FPKit README
 - **Spec 163**, its bridge: the declaration, both sizes, the visits, links, a page that starts again, the pieces falling in the
   middle of a workout, a slow shell; what is on the glass at every painted frame (`__glass()`). Its last case walks at random
   over all of it (`FP163_ONLY='walk at random' FP163_SEED=<n> FP163_LEGS=<n>`).
-- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY`, `FP143_ONLY`, `FP160_ONLY`, `FP162_ONLY` or `FP163_ONLY`
+- **Specs 169 to 171**, what build 69's native programme reads and does, on the page alone (`_pgPlan`, `_pgLift`, `_pgChoose`,
+  `_pgLog`, `_pgDo`): the whole programme with its climb, the day in front, one exercise with what is typed in its fields and
+  the sentence that says what a change will do, the lists, a filed workout; each press beside the web's own way with the same
+  stored bytes, its Undo and what it refuses; exercises taken off and put back in any order (at random, against a model of
+  its own). `golden/dump-programme.js` writes the page-built files of `Fixtures/programme`.
+- **Spec 172**, its bridge: how it is named and never presented, the doors to it in Settings, the Log and Progress (in every
+  state of `lib/log-states.js` the three tabs say with it what they say without it, but for where those doors lead), the
+  page's own ways there, what its four intents answer and refuse, one press one number, what makes it read again, and every
+  way it can go off. `FP172_PAGE=<file>` runs it on another page text.
+- These are self-shelled, run their cases one at a time, and take `FP137_ONLY=<regex>`, `FP138_ONLY`, `FP142_ONLY`, `FP143_ONLY`, `FP160_ONLY`, `FP162_ONLY`, `FP163_ONLY` or `FP172_ONLY`
   to run some (the exit code is then 1 whatever they print). The web's About row and sheet for it are spec 127's, the shell's rules
   and the six intents' first refusals spec 122's.
 - **`golden/dump-settings.js`** writes the page-built files of `Fixtures/settings` that FPCore's `SettingsModelTests` and

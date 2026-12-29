@@ -181,6 +181,19 @@ words and share at a moment, and `PlateLine` the plates for the weight under the
 Fixtures: `Fixtures/workout`, all the page's (`node tests/golden/dump-workout.js`): 28 workouts, each read whole and
 written out again, and `plates.json`, the page's own line for every load a barbell shows.
 
+`ProgrammeModel.swift` (build 69) holds what the page answers about the programme, one struct a read: `ProgrammePlan` (the
+weeks, their days and exercises, each with its figures and its climb), `ProgrammeLift` (one exercise with its three numbers,
+its questions and the sentence that says what a change will do), `ProgrammeChoice` (a list to choose from) and
+`ProgrammeLog` (a filed workout, set by set, or the first set of an exercise that was left out). `ProgrammePlace` is a page's
+key: `pg:plan`, `pg:plan:<week>/<day>`, `pg:log:<workout>`. **`ProgrammeDesk` is the logic of one such page, whatever draws
+it**: what was read, what is open, what is typed, which press counts, what each asks, what an answer means. One read of a
+kind is out at a time and what is typed meanwhile asks once more; one press is at work at a time, and one that nobody
+answered keeps its number when it is made again, so it can never be done twice; an answer about something that was closed,
+or that comes while another tab is in front, changes nothing; an exercise that was open and is gone by a change closes
+without a word, since the change has its own words and its Undo. It hands back orders and never waits by itself. Its tests
+walk at random over all of it, answers late, lost and out of order. Fixtures: `Fixtures/programme`, all the page's
+(`node tests/golden/dump-programme.js`).
+
 ### Stream (build 63): a streamed answer put back together
 
 `Sources/FPCore/Stream/` turns a streamed Messages API answer into exactly the JSON a non-streamed request returns, key
@@ -1160,6 +1173,29 @@ Tests: `WorkoutStoreTests` (what the store asks and when, the clocks, the pictur
 glasses from 320 × 568 to 440 × 956, in both rooms and up to the largest words: that nothing is cut, that no two things to
 press overlap, what a finger does; with `FPUI_SHOTS` they draw every state, and `readings.txt` holds what VoiceOver meets in
 each). Which press counts is `WorkoutDeskTests`' in FPCore.
+
+## The native programme: a page of the native tabs
+
+Build 69's programme (piece `programme`, which needs `tabs`) is no tab, no layer and no presented screen: a page that every
+native tab can hold (`ShellTabs.pages`), pushed on the stack of the tab it was asked from and read by its key. `present
+programme` is refused, `not-presentable: programme is never presented`, and there is no host of its own.
+
+| File | Holds |
+|---|---|
+| `Programme/ProgrammeStore.swift` | `ProgrammeStore`, one page: it carries out the orders of FPCore's `ProgrammeDesk` (an intent and its answer, a toast, the way off the stack). `ProgrammeShelf`, those that stand on one tab's stack: made as a key comes into the path, let go as it leaves, one of them on the glass at most |
+| `Programme/ProgrammeScreen.swift` | What it looks like |
+
+- The stores of Settings, Progress and the Log each have a shelf and tell it three things: the path (`stands`), whether the
+  tab is in front and native, and every model (`model(boot:logs:)`). They push a key of the programme's at once and never
+  read it themselves. Settings' model names no such page: it holds one exactly while the model carries `logs`.
+- **What is asked for a page that comes on the glass goes last in the turn**: the root tells the hosts of a move before the
+  page hears `tabs.select`, and a page asked for its programme before that would answer for the tab before (`away`).
+- `logs` rises whenever something the page reads has changed: another number, another document, a sheet of the page's that
+  went and the tab in front again read it anew. Another document counts from the start, so its first model always does.
+- **One mark a tab** (`ScreenMarkers.change`): `presenting.programme.marker` stands while a page of it is on the glass, in the
+  place of the tab's own, so a death there turns the programme off and leaves the tab.
+- Switched off in the middle, by the policy file, a verdict or this iPhone's switch, its pages go from every stack
+  (`programmeOff`, or the page's answer `off`), and the tab stays native.
 
 ## FPStore: the native store
 
