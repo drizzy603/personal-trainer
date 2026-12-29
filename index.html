@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-9"/>
+<meta name="build" content="20261229-10"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13676,6 +13676,13 @@ function _progSettleMain(list, row){
 // unpaired it) comes back right after it. A lift put between them, or the two brought back the
 // other way round, lost the coach's superset for good (Use coach's and Reset had nothing to undo).
 // No row comes back between the two halves of a superset (brought back out of order, it did).
+// Takes entry q out of a day's lifts taken off. Its place was written down with those that were on the day then: each one taken off after it
+// and still out moves it up by one if it stood before it; those behind it stand one place further down once it is back.
+function _progOutTake(ro, q){
+  var e=ro.splice(q,1)[0], at=parseInt(e.at,10)||0;
+  ro.slice(q).forEach(function(x){ var i=x && parseInt(x.at,10)||0; if(i<at) at--; else if(x) x.at=i+1; });
+  e.at=at; return e;
+}
 function _progPutBack(list, back, e, ro){
   var at=Math.min(list.length, Math.max(0, parseInt(e.at,10)||0)), pi=-1, oi=-1;
   var is=function(x, n){ return !!(x && n && (x.name===n || (x.rec && x.rec.name===n))); };
@@ -13689,6 +13696,7 @@ function _progPutBack(list, back, e, ro){
     back.ss=false;
     if(to) (ro||[]).forEach(function(x){ if(x && x.row && x.row.name===to && !x.ss) x.ss=back.name; });
   }
+  if(e.ss && oi<0) (ro||[]).forEach(function(x){ if(x && x.row && x.row.name===e.ss && !x.ssTo){ x.row.ss=true; x.ssTo=back.name; } });   // and its opener's, still out: the pair is whole once that one is back
   _progSettleMain(list, back);
 }
 // An opener removed on a page before 20261006-1 has no ssTo (it came back paired with whatever
@@ -13906,7 +13914,7 @@ function _progAdd(cr, slot, ex, c, after, o){
     var back=null, ent=null, ro=null;
     if(w.recOut && Array.isArray(w.recOut[slot])){
       ro=w.recOut[slot];
-      for(var q=ro.length-1;q>=0;q--){ if(ro[q] && ro[q].row && ro[q].row.name===ex.name){ _progSsFill(W, slot, j, ro, q); ent=ro.splice(q,1)[0]; back=ent.row; break; } }
+      for(var q=ro.length-1;q>=0;q--){ if(ro[q] && ro[q].row && ro[q].row.name===ex.name){ _progSsFill(W, slot, j, ro, q); ent=_progOutTake(ro, q); back=ent.row; break; } }
     }
     if(back){
       // its place, its main tag (handed back) and the superset its removal broke
@@ -14226,17 +14234,19 @@ function _bdCommit(){
   var key=String(slot).toLowerCase(), c=currentWeek-1, pick=_bdRows.filter(function(r){ return r.on; });
   if(!pick.length) return;
   var lbl=_dayLabel(slot);
-  var res=_commitRoutine(function(cr){
-    if(!cr.weeks[c]) return false;
-    var n=0, after=null;
-    pick.forEach(function(r){
-      var a=_progAdd(cr, key, {name:r.name, sets:3, reps:10, rpe:8, weight:r.weight, isMain:!!r.main}, c, after,
-        {firstIsMain:false, perWeek:function(w, main){ return _weekScheme(w, main, r.name); }});
-      if(a>0){ n+=a; after=r.name; }
-    });
-    return n;
-  }, {undoLabel:lbl+' day built from week '+(c+1)+' on'});
+  var res=_commitRoutine(function(cr){ return _bdPut(cr, key, c, pick); }, {undoLabel:lbl+' day built from week '+(c+1)+' on'});
   if(res){ closeBuildDay(); }
+}
+// pick: [{name, weight, main}], each with the sets and reps of its week, from week c+1 on.
+function _bdPut(cr, key, c, pick, after){
+  if(!cr.weeks[c]) return false;
+  var n=0; after=after||null;
+  pick.forEach(function(r){
+    var a=_progAdd(cr, key, {name:r.name, sets:3, reps:10, rpe:8, weight:r.weight, isMain:!!r.main}, c, after,
+      {firstIsMain:false, perWeek:function(w, main){ return _weekScheme(w, main, r.name); }});
+    if(a>0){ n+=a; after=r.name; }
+  });
+  return n;
 }
 function _bdAskCoach(){
   var lbl=_dayLabel(_bdSlot||'Arms'); closeBuildDay();
@@ -14303,7 +14313,7 @@ function _progRestoreOut(cr, slot, want, c){
     if(!Array.isArray(w[slot])) w[slot]=[];
     for(var q=ro.length-1;q>=0;q--){   // last removed first, so each lands where it was
       var e=ro[q]; if(!e || !e.row || !want(e) || _progRow(w, slot, e.row.name)) continue;
-      _progSsFill(W, slot, j, ro, q); ro.splice(q,1);
+      _progSsFill(W, slot, j, ro, q); _progOutTake(ro, q);
       var back=JSON.parse(JSON.stringify(e.row)); delete back.rec;
       _progPutBack(w[slot], back, e, ro); n++;
     }
@@ -14563,7 +14573,7 @@ function _rtAddPick(slot, name){
   var rows=(cr.weeks[c][key]||[]), after=rows.length?rows[rows.length-1].name:null;
   var N=_knownLoadLb(name, cr, c);
   _rtAdd=null; _rtQuery='';
-  _commitRoutine(function(cr2){ return _progAdd(cr2, key, {name:name, sets:3, reps:10, rpe:8, weight:N}, c, after, {firstIsMain:false, perWeek:function(w, main){ return _weekScheme(w, main, name); }}); },
+  _commitRoutine(function(cr2){ return _bdPut(cr2, key, c, [{name:name, weight:N}], after); },
     {undoLabel:name+' added to '+_dayLabel(slot)+' from week '+(c+1)+' on', scope:'routines'});
 }
 // ── the editor ──
@@ -14832,6 +14842,54 @@ function _pgChoose(key, text){
   if(!hits.length) o.none='Nothing called \u201c'+t+'\u201d.';
   if(t.length>2 && !hits.some(function(e){ return e.name.toLowerCase()===t.toLowerCase(); }) && !_MUSCLE_SAID.some(function(x){ return x[0].test(t.toLowerCase()); })) o.make={title:'Make \u201c'+t+'\u201d your own exercise', tap:{act:'make:'+key, value:t}};
   return o;
+}
+// ── What a press on it does ── id: "save:3/Push/Bench Press" and its kin; value and f as typed. Answers {ok:true} once it is kept and said (a
+// toast with an Undo, none when it stands so already), else why not: stale (not there any more), invalid (with its field and a sentence),
+// failed (no room: lsSet has said so). One visit is one undo point for Restore previous programme (scope 'programme').
+function _pgDo(id, value, f){
+  var m=/^([a-z]+(?:\.[a-z]+)?):([\s\S]+)$/.exec(String(id||'')), what=m && m[1], v=String(value==null ? '' : value).trim();
+  if(!m) return _wkNo('bad-args'); if(!what.indexOf('log.')) return _pgLogDo(what.slice(4), m[2], v, f);
+  if(!/^(save|add|build|main|place|off|back|order|coach|reset)$/.test(what)) return _wkNo('bad-args');
+  var a=_pgAt(m[2]); if(!a || a.c<currentWeek-1) return _wkNo('stale');
+  var c=a.c, w=a.cr.weeks[c], n=a.name, r=n && _progRow(w, a.key, n), day=_dayLabel(a.slot), from=' from week '+(c+1)+' on', by=_rtIsStarter(a.cr) ? 'the plan' : 'the coach', no=function(t, field){ return _wkNo('invalid', field, t); };
+  var put=function(say, change){ var did=_commitRoutine(change, {undoLabel:say, scope:'programme'}); return did===false ? _wkNo(_pgAt(m[2]) ? 'failed' : 'stale') : did===-1 ? no('It is on '+day+' already.') : {ok:true}; };
+  if(!r && !/^(add|back|order|reset|build)$/.test(what)) return _wkNo('stale');
+  switch(what){
+  case 'save':
+    var d=_pgDraft(a, f), t=!d.bad && _pgTry(a.cr, d.e); if(d.bad) return no(d.bad.text, d.bad.field); if(t.refused) return no(d.e.swapTo+' is on '+day+' already.', 'swap'); if(!t.say) return {ok:true};
+    if(d.e.swapTo) _pgOwn(d.e.swapTo, a.slot);
+    t=t.say.split('. ')[0].replace(/\.$/, ''); return put(d.e.swapTo ? t : n+': '+t, function(cr){ return _rtApply(cr, d.e); });
+  case 'add':
+    if(!v || v.length>80) return _wkNo('bad-args'); if(_exHave((w[a.key]||[]).map(function(x){ return x.name; }))[v]) return no(v+' is on '+day+' already.');
+    _pgOwn(v, a.slot); return put(v+' added to '+day+from, function(cr){ var l=cr.weeks[c][a.key]||[]; return _bdPut(cr, a.key, c, [{name:v, weight:_knownLoadLb(v, cr, c)}], l.length ? l[l.length-1].name : null); });
+  case 'build':
+    var names=_setTry(function(){ return JSON.parse(v); }, null); if(!Array.isArray(names) || !names.length || names.length>12 || !names.every(_fpStr)) return _wkNo('bad-args'); if((w[a.key]||[]).length) return _wkNo('stale');
+    var said=_buildDaySuggestions(a.slot); names.forEach(function(x){ _pgOwn(x, a.slot); });
+    return put(_prgMany(names.length, 'exercise')+' on '+day+from, function(cr){ return _bdPut(cr, a.key, c, names.map(function(x){ return {name:x, weight:_knownLoadLb(x, cr, c), main:said.some(function(q){ return q.name===x && q.main; })}; })); });
+  case 'main': return put(n+' is the main lift'+from, function(cr){ return _progMakeMain(cr, a.key, n, c); });
+  case 'place':
+    if(!/^\d{1,2}$/.test(v)) return _wkNo('bad-args');
+    return put(n+' moved '+(+v<_progPlaceOf(_progPlaces(w[a.key]), n) ? 'up' : 'down')+from, function(cr){ return _progMove(cr, a.key, n, +v, c); });
+  case 'off': return put(n+' taken off '+day+from, function(cr){ return _progRemove(cr, a.key, n, c); });
+  case 'back': return !_progOut(w, a.key).some(function(e){ return e.row.name===n; }) ? _wkNo('stale') : put(n+' is back on '+day, function(cr){ return _progRestoreOut(cr, a.key, function(e){ return e.row.name===n; }, c); });
+  case 'order': return !(w.ord && w.ord[a.key]) ? _wkNo('stale') : put(day+' is in '+by+'\u2019s order again', function(cr){ return _progOrdBack(cr, a.key, c); });
+  case 'coach':
+    if(!r.rec) return _wkNo('stale'); if(r.rec.name!==n && w[a.key].some(function(x){ return x!==r && x.name===r.rec.name && x.rec!==null; })) return no(r.rec.name+' is on '+day+' already. Change that one first.');
+    return put(r.rec.name===n ? n+' is as '+by+' had it' : r.rec.name+' is back on '+day, function(cr){ return _progUseCoach(cr, a.key, n, c); });
+  case 'reset':
+    _ktConfirm({title:'Back to '+by+'\u2019s '+day+'?', body:'Your changes to '+day+from+' go. You can undo it right after.', confirmLabel:'Put it back', confirmStyle:'var(--red)', onConfirm:function(){ put(day+' is '+by+'\u2019s again', function(cr){ return _progResetSlot(cr, a.key, c); }); }});
+    return {ok:true};
+  }
+}
+// A name the library has under no spelling becomes an exercise of the owner's own, as the open workout's picker makes one.
+function _pgOwn(name, slot){ if(!_exLibEntry(name)) saveCustomExercise({name:name, cat:{pull:'Pull', legs:'Legs', legs2:'Legs'}[String(slot).toLowerCase()]||'Push', muscles:'Not specified', equip:'Not specified', desc:'', tips:[], _custom:true}); }
+// what: set, less, name, lift; key "<id>:<date>", then /lift and /set, by their places.
+function _pgLogDo(what, key, v, f){
+  var m=/^([\s\S]+?:\d{4}-\d\d-\d\d)(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(key), n=function(x){ return x===undefined ? undefined : +x; }; if(!m || !/^(set|less|name|lift)$/.test(what)) return _wkNo('bad-args');
+  var to=_pgLogTo(m[1], what, Object.assign({}, f, {i:n(m[2]), set:n(m[3]), name:v})), L=to.to && _pgLogOf(m[1]), did=L && _sessFix(L.s.id, to.to, L.s.date); if(!to.to) return to;
+  if(did===false) return _wkNo('failed'); if(!did) return {ok:true};
+  if(v) _pgOwn(v, L.s.type);
+  showUndoToast(to.say, did.undo); render(); return {ok:true};
 }
 // ── A past workout, to be put right ── key "<id>:<date>": every set as it was logged. One press changes one thing (_pgLogTo): a set
 // typed anew or taken out, one more, the lift it really was, a lift left out then. All of it is judged here, before anything is kept.
