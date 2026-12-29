@@ -63,7 +63,7 @@ struct ProgrammeClimb: View {
         if let none = lift.none {
             Text(verbatim: none).multilineTextAlignment(.center).settingsText(15.5, line: 21, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted))
                 .frame(maxWidth: .infinity, minHeight: t.px(60))
-        } else {
+        } else if lift.climbs {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     over

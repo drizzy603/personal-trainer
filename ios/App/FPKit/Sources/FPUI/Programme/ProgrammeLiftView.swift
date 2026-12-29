@@ -122,7 +122,7 @@ struct ProgrammeLiftFields: View {
 
     // MARK: Its weeks
 
-    /// What the picture has over and under it takes from its place too.
+    /// What the picture has over and under it takes from its place too; with nothing to draw the place stays empty.
     private var picture: some View {
         let names = asks.count < 2 && !low, more = t.px(6 + 24 + (names && read.foot != nil ? 20 : 0))
         let part = { (h: CGFloat) in
@@ -133,7 +133,7 @@ struct ProgrammeLiftFields: View {
                 part(climb)
             } else {
                 GeometryReader { g in part(min(330, max(least, (g.size.height - more) / t.scale))) }
-                    .layoutValue(key: WorkoutColumn.Least.self, value: read.none == nil ? t.px(least) + more : t.px(60))
+                    .layoutValue(key: WorkoutColumn.Least.self, value: read.climbs ? t.px(least) + more : read.none == nil ? 0 : t.px(60))
             }
         }
     }
@@ -278,8 +278,9 @@ struct ProgrammeLiftFoot: View {
             .settingsText(t.flavor == .paper ? 16 : 15, line: 21, weight: bad == nil ? 560 : 640, em: -0.016, t)
             .foregroundStyle(bad == nil ? t.color(.text) : ProgressPaint(t).red)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(EdgeInsets(top: t.px(14), leading: t.px(4), bottom: t.px(12), trailing: t.px(4)))
-            .frame(maxWidth: .infinity, minHeight: t.px(51))
+            .padding(EdgeInsets(top: t.px(9), leading: t.px(4), bottom: t.px(8), trailing: t.px(4)))
+            // two lines have their room from the first: the button under them stays where it is
+            .frame(maxWidth: .infinity, minHeight: t.px(59))
             .accessibilityHidden(text == nil)
             .accessibilityAddTraits(.updatesFrequently)
     }

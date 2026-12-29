@@ -25,7 +25,7 @@ final class ProgrammeModelTests: XCTestCase {
     func testEveryPageBuiltAnswerIsReadWhole() throws {
         let files = FixtureFiles.files(in: "programme")
         XCTAssertEqual(files.map { $0.deletingPathExtension().lastPathComponent }.filter { !$0.contains("-") }, ["choose", "lift", "log", "plan"])
-        XCTAssertEqual(files.count, 22)
+        XCTAssertEqual(files.count, 23)
         for url in files {
             let json = try JSONText.parse(utf8: Data(contentsOf: url)), name = url.deletingPathExtension().lastPathComponent
             let out: JSONValue, skipped: [String]

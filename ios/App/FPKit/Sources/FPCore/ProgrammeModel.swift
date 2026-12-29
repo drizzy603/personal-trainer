@@ -237,6 +237,9 @@ public struct ProgrammeLift: Equatable, Sendable {
     public let menu: [WorkoutModel.Row]
     public let skipped: [String]
 
+    /// There is a weight to draw: an exercise of the body alone has none, and nothing is said of it either.
+    public var climbs: Bool { (was + (next ?? [])).contains { $0 != nil } }
+
     /// The week it is about, from 1.
     public var week: Int { Int(key.prefix { $0 != "/" }) ?? 1 }
 

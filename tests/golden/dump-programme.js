@@ -42,7 +42,7 @@ const STATES = [
   { seed: seed(), files: {
     lift: ['lift', '3/Push/Bench Press'], 'lift-typed': ['lift', '3/Push/Bench Press', { load: '195', sets: '5', count: '5' }], 'lift-flat': ['lift', '3/Push/Overhead Press', { load: '100' }],
     'lift-bad': ['lift', '3/Push/Bench Press', { load: '195', sets: '0' }], 'lift-gone': ['lift', '2/Push/Bench Press'], 'lift-held': ['lift', '3/Pull/Plank'], 'lift-body': ['lift', '3/Pull/Pull Up'], 'lift-span': ['lift', '3/Pull/Reverse Fly'],
-    'lift-swap': ['lift', '3/Push/Overhead Press', { swap: 'Arnold Press' }], 'lift-twice': ['lift', '3/Push/Overhead Press', { swap: 'Bench Press' }],
+    'lift-swap': ['lift', '3/Push/Overhead Press', { swap: 'Arnold Press' }], 'lift-twice': ['lift', '3/Push/Overhead Press', { swap: 'Bench Press' }], 'lift-open': ['lift', '3/Push/Overhead Press', { swap: 'Lateral Raise' }],
     choose: ['choose', 'swap:3/Push/Overhead Press'], 'choose-add': ['choose', 'add:3/Push'], 'choose-found': ['choose', 'add:3/Push', null, 'bench'], 'choose-none': ['choose', 'swap:3/Pull/Plank', null, 'qqq'], 'choose-log': ['choose', 'log:' + KEY],
     log: ['log', KEY], 'log-left-out': ['log', KEY, null, 'Barbell Curl'], 'log-new': ['log', KEY, null, 'Overhead Press'] } },
   // changed by the owner, a next round set, the Coach at hand, a workout under way

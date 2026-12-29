@@ -1,0 +1,123 @@
+{
+ "key": "3/Push/Overhead Press",
+ "title": "Lateral Raise",
+ "sub": "Push, week 3",
+ "was": [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null
+ ],
+ "sets": "3 sets of 10",
+ "reads": [
+  "Week 1, not on Push",
+  "Week 2, not on Push",
+  "Week 3, 3 sets of 10",
+  "Week 4, 3 sets of 10",
+  "Week 5, 3 sets of 10",
+  "Week 6, 3 sets of 10",
+  "Week 7, 3 sets of 10",
+  "Week 8, 3 sets of 10",
+  "Week 9, 3 sets of 10",
+  "Week 10, 3 sets of 10",
+  "Week 11, 3 sets of 10",
+  "Week 12, 3 sets of 10"
+ ],
+ "none": "You choose the weight as you train.",
+ "load": {
+  "unit": "lb",
+  "step": 2.5,
+  "least": 0,
+  "most": 5000,
+  "word": "Your load",
+  "text": "0"
+ },
+ "many": {
+  "text": "3",
+  "step": 1,
+  "least": 1,
+  "most": 20,
+  "word": "sets",
+  "one": "set"
+ },
+ "count": {
+  "step": 1,
+  "least": 1,
+  "word": "reps",
+  "one": "rep",
+  "text": "10"
+ },
+ "effort": {
+  "text": "How many more should you have left?",
+  "line": "Stop with 2 more possible",
+  "value": "8",
+  "options": [
+   {
+    "value": "10",
+    "title": "0",
+    "spoken": "None"
+   },
+   {
+    "value": "9",
+    "title": "1",
+    "spoken": "1"
+   },
+   {
+    "value": "8",
+    "title": "2",
+    "spoken": "2"
+   },
+   {
+    "value": "7",
+    "title": "3",
+    "spoken": "3"
+   },
+   {
+    "value": "6",
+    "title": "4+",
+    "spoken": "4 or more"
+   }
+  ]
+ },
+ "asks": [
+  {
+   "id": "for",
+   "text": "For how long",
+   "value": "on",
+   "options": [
+    {
+     "value": "on",
+     "title": "From week 3 on"
+    },
+    {
+     "value": "only",
+     "title": "Only week 3"
+    }
+   ]
+  }
+ ],
+ "next": [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null
+ ],
+ "say": "Lateral Raise instead of Overhead Press from week 3 on, with 3 sets of 10 at a weight you choose as you train.",
+ "can": true
+}

@@ -120,7 +120,7 @@ final class ProgrammeViewTests: XCTestCase {
         for lime in [false, true] {
             let t = try ProgressViewTests.theme(lime), ink = t.rgba(.accent)
             let accent = Int((ink.red * 255).rounded()) << 16 | Int((ink.green * 255).rounded()) << 8 | Int((ink.blue * 255).rounded())
-            let step = 370.0 / 12, right = CGRect(x: step * 4, y: 26, width: step * 8, height: 150), left = CGRect(x: 0, y: 26, width: step * 2, height: 150), dot = CGRect(x: step * 2, y: 26, width: step, height: 130)
+            let step = 370.0 / 12, right = CGRect(x: step * 4, y: 26, width: step * 8, height: 150), left = CGRect(x: 0, y: 26, width: step * 2 - 4, height: 150), dot = CGRect(x: step * 2, y: 26, width: step, height: 130)
             let still = try climb("lift", lime: lime).shot()
             XCTAssertFalse(still.colours(right).contains(accent))
             XCTAssertTrue(still.colours(dot).contains(accent))
@@ -150,16 +150,25 @@ final class ProgrammeViewTests: XCTestCase {
     }
 
     func testNothingIsLoaded() throws {
-        let r = try climb("lift-body")
+        let r = try climb("lift-open")
         XCTAssertEqual(r.labels, ["You choose the weight as you train."])
         XCTAssertNil(finger(r.host.view), "there is nothing to read under a finger")
         XCTAssertFalse(try XCTUnwrap(r.elements.first).traits.contains(.adjustable))
     }
 
+    /// An exercise of the body alone has no weights to draw, and nothing is said of it.
+    func testTheBodyAloneHasNoPicture() throws {
+        for file in ["lift-body", "lift-held"] {
+            let (_, r) = try numbers(file)
+            XCTAssertFalse(r.labels.contains { $0.hasPrefix("Week by week") || $0.hasPrefix("You choose") }, "\(file): \(r.labels)")
+            XCTAssertNil(finger(r.host.view), file)
+        }
+    }
+
     /// At every size of the words and on the narrowest phone they stand beside each other or give way, never over the edge.
     func testTheClimbFits() throws {
         for (width, size) in [(288, TextSize.large), (288, .xxLarge), (370, .xxLarge)] as [(CGFloat, TextSize)] {
-            for file in ["lift", "lift-typed", "lift-kg", "lift-body"] {
+            for file in ["lift", "lift-typed", "lift-kg", "lift-open"] {
                 let r = try climb(file, size: size, width: width)
                 for e in r.elements {
                     XCTAssertGreaterThanOrEqual(e.frame.minX, -0.5, "\(file) \(width) \(size): \(e)")
@@ -292,7 +301,6 @@ final class ProgrammeViewTests: XCTestCase {
         XCTAssertEqual(held.fields, ["Weight, lb", "Sets", "Seconds"])
         XCTAssertEqual(held.value("Weight, lb"), "Body weight")
         XCTAssertEqual(held.labels.filter { $0.contains("second") }, ["5 seconds less", "5 seconds more"])
-        XCTAssertTrue(held.labels.contains("You choose the weight as you train."))
         // a span is read, not typed over
         let (n, span) = try numbers("lift-span")
         XCTAssertEqual(span.fields, ["Weight, lb", "Sets"])
@@ -359,19 +367,237 @@ final class ProgrammeViewTests: XCTestCase {
     /// nothing goes over an edge.
     func testTheNumbersFitAndCanBePressed() throws {
         for (width, size) in [(376, TextSize.large), (376, .xxLarge), (349, .large), (294, .large), (294, .xxLarge)] as [(CGFloat, TextSize)] {
-            for file in ["lift", "lift-typed", "lift-held", "lift-span", "lift-kg", "lift-swap", "lift-gone", "lift-coach"] {
+            for file in ["lift", "lift-typed", "lift-held", "lift-open", "lift-span", "lift-kg", "lift-swap", "lift-gone", "lift-coach"] {
                 let (n, r) = try numbers(file, size: size, width: width)
-                if file == "lift-typed" { n.take(n.desk.type("195", .load)); try n.answer("lift", file); r.settle() }
-                for e in r.elements {
-                    XCTAssertGreaterThanOrEqual(e.frame.minX, -0.5, "\(file) \(width) \(size): \(e)")
-                    XCTAssertLessThanOrEqual(e.frame.maxX, width + 0.5, "\(file) \(width) \(size): \(e)")
-                    guard e.traits.contains(.button) || e.isField else { continue }
-                    XCTAssertGreaterThanOrEqual(e.frame.height, 43.5, "\(file) \(width) \(size): \(e)")
-                    XCTAssertGreaterThanOrEqual(e.frame.width, 43.5, "\(file) \(width) \(size): \(e)")
-                }
-                rigs.removeAll { $0 === r }
-                r.close()
+                if file == "lift-typed" { n.take(n.desk.type("1", .load)); try n.answer("lift", file); r.settle() }
+                try fits(r, width, "\(file) \(width) \(size)")
             }
+        }
+    }
+
+    // MARK: The list
+
+    /// The list over the programme, or whatever `open` brings, on the same desk.
+    private struct Listed: View {
+        @ObservedObject var numbers: Numbers
+        var body: some View {
+            if let list = numbers.desk.list {
+                ProgrammeChoiceView(list: list, look: { [n = numbers] text in n.told.append("look \(text)"); n.take(n.desk.look(text)) },
+                                    pick: { [n = numbers] id in n.told.append("pick \(id)") }, close: { [n = numbers] in n.told.append("close") })
+            }
+        }
+    }
+
+    private func list(_ file: String, lime: Bool = false, size: TextSize = .large, width: CGFloat = 402) throws -> (Numbers, GlassRig) {
+        let n = try Numbers("lift"), key = try XCTUnwrap(Self.json(file)["key"]?.string)
+        n.take(n.desk.press(.tap(.page(key)), now: n.now))
+        try n.answer("choose", file)
+        return (n, rig(Listed(numbers: n).environment(\.workoutUnscrolled, true), try ProgressViewTests.theme(lime, size), CGSize(width: width, height: 1400)))
+    }
+
+    private static let search = "Name, muscle or equipment"
+
+    func testTheListToChooseFrom() throws {
+        let (n, r) = try list("choose")
+        XCTAssertEqual(r.fields, [Self.search])
+        XCTAssertNil(r.editing, "the list first: the keys come when they are asked for")
+        XCTAssertEqual(r.labels.filter { $0 != Self.search }.prefix(11), ["Cancel", "Instead of Overhead Press", "Chest", "Back", "Shoulders", "Legs", "Arms", "Core", "Works the same muscles",
+                                                                         "Arnold Press, Shoulders, 35 lb last time", "Seated DB Shoulder Press, Shoulders, triceps, New for you"])
+        XCTAssertTrue(r.labels.contains("Plank, Abs, sides, glutes, 45 s last time"), "\(r.labels)")
+        r.press("Arnold Press, Shoulders, 35 lb last time")
+        r.press("Cancel")
+        XCTAssertEqual(n.news(), ["pick Arnold Press", "close"])
+    }
+
+    /// A word to look by is typed for the owner, and pressed again it is taken back.
+    func testLookingForOne() throws {
+        let (n, r) = try list("choose")
+        r.press("Chest")
+        XCTAssertEqual(n.news(), ["look Chest"])
+        XCTAssertEqual(r.element("Chest")?.traits.contains(.selected), true)
+        XCTAssertEqual(r.field(Self.search)?.text, "Chest")
+        r.press("Chest")
+        XCTAssertEqual(n.news(), ["look "])
+        XCTAssertNil(r.element("Clear the search"))
+        r.type("ben", into: Self.search)
+        XCTAssertEqual(n.news(), ["look b", "look be", "look ben"])
+        r.press("Clear the search")
+        XCTAssertEqual(n.news(), ["look "])
+    }
+
+    func testWhatIsFound() throws {
+        let found = try list("choose-found")
+        let bench = try XCTUnwrap(found.1.elements.first { $0.label.hasPrefix("Bench Press,") })
+        XCTAssertEqual(bench.label, "Bench Press, Chest, front shoulders, triceps, On this day")
+        XCTAssertTrue(bench.traits.contains(.notEnabled))
+        found.1.press("Make \u{201c}bench\u{201d} your own exercise")
+        XCTAssertEqual(found.0.news(), ["pick bench"])
+        let none = try list("choose-none")
+        XCTAssertTrue(none.1.labels.contains("Nothing called \u{201c}qqq\u{201d}."))
+        none.1.press("Make \u{201c}qqq\u{201d} your own exercise")
+        XCTAssertEqual(none.0.news(), ["pick qqq"])
+    }
+
+    func testTheListFitsAndCanBePressed() throws {
+        for (width, size) in [(402, TextSize.large), (402, .xxLarge), (320, .large), (320, .xxLarge)] as [(CGFloat, TextSize)] {
+            for file in ["choose", "choose-log", "choose-found", "choose-none"] {
+                let (_, r) = try list(file, size: size, width: width)
+                try fits(r, width, "\(file) \(width) \(size)")
+            }
+        }
+    }
+
+    /// Nothing over an edge, and 44 points for whatever is pressed.
+    private func fits(_ r: GlassRig, _ width: CGFloat, _ of: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertGreaterThan(r.elements.count, 1, of, file: file, line: line)
+        for e in r.elements {
+            // a field of UIKit's says where it is by itself, not to VoiceOver in this process
+            let at = (e.object as? UITextField).map { $0.convert($0.bounds, to: nil) } ?? e.frame
+            XCTAssertGreaterThanOrEqual(at.minX, -0.5, "\(of): \(e)", file: file, line: line)
+            XCTAssertLessThanOrEqual(at.maxX, width + 0.5, "\(of): \(e)", file: file, line: line)
+            guard e.traits.contains(.button) || e.isField else { continue }
+            XCTAssertGreaterThanOrEqual(at.height, 43.5, "\(of): \(e)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(at.width, 43.5, "\(of): \(e)", file: file, line: line)
+        }
+        rigs.removeAll { $0 === r }
+        r.close()
+    }
+
+    // MARK: A workout that is filed
+
+    @MainActor
+    private final class Filed: ObservableObject {
+        @Published var desk: ProgrammeDesk
+        var told: [ProgrammeDesk.Press] = []
+        let now = Date(timeIntervalSince1970: 1000)
+
+        init(_ file: String) throws {
+            let json = try ProgrammeViewTests.json(file)
+            desk = ProgrammeDesk(place: .log(try XCTUnwrap(json["key"]?.string)), seed: "s", logs: 1)
+            guard case .ask(_, let source)? = desk.shown().last else { XCTFail("no read"); return }
+            _ = desk.answered(source, .ok(.object(["ok": true, "log": json])), now: now)
+        }
+    }
+
+    private func filed(_ lime: Bool = false, size: TextSize = .large, width: CGFloat = 402, _ change: (inout [String: JSONValue]) -> Void = { _ in }) throws -> (Told, GlassRig) {
+        var o = try XCTUnwrap(Self.json("log").object)
+        change(&o)
+        let told = Told()
+        return (told, rig(ProgrammeLogView(log: try ProgrammeLog(json: .object(o))) { told.presses.append($0) }, try ProgressViewTests.theme(lime, size), CGSize(width: width, height: 900)))
+    }
+
+    private final class Told { var presses: [ProgrammeDesk.Press] = [] }
+
+    func testAWorkoutThatIsFiled() throws {
+        let (told, r) = try filed()
+        XCTAssertEqual(r.labels, ["Tuesday, October 6, 7 sets, 4,345 lb lifted", "Tap a set to put it right. Your records and your working weights follow.",
+                                  "Bench Press", "Bench Press, more", "Set 1, 185 lb, 6 reps, 3 more possible", "Set 2, 185 lb, 6 reps, 2 more possible", "Set 3, 185 lb, 5 reps, to the limit", "Add a set of Bench Press"]
+                       + Array(r.labels.dropFirst(8)))
+        XCTAssertEqual(r.labels.last, "Add an exercise")
+        r.press("Set 3, 185 lb, 5 reps, to the limit")
+        r.press("Add a set of Bench Press")
+        r.press("Add an exercise")
+        XCTAssertEqual(told.presses, [.set(lift: 0, set: 2), .set(lift: 0, set: 3), .tap(.page("log:1791280800000:2026-10-06"))])
+        let more = try XCTUnwrap(r.views(UIButton.self).first { $0.accessibilityLabel == "Bench Press, more" })
+        XCTAssertEqual(more.menu?.children.map(\.title), ["This was another exercise", "Take it out of this workout"])
+    }
+
+    /// Every field of the workout has one width, so that the sets stand under each other from one exercise to the next.
+    func testItsFieldsHaveOneWidth() throws {
+        for (width, columns) in [(402, 4), (320, 4)] as [(CGFloat, Int)] {
+            let (_, r) = try filed(width: width)
+            let fields = r.elements.filter { $0.label.hasPrefix("Set ") || $0.label.hasPrefix("Add a set") }
+            XCTAssertEqual(Set(fields.map { $0.frame.width.rounded() }).count, 1, "\(fields)")
+            XCTAssertEqual(Set(fields.map { $0.frame.minX.rounded() }).count, columns, "\(fields)")
+        }
+    }
+
+    func testAWorkoutWithManySets() throws {
+        for (width, size) in [(402, TextSize.large), (320, .large), (320, .xxLarge)] as [(CGFloat, TextSize)] {
+            let (_, r) = try filed(size: size, width: width) { o in
+                var lifts = o["lifts"]?.array ?? [], bench = lifts[0].object ?? [:]
+                bench["sets"] = .array((1...9).map { n in
+                    var s = bench["sets"]?.array?.first?.object ?? [:]
+                    (s["n"], s["lines"]) = (.number(Double(n)), .array([.string("102.5 kg"), .string("12 reps")]))
+                    s["spoken"] = .string("Set \(n)")
+                    return .object(s)
+                })
+                lifts[0] = .object(bench)
+                o["lifts"] = .array(lifts)
+            }
+            XCTAssertEqual(r.labels.filter { $0.hasPrefix("Set ") && !$0.contains(",") }.count, 9)
+            try fits(r, width, "\(width) \(size)")
+        }
+    }
+
+    // MARK: Its set's sheet
+
+    private struct SetShown: View {
+        @ObservedObject var filed: Filed
+        let room: WorkoutNumbersView.Room
+        var body: some View {
+            if let set = filed.desk.set {
+                ProgrammeSetView(room: room, set: set, saving: false, actions: WorkoutSheetActions(
+                    step: { [f = filed] in _ = f.desk.step($0 == .load ? .load : .count, $1) }, type: { [f = filed] in _ = f.desk.type($0, $1 == .load ? .load : .count) },
+                    choose: { [f = filed] in _ = f.desk.answer($0, "effort") }, save: { [f = filed] in f.told.append(.save) }, close: { [f = filed] in f.told.append(.close) }, remove: { [f = filed] in f.told.append(.less) }))
+            }
+        }
+    }
+
+    private func set(_ lift: Int, _ n: Int, lime: Bool = false) throws -> (Filed, GlassRig) {
+        let f = try Filed("log"), t = try ProgressViewTests.theme(lime)
+        _ = f.desk.press(.set(lift: lift, set: n), now: f.now)
+        return (f, rig(SetShown(filed: f, room: .init(tokens: t.tokens, paper: t.paper, dynTypeOn: true)).environment(\.workoutUnscrolled, true), t, CGSize(width: 402, height: 700)))
+    }
+
+    func testASetsSheet() throws {
+        let (f, r) = try set(0, 2)
+        XCTAssertTrue(Set(["Cancel", "Set 3", "Bench Press", "How many more could you have done?", "Save", "Remove this set"]).isSubset(of: r.labels), "\(r.labels)")
+        XCTAssertEqual(["Weight, lb", "Reps"].map(r.value), ["185", "5"])
+        XCTAssertEqual(r.element("None")?.traits.contains(.selected), true)
+        r.press("1 rep more")
+        r.press("1")
+        XCTAssertEqual(r.value("Reps"), "6")
+        XCTAssertEqual(r.element("1")?.traits.contains(.selected), true)
+        r.press("Save")
+        r.press("Remove this set")
+        r.press("Cancel")
+        XCTAssertEqual(f.told, [.save, .less, .close])
+    }
+
+    func testOneMoreSetsSheet() throws {
+        let (f, r) = try set(0, 3)
+        XCTAssertTrue(r.labels.contains("Set 4"), "\(r.labels)")
+        XCTAssertNil(r.element("Remove this set"), "it is not filed yet")
+        r.press("Save")
+        XCTAssertEqual(f.told, [.save])
+    }
+
+    // MARK: A day with nothing on it
+
+    private func start(on: [String], lime: Bool = false, size: TextSize = .large, width: CGFloat = 402) throws -> (Told, GlassRig) {
+        let plan = try ProgrammePlan(json: Self.json("plan")), told = Told()
+        return (told, rig(ProgrammeStartView(start: try XCTUnwrap(plan.empty["Arms"]), day: "Arms", name: "Arms", on: on, week: 3) { told.presses.append($0) },
+                          try ProgressViewTests.theme(lime, size), CGSize(width: width, height: 900)))
+    }
+
+    func testAnEmptyDay() throws {
+        let (told, r) = try start(on: ["Close Grip Bench Press", "Barbell Curl", "Skull Crushers"])
+        XCTAssertEqual(r.labels, ["Nothing on Arms yet.", "Close Grip Bench Press, Your load, 3 sets of 6", "Barbell Curl, Your load, 3 sets of 10", "Skull Crushers, Your load, 3 sets of 10", "Hammer Curl, Your load, 3 sets of 10",
+                                  "Cable Crunch, Your load, 3 sets of 10", "Put these 3 on Arms", "Choose another exercise", "Ask the Coach to build it"])
+        XCTAssertEqual(r.elements.filter { $0.traits.contains(.selected) }.count, 3)
+        r.press("Hammer Curl, Your load, 3 sets of 10")
+        r.press("Put these 3 on Arms")
+        r.press("Choose another exercise")
+        r.press("Ask the Coach to build it")
+        XCTAssertEqual(told.presses, [.tick(day: "Arms", name: "Hammer Curl"), .build(day: "Arms"), .tap(.page("add:3/Arms")), .tap(.open("coach:Arms", args: nil))])
+        XCTAssertTrue(try start(on: ["Barbell Curl"]).1.labels.contains("Put it on Arms"))
+        XCTAssertEqual(try start(on: []).1.element("Put them on Arms")?.traits.contains(.notEnabled), true)
+    }
+
+    func testAnEmptyDayFits() throws {
+        for (width, size) in [(402, TextSize.large), (320, .large), (320, .xxLarge)] as [(CGFloat, TextSize)] {
+            try fits(try start(on: ["Barbell Curl"], size: size, width: width).1, width, "\(width) \(size)")
         }
     }
 
@@ -391,7 +617,7 @@ final class ProgrammeViewTests: XCTestCase {
         guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
         for lime in [false, true] {
             let room = lime ? "lime" : "heavyweight"
-            for file in ["lift", "lift-typed", "lift-flat", "lift-swap", "lift-kg", "lift-body", "lift-gone"] { try shoot(climb(file, lime: lime), "\(room)-climb-\(file)") }
+            for file in ["lift", "lift-typed", "lift-flat", "lift-span", "lift-swap", "lift-open", "lift-kg", "lift-gone"] { try shoot(climb(file, lime: lime), "\(room)-climb-\(file)") }
             try shoot(climb("lift-typed", finger: 9, lime: lime), "\(room)-climb-finger")
             try shoot(climb("lift-typed", finger: 9, lime: lime, size: .xxLarge, width: 288), "\(room)-climb-finger-320xl")
             try shoot(climb("lift", lime: lime, size: .xxLarge, width: 288), "\(room)-climb-320xl")
@@ -402,17 +628,32 @@ final class ProgrammeViewTests: XCTestCase {
         guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
         for lime in [false, true] {
             let room = lime ? "lime" : "heavyweight"
-            for file in ["lift", "lift-typed", "lift-flat", "lift-held", "lift-span", "lift-kg", "lift-swap", "lift-gone", "lift-coach", "lift-bad"] {
+            for file in ["lift", "lift-typed", "lift-flat", "lift-held", "lift-open", "lift-span", "lift-kg", "lift-swap", "lift-gone", "lift-coach", "lift-bad"] {
                 for (width, size, tag) in [(376, TextSize.large, "402"), (294, .large, "320"), (294, .xxLarge, "320xl")] as [(CGFloat, TextSize, String)] {
                     if tag != "402", !["lift-typed", "lift-span"].contains(file) { continue }
                     let (n, r) = try numbers(file, lime: lime, size: size, width: width, place: tag == "402" ? 540 : nil)
-                    if ["lift-typed", "lift-flat", "lift-kg", "lift-swap", "lift-bad"].contains(file) { n.take(n.desk.type("1", .load)); try n.answer("lift", file); n.take(n.desk.type(n.desk.lift?.read?.edit?.load.text ?? "", .load)); r.settle() }
+                    if ["lift-typed", "lift-flat", "lift-kg", "lift-swap", "lift-open", "lift-bad"].contains(file) { n.take(n.desk.type("1", .load)); try n.answer("lift", file); n.take(n.desk.type(n.desk.lift?.read?.edit?.load.text ?? "", .load)); r.settle() }
                     try shoot(r, "\(room)-numbers-\(file)-\(tag)")
                 }
             }
             let (_, open) = try numbers("lift", lime: lime, place: 540)
             open.press("Stop with 2 more possible")
             try shoot(open, "\(room)-numbers-effort")
+        }
+    }
+
+    func testPicturesOfTheRest() throws {
+        guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
+        for lime in [false, true] {
+            let room = lime ? "lime" : "heavyweight"
+            for file in ["choose", "choose-found", "choose-none", "choose-log"] { try shoot(list(file, lime: lime).1, "\(room)-\(file)") }
+            try shoot(list("choose", lime: lime, size: .xxLarge, width: 320).1, "\(room)-choose-320xl")
+            try shoot(filed(lime).1, "\(room)-log")
+            try shoot(filed(lime, size: .xxLarge, width: 320).1, "\(room)-log-320xl")
+            try shoot(set(0, 2, lime: lime).1, "\(room)-set")
+            try shoot(set(0, 3, lime: lime).1, "\(room)-set-more")
+            try shoot(start(on: ["Close Grip Bench Press", "Barbell Curl", "Skull Crushers"], lime: lime).1, "\(room)-start")
+            try shoot(start(on: ["Barbell Curl"], lime: lime, size: .xxLarge, width: 320).1, "\(room)-start-320xl")
         }
     }
 }

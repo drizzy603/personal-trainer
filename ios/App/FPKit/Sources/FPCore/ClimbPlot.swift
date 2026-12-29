@@ -115,8 +115,11 @@ public struct ClimbPlot: Equatable, Sendable {
         var written: [Int] = [], weights: [ProgressPlot.Word] = []
         for i in [finger.map { _ in read }, load(wk, now - 1) == nil ? read : now - 1, peak, read].compactMap({ $0 }) {
             guard let v = load(wk, i), !written.contains(where: { Double(abs($0 - i)) * step < Self.apart }) else { continue }
+            // a number is written once: where the weight stays, the first says it for all
+            let text = WorkoutNumber.text(v)
+            guard !weights.contains(where: { $0.text == text }) else { continue }
             written.append(i)
-            let text = WorkoutNumber.text(v), half = Double(text.count) * 4.6 + 2
+            let half = Double(text.count) * 4.6 + 2
             weights.append(.init(text: text, x: max(half, min(width - half, x(i) + step / 2)), y: y(i, v) - (i == read ? 13 : 9), anchor: .middle))
         }
         self.weights = weights

@@ -25,8 +25,16 @@ struct WorkoutSheetActions {
 
 // MARK: - A set's two numbers
 
-/// The next set's two numbers, or those of one that is done, with how hard it was and the way to take it out.
+/// The next set's two numbers, or those of one that is done, with how hard it was and the way to take it out. A set of a filed
+/// workout is put right on it too.
 struct WorkoutNumbersView: View {
+    /// What it is drawn in.
+    struct Room: Equatable {
+        let tokens: Tokens
+        let paper: Bool
+        let dynTypeOn: Bool
+    }
+
     /// What stands on it.
     struct Shown: Equatable {
         let title: String
@@ -46,10 +54,16 @@ struct WorkoutNumbersView: View {
             let asking: Bool
             /// The page did not hear of it.
             let failed: Bool
+            /// It can be taken out: one that is not filed yet cannot.
+            var goes = true
+            /// There is something to save.
+            var can = true
         }
     }
 
-    let model: WorkoutModel
+    let room: Room
+    /// How the effort of a set that is done is asked.
+    let effort: WorkoutModel.Effort?
     let shown: Shown
     let actions: WorkoutSheetActions
 
@@ -63,7 +77,7 @@ struct WorkoutNumbersView: View {
     private struct High: Equatable { var head: CGFloat = 0, body: CGFloat = 0, foot: CGFloat = 0 }
 
     var body: some View {
-        let t = RoomTheme(tokens: model.tokens, paper: model.paper, textSize: ChatType.clamp(system, dynTypeOn: model.dynTypeOn).size)
+        let t = RoomTheme(tokens: room.tokens, paper: room.paper, textSize: ChatType.clamp(system, dynTypeOn: room.dynTypeOn).size)
         VStack(spacing: 0) {
             LogFormHead(title: shown.title, save: shown.fix == nil || editing != nil, saving: shown.fix?.asking == true, says: shown.fix == nil ? "Done" : "Save",
                         cancel: shown.fix == nil ? nil : actions.close, done: shown.fix == nil ? actions.close : actions.save)
@@ -89,7 +103,7 @@ struct WorkoutNumbersView: View {
         .onChange(of: high) { _, h in actions.tall(h.head + h.body + h.foot) }
         .environment(\.roomTheme, t)
         .environment(\.progressRaised, true)
-        .dynamicTypeSize(ChatType.range(dynTypeOn: model.dynTypeOn))
+        .dynamicTypeSize(ChatType.range(dynTypeOn: room.dynTypeOn))
     }
 
     private func column(_ t: RoomTheme) -> some View {
@@ -106,7 +120,7 @@ struct WorkoutNumbersView: View {
             WorkoutFigure(.count, n, figures, size: size, wrong: shown.wrong[.count] != nil, keys: keys) { actions.step(.count, $0) }
                 .logPlace("count")
             WorkoutUnder(text: nil, wrong: shown.wrong[.count], room: false)
-            if let effort = model.effort, let now = shown.fix?.effort {
+            if let effort, let now = shown.fix?.effort {
                 WorkoutEffortRow(effort: effort, chosen: now, choose: actions.choose).padding(.top, t.px(6)).padding(.bottom, t.px(2))
             }
         }
@@ -118,13 +132,15 @@ struct WorkoutNumbersView: View {
         VStack(spacing: 0) {
             // a toast would lie under the sheet
             if fix.failed { LogFormFault(text: WorkoutStore.notThrough, centred: true).padding(.bottom, t.px(9)) }
-            LogFormSave(title: "Save", saving: fix.asking, act: actions.save).padding(.horizontal, t.px(14))
-            Button(action: actions.remove) {
-                Text(verbatim: "Remove this set").settingsText(17, line: 22, weight: 580, em: t.rowTracking, t).foregroundStyle(ProgressPaint(t).red)
-                    .padding(.horizontal, t.px(18)).frame(minHeight: max(44, t.px(46))).contentShape(Rectangle())
+            LogFormSave(title: "Save", saving: fix.asking, off: !fix.can, act: actions.save).padding(.horizontal, t.px(14))
+            if fix.goes {
+                Button(action: actions.remove) {
+                    Text(verbatim: "Remove this set").settingsText(17, line: 22, weight: 580, em: t.rowTracking, t).foregroundStyle(ProgressPaint(t).red)
+                        .padding(.horizontal, t.px(18)).frame(minHeight: max(44, t.px(46))).contentShape(Rectangle())
+                }
+                .buttonStyle(PressDim(opacity: 0.6))
+                .padding(.top, t.px(4))
             }
-            .buttonStyle(PressDim(opacity: 0.6))
-            .padding(.top, t.px(4))
         }
         .padding(.top, t.px(6)).padding(.bottom, t.px(8))
         .frame(maxWidth: .infinity)
@@ -248,7 +264,7 @@ struct WorkoutSheetHolder: View {
         Group {
             switch now ?? last {
             case .list(let m)?: WorkoutListView(model: m, actions: store.sheetActions(.next, tall))
-            case .numbers(let m, let shown)?: WorkoutNumbersView(model: m, shown: shown, actions: store.sheetActions(shown.fix == nil ? .next : .fix, tall))
+            case .numbers(let m, let shown)?: WorkoutNumbersView(room: .init(tokens: m.tokens, paper: m.paper, dynTypeOn: m.dynTypeOn), effort: m.effort, shown: shown, actions: store.sheetActions(shown.fix == nil ? .next : .fix, tall))
             case nil: EmptyView()
             }
         }

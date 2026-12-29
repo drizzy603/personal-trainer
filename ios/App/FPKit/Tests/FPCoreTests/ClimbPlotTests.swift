@@ -69,7 +69,7 @@ final class ClimbPlotTests: XCTestCase {
     func testOneWeightAllTheWay() throws {
         let p = try XCTUnwrap(plot(Self.light.map { $0 ? 70 : 95 }))
         XCTAssertEqual(said(p.lines(.plain)), "1,90 30,90 60,90 90,90 | 121,90 150,90 180,90 210,90 | 241,90 270,90 300,90 330,90")
-        XCTAssertEqual(said(p.weights), "95 75,77 | 95 15,81", "and the first week is its highest")
+        XCTAssertEqual(said(p.weights), "95 75,77", "a number is written once")
     }
 
     /// A small step does not look like a cliff: the scale spans 6 % of the weight at least.
