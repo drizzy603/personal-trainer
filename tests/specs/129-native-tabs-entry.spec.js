@@ -104,6 +104,7 @@ const UNDRAFT = () => {
   _fp.draft = null; _coachDraft = { v: '', s: 0, e: 0, focus: false };
   const box = document.getElementById('coach-input'); if (box) box.value = '';
 };
+const DAY = 'a day with a ';
 const TOUR = [
   { name: 'coachCardAction', from: 'log', tab: 'coach', intent: 'chat', act: () => { coachCardAction('Ask about my squat'); },
     check: () => coachView === 'chat' && coachMessages.some((m) => m.role === 'user' && m.content === 'Ask about my squat') },
@@ -137,14 +138,17 @@ const TOUR = [
     },
     click: '#screen .kt-chat-retry button:has-text("Open Settings")',
     after: () => { coachMessages.pop(); saveCoachHistory(); } },
-  // today's session (or the run log) opens 150 ms on; a sport day opens its own Log tab and nothing more
-  { name: 'trovo://start (_handleDeepLink)', from: 'progress', tab: 'log',
-    pre: () => { window.__opened = []; window.__keep = [window.startTodaySession, window.openRunLog];
-      window.startTodaySession = () => { __opened.push('session'); }; window.openRunLog = () => { __opened.push('run'); }; },
+  // today's session opens 150 ms on, a run day's form too; under tabs67 that form is the native Log's own, and an activity's day opens
+  // its place in Log and nothing more. Each kind of day whatever day it is: until 29 December 2026 the tour took today's, and on a run
+  // day, a Tuesday, tabs67 waited for the web form.
+  ...['lift', 'run', 'sport'].map((kind) => ({ name: 'trovo://start (_handleDeepLink), ' + DAY + kind, from: 'progress', tab: 'log',
+    pre: (kind) => { window.__opened = []; window.__keep = [window.startTodaySession, window.openRunLog, window.getTodayActivity];
+      const act = { lift: { type: 'lift', dayName: 'Push', weekday: 'TUE', exercises: getSessionExercises('Push') }, run: { type: 'run', dayName: 'Run', weekday: 'TUE', runType: 'Easy', km: 5, hr: 150 }, sport: { type: 'sport', dayName: 'Cycling', weekday: 'TUE', sportType: 'Cycling', note: 'Endurance ride' } }[kind];
+      window.startTodaySession = () => { __opened.push('session'); }; window.openRunLog = () => { __opened.push('run'); }; window.getTodayActivity = () => JSON.parse(JSON.stringify(act)); _lgRoute = null; },
     act: () => { _handleDeepLink('trovo://start'); },
-    until: () => __opened.length > 0 || getTodayActivity().type === 'sport',
-    check: () => __opened.length === (getTodayActivity().type === 'sport' ? 0 : 1),
-    after: () => { window.startTodaySession = __keep[0]; window.openRunLog = __keep[1]; logSubTab = 'workout'; } },
+    until: (kind) => __opened.length > 0 || kind === 'sport' || (kind === 'run' && _fpTabWanted('log')),
+    check: (kind) => { const form = _fpTabWanted('log') && _lgRoute ? _lgRoute.form : ''; return __opened.join() === (kind === 'lift' ? 'session' : kind === 'run' && !_fpTabWanted('log') ? 'run' : '') && (kind === 'lift' || (logSubTab === (kind === 'run' ? 'run' : 'Cycling') && (!_fpTabWanted('log') || form === (kind === 'run' ? 'run' : 'activity:Cycling')))); },
+    after: () => { [window.startTodaySession, window.openRunLog, window.getTodayActivity] = __keep; logSubTab = 'workout'; _lgRoute = null; } })),
   { name: "openDeckRunner's resume", from: 'settings', tab: 'log', pre: () => { switchTab('log'); openDeckRunner('Push', true); },
     act: () => { openDeckRunner(); },
     check: () => runnerOpen && document.getElementById('runner-root').style.display === 'block',
@@ -181,6 +185,7 @@ const TOUR = [
     after: () => { closeStarterIntake(); } },
 ];
 const ARGS = { applyStarterRoutine: STARTER, '"Set up the AI Coach" (no key)': KEY };
+['lift', 'run', 'sport'].forEach((kind) => { ARGS['trovo://start (_handleDeepLink), ' + DAY + kind] = kind; });
 
 const runs = (s, shell) => (!s.only || s.only.indexOf(shell) >= 0) && s.but !== shell;
 
