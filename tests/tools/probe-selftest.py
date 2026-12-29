@@ -499,8 +499,9 @@ EVENTS = {
     'log.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
     'log.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'watchTabs': _alt({'ok': oneof(True), 'ms': 'num'}, {'ok': oneof(False), 'error': 'str'}),
-    'tabs': _all(lambda e: '; '.join(shape(e, {'tab': TAB, 'native': 'bool', 'page': 'bool', 'ground': 'bool', 'bar': 'bool'})) or None,
-                 _only('tab', 'native', 'page', 'ground', 'bar')),
+    'tabs': _all(lambda e: '; '.join(shape(e, {'tab': TAB, 'native': 'bool', 'page': 'bool', 'ground': 'bool', 'bar': 'bool',
+                                               'workout': oneof('small', 'full', 'web')})) or None,      # where a workout stands (build 68)
+                 _only('tab', 'native', 'page', 'ground', 'bar', 'workout')),
     'openURL': _alt({'ran': oneof(True), 'url': 'str', 'opened': 'bool'}, {'ran': 'bool', 'error': 'str'}),
     'openURLOnActive': _alt({'url': 'str', 'fired': oneof(True), 'opened': 'bool'}, {'ran': 'bool', 'url': 'str', 'armed': oneof(True)},
                             ok=lambda e: 'fired' in e),
