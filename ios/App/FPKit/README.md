@@ -194,6 +194,11 @@ without a word, since the change has its own words and its Undo. It hands back o
 `ProgrammeDesk.liftOnSheet` says whether an open exercise stands on the sheet or in its row's place. Pulled away by a finger
 or by another tab (`Press.dragged`), what was typed for an exercise is kept by its key and stands there when it is opened
 again; Cancel (`.close`) and a Save end it. Its tests walk at random over all of it, answers late, lost and out of order.
+`ProgrammePlan.bars` makes the heights of the weeks' bars out of `heavy`, how heavy the day on the glass is in each week
+beside its first (never out of sets and repetitions: those go down where the loads go up). `ProgrammeDrag` is the way of an
+exercise that a finger takes to another place of its day: a superset is one place (`Day.places`), the others are passed
+where they stood before, so that the way back is the way there; `Press.place` asks the page, and until its own order comes
+the desk lays the move over the plan (`shownDay`), or takes it back when nothing came of it.
 Fixtures: `Fixtures/programme`, all the page's (`node tests/golden/dump-programme.js`).
 
 `ClimbPlot.swift` (build 69) places the picture of an exercise's weeks, for any width and for heights from 104 to 330 pt: the
@@ -1191,7 +1196,10 @@ programme` is refused, `not-presentable: programme is never presented`, and ther
 | File | Holds |
 |---|---|
 | `Programme/ProgrammeStore.swift` | `ProgrammeStore`, one page: it carries out the orders of FPCore's `ProgrammeDesk` (an intent and its answer, a toast, the way off the stack). `ProgrammeShelf`, those that stand on one tab's stack: made as a key comes into the path, let go as it leaves, one of them on the glass at most |
-| `Programme/ProgrammeScreen.swift` | The page itself, by what the desk holds: the programme, a filed workout, or that it could not be read, with Try again |
+| `Programme/ProgrammeScreen.swift` | The page itself, by what the desk holds: the programme (the weeks over it, a day, its button over the tab bar), a filed workout, or that it could not be read, with Try again |
+| `Programme/ProgrammeWeeks.swift` | The weeks as bars, how heavy the day on the glass is in each; a finger that runs along them turns the week, for VoiceOver they are one adjustable element |
+| `Programme/ProgrammeDayView.swift` | A day in the week on the glass: its head, the other days (`LogSegments`), what is said of it, its exercises or what it could start with, its last workout, the next round |
+| `Programme/ProgrammeRows.swift` | Its exercises, each a press; one that is held (UIKit's long press, 0.38 s) comes loose and goes with the finger, the list along with it near the end of what is seen (`ProgrammeCarrier`) |
 | `Programme/ProgrammeSheet.swift` | The one sheet over a page of it (`ProgrammeSheet`, held by the shelf over its tab's own controller): the exercise that is open, the list, a set. `ProgrammeSheetHolder.Drawn` is what stands on it; until the next thing's answer has come what stood there stays, so nothing slides down to come up again. `ProgrammeLiftSheet` gives an exercise's numbers one place between the head and Save, whatever is asked |
 | `Programme/ProgrammeLiftView.swift` | An exercise to be changed: its weight, how many sets of how many, how hard, its weeks, the questions, the sentence over the button. What holds it comes with it |
 | `Programme/ProgrammeClimb.swift` | The picture of its weeks (`ClimbPlot`), as they are and with what is typed; a finger along it reads each week |
@@ -1209,6 +1217,11 @@ programme` is refused, `not-presentable: programme is never presented`, and ther
   way (`putAway`), and none of them loses what was typed for an exercise.
 - `logs` rises whenever something the page reads has changed: another number, another document, a sheet of the page's that
   went and the tab in front again read it anew. Another document counts from the start, so its first model always does.
+- **The bar has two lines** (`TabUnder` in `Tabs/TabStack.swift`): the week over what it is, and in another week than this one
+  the way back to it, a press. A page over this one (a day's last workout) comes by the desk's order `.push` and the shelf.
+- **Whose drag it is.** Up and down is the list's. To the side it is the day beside this one's, and where there is none that
+  way, or from the screen's left edge, the way back's (`ProgressSideways`; iOS 26 takes a drag to the right anywhere on a
+  pushed page as Back, so the day's own is asked first). A finger that rests on a row takes the row, and then nobody else's.
 - **One mark a tab** (`ScreenMarkers.change`): `presenting.programme.marker` stands while a page of it is on the glass, in the
   place of the tab's own, so a death there turns the programme off and leaves the tab.
 - Switched off in the middle, by the policy file, a verdict or this iPhone's switch, its pages go from every stack
