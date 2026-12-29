@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-4"/>
+<meta name="build" content="20261229-5"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -5147,11 +5147,21 @@ function _prBeats(w, best){ w=parseFloat(w)||0; best=parseFloat(best)||0; return
 // stamped with what it set (_wwStamp). o.live: a workout finished now and filed on the day it
 // began (it ran past midnight) is no backfill, nor is a wrist session drained with nothing done
 // in the app since its finish (_wristLive).
+// Of a lift that stands twice in a workout (the Coach files a top set and its back-offs so) the heaviest entry: the last one's load
+// was read as what the lift stands at. Lifts without a load are left out.
+function _heaviest(exs){
+  var at={}, out=[];
+  (exs||[]).forEach(function(e){
+    var v=_exLoad(e), n=e && e.name; if(!(v>0)) return;
+    if(!Object.prototype.hasOwnProperty.call(at, n)){ at[n]=out.length; out.push(e); } else if(v>_exLoad(out[at[n]])) out[at[n]]=e;
+  });
+  return out;
+}
 function _setWorkingWeights(exs, date, rec, o){
   var w=getWeights(), d=String(date||todayISO()), back=d<todayISO() && !(o && o.live), set={}, wrote=[];
   var newer=function(n){ return getSessions().some(function(x){ return x && String(x.date)>d && (x.exercises||[]).some(function(y){ return y && y.name===n; }); }); };
-  (exs||[]).forEach(function(e){
-    var v=parseFloat(e && e.weight); if(!(v>0) || newer(e.name)) return;
+  _heaviest(exs).forEach(function(e){
+    var v=parseFloat(e.weight); if(newer(e.name)) return;
     if(back && (parseFloat(w[e.name])||0)>v) return;
     var p=parseFloat(w[e.name]);
     if(!(Math.abs((p||0)-v)<0.01)) set[e.name]=[p>0?p:null, v];
@@ -5200,7 +5210,7 @@ function _exLoad(e){
 }
 function _newestLog(n, ss){
   var hit=null;
-  (ss||getSessions()).some(function(s){ return ((s&&s.exercises)||[]).some(function(e){ var v=(e && e.name===n) ? _exLoad(e) : 0; if(v>0){ hit={v:v, s:s}; return true; } return false; }); });
+  (ss||getSessions()).some(function(s){ var e=_heaviest(((s && s.exercises)||[]).filter(function(x){ return x && x.name===n; }))[0]; if(e) hit={v:_exLoad(e), s:s}; return !!e; });
   return hit;
 }
 function _newestLoad(n, ss){ var x=_newestLog(n, ss); return x ? x.v : null; }
@@ -16619,7 +16629,6 @@ function closeSessionEditor(){
   var el=document.getElementById('sessEditOverlay');
   if(el)el.remove();
 }
-var _sessEditRenamed=[];
 // A logged lift with its sets corrected (the sheet, the coach's edit_session): what the fix does not touch stays
 // with it (its note, its superset mark), and the nested shape of old imports becomes the flat one.
 function _exFixed(ex, name, reps, wts, rpeLog){
@@ -16627,45 +16636,74 @@ function _exFixed(ex, name, reps, wts, rpeLog){
     weight:wts.length?Math.max.apply(null,wts):0, weightLog:wts,
     rpe:(Array.isArray(ex.sets)?(ex.sets[0]&&ex.sets[0].rpe)||'':(ex.rpe!=null?ex.rpe:'')), rpeLog:rpeLog});
 }
-function saveSessionEdit(){
-  var sessions=getSessions();
-  var s=sessions.find(function(x){ return x.id===_sessEditId; });
-  if(!s){ closeSessionEditor(); return; }
-  _sessEditRenamed=[];
-  // The lifts whose top set was corrected: only their working weights follow, as with the
-  // coach's edit_session. A reps fix on one lift used to reset every lift in the session to
-  // its logged load, undoing a +5 written since, and so did a back-off set's fix or a rename
-  // (a rename takes the old name's working weight along: _afterSessionEdit).
-  var loadFixed=[];
-  s.exercises=(s.exercises||[]).map(function(ex,ei){
-    var pair=_exSetPairs(ex);
-    var reps=[], wts=[];
-    pair.forEach(function(p,si){
-      var rEl=document.getElementById('se_'+ei+'_'+si+'_r');
-      var wEl=document.getElementById('se_'+ei+'_'+si+'_w');
-      reps.push(Math.max(0, parseInt(rEl&&rEl.value)||0));
-      // Typed in the display unit. An untouched field keeps the stored load exactly: in kg
-      // the prefilled value is rounded, and writing it back moved every set (and records).
-      var _typed=parseFloat(wEl&&wEl.value), _shown=(p[1]!==''&&p[1]!=null)?wDisp(p[1]):NaN;
-      if(wEl && _typed===_shown) wts.push(parseFloat(p[1])||0);
-      else wts.push(Math.max(0, wStore(_typed||0)));
-    });
-    var top=wts.length?Math.max.apply(null,wts):0;
-    var top0=pair.reduce(function(m,p){ return Math.max(m, parseFloat(p[1])||0); }, 0);
-    var nEl=document.getElementById('se_'+ei+'_name');
-    var newName=nEl && String(nEl.value||'').trim() ? String(nEl.value).trim() : ex.name;
-    if(newName!==ex.name) _sessEditRenamed.push({from:ex.name, to:newName});
-    if(Math.abs(top-top0)>0.01) loadFixed.push(newName);
-    return _exFixed(ex, newName, reps, wts, Array.isArray(ex.rpeLog)?ex.rpeLog:undefined);
+// ── A past workout put right ── The one way a logged workout is changed by its owner: the sheet above and, from build 69, the native
+// page come through it; no field is read here and nothing is said. to is all of the workout as it should stand (_sessTo gives it as it
+// does): [{i: the lift's place in the log, -1 for one left out then, name, sets:[[reps, lb, effort], …]}]; a lift that is not in it, or
+// has no set left, goes. Answers null when there is nothing to do (no such workout, no change, or none of its lifts would be left: it is
+// deleted then, not emptied), false when there was no room (lsSet has said so), else {renamed, undo}. undo puts the stores back to the
+// byte; once more was written since, this workout alone goes back, and one that was changed again stays as it is.
+function _sessTo(s){
+  return ((s && s.exercises)||[]).map(function(ex, i){
+    var l=Array.isArray(ex.rpeLog) ? ex.rpeLog : Array.isArray(ex.sets) ? ex.sets.map(function(x){ return x && x.rpe; }) : [];
+    return {i:i, name:ex.name, sets:_exSetPairs(ex).map(function(p, j){ return [p[0], p[1], l[j]]; })};
   });
-  // A failed save keeps the sheet open to retry after freeing space; the
-  // old path closed it, toasted 'Updated' and moved the records anyway.
-  if(!lsSet('kt_sessions', sessions)) return;
-  _afterSessionEdit(s, sessions, _sessEditRenamed, loadFixed);
+}
+function _sessFix(id, to, date){
+  var ss=getSessions(), s=_logById(ss, id, date), J=JSON.stringify, keys=['kt_sessions','kt_weights','kt_prs','kt_ex_notes','kt_routine_backup'];
+  var top=function(l){ return l.reduce(function(m, x){ return Math.max(m, parseFloat(x[1])||0); }, 0); }, off=function(a, b){ return Math.abs(a-b)>0.01; };
+  var tops=function(l){ var o=Object.create(null); l.forEach(function(x){ o[x.name]=Math.max(o[x.name]||0, top(x.sets)); }); return o; };   // of a lift, however often it stands there
+  to=(to||[]).filter(function(x){ return x && x.sets.length; });
+  var had=_sessTo(s); if(!s || !to.length || J(to)===J(had)) return null;
+  var was=keys.map(_setGet), before=J(s), exs=s.exercises, renamed=[], fixed=[], added=[], T0=tops(had), T1=tops(to), gone=exs.filter(function(ex, i){ return !(ex.name in T1) && !to.some(function(x){ return x.i===i; }); });
+  var loads=_newestLoads([{exercises:gone}]);
+  s.exercises=to.map(function(x){
+    var ex=exs[x.i], old=ex && had[x.i], reps=x.sets.map(function(y){ return y[0]; }), wts=x.sets.map(function(y){ return y[1]; }), rpe=x.sets.map(function(y){ return y[2]==null ? '' : y[2]; });
+    var same=old && Array.isArray(ex.rpeLog) && J(old.sets.map(function(y){ return y[2]; }))===J(x.sets.map(function(y){ return y[2]; }));
+    var out=_exFixed(ex||{}, x.name, reps, wts, same ? ex.rpeLog : rpe.join('') ? rpe : undefined);
+    if(!ex) added.push(out);
+    else if(x.name!==ex.name){ renamed.push({from:ex.name, to:x.name}); if(off(top(x.sets), top(old.sets))) fixed.push(x.name); }
+    return out;
+  });
+  Object.keys(T1).forEach(function(n){ if(n in T0 && off(T0[n], T1[n]) && !renamed.some(function(r){ return r.to===n; })) fixed.push(n); });   // a new name brings its own (_afterSessionEdit)
+  if(!lsSet('kt_sessions', ss)) return false;
+  _afterSessionEdit(s, ss, renamed, fixed);
+  if(added.length) _setWorkingWeights(added, s.date, s);
+  if(gone.length){
+    _workingWeightsFollow(loads);
+    if(s.wSet){ s.wSet=Object.assign({}, s.wSet); gone.forEach(function(ex){ delete s.wSet[ex.name]; }); lsSet('kt_sessions', getSessions()); }
+  }
+  var now=keys.map(_setGet), left=J(_logById(getSessions(), id, date));
+  return {renamed:renamed, undo:function(){
+    if(keys.every(function(k, i){ return _setGet(k)===now[i]; })) keys.forEach(function(k, i){ if(was[i]!==now[i]) _lsPut(k, was[i]); });
+    else {
+      var list=getSessions(), x=_logById(list, id, date);
+      if(!x || J(x)!==left){ showToast('This workout has changed since. It stays as it is.', 'err'); return false; }
+      if(!lsSet('kt_sessions', list.map(function(l){ return l===x ? JSON.parse(before) : l; }))) return false;
+      [1, 3].forEach(function(i){   // the working weights and the notes: what this fix wrote, where it still stands
+        var a=JSON.parse(was[i]||'{}'), b=JSON.parse(now[i]||'{}'), c=lsGet(keys[i])||{};
+        Object.keys(Object.assign({}, a, b)).forEach(function(n){ if(J(a[n])===J(b[n]) || J(c[n])!==J(b[n])) return; if(n in a) c[n]=a[n]; else delete c[n]; });
+        lsSet(keys[i], c);
+      });
+      recomputePRs();
+    }
+    invalidateCoachCard(); render(); return true;
+  }};
+}
+function saveSessionEdit(){
+  var s=getSessions().find(function(x){ return x.id===_sessEditId; }), val=function(id){ var e=document.getElementById(id); return e ? e.value : ''; };
+  if(!s){ closeSessionEditor(); return; }
+  // Typed in the display unit. An untouched field keeps the stored load exactly: in kg the prefilled value is
+  // rounded, and writing it back moved every set (and records).
+  var did=_sessFix(s.id, _sessTo(s).map(function(x, ei){
+    return {i:x.i, name:String(val('se_'+ei+'_name')).trim()||x.name, sets:x.sets.map(function(y, si){
+      var typed=parseFloat(val('se_'+ei+'_'+si+'_w')), lb=parseFloat(y[1])||0;
+      return [Math.max(0, parseInt(val('se_'+ei+'_'+si+'_r'))||0), typed===wDisp(lb) ? lb : Math.max(0, wStore(typed||0)), y[2]];
+    })};
+  }));
+  if(did===false) return;   // the sheet stays, to try again once there is room
   closeSessionEditor();
-  showToast(_sessEditRenamed.length
-    ? 'Updated \u00b7 now logged as '+_sessEditRenamed[0].to
-    : 'Session updated');
+  if(!did) return;
+  showUndoToast(did.renamed.length ? 'Now logged as '+did.renamed[0].to : 'Workout corrected', did.undo);
   render();
 }
 // After a logged session is corrected — by the history editor or the coach's
@@ -16679,9 +16717,9 @@ function _afterSessionEdit(s, sessions, renamed, only){
     return o!==s && String(o.date||'')>String(s.date||'') &&
       (o.exercises||[]).some(function(e2){ return e2 && e2.name===n; });
   }); };
-  s.exercises.forEach(function(ex){
+  _heaviest(s.exercises).forEach(function(ex){
     if(only && only.indexOf(ex.name)<0) return;
-    var w=parseFloat(ex.weight); if(!(w>0)) return;
+    var w=_exLoad(ex);
     if(!newerOf(ex.name)){
       var p=parseFloat(wts2[ex.name]);
       if(!(Math.abs((p||0)-w)<0.01)) wch[ex.name]=[p>0?p:null, w];
