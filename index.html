@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-6"/>
+<meta name="build" content="20261229-7"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14541,18 +14541,23 @@ function _rtAddPick(slot, name){
     {undoLabel:name+' added to '+_dayLabel(slot)+' from week '+(c+1)+' on', scope:'routines'});
 }
 // ── the editor ──
-function _rtOpenEdit(slot, name){
-  var cr=getCustomRoutine(), c=currentWeek-1, r=_progRow(cr.weeks[c], slot.toLowerCase(), name); if(!r) return;
+// A change to one lift as it is being made: what its row has in week c+1, and what is typed over it.
+function _rtDraft(cr, slot, name, c){
+  var r=_progRow(cr.weeks[c], slot.toLowerCase(), name); if(!r) return null;
   var repsN=_repsNum(r.reps), plain=(typeof r.reps==='number' || /^\d+$/.test(String(r.reps)));
-  _rtEdit={slot:slot, name:name, sets:parseInt(r.sets)||3, reps:plain?repsN:r.reps, repsPlain:plain, w:wDisp(parseFloat(r.weight)||0), rpe:parseInt(r.rpe)||8,
+  var e={slot:slot, name:name, c:c, sets:parseInt(r.sets)||3, reps:plain?repsN:r.reps, repsPlain:plain, w:wDisp(parseFloat(r.weight)||0), rpe:parseInt(r.rpe)||8,
     scope:'from', every:false, climb:'climb', swapTo:null, picking:false, q:''};
-  var P=_progPlaces(cr.weeks[c][slot.toLowerCase()]); _rtEdit.at=_rtEdit.at0=_progPlaceOf(P, name); _rtEdit.places=P.length;
-  _rtEdit.pair=(P[_rtEdit.at]||[]).filter(function(x){ return x.name!==name; }).map(function(x){ return x.name; })[0]||'';
+  var P=_progPlaces(cr.weeks[c][slot.toLowerCase()]); e.at=e.at0=_progPlaceOf(P, name); e.places=P.length;
+  e.pair=(P[e.at]||[]).filter(function(x){ return x.name!==name; }).map(function(x){ return x.name; })[0]||'';
   // What the editor opened with: Save writes only what differs from it. Comparing the shown
   // kg (rounded to 0.5) with the stored lb, or a defaulted RPE 8 with none, rewrote untouched
   // loads down the programme and marked the row EDITED.
-  _rtEdit.sets0=_rtEdit.sets; _rtEdit.reps0=_rtEdit.reps; _rtEdit.own=[_rtEdit.reps, plain]; _rtEdit.w0=_rtEdit.w; _rtEdit.rpe0=_rtEdit.rpe;
-  _paintRoutines();
+  e.sets0=e.sets; e.reps0=e.reps; e.own=[e.reps, plain]; e.w0=e.w; e.rpe0=e.rpe;
+  return e;
+}
+function _rtOpenEdit(slot, name){
+  var e=_rtDraft(getCustomRoutine(), slot, name, currentWeek-1); if(!e) return;
+  _rtEdit=e; _paintRoutines();
   var t=document.getElementById('rtEditTitle'); if(t){ try{ t.focus({preventScroll:true}); }catch(e){} }
 }
 // One step the way it was pressed, never past the bounds; a row already outside them (a
@@ -14578,7 +14583,7 @@ function _rtSwapPick(name){
 }
 // Apply the editor's draft to a programme (the preview runs it on a copy).
 function _rtApply(cr, e){
-  var slot=e.slot.toLowerCase(), c=currentWeek-1, name=e.name, only=(e.scope==='only'), n=0;
+  var slot=e.slot.toLowerCase(), c=e.c===undefined ? currentWeek-1 : e.c, name=e.name, only=(e.scope==='only'), n=0;
   var st=_progRow(cr.weeks[c], slot, name); if(!st) return false;
   var wTouched=(e.w0===undefined) || Math.abs(e.w-e.w0)>0.001;
   var wLb=e.w>0 ? wStore(e.w) : 0;
@@ -14602,7 +14607,7 @@ function _rtApply(cr, e){
   return n;
 }
 function _rtPreview(cr, e){
-  var copy=JSON.parse(JSON.stringify(cr)), c=currentWeek-1, slot=e.slot.toLowerCase(), name=e.swapTo||e.name;
+  var copy=JSON.parse(JSON.stringify(cr)), c=e.c, slot=e.slot.toLowerCase(), name=e.swapTo||e.name;
   var res=_rtApply(copy, e);
   var cells=[];
   for(var j=c;j<copy.weeks.length;j++){
@@ -14613,8 +14618,46 @@ function _rtPreview(cr, e){
   }
   return {refused:res===-1, html:cells.join('')};
 }
+// ── What a change would do, before it is saved ── for a screen that shows it: the lift's weight in every week before and after
+// (null where the lift is not or names none), and one sentence. All of it is read off the two programmes, never off the draft.
+function _pgTry(cr, e){
+  var copy=JSON.parse(JSON.stringify(cr)), key=e.slot.toLowerCase(), res=_rtApply(copy, e);
+  var loads=function(P, name){ return P.weeks.map(function(w){ var r=_progRow(w, key, name), x=r ? _pgTop(r) : 0; return x>0 ? wDisp(x) : null; }); };
+  var o={was:loads(cr, e.name), refused:res===-1, next:null, say:''};
+  if(!o.refused){ o.next=loads(copy, e.swapTo||e.name); o.say=_pgSaid(cr, copy, e); }
+  return o;
+}
+function _pgTop(r){ return Math.max.apply(null, _wkPlan(r).loads); }
+function _pgScheme(r){ var p=_wkPlan(r); return _lgSets(r.name, p.reps, p.loads.map(function(){ return 0; })); }
+// [2,3,4,5,8] is "weeks 2 to 5 and 8".
+function _pgWeeks(a){
+  var runs=[]; a.forEach(function(n){ var l=runs[runs.length-1]; if(l && l[l.length-1]===n-1) l.push(n); else runs.push([n]); });
+  var t=[]; runs.forEach(function(l){ if(l.length>2) t.push(l[0]+' to '+l[l.length-1]); else t=t.concat(l); });
+  return (a.length>1 ? 'weeks ' : 'week ')+_prgAnd(t);
+}
+function _pgSaid(A, B, e){
+  var key=e.slot.toLowerCase(), c=e.c, to=e.swapTo||e.name, W=B.weeks, a=_progRow(A.weeks[c], key, e.name), b=_progRow(W[c], key, to), swap=to!==e.name;
+  if(!a || !b || JSON.stringify(A.weeks)===JSON.stringify(W)) return '';
+  var p=_wkPlan(b), top=_pgTop(b), sets=_lgSets(to, p.reps, p.loads), pa=_wkPlan(a), put=function(P, r){ return _progPlaceOf(_progPlaces(P.weeks[c][key]), r.name); };
+  var set=swap || sets!==_lgSets(e.name, pa.reps, pa.loads), load=swap || wDisp(top)!==wDisp(_pgTop(a)), own=/ at /.test(sets), what=[];
+  var later=W.some(function(w, i){ return i>c && JSON.stringify(w[key])!==JSON.stringify(A.weeks[i][key]); });
+  var where=later ? 'from week '+(c+1)+' on' : 'in week '+(c+1)+(c+1<W.length ? ' alone' : ', the last one'), bare=_bodyAlone(to), tail='';
+  if(set) what.push(sets+(!load || own ? '' : ' at '+(top>0 ? _prLoadTxt(to, top) : bare ? 'body weight' : 'a weight you choose as you train')));
+  else if(load) what.push(top>0 ? _prLoadTxt(to, top) : bare ? 'body weight alone' : 'no weight');
+  if(!swap && String(a.rpe)!==String(b.rpe) && _effortAsked(to)) what.push(_effortLeft(b.rpe)+' in each set');
+  if(!swap && put(A, a)!==put(B, b)) what.push(['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth'][put(B, b)]+' on the day');
+  var work=[]; W.forEach(function(w, i){ var r=i>c && !_isDeloadWk(w) && _progRow(w, key, to); if(r) work.push({n:i+1, r:r}); });
+  if(load && later && top>0){ var best=null; work.forEach(function(x){ var d=_pgTop(x.r); if(wDisp(d)>wDisp(best ? best.w : top)) best={w:d, n:x.n}; }); if(best) tail=', up to '+_prLoadTxt(to, best.w)+' by week '+best.n; }
+  if(load && !set && !(top>0) && !bare) tail=': you choose it as you train';
+  var t=swap ? to+' instead of '+e.name+' '+where+', with '+what[0]+tail : _prgAnd(what)+' '+where+tail;
+  // the weeks to come that have other sets or reps than this one
+  var other={}, names=[]; if(set && later) work.forEach(function(x){ var k=_pgScheme(x.r); if(k===_pgScheme(b)) return; if(!other[k]){ other[k]=[]; names.push(k); } other[k].push(x.n); });
+  var n=names.reduce(function(m, k){ return m+other[k].length; }, 0);
+  if(n) t+='. '+_lgUpper(names.length>2 ? _plural(n, 'later week')+' have sets and reps of their own' : names.map(function(k){ return _pgWeeks(other[k])+(other[k].length>1 ? ' have ' : ' has ')+k; }).join(', '));
+  return _lgUpper(t)+'.';
+}
 function _rtEditHTML(cr, c){
-  var e=_rtEdit, key=e.slot.toLowerCase(), r=_progRow(cr.weeks[c], key, e.name);
+  var e=_rtEdit; e.c=c; var key=e.slot.toLowerCase(), r=_progRow(cr.weeks[c], key, e.name);
   if(!r){ _rtEdit=null; return ''; }
   var flat=true, any=false, P=parseFloat(r.weight)||0;
   for(var j=c+1;j<cr.weeks.length;j++){ if(_isDeloadWk(cr.weeks[j])) continue; var x=_progRow(cr.weeks[j],key,e.name); if(!x) continue; any=true; if(Math.abs((parseFloat(x.weight)||0)-P)>0.05) flat=false; }
@@ -14665,7 +14708,7 @@ function _rtEditHTML(cr, c){
 function _rtSet(k, v){ var e=_rtEdit; if(!e) return; if(k==='every') e.every=(v==='every'); else e[k]=v; _paintRoutines(); }
 function _rtSave(){
   var e=_rtEdit; if(!e) return;
-  var c=currentWeek-1, lbl=_dayLabel(e.slot);
+  var c=e.c=currentWeek-1, lbl=_dayLabel(e.slot);
   var res=_commitRoutine(function(cr){ return _rtApply(cr, e); },
     {undoLabel:lbl+' updated '+(e.scope==='only'?'for week '+(c+1):'from week '+(c+1)+' on'), scope:'routines', noRender:false});
   if(res===-1){ showToast('That lift is already on this day','err'); return; }
