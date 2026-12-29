@@ -68,6 +68,7 @@ serial('B: one exercise: what can be typed, and what is asked only when it matte
   eq(o.menu.map((m) => m.title + ' ' + J(m.tap)), ['Swap for another exercise {"page":"swap:3/Push/Bench Press"}', 'Move down {"act":"place:3/Push/Bench Press","value":"1"}', 'Take it off Push {"act":"off:3/Push/Bench Press"}'], 'the main lift, first of the day');
   o = await read(p, '3/Push/Bench Press', { load: '195', sets: '5', count: '5' });
   eq([o.say, o.can, o.next, o.asks.map((a) => a.id + '=' + a.value + ': ' + a.options.map((x) => x.title).join(' / '))], ['5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4.', true, [175, 180, 195, 132.5, 205, 210, 215, 132.5, 220, 225, 230, 132.5], ['for=on: From week 3 on / Only week 3', 'same=same: The weeks with 4 sets of 6 / Every week']], 'three numbers changed');
+  eq([o.asks[1].text, (await read(p, '3/Push/Bench Press', { count: '5' })).asks[1].text], ['Which weeks get 5 sets of 5', 'Which weeks get 4 sets of 5'], 'the question says what they would get');
   eq((await read(p, '3/Push/Bench Press', { sets: '5' })).asks.length, 1, 'every week to come has 4 sets: nothing to ask'); eq((await read(p, '3/Push/Bench Press', { count: '5' })).asks[1].options[0].title, 'The weeks with 6 reps', 'weeks 9 to 11 have 4');
   o = await read(p, '3/Push/Overhead Press', { load: '100' }); eq([o.asks[1], o.menu.map((m) => m.title)], [{ id: 'climb', text: 'The coach kept it at one weight', value: 'climb', options: [{ value: 'climb', title: 'Let it climb like the others' }, { value: 'hold', title: 'Keep it there' }] }, ['Swap for another exercise', 'Make it the main lift', 'Move up', 'Move down', 'Take it off Push']], 'one kept flat');
   eq([(await read(p, '3/Push/Overhead Press', { load: '100', climb: 'hold' })).say, (await read(p, '3/Push/Overhead Press', { load: '100', 'for': 'only' })).say], ['100 lb from week 3 on.', '100 lb in week 3 alone.'], 'the answers count');
@@ -80,7 +81,7 @@ serial('B: one exercise: what can be typed, and what is asked only when it matte
 
 serial('B: how hard it is to be, in words; and one of a week gone by that is not there any more', () => using({ seed: seed() }, async (app, p) => {
   const o = await read(p, '3/Push/Bench Press'), said = []; for (const v of ['10', '9', '8', '7', '6', '5']) said.push((await read(p, '3/Push/Bench Press', { effort: v })).effort.line);
-  eq([o.effort.text, o.effort.options.map((x) => x.title), said], ['How many more should you have left?', ['0', '1', '2', '3', '4+'], ['Go to the limit', 'Stop with 1 more possible', 'Stop with 2 more possible', 'Stop with 3 more possible', 'Stop with 4 or more possible', 'Stop with 4 or more possible']], 'the question and its answer in a line');
+  eq([o.effort.text, o.effort.options.map((x) => x.title), said], ['How many more reps should you have left?', ['0', '1', '2', '3', '4+'], ['Go to the limit', 'Stop with 1 more possible', 'Stop with 2 more possible', 'Stop with 3 more possible', 'Stop with 4 or more possible', 'Stop with 4 or more possible']], 'the question and its answer in a line');
   await p.evaluate(CHANGED); eq([(await read(p, '2/Pull/Barbell Curl')).over, (await read(p, '3/Push/Bench Press')).over], [{ text: 'Week 2 is over. Barbell Curl is not on Pull this week.' }, undefined], 'taken off since');
 }));
 

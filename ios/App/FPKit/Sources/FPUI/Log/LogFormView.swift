@@ -375,6 +375,9 @@ struct LogFormHead: View {
     let saving: Bool
     /// The button's word.
     var says = "Save"
+    /// In the button's place while it is not there: what else can be done with it, and what a press on one does.
+    var menu: [WorkoutModel.Row] = []
+    var pick: (ProgressTap) -> Void = { _ in }
     /// nil: there is nothing to cancel.
     let cancel: (() -> Void)?
     let done: () -> Void
@@ -405,7 +408,13 @@ struct LogFormHead: View {
     private var left: some View { ZStack(alignment: .leading) { Color.clear.frame(height: 1); if let cancel { button("Cancel", 520, cancel) } } }
 
     /// Its place is kept while it is not there, so that the name stays in the middle.
-    private var right: some View { ZStack(alignment: .trailing) { Color.clear.frame(height: 1); if save { button(says, 700, done).disabled(saving).opacity(saving ? 0.4 : 1) } } }
+    private var right: some View {
+        ZStack(alignment: .trailing) {
+            Color.clear.frame(height: 1)
+            if save { button(says, 700, done).disabled(saving).opacity(saving ? 0.4 : 1) }
+            else if !menu.isEmpty { WorkoutMenu(rows: menu, spoken: title + ", more", press: pick).padding(.trailing, 4) }
+        }
+    }
 
     private func button(_ s: String, _ weight: Int, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {

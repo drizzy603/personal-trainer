@@ -45,6 +45,7 @@ final class ProgressDeck: UIViewController, NativeTabFront {
         super.init(nibName: nil, bundle: nil)
         // the card's own margins are from the glass' edges, whatever the bar takes
         layer.safeAreaRegions = []
+        store.programme.stand(over: self)
     }
 
     @available(*, unavailable)

@@ -87,6 +87,9 @@ final class SettingsHost: NativeTabHost {
     /// The new document has taken the native Settings over and its model is drawn.
     func linked() { tell("linked") { store.linked() } }
 
+    /// The programme's sheet over one of its pages.
+    var sheet: CGFloat { store.programme.reach }
+
     /// A second tap on the tab.
     func retap() { tell("retap") { store.retap() } }
 

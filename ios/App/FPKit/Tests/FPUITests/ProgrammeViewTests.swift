@@ -273,7 +273,7 @@ final class ProgrammeViewTests: XCTestCase {
         r.settle()
         XCTAssertTrue(r.labels.contains("5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4."), "\(r.labels)")
         let sides = r.views(UISegmentedControl.self)
-        XCTAssertEqual(sides.map(\.accessibilityLabel), ["For how long", "In which of them"])
+        XCTAssertEqual(sides.map(\.accessibilityLabel), ["For how long", "Which weeks get 5 sets of 5"])
         XCTAssertEqual(sides.map { c in (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" } }, [["From week 3 on", "Only week 3"], ["The weeks with 4 sets of 6", "Every week"]])
         XCTAssertEqual(sides.map(\.selectedSegmentIndex), [0, 0])
         _ = n.news()
@@ -287,7 +287,7 @@ final class ProgrammeViewTests: XCTestCase {
         let (n, r) = try numbers("lift")
         XCTAssertNil(r.element("4 or more"))
         r.press("Stop with 2 more possible")
-        XCTAssertTrue(r.labels.contains("How many more should you have left?"))
+        XCTAssertTrue(r.labels.contains("How many more reps should you have left?"))
         XCTAssertEqual(r.element("2")?.traits.contains(.selected), true)
         r.press("4 or more")
         XCTAssertEqual(n.news(), ["answer effort 6"])
@@ -583,12 +583,12 @@ final class ProgrammeViewTests: XCTestCase {
 
     func testAnEmptyDay() throws {
         let (told, r) = try start(on: ["Close Grip Bench Press", "Barbell Curl", "Skull Crushers"])
-        XCTAssertEqual(r.labels, ["Nothing on Arms yet.", "Close Grip Bench Press, Your load, 3 sets of 6", "Barbell Curl, Your load, 3 sets of 10", "Skull Crushers, Your load, 3 sets of 10", "Hammer Curl, Your load, 3 sets of 10",
-                                  "Cable Crunch, Your load, 3 sets of 10", "Put these 3 on Arms", "Choose another exercise", "Ask the Coach to build it"])
+        XCTAssertEqual(r.labels, ["Nothing on Arms yet.", "Tick what you want on it.", "Choose others", "Close Grip Bench Press, Your load, 3 sets of 6", "Barbell Curl, Your load, 3 sets of 10", "Skull Crushers, Your load, 3 sets of 10", "Hammer Curl, Your load, 3 sets of 10",
+                                  "Cable Crunch, Your load, 3 sets of 10", "Put these 3 on Arms", "Ask the Coach to build it"])
         XCTAssertEqual(r.elements.filter { $0.traits.contains(.selected) }.count, 3)
         r.press("Hammer Curl, Your load, 3 sets of 10")
         r.press("Put these 3 on Arms")
-        r.press("Choose another exercise")
+        r.press("Choose others")
         r.press("Ask the Coach to build it")
         XCTAssertEqual(told.presses, [.tick(day: "Arms", name: "Hammer Curl"), .build(day: "Arms"), .tap(.page("add:3/Arms")), .tap(.open("coach:Arms", args: nil))])
         XCTAssertTrue(try start(on: ["Barbell Curl"]).1.labels.contains("Put it on Arms"))

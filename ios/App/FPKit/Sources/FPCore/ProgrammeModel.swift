@@ -276,7 +276,7 @@ public struct ProgrammeLift: Equatable, Sendable {
     }
 
     public struct Effort: Equatable, Sendable {
-        /// "How many more should you have left?"
+        /// "How many more reps should you have left?"
         public let text: String
         /// "Stop with 2 more possible": the answer as it stands.
         public let line: String

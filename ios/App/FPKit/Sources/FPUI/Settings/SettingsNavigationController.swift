@@ -37,6 +37,7 @@ final class SettingsNavigationController: TabStackController, UIDocumentPickerDe
             }
         }
         store.stage = self
+        store.programme.stand(over: self)
         modelChanged()
         if !store.path.isEmpty { pathChanged(animated: false) }
     }

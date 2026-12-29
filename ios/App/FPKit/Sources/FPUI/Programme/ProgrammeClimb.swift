@@ -12,8 +12,8 @@ struct ProgrammeClimb: View {
     let now: Int
     /// The picture's, without the words over and under it.
     var height: CGFloat = 160
-    /// What it stands on, by which its weights are set off from its lines.
-    var ground = ColorToken.bg
+    /// What it stands on, by which its weights are set off from its lines; nil: the room's own ground.
+    var ground: Color?
     /// A touch this near to the screen's left edge is the way back's.
     var edge: CGFloat = 0
     /// The lighter weeks are named.
@@ -24,7 +24,7 @@ struct ProgrammeClimb: View {
     @State private var read: Int?
     @Environment(\.roomTheme) private var t
 
-    init(lift: ProgrammeLift, light: [Bool], now: Int, height: CGFloat = 160, ground: ColorToken = .bg, edge: CGFloat = 0, names: Bool = true, finger: Int? = nil) {
+    init(lift: ProgrammeLift, light: [Bool], now: Int, height: CGFloat = 160, ground: Color? = nil, edge: CGFloat = 0, names: Bool = true, finger: Int? = nil) {
         self.lift = lift
         self.light = light
         self.now = now
@@ -147,7 +147,7 @@ struct ProgrammeClimb: View {
     private func face(_ size: CGFloat, _ weight: Int) -> UIFont { FPFonts.uiFont(family: t.family(.body), weight: weight, size: size, tabular: true) }
 
     private func draw(_ p: ClimbPlot, _ ctx: inout GraphicsContext) {
-        let text = t.color(.text), accent = t.color(.accent), under = t.color(ground)
+        let text = t.color(.text), accent = t.color(.accent), under = ground ?? t.color(.bg)
         // boxes that touch are one shape: filled each by itself they would show the seams between them
         func boxes(_ all: [ClimbPlot.Box]) -> Path { Path { q in for b in all { q.addRect(CGRect(x: b.x, y: b.y, width: b.wide, height: b.high)) } } }
         ctx.fill(Path(roundedRect: CGRect(x: p.column.x, y: p.column.y, width: p.column.wide, height: p.column.high), cornerRadius: 8), with: .color(text.opacity(0.055)))

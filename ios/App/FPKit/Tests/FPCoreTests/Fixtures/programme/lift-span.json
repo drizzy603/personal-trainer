@@ -60,7 +60,7 @@
   "fixed": true
  },
  "effort": {
-  "text": "How many more should you have left?",
+  "text": "How many more reps should you have left?",
   "line": "Stop with 3 more possible",
   "value": "7",
   "options": [

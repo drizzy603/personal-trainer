@@ -1,5 +1,6 @@
 #if os(iOS)
 import Foundation
+import UIKit
 import os.log
 import FPCore
 
@@ -21,6 +22,8 @@ final class ProgrammeStore: ObservableObject {
         var leave: () -> Void = {}
         /// Its title has other words.
         var titled: () -> Void = {}
+        /// What stands on it, or on the sheet over it, may be another thing.
+        var changed: () -> Void = {}
     }
 
     let key: String
@@ -72,6 +75,7 @@ final class ProgrammeStore: ObservableObject {
         let orders = body(&d, Date(timeIntervalSinceReferenceDate: clock()))
         desk = d
         if title != was { hooks.titled() }
+        hooks.changed()
         for order in orders { carry(order) }
     }
 
@@ -146,15 +150,48 @@ final class ProgrammeShelf {
     var titled: () -> Void = {}
     /// Another one is on the glass, or none any more: whose crash mark stands is for the tab's host to say.
     var turned: () -> Void = {}
+    /// The newest model of its tab: the room and the text size.
+    var look: () -> (any NativeTabModel)? = { nil }
+    /// The sheet reaches as far up as it did not before: the shell's messages stand over it.
+    var floated: () -> Void = {}
+    /// How long the sheet takes no touch once it stands.
+    var sheetRest = ProgrammeDesk.rest
     /// Last in this turn: the page hears that its tab is another one first, or it would answer for the one before.
     var soon: (@escaping @MainActor () -> Void) -> Void = { run in DispatchQueue.main.async { MainActor.assumeIsolated(run) } }
 
     private(set) var stores: [String: ProgrammeStore] = [:]
     private(set) var front: String?
+    /// The one sheet over the page on the glass, on the tab's own controller.
+    private(set) var sheets: SheetSlot<ProgrammeSheet>?
+    var reach: CGFloat { sheets?.reach ?? 0 }
     private var logs: Int?
     private var boot: String?
 
     static func holds(_ key: String) -> Bool { ProgrammePlace(key: key) != nil }
+
+    /// The tab's stack is there: over this controller the sheet comes up.
+    func stand(over c: UIViewController) {
+        sheets = SheetSlot(over: c, wanted: { [weak self] in self?.wanted }, make: { [weak self] key, gone in
+            // it is made for a page that is on the glass
+            ProgrammeSheet(store: self!.stores[key]!, look: self!.look, rest: self!.sheetRest) {
+                gone()
+                self?.stores[key]?.press(.dragged)
+            }
+        }, refused: { [weak self] in self?.putAway() }, moved: { [weak self] in self?.floated() })
+    }
+
+    /// The key of the page the sheet belongs to. It comes with something to draw, and stays while the next thing's answer is on
+    /// its way.
+    private var wanted: String? {
+        guard let front, let desk = stores[front]?.desk, desk.over, sheets?.sheet != nil || ProgrammeSheetHolder.Drawn(desk) != nil else { return nil }
+        return front
+    }
+
+    /// Whatever lies over the page goes with the sheet; what was typed for an exercise is kept.
+    private func putAway() {
+        guard let store = front.flatMap({ stores[$0] }), store.desk.over else { return }
+        store.press(.dragged)
+    }
 
     /// The pages open on the stack, outermost first; `glass`: the tab is in front, and native.
     func stands(_ path: [String], glass: Bool) {
@@ -164,9 +201,11 @@ final class ProgrammeShelf {
             store.hooks.toast = { [weak self] t in self?.toast(t) }
             store.hooks.leave = { [weak self] in self?.leave(key) }
             store.hooks.titled = { [weak self] in self?.titled() }
+            store.hooks.changed = { [weak self] in self?.sheets?.follow() }
             stores[key] = store
         }
         let top = glass ? path.last.flatMap { stores[$0] == nil ? nil : $0 } : nil, was = front
+        if top != was { putAway() }
         front = top
         // the one that went is said before the one that came
         for (key, store) in stores where !path.contains(key) {
@@ -190,8 +229,9 @@ final class ProgrammeShelf {
         }
     }
 
-    /// One of the page's own sheets has gone from over the tab: what it changed is read whether or not a model comes.
-    func visited() { front.flatMap { stores[$0] }?.again() }
+    /// One of the page's own sheets came up over the tab: this one would lie over it. It has gone: what it changed is read
+    /// whether or not a model comes.
+    func visit(_ on: Bool) { if on { putAway() } else { front.flatMap { stores[$0] }?.again() } }
 
     func title(_ key: String) -> String? { stores[key]?.title }
 

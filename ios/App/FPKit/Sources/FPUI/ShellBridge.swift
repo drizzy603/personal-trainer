@@ -514,7 +514,8 @@ public final class ShellBridge: NSObject {
             let tab = root.visit ? nil : root.rules.front.flatMap { b?.tabs[$0] }
             return max(root.barTaken + (tab?.over ?? 0), tab?.sheet ?? 0)
         }
-        b.log?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
+        for store in [b.log?.store, b.progress?.store] { store?.hooks.floated = { [weak b] in b?.screens.barMoved() } }
+        b.settings?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
         b.workout?.store.hooks.floated = { [weak b] in b?.screens.barMoved() }
         // a question stays the tab's it was asked over, whatever tab comes under it; its list is read again before
         // VoiceOver is told where to go on it

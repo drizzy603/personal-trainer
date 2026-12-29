@@ -206,6 +206,8 @@ final class ProgressStore: ObservableObject {
         programme.toast = { [weak self] t in self?.hooks.toast(t) }
         programme.leave = { [weak self] key in self?.close(key) }
         programme.titled = { [weak self] in self?.stage?.modelChanged() }
+        programme.look = { [weak self] in self?.model }
+        programme.floated = { [weak self] in self?.hooks.floated() }
     }
 
     // MARK: Models
@@ -891,12 +893,13 @@ final class ProgressStore: ObservableObject {
             comparing = false
             // what the sheet has changed is in the next model; what is open is read whether or not one comes
             if up { open.forEach(read) }
-            programme.visited()
+            programme.visit(false)
             wanted?.old = true
             formVisit(false)
             return stepPicture()
         }
         opening = nil
+        programme.visit(true)
         formVisit(true)
         stage?.endEditing()
     }

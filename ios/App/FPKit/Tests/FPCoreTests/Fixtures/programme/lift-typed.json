@@ -71,7 +71,7 @@
   "text": "5"
  },
  "effort": {
-  "text": "How many more should you have left?",
+  "text": "How many more reps should you have left?",
   "line": "Stop with 2 more possible",
   "value": "8",
   "options": [
@@ -120,7 +120,7 @@
   },
   {
    "id": "same",
-   "text": "In which of them",
+   "text": "Which weeks get 5 sets of 5",
    "value": "same",
    "options": [
     {

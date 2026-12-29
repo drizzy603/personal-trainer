@@ -44,7 +44,7 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
 
     var snapshot: Intent { store.tab.snapshot }
     var over: CGFloat { store.over }
-    var sheet: CGFloat { deck?.forms.reach ?? 0 }
+    var sheet: CGFloat { max(deck?.forms.reach ?? 0, store.programme.reach) }
 
     func connect(ask: @escaping (Intent, @escaping (PageLink.Outcome) -> Void) -> Void, toast: @escaping (ToastRequest) -> Void) {
         store.hooks.ask = ask

@@ -197,7 +197,7 @@ final class ProgrammeStoreTests: XCTestCase {
         // another document counts from the start: the same number says nothing, and it does not know what stands here
         s.model(boot: "b2", logs: 8)
         XCTAssertEqual(page.news, ["at pg:plan", "read plan"])
-        s.visited()
+        s.visit(false)
         page.answer(Self.done("plan", "plan"), last: "programme.read")
         XCTAssertEqual(page.news, ["read plan"], "one of the page's sheets has gone: once more, after the one that is out")
     }

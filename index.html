@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-17"/>
+<meta name="build" content="20261229-18"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14819,11 +14819,11 @@ function _pgLift(key, f){
   o.many={text:String(e.sets), step:1, least:1, most:20, word:'sets', one:'set'};
   o.count=_wkCountBy({name:to}); o.count.text=e.repsPlain ? String(e.reps) : _lgReps(Array.isArray(e.reps) ? e.reps.join(', ') : e.reps); if(!e.repsPlain) o.count.fixed=true;
   var hard=Math.min(10, Math.max(6, Math.round(e.rpe))), left=_effortLeft(hard);
-  if(!_timedLift(to)) o.effort={text:'How many more should you have left?', line:hard<10 ? 'Stop with '+left : 'Go '+left, value:String(hard), options:_WK_LEFT.map(function(x){ return {value:x[0], title:x[1], spoken:x[2]}; })};
+  if(!_timedLift(to)) o.effort={text:'How many more reps should you have left?', line:hard<10 ? 'Stop with '+left : 'Go '+left, value:String(hard), options:_WK_LEFT.map(function(x){ return {value:x[0], title:x[1], spoken:x[2]}; })};
   var on=e.scope==='from', sets=String(e.sets)!==String(e.sets0), reps=e.repsPlain && JSON.stringify(e.reps)!==JSON.stringify(e.own[0]), asks=[], later=W.filter(function(w, i){ return i>c && !_isDeloadWk(w) && _progRow(w, a.key, a.name); });
   if(c+1<W.length) asks.push({id:'for', text:'For how long', value:on ? 'on' : 'only', options:[{value:'on', title:'From '+wk+' on'}, {value:'only', title:'Only '+wk}]});
   var other=function(k){ return later.some(function(w){ return JSON.stringify(_progRow(w, a.key, a.name)[k])!==JSON.stringify(r[k]); }); }, n=parseInt(r.sets)||1, was=_lgReps(r.reps);
-  if(on && !e.swapTo && ((sets && other('sets')) || (reps && other('reps')))) asks.push({id:'same', text:'In which of them', value:e.every ? 'every' : 'same',
+  if(on && !e.swapTo && ((sets && other('sets')) || (reps && other('reps')))) asks.push({id:'same', text:'Which weeks get '+o.sets, value:e.every ? 'every' : 'same',
     options:[{value:'same', title:'The weeks with '+(sets && reps ? _pgScheme(r) : sets ? _prgMany(n, 'set') : was+(_heldLift(a.name) ? ' seconds' : ' reps'))}, {value:'every', title:'Every week'}]});
   if(on && !e.swapTo && e.w0!==undefined && Math.abs(e.w-e.w0)>0.001 && e.w>0 && _rtFlat(a.cr, a.key, a.name, c)) asks.push({id:'climb', text:'The '+plan+' kept it at one weight', value:e.climb, options:[{value:'climb', title:'Let it climb like the others'}, {value:'hold', title:'Keep it there'}]});
   if(asks.length) o.asks=asks;

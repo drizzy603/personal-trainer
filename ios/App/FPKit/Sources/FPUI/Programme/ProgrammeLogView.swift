@@ -67,7 +67,7 @@ struct ProgrammeLogView: View {
         Button { press(.set(lift: l.i, set: l.sets.count)) } label: {
             VStack(spacing: 0) {
                 Image(systemName: "plus").font(.system(size: t.px(15), weight: .bold)).foregroundStyle(t.color(.accent)).frame(height: t.px(19))
-                Text(verbatim: "Add").settingsText(14, line: 17, weight: 400, em: -0.02, t).foregroundStyle(t.color(.lite)).lineLimit(1)
+                Text(verbatim: "Add").settingsText(14, line: 17, weight: 540, em: -0.02, t).foregroundStyle(t.color(.accent)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(shape.strokeBorder(t.color(.border), lineWidth: 1))
@@ -137,19 +137,35 @@ struct ProgrammeStartView: View {
             Text(verbatim: start.say).multilineTextAlignment(.leading).settingsText(22, line: 28, weight: 680, em: -0.02, t).foregroundStyle(t.color(.text))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, t.px(20)).padding(.bottom, t.px(8))
+                .padding(.horizontal, t.px(20))
                 .accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: t.px(10)) { hint.fixedSize(); Spacer(minLength: 0); others }
+                VStack(alignment: .leading, spacing: 0) { hint; others }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, t.px(20))
             ForEach(Array(start.rows.enumerated()), id: \.element.id) { i, r in
                 row(r).overlay(alignment: .top) { if i > 0 { LogHairline().padding(.horizontal, t.px(20)) } }
             }
             VStack(spacing: t.px(10)) {
                 LogFormSave(title: on.count == 1 ? "Put it on \(name)" : on.isEmpty ? "Put them on \(name)" : "Put these \(on.count) on \(name)", saving: false, off: on.isEmpty) { press(.build(day: day)) }
-                LogButton(title: "Choose another exercise", height: 50, size: 17) { press(.tap(.page("add:\(week)/\(day)"))) }
                 if let coach = start.coach { LogButton(title: coach.title, height: 50, size: 17) { press(.tap(coach.tap)) } }
             }
             .padding(.horizontal, t.px(16)).padding(.top, t.px(14))
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var hint: some View {
+        Text(verbatim: "Tick what you want on it.").settingsText(16, line: 21, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted))
+    }
+
+    private var others: some View {
+        Button { press(.tap(.page("add:\(week)/\(day)"))) } label: {
+            Text(verbatim: "Choose others").settingsText(16, line: 21, weight: 580, em: t.rowTracking, t).foregroundStyle(t.color(.accent)).fixedSize()
+                .frame(minHeight: max(44, t.px(44))).contentShape(Rectangle())
+        }
+        .buttonStyle(PressDim(opacity: 0.6))
     }
 
     private func row(_ r: ProgressExercises.Row) -> some View {

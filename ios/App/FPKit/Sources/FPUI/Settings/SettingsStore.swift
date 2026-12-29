@@ -46,6 +46,8 @@ public final class SettingsStore: ObservableObject {
         public var toast: (ToastRequest) -> Void = { _ in }
         /// An intent whose refusal comes with words of the page's: the outcome, and the page's whole answer where it gave one.
         public var said: (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void = { _, done in done(.notLinked, nil) }
+        /// A sheet of its own reaches as far up as it did not before.
+        var floated: () -> Void = {}
         public init() {}
     }
 
@@ -163,6 +165,8 @@ public final class SettingsStore: ObservableObject {
         programme.toast = { [weak self] t in self?.hooks.toast(t) }
         programme.leave = { [weak self] key in self.map { $0.go(Array($0.path.prefix { $0 != key }), animated: true) } }
         programme.titled = { [weak self] in self?.stage?.modelChanged() }
+        programme.look = { [weak self] in self?.model }
+        programme.floated = { [weak self] in self?.hooks.floated() }
     }
 
     // MARK: Models
@@ -356,7 +360,7 @@ public final class SettingsStore: ObservableObject {
         visiting = on
         let opened = out.keys.filter { model?.row($0)?.kind == .web }
         for id in opened { out[id] = nil }
-        if !on { programme.visited() }
+        programme.visit(on)
         if on {
             forgetAsker()
             saveTexts()

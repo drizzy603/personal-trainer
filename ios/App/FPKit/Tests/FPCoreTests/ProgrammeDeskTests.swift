@@ -813,7 +813,7 @@ final class ProgrammeDeskTests: XCTestCase {
                 case 5: story.append("list"); if let k = desk.lift?.key { take(desk.press(.tap(.page("swap:" + k)), now: now)) }
                 case 6: story.append("pick"); take(desk.press(.pick(["Dips", "Rows"][roll(2)]), now: now))
                 case 7: story.append("look"); take(desk.look(["", "d", "di"][roll(3)]))
-                case 8: story.append("close"); take(desk.press(.close, now: now))
+                case 8: story.append("close"); take(desk.press(roll(2) == 0 ? .close : .dragged, now: now))
                 case 9:
                     if roll(4) > 0 { story.append("moved"); take(desk.moved(logs: roll(1000))) } else {
                         story.append("away")
@@ -852,6 +852,71 @@ final class ProgrammeDeskTests: XCTestCase {
         let (_, first) = try asked(desk.press(.pick("Overhead Press"), now: now))
         XCTAssertEqual(desk.answered(first, .failed, now: now), [.failed])
         XCTAssertNil(desk.set)
+    }
+
+    // MARK: What was typed and not saved
+
+    /// A sheet pulled down, and another exercise's row, are no Cancel: what was typed stands there again when that exercise is
+    /// opened again. Cancel and a Save end it.
+    func testWhatWasTypedComesBack() throws {
+        try open()
+        try lift(bench, "lift")
+        let (_, typed) = try asked(desk.type("195", .load))
+        XCTAssertEqual(desk.press(.dragged, now: now), [])
+        XCTAssertNil(desk.lift)
+        XCTAssertEqual(desk.answered(typed, try reply("lift", "lift-typed"), now: now), [], "nobody waits for it")
+        XCTAssertNil(desk.lift)
+        after(1)
+        let (again, source) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(again, .programmeRead(what: "lift", key: bench, fields: ["load": "195"], text: nil))
+        XCTAssertEqual(desk.lift?.fields, ["load": "195"])
+        XCTAssertEqual(desk.answered(source, try reply("lift", "lift-typed"), now: now), [])
+        XCTAssertEqual(desk.lift?.can, true)
+        after(1)
+        // another row in its place
+        let (_, other) = try asked(desk.press(.lift(press), now: now))
+        XCTAssertEqual(desk.lift?.fields, [:], "what is typed is that exercise's own")
+        _ = desk.answered(other, try reply("lift", "lift-flat"), now: now)
+        after(1)
+        let (_, back) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(desk.lift?.fields, ["load": "195"])
+        _ = desk.answered(back, try reply("lift", "lift-typed"), now: now)
+        after(1)
+        // Cancel
+        XCTAssertEqual(desk.press(.close, now: now), [])
+        after(1)
+        let (anew, _) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(anew, .programmeRead(what: "lift", key: bench, fields: nil, text: nil))
+    }
+
+    func testASaveEndsWhatWasTyped() throws {
+        try open()
+        try lift(bench, "lift")
+        let (_, typed) = try asked(desk.type("195", .load))
+        _ = desk.answered(typed, try reply("lift", "lift-typed"), now: now)
+        let (_, saved) = try asked(desk.press(.save, now: now))
+        _ = desk.answered(saved, .ok(["ok": true]), now: now)
+        after(1)
+        _ = desk.press(.lift(bench), now: now)
+        XCTAssertEqual(desk.lift?.fields, [:])
+    }
+
+    /// The whole sheet is pulled away, whatever stands on it.
+    func testPulledAwayWithTheListOnIt() throws {
+        try open()
+        try lift(press, "lift-flat")
+        _ = desk.press(.tap(.page("swap:" + press)), now: now)
+        XCTAssertEqual(desk.press(.dragged, now: now), [], "a finger that pulls is no second tap: it needs no rest")
+        XCTAssertNil(desk.list)
+        XCTAssertNil(desk.lift)
+        try openLog()
+        _ = desk.press(.set(lift: 0, set: 1), now: now)
+        _ = desk.type("190", .load)
+        _ = desk.press(.dragged, now: now)
+        XCTAssertNil(desk.set)
+        after(1)
+        _ = desk.press(.set(lift: 0, set: 1), now: now)
+        XCTAssertEqual(desk.set?.fields, [:], "a set's two numbers are typed anew")
     }
 
     /// The top of what lies there goes first.

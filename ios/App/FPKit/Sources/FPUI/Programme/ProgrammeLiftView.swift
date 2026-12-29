@@ -28,8 +28,8 @@ struct ProgrammeLiftFields: View {
     var climb: CGFloat = 150, least: CGFloat = 84
     /// A small phone's glass.
     var low = false
-    /// What it stands on.
-    var ground = ColorToken.bg
+    /// What it stands on; nil: the room's own ground.
+    var ground: Color?
     /// A touch this near to the screen's left edge is the way back's.
     var edge: CGFloat = 0
     let keys: LogFormKeys
@@ -109,7 +109,7 @@ struct ProgrammeLiftFields: View {
             Button { hard = true } label: {
                 HStack(spacing: t.px(8)) {
                     Text(verbatim: e.line).multilineTextAlignment(.center).settingsText(16.5, line: 22, weight: 580, em: t.rowTracking, t).foregroundStyle(t.color(.text))
-                    Image(systemName: "pencil").font(.system(size: t.px(16), weight: .semibold)).foregroundStyle(t.color(.accent)).accessibilityHidden(true)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: t.px(13), weight: .semibold)).foregroundStyle(t.color(.accent)).accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, minHeight: max(44, t.px(44)))
                 .contentShape(Rectangle())

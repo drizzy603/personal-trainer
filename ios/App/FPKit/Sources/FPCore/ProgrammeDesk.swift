@@ -31,8 +31,10 @@ public struct ProgrammeDesk: Sendable {
         case save
         /// Takes the set out that is put right.
         case less
-        /// What lies on top goes: the list, the set, the exercise.
+        /// What lies on top goes, and what was typed on it with it: the list, the set, the exercise.
         case close
+        /// A finger pulled the sheet away: all of it goes. That is no Cancel, so what was typed for the exercise is kept.
+        case dragged
     }
 
     public enum Reading: String, CaseIterable, Sendable { case plan, lift, choose, log, first }
@@ -159,6 +161,8 @@ public struct ProgrammeDesk: Sendable {
     public private(set) var lift: Lift?
     public private(set) var list: List?
     public private(set) var set: Set?
+    /// What was typed for an exercise and neither saved nor cancelled, by its key: it stands there when that one is opened again.
+    private var kept: [String: [String: String]] = [:]
     /// What is on of an empty day's suggestions; nil: all of them, as they came.
     private var ticked: [String: Swift.Set<String>] = [:]
     /// The day that is on the glass: the one that was chosen, where the week has it.
@@ -166,6 +170,11 @@ public struct ProgrammeDesk: Sendable {
         let days = plan?.week(week)?.days ?? []
         return days.first { $0.id == day } ?? days.first
     }
+    /// The exercise that is open stands on the sheet, as the list and a set do; else in its row's place.
+    public static let liftOnSheet = true
+    /// Something is to stand on the sheet over the page, its answer there or not.
+    public var over: Bool { list != nil || set != nil || Self.liftOnSheet && lift != nil }
+
     /// The press at work, by its id: what it stands on shows it.
     public var working: String? { act?.id }
 
@@ -256,16 +265,25 @@ public struct ProgrammeDesk: Sendable {
             if on.remove(name) == nil { on.insert(name) }
             ticked[day] = on
             return []
+        case .dragged:
+            hold(Self.rest, now)
+            (list, set) = (nil, nil)
+            for r in [Reading.choose, .first] { reads[r] = nil }
+            if Self.liftOnSheet { shut(keep: true) }
+            return []
         default: break
         }
         guard now >= until else { return [] }
         switch p {
-        case .week, .day, .tick: return []
+        case .week, .day, .tick, .dragged: return []
         case .lift(let key):
             guard act == nil else { return [] }
             hold(Self.rest, now)
-            guard lift?.key != key else { lift = nil; return [] }
+            let same = lift?.key == key
+            shut(keep: true)
+            guard !same else { return [] }
             lift = Lift(key: key)
+            lift?.fields = kept.removeValue(forKey: key) ?? [:]
             return fresh(.lift)
         case .set(let i, let n):
             guard act == nil, let l = log?.lifts.first(where: { $0.i == i }), let s = l.sets.first(where: { $0.n == n + 1 }) ?? (n == l.sets.count ? l.sets.last : nil) else { return [] }
@@ -284,9 +302,16 @@ public struct ProgrammeDesk: Sendable {
             return send("log.less:\(key)/\(at.lift)/\(at.set)")
         case .close:
             hold(Self.rest, now)
-            if list != nil { list = nil; reads[.choose] = nil } else if set != nil { set = nil; reads[.first] = nil } else { lift = nil; reads[.lift] = nil }
+            if list != nil { list = nil; reads[.choose] = nil } else if set != nil { set = nil; reads[.first] = nil } else { shut(keep: false) }
             return []
         }
+    }
+
+    /// The exercise goes, what was typed for it with it or not.
+    private mutating func shut(keep: Bool) {
+        if let l = lift { kept[l.key] = keep && !l.fields.isEmpty ? l.fields : nil }
+        lift = nil
+        reads[.lift] = nil
     }
 
     private mutating func follow(_ tap: ProgressTap, _ now: Date) -> [Order] {
@@ -565,7 +590,7 @@ public struct ProgrammeDesk: Sendable {
             // the list has moved under the finger, or a sheet has gone from over it
             hold(["save", "main", "log.set", "log.name", "log.lift"].contains(verb) ? Self.rest : Self.longRest, now)
             switch verb {
-            case "save", "off": lift = nil; reads[.lift] = nil
+            case "save", "off": shut(keep: false)
             case "add", "log.name": list = nil; reads[.choose] = nil
             case "build": ticked = [:]
             case "log.set", "log.less", "log.lift": set = nil
