@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-5"/>
+<meta name="build" content="20261229-6"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -1585,7 +1585,7 @@ html[data-room="dark"] .cal-day[data-act] .cal-n{color:#0b0b0c;}
 .kt-bd-pick{margin-top:10px;display:flex;flex-direction:column;gap:4px;}
 .kt-bd-pick input{width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:11px 14px;color:var(--text);font-size:16px;font-family:inherit;margin-bottom:4px;}
 .kt-bd-hit{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 2px;background:none;border:none;border-bottom:1px solid var(--border);color:var(--text);font-size:14px;font-weight:600;font-family:inherit;text-align:left;cursor:pointer;}
-.kt-bd-hit span{font-size:11px;color:var(--muted);font-weight:600;}
+.kt-bd-hit span{font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;}
 .kt-bd-none{font-size:13px;color:var(--muted);padding:8px 2px;}
 .kt-sched-build{background:none;border:none;padding:0;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;}
 #bdTitle:focus{outline:none;}
@@ -12371,23 +12371,45 @@ function _muscleShares(e){   // {group: how much of the lift it is}
   });
   return o;
 }
-function _exAlike(name, not, n){
-  var me=_exLibEntry(name); if(!me) return [];
-  var A=_muscleShares(me), main=Object.keys(A)[0], mine=_libKey(me.name).split(' '), last=mine[mine.length-1], skip={}, read={}, done={}, all=getAllExercises(), held=_heldLift(me.name);
-  var bare=function(e){ return /^(bodyweight|none|pull up bar)/i.test(e.equip||''); }, first=function(e){ return String(e.muscles||'').split(',')[0]; };
-  [name].concat(not||[]).forEach(function(x){ var e=_exLibEntry(x); skip[e ? e.name : x]=1; });
-  // Done before: offered under the name it stands by in the logs, or its history would split in two. A bracket is a lift of its own.
+// Done before, {the entry's name: the name it stands by in the logs, the newest}: offered under that one, or its history would
+// split in two. A bracket is a lift of its own.
+function _exDone(){
+  var done={}, read={};
   getSessions().forEach(function(s){ (s.exercises||[]).forEach(function(x){
     var k=x && x.name && String(x.name).replace(_SET_NAME,'').replace(/\s+/g,' ').trim(); if(!k || read[k]===1) return; read[k]=1;
     var e=!/\(/.test(k) && _exLibEntry(k); if(e && !done[e.name]) done[e.name]=k;
   }); });
+  return done;
+}
+function _exAs(e, done){ return done[e.name] && done[e.name]!==e.name ? Object.assign({}, e, {name:done[e.name]}) : e; }
+// What a lift was last done with, '' for one never logged: "50 lb last time".
+function _exLast(name){
+  var l=_lastDone(name); if(!l) return '';
+  return (l.top && l.top.w>0 ? fmtW(l.top.w) : _repsAlone(name, l.reps))+' last time';
+}
+// Another one for a day: the library's of the day's group (its lifts say which, else its slot), none it has under any name,
+// what was done before in front, then the well known. The library files most curls and pushdowns under Pull and Push: a lift whose
+// first muscle is one of the arm's is one for the arms, too.
+function _exForDay(slot, not, n){
+  var cats={}, skip={}, done=_exDone(), of={push:'Push', pull:'Pull', legs:'Legs', legs2:'Legs', arms:'Arms'}[String(slot).toLowerCase()];
+  var is=function(e, c){ return e.cat===c || (c==='Arms' && /^(biceps|triceps|grip)$/.test(Object.keys(_muscleShares(e))[0]||'')); };
+  (not||[]).forEach(function(x){ var e=_exLibEntry(x); skip[e ? e.name : x]=1; if(e) ['Push','Pull','Legs','Arms','Core'].forEach(function(c){ if(is(e, c)) cats[c]=(cats[c]||0)+1; }); });
+  Object.keys(cats).forEach(function(k){ if(!(cats[of]>=cats[k])) of=k; });
+  return getAllExercises().map(function(e, i){ return {e:e, i:i, d:done[e.name] ? 0 : 1}; }).filter(function(x){ return !skip[x.e.name] && (!of || is(x.e, of)); })
+    .sort(function(a, b){ return a.d-b.d || a.i-b.i; }).slice(0, n||10).map(function(x){ return _exAs(x.e, done); });
+}
+function _exAlike(name, not, n){
+  var me=_exLibEntry(name); if(!me) return [];
+  var A=_muscleShares(me), main=Object.keys(A)[0], mine=_libKey(me.name).split(' '), last=mine[mine.length-1], skip={}, done=_exDone(), all=getAllExercises(), held=_heldLift(me.name);
+  var bare=function(e){ return /^(bodyweight|none|pull up bar)/i.test(e.equip||''); }, first=function(e){ return String(e.muscles||'').split(',')[0]; };
+  [name].concat(not||[]).forEach(function(x){ var e=_exLibEntry(x); skip[e ? e.name : x]=1; });
   return all.map(function(e, i){
     var B=_muscleShares(e), W=_libKey(e.name).split(' '), lo=0, hi=0;
     if(skip[e.name] || (main ? !(main in B) : e.cat!==me.cat)) return null;
     Object.keys(Object.assign({}, A, B)).forEach(function(g){ lo+=Math.min(A[g]||0, B[g]||0); hi+=Math.max(A[g]||0, B[g]||0); });
     var like=hi ? lo/hi : 0, s=10*like+3*Math.pow(1-i/all.length, 2)+(first(e)===first(me) ? 1 : 0)+(done[e.name] ? 3 : 0)-(_heldLift(e.name)===held ? 0 : 5)-(bare(e)===bare(me) ? 0 : 2);
     W.forEach(function(w){ if(mine.indexOf(w)>=0 && !_LIB_GEAR.test(w)) s+=w===last ? 1 : .5; });
-    return {e:done[e.name] && done[e.name]!==e.name ? Object.assign({}, e, {name:done[e.name]}) : e, i:i, s:s, like:like};
+    return {e:_exAs(e, done), i:i, s:s, like:like};
   }).filter(Boolean).sort(function(a, b){ return b.s-a.s || a.i-b.i; }).filter(function(x, i){ return !main || i<3 || (x.like>.32 && _heldLift(x.e.name)===held); }).slice(0, n||8).map(function(x){ return x.e; });
 }
 // ── In-workout cue sheet (screen 12·K) ───────────────────────────────────────
@@ -14150,10 +14172,9 @@ function _paintBuildDay(){
   var picker='';
   if(_bdAdding){
     var q=_bdQuery.trim().toLowerCase(), have={}; _bdRows.forEach(function(r){ have[r.name]=1; });
-    var cat={arms:'Arms', push:'Push', pull:'Pull', legs:'Legs', legs2:'Legs'}[String(_bdSlot).toLowerCase()];
-    var hits=getAllExercises().filter(function(e){ return !have[e.name] && (q ? (e.name.toLowerCase().indexOf(q)>=0 || String(e.muscles||'').toLowerCase().indexOf(q)>=0) : (!cat || e.cat===cat)); }).slice(0,12);
+    var hits=!q ? _exForDay(_bdSlot, Object.keys(have), 12) : getAllExercises().filter(function(e){ return !have[e.name] && (e.name.toLowerCase().indexOf(q)>=0 || String(e.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,12);
     picker='<div class="kt-bd-pick"><input id="bdSearch" type="search" placeholder="Search the library" aria-label="Search the exercise library" value="'+_esc(_bdQuery)+'" oninput="_bdQuery=this.value;_paintBuildDay();var s=document.getElementById(\'bdSearch\');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}"/>'+
-      hits.map(function(e){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(e.name)+'" onclick="_bdAdd(this.dataset.n)">'+_esc(e.name)+'<span>'+_esc(e.cat||'')+'</span></button>'; }).join('')+
+      hits.map(function(e){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(e.name)+'" onclick="_bdAdd(this.dataset.n)">'+_esc(e.name)+'<span>'+_esc((!q && _exLast(e.name)) || e.cat||'')+'</span></button>'; }).join('')+
       (hits.length?'':'<div class="kt-bd-none">No match in the library.</div>')+'</div>';
   }
   var n=_bdRows.filter(function(r){ return r.on; }).length;
@@ -14469,9 +14490,9 @@ function _paintRoutines(){
       if(roIn.length) body+='<div class="kt-rt-coach">'+_rtRemovedTxt(roIn.length, starter)+' · <button type="button" class="kt-rt-link" onclick="_rtRestoreRemoved(\''+d.slot+'\')">Restore</button></div>';
       if(_rtAdd===d.slot){
         var q=_rtQuery.trim().toLowerCase(), have={}; rows.forEach(function(r){ have[r.name]=1; });
-        var hits=getAllExercises().filter(function(e){ return !have[e.name] && (!q || e.name.toLowerCase().indexOf(q)>=0 || String(e.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,10);
+        var hits=!q ? _exForDay(d.slot, Object.keys(have)) : getAllExercises().filter(function(e){ return !have[e.name] && (e.name.toLowerCase().indexOf(q)>=0 || String(e.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,10);
         body+='<div class="kt-bd-pick"><input id="rtSearch" type="search" placeholder="Search the library" aria-label="Search the exercise library" value="'+_esc(_rtQuery)+'" oninput="_rtQuery=this.value;_paintRoutines();var s=document.getElementById(\'rtSearch\');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}"/>'+
-          hits.map(function(e){ return '<button type="button" class="kt-bd-hit" data-s="'+d.slot+'" data-n="'+_esc(e.name)+'" onclick="_rtAddPick(this.dataset.s,this.dataset.n)">'+_esc(e.name)+'<span>'+_esc(e.cat||'')+'</span></button>'; }).join('')+'</div>';
+          hits.map(function(e){ return '<button type="button" class="kt-bd-hit" data-s="'+d.slot+'" data-n="'+_esc(e.name)+'" onclick="_rtAddPick(this.dataset.s,this.dataset.n)">'+_esc(e.name)+'<span>'+_esc((!q && _exLast(e.name)) || e.cat||'')+'</span></button>'; }).join('')+'</div>';
       } else {
         body+='<button type="button" class="kt-rt-add" onclick="_rtAdd=\''+d.slot+'\';_rtQuery=\'\';_paintRoutines();var s=document.getElementById(\'rtSearch\');if(s)s.focus();">+ Add exercise</button>';
       }
@@ -14615,7 +14636,7 @@ function _rtEditHTML(cr, c){
     var like=q ? [] : _exAlike(e.name, Object.keys(have));
     var hits=like.length ? like : getAllExercises().filter(function(x){ return !have[x.name] && (!q || x.name.toLowerCase().indexOf(q)>=0 || String(x.muscles||'').toLowerCase().indexOf(q)>=0); }).slice(0,10);
     picker='<div class="kt-bd-pick"><input id="rtSwapSearch" type="search" placeholder="Swap for…" aria-label="Search the library for a swap" value="'+_esc(e.q||'')+'" oninput="_rtEdit.q=this.value;_paintRoutines();var s=document.getElementById(\'rtSwapSearch\');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}"/>'+(like.length ? '<div class="kt-rt-lbl" style="text-transform:uppercase;">Works the same muscles</div>' : '')+
-      hits.map(function(x){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(x.name)+'" onclick="_rtSwapPick(this.dataset.n)">'+_esc(x.name)+'<span>'+_esc(x.cat||'')+'</span></button>'; }).join('')+'</div>';
+      hits.map(function(x){ return '<button type="button" class="kt-bd-hit" data-n="'+_esc(x.name)+'" onclick="_rtSwapPick(this.dataset.n)">'+_esc(x.name)+'<span>'+_esc((like.length && _exLast(x.name)) || x.cat||'')+'</span></button>'; }).join('')+'</div>';
   }
   return '<div class="kt-sheet-head"><div><button type="button" class="kt-rt-back" onclick="_rtEdit=null;_paintRoutines();">‹ Your days</button>'+
       '<div class="kt-sheet-title" id="rtEditTitle" tabindex="-1">'+_esc(e.swapTo||e.name)+'</div>'+
@@ -15329,8 +15350,8 @@ function _buildExPickerItems(q){
     return e.name.toLowerCase().indexOf(qLow)>=0 || String(e.muscles||'').toLowerCase().indexOf(qLow)>=0 || String(e.equip||'').toLowerCase().indexOf(qLow)>=0;
   };
   var sec=function(t){ return '<div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;padding:6px 8px;">'+_esc(t)+'</div>'; };
-  function item(e){
-    var name=e.name, isCur=(_rExPickMode==='swap' && name===_rExEditName), here=name===_rExEditName || _runnerNameTaken(name, runnerExEditIdx);
+  function item(e, said){   // said===true: what it was last done with, too (the short lists)
+    var name=e.name, last=said===true && _exLast(name), isCur=(_rExPickMode==='swap' && name===_rExEditName), here=name===_rExEditName || _runnerNameTaken(name, runnerExEditIdx);
     var sub=[e.muscles&&e.muscles!=='Not specified'?e.muscles:'', e.equip&&e.equip!=='Not specified'?e.equip:''].filter(Boolean).join(' \u00b7 ');
     // The name rides in data-n, not inside the handler: a quote in it (Box Jump 30") cut the handler short.
     return '<button data-n="'+_esc(name)+'" onclick="event.stopPropagation();runnerExPickExercise(this.dataset.n)" style="'+
@@ -15339,16 +15360,16 @@ function _buildExPickerItems(q){
       'border:none;border-radius:10px;padding:10px 8px;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inherit;text-align:left;">'+
       '<div style="min-width:0;"><div style="font-size:14px;font-weight:'+(isCur?'700':'600')+';">'+_esc(name)+(e._custom?' <span class="kt-mono" style="font-size:9px;color:var(--muted);letter-spacing:.06em;">CUSTOM</span>':'')+'</div>'+
       (sub?'<div style="font-size:11px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+_esc(sub)+'</div>':'')+'</div>'+
-      (isCur?'<span style="color:var(--accent);font-weight:700;flex-shrink:0;">\u2713</span>':(here?'<span class="kt-mono" style="font-size:9px;color:var(--muted);letter-spacing:.06em;flex-shrink:0;">IN TODAY</span>':''))+
+      (isCur?'<span style="color:var(--accent);font-weight:700;flex-shrink:0;">\u2713</span>':(here?'<span class="kt-mono" style="font-size:9px;color:var(--muted);letter-spacing:.06em;flex-shrink:0;">IN TODAY</span>':last?'<span style="font-size:12px;color:var(--muted);flex-shrink:0;">'+_esc(last)+'</span>':''))+
     '</button>';
   }
   var html='';
   if(!qLow){
     var of=_rExPickMode==='swap' && runnerSession && runnerSession.exercises[runnerExEditIdx];   // instead of this one
     var like=of ? _exAlike(of.name, runnerSession.exercises.map(function(e){ return e.name; })).filter(catOk) : [];
-    if(like.length) html+=sec('Works the same muscles')+like.map(item).join('');
+    if(like.length) html+=sec('Works the same muscles')+like.map(function(e){ return item(e, true); }).join('');
     var recent=_recentExerciseNames(8).map(function(n){ return byName[n]||{name:n,cat:'',muscles:'',equip:''}; }).filter(catOk);
-    if(recent.length){ html+=sec('Recent'); html+=recent.map(item).join(''); }
+    if(recent.length){ html+=sec('Recent'); html+=recent.map(function(e){ return item(e, true); }).join(''); }
     var dCat=_rExDayCat(), dayNames=(EXERCISE_LIBRARY[dCat]||all.filter(function(e){ return e.cat===dCat; }).map(function(e){ return e.name; }))
       .filter(function(n){ return byName[n] && catOk(byName[n]); });
     var dLbl=_dayLabel(sType);

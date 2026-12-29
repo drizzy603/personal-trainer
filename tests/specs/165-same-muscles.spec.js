@@ -103,18 +103,41 @@ serial('A: a long log costs nothing: each name in it is looked up once', () => u
   assert(n <= 6, n + ' looked up for three names in the log');
 }));
 
+// What a lift was done with last, beside it; and what an open day still lacks.
+const DONE = { kt_sessions: J([session(-3, { 'Dumbbell Shoulder Press': [[45, 10], [50, 8]], 'Pull-Ups': [[0, 9], [0, 7]], Plank: [[0, 45]], 'Pec Deck': [[110, 12]] }), session(-9, { 'Dumbbell Shoulder Press': [[60, 5]], 'Machine Chest Press': [[140, 10]] })]) };
+serial('A: what a lift was done with last, in words', () => using({ seed: plan(DAY, { seed: DONE }) }, async (app, p) => {
+  eq(await p.evaluate(() => ['Dumbbell Shoulder Press', 'Pull-Ups', 'Plank', 'Leg Press'].map((n) => _exLast(n))), ['50 lb last time', '9 reps last time', '45 s last time', ''], 'the newest workout\u2019s, not the best'); await p.evaluate(() => { setUnitW('kg'); }); eq(await p.evaluate(() => _exLast('Pec Deck')), '50 kg last time', 'in the unit on screen');
+}));
+serial('A: for a day: its own group, nothing it has under any name, what was done before first', () => using({ seed: plan(DAY, { seed: DONE }) }, async (app, p) => {
+  const of = (slot, not, n) => p.evaluate(([a, b, c]) => _exForDay(a, b, c).map((e) => e.name), [slot, not || [], n]);
+  const push = await of('Push', ['Bench Press', 'Overhead Press', 'Tricep Pushdown']); eq(push.slice(0, 5), ['Dumbbell Shoulder Press', 'Pec Deck', 'Machine Chest Press', 'Incline Dumbbell Press', 'Cable Fly'].sort((a, b) => push.indexOf(a) - push.indexOf(b)), 'done before, then the well known: ' + push.join(', '));
+  eq(push.length, 10, 'ten'); assert(!push.some((n) => /^(Barbell Bench Press|Overhead Press|Tricep Pushdown)$/.test(n)), 'none of the day: ' + push.join(', '));
+  eq((await of('Push', ['Barbell Row', 'Lat Pulldown', 'Bench Press'], 3)), ['Pull-Ups', 'Seated Cable Row', 'Chest Supported Row'], 'a day of rows takes more of them, whatever it is called'); eq((await of('Legs2', []))[0], 'Barbell Back Squat', 'an empty one goes by its slot'); eq((await of('Arms', ['Barbell Curl', 'Hammer Curl', 'Tricep Pushdown'], 4)), ['Overhead Tricep Extension', 'Close Grip Bench Press', 'Incline DB Curl', 'Preacher Curl'], 'arms'); eq((await of('Day6', [])).length, 10, 'one with neither takes any');
+}));
+
 const FOUR = DAY.concat(lift('Seated DB Shoulder Press', 3, 10, 40));   // the likest one stands on the day itself
-serial('B: Routines: a swap opens on them, typing searches all', () => using({ native: true, seed: plan(FOUR) }, async (app, p) => {
+serial('B: Routines: a swap opens on them, typing searches all', () => using({ native: true, seed: plan(FOUR, { seed: { kt_sessions: J([session(-3, { 'Arnold Press': [[35, 10]] })]) } }) }, async (app, p) => {
   const S = '#rtSheet ', hits = () => p.$$eval(S + '.kt-bd-hit', (a) => a.map((e) => e.dataset.n));
   await p.evaluate(() => { switchTab('settings'); openRoutines('Push'); }); await p.click('#rt-card-Push .kt-rt-open[data-n="Overhead Press"]'); await p.click(S + 'button:has-text("Change exercise")');
-  assert(/Works the same muscles/.test(await app.raw(S + '.kt-bd-pick')), 'it says so'); eq((await hits()).slice(0, 2), ['Smith Machine Shoulder Press', 'Single-Arm DB Shoulder Press'], 'the first two');
+  assert(/Works the same muscles/.test(await app.raw(S + '.kt-bd-pick')), 'it says so'); eq((await hits()).slice(0, 2), ['Arnold Press', 'Smith Machine Shoulder Press'], 'the first two'); eq(await p.$$eval(S + '.kt-bd-hit span', (a) => a.slice(0, 2).map((e) => e.textContent)), ['35 lb last time', 'Push'], 'and what they were done with');
   await p.type('#rtSwapSearch', 'curl'); const found = await hits(); assert(found.length === 10 && found.every((n) => /curl/i.test(n)), 'typing: ' + found.join(', ')); assert(!/Works the same muscles/.test(await app.raw(S + '.kt-bd-pick')), 'and no longer said');
   await p.click(S + '.kt-bd-hit[data-n="Barbell Curl"]'); eq(await app.raw('#rtEditTitle'), 'Barbell Curl', 'any exercise can be taken');
 }));
 
-serial('B: the open workout: a swap opens on them, an added one as before', () => using({ native: true, seed: plan(FOUR) }, async (app, p) => {
+serial('B: Routines: Add exercise opens on what the day lacks', () => using({ native: true, seed: plan(FOUR, { seed: { kt_sessions: J([session(-3, { Dips: [[25, 10]] })]) } }) }, async (app, p) => {
+  const C = '#rt-card-Push '; await p.evaluate(() => { switchTab('settings'); openRoutines('Push'); }); await p.click(C + 'button:text-is("+ Add exercise")'); const hits = () => p.$$eval(C + '.kt-bd-hit', (a) => a.map((e) => [e.dataset.n, e.querySelector('span').textContent]));
+  const h = await hits(); eq([h[0], h[1], h.length], [['Dips', '25 lb last time'], ['Incline Dumbbell Press', 'Push'], 10], 'the list'); await p.setViewportSize({ width: 320, height: 568 }); eq(await p.$$eval(C + '.kt-bd-hit span', (x) => x.filter((e) => e.getClientRects().length > 1 || e.offsetHeight > 24).length), 0, 'each on one line on the narrowest phone'); await p.type('#rtSearch', 'curl'); assert((await hits()).every((x) => /curl/i.test(x[0])), 'typing searches all'); await p.click(C + '.kt-bd-hit[data-n="Hammer Curl"]'); assert((await app.week(6)).some((r) => r.name === 'Hammer Curl'), 'and it is taken');
+}));
+
+serial('B: an empty day: Add another opens on what is not picked yet', () => using({ native: true, seed: plan(FOUR, { seed: { kt_sessions: J([session(-3, { 'Zottman Curl': [[25, 10]] })]) } }) }, async (app, p) => {
+  const S = '#bdSheet '; await p.evaluate(() => { switchTab('settings'); openBuildDay('Arms'); }); const have = await p.$$eval(S + '.kt-bd-n', (a) => a.map((e) => e.firstChild.textContent)); await p.click(S + 'button:text-is("+ Add another")');
+  const hits = await p.$$eval(S + '.kt-bd-hit', (a) => a.map((e) => [e.dataset.n, e.querySelector('span').textContent])); eq([hits[0], hits.length], [['Zottman Curl', '25 lb last time'], 12], 'the list'); assert(!hits.some((x) => have.includes(x[0])), 'none of those that stand there: ' + J(have)); eq(hits.map((x) => x[0]).join(', '), 'Zottman Curl, Tricep Pushdown, Overhead Tricep Extension, Incline DB Curl, Preacher Curl, Single-Arm DB Tricep Kickback, Floor Press, Cable Curl, Concentration Curl, Board Press, Diamond Push Up, Bench Dips', 'arms alone');
+}));
+
+serial('B: the open workout: a swap opens on them, an added one as before', () => using({ native: true, seed: plan(FOUR, { seed: { kt_sessions: J([session(-3, { 'Arnold Press': [[35, 10]] })]) } }) }, async (app, p) => {
   const L = '#runner-ex-picker-list', heads = () => p.$$eval(L + ' > div', (a) => a.map((e) => e.textContent.trim()).filter(Boolean)), first = () => p.$$eval(L + ' button[data-n]', (a) => a.slice(0, 2).map((e) => e.dataset.n));
   await app.start(); await app.pill(2); await app.edit(); await p.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]');
-  eq([(await heads())[0], await first()], ['Works the same muscles', ['Smith Machine Shoulder Press', 'Single-Arm DB Shoulder Press']], 'a swap');
+  eq([(await heads())[0], await first()], ['Works the same muscles', ['Arnold Press', 'Smith Machine Shoulder Press']], 'a swap');
+  const says = await p.$$eval(L + ' button[data-n="Arnold Press"]', (a) => a.map((e) => /35 lb last time/.test(e.textContent))); eq([says[0], says[1], says[says.length - 1]], [true, true, false], 'the short lists say what it was done with, the long one does not');
   await p.evaluate(() => closeRunnerExEdit()); await app.wait(400); await app.edit(); await app.sheet('+ Add exercise after'); assert((await heads())[0] !== 'Works the same muscles', 'an added one: ' + (await heads())[0]);
 }));
