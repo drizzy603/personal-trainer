@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-15"/>
+<meta name="build" content="20261229-16"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13662,6 +13662,9 @@ function _progUnmark(row){
 }
 // A main lift the coach's version does not have as main (the owner's Make main, a tag handed on).
 function _progMainMark(r){ return !!(r && r.isMain && (r.rec===null || (r.rec && !r.rec.isMain))); }
+// Run on every programme write (_commitRoutine): a row that came out as the coach has it (a number it had already, plates that make the
+// same) is nobody's edit. Marked all the same, a later week was left out of what the coach changed there.
+function _progMarks(cr){ (cr.weeks||[]).forEach(function(w){ if(w) LIFT_KEYS.forEach(function(k){ (Array.isArray(w[k])?w[k]:[]).forEach(_progUnmark); }); }); }
 // A mark that records only where the main tag or a superset went (a removed main hands its
 // tag on): the lift and its numbers are the coach's. Routines still shows it, but the coach
 // is not told the owner edited the lift and its rewrite of the row stands (the merge kept the
@@ -14104,7 +14107,7 @@ function _commitRoutine(mutate, o){
   if(!cr || !Array.isArray(cr.weeks)) return false;
   var res=mutate(cr);
   if(res===false || res===-1 || res===0) return res;
-  _progSsRec(cr);
+  _progSsRec(cr); _progMarks(cr);
   // o.keepBackup: no undo point (a units switch moved the plates under a coach reply's Undo and
   // Restore previous programme, which then gave back the switch, not the reply)
   if(!o.keepBackup && (!o.scope || o.scope!==_routineScope)){
