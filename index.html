@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-21"/>
+<meta name="build" content="20261229-22"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -21640,6 +21640,9 @@ function _rowLoadText(r, none, short){
   if(lo>0 && hi-lo>=0.05) return short ? wDisp(up ? lo : hi)+' to '+fmtW(up ? hi : lo) : ws.map(function(v){ return wDisp(v); }).join('/')+' '+_uW();
   return ws[0]>0 ? fmtW(ws[0]) : none;
 }
+// The next lift it is a superset with, for the coach: he writes a day whole and can keep only what he was told of (up to web 20261229-19 no
+// line said it, and a day he wrote anew had lost its supersets).
+function _ssSaid(list, e){ var n=e && e.ss && list[list.indexOf(e)+1]; return n ? ' (superset with '+n.name+')' : ''; }
 function _routineReadback(written){
   var cr=getCustomRoutine(); if(!cr) return null;
   // No weekPlan means the default cadence, which is what the Log tab shows;
@@ -21650,7 +21653,7 @@ function _routineReadback(written){
     var w=(cr.weeks||[])[wk-1]; if(!w) return;
     if(i<2){
       var full={};
-      LIFT_KEYS.forEach(function(k, ki){ var a=w[k], ch=_progMainChosen(a); if(a&&a.length) full[_dayLabel(LIFT_TYPES[ki])+' ['+LIFT_TYPES[ki]+']']=a.map(function(e){ return e ? e.name+' '+e.sets+'\u00d7'+e.reps+' '+_rowLoadText(e, 'user load')+(e.rec!==undefined && !_progTagOnly(e)?' (user\u2019s edit kept)':'')+(e===ch?' (main lift: the user\u2019s choice)':'') : e; }); });
+      LIFT_KEYS.forEach(function(k, ki){ var a=w[k], ch=_progMainChosen(a); if(a&&a.length) full[_dayLabel(LIFT_TYPES[ki])+' ['+LIFT_TYPES[ki]+']']=a.map(function(e){ return e ? e.name+' '+e.sets+'\u00d7'+e.reps+' '+_rowLoadText(e, 'user load')+_ssSaid(a, e)+(e.rec!==undefined && !_progTagOnly(e)?' (user\u2019s edit kept)':'')+(e===ch?' (main lift: the user\u2019s choice)':'') : e; }); });
       if(Array.isArray(w.weekPlan)) full.cadenceOverride=w.weekPlan.join(', ');
       out.weeks[wk]=full;
     } else {
@@ -21900,16 +21903,18 @@ function _executeCoachToolRaw(name,input){
               // below): the old tag kept a second main beside the coach's new one, or left the day with
               // none when the coach made the owner's edited lift main.
               if(!keep.mainBy){ if(coachRow.isMain) keep.isMain=true; else delete keep.isMain; }
+              // So is a superset (no screen makes one in the programme): the old mark had paired it with whatever comes next on his new day.
+              if(coachRow.ss) keep.ss=true; else delete keep.ss;
               neu[ni]=keep;
             }
             else {
               if(_pair.sent(keep.name) || (keep.rec && _pair.sent(keep.rec.name))) keep.rec=null;   // the coach has the lift in fewer rows now, and this one of the owner's is none of them
               if(!keep.mainBy && neu.some(function(x){ return x && x.isMain; })){ delete keep.isMain; if(keep.rec) delete keep.rec.isMain; }   // the coach's day has its main lift (after Reset it had two)
               // Kept where it was, but never inside a superset of the coach's (behind its own opener, kept just now); one that
-              // opened a superset opens none without its partner behind it: it had paired with whatever came next.
+              // opened a superset opens none without its partner behind it (it had paired with whatever came next), or where that one opens its own now.
               var _at=Math.min(oi, neu.length), _mt=old[oi+1];
               if(_was && _was.oi===oi-1 && _was.row.ss) _at=neu.indexOf(_was.row)+1; else if(_at>0 && neu[_at-1].ss) _at++;
-              if(keep.ss && !(_mt && ((neu[_at] && neu[_at].name===_mt.name) || (_progMine(_mt) && !_pair.of(_mt).length)))){ keep.ss=false; if(keep.rec) delete keep.rec.ss; }
+              if(keep.ss && !(_mt && ((neu[_at] && neu[_at].name===_mt.name && !neu[_at].ss) || (_progMine(_mt) && !_pair.of(_mt).length)))){ keep.ss=false; if(keep.rec) delete keep.rec.ss; }
               neu.splice(_at, 0, keep); _was={oi:oi, row:keep};
             }
             if(_keptEdits.indexOf(orow.name)<0) _keptEdits.push(orow.name);
@@ -21928,11 +21933,11 @@ function _executeCoachToolRaw(name,input){
               // owner's removal does (it paired with the next lift).
               // Each half is named as the coach wrote it, as _progDrop does: under an owner's swap kept
               // over the coach's row, its own name was lost once Use coach's renamed the row back.
-              // The opener is the coach's day's, be it only in his version of a lift the owner changed; the one it had before counts while the
-              // coach pairs that with no other.
+              // The opener is the coach's day's, be it only in his version of a lift the owner changed; the one it had before counts while he
+              // leaves it right before this one and pairs it with no other (he was not told that the two were a superset).
               var _ent={at:i, row:gone}, _pv=i>0?neu[i-1]:null, _opens=function(x){ return !!x && (x.ss || (x.rec && x.rec.ss)); };
               if(_opens(_pv)){ _pv.ss=false; _ent.ss=(_pv.rec && _pv.rec.name) || _pv.name; }
-              else if(e.ss && !neu.some(function(x){ return _opens(x) && ((x.rec && x.rec.name) || x.name)===e.ss; })) _ent.ss=e.ss;
+              else if(e.ss && _pv && ((_pv.rec && _pv.rec.name) || _pv.name)===e.ss && !_opens(neu[i-2])) _ent.ss=e.ss;
               if(e.swap) _ent.swap=e.swap;
               if(gone.ss) _ent.ssTo=neu[i]?((neu[i].rec && neu[i].rec.name) || neu[i].name):'';
               weekObj.recOut=weekObj.recOut||{}; (weekObj.recOut[k]=weekObj.recOut[k]||[]).push(_ent);
@@ -23699,7 +23704,7 @@ function buildSystemPrompt(){
         var _chM=_progMainChosen(wd[sess]);
         wd[sess].forEach(function(ex){
           var _mk=(ex.rec===null?' [added by the user]':(ex.rec && !_progTagOnly(ex)?' [edited by the user; '+(_rtIsStarter(cr) ? 'the plan' : 'you')+' had '+(ex.rec.name!==ex.name?ex.rec.name+' ':'')+ex.rec.sets+'×'+ex.rec.reps+' @ '+_rowLoad(ex.rec, 'their load')+']':''))+(ex===_chM?' [main lift chosen by the user]':'');
-          p+='  '+ex.name+': '+ex.sets+'×'+ex.reps+' @ '+_rowLoad(ex, 'the user\'s own load')+' RPE'+fmtRpe(ex.rpe)+(ex.isMain?' (main)':'')+_mk+'\n';
+          p+='  '+ex.name+': '+ex.sets+'×'+ex.reps+' @ '+_rowLoad(ex, 'the user\'s own load')+' RPE'+fmtRpe(ex.rpe)+(ex.isMain?' (main)':'')+_ssSaid(wd[sess], ex)+_mk+'\n';
         });
         // Where each main lift is heading, so advice matches the rest of the programme.
         try{
