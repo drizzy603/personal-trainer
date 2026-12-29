@@ -67,6 +67,17 @@ serial('B: the lift it really was, and one left out then', () => using({ native:
   o = await read(p, 'Cable Fly', BEFORE().id + ':' + day(-8)); eq(o.set.text, `25 lb ${B} 12`, 'an older workout: as it was before that one, not since');
 }));
 
+serial('B: a press changes what it was shown on, or nothing: an answer that was lost, an Undo meanwhile', () => using({ native: true, seed: seed() }, async (app, p) => {
+  const was = await stands(p), S2 = 'Set 2, 185 lb, 8 reps, 2 more possible', S3 = 'Set 3, 190 lb, 6 reps, to the limit', no = async (w, a) => (await press(p, w, a)).error;
+  eq(await press(p, 'set', { i: 0, set: 1, count: '6', was: S2 }), `Bench Press, set 2: 185 lb ${B} 6`, 'the set that was shown'); eq(await no('set', { i: 0, set: 1, count: '7', was: S2 }), 'stale', 'it reads otherwise by now'); await undo(p);
+  eq(await press(p, 'set', { i: 0, set: 3, was: S3 }), 'Bench Press, set 4 added', 'one more behind the last one shown'); eq(await no('set', { i: 0, set: 3, count: '4', was: S3 }), 'stale', 'pressed again: the one just added is not written over'); eq((await stands(p))[0], 'Bench Press: 185x8 185x8 190x6 190x6 @7,8,10,10', 'it stands'); await undo(p);
+  eq([await no('less', { i: 0, set: 1, was: S3 }), await press(p, 'less', { i: 0, set: 1, was: S2 }), await no('less', { i: 0, set: 1, was: S2 })], ['stale', 'Bench Press, set 2 taken out', 'stale'], 'one less'); await undo(p);
+  eq([await no('name', { i: 2, name: 'Rope Pushdown', was: 'Cable Fly' }), await press(p, 'name', { i: 2, name: 'Rope Pushdown', was: 'Triceps Pushdown' })], ['stale', 'Now logged as Rope Pushdown'], 'another name'); await undo(p);
+  eq([await no('out', { i: 0, name: 'Cable Fly' }), await press(p, 'out', { i: 0, name: 'Bench Press' }), await no('out', { i: 0, name: 'Bench Press' })], ['stale', 'Bench Press taken out', 'stale'], 'an exercise'); await undo(p); eq(await stands(p), was, 'and back');
+  eq((await read(p)).lifts.map((l) => l.menu[1].tap.value), ['Bench Press', 'Cable Fly', 'Triceps Pushdown', 'Plank'], 'its menu names it');
+  await p.evaluate(() => { setUnitW('kg'); }); eq(await no('set', { i: 0, set: 1, load: '180', was: S2 }), 'stale', 'typed as pounds, and it is kilos by now');
+}));
+
 serial('B: in kilos one left out then is filed as it was lifted before, not as it reads; a carry and what lifts nothing go further than reps with a weight do', () => using({ native: true, seed: seed({ kt_unit_w: 'kg' }) }, async (app, p) => {
   await press(p, 'less', { i: 2, set: 0 }); const o = await read(p, 'Triceps Pushdown'); eq(o.set.load, '21.5', 'shown'); eq(await press(p, 'lift', { name: 'Triceps Pushdown', load: '21.5', count: '10' }), 'Triceps Pushdown added', 'pressed as it is shown'); eq((await stands(p)).filter((x) => /^Triceps/.test(x)), ['Triceps Pushdown: 47.5x10 @'], 'the pounds it was'); await undo(p);
   eq((await press(p, 'set', { i: 0, set: 0, load: '2300' })).text, 'Up to 2,250 kg.', 'the most'); eq(await press(p, 'lift', { name: 'Farmer Carry', load: '40', count: '400' }), 'Farmer Carry added', 'four hundred steps'); eq([(await press(p, 'lift', { name: 'Leg Press', load: '100', count: '201' })).text, await press(p, 'lift', { name: 'Jumping Jacks', count: '250' })], ['Up to 200 reps.', 'Jumping Jacks added'], 'what lifts nothing may be done as often as one likes');

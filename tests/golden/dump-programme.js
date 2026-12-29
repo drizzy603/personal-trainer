@@ -44,7 +44,7 @@ const STATES = [
     'lift-bad': ['lift', '3/Push/Bench Press', { load: '195', sets: '0' }], 'lift-gone': ['lift', '2/Push/Bench Press'], 'lift-held': ['lift', '3/Pull/Plank'], 'lift-body': ['lift', '3/Pull/Pull Up'], 'lift-span': ['lift', '3/Pull/Reverse Fly'],
     'lift-swap': ['lift', '3/Push/Overhead Press', { swap: 'Arnold Press' }], 'lift-twice': ['lift', '3/Push/Overhead Press', { swap: 'Bench Press' }], 'lift-open': ['lift', '3/Push/Overhead Press', { swap: 'Lateral Raise' }],
     choose: ['choose', 'swap:3/Push/Overhead Press'], 'choose-add': ['choose', 'add:3/Push'], 'choose-found': ['choose', 'add:3/Push', null, 'press'], 'choose-none': ['choose', 'swap:3/Pull/Plank', null, 'qqq'], 'choose-log': ['choose', 'log:' + KEY],
-    log: ['log', KEY], 'log-left-out': ['log', KEY, null, 'Barbell Curl'], 'log-new': ['log', KEY, null, 'Overhead Press'] } },
+    log: ['log', KEY], 'log-left-out': ['log', KEY, null, 'Barbell Curl'], 'log-new': ['log', KEY, null, 'Overhead Press'], 'log-known': ['log', KEY, null, 'Arnold Press'] } },
   // changed by the owner, a next round set, the Coach at hand, a workout under way
   { seed: seed({ more: { kt_routine_next: J({ startsOn: '2026-12-14', at: Date.parse('2026-10-08T10:00:00Z') }), kt_apikey: 'sk-ant-api03-test' } }), do: CHANGED, files: { plan: ['plan', ''], 'lift-coach': ['lift', '3/Push/Overhead Press'] } },
   // a starter plan in kilos, in a lighter week, with no Coach

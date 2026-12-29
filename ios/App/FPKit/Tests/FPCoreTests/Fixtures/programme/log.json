@@ -114,7 +114,8 @@
     {
      "title": "Take it out of this workout",
      "tap": {
-      "act": "log.out:1791280800000:2026-10-06/0"
+      "act": "log.out:1791280800000:2026-10-06/0",
+      "value": "Bench Press"
      },
      "red": true
     }
@@ -206,7 +207,8 @@
     {
      "title": "Take it out of this workout",
      "tap": {
-      "act": "log.out:1791280800000:2026-10-06/1"
+      "act": "log.out:1791280800000:2026-10-06/1",
+      "value": "Cable Fly"
      },
      "red": true
     }
@@ -285,7 +287,8 @@
     {
      "title": "Take it out of this workout",
      "tap": {
-      "act": "log.out:1791280800000:2026-10-06/2"
+      "act": "log.out:1791280800000:2026-10-06/2",
+      "value": "Triceps Pushdown"
      },
      "red": true
     }
@@ -331,7 +334,8 @@
     {
      "title": "Take it out of this workout",
      "tap": {
-      "act": "log.out:1791280800000:2026-10-06/3"
+      "act": "log.out:1791280800000:2026-10-06/3",
+      "value": "Plank"
      },
      "red": true
     }

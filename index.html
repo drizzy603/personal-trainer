@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-28"/>
+<meta name="build" content="20261229-29"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13668,6 +13668,9 @@ function _progUnmark(row){
 }
 // A main lift the coach's version does not have as main (the owner's Make main, a tag handed on).
 function _progMainMark(r){ return !!(r && r.isMain && (r.rec===null || (r.rec && !r.rec.isMain))); }
+// Run on every programme write (_commitRoutine): a row that came out as the coach has it (a number it had already, plates that make the
+// same) is nobody's edit. Marked all the same, a later week was left out of what the coach changed there.
+function _progMarks(cr){ (cr.weeks||[]).forEach(function(w){ if(w) LIFT_KEYS.forEach(function(k){ (Array.isArray(w[k])?w[k]:[]).forEach(_progUnmark); }); }); }
 // A mark that records only where the main tag or a superset went (a removed main hands its
 // tag on): the lift and its numbers are the coach's. Routines still shows it, but the coach
 // is not told the owner edited the lift and its rewrite of the row stands (the merge kept the
@@ -14110,7 +14113,7 @@ function _commitRoutine(mutate, o){
   if(!cr || !Array.isArray(cr.weeks)) return false;
   var res=mutate(cr);
   if(res===false || res===-1 || res===0) return res;
-  _progSsRec(cr);
+  _progSsRec(cr); _progMarks(cr);
   // o.keepBackup: no undo point (a units switch moved the plates under a coach reply's Undo and
   // Restore previous programme, which then gave back the switch, not the reply)
   if(!o.keepBackup && (!o.scope || o.scope!==_routineScope)){
@@ -15086,7 +15089,7 @@ function _pgOwn(names, slot){
 function _pgLogDo(what, key, v, f){
   var m=/^([\s\S]+?:\d{4}-\d\d-\d\d)(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(key), n=function(x){ return x===undefined ? undefined : +x; }; if(!m || !/^(set|less|out|name|lift)$/.test(what)) return _wkNo('bad-args');
   var to=_pgLogTo(m[1], what, Object.assign({}, f, {i:n(m[2]), set:n(m[3]), name:v})), L=to.to && _pgLogOf(m[1]); if(!to.to) return to;
-  var back=_pgOwn(v ? [v] : [], L.s.type), did=_sessFix(L.s.id, to.to, L.s.date); if(!did) back();
+  var back=_pgOwn(v && what!=='out' ? [v] : [], L.s.type), did=_sessFix(L.s.id, to.to, L.s.date); if(!did) back();
   if(did===false) return _wkNo('failed'); if(!did) return {ok:true};
   showUndoToast(to.say, function(){ if(did.undo()!==false) back(); }); render(); return {ok:true};
 }
@@ -15170,7 +15173,7 @@ function _pgLog(key, name){
   }
   var lifts=L.to.map(function(x){
     var lift=String(x.name||'Lift'), set=function(y, k){ n++; return _pgSet(lift, y, k); };
-    return {i:x.i, name:lift, by:_pgSetBy(lift), sets:x.sets.map(set), menu:[{title:'This was another exercise', tap:{page:'log:'+key+'/'+x.i}}].concat(L.to.length>1 ? {title:'Take it out of this workout', tap:{act:'log.out:'+key+'/'+x.i}, red:true} : [])};
+    return {i:x.i, name:lift, by:_pgSetBy(lift), sets:x.sets.map(set), menu:[{title:'This was another exercise', tap:{page:'log:'+key+'/'+x.i}}].concat(L.to.length>1 ? {title:'Take it out of this workout', tap:{act:'log.out:'+key+'/'+x.i, value:lift}, red:true} : [])};
   });
   return {key:key, title:String(L.s.label||_dayLabel(L.s.type)||L.s.type||'Workout'), sub:[_prgDate(L.day, true)].concat(_pgFigures(L.s, n)).join(', '), say:'Tap a set to put it right. Your records and your working weights follow.', lifts:lifts, add:{page:'log:'+key}};
 }
@@ -15181,8 +15184,11 @@ function _pgLogWas(L, name){ var d=_lastDone(name, L.s)||_lastDone(name), t=d &&
 // What the workout is after one press, {to, say} for _sessFix, else a refusal. a: {i: the lift's place, set: 0 on; load, count, effort: as typed,
 // what was not touched left out; name}. set: that set, or one more behind the last (as that one was, where nothing is typed);
 // less: takes it out, and its lift with its last one; name: the lift it really was; lift: one left out then, with its first set.
+// was: the words the set was shown with (for one more those of the last one), or the lift's name; out brings that as its name. An
+// answer that was lost or an Undo may have moved the workout on since: what stands at that place by now is then not what was meant.
 function _pgLogTo(key, what, a){
-  var L=_pgLogOf(key), x=L && L.to[a.i], n=String(a.name||'').trim(); if(!L || (what!=='lift' && !x)) return _wkNo('stale');
+  var L=_pgLogOf(key), x=L && L.to[a.i], n=String(a.name||'').trim(), is=x && String(x.name||'Lift'); if(!L || (what!=='lift' && !x)) return _wkNo('stale');
+  if(what==='out' ? a.name && a.name!==is : what==='name' && a.was!=null && a.was!==is) return _wkNo('stale');
   if(what==='name' || what==='lift'){
     if(!n || n.length>80) return _wkNo('bad-args'); var twin=_pgLogHas(L, n, what==='name' ? x : null); if(twin) return _wkNo('invalid', undefined, twin+' is in this workout already.');
     if(what==='name'){ x.name=n; return {to:L.to, say:'Now logged as '+n}; }
@@ -15193,6 +15199,7 @@ function _pgLogTo(key, what, a){
     x.sets=[]; return {to:L.to, say:x.name+' taken out'};
   }
   var y=x.sets[a.set], b=y||x.sets[x.sets.length-1]||(what==='lift' && _pgLogWas(L, n))||null, more=!y && a.set===x.sets.length; if(!y && (!more || what==='less')) return _wkNo('stale');
+  var k=y ? a.set : a.set-1; if(a.was!=null && x.sets[k] && _pgSet(is, x.sets[k], k).spoken!==a.was) return _wkNo('stale');
   if(what==='less'){
     if(L.to.length===1 && x.sets.length===1) return _wkNo('invalid', undefined, 'It is the last set. You can delete the workout on Progress, on its day.');
     x.sets.splice(a.set, 1); return {to:L.to, say:x.name+(x.sets.length ? ', set '+(a.set+1) : '')+' taken out'};

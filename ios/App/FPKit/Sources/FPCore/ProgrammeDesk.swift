@@ -114,6 +114,8 @@ public struct ProgrammeDesk: Sendable {
         public fileprivate(set) var text = ""
         public fileprivate(set) var read: ProgrammeChoice?
         fileprivate var asked = ""
+        /// The exercise of a filed workout that another one is looked for, as it was called when its menu was pressed.
+        fileprivate var was: String?
         /// `read` answers what stands in its field.
         public var current: Bool { read != nil && asked == text }
     }
@@ -149,6 +151,9 @@ public struct ProgrammeDesk: Sendable {
             let own = ["load": was.load, "count": was.count, "effort": was.effort ?? ""]
             return fields.filter { own[$0.key] != $0.value }
         }
+        /// The words it stood on the glass with, for one more those of the one it follows: they go along with every press on it. The page
+        /// may have moved on, by an answer that was lost or an Undo, and what stands at this place now is not what was meant.
+        fileprivate var seen: [String: String] { was.map { ["was": $0.spoken] } ?? [:] }
     }
 
     public static let rest = 0.35, longRest = 0.9
@@ -332,7 +337,7 @@ public struct ProgrammeDesk: Sendable {
         case .save: return save()
         case .less:
             guard let s = set, !s.isNew, let at = s.at, let key = log?.key else { return [] }
-            return send("log.less:\(key)/\(at.lift)/\(at.set)")
+            return send("log.less:\(key)/\(at.lift)/\(at.set)", fields: s.seen)
         case .close:
             hold(Self.rest, now)
             if list != nil { list = nil; reads[.choose] = nil } else if set != nil { set = nil; reads[.first] = nil } else { shut(keep: false) }
@@ -365,6 +370,7 @@ public struct ProgrammeDesk: Sendable {
             guard ["swap:", "add:", "log:"].contains(where: key.hasPrefix) else { return [] }
             hold(Self.rest, now)
             list = List(key: key)
+            if key.hasPrefix("log:"), let i = key.split(separator: "/").dropFirst().last.flatMap({ Int($0) }) { list?.was = log?.lifts.first { $0.i == i }?.name }
             return fresh(.choose)
         case .act(let id, let value): return send(id, value: value)
         case .open(let id, _):
@@ -403,7 +409,7 @@ public struct ProgrammeDesk: Sendable {
             return fresh(.plan)
         }
         // a filed workout: what an exercise really was, or one that was left out, with its first set to be typed
-        if at.contains("/") { return send("log.name:\(at)", value: id) }
+        if at.contains("/") { return send("log.name:\(at)", value: id, fields: l.was.map { ["was": $0] }) }
         hold(Self.rest, now)
         list = nil
         reads[.choose] = nil
@@ -416,7 +422,7 @@ public struct ProgrammeDesk: Sendable {
             guard s.numbers != nil, let key = log?.key else { return [] }
             guard let at = s.at else { return send("log.lift:\(key)", value: s.name, fields: s.fields) }
             guard s.isNew || !s.changed.isEmpty else { set = nil; return [] }
-            return send("log.set:\(key)/\(at.lift)/\(at.set)", fields: s.changed)
+            return send("log.set:\(key)/\(at.lift)/\(at.set)", fields: s.changed.merging(s.seen) { $1 })
         }
         guard let l = lift, l.can else { return [] }
         return send("save:\(l.key)", fields: l.fields)

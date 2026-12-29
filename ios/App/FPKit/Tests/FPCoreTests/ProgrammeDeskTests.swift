@@ -861,7 +861,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.set?.can, true)
         after(1)
         let (save, act) = try asked(desk.press(.save, now: now))
-        XCTAssertEqual(save, .programmeAct(id: "log.set:\(key)/0/2", value: nil, fields: ["count": "6", "effort": "9"], nonce: "s-\(try number(act))"), "only what is another number now")
+        XCTAssertEqual(save, .programmeAct(id: "log.set:\(key)/0/2", value: nil, fields: ["count": "6", "effort": "9", "was": "Set 3, 185 lb, 5 reps, to the limit"], nonce: "s-\(try number(act))"), "only what is another number now, and the words it stood there with")
         after(1)
         XCTAssertEqual(desk.press(.set(lift: 1, set: 0), now: now), [])
         XCTAssertEqual(desk.set?.name, "Bench Press", "no other one while it is at work")
@@ -893,7 +893,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.press(.less, now: now), [], "the sheet came up under the finger")
         after(0.4)
         let (less, act) = try asked(desk.press(.less, now: now))
-        XCTAssertEqual(less, .programmeAct(id: "log.less:\(key)/1/1", value: nil, fields: nil, nonce: "s-\(try number(act))"))
+        XCTAssertEqual(less, .programmeAct(id: "log.less:\(key)/1/1", value: nil, fields: ["was": "Set 2, 30 lb, 10 reps, 2 more possible"], nonce: "s-\(try number(act))"))
         _ = desk.answered(act, .ok(["ok": true]), now: now)
         XCTAssertNil(desk.set)
     }
@@ -911,7 +911,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.press(.less, now: now), [], "there is nothing to take out")
         _ = desk.step(.count, 1, now: now)
         let (save, act) = try asked(desk.press(.save, now: now))
-        XCTAssertEqual(save, .programmeAct(id: "log.set:\(key)/0/3", value: nil, fields: ["count": "6"], nonce: "s-\(try number(act))"))
+        XCTAssertEqual(save, .programmeAct(id: "log.set:\(key)/0/3", value: nil, fields: ["count": "6", "was": "Set 3, 185 lb, 5 reps, to the limit"], nonce: "s-\(try number(act))"))
         _ = desk.answered(act, .ok(["ok": true]), now: now)
         XCTAssertNil(desk.set)
         after(1)
@@ -919,7 +919,7 @@ final class ProgrammeDeskTests: XCTestCase {
         after(1)
         let (same, _) = try asked(desk.press(.save, now: now))
         guard case .programmeAct(_, _, let fields, _) = same else { return XCTFail("\(same)") }
-        XCTAssertEqual(fields, [:], "one more just like it")
+        XCTAssertEqual(fields, ["was": "Set 3, 185 lb, 5 reps, to the limit"], "one more just like it")
     }
 
     /// Both of a menu's rows: a list of what it could have been, and the whole exercise with its sets.
@@ -1042,7 +1042,7 @@ final class ProgrammeDeskTests: XCTestCase {
         _ = desk.answered(source, try reply("choose", "choose-log"), now: now)
         after(1)
         let (name, act) = try asked(desk.press(.pick("Overhead Press"), now: now))
-        XCTAssertEqual(name, .programmeAct(id: "log.name:\(key)/2", value: "Overhead Press", fields: nil, nonce: "s-\(try number(act))"))
+        XCTAssertEqual(name, .programmeAct(id: "log.name:\(key)/2", value: "Overhead Press", fields: ["was": "Triceps Pushdown"], nonce: "s-\(try number(act))"))
         _ = desk.answered(act, .ok(["ok": true]), now: now)
         XCTAssertNil(desk.list)
     }
@@ -1063,6 +1063,24 @@ final class ProgrammeDeskTests: XCTestCase {
         _ = desk.type("8", .count)
         let (save, act) = try asked(desk.press(.save, now: now))
         XCTAssertEqual(save, .programmeAct(id: "log.lift:\(key)", value: "Overhead Press", fields: ["load": "95", "count": "8"], nonce: "s-\(try number(act))"))
+        _ = desk.answered(act, .ok(["ok": true]), now: now)
+        XCTAssertNil(desk.set)
+    }
+
+    /// One that was done before stands as it was done then, and Save files it as it stands: what the sheet shows is what is filed.
+    func testOneThatWasLeftOutAndWasDoneBefore() throws {
+        try openLog()
+        let (_, source) = try asked(desk.press(.tap(.page("log:\(key)")), now: now))
+        _ = desk.answered(source, try reply("choose", "choose-log"), now: now)
+        after(1)
+        let (read, first) = try asked(desk.press(.pick("Arnold Press"), now: now))
+        XCTAssertEqual(read, .programmeRead(what: "log", key: key, fields: nil, text: "Arnold Press"))
+        _ = desk.answered(first, try reply("log", "log-known"), now: now)
+        after(1)
+        XCTAssertEqual([desk.set?.text(.load), desk.set?.text(.count)], ["35", "10"])
+        XCTAssertEqual(desk.set?.can, true, "nothing has to be typed")
+        let (save, act) = try asked(desk.press(.save, now: now))
+        XCTAssertEqual(save, .programmeAct(id: "log.lift:\(key)", value: "Arnold Press", fields: [:], nonce: "s-\(try number(act))"))
         _ = desk.answered(act, .ok(["ok": true]), now: now)
         XCTAssertNil(desk.set)
     }
@@ -1088,7 +1106,7 @@ final class ProgrammeDeskTests: XCTestCase {
                     "many": number("sets", "4", ["word": "sets", "one": "set", "most": 20]), "count": number("count", "6", ["word": "reps", "one": "rep"]), "say": .string(said), "can": .bool(!said.isEmpty),
                 ])]))
             case .programmeRead("choose", let key, _, let text):
-                return .ok(.object(["ok": true, "choose": .object(["key": .string(key ?? ""), "title": .string(text ?? ""), "by": [], "lists": [["rows": [["id": "Dips", "title": "Dips", "last": ""], ["id": "Rows", "title": "Rows", "last": ""]]]]])]))
+                return .ok(.object(["ok": true, "choose": .object(["key": .string(key ?? ""), "title": .string("of " + (text ?? "")), "by": [], "lists": [["rows": [["id": "Dips", "title": "Dips", "last": ""], ["id": "Rows", "title": "Rows", "last": ""]]]]])]))
             case .programmeAct(_, _, _, let nonce):
                 if done[nonce] != nil { twice += 1 } else { done[nonce] = i }
                 return .ok(["ok": true])
@@ -1102,13 +1120,14 @@ final class ProgrammeDeskTests: XCTestCase {
     /// and none is ever done twice.
     func testAnyOrderOfPressesAndAnswers() throws {
         continueAfterFailure = false
-        for walk in 1...400 {
+        var tally: [String: Int] = [:]
+        for walk in 1...600 {
             var seed = UInt64(walk) &* 0x9E37_79B9_7F4A_7C15
             func roll(_ n: Int) -> Int {
                 seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17
                 return Int(seed % UInt64(n))
             }
-            var desk = Desk(place: .plan(week: nil, day: nil), seed: "w\(walk)", logs: 7), page = Page(), out: [(Intent, Desk.Source)] = [], typed: [String: String] = [:], story: [String] = [], acts = 0
+            var desk = Desk(place: .plan(week: nil, day: nil), seed: "w\(walk)", logs: 7), page = Page(), out: [(Intent, Desk.Source)] = [], typed: [String: String] = [:], story: [String] = [], acts = 0, missed = 0
             var now = Date(timeIntervalSince1970: 1000)
             func take(_ orders: [Desk.Order]) {
                 for case .ask(let i, let s) in orders {
@@ -1117,24 +1136,49 @@ final class ProgrammeDeskTests: XCTestCase {
                 }
                 XCTAssertLessThanOrEqual(out.filter { if case .act = $0.1 { return true } else { return false } }.count, 1, "walk \(walk): \(story)")
             }
-            /// The page does what it was asked; its answer comes, or is lost on the way.
-            func settle(_ k: Int, lost: Bool) {
-                let (intent, source) = out.remove(at: k), answer = page.answer(intent), was = desk.lift?.fields
-                take(desk.answered(source, lost ? .failed : answer, now: now))
-                if desk.lift != nil, was != nil { XCTAssertEqual(desk.lift?.fields, was, "walk \(walk): an answer moved what was typed: \(story)") }
-                if let l = desk.lift, let r = l.read { XCTAssertTrue(r.title.hasPrefix(l.key), "walk \(walk): \(r.title) under \(l.key): \(story)") }
+            /// The page does what it was asked and says so; does it and its answer is lost; never hears of it; or refuses.
+            func settle(_ k: Int, _ how: Int) {
+                let (intent, source) = out.remove(at: k), was = desk.lift, acts: Bool = { if case .act = source { return true } else { return false } }()
+                var answer = Desk.Answer.failed, saves = false
+                if case .programmeAct(let id, _, _, _) = intent { saves = id.hasPrefix("save:") }
+                switch how {
+                case 0: _ = page.answer(intent)
+                case 1: break
+                case 2: answer = .refused("failed", field: nil, words: nil)
+                case 3: answer = .refused("stale", field: nil, words: nil)
+                case 4 where acts: answer = .refused("invalid", field: "load", words: "No.")
+                case 5 where acts: answer = .refused("busy", field: nil, words: nil)
+                default: answer = page.answer(intent)
+                }
+                if acts, 1...5 ~= how { missed += 1 }
+                if acts || was != nil { tally["\(acts ? "act" : "read") \(how < 6 ? how : 6)", default: 0] += 1 }
+                let orders = desk.answered(source, answer, now: now), at = "walk \(walk): \(story.suffix(14))"
+                take(orders)
+                // what was typed stays; only one that was to take its place, and has no numbers, goes again, and that is said
+                if let l = desk.lift, let was, l.key == was.key, l.fields != was.fields { XCTAssertEqual([l.settled, orders.contains(.failed)], [true, true], "an answer moved what was typed, " + at) }
+                if let l = desk.lift, let r = l.read { XCTAssertTrue(r.title.hasPrefix(l.key), "\(r.title) under \(l.key), " + at) }
+                guard acts else { return }
+                XCTAssertNil(desk.working, at)
+                switch answer {
+                case .refused("invalid", _, _): XCTAssertTrue(saves && desk.lift?.bad?.text == "No." || orders == [.say("No.")], "why it was refused, " + at)
+                case .refused("stale", _, _): XCTAssertEqual([desk.lift == nil, desk.list == nil, orders.first == .gone], [true, true, true], at)
+                case .refused: XCTAssertEqual(orders, [], at); XCTAssertEqual(desk.lift, was, at)
+                case .failed: XCTAssertEqual(orders, [.failed], at); XCTAssertEqual(desk.lift, was, at)
+                case .ok: if saves { XCTAssertNil(desk.lift, at) }
+                }
             }
             take(desk.shown())
             for _ in 0..<60 {
                 now = now.addingTimeInterval(Double(roll(8)) * 0.15)
-                let before = desk.lift?.key
-                switch roll(12) {
+                let before = desk.lift?.key, pressed = desk.presses
+                defer { if desk.presses > pressed, let last = story.last { tally[last, default: 0] += 1 } }
+                switch roll(16) {
                 case 0: story.append("lift"); take(desk.press(.lift(["3/Push/A", "3/Push/B"][roll(2)]), now: now))
                 case 1, 2: story.append("step"); take(desk.step(Desk.Field.allCases[roll(3)], roll(2) * 2 - 1, now: now))
                 case 3: story.append("type"); take(desk.type(["", "5", "77", "x"][roll(4)], Desk.Field.allCases[roll(3)]))
-                case 4: story.append("save"); take(desk.press(.save, now: now))
+                case 4, 10: story.append("save"); take(desk.press(.save, now: now))
                 case 5: story.append("list"); if let k = desk.lift?.key { take(desk.press(.tap(.page("swap:" + k)), now: now)) }
-                case 6: story.append("pick"); take(desk.press(.pick(["Dips", "Rows"][roll(2)]), now: now))
+                case 6, 11: story.append("pick"); take(desk.press(.pick(["Dips", "Rows"][roll(2)]), now: now))
                 case 7: story.append("look"); take(desk.look(["", "d", "di"][roll(3)]))
                 case 8: story.append("close"); take(desk.press(roll(2) == 0 ? .close : .dragged, now: now))
                 case 9:
@@ -1149,22 +1193,195 @@ final class ProgrammeDeskTests: XCTestCase {
                         XCTAssertEqual(desk.moved(logs: roll(1000)), [])
                         take(desk.shown())
                     }
-                default: if !out.isEmpty { story.append("answer"); settle(roll(out.count), lost: roll(6) == 0) }
+                default: if !out.isEmpty { story.append("answer"); settle(roll(out.count), roll(14)) }
                 }
                 if before != desk.lift?.key { typed = [:] }
                 typed = desk.lift?.fields ?? [:]
             }
-            while !out.isEmpty { settle(0, lost: false) }
+            while !out.isEmpty { settle(0, 9) }
+            // a read may have come to nothing just before: with one more, and one more letter in the list, all of it is said
+            take(desk.again())
+            if let l = desk.list { take(desk.look(l.text + "p")) }
+            while !out.isEmpty { settle(0, 9) }
             if let l = desk.lift {
                 XCTAssertTrue(l.current, "walk \(walk): \(story)")
                 XCTAssertEqual(l.read?.say ?? "", Page.words(typed), "walk \(walk): \(story)")
                 XCTAssertEqual(l.read?.title, l.key + " " + (typed["swap"] ?? ""), "walk \(walk): another one's numbers: \(story)")
                 for f in Desk.Field.allCases { XCTAssertEqual(l.text(f), typed[f.rawValue] ?? ["load": "100", "sets": "4", "count": "6"][f.rawValue], "walk \(walk)") }
             }
-            if let l = desk.list { XCTAssertEqual([l.current, l.read?.title == l.text], [true, true], "walk \(walk): \(story)") }
+            if let l = desk.list { XCTAssertEqual([l.current, l.read?.title == "of " + l.text], [true, true], "walk \(walk): \(story)") }
             XCTAssertNil(desk.working, "walk \(walk)")
-            XCTAssertEqual(page.done.count + page.twice, acts, "walk \(walk): each press reached the page")
+            XCTAssertEqual(page.done.count + page.twice + missed, acts, "walk \(walk): each press reached the page")
         }
+        for k in 0...6 { for w in ["act", "read"] where w == "act" || k < 4 { XCTAssertGreaterThan(tally["\(w) \(k)"] ?? 0, 5, "\(w) \(k): \(tally)") } }
+        for (k, n) in ["save": 150, "pick": 50, "list": 300] { XCTAssertGreaterThan(tally[k] ?? 0, n, "\(k): \(tally)") }
+    }
+
+    /// A workout on file as the page keeps it. Each set has words of its own, whatever its numbers: a correction can be followed to the
+    /// very set that stood on the glass when it was pressed.
+    private struct Filed {
+        struct Set: Equatable { var id: Int, load: String, count: String }
+        struct Lift: Equatable { var name: String, sets: [Set] }
+
+        var lifts = [Lift(name: "Bench", sets: [Set(id: 1, load: "100", count: "5"), Set(id: 2, load: "100", count: "5"), Set(id: 3, load: "90", count: "8")]),
+                     Lift(name: "Rows", sets: [Set(id: 4, load: "80", count: "8"), Set(id: 5, load: "80", count: "8")]), Lift(name: "Press", sets: [Set(id: 6, load: "50", count: "10")])]
+        var before: [Lift]?
+        var last = 6, logs = 7
+        var done: [String: ProgrammeDesk.Answer] = [:]
+        /// What was meant, and what the page changed for it.
+        var hits: [(verb: String, meant: String, hit: String)] = []
+        static let by = (try? FixtureFiles.json("programme/log.json"))?["lifts"]?.array?.first?["by"] ?? .null
+
+        static func json(_ s: Set, _ n: Int) -> JSONValue { ["n": .number(Double(n + 1)), "text": .string("#\(s.id)"), "lines": [.string("#\(s.id)")], "load": .string(s.load), "count": .string(s.count), "spoken": .string("Set \(n + 1), #\(s.id) \(s.load) \(s.count)")] }
+
+        var log: JSONValue {
+            .object(["key": "7:2026-10-06", "title": "Push", "sub": "", "lifts": .array(lifts.enumerated().map { i, l in
+                .object(["i": .number(Double(i)), "name": .string(l.name), "by": Self.by, "sets": .array(l.sets.enumerated().map { Self.json($1, $0) })])
+            })])
+        }
+
+        mutating func change(_ to: [Lift]) { (before, lifts, logs) = (lifts, to, logs + 1) }
+
+        /// It works its messages off one after the other, as they are sent; a press by its number once.
+        mutating func answer(_ i: Intent, meant: String) -> ProgrammeDesk.Answer {
+            switch i {
+            case .programmeRead("log", _, _, let name?):
+                return .ok(["ok": true, "log": .object(["key": "7:2026-10-06", "title": .string(name), "by": Self.by, "set": ["n": 1, "text": "", "lines": [""], "load": "0", "count": "", "spoken": ""]])])
+            case .programmeRead("log", _, _, _): return .ok(["ok": true, "log": log])
+            case .programmeRead("choose", let key, _, let text):
+                return .ok(.object(["ok": true, "choose": .object(["key": .string(key ?? ""), "title": .string("of " + (text ?? "")), "by": [], "lists": [["rows": .array(["Dips", "Fly", "Curl"].map { ["id": .string($0), "title": .string($0), "last": ""] })]]])]))
+            case .programmeAct(let id, let value, let fields, let nonce):
+                if let was = done[nonce] { return was }
+                let out = act(id, value, fields ?? [:], meant)
+                if case .ok = out { done[nonce] = out }
+                return out
+            default: return .ok(["ok": true])
+            }
+        }
+
+        private mutating func act(_ id: String, _ value: String?, _ f: [String: String], _ meant: String) -> ProgrammeDesk.Answer {
+            let verb = String(id.prefix { $0 != ":" }), at = id.split(separator: "/").dropFirst().compactMap { Int($0) }, stale = ProgrammeDesk.Answer.refused("stale", field: nil, words: nil), ok = ProgrammeDesk.Answer.ok(["ok": true])
+            var to = lifts
+            if verb == "log.lift" {
+                guard let value, !to.contains(where: { $0.name == value }) else { return .refused("invalid", field: nil, words: "It is in this workout already.") }
+                guard let n = f["count"], !n.isEmpty else { return .refused("invalid", field: "count", words: "Say how many reps you did.") }
+                last += 1
+                to.append(Lift(name: value, sets: [Set(id: last, load: f["load"] ?? "0", count: n)]))
+                hits.append((verb, meant, value))
+                change(to)
+                return ok
+            }
+            guard let i = at.first, to.indices.contains(i) else { return stale }
+            switch verb {
+            case "log.out":
+                if let value, value != to[i].name { return stale }
+                hits.append((verb, meant, to[i].name))
+                guard to.count > 1 else { return .refused("invalid", field: nil, words: "It is the only exercise.") }
+                to.remove(at: i)
+            case "log.name":
+                if let was = f["was"], was != to[i].name { return stale }
+                guard let value, !to.contains(where: { $0.name == value }) else { return .refused("invalid", field: nil, words: "It is in this workout already.") }
+                hits.append((verb, meant, to[i].name))
+                to[i].name = value
+            case "log.set", "log.less":
+                guard at.count == 2, at[1] <= to[i].sets.count, verb == "log.set" || at[1] < to[i].sets.count else { return stale }
+                let new = at[1] == to[i].sets.count, n = new ? at[1] - 1 : at[1]
+                if let was = f["was"], Self.json(to[i].sets[n], n)["spoken"]?.string != was { return stale }
+                hits.append((verb, meant, (new ? "after " : "") + "#\(to[i].sets[n].id)"))
+                if verb == "log.less" {
+                    guard to.count > 1 || to[i].sets.count > 1 else { return .refused("invalid", field: nil, words: "It is the last set.") }
+                    to[i].sets.remove(at: n)
+                    if to[i].sets.isEmpty { to.remove(at: i) }
+                } else {
+                    var s = to[i].sets[n]
+                    if new { last += 1; s.id = last }
+                    s.load = f["load"] ?? s.load
+                    s.count = f["count"] ?? s.count
+                    if new { to[i].sets.append(s) } else { to[i].sets[n] = s }
+                }
+            default: return stale
+            }
+            change(to)
+            return ok
+        }
+    }
+
+    /// Whatever is pressed on a workout that is filed, however late its answers come, and with an Undo in between: a press changes the
+    /// set and the exercise that stood under the finger, or nothing; and once all is quiet the glass has what is on file.
+    func testAnyOrderOnAFiledWorkout() throws {
+        continueAfterFailure = false
+        var worked: [String: Int] = [:], undone = 0
+        for walk in 1...600 {
+            var seed = UInt64(walk) &* 0x9E37_79B9_7F4A_7C15
+            func roll(_ n: Int) -> Int {
+                seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17
+                return Int(seed % UInt64(n))
+            }
+            var desk = Desk(place: .log("7:2026-10-06"), seed: "f\(walk)", logs: 7), page = Filed(), out: [(Desk.Source, Desk.Answer)] = [], story: [String] = [], meant = "", now = Date(timeIntervalSince1970: 1000)
+            func take(_ orders: [Desk.Order]) {
+                for case .ask(let i, let s) in orders {
+                    // its answer is on the way, comes to nothing after it was done, or it never got there
+                    let lost = roll(12)
+                    let answer = lost == 0 ? Desk.Answer.failed : page.answer(i, meant: meant)
+                    out.append((s, lost == 1 ? .failed : answer))
+                    if case .act = s { story.append("[\(i.name) \(meant)]") }
+                }
+                for h in page.hits { XCTAssertEqual(h.hit, h.meant, "walk \(walk): \(story.suffix(14))") }
+            }
+            func settle(_ k: Int) {
+                let (source, answer) = out.remove(at: k), was = desk.set
+                take(desk.answered(source, answer, now: now))
+                if let s = desk.set, let was, s.name == was.name, s.at == was.at { XCTAssertEqual(s.fields, was.fields, "walk \(walk): an answer moved what was typed: \(story.suffix(14))") }
+            }
+            take(desk.shown())
+            for _ in 0..<70 {
+                now = now.addingTimeInterval(Double(roll(8)) * 0.15)
+                let lifts = desk.log?.lifts ?? [], l = lifts.isEmpty ? nil : lifts[roll(lifts.count)]
+                switch roll(21) {
+                case 0, 1, 2:
+                    guard let l, desk.set == nil, desk.list == nil else { break }
+                    let n = roll(l.sets.count + 1), say = n < l.sets.count ? l.sets[n].text : "after " + l.sets[n - 1].text
+                    take(desk.press(.set(lift: l.i, set: n), now: now))
+                    if desk.set != nil { meant = say; story.append("open \(say)") }
+                case 3, 4: story.append("type"); take(desk.type(["", "5", "77"][roll(3)], roll(2) == 0 ? .load : .count))
+                case 5: story.append("step"); take(desk.step(roll(2) == 0 ? .load : .count, roll(2) * 2 - 1, now: now))
+                case 6, 7: story.append("save"); take(desk.press(.save, now: now))
+                case 8: story.append("less"); take(desk.press(.less, now: now))
+                case 9: story.append("close"); take(desk.press(roll(2) == 0 ? .close : .dragged, now: now))
+                case 10:
+                    guard let l, desk.set == nil, desk.list == nil else { break }
+                    let was = desk.press(.tap(roll(2) == 0 ? .act("log.out:7:2026-10-06/\(l.i)", value: l.name) : .page("log:7:2026-10-06/\(l.i)")), now: now)
+                    if !was.isEmpty { meant = l.name }
+                    story.append("menu of \(l.name)")
+                    take(was)
+                case 11:
+                    guard desk.set == nil, desk.list == nil else { break }
+                    story.append("add")
+                    take(desk.press(.tap(.page("log:7:2026-10-06")), now: now))
+                case 12:
+                    let id = ["Dips", "Fly", "Curl"][roll(3)], adds = desk.list?.key == "log:7:2026-10-06"
+                    if desk.list != nil, adds { meant = id }
+                    story.append("pick \(id)")
+                    take(desk.press(.pick(id), now: now))
+                case 13:
+                    // the toast's Undo is the shell's: the page takes its last change back, and its next model says so
+                    if roll(2) == 0, let b = page.before { undone += 1; story.append("undo"); page.lifts = b; page.before = nil; page.logs += 1 }
+                    take(desk.moved(logs: page.logs))
+                default: if !out.isEmpty { story.append("answer"); settle(roll(out.count)) }
+                }
+            }
+            take(desk.moved(logs: page.logs + 1))
+            while !out.isEmpty { settle(0) }
+            for h in page.hits { worked[h.verb, default: 0] += 1 }
+            XCTAssertNil(desk.working, "walk \(walk)")
+            // a read may have been lost at the very end: one more look, which is not
+            func glass() -> [[String]] { (desk.log?.lifts ?? []).map { [$0.name] + $0.sets.map(\.text) } }
+            let file = page.lifts.map { l in [l.name] + l.sets.map { "#\($0.id)" } }
+            for _ in 0..<40 where glass() != file { take(desk.again()); while !out.isEmpty { settle(0) } }
+            XCTAssertEqual(glass(), file, "walk \(walk): \(story.suffix(14))")
+        }
+        for v in ["log.set", "log.less", "log.name", "log.out", "log.lift"] { XCTAssertGreaterThan(worked[v] ?? 0, 25, "\(v): \(worked)") }
+        XCTAssertGreaterThan(undone, 200)
     }
 
     func testOneThatWasLeftOutHasNoNumbers() throws {

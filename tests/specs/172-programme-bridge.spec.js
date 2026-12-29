@@ -132,6 +132,9 @@ serial('one stay is one step for Restore previous programme, the next stay anoth
   await go(app, 'coach'); await call(app, 'programme.at', { key: '' }); await go(app, 'settings'); await call(app, 'programme.at', { key: 'pg:plan' }); await act(app, 'save:3/Push/Bench Press', undefined, { load: '200' }); same('the next stay\u2019s', await back(), B);
   same('asked', [await act(app, 'reset:3/Push'), (await ev(app, () => __fpShell.of('confirm').pop())).title], [{ ok: true }, 'Back to the coach\u2019s Push?']); await ev(app, async () => { await FPScreens.call('confirm', { id: __fpShell.of('confirm').pop().id, yes: true }); await __w(80); }); same('yes', await main(), A);
   const K = LOG().id + ':' + day(-1), sets = () => ev(app, () => getSessions()[0].exercises[0].reps.length); same('two quick ones', [(await act(app, `log.less:${K}/0/0`)).ok, (await act(app, `log.less:${K}/0/0`)).error, await sets()], [true, 'busy', 1]); same('anything else at once', [(await act(app, `log.set:${K}/0/0`, undefined, { count: '7' })).ok, await ev(app, () => getSessions()[0].exercises[0].reps.join())], [true, '7']);
+  // one that was left out, with nothing typed: how many is asked for. One more set whose answer never came, pressed again with other numbers
+  const L = await act(app, `log.lift:${K}`, 'Dips', {}); same('left out, and nothing typed', [L.error, L.field, L.text], ['invalid', 'count', 'Say how many reps you did.']);
+  const last = await ev(app, (k) => _pgLog(k).lifts[0].sets[0].spoken, K); same('one more, twice', [(await act(app, `log.set:${K}/0/1`, undefined, { was: last })).ok, (await act(app, `log.set:${K}/0/1`, undefined, { count: '5', was: last })).error, await ev(app, () => getSessions()[0].exercises[0].reps.join())], [true, 'stale', '7,7']);
 }));
 
 serial('one number is one press, the newest twenty that went in are known; one that was refused may come again with its number', () => on('tabs69', async (app) => {

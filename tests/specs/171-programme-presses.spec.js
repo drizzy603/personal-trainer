@@ -113,6 +113,9 @@ serial('D: a past workout put right, a press at a time', () => using({ native: t
   const K = LOG().id + ':' + day(-1), sets = () => p.evaluate(() => getSessions()[0].exercises.map((e) => e.name + ' ' + e.weightLog.map((w, i) => w + 'x' + e.reps[i]).join(' ')));
   await one(p, `log.set:${K}/0/1`, null, { count: '6' }, 'Bench Press, set 2: 185 lb \u00d7 6', async () => eq(await sets(), ['Bench Press 185x6 185x6', 'Arnold Press 35x10'], 'one set')); await one(p, `log.set:${K}/0/2`, null, {}, 'Bench Press, set 3 added'); await one(p, `log.less:${K}/0/0`, null, null, 'Bench Press, set 1 taken out'); await one(p, `log.name:${K}/1`, 'Seated DB Shoulder Press', null, 'Now logged as Seated DB Shoulder Press', async () => eq((await sets())[1], 'Seated DB Shoulder Press 35x10', 'its sets with it'));
   await one(p, `log.lift:${K}`, 'Dips', { load: '0', count: '12' }, 'Dips added', async () => eq((await sets())[2], 'Dips 0x12', 'behind the others')); await one(p, `log.out:${K}/1`, null, null, 'Arnold Press taken out', async () => eq((await sets()).map((x) => x.split(' ')[0]), ['Bench'], 'with all of its sets')); await quiet(p); eq([await press(p, `log.set:${K}/0/0`, null, { load: '185' }), await toast(p)], [{ ok: true }, ''], 'as it stands');
+  // what a press was shown on goes along with it
+  eq([(await press(p, `log.set:${K}/0/1`, null, { count: '6', was: 'Set 2, 180 lb, 6 reps' })).error, (await press(p, `log.less:${K}/0/0`, null, { was: 'Set 1' })).error, (await press(p, `log.name:${K}/1`, 'Dips', { was: 'Bench Press' })).error, (await press(p, `log.out:${K}/1`, 'Bench Press')).error], ['stale', 'stale', 'stale', 'stale'], 'something else stands there');
+  await p.evaluate(() => { const l = getSessions(); l[0].exercises[1].name = 'Landmine Thing'; lsSet('kt_sessions', l); }); const own = await p.evaluate(() => localStorage.getItem('kt_custom_ex')); eq([await press(p, `log.out:${K}/1`, 'Landmine Thing'), await toast(p), await p.evaluate(() => localStorage.getItem('kt_custom_ex'))], [{ ok: true }, 'Landmine Thing taken out', own], 'taken out by its name: that makes it nobody\u2019s own exercise'); await undo(p);
   const no = []; for (const a of [[`log.set:${K}/0/1`, null, { count: '0' }], [`log.set:${K}/5/0`, null, {}], [`log.name:${K}/1`, 'Bench Press'], ['log.set:1:2026-01-01/0/0', null, {}], [`log.drop:${K}`], [`log.out:${K}/7`]]) { const o = await press(p, ...a); no.push([o.error, o.field, o.text].filter(Boolean).join(': ')); } eq(no, ['invalid: count: Say how many reps you did.', 'stale', 'invalid: Bench Press is in this workout already.', 'stale', 'bad-args', 'stale'], 'why not');
 }));
 
@@ -120,19 +123,36 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
   const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
   const out = await p.evaluate((seedNo) => {
     let x = seedNo, did = 0; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, S = JSON.stringify, bad = [], N = ['Arnold Press', 'Dips', 'Hammer Curl', 'Pec Deck', 'Face Pull', 'Leg Press', 'Bench Press', 'Barbell Curl', 'Skull Crushers'];
-    window._ktConfirm = (o) => o.onConfirm(); window.render = () => {};
+    window._ktConfirm = (o) => o.onConfirm(); window.render = () => {}; let said = 0, whole = 0;
+    // a day as the coach wrote it, whatever empty marks are left behind
+    const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined) o[q] = r[q]; }); return o; })), first = JSON.parse(localStorage.getItem('kt_routine')).weeks;
+    const top = (r) => r ? Math.max(...(r.weights || [r.weight]).slice(0, r.sets).map((y) => y || r.weight)) : null, row = (w, k, name) => (w[k] || []).find((q) => q.name === name);
     for (let n = 0; n < 150 && !bad.length; n++) {
-      const slot = ['Push', 'Pull', 'Arms'][R(3)], k = slot.toLowerCase(), w = 3 + R(10), W = getCustomRoutine().weeks, rows = W[w - 1][k] || [], r = rows.length ? rows[R(rows.length)].name : 'x', what = ['save', 'save', 'save', 'add', 'off', 'main', 'place', 'back', 'order', 'coach', 'reset', 'build'][R(12)], at = w + '/' + slot;
-      const out0 = _progOut(W[w - 1], k), f = what !== 'save' ? null : R(4) === 0 ? { swap: N[R(N.length)] } : { load: String(R(60) * 5), sets: R(2) ? String(1 + R(6)) : undefined, count: R(2) ? String(1 + R(12)) : undefined, 'for': R(3) ? 'on' : 'only', same: R(2) ? 'same' : 'every' };
+      let slot = ['Push', 'Pull', 'Arms'][R(3)], w = 3 + R(10); const W = getCustomRoutine().weeks, off = []; W.forEach((z, i) => ['Push', 'Pull'].forEach((d) => { if (i > 1 && _progOut(z, d.toLowerCase()).length) off.push([d, i + 1]); }));
+      const what = ['save', 'save', 'save', 'add', 'off', 'main', 'place', 'back', 'order', 'coach', 'reset', 'build'][R(12)]; if (/^(reset|back)$/.test(what) && off.length) [slot, w] = off[R(off.length)];   // on a day that has something to give back
+      const k = slot.toLowerCase(), rows = W[w - 1][k] || [], r = rows.length ? rows[R(rows.length)].name : 'x', at = w + '/' + slot;
+      const out0 = _progOut(W[w - 1], k), f = what !== 'save' ? null : R(4) === 0 ? { swap: N[R(N.length)] } : { load: String([R(60) * 5, R(120) * 2.5, R(300)][R(3)]), sets: R(2) ? String(1 + R(6)) : undefined, count: R(2) ? String(1 + R(12)) : undefined, 'for': R(3) ? 'on' : 'only', same: R(2) ? 'same' : 'every' };
       const id = what + ':' + at + (/^(add|order|reset|build)$/.test(what) ? '' : '/' + (what === 'back' && out0.length ? out0[R(out0.length)].row.name : r)), v = what === 'add' ? N[R(N.length)] : what === 'place' ? String(R(6)) : what === 'build' ? S([N[0], N[1]]) : null;
-      const was = localStorage.getItem('kt_routine'), o = _pgDo(id, v, f), now = localStorage.getItem('kt_routine'); if (o.ok) did++; if (!o.ok && now !== was) bad.push([n, id, v, f, 'refused and written']);
+      const told = what === 'save' && _pgLift(at + '/' + r, f), was = localStorage.getItem('kt_routine'), o = _pgDo(id, v, f), now = localStorage.getItem('kt_routine'); if (o.ok) did++; if (!o.ok && now !== was) bad.push([n, id, v, f, 'refused and written']);
       const A = JSON.parse(was).weeks, B = JSON.parse(now).weeks;
       B.forEach((b, i) => { ['push', 'pull', 'arms', 'legs'].forEach((d) => { const l = (b[d] || []).map((q) => q.name); if ((i < w - 1 || d !== k || (f && f['for'] === 'only' && i > w - 1)) && S(b[d]) !== S(A[i][d])) bad.push([n, id, v, f, 'week ' + (i + 1) + ' ' + d + ' moved']); if (new Set(l).size !== l.length) bad.push([n, id, v, f, 'twice', i + 1, l]); if ((b[d] || []).filter((q) => q.isMain).length > 1) bad.push([n, id, v, f, 'two main lifts', i + 1]); }); });
+      // the sentence over Save, read as an owner reads it, beside what stands in the weeks afterwards
+      if (told && o.ok && now !== was) {
+        const nm = f.swap || r, at0 = row(B[w - 1], k, nm), tops = B.map((b) => top(row(b, k, nm))), m = /(?:^|, with )(?:(\d+) sets? of ([\d]+) at )?([\d.]+) lb(?: \(rounded\))?(?: from week (\d+) on| in week (\d+))(?:, up to ([\d.]+) lb by week (\d+))?/.exec(told.say || '');
+        if (!at0) bad.push([n, id, f, 'not there', told.say]); else {
+          if (told.next && S(told.next.map((y, i) => (y == null ? 0 : y) - (i >= w - 1 ? tops[i] || 0 : y || 0))) !== S(told.next.map(() => 0))) bad.push([n, id, f, 'the picture', told.next, tops]);
+          if (m) { said++; const peak = Math.max(...tops.map((y, i) => i === w - 1 || (i >= w && !_isDeloadWk(B[i])) ? y || 0 : 0));   // a lighter week is never where it is heading
+            if (+m[3] !== top(at0) || (m[1] && (+m[1] !== +at0.sets || String(m[2]) !== String(at0.reps))) || (m[6] && (+m[6] !== peak || tops[m[7] - 1] !== peak))) bad.push([n, id, f, told.say, at0, tops]); }
+          if ((/ in week \d+ alone/.test(told.say || '') && !/from week/.test(told.say)) === B.some((b, i) => i > w - 1 && S(b[k]) !== S(A[i][k])) && w < B.length) bad.push([n, id, f, told.say, 'and the weeks after it say otherwise']);
+          const kept = B.some((b, i) => { const y = i > w - 1 && _isDeloadWk(b) && row(b, k, nm), z = y && row(A[i], k, nm); return z && f.sets && +y.sets !== +f.sets && S(y.sets) === S(z.sets); }); if (/lighter weeks? keeps? (?:their|its) own sets/i.test(told.say || '') && !kept) bad.push([n, id, f, told.say, 'no lighter week keeps its sets']);
+        }
+      }
+      if (what === 'reset' && o.ok) { whole++; B.forEach((b, i) => { if (i >= w - 1 && coachs(b, k) !== coachs(first[i], k)) bad.push([n, id, 'week ' + (i + 1) + ' is not the coach\u2019s again', coachs(b, k), coachs(first[i], k)]); }); }
       if (o.ok && now !== was) { const t = document.getElementById('toast'), keep = R(3); if (!t.classList.contains('show')) bad.push([n, id, 'said nothing']); if (!keep) { _toastUndo(); if (localStorage.getItem('kt_routine') !== was) bad.push([n, id, v, f, 'its Undo is not the byte']); } }
     }
-    return { bad: bad.slice(0, 3), did };
+    return { bad: bad.slice(0, 3), did, said, whole };
   }, seedNo);
-  assert(!out.bad.length && out.did > 60, 'seed ' + seedNo + ': ' + J(out).slice(0, 900));
+  assert(!out.bad.length && out.did > 60 && out.said > 5 && out.whole > 3, 'seed ' + seedNo + ': ' + J(out).slice(0, 1500));
 }));
 
 // Until web 20261229-10 a lift put back while another was still out took the place it had been written down with, whatever had come back or
