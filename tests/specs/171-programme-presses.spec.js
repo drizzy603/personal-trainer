@@ -48,6 +48,14 @@ serial('B: added, taken off, put back; the main lift, the order, the coach\u2019
   await p.click('.kt-close-sheet-btn[id]'); eq([await toast(p), await names(p, 'Push', 3)], ['Push is the coach\u2019s again from week 3 on', 'Bench Press, Overhead Press, Cable Fly, Triceps Pushdown'], 'all of it back'); await undo(p); eq(await raw(p), was, 'and undone');
 }));
 
+// "From week 3 on" is said where a later week changes with it.
+serial('B: a press that reaches this week alone says so', () => using({ seed: seed() }, async (app, p) => {
+  await p.evaluate(() => { const cr = getCustomRoutine(); cr.weeks[2].push.push({ name: 'Dips', sets: 3, reps: 10, weight: 0, rpe: 8 }); cr.weeks[2].pull.shift(); setCustomRoutine(cr); });
+  await one(p, 'off:3/Push/Dips', null, null, 'Dips taken off Push in week 3 alone'); await one(p, 'main:3/Push/Dips', null, null, 'Dips is the main lift in week 3 alone'); await one(p, 'place:3/Push/Dips', '0', null, 'Dips moved up in week 3 alone');
+  await one(p, 'add:3/Pull', 'Barbell Row', null, 'Barbell Row added to Pull in week 3 alone', async () => eq([await names(p, 'Pull', 3), await names(p, 'Pull', 5)], ['Barbell Curl, Barbell Row', 'Barbell Row, Barbell Curl'], 'the later weeks have it, and keep it where it stood'));
+  await press(p, 'off:3/Push/Dips'); await one(p, 'back:3/Push/Dips', null, null, 'Dips is back on Push in week 3 alone'); await one(p, 'off:3/Push/Cable Fly', null, null, 'Cable Fly taken off Push from week 3 on');
+}));
+
 serial('B: an empty day filled, and a name the library does not have', () => using({ seed: seed() }, async (app, p) => {
   await one(p, 'build:3/Arms', J(['Close Grip Bench Press', 'Barbell Curl', 'Hammer Curl']), null, '3 exercises on Arms from week 3 on', async () => eq(await has(p, 'Arms', 2, 3), ['2: ', '3: Close Grip Bench Press* 0x4x6, Barbell Curl 50x3x10, Hammer Curl 0x3x10'], 'with the sets and reps of that week, at weights known')); const own = () => p.evaluate(() => getCustomExercises().map((e) => e.name + ', ' + e.cat));
   eq(await own(), [], 'all of them known'); await one(p, 'add:3/Pull', 'Sandbag Heave', null, 'Sandbag Heave added to Pull from week 3 on', async () => eq(await own(), ['Sandbag Heave, Pull'], 'an exercise of their own')); await press(p, 'add:3/Pull', 'Sandbag Heave'); await press(p, 'add:3/Pull', 'dumbbell lateral raise'); eq(await own(), ['Sandbag Heave, Pull'], 'a name the library knows in other words makes none');
@@ -113,17 +121,29 @@ serial('D: a past workout put right, a press at a time', () => using({ native: t
   const K = LOG().id + ':' + day(-1), sets = () => p.evaluate(() => getSessions()[0].exercises.map((e) => e.name + ' ' + e.weightLog.map((w, i) => w + 'x' + e.reps[i]).join(' ')));
   await one(p, `log.set:${K}/0/1`, null, { count: '6' }, 'Bench Press, set 2: 185 lb \u00d7 6', async () => eq(await sets(), ['Bench Press 185x6 185x6', 'Arnold Press 35x10'], 'one set')); await one(p, `log.set:${K}/0/2`, null, {}, 'Bench Press, set 3 added'); await one(p, `log.less:${K}/0/0`, null, null, 'Bench Press, set 1 taken out'); await one(p, `log.name:${K}/1`, 'Seated DB Shoulder Press', null, 'Now logged as Seated DB Shoulder Press', async () => eq((await sets())[1], 'Seated DB Shoulder Press 35x10', 'its sets with it'));
   await one(p, `log.lift:${K}`, 'Dips', { load: '0', count: '12' }, 'Dips added', async () => eq((await sets())[2], 'Dips 0x12', 'behind the others')); await one(p, `log.out:${K}/1`, null, null, 'Arnold Press taken out', async () => eq((await sets()).map((x) => x.split(' ')[0]), ['Bench'], 'with all of its sets')); await quiet(p); eq([await press(p, `log.set:${K}/0/0`, null, { load: '185' }), await toast(p)], [{ ok: true }, ''], 'as it stands');
+  // no room for the workout: the exercise of one's own that came with it goes too
+  { const had = await raw(p), room = (on) => p.evaluate((on) => { const P = Storage.prototype; window.__set = window.__set || P.setItem; P.setItem = on ? window.__set : function (k) { if (k === 'kt_sessions') { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return window.__set.apply(this, arguments); }; }, on);
+    await room(false); eq((await press(p, `log.lift:${K}`, 'Sandbag Heave', { load: '100', count: '5' })).error, 'failed', 'no room'); await room(true); eq(await raw(p), had, 'nothing is kept of it'); }
   // what a press was shown on goes along with it
   eq([(await press(p, `log.set:${K}/0/1`, null, { count: '6', was: 'Set 2, 180 lb, 6 reps' })).error, (await press(p, `log.less:${K}/0/0`, null, { was: 'Set 1' })).error, (await press(p, `log.name:${K}/1`, 'Dips', { was: 'Bench Press' })).error, (await press(p, `log.out:${K}/1`, 'Bench Press')).error], ['stale', 'stale', 'stale', 'stale'], 'something else stands there');
   await p.evaluate(() => { const l = getSessions(); l[0].exercises[1].name = 'Landmine Thing'; lsSet('kt_sessions', l); }); const own = await p.evaluate(() => localStorage.getItem('kt_custom_ex')); eq([await press(p, `log.out:${K}/1`, 'Landmine Thing'), await toast(p), await p.evaluate(() => localStorage.getItem('kt_custom_ex'))], [{ ok: true }, 'Landmine Thing taken out', own], 'taken out by its name: that makes it nobody\u2019s own exercise'); await undo(p);
   const no = []; for (const a of [[`log.set:${K}/0/1`, null, { count: '0' }], [`log.set:${K}/5/0`, null, {}], [`log.name:${K}/1`, 'Bench Press'], ['log.set:1:2026-01-01/0/0', null, {}], [`log.drop:${K}`], [`log.out:${K}/7`]]) { const o = await press(p, ...a); no.push([o.error, o.field, o.text].filter(Boolean).join(': ')); } eq(no, ['invalid: count: Say how many reps you did.', 'stale', 'invalid: Bench Press is in this workout already.', 'stale', 'bad-args', 'stale'], 'why not');
 }));
 
+// The sentence over Save, read as an owner reads it, beside the heaviest set of each week afterwards (light: the lighter weeks, w: the week
+// it was pressed in): what of it is not so. "From week 3 on" is so of every later week but the lighter ones and those it names.
+const SO = (say, tops, light, w) => {
+  const m = /(?:^| on, with | alone, with | last one, with )(?:(\d+) sets? of [\d]+ at )?(?:([\d.]+) to )?([\d.]+) lb(?: \(rounded\))?( from week \d+ on| in week \d+(?: alone|, the last one)|)(?:, less in weeks? ([\d ,andto]+?))?(?:, up to ([\d.]+) lb by week (\d+))?(?:\.|$)/.exec(say || ''); if (!m) return null;
+  const now = Math.max(+m[2] || 0, +m[3]), on = / from week/.test(say), later = tops.map((y, i) => i >= w && y > 0 && !light[i] ? y : 0), peak = Math.max(0, ...later), names = [], under = later.map((y, i) => y && y < now ? i + 1 : 0).filter(Boolean);
+  (m[5] || '').split(/, | and /).filter(Boolean).forEach((t) => { const [a, z] = t.split(' to ').map(Number); for (let i = a; i <= (z || a); i++) names.push(i); });
+  return { less: names.length, up: !!m[6], on, wrong: now !== tops[w - 1] ? 'its weight' : m[6] && (+m[6] !== peak || later.indexOf(peak) !== m[7] - 1) ? 'its peak' : on ? (String(names) !== String(under) ? 'the weeks under it' : (peak > now) !== !!m[6] ? 'the weeks over it' : '') : m[5] || m[6] ? 'weeks it does not reach' : '' };
+};
+
 serial('E: a hundred and fifty presses at random: no week before, no other day, no lift twice, one main lift', () => using({ seed: seed() }, async (app, p) => {
   const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
-  const out = await p.evaluate((seedNo) => {
+  const out = await p.evaluate(([seedNo, src]) => {
     let x = seedNo, did = 0; const R = (n) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % n; }, S = JSON.stringify, bad = [], N = ['Arnold Press', 'Dips', 'Hammer Curl', 'Pec Deck', 'Face Pull', 'Leg Press', 'Bench Press', 'Barbell Curl', 'Skull Crushers'];
-    window._ktConfirm = (o) => o.onConfirm(); window.render = () => {}; let said = 0, whole = 0;
+    window._ktConfirm = (o) => o.onConfirm(); window.render = () => {}; let said = 0, whole = 0; const so = eval('(' + src + ')');
     // a day as the coach wrote it, whatever empty marks are left behind
     const coachs = (w, k) => S((w[k] || []).map((r) => { const o = {}; Object.keys(r).sort().forEach((q) => { if (r[q] !== false && r[q] !== undefined) o[q] = r[q]; }); return o; })), first = JSON.parse(localStorage.getItem('kt_routine')).weeks;
     const top = (r) => r ? Math.max(...(r.weights || [r.weight]).slice(0, r.sets).map((y) => y || r.weight)) : null, row = (w, k, name) => (w[k] || []).find((q) => q.name === name);
@@ -138,11 +158,12 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
       B.forEach((b, i) => { ['push', 'pull', 'arms', 'legs'].forEach((d) => { const l = (b[d] || []).map((q) => q.name); if ((i < w - 1 || d !== k || (f && f['for'] === 'only' && i > w - 1)) && S(b[d]) !== S(A[i][d])) bad.push([n, id, v, f, 'week ' + (i + 1) + ' ' + d + ' moved']); if (new Set(l).size !== l.length) bad.push([n, id, v, f, 'twice', i + 1, l]); if ((b[d] || []).filter((q) => q.isMain).length > 1) bad.push([n, id, v, f, 'two main lifts', i + 1]); }); });
       // the sentence over Save, read as an owner reads it, beside what stands in the weeks afterwards
       if (told && o.ok && now !== was) {
-        const nm = f.swap || r, at0 = row(B[w - 1], k, nm), tops = B.map((b) => top(row(b, k, nm))), m = /(?:^|, with )(?:(\d+) sets? of ([\d]+) at )?([\d.]+) lb(?: \(rounded\))?(?: from week (\d+) on| in week (\d+))(?:, up to ([\d.]+) lb by week (\d+))?/.exec(told.say || '');
+        const nm = f.swap || r, at0 = row(B[w - 1], k, nm), tops = B.map((b) => top(row(b, k, nm))), m = /(?:^| on, with | alone, with | last one, with )(?:(\d+) sets? of ([\d]+) at )?([\d.]+) lb(?: \(rounded\))?( from week \d+ on| in week \d+(?: alone|, the last one)|)(?:, less in weeks? ([\d ,andto]+?))?(?:, up to ([\d.]+) lb by week (\d+))?(?:\.|$)/.exec(told.say || '');
         if (!at0) bad.push([n, id, f, 'not there', told.say]); else {
           if (told.next && S(told.next.map((y, i) => (y == null ? 0 : y) - (i >= w - 1 ? tops[i] || 0 : y || 0))) !== S(told.next.map(() => 0))) bad.push([n, id, f, 'the picture', told.next, tops]);
           if (m) { said++; const peak = Math.max(...tops.map((y, i) => i === w - 1 || (i >= w && !_isDeloadWk(B[i])) ? y || 0 : 0));   // a lighter week is never where it is heading
-            if (+m[3] !== top(at0) || (m[1] && (+m[1] !== +at0.sets || String(m[2]) !== String(at0.reps))) || (m[6] && (+m[6] !== peak || tops[m[7] - 1] !== peak))) bad.push([n, id, f, told.say, at0, tops]); }
+            if (+m[3] !== top(at0) || (m[1] && (+m[1] !== +at0.sets || String(m[2]) !== String(at0.reps))) || (m[6] && (+m[6] !== peak || tops[m[7] - 1] !== peak))) bad.push([n, id, f, told.say, at0, tops]);
+            const c = so(told.say, tops, B.map((b) => _isDeloadWk(b)), w); if (c && c.wrong) bad.push([n, id, f, told.say, c.wrong, tops]); }
           if ((/ in week \d+ alone/.test(told.say || '') && !/from week/.test(told.say)) === B.some((b, i) => i > w - 1 && S(b[k]) !== S(A[i][k])) && w < B.length) bad.push([n, id, f, told.say, 'and the weeks after it say otherwise']);
           const kept = B.some((b, i) => { const y = i > w - 1 && _isDeloadWk(b) && row(b, k, nm), z = y && row(A[i], k, nm); return z && f.sets && +y.sets !== +f.sets && S(y.sets) === S(z.sets); }); if (/lighter weeks? keeps? (?:their|its) own sets/i.test(told.say || '') && !kept) bad.push([n, id, f, told.say, 'no lighter week keeps its sets']);
         }
@@ -151,8 +172,28 @@ serial('E: a hundred and fifty presses at random: no week before, no other day, 
       if (o.ok && now !== was) { const t = document.getElementById('toast'), keep = R(3); if (!t.classList.contains('show')) bad.push([n, id, 'said nothing']); if (!keep) { _toastUndo(); if (localStorage.getItem('kt_routine') !== was) bad.push([n, id, v, f, 'its Undo is not the byte']); } }
     }
     return { bad: bad.slice(0, 3), did, said, whole };
-  }, seedNo);
+  }, [seedNo, String(SO)]);
   assert(!out.bad.length && out.did > 60 && out.said > 5 && out.whole > 3, 'seed ' + seedNo + ': ' + J(out).slice(0, 1500));
+}));
+
+serial('G: what the sheet says of the weeks is so, whatever their weights do', () => using({ seed: seed() }, async (app, p) => {
+  const seedNo = Number(process.env.FP171_SEED) || (Date.now() % 1e6);
+  const out = await p.evaluate(([seedNo, src]) => {
+    const so = eval('(' + src + ')'), raw = localStorage.getItem('kt_routine'), bad = [], n = { said: 0, less: 0, up: 0, alone: 0, not: 0 }; let x = seedNo; const R = (k) => { x = (x * 1103515245 + 12345) & 0x7fffffff; return (x >> 8) % k; }; window.render = () => {};
+    const top = (r) => r ? Math.max(...(r.weights || [r.weight]).slice(0, r.sets).map((y) => y || r.weight)) : 0;
+    for (let k = 0; k < 260 && bad.length < 3; k++) {
+      const cr = JSON.parse(raw), climbs = R(3) === 0; let y = 60 + R(40) * 5;
+      // it goes on, stands, steps back, jumps
+      cr.weeks.forEach((w) => { const light = _isDeloadWk(w); if (!light) y = Math.max(45, y + [0, 0, 2.5, 5, 5, 10, -20, -45, 30][R(9)]); const t = light ? Math.round(y * 0.24) * 2.5 : y;
+        w.push = [Object.assign({ name: 'Bench Press', sets: 3, reps: 8, weight: climbs && R(2) ? t - 20 : t, rpe: 8, isMain: true }, climbs ? { weights: [t - 20, t - 10, t] } : {}), { name: 'Cable Fly', sets: 3, reps: 12, weight: 30, rpe: 8 }]; });
+      setCustomRoutine(cr); const w = 3 + R(9), key = w + '/Push/Bench Press', to = R(5) ? '' : 'Incline Barbell Bench Press', f = Object.assign({ load: String(45 + R(60) * 5), 'for': R(5) ? 'on' : 'only' }, to ? { swap: to } : {});
+      const told = _pgLift(key, f), o = _pgDo('save:' + key, null, f); if (!o.ok) { if (told.can) bad.push([k, key, f, o]); continue; }
+      const W = getCustomRoutine().weeks, tops = W.map((z) => top(z.push.find((r) => r.name === (to || 'Bench Press')))), c = so(told.say, tops, W.map((z) => _isDeloadWk(z)), w);
+      if (!c) { n.not++; if (n.not < 4) (n.like = n.like || []).push(told.say); } else { n.said++; if (c.less) n.less++; if (c.up) n.up++; if (!c.on) n.alone++; if (c.wrong) bad.push([k, key, f, told.say, c.wrong, tops]); }
+    }
+    return { bad, n };
+  }, [seedNo, String(SO)]);
+  if (process.env.FP171_SAID) console.log(J(out.n)); assert(!out.bad.length && out.n.said > 150 && out.n.less > 20 && out.n.up > 20 && out.n.alone > 10, 'seed ' + seedNo + ': ' + J(out).slice(0, 1800));
 }));
 
 // Until web 20261229-10 a lift put back while another was still out took the place it had been written down with, whatever had come back or

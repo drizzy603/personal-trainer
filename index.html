@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-32"/>
+<meta name="build" content="20261229-33"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14786,7 +14786,9 @@ function _pgSaid(A, B, e){
   if(!swap && place(A, c)!==place(B, c)) parts.push([['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth'][place(B, c)]+' on the day', next.some(function(x){ return x.was && place(A, x.i)!==place(B, x.i); })]);
   if(off && !load) o.near=(_isBodyweightLift(to) ? '+' : '')+typed+' '+_uW()+' rounds to '+_prLoadTxt(to, kept)+', as it is now.';
   if(!parts.length) return o;
-  var best=loadOn && top>0 && _pgPeak(W, key, to, c, top), tail=best ? ', up to '+_prLoadTxt(to, best.w)+' by week '+best.n : load && !set && !(top>0) && !bare && parts.length===1 ? ': you choose it as you train' : '';
+  // "from week 3 on" is true of no week that steps back under it: those are named
+  var best=loadOn && top>0 && _pgPeak(W, key, to, c, top), less=loadOn && top>0 ? next.filter(function(x){ var w=wDisp(_rowTop(x.r)); return !x.light && w>0 && w<wDisp(top); }).map(function(x){ return x.n; }) : [];
+  var tail=(less.length ? ', less in '+_pgWeeks(less) : '')+(best ? ', up to '+_prLoadTxt(to, best.w)+' by week '+best.n : load && !set && !(top>0) && !bare && parts.length===1 ? ': you choose it as you train' : '');
   var where=function(on){ return on ? 'from week '+(c+1)+' on' : 'in week '+(c+1)+(c+1<W.length ? ' alone' : ', the last one'); };
   var t=[(swap ? to+' instead of '+e.name+' '+where(parts[0][1])+', with '+parts[0][0]
     : [false, true].map(function(on){ var g=parts.filter(function(x){ return x[1]===on; }); return g.length ? _prgAnd(g.map(function(x){ return x[0]; }))+' '+where(on) : ''; }).filter(Boolean).join(', '))+tail];
@@ -14876,7 +14878,7 @@ function _pgHeavy(cr, slots){
   slots.forEach(function(t){
     var lv=1, last=null, own=[t.toLowerCase()];
     out[t]=cr.weeks.map(function(w){
-      if(_isDeloadWk(w)) return null;
+      if(!w || _isDeloadWk(w)) return null;
       var by=[]; if(last) [own, all].some(function(l){ l.forEach(function(k){ (w[k]||[]).forEach(function(r){
         var b=r && r.name && _progRow(last, k, r.name), x=_rowTop(b), y=b ? _rowTop(r) : 0; if(x>0 && y>0) by.push(y/x);
       }); }); return by.length; });
@@ -15040,9 +15042,12 @@ function _pgDo(id, value, f){
   if(!/^(save|add|build|main|place|off|back|order|coach|reset)$/.test(what)) return _wkNo('bad-args');
   var a=_pgAt(m[2]); if(!a || a.c<currentWeek-1) return _wkNo('stale');
   var c=a.c, W=a.cr.weeks, w=W[c], n=a.name, r=n && _progRow(w, a.key, n), day=_dayLabel(a.slot), from=c+1<W.length ? ' from week '+(c+1)+' on' : ' in week '+(c+1), by=_rtIsStarter(a.cr) ? 'the plan' : 'the coach', no=function(t, field){ return _wkNo('invalid', field, t); };
-  // names: those it brings. The day's rows of one exercise become one first (`n`'s; all of them where it is about places).
+  // say: its words, given how far it reaches: "from week 3 on" where a week after it changes with it. names: those it brings. The day's rows of one exercise become one first (`n`'s; all of them where it is about places).
   var put=function(say, change, names){
-    var back=_pgOwn(names||[], a.slot), did=_commitRoutine(function(cr){ if(r) _pgFold(cr, a.key, c, what==='place' ? '' : n); return change(cr); }, {undoLabel:say, scope:'routines', onUndo:back});
+    var back=_pgOwn(names||[], a.slot), o={scope:'routines', onUndo:back}, did=_commitRoutine(function(cr){
+      var was=cr.weeks.map(function(x){ return JSON.stringify(x); }); if(r) _pgFold(cr, a.key, c, what==='place' ? '' : n); var res=change(cr);
+      o.undoLabel=say(c+1<W.length && !cr.weeks.some(function(x, i){ return i>c && JSON.stringify(x)!==was[i]; }) ? ' in week '+(c+1)+' alone' : from); return res;
+    }, o);
     if(!(did>0 || did===true)) back();
     return did===false ? _wkNo(_pgAt(m[2]) ? 'failed' : 'stale') : did===-1 ? no('It is on '+day+' already.') : {ok:true};
   };
@@ -15051,31 +15056,31 @@ function _pgDo(id, value, f){
   switch(what){
   case 'save':
     var d=_pgDraft(a, f), t=!d.bad && _pgTry(a.cr, d.e); if(d.bad) return no(d.bad.text, d.bad.field); if(t.refused) return no(d.e.swapTo+' is on '+day+' already.', 'swap'); if(!t.say) return {ok:true};
-    return put(d.e.swapTo ? t.said : n+': '+t.said, function(cr){ return _rtApply(cr, d.e); }, d.e.swapTo && [d.e.swapTo]);
+    return put(function(){ return d.e.swapTo ? t.said : n+': '+t.said; }, function(cr){ return _rtApply(cr, d.e); }, d.e.swapTo && [d.e.swapTo]);
   case 'add':
     if(!v || v.length>80) return _wkNo('bad-args'); var there=_pgThere(w[a.key], v); if(there) return no(there+' is on '+day+' already.');
-    return put(v+' added to '+day+from, function(cr){ var l=cr.weeks[c][a.key]||[]; return _bdPut(cr, a.key, c, [{name:v, weight:_knownLoadLb(v, cr, c)}], l.length ? l[l.length-1].name : null); }, [v]);
+    return put(function(on){ return v+' added to '+day+on; }, function(cr){ var l=cr.weeks[c][a.key]||[]; return _bdPut(cr, a.key, c, [{name:v, weight:_knownLoadLb(v, cr, c)}], l.length ? l[l.length-1].name : null); }, [v]);
   case 'build':
     var names=_setTry(function(){ return JSON.parse(v); }, null); if(!Array.isArray(names) || !names.length || names.length>30 || !names.every(function(x){ return _fpStr(x) && x.trim() && x.length<=80; })) return _wkNo('bad-args'); if((w[a.key]||[]).length) return _wkNo('stale');
     var said=_buildDaySuggestions(a.slot), picks=[]; names.forEach(function(x){ x=x.trim(); if(!_pgThere(picks, x)) picks.push({name:x, weight:_knownLoadLb(x, a.cr, c), main:said.some(function(q){ return q.name===x && q.main; })}); });
     // only the weeks where the day is empty: the others have theirs
-    return put(_prgMany(picks.length, 'exercise')+' on '+day+(c+1<W.length ? ' '+_bdFrom(a.cr, a.key, c) : from), function(cr){ return _bdPut(cr, a.key, c, picks, null, true); }, picks.map(function(x){ return x.name; }));
-  case 'main': return put(n+' is the main lift'+from, function(cr){ return _progMakeMain(cr, a.key, n, c); });
+    return put(function(){ return _prgMany(picks.length, 'exercise')+' on '+day+(c+1<W.length ? ' '+_bdFrom(a.cr, a.key, c) : from); }, function(cr){ return _bdPut(cr, a.key, c, picks, null, true); }, picks.map(function(x){ return x.name; }));
+  case 'main': return put(function(on){ return n+' is the main lift'+on; }, function(cr){ return _progMakeMain(cr, a.key, n, c); });
   case 'place':
     if(!/^\d{1,2}$/.test(v)) return _wkNo('bad-args');
-    return put(n+' moved '+(+v<_progPlaceOf(_progPlaces(w[a.key]), n) ? 'up' : 'down')+from, function(cr){ return _progMove(cr, a.key, n, +v, c); });
-  case 'off': return put(n+' taken off '+day+from, function(cr){ return _progRemove(cr, a.key, n, c); });
-  case 'back': return !_progOut(w, a.key).some(function(e){ return e.row.name===n; }) ? _wkNo('stale') : put(n+' is back on '+day+from, function(cr){ return _progRestoreOut(cr, a.key, function(e){ return e.row.name===n; }, c); });
-  case 'order': return !(w.ord && w.ord[a.key]) ? _wkNo('stale') : put(day+' is in '+by+'\u2019s order again'+from, function(cr){ return _progOrdBack(cr, a.key, c); });
+    var up=+v<_progPlaceOf(_progPlaces(w[a.key]), n); return put(function(on){ return n+' moved '+(up ? 'up' : 'down')+on; }, function(cr){ return _progMove(cr, a.key, n, +v, c); });
+  case 'off': return put(function(on){ return n+' taken off '+day+on; }, function(cr){ return _progRemove(cr, a.key, n, c); });
+  case 'back': return !_progOut(w, a.key).some(function(e){ return e.row.name===n; }) ? _wkNo('stale') : put(function(on){ return n+' is back on '+day+on; }, function(cr){ return _progRestoreOut(cr, a.key, function(e){ return e.row.name===n; }, c); });
+  case 'order': return !(w.ord && w.ord[a.key]) ? _wkNo('stale') : put(function(on){ return day+' is in '+by+'\u2019s order again'+on; }, function(cr){ return _progOrdBack(cr, a.key, c); });
   case 'coach':
-    var M=(!r.rec || _progTagOnly(r)) && r.mainBy && _pgCoachMain(w[a.key]); if(M) return put(M.name+' is the main lift again'+from, function(cr){ return _progMakeMain(cr, a.key, M.name, c); });
+    var M=(!r.rec || _progTagOnly(r)) && r.mainBy && _pgCoachMain(w[a.key]); if(M) return put(function(on){ return M.name+' is the main lift again'+on; }, function(cr){ return _progMakeMain(cr, a.key, M.name, c); });
     if(!r.rec) return _wkNo('stale'); if(r.rec.name!==n && w[a.key].some(function(x){ return x!==r && x.name===r.rec.name && x.rec!==null; })) return no(r.rec.name+' is on '+day+' already. Change that one first.');
-    return put((r.rec.name===n ? n+' is as '+by+' had it' : r.rec.name+' is back on '+day)+from, function(cr){ return _progUseCoach(cr, a.key, n, c); });
+    return put(function(on){ return (r.rec.name===n ? n+' is as '+by+' had it' : r.rec.name+' is back on '+day)+on; }, function(cr){ return _progUseCoach(cr, a.key, n, c); });
   case 'reset':
     // a day the owner filled is empty again; where later weeks have the coach's, those are the coach's again
     var bare=_pgBare(w, a.key), some=bare && !W.every(function(x, i){ return i<c || _pgBare(x, a.key); }), gone=day+' is empty again'+(some ? ' in week '+(c+1) : from);
     _ktConfirm({title:bare ? 'Take everything off '+day+'?' : 'Back to '+by+'\u2019s '+day+'?', body:(bare ? gone+(some ? ', and '+by+'\u2019s in the weeks after it.' : '.') : 'Your changes to '+day+from+' go.')+' You can undo it right after.', confirmLabel:bare ? 'Take it off' : 'Put it back', confirmStyle:'var(--red)',
-      onConfirm:function(){ put(bare ? gone : day+' is '+by+'\u2019s again'+from, function(cr){ return _progResetSlot(cr, a.key, c); }); }});
+      onConfirm:function(){ put(function(on){ return bare ? gone : day+' is '+by+'\u2019s again'+on; }, function(cr){ return _progResetSlot(cr, a.key, c); }); }});
     return {ok:true};
   }
 }
@@ -26476,7 +26481,7 @@ function _lgPageMove(iso){
 // The block and what its week is for, as the coach wrote it; a name all in capitals is said as a word, and "Base Block" is "Base block".
 function _lgBlockName(w){
   var name=String((w && w.bName)||'').trim();
-  if(name && name===name.toUpperCase()) name=_lgUpper(name.toLowerCase());
+  if(name && name===name.toUpperCase()) name=_lgUpper(name.split(' ').map(function(x, i){ return /\d/.test(x) || /^X{0,2}(IX|IV|V?I{0,3})$/.test(x) || (i && x.length===1) || !/[AEIOUY]/.test(x) ? x : x.toLowerCase(); }).join(' '));
   name=name.replace(/\b[A-Z][a-z]+\b/g, function(x, i){ return i ? x.toLowerCase() : x; });
   return name && (_isDeloadWk(w) ? 'A lighter week' : /block/i.test(name) ? name : name+' block');
 }
