@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261228-24"/>
+<meta name="build" content="20261228-25"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13305,11 +13305,13 @@ function _closeRunnerExPicker(){
   sheet.style.cssText='width:100%;background:var(--card);border-radius:24px 24px 0 0;max-height:calc(100% - env(safe-area-inset-top,0px) - 8px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;';
   sheet.innerHTML=_buildRunnerExEditHTML();
 }
+// A lift another card holds is neither swapped in nor added; the native workout has no cards and no +1 set on them.
+function _exTaken(name){ return _wkNative() ? name+' is in this workout already.' : name+' is already in today\u2019s session \u2014 use +1 set on its card'; }
 function runnerExPickExercise(name){
   if(_rExPickMode==='add'){ runnerExAddPick(name); return; }
   // Swapping onto a lift another card holds merged the two: its sets were overwritten and the
   // session saved the same sets twice (the add path below already refuses it).
-  if(_runnerNameTaken(name, runnerExEditIdx)){ showToast(name+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return; }
+  if(_runnerNameTaken(name, runnerExEditIdx)){ showToast(_exTaken(name),'err'); return; }
   // The load field follows the lift, unless the owner changed it by hand in this sheet. Sets logged on this card go along,
   // so a lift nothing is known of goes on at the load they stand at (0 would be saved as the rest of the workout).
   var _own=(runnerSession && runnerExEditIdx!=null && runnerSession.exercises[runnerExEditIdx]||{}).name;
@@ -13349,7 +13351,7 @@ function runnerExAddPick(name){
   var from=runnerSession.exercises[runnerExEditIdx], edit=from && _rExEditPending(from).changed;
   if(_runnerNameTaken(name, runnerExEditIdx) || name===(edit ? _rExEditName : from && from.name)){
     // Two cards would share one set log and the session would be saved with those sets twice.
-    showToast(name+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return;
+    showToast(_exTaken(name),'err'); return;
   }
   var said=[];
   if(edit){ var r0=_rExEditCommit(); if(!r0) return; said.push(r0); }
@@ -13384,7 +13386,7 @@ function _rExSaid(msg, said){
 function runnerExRemove(){
   if(runnerExEditIdx==null || !runnerSession) return;
   var ex=runnerSession.exercises[runnerExEditIdx]; if(!ex) return;
-  if(runnerSession.exercises.length<=1){ showToast('Last exercise \u2014 end the session instead','err'); return; }
+  if(runnerSession.exercises.length<=1){ showToast(_wkNative() ? 'This is the only exercise. Discard the workout instead.' : 'Last exercise \u2014 end the session instead','err'); return; }
   var done=runnerCompleted[ex.name]||0, sess=runnerSession;
   var maps=function(){ return [runnerCompleted,runnerWeightsLog,runnerRepsLog,runnerRpeLog,runnerRpe,runnerWeights,runnerReps,_wristStamps]; };
   var doIt=function(){
@@ -13416,7 +13418,7 @@ function runnerExRemove(){
     if(said && said.n){ showToast(tell.msg); return; }
     showUndoToast(tell.msg, function(){
       if(runnerSession!==sess || !runnerOpen) return;
-      if(_runnerIdxOf(name)>=0){ showToast(name+' is back in today\u2019s session already.'+(done>0?' Its removed sets were not put back.':''), 'err'); return; }
+      if(_runnerIdxOf(name)>=0){ showToast(name+' is back in '+(nat ? 'this workout' : 'today\u2019s session')+' already.'+(done>0?' Its removed sets were not put back.':''), 'err'); return; }
       var L=sess.exercises, at=Math.min(idx, L.length), cur=L[runnerExIdx];
       L.splice(at,0,ex);
       if(L[at-1]) L[at-1].ss=paired && L[at-1]===above;   // its pair, both ways; no other pair closes over it
@@ -13430,7 +13432,7 @@ function runnerExRemove(){
       _saveRunnerDraft(); paintRunner();
     });
   };
-  if(done>0) _ktConfirm({title:'Remove '+ex.name+'?', body:_plural(done,'logged set')+' on it will be dropped from this session.', confirmLabel:'Remove', confirmStyle:'var(--red)', onConfirm:doIt});
+  if(done>0) _ktConfirm({title:'Remove '+ex.name+'?', body:_plural(done,'logged set')+' on it will be dropped from this '+(_wkNative() ? 'workout' : 'session')+'.', confirmLabel:'Remove', confirmStyle:'var(--red)', onConfirm:doIt});
   else doIt();
 }
 function runnerExEditToggleApply(){
@@ -15296,7 +15298,7 @@ function _rExEditCommit(){
   if(parseInt(_rExEditSets)<1||(_repsTouched && !(parseInt(_rExEditReps)>=1))){showToast('Sets and '+(_heldLift(_rExEditName) ? 'seconds' : 'reps')+' must be at least 1','err');return null;}
   var oldName=ex.name, newName=_rExEditName;
   // The logs below move to the new name: onto another card's lift they replaced its sets.
-  if(newName!==oldName && _runnerNameTaken(newName, runnerExEditIdx)){ showToast(newName+' is already in today\u2019s session \u2014 use +1 set on its card','err'); return null; }
+  if(newName!==oldName && _runnerNameTaken(newName, runnerExEditIdx)){ showToast(_exTaken(newName),'err'); return null; }
   var _wasOpen=(runnerCompleted[oldName]||0) < (parseInt(ex.sets)||0);
   ex.name   =newName;
   ex.sets   =parseInt(_rExEditSets)||ex.sets;
@@ -29829,7 +29831,7 @@ function toggleDailyReminder(done){
     _notifPermission(function(ok){
       if(!ok){ showToast('Enable notifications for Fitness Programmer in iOS Settings','err'); render(); if(typeof done==='function') done(); return; }
       localStorage.setItem('kt_notif_daily','1');
-      _syncReminders(); showToast('Reminders on \u2014 '+_fmtHour(_reminderHour())+' on training days'); render();
+      _syncReminders(); showToast('Reminders on, '+_fmtHour(_reminderHour())+' on training days'); render();
       if(typeof done==='function') done();
     });
   }
@@ -32081,7 +32083,7 @@ function _onWatchLive(json){
           var mine=(runnerRepsLog[nm]||[]).slice(0, runnerCompleted[nm]||0).map(function(r){ return parseInt(r)||0; });
           if(JSON.stringify(mine)!==JSON.stringify((s.reps&&s.reps[nm])||[])) _ahead=true;
         });
-        if(_ahead) showToast('Watch finished, but this phone holds extra sets \u2014 finish here to keep them.');
+        if(_ahead) showToast('The watch is done, but this iPhone has sets of its own. Finish here to keep them.');
         else closeDeckRunner();
       }
       setTimeout(drainWatchSessions, 600); setTimeout(drainWatchSessions, 3000);
