@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-20"/>
+<meta name="build" content="20261229-21"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -8740,10 +8740,10 @@ function _progressionLifts(){
       var rpe=Math.max.apply(null, [0].concat(all(mine.map(function(ex){ return _effortsOf(ex, !(ex.rpeLog||[]).length); }))));
       var w=Math.max.apply(null, mine.map(function(ex){ return parseFloat(ex.weight)||0; })), did=all(mine.map(_exSetPairs));
       if(!(rpe>0) || rpe>7 || did.length<3 || !(w>0)) return;
-      // Every set of the plan done, each with the repetitions planned for it: one left out or short is not "clean". They are held together in the
-      // order they were done, or the heaviest beside the heaviest (a top set after its back-offs).
+      // Every set of the plan done, each with the repetitions planned for it: one left out or short is not "clean", and one more than planned is held
+      // to the last of them. They are held together in the order they were done, or the heaviest beside the heaviest (a top set after its back-offs).
       var plan=all(planExs.filter(function(p){ return p && p.name===name; }).map(function(p){ var P=_wkPlan(p); return P.reps.map(function(x, i){ return [parseInt(String(x).split('-')[0])||0, P.loads[i]]; }); }));
-      var fits=function(p, d){ return p.every(function(x, i){ return d[i] && (d[i][0]||0)>=x[0]; }); }, down=function(l){ return l.slice().sort(function(x, y){ return y[1]-x[1] || y[0]-x[0]; }); };
+      var fits=function(p, d){ return d.length>=p.length && (!p.length || d.every(function(x, i){ return (x[0]||0)>=p[Math.min(i, p.length-1)][0]; })); }, down=function(l){ return l.slice().sort(function(x, y){ return y[1]-x[1] || y[0]-x[0]; }); };
       if(!fits(plan, did) && !fits(down(plan), down(did))) return;
       if(!best[name] || w>best[name].weight) best[name]={name:name, weight:w, rpe:rpe, sets:did.length};
     });
@@ -13690,7 +13690,8 @@ function _progTagOnly(row){
 function _progMine(row){ return !!row && row.rec!==undefined && !_progTagOnly(row); }
 // A day the coach writes anew (w[slot]): which of its rows stand for each row there was, on the day (old) or taken off it (out: the entries of
 // week.recOut). Of an exercise in more rows than one it is the heaviest for the heaviest, as the coach had them before; what comes first said nothing
-// of that. A swapped one goes by the name it has now where the coach sends that, else by the one it took the place of.
+// of that. A swapped one goes by the name it has now where the coach sends that, else by the one it took the place of. A row the owner added comes
+// last, and stands for nothing beside the lift that took its place: added again, and heavier, it had taken the coach's row, and Reset lost the lift.
 // One row of the owner's can stand for a lift the coach writes twice: a top set and its back-offs made one by Routines or the open workout. The
 // coach's rows fold into one first, as the open workout folds them; the second came back beside the owner's (8 sets).
 function _coachPairs(old, out, w, slot){
@@ -13702,7 +13703,8 @@ function _coachPairs(old, out, w, slot){
       if(x.name!==nm && (names.indexOf(x.name)>=0 || !x.rec)) return null;
       return x.rec && x.rec.name===nm ? x.rec : x.name===nm ? x : null;
     };
-    var was=old.concat(out).filter(his).sort(function(a, b){ return _rowTop(his(b))-_rowTop(his(a)); }), last=was[was.length-1];
+    var was=old.concat(out).filter(his), away=was.some(function(x){ return x.rec && x.name!==nm; }), last;
+    was=was.filter(function(x){ return !(away && x.rec===null); }).sort(function(a, b){ return (a.rec===null)-(b.rec===null) || _rowTop(his(b))-_rowTop(his(a)); }); last=was[was.length-1];
     // A mark that only moved the main tag stands for nothing: the coach's rows of that lift stand as sent.
     if(was.length===1 && of(nm).length>1 && (last.row || _progMine(last)) && !_progMergeLift(w, slot, nm)) of(nm).slice(1).forEach(function(y){   // a weight beside none cannot be one row: the owner's stands for them all
       var i=list.indexOf(y); if(list[i-1] && list[i-1].ss) list[i-1].ss=false; list.splice(i, 1);
@@ -13854,9 +13856,10 @@ function _rowTop(r){
 function _setRowSets(r, val){
   var was=Math.max(1, parseInt(r.sets)||1), n=Math.max(1, parseInt(val)||1), base=parseFloat(r.weight)||0;
   var all=function(a){ if(!Array.isArray(a) || !a.length) return null; a=a.slice(0, was); while(a.length<Math.max(was, n)) a.push(a[a.length-1]); return a; };
-  var w=n===was ? null : all(r.weights), q=n===was ? null : all(r.reps), own=w && String(w[0])===String(r.weight), lb=function(x){ return parseFloat(x)||base; };
+  var w=n===was ? null : all(r.weights), q=n===was ? null : all(r.reps), own=w && String(w[0])===String(r.weight);
+  if(w) w=w.map(function(x){ return parseFloat(x)>0 ? x : base; });   // one left open is the row's own, which goes with the first set
   for(var k=was;k>n;k--){
-    var at=w && w.slice(0, k-1).every(function(x){ return lb(x)<lb(w[k-1]); }) ? 0 : k-1;
+    var at=w && w.slice(0, k-1).every(function(x){ return x<w[k-1]; }) ? 0 : k-1;
     if(w) w.splice(at, 1); if(q) q.splice(at, 1);
   }
   if(w){ r.weights=w; if(own) r.weight=w[0]; } if(q) r.reps=q;
@@ -13918,7 +13921,7 @@ function _progCarryLoad(cr, slot, name, c, N, o){
     }
     var oc={}; Object.keys(o).forEach(function(k){ oc[k]=o[k]; }); oc.onlyThisWeek=true; o=oc;
   }
-  // In two rows of a day it is one lift still, be it in a week to come (o.one: Routines, of two that cannot be one, holds the first alone).
+  // In two rows of a day it is one lift still, be it in a week to come (o.one: Routines, of two of which one has no weight, holds the first alone).
   if(!o.one && _rowTop(_progHeavy(W[c], slot, name))>0 && W.some(function(w, j){ return j>=c && ((w&&w[slot])||[]).filter(function(r){ return r && r.name===name; }).length>1; })) return _progCarryRows(cr, slot, name, c, N, o);
   var row=_progRow(W[c], slot, name); if(!row) return 0;
   var Pc=_rowTop(row);
@@ -14032,16 +14035,10 @@ function _progAdd(cr, slot, ex, c, after, o){
     if(!Array.isArray(w[slot])) w[slot]=[];
     var list=w[slot];
     if(_progRow(w,slot,ex.name)) continue;
-    var back=null, ent=null, ro=null;
-    if(w.recOut && Array.isArray(w.recOut[slot])){
-      ro=w.recOut[slot];
-      for(var q=ro.length-1;q>=0;q--){ if(ro[q] && ro[q].row && ro[q].row.name===ex.name){ _progSsFill(W, slot, j, ro, q); ent=_progOutTake(ro, q); back=ent.row; break; } }
-    }
-    if(back){
-      // its place, its main tag (handed back) and the superset its removal broke
-      _progPutBack(list, back, ent, ro); n++; if(back.rec===null) put[j]=1;
-      continue;
-    }
+    var back=0, ro=(w.recOut && w.recOut[slot])||[];
+    // each row of it that was taken off, last first: its place, its main tag (handed back) and the superset its removal broke
+    for(var q=ro.length-1;q>=0;q--) if(ro[q] && ro[q].row && ro[q].row.name===ex.name){ _progSsFill(W, slot, j, ro, q); var ent=_progOutTake(ro, q); _progPutBack(list, ent.row, ent, ro); back++; if(ent.row.rec===null) put[j]=1; }
+    if(back){ n++; continue; }
     var dl=_isDeloadWk(w), row, sch=o.perWeek ? o.perWeek(w, !!ex.isMain) : null;
     if(sch) row={name:ex.name, sets:sch.sets, reps:sch.reps, rpe:sch.rpe, weight:0,
       isMain:!!(ex.isMain || (wasEmpty && !list.length && o.firstIsMain!==false)), rec:null};
@@ -14451,6 +14448,8 @@ function _progUseCoach(cr, slot, name, c){
         if(dup>=0){ if(list[dup].rec!==null) return -1; list.splice(dup,1); i=list.indexOf(r); }
         if(back.ss && _progSsOut(W[j], slot, back.name)) back.ss=false;   // its partner is still out: Restore pairs them
         list[i]=back; done.push(back); _progSettleMain(list, back);
+        // The coach's main lift is off, and this one stands in for it: it keeps the tag, unless that was all there was to take back.
+        if(r.isMain && !_progTagOnly(r) && !list.some(function(x){ return x && x.isMain; }) && ((W[j].recOut||{})[slot]||[]).some(function(e){ return e && e.row && e.row.isMain; })){ _markRec(back); back.isMain=true; }
       }
       n++;
     }
@@ -14458,10 +14457,10 @@ function _progUseCoach(cr, slot, name, c){
   return n+_progRestoreOut(cr, slot, function(e){ return e.swap===name; }, c);
 }
 // The coach rows a week keeps for Restore: those whose lift is not on the day again
-// (a swap onto it put it back; that entry stays for Reset).
+// (a swap onto it put it back; that entry stays for Reset). One in two rows is one of them.
 function _progOut(w, slot){
   var ro=(w && w.recOut && Array.isArray(w.recOut[slot])) ? w.recOut[slot] : [];
-  return ro.filter(function(e){ return e && e.row && !_progRow(w, slot, e.row.name); });
+  return ro.filter(function(e, i){ return e && e.row && !_progRow(w, slot, e.row.name) && !ro.slice(0, i).some(function(x){ return x && x.row && x.row.name===e.row.name; }); });
 }
 // RESTORE: the removed coach rows `want` picks come back from week c on, each week its own
 // where it was, with its main tag and superset. A week that never had one gets nothing
@@ -14767,7 +14766,12 @@ function _rtAddPick(slot, name){
 // ── the editor ──
 // An exercise in two rows of a day is one to change, as it is one card in the open workout: from week c+1 on (only: there alone) its rows are made one.
 // A weight beside none cannot be: those stay two. _rtWhole is the programme so, for what the editor shows; nothing is written.
-function _rtOne(cr, key, name, c, only){ for(var j=c;j<(only ? c+1 : cr.weeks.length);j++) _progMergeLift(cr.weeks[j], key, name); }
+function _rtOne(cr, key, name, c, only){
+  if(cr.weeks.some(function(w, j){ return j>=c && _rtTied(w, key, name); })) return;
+  for(var j=c;j<(only ? c+1 : cr.weeks.length);j++) _progMergeLift(cr.weeks[j], key, name);
+}
+// A later row of it stands in a superset, which one row would untie, and nothing would give it back.
+function _rtTied(w, key, name){ var l=(w && w[key])||[], n=0; return l.some(function(r, i){ return r && r.name===name && n++>0 && (r.ss || (l[i-1] && l[i-1].ss)); }); }
 function _rtTwo(w, key, name){ return ((w && w[key])||[]).filter(function(r){ return r && r.name===name; }).length>1; }
 function _rtWhole(cr, key, name, c){
   if(!cr.weeks.some(function(w, j){ return j>=c && _rtTwo(w, key, name); })) return cr;
@@ -14837,7 +14841,9 @@ function _rtApply(cr, e){
   if(changed('rpe') && String(e.rpe)!==String(st.rpe)) n+=_progSetScheme(cr, slot, name, c, 'rpe', e.rpe, so);
   var cur=_rowTop(st);
   // 96 is 95 on the plates: no change (it had made a lift that stands at 95 all along climb from there)
-  if(!e.swapTo && wTouched && Math.abs(wLb-cur)>0.05 && Math.abs((wLb>0 ? _snapU(wLb) : 0)-cur)>0.05) n+=_progCarryLoad(cr, slot, name, c, wLb, {markOwner:true, onlyThisWeek:only, repsOld:repsOld, one:two, climb:(e.climb==='hold'?'hold':undefined)});
+  // Of two rows that stay two, each with a weight, the other goes along by the same share (the load is told of the heavier one); beside one with none it is this one's alone.
+  var both=two && cr.weeks[c][slot].every(function(r){ return !r || r.name!==name || _rowTop(r)>0; });
+  if(!e.swapTo && wTouched && Math.abs(wLb-cur)>0.05 && Math.abs((wLb>0 ? _snapU(wLb) : 0)-cur)>0.05) n+=_progCarryLoad(cr, slot, name, c, both ? wLb*_rowTop(_progHeavy(cr.weeks[c], slot, name))/cur : wLb, {markOwner:true, onlyThisWeek:only, repsOld:repsOld, one:two && !both, climb:(e.climb==='hold'?'hold':undefined)});
   if(e.at!==e.at0) n+=_progMove(cr, slot, name, e.at, c, {onlyThisWeek:only});
   return n;
 }
@@ -15207,14 +15213,14 @@ function _rtSave(){
 }
 function _rtMakeMain(){
   var e=_rtEdit; if(!e) return;
-  _commitRoutine(function(cr){ _rtOne(cr, e.slot.toLowerCase(), e.name, currentWeek-1); return _progMakeMain(cr, e.slot.toLowerCase(), e.name, currentWeek-1); }, {undoLabel:e.name+' is the main lift from week '+currentWeek+' on', scope:'routines'});
+  _commitRoutine(function(cr){ return _progMakeMain(cr, e.slot.toLowerCase(), e.name, currentWeek-1); }, {undoLabel:e.name+' is the main lift from week '+currentWeek+' on', scope:'routines'});
   _rtEdit=null; _paintRoutines();
 }
 function _rtRemove(){
   var e=_rtEdit; if(!e) return;
   var slot=e.slot, name=e.name;
   _ktConfirm({title:'Remove '+name+'?', body:'It leaves '+_dayLabel(slot)+' from week '+currentWeek+' on. Your logged sessions keep it.', confirmLabel:'Remove', confirmStyle:'var(--red)', onConfirm:function(){
-    _commitRoutine(function(cr){ _rtOne(cr, slot.toLowerCase(), name, currentWeek-1); return _progRemove(cr, slot.toLowerCase(), name, currentWeek-1); }, {undoLabel:name+' removed from '+_dayLabel(slot), scope:'routines'});
+    _commitRoutine(function(cr){ return _progRemove(cr, slot.toLowerCase(), name, currentWeek-1); }, {undoLabel:name+' removed from '+_dayLabel(slot), scope:'routines'});
     _rtEdit=null; _paintRoutines();
   }});
 }
@@ -15697,6 +15703,7 @@ function _progMergeLift(w, slot, name){
   var bare=function(r){ var x=JSON.parse(JSON.stringify(r)); delete x.rec; return x; };
   var coach=rows.filter(function(r){ return r.rec!==null; }).map(function(r){ return bare(r.rec||r); });
   if(coach.some(function(x){ return x.name!==coach[0].name; })) return false;
+  var opens=!!(coach[0] && coach[0].ss);   // asked before the fold, which clears it
   // A row paired with a repeat below it loses the pair, as the runner's card does.
   var pair=true;
   at.slice(1).forEach(function(i){ var p=list[i-1]; if(p===head) pair=false; else if(p && p.ss && rows.indexOf(p)<0) p.ss=false; });
@@ -15704,11 +15711,11 @@ function _progMergeLift(w, slot, name){
   if(head.ss && pair) m.ss=true; else delete m.ss;
   if(rows.some(function(r){ return r.rec!==undefined; })){
     m.rec=coach.length ? _runnerFoldRepeats(coach)[0] : null;
-    if(m.rec){ if(coach[0].ss && pair) m.rec.ss=true; else delete m.rec.ss; }
+    if(m.rec){ if(opens && pair) m.rec.ss=true; else delete m.rec.ss; }
     _progUnmark(m);
   }
   list[at[0]]=m;
-  for(var k=at.length-1;k>=1;k--) list.splice(at[k],1);
+  for(var k=at.length-1;k>=1;k--){ _progOutShift(w, slot, at[k], -1); list.splice(at[k],1); }
   return true;
 }
 // A row's sets as runs of equal sets (the same reps and load, set after set): a top set and its
@@ -21882,13 +21889,13 @@ function _executeCoachToolRaw(name,input){
           var old=Array.isArray(_prevW[k])?_prevW[k]:[];
           if(w[k]===undefined) return;   // kept as stored above, marks and all
           var neu=Array.isArray(weekObj[k])?weekObj[k]:(weekObj[k]=[]);
-          var ro=(_prevW.recOut && Array.isArray(_prevW.recOut[k])) ? _prevW.recOut[k].filter(function(e){ return e && e.row; }) : [], _lostMain=false, _pair=_coachPairs(old, ro, weekObj, k);
+          var ro=(_prevW.recOut && Array.isArray(_prevW.recOut[k])) ? _prevW.recOut[k].filter(function(e){ return e && e.row; }) : [], _lostMain=false, _was=null, _pair=_coachPairs(old, ro, weekObj, k);
           old.forEach(function(orow, oi){
             // a mark that only moved the main tag is no edit of the lift: the coach's row stands
             if(!_progMine(orow)) return;
             var ni=neu.indexOf(_pair.of(orow)[0]), keep=JSON.parse(JSON.stringify(orow));
             if(ni>=0){
-              var coachRow=JSON.parse(JSON.stringify(neu[ni])); delete coachRow.rec; if(keep.rec!==null) keep.rec=coachRow;
+              var coachRow=JSON.parse(JSON.stringify(neu[ni])); delete coachRow.rec; keep.rec=coachRow;   // of one the owner added too: the coach has it now
               // The main tag on it is the coach's call, unless the owner chose it (Make main, applied
               // below): the old tag kept a second main beside the coach's new one, or left the day with
               // none when the coach made the owner's edited lift main.
@@ -21897,15 +21904,23 @@ function _executeCoachToolRaw(name,input){
             }
             else {
               if(_pair.sent(keep.name) || (keep.rec && _pair.sent(keep.rec.name))) keep.rec=null;   // the coach has the lift in fewer rows now, and this one of the owner's is none of them
-              if(!keep.mainBy && neu.some(function(x){ return x && x.isMain; })) delete keep.isMain;   // the coach's day has its main lift
-              neu.splice(Math.min(oi, neu.length), 0, keep);
+              if(!keep.mainBy && neu.some(function(x){ return x && x.isMain; })){ delete keep.isMain; if(keep.rec) delete keep.rec.isMain; }   // the coach's day has its main lift (after Reset it had two)
+              // Kept where it was, but never inside a superset of the coach's (behind its own opener, kept just now); one that
+              // opened a superset opens none without its partner behind it: it had paired with whatever came next.
+              var _at=Math.min(oi, neu.length), _mt=old[oi+1];
+              if(_was && _was.oi===oi-1 && _was.row.ss) _at=neu.indexOf(_was.row)+1; else if(_at>0 && neu[_at-1].ss) _at++;
+              if(keep.ss && !(_mt && ((neu[_at] && neu[_at].name===_mt.name) || (_progMine(_mt) && !_pair.of(_mt).length)))){ keep.ss=false; if(keep.rec) delete keep.rec.ss; }
+              neu.splice(_at, 0, keep); _was={oi:oi, row:keep};
             }
             if(_keptEdits.indexOf(orow.name)<0) _keptEdits.push(orow.name);
           });
           ro.forEach(function(e){
             var its=_pair.of(e);
-            // not sent again: it stays removed, and stays restorable (one of two rows the coach has made one is gone)
-            if(!its.length && !_pair.sent(e.row.name)) (weekObj.recOut=weekObj.recOut||{})[k]=(weekObj.recOut[k]||[]).concat(JSON.parse(JSON.stringify(e)));
+            // not sent again: it stays removed, and stays restorable (one of two rows the coach has made one is gone), beside the main lift his day has now
+            if(!its.length && !_pair.sent(e.row.name)){
+              var _st=JSON.parse(JSON.stringify(e)); if(neu.some(function(x){ return x && x.isMain; })) delete _st.row.isMain;
+              (weekObj.recOut=weekObj.recOut||{})[k]=(weekObj.recOut[k]||[]).concat(_st);
+            }
             its.forEach(function(gone){
               var i=neu.indexOf(gone); if(i<0) return; neu.splice(i,1); delete gone.rec; if(gone.isMain) _lostMain=true;
               // Its markers go with it (Use coach's on the lift a swap dropped it for brought it back
@@ -21913,8 +21928,11 @@ function _executeCoachToolRaw(name,input){
               // owner's removal does (it paired with the next lift).
               // Each half is named as the coach wrote it, as _progDrop does: under an owner's swap kept
               // over the coach's row, its own name was lost once Use coach's renamed the row back.
-              var _ent={at:i, row:gone}, _pv=i>0?neu[i-1]:null;
-              if(_pv && _pv.ss){ _pv.ss=false; _ent.ss=(_pv.rec && _pv.rec.name) || _pv.name; } else if(e.ss) _ent.ss=e.ss;
+              // The opener is the coach's day's, be it only in his version of a lift the owner changed; the one it had before counts while the
+              // coach pairs that with no other.
+              var _ent={at:i, row:gone}, _pv=i>0?neu[i-1]:null, _opens=function(x){ return !!x && (x.ss || (x.rec && x.rec.ss)); };
+              if(_opens(_pv)){ _pv.ss=false; _ent.ss=(_pv.rec && _pv.rec.name) || _pv.name; }
+              else if(e.ss && !neu.some(function(x){ return _opens(x) && ((x.rec && x.rec.name) || x.name)===e.ss; })) _ent.ss=e.ss;
               if(e.swap) _ent.swap=e.swap;
               if(gone.ss) _ent.ssTo=neu[i]?((neu[i].rec && neu[i].rec.name) || neu[i].name):'';
               weekObj.recOut=weekObj.recOut||{}; (weekObj.recOut[k]=weekObj.recOut[k]||[]).push(_ent);
