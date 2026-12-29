@@ -47,18 +47,28 @@ serial('A: a lift logged under a name of its own is one row, under that name, fo
   assert(ms[0] === 0 && ms[1] < 60, 'one keystroke with 500 workouts, in ms: ' + J(ms));
 }));
 
+serial('A: instead of a lift, of the names found alike those that work its muscles come first', () => using({ seed: BARE }, async (app, p) => {
+  const inst = (q, of, n) => p.evaluate(([q, of, n]) => _exFind(q, null, of).slice(0, n || 99).map((e) => e.name), [q, of, n]);
+  // “dumbbell press” is a usual name of the DB Bench Press, so that one stays the first whatever it is to replace
+  eq(await inst('dumbbell press', 'Overhead Press', 3), ['DB Bench Press', 'Seated DB Shoulder Press', 'Single-Arm DB Shoulder Press'], 'instead of a shoulder press'); eq((await find(p, 'dumbbell press', 3)).filter((n) => /Shoulder/.test(n)), [], 'on its own');
+  eq([(await inst('dumbbell', 'Cable Fly', 2)).sort(), (await inst('cable', 'Barbell Curl', 1)), (await inst('press', 'Overhead Press', 3)).filter((n) => !/Shoulder|Arnold|Landmine/.test(n))], [['DB Fly', 'Incline DB Fly'], ['Cable Curl'], []], 'a fly, a curl, a press');
+  assert((await inst('dumbbell press', 'Bench Press', 4)).every((n) => !/Shoulder/.test(n)), 'instead of a bench press: ' + J(await inst('dumbbell press', 'Bench Press', 4)));
+  eq([(await inst('db bench press', 'Overhead Press', 1)), (await inst('dumbbell lateral raise', 'Bench Press', 1))], [['DB Bench Press'], ['DB Lateral Raise']], 'the one that is named stays the first');
+  for (const q of ['dumbbell press', 'row', 'cable', 'chest', 'pull']) { const of = 'Overhead Press'; eq((await inst(q, of)).sort(), (await find(p, q)).sort(), 'as many are found: ' + q); eq(await inst(q, 'Nothing I know'), await find(p, q), 'a lift nobody knows: ' + q); }
+}));
+
 const hits = (p, sel) => p.$$eval(sel, (a) => a.map((e) => e.dataset.n));
 serial('B: Routines, an empty day, the open workout and the library page all find it', () => using({ native: true, seed: MINE }, async (app, p) => {
   await p.evaluate(() => { switchTab('settings'); openRoutines('Push'); }); const C = '#rt-card-Push ';
   await p.click(C + '.kt-rt-add'); await p.type('#rtSearch', 'dumbbell lateral'); eq((await hits(p, C + '.kt-bd-hit'))[0], 'DB Lateral Raise', 'Routines, add');
-  await p.evaluate(() => { _rtAdd = null; _rtOpenEdit('Push', 'Overhead Press'); }); await p.click('button:text-is("Change exercise \u203a")'); await p.type('#rtSwapSearch', 'arnold dumbb'); eq((await hits(p, '#rtSheet .kt-bd-hit'))[0], 'Arnold Press', 'Routines, swap');
+  await p.evaluate(() => { _rtAdd = null; _rtOpenEdit('Push', 'Overhead Press'); }); await p.click('button:text-is("Change exercise \u203a")'); await p.type('#rtSwapSearch', 'arnold dumbb'); eq((await hits(p, '#rtSheet .kt-bd-hit'))[0], 'Arnold Press', 'Routines, swap'); await p.fill('#rtSwapSearch', 'dumbbell press'); eq((await hits(p, '#rtSheet .kt-bd-hit')).slice(0, 3), ['Flat DB Press', 'Seated DB Shoulder Press', 'Single-Arm DB Shoulder Press'], 'instead of a shoulder press');
   await p.evaluate(() => { closeRoutines(); openBuildDay('Arms'); }); await p.click('#bdSheet button:text-is("+ Add another")'); await p.type('#bdSearch', 'dumbbell incline curl'); eq((await hits(p, '#bdSheet .kt-bd-hit'))[0], 'Incline DB Curl', 'an empty day');
   await p.evaluate(() => { closeBuildDay(); openExLib(); _libSearch = 'dumbbell lateral raise'; _libFilter = 'All'; }); const lib = await p.evaluate(() => [/DB Lateral Raise/, /Barbell Back Squat/].map((r) => r.test(_renderExLibList()))); eq(lib, [true, false], 'the library page');
 }));
 
 serial('B: the open workout finds it too, and a day is not offered what it has', () => using({ native: true, seed: MINE }, async (app, p) => {
   const L = '#runner-ex-picker-list button[data-n]'; await app.start(); await app.pill(2); await app.edit(); await p.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]');
-  await p.fill('#runner-ex-picker-q', 'dumbbell shoulder press'); eq((await hits(p, L)).slice(0, 2), ['Seated DB Shoulder Press', 'Single-Arm DB Shoulder Press'], 'best first'); await p.fill('#runner-ex-picker-q', 'row'); eq((await hits(p, L))[0], 'Barbell Row', 'row'); await p.fill('#runner-ex-picker-q', 'hamstrings'); eq((await hits(p, L)).slice(0, 4), ['Conventional Deadlift', 'Glute Ham Raise', 'Good Morning', 'Lying Leg Curl'], 'what works them most, not by the alphabet alone');
+  await p.fill('#runner-ex-picker-q', 'dumbbell shoulder press'); eq((await hits(p, L)).slice(0, 2), ['Seated DB Shoulder Press', 'Single-Arm DB Shoulder Press'], 'best first'); await p.fill('#runner-ex-picker-q', 'row'); eq((await hits(p, L))[0], 'Barbell Row', 'row'); await p.fill('#runner-ex-picker-q', 'dumbbell'); eq((await hits(p, L)).slice(0, 2), ['Seated DB Shoulder Press', 'Single-Arm DB Shoulder Press'], 'instead of a shoulder press, whatever the alphabet says'); await p.fill('#runner-ex-picker-q', 'hamstrings'); eq((await hits(p, L)).slice(0, 4), ['Conventional Deadlift', 'Glute Ham Raise', 'Good Morning', 'Lying Leg Curl'], 'what works them most, not by the alphabet alone');
   await p.evaluate(() => { closeRunnerExEdit(); }); await p.evaluate(() => { openRoutines('Push'); }); await p.click('#rt-card-Push .kt-rt-add'); await p.type('#rtSearch', 'overhead'); const o = await hits(p, '#rt-card-Push .kt-bd-hit'); assert(o.length && !o.includes('Overhead Press'), 'it is on the day: ' + J(o));
   await p.fill('#rtSearch', ''); await p.type('#rtSearch', 'bench'); const b = await hits(p, '#rt-card-Push .kt-bd-hit'); assert(b.length > 3 && !b.includes('Barbell Bench Press') && !b.includes('Bench Press'), 'nor under the library\u2019s name for it: ' + J(b));
 }));
