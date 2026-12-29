@@ -19,7 +19,7 @@ private struct ProgressChartType {
     func measure(_ s: String, _ style: ProgressPlot.Style) -> Double { Double(ProgressWords.width(s, style == .word ? word : axis)) }
 }
 
-private extension GraphicsContext {
+extension GraphicsContext {
     /// A word by its baseline.
     func draw(_ w: ProgressPlot.Word, _ font: UIFont, _ ink: Color, opacity: Double = 1) {
         let text = resolve(Text(verbatim: w.text).font(Font(font)).foregroundStyle(ink.opacity(opacity)))

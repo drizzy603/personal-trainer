@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-14"/>
+<meta name="build" content="20261229-15"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14716,6 +14716,7 @@ function _pgSlots(cr){
   return out;
 }
 // The day that stands in front: today's, else the next one to come. i: the weekday, 0 Monday.
+function _pgToday(slots){ var d=getWeekPlanForWeek(currentWeek)[(new Date().getDay()+6)%7]; return d && d.isLift && slots.indexOf(d.type)>=0 ? d.type : undefined; }
 function _pgFront(slots, i){
   var plan=getWeekPlanForWeek(currentWeek), next=[0,1,2,3,4,5,6].map(function(k){ return plan[(i+k)%7]; }).filter(function(d){ return d && d.isLift && slots.indexOf(d.type)>=0; })[0];
   return next ? next.type : slots[0];
@@ -14766,7 +14767,7 @@ function _pgWeek(cr, c, slots, work){
 }
 function _pgPlan(){
   var cr=getCustomRoutine(); if(!cr || !Array.isArray(cr.weeks) || !cr.weeks.length) return null;
-  var slots=_pgSlots(cr), work=_pgWork(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, day:_pgFront(slots, (new Date().getDay()+6)%7), unit:_uW(),
+  var slots=_pgSlots(cr), work=_pgWork(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, day:_pgFront(slots, (new Date().getDay()+6)%7), today:_pgToday(slots), unit:_uW(),
     weeks:cr.weeks.map(function(w, c){ return _setTry(function(){ return _pgWeek(cr, c, slots, work[c]); }, {n:c+1, name:'Week '+(c+1), work:work[c], days:[]}); })};
   if(_runnerInProgress()) o.note='Today\u2019s workout keeps the plan it started with.';
   var set=_nextRoundSet(); o.round={title:'Your next '+_prgMany(cr.weeks.length, 'week'), sub:set ? 'Round '+((parseInt(cr.cycle,10)||1)+1)+' starts '+_nrStarts(set) : 'The same days and exercises, from where you stand now', tap:{open:'nextround'}};
@@ -14809,11 +14810,16 @@ function _pgLift(key, f){
   var e=d.e, W=a.cr.weeks, c=a.c, wk='week '+(c+1), r=_progRow(W[c], a.key, a.name), to=e.swapTo||a.name, t=_pgTry(a.cr, e), b=t.row||r, plan=_rtIsStarter(a.cr) ? 'plan' : 'coach', day=_dayLabel(a.slot);
   var o={key:key, title:to, sub:day+', '+wk, was:e.swapTo ? t.was.map(function(){ return null; }) : t.was, sets:_lgSets(to, _wkPlan(b).reps, _wkPlan(b).loads)};
   var gone=c<currentWeek-1, typed=!gone && !d.bad && !!t.weeks; _pgClimb(o, typed ? t.weeks : W, a.key, typed ? to : a.name, c, day);
-  if(gone) return o;   // to be read
+  if(gone){   // to be read
+    var on=Math.min(W.length, currentWeek), there=_progRow(W[on-1], a.key, a.name); o.over={text:_lgUpper(wk)+' is over. '+(there ? 'A change starts in week '+on+'.' : a.name+' is not on '+day+' this week.')};
+    if(there) o.over.button={title:'Change it from week '+on+' on', tap:{page:'lift:'+on+'/'+a.slot+'/'+a.name}};
+    return o;
+  }
   o.load=_wkLoadBy({name:to}); o.load.text=String(e.swapTo && !(f||{}).load ? wDisp(parseFloat(b.weight)||0)||0 : e.w||0);
   o.many={text:String(e.sets), step:1, least:1, most:20, word:'sets', one:'set'};
   o.count=_wkCountBy({name:to}); o.count.text=e.repsPlain ? String(e.reps) : _lgReps(Array.isArray(e.reps) ? e.reps.join(', ') : e.reps); if(!e.repsPlain) o.count.fixed=true;
-  if(!_timedLift(to)) o.effort={text:'Stop when you could still do', value:String(Math.min(10, Math.max(6, Math.round(e.rpe)))), options:_WK_LEFT.map(function(x){ return {value:x[0], title:x[1], spoken:x[2]}; })};
+  var hard=Math.min(10, Math.max(6, Math.round(e.rpe))), left=_effortLeft(hard);
+  if(!_timedLift(to)) o.effort={text:'How many more should you have left?', line:hard<10 ? 'Stop with '+left : 'Go '+left, value:String(hard), options:_WK_LEFT.map(function(x){ return {value:x[0], title:x[1], spoken:x[2]}; })};
   var on=e.scope==='from', sets=String(e.sets)!==String(e.sets0), reps=e.repsPlain && JSON.stringify(e.reps)!==JSON.stringify(e.own[0]), asks=[], later=W.filter(function(w, i){ return i>c && !_isDeloadWk(w) && _progRow(w, a.key, a.name); });
   if(c+1<W.length) asks.push({id:'for', text:'For how long', value:on ? 'on' : 'only', options:[{value:'on', title:'From '+wk+' on'}, {value:'only', title:'Only '+wk}]});
   var other=function(k){ return later.some(function(w){ return JSON.stringify(_progRow(w, a.key, a.name)[k])!==JSON.stringify(r[k]); }); }, n=parseInt(r.sets)||1, was=_lgReps(r.reps);

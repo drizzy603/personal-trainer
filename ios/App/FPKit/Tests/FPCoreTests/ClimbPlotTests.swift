@@ -114,6 +114,15 @@ final class ClimbPlotTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(plot(at: 12, now: 12)?.weights.first).x, 345)
     }
 
+    /// More weeks than there is room for their numbers: every other one, and this week's in any case.
+    func testALongProgramme() throws {
+        let long: [Double?] = (0..<26).map { 100 + Double($0) }, none = Array(repeating: false, count: 26)
+        XCTAssertEqual(try XCTUnwrap(plot(long, at: 1, now: 1, light: none)).axis.map(\.text), stride(from: 1, to: 26, by: 2).map(String.init), "13.8 a week")
+        XCTAssertEqual(try XCTUnwrap(plot(long, at: 4, now: 4, light: none)).axis.map(\.text).prefix(4), ["1", "4", "7", "9"])
+        XCTAssertEqual(try XCTUnwrap(plot(long, at: 4, now: 4, light: none)).week(at: 359), 26)
+        XCTAssertEqual(try XCTUnwrap(plot(long, at: 1, now: 1, light: none, width: 120)).axis.map(\.text), ["1", "6", "11", "16", "21", "26"], "4.6 a week")
+    }
+
     /// Which week a finger is on.
     func testAFingersWeek() throws {
         let p = try XCTUnwrap(plot())

@@ -211,7 +211,7 @@ public struct ProgrammeDesk: Sendable {
     }
 
     /// Another tab is in front: what is on its way is not waited for, and nothing is asked until it is back. The page answers
-    /// `off` for a tab that is not its own, and that takes nothing away.
+    /// `away` for a tab that is not in front, and that takes nothing away.
     public mutating func away() {
         up = false
         reads = [:]
@@ -533,7 +533,7 @@ public struct ProgrammeDesk: Sendable {
         return []
     }
 
-    /// The page has the programme for itself, or another tab in front: then this one only waits.
+    /// The page has the programme for itself. An `off` that comes while another tab is in front waits like the rest.
     private func off() -> [Order] { up ? [.leave] : [] }
 
     /// The first look: this week with the day of today in front, or where the key says.

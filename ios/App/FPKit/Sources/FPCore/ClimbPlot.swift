@@ -33,7 +33,7 @@ public struct ClimbPlot: Equatable, Sendable {
     public let dot: Spot?
     /// Three at most: the week under the finger, this week, the highest; one too near another gives way.
     public let weights: [ProgressPlot.Word]
-    /// The weeks' numbers, from 1.
+    /// The weeks' numbers, from 1: every one there is room for.
     public let axis: [ProgressPlot.Word]
     /// The week it is, from 1; nil: none of these.
     public let now: Int?
@@ -43,10 +43,12 @@ public struct ClimbPlot: Equatable, Sendable {
     public func lines(_ ink: Ink) -> [[Spot]] { runs[ink] ?? [] }
 
     /// The week a finger is on, from 1.
-    public func week(at x: Double) -> Int { min(axis.count, max(1, Int((x / step).rounded(.down)) + 1)) }
+    public func week(at x: Double) -> Int { min(Int((width / step).rounded()), max(1, Int((x / step).rounded(.down)) + 1)) }
 
     /// The room between two weights: one nearer to another is not written.
     private static let apart = 46.0
+    /// And between two weeks' numbers.
+    private static let numbers = 22.0
 
     /// was, next: the heaviest set of each week in the unit on screen, nil where nothing is loaded; no `next` while nothing is
     /// typed. now, at, finger: weeks from 1. nil: nothing is loaded in any week, or there is no room.
@@ -118,7 +120,9 @@ public struct ClimbPlot: Equatable, Sendable {
             weights.append(.init(text: text, x: max(half, min(width - half, x(i) + step / 2)), y: y(i, v) - (i == read ? 13 : 9), anchor: .middle))
         }
         self.weights = weights
-        axis = (0..<n).map { .init(text: String($0 + 1), x: x($0) + step / 2, y: height - 7, anchor: .middle) }
+        let every = max(1, Int((Self.numbers / step).rounded(.up)))
+        axis = (0..<n).filter { $0 == now - 1 || $0 % every == 0 && !((0..<n).contains(now - 1) && abs($0 - now + 1) < every) }
+            .map { .init(text: String($0 + 1), x: x($0) + step / 2, y: height - 7, anchor: .middle) }
         self.now = (1...n).contains(now) ? now : nil
         (self.width, self.height, self.step) = (width, height, step)
     }

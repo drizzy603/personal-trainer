@@ -120,6 +120,8 @@ final class ProgrammeModelTests: XCTestCase {
     func testWhatCannotBeTyped() throws {
         let gone = try lift("lift-gone")
         XCTAssertNil(gone.edit)
+        XCTAssertEqual([gone.over?.text, gone.over?.button?.title], ["Week 2 is over. A change starts in week 3.", "Change it from week 3 on"])
+        XCTAssertEqual(gone.over?.button?.tap, .page("lift:3/Push/Bench Press"))
         XCTAssertEqual(gone.menu.count + gone.asks.count, 0)
         let held = try XCTUnwrap(lift("lift-held").edit)
         XCTAssertNil(held.effort)
@@ -265,7 +267,7 @@ enum ProgrammeOut {
 
     static func plan(_ p: ProgrammePlan) -> JSONValue {
         Out.object([
-            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("unit", Out.s(p.unit)), ("note", Out.s(p.note)), ("round", p.round.map(link)),
+            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("today", Out.s(p.today)), ("unit", Out.s(p.unit)), ("note", Out.s(p.note)), ("round", p.round.map(link)),
             ("weeks", Out.list(p.weeks) { w in
                 Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("work", .number(w.work)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
                     Out.object([("id", Out.s(d.id)), ("name", Out.s(d.name)), ("when", Out.s(d.when)), ("rows", Out.list(d.rows) { row($0.exercise, load: $0.load) }),
@@ -284,12 +286,12 @@ enum ProgrammeOut {
         var count = l.edit.map { W.count($0.count, text: true).object ?? [:] }
         if l.edit?.fixed == true { count?["fixed"] = true }
         return Out.object([
-            ("key", Out.s(l.key)), ("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("was", loads(l.was)), ("next", l.next.map(loads)), ("reads", Out.list(l.reads) { .string($0) }), ("ends", l.ends.isEmpty ? JSONValue?.none : Out.list(l.ends) { .string($0) }), ("foot", Out.s(l.foot)), ("none", Out.s(l.none)), ("sets", Out.s(l.sets)), ("say", Out.s(l.say)), ("can", Out.yes(l.can)),
+            ("key", Out.s(l.key)), ("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("was", loads(l.was)), ("next", l.next.map(loads)), ("reads", Out.list(l.reads) { .string($0) }), ("ends", l.ends.isEmpty ? JSONValue?.none : Out.list(l.ends) { .string($0) }), ("foot", Out.s(l.foot)), ("none", Out.s(l.none)), ("over", l.over.map { v in Out.object([("text", Out.s(v.text)), ("button", v.button.map(Out.button))]) }), ("sets", Out.s(l.sets)), ("say", Out.s(l.say)), ("can", Out.yes(l.can)),
             ("load", l.edit.map { W.load($0.load, text: true) }), ("count", count.map { .object($0) }),
             ("many", l.edit.map { e in
                 Out.object([("text", Out.s(e.many.text)), ("step", .number(e.many.step)), ("least", .number(e.many.least)), ("most", .number(e.many.most)), ("word", Out.s(e.many.word)), ("one", Out.s(e.many.one))])
             }),
-            ("effort", l.edit?.effort.map { e in Out.object([("text", Out.s(e.text)), ("value", Out.s(e.value)), ("options", options(e.options))]) }),
+            ("effort", l.edit?.effort.map { e in Out.object([("text", Out.s(e.text)), ("line", Out.s(e.line)), ("value", Out.s(e.value)), ("options", options(e.options))]) }),
             ("asks", Out.some(l.asks) { a in
                 Out.object([("id", Out.s(a.id)), ("text", Out.s(a.text)), ("value", Out.s(a.value)), ("options", Out.list(a.options) { ["value": .string($0.value), "title": .string($0.title)] })])
             }),

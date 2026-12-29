@@ -35,5 +35,14 @@
   "180 lb in week 2",
   "225 lb by week 11"
  ],
- "foot": "Weeks 4, 8 and 12 are lighter."
+ "foot": "Weeks 4, 8 and 12 are lighter.",
+ "over": {
+  "text": "Week 2 is over. A change starts in week 3.",
+  "button": {
+   "title": "Change it from week 3 on",
+   "tap": {
+    "page": "lift:3/Push/Bench Press"
+   }
+  }
+ }
 }

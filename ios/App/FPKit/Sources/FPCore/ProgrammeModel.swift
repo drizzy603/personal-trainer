@@ -54,6 +54,8 @@ public struct ProgrammePlan: Equatable, Sendable {
     public let now: Int
     /// The day in front, by its id: today's, else the next one to come.
     public let day: String
+    /// The day whose day it is; nil: none of them.
+    public let today: String?
     /// "lb", "kg".
     public let unit: String
     /// "Today's workout keeps the plan it started with."
@@ -137,6 +139,7 @@ public struct ProgrammePlan: Equatable, Sendable {
         lead = json["lead"]?.string ?? ""
         by = json["by"]?.string ?? ""
         day = json["day"]?.string ?? ""
+        today = progressText(json["today"])
         unit = json["unit"]?.string ?? "lb"
         note = progressText(json["note"])
         weeks = listed(json["weeks"], "weeks", &out) { w, skips in
@@ -219,6 +222,8 @@ public struct ProgrammeLift: Equatable, Sendable {
     public let none: String?
     /// Its numbers; nil: a week gone by, which is only read.
     public let edit: Edit?
+    /// Of a week gone by: "Week 2 is over. A change starts in week 3.", and the way there.
+    public let over: Over?
     /// What has to be known besides, asked only when it matters.
     public let asks: [Ask]
     /// What the coach had, and the way back to it.
@@ -228,8 +233,15 @@ public struct ProgrammeLift: Equatable, Sendable {
     public let say: String?
     /// There is something to save.
     public let can: Bool
-    public let menu: [Row]
+    /// What else can be done with it, each by its title.
+    public let menu: [WorkoutModel.Row]
     public let skipped: [String]
+
+    public struct Over: Equatable, Sendable {
+        public let text: String
+        /// nil: it is not there any more.
+        public let button: ProgressButton?
+    }
 
     public struct Edit: Equatable, Sendable {
         public let load: WorkoutModel.Load
@@ -257,9 +269,11 @@ public struct ProgrammeLift: Equatable, Sendable {
         public func unit(_ text: String) -> String { WorkoutFields.number(text) == 1 ? one : word }
     }
 
-    /// "Stop when you could still do" and how many more.
     public struct Effort: Equatable, Sendable {
+        /// "How many more should you have left?"
         public let text: String
+        /// "Stop with 2 more possible": the answer as it stands.
+        public let line: String
         public let value: String?
         public let options: [WorkoutModel.Effort.Option]
     }
@@ -291,13 +305,6 @@ public struct ProgrammeLift: Equatable, Sendable {
         public let text: String
     }
 
-    public struct Row: Equatable, Sendable {
-        public let title: String
-        public let tap: ProgressTap
-        /// It takes something away.
-        public let red: Bool
-    }
-
     public init(json: JSONValue) throws {
         var out: [String] = []
         key = try need(try object(json), "key")
@@ -312,9 +319,10 @@ public struct ProgrammeLift: Equatable, Sendable {
         foot = progressText(json["foot"])
         none = progressText(json["none"])
         say = progressText(json["say"])
-        let effort = single(json["effort"], "effort", &out) { e in Effort(text: try need(e, "text"), value: progressText(e["value"]), options: try answers(e)) }
+        let effort = single(json["effort"], "effort", &out) { e in Effort(text: try need(e, "text"), line: try need(e, "line"), value: progressText(e["value"]), options: try answers(e)) }
         let gone = ["load", "many", "count"].allSatisfy { json[$0] == nil }
         edit = gone ? nil : single(json, "edit", &out) { try Edit(json: $0, effort: effort) }
+        over = single(json["over"], "over", &out) { o in Over(text: try need(o, "text"), button: try o["button"].map { try ProgressButton(json: $0) }) }
         can = edit != nil && json["can"]?.bool ?? false
         asks = listed(json["asks"], "asks", &out) { a, skips in
             let text = try need(try object(a), "text"), id = try need(a, "id")
@@ -327,7 +335,7 @@ public struct ProgrammeLift: Equatable, Sendable {
         menu = listed(json["menu"], "menu", &out) { r, _ in
             let title = try need(try object(r), "title")
             guard let tap = ProgressTap(json: r["tap"]) else { throw Missing("unknown tap") }
-            return Row(title: title, tap: tap, red: r["red"]?.bool ?? false)
+            return WorkoutModel.Row(id: title, title: title, tap: tap, red: r["red"]?.bool ?? false)
         }
         skipped = out
     }
