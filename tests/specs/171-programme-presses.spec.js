@@ -54,6 +54,16 @@ serial('B: an empty day filled, and a name the library does not have', () => usi
   await press(p, 'save:3/Push/Overhead Press', null, { swap: 'Stone Press' }); eq([await own(), await names(p, 'Push', 3)], [['Sandbag Heave, Pull', 'Stone Press, Push'], 'Bench Press, Stone Press, Cable Fly, Triceps Pushdown'], 'nor does a swap need the library');
 }));
 
+// Put in before the weeks it stood in already, a lift took its new weight into those as well: 50 lb from week 5 on became 35 (29 Dec 2026).
+serial('B: an exercise put in before the weeks that have it leaves those as they are', () => using({ seed: seed() }, async (app, p) => {
+  const all = (slot, n) => p.evaluate(([k, n]) => getCustomRoutine().weeks.map((w) => ((w[k] || []).find((r) => r.name === n) || { weight: '-' }).weight).join(' '), [slot, n]);
+  await press(p, 'add:5/Push', 'Arnold Press'); await press(p, 'save:5/Push/Arnold Press', null, { load: '50', climb: 'hold' }); const later = '50 50 50 50 50 50 50 50'; eq(await all('push', 'Arnold Press'), '- - - - ' + later, 'from week 5 on, at a weight of its own');
+  await one(p, 'add:3/Push', 'Arnold Press', null, 'Arnold Press added to Push from week 3 on', async () => eq(await all('push', 'Arnold Press'), '- - 35 35 ' + later, 'on the day'));
+  await press(p, 'build:5/Arms', J(['Barbell Curl'])); await press(p, 'save:5/Arms/Barbell Curl', null, { load: '80', climb: 'hold' }); const had = (await all('arms', 'Barbell Curl')).slice(8); assert(/^80 80 80 /.test(had), had); await one(p, 'build:3/Arms', J(['Barbell Curl', 'Hammer Curl']), null, '2 exercises on Arms from week 3 on', async () => eq(await all('arms', 'Barbell Curl'), '- - 50 30 ' + had, 'an empty day, with a lighter week'));
+  await p.evaluate(() => { const cr = getCustomRoutine(); cr.weeks.forEach((w, i) => { if (i > 6) w.pull.push({ name: 'Hammer Curl', sets: 3, reps: 10, weight: 45, rpe: 8 }); }); setCustomRoutine(cr); lsSet('kt_weights', { 'Hammer Curl': 25 }); });
+  await one(p, 'add:3/Pull', 'Hammer Curl', null, 'Hammer Curl added to Pull from week 3 on', async () => eq((await all('pull', 'Hammer Curl')).split(' ').filter((x, i) => i !== 3), '- - 25 25 25 25 45 45 45 45 45'.split(' '), 'and so are the coach\u2019s'));
+}));
+
 serial('C: what is refused, with its reason, and nothing written', () => using({ seed: seed() }, async (app, p) => {
   await press(p, 'save:3/Push/Overhead Press', null, { swap: 'Arnold Press' }); await press(p, 'add:3/Push', 'Overhead Press'); await press(p, 'save:3/Push/Overhead Press', null, { load: '90' }); const was = await raw(p), no = async (...a) => { const o = await press(p, ...a); return [o.error, o.field, o.text].filter(Boolean).join(': '); }, got = [];
   for (const a of [['save:3/Push/Bench Press', null, { load: 'x' }], ['save:3/Push/Bench Press', null, { load: '195', sets: '0' }], ['save:3/Push/Bench Press', null, { swap: 'Arnold Press' }], ['add:3/Push', 'Bench Press'], ['add:3/Push', ' '], ['save:2/Push/Bench Press', null, { load: '200' }], ['save:3/Push/Nothing', null, { load: '200' }], ['off:13/Push/Bench Press'], ['place:3/Push/Bench Press', 'x'],
