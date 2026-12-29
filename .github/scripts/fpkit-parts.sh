@@ -22,6 +22,8 @@
 # on 26.5, and on 27.0 the step's 30 minutes ended it each time it got a machine. So they are three groups of their own:
 # settings (about 290 s on the Mac), log (400) and workout (400: the workout's classes and Progress'), and rest is back
 # at about 250. A new screen's classes join the lightest of the three, or make a group.
+# On 29 Dec GitHub's own steps on 26.5 took 13.1 minutes for renders, 11.1 for workout, 10.2 for tabs, 9.9 for rest, 9.6
+# for live and 4.9 for settings: build 69's native programme (about 130 s on the Mac without its pictures) joined settings.
 #
 # Usage (from anywhere; the script finds the repo from its own path):
 #   fpkit-parts.sh args PART           PART's xcodebuild -only-testing / -skip-testing arguments, on one line
@@ -38,7 +40,7 @@ RENDERS="FPUITests/CoachHomeRenderTests FPUITests/CoachRenderTests"
 TABS="FPUITests/ShellBridgeTabsTests FPUITests/RootTabControllerTests"
 STACK="FPUITests/ScreenHostTests FPUITests/CoachHomeStoreTests FPUITests/CoachHomeViewTests"
 LIVE="FPUITests/CoachLiveTests FPUITests/ChatLiveScrollTests FPUITests/LiveRenderTests FPUITests/StreamTransportTests FPUITests/StreamBridgeTests FPUITests/ComposerTests FPCoreTests/StreamFixtureTests"
-SETTINGS="FPUITests/ShellBridgeSettingsTests FPUITests/SettingsViewTests FPUITests/SettingsFieldTests FPUITests/SettingsStoreTests"
+SETTINGS="FPUITests/ShellBridgeSettingsTests FPUITests/SettingsViewTests FPUITests/SettingsFieldTests FPUITests/SettingsStoreTests FPUITests/ShellBridgeProgrammeTests FPUITests/ProgrammeViewTests FPUITests/ProgrammeScreenTests FPUITests/ProgrammeRowsTests FPUITests/ProgrammeSheetTests FPUITests/ProgrammeStoreTests FPUITests/SheetSlotTests"
 LOG="FPUITests/ShellBridgeLogTests FPUITests/LogScreenTests FPUITests/LogViewTests FPUITests/LogFormViewTests FPUITests/LogStoreTests"
 WORKOUT="FPUITests/ShellBridgeWorkoutTests FPUITests/WorkoutScreenTests FPUITests/WorkoutSheetTests FPUITests/WorkoutBarTests FPUITests/WorkoutStoreTests FPUITests/ShellBridgeProgressTests FPUITests/ProgressViewTests FPUITests/ProgressStackTests FPUITests/ProgressStoreTests"
 PART_GROUPS="renders tabs stack live settings log workout rest"
