@@ -1441,7 +1441,7 @@ seq('U20 + U03: a mark that only moved the main tag does not fold the coach\'s r
     assert(same(out.handed.day, ['Barbell Row 1x5@165 main', 'Face Pull 3x15@35 ss', 'Barbell Row 3x8@135']), 'a handed-on tag leaves the coach\'s rows as sent, the superset paired: ' + JSON.stringify(out.handed));
     assert(same(out.top.day.slice(0, 3), ['Bench Press 1x3@185 rpe9', 'Bench Press 3x6@155 rpe7', 'Overhead Press 4x6@105 main']), 'the top single and its back-offs stay two rows, each at its RPE: ' + JSON.stringify(out.top.day));
     assert(same(out.top.stored.slice(0, 2), ['Bench Press 1×3 185 lb', 'Bench Press 3×6 155 lb']), 'the readback reads both rows: ' + JSON.stringify(out.top.stored));
-    assert(/^Bench Press 5x\[3,8,8,8\]@\[225,185,185,185\] rpe8 main$/.test(out.t20.day[0]) && out.t20.stored[0] === 'Bench Press 5×3,8,8,8 225/185/185/185 lb (user’s edit kept)', 'the owner\'s one row still stands for the coach\'s two, read set by set: ' + JSON.stringify(out.t20));
+    assert(/^Bench Press 5x\[3,8,8,8,8\]@\[225,185,185,185,185\] rpe8 main$/.test(out.t20.day[0]) && out.t20.stored[0] === 'Bench Press 5×3,8,8,8,8 225/185/185/185/185 lb (user’s edit kept)', 'the owner\'s one row still stands for the coach\'s two, read set by set: ' + JSON.stringify(out.t20));
     assert(app.errors.length === 0, 'no page errors: ' + app.errors.join('|'));
   } finally { await app.close(); }
 });
