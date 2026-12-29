@@ -276,13 +276,56 @@ final class ProgrammeViewTests: XCTestCase {
         XCTAssertTrue(r.labels.contains("5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4. Lighter weeks keep their own sets and reps."), "\(r.labels)")
         let sides = r.views(UISegmentedControl.self)
         XCTAssertEqual(sides.map(\.accessibilityLabel), ["For how long", "Which weeks get 5 sets of 5"])
-        XCTAssertEqual(sides.map { c in (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" } }, [["From week 3 on", "Only week 3"], ["The weeks with 4 sets of 6", "All but lighter weeks"]])
+        XCTAssertEqual(sides.map { c in (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" } }, [["From week 3 on", "Only week 3"], ["Those with 4 sets of 6", "All but lighter weeks"]])
         XCTAssertEqual(sides.map(\.selectedSegmentIndex), [0, 0])
         _ = n.news()
         ProgressViewTests.choose(1, sides[0])
         r.settle()
         XCTAssertEqual(n.news(), ["answer for only"])
         XCTAssertEqual(r.views(UISegmentedControl.self).first?.selectedSegmentIndex, 1)
+    }
+
+    /// An answer is never cut, whatever the phone and the size of the words.
+    func testNoAnswerIsCut() throws {
+        for (width, size) in [(376, .large), (294, .large), (376, .xxLarge), (294, .xxLarge)] as [(CGFloat, TextSize)] {
+            for file in ["lift-typed", "lift-flat"] {
+                let (n, r) = try numbers(file, size: size, width: width)
+                n.take(n.desk.type("105", .load))
+                try n.answer("lift", file)
+                r.settle()
+                let sides = r.views(UISegmentedControl.self)
+                XCTAssertEqual(sides.count, 2)
+                XCTAssertEqual(sides.flatMap(Self.cut), [], "\(file) \(width) \(size)")
+            }
+        }
+    }
+
+    private static func words(_ c: UISegmentedControl) -> [String] { (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" } }
+    /// The segments' words that do not stand in their half.
+    private static func cut(_ c: UISegmentedControl) -> [String] {
+        func labels(_ v: UIView) -> [UILabel] { (v as? UILabel).map { [$0] } ?? v.subviews.flatMap(labels) }
+        let all = labels(c)
+        XCTAssertGreaterThanOrEqual(all.count, c.numberOfSegments, "it can read them")
+        return all.filter { $0.intrinsicContentSize.width > $0.bounds.width + 0.5 }.compactMap(\.text)
+    }
+
+    /// Where the words are too long even at their smallest, the page's shorter ones stand; the whole ones again where there is room.
+    func testAnAnswerInFewerWords() throws {
+        let choices = [ProgressSegments.Choice(id: "a", title: "Those with 4 sets of 12, 10, 8 and 6", short: "Those like this one"), .init(id: "b", title: "All but lighter weeks", short: "All but lighter")]
+        let host = UIHostingController(rootView: ProgressSegments(choices: choices, chosen: "b", label: "Which weeks") { _ in })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 268, height: 200))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        func find(_ v: UIView) -> UISegmentedControl? { (v as? UISegmentedControl) ?? v.subviews.lazy.compactMap(find).first }
+        for (width, whole) in [(268, false), (402, true), (268, false)] as [(CGFloat, Bool)] {
+            window.frame.size.width = width
+            for _ in 0..<5 { host.view.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.03)) }
+            let c = try XCTUnwrap(find(host.view))
+            XCTAssertEqual(Self.words(c), choices.map { whole ? $0.title : $0.short ?? "" }, "\(width)")
+            XCTAssertEqual(Self.cut(c), [], "\(width)")
+            XCTAssertEqual(c.selectedSegmentIndex, 1)
+        }
     }
 
     func testTheEffortIsALineThatOpens() throws {

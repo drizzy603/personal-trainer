@@ -330,6 +330,8 @@ public struct ProgrammeLift: Equatable, Sendable {
             public let value: String
             /// "From week 3 on".
             public let title: String
+            /// The same in fewer words, for a place too narrow for `title`: "Those like this one"; nil where there are none.
+            public let short: String?
         }
     }
 
@@ -367,7 +369,7 @@ public struct ProgrammeLift: Equatable, Sendable {
         can = edit != nil && json["can"]?.bool ?? false
         asks = listed(json["asks"], "asks", &out) { a, skips in
             let text = try need(try object(a), "text"), id = try need(a, "id")
-            let options = skips.list(a["options"], "options") { o, _ in Ask.Option(value: try need(try object(o), "value"), title: try need(o, "title")) }
+            let options = skips.list(a["options"], "options") { o, _ in Ask.Option(value: try need(try object(o), "value"), title: try need(o, "title"), short: progressText(o["short"])) }
             guard !options.isEmpty else { throw Missing("no options") }
             return Ask(id: id, text: text, value: progressText(a["value"]), options: options)
         }

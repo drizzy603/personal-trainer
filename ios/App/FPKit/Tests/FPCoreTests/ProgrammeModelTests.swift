@@ -334,7 +334,7 @@ enum ProgrammeOut {
             }),
             ("effort", l.edit?.effort.map { e in Out.object([("text", Out.s(e.text)), ("line", Out.s(e.line)), ("value", Out.s(e.value)), ("options", options(e.options))]) }),
             ("asks", Out.some(l.asks) { a in
-                Out.object([("id", Out.s(a.id)), ("text", Out.s(a.text)), ("value", Out.s(a.value)), ("options", Out.list(a.options) { ["value": .string($0.value), "title": .string($0.title)] })])
+                Out.object([("id", Out.s(a.id)), ("text", Out.s(a.text)), ("value", Out.s(a.value)), ("options", Out.list(a.options) { o in Out.object([("value", Out.s(o.value)), ("title", Out.s(o.title)), ("short", Out.s(o.short))]) })])
             }),
             ("coach", l.coach.map { ["text": .string($0.text), "button": Out.button($0.button)] }), ("bad", l.bad.map { ["field": .string($0.field), "text": .string($0.text)] }),
             ("menu", Out.some(l.menu) { r in Out.object([("title", Out.s(r.title)), ("tap", Out.tap(r.tap)), ("red", Out.yes(r.red))]) }),

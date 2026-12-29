@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-30"/>
+<meta name="build" content="20261229-31"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14946,6 +14946,7 @@ function _pgDraft(a, f){
   return {e:e, bad:bad};
 }
 function _pgCoachMain(l){ return l.filter(function(x){ return x && x.rec && x.rec.isMain && !x.isMain; })[0]; }
+function _pgShort(o, t){ if(o.title!==t) o.short=t; return o; }
 function _pgLift(key, f){
   var a=_pgAt(key), d=a && _pgDraft(a, f); if(!d) return null;
   var e=d.e, W=a.cr.weeks, c=a.c, wk='week '+(c+1), r=_progRow(W[c], a.key, a.name), to=e.swapTo||a.name, t=_pgTry(a.cr, e), b=t.row||r, plan=_rtIsStarter(a.cr) ? 'plan' : 'coach', day=_dayLabel(a.slot);
@@ -14969,9 +14970,10 @@ function _pgLift(key, f){
   if(c+1<W.length && !low) asks.push({id:'for', text:'For how long', value:e.scope==='from' ? 'on' : 'only', options:[{value:'on', title:'From '+wk+' on'}, {value:'only', title:'Only '+wk}]});
   var other=function(k){ return later.some(function(w){ return JSON.stringify(_progRow(w, a.key, a.name)[k])!==JSON.stringify(r[k]); }); }, n=parseInt(r.sets)||1, was=_lgReps(r.reps);
   if(on && !e.swapTo && ((sets && other('sets')) || (reps && other('reps')) || (effort && other('rpe')))) asks.push({id:'same', text:'Which weeks get '+(!effort ? o.sets : sets || reps ? 'this' : 'this effort'), value:e.every ? 'every' : 'same',
-    options:[{value:'same', title:'The weeks '+(effort ? (sets || reps || !_effortLeft(r.rpe) ? 'like this one' : _effortLeft(r.rpe)==='to the limit' ? 'that go to the limit' : 'with '+_effortLeft(r.rpe)) : 'with '+(sets && reps ? _pgScheme(r) : sets ? _prgMany(n, 'set') : was+(_heldLift(a.name) ? ' seconds' : ' reps')))},
-      {value:'every', title:after.length>later.length ? 'All but lighter weeks' : 'Every week'}]});
-  if(on && !e.swapTo && t.row && _rowTop(t.row)!==_rowTop(r) && e.w>0 && _rtFlat(a.cr, a.key, a.name, c)) asks.push({id:'climb', text:'The '+plan+' kept it at one weight', value:e.climb, options:[{value:'climb', title:'Let it climb like the others'}, {value:'hold', title:'Keep it there'}]});
+    // short: in fewer words, for a place too narrow for the whole title
+    options:[_pgShort({value:'same', title:'Those '+(effort ? (sets || reps || !_effortLeft(r.rpe) ? 'like this one' : _effortLeft(r.rpe)==='to the limit' ? 'that go to the limit' : 'with '+_effortLeft(r.rpe)) : 'with '+(sets && reps ? _pgScheme(r) : sets ? _prgMany(n, 'set') : was+(_heldLift(a.name) ? ' seconds' : ' reps')))}, 'Those like this one'),
+      after.length>later.length ? _pgShort({value:'every', title:'All but lighter weeks'}, 'All but lighter') : {value:'every', title:'Every week'}]});
+  if(on && !e.swapTo && t.row && _rowTop(t.row)!==_rowTop(r) && e.w>0 && _rtFlat(a.cr, a.key, a.name, c)) asks.push({id:'climb', text:'The '+plan+' kept it at one weight', value:e.climb, options:[_pgShort({value:'climb', title:'Let it climb like the others'}, 'Let it climb'), {value:'hold', title:'Keep it there'}]});
   if(asks.length) o.asks=asks;
   // what the owner changed about it, and the way back: its numbers, else that it is the main lift
   var R=r.rec && !_progTagOnly(r) && _wkPlan(r.rec), M=!R && r.mainBy && _pgCoachMain(W[c][a.key]);

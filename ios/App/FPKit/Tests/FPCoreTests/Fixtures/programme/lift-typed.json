@@ -125,11 +125,13 @@
    "options": [
     {
      "value": "same",
-     "title": "The weeks with 4 sets of 6"
+     "title": "Those with 4 sets of 6",
+     "short": "Those like this one"
     },
     {
      "value": "every",
-     "title": "All but lighter weeks"
+     "title": "All but lighter weeks",
+     "short": "All but lighter"
     }
    ]
   }

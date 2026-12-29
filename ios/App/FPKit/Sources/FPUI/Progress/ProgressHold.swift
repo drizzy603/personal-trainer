@@ -125,7 +125,12 @@ extension ProgressFinger.Coordinator {
 /// The iPhone's segmented control over a card's whole width: a card's two sides, a chart's ranges. (Settings' own is a
 /// row's: as wide as its two words, and made of the Settings model's choices.)
 struct ProgressSegments: UIViewRepresentable {
-    struct Choice: Equatable { let id: String; let title: String }
+    struct Choice: Equatable {
+        let id: String
+        let title: String
+        /// The same in fewer words, where `title` would be cut.
+        var short: String?
+    }
 
     let choices: [Choice]
     let chosen: String?
@@ -143,10 +148,11 @@ struct ProgressSegments: UIViewRepresentable {
 
     func updateUIView(_ c: UISegmentedControl, context: Context) {
         context.coordinator.parent = self
-        let titles = (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" }
-        if titles != choices.map(\.title) {
+        if context.coordinator.made != choices {
             c.removeAllSegments()
             for (i, choice) in choices.enumerated() { c.insertSegment(withTitle: choice.title, at: i, animated: false) }
+            context.coordinator.made = choices
+            context.coordinator.wears = nil
         }
         if c.overrideUserInterfaceStyle != t.interfaceStyle { c.overrideUserInterfaceStyle = t.interfaceStyle }
         c.accessibilityLabel = label
@@ -170,9 +176,11 @@ struct ProgressSegments: UIViewRepresentable {
     /// the control has, never for one it is only measured at: setting them asks for another layout, and a page that measures
     /// at two widths in turn was laid out without end.
     private func dress(_ c: UISegmentedControl, _ coordinator: Coordinator?) {
-        let size = Self.size(choices.map(\.title), width: c.bounds.width, theme: t), wears = Coordinator.Dress(size: size, theme: t)
+        let width = c.bounds.width, whole = choices.map(\.title), titles = Self.hold(whole, width: width, theme: t) ? whole : choices.map { $0.short ?? $0.title }
+        let size = Self.size(titles, width: width, theme: t), wears = Coordinator.Dress(titles: titles, size: size, theme: t)
         guard let coordinator, coordinator.wears != wears else { return }
         coordinator.wears = wears
+        for (i, title) in titles.enumerated() where c.titleForSegment(at: i) != title { c.setTitle(title, forSegmentAt: i) }
         // titles too long even so share the width by their length
         c.apportionsSegmentWidthsByContent = size <= Self.least
         c.setTitleTextAttributes([.font: t.uiFont(.body, size / t.scale, 500), .foregroundColor: t.uiColor(.lite)], for: .normal)
@@ -180,6 +188,12 @@ struct ProgressSegments: UIViewRepresentable {
     }
 
     static let least: CGFloat = 12
+
+    /// They stand side by side in this width without being cut, at their smallest if need be.
+    static func hold(_ titles: [String], width: CGFloat, theme t: RoomTheme) -> Bool {
+        let font = t.uiFont(.body, least / t.scale, 600)
+        return width <= 0 || titles.reduce(0) { $0 + ProgressWords.width($1, font) + 14 } <= width
+    }
 
     /// The titles' size in points.
     static func size(_ titles: [String], width: CGFloat, theme t: RoomTheme) -> CGFloat {
@@ -196,8 +210,9 @@ struct ProgressSegments: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject {
-        struct Dress: Equatable { let size: CGFloat; let theme: RoomTheme }
+        struct Dress: Equatable { let titles: [String]; let size: CGFloat; let theme: RoomTheme }
         var parent: ProgressSegments
+        var made: [Choice] = []
         var wears: Dress?
         init(parent: ProgressSegments) { self.parent = parent }
 

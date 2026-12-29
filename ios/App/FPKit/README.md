@@ -1223,6 +1223,12 @@ programme` is refused, `not-presentable: programme is never presented`, and ther
 - **Whose drag it is.** Up and down is the list's. To the side it is the day beside this one's, and where there is none that
   way, or from the screen's left edge, the way back's (`ProgressSideways`; iOS 26 takes a drag to the right anywhere on a
   pushed page as Back, so the day's own is asked first). A finger that rests on a row takes the row, and then nobody else's.
+- **What a press on a filed workout was shown on goes along with it** (`Set.seen`, `List.was`): the page changes that set and that
+  exercise or, where something else stands at the place by now, nothing (`stale`).
+- **An answer is never cut**: a question's answers (`ProgressSegments`) take the page's shorter words (`Option.short`) where the
+  whole ones do not stand side by side at the smallest size, and the whole ones again where there is room.
+- **The exercise's sheet keeps its height**: what the sentence over Save takes beyond two lines the numbers' scroller gives
+  (`ProgrammeLiftFoot(longer:)`, `ProgrammeLiftSheet.High.more`), so neither − and + nor Save moves under the finger.
 - **One mark a tab** (`ScreenMarkers.change`): `presenting.programme.marker` stands while a page of it is on the glass, in the
   place of the tab's own, so a death there turns the programme off and leaves the tab.
 - Switched off in the middle, by the policy file, a verdict or this iPhone's switch, its pages go from every stack

@@ -125,7 +125,8 @@
    "options": [
     {
      "value": "climb",
-     "title": "Let it climb like the others"
+     "title": "Let it climb like the others",
+     "short": "Let it climb"
     },
     {
      "value": "hold",

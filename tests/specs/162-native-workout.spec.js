@@ -504,7 +504,7 @@ pressing('what is refused', 'record', async (page) => {
   same('one press, one set', got.nonce, ['ok', 'ok', 2]);
   same('another set, another lift', got.set, ['stale', 'stale', 2]);
   const NO = 'invalid: count: Say how many reps you did.', LOAD = 'invalid: load: Type the load, or 0 for none.';
-  same('no number', got.none, [NO, NO, NO, LOAD, LOAD, 2]);
+  same('no number', got.none, [NO, NO, NO, LOAD, 'invalid: load: Up to 5,000 lb.', 2]);
   same('not said right', got.bad, ['bad-args', 'bad-args', 'bad-args', 'bad-args', 'bad-args', 'bad-args']);
   same('effort', got.effort, ['stale', 'bad-args', 'ok', '8,10']);
   same('a correction', got.fix, ['stale', NO, 'stale', '4,4']);

@@ -332,6 +332,25 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.shown().last, .ask(.programmeRead(what: "log", key: key, fields: nil, text: "Overhead Press"), .read(.first, 5)))
     }
 
+    /// A list whose first answer comes to nothing has nothing to show and goes, with a word. One that stands stays as it is, and the
+    /// next letter asks again.
+    func testAListThatNeverCame() throws {
+        for none in [Desk.Answer.failed, .refused("failed", field: nil, words: nil), .ok(["ok": true, "choose": ["key": "add:3/Push"]])] {
+            try open()
+            let (_, source) = try asked(desk.press(.tap(.page("add:3/Push")), now: now))
+            XCTAssertNotNil(desk.list)
+            XCTAssertEqual(desk.answered(source, none, now: now), [.failed])
+            XCTAssertNil(desk.list)
+        }
+        try open()
+        let (_, first) = try asked(desk.press(.tap(.page("add:3/Push")), now: now))
+        _ = desk.answered(first, try reply("choose", "choose-add"), now: now)
+        let (_, look) = try asked(desk.look("d"))
+        XCTAssertEqual(desk.answered(look, .failed, now: now), [])
+        XCTAssertEqual([desk.list?.read?.key, desk.list?.text], ["add:3/Push", "d"])
+        XCTAssertEqual(try asked(desk.look("di")).0, .programmeRead(what: "choose", key: "add:3/Push", fields: nil, text: "di"))
+    }
+
     /// Another list is opened before the first one has come: the first is nobody's.
     func testAnotherList() throws {
         try open()

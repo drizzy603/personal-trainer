@@ -145,7 +145,7 @@ struct ProgrammeLiftFields: View {
             Text(verbatim: a.text).settingsText(13, line: 18, weight: 400, em: 0, t).foregroundStyle(t.color(.lite)).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, t.px(4))
                 .accessibilityHidden(true)
-            ProgressSegments(choices: a.options.map { .init(id: $0.value, title: $0.title) }, chosen: lift.answer(a.id), label: a.text) { actions.answer($0, a.id) }
+            ProgressSegments(choices: a.options.map { .init(id: $0.value, title: $0.title, short: $0.short) }, chosen: lift.answer(a.id), label: a.text) { actions.answer($0, a.id) }
                 .frame(maxWidth: .infinity)
         }
         .padding(.top, t.px(7))
