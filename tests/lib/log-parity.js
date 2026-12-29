@@ -26,7 +26,7 @@ function parity() {
     same('lifts ', plan.length, list.length, twice && 'the web lists a lift planned twice as two');
     if (plan.length === list.length) list.forEach((r, i) => {
       same('lift ' + r.title, true, names[i].indexOf(r.title) === 0);
-      const [sets, load] = plan[i][1].split(' \u00b7 '), own = r.unit ? r.num + ' ' + r.unit : { 'Body weight': 'BW', 'Your load': 'your load' }[r.word];
+      const [sets, load] = plan[i][1].split(' \u00b7 '), each = String(r.sets).split(' at ')[1], own = each || (r.unit ? r.num + ' ' + r.unit : { 'Body weight': 'BW', 'Your load': 'your load' }[r.word]);   // a load for each set is said beside the sets
       same('load ' + r.title, load || '', own);
       same('sets ' + r.title, digits(sets), digits(String(r.sets).split(' at ')[0]));
       same('main ' + r.title, /MAIN/.test(names[i]), r.tag === 'Main lift');

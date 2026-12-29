@@ -1348,7 +1348,7 @@ const t20 = async (edit) => {
       if (edit.routines) {
         // Routines, row by row: both rows removed one after the other, or the top set's load edited
         if (edit.routines === 'remove2') { _commitRoutine(x => _progRemove(x, 'push', 'Bench Press', c)); _commitRoutine(x => _progRemove(x, 'push', 'Bench Press', c)); }
-        else _commitRoutine(x => _progCarryLoad(x, 'push', 'Bench Press', c, 230, { markOwner: true }));
+        else { openRoutines(); _rtOpenEdit('Push', 'Bench Press'); _rtEdit.w = 230; _rtSave(); closeRoutines(); }
       } else {
         // the runner's folded card, 'Also update my programme' on
         switchTab('log'); switchLogSub('workout'); await wait(20);

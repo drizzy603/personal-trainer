@@ -437,6 +437,9 @@ serial('a workout under way here and another on the watch are both said', async 
     await page.evaluate((w) => _onWatchLive(JSON.stringify(w)), wrist('Push')); says1('the same', await wristSays(), []);
   });
 });
+serial('a lift whose plan names no reps has its sets, and "of" nothing is not said', async () => {
+  await using('monday', async (app, page) => says1('sets', await page.evaluate(() => [['', ''], [null, null]].map((r) => _lgSets('Bench Press', r, [90, 100]))), ['2 sets at 90 to 100 lb', '2 sets at 90 to 100 lb']));
+});
 serial('a lift done: held ones need no load, one filed without a load asks for none, one with no set has no word', async () => {
   const s = PS.lift('2026-12-14', 'Push', [{ name: 'Wall Sit', sets: 2, reps: [45, 45], weight: 0, weightLog: [0, 0] }, { name: 'Barbell Curl', sets: 1, reps: [10], weight: 0, weightLog: [0] }, { name: 'Leg Curl', sets: 1, reps: [0], weight: 60, weightLog: [60] }]);
   await using('monday', async (app, page) => {

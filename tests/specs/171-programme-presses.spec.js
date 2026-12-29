@@ -56,6 +56,24 @@ serial('B: a press that reaches this week alone says so', () => using({ seed: se
   await press(p, 'off:3/Push/Dips'); await one(p, 'back:3/Push/Dips', null, null, 'Dips is back on Push in week 3 alone'); await one(p, 'off:3/Push/Cable Fly', null, null, 'Cable Fly taken off Push from week 3 on');
 }));
 
+// The weight in the sheet is the heaviest set's, of an exercise put in for one whose sets climb as well (web 20261229-17).
+serial('B: the weight of sets that climb is the heaviest one\u2019s, typed, kept and offered', () => using({ seed: seed() }, async (app, p) => {
+  await p.evaluate(() => { const cr = getCustomRoutine(); cr.weeks.forEach((w) => { if (!_isDeloadWk(w)) Object.assign(w.push[0], { sets: 3, reps: [8, 6, 4], weight: 135, weights: [135, 185, 225] }); }); setCustomRoutine(cr); });
+  const L = (f) => p.evaluate((f) => { const l = _pgLift('3/Push/Bench Press', f); return [l.load.text, l.say || '']; }, f);
+  eq(await L(), ['225', ''], 'as it is'); eq(await L({ load: '225' }), ['225', ''], 'the same again is no change');
+  eq(await L({ load: '235', climb: 'hold' }), ['235', '3 sets: 8, 6, 4 at 140 to 235 lb from week 3 on.'], 'typed, and not called rounded');
+  eq(await L({ load: '236', climb: 'hold' }), ['236', '3 sets: 8, 6, 4 at 140 to 235 lb (rounded) from week 3 on.'], 'typed between two plates');
+  eq((await L({ load: '226' }))[1], '226 lb rounds to 225 lb, as it is now.', 'typed a pound over what it is');
+  eq((await L({ swap: 'Arnold Press' }))[0], '35', 'another one in its place, at the weight it was done with');
+}));
+
+// What the sheet promises is what is stored, also where another exercise of the day stands in two rows.
+serial('B: a weight beside an exercise that stands twice climbs as the sheet says', () => using({ seed: seed() }, async (app, p) => {
+  await p.evaluate(() => { const cr = getCustomRoutine(), l = (name, sets, reps, weight) => ({ name, sets, reps, weight, rpe: 8 }); cr.weeks.forEach((w, i) => { w.pull = [l('Barbell Row', 1, 5, 200), l('Barbell Row', 3, 8, 150 + 2.5 * (i + 1)), l('Face Pull', 3, 12, 30), l('Lateral Raise', 3, 12, i > 9 ? 25 : i > 4 ? 22.5 : 20)]; }); setCustomRoutine(cr); });
+  eq(await p.evaluate(() => _pgLift('3/Pull/Face Pull', { load: '35' }).say), '35 lb from week 3 on, up to 40 lb by week 11.', 'said'); await one(p, 'save:3/Pull/Face Pull', null, { load: '35' }, 'Face Pull: 35 lb from week 3 on, up to 40 lb by week 11', async () => eq(await p.evaluate(() => [2, 4, 6, 8, 9, 10].map((i) => getCustomRoutine().weeks[i].pull.map((r) => r.name === 'Face Pull' ? r.weight : '').join(''))), ['35', '35', '37.5', '37.5', '37.5', '40'], 'and stored: the raise climbs twice in six weeks'));
+  eq(await p.evaluate(() => getCustomRoutine().weeks[2].pull.map((r) => r.name)), ['Barbell Row', 'Barbell Row', 'Face Pull', 'Lateral Raise'], 'the two rows are two still'); await press(p, 'save:3/Pull/Face Pull', null, { load: '35' }); eq(await p.evaluate(() => getCustomRoutine().weeks[2].pull.map((r) => r.name)), ['Barbell Row', 'Barbell Row', 'Face Pull', 'Lateral Raise'], 'after a press beside them too');
+}));
+
 serial('B: an empty day filled, and a name the library does not have', () => using({ seed: seed() }, async (app, p) => {
   await one(p, 'build:3/Arms', J(['Close Grip Bench Press', 'Barbell Curl', 'Hammer Curl']), null, '3 exercises on Arms from week 3 on', async () => eq(await has(p, 'Arms', 2, 3), ['2: ', '3: Close Grip Bench Press* 0x4x6, Barbell Curl 50x3x10, Hammer Curl 0x3x10'], 'with the sets and reps of that week, at weights known')); const own = () => p.evaluate(() => getCustomExercises().map((e) => e.name + ', ' + e.cat));
   eq(await own(), [], 'all of them known'); await one(p, 'add:3/Pull', 'Sandbag Heave', null, 'Sandbag Heave added to Pull from week 3 on', async () => eq(await own(), ['Sandbag Heave, Pull'], 'an exercise of their own')); await press(p, 'add:3/Pull', 'Sandbag Heave'); await press(p, 'add:3/Pull', 'dumbbell lateral raise'); eq(await own(), ['Sandbag Heave, Pull'], 'a name the library knows in other words makes none');
@@ -105,6 +123,15 @@ serial('B: in the last week nothing is said to go on, and a day of the coach\u20
 serial('B: a day filled in one week alone is emptied in that week, and the others stay the coach\u2019s', () => using({ seed: seed() }, async (app, p) => {
   await p.evaluate(() => { const r = getCustomRoutine(); r.weeks.forEach((w, i) => { w.arms = i > 2 ? [{ name: 'Barbell Curl', sets: 4, reps: 8, weight: 60, rpe: 8, isMain: true }] : []; }); setCustomRoutine(r); }); await press(p, 'build:3/Arms', J(['Hammer Curl'])); await quiet(p); await press(p, 'reset:3/Arms');
   eq(await p.evaluate(() => [...document.querySelectorAll('.kt-close-sheet-ttl,.kt-close-sheet-sub')].map((e) => e.textContent)), ['Take everything off Arms?', 'Arms is empty again in week 3, and the coach\u2019s in the weeks after it. You can undo it right after.'], 'the question'); await p.click('.kt-close-sheet-btn[id]'); eq([await toast(p), await names(p, 'Arms', 3), await names(p, 'Arms', 4)], ['Arms is empty again in week 3', '', 'Barbell Curl'], 'done');
+}));
+// Put in before the weeks it stood in already, a lift took its new weight into those as well: 50 lb from week 5 on became 35 (29 Dec 2026).
+serial('B: an exercise put in before the weeks that have it leaves those as they are', () => using({ seed: seed() }, async (app, p) => {
+  const all = (slot, n) => p.evaluate(([k, n]) => getCustomRoutine().weeks.map((w) => ((w[k] || []).find((r) => r.name === n) || { weight: '-' }).weight).join(' '), [slot, n]);
+  await press(p, 'add:5/Push', 'Arnold Press'); await press(p, 'save:5/Push/Arnold Press', null, { load: '50', climb: 'hold' }); const later = '50 50 50 50 50 50 50 50'; eq(await all('push', 'Arnold Press'), '- - - - ' + later, 'from week 5 on, at a weight of its own');
+  await one(p, 'add:3/Push', 'Arnold Press', null, 'Arnold Press added to Push from week 3 on', async () => eq(await all('push', 'Arnold Press'), '- - 35 35 ' + later, 'on the day'));
+  await press(p, 'build:5/Arms', J(['Barbell Curl'])); await press(p, 'save:5/Arms/Barbell Curl', null, { load: '80', climb: 'hold' }); const had = (await all('arms', 'Barbell Curl')).slice(8); assert(/^80 80 80 /.test(had), had); await one(p, 'build:3/Arms', J(['Barbell Curl', 'Hammer Curl']), null, '2 exercises on Arms from week 3 on, where it was empty', async () => eq(await all('arms', 'Barbell Curl'), '- - 50 30 ' + had, 'an empty day, with a lighter week'));
+  await p.evaluate(() => { const cr = getCustomRoutine(); cr.weeks.forEach((w, i) => { if (i > 6) w.pull.push({ name: 'Hammer Curl', sets: 3, reps: 10, weight: 45, rpe: 8 }); }); setCustomRoutine(cr); lsSet('kt_weights', { 'Hammer Curl': 25 }); });
+  await one(p, 'add:3/Pull', 'Hammer Curl', null, 'Hammer Curl added to Pull from week 3 on', async () => eq((await all('pull', 'Hammer Curl')).split(' ').filter((x, i) => i !== 3), '- - 25 25 25 25 45 45 45 45 45'.split(' '), 'and so are the coach\u2019s'));
 }));
 
 serial('C: what is refused, with its reason, and nothing written', () => using({ seed: seed() }, async (app, p) => {
