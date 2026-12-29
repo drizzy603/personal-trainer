@@ -56,7 +56,7 @@ if (typeof _runnerInProgress === 'function' && _runnerInProgress()) _runnerDraft
 setCustomRoutine(buildStarterRoutine({goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1})); _startProgramme();
 var cr = getCustomRoutine(), plan = ['Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest'];
 plan[wd] = 'Push'; plan[(wd + 2) % 7] = 'Pull'; plan[(wd + 4) % 7] = 'Arms';
-cr.weekPlan = plan;
+cr.weekPlan = plan; cr.weeks = Array.from({ length: 12 }, function (_, i) { return Object.assign(JSON.parse(JSON.stringify(cr.weeks[i % cr.weeks.length])), { wk: i + 1 }); });
 var ex = function (name, sets, reps, weight, o) { return Object.assign({ name: name, sets: sets, reps: reps, weight: weight, rpe: 8, rest: 90 }, o || {}); };
 cr.weeks.forEach(function (w, i) {
   var light = (i + 1) % 4 === 0, n = i - Math.floor(i / 4), up = function (from, step) { return light ? Math.round(from * 0.7 / 5) * 5 : from + step * n; };
@@ -67,7 +67,7 @@ cr.weeks.forEach(function (w, i) {
   w.arms = [];
 });
 setCustomRoutine(cr);
-localStorage.setItem('kt_week_monday', d(wd)); lsSet('kt_week', 3);
+localStorage.setItem('kt_week_monday', d(wd)); lsSet('kt_week', 3); currentWeek = 3;
 lsSet('kt_sessions', [{ id: 1700000000002, date: d(7), type: 'Push', week: 2, note: '', prs: [], startedAt: 1, exercises: [
   { name: 'Bench Press', sets: 3, reps: [6, 6, 5], weight: 170, weightLog: [170, 170, 170], rpe: 8 }, { name: 'Overhead Press', sets: 2, reps: [8, 8], weight: 95, weightLog: [95, 95], rpe: 8 }] }]);
 lsSet('kt_weights', { 'Bench Press': 170, 'Overhead Press': 95 }); lsSet('kt_milestones', {});
