@@ -12,9 +12,10 @@ struct ProgrammeDayView: View {
     let day: ProgrammePlan.Day
     /// What is on of an empty day's suggestions.
     let ticked: [String]
+    /// Its exercises can be taken to other places.
+    var movable = false
     let press: (ProgrammeDesk.Press) -> Void
     @Environment(\.roomTheme) private var t
-    @Environment(\.accessibilityReduceMotion) private var still
 
     /// It is the week of today.
     private var here: Bool { week.n == plan.now }
@@ -51,7 +52,7 @@ struct ProgrammeDayView: View {
             } else if day.rows.isEmpty {
                 quiet("Nothing on \(day.name) in week \(week.n).").padding(.top, t.px(20)).padding(.bottom, t.px(12))
             } else {
-                rows.padding(.top, t.px(6))
+                ProgrammeRows(day: day, week: week.n, movable: movable, press: press).padding(.top, t.px(6))
             }
             under
         }
@@ -85,34 +86,6 @@ struct ProgrammeDayView: View {
         Text(verbatim: words).settingsText(15.5, line: 21, weight: 400, em: -0.01, t).foregroundStyle(t.color(.lite))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, t.px(20))
-    }
-
-    // MARK: Its exercises
-
-    /// From one week to another the numbers of the same exercises roll.
-    private var rows: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(zip(ProgressWords.keys(day.rows.map(\.exercise.id)), day.rows.indices)), id: \.0) { _, i in
-                let r = day.rows[i], leads = !r.exercise.joined && i + 1 < day.rows.count && day.rows[i + 1].exercise.joined
-                row(r, leads: leads)
-                    // the two halves of a superset are one thing: no line between them
-                    .overlay(alignment: .top) { if i > 0, !r.exercise.joined { LogHairline().padding(.horizontal, t.px(20)) } }
-            }
-        }
-        .animation(still ? nil : .easeOut(duration: LogScreen.turn), value: week.n)
-    }
-
-    private func row(_ r: ProgrammePlan.Row, leads: Bool) -> some View {
-        let look = LogExerciseRow(row: r.exercise, leads: leads, main: true, yours: r.yours), open = { press(.lift(ProgrammePlan.key(week.n, r))) }
-        return Button(action: open) {
-            HStack(spacing: 0) {
-                look.padding(.trailing, t.px(-8))
-                SettingsChevron().padding(.trailing, t.px(20))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(SettingsRowPress(lit: false))
-        .settingsSpoken(look.spoken, enabled: true, act: open)
     }
 
     // MARK: Under them

@@ -48,7 +48,7 @@ struct ProgrammeScreen: TabScreenContent {
         let t = theme
         return VStack(spacing: 0) {
             if let p = store.desk.plan, let w = p.week(store.desk.week), let d = store.desk.shownDay {
-                ProgrammeDayView(plan: p, week: w, day: d, ticked: store.desk.ticked(d.id)) { store.press($0) }
+                ProgrammeDayView(plan: p, week: w, day: d, ticked: store.desk.ticked(d.id), movable: store.desk.movable) { store.press($0) }
                     .contentShape(Rectangle())
                     .modifier(ProgressSideways(there: { beside($0) != nil }, edge: ProgrammeWeeks.edge) { way in beside(way).map { store.press(.day($0)) } })
             } else if let log = store.desk.log {

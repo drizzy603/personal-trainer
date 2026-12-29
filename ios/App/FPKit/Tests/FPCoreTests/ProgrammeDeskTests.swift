@@ -110,6 +110,122 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.answered(.quiet, .refused("bad-args", field: nil, words: nil), now: now), [])
     }
 
+    // MARK: Another place in its day
+
+    private var shown: [String] { desk.shownDay?.rows.map(\.exercise.title) ?? [] }
+    private let order = ["Bench Press", "Cable Fly", "Triceps Pushdown", "Overhead Press"]
+    private let pairFirst = ["Cable Fly", "Triceps Pushdown", "Bench Press", "Overhead Press"]
+
+    /// What was let go stands there at once, and stays there until the page's own order comes.
+    func testAnExerciseIsTakenToAnotherPlace() throws {
+        try open()
+        XCTAssertEqual(shown, order)
+        XCTAssertTrue(desk.movable)
+        let (intent, source) = try asked(desk.press(.place(from: 1, to: 0), now: now))
+        guard case .programmeAct("place:3/Push/Cable Fly", "0", nil, _) = intent else { return XCTFail("\(intent)") }
+        XCTAssertEqual(shown, pairFirst)
+        XCTAssertFalse(desk.movable, "one after the other")
+        XCTAssertEqual(desk.press(.place(from: 0, to: 2), now: now), [])
+        XCTAssertEqual(shown, pairFirst)
+        // another day and another week have their own order
+        _ = desk.press(.week(4), now: now)
+        XCTAssertEqual(shown, order)
+        _ = desk.press(.week(3), now: now)
+        let pull = desk.plan?.week(3)?.days.first { $0.id == "Pull" }
+        _ = desk.press(.day("Pull"), now: now)
+        XCTAssertEqual(desk.shownDay, pull)
+        _ = desk.press(.day("Push"), now: now)
+
+        let (again, reads) = try asked(desk.answered(source, .ok(.object(["ok": true])), now: now))
+        XCTAssertEqual(again, .programmeRead(what: "plan", key: "", fields: nil, text: nil))
+        XCTAssertEqual(shown, pairFirst, "the newer programme is on its way")
+        // the page's own order, whatever it is
+        XCTAssertEqual(desk.answered(reads, try reply("plan", "plan"), now: now), [])
+        XCTAssertEqual(shown, order)
+        XCTAssertTrue(desk.movable)
+    }
+
+    /// It is named by its first exercise, wherever the pair before it puts it among the rows; one alone has nowhere to go.
+    func testWhichOneIsMoved() throws {
+        try open()
+        guard case .programmeAct("place:3/Push/Overhead Press", "0", nil, _) = try asked(desk.press(.place(from: 2, to: 0), now: now)).0 else { return XCTFail("the last one") }
+        XCTAssertEqual(shown, ["Overhead Press", "Bench Press", "Cable Fly", "Triceps Pushdown"])
+
+        var o = try XCTUnwrap(FixtureFiles.json("programme/plan.json").object)
+        guard case .array(var weeks)? = o["weeks"], var week = weeks[2].object, case .array(var days)? = week["days"], var push = days[0].object, case .array(let rows)? = push["rows"] else { return XCTFail("a day") }
+        push["rows"] = .array([rows[0]])
+        days[0] = .object(push)
+        week["days"] = .array(days)
+        weeks[2] = .object(week)
+        o["weeks"] = .array(weeks)
+        desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+        _ = desk.answered(try asked(Array(desk.shown().dropFirst())).1, .ok(.object(["ok": true, "plan": .object(o)])), now: now)
+        XCTAssertEqual(shown, ["Bench Press"])
+        XCTAssertFalse(desk.movable)
+    }
+
+    /// What the page said before it heard of the move does not take it back.
+    func testAnOlderAnswerLeavesItWhereItWasPut() throws {
+        try open()
+        let (_, older) = try asked(desk.again())
+        let (_, source) = try asked(desk.press(.place(from: 1, to: 0), now: now))
+        XCTAssertEqual(desk.answered(older, try reply("plan", "plan"), now: now), [])
+        XCTAssertEqual(shown, pairFirst)
+        XCTAssertEqual(desk.answered(source, .failed, now: now), [.failed])
+        XCTAssertEqual(shown, order)
+    }
+
+    /// The finger has held the very thing it moves: no rest is asked of it, and none but the short one comes after it.
+    func testAMoveIsNoSecondTap() throws {
+        try open()
+        XCTAssertEqual(desk.press(.lift(bench), now: now).count, 1)
+        _ = desk.press(.close, now: now.addingTimeInterval(1))
+        now = now.addingTimeInterval(1.01)
+        let (_, source) = try asked(desk.press(.place(from: 0, to: 1), now: now))
+        _ = desk.answered(source, .ok(.object(["ok": true])), now: now)
+        XCTAssertEqual(desk.press(.lift(bench), now: now.addingTimeInterval(0.3)), [])
+        XCTAssertEqual(desk.press(.lift(bench), now: now.addingTimeInterval(0.36)).count, 1)
+    }
+
+    /// Nothing came of it: it stands where it stood.
+    func testAMoveThatComesToNothing() throws {
+        let ends: [(Desk.Answer, [Desk.Order])] = [(.failed, [.failed]), (.refused("failed", field: nil, words: nil), []), (.refused("busy", field: nil, words: nil), []), (.refused("bad-args", field: nil, words: nil), [.failed]),
+                                                   (.refused("invalid", field: nil, words: "No."), [.say("No.")])]
+        for (end, orders) in ends {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            try open()
+            let (_, source) = try asked(desk.press(.place(from: 1, to: 0), now: now))
+            XCTAssertEqual(shown, pairFirst)
+            XCTAssertEqual(desk.answered(source, end, now: now), orders)
+            XCTAssertEqual(shown, order, "\(end)")
+            XCTAssertTrue(desk.movable)
+        }
+    }
+
+    func testWhatCannotBeMoved() throws {
+        XCTAssertFalse(desk.movable, "nothing is read yet")
+        try open()
+        XCTAssertEqual(desk.press(.place(from: 1, to: 1), now: now), [])
+        XCTAssertEqual(desk.press(.place(from: 3, to: 0), now: now), [], "there are three places")
+        XCTAssertEqual(desk.press(.place(from: 0, to: 3), now: now), [])
+        _ = desk.press(.week(2), now: now)
+        XCTAssertFalse(desk.movable, "that week is over")
+        XCTAssertEqual(desk.press(.place(from: 1, to: 0), now: now), [])
+        _ = desk.press(.week(3), now: now)
+        _ = desk.press(.day("Arms"), now: now)
+        XCTAssertFalse(desk.movable, "an empty day")
+        _ = desk.press(.day("Push"), now: now)
+        XCTAssertTrue(desk.movable)
+        XCTAssertEqual(desk.press(.tap(.page("add:3/Push")), now: now).count, 1)
+        XCTAssertFalse(desk.movable, "a list lies over the day")
+        after(1)
+        _ = desk.press(.close, now: now)
+        XCTAssertTrue(desk.movable)
+        after(1)
+        _ = desk.press(.lift(bench), now: now)
+        XCTAssertFalse(desk.movable, "its numbers lie over the day")
+    }
+
     func testAFirstReadThatFailsCanBeTriedAgain() throws {
         let (_, source) = try asked(Array(desk.shown().dropFirst()))
         XCTAssertEqual(desk.answered(source, .failed, now: now), [])

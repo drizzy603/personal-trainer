@@ -116,7 +116,7 @@ public struct ProgrammePlan: Equatable, Sendable {
         public let name: String
         /// "Monday and Thursday", "Whenever you like".
         public let when: String
-        public let rows: [Row]
+        public internal(set) var rows: [Row]
         /// What was changed about the day, and the way back.
         public let foot: [Foot]
         /// Its last workout, and the way to it: in the week it is.

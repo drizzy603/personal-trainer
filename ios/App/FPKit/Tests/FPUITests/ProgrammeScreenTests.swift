@@ -122,6 +122,24 @@ final class ProgrammeScreenTests: XCTestCase {
         XCTAssertEqual(over, [Self.log])
     }
 
+    /// One that is taken to another place stands there before the page has answered; a move that failed takes it back.
+    func testAnExerciseTakenToAnotherPlace() throws {
+        let (store, asked, r) = try plan()
+        func order() -> [String] { r.elements.filter { e in Self.push.contains { $0 == e.label } }.sorted { $0.frame.minY < $1.frame.minY }.map { String($0.label.prefix(11)) } }
+        XCTAssertEqual(order(), ["Bench Press", "Superset, C", "Triceps Pus", "Overhead Pr"])
+        let down = try XCTUnwrap(r.element(Self.push[0])?.object.accessibilityCustomActions?.first { $0.name == "Move down" })
+        now += 5
+        _ = down.actionHandler?(down)
+        r.settle()
+        XCTAssertEqual(asked.all.last?.intent, .programmeAct(id: "place:3/Push/Bench Press", value: "1", fields: nil, nonce: asked.nonce))
+        XCTAssertEqual(order(), ["Superset, C", "Triceps Pus", "Bench Press", "Overhead Pr"])
+        XCTAssertEqual(r.elements.flatMap { $0.object.accessibilityCustomActions ?? [] }.count, 0, "one after the other")
+        asked.all.last?.done(.answered(.failed(.timeout)), nil)
+        r.settle()
+        XCTAssertEqual(order(), ["Bench Press", "Superset, C", "Triceps Pus", "Overhead Pr"])
+        XCTAssertTrue(store.desk.movable)
+    }
+
     /// Another day: its own page, and nothing that is said of today alone.
     func testAnotherDay() throws {
         let (store, _, r) = try plan()

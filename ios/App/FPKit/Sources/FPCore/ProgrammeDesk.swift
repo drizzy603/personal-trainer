@@ -29,6 +29,8 @@ public struct ProgrammeDesk: Sendable {
         /// One of what an empty day could start with, by its name, on or off; and all that are on.
         case tick(day: String, name: String), build(day: String)
         case save
+        /// An exercise of the day on the glass, let go at another place than its own: both from 0, a superset one place.
+        case place(from: Int, to: Int)
         /// Takes the set out that is put right.
         case less
         /// What lies on top goes, and what was typed on it with it: the list, the set, the exercise.
@@ -169,9 +171,14 @@ public struct ProgrammeDesk: Sendable {
     private var ticked: [String: Swift.Set<String>] = [:]
     /// The day that is on the glass: the one that was chosen, where the week has it.
     public var shownDay: ProgrammePlan.Day? {
-        let days = plan?.week(week)?.days ?? []
-        return days.first { $0.id == day } ?? days.first
+        let days = plan?.week(week)?.days ?? [], d = days.first { $0.id == day } ?? days.first
+        return moving.flatMap { m in m.week == week && m.day == d?.id ? d?.moved(m.from, to: m.to) : nil } ?? d
     }
+    /// An exercise that was let go at another place: it stands there until the page's own order comes, or nothing came of it.
+    private struct Move: Equatable, Sendable { let week: Int, day: String, from: Int, to: Int }
+    private var moving: Move?
+    /// The day's exercises can be taken to other places: one after the other, and none of a week that is over.
+    public var movable: Bool { act == nil && lift == nil && list == nil && plan?.week(week)?.gone == false && (shownDay?.places.count ?? 0) > 1 }
     /// The exercise that is open stands on the sheet, as the list and a set do; else in its row's place.
     public static let liftOnSheet = true
     /// Something is to stand on the sheet over the page, its answer there or not.
@@ -273,11 +280,16 @@ public struct ProgrammeDesk: Sendable {
             for r in [Reading.choose, .first] { reads[r] = nil }
             if Self.liftOnSheet { shut(keep: true) }
             return []
+        case .place(let from, let to):
+            // no rest is asked of it either: the finger has held the very thing it moves
+            guard movable, from != to, let d = shownDay, d.places.indices.contains(from), d.places.indices.contains(to) else { return [] }
+            moving = Move(week: week, day: d.id, from: from, to: to)
+            return send("place:\(ProgrammePlan.key(week, d.rows[d.places[from].lowerBound]))", value: "\(to)")
         default: break
         }
         guard now >= until else { return [] }
         switch p {
-        case .week, .day, .tick, .dragged: return []
+        case .week, .day, .tick, .dragged, .place: return []
         case .lift(let key):
             guard act == nil else { return [] }
             hold(Self.rest, now)
@@ -520,6 +532,7 @@ public struct ProgrammeDesk: Sendable {
             case .plan:
                 guard let p = try? ProgrammePlan(json: reply["plan"] ?? .null) else { return nothing(what) }
                 missing = false
+                if act == nil { moving = nil }
                 // the week it is moves on by itself; another one that is looked at stays
                 if let plan { if week == plan.now || p.week(week) == nil { week = p.now } } else { start(p) }
                 plan = p
@@ -590,10 +603,11 @@ public struct ProgrammeDesk: Sendable {
 
     private mutating func settle(_ a: Act, _ answer: Answer, _ now: Date) -> [Order] {
         let verb = String(a.id.prefix { $0 != ":" })
+        if case .ok = answer {} else { moving = nil }
         switch answer {
         case .ok:
             // the list has moved under the finger, or a sheet has gone from over it
-            hold(["save", "main", "log.set", "log.name", "log.lift"].contains(verb) ? Self.rest : Self.longRest, now)
+            hold(["save", "main", "place", "log.set", "log.name", "log.lift"].contains(verb) ? Self.rest : Self.longRest, now)
             switch verb {
             case "save", "off": shut(keep: false)
             case "add", "log.name": list = nil; reads[.choose] = nil
