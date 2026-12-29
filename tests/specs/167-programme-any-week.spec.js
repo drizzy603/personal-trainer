@@ -184,6 +184,15 @@ serial('C: a weight the Coach gives in a lighter week moves every working week b
   eq(await row(), '140x8 200x5 205x5 210x5 140x8 220x3 225x3 230x3 140x8', 'the plan'); await edit({ weight: 210 });
   eq(await row(), '140x8 210x5 215x5 220x5 147.5x8 230x3 235x3 240x3 145x8', 'ten pounds more from the next working week on');
 }));
+// A weight and repetitions in one word of the Coach's: the lighter week's own eight were taken for what the working weeks had been changed from, though they were fives all along, and the weeks of three came out 25 lb under.
+for (const [what, low, give, want] of [
+  ['the working weeks have those already', 8, { weight: 210, reps: 5 }, '140x5 210x5 215x5 220x5 147.5x8 230x3 235x3 240x3 145x8'],
+  ['they change along with it', 5, { weight: 190, reps: 8 }, '140x8 190x8 195x8 200x8 145x5 227.5x3 232.5x3 237.5x3 145x5'],
+]) serial('C: a weight and repetitions the Coach gives in a lighter week, ' + what, () => using({ seed: plan((w) => [lift('Barbell Row', 3, w % 4 ? (w < 8 ? 5 : 3) : low, w % 4 ? 175 + 5 * w : 140), lift('Cable Fly', 3, 12, 30)], { week: 4, edit: (r) => { r.startedAt = 0; r.weeks.forEach((w, i) => { w.bName = (i + 1) % 4 ? 'BASE' : 'Deload'; }); }, seed: { kt_weights: J({ 'Barbell Row': 190 }) } }) }, async (app, p) => {
+  const row = () => p.evaluate(() => getCustomRoutine().weeks.slice(3).map((w) => w.push[0].weight + 'x' + w.push[0].reps).join(' '));
+  eq(await row(), '140x8 200x5 205x5 210x5 140x8 220x3 225x3 230x3 140x8'.replace(/x8/g, 'x' + low), 'the plan'); await p.evaluate((a) => executeCoachTool('edit_programme_exercise', Object.assign({ day: 'Push', exercise: 'Barbell Row', action: 'change' }, a)), give);
+  eq(await row(), want, 'from the next working week on');
+}));
 // One row this week, two from week 5 on: the change took the first of the two there alone, the light one by what the heavy one was to go up.
 for (const light of [true, false]) serial('C: a second row that only the weeks to come have, the ' + (light ? 'lighter' : 'heavier') + ' one first, goes with the heaviest of its week', () => using({ seed: plan((w) => { const h = lift('Barbell Row', 3, 5, 195 + 5 * w), l = lift('Barbell Row', 2, 5, 127.5 + 2.5 * w); return (w < 5 ? [h] : light ? [l, h] : [h, l]).concat(lift('Cable Fly', 3, 12, 30)); }, { week: 3, edit: (r) => { r.startedAt = 0; r.weeks.forEach((w) => { w.bName = 'BASE'; }); }, seed: { kt_weights: J({ 'Barbell Row': 210 }) } }) }, async (app, p) => {
   const raw = await p.evaluate(() => localStorage.getItem('kt_routine')), at = async (what, l) => { eq(await p.evaluate(() => getCustomRoutine().weeks.slice(0, 8).map((w) => w.push.filter((r) => r.name === 'Barbell Row').map((r) => r.weight).join('+'))), l.map((x) => light ? x : x.split('+').reverse().join('+')), what); await p.evaluate((r) => { lsSet('kt_routine', JSON.parse(r)); lsSet('kt_weights', { 'Barbell Row': 210 }); }, raw); };
@@ -267,6 +276,28 @@ serial('C: at random, a new load moves every row of an exercise by the same shar
     return { n, bad };
   }, [SEED, RUNS]);
   eq(out.bad, [], 'random programmes, FP167_SEED=' + SEED); assert(Object.keys(out.n).length === 5 && Math.min(...Object.values(out.n)) > RUNS / 12, 'each way of it: ' + J(out.n));
+}));
+
+// Weeks with repetitions of their own, lighter ones among them, and a word of the Coach's in any of them: which weeks take the repetitions, where the load begins to count, and what each later week makes of it, by arithmetic of this file's own.
+serial('C: at random, a weight the Coach gives, alone or with repetitions, in a lighter week or in another', () => using({ seed: plan(() => [lift('Barbell Row', 3, 5, 200)], { week: 3, edit: (r) => { r.startedAt = 0; } }) }, async (app, p) => {
+  const out = await p.evaluate(([seed, runs]) => {
+    let s = seed; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, R = (n) => Math.floor(rnd() * n), any = (l) => l[R(l.length)], L = 'Barbell Row', up = (x) => Math.max(5, Math.round(x / 2.5) * 2.5), copy = (x) => JSON.parse(JSON.stringify(x)), base = getCustomRoutine(), n = {}, bad = [];
+    for (let k = 0; k < runs && bad.length < 3; k++) {
+      const cr = copy(base), light = any([[4, 8, 12], [6, 12], [5, 9]]), first = 100 + 2.5 * R(80), step = any([0, 2.5, 5]), each = R(3) ? [any([8, 10]), any([5, 6]), any([3, 5])] : [5, 5, 5], own = any([null, 5, 6, 8, 12]), share = any([.6, .65, .7]);
+      cr.weeks.forEach((w, i) => { const low = light.includes(i + 1); w.bName = low ? 'Deload' : 'BASE'; delete w.recOut; w.push = [{ name: L, sets: 3, reps: low && own ? own : each[Math.floor(i / 4)], weight: up((first + step * i) * (low ? share : 1)), rpe: 8, isMain: true }]; });
+      const low = R(2) === 0, wk = any(low ? light.filter((x) => x < 12) : [1, 2, 3, 7, 10, 11].filter((x) => !light.includes(x))), c = wk - 1; currentWeek = wk; lsSet('kt_week', wk); setCustomRoutine(cr);
+      const a = copy(getCustomRoutine().weeks).map((w) => w.push[0]), at = low ? c + 1 : c, T = a[at].weight, N = up(T * (.7 + rnd() * .6)), reps = R(2) ? any([3, 5, 6, 8]) : null; if (N === T) continue;
+      executeCoachTool('edit_programme_exercise', Object.assign({ day: 'Push', exercise: L, action: 'change', weight: N }, reps ? { reps } : {})); const b = getCustomRoutine().weeks.map((w) => w.push[0]), said = [], how = (low ? 'lighter' : 'working') + (reps ? ' with reps' : ''); n[how] = (n[how] || 0) + 1;
+      const r = a.map((x, j) => reps && (j === c || (j > c && !light.includes(j + 1) && x.reps === a[c].reps)) ? reps : x.reps), other = r[at] !== a[at].reps, by = (w, q) => w * (1 + q / 30); let last = at;
+      a.forEach((x, j) => {
+        let e = x.weight; if (j === at) e = N; else if (j > at) { if (other && r[j] !== r[at]) e = x.weight * by(N, r[at]) / by(T, a[at].reps); else if (light.includes(j + 1)) e = x.weight * b[last].weight / a[last].weight; else e = N / T >= .75 && N / T <= 1.25 ? x.weight + N - T : x.weight * N / T; }
+        if (Math.abs(b[j].weight - e) > 1.26 || b[j].reps !== r[j]) said.push('week ' + (j + 1) + ': ' + x.weight + 'x' + x.reps + ' became ' + b[j].weight + 'x' + b[j].reps + ', not ' + Math.round(e * 10) / 10 + 'x' + r[j]); if (j >= at && !light.includes(j + 1)) last = j;
+      });
+      if (said.length) bad.push([k, how, 'week ' + wk, JSON.stringify(light), T + ' to ' + N, reps].concat(said.slice(0, 3)));
+    }
+    return { n, bad };
+  }, [SEED, RUNS]);
+  eq(out.bad, [], 'random programmes, FP167_SEED=' + SEED); assert(Object.keys(out.n).length === 4 && Math.min(...Object.values(out.n)) > RUNS / 8, 'each way of it: ' + J(out.n));
 }));
 
 serial('B: in kilos, and a week that is over by the time Save is pressed', () => using({ seed: twelve({ seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {

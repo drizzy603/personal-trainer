@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-18"/>
+<meta name="build" content="20261229-19"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -13865,10 +13865,10 @@ function _progCarryLoad(cr, slot, name, c, N, o){
   if(W[c] && _isDeloadWk(W[c]) && !o.onlyThisWeek){
     if(o.workScale){
       for(var j=c+1;j<W.length;j++){
-        var rj=!_isDeloadWk(W[j]) && _progRow(W[j], slot, name), rc=_progRow(W[c], slot, name)||{}; if(!rj) continue;
-        // o.repsOld is what this week's reps were: that week's too only where they were changed along with them
-        if(o.repsOld!==undefined && (JSON.stringify(o.repsOld)===JSON.stringify(rc.reps) || JSON.stringify(rj.reps)!==JSON.stringify(rc.reps))){ var oj={}; Object.keys(o).forEach(function(k){ if(k!=='repsOld') oj[k]=o[k]; }); o=oj; }
-        return _progCarryLoad(cr, slot, name, j, N, o);
+        if(_isDeloadWk(W[j]) || !_progRow(W[j], slot, name)) continue;
+        // o.repsOld is what this lighter week's reps were, no measure for that one: its own are in o.repsWas, by week
+        var oj={}; Object.keys(o).forEach(function(k){ if(k!=='repsOld') oj[k]=o[k]; }); if(o.repsWas) oj.repsOld=o.repsWas[j];
+        return _progCarryLoad(cr, slot, name, j, N, oj);
       }
       return 0;
     }
@@ -22040,12 +22040,12 @@ function _executeCoachToolRaw(name,input){
           if(sw===-1){ whyE=to+' is already on '+_dayLabel(slotE); return false; }
           n+=sw; nmE=to; row=_progRow(cr.weeks[cE], keyE, nmE); if(!row) return n;
         }
-        var repsOld=JSON.parse(JSON.stringify(row.reps===undefined?null:row.reps));
+        var repsWas=cr.weeks.map(function(w){ var r=_progRow(w, keyE, nmE); return r && r.reps!==undefined ? JSON.parse(JSON.stringify(r.reps)) : null; });
         if(!built){
           if(input.sets!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'sets', parseInt(input.sets)||row.sets, o);
           if(input.reps!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'reps', _tgtNum(nmE, input.reps)||row.reps, o);
           if(input.rpe!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'rpe', parseInt(input.rpe)||row.rpe, o);
-          if(actE!=='swap' && wLbE!=null) n+=_progCarryLoad(cr, keyE, nmE, cE, wLbE, {onlyThisWeek:o.onlyThisWeek, repsOld:repsOld, workScale:!o.onlyThisWeek});
+          if(actE!=='swap' && wLbE!=null) n+=_progCarryLoad(cr, keyE, nmE, cE, wLbE, {onlyThisWeek:o.onlyThisWeek, repsOld:repsWas[cE], repsWas:repsWas, workScale:!o.onlyThisWeek});
         }
         // make_main: the user asked for this main lift, so it is the programme's version from the
         // week on, over their own Make main too (its flag goes; each row's coach original says which
