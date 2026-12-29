@@ -81,6 +81,18 @@ final class ShellBridgeProgrammeTests: TabBridgeCase {
         XCTAssertEqual(try host(s).store.path, [])
     }
 
+    /// The sheet over it has gone: what lies under the finger that pressed its Save takes no touch for a moment, the bar too.
+    func test07WhatItsSheetCoveredRests() async throws {
+        let s = try await open(), store = try host(s).store
+        func at(_ y: CGFloat) -> UIView? { s.root.view.hitTest(CGPoint(x: 195, y: y), with: nil) }
+        try await expect("nothing rests") { at(400).map { !($0 is RestView) } == true }
+        s.root.rest = 0.6
+        store.programme.closed()
+        XCTAssertTrue(at(400) is RestView)
+        XCTAssertTrue(at(s.root.view.bounds.maxY - 50) is RestView, "the bar")
+        try await expect("then every touch counts") { at(400).map { !($0 is RestView) } == true }
+    }
+
     /// The page hears of the tab before it is asked anything for it: asked first, it would say that another tab is in front.
     func test03ThePageHearsOfTheTabFirst() async throws {
         let s = try await open()

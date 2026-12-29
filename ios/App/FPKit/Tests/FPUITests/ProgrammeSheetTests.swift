@@ -198,6 +198,7 @@ final class ProgrammeSheetTests: XCTestCase {
         XCTAssertEqual(r.labels.prefix(3), ["Cancel", "Set 3", "Bench Press"])
         XCTAssertGreaterThan(told.tall, 300)
         XCTAssertLessThan(told.tall, 640, "as high as it needs")
+        t.now += 1
         r.press("1 rep more")
         r.press("1")
         t.now += 1
@@ -343,10 +344,93 @@ final class ProgrammeSheetTests: XCTestCase {
         // under the iPhone's own sheet none comes up, and it does not come by itself later
         let t = try tab()
         t.host.other = UIViewController()
+        XCTAssertEqual(t.shelf.sheets?.patience, 1, "a filed workout's menu asks for the list")
+        t.shelf.sheets?.patience = 0
         t.store.press(.lift(Self.bench))
         try t.answer("lift", "lift")
         XCTAssertEqual(t.stand.moves, [])
         XCTAssertNil(t.store.desk.lift)
+    }
+
+    /// What takes the place of the one before lies still under the finger that put it there, its fields too, and VoiceOver goes to
+    /// it. What only changes on the one that stands there rests nothing.
+    func testWhatTookAnothersPlaceRests() throws {
+        let t = try tab()
+        t.store.press(.lift(Self.press))
+        try t.answer("lift", "lift-flat")
+        let sheet = try XCTUnwrap(t.stand.up as? ProgrammeSheet)
+        var told = 0
+        sheet.focusScreen = { told += 1 }
+        windows.append(SheetsStandIn.glass(sheet, top: 174))
+        func rests() -> Bool {
+            t.turn()
+            return [100, 400, 680].contains { sheet.view.hitTest(CGPoint(x: 340, y: $0), with: nil) is RestView }
+        }
+        func free(line: UInt = #line) {
+            let end = Date().addingTimeInterval(3)
+            while rests(), Date() < end {}
+            XCTAssertFalse(rests(), line: line)
+        }
+        free()
+        t.store.step(.load, 1)
+        try t.answer("lift", "lift-typed")
+        XCTAssertFalse(rests(), "the same one, with another number")
+        t.store.press(.tap(.page("swap:" + Self.press)))
+        XCTAssertFalse(rests(), "the list is on its way")
+        XCTAssertEqual(told, 0)
+        try t.answer("choose", "choose")
+        XCTAssertTrue(rests())
+        XCTAssertEqual(told, 1)
+        free()
+        t.store.look("arn")
+        try t.answer("choose", "choose")
+        XCTAssertFalse(rests())
+        t.store.press(.pick("Arnold Press"))
+        try t.answer("lift", "lift-swap")
+        XCTAssertTrue(rests())
+        XCTAssertEqual(told, 2)
+        free()
+    }
+
+    /// The bar and the page lie under the finger that pressed Save, once the sheet has gone: they rest. Where something else took
+    /// the sheet's place, or the page's, they do not.
+    func testWhatItCoveredRests() throws {
+        for (take, rests) in [("save", 1), ("cancel", 1), ("finger", 1), ("list", 0), ("tab", 0), ("visit", 0), ("back", 0)] {
+            let t = try tab()
+            var closed = 0
+            t.shelf.closed = { closed += 1 }
+            t.store.press(.lift(Self.press))
+            try t.answer("lift", "lift-flat")
+            t.store.step(.load, 1)
+            try t.answer("lift", "lift-typed")
+            switch take {
+            case "save":
+                t.store.press(.save)
+                XCTAssertEqual(closed, 0, "it is at work")
+                try t.answer("act", "")
+            case "cancel": t.store.press(.close)
+            case "finger":
+                let sheet = try XCTUnwrap(t.stand.up as? ProgrammeSheet)
+                t.stand.dragged(sheet)
+                sheet.presentationControllerDidDismiss(try XCTUnwrap(sheet.presentationController))
+            case "list":
+                t.store.press(.tap(.page("swap:" + Self.press)))
+                try t.answer("choose", "choose")
+            case "tab": t.shelf.stands([t.key], glass: false)
+            case "visit": t.shelf.visit(true)
+            default: t.shelf.stands([], glass: true)
+            }
+            t.turn()
+            XCTAssertEqual(closed, rests, take)
+        }
+        // none was up
+        let t = try tab()
+        var closed = 0
+        t.shelf.closed = { closed += 1 }
+        t.store.press(.lift(Self.press))
+        try XCTUnwrap(t.asked.last).done(.answered(.failed(.timeout)), nil)
+        t.store.press(.week(4))
+        XCTAssertEqual(closed, 0)
     }
 
     /// The shell's messages stand over it.

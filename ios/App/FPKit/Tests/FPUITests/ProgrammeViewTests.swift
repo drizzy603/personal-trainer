@@ -210,9 +210,9 @@ final class ProgrammeViewTests: XCTestCase {
         }
 
         var actions: ProgrammeLiftActions {
-            ProgrammeLiftActions(step: { [unowned self] f, way in told.append("step \(f) \(way)"); take(desk.step(f, way)) },
+            ProgrammeLiftActions(step: { [unowned self] f, way in told.append("step \(f) \(way)"); take(desk.step(f, way, now: now + 1)) },
                                  type: { [unowned self] text, f in told.append("type \(f) \(text)"); take(desk.type(text, f)) },
-                                 answer: { [unowned self] v, id in told.append("answer \(id) \(v)"); take(desk.answer(v, id)) },
+                                 answer: { [unowned self] v, id in told.append("answer \(id) \(v)"); take(desk.answer(v, id, now: now + 1)) },
                                  tap: { [unowned self] tap in told.append("tap \(tap)") },
                                  save: { [unowned self] in told.append("save") })
         }
@@ -542,8 +542,8 @@ final class ProgrammeViewTests: XCTestCase {
         var body: some View {
             if let set = filed.desk.set {
                 ProgrammeSetView(room: room, set: set, saving: false, actions: WorkoutSheetActions(
-                    step: { [f = filed] in _ = f.desk.step($0 == .load ? .load : .count, $1) }, type: { [f = filed] in _ = f.desk.type($0, $1 == .load ? .load : .count) },
-                    choose: { [f = filed] in _ = f.desk.answer($0, "effort") }, save: { [f = filed] in f.told.append(.save) }, close: { [f = filed] in f.told.append(.close) }, remove: { [f = filed] in f.told.append(.less) }))
+                    step: { [f = filed] in _ = f.desk.step($0 == .load ? .load : .count, $1, now: f.now + 60) }, type: { [f = filed] in _ = f.desk.type($0, $1 == .load ? .load : .count) },
+                    choose: { [f = filed] in _ = f.desk.answer($0, "effort", now: f.now + 60) }, save: { [f = filed] in f.told.append(.save) }, close: { [f = filed] in f.told.append(.close) }, remove: { [f = filed] in f.told.append(.less) }))
             }
         }
     }

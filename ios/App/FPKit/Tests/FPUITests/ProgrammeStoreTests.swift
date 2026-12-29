@@ -107,10 +107,13 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(page.news, ["read lift 3/Push/Bench Press"])
         page.answer(Self.done("lift", "lift"), last: "programme.read")
         s.step(.load, 1)
-        page.answer(Self.done("lift", "lift-typed"), last: "programme.read")
+        s.answer("only", "for")
         s.press(.save)
-        XCTAssertEqual(page.news, ["read lift 3/Push/Bench Press"], "the second of two quick taps")
+        XCTAssertEqual(page.news, [], "the second of two quick taps")
         now += 1
+        s.step(.load, 1)
+        XCTAssertEqual(page.news, ["read lift 3/Push/Bench Press"])
+        page.answer(Self.done("lift", "lift-typed"), last: "programme.read")
         s.press(.save)
         XCTAssertEqual(page.news, ["act save:3/Push/Bench Press"])
         // no answer: said, and it is all still there
@@ -188,7 +191,22 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(page.news, ["at pg:plan:3/Arms", "read plan"])
     }
 
-    /// Behind another tab nothing is asked, and the page's `off` for a tab that is not its own takes nothing away.
+    /// A message of the shell's stands over the button of the page that is on the glass now.
+    func testTheButtonOfThePageThatIsBack() {
+        let s = shelf(), log = "pg:log:1791280800000:2026-10-06"
+        var told: [CGFloat] = []
+        s.floated = { [unowned s] in told.append(s.over) }
+        s.stands(["pg:plan"], glass: true)
+        s.stores["pg:plan"]?.floated(70)
+        XCTAssertEqual(told, [70])
+        s.stands(["pg:plan", log], glass: true)
+        s.stands(["pg:plan", log], glass: true)
+        s.stands(["pg:plan"], glass: true)
+        XCTAssertEqual(told, [70, 0, 70])
+        s.stands(["pg:plan"], glass: false)
+        XCTAssertEqual(told, [70, 0, 70, 0])
+    }
+
     /// A workout pushed over the programme: its tab's stack puts it there, over the page it was asked from.
     func testAnotherPageOverIt() throws {
         let s = shelf()
@@ -201,6 +219,7 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(page.toasts, [])
     }
 
+    /// Behind another tab nothing is asked, and the page's `off` for a tab that is not its own takes nothing away.
     func testBehindAnotherTab() {
         let s = shelf()
         s.stands(["pg:plan"], glass: false)

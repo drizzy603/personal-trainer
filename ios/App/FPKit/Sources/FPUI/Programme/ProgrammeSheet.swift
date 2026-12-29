@@ -12,6 +12,8 @@ struct ProgrammeSheetHolder: View {
     @ObservedObject var store: ProgrammeStore
     let look: () -> (any NativeTabModel)?
     var tall: (CGFloat) -> Void = { _ in }
+    /// Another thing stands there than before.
+    var turned: () -> Void = {}
     @State private var last: Drawn?
     @Environment(\.dynamicTypeSize) private var system
 
@@ -67,6 +69,7 @@ struct ProgrammeSheetHolder: View {
         .animation(.easeInOut(duration: 0.18), value: shown?.kind)
         .background(ProgressPaint.sheet(t).ignoresSafeArea())
         .onChange(of: now, initial: true) { _, n in if let n { last = n } }
+        .onChange(of: shown?.kind) { a, b in if a != nil, b != nil { turned() } }
         .environment(\.roomTheme, t)
         .environment(\.progressRaised, true)
         .dynamicTypeSize(ChatType.range(dynTypeOn: m?.dynTypeOn ?? true))
@@ -152,9 +155,15 @@ struct ProgrammeLiftSheet: View {
 
 /// The iPhone's own sheet, as tall as what stands on it.
 final class ProgrammeSheet: FittedSheet<ProgrammeSheetHolder> {
+    /// VoiceOver goes to the first thing on it, as when the sheet came.
+    var focusScreen: () -> Void = { UIAccessibility.post(notification: .screenChanged, argument: nil) }
     init(store: ProgrammeStore, look: @escaping () -> (any NativeTabModel)?, rest: TimeInterval, dragged: @escaping () -> Void) {
         super.init(ProgrammeSheetHolder(store: store, look: look), paper: look()?.paper, rest: rest, dragged: dragged)
         form.rootView.tall = { [weak self] in self?.grow($0) }
+        form.rootView.turned = { [weak self] in
+            self?.restAgain()
+            self?.focusScreen()
+        }
     }
 }
 #endif

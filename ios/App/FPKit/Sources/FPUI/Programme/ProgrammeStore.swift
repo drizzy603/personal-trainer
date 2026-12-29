@@ -78,9 +78,9 @@ final class ProgrammeStore: ObservableObject {
     // MARK: The owner
 
     func press(_ p: ProgrammeDesk.Press) { change { $0.press(p, now: $1) } }
-    func step(_ f: ProgrammeDesk.Field, _ way: Int) { change { d, _ in d.step(f, way) } }
+    func step(_ f: ProgrammeDesk.Field, _ way: Int) { change { $0.step(f, way, now: $1) } }
     func type(_ text: String, _ f: ProgrammeDesk.Field) { change { d, _ in d.type(text, f) } }
-    func answer(_ value: String, _ id: String) { change { d, _ in d.answer(value, id) } }
+    func answer(_ value: String, _ id: String) { change { $0.answer(value, id, now: $1) } }
     func look(_ text: String) { change { d, _ in d.look(text) } }
     /// The first read came to nothing: once more.
     func again() { change { d, _ in d.again() } }
@@ -181,6 +181,8 @@ final class ProgrammeShelf {
     var look: () -> (any NativeTabModel)? = { nil }
     /// The sheet, or the page's button over the tab bar, reaches as far up as it did not before: the shell's messages stand over it.
     var floated: () -> Void = {}
+    /// The sheet goes and nothing takes its place, nor the page's: what it covered is under the finger that pressed its button.
+    var closed: () -> Void = {}
     /// How long the sheet takes no touch once it stands.
     var sheetRest = ProgrammeDesk.rest
     /// Last in this turn: the page hears that its tab is another one first, or it would answer for the one before.
@@ -205,8 +207,10 @@ final class ProgrammeShelf {
             ProgrammeSheet(store: self!.stores[key]!, look: self!.look, rest: self!.sheetRest) {
                 gone()
                 self?.stores[key]?.press(.dragged)
+                self?.closed()
             }
         }, refused: { [weak self] in self?.putAway() }, moved: { [weak self] in self?.floated() })
+        sheets?.patience = 1
     }
 
     /// The key of the page the sheet belongs to. It comes with something to draw, and stays while the next thing's answer is on
@@ -216,10 +220,20 @@ final class ProgrammeShelf {
         return front
     }
 
-    /// Whatever lies over the page goes with the sheet; what was typed for an exercise is kept.
+    /// Whatever lies over the page goes with the sheet, because something else comes; what was typed for an exercise is kept.
     private func putAway() {
         guard let store = front.flatMap({ stores[$0] }), store.desk.over else { return }
+        aside = true
+        defer { aside = false }
         store.press(.dragged)
+    }
+    private var aside = false
+
+    private func follow() {
+        guard let sheets else { return }
+        let was = sheets.sheet
+        sheets.follow()
+        if was != nil, sheets.sheet == nil, !aside, wanted == nil { closed() }
     }
 
     /// The pages open on the stack, outermost first; `glass`: the tab is in front, and native.
@@ -231,11 +245,11 @@ final class ProgrammeShelf {
             store.hooks.leave = { [weak self] in self?.leave(key) }
             store.hooks.push = { [weak self] to in self?.push(to, key) }
             store.hooks.titled = { [weak self] in self?.titled() }
-            store.hooks.changed = { [weak self] in self?.sheets?.follow() }
+            store.hooks.changed = { [weak self] in self?.follow() }
             store.hooks.floated = { [weak self] in self?.floated() }
             stores[key] = store
         }
-        let top = glass ? path.last.flatMap { stores[$0] == nil ? nil : $0 } : nil, was = front
+        let top = glass ? path.last.flatMap { stores[$0] == nil ? nil : $0 } : nil, was = front, stood = over
         if top != was { putAway() }
         front = top
         // the one that went is said before the one that came
@@ -247,6 +261,7 @@ final class ProgrammeShelf {
         if let was { stores[was]?.away() }
         if let top { soon { [weak self] in if self?.front == top { self?.stores[top]?.shown() } } }
         turned()
+        if over != stood { floated() }
     }
 
     /// The tab has a newer model. Another document knows nothing of what stands here, and what it counts starts anew.

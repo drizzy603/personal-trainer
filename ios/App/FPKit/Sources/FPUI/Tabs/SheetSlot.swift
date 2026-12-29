@@ -48,11 +48,16 @@ final class SheetSlot<Sheet: RisingSheet> {
     /// The one that slides away, or waits to stand before it can.
     private var leaving: Sheet?
     var sheets: FormSheets = UIKitFormSheets()
+    /// How long it waits for whatever else of the iPhone's is up: where a menu's row asks for a sheet, the menu may still be on
+    /// its way out once there is something to show.
+    var patience: TimeInterval = 0
+    /// Since when it has waited.
+    private var waits: TimeInterval?
 
     private unowned let host: UIViewController
     private let wanted: () -> String?
     private let make: (_ kind: String, _ gone: @escaping () -> Void) -> Sheet
-    /// Something else of the iPhone's is up: no sheet comes over it, and what was wanted is given up.
+    /// Something else of the iPhone's is up and stays (`patience`): no sheet comes over it, and what was wanted is given up.
     private let refused: () -> Void
     /// `reach` changed.
     private let moved: () -> Void
@@ -79,11 +84,12 @@ final class SheetSlot<Sheet: RisingSheet> {
             leaving = old
             return close(old)
         }
-        guard let want else { return }
+        guard let want else { return waits = nil }
         // one that is still on its way out brings the next one up when it has gone (`close`)
         if let old = leaving, !sheets.stands(old) { leaving = nil }
         guard sheet == nil, leaving == nil, host.viewIfLoaded?.window != nil else { return }
-        guard host.presentedViewController == nil else { return refused() }
+        guard host.presentedViewController == nil else { return wait() }
+        waits = nil
         let new = make(want) { [weak self] in self?.sheet = nil }
         new.moved = { [weak self, weak new] in if let self, self.sheet === new { self.moved() } }
         sheet = new
@@ -92,6 +98,28 @@ final class SheetSlot<Sheet: RisingSheet> {
             guard let self, let new else { return }
             new.up = true
             if self.leaving === new { self.close(new) }
+        }
+    }
+
+    private func wait() {
+        let now = ProcessInfo.processInfo.systemUptime, since = waits ?? now
+        guard now - since < patience else {
+            waits = nil
+            return refused()
+        }
+        guard waits == nil else { return }
+        waits = now
+        look()
+    }
+
+    /// Again and again until it has gone, or the time is up.
+    private func look() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.waits != nil else { return }
+                self.follow()
+                if self.waits != nil { self.look() }
+            }
         }
     }
 
@@ -126,7 +154,9 @@ class FittedSheet<Content: View>: UIViewController, UISheetPresentationControlle
     /// Over its content from the moment the view is made until it has stood for `rest`: a touch that begins on it is lost.
     private let restView = RestView()
     private var standing = false
-    private var rested = false
+    private var resting = true
+    /// Which rest is the last one: only its own end takes the view away.
+    private var rests = 0
 
     /// paper: the room's look, whatever the phone's (nil: not known).
     init(_ content: Content, paper: Bool?, rest: TimeInterval, dragged: @escaping () -> Void) {
@@ -156,11 +186,22 @@ class FittedSheet<Content: View>: UIViewController, UISheetPresentationControlle
         form.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(form.view)
         form.didMove(toParent: self)
-        guard rest > 0, !rested else { return }
+        if rest > 0, resting { lay() }
+    }
+
+    private func lay() {
         restView.takes = { _ in true }
         restView.frame = view.bounds
         restView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(restView)
+    }
+
+    /// Something else stands on it now, under the finger that put it there: that takes no touch for as long, either.
+    func restAgain() {
+        guard standing, rest > 0 else { return }
+        (resting, rests) = (true, rests + 1)
+        lay()
+        endRest(after: rest)
     }
 
     override func viewDidLayoutSubviews() {
@@ -182,14 +223,20 @@ class FittedSheet<Content: View>: UIViewController, UISheetPresentationControlle
     private func stood() {
         guard !standing else { return }
         standing = true
-        guard rest > 0 else { return endRest() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + rest) { [weak self] in MainActor.assumeIsolated { self?.endRest() } }
+        guard rest > 0 else { return resting = false }
+        endRest(after: rest)
     }
 
-    private func endRest() {
-        rested = true
-        restView.removeFromSuperview()
-        isModalInPresentation = false
+    private func endRest(after seconds: TimeInterval) {
+        let n = rests
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.rests == n else { return }
+                self.resting = false
+                self.restView.removeFromSuperview()
+                self.isModalInPresentation = false
+            }
+        }
     }
 
     /// Its content is as high as this now.

@@ -97,12 +97,12 @@ struct ProgrammeDayView: View {
                     Text(verbatim: say).settingsText(16, line: 21, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.lite))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    word(f, .accent, 580).fixedSize()
+                    word(f).fixedSize()
                 }
                 .padding(.horizontal, t.px(20)).padding(.vertical, t.px(5))
                 .overlay(alignment: .top) { LogHairline().padding(.horizontal, t.px(20)) }
             } else {
-                word(f, .muted, 500).padding(.horizontal, t.px(20)).padding(.vertical, t.px(3))
+                word(f).padding(.horizontal, t.px(20)).padding(.vertical, t.px(3))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .top) { LogHairline().padding(.horizontal, t.px(20)) }
             }
@@ -111,9 +111,9 @@ struct ProgrammeDayView: View {
         if let round = plan.round { ProgrammeLinkRow(link: round, press: press) }
     }
 
-    private func word(_ f: ProgrammePlan.Foot, _ ink: ColorToken, _ weight: Int) -> some View {
+    private func word(_ f: ProgrammePlan.Foot) -> some View {
         Button { press(.tap(f.tap)) } label: {
-            Text(verbatim: f.word).multilineTextAlignment(.leading).settingsText(16, line: 21, weight: weight, em: t.rowTracking, t).foregroundStyle(t.color(ink))
+            Text(verbatim: f.word).multilineTextAlignment(.leading).settingsText(16, line: 21, weight: 580, em: t.rowTracking, t).foregroundStyle(t.color(.accent))
                 .frame(minHeight: max(44, t.px(44))).contentShape(Rectangle())
         }
         .buttonStyle(PressDim(opacity: 0.6))
@@ -172,9 +172,11 @@ struct ProgrammeAdd: View {
             .foregroundStyle(t.color(.accent))
             .padding(.leading, t.px(20)).padding(.trailing, t.px(24))
             .frame(height: t.px(48))
-            .background(Capsule().fill(ProgressPaint.soft(t)))
-            .overlay(Capsule().strokeBorder(t.color(.border), lineWidth: 0.75))
-            .shadow(color: .black.opacity(0.13), radius: 10, y: 6)
+            // the shadow lies under a whole capsule: it would show through the fill, and the words would throw one of their own
+            .background {
+                Capsule().fill(t.color(.bg)).shadow(color: .black.opacity(0.13), radius: 10, y: 6)
+                Capsule().fill(ProgressPaint.soft(t)).stroke(t.color(.border), lineWidth: 0.75)
+            }
             .contentShape(Capsule())
         }
         .buttonStyle(PressDim(opacity: 0.8))

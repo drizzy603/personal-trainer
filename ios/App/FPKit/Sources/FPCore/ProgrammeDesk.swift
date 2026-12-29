@@ -203,8 +203,10 @@ public struct ProgrammeDesk: Sendable {
         func same(as o: Act) -> Bool { id == o.id && value == o.value && fields == o.fields }
     }
     private var act: Act?
-    /// The last press that nobody answered.
+    /// The last press that nobody answered: made again it is the same one, until all of the page was read after a change. Then
+    /// what stands there tells whether it was done, and the next one is meant as it is pressed.
     private var lost: Act?
+    private var stirred = false
     private var count = 0
     private let seed: String
     private var until = Date.distantPast
@@ -248,6 +250,7 @@ public struct ProgrammeDesk: Sendable {
     public mutating func moved(logs: Int?) -> [Order] {
         guard logs != self.logs else { return [] }
         self.logs = logs
+        stirred = lost != nil
         return again()
     }
 
@@ -409,8 +412,9 @@ public struct ProgrammeDesk: Sendable {
 
     // MARK: Typing
 
-    /// − or +; nothing at its end.
-    public mutating func step(_ f: Field, _ way: Int) -> [Order] {
+    /// − or +; nothing at its end, nor under the second of two quick taps that brought it there.
+    public mutating func step(_ f: Field, _ way: Int, now: Date) -> [Order] {
+        guard !rests(now) else { return [] }
         let text: String, by: Double, least: Double, most: Double
         if let s = set {
             guard let n = s.numbers, f != .sets else { return [] }
@@ -439,7 +443,7 @@ public struct ProgrammeDesk: Sendable {
     public mutating func type(_ text: String, _ f: Field) -> [Order] { put(text, f.rawValue) }
 
     /// An answer to one of the questions, by its id and its value.
-    public mutating func answer(_ value: String, _ id: String) -> [Order] { put(value, id) }
+    public mutating func answer(_ value: String, _ id: String, now: Date) -> [Order] { rests(now) ? [] : put(value, id) }
 
     /// What is looked for in the list.
     public mutating func look(_ text: String) -> [Order] {
@@ -530,7 +534,9 @@ public struct ProgrammeDesk: Sendable {
             reads[what] = nil
             if case .refused("off", _, _) = answer { return off() }
             let out = take(what, answer, r)
-            return r.again ? out + read(what) : out
+            if r.again { return out + read(what) }
+            if what == main, stirred, case .ok = answer { (lost, stirred) = (nil, false) }
+            return out
         case .act(let n):
             guard let a = act, a.n == n else { return [] }
             act = nil
@@ -556,7 +562,7 @@ public struct ProgrammeDesk: Sendable {
                 log = l
                 // the set that is open is another one now, or gone; one more stays behind the last one it was to follow
                 if let s = set, let at = s.at {
-                    let sets = l.lifts.first { $0.i == at.lift }?.sets ?? []
+                    let sets = l.lifts.first { $0.i == at.lift && $0.name == s.name }?.sets ?? []
                     if s.isNew ? sets.count != at.set || sets.last != s.was : sets.first(where: { $0.n == at.set + 1 }) != s.was { set = nil }
                 }
             case .lift:
@@ -595,6 +601,11 @@ public struct ProgrammeDesk: Sendable {
         switch what {
         case .plan where plan == nil, .log where log == nil: missing = true
         case .lift where lift?.read == nil && lift != nil: shut(keep: true); return [.failed]
+        // another one was to take its place, and has no numbers: the one that is there stays, as it was
+        case .lift where lift?.settled == false:
+            let was = lift?.asked ?? [:]
+            lift?.fields = was
+            return [.failed]
         case .choose where list?.read == nil && list != nil: list = nil; return [.failed]
         case .first where set != nil: set = nil; return [.failed]
         default: break
@@ -623,7 +634,10 @@ public struct ProgrammeDesk: Sendable {
             // the list has moved under the finger, or a sheet has gone from over it
             hold(["save", "main", "place", "log.set", "log.name", "log.lift"].contains(verb) ? Self.rest : Self.longRest, now)
             switch verb {
-            case "save", "off": shut(keep: false)
+            case "save", "off":
+                shut(keep: false)
+                // its sheet may be gone by now, with what was typed kept
+                kept[String(a.id.dropFirst(verb.count + 1))] = nil
             case "add", "log.name": list = nil; reads[.choose] = nil
             case "build": ticked = [:]
             case "log.set", "log.less", "log.lift": set = nil

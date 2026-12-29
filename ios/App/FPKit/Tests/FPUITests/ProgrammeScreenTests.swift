@@ -122,6 +122,17 @@ final class ProgrammeScreenTests: XCTestCase {
         XCTAssertEqual(over, [Self.log])
     }
 
+    /// What can be pressed looks like it: the way back to the coach's day as well as the one back to its order.
+    func testTheWordsThatCanBePressed() throws {
+        for lime in [false, true] {
+            let (_, _, r) = try plan(lime: lime), ink = try ProgressViewTests.theme(lime).rgba(.accent), shot = r.shot()
+            let accent = Int((ink.red * 255).rounded()) << 16 | Int((ink.green * 255).rounded()) << 8 | Int((ink.blue * 255).rounded())
+            for word in ["Put it back", "Back to the coach\u{2019}s Push"] {
+                XCTAssertTrue(shot.colours(try XCTUnwrap(r.element(word)).frame).contains(accent), "\(word), lime \(lime)")
+            }
+        }
+    }
+
     private static let noDays = "This programme has no lifting days. Give it one in Settings, under Weekly schedule."
     private static func notBegun(_ p: inout [String: JSONValue]) {
         p["here"] = "Starts Monday"

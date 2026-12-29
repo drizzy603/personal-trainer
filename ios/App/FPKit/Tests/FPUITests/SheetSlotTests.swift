@@ -72,6 +72,42 @@ final class SheetSlotTests: XCTestCase {
         XCTAssertEqual(given, 1)
     }
 
+    /// What else of the iPhone's is up may be on its way out: the menu whose row asked for the sheet. One that is patient waits.
+    func testItWaitsForWhatIsOnItsWayOut() throws {
+        let host = host(window), stand = SheetsStandIn()
+        var wanted: String? = "list", given = 0, made: [String] = []
+        let slot = SheetSlot<Sheet>(over: host, wanted: { wanted }, make: { kind, _ in made.append(kind); return Sheet() }, refused: { given += 1; wanted = nil }, moved: {})
+        (slot.sheets, slot.patience) = (stand, 1)
+        func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        host.other = UIViewController()
+        slot.follow()
+        wait(0.2)
+        wanted = "next"
+        slot.follow()
+        XCTAssertEqual([given, stand.moves.count], [0, 0])
+        host.other = nil
+        wait(0.2)
+        XCTAssertEqual(made, ["next"], "what is wanted by then")
+        XCTAssertEqual([given, stand.moves.count], [0, 1])
+        // nobody wants it any more
+        wanted = nil
+        slot.follow()
+        wait(0.05)
+        (host.other, wanted, slot.patience) = (UIViewController(), "list", 0.2)
+        slot.follow()
+        wanted = nil
+        slot.follow()
+        wait(0.3)
+        XCTAssertEqual(given, 0)
+        // and one that stays is waited for that long and no longer, whoever asks again meanwhile
+        wanted = "list"
+        slot.follow()
+        for _ in 0..<6 { wait(0.05); slot.follow() }
+        XCTAssertEqual(given, 1)
+        wait(0.3)
+        XCTAssertEqual([given, stand.moves.count], [1, 2])
+    }
+
     /// How far the sheet reaches up is told as it changes, and it is none from the moment the sheet is to go, whoever takes it
     /// away: the shell's messages stand over it.
     func testHowFarItReachesUp() throws {

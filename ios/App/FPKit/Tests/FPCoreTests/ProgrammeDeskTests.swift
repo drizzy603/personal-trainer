@@ -299,7 +299,7 @@ final class ProgrammeDeskTests: XCTestCase {
     func testBehindAnotherTab() throws {
         try open()
         try lift(bench, "lift")
-        let (_, read) = try asked(desk.step(.load, 1))
+        let (_, read) = try asked(desk.step(.load, 1, now: now))
         let (_, act) = try asked(desk.press(.save, now: now))
         desk.away()
         XCTAssertEqual(desk.answered(read, .refused("off", field: nil, words: nil), now: now), [])
@@ -365,11 +365,11 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.lift?.can, false, "nothing to save")
         XCTAssertEqual(desk.press(.save, now: now), [])
 
-        let (first, source) = try asked(desk.step(.load, 1))
+        let (first, source) = try asked(desk.step(.load, 1, now: now))
         XCTAssertEqual(first, .programmeRead(what: "lift", key: bench, fields: ["load": "190"], text: nil))
         XCTAssertEqual(desk.lift?.text(.load), "190", "at once")
         // what is typed while its answer is out is asked once, all of it
-        for order in [desk.step(.load, 1), desk.step(.sets, 1), desk.type("5", .count)] { XCTAssertEqual(order, []) }
+        for order in [desk.step(.load, 1, now: now), desk.step(.sets, 1, now: now), desk.type("5", .count)] { XCTAssertEqual(order, []) }
         XCTAssertEqual(desk.lift?.current, false)
         let (second, last) = try asked(desk.answered(source, try reply("lift", "lift-typed"), now: now))
         XCTAssertEqual(second, .programmeRead(what: "lift", key: bench, fields: ["load": "195", "sets": "5", "count": "5"], text: nil))
@@ -407,21 +407,21 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.lift?.text(.sets), "20")
         _ = desk.answered(.read(.lift, 3), try reply("lift", "lift-typed"), now: now)
         XCTAssertEqual(desk.lift?.current, true)
-        XCTAssertEqual(desk.step(.sets, 1), [], "the most there can be")
+        XCTAssertEqual(desk.step(.sets, 1, now: now), [], "the most there can be")
         XCTAssertEqual(desk.lift?.text(.sets), "20")
         _ = desk.type("1", .sets)
-        _ = desk.step(.sets, -1)
+        _ = desk.step(.sets, -1, now: now)
         XCTAssertEqual(desk.lift?.text(.sets), "1")
         _ = desk.type("3", .load)
-        _ = desk.step(.load, -1)
+        _ = desk.step(.load, -1, now: now)
         XCTAssertEqual(desk.lift?.text(.load), "0", "never under it")
         _ = desk.type("", .load)
-        _ = desk.step(.load, -1)
+        _ = desk.step(.load, -1, now: now)
         XCTAssertEqual(desk.lift?.text(.load), "")
-        _ = desk.step(.load, 1)
+        _ = desk.step(.load, 1, now: now)
         XCTAssertEqual(desk.lift?.text(.load), "5")
         _ = desk.type("102,5", .load)
-        _ = desk.step(.load, 1)
+        _ = desk.step(.load, 1, now: now)
         XCTAssertEqual(desk.lift?.text(.load), "107.5")
     }
 
@@ -430,15 +430,15 @@ final class ProgrammeDeskTests: XCTestCase {
         try open()
         try lift(bench, "lift")
         XCTAssertEqual(desk.type("185", .load), [])
-        XCTAssertEqual(desk.answer("8", "effort"), [])
-        XCTAssertEqual(desk.answer("on", "for"), [])
+        XCTAssertEqual(desk.answer("8", "effort", now: now), [])
+        XCTAssertEqual(desk.answer("on", "for", now: now), [])
         XCTAssertEqual(desk.lift?.fields, [:])
-        XCTAssertEqual(try asked(desk.answer("only", "for")).0, .programmeRead(what: "lift", key: bench, fields: ["for": "only"], text: nil))
+        XCTAssertEqual(try asked(desk.answer("only", "for", now: now)).0, .programmeRead(what: "lift", key: bench, fields: ["for": "only"], text: nil))
         XCTAssertEqual(desk.lift?.answer("for"), "only")
         _ = desk.press(.close, now: now)
         after(1)
         try lift("3/Pull/Reverse Fly", "lift-span")
-        XCTAssertEqual(desk.step(.count, 1), [])
+        XCTAssertEqual(desk.step(.count, 1, now: now), [])
         XCTAssertEqual(desk.type("12", .count), [])
         XCTAssertEqual(desk.lift?.text(.count), "12 to 15")
         XCTAssertEqual(desk.lift?.fields, [:])
@@ -447,7 +447,7 @@ final class ProgrammeDeskTests: XCTestCase {
     func testAWeekGoneByIsOnlyRead() throws {
         try open()
         try lift("2/Push/Bench Press", "lift-gone")
-        XCTAssertEqual(desk.step(.load, 1), [])
+        XCTAssertEqual(desk.step(.load, 1, now: now), [])
         XCTAssertEqual(desk.type("200", .load), [])
         XCTAssertEqual(desk.press(.save, now: now), [])
         XCTAssertEqual(desk.lift?.can, false)
@@ -485,7 +485,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.lift?.bad?.field, "load")
         XCTAssertEqual(desk.answered(second, try reply("lift", "lift-typed"), now: now), [])
         XCTAssertEqual(desk.lift?.bad?.field, "load", "until something else stands there")
-        _ = desk.step(.load, 1)
+        _ = desk.step(.load, 1, now: now)
         XCTAssertNil(desk.lift?.bad)
     }
 
@@ -500,7 +500,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertNil(desk.lift, "with nothing to show it goes again")
         after(1)
         try lift(bench, "lift")
-        let (_, third) = try asked(desk.step(.load, 1))
+        let (_, third) = try asked(desk.step(.load, 1, now: now))
         XCTAssertEqual(desk.answered(third, .failed, now: now), [], "what stands there stays")
         XCTAssertEqual(desk.lift?.text(.load), "190")
     }
@@ -517,7 +517,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.lift?.read?.title, "Overhead Press")
         // its menu's list while the numbers of the open one are out: the new one's are asked for, the old one's are nobody's
         after(1)
-        let (_, third) = try asked(desk.step(.load, 1))
+        let (_, third) = try asked(desk.step(.load, 1, now: now))
         let (_, list) = try asked(desk.press(.tap(.page("swap:" + bench)), now: now))
         _ = desk.answered(list, try reply("choose", "choose"), now: now)
         after(1)
@@ -543,7 +543,7 @@ final class ProgrammeDeskTests: XCTestCase {
     func testAPressNobodyAnsweredIsTheSamePress() throws {
         try open()
         try lift(bench, "lift")
-        _ = desk.step(.load, 1)
+        _ = desk.step(.load, 1, now: now)
         func nonce(_ orders: [Desk.Order]) throws -> (String, Desk.Source) {
             let (intent, source) = try asked(orders)
             guard case .programmeAct(_, _, _, let n) = intent else { throw NothingOfTheKind() }
@@ -555,21 +555,57 @@ final class ProgrammeDeskTests: XCTestCase {
         let (second, b) = try nonce(desk.press(.save, now: now))
         XCTAssertEqual(second, first)
         XCTAssertEqual(desk.answered(b, .failed, now: now), [.failed])
-        _ = desk.step(.load, 1)
+        _ = desk.step(.load, 1, now: now)
         let (third, c) = try nonce(desk.press(.save, now: now))
         XCTAssertNotEqual(third, first)
         // and the first one's numbers typed once more are not that lost press: another one has come between
         XCTAssertEqual(desk.answered(c, .failed, now: now), [.failed])
-        _ = desk.step(.load, 1)
+        _ = desk.step(.load, 1, now: now)
         let (between, d) = try nonce(desk.press(.save, now: now))
         XCTAssertEqual(desk.answered(d, .refused("busy", field: nil, words: nil), now: now), [])
-        _ = desk.step(.load, -1)
+        _ = desk.step(.load, -1, now: now)
         let (once, e) = try nonce(desk.press(.save, now: now))
         XCTAssertFalse([first, third, between].contains(once))
         // refused is done with: the next one is new
         XCTAssertEqual(desk.answered(e, .refused("invalid", field: "load", words: "No."), now: now), [])
         let (fourth, _) = try nonce(desk.press(.save, now: now))
         XCTAssertNotEqual(fourth, once)
+    }
+
+    /// The page had done it after all, and somebody took it back: the same press is a new one once that was read.
+    func testTheSamePressOnceItWasTakenBack() throws {
+        try open()
+        let off = Desk.Press.tap(.act("off:" + bench, value: nil))
+        func nonce(_ orders: [Desk.Order]) throws -> (String, Desk.Source) {
+            let (intent, source) = try asked(orders)
+            guard case .programmeAct(_, _, _, let n) = intent else { throw NothingOfTheKind() }
+            return (n, source)
+        }
+        let (first, a) = try nonce(desk.press(off, now: now))
+        XCTAssertEqual(desk.answered(a, .failed, now: now), [.failed])
+        // a model that comes meanwhile says that something changed, not yet what: until it is read the press may be that one
+        let (_, read) = try asked(desk.moved(logs: 8))
+        let (second, b) = try nonce(desk.press(off, now: now))
+        XCTAssertEqual(second, first)
+        XCTAssertEqual(desk.answered(b, .failed, now: now), [.failed])
+        // one read before that change says nothing of it
+        XCTAssertEqual(desk.moved(logs: 9), [])
+        let (_, newer) = try asked(desk.answered(read, try reply("plan", "plan"), now: now))
+        XCTAssertEqual(try nonce(desk.press(off, now: now)).0, first)
+        desk = { var d = desk; _ = d.answered(newer, .failed, now: now); return d }()
+    }
+
+    func testTheSamePressOnceAllOfItWasRead() throws {
+        for (answer, same) in [(try reply("plan", "plan"), false), (.failed, true)] as [(Desk.Answer, Bool)] {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            try open()
+            let off = Desk.Press.tap(.act("off:" + bench, value: nil))
+            let (first, a) = try asked(desk.press(off, now: now))
+            _ = desk.answered(a, .failed, now: now)
+            _ = desk.answered(try asked(desk.moved(logs: 8)).1, answer, now: now)
+            let again = try asked(desk.press(off, now: now)).0
+            XCTAssertEqual(again == first, same, "\(answer)")
+        }
     }
 
     func testWhatARefusalDoes() throws {
@@ -601,6 +637,20 @@ final class ProgrammeDeskTests: XCTestCase {
         after(0.06)
         XCTAssertEqual(desk.press(.close, now: now), [])
         XCTAssertNil(desk.lift)
+        // the exercise that took the list's place under a second tap: its − and + and its questions lie still, too
+        after(1)
+        try lift(press, "lift-coach")
+        let (_, list) = try asked(desk.press(.tap(.page("swap:" + press)), now: now))
+        _ = desk.answered(list, try reply("choose", "choose"), now: now)
+        after(1)
+        let (_, other) = try asked(desk.press(.pick("Arnold Press"), now: now))
+        _ = desk.answered(other, try reply("lift", "lift-swap"), now: now)
+        after(0.3)
+        XCTAssertEqual(desk.step(.load, 1, now: now) + desk.answer("only", "for", now: now), [])
+        XCTAssertEqual(desk.lift?.fields, ["swap": "Arnold Press"])
+        after(0.06)
+        XCTAssertEqual(desk.step(.load, 1, now: now).count, 1)
+        _ = desk.press(.dragged, now: now)
         // one taken off: the row behind it has moved up, and rests longer, from the change on
         after(1)
         let (_, act) = try asked(desk.press(.tap(.act("off:" + bench, value: nil)), now: now))
@@ -630,7 +680,7 @@ final class ProgrammeDeskTests: XCTestCase {
             desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
             try open()
             try lift(bench, "lift")
-            _ = desk.step(.load, 1)
+            _ = desk.step(.load, 1, now: now)
             let (intent, act) = try asked(desk.press(.tap(.act(id, value: id.hasPrefix("place") ? "1" : nil)), now: now))
             XCTAssertEqual(intent, .programmeAct(id: id, value: id.hasPrefix("place") ? "1" : nil, fields: nil, nonce: "s-\(try number(act))"))
             let orders = desk.answered(act, .ok(["ok": true]), now: now)
@@ -657,8 +707,8 @@ final class ProgrammeDeskTests: XCTestCase {
     func testAnExerciseInPlaceOfAnother() throws {
         try open()
         try lift(press, "lift-flat")
-        _ = desk.step(.load, 1)
-        _ = desk.answer("only", "for")
+        _ = desk.step(.load, 1, now: now)
+        _ = desk.answer("only", "for", now: now)
         let (list, source) = try asked(desk.press(.tap(.page("swap:" + press)), now: now))
         XCTAssertEqual(list, .programmeRead(what: "choose", key: "swap:" + press, fields: nil, text: nil))
         XCTAssertEqual(desk.press(.pick("Arnold Press"), now: now), [], "it is not there yet")
@@ -669,7 +719,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertNil(desk.list)
         XCTAssertEqual(desk.lift?.fields, ["swap": "Arnold Press", "for": "only"], "its own numbers, for as long as was said")
         XCTAssertEqual(desk.lift?.settled, false)
-        XCTAssertEqual(desk.step(.load, 1), [], "the old one's number is not the new one's")
+        XCTAssertEqual(desk.step(.load, 1, now: now), [], "the old one's number is not the new one's")
         XCTAssertEqual(desk.type("40", .load), [])
         XCTAssertEqual(desk.lift?.fields, ["swap": "Arnold Press", "for": "only"])
         XCTAssertEqual(desk.lift?.can, false)
@@ -690,6 +740,24 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.lift?.text(.load), "35")
         after(1)
         XCTAssertEqual(try asked(desk.press(.save, now: now)).0, .programmeAct(id: "save:" + press, value: nil, fields: ["swap": "Arnold Press"], nonce: "s-\(5)"))
+    }
+
+    /// The new one's numbers never came: a word, and the one that was there can be worked with again.
+    func testASwapWhoseNumbersNeverCame() throws {
+        for answer in [Desk.Answer.failed, .refused("bad-args", field: nil, words: nil)] {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            try open()
+            try lift(press, "lift-coach")
+            let (_, source) = try asked(desk.press(.tap(.page("swap:" + press)), now: now))
+            _ = desk.answered(source, try reply("choose", "choose"), now: now)
+            after(1)
+            let (_, read) = try asked(desk.press(.pick("Arnold Press"), now: now))
+            XCTAssertEqual(desk.answered(read, answer, now: now), [.failed])
+            after(1)
+            XCTAssertEqual([desk.lift?.settled, desk.lift?.current], [true, true])
+            XCTAssertEqual(desk.lift?.read?.title, "Overhead Press")
+            XCTAssertEqual(try asked(desk.step(.load, 1, now: now)).0, .programmeRead(what: "lift", key: press, fields: ["load": desk.lift?.text(.load) ?? ""], text: nil))
+        }
     }
 
     func testWhatIsLookedFor() throws {
@@ -746,8 +814,9 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.press(.set(lift: 0, set: 2), now: now), [], "all of it is there already")
         XCTAssertEqual([desk.set?.name, desk.set?.text(.load), desk.set?.text(.count), desk.set?.effort], ["Bench Press", "185", "5", "10"])
         XCTAssertEqual(desk.set?.can, false)
-        XCTAssertEqual(desk.step(.count, 1), [])
-        XCTAssertEqual(desk.answer("9", "effort"), [])
+        after(1)
+        XCTAssertEqual(desk.step(.count, 1, now: now), [])
+        XCTAssertEqual(desk.answer("9", "effort", now: now), [])
         XCTAssertEqual(desk.type("185", .load), [])
         XCTAssertEqual(desk.set?.can, true)
         after(1)
@@ -758,7 +827,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.set?.name, "Bench Press", "no other one while it is at work")
         XCTAssertEqual(desk.answered(act, .refused("invalid", field: "count", words: "Say how many reps, 200 at most."), now: now), [])
         XCTAssertEqual(desk.set?.bad?.text, "Say how many reps, 200 at most.")
-        XCTAssertEqual(desk.step(.count, -1), [])
+        XCTAssertEqual(desk.step(.count, -1, now: now), [])
         XCTAssertNil(desk.set?.bad)
         let (_, second) = try asked(desk.press(.save, now: now))
         let (again, _) = try asked(desk.answered(second, .ok(["ok": true]), now: now))
@@ -770,8 +839,8 @@ final class ProgrammeDeskTests: XCTestCase {
     func testASetChangedBack() throws {
         try openLog()
         _ = desk.press(.set(lift: 0, set: 0), now: now)
-        _ = desk.step(.load, 1)
-        _ = desk.step(.load, -1)
+        _ = desk.step(.load, 1, now: now)
+        _ = desk.step(.load, -1, now: now)
         XCTAssertEqual(desk.set?.can, false)
         after(1)
         XCTAssertEqual(desk.press(.save, now: now), [])
@@ -800,7 +869,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.set?.can, true, "as it stands")
         after(1)
         XCTAssertEqual(desk.press(.less, now: now), [], "there is nothing to take out")
-        _ = desk.step(.count, 1)
+        _ = desk.step(.count, 1, now: now)
         let (save, act) = try asked(desk.press(.save, now: now))
         XCTAssertEqual(save, .programmeAct(id: "log.set:\(key)/0/3", value: nil, fields: ["count": "6"], nonce: "s-\(try number(act))"))
         _ = desk.answered(act, .ok(["ok": true]), now: now)
@@ -908,6 +977,25 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertNil(desk.set)
     }
 
+    /// Undo of "Take it out" under an open set: another exercise stands in its place, with the very same set. The sheet names one
+    /// exercise, and a Save changes no other.
+    func testASetOfAnotherExerciseThatLooksTheSame() throws {
+        try openLog()
+        let whole = try XCTUnwrap(FixtureFiles.json("programme/log.json").object), one = try XCTUnwrap(whole["lifts"]?.array?.first?.object)
+        func log(_ names: [String]) -> Desk.Answer {
+            var o = whole
+            o["lifts"] = .array(names.enumerated().map { i, name in .object(one.merging(["i": .number(Double(i)), "name": .string(name)]) { $1 }) })
+            return .ok(.object(["ok": true, "log": .object(o)]))
+        }
+        _ = desk.answered(try asked(desk.again()).1, log(["Hammer Curl"]), now: now)
+        _ = desk.press(.set(lift: 0, set: 1), now: now)
+        XCTAssertEqual(desk.set?.name, "Hammer Curl")
+        _ = desk.answered(try asked(desk.again()).1, log(["Hammer Curl"]), now: now)
+        XCTAssertNotNil(desk.set)
+        _ = desk.answered(try asked(desk.again()).1, log(["Dumbbell Curl", "Hammer Curl"]), now: now)
+        XCTAssertNil(desk.set)
+    }
+
     func testWhatItReallyWas() throws {
         try openLog()
         let (_, source) = try asked(desk.press(.tap(.page("log:\(key)/2")), now: now))
@@ -1002,7 +1090,7 @@ final class ProgrammeDeskTests: XCTestCase {
                 let before = desk.lift?.key
                 switch roll(12) {
                 case 0: story.append("lift"); take(desk.press(.lift(["3/Push/A", "3/Push/B"][roll(2)]), now: now))
-                case 1, 2: story.append("step"); take(desk.step(Desk.Field.allCases[roll(3)], roll(2) * 2 - 1))
+                case 1, 2: story.append("step"); take(desk.step(Desk.Field.allCases[roll(3)], roll(2) * 2 - 1, now: now))
                 case 3: story.append("type"); take(desk.type(["", "5", "77", "x"][roll(4)], Desk.Field.allCases[roll(3)]))
                 case 4: story.append("save"); take(desk.press(.save, now: now))
                 case 5: story.append("list"); if let k = desk.lift?.key { take(desk.press(.tap(.page("swap:" + k)), now: now)) }
@@ -1140,6 +1228,23 @@ final class ProgrammeDeskTests: XCTestCase {
         after(1)
         _ = desk.press(.lift(bench), now: now)
         XCTAssertEqual(desk.lift?.fields, [:])
+    }
+
+    /// Pulled away while its Save was at work: that one went through, and nothing of it is left to be saved once more.
+    func testASaveThatOutlivesItsSheet() throws {
+        for (answer, kept) in [(Desk.Answer.ok(["ok": true]), [:]), (.failed, ["load": "195"])] as [(Desk.Answer, [String: String])] {
+            desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
+            try open()
+            try lift(bench, "lift")
+            let (_, typed) = try asked(desk.type("195", .load))
+            _ = desk.answered(typed, try reply("lift", "lift-typed"), now: now)
+            let (_, saved) = try asked(desk.press(.save, now: now))
+            _ = desk.press(.dragged, now: now)
+            _ = desk.answered(saved, answer, now: now)
+            after(1)
+            _ = desk.press(.lift(bench), now: now)
+            XCTAssertEqual(desk.lift?.fields, kept)
+        }
     }
 
     /// The whole sheet is pulled away, whatever stands on it.

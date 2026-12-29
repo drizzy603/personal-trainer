@@ -169,6 +169,18 @@ final class ProgrammeRowsTests: XCTestCase {
         list.removeFromSuperview()
     }
 
+    /// The day goes from the glass with a row in the finger: the hold ends with it, or the list would go on by itself.
+    func testTheRowsGoWithOneInTheFinger() throws {
+        let (r, hold, presses) = try rows()
+        let c = ProgrammeCarrier(hold)
+        c.changed(.began, finger: CGPoint(x: 200, y: 50), y: 30, window: r.window) { presses.all.append(.place(from: $0, to: $1)) }
+        XCTAssertNotNil(hold.drag)
+        r.host.rootView = AnyView(Color.clear)
+        r.settle()
+        XCTAssertNil(hold.drag)
+        XCTAssertEqual(presses.all, [])
+    }
+
     // MARK: Pictures
 
     func testPicturesOfARowThatIsHeld() throws {

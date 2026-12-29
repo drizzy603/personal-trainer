@@ -64,6 +64,9 @@ final class BlockTabHost<Model: BlockTabModel>: NativeTabHost {
             if #available(iOS 26.0, *), let root = self.root as? RootTabController { root.beginRest(whole: true) }
         }
         store.programme.turned = { [weak self] in self?.refreshMarker() }
+        store.programme.closed = { [weak self] in
+            if #available(iOS 26.0, *), let root = self?.root as? RootTabController { root.beginRest(whole: true) }
+        }
         store.hooks.tab = { [weak self] id in self?.select(id) }
         store.hooks.chat = { [weak self] in
             // the page opens it over its native hub; a web Coach stands as it was left

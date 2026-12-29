@@ -33,6 +33,7 @@ struct ProgrammeRows: View {
         .sensoryFeedback(.selection, trigger: hold.drag?.to) { a, b in a != nil && b != nil }
         // whatever else comes to stand here is not what the finger has
         .onChange(of: [String(week)] + day.rows.map(\.exercise.id)) { hold.lost() }
+        .onDisappear { hold.lost() }
     }
 
     private func place(_ p: Int, _ rows: Range<Int>, _ name: String, of all: Int) -> some View {

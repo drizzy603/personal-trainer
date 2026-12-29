@@ -50,6 +50,9 @@ final class SettingsHost: NativeTabHost {
         store.hooks.ask = ask
         store.hooks.toast = toast
         store.programme.turned = { [weak self] in self?.refreshMarker() }
+        store.programme.closed = { [weak self] in
+            if #available(iOS 26.0, *), let root = self?.root as? RootTabController { root.beginRest(whole: true) }
+        }
     }
 
     func connect(said: @escaping (Intent, @escaping (PageLink.Outcome, IntentReply?) -> Void) -> Void) { store.hooks.said = said }
