@@ -42,8 +42,11 @@ final class ProgrammeStoreTests: XCTestCase {
         return try! JSONText.parse(utf8: Data(contentsOf: url))
     }
 
-    private static func done(_ what: String, _ file: String) -> PageLink.Outcome {
-        .answered(.done(IntentReply(json: .object(["ok": true, what: json("programme/\(file)")]))))
+    /// `change`: what a page in another state would say instead.
+    private static func done(_ what: String, _ file: String, _ change: (inout [String: JSONValue]) -> Void = { _ in }) -> PageLink.Outcome {
+        var o = json("programme/\(file)").object ?? [:]
+        change(&o)
+        return .answered(.done(IntentReply(json: .object(["ok": true, what: .object(o)]))))
     }
 
     private static func refused(_ why: String, _ more: [String: JSONValue] = [:]) -> (PageLink.Outcome, IntentReply?) {
@@ -96,6 +99,15 @@ final class ProgrammeStoreTests: XCTestCase {
         XCTAssertEqual(s.head, .init(title: "Week 8 of 12", under: TabUnder(quiet: "A lighter week", word: "Back to this week")))
         s.press(.day("Pull"))
         XCTAssertEqual(titles, 2)
+        // one that has not begun says when it does, and its first week is no "this week" to go back to
+        let new = try XCTUnwrap(ProgrammeStore(key: "pg:plan", logs: 7)), page = Page()
+        new.hooks = .init(ask: { page.asked.append(($0, $1)) }, toast: { page.toasts.append($0.text) }, leave: {}, titled: {})
+        new.shown()
+        page.answer(Self.done("plan", "plan") { $0["here"] = .string("Starts Monday"); $0["now"] = 1; $0["today"] = nil }, last: "programme.read")
+        XCTAssertEqual(new.head, .init(title: "Week 1 of 12", under: TabUnder(quiet: "Starts Monday, base block", short: "Starts Monday")))
+        new.clock = { 200 }
+        new.press(.week(5))
+        XCTAssertEqual(new.head?.under, TabUnder(quiet: "Base block", word: "Back to week 1"))
         s.press(.day("Push"))
         s.press(.week(3))
         XCTAssertEqual(titles, 3)

@@ -411,7 +411,8 @@
        "num": "130",
        "unit": "lb",
        "sets": "2 sets of 6",
-       "n": 130
+       "n": 130,
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -437,6 +438,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 72.5,
+       "sub": "100 lb now",
        "yours": "Changed by you"
       }
      ],
@@ -543,7 +545,7 @@
        "unit": "lb",
        "sets": "4 sets of 6",
        "n": 195,
-       "sub": "225 lb by week 11"
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -675,7 +677,7 @@
        "unit": "lb",
        "sets": "4 sets of 6",
        "n": 200,
-       "sub": "225 lb by week 11"
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -807,7 +809,7 @@
        "unit": "lb",
        "sets": "4 sets of 6",
        "n": 205,
-       "sub": "225 lb by week 11"
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -939,7 +941,8 @@
        "num": "130",
        "unit": "lb",
        "sets": "2 sets of 6",
-       "n": 130
+       "n": 130,
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -965,6 +968,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 72.5,
+       "sub": "100 lb now",
        "yours": "Changed by you"
       }
      ],
@@ -1071,7 +1075,7 @@
        "unit": "lb",
        "sets": "4 sets of 4",
        "n": 215,
-       "sub": "225 lb by week 11"
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -1203,7 +1207,7 @@
        "unit": "lb",
        "sets": "4 sets of 4",
        "n": 220,
-       "sub": "225 lb by week 11"
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -1334,7 +1338,8 @@
        "num": "225",
        "unit": "lb",
        "sets": "4 sets of 4",
-       "n": 225
+       "n": 225,
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -1466,7 +1471,8 @@
        "num": "130",
        "unit": "lb",
        "sets": "2 sets of 4",
-       "n": 130
+       "n": 130,
+       "sub": "185 lb now"
       },
       {
        "id": "Push/Cable Fly",
@@ -1492,6 +1498,7 @@
        "unit": "lb",
        "sets": "3 sets of 10",
        "n": 72.5,
+       "sub": "100 lb now",
        "yours": "Changed by you"
       }
      ],

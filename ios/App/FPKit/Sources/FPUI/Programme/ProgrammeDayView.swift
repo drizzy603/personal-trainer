@@ -107,8 +107,8 @@ struct ProgrammeDayView: View {
                     .overlay(alignment: .top) { LogHairline().padding(.horizontal, t.px(20)) }
             }
         }
-        if let last = day.last { link(last) }
-        if let round = plan.round { link(round) }
+        if let last = day.last { ProgrammeLinkRow(link: last, press: press) }
+        if let round = plan.round { ProgrammeLinkRow(link: round, press: press) }
     }
 
     private func word(_ f: ProgrammePlan.Foot, _ ink: ColorToken, _ weight: Int) -> some View {
@@ -118,13 +118,20 @@ struct ProgrammeDayView: View {
         }
         .buttonStyle(PressDim(opacity: 0.6))
     }
+}
 
-    private func link(_ l: ProgrammePlan.Link) -> some View {
-        Button { press(.tap(l.tap)) } label: {
+/// A line that leads somewhere, a hairline over it: the last workout, the next round.
+struct ProgrammeLinkRow: View {
+    let link: ProgrammePlan.Link
+    let press: (ProgrammeDesk.Press) -> Void
+    @Environment(\.roomTheme) private var t
+
+    var body: some View {
+        Button { press(.tap(link.tap)) } label: {
             HStack(spacing: t.px(12)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: l.title).settingsText(17, line: 22, weight: 600, em: t.rowTracking, t).foregroundStyle(t.color(.text))
-                    if let sub = l.sub { Text(verbatim: sub).settingsText(14.5, line: 19, weight: 400, em: -0.01, t).foregroundStyle(t.color(.muted)) }
+                    Text(verbatim: link.title).settingsText(17, line: 22, weight: 600, em: t.rowTracking, t).foregroundStyle(t.color(.text))
+                    if let sub = link.sub { Text(verbatim: sub).settingsText(14.5, line: 19, weight: 400, em: -0.01, t).foregroundStyle(t.color(.muted)) }
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

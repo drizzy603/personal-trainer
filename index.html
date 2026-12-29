@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-22"/>
+<meta name="build" content="20261229-23"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -8116,10 +8116,12 @@ function _doneWords(done){
 function _weekMark(){
   return !hasCustomRoutine() ? '' : !_programmeStarted() ? 'STARTS MON' : 'WK '+String(currentWeek).padStart(2,'0')+' / '+getTotalWeeks();
 }
-// The same as a line of text.
+// When a programme that has not begun begins.
+function _startsWord(){ return _preStartInfo().days===1 ? 'tomorrow' : 'Monday'; }
+// The week as a line of text.
 function _weekLine(){
   if(!hasCustomRoutine()) return 'No programme yet';
-  if(!_programmeStarted()) return 'Week 1 starts '+(_preStartInfo().days===1 ? 'tomorrow' : 'Monday');
+  if(!_programmeStarted()) return 'Week 1 starts '+_startsWord();
   return 'Week '+currentWeek+' of '+getTotalWeeks();
 }
 // The meta line over every sub-tab of Log: the day, and where the programme stands (with none, the date).
@@ -14716,7 +14718,7 @@ function _pgSlots(cr){
   return out;
 }
 // The day that stands in front: today's, else the next one to come. i: the weekday, 0 Monday.
-function _pgToday(slots){ var d=getWeekPlanForWeek(currentWeek)[(new Date().getDay()+6)%7]; return d && d.isLift && slots.indexOf(d.type)>=0 ? d.type : undefined; }
+function _pgToday(slots){ var d=_programmeStarted() && getWeekPlanForWeek(currentWeek)[(new Date().getDay()+6)%7]; return d && d.isLift && slots.indexOf(d.type)>=0 ? d.type : undefined; }
 function _pgFront(slots, i){
   var plan=getWeekPlanForWeek(currentWeek), next=[0,1,2,3,4,5,6].map(function(k){ return plan[(i+k)%7]; }).filter(function(d){ return d && d.isLift && slots.indexOf(d.type)>=0; })[0];
   return next ? next.type : slots[0];
@@ -14733,7 +14735,10 @@ function _pgPeak(W, key, name, c, now){
 function _pgRow(cr, c, slot, r, before){
   var key=slot.toLowerCase(), P=_wkPlan(r), o=_lgExercise(slot+'/'+r.name, r.name, r.isMain, P.reps, P.loads), top=_pgTop(r), up=top>0 && !_isDeloadWk(cr.weeks[c]) && _pgPeak(cr.weeks, key, r.name, c, top);
   o.id=slot+'/'+r.name; if(top>0) o.n=wDisp(top);
-  if(up) o.sub=_prLoadTxt(r.name, up.w)+' by week '+up.n;
+  // in a week to come what it is now, for that is what one compares with; else where it goes
+  var W=cr.weeks[currentWeek-1], now=c>=currentWeek && _programmeStarted() && W && !_isDeloadWk(W) && _progRow(W, key, r.name), at=now ? _pgTop(now) : 0;
+  if(top>0 && at>0 && wDisp(at)!==wDisp(top)) o.sub=_prLoadTxt(r.name, at)+' now';
+  else if(up) o.sub=_prLoadTxt(r.name, up.w)+' by week '+up.n;
   if(r.rec===null) o.yours='Added by you'; else if(r.rec && (r.mainBy || !_progTagOnly(r))) o.yours='Changed by you';
   if(before && before.ss) o.joined=true;   // to the one over it, as on the Log
   return o;
@@ -14779,9 +14784,10 @@ function _pgWeek(cr, c, slots){
 }
 function _pgPlan(){
   var cr=getCustomRoutine(); if(!cr || !Array.isArray(cr.weeks) || !cr.weeks.length) return null;
-  var slots=_pgSlots(cr), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, day:_pgFront(slots, (new Date().getDay()+6)%7), today:_pgToday(slots), unit:_uW(), heavy:_pgHeavy(cr, slots),
+  var slots=_pgSlots(cr), begun=_programmeStarted(), now=Math.min(cr.weeks.length, Math.max(1, currentWeek)), o={title:'Your programme', lead:'Week '+now+' of '+cr.weeks.length, by:_pgBy(cr), now:now, here:!begun ? 'Starts '+_startsWord() : (_roundInfo()||{}).ended ? 'Finished' : undefined, day:_pgFront(slots, begun ? (new Date().getDay()+6)%7 : 0), today:_pgToday(slots), unit:_uW(), heavy:_pgHeavy(cr, slots),
     weeks:cr.weeks.map(function(w, c){ return _setTry(function(){ return _pgWeek(cr, c, slots); }, {n:c+1, name:'Week '+(c+1), days:[]}); })};
   if(_runnerInProgress()) o.note='Today\u2019s workout keeps the plan it started with.';
+  if(!slots.length) o.none='This programme has no lifting days. Give it one in Settings, under Weekly schedule.';
   var set=_nextRoundSet(); o.round={title:'Your next '+_prgMany(cr.weeks.length, 'week'), sub:set ? 'Round '+((parseInt(cr.cycle,10)||1)+1)+' starts '+_nrStarts(set) : 'The same days and exercises, from where you stand now', tap:{open:'nextround'}};
   // a day with nothing on it: what it could start with, at loads done before
   slots.forEach(function(t){

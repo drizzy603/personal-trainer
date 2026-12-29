@@ -63,8 +63,8 @@ final class ProgrammeStore: ObservableObject {
     var head: Head? {
         guard let p = desk.plan else { return desk.log.map { Head(title: $0.title) } }
         let say = p.week(desk.week)?.say, title = p.name(desk.week)
-        if desk.week != p.now { return Head(title: title, under: TabUnder(quiet: say, word: "Back to this week")) }
-        return Head(title: title, under: TabUnder(quiet: "This week" + (say.map { ", " + ProgressWords.small($0) } ?? ""), short: "This week"))
+        if desk.week != p.now { return Head(title: title, under: TabUnder(quiet: say, word: p.back)) }
+        return Head(title: title, under: TabUnder(quiet: p.here + (say.map { ", " + ProgressWords.small($0) } ?? ""), short: p.here))
     }
 
     /// What its button over the tab bar takes up there; 0: it has none.

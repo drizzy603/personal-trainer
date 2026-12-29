@@ -86,7 +86,7 @@ final class ProgrammeScreenTests: XCTestCase {
 
     // MARK: The programme
 
-    private func plan(_ file: String = "plan", key: String = "pg:plan", lime: Bool = false, size: DynamicTypeSize = .large, width: CGFloat = 402, height: CGFloat = 1200, _ change: (inout [String: JSONValue]) -> Void = { _ in }) throws -> (ProgrammeStore, Asked, GlassRig) {
+    private func plan(_ file: String = "plan", key: String = "pg:plan", lime: Bool = false, size: DynamicTypeSize = .large, width: CGFloat = 402, height: CGFloat = 1200, change: (inout [String: JSONValue]) -> Void = { _ in }) throws -> (ProgrammeStore, Asked, GlassRig) {
         let (store, asked, r) = try screen(key, lime: lime, size: size, width: width, height: height)
         var p = try XCTUnwrap(ProgrammeViewTests.json(file).object)
         change(&p)
@@ -120,6 +120,28 @@ final class ProgrammeScreenTests: XCTestCase {
         store.hooks.push = { over.append($0) }
         press(r, "Last workout, Tuesday, October 6, 7 sets")
         XCTAssertEqual(over, [Self.log])
+    }
+
+    private static let noDays = "This programme has no lifting days. Give it one in Settings, under Weekly schedule."
+    private static func notBegun(_ p: inout [String: JSONValue]) {
+        p["here"] = "Starts Monday"
+        p["now"] = 1
+        p["today"] = nil
+    }
+    private static func runsAlone(_ p: inout [String: JSONValue]) {
+        p["none"] = .string(noDays)
+        p["weeks"] = .array((p["weeks"]?.array ?? []).map { .object(($0.object ?? [:]).merging(["days": .array([])]) { $1 }) })
+    }
+
+    /// A programme made on a Thursday, that Thursday: none of its days is today's. And one of runs alone says so.
+    func testOneThatHasNotBegunAndOneWithNothingToLift() throws {
+        let (_, _, r) = try plan(change: Self.notBegun)
+        XCTAssertEqual(r.element("Week")?.value, "Week 1 of 12, starts Monday, base block")
+        XCTAssertFalse(r.labels.contains("Today"))
+        let (_, asked, bare) = try plan(change: Self.runsAlone)
+        XCTAssertEqual(bare.labels, [Self.noDays, "Your next 12 weeks, Round 2 starts Mon, Dec 14"])
+        press(bare, "Your next 12 weeks, Round 2 starts Mon, Dec 14")
+        XCTAssertEqual(asked.all.last?.intent, .programmeOpen(id: "nextround"))
     }
 
     /// One that is taken to another place stands there before the page has answered; a move that failed takes it back.
@@ -315,6 +337,8 @@ final class ProgrammeScreenTests: XCTestCase {
             try shoot(plan(lime: lime, size: .xxxLarge, width: 320, height: 1500).2.picture(), "\(room)-plan-320xl")
             try shoot(plan(lime: lime, width: 320, height: 1000).2.picture(), "\(room)-plan-320")
             try shoot(plan("plan-kg", lime: lime, height: 960).2.picture(), "\(room)-plan-kg")
+            try shoot(plan(lime: lime, height: 960, change: Self.notBegun).2.picture(), "\(room)-plan-not-begun")
+            try shoot(plan(lime: lime, height: 960, change: Self.runsAlone).2.picture(), "\(room)-plan-runs-alone")
         }
     }
 

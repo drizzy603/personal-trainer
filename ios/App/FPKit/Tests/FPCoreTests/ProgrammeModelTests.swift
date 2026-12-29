@@ -71,6 +71,12 @@ final class ProgrammeModelTests: XCTestCase {
         XCTAssertNil(p.week(0))
         XCTAssertNil(p.week(13))
         XCTAssertNil(p.note)
+        XCTAssertEqual([p.here, p.back, p.none], ["This week", "Back to this week", nil])
+        // a programme made on a Thursday starts on Monday, and one that is over is no week of anybody's
+        for (said, back) in [("Starts Monday", "Back to week 3"), ("Finished", "Back to week 3")] {
+            let q = try ProgrammePlan(json: changed("plan") { $0["here"] = .string(said) })
+            XCTAssertEqual([q.here, q.back], [said, back])
+        }
         XCTAssertEqual(try plan("plan-kg").note, "Today\u{2019}s workout keeps the plan it started with.")
     }
 
@@ -301,7 +307,7 @@ enum ProgrammeOut {
 
     static func plan(_ p: ProgrammePlan) -> JSONValue {
         Out.object([
-            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("today", Out.s(p.today)), ("unit", Out.s(p.unit)), ("heavy", .object(p.heavy.mapValues(loads))), ("note", Out.s(p.note)), ("round", p.round.map(link)),
+            ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("here", Out.s(p.here == "This week" ? nil : p.here)), ("day", Out.s(p.day)), ("today", Out.s(p.today)), ("unit", Out.s(p.unit)), ("heavy", .object(p.heavy.mapValues(loads))), ("note", Out.s(p.note)), ("none", Out.s(p.none)), ("round", p.round.map(link)),
             ("weeks", Out.list(p.weeks) { w in
                 Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("note", Out.s(w.note)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
                     Out.object([("id", Out.s(d.id)), ("name", Out.s(d.name)), ("when", Out.s(d.when)), ("rows", Out.list(d.rows) { row($0.exercise, load: $0.load, yours: $0.yours) }), ("last", d.last.map(link)),

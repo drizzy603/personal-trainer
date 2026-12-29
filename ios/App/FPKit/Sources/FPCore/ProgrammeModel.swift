@@ -52,6 +52,8 @@ public struct ProgrammePlan: Equatable, Sendable {
     public let by: String
     /// The week it is, from 1: always one of `weeks`' own.
     public let now: Int
+    /// What that week is there: "This week"; "Starts Monday" before it has begun, "Finished" once its last is over.
+    public let here: String
     /// The day in front, by its id: today's, else the next one to come.
     public let day: String
     /// The day whose day it is; nil: none of them.
@@ -60,6 +62,8 @@ public struct ProgrammePlan: Equatable, Sendable {
     public let unit: String
     /// "Today's workout keeps the plan it started with."
     public let note: String?
+    /// "This programme has no lifting days."; nil: it has.
+    public let none: String?
     /// How heavy each day is in each week beside its first week, by the day's id, one entry a week; nil: a lighter week.
     public let heavy: [String: [Double?]]
     /// "Your next 12 weeks".
@@ -69,6 +73,11 @@ public struct ProgrammePlan: Equatable, Sendable {
     public let empty: [String: Start]
     /// What was left out, each named once by its place and what was missing.
     public let skipped: [String]
+
+    static let thisWeek = "This week"
+
+    /// The way back to it from another one.
+    public var back: String { here == Self.thisWeek ? "Back to this week" : "Back to week \(now)" }
 
     /// The week of that number; nil: there is none, or it could not be read.
     public func week(_ n: Int) -> Week? { weeks.first { $0.n == n } }
@@ -155,10 +164,12 @@ public struct ProgrammePlan: Equatable, Sendable {
         title = try need(try object(json), "title")
         lead = json["lead"]?.string ?? ""
         by = json["by"]?.string ?? ""
+        here = progressText(json["here"]) ?? Self.thisWeek
         day = json["day"]?.string ?? ""
         today = progressText(json["today"])
         unit = json["unit"]?.string ?? "lb"
         note = progressText(json["note"])
+        none = progressText(json["none"])
         heavy = (json["heavy"]?.object ?? [:]).mapValues { ($0.array ?? []).map(\.double) }
         weeks = listed(json["weeks"], "weeks", &out) { w, skips in
             guard let n = w["n"]?.int, n > 0 else { throw Missing("no n") }

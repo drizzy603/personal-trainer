@@ -55,7 +55,7 @@ struct ProgrammeWeeks: View {
     /// "Week 4 of 12, a lighter week".
     var spoken: String {
         let w = plan.week(week)
-        return [plan.name(week), week == plan.now ? "this week" : w?.gone == true ? "over" : nil, w?.say.map(ProgressWords.small)].compactMap { $0 }.joined(separator: ", ")
+        return [plan.name(week), week == plan.now ? ProgressWords.small(plan.here) : w?.gone == true ? "over" : nil, w?.say.map(ProgressWords.small)].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func draw(_ ctx: inout GraphicsContext, _ size: CGSize) {

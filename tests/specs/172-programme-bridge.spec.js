@@ -151,8 +151,9 @@ serial('the page\u2019s own screens: the next round, and the Coach for an empty 
 
 serial('off in the middle, by the shell or by this iPhone\u2019s switch: the doors are the web\u2019s at once, its messages answer off; the switch brings it back at once', () => on('tabs69', async (app) => {
   await go(app, 'settings'); const row = async () => { const r = (await model(app, 'settings')).sections.find((s) => s.id === 'programme').rows.find((x) => x.id === 'programme.routines'); return r.kind + ' ' + (r.page || ''); }; same('on', await row(), 'nav pg:plan');
+  const page = () => no(app, 'settings.page', { path: ['pg:plan'] }); same('its page stands', await page(), 'ok');
   const flip = (v) => call(app, 'settings.act', { id: 'nativeprogramme.switch', value: v }); same('switched off', [await flip('off'), await row(), await no(app, 'programme.read', { what: 'plan' }), await ev(app, () => localStorage.getItem('kt_native_programme_off'))], [{ ok: true }, 'web ', 'off', '1']); same('and on', [await flip('on'), await row(), await no(app, 'programme.read', { what: 'plan' })], [{ ok: true }, 'nav pg:plan', 'ok']);
-  await ev(app, async () => { await __fpShell.call('screens.off', { screen: 'programme', why: 'policy' }); await __w(80); }); same('by the shell', [await row(), await no(app, 'programme.read', { what: 'plan' }), await no(app, 'programme.act', { id: 'off:3/Push/Bench Press', nonce: 'z' })], ['web ', 'off', 'off']); same('the tab stands', await ev(app, () => __glass()), 'native');
+  await ev(app, async () => { await __fpShell.call('screens.off', { screen: 'programme', why: 'policy' }); await __w(80); }); same('no page of it while it is off', await page(), 'stale'); same('by the shell', [await row(), await no(app, 'programme.read', { what: 'plan' }), await no(app, 'programme.act', { id: 'off:3/Push/Bench Press', nonce: 'z' })], ['web ', 'off', 'off']); same('the tab stands', await ev(app, () => __glass()), 'native');
 }));
 
 serial('a page that starts again under it answers as before, with nothing to take over', () => on('tabs69', async (app) => {
