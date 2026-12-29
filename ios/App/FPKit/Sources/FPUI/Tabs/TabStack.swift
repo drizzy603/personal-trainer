@@ -234,7 +234,12 @@ final class TabTitleBox: UIView {
     /// VoiceOver presses it itself.
     final class Under: UILabel {
         fileprivate var act: (() -> Void)?
-        override func accessibilityActivate() -> Bool { act?(); return act != nil }
+        /// The press itself can take its word away: this week has none.
+        override func accessibilityActivate() -> Bool {
+            guard let act else { return false }
+            act()
+            return true
+        }
     }
 
     override var intrinsicContentSize: CGSize { some { $0.intrinsicContentSize } }

@@ -441,7 +441,10 @@ final class ProgrammeViewTests: XCTestCase {
     func testTheListFitsAndCanBePressed() throws {
         for (width, size) in [(402, TextSize.large), (402, .xxLarge), (320, .large), (320, .xxLarge)] as [(CGFloat, TextSize)] {
             for file in ["choose", "choose-log", "choose-found", "choose-none"] {
-                let (_, r) = try list(file, size: size, width: width)
+                let (_, r) = try list(file, size: size, width: width), field = try XCTUnwrap(r.field(Self.search)), hint = try XCTUnwrap(field.attributedPlaceholder)
+                // on its one line whole, in other words where the first ones are too long for it
+                XCTAssertLessThanOrEqual(hint.size().width, field.placeholderRect(forBounds: field.bounds).width + 0.5, "\(width) \(size)")
+                XCTAssertEqual(hint.string, width == 320 && size == .xxLarge ? "Name or muscle" : Self.search, "\(width) \(size)")
                 try fits(r, width, "\(file) \(width) \(size)")
             }
         }

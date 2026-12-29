@@ -33,12 +33,12 @@ struct ProgrammeChoiceView: View {
 
     // MARK: What is looked for
 
-    private static let hint = "Name, muscle or equipment"
+    private static let hint = "Name, muscle or equipment", short = "Name or muscle"
 
     private var field: some View {
         HStack(spacing: t.px(10)) {
             Image(systemName: "magnifyingglass").font(.system(size: t.px(18), weight: .semibold)).foregroundStyle(t.color(.muted)).accessibilityHidden(true)
-            ProgrammeSearchField(text: list.text, hint: Self.hint, look: LogFieldLook(t, t.uiFont(.body, 17, 400), align: .left), typing: { typing = $0 }, typed: look)
+            ProgrammeSearchField(text: list.text, hint: Self.hint, short: Self.short, look: LogFieldLook(t, t.uiFont(.body, 17, 400), align: .left), typing: { typing = $0 }, typed: look)
                 .frame(height: max(44, t.px(48)))
             if !list.text.isEmpty {
                 Button { look("") } label: {
@@ -101,12 +101,25 @@ struct ProgrammeChoiceView: View {
 struct ProgrammeSearchField: UIViewRepresentable {
     let text: String
     let hint: String
+    /// The hint where the whole of it does not fit on the field's one line.
+    let short: String
     let look: LogFieldLook
     let typing: (Bool) -> Void
     let typed: (String) -> Void
 
-    func makeUIView(context: Context) -> UITextField {
-        let f = UITextField()
+    final class Field: UITextField {
+        var hints: [NSAttributedString] = [] { didSet { setNeedsLayout() } }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let room = placeholderRect(forBounds: bounds).width
+            guard room > 0, let fits = hints.first(where: { $0.size().width <= room }) ?? hints.last, attributedPlaceholder != fits else { return }
+            attributedPlaceholder = fits
+        }
+    }
+
+    func makeUIView(context: Context) -> Field {
+        let f = Field()
         f.delegate = context.coordinator
         f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         f.autocorrectionType = .no
@@ -118,13 +131,13 @@ struct ProgrammeSearchField: UIViewRepresentable {
         return f
     }
 
-    func updateUIView(_ f: UITextField, context: Context) {
+    func updateUIView(_ f: Field, context: Context) {
         let c = context.coordinator
         c.parent = self
         if c.dressed != look {
             c.dressed = look
             f.defaultTextAttributes = look.attributes(look.ink)
-            f.attributedPlaceholder = NSAttributedString(string: hint, attributes: look.attributes(look.quiet))
+            f.hints = [hint, short].map { NSAttributedString(string: $0, attributes: look.attributes(look.quiet)) }
             f.tintColor = look.tint
             f.keyboardAppearance = look.style == .dark ? .dark : .light
         }
@@ -132,7 +145,7 @@ struct ProgrammeSearchField: UIViewRepresentable {
         if f.text != text { f.text = text }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView f: UITextField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView f: Field, context: Context) -> CGSize? {
         let own = f.intrinsicContentSize
         return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? own.width, height: proposal.height.flatMap { $0.isFinite ? $0 : nil } ?? own.height)
     }

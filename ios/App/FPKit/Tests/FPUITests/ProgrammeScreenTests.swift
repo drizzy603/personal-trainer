@@ -229,8 +229,12 @@ final class ProgrammeScreenTests: XCTestCase {
 
         // iOS 26 takes a drag to the right anywhere as the way back: not before the day has had its say
         guard #available(iOS 26.0, *) else { return }
-        let page = UIViewController(), nav = UINavigationController(rootViewController: UIViewController())
+        let page = UIViewController(), nav = UINavigationController(rootViewController: UIViewController()), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         nav.pushViewController(page, animated: false)
+        window.rootViewController = nav
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
         page.view.addGestureRecognizer(going)
         let back = try XCTUnwrap(nav.interactiveContentPopGestureRecognizer)
         XCTAssertTrue(swipe.gestureRecognizer(going, shouldBeRequiredToFailBy: back))
@@ -334,16 +338,21 @@ final class ProgrammeScreenTests: XCTestCase {
                 for _ in 0..<10 { window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.04)) }
                 let format = UIGraphicsImageRendererFormat()
                 (format.scale, format.opaque) = (2, true)
-                try shoot(UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }, "\(lime ? "lime" : "heavyweight")-stack-\(name)")
+                try shoot(UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { c in
+                    if !window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) { window.layer.render(in: c.cgContext) }
+                }, "\(lime ? "lime" : "heavyweight")-stack-\(name)")
             }
             try picture("rest")
             func scroll(_ v: UIView) -> UIScrollView? { (v as? UIScrollView) ?? v.subviews.lazy.compactMap(scroll).first }
             let list = try XCTUnwrap(scroll(page.view))
+            // as far as it goes at the most: another week has fewer rows than this one
+            var end: CGFloat { max(0, list.contentSize.height + list.adjustedContentInset.top + list.adjustedContentInset.bottom - list.bounds.height) }
             list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y + 150), animated: false)
             try picture("scrolled")
             store.press(.week(9))
             try picture("scrolled-week-9")
-            XCTAssertEqual(list.contentOffset.y + list.adjustedContentInset.top, 150, accuracy: 2, "another week stays where it stands")
+            XCTAssertEqual(list.contentOffset.y + list.adjustedContentInset.top, min(150, end), accuracy: 2, "another week stays where it stands")
+            XCTAssertGreaterThan(end, 20)
             store.press(.day("Pull"))
             try picture("another-day")
             XCTAssertEqual(list.contentOffset.y + list.adjustedContentInset.top, 0, accuracy: 2, "another day is read from its top")

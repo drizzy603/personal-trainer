@@ -48,7 +48,7 @@ struct ProgrammeDayView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach([here ? plan.note : nil, week.note].compactMap { $0 }, id: \.self) { quiet($0).padding(.top, t.px(14)) }
             if let start {
-                ProgrammeStartView(start: start, day: day.id, name: day.name, on: ticked, week: week.n, press: press).padding(.top, t.px(20))
+                ProgrammeStartView(start: start, day: day.id, name: day.name, on: ticked, week: week.n, press: press).padding(.top, t.px(20)).padding(.bottom, t.px(16))
             } else if day.rows.isEmpty {
                 quiet("Nothing on \(day.name) in week \(week.n).").padding(.top, t.px(20)).padding(.bottom, t.px(12))
             } else {

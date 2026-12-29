@@ -187,6 +187,37 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.press(.lift(bench), now: now.addingTimeInterval(0.36)).count, 1)
     }
 
+    /// What the tools ask of it: how many presses counted, whether an answer is on its way, whether the screen lies still.
+    func testWhatCountedAndWhatIsOnItsWay() throws {
+        XCTAssertFalse(desk.waits)
+        _ = desk.shown()
+        XCTAssertTrue(desk.waits, "the programme is being read")
+        setUp()
+        try open()
+        XCTAssertFalse(desk.waits)
+        XCTAssertEqual(desk.presses, 0)
+        _ = desk.press(.week(5), now: now)
+        XCTAssertEqual(desk.presses, 1, "another week is on the glass, though nothing is asked")
+        _ = desk.press(.week(5), now: now)
+        XCTAssertEqual(desk.presses, 1, "the same week again is nothing")
+        _ = desk.press(.week(3), now: now)
+        let (_, read) = try asked(desk.press(.lift(bench), now: now))
+        XCTAssertEqual(desk.presses, 3)
+        XCTAssertTrue(desk.waits)
+        XCTAssertEqual([desk.rests(now.addingTimeInterval(0.34)), desk.rests(now.addingTimeInterval(0.36))], [true, false])
+        _ = desk.press(.lift(press), now: now.addingTimeInterval(0.2))
+        XCTAssertEqual(desk.presses, 3, "too early")
+        _ = desk.answered(read, try reply("lift", "lift"), now: now)
+        XCTAssertFalse(desk.waits)
+        after(1)
+        _ = desk.press(.save, now: now)
+        XCTAssertEqual(desk.presses, 3, "nothing is typed")
+        _ = desk.type("180", .load)
+        _ = desk.press(.save, now: now)
+        XCTAssertEqual(desk.presses, 4)
+        XCTAssertTrue(desk.waits, "it is being saved")
+    }
+
     /// Nothing came of it: it stands where it stood.
     func testAMoveThatComesToNothing() throws {
         let ends: [(Desk.Answer, [Desk.Order])] = [(.failed, [.failed]), (.refused("failed", field: nil, words: nil), []), (.refused("busy", field: nil, words: nil), []), (.refused("bad-args", field: nil, words: nil), [.failed]),
