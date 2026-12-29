@@ -1198,8 +1198,10 @@ week of its own, today the one lift day: today with its Start floating over the 
 place with its float, the workout open in the tab, where the page's runner lies under the bar, and the native Log again
 once that workout is finished; whether the float is on the glass is the iPhone's word (the height its own view measured for itself, null where the page has none, and a screen's last control, which names it), held against the page's model, in which the day's page must be found and whose place must be the one on the glass, and `--self-test` holds the
 reading and the judging of these five states, on one recorded launch's readings with one field wrong at a time); all of it in each room and each phone
-appearance, 188 checks. The Log's launch has the native workout switched off by a policy file; the native workout's own
-(build 68) reads the Log and Progress with the workout small, its bar over the tab bar, and the Log again after it. The selected
+appearance, 212 checks. The Log's launch has the native workout switched off by a policy file; the native workout's own
+(build 68) reads the Log and Progress with the workout small, its bar over the tab bar, and the Log again after it; the native
+programme's (build 69) a page of it on Settings' stack, a day with exercises and one with none, each with its button over the
+bar, and the list after Back. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
 claims. iOS 26.x draws the glass from what a scroll view under the bar shows and in

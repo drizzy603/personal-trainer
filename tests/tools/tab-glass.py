@@ -6,17 +6,18 @@ iOS 26.x draws the glass tab bar's platter and items in the style it reads from 
 container's (FPUI TabBarLook). FPKit's test host draws no window (it has no window scene), so TabBarGroundTests checks
 what 26.x reads there and this reads what it draws: the real app on an iOS 26+ simulator, every Coach screen the shell
 owns, the Coach tab WEB over the page, the native Settings (build 65), the native Progress (build 66), the native Log
-(build 67) and the native workout's small bar over the tab bar (build 68), in each room and each phone appearance. The selected item (its glyph and its title: Coach on the Coach's
+(build 67), the native workout's small bar over the tab bar (build 68) and the native programme's page on Settings (build 69),
+in each room and each phone appearance. The selected item (its glyph and its title: Coach on the Coach's
 screens, Settings on Settings', Progress on Progress', Log on the Log's) must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
 capsule it sits on and against the platter.
 
   tab-glass.py --phone UDID --app App.app [--no-install] [--rooms lime,heavyweight] [--looks light,dark]
                [--only waiting,connect,hub,chat,toast,web,webafter,hubagain,chatagain,settings,settingspage,settingsafter,
                        progress,progresspage,progressafter,log,logday,logplace,logworkout,logafter,
-                       worksmall,workother,workafter]
+                       worksmall,workother,workafter,programme,programmeday,programmeback]
                [--out DIR] [--min 3]
 
-Eight launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
+Nine launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
 -fpIgnoreMarker, -devNav coach, -devTheme; the page's coach calls go to a closed loopback port, -fpApiBase):
   waiting  the Coach tab's WAITING ground (contract 1.4: from the scene's start until the page declares coachHome, at
            most 3 s after its hello's answer), held for a launch of its own: the first launch stages a page that never
@@ -67,6 +68,10 @@ in a bar of its own over it, so that the glass has something new above it on eve
   worksmall   the workout under way and small, over the Log
   workother   the same on Progress
   workafter   the Log again, the small bar gone, after the workout was brought up full once more and discarded
+The ninth is the native programme's (build 69; -devNav settings, a plan of its own), a page on Settings' stack:
+  programme      the programme on a day with exercises, "Add an exercise" floating over the bar
+  programmeday   a day with nothing on it, its strong button over the bar
+  programmeback  the list again after Back
 Whether the float stands there is the iPhone's word: the probe's `float` is the height the button's own view measured for
 itself (null where the page of the iPhone's model has none), and its list of controls, read from that model, names a float
 last. The page's own model, asked at each state, says which float that page has, if any (the expectation: the day's page
@@ -132,7 +137,8 @@ SETTINGS = ('settings', 'settingspage', 'settingsafter')   # the fifth launch's 
 PROGRESS = ('progress', 'progresspage', 'progressafter')   # the sixth launch's (build 66)
 LOG = ('log', 'logday', 'logplace', 'logworkout', 'logafter')   # the seventh launch's (build 67)
 WORK = ('worksmall', 'workother', 'workafter')       # the eighth launch's (build 68)
-STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS + PROGRESS + LOG + WORK
+PROGRAMME = ('programme', 'programmeday', 'programmeback')   # the ninth launch's (build 69)
+STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS + PROGRESS + LOG + WORK + PROGRAMME
 # The bar's size -> the platter's inset from each side and its height, points: the iPhone 17 Pro's bar and the Pro Max's
 # (iPhone 17 Pro Max, iPhone 18 Pro Max), each measured from the platter's edges in a frame over Lime's dark ground.
 PLATTERS = {(402, 83): (21.0, 62.0), (440, 83): (21.0, 62.0)}
@@ -533,6 +539,8 @@ def run_combo(sim, rep, opts, room, look, only, results, cells):
         run_log(sim, rep, opts, room, look, only, results, cells)
     if set(WORK) & set(only):
         run_workout(sim, rep, opts, room, look, only, results, cells)
+    if set(PROGRAMME) & set(only):
+        run_programme(sim, rep, opts, room, look, only, results, cells)
 
 
 def run_again(sim, rep, opts, room, look, only, results, cells):
@@ -834,6 +842,35 @@ def run_workout(sim, rep, opts, room, look, only, results, cells):
         cells.append((st, p, ok))
 
 
+# Today's day with its exercises, and one two days on with nothing on it.
+PLAN_JS = r"""
+setCustomRoutine(buildStarterRoutine({goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1})); _startProgramme();
+var cr = getCustomRoutine(), wd = (new Date().getDay() + 6) % 7, plan = ['Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest'];
+plan[wd] = 'Push'; plan[(wd + 2) % 7] = 'Arms';
+cr.weekPlan = plan; cr.weeks.forEach(function (w) { delete w.weekPlan; w.arms = []; });
+setCustomRoutine(cr); render();
+return { push: getCustomRoutine().weeks[currentWeek - 1].push.length, arms: getCustomRoutine().weeks[currentWeek - 1].arms.length };
+"""
+
+
+def on_programme(st, e):
+    """The page of the programme a state names is the one on the glass: read, no sheet over it, its button laid out over the bar."""
+    own = (e or {}).get('programme') or {}
+    return own.get('kind') == 'plan' and own.get('read') is True and own.get('sheet') is None and own.get('top') is None \
+        and (own.get('over') or 0) > 44 and bool(own.get('rows')) is (st == 'programme')
+
+
+def run_programme(sim, rep, opts, room, look, only, results, cells):
+    """The ninth launch: the programme as a page on Settings' stack, a day of it that is empty, and the list after Back."""
+    stands = {'op': 'programme.wait', 'kind': 'plan', 'ms': 12000}
+    steps = [wait(1500), js('plan', PLAN_JS), wait(1000), {'op': 'settings.wait', 'path': [], 'ms': 8000}, {'op': 'settings.press', 'id': 'programme.routines'}, stands, wait(500),
+             *held_shot('programme', only), {'op': 'programme.press', 'what': 'day', 'i': 1}, stands, wait(500), *held_shot('programmeday', only), {'op': 'settings.back'}, wait(1200), *held_shot('programmeback', only)]
+    native_tab(sim, rep, opts, room, look, only, results, cells, 'settings', PROGRAMME, [steps], {
+        'programme': (['pg'], 'the programme open over it, its button over the bar', 'programme (the programme over the list)'),
+        'programmeday': (['pg'], 'an empty day of the programme, its strong button over the bar', 'programmeday (an empty day of it)'),
+        'programmeback': ([], 'the list again after Back', 'programmeback (the list after the programme)')}, tag='programme', page=on_programme)
+
+
 def yesterday():
     return (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
 
@@ -844,19 +881,21 @@ def held_shot(st, only):
     return [state(st)] + ([dict(mark(st), hold=4000)] if st in only else [])
 
 
-def native_tab(sim, rep, opts, room, look, only, results, cells, tab, states, phases, expect):
+def native_tab(sim, rep, opts, room, look, only, results, cells, tab, states, phases, expect, tag=None, page=None):
     """One launch on a native tab: each of its states as `expect` has it (the pages open, the check's words, the
-    reading's name), the one whose name ends in `after` only when the visit before it was seen, then its item read."""
+    reading's name), the one whose name ends in `after` only when the visit before it was seen, then its item read. `page`:
+    what says that a page the tab does not draw itself (the programme's, `pg`) is the one a state names."""
     theme, _ = ROOMS[room]
     scen = '%s/%s' % (room, look)
     pre = os.path.join(opts.out, '%s-%s' % (room, look))
-    ev = probe(sim, '%s-%s-%s' % (room, look, tab), phases, ['-devNav', tab, '-devTheme', theme],
+    ev = probe(sim, '%s-%s-%s' % (room, look, tag or tab), phases, ['-devNav', tab, '-devTheme', theme],
                lambda label: '%s-%s.png' % (pre, label))
 
-    def native(e, path):
+    def native(st, e, path):
         r, own = root_of(e), (e or {}).get(tab) or {}
+        drawn = page(st, e) if page and path == ['pg'] else bool(own.get('rows') or own.get('blocks'))
         return r.get('selected') == tab and (r.get(tab) or {}).get('mode') == 'native' and own.get('visit') is False \
-            and own.get('path') == path and bool(own.get('rows') or own.get('blocks')) and (r.get('bar') or {}).get('hidden') is False
+            and own.get('path') == path and drawn and (r.get('bar') or {}).get('hidden') is False
     v = root_of(ev.state('visit'))
     visited = (v.get(tab) or {}).get('visit') is True and (v.get('bar') or {}).get('hidden') is True
     for st in states:
@@ -867,10 +906,10 @@ def native_tab(sim, rep, opts, room, look, only, results, cells, tab, states, ph
         p = '%s-%s.png' % (pre, st)
         path, says, what = expect[st]
         if not rep.check(scen, '%s: the shot\'s state (%s selected, the bar shown, %s)' % (st, tab.capitalize(), says),
-                         native(e, path) and (visited or not st.endswith('after')) and os.path.exists(p),
+                         native(st, e, path) and (visited or not st.endswith('after')) and os.path.exists(p),
                          {'selected': r.get('selected'), 'bar': (r.get('bar') or {}).get('hidden'), 'root': r.get(tab),
                           'path': ((e or {}).get(tab) or {}).get('path'), 'visited': visited,
-                          'steps': [{k: x.get(k) for k in ('ev', 'id', 'ok', 'error')} for x in ev if str(x.get('ev')).startswith(tab + '.')],
+                          'steps': [{k: x.get(k) for k in ('ev', 'id', 'what', 'ok', 'error')} for x in ev if str(x.get('ev')).startswith((tab + '.', 'programme.'))],
                           'fellBack': r.get('fellBack'), 'timedOut': ev.timedOut, 'shot': os.path.exists(p)}):
             cells.append((st, p if os.path.exists(p) else None, False))
             continue
@@ -1010,6 +1049,15 @@ def self_test():
             case('%s with %s %r does not hold' % (st, k, v), work_holds(st, dict(works, **{st: dict(works[st], **{k: v})})) is False)
     for k, v in (('place', 'small'), ('bar', False), ('over', True)):
         case('workafter does not hold when the workout before it read %s %r (it was not seen full)' % (k, v), work_holds('workafter', dict(works, workfull=dict(works['workfull'], **{k: v}))) is False)
+
+    # the programme's page, as the probe reports it
+    full = {'kind': 'plan', 'read': True, 'sheet': None, 'top': None, 'over': 60, 'rows': 4}
+    empty = dict(full, rows=0)
+    case('a day with exercises is the state programme, one with nothing on it programmeday, neither the other',
+         [on_programme(st, {'programme': p}) for st in ('programme', 'programmeday') for p in (full, empty)] == [True, False, False, True])
+    for k, v in (('kind', 'log'), ('read', False), ('sheet', 'up'), ('top', 'list'), ('over', 0), ('over', None), ('rows', 0)):
+        case('programme with %s %r does not hold' % (k, v), on_programme('programme', {'programme': dict(full, **{k: v})}) is False)
+    case('nor with no page of it on the glass', on_programme('programme', {'programme': None}) is False and on_programme('programme', None) is False)
 
     # how the report names a control: FPCore's ProgressTap and ShellProbe's progressControls and told()
     for tap, raw in (({'act': 'start', 'value': 'Push'}, 'start'), ({'form': 'run'}, 'form:run'), ({'form': 'activity:Yoga'}, 'form:activity:Yoga'),
