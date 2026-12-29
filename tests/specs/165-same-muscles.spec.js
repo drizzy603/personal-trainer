@@ -1,0 +1,120 @@
+// Another exercise for this one (web 20261229-4): what works the same muscles comes first, wherever a lift is swapped. The library
+// has 264; the swap lists began with the first ten of it, or with the alphabet. The answers below are typed by hand, never computed.
+const { serial, J, eq, lift, plan, session, using } = require('../lib/workout')('165');
+const { assert } = require('../lib/harness');
+
+const alike = (p, name, not, n) => p.evaluate(([a, b, c]) => _exAlike(a, b, c).map((e) => e.name), [name, not || [], n]);
+const DAY = [lift('Bench Press', 3, 8, 185, { isMain: true }), lift('Overhead Press', 3, 8, 115), lift('Tricep Pushdown', 3, 12, 50)];
+
+// What anybody in a gym would take instead, among the eight; and what must not be there at all.
+const TAKE = {
+  'Barbell Bench Press': [['DB Bench Press', 'Machine Chest Press', 'Smith Machine Bench Press'], /Squat|Row|Curl|Lateral Raise|Plank/],
+  'Bench Press': [['DB Bench Press', 'Machine Chest Press'], /Squat|Row|Curl|Plank|^Bench Press$/],
+  'Overhead Press': [['Seated DB Shoulder Press', 'Smith Machine Shoulder Press', 'Machine Shoulder Press'], /Bench|Row|Curl|Squat/],
+  'Cable Fly': [['Pec Deck', 'Cable Crossover', 'DB Fly'], /Shoulder|Row|Rear Delt/],
+  'DB Lateral Raise': [['Cable Lateral Raise'], /Bench|Leg|Calf|Curl$/],
+  'Tricep Pushdown': [['Reverse Grip Pushdown', 'Single-Arm Cable Pushdown', 'Overhead Tricep Extension'], /Pulldown|Curl|Squat/],
+  'Lat Pulldown': [['Underhand Lat Pulldown', 'Machine Pulldown', 'Chin Up'], /Press|Squat|Triceps/],
+  'Barbell Row': [['Single Arm DB Row', 'Bent Over DB Row'], /^(?!.*Row)/],
+  'Face Pull': [['Rear Delt Fly', 'Cable Rear Delt Fly', 'Band Pull Apart'], /Press|Curl|Squat/],
+  'Barbell Curl': [['Preacher Curl', 'Cable Curl', 'DB Curl'], /Leg Curl|Nordic|Wrist|Press/],
+  'Hammer Curl': [['Cross-Body Hammer Curl', 'Cable Rope Hammer Curl'], /Leg Curl|Press/],
+  'Barbell Back Squat': [['Leg Press', 'Goblet Squat', 'Bulgarian Split Squat'], /Calf|Curl|Row|Pistol|Skater|Jump/],
+  'Romanian Deadlift': [['Stiff-Leg Deadlift', 'Good Morning', 'Single-Leg Romanian Deadlift'], /Squat|Press|Barbell Curl|Calf/],
+  'Conventional Deadlift': [['Romanian Deadlift', 'Stiff-Leg Deadlift'], /Press|Calf|Barbell Curl/],
+  'Seated Leg Curl': [['Lying Leg Curl', 'Nordic Curl'], /Barbell Curl|Extension|Press|Hammer/],
+  'Leg Extension': [['Sissy Squat'], /Leg Curl|Triceps|Calf/],
+  'Standing Calf Raise': [['Seated Calf Raise', 'Donkey Calf Raise', 'Leg Press Calf Raise'], /Lateral|Front Raise|Leg Raise|Squat|Leg Curl|Sled|Jump/],
+  'Hip Thrust': [['Glute Bridge', 'Single-Leg Hip Thrust'], /Press|Row|Leg Extension|Calf/],
+  Plank: [['Hollow Body Hold'], /Press|Row|Squat|Crunch|Sit Up/],
+  'Russian Twist': [['Bicycle Crunch', 'Cable Woodchop'], /Bench|Row|Squat|Plank/],
+  'Triceps Pushdown': [['Reverse Grip Pushdown', 'Overhead Tricep Extension'], /Pulldown|Curl|Squat|^Tricep Pushdown$/],
+  'Pull-Ups': [['Chin Up', 'Neutral Grip Pull Up', 'Lat Pulldown'], /Press|Squat|^Pull Up$/],
+};
+serial('A: twenty lifts, what anybody would take instead', () => using({ seed: plan(DAY) }, async (app, p) => {
+  const wrong = [];
+  for (const [name, [want, not]] of Object.entries(TAKE)) { const got = await alike(p, name); const miss = want.filter((w) => !got.includes(w)), odd = got.filter((g) => not.test(g)); if (got.length < 3 || got.length > 8 || miss.length || odd.length || got.includes(name)) wrong.push(name + ': ' + got.join(', ') + (miss.length ? ' | missing ' + miss.join(', ') : '') + (odd.length ? ' | odd ' + odd.join(', ') : '')); }
+  assert(!wrong.length, '\n  ' + wrong.join('\n  '));
+}));
+
+// The names a coach or an owner writes, each with the library's entry it means (its cues stand behind it in the workout, too). Half of
+// these found nothing, and a plain name could find another lift: Deadlift the sumo, Lunge the curtsy, Reverse Pec Deck the chest's.
+const MEANS = {
+  'Barbell Back Squat': 'Squat, Squats, Back Squat, Barbell Squat, Back Squats, BB Back Squat', 'Conventional Deadlift': 'Deadlift, Deadlifts, Barbell Deadlift', 'Romanian Deadlift': 'RDL, Romanian Deadlift (RDL), Dumbbell Romanian Deadlift, DB RDL, Romanian Deadlifts',
+  'Barbell Bench Press': 'Bench, Bench Press, Flat Bench Press, Bench Press (Top Set), BB Bench Press', 'DB Bench Press': 'Dumbbell Bench Press, Flat Dumbbell Press, Dumbbell Press', 'Incline Dumbbell Press': 'Incline Press, Incline DB Press, Incline Dumbbell Bench Press, Dumbbell Incline Press', 'Incline Barbell Press': 'Incline Bench Press, Incline Barbell Bench Press',
+  'Close Grip Bench Press': 'Close-Grip Bench Press', 'Seated DB Shoulder Press': 'Shoulder Press, Dumbbell Shoulder Press, Seated Dumbbell Shoulder Press, Seated Dumbbell Press', 'Overhead Press': 'Military Press, OHP, Standing Overhead Press, Barbell Overhead Press, Strict Press',
+  'Barbell Row': 'Row, Rows, Bent Over Row, Bent-Over Barbell Row, Barbell Bent-Over Row, Barbell Rows', 'Single Arm DB Row': 'Dumbbell Row, One-Arm Dumbbell Row, Single-Arm Dumbbell Row', 'Seated Cable Row': 'Cable Row, Seated Row, Seated Cable Rows, Cable Seated Row', 'Chest Supported Row': 'Chest-Supported Row, Chest-Supported Dumbbell Row',
+  'Pull Up': 'Pull-Up, Pull-Ups, Pullups, Pull Ups', 'Chin Up': 'Chin-Up, Chin-Ups, Chinups', 'Lat Pulldown': 'Lat Pull-Down, Pulldown, Pulldowns, Lat Pulldowns, Lat Pull Down', 'Push Up': 'Push-Up, Push-Ups, Pushups', Dips: 'Dip, Parallel Bar Dips, Weighted Dips, Tricep Dips',
+  'Barbell Curl': 'Curl, EZ Bar Curl, EZ-Bar Curl, Barbell Curls', 'DB Curl': 'Bicep Curl, Biceps Curl, Dumbbell Curl, Dumbbell Bicep Curl, Dumbbell Curls', 'Hammer Curl': 'Hammer Curls, Dumbbell Hammer Curl', 'Incline DB Curl': 'Incline Dumbbell Curl', 'Seated Leg Curl': 'Leg Curl, Hamstring Curl, Leg Curls', 'Lying Leg Curl': 'Lying Hamstring Curl, Lying Leg Curls',
+  'Tricep Pushdown': 'Triceps Pushdown, Tricep Pushdowns, Rope Pushdown, Triceps Rope Pushdown, Cable Pushdown', 'Overhead Tricep Extension': 'Triceps Extension, Overhead Triceps Extension, Cable Overhead Triceps Extension', 'Skull Crushers': 'Skull Crusher, Skullcrushers',
+  'DB Lateral Raise': 'Lateral Raise, Lateral Raises, Dumbbell Lateral Raise, Side Lateral Raise, Side Raise', 'Rear Delt Fly': 'Rear Delt Flyes, Reverse Fly, Reverse Pec Deck, Rear Delt Raise', 'Face Pull': 'Face Pulls, Cable Face Pull', 'Cable Fly': 'Chest Fly, Cable Flyes, Cable Chest Fly', 'DB Fly': 'Dumbbell Fly, Dumbbell Flyes', 'Pec Deck': 'Pec Deck Fly, Machine Fly',
+  'Leg Extension': 'Leg Extensions', 'Standing Calf Raise': 'Calf Raise, Calf Raises, Standing Calf Raises', 'Seated Calf Raise': 'Seated Calf Raises', 'Walking Lunge': 'Lunge, Lunges, Walking Lunges, Dumbbell Lunge, Dumbbell Walking Lunges', 'Bulgarian Split Squat': 'Split Squat, Bulgarian Split Squats, Dumbbell Bulgarian Split Squat', 'Step Up': 'Step-Up, Step-Ups, Dumbbell Step-Ups',
+  'Hip Thrust': 'Hip Thrusts, Barbell Hip Thrust', 'Glute Bridge': 'Glute Bridges', 'Hanging Leg Raise': 'Leg Raise, Hanging Leg Raises, Hanging Knee Raise', Crunch: 'Crunches', 'Cable Crunch': 'Cable Crunches, Kneeling Cable Crunch', 'Sit Up': 'Sit-Up, Sit-Ups, Situps', Plank: 'Planks, Front Plank, Plank Hold', 'Side Plank': 'Side Planks', 'Ab Wheel Rollout': 'Ab Wheel, Ab Wheel Rollouts, Ab Rollout',
+  'Farmer Carry': 'Farmers Walk, Farmer\u2019s Walk, Farmers Carry', 'Barbell Shrug': 'Shrug, Shrugs, Barbell Shrugs', 'Good Morning': 'Good Mornings', 'Kettlebell Swing': 'Kettlebell Swings, KB Swing', 'Trap Bar Deadlift': 'Hex Bar Deadlift, Trap Bar Deadlifts', 'Goblet Squat': 'Goblet Squats, Dumbbell Goblet Squat', 'Lat Pulldown ': 'Lat Pulldown to Chest', 'Push Up ': 'Push-Up Plus', 'Front Squat': 'Barbell Front Squat', 'Arnold Press': 'Arnold Presses, Dumbbell Arnold Press',
+};
+// The same as other training apps write them, what the lift is done with in a bracket behind it.
+const BRACKET = {
+  'Barbell Bench Press': 'Bench Press (Barbell)', 'DB Bench Press': 'Bench Press (Dumbbell)', 'Smith Machine Bench Press': 'Bench Press (Smith Machine)', 'Incline Barbell Press': 'Incline Bench Press (Barbell)', 'Incline Dumbbell Press': 'Incline Bench Press (Dumbbell)', 'Smith Machine Incline Press': 'Incline Bench Press (Smith Machine)',
+  'Decline Barbell Press': 'Decline Bench Press (Barbell)', 'Decline DB Press': 'Decline Bench Press (Dumbbell)', 'Machine Chest Press': 'Chest Press (Machine)', 'Incline Machine Press': 'Incline Chest Press (Machine)', 'DB Fly': 'Chest Fly (Dumbbell)', 'Pec Deck': 'Chest Fly (Machine)', 'Cable Fly': 'Chest Fly (Cable), Cable Fly Crossovers',
+  'Barbell Back Squat': 'Squat (Barbell)', 'Smith Machine Squat': 'Squat (Smith Machine)', 'Pause Squat': 'Pause Squat (Barbell)', 'Box Squat': 'Box Squat (Barbell)', 'Hack Squat': 'Hack Squat (Machine)', 'Conventional Deadlift': 'Deadlift (Barbell), Deadlift (Dumbbell)', 'Romanian Deadlift': 'Romanian Deadlift (Barbell), Romanian Deadlift (Dumbbell)', 'Trap Bar Deadlift': 'Deadlift (Trap Bar)',
+  'Overhead Press': 'Overhead Press (Barbell), Seated Overhead Press (Barbell)', 'Seated DB Shoulder Press': 'Overhead Press (Dumbbell), Shoulder Press (Dumbbell), Seated Overhead Press (Dumbbell), Standing Dumbbell Overhead Press', 'Machine Shoulder Press': 'Shoulder Press (Machine), Seated Shoulder Press (Machine)', 'Smith Machine Shoulder Press': 'Overhead Press (Smith Machine)', 'Arnold Press': 'Arnold Press (Dumbbell)',
+  'DB Lateral Raise': 'Lateral Raise (Dumbbell), Seated Lateral Raise (Dumbbell)', 'Cable Lateral Raise': 'Lateral Raise (Cable), Lateral Cable Raise', 'Front Raise': 'Front Raise (Dumbbell)', 'Rear Delt Fly': 'Rear Delt Reverse Fly (Dumbbell)', 'Upright Row': 'Upright Row (Barbell)', 'Barbell Shrug': 'Shrug (Barbell)',
+  'Barbell Row': 'Bent Over Row (Barbell)', 'Bent Over DB Row': 'Bent Over Row (Dumbbell)', 'Pendlay Row': 'Pendlay Row (Barbell)', 'Seated Cable Row': 'Seated Row (Cable), Seated Cable Row - V Grip (Cable)', 'Machine Low Row': 'Seated Row (Machine)', 'Lat Pulldown': 'Lat Pulldown (Cable), Lat Pulldown (Machine)', 'Close Grip Lat Pulldown': 'Lat Pulldown - Close Grip (Cable)', 'Straight Arm Pulldown': 'Straight Arm Lat Pulldown (Cable)', 'Pull Up': 'Pull Up (Assisted)',
+  'Barbell Curl': 'Bicep Curl (Barbell)', 'DB Curl': 'Bicep Curl (Dumbbell)', 'Cable Curl': 'Bicep Curl (Cable)', 'Machine Curl': 'Bicep Curl (Machine)', 'Hammer Curl': 'Hammer Curl (Dumbbell)', 'Preacher Curl': 'Preacher Curl (Barbell)', 'Reverse Curl': 'Reverse Curl (Barbell)',
+  'Skull Crushers': 'Skullcrusher (Barbell), Lying Triceps Extension', 'DB Skull Crusher': 'Skullcrusher (Dumbbell)', 'Overhead Tricep Extension': 'Triceps Extension (Cable), Triceps Extension (Dumbbell)', 'Tricep Pushdown': 'Triceps Pushdown (Cable - Straight Bar)',
+  'Leg Press': 'Leg Press (Machine)', 'Leg Extension': 'Leg Extension (Machine), Seated Leg Extension', 'Lying Leg Curl': 'Lying Leg Curl (Machine)', 'Seated Leg Curl': 'Seated Leg Curl (Machine)', 'Nordic Curl': 'Nordic Hamstrings Curls', 'Leg Press Calf Raise': 'Calf Press (Machine)', 'Standing Calf Raise': 'Standing Calf Raise (Machine)', 'Walking Lunge': 'Lunge (Dumbbell)',
+  'Hip Thrust': 'Hip Thrust (Barbell), Hip Thrust (Machine)', 'Hip Abduction': 'Hip Abduction (Machine)', 'Hip Adduction': 'Hip Adduction (Machine)', 'Good Morning': 'Good Morning (Barbell)', 'Back Extension': 'Back Extension (Hyperextension)', 'Russian Twist': 'Russian Twist (Weighted)',
+};
+const NOTHING = ['Shrug (Dumbbell)', 'Lateral Raise (Machine)', 'Treadmill', 'Stretching', 'Jump Rope', 'Mobility Flow', 'Mystery Press Thing', 'Neck Curl Extension', 'Leg Day Finisher', 'Reverse', 'Cable', 'Up', 'Dumbbell Shrug', 'Machine Squat', 'Reverse Hip Thrust', ''];
+serial('A: the names people write find the entry they mean, and every entry itself', () => using({ seed: plan(DAY) }, async (app, p) => {
+  const got = await p.evaluate(([M, no]) => {
+    const say = (n) => { const e = _exLibEntry(n); return e ? e.name : '-'; }, wrong = [];
+    M.flatMap((T) => Object.entries(T)).forEach(([want, names]) => names.split(', ').forEach((n) => { if (say(n) !== want.trim()) wrong.push(n + ': ' + say(n) + ', not ' + want); }));
+    no.forEach((n) => { if (say(n) !== '-') wrong.push(n + ': ' + say(n) + ', not -'); });
+    getAllExercises().forEach((e) => { if (say(e.name) !== e.name) wrong.push(e.name + ': ' + say(e.name)); });
+    ['Lunge', 'Leg Press'].forEach((n) => { saveCustomExercise({ name: n, cat: 'Legs', muscles: 'Mine', equip: 'Bodyweight', desc: '', tips: ['Mine'], _custom: true }); if ((_exLibEntry(n.toLowerCase()) || {}).muscles !== 'Mine') wrong.push('the owner\u2019s own ' + n + ' is not found first'); });
+    saveCustomExercise({ name: 'Garage Rows', cat: 'Pull', muscles: 'Mine', equip: 'Barbell', desc: '', tips: ['Mine'], _custom: true }); if (say('Garage-Row') !== 'Garage Rows') wrong.push('the owner\u2019s own in another spelling: ' + say('Garage-Row'));
+    return wrong;
+  }, [[MEANS, BRACKET], NOTHING]);
+  assert(!got.length, got.length + ' wrong\n  ' + got.join('\n  '));
+}));
+
+serial('A: nothing that stands on the day, the ones done before in front, no more than asked for', () => using({ seed: plan(DAY, { seed: { kt_sessions: J([session(-3, { 'Machine Chest Press': [[140, 10]] }), session(-9, { 'Incline Machine Press': [[90, 10]] })]) } }) }, async (app, p) => {
+  const got = await alike(p, 'Bench Press', ['DB Bench Press']);
+  eq(got.slice(0, 1), ['Machine Chest Press'], 'the one done last week leads: ' + got.join(', ')); assert(!got.includes('DB Bench Press'), 'one of the day is not offered: ' + got.join(', '));
+  eq((await alike(p, 'Bench Press', [], 3)).length, 3, 'three');
+}));
+
+// Under another name than the library's, a lift done before is offered as it is written in the logs, or its history would split in two.
+serial('A: a lift done before keeps the name it was logged under, and one of the day is known by any name', () => using({ seed: plan(DAY, { seed: { kt_sessions: J([session(-3, { 'Dumbbell Shoulder Press': [[45, 10]], 'Machine Shoulder Press (Paused)': [[90, 8]] }), session(-12, { 'Seated Dumbbell Press': [[45, 9]] })]) } }) }, async (app, p) => {
+  const got = await alike(p, 'Overhead Press'); eq(got[0], 'Dumbbell Shoulder Press', 'as it was logged last: ' + got.join(', ')); assert(!got.includes('Seated DB Shoulder Press') && got.includes('Machine Shoulder Press'), 'once, and a lift with a bracket is another: ' + got.join(', '));
+  assert(!(await alike(p, 'Overhead Press', ['Shoulder Press'])).some((n) => /^(Dumbbell|Seated DB) Shoulder Press$/.test(n)), 'on the day under a third name');
+}));
+
+serial('A: a lift of the owner\u2019s own: by its muscles where it names them, else by its group; a name nobody knows gives none', () => using({ seed: plan(DAY) }, async (app, p) => {
+  await p.evaluate(() => { saveCustomExercise({ name: 'Rope Thing', cat: 'Push', muscles: 'Triceps', equip: 'Cable Machine', desc: '', tips: [], _custom: true }); saveCustomExercise({ name: 'Garage Move', cat: 'Legs', muscles: 'Not specified', equip: 'Not specified', desc: '', tips: [], _custom: true }); });
+  const rope = await alike(p, 'Rope Thing'), garage = await alike(p, 'Garage Move'); assert(rope.includes('Tricep Pushdown'), 'triceps: ' + rope.join(', '));
+  assert(garage.length === 8 && garage[0] === 'Barbell Back Squat', 'its group, the well known first: ' + garage.join(', ')); eq(await alike(p, 'Xyzzy Qwerty'), [], 'an unknown one');
+}));
+
+// Five hundred workouts read name by name took 0.2 s on a Mac: a name is looked up once, however often it was logged.
+serial('A: a long log costs nothing: each name in it is looked up once', () => using({ seed: plan(DAY, { seed: { kt_sessions: J(Array.from({ length: 60 }, (_, i) => session(-1 - i, { 'Bench Press': [[185, 5]], 'Pull-Ups': [[0, 8]], 'Odd Thing': [[20, 8]] }))) } }) }, async (app, p) => {
+  const n = await p.evaluate(() => { const real = _exLibEntry; let n = 0; _exLibEntry = (x) => { n++; return real(x); }; _exAlike('Overhead Press', ['Tricep Pushdown']); _exLibEntry = real; return n; });
+  assert(n <= 6, n + ' looked up for three names in the log');
+}));
+
+const FOUR = DAY.concat(lift('Seated DB Shoulder Press', 3, 10, 40));   // the likest one stands on the day itself
+serial('B: Routines: a swap opens on them, typing searches all', () => using({ native: true, seed: plan(FOUR) }, async (app, p) => {
+  const S = '#rtSheet ', hits = () => p.$$eval(S + '.kt-bd-hit', (a) => a.map((e) => e.dataset.n));
+  await p.evaluate(() => { switchTab('settings'); openRoutines('Push'); }); await p.click('#rt-card-Push .kt-rt-open[data-n="Overhead Press"]'); await p.click(S + 'button:has-text("Change exercise")');
+  assert(/Works the same muscles/.test(await app.raw(S + '.kt-bd-pick')), 'it says so'); eq((await hits()).slice(0, 2), ['Smith Machine Shoulder Press', 'Single-Arm DB Shoulder Press'], 'the first two');
+  await p.type('#rtSwapSearch', 'curl'); const found = await hits(); assert(found.length === 10 && found.every((n) => /curl/i.test(n)), 'typing: ' + found.join(', ')); assert(!/Works the same muscles/.test(await app.raw(S + '.kt-bd-pick')), 'and no longer said');
+  await p.click(S + '.kt-bd-hit[data-n="Barbell Curl"]'); eq(await app.raw('#rtEditTitle'), 'Barbell Curl', 'any exercise can be taken');
+}));
+
+serial('B: the open workout: a swap opens on them, an added one as before', () => using({ native: true, seed: plan(FOUR) }, async (app, p) => {
+  const L = '#runner-ex-picker-list', heads = () => p.$$eval(L + ' > div', (a) => a.map((e) => e.textContent.trim()).filter(Boolean)), first = () => p.$$eval(L + ' button[data-n]', (a) => a.slice(0, 2).map((e) => e.dataset.n));
+  await app.start(); await app.pill(2); await app.edit(); await p.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]');
+  eq([(await heads())[0], await first()], ['Works the same muscles', ['Smith Machine Shoulder Press', 'Single-Arm DB Shoulder Press']], 'a swap');
+  await p.evaluate(() => closeRunnerExEdit()); await app.wait(400); await app.edit(); await app.sheet('+ Add exercise after'); assert((await heads())[0] !== 'Works the same muscles', 'an added one: ' + (await heads())[0]);
+}));

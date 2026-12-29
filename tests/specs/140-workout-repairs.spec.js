@@ -537,7 +537,7 @@ serial('31: another day\u2019s log stops nothing, and a workout under way is res
   await app.log(1); await START(p); await app.wait(500);
   const w = await ways(app); eq([w.sheet, w.runner, await app.rows()], [false, true, ['185 × 8']], 'the same workout');
 }));
-const heads = (app) => app.page.$$eval('#runner-ex-picker-list > div', (a) => a.map((e) => e.textContent.trim()).filter(Boolean));
+const heads = (app) => app.page.$$eval('#runner-ex-picker-list > div', (a) => a.map((e) => e.textContent.trim()).filter((x) => x && x !== 'Works the same muscles'));   // that one first at a swap: spec 165
 const picker = async (app) => { await app.start(); await app.edit(); await app.page.click('#runner-ex-edit-sheet [onclick*="_openRunnerExPicker()"]'); };
 const create = async (app, name) => { await app.page.fill('#runner-ex-picker-q', name); await app.page.click('#runner-ex-picker-list button:has-text("Create")'); return (await app.get('kt_custom_ex')).map((e) => [e.name, e.cat]); };
 serial('32: the picker\u2019s day section reads the day\u2019s own name, on Legs2 too, where a new lift is one for the legs', () => using({ seed: plan([lift('Leg Press', 2, 10, 200), INCLINE()], { slot: 'Legs2', edit: (r) => { r.dayNames = { Legs2: 'Lower B' }; } }) }, async (app) => {
