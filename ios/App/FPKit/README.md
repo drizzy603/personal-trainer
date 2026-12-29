@@ -98,7 +98,7 @@ and spec 122 holds TrovoShellPlugin's `pluginMethods`, the harness's `SHELL_METH
 `SHELL_METHODS['61']`) and the page's `_FP_INTENTS` to it.
 
 The native pieces (`ShellContract.binaryScreens`) are `coach` (the chat), `coachHome` (the native Coach tab), `settings`
-(the native Settings tab, from build 65), `progress` (build 66), `log` (build 67) and `tabs` (the native tab bar root), and they depend on each other. `ShellPieces` (`Pieces.swift`) is the one rule for
+(the native Settings tab, from build 65), `progress` (build 66), `log` (build 67), `workout` (build 68, a layer over the Log) and `tabs` (the native tab bar root), and they depend on each other. `ShellPieces` (`Pieces.swift`) is the one rule for
 the gate at scene connect, every hello, every cascade inside a document and the status Settings > About shows: `tabs` is
 on iff its own checks pass and the scene's root is a live tab root; `coachHome` iff its own checks pass, `tabs` is on
 and `coach`'s own checks pass; `settings` iff its own checks pass and `tabs` is on, and nothing needs it; `progress` (build 66) and `log` (build 67) exactly as `settings` (`ShellTabs.overPage`), and none of the three needs another; `workout` (build 68, the open workout: a layer over the Log, `ShellTabs.layers`) iff its own checks pass and `log` is on, so whatever takes the Log takes it too, and nothing needs it; `coach` is joint with `coachHome` under a live tab root (the Coach tab's stack is its
@@ -160,22 +160,26 @@ page-built file whole: every key it holds must be one the decoder reads, of its 
 again must be the row that was sent. The decoder takes a renamed key as unset without a word, so that case is what finds
 one: a new key gets its place in the case's lists.
 
-`WorkoutModel` (build 68, `WorkoutModel.swift`) is the open workout, whole at every change: the exercises with their sets,
-`at` (the set to be done next and its two numbers), `rest`, `ask`, `offer`, the one big `button`, `say`, and at the end the
-summary, a page of the Log's blocks with two of its own touches (`facts` that are `big`, `records`). It is stricter than the
-others where nothing could stand: another version or state, no `id`, no exercise that can be read, no button, a summary
-without its Done. All else is left out and named in `skipped`. What only the glass knows is `WorkoutKept`: the numbers
-typed or stepped (`WorkoutFields`), each until the page puts others there (`at.n`, or another set), sent only when touched;
-the exercise looked at while another is next; the answered question opened again; what the page refused; and the page's
-wishes (`show`, `say`), followed once each and counted anew in every document. `WorkoutDesk.sheet` is the one sheet that
-stands over it, and `WorkoutFix` what stands on that of a set that is put right. **`WorkoutDesk` decides every press**, and whoever holds the views only carries out its orders: which press
+`WorkoutModel` (build 68, `WorkoutModel.swift`) is the open workout, whole at every change: the exercises with their
+sets, `at` (the set to be done next and its two numbers), `rest`, `ask`, `offer`, the one big `button`, `say`, and at
+the end the summary, a page of the Log's blocks with two of its own touches (`facts` that are `big`, `records`). It is
+stricter than the others where nothing could stand: another version or state, no `id`, no exercise that can be read, no
+button, a summary without its Done. All else is left out and named in `skipped`. What only the glass knows is
+`WorkoutKept`: the numbers typed or stepped (`WorkoutFields`), each until the page puts others there (`at.n`, or another
+set), sent only when touched; the exercise looked at while another is next; the answered question opened again; what the
+page refused; and the page's wishes (`show`, `say`), followed once each and counted anew in every document. When only
+the document is new and the exercise, the set and the unit are the same, the numbers on the glass stay and the page is
+told them again (`Wish.tell`): it has started again from what was stored, and never heard of the last steps.
+`WorkoutDesk.sheet` is the one sheet that stands over it, and `WorkoutFix` what stands on that of a set that is put
+right. **`WorkoutDesk` decides every press**, and whoever holds the views only carries out its orders: which press
 counts (two quick taps are one; what a press may have put under the finger rests 0.35 s, 0.9 s after one that takes
-something away or answers for good, counted again from the change it made; the big button does another thing each time, so
-it rests 0.9 s whenever its meaning changed), what it asks of the page, the one nonce a set keeps until it is known to be
-in, what an answer means, what the hand feels, the end of a rest told once. `WorkoutClock` gives a rest's digits, words and share at a
-moment, and `PlateLine` the plates for the weight under the finger, which no message could follow. Fixtures:
-`Fixtures/workout`, all the page's (`node tests/golden/dump-workout.js`): 28 workouts, each read whole and written out
-again, and `plates.json`, the page's own line for every load a barbell shows.
+something away or answers for good, counted again from the change it made; the big button does another thing each time,
+so it rests 0.9 s whenever its meaning changed or the rest it led back to is over; a row chosen in a "…" menu is a press
+too, `Press.menu`, and rests the whole screen), what it asks of the page, the one nonce a set keeps until it is known to
+be in, what an answer means, what the hand feels, the end of a rest told once. `WorkoutClock` gives a rest's digits,
+words and share at a moment, and `PlateLine` the plates for the weight under the finger, which no message could follow.
+Fixtures: `Fixtures/workout`, all the page's (`node tests/golden/dump-workout.js`): 28 workouts, each read whole and
+written out again, and `plates.json`, the page's own line for every load a barbell shows.
 
 ### Stream (build 63): a streamed answer put back together
 
@@ -1122,18 +1126,26 @@ identity whatever stands between them. Every size is a point at the large text s
   way, the sets and the slot away; the button stands over the keys and files what is typed. VoiceOver hears the next set
   with the numbers that stand there now (`WorkoutSets.Next`), the others in the page's words.
 - *A field is asked to take the keys once.* An answer that stands at a field wants it to have them (`LogFormWish`, the
-  forms' and the workout's alike): the wish is met the moment the keys come and never asked again, so a screen drawn anew
-  after the owner has put them away leaves them away; and nothing asks while nobody sees the full size.
+  forms' and the workout's alike): the wish is met the moment the keys come and never asked again, so a screen drawn
+  anew after the owner has put them away leaves them away; and nothing asks while nobody sees the full size (`wrong`: a
+  field refused meanwhile asks as the workout fills the screen again).
 - *A long row of sets* scrolls: two rows are drawn while a rest runs, one in each water, and the second follows the first
   (`workoutSlid`). A finger that begins on it moves the row, not the exercises: the pan to the side
   (`ProgressMonthSwipe`, Progress' month) waits for a scroll view under the finger that is wider than its room.
+- *A "…" menu* is UIKit's own and opens without asking the desk. So the row chosen in it goes to the desk
+  (`Press.menu`), and the whole screen rests (`Hooks.chosen`, `RootTabController.beginRest(whole: true)`): before, the
+  second of two quick taps on Discard opened the exercise's own menu over the question (`testTheMenus`, seen on film on
+  28 Dec).
+- *A record* is drawn where the question stands: over it in the rest, and at the end once nothing is left
+  (`WorkoutAllDone`), where a last set's record was felt in the hand and written nowhere.
 - *A workout that waits* (a draft that was left) is only seen: nothing on it is pressed but the big button and the row at
   the top.
-- *Its own sheets and the Log's forms* share `Tabs/SheetSlot.swift`. `SheetSlot` is the one sheet a controller has over it,
-  by its kind: another thing of the same kind is drawn by the sheet that is up, one of another kind comes once that has
-  gone, and over anything else of the iPhone's none comes. `FittedSheet` is as tall as what stands on it, and takes no touch
-  and no drag until it has stood for its rest: 0.35 s for a form, 0.9 s for the workout's, which come up under the finger
-  that asked for them. What takes the workout away takes the sheet along, and nothing on it is saved.
+- *Its own sheets and the Log's forms* share `Tabs/SheetSlot.swift`. `SheetSlot` is the one sheet a controller has over
+  it, by its kind: another thing of the same kind is drawn by the sheet that is up, one of another kind comes once that
+  has gone, and over anything else of the iPhone's none comes. `FittedSheet` is as tall as what stands on it, and takes
+  no touch and no drag until it has stood for its rest, 0.35 s for a form and for the workout's alike; the workout's
+  desk takes no press at all for 0.9 s, counted from the press that asked for the sheet. What takes the workout away
+  takes the sheet along, and nothing on it is saved.
 
 ShellProbe presses it with `workout.press`, `.step`, `.type`, `.away` and `.wait` (`WorkoutProbe` lists them) and its state's
 `workout` says where it stands, which sheet is over it, whether the screen is kept on, and what there is to press.

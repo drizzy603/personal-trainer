@@ -19,7 +19,7 @@ bar up (f_log.py's WORKOUT: what stands there when the native one is off). The L
   wkt-policy    screens.workout "off" in the policy file with the workout full, with a sheet up and small on another tab: the
                 DECK at once with the same sets, nothing of the native one left on the glass, the native Log untouched; "on"
                 again: the next document has the native one again, waiting, and Resume goes on with it
-  wkt-switch    this iPhone's switch (About > Native workout): off, the DECK at once; on, FULL at once, the same sets
+  wkt-switch    this iPhone's switch (About > Native workout): off, the DECK at once; on, the SMALL bar at once, the same sets
   wkt-twice     double taps: Start (one workout, no overview), Log set (one set, and the rest not skipped), Finish (one
                 question, one yes, one log), Done (the LOG, nothing opened there), Discard and its Undo (the same bytes back)
   wkt-marker    a crash marker of the workout left behind: the next launch has the native Log with every other piece, START
