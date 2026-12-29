@@ -17,6 +17,25 @@
   130
  ],
  "sets": "5 sets of 5",
+ "reads": [
+  "Week 1, 175 lb, 4 sets of 6",
+  "Week 2, 180 lb, 4 sets of 6",
+  "Week 3, 195 lb, 5 sets of 5",
+  "Week 4, 132.5 lb, 2 sets of 6",
+  "Week 5, 205 lb, 5 sets of 5",
+  "Week 6, 210 lb, 5 sets of 5",
+  "Week 7, 215 lb, 5 sets of 5",
+  "Week 8, 132.5 lb, 2 sets of 6",
+  "Week 9, 220 lb, 5 sets of 4",
+  "Week 10, 225 lb, 5 sets of 4",
+  "Week 11, 230 lb, 5 sets of 4",
+  "Week 12, 132.5 lb, 2 sets of 4"
+ ],
+ "ends": [
+  "195 lb in week 3",
+  "230 lb by week 11"
+ ],
+ "foot": "Weeks 4, 8 and 12 are lighter.",
  "load": {
   "unit": "lb",
   "step": 5,

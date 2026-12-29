@@ -1,8 +1,8 @@
 {
  "key": "1791280800000:2026-10-06",
  "title": "Chest + Back",
- "sub": "Tuesday, October 6, 7 sets",
- "say": "Your records and your working weights follow.",
+ "sub": "Tuesday, October 6, 7 sets, 4,345 lb lifted",
+ "say": "Tap a set to put it right. Your records and your working weights follow.",
  "lifts": [
   {
    "i": 0,
@@ -67,6 +67,10 @@
     {
      "n": 1,
      "text": "185 lb × 6",
+     "lines": [
+      "185 lb",
+      "6 reps"
+     ],
      "load": "185",
      "count": "6",
      "effort": "7",
@@ -76,6 +80,10 @@
     {
      "n": 2,
      "text": "185 lb × 6",
+     "lines": [
+      "185 lb",
+      "6 reps"
+     ],
      "load": "185",
      "count": "6",
      "effort": "8",
@@ -85,6 +93,10 @@
     {
      "n": 3,
      "text": "185 lb × 5",
+     "lines": [
+      "185 lb",
+      "5 reps"
+     ],
      "load": "185",
      "count": "5",
      "effort": "10",
@@ -148,6 +160,10 @@
     {
      "n": 1,
      "text": "30 lb × 10",
+     "lines": [
+      "30 lb",
+      "10 reps"
+     ],
      "load": "30",
      "count": "10",
      "effort": "8",
@@ -157,6 +173,10 @@
     {
      "n": 2,
      "text": "30 lb × 10",
+     "lines": [
+      "30 lb",
+      "10 reps"
+     ],
      "load": "30",
      "count": "10",
      "effort": "8",
@@ -220,6 +240,10 @@
     {
      "n": 1,
      "text": "50 lb × 12",
+     "lines": [
+      "50 lb",
+      "12 reps"
+     ],
      "load": "50",
      "count": "12",
      "effort": "8",
@@ -253,6 +277,9 @@
     {
      "n": 1,
      "text": "45 s",
+     "lines": [
+      "45 s"
+     ],
      "load": "0",
      "count": "45",
      "spoken": "Set 1, 45 seconds"

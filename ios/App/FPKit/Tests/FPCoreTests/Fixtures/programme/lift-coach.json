@@ -17,6 +17,24 @@
   72.5
  ],
  "sets": "3 sets of 10",
+ "reads": [
+  "Week 1, 95 lb, 3 sets of 10",
+  "Week 2, 95 lb, 3 sets of 10",
+  "Week 3, 100 lb, 3 sets of 10",
+  "Week 4, 72.5 lb, 3 sets of 10",
+  "Week 5, 100 lb, 3 sets of 10",
+  "Week 6, 100 lb, 3 sets of 10",
+  "Week 7, 100 lb, 3 sets of 10",
+  "Week 8, 72.5 lb, 3 sets of 10",
+  "Week 9, 100 lb, 3 sets of 10",
+  "Week 10, 100 lb, 3 sets of 10",
+  "Week 11, 100 lb, 3 sets of 10",
+  "Week 12, 72.5 lb, 3 sets of 10"
+ ],
+ "ends": [
+  "The highest is 100 lb in week 3"
+ ],
+ "foot": "Weeks 4, 8 and 12 are lighter.",
  "load": {
   "unit": "lb",
   "step": 5,

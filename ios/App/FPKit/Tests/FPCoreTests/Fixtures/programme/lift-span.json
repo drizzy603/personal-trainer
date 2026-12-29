@@ -17,6 +17,24 @@
   20
  ],
  "sets": "3 sets of 12 to 15",
+ "reads": [
+  "Week 1, 20 lb, 3 sets of 12 to 15",
+  "Week 2, 20 lb, 3 sets of 12 to 15",
+  "Week 3, 20 lb, 3 sets of 12 to 15",
+  "Week 4, 20 lb, 3 sets of 12 to 15",
+  "Week 5, 20 lb, 3 sets of 12 to 15",
+  "Week 6, 20 lb, 3 sets of 12 to 15",
+  "Week 7, 20 lb, 3 sets of 12 to 15",
+  "Week 8, 20 lb, 3 sets of 12 to 15",
+  "Week 9, 20 lb, 3 sets of 12 to 15",
+  "Week 10, 20 lb, 3 sets of 12 to 15",
+  "Week 11, 20 lb, 3 sets of 12 to 15",
+  "Week 12, 20 lb, 3 sets of 12 to 15"
+ ],
+ "ends": [
+  "It stays at 20 lb"
+ ],
+ "foot": "Weeks 4, 8 and 12 are lighter.",
  "load": {
   "unit": "lb",
   "step": 2.5,

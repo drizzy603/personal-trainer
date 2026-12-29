@@ -17,6 +17,25 @@
   59
  ],
  "sets": "4 sets of 6",
+ "reads": [
+  "Week 1, 79.5 kg, 4 sets of 6",
+  "Week 2, 81.5 kg, 4 sets of 6",
+  "Week 3, 84 kg, 4 sets of 6",
+  "Week 4, 59 kg, 2 sets of 6",
+  "Week 5, 90 kg, 4 sets of 6",
+  "Week 6, 92.5 kg, 4 sets of 6",
+  "Week 7, 95 kg, 4 sets of 6",
+  "Week 8, 60 kg, 2 sets of 6",
+  "Week 9, 98.75 kg, 4 sets of 4",
+  "Week 10, 101.25 kg, 4 sets of 4",
+  "Week 11, 103.75 kg, 4 sets of 4",
+  "Week 12, 60 kg, 2 sets of 4"
+ ],
+ "ends": [
+  "90 kg in week 5",
+  "103.75 kg by week 11"
+ ],
+ "foot": "Weeks 4, 8 and 12 are lighter.",
  "load": {
   "unit": "kg",
   "step": 2.5,

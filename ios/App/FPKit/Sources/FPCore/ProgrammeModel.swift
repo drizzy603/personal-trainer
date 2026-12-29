@@ -209,6 +209,14 @@ public struct ProgrammeLift: Equatable, Sendable {
     public let was: [Double?]
     /// The same with what is typed; nil: nothing is changed yet, or it cannot be.
     public let next: [Double?]?
+    /// What each week says under a finger, with what is typed: "Week 7, 200 lb, 4 sets of 6".
+    public let reads: [String]
+    /// Over the picture of its weeks: "185 lb in week 3" and "225 lb by week 11", or the one thing there is to say.
+    public let ends: [String]
+    /// Under it: "Weeks 4, 8 and 12 are lighter."
+    public let foot: String?
+    /// In its place: "You choose the weight as you train."
+    public let none: String?
     /// Its numbers; nil: a week gone by, which is only read.
     public let edit: Edit?
     /// What has to be known besides, asked only when it matters.
@@ -299,6 +307,10 @@ public struct ProgrammeLift: Equatable, Sendable {
         let loads = { (v: JSONValue?) in v?.array.map { $0.map(\.double) } }
         was = loads(json["was"]) ?? []
         next = loads(json["next"])
+        reads = (json["reads"]?.array ?? []).map { $0.string ?? "" }
+        ends = (json["ends"]?.array ?? []).compactMap(progressText)
+        foot = progressText(json["foot"])
+        none = progressText(json["none"])
         say = progressText(json["say"])
         let effort = single(json["effort"], "effort", &out) { e in Effort(text: try need(e, "text"), value: progressText(e["value"]), options: try answers(e)) }
         let gone = ["load", "many", "count"].allSatisfy { json[$0] == nil }
@@ -394,9 +406,9 @@ public struct ProgrammeLog: Equatable, Sendable {
     public let key: String
     /// What the day was called; of one left out, its name.
     public let title: String
-    /// "Tuesday, October 6, 7 sets".
+    /// "Tuesday, October 6, 52 minutes, 7 sets, 4,400 lb lifted".
     public let sub: String
-    /// "Your records and your working weights follow."
+    /// "Tap a set to put it right. Your records and your working weights follow."
     public let say: String?
     public let lifts: [Lift]
     /// To a list of what could have been left out.
@@ -433,6 +445,8 @@ public struct ProgrammeLog: Equatable, Sendable {
         public let n: Int
         /// "185 lb x 6", with the page's own sign between the two.
         public let text: String
+        /// The same in the two lines of its field: "185 lb", "6 reps"; one where nothing is loaded.
+        public let lines: [String]
         public let load: String
         public let count: String
         /// As one of the answers' values.
@@ -484,6 +498,7 @@ extension ProgrammeLog.Set {
         guard let n = try object(json)["n"]?.int, n > 0 else { throw Missing("no n") }
         self.n = n
         text = json["text"]?.string ?? ""
+        lines = (json["lines"]?.array ?? []).compactMap(progressText)
         load = json["load"]?.string ?? "0"
         count = json["count"]?.string ?? ""
         effort = progressText(json["effort"])

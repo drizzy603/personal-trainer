@@ -284,7 +284,7 @@ enum ProgrammeOut {
         var count = l.edit.map { W.count($0.count, text: true).object ?? [:] }
         if l.edit?.fixed == true { count?["fixed"] = true }
         return Out.object([
-            ("key", Out.s(l.key)), ("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("was", loads(l.was)), ("next", l.next.map(loads)), ("sets", Out.s(l.sets)), ("say", Out.s(l.say)), ("can", Out.yes(l.can)),
+            ("key", Out.s(l.key)), ("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("was", loads(l.was)), ("next", l.next.map(loads)), ("reads", Out.list(l.reads) { .string($0) }), ("ends", l.ends.isEmpty ? JSONValue?.none : Out.list(l.ends) { .string($0) }), ("foot", Out.s(l.foot)), ("none", Out.s(l.none)), ("sets", Out.s(l.sets)), ("say", Out.s(l.say)), ("can", Out.yes(l.can)),
             ("load", l.edit.map { W.load($0.load, text: true) }), ("count", count.map { .object($0) }),
             ("many", l.edit.map { e in
                 Out.object([("text", Out.s(e.many.text)), ("step", .number(e.many.step)), ("least", .number(e.many.least)), ("most", .number(e.many.most)), ("word", Out.s(e.many.word)), ("one", Out.s(e.many.one))])
@@ -314,7 +314,7 @@ enum ProgrammeOut {
     }
 
     static func set(_ s: ProgrammeLog.Set) -> JSONValue {
-        Out.object([("n", W.n(s.n)), ("text", Out.s(s.text)), ("load", Out.s(s.load)), ("count", Out.s(s.count)), ("effort", Out.s(s.effort)), ("left", Out.s(s.left)), ("spoken", Out.s(s.spoken))])
+        Out.object([("n", W.n(s.n)), ("text", Out.s(s.text)), ("lines", Out.list(s.lines) { .string($0) }), ("load", Out.s(s.load)), ("count", Out.s(s.count)), ("effort", Out.s(s.effort)), ("left", Out.s(s.left)), ("spoken", Out.s(s.spoken))])
     }
 
     static func log(_ l: ProgrammeLog) -> JSONValue {

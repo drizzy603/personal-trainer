@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-13"/>
+<meta name="build" content="20261229-14"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14672,7 +14672,7 @@ function _pgTry(cr, e){
   var copy=JSON.parse(JSON.stringify(cr)), key=e.slot.toLowerCase(), res=_rtApply(copy, e);
   var loads=function(P, name){ return P.weeks.map(function(w){ var r=_progRow(w, key, name), x=r ? _pgTop(r) : 0; return x>0 ? wDisp(x) : null; }); };
   var o={was:loads(cr, e.name), refused:res===-1, next:null, say:''};
-  if(!o.refused){ o.next=loads(copy, e.swapTo||e.name); o.say=_pgSaid(cr, copy, e); o.row=_progRow(copy.weeks[e.c], key, e.swapTo||e.name); }
+  if(!o.refused){ o.next=loads(copy, e.swapTo||e.name); o.say=_pgSaid(cr, copy, e); o.row=_progRow(copy.weeks[e.c], key, e.swapTo||e.name); o.weeks=copy.weeks; }
   return o;
 }
 function _pgTop(r){ return Math.max.apply(null, _wkPlan(r).loads); }
@@ -14780,6 +14780,15 @@ function _pgPlan(){
 }
 // ── One exercise, as its sheet has it ── key "3/Push/Bench Press" (week, day, name); f what is typed so far, all of it text:
 // load, sets, count, effort (as it is stored), for (on, only), same (same, every), climb (climb, hold), swap (a name).
+// The picture of a lift's weeks in words: what each says under a finger, the one or two weights over it, and which are lighter.
+function _pgClimb(o, W, key, name, c, day){
+  var rows=W.map(function(w){ return _progRow(w, key, name); }), top=rows.map(function(r){ return r ? _pgTop(r) : 0; }), n=c+1, say=function(w, t){ return _prLoadTxt(name, w)+t; };
+  o.reads=rows.map(function(r, i){ return 'Week '+(i+1)+', '+(r ? (top[i]>0 ? say(top[i], ', ') : '')+_pgScheme(r) : 'not on '+day); });
+  if(!top.some(function(w){ return w>0; })){ if(!_bodyAlone(name)) o.none='You choose the weight as you train.'; return; }
+  var up=top[c]>0 ? _pgPeak(W, key, name, c, top[c]) : null, work=top.filter(function(w, i){ return w>0 && !_isDeloadWk(W[i]); }), hi=work.length ? Math.max.apply(null, work) : Math.max.apply(null, top);
+  o.ends=up ? [say(top[c], ' in week '+n), say(up.w, ' by week '+up.n)] : work.length>1 && work.every(function(w){ return wDisp(w)===wDisp(hi); }) ? ['It stays at '+say(hi, '')] : ['The highest is '+say(hi, ' in week '+(top.indexOf(hi)+1))];
+  var low=[]; rows.forEach(function(r, i){ if(r && _isDeloadWk(W[i])) low.push(i+1); }); if(low.length) o.foot=_lgUpper(_pgWeeks(low))+(low.length>1 ? ' are lighter.' : ' is lighter.');
+}
 function _pgAt(key){
   var m=/^(\d{1,2})\/([A-Za-z0-9]+)(?:\/([\s\S]+))?$/.exec(String(key||'')), cr=getCustomRoutine(), c=m ? m[1]-1 : -1;
   return m && cr && cr.weeks && cr.weeks[c] && LIFT_TYPES.indexOf(m[2])>=0 ? {cr:cr, c:c, slot:m[2], key:m[2].toLowerCase(), name:m[3], at:m[1]+'/'+m[2]} : null;
@@ -14798,8 +14807,9 @@ function _pgDraft(a, f){
 function _pgLift(key, f){
   var a=_pgAt(key), d=a && _pgDraft(a, f); if(!d) return null;
   var e=d.e, W=a.cr.weeks, c=a.c, wk='week '+(c+1), r=_progRow(W[c], a.key, a.name), to=e.swapTo||a.name, t=_pgTry(a.cr, e), b=t.row||r, plan=_rtIsStarter(a.cr) ? 'plan' : 'coach', day=_dayLabel(a.slot);
-  var o={key:key, title:to, sub:day+', '+wk, was:t.was, sets:_lgSets(to, _wkPlan(b).reps, _wkPlan(b).loads)};
-  if(c<currentWeek-1) return o;   // gone by: to be read
+  var o={key:key, title:to, sub:day+', '+wk, was:e.swapTo ? t.was.map(function(){ return null; }) : t.was, sets:_lgSets(to, _wkPlan(b).reps, _wkPlan(b).loads)};
+  var gone=c<currentWeek-1, typed=!gone && !d.bad && !!t.weeks; _pgClimb(o, typed ? t.weeks : W, a.key, typed ? to : a.name, c, day);
+  if(gone) return o;   // to be read
   o.load=_wkLoadBy({name:to}); o.load.text=String(e.swapTo && !(f||{}).load ? wDisp(parseFloat(b.weight)||0)||0 : e.w||0);
   o.many={text:String(e.sets), step:1, least:1, most:20, word:'sets', one:'set'};
   o.count=_wkCountBy({name:to}); o.count.text=e.repsPlain ? String(e.reps) : _lgReps(Array.isArray(e.reps) ? e.reps.join(', ') : e.reps); if(!e.repsPlain) o.count.fixed=true;
@@ -14963,10 +14973,15 @@ function _pgSetBy(name){
   return o;
 }
 function _pgSet(name, y, k){
-  var e=_timedLift(name) ? 0 : parseFloat(y[2]), t=_prgSet(name, y[1], y[0]), o={n:k+1, text:t, load:String(wDisp(y[1])||0), count:String(y[0])};
+  var e=_timedLift(name) ? 0 : parseFloat(y[2]), t=_prgSet(name, y[1], y[0]), o={n:k+1, text:t, lines:_wkLines(name, t), load:String(wDisp(y[1])||0), count:String(y[0])};
   if(e>0){ o.effort=String(Math.min(10, Math.max(6, Math.round(e)))); o.left=_effortLeft(e); }
   o.spoken='Set '+(k+1)+', '+_wkAloud(name, t)+(o.left ? ', '+o.left : '');
   return o;
+}
+// '52 minutes', '16 sets', '11,345 lb lifted'.
+function _pgFigures(s, n){
+  var ms=_cmpDurMs(s), vol=Math.round(wDisp(_volOf(s)));
+  return [ms ? _prgMany(Math.round(ms/60000), 'minute') : '', _prgMany(n, 'set'), vol>0 ? _prgNum(vol)+' '+_uW()+' lifted' : ''].filter(Boolean);
 }
 // name: a lift left out then, its first set as it was done the time before.
 function _pgLog(key, name){
@@ -14980,7 +14995,7 @@ function _pgLog(key, name){
     var lift=String(x.name||'Lift'), set=function(y, k){ n++; return _pgSet(lift, y, k); };
     return {i:x.i, name:lift, by:_pgSetBy(lift), sets:x.sets.map(set), rename:{page:'log:'+key+'/'+x.i}};
   });
-  return {key:key, title:String(L.s.label||_dayLabel(L.s.type)||L.s.type||'Workout'), sub:_prgDate(L.day, true)+', '+_prgMany(n, 'set'), say:'Your records and your working weights follow.', lifts:lifts, add:{page:'log:'+key}};
+  return {key:key, title:String(L.s.label||_dayLabel(L.s.type)||L.s.type||'Workout'), sub:[_prgDate(L.day, true)].concat(_pgFigures(L.s, n)).join(', '), say:'Tap a set to put it right. Your records and your working weights follow.', lifts:lifts, add:{page:'log:'+key}};
 }
 function _pgLogHas(L, name, but){ var k=_liftKey(name); return L.to.some(function(z){ return z!==but && _liftKey(z.name)===k; }); }
 // What the workout is after one press, {to, say} for _sessFix, else a refusal. a: {i: the lift's place, set: 0 on; load, count, effort: as typed,

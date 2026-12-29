@@ -17,6 +17,25 @@
   70
  ],
  "sets": "3 sets of 10",
+ "reads": [
+  "Week 1, 95 lb, 3 sets of 10",
+  "Week 2, 95 lb, 3 sets of 10",
+  "Week 3, 100 lb, 3 sets of 10",
+  "Week 4, 72.5 lb, 3 sets of 10",
+  "Week 5, 100 lb, 3 sets of 10",
+  "Week 6, 102.5 lb, 3 sets of 10",
+  "Week 7, 102.5 lb, 3 sets of 10",
+  "Week 8, 75 lb, 3 sets of 10",
+  "Week 9, 105 lb, 3 sets of 10",
+  "Week 10, 105 lb, 3 sets of 10",
+  "Week 11, 107.5 lb, 3 sets of 10",
+  "Week 12, 80 lb, 3 sets of 10"
+ ],
+ "ends": [
+  "100 lb in week 3",
+  "107.5 lb by week 11"
+ ],
+ "foot": "Weeks 4, 8 and 12 are lighter.",
  "load": {
   "unit": "lb",
   "step": 5,
