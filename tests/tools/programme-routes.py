@@ -26,6 +26,7 @@ the next one on the same phone puts it back first, and a kept file of another of
 The caller holds the simulators' lock (test-native.sh does). Exit 0 when every check passes, 1 when one fails.
 """
 import argparse
+import datetime
 import importlib.util
 import os
 import sys
@@ -50,6 +51,7 @@ PROGRAMME_BUILD = 69                 # the first build with the native programme
 # lift that is held and one with the body alone, an Arms day with nothing on it, and last week's Push as it was done.
 PLAN_JS = r"""
 var d = function (n) { return addDays(todayISO(), -n); }, wd = (new Date().getDay() + 6) % 7;
+if (typeof _runnerInProgress === 'function' && _runnerInProgress()) _runnerDraftGone();
 ['kt_runner_draft', 'kt_skips', 'kt_native_programme_off', 'kt_routine_next', 'kt_routine_backup', 'kt_measurements', 'kt_bw', 'kt_runs', 'kt_sports'].forEach(function (k) { localStorage.removeItem(k); });
 setCustomRoutine(buildStarterRoutine({goal: 'muscle', days: 3, runs: 0, equip: 'full', exp: 1})); _startProgramme();
 var cr = getCustomRoutine(), plan = ['Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest', 'Rest'];
@@ -70,6 +72,7 @@ lsSet('kt_sessions', [{ id: 1700000000002, date: d(7), type: 'Push', week: 2, no
   { name: 'Bench Press', sets: 3, reps: [6, 6, 5], weight: 170, weightLog: [170, 170, 170], rpe: 8 }, { name: 'Overhead Press', sets: 2, reps: [8, 8], weight: 95, weightLog: [95, 95], rpe: 8 }] }]);
 lsSet('kt_weights', { 'Bench Press': 170, 'Overhead Press': 95 }); lsSet('kt_milestones', {});
 if (typeof recomputePRs === 'function') recomputePRs();
+render();
 return { today: getWeekPlan()[wd].type, push: getCustomRoutine().weeks[2].push.map(function (r) { return r.weight; }) };
 """
 FLAG_JS = wrt.FLAG_JS
@@ -112,6 +115,8 @@ def stop(shot, do, kind='plan', top=None, stored=None, back=False, gone=False, *
     return {'shot': shot, 'do': list(do), 'want': dict(want, kind=kind, top=top), 'stored': stored, 'back': back, 'gone': gone}
 
 
+# Last week's workout stands in the month before while this one is not a week old.
+LAST_MONTH = [] if datetime.date.today().day > 7 else [{'op': 'progress.press', 'id': 'month.back'}, wait(400)]
 NOW = ['Bench Press 4x6 175', 'Cable Fly 3x12 30', 'Triceps Pushdown 3x12 50', 'Overhead Press 3x8 100']
 LATER = ['Bench Press 4x6 180', 'Cable Fly 3x12 32.5', 'Triceps Pushdown 3x12 52.5', 'Overhead Press 3x8 102.5']
 LOGGED = ['Bench Press 170/170/170 6/6/5', 'Overhead Press 95/95 8/8']
@@ -147,9 +152,10 @@ STOPS = {
         stop('left-out-set', [press('pick', i=0)], kind='log', top='set', can=True),
         stop('log-back', [press('close'), stands(), {'op': 'settings.back'}, wait(700)], week=3, rows=4)],
     'doors': [
-        stop('door-log', [{'op': 'tapTab', 'tab': 'log'}, {'op': 'log.wait', 'path': [], 'ms': 12000}, {'op': 'log.press', 'id': 'pg:plan:3/Push'}], week=3, rows=4),
-        stop('door-progress', [{'op': 'log.back'}, wait(700), {'op': 'tapTab', 'tab': 'progress'}, {'op': 'progress.wait', 'path': [], 'ms': 12000}, {'op': 'progress.press', 'id': 'day:#1'},
-                               {'op': 'progress.wait', 'ms': 8000}, {'op': 'progress.press', 'id': 'pg:log:#1'}], kind='log', rows=2)],
+        stop('door-log', [{'op': 'tapTab', 'tab': 'log'}, {'op': 'log.wait', 'path': [], 'ms': 12000}, {'op': 'log.press', 'id': 'thisweek'}, {'op': 'log.wait', 'path': ['thisweek'], 'ms': 8000},
+                          {'op': 'log.press', 'id': 'pg:plan'}], week=3, rows=4),
+        stop('door-progress', [{'op': 'tapTab', 'tab': 'progress'}, {'op': 'progress.wait', 'path': [], 'ms': 12000}, *LAST_MONTH, {'op': 'progress.press', 'id': 'day:#last'},
+                               {'op': 'progress.wait', 'path': ['day'], 'ms': 8000}, {'op': 'progress.press', 'id': 'pg:#1'}], kind='log', rows=2)],
 }
 ROUTE = {'plan': 'settings', 'log': 'settings', 'doors': 'settings'}
 

@@ -729,6 +729,18 @@ workout left under way, cold and with it small on another tab, and with none; `t
 stuck for 3 s and for 9 s, longer than the shell waits: each press logs one set at most) and `wkt-classic`. The
 scenarios of f_log and e_progress that need the page's own workout screen under the native Log run with a policy file
 that turns `screens.workout` off.
+`shellscen/h_programme.py` (build 69's native programme, on programme-routes.py's twelve weeks; the tab root but the last;
+what the page's store holds is read beside the glass, and after an Undo to the byte): `pgm-wckill` (the WebContent killed
+with another day of week 5 open, with a number typed on an exercise, with the list open and with a set of a workout on
+Progress: the page, its sheet and the number stay at every frame, and Save then saves), `pgm-instant` (killed 0, 60 and
+250 ms after Save, an exercise taken off and one moved: the change is there whole or not at all, and the day on the glass
+is the store's), `pgm-policy` and `pgm-switch` (`screens.programme` "off" and this iPhone's switch, with a page of it on
+Settings, with its sheet up and on the Log: the tab's own screen at once, nothing saved, Routines the page's own), `pgm-twice`
+(an exercise, Save, one from the list, one taken off, an empty day's button, the day's last workout, each pressed again at
+once), `pgm-tabs` (a page of it on two tabs at once: each keeps its week, and one crash mark at most stands), `pgm-marker`
+and `pgm-breaker` (the programme off alone, About saying why, back at the launch after Try again), `pgm-busy` (a page stuck
+for 3 s and for 9 s: one change at most, and what was typed still there), `pgm-links` (`trovo://start` and `trovo://share`
+over it) and `pgm-classic`.
 A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
 (b_stream's: its judging on a made-up launch, then one fault at a time; c_stall's:
 the hold on a made-up process table, then the judging, today's close at 9.6 s

@@ -201,6 +201,7 @@ SET_ON = 'On · the iPhone’s own Settings screen'
 PRG_ON = 'On · the iPhone’s own Progress screen'
 LOG_ON = 'On · the iPhone’s own Log screen'
 WORKOUT_ON = 'On · the iPhone’s own workout screen'
+PROGRAMME_ON = 'On · the iPhone’s own programme screen'
 NEEDS_LOG = 'Off: the native Log is off'      # the native workout stands over the native Log
 NATIVE_TABS = ('log', 'progress', 'settings')   # the tabs the iPhone can draw over the page (the page's _FP_OVER)
 WEB_LOG_FILE = 'fp-policy-weblog.json'
@@ -211,7 +212,7 @@ CONTRACT = os.path.join(HERE, '..', '..', 'ios', 'App', 'FPKit', 'Sources', 'FPC
 def binary_pieces(shell):
     """The screens a binary of build `shell` compiles in (FPCore ShellContract.binaryScreens), sorted: build 60 the chat
     alone, 61 to 64 the chat, the Coach tab's home and the tab bar, 65 the native Settings too, 66 the native Progress,
-    from 67 the native Log. The build number is bumped only before an archive (release-ios.sh), so a number
+    67 the native Log, 68 the native workout, from 69 the native programme. The build number is bumped only before an archive (release-ios.sh), so a number
     says nothing about the newest pieces: a binary has every piece its own build has, whatever the checkout says, and what
     this checkout's own list adds to them (a build in the making still carries the number before its own: the newest
     number too, so the build after 67 is expected to have its piece while it is still numbered 67); a list that cannot
@@ -219,7 +220,7 @@ def binary_pieces(shell):
     if int(shell) < 61:
         return ['coach']
     own = (['coach', 'coachHome', 'tabs'] + (['settings'] if int(shell) >= 65 else []) + (['progress'] if int(shell) >= 66 else [])
-           + (['log'] if int(shell) >= 67 else []))
+           + (['log'] if int(shell) >= 67 else []) + (['workout'] if int(shell) >= 68 else []) + (['programme'] if int(shell) >= 69 else []))
     try:
         with open(CONTRACT, encoding='utf-8') as f:
             m = re.search(r'binaryScreens = \[([^\]]*)\]', f.read())
@@ -878,8 +879,9 @@ def settings_host(e):
 
 def screens_up(e):
     """The native screens up at a state: ScreenHost's (the Coach's) and the native tab the owner sees, if one is in front
-    (never in a visit, whose sheet is the page's)."""
-    return set(screens(e).get('up') or []) | {t for t in NATIVE_TABS if tab_host(e, t).get('onScreen')} | ({'workout'} if ((e or {}).get('workout') or {}).get('onScreen') else set())
+    (never in a visit, whose sheet is the page's), with the page of the programme that stands on it (build 69)."""
+    up = set(screens(e).get('up') or []) | {t for t in NATIVE_TABS if tab_host(e, t).get('onScreen')} | ({'workout'} if ((e or {}).get('workout') or {}).get('onScreen') else set())
+    return up | ({'programme'} if (e or {}).get('programme') else set())
 
 
 def coach_presents(ev, after=None):
@@ -954,14 +956,14 @@ def trip_of(e, piece):
 
 # Settings > About: a row scrolled into view, a sheet ('chat': the Native Coach one, 'tabs': the Native tab bar one, 'set':
 # the Native Settings one of build 65, 'prg': the Native Progress one of 66, 'log': the Native Log one of 67, 'wk': the Native
-# workout one of 68, '': none), and everything the rows and an open sheet say once the shell's status is
+# workout one of 68, 'pg': the Native programme one of 69, '': none), and everything the rows and an open sheet say once the shell's status is
 # in. From build 65 a tab root's Settings is the iPhone's own list (native), and the web Settings lies under it, hidden:
 # opening a sheet is then a visit (the page shown over the list), and only then are the web rows read by their text (no
 # element there shows, so none has an innerText). Everywhere else a row, as a sheet always, is read by what it shows
 # (innerText: one that is not on screen reads '', a web Settings left see-through included). `native` is what the page's
 # model has the list draw in the same rows (its value and the line under the title), null while Settings is the page's own.
 ABOUT_JS = r"""
-if (typeof _setGo === 'function') _setGo([], args.sheet === 'tabs' ? 'about.bar' : args.sheet === 'set' ? 'about.set' : args.sheet === 'prg' ? 'about.progress' : args.sheet === 'log' ? 'about.log' : args.sheet === 'wk' ? 'about.workout' : 'about.coach');
+if (typeof _setGo === 'function') _setGo([], args.sheet === 'tabs' ? 'about.bar' : args.sheet === 'set' ? 'about.set' : args.sheet === 'prg' ? 'about.progress' : args.sheet === 'log' ? 'about.log' : args.sheet === 'wk' ? 'about.workout' : args.sheet === 'pg' ? 'about.programme' : 'about.coach');
 switchTab('settings');
 if (typeof closeNativeChatSheet === 'function') closeNativeChatSheet();
 if (typeof closeNativeTabsSheet === 'function') closeNativeTabsSheet();
@@ -969,6 +971,7 @@ if (typeof closeNativeSettingsSheet === 'function') closeNativeSettingsSheet();
 if (typeof closeNativeProgressSheet === 'function') closeNativeProgressSheet();
 if (typeof closeNativeLogSheet === 'function') closeNativeLogSheet();
 if (typeof closeNativeWorkoutSheet === 'function') closeNativeWorkoutSheet();
+if (typeof closeNativeProgrammeSheet === 'function') closeNativeProgrammeSheet();
 var row = document.getElementById(args.sheet === 'tabs' ? 'fp-tabs-row' : 'fp-chat-row') || document.getElementById('fp-chat-row');
 if (row) row.scrollIntoView({block: 'center'});
 if (args.sheet === 'chat') openNativeChatSheet();
@@ -977,6 +980,7 @@ if (args.sheet === 'set' && typeof openNativeSettingsSheet === 'function') openN
 if (args.sheet === 'prg' && typeof openNativeProgressSheet === 'function') openNativeProgressSheet();
 if (args.sheet === 'log' && typeof openNativeLogSheet === 'function') openNativeLogSheet();
 if (args.sheet === 'wk' && typeof openNativeWorkoutSheet === 'function') openNativeWorkoutSheet();
+if (args.sheet === 'pg' && typeof openNativeProgrammeSheet === 'function') openNativeProgrammeSheet();
 return true;
 """
 ABOUT_READ_JS = r"""
@@ -990,7 +994,7 @@ var native = null;
 if (up) {
   try {
     var m = _settingsModel(0), pick = function (id) { var r = _setRow(m, id); return r ? { value: r.value || '', sub: r.sub || '' } : null; };
-    native = { coach: pick('about.coach'), bar: pick('about.bar'), set: pick('about.set'), prg: pick('about.progress'), log: pick('about.log'), wk: pick('about.workout') };
+    native = { coach: pick('about.coach'), bar: pick('about.bar'), set: pick('about.set'), prg: pick('about.progress'), log: pick('about.log'), wk: pick('about.workout'), pg: pick('about.programme') };
   } catch (e) { native = { error: String(e && e.message || e) }; }
 }
 return { row: t('fp-chat-row'), sub: t('fp-chat-sub'), sheet: shows('fpChatBody'),
@@ -999,6 +1003,7 @@ return { row: t('fp-chat-row'), sub: t('fp-chat-sub'), sheet: shows('fpChatBody'
   prgRow: t('fp-prg-row'), prgSub: t('fp-prg-sub'), prgSheet: shows('fpPrgBody'), prgRetry: !!document.getElementById('fp-prg-retry'),
   logRow: t('fp-log-row'), logSub: t('fp-log-sub'), logSheet: shows('fpLogBody'), logRetry: !!document.getElementById('fp-log-retry'),
   wkRow: t('fp-wk-row'), wkSub: t('fp-wk-sub'), wkSheet: shows('fpWkBody'), wkRetry: !!document.getElementById('fp-wk-retry'),
+  pgRow: t('fp-pg-row'), pgSub: t('fp-pg-sub'), pgSheet: shows('fpPgBody'), pgRetry: !!document.getElementById('fp-pg-retry'),
   retry: !!document.getElementById('fp-chat-retry'), tabsRetry: !!document.getElementById('fp-tabs-retry'),
   setRetry: !!document.getElementById('fp-set-retry'),
   status: (window._fpChat && _fpChat.st) || null, off: (window._fp && _fp.off) || null,
@@ -1029,7 +1034,7 @@ def native_line(line, device_off=False):
 
 
 def native_row(c, s, ab, row, line, what):
-    """Build 65 on the tab root: Settings is the iPhone's own list there, and its About row (`row`: coach, bar, prg, log, wk) says what
+    """Build 65 on the tab root: Settings is the iPhone's own list there, and its About row (`row`: coach, bar, prg, log, wk, pg) says what
     the web row under it says (`line`). A pass whose Settings is the page's own has nothing to check."""
     if not c.settings:
         return
@@ -1062,12 +1067,13 @@ class Ctx:
         self.page = None
         self.binary = binary_pieces(opts.shell)
         # what hello negotiates on this pass's root, and whether its Settings tab is the iPhone's own (build 65), its
-        # Progress tab too (build 66), its Log (build 67), and the workout over it (build 68)
+        # Progress tab too (build 66), its Log (build 67), the workout over it (build 68), and the programme's pages on all three (69)
         self.pieces = self.binary if self.tabs else ['coach']
         self.settings = self.tabs and 'settings' in self.binary
         self.progress = self.tabs and 'progress' in self.binary
         self.log = self.tabs and 'log' in self.binary
         self.workout = self.tabs and 'workout' in self.binary
+        self.programme = self.tabs and 'programme' in self.binary
 
     def left(self, *off):
         """The pieces left when these are off, in the order the flag and the hello name them (sorted)."""
@@ -1257,6 +1263,11 @@ def scen_smoke(c):
         # with no workout under way there is nothing to draw: the piece is on, and the row says so once the page may present it
         c.rep.check(s, 'Settings > About > Native workout says "%s"' % want_w, ab.get('wkSub') == want_w, {'row': ab.get('wkRow'), 'workout': ab_screen(ab, 'workout')})
         native_row(c, s, ab, 'wk', want_w, 'Native workout')
+    if 'programme' in c.binary:
+        want_g = PROGRAMME_ON if c.programme else TABS_OS if c.os_major and c.os_major < 26 else NEEDS_BAR
+        # with no page of it open the same holds
+        c.rep.check(s, 'Settings > About > Native programme says "%s"' % want_g, ab.get('pgSub') == want_g, {'row': ab.get('pgRow'), 'programme': ab_screen(ab, 'programme')})
+        native_row(c, s, ab, 'pg', want_g, 'Native programme')
     # The share hook writes build 62's layout into the group's container (stored file: pendingShare.json, then
     # pendingShare.jpg), never the base64 slot; both files go again at once, so no later launch's page picks a share up.
     # A binary before 62 writes the jpg alone, the comment ('', no comment) in the group's defaults.
@@ -2386,6 +2397,9 @@ def self_test():
          [pieces(n, t) for n, t in (('67', ahead), ('68', ahead), ('67', logged))]
          == [['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs', 'workout']] * 2 + [['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs']],
          [pieces(n, t) for n, t in (('67', ahead), ('68', ahead), ('67', logged))])
+    case('build 68 has the native workout and 69 the native programme, whatever the checkout\'s list says',
+         [pieces(n, lost) for n in ('68', '69')] == [['coach', 'coachHome', 'log', 'progress', 'settings', 'tabs', 'workout'], ['coach', 'coachHome', 'log', 'programme', 'progress', 'settings', 'tabs', 'workout']],
+         [pieces(n, lost) for n in ('68', '69')])
 
     class OnePass:   # what web_log and web_workout read of a pass: whether its Log and workout are native, its root, and where the container is
         def __init__(self, log, tabs, d):
