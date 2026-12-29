@@ -96,19 +96,21 @@ struct WorkoutRecordPlate: View {
     @Environment(\.roomTheme) private var t
     @Environment(\.workoutRoom) private var room
 
-    /// "195 lb × 4. Your best was 190 lb.": each sentence on a line of its own.
-    static func lines(_ text: String) -> [String] {
-        guard let r = text.range(of: ". ") else { return [text] }
-        return [String(text[..<r.lowerBound]) + ".", String(text[r.upperBound...])]
+    /// What stands large and the lines beside it: "195 lb × 4." and "Your best was 190 lb."; where the page names the exercise
+    /// ("Record, Cable Fly") its name, and both sentences under it. In the large type a long name was cut off.
+    static func parts(_ r: WorkoutModel.Record) -> (head: String, lines: [String]) {
+        if let name = r.title.range(of: ", ") { return (String(r.title[..<name.lowerBound]), [String(r.title[name.upperBound...]), r.text]) }
+        guard let first = r.text.range(of: ". ") else { return (r.title, [r.text]) }
+        return (r.title, [String(r.text[..<first.lowerBound]) + ".", String(r.text[first.upperBound...])])
     }
 
     var body: some View {
-        let paper = t.flavor == .paper, ink = ProgressPaint(t).tagInk
+        let paper = t.flavor == .paper, ink = ProgressPaint(t).tagInk, says = Self.parts(record)
         HStack(spacing: t.px(room.narrow ? 10 : 14)) {
-            Text(verbatim: record.title).font(Font(t.figure(paper ? 31 : 26, 830))).tracking(paper ? 0 : t.tracking(em: -0.04, of: 26)).lineLimit(1).minimumScaleFactor(0.5)
+            Text(verbatim: says.head).font(Font(t.figure(paper ? 31 : 26, 830))).tracking(paper ? 0 : t.tracking(em: -0.04, of: 26)).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(height: t.px(38))
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Self.lines(record.text), id: \.self) { l in
+                ForEach(says.lines, id: \.self) { l in
                     Text(verbatim: l).settingsText(room.narrow ? 14.5 : 16, line: room.narrow ? 19 : 21, weight: 560, em: t.rowTracking, t).lineLimit(1).minimumScaleFactor(0.6)
                 }
             }

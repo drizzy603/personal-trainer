@@ -752,10 +752,13 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         let s = try await log(), h = try host(s)
         (h.feel, h.say, h.awake) = ({ _ in }, { _ in }, { _ in })
         func inside(_ section: String) -> Bool { (try? Data(contentsOf: base.appendingPathComponent(section + ".marker")))?.last == SectionMarker.inside }
-        var drawn: [String] = []
-        h.draw = { [unowned self] bar in
-            drawn.append("\(marker() != nil ? "marked" : inside("model.workout") ? "in its model" : "unmarked")\(inside("section.tabs") ? ", in the tab bar's section" : "")\(bar.window == nil ? ", not up" : "")")
-            bar.draw()
+        var drawn: [String] = [], places: [CGRect] = [], bar: WorkoutBarView?
+        let place = { (v: UIView) in v.convert(v.bounds, to: nil) }
+        h.draw = { [unowned self] small in
+            bar = small
+            places.append(place(small))
+            drawn.append("\(marker() != nil ? "marked" : inside("model.workout") ? "in its model" : "unmarked")\(inside("section.tabs") ? ", in the tab bar's section" : "")\(small.window == nil ? ", not up" : "")")
+            small.draw()
         }
         func small(_ n: Int) -> [String: Any?] { ["show": ["size": "small", "n": n] as [String: Any]] }
         try push(s, rev: 2, changing: small(1))
@@ -765,6 +768,8 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
         XCTAssertEqual(drawn, ["marked"])
         XCTAssertNil(marker(), "and it leaves none")
         XCTAssertFalse(inside("section.tabs"))
+        try await free(s)
+        XCTAssertEqual(places.first, bar.map(place), "drawn where it stays: a layout after the mark would draw it once more, under none")
         drawn = []
         try push(s, "skipped", rev: 3, changing: small(1))
         XCTAssertEqual(drawn, ["in its model"])
@@ -774,7 +779,7 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
             h.store.larger()
             XCTAssertEqual(s.root.workout, .full)
             try await free(s)
-            drawn = []
+            (drawn, places) = ([], [])
             switch way {
             case "page": try push(s, "watch", rev: 4, changing: small(2))
             case "arrow": h.store.smaller()
@@ -785,6 +790,8 @@ final class ShellBridgeWorkoutTests: TabBridgeCase {
             XCTAssertEqual(drawn.first, "marked", "\(i) \(way)")
             XCTAssertNil(marker())
             try await expect("the bar's section is over") { !inside("section.tabs") }
+            try await free(s)
+            XCTAssertEqual(places.first, bar.map(place), "\(i) \(way): with the tab bar back under it")
         }
         // with the app not in use a death in there is nobody's crash
         try await free(s)

@@ -52,8 +52,11 @@ final class WorkoutScreenTests: XCTestCase {
     final class Glass: GlassRig {
         let page: WorkoutStoreTests.Rig
         private let told: Told
-        private final class Told { var reached: CGFloat = 0, sunk: [Bool] = [] }
+        private final class Told { var reached: CGFloat = 0, sunk: [Bool] = [], floor: CGFloat = 0 }
         var reached: CGFloat { told.reached }
+        /// What SwiftUI keeps free at the bottom for any view: the strip there, or the keys. iOS 26.5's simulator brings up real
+        /// ones, 291 high; the later ones none.
+        var floor: CGFloat { told.floor }
         var sunk: [Bool] { told.sunk }
         var store: WorkoutStore { page.store }
 
@@ -63,7 +66,8 @@ final class WorkoutScreenTests: XCTestCase {
             page.now = Date()
             page.up(model)
             before(page)
-            super.init(WorkoutScreen(store: page.store, reached: { told.reached = $0 }, sunk: { told.sunk.append($0) }).environment(\.dynamicTypeSize, size).environment(\.workoutUnscrolled, whole), phone.size)
+            let floor = GeometryReader { p in Color.clear.onChange(of: p.safeAreaInsets.bottom, initial: true) { told.floor = $1 } }
+            super.init(WorkoutScreen(store: page.store, reached: { told.reached = $0 }, sunk: { told.sunk.append($0) }).environment(\.dynamicTypeSize, size).environment(\.workoutUnscrolled, whole).background { floor }, phone.size)
             // whatever this simulator has of its own is taken off again
             let own = window.safeAreaInsets
             host.additionalSafeAreaInsets = UIEdgeInsets(top: phone.top - own.top, left: 0, bottom: phone.bottom - own.bottom, right: 0)
@@ -361,7 +365,8 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertEqual(g.editing, "Weight, lb")
         XCTAssertEqual(g.store.desk.text(.load), "205")
         XCTAssertEqual(Self.around.filter { g.element($0) != nil }, [])
-        XCTAssertEqual(g.reached, 34 + 60 + 8, accuracy: 1, "a little air to the keys")
+        XCTAssertGreaterThanOrEqual(g.floor, 34)
+        XCTAssertEqual(g.reached, g.floor + 60 + 8, accuracy: 1, "a little air to the keys")
         // from one field into the other nothing comes back in between
         g.field("Reps")?.becomeFirstResponder()
         for _ in 0..<4 {
@@ -664,7 +669,8 @@ final class WorkoutScreenTests: XCTestCase {
             return lifts
         }
         var rest = try XCTUnwrap(WorkoutFixtures.object("answered")["rest"] as? [String: Any])
-        (rest["total"], rest["ends"]) = (12.9, (Date().timeIntervalSince1970 + 12.9) * 1000)
+        // a long one: the row stays in the water however long the three pictures take
+        (rest["total"], rest["ends"]) = (600, (Date().timeIntervalSince1970 + 600) * 1000)
         let change: [String: Any?] = ["rest": rest, "lifts": try eight("answered", 3)]
         let own = try ink(rig("answered", changing: change), Self.blue), moved = try rig("answered", changing: change), g = try rig(changing: ["lifts": eight("first", 1)])
         try slide(moved, to: 110)
@@ -910,9 +916,33 @@ final class WorkoutScreenTests: XCTestCase {
     }
 
     func testARecordsLines() {
-        XCTAssertEqual(WorkoutRecordPlate.lines("195 lb × 4. Your best was 190 lb."), ["195 lb × 4.", "Your best was 190 lb."])
-        XCTAssertEqual(WorkoutRecordPlate.lines("102.5 kg × 4. Your best was 100 kg."), ["102.5 kg × 4.", "Your best was 100 kg."])
-        XCTAssertEqual(WorkoutRecordPlate.lines("Never with a load before."), ["Never with a load before."])
+        func parts(_ title: String, _ text: String) -> [String] {
+            let p = WorkoutRecordPlate.parts(.init(title: title, text: text))
+            return [p.head] + p.lines
+        }
+        XCTAssertEqual(parts("Record", "195 lb × 4. Your best was 190 lb."), ["Record", "195 lb × 4.", "Your best was 190 lb."])
+        XCTAssertEqual(parts("Record", "102.5 kg × 4. Your best was 100 kg."), ["Record", "102.5 kg × 4.", "Your best was 100 kg."])
+        XCTAssertEqual(parts("Record", "Never with a load before."), ["Record", "Never with a load before."])
+        XCTAssertEqual(parts("Record, Press, Seated", "95 lb × 6. Your best was 90 lb."), ["Record", "Press, Seated", "95 lb × 6. Your best was 90 lb."])
+    }
+
+    /// A long name is on the plate to its last letter: with another one at its end the picture is another.
+    func testARecordsNameIsWhole() throws {
+        func plate(_ name: String, _ phone: Phone, _ size: DynamicTypeSize) throws -> [Int] {
+            let text = "102.5 lb × 12. Your best was 100 lb."
+            let g = try rig("done", phone, size: size, changing: ["record": ["title": "Record, " + name, "text": text]])
+            let place = try XCTUnwrap(g.element("Record, \(name), \(text)")).frame, p = Pixels(shot: g.shot())
+            var out: [Int] = []
+            for y in stride(from: place.minY, to: place.maxY, by: 0.5) { for x in stride(from: place.minX, to: place.maxX, by: 0.5) { out.append(p.at(x, y).reduce(0, +)) } }
+            return out
+        }
+        for (phone, size) in [(Phone.pro, .large), (.mini, .xLarge), (.least, .xxLarge)] as [(Phone, DynamicTypeSize)] {
+            for name in ["Triceps Pushdow", "Single-Arm Dumbbell Romanian Deadlif"] {
+                let a = try plate(name + "n", phone, size), b = try plate(name + "u", phone, size)
+                XCTAssertEqual(a.count, b.count)
+                XCTAssertGreaterThan(zip(a, b).count { abs($0 - $1) > 150 }, 6, "\(phone.name): \(name)")
+            }
+        }
     }
 
     /// On every glass and in every state nothing leaves it, whatever is pressed is large enough for a finger, and no two of

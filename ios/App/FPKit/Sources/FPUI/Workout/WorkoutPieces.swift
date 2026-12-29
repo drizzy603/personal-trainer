@@ -504,10 +504,7 @@ struct WorkoutSets: View {
                 ScrollViewReader { r in
                     ScrollView(.horizontal, showsIndicators: false) { row }
                         .modifier(WorkoutSlider(to: slid))
-                        .onAppear {
-                            slid.wrappedValue = 0
-                            if let next { r.scrollTo(next.set, anchor: .center) }
-                        }
+                        .onAppear { if let next { r.scrollTo(next.set, anchor: .center) } }
                 }
                 .frame(height: high)
             } else {

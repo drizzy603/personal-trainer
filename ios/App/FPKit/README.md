@@ -1137,7 +1137,10 @@ identity whatever stands between them. Every size is a point at the large text s
   second of two quick taps on Discard opened the exercise's own menu over the question (`testTheMenus`, seen on film on
   28 Dec).
 - *A record* is drawn where the question stands: over it in the rest, and at the end once nothing is left
-  (`WorkoutAllDone`), where a last set's record was felt in the hand and written nowhere.
+  (`WorkoutAllDone`), where a last set's record was felt in the hand and written nowhere. The exercise it is of, named
+  wherever another one stands beside it, has the first line beside the word to itself (`WorkoutRecordPlate.parts`): in
+  one line with the word its name was cut off with three dots (`testARecordsNameIsWhole` draws two names that differ in
+  their last letter).
 - *A workout that waits* (a draft that was left) is only seen: nothing on it is pressed but the big button and the row at
   the top.
 - *Its own sheets and the Log's forms* share `Tabs/SheetSlot.swift`. `SheetSlot` is the one sheet a controller has over

@@ -1090,10 +1090,7 @@ public final class RootTabController: UITabBarController, UITabBarControllerDele
         let want = rules.smallUp ? smallBar : nil
         guard bottomAccessory !== want else { return }
         guard want != nil else { return setBottomAccessory(nil, animated: false) }
-        hooks.smallComes {
-            self.setBottomAccessory(want, animated: false)
-            self.view.layoutIfNeeded()
-        }
+        hooks.smallComes { self.setBottomAccessory(want, animated: false) }
     }
 
     /// The layout after a change of the bar, and then the room for it of the native tab on screen, no sooner.
