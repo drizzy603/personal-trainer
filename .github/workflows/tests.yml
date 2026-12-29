@@ -1,8 +1,8 @@
 name: Web regression tests
 
-# The page's Playwright suite in its five modes (tests/run.sh), the two full modes in three shards each and the inert ones
-# in two (SHARD=i/n: every n-th spec of the sorted list), so twelve jobs. A half of a full mode had come to 10 to 14.5
-# minutes, and on some days the browser's download alone takes 13 (22 Dec 2026), so each job has 30 minutes:
+# The page's Playwright suite in its five modes (tests/run.sh), the two full modes in four shards each and the inert ones
+# in two (SHARD=i/n: every n-th spec of the sorted list), so fourteen jobs. Of three shards of a full mode one had come to
+# 23.5 minutes (28 Dec 2026), and on some days the browser's download alone takes 13, so each job has 30 minutes:
 #   classic           the page as the browser, the PWA and every shell before 60 run it
 #   shadow            STORE=shadow: every document starts with build 60's storage (the shipped facade over a mock
 #                     native store), and each browser close checks the store, WebKit and the page's reads for drift
@@ -53,12 +53,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {mode: classic, store: '', inert: '', shard: '1/3'}
-          - {mode: classic, store: '', inert: '', shard: '2/3'}
-          - {mode: classic, store: '', inert: '', shard: '3/3'}
-          - {mode: shadow, store: shadow, inert: '', shard: '1/3'}
-          - {mode: shadow, store: shadow, inert: '', shard: '2/3'}
-          - {mode: shadow, store: shadow, inert: '', shard: '3/3'}
+          - {mode: classic, store: '', inert: '', shard: '1/4'}
+          - {mode: classic, store: '', inert: '', shard: '2/4'}
+          - {mode: classic, store: '', inert: '', shard: '3/4'}
+          - {mode: classic, store: '', inert: '', shard: '4/4'}
+          - {mode: shadow, store: shadow, inert: '', shard: '1/4'}
+          - {mode: shadow, store: shadow, inert: '', shard: '2/4'}
+          - {mode: shadow, store: shadow, inert: '', shard: '3/4'}
+          - {mode: shadow, store: shadow, inert: '', shard: '4/4'}
           - {mode: inert61, store: '', inert: '1', shard: '1/2'}
           - {mode: inert61, store: '', inert: '1', shard: '2/2'}
           - {mode: 'shadow + inert61', store: shadow, inert: '1', shard: '1/2'}
