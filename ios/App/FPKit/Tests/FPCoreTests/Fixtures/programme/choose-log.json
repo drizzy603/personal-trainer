@@ -16,7 +16,7 @@
     {
      "id": "Overhead Press",
      "title": "Overhead Press",
-     "sub": "Shoulders, triceps, chest",
+     "sub": "Shoulders, triceps (barbell or dumbbells)",
      "last": "New for you"
     }
    ]
@@ -27,7 +27,7 @@
     {
      "id": "Arnold Press",
      "title": "Arnold Press",
-     "sub": "Shoulders",
+     "sub": "Shoulders (dumbbells)",
      "last": "35 lb last time",
      "fig": {
       "n": "35",

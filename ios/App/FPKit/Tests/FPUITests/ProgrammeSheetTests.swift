@@ -90,11 +90,14 @@ final class ProgrammeSheetTests: XCTestCase {
             }
         }
 
-        /// The page's answer to the last thing of that kind, with one of its own files. A second passes: presses count again.
-        func answer(_ what: String, _ file: String) throws {
+        /// The page's answer to the last thing of that kind, with one of its own files, `say` in its sentence's place. A second
+        /// passes: presses count again.
+        func answer(_ what: String, _ file: String, say: String? = nil) throws {
             let name = what == "act" ? "programme.act" : "programme.read"
             let a = try XCTUnwrap(asked.last { $0.intent.name == name }, "\(name) was never asked")
-            let more: [String: JSONValue] = what == "act" ? [:] : [what: try ProgrammeViewTests.json(file)]
+            var json: JSONValue = what == "act" ? [:] : try ProgrammeViewTests.json(file)
+            if let say, case .object(var o) = json { o["say"] = .string(say); json = .object(o) }
+            let more: [String: JSONValue] = what == "act" ? [:] : [what: json]
             a.done(.answered(.done(IntentReply(json: .object(["ok": true].merging(more) { $1 })))), nil)
             now += 1
             turn()
@@ -115,12 +118,12 @@ final class ProgrammeSheetTests: XCTestCase {
         return t
     }
 
-    private final class Told { var tall: CGFloat = 0 }
+    private final class Told { var all: [CGFloat] = []; var tall: CGFloat { all.last ?? 0 } }
 
     /// What stands on the sheet, in a window as large as the sheet is.
     private func glass(_ t: Tab, height: CGFloat = 700, width: CGFloat = 402, whole: Bool = true) -> (GlassRig, Told) {
         let told = Told()
-        let r = GlassRig(ProgrammeSheetHolder(store: t.store, look: t.shelf.look) { told.tall = $0 }.environment(\.workoutUnscrolled, whole), CGSize(width: width, height: height))
+        let r = GlassRig(ProgrammeSheetHolder(store: t.store, look: t.shelf.look) { told.all.append($0) }.environment(\.workoutUnscrolled, whole), CGSize(width: width, height: height))
         r.host.safeAreaRegions = []
         r.settle()
         rigs.append(r)
@@ -169,7 +172,7 @@ final class ProgrammeSheetTests: XCTestCase {
         r.settle()
         XCTAssertTrue(r.labels.contains("Instead of Overhead Press"))
         XCTAssertFalse(r.labels.contains("Save"))
-        r.press("Arnold Press, Shoulders, 35 lb last time")
+        r.press("Arnold Press, Shoulders (dumbbells), 35 lb last time")
         XCTAssertEqual(t.news.last, "read lift 3/Push/Overhead Press swap=Arnold Press")
         XCTAssertTrue(r.labels.contains("Instead of Overhead Press"), "its numbers are on the way")
         try t.answer("lift", "lift-swap")
@@ -249,6 +252,29 @@ final class ProgrammeSheetTests: XCTestCase {
         XCTAssertEqual(told.tall, tall, accuracy: 0.5)
         XCTAssertEqual(try XCTUnwrap(r.element("5 lb more")).frame, plus)
         XCTAssertEqual(try XCTUnwrap(r.element("Save")).frame, save)
+    }
+
+    /// A longer sentence has its room from what is over it, never from the sheet's height: − and + stay under the finger, Save too.
+    func testALongerSentenceMovesNothing() throws {
+        let long = "5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4. Lighter weeks keep their own sets and reps. Weeks 5 to 11 keep 2 more possible."
+        for height in [700, 560] as [CGFloat] {
+            let t = try tab()
+            t.store.press(.lift(Self.bench))
+            try t.answer("lift", "lift")
+            let (r, told) = glass(t, height: height, whole: false)
+            // as the app has it, the numbers in their scroller: a field says where they stand
+            func weight() throws -> CGRect { let f = try XCTUnwrap(r.field("Weight, lb")); return f.convert(f.bounds, to: nil) }
+            let tall = told.tall, before = told.all.count, was = try weight(), save = try XCTUnwrap(r.element("Save")).frame
+            t.store.step(.load, 1)
+            try t.answer("lift", "lift-typed", say: long)
+            r.settle()
+            let said = try XCTUnwrap(r.element(long)).frame
+            XCTAssertGreaterThan(said.height, 80, "four lines")
+            XCTAssertEqual(try weight(), was, "\(height)")
+            XCTAssertEqual(try XCTUnwrap(r.element("Save")).frame, save, "\(height)")
+            XCTAssertLessThan(said.maxY, save.minY, "over the button")
+            for h in told.all.dropFirst(before) { XCTAssertEqual(h, tall, accuracy: 0.5, "the sheet is as high as it was, on the way too") }
+        }
     }
 
     /// The list is as high as a sheet can be from the start: its search does not move once its keys come.

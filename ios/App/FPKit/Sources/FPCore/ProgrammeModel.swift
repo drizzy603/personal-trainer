@@ -261,6 +261,8 @@ public struct ProgrammeLift: Equatable, Sendable {
     public let bad: Bad?
     /// What the change will do: "195 lb from week 3 on, up to 230 lb by week 11."
     public let say: String?
+    /// In its place while nothing is typed: "Your coach set these reps. Ask the Coach to change them."
+    public let hint: String?
     /// There is something to save.
     public let can: Bool
     /// What else can be done with it, each by its title.
@@ -357,6 +359,7 @@ public struct ProgrammeLift: Equatable, Sendable {
         foot = progressText(json["foot"])
         none = progressText(json["none"])
         say = progressText(json["say"])
+        hint = progressText(json["hint"])
         let effort = single(json["effort"], "effort", &out) { e in Effort(text: try need(e, "text"), line: try need(e, "line"), value: progressText(e["value"]), options: try answers(e)) }
         let gone = ["load", "many", "count"].allSatisfy { json[$0] == nil }
         edit = gone ? nil : single(json, "edit", &out) { try Edit(json: $0, effort: effort) }

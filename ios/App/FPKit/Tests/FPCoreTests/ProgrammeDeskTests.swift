@@ -376,7 +376,7 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.lift?.current, false, "its sentence is about the numbers of a moment ago")
         XCTAssertEqual(desk.lift?.can, true, "but they can be saved before it comes")
         XCTAssertEqual(desk.answered(last, try reply("lift", "lift-typed"), now: now), [])
-        XCTAssertEqual(desk.lift?.read?.say, "5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4.")
+        XCTAssertEqual(desk.lift?.read?.say, "5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4. Lighter weeks keep their own sets and reps.")
 
         let (save, act) = try asked(desk.press(.save, now: now))
         XCTAssertEqual(save, .programmeAct(id: "save:" + bench, value: nil, fields: ["load": "195", "sets": "5", "count": "5"], nonce: "s-\(try number(act))"))
@@ -763,23 +763,23 @@ final class ProgrammeDeskTests: XCTestCase {
     func testWhatIsLookedFor() throws {
         try open()
         let (_, source) = try asked(desk.press(.tap(.page("add:3/Push")), now: now))
-        XCTAssertEqual(desk.look("b"), [])
-        XCTAssertEqual(desk.look("be"), [])
-        XCTAssertEqual(desk.look("bench"), [])
+        XCTAssertEqual(desk.look("p"), [])
+        XCTAssertEqual(desk.look("pr"), [])
+        XCTAssertEqual(desk.look("press"), [])
         let (read, second) = try asked(desk.answered(source, try reply("choose", "choose-add"), now: now))
-        XCTAssertEqual(read, .programmeRead(what: "choose", key: "add:3/Push", fields: nil, text: "bench"), "once, with all of it")
+        XCTAssertEqual(read, .programmeRead(what: "choose", key: "add:3/Push", fields: nil, text: "press"), "once, with all of it")
         XCTAssertEqual(desk.list?.read?.lists.first?.title, "Fits this day", "better than nothing")
         XCTAssertEqual(desk.list?.current, false)
         _ = desk.answered(second, try reply("choose", "choose-found"), now: now)
         XCTAssertEqual(desk.list?.current, true)
-        XCTAssertEqual(desk.look("bench"), [], "the same word")
+        XCTAssertEqual(desk.look("press"), [], "the same word")
         after(1)
         XCTAssertEqual(desk.press(.pick("Bench Press"), now: now), [], "on this day already")
-        let (add, act) = try asked(desk.press(.pick("bench"), now: now))
-        XCTAssertEqual(add, .programmeAct(id: "add:3/Push", value: "bench", fields: nil, nonce: "s-\(try number(act))"), "a name of the owner's own is picked as a row is")
+        let (add, act) = try asked(desk.press(.pick("press"), now: now))
+        XCTAssertEqual(add, .programmeAct(id: "add:3/Push", value: "press", fields: nil, nonce: "s-\(try number(act))"), "a name of the owner's own is picked as a row is")
         XCTAssertNotNil(desk.list, "until it is there")
-        XCTAssertEqual(desk.answered(act, .refused("invalid", field: nil, words: "bench is on Push already."), now: now), [.say("bench is on Push already.")])
-        let (_, retry) = try asked(desk.press(.pick("bench"), now: now))
+        XCTAssertEqual(desk.answered(act, .refused("invalid", field: nil, words: "press is on Push already."), now: now), [.say("press is on Push already.")])
+        let (_, retry) = try asked(desk.press(.pick("press"), now: now))
         _ = desk.answered(retry, .ok(["ok": true]), now: now)
         XCTAssertNil(desk.list)
     }
@@ -800,6 +800,46 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.ticked("Arms"), [])
         XCTAssertEqual(desk.press(.build(day: "Arms"), now: now), [], "none of them")
         XCTAssertEqual(desk.ticked("Push"), [], "no empty day")
+    }
+
+    /// One found in the list joins those that are ticked: nothing stands on the day until its button is pressed. The page words its
+    /// row, and is told of it at every read until then.
+    func testAnotherOneForAnEmptyDay() throws {
+        try open()
+        _ = desk.press(.tick(day: "Arms", name: "Cable Crunch"), now: now)
+        func find(_ name: String) throws -> (Intent, Desk.Source) {
+            after(1)
+            let (_, source) = try asked(desk.press(.tap(.page("add:3/Arms")), now: now))
+            let row: JSONValue = .object(["id": .string(name), "title": .string(name), "last": "New for you"])
+            _ = desk.answered(source, .ok(["ok": true, "choose": .object(["key": "add:3/Arms", "title": "Add to Arms", "by": [], "lists": [.object(["rows": [row]])]])]), now: now)
+            after(1)
+            return try asked(desk.press(.pick(name), now: now))
+        }
+        func plan(_ more: [String]) throws -> Desk.Answer {
+            var o = try XCTUnwrap(FixtureFiles.json("programme/plan.json").object), empty = try XCTUnwrap(o["empty"]?.object), arms = try XCTUnwrap(empty["Arms"]?.object)
+            arms["rows"] = .array(try XCTUnwrap(arms["rows"]?.array) + more.map { .object(["id": .string("ex:" + $0), "title": .string($0), "word": "Your weight", "sets": "3 sets of 10"]) })
+            empty["Arms"] = .object(arms)
+            o["empty"] = .object(empty)
+            return .ok(.object(["ok": true, "plan": .object(o)]))
+        }
+        let (read, source) = try find("Preacher Curl")
+        XCTAssertEqual(read, .programmeRead(what: "plan", key: "", fields: ["Arms": "Preacher Curl"], text: nil))
+        XCTAssertNil(desk.list)
+        XCTAssertNil(desk.working, "nothing is written yet")
+        _ = desk.answered(source, try plan(["Preacher Curl"]), now: now)
+        XCTAssertEqual(desk.ticked("Arms"), ["Close Grip Bench Press", "Barbell Curl", "Skull Crushers", "Hammer Curl", "Preacher Curl"], "what was off stays off")
+        // one of the suggestions, found there as well: it is on
+        let (second, again) = try find("Cable Crunch")
+        XCTAssertEqual(second, .programmeRead(what: "plan", key: "", fields: ["Arms": "Preacher Curl\nCable Crunch"], text: nil))
+        _ = desk.answered(again, try plan(["Preacher Curl"]), now: now)
+        XCTAssertEqual(desk.ticked("Arms").count, 6)
+        let (third, later) = try asked(desk.again())
+        XCTAssertEqual(third, second, "whenever it is read")
+        _ = desk.answered(later, try plan(["Preacher Curl"]), now: now)
+        after(1)
+        let (build, act) = try asked(desk.press(.build(day: "Arms"), now: now))
+        XCTAssertEqual(build, .programmeAct(id: "build:3/Arms", value: #"["Close Grip Bench Press","Barbell Curl","Skull Crushers","Hammer Curl","Cable Crunch","Preacher Curl"]"#, fields: nil, nonce: "s-\(try number(act))"))
+        XCTAssertEqual(try asked(desk.answered(act, .ok(["ok": true]), now: now)).0, .programmeRead(what: "plan", key: "", fields: nil, text: nil), "they are on the day now")
     }
 
     // MARK: A workout that is filed

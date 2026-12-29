@@ -246,15 +246,20 @@ struct ProgrammeCounters: View {
     }
 }
 
-/// What the change will do, or what cannot be, over the button.
+/// What the change will do, or what cannot be, over the button; before there is one, what is to be known of its numbers.
 struct ProgrammeLiftFoot: View {
     let lift: ProgrammeDesk.Lift
     let read: ProgrammeLift
     let saving: Bool
     /// The way out where nothing else on the glass has one.
     var cancel: (() -> Void)?
+    /// How far the sentence goes beyond the two lines it has room for.
+    var longer: ((CGFloat) -> Void)?
     let actions: ProgrammeLiftActions
     @Environment(\.roomTheme) private var t
+
+    /// Two lines have their room from the first: the button under them stays where it is.
+    private var lines: CGFloat { t.px(59) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -273,14 +278,15 @@ struct ProgrammeLiftFoot: View {
     }
 
     private var sentence: some View {
-        let bad = lift.bad?.text, text = bad ?? (lift.fields.isEmpty ? nil : read.say)
+        let bad = lift.bad?.text, quiet = bad == nil && lift.fields.isEmpty, text = bad ?? (quiet ? read.hint : read.say)
         return Text(verbatim: text ?? " ").multilineTextAlignment(.center)
-            .settingsText(t.flavor == .paper ? 16 : 15, line: 21, weight: bad == nil ? 560 : 640, em: -0.016, t)
-            .foregroundStyle(bad == nil ? t.color(.text) : ProgressPaint(t).red)
+            .settingsText(t.flavor == .paper ? 16 : 15, line: 21, weight: quiet ? 400 : bad == nil ? 560 : 640, em: -0.016, t)
+            .foregroundStyle(quiet ? t.color(.lite) : bad == nil ? t.color(.text) : ProgressPaint(t).red)
             .fixedSize(horizontal: false, vertical: true)
             .padding(EdgeInsets(top: t.px(9), leading: t.px(4), bottom: t.px(8), trailing: t.px(4)))
-            // two lines have their room from the first: the button under them stays where it is
-            .frame(maxWidth: .infinity, minHeight: t.px(59))
+            .frame(maxWidth: .infinity, minHeight: lines)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { longer?(max(0, $0 - lines)) }
+            .onDisappear { longer?(0) }
             .accessibilityHidden(text == nil)
             .accessibilityAddTraits(.updatesFrequently)
     }

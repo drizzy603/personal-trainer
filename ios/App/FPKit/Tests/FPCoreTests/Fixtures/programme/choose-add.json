@@ -16,7 +16,7 @@
     {
      "id": "Arnold Press",
      "title": "Arnold Press",
-     "sub": "Shoulders",
+     "sub": "Shoulders (dumbbells)",
      "last": "35 lb last time",
      "fig": {
       "n": "35",
@@ -27,31 +27,31 @@
     {
      "id": "Incline Dumbbell Press",
      "title": "Incline Dumbbell Press",
-     "sub": "Chest, front shoulders, triceps",
+     "sub": "Chest, front shoulders (dumbbells, incline bench)",
      "last": "New for you"
     },
     {
      "id": "DB Lateral Raise",
      "title": "DB Lateral Raise",
-     "sub": "Side shoulders",
+     "sub": "Side shoulders (dumbbells)",
      "last": "New for you"
     },
     {
      "id": "Overhead Tricep Extension",
      "title": "Overhead Tricep Extension",
-     "sub": "Triceps",
+     "sub": "Triceps (cable or dumbbell)",
      "last": "New for you"
     },
     {
      "id": "Close Grip Bench Press",
      "title": "Close Grip Bench Press",
-     "sub": "Triceps, chest",
+     "sub": "Triceps, chest (barbell, bench)",
      "last": "New for you"
     },
     {
      "id": "Dips",
      "title": "Dips",
-     "sub": "Chest, triceps, front shoulders",
+     "sub": "Chest, triceps (dip bars or assisted machine)",
      "last": "New for you"
     }
    ]
@@ -62,7 +62,7 @@
     {
      "id": "Plank",
      "title": "Plank",
-     "sub": "Abs, sides, glutes",
+     "sub": "Abs, sides",
      "last": "45 s last time",
      "fig": {
       "n": "45",

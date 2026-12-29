@@ -15,7 +15,7 @@
     {
      "id": "Bench Press",
      "title": "Bench Press",
-     "sub": "Chest, front shoulders, triceps",
+     "sub": "Chest, front shoulders (barbell, bench)",
      "last": "185 lb last time",
      "fig": {
       "n": "185",
@@ -25,244 +25,238 @@
      "off": "On this day"
     },
     {
+     "id": "Incline Dumbbell Press",
+     "title": "Incline Dumbbell Press",
+     "sub": "Chest, front shoulders (dumbbells, incline bench)",
+     "last": "New for you"
+    },
+    {
      "id": "Close Grip Bench Press",
      "title": "Close Grip Bench Press",
-     "sub": "Triceps, chest",
+     "sub": "Triceps, chest (barbell, bench)",
+     "last": "New for you"
+    },
+    {
+     "id": "Overhead Press",
+     "title": "Overhead Press",
+     "sub": "Shoulders, triceps (barbell or dumbbells)",
+     "last": "New for you",
+     "off": "On this day"
+    },
+    {
+     "id": "Machine Shoulder Press",
+     "title": "Machine Shoulder Press",
+     "sub": "Front shoulders, triceps (machine)",
+     "last": "New for you"
+    },
+    {
+     "id": "Leg Press",
+     "title": "Leg Press",
+     "sub": "Quads, glutes (leg press machine)",
      "last": "New for you"
     },
     {
      "id": "DB Bench Press",
      "title": "DB Bench Press",
-     "sub": "Chest, front shoulders, triceps",
+     "sub": "Chest, front shoulders (dumbbells, bench)",
      "last": "New for you"
     },
     {
-     "id": "Wide Grip Bench Press",
-     "title": "Wide Grip Bench Press",
-     "sub": "Chest, front shoulders, triceps",
+     "id": "Arnold Press",
+     "title": "Arnold Press",
+     "sub": "Shoulders (dumbbells)",
+     "last": "35 lb last time",
+     "fig": {
+      "n": "35",
+      "unit": "lb",
+      "under": "last time"
+     }
+    },
+    {
+     "id": "Floor Press",
+     "title": "Floor Press",
+     "sub": "Triceps, chest (barbell or dumbbells)",
      "last": "New for you"
     },
     {
-     "id": "Pin Bench Press",
-     "title": "Pin Bench Press",
-     "sub": "Chest, triceps, front shoulders",
-     "last": "New for you"
-    },
-    {
-     "id": "Single-Arm DB Bench Press",
-     "title": "Single-Arm DB Bench Press",
-     "sub": "Chest, front shoulders, triceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Smith Machine Bench Press",
-     "title": "Smith Machine Bench Press",
-     "sub": "Chest, front shoulders, triceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Bench Dips",
-     "title": "Bench Dips",
-     "sub": "Triceps, front shoulders, chest",
-     "last": "New for you"
-    },
-    {
-     "id": "Incline Dumbbell Press",
-     "title": "Incline Dumbbell Press",
-     "sub": "Chest, front shoulders, triceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Chest Supported Row",
-     "title": "Chest Supported Row",
-     "sub": "Upper back, rear shoulders, biceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Incline DB Curl",
-     "title": "Incline DB Curl",
-     "sub": "Biceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Single Arm DB Row",
-     "title": "Single Arm DB Row",
-     "sub": "Lats, upper back, rear shoulders",
-     "last": "New for you"
-    },
-    {
-     "id": "Preacher Curl",
-     "title": "Preacher Curl",
-     "sub": "Biceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Hip Thrust",
-     "title": "Hip Thrust",
-     "sub": "Glutes, hamstrings",
-     "last": "New for you"
-    },
-    {
-     "id": "Bulgarian Split Squat",
-     "title": "Bulgarian Split Squat",
-     "sub": "Quads, glutes, hamstrings",
-     "last": "New for you"
-    },
-    {
-     "id": "Single-Arm DB Tricep Kickback",
-     "title": "Single-Arm DB Tricep Kickback",
-     "sub": "Triceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Incline DB Fly",
-     "title": "Incline DB Fly",
-     "sub": "Chest, front shoulders",
-     "last": "New for you"
-    },
-    {
-     "id": "Skull Crushers",
-     "title": "Skull Crushers",
-     "sub": "Triceps",
-     "last": "New for you"
-    },
-    {
-     "id": "Step Up",
-     "title": "Step Up",
-     "sub": "Quads, glutes",
-     "last": "New for you"
-    },
-    {
-     "id": "Lying Leg Raise",
-     "title": "Lying Leg Raise",
-     "sub": "Abs, hip flexors",
-     "last": "New for you"
-    },
-    {
-     "id": "Decline Sit Up",
-     "title": "Decline Sit Up",
-     "sub": "Abs, hip flexors",
+     "id": "Pallof Press",
+     "title": "Pallof Press",
+     "sub": "Sides, abs (cable machine)",
      "last": "New for you"
     },
     {
      "id": "Incline Barbell Press",
      "title": "Incline Barbell Press",
-     "sub": "Chest, front shoulders, triceps",
+     "sub": "Chest, front shoulders (barbell, incline bench)",
      "last": "New for you"
     },
     {
      "id": "Decline Barbell Press",
      "title": "Decline Barbell Press",
-     "sub": "Chest, triceps, front shoulders",
+     "sub": "Chest, triceps (barbell, decline bench)",
+     "last": "New for you"
+    },
+    {
+     "id": "Wide Grip Bench Press",
+     "title": "Wide Grip Bench Press",
+     "sub": "Chest, front shoulders (barbell, bench)",
+     "last": "New for you"
+    },
+    {
+     "id": "Pin Bench Press",
+     "title": "Pin Bench Press",
+     "sub": "Chest, triceps (barbell, bench, power rack)",
      "last": "New for you"
     },
     {
      "id": "Spoto Press",
      "title": "Spoto Press",
-     "sub": "Chest, triceps, front shoulders",
+     "sub": "Chest, triceps (barbell, bench)",
      "last": "New for you"
     },
     {
      "id": "Board Press",
      "title": "Board Press",
-     "sub": "Triceps, chest, front shoulders",
+     "sub": "Triceps, chest (barbell, bench, boards)",
      "last": "New for you"
     },
     {
      "id": "Larsen Press",
      "title": "Larsen Press",
-     "sub": "Chest, triceps, front shoulders",
+     "sub": "Chest, triceps (barbell, bench)",
      "last": "New for you"
     },
     {
      "id": "Decline DB Press",
      "title": "Decline DB Press",
-     "sub": "Chest, triceps, front shoulders",
+     "sub": "Chest, triceps (dumbbells, decline bench)",
      "last": "New for you"
     },
     {
      "id": "Neutral Grip DB Press",
      "title": "Neutral Grip DB Press",
-     "sub": "Chest, triceps, front shoulders",
+     "sub": "Chest, triceps (dumbbells, bench)",
      "last": "New for you"
     },
     {
      "id": "DB Squeeze Press",
      "title": "DB Squeeze Press",
-     "sub": "Chest, triceps, front shoulders",
+     "sub": "Chest, triceps (dumbbells, bench)",
      "last": "New for you"
     },
     {
-     "id": "DB Fly",
-     "title": "DB Fly",
-     "sub": "Chest, front shoulders",
+     "id": "Single-Arm DB Bench Press",
+     "title": "Single-Arm DB Bench Press",
+     "sub": "Chest, front shoulders (dumbbell, bench)",
      "last": "New for you"
     },
     {
      "id": "Seated DB Shoulder Press",
      "title": "Seated DB Shoulder Press",
-     "sub": "Shoulders, triceps",
+     "sub": "Shoulders, triceps (dumbbells, bench)",
+     "last": "New for you"
+    },
+    {
+     "id": "Single-Arm DB Shoulder Press",
+     "title": "Single-Arm DB Shoulder Press",
+     "sub": "Shoulders, triceps (dumbbell or kettlebell)",
+     "last": "New for you"
+    },
+    {
+     "id": "Z Press",
+     "title": "Z Press",
+     "sub": "Front shoulders, triceps (barbell or dumbbells)",
+     "last": "New for you"
+    },
+    {
+     "id": "Push Press",
+     "title": "Push Press",
+     "sub": "Front shoulders, triceps (barbell)",
+     "last": "New for you"
+    },
+    {
+     "id": "Landmine Press",
+     "title": "Landmine Press",
+     "sub": "Front shoulders, chest (barbell, landmine)",
+     "last": "New for you"
+    },
+    {
+     "id": "Machine Chest Press",
+     "title": "Machine Chest Press",
+     "sub": "Chest, front shoulders (machine)",
+     "last": "New for you"
+    },
+    {
+     "id": "Incline Machine Press",
+     "title": "Incline Machine Press",
+     "sub": "Chest, front shoulders (machine)",
+     "last": "New for you"
+    },
+    {
+     "id": "Smith Machine Bench Press",
+     "title": "Smith Machine Bench Press",
+     "sub": "Chest, front shoulders (Smith machine, bench)",
      "last": "New for you"
     },
     {
      "id": "Smith Machine Incline Press",
      "title": "Smith Machine Incline Press",
-     "sub": "Chest, front shoulders, triceps",
+     "sub": "Chest, front shoulders (Smith machine, incline bench)",
      "last": "New for you"
     },
     {
      "id": "Smith Machine Shoulder Press",
      "title": "Smith Machine Shoulder Press",
-     "sub": "Shoulders, triceps",
+     "sub": "Shoulders, triceps (Smith machine, bench)",
      "last": "New for you"
     },
     {
-     "id": "Decline Push Up",
-     "title": "Decline Push Up",
-     "sub": "Chest, front shoulders, triceps",
+     "id": "Single-Arm Cable Press",
+     "title": "Single-Arm Cable Press",
+     "sub": "Chest, front shoulders (cable machine)",
      "last": "New for you"
     },
     {
-     "id": "Seal Row",
-     "title": "Seal Row",
-     "sub": "Upper back, lats, rear shoulders",
+     "id": "Leg Press Calf Raise",
+     "title": "Leg Press Calf Raise",
+     "sub": "Calves (leg press machine)",
      "last": "New for you"
     },
     {
-     "id": "Incline DB Rear Delt Fly",
-     "title": "Incline DB Rear Delt Fly",
-     "sub": "Rear shoulders, upper back",
+     "id": "JM Press",
+     "title": "JM Press",
+     "sub": "Triceps, chest (barbell or EZ bar, bench)",
      "last": "New for you"
     },
     {
-     "id": "Chest Supported Shrug",
-     "title": "Chest Supported Shrug",
-     "sub": "Upper back, traps",
+     "id": "Tate Press",
+     "title": "Tate Press",
+     "sub": "Triceps (dumbbells, bench)",
      "last": "New for you"
     },
     {
-     "id": "Incline Y Raise",
-     "title": "Incline Y Raise",
-     "sub": "Upper back, rear shoulders",
+     "id": "Half-Kneeling Pallof Press",
+     "title": "Half-Kneeling Pallof Press",
+     "sub": "Sides, abs (cable machine or band)",
      "last": "New for you"
     },
     {
-     "id": "DB Pullover",
-     "title": "DB Pullover",
-     "sub": "Lats, chest, triceps",
+     "id": "Kettlebell Clean and Press",
+     "title": "Kettlebell Clean and Press",
+     "sub": "Front shoulders, triceps (kettlebell)",
      "last": "New for you"
     },
     {
-     "id": "Lateral Step Up",
-     "title": "Lateral Step Up",
-     "sub": "Glutes, quads",
+     "id": "L-Sit",
+     "title": "L-Sit",
+     "sub": "Hip flexors, abs (body weight, parallettes or dip bars)",
      "last": "New for you"
     }
    ]
   }
  ],
  "make": {
-  "id": "bench",
-  "title": "Make “bench” your own exercise"
+  "id": "press",
+  "title": "Make “press” your own exercise"
  }
 }

@@ -202,11 +202,13 @@ final class ProgrammeViewTests: XCTestCase {
             }
         }
 
-        func answer(_ what: String, _ file: String) throws {
+        func answer(_ what: String, _ file: String, say: String? = nil) throws {
             let source = try XCTUnwrap(asked.last { if case .read = $0.1 { return true } else { return false } }).1
             asked = []
             now += 2
-            take(desk.answered(source, .ok(.object(["ok": true, what: try ProgrammeViewTests.json(file)])), now: now))
+            var json = try ProgrammeViewTests.json(file)
+            if let say, case .object(var o) = json { o["say"] = .string(say); json = .object(o) }
+            take(desk.answered(source, .ok(.object(["ok": true, what: json])), now: now))
         }
 
         var actions: ProgrammeLiftActions {
@@ -271,10 +273,10 @@ final class ProgrammeViewTests: XCTestCase {
         r.press("5 lb more")
         try n.answer("lift", "lift-typed")
         r.settle()
-        XCTAssertTrue(r.labels.contains("5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4."), "\(r.labels)")
+        XCTAssertTrue(r.labels.contains("5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4. Lighter weeks keep their own sets and reps."), "\(r.labels)")
         let sides = r.views(UISegmentedControl.self)
         XCTAssertEqual(sides.map(\.accessibilityLabel), ["For how long", "Which weeks get 5 sets of 5"])
-        XCTAssertEqual(sides.map { c in (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" } }, [["From week 3 on", "Only week 3"], ["The weeks with 4 sets of 6", "Every week"]])
+        XCTAssertEqual(sides.map { c in (0..<c.numberOfSegments).map { c.titleForSegment(at: $0) ?? "" } }, [["From week 3 on", "Only week 3"], ["The weeks with 4 sets of 6", "All but lighter weeks"]])
         XCTAssertEqual(sides.map(\.selectedSegmentIndex), [0, 0])
         _ = n.news()
         ProgressViewTests.choose(1, sides[0])
@@ -306,8 +308,11 @@ final class ProgrammeViewTests: XCTestCase {
         XCTAssertEqual(span.fields, ["Weight, lb", "Sets"])
         XCTAssertTrue(span.labels.contains("12 to 15 reps"), "\(span.labels)")
         XCTAssertFalse(span.labels.contains("1 rep more"))
+        let why = "Your coach set these reps."
+        XCTAssertTrue(span.labels.contains(why), "\(span.labels)")
         span.press("1 set more")
         XCTAssertEqual(n.news(), ["step sets 1"])
+        XCTAssertFalse(span.labels.contains(why), "its place is the change's")
     }
 
     /// What cannot be is said in the sentence's place, and its field has a red ring.
@@ -352,7 +357,7 @@ final class ProgrammeViewTests: XCTestCase {
         func high() throws -> CGFloat { try XCTUnwrap(r.elements.first { $0.label.hasPrefix("Week by week") }).frame.height }
         let was = try (top("Week by week"), top("Save"), high())
         r.press("5 lb more")
-        try n.answer("lift", "lift-typed")
+        try n.answer("lift", "lift-typed", say: "5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11.")   // of two lines: the sheet gives a longer one its room
         r.settle()
         XCTAssertEqual(try top("Week by week"), was.0, accuracy: 0.5)
         XCTAssertEqual(try top("Save"), was.1, accuracy: 0.5)
@@ -402,9 +407,9 @@ final class ProgrammeViewTests: XCTestCase {
         XCTAssertEqual(r.fields, [Self.search])
         XCTAssertNil(r.editing, "the list first: the keys come when they are asked for")
         XCTAssertEqual(r.labels.filter { $0 != Self.search }.prefix(11), ["Cancel", "Instead of Overhead Press", "Chest", "Back", "Shoulders", "Legs", "Arms", "Core", "Works the same muscles",
-                                                                         "Arnold Press, Shoulders, 35 lb last time", "Seated DB Shoulder Press, Shoulders, triceps, New for you"])
-        XCTAssertTrue(r.labels.contains("Plank, Abs, sides, glutes, 45 s last time"), "\(r.labels)")
-        r.press("Arnold Press, Shoulders, 35 lb last time")
+                                                                         "Arnold Press, Shoulders (dumbbells), 35 lb last time", "Seated DB Shoulder Press, Shoulders, triceps (dumbbells, bench), New for you"])
+        XCTAssertTrue(r.labels.contains("Plank, Abs, sides, 45 s last time"), "\(r.labels)")
+        r.press("Arnold Press, Shoulders (dumbbells), 35 lb last time")
         r.press("Cancel")
         XCTAssertEqual(n.news(), ["pick Arnold Press", "close"])
     }
@@ -428,10 +433,10 @@ final class ProgrammeViewTests: XCTestCase {
     func testWhatIsFound() throws {
         let found = try list("choose-found")
         let bench = try XCTUnwrap(found.1.elements.first { $0.label.hasPrefix("Bench Press,") })
-        XCTAssertEqual(bench.label, "Bench Press, Chest, front shoulders, triceps, On this day")
+        XCTAssertEqual(bench.label, "Bench Press, Chest, front shoulders (barbell, bench), On this day")
         XCTAssertTrue(bench.traits.contains(.notEnabled))
-        found.1.press("Make \u{201c}bench\u{201d} your own exercise")
-        XCTAssertEqual(found.0.news(), ["pick bench"])
+        found.1.press("Make \u{201c}press\u{201d} your own exercise")
+        XCTAssertEqual(found.0.news(), ["pick press"])
         let none = try list("choose-none")
         XCTAssertTrue(none.1.labels.contains("Nothing called \u{201c}qqq\u{201d}."))
         none.1.press("Make \u{201c}qqq\u{201d} your own exercise")

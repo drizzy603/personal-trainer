@@ -108,7 +108,7 @@ struct ProgrammeLiftSheet: View {
     /// The home bar's: the least there ever was under it. The keys make it more.
     @State private var home = CGFloat.infinity
 
-    private struct High: Equatable { var head: CGFloat = 0, foot: CGFloat = 0 }
+    private struct High: Equatable { var head: CGFloat = 0, foot: CGFloat = 0, more: CGFloat = 0 }
 
     /// What the numbers, their picture and the questions stand in where the screen has it.
     private static let place: CGFloat = 500
@@ -129,14 +129,15 @@ struct ProgrammeLiftSheet: View {
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in show(editing, scroller) }
                 }
                 if editing == nil {
-                    ProgrammeLiftFoot(lift: lift, read: read, saving: saving, actions: actions).padding(.bottom, t.px(8))
+                    ProgrammeLiftFoot(lift: lift, read: read, saving: saving, longer: { high.more = $0 }, actions: actions).padding(.bottom, t.px(8))
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high.foot = $0 }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .onChange(of: g.safeAreaInsets.bottom, initial: true) { _, b in home = min(home, b) }
         }
-        .onChange(of: high, initial: true) { _, h in if h.head > 0, h.foot > 0 { tall(h.head + t.px(Self.place) + h.foot) } }
+        // a longer sentence has its room from the picture: whatever is said, − and + stay under the finger
+        .onChange(of: high, initial: true) { _, h in if h.head > 0, h.foot > 0 { tall(h.head + t.px(Self.place) + h.foot - h.more) } }
         .onChange(of: lift.key) { editing = nil }
     }
 

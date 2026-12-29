@@ -16,7 +16,7 @@
     {
      "id": "Arnold Press",
      "title": "Arnold Press",
-     "sub": "Shoulders",
+     "sub": "Shoulders (dumbbells)",
      "last": "35 lb last time",
      "fig": {
       "n": "35",
@@ -27,31 +27,31 @@
     {
      "id": "Seated DB Shoulder Press",
      "title": "Seated DB Shoulder Press",
-     "sub": "Shoulders, triceps",
+     "sub": "Shoulders, triceps (dumbbells, bench)",
      "last": "New for you"
     },
     {
      "id": "Smith Machine Shoulder Press",
      "title": "Smith Machine Shoulder Press",
-     "sub": "Shoulders, triceps",
+     "sub": "Shoulders, triceps (Smith machine, bench)",
      "last": "New for you"
     },
     {
      "id": "Single-Arm DB Shoulder Press",
      "title": "Single-Arm DB Shoulder Press",
-     "sub": "Shoulders, triceps, sides",
-     "last": "New for you"
-    },
-    {
-     "id": "Landmine Press",
-     "title": "Landmine Press",
-     "sub": "Front shoulders, chest, triceps",
+     "sub": "Shoulders, triceps (dumbbell or kettlebell)",
      "last": "New for you"
     },
     {
      "id": "Machine Shoulder Press",
      "title": "Machine Shoulder Press",
-     "sub": "Front shoulders, triceps",
+     "sub": "Front shoulders, triceps (machine)",
+     "last": "New for you"
+    },
+    {
+     "id": "Front Raise",
+     "title": "Front Raise",
+     "sub": "Front shoulders, chest (dumbbells, barbell, or cable)",
      "last": "New for you"
     }
    ]
@@ -62,7 +62,7 @@
     {
      "id": "Plank",
      "title": "Plank",
-     "sub": "Abs, sides, glutes",
+     "sub": "Abs, sides",
      "last": "45 s last time",
      "fig": {
       "n": "45",

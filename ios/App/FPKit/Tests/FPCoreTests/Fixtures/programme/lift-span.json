@@ -59,6 +59,7 @@
   "text": "12 to 15",
   "fixed": true
  },
+ "hint": "Your coach set these reps.",
  "effort": {
   "text": "How many more reps should you have left?",
   "line": "Stop with 3 more possible",

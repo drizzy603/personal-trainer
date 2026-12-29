@@ -46,35 +46,51 @@ serial('B: what a change does, in one sentence', () => using({ seed: twelve() },
     ['Overhead Press', 3, { w: 100 }, '100 lb from week 3 on, up to 107.5 lb by week 10.'],
     ['Overhead Press', 3, { w: 100, climb: 'hold' }, '100 lb from week 3 on.'],
     ['Overhead Press', 3, { w: 0 }, 'No weight from week 3 on: you choose it as you train.'],
-    ['Bench Press', 3, { sets: 5 }, '5 sets of 6 from week 3 on. Weeks 7 to 11 have 5 sets of 4.'],
-    ['Bench Press', 3, { sets: 3, every: true }, '3 sets of 6 from week 3 on. Weeks 7 to 11 have 3 sets of 4.'],
+    ['Bench Press', 3, { sets: 5 }, '5 sets of 6 from week 3 on. Weeks 7 to 11 have 5 sets of 4. Lighter weeks keep their own sets.'],
+    ['Bench Press', 3, { sets: 3, every: true }, '3 sets of 6 from week 3 on. Weeks 7 to 11 have 3 sets of 4. Lighter weeks keep their own sets.'],
     ['Bench Press', 3, { sets: 5, scope: 'only' }, '5 sets of 6 in week 3 alone.'],
-    ['Bench Press', 8, { reps: 3 }, '5 sets of 3 from week 8 on.'],
-    ['Bench Press', 3, { sets: 5, reps: 5, w: 195 }, '5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 7 to 11 have 5 sets of 4.'],
-    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. Weeks 7 and 9 to 11 have 5 sets of 4, week 8 has 3 sets of 3.', 'Object.assign(cr.weeks[7].push[0], {sets:3, reps:3});'],
-    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. 5 later weeks have sets and reps of their own.', 'Object.assign(cr.weeks[7].push[0], {sets:3, reps:3}); Object.assign(cr.weeks[9].push[0], {sets:1, reps:1});'],
-    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. Weeks 7 and 8 have 5 sets of 4.', '[8,9,10].forEach(function(i){ Object.assign(cr.weeks[i].push[0], {sets:4, reps:6}); });'],
-    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. Week 11 has 5 sets of 4.', '[6,7,8,9].forEach(function(i){ cr.weeks[i].push.shift(); });'],
+    ['Bench Press', 8, { reps: 3 }, '5 sets of 3 from week 8 on. The lighter week keeps its own reps.'],
+    ['Bench Press', 3, { sets: 5, reps: 5, w: 195 }, '5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 7 to 11 have 5 sets of 4. Lighter weeks keep their own sets and reps.'],
+    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. Weeks 7 and 9 to 11 have 5 sets of 4, week 8 has 3 sets of 3. Lighter weeks keep their own reps.', 'Object.assign(cr.weeks[7].push[0], {sets:3, reps:3});'],
+    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. 5 later weeks have sets and reps of their own. Lighter weeks keep their own reps.', 'Object.assign(cr.weeks[7].push[0], {sets:3, reps:3}); Object.assign(cr.weeks[9].push[0], {sets:1, reps:1});'],
+    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. Weeks 7 and 8 have 5 sets of 4. Lighter weeks keep their own reps.', '[8,9,10].forEach(function(i){ Object.assign(cr.weeks[i].push[0], {sets:4, reps:6}); });'],
+    ['Bench Press', 3, { reps: 5 }, '4 sets of 5 from week 3 on. Week 11 has 5 sets of 4. Lighter weeks keep their own reps.', '[6,7,8,9].forEach(function(i){ cr.weeks[i].push.shift(); });'],
     ['Bench Press', 3, { w: 235 }, '3 sets: 8, 6, 4 at 192.5 to 235 lb from week 3 on, up to 240 lb by week 11. Week 5 has 4 sets of 6, weeks 7 to 11 have 5 sets of 4.', PYR],
-    ['Overhead Press', 3, { rpe: 7 }, '3 more possible in each set from week 3 on.'],
-    ['Overhead Press', 3, { reps: 6 }, '3 sets of 6 from week 3 on. Week 5 has 3 sets to the limit.', "cr.weeks[4].push[1].reps='Max';"],
-    ['Plank', 3, { reps: 60 }, '3 sets of 60 s from week 3 on.'],
+    ['Overhead Press', 3, { rpe: 7 }, '3 more possible in each set from week 3 on. Lighter weeks keep their own effort.'],
+    ['Overhead Press', 3, { reps: 6 }, '3 sets of 6 from week 3 on. Week 5 has 3 sets to the limit. Lighter weeks keep their own reps.', "cr.weeks[4].push[1].reps='Max';"],
+    ['Plank', 3, { reps: 60 }, '3 sets of 60 s from week 3 on. Lighter weeks keep their own time.'],
     ['Overhead Press', 3, { at: 0 }, 'First on the day from week 3 on.'],
     ['Overhead Press', 3, { at: 0, w: 100, climb: 'hold' }, '100 lb and first on the day from week 3 on.'],
-    ['Overhead Press', 3, { sets: 4, rpe: 7, at: 3 }, '4 sets of 8, 3 more possible in each set and fourth on the day from week 3 on.'],
+    ['Overhead Press', 3, { sets: 4, rpe: 7, at: 3 }, '4 sets of 8, 3 more possible in each set and fourth on the day from week 3 on. Lighter weeks keep their own sets and effort.'],
     ['Triceps Pushdown', 3, { at: 0, scope: 'only' }, 'First on the day in week 3 alone.'],   // its pair comes along
     ['Overhead Press', 3, { swapTo: 'Dumbbell Shoulder Press', w: 50 }, 'Dumbbell Shoulder Press instead of Overhead Press from week 3 on, with 3 sets of 8 at 50 lb.'],
     ['Bench Press', 3, { swapTo: 'Incline Press', w: 150 }, 'Incline Press instead of Bench Press from week 3 on, with 4 sets of 6 at 150 lb, up to 182.5 lb by week 11. Weeks 7 to 11 have 5 sets of 4.'],
     ['Overhead Press', 3, { swapTo: 'Dumbbell Shoulder Press' }, 'Dumbbell Shoulder Press instead of Overhead Press from week 3 on, with 3 sets of 8 at a weight you choose as you train.'],
     ['Overhead Press', 3, { swapTo: 'Pull-Ups', scope: 'only' }, 'Pull-Ups instead of Overhead Press in week 3 alone, with 3 sets of 8 at body weight.'],
     ['Bench Press', 3, { swapTo: 'Incline Press', w: 150 }, 'Incline Press instead of Bench Press from week 3 on, with 3 sets: 8, 6, 4 at 122.5 to 150 lb, up to 152.5 lb by week 11. Week 5 has 4 sets of 6, weeks 7 to 11 have 5 sets of 4.', PYR],
-    ['Overhead Press', 3, { sets: 4, w: 0 }, '4 sets of 8 at a weight you choose as you train from week 3 on.'],
+    ['Overhead Press', 3, { sets: 4, w: 0 }, '4 sets of 8 at a weight you choose as you train from week 3 on. Lighter weeks keep their own sets.'],
     ['Pull-Ups', 3, { w: 0 }, 'Body weight alone from week 3 on.', "cr.weeks.forEach(function(w){ w.push.push({name:'Pull-Ups', sets:3, reps:8, weight:25, rpe:8}); });"],
     ['Pull-Ups', 3, { w: 30, climb: 'hold' }, '+30 lb from week 3 on.', "cr.weeks.forEach(function(w){ w.push.push({name:'Pull-Ups', sets:3, reps:8, weight:25, rpe:8}); });"],
     ['Overhead Press', 3, { swapTo: 'Bench Press' }, 'refused'],
   ];
+  // each part for the weeks it reaches: in a lighter week the weight is its own whatever is asked for the rest, and a week keeps its effort
+  const EFFORT = 'cr.weeks.forEach(function(w, i){ w.push[0].rpe=i<4 ? 7 : 8; });', ALIKE = "cr.weeks.forEach(function(w, i){ if(i===5 || i===11) w.push[1].sets=4; });";
+  T.push(['Bench Press', 6, { w: 140, sets: 3, every: true }, '140 lb in week 6 alone, 3 sets of 6 from week 6 on. Weeks 7 to 11 have 3 sets of 4. The lighter week keeps its own sets.'],
+    ['Bench Press', 6, { w: 140, rpe: 7, every: true }, '140 lb in week 6 alone, 3 more possible in each set from week 6 on. The lighter week keeps its own effort.'],
+    ['Bench Press', 6, { w: 140, sets: 3, rpe: 7 }, '3 sets of 6 at 140 lb and 3 more possible in each set in week 6 alone.'],
+    ['Bench Press', 6, { at: 1, w: 140 }, '140 lb in week 6 alone, second on the day from week 6 on.'],
+    ['Bench Press', 3, { rpe: 9 }, '1 more possible in each set from week 3 on. Weeks 5 and 7 to 11 keep 2 more possible. Lighter weeks keep their own effort.', EFFORT],
+    ['Bench Press', 3, { rpe: 9, sets: 5 }, '5 sets of 6 and 1 more possible in each set from week 3 on. Weeks 7 to 11 have 5 sets of 4. Weeks 5 and 7 to 11 keep 2 more possible. Lighter weeks keep their own sets and effort.', EFFORT],
+    ['Bench Press', 3, { rpe: 9, every: true }, '1 more possible in each set from week 3 on. Lighter weeks keep their own effort.', EFFORT],
+    ['Overhead Press', 3, { sets: 4 }, '4 sets of 8 from week 3 on.', ALIKE],
+    // what the plates make of a figure
+    ['Bench Press', 3, { w: 187 }, '187.5 lb (rounded) from week 3 on, up to 227.5 lb by week 11.'], ['Bench Press', 6, { w: 141, sets: 3 }, '3 sets of 6 at 140 lb (rounded) in week 6 alone.'],
+    ['Overhead Press', 3, { w: 96, sets: 4 }, '4 sets of 8 from week 3 on. Lighter weeks keep their own sets. 96 lb rounds to 95 lb, as it is now.'], ['Overhead Press', 3, { w: 96 }, ''],
+    ['Overhead Press', 3, { swapTo: 'Dumbbell Shoulder Press', w: 51 }, 'Dumbbell Shoulder Press instead of Overhead Press from week 3 on, with 3 sets of 8 at 50 lb (rounded).']);
   const got = []; for (const [n, c, f, , edit] of T) got.push(await said(p, n, c, f, edit)); const off = T.map((t, i) => [t[0], t[1], J(t[2]), got[i], t[3]]).filter((x) => x[3] !== x[4]);
   assert(!off.length, off.map((x) => '\n      ' + x.join(' | ')).join(''));
+  const part = (f, k) => p.evaluate(([f, k]) => { const cr = getCustomRoutine(), t = _pgTry(cr, Object.assign(_rtDraft(cr, 'Push', 'Overhead Press', 2), f)); return t[k]; }, [f, k]);
+  eq([await part({ w: 96 }, 'near'), await part({ w: 97 }, 'near'), await part({}, 'near'), await part({ sets: 5 }, 'said'), await part({ swapTo: 'Incline D.B. Press', w: 50 }, 'said')], ['96 lb rounds to 95 lb, as it is now.', undefined, undefined, '5 sets of 8 from week 3 on', 'Incline D.B. Press instead of Overhead Press from week 3 on, with 3 sets of 8 at 50 lb'], 'why nothing is to be saved; and the first sentence by itself, whatever stands in a name');
   eq(await p.evaluate(() => { const cr = getCustomRoutine(), was = JSON.stringify(cr), e = Object.assign(_rtDraft(cr, 'Push', 'Bench Press', 8), { w: 230 }), t = _pgTry(cr, e); return [t.was, t.next, JSON.stringify(cr) === was]; }), [[180, 185, 190, 195, 200, 130, 210, 215, 220, 225, 230, 130], [180, 185, 190, 195, 200, 130, 210, 215, 230, 235, 240, 135], true], 'every week before and after, and nothing written');
 }));
 

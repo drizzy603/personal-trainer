@@ -169,6 +169,8 @@ public struct ProgrammeDesk: Sendable {
     private var kept: [String: [String: String]] = [:]
     /// What is on of an empty day's suggestions; nil: all of them, as they came.
     private var ticked: [String: Swift.Set<String>] = [:]
+    /// What the owner found for an empty day beside them: the page words its rows, at every read until the day is built.
+    private var found: [String: [String]] = [:]
     /// The day that is on the glass: the one that was chosen, where the week has it.
     public var shownDay: ProgrammePlan.Day? {
         let days = plan?.week(week)?.days ?? [], d = days.first { $0.id == day } ?? days.first
@@ -389,7 +391,17 @@ public struct ProgrammeDesk: Sendable {
             lift = to
             return read(.lift)
         }
-        if l.key.hasPrefix("add:") { return send(l.key, value: id) }
+        if l.key.hasPrefix("add:") {
+            let parts = at.split(separator: "/", maxSplits: 1).map(String.init), day = parts.last ?? ""
+            // nothing stands on that day yet: it joins what is ticked there
+            guard plan?.empty[day] != nil, plan?.week(parts.first.flatMap { Int($0) } ?? 0)?.days.first(where: { $0.id == day })?.rows.isEmpty == true else { return send(l.key, value: id) }
+            hold(Self.rest, now)
+            list = nil
+            reads[.choose] = nil
+            ticked[day] = Swift.Set(ticked(day) + [id])
+            if found[day]?.contains(id) != true { found[day, default: []].append(id) }
+            return fresh(.plan)
+        }
         // a filed workout: what an exercise really was, or one that was left out, with its first set to be typed
         if at.contains("/") { return send("log.name:\(at)", value: id) }
         hold(Self.rest, now)
@@ -484,7 +496,7 @@ public struct ProgrammeDesk: Sendable {
         let intent: Intent
         var r = Read(n: count + 1)
         switch what {
-        case .plan: intent = .programmeRead(what: "plan", key: "", fields: nil, text: nil)
+        case .plan: intent = .programmeRead(what: "plan", key: "", fields: found.isEmpty ? nil : found.mapValues { $0.joined(separator: "\n") }, text: nil)
         case .log:
             guard case .log(let key) = place else { return [] }
             intent = .programmeRead(what: "log", key: key, fields: nil, text: nil)
@@ -639,7 +651,7 @@ public struct ProgrammeDesk: Sendable {
                 // its sheet may be gone by now, with what was typed kept
                 kept[String(a.id.dropFirst(verb.count + 1))] = nil
             case "add", "log.name": list = nil; reads[.choose] = nil
-            case "build": ticked = [:]
+            case "build": (ticked, found) = ([:], [:])
             case "log.set", "log.less", "log.lift": set = nil
             case "coach": lift?.fields = [:]; lift?.refused = nil
             default: break

@@ -129,7 +129,7 @@
     },
     {
      "value": "every",
-     "title": "Every week"
+     "title": "All but lighter weeks"
     }
    ]
   }
@@ -148,7 +148,7 @@
   230,
   132.5
  ],
- "say": "5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4.",
+ "say": "5 sets of 5 at 195 lb from week 3 on, up to 230 lb by week 11. Weeks 9 to 11 have 5 sets of 4. Lighter weeks keep their own sets and reps.",
  "can": true,
  "menu": [
   {

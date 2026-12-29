@@ -8,7 +8,7 @@
    "step": 5,
    "least": 0,
    "most": 5000,
-   "word": "Your load",
+   "word": "No weight typed",
    "plates": {
     "bar": 45,
     "sizes": [

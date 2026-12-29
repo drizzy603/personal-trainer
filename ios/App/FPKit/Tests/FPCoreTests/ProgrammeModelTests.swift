@@ -144,6 +144,7 @@ final class ProgrammeModelTests: XCTestCase {
         XCTAssertEqual(held.load.stands(for: held.load.text), "Body weight")
         XCTAssertEqual(try lift("lift-held").was, Array(repeating: nil, count: 12))
         let span = try XCTUnwrap(lift("lift-span").edit)
+        XCTAssertEqual([try lift("lift-span").hint, try lift("lift").hint], ["Your coach set these reps.", nil])
         XCTAssertTrue(span.fixed)
         XCTAssertEqual(span.count.text, "12 to 15")
     }
@@ -153,10 +154,10 @@ final class ProgrammeModelTests: XCTestCase {
     func testAList() throws {
         let c = try choice("choose"), found = try choice("choose-found"), none = try choice("choose-none")
         XCTAssertEqual(c.lists.map(\.title), ["Works the same muscles", "You have done"])
-        XCTAssertEqual(c.lists[0].rows[0], ProgrammeChoice.Row(id: "Arnold Press", title: "Arnold Press", sub: "Shoulders", last: "35 lb last time", fig: .init(n: "35", unit: "lb", under: "last time"), off: nil))
+        XCTAssertEqual(c.lists[0].rows[0], ProgrammeChoice.Row(id: "Arnold Press", title: "Arnold Press", sub: "Shoulders (dumbbells)", last: "35 lb last time", fig: .init(n: "35", unit: "lb", under: "last time"), off: nil))
         XCTAssertEqual(found.lists.map(\.title), [nil])
         XCTAssertEqual(found.lists[0].rows.prefix(2).map(\.off), ["On this day", nil])
-        XCTAssertEqual(found.make, ProgrammeChoice.Make(id: "bench", title: "Make \u{201C}bench\u{201D} your own exercise"))
+        XCTAssertEqual(found.make, ProgrammeChoice.Make(id: "press", title: "Make \u{201C}press\u{201D} your own exercise"))
         XCTAssertEqual(none.none, "Nothing called \u{201C}qqq\u{201D}.")
     }
 
@@ -326,7 +327,7 @@ enum ProgrammeOut {
         var count = l.edit.map { W.count($0.count, text: true).object ?? [:] }
         if l.edit?.fixed == true { count?["fixed"] = true }
         return Out.object([
-            ("key", Out.s(l.key)), ("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("was", loads(l.was)), ("next", l.next.map(loads)), ("reads", Out.list(l.reads) { .string($0) }), ("ends", l.ends.isEmpty ? JSONValue?.none : Out.list(l.ends) { .string($0) }), ("foot", Out.s(l.foot)), ("none", Out.s(l.none)), ("over", l.over.map { v in Out.object([("text", Out.s(v.text)), ("button", v.button.map(Out.button))]) }), ("sets", Out.s(l.sets)), ("say", Out.s(l.say)), ("can", Out.yes(l.can)),
+            ("key", Out.s(l.key)), ("title", Out.s(l.title)), ("sub", Out.s(l.sub)), ("was", loads(l.was)), ("next", l.next.map(loads)), ("reads", Out.list(l.reads) { .string($0) }), ("ends", l.ends.isEmpty ? JSONValue?.none : Out.list(l.ends) { .string($0) }), ("foot", Out.s(l.foot)), ("none", Out.s(l.none)), ("over", l.over.map { v in Out.object([("text", Out.s(v.text)), ("button", v.button.map(Out.button))]) }), ("sets", Out.s(l.sets)), ("say", Out.s(l.say)), ("hint", Out.s(l.hint)), ("can", Out.yes(l.can)),
             ("load", l.edit.map { W.load($0.load, text: true) }), ("count", count.map { .object($0) }),
             ("many", l.edit.map { e in
                 Out.object([("text", Out.s(e.many.text)), ("step", .number(e.many.step)), ("least", .number(e.many.least)), ("most", .number(e.many.most)), ("word", Out.s(e.many.word)), ("one", Out.s(e.many.one))])
