@@ -69,6 +69,32 @@ serial('B: a lift with a hold in it counts its repetitions, and lifts pounds', (
   eq(await held(HOLDS), HOLDS, 'held for time'); eq(await held(MOVES), [], 'counted in repetitions');
   eq(await p.evaluate(() => calcVolume([{ name: 'Calf Raise with 2-Second Hold', sets: 3, reps: [12, 12, 12], weight: 90, weightLog: [90, 90, 90] }])), 3240, 'its volume');
 }));
+// Read as a number, "1 min" was 1: the stepper stood at one second, Log all filed it, and the watch was sent it.
+serial('B: a hold whose target is written in minutes is set and filed in seconds, on the card, by Log all and on the watch', () => using({ native: true, seed: plan([lift('Plank', 2, '1 min', 0), lift('Side Plank', 2, '1:30', 0), lift('Wall Sit', 2, ['1 min', '45 s'], 0)]) }, async (app, p) => {
+  const num = () => app.val(R + '.kt-step.reps input'), wrist = await p.evaluate(() => _watchPlanForDate(todayISO()).exercises.map((e) => [e.name, e.reps, e.repsList || 0]));
+  const WRIST = [['Plank', 60, 0], ['Side Plank', 90, 0], ['Wall Sit', 60, [60, 45]]]; eq(wrist, WRIST, 'a day of the watch\u2019s week');
+  eq(await p.evaluate(() => { const C = window.Capacitor.Plugins.TrovoWatch, was = C.updateContext; let sent; C.updateContext = (a) => { sent = a; return Promise.resolve({ sent: true }); }; _lastWatchPlan = ''; _pushWatchPlan(); C.updateContext = was; return JSON.parse(sent.json).exercises.map((e) => [e.name, e.reps, e.repsList || 0]); }), WRIST, 'the watch\u2019s today');
+  await app.start(); await app.card(); eq([await num(), await app.raw(R + '.kt-eng-target')], ['60', 'TARGET BW \u00d7 1 min'], 'one minute');
+  await p.click(R + '.kt-eng-logall'); eq((await app.ask()).b, 'Marks all 2 sets done: BW \u00d7 60 s each, at RPE 8.', 'Log all'); await app.answer('Cancel');
+  await app.log(1); assert(/^Set 1 logged \u00b7 BW \u00d7 60 s/.test(await app.toast()), 'the message: ' + await app.toast());
+  await app.skipRest(); await app.pill(2); await app.card(); eq(await num(), '90', 'a minute and a half');
+  await app.card(); await app.pill(3); await app.card(); eq(await num(), '60', 'the first of two'); await app.log(1); await app.skipRest(); eq(await num(), '45', 'the second');
+  const T = { '1 min': 60, '1min': 60, "1'": 60, "1'30\"": 90, '1 min 30': 90, '1 min 30 s': 90, '1 minute and 15 sec': 75, '1-2 min': 60, '1 to 2 min': 60, '1.5 min': 90, '2 minutes': 120, '1:30': 90, '0:45': 45, '1 min 2 sets': 60, '1 min x 2': 60, '45s': 45, '45': 45, '30-45': 30, '30-45 s': 30, '20 sec each side': 20, '45\u201d': 45, Max: 0, '': 0 };
+  eq(await p.evaluate((k) => k.map((t) => _tgtNum('Plank', t)), Object.keys(T)), Object.values(T), 'the ways it is written: ' + Object.keys(T).join(', '));
+  eq(await p.evaluate(() => [_tgtNum('Plank', 45), _tgtNum('Bench Press', '8-10'), _tgtNum('Bench Press', '1:30'), _tgtNum('Bench Press', 8), _tgtNum('Bench Press', 'AMRAP'), _tgtNum("Farmer's Carry", '1 min')]), [45, 8, 1, 8, 0, 1], 'a number, and what is no hold, as before');
+}));
+serial('B: a minute is sixty seconds in the native workout too', () => using({ shell: 'tabs68', seed: plan([lift('Plank', 2, '1 min', 0), lift('Side Plank', 2, '1:30', 0)]) }, async (app, p) => {
+  await p.waitForFunction(() => _fp.shown && _fp.shown.log); await p.evaluate(() => FPScreens.call('log.act', { id: 'start', value: 'Push' })); await p.waitForFunction(() => runnerOpen);
+  const at = () => p.evaluate(() => { const m = _wkModel(1); return [m.at.lift, m.at.count.text, m.lifts[0].sets.map((x) => x.text)]; });
+  eq(await at(), ['Plank', '60', ['60 s', '1 min']], 'set 1');
+  eq(await p.evaluate(() => { const a = _wkModel(1).at; return FPScreens.call('workout.set', { id: 'log', lift: a.lift, set: a.set, count: a.count.text, nonce: 'a' }); }), { ok: true }, 'logged'); eq(await p.evaluate(() => runnerRepsLog.Plank), [60], 'filed');
+}));
+// A minute read as 1 was met by any hold, so 45 s under a heavier plate was offered as the plan's own to go on from.
+serial('B: a heavier plate is carried on only when the plan\u2019s minute was held', () => using({ seed: plan([lift('Weighted Plank', 2, '1 min', 25), INCLINE()], { onlyToday: true }) }, async (app, p) => {
+  const X = (s) => ({ id: 1, date: day(0), type: 'Push', week: 6, prs: [], exercises: [{ name: 'Weighted Plank', sets: 2, reps: [s, s], weight: 35, weightLog: [35, 35] }] });
+  eq(await p.evaluate((S) => S.map((s) => _carryCandidates(s).map((x) => [x.name, x.from, x.to])), [X(45), X(60)]), [[], [['Weighted Plank', 25, 35]]], '45 s, then 60 s');
+  eq(await p.evaluate(() => [_repsNum('1 min', 'Weighted Plank'), _repsNum(['1:30', 60], 'Plank'), _repsNum('8-10', 'Bench Press'), _repsNum('8-10'), _repsNum('Max', 'Plank'), _repsNum([8, 6]), _repsNum(undefined)]), [60, 90, 8, 8, 0, 8, 0], 'the number a rule reads');
+}));
 serial('B: a hold that needs a load asks for it while it is open, one without says bodyweight', () => using({ seed: plan([lift('Weighted Plank', 3, 45, 0, { isMain: true }), lift('Plank', 2, 45, 0)]) }, async (app, p) => {
   await app.start(); const ready = await app.raw(R + '.kt-r-target'); await app.card();
   eq([ready, await app.raw(R + '.kt-eng-target')], ['your load', 'TARGET your load \u00d7 45 s'], 'a plank with a plate');

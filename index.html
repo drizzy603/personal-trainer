@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-1"/>
+<meta name="build" content="20261229-2"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -4444,6 +4444,15 @@ function _bodyAlone(name){
 function _repsTxt(name, r){ return _heldLift(name) && /\d/.test(r) && !/[a-z"':\u2019\u201d\u2032\u2033]/i.test(r) ? r+' s' : String(r); }   // "45s", "1 min", "0:45" say it themselves
 // The same with no load beside it: "8 reps", "45 s"; a carry's is the bare number, since nobody says whether it is metres or steps.
 function _repsAlone(name, r){ return _timedLift(name) ? _repsTxt(name, r) : r+(String(r)==='1' ? ' rep' : ' reps'); }
+// The number a target asks for: the 8 of "8-10", the 45 of "45s". A hold's that is written in minutes gives its seconds ("1 min",
+// "1:30", "1-2 min": 60, 90, 60). Read as a number it was 1: set, filed and sent to the watch as one second.
+function _tgtNum(name, t){
+  var n=parseInt(t)||0, m;
+  if(typeof t!=='string' || !_heldLift(name)) return n;
+  if((m=/^\s*(\d+):(\d\d)(?!\d)/.exec(t))) return m[1]*60+Number(m[2]);
+  m=/^\s*(\d+(?:[.,]\d+)?)(?:\s*(?:-|\u2013|to)\s*\d+(?:[.,]\d+)?)?\s*(?:m|mins?|minutes?|['\u2019\u2032])(?![a-z])(?:\s*(?:and\s+)?(\d{1,2})\s*(?:s|secs?|seconds?|["\u201d\u2033])?(?!\s*[a-z0-9]))?/i.exec(t);
+  return m ? Math.round(parseFloat(m[1].replace(',', '.'))*60)+(parseInt(m[2])||0) : n;
+}
 // What the body weighed on a day, lb: the newest weigh-in up to it, the first one there is for a day before that, 0 with
 // none. With no date (a workout under way) the newest of all.
 var _bwOnMemo={}, _bwOnV=-1;
@@ -10331,7 +10340,7 @@ function openDeckRunner(overrideType, force){
     runnerWeights[ex.name] = Array.isArray(ex.weights) && parseFloat(ex.weights[0])>0
       ? parseFloat(ex.weights[0]) : (parseFloat(ex.weight) || 0);
     var firstRep = Array.isArray(ex.reps) ? ex.reps[0] : ex.reps;
-    runnerReps[ex.name] = parseInt(firstRep) || (typeof firstRep==='string' ? parseInt(firstRep.split('-')[0])||0 : 0);
+    runnerReps[ex.name] = _tgtNum(ex.name, firstRep);
     runnerRpe[ex.name] = parseInt(ex.rpe) || 7;
   });
   runnerOpen = true;
@@ -11175,7 +11184,7 @@ function _restDetail(nx){
   var done=runnerCompleted[nx.name]||0;
   var ti=Math.min(done, Math.max(0,(parseInt(nx.sets)||1)-1));
   var tr=Array.isArray(nx.reps)?nx.reps[Math.min(ti,nx.reps.length-1)]:nx.reps;
-  var r=parseInt(runnerReps[nx.name])>0 ? parseInt(runnerReps[nx.name]) : (parseInt(tr)||0);
+  var r=parseInt(runnerReps[nx.name])>0 ? parseInt(runnerReps[nx.name]) : _tgtNum(nx.name, tr);
   // An unloaded barbell lift is not 'Bodyweight': say only the reps.
   var load=w>0 ? fmtW(w) : (_bodyAlone(nx.name) ? 'Bodyweight' : '');
   return load ? load+(r>0?' \u00d7 '+_repsTxt(nx.name, r):'') : (r>0 ? _repsAlone(nx.name, r) : '');
@@ -11267,7 +11276,7 @@ function _setRecord(name, i){
 function _nextSetTargets(ex, done){
   var ti = Math.min(done, ex.sets - 1);
   var targetRep = Array.isArray(ex.reps) ? ex.reps[Math.min(ti, ex.reps.length-1)] : ex.reps;
-  runnerReps[ex.name] = parseInt(targetRep) || 0;
+  runnerReps[ex.name] = _tgtNum(ex.name, targetRep);
   if(Array.isArray(ex.weights) && done < ex.sets){
     var tw = parseFloat(ex.weights[Math.min(ti, ex.weights.length-1)]);
     if(tw > 0) runnerWeights[ex.name] = tw;
@@ -11280,7 +11289,7 @@ function _onCard(ex, fn){ var s=runnerSession; return function(){ if(s && runner
 function _runnerEffort(ex){ return runnerRpe[ex.name]!=null ? runnerRpe[ex.name] : (parseInt(ex.rpe)||7); }
 function runnerCompleteSet(){
   var ex = _runnerEx(); if(!ex) return;
-  var r = runnerReps[ex.name] != null ? runnerReps[ex.name] : (Array.isArray(ex.reps)?ex.reps[0]:parseInt(ex.reps)||0);
+  var r = runnerReps[ex.name] != null ? runnerReps[ex.name] : _tgtNum(ex.name, Array.isArray(ex.reps)?ex.reps[0]:ex.reps);
   if(!(parseInt(r)>0)){
     // AMRAP / 'Max' targets seed the stepper at 0 — a tap here used to log a
     // 0-rep set that counted toward completion and polluted e1RM history.
@@ -11383,7 +11392,7 @@ function _logAllSets(ex){
   var w=runnerWeights[ex.name]!=null ? runnerWeights[ex.name] : (parseFloat(ex.weight)||0), out=[];
   for(var i=0;i<ex.sets;i++) out.push({
     w:Array.isArray(ex.weights) ? (parseFloat(ex.weights[Math.min(i, ex.weights.length-1)]) || w) : w,
-    r:parseInt(Array.isArray(ex.reps) ? ex.reps[Math.min(i, ex.reps.length-1)] : ex.reps)||0});
+    r:_tgtNum(ex.name, Array.isArray(ex.reps) ? ex.reps[Math.min(i, ex.reps.length-1)] : ex.reps)});
   return out;
 }
 function runnerLogAllAtTarget(){
@@ -11424,7 +11433,7 @@ function _runnerReopen(name, lw){
   _ssReturnIdx=null; _runnerPrBeat=null;
   var ti=Math.min(runnerCompleted[name]||0, ex.sets-1);
   var tr=Array.isArray(ex.reps)?ex.reps[Math.min(ti,ex.reps.length-1)]:ex.reps;
-  runnerReps[name]=parseInt(tr)||0;
+  runnerReps[name]=_tgtNum(name, tr);
   // Per-set loads too: logging a top set had already moved the stepper to the back-off load,
   // so the redone top set was filed at it under a card that said the top set's load. lw: the
   // load the undone set was logged at (a typed 230, not the programme's 225), when it is the set
@@ -11504,7 +11513,7 @@ function runnerExtraSet(){
   if(_runnerAdvanceTO){ clearTimeout(_runnerAdvanceTO); _runnerAdvanceTO=null; }
   var ti=Math.min(runnerCompleted[ex.name]||0, ex.sets-1);
   var tr=Array.isArray(ex.reps)?ex.reps[Math.min(ti,ex.reps.length-1)]:ex.reps;
-  if(!(runnerReps[ex.name]>0)) runnerReps[ex.name]=parseInt(tr)||0;
+  if(!(runnerReps[ex.name]>0)) runnerReps[ex.name]=_tgtNum(ex.name, tr);
   runnerEngaged=true; paintRunner();
 }
 function _confirmRunnerLogAll(){
@@ -13156,7 +13165,7 @@ function openRunnerExEdit(idx){
   // which Save refused, so a swap or a load change on a 'Max' row could not be saved).
   var _ti=Math.min(runnerCompleted[ex.name]||0, Math.max(0,(parseInt(ex.sets)||1)-1));
   var _tr=Array.isArray(ex.reps)?ex.reps[Math.min(_ti,ex.reps.length-1)]:ex.reps;
-  _rExEditReps   =parseInt(runnerReps[ex.name])>0?parseInt(runnerReps[ex.name]):(parseInt(_tr)>0?parseInt(_tr):'');
+  _rExEditReps   =parseInt(runnerReps[ex.name])>0?parseInt(runnerReps[ex.name]):(_tgtNum(ex.name, _tr)||'');
   _rExEditRepsHint=(_rExEditReps===''&&_tr!=null)?String(_tr):'';
   _rExEditWeight =runnerWeights[ex.name]!=null?runnerWeights[ex.name]:(parseFloat(ex.weight)||0);
   _rExEditAutoW  =_rExEditWeight;   // the load the sheet itself put in the field: another one there is the owner's
@@ -13480,8 +13489,8 @@ function _progRow(w, slot, name){
   for(var i=0;i<a.length;i++){ if(a[i] && a[i].name===name) return a[i]; }
   return null;
 }
-function _repsNum(r){ if(Array.isArray(r)) r=r[0]; var n=parseInt(r,10); return n>0?n:0; }
-function _e1(w, r){ var n=_repsNum(r); return n>0 ? w*(1+n/30) : w; }   // Epley
+function _repsNum(r, name){ return Math.max(0, _tgtNum(name, Array.isArray(r) ? r[0] : r)); }   // name: a hold's minutes are seconds
+function _e1(w, r, name){ var n=_repsNum(r, name); return n>0 ? w*(1+n/30) : w; }   // Epley
 // The owner's first change to a row keeps what the coach (or starter) wrote in
 // row.rec, for "Coach: 4×8 · 160 lb · Use coach's". rec:null = the owner added it.
 function _markRec(row){
@@ -13694,7 +13703,7 @@ function _progCarryLoad(cr, slot, name, c, N, o){
     return n+_progClimb(cr, slot, name, c, N, oc);
   }
   var q=N/Pc, d=N-Pc, band=(q>=0.75 && q<=1.25);
-  var e1q=_e1(N,repsNew)/Math.max(0.0001,_e1(Pc,repsOld));
+  var e1q=_e1(N,repsNew,name)/Math.max(0.0001,_e1(Pc,repsOld,name));
   var changed=JSON.stringify(repsOld)!==JSON.stringify(repsNew);
   var prevOld=Pc, prevNew=N;
   for(var j=c+1;j<W.length;j++){
@@ -14555,7 +14564,7 @@ function _carryCandidates(sess){
     if(!pr || !cur) return;
     var P=parseFloat(pr.weight)||0, now=parseFloat(cur.weight)||0; if(!(P>0)) return;
     var top=_prTop(ex); if(!top || !(top.w>0)) return;
-    var need=_repsNum(pr.reps); if(need>0 && !(top.r>=need)) return;
+    var need=_repsNum(pr.reps, ex.name); if(need>0 && !(top.r>=need)) return;
     if(wDisp(top.w)-wDisp(P) < _plateStepDisp()-0.001) return;   // at least a plate over the plan
     // the programme already asks for it: what a carry writes, on the plates (166 lb carried is 165,
     // 34 kg is 33.75; read against the raw load the same lift was offered after every tap)
@@ -14713,7 +14722,7 @@ function _nextRoundBuild(cr, until){
         seen[k+'|'+r.name]=1;
         // A target with no number (Max, AMRAP) is judged at the reps its best set was done for:
         // read as 1 rep, it was re-based ~20% up and the sheet said "× 1".
-        var it={slot:k, name:r.name, main:!!r.isMain, from:P, to:P, best:0, reps:_repsNum(r.reps)||bestReps[r.name]||1}, e=best[r.name];
+        var it={slot:k, name:r.name, main:!!r.isMain, from:P, to:P, best:0, reps:_repsNum(r.reps, r.name)||bestReps[r.name]||1}, e=best[r.name];
         if(e>0){
           var atR=e/(1+Math.min(it.reps,10)/30);
           it.best=atR;
@@ -21365,7 +21374,7 @@ function _executeCoachToolRaw(name,input){
           // call asks for below (they were ignored while the chat reported them); a new one is built
           // from them. Either way it is the programme's version, not an owner's add.
           var outN=null; ((cr.weeks[cE].recOut||{})[keyE]||[]).forEach(function(e){ if(!outN && e && e.row && String(e.row.name).toLowerCase()===exN.toLowerCase()) outN=e.row.name; });
-          var a=_progAdd(cr, keyE, {name:outN||exN, sets:parseInt(input.sets)||3, reps:parseInt(input.reps)||(_heldLift(outN||exN)?30:10), rpe:parseInt(input.rpe)||8, weight:(wLbE!=null?wLbE:_knownLoadLb(exN, cr, cE))}, cE, input.after||null, {firstIsMain:false, onlyThisWeek:o.onlyThisWeek, workScale:wLbE==null});
+          var a=_progAdd(cr, keyE, {name:outN||exN, sets:parseInt(input.sets)||3, reps:_tgtNum(outN||exN, input.reps)||(_heldLift(outN||exN)?30:10), rpe:parseInt(input.rpe)||8, weight:(wLbE!=null?wLbE:_knownLoadLb(exN, cr, cE))}, cE, input.after||null, {firstIsMain:false, onlyThisWeek:o.onlyThisWeek, workScale:wLbE==null});
           if(a===-1){ whyE=exN+' is already on '+_dayLabel(slotE); return false; }
           n+=a; built=!outN; row=_progRow(cr.weeks[cE], keyE, outN||exN);
         }
@@ -21382,7 +21391,7 @@ function _executeCoachToolRaw(name,input){
         var repsOld=JSON.parse(JSON.stringify(row.reps===undefined?null:row.reps));
         if(!built){
           if(input.sets!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'sets', parseInt(input.sets)||row.sets, o);
-          if(input.reps!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'reps', parseInt(input.reps)||row.reps, o);
+          if(input.reps!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'reps', _tgtNum(nmE, input.reps)||row.reps, o);
           if(input.rpe!=null) n+=_progSetScheme(cr, keyE, nmE, cE, 'rpe', parseInt(input.rpe)||row.rpe, o);
           if(actE!=='swap' && wLbE!=null) n+=_progCarryLoad(cr, keyE, nmE, cE, wLbE, {onlyThisWeek:o.onlyThisWeek, repsOld:repsOld, workScale:!o.onlyThisWeek});
         }
@@ -31967,7 +31976,7 @@ function _timerThemeTokens(){
 function _watchPerSet(ex, o){
   var differs=function(a){ return a.length>1 && a.some(function(x){ return String(x)!==String(a[0]); }); };
   if(Array.isArray(ex.reps) && differs(ex.reps)) o.repsList=ex.reps.map(function(r){
-    return parseInt(r)||(typeof r==='string'?parseInt(String(r).split('-')[0])||8:8); });
+    return _tgtNum(ex.name, r)||8; });
   if(Array.isArray(ex.weights) && differs(ex.weights)) o.weights=ex.weights.map(function(w){
     return Math.min(Math.max(parseFloat(w)||0, 0), 5000); });
   return o;
@@ -31998,7 +32007,7 @@ function _watchPlanForDate(iso){
   }));
   var exs=arr.map(function(ex){
     var firstRep=Array.isArray(ex.reps)?ex.reps[0]:ex.reps;
-    var reps=parseInt(firstRep)||(typeof firstRep==='string'?parseInt(String(firstRep).split('-')[0])||8:8);
+    var reps=_tgtNum(ex.name, firstRep)||8;
     var presc=parseFloat(ex.weight); if(!(presc>0)){ var bn=parseFloat(weights[ex.name]); if(bn>0) presc=bn; }
     return _watchPerSet(ex, { name:String(ex.name), sets:parseInt(ex.sets)||3, reps:reps, weight:Math.min(presc||0, 5000),
       rest:_defaultRestFor(ex), rpe:parseInt(ex.rpe)||0 });
@@ -32026,7 +32035,7 @@ function _pushWatchPlan(){
       : (act.type==='lift'&&act.exercises?_runnerFoldRepeats(act.exercises):[]);
     var exs=srcExs.map(function(ex){
       var firstRep=Array.isArray(ex.reps)?ex.reps[0]:ex.reps;
-      var reps=parseInt(firstRep)||(typeof firstRep==='string'?parseInt(String(firstRep).split('-')[0])||8:8);
+      var reps=_tgtNum(ex.name, firstRep)||8;
       var w=(liveRun && runnerWeights[ex.name]!=null)?runnerWeights[ex.name]:(parseFloat(ex.weight)||0);
       return _watchPerSet(ex, { name:String(ex.name), sets:parseInt(ex.sets)||3,
         reps:reps, weight:w, rest:_defaultRestFor(ex),
