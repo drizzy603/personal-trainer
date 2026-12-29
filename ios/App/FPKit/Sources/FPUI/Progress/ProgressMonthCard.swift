@@ -25,7 +25,7 @@ struct ProgressMonthCard: View {
                     days(m).id(m.id).transition(.opacity)
                 }
                 .contentShape(Rectangle())
-                .modifier(ProgressMonthPages(go: go))
+                .modifier(ProgressSideways(go: go))
                 legend.padding(.top, t.px(14))
                 facts(m)
                 if !kept.picking { buttons(m) }
@@ -204,12 +204,17 @@ struct ProgressMonthCard: View {
     }
 }
 
-/// The native Progress runs on iOS 26 and later; below 18 the package's month has its arrows alone.
-private struct ProgressMonthPages: ViewModifier {
+/// A finger that goes to the side (`ProgressMonthPan`) turns the page: a month, an exercise, a day. The native tabs run on
+/// iOS 26 and later; below 18 the package's pages have their buttons alone.
+struct ProgressSideways: ViewModifier {
+    /// There is a page that way: +1 the next one, -1 the one before. Where there is none the drag is somebody else's.
+    var there: (Int) -> Bool = { _ in true }
+    /// A drag that begins this near the screen's left edge is the way back's.
+    var edge: CGFloat = 0
     let go: (Int) -> Void
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.gesture(ProgressMonthPan(go: go)) } else { content }
+        if #available(iOS 18.0, *) { content.gesture(ProgressMonthPan(there: there, edge: edge, go: go)) } else { content }
     }
 }
 
@@ -218,9 +223,11 @@ private struct ProgressMonthPages: ViewModifier {
 /// few points, whichever way they went, and the list then stood still.) Once it has begun the day under it is no press.
 @available(iOS 18.0, *)
 struct ProgressMonthPan: UIGestureRecognizerRepresentable {
+    var there: (Int) -> Bool = { _ in true }
+    var edge: CGFloat = 0
     let go: (Int) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> ProgressMonthSwipe { ProgressMonthSwipe() }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> ProgressMonthSwipe { ProgressMonthSwipe(there: there, edge: edge) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let g = UIPanGestureRecognizer()
@@ -229,16 +236,36 @@ struct ProgressMonthPan: UIGestureRecognizerRepresentable {
         return g
     }
 
+    func updateUIGestureRecognizer(_ g: UIPanGestureRecognizer, context: Context) { context.coordinator.there = there }
+
     func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
-        if g.state == .ended, let step = ProgressMonthSwipe.step(g.translation(in: g.view)) { go(step) }
+        if g.state == .ended, let step = ProgressMonthSwipe.step(g.translation(in: g.view)), there(step) { go(step) }
     }
 }
 
 /// Which drags are the month's, and where they go.
 final class ProgressMonthSwipe: NSObject, UIGestureRecognizerDelegate {
+    var there: (Int) -> Bool
+    private let edge: CGFloat
+
+    init(there: @escaping (Int) -> Bool = { _ in true }, edge: CGFloat = 0) {
+        self.there = there
+        self.edge = edge
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { edge == 0 || touch.location(in: nil).x >= edge }
+
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard let v = (g as? UIPanGestureRecognizer)?.velocity(in: g.view) else { return false }
-        return abs(v.x) > 1.5 * abs(v.y)
+        return abs(v.x) > 1.5 * abs(v.y) && there(v.x < 0 ? 1 : -1)
+    }
+
+    /// On a page of a stack iOS 26 takes a drag to the right anywhere as the way back: only where there is no page before.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        var up: UIResponder? = g.view
+        while let u = up { if let stack = u as? UINavigationController { return other === stack.interactiveContentPopGestureRecognizer }; up = u.next }
+        return false
     }
 
     /// A row under the finger that goes to the side itself has the first word.

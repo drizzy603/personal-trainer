@@ -27,7 +27,7 @@ function seed(o = {}) {
   const r = JSON.parse(SEED.kt_routine);
   Object.assign(r, { weekPlan: ['Push', 'Pull', 'Run', 'Push', 'Rest', 'Arms', 'Rest'], startedAt: Date.parse('2026-09-21T00:00:00Z') });
   r.weeks.forEach((w, i) => {
-    delete w.weekPlan; w.runs = {}; w.sports = {}; w.wkNote = ''; ['push', 'pull', 'legs', 'legs2', 'arms', 'day6', 'day7'].forEach((k) => { w[k] = []; });
+    delete w.weekPlan; w.runs = {}; w.sports = {}; w.wkNote = i === 2 ? 'Leave two in the tank on every set.' : ''; ['push', 'pull', 'legs', 'legs2', 'arms', 'day6', 'day7'].forEach((k) => { w[k] = []; });
     w.push = PUSH(i + 1); w.pull = PULL(); w.bName = light(i + 1) ? 'Deload' : i < 8 ? 'BASE' : 'Strength block';
   });
   if (o.starter) r.starter = true;

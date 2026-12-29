@@ -66,6 +66,7 @@ final class ProgrammeModelTests: XCTestCase {
         XCTAssertEqual(p.heavy["Push"], [1, 1.007, 1.027, nil, 1.041, 1.048, 1.054, nil, 1.067, 1.074, 1.08, nil])
         XCTAssertEqual(p.weeks.filter(\.light).map(\.n), [4, 8, 12])
         XCTAssertEqual(p.weeks.filter(\.gone).map(\.n), [1, 2])
+        XCTAssertEqual([p.week(3)?.say, p.week(3)?.note, p.week(4)?.say, p.week(4)?.note], ["Base block", "Leave two in the tank on every set.", "A lighter week", nil])
         XCTAssertEqual(p.week(3)?.days.map { "\($0.name), \($0.when)" }, ["Push, Monday and Thursday", "Pull, Tuesday", "Arms, Saturday"])
         XCTAssertNil(p.week(0))
         XCTAssertNil(p.week(13))
@@ -302,7 +303,7 @@ enum ProgrammeOut {
         Out.object([
             ("title", Out.s(p.title)), ("lead", Out.s(p.lead)), ("by", Out.s(p.by)), ("now", W.n(p.now)), ("day", Out.s(p.day)), ("today", Out.s(p.today)), ("unit", Out.s(p.unit)), ("heavy", .object(p.heavy.mapValues(loads))), ("note", Out.s(p.note)), ("round", p.round.map(link)),
             ("weeks", Out.list(p.weeks) { w in
-                Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
+                Out.object([("n", W.n(w.n)), ("name", Out.s(w.name)), ("say", Out.s(w.say)), ("note", Out.s(w.note)), ("light", Out.yes(w.light)), ("gone", Out.yes(w.gone)), ("days", Out.list(w.days) { d in
                     Out.object([("id", Out.s(d.id)), ("name", Out.s(d.name)), ("when", Out.s(d.when)), ("rows", Out.list(d.rows) { row($0.exercise, load: $0.load, yours: $0.yours) }), ("last", d.last.map(link)),
                                 ("foot", Out.some(d.foot) { f in Out.object([("say", Out.s(f.say)), ("word", Out.s(f.word)), ("tap", Out.tap(f.tap))]) })])
                 })])

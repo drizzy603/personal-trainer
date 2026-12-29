@@ -186,17 +186,7 @@ struct LogFloat: View {
             .accessibilityLabel(Text(verbatim: button.title + (button.note ?? "")))
             if let beside { beside }
         }
-        .padding(.horizontal, t.px(16)).padding(.top, Self.fade(t)).padding(.bottom, 12)
-        .background {
-            VStack(spacing: 0) {
-                LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.86), location: 0.7), .init(color: ground, location: 1)],
-                               startPoint: .top, endPoint: .bottom).frame(height: t.px(22))
-                ground
-            }
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+        .modifier(LogFloatGround(ground: ground))
     }
 
     private var words: some View {
@@ -204,6 +194,27 @@ struct LogFloat: View {
         var parts = [LogWords.Part(text: button.title, ink: ink, weight: button.quiet ? 600 : 700)]
         if let note = button.note { parts.append(.init(text: note, ink: ink, weight: 500)) }
         return LogWords(parts: parts, size: 20, line: 26, em: -0.02, centred: true)
+    }
+}
+
+/// What floats stands 12 points over the tab bar, on a ground in which the page's words end.
+struct LogFloatGround: ViewModifier {
+    let ground: Color
+    @Environment(\.roomTheme) private var t
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, t.px(16)).padding(.top, LogFloat.fade(t)).padding(.bottom, 12)
+            .background {
+                VStack(spacing: 0) {
+                    LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.86), location: 0.7), .init(color: ground, location: 1)],
+                                   startPoint: .top, endPoint: .bottom).frame(height: t.px(22))
+                    ground
+                }
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
     }
 }
 

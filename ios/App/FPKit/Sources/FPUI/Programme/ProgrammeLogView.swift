@@ -147,14 +147,13 @@ struct ProgrammeStartView: View {
             ForEach(Array(start.rows.enumerated()), id: \.element.id) { i, r in
                 row(r).overlay(alignment: .top) { if i > 0 { LogHairline().padding(.horizontal, t.px(20)) } }
             }
-            VStack(spacing: t.px(10)) {
-                LogFormSave(title: on.count == 1 ? "Put it on \(name)" : on.isEmpty ? "Put them on \(name)" : "Put these \(on.count) on \(name)", saving: false, off: on.isEmpty) { press(.build(day: day)) }
-                if let coach = start.coach { LogButton(title: coach.title, height: 50, size: 17) { press(.tap(coach.tap)) } }
-            }
-            .padding(.horizontal, t.px(16)).padding(.top, t.px(14))
+            if let coach = start.coach { LogButton(title: coach.title, height: 50, size: 17) { press(.tap(coach.tap)) }.padding(.horizontal, t.px(16)).padding(.top, t.px(14)) }
         }
         .frame(maxWidth: .infinity)
     }
+
+    /// The button over the tab bar that puts them on.
+    static func title(_ on: Int, _ name: String) -> String { on == 1 ? "Put it on \(name)" : on == 0 ? "Put them on \(name)" : "Put these \(on) on \(name)" }
 
     private var hint: some View {
         Text(verbatim: "Tick what you want on it.").settingsText(16, line: 21, weight: 400, em: t.rowTracking, t).foregroundStyle(t.color(.muted))

@@ -25,6 +25,13 @@ final class ProgrammeScreenTests: XCTestCase {
     }
 
     private var rigs: [GlassRig] = []
+    /// The store's own clock: every press here comes long after the one before.
+    private var now: TimeInterval = 0
+
+    private func press(_ r: GlassRig, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        now += 5
+        r.press(label, file: file, line: line)
+    }
 
     override func tearDown() async throws {
         rigs.forEach { $0.close() }
@@ -35,13 +42,18 @@ final class ProgrammeScreenTests: XCTestCase {
 
     /// The screen, its store, and what the store asked of the page.
     @MainActor
-    private final class Asked { var all: [(intent: Intent, done: (PageLink.Outcome, IntentReply?) -> Void)] = [] }
+    private final class Asked {
+        var all: [(intent: Intent, done: (PageLink.Outcome, IntentReply?) -> Void)] = []
+        /// The last act's own number.
+        var nonce: String { if case .programmeAct(_, _, _, let n)? = all.last?.intent { return n } else { return "" } }
+    }
 
-    private func screen(_ key: String, width: CGFloat = 402) throws -> (ProgrammeStore, Asked, GlassRig) {
+    private func screen(_ key: String, lime: Bool = false, size: DynamicTypeSize = .large, width: CGFloat = 402, height: CGFloat = 1200) throws -> (ProgrammeStore, Asked, GlassRig) {
         let store = try XCTUnwrap(ProgrammeStore(key: key, logs: 1)), asked = Asked()
         store.hooks.ask = { asked.all.append(($0, $1)) }
+        store.clock = { [unowned self] in now }
         store.shown()
-        let r = GlassRig(ProgrammeScreen(store: store, look: { nil }, room: .heavyweight, paper: true, unscrolled: true), CGSize(width: width, height: 1200))
+        let r = GlassRig(ProgrammeScreen(store: store, look: { nil }, room: lime ? .lime : .heavyweight, paper: !lime, unscrolled: true).environment(\.dynamicTypeSize, size), CGSize(width: width, height: height))
         r.host.safeAreaRegions = []
         r.settle()
         rigs.append(r)
@@ -69,6 +81,254 @@ final class ProgrammeScreenTests: XCTestCase {
             XCTAssertEqual(r.labels, [key == Self.log ? "This workout could not be read." : "Your programme could not be read.", "Try again"])
             r.press("Try again")
             XCTAssertEqual(asked.all.count, was + 1)
+        }
+    }
+
+    // MARK: The programme
+
+    private func plan(_ file: String = "plan", key: String = "pg:plan", lime: Bool = false, size: DynamicTypeSize = .large, width: CGFloat = 402, height: CGFloat = 1200, _ change: (inout [String: JSONValue]) -> Void = { _ in }) throws -> (ProgrammeStore, Asked, GlassRig) {
+        let (store, asked, r) = try screen(key, lime: lime, size: size, width: width, height: height)
+        var p = try XCTUnwrap(ProgrammeViewTests.json(file).object)
+        change(&p)
+        asked.all.last?.done(.answered(.done(IntentReply(json: .object(["ok": true, "plan": .object(p)])))), nil)
+        r.settle()
+        return (store, asked, r)
+    }
+
+    private static let push = ["Bench Press, Main lift, 185 lb, 4 sets of 6, 225 lb by week 11", "Superset, Cable Fly, 30 lb, 3 sets of 10", "Triceps Pushdown, 50 lb, 3 sets of 10", "Overhead Press, 100 lb, 3 sets of 10, changed by you"]
+
+    /// This week, with the day of today in front: from the weeks down to what floats over the tab bar.
+    func testTheProgramme() throws {
+        let (store, asked, r) = try plan()
+        XCTAssertEqual(r.labels, ["Week", "Push", "Today", "Monday and Thursday", "Push, today", "Pull", "Arms", "Leave two in the tank on every set."] + Self.push
+            + ["You changed the order.", "Put it back", "Back to the coach\u{2019}s Push", "Last workout, Tuesday, October 6, 7 sets", "Your next 12 weeks, Round 2 starts Mon, Dec 14", "Add an exercise"])
+        XCTAssertEqual(r.element("Week")?.value, "Week 3 of 12, this week, base block")
+        XCTAssertEqual(r.element("Push, today")?.traits.contains(.selected), true)
+
+        press(r, Self.push[1])
+        XCTAssertEqual(store.desk.lift?.key, "3/Push/Cable Fly")
+        store.press(.close)
+        press(r, "Add an exercise")
+        XCTAssertEqual(store.desk.list?.key, "add:3/Push")
+        store.press(.dragged)
+        press(r, "Put it back")
+        XCTAssertEqual(asked.all.last?.intent, .programmeAct(id: "order:3/Push", value: nil, fields: nil, nonce: asked.nonce))
+        asked.all.last?.done(.answered(.done(IntentReply(json: .object(["ok": true])))), nil)
+        press(r, "Your next 12 weeks, Round 2 starts Mon, Dec 14")
+        XCTAssertEqual(asked.all.last?.intent, .programmeOpen(id: "nextround"))
+        var over: [String] = []
+        store.hooks.push = { over.append($0) }
+        press(r, "Last workout, Tuesday, October 6, 7 sets")
+        XCTAssertEqual(over, [Self.log])
+    }
+
+    /// Another day: its own page, and nothing that is said of today alone.
+    func testAnotherDay() throws {
+        let (store, _, r) = try plan()
+        press(r, "Pull")
+        XCTAssertEqual(store.desk.shownDay?.id, "Pull")
+        XCTAssertEqual(r.labels.prefix(7), ["Week", "Pull", "Tuesday", "Push, today", "Pull", "Arms", "Leave two in the tank on every set."])
+        XCTAssertTrue(r.labels.contains("Face Pull, 40 lb, 3 sets of 12, added by you"), "\(r.labels)")
+        XCTAssertTrue(r.labels.contains("Pull Up, Main lift, Body weight, 3 sets of 8, changed by you"))
+        XCTAssertFalse(r.labels.contains { $0.hasPrefix("Last workout") })
+    }
+
+    /// Another week, by VoiceOver's own finger and by one on the bars; a week gone by is read and not added to.
+    func testAnotherWeek() throws {
+        let (store, _, r) = try plan()
+        r.element("Week")?.object.accessibilityIncrement()
+        r.settle()
+        XCTAssertEqual(store.desk.week, 4)
+        XCTAssertEqual(r.element("Week")?.value, "Week 4 of 12, a lighter week")
+        XCTAssertFalse(r.labels.contains("Today"), "it is a day of this week")
+        XCTAssertTrue(r.labels.contains("Push"), "and no segment of another week says today")
+        let finger = try XCTUnwrap(finger(r.host.view))
+        finger.parent.at(17 + 368.0 / 12 * 8.5)
+        r.settle()
+        XCTAssertEqual(store.desk.week, 9)
+        XCTAssertTrue(r.labels.contains("Bench Press, Main lift, 215 lb, 4 sets of 4, 225 lb by week 11"))
+        XCTAssertGreaterThan(store.over, 48, "the button stands over the tab bar")
+        finger.parent.at(20)
+        r.settle()
+        XCTAssertEqual(r.element("Week")?.value, "Week 1 of 12, over, base block")
+        XCTAssertFalse(r.labels.contains("Add an exercise"))
+        XCTAssertEqual(store.over, 0)
+        r.element("Week")?.object.accessibilityDecrement()
+        XCTAssertEqual(store.desk.week, 1, "there is none before it")
+    }
+
+    private func finger(_ v: UIView) -> ProgressFinger.Coordinator? {
+        for g in v.gestureRecognizers ?? [] { if let c = g.delegate as? ProgressFinger.Coordinator { return c } }
+        return v.subviews.lazy.compactMap(finger).first
+    }
+
+    /// A day with nothing on it offers what it could start with, all of it on, and the button puts it there.
+    func testAnEmptyDaysPage() throws {
+        let (_, asked, r) = try plan(key: "pg:plan:3/Arms")
+        XCTAssertEqual(r.labels.prefix(5), ["Week", "Arms", "Saturday", "Push, today", "Pull"])
+        XCTAssertEqual(r.labels.suffix(3), ["Ask the Coach to build it", "Your next 12 weeks, Round 2 starts Mon, Dec 14", "Put these 5 on Arms"])
+        XCTAssertFalse(r.labels.contains("Add an exercise"))
+        for name in ["Close Grip Bench Press, Your load, 3 sets of 6", "Barbell Curl, Your load, 3 sets of 10"] { press(r, name) }
+        press(r, "Put these 3 on Arms")
+        XCTAssertEqual(asked.all.last?.intent, .programmeAct(id: "build:3/Arms", value: "[\"Skull Crushers\",\"Hammer Curl\",\"Cable Crunch\"]", fields: nil, nonce: asked.nonce))
+    }
+
+    /// In a week that is over it had nothing, and that is all there is to say; one day alone, and one week alone, need no control.
+    func testWhereThereIsLittle() throws {
+        XCTAssertEqual(try plan(key: "pg:plan:2/Arms").2.labels, ["Week", "Arms", "Saturday", "Push", "Pull", "Arms", "Nothing on Arms in week 2.", "Your next 12 weeks, Round 2 starts Mon, Dec 14"])
+        let (_, _, r) = try plan {
+            guard case .array(let weeks)? = $0["weeks"], var w = weeks[2].object, case .array(let days)? = w["days"] else { return XCTFail("a week") }
+            w["days"] = .array([days[0]])
+            $0["weeks"] = .array([.object(w)])
+        }
+        XCTAssertEqual(r.labels.prefix(5), ["Push", "Today", "Monday and Thursday", "Leave two in the tank on every set.", Self.push[0]])
+    }
+
+    /// Every word stands inside the screen and every control is large enough for a finger, on the narrowest iPhone and with large text.
+    func testThePlanFits() throws {
+        for (width, size) in [(402, DynamicTypeSize.large), (375, .large), (320, .large), (320, .xxxLarge)] as [(CGFloat, DynamicTypeSize)] {
+            for key in ["pg:plan", "pg:plan:4/Pull", "pg:plan:3/Arms"] {
+                let (_, _, r) = try plan(key: key, size: size, width: width, height: 1700)
+                for e in r.elements where !e.label.isEmpty {
+                    XCTAssertGreaterThanOrEqual(e.frame.minX, -0.5, "\(e.label) \(width) \(size)")
+                    XCTAssertLessThanOrEqual(e.frame.maxX, width + 0.5, "\(e.label) \(width) \(size)")
+                    if e.traits.contains(.button) { XCTAssertGreaterThanOrEqual(e.frame.height, 43.5, "\(e.label) \(width) \(size)") }
+                }
+            }
+        }
+    }
+
+    // MARK: To the side
+
+    /// A drag to the side is the day's where there is a day that way; else, and from the screen's edge, it is the way back's.
+    func testADragToTheSide() throws {
+        final class Going: UIPanGestureRecognizer { var v = CGPoint.zero; override func velocity(in view: UIView?) -> CGPoint { v } }
+        let going = Going(), swipe = ProgressMonthSwipe(there: { $0 > 0 }, edge: 24)
+        func begins(_ x: CGFloat, _ y: CGFloat) -> Bool { going.v = CGPoint(x: x, y: y); return swipe.gestureRecognizerShouldBegin(going) }
+        XCTAssertTrue(begins(-300, 20))
+        XCTAssertFalse(begins(300, 20), "there is no day before it")
+        XCTAssertFalse(begins(-100, 90), "up the page")
+
+        // iOS 26 takes a drag to the right anywhere as the way back: not before the day has had its say
+        guard #available(iOS 26.0, *) else { return }
+        let page = UIViewController(), nav = UINavigationController(rootViewController: UIViewController())
+        nav.pushViewController(page, animated: false)
+        page.view.addGestureRecognizer(going)
+        let back = try XCTUnwrap(nav.interactiveContentPopGestureRecognizer)
+        XCTAssertTrue(swipe.gestureRecognizer(going, shouldBeRequiredToFailBy: back))
+        XCTAssertFalse(swipe.gestureRecognizer(going, shouldBeRequiredToFailBy: UIPanGestureRecognizer()))
+    }
+
+    // MARK: The bar
+
+    private func bar(_ key: String, width: CGFloat = 402, _ file: String = "plan") throws -> (ProgrammeStore, TabScreenController<ProgrammeScreen>, TabTitleBox) {
+        let store = try XCTUnwrap(ProgrammeStore(key: key, logs: 1)), asked = Asked()
+        store.hooks.ask = { asked.all.append(($0, $1)) }
+        let page = TabScreenController(store, look: { nil }, room: .heavyweight, paper: true)
+        page.view.frame = CGRect(x: 0, y: 0, width: width, height: 874)
+        store.hooks.titled = { page.titled() }
+        let box = try XCTUnwrap(page.navigationItem.titleView as? TabTitleBox)
+        XCTAssertNil(box.under, "nothing is said before the first answer")
+        store.shown()
+        asked.all.last?.done(.answered(.done(IntentReply(json: .object(["ok": true, file.prefix(3) == "log" ? "log" : "plan": try ProgrammeViewTests.json(file)])))), nil)
+        return (store, page, box)
+    }
+
+    /// The week on the glass, and under it what it is; away from this one, the way back.
+    func testTheBarOverTheProgramme() throws {
+        let (store, page, box) = try bar("pg:plan")
+        XCTAssertEqual([page.titleLabel.text, box.under?.text, page.navigationItem.title], ["Week 3 of 12", "This week, base block", "Your programme"])
+        XCTAssertEqual(box.under?.accessibilityTraits, .staticText)
+        box.frame = CGRect(origin: .zero, size: box.sizeThatFits(.zero))
+        box.layoutIfNeeded()
+        XCTAssertFalse(box.point(inside: CGPoint(x: -10, y: 5), with: nil))
+        store.press(.week(9))
+        XCTAssertEqual([page.titleLabel.text, box.under?.text, box.under?.accessibilityLabel], ["Week 9 of 12", "Strength block   Back to this week", "Strength block, Back to this week"])
+        XCTAssertEqual(box.under?.accessibilityTraits, .button)
+        // the two lines under each other, and a finger beside them still counts
+        box.frame = CGRect(origin: .zero, size: box.sizeThatFits(.zero))
+        box.layoutIfNeeded()
+        let under = try XCTUnwrap(box.under)
+        XCTAssertGreaterThanOrEqual(under.frame.minY, page.titleLabel.frame.maxY - 0.5)
+        XCTAssertEqual(under.frame.maxY, box.bounds.maxY, accuracy: 0.5)
+        XCTAssertTrue(box.point(inside: CGPoint(x: -10, y: -5), with: nil))
+        XCTAssertTrue(under.accessibilityActivate())
+        XCTAssertEqual(store.desk.week, 3)
+        XCTAssertEqual(box.under?.text, "This week, base block")
+    }
+
+    /// Where the bar is narrow the block's name goes, the way back stays; VoiceOver still says it.
+    func testTheBarOnANarrowIPhone() throws {
+        let (store, _, box) = try bar("pg:plan:9/Push", width: 320)
+        XCTAssertEqual([box.under?.text, box.under?.accessibilityLabel], ["Back to this week", "Strength block, Back to this week"])
+        store.press(.week(3))
+        XCTAssertEqual(box.under?.text, "This week, base block")
+    }
+
+    func testTheBarOverAFiledWorkout() throws {
+        let (_, page, box) = try bar(Self.log, "log")
+        XCTAssertEqual([page.titleLabel.text, page.navigationItem.title], ["Chest + Back", "Chest + Back"])
+        XCTAssertNil(box.under)
+    }
+
+    // MARK: Pictures
+
+    private nonisolated static var shots: URL? {
+        ProcessInfo.processInfo.environment["FPUI_SHOTS"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    private func shoot(_ image: UIImage, _ name: String) throws {
+        let dir = try XCTUnwrap(Self.shots)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent(name + ".png"))
+    }
+
+    func testPicturesOfThePlan() throws {
+        guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
+        for lime in [false, true] {
+            let room = lime ? "lime" : "heavyweight"
+            for (key, name) in [("pg:plan", "this-week"), ("pg:plan:11/Push", "later"), ("pg:plan:4/Pull", "lighter"), ("pg:plan:1/Push", "over"), ("pg:plan:3/Arms", "empty"), ("pg:plan:2/Arms", "none")] {
+                try shoot(plan(key: key, lime: lime, height: 960).2.picture(), "\(room)-plan-\(name)")
+            }
+            try shoot(plan(lime: lime, size: .xxxLarge, width: 320, height: 1500).2.picture(), "\(room)-plan-320xl")
+            try shoot(plan(lime: lime, width: 320, height: 1000).2.picture(), "\(room)-plan-320")
+            try shoot(plan("plan-kg", lime: lime, height: 960).2.picture(), "\(room)-plan-kg")
+        }
+    }
+
+    /// In a stack, under its bar, as the page stands on the glass: at rest, and with its rows gone under the weeks.
+    func testPicturesOfThePlanInItsStack() throws {
+        guard Self.shots != nil else { throw XCTSkip("no FPUI_SHOTS") }
+        for lime in [false, true] {
+            let store = try XCTUnwrap(ProgrammeStore(key: "pg:plan", logs: 1)), asked = Asked()
+            store.hooks.ask = { asked.all.append(($0, $1)) }
+            let page = TabScreenController(store, look: { nil }, room: lime ? .lime : .heavyweight, paper: !lime), nav = UINavigationController(rootViewController: UIViewController())
+            store.hooks.titled = { page.titled() }
+            nav.overrideUserInterfaceStyle = lime ? .dark : .light
+            nav.pushViewController(page, animated: false)
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+            window.rootViewController = nav
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true; window.rootViewController = nil }
+            store.shown()
+            asked.all.last?.done(.answered(.done(IntentReply(json: .object(["ok": true, "plan": try ProgrammeViewTests.json("plan")])))), nil)
+            func picture(_ name: String) throws {
+                for _ in 0..<10 { window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.04)) }
+                let format = UIGraphicsImageRendererFormat()
+                (format.scale, format.opaque) = (2, true)
+                try shoot(UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }, "\(lime ? "lime" : "heavyweight")-stack-\(name)")
+            }
+            try picture("rest")
+            func scroll(_ v: UIView) -> UIScrollView? { (v as? UIScrollView) ?? v.subviews.lazy.compactMap(scroll).first }
+            let list = try XCTUnwrap(scroll(page.view))
+            list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y + 150), animated: false)
+            try picture("scrolled")
+            store.press(.week(9))
+            try picture("scrolled-week-9")
+            XCTAssertEqual(list.contentOffset.y + list.adjustedContentInset.top, 150, accuracy: 2, "another week stays where it stands")
+            store.press(.day("Pull"))
+            try picture("another-day")
+            XCTAssertEqual(list.contentOffset.y + list.adjustedContentInset.top, 0, accuracy: 2, "another day is read from its top")
         }
     }
 }

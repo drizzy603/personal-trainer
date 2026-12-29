@@ -55,6 +55,8 @@ struct LogExerciseRow: View {
     /// The first half of a superset.
     let leads: Bool
     let main: Bool
+    /// "Changed by you": whose it is, where a page tells (the programme's).
+    var yours: String?
     @Environment(\.roomTheme) private var t
 
     /// All of it in one sentence.
@@ -69,7 +71,7 @@ struct LogExerciseRow: View {
         case .word(let w)?: said.append(w)
         case nil: break
         }
-        said += [row.sets, row.sub, row.up].compactMap { $0 }
+        said += [row.sets, row.sub, row.up, yours.map(ProgressWords.small)].compactMap { $0 }
         return said.joined(separator: ", ")
     }
 
@@ -137,6 +139,10 @@ struct LogExerciseRow: View {
             if row.sub != nil { parts.append(.init(text: ", ")) }
             parts.append(.init(text: up, ink: row.gain ? .earnedInk : .muted, weight: row.gain ? 560 : 400, whole: true))
         }
+        if let yours {
+            if !parts.isEmpty { parts.append(.init(text: ", ")) }
+            parts.append(.init(text: parts.isEmpty ? yours : ProgressWords.small(yours), ink: .lite, weight: 600, whole: true))
+        }
         return parts
     }
 
@@ -155,7 +161,7 @@ struct LogExerciseRow: View {
             switch row.figure {
             case .number(let num, let unit)?:
                 HStack(alignment: .firstTextBaseline, spacing: t.px(4)) {
-                    Text(verbatim: num).font(Font(n.font)).tracking(n.kern).cssLineHeight(t.px(n.line), font: n.font).foregroundStyle(t.color(.text))
+                    Text(verbatim: num).font(Font(n.font)).tracking(n.kern).cssLineHeight(t.px(n.line), font: n.font).foregroundStyle(t.color(.text)).contentTransition(.numericText())
                     if !unit.isEmpty { Text(verbatim: unit).settingsText(15, line: 19, weight: 400, em: 0, t).foregroundStyle(t.color(.muted)) }
                 }
             case .word(let word)?:

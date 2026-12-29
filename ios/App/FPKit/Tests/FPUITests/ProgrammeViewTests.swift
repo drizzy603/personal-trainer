@@ -584,21 +584,36 @@ final class ProgrammeViewTests: XCTestCase {
     func testAnEmptyDay() throws {
         let (told, r) = try start(on: ["Close Grip Bench Press", "Barbell Curl", "Skull Crushers"])
         XCTAssertEqual(r.labels, ["Nothing on Arms yet.", "Tick what you want on it.", "Choose others", "Close Grip Bench Press, Your load, 3 sets of 6", "Barbell Curl, Your load, 3 sets of 10", "Skull Crushers, Your load, 3 sets of 10", "Hammer Curl, Your load, 3 sets of 10",
-                                  "Cable Crunch, Your load, 3 sets of 10", "Put these 3 on Arms", "Ask the Coach to build it"])
+                                  "Cable Crunch, Your load, 3 sets of 10", "Ask the Coach to build it"])
         XCTAssertEqual(r.elements.filter { $0.traits.contains(.selected) }.count, 3)
         r.press("Hammer Curl, Your load, 3 sets of 10")
-        r.press("Put these 3 on Arms")
         r.press("Choose others")
         r.press("Ask the Coach to build it")
-        XCTAssertEqual(told.presses, [.tick(day: "Arms", name: "Hammer Curl"), .build(day: "Arms"), .tap(.page("add:3/Arms")), .tap(.open("coach:Arms", args: nil))])
-        XCTAssertTrue(try start(on: ["Barbell Curl"]).1.labels.contains("Put it on Arms"))
-        XCTAssertEqual(try start(on: []).1.element("Put them on Arms")?.traits.contains(.notEnabled), true)
+        XCTAssertEqual(told.presses, [.tick(day: "Arms", name: "Hammer Curl"), .tap(.page("add:3/Arms")), .tap(.open("coach:Arms", args: nil))])
+        XCTAssertEqual([0, 1, 5].map { ProgrammeStartView.title($0, "Arms") }, ["Put them on Arms", "Put it on Arms", "Put these 5 on Arms"])
     }
 
     func testAnEmptyDayFits() throws {
         for (width, size) in [(402, TextSize.large), (320, .large), (320, .xxLarge)] as [(CGFloat, TextSize)] {
             try fits(try start(on: ["Barbell Curl"], size: size, width: width).1, width, "\(width) \(size)")
         }
+    }
+
+    // MARK: The weeks as bars
+
+    func testTheWeekUnderAFinger() {
+        // twelve weeks over 368 points: each has 30.67 of them
+        XCTAssertEqual([0, 30, 31, 200, 367].map { ProgrammeWeeks.week(at: $0, of: 12, width: 368) }, [1, 1, 2, 7, 12])
+        XCTAssertEqual([-40, 900].map { ProgrammeWeeks.week(at: $0, of: 12, width: 368) }, [1, 12], "past the ends the last one there")
+        XCTAssertEqual(ProgrammeWeeks.week(at: 0, of: 1, width: 368), 1)
+    }
+
+    /// Every number while there is room; else some, and always the one on the glass and the one it is.
+    func testTheNumbersUnderTheBars() {
+        XCTAssertEqual(ProgrammeWeeks.numbered(12, step: 30, least: 19, always: [3, 3]), Array(1...12))
+        XCTAssertEqual(ProgrammeWeeks.numbered(12, step: 15, least: 19, always: [3, 8]), [1, 3, 5, 8, 11], "7 and 9 would touch the 8")
+        XCTAssertEqual(ProgrammeWeeks.numbered(24, step: 15, least: 19, always: [24, 2]).suffix(3), [19, 21, 24])
+        XCTAssertEqual(ProgrammeWeeks.numbered(1, step: 300, least: 19, always: [1, 1]), [1])
     }
 
     // MARK: Pictures

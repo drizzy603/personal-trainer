@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-21"/>
+<meta name="build" content="20261229-22"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -14771,7 +14771,7 @@ function _pgLast(slot){
   return {title:'Last workout', sub:_prgDate(s.date, true)+', '+_pgFigures(s, _sessTo(s).reduce(function(a, x){ return a+x.sets.length; }, 0))[0], tap:{page:'pg:log:'+s.id+':'+s.date}};
 }
 function _pgWeek(cr, c, slots){
-  var w=cr.weeks[c], o={n:c+1, name:'Week '+(c+1), say:_lgBlock(w)||undefined};
+  var w=cr.weeks[c], o={n:c+1, name:'Week '+(c+1), say:_lgBlockName(w)||undefined, note:buildWeekSummary(w).trim()||undefined};
   if(_isDeloadWk(w)) o.light=true;
   if(c<currentWeek-1) o.gone=true;
   o.days=slots.map(function(t){ var d=_pgDay(cr, c, t); if(c===Math.min(cr.weeks.length, Math.max(1, currentWeek))-1) d.last=_pgLast(t); return d; });
@@ -26296,10 +26296,13 @@ function _lgPageMove(iso){
   })}]};
 }
 // The block and what its week is for, as the coach wrote it; a name all in capitals is said as a word.
-function _lgBlock(w){
-  var name=String((w && w.bName)||'').trim(), note=buildWeekSummary(w).trim();
+function _lgBlockName(w){
+  var name=String((w && w.bName)||'').trim();
   if(name && name===name.toUpperCase()) name=_lgUpper(name.toLowerCase());
-  if(name) name=_isDeloadWk(w) ? 'A lighter week' : /block/i.test(name) ? name : name+' block';
+  return name && (_isDeloadWk(w) ? 'A lighter week' : /block/i.test(name) ? name : name+' block');
+}
+function _lgBlock(w){
+  var name=_lgBlockName(w), note=buildWeekSummary(w).trim();
   return [name && note ? name+'.' : name, note].filter(Boolean).join(' ');
 }
 function _lgPageThisweek(){

@@ -132,11 +132,29 @@ struct LogTitle: View {
 
 // MARK: - The places
 
-/// The places in one control. Each is as wide as the others while every name fits; else as wide as its name asks; in two
-/// lines where they would not stand in one.
 struct LogPlaces: View {
     let places: [LogModel.Place]
     let chosen: String
+    let choose: (String) -> Void
+
+    var body: some View { LogSegments(items: places.map { .init(id: $0.id, name: $0.name, spoken: $0.spoken) }, chosen: chosen, label: "Places", choose: choose) }
+}
+
+/// A few things side by side in one control, one of them chosen (the places; the days of a programme). Each is as wide as the
+/// others while every name fits; else as wide as its name asks; in two lines where they would not stand in one.
+struct LogSegments: View {
+    struct Item: Equatable {
+        let id: String
+        let name: String
+        let spoken: String
+        /// A dot under its name: the one it is today.
+        var dot = false
+    }
+
+    let items: [Item]
+    let chosen: String
+    /// What VoiceOver calls all of it.
+    let label: String
     let choose: (String) -> Void
     @Environment(\.roomTheme) private var t
     @Namespace private var thumb
@@ -144,7 +162,7 @@ struct LogPlaces: View {
     var body: some View {
         let seg = ProgressPaint.seg(t)
         LogPlacesLayout(high: max(44, t.px(44))) {
-            ForEach(places, id: \.id) { p in
+            ForEach(items, id: \.id) { p in
                 let on = p.id == chosen
                 Button { choose(p.id) } label: {
                     Group {
@@ -156,6 +174,7 @@ struct LogPlaces: View {
                     }
                     .foregroundStyle(t.color(on ? .text : .muted))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) { if p.dot { Circle().fill(t.color(.accent)).frame(width: t.px(5), height: t.px(5)).padding(.bottom, t.px(5)) } }
                     .background {
                         if on {
                             RoundedRectangle(cornerRadius: t.px(19), style: .circular).fill(seg.thumb)
@@ -177,7 +196,7 @@ struct LogPlaces: View {
         .padding(.horizontal, t.px(16))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
-        .accessibilityLabel(Text(verbatim: "Places"))
+        .accessibilityLabel(Text(verbatim: label))
     }
 }
 

@@ -313,7 +313,7 @@ enum ProgressWords {
         }
     }
 
-    static func small(_ s: String) -> String { s.prefix(1).lowercased() + s.dropFirst() }
+    static func small(_ s: String) -> String { s.dropFirst().first?.isUppercase == true ? s : s.prefix(1).lowercased() + s.dropFirst() }
 
     /// The unit as it is said beside a figure: "lb estimated" is "lb".
     static func unit(_ unit: String) -> String { unit.components(separatedBy: " estimated").first ?? unit }

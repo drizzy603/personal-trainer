@@ -99,8 +99,10 @@ public struct ProgrammePlan: Equatable, Sendable {
         public let n: Int
         /// "Week 3".
         public let name: String
-        /// "Base block", "A lighter week".
+        /// What its block is called: "Base block", "A lighter week".
         public let say: String?
+        /// The coach's words for it: "Leave two in the tank on every set."
+        public let note: String?
         public let light: Bool
         /// Gone by: it can be read, not changed.
         public let gone: Bool
@@ -160,7 +162,7 @@ public struct ProgrammePlan: Equatable, Sendable {
         heavy = (json["heavy"]?.object ?? [:]).mapValues { ($0.array ?? []).map(\.double) }
         weeks = listed(json["weeks"], "weeks", &out) { w, skips in
             guard let n = w["n"]?.int, n > 0 else { throw Missing("no n") }
-            return Week(n: n, name: progressText(w["name"]) ?? "Week \(n)", say: progressText(w["say"]), light: w["light"]?.bool ?? false, gone: w["gone"]?.bool ?? false,
+            return Week(n: n, name: progressText(w["name"]) ?? "Week \(n)", say: progressText(w["say"]), note: progressText(w["note"]), light: w["light"]?.bool ?? false, gone: w["gone"]?.bool ?? false,
                         days: skips.list(w["days"], "days") { d, skips in try Day(json: d, out: &skips) })
         }
         guard let last = weeks.last, let now = json["now"]?.int else { throw Missing(weeks.isEmpty ? "no weeks" : "no now") }

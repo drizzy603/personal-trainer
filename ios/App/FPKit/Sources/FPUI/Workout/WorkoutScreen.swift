@@ -141,7 +141,7 @@ struct WorkoutLive: View {
                 } else if let l = desk.lift {
                     WorkoutSlide(side: Self.side(of: shown, after: last), width: room.width) { WorkoutLiftFace(model: model, lift: l, desk: desk, keys: keys, press: press) { store.step($0, $1) } }
                         .id(l.key)
-                        .modifier(WorkoutSideways { beside($0) })
+                        .modifier(ProgressSideways { beside($0) })
                 } else {
                     WorkoutAllDone(model: model, desk: desk, press: press)
                 }
@@ -217,14 +217,5 @@ struct WorkoutOnce: TimelineSchedule {
 struct WorkoutStill: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View { content.disabled(on).allowsHitTesting(!on).opacity(on ? 0.4 : 1) }
-}
-
-/// A finger that goes to the side (`ProgressMonthPan`'s rule: one that goes up or down is the list's).
-private struct WorkoutSideways: ViewModifier {
-    let go: (Int) -> Void
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.gesture(ProgressMonthPan(go: go)) } else { content }
-    }
 }
 #endif

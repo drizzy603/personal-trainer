@@ -26,6 +26,8 @@ final class ProgrammeStore: ObservableObject {
         var titled: () -> Void = {}
         /// What stands on it, or on the sheet over it, may be another thing.
         var changed: () -> Void = {}
+        /// Its button over the tab bar came, went or grew.
+        var floated: () -> Void = {}
     }
 
     let key: String
@@ -49,8 +51,27 @@ final class ProgrammeStore: ObservableObject {
         desk = ProgrammeDesk(place: place, seed: UUID().uuidString, logs: logs)
     }
 
-    /// The page's own word for it; nil until the first answer.
-    var title: String? { desk.plan?.title ?? desk.log?.title }
+    /// What stands in the bar over it; nil until the first answer.
+    struct Head: Equatable {
+        let title: String
+        var under: TabUnder?
+    }
+
+    /// The week on the glass, what its block is, and the way back from another one; a filed workout has its own title.
+    var head: Head? {
+        guard let p = desk.plan else { return desk.log.map { Head(title: $0.title) } }
+        let say = p.week(desk.week)?.say, title = p.name(desk.week)
+        if desk.week != p.now { return Head(title: title, under: TabUnder(quiet: say, word: "Back to this week")) }
+        return Head(title: title, under: TabUnder(quiet: "This week" + (say.map { ", " + ProgressWords.small($0) } ?? ""), short: "This week"))
+    }
+
+    /// What its button over the tab bar takes up there; 0: it has none.
+    private(set) var over: CGFloat = 0
+    func floated(_ height: CGFloat) {
+        guard height != over else { return }
+        over = height
+        hooks.floated()
+    }
 
     // MARK: The owner
 
@@ -72,11 +93,11 @@ final class ProgrammeStore: ObservableObject {
     // MARK: Orders
 
     private func change(_ body: (inout ProgrammeDesk, Date) -> [ProgrammeDesk.Order]) {
-        let was = title
+        let was = head
         var d = desk
         let orders = body(&d, Date(timeIntervalSinceReferenceDate: clock()))
         desk = d
-        if title != was { hooks.titled() }
+        if head != was { hooks.titled() }
         hooks.changed()
         for order in orders { carry(order) }
     }
@@ -156,7 +177,7 @@ final class ProgrammeShelf {
     var turned: () -> Void = {}
     /// The newest model of its tab: the room and the text size.
     var look: () -> (any NativeTabModel)? = { nil }
-    /// The sheet reaches as far up as it did not before: the shell's messages stand over it.
+    /// The sheet, or the page's button over the tab bar, reaches as far up as it did not before: the shell's messages stand over it.
     var floated: () -> Void = {}
     /// How long the sheet takes no touch once it stands.
     var sheetRest = ProgrammeDesk.rest
@@ -168,6 +189,8 @@ final class ProgrammeShelf {
     /// The one sheet over the page on the glass, on the tab's own controller.
     private(set) var sheets: SheetSlot<ProgrammeSheet>?
     var reach: CGFloat { sheets?.reach ?? 0 }
+    /// What of the page on the glass stands over the tab bar.
+    var over: CGFloat { front.flatMap { stores[$0]?.over } ?? 0 }
     private var logs: Int?
     private var boot: String?
 
@@ -207,6 +230,7 @@ final class ProgrammeShelf {
             store.hooks.push = { [weak self] to in self?.push(to, key) }
             store.hooks.titled = { [weak self] in self?.titled() }
             store.hooks.changed = { [weak self] in self?.sheets?.follow() }
+            store.hooks.floated = { [weak self] in self?.floated() }
             stores[key] = store
         }
         let top = glass ? path.last.flatMap { stores[$0] == nil ? nil : $0 } : nil, was = front
@@ -237,8 +261,6 @@ final class ProgrammeShelf {
     /// One of the page's own sheets came up over the tab: this one would lie over it. It has gone: what it changed is read
     /// whether or not a model comes.
     func visit(_ on: Bool) { if on { putAway() } else { front.flatMap { stores[$0] }?.again() } }
-
-    func title(_ key: String) -> String? { stores[key]?.title }
 
     func describe() -> [String: Any] { ["front": front != nil, "pages": stores.keys.sorted().compactMap { stores[$0]?.describe() }] }
 }

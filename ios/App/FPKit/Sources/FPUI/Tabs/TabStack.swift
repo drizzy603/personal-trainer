@@ -213,19 +213,82 @@ class TabStackController: UINavigationController, UINavigationControllerDelegate
     }
 }
 
-/// What the bar centres: as large as the one label in it, which it lets fade and slide on its own. Never of no size, as a
-/// label without words is (a page before its answer): iOS 26 leaves such a title out of the bar, and leaves it out for good.
-private final class TabTitleBox: UIView {
-    override var intrinsicContentSize: CGSize { some(subviews.first?.intrinsicContentSize) }
-    override func sizeThatFits(_ size: CGSize) -> CGSize { some(subviews.first?.sizeThatFits(size)) }
-    private func some(_ size: CGSize?) -> CGSize { CGSize(width: max(1, size?.width ?? 0), height: max(1, size?.height ?? 0)) }
+/// The line under a page's title in the bar (a page of the programme's).
+struct TabUnder: Equatable {
+    /// What it says: "This week, base block", "Strength block".
+    var quiet: String?
+    /// A word after it that does something: "Back to this week". All of the title presses it.
+    var word: String?
+    /// `quiet` without what it can do without; nil: where there is no room it goes, and a word stands alone.
+    var short: String?
+}
+
+/// What the bar centres: as large as the one label in it, which it lets fade and slide on its own, and the line under it
+/// where a page has one. Never of no size, as a label without words is (a page before its answer): iOS 26 leaves such a
+/// title out of the bar, and leaves it out for good.
+final class TabTitleBox: UIView {
+    /// The line under the title; none on any page but the programme's.
+    private(set) var under: Under?
+    private var act: (() -> Void)? { didSet { under?.act = act } }
+
+    /// VoiceOver presses it itself.
+    final class Under: UILabel {
+        fileprivate var act: (() -> Void)?
+        override func accessibilityActivate() -> Bool { act?(); return act != nil }
+    }
+
+    override var intrinsicContentSize: CGSize { some { $0.intrinsicContentSize } }
+    override func sizeThatFits(_ size: CGSize) -> CGSize { some { $0.sizeThatFits(size) } }
+    private func some(_ of: (UIView) -> CGSize) -> CGSize {
+        let all = subviews.map(of)
+        return CGSize(width: max(1, all.map(\.width).max() ?? 0), height: max(1, all.map(\.height).reduce(0, +)))
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let label = subviews.first else { return }
+        let low = under?.intrinsicContentSize.height ?? 0
         // never `frame`: the label may stand moved by its transform
-        label.bounds.size = bounds.size
-        label.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        label.bounds.size = CGSize(width: bounds.width, height: bounds.height - low)
+        label.center = CGPoint(x: bounds.midX, y: (bounds.height - low) / 2)
+        under?.frame = CGRect(x: 0, y: bounds.height - low, width: bounds.width, height: low)
     }
+
+    /// The two lines are low for a finger: a word there takes it from a little further off.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: act == nil ? 0 : -24, dy: act == nil ? 0 : -8).contains(point) }
+
+    /// room: the bar's own between its buttons.
+    func say(_ u: TabUnder?, room: CGFloat, _ tokens: Tokens, act: @escaping () -> Void) {
+        guard let u else {
+            under?.removeFromSuperview()
+            self.act = nil
+            under = nil
+            return
+        }
+        let line = under ?? Under(), quiet = FPFonts.uiFont(family: tokens.font(.body), weight: 400, size: 14), strong = FPFonts.uiFont(family: tokens.font(.body), weight: 600, size: 14)
+        if under == nil {
+            line.textAlignment = .center
+            line.isAccessibilityElement = true
+            addSubview(line)
+            addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pressed)))
+            under = line
+        }
+        func words(_ q: String?) -> NSAttributedString {
+            let all = NSMutableAttributedString()
+            if let q { all.append(NSAttributedString(string: q, attributes: [.font: quiet, .foregroundColor: UIColor(rgba: tokens.color(.muted))])) }
+            if q != nil, u.word != nil { all.append(NSAttributedString(string: "   ", attributes: [.font: quiet])) }
+            if let w = u.word { all.append(NSAttributedString(string: w, attributes: [.font: strong, .foregroundColor: UIColor(rgba: tokens.color(.accent))])) }
+            return all
+        }
+        let whole = words(u.quiet)
+        line.attributedText = whole.size().width <= room ? whole : words(u.short)
+        line.accessibilityLabel = [u.quiet, u.word].compactMap { $0 }.joined(separator: ", ")
+        line.accessibilityTraits = u.word == nil ? .staticText : .button
+        self.act = u.word == nil ? nil : act
+        // where VoiceOver would press it is beside the title's own frame
+        setNeedsLayout()
+    }
+
+    @objc private func pressed() { act?() }
 }
 
 /// One screen of the stack: the first, or a page. Its title in the bar is a label of its own, in the room's face: the
@@ -235,11 +298,19 @@ final class TabScreenController<Content: TabScreenContent>: UIHostingController<
     let titleLabel = UILabel()
     private let titleBox = TabTitleBox()
     private let words: () -> (title: String?, tokens: Tokens)
+    /// What the back button's menu and VoiceOver call it, where its title is no name for it.
+    private let name: String?
+    private let under: () -> TabUnder?
+    private let act: () -> Void
     private(set) var titleShown: Bool
 
-    /// `words`: the title and the room of the newest model; no title keeps the one there is.
-    init(page: String?, content: Content, words: @escaping () -> (title: String?, tokens: Tokens)) {
+    /// `words`: the title and the room of the newest model; no title keeps the one there is. `under`: the line under it, if
+    /// the page has one, and `act` what its word does.
+    init(page: String?, content: Content, name: String? = nil, under: @escaping () -> TabUnder? = { nil }, act: @escaping () -> Void = {}, words: @escaping () -> (title: String?, tokens: Tokens)) {
         self.page = page
+        self.name = name
+        self.under = under
+        self.act = act
         self.words = words
         titleShown = page != nil
         super.init(rootView: content)
@@ -272,11 +343,15 @@ final class TabScreenController<Content: TabScreenContent>: UIHostingController<
         if let title, titleLabel.text != title {
             titleLabel.text = title
             // what the back button's menu and VoiceOver call this screen
-            navigationItem.title = title
+            navigationItem.title = name ?? title
         }
+        titleBox.say(title == nil ? nil : under(), room: room, tokens, act: act)
         titleBox.invalidateIntrinsicContentSize()
         titleBox.sizeToFit()
     }
+
+    /// What is left of the bar between the back button and as much on the other side.
+    private var room: CGFloat { (viewIfLoaded?.bounds.width ?? 402) - 2 * 72 }
 
     private func showTitle(_ on: Bool) {
         guard on != titleShown else { return }
