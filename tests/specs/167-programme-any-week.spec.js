@@ -152,6 +152,14 @@ serial('C: a load for each set: five pounds up, ten percent down and the Coach\u
   await p.evaluate(() => executeCoachTool('set_exercise_weight', { name: 'Bench Press', weight: 115 })); eq((await bench(p, 3))[0].split('/').pop(), '115', 'the Coach\u2019s');
 }));
 
+// "Every week" wrote the owner's mark on weeks that had the number already: the Coach then left them out of what it changed there.
+serial('C: a week whose numbers come out as they were is nobody\u2019s edit', () => using({ seed: twelve({ week: 3 }) }, async (app, p) => {
+  const marks = () => p.evaluate(() => getCustomRoutine().weeks.map((w) => { const r = w.push[0]; return r.sets + 'x' + r.reps + (r.rec === undefined ? '' : '~'); }).join(' '));
+  eq(await marks(), '4x6 4x6 4x6 4x6 4x6 2x6 5x4 5x4 5x4 5x4 5x4 2x4', 'the plan'); await p.evaluate(() => { openRoutines(); _rtOpenEdit('Push', 'Bench Press'); _rtStep('reps', -1); _rtStep('reps', -1); _rtSet('every', 'every'); _rtSave(); });
+  eq(await marks(), '4x6 4x6 4x4~ 4x4~ 4x4~ 2x6 5x4 5x4 5x4 5x4 5x4 2x4', 'four in every week: seven to eleven had them'); await p.evaluate(() => { _rtOpenEdit('Push', 'Bench Press'); _rtStep('reps', 1); _rtStep('reps', 1); _rtSave(); });
+  eq(await marks(), '4x6 4x6 4x6 4x6 4x6 2x6 5x6~ 5x6~ 5x6~ 5x6~ 5x6~ 2x4', 'and back again: the first three are the coach\u2019s once more');
+}));
+
 serial('B: in kilos, and a week that is over by the time Save is pressed', () => using({ seed: twelve({ seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {
   eq(await said(p, 'Overhead Press', 3, { w: 45, climb: 'hold' }), '45 kg from week 3 on.', 'kilos');
   await p.evaluate(() => { openRoutines(); _rtOpenEdit('Push', 'Overhead Press'); _rtStep('sets', 1); currentWeek++; _rtSave(); });
