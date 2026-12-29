@@ -88,21 +88,30 @@ final class ProgrammeHold: ObservableObject {
     /// How high each place is, by its name: after a move it stands elsewhere, as high as it was.
     var heights: [String: Double] = [:]
     private var count = 0
-    /// When the last one was home.
+    /// When the last one was home, or the finger gone.
     private var home = -TimeInterval.infinity
+    /// The finger that has rested here has not gone yet, whatever became of the row it had.
+    private var resting = false
 
-    /// A press on a row is one: no finger has any, and none let go in this very moment. (The finger that lets go of a row
-    /// presses none, also where nothing moves and it is home at once.)
-    var free: Bool { drag == nil && ProcessInfo.processInfo.systemUptime - home > 0.1 }
+    /// A press on a row is one: no finger has any, none that rested is down still, and none let go in this very moment. (The
+    /// finger that lets go of a row presses none, also where nothing moves and it is home at once.)
+    var free: Bool { !resting && drag == nil && ProcessInfo.processInfo.systemUptime - home > 0.1 }
 
     /// The finger has rested this far down the places; false: there is nothing to take.
     func took(_ y: Double) -> Bool {
+        resting = true
         guard drag == nil, let d = ProgrammeDrag(at: y, heights: names.map { heights[$0] ?? 0 }) else { return false }
         count += 1
         landing = false
         drag = d
         return true
     }
+
+    /// That finger is gone.
+    func lifted() { (resting, home) = (false, ProcessInfo.processInfo.systemUptime) }
+
+    /// Another one comes down: whatever became of the one before (its list may have gone with it, and nobody said so).
+    func fresh() { resting = false }
 
     /// It has gone this far from there.
     func moved(_ way: Double) { if !landing { drag?.move(way) } }
@@ -174,7 +183,10 @@ final class ProgrammeCarrier: NSObject, UIGestureRecognizerDelegate {
 
     init(_ hold: ProgrammeHold) { self.hold = hold }
 
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { ListFinger.on(rows, touch) }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if g.numberOfTouches == 0 { hold.fresh() }
+        return ListFinger.on(rows, touch)
+    }
 
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { hold.names.count > 1 }
 
@@ -197,9 +209,11 @@ final class ProgrammeCarrier: NSObject, UIGestureRecognizerDelegate {
             carry()
         case .ended:
             stop()
+            hold.lifted()
             hold.letGo(done)
         default:
             stop()
+            hold.lifted()
             hold.lost()
         }
     }

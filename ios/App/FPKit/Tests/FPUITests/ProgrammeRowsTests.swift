@@ -118,6 +118,35 @@ final class ProgrammeRowsTests: XCTestCase {
         XCTAssertEqual(presses.all, [.lift("3/Push/Bench Press")])
     }
 
+    /// What the finger had is gone under it (another week was pressed, the day has other rows now), or there was nothing to take
+    /// where it rested: it is down still, and lifting it presses nothing either.
+    func testAFingerThatLostItsRowPressesNone() throws {
+        let (r, hold, presses) = try rows()
+        let c = ProgrammeCarrier(hold)
+        func finger(_ s: UIGestureRecognizer.State, _ y: CGFloat) { c.changed(s, finger: CGPoint(x: 200, y: 20 + y), y: y, window: r.window) { presses.all.append(.place(from: $0, to: $1)) } }
+        for y in [30, 900] as [CGFloat] {
+            finger(.began, y)
+            XCTAssertEqual(hold.drag != nil, y == 30)
+            hold.lost()
+            r.settle()
+            r.press(Self.triceps)
+            XCTAssertEqual(presses.all, [], "\(y): it is down still")
+            finger(.ended, y)
+            r.press(Self.triceps)
+            XCTAssertEqual(presses.all, [], "\(y): its own press comes in the same moment")
+            r.settle()
+            r.press(Self.triceps)
+            XCTAssertEqual(presses.all.popLast(), .lift("3/Push/Triceps Pushdown"), "\(y)")
+        }
+        // the list it hung on was taken away with it, and nobody said that it has gone: the next one to come down tells
+        finger(.began, 30)
+        hold.lost()
+        r.settle()
+        XCTAssertTrue(GoingFinger().begins(c))
+        r.press(Self.triceps)
+        XCTAssertEqual(presses.all, [.lift("3/Push/Triceps Pushdown")])
+    }
+
     /// Of a week that is over nothing comes loose, and beside the rows there is nothing to take.
     func testWhatDoesNotComeLoose() throws {
         let (r, hold, _) = try rows(movable: false)

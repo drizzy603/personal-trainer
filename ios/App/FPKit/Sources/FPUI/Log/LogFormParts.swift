@@ -46,13 +46,15 @@ struct LogFormRing: ViewModifier {
 /// A − or + that is held down: from a moment on it counts, for as long as it is.
 @MainActor
 final class StepHold {
-    private var since: TimeInterval?
+    /// One of the buttons: two fingers can hold two.
+    typealias Key = UUID
+    private var since: [Key: TimeInterval] = [:]
 
     var counts: Bool { counts(now: ProcessInfo.processInfo.systemUptime) }
 
-    func counts(now: TimeInterval) -> Bool { since.map { now - $0 > 0.3 } ?? false }
+    func counts(now: TimeInterval) -> Bool { since.values.contains { now - $0 > 0.3 } }
 
-    func press(_ on: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) { since = on ? now : nil }
+    func press(_ key: Key, _ on: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) { since[key] = on ? now : nil }
 }
 
 private struct StepHoldKey: EnvironmentKey { static let defaultValue: StepHold? = nil }
@@ -67,9 +69,10 @@ extension EnvironmentValues {
 
 private struct StepDim: ButtonStyle {
     let hold: StepHold?
+    let key: StepHold.Key
 
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.opacity(c.isPressed ? 0.6 : 1).onChange(of: c.isPressed) { _, on in hold?.press(on) }
+        c.label.opacity(c.isPressed ? 0.6 : 1).onChange(of: c.isPressed) { _, on in hold?.press(key, on) }
     }
 }
 
@@ -83,6 +86,7 @@ struct LogStepButton: View {
     @Environment(\.roomTheme) private var t
     @Environment(\.progressRaised) private var raised
     @Environment(\.stepHold) private var hold
+    @State private var key = StepHold.Key()
 
     var body: some View {
         Button(action: act) {
@@ -91,9 +95,9 @@ struct LogStepButton: View {
                 .background(Circle().fill(ProgressPaint(t, raised: raised).button))
                 .contentShape(Circle())
         }
-        .buttonStyle(StepDim(hold: hold))
+        .buttonStyle(StepDim(hold: hold, key: key))
         .buttonRepeatBehavior(.enabled)
-        .onDisappear { hold?.press(false) }
+        .onDisappear { hold?.press(key, false) }
         .accessibilityLabel(Text(verbatim: spoken))
     }
 }

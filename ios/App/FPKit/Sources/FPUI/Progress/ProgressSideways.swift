@@ -72,7 +72,8 @@ final class ProgressMonthSwipe: NSObject, UIGestureRecognizerDelegate {
     /// What it is over; nil: all of what it hangs on.
     weak var over: UIView?
     private let edge: CGFloat
-    /// Where the finger came down, in the window.
+    /// The finger it goes by, and where it came down in the window. Others that come down beside it do not count.
+    private weak var finger: UITouch?
     private var down = CGPoint.zero
 
     init(may: @escaping (Int) -> Bool = { _ in true }, edge: CGFloat = 0, go: @escaping (Int) -> Void = { _ in }) {
@@ -82,7 +83,8 @@ final class ProgressMonthSwipe: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         let at = touch.location(in: nil)
         guard edge == 0 || at.x >= edge, ListFinger.on(over, touch) else { return false }
-        if g.numberOfTouches == 0 { down = at }
+        if let finger, finger !== touch, finger.phase != .ended, finger.phase != .cancelled { return false }
+        (finger, down) = (touch, at)
         return true
     }
 

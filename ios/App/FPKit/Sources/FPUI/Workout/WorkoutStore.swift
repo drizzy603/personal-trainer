@@ -51,6 +51,8 @@ final class WorkoutStore: ObservableObject {
     @Published private(set) var ended: WorkoutModel?
     var over: Bool { ended != nil }
     var hooks = Hooks()
+    /// The − and + that are held down.
+    let steps = StepHold()
 
     var clock: () -> Date = Date.init
     /// `run` after so many seconds of the wall clock: a rest goes on while the iPhone sleeps.

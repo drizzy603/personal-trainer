@@ -93,6 +93,20 @@ final class ShellBridgeProgrammeTests: TabBridgeCase {
         try await expect("then every touch counts") { at(400).map { !($0 is RestView) } == true }
     }
 
+    /// Progress and the Log have a host of their own, and it does the same.
+    func test08ItRestsOnProgressToo() async throws {
+        let s = try await scene(first: "progress", hello: Self.names, bridge: bridge())
+        try say(s, "model", ["screen": "progress", "rev": 1, "json": ProgressStoreTests.json(rev: 1, boot: "b1").jsonText])
+        try say(s, "present", ["screen": "progress"])
+        try await idle(s)
+        func rests() -> Bool { s.root.view.hitTest(CGPoint(x: 195, y: 400), with: nil) is RestView }
+        try await expect("nothing rests") { !rests() }
+        s.root.rest = 0.6
+        try XCTUnwrap(s.bridge.binding?.tabs["progress"] as? ProgressHost).store.programme.closed()
+        XCTAssertTrue(rests())
+        try await expect("then every touch counts") { !rests() }
+    }
+
     /// The page hears of the tab before it is asked anything for it: asked first, it would say that another tab is in front.
     func test03ThePageHearsOfTheTabFirst() async throws {
         let s = try await open()

@@ -195,11 +195,13 @@ final class SheetsStandIn: FormSheets {
 /// first one of a quick flick does: so it is here.
 final class GoingFinger: UIPanGestureRecognizer {
     private final class Touch: UITouch {
-        var at = CGPoint.zero
+        var at = CGPoint.zero, up = false
         override func location(in view: UIView?) -> CGPoint { view?.convert(at, from: nil) ?? at }
+        override var phase: UITouch.Phase { up ? .ended : .began }
     }
 
     private let touch = Touch()
+    private var others: [Touch] = []
     private var at = CGPoint.zero
 
     override func location(in view: UIView?) -> CGPoint { view?.convert(at, from: nil) ?? at }
@@ -209,5 +211,16 @@ final class GoingFinger: UIPanGestureRecognizer {
         (touch.at, at) = (from, CGPoint(x: from.x + x, y: from.y + y))
         return (d.gestureRecognizer?(self, shouldReceive: touch) ?? true) && (d.gestureRecognizerShouldBegin?(self) ?? true)
     }
+
+    /// Another one comes down in the very same moment: whether it counts, and whether the first may begin without having moved.
+    func besideIt(_ d: any UIGestureRecognizerDelegate, at p: CGPoint) -> [Bool] {
+        let other = Touch()
+        other.at = p
+        others.append(other)
+        return [d.gestureRecognizer?(self, shouldReceive: other) ?? true, d.gestureRecognizerShouldBegin?(self) ?? true]
+    }
+
+    /// The first one is lifted.
+    func lifts() { touch.up = true }
 }
 #endif

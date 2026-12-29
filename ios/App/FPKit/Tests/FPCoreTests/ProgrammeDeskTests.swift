@@ -614,6 +614,21 @@ final class ProgrammeDeskTests: XCTestCase {
         desk = { var d = desk; _ = d.answered(newer, .failed, now: now); return d }()
     }
 
+    /// The same with its Undo pressed before the wait for the answer was over: then too the next press is one of its own, once the
+    /// page was read after that wait.
+    func testTheSamePressOnceItWasTakenBackInTheWait() throws {
+        try open()
+        let off = Desk.Press.tap(.act("off:" + bench, value: nil))
+        let (first, a) = try asked(desk.press(off, now: now))
+        for logs in [8, 9] { _ = desk.answered(try asked(desk.moved(logs: logs)).1, try reply("plan", "plan"), now: now) }
+        let orders = desk.answered(a, .failed, now: now)
+        XCTAssertEqual(orders.first, .failed)
+        let (read, source) = try asked(Array(orders.dropFirst()))
+        XCTAssertEqual(read, .programmeRead(what: "plan", key: "", fields: nil, text: nil))
+        _ = desk.answered(source, try reply("plan", "plan"), now: now)
+        XCTAssertNotEqual(try asked(desk.press(off, now: now)).0, first)
+    }
+
     func testTheSamePressOnceAllOfItWasRead() throws {
         for (answer, same) in [(try reply("plan", "plan"), false), (.failed, true)] as [(Desk.Answer, Bool)] {
             desk = Desk(place: .plan(week: nil, day: nil), seed: "s", logs: 7)
@@ -821,19 +836,38 @@ final class ProgrammeDeskTests: XCTestCase {
         XCTAssertEqual(desk.ticked("Push"), [], "no empty day")
     }
 
+    /// One chosen from the list for the empty day, and what is asked then.
+    private func find(_ name: String) throws -> (Intent, Desk.Source) {
+        after(1)
+        let (_, source) = try asked(desk.press(.tap(.page("add:3/Arms")), now: now))
+        let row: JSONValue = .object(["id": .string(name), "title": .string(name), "last": "New for you"])
+        _ = desk.answered(source, .ok(["ok": true, "choose": .object(["key": "add:3/Arms", "title": "Add to Arms", "by": [], "lists": [.object(["rows": [row]])]])]), now: now)
+        after(1)
+        return try asked(desk.press(.pick(name), now: now))
+    }
+
+    /// The plan that words its row is late: it is on all the same, and goes along when the button is pressed. Where that read came to
+    /// nothing somebody is told, for no row shows what was chosen.
+    func testAnotherOneWhosePlanIsLate() throws {
+        try open()
+        let (_, read) = try find("Preacher Curl")
+        XCTAssertEqual(desk.ticked("Arms"), ["Close Grip Bench Press", "Barbell Curl", "Skull Crushers", "Hammer Curl", "Cable Crunch", "Preacher Curl"])
+        var late = desk
+        XCTAssertEqual(late.answered(read, .failed, now: now), [.failed])
+        XCTAssertEqual(late.ticked("Arms").last, "Preacher Curl")
+        after(1)
+        let (build, act) = try asked(desk.press(.build(day: "Arms"), now: now))
+        XCTAssertEqual(build, .programmeAct(id: "build:3/Arms", value: #"["Close Grip Bench Press","Barbell Curl","Skull Crushers","Hammer Curl","Cable Crunch","Preacher Curl"]"#, fields: nil, nonce: "s-\(try number(act))"))
+        // off again before its row has come
+        _ = late.press(.tick(day: "Arms", name: "Preacher Curl"), now: now)
+        XCTAssertFalse(late.ticked("Arms").contains("Preacher Curl"))
+    }
+
     /// One found in the list joins those that are ticked: nothing stands on the day until its button is pressed. The page words its
     /// row, and is told of it at every read until then.
     func testAnotherOneForAnEmptyDay() throws {
         try open()
         _ = desk.press(.tick(day: "Arms", name: "Cable Crunch"), now: now)
-        func find(_ name: String) throws -> (Intent, Desk.Source) {
-            after(1)
-            let (_, source) = try asked(desk.press(.tap(.page("add:3/Arms")), now: now))
-            let row: JSONValue = .object(["id": .string(name), "title": .string(name), "last": "New for you"])
-            _ = desk.answered(source, .ok(["ok": true, "choose": .object(["key": "add:3/Arms", "title": "Add to Arms", "by": [], "lists": [.object(["rows": [row]])]])]), now: now)
-            after(1)
-            return try asked(desk.press(.pick(name), now: now))
-        }
         func plan(_ more: [String]) throws -> Desk.Answer {
             var o = try XCTUnwrap(FixtureFiles.json("programme/plan.json").object), empty = try XCTUnwrap(o["empty"]?.object), arms = try XCTUnwrap(empty["Arms"]?.object)
             arms["rows"] = .array(try XCTUnwrap(arms["rows"]?.array) + more.map { .object(["id": .string("ex:" + $0), "title": .string($0), "word": "Your weight", "sets": "3 sets of 10"]) })
@@ -1182,7 +1216,8 @@ final class ProgrammeDeskTests: XCTestCase {
                 case .refused("invalid", _, _): XCTAssertTrue(saves && desk.lift?.bad?.text == "No." || orders == [.say("No.")], "why it was refused, " + at)
                 case .refused("stale", _, _): XCTAssertEqual([desk.lift == nil, desk.list == nil, orders.first == .gone], [true, true, true], at)
                 case .refused: XCTAssertEqual(orders, [], at); XCTAssertEqual(desk.lift, was, at)
-                case .failed: XCTAssertEqual(orders, [.failed], at); XCTAssertEqual(desk.lift, was, at)
+                // said, and what stands there read once more where something changed in the wait
+                case .failed: XCTAssertEqual(orders.first, .failed, at); XCTAssertTrue(orders.dropFirst().allSatisfy { if case .ask(.programmeRead, _) = $0 { return true } else { return false } }, at); XCTAssertEqual(desk.lift, was, at)
                 case .ok: if saves { XCTAssertNil(desk.lift, at) }
                 }
             }

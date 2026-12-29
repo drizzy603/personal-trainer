@@ -1162,7 +1162,8 @@ identity whatever stands between them. Every size is a point at the large text s
   UIKit's pan on the list the face stands in (`ListFinger`, a view behind the part it is for), as the list's own scrolling
   hangs there; SwiftUI's `.gesture`, up to build 68, heard only of fingers that came down on something drawn and that no button
   kept (film, 29 Dec: five swipes from five places, none turned the page). Once a − or + that is held has begun to count, the
-  finger is its (`StepHold`).
+  finger is its (`StepHold`, the store's one: it keeps the time by the button, so that another button's end, or a button that
+  goes away under nobody's finger, lets go of none but its own).
 - *A "…" menu* is UIKit's own and opens without asking the desk. So the row chosen in it goes to the desk
   (`Press.menu`), and the whole screen rests (`Hooks.chosen`, `RootTabController.beginRest(whole: true)`): before, the
   second of two quick taps on Discard opened the exercise's own menu over the question (`testTheMenus`, seen on film on
@@ -1231,7 +1232,9 @@ programme` is refused, `not-presentable: programme is never presented`, and ther
   UIKit's long press on the list (`ProgrammeLongPress`), which SwiftUI's press under the finger does not stop
   (`Finger.canBePrevented`: that one begins with the touch, and what has begun stops every other gesture of its finger; as a
   `.gesture` of SwiftUI's the hold never began on a row). The press goes on under the hold and comes as the finger lifts:
-  `ProgrammeHold.free` keeps it from opening the exercise. None of this shows in a test's process, where no finger comes down:
+  `ProgrammeHold.free` keeps it from opening the exercise, until that finger is off the glass, however long before that its row
+  was lost (another week chosen with a second finger, a newer plan). A second finger moves nothing: the way to the side is
+  measured from where the first one came down. None of this shows in a test's process, where no finger comes down:
   film it (tests/README.md, or by hand on a phone), with a finger that reports a point a frame.
 - **What a press on a filed workout was shown on goes along with it** (`Set.seen`, `List.was`): the page changes that set and that
   exercise or, where something else stands at the place by now, nothing (`stale`).

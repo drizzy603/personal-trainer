@@ -51,8 +51,6 @@ struct WorkoutLive: View {
     @State private var slid: CGFloat = 0
     /// The big button has just become another one.
     @State private var dim = false
-    /// The − or + that is held down.
-    @State private var steps = StepHold()
     /// The place of the exercise that was on the glass last.
     @State private var last: Int?
 
@@ -102,7 +100,7 @@ struct WorkoutLive: View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .environment(\.workoutRoom, room).environment(\.workoutPressed, $pressed).environment(\.workoutSlid, $slid).environment(\.stepHold, steps)
+            .environment(\.workoutRoom, room).environment(\.workoutPressed, $pressed).environment(\.workoutSlid, $slid).environment(\.stepHold, store.steps)
             .onChange(of: typing ? nil : shown, initial: true) { _, i in last = i }
         }
         // the keys of a sheet over it are no concern of what stands under it
@@ -174,7 +172,7 @@ struct WorkoutLive: View {
     // MARK: To the side
 
     /// While the keys are up the finger is the text's, and once a − or + has begun to count, that one's.
-    private var aside: ProgressSideways { ProgressSideways(may: { _ in editing == nil && !steps.counts }) { beside($0) } }
+    private var aside: ProgressSideways { ProgressSideways(may: { _ in editing == nil && !store.steps.counts }) { beside($0) } }
 
     /// The exercise before or after the one on the glass; nil: there is none on that side.
     static func beside(_ way: Int, of key: String?, in model: WorkoutModel) -> String? {

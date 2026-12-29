@@ -358,6 +358,11 @@ final class WorkoutScreenTests: XCTestCase {
             XCTAssertTrue(finger.begins(s, at: CGPoint(x: x, y: y), by: -14), "\(x) \(y)")
         }
         XCTAssertFalse(finger.begins(s, at: CGPoint(x: 200, y: 80), by: -14), "the row at the top")
+        let plus = StepHold.Key()
+        g.store.steps.press(plus, true, now: ProcessInfo.processInfo.systemUptime - 1)
+        XCTAssertFalse(finger.begins(s, by: -14), "a + counts")
+        g.store.steps.press(plus, false)
+        XCTAssertTrue(finger.begins(s, by: -14))
         g.page.pass(1)
         s.go(1)
         XCTAssertEqual(g.asked(), ["act go:Overhead Press"])
@@ -368,11 +373,15 @@ final class WorkoutScreenTests: XCTestCase {
 
     /// A − or + counts while it is held, from a third of a second on. Whoever goes to the side before that has not pressed it.
     func testAStepThatCounts() {
-        let hold = StepHold()
+        let hold = StepHold(), plus = StepHold.Key(), less = StepHold.Key()
         XCTAssertFalse(hold.counts)
-        hold.press(true, now: 100)
+        hold.press(plus, true, now: 100)
         XCTAssertEqual([100.1, 100.29, 100.31, 103].map { hold.counts(now: $0) }, [false, false, true, true])
-        hold.press(false, now: 103)
+        // another finger on another one, and gone from it: the first is held still
+        hold.press(less, true, now: 103)
+        hold.press(less, false, now: 103.1)
+        XCTAssertTrue(hold.counts(now: 103.2))
+        hold.press(plus, false, now: 103.3)
         XCTAssertFalse(hold.counts(now: 104))
     }
 

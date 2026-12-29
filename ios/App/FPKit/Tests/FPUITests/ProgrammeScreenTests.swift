@@ -293,6 +293,16 @@ final class ProgrammeScreenTests: XCTestCase {
         // the day that goes stays until the new one has come up, a quarter of a second
         func to(_ day: String) { now += 5; store.press(.day(day)); r.settle(20) }
         XCTAssertEqual(holds(), [ProgrammeCarrier.wait])
+        // it knows where the rows are, and what comes of it is asked
+        let carrier = try XCTUnwrap((list.gestureRecognizers ?? []).compactMap { $0.delegate as? ProgrammeCarrier }.first), rows = try XCTUnwrap(carrier.rows)
+        XCTAssertEqual(rows.bounds.width, 402)
+        XCTAssertEqual(rows.bounds.height, 4 * 74, accuracy: 30, "Push has four")
+        now += 5
+        carrier.done(0, 1)
+        guard case .programmeAct(let id, let value, _, _)? = asked.all.last?.intent else { return XCTFail("\(String(describing: asked.all.last?.intent))") }
+        XCTAssertEqual([id, value], ["place:3/Push/Bench Press", "1"])
+        asked.all.last?.done(.answered(.refused("failed")), nil)
+        r.settle()
         XCTAssertEqual(sides(), 1)
         // to the left the finger is taken at the last day too, where nothing comes: it began on a row, and pressed that one else
         func ways() -> [Bool] {
@@ -322,6 +332,15 @@ final class ProgrammeScreenTests: XCTestCase {
             XCTAssertEqual(finger.begins(swipe, at: CGPoint(x: 200, y: y), by: -60, y == 201 ? -20 : 20), on, "\(y)")
             XCTAssertEqual(finger.begins(carrier, at: CGPoint(x: 200, y: y)), on, "\(y)")
         }
+    }
+
+    /// Two fingers at once: the way is the first one's, not the way from the one to the other.
+    func testAFingerBesideTheFirst() {
+        let first = GoingFinger(), swipe = ProgressMonthSwipe()
+        XCTAssertFalse(first.begins(swipe, at: CGPoint(x: 200, y: 400)))
+        XCTAssertEqual(first.besideIt(swipe, at: CGPoint(x: 330, y: 400)), [false, false])
+        first.lifts()
+        XCTAssertTrue(GoingFinger().begins(swipe, at: CGPoint(x: 330, y: 400), by: -60), "it has gone: the next one counts")
     }
 
     /// SwiftUI's own press begins with the touch, and what has begun stops every other gesture that has not: but not this one.

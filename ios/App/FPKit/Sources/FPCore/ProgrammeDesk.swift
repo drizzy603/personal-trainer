@@ -207,6 +207,8 @@ public struct ProgrammeDesk: Sendable {
         let value: String?
         let fields: [String: String]?
         var nonce = ""
+        /// Something changed while it was out: the page may have done it, and somebody may have taken it back since.
+        var stirred = false
         func same(as o: Act) -> Bool { id == o.id && value == o.value && fields == o.fields }
     }
     private var act: Act?
@@ -258,6 +260,7 @@ public struct ProgrammeDesk: Sendable {
         guard logs != self.logs else { return [] }
         self.logs = logs
         stirred = lost != nil
+        act?.stirred = true
         return again()
     }
 
@@ -270,9 +273,12 @@ public struct ProgrammeDesk: Sendable {
 
     /// Which of an empty day's suggestions are on.
     public func ticked(_ day: String) -> [String] {
-        let rows = (plan?.empty[day]?.rows ?? []).map(\.title)
-        return ticked[day].map { on in rows.filter(on.contains) } ?? rows
+        let rows = rows(day)
+        guard let on = ticked[day] else { return rows }
+        // one from the list is on too before the page has worded its row
+        return rows.filter(on.contains) + (found[day] ?? []).filter { on.contains($0) && !rows.contains($0) }
     }
+    private func rows(_ day: String) -> [String] { (plan?.empty[day]?.rows ?? []).map(\.title) }
 
     /// How many presses counted: one that came too early, or had nothing to do, is none (the tools' question).
     public private(set) var presses = 0
@@ -618,6 +624,8 @@ public struct ProgrammeDesk: Sendable {
     private mutating func nothing(_ what: Reading) -> [Order] {
         switch what {
         case .plan where plan == nil, .log where log == nil: missing = true
+        // one chosen for an empty day has no row to show for it
+        case .plan where found.contains { day, names in !Swift.Set(names).isSubset(of: rows(day)) }: return [.failed]
         case .lift where lift?.read == nil && lift != nil: shut(keep: true); return [.failed]
         // another one was to take its place, and has no numbers: the one that is there stays, as it was
         case .lift where lift?.settled == false:
@@ -681,7 +689,10 @@ public struct ProgrammeDesk: Sendable {
         case .refused: return [.failed]
         case .failed:
             lost = a
-            return [.failed]
+            guard a.stirred else { return [.failed] }
+            // what stands there was read while it was out; read once more, it tells whether it was done
+            stirred = true
+            return [.failed] + again()
         }
     }
 }
