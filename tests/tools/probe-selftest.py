@@ -96,6 +96,11 @@ Launches, in this order (`--only` picks among them; prepare and restore always r
                  its page (the week's once the programme has begun, else a workout's), `log.back` closes it, `log.retap`
                  is back at the main screen, `log.close` with no card is an error, a place pressed moves the glass and
                  sends no act
+  programme      the steps on the native programme (build 69), on the page Settings' Routines opens. With no page of it on the
+                 glass each is an error event. On it: another week pressed counts, the same one again does not, an id
+                 nothing has names what could be pressed, an exercise's sheet comes up and the page under it takes no
+                 press, a stepper counts, its close takes the typing along, and after Back there is no page of it. No act
+                 is sent in the whole launch
   typeKey        the connect screen (the probe's key taken away inside the page): with the programme set aside the same
                  way, the starter link pressed (coachHome.openStarter: the starter over Log, announced) and the programme
                  put back; then `type` before the field holds the keys (an error event, nothing typed), `nativeFocus`,
@@ -373,6 +378,33 @@ def log_ok(v):
     return '; '.join(p) if p else None
 
 
+def taps_ok(v):
+    """What can be pressed, by what it does (WorkoutProbe.taps, ProgrammeProbe.taps): words, a second one of a kind with
+    its number behind it; never what an id carries after its colon."""
+    if type(v) is not list or any(type(x) is not str for x in v):
+        return 'list of words expected'
+    bad = [x for x in v if not re.match(r'[a-zA-Z0-9]+(\.[a-zA-Z0-9]+)*(#[0-9]+)?\Z', x)]
+    return '%d of its words say more than what they do' % len(bad) if bad else None
+
+
+def asked_ok(v):
+    """What a page of the programme asked for (ProgrammeStore.note): the intent, its verb, and how it ended."""
+    if type(v) is not list or any(type(x) is not str for x in v):
+        return 'list of lines expected'
+    bad = [x for x in v if not re.match(r'(leaves its stack|programme\.[a-z]+ [a-zA-Z.]* ?sent|programme\.[a-z]+ [a-zA-Z.]*: (done|gone|not linked|refused .*|failed .*))\Z', x)]
+    return '%d of its lines say more than a verb and an end' % len(bad) if bad else None
+
+
+# the native workout (build 68; WorkoutProbe.report) and the native programme's page on the glass (build 69;
+# ProgrammeProbe.report), null where there is none: kinds, counts and heights, never an exercise or a number of the owner's
+WORKOUT = {'place': oneof('web', 'full', 'small'), 'full': 'bool', 'small': 'bool', 'accessory': 'bool', 'visit': 'bool', 'over': 'num', 'sheet': oneof(None, 'up', 'moving'),
+           'sheetTall': 'num|null', 'awake': 'bool', 'go': 'bool', 'taps': taps_ok, 'made': 'bool', 'onScreen': 'bool', 'marker': 'str|null', 'store': 'dict'}
+PROGRAMME = {'kind': oneof('plan', 'log'), 'read': 'bool', 'missing': 'bool', 'week': 'int', 'now': 'int|null', 'rows': 'int', 'lift': oneof(None, 'waits', 'open', 'typed'),
+             'list': 'int|null', 'set': 'bool', 'working': lambda v: None if v is None else taps_ok([v]), 'outcomes': 'dict', 'events': asked_ok, 'top': oneof(None, 'lift', 'list', 'set'),
+             'sheet': oneof(None, 'up', 'moving'), 'reach': 'num', 'over': 'num', 'taps': taps_ok, 'days': 'list|null', 'places': 'int|null', 'movable': 'bool', 'had': 'int',
+             'can': 'bool|null', 'pages': 'int'}
+
+
 PAGE = {
     'vis': 'str', 'visEvents': 'list|null', 'flag': 'dict|null', 'active': 'str|null', 'scrollY': 'num', 'innerHeight': 'num',
     'fp': {'hello': 'dict|null', 'shown': 'dict|null', 'covered': 'bool', 'v': 'int', 'boot': 'str|null'},
@@ -385,7 +417,7 @@ PAGE = {
 # the pids of the page's WebContent and Networking processes (SPI getters; null for none)
 PROCS = {'web': 'int|null', 'net': 'int|null'}
 STATE = {'label': 'any', 'page': PAGE, 'shell': SHELL, 'keyboard': 'list', 'firstResponder': 'str', 'webResponder': 'bool',
-         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'log': log_ok, 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
+         'webScrollY': 'num', 'input': maybe(INPUT), 'settings': maybe(SETTINGS), 'progress': maybe(PROGRESS), 'log': log_ok, 'workout': maybe(WORKOUT), 'programme': maybe(PROGRAMME), 'replaced': maybe({'by': 'str', 'webView': 'bool', 'root': 'bool', 'window': 'bool'}),
          'keyWindow': 'str', 'procs': PROCS}
 
 
@@ -498,6 +530,10 @@ EVENTS = {
     'log.retap': _alt(dict(TAPPED, ok=oneof(True)), {'ok': oneof(False), 'error': 'str'}, ok=lambda e: e.get('ok') is True),
     'log.close': _alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}),
     'log.scroll': _alt({'ok': oneof(True), 'y': 'num'}, {'ok': oneof(False), 'error': 'str'}),
+    'programme.wait': WAITED,
+    'programme.press': _all(_alt({'ok': oneof(True), 'what': 'str', 'counted': absent_ok('bool')}, {'ok': oneof(False), 'error': 'str'}), _only('ok', 'what', 'counted', 'error')),
+    **{'programme.' + verb: _all(_alt({'ok': oneof(True), 'counted': 'bool'}, {'ok': oneof(False), 'error': 'str'}), _only('ok', 'counted', 'error')) for verb in ('step', 'type')},
+    **{'programme.' + verb: _all(_alt({'ok': oneof(True)}, {'ok': oneof(False), 'error': 'str'}), _only('ok', 'error')) for verb in ('look', 'away')},
     'watchTabs': _alt({'ok': oneof(True), 'ms': 'num'}, {'ok': oneof(False), 'error': 'str'}),
     'tabs': _all(lambda e: '; '.join(shape(e, {'tab': TAB, 'native': 'bool', 'page': 'bool', 'ground': 'bool', 'bar': 'bool',
                                                'workout': oneof('small', 'full', 'web')})) or None,      # where a workout stands (build 68)
@@ -1340,6 +1376,50 @@ def scen_log(c):
             {'main': short(lg, ('place', 'day')), 'place': short(lg_('place'), ('place', 'day', 'path')), 'acts': [r.get('name') for r in intents(ev) if r.get('name') in LOG_PRESSES]})
 
 
+PROGRAMME_FROM = 69   # the first build whose binary has the native programme
+NO_PAGE = 'no page of the programme is on the glass'
+
+
+def scen_programme(c):
+    s = 'programme'
+    press = lambda what, **kw: step('programme.press', what=what, **kw)
+    stands = lambda **kw: step('programme.wait', ms=8000, **kw)
+    steps = [press('week', n=1), step('programme.step', field='load', way=1), step('programme.type', field='load', value='100'), step('programme.look', value='row'), step('programme.away'),
+             step('programme.wait', ms=300)]
+    ev = c.launch(s, 'programme', [[wait(1200), step('tapTab', tab='settings'), step('settings.wait', path=[], ms=5000), wait(300), state('before'), *steps,
+                                    step('settings.press', id='programme.routines'), stands(kind='plan'), state('plan'),
+                                    press('week', n=2), stands(week=2), state('another week'), press('week', n=2), press('tap', id='nothing'), press('close'),
+                                    press('lift', i=0), stands(sheet='lift'), state('sheet'), press('week', n=1), step('programme.step', field='sets', way=1), state('typed'),
+                                    press('close'), stands(week=2), state('put away'), step('programme.wait', sheet='lift', ms=300),
+                                    step('settings.back'), wait(1000), state('back'), DONE]])
+    pg = lambda n: (ev.state(n) or {}).get('programme') or {}
+    before, offered = ev.state('before'), (page(ev.state('before')).get('flag') or {}).get('screens') or []
+    build = app_build(c.opts.app)
+    c.rep.fact(s, 'the programme is %s; %s days in week %s' % ('offered' if 'programme' in offered else 'the page\'s own', len(pg('plan').get('days') or []), pg('plan').get('week')))
+    c.check(s, 'with no page of it on the glass the state holds none, and its six steps are error events that do nothing', (before or {}).get('programme') is None
+            and all((first(ev, x['op']) or {}).get('ok') is False and (first(ev, x['op']) or {}).get('error') == NO_PAGE for x in steps), [first(ev, x['op']) for x in steps])
+    c.check(s, 'the programme is the iPhone\'s own on a build that has it (%d or later)' % PROGRAMME_FROM, 'programme' in offered or (build is not None and build < PROGRAMME_FROM),
+            {'offered': offered, 'build': build})
+    if 'programme' not in offered:
+        return
+    p, w, sh, ty, aw = pg('plan'), pg('another week'), pg('sheet'), pg('typed'), pg('put away')
+    waits, presses = ev.all('programme.wait'), ev.all('programme.press')
+    c.check(s, 'its page opened from Settings\' row: read, on the week the programme is in, its exercises and days there, no sheet', p.get('kind') == 'plan' and p.get('read') is True
+            and p.get('week') == p.get('now') and (p.get('rows') or 0) > 0 and len(p.get('days') or []) > 0 and (p.get('top'), p.get('sheet'), p.get('pages')) == (None, None, 1)
+            and ((ev.state('plan') or {}).get('settings') or {}).get('path') == ['pg'], p)
+    c.check(s, 'programme.wait ends once that stands which it was given, and not before', [x.get('ok') for x in waits] == [False, True, True, True, True, False]
+            and waits[-1:] and waits[-1].get('error') == 'no sheet is up', waits)
+    c.check(s, 'another week pressed counts, the same one again does not; an id that nothing has names what could be pressed; nothing on a sheet can be pressed with none up',
+            w.get('week') == 2 and w.get('now') == p.get('now') and [x.get('counted') for x in presses[1:3]] == [True, False] and presses[3:4] and presses[3].get('ok') is False
+            and all(t in str(presses[3].get('error')) for t in p.get('taps') or ['?']) and presses[4:5] and presses[4].get('error') == 'no sheet is up', presses[1:5])
+    c.check(s, 'an exercise pressed: its sheet up over the page; the page under it takes no press; a stepper counts and the state says that something was typed',
+            presses[5:6] and presses[5].get('counted') is True and (sh.get('top'), sh.get('sheet'), sh.get('lift')) == ('lift', 'up', 'open') and presses[6:7] and presses[6].get('error') == 'a sheet is over it'
+            and (ev.all('programme.step') + [{}])[1].get('counted') is True and ty.get('lift') == 'typed', {'presses': presses[5:7], 'sheet': short(sh, ('top', 'sheet', 'lift')), 'typed': ty.get('lift')})
+    c.check(s, 'its close: the sheet gone, the page as it stood, and nothing sent to be saved in this whole launch', (aw.get('top'), aw.get('sheet'), aw.get('week')) == (None, None, 2)
+            and not [r for r in intents(ev) if r.get('name') in ('programme.act', 'programme.open')], {'state': short(aw, ('top', 'sheet', 'week')), 'sent': [r.get('name') for r in intents(ev)]})
+    c.check(s, 'after Back no page of it is on the glass', (ev.state('back') or {}).get('programme') is None and ((ev.state('back') or {}).get('settings') or {}).get('path') == [], (ev.state('back') or {}).get('programme'))
+
+
 def scen_navPop(c):
     s = 'navPop'
     ev = c.launch(s, 'navPop', [[step('waitCoach', label='up', until='up', ms=8000), wait(1500), state('pushed'), step('navPop'),
@@ -2014,7 +2094,7 @@ def scen_restore(c):
 
 
 ORDER = ['tapTab', 'retapTab', 'stray', 'waitTab', 'pageEvents', 'pressHub', 'navPop', 'back', 'setup', 'edgeBack', 'waitCoach', 'typeComposer',
-         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'progress', 'log', 'typeKey']
+         'openURL', 'openURLOnActive', 'fpOpenURL', 'share', 'ping', 'sceneCycle', 'sceneDestroy', 'killNetwork', 'classic', 'settings', 'progress', 'log', 'programme', 'typeKey']
 
 
 # ── the run's own checks ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -2619,6 +2699,22 @@ def self_test():
     case('a place with no day, or a day with no place, is a fault whichever Log it is',
          all(len(in_state(dict(w, **one))) == 1 for w in (web, dict(web, mode='native')) for one in ({'place': 'workout'}, {'day': 'today'})),
          [in_state(dict(web, place='workout')), in_state(dict(web, mode='native', day='today'))])
+    # the native workout's report and the native programme's: words, counts and heights
+    shown = {'kind': 'plan', 'read': True, 'missing': False, 'week': 3, 'now': 3, 'rows': 4, 'lift': None, 'list': None, 'set': False, 'working': None, 'outcomes': {'programme.read': 'done'},
+             'events': ['programme.at there sent', 'programme.read plan sent', 'programme.read plan: done', 'programme.act save sent', 'programme.act save: refused invalid', 'leaves its stack'],
+             'top': None, 'sheet': None, 'reach': 0.0, 'over': 60.0, 'taps': ['foot.order', 'menu.place#2', 'menu.0.log.out', 'add'], 'days': [4, 3, 0], 'places': 3, 'movable': True, 'had': 0, 'can': None, 'pages': 1}
+    case('the native programme\'s report: right as it is, and null with no page of it on the glass', shape(shown, PROGRAMME) == [] and maybe(PROGRAMME)(None) is None, shape(shown, PROGRAMME))
+    for what, change in (('an exercise in what can be pressed', {'taps': ['off:3/Push/Bench Press']}), ('an exercise in what was asked for', {'events': ['programme.act save:3/Push/Bench Press sent']}),
+                         ('an exercise in what is at work', {'working': 'save:3/Push/Bench Press'}), ('a number in place of whether anything was typed', {'lift': '225'}),
+                         ('a page it has not', {'kind': 'library'}), ('no word on its sheet', {'sheet': 'open'})):
+        case('and each fault is found: ' + what, len(shape(dict(shown, **change), PROGRAMME)) == 1, shape(dict(shown, **change), PROGRAMME))
+    lifting = {'place': 'full', 'full': True, 'small': False, 'accessory': False, 'visit': False, 'over': 120.0, 'sheet': 'up', 'sheetTall': 402.0, 'awake': True, 'go': False,
+               'taps': ['rest.less', 'menu.finish', 'lift.swap'], 'made': True, 'onScreen': True, 'marker': 'workout', 'store': {'size': 'full'}}
+    case('the native workout\'s report: right as it is, and null with none of its own; a place it has not, or an exercise in what can be pressed, is a fault', shape(lifting, WORKOUT) == []
+         and maybe(WORKOUT)(None) is None and all(len(shape(dict(lifting, **x), WORKOUT)) == 1 for x in ({'place': 'over'}, {'taps': ['swap:Bench Press']})), shape(lifting, WORKOUT))
+    asked = dict({'ev': 'programme.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, what='lift', counted=True)
+    case('a press on the programme says what kind it was and whether it counted, and nothing more', EVENTS['programme.press'](asked) is None and EVENTS['programme.press'](dict(asked, id='Bench Press'))
+         and EVENTS['programme.press']({**{k: v for k, v in asked.items() if k not in ('ok', 'what', 'counted')}, 'ok': False, 'error': 'a sheet is over it'}) is None, EVENTS['programme.press'](asked))
     lpress = dict({'ev': 'log.press', 't': 1, 'wall': 1, 'appState': 0}, ok=True, id='delete:weight:#1', kind='tap', length=None)
     case('a press on the Log says its control by its place in the list; a weigh-in\'s number, a value, or a name in an error\'s list is a fault',
          EVENTS['log.press'](lpress) is None and EVENTS['log.press'](dict(lpress, id='delete:weight:1700000000011')) and EVENTS['log.press'](dict(lpress, value='181.4'))
