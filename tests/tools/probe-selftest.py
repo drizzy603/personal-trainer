@@ -1386,7 +1386,8 @@ def scen_programme(c):
     stands = lambda **kw: step('programme.wait', ms=8000, **kw)
     steps = [press('week', n=1), step('programme.step', field='load', way=1), step('programme.type', field='load', value='100'), step('programme.look', value='row'), step('programme.away'),
              step('programme.wait', ms=300)]
-    ev = c.launch(s, 'programme', [[wait(1200), step('tapTab', tab='settings'), step('settings.wait', path=[], ms=5000), wait(300), state('before'), *steps,
+    # In week 1, whatever week the phone's own programme is in: a week gone by is read, not changed, so week 2 let nothing be typed on a phone in week 3 (iOS 26.5, 29 Dec). The restore puts the week back.
+    ev = c.launch(s, 'programme', [[wait(1200), js('week 1', "currentWeek = 1; lsSet('kt_week', 1); render(); return true;"), wait(300), step('tapTab', tab='settings'), step('settings.wait', path=[], ms=5000), wait(300), state('before'), *steps,
                                     step('settings.press', id='programme.routines'), stands(kind='plan'), state('plan'),
                                     press('week', n=2), stands(week=2), state('another week'), press('week', n=2), press('tap', id='nothing'), press('close'),
                                     press('lift', i=0), stands(sheet='lift'), state('sheet'), press('week', n=1), step('programme.step', field='sets', way=1), state('typed'),
