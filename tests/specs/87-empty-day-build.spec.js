@@ -6,6 +6,28 @@
 // watch and widget follow. Undo takes it all back.
 const { boot, assert, run } = require('../lib/harness');
 
+// Empty in one week alone, as after the owner took everything off there: what the coach wrote for the later weeks is not doubled.
+run('a day that is empty in this week alone is built there alone', async () => {
+  const app = await boot({ native: true });
+  try {
+    const out = await app.page.evaluate(() => {
+      const c = currentWeek - 1, L = (n, w, m) => ({ name: n, sets: 3, reps: 8, weight: w, rpe: 8, isMain: !!m }), say = (w) => (w.arms || []).map((r) => r.name + (r.isMain ? '*' : '') + ' ' + r.weight).join(', ');
+      const fill = (f) => { const cr = JSON.parse(JSON.stringify(getCustomRoutine())); cr.weeks.forEach((w, j) => { w.arms = f(j); }); lsSet('kt_routine', cr); }, words = () => document.querySelector('#buildDayOverlay .kt-bd-sub').textContent;
+      const build = () => { openBuildDay('Arms'); const said = words(); _bdCommit(); const w = getCustomRoutine().weeks; return [said, document.getElementById('toast').textContent, (w[c].arms || []).length, w.slice(c + 1).map(say)]; };
+      const theirs = (j) => (j === c ? [] : [L('Barbell Curl', 60 + j, true), L('Tricep Pushdown', 50)]); fill(theirs); const alone = build();
+      fill((j) => (j === c || j === c + 2 ? [] : theirs(j))); const some = build();
+      const cr = JSON.parse(JSON.stringify(getCustomRoutine())); cr.weeks.forEach((w, j) => { w.arms = j === c ? [L('Hammer Curl', 0)] : [L('Hammer Curl', 0), L('Zottman Curl', 25)]; }); _progAdd(cr, 'arms', { name: 'Zottman Curl', sets: 3, reps: 8, rpe: 8, weight: 20 }, c, 'Hammer Curl');
+      return { c, alone, some, want: getCustomRoutine().weeks.map((w, j) => j).slice(c + 1).map((j) => say({ arms: theirs(j) })), add: cr.weeks.slice(c).map(say) };
+    });
+    const w = out.c + 1;
+    assert(out.alone[2] >= 4 && JSON.stringify(out.alone[3]) === JSON.stringify(out.want), 'the later weeks as they were: ' + JSON.stringify(out.alone[3]));
+    assert(out.alone[0].endsWith('It goes into week ' + w + ' alone: the weeks after it have theirs.') && out.alone[1].includes('day built in week ' + w + ' alone'), 'and it says so: ' + out.alone.slice(0, 2).join(' | '));
+    assert(out.some[3][1].split(', ').length === out.some[2] && JSON.stringify(out.some[3].filter((x, i) => i !== 1)) === JSON.stringify(out.want.filter((x, i) => i !== 1)), 'an empty one later is filled too, no other: ' + JSON.stringify(out.some[3].slice(0, 3)));
+    assert(out.some[0].endsWith('It goes into week ' + w + ' and the later ones that are empty too.') && out.some[1].includes('day built from week ' + w + ' on, where it was empty'), 'and it says so: ' + out.some.slice(0, 2).join(' | '));
+    assert(out.add[0] === 'Hammer Curl 0, Zottman Curl 20' && out.add.slice(1).every((x) => x === 'Hammer Curl 0, Zottman Curl 25'), 'one lift added where it was missing leaves the later ones: ' + out.add.slice(0, 3).join(' | '));
+  } finally { await app.close(); }
+});
+
 run('an empty Arms day: honest everywhere, built in a tap, then Start', async () => {
   const app = await boot({ native: true, seed: { kt_notif_daily: '1' } });
   try {

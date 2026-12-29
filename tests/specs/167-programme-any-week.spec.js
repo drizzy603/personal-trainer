@@ -78,6 +78,31 @@ serial('B: what a change does, in one sentence', () => using({ seed: twelve() },
   eq(await p.evaluate(() => { const cr = getCustomRoutine(), was = JSON.stringify(cr), e = Object.assign(_rtDraft(cr, 'Push', 'Bench Press', 8), { w: 230 }), t = _pgTry(cr, e); return [t.was, t.next, JSON.stringify(cr) === was]; }), [[180, 185, 190, 195, 200, 130, 210, 215, 220, 225, 230, 130], [180, 185, 190, 195, 200, 130, 210, 215, 230, 235, 240, 135], true], 'every week before and after, and nothing written');
 }));
 
+// Four of the rules under it, as the readers of 29 Dec 2026 found them broken: [week, sets, reps, loads] of the first weeks.
+const holds = (p, name, c, fields, edit, weeks) => p.evaluate(([n, c, f, edit, weeks]) => {
+  const cr = JSON.parse(JSON.stringify(getCustomRoutine())); if (edit) new Function('cr', edit)(cr);
+  _rtApply(cr, Object.assign(_rtDraft(cr, 'Push', n, c - 1), f)); return weeks.map((w) => { const r = _progRow(cr.weeks[w - 1], 'push', f.swapTo || n); return [w, r.sets, r.reps, r.weights || r.weight, r.rec === undefined ? '' : 'marked']; });
+}, [name, c, fields, edit || null, weeks]);
+serial('C: a weight for each set stays one in the weeks after it, whether they climb or stand', () => using({ seed: twelve() }, async (app, p) => {
+  const SET = "cr.weeks.forEach(function(w, i){ var r=w.push[1]; r.sets=3; r.reps=[8,6,4]; r.weights=i===5 ? [135,147.5,160] : [225,245,265]; r.weight=r.weights[0]; });", E = [8, 6, 4];
+  eq(await holds(p, 'Overhead Press', 3, { w: 230 }, SET, [2, 3, 5, 6]), [[2, 3, E, [225, 245, 265], ''], [3, 3, E, [230, 250, 270], 'marked'], [5, 3, E, [232.5, 252.5, 275], 'marked'], [6, 3, E, [140, 152.5, 165], 'marked']], 'climbing, the lighter week by its share');
+  eq(await holds(p, 'Overhead Press', 3, { w: 230, climb: 'hold' }, SET, [3, 4, 11]), [[3, 3, E, [230, 250, 270], 'marked'], [4, 3, E, [230, 250, 270], 'marked'], [11, 3, E, [230, 250, 270], 'marked']], 'held');
+}));
+serial('C: a weight that the plates make the one there is no change', () => using({ seed: twelve() }, async (app, p) => {
+  eq(await holds(p, 'Overhead Press', 3, { w: 96 }, null, [3, 5, 8]), [[3, 3, 8, 95, ''], [5, 3, 8, 95, ''], [8, 3, 8, 95, '']], '96 over 95'); eq(await holds(p, 'Bench Press', 3, { w: 189 }, null, [3, 4]), [[3, 4, 6, 190, ''], [4, 4, 6, 195, '']], '189 over 190');
+  eq(await holds(p, 'Overhead Press', 3, { w: 96, sets: 4 }, null, [3, 5]), [[3, 4, 8, 95, 'marked'], [5, 4, 8, 95, 'marked']], 'what else was changed is'); eq(await holds(p, 'Overhead Press', 3, { w: 97, climb: 'hold' }, null, [3, 5]), [[3, 3, 8, 97.5, 'marked'], [5, 3, 8, 97.5, 'marked']], '97 is 97.5');
+  await p.evaluate(() => setUnitW('kg')); eq((await holds(p, 'Overhead Press', 3, { w: 42.9 }, 'cr.weeks.forEach(function(w){ w.push[1].weight=wStore(42.5); });', [3, 5])).map((x) => x[4]), ['', ''], 'in kilos');
+}));
+serial('C: a lift taken in with no weight has none, and one nobody typed a weight for has its own', () => using({ seed: twelve({ seed: { kt_weights: J({ 'Arnold Press': 35 }) } }) }, async (app, p) => {
+  eq(await holds(p, 'Overhead Press', 3, { swapTo: 'Arnold Press', w: 0 }, null, [3, 6, 8]).then((a) => a.map((x) => x[3])), [0, 0, 0], 'typed as none'); eq(await holds(p, 'Overhead Press', 3, { swapTo: 'Arnold Press' }, null, [3, 8]).then((a) => a.map((x) => x[3])), [35, 35], 'not typed');
+  eq(await holds(p, 'Overhead Press', 3, { swapTo: 'Arnold Press', w: 0, scope: 'only' }, null, [3]).then((a) => a.map((x) => x[3])), [0], 'in this week alone');
+}));
+serial('C: what is changed in a lighter week stays in it, unless it is for every week', () => using({ seed: twelve() }, async (app, p) => {
+  const S = "cr.weeks.forEach(function(w){ w.push[0].reps=6; });", R = (a) => a.map((x) => [x[0], x[1], x[2], x[4]]);
+  eq(R(await holds(p, 'Bench Press', 6, { reps: 8 }, S, [5, 6, 7, 11, 12])), [[5, 4, 6, ''], [6, 2, 8, 'marked'], [7, 5, 6, ''], [11, 5, 6, ''], [12, 2, 6, '']], 'the reps'); eq(R(await holds(p, 'Bench Press', 6, { sets: 3 }, S, [6, 7, 12])), [[6, 3, 6, 'marked'], [7, 5, 6, ''], [12, 2, 6, '']], 'the sets');
+  eq(R(await holds(p, 'Bench Press', 6, { reps: 8, every: true }, S, [6, 7, 12])), [[6, 2, 8, 'marked'], [7, 5, 8, 'marked'], [12, 2, 6, '']], 'every week'); eq(R(await holds(p, 'Bench Press', 5, { reps: 8 }, S, [5, 6, 7])), [[5, 4, 8, 'marked'], [6, 2, 6, ''], [7, 5, 8, 'marked']], 'and from a working week on the working ones, as before');
+}));
+
 serial('B: in kilos, and a week that is over by the time Save is pressed', () => using({ seed: twelve({ seed: { kt_unit_w: 'kg' } }) }, async (app, p) => {
   eq(await said(p, 'Overhead Press', 3, { w: 45, climb: 'hold' }), '45 kg from week 3 on.', 'kilos');
   await p.evaluate(() => { openRoutines(); _rtOpenEdit('Push', 'Overhead Press'); _rtStep('sets', 1); currentWeek++; _rtSave(); });

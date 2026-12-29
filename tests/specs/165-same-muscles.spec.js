@@ -65,6 +65,22 @@ const BRACKET = {
   'Leg Press': 'Leg Press (Machine)', 'Leg Extension': 'Leg Extension (Machine), Seated Leg Extension', 'Lying Leg Curl': 'Lying Leg Curl (Machine)', 'Seated Leg Curl': 'Seated Leg Curl (Machine)', 'Nordic Curl': 'Nordic Hamstrings Curls', 'Leg Press Calf Raise': 'Calf Press (Machine)', 'Standing Calf Raise': 'Standing Calf Raise (Machine)', 'Walking Lunge': 'Lunge (Dumbbell)',
   'Hip Thrust': 'Hip Thrust (Barbell), Hip Thrust (Machine)', 'Hip Abduction': 'Hip Abduction (Machine)', 'Hip Adduction': 'Hip Adduction (Machine)', 'Good Morning': 'Good Morning (Barbell)', 'Back Extension': 'Back Extension (Hyperextension)', 'Russian Twist': 'Russian Twist (Weighted)',
 };
+// Names cut short, and what a machine is called in the gym. The page before found most of them by their letters; without a line of
+// their own here they had lost their cues in the open workout (seen 29 Dec 2026, before it went out).
+const SHORT = {
+  'DB Bench Press': 'DB Bench, Dumbbell Bench, Flat DB Bench, Dumbbell Chest Press', 'Smith Machine Bench Press': 'Smith Machine Bench, Smith Bench Press, Smith Bench', 'Machine Chest Press': 'Machine Bench Press, Machine Bench, Machine Press, Hammer Strength Chest Press, Plate-Loaded Chest Press',
+  'Barbell Bench Press': 'Barbell Bench, BB Bench, Flat Bench', 'Incline Barbell Press': 'Incline Bench, Incline Barbell Bench', 'Incline Dumbbell Press': 'Incline DB Bench, Incline Dumbbell Bench', 'Close Grip Bench Press': 'Close-Grip Bench, Close Grip Bench', 'Decline Barbell Press': 'Decline Bench',
+  'Single-Arm Cable Press': 'Cable Press', 'DB Pullover': 'Pullover, Dumbbell Pullover', 'Machine Low Row': 'Low Row, Hammer Strength Row', 'Machine High Row': 'High Row, Hammer Strength High Row', 'Power Clean': 'Clean, Cleans, Barbell Clean',
+  'Single-Arm DB Tricep Kickback': 'Kickback, Kickbacks, Tricep Kickback, Triceps Kickbacks, Dumbbell Kickback', 'Cable Glute Kickback': 'Glute Kickback, Glute Kickbacks', 'Reverse Hyper': 'Reverse Hyperextension', 'Back Extension': 'Hyperextension, Hyperextensions', 'Hip Adduction': 'Adductor Machine', 'Hip Abduction': 'Abductor Machine',
+  'Smith Machine Squat': 'Smith Squat, Smith Machine Back Squat',
+};
+// With the body alone: what can be done so is the library's own lift. One of a bar or a machine is not (it stands in NEAR below): typed
+// as "Bodyweight Squat" the barbell's was "on this day" already, and no own exercise could be made.
+const BODY = { 'Push Up': 'Bodyweight Push-Ups', 'Pull Up': 'Bodyweight Pull-Ups, Body Weight Pull Up', Dips: 'Bodyweight Dips', 'Walking Lunge': 'Bodyweight Lunge, Body Weight Lunges', 'Inverted Row': 'Bodyweight Row, Body Weight Rows', 'Bodyweight Skull Crusher': 'Body Weight Skull Crushers', Plank: 'Bodyweight Plank', 'Back Extension': 'Bodyweight Back Extension', 'Russian Twist': 'Bodyweight Russian Twist' };
+// A lift with something said about it that makes it another one: not the library's lift (it is offered beside it, and an own one is
+// made for it), but its cues and its muscles are the nearest there are.
+const NEAR = { 'Single-Arm Front Raise': 'Front Raise', 'Incline Front Raise': 'Front Raise', 'Single-Leg Leg Press': 'Leg Press', 'Single-Leg Leg Extensions': 'Leg Extension', 'Decline Crunch': 'Crunch', 'Reverse Hip Thrust': 'Hip Thrust', 'Incline Cable Fly': 'Cable Fly', 'Single-Arm Overhead Press': 'Overhead Press', 'One-Arm Farmer Carry': 'Farmer Carry', 'Press': 'Overhead Press', 'Barbell Press': 'Overhead Press',
+  'Bodyweight Squat': 'Barbell Back Squat', 'Body Weight Squats': 'Barbell Back Squat', 'Bodyweight Hip Thrust': 'Hip Thrust', 'Bodyweight Bulgarian Split Squat': 'Bulgarian Split Squat', 'Bodyweight Calf Raises': 'Standing Calf Raise', 'Bodyweight Bicep Curl': 'DB Curl' };
 const NOTHING = ['Shrug (Dumbbell)', 'Lateral Raise (Machine)', 'Treadmill', 'Stretching', 'Jump Rope', 'Mobility Flow', 'Mystery Press Thing', 'Neck Curl Extension', 'Leg Day Finisher', 'Reverse', 'Cable', 'Up', 'Dumbbell Shrug', 'Machine Squat', 'Reverse Hip Thrust', ''];
 serial('A: the names people write find the entry they mean, and every entry itself', () => using({ seed: plan(DAY) }, async (app, p) => {
   const got = await p.evaluate(([M, no]) => {
@@ -75,8 +91,28 @@ serial('A: the names people write find the entry they mean, and every entry itse
     ['Lunge', 'Leg Press'].forEach((n) => { saveCustomExercise({ name: n, cat: 'Legs', muscles: 'Mine', equip: 'Bodyweight', desc: '', tips: ['Mine'], _custom: true }); if ((_exLibEntry(n.toLowerCase()) || {}).muscles !== 'Mine') wrong.push('the owner\u2019s own ' + n + ' is not found first'); });
     saveCustomExercise({ name: 'Garage Rows', cat: 'Pull', muscles: 'Mine', equip: 'Barbell', desc: '', tips: ['Mine'], _custom: true }); if (say('Garage-Row') !== 'Garage Rows') wrong.push('the owner\u2019s own in another spelling: ' + say('Garage-Row'));
     return wrong;
-  }, [[MEANS, BRACKET], NOTHING]);
+  }, [[MEANS, BRACKET, SHORT, BODY], NOTHING]);
   assert(!got.length, got.length + ' wrong\n  ' + got.join('\n  '));
+}));
+
+serial('A: a lift that is another one by a word of its name has the cues and the muscles of the lift in it', () => using({ native: true, seed: plan(DAY.concat(lift('Single-Arm Front Raise', 3, 12, 15), lift('DB Bench', 3, 10, 50), lift('Mystery Move', 3, 10, 50))) }, async (app, p) => {
+  const got = await p.evaluate((names) => names.map((n) => [n, _exLibEntry(n) ? _exLibEntry(n).name : '-', _exLibNear(n) ? _exLibNear(n).name : '-']), Object.keys(NEAR).concat('Mystery Move', 'DB Bench', ''));
+  eq(got, Object.entries(NEAR).map(([n, e]) => [n, '-', e]).concat([['Mystery Move', '-', '-'], ['DB Bench', 'DB Bench Press', 'DB Bench Press'], ['', '-', '-']]), 'the library\u2019s own, and the nearest');
+  const raise = await alike(p, 'Single-Arm Front Raise', ['Bench Press']); assert(raise.includes('Front Raise') && raise.length >= 3 && !raise.some((n) => /Row|Curl|Squat/.test(n)), 'instead of it, the lift itself among them: ' + raise.join(', '));
+  await app.start(); const cues = async (n) => { await p.evaluate((x) => openRunnerCueSheet(x), n); const t = await app.raw('#runnerCueOverlay'); await p.evaluate(() => closeRunnerCueSheet()); return !/No cues on file/.test(t); };
+  eq([await cues('Single-Arm Front Raise'), await cues('DB Bench'), await cues('Mystery Move')], [true, true, false], 'their cues in the open workout');
+  await app.pill(4); eq([(await app.face())[1], /CUES/.test(await app.raw('#runner-root .kt-r-card[onclick]'))], ['Single-Arm Front Raise', true], 'and on the card before the first set');
+}));
+
+// The machine is taken, or there is none: of six, three at most are done with the same thing alone, and at home what can be done
+// there leads. The kinds are read off the library's own words for what a lift is done with.
+const ONLY = (p, name, not, n) => p.evaluate(([a, b, c]) => { const kind = (q) => (/cable/i.test(q) ? 'cable' : '') + (/(^|[^e]) ?machine|pec deck/i.test(q.replace(/cable machine/ig, '')) ? 'machine' : '') + (/barbell|ez bar|landmine/i.test(q) ? 'bar' : '') + (/dumbbell|kettlebell/i.test(q) ? 'db' : '') + (/bodyweight|none|pull up bar|rings/i.test(q) ? 'body' : ''); return _exAlike(a, b, c).map((e) => [e.name, kind(e.equip || 'none')]); }, [name, not || [], n]);
+serial('A: not all of them on the same machine, and at home what can be done there leads', () => using({ seed: plan(DAY) }, async (app, p) => {
+  const T = [['Lat Pulldown', 'cable', ['Chin Up']], ['Cable Fly', 'cable', ['Pec Deck', 'DB Fly']], ['Tricep Pushdown', 'cable', ['Skull Crushers']], ['Seated Cable Row', 'cable', ['Barbell Row']], ['Barbell Bench Press', 'bar', ['DB Bench Press', 'Machine Chest Press']], ['Barbell Curl', 'bar', ['DB Curl']], ['Leg Extension', 'machine', []]], wrong = [];
+  for (const [n, own, want] of T) { const got = await ONLY(p, n, [], 6), names = got.map((x) => x[0]); if (got.length !== 6 || got.filter((x) => x[1] === own).length > 3 || want.some((w) => !names.includes(w))) wrong.push(n + ': ' + got.map((x) => x.join(' ')).join(', ')); }
+  assert(!wrong.length, '\n  ' + wrong.join('\n  '));
+  await p.evaluate(() => { lsSet('kt_profile', { equipment: 'Dumbbells and a bench at home' }); }); for (const n of ['Dumbbell Row', 'Dumbbell Bench Press', 'Dumbbell Shoulder Press', 'Goblet Squat']) { const got = await ONLY(p, n, [], 4); assert(got.length === 4 && got.every((x) => /db|body/.test(x[1])), n + ' at home: ' + got.map((x) => x.join(' ')).join(', ')); }
+  await p.evaluate(() => { lsSet('kt_profile', { equipment: 'Bodyweight only' }); }); const up = await ONLY(p, 'Push Up', [], 4); assert(up.length === 4 && up.every((x) => /body/.test(x[1])), 'with nothing: ' + up.map((x) => x.join(' ')).join(', '));
 }));
 
 serial('A: nothing that stands on the day, the ones done before in front, no more than asked for', () => using({ seed: plan(DAY, { seed: { kt_sessions: J([session(-3, { 'Machine Chest Press': [[140, 10]] }), session(-9, { 'Incline Machine Press': [[90, 10]] })]) } }) }, async (app, p) => {

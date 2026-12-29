@@ -90,6 +90,15 @@ serial('A: a lift that stands twice in a workout: its working weight is the heav
   await p.evaluate(() => deleteSession(getSessions()[0].id)); eq(await log(185, 225), [true, 225], 'the back-offs first'); await p.evaluate(() => deleteSession(getSessions()[0].id)); eq(await p.evaluate(() => getWeights()['Bench Press']), 180, 'deleted, the week before stands');
 }));
 
+// A top set and its back-offs stand under one name; one of them was another lift. The old name's working weight had gone along with
+// the new one, at the other row's load, and the old name had none left (found by a reader, 29 Dec 2026).
+serial('A: one of two of a name was another lift: each has the load it was done with', () => using({ seed: SEEDED({ kt_sessions: J([Object.assign(session(-1, {}), { wSet: { 'Bench Press': [180, 245] }, exercises: [[245, [3]], [185, [8, 8]]].map(([w, r]) => ({ name: 'Bench Press', sets: r.length, reps: r, weight: w, weightLog: r.map(() => w), rpe: 8 })) })]), kt_weights: J({ 'Bench Press': 245 }), kt_ex_notes: J({ 'Bench Press': 'Wide' }) }) }, async (app, p) => {
+  const was = await raw(p); await fix(p, (t) => { t[0].name = 'Incline Bench Press'; }); let o = await now(p); eq([o.w, o.prs['Bench Press'], o.prs['Incline Bench Press']], [{ 'Bench Press': 185, 'Incline Bench Press': 245 }, 185, 245], 'the top set');
+  eq(await p.evaluate(() => [lsGet('kt_ex_notes'), Object.keys(getSessions()[0].wSet)]), [{ 'Bench Press': 'Wide' }, ['Bench Press', 'Incline Bench Press']], 'the note stays with the name that is still there, and the log says what it set'); await undo(p); eq(await raw(p), was, 'to the byte');
+  await fix(p, (t) => { t[1].name = 'Incline Bench Press'; }); o = await now(p); eq(o.w, { 'Bench Press': 245, 'Incline Bench Press': 185 }, 'the back-offs'); await undo(p); eq(await raw(p), was, 'to the byte again');
+  await fix(p, (t) => { t[0].name = t[1].name = 'Incline Bench Press'; }); eq((await now(p)).w, { 'Incline Bench Press': 245 }, 'both: the name has gone, its load with it');
+}));
+
 // Two hundred changes made at random, each undone: the stores are what they were, and between the two the workout is what was
 // asked for and the records are what the logs say when they are read anew.
 serial('A: two hundred changes at random', () => using({ seed: SEEDED() }, async (app, p) => {

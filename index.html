@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="theme-color" content="#f7f5ef"/>
-<meta name="build" content="20261229-12"/>
+<meta name="build" content="20261229-13"/>
 <meta name="update-channel" content="https://drizzy603.github.io/personal-trainer/index.html"/>
 <script>
 // ── On-device error log ──────────────────────────────────────────────────────
@@ -12319,18 +12319,20 @@ var _LIB_SAME={flyes:'fly', flies:'fly', flys:'fly', ups:'up', dumbbell:'db', bb
   stepup:'step up', skullcrusher:'skull crusher', pressdown:'pushdown', deltoid:'delt', one:'single'};
 var _libWords=function(k){ return k.split(' ').sort().join(' '); };   // in any order: "Dumbbell Incline Press"
 var _LIB_ALIAS=(function(o){ var m={}; Object.keys(o).forEach(function(k){ o[k].split(', ').forEach(function(n){ m[_libWords(n)]=k; }); }); return m; })({
-  'barbell back squat':'squat, back squat, barbell squat', 'conventional deadlift':'deadlift, barbell deadlift', 'barbell bench press':'bench, bench press', 'db bench press':'db press', 'incline db press':'incline press, incline db bench press', 'incline machine press':'incline machine chest press', 'smith machine incline press':'smith machine incline bench press',
-  'incline barbell press':'incline bench press, incline barbell bench press', 'decline barbell press':'decline press, decline bench press', 'decline db press':'decline db bench press', 'machine chest press':'chest press', 'seated db shoulder press':'shoulder press, db shoulder press, seated db press, db overhead press', 'smith machine shoulder press':'smith machine overhead press',
-  'overhead press':'military press, strict press, barbell overhead press, barbell shoulder press', 'barbell row':'row, bent over row, barbell bent over row, bent over barbell row', 'single arm db row':'db row', 'seated cable row':'cable row, seated row', 'machine low row':'machine row',
+  'barbell back squat':'squat, back squat, barbell squat', 'conventional deadlift':'deadlift, barbell deadlift', 'barbell bench press':'bench press, barbell chest press', 'db bench press':'db press, db chest press', 'single arm cable press':'cable press', 'incline db press':'incline press, incline db bench press', 'incline machine press':'incline machine chest press', 'smith machine incline press':'smith machine incline bench press',
+  'incline barbell press':'incline bench press, incline barbell bench press', 'decline barbell press':'decline press, decline bench press', 'decline db press':'decline db bench press', 'machine chest press':'chest press, machine bench press, machine press', 'seated db shoulder press':'shoulder press, db shoulder press, seated db press, db overhead press', 'smith machine shoulder press':'smith machine overhead press', 'smith machine squat':'smith machine back squat',
+  'overhead press':'military press, strict press, barbell overhead press, barbell shoulder press', 'barbell row':'row, bent over row, barbell bent over row, bent over barbell row', 'inverted row':'bodyweight row', 'single arm db row':'db row', 'seated cable row':'cable row, seated row', 'machine low row':'machine row, low row', 'machine high row':'high row',
   'lat pulldown':'pulldown, cable pulldown', 'straight arm pulldown':'straight arm lat pulldown', 'dip':'tricep dip, chest dip, parallel bar dip', 'barbell curl':'curl, ez bar curl, ez curl, barbell bicep curl', 'db curl':'bicep curl, db bicep curl', 'cable curl':'cable bicep curl', 'machine curl':'machine bicep curl', 'seated leg curl':'leg curl', 'nordic curl':'nordic leg curl', 'tricep pushdown':'pushdown',
   'overhead tricep extension':'tricep extension', 'skull crusher':'lying tricep extension', 'db lateral raise':'lateral raise, side raise, side lateral raise', 'rear delt fly':'reverse fly, reverse pec deck, rear delt raise, rear fly, rear delt reverse fly', 'cable fly':'fly, chest fly, cable chest fly', 'db fly':'db chest fly', 'pec deck':'pec deck fly, machine fly, machine chest fly',
-  'standing calf raise':'calf raise', 'leg press calf raise':'calf press', 'walking lunge':'lunge', 'bulgarian split squat':'split squat', 'hanging leg raise':'leg raise, hanging knee raise', 'plank':'front plank, plank hold', 'ab wheel rollout':'ab wheel, ab rollout', 'barbell shrug':'shrug'});
+  'standing calf raise':'calf raise', 'leg press calf raise':'calf press', 'walking lunge':'lunge', 'bulgarian split squat':'split squat', 'hanging leg raise':'leg raise, hanging knee raise', 'plank':'front plank, plank hold', 'ab wheel rollout':'ab wheel, ab rollout', 'barbell shrug':'shrug', 'power clean':'clean',
+  'db pullover':'pullover', 'single arm db tricep kickback':'kickback, tricep kickback', 'cable glute kickback':'glute kickback', 'back extension':'hyperextension', 'reverse hyper':'reverse hyperextension', 'hip adduction':'adductor machine', 'hip abduction':'abductor machine'});
 var _LIB_GEAR=/^(barbell|db|cable|machine|kettlebell)$/, _LIB_SAID=/^(flat|weighted|bodyweight|assisted|standing|pause|paused|tempo|heavy|light|slow|alternating|rope)$/, _libBy=null;
 function _libKey(name){
   var by=[], n=String(name||'').toLowerCase().replace(/\([^)]*\)/g, function(b){ by=by.concat(b.match(/barbell|dumbbell|kettlebell|cable|smith|machine|trap bar/g)||[]); return ' '; });   // "Bench Press (Dumbbell)"
   return (' '+by.concat(n).join(' ').replace(/['\u2019]/g, '').split(/[^a-z0-9]+/).filter(Boolean).map(function(w){
     w=_LIB_SAME[w] || w.replace(/(ch|ss)es$/, '$1').replace(/^(.{2,}[^s])s$/, '$1'); return _LIB_SAME[w] || w;
-  }).join(' ')+' ').replace(' pull down ', ' pulldown ').replace(' push down ', ' pushdown ').replace(' hex bar ', ' trap bar ').replace(' farmer walk ', ' farmer carry ').replace(' hamstring curl ', ' leg curl ').trim();
+  }).join(' ')+' ').replace(' body weight ', ' bodyweight ').replace(' pull down ', ' pulldown ').replace(' push down ', ' pushdown ').replace(' hex bar ', ' trap bar ').replace(' farmer walk ', ' farmer carry ').replace(' hamstring curl ', ' leg curl ')
+    .replace(/ (hammer strength|plate loaded) /, ' machine ').replace(/ smith (?!machine )/, ' smith machine ').replace(/ bench $/, ' bench press ').trim();   // "Close-Grip Bench"
 }
 function _exLibEntry(name){
   var n=String(name||'').toLowerCase().trim(), own=getCustomExercises(), is=function(e){ return e.name.toLowerCase()===n; };
@@ -12346,14 +12348,23 @@ function _exLibEntry(name){
     if(!hit && a && !(gear.length && a.split(' ').some(function(g){ return _LIB_GEAR.test(g) && gear.indexOf(g)<0; }))) hit=_libBy[_libWords(a)];   // a dumbbell shrug is no barbell shrug
     return !!hit;
   });
-  if(hit) return hit;
+  // with the body alone, a lift of a bar or a machine is another one ("Bodyweight Squat")
+  if(hit) return /\bbodyweight\b/.test(k) && !_exGear(hit).body && !_noLoadLift(hit.name) ? null : hit;
   // a lift of the library with something said about it ("Lat Pulldown to Chest"), unless that makes it another one
-  var best=0; EXERCISE_DB.forEach(function(e){
-    var q=_libKey(e.name), t=' '+k+' '; if(q.length<=best || t.indexOf(' '+q+' ')<0) return;
-    if(/ (reverse|rear|incline|decline|side|single|jump|curl|press|row|raise|squat|fly|extension) /.test(t.replace(' '+q+' ', '  '))) return;
-    hit=e; best=q.length;
-  });
-  return hit||null;
+  return _exLibIn(k, / (reverse|rear|incline|decline|side|single|bodyweight|jump|curl|press|row|raise|squat|fly|extension) /);
+}
+// The longest lift of the library that stands in a name, and what is said beside it is none of `not`.
+function _exLibIn(k, not){
+  var hit=null, best=0, t=' '+k+' ';
+  EXERCISE_DB.forEach(function(e){ var q=_libKey(e.name); if(q.length>best && t.indexOf(' '+q+' ')>=0 && !(not && not.test(t.replace(' '+q+' ', '  ')))){ hit=e; best=q.length; } });
+  return hit;
+}
+// The nearest there is, for the cues and the muscles, and the last a search for it finds: "Single-Arm Front Raise" is no Front Raise
+// (that one can be done instead of it, and an own exercise is made for it), but it is done as one, as "Bodyweight Squat" is as a squat. "Press" alone is most likely the one overhead, which no
+// search for a press may begin with.
+function _exLibNear(name){
+  var k=_libKey(name), loaded=k.replace(/\bbodyweight\b/, '').trim();
+  return _exLibEntry(name) || (loaded!==k && _exLibEntry(loaded)) || _exLibIn(/^(barbell )?press$/.test(k) ? 'overhead press' : k);
 }
 // ── Another exercise for this one ── what works the same muscles, the likest first: _exAlike(name, not, n) gives up to n (8) of the
 // library's entries, none of `not` (the lifts of the day). The library names the muscles of a lift in the order they matter in it;
@@ -12399,7 +12410,7 @@ function _exFind(q, list, instead){
   var t=String(q||'').toLowerCase().trim(), cut=function(x){ return String(x||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }, raw=cut(t), key=cut(_libKey(t));
   if(!t) return [];
   var near={}; if(instead) _exAlike(instead, [], 999).forEach(function(e, i){ near[e.name]=999-i; });   // of those found alike, the ones that work what it works come first
-  var all=list||getAllExercises(), done=_exDone(), means=(_exLibEntry(t)||{}).name, muscle=((_MUSCLE_SAID.filter(function(m){ return m[0].test(t); })[0]||[])[1]||'').split(' ');
+  var all=list||getAllExercises(), done=_exDone(), means=(_exLibEntry(t)||{}).name, like=(_exLibNear(t)||{}).name, muscle=((_MUSCLE_SAID.filter(function(m){ return m[0].test(t); })[0]||[])[1]||'').split(' ');
   // each word typed takes a word of its own
   var begins=function(want, words){ var left=words.slice(); return want.length>0 && want.every(function(w){
     for(var i=0;i<left.length;i++) if(left[i].indexOf(w)===0){ left.splice(i, 1); return true; } return false; }); };
@@ -12408,7 +12419,7 @@ function _exFind(q, list, instead){
     var about=String(e.muscles||'').toLowerCase(), gear=String(e.equip||'').toLowerCase();
     var works=_muscleShares(e), more=cut(about).concat(cut(gear), cut(e.cat), cut(Object.keys(works).join(' '))), by=function(want, x){ return names.some(function(n){ return begins(want, n.concat(x)); }); };
     var most=Math.max.apply(null, muscle.map(function(m){ return works[m]||0; }));
-    var r=most>0 ? 1-most : by(raw, []) ? 1 : e.name===means ? 2 : by(key, []) ? 3 : e.name.toLowerCase().indexOf(t)>=0 || own.name.toLowerCase().indexOf(t)>=0 ? 4 : by(raw, more) || by(key, more) ? 5 : about.indexOf(t)>=0 || gear.indexOf(t)>=0 ? 6 : 7;
+    var r=most>0 ? 1-most : by(raw, []) ? 1 : e.name===means ? 2 : by(key, []) ? 3 : e.name.toLowerCase().indexOf(t)>=0 || own.name.toLowerCase().indexOf(t)>=0 ? 4 : by(raw, more) || by(key, more) ? 5 : about.indexOf(t)>=0 || gear.indexOf(t)>=0 ? 6 : e.name===like ? 6.5 : 7;
     return {e:own, i:i, n:near[own.name]||0, r:r===1 && e.name===means ? 0 : r};
   }).filter(function(x){ return x.r<7; }).sort(function(a, b){ return a.r-b.r || b.n-a.n || a.i-b.i; }).map(function(x){ return x.e; });
 }
@@ -12420,14 +12431,22 @@ function _exHave(names){ var o={}; names.forEach(function(n){ var e=_exLibEntry(
 function _exForDay(slot, not, n){
   var cats={}, skip={}, done=_exDone(), of={push:'Push', pull:'Pull', legs:'Legs', legs2:'Legs', arms:'Arms'}[String(slot).toLowerCase()];
   var is=function(e, c){ return e.cat===c || (c==='Arms' && /^(biceps|triceps|grip)$/.test(Object.keys(_muscleShares(e))[0]||'')); };
-  (not||[]).forEach(function(x){ var e=_exLibEntry(x); skip[e ? e.name : x]=1; if(e) ['Push','Pull','Legs','Arms','Core'].forEach(function(c){ if(is(e, c)) cats[c]=(cats[c]||0)+1; }); });
+  (not||[]).forEach(function(x){ var e=_exLibEntry(x); skip[e ? e.name : x]=1; e=e||_exLibNear(x); if(e) ['Push','Pull','Legs','Arms','Core'].forEach(function(c){ if(is(e, c)) cats[c]=(cats[c]||0)+1; }); });
   Object.keys(cats).forEach(function(k){ if(!(cats[of]>=cats[k])) of=k; });
   return getAllExercises().map(function(e, i){ return {e:e, i:i, d:done[e.name] ? 0 : 1}; }).filter(function(x){ return !skip[x.e.name] && (!of || is(x.e, of)); })
     .sort(function(a, b){ return a.d-b.d || a.i-b.i; }).slice(0, n||10).map(function(x){ return _exAs(x.e, done); });
 }
+// What a lift can be done with, by the library's own words for it: {cable, machine, bar, db, body}.
+function _exGear(e){
+  var q=String((e && e.equip)||'none').toLowerCase().replace(/cable machine/g, 'cable'), o={};
+  [['cable',/cable/],['machine',/machine|pec deck|sled/],['bar',/barbell|ez bar|landmine|trap bar|t-bar|squat bar/],['db',/dumbbell|kettlebell/],['body',/bodyweight|none|pull up bar|rings/]].forEach(function(x){ if(x[1].test(q)) o[x[0]]=1; });
+  return o;
+}
 function _exAlike(name, not, n){
-  var me=_exLibEntry(name); if(!me) return [];
+  var me=_exLibNear(name); if(!me) return [];
   var A=_muscleShares(me), main=Object.keys(A)[0], mine=_libKey(me.name).split(' '), last=mine[mine.length-1], skip={}, done=_exDone(), all=getAllExercises(), held=_heldLift(me.name);
+  // At home the ones that can be done there lead; in a gym half of them at most need just what this one needs: it may be taken, or not there.
+  var at=_routineEquip(getCustomRoutine()), home={db:['db','body'], bw:['body']}[at], gear=_exGear(me), k=0, late=[];
   var bare=function(e){ return /^(bodyweight|none|pull up bar)/i.test(e.equip||''); }, first=function(e){ return String(e.muscles||'').split(',')[0]; };
   [name].concat(not||[]).forEach(function(x){ var e=_exLibEntry(x); skip[e ? e.name : x]=1; });
   return all.map(function(e, i){
@@ -12436,8 +12455,10 @@ function _exAlike(name, not, n){
     Object.keys(Object.assign({}, A, B)).forEach(function(g){ lo+=Math.min(A[g]||0, B[g]||0); hi+=Math.max(A[g]||0, B[g]||0); });
     var like=hi ? lo/hi : 0, s=10*like+3*Math.pow(1-i/all.length, 2)+(first(e)===first(me) ? 1 : 0)+(done[e.name] ? 3 : 0)-(_heldLift(e.name)===held ? 0 : 5)-(bare(e)===bare(me) ? 0 : 2);
     W.forEach(function(w){ if(mine.indexOf(w)>=0 && !_LIB_GEAR.test(w)) s+=w===last ? 1 : .5; });
-    return {e:_exAs(e, done), i:i, s:s, like:like};
-  }).filter(Boolean).sort(function(a, b){ return b.s-a.s || a.i-b.i; }).filter(function(x, i){ return !main || i<3 || (x.like>.32 && _heldLift(x.e.name)===held); }).slice(0, n||8).map(function(x){ return x.e; });
+    var G=_exGear(e); if(home && !home.some(function(g){ return G[g]; })) s-=20;
+    return {e:_exAs(e, done), i:i, s:s, like:like, same:Object.keys(G).every(function(g){ return gear[g]; })};
+  }).filter(Boolean).sort(function(a, b){ return b.s-a.s || a.i-b.i; }).filter(function(x, i){ return !main || i<3 || (x.like>.32 && _heldLift(x.e.name)===held); })
+    .filter(function(x){ if(home || !x.same || ++k<=Math.ceil((n||8)/2)) return true; late.push(x); return false; }).concat(late).slice(0, n||8).map(function(x){ return x.e; });
 }
 // ── In-workout cue sheet (screen 12·K) ───────────────────────────────────────
 // Opens as the standard sheet over the paused workout: numbered cues from the
@@ -12446,7 +12467,7 @@ function _exAlike(name, not, n){
 // Notes persist per exercise in kt_ex_notes {name: {text, date}}.
 function openRunnerCueSheet(name){   // name: a lift of the workout; else the one on the card
   var ex=name && runnerSession ? runnerSession.exercises[_runnerIdxOf(name)] : _runnerEx(); if(!ex) return;
-  var lib=_exLibEntry(ex.name);
+  var lib=_exLibNear(ex.name);
   var tips=(lib&&lib.tips)||[];
   var notes=lsGet('kt_ex_notes')||{};
   var note=notes[ex.name];
@@ -12643,7 +12664,7 @@ function _renderRunnerIdleBody(ex, next){
   // keeps the full sheet (notes, library link).
   var cuesInline = '';
   if(!(runnerCompleted[ex.name] > 0)){
-    var libIdle = _exLibEntry(ex.name);
+    var libIdle = _exLibNear(ex.name);
     var tipsIdle = (libIdle && libIdle.tips) || [];
     if(tipsIdle.length){
       cuesInline = '<div style="margin-top:calc(18px*var(--r-big,1));">'+
@@ -13764,18 +13785,20 @@ function _progClimb(cr, slot, name, c, N, o){
   var hold=(o.climb==='hold');
   var every=(o.climb && o.climb.every) || _progAccEvery(cr, slot, c, name);
   var step=(o.climb && o.climb.step) || pl;
+  // A row with a load for each set keeps its steps from set to set: made one load, it took the lightest one's, and the top set fell.
+  var put=function(r, P, v){ if(P>0) _setRowLoad(r, v, function(y){ return y*(v/P); }); else { r.weight=v; delete r.weights; } };
   for(var j=c+1;j<W.length;j++){
-    var r=_progRow(W[j],slot,name); if(!r) continue;
+    var r=_progRow(W[j],slot,name); if(!r || (o.added && r.rec!==null)) continue;   // o.added: the rows just put in, never the coach's of a later week
     var P=parseFloat(r.weight)||0;   // read before this week is rewritten
     if(o.markOwner) _markRec(r);
     if(_isDeloadWk(W[j])){
       var share=(prevOld>0 && P>0) ? P/prevOld : 0.6;
-      r.weight=_snapU(last*share); delete r.weights; n++; continue;
+      put(r, P, _snapU(last*share)); n++; continue;
     }
     if(P>0) prevOld=P;
     wkN++;
     last = hold ? N : _snapU(N + step*Math.floor(wkN/every));
-    r.weight=last; delete r.weights; n++;
+    put(r, P, last); n++;
   }
   return n;
 }
@@ -13858,7 +13881,7 @@ function _progSetScheme(cr, slot, name, c, field, val, o){
     r[field]=JSON.parse(JSON.stringify(val)); n++;
   };
   put(row);
-  if(o.onlyThisWeek) return n;
+  if(o.onlyThisWeek || (o.markOwner && !o.every && _isDeloadWk(W[c]))) return n;   // a lighter week is its own, as with a load (_progCarryLoad)
   for(var j=c+1;j<W.length;j++){
     var r=_progRow(W[j],slot,name); if(!r) continue;
     if(_isDeloadWk(W[j])){
@@ -13908,7 +13931,7 @@ function _progAdd(cr, slot, ex, c, after, o){
   if(_progRow(W[c],slot,ex.name)) return -1;
   var wasEmpty=!((W[c]&&W[c][slot])||[]).length;
   for(var j=c;j<end;j++){
-    var w=W[j]; if(!w) continue;
+    var w=W[j]; if(!w || (o.skip && o.skip[j])) continue;
     if(!Array.isArray(w[slot])) w[slot]=[];
     var list=w[slot];
     if(_progRow(w,slot,ex.name)) continue;
@@ -13950,7 +13973,7 @@ function _progAdd(cr, slot, ex, c, after, o){
       // No curve on the day: the working weeks climb from N, a deload takes 60% (as in _progClimb).
       var b0=Math.max(b,c);
       for(var k2=c;k2<=b0 && k2<end;k2++){ var rd=_progRow(W[k2],slot,ex.name); if(rd && (k2===c || rd.rec===null)) rd.weight=(k2===b)?N:_snapU(N*0.6); }
-      if(!o.onlyThisWeek) _progClimb(cr, slot, ex.name, b0, N, {climb:o.climb, Pc0:0});
+      if(!o.onlyThisWeek) _progClimb(cr, slot, ex.name, b0, N, {climb:o.climb, Pc0:0, added:true});
     }
   } else if(r0 && parseFloat(r0.weight)>0){
     // Back from the weeks it was removed from, it is a new row in the weeks that never had it:
@@ -14014,7 +14037,7 @@ function _progSwap(cr, slot, from, to, c, N, o){
   var r0=_progRow(W[c],slot,from); if(!r0) return 0;
   var Pc=parseFloat(r0.weight)||0;
   var work=!!o.workScale || !(N>0);
-  if(!(N>0)) N=_knownLoadLb(to, cr, c);
+  if(!(N>0) && !o.bare) N=_knownLoadLb(to, cr, c);   // o.bare: the owner typed that it has none
   var Nw=N;
   // A working weight (B's known load, or o.workScale: the coach's) swapped in during a deload
   // week is the deload's share of it, read off A (deload row / working row). Taken as the
@@ -14196,7 +14219,7 @@ function _weekOnWords(c, more){ var n=getTotalWeeks(); return 'week '+(c+1)+(c+1
 function _bdLoadTxt(r){ return r.weight>0 ? fmtW(r.weight) : (_bodyAlone(r.name)?'bodyweight':'your load'); }
 function _paintBuildDay(){
   var sh=document.getElementById('bdSheet'); if(!sh || !_bdSlot) return;
-  var lbl=_dayLabel(_bdSlot), c=currentWeek-1, cr=getCustomRoutine(), w=cr&&cr.weeks&&cr.weeks[c];
+  var lbl=_dayLabel(_bdSlot), key=String(_bdSlot).toLowerCase(), c=currentWeek-1, cr=getCustomRoutine(), w=cr&&cr.weeks&&cr.weeks[c];
   var rows=_bdRows.map(function(r,i){
     var sc=_weekScheme(w, r.main, r.name);
     return '<button type="button" class="kt-bd-row'+(r.on?' on':'')+'" role="checkbox" aria-checked="'+(r.on?'true':'false')+'" onclick="_bdToggle('+i+')">'+
@@ -14217,7 +14240,7 @@ function _paintBuildDay(){
     '<div class="kt-sheet-head"><div><div class="screen-eyebrow" style="color:var(--muted);">NOTHING PLANNED YET</div>'+
       '<div class="kt-sheet-title" id="bdTitle" tabindex="-1">Build your '+_esc(lbl)+' day</div></div>'+
       '<button type="button" class="kt-sheet-x" aria-label="Close" onclick="closeBuildDay()">✕</button></div>'+
-    '<div class="kt-bd-sub">Picked from your library, at the loads you have used where there are any. It goes into '+_weekOnWords(c,', and climbs with the programme')+'</div>'+
+    '<div class="kt-bd-sub">Picked from your library, at the loads you have used where there are any. It goes into '+_bdInto(cr, key, c)+'</div>'+
     '<div class="kt-bd-list">'+rows+'</div>'+
     (_bdAdding ? picker : '<button type="button" class="btn btn-ghost btn-full kt-bd-more" onclick="_bdAdding=true;_paintBuildDay();var s=document.getElementById(\'bdSearch\');if(s)s.focus();">+ Add another</button>')+
     '<button type="button" class="btn btn-primary btn-full" id="bdGo" style="padding:14px;font-size:15px;margin-top:12px;"'+(n?'':' disabled')+' onclick="_bdCommit()">'+(n?'Use these '+n:'Pick at least one')+'</button>'+
@@ -14235,16 +14258,22 @@ function _bdCommit(){
   var key=String(slot).toLowerCase(), c=currentWeek-1, pick=_bdRows.filter(function(r){ return r.on; });
   if(!pick.length) return;
   var lbl=_dayLabel(slot);
-  var res=_commitRoutine(function(cr){ return _bdPut(cr, key, c, pick); }, {undoLabel:lbl+' day built from week '+(c+1)+' on'});
+  var res=_commitRoutine(function(cr){ return _bdPut(cr, key, c, pick, null, true); }, {undoLabel:lbl+' day built '+_bdFrom(getCustomRoutine(), key, c)});
   if(res){ closeBuildDay(); }
 }
-// pick: [{name, weight, main}], each with the sets and reps of its week, from week c+1 on.
-function _bdPut(cr, key, c, pick, after){
+// The later weeks that have something on this day: what stands there stays as it is when an empty day is filled.
+function _bdFull(cr, key, c){ var o={}; cr.weeks.forEach(function(w, j){ if(j>c && w && (w[key]||[]).length) o[j]=1; }); return o; }
+// 'on' (every week from this one), 'alone', or 'some' where part of the later ones are empty too.
+function _bdReach(cr, key, c){ var n=Object.keys(_bdFull(cr, key, c)).length; return !n ? 'on' : n===cr.weeks.length-1-c ? 'alone' : 'some'; }
+function _bdFrom(cr, key, c){ var r=_bdReach(cr, key, c); return r==='alone' ? 'in week '+(c+1)+' alone' : 'from week '+(c+1)+' on'+(r==='some' ? ', where it was empty' : ''); }
+function _bdInto(cr, key, c){ var r=cr && cr.weeks ? _bdReach(cr, key, c) : 'on'; return r==='on' ? _weekOnWords(c, ', and climbs with the programme') : 'week '+(c+1)+(r==='alone' ? ' alone: the weeks after it have theirs.' : ' and the later ones that are empty too.'); }
+// pick: [{name, weight, main}], each with the sets and reps of its week, from week c+1 on; empty: this day is, and only such weeks are filled.
+function _bdPut(cr, key, c, pick, after, empty){
   if(!cr.weeks[c]) return false;
-  var n=0; after=after||null;
+  var n=0, skip=empty ? _bdFull(cr, key, c) : null; after=after||null;
   pick.forEach(function(r){
     var a=_progAdd(cr, key, {name:r.name, sets:3, reps:10, rpe:8, weight:r.weight, isMain:!!r.main}, c, after,
-      {firstIsMain:false, perWeek:function(w, main){ return _weekScheme(w, main, r.name); }});
+      {firstIsMain:false, skip:skip, perWeek:function(w, main){ return _weekScheme(w, main, r.name); }});
     if(a>0){ n+=a; after=r.name; }
   });
   return n;
@@ -14395,7 +14424,13 @@ function _progMove(cr, slot, name, to, c, o){
     Q.forEach(function(p, x){ if(x!==i && p.some(function(r){ return past[r.name]; })) at.push(x); });
     if(!at.length) continue;
     var t=up ? Math.min.apply(null, at) : Math.max.apply(null, at); if(up ? i<t : i>t) continue;
-    if(!(w.ord && w.ord[slot])){ w.ord=w.ord||{}; w.ord[slot]=_progCoachNames(w[slot]); }
+    if(!(w.ord && w.ord[slot])){   // with those the owner took off, each where it was: they may come back
+      var whole=w[slot].slice(), ro=(w.recOut && w.recOut[slot])||[];
+      for(var q=ro.length-1;q>=0;q--) if(ro[q] && ro[q].row) whole.splice(Math.min(whole.length, parseInt(ro[q].at,10)||0), 0, ro[q].row);
+      w.ord=w.ord||{}; w.ord[slot]=_progCoachNames(whole);
+    }
+    // a mark that ties its lift to nothing (an old backup's) would tie it to whatever stands behind it now
+    Q.forEach(function(p){ var r=p[p.length-1]; if(r.ss) r.ss=false; });
     Q.splice(t, 0, Q.splice(i, 1)[0]); w[slot]=[].concat.apply([], Q); n++;
     var now=_progCoachNames(w[slot]), was=w.ord[slot], both=function(a, b){ return a.filter(function(x){ return b.indexOf(x)>=0; }).join('\n'); };
     if(both(now, was)===both(was, now)) _progOrdGone(w, slot);   // the coach's order again
@@ -14628,7 +14663,7 @@ function _rtApply(cr, e){
     // An untouched weight is the new lift's own known load (the old lift's load put Dips at
     // +60 lb and a Lateral Raise at 70 lb), or "your load" when it has none: _progSwap reads it
     // when N is 0, as a working weight (a typed one is the week's own).
-    var sw=_progSwap(cr, slot, name, e.swapTo, c, wTouched ? wLb : 0, {markOwner:true, onlyThisWeek:only});
+    var sw=_progSwap(cr, slot, name, e.swapTo, c, wTouched ? wLb : 0, {markOwner:true, onlyThisWeek:only, bare:wTouched && !(wLb>0)});
     if(sw===-1) return -1;
     n+=sw; name=e.swapTo; st=_progRow(cr.weeks[c], slot, name); if(!st) return n;
   }
@@ -14639,7 +14674,8 @@ function _rtApply(cr, e){
   if(e.repsPlain && changed('reps') && JSON.stringify(e.reps)!==JSON.stringify(st.reps)) n+=_progSetScheme(cr, slot, name, c, 'reps', e.reps, so);
   if(changed('rpe') && String(e.rpe)!==String(st.rpe)) n+=_progSetScheme(cr, slot, name, c, 'rpe', e.rpe, so);
   var cur=parseFloat(st.weight)||0;
-  if(!e.swapTo && wTouched && Math.abs(wLb-cur)>0.05) n+=_progCarryLoad(cr, slot, name, c, wLb, {markOwner:true, onlyThisWeek:only, repsOld:repsOld, climb:(e.climb==='hold'?'hold':undefined)});
+  // 96 is 95 on the plates: no change (it had made a lift that stands at 95 all along climb from there)
+  if(!e.swapTo && wTouched && Math.abs(wLb-cur)>0.05 && Math.abs((wLb>0 ? _snapU(wLb) : 0)-cur)>0.05) n+=_progCarryLoad(cr, slot, name, c, wLb, {markOwner:true, onlyThisWeek:only, repsOld:repsOld, climb:(e.climb==='hold'?'hold':undefined)});
   if(e.at!==e.at0) n+=_progMove(cr, slot, name, e.at, c, {onlyThisWeek:only});
   return n;
 }
@@ -14819,7 +14855,7 @@ function _pgMuscles(e){
 }
 // The lifts the programme has on a workout's day in the week it was done, while it is a workout of this round.
 function _pgPlanned(s){ var cr=getCustomRoutine(), w=cr && cr.weeks && _roundTest(cr)(s.date) && cr.weeks[weekForDate(s.date)-1]; return ((w && w[String(s.type).toLowerCase()])||[]).filter(function(r){ return r && r.name; }).map(function(r){ return r.name; }); }
-function _muscleSum(names){ var o={}; names.forEach(function(n){ var m=_muscleShares(_exLibEntry(n)); Object.keys(m).forEach(function(g){ o[g]=Math.max(o[g]||0, m[g]); }); }); return o; }
+function _muscleSum(names){ var o={}; names.forEach(function(n){ var m=_muscleShares(_exLibNear(n)); Object.keys(m).forEach(function(g){ o[g]=Math.max(o[g]||0, m[g]); }); }); return o; }
 function _pgChoose(key, text){
   var m=/^(swap|add|log):([\s\S]+)$/.exec(String(key||'')), log=m && m[1]==='log' && /^([\s\S]+?)(?:\/(\d{1,2}))?$/.exec(m[2]), a=m && (log ? _pgLogOf(log[1]) : _pgAt(m[2])), t=String(text||'').trim(), on, seen={}; if(!a) return null;
   if(log){
@@ -15665,7 +15701,7 @@ function _recentExerciseNames(limit){
 function _rExDayCat(){
   var t=String((runnerSession&&runnerSession.type)||''), ex=runnerSession&&runnerExEditIdx!=null&&runnerSession.exercises[runnerExEditIdx];
   if(t==='Legs2') return 'Legs';
-  return EXERCISE_LIBRARY[t] ? t : ((_exLibEntry(ex&&ex.name)||{}).cat || 'Push');
+  return EXERCISE_LIBRARY[t] ? t : ((_exLibNear(ex&&ex.name)||{}).cat || 'Push');
 }
 function _buildExPickerItems(q){
   var sType=(runnerSession&&runnerSession.type)||'';
@@ -17087,14 +17123,15 @@ function _afterSessionEdit(s, sessions, renamed, only){
   if(renamed && renamed.length){
     var notes=lsGet('kt_ex_notes')||{}, notesTouched=false;
     renamed.forEach(function(rn){
-      if(notes[rn.from] && !notes[rn.to]){ notes[rn.to]=notes[rn.from]; delete notes[rn.from]; notesTouched=true; }
-      if(Array.isArray(s.prs)) s.prs=s.prs.map(function(p){ return p===rn.from?rn.to:p; });
-      var stillUsed=sessions.some(function(o){ return o!==s && (o.exercises||[]).some(function(e2){ return e2 && e2.name===rn.from; }); });
+      var here=s.exercises.some(function(e){ return e && e.name===rn.from; });   // one of two of a name was another lift: what goes by the old name stays with it
+      if(notes[rn.from] && !notes[rn.to] && !here){ notes[rn.to]=notes[rn.from]; delete notes[rn.from]; notesTouched=true; }
+      if(Array.isArray(s.prs) && !here) s.prs=s.prs.map(function(p){ return p===rn.from?rn.to:p; });
+      var stillUsed=here || sessions.some(function(o){ return o!==s && (o.exercises||[]).some(function(e2){ return e2 && e2.name===rn.from; }); });
       var had=wts2[rn.to]!=null, carry=(!stillUsed && wts2[rn.from]!=null) ? parseFloat(wts2[rn.from]) : null;
       // The log's stamp speaks for the lifts it has: the old name's entry leaves with the old name,
       // and goes along only to a name of its own (no working weight yet). Into a lift that has
       // one, _wwStamp below writes the entry from what the rename changed.
-      if(s.wSet && s.wSet[rn.from]){
+      if(s.wSet && s.wSet[rn.from] && !here){
         var e0=s.wSet[rn.from]; s.wSet=Object.assign({}, s.wSet); delete s.wSet[rn.from];
         if(!had && carry!=null && !s.wSet[rn.to]) s.wSet[rn.to]=e0;
       }
@@ -17116,8 +17153,8 @@ function _afterSessionEdit(s, sessions, renamed, only){
         });
         if(!(pl!=null && Math.abs(pl-cw)<0.01)) return;
       }
-      var rx=null; s.exercises.forEach(function(e){ if(!rx && e && e.name===rn.to) rx=e; });
-      var rw=carry!=null ? carry : parseFloat(rx && rx.weight);
+      var rx=_heaviest(s.exercises).filter(function(e){ return e.name===rn.to; })[0];
+      var rw=carry!=null ? carry : rx ? _exLoad(rx) : 0;
       if(!(rw>0)) return;
       var rp=parseFloat(wts2[rn.to]);
       if(!(Math.abs((rp||0)-rw)<0.01)) wch[rn.to]=[rp>0?rp:null, rw];
