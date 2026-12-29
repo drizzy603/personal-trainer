@@ -77,7 +77,7 @@ return { open: typeof runnerOpen !== 'undefined' && !!runnerOpen, layer: !!(el &
 """
 SHORT_JS = "runnerAddRest(-600); return { left: Math.round((runnerRestEndsAt - Date.now()) / 1000) };"    # a rest cut to its last five seconds
 SWITCH_JS = "_fpTabSwitch('workout', args.on); return { key: localStorage.getItem('kt_native_workout_off') };"
-SET_JS = "if (!runnerOpen) return { open: false }; if (runnerResting) runnerSkipRest(); runnerLogSet(); return { open: true };"   # the deck's own Log set
+SET_JS = "if (!runnerOpen) return { open: false }; if (runnerResting) runnerSkipRest(); runnerCompleteSet(); return { open: true };"   # the deck's own Log set
 RETRY_JS = "var b = document.getElementById('fp-wk-retry'); if (!b) return { clicked: false }; b.click(); return { clicked: true };"
 TAB_JS = "switchTab(args.tab); return true;"
 WATCH = step('watchTabs', ms=20000)
@@ -208,7 +208,7 @@ def quiet(c, s, ev, but=()):
     """No question to the page failed and nothing is counted against a screen."""
     failed = [x for x in prg.failures(ev) if x[1] not in but]
     last = ev.all('state')[-1] if ev.all('state') else None
-    book = (shell.shellst(last).get('book') or {}).get('screens')
+    book = {k: v for k, v in ((shell.shellst(last).get('book') or {}).get('screens') or {}).items() if any(v.get(n) for n in ('failures', 'modelFailures', 'recent', 'recentModels', 'trip'))}
     return c.rep.check(s, 'no question to the page failed, and nothing is counted against a screen', not failed and not book, {'failed': failed, 'book': book})
 
 
@@ -322,8 +322,8 @@ def scen_switch(c):
     s = S_SWITCH
     ev = shell.shell_probe(c.sim, 'wkt-switch', [[
         wait(1500), *seed(), *begin(), *look('native'), js('off', SWITCH_JS, on=False), wait(1800), *look('off'), mark('off'), *shell.about('wk', 'about'), mark('about'),
-        js('close', prg.CLOSE_JS), wait(900), step('tapTab', tab='log'), wait(900), *look('still off'), js('on', SWITCH_JS, on=True), wait(1800), there(), *look('on'), mark('on'),
-        press('button'), there(), press('button'), there(), wait(600), *look('goes on')]], timeout=170)
+        js('close', prg.CLOSE_JS), wait(900), step('tapTab', tab='log'), wait(900), *look('still off'), js('on', SWITCH_JS, on=True), wait(1800), there('small'), *look('on'), mark('on'),
+        press('larger'), there(), press('button'), there(), press('button'), there(), wait(600), *look('goes on')]], timeout=170)
     lg.seeded(c, s, ev, 'lift')
     f = {n: seen(ev, n) for n in ('native', 'off', 'still off', 'on', 'goes on')}
     c.rep.check(s, 'switched off on this iPhone in the middle: the DECK at once with the same set, the key written, the native Log and the other tabs untouched',
@@ -331,7 +331,7 @@ def scen_switch(c):
                 {'native': f['native'], 'off': f['off'], 'others': lg.others(ev.state('off'))})
     a = about_wk(ev, 'about')
     c.rep.check(s, 'About > Native workout says it is off on this iPhone, with nothing to try again', 'this iPhone' in str(a['sub']) and a['retry'] is False, a)
-    c.rep.check(s, 'switched on again: FULL at once, in this document, the same set done, the key gone, and it goes on', is_deck(f['still off'], 1) and is_full(f['on'], 1)
+    c.rep.check(s, 'switched on again: the small bar at once, in this document, the same set done, the key gone; a press brings it up and it goes on', is_deck(f['still off'], 1) and is_small(f['on'], 1)
                 and prg.result(ev, 'on').get('key') is None and is_full(f['goes on'], 2), {n: f[n] for n in ('still off', 'on', 'goes on')})
     c.rep.check(s, 'every press found its button and every wait its end', not faults(ev), faults(ev))
     quiet(c, s, ev)
@@ -389,7 +389,10 @@ def off_launch(c, s, ev, label, line, off):
 
 
 def try_again(c, s, name, line, verdicts=False):
-    ev = shell.shell_probe(c.sim, name + '-retry', [[wait(1500), *shell.about('wk', 'before'), js('retry', RETRY_JS), wait(1500), js('after', shell.ABOUT_READ_JS), js('close', prg.CLOSE_JS), wait(900)]], verdicts=verdicts)
+    ev = shell.shell_probe(c.sim, name + '-retry', [[wait(1500), *shell.about('wk', 'before'), js('retry', RETRY_JS), wait(1500), js('after', shell.ABOUT_READ_JS), js('close', prg.CLOSE_JS), wait(900),
+                                                    step('tapTab', tab='log'), wait(1200), state('retried')]], verdicts=verdicts)
+    if verdicts:   # and the Log's own, left as the tool ends the app on it
+        shell.clear_runner_markers(c, s, c.sim.path('Library', 'Application Support', 'FPShell'))
     resets = [x.get('screen') for x in shell.page_events(ev, 'reset')]
     b, a = about_wk(ev, 'before'), about_wk(ev, 'after')
     c.rep.check(s, 'Try the native workout again asks the shell to reset it alone; the row says it is back from the next launch', b['sub'] == line and prg.result(ev, 'retry').get('clicked') is True
@@ -407,7 +410,7 @@ def scen_marker(c):
     lg.seeded(c, s, ev, 'lift')
     path, line = shell.plant(c, PIECE, s)
     ev = shell.shell_probe(c.sim, 'wkt-marker', [[wait(1500), *look('marker'), *shell.about('wk', 'about'), mark('about'), js('close', prg.CLOSE_JS), wait(900), step('tapTab', tab='log'),
-                                                  step('log.wait', ms=8000), *BEGIN, *look('deck'), mark('deck'), js('leave', 'discardDeckRunner(); return true;'), wait(1200)]], verdicts=True, timeout=120)
+                                                  step('log.wait', ms=8000), *BEGIN, *look('deck'), mark('deck'), js('leave', 'discardDeckRunner(); return true;'), wait(1200), state('left')]], verdicts=True, timeout=120)
     e, launch = ev.state('marker'), ev.first('launch') or {}
     vs = shell.verdicts(e, c, PIECE)
     c.rep.check(s, 'the marker is found once, gives one verdict for this shell and page build, and is removed', launch.get('markersFound') == [line] and len(vs) == 1 and not os.path.exists(path),
@@ -422,7 +425,7 @@ def scen_marker(c):
 def scen_breaker(c):
     s = S_BREAKER
     calls = [intent('question %d' % i, 'workout.act', id='probe.nothing') for i in (1, 2, 3)]   # an act no page knows: refused, whenever it is heard
-    ev = shell.shell_probe(c.sim, 'wkt-breaker', [[wait(1500), *seed(), *begin(), wait(900), *look('native'), step('blockPage', ms=9000), wait(150), *calls, wait(7500), *look('tripped'), mark('tripped')]], timeout=140)
+    ev = shell.shell_probe(c.sim, 'wkt-breaker', [[wait(1500), *seed(), *begin(), wait(900), *look('native'), step('blockPage', ms=17000), wait(150), *calls, wait(4500), *look('tripped'), mark('tripped')]], timeout=140)   # each waits 5 s
     lg.seeded(c, s, ev, 'lift')
     e = ev.state('tripped')
     outs = [(ev.first('intent-step', label='question %d' % i) or {}).get('outcome') for i in (1, 2, 3)]

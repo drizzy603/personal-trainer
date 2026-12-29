@@ -447,8 +447,7 @@ struct WorkoutHintLine: View {
 /// the numbers under the finger.
 struct WorkoutSets: View {
     let lift: WorkoutModel.Lift
-    /// The next set, by its place from 0, and its two lines as they stand now.
-    var next: (set: Int, lines: [String])?
+    var next: Next?
     /// Just done: its tick comes with a bound.
     var fresh: Int?
     let open: (Int) -> Void
@@ -456,6 +455,21 @@ struct WorkoutSets: View {
     @Environment(\.workoutPaint) private var paint
     @Environment(\.workoutRoom) private var room
     @Environment(\.workoutSlid) private var slid
+
+    /// The next set with the numbers that stand there now.
+    struct Next {
+        /// Its place, from 0.
+        let set: Int
+        let lines: [String]
+        let spoken: String
+
+        init(_ at: WorkoutModel.At, _ desk: WorkoutDesk) {
+            let load = desk.text(.load), count = desk.text(.count)
+            set = at.set
+            lines = WorkoutWords.lines(at.numbers, load: load, count: count)
+            spoken = "Set \(at.set + 1), " + WorkoutWords.spoken(at.numbers, load: load, count: count) + ", next"
+        }
+    }
 
     private var gap: CGFloat { room.narrow ? 5 : 7 }
     private var side: CGFloat { t.px(room.narrow ? 12 : 16) }
@@ -467,10 +481,7 @@ struct WorkoutSets: View {
         return wide >= least ? (wide, false) : (least, true)
     }
 
-    private func lines(_ i: Int) -> [String] {
-        guard let next, next.set == i else { return lift.sets[i].lines }
-        return next.lines
-    }
+    func lines(_ i: Int) -> [String] { next?.set == i ? next?.lines ?? [] : lift.sets[i].lines }
 
     /// The tick stands before the load, and over it where a field has no room for both.
     private func tall(_ wide: CGFloat) -> Bool {
@@ -520,7 +531,7 @@ struct WorkoutSets: View {
             words(i, tall).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay { if next?.set == i { shape.strokeBorder(t.color(.accent), lineWidth: 2.5) } }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: s.spoken))
+                .accessibilityLabel(Text(verbatim: next?.set == i ? next?.spoken ?? "" : s.spoken))
         }
     }
 

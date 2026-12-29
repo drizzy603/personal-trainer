@@ -48,7 +48,7 @@ struct WorkoutRestFace: View {
             Text(verbatim: l.name).settingsText(15, line: room.low ? 18 : 20, weight: 600, em: t.rowTracking, t).foregroundStyle(t.color(.text)).lineLimit(1)
                 .padding(.horizontal, t.px(20)).padding(.top, t.px(room.low ? 2 : 4)).frame(maxWidth: .infinity, alignment: .leading)
         }
-        WorkoutSets(lift: l, next: at.map { ($0.set, WorkoutWords.lines($0.numbers, load: desk.text(.load), count: desk.text(.count))) },
+        WorkoutSets(lift: l, next: at.map { .init($0, desk) },
                     fresh: Date().timeIntervalSince(rest.ends.addingTimeInterval(-rest.total)) < 1.5 ? l.sets.lastIndex { $0.state == .done } : nil) { press(.open(lift: l.key, set: $0)) }
     }
 

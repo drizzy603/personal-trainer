@@ -35,22 +35,8 @@ final class WorkoutSheetTests: XCTestCase {
         try await super.tearDown()
     }
 
-    struct Host: View {
-        @ObservedObject var store: WorkoutStore
-        /// Not in a scroll view: in one, a test's window hands VoiceOver nothing.
-        let whole: Bool
-        let tall: (CGFloat) -> Void
-
-        var body: some View {
-            switch WorkoutSheetHolder.Drawn(store.desk) {
-            case .list(let m)?: WorkoutListView(model: m, actions: store.sheetActions(.list, tall), unscrolled: whole)
-            case .numbers(let m, let shown)?: WorkoutNumbersView(model: m, shown: shown, actions: store.sheetActions(shown.fix == nil ? .next : .fix, tall), unscrolled: whole)
-            case nil: EmptyView()
-            }
-        }
-    }
-
-    /// The sheet that press brings, up long enough for every press on it to count.
+    /// The sheet that press brings, up long enough for every press on it to count. whole: not in a scroll view; in one, a
+    /// test's window hands VoiceOver nothing.
     @MainActor
     final class Glass: GlassRig {
         let page: WorkoutStoreTests.Rig
@@ -66,7 +52,7 @@ final class WorkoutSheetTests: XCTestCase {
             page.pass(2)
             let told = Told()
             self.told = told
-            super.init(Host(store: page.store, whole: whole) { told.tall = $0 }.environment(\.dynamicTypeSize, size), CGSize(width: width, height: height))
+            super.init(WorkoutSheetHolder(store: page.store) { told.tall = $0 }.environment(\.dynamicTypeSize, size).environment(\.workoutUnscrolled, whole), CGSize(width: width, height: height))
         }
 
         var store: WorkoutStore { page.store }
@@ -169,11 +155,11 @@ final class WorkoutSheetTests: XCTestCase {
         let g = try rig("odd-body", "Pull Up", 0)
         XCTAssertEqual(g.value("Weight, lb"), "Body weight")
         XCTAssertNil(g.element("On top of your body weight"))
-        let count = try XCTUnwrap(g.element("Reps")).frame
+        let save = try XCTUnwrap(g.element("Save")).frame
         g.tap("2.5 lb more")
         XCTAssertEqual(g.value("Weight, lb"), "2.5")
         XCTAssertNotNil(g.element("On top of your body weight"), "\(g.labels)")
-        XCTAssertEqual(try XCTUnwrap(g.element("Reps")).frame.midY, count.midY, accuracy: 0.5, "the line's room was there")
+        XCTAssertEqual(try XCTUnwrap(g.element("Save")).frame.minY, save.minY, accuracy: 0.5, "the line's room was there")
         g.tap("2.5 lb less")
         XCTAssertEqual(g.value("Weight, lb"), "Body weight")
         // with the keys in it the 0 is a number like any other
@@ -450,7 +436,7 @@ final class WorkoutSheetTests: XCTestCase {
                     page.store.press(.open(lift: lift, set: set))
                     page.pass(2)
                     change(page)
-                    let image = CoachRenderTests.render(Host(store: page.store, whole: true) { _ in }.environment(\.dynamicTypeSize, size), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
+                    let image = CoachRenderTests.render(WorkoutSheetHolder(store: page.store).environment(\.dynamicTypeSize, size).environment(\.workoutUnscrolled, true), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
                     try LogViewTests.save(image, "\(lime ? "lime" : "hw")-fix-\(tag)-\(wide)")
                 }
             }
@@ -459,7 +445,7 @@ final class WorkoutSheetTests: XCTestCase {
                     let page = WorkoutStoreTests.Rig()
                     page.up(try model(name, lime: lime))
                     page.store.press(press)
-                    let image = CoachRenderTests.render(Host(store: page.store, whole: true) { _ in }.environment(\.dynamicTypeSize, size), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
+                    let image = CoachRenderTests.render(WorkoutSheetHolder(store: page.store).environment(\.dynamicTypeSize, size).environment(\.workoutUnscrolled, true), size: nil, phone: lime ? .dark : .light, width: width, passes: 8)
                     try LogViewTests.save(image, "\(lime ? "lime" : "hw")-\(tag)-\(Int(width))\(size == .xxLarge ? "xl" : "")")
                 }
             }

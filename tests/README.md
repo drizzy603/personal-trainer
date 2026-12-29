@@ -692,6 +692,23 @@ again) and `log-classic` (the classic root: no native Log, the steps errors, Abo
 saying why). The other native tabs are read beside `log-policy`, `log-switch`, `log-marker` and `log-breaker` only; the other drills do not read them. This binary's probe does not
 know the forms' own steps (`log.type`, `log.save`, `log.cancel` and their kin answer
 `unknownStep`): the run says so as a fact, and no drill types into a form.
+`shellscen/g_workout.py` (build 68's native workout, on f_log's plan with today a lift day; the tab root but the
+last; every state is read both on the glass and in the page: the size, the sheet, the sets done, the draft):
+`wkt-wckill` (the WebContent killed with the workout full in a rest, small on Progress, with a set's correction
+standing, with Finish's question open and with a sheet of the page's over it: at every frame until the next document
+has taken over the workout stands at its size, the next presses work, and one workout is filed with its two sets),
+`wkt-instant` (killed 0, 60 and 250 ms after a press of Log set: the set is there once or not at all, and the glass
+and the page say the same), `wkt-policy` (`screens.workout` "off" with it full, with the correction standing and
+small on Progress: the page's own workout screen goes on with the same sets, every other piece stays, "on" from the
+next document), `wkt-switch` (this iPhone's switch off and on in the middle: switched on again it is the small bar, at
+once), `wkt-twice` (Start, Log set three times, Finish and its yes, Done, Discard, its yes and its Undo, each pressed
+again at once), `wkt-marker` and `wkt-breaker` (the crash mark, and three questions with no answer, turn the workout
+off alone; each question of the workout's waits 5 s, so the page is held for 17), `wkt-links` (`trovo://start` with a
+workout left under way, cold and with it small on another tab, and with none; `trovo://share` over it), `wkt-away`
+(another app in front over a rest's end: no crash mark on disk, no rest and no "Go" at the return), `wkt-busy` (a page
+stuck for 3 s and for 9 s, longer than the shell waits: each press logs one set at most) and `wkt-classic`. The
+scenarios of f_log and e_progress that need the page's own workout screen under the native Log run with a policy file
+that turns `screens.workout` off.
 A module may export `SELF_TEST(case)`: `native-shell.py --self-test` runs it
 (b_stream's: its judging on a made-up launch, then one fault at a time; c_stall's:
 the hold on a made-up process table, then the judging, today's close at 9.6 s
@@ -773,6 +790,17 @@ tab bar, its own view must have measured a height (the probe's `float`) and the 
 it. `--self-test` holds its judging with no simulator, and its whole run on a made-up phone
 (what stops it before its first launch, what fails it, and that what the phone held goes back
 whatever came), as progress-routes.py's does.
+
+Then `tools/workout-routes.py` (build 68) walks a whole workout through in the real app, in each room, and shoots it at
+every face: `main` (the first set, the list of exercises, small over the Log and over another tab, a rest with its
+question, the next set's numbers and a set put right on their sheets, "Go", a record, a sheet of the page's over it, an
+exercise left out, both halves of a pair, the question before the end, the summary, the Log after it), `odd` (seconds, the
+body alone, a range, to the limit, the keys up in a field and on a sheet) and `waiting` (left with a set done, it waits at
+the next start and goes on). Its stops press what a finger would (ShellProbe's `workout.press`, refused where that button
+is not there or not to be pressed) and wait until nothing is under way; each is held to what the app reports (the size, the
+sheet, what comes next, the rest) and to ink in the shot where its parts stand. How long Start and each set took to be
+answered is said, never judged. What the phone held is put back as the other two do (`workout-routes-kept.json`), and
+`--self-test` holds its judging with no simulator.
 
 ## The live native chat in test-native.sh
 
@@ -1128,7 +1156,8 @@ week of its own, today the one lift day: today with its Start floating over the 
 place with its float, the workout open in the tab, where the page's runner lies under the bar, and the native Log again
 once that workout is finished; whether the float is on the glass is the iPhone's word (the height its own view measured for itself, null where the page has none, and a screen's last control, which names it), held against the page's model, in which the day's page must be found and whose place must be the one on the glass, and `--self-test` holds the
 reading and the judging of these five states, on one recorded launch's readings with one field wrong at a time); all of it in each room and each phone
-appearance, 164 checks. The selected
+appearance, 188 checks. The Log's launch has the native workout switched off by a policy file; the native workout's own
+(build 68) reads the Log and Progress with the workout small, its bar over the tab bar, and the Log again after it. The selected
 item must stand 3:1 at least (`--min`) against its capsule and against the platter,
 and a shot is read only when the probe's state just before it shows the screen it
 claims. iOS 26.x draws the glass from what a scroll view under the bar shows and in

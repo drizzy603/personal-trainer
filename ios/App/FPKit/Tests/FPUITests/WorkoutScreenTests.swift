@@ -216,7 +216,9 @@ final class WorkoutScreenTests: XCTestCase {
         g.tap("1 rep less")
         XCTAssertEqual([g.store.desk.text(.load), g.store.desk.text(.count)], ["200", "3"])
         XCTAssertEqual([g.value("Weight, lb"), g.value("Reps")], ["200", "3"])
-        XCTAssertNotNil(g.element("Set 1, 195 lb, 4 reps, next"))
+        XCTAssertNotNil(g.element("Set 1, 200 lb, 3 reps, next"), "in its row too: \(g.labels)")
+        let at = try XCTUnwrap(g.store.model?.at), row = WorkoutSets(lift: try XCTUnwrap(g.store.model?.lift), next: .init(at, g.store.desk)) { _ in }
+        XCTAssertEqual([row.lines(0), row.lines(1)], [["200 lb", "3 reps"], ["195 lb", "4 reps"]])
         g.tap("Log set 1")
         XCTAssertEqual(g.asked(), ["numbers Bench Press 0 200 - -", "numbers Bench Press 0 200 3 -", "log Bench Press 0 200 3 -"])
         // the arrow makes it small
@@ -351,19 +353,27 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertEqual(Self.around.filter { g.element($0) == nil }, [])
         g.tap("Log set 1")
         XCTAssertEqual(g.asked().last, "log Bench Press 0 205 - -", "what was not touched is the plan's")
+        // the strip over the button is theirs too
+        let w = try rig("watch")
+        w.type("5", into: "Reps")
+        XCTAssertNil(w.element("Your watch is logging this workout."))
+        w.leave()
+        XCTAssertNotNil(w.element("Your watch is logging this workout."))
     }
 
     /// The set is logged with the keys still up: they go with it, and the next one's numbers stand there.
     func testTheKeysGoWithTheSet() throws {
-        let g = try rig()
-        g.empty("Reps")
-        g.type("6", into: "Reps")
-        g.tap("Log set 1")
-        XCTAssertEqual(g.asked().last, "log Bench Press 0 - 6 -")
-        XCTAssertTrue(g.store.apply(try Self.model("skipped", rev: 2)))
-        g.settle(10)
-        XCTAssertNil(g.editing)
-        XCTAssertNotNil(g.element("Set 2, 115 lb, 6 reps, next"), "\(g.labels)")
+        for (next, row) in [("skipped", "Set 2, 115 lb, 6 reps, next"), ("more", "Set 5, 195 lb, 4 reps, next")] {
+            let g = try rig()
+            g.empty("Reps")
+            g.type("6", into: "Reps")
+            g.tap("Log set 1")
+            XCTAssertEqual(g.asked().last, "log Bench Press 0 - 6 -")
+            XCTAssertTrue(g.store.apply(try Self.model(next, rev: 2)))
+            g.settle(10)
+            XCTAssertNil(g.editing, next)
+            XCTAssertNotNil(g.element(row), "\(g.labels)")
+        }
     }
 
     /// The page did not take a number: its words stand between the two, and its field has the keys.
@@ -756,6 +766,34 @@ final class WorkoutScreenTests: XCTestCase {
         XCTAssertEqual(try rig().reached, 34 + 60, accuracy: 1)
         XCTAssertEqual(try rig("first", .button).reached, 14 + 60, accuracy: 1)
         XCTAssertEqual(try rig("answered").reached, 34 + 60, accuracy: 1)
+    }
+
+    /// The two numbers have all the height that is left: under the sets there are their own margin and the strip over the button (52), no more.
+    func testTheNumbersTakeWhatIsLeft() throws {
+        for phone in [Phone.pro, .max] {
+            let g = try rig("first", phone), sets = try XCTUnwrap(g.element("Set 4, 195 lb, 4 reps")).frame, big = try XCTUnwrap(g.element("Log set 1")).frame
+            XCTAssertEqual(big.minY - sets.maxY, 60, accuracy: 2, phone.name)
+        }
+    }
+
+    /// With everything over them the numbers keep the height a finger needs, and all of it scrolls.
+    func testWhatIsTooHighScrolls() throws {
+        var lifts = try XCTUnwrap(WorkoutFixtures.object("easy")["lifts"] as? [[String: Any]])
+        lifts[0]["pair"] = ["with": "Cable Fly", "text": "Superset with Cable Fly", "half": "a"]
+        for (phone, scrolls) in [(Phone.least, true), (.pro, false)] {
+            let g = try rig("easy", phone, whole: false, changing: ["lifts": lifts])
+            let s = try XCTUnwrap(g.views(UIScrollView.self).max { $0.bounds.height < $1.bounds.height })
+            XCTAssertEqual(s.contentSize.height > s.bounds.height + 1, scrolls, "\(phone.name): \(s.contentSize) in \(s.bounds.size)")
+        }
+    }
+
+    /// The clock of a rest of ten minutes and more has a digit more, and room for it from the start.
+    func testALongRestsClockIsSmaller() throws {
+        var rest = try XCTUnwrap(WorkoutFixtures.object("answered")["rest"] as? [String: Any])
+        rest["total"] = 725
+        rest["ends"] = (Date().timeIntervalSince1970 + 90) * 1000
+        func high(_ g: Glass) throws -> CGFloat { try XCTUnwrap(g.elements.first { $0.label.hasSuffix(" left") }, "\(g.labels)").frame.height }
+        XCTAssertGreaterThan(try high(rig("answered", left: 90)), try high(rig("answered", changing: ["rest": rest])) * 1.1)
     }
 
     // MARK: Sizes

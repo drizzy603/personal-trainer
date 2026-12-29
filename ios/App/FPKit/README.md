@@ -1079,7 +1079,11 @@ way (`WorkoutHost`, a `NativeTabHost`). To the tab root it is a layer with two s
   and its own sheets have gone. The one difference is the way in: a workout presented with the page in front would
   show the page's old frame, so the first visit after it waits for the page's third frame, as after the Log's own return.
 - *The crash marker* `presenting.workout.marker` stands while the full workout covers the page and the app is in use, never
-  small, never in a visit; a verdict takes the workout alone, and the Log stays.
+  small, never in a visit; a verdict takes the workout alone, and the Log stays. The one moment more: while the small bar
+  comes up. UIKit draws it inside the layout that shows it, which is the tab bar's own section: a death there would take the
+  bar, the Coach and every native screen along at the next launch. So `Hooks.smallComes` brings it up with the workout's
+  mark on disk and the bar's section set aside (`SectionMarker.aside`), and a model that comes while it is small draws it in
+  that model's own section. What is drawn later with no model (a press, "Go") stands under no mark.
 - *Between two documents* the last model stands with its button at rest (`documentGone(keep:)`); the next document puts the
   workout back from its draft and hears the size once more (`linked()`). It sends no `show`, and nothing is presented anew.
 - *The iPhone does not lock* while the workout fills the screen, the app is in use and the last touch is under 15 minutes old
@@ -1115,7 +1119,14 @@ identity whatever stands between them. Every size is a point at the large text s
 - *The next set's numbers* share one size and stand in the middle of their place with the unit beside them; a long unit on
   a narrow phone is drawn smaller, so that the number keeps half of the room (`WorkoutFigures`). What a set reads as comes
   from the page (`Set.lines`), but for the next one while a finger changes it (FPCore's `WorkoutWords`). Typing takes the
-  way, the sets and the slot away; the button stands over the keys and files what is typed.
+  way, the sets and the slot away; the button stands over the keys and files what is typed. VoiceOver hears the next set
+  with the numbers that stand there now (`WorkoutSets.Next`), the others in the page's words.
+- *A field is asked to take the keys once.* An answer that stands at a field wants it to have them (`LogFormWish`, the
+  forms' and the workout's alike): the wish is met the moment the keys come and never asked again, so a screen drawn anew
+  after the owner has put them away leaves them away; and nothing asks while nobody sees the full size.
+- *A long row of sets* scrolls: two rows are drawn while a rest runs, one in each water, and the second follows the first
+  (`workoutSlid`). A finger that begins on it moves the row, not the exercises: the pan to the side
+  (`ProgressMonthSwipe`, Progress' month) waits for a scroll view under the finger that is wider than its room.
 - *A workout that waits* (a draft that was left) is only seen: nothing on it is pressed but the big button and the row at
   the top.
 - *Its own sheets and the Log's forms* share `Tabs/SheetSlot.swift`. `SheetSlot` is the one sheet a controller has over it,

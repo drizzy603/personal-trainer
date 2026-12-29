@@ -56,7 +56,7 @@ struct WorkoutLiftFace: View {
             WorkoutLooked(lift: lift) { press(.tap($0)) }.layoutValue(key: WorkoutColumn.Least.self, value: t.px(210))
         }
         if !typing {
-            WorkoutSets(lift: lift, next: at.map { ($0.set, WorkoutWords.lines($0.numbers, load: desk.text(.load), count: desk.text(.count))) }) { press(.open(lift: lift.key, set: $0)) }
+            WorkoutSets(lift: lift, next: at.map { .init($0, desk) }) { press(.open(lift: lift.key, set: $0)) }
         }
     }
 }

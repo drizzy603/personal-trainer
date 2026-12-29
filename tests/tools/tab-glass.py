@@ -5,17 +5,18 @@ contract 6.1, delta 16.1 and 16.3).
 iOS 26.x draws the glass tab bar's platter and items in the style it reads from what lies under the bar, iOS 27 in its
 container's (FPUI TabBarLook). FPKit's test host draws no window (it has no window scene), so TabBarGroundTests checks
 what 26.x reads there and this reads what it draws: the real app on an iOS 26+ simulator, every Coach screen the shell
-owns, the Coach tab WEB over the page, the native Settings (build 65), the native Progress (build 66) and the native Log
-(build 67), in each room and each phone appearance. The selected item (its glyph and its title: Coach on the Coach's
+owns, the Coach tab WEB over the page, the native Settings (build 65), the native Progress (build 66), the native Log
+(build 67) and the native workout's small bar over the tab bar (build 68), in each room and each phone appearance. The selected item (its glyph and its title: Coach on the Coach's
 screens, Settings on Settings', Progress on Progress', Log on the Log's) must stand at least --min to 1 (default 3: WCAG 1.4.11's contrast for a UI component) against the
 capsule it sits on and against the platter.
 
   tab-glass.py --phone UDID --app App.app [--no-install] [--rooms lime,heavyweight] [--looks light,dark]
                [--only waiting,connect,hub,chat,toast,web,webafter,hubagain,chatagain,settings,settingspage,settingsafter,
-                       progress,progresspage,progressafter,log,logday,logplace,logworkout,logafter]
+                       progress,progresspage,progressafter,log,logday,logplace,logworkout,logafter,
+                       worksmall,workother,workafter]
                [--out DIR] [--min 3]
 
-Seven launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
+Eight launches per room and phone appearance (FPUI ShellProbe, Debug builds only: -fpShellProbe, -fpOffline,
 -fpIgnoreMarker, -devNav coach, -devTheme; the page's coach calls go to a closed loopback port, -fpApiBase):
   waiting  the Coach tab's WAITING ground (contract 1.4: from the scene's start until the page declares coachHome, at
            most 3 s after its hello's answer), held for a launch of its own: the first launch stages a page that never
@@ -52,7 +53,8 @@ The sixth is the native Progress' (build 66; -devNav progress), with a programme
   progresspage   a page pushed over it (Programme week: short, so the ground alone lies under the bar)
   progressafter  the main screen again, back from that page and from a visit (the run's editor, a sheet of the page)
 The seventh is the native Log's (build 67; -devNav log), on a week of its own put in first: today the one lift day, every
-other day a rest day, so that today's page has the button that floats over the bar and another day's has none:
+other day a rest day, so that today's page has the button that floats over the bar and another day's has none; the native
+workout is switched off for it by a policy file, so that the workout is the page's own:
   log         the main screen on today, its Start floating over the bar
   logday      another day of the week's strip, a rest day: no float
   logplace    another place (the second of the model's), its own float
@@ -60,18 +62,25 @@ other day a rest day, so that today's page has the button that floats over the b
               page's runner under the bar
   logafter    the native Log again, on today, once that workout is finished and its COMPLETE sheet closed: after the
               day, the place and the workout
+The eighth is the native workout's (build 68; -devNav log, the same week): full it takes the tab bar down, small it stands
+in a bar of its own over it, so that the glass has something new above it on every tab:
+  worksmall   the workout under way and small, over the Log
+  workother   the same on Progress
+  workafter   the Log again, the small bar gone, after the workout was brought up full once more and discarded
 Whether the float stands there is the iPhone's word: the probe's `float` is the height the button's own view measured for
 itself (null where the page of the iPhone's model has none), and its list of controls, read from that model, names a float
 last. The page's own model, asked at each state, says which float that page has, if any (the expectation: the day's page
 must be found in it, and the place it answered for must be the one on the glass).
 Each shot is read only for the state it claims: the probe's state just before it must show Coach selected (Settings in
-the fifth launch, Progress in the sixth, Log in the seventh: there the Log NATIVE on its main screen with the place, the
+the fifth launch, Progress in the sixth, Log in the seventh and eighth, Progress under `workother`: there the Log NATIVE on its main screen with the place, the
 day and the float each state names, the page's own with its runner open under `logworkout`, and that workout seen before
 `logafter`), the bar shown, the tab's mode (NATIVE or WEB), its root (connect or hub), the chat pushed or not and the toast up. The fourth
 launch's shots also need the hub NATIVE before the switch went off, the tab WEB while it was off, and the switch off
 and back as the page answers; the fifth's the list NATIVE with no visit, Theme alone open under `settingspage` and no page
 open under the other two, and the visit seen to have come and gone before `settingsafter`; the sixth's the same way, its main screen drawn with its
-month, Programme week alone open under `progresspage` and the visit gone before `progressafter`.
+month, Programme week alone open under `progresspage` and the visit gone before `progressafter`; the eighth's the workout
+small with its bar over the tab bar on that native tab, and none of it left under `workafter`, the workout seen full with the
+tab bar down before.
 
 The reading: the bar's frame from the root's describe() (points; the shot's scale from its width), the platter inside it
 by PLATTERS (21 pt in from each side and 62 pt tall from the bar's top: the iPhone 17 Pro's 402 x 83 pt bar, run on iOS
@@ -95,7 +104,7 @@ screenshots/out/tab-glass/<runtime>).
 Exit 0 when every check passes; 1 when any fails, each failure saying what; 2 on bad arguments, a phone below iOS 26, a
 bar PLATTERS has no numbers for, an app that is not --app's under --no-install, or no Pillow.
 
-  tab-glass.py --self-test    the reading and the judging of the Log's five states on one recorded launch's readings, then one field wrong at a time
+  tab-glass.py --self-test    the reading and the judging of the Log's five states on one recorded launch's readings, then one field wrong at a time, and the workout's three
                               (no simulator)
 """
 import argparse
@@ -122,7 +131,8 @@ AGAIN = ('webafter', 'hubagain', 'chatagain')        # the fourth launch's state
 SETTINGS = ('settings', 'settingspage', 'settingsafter')   # the fifth launch's (build 65)
 PROGRESS = ('progress', 'progresspage', 'progressafter')   # the sixth launch's (build 66)
 LOG = ('log', 'logday', 'logplace', 'logworkout', 'logafter')   # the seventh launch's (build 67)
-STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS + PROGRESS + LOG
+WORK = ('worksmall', 'workother', 'workafter')       # the eighth launch's (build 68)
+STATES = ('waiting', 'connect', 'hub', 'chat', 'toast', 'web') + AGAIN + SETTINGS + PROGRESS + LOG + WORK
 # The bar's size -> the platter's inset from each side and its height, points: the iPhone 17 Pro's bar and the Pro Max's
 # (iPhone 17 Pro Max, iPhone 18 Pro Max), each measured from the platter's edges in a frame over Lime's dark ground.
 PLATTERS = {(402, 83): (21.0, 62.0), (440, 83): (21.0, 62.0)}
@@ -130,6 +140,7 @@ PROBE_KEY = 'sk-ant-probe-not-a-key'                # never a real key; the page
 LOOPBACK = 'http://127.0.0.1:9'
 TOAST = 'Probe saved'
 WEB_POLICY = 'fp-tab-glass-web.json'
+DECK_POLICY = 'fp-tab-glass-deck.json'              # the native workout off: the Log's launch has the page's own under the bar
 BURST_S, HOLD_S = 12.0, 1.5
 HOLD_BUILD = '29991231-1'                           # newer than any bundle: TrovoOta serves it once
 HOLD_HTML = ('<!doctype html><html><head><meta charset="utf-8"><meta name="build" content="%s"><title>WAITING hold</title>'
@@ -520,6 +531,8 @@ def run_combo(sim, rep, opts, room, look, only, results, cells):
         run_progress(sim, rep, opts, room, look, only, results, cells)
     if set(LOG) & set(only):
         run_log(sim, rep, opts, room, look, only, results, cells)
+    if set(WORK) & set(only):
+        run_workout(sim, rep, opts, room, look, only, results, cells)
 
 
 def run_again(sim, rep, opts, room, look, only, results, cells):
@@ -733,7 +746,11 @@ def run_log(sim, rep, opts, room, look, only, results, cells):
              *press('strip:#%d' % other), *at('logday', other), *press('place:#2'), *at('logplace', dow + 1),
              *press('place:#1'), *press('strip:#%d' % (dow + 1)), {'op': 'log.press', 'id': 'start'}, wait(1500), js('begin', BEGIN_JS), wait(2500),
              *at('logworkout', dow + 1), js('sets', SETS_JS), wait(900), js('finish', FINISH_JS), wait(2600), js('complete', COMPLETE_JS), wait(1500), drawn, *at('logafter', dow + 1)]
-    ev = probe(sim, '%s-%s-log' % (room, look), [steps], ['-devNav', 'log', '-devTheme', theme], lambda label: '%s-%s.png' % (pre, label), timeout=180)
+    with open(sim.path(DECK_POLICY), 'w') as f:
+        f.write('{"v":1,"screens":{"workout":"off"}}')
+    ev = probe(sim, '%s-%s-log' % (room, look), [steps], ['-devNav', 'log', '-devTheme', theme, '-fpPolicyFile', DECK_POLICY, '-fpPolicyEvery', '0'],
+               lambda label: '%s-%s.png' % (pre, label), timeout=180)
+    os.remove(sim.path(DECK_POLICY))
     plan = (ev.last('js', label='plan') or {}).get('result')
     got = log_states(ev)
     for st in LOG:
@@ -752,6 +769,68 @@ def run_log(sim, rep, opts, room, look, only, results, cells):
             cells.append((st, p if os.path.exists(p) else None, False))
             continue
         ok = judge(rep, scen, what, p, frame, opts.min, results, '%s/%s' % (scen, st), tab='log')
+        cells.append((st, p, ok))
+
+
+def work_states(ev):
+    """What each state of the workout's launch read, all of it the iPhone's: the tab, the tab bar, who holds that tab, whether a page's sheet
+    is up, and the workout: its place (full, small, or web: none of the shell's), its bar over the tab bar, the model's state."""
+    out = {}
+    for st in WORK + ('workfull',):
+        e = ev.state(st)
+        r, own = root_of(e), (e or {}).get('workout') or {}
+        tab = r.get('selected')
+        out[st] = {'selected': tab, 'bar': (r.get('bar') or {}).get('hidden'), 'mode': (r.get(tab) or {}).get('mode'), 'visit': ((e or {}).get(tab) or {}).get('visit'),
+                   'place': own.get('place'), 'over': own.get('accessory'), 'state': ((own.get('store') or {}).get('model') or {}).get('state'), 'frame': (r.get('bar') or {}).get('frame')}
+    return out
+
+
+def work_holds(st, got):
+    """Whether the workout's state `st` is the one its shot claims, on what `work_states` read."""
+    g, full = got.get(st) or {}, got.get('workfull') or {}
+    shown = g.get('selected') == ('progress' if st == 'workother' else 'log') and g.get('bar') is False and bool(g.get('frame')) and g.get('mode') == 'native' and g.get('visit') is False
+    if st == 'workafter':
+        return bool(shown and g.get('place') == 'web' and g.get('over') is False and full.get('place') == 'full' and full.get('bar') is True and full.get('over') is False)
+    return bool(shown and g.get('place') == 'small' and g.get('over') is True and g.get('state') == 'open')
+
+
+WORK_SAYS = {
+    'worksmall': ('the workout small, its bar over the tab bar, on the Log', 'worksmall (the small workout over the Log)'),
+    'workother': ('the workout small, its bar over the tab bar, on Progress', 'workother (the small workout over Progress)'),
+    'workafter': ('no workout any more, after it was full and discarded', 'workafter (the Log after the workout)')}
+
+
+def run_workout(sim, rep, opts, room, look, only, results, cells):
+    """The eighth launch: a workout under way made small, on the Log and on Progress, then full once more and discarded. Every
+    step runs whatever `only` asks for; only the asked states are shot."""
+    theme, _ = ROOMS[room]
+    scen = '%s/%s' % (room, look)
+    pre = os.path.join(opts.out, '%s-%s' % (room, look))
+    press = lambda what: {'op': 'workout.press', 'what': what}
+    stands = lambda size: {'op': 'workout.wait', 'size': size, 'ms': 12000}
+    drawn = {'op': 'log.wait', 'path': [], 'ms': 8000}
+    steps = [wait(1500), js('plan', LOG_PLAN_JS, today=datetime.date.today().isoformat()), wait(1000), drawn, {'op': 'log.press', 'id': 'start'}, stands('full'), press('button'), stands('full'),
+             press('smaller'), stands('small'), wait(1200), *held_shot('worksmall', only), {'op': 'tapTab', 'tab': 'progress'}, {'op': 'waitTab', 'tab': 'progress', 'ms': 6000}, wait(1200),
+             *held_shot('workother', only), {'op': 'tapTab', 'tab': 'log'}, {'op': 'waitTab', 'tab': 'log', 'ms': 6000}, wait(900), press('larger'), stands('full'), state('workfull'),
+             js('discard', 'discardDeckRunner(); return true;'), wait(2000), drawn, *held_shot('workafter', only)]
+    ev = probe(sim, '%s-%s-workout' % (room, look), [steps], ['-devNav', 'log', '-devTheme', theme], lambda label: '%s-%s.png' % (pre, label), timeout=180)
+    got = work_states(ev)
+    for st in WORK:
+        if st not in only:
+            continue
+        p = '%s-%s.png' % (pre, st)
+        says, what = WORK_SAYS[st]
+        g = dict(got[st])
+        frame = g.pop('frame')
+        ok = work_holds(st, got) and os.path.exists(p)
+        detail = dict(g, shot=os.path.exists(p))
+        if not ok:
+            detail.update(full=got['workfull'], plan=(ev.last('js', label='plan') or {}).get('result'), timedOut=ev.timedOut,
+                          steps=[{k: x.get(k) for k in ('ev', 'id', 'what', 'size', 'ok', 'error')} for x in ev if str(x.get('ev')).startswith(('log.', 'workout.'))])
+        if not rep.check(scen, '%s: the shot\'s state (%s selected, the bar shown, %s)' % (st, 'Progress' if st == 'workother' else 'Log', says), ok, detail):
+            cells.append((st, p if os.path.exists(p) else None, False))
+            continue
+        ok = judge(rep, scen, what, p, frame, opts.min, results, '%s/%s' % (scen, st), tab='progress' if st == 'workother' else 'log')
         cells.append((st, p, ok))
 
 
@@ -914,6 +993,23 @@ def self_test():
         held = tuple(st for st in LOG if not log_holds(st, r, plan))
         want = tuple(st for st in LOG if st in fails or (st == 'logafter' and 'logworkout' in fails))
         case('a launch whose events read "%s" fails %s and nothing else' % (what, ', '.join(want)), held == want, held)
+
+    # the workout's launch, as the probe writes its states
+    kept = {'selected': 'log', 'bar': False, 'mode': 'native', 'visit': False, 'place': 'small', 'over': True, 'state': 'open', 'frame': frame}
+    works = {'worksmall': dict(kept), 'workother': dict(kept, selected='progress'), 'workafter': dict(kept, place='web', over=False, state=None),
+             'workfull': dict(kept, bar=True, place='full', over=False)}
+    wev = ns.Events()
+    for st, g in works.items():
+        wev.append({'ev': 'state', 'label': st, 'shell': {'root': {'selected': g['selected'], 'bar': {'hidden': g['bar'], 'frame': dict(frame)}, 'log': {'mode': 'native'}, 'progress': {'mode': 'native'}}},
+                    'log': {'visit': False}, 'progress': {'visit': False}, 'workout': {'place': g['place'], 'accessory': g['over'], 'store': {'model': {'state': g['state']} if g['state'] else None}}})
+    case('work_states reads the workout\'s launch from its events, field for field', work_states(wev) == works, work_states(wev))
+    case('the workout\'s three states then hold', all(work_holds(st, works) for st in WORK), {st: work_holds(st, works) for st in WORK})
+    case('none holds on a launch with no states', not any(work_holds(st, work_states(ns.Events())) for st in WORK))
+    for st in WORK:
+        for k, v in (('selected', 'coach'), ('bar', True), ('mode', 'web'), ('visit', True), ('place', 'full'), ('over', works[st]['over'] is False), ('frame', None)) + ((('state', 'end'),) if st != 'workafter' else ()):
+            case('%s with %s %r does not hold' % (st, k, v), work_holds(st, dict(works, **{st: dict(works[st], **{k: v})})) is False)
+    for k, v in (('place', 'small'), ('bar', False), ('over', True)):
+        case('workafter does not hold when the workout before it read %s %r (it was not seen full)' % (k, v), work_holds('workafter', dict(works, workfull=dict(works['workfull'], **{k: v}))) is False)
 
     # how the report names a control: FPCore's ProgressTap and ShellProbe's progressControls and told()
     for tap, raw in (({'act': 'start', 'value': 'Push'}, 'start'), ({'form': 'run'}, 'form:run'), ({'form': 'activity:Yoga'}, 'form:activity:Yoga'),

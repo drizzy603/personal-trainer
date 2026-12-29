@@ -52,10 +52,9 @@ struct WorkoutNumbersView: View {
     let model: WorkoutModel
     let shown: Shown
     let actions: WorkoutSheetActions
-    /// As high as it is, without a scroll view (a test's pictures and elements).
-    var unscrolled = false
 
     @Environment(\.dynamicTypeSize) private var system
+    @Environment(\.workoutUnscrolled) private var unscrolled
     /// The field with the keys, and the one that is to take them.
     @State private var editing: String?
     @State private var asked = LogFormWish()
@@ -125,7 +124,6 @@ struct WorkoutNumbersView: View {
                     .padding(.horizontal, t.px(18)).frame(minHeight: max(44, t.px(46))).contentShape(Rectangle())
             }
             .buttonStyle(PressDim(opacity: 0.6))
-            .disabled(fix.asking)
             .padding(.top, t.px(4))
         }
         .padding(.top, t.px(6)).padding(.bottom, t.px(8))
@@ -177,10 +175,9 @@ extension WorkoutNumbersView.Shown {
 struct WorkoutListView: View {
     let model: WorkoutModel
     let actions: WorkoutSheetActions
-    /// As high as it is, without a scroll view (a test's pictures and elements).
-    var unscrolled = false
 
     @Environment(\.dynamicTypeSize) private var system
+    @Environment(\.workoutUnscrolled) private var unscrolled
     @State private var high = High()
 
     private struct High: Equatable { var head: CGFloat = 0, body: CGFloat = 0 }
